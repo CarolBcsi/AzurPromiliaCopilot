@@ -442,3 +442,25 @@ def test_12040_talk_route_ignores_cells_learned_blocked_by_stuck_walks(field):
                               plan=lambda *a, **kw: SimpleNamespace(status='blocked', points=[]))
     ui.nav_walk = lambda plane: learned
     assert dulu.pen_flank(ui, spec, animal=guagua.FIRST)
+
+
+def test_12040_settles_on_the_north_stop_when_the_eastern_start_refuses(field, monkeypatch):
+    # 12-20 07:20:56: landed on the eastern start (-9.59, 485.88), its route refused at once
+    from tasks.explore.minigames import dulu_settle
+
+    ui, spec = field
+    ui.minimap.position = (-9.59, 485.88)
+    routes = []
+
+    def south(view, here):
+        routes.append(here)
+        return math.dist(here, guagua.NORTH_STOP) <= .35
+
+    def settle(ui_, spec_, stop, **kw):
+        ui.minimap.position = stop
+        return stop
+
+    monkeypatch.setattr(guagua, '_south_route', south)
+    monkeypatch.setattr(dulu_settle, 'settle_at_stop', settle)
+    guagua.approach_guagua(ui, spec, None)
+    assert routes[:2] == [(-9.59, 485.88), guagua.NORTH_STOP]

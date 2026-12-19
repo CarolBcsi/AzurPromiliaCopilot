@@ -206,6 +206,11 @@ def fris_dialogue(ui, spec):
                 or time.monotonic() - stamp > .65 or deadline.reached()):
             return False
         logger.info(f'T26 pl={spec.id}: turn back towards Guagua from {here}')
-        walk_pulse(ui.device, angle_diff(bearing(here, end), camera + GotoController.CONE_OFFSET), duration)
+        # The step was timed from the recorded pose facing away (part of the pull turns the character round).
+        # Facing Guagua already, or unknown, the same pull carries farther (12-20 07:22:04 20112: the row came up
+        # and the stop check then refused): 60 percent of it.
+        recorded = rotation is not None and abs(angle_diff(rotation, facing)) <= 10.
+        walk_pulse(ui.device, angle_diff(bearing(here, end), camera + GotoController.CONE_OFFSET),
+                   duration if recorded else round(duration * .6))
         stepped, last = here, None
     return False

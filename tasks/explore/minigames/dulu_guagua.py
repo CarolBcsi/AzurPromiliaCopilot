@@ -249,7 +249,16 @@ def approach_guagua(ui, spec, approach):
             return False
     view = _Approach(ui, spec, walk)
     if approach is None and not _south_route(view, ui.minimap.position):
-        return False
+        # Live 12-20 07:20:56 12040: landed on the eastern start (-9.59, 485.88), its route refused at once; the
+        # north stop's route had worked (runs 29, 30). Settle on the north stop and look again.
+        from tasks.explore.minigames.dulu_settle import settle_at_stop
+
+        here = ui.minimap.position
+        clear = lambda p: p[1] <= FENCE[1] - .3 and ui.nav_flight_clear_of_gates(spec.plane, p, NORTH_STOP)  # noqa
+        if (math.dist(here, (-9.52, 485.88)) > .3
+                or settle_at_stop(ui, spec, NORTH_STOP, tolerance=.35, safe=clear) is None
+                or not _south_route(view, ui.minimap.position)):
+            return False
     with ui.joystick:
         fix = view.pair(ui.minimap.position)
         if not fix or approach != dulu.pen_flank(ui, spec):

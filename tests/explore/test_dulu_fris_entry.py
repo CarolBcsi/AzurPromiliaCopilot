@@ -116,8 +116,10 @@ def test_one_turn_then_two_fresh_rows_and_a_real_transition(monkeypatch, pid, ba
     if bad in (None, 'swallowed', 'other_overlay', 'wild', 'passed', 'did_not_move', 'old_heading',
                'single', 'missing', 'stale', 'rotation') or (
                    pid == 20112 and bad in ('wrong', 'multiple', 'confidence', 'shift')):
+        # Without the recorded facing the turn back step is 60 percent (12-20 07:22:04 20112)
+        full = 110 if pid == 20111 else 190
         pulse.assert_called_once_with(ui.device, pytest.approx(-17.5 if pid == 20111 else 95., abs=2.),
-                                      110 if pid == 20111 else 190)
+                                      round(full * .6) if bad == 'rotation' else full)
     else:
         pulse.assert_not_called()
     if bad in (None, 'rotation'):
