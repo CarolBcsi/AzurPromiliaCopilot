@@ -892,8 +892,14 @@ def _rear_opening(ui, spec, spawn, animal, aim, rear, props):
 def _flank_batch(ui, spec, here, legs, props, animals=()):
     """Certify the actual ground chords, including every turn the sprint will take."""
     from tasks.explore.minigames.cage_route import _floor, _samples
+    from tasks.map.route.walk import load_walk
 
-    walk = ui.nav_walk(spec.plane)
+    # The static walk grid: live 12-20 05:28:15 12040 stood at the talk point with the 对话 row up, and cells
+    # learned blocked from earlier stuck walks (Dulu bumps at (0, 509) and (-2, 511)) refused the first leg east,
+    # so the talk was dropped. The fences, the Dulu and the closed gates are checked below.
+    if ui.nav_walk(spec.plane) is None:
+        return None
+    walk = load_walk(spec.plane)
     mesh = getattr(walk, 'mesh', None)
     if mesh is None or mesh.vertex_y is None or mesh.tags is None:
         return None

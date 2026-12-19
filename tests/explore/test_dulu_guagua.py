@@ -429,3 +429,16 @@ def test_12040_walks_onto_the_north_stop_after_a_flight_landing_off_it(field):
     ui.minimap.position = (-9.0, 486.5)
     guagua.approach_guagua(ui, spec, None)
     ui._mg_move_to.assert_not_called()
+
+
+def test_12040_talk_route_ignores_cells_learned_blocked_by_stuck_walks(field):
+    # 12-20 05:28:15: at the talk point with the 对话 row up, cells learned blocked from earlier stuck walks
+    # ((0, 509), (-2, 511)) refused the first leg east and the talk was dropped
+    from types import SimpleNamespace
+
+    ui, spec = field
+    ui.minimap.position = (-5.861, 501.259)
+    learned = SimpleNamespace(line=lambda *a: SimpleNamespace(is_blocked=True, water=False, steep=False),
+                              plan=lambda *a, **kw: SimpleNamespace(status='blocked', points=[]))
+    ui.nav_walk = lambda plane: learned
+    assert dulu.pen_flank(ui, spec, animal=guagua.FIRST)
