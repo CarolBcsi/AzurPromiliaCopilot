@@ -437,7 +437,8 @@ def _climb_to_sign(ui, spec, course):
     climb = heights[-1] - heights[0] + 4.
     logger.info(f'T02 pl={spec.id}: no row, the sign is on the {heights[-1]:.1f} m layer over {heights[0]:.1f} m, '
                 f'climbing {climb:.0f} m onto it')
-    if not ui.fly_takeoff(climb_s=climb / 6.5):
+    # The buttons climb at about 4.5 m/s in flight (race_pilot.CLIMB)
+    if not ui.fly_takeoff(climb_s=climb / 4.5):
         return False
     # 07:01:12: flying in to land, the flight orbited the sign at 3.3 m, dropped to foot and fell off the
     # ledge (6.9 m out) to the floor again. Stop over it while still in the air, then come down onto it
@@ -446,6 +447,13 @@ def _climb_to_sign(ui, spec, course):
                  end=False)
     ui.fly_land(dismount=True, quick=True, drop_height=12., target_pos=course.entrance[:2])
     ui._mg_dismount()
+    # Down from above: on the sign's layer, as far as the walk knows (PL10107 18:03:48 took off again from it)
+    here = ui.minimap.position
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    if here is not None and mesh is not None and math.dist(here, course.entrance[:2]) <= 6. and any(
+            mesh.contains(t, here) and abs(float(mesh.height(t, here)) - course.entrance[2]) < 3.
+            for t in mesh.candidates(here, radius=1.)):
+        ui.nav_height_set(course.entrance[2], here)
     return ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, speed='walk', allow_fly=False, timeout=7.)
 
 
