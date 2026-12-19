@@ -118,6 +118,8 @@ def fris_dialogue(ui, spec):
         # Live 12-19 20:47:04 20111: the walk to Guagua stopped 2 m off the stop (2.6 m threshold), so the entry was
         # skipped and the plain prompt search failed as before. Walk the last metres onto the stop first.
         ui._mg_move_to(spec.plane, (*stop, None), threshold=.25, allow_fly=False, speed='walk', timeout=8.)
+        # Live 12-19 22:48:55 20111: the walk turned the camera to 330 and the entry wants its own heading (35)
+        ui.camera_set(_STOPS[spec.id][3], threshold=4, trials=3)
         origin = ui.minimap.position
     if origin is None or (math.dist(origin, stop) > .3
                           and not (spec.id == 20111 and math.dist(origin, _COAST) <= .3)):

@@ -414,3 +414,18 @@ def _lock_is_a_lock(monkeypatch):
 
     monkeypatch.setattr(herd, 'herd_locked', lambda ui: ui.is_field_locked_on())
     monkeypatch.setattr(dulu_west, 'herd_locked', lambda ui: ui.is_field_locked_on())
+
+
+def test_12040_walks_onto_the_north_stop_after_a_flight_landing_off_it(field):
+    # 12-19 22:50:04: the route flew in and landed at (-8.7, 485.9), 1.5 m from the north stop
+    ui, spec = field
+    ui.minimap.position = (-8.7, 485.9)
+    assert dulu.pen_flank(ui, spec) is None
+    guagua.approach_guagua(ui, spec, None)
+    ui._mg_move_to.assert_any_call(spec.plane, (*guagua.NORTH_STOP, None), threshold=.3, allow_fly=False,
+                                   speed='walk', timeout=10.)
+    # Beyond the fence line: never
+    ui._mg_move_to.reset_mock()
+    ui.minimap.position = (-9.0, 486.5)
+    guagua.approach_guagua(ui, spec, None)
+    ui._mg_move_to.assert_not_called()

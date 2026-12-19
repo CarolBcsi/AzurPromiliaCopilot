@@ -160,12 +160,16 @@ def test_20111_walks_onto_the_stop_when_the_npc_walk_ended_short(monkeypatch):
     spec = minigame_spec(20111)
     stop = entry._STOPS[20111][1]
     moves = []
+    turns = []
     ui = SimpleNamespace(minimap=SimpleNamespace(position=(848.48, 1299.72)), _has_nav_context=lambda: True,
-                         _mg_move_to=lambda plane, pos, **kw: moves.append((pos, kw['threshold'])))
+                         _mg_move_to=lambda plane, pos, **kw: moves.append((pos, kw['threshold'])),
+                         camera_set=lambda target, **kw: turns.append(target))
     monkeypatch.setattr(entry, 'game_lang', lambda: 'cn')
     # The walk did not get there: the usual entry stays
     assert entry.fris_dialogue(ui, spec) is None
     assert moves == [((*stop, None), .25)]
+    # 22:48:55: the walk turned the camera to 330; back to the entry's heading before the checks
+    assert turns == [entry._STOPS[20111][3]]
     # Far away: no walk at all
     moves.clear()
     ui.minimap.position = (860., 1310.)
