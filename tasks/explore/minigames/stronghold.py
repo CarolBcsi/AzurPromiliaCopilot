@@ -50,7 +50,7 @@ REACH = {11017: 40.}
 ROUNDS = 1
 # Seconds of a visit, 220 by default. The elite bird nests (groups 5362/5364, one 16-21 m below the nest): PL20256
 # 12-19 12:55:23 ran out its 220 s at 1/2 with the fight still on (live 4/6)
-VISIT_SECONDS = {11024: 420., 20094: 420., 20256: 420., 20320: 420.}
+VISIT_SECONDS = {11024: 420., 20093: 420., 20094: 420., 20256: 420., 20320: 420.}
 # PL11020: where the route's link jump from the branch lands on the nest
 NEST_LANDING = (120.35, -359.75)
 # Walks back to the nearest spawn when a fight drifted more than 32 m off them
@@ -626,6 +626,14 @@ def _claim(ui, spec, target, groups):
         elif ui.field_special_kibo() is not None or ui.field_kibo_plates():
             return SKIP
         here = _position(ui, spec, target, obstacles)
+        if here is None and pin is None:
+            # PL20320 12-19 20:07:37: at (336.12, -116.66), 0.78 m from the treasure, after the fight on the layer
+            # below the tracked height was stale and three claims were refused. The treasure row is the game's own
+            # word that the treasure is in reach
+            near = ui.minimap.update(ui.device.image, rotation=False).position
+            clear = near is not None and all(math.dist(near, other) > r for other, r in obstacles)
+            if clear and math.dist(near, target[:2]) <= 2. and _treasure_row(ui.device.image) is not None:
+                here = near
         if here is None or _objectives(ui, spec, groups) != (groups, 0):
             previous = None
             if pin is not None:
@@ -904,10 +912,17 @@ def peek_bigmap(ui, spec):
         ui.ui_goto_main()
 
 
-def _fight_on(ui):
-    """A fresh screenshot still shows the fight: field combat or a combo with an enemy bar."""
+def _fight_on(ui, spec=None):
+    """
+    A fresh screenshot still shows the fight: field combat or a combo with an enemy bar. At the elite bird nests
+    (VISIT_SECONDS) field combat or a combo is enough: PL20094 12-19 22:12 hit its Lv.61 bird overhead (combo 88,
+    criticals) with the bar at the top of the screen, outside enemy_bars, and the three-bout bound ended the visit.
+    """
     ui.device.screenshot()
-    return bool((ui.is_field_combat() or ui.is_combo()) and enemy_bars(ui.device.image))
+    engaged = ui.is_field_combat() or ui.is_combo()
+    if spec is not None and spec.id in VISIT_SECONDS:
+        return bool(engaged)
+    return bool(engaged and enemy_bars(ui.device.image))
 
 
 def _local_guard(ui, spec, here, spawns):
@@ -1030,7 +1045,19 @@ def _clear_stronghold(ui, spec):
     # stage, never a verified 1/1 return to the original treasure.
     ridge = spec.id == 11021 and game_lang() == 'cn'
     if check_edge and not upper_arrival(ui, spec):
-        return SKIP
+        from tasks.explore.minigames.stronghold_edge import SHELF, SITES
+
+        if spec.id not in SHELF:
+            return SKIP
+        # PL20094 12-19 12:56 and 21:15: the route left her off the upper shelf and the visit was skipped. Onto the
+        # shelf, flying where walking does not get there, then check it once more
+        shelf = (*SITES[spec.id][0], SHELF[spec.id][0])
+        logger.info(f'T29 pl={spec.id}: not on the upper shelf on arrival, onto {shelf[:2]}')
+        if not ui._mg_move_to(spec.plane, shelf, threshold=1.5, speed='walk', allow_fly=False, timeout=15.) \
+                and not spec.forbid_fly:
+            ui._mg_move_to(spec.plane, shelf, threshold=1.5, allow_fly=True, timeout=30.)
+        if not upper_arrival(ui, spec):
+            return SKIP
     ui._mg_dismount()
     # PL11015: two bars on arrival, then two thin unreadable frames as
     # the birds swooped. This hint can only delay a walk, never start combat.
@@ -1055,13 +1082,17 @@ def _clear_stronghold(ui, spec):
     # PL20090 progressed after the third short encounter at both 0/3
     # and 1/3. PL20322 spent six encounters at 0/3. PL20320 has its
     # own two-level lookout and a longer first fight.
-    bounded = check_edge or ridge or (game_lang() == 'cn' and spec.id in (11017, 20090, 20092, 20322))
+    # PL20094 12-19 23:12:59: the three-bout bound ended the visit at 0/2 while the hovering bird was still in the
+    # fight; the shelf sites' bound came with the old shelf watch, their bouts are the plain fight now
+    bounded = (check_edge and spec.id not in (20093, 20094)) or ridge or (
+        game_lang() == 'cn' and spec.id in (11017, 20090, 20092, 20322))
     high = -1
     bouts = 0
     live = 0
     bank_looks = 0
     rounds = 0
     walkbacks = 0
+    shelf_returns = 0
     reviewed = False
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
@@ -1265,7 +1296,7 @@ def _clear_stronghold(ui, spec):
                     return limit
             result = guard_bout(ui, spec, timeout=min(budget, limit))
             bouts += 1
-            if result == 'timeout' and live < LIVE_BOUTS and _fight_on(ui):
+            if result == 'timeout' and live < LIVE_BOUTS and _fight_on(ui, spec):
                 live += 1
                 logger.info(f'T29 pl={spec.id}: the fight is still on after bout {bouts}, live {live}/{LIVE_BOUTS}')
             if (result == 'timeout' and spec.id == 11015 and len(guards) == 1 and game_lang() == 'cn'
@@ -1373,7 +1404,21 @@ def _clear_stronghold(ui, spec):
                 continue
             return FAILED
         if (check_edge or ridge) and not upper_approach(ui, spec, fix, guard):
-            return FAILED
+            from tasks.explore.minigames.stronghold_edge import SHELF, SITES
+
+            if spec.id not in (20093, 20094) or shelf_returns >= WALKBACKS:
+                return FAILED
+            # PL20094 12-20 00:14:14: after three live bouts the fight had left the upper shelf and the next approach
+            # was refused. Back onto the shelf, flying where walking does not get there, then look again
+            shelf_returns += 1
+            shelf = (*SITES[spec.id][0], SHELF[spec.id][0])
+            logger.info(f'T29 pl={spec.id}: off the upper shelf at {fix.position}, back onto it '
+                        f'({shelf_returns}/{WALKBACKS})')
+            if not ui._mg_move_to(spec.plane, shelf, threshold=1.5, speed='walk', allow_fly=False, timeout=15.) \
+                    and not spec.forbid_fly:
+                ui._mg_move_to(spec.plane, shelf, threshold=1.5, allow_fly=True, timeout=30.)
+            previous = None
+            continue
         remaining.remove(guard)
         if (spec.id == 20093 and first_view and guard == first_view.guard
                 and (first_view.stationary or on_plateau(fix.position))):
