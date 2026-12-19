@@ -482,7 +482,8 @@ def guard_bout(ui, spec, timeout, provoke=False):
             ui._mg_camp_pursuit = None
     if spec.id not in SITES or game_lang() != 'cn':
         return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
-    if spec.id == 20091 and not provoke:
+    # PL20094 12-19 08:17:12: stopped 7 s in, 'pursuit would leave the upper road'
+    if spec.id in (20091, 20094) and not provoke:
         # 12-16 16:32:51 and 18:18:23: the Lv.60 pack was going down under the squad at full HP when the shelf
         # watch stopped the encounter ('insufficient room', 'guard left the upper shelf'). Those limits came from a
         # weaker squad's lost fights; the visit only runs once the squad matches the guards (stronghold._team_short).

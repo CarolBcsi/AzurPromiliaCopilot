@@ -46,6 +46,10 @@ AWAY_SECONDS = 5.
 # Metres a bounded visit may walk to the next spawn, 32 by default. PL11017 12-19 06:51: 3/4 with its fourth spawn
 # 34 m from the nest
 REACH = {11017: 40.}
+# Extra rounds of every spawn once each was looked at and a group is still out
+ROUNDS = 1
+# Walks back to the nearest spawn when a fight drifted more than 32 m off them
+WALKBACKS = 2
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
 OCR_STRONGHOLD_TREASURE = Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE')
 
@@ -482,6 +486,14 @@ def _claim(ui, spec, target, groups):
         ui._mg_move_to(spec.plane, point, threshold=3.0, speed='run', allow_fly=False, timeout=24.)
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _combat(ui):
             return FAILED
+        after = ui.minimap.update(ui.device.image, rotation=False).position
+        if after is not None and math.dist(after, point[:2]) > 8. and not spec.forbid_fly:
+            # PL11024 12-19 08:20:31: 2/2, the fight had ended on the layer below the island, 'no way to its layer' on
+            # foot. Fly to the nest
+            logger.info(f'T29 pl={spec.id}: all groups cleared, no way on foot from {after}, flying to the nest')
+            ui._mg_move_to(spec.plane, point, threshold=3.0, allow_fly=True, timeout=40.)
+            if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _combat(ui):
+                return FAILED
         if ui.field_special_kibo() is not None or ui.field_kibo_plates():
             return SKIP
         fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -965,6 +977,8 @@ def _clear_stronghold(ui, spec):
     live = 0
     claims = 0
     bank_looks = 0
+    rounds = 0
+    walkbacks = 0
     reviewed = False
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
@@ -1152,8 +1166,19 @@ def _clear_stronghold(ui, spec):
             # to 2/3. PL20091 still read 0/3 at 44m and ended 111m from camp.
             nearest = min(math.dist(fix.position, p[:2]) for p in spawns)
             if nearest > 32.:
-                logger.info(f'T29 pl={spec.id}: stop pursuit, nearest guard {nearest:.1f}m away')
-                return FAILED
+                if walkbacks >= WALKBACKS:
+                    logger.info(f'T29 pl={spec.id}: stop pursuit, nearest guard {nearest:.1f}m away')
+                    return FAILED
+                # PL20256 12-19 08:31:04: 1/2, the fight drifted 45 m off the spawns. Back to the nearest one
+                walkbacks += 1
+                back = min(spawns, key=lambda p: math.dist(fix.position, p[:2]))
+                logger.info(f'T29 pl={spec.id}: {nearest:.1f}m off the spawns, back to {back[:2]} '
+                            f'({walkbacks}/{WALKBACKS})')
+                if not ui._mg_move_to(spec.plane, back, threshold=4., speed='run', allow_fly=False, timeout=20.) \
+                        and not spec.forbid_fly:
+                    ui._mg_move_to(spec.plane, back, threshold=4., allow_fly=True, timeout=40.)
+                previous = None
+                continue
             budget = deadline - time.monotonic()
             if budget < 1:
                 return FAILED
@@ -1266,6 +1291,15 @@ def _clear_stronghold(ui, spec):
                     previous = None
                     continue
                 return outcome
+            if (guard is None and spec.id not in SWEEP and rounds < ROUNDS and 0 < cleared < len(guards)
+                    and time.monotonic() < deadline - 20.):
+                # PL11017 12-19 08:25 at 3/4 and PL20320 08:34 at 1/2: every spawn looked at once, a group still
+                # out. Look at them all once more
+                rounds += 1
+                logger.info(f'T29 pl={spec.id}: {cleared}/{len(guards)} after every spawn, once more round them')
+                remaining = spawns.copy()
+                previous = None
+                continue
             return FAILED
         if (check_edge or ridge) and not upper_approach(ui, spec, fix, guard):
             return FAILED

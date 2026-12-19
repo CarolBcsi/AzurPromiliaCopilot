@@ -1,3 +1,4 @@
+import math
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -464,9 +465,19 @@ def test_pl20091_stop_chasing_before_and_after_leaving_the_objective(monkeypatch
         return 'timeout'
 
     ui.field_fight.side_effect = chase
+
+    def frames(**kw):
+        for i in range(12):
+            ui.device.image[120:240, 240:420] = 21 * i
+            yield None
+
+    ui.loop.side_effect = frames
     assert stronghold.clear_stronghold(ui, spec) == FAILED
     ui.field_fight.assert_called_once_with(provoke=False, timeout=24., shiny_action='abort')
-    ui._mg_move_to.assert_not_called()
+    # 12-19 08:31:04 (PL20256): within the challenge range, back towards the nearest spawn WALKBACKS times before
+    # the pursuit is stopped; out of the range the visit ends at once
+    inside = math.dist(miss, spec.pos[:2]) <= spec.range
+    assert ui._mg_move_to.call_count == (stronghold.WALKBACKS if inside else 0)
     ui.device.click.assert_not_called()
 
 

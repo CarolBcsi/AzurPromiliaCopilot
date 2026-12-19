@@ -96,3 +96,16 @@ def test_a_single_jittered_fix_does_not_move_the_settled_position():
                                                                         local=True))
     settled = ret._settled_fix(ui)
     assert settled.position == (122.81, -363.86)
+
+
+def test_a_landing_on_the_nest_without_a_navmesh_floor_is_kept(monkeypatch):
+    # 12-19 08:22:17: on the nest 0.9 m from the treasure the navmesh had no floor at (119.37, -358.94).
+    fix = SimpleNamespace(position=(119.37, -358.94), plane=100000, local=True, camera=200., similarity=.95,
+                          inlier=.7)
+    ui = SimpleNamespace(device=SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8)),
+                         minimap=SimpleNamespace(update=lambda *a, **k: fix), nav_gate_at=lambda *a: False)
+    monkeypatch.setattr(ret, '_stop', lambda ui, deadline: None)
+    assert ret.check_landing(ui) is None
+    # Beside the egg it still stops
+    fix.position = (118.9, -357.7)
+    assert ret.check_landing(ui) == ret.FAILED
