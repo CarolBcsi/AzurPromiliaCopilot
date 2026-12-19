@@ -167,6 +167,20 @@ KiboCaughtWeek:
       dt: static-hide
       value: "weekday1-04:00"
 
+# KiboCatch farm mode: kibo caught per hour in the last run of 5 minutes or more
+KiboFarmRate:
+  parent: DashboardAmount
+  dashboard_color: "#5fbf8f"
+
+# Special kibo (异色 / 闪光 / 星彩) the kibo farm met and caught, all time; config/<config>.kibo_shiny.json lists them
+KiboShinySeen:
+  parent: DashboardAmount
+  dashboard_color: "#e86fb0"
+
+KiboShinyCaught:
+  parent: DashboardAmount
+  dashboard_color: "#f2c14e"
+
 KiboDuelToday:
   parent: DashboardAmount
   dashboard_color: "#e8a33d"

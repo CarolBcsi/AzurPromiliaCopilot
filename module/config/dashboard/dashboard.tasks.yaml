@@ -25,6 +25,9 @@ Dashboard:
     HomeOrderWeek:
     KiboCaughtToday:
     KiboCaughtWeek:
+    KiboFarmRate:
+    KiboShinySeen:
+    KiboShinyCaught:
     KiboDuelToday:
     KiboDuelWeek:
     KiboCodex:

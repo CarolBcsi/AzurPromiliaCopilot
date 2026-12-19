@@ -516,6 +516,66 @@
         "ge": 0
       }
     },
+    "KiboFarmRate": {
+      "_info": {"group": "KiboFarmRate", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#5fbf8f"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboFarmRate",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "KiboFarmRate",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "KiboShinySeen": {
+      "_info": {"group": "KiboShinySeen", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#e86fb0"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboShinySeen",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "KiboShinySeen",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "KiboShinyCaught": {
+      "_info": {"group": "KiboShinyCaught", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#f2c14e"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboShinyCaught",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "KiboShinyCaught",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
     "KiboDuelToday": {
       "_info": {"group": "KiboDuelToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#e8a33d"},
       "Time": {

@@ -53,11 +53,11 @@
     "TimeLimit": {
       "zh-CN": {
         "name": "每次运行时长（分钟）",
-        "help": "图鉴补漏一次最多找多少分钟，到时就停下让其他任务用设备，没抓够的 4 小时后再来；按点位记录的有无奇波优先去常有奇波的点"
+        "help": "每次运行最多多少分钟，到时就停下让其他任务用设备。图鉴补漏没抓够的 4 小时后再来，按点位记录优先去常有奇波的点；定点刷种在下一个点位刷新时接着刷"
       },
       "en-US": {
         "name": "Minutes per Run",
-        "help": "How long one run of the codex hunt looks for kibo; then the device goes back to the other tasks and the hunt comes back 4 hours later. Spots where kibo were found before come first"
+        "help": "How long one run lasts; then the device goes back to the other tasks. The codex hunt comes back 4 hours later (spots where kibo were found before first), the farm mode when its next spot respawns"
       }
     },
     "CodexHunt": {
@@ -704,12 +704,12 @@
     },
     "FarmCount": {
       "zh-CN": {
-        "name": "单次刷种目标数",
-        "help": "每次定点刷种任务最多星结几只目标奇波"
+        "name": "刷种每日目标数",
+        "help": "定点刷种每天星结多少只，到数后明天 04:00 再刷；每次运行 TimeLimit 分钟，下一次在最近的点位刷新时接着刷"
       },
       "en-US": {
-        "name": "Farm Catch Count",
-        "help": "Target number of catches per farm session"
+        "name": "Farm Catches a Day",
+        "help": "Kibo the farm mode catches a day, then it waits for the 04:00 reset; each run lasts TimeLimit minutes and the next one starts when the next spot respawns"
       }
     },
     "BossCardReserve": {

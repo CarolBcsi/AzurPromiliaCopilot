@@ -72,6 +72,11 @@ WAY_SKIP_METRES = 30.
 WAY_FORGET = 900
 # CodexHunt: the map and the level that adds species to it
 CODEX_HUNT_LEVEL = (100000, 2)
+# Farm mode: seconds a run waits for a respawn before it hands the device back, minutes between runs at the most,
+# minutes before a run after the cards ran out (HomeProduce makes more)
+FARM_MAX_WAIT = 150.
+FARM_RUN_GAP = 10
+FARM_NO_CARD_MINUTES = 60
 
 
 def week_days_left(now=None):
@@ -106,6 +111,8 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
     # If the follower kibo was out before the hunt put it away, None before the first spot
     kibo_follower_was_out = None
     kibo_log: KiboSpotLog = None
+    # The plate kibo_look() turned to, None if none
+    kibo_sighted_plate = None
     _kibo_card_min_by_plane = None
     # Kibo met on the way: 'catch' stops the walk and catches, 'observe' only writes them in the log, '' off.
     # kibo_hunt() turns it to 'catch' while it runs, the farm modes walk to their own targets
@@ -348,8 +355,10 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             bearing = (camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
             logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}')
             self.kibo_sighted = {'plate_y': plate.icon[1], 'bearing': round(bearing)}
+            self.kibo_sighted_plate = plate
             return bearing
         logger.info('No kibo in sight')
+        self.kibo_sighted_plate = None
         return None
 
     @staticmethod
@@ -650,6 +659,63 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             # The kibo near the teleports ran out or got away, try again later
             self.config.task_delay(minute=RETRY_HOURS * 60, server_update=True)
 
+    def kibo_farm_run(self):
+        """
+        Farm mode: a run of at most TimeLimit minutes round the spots of FarmSpecies, FarmCount kibo a day. Between
+        runs the scheduler has the device; the next run comes when the next spot respawns (the farm's clocks are
+        kept in config/<config>.kibo_farm.json), at the latest FARM_RUN_GAP minutes later.
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        state = self.kibo_farm_state()
+        need = self.config.KiboCatch.FarmCount - state.caught_today
+        if need <= 0:
+            logger.info(f'Kibo farm: {state.caught_today} caught today, FarmCount reached')
+            self.config.task_delay(server_update=True)
+            return
+        self.kibo_caught = 0
+        self.kibo_follower_was_out = None
+        self.kibo_farm_deadline = time.time() + self.config.KiboCatch.TimeLimit * 60
+        self.ui_goto_main()
+        caught = self.kibo_farm(
+            self.config.KiboCatch.FarmSpecies,
+            count=need,
+            method=self.config.KiboCatch.FarmMethod,
+            family=self.config.KiboCatch.FarmFamily,
+            card=self.config.KiboCatch.Card,
+            card_reserve=self.config.KiboCatch.CardReserve,
+            boss_card='boss',
+            boss_reserve=self.config.KiboCatch.BossCardReserve,
+            shiny_action=self.config.KiboCatch.ShinyBossAction,
+            max_wait=FARM_MAX_WAIT,
+        )
+        self.kibo_farm_deadline = None
+        state = self.kibo_farm_state()
+        state.caught_today += caught
+        state.save()
+        self.ui_goto_main()
+        if caught:
+            self.config.task_call('DailyQuest', force_call=False)
+            self.config.task_call('BattlePass', force_call=False)
+        if self.kibo_no_card and self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
+            # Cards are made at home, the farm goes on with them
+            self.config.task_call('HomeProduce', force_call=False)
+        if self.kibo_box_full:
+            # Count the boxes and lock the precious kibo before the player makes room; nothing is released
+            self.config.task_call('KiboBox')
+            self.config.task_delay(server_update=True)
+        elif state.caught_today >= self.config.KiboCatch.FarmCount:
+            logger.info(f'Kibo farm: {state.caught_today} caught today, FarmCount reached')
+            self.config.task_delay(server_update=True)
+        elif self.kibo_no_card:
+            self.config.task_delay(minute=FARM_NO_CARD_MINUTES)
+        elif self.kibo_farm_next is not None and self.kibo_farm_next - time.time() < FARM_RUN_GAP * 60:
+            self.config.task_delay(target=datetime.fromtimestamp(max(self.kibo_farm_next, time.time() + 30)))
+        else:
+            self.config.task_delay(minute=FARM_RUN_GAP)
+
     @alasio_task('KiboCatch')
     def run(self):
         self.kibo_card_unreadable = False
@@ -690,25 +756,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             logger.info('No catch_queue in kibo_planner state, falling back to codex mode')
 
         if mode == 'farm':
-            need = self.config.KiboCatch.FarmCount
-            self.kibo_caught = 0
-            self.kibo_no_card = False
-            self.kibo_boss_no_card = False
-            self.kibo_box_full = False
-            self.kibo_follower_was_out = None
-            self.ui_goto_main()
-            caught = self.kibo_farm(
-                self.config.KiboCatch.FarmSpecies,
-                count=need,
-                method=self.config.KiboCatch.FarmMethod,
-                family=self.config.KiboCatch.FarmFamily,
-                card=self.config.KiboCatch.Card,
-                card_reserve=self.config.KiboCatch.CardReserve,
-                boss_card='boss',
-                boss_reserve=self.config.KiboCatch.BossCardReserve,
-                shiny_action=self.config.KiboCatch.ShinyBossAction,
-            )
-            self._kibo_post_run(caught, need)
+            self.kibo_farm_run()
             return
 
         need = self.kibo_missing()

@@ -381,6 +381,8 @@ class _CardSelectionUnconfirmed(Exception):
 class KiboCatchUI(UI):
     # Species of the last kibo caught, None if unknown
     caught_kibo: 'KiboSpecies | None' = None
+    # The name the showcase or the notice of the last catch read, '' if none (a special kibo: 异色.../星彩...)
+    caught_name = ''
     # If the last catch() locked on a kibo, caught or not
     kibo_seen = False
     # The plate icon and the offset of the last plate aim, None if the throw was not aimed by a plate
@@ -1099,6 +1101,7 @@ class KiboCatchUI(UI):
             return False
         if self.caught_kibo is None:
             name = OCR_GET_PET_NAME.ocr_single_line(self.device.image)
+            self.caught_name = name
             self.caught_kibo = KiboSpecies.find_ocr(name)
             if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
@@ -1128,6 +1131,7 @@ class KiboCatchUI(UI):
             dx, dy = bx1 - 55, by1 - 444
             area = (max(0, 110 + dx), max(0, 382 + dy), min(1280, 350 + dx), min(720, 410 + dy))
             name = Ocr(area, name='OCR_CATCH_NOTICE_NAME').ocr_single_line(self.device.image)
+            self.caught_name = name
             self.caught_kibo = KiboSpecies.find_ocr(name)
             if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
@@ -1193,6 +1197,7 @@ class KiboCatchUI(UI):
         """
         logger.hr('Kibo catch', level=2)
         self.caught_kibo = None
+        self.caught_name = ''
         self.kibo_seen = False
         self.throws_log = []
         result = None
@@ -1228,19 +1233,30 @@ class KiboCatchUI(UI):
         notice_timer = Timer(6, count=12)
         # Bound waiting on an interrupted transition when exiting with a known result (e.g. boss knockback)
         exit_timer = Timer(8, count=16)
+        # A last throw that hit can end on the StarLink banner and the catch notice after the card column read
+        # "not caught" (live 12-20: 浮蝶 counted missed, its notice on the HUD 3 s later)
+        late_timer = Timer(4, count=8)
         for _ in self.loop(skip_first=skip_first_screenshot):
             if result is not None and self.is_in_main():
                 if result == 'caught' and self.caught_kibo is None:
                     self.handle_catch_notice()
+                if result == 'missed' and thrown:
+                    if self.handle_catch_notice():
+                        logger.info('Star-link catch notice after the throws ended')
+                        result = 'caught'
+                        break
+                    late_timer.start()
+                    if not late_timer.reached():
+                        continue
                 break
             if self.handle_get_pet():
                 result = 'caught'
                 continue
-            if thrown and result is None and self.appear(STARLINK_SUCCESS):
+            if thrown and result in (None, 'missed') and self.appear(STARLINK_SUCCESS):
                 logger.info('Star-link success')
                 result = 'caught'
                 continue
-            if thrown and result is None and self.handle_catch_notice():
+            if thrown and result in (None, 'missed') and self.handle_catch_notice():
                 result = 'caught'
                 continue
             if self.is_in_main():

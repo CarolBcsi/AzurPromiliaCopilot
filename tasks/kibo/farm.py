@@ -111,8 +111,19 @@ MAX_RESPAWN_WAIT = 120.0
 AT_SPOT_METRES = 18.0
 # Tighter arrival tolerance for wild/fight kibo spots so nearby spots (9-15m) are still walked to
 AT_WILD_SPOT_METRES = 6.0
-# Daily WorldBoss respawn limit per boss (`tables/game.json` BOSS_RESPAWN_LIMIT = 5, reset at 04:00 UTC+8)
-BOSS_DAILY_LIMIT = 5
+# Clears of a WorldBoss a day: its 04:00 spawn and BOSS_RESPAWN_LIMIT = 5 respawns (`tables/game.json`), reset at
+# 04:00 UTC+8
+BOSS_DAILY_LIMIT = 6
+# A boss not there: looked for again after this many seconds, left for the day after BOSS_ABSENT_TRIES such visits
+BOSS_ABSENT_RETRY = 180
+BOSS_ABSENT_TRIES = 3
+# A boss respawns once the character has been this far from it since it was cleared (live 12-20: absent after 60 s
+# in place, back after a teleport ~240 m out and back)
+BOSS_RELOAD_METRES = 200.
+# A kibo that got away from the throws at a spot: the spot again after this many seconds
+MISSED_RETRY_SECONDS = 45
+# Throws at a special kibo (异色 / 闪光 / 星彩): until caught or no card is left
+SHINY_THROWS = 30
 # Skip wild `fight` spots within this distance of any WorldBoss on the same plane (prevents boss aggro without catch_hp)
 BOSS_EXCLUSION_METRES = 25.0
 # Prefer waiting out a short boss respawn (<= 65 s) rather than thrashing away to wild spots mid-boss-cap
@@ -122,11 +133,13 @@ FIGHT_MERGE_METRES = 12.0
 # Story-only / uncatchable (`groupType=1`, `uncatchableType=2`) `world_enemy_group` IDs present in `KiboSource.fights`
 # (`476`: 500185 森彩灵蝶 story; `523`: 500185 森彩灵蝶 & 500360 怯影之翼 story)
 UNCATCHABLE_STORY_FIGHT_GROUPS = frozenset({476, 523})
-# Catchable species with `behaviorType == 2` in `pet.json` (55 species, incl. 小浮蝶/浮蝶/幻蝶):
+# Catchable species with `behaviorType == 2` in `pet.json` (52 species):
 # their world nameplates show `[Lv.N]` + name WITHOUT the cyan round card icon (`KIBO_PLATE_ICON`),
 # so `kibo_look()` cannot spot them by plate icon and they are caught directly via Star-link sweep.
+# 小浮蝶 / 浮蝶 / 幻蝶 (500043-500045) are not among them: their plates carry the icon on the HUD and in star-link
+# mode (live 12-20, 23 frames of the 雾叶密林 camps).
 PLATELESS_SPECIES = frozenset({
-    500002, 500003, 500004, 500005, 500006, 500007, 500023, 500043, 500044, 500045,
+    500002, 500003, 500004, 500005, 500006, 500007, 500023,
     500046, 500047, 500048, 500054, 500079, 500114, 500115, 500116, 500123, 500124,
     500125, 500126, 500127, 500128, 500147, 500148, 500149, 500164, 500165, 500166,
     500173, 500174, 500175, 500220, 500247, 500248, 500249, 500297, 500304, 500305,
@@ -147,7 +160,7 @@ def server_date_key(now=None):
 class BossDailyRecord:
     """
     Persistent per-config daily WorldBoss clear/catch counter (`config/<name>.boss_daily.json`),
-    keyed by CN server date resetting at 04:00 UTC+8 (`BOSS_DAILY_LIMIT = 5`).
+    keyed by CN server date resetting at 04:00 UTC+8 (`BOSS_DAILY_LIMIT`).
     """
 
     def __init__(self, file, readonly=False, now=None):
@@ -680,6 +693,129 @@ def load_planner_catch_queue(config):
     return out
 
 
+@dataclass
+class FarmStats:
+    """What one farm run did, for the log and the dashboard"""
+    start: float
+    caught: int = 0
+    boss_caught: int = 0
+    boss_died: int = 0
+    visits: int = 0
+    empty: int = 0
+    missed: int = 0
+    travel_s: float = 0.
+    catch_s: float = 0.
+    fight_s: float = 0.
+    wait_s: float = 0.
+    shiny_seen: int = 0
+    shiny_caught: int = 0
+    _logged: int = 0
+
+    def visit(self, spot, result):
+        self.visits += 1
+        if result in ('none', 'unreachable'):
+            self.empty += 1
+        elif result in ('missed', 'escaped', 'died'):
+            self.missed += 1
+        logger.info(f'[KiboFarmVisit] {spot.detail}: {result}')
+
+    def shiny(self, status, name):
+        if status == 'caught':
+            self.shiny_caught += 1
+        else:
+            self.shiny_seen += 1
+
+    def per_hour(self, now):
+        hours = max(now - self.start, 1.) / 3600.
+        return round(self.caught / hours, 1)
+
+    def log(self, now, final=False):
+        if not final and self.visits == self._logged:
+            return
+        self._logged = self.visits
+        minutes = (now - self.start) / 60.
+        logger.attr('KiboFarmStats', (
+            f'{minutes:.1f} min, {self.visits} visits, caught {self.caught} ({self.per_hour(now)}/h, '
+            f'boss {self.boss_caught} caught {self.boss_died} died), empty {self.empty}, missed {self.missed}, '
+            f'special seen {self.shiny_seen} caught {self.shiny_caught}; seconds travel {self.travel_s:.0f} '
+            f'catch {self.catch_s:.0f} boss {self.fight_s:.0f} wait {self.wait_s:.0f}'
+        ))
+
+    def dashboard(self, config, now):
+        if now - self.start < 300 or self.visits == 0:
+            return
+        config.KiboFarmRate.set(int(round(self.per_hour(now))))
+
+
+class FarmState:
+    """
+    config/<config>.kibo_farm.json: when each farm spot is ready again, kept across runs and restarts.
+
+    ready: spot key -> time.time() when the spot is worth a visit again
+    cleared: spot key -> when the farm caught a kibo there last (a camp respawns `reborn_seconds` after it is empty)
+    away: boss spot key -> if the character went away from it since it was cleared
+    absent: boss spot key -> visits in a row that found no boss
+    caught_today: kibo the farm mode caught today, for FarmCount
+    """
+
+    def __init__(self, file=None, now=None):
+        self.file = file
+        data = file.load() if (file is not None and file.exists()) else {}
+        now = time.time() if now is None else now
+        # Clocks older than a day are stale
+        self.ready = {k: float(v) for k, v in (data.get('ready') or {}).items() if float(v) > now - 86400}
+        self.cleared = {k: float(v) for k, v in (data.get('cleared') or {}).items() if float(v) > now - 86400}
+        self.away = {k: bool(v) for k, v in (data.get('away') or {}).items()}
+        self.absent = {k: int(v) for k, v in (data.get('absent') or {}).items()}
+        self.caught_today = int(data.get('caught_today') or 0)
+        self.date = str(data.get('date') or '')
+        if self.date != server_date_key(now):
+            # The 04:00 reset respawns everything
+            self.date = server_date_key(now)
+            self.ready, self.cleared, self.away, self.absent = {}, {}, {}, {}
+            self.caught_today = 0
+
+    def note_position(self, plane, position, spots_list):
+        """The character is here: bosses it is far from count as left"""
+        if position is None:
+            return
+        for spot in spots_list:
+            if spot.kind == 'boss' and spot.key in self.away and not self.away[spot.key]:
+                if plane != spot.plane or math.dist(position, spot.position) >= BOSS_RELOAD_METRES:
+                    self.away[spot.key] = True
+
+    def needs_reload(self, spot):
+        return self.away.get(spot.key) is False
+
+    def boss_cleared(self, spot, now):
+        self.ready[spot.key] = now + (spot.reborn_seconds or 60)
+        self.away[spot.key] = False
+        self.absent.pop(spot.key, None)
+
+    def boss_absent(self, spot, now):
+        """
+        Returns:
+            int: Visits in a row that found no boss
+        """
+        self.absent[spot.key] = self.absent.get(spot.key, 0) + 1
+        self.ready[spot.key] = now + BOSS_ABSENT_RETRY
+        # The next look comes after being away anyway
+        self.away[spot.key] = False
+        return self.absent[spot.key]
+
+    def save(self):
+        if self.file is None:
+            return
+        self.file.save({
+            'date': self.date,
+            'ready': {k: round(v, 1) for k, v in self.ready.items()},
+            'cleared': {k: round(v, 1) for k, v in self.cleared.items()},
+            'away': self.away,
+            'absent': self.absent,
+            'caught_today': self.caught_today,
+        })
+
+
 class KiboFarmMixin:
     """
     Continuous targeted species farming loop mixed into `KiboCatch`.
@@ -689,6 +825,18 @@ class KiboFarmMixin:
     _farm_boss_engaged = False
     _boss_daily = None
     _farm_card_min_by_plane = None
+    # time.time() after which the farm starts no new spot, None for no limit
+    kibo_farm_deadline = None
+    # time.time() when the next spot of the last run is ready, None if the run did not end for a respawn
+    kibo_farm_next = None
+    # The run in progress, and the special kibo name of the target being caught ('' for a plain one)
+    _farm_stats = None
+    farm_target_shiny = ''
+
+    def kibo_farm_state(self):
+        if getattr(self.config, 'is_template_config', False):
+            return FarmState()
+        return FarmState(ConfigFile(self.config, 'kibo_farm'))
 
     def kibo_boss_daily(self, now=None):
         if self._boss_daily is None:
@@ -810,93 +958,134 @@ class KiboFarmMixin:
             self._farm_target_spot = None
             self._farm_boss_engaged = False
 
+    def farm_shiny_found(self, status, name, screenshot=''):
+        """
+        A special kibo met by the farm: recorded (config/<config>.kibo_shiny.json), counted in the run and on the
+        dashboard, sent by OnePush when it is set up.
+
+        Args:
+            status (str): 'seen' (on its plate or boss bar), 'caught', 'left' (a boss the farm does not attack)
+            name (str): Its name as read
+            screenshot (str): A UID-masked capture
+        """
+        from module.notify import notify_shiny
+        from tasks.combat.boss_catch import mask_and_save_boss_screenshot
+        from tasks.kibo.shiny import ShinyRecord
+        from tasks.map.keywords import MapPlane
+        if not screenshot and getattr(self.device, 'image', None) is not None:
+            screenshot = mask_and_save_boss_screenshot(self.device.image, prefix=f'shiny_{status}')
+        plane = getattr(self.minimap, 'plane', 0) or 0
+        position = getattr(self.minimap, 'position', None)
+        stats = self._farm_stats
+        if stats is not None:
+            stats.shiny(status, name)
+        record = ShinyRecord.for_config(self.config)
+        record.add(status, name, plane=plane, position=position, screenshot=screenshot)
+        record.save()
+        plane_obj = MapPlane.find(plane) if plane else None
+        actions = {
+            'seen': '星结中，只用星结卡收服，绝不攻击',
+            'caught': '已用星结卡收服',
+            'left': '头目需要削血才能收服，已零攻击离开，等你上线处理',
+        }
+        notify_shiny(
+            self.config,
+            label=name,
+            plane=plane_obj.cn if plane_obj is not None else '',
+            position=position,
+            action=actions.get(status, status),
+            screenshot=screenshot,
+        )
+        if status == 'caught':
+            with self.config.batch_set():
+                self.config.KiboShinyCaught.add()
+        elif status in ('seen', 'left'):
+            self.config.KiboShinySeen.add()
+
     def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5):
         """
-        Catch a wild/camp kibo at `spot`:
-        - For plate-less (`behaviorType=2`) species (e.g. `小浮蝶`, `浮蝶`, `幻蝶`) whose world plates lack
-          `KIBO_PLATE_ICON`, face any aggroed enemy bar via `FIGHT_LOCKON` and enter Star-link directly
-          with a fast 3-row elevated sweep (`wild_fly_sweep`, covering both front and back 180 deg).
-        - For passive (`behaviorType=1`) species, look for `KIBO_PLATE_ICON`, approach, and throw card.
-        If `spot.kind == 'fight'` and enemies are actively attacking (`refused` + `is_in_fight()`),
-        fight/clear via `field_fight`. Never fights on `box_full` or non-combat `refused`.
+        Catch one kibo at a camp or a wild spot. Every kibo here is caught by star-link, nothing is attacked:
+        a special one among them is caught like the others, with the throws kept up until it is caught or no card
+        is left (SHINY_THROWS).
+
+        The kibo is found by its plate (the butterflies of the 雾叶密林 camps carry the plate icon like the walking
+        kibo, live 12-20), approached and aimed at under its plate. Without a plate in sight, an aggroed kibo shows
+        an HP bar instead: locked on and swept for. Neither: the spot is empty, left at once (a look around takes
+        ~8 s, the old blind sweep of an empty camp 40-130 s).
 
         Returns:
-            str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused', 'shiny', 'retreat'
+            str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused'
+
+        Pages:
+            in: page_main, at the spot
+            out: page_main
         """
+        from tasks.combat.field import FIGHT_LOCKON
+        from tasks.kibo.catch import wild_fly_sweep
+        from tasks.kibo.kibo import KIBO_FAR_Y
+        from tasks.kibo.shiny import is_shiny_name, plate_name
+
         self.kibo_follower_away()
-        plateless = spot.species is not None and spot.species.id in PLATELESS_SPECIES
         min_by_plane = self._farm_card_min_by_plane if isinstance(self._farm_card_min_by_plane, dict) else {}
-        min_idx = min_by_plane.get(spot.plane, 0) if card == 'cheapest' else 0
+        extra = {}
+        if card == 'cheapest' and min_by_plane.get(spot.plane, 0) > 0:
+            extra['card_min_index'] = min_by_plane[spot.plane]
 
-        def _remember_min_idx():
-            nonlocal min_idx
-            if card == 'cheapest' and isinstance(self._farm_card_min_by_plane, dict):
-                min_idx = max(min_idx, int(getattr(self, 'last_card_min_index', 0) or 0))
-                self._farm_card_min_by_plane[spot.plane] = min_idx
-
-        def _sweep_plateless():
-            from tasks.combat.enemy import enemy_bars
-            from tasks.combat.field import FIGHT_LOCKON
-            from tasks.kibo.catch import wild_fly_sweep
-
-            if hasattr(self.device, 'screenshot'):
-                self.device.screenshot()
-            img = getattr(self.device, 'image', None)
-            if img is not None and enemy_bars(img) and hasattr(self, 'field_tap'):
+        self.farm_target_shiny = ''
+        throws = max_throws
+        bearing = self.kibo_look()
+        if bearing is not None:
+            plate = self.kibo_sighted_plate
+            name = plate_name(self.device.image, plate) if plate is not None else ''
+            if name:
+                logger.attr('KiboPlateName', name)
+            if is_shiny_name(name):
+                self.farm_target_shiny = name
+                throws = SHINY_THROWS
+                logger.warning(f'Special kibo on the plate: {name}, star-link only until caught')
+                self.farm_shiny_found('seen', name)
+            plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
+            steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y, plate_y=plate_y)
+            if self.kibo_sighted is not None:
+                self.kibo_sighted['runs'] = steps
+            if self._kibo_spot_has_aggro_bar():
+                # It came at the character: its plate gave way to an HP bar
                 self.field_tap(FIGHT_LOCKON)
+                extra.update(sweep=wild_fly_sweep, use_plates=False)
+            res = self.catch(card=card, reserve=reserve, throws=throws, **extra)
+        elif self._kibo_spot_has_aggro_bar() or (spot.species is not None and spot.species.id in PLATELESS_SPECIES):
             self.kibo_sighted = None
-            catch_kwargs = {'sweep': wild_fly_sweep, 'use_plates': False}
-            if min_idx > 0:
-                catch_kwargs['card_min_index'] = min_idx
-            out_res = self.catch(
-                card=card,
-                reserve=reserve,
-                throws=max_throws,
-                **catch_kwargs,
-            )
-            _remember_min_idx()
-            if out_res == 'none' and hasattr(self, 'joystick'):
-                # Target may be standing/hovering behind the landing heading: turn 180 deg and sweep once more
-                self.joystick.camera_turn(180)
-                if min_idx > 0:
-                    catch_kwargs['card_min_index'] = min_idx
-                out_res = self.catch(
-                    card=card,
-                    reserve=reserve,
-                    throws=max_throws,
-                    **catch_kwargs,
-                )
-                _remember_min_idx()
-            return out_res
-
-        if plateless:
-            res = _sweep_plateless()
+            if self._kibo_spot_has_aggro_bar():
+                self.field_tap(FIGHT_LOCKON)
+            res = self.catch(card=card, reserve=reserve, throws=throws, sweep=wild_fly_sweep, use_plates=False,
+                             **extra)
         else:
-            bearing = self.kibo_look()
-            if bearing is None:
-                if spot.kind == 'fight' and hasattr(self.device, 'screenshot'):
-                    # Hostile `enemy_fixed` camp kibos often aggro with red HP bars instead of passive cyan plate icons
-                    res = _sweep_plateless()
-                else:
-                    return 'none'
-            else:
-                plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
-                from tasks.kibo.kibo import KIBO_FAR_Y
-                steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y)
-                if self.kibo_sighted is not None:
-                    self.kibo_sighted['runs'] = steps
-                extra = {'card_min_index': min_idx} if min_idx > 0 else {}
-                res = self.catch(card=card, reserve=reserve, throws=max_throws, **extra)
-                _remember_min_idx()
-        if res == 'box_full':
-            return 'box_full'
-        if res == 'refused' and spot.kind == 'fight' and self.is_in_fight():
-            fight_res = self.field_fight()
-            if fight_res == 'shiny':
-                return 'shiny'
-            if fight_res == 'retreat':
-                return 'retreat'
+            return 'none'
+        if card == 'cheapest' and isinstance(self._farm_card_min_by_plane, dict):
+            self._farm_card_min_by_plane[spot.plane] = max(
+                min_by_plane.get(spot.plane, 0), int(getattr(self, 'last_card_min_index', 0) or 0))
+        if res == 'caught':
+            name = getattr(self, 'caught_name', '') or ''
+            if is_shiny_name(name) or self.farm_target_shiny:
+                self.farm_shiny_found('caught', name or self.farm_target_shiny)
         return res
+
+    def farm_boss_spot(self, spot, boss_card, boss_reserve, max_throws, shiny_action):
+        """
+        Returns:
+            BossCatchOutcome:
+        """
+        def on_shiny(name, screenshot=''):
+            status = 'seen' if shiny_action == 'starlink_only' else 'left'
+            self.farm_shiny_found(status, name, screenshot=screenshot)
+
+        outcome = self.boss_weaken_and_catch(
+            spot.boss, card=boss_card, reserve=boss_reserve, max_throws=max_throws, shiny_action=shiny_action,
+            on_shiny=on_shiny,
+        )
+        if outcome.status == 'caught' and outcome.shiny_name:
+            self.farm_shiny_found('caught', outcome.shiny_name, screenshot=outcome.screenshot)
+        return outcome
 
     def kibo_farm(
         self,
@@ -916,19 +1105,20 @@ class KiboFarmMixin:
         boss_id=0,
     ):
         """
-        Continuous targeted species farm loop (e.g. "杀蝶" on `1001004 森彩灵蝶`).
+        Farm a species (or its evolution family) round its spots: the world boss, the camps, the wild spots.
 
-        Resolves all catchable boss/wild/fight spots for the species (or full `petGroup` family),
-        enforces the per-boss daily respawn cap (`BOSS_DAILY_LIMIT = 5`, resetting at 04:00 UTC+8),
-        orders by boss completion then nearby same-plane wild spots, updates `CardStockRecord`
-        after every catch/throw, gracefully falls back from boss spots to wild spots on boss-card
-        exhaustion in `auto` mode, and aborts cleanly with zero attacks/releases on `box_full`.
+        The spots respawn on their own clocks (boss 60 s after a clear, at most BOSS_DAILY_LIMIT clears a day;
+        camps 600 s; wild spots unknown, retried after WILD_RETRY_SECONDS), kept in FarmState so a run that ends
+        or restarts goes on with the same clocks. The next spot is the ready one nearest to the character
+        (select_next_farm_spot); when none is ready the farm waits for the first one up to `max_wait`, beyond
+        that the run ends and `self.kibo_farm_next` says when to come back.
 
         Returns:
-            int: Number of target catches achieved in this call
+            int: Kibo caught in this call
         """
         logger.hr(f'Kibo farm: {species_spec} ({method}, family={family}, target={count})', level=2)
         self.kibo_card_unreadable = False
+        self.kibo_farm_next = None
         if sleep_fn is None:
             def _wait_screenshots(seconds: float):
                 from alasio.base.timer import Timer
@@ -952,7 +1142,7 @@ class KiboFarmMixin:
         if not spots_list:
             logger.warning(f'No reachable farm spots found for {species_spec!r} (method={method})')
             return 0
-        logger.info(f'Farm spots ({len(spots_list)}): {[s.detail for s in spots_list[:6]]}')
+        logger.info(f'Farm spots ({len(spots_list)}): {[s.detail for s in spots_list[:8]]}')
 
         if self.kibo_log is None and not getattr(self.config, 'is_template_config', False):
             from tasks.kibo.target import KiboSpotLog
@@ -961,28 +1151,34 @@ class KiboFarmMixin:
         self.kibo_boss_no_card = False
         self.kibo_box_full = False
         self._farm_card_min_by_plane = {}
+        state = self.kibo_farm_state()
+        stats = self._farm_stats = FarmStats(start=now_fn())
 
         has_wild = any(s.kind != 'boss' for s in spots_list)
         blocked = set()
         now_ts = now_fn()
         boss_daily = self.kibo_boss_daily(now=now_ts)
+
+        def block_bosses(reason):
+            logger.warning(f'{reason}, boss spots left out')
+            for s in spots_list:
+                if s.kind == 'boss':
+                    blocked.add(s.key)
+
         for s in spots_list:
             if s.kind == 'boss' and s.boss is not None and boss_daily.is_exhausted(s.boss.id, now=now_ts):
                 blocked.add(s.key)
-                cnt = boss_daily.count(s.boss.id, now=now_ts)
-                logger.info(
-                    f'{s.detail} reached daily respawn limit ({cnt}/{BOSS_DAILY_LIMIT}), switching to wild spots'
-                )
+                logger.info(f'{s.detail} cleared {boss_daily.count(s.boss.id, now=now_ts)} times today '
+                            f'(limit {BOSS_DAILY_LIMIT}), left out')
 
-        def _handle_boss_no_cards():
+        def boss_cards_out():
+            """
+            Returns:
+                bool: If the farm has to stop (no other spots to farm)
+            """
             self.kibo_boss_no_card = True
             if method == 'auto' and has_wild:
-                for s in spots_list:
-                    if s.kind == 'boss':
-                        blocked.add(s.key)
-                logger.warning(
-                    f'Boss cards reached reserve {boss_reserve}, blocking boss spots and switching to wild spots'
-                )
+                block_bosses(f'Boss cards down to the reserve {boss_reserve}')
                 return False
             logger.warning(f'No {boss_card} cards left above BossCardReserve {boss_reserve}')
             self.kibo_no_card = True
@@ -991,190 +1187,159 @@ class KiboFarmMixin:
         stock = self.kibo_card_stock()
         if any(s.kind == 'boss' and s.key not in blocked for s in spots_list):
             if not boss_card_choice(stock_record=stock, reserve=boss_reserve, card=boss_card)[0]:
-                if _handle_boss_no_cards():
+                if boss_cards_out():
                     return 0
 
-        cooldowns = {}
-        spot_caught = {}
-        boss_reloaded = set()
-        caught = 0
         boss_failures = 0
         wild_failures = 0
         last_plane = 0
         last_pos = None
 
-        while caught < count:
+        while stats.caught < count:
+            now_ts = now_fn()
+            if self.kibo_farm_deadline is not None and now_ts >= self.kibo_farm_deadline:
+                logger.info('Kibo farm: time is up')
+                break
             cur_plane = getattr(self.minimap, 'plane', 0) or last_plane
             cur_pos = getattr(self.minimap, 'position', None)
             if cur_pos is None and cur_plane == last_plane:
                 cur_pos = last_pos
+            state.note_position(cur_plane, cur_pos, spots_list)
             spot, wait = select_next_farm_spot(
-                spots_list,
-                cooldowns,
-                now_fn(),
-                blocked=blocked,
-                current_plane=cur_plane,
-                current_pos=cur_pos,
-            )
+                spots_list, state.ready, now_ts, blocked=blocked, current_plane=cur_plane, current_pos=cur_pos)
             if spot is None:
-                logger.warning('No unblocked farm spots remaining (daily cap / shiny protection / exhausted)')
+                logger.warning('No farm spot left today (boss limit, special kibo, no cards)')
                 break
             if wait > max_wait:
-                logger.info(f'Next spot {spot.detail} respawns in {wait:.0f}s (> {max_wait:.0f}s), stopping farm')
+                self.kibo_farm_next = now_ts + wait
+                logger.info(f'Next spot {spot.detail} is ready in {wait:.0f}s, the run ends here')
                 break
             if wait > 0:
-                logger.info(f'Waiting {wait:.0f}s for {spot.detail} respawn')
-                target_ts = now_fn() + wait
-                slept = 0.0
-                while slept < wait:
-                    rem = min(wait - slept, target_ts - now_fn())
+                logger.info(f'Waiting {wait:.0f}s for {spot.detail}')
+                target_ts = now_ts + wait
+                while True:
+                    rem = target_ts - now_fn()
                     if rem <= 0:
                         break
-                    step = min(rem, 10.0)
                     self.device.stuck_record_clear()
-                    sleep_fn(step)
-                    slept += step
+                    sleep_fn(min(rem, 10.0))
+                stats.wait_s += wait
 
-            in_place = self.farm_is_at_spot(spot)
-            if not self.farm_goto_spot(spot):
-                cooldowns[spot.key] = now_fn() + 300.0
+            if spot.kind == 'boss' and state.needs_reload(spot):
+                # A boss comes back once the character has been away from it (live 12-20: absent after 60 s in
+                # place, there after a teleport out and back)
+                logger.info(f'{spot.detail} cleared with the character nearby, out and back first')
+                t0 = now_fn()
+                if self.farm_reload_spot(spot):
+                    state.away[spot.key] = True
+                stats.travel_s += now_fn() - t0
+            t0 = now_fn()
+            arrived = self.farm_goto_spot(spot)
+            stats.travel_s += now_fn() - t0
+            if not arrived:
+                state.ready[spot.key] = now_fn() + 300.0
+                stats.visit(spot, 'unreachable')
                 if spot.kind == 'boss':
                     boss_failures += 1
                     if boss_failures >= self.BOSS_FAILURES_IN_ROW:
-                        logger.warning('Too many consecutive boss navigation failures, blocking boss spots')
-                        for s in spots_list:
-                            if s.kind == 'boss':
-                                blocked.add(s.key)
-                        if not any(s.key not in blocked for s in spots_list):
-                            break
+                        block_bosses('Boss not reached several times in a row')
                 else:
                     wild_failures += 1
                     if wild_failures >= self.FAILURES_IN_ROW:
-                        logger.warning('Too many consecutive wild navigation failures, blocking wild spots')
+                        logger.warning('Too many spots not reached in a row, wild spots left out')
                         for s in spots_list:
                             if s.kind != 'boss':
                                 blocked.add(s.key)
-                        if not any(s.key not in blocked for s in spots_list):
-                            break
                 continue
-            last_plane = spot.plane
-            last_pos = spot.position
+            last_plane, last_pos = spot.plane, spot.position
 
+            t0 = now_fn()
             if spot.kind == 'boss':
-                outcome = self.boss_weaken_and_catch(
-                    spot.boss,
-                    card=boss_card,
-                    reserve=boss_reserve,
-                    max_throws=max_throws,
-                    shiny_action=shiny_action,
-                )
-                if outcome.status == 'caught':
-                    caught += 1
+                outcome = self.farm_boss_spot(spot, boss_card, boss_reserve, max_throws, shiny_action)
+                stats.fight_s += now_fn() - t0
+                status = outcome.status
+                stats.visit(spot, status)
+                now_ts = now_fn()
+                if status in ('caught', 'died'):
                     boss_failures = 0
-                    boss_reloaded.discard(spot.key)
-                    now_ts = now_fn()
-                    cooldowns[spot.key] = now_ts + (spot.reborn_seconds or 60)
-                    self.kibo_caught_add(spot.target)
-                    logger.attr('KiboFarmProgress', f'{caught}/{count} ({spot.detail})')
+                    state.boss_cleared(spot, now_ts)
                     if spot.boss is not None:
-                        daily_cnt = boss_daily.add(spot.boss.id, now=now_ts)
+                        cleared = boss_daily.add(spot.boss.id, now=now_ts)
                         boss_daily.save()
-                        if daily_cnt >= BOSS_DAILY_LIMIT:
+                        if cleared >= BOSS_DAILY_LIMIT:
                             blocked.add(spot.key)
-                            logger.info(
-                                f'{spot.detail} reached daily respawn limit ({daily_cnt}/{BOSS_DAILY_LIMIT}), '
-                                f'switching to wild spots'
-                            )
-                    stock = self.kibo_card_stock()
-                    if (
-                        caught < count
-                        and not boss_card_choice(stock_record=stock, reserve=boss_reserve, card=boss_card)[0]
-                    ):
-                        if _handle_boss_no_cards():
+                            logger.info(f'{spot.detail} cleared {cleared} times today, left out until 04:00')
+                    if status == 'caught':
+                        stats.caught += 1
+                        stats.boss_caught += 1
+                        self.kibo_caught_add(spot.target)
+                        stock = self.kibo_card_stock()
+                        if (stats.caught < count
+                                and not boss_card_choice(stock_record=stock, reserve=boss_reserve, card=boss_card)[0]
+                                and boss_cards_out()):
                             break
-                elif outcome.status == 'no_boss_cards':
-                    if _handle_boss_no_cards():
+                    else:
+                        stats.boss_died += 1
+                elif status == 'no_boss_cards':
+                    if boss_cards_out():
                         break
-                elif outcome.status == 'card_unreadable':
+                elif status == 'card_unreadable':
                     self.kibo_card_unreadable = True
                     break
-                elif outcome.status == 'box_full':
+                elif status == 'box_full':
                     self.kibo_box_full = True
                     logger.warning('奇波小屋已满，停止星结（不会自动放生）')
                     break
-                elif outcome.status == 'shiny':
+                elif status == 'shiny':
+                    # Left alone, never attacked; it stays until the 04:00 reset or the player catches it
                     blocked.add(spot.key)
-                    continue
-                elif outcome.status == 'retreat':
-                    logger.warning('Team HP low during boss farm, stopping')
-                    break
-                elif outcome.status == 'none':
-                    now_ts = now_fn()
-                    if in_place and spot.key not in boss_reloaded:
-                        boss_reloaded.add(spot.key)
-                        logger.info(f'{spot.detail} not found after waiting in place, retrying with 1 zone reload')
-                        if self.farm_reload_spot(spot):
-                            cooldowns[spot.key] = now_ts
-                            last_pos = None
-                            continue
+                elif status == 'retreat':
+                    logger.warning('Team HP low at the boss, boss spots left out')
+                    block_bosses('Team HP low at the boss')
+                elif status == 'none':
+                    absent = state.boss_absent(spot, now_ts)
+                    if absent >= BOSS_ABSENT_TRIES:
+                        logger.info(f'{spot.detail} absent {absent} times in a row, left out until 04:00')
                         if spot.boss is not None:
                             boss_daily.mark_exhausted(spot.boss.id, now=now_ts)
                             boss_daily.save()
                         blocked.add(spot.key)
-                        logger.info(f'{spot.detail} zone reload unavailable, blocking for today')
-                        continue
-                    if spot.key not in boss_reloaded:
-                        boss_reloaded.add(spot.key)
-                        cooldowns[spot.key] = now_ts + max(spot.reborn_seconds or 60, BOSS_WAIT_PREFER_SECONDS + 5.0)
-                        logger.info(f'{spot.detail} absent on arrival, will re-check once after respawn window')
-                        continue
-                    if spot.boss is not None:
-                        boss_daily.mark_exhausted(spot.boss.id, now=now_ts)
-                        boss_daily.save()
-                    blocked.add(spot.key)
-                    logger.info(f'{spot.detail} still absent after zone reload, blocking for today')
-                    continue
+                    else:
+                        logger.info(f'{spot.detail} absent ({absent}/{BOSS_ABSENT_TRIES}), '
+                                    f'back in {BOSS_ABSENT_RETRY}s')
                 else:
-                    now_ts = now_fn()
-                    if outcome.status == 'died' and spot.boss is not None:
-                        boss_reloaded.discard(spot.key)
-                        daily_cnt = boss_daily.add(spot.boss.id, now=now_ts)
-                        boss_daily.save()
-                        if daily_cnt >= BOSS_DAILY_LIMIT:
-                            blocked.add(spot.key)
-                            logger.info(
-                                f'{spot.detail} reached daily respawn limit ({daily_cnt}/{BOSS_DAILY_LIMIT}), '
-                                f'switching to wild spots'
-                            )
-                            continue
-                    if outcome.status != 'died' and hasattr(self, 'field_retreat'):
-                        # Boss may still be alive & aggroed; retreat before any cooldown wait so it cannot wipe team
+                    # Escaped, missed, refused, timeout: the boss may still be up and aggroed
+                    if hasattr(self, 'field_retreat'):
                         self.field_retreat()
-                    cd = (spot.reborn_seconds or 60) if outcome.status == 'died' else 15
-                    cooldowns[spot.key] = now_ts + cd
+                    state.ready[spot.key] = now_ts + 15
                     boss_failures += 1
                     if boss_failures >= self.BOSS_FAILURES_IN_ROW:
-                        logger.warning('Too many consecutive boss farm failures, blocking boss spots')
-                        for s in spots_list:
-                            if s.kind == 'boss':
-                                blocked.add(s.key)
-                        if not any(s.key not in blocked for s in spots_list):
-                            break
+                        block_bosses('Boss not caught several times in a row')
             else:
                 res = self.farm_wild_spot(spot, card=card, reserve=card_reserve, max_throws=max_throws)
+                stats.catch_s += now_fn() - t0
+                stats.visit(spot, res)
+                now_ts = now_fn()
                 if res == 'caught':
-                    caught += 1
+                    stats.caught += 1
                     wild_failures = 0
                     self.kibo_caught_add(spot.target)
-                    logger.attr('KiboFarmProgress', f'{caught}/{count} ({spot.detail})')
-                    spot_cap = min(max(int(getattr(spot.target, 'item_id', 1) or 1), 1), 4)
-                    done_here = spot_caught.get(spot.key, 0) + 1
-                    if spot.kind == 'fight' and done_here < spot_cap and caught < count:
-                        # Multi-spawn fixed camp (e.g. 2-4 butterflies): stay in place to harvest the rest
-                        spot_caught[spot.key] = done_here
+                    # A camp of several kibo: stay for the next one, the visit after the last finds it empty
+                    state.ready[spot.key] = now_ts
+                    state.cleared[spot.key] = now_ts
+                elif res == 'none':
+                    if spot.key in state.cleared and now_ts - state.cleared[spot.key] < spot.reborn_seconds:
+                        # Emptied by the farm itself: back when it respawns
+                        state.ready[spot.key] = state.cleared.pop(spot.key) + spot.reborn_seconds
                     else:
-                        spot_caught.pop(spot.key, None)
-                        cooldowns[spot.key] = now_fn() + (spot.reborn_seconds or WILD_RETRY_SECONDS)
+                        # Emptied by someone else at an unknown time, or not up today
+                        state.cleared.pop(spot.key, None)
+                        state.ready[spot.key] = now_ts + (spot.reborn_seconds / 2 if spot.kind == 'fight'
+                                                          else spot.reborn_seconds)
+                        wild_failures += 1
+                elif res == 'missed':
+                    # A kibo is there and got away from the throws: again soon
+                    state.ready[spot.key] = now_ts + MISSED_RETRY_SECONDS
                 elif res == 'no_card':
                     self.kibo_no_card = True
                     break
@@ -1185,29 +1350,23 @@ class KiboFarmMixin:
                     self.kibo_box_full = True
                     logger.warning('奇波小屋已满，停止星结（不会自动放生）')
                     break
-                elif res == 'shiny':
-                    blocked.add(spot.key)
-                    continue
-                elif res == 'retreat':
-                    logger.warning('Team HP low during farm, stopping')
-                    break
                 else:
-                    had_catch = spot_caught.pop(spot.key, 0) > 0
-                    cooldowns[spot.key] = now_fn() + (spot.reborn_seconds or WILD_RETRY_SECONDS)
-                    if not had_catch:
-                        wild_failures += 1
-                        if wild_failures >= self.FAILURES_IN_ROW:
-                            logger.warning('Too many consecutive wild farm misses, blocking wild spots')
-                            for s in spots_list:
-                                if s.kind != 'boss':
-                                    blocked.add(s.key)
-                            if not any(s.key not in blocked for s in spots_list):
-                                break
+                    state.ready[spot.key] = now_ts + MISSED_RETRY_SECONDS
+                if wild_failures >= self.FAILURES_IN_ROW:
+                    logger.warning('Too many empty spots in a row, wild spots left out')
+                    for s in spots_list:
+                        if s.kind != 'boss':
+                            blocked.add(s.key)
+            state.save()
+            stats.log(now_fn())
 
+        state.save()
+        stats.log(now_fn(), final=True)
+        stats.dashboard(self.config, now_fn())
         if self.kibo_follower_was_out:
             self.ui_goto_main()
             self.follower_set(True)
-        return caught
+        return stats.caught
 
     def kibo_hunt_regional_explore(self, planes=(100000, 101000), limit=None) -> int:
         """

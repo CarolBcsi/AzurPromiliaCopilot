@@ -97,9 +97,9 @@
         "group": "KiboCatch",
         "arg": "FarmCount",
         "dt": "input-int",
-        "value": 10,
+        "value": 30,
         "ge": 1,
-        "le": 99
+        "le": 999
       },
       "BossCardReserve": {
         "task": "KiboCatch",

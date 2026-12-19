@@ -708,6 +708,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         act = self.control_step(bars, throttle=throttle, no_burst=True)
                     else:
                         act = self.control_step(bars, throttle=throttle)
+                    if throttle:
+                        logger.info(f'[BossWeaken] {act} at {eff_boss_hp:.1%}')
                     if act == 'switch':
                         last_ctrl_switch_at = time.time()
                         low_hp_streak = 0

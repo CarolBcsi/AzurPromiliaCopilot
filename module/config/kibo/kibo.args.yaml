@@ -35,9 +35,10 @@ KiboCatch:
     FarmMethod:
       value: auto
       option: [ auto, boss_only, wild_only ]
+    # Farm mode: kibo caught a day; each run lasts TimeLimit minutes and the next one comes with the next respawn
     FarmCount:
-      value: 10
-      range: 1~99
+      value: 30
+      range: 1~999
     BossCardReserve:
       value: 5
       range: 0~999

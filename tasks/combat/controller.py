@@ -130,6 +130,8 @@ BENCH_FULL = 2.
 SCOUT_STAY = 3.5
 # Seconds between gentle basic-attack taps while throttling a WorldBoss down toward catch_hp
 THROTTLE_TAP_PAUSE = 0.6
+# HP of the member on the field under which it may still be swapped out while a boss is weakened gently
+THROTTLE_SWAP_HP = 0.2
 # Central combat arena ROI for red/gold enemy attack telegraph flashes (excludes HUD bars, timer, portraits, skills)
 TELEGRAPH_ROI = (280, 145, 920, 540)
 TELEGRAPH_MIN_AREA = 350
@@ -1783,7 +1785,10 @@ class CombatController:
             and not throttle
             and (hp_dropped or (combo and now - self._control_last_evade_at >= 3.8))
         )
-        low_swap_slot = self._control_low_hp_swap_slot(hp, now) if not self._control_generic else None
+        # Weakening a boss to its catch threshold: a member tagging in hits with its entry skill, only for a member
+        # about to fall
+        low_swap_slot = self._control_low_hp_swap_slot(hp, now) if (
+            not self._control_generic and (not throttle or (hp is not None and hp < THROTTLE_SWAP_HP))) else None
         action = 'attack'
         if approach and not bars:
             self.control_release()
@@ -1814,7 +1819,9 @@ class CombatController:
             self.control_release()
             self.control_tap(get_button(FIGHT_JOINT))
             action = 'joint'
-        elif (telegraph == 'red' or want_boss_evade) and now >= self._control_evade_until:
+        elif (telegraph == 'red' or want_boss_evade) and not throttle and now >= self._control_evade_until:
+            # Not while weakening a boss to its catch threshold: a perfect dodge answers with a counter of its own
+            # (live 12-20: 森彩灵蝶 at 18 % finished by the counter cut-in, the catch lost)
             # Red telegraph flash or boss reactive/i-frame dodge: trigger limit evade (极限闪避)
             self.control_release()
             self.control_tap(FIGHT_EVADE)

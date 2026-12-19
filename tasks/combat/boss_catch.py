@@ -379,6 +379,32 @@ class BossCatchMixin:
     Mixin shared by `WorldFight` and `KiboCatch` (requires `FieldCombat`, `KiboCatchUI`).
     """
 
+    def boss_lock_camera(self):
+        """
+        Lock on to the boss so the camera faces it, a moment for the camera to turn.
+
+        Pages:
+            in: page_main, in the boss fight
+        """
+        if not hasattr(self, 'is_field_locked_on') or not hasattr(self.device, 'screenshot'):
+            return
+        from tasks.combat.field import FIGHT_LOCKON
+        timer = Timer(1.2, count=3).start()
+        tapped = False
+        for _ in self.loop(timeout=4):
+            if self.is_field_locked_on():
+                if timer.reached():
+                    break
+                continue
+            if not tapped:
+                self.field_tap(FIGHT_LOCKON)
+                tapped = True
+                timer.reset()
+                continue
+            if timer.reached():
+                logger.info('Boss lock-on not shown, star-link from here')
+                break
+
     def boss_weaken_and_catch(
         self,
         boss,
@@ -428,6 +454,9 @@ class BossCatchMixin:
                 on_shiny(name, screenshot)
 
         self.combat_enemies = getattr(boss, 'element', ()) or ()
+        if hasattr(self, 'kibo_follower_away'):
+            # The follower fights on its own and finishes a boss near its catch threshold
+            self.kibo_follower_away()
         try:
             while throws_spent < max_throws:
                 if not skip_next_weaken and not shiny_starlink:
@@ -465,10 +494,10 @@ class BossCatchMixin:
                             throw_results=throw_results,
                         )
 
-                # Recall follower Kibo right before entering Star-link aiming mode so it keeps full combat
-                # DPS/shield/stagger support from 100% -> catch_hp without pushing the boss during card throws.
-                if hasattr(self, 'kibo_follower_away'):
-                    self.kibo_follower_away()
+                # The camera on the boss before star-link mode opens: star-link aims along the camera, a flying boss
+                # is often above or behind it after the fight (live 12-20: 森彩灵蝶 at 5 %, star-link swept the
+                # ground)
+                self.boss_lock_camera()
 
                 stock = self.kibo_card_stock()
                 if not boss_card_choice(stock_record=stock, reserve=reserve, card=card)[0]:

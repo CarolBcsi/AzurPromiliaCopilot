@@ -113,6 +113,18 @@ class KiboCaughtWeek(a.DashboardAmount):
     ServerUpdate: LITERAL_WeeklyActivity_ServerUpdate = 'weekday1-04:00'
 
 
+class KiboFarmRate(a.DashboardAmount):
+    pass
+
+
+class KiboShinySeen(a.DashboardAmount):
+    pass
+
+
+class KiboShinyCaught(a.DashboardAmount):
+    pass
+
+
 class KiboDuelToday(a.DashboardAmount):
     ServerUpdate: LITERAL_DailyActivity_ServerUpdate = '04:00'
 
