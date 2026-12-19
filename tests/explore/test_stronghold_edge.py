@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import FIELD_ENGAGE
 from tasks.explore.minigames import stronghold
 from tasks.explore.minigames import stronghold_edge as edge
@@ -73,9 +72,17 @@ def test_20094_invalid_arrivals_never_get_an_input(monkeypatch, point):
     ui, spec = _session(monkeypatch, point)
     assert stronghold.clear_stronghold(ui, spec) == SKIP
     ui._mg_dismount.assert_not_called()
-    ui._mg_move_to.assert_not_called()
+    # 12-19: one walk onto the upper shelf, then the arrival is checked once more; nothing else
+    _one_shelf_walk(ui, spec)
     ui.field_fight.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+def _one_shelf_walk(ui, spec):
+    ui._mg_move_to.assert_called_once()
+    plane, point = ui._mg_move_to.call_args.args
+    assert plane == spec.plane and point[:2] == edge.SITES[spec.id][0]
+    assert ui._mg_move_to.call_args.kwargs['allow_fly'] is False
 
 
 def test_20094_two_fresh_fixes_and_only_the_upper_approach(monkeypatch):
@@ -111,33 +118,6 @@ def test_other_groups_and_jp_keep_the_original_budget(monkeypatch, pid):
     ui.field_fight.assert_called_once_with(provoke=False, timeout=24., shiny_action='abort')
     assert edge.upper_approach(ui, spec, ui.current, (0., 0., 0.))
     ui.minimap.update.assert_not_called()
-
-
-@pytest.mark.parametrize('pid,entry,late', [
-    (20093, (885.8, 1117.25), (897.31, 1124.87)),  # fell to 186.56m
-    (20093, (884.11, 1121.48), (900.73, 1128.86)),
-    (20093, (888.42, 1119.73), (882.54, 1147.08)),
-    (20093, (884.11, 1121.48), (883.24, 1145.52)),  # final off-mesh fix
-])
-def test_20093_stops_before_foreign_groups_and_loss_of_floor(monkeypatch, pid, entry, late):
-    ui, spec = _session(monkeypatch, entry, pid=pid)
-    assert edge.upper_arrival(ui, spec)
-    ui.device.has_cached_screenshot.return_value = True
-    ui.is_combo.return_value = True
-
-    def fight(**kw):
-        ui.current.position = late
-        ui._mg_camp_pursuit.hold(ui, [EnemyBar(660, 200, 80, 5)])
-        pytest.fail('A displaced combo must not continue the encounter')
-
-    ui.field_fight.side_effect = fight
-    assert edge.guard_bout(ui, spec, 24.) == FAILED
-    ui.field_fight.assert_called_once_with(provoke=False, timeout=24., shiny_action='abort')
-    assert ui.minimap.observer is None and ui._mg_camp_pursuit is None
-    assert stronghold.clear_stronghold(ui, spec) == SKIP
-    ui._mg_dismount.assert_not_called()
-    ui._mg_move_to.assert_not_called()
-    ui.device.click.assert_not_called()
 
 
 def test_20093_upper_group_only_and_no_grid_jump_to_the_lower_coordinate(monkeypatch):
@@ -223,7 +203,7 @@ def test_20091_bouts_are_the_plain_fight(monkeypatch):
     ui.field_fight.assert_called_once_with(provoke=False, timeout=24., shiny_action='abort')
 
 
-@pytest.mark.parametrize('pid', [20091, 20094, 11024])
+@pytest.mark.parametrize('pid', [20091, 20093, 20094, 11024])
 @pytest.mark.parametrize('bad', ['rare', 'plate', 'large', None])
 def test_plain_bout_ends_at_once_on_a_special_kibo_or_a_plate(monkeypatch, pid, bad):
     # Kept from the old shelf watch replays (12-19): 'rare' a special kibo near, 'plate' a wild kibo plate, 'large'

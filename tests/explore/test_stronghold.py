@@ -150,8 +150,14 @@ def test_t29_never_selects_an_ambiguous_interaction(monkeypatch, reason):
         monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [row, row])
     elif reason == 'stale':
         fix.local = False
-    assert stronghold.clear_stronghold(ui, spec) == FAILED
-    ui.device.click.assert_not_called()
+    result = stronghold.clear_stronghold(ui, spec)
+    if reason in ('wrong_layer', 'missing_height'):
+        # 12-19 20:07:37 (PL20320): a stale tracked height does not refuse a claim whose treasure row shows within
+        # 2 m of the treasure: the row is the game's own word that it is in reach
+        ui.device.click.assert_called_once_with('treasure')
+    else:
+        assert result == FAILED
+        ui.device.click.assert_not_called()
     ui.field_fight.assert_not_called()
 
 

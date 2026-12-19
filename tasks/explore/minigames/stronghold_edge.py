@@ -494,7 +494,13 @@ def guard_bout(ui, spec, timeout, provoke=False):
             ui._mg_camp_pursuit = None
     if spec.id not in SITES or game_lang() != 'cn':
         return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
-    # PL20094 12-19 08:17:12: stopped 7 s in, 'pursuit would leave the upper road'
+    # PL20094 12-19 08:17:12: stopped 7 s in, 'pursuit would leave the upper road'. PL20093 23:14:03: 'guard left
+    # the upper shelf' at 0/2. The plain fight, provoked or not
+    if spec.id == 20093:
+        # A stale combo must not start FieldCombat's idle search after 8 s
+        if not provoke and not (ui.is_field_combat() or ui.is_combo()):
+            timeout = min(timeout, FIELD_ENGAGE - 1.)
+        return plain_bout(ui, spec, timeout, provoke=provoke)
     if spec.id in (20091, 20094) and not provoke:
         # 12-16 16:32:51 and 18:18:23: the Lv.60 pack was going down under the squad at full HP when the shelf
         # watch stopped the encounter ('insufficient room', 'guard left the upper shelf'). Those limits came from a
