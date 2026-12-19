@@ -464,3 +464,47 @@ def test_pilot_slows_before_a_seed_only_where_the_course_turns_hard(clock):
     assert pilot._next_turn_margin(seeds[7], 9.) == 0.
     pilot.index = len(seeds) - 1
     assert pilot._next_turn_margin(seeds[-1], 9.) == 0.
+
+
+def test_pilot_takes_a_stall_by_the_seed_for_no_circle(clock):
+    # PL10053 21:38:07-13: against a rock 9 m from orb 3 with a way round planned, not circling it
+    rider = Rider(clock, 10053)
+    pilot = Pilot(rider.ui, rider.course, Timer(50.).start(), rider)
+    assert not any(pilot._leave_orbit(9., t, speed=.3) for t in range(0, 20, 2))
+    pilot.detour = [(218.0, -435.0)]
+    assert not any(pilot._leave_orbit(9., t, speed=8.) for t in range(20, 40, 2))
+    pilot.detour = []
+    assert not any(pilot._leave_orbit(9., t, speed=8.) for t in (40., 44., 48.))
+    assert pilot._leave_orbit(9., 49., speed=8.)
+
+
+def test_pilot_backs_off_along_the_grid_way_round_at_the_first_stall(clock):
+    # PL10053 21:38:07: a rock 9 m before orb 3; the walk grid has it and a way round to the north
+    from tasks.map.route.walk import load_walk
+
+    rider = Rider(clock, 10053)
+    rider.ui.nav_walk = load_walk
+    rider.ui.minimap.plane = 100000
+    pilot = Pilot(rider.ui, rider.course, Timer(50.).start(), rider)
+    pilot.index = 2
+    seed = rider.course.seeds[2]
+    pilot._escape((219.15, -441.86), seed, 0., 10.)
+    assert pilot.detour and pilot.detour[0][1] > -437.
+    assert pilot.escape is None
+
+
+def test_pilot_counter_rejects_a_far_jump_and_takes_a_steady_lower_count(clock):
+    # PL20040 10:10:24: 1/15 read as 10/15 twice, 168 m from seed 10
+    rider = Rider(clock, 20040)
+    pilot = Pilot(rider.ui, rider.course, Timer(70.).start(), rider)
+    seeds = rider.course.seeds
+    pilot.previous = (0., seeds[0][:2])
+    assert pilot._count(1) and pilot.index == 1
+    assert not pilot._count(10) and not pilot._count(10)
+    assert pilot.index == 1
+    # By the seed it would have just taken, a jump read twice is booked
+    pilot.previous = (0., seeds[3][:2])
+    assert not pilot._count(4) and pilot._count(4) and pilot.index == 4
+    # A booked misread is corrected by three lower readings in a row, never down to zero
+    assert not any(pilot._count(2) for _ in range(3)) and pilot.index == 2
+    assert not any(pilot._count(0) for _ in range(5)) and pilot.index == 2

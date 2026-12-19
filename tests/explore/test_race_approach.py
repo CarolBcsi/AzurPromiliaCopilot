@@ -203,7 +203,9 @@ def test_only_the_verified_direct_flight_brakes_early(monkeypatch, case, pl, bra
     kwargs = {'threshold': 1.} if case == 'threshold' else {'height': 145.} if case == 'height' else {}
 
     def walk(self, path, destination, **options):
-        assert path == via and destination is stop
+        # PL10107 walking in goes to its open take-off point first (climb_onto_pad)
+        assert path == via and (destination is stop or (pl == 10107 and case == 'via'
+                                                         and destination.position == approach.TAKEOFF[10107]))
         expected = max(braking, before) if case in ('pad', 'error', 'stricter') else before
         assert self.FLY_DASH_REMAIN == expected
         if case == 'error':
@@ -299,3 +301,31 @@ def test_20116_from_the_west_bank_walk_to_the_actual_sign_without_flight(bad):
         ui._mg_move_to.assert_not_called()
     ui.device.click.assert_not_called()
     ui.fly_takeoff.assert_not_called()
+
+
+def test_10107_walking_in_takes_off_from_open_ground_straight_onto_the_pad():
+    # 12-19 08:57 and 10:32: taking off from the route's last ground point drifted under the overhang;
+    # from (-122.9, 662.1) the climb went straight onto the pad (07:20)
+    from tasks.map.route.planner import RouteStop
+
+    spec = minigame_spec(10107)
+    pad = approach.race_route_target(spec.to_route_target())
+    stop = RouteStop(position=pad.position, kind='minigame', target=pad)
+    via = [(-64.0, 740.8), (-116.0, 666.4), (-122.5, 663.8)]
+    walks = []
+
+    def route_walk(points, to, height=None):
+        walks.append((list(points), to.position, height))
+        return 'arrive'
+
+    ui = Mock()
+    ui.minimap.position = pad.position
+    assert approach.climb_onto_pad(ui, stop, via, route_walk) == 'arrive'
+    assert walks == [(via, approach.TAKEOFF[10107], pytest.approx(108.26, abs=.05))]
+    climb = ui.fly_takeoff.call_args.kwargs['climb_s']
+    assert climb == pytest.approx((pad.height - 108.26 + 4.) / 6.5, abs=.02)
+    assert ui._goto_fly.call_args.kwargs['end'] is False
+    ui.fly_land.assert_called_once()
+    # Not over the pad at the end: no arrival
+    ui.minimap.position = approach.TAKEOFF[10107]
+    assert approach.climb_onto_pad(ui, stop, via, route_walk) == 'stuck'

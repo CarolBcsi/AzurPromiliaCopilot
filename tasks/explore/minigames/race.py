@@ -294,10 +294,37 @@ def _intercept(previous, here, target, interval):
     return (direct + max(-20., min(20., angle_diff(aim, direct)))) % 360.
 
 
+def _medal(image, button):
+    """
+    A drawer medal, also with the green tick of a tier already won. PL10041 05:41:39-42:14 (silver and
+    bronze won): the tick over the silver chest's lower right corner took the full template to .79, its
+    best match the gold chest above, and the drawer was never started. The left 60% of the chest stays
+    clear of the tick (.93); its mean colour tells silver from gold.
+    """
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return False
+    x1, y1, x2, y2 = get_button(button).search
+    area = image[y1:y2, x1:x2]
+    for template in get_button(button).templates:
+        tpl = getattr(template, 'image', None)
+        if tpl is None or tpl.shape[0] > area.shape[0] or tpl.shape[1] > area.shape[1]:
+            continue
+        left = np.ascontiguousarray(tpl[:, :int(tpl.shape[1] * .6)])
+        result = cv2.matchTemplate(area, left, cv2.TM_CCOEFF_NORMED)
+        _, score, _, (x, y) = cv2.minMaxLoc(result)
+        if score < .88:
+            continue
+        patch = area[y:y + left.shape[0], x:x + left.shape[1]]
+        if np.abs(patch.reshape(-1, 3).mean(axis=0) - left.reshape(-1, 3).mean(axis=0)).max() <= 25:
+            return True
+    return False
+
+
 def _drawer(ui, course):
     if not ui.appear(MG_DRAWER_START):
         return False
-    if ui.appear(MG_DRAWER_GOLD) and ui.appear(MG_DRAWER_SILVER):
+    if ((ui.appear(MG_DRAWER_GOLD) or _medal(ui.device.image, MG_DRAWER_GOLD))
+            and (ui.appear(MG_DRAWER_SILVER) or _medal(ui.device.image, MG_DRAWER_SILVER))):
         return True
     # PL10077 and PL12061: five paragraphs of flight instructions
     # move both medals down 124px. The Start button stays in place.
@@ -371,6 +398,57 @@ def _stalled_sign(ui, spec, course):
     return None
 
 
+def _sign_layers(ui, spec, course):
+    """
+    Walk-mesh heights under the sign, lowest first, when the sign stands on the upper of two layers
+    at least 8 m apart. Else None.
+    """
+    nav_walk = getattr(ui, 'nav_walk', None)
+    if not callable(nav_walk):
+        return None
+    walk = nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None:
+        return None
+    point = course.entrance[:2]
+    heights = sorted(float(mesh.height(t, point)) for t in mesh.candidates(point, radius=2.0)
+                     if mesh.contains(t, point))
+    if len(heights) < 2 or abs(heights[-1] - course.entrance[2]) > 1.5 or heights[-1] - heights[0] < 8.:
+        return None
+    return heights
+
+
+def _climb_to_sign(ui, spec, course):
+    """
+    PL10117 05:47:51-48:10: the sign stands on a ledge at 234.6 m over a 188 m floor. The route stop is
+    on the floor, the short flight to the sign "drop-landed" at once without climbing, and the rider
+    stood under the ledge with no row. Earlier visits met the row up on the ledge. With no row and the
+    sign over a lower layer, take off, climb past the ledge, stop over the sign and come down on it.
+
+    Returns:
+        bool: If the rider was put back at the sign from above
+    """
+    if spec.forbid_fly or getattr(ui, '_mg_sign_climbed', None) == spec.id:
+        return False
+    heights = _sign_layers(ui, spec, course)
+    if heights is None:
+        return False
+    ui._mg_sign_climbed = spec.id
+    climb = heights[-1] - heights[0] + 4.
+    logger.info(f'T02 pl={spec.id}: no row, the sign is on the {heights[-1]:.1f} m layer over {heights[0]:.1f} m, '
+                f'climbing {climb:.0f} m onto it')
+    if not ui.fly_takeoff(climb_s=climb / 6.5):
+        return False
+    # 07:01:12: flying in to land, the flight orbited the sign at 3.3 m, dropped to foot and fell off the
+    # ledge (6.9 m out) to the floor again. Stop over it while still in the air, then come down onto it
+    # circling over the sign.
+    ui._goto_fly(Waypoint(course.entrance[:2], threshold=3.5, height=course.entrance[2] + 6., precise=True),
+                 end=False)
+    ui.fly_land(dismount=True, quick=True, drop_height=12., target_pos=course.entrance[:2])
+    ui._mg_dismount()
+    return ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, speed='walk', allow_fly=False, timeout=7.)
+
+
 def _sign_fight(ui, spec):
     """
     PL12061 19:37:59-38:04: ordinary enemies engaged by the sign, the walk to it kept running from them
@@ -427,6 +505,10 @@ def _start(ui, spec, course):
                 if not retry:
                     return False
                 trigger = '坐骑挑战'
+            elif _climb_to_sign(ui, spec, course):
+                ui._mg_face_nearby(course.entrance)
+                if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
+                    trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
             else:
                 # PL10039: the only visible row was a shrub at 1.76 m. Recheck
                 # from the sign itself before leaving, without any camera drags.
@@ -463,6 +545,10 @@ def _start(ui, spec, course):
     started = False
     anchored = False
     first_gap = math.dist(course.start[:2], course.seeds[0][:2])
+    # PL20018 05:54:08: the click landed as a second row (苦阳果) slid in under 坐骑挑战, and the world stayed.
+    # Still in the world with no race HUD a few seconds after the click: find the row and click it again.
+    retrigger = Timer(4.)
+    retries = 0
     # 10039 showed a 12 s fly-through of the race *after* 开始, followed by 3-2-1.
     # Keep the race clock separate from the preview and check the seed total on two frames.
     for _ in ui.loop(skip_first=False, timeout=Timer(35.0)):
@@ -482,6 +568,15 @@ def _start(ui, spec, course):
             previous = score
             continue
         previous = None
+        if on_map and not started and not _active(ui):
+            if not retrigger.started():
+                retrigger.start()
+            elif retrigger.reached() and retries < 2 and not ui.is_field_combat():
+                retries += 1
+                logger.info(f'T02 pl={spec.id}: still in the world after the sign, finding its row again')
+                ui._mg_trigger_prompt(spec, keywords=('坐骑挑战', '开启挑战', '挑战开始', '开始挑战'), wait_s=2.)
+                retrigger.reset()
+            continue
         if on_map or ui.handle_guide_card(interval=1.0) or started:
             continue
         if _drawer(ui, course):
@@ -851,6 +946,7 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     pending = pending_finish(ui, spec)
     if pending:
         return resume_finish(ui, spec, pending)
+    ui._mg_sign_climbed = None
     started = _start(ui, spec, course)
     if not started and _sign_fight(ui, spec):
         started = _start(ui, spec, course)
