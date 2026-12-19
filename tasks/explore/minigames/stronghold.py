@@ -749,8 +749,11 @@ def _rock_reward_approach(ui, spec, target, deadline):
         # landing check. Never set our height from the reward coordinate.
         pad = (332.5, -115.)
         top = _dry_height(walk.mesh, pad)
-        if (top is None or not connected(pad, top) or not 16. <= top - height <= 24.
-                or math.dist(here, pad) > 28. or deadline - time.monotonic() < 15.
+        if top is not None and connected(pad, top) and (math.dist(here, pad) > 28. or not 16. <= top - height <= 24.):
+            # 12-19 16:44:04: 2/2, the fight had ended at (371.6, -93.39), 45 m from the pad: the rock approach does
+            # not apply from here, the ordinary claim decides
+            return NO_FIX
+        if (top is None or not connected(pad, top) or deadline - time.monotonic() < 15.
                 or spec.forbid_mount or spec.forbid_fly or ui.nav_fly_has_stamina is not False
                 or plane not in ui._fly_plane_confirmed_set() or not ui.collectible_flight_enabled(plane)
                 or not ui.nav_fly_allowed(plane) or ui.nav_gate_at(plane, here)
