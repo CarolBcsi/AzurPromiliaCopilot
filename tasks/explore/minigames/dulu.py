@@ -151,12 +151,13 @@ def _same_dulu(point, position, expected, pen=None):
     gap = math.dist(point, expected[:2])
     if gap <= 4.5:
         return True
+    # Any Dulu counts: one clearly nearer the pen is worth the switch (wave 9 20004 13:09:19). The
+    # flipped projections above landed 7-9 m further from it. Live 12-19 12:21:42 20004: the first
+    # Dulu bolted 10.4 m from the circle step, 3.7 m nearer the pen, and the 9 m limit dropped it.
+    if gap <= 12 and pen is not None and math.dist(point, pen[:2]) <= math.dist(expected[:2], pen[:2]) - 1.:
+        return True
     if gap > 9:
         return False
-    # Any Dulu counts: one clearly nearer the pen is worth the switch (wave 9 20004 13:09:19). The
-    # flipped projections above landed 7-9 m further from it.
-    if pen is not None and math.dist(point, pen[:2]) <= math.dist(expected[:2], pen[:2]) - 1.:
-        return True
     if math.dist(position, expected[:2]) < .5:
         return False
     return abs(angle_diff(bearing(expected, point), bearing(position, expected))) <= 50.
@@ -181,7 +182,7 @@ def _track(markers, position, camera, expected, *, seen=None, pen=None, lost=3):
                 edges.append(marker)
             continue
         point = _herd_position(marker, position, camera)
-        if point and math.dist(point, expected[:2]) <= 9 and (not seen or _same_dulu(point, position, expected, pen)):
+        if point and (_same_dulu(point, position, expected, pen) if seen else math.dist(point, expected[:2]) <= 9):
             visible.append((math.dist(point, ahead), point))
     if len(visible) == 1:
         return visible[0][1], None

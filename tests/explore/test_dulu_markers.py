@@ -123,3 +123,11 @@ def test_a_far_dulu_takes_over_only_after_three_frames_without_the_driven_one():
     assert point and math.dist(point, here) > 20
     # A new Dulu (none driven yet) is taken at once, as before
     assert dulu._track(far, here, 122., last, seen=False, pen=pen, lost=0)[0] == point
+
+
+def test_a_dulu_that_bolted_towards_the_pen_is_kept():
+    # 12-19 12:21:42 20004: after a circle step the first Dulu stood 10.4 m from its last fix, 3.7 m
+    # nearer the pen; the 9 m limit dropped it and the round was lost
+    here, last, pen = (401.52, 1138.94), (405.567, 1139.273), _pen(20004)
+    point, _ = dulu._track([dulu.ChestIndicator((969, 312), 9)], here, 142., last, seen=True, pen=pen)
+    assert point and math.dist(point, (401.04, 1129.95)) < .5
