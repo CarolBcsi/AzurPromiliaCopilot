@@ -4,6 +4,7 @@
 addopts = ["-p", "alasio.testing.screenshot", "-p", "no:cacheprovider"]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["claim_retries: keeps stronghold.claim_cleared's retries (tests/explore/conftest.py)"]
 
 [tool.ruff]
 line-length = 120

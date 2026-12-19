@@ -168,6 +168,7 @@ def test_20090_far_remaining_spawn_does_not_authorise_a_ridge_crossing(monkeypat
 
 
 
+@pytest.mark.claim_retries
 @pytest.mark.parametrize('result', ['win', 'avoid'])
 def test_an_attacker_at_the_nest_after_all_groups_is_fought_then_claimed(monkeypatch, result):
     # PL20091 12-16 20:31:53: 3/3, back at the nest an attacker engaged and the claim was left.
@@ -251,13 +252,57 @@ def test_a_page_away_for_long_ends_the_visit(monkeypatch):
     stronghold._claim.assert_not_called()
 
 
-@pytest.mark.parametrize('approach,claimed', [('no_fix', True), (False, False)])
-def test_20320_without_a_rock_fix_takes_the_ordinary_claim(monkeypatch, approach, claimed):
-    # 12-19 14:10:47: 2/2, the rock approach found no settled fix and the visit was left.
-    ui, spec, fix, _ = _scene(monkeypatch, 20320)
-    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(stronghold, '_rock_reward_approach', lambda *a: approach)
-    monkeypatch.setattr(stronghold, '_claim', Mock(return_value='done'))
-    ui.loop.side_effect = lambda **kw: range(6)
-    assert stronghold.clear_stronghold(ui, spec) == ('done' if claimed else FAILED)
-    assert stronghold._claim.called is claimed
+
+
+
+@pytest.mark.claim_retries
+@pytest.mark.parametrize('case', [
+    # Not safety stops: the claim goes ahead after flying back to the nest
+    'no_fix', 'off_pad', 'height', 'stuck', 'drift', 'forbid_fly_walk',
+    # Real stops end the claim
+    'special', 'plate', 'popup', 'range', 'no_hud',
+])
+def test_claim_after_the_clear_retries_every_non_safety_refusal(monkeypatch, case):
+    # 12-19 PL20320 reached 2/2 three times and lost the claim to a different refusal each time.
+    from tasks.explore.minigames import camps, stronghold_edge
+    from tasks.explore.minigames.data import minigame_spec
+
+    spec = minigame_spec(20320)
+    target = spec.object_world_pos(spec.objects_by_spawner(6040908, 6040909)[0])
+    away = {'no_fix': target[:2], 'off_pad': (371.6, -93.39), 'height': (339.35, -108.26),
+            'stuck': (target[0] + 4.3, target[1]), 'drift': (386.65, -130.66),
+            'forbid_fly_walk': (target[0] + 10., target[1]), 'range': (target[0] + 90., target[1])}
+    fix = SimpleNamespace(position=away.get(case, (target[0] + 6., target[1])), plane=spec.plane, local=True)
+    ui = Mock()
+    ui.minimap.update.return_value = fix
+    ui.is_in_main.return_value = True
+    ui.appear.side_effect = lambda button, **kw: case == 'popup' and button == stronghold.POPUP_CONFIRM
+    ui._mg_is_challenge_hud.return_value = case != 'no_hud'
+    if case == 'forbid_fly_walk':
+        monkeypatch.setattr(type(spec), 'forbid_fly', property(lambda self: True), raising=False)
+    monkeypatch.setattr(camps, '_protected', lambda ui: case in ('special',))
+    monkeypatch.setattr(camps, '_close_plate', lambda image: case == 'plate')
+    monkeypatch.setattr(stronghold, '_combat', lambda ui: case == 'drift' and not bout.called)
+    monkeypatch.setattr(stronghold, '_objectives', lambda *a: None if case == 'no_hud' else (2, 0))
+    bout = Mock(return_value='win')
+    monkeypatch.setattr(stronghold_edge, 'guard_bout', bout)
+    claims = iter([FAILED, 'done'])
+    monkeypatch.setattr(stronghold, '_claim', Mock(side_effect=lambda *a: next(claims)))
+
+    def move(plane, point, **kw):
+        fix.position = point[:2]
+        return True
+
+    ui._mg_move_to.side_effect = move
+    result = stronghold.claim_cleared(ui, spec, target, 2)
+    stops = {'special': SKIP, 'plate': SKIP, 'popup': FAILED, 'range': FAILED, 'no_hud': FAILED}
+    assert result == stops.get(case, 'done')
+    assert stronghold._claim.call_count == (1 if case in stops else 2)
+    assert bout.called is (case == 'drift')
+    moves = [c.kwargs.get('allow_fly') for c in ui._mg_move_to.call_args_list]
+    if case in ('off_pad', 'height', 'stuck', 'drift'):
+        assert moves == [True]
+    elif case == 'forbid_fly_walk':
+        assert moves == [False]
+    elif case in ('no_fix', 'special', 'plate', 'popup', 'range'):
+        assert moves == []

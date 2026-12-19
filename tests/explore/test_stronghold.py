@@ -1001,7 +1001,8 @@ def test_pl20320_field_win_at_one_of_two_only_allows_a_single_lookout(monkeypatc
     assert calls == [(331.68, -105.16), (315., -115.)]
     assert ui.camera_set.call_count == 2
     assert check_route.call_count == int(after == 'confirmed')
-    claim.assert_not_called()
+    # 12-19: a refused rock approach falls through to the claim after the clear
+    assert claim.call_count == int(after == 'confirmed')
     assert ui.field_fight.call_count == (2 if after == 'active' else 1)
     ui.device.click.assert_not_called()
 
@@ -1061,10 +1062,15 @@ def test_pl20320_clear_needs_verified_upper_ground_before_walking_to_the_egg_fre
     ui._goto_fly.side_effect = fly
     ui._mg_move_to.side_effect = walk
     success = bad in (None, 'already_above')
-    assert stronghold.clear_stronghold(ui, spec) == (DONE if success else FAILED)
+    # 12-19: whatever the rock approach refuses, the claim after the clear decides (claim_cleared, tested on its own)
+    real = stronghold.claim_cleared
+    placed = success or bad == 'still_active'
+    monkeypatch.setattr(stronghold, 'claim_cleared', lambda *a: real(*a) if placed else 'claimed')
+    expected = DONE if success else FAILED if bad == 'still_active' else 'claimed'
+    assert stronghold.clear_stronghold(ui, spec) == expected
     grounded = ('already_above', 'no_flight', 'glider', 'unknown', 'gate', 'roof')
     assert ui._goto_fly.call_count == int(bad not in grounded)
-    assert ui._mg_move_to.call_count == ui.device.click.call_count == int(success or bad == 'still_active')
+    assert ui._mg_move_to.call_count == ui.device.click.call_count == int(placed)
     ui.field_fight.assert_not_called()
 
 

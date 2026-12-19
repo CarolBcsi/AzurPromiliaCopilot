@@ -37,8 +37,8 @@ PAUSE_FRAMES = 3
 # PL20092 12-16 16:31:54: the third 24 s bout ended at combo 471, 171k damage, the squad at full HP, and the old
 # three-bout bound left the visit. That many of them don't count toward that bound
 LIVE_BOUTS = 6
-# Bouts at the nest against an attacker that stops the claim once every group is cleared
-CLAIM_FIGHTS = 2
+# Claims once every group is cleared, each after flying back to the nest (claim_cleared)
+CLAIM_TRIES = 3
 # PL11025: bank views interrupted by the attacking bird, read again before the visit ends
 BANK_LOOKS = 3
 # Seconds off the main page (a cut-in, a dimmed HUD) before a stronghold visit ends
@@ -51,8 +51,6 @@ ROUNDS = 1
 # Seconds of a visit, 220 by default. The elite bird nests (groups 5362/5364, one 16-21 m below the nest): PL20256
 # 12-19 12:55:23 ran out its 220 s at 1/2 with the fight still on (live 4/6)
 VISIT_SECONDS = {11024: 420., 20094: 420., 20256: 420., 20320: 420.}
-# PL20320's rock approach had no settled fix: the ordinary claim decides
-NO_FIX = 'no_fix'
 # PL11020: where the route's link jump from the branch lands on the nest
 NEST_LANDING = (120.35, -359.75)
 # Walks back to the nearest spawn when a fight drifted more than 32 m off them
@@ -465,6 +463,71 @@ def _reenter(ui, spec, target):
     return True
 
 
+def _claim_stop(ui, spec):
+    """
+    The real stops after every group is cleared: a special kibo or a close plate (SKIP), an unskippable popup
+    (FAILED). Everything else is retried by claim_cleared.
+    """
+    from tasks.explore.minigames.camps import _close_plate, _protected
+
+    if ui.appear(POPUP_CONFIRM):
+        return FAILED
+    if _protected(ui) or _close_plate(ui.device.image):
+        return SKIP
+    return None
+
+
+def claim_cleared(ui, spec, target, groups):
+    """
+    Every group is cleared: claim the treasure, retried up to CLAIM_TRIES times. PL20320 12-19 reached 2/2 three
+    times and lost the claim to a different refusal each time (no rock fix, 45 m off the pad, a fight drifting 52 m
+    away). Only the real stops end it: a special kibo or a close plate, an unskippable popup (_claim_stop), leaving
+    the challenge range, the HUD lost back at the nest, and flight forbidden by the challenge when walking does not
+    get there. Anything else fights an attacker at the nest, flies back to the nest and claims again.
+
+    Returns:
+        str: DONE, SKIP or FAILED
+    """
+    from tasks.explore.minigames.stronghold_edge import guard_bout
+
+    for attempt in range(CLAIM_TRIES):
+        result = _claim(ui, spec, target, groups)
+        if result in (DONE, SKIP):
+            return result
+        stop = _claim_stop(ui, spec)
+        if stop:
+            return stop
+        if attempt == CLAIM_TRIES - 1:
+            break
+        if ui.is_in_main() and _combat(ui):
+            # PL20091 12-16 20:31:53: 3/3, an attacker at the nest stopped the claim. The bout keeps its protections
+            logger.info(f'T29 pl={spec.id}: all groups cleared, fighting an attacker at the nest before the claim')
+            fought = guard_bout(ui, spec, timeout=30.)
+            if fought in ('shiny', 'shiny_starlink', 'avoid'):
+                return SKIP
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        here = fix.position
+        if here is None or not ui.is_in_main():
+            continue
+        if math.dist(here, spec.pos[:2]) > spec.range:
+            logger.info(f'T29 pl={spec.id}: out of the challenge range at {here}, leaving the claim')
+            return FAILED
+        if math.dist(here, target[:2]) > 3.:
+            if spec.forbid_fly:
+                ui._mg_move_to(spec.plane, target, threshold=3., speed='run', allow_fly=False, timeout=24.)
+            else:
+                logger.info(f"T29 pl={spec.id}: claim {attempt + 1}/{CLAIM_TRIES} not taken at {here}, "
+                            f"back to the nest")
+                ui._mg_move_to(spec.plane, target, threshold=3., allow_fly=True, timeout=40.)
+            stop = _claim_stop(ui, spec)
+            if stop:
+                return stop
+        if _objectives(ui, spec, groups) is None and not ui._mg_is_challenge_hud():
+            logger.info(f'T29 pl={spec.id}: no challenge HUD back at the nest, leaving the claim')
+            return FAILED
+    return FAILED
+
+
 def _claim(ui, spec, target, groups):
     obstacles = _other_interactions(spec, target)
     point = approach_point(target, obstacles)
@@ -726,8 +789,8 @@ def _rock_reward_approach(ui, spec, target, deadline):
     # 264.54m. The lower bank has no directed walk to the upper one.
     fix = _rock_fix(ui, spec, 2, deadline)
     if fix is None:
-        # 12-19 14:10:47: 2/2 and no settled fix on the rock: the ordinary claim decides
-        return NO_FIX
+        # 12-19 14:10:47: 2/2 and no settled fix on the rock; the claim after the clear decides
+        return False
     here, height = fix
     plane = spec.plane
     walk = ui.nav_walk(plane)
@@ -749,11 +812,10 @@ def _rock_reward_approach(ui, spec, target, deadline):
         # landing check. Never set our height from the reward coordinate.
         pad = (332.5, -115.)
         top = _dry_height(walk.mesh, pad)
-        if top is not None and connected(pad, top) and (math.dist(here, pad) > 28. or not 16. <= top - height <= 24.):
-            # 12-19 16:44:04: 2/2, the fight had ended at (371.6, -93.39), 45 m from the pad: the rock approach does
-            # not apply from here, the ordinary claim decides
-            return NO_FIX
-        if (top is None or not connected(pad, top) or deadline - time.monotonic() < 15.
+        # 12-19 16:44:04: 2/2, the fight had ended at (371.6, -93.39), 45 m from the pad; the claim after the clear
+        # decides whenever this approach does not apply
+        if (top is None or not connected(pad, top) or not 16. <= top - height <= 24.
+                or math.dist(here, pad) > 28. or deadline - time.monotonic() < 15.
                 or spec.forbid_mount or spec.forbid_fly or ui.nav_fly_has_stamina is not False
                 or plane not in ui._fly_plane_confirmed_set() or not ui.collectible_flight_enabled(plane)
                 or not ui.nav_fly_allowed(plane) or ui.nav_gate_at(plane, here)
@@ -995,7 +1057,6 @@ def _clear_stronghold(ui, spec):
     high = -1
     bouts = 0
     live = 0
-    claims = 0
     bank_looks = 0
     rounds = 0
     walkbacks = 0
@@ -1112,33 +1173,10 @@ def _clear_stronghold(ui, spec):
                 high, bouts, live, local_review = cleared, 0, 0, False
         if cleared == len(guards):
             if spec.id == 20320 and game_lang() == 'cn':
-                approach = _rock_reward_approach(ui, spec, target, deadline)
-                if approach == NO_FIX:
-                    # 12-19 14:10:47: 2/2, the rock approach found no fix and the visit was left. The ordinary
-                    # claim walks, or flies where walking does not reach
-                    logger.info('T29 pl=20320: no fix for the rock approach, the ordinary claim')
-                elif not approach:
-                    return FAILED
-            claimed = _claim(ui, spec, target, len(guards))
-            if claimed == FAILED and claims < CLAIM_FIGHTS and ui.is_in_main() and _combat(ui):
-                # PL20091 12-16 20:31:53: 3/3, back at the nest an attacker engaged and the claim was left. Fight
-                # it under the bout's own protections, then claim again
-                claims += 1
-                logger.info(f'T29 pl={spec.id}: all groups cleared, fighting an attacker at the nest before the claim')
-                result = guard_bout(ui, spec, timeout=30.)
-                if result in ('shiny', 'shiny_starlink', 'avoid'):
-                    return SKIP
-                if result not in ('win', 'none', 'timeout'):
-                    return FAILED
-                here = ui.minimap.update(ui.device.image, rotation=False).position
-                if (here is not None and math.dist(here, target[:2]) > 8. and not spec.forbid_fly
-                        and ui.is_in_main() and not _combat(ui)):
-                    # PL20320 12-19 15:29: 2/2, the attacker fight ended 52 m off the nest, out of the HUD's reach
-                    logger.info(f'T29 pl={spec.id}: after the fight at {here}, flying back to the nest')
-                    ui._mg_move_to(spec.plane, target, threshold=3., allow_fly=True, timeout=40.)
-                previous = None
-                continue
-            return claimed
+                # The rock approach only places the claim; whatever it refuses, claim_cleared decides
+                if not _rock_reward_approach(ui, spec, target, deadline):
+                    logger.info('T29 pl=20320: rock approach not taken, the claim after the clear')
+            return claim_cleared(ui, spec, target, len(guards))
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or fix.plane != spec.plane or not fix.local
                 or fix.similarity < .68 or fix.inlier < .42):
