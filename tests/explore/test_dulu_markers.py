@@ -99,17 +99,56 @@ def _pen(pl):
     # 12-19 09:29:51 20115: camera 211 then a 28 misread, the 5-6 m marker in front
     (20115, (725.146, -86.968), ((726.74, -82.74), 211., (576, 335), 5), ((726.51, -84.06), 28., (558, 327), 6)),
 ])
-def test_a_flipped_cone_never_moves_the_driven_dulu_behind_the_player(pl, last, good, flipped):
+def test_a_flipped_cone_never_moves_the_driven_dulu_behind_the_player(monkeypatch, pl, last, good, flipped):
+    from types import SimpleNamespace
+
+
     pen = _pen(pl)
     here, camera, centre, distance = good
     point, _ = dulu._track([dulu.ChestIndicator(centre, distance)], here, camera, last, seen=True, pen=pen)
     assert point and math.dist(point, last) < 1.5
-    here, camera, centre, distance = flipped
-    # The misread lasted 6 frames: not even the any-Dulu fallback takes it
-    for lost in (0, 3, 6):
-        point, _ = dulu._track([dulu.ChestIndicator(centre, distance)], here, camera, last, seen=True, pen=pen,
-                               lost=lost)
-        assert point is None
+    # _observe: one good frame, then the misread for the rest of the read; the backwards frames never count
+    frames = [good] + [flipped] * 8
+    shown = iter(frames)
+    current = {}
+
+    def update(*a, **kw):
+        current['frame'] = here_, camera_, centre_, distance_ = next(shown)
+        return SimpleNamespace(position=here_, plane=101000, local=True, similarity=.95, inlier=.8, camera=camera_)
+
+    ui = SimpleNamespace(minimap=SimpleNamespace(update=update), device=SimpleNamespace(image=None),
+                         is_in_main=lambda: True, appear=lambda *a, **kw: False, map_camera=None,
+                         loop=lambda **kw: iter(range(len(frames))))
+    monkeypatch.setattr(dulu, 'escort_hud', lambda _: True)
+    monkeypatch.setattr(dulu, '_markers', lambda *a, **kw: iter([dulu.ChestIndicator(current['frame'][2],
+                                                                                     current['frame'][3])]))
+    dulu._turned(ui)
+    point, turn = dulu._observe(ui, last, seen=True, pen=pen)
+    assert point is None or math.dist(point, last) < 1.5
+    assert dulu._cone_flip(ui, flipped[1])
+
+
+def test_the_cone_guard_forgets_after_our_own_turn_or_a_pause(monkeypatch):
+    from types import SimpleNamespace
+
+    ui = SimpleNamespace()
+    clock = [100.]
+    monkeypatch.setattr(dulu.time, 'monotonic', lambda: clock[0])
+    dulu._turned(ui)
+    assert not dulu._cone_flip(ui, 20.) and dulu._cone_flip(ui, 186.)
+    dulu._turned(ui)
+    assert not dulu._cone_flip(ui, 186.)
+    clock[0] += 2.
+    assert not dulu._cone_flip(ui, 20.)
+    # A turn under 120 degrees in a frame is a turn
+    assert not dulu._cone_flip(ui, 120.)
+
+
+def test_a_dulu_running_back_past_the_player_is_kept():
+    # 12-19 13:55:15-17 20002: camera steady at 173, the Dulu ran back past the player from 3 to 7 m
+    here, last, pen = (403.97, 419.93), (399.681, 414.488), _pen(20002)
+    point, _ = dulu._track([dulu.ChestIndicator((533, 314), 7)], here, 173., last, seen=True, pen=pen)
+    assert point and math.dist(point, (407.33, 413.79)) < .5
 
 
 def test_a_far_dulu_takes_over_only_after_three_frames_without_the_driven_one():

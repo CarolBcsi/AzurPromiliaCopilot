@@ -1,6 +1,7 @@
 """Locate a moving Dulu from its world marker and line up a straight drive towards the pen."""
 import math
 import re
+import time
 
 import cv2
 import numpy as np
@@ -141,29 +142,38 @@ def _herd_position(marker, position, camera, reach=15):
             position[1] + marker.distance * math.cos(heading))
 
 
-def _same_dulu(point, position, expected, pen=None):
-    """A fix close to the last one, or further on along the push (the player stands behind the Dulu).
+def _cone_flip(ui, camera):
+    """A cone read more than 120 degrees from the last one within 1.5 s, with no turn asked in between.
 
-    Live 12-19 09:24:12-15 12054 and 09:29:52-58 20115: the cone read flipped by about 180 degrees for
-    a few frames while the player stood still, the marker in front was projected 7.5-9 m behind
-    and the drive turned to a Dulu that was not there.
+    Live 12-19 09:24:12-15 12054 and 09:29:52-58 20115: the cone read flipped by ~180 degrees while the
+    player stood still and the view did not change. The minimap holds the cone through such reads (e36b4e90);
+    this is the second layer. A turn of our own resets the reference (_turned).
+    """
+    now = time.monotonic()
+    last = getattr(ui, '_dulu_cone', None)
+    if isinstance(last, tuple) and now - last[1] <= 1.5 and abs(angle_diff(camera, last[0])) > 120.:
+        return True
+    ui._dulu_cone = (camera, now)
+    return False
+
+
+def _turned(ui):
+    ui._dulu_cone = None
+
+
+def _same_dulu(point, position, expected, pen=None):
+    """While driving: a fix within 9 m of the last one, or up to 12 m when clearly nearer the pen.
+
+    Live 12-19 12:21:42 20004: the first Dulu bolted 10.4 m from the circle step, 3.7 m nearer the pen, and the
+    9 m limit dropped it (any Dulu counts). The direction of the move is no test: pushed Dulu sidestep (20112
+    12:27:35, 5.5 m at 105 degrees) and run back past the player (20002 13:55:15-18, 3 -> 8 m, 123-157
+    degrees). Backwards cone reads, which projected the marker behind the player (12054, 20115), are left out
+    by the minimap's cone hold and by _observe's camera guard.
     """
     gap = math.dist(point, expected[:2])
-    if gap <= 4.5:
+    if gap <= 9:
         return True
-    # Any Dulu counts: one clearly nearer the pen is worth the switch (wave 9 20004 13:09:19). The
-    # flipped projections above landed 7-9 m further from it. Live 12-19 12:21:42 20004: the first
-    # Dulu bolted 10.4 m from the circle step, 3.7 m nearer the pen, and the 9 m limit dropped it.
-    if gap <= 12 and pen is not None and math.dist(point, pen[:2]) <= math.dist(expected[:2], pen[:2]) - 1.:
-        return True
-    if gap > 9:
-        return False
-    if math.dist(position, expected[:2]) < .5:
-        return False
-    turn = abs(angle_diff(bearing(expected, point), bearing(position, expected)))
-    # Live 12-19 12:27:35 20112: pushed west, the Dulu sidestepped 5.5 m north (105 degrees off the
-    # push). Sideways counts up to 6.5 m; the flipped projections land straight back (170-180).
-    return turn <= 50. or (turn <= 120. and gap <= 6.5)
+    return gap <= 12 and pen is not None and math.dist(point, pen[:2]) <= math.dist(expected[:2], pen[:2]) - 1.
 
 
 def _track(markers, position, camera, expected, *, seen=None, pen=None, lost=3):
@@ -488,6 +498,9 @@ def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=Non
             last_camera = None
             continue
         last_view = None
+        if not paired and not compass and _cone_flip(ui, camera):
+            last = last_turn = last_camera = None
+            continue
         point, turn = _track(markers, fix.position, camera, expected,
                              seen=None if paired or rear_spec else seen, pen=pen, lost=lost)
         lost = 0 if point else lost + 1
@@ -539,6 +552,7 @@ def _closer_look(ui, spec, expected):
             _step(ui, here, target)
         else:
             ui.camera_set(bearing(here, expected), threshold=10, trials=0)
+            _turned(ui)
         return True
     return False
 
@@ -599,6 +613,7 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=Non
         # camera_set runs trials+1 iterations. Two consecutive 25° commands on delayed
         # video moved the camera from 22° through the target to 313°. Allow one per reading.
         ui.camera_set(aim, threshold=10, trials=0)
+        _turned(ui)
         hint = aim
     return None
 
@@ -926,6 +941,8 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
     circled = None
     hop = jumped = False
     jumps = 0
+    # The walk to the rear turned the camera: no reference for the cone guard yet
+    _turned(ui)
     plain = not (reference or rear_plan or meadow or north or compass)
     if spawn[:2] == (-8.39, -481.398) and pen[:2] == (2.153, -492.812) and reference is not None:
         from tasks.explore.minigames.dulu_gate import north_aim, north_opening, north_pen, safe_step
@@ -1044,6 +1061,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 reviewed += 1
                 logger.info('T26 pl=20111: check the Dulu and the gate again before closing in')
             ui.camera_set(bearing(here, animal), threshold=8, trials=0)
+            _turned(ui)
             centred, _ = (_observe(ui, animal, reference, rear_spec=meadow)
                           if meadow else _observe(ui, animal, reference))
             if not centred or budget.reached():
