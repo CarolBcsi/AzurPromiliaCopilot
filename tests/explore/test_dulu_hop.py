@@ -1,4 +1,5 @@
 """A circle step held by a low fence: jump once, then give up instead of bouncing until the timer ends."""
+import math
 from types import SimpleNamespace
 
 import pytest
@@ -40,9 +41,11 @@ def ui(monkeypatch):
 def test_blocked_rear_jumps_once_then_stops(ui):
     props = [SPEC.object_world_pos(o)[:2] for o in SPEC.objects_by_spawner(6040750, 6021850)]
     assert not dulu.drive_dulu(ui, SPAWN, PEN, budget=Budget(), delivered=lambda: False, props=props)
-    # First step from the rear, a short one along the rope, the jump, then stop
-    assert [hop for *_, hop in ui.steps] == [False, True]
-    assert len(ui.steps) == 2
+    # First step from the rear, the jump, then once round the other side (12-19 20004), its own jump, then stop
+    assert [hop for *_, hop in ui.steps] == [False, True, False, True]
+    first, other = ui.steps[0][1], ui.steps[2][1]
+    a, b = (dulu.bearing(ANIMAL, p) - dulu.bearing(ANIMAL, here) for here, p in (ui.steps[0][:2], ui.steps[2][:2]))
+    assert ((a + 180) % 360 - 180) * ((b + 180) % 360 - 180) < 0, (first, other)
 
 
 def test_progressing_circle_never_jumps(monkeypatch, ui):
@@ -91,3 +94,28 @@ def test_a_fourth_jump_means_the_rear_is_walled(monkeypatch, ui):
     monkeypatch.setattr(dulu, '_reacquire', lambda *a, **kw: ANIMAL)
     assert not dulu.drive_dulu(ui, SPAWN, PEN, budget=Budget(), delivered=lambda: False, props=[])
     assert sum(hop for *_, hop in ui.steps) == 3
+
+
+def test_a_vanished_marker_near_the_pen_gets_two_pushes_towards_it(monkeypatch, ui):
+    # 12-19 15:02:44-52 20003: the third Dulu, 11 m from the pen and 5 m ahead, left the screen for good
+    near = (PEN[0] + 2., PEN[1] + 10.)
+    ui.minimap.position = (near[0] + 1., near[1] + 6.)
+    seen = iter([near])
+
+    def reacquire(*a, **kw):
+        # The search saw no marker at all
+        ui._dulu_marker_seen = False
+        return next(seen, None)
+
+    monkeypatch.setattr(dulu, '_reacquire', reacquire)
+
+    def step(ui_, here, dest, **kw):
+        ui.steps.append((here, dest, kw.get('hop', False)))
+        ui.minimap.position = dest
+
+    monkeypatch.setattr(dulu, '_step', step)
+    assert not dulu.drive_dulu(ui, SPAWN, PEN, budget=Budget(), delivered=lambda: False, props=[])
+    # The sighted push and two blind ones, each closer to the pen
+    assert len(ui.steps) == 3
+    gaps = [math.dist(dest, PEN[:2]) for _, dest, _ in ui.steps]
+    assert gaps[2] < gaps[0]

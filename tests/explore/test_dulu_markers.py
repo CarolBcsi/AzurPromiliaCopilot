@@ -99,17 +99,56 @@ def _pen(pl):
     # 12-19 09:29:51 20115: camera 211 then a 28 misread, the 5-6 m marker in front
     (20115, (725.146, -86.968), ((726.74, -82.74), 211., (576, 335), 5), ((726.51, -84.06), 28., (558, 327), 6)),
 ])
-def test_a_flipped_cone_never_moves_the_driven_dulu_behind_the_player(pl, last, good, flipped):
+def test_a_flipped_cone_never_moves_the_driven_dulu_behind_the_player(monkeypatch, pl, last, good, flipped):
+    from types import SimpleNamespace
+
+
     pen = _pen(pl)
     here, camera, centre, distance = good
     point, _ = dulu._track([dulu.ChestIndicator(centre, distance)], here, camera, last, seen=True, pen=pen)
     assert point and math.dist(point, last) < 1.5
-    here, camera, centre, distance = flipped
-    # The misread lasted 6 frames: not even the any-Dulu fallback takes it
-    for lost in (0, 3, 6):
-        point, _ = dulu._track([dulu.ChestIndicator(centre, distance)], here, camera, last, seen=True, pen=pen,
-                               lost=lost)
-        assert point is None
+    # _observe: one good frame, then the misread for the rest of the read; the backwards frames never count
+    frames = [good] + [flipped] * 8
+    shown = iter(frames)
+    current = {}
+
+    def update(*a, **kw):
+        current['frame'] = here_, camera_, centre_, distance_ = next(shown)
+        return SimpleNamespace(position=here_, plane=101000, local=True, similarity=.95, inlier=.8, camera=camera_)
+
+    ui = SimpleNamespace(minimap=SimpleNamespace(update=update), device=SimpleNamespace(image=None),
+                         is_in_main=lambda: True, appear=lambda *a, **kw: False, map_camera=None,
+                         loop=lambda **kw: iter(range(len(frames))))
+    monkeypatch.setattr(dulu, 'escort_hud', lambda _: True)
+    monkeypatch.setattr(dulu, '_markers', lambda *a, **kw: iter([dulu.ChestIndicator(current['frame'][2],
+                                                                                     current['frame'][3])]))
+    dulu._turned(ui)
+    point, turn = dulu._observe(ui, last, seen=True, pen=pen)
+    assert point is None or math.dist(point, last) < 1.5
+    assert dulu._cone_flip(ui, flipped[1])
+
+
+def test_the_cone_guard_forgets_after_our_own_turn_or_a_pause(monkeypatch):
+    from types import SimpleNamespace
+
+    ui = SimpleNamespace()
+    clock = [100.]
+    monkeypatch.setattr(dulu.time, 'monotonic', lambda: clock[0])
+    dulu._turned(ui)
+    assert not dulu._cone_flip(ui, 20.) and dulu._cone_flip(ui, 186.)
+    dulu._turned(ui)
+    assert not dulu._cone_flip(ui, 186.)
+    clock[0] += 2.
+    assert not dulu._cone_flip(ui, 20.)
+    # A turn under 120 degrees in a frame is a turn
+    assert not dulu._cone_flip(ui, 120.)
+
+
+def test_a_dulu_running_back_past_the_player_is_kept():
+    # 12-19 13:55:15-17 20002: camera steady at 173, the Dulu ran back past the player from 3 to 7 m
+    here, last, pen = (403.97, 419.93), (399.681, 414.488), _pen(20002)
+    point, _ = dulu._track([dulu.ChestIndicator((533, 314), 7)], here, 173., last, seen=True, pen=pen)
+    assert point and math.dist(point, (407.33, 413.79)) < .5
 
 
 def test_a_far_dulu_takes_over_only_after_three_frames_without_the_driven_one():
@@ -123,3 +162,88 @@ def test_a_far_dulu_takes_over_only_after_three_frames_without_the_driven_one():
     assert point and math.dist(point, here) > 20
     # A new Dulu (none driven yet) is taken at once, as before
     assert dulu._track(far, here, 122., last, seen=False, pen=pen, lost=0)[0] == point
+
+
+def test_a_dulu_that_bolted_towards_the_pen_is_kept():
+    # 12-19 12:21:42 20004: after a circle step the first Dulu stood 10.4 m from its last fix, 3.7 m
+    # nearer the pen; the 9 m limit dropped it and the round was lost
+    here, last, pen = (401.52, 1138.94), (405.567, 1139.273), _pen(20004)
+    point, _ = dulu._track([dulu.ChestIndicator((969, 312), 9)], here, 142., last, seen=True, pen=pen)
+    assert point and math.dist(point, (401.04, 1129.95)) < .5
+
+
+def test_a_dulu_that_sidestepped_the_push_is_kept():
+    # 12-19 12:27:35 20112: pushed west, the Dulu stood 5.5 m north of its last fix
+    here, last, pen = (27.49, 1234.17), (23.397, 1234.102), _pen(20112)
+    point, _ = dulu._track([dulu.ChestIndicator((833, 248), 6)], here, 303., last, seen=True, pen=pen)
+    assert point and math.dist(point, (24.71, 1239.49)) < .5
+
+
+def test_a_cone_misread_right_after_our_turn_takes_the_commanded_heading(monkeypatch):
+    # 12-19 15:06:29-33 20112: turned towards 328, the cone read 3-5, the marker fitted about 331. Through 4 the
+    # Dulu stood 10.7 m off its last fix and was dropped
+    from types import SimpleNamespace
+
+    here, last, pen = (27.45, 1234.14), (23.556, 1234.605), _pen(20112)
+    marker = dulu.ChestIndicator((790, 247), 9)
+    assert dulu._track([marker], here, 4., last, seen=True, pen=pen)[0] is None
+    clock = [100.]
+    monkeypatch.setattr(dulu.time, 'monotonic', lambda: clock[0])
+
+    def update(*a, **kw):
+        clock[0] += .4
+        return SimpleNamespace(position=here, plane=101000, local=True, similarity=.95, inlier=.8, camera=4.)
+
+    ui = SimpleNamespace(minimap=SimpleNamespace(update=update), device=SimpleNamespace(image=None),
+                         is_in_main=lambda: True, appear=lambda *a, **kw: False, map_camera=None,
+                         loop=lambda **kw: iter(range(3)))
+    monkeypatch.setattr(dulu, 'escort_hud', lambda _: True)
+    monkeypatch.setattr(dulu, '_markers', lambda *a, **kw: iter([marker]))
+    dulu._turned(ui, 328.)
+    point, _ = dulu._observe(ui, last, seen=True, pen=pen)
+    assert point and math.dist(point, (25.3, 1242.9)) < 1.
+
+
+def test_the_commanded_heading_gives_way_to_an_agreeing_read_or_after_the_window(monkeypatch):
+    from types import SimpleNamespace
+
+    ui = SimpleNamespace()
+    clock = [100.]
+    monkeypatch.setattr(dulu.time, 'monotonic', lambda: clock[0])
+    dulu._turned(ui, 328.)
+    assert dulu._after_turn(ui, 4.) == 328.
+    assert dulu._after_turn(ui, 335.) == 335.
+    # Agreed once: later reads are the reader's again
+    assert dulu._after_turn(ui, 4.) == 4.
+    dulu._turned(ui, 328.)
+    clock[0] += 2.
+    assert dulu._after_turn(ui, 4.) == 4.
+
+
+def test_20004_ways_into_the_railed_pen_and_the_near_pen_aim():
+    # Rails (3.4 m) on the NW, SW and NE, the board N and the wagon SE (navmesh): ways in east and west. The
+    # player stood inside the ring from both on the recorded rounds; the reverted 48a6ed14 aimed at the wagon.
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.resource.resource import angle_diff, bearing
+    from tasks.map.route.walk import load_walk
+
+    spec, pen = minigame_spec(20004), _pen(20004)
+    gaps = dulu.pen_gaps(spec, pen, load_walk(101000))
+    assert len(gaps) == 2
+    east, west = sorted(gaps)
+    assert abs(angle_diff(east[0], 94)) < 6 and abs(angle_diff(west[0], 274)) < 6
+    # 12-19 17:30:07-29: in the east way in the push goes at the centre
+    assert dulu._gap_aim((417.53, 1124.29), pen, gaps) is None
+    # Drifted into the north-east rail: slide it back round towards the east way in, not over the rail
+    aim = dulu._gap_aim((416.14, 1128.2), pen, gaps)
+    assert aim and 4.4 <= math.dist(aim, pen[:2]) <= 5.6 and abs(angle_diff(bearing(pen[:2], aim), 94)) < 40
+    # By the wagon: towards the east way in as well
+    aim = dulu._gap_aim((415.47, 1121.03), pen, gaps)
+    assert aim and abs(angle_diff(bearing(pen[:2], aim), 94)) < abs(angle_diff(bearing(pen[:2], (415.47, 1121.03)), 94))
+    # Far away or inside the ring: as before
+    assert dulu._gap_aim((399.78, 1132.6), pen, gaps) is None
+    assert dulu._gap_aim((412.9, 1124.0), pen, gaps) is None
+    # Pens without rails have no ways in to steer for
+    for pl in (20113, 12054, 20003):
+        other = minigame_spec(pl)
+        assert dulu.pen_gaps(other, _pen(pl), load_walk(other.plane)) == []
