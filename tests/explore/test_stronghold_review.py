@@ -181,7 +181,7 @@ def test_an_attacker_at_the_nest_after_all_groups_is_fought_then_claimed(monkeyp
     monkeypatch.setattr(stronghold, '_claim', Mock(side_effect=lambda *a: next(claims)))
     monkeypatch.setattr(stronghold, '_combat', lambda ui: True)
     bout = Mock(return_value=result)
-    monkeypatch.setattr(stronghold_edge, 'guard_bout', bout)
+    monkeypatch.setattr(stronghold_edge, 'plain_bout', bout)
     assert stronghold.clear_stronghold(ui, spec) == ('done' if result == 'win' else SKIP)
     bout.assert_called_once()
     assert stronghold._claim.call_count == (2 if result == 'win' else 1)
@@ -285,7 +285,7 @@ def test_claim_after_the_clear_retries_every_non_safety_refusal(monkeypatch, cas
     monkeypatch.setattr(stronghold, '_combat', lambda ui: case == 'drift' and not bout.called)
     monkeypatch.setattr(stronghold, '_objectives', lambda *a: None if case == 'no_hud' else (2, 0))
     bout = Mock(return_value='win')
-    monkeypatch.setattr(stronghold_edge, 'guard_bout', bout)
+    monkeypatch.setattr(stronghold_edge, 'plain_bout', bout)
     claims = iter([FAILED, 'done'])
     monkeypatch.setattr(stronghold, '_claim', Mock(side_effect=lambda *a: next(claims)))
 
@@ -306,3 +306,43 @@ def test_claim_after_the_clear_retries_every_non_safety_refusal(monkeypatch, cas
         assert moves == [False]
     elif case in ('no_fix', 'special', 'plate', 'popup', 'range'):
         assert moves == []
+
+
+@pytest.mark.claim_retries
+@pytest.mark.parametrize('bad', ['special', 'plate', 'close'])
+def test_the_nest_attacker_fight_is_the_guarded_plain_bout(monkeypatch, bad):
+    # 12-19: the fight against an attacker at a cleared nest goes through plain_bout, so a special kibo, a wild kibo
+    # plate or a close plate seen during it ends it at once ('avoid' -> SKIP); a wild kibo is never attacked.
+    from tasks.explore.minigames import camps, stronghold_edge
+    from tasks.explore.minigames.data import minigame_spec
+
+    spec = minigame_spec(20320)
+    target = spec.object_world_pos(spec.objects_by_spawner(6040908, 6040909)[0])
+    fix = SimpleNamespace(position=target[:2], plane=spec.plane, local=True)
+    ui = Mock()
+    ui._mg_provoked = False
+    ui.minimap.observer = None
+    ui.minimap.update.side_effect = lambda image, rotation=False: (
+        ui.minimap.observer(image, fix) if ui.minimap.observer else None) or fix
+    ui.is_in_main.return_value = True
+    ui.appear.return_value = False
+    ui.field_special_kibo.return_value = None
+    ui.field_kibo_plates.return_value = []
+    state = SimpleNamespace(fighting=False)
+    monkeypatch.setattr(camps, '_close_plate', lambda image: state.fighting and bad == 'close')
+    monkeypatch.setattr(stronghold_edge, '_close_plate', lambda image: state.fighting and bad == 'close')
+    monkeypatch.setattr(stronghold, '_combat', lambda ui: True)
+    monkeypatch.setattr(stronghold, '_claim', Mock(return_value=FAILED))
+
+    def fight(**kw):
+        state.fighting = True
+        if bad == 'special':
+            ui.field_special_kibo.return_value = ('special',)
+        elif bad == 'plate':
+            ui.field_kibo_plates.return_value = [object()]
+        ui.minimap.update(ui.device.image, rotation=False)
+        pytest.fail('the bout went on past the guard')
+
+    ui.field_fight.side_effect = fight
+    assert stronghold.claim_cleared(ui, spec, target, 2) == SKIP
+    assert ui.field_fight.call_count == 1 and ui._mg_provoked is False

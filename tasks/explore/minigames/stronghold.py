@@ -488,7 +488,7 @@ def claim_cleared(ui, spec, target, groups):
     Returns:
         str: DONE, SKIP or FAILED
     """
-    from tasks.explore.minigames.stronghold_edge import guard_bout
+    from tasks.explore.minigames.stronghold_edge import plain_bout
 
     for attempt in range(CLAIM_TRIES):
         result = _claim(ui, spec, target, groups)
@@ -502,7 +502,9 @@ def claim_cleared(ui, spec, target, groups):
         if ui.is_in_main() and _combat(ui):
             # PL20091 12-16 20:31:53: 3/3, an attacker at the nest stopped the claim. The bout keeps its protections
             logger.info(f'T29 pl={spec.id}: all groups cleared, fighting an attacker at the nest before the claim')
-            fought = guard_bout(ui, spec, timeout=30.)
+            # The plain bout: a special kibo, a protected kibo or a close plate ends it at once, a wild kibo that
+            # wanders in is never attacked
+            fought = plain_bout(ui, spec, 30.)
             if fought in ('shiny', 'shiny_starlink', 'avoid'):
                 return SKIP
         fix = ui.minimap.update(ui.device.image, rotation=False)
