@@ -41,6 +41,8 @@ LIVE_BOUTS = 6
 CLAIM_TRIES = 3
 # PL11025: bank views interrupted by the attacking bird, read again before the visit ends
 BANK_LOOKS = 3
+# PL11025: plain bouts from the bank once its views are spent (the bird engages on its own)
+BANK_FIGHTS = 6
 # Seconds off the main page (a cut-in, a dimmed HUD) before a stronghold visit ends
 AWAY_SECONDS = 5.
 # Metres a bounded visit may walk to the next spawn, 32 by default. PL11017 12-19 06:51: 3/4 with its fourth spawn
@@ -50,7 +52,7 @@ REACH = {11017: 40.}
 ROUNDS = 1
 # Seconds of a visit, 220 by default. The elite bird nests (groups 5362/5364, one 16-21 m below the nest): PL20256
 # 12-19 12:55:23 ran out its 220 s at 1/2 with the fight still on (live 4/6)
-VISIT_SECONDS = {11024: 420., 20093: 420., 20094: 420., 20256: 420., 20320: 420.}
+VISIT_SECONDS = {11024: 420., 11025: 420., 20093: 420., 20094: 420., 20256: 420., 20320: 420.}
 # PL11020: where the route's link jump from the branch lands on the nest
 NEST_LANDING = (120.35, -359.75)
 # Walks back to the nearest spawn when a fight drifted more than 32 m off them
@@ -1090,6 +1092,7 @@ def _clear_stronghold(ui, spec):
     bouts = 0
     live = 0
     bank_looks = 0
+    bank_fights = 0
     rounds = 0
     walkbacks = 0
     reviewed = False
@@ -1433,6 +1436,22 @@ def _clear_stronghold(ui, spec):
                 # fight goes to the bout above, else the bank is looked at again
                 bank_looks += 1
                 logger.info(f'T29 pl=11025: the bank view was interrupted, again ({bank_looks}/{BANK_LOOKS})')
+                remaining.append(guard)
+                previous = None
+                continue
+            if outcome == FAILED and spec.id == 11025 and bank_fights < BANK_FIGHTS:
+                # 12-20 04:45:26: HUD back after the daily reset, the bird broke three bank views again. It engages on
+                # its own: take the guarded plain bout from the bank, then read the objective again
+                from tasks.explore.minigames.stronghold_edge import plain_bout
+
+                bank_fights += 1
+                logger.info(f'T29 pl=11025: bank views spent, the plain bout from the bank '
+                            f'({bank_fights}/{BANK_FIGHTS})')
+                # A stale combo must not start FieldCombat's idle search after 8 s
+                engaged = ui.is_field_combat() or ui.is_combo()
+                fought = plain_bout(ui, spec, 24. if engaged else FIELD_ENGAGE - 1.)
+                if fought in ('shiny', 'shiny_starlink', 'avoid'):
+                    return SKIP
                 remaining.append(guard)
                 previous = None
                 continue
