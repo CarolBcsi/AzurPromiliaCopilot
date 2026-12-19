@@ -10,10 +10,16 @@ from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.target import select_targets
+from tasks.map.control.waypoint import Waypoint
 from tasks.map.route.walk import load_walk
 
 _ENTRANCES = {10107: (100000, 6040100), 20116: (101000, 6040210)}
 WEST_BANK = (329., -282.)
+# Open ground to take off from, straight up, for a ledge pad the route cannot fly onto from its own last
+# ground point. PL10107 12-19: from (-121.5, 663.6) and (-119.5, 664.1), 1.5-3.5 m east, the flight to
+# the pad drifted under the 130 m overhang to the north-east and stalled 11-24 m out three times (08:57,
+# 10:32); from (-122.9, 662.1) it went up and landed on the pad in 2.6 s (07:20).
+TAKEOFF = {10107: (-122.9, 662.1)}
 
 
 def _applies(spec):
@@ -81,6 +87,33 @@ def _west_bank(walk, target, sign):
 
 
 def race_route_target(target):
+    """
+    Use a dry approach with room for dismount drift, or the take-off point below it where the pad is
+    flown onto straight up (TAKEOFF). Retain the sign's route key.
+    """
+    pad = ledge_pad(target)
+    spec = minigame_spec(target.ref)
+    if pad == target or spec is None or spec.id not in TAKEOFF:
+        return pad
+    walk = load_walk(spec.plane)
+    point = TAKEOFF[spec.id]
+    height = _floor(walk.mesh, point)
+    # A single open floor well under the pad, nothing walkable over it
+    if height is None or height > pad.height - 20. or _upper(walk.mesh, point, height) is False:
+        return pad
+    return replace(target, position=point, height=height)
+
+
+def takeoff_pad(target):
+    """The ledge pad above a TAKEOFF route target, None for any other target"""
+    spec = minigame_spec(target.ref)
+    if spec is None or spec.id not in TAKEOFF or target.position != TAKEOFF[spec.id]:
+        return None
+    pad = ledge_pad(spec.to_route_target())
+    return None if pad == spec.to_route_target() else pad
+
+
+def ledge_pad(target):
     """Use a dry approach with room for dismount drift. Retain the sign's route key."""
     spec = minigame_spec(target.ref)
     if not _applies(spec) or target != spec.to_route_target():
@@ -145,6 +178,21 @@ def approach_race_sign(ui, spec):
     original = spec.to_route_target()
     pad = race_route_target(original)
     here = ui.minimap.position
+    above = takeoff_pad(pad)
+    if above is not None:
+        if here is not None and math.dist(here, pad.position) <= 3.:
+            # Straight up past the ledge from open ground, stop over the pad, then down onto it circling
+            climb = above.height - pad.height + 4.
+            logger.info(f'T02 pl={spec.id}: taking off at {here} straight up {climb:.0f}m onto the pad '
+                        f'{above.position}')
+            if not ui.fly_takeoff(climb_s=climb / 6.5):
+                return False
+            ui._goto_fly(Waypoint(above.position, threshold=2., height=above.height + 5., precise=True), end=False)
+            ui.fly_land(dismount=True, quick=True, drop_height=10., target_pos=above.position)
+            ui._mg_dismount()
+            here = ui.minimap.position
+        # From here on as from a landing on the pad
+        pad = above
     radius = 2.6 if spec.id == 20116 else 2.5
     if pad == original or here is None or math.dist(here, pad.position) > radius:
         return True
