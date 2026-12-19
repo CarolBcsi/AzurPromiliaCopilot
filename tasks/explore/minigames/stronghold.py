@@ -50,7 +50,7 @@ REACH = {11017: 40.}
 ROUNDS = 1
 # Seconds of a visit, 220 by default. The elite bird nests (groups 5362/5364, one 16-21 m below the nest): PL20256
 # 12-19 12:55:23 ran out its 220 s at 1/2 with the fight still on (live 4/6)
-VISIT_SECONDS = {11024: 420., 20094: 420., 20256: 420., 20320: 420.}
+VISIT_SECONDS = {11024: 420., 20093: 420., 20094: 420., 20256: 420., 20320: 420.}
 # PL11020: where the route's link jump from the branch lands on the nest
 NEST_LANDING = (120.35, -359.75)
 # Walks back to the nearest spawn when a fight drifted more than 32 m off them
@@ -912,10 +912,17 @@ def peek_bigmap(ui, spec):
         ui.ui_goto_main()
 
 
-def _fight_on(ui):
-    """A fresh screenshot still shows the fight: field combat or a combo with an enemy bar."""
+def _fight_on(ui, spec=None):
+    """
+    A fresh screenshot still shows the fight: field combat or a combo with an enemy bar. At the elite bird nests
+    (VISIT_SECONDS) field combat or a combo is enough: PL20094 12-19 22:12 hit its Lv.61 bird overhead (combo 88,
+    criticals) with the bar at the top of the screen, outside enemy_bars, and the three-bout bound ended the visit.
+    """
     ui.device.screenshot()
-    return bool((ui.is_field_combat() or ui.is_combo()) and enemy_bars(ui.device.image))
+    engaged = ui.is_field_combat() or ui.is_combo()
+    if spec is not None and spec.id in VISIT_SECONDS:
+        return bool(engaged)
+    return bool(engaged and enemy_bars(ui.device.image))
 
 
 def _local_guard(ui, spec, here, spawns):
@@ -1285,7 +1292,7 @@ def _clear_stronghold(ui, spec):
                     return limit
             result = guard_bout(ui, spec, timeout=min(budget, limit))
             bouts += 1
-            if result == 'timeout' and live < LIVE_BOUTS and _fight_on(ui):
+            if result == 'timeout' and live < LIVE_BOUTS and _fight_on(ui, spec):
                 live += 1
                 logger.info(f'T29 pl={spec.id}: the fight is still on after bout {bouts}, live {live}/{LIVE_BOUTS}')
             if (result == 'timeout' and spec.id == 11015 and len(guards) == 1 and game_lang() == 'cn'

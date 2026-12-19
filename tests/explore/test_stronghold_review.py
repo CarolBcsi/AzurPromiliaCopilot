@@ -87,7 +87,7 @@ def test_20322_stalled_count_limits_only_the_current_search(monkeypatch, case):
     ui, spec, fix, _ = _guard(monkeypatch, 20322)
     ui.field_fight.return_value = 'timeout'
     # Short encounters: none of these bouts ends with the fight still on screen
-    monkeypatch.setattr(stronghold, '_fight_on', lambda ui: False)
+    monkeypatch.setattr(stronghold, '_fight_on', lambda ui, spec=None: False)
     if case == 'jp':
         monkeypatch.setattr(stronghold, 'game_lang', lambda: 'jp')
 
@@ -127,7 +127,7 @@ def test_live_bouts_do_not_count_toward_the_bound(monkeypatch, live):
     # bound left the visit. Bouts ending with the fight still on screen don't count, up to LIVE_BOUTS of them.
     ui, spec, fix, _ = _guard(monkeypatch, 20322)
     ui.field_fight.return_value = 'timeout'
-    monkeypatch.setattr(stronghold, '_fight_on', lambda ui: live)
+    monkeypatch.setattr(stronghold, '_fight_on', lambda ui, spec=None: live)
 
     def frames(**kw):
         for i in range(2 if kw.get('timeout') == 6. else 40):
@@ -346,3 +346,15 @@ def test_the_nest_attacker_fight_is_the_guarded_plain_bout(monkeypatch, bad):
     ui.field_fight.side_effect = fight
     assert stronghold.claim_cleared(ui, spec, target, 2) == SKIP
     assert ui.field_fight.call_count == 1 and ui._mg_provoked is False
+
+
+@pytest.mark.parametrize('pid,live', [(20094, True), (20093, True), (20256, True), (11018, False)])
+def test_a_combo_without_a_readable_bar_is_a_live_fight_at_the_bird_nests(monkeypatch, pid, live):
+    # PL20094 12-19 22:12: the Lv.61 bird overhead took criticals (combo 88) with its bar above enemy_bars' reach.
+    from tasks.explore.minigames.data import minigame_spec
+
+    ui = Mock()
+    ui.is_field_combat.return_value = False
+    ui.is_combo.return_value = True
+    monkeypatch.setattr(stronghold, 'enemy_bars', lambda image: [])
+    assert stronghold._fight_on(ui, minigame_spec(pid)) is live
