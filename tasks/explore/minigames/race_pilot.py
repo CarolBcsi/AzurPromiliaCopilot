@@ -427,6 +427,10 @@ class Pilot:
     # Off the line to the seed by more than TURN_SLOW degrees within TURN_NEAR metres: turn slowly
     TURN_SLOW = 35.
     TURN_NEAR = 25.
+    # A counter jump of more than one needs the rider this close to its last seed, metres; LOWER frames
+    # of a lower count correct a booked misread
+    JUMP_NEAR = 25.
+    LOWER = 3
     # How far past the seed's height a vertical escape goes, metres
     ESCAPE_HEIGHT = 5.
     # Longest release to slow down inside the turning circle, seconds
@@ -469,6 +473,8 @@ class Pilot:
         # Since when inside ORBIT of the seed, and since when flying out of it
         self.circling = None
         self.leaving = None
+        # Lower counter readings in a row, and their value
+        self.lower, self.lowered = 0, None
         # Frames since the counter was read
         self.unread = 0
 
@@ -477,12 +483,32 @@ class Pilot:
         return len(self.seeds)
 
     def _count(self, score):
-        """Book the counter: one more at once, a larger jump only when read twice."""
+        """
+        Book the counter: one more at once, a larger jump only when read twice and the rider is by its
+        last seed. PL20040 10:10:24: 1/15 read as 10/15 on two frames 1 s into the round, and the pilot
+        flew for seed 11, 168 m off, while the counter showed 1/15 for the rest of the round. A lower
+        count read on LOWER frames in a row corrects a booked misread.
+        """
+        if score is not None and score < self.index:
+            self.lower = self.lower + 1 if score == self.lowered else 1
+            self.lowered = score
+            if self.lower >= self.LOWER and score >= 1:
+                logger.warning(f'T02: counter reads {score}/{self.total} under {self.index}, taking it')
+                self.index, self.lower, self.lowered = score, 0, None
+                self.detour, self.escape, self.escapes = [], None, []
+                self.circling = self.leaving = None
+            return False
+        self.lower, self.lowered = 0, None
         if score is None or score <= self.index or score > self.total:
             self.pending = None
             return False
         if score != self.index + 1 and score != self.pending:
             self.pending = score
+            return False
+        if score != self.index + 1 and self.previous is not None \
+                and math.dist(self.previous[1], self.seeds[score - 1][:2]) > self.JUMP_NEAR:
+            # Read twice, yet nowhere near the seed it would have just taken
+            self.pending = None
             return False
         self.pending = None
         self.index = score

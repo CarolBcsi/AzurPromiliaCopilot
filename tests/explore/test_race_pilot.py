@@ -491,3 +491,20 @@ def test_pilot_backs_off_along_the_grid_way_round_at_the_first_stall(clock):
     pilot._escape((219.15, -441.86), seed, 0., 10.)
     assert pilot.detour and pilot.detour[0][1] > -437.
     assert pilot.escape is None
+
+
+def test_pilot_counter_rejects_a_far_jump_and_takes_a_steady_lower_count(clock):
+    # PL20040 10:10:24: 1/15 read as 10/15 twice, 168 m from seed 10
+    rider = Rider(clock, 20040)
+    pilot = Pilot(rider.ui, rider.course, Timer(70.).start(), rider)
+    seeds = rider.course.seeds
+    pilot.previous = (0., seeds[0][:2])
+    assert pilot._count(1) and pilot.index == 1
+    assert not pilot._count(10) and not pilot._count(10)
+    assert pilot.index == 1
+    # By the seed it would have just taken, a jump read twice is booked
+    pilot.previous = (0., seeds[3][:2])
+    assert not pilot._count(4) and pilot._count(4) and pilot.index == 4
+    # A booked misread is corrected by three lower readings in a row, never down to zero
+    assert not any(pilot._count(2) for _ in range(3)) and pilot.index == 2
+    assert not any(pilot._count(0) for _ in range(5)) and pilot.index == 2
