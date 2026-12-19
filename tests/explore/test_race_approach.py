@@ -329,9 +329,9 @@ def test_10107_walking_in_takes_off_from_open_ground_straight_onto_the_pad():
     assert approach.climb_onto_pad(ui, stop, via, route_walk) == 'arrive'
     assert walks == [(via, approach.TAKEOFF[10107], pytest.approx(108.26, abs=.05))]
     climb = ui.fly_takeoff.call_args.kwargs['climb_s']
-    assert climb == pytest.approx((pad.height - 108.26 + 4.) / 6.5, abs=.02)
-    assert ui._goto_fly.call_args.kwargs['end'] is False
-    ui.fly_land.assert_called_once()
+    assert climb == pytest.approx((pad.height - 108.26 + 6.) / 4.5, abs=.02)
+    # Aimed at the middle of the ledge, where a 5 m drop-landing error stays on it
+    assert ui._goto_fly.call_args.args[0].position == approach.LEDGE[10107]
     # Down 4.8 m off the pad (16:56) is an arrival, on the ledge as far as the walk knows; still at the
     # take-off is not
     ui.minimap.position = (-134.2, 655.95)

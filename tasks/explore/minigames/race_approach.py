@@ -21,6 +21,8 @@ WEST_BANK = (329., -282.)
 # (-122.9, 662.1) it went up and landed on the pad in 2.6 s (07:20). A route that flies in from afar
 # lands on the pad by itself and keeps doing so (05:43, 11:44 landed on the ledge roof).
 TAKEOFF = {10107: (-122.9, 662.1)}
+# The middle of the ledge the pad is on: walk mesh layer over 140 m at x -135..-126.4, z 653.5..660
+LEDGE = {10107: (-131., 657.)}
 
 
 def _applies(spec):
@@ -221,16 +223,19 @@ def climb_onto_pad(ui, stop, via, route_walk):
         ui.NAV_FLY = flying
     if result != 'arrive':
         return result
-    climb = target.height - floor + 4.
-    if not ui.fly_takeoff(climb_s=climb / 6.5):
+    # The flight drop-lands within about 5 m of where it aims (16:56 4.8 m, 19:16 5.2 m east, off the
+    # ledge's edge at x -126.4). Aim at the middle of the ledge, the race walks from there to the sign.
+    aim = LEDGE[spec.id]
+    climb = target.height - floor + 6.
+    # The buttons climb at about 4.5 m/s in flight (race_pilot.CLIMB)
+    if not ui.fly_takeoff(climb_s=climb / 4.5):
         return 'stuck'
-    ui._goto_fly(Waypoint(stop.position, threshold=2., height=target.height + 5., precise=True), end=False)
-    ui.fly_land(dismount=True, quick=True, drop_height=10., target_pos=stop.position)
+    ui._goto_fly(Waypoint(aim, threshold=2., height=target.height + 3., precise=True), end=True)
     ui._mg_dismount()
     # 16:56:16 the flight drop-landed 4.8 m from the pad, on the ledge roof that reaches (-134.2, 659.4)
     # (11:44, y 142.8). Near enough: the race walks to the sign, and climbs to it if it is a layer up.
     here = ui.minimap.position
-    if here is None or math.dist(here, stop.position) > 6.:
+    if here is None or math.dist(here, aim) > 6.:
         return 'stuck'
     # 18:03:48 down on the ledge at (-126.33, 657.18), 144.9 m, yet the walk still held the floor's height,
     # and the race's move to the sign took off again and dropped off the ledge edge to 107.7 m

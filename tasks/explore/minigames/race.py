@@ -437,7 +437,8 @@ def _climb_to_sign(ui, spec, course):
     climb = heights[-1] - heights[0] + 4.
     logger.info(f'T02 pl={spec.id}: no row, the sign is on the {heights[-1]:.1f} m layer over {heights[0]:.1f} m, '
                 f'climbing {climb:.0f} m onto it')
-    if not ui.fly_takeoff(climb_s=climb / 6.5):
+    # The buttons climb at about 4.5 m/s in flight (race_pilot.CLIMB)
+    if not ui.fly_takeoff(climb_s=climb / 4.5):
         return False
     # 07:01:12: flying in to land, the flight orbited the sign at 3.3 m, dropped to foot and fell off the
     # ledge (6.9 m out) to the floor again. Stop over it while still in the air, then come down onto it
