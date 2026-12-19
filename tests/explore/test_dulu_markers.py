@@ -131,3 +131,10 @@ def test_a_dulu_that_bolted_towards_the_pen_is_kept():
     here, last, pen = (401.52, 1138.94), (405.567, 1139.273), _pen(20004)
     point, _ = dulu._track([dulu.ChestIndicator((969, 312), 9)], here, 142., last, seen=True, pen=pen)
     assert point and math.dist(point, (401.04, 1129.95)) < .5
+
+
+def test_a_dulu_that_sidestepped_the_push_is_kept():
+    # 12-19 12:27:35 20112: pushed west, the Dulu stood 5.5 m north of its last fix
+    here, last, pen = (27.49, 1234.17), (23.397, 1234.102), _pen(20112)
+    point, _ = dulu._track([dulu.ChestIndicator((833, 248), 6)], here, 303., last, seen=True, pen=pen)
+    assert point and math.dist(point, (24.71, 1239.49)) < .5

@@ -160,7 +160,10 @@ def _same_dulu(point, position, expected, pen=None):
         return False
     if math.dist(position, expected[:2]) < .5:
         return False
-    return abs(angle_diff(bearing(expected, point), bearing(position, expected))) <= 50.
+    turn = abs(angle_diff(bearing(expected, point), bearing(position, expected)))
+    # Live 12-19 12:27:35 20112: pushed west, the Dulu sidestepped 5.5 m north (105 degrees off the
+    # push). Sideways counts up to 6.5 m; the flipped projections land straight back (170-180).
+    return turn <= 50. or (turn <= 120. and gap <= 6.5)
 
 
 def _track(markers, position, camera, expected, *, seen=None, pen=None, lost=3):
