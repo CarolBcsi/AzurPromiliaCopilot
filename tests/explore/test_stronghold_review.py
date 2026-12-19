@@ -168,6 +168,7 @@ def test_20090_far_remaining_spawn_does_not_authorise_a_ridge_crossing(monkeypat
 
 
 
+@pytest.mark.claim_retries
 @pytest.mark.parametrize('result', ['win', 'avoid'])
 def test_an_attacker_at_the_nest_after_all_groups_is_fought_then_claimed(monkeypatch, result):
     # PL20091 12-16 20:31:53: 3/3, back at the nest an attacker engaged and the claim was left.
@@ -180,7 +181,7 @@ def test_an_attacker_at_the_nest_after_all_groups_is_fought_then_claimed(monkeyp
     monkeypatch.setattr(stronghold, '_claim', Mock(side_effect=lambda *a: next(claims)))
     monkeypatch.setattr(stronghold, '_combat', lambda ui: True)
     bout = Mock(return_value=result)
-    monkeypatch.setattr(stronghold_edge, 'guard_bout', bout)
+    monkeypatch.setattr(stronghold_edge, 'plain_bout', bout)
     assert stronghold.clear_stronghold(ui, spec) == ('done' if result == 'win' else SKIP)
     bout.assert_called_once()
     assert stronghold._claim.call_count == (2 if result == 'win' else 1)
@@ -249,3 +250,99 @@ def test_a_page_away_for_long_ends_the_visit(monkeypatch):
     monkeypatch.setattr(stronghold, '_claim', Mock(return_value='done'))
     assert stronghold.clear_stronghold(ui, spec) == FAILED
     stronghold._claim.assert_not_called()
+
+
+
+
+
+@pytest.mark.claim_retries
+@pytest.mark.parametrize('case', [
+    # Not safety stops: the claim goes ahead after flying back to the nest
+    'no_fix', 'off_pad', 'height', 'stuck', 'drift', 'forbid_fly_walk',
+    # Real stops end the claim
+    'special', 'plate', 'popup', 'range', 'no_hud',
+])
+def test_claim_after_the_clear_retries_every_non_safety_refusal(monkeypatch, case):
+    # 12-19 PL20320 reached 2/2 three times and lost the claim to a different refusal each time.
+    from tasks.explore.minigames import camps, stronghold_edge
+    from tasks.explore.minigames.data import minigame_spec
+
+    spec = minigame_spec(20320)
+    target = spec.object_world_pos(spec.objects_by_spawner(6040908, 6040909)[0])
+    away = {'no_fix': target[:2], 'off_pad': (371.6, -93.39), 'height': (339.35, -108.26),
+            'stuck': (target[0] + 4.3, target[1]), 'drift': (386.65, -130.66),
+            'forbid_fly_walk': (target[0] + 10., target[1]), 'range': (target[0] + 90., target[1])}
+    fix = SimpleNamespace(position=away.get(case, (target[0] + 6., target[1])), plane=spec.plane, local=True)
+    ui = Mock()
+    ui.minimap.update.return_value = fix
+    ui.is_in_main.return_value = True
+    ui.appear.side_effect = lambda button, **kw: case == 'popup' and button == stronghold.POPUP_CONFIRM
+    ui._mg_is_challenge_hud.return_value = case != 'no_hud'
+    if case == 'forbid_fly_walk':
+        monkeypatch.setattr(type(spec), 'forbid_fly', property(lambda self: True), raising=False)
+    monkeypatch.setattr(camps, '_protected', lambda ui: case in ('special',))
+    monkeypatch.setattr(camps, '_close_plate', lambda image: case == 'plate')
+    monkeypatch.setattr(stronghold, '_combat', lambda ui: case == 'drift' and not bout.called)
+    monkeypatch.setattr(stronghold, '_objectives', lambda *a: None if case == 'no_hud' else (2, 0))
+    bout = Mock(return_value='win')
+    monkeypatch.setattr(stronghold_edge, 'plain_bout', bout)
+    claims = iter([FAILED, 'done'])
+    monkeypatch.setattr(stronghold, '_claim', Mock(side_effect=lambda *a: next(claims)))
+
+    def move(plane, point, **kw):
+        fix.position = point[:2]
+        return True
+
+    ui._mg_move_to.side_effect = move
+    result = stronghold.claim_cleared(ui, spec, target, 2)
+    stops = {'special': SKIP, 'plate': SKIP, 'popup': FAILED, 'range': FAILED, 'no_hud': FAILED}
+    assert result == stops.get(case, 'done')
+    assert stronghold._claim.call_count == (1 if case in stops else 2)
+    assert bout.called is (case == 'drift')
+    moves = [c.kwargs.get('allow_fly') for c in ui._mg_move_to.call_args_list]
+    if case in ('off_pad', 'height', 'stuck', 'drift'):
+        assert moves == [True]
+    elif case == 'forbid_fly_walk':
+        assert moves == [False]
+    elif case in ('no_fix', 'special', 'plate', 'popup', 'range'):
+        assert moves == []
+
+
+@pytest.mark.claim_retries
+@pytest.mark.parametrize('bad', ['special', 'plate', 'close'])
+def test_the_nest_attacker_fight_is_the_guarded_plain_bout(monkeypatch, bad):
+    # 12-19: the fight against an attacker at a cleared nest goes through plain_bout, so a special kibo, a wild kibo
+    # plate or a close plate seen during it ends it at once ('avoid' -> SKIP); a wild kibo is never attacked.
+    from tasks.explore.minigames import camps, stronghold_edge
+    from tasks.explore.minigames.data import minigame_spec
+
+    spec = minigame_spec(20320)
+    target = spec.object_world_pos(spec.objects_by_spawner(6040908, 6040909)[0])
+    fix = SimpleNamespace(position=target[:2], plane=spec.plane, local=True)
+    ui = Mock()
+    ui._mg_provoked = False
+    ui.minimap.observer = None
+    ui.minimap.update.side_effect = lambda image, rotation=False: (
+        ui.minimap.observer(image, fix) if ui.minimap.observer else None) or fix
+    ui.is_in_main.return_value = True
+    ui.appear.return_value = False
+    ui.field_special_kibo.return_value = None
+    ui.field_kibo_plates.return_value = []
+    state = SimpleNamespace(fighting=False)
+    monkeypatch.setattr(camps, '_close_plate', lambda image: state.fighting and bad == 'close')
+    monkeypatch.setattr(stronghold_edge, '_close_plate', lambda image: state.fighting and bad == 'close')
+    monkeypatch.setattr(stronghold, '_combat', lambda ui: True)
+    monkeypatch.setattr(stronghold, '_claim', Mock(return_value=FAILED))
+
+    def fight(**kw):
+        state.fighting = True
+        if bad == 'special':
+            ui.field_special_kibo.return_value = ('special',)
+        elif bad == 'plate':
+            ui.field_kibo_plates.return_value = [object()]
+        ui.minimap.update(ui.device.image, rotation=False)
+        pytest.fail('the bout went on past the guard')
+
+    ui.field_fight.side_effect = fight
+    assert stronghold.claim_cleared(ui, spec, target, 2) == SKIP
+    assert ui.field_fight.call_count == 1 and ui._mg_provoked is False

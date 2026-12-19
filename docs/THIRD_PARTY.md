@@ -10,7 +10,7 @@ APC（AzurPromiliaCopilot）以 **GPL-3.0** 发布（见仓库根目录 `LICENSE
 | 组件 | 版本 / 来源 | 许可 | 包内位置 |
 | --- | --- | --- | --- |
 | Alasio（后端、Web 前端、Electron 外壳） | [LmeSzinc/Alasio](https://github.com/LmeSzinc/Alasio) 固定在 `591a8ac2173bcb83f101aba7e837ed39a79ca4d5`（v2.0.7+34），见 `deploy/alasio.lock`；加上下文的 APC 补丁和品牌替换，由 `deploy/build_alasio.py` 构建 | 上游在该提交未声明许可证；本项目不代为授予或修改许可，保留作者与来源 | `toolkit/**/site-packages/alasio/`，外壳 `resources/app.asar` |
-| Electron / Chromium | Electron 22.3.27（Alasio 固定的版本），由 electron-builder 26.18.0 打包 | MIT；Chromium 及其依赖见随附清单 | `LICENSE.electron.txt`、`LICENSES.chromium.html`（macOS 在 `.app/Contents/Resources/`） |
+| Electron / Chromium | 新下载的 Windows 安装包使用 Electron 45.8.2。内置更新不会替换 Electron，原有 22.3.27 安装需重新下载完整 ZIP 才能升级运行时。Linux 和 macOS 使用 Electron 22.3.27，由 electron-builder 26.18.0 打包 | MIT；Chromium 及其依赖见随附清单 | `LICENSE.electron.txt`、`LICENSES.chromium.html`（macOS 在 `.app/Contents/Resources/`） |
 | CPython | 3.13.18，[python-build-standalone](https://github.com/astral-sh/python-build-standalone) `20261124` 的 `install_only_stripped` 构建，SHA256 按上游 `SHA256SUMS` 校验 | PSF-2.0；构建内含的 OpenSSL、SQLite、zlib、xz、libffi 等按各自许可（构建脚本 MPL-2.0） | `toolkit/`，许可文本 `toolkit/lib/python3.13/LICENSE.txt`（Windows：`toolkit/LICENSE.txt`） |
 | MaaTouch | `bin/MaaTouch/maatouch`，取自 StarRailCopilot 仓库；原项目 [MaaAssistantArknights/MaaTouch](https://github.com/MaaAssistantArknights/MaaTouch) | Apache-2.0 | `bin/MaaTouch/` |
 
