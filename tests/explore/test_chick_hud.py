@@ -20,3 +20,30 @@ def test_course_is_active_with_the_label_and_restart_row_over_white(main: UI):
     assert not chick._seed_label(main)
     assert chick._active(main)
     assert chick._score(main, 25) == 0
+
+
+import pytest  # noqa: E402
+
+from tasks.map.world.world import DONE, FAILED  # noqa: E402
+
+
+@pytest.mark.parametrize('best, claim, expected, stars', [
+    # 12-19 20011: 22/25 (2★), two chests opened, collect_result FAILED (no gold): done, the 3★ pass comes back
+    (22, FAILED, DONE, 2),
+    (16, FAILED, DONE, 1),
+    # 3★ needs the gold chest verified, else the claim is tried again on the next visit
+    (25, FAILED, FAILED, None),
+    (25, DONE, DONE, 3),
+])
+def test_a_course_played_to_its_end_is_done_with_its_stars(monkeypatch, best, claim, expected, stars):
+    from types import SimpleNamespace
+
+    from tasks.explore.minigames import rewards
+    from tasks.explore.minigames.data import minigame_spec
+
+    spec = minigame_spec(20011)
+    ui = SimpleNamespace(_mg_stars=None)
+    asked = []
+    monkeypatch.setattr(rewards, 'collect_result', lambda _ui, _spec, gold: asked.append(gold) or claim)
+    assert chick._claim_course_tier(ui, spec, best) == expected
+    assert ui._mg_stars == stars and asked == [best >= 25]

@@ -20,7 +20,7 @@ from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import WorldInteraction_4101, WorldInteraction_4104
 from tasks.map.resource.resource import angle_diff, bearing
-from tasks.map.world.world import FAILED, SKIP
+from tasks.map.world.world import DONE, FAILED, SKIP
 
 OCR_REPLIES = Ocr((790, 255, 1250, 492), name='OCR_T05_REPLIES')
 ACCEPT_REPLY = '我就不能辜负菜鸡的期待了'
@@ -381,9 +381,7 @@ def chick_seeds(ui, spec: MinigameSpec):
             # The seed list shrinks with every pickup (run12 logged 16/9): log the tiers instead.
             tiers = '/'.join(str(_tier(spec, t)) for t in ('tier1', 'tier2', 'tier3'))
             logger.info(f'T05 pl={spec.id}: the course ended at {best} seeds (tiers {tiers}), claiming the earned tier')
-            from tasks.explore.minigames.rewards import collect_result
-
-            result = collect_result(ui, spec, gold=best >= _tier(spec, 'tier3'))
+            result = _claim_course_tier(ui, spec, best)
         _marker_tick(ui, spec, 'after')
         return result
     finally:
@@ -567,6 +565,26 @@ def _can_cut_corner(spec, here, following):
         if math.hypot(x - here[0] - t * dx, z - here[1] - t * dz) < 2.6:
             return False
     return True
+
+
+def _claim_course_tier(ui, spec, best):
+    """
+    The course ended at `best` seeds: claim the tier it earned.
+
+    A course played to its end counts on the panel at any tier. 12-19 20011 claimed 2★ (22/25, two chests) and was
+    recorded skipped, so nothing told the three star pass to come back. 1-2★: DONE with the stars, the route record
+    keeps them (below_three_stars). 3★: DONE only with the gold chest verified, else claimed again on the next visit.
+    """
+    from tasks.explore.minigames.rewards import collect_result
+
+    stars = sum(best >= _tier(spec, t) for t in ('tier1', 'tier2', 'tier3'))
+    result = collect_result(ui, spec, gold=stars == 3)
+    if 1 <= stars < 3 and result != DONE:
+        logger.info(f'T05 pl={spec.id}: course played to its end at {best} seeds ({stars}★), done for now')
+        result = DONE
+    if result == DONE:
+        ui._mg_stars = stars
+    return result
 
 
 def _steady(fix):
@@ -1166,9 +1184,7 @@ def _collect(ui, spec, seeds):
             # Wave 13b 10104 17:11:11: the clock ran out at 14/19 (1★ needs 11), the HUD
             # went and the solver reported a missing seed and left the earned chest.
             logger.info(f'T05 pl={spec.id}: the course ended at {collected}/{total}, claiming the earned tier')
-            from tasks.explore.minigames.rewards import collect_result
-
-            return collect_result(ui, spec, gold=collected >= _tier(spec, 'tier3'))
+            return _claim_course_tier(ui, spec, collected)
         if count is None or not 1 <= count - collected <= len(stack):
             ui._mg_chick_best = max(_best(ui), collected, count or 0)
             logger.warning(f'T05 pl={spec.id}: no verified seed after {dest} at {collected}/{total}')
