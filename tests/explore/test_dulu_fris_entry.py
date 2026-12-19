@@ -41,7 +41,8 @@ def _session(monkeypatch, pid, bad=None):
     monkeypatch.setattr(entry, '_saddle_colour', lambda _: 'red' if bad == 'saddle' else 'white')
     monkeypatch.setattr(entry, 'walk_pulse', pulse)
     monkeypatch.setattr(entry, '_inner_cone',
-                        lambda *args: None if bad in ('inner', 'inner_full') else 35. if pid == 20111 else 344.)
+                        lambda *args: None if bad in ('inner', 'inner_full') else 42. if bad == 'off_heading'
+                        else 35. if pid == 20111 else 344.)
 
     def frames(skip_first, **kw):
         assert not skip_first
@@ -71,6 +72,7 @@ def _session(monkeypatch, pid, bad=None):
             local=bad != 'global', plane=100000 if bad == 'wrong_plane' else spec.plane, position=pos,
             # 'inner': no inner rings and a full cone off the heading; 'inner_full': the full cone agrees (12-19 21:45)
             camera=211. if bad == 'camera' else 52. if bad == 'inner' and pid == 20111
+            else 42. if bad == 'off_heading'
             else 35. if pid == 20111 else 125. if ui.i % 2 else 345.,
             rotation=None if bad in ('rotation', 'rotation_rows') else heading, similarity=.98,
             inlier=.35 if bad == 'weak' else .53)
@@ -185,3 +187,10 @@ def test_20111_full_cone_counts_when_the_inner_rings_give_nothing(monkeypatch):
     ui, spec, pulse = _session(monkeypatch, 20111, 'inner_full')
     escort.dulu_herding(ui, spec)
     ui.device.click.assert_called_once_with('row4')
+
+
+def test_20111_turns_to_the_heading_when_only_the_camera_is_off(monkeypatch):
+    # 12-20 05:26:35-39 20111: on the coast, everything right but the camera at 42 for the expected 35
+    ui, spec, pulse = _session(monkeypatch, 20111, 'off_heading')
+    escort.dulu_herding(ui, spec)
+    assert [c.args[0] for c in ui.camera_set.call_args_list][-2:] == [35., 35.]

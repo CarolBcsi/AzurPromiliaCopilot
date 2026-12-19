@@ -28,6 +28,8 @@ _STOPS = {
     20112: ((6.81, 1232.17, 245.065), (4.38, 1232.49), (5.34, 1232.73), 344., 304., 190),
 }
 _COAST = (849.37, 1298.01)
+# _pose: all right but the heading, turn the camera to it
+_TURN = 'turn'
 # Keep the three interaction rows, excluding the "26" at (984,479)
 # that remained on screen after Guagua's row disappeared at 15:03:21.
 OCR_GUAGUA_ROWS = Ocr((735, 260, 982, 462), name='OCR_T26_GUAGUA_ROWS')
@@ -85,6 +87,11 @@ def _pose(ui, spec, walk, image):
         # while the full cone read 38.6 for the expected 35. The minimap holds the full cone through the backwards
         # reads the inner rings were taken for (e36b4e90); it counts when it agrees with the heading.
         inner = fix.camera
+    if (inner is not None and 6. < abs(angle_diff(inner, expected)) <= 30.
+            and abs(angle_diff(inner, fix.camera)) <= 6.):
+        # Live 12-20 05:26:35-39 20111 (replayed): on the coast, everything right but the camera at 42 for the
+        # expected 35. Ask the loop to turn to the heading instead of refusing (_TURN).
+        return _TURN
     if (inner is None or not abs(angle_diff(inner, expected)) <= 6.
             or (abs(angle_diff(inner, fix.camera)) > 6.
                 and not (spec.id == 20112 and 120. <= fix.camera <= 140.))):
@@ -134,13 +141,19 @@ def fris_dialogue(ui, spec):
     if mesh is None or mesh.tags is None or mesh.vertex_y is None:
         return False
     last = stepped = None
+    turns = 0
     hp = 0.
     deadline = Timer(9., count=4).start()
     for _ in ui.loop(skip_first=False, timeout=deadline):
         stamp = time.monotonic()
         frame = ui.device.image
         pose = _pose(ui, spec, walk, frame)
-        if pose is None:
+        if pose == _TURN and turns < 2:
+            turns += 1
+            ui.camera_set(heading_at, threshold=4, trials=2)
+            last = None
+            continue
+        if pose is None or pose == _TURN:
             return False
         here, camera, rotation = pose
         health = ui.hp_ratio()
