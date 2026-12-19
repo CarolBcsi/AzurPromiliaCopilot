@@ -676,6 +676,75 @@ def _lineup(here, animal, pen, *, tight=False, way=0):
     return animal[0] + math.sin(angle) * radius, animal[1] + math.cos(angle) * radius
 
 
+def pen_gaps(spec, pen, walk):
+    """
+    The ways into a pen fenced with rails: the free arcs round its centre, 30 degrees or wider.
+
+    Rails (6040801/6040810, 3.4 m long, world_item aabb) and the board (6040808) within 4.5 m count as tangential
+    segments; the navmesh holes 3-5 m out (20004: the covered wagon to the south-east) block the rest. 20004 has an
+    east (70-117) and a west (258-291) way in; the player stood inside the ring from both on the recorded rounds.
+
+    Returns:
+        list: (centre bearing, half width) of each way in, empty without rails or a navmesh
+    """
+    mesh = getattr(walk, 'mesh', None)
+    rails = [o for o in spec.objects_by_spawner(6040801, 6040810, 6040808)
+             if math.dist(spec.object_world_pos(o)[:2], pen[:2]) <= 4.5]
+    if mesh is None or not any(o.spawner != 6040808 for o in rails):
+        return []
+    blocked = [False] * 360
+    for o in rails:
+        p = spec.object_world_pos(o)
+        r = max(math.dist(p[:2], pen[:2]), .5)
+        a = bearing(pen[:2], p[:2])
+        h = math.degrees(math.atan((.5 if o.spawner == 6040808 else 1.7) / r))
+        for d in range(int(a - h), int(a + h) + 1):
+            blocked[d % 360] = True
+    for d in range(360):
+        for r in (3., 4., 5.):
+            q = (pen[0] + r * math.sin(math.radians(d)), pen[1] + r * math.cos(math.radians(d)))
+            heights = [float(mesh.height(tr, q)) for tr in mesh.candidates(q, radius=.3) if mesh.contains(tr, q)]
+            if not any(abs(y - pen[2]) < 1.2 for y in heights):
+                blocked[d] = True
+    if all(blocked) or not any(blocked):
+        return []
+    start = blocked.index(True)
+    gaps, run = [], None
+    for k in range(1, 361):
+        d = (start + k) % 360
+        if not blocked[d] and run is None:
+            run = k
+        elif blocked[d] and run is not None:
+            width = k - run
+            if width >= 30:
+                gaps.append((((start + run) + width / 2. - .5) % 360, width / 2.))
+            run = None
+    return gaps
+
+
+def _gap_aim(animal, pen, gaps):
+    """
+    Near a railed pen, slide the Dulu round towards a way in before pushing it at the centre.
+
+    Live 12-19 17:29:59-17:30:31 20004 (4/5 at 150 s): the fifth Dulu, 4.4-5.3 m from the centre, drifted from the
+    east way in into the rail on the north-east while the circle behind it ran into the wagon; the clock ran out.
+    Inside a way in (or farther than 7 m) the push goes at the centre as before.
+    """
+    if not gaps:
+        return None
+    gap = math.dist(animal[:2], pen[:2])
+    if gap > 7. or gap < 2.:
+        return None
+    current = bearing(pen, animal)
+    centre, half = min(gaps, key=lambda g: abs(angle_diff(g[0], current)))
+    delta = angle_diff(centre, current)
+    if abs(delta) <= max(half - 5., 5.):
+        return None
+    a = math.radians(current + max(-40., min(delta, 40.)))
+    radius = max(4.5, gap)
+    return pen[0] + radius * math.sin(a), pen[1] + radius * math.cos(a)
+
+
 def _rear_variants(animal, rear):
     """Rears a little nearer, farther or round the animal from the planned one, nearest first."""
     radius = math.dist(animal, rear)
@@ -960,7 +1029,8 @@ def _step(ui, here, dest, hop=False):
             break
 
 
-def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, rear_plan=None, meadow=None):
+def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, rear_plan=None, meadow=None,
+               gaps=()):
     """Reacquire after each sidestep or push. Only the game counter can confirm arrival."""
     from tasks.explore.minigames.dulu_compass import meadow_reference
 
@@ -1063,7 +1133,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                     return False
                 else:
                     hop = True
-        aim = _entry_aim(animal, pen, props)
+        aim = _gap_aim(animal, pen, gaps) or _entry_aim(animal, pen, props)
         rear = _lineup(here, animal, aim, tight=plain, way=way)
         if (rear and last is not None and not last_circle and reference is None and game_lang() == 'cn'
                 and spawn[:2] == (728.884, -78.418) and pen[:2] == (720.446, -110.24)):

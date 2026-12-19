@@ -19,7 +19,7 @@ from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.chest.indicator import SCREEN_CENTRE_X, ChestIndicator, chest_indicators, indicator_position
 from tasks.explore.minigames.data import MinigameSpec
-from tasks.explore.minigames.dulu import _lane_clearance, drive_dulu, escort_hud, pen_flank, short_rear
+from tasks.explore.minigames.dulu import _lane_clearance, drive_dulu, escort_hud, pen_flank, pen_gaps, short_rear
 from tasks.explore.minigames.rewards import open_reward as _open_reward
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import WorldInteraction_120
@@ -1323,6 +1323,10 @@ def _herd_round(ui, spec, points, animals, params, total):
     pen = points['trigger']
     props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
     obstacles = props + [a[:2] for a in animals]
+    # Railed pens (20004): the ways in through the rails and the wagon (dulu.pen_gaps)
+    gaps = pen_gaps(spec, pen, ui.nav_walk(spec.plane)) if ui._has_nav_context() else []
+    if gaps:
+        logger.info(f'T26 pl={spec.id}: ways into the pen {[(round(c), round(2 * h)) for c, h in gaps]}')
     budget = Timer(float(params['gameDuration'])).start()
     ordered = _herd_order(animals, pen, props)
     first = None
@@ -1387,6 +1391,8 @@ def _herd_round(ui, spec, points, animals, params, total):
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
         use_reference = i == 1 and total == 3 and spec.id in (12054, 20115) and game_lang() == 'cn'
         options = {'rear_plan': (spec, early)} if early else {}
+        if gaps:
+            options['gaps'] = gaps
         if i == 0 and spec.id == 20111 and total == 3 and game_lang() == 'cn' and ui._has_nav_context():
             options['meadow'] = spec
         if not drive_dulu(ui, animal, pen, budget=budget, delivered=delivered, props=props,

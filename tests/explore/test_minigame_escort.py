@@ -781,7 +781,7 @@ def test_t26_night_counter_uses_large_score_when_slash_blends_into_grass(monkeyp
     assert escort._herd_count(ui, 5) is None
 
 
-def _mock_drive(ui, animal, pen, *, budget, delivered, props, reference=None):
+def _mock_drive(ui, animal, pen, *, budget, delivered, props, reference=None, gaps=()):
     ui.moves.append(pen)
     ui.minimap.position = pen[:2]
     return delivered()

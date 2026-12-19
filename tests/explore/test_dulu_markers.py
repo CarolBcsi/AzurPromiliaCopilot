@@ -218,3 +218,32 @@ def test_the_commanded_heading_gives_way_to_an_agreeing_read_or_after_the_window
     dulu._turned(ui, 328.)
     clock[0] += 2.
     assert dulu._after_turn(ui, 4.) == 4.
+
+
+def test_20004_ways_into_the_railed_pen_and_the_near_pen_aim():
+    # Rails (3.4 m) on the NW, SW and NE, the board N and the wagon SE (navmesh): ways in east and west. The
+    # player stood inside the ring from both on the recorded rounds; the reverted 48a6ed14 aimed at the wagon.
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.resource.resource import angle_diff, bearing
+    from tasks.map.route.walk import load_walk
+
+    spec, pen = minigame_spec(20004), _pen(20004)
+    gaps = dulu.pen_gaps(spec, pen, load_walk(101000))
+    assert len(gaps) == 2
+    east, west = sorted(gaps)
+    assert abs(angle_diff(east[0], 94)) < 6 and abs(angle_diff(west[0], 274)) < 6
+    # 12-19 17:30:07-29: in the east way in the push goes at the centre
+    assert dulu._gap_aim((417.53, 1124.29), pen, gaps) is None
+    # Drifted into the north-east rail: slide it back round towards the east way in, not over the rail
+    aim = dulu._gap_aim((416.14, 1128.2), pen, gaps)
+    assert aim and 4.4 <= math.dist(aim, pen[:2]) <= 5.6 and abs(angle_diff(bearing(pen[:2], aim), 94)) < 40
+    # By the wagon: towards the east way in as well
+    aim = dulu._gap_aim((415.47, 1121.03), pen, gaps)
+    assert aim and abs(angle_diff(bearing(pen[:2], aim), 94)) < abs(angle_diff(bearing(pen[:2], (415.47, 1121.03)), 94))
+    # Far away or inside the ring: as before
+    assert dulu._gap_aim((399.78, 1132.6), pen, gaps) is None
+    assert dulu._gap_aim((412.9, 1124.0), pen, gaps) is None
+    # Pens without rails have no ways in to steer for
+    for pl in (20113, 12054, 20003):
+        other = minigame_spec(pl)
+        assert dulu.pen_gaps(other, _pen(pl), load_walk(other.plane)) == []
