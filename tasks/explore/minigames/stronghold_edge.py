@@ -431,7 +431,8 @@ class _NestGuard:
 def plain_bout(ui, spec, timeout, provoke=False):
     """
     The plain field fight of a stronghold bout. A special kibo near ends it at once, not after FieldCombat's steps
-    away (runner.field_special_kibo while _mg_provoked).
+    away (runner.field_special_kibo while _mg_provoked); a protected kibo or a close plate seen on any minimap
+    update ends it too.
 
     Returns:
         str: field_fight's result, 'avoid' on a special kibo
@@ -439,7 +440,17 @@ def plain_bout(ui, spec, timeout, provoke=False):
     from tasks.explore.minigames.camp_boundary import PursuitStopped
 
     previous = getattr(ui, '_mg_provoked', False)
+    observer = getattr(ui.minimap, 'observer', None)
+
+    def observe(image, fix):
+        if observer is not None:
+            observer(image, fix)
+        # As the old shelf watches did: a protected kibo or a close plate ends the bout at once
+        if _protected(ui) or _close_plate(image):
+            raise PursuitStopped('protected kibo or plate', 'avoid')
+
     ui._mg_provoked = True
+    ui.minimap.observer = observe
     try:
         return ui.field_fight(provoke=provoke, timeout=timeout, shiny_action='abort')
     except PursuitStopped as exc:
@@ -449,6 +460,7 @@ def plain_bout(ui, spec, timeout, provoke=False):
         return exc.result
     finally:
         ui._mg_provoked = previous
+        ui.minimap.observer = observer
 
 
 def guard_bout(ui, spec, timeout, provoke=False):

@@ -221,3 +221,31 @@ def test_20091_bouts_are_the_plain_fight(monkeypatch):
     assert edge.guard_bout(ui, spec, 24.) == 'timeout'
     assert seen == [None]
     ui.field_fight.assert_called_once_with(provoke=False, timeout=24., shiny_action='abort')
+
+
+@pytest.mark.parametrize('pid', [20091, 20094, 11024])
+@pytest.mark.parametrize('bad', ['rare', 'plate', 'large', None])
+def test_plain_bout_ends_at_once_on_a_special_kibo_or_a_plate(monkeypatch, pid, bad):
+    # Kept from the old shelf watch replays (12-19): 'rare' a special kibo near, 'plate' a wild kibo plate, 'large'
+    # a close plate. Each ends the plain bout at once with 'avoid'; the hooks are restored.
+    ui, spec = _session(monkeypatch, pid=pid)
+    previous = ui.minimap.observer = Mock()
+    ui._mg_provoked = False
+
+    def fight(**kw):
+        assert ui._mg_provoked
+        if bad == 'rare':
+            ui.field_special_kibo.return_value = ('special',)
+        elif bad == 'plate':
+            ui.field_kibo_plates.return_value = [object()]
+        elif bad == 'large':
+            monkeypatch.setattr(edge, '_close_plate', lambda _: True)
+        ui.minimap.update(ui.device.image, rotation=False)
+        return 'win'
+
+    ui.field_fight.side_effect = fight
+    assert edge.guard_bout(ui, spec, 24.) == ('avoid' if bad else 'win')
+    assert ui.minimap.observer is previous and ui._mg_provoked is False
+    assert previous.called
+    ui.joystick_hold.assert_not_called()
+    ui.device.click.assert_not_called()
