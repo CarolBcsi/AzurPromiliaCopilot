@@ -247,3 +247,20 @@ def test_20004_ways_into_the_railed_pen_and_the_near_pen_aim():
     for pl in (20113, 12054, 20003):
         other = minigame_spec(pl)
         assert dulu.pen_gaps(other, _pen(pl), load_walk(other.plane)) == []
+
+
+def test_marker_step_out_keeps_clear_of_the_herd_field():
+    # 12-19 09:35:52-36:19 12040: the step out went 18 m north through 17 fence posts and the walk back stuck
+    from types import SimpleNamespace
+
+    from tasks.explore.minigames import marker
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(12040)
+    ui = SimpleNamespace(nav_walk=load_walk)
+    out = marker._step_out(ui, spec, (-10.2, 485.2), 0.)
+    assert math.dist(out[:2], spec.pos[:2]) == pytest.approx(18., abs=.01)
+    posts = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
+    assert out[1] < 495.  # not into the field to the north
+    assert min(math.dist(out[:2], p) for p in posts) > 2.

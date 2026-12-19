@@ -107,6 +107,42 @@ class MarkerConfirmation:
         return None
 
 
+def _step_out(ui, spec, here, preferred):
+    """
+    The point 18 m from the tent to read its tick from: the clearest of 8 bearings, `preferred` when it is clear.
+
+    Live 12-19 09:35:52-36:19 12040 (run 15): the step out went 18 m north into the herd's field (17 fence posts),
+    the walk back stuck at the fences and the round started away from its stop. A bearing counts when its straight
+    line from `here` keeps 2 m from every fence, post and rail of the challenge and the walk grid finds no water,
+    cliff or blocked cell on it.
+    """
+    props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850, 6040801, 6040810, 6040808)]
+    walk = ui.nav_walk(spec.plane) if hasattr(ui, 'nav_walk') else None
+
+    def point(bearing):
+        a = math.radians(bearing)
+        return spec.pos[0] + 18. * math.sin(a), spec.pos[1] + 18. * math.cos(a)
+
+    def clearance(end):
+        dx, dz = end[0] - here[0], end[1] - here[1]
+        length = max(math.hypot(dx, dz), .01)
+        gaps = []
+        for px, pz in props:
+            t = max(0., min(1., ((px - here[0]) * dx + (pz - here[1]) * dz) / length ** 2))
+            gaps.append(math.hypot(px - here[0] - t * dx, pz - here[1] - t * dz))
+        if walk is not None:
+            line = walk.line(here, end)
+            if getattr(line, 'water', False) or getattr(line, 'steep', False) or getattr(line, 'is_blocked', False):
+                return -1.
+        return min(gaps, default=math.inf)
+
+    candidates = [preferred + k * 45. for k in (0, 1, -1, 2, -2, 3, -3, 4)]
+    scored = [(clearance(point(b)), -i, b) for i, b in enumerate(candidates)]
+    clear = [row for row in scored if row[0] >= 2.]
+    best = clear[0] if clear else max(scored)
+    return (*point(best[2]), None)
+
+
 def log_marker_tick(ui, spec, when, *, back=False):
     """Log the challenge tent's tick: whether the game already counts this challenge as done.
 
@@ -135,8 +171,7 @@ def log_marker_tick(ui, spec, when, *, back=False):
             value = read()
         else:
             dx, dz = (here[0] - spec.pos[0], here[1] - spec.pos[1]) if gap > .5 else (0., 1.)
-            scale = 18. / max(math.hypot(dx, dz), .01)
-            out = (spec.pos[0] + dx * scale, spec.pos[1] + dz * scale, None)
+            out = _step_out(ui, spec, here, math.degrees(math.atan2(dx, dz)))
             if ui._mg_move_to(spec.plane, out, threshold=2.5, allow_fly=False, timeout=12.):
                 value = read()
             if back:
