@@ -443,6 +443,9 @@ class Pilot:
     # Within this planar distance of the seed every vertical move is a pulse of at most NEAR_PULSE s
     NEAR = 8.
     NEAR_PULSE = .6
+    # Pulses by the seed only for gaps under this, metres. PL12061 21:31:03-23: 7 m from orb 4 and 12 m
+    # under it, 0.6 s pulses on 1.1 s frames climbed a few metres in 20 s
+    NEAR_GAP = 6.
 
     def __init__(self, ui, course, timer, stick, *, index=0, height=None):
         self.ui, self.course, self.timer, self.stick = ui, course, timer, stick
@@ -660,7 +663,7 @@ class Pilot:
             return
         rate = self.altitude.climb if want > 0 else self.altitude.dive
         seconds = abs(rise) / rate
-        if near and not hold and seconds >= self.frame:
+        if near and not hold and seconds >= self.frame and abs(rise) < self.NEAR_GAP:
             # By the seed a held button overshot: PL20118 swung 20 m over and under its second orb on
             # every hold, the marker out of view on most frames. Measured pulses instead.
             self._set_vertical(0)
@@ -873,6 +876,9 @@ class Pilot:
             # between orb 6 and 7 never came, 2 minutes against it.
             towards = 1 if rise >= 0 else -1
             self.escapes = [(0, 0.), 'detour', (towards, 0.), (-towards, 0.), (0, 70.), (0, -70.)]
+            if abs(rise) >= self.NEAR_GAP:
+                # PL12061 21:31:16: 12 m under orb 4, the other side dove 8 m more, away from it
+                self.escapes.remove((-towards, 0.))
             if self._line_blocked(here, seed):
                 # The walk grid knows the obstacle: back off along its way round at once, not after
                 # pressing into it again (PL10053 21:38:07-10, a rock 9 m before orb 3)
