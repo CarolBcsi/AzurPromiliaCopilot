@@ -80,6 +80,11 @@ def _pose(ui, spec, walk, image):
     # 15:01:56–58: the full cone alternated between 125° and 345°
     # while the two disjoint inner rings both stayed near 344°.
     inner = _inner_cone(ui.minimap, image, fix)
+    if inner is None and abs(angle_diff(fix.camera, expected)) <= 6.:
+        # Live 12-19 21:45:34-38 20111: on the coast by Guagua the inner rings gave nothing (no rotation either)
+        # while the full cone read 38.6 for the expected 35. The minimap holds the full cone through the backwards
+        # reads the inner rings were taken for (e36b4e90); it counts when it agrees with the heading.
+        inner = fix.camera
     if (inner is None or not abs(angle_diff(inner, expected)) <= 6.
             or (abs(angle_diff(inner, fix.camera)) > 6.
                 and not (spec.id == 20112 and 120. <= fix.camera <= 140.))):

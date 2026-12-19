@@ -40,7 +40,8 @@ def _session(monkeypatch, pid, bad=None):
     monkeypatch.setattr(entry, 'time', SimpleNamespace(monotonic=lambda: ui.now))
     monkeypatch.setattr(entry, '_saddle_colour', lambda _: 'red' if bad == 'saddle' else 'white')
     monkeypatch.setattr(entry, 'walk_pulse', pulse)
-    monkeypatch.setattr(entry, '_inner_cone', lambda *args: None if bad == 'inner' else 35. if pid == 20111 else 344.)
+    monkeypatch.setattr(entry, '_inner_cone',
+                        lambda *args: None if bad in ('inner', 'inner_full') else 35. if pid == 20111 else 344.)
 
     def frames(skip_first, **kw):
         assert not skip_first
@@ -68,7 +69,9 @@ def _session(monkeypatch, pid, bad=None):
             heading = 14. if pid == 20111 else 76.
         return SimpleNamespace(
             local=bad != 'global', plane=100000 if bad == 'wrong_plane' else spec.plane, position=pos,
-            camera=211. if bad == 'camera' else 35. if pid == 20111 else 125. if ui.i % 2 else 345.,
+            # 'inner': no inner rings and a full cone off the heading; 'inner_full': the full cone agrees (12-19 21:45)
+            camera=211. if bad == 'camera' else 52. if bad == 'inner' and pid == 20111
+            else 35. if pid == 20111 else 125. if ui.i % 2 else 345.,
             rotation=None if bad in ('rotation', 'rotation_rows') else heading, similarity=.98,
             inlier=.35 if bad == 'weak' else .53)
 
@@ -167,3 +170,10 @@ def test_20111_walks_onto_the_stop_when_the_npc_walk_ended_short(monkeypatch):
     moves.clear()
     ui.minimap.position = (860., 1310.)
     assert entry.fris_dialogue(ui, spec) is None and not moves
+
+
+def test_20111_full_cone_counts_when_the_inner_rings_give_nothing(monkeypatch):
+    # 12-19 21:45:34-38 20111: inner rings unreadable, full cone 38.6 for the expected 35: the entry goes on
+    ui, spec, pulse = _session(monkeypatch, 20111, 'inner_full')
+    escort.dulu_herding(ui, spec)
+    ui.device.click.assert_called_once_with('row4')
