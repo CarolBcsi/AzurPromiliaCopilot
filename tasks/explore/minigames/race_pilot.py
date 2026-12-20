@@ -170,6 +170,14 @@ class Altitude:
         self.measured = None
         # Seed, unsigned gap and height at the last range reading
         self.ranged = None
+        # A reading that jumped the estimate further than the buttons fly, waiting for a second
+        self.jumped = None
+
+    # Largest correction one reading makes at once, metres; a larger one needs a second reading within
+    # JUMP_AGREE of it. Dead reckoning already moves the estimate with the buttons between readings.
+    JUMP = 12.
+    JUMP_AGREE = 5.
+    JUMP_READS = 3
 
     def move(self, direction, seconds):
         if direction > 0:
@@ -283,6 +291,20 @@ class Altitude:
         elif side is not None and (target - self.height) * side < 0:
             # The seed is on the other side of the estimate: at least level with it
             self.height = target
+        # PL20134 23:24:44-25:26 (run 28, orb 3 at 224.6 m): each reading put the rider on the other side
+        # of the orb, 197 <-> 245 m, 40-50 m jumps between frames the buttons cannot fly (4.5 m/s). Keep
+        # the dead-reckoned height through such a jump until a second reading lands on the same side.
+        if abs(self.height - before) > self.JUMP:
+            if self.jumped is not None and abs(self.height - self.jumped[0]) <= self.JUMP_AGREE:
+                agree = self.jumped[1] + 1
+            else:
+                agree = 1
+            if agree < self.JUMP_READS:
+                self.jumped, self.height = (self.height, agree), before
+                return 0.
+            self.jumped = None
+        else:
+            self.jumped = None
         if side is not None and bounds is not None:
             self._learn_rate(seen)
         return self.height - before
@@ -434,8 +456,12 @@ class Pilot:
     # of a lower count correct a booked misread
     JUMP_NEAR = 25.
     LOWER = 3
+    # Frames in a row off the world HUD before leaving the round
+    AWAY = 3
     # How far past the seed's height a vertical escape goes, metres
     ESCAPE_HEIGHT = 5.
+    # Longest release to slow down inside the turning circle, seconds, and only from this speed, m/s
+    BRAKE_SPEED = 6.
     # Longest release to slow down inside the turning circle, seconds
     BRAKE = 2.
     # Longest flight-button pulse, seconds. A pulse blocks the loop, a longer gap is held across frames.
@@ -443,6 +469,9 @@ class Pilot:
     # Within this planar distance of the seed every vertical move is a pulse of at most NEAR_PULSE s
     NEAR = 8.
     NEAR_PULSE = .6
+    # Pulses by the seed only for gaps under this, metres. PL12061 21:31:03-23: 7 m from orb 4 and 12 m
+    # under it, 0.6 s pulses on 1.1 s frames climbed a few metres in 20 s
+    NEAR_GAP = 6.
 
     def __init__(self, ui, course, timer, stick, *, index=0, height=None):
         self.ui, self.course, self.timer, self.stick = ui, course, timer, stick
@@ -660,7 +689,7 @@ class Pilot:
             return
         rate = self.altitude.climb if want > 0 else self.altitude.dive
         seconds = abs(rise) / rate
-        if near and not hold and seconds >= self.frame:
+        if near and not hold and seconds >= self.frame and abs(rise) < self.NEAR_GAP:
             # By the seed a held button overshot: PL20118 swung 20 m over and under its second orb on
             # every hold, the marker out of view on most frames. Measured pulses instead.
             self._set_vertical(0)
@@ -738,10 +767,15 @@ class Pilot:
                 self.braking = now
             # PL12061 06:05:36-06:06:05: released, the mount went on at 9 m/s for 30 s. Not slowing
             # within BRAKE seconds, bank round instead.
-            if now - self.braking <= self.BRAKE or speed < 5.:
+            # Runs 20-27: 730 s of the time lost in slow legs was released brakes, mostly cycles at
+            # 3-5 m/s by the seed (release, stop, creep, release). A slow mount turns on a small circle
+            # anyway: brake only from real speed, else turn at creep speed.
+            if now - self.braking <= self.BRAKE and speed > self.BRAKE_SPEED:
                 self.stick.release()
                 self.stall = None
                 return 'brake'
+            self._steer(aim, run=False, radius=CREEP_RADIUS)
+            return 'turn'
         else:
             self.braking = None
         rate = self.altitude.climb if rise > 0 else self.altitude.dive
@@ -755,6 +789,11 @@ class Pilot:
         if not run and speed > 3. and abs(error) < 20. and abs(rise) < self.LEVEL + .4:
             # Already on the line through the seed and at its height: keep the speed through it
             run = abs(planar * math.sin(math.radians(error))) < .8
+        if climb_time > planar / max(4., speed) + self.frame and 6. <= planar < self.TURN_NEAR and not self.detour:
+            # Runs 20-27: half the time lost was spent more than 4 m off the seed's height, flying past
+            # it and back. Arriving before the height can be fixed: slow down and let the climb catch up.
+            self._steer(aim, run=False, radius=CREEP_RADIUS)
+            return 'climb'
         if climb_time > planar / 3. and planar < 6.:
             # Far too high or low for the remaining distance. Fix the height first, creeping over
             # the seed: PL20118 12:16:38-18:31 hovered 1.9-2.3 m beside its second orb for 114 s,
@@ -873,6 +912,9 @@ class Pilot:
             # between orb 6 and 7 never came, 2 minutes against it.
             towards = 1 if rise >= 0 else -1
             self.escapes = [(0, 0.), 'detour', (towards, 0.), (-towards, 0.), (0, 70.), (0, -70.)]
+            if abs(rise) >= self.NEAR_GAP:
+                # PL12061 21:31:16: 12 m under orb 4, the other side dove 8 m more, away from it
+                self.escapes.remove((-towards, 0.))
             if self._line_blocked(here, seed):
                 # The walk grid knows the obstacle: back off along its way round at once, not after
                 # pressing into it again (PL10053 21:38:07-10, a rock 9 m before orb 3)
@@ -936,7 +978,7 @@ class Pilot:
     def _run(self):
         ui, stick, total = self.ui, self.stick, self.total
         lost = Timer(self.LOST)
-        inactive = grounded = 0
+        inactive = grounded = away = 0
         self.last = self.timer.current_time()
         for _ in ui.loop(skip_first=False):
             now = self.timer.current_time()
@@ -956,7 +998,14 @@ class Pilot:
                 if ui.appear(MG_RACE_CLEARED) or (inactive and self.index >= total - 1 and self._near_last()):
                     self._release()
                     return True
+                # PL10117 04:59:34: one frame off the world HUD 7 s into the round ended the pilot, and the
+                # race ran on unflown for 2:50. Leave only on a few such frames in a row.
+                away += 1
+                if away < self.AWAY:
+                    self._release()
+                    continue
                 return False
+            away = 0
             if not _active(ui) and not _clock_running(ui):
                 # The HUD goes when the last seed registers. Anything else is a failure. PL20041,
                 # 07:35:53: the HUD check missed twice over bright water while the clock showed 00:40.

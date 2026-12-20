@@ -6,7 +6,6 @@ seconds while three chests stood 8-9 m away; the run was logged as failed and le
 09:07:59: the last pickup at 42.8 s, over the 30 s gold time, opened the CHALLENGE CLEARED screen
 with 结算退出 / 重新挑战 instead.
 """
-import math
 import time
 
 from alasio.base.timer import Timer
@@ -113,7 +112,7 @@ def resume_finish(ui, spec, pending):
     A finished race whose chests were left: go to the gold chest and claim, no new race.
 
     Args:
-        pending (str): 'gold' or 'cleared' from the route record, or 'sign' when the sign offered no race
+        pending (str): 'gold' or 'cleared' from the route record
 
     Returns:
         str: DONE or FAILED
@@ -132,56 +131,8 @@ def resume_finish(ui, spec, pending):
     result = claim_finish(ui, spec, gold=pending != 'cleared')
     if ui.chest_count == before:
         logger.info(f'T02 pl={spec.id}: no finish chest left to open')
-        if pending != 'sign':
-            forget_finish(ui, spec)
-            return result
-        # Do not fly to this finish again for an empty sign, race when the sign offers it
-        mark_finish(ui, spec, 'checked')
-        if _no_chest_in_view(ui):
-            # PL10048 13:47-13:48: no race at the sign and an empty finish, its three chests opened
-            # on earlier visits (12-14 01:18, wave 8). Nothing is left to play or claim here.
-            logger.info(f'T02 pl={spec.id}: race completed and claimed earlier')
-            return DONE
+        forget_finish(ui, spec)
     return result
-
-
-def _no_chest_in_view(ui):
-    """No chest indicator within 15 m, on two frames of the world HUD."""
-    from tasks.chest.indicator import chest_indicators
-
-    clear = 0
-    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=3)):
-        if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
-            return False
-        if any(not indicator.distance or indicator.distance <= 15 for indicator in chest_indicators(ui)):
-            return False
-        clear += 1
-        if clear >= 2:
-            return True
-    return False
-
-
-def inert_sign(ui, spec, course):
-    """
-    PL12081, 2026-12-15 10:04: back at the sign after a won race whose chests stood at the finish,
-    the sign offered no 坐骑挑战 on two tries, from 1.4 m. Its finish is worth one look per record.
-
-    Returns:
-        bool: Standing at the sign on the world HUD, no race running, finish not checked before
-    """
-    from tasks.explore.minigames.race import _active
-
-    if getattr(ui, '_mg_race_sign', 'unknown') is not None:
-        # A sign that offered the race, a drawer or an overlay is not an empty sign
-        return False
-    _, entry = _entry(ui, spec)
-    if entry is not None and entry.get('rewards', {}).get('race') == 'checked':
-        return False
-    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or _active(ui):
-        return False
-    fix = ui.minimap.update(ui.device.image, rotation=False)
-    return (fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42
-            and math.dist(fix.position, course.entrance[:2]) <= 3.)
 
 
 def mark_finish(ui, spec, state):

@@ -41,6 +41,8 @@ LIVE_BOUTS = 6
 CLAIM_TRIES = 3
 # PL11025: bank views interrupted by the attacking bird, read again before the visit ends
 BANK_LOOKS = 3
+# PL11025: plain bouts from the bank once its views are spent (the bird engages on its own)
+BANK_FIGHTS = 6
 # Seconds off the main page (a cut-in, a dimmed HUD) before a stronghold visit ends
 AWAY_SECONDS = 5.
 # Metres a bounded visit may walk to the next spawn, 32 by default. PL11017 12-19 06:51: 3/4 with its fourth spawn
@@ -50,7 +52,7 @@ REACH = {11017: 40.}
 ROUNDS = 1
 # Seconds of a visit, 220 by default. The elite bird nests (groups 5362/5364, one 16-21 m below the nest): PL20256
 # 12-19 12:55:23 ran out its 220 s at 1/2 with the fight still on (live 4/6)
-VISIT_SECONDS = {11024: 420., 20093: 420., 20094: 420., 20256: 420., 20320: 420.}
+VISIT_SECONDS = {11024: 420., 11025: 420., 20093: 420., 20094: 420., 20256: 420., 20320: 420.}
 # PL11020: where the route's link jump from the branch lands on the nest
 NEST_LANDING = (120.35, -359.75)
 # Walks back to the nearest spawn when a fight drifted more than 32 m off them
@@ -1090,9 +1092,10 @@ def _clear_stronghold(ui, spec):
     bouts = 0
     live = 0
     bank_looks = 0
+    bank_fights = 0
     rounds = 0
     walkbacks = 0
-    shelf_returns = 0
+    road_refused = False
     reviewed = False
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
@@ -1357,10 +1360,17 @@ def _clear_stronghold(ui, spec):
             return FAILED
         if (spec.id == 11017 and game_lang() == 'cn' and state in ((2, 0), (3, 0))
                 and watching and watching[0] == spawns[0] and len(remaining) == 3
-                and spawns[1] in remaining and not rechecked and not reviewed):
+                and spawns[1] in remaining and not rechecked and not reviewed and not road_refused):
             from tasks.explore.minigames.stronghold_road import observe_road_guard
 
             outcome = observe_road_guard(ui, spec, fix.position, state, deadline)
+            if outcome == FAILED:
+                # 12-20 04:50:54: at 3/4 the road check stopped before a leg and the visit ended. The ordinary next
+                # spawn decides instead; the road is not tried again
+                logger.info('T29 pl=11017: road check not taken, the next spawn')
+                road_refused = True
+                previous = None
+                continue
             if outcome != 'watch':
                 return outcome
             road = True
@@ -1403,22 +1413,10 @@ def _clear_stronghold(ui, spec):
                 previous = None
                 continue
             return FAILED
-        if (check_edge or ridge) and not upper_approach(ui, spec, fix, guard):
-            from tasks.explore.minigames.stronghold_edge import SHELF, SITES
-
-            if spec.id not in (20093, 20094) or shelf_returns >= WALKBACKS:
-                return FAILED
-            # PL20094 12-20 00:14:14: after three live bouts the fight had left the upper shelf and the next approach
-            # was refused. Back onto the shelf, flying where walking does not get there, then look again
-            shelf_returns += 1
-            shelf = (*SITES[spec.id][0], SHELF[spec.id][0])
-            logger.info(f'T29 pl={spec.id}: off the upper shelf at {fix.position}, back onto it '
-                        f'({shelf_returns}/{WALKBACKS})')
-            if not ui._mg_move_to(spec.plane, shelf, threshold=1.5, speed='walk', allow_fly=False, timeout=15.) \
-                    and not spec.forbid_fly:
-                ui._mg_move_to(spec.plane, shelf, threshold=1.5, allow_fly=True, timeout=30.)
-            previous = None
-            continue
+        # PL20094 12-20 01:14:06: standing on the shelf point, the approach to the lower group (20 m below the
+        # shelf) was refused: upper_approach only admits the upper spawn. 20093/20094 fight with the plain bout now
+        if ((check_edge and spec.id not in (20093, 20094)) or ridge) and not upper_approach(ui, spec, fix, guard):
+            return FAILED
         remaining.remove(guard)
         if (spec.id == 20093 and first_view and guard == first_view.guard
                 and (first_view.stationary or on_plateau(fix.position))):
@@ -1436,7 +1434,10 @@ def _clear_stronghold(ui, spec):
                 continue
             watching, turned, previous = (guard, time.monotonic()), True, None
             continue
-        if spec.id in (11024, 11025) and game_lang() == 'cn':
+        # PL11025 12-20 04:45:25: 1/2 after the first bank fight. The bank view only holds at 0/0 for the upper
+        # spawn; from then on the ordinary approach goes to the remaining group (flying at the bird nests)
+        bank = spec.id == 11024 or (spec.id == 11025 and state == (0, 0) and guard == spawns[1])
+        if spec.id in (11024, 11025) and game_lang() == 'cn' and bank:
             from tasks.explore.minigames.stronghold_bank import observe_upper_guard
 
             outcome = observe_upper_guard(ui, spec, fix.position, guard, state, deadline)
@@ -1447,6 +1448,25 @@ def _clear_stronghold(ui, spec):
                 bank_looks += 1
                 logger.info(f'T29 pl=11025: the bank view was interrupted, again ({bank_looks}/{BANK_LOOKS})')
                 remaining.append(guard)
+                previous = None
+                continue
+            if outcome == FAILED and spec.id == 11025 and bank_fights < BANK_FIGHTS:
+                # 12-20 04:45:26: HUD back after the daily reset, the bird broke three bank views again. It engages on
+                # its own: take the guarded plain bout from the bank, then read the objective again
+                from tasks.explore.minigames.stronghold_edge import plain_bout
+
+                bank_fights += 1
+                logger.info(f'T29 pl=11025: bank views spent, the plain bout from the bank '
+                            f'({bank_fights}/{BANK_FIGHTS})')
+                # A stale combo must not start FieldCombat's idle search after 8 s
+                engaged = ui.is_field_combat() or ui.is_combo()
+                fought = plain_bout(ui, spec, 24. if engaged else FIELD_ENGAGE - 1.)
+                if fought in ('shiny', 'shiny_starlink', 'avoid'):
+                    return SKIP
+                # The bank fight is the upper group's bird: once the objective advanced only the lower group is left
+                after = _objectives(ui, spec, len(guards))
+                if after is None or after[0] == 0:
+                    remaining.append(guard)
                 previous = None
                 continue
             if outcome == FAILED and spec.id == 11024 and provoked < PROVOKE_BOUTS:
@@ -1463,11 +1483,20 @@ def _clear_stronghold(ui, spec):
             continue
         # PL20090: the next spawn was 35m away across a ridge. Do not
         # convert a nearby observation into another long pursuit.
-        if rechecked and (math.dist(fix.position, guard[:2]) > 21. or not _nest_path(ui, spec, fix.position, guard)):
+        # PL11017 12-20 05:57:15: at 3/4 after the recheck the fourth spawn (34 m from the nest) was past 21 m
+        if rechecked and (math.dist(fix.position, guard[:2]) > REACH.get(spec.id, 21.)
+                          or not _nest_path(ui, spec, fix.position, guard)):
             return FAILED
         turned = False
         point, radius = guard_destination(spec, guard)
-        if not ui._mg_move_to(spec.plane, point, threshold=radius, allow_fly=False, timeout=20.):
+        walked = ui._mg_move_to(spec.plane, point, threshold=radius, allow_fly=False, timeout=20.)
+        if (not walked and spec.id in VISIT_SECONDS and not spec.forbid_fly and ui.is_in_main()
+                and not _combat(ui)):
+            # PL20094 12-20 04:48:45: at 0/2 the walk to the lower group (20 m below the shelf) failed and the visit
+            # ended. At the bird nests the guard is flown to where walking does not get there
+            logger.info(f'T29 pl={spec.id}: no walk to the guard at {point[:2]}, flying there')
+            walked = ui._mg_move_to(spec.plane, point, threshold=radius, allow_fly=True, timeout=30.)
+        if not walked:
             if reviewed or rechecked or not cleared or cleared != len(guards) - 1 or game_lang() != 'cn':
                 return FAILED
             outcome = _recheck_guard(ui, spec, guard, len(guards), deadline)

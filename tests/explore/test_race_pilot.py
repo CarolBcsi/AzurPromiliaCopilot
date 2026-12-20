@@ -508,3 +508,33 @@ def test_pilot_counter_rejects_a_far_jump_and_takes_a_steady_lower_count(clock):
     # A booked misread is corrected by three lower readings in a row, never down to zero
     assert not any(pilot._count(2) for _ in range(3)) and pilot.index == 2
     assert not any(pilot._count(0) for _ in range(5)) and pilot.index == 2
+
+
+def test_altitude_holds_through_a_jump_until_three_readings_agree():
+    # PL20134 23:24:44-25:26: readings put the rider 197 <-> 245 m around orb 3 at 224.6 m, frame to frame
+    seed = (0., 0., 224.6)
+    altitude = Altitude(245.)
+    altitude.anchor(245.)
+    # A 25 m range 4 m out with the marker on the top edge: 24.7 m under the orb, a 45 m jump
+    top = Marker(640, 132, 25)
+    assert altitude.measure(seed, 4., top, 4.) == 0. and altitude.height == 245.
+    assert altitude.measure(seed, 4., top, 4.) == 0. and altitude.height == 245.
+    # The third agreeing reading is taken
+    altitude.measure(seed, 4., top, 4.)
+    assert altitude.height < 205.
+    # Small corrections pass at once
+    altitude.measure(seed, 4., Marker(640, 132, 22), 4.)
+    assert altitude.height == pytest.approx(224.6 - (22 ** 2 - 16) ** .5, abs=1.)
+
+
+def test_pilot_flies_on_through_one_frame_off_the_world_hud(fly, monkeypatch):
+    # PL10117 04:59:34: one frame off the world HUD 7 s in ended the pilot; the race ran on unflown
+    original = Rider.fix
+
+    def fix(self, *a, **k):
+        self.ui.is_in_main = lambda: self.frame != 6
+        return original(self, *a, **k)
+
+    monkeypatch.setattr(Rider, 'fix', fix)
+    rider, result, _ = fly(12061)
+    assert result and rider.count == len(rider.course.seeds)

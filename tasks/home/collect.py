@@ -1,37 +1,12 @@
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.hub.asset import HOME_CHECK, HOME_COLLECT, HOME_COLLECT_RANCH
-from module.base.words import has_any_word
-from module.ocr.ocr import Ocr
 from tasks.base.page import page_home
 from tasks.home.base import HomeUI
 
-# Text of the dialog 上限已满 over the hub, two lines:
-# 部分元素微粒存储上限已满，是否仍要领取？ / 只能领取未达到存储上限的元素微粒
-OCR_COLLECT_DIALOG = Ocr((380, 320, 900, 385), name='OCR_COLLECT_DIALOG')
-
 
 class HomeCollect(HomeUI):
-    def handle_particle_cap(self, interval=2):
-        """
-        The dialog 上限已满 after clicking a basket while an element particle is at its hold limit (issue #54).
-        确认 collects everything else and leaves the particles at the limit in the basket; 取消 would collect
-        nothing and meet the same dialog on every run.
-
-        Returns:
-            bool: If clicked
-        """
-        if not self.appear(POPUP_CONFIRM, interval=interval):
-            return False
-        text = ''.join(result.ocr_text for result in OCR_COLLECT_DIALOG.detect_and_ocr(self.device.image))
-        if not has_any_word(text, '微粒', '上限'):
-            return False
-        logger.warning('Some element particles are at their hold limit, collect the rest')
-        self.device.click(POPUP_CONFIRM)
-        return True
-
     def collect_basket(self, basket):
         """
         Click a collect basket of the hub and close what it opens.
@@ -57,8 +32,6 @@ class HomeCollect(HomeUI):
         confirm_timer = Timer(1.5, count=3)
         self.interval_clear(basket)
         for _ in self.loop(skip_first=False):
-            if clicked and self.handle_particle_cap():
-                continue
             if self.handle_home_popup():
                 if clicked:
                     collected = True

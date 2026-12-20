@@ -398,6 +398,33 @@ def _stalled_sign(ui, spec, course):
     return None
 
 
+def _sign_retry(ui, spec, course, keywords):
+    """
+    No row at the sign: step 1 m to each side of it, face it and read again. PL20018 17:59 and PL10107
+    22:34 showed no row from 1.3 m and 0.75 m, and both raced normally on other visits.
+
+    Returns:
+        str | None: The trigger clicked
+    """
+    x, z, y = course.entrance
+    here = ui.minimap.position
+    here = tuple(here)[:2] if isinstance(here, (tuple, list)) and len(here) >= 2 else None
+    away = bearing((x, z), here) if here is not None and math.dist(here, (x, z)) > .3 else 0.
+    for turn in (90., -90., 180.):
+        rad = math.radians(away + turn)
+        point = (x + 1.2 * math.sin(rad), z + 1.2 * math.cos(rad), y)
+        if not ui._mg_move_to(spec.plane, point, threshold=.5, speed='walk', allow_fly=False, timeout=5.):
+            continue
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+            return None
+        ui._mg_face_nearby(course.entrance)
+        trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.)
+        if trigger:
+            logger.info(f'T02 pl={spec.id}: the row came from {point[:2]}')
+            return trigger
+    return None
+
+
 def _sign_layers(ui, spec, course):
     """
     Walk-mesh heights under the sign, lowest first, when the sign stands on the upper of two layers
@@ -416,6 +443,25 @@ def _sign_layers(ui, spec, course):
     if len(heights) < 2 or abs(heights[-1] - course.entrance[2]) > 1.5 or heights[-1] - heights[0] < 8.:
         return None
     return heights
+
+
+def _ledge_middle(ui, spec, course, reach=10):
+    """The middle of the walk-mesh cells within `reach` metres of the sign whose top is the sign's layer"""
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    x, z, y = course.entrance
+    cells = []
+    for dx in range(-reach, reach + 1):
+        for dz in range(-reach, reach + 1):
+            point = (x + dx, z + dz)
+            if mesh is None:
+                break
+            heights = [float(mesh.height(t, point)) for t in mesh.candidates(point, radius=1.)
+                       if mesh.contains(t, point)]
+            if heights and abs(max(heights) - y) < 2.:
+                cells.append(point)
+    if not cells:
+        return x, z
+    return sum(p[0] for p in cells) / len(cells), sum(p[1] for p in cells) / len(cells)
 
 
 def _climb_to_sign(ui, spec, course):
@@ -440,17 +486,15 @@ def _climb_to_sign(ui, spec, course):
     # The buttons climb at about 4.5 m/s in flight (race_pilot.CLIMB)
     if not ui.fly_takeoff(climb_s=climb / 4.5):
         return False
-    # 07:01:12: flying in to land, the flight orbited the sign at 3.3 m, dropped to foot and fell off the
-    # ledge (6.9 m out) to the floor again. Stop over it while still in the air, then come down onto it
-    # circling over the sign.
-    ui._goto_fly(Waypoint(course.entrance[:2], threshold=3.5, height=course.entrance[2] + 6., precise=True),
-                 end=False)
-    ui.fly_land(dismount=True, quick=True, drop_height=12., target_pos=course.entrance[:2])
+    # The flight drops within about 5 m of its aim (PL10107 4.8, 5.2, 2.4 m; PL10117 07:01 6.9 m off the
+    # ledge, 01:39 3.3 m). Aim at the middle of the sign's layer round it, then walk to the sign.
+    aim = _ledge_middle(ui, spec, course)
+    ui._goto_fly(Waypoint(aim, threshold=2., height=course.entrance[2], precise=True), end=True)
     ui._mg_dismount()
     # Down from above: on the sign's layer, as far as the walk knows (PL10107 18:03:48 took off again from it)
     here = ui.minimap.position
     mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
-    if here is not None and mesh is not None and math.dist(here, course.entrance[:2]) <= 6. and any(
+    if here is not None and mesh is not None and math.dist(here, course.entrance[:2]) <= 12. and any(
             mesh.contains(t, here) and abs(float(mesh.height(t, here)) - course.entrance[2]) < 3.
             for t in mesh.candidates(here, radius=1.)):
         ui.nav_height_set(course.entrance[2], here)
@@ -495,8 +539,16 @@ def _sign_fight(ui, spec):
 
 def _start(ui, spec, course):
     ui._mg_race_sign = 'unknown'
-    if not ui._mg_move_to(spec.plane, course.entrance, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0):
-        return False
+    # Close to a sign on a ledge, walk the last metres: PL10107 00:32:21 down on the ledge 7.9 m from the
+    # sign, the move flew again and dropped off the ledge's edge to the floor
+    here = ui.minimap.position
+    here = tuple(here)[:2] if isinstance(here, (tuple, list)) and len(here) >= 2 else None
+    on_ledge = (here is not None and math.dist(here, course.entrance[:2]) <= 10.
+                and _sign_layers(ui, spec, course) is not None)
+    if not ui._mg_move_to(spec.plane, course.entrance, threshold=1.8,
+                          allow_fly=not spec.forbid_fly and not on_ledge, timeout=20.0):
+        if not on_ledge:
+            return False
     ui._mg_dismount()
     # PL10048: the sign is beside three gatherables. A camera drag beginning
     # on the interaction list opened the race drawer and the "overlay" return
@@ -540,9 +592,11 @@ def _start(ui, spec, course):
                         ui._mg_face_nearby(course.entrance)
                         if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
                             trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
+                        if (not trigger and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
+                                and not ui.is_field_combat() and not ui._mg_is_challenge_hud()):
+                            trigger = _sign_retry(ui, spec, course, keywords)
         if not trigger or trigger == 'overlay':
             if not _drawer(ui, course):
-                # No race offered here, mount_race may look at the finish (race_finish.inert_sign)
                 ui._mg_race_sign = trigger
                 return False
         else:
@@ -945,7 +999,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
 
 def mount_race(ui, spec: MinigameSpec) -> str:
     from tasks.explore.minigames.race_finish import (
-        claim_finish, inert_sign, pending_finish, remember_finish, resume_finish, wait_finish,
+        claim_finish, pending_finish, remember_finish, resume_finish, wait_finish,
     )
 
     course = Course.from_spec(spec)
@@ -961,9 +1015,10 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     if not started:
         if not ui.is_in_main():
             ui._mg_safe_exit()
-        elif inert_sign(ui, spec, course):
-            logger.info(f'T02 pl={spec.id}: no race at the sign, checking the finish for chests left')
-            return resume_finish(ui, spec, 'sign')
+        elif getattr(ui, '_mg_race_sign', 'unknown') is None:
+            # Missing finish chests say nothing of a finish: only the drawer's medals or the panel do
+            # (PL20018 and PL10107 were taken as completed and claimed earlier, neither had finished)
+            logger.info(f'T02 pl={spec.id}: no prompt at the sign, the record stays as it is')
         return FAILED
     logger.info(f'T02 pl={spec.id}: {len(course.seeds)} seeds, gold {course.gold}s, course limit {course.limit}s')
     ui._mg_active_race = course

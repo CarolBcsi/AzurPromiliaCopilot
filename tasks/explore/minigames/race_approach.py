@@ -230,7 +230,8 @@ def climb_onto_pad(ui, stop, via, route_walk):
     # The buttons climb at about 4.5 m/s in flight (race_pilot.CLIMB)
     if not ui.fly_takeoff(climb_s=climb / 4.5):
         return 'stuck'
-    ui._goto_fly(Waypoint(aim, threshold=2., height=target.height + 3., precise=True), end=True)
+    # The pad's own height: 3 m over it read the 143.1 m landing as below the target layer (00:32:21)
+    ui._goto_fly(Waypoint(aim, threshold=2., height=target.height, precise=True), end=True)
     ui._mg_dismount()
     # 16:56:16 the flight drop-landed 4.8 m from the pad, on the ledge roof that reaches (-134.2, 659.4)
     # (11:44, y 142.8). Near enough: the race walks to the sign, and climbs to it if it is a layer up.
@@ -243,4 +244,8 @@ def climb_onto_pad(ui, stop, via, route_walk):
               if walk.mesh.contains(t, here)]
     if layers and max(layers) > target.height - 5.:
         ui.nav_height_set(max(layers), here)
+        # 06:14:46 down on the ledge 2.4 m from the pad, and the stop failed its arrival check: walk
+        # the last metres across the ledge
+        ui._mg_move_to(spec.plane, (stop.position[0], stop.position[1], target.height), threshold=1.,
+                       speed='walk', allow_fly=False, timeout=6.)
     return 'arrive'
