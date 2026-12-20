@@ -123,5 +123,13 @@ STARLINK_SUCCESS = Asset(
             area=(78, 382, 300, 424), color=(253, 216, 177)
             # source='~starlink_success.webp'
         ),
+        Template(
+            frame=2, area=(500, 190, 700, 234), color=(102, 167, 158)
+            # source='~kf_starlink_in.webp'
+        ),
+        Template(
+            frame=3, area=(506, 195, 706, 239), color=(137, 184, 215)
+            # source='~00489_103936_catch.webp'
+        ),
     )
 )

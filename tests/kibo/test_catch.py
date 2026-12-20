@@ -170,6 +170,20 @@ class TestSuccess:
     def test_no_banner(self, main: KiboCatchUI):
         assert not main.appear(STARLINK_SUCCESS)
 
+    # In star-link mode the banner plays in the middle of the screen, larger and over the scene (live 12-20: two camp
+    # butterflies caught at 96 / 100 % read as "not caught" without it)
+    @image('kibo/starlink_banner_in_mode.webp')
+    def test_banner_in_starlink(self, main: KiboCatchUI):
+        assert main.appear(STARLINK_SUCCESS)
+
+    @image('kibo/starlink_banner_in_mode2.webp')
+    def test_banner_in_starlink_2(self, main: KiboCatchUI):
+        assert main.appear(STARLINK_SUCCESS)
+
+    @image('kibo/starlink_butterfly_locked.webp')
+    def test_no_banner_butterfly_locked(self, main: KiboCatchUI):
+        assert not main.appear(STARLINK_SUCCESS)
+
 
 class TestSweep:
     def test_one_stroke(self):

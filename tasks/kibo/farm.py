@@ -1373,8 +1373,8 @@ class KiboFarmMixin:
                     else:
                         # Emptied by someone else at an unknown time, or not up today
                         state.cleared.pop(spot.key, None)
-                        state.wait_respawn(spot, now_ts + (spot.reborn_seconds / 2 if spot.kind == 'fight'
-                                                           else spot.reborn_seconds))
+                        # (live 12-20: back after half the clock, 21 of 26 visits found the same camps empty)
+                        state.wait_respawn(spot, now_ts + spot.reborn_seconds)
                         wild_failures += 1
                 elif res == 'missed':
                     # A kibo is there and got away from the throws: again soon
