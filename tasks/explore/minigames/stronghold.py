@@ -1189,7 +1189,12 @@ def _clear_stronghold(ui, spec):
             if not approached and not _combat(ui):
                 approached = True
                 if not _reenter(ui, spec, target):
-                    return FAILED
+                    # PL11021 12-20 15:48:47: HUD unread 12.9 m off the nest, no same-layer path back. Fly to the
+                    # nest where the challenge allows it (the ledge and bird nests)
+                    if spec.forbid_fly or not (spec.id in VISIT_SECONDS or spec.id in REACH or spec.id == 11021):
+                        return FAILED
+                    logger.info(f'T29 pl={spec.id}: no walk back into the challenge, flying to the nest')
+                    ui._mg_move_to(spec.plane, target, threshold=3., allow_fly=True, timeout=40.)
                 missed = 0
                 first_miss = None
                 continue
