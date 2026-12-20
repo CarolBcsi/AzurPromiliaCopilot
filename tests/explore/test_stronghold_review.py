@@ -399,3 +399,32 @@ def test_11025_bank_fights_then_the_ordinary_approach_carry_the_visit_to_the_cla
     assert fights.call_count == 1
     assert moves and moves[0][0] == lower[:2]
     assert stronghold.VISIT_SECONDS[11025] == 420.
+
+
+@pytest.mark.parametrize('reading,special,expected', [
+    ('confirmed', None, 'result'), ('confirmed', 'rare marker within 40 m', SKIP), ('empty', None, None),
+])
+def test_11017_passive_member_star_link_after_tags_and_the_special_scan(monkeypatch, reading, special, expected):
+    # 12-20: PL11017's last group is passive (24001, property 2020). A star-link only on a confirmed species-500001
+    # tag, after the special-kibo scan, the objective read before and after.
+    from tasks.explore.minigames import camp_catch, stronghold_catch
+    from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, Reading
+    from tasks.explore.minigames.data import minigame_spec
+
+    spec = minigame_spec(11017)
+    guard = spec.object_world_pos(spec.objects_by_tag('monster')[3])
+    tags = Reading(CONFIRMED, ((500001, 20, 640, 300, 24),)) if reading == 'confirmed' else Reading(EMPTY)
+    monkeypatch.setattr(camp_catch, 'read_guards', lambda ui, reader, timeout=None, corridor=None: tags)
+    monkeypatch.setattr(camp_catch, 'special_near', lambda ui, spec, guard: special)
+    states = iter([(3, 0), (4, 0)])
+    monkeypatch.setattr(stronghold, '_objectives', lambda *a: next(states))
+    ui = Mock()
+    ui.config.KiboCatch.CardReserve = 5
+    ui.catch.return_value = 'caught'
+    result = stronghold_catch.catch_passive_member(ui, spec, guard, 4)
+    if expected == 'result':
+        assert result == ('caught', (3, 0), (4, 0))
+        ui.catch.assert_called_once_with(card='cheapest', reserve=5, throws=camp_catch.THROWS, step_up=False)
+    else:
+        assert result == expected
+        ui.catch.assert_not_called()

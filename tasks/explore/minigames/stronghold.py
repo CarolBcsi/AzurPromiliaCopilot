@@ -50,6 +50,8 @@ AWAY_SECONDS = 5.
 REACH = {11017: 40.}
 # Extra rounds of every spawn once each was looked at and a group is still out
 ROUNDS = 1
+# PL11017: star-links tried on its passive last group per visit (stronghold_catch.py)
+PASSIVE_CATCHES = 2
 # Seconds of a visit, 220 by default. The elite bird nests (groups 5362/5364, one 16-21 m below the nest): PL20256
 # 12-19 12:55:23 ran out its 220 s at 1/2 with the fight still on (live 4/6)
 VISIT_SECONDS = {11017: 420., 11024: 420., 11025: 420., 20093: 420., 20094: 420., 20256: 420., 20320: 420.}
@@ -1099,6 +1101,7 @@ def _clear_stronghold(ui, spec):
     bank_fights = 0
     rounds = 0
     walkbacks = 0
+    passive_catches = 0
     road_refused = False
     reviewed = False
     local_review = False
@@ -1524,6 +1527,19 @@ def _clear_stronghold(ui, spec):
             # ended. At the bird nests the guard is flown to where walking does not get there
             logger.info(f'T29 pl={spec.id}: no walk to the guard at {point[:2]}, flying there')
             walked = ui._mg_move_to(spec.plane, point, threshold=radius, allow_fly=True, timeout=30.)
+        if (walked and spec.id == 11017 and game_lang() == 'cn' and cleared == len(guards) - 1
+                and passive_catches < PASSIVE_CATCHES and guard != spawns[0] and not _combat(ui)):
+            # 12-20: the last group of PL11017 is a passive 24001 group (world_obj_property 2020) that never
+            # engages. The coordinator's check: a star-link, the objective read right after
+            from tasks.explore.minigames.stronghold_catch import catch_passive_member
+
+            passive_catches += 1
+            caught = catch_passive_member(ui, spec, guard, len(guards))
+            if caught == SKIP:
+                return SKIP
+            if caught is not None:
+                previous = None
+                continue
         if not walked:
             if reviewed or rechecked or not cleared or cleared != len(guards) - 1 or game_lang() != 'cn':
                 return FAILED
