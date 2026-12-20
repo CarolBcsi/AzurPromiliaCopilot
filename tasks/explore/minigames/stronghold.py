@@ -1355,9 +1355,13 @@ def _clear_stronghold(ui, spec):
             if elapsed < (4.5 if turned else 7.):
                 continue
         if road:
-            # The west and south spawns are separated by a cliff. Re-read
-            # the objective from the road and never continue down the wall.
-            return FAILED
+            # The west and south spawns are separated by a cliff: never down the wall. 12-20 09:52:12: after the road
+            # watch it was still 3/4 and the visit ended; the ordinary next spawn (a mesh walk, never a flight at
+            # 11017) decides instead, the road is not watched again
+            logger.info(f'T29 pl={spec.id}: road watched, {state}, the next spawn')
+            road, road_refused = False, True
+            previous = None
+            continue
         if (spec.id == 11017 and game_lang() == 'cn' and state in ((2, 0), (3, 0))
                 and watching and watching[0] == spawns[0] and len(remaining) == 3
                 and spawns[1] in remaining and not rechecked and not reviewed and not road_refused):
