@@ -1507,7 +1507,8 @@ def _clear_stronghold(ui, spec):
         turned = False
         point, radius = guard_destination(spec, guard)
         walked = ui._mg_move_to(spec.plane, point, threshold=radius, allow_fly=False, timeout=20.)
-        if (not walked and spec.id in VISIT_SECONDS and not spec.forbid_fly and ui.is_in_main()
+        # PL11017 12-20 12:02:32: 3/4 for 200 s, the fourth (south) spawn beyond the cliff that the walk does not cross
+        if (not walked and (spec.id in VISIT_SECONDS or spec.id in REACH) and not spec.forbid_fly and ui.is_in_main()
                 and not _combat(ui)):
             # PL20094 12-20 04:48:45: at 0/2 the walk to the lower group (20 m below the shelf) failed and the visit
             # ended. At the bird nests the guard is flown to where walking does not get there
