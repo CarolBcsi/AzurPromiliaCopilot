@@ -28,7 +28,7 @@ from module.base.number import AMOUNT, scale
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, Ocr
 from tasks.home.advanced_planner import plan_totem_upgrades
-from tasks.home.place import PlaceMemory
+from tasks.home.place import PlaceMemory, place_areas, place_spots
 from tasks.home.scene import SCENE_PLANE, HomeBuild
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_5008
@@ -47,6 +47,8 @@ OCR_TOTEM_COINS = Digit((1150, 26, 1250, 52), name='OCR_TOTEM_COINS')
 # Rings of spots around where HomeBuild put a totem, the ghost lands a few metres off the character (live: 6.4 m)
 SEARCH_RINGS = (0, 3, 6)
 SEARCH_STEPS = 8
+# Spots of the building areas a run walks at most looking for the totems placed (224 on two areas, ~10 s a spot)
+SURVEY_SPOTS = 80
 
 
 def totem_goods():
@@ -128,7 +130,8 @@ class TotemRecord:
     """
     config/<config>.totems.json: where the totems stand and their levels, what is still to buy.
 
-        {"found": {"140002": [-20.6, -13.3, 1]}, "complete": false}
+        {"found": {"140002": [-20.6, -13.3, 1]}, "complete": false, "searched": [[-26.1, -9.9]], "surveyed": false}
+    complete: every totem bought; searched: spots walked looking for the totems; surveyed: all the spots walked
     """
 
     def __init__(self, config):
@@ -138,6 +141,8 @@ class TotemRecord:
         self.found = {int(k): (float(v[0]), float(v[1]), int(v[2])) for k, v in data.get('found', {}).items()}
         self.complete = bool(data.get('complete', False))
         self.searched = [tuple(s) for s in data.get('searched', [])]
+        # every 1x1 spot of the building areas walked (totem_survey)
+        self.surveyed = bool(data.get('surveyed', False))
 
     def levels(self):
         return {build: level for build, (_, _, level) in self.found.items()}
@@ -146,7 +151,8 @@ class TotemRecord:
         if self.readonly:
             return
         self.file.save({'found': {str(k): list(v) for k, v in sorted(self.found.items())},
-                        'complete': self.complete, 'searched': [list(s) for s in self.searched]})
+                        'complete': self.complete, 'searched': [list(s) for s in self.searched],
+                        'surveyed': self.surveyed})
 
 
 class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
@@ -257,14 +263,65 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
                 read = self.totem_open()
                 if read is None:
                     continue
-                build, level = read
-                x, z = self.world_position()[1]
-                logger.info(f'Totem {build} Lv{level} at ({x:.1f}, {z:.1f})')
-                record.found[build] = (round(x, 1), round(z, 1), level)
-                record.save()
-                self.totem_close()
+                self.totem_record(record, read)
                 found += 1
                 return found
+        return found
+
+    def totem_record(self, record, read):
+        """
+        Close the upgrade dialog of a totem in range, remember where it stands.
+        The dialog first: the position is read on the main page (12-18: it was read over the dialog, never saved)
+
+        Args:
+            record (TotemRecord):
+            read (tuple[int, int]): totem_open()
+        """
+        build, level = read
+        self.totem_close()
+        x, z = self.world_position()[1]
+        logger.info(f'Totem {build} Lv{level} at ({x:.1f}, {z:.1f})')
+        record.found[build] = (round(x, 1), round(z, 1), level)
+        record.save()
+
+    def totem_survey(self, record):
+        """
+        Walk the 1x1 spots of the building areas (where HomeBuild puts a totem, 4-5 m apart, the 升级 row shows within
+        3 m) until every totem bought is found, a bounded number of spots a run, the spots seen are remembered.
+
+        Returns:
+            int: Totems found
+        """
+        spots = [spot for spot in place_spots(place_areas(self.home_expansion()), (1, 1))
+                 if spot not in record.searched]
+        logger.hr('Totem survey', level=2)
+        logger.info(f'{len(record.found)} of {len(totem_goods())} totems known, {len(spots)} spots left')
+        found = 0
+        position = None
+        for _ in range(SURVEY_SPOTS):
+            if len(record.found) >= len(totem_goods()) or not spots:
+                break
+            # the nearest spot next, not near a totem known
+            if position is not None:
+                spots.sort(key=lambda spot: math.dist(spot, position))
+            spot = spots.pop(0)
+            record.searched.append(spot)
+            if any(math.dist(spot, (x, z)) < 2 for x, z, _ in record.found.values()):
+                continue
+            if self.world_goto(SCENE_PLANE, spot, threshold=1.5):
+                position = spot
+                read = self.totem_open()
+                if read is not None:
+                    if read[0] in record.found:
+                        self.totem_close()
+                    else:
+                        self.totem_record(record, read)
+                        found += 1
+            record.save()
+        if not spots:
+            record.surveyed = True
+            record.save()
+        logger.attr('TotemsFound', f'{found} new, {len(record.found)} known')
         return found
 
     def totem_upgrade(self):
@@ -292,6 +349,8 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             record.save()
         if not conf.Upgrade:
             return 0
+        if len(record.found) < len(totem_goods()) and not record.surveyed:
+            self.totem_survey(record)
         stats = team_stats(self.config)
         reserve = conf.CoinReserve + self.shop_reserve()
         done = 0
@@ -350,7 +409,7 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
         record = TotemRecord(self.config)
         memory = PlaceMemory(self.config)
         search = any(side == 1 and (x, z) not in record.searched for x, z, side in memory.placed)
-        upgrade = self.config.HomeTotem.Upgrade and bool(record.found)
+        upgrade = self.config.HomeTotem.Upgrade and (bool(record.found) or not record.surveyed)
         if not search and not upgrade:
             return 0
         self.scene_enter()

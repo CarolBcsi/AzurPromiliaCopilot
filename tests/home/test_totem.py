@@ -47,3 +47,53 @@ class TestBar:
     def test_build_mode_sky(self, main: Home):
         # the title 建造模式 fades into a bright sky, the rotate button tells it
         assert main.is_build_mode()
+
+
+class TestSurvey:
+    def survey(self, totems, found=None, searched=()):
+        """Totems standing at spots (x, z) -> (build, level); the walk arrives everywhere"""
+        from types import SimpleNamespace
+
+        from tasks.home.totem import HomeTotem, TotemRecord
+        main = HomeTotem.__new__(HomeTotem)
+        main.config = SimpleNamespace(is_template_config=True)
+        record = TotemRecord.__new__(TotemRecord)
+        record.readonly, record.found, record.complete = True, dict(found or {}), True
+        record.searched, record.surveyed = list(searched), False
+        state = SimpleNamespace(at=None, walks=0)
+
+        def goto(plane, spot, threshold=None):
+            state.at, state.walks = spot, state.walks + 1
+            return True
+
+        main.home_expansion = lambda: 2
+        main.world_goto = goto
+        main.totem_open = lambda: totems.get(state.at)
+        main.totem_close = lambda: None
+        main.world_position = lambda: (None, state.at)
+        return main, record, state
+
+    def test_finds_all(self):
+        from tasks.home.place import place_areas, place_spots
+        spots = place_spots(place_areas(2), (1, 1))
+        builds = [g.id for g in totem_goods()]
+        totems = {spots[i * 7]: (140001 + i, 1) for i in range(10)}
+        main, record, state = self.survey(totems)
+        found = sum(main.totem_survey(record) for _ in range(3))
+        assert found == 10
+        assert sorted(record.found) == list(range(140001, 140011))
+        assert all(record.found[build][:2] == spot for spot, (build, _) in totems.items())
+        # stops once all ten are known, before the end of the spots
+        assert state.walks < len(spots) and not record.surveyed
+        assert len(builds) == 10
+
+    def test_bounded_and_resumed(self):
+        from tasks.home.place import place_areas, place_spots
+        spots = place_spots(place_areas(2), (1, 1))
+        main, record, state = self.survey({})
+        main.totem_survey(record)
+        assert len(record.searched) == 80 and not record.surveyed
+        # the next runs go on with the spots not seen, the last one marks the survey done
+        main.totem_survey(record)
+        main.totem_survey(record)
+        assert len(record.searched) == len(spots) and record.surveyed
