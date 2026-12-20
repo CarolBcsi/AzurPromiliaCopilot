@@ -1154,6 +1154,8 @@ class World(MapControl, BigmapScan):
                     if again is not None:
                         teleport = again[0]
                         result = self.route_walk(again[1] or [], stop)
+                if result == 'stuck' and self.route_stuck_arrived(stop):
+                    result = 'arrive'
                 trapped = result == 'stuck'
                 self.route_walk_log(stop, result, start, started)
                 if result == 'arrive':
@@ -1481,6 +1483,26 @@ class World(MapControl, BigmapScan):
             if self.ui_additional():
                 continue
         self.world_relocate()
+        return True
+
+    # Metres from a minigame stop within which a walk that ended stuck counts as arrived
+    MINIGAME_STUCK_ARRIVE = 3.
+
+    def route_stuck_arrived(self, stop):
+        """
+        A minigame stop whose walk ended stuck close by counts as arrived: the challenge's own solver decides from
+        there. PL11021 12-20 07:42:57: the walk to RouteStop(minigame, (-490.0, 127.9)) ended 1.77 m off, 'stuck',
+        and the stop failed before the challenge started. Every other stop kind keeps the stuck failure.
+
+        Returns:
+            bool:
+        """
+        if stop.kind != 'minigame':
+            return False
+        here = self.minimap.position
+        if here is None or math.dist(here, stop.position[:2]) > self.MINIGAME_STUCK_ARRIVE:
+            return False
+        logger.info(f'{stop}: walk stuck {math.dist(here, stop.position[:2]):.2f} m off, arrived for the challenge')
         return True
 
     def handle_world_stuck(self, stop):
