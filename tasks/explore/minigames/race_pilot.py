@@ -458,6 +458,9 @@ class Pilot:
     LOWER = 3
     # Frames in a row off the world HUD before leaving the round
     AWAY = 3
+    # How far past the seed's height a vertical escape goes, metres; ESCAPE_CLIMB for the climb over an
+    # obstacle the grid does not know (a tree, a rock)
+    ESCAPE_CLIMB = 15.
     # How far past the seed's height a vertical escape goes, metres
     ESCAPE_HEIGHT = 5.
     # Longest release to slow down inside the turning circle, seconds, and only from this speed, m/s
@@ -863,17 +866,6 @@ class Pilot:
             logger.warning(f'T02: no walk grid: {e}')
             return None
 
-    def _line_blocked(self, here, seed):
-        """If the walk grid has an obstacle on the straight line to the seed"""
-        walk = self._walk()
-        if walk is None:
-            return False
-        try:
-            return bool(walk.line(here, seed[:2]).is_blocked)
-        except Exception as e:
-            logger.warning(f'T02: no grid line: {e}')
-            return False
-
     def _plan_detour(self, here, seed):
         """
         PL10041 17:31:48-32:41: stuck 50 s at the fallen trunk 12 m before orb 7. The walk grid has the
@@ -906,37 +898,42 @@ class Pilot:
         self.stall = None
         self.stick.release()
         if not self.escapes:
-            # A cycle: press again, a planned way round, the seed's side vertically, decided before
-            # the first move changes the estimate, then the other side and both sides. PL10041
-            # 22:48-50: the way round took the place of the seed's side and the climb over the log
-            # between orb 6 and 7 never came, 2 minutes against it.
+            # A cycle: press again and a step aside (about 5 s), then straight up well over the obstacle,
+            # the seed's side vertically, decided before the first move changes the estimate, the other
+            # side and aside, and the walk grid's way round last. PL10117 12-20 12:24-27: 150 s against
+            # a tree or rock 35 m before orb 4 that the grid does not have; the mount flies, height
+            # clears it. PL12061 21:31:16: 12 m under orb 4, the other vertical side dove 8 m more.
             towards = 1 if rise >= 0 else -1
-            self.escapes = [(0, 0.), 'detour', (towards, 0.), (-towards, 0.), (0, 70.), (0, -70.)]
+            self.escapes = [(0, 0.), (0, 70.), (1, 0., self.ESCAPE_CLIMB), (towards, 0.), (-towards, 0.),
+                            (0, -70.), 'detour']
             if abs(rise) >= self.NEAR_GAP:
-                # PL12061 21:31:16: 12 m under orb 4, the other side dove 8 m more, away from it
                 self.escapes.remove((-towards, 0.))
-            if self._line_blocked(here, seed):
-                # The walk grid knows the obstacle: back off along its way round at once, not after
-                # pressing into it again (PL10053 21:38:07-10, a rock 9 m before orb 3)
-                self.escapes = ['detour', (0, 0.), *self.escapes[2:]]
+            if not self.ui.is_flying():
+                # On the ground: no climbing, the grid's way round once pressing again failed
+                self.escapes = [(0, 0.), 'detour', (0, 70.), (0, -70.)]
         step = self.escapes.pop(0)
         if step == 'detour':
             if self._plan_detour(here, seed):
                 self.escape = None
                 return
+            if not self.escapes:
+                self.escape = None
+                return
             step = self.escapes.pop(0)
-        vertical, offset = step
+        vertical, offset = step[:2]
+        size = step[2] if len(step) > 2 else self.ESCAPE_HEIGHT
         if not self.ui.is_flying():
             vertical = 0
-        # A vertical step goes ESCAPE_HEIGHT past the higher (lower) of the rider and the seed: 1.2 s of
-        # climb after a dive the wrong way only came back to the seed's height, under the canopy
+        # A vertical step goes `size` past the higher (lower) of the rider and the seed: 1.2 s of climb
+        # after a dive the wrong way only came back to the seed's height, under the canopy
         if vertical > 0:
-            target = max(self.altitude.height, seed[2]) + self.ESCAPE_HEIGHT
+            target = max(self.altitude.height, seed[2]) + size
         elif vertical < 0:
-            target = min(self.altitude.height, seed[2]) - self.ESCAPE_HEIGHT
+            target = min(self.altitude.height, seed[2]) - size
         else:
             target = None
-        self.escape = (now + (3. if vertical else 1.2), vertical, offset, here, target) if vertical or offset else None
+        duration = max(3., size / self.altitude.climb + 1.) if vertical else 1.2
+        self.escape = (now + duration, vertical, offset, here, target) if vertical or offset else None
         logger.info(f'T02: no planar motion towards seed {self.index + 1} at {here}, '
                     f'press again, vertical {vertical}, aside {offset:.0f}')
 
