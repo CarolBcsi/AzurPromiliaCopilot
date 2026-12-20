@@ -6,10 +6,10 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from assets.home.farm.asset import (
-    FARM_CHECK, FARM_COLLECT, SEED_CHECK, SEED_DEPOSIT, SEED_SLOT_EMPTY, SEED_STAR)
+    AUTO_SEED, AUTO_SEED_ON, FARM_CHECK, FARM_COLLECT, HIGH_STAR_SEED, HIGH_STAR_SEED_ON, SEED_CHECK, SEED_DEPOSIT,
+    SEED_SLOT_EMPTY, SEED_STAR)
 from assets.home.hub.asset import HARVEST_CHECK
 from module.base.button import ClickButton, get_button
-from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_farm, page_home_seed
 from tasks.home.base import GUIDE_GOLD_LEVEL, home_coin_guide, known_player_level
@@ -54,10 +54,6 @@ TEXTILE_CROP_TYPE = 5
 GUIDE_SEED_SLOTS = 8
 # 红茄, 派派, 新月薯, 金麦, 狼椒, 丰盈玉米, 糖心包菜. Move 金麦 first before gold recipes unlock.
 GUIDE_CROPS = (6, 8, 4, WHEAT_CROP_ID, 5, 2, 7)
-OCR_AUTO_SEED = Ocr((238, 585, 480, 622), name='OCR_AUTO_SEED')
-OCR_HIGH_STAR_SEED = Ocr((880, 500, 1048, 540), name='OCR_HIGH_STAR_SEED')
-AUTO_SEED_ON = ClickButton((442, 596, 474, 613), name='AUTO_SEED_ON')
-HIGH_STAR_SEED_CHECK = ClickButton((1042, 511, 1060, 532), name='HIGH_STAR_SEED_CHECK')
 
 
 def guide_crop_order(level):
@@ -262,27 +258,23 @@ def seed_icons():
 
 
 class HomeFarm(HomeStrip, HomeSeedShop):
-    def farm_enable_seed_option(self, label, ocr, button, checked_fraction, page):
-        """Use the option only while its expected label and a readable switch are on this page."""
-        if not self.ui_page_appear(page):
-            return
-        text = normalize(''.join(r.ocr_text for r in ocr.detect_and_ocr(self.device.image)))
-        if label not in text.replace('优先插种高星种子', '优先播种高星种子'):
+    def farm_enable_seed_option(self, label, on, page):
+        """
+        Turn a seed option on. Its label is a template of each server (the label's button is the switch, the JP
+        label is longer and moves the farm switch right), the on state another one.
+        """
+        if not self.ui_page_appear(page) or not self.appear(label):
             logger.warning(f'Seed option {label} not found')
             return
-
-        def selected():
-            x1, y1, x2, y2 = button.area
-            patch = self.device.image[y1:y2, x1:x2, :3]
-            return (patch.min(axis=2) >= 220).mean() >= checked_fraction
-
-        if not selected():
-            self.device.click(button)
-            for _ in self.loop(timeout=3):
-                if self.ui_page_appear(page) and selected():
-                    break
-            else:
-                logger.warning(f'Seed option {label} could not be verified')
+        if self.appear(on):
+            return
+        logger.info(f'Turn on seed option {label}')
+        self.device.click(label)
+        for _ in self.loop(timeout=3):
+            if self.ui_page_appear(page) and self.appear(on):
+                break
+        else:
+            logger.warning(f'Seed option {label} could not be verified')
 
     def farm_collect(self):
         """
@@ -619,8 +611,7 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             logger.info('A quantity card is open, close it')
             self.seed_card_close()
         if guide:
-            self.farm_enable_seed_option('优先播种高星种子', OCR_HIGH_STAR_SEED, HIGH_STAR_SEED_CHECK,
-                                         0.10, page_home_seed)
+            self.farm_enable_seed_option(HIGH_STAR_SEED, HIGH_STAR_SEED_ON, page_home_seed)
         queued, free = self.seed_queue()
         if not free or (guide and len(queued) >= GUIDE_SEED_SLOTS):
             logger.info('Seed queue is full')
@@ -669,7 +660,6 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         if not (self.ui_get_current_page() == page_home_seed and self.appear(SEED_DEPOSIT)):
             self.ui_goto(page_home_farm)
             if home_coin_guide(self.config):
-                self.farm_enable_seed_option('自动领取收获物中的种子', OCR_AUTO_SEED, AUTO_SEED_ON, 0.30,
-                                             page_home_farm)
+                self.farm_enable_seed_option(AUTO_SEED, AUTO_SEED_ON, page_home_farm)
             self.farm_collect()
         return self.farm_plant()

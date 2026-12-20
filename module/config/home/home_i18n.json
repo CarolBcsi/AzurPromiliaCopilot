@@ -23,11 +23,11 @@
     "CoinGuide": {
       "zh-CN": {
         "name": "家园币攻略模式",
-        "help": "国服按金料理需求种植、磨粉和排产。每日采购种子受家园币余额和采购上限约束。"
+        "help": "按金料理需求种植、磨粉和排产。每日采购种子受家园币余额和采购上限约束。"
       },
       "en-US": {
         "name": "Homestead coin guide",
-        "help": "On the CN server, farm, mill and cook for gold dishes. Daily seed purchases respect the coin reserve and spending cap."
+        "help": "Farm, mill and cook for gold dishes. Daily seed purchases respect the coin reserve and spending cap."
       }
     },
     "SellBoosted": {

@@ -128,8 +128,7 @@ HOME_GOTO_ORDER = Asset(
             # source='~hub_after_trade.webp'
         ),
         Template(
-            lang='jp', area=(917, 652, 1011, 670), color=(65, 76, 60),
-            button=(927, 588, 1001, 670)
+            lang='jp', area=(917, 652, 1011, 670), color=(65, 76, 60), button=(927, 588, 1001, 670)
             # source='~jp_home_hub.webp'
         ),
     )
@@ -143,6 +142,10 @@ HOME_GOTO_SALE = Asset(
         Template(
             area=(216, 509, 302, 537), color=(198, 193, 187)
             # source='~hub_wide_satiety.webp'
+        ),
+        Template(
+            lang='jp', area=(218, 510, 320, 538), color=(197, 192, 186)
+            # source='~jp_hub_sale.webp'
         ),
     )
 )
