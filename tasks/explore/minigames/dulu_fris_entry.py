@@ -163,6 +163,8 @@ def fris_dialogue(ui, spec):
         near = math.dist(here, stop) <= .28
         if stepped is not None:
             if math.dist(here, stepped) > 1.3 or math.dist(here, end) > 1.15:
+                logger.info(f'T26 pl={spec.id}: after the step at {here}, {math.dist(here, stepped):.2f} m from '
+                            f'{stepped}, {math.dist(here, end):.2f} m from {end}')
                 return False
         elif not near and not (spec.id == 20111 and math.dist(here, _COAST) <= .28):
             return False
@@ -188,6 +190,8 @@ def fris_dialogue(ui, spec):
         error = abs(angle_diff(rotation, bearing(here, npc))) if rotation is not None else None
         if rows:
             # Without the arrow the exact 对话 row, twice at the same place, 0.35-2.25 m from Guagua is the evidence
+            logger.info(f'T26 pl={spec.id}: row at {rows[0].center} (before {previous[5]}), {gap:.2f} m from '
+                        f'Guagua, facing error {error}, step {stepped} -> {here}')
             if (not .35 <= gap <= 2.25 or (error is not None and error > 60.)
                     or math.dist(previous[5], rows[0].center) > 5.
                     or (stepped is not None and (math.dist(here, stepped) < .15

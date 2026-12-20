@@ -128,6 +128,7 @@ class _Approach:
         for _ in self.ui.loop(skip_first=False, timeout=Timer(5., count=3)):
             fix = self._frame(False)
             if not fix:
+                logger.info(f'T26 pl=12040: no usable frame after the step from {start}')
                 return None
             p = fix.position
             if end is None:
@@ -143,12 +144,14 @@ class _Approach:
                     last = None
                     continue
                 if not _lane(self.ui, self.walk, start, p, self.props, self.spec.pos[2]):
+                    logger.info(f'T26 pl=12040: lane {start} -> {p} refused after the step')
                     return None
             if not self._fresh():
                 continue
             if last and math.dist(p, last.position) <= .16 and abs(angle_diff(last.camera, fix.camera)) <= 7.:
                 return fix
             last = fix
+        logger.info(f'T26 pl=12040: no settled pair after the step from {start}')
         return None
 
     def leg(self, fix, end):
@@ -167,6 +170,7 @@ class _Approach:
             if (not _lane(self.ui, self.walk, p, end, self.props, self.spec.pos[2])
                     or not _lane(self.ui, self.walk, p, beyond, self.props, self.spec.pos[2])
                     or self.deadline.reached()):
+                logger.info(f'T26 pl=12040: leg {p} -> {end} refused (lane to {beyond} or deadline)')
                 return None
             heading = angle_diff(bearing(p, end), fix.camera + GotoController.CONE_OFFSET)
             # 18:54:37–50: three nominal 1.45m steps advanced 1.95–2.06m.
