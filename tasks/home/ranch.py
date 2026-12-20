@@ -13,8 +13,16 @@ hopeless (tasks/home/order_plan.py). The plan, like a player:
 - supply = the kibo on the ranch at the rates of the data, over RANCH_DAYS;
 - the free places go to the idle kibo whose goods cover the most of what is still wanted, a species making two
   wanted goods first; a kibo of the labour pool (派驻中), of a squad or busy otherwise is never taken.
-- with no free place left, a kibo APC put on the ranch whose goods nobody wants any more makes way for a wanted one;
-  the kibo the owner put there stay.
+- with no free place left, a kibo on the ranch whose goods nobody wants any more makes way for a wanted one, as far as
+  HomeRanch.Replace allows: empty_only never takes one off, mine_only only the kibo APC put there (RanchRecord.mine),
+  any every kibo; auto is mine_only, and empty_only in the coin guide (which fills the places with its guide kibo).
+
+The kibo the player keeps (HomeRanch.Protected) never make way under any policy. One line a species, `加多利` keeps
+every 加多利 on the ranch, `加多利 x2` keeps two of them. HomeRanch.KeepCurrent writes the kibo on the ranch now into
+it, as many of each species as are there, and is then turned off. The grids tell kibo apart by species only (no level,
+no name: the card only shows on a tap, which puts a kibo on the ranch or takes it off), so a count is what can be
+kept: with 3 加多利 kept and 4 on the ranch, the policy may take one off, never a second. Species drawn with the same
+sprite (木钉 and 加多利) count as one.
 
 牧场管理 (from 奇波牧场): the boxes of 奇波小屋 on the left, one box at a time (< >, 4 columns, the same grid as
 劳作管理), the ranch on the right (牧场管理手册 12/30). A tap on a kibo puts it on the ranch at once and shows its card
@@ -22,7 +30,8 @@ hopeless (tasks/home/order_plan.py). The plan, like a player:
 (assets/home/ranch/kibo, dev_tools/ranch_sprites.py), checked by the name on the card once tapped.
 """
 import os
-from collections import defaultdict
+import re
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from functools import cache
 
@@ -36,6 +45,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.labour.asset import LABOUR_ASSIGNED
 from assets.home.ranch.asset import RANCH_CARD
 from module.base.button import ClickButton
+from module.base.lang import game_lang
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import DigitCounter, Ocr
 from module.ui.draggable_list import DragList
@@ -70,6 +80,11 @@ OCR_RANCH_POOL = DigitCounter((1171, 141, 1212, 161), name='OCR_RANCH_POOL')
 # The card of a tapped kibo: its name
 OCR_RANCH_CARD = Ocr((645, 113, 815, 140), name='OCR_RANCH_CARD')
 RANCH_GRID_DRAG = DragList('RANCH_GRID', LABOUR_GRID, drag_vector=(0.75, 0.85))
+# HomeRanch.Replace, besides auto
+REPLACE_POLICIES = ('empty_only', 'mine_only', 'any')
+# HomeRanch.Protected: entries split by lines or commas, `name x2` keeps two
+PROTECT_SPLIT = re.compile(r'[\n,，、;；]+')
+PROTECT_COUNT = re.compile(r'^(.*?)\s*[x×*]\s*(\d+)$', re.IGNORECASE)
 
 
 @cache
@@ -172,14 +187,180 @@ def kibo_value(species, left, days=RANCH_DAYS):
     return sum(min(rate * days, left.get(good, 0)) for good, rate in species_products().get(species, {}).items())
 
 
-def plan_ranch(wants, ranch, candidates, free, mine=(), days=RANCH_DAYS):
+def ranch_policy(replace, guide):
+    """
+    Args:
+        replace (str): HomeRanch.Replace
+        guide (bool): If in the coin guide
+
+    Returns:
+        str: One of REPLACE_POLICIES
+    """
+    if replace in REPLACE_POLICIES:
+        return replace
+    return 'empty_only' if guide else 'mine_only'
+
+
+def sprite_group(species):
+    """
+    Returns:
+        tuple[int, ...]: The species drawn with the sprite of `species`, which the grids can not tell apart
+    """
+    return sprite_twins().get(species, (species,))
+
+
+def protect_merge(a, b):
+    """
+    Returns:
+        int | None: The larger of two kept counts, None (every kibo) above any
+    """
+    if a is None or b is None:
+        return None
+    return max(a, b)
+
+
+def ranch_protected(text):
+    """
+    Args:
+        text (str): HomeRanch.Protected
+
+    Returns:
+        dict[int, int | None]: Species -> kibo of it kept on the ranch, None for every one
+    """
+    out = {}
+    for part in PROTECT_SPLIT.split(text or ''):
+        part = part.strip()
+        if not part:
+            continue
+        match = PROTECT_COUNT.match(part)
+        name, count = (match.group(1).strip(), int(match.group(2))) if match else (part, None)
+        species = KiboSpecies.find_or_none(name)
+        if species is None:
+            logger.warning(f'HomeRanch.Protected: no kibo named {name!r}, ignored')
+            continue
+        out[species.id] = protect_merge(out.get(species.id, 0), count)
+    return out
+
+
+def protect_text(protected):
+    """
+    Args:
+        protected (dict[int, int | None]): See ranch_protected()
+
+    Returns:
+        str: HomeRanch.Protected, one species a line in the language of the game
+    """
+    lines = []
+    for ident, count in protected.items():
+        species = KiboSpecies.find_or_none(ident)
+        name = species.text(game_lang()) if species is not None else str(ident)
+        lines.append(name if count is None else f'{name} x{count}')
+    return '\n'.join(lines)
+
+
+def protect_snapshot(protected, ranch):
+    """
+    Keep the kibo on the ranch now, as many of each species as are there.
+
+    Args:
+        protected (dict[int, int | None]): See ranch_protected()
+        ranch (list[RanchKibo]): Kibo on the ranch
+
+    Returns:
+        dict[int, int | None]: `protected` with the kibo on the ranch, the larger count of a species kept
+    """
+    out = dict(protected)
+    for species, count in Counter(k.species for k in ranch).items():
+        out[species] = protect_merge(out.get(species, 0), count)
+    return out
+
+
+def mine_on_ranch(mine, ranch):
+    """
+    Args:
+        mine (Iterable[int]): RanchRecord.mine
+        ranch (list[RanchKibo]): Kibo on the ranch
+
+    Returns:
+        list[int]: The entries of `mine` still on the ranch, no more of a species than there are (the player took
+            some off by hand)
+    """
+    left = Counter(sprite_group(k.species) for k in ranch)
+    out = []
+    for species in mine:
+        group = sprite_group(species)
+        if left[group] > 0:
+            left[group] -= 1
+            out.append(species)
+    return out
+
+
+def ranch_removable(ranch, policy, mine=(), protected=None):
+    """
+    Args:
+        ranch (list[RanchKibo]): Kibo on the ranch
+        policy (str): One of REPLACE_POLICIES
+        mine (Iterable[int]): Species of the kibo APC put there, one entry a kibo
+        protected (dict[int, int | None]): See ranch_protected()
+
+    Returns:
+        list[RanchKibo]: The kibo on the ranch the policy lets make way, the last ones of a species
+    """
+    if policy == 'empty_only':
+        return []
+    on = defaultdict(list)
+    for kibo in ranch:
+        on[sprite_group(kibo.species)].append(kibo)
+    kept = {}
+    for species, count in (protected or {}).items():
+        group = sprite_group(species)
+        kept[group] = protect_merge(kept.get(group, 0), count)
+    own = Counter(sprite_group(s) for s in mine)
+    out = []
+    for group, kibo in on.items():
+        count = kept.get(group, 0)
+        if count is None:
+            continue
+        n = len(kibo) - count
+        if policy == 'mine_only':
+            n = min(n, own[group])
+        if n > 0:
+            out += kibo[-n:]
+    return out
+
+
+def plan_guide(candidates, free, removable=()):
+    """
+    The coin guide: its guide kibo on the free places, then in place of the kibo that may make way and are not guide
+    kibo.
+
+    Args:
+        candidates (list[RanchKibo]): Idle guide kibo
+        free (int): Free places of the ranch
+        removable (list[RanchKibo]): See ranch_removable()
+
+    Returns:
+        RanchPlan:
+    """
+    plan = RanchPlan(add=list(candidates[:max(free, 0)]))
+    idle = [k for k in removable if k.species not in GUIDE_RANCH_SPECIES]
+    for kibo in candidates[len(plan.add):]:
+        if not idle:
+            break
+        plan.remove.append(idle.pop(0))
+        plan.add.append(kibo)
+    return plan
+
+
+def plan_ranch(wants, ranch, candidates, free, removable=(), days=RANCH_DAYS):
     """
     Args:
         wants (dict[tuple[str, int], int]): Good -> amount wanted, see ranch_wants()
         ranch (list[RanchKibo]): Kibo on the ranch
         candidates (list[RanchKibo]): Idle kibo
         free (int): Free places of the ranch
-        mine (Iterable[int]): Species of the kibo APC put there (one entry a kibo), the only ones taken off
+        removable (list[RanchKibo]): The kibo on the ranch that may make way, see ranch_removable(); the ones of
+            them that make nothing wanted do
         days (int):
 
     Returns:
@@ -192,9 +373,8 @@ def plan_ranch(wants, ranch, candidates, free, mine=(), days=RANCH_DAYS):
                 left[good] = max(left[good] - rate * days, 0)
     plan = RanchPlan()
     pool = list(candidates)
-    # the kibo APC put there that make nothing wanted, given the others
-    mine = list(mine)
-    idle = [k for k in ranch if k.species in mine and kibo_value(k.species, wants, days) <= 0]
+    # the kibo that may make way and make nothing wanted
+    idle = [k for k in removable if kibo_value(k.species, wants, days) <= 0]
     while pool:
         best = max(pool, key=lambda k: (kibo_value(k.species, left, days),
                                         sum(species_products().get(k.species, {}).values())))
@@ -203,9 +383,7 @@ def plan_ranch(wants, ranch, candidates, free, mine=(), days=RANCH_DAYS):
         if free <= 0:
             if not idle:
                 break
-            out = idle.pop(0)
-            mine.remove(out.species)
-            plan.remove.append(out)
+            plan.remove.append(idle.pop(0))
             free += 1
         pool.remove(best)
         # one kibo of a species is enough as long as its goods are not wanted any more
@@ -323,17 +501,32 @@ class RanchRecord:
     def signature(wants):
         return {f'{t}:{i}': int(n) for (t, i), n in sorted(wants.items())}
 
-    def due(self, wants, free):
+    def due(self, wants, free, swap):
         """
+        Args:
+            wants (dict[tuple[str, int], int]):
+            free (int): Free places of the ranch
+            swap (bool): If a kibo on the ranch may make way under HomeRanch.Replace
+
         Returns:
-            bool: If the ranch is planned this run: once a game day while a place is free or a kibo of APC is there,
+            bool: If the ranch is planned this run: once a game day while a place is free or a kibo may make way,
                 at once when the goods wanted are other ones
         """
         if not wants:
             return False
         if set(self.signature(wants)) != set(self.wants):
             return True
-        return self.day != labour_day() and (free > 0 or bool(self.mine))
+        return self.day != labour_day() and (free > 0 or swap)
+
+    def forget(self, species):
+        """
+        A kibo APC put there was taken off.
+        """
+        group = sprite_group(species)
+        for ident in self.mine:
+            if sprite_group(ident) == group:
+                self.mine.remove(ident)
+                return
 
     def save(self, wants):
         if self.readonly:
@@ -447,7 +640,8 @@ class HomeRanch(HomeUI):
                         owned = [s for s in group if s in self.ranch_codex()]
                         on_ranch.append(((x, top), (owned or group)[0]))
                     continue
-                if self.ranch_tile_busy(x, top):
+                # only the kibo on the ranch are wanted (HomeRanch.KeepCurrent on a full ranch)
+                if not species or self.ranch_tile_busy(x, top):
                     continue
                 group = [s for s in tile_species(image, x, top, species) if s in species]
                 if group:
@@ -547,6 +741,29 @@ class HomeRanch(HomeUI):
                 logger.warning(f'The tap on {kibo.name} did not change the ranch')
                 return False
 
+    def ranch_policy(self):
+        """
+        Returns:
+            str: One of REPLACE_POLICIES, of this run
+        """
+        return ranch_policy(self.config.HomeRanch.Replace, home_coin_guide(self.config))
+
+    def ranch_keep(self, ranch, record):
+        """
+        HomeRanch.KeepCurrent: keep the kibo on the ranch now as the player's, then turn it off.
+
+        Args:
+            ranch (list[RanchKibo]): Kibo on the ranch, read by ranch_scan()
+            record (RanchRecord):
+        """
+        protected = protect_snapshot(ranch_protected(self.config.HomeRanch.Protected), ranch)
+        text = protect_text(protected)
+        logger.info(f'Kept on the ranch: {text!r}')
+        self.config.HomeRanch.Protected = text
+        # they are the player's now, not the ones APC put there
+        record.mine = []
+        self.config.HomeRanch.KeepCurrent = False
+
     def ranch(self):
         """
         Put idle kibo on the free places of the ranch for the goods wanted, see the module docstring.
@@ -561,27 +778,42 @@ class HomeRanch(HomeUI):
         record = RanchRecord(self.config)
         free = self.hub_chips.get('pasture', 0)
         guide = home_coin_guide(self.config)
+        policy = self.ranch_policy()
+        keep = bool(self.config.HomeRanch.KeepCurrent)
+        swap = policy == 'any' or (policy == 'mine_only' and bool(record.mine))
         wants = self.ranch_wanted = {} if guide else self.ranch_wants()
         if guide:
-            # The record identifies species only. Keep existing occupants when the ranch has no free places.
-            if free <= 0 or record.day == labour_day():
-                return 0
-        elif not record.due(wants, free):
+            due = (free > 0 or swap) and record.day != labour_day()
+        else:
+            due = record.due(wants, free, swap)
+        # the kibo to keep are read at once
+        if not due and not keep:
             return 0
         logger.attr('RanchWants', {k[1]: v for k, v in wants.items()})
+        logger.attr('RanchReplace', policy)
         logger.hr('Home ranch', level=1)
         self.ui_ensure(page_home_ranch_manage)
         self.wait_until_stable(ClickButton(LABOUR_GRID, name='RANCH_GRID'))
         used, total = self.ranch_pool()
         logger.attr('RanchPool', f'{used}/{total}')
-        if guide and not 0 <= used < total:
+        if not keep and not swap and not 0 <= used < total:
             return 0
         useful = GUIDE_RANCH_SPECIES if guide else [s for s in species_products() if kibo_value(s, wants) > 0]
         ranch, candidates = self.ranch_scan(useful)
         logger.attr('Ranch', sorted(k.name for k in ranch))
-        plan = RanchPlan(add=candidates[:total - used]) if guide else plan_ranch(
-            wants, ranch, candidates, free=total - used, mine=record.mine,
-        )
+        if len(ranch) < used:
+            # a kibo whose sprite is not sure is never taken off, nor kept: it is not in `ranch`
+            logger.warning(f'{used - len(ranch)} kibo on the ranch not recognised, they stay')
+        if keep:
+            self.ranch_keep(ranch, record)
+        record.mine = mine_on_ranch(record.mine, ranch)
+        protected = ranch_protected(self.config.HomeRanch.Protected)
+        removable = ranch_removable(ranch, policy, record.mine, protected)
+        logger.attr('RanchProtected', {KiboSpecies.find(s).cn: n for s, n in protected.items()})
+        if guide:
+            plan = plan_guide(candidates, total - used, removable)
+        else:
+            plan = plan_ranch(wants, ranch, candidates, free=total - used, removable=removable)
         logger.attr('RanchAdd', [k.name for k in plan.add])
         logger.attr('RanchRemove', [k.name for k in plan.remove])
         added = 0
@@ -589,7 +821,7 @@ class HomeRanch(HomeUI):
         for kibo in plan.remove:
             box = self.ranch_goto(kibo, box)
             if self.ranch_tap(kibo, -1):
-                record.mine.remove(kibo.species)
+                record.forget(kibo.species)
                 ranch.remove(kibo)
             RANCH_GRID_DRAG.drag_to_start(self)
         # one at a time, planned again after each: a kibo that can not go (a squad asks to confirm, the card shows

@@ -183,6 +183,29 @@
         "arg": "Enable",
         "dt": "checkbox",
         "value": true
+      },
+      "Replace": {
+        "task": "Home",
+        "group": "HomeRanch",
+        "arg": "Replace",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "empty_only", "mine_only", "any"]
+      },
+      "KeepCurrent": {
+        "task": "Home",
+        "group": "HomeRanch",
+        "arg": "KeepCurrent",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Protected": {
+        "task": "Home",
+        "group": "HomeRanch",
+        "arg": "Protected",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
       }
     }
   },

@@ -130,8 +130,14 @@ class HomeLabour(a.GroupBase):
     UpgradeDay: str = ''
 
 
+LITERAL_HomeRanch_Replace = t.Literal['auto', 'empty_only', 'mine_only', 'any']
+
+
 class HomeRanch(a.GroupBase):
     Enable: bool = True
+    Replace: LITERAL_HomeRanch_Replace = 'auto'
+    KeepCurrent: bool = False
+    Protected: str = ''
 
 
 class HomeTech(a.GroupBase):

@@ -893,16 +893,58 @@
     "_info": {
       "zh-CN": {
         "name": "奇波牧场",
-        "help": "牧场有空位时，按订单、养成规划和家园缺少的牧场产物（磨损部件、元素凝质、星质原液等），放入产出这些产物的空闲奇波；派驻中和编队中的奇波不会被选。牧场满了时，只把 APC 放入、产物已不再需要的奇波换成需要的。玩家自己放的奇波不动。"
+        "help": "牧场有空位时，按订单、养成规划和家园缺少的牧场产物（磨损部件、元素凝质、星质原液等），放入产出这些产物的空闲奇波；派驻中和编队中的奇波不会被选。牧场满了时能不能把已有的奇波换下，由「替换牧场里的奇波」决定；「保留的奇波」里的奇波在任何设置下都不会被换下。"
       },
       "en-US": {
         "name": "Ranch",
-        "help": "Fill the free ranch places with idle kibo that make the ranch goods the orders, the growth plan and the homestead are short of (worn parts, element essence, star fluid ...). Kibo in the labour pool or a squad are never taken. With the ranch full, only kibo APC put there whose goods are no longer wanted make way; the ones you placed stay."
+        "help": "Fill the free ranch places with idle kibo that make the ranch goods the orders, the growth plan and the homestead are short of (worn parts, element essence, star fluid ...). Kibo in the labour pool or a squad are never taken. Whether a kibo already on a full ranch may make way is up to Replace kibo on the ranch; the kibo in Kept kibo are never taken off under any setting."
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
       "en-US": {"name": "Enable", "help": ""}
+    },
+    "Replace": {
+      "zh-CN": {
+        "name": "替换牧场里的奇波",
+        "help": "牧场满了时，哪些产物已不需要的奇波可以换成需要的。自动：普通模式只换 APC 放的，家园币攻略模式只放空位、不换下任何奇波（与以前相同）。",
+        "option_i18n": {
+          "auto": "自动（普通模式只换 APC 放的，家园币攻略只放空位）",
+          "empty_only": "只放空位，不换下任何奇波",
+          "mine_only": "只换 APC 放进去的奇波",
+          "any": "牧场里任何奇波都可以换（保留的奇波除外）"
+        }
+      },
+      "en-US": {
+        "name": "Replace kibo on the ranch",
+        "help": "With the ranch full, which kibo whose goods are no longer wanted may make way for a wanted one. Auto: only the ones APC put there in normal mode, only free places (never taking one off) in the coin guide, as before.",
+        "option_i18n": {
+          "auto": "Auto (APC's own in normal mode, free places only in the coin guide)",
+          "empty_only": "Free places only, never take a kibo off",
+          "mine_only": "Only kibo APC put there",
+          "any": "Any kibo on the ranch (except kept ones)"
+        }
+      }
+    },
+    "KeepCurrent": {
+      "zh-CN": {
+        "name": "保留牧场现有奇波（一次性）",
+        "help": "勾选后，下次运行会把牧场上现在的奇波（每种几只）记进「保留的奇波」，以后任何设置下都不会被换下，记完自动取消勾选。只读取，不会改动牧场。"
+      },
+      "en-US": {
+        "name": "Keep the kibo on the ranch now (one-shot)",
+        "help": "When ticked, the next run writes the kibo on the ranch now (how many of each species) into Kept kibo, never taken off under any setting afterwards, then unticks itself. It only reads the ranch."
+      }
+    },
+    "Protected": {
+      "zh-CN": {
+        "name": "保留的奇波",
+        "help": "这些奇波在任何设置下都不会被换下。一行一种，「加多利」保留牧场上所有加多利，「加多利 x2」保留两只（同种奇波 APC 只认得出种类，认不出是哪一只，所以按只数保留）。可以手填，也可以用上面的一次性选项自动记下；清空即取消保留。"
+      },
+      "en-US": {
+        "name": "Kept kibo",
+        "help": "These kibo are never taken off under any setting. One species a line: \"加多利\" keeps every 加多利 on the ranch, \"加多利 x2\" keeps two of them (APC tells kibo apart by species only, not which one, so a count is kept). Type them in or let the one-shot option above write them; empty it to keep none."
+      }
     }
   },
   "HomeTech": {

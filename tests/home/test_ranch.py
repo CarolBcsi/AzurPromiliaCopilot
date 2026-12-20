@@ -2,8 +2,9 @@ from alasio.testing.screenshot import image
 
 from tasks.home.home import Home
 from tasks.home.ranch import (
-    RanchKibo, RanchRecord, kibo_value, order_sizes, plan_ranch, ranch_goods, ranch_wants, species_products,
-    tile_species)
+    GUIDE_RANCH_SPECIES, RanchKibo, RanchRecord, kibo_value, mine_on_ranch, order_sizes, plan_guide, plan_ranch,
+    protect_snapshot, protect_text, ranch_goods, ranch_policy, ranch_protected, ranch_removable, ranch_wants,
+    species_products, tile_species)
 from tasks.kibo.keywords import KiboSpecies
 
 PARTS = ('common_item', 302017)
@@ -59,9 +60,12 @@ class TestPlan:
         # no free place: the kibo APC put there that makes nothing wanted makes way, the owner's stays
         mine = kibo('加多利')
         owner = kibo('火花雀')
-        plan = plan_ranch({PARTS: 64}, [owner, mine], [kibo('秋日守望者')], free=0, mine=[mine.species])
+        ranch = [owner, mine]
+        removable = ranch_removable(ranch, 'mine_only', [mine.species])
+        plan = plan_ranch({PARTS: 64}, ranch, [kibo('秋日守望者')], free=0, removable=removable)
         assert plan.remove == [mine] and [k.name for k in plan.add] == ['秋日守望者']
-        plan = plan_ranch({PARTS: 64}, [owner, mine], [kibo('秋日守望者')], free=0, mine=[])
+        removable = ranch_removable(ranch, 'mine_only')
+        plan = plan_ranch({PARTS: 64}, ranch, [kibo('秋日守望者')], free=0, removable=removable)
         assert plan.remove == [] and plan.add == []
 
     def test_value(self):
@@ -71,14 +75,193 @@ class TestPlan:
     def test_record_due(self, tmp_path):
         from module.config.config import Config
         record = RanchRecord(Config('template', task='Home'))
-        assert not record.due({}, 18)
-        assert record.due({PARTS: 50}, 18)
+        assert not record.due({}, 18, False)
+        assert record.due({PARTS: 50}, 18, False)
         record.wants = RanchRecord.signature({PARTS: 50})
         record.day = '2000-01-01'
-        assert record.due({PARTS: 50}, 18)
-        assert not record.due({PARTS: 50}, 0)
+        assert record.due({PARTS: 50}, 18, False)
+        assert not record.due({PARTS: 50}, 0, False)
+        # full, but a kibo may make way under the policy: once a day
+        assert record.due({PARTS: 50}, 0, True)
         # other goods wanted: at once
-        assert record.due({FLUID: 50}, 0)
+        assert record.due({FLUID: 50}, 0, False)
+
+
+class TestPolicy:
+    def test_policy(self):
+        # auto keeps what each mode did before: APC's own in normal mode, free places only in the coin guide
+        assert ranch_policy('auto', guide=False) == 'mine_only'
+        assert ranch_policy('auto', guide=True) == 'empty_only'
+        for policy in ('empty_only', 'mine_only', 'any'):
+            assert ranch_policy(policy, guide=False) == ranch_policy(policy, guide=True) == policy
+
+    def test_empty_only(self):
+        mine = kibo('加多利')
+        ranch = [kibo('火花雀'), mine]
+        assert ranch_removable(ranch, 'empty_only', [mine.species]) == []
+        plan = plan_ranch({PARTS: 64}, ranch, [kibo('秋日守望者')], free=0, removable=[])
+        assert plan.add == [] and plan.remove == []
+        # a free place is still filled
+        plan = plan_ranch({PARTS: 64}, ranch, [kibo('秋日守望者')], free=1, removable=[])
+        assert [k.name for k in plan.add] == ['秋日守望者'] and plan.remove == []
+
+    def test_any(self):
+        owner = kibo('火花雀')
+        ranch = [owner, kibo('秋日守望者')]
+        removable = ranch_removable(ranch, 'any')
+        assert owner in removable
+        # the player's 火花雀 makes nothing wanted and makes way; the 秋日守望者 makes the parts and stays
+        plan = plan_ranch({PARTS: 64, FLUID: 500}, ranch, [kibo('叶冠驼')], free=0, removable=removable)
+        assert plan.remove == [owner] and [k.name for k in plan.add] == ['叶冠驼']
+        # kept: never
+        removable = ranch_removable(ranch, 'any', protected={owner.species: None})
+        assert owner not in removable
+        plan = plan_ranch({PARTS: 64, FLUID: 500}, ranch, [kibo('叶冠驼')], free=0, removable=removable)
+        assert plan.remove == [] and plan.add == []
+
+    def test_shared_species(self):
+        # 3 加多利 kept, 4 on the ranch, 2 of them put there by APC
+        ranch = [kibo('加多利', box) for box in range(4)]
+        ident = species('加多利')
+        kept = {ident: 3}
+        assert ranch_removable(ranch, 'mine_only', [ident, ident], kept) == ranch[3:]
+        assert ranch_removable(ranch, 'any', [], kept) == ranch[3:]
+        # APC's own, none kept beyond the count
+        assert ranch_removable(ranch, 'mine_only', [ident, ident], {}) == ranch[2:]
+        assert ranch_removable(ranch, 'mine_only', [ident], {ident: 1}) == ranch[3:]
+        # every one kept
+        assert ranch_removable(ranch, 'any', [ident] * 4, {ident: None}) == []
+        assert ranch_removable(ranch, 'any', [], {ident: 4}) == []
+
+    def test_mine_on_ranch(self):
+        ident = species('加多利')
+        # the player took one of APC's two off by hand
+        assert mine_on_ranch([ident, ident], [kibo('加多利')]) == [ident]
+        assert mine_on_ranch([ident], []) == []
+
+    def test_guide(self):
+        guide = [RanchKibo(s, 0, (0, 0)) for s in sorted(GUIDE_RANCH_SPECIES)[:2]]
+        other = kibo('火花雀')
+        on_guide = RanchKibo(sorted(GUIDE_RANCH_SPECIES)[2], 0, (0, 0))
+        ranch = [other, on_guide]
+        # empty_only (auto in the guide): the free places only
+        plan = plan_guide(guide, 1, ranch_removable(ranch, 'empty_only'))
+        assert plan.add == guide[:1] and plan.remove == []
+        plan = plan_guide(guide, 0, ranch_removable(ranch, 'empty_only'))
+        assert plan.add == [] and plan.remove == []
+        # any: the other kibo makes way for a guide kibo, a guide kibo on the ranch stays
+        plan = plan_guide(guide, 0, ranch_removable(ranch, 'any'))
+        assert plan.remove == [other] and plan.add == guide[:1]
+        plan = plan_guide(guide, 0, ranch_removable(ranch, 'any', protected={other.species: 1}))
+        assert plan.remove == [] and plan.add == []
+        # mine_only: only if APC put it there
+        assert plan_guide(guide, 0, ranch_removable(ranch, 'mine_only', [])).remove == []
+        assert plan_guide(guide, 0, ranch_removable(ranch, 'mine_only', [other.species])).remove == [other]
+
+
+class TestProtect:
+    def test_parse(self):
+        ident = species('加多利')
+        assert ranch_protected('') == {}
+        assert ranch_protected('加多利') == {ident: None}
+        assert ranch_protected('加多利 x2\n火花雀×1') == {ident: 2, species('火花雀'): 1}
+        assert ranch_protected('加多利*2，加多利 x3、没有这种奇波') == {ident: 3}
+        # every one above a count
+        assert ranch_protected('加多利 x2\n加多利') == {ident: None}
+        # by id
+        assert ranch_protected(str(ident)) == {ident: None}
+
+    def test_snapshot(self):
+        ranch = [kibo('加多利'), kibo('加多利'), kibo('火花雀')]
+        kept = protect_snapshot({}, ranch)
+        assert kept == {species('加多利'): 2, species('火花雀'): 1}
+        assert ranch_protected(protect_text(kept)) == kept
+        # merged with what the player typed: the larger count, every one above any
+        kept = protect_snapshot({species('加多利'): 5, species('火花雀'): None}, ranch)
+        assert kept == {species('加多利'): 5, species('火花雀'): None}
+        # an empty ranch keeps nothing new
+        assert protect_snapshot({}, []) == {}
+
+
+def ranch_home(ranch, candidates, used, total, guide=False, replace='auto', keep=False, protected=''):
+    """
+    A Home whose ranch page answers from lists: the taps change the count, nothing on a device. The tests patch
+    RANCH_GRID_DRAG.drag_to_start.
+    """
+    from module.config.config import Config
+    from tasks.home.home import Home as H
+    home = H.__new__(H)
+    home.config = Config('template', task='Home')
+    home.config.Home.CoinGuide = guide
+    home.config.HomeRanch.Replace = replace
+    home.config.HomeRanch.KeepCurrent = keep
+    home.config.HomeRanch.Protected = protected
+    home.hub_chips = {'pasture': total - used}
+    home.taps = []
+    state = {'used': used}
+    home.ranch_wants = lambda: {PARTS: 64, FLUID: 500}
+    home.ui_ensure = lambda page: None
+    home.wait_until_stable = lambda button: None
+    home.ranch_pool = lambda: (state['used'], total)
+    home.ranch_scan = lambda useful: (list(ranch), [k for k in candidates if k.species in useful])
+    home.ranch_goto = lambda kibo, box: box
+    home.ranch_card = lambda: KiboSpecies.find(home.taps[-1][0].species)
+
+    def tap(kibo, change):
+        home.taps.append((kibo, change))
+        state['used'] += change
+        return True
+
+    home.ranch_tap = tap
+    return home
+
+
+class TestRun:
+    def test_keep_current(self, monkeypatch):
+        from tasks.home import ranch as module
+        monkeypatch.setattr(module.RANCH_GRID_DRAG, 'drag_to_start', lambda main: None)
+        ranch = [kibo('加多利'), kibo('加多利'), kibo('火花雀')]
+        # full ranch, nothing may make way: still read once to keep them, then the toggle turns off
+        home = ranch_home(ranch, [kibo('秋日守望者')], used=3, total=3, replace='empty_only', keep=True)
+        assert home.ranch() == 0
+        assert home.taps == []
+        assert home.config.HomeRanch.KeepCurrent is False
+        assert ranch_protected(home.config.HomeRanch.Protected) == {species('加多利'): 2, species('火花雀'): 1}
+        # kept, so `any` takes none of them off afterwards
+        home = ranch_home(ranch, [kibo('秋日守望者'), kibo('叶冠驼')], used=3, total=3, replace='any',
+                          protected=home.config.HomeRanch.Protected)
+        assert home.ranch() == 0 and home.taps == []
+
+    def test_keep_empty(self, monkeypatch):
+        from tasks.home import ranch as module
+        monkeypatch.setattr(module.RANCH_GRID_DRAG, 'drag_to_start', lambda main: None)
+        home = ranch_home([], [kibo('秋日守望者')], used=0, total=2, replace='empty_only', keep=True)
+        assert home.ranch() == 1
+        assert home.config.HomeRanch.KeepCurrent is False
+        assert home.config.HomeRanch.Protected == ''
+        assert [(k.name, c) for k, c in home.taps] == [('秋日守望者', 1)]
+
+    def test_any_full(self, monkeypatch):
+        from tasks.home import ranch as module
+        monkeypatch.setattr(module.RANCH_GRID_DRAG, 'drag_to_start', lambda main: None)
+        owner = kibo('火花雀')
+        home = ranch_home([owner, kibo('秋日守望者')], [kibo('叶冠驼')], used=2, total=2, replace='any')
+        assert home.ranch() == 1
+        assert [(k.name, c) for k, c in home.taps] == [('火花雀', -1), ('叶冠驼', 1)]
+        # auto in normal mode is mine_only: the player's 火花雀 stays, nothing to do on a full ranch
+        home = ranch_home([owner, kibo('秋日守望者')], [kibo('叶冠驼')], used=2, total=2)
+        assert home.ranch() == 0 and home.taps == []
+
+    def test_guide_auto(self, monkeypatch):
+        from tasks.home import ranch as module
+        monkeypatch.setattr(module.RANCH_GRID_DRAG, 'drag_to_start', lambda main: None)
+        guide = [RanchKibo(s, 0, (0, 0)) for s in sorted(GUIDE_RANCH_SPECIES)[:2]]
+        # auto in the guide: a full ranch is left alone, as before
+        home = ranch_home([kibo('火花雀')], guide, used=1, total=1, guide=True)
+        assert home.ranch() == 0 and home.taps == []
+        home = ranch_home([kibo('火花雀')], guide, used=1, total=1, guide=True, replace='any')
+        assert home.ranch() == 1
+        assert [(k.name, c) for k, c in home.taps] == [('火花雀', -1), (guide[0].name, 1)]
 
 
 class TestPage:
