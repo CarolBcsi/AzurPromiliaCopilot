@@ -457,8 +457,18 @@ class BossCatchMixin:
         if hasattr(self, 'kibo_follower_away'):
             # The follower fights on its own and finishes a boss near its catch threshold
             self.kibo_follower_away()
+        attempts = 0
         try:
             while throws_spent < max_throws:
+                attempts += 1
+                if attempts > max_throws + MAX_BOSS_REALIGNS + 2:
+                    # Star-link opened and left again without a throw that counts (JP live 12-20: ナイトフォール at
+                    # ~10 %, STARLINK_ENTER / EXIT until GameTooManyClickError)
+                    logger.warning(f'Boss {boss.cn}: {attempts - 1} star-link attempts without a catch, giving up')
+                    break
+                # Each attempt is a new star-link on purpose, not the same button tapped into a stuck screen
+                if hasattr(self.device, 'click_record_clear'):
+                    self.device.click_record_clear()
                 if not skip_next_weaken and not shiny_starlink:
                     fight_res = self.field_fight(
                         timeout=300,
