@@ -9,6 +9,7 @@ from assets.home.farm.asset import (
     FARM_CHECK, FARM_COLLECT, SEED_CHECK, SEED_DEPOSIT, SEED_SLOT_EMPTY, SEED_STAR)
 from assets.home.hub.asset import HARVEST_CHECK
 from module.base.button import ClickButton, get_button
+from module.config.config_file import ConfigFile
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_farm, page_home_seed
@@ -549,9 +550,15 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             out: page_home_seed if nothing is to buy, else page_main in the open world
         """
         conf = self.config.HomeFarm
-        record = self.config.HomeSeedSpend
-        record.update()
-        spent = record.Value
+        dashboard = self.config.HomeSeedSpend
+        if ConfigFile(self.config, 'seed_shop').exists():
+            record = self.seed_shop_record()
+            if record is None:
+                return False
+            spent = record.spent
+        else:
+            dashboard.update()
+            spent = dashboard.Value
         coins = self.config.HomeCoin.Value
         level = known_player_level(self.config)
         shop = stock_with_shop(stock, conf.SeedReserve, level=level)
@@ -564,36 +571,35 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             return False
         cost = self.seed_shop_trip(purchases, conf.CoinReserve)
         if cost:
-            record.set(spent + cost)
+            dashboard.set(spent + cost)
         return True
 
     def farm_restock_daily(self, level):
         """Buy unlocked daily seed packs even when the queue is full. Planting uses its own allowlist."""
         conf = self.config.HomeFarm
-        record = self.config.HomeSeedSpend
-        server = self.config.servertime
-        today = server.get_last_update(record.ServerUpdate).astimezone(server.tz).date().isoformat()
-        if not conf.BuySeeds or conf.SeedShopDay == today:
+        if not conf.BuySeeds:
             return
-        record.update()
+        record = self.seed_shop_record()
+        if record is None:
+            return
         order = guide_crop_order(level)
-        wanted = []
-        for goods in seed_packs(level).values():
-            seed = shop_seed(goods)
-            if seed is not None:
-                wanted.append((seed, goods.limit * goods.item[2]))
-        wanted.sort(key=lambda pair: order.index(pair[0].crop_id) if pair[0].crop_id in order else len(order))
-        purchases = plan_seed_purchase(wanted, self.config.HomeCoin.Value, record.Value, conf.CoinReserve,
-                                       conf.DailySpend, level=level)
-        if not purchases:
+        wanted = [(goods, shop_seed(goods)) for goods in seed_packs(level).values()]
+        wanted = [(goods, seed) for goods, seed in wanted if seed is not None]
+        priority = {crop: index for index, crop in enumerate(order)}
+        wanted.sort(key=lambda pair: priority.get(pair[1].crop_id, len(order)))
+        # Older versions could mark the whole day after an unconfirmed click. Use verified pack limits.
+        purchases = [(goods, goods.limit) for goods, _ in wanted if goods.id not in record.exhausted]
+        if not purchases and record.pending is None:
+            if wanted and conf.SeedShopDay != record.day:
+                conf.SeedShopDay = record.day
             return
-        budget = conf.DailySpend - record.Value
-        cost, complete = self.seed_shop_trip(purchases, conf.CoinReserve, budget=budget)
-        if cost:
-            record.add(cost)
-        if self.seed_purchase_uncertain or (
-                complete and len(purchases) == len(wanted) and all(packs == goods.limit for goods, packs in purchases)):
-            conf.SeedShopDay = today
+        budget = conf.DailySpend - record.spent
+        available = min(budget, self.config.HomeCoin.Value - conf.CoinReserve)
+        if record.pending is None and not any(goods.cost[2] <= available for goods, _ in purchases):
+            return
+        _, complete = self.seed_shop_trip(purchases, conf.CoinReserve, budget=budget)
+        if complete and purchases and record.day == self.seed_shop_day():
+            conf.SeedShopDay = record.day
 
     def farm_plant(self):
         """

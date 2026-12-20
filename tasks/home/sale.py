@@ -9,6 +9,9 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.hub.asset import HOME_GOTO_SALE
+from assets.home.sale.asset import (
+    HOME_SALE_BAG, HOME_SALE_CONFIRM, HOME_SALE_EMPTY, HOME_SALE_MAX, HOME_SALE_SORT_ENABLE, HOME_SALE_TITLE,
+)
 from module.base.button import ClickButton
 from module.base.lang import game_lang
 from module.ocr.keyword import normalize
@@ -18,9 +21,10 @@ from tasks.home.base import HomeUI
 from tasks.home.cook import GUIDE_GOLD_DISHES
 from tasks.home.keywords import HomeCooking, HomeProduct, HomeSellPrice
 
-OCR_SALE_STOCK = Ocr((40, 105, 748, 674), name='OCR_HOME_SALE_STOCK')
-OCR_SALE_PREVIEW = Ocr((690, 65, 1280, 237), name='OCR_HOME_SALE_PREVIEW')
-OCR_SALE_FOOTER = Ocr((780, 526, 1280, 720), name='OCR_HOME_SALE_FOOTER')
+SALE_STOCK = ClickButton((418, 162, 900, 590), name='HOME_SALE_STOCK')
+OCR_SALE_STOCK = Ocr(SALE_STOCK.area, name='OCR_HOME_SALE_STOCK')
+OCR_SALE_PREVIEW = Ocr((1035, 114, 1198, 162), name='OCR_HOME_SALE_PREVIEW')
+OCR_SALE_FOOTER = Ocr((978, 681, 1278, 720), name='OCR_HOME_SALE_FOOTER')
 WEEKLY_SALE_CAP = 10_000_000
 GUIDE_SALE_VIEWS = 8
 GUIDE_SALE_STACKS = 4
@@ -58,10 +62,6 @@ class SaleOffer:
         return self.count * self.unit_price
 
 
-def sale_label(rows, label):
-    return next((row for row in rows if normalize(row.ocr_text) == label), None)
-
-
 def sale_week(rows):
     for row in rows:
         if '本周获取上限' not in sale_text(row.ocr_text):
@@ -75,31 +75,15 @@ def sale_week(rows):
     return None
 
 
-def sale_preview(rows, title):
-    for row in rows:
-        if row.box[0] < title.box[0] - 10 or '预计收入' not in sale_text(row.ocr_text):
-            continue
-        text = sale_text(row.ocr_text).replace('预计收入', '')
-        if text.isdecimal():
-            return int(text)
-        x1, y1, x2, y2 = row.box
-        numbers = [sale_text(r.ocr_text) for r in rows if x1 - 90 <= r.box[0] <= x2 + 15
-                   and y1 - 70 <= r.box[1] <= y2 + 8 and sale_text(r.ocr_text).isdecimal()]
-        if len(numbers) == 1:
-            return int(numbers[0])
-        if not numbers and sale_label(rows, '在左侧选择需要售出的商品') is not None:
-            return 0
-    return None
-
-
-def sale_offers(rows, bag, title, remaining):
+def sale_offers(rows, remaining):
     """Read a card only when its exact name, quantity and marked-up unit price agree."""
     prices = guide_sale_prices()
-    width = (title.box[0] - bag.box[0]) / 2
+    left, top, right, bottom = SALE_STOCK.area
+    width = (right - left) / 2
     offers = []
     for row in rows:
         x1, y1, x2, y2 = row.box
-        if not bag.box[0] - 22 <= x1 < title.box[0] - 40 or y1 <= bag.box[3] or y2 > 630:
+        if not left <= x1 < right or y1 < top or y2 > bottom:
             continue
         name, _, quantity = sale_text(row.ocr_text).partition('数量')
         price = prices.get(normalize(name))
@@ -127,10 +111,17 @@ def sale_offers(rows, bag, title, remaining):
 
 
 class HomeSale(HomeUI):
-    def sale_rows(self):
-        image = self.device.image
-        return (OCR_SALE_STOCK.detect_and_ocr(image) + OCR_SALE_PREVIEW.detect_and_ocr(image)
-                + OCR_SALE_FOOTER.detect_and_ocr(image))
+    def sale_appear(self):
+        return self.appear(HOME_SALE_TITLE) and self.appear(HOME_SALE_BAG)
+
+    def sale_week(self):
+        return sale_week(OCR_SALE_FOOTER.detect_and_ocr(self.device.image))
+
+    def sale_preview(self):
+        if self.appear(HOME_SALE_EMPTY):
+            return 0
+        text = sale_text(OCR_SALE_PREVIEW.ocr_single_line(self.device.image))
+        return int(text) if text.isdecimal() else None
 
     def sale_open(self):
         self.ui_ensure(page_home)
@@ -138,34 +129,31 @@ class HomeSale(HomeUI):
             logger.warning('货品出售 entry not found in the home hub')
             return False
         for _ in self.loop(timeout=6):
-            rows = self.sale_rows()
-            if sale_label(rows, '我的背包') is not None and sale_label(rows, '货品出售') is not None:
+            if self.sale_appear():
                 return True
         logger.warning('货品出售 did not open')
         return False
 
-    def sale_max_mode(self, rows):
-        option = sale_label(rows, '最大模式')
-        if option is None:
+    def sale_max_mode(self):
+        if not self.appear(HOME_SALE_MAX):
             return False
-        x1, y1, _, y2 = option.box
-        tick = self.device.image[y1 - 8:y2 + 6, max(0, x1 - 33):x1 + 22].astype(int)
+        tick = self.image_crop(HOME_SALE_MAX, copy=False).astype(int)
         r, g, b = tick[..., 0], tick[..., 1], tick[..., 2]
         return ((g > r + 20) & (g > b + 12)).sum() >= 5
 
     def sale_one(self, offer, used):
         logger.info(f'Guide sale: {offer.count} x {offer.name} at {offer.unit_price}')
-        if not self.click_interval(offer.button, interval=2):
+        for _ in self.loop(skip_first=False, timeout=3):
+            if not self.sale_appear():
+                return False
+            if self.click_interval(offer.button, interval=2):
+                break
+        else:
             return False
         for _ in self.loop(timeout=5):
-            rows = self.sale_rows()
-            title = sale_label(rows, '货品出售')
-            if title is None or sale_week(rows) != used or sale_preview(rows, title) != offer.proceeds:
+            if not self.sale_appear() or self.sale_week() != used or self.sale_preview() != offer.proceeds:
                 continue
-            confirm = sale_label(rows, '出售')
-            if confirm is None or confirm.box[0] <= title.box[0] or confirm.box[1] < 400:
-                continue
-            if self.click_interval(ClickButton(confirm.box, name='HOME_SALE_CONFIRM'), interval=2):
+            if self.appear_then_click(HOME_SALE_CONFIRM, interval=2):
                 break
         else:
             logger.warning(f'Guide sale preview was not verified for {offer.name}')
@@ -175,7 +163,7 @@ class HomeSale(HomeUI):
                 logger.warning(f'Unexpected confirmation during guide sale of {offer.name}')
                 self.handle_popup_cancel()
                 return False
-            if sale_week(self.sale_rows()) == used + offer.proceeds:
+            if self.sale_appear() and self.sale_week() == used + offer.proceeds:
                 return True
         logger.warning(f'Guide sale receipt unconfirmed: {offer.name}, {offer.count}, expected {offer.proceeds}')
         return False
@@ -185,32 +173,24 @@ class HomeSale(HomeUI):
             return 0
         sold = 0
         total = 0
-        sorted_by_boost = False
+        sort_attempted = False
+        view = 1
         for _ in range(GUIDE_SALE_VIEWS + GUIDE_SALE_STACKS):
-            rows = self.sale_rows()
-            title = sale_label(rows, '货品出售')
-            bag = sale_label(rows, '我的背包')
-            used = sale_week(rows)
-            if title is None or bag is None or used is None or used >= WEEKLY_SALE_CAP:
+            if not self.sale_appear():
                 break
-            if sale_preview(rows, title) != 0 or not self.sale_max_mode(rows):
+            used = self.sale_week()
+            if used is None or used >= WEEKLY_SALE_CAP:
+                break
+            if self.sale_preview() != 0 or not self.sale_max_mode():
                 logger.info('Guide sale needs an empty cart in 最大模式')
                 break
-            if not sorted_by_boost:
-                sort = sale_label(rows, '按涨幅进行排序')
-                if sort is not None:
-                    y = (sort.box[1] + sort.box[3]) / 2
-                    options = [r for r in rows if sort.box[2] <= r.box[0] < title.box[0]
-                               and r.box[1] - 5 <= y <= r.box[3] + 5]
-                    enabled = sale_label(options, '开启')
-                    if enabled is not None and self.click_interval(
-                            ClickButton(enabled.box, name='HOME_SALE_SORT'), interval=2):
-                        self.wait_until_stable(ClickButton((bag.box[0], 165, title.box[0], 585),
-                                                           name='HOME_SALE_STOCK'))
-                        sorted_by_boost = True
-                        continue
-                sorted_by_boost = True
-            offers = sale_offers(rows, bag, title, WEEKLY_SALE_CAP - used)
+            if not sort_attempted:
+                sort_attempted = True
+                if self.appear_then_click(HOME_SALE_SORT_ENABLE, interval=2):
+                    self.wait_until_stable(SALE_STOCK)
+                    continue
+            rows = OCR_SALE_STOCK.detect_and_ocr(self.device.image)
+            offers = sale_offers(rows, WEEKLY_SALE_CAP - used)
             if offers:
                 if not self.sale_one(offers[0], used):
                     break
@@ -220,9 +200,12 @@ class HomeSale(HomeUI):
                     break
                 self.device.screenshot()
                 continue
-            x = (bag.box[0] + title.box[0]) // 2
-            self.device.drag((x, 520), (x, 300), name='HOME_SALE_DRAG')
-            self.wait_until_stable(ClickButton((bag.box[0], 165, title.box[0], 585), name='HOME_SALE_STOCK'))
+            # The first inventory view is already visible. Sale slots are not extra scrolls.
+            if view >= GUIDE_SALE_VIEWS:
+                break
+            self.device.drag((687, 520), (687, 300), name='HOME_SALE_DRAG')
+            self.wait_until_stable(SALE_STOCK)
+            view += 1
         for _ in self.loop(skip_first=False, timeout=5):
             if self.ui_page_appear(page_home):
                 break

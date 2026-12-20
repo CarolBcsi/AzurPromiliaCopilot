@@ -244,7 +244,7 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         return batch if self.panel_start(retry=False) else None
 
     def cook_guide(self):
-        """Keep a feeding batch in the pot and reserve the kitchen for the two gold dishes."""
+        """Prefer the pot for feeding, using the kitchen for any fallback and the gold dishes."""
         started = 0
         finish = []
         current, capacity = self.hub_satiety
@@ -257,8 +257,8 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
                 if batch is None:
                     return started, self.panel_finish_times()
                 started += batch
+                feed = batch == 0
             finish += self.panel_finish_times()
-            feed = False
 
         gold = known_player_level(self.config, default=0) >= GUIDE_GOLD_LEVEL
         if (feed or gold) and self.cook_open(KITCHEN_ID):
