@@ -79,6 +79,8 @@ FIELD_SWITCH_HP = 0.45
 # this thin belongs to an enemy far away (2-3 px far, 6 and more close by)
 ENEMY_TOP_BAR_Y = 80
 FAR_BAR_HEIGHT = 3
+# Weakening a boss to catch it: no ultimates and kibo skills within this much HP above its catch threshold
+BURST_HOLD_MARGIN = 0.6
 # Re-check top boss name OCR every N seconds while a boss HP bar is active (plus frames 1-2)
 BOSS_NAME_OCR_INTERVAL = 1.5
 # Active golden target-lock ring share inside FIGHT_LOCKON (unlocked=0.00, locked=0.50..0.68)
@@ -703,13 +705,17 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     throttle = bool(
                         catch_hp > 0 and eff_boss_hp is not None and eff_boss_hp <= catch_hp + STAGE2_MARGIN
                     )
-                    hold_burst = bool(catch_hp > 0 and (eff_boss_hp is None or eff_boss_hp <= catch_hp + 0.25))
+                    # No ultimates or kibo skills once a burst could take the boss past its threshold: one ultimate
+                    # took 森彩灵蝶 from 71 % to 18 % (live 12-20)
+                    hold_burst = bool(catch_hp > 0 and (
+                        eff_boss_hp is None or eff_boss_hp <= catch_hp + BURST_HOLD_MARGIN))
                     if hold_burst:
                         act = self.control_step(bars, throttle=throttle, no_burst=True)
                     else:
                         act = self.control_step(bars, throttle=throttle)
-                    if throttle:
-                        logger.info(f'[BossWeaken] {act} at {eff_boss_hp:.1%}')
+                    if catch_hp > 0:
+                        hp_text = f'{eff_boss_hp:.1%}' if eff_boss_hp is not None else '?'
+                        logger.info(f'[BossWeaken] {act} at {hp_text}{" (throttle)" if throttle else ""}')
                     if act == 'switch':
                         last_ctrl_switch_at = time.time()
                         low_hp_streak = 0

@@ -180,6 +180,24 @@ class TestSuccess:
     def test_banner_in_starlink_2(self, main: KiboCatchUI):
         assert main.appear(STARLINK_SUCCESS)
 
+    # The banner rises over the kibo, anywhere on the screen, and plays on the world HUD after star-link closes
+    # (live 12-21: 14 catches read as missed)
+    @image('kibo/starlink_banner_in_mode3.webp')
+    def test_banner_in_starlink_high(self, main: KiboCatchUI):
+        assert main.appear(STARLINK_SUCCESS)
+
+    @image('kibo/starlink_banner_064146.webp')
+    def test_banner_in_starlink_forest(self, main: KiboCatchUI):
+        assert main.appear(STARLINK_SUCCESS)
+
+    @image('kibo/starlink_banner_062947.webp')
+    def test_banner_world_dark(self, main: KiboCatchUI):
+        assert main.appear(STARLINK_SUCCESS)
+
+    @image('kibo/starlink_banner_064918.webp')
+    def test_banner_world_water(self, main: KiboCatchUI):
+        assert main.appear(STARLINK_SUCCESS)
+
     @image('kibo/starlink_butterfly_locked.webp')
     def test_no_banner_butterfly_locked(self, main: KiboCatchUI):
         assert not main.appear(STARLINK_SUCCESS)

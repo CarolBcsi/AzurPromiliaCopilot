@@ -1241,7 +1241,8 @@ class KiboCatchUI(UI):
                 if result == 'caught' and self.caught_kibo is None:
                     self.handle_catch_notice()
                 if result == 'missed' and thrown:
-                    if self.handle_catch_notice():
+                    if self.handle_catch_notice() or self.appear(STARLINK_SUCCESS):
+                        # The StarLink banner of the world HUD too (live 12-21: 14 of 18 catches read as missed)
                         logger.info('Star-link catch notice after the throws ended')
                         result = 'caught'
                         break
