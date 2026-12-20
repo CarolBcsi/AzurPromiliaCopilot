@@ -266,9 +266,9 @@ class PlaceMemory:
             return
         if self.full:
             logger.info(f'Hub counts {key}, not {self.key}: forget {len(self.full)} full spots')
-        # what APC put down may have been moved too; the last spot that took something stays a good start
         self.full = {}
-        self.placed = []
+        # what APC put down is kept (a player may move it, then a spot is skipped that is free): the totems are found
+        # and upgraded from these spots (12-21: the spots of the 12-17 totems were lost with a new home level)
         self.key = key
 
     def is_full(self, spot, size):
