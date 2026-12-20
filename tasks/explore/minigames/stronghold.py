@@ -52,7 +52,7 @@ REACH = {11017: 40.}
 ROUNDS = 1
 # Seconds of a visit, 220 by default. The elite bird nests (groups 5362/5364, one 16-21 m below the nest): PL20256
 # 12-19 12:55:23 ran out its 220 s at 1/2 with the fight still on (live 4/6)
-VISIT_SECONDS = {11024: 420., 11025: 420., 20093: 420., 20094: 420., 20256: 420., 20320: 420.}
+VISIT_SECONDS = {11017: 420., 11024: 420., 11025: 420., 20093: 420., 20094: 420., 20256: 420., 20320: 420.}
 # PL11020: where the route's link jump from the branch lands on the nest
 NEST_LANDING = (120.35, -359.75)
 # Walks back to the nearest spawn when a fight drifted more than 32 m off them

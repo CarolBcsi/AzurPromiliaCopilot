@@ -236,7 +236,7 @@ def test_11017_main_loop_checks_road_once_and_requires_two_full_readings(
     ui.loop.side_effect = frames
     monkeypatch.setattr(stronghold, 'progress', state)
     assert stronghold.clear_stronghold(ui, spec) == (SKIP if after in ('skip', 'plate') else FAILED)
-    watch.assert_called_once_with(ui, spec, position, (cleared, 0), 220.)
+    watch.assert_called_once_with(ui, spec, position, (cleared, 0), stronghold.VISIT_SECONDS[11017])
     first = spec.object_world_pos(spec.objects_by_tag('monster')[0])
     assert ui._mg_move_to.call_args_list[0].args[1] == first
     if after in ('blocked', 'same', 'partial', 'single'):
