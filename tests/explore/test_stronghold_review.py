@@ -358,3 +358,41 @@ def test_a_combo_without_a_readable_bar_is_a_live_fight_at_the_bird_nests(monkey
     ui.is_combo.return_value = True
     monkeypatch.setattr(stronghold, 'enemy_bars', lambda image: [])
     assert stronghold._fight_on(ui, minigame_spec(pid)) is live
+
+
+def test_11025_bank_fights_then_the_ordinary_approach_carry_the_visit_to_the_claim(monkeypatch):
+    # 12-20 04:41 replay: HUD back after the reset, the bird broke three bank views, the first bank fight left 1/2.
+    # Nothing in between may end the visit: bank fights at 0/0, then the ordinary approach to the lower group, then
+    # the claim after the clear.
+    from tasks.explore.minigames import stronghold_bank, stronghold_edge
+
+    ui, spec, fix, _ = _scene(monkeypatch, 11025)
+    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
+    lower, upper = [spec.object_world_pos(o) for o in spec.objects_by_tag('monster')]
+    fix.position = (-74.19, 559.01)
+    ui.loop.side_effect = lambda **kw: range(80)
+    observe = Mock(return_value=FAILED)
+    monkeypatch.setattr(stronghold_bank, 'observe_upper_guard', observe)
+    fights = Mock(return_value='timeout')
+    monkeypatch.setattr(stronghold_edge, 'plain_bout', fights)
+    moves = []
+
+    def move(plane, point, **kw):
+        moves.append((point[:2], kw.get('allow_fly')))
+        return True
+
+    ui._mg_move_to.side_effect = move
+
+    def state(*a):
+        if moves:
+            return 2, 0
+        return (1, 0) if fights.call_count else (0, 0)
+
+    monkeypatch.setattr(stronghold, 'progress', lambda *a, **k: state())
+    monkeypatch.setattr(stronghold, '_objectives', lambda *a: state())
+    monkeypatch.setattr(stronghold, 'claim_cleared', Mock(return_value='done'))
+    assert stronghold.clear_stronghold(ui, spec) == 'done'
+    assert observe.call_count == stronghold.BANK_LOOKS + 1
+    assert fights.call_count == 1
+    assert moves and moves[0][0] == lower[:2]
+    assert stronghold.VISIT_SECONDS[11025] == 420.
