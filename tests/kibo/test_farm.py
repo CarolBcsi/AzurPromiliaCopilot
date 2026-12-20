@@ -736,22 +736,32 @@ class TestFarmClocksAndShiny:
         assert len(again) >= 2
 
     def test_farm_state_reload_and_daily_reset(self, tmp_path):
-        from tasks.kibo.farm import BOSS_RELOAD_METRES, FarmState
+        from tasks.kibo.farm import FarmState
         spot = FarmSpot(key='boss:1', kind='boss', species=None, plane=100000, position=(0., 0.), reborn_seconds=60)
+        camp = FarmSpot(key='fight:1', kind='fight', species=None, plane=100000, position=(9., 0.),
+                        reborn_seconds=600)
         now = datetime(2026, 12, 5, 12, 0, 0, tzinfo=SERVER_TZ).timestamp()
         file = ConfigFile('apc', 'kibo_farm', folder=str(tmp_path))
         state = FarmState(file, now=now)
-        assert not state.needs_reload(spot)
+        # Never visited today: no teleport needed
+        assert not state.needs_reload(spot) and not state.needs_reload(camp)
         state.boss_cleared(spot, now)
         assert state.ready['boss:1'] == now + 60
+        # Its respawn comes after the last teleport: out and back first
         assert state.needs_reload(spot)
-        state.note_position(100000, (BOSS_RELOAD_METRES - 1, 0.), [spot])
-        assert state.needs_reload(spot)
-        state.note_position(100000, (BOSS_RELOAD_METRES + 1, 0.), [spot])
+        state.synced = now + 61
         assert not state.needs_reload(spot)
+        # A kibo still there (missed) waits for no teleport
+        state.wait_kibo(camp, now + 45)
+        assert not state.needs_reload(camp)
+        state.wait_respawn(camp, now + 600)
+        assert state.needs_reload(camp)
         state.caught_today = 7
         state.save()
-        assert FarmState(file, now=now + 60).caught_today == 7
+        again = FarmState(file, now=now + 60)
+        assert again.caught_today == 7
+        # The teleports of an earlier run are not known
+        assert again.synced == 0. and again.needs_reload(spot)
         # 04:00 the next day clears every clock
         tomorrow = datetime(2026, 12, 6, 4, 0, 1, tzinfo=SERVER_TZ).timestamp()
         fresh = FarmState(file, now=tomorrow)

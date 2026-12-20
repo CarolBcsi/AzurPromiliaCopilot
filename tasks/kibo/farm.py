@@ -117,9 +117,6 @@ BOSS_DAILY_LIMIT = 6
 # A boss not there: looked for again after this many seconds, left for the day after BOSS_ABSENT_TRIES such visits
 BOSS_ABSENT_RETRY = 180
 BOSS_ABSENT_TRIES = 3
-# A boss respawns once the character has been this far from it since it was cleared (live 12-20: absent after 60 s
-# in place, back after a teleport ~240 m out and back)
-BOSS_RELOAD_METRES = 200.
 # A kibo that got away from the throws at a spot: the spot again after this many seconds
 MISSED_RETRY_SECONDS = 45
 # Throws at a special kibo (异色 / 闪光 / 星彩): until caught or no card is left
@@ -149,6 +146,9 @@ PLATELESS_SPECIES = frozenset({
 # behaviorType == 2: they hover, a plate high on the screen is a kibo above the character, not a far one (live 12-20:
 # butterflies 3-5 m up at the camp centre read as far, the approach ran past them and lost them)
 FLYING_SPECIES = PLATELESS_SPECIES | frozenset({500043, 500044, 500045})
+# Card a flying kibo gets when the card setting is 'cheapest': it is not stepped up on a low rate (the lock would be
+# lost), so it starts with one that catches
+FLYING_CARD = 'blue'
 
 
 def server_date_key(now=None):
@@ -754,11 +754,17 @@ class FarmState:
     """
     config/<config>.kibo_farm.json: when each farm spot is ready again, kept across runs and restarts.
 
+    A spot cleared by the farm respawns on its clock, but the client shows the respawn only after a teleport made
+    after it (live 12-20: four 雾叶密林 camps looked at on foot twice, none with a kibo; after a teleport out and back
+    three of them had one; the 森彩灵蝶 boss absent after 60 s in place, there after a teleport). So a spot waiting
+    for a respawn is visited only after a teleport later than its clock (`needs_reload`).
+
     ready: spot key -> time.time() when the spot is worth a visit again
+    resync: spot key -> if it waits for a respawn (seen only after a teleport), not for a kibo still there
     cleared: spot key -> when the farm caught a kibo there last (a camp respawns `reborn_seconds` after it is empty)
-    away: boss spot key -> if the character went away from it since it was cleared
     absent: boss spot key -> visits in a row that found no boss
     caught_today: kibo the farm mode caught today, for FarmCount
+    synced: time.time() of the last teleport in this run (not kept: other tasks move the character in between)
     """
 
     def __init__(self, file=None, now=None):
@@ -768,31 +774,34 @@ class FarmState:
         # Clocks older than a day are stale
         self.ready = {k: float(v) for k, v in (data.get('ready') or {}).items() if float(v) > now - 86400}
         self.cleared = {k: float(v) for k, v in (data.get('cleared') or {}).items() if float(v) > now - 86400}
-        self.away = {k: bool(v) for k, v in (data.get('away') or {}).items()}
+        self.resync = {k: bool(v) for k, v in (data.get('resync') or {}).items()}
         self.absent = {k: int(v) for k, v in (data.get('absent') or {}).items()}
         self.caught_today = int(data.get('caught_today') or 0)
+        self.synced = 0.
         self.date = str(data.get('date') or '')
         if self.date != server_date_key(now):
             # The 04:00 reset respawns everything
             self.date = server_date_key(now)
-            self.ready, self.cleared, self.away, self.absent = {}, {}, {}, {}
+            self.ready, self.cleared, self.resync, self.absent = {}, {}, {}, {}
             self.caught_today = 0
 
-    def note_position(self, plane, position, spots_list):
-        """The character is here: bosses it is far from count as left"""
-        if position is None:
-            return
-        for spot in spots_list:
-            if spot.kind == 'boss' and spot.key in self.away and not self.away[spot.key]:
-                if plane != spot.plane or math.dist(position, spot.position) >= BOSS_RELOAD_METRES:
-                    self.away[spot.key] = True
+    def wait_respawn(self, spot, ready):
+        self.ready[spot.key] = ready
+        self.resync[spot.key] = True
+
+    def wait_kibo(self, spot, ready):
+        self.ready[spot.key] = ready
+        self.resync[spot.key] = False
 
     def needs_reload(self, spot):
-        return self.away.get(spot.key) is False
+        """
+        Returns:
+            bool: If the spot respawned since the last teleport, its kibo show only after another one
+        """
+        return bool(self.resync.get(spot.key)) and self.ready.get(spot.key, 0.) > self.synced
 
     def boss_cleared(self, spot, now):
-        self.ready[spot.key] = now + (spot.reborn_seconds or 60)
-        self.away[spot.key] = False
+        self.wait_respawn(spot, now + (spot.reborn_seconds or 60))
         self.absent.pop(spot.key, None)
 
     def boss_absent(self, spot, now):
@@ -801,9 +810,7 @@ class FarmState:
             int: Visits in a row that found no boss
         """
         self.absent[spot.key] = self.absent.get(spot.key, 0) + 1
-        self.ready[spot.key] = now + BOSS_ABSENT_RETRY
-        # The next look comes after being away anyway
-        self.away[spot.key] = False
+        self.wait_respawn(spot, now + BOSS_ABSENT_RETRY)
         return self.absent[spot.key]
 
     def save(self):
@@ -812,8 +819,8 @@ class FarmState:
         self.file.save({
             'date': self.date,
             'ready': {k: round(v, 1) for k, v in self.ready.items()},
+            'resync': self.resync,
             'cleared': {k: round(v, 1) for k, v in self.cleared.items()},
-            'away': self.away,
             'absent': self.absent,
             'caught_today': self.caught_today,
         })
@@ -835,6 +842,14 @@ class KiboFarmMixin:
     # The run in progress, and the special kibo name of the target being caught ('' for a plain one)
     _farm_stats = None
     farm_target_shiny = ''
+    # time.time() of the last teleport, which makes the client show every respawn around the landing
+    _farm_synced_at = 0.
+
+    def teleport(self, *args, **kwargs):
+        result = super().teleport(*args, **kwargs)
+        if result:
+            self._farm_synced_at = time.time()
+        return result
 
     def kibo_farm_state(self):
         if getattr(self.config, 'is_template_config', False):
@@ -1037,6 +1052,7 @@ class KiboFarmMixin:
 
         self.farm_target_shiny = ''
         throws = max_throws
+        throw_card = card
         bearing = self.kibo_look()
         if bearing is not None:
             plate = self.kibo_sighted_plate
@@ -1056,6 +1072,10 @@ class KiboFarmMixin:
                 # (live 12-20: 小浮蝶 locked at 29 %, cancelled for a better card, not found again)
                 extra['sweep'] = wild_fly_sweep
                 extra['step_up'] = False
+                if card == 'cheapest':
+                    # A white / green card locks a camp butterfly at 29-41 %, two hits of 37 / 41 % broke free (live
+                    # 12-20); a blue one at 97-100 %
+                    throw_card = FLYING_CARD
             far = plate_y < KIBO_FAR_Y and not flying
             steps = self.kibo_approach(bearing, far=far, plate_y=plate_y)
             if self.kibo_sighted is not None:
@@ -1070,7 +1090,10 @@ class KiboFarmMixin:
                 # It came at the character: its plate gave way to an HP bar
                 self.field_tap(FIGHT_LOCKON)
                 extra.update(sweep=wild_fly_sweep, use_plates=False)
-            res = self.catch(card=card, reserve=reserve, throws=throws, **extra)
+            res = self.catch(card=throw_card, reserve=reserve, throws=throws, **extra)
+            if res == 'no_card' and throw_card != card:
+                logger.info(f'No {throw_card} card above the reserve, the {card} one')
+                res = self.catch(card=card, reserve=reserve, throws=throws, **extra)
         elif self._kibo_spot_has_aggro_bar() or (spot.species is not None and spot.species.id in PLATELESS_SPECIES):
             self.kibo_sighted = None
             if self._kibo_spot_has_aggro_bar():
@@ -1222,7 +1245,7 @@ class KiboFarmMixin:
             cur_pos = getattr(self.minimap, 'position', None)
             if cur_pos is None and cur_plane == last_plane:
                 cur_pos = last_pos
-            state.note_position(cur_plane, cur_pos, spots_list)
+            state.synced = max(state.synced, self._farm_synced_at)
             spot, wait = select_next_farm_spot(
                 spots_list, state.ready, now_ts, blocked=blocked, current_plane=cur_plane, current_pos=cur_pos)
             if spot is None:
@@ -1243,13 +1266,11 @@ class KiboFarmMixin:
                     sleep_fn(min(rem, 10.0))
                 stats.wait_s += wait
 
-            if spot.kind == 'boss' and state.needs_reload(spot):
-                # A boss comes back once the character has been away from it (live 12-20: absent after 60 s in
-                # place, there after a teleport out and back)
-                logger.info(f'{spot.detail} cleared with the character nearby, out and back first')
+            if state.needs_reload(spot):
+                logger.info(f'{spot.detail} respawned after the last teleport, out and back first')
                 t0 = now_fn()
                 if self.farm_reload_spot(spot):
-                    state.away[spot.key] = True
+                    state.synced = max(now_fn(), self._farm_synced_at)
                 stats.travel_s += now_fn() - t0
             t0 = now_fn()
             arrived = self.farm_goto_spot(spot)
@@ -1343,21 +1364,21 @@ class KiboFarmMixin:
                     wild_failures = 0
                     self.kibo_caught_add(spot.target)
                     # A camp of several kibo: stay for the next one, the visit after the last finds it empty
-                    state.ready[spot.key] = now_ts
+                    state.wait_kibo(spot, now_ts)
                     state.cleared[spot.key] = now_ts
                 elif res == 'none':
                     if spot.key in state.cleared and now_ts - state.cleared[spot.key] < spot.reborn_seconds:
                         # Emptied by the farm itself: back when it respawns
-                        state.ready[spot.key] = state.cleared.pop(spot.key) + spot.reborn_seconds
+                        state.wait_respawn(spot, state.cleared.pop(spot.key) + spot.reborn_seconds)
                     else:
                         # Emptied by someone else at an unknown time, or not up today
                         state.cleared.pop(spot.key, None)
-                        state.ready[spot.key] = now_ts + (spot.reborn_seconds / 2 if spot.kind == 'fight'
-                                                          else spot.reborn_seconds)
+                        state.wait_respawn(spot, now_ts + (spot.reborn_seconds / 2 if spot.kind == 'fight'
+                                                           else spot.reborn_seconds))
                         wild_failures += 1
                 elif res == 'missed':
                     # A kibo is there and got away from the throws: again soon
-                    state.ready[spot.key] = now_ts + MISSED_RETRY_SECONDS
+                    state.wait_kibo(spot, now_ts + MISSED_RETRY_SECONDS)
                 elif res == 'no_card':
                     self.kibo_no_card = True
                     break
@@ -1369,7 +1390,7 @@ class KiboFarmMixin:
                     logger.warning('奇波小屋已满，停止星结（不会自动放生）')
                     break
                 else:
-                    state.ready[spot.key] = now_ts + MISSED_RETRY_SECONDS
+                    state.wait_kibo(spot, now_ts + MISSED_RETRY_SECONDS)
                 if wild_failures >= self.FAILURES_IN_ROW:
                     logger.warning('Too many empty spots in a row, wild spots left out')
                     for s in spots_list:
