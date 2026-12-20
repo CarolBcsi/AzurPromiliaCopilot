@@ -11,9 +11,11 @@ part of this chore.
 import math
 import re
 import time
+from sqlite3 import Error as SQLiteError
 
 import msgspec
 from alasio.base.timer import Timer
+from alasio.ext.file.filelock import FilelockTimeout, SQLiteFileLock
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
@@ -81,6 +83,8 @@ class SeedPurchase(msgspec.Struct):
     packs: int
     cost: int
     started: float
+    day: str = ''
+    held_on: str = ''
 
 
 class SeedShopRecord(msgspec.Struct):
@@ -88,6 +92,15 @@ class SeedShopRecord(msgspec.Struct):
     spent: int
     pending: SeedPurchase | None = None
     exhausted: list[int] = msgspec.field(default_factory=list)
+    holds: list[SeedPurchase] = msgspec.field(default_factory=list)
+
+    @property
+    def held_cost(self):
+        return sum(order.cost for order in self.holds)
+
+    @property
+    def budget_used(self):
+        return self.spent + self.held_cost
 
 
 def pack_named(text, goods):
@@ -187,15 +200,15 @@ def seeds_wanted(plan_with_shop, stock, reserve):
     return out
 
 
-def stock_with_shop(stock, reserve, level=999):
+def stock_with_shop(stock, reserve, level=999, unavailable=()):
     """
     Returns:
-        dict[HomeSeed, int]: The stock plus the daily packs of the shop, the plain star the shop sells
+        dict[HomeSeed, int]: The stock plus the available daily packs, at the plain star the shop sells
     """
     out = dict(stock)
     for goods in seed_packs(level).values():
         seed = shop_seed(goods)
-        if seed is not None:
+        if seed is not None and goods.id not in unavailable:
             out[seed] = max(out.get(seed, 0), reserve) + goods.limit * goods.item[2]
     return out
 
@@ -209,8 +222,9 @@ class HomeSeedShop(HomeScene):
     def seed_shop_record(self):
         # The dashboard includes purchases from versions before receipt accounting.
         dashboard = self.config.HomeSeedSpend
-        dashboard.update()
         day = self.seed_shop_day()
+        spent = 0 if dashboard.is_expired() else dashboard.Value
+        pending, holds = None, []
         file = ConfigFile(self.config, 'seed_shop')
         if file.exists():
             try:
@@ -218,31 +232,64 @@ class HomeSeedShop(HomeScene):
             except msgspec.ValidationError as error:
                 logger.error(f'Cannot read seed purchase record: {error}')
                 return None
-            if record.spent < 0:
-                logger.error('Seed purchase record has negative spending')
+            if record.spent < 0 or any(order.cost <= 0 for order in record.holds):
+                logger.error('Invalid spending in seed purchase record')
                 return None
+            if record.pending is not None and not record.pending.day:
+                record.pending.day = record.day
             if record.day == day:
-                record.spent = max(record.spent, dashboard.Value)
+                record.spent = max(record.spent, spent)
                 return record
-        return SeedShopRecord(day, dashboard.Value)
+            pending, holds = record.pending, record.holds
+        if self.config.HomeFarm.SeedShopDay == day:
+            # The old marker could follow a lost confirmation without recording the charge.
+            logger.warning('Legacy seed spending is uncertain for this budget day, wait for the next reset')
+            return None
+        return SeedShopRecord(day, spent, pending=pending, holds=holds)
 
-    def seed_shop_save(self, record, spent, pending, exhausted_goods=None):
-        # Persist the receipt and its spending together. A restart sees either the intent or the applied debit.
-        exhausted = record.exhausted
-        if exhausted_goods is not None and exhausted_goods not in exhausted:
-            exhausted = [*exhausted, exhausted_goods]
-        updated = SeedShopRecord(record.day, spent, pending, exhausted)
+    def seed_shop_snapshot(self):
+        """Repair the dashboard under the same lock before taking a stock snapshot, even without a trip."""
+        lock = self.seed_shop_acquire()
+        if lock is None:
+            return None
+        try:
+            record = self.seed_shop_record()
+            if record is not None:
+                self.seed_shop_sync_spend(record)
+            return record
+        finally:
+            lock.release()
+
+    def seed_shop_save(self, record, **changes):
+        if record.day != self.seed_shop_day():
+            logger.info('Seed shop budget day changed, keep the last saved receipt')
+            return False
+        # Write the receipt and spending in the same atomic replacement.
+        updated = msgspec.structs.replace(record, **changes)
         try:
             ConfigFile(self.config, 'seed_shop').save(msgspec.to_builtins(updated))
         except OSError as error:
             logger.error(f'Cannot save seed purchase record: {error}')
             return False
-        record.spent = spent
-        record.pending = pending
-        record.exhausted = exhausted
-        if pending is None and record.day == self.seed_shop_day():
-            self.config.HomeSeedSpend.set(spent)
+        record.spent = updated.spent
+        record.pending = updated.pending
+        record.exhausted = updated.exhausted
+        record.holds = updated.holds
+        self.seed_shop_sync_spend(record)
         return True
+
+    def seed_shop_sync_spend(self, record):
+        dashboard = self.config.HomeSeedSpend
+        if record.spent == dashboard.Value and not dashboard.is_expired():
+            return
+        server = self.config.servertime
+        recorded_at = server.now()
+        reset = server.get_last_update(dashboard.ServerUpdate)
+        if recorded_at >= reset and record.day == reset.astimezone(server.tz).date().isoformat():
+            # Keep the timestamp tied to this budget day even if the write crosses the next reset.
+            with self.config.batch_set():
+                dashboard.Value = record.spent
+                dashboard.Time = recorded_at
 
     def seed_shop_open(self):
         """
@@ -448,6 +495,26 @@ class HomeSeedShop(HomeScene):
         logger.warning(f'Daily seed limit unreadable for {goods.cn}')
         return None
 
+    def seed_shop_pack_limit(self, goods):
+        card = self.seed_shop_find(goods)
+        return self.seed_shop_select_limit(goods, card) if card is not None else None
+
+    def seed_shop_refresh_holds(self, record):
+        holds = []
+        for order in record.holds:
+            if order.held_on != record.day and time.time() - order.started >= SEED_PURCHASE_TIMEOUT:
+                goods = HomeShopGoods.find_or_none(order.goods)
+                left = self.seed_shop_pack_limit(goods) if goods is not None else None
+                if record.day != self.seed_shop_day():
+                    return False
+                if goods is not None and left == goods.limit:
+                    logger.info(f'New daily quota verified for {goods.cn}, release its budget hold')
+                    continue
+                if left is not None:
+                    order = msgspec.structs.replace(order, held_on=record.day)
+            holds.append(order)
+        return holds == record.holds or self.seed_shop_save(record, holds=holds)
+
     def seed_shop_reconcile(self, record):
         purchase = record.pending
         if purchase is None:
@@ -456,19 +523,28 @@ class HomeSeedShop(HomeScene):
         if goods is None or not 0 < purchase.packs <= purchase.left <= goods.limit or purchase.cost <= 0:
             logger.error('Invalid pending seed purchase record')
             return False
-        card = self.seed_shop_find(goods)
-        left = self.seed_shop_select_limit(goods, card) if card is not None else None
-        if left == purchase.left - purchase.packs:
-            logger.info(f'Verified pending seed purchase of {goods.cn}')
-            exhausted = goods.id if left == 0 else None
-            return self.seed_shop_save(record, record.spent + purchase.cost, None, exhausted_goods=exhausted)
-        if left == purchase.left and time.time() - purchase.started >= SEED_PURCHASE_TIMEOUT:
-            logger.info(f'Seed shop still has all {left} packs of {goods.cn}, purchase was not applied')
-            return self.seed_shop_save(record, record.spent, None)
-        logger.warning(f'Seed purchase of {goods.cn} still awaits confirmation')
-        return False
+        left = self.seed_shop_pack_limit(goods)
+        if record.day != self.seed_shop_day():
+            return False
 
-    def seed_shop_buy(self, goods, packs, reserve, budget=None, record=None):
+        same_day = purchase.day == record.day
+        if same_day and left == purchase.left - purchase.packs:
+            logger.info(f'Verified pending seed purchase of {goods.cn}')
+            exhausted = record.exhausted + [goods.id] if left == 0 else record.exhausted
+            return self.seed_shop_save(record, spent=record.spent + purchase.cost, pending=None, exhausted=exhausted)
+
+        if time.time() - purchase.started < SEED_PURCHASE_TIMEOUT:
+            logger.warning(f'Seed purchase of {goods.cn} still awaits confirmation')
+            return False
+        if not same_day and left == goods.limit:
+            logger.info(f'Full quota verified for {goods.cn} in the new budget day')
+            return self.seed_shop_save(record, pending=None)
+        # Even an unchanged quota cannot rule out a late acknowledgement. Reserve this pack's full cost.
+        order = msgspec.structs.replace(purchase, held_on=record.day)
+        logger.warning(f'Seed purchase of {goods.cn} is uncertain at quota {left}, hold {purchase.cost} coins')
+        return self.seed_shop_save(record, pending=None, holds=[*record.holds, order])
+
+    def seed_shop_buy(self, goods, packs, reserve, budget, record):
         """
         Buy the verified packs, within the live balance, pack limit and daily budget.
 
@@ -479,131 +555,154 @@ class HomeSeedShop(HomeScene):
             in: SEED_SHOP_CHECK
             out: SEED_SHOP_CHECK
         """
-        card = self.seed_shop_find(goods)
-        if card is None:
-            logger.warning(f'No {goods.cn} in the shop')
+        left = self.seed_shop_pack_limit(goods)
+        if left is None:
             return packs, 0
-        left = None
-        if budget is None:
-            self.device.click(card)
-            self.interval_reset(card, interval=2)
-            packs = expected = self.seed_shop_left(goods, packs)
-        else:
-            left = self.seed_shop_select_limit(goods, card)
-            if left is None:
-                return packs, 0
-            expected = min(packs, left)
-            if expected <= 0:
-                if not self.seed_shop_save(record, record.spent, None, exhausted_goods=goods.id):
-                    return None
-                return 0, 0
-            balance, _ = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
-            affordable = min(budget, balance - reserve)
-            packs = min(expected, affordable // goods.cost[2])
+        expected = min(packs, left)
+        if left == 0:
+            if not self.seed_shop_save(record, exhausted=[*record.exhausted, goods.id]):
+                return None
+            return 0, 0
+        balance, _ = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+        affordable = min(budget, balance - reserve - record.held_cost)
+        packs = min(expected, affordable // goods.cost[2])
         if packs <= 0:
             return expected, 0
+
         read = self.seed_shop_settle(goods, packs)
         if read is None:
             return expected, 0
-        _, _, cost, coins = read
-        exact = True
-        if budget is not None:
-            if cost > budget:
-                return expected, 0
-            # A lower bound keeps the reserve safe when the balance is shown in 万.
-            coins, exact = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+        _, _, cost, _ = read
         if not self.appear(SHOP_COIN):
             logger.error(f'Bug: {goods.cn} does not show the 闪亮的硬币 icon, buy nothing')
             self.bug_capture('seed_pack_coin')
             return expected, 0
-        if coins <= 0 or coins - cost < reserve:
-            logger.info(f'Coins {coins} - {cost} would go below the reserve {reserve}')
+        if cost > budget:
             return expected, 0
-        logger.info(f'Buy {packs} x {goods.cn} for {cost} 闪亮的硬币')
+
         timeout = Timer(SEED_PURCHASE_TIMEOUT, count=20).start()
         clicked = False
+        coins, exact = 0, False
         for _ in self.loop(skip_first=False):
             if timeout.reached():
-                logger.error(f'Bug: the purchase of {goods.cn} did not finish')
-                self.bug_capture('seed_pack_buy')
                 break
-            if self.handle_reward():
+            if self.handle_reward() or not self.appear(SEED_SHOP_CHECK):
                 continue
-            if self.appear(SEED_SHOP_CHECK):
-                if budget is None:
-                    after = OCR_SHOP_COINS.ocr_single_line(self.device.image)
-                    confirmed = 0 < after < coins
-                else:
-                    after, after_exact = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
-                    confirmed = clicked and ((exact and after_exact and after == coins - cost)
-                                             or self.seed_shop_daily_limit(goods) == left - packs)
-                if confirmed:
-                    paid = coins - after if budget is None else cost
-                    if budget is not None:
-                        exhausted = goods.id if left == packs else None
-                        if not self.seed_shop_save(record, record.spent + paid, None, exhausted_goods=exhausted):
-                            return None
-                    logger.info(f'Seed purchase confirmed: {packs} x {goods.cn}, spent {paid} coins')
+            if clicked:
+                if record.day != self.seed_shop_day():
+                    break
+                after, after_exact = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+                balance_matches = not record.holds and exact and after_exact and after == coins - cost
+                if balance_matches or self.seed_shop_daily_limit(goods) == left - packs:
+                    exhausted = record.exhausted + [goods.id] if left == packs else record.exhausted
+                    if not self.seed_shop_save(
+                            record, spent=record.spent + cost, pending=None, exhausted=exhausted):
+                        return None
+                    logger.info(f'Seed purchase confirmed: {packs} x {goods.cn}, spent {cost} coins')
                     for _ in self.loop(skip_first=False, timeout=3):
                         if self.handle_reward():
                             break
-                    return expected, paid
-                if not clicked and self.appear(SHOP_BUY, interval=3):
-                    if budget is not None:
-                        server = self.config.servertime
-                        update = self.config.HomeSeedSpend.ServerUpdate
-                        until_reset = (server.get_next_update(update) - server.now()).total_seconds()
-                        if record.day != self.seed_shop_day() or until_reset <= SEED_PURCHASE_TIMEOUT:
-                            return None
-                        if cost > self.config.HomeFarm.DailySpend - record.spent:
-                            return expected, 0
-                        if self.seed_shop_daily_limit(goods) != left:
-                            return expected, 0
-                        purchase = SeedPurchase(goods.id, left, packs, cost, time.time())
-                        if not self.seed_shop_save(record, record.spent, purchase):
-                            return None
-                    self.device.click(SHOP_BUY)
-                    clicked = True
-        if clicked and budget is not None:
+                    return expected, cost
+            elif self.appear(SHOP_BUY, interval=3):
+                server = self.config.servertime
+                update = self.config.HomeSeedSpend.ServerUpdate
+                until_reset = (server.get_next_update(update) - server.now()).total_seconds()
+                if record.day != self.seed_shop_day() or until_reset <= SEED_PURCHASE_TIMEOUT:
+                    return None
+                conf = self.config.HomeFarm
+                if cost > conf.DailySpend - record.budget_used:
+                    return expected, 0
+                if self.seed_shop_daily_limit(goods) != left:
+                    return expected, 0
+                coins, exact = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+                coin_floor = max(reserve, conf.CoinReserve) + record.held_cost
+                if coins <= 0 or coins - cost < coin_floor:
+                    logger.info(f'Coins {coins} - {cost} would go below the reserve {coin_floor}')
+                    return expected, 0
+                purchase = SeedPurchase(goods.id, left, packs, cost, time.time(), day=record.day)
+                if not self.seed_shop_save(record, pending=purchase):
+                    return None
+                if record.day != self.seed_shop_day():
+                    return None
+                logger.info(f'Buy {packs} x {goods.cn} for {cost} 闪亮的硬币')
+                self.device.click(SHOP_BUY)
+                clicked = True
+        if clicked:
             logger.warning(f'Unconfirmed seed purchase: {goods.cn}, {packs} packs, expected cost {cost}')
+            self.bug_capture('seed_pack_buy')
             return None
         return expected, 0
 
-    def seed_shop_trip(self, purchases, reserve, budget=None):
+    def seed_shop_acquire(self):
+        lock = SQLiteFileLock(ConfigFile(self.config, 'seed_shop').file + '.lock', timeout=0)
+        try:
+            if not lock.is_locked:
+                return lock.acquire()
+        except FilelockTimeout:
+            pass
+        except (OSError, SQLiteError) as error:
+            logger.error(f'Cannot lock seed purchases: {error}')
+            return None
+        logger.info('Seed shop is already running for this config')
+        return None
+
+    def seed_shop_trip(self, purchases, reserve, budget=None, *, expected_record=None):
         """
-        Visit the shop and reconcile any previous receipt before buying again.
+        Serialize purchase and reconciliation for this configuration across worker processes.
 
         Returns:
-            int | tuple[int, bool]: Coins spent and, with a budget, whether all packs were bought or sold out.
+            int | None | tuple[int, bool]: Coins spent, None if the ordinary trip was skipped, or spending and
+            whether all packs were bought or sold out if a budget was passed.
 
         Pages:
             in: Any
-            out: page_main in the open world
+            out: page_main in the open world if the trip took place
         """
+        lock = self.seed_shop_acquire()
+        if lock is None:
+            return None if budget is None else (0, False)
+        try:
+            return self.seed_shop_locked_trip(purchases, reserve, budget, expected_record)
+        finally:
+            lock.release()
+
+    def seed_shop_locked_trip(self, purchases, reserve, budget, expected_record):
         record = self.seed_shop_record()
         if record is None:
-            return 0 if budget is None else (0, False)
+            return None if budget is None else (0, False)
+        if expected_record is not None and record != expected_record:
+            logger.info('Seed purchases changed after the warehouse snapshot, skip its plan')
+            return None if budget is None else (0, False)
+        self.seed_shop_sync_spend(record)
         logger.hr('Seed shop', level=1)
         spent = 0
         results = []
-        had_pending = record.pending is not None
+        pending = record.pending
         self.scene_enter()
         if self.seed_shop_open():
-            # The ordinary farm planned from the old balance. If it recovered a receipt, plan again next visit.
-            if self.seed_shop_reconcile(record) and (budget is not None or not had_pending):
+            if (record.day == self.seed_shop_day() and self.seed_shop_reconcile(record)
+                    and self.seed_shop_refresh_holds(record)):
+                unavailable = {order.goods for order in record.holds}
+                if expected_record is not None and pending is not None and record.spent > expected_record.spent:
+                    # The warehouse stock may predate the recovered purchase of this pack.
+                    unavailable.add(pending.goods)
                 for goods, packs in purchases:
-                    remaining = None
+                    if goods.id in record.exhausted:
+                        results.append((goods.cn, 0, 0))
+                        continue
+                    if goods.id in unavailable:
+                        continue
+                    remaining = self.config.HomeFarm.DailySpend - record.budget_used
                     if budget is not None:
-                        if goods.id in record.exhausted:
-                            results.append((goods.cn, 0, 0))
-                            continue
-                        remaining = min(budget - spent, self.config.HomeFarm.DailySpend - record.spent)
-                    result = self.seed_shop_buy(goods, packs, reserve, budget=remaining, record=record)
+                        remaining = min(remaining, budget - spent)
+                    if remaining < goods.cost[2]:
+                        continue
+                    result = self.seed_shop_buy(goods, packs, reserve, remaining, record)
                     if result is None:
                         break
                     planned, cost = result
                     spent += cost
-                    bought = (planned if cost else 0) if remaining is None else cost // goods.cost[2]
+                    bought = cost // goods.cost[2]
                     results.append((goods.cn, planned, bought))
             self.seed_shop_close()
         self.scene_leave()
