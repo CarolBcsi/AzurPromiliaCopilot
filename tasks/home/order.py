@@ -330,12 +330,21 @@ class HomeOrder(HomeUI):
                                                  for x, y in eligible)]
         return buttons
 
+    def order_count(self):
+        """
+        Returns:
+            int: Orders on the board, 订单上限 N/15, 0 if unread
+        """
+        current, _, total = OCR_ORDER_COUNT.ocr_single_line(self.device.image)
+        return current if total > 0 else 0
+
     def order_submit_one(self, button):
         """
         Submit the order of a 提交订单 button and wait until it is gone.
+        A submitted order leaves the board (订单上限 N/15 one less) and pays its coins, either tells it.
 
         Returns:
-            bool: If the coins of the board went up, False for a button that was fading out with its card
+            bool: If the order left the board, False for a button that was fading out with its card
 
         Pages:
             in: page_home_order
@@ -343,6 +352,7 @@ class HomeOrder(HomeUI):
         """
         logger.info(f'Submit order at {button.area}')
         coin = self.get_order_coin(record=False)
+        count = self.order_count()
         self.device.click(button)
         timeout = Timer(5, count=10).start()
         changed = False
@@ -354,9 +364,13 @@ class HomeOrder(HomeUI):
                 continue
             if not changed:
                 new = self.get_order_coin(record=False)
-                if new != coin and new > 0:
+                if new > coin > 0:
                     logger.info(f'Home coin {coin} -> {new}')
                     self.config.HomeCoin.set(new)
+                    changed = True
+                now = self.order_count()
+                if 0 < now < count:
+                    logger.info(f'Orders on the board {count} -> {now}')
                     changed = True
             # the card fades out after the coins change
             if changed and not self.is_order_submit_at(button):

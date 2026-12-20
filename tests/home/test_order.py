@@ -1,8 +1,11 @@
 from alasio.testing.screenshot import image
 
 from assets.home.order.asset import ORDER_SUBMIT
+from module.base.button import ClickButton
+from module.config.config import Config
 from tasks.home.home import Home
 from tasks.home.ocr import NeedCounter
+from tests.sim import SimDevice
 
 
 def cards(main):
@@ -134,3 +137,55 @@ class TestOrderCardsJP:
             set_game_lang('cn')
         assert [(card[2].cn, card[3], card[4]) for card in cards] == [('闪锡海量收购', 167, 167)]
         assert submits == 4
+
+
+class SimBoard(SimDevice):
+    """A board of `count` orders, the first card goes away a few frames after its submit is clicked"""
+
+    def __init__(self, clock, count=9, fade=3):
+        self.count = count
+        self.fade = fade
+        self.clicked = None
+        super().__init__(clock)
+
+    def on_click(self, button):
+        self.clicked = 0
+
+    def click_record_clear(self):
+        pass
+
+    def screenshot(self):
+        if self.clicked is not None:
+            self.clicked += 1
+            if self.clicked == self.fade:
+                self.count -= 1
+        return super().screenshot()
+
+
+class BoardHome(Home):
+    # the coins of the board read as 1 (live 2026-12-18 to 12-21), the count still reads
+    def get_order_coin(self, record=True):
+        return 1
+
+    def order_count(self):
+        return self.device.count
+
+    def on_page(self, page):
+        return True
+
+    def is_order_submit_at(self, button):
+        return self.device.clicked is None or self.device.clicked < self.device.fade
+
+
+class TestOrderSubmit:
+    def test_count_confirms(self, clock):
+        device = SimBoard(clock)
+        main = BoardHome(Config('template'), device=device)
+        assert main.order_submit_one(ClickButton((1108, 569, 1170, 589), name='SUBMIT'))
+        assert device.count == 8
+
+    def test_nothing_left(self, clock):
+        # a button fading out with its card: the board keeps its count, no order counted
+        device = SimBoard(clock, fade=999)
+        main = BoardHome(Config('template'), device=device)
+        assert not main.order_submit_one(ClickButton((1108, 569, 1170, 589), name='SUBMIT'))
