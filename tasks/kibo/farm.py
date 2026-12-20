@@ -1026,7 +1026,7 @@ class KiboFarmMixin:
         from tasks.combat.field import FIGHT_LOCKON
         from tasks.kibo.catch import wild_fly_sweep
         from tasks.kibo.kibo import KIBO_FAR_Y
-        from tasks.kibo.plate import kibo_plates
+        from tasks.kibo.plate import has_label, kibo_plates
         from tasks.kibo.shiny import is_shiny_name, plate_name
 
         self.kibo_follower_away()
@@ -1051,13 +1051,16 @@ class KiboFarmMixin:
             plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
             flying = spot.species is not None and spot.species.id in FLYING_SPECIES
             if flying:
-                # Standing at the spot already: face it, star-link aims at its plate from here
+                # Standing at the spot already: face it, star-link aims at its plate from here. The card it has is
+                # thrown: stepping up to a stronger one lets go of the lock, a hovering kibo is gone by the next aim
+                # (live 12-20: 小浮蝶 locked at 29 %, cancelled for a better card, not found again)
                 extra['sweep'] = wild_fly_sweep
+                extra['step_up'] = False
             far = plate_y < KIBO_FAR_Y and not flying
             steps = self.kibo_approach(bearing, far=far, plate_y=plate_y)
             if self.kibo_sighted is not None:
                 self.kibo_sighted['runs'] = steps
-            if flying and not kibo_plates(self.device.screenshot()):
+            if flying and not [p for p in kibo_plates(self.device.screenshot()) if has_label(self.device.image, p)]:
                 # It flew on while the character turned: once more where it is now
                 bearing = self.kibo_look()
                 if bearing is None:

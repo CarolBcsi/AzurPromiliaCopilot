@@ -345,7 +345,8 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             elif k:
                 self.joystick.camera_turn(360 / KIBO_LOOKS)
             self.device.screenshot()
-            plates = kibo_plates(self.device.image)
+            # Without the 「Lv.N」 box a match is a leaf edge or a glow (live 12-20: 0.74 on a dark leaf at a camp)
+            plates = [p for p in kibo_plates(self.device.image) if has_label(self.device.image, p)]
             if not plates:
                 continue
             camera = self.minimap.update(self.device.image).camera
