@@ -40,6 +40,9 @@ UI_AREAS = (
     (975, 10, 1192, 62),
     (1196, 8, 1280, 68),
     (1180, 296, 1280, 545),
+    # The notice card 「珍迹奇波 在新芽山谷周边出没」 left of the buttons: its round kibo icon read as a 珍迹 marker
+    # (live 12-20, a census row at the card's place)
+    (970, 455, 1180, 532),
     (1050, 540, 1280, 720),
     (880, 672, 1050, 720),
     (52, 506, 145, 695),
