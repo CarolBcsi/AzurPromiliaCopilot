@@ -6,7 +6,8 @@ from assets.home.food.asset import FOOD_STAR
 from module.ocr.ocr import Digit
 from tasks.home.farm import (
     OCR_SEED_LAST, SEED_CARD_PLUS, SEED_CARD_QUANTITY, SEED_STAR_BAND, seed_icons, seed_item, seed_options)
-from tasks.home.feed import FOOD_STAR_BAND, OCR_FOOD_LAST, food_icons, food_options, food_stars
+from tasks.home.feed import (
+    FOOD_STAR_BAND, OCR_FOOD_LAST, food_icons, food_options, food_stars, satiety_boosts, satiety_fits)
 from tasks.home.home import Home
 from tasks.home.keywords import HomeFood, HomeSeed
 from tasks.item.keywords import Item
@@ -57,6 +58,24 @@ class TestOptions:
             star = stars.get(food.id, 0)
             twins = [f for f in same if f.pet_satiety == food.pet_satiety and stars.get(f.id, 0) == star]
             assert twins == [food]
+
+    def test_satiety_boost(self):
+        # 高能量饮食法 raises the labels by 10% (live 2026-12-20: 普通小份波波饼 shows +55 for 50)
+        assert 1000 in satiety_boosts()
+        assert satiety_fits(BISCUIT.pet_satiety, 50)
+        assert satiety_fits(BISCUIT.pet_satiety, 55)
+        assert satiety_fits(BISCUIT_2.pet_satiety, 82) and satiety_fits(BISCUIT_2.pet_satiety, 83)
+        assert not satiety_fits(BISCUIT.pet_satiety, 75)
+        assert not satiety_fits(BISCUIT.pet_satiety, 0)
+        # raised or not, a label still tells every food apart from the foods of its picture with the stars
+        foods = food_options()
+        stars = food_stars()
+        for food in foods:
+            same = [f for f in foods if Item.find(f.id).icon == Item.find(food.id).icon
+                    and stars.get(f.id, 0) == stars.get(food.id, 0)]
+            for boost in satiety_boosts():
+                raised = food.pet_satiety * (10000 + boost) // 10000
+                assert [f for f in same if satiety_fits(f.pet_satiety, raised)] == [food], (food.cn, raised)
 
 
 class TestSeed:
