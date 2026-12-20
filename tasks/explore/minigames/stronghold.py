@@ -1086,7 +1086,8 @@ def _clear_stronghold(ui, spec):
     # own two-level lookout and a longer first fight.
     # PL20094 12-19 23:12:59: the three-bout bound ended the visit at 0/2 while the hovering bird was still in the
     # fight; the shelf sites' bound came with the old shelf watch, their bouts are the plain fight now
-    bounded = (check_edge and spec.id not in (20093, 20094)) or ridge or (
+    # PL11021 12-20 13:46:29: the bound's local review ended the visit; its bouts are the plain fight now too
+    bounded = (check_edge and spec.id not in (20093, 20094)) or (ridge and spec.id != 11021) or (
         game_lang() == 'cn' and spec.id in (11017, 20090, 20092, 20322))
     high = -1
     bouts = 0
@@ -1225,7 +1226,8 @@ def _clear_stronghold(ui, spec):
         lost = 0
         if math.dist(fix.position, spec.pos[:2]) > spec.range:
             return FAILED
-        if rechecked and math.dist(fix.position, watching[0][:2]) > 12.:
+        # PL11017 12-20 13:44:51: back at the nest after an out-of-reach spawn, 12 m from the rechecked guard
+        if rechecked and math.dist(fix.position, watching[0][:2]) > 12. and spec.id not in REACH:
             return FAILED
         if lookout and math.dist(fix.position, (315., -115.)) > 2.:
             return FAILED
