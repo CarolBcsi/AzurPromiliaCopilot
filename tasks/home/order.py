@@ -40,6 +40,13 @@ GUIDE_ORDER_UPGRADES = (29, 44)  # One level before the higher reward bracket op
 GUIDE_EMPTY_BOARD_PLACES = 4  # One daily refresh adds four orders.
 
 
+class OrderTitleOcr(Ocr):
+    # 镜铁工艺特级委托 read as 竞铁 (live 2026-12-21), as close to 空铁工艺特级委托 as to its own title
+    OCR_REPLACE = {'cn': [
+        (r'竞铁', '镜铁'),
+    ]}
+
+
 def guide_costly_order(order):
     refs = {need[:2] for need in order.needs}
     return (order.level == 2 and bool(refs & {('common_item', 303007), ('common_item', 353005)})) or (
@@ -84,6 +91,34 @@ def parse_order_reward(text, expected=()):
         if digits.startswith(str(r)):
             return r
     return val
+
+
+def split_counters(text, slot_needs):
+    """
+    Counters that OCR read as one text, "8/2511/83" for 8/25 and 11/83: each part between two slashes is the need of
+    one counter followed by the owned amount of the next one, the need is one of the known ones of its slot.
+
+    Args:
+        text (str):
+        slot_needs (list[list[int]]): Needed amounts each counter may show, in order
+
+    Returns:
+        list[str]: The counters, ["8/25", "11/83"]; [text] if it is not cut into known needs
+    """
+    parts = re.sub(r'\s', '', text).split('/')
+    if len(parts) < 3 or not all(p.isdigit() for p in parts):
+        return [text]
+    out = []
+    have = parts[0]
+    for idx, part in enumerate(parts[1:-1]):
+        needs = slot_needs[idx] if idx < len(slot_needs) else ()
+        cut = [str(n) for n in needs if part.startswith(str(n)) and len(part) > len(str(n))]
+        if len(cut) != 1:
+            return [text]
+        out.append(f'{have}/{cut[0]}')
+        have = part[len(cut[0]):]
+    out.append(f'{have}/{parts[-1]}')
+    return out
 
 
 def disambiguate_order(candidates, need_counts=None, reward=0, level=0, player_level=0):
@@ -161,12 +196,11 @@ class HomeOrder(HomeUI):
             for idx in range(max_needs)
         ]
         all_need_vals = sorted({n[2] for o in candidates for n in o.needs})
+        texts = [part for hit in hits for part in split_counters(hit.ocr_text, slot_needs)]
         parsed = []
-        for idx, hit in enumerate(hits):
+        for idx, text in enumerate(texts):
             expected = slot_needs[idx] if idx < len(slot_needs) else all_need_vals
-            have, _, need = NeedCounter((0, 0, 10, 10), needs=expected, name='OCR_ORDER_COUNTER').format_result(
-                hit.ocr_text
-            )
+            have, _, need = NeedCounter((0, 0, 10, 10), needs=expected, name='OCR_ORDER_COUNTER').format_result(text)
             if need in expected:
                 parsed.append((have, need))
         return parsed
@@ -185,7 +219,7 @@ class HomeOrder(HomeUI):
             x, y = label.area[:2]
             if y - 38 < ORDER_VIEW[1] or y + 84 > ORDER_VIEW[3]:
                 continue
-            title = Ocr((x - 40, y - 38, x + 95, y - 14), name='OCR_ORDER_TITLE').ocr_single_line(image)
+            title = OrderTitleOcr((x - 40, y - 38, x + 95, y - 14), name='OCR_ORDER_TITLE').ocr_single_line(image)
             candidates = order_candidates(title)
             if not candidates:
                 logger.warning(f'Unknown order card at {(x, y)}: {title}')

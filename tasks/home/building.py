@@ -596,19 +596,30 @@ class HomeBuildingList(HomeUI):
         """
         layout = self.building_layout()
 
-        def find():
-            found, _ = self.building_view_scan(targets=[building], layout=layout)
+        def find(ocr_fallback):
+            found, _ = self.building_view_scan(targets=[building], layout=layout, ocr_fallback=ocr_fallback)
             return found[0][1] if found else None
 
-        # step down a drag at a time: the list hitches on a drag now and then (a drag that does not move it while the
-        # list is long, live 2026-12-17: 工作室 at NO.25, the last tile, was missed by a scan that stopped there)
-        tile = find()
-        for _ in range(20):
-            if tile is not None:
-                break
-            if not any(self.building_scroll(down=True) for _ in range(3)):
-                break
-            tile = find()
+        def sweep(ocr_fallback):
+            # step down a drag at a time: the list hitches on a drag now and then (a drag that does not move it
+            # while the list is long, live 2026-12-17: 工作室 at NO.25, the last tile, was missed by a scan that
+            # stopped there)
+            tile = find(ocr_fallback)
+            for _ in range(20):
+                if tile is not None:
+                    break
+                if not any(self.building_scroll(down=True) for _ in range(3)):
+                    break
+                tile = find(ocr_fallback)
+            return tile
+
+        tile = sweep(False)
+        if tile is None and not layout.slots_of(building.id):
+            # a sprite that scores under the threshold (锻造铺 0.62 against 0.65 since the 12-17 update, live
+            # 2026-12-21) is read by its name; the slot it is found at makes the next scans read names at once
+            logger.info(f'No sprite of {building.cn}, read the names of the list')
+            self.building_list_enter()
+            tile = sweep(True)
         layout.save()
         if tile is None:
             logger.info(f'No tile of {building.cn} in the building list')

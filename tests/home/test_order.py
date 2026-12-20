@@ -189,3 +189,27 @@ class TestOrderSubmit:
         device = SimBoard(clock, fade=999)
         main = BoardHome(Config('template'), device=device)
         assert not main.order_submit_one(ClickButton((1108, 569, 1170, 589), name='SUBMIT'))
+
+
+class TestOrderBoard1221:
+    # live 2026-12-21: 镜铁 read as 竞铁 matched 空铁工艺特级委托, the two counters of 烟花工坊大采购 read as one text
+    @image('home/order_board_1221.webp')
+    def test_top(self, main: Home):
+        assert [(x, o.cn, h, n) for x, y, o, h, n in main.order_cards()] == [
+            (502, '烟花工坊大采购', (8, 11), (25, 83)), (704, '镜铁工艺特级委托', 1, 60),
+            (905, '烟花工坊大采购', (8, 11), (25, 83)), (1107, '镜铁工艺特级委托', 1, 60)]
+        assert main.order_count() == 9
+        assert main.get_order_coin(record=False) == 904482
+
+    @image('home/order_board_1221_drag.webp')
+    def test_second_row(self, main: Home):
+        assert [o.cn for x, y, o, h, n in main.order_cards()] == [
+            '云棉布海量供应', '镜铁工艺特级委托', '石矿特级委托', '硬木板海量供应']
+
+
+def test_split_counters():
+    from tasks.home.order import split_counters
+    assert split_counters('8/2511/83', [[20, 25], [67, 83]]) == ['8/25', '11/83']
+    assert split_counters('8/25', [[20, 25]]) == ['8/25']
+    # a part that is no known need is left alone
+    assert split_counters('8/3011/83', [[20, 25], [67, 83]]) == ['8/3011/83']

@@ -141,6 +141,16 @@ class TestFood:
         assert food == APPLE
         assert abs(center(button)[0] - 629) < 6
 
+    @image('home/food_boosted_1221.webp')
+    def test_food_boosted(self, main: Home):
+        # 高能量饮食法 learnt: 普通小份波波饼 shows +55 for 50 (live 2026-12-21, the table was empty 12-19..21)
+        stacks = main.food_stacks(food_icon(BISCUIT))
+        assert [food for _, food in stacks] == [BISCUIT]
+        assert main.get_stack_satiety(stacks[0][0]) == 55
+        food, _ = main.find_food([BISCUIT])
+        assert food == BISCUIT
+        assert main.get_food_satiety() == (22893, 30700)
+
     @image('home/food_fed.webp')
     def test_food_fed(self, main: Home):
         assert main.find_food([BISCUIT]) is None
