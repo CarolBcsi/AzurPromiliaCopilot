@@ -175,6 +175,8 @@ def log_marker_tick(ui, spec, when, *, back=False):
             if ui._mg_move_to(spec.plane, out, threshold=2.5, allow_fly=False, timeout=12.):
                 value = read()
             if back:
-                ui._mg_move_to(spec.plane, (*here, None), threshold=1.5, allow_fly=False, timeout=12.)
+                # Live 12-19 20:48:27 12040: back within 1.5 m left the player 1.2 m off the stop and the precise
+                # Guagua approach (0.4 m) refused. Walk back onto the spot the tick was taken from.
+                ui._mg_move_to(spec.plane, (*here, None), threshold=.35, allow_fly=False, speed='walk', timeout=15.)
     logger.info(f'T{spec.type:02d} pl={spec.id}: marker done {when}: {value}')
     return value
