@@ -59,6 +59,42 @@ def guide_sale_prices():
             for name in map(sale_name, price.normalized.values())}
 
 
+# Item type of the 异化作物 (耀目的金麦...): "不可食用，但能够高价出售", no recipe, order or quest takes them
+SELL_ONLY_TYPE = 358
+
+
+@cache
+def sell_only_prices():
+    """Prices of the goods that are only for sale, by the item name in every language of the game"""
+    from tasks.item.keywords import Item
+    out = {}
+    for price in HomeSellPrice.all():
+        if not price.item or price.item[0] != 'common_item':
+            continue
+        item = Item.find_or_none(price.item[1])
+        if item is not None and item.type == SELL_ONLY_TYPE:
+            for name in map(sale_name, price.normalized.values()):
+                out[name] = price
+    return out
+
+
+def sale_goods(guide=True, surplus=False):
+    """
+    Args:
+        guide (bool): The guide's boosted gold dishes and handicrafts, sold at the boosted price only
+        surplus (bool): The goods only for sale (耀目 crops), sold at any price the card shows, boosted or not
+
+    Returns:
+        dict[str, tuple[HomeSellPrice, bool]]: Normalized name -> (price, if the base price is accepted too)
+    """
+    goods = {}
+    if surplus:
+        goods.update({name: (price, True) for name, price in sell_only_prices().items()})
+    if guide:
+        goods.update({name: (price, False) for name, price in guide_sale_prices().items()})
+    return goods
+
+
 def sale_boosted_price(price):
     return (135 * price + 99) // 100
 
@@ -86,14 +122,23 @@ def sale_week(image):
     return None
 
 
-def sale_offers(rows, remaining):
-    """Read a card only when its exact name, quantity and marked-up unit price agree."""
-    prices = guide_sale_prices()
+def sale_offers(rows, remaining, goods=None):
+    """
+    Read a card only when its exact name, quantity and unit price agree: the marked-up price, or for the goods
+    only for sale, the base price as well.
+
+    Args:
+        rows (list[BoxedResult]):
+        remaining (int): Coins the weekly cap still takes
+        goods (dict): sale_goods(), the guide's goods if None
+    """
+    if goods is None:
+        goods = {name: (price, False) for name, price in guide_sale_prices().items()}
     offers = []
     for row in rows:
         x1, y1, x2, y2 = row.box
         name, _, quantity = sale_text(row.ocr_text).partition('数量')
-        price = prices.get(sale_name(name))
+        price, base_ok = goods.get(sale_name(name), (None, False))
         if price is None or price.price <= 0:
             continue
         height = max(y2 - y1, 12)
@@ -108,11 +153,11 @@ def sale_offers(rows, remaining):
         if not quantity.isdecimal() or len(quantity) > 6:
             continue
         count = int(quantity)
-        unit_price = sale_boosted_price(price.price)
-        if not 0 < count * unit_price <= remaining:
-            continue
-        if any(str(unit_price) == sale_text(cell.ocr_text) for cell in rows
-               if x1 - 14 <= cell.box[0] < x1 + SALE_CARD_PITCH / 2 and y2 < cell.box[1] <= y2 + 4 * height):
+        shown = {sale_text(cell.ocr_text) for cell in rows
+                 if x1 - 14 <= cell.box[0] < x1 + SALE_CARD_PITCH / 2 and y2 < cell.box[1] <= y2 + 4 * height}
+        units = [sale_boosted_price(price.price)] + ([price.price] if base_ok else [])
+        unit_price = next((unit for unit in units if str(unit) in shown), 0)
+        if unit_price and 0 < count * unit_price <= remaining:
             offers.append(SaleOffer(price.cn, count, unit_price, ClickButton(row.box, name='HOME_SALE_ITEM')))
     return sorted(offers, key=lambda offer: -offer.proceeds)
 
@@ -150,7 +195,7 @@ class HomeSale(HomeUI):
         return False
 
     def sale_one(self, offer, used):
-        logger.info(f'Guide sale: {offer.count} x {offer.name} at {offer.unit_price}')
+        logger.info(f'Sale: {offer.count} x {offer.name} at {offer.unit_price}')
         # the stack is tapped on the sale page only, a page that left (a popup, the hub) is not tapped into
         for _ in self.loop(skip_first=False, timeout=3):
             if not self.is_in_sale():
@@ -195,9 +240,18 @@ class HomeSale(HomeUI):
         self.wait_until_stable(SALE_STOCK)
         return True
 
-    def sell_guide_goods(self):
+    def sell_guide_goods(self, guide=True, surplus=False):
+        """
+        Args:
+            guide (bool): Sell the guide's boosted gold dishes and handicrafts
+            surplus (bool): Sell the goods only for sale (耀目 crops), Home.SellSurplus
+
+        Returns:
+            int: Coins of the verified sales
+        """
         if not self.sale_open():
             return 0
+        goods = sale_goods(guide=guide, surplus=surplus)
         sold = 0
         total = 0
         sorted_by_boost = False
@@ -216,7 +270,7 @@ class HomeSale(HomeUI):
                 sorted_by_boost = True
                 if self.sale_sort_by_boost():
                     continue
-            offers = sale_offers(OCR_SALE_STOCK.detect_and_ocr(image), WEEKLY_SALE_CAP - used)
+            offers = sale_offers(OCR_SALE_STOCK.detect_and_ocr(image), WEEKLY_SALE_CAP - used, goods)
             if offers:
                 if not self.sale_one(offers[0], used):
                     break

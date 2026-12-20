@@ -39,6 +39,16 @@
         "name": "Sell boosted finished goods",
         "help": "In the coin guide, sell boosted gold dishes and handicrafts once their price, quantity and weekly allowance are verified."
       }
+    },
+    "SellSurplus": {
+      "zh-CN": {
+        "name": "出售只能卖钱的物品",
+        "help": "在货品出售卖掉耀目的金麦、耀目的红茄等异化作物（游戏说明：不可食用，但能够高价出售；料理、订单、任务都不用）。有涨价时按涨价单价卖，不需要家园币攻略模式，核对名字、数量、单价和本周额度后才确认。"
+      },
+      "en-US": {
+        "name": "Sell the goods only for sale",
+        "help": "Sell the 耀目 crops (耀目的金麦, 耀目的红茄...) at 货品出售: the game says they cannot be eaten and sell high, no recipe, order or quest takes them. Sold at the boosted price when there is one, without the coin guide; name, quantity, unit price and the weekly allowance are checked before confirming."
+      }
     }
   },
   "HomeCollect": {

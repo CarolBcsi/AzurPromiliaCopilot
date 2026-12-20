@@ -12,6 +12,7 @@ class Home(a.GroupBase):
     RunInterval: e.Annotated[int, m.Meta(ge=1, le=24)] = 4
     CoinGuide: bool = False
     SellBoosted: bool = False
+    SellSurplus: bool = False
 
 
 class HomeCollect(a.GroupBase):

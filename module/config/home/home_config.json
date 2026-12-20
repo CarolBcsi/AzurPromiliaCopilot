@@ -24,6 +24,13 @@
         "arg": "SellBoosted",
         "dt": "checkbox",
         "value": false
+      },
+      "SellSurplus": {
+        "task": "Home",
+        "group": "Home",
+        "arg": "SellSurplus",
+        "dt": "checkbox",
+        "value": false
       }
     },
     "Scheduler": {

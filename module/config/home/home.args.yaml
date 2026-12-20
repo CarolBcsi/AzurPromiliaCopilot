@@ -5,6 +5,7 @@ Home:
       range: 1~24
     CoinGuide: false
     SellBoosted: false
+    SellSurplus: false
 
 HomeCollect:
   args:
