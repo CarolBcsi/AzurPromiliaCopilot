@@ -560,3 +560,23 @@ def test_pilot_climbs_over_a_tall_obstacle_off_the_grid(fly, pl, seed):
     rider, result, _ = fly(pl, wall=wall)
     assert result
     assert rider.count == len(rider.course.seeds)
+
+
+def test_pilot_probe_takes_the_side_from_the_range_held_still(clock, monkeypatch):
+    # PL20134 run 28: side cues flipped frame to frame round orb 3; held still the range alone decides
+    rider = Rider(clock, 20134)
+    pulses = []
+    monkeypatch.setattr(race_pilot, 'fly_pulse', lambda device, direction, seconds: pulses.append(direction))
+    pilot = Pilot(rider.ui, rider.course, Timer(100.).start(), rider)
+    seed = (0., 0., 224.6)
+    pilot.altitude.height = 245.
+    # 20 m off by the range, the estimate above: the first pulse dives
+    assert pilot._probe(seed, 3., Marker(640, 300, 20)) and pulses == [-1]
+    # The gap grew: the seed is above, climb, and the estimate goes under it
+    assert pilot._probe(seed, 3., Marker(640, 300, 24)) and pulses == [-1, 1]
+    assert pilot.altitude.height < 224.6 - 20.
+    # The gap shrank: keep climbing
+    assert pilot._probe(seed, 3., Marker(640, 300, 19)) and pulses == [-1, 1, 1]
+    # Within 4 m of its height, or far off planarly, no probing
+    assert not pilot._probe(seed, 3., Marker(640, 300, 4))
+    assert not pilot._probe(seed, 12., Marker(640, 300, 20))

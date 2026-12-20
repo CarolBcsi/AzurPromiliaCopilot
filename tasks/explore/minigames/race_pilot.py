@@ -456,6 +456,11 @@ class Pilot:
     # of a lower count correct a booked misread
     JUMP_NEAR = 25.
     LOWER = 3
+    # Hover and probe the side within PROBE_NEAR metres of the seed when its range says the height is off
+    # by PROBE_GAP or more; each probe is a PROBE_PULSE seconds vertical pulse
+    PROBE_NEAR = 8.
+    PROBE_GAP = 4.
+    PROBE_PULSE = .8
     # Frames in a row off the world HUD before leaving the round
     AWAY = 3
     # How far past the seed's height a vertical escape goes, metres; ESCAPE_CLIMB for the climb over an
@@ -505,6 +510,8 @@ class Pilot:
         self.last = None
         self.picked = None
         self.view = None
+        # (index, gap, direction) of the last hover probe
+        self.probe = None
         # Since when inside ORBIT of the seed, and since when flying out of it
         self.circling = None
         self.leaving = None
@@ -591,6 +598,46 @@ class Pilot:
     def _release(self):
         self.stick.release()
         self._set_vertical(0)
+
+    def _probe(self, seed, planar, marker):
+        """
+        Close to the seed and well off its height: hover and find the side by moving. Runs 20-37 lost more
+        than half their time more than 4 m off the seed's height, the side cues (row, edge, range trend
+        while flying) contradicting each other frame to frame (PL20134 run 28, 197 <-> 245 m round
+        224.6). Held still, the range alone tells: a vertical pulse that shrinks the gap went the right
+        way, one that grows it the wrong way, and the estimate takes that side.
+
+        Returns:
+            bool: If probing this frame (stick released, a vertical pulse sent)
+        """
+        if marker is None or marker.metres is None or planar > self.PROBE_NEAR:
+            self.probe = None
+            return False
+        gap = math.sqrt(max(0., marker.metres ** 2 - planar ** 2))
+        if gap < self.PROBE_GAP or not self.ui.is_flying():
+            self.probe = None
+            return False
+        self.stick.release()
+        self._set_vertical(0)
+        if self.probe is not None and self.probe[0] == self.index:
+            _, last, moved = self.probe
+            direction = moved
+            if gap < last - 1.:
+                # Moved towards it: the seed is that way, the range gives how far
+                self.altitude.height = seed[2] - moved * gap
+            elif gap > last + 1.:
+                # Moved away: the seed is the other way
+                direction = -moved
+                self.altitude.height = seed[2] + moved * gap
+        else:
+            direction = 1 if seed[2] >= self.altitude.height else -1
+        # Half the gap at the believed rate, so a faster mount than believed still lands short of it
+        rate = self.altitude.climb if direction > 0 else self.altitude.dive
+        seconds = max(.3, min(self.PROBE_PULSE, gap / (2. * rate)))
+        fly_pulse(self.ui.device, direction, seconds)
+        self.altitude.move(direction, seconds)
+        self.probe = (self.index, gap, direction)
+        return True
 
     def _leave_orbit(self, planar, now, speed=None):
         """
@@ -1073,14 +1120,17 @@ class Pilot:
             rise = seed[2] - self.altitude.height
             steer = self._escape_rise(here, seed, rise, now)
             escaping = self.escape is not None and now < self.escape[0] and bool(self.escape[1])
-            if self._leave_orbit(planar, now, math.hypot(*self.velocity)):
+            if not escaping and self._probe(seed, planar, marker):
+                mode = 'probe'
+            elif self._leave_orbit(planar, now, math.hypot(*self.velocity)):
                 # Straight on along the view, out of the circle
                 self._steer(self.stick.camera, run=True)
                 mode = 'leave'
             else:
                 turned = self._turn_view(here, seed, camera, now)
                 mode = self._steer_planar(here, seed, rise, now) + ('+view' if turned else '')
-            self._steer_vertical(steer, hold=escaping, near=planar < self.NEAR)
+            if mode != 'probe':
+                self._steer_vertical(steer, hold=escaping, near=planar < self.NEAR)
             logger.info(f'T02 pilot {self.index}/{total} dt={dt:.2f} P={here} h={planar:.1f}m '
                         f'y={self.altitude.height:.1f} rise={rise:+.1f} '
                         f'M={None if marker is None else (marker.x, marker.y, marker.metres)} {mode} v={self.vertical}')
