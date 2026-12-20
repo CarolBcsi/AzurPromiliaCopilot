@@ -476,6 +476,22 @@ class TestBossWeakenAndCatch:
         assert out.status == 'caught'
         assert stub.fight_calls == 1 and stub.catch_calls == 2
 
+    def test_escapes_without_counted_throws_are_bounded(self, tmp_path, monkeypatch):
+        # JP live 12-20: star-link opened and left again at a boss under its catch HP until GameTooManyClickError
+        from tasks.combat import boss_catch as bc
+        from tasks.combat.boss_catch import MAX_BOSS_REALIGNS
+        monkeypatch.setattr(bc, 'boss_name_ocr', lambda im: '森彩灵蝶')
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+        hp_low = make_boss_hp_frame(0.12)
+        stub = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready'],
+            catch_runs=[('escaped', [{'result': 'miss_refunded'}], None, hp_low)] * 30,
+        )
+        out = stub.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
+        assert out.status == 'escaped'
+        assert stub.catch_calls <= 5 + MAX_BOSS_REALIGNS + 2
+
     def test_missed_does_not_loop_forever(self, tmp_path, monkeypatch):
         from tasks.combat import boss_catch as bc
         monkeypatch.setattr(bc, 'boss_name_ocr', lambda im: '森彩灵蝶')
