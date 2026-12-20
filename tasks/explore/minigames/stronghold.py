@@ -516,7 +516,10 @@ def claim_cleared(ui, spec, target, groups):
         if math.dist(here, spec.pos[:2]) > spec.range:
             logger.info(f'T29 pl={spec.id}: out of the challenge range at {here}, leaving the claim')
             return FAILED
-        if math.dist(here, target[:2]) > 3.:
+        # PL11021 12-20 15:18:09: 1.36 m from the treasure but on the floor 20 m below the nest ledge, no treasure row.
+        # The reach check (height included) decides, not the flat distance alone
+        obstacles = _other_interactions(spec, target)
+        if math.dist(here, target[:2]) > 3. or _position(ui, spec, target, obstacles) is None:
             if spec.forbid_fly:
                 ui._mg_move_to(spec.plane, target, threshold=3., speed='run', allow_fly=False, timeout=24.)
             else:

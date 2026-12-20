@@ -269,12 +269,15 @@ def test_claim_after_the_clear_retries_every_non_safety_refusal(monkeypatch, cas
 
     spec = minigame_spec(20320)
     target = spec.object_world_pos(spec.objects_by_spawner(6040908, 6040909)[0])
-    away = {'no_fix': target[:2], 'off_pad': (371.6, -93.39), 'height': (339.35, -108.26),
+    point = stronghold.approach_point(target, stronghold._other_interactions(spec, target))
+    away = {'no_fix': point[:2], 'off_pad': (371.6, -93.39), 'height': (339.35, -108.26),
             'stuck': (target[0] + 4.3, target[1]), 'drift': (386.65, -130.66),
             'forbid_fly_walk': (target[0] + 10., target[1]), 'range': (target[0] + 90., target[1])}
-    fix = SimpleNamespace(position=away.get(case, (target[0] + 6., target[1])), plane=spec.plane, local=True)
+    fix = SimpleNamespace(position=away.get(case, (target[0] + 6., target[1])), plane=spec.plane, local=True,
+                          similarity=.95, inlier=.7)
     ui = Mock()
     ui.minimap.update.return_value = fix
+    ui.nav_height_here.return_value = target[2]
     ui.is_in_main.return_value = True
     ui.appear.side_effect = lambda button, **kw: case == 'popup' and button == stronghold.POPUP_CONFIRM
     ui._mg_is_challenge_hud.return_value = case != 'no_hud'
