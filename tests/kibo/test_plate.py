@@ -40,6 +40,19 @@ class TestPlate:
         plates = kibo_plates(main.device.image)
         assert any(near(p, 422, 326) for p in plates)
 
+    @image('kibo/plate_world_pink.webp')
+    def test_world_pink(self, main: KiboCatchUI):
+        # A 浮蝶 at a 雾叶密林 camp over a glowing pink canopy: the ring darker than the scene (the fifth template,
+        # live 12-20, missed by the four others)
+        plates = kibo_plates(main.device.image)
+        assert any(near(p, 622, 198) for p in plates)
+
+    @image('kibo/plate_world_bright.webp')
+    def test_world_bright(self, main: KiboCatchUI):
+        # A 小浮蝶 against pale sky and rock
+        plates = kibo_plates(main.device.image)
+        assert any(near(p, 847, 82) for p in plates)
+
 
 def test_a_plate_needs_its_level_box_left_of_the_icon():
     """PL10222 17:02: a firefly over the night sky matched the icon at 0.71 with nothing left of it."""

@@ -345,17 +345,17 @@ class TestKiboFarmLoop:
         )
         caught = main.kibo_farm(
             '森彩灵蝶',
-            count=BOSS_DAILY_LIMIT + 2,
+            count=BOSS_DAILY_LIMIT + 3,
             method='auto',
             family=True,
             boss_reserve=5,
             now_fn=lambda: main.now[0],
             sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s),
         )
-        assert caught == BOSS_DAILY_LIMIT + 2
-        # The boss up to its daily clears (04:00 spawn + 5 respawns), the camps between and after
+        assert caught == BOSS_DAILY_LIMIT + 3
+        # The boss up to its daily clears (04:00 spawn + 5 respawns), the camps while it respawns and after
         assert len(main.boss_calls) == BOSS_DAILY_LIMIT
-        assert len(main.wild_calls) == 2
+        assert len(main.wild_calls) >= 3
         assert main.boss_daily.is_exhausted(1001004, now=main.now[0])
 
         # Second session same day skips boss completely and farms wild spots directly
@@ -368,6 +368,7 @@ class TestKiboFarmLoop:
             method='auto',
             family=True,
             boss_reserve=5,
+            max_wait=1200.,
             now_fn=lambda: main.now[0],
             sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s),
         )
@@ -798,3 +799,20 @@ class TestFarmClocksAndShiny:
         assert not name_is_plain('幻', 8, names)
         assert not name_is_plain('小浮蝶', 1, names)
         assert not name_is_plain('', 20, names)
+
+    def test_reload_batch_waits_for_spots_coming_due(self, tmp_path):
+        from tasks.kibo.farm import RELOAD_PATIENCE, FarmState
+        a = FarmSpot(key='fight:a', kind='fight', species=None, plane=100000, position=(0., 0.), reborn_seconds=600)
+        b = FarmSpot(key='fight:b', kind='fight', species=None, plane=100000, position=(9., 0.), reborn_seconds=600)
+        state = FarmState(now=1000.)
+        state.wait_respawn(a, 1000.)
+        state.wait_respawn(b, 1030.)
+        # a is due, b comes due within the patience: one teleport for both, later
+        assert state.reload_batch([a, b], 1000.) == []
+        assert {s.key for s in state.reload_batch([a, b], 1030.)} == {'fight:a', 'fight:b'}
+        # nothing else coming: at once
+        state.wait_respawn(b, 1000. + RELOAD_PATIENCE + 60)
+        assert [s.key for s in state.reload_batch([a, b], 1000.)] == ['fight:a']
+        # the first waited long enough
+        state.wait_respawn(b, 1000. + RELOAD_PATIENCE + 1)
+        assert [s.key for s in state.reload_batch([a, b], 1000. + RELOAD_PATIENCE)] == ['fight:a']

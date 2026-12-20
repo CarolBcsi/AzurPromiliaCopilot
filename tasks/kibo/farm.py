@@ -117,6 +117,8 @@ BOSS_DAILY_LIMIT = 6
 # A boss not there: looked for again after this many seconds, left for the day after BOSS_ABSENT_TRIES such visits
 BOSS_ABSENT_RETRY = 180
 BOSS_ABSENT_TRIES = 3
+# Seconds a respawned spot may wait for others coming due, so that one teleport shows them all
+RELOAD_PATIENCE = 90
 # A kibo that got away from the throws at a spot: the spot again after this many seconds
 MISSED_RETRY_SECONDS = 45
 # Throws at a special kibo (异色 / 闪光 / 星彩): until caught or no card is left
@@ -351,6 +353,36 @@ def _nearest_landing(plane, position, landings, walker):
     return best_tp, best_m
 
 
+def _camp_heights(planes):
+    """
+    Returns:
+        dict: plane -> list of (x, z, height) of its enemy camps (objects.json enemy_fixed)
+    """
+    from tasks.map.route.objects import load_objects
+    out = {}
+    for plane in planes:
+        try:
+            out[plane] = [(r[0], r[1], r[2]) for r in load_objects(plane).rows('enemy_fixed')]
+        except Exception as e:
+            logger.warning(f'No enemy camps of {plane}: {e}')
+            out[plane] = []
+    return out
+
+
+def _camp_height(heights, plane, pos):
+    """
+    Height of the camp nearest to `pos` within SPOT_LINK metres, 0 if none. The navigator lands at it: without a
+    height it settled on the canopy of the giant leaves above the 雾叶密林 camps (live 12-20), out of sight of
+    the kibo below.
+    """
+    best, best_d = 0., SPOT_LINK
+    for x, z, y in heights.get(plane, ()):
+        d = math.hypot(x - pos[0], z - pos[1])
+        if d <= best_d:
+            best, best_d = y, d
+    return best
+
+
 def resolve_farm_spots(
     species_spec,
     include_family=True,
@@ -501,6 +533,7 @@ def resolve_farm_spots(
                     )
 
                 f_by_plane = {}
+                heights = _camp_heights(planes)
                 for f in src.fights:
                     if len(f) >= 4 and f[3] == 'boss':
                         continue
@@ -529,6 +562,7 @@ def resolve_farm_spots(
                             item_id=cnt,
                             ref=sp.id,
                             reborn=f'6|{FIGHT_REBORN_SECONDS}',
+                            height=_camp_height(heights, plane, pos),
                         )
                         found.append(FarmSpot(
                             key=f'fight:{sp.id}:{plane}:{pos[0]:.0f},{pos[1]:.0f}',
@@ -579,6 +613,7 @@ def resolve_farm_spots(
             item_id=total_cnt,
             ref=rep.species.id if rep.species else 0,
             reborn=f'6|{FIGHT_REBORN_SECONDS}',
+            height=rep.target.height if rep.target else 0.,
         )
         rep.detail = f'Fight {names} ({total_cnt})'
         merged.append(rep)
@@ -799,6 +834,24 @@ class FarmState:
             bool: If the spot respawned since the last teleport, its kibo show only after another one
         """
         return bool(self.resync.get(spot.key)) and self.ready.get(spot.key, 0.) > self.synced
+
+    def reload_batch(self, spots_list, now, blocked=()):
+        """
+        Spots worth a teleport now: respawned since the last one, once the first of them has waited RELOAD_PATIENCE
+        seconds or no other respawn is due within that time (the next ones join the same teleport).
+
+        Returns:
+            list[FarmSpot]: Empty if the teleport can wait
+        """
+        pending = [s for s in spots_list if s.key not in blocked and self.needs_reload(s)]
+        due = [s for s in pending if self.ready.get(s.key, 0.) <= now]
+        if not due:
+            return []
+        oldest = min(self.ready.get(s.key, 0.) for s in due)
+        coming = [s for s in pending if now < self.ready.get(s.key, 0.) <= now + RELOAD_PATIENCE]
+        if now - oldest >= RELOAD_PATIENCE or not coming:
+            return due
+        return []
 
     def boss_cleared(self, spot, now):
         self.wait_respawn(spot, now + (spot.reborn_seconds or 60))
@@ -1246,8 +1299,19 @@ class KiboFarmMixin:
             if cur_pos is None and cur_plane == last_plane:
                 cur_pos = last_pos
             state.synced = max(state.synced, self._farm_synced_at)
+            # Spots seen without a teleport first; a teleport is made for a batch of respawns at once, not for each
+            # (live 12-20: one per camp, 13 teleports in 30 min)
+            batch = state.reload_batch(spots_list, now_ts, blocked)
+            unsynced = {s.key for s in spots_list if state.needs_reload(s)}
             spot, wait = select_next_farm_spot(
-                spots_list, state.ready, now_ts, blocked=blocked, current_plane=cur_plane, current_pos=cur_pos)
+                spots_list, state.ready, now_ts, blocked=blocked | unsynced, current_plane=cur_plane,
+                current_pos=cur_pos)
+            if batch and (spot is None or wait > 0):
+                spot, wait = select_next_farm_spot(
+                    batch, state.ready, now_ts, blocked=blocked, current_plane=cur_plane, current_pos=cur_pos)
+            elif spot is None or wait > RELOAD_PATIENCE:
+                spot, wait = select_next_farm_spot(
+                    spots_list, state.ready, now_ts, blocked=blocked, current_plane=cur_plane, current_pos=cur_pos)
             if spot is None:
                 logger.warning('No farm spot left today (boss limit, special kibo, no cards)')
                 break
@@ -1267,7 +1331,9 @@ class KiboFarmMixin:
                 stats.wait_s += wait
 
             if state.needs_reload(spot):
-                logger.info(f'{spot.detail} respawned after the last teleport, out and back first')
+                due = sum(1 for s in spots_list if s.key not in blocked and state.needs_reload(s)
+                          and state.ready.get(s.key, 0.) <= now_fn())
+                logger.info(f'{due} spots respawned since the last teleport, out and back first')
                 t0 = now_fn()
                 if self.farm_reload_spot(spot):
                     state.synced = max(now_fn(), self._farm_synced_at)
