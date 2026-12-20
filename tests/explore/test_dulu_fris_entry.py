@@ -58,7 +58,7 @@ def _session(monkeypatch, pid, bad=None):
     def fix(image, rotation):
         assert rotation
         turned = pulse.called and bad != 'did_not_move'
-        pos = AFTER[pid] if turned else STOP[pid]
+        pos = AFTER[pid] if turned and bad != 'turned_in_place' else STOP[pid]
         if ui.i == 0:
             pos = entry._COAST
         if bad == 'drift' and ui.i == 2:
@@ -102,20 +102,21 @@ def _session(monkeypatch, pid, bad=None):
     None, 'global', 'weak', 'wrong_plane', 'camera', 'inner', 'rotation', 'drift', 'layer', 'gate', 'wall',
     'frozen', 'stick', 'special', 'popup', 'saddle', 'hp', 'combat', 'wild', 'passed', 'did_not_move',
     'old_heading', 'single', 'missing', 'wrong', 'multiple', 'confidence', 'stale', 'shift', 'swallowed',
-    'other_overlay',
+    'other_overlay', 'turned_in_place',
 ])
 def test_one_turn_then_two_fresh_rows_and_a_real_transition(monkeypatch, pid, bad):
     ui, spec, pulse = _session(monkeypatch, pid, bad)
     assert escort.dulu_herding(ui, spec) == FAILED
     # 'rotation': without the arrow the turn back goes on the lane check and the row still has to appear (12-19 run 28)
     # 'old_heading': the facing is only logged, the exact row decides (12-20 13:55:59 20111)
-    if bad in (None, 'swallowed', 'other_overlay', 'rotation', 'old_heading'):
+    # 'turned_in_place': the pull only turned the character to face Guagua (12-20 14:23:04 20111)
+    if bad in (None, 'swallowed', 'other_overlay', 'rotation', 'old_heading', 'turned_in_place'):
         # The fleeting row on frame 0 before the 1.86 m coast cannot be clicked.
         ui.device.click.assert_called_once_with('row4')
     else:
         ui.device.click.assert_not_called()
     if bad in (None, 'swallowed', 'other_overlay', 'wild', 'passed', 'did_not_move', 'old_heading',
-               'single', 'missing', 'stale', 'rotation') or (
+               'turned_in_place', 'single', 'missing', 'stale', 'rotation') or (
                    pid == 20112 and bad in ('wrong', 'multiple', 'confidence', 'shift')):
         # Without the recorded facing the turn back step is 60 percent (12-20 07:22:04 20112)
         full = 110 if pid == 20111 else 190
@@ -123,7 +124,7 @@ def test_one_turn_then_two_fresh_rows_and_a_real_transition(monkeypatch, pid, ba
                                       round(full * .6) if bad == 'rotation' else full)
     else:
         pulse.assert_not_called()
-    if bad in (None, 'rotation', 'old_heading'):
+    if bad in (None, 'rotation', 'old_heading', 'turned_in_place'):
         escort._start_herd.assert_called_once_with(ui, spec, 3)
     else:
         escort._start_herd.assert_not_called()

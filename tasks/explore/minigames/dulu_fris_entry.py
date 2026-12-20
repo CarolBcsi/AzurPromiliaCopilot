@@ -201,9 +201,12 @@ def fris_dialogue(ui, spec):
             # 12-20 13:23:00 20112: the game showed the row 2.49 m from Guagua (facing error 6.6), refused at 2.25
             # 12-20 13:55:59 20111: the row twice at (809, 365) 1.29 m from Guagua with a facing error of 117 was
             # refused; the exact row is the game's own word that Guagua is in reach: the facing is only logged.
+            # 12-20 14:23:04 20111 (run 36): the pull only turned the character round (0.07 m) and the row stood
+            # 1.36 m from Guagua with a facing error of 8; a turn to face Guagua is the step's evidence as well.
+            turned = error is not None and error <= 30.
             if (not .35 <= gap <= 2.6
                     or math.dist(previous[5], rows[0].center) > 5.
-                    or (stepped is not None and (math.dist(here, stepped) < .15
+                    or (stepped is not None and ((math.dist(here, stepped) < .15 and not turned)
                                                  or not _lane(ui, spec, walk, stepped, here)))):
                 return _refused(spec, 'entry 199', False)
             if time.monotonic() - stamp > .65 or deadline.reached():
