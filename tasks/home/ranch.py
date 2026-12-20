@@ -563,6 +563,7 @@ class HomeRanch(HomeUI):
         guide = home_coin_guide(self.config)
         wants = self.ranch_wanted = {} if guide else self.ranch_wants()
         if guide:
+            # The record identifies species only. Keep existing occupants when the ranch has no free places.
             if free <= 0 or record.day == labour_day():
                 return 0
         elif not record.due(wants, free):

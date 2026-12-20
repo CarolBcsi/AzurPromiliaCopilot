@@ -151,7 +151,13 @@ class HomeSale(HomeUI):
 
     def sale_one(self, offer, used):
         logger.info(f'Guide sale: {offer.count} x {offer.name} at {offer.unit_price}')
-        if not self.click_interval(offer.button, interval=2):
+        # the stack is tapped on the sale page only, a page that left (a popup, the hub) is not tapped into
+        for _ in self.loop(skip_first=False, timeout=3):
+            if not self.is_in_sale():
+                return False
+            if self.click_interval(offer.button, interval=2):
+                break
+        else:
             return False
         for _ in self.loop(timeout=5):
             if not self.is_in_sale() or sale_week(self.device.image) != used:
@@ -195,6 +201,9 @@ class HomeSale(HomeUI):
         sold = 0
         total = 0
         sorted_by_boost = False
+        # Views of the stock list read, the first one is on screen; sold stacks are counted apart, so a list with
+        # nothing to sell ends after GUIDE_SALE_VIEWS views instead of dragging until the repeated-click guard
+        view = 1
         for _ in range(GUIDE_SALE_VIEWS + GUIDE_SALE_STACKS):
             used = self.sale_used(skip_first=False)
             image = self.device.image
@@ -217,9 +226,13 @@ class HomeSale(HomeUI):
                     break
                 self.device.screenshot()
                 continue
+            if view >= GUIDE_SALE_VIEWS:
+                logger.info('No guide goods to sell in the stock list')
+                break
             x = (SALE_STOCK.area[0] + SALE_STOCK.area[2]) // 2
             self.device.drag((x, 520), (x, 300), name='HOME_SALE_DRAG')
             self.wait_until_stable(SALE_STOCK)
+            view += 1
         for _ in self.loop(skip_first=False, timeout=5):
             if self.ui_page_appear(page_home):
                 break

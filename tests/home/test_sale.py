@@ -110,3 +110,27 @@ class TestSaleJP:
     def test_seed_high_star_on(self, main: Home):
         assert main.appear(HIGH_STAR_SEED) is True
         assert main.appear(HIGH_STAR_SEED_ON) is True
+
+
+def test_no_goods_ends_after_the_view_cap(monkeypatch):
+    # PR #63: nothing to sell reads GUIDE_SALE_VIEWS views (GUIDE_SALE_VIEWS - 1 drags), closes and returns 0
+    from types import SimpleNamespace
+
+    from tasks.home import sale
+
+    main = sale.HomeSale.__new__(sale.HomeSale)
+    drags = []
+    main.device = SimpleNamespace(image=None, drag=lambda *a, **kw: drags.append(kw.get('name')),
+                                  screenshot=lambda: None)
+    monkeypatch.setattr(sale.HomeSale, 'sale_open', lambda self: True)
+    monkeypatch.setattr(sale.HomeSale, 'sale_used', lambda self, skip_first=True: 0)
+    monkeypatch.setattr(sale.HomeSale, 'is_in_sale', lambda self: True)
+    monkeypatch.setattr(sale.HomeSale, 'sale_sort_by_boost', lambda self: False)
+    monkeypatch.setattr(sale.HomeSale, 'appear', lambda self, button, *a, **kw: button is sale.SALE_MAX_MODE)
+    monkeypatch.setattr(sale.HomeSale, 'wait_until_stable', lambda self, button: None)
+    monkeypatch.setattr(sale.HomeSale, 'ui_page_appear', lambda self, page: True)
+    monkeypatch.setattr(sale.HomeSale, 'loop', lambda self, **kw: iter([None]))
+    monkeypatch.setattr(sale.OCR_SALE_INCOME, 'ocr_single_line', lambda image: 0)
+    monkeypatch.setattr(sale.OCR_SALE_STOCK, 'detect_and_ocr', lambda image: [])
+    assert main.sell_guide_goods() == 0
+    assert drags == ['HOME_SALE_DRAG'] * (sale.GUIDE_SALE_VIEWS - 1)
