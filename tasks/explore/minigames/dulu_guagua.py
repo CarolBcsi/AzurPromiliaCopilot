@@ -203,7 +203,11 @@ class _Approach:
         previous = None
         for _ in self.ui.loop(skip_first=False, timeout=Timer(6., count=3)):
             fix = self._frame(True)
-            if not fix or math.dist(fix.position, arrived.position) > .22 or not _standing(fix):
+            # 12-20 13:21:45 12040 (run 34): all three stops made, the talk refused on its first frame: the stop
+            # can coast a little after the step. 0.45 m of drift, and the reason in the log.
+            if not fix or math.dist(fix.position, arrived.position) > .45 or not _standing(fix):
+                logger.info(f'T26 pl=12040: no talk from {fix and fix.position} (stopped at {arrived.position}, '
+                            f'standing {fix is not None and _standing(fix)})')
                 return False
             if not self._fresh():
                 continue

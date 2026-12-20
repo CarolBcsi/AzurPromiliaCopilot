@@ -198,7 +198,8 @@ def fris_dialogue(ui, spec):
             # Without the arrow the exact 对话 row, twice at the same place, 0.35-2.25 m from Guagua is the evidence
             logger.info(f'T26 pl={spec.id}: row at {rows[0].center} (before {previous[5]}), {gap:.2f} m from '
                         f'Guagua, facing error {error}, step {stepped} -> {here}')
-            if (not .35 <= gap <= 2.25 or (error is not None and error > 60.)
+            # 12-20 13:23:00 20112: the game showed the row 2.49 m from Guagua (facing error 6.6), refused at 2.25
+            if (not .35 <= gap <= 2.6 or (error is not None and error > 60.)
                     or math.dist(previous[5], rows[0].center) > 5.
                     or (stepped is not None and (math.dist(here, stepped) < .15
                                                  or not _lane(ui, spec, walk, stepped, here)))):

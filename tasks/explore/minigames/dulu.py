@@ -1207,11 +1207,13 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 if rear is not None:
                     # Live 12-20 01:50:45-47 20111 (first round entered): four pushes brought the Dulu from 26 to
                     # 8.3 m off the pen, the player stood 3.7 m behind it and every arc round it crossed its flight
-                    # zone, so the drive ended. Back off straight away from it to 7.5 m and look again.
+                    # zone, so the drive ended. Back off straight away from it and look again.
+                    # 12-20 13:16:04 (run 34): 8.7 m off after the review and the arc still crossed the flight zone:
+                    # back off to 10.5 m from anywhere inside 10 m.
                     gap = math.dist(here, animal)
-                    if gap >= 7.:
+                    if gap >= 10.:
                         return False
-                    back = tuple(a + (h - a) * 7.5 / max(gap, .01) for a, h in zip(animal[:2], here[:2]))
+                    back = tuple(a + (h - a) * 10.5 / max(gap, .01) for a, h in zip(animal[:2], here[:2]))
                     logger.info(f'T26 pl=20111: back off to {back} before going round the Dulu')
                     _step(ui, here, back)
                     last = None
