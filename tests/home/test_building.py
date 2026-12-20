@@ -25,6 +25,14 @@ class TestBuildingList:
         # 一键收取 above the chest: goods are ready in some building
         assert main.appear(BUILDING_COLLECT)
 
+    @image('home/building_particle_cap.webp')
+    def test_collect_particle_cap(self, main: Home):
+        # 上限已满 after 一键收取 of the building list (issue #54, the reporter's frame on 生产订单材料):
+        # the homestead popups confirm it, so building_collect goes on instead of waiting until GameStuckError
+        assert not main.appear(BUILDING_COLLECT)
+        assert main.handle_home_popup()
+        assert [c.name for c in main.device.clicks] == ['POPUP_CONFIRM']
+
     @image('home/building_collected.webp')
     def test_collected(self, main: Home):
         # nothing to take, every name shows

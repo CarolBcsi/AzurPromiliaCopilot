@@ -2,13 +2,19 @@ import re
 
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.hub.asset import HARVEST_CHECK, HARVEST_CLOSE, UPGRADE_CHECK
 from assets.home.labour.asset import LABOUR_FILTER_CHECK
 from module.base.button import ClickButton
+from module.base.words import has_any_word
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
 from tasks.home.keywords import HomeLevel
 from tasks.home.needs import needs_save
+
+# Text of the dialog 上限已满, two lines:
+# 部分元素微粒存储上限已满，是否仍要领取？ / 只能领取未达到存储上限的元素微粒
+OCR_COLLECT_DIALOG = Ocr((380, 320, 900, 385), name='OCR_COLLECT_DIALOG')
 
 # Satiety counter above the 奇波餐桌 button of the hub, "550/12400". It is centred, more digits widen it both ways
 OCR_HUB_SATIETY = DigitCounter((816, 565, 922, 591), name='OCR_HUB_SATIETY')
@@ -101,12 +107,36 @@ class HomeUI(UI):
         if self.appear_then_click(UPGRADE_CHECK, interval=interval):
             logger.info('Close homestead level up')
             return True
+        if self.handle_particle_cap(interval=interval):
+            return True
         # the filter of 劳作管理 left open by an interrupted run covers the page and its return arrow
         if self.appear(LABOUR_FILTER_CHECK, interval=interval):
             logger.info('Close the labour filter')
             self.device.click(LABOUR_FILTER_CLOSE)
             return True
         return False
+
+    def handle_particle_cap(self, interval=2):
+        """
+        The dialog 上限已满 after any collect (hub basket, 一键收取 of the building list) while an element
+        particle is at its hold limit (issue #54).
+        确认 collects everything else and leaves the particles at the limit in the basket; 取消 would collect
+        nothing and meet the same dialog on every run.
+
+        Returns:
+            bool: If clicked
+        """
+        # the interval of POPUP_CONFIRM is taken only for this dialog, the chores confirm their own dialogs with it
+        if not self.appear(POPUP_CONFIRM):
+            return False
+        text = ''.join(result.ocr_text for result in OCR_COLLECT_DIALOG.detect_and_ocr(self.device.image))
+        if not has_any_word(text, '微粒', '上限'):
+            return False
+        if not self.appear(POPUP_CONFIRM, interval=interval):
+            return False
+        logger.warning('Some element particles are at their hold limit, collect the rest')
+        self.device.click(POPUP_CONFIRM)
+        return True
 
     def ui_additional(self):
         if self.handle_home_popup():
