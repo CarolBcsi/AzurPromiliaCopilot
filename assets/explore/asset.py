@@ -716,6 +716,10 @@ MG_STRONGHOLD_TREASURE = Asset(
             area=(54, 282, 136, 302), color=(79, 87, 80)
             # source='~stronghold_treasure_masked.webp'
         ),
+        Template(
+            lang='jp', area=(54, 288, 190, 305), search=(42, 276, 202, 317), color=(121, 124, 131)
+            # source='~jp_stronghold_hud.webp'
+        ),
     )
 )
 # 挑战目标 left HUD header below minimap during an active open-world challenge

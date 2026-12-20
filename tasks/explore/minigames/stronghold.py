@@ -10,7 +10,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_STRONGHOLD_TREASURE, MG_SUBMAP_CHALLENGE_CHECK  # noqa: F401, the bank and tests
-from module.base.lang import game_lang
+from module.base.lang import game_lang, on_lang_change
 from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.data import minigame_specs
@@ -59,6 +59,26 @@ NEST_LANDING = (120.35, -359.75)
 WALKBACKS = 2
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
 OCR_STRONGHOLD_TREASURE = Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE')
+# The two objective rows of the HUD by the language of the game: the counters right of the labels, and the y of each
+# row's tick circle (callers name the rows by their CN y, 263 and 291). JP 群落内のキボを掃討 / キボの宝物を探す are
+# longer and their rows 1 and 5 px lower (live 12-20, PL11021)
+HUD_LAYOUT = {
+    'cn': ((164, 249, 207, 277), (138, 279, 180, 305), {}),
+    'jp': ((206, 252, 252, 278), (192, 284, 240, 310), {263: 264, 291: 296}),
+}
+_HUD_ROWS = {}
+
+
+@on_lang_change
+def _hud_lang(lang):
+    groups, treasure, rows = HUD_LAYOUT.get(lang, HUD_LAYOUT['cn'])
+    OCR_STRONGHOLD_GROUPS.area = groups
+    OCR_STRONGHOLD_TREASURE.area = treasure
+    _HUD_ROWS.clear()
+    _HUD_ROWS.update(rows)
+
+
+_hud_lang(game_lang())
 
 
 def _counter(raw, total):
@@ -70,6 +90,7 @@ def _counter(raw, total):
 
 
 def _checked(image, y):
+    y = _HUD_ROWS.get(y, y)
     red, green, blue = np.moveaxis(image[y - 9:y + 10, 35:53].astype(np.int16), 2, 0)
     return np.count_nonzero((green > 120) & (green - red > 45) & (green - blue > 8)) >= 60
 
