@@ -10,6 +10,20 @@
         "value": 4,
         "ge": 1,
         "le": 24
+      },
+      "CoinGuide": {
+        "task": "Home",
+        "group": "Home",
+        "arg": "CoinGuide",
+        "dt": "checkbox",
+        "value": false
+      },
+      "SellBoosted": {
+        "task": "Home",
+        "group": "Home",
+        "arg": "SellBoosted",
+        "dt": "checkbox",
+        "value": false
       }
     },
     "Scheduler": {

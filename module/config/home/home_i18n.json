@@ -19,6 +19,26 @@
         "name": "Run interval (hours)",
         "help": "How often to visit the homestead. It also runs after the 04:00 reset. A seed takes 15 minutes to grow."
       }
+    },
+    "CoinGuide": {
+      "zh-CN": {
+        "name": "家园币攻略模式",
+        "help": "国服按金料理需求种植、磨粉和排产。每日采购种子受家园币余额和采购上限约束。"
+      },
+      "en-US": {
+        "name": "Homestead coin guide",
+        "help": "On the CN server, farm, mill and cook for gold dishes. Daily seed purchases respect the coin reserve and spending cap."
+      }
+    },
+    "SellBoosted": {
+      "zh-CN": {
+        "name": "出售涨价成品",
+        "help": "家园币攻略模式下，出售可核对单价、数量和本周额度的涨价金料理与手工艺成品。"
+      },
+      "en-US": {
+        "name": "Sell boosted finished goods",
+        "help": "In the coin guide, sell boosted gold dishes and handicrafts once their price, quantity and weekly allowance are verified."
+      }
     }
   },
   "HomeCollect": {

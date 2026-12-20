@@ -134,6 +134,18 @@ HOME_GOTO_ORDER = Asset(
         ),
     )
 )
+# Hub: label 货品出售 of the sales entry
+HOME_GOTO_SALE = Asset(
+    path=_path_, name='HOME_GOTO_SALE',
+    button=(204, 506, 340, 562),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(216, 509, 302, 537), color=(198, 193, 187)
+            # source='~hub_wide_satiety.webp'
+        ),
+    )
+)
 # Main menu: the 家园中枢 entry of the bottom bar (icon and label, below the red badge)
 MENU_GOTO_HOME = Asset(
     path=_path_, name='MENU_GOTO_HOME',

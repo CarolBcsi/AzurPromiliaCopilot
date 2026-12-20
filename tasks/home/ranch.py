@@ -40,7 +40,7 @@ from module.config.config_file import ConfigFile
 from module.ocr.ocr import DigitCounter, Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_home_ranch_manage
-from tasks.home.base import HomeUI
+from tasks.home.base import HomeUI, home_coin_guide
 from tasks.home.keywords import HomeOrder, HomeRanchDrop
 from tasks.home.labour import BUSY_TAGS, LABOUR_GRID, OCR_LABOUR_DIALOG, LabourTagOcr, labour_day, tile_center
 from tasks.home.needs import needs_load
@@ -48,6 +48,8 @@ from tasks.kibo.keywords import KiboSpecies
 
 # Days of output a plan counts on
 RANCH_DAYS = 7
+# 尾火羊、炎灼角羊、松野鹿、森境鹿、加杜 all produce the same guide materials.
+GUIDE_RANCH_SPECIES = frozenset({500038, 500039, 500208, 500209, 500134})
 # The sprites of the grids are drawn at this scale of the textures
 SPRITE_SCALES = (0.7,)
 # A sprite match at least this good, and this far above another species, names the kibo
@@ -557,20 +559,28 @@ class HomeRanch(HomeUI):
             out: page_home_ranch_manage if the ranch was planned, else unchanged
         """
         record = RanchRecord(self.config)
-        wants = self.ranch_wanted = self.ranch_wants()
         free = self.hub_chips.get('pasture', 0)
-        logger.attr('RanchWants', {k[1]: v for k, v in wants.items()})
-        if not record.due(wants, free):
+        guide = home_coin_guide(self.config)
+        wants = self.ranch_wanted = {} if guide else self.ranch_wants()
+        if guide:
+            if free <= 0 or record.day == labour_day():
+                return 0
+        elif not record.due(wants, free):
             return 0
+        logger.attr('RanchWants', {k[1]: v for k, v in wants.items()})
         logger.hr('Home ranch', level=1)
         self.ui_ensure(page_home_ranch_manage)
         self.wait_until_stable(ClickButton(LABOUR_GRID, name='RANCH_GRID'))
         used, total = self.ranch_pool()
         logger.attr('RanchPool', f'{used}/{total}')
-        useful = [s for s in species_products() if kibo_value(s, wants) > 0]
+        if guide and not 0 <= used < total:
+            return 0
+        useful = GUIDE_RANCH_SPECIES if guide else [s for s in species_products() if kibo_value(s, wants) > 0]
         ranch, candidates = self.ranch_scan(useful)
         logger.attr('Ranch', sorted(k.name for k in ranch))
-        plan = plan_ranch(wants, ranch, candidates, free=total - used, mine=record.mine)
+        plan = RanchPlan(add=candidates[:total - used]) if guide else plan_ranch(
+            wants, ranch, candidates, free=total - used, mine=record.mine,
+        )
         logger.attr('RanchAdd', [k.name for k in plan.add])
         logger.attr('RanchRemove', [k.name for k in plan.remove])
         added = 0
@@ -585,7 +595,12 @@ class HomeRanch(HomeUI):
         # another species) leaves its place to the next best one
         for _ in range(total):
             used = self.ranch_pool()[0]
-            plan = plan_ranch(wants, ranch, candidates, free=total - used)
+            if guide:
+                if not 0 <= used < total:
+                    break
+                plan = RanchPlan(add=candidates[:1])
+            else:
+                plan = plan_ranch(wants, ranch, candidates, free=total - used)
             if not plan.add:
                 break
             kibo = plan.add[0]
@@ -593,7 +608,13 @@ class HomeRanch(HomeUI):
             box = self.ranch_goto(kibo, box)
             if self.ranch_tap(kibo, 1):
                 species = self.ranch_card()
-                if species is not None and species.id != kibo.species and kibo_value(species.id, wants) <= 0:
+                if guide and (species is None or species.id not in GUIDE_RANCH_SPECIES):
+                    logger.warning(f'Guide ranch placement could not verify {kibo.name}, undo the new placement')
+                    if not self.ranch_tap(kibo, -1):
+                        logger.error(f'New ranch placement at {kibo.tile} remains unconfirmed')
+                        break
+                elif not guide and species is not None and species.id != kibo.species and (
+                        kibo_value(species.id, wants) <= 0):
                     # not the kibo the sprite said, and nothing wanted of it
                     logger.info(f'The card says {species.cn}, not {kibo.name}: take it off')
                     self.ranch_tap(kibo, -1)

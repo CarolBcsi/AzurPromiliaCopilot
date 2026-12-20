@@ -16,10 +16,11 @@ from alasio.logger import logger
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_home_building, page_home_produce
+from tasks.home.base import home_coin_guide
 from tasks.home.building import HomeBuildingList
 from tasks.home.keywords import HomeBuilding, HomeBuildingRecipe
 from tasks.home.ocr import NeedCounter
-from tasks.home.panel import OCR_PANEL_RECIPES, PANEL_QUEUE, PanelTabs, ProductionPanel
+from tasks.home.panel import OCR_PANEL_RECIPES, PANEL_QUEUE, PANEL_RECIPES, PanelTabs, ProductionPanel
 from tasks.home.place import PlaceMemory
 from tasks.home.produce import item_recipe
 
@@ -34,6 +35,12 @@ CONSTRUCT_ORDER = (
     13011, 2014, 3023, 11001, 2004, 2008, 10001, 1000, 2007, 8001, 5001, 13010,
     2009, 2024, 13012, 2020, 2022, 2021, 2023, 2027, 13013,
 )
+# Build the gold-dish chain and essential collection buildings before extra production capacity.
+GUIDE_BUILD_COUNTS = {
+    2014: 1, 2023: 1, 2027: 1, 3023: 3, 13004: 1, 13005: 1,
+    13011: 1, 13012: 1, 13013: 1, 2020: 1, 2021: 1, 2022: 1,
+    11001: 1, 2024: 1, 2004: 2, 10001: 1, 1000: 2,
+}
 # Columns of the cards of the tab, x of the middle of the name under the picture
 CARD_COLUMNS = (430, 535, 640, 745)
 
@@ -124,7 +131,7 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
                                                        name=f'CARD_{building.id}'))
         return out
 
-    def construct_one(self, building, card, reserve):
+    def construct_one(self, building, card, reserve, coin_reserve=None):
         """
         Returns:
             bool: If one was started
@@ -149,7 +156,8 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
         _, materials = read
         # the reserve keeps raw materials; a product (尘石砖 of 奇波展示台) is made for it by HomeProduce
         refs = material_refs(recipe.materials, materials)
-        keep = [reserve if ref is None or item_recipe(ref) is None else 0 for ref in refs]
+        keep = [coin_reserve if coin_reserve is not None and ref == ('currency', 103)
+                else reserve if ref is None or item_recipe(ref) is None else 0 for ref in refs]
         if any(owned - need < k for (owned, need), k in zip(materials, keep)):
             logger.info(f'{building.cn}: materials {materials} would go below the reserve {reserve}')
             for ref, (owned, need), k in zip(refs, materials, keep):
@@ -168,9 +176,10 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
             logger.info('No free row in the 工作台')
             return False
         logger.info(f'Craft {building.cn}')
-        return self.panel_start()
+        started = self.panel_start() if coin_reserve is None else self.panel_start(retry=False)
+        return None if not started and coin_reserve is not None else started
 
-    def construct_at(self, bench, caps, reserve):
+    def construct_at(self, bench, caps, reserve, targets=None, coin_reserve=None):
         """
         Craft at a bench (工作台 or 工作室, tab 生产) the buildings of `caps` it makes that the homestead lacks, one
         of each, in the order of CONSTRUCT_ORDER.
@@ -194,19 +203,35 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
             if self.ui_page_appear(page_home_produce):
                 break
             self.click_interval(tile, interval=3)
+        else:
+            return [], 0
         self.wait_until_stable(PANEL_QUEUE)
         self.panel_collect()
         PanelTabs(len(bench.tabs)).set(bench.tabs.index('301'), main=self)
         crafted = []
         cards = self.construct_cards(caps)
         logger.attr('Buildings', {HomeBuilding.find(b).cn: f'{cards[b][0]}/{caps[b]}' for b in cards})
-        for building_id in CONSTRUCT_ORDER:
-            if building_id not in cards:
+        for building_id in (GUIDE_BUILD_COUNTS if targets is not None else CONSTRUCT_ORDER):
+            if building_id not in caps:
                 continue
-            owned, card = cards[building_id]
-            if owned >= caps[building_id]:
+            found = cards.get(building_id)
+            if found is None and targets is not None:
+                for forward in (True, False):
+                    found = PANEL_RECIPES.insight(self, forward=forward, skip_first_screenshot=False,
+                                                  find=lambda: self.construct_cards(caps).get(building_id))
+                    if found is not None:
+                        break
+            if found is None:
                 continue
-            if self.construct_one(HomeBuilding.find(building_id), card, reserve):
+            owned, card = found
+            if owned >= (targets or caps)[building_id]:
+                continue
+            result = self.construct_one(HomeBuilding.find(building_id), card, reserve, coin_reserve=coin_reserve)
+            if result is None:
+                logger.warning(f'Guide building start unconfirmed: {HomeBuilding.find(building_id).cn}')
+                self.construct_uncertain = True
+                break
+            if result:
                 crafted.append(building_id)
                 # the tab puts the cards still to build first: a craft moves the cards, read them again
                 cards = self.construct_cards(caps)
@@ -237,27 +262,35 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
         level = self.home_level()
         if level is None:
             return 0
-        caps = {b: level.cap(b) for b in CONSTRUCT_ORDER if level.cap(b)}
+        guide = home_coin_guide(self.config)
+        order = GUIDE_BUILD_COUNTS if guide else CONSTRUCT_ORDER
+        caps = {b: level.cap(b) for b in order if level.cap(b)}
+        targets = {b: min(cap, GUIDE_BUILD_COUNTS[b]) for b, cap in caps.items()} if guide else caps
+        coin_reserve = self.config.HomeTotem.CoinReserve if guide else None
         logger.hr('Construct', level=1)
         self.building_list_enter()
         # what the queue made earlier goes to the 快捷栏
         self.building_collect()
         self.construct_make = {}
         self.construct_reserve = {}
+        self.construct_uncertain = False
         # the raw materials production keeps
         reserve = self.config.cross_get('HomeProduce', 'HomeProduce', 'MaterialReserve', default=100)
         crafted = []
         busy = 0
         layout = self.building_layout()
         for index, (bench_id, group) in enumerate(construct_benches(caps)):
-            # a bench whose buildings are all placed is not opened
-            if all(len(layout.slots_of(b)) >= cap for b, cap in group.items()):
+            group = {b: cap for b, cap in group.items() if len(layout.slots_of(b)) < targets[b]}
+            if not group:
                 continue
             if index:
                 self.building_list_enter()
-            made, seconds = self.construct_at(HomeBuilding.find(bench_id), group, reserve)
+            made, seconds = self.construct_at(HomeBuilding.find(bench_id), group, reserve,
+                                              targets=targets if guide else None, coin_reserve=coin_reserve)
             crafted += made
             busy = max(busy, seconds)
+            if self.construct_uncertain:
+                break
         if crafted:
             # HomeBuild places them once the bench is done and they are in the 快捷栏
             memory.waiting, memory.crafted = len(crafted), crafted

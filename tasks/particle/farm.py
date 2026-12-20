@@ -39,16 +39,18 @@ from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
 from tasks.combat.field import FIELD_RETREAT_HP, FieldCombat, FieldWorldGuard
+from tasks.combat.keywords import CharacterKit
 from tasks.explore.minigames.camp_defeat import in_corridor
 from tasks.explore.minigames.challenge_plates import PlateGate
+from tasks.home.base import home_coin_guide
 from tasks.map.keywords import MapPlane
 from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED, SKIP, World
 from tasks.particle.plan import (
     CURRENCY_PARTICLE, PARTICLE_OPTIONS, PARTICLE_PLANES, PROTECTED_CAMP_M, ParticleGain, camp_elements,
-    leg_seconds, leg_value, particle_targets, particle_targets_of, particle_weights, particles_reached, sort_legs,
-    target_camp,
+    element_particles, leg_seconds, leg_value, particle_targets, particle_targets_of, particle_weights,
+    particles_reached, sort_legs, target_camp,
 )
 from tasks.particle.ui import ParticleUI
 from tasks.stroll.census import CENSUS_MERGE, KIBO_KINDS, PROTECTED_KINDS, Census
@@ -67,6 +69,20 @@ CLEAR_FRAMES = 3
 LEAVE_SECONDS = 40
 # "UID:xxxxxxxxxxx" at the bottom left, blacked out in the captures (as tasks/stroll/stroll.py)
 UID_AREA = (100, 694, 240, 720)
+
+
+def guide_particle_choices(characters):
+    """Farm the planned attackers' elements and light/wood used by planned supports."""
+    elements = set()
+    for character in characters:
+        kit = CharacterKit.find_or_none(character.name)
+        if kit is None:
+            continue
+        currencies = element_particles((kit.element,))
+        roles = ('爆发', '破坏', '猛攻')
+        elements.update(CURRENCY_PARTICLE[currency] for currency in currencies
+                        if kit.position_name in roles or CURRENCY_PARTICLE[currency] in ('light', 'wood'))
+    return tuple(option for option in PARTICLE_OPTIONS if option in elements)
 
 
 class ParticleFarmOver(Exception):
@@ -105,6 +121,12 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             if chosen:
                 return chosen
             logger.warning('No particle chosen, farming all of them')
+        elif home_coin_guide(self.config):
+            from tasks.planner.model import plan_load
+            plan = plan_load(self.config)
+            chosen = guide_particle_choices(plan.characters) if plan is not None else ()
+            if chosen:
+                return chosen
         return PARTICLE_OPTIONS
 
     @property

@@ -3,6 +3,8 @@ Home:
     RunInterval:
       value: 4
       range: 1~24
+    CoinGuide: false
+    SellBoosted: false
 
 HomeCollect:
   args:
@@ -24,6 +26,10 @@ HomeFarm:
     DailySpend:
       value: 2000
       range: 0~100000
+    SeedShopDay:
+      dt: input
+      hide: true
+      value: ""
 
 HomeBuild:
   args:

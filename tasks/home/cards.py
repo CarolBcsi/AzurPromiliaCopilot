@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from functools import cache
 
 from tasks.gather.keywords import GatherItem
+from tasks.home.base import home_coin_guide, known_player_level
 from tasks.home.keywords import HomeProduct, HomeTechnology
 from tasks.kibo.keywords import StarlinkCardKind
 from tasks.kibo.stock import CardStockRecord
@@ -19,6 +20,7 @@ from tasks.kibo.stock import CardStockRecord
 CARD_BENCH_ID = 11001
 # The three configurable card tiers in crafting priority order
 CARD_TIERS = ('basic', 'blue', 'boss')
+GUIDE_GOLD_CARD = 501009  # 无瑕的星结卡
 _TIER_QUALITIES = {
     'basic': (0, 1),   # white + green: 普通 / 奇特 / 精美
     'blue': (2,),      # blue: 珍贵 / 出众
@@ -161,6 +163,11 @@ def card_tier_specs(config):
             int(config.cross_get('HomeProduce', 'HomeProduce', 'BossCardTarget', default=10)),
         ),
     ]
+    if home_coin_guide(config):
+        gold = HomeProduct.find(GUIDE_GOLD_CARD)
+        if known_player_level(config, default=0) >= recipe_required_player_level(gold):
+            specs = [(tier, gold.name if tier == 'boss' and choice == 'auto' else choice, target)
+                     for tier, choice, target in specs]
     return [
         (tier, choice, max(target, floors.get(tier, 0)) if choice != 'none' else target)
         for tier, choice, target in specs

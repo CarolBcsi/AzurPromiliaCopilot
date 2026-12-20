@@ -9,7 +9,7 @@ from module.base.button import ClickButton
 from module.base.lang import game_lang
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_order
-from tasks.home.base import HomeUI, known_player_level
+from tasks.home.base import HomeUI, home_coin_guide, known_player_level
 from tasks.home.keywords import HomeOrder as OrderKeyword
 from tasks.home.ocr import NeedCounter
 
@@ -29,11 +29,22 @@ ORDER_FIRST = (502, 266)
 ORDER_DRAGS = 8
 # The refresh icon of a card from its label 提交材料
 ORDER_REFRESH_OFFSET = (92, -114)
+# Top-left of the CN submit label relative to the material label of the same card.
+ORDER_SUBMIT_DY = 116
 # Tier pill above the card title -> HomeOrder.level
 ORDER_TIERS = {'普通': 1, '中级': 2, '高级': 3}
 REGEX_ORDER_REWARD = re.compile(r'[Xx×]\s*(\d+)')
 # Orders a week the battle pass asks (完成8个家园交易站订单), the weekly activity asks 5
 ORDER_WEEKLY = 8
+GUIDE_ORDER_UPGRADES = (29, 44)  # One level before the higher reward bracket opens.
+GUIDE_EMPTY_BOARD_PLACES = 4  # One daily refresh adds four orders.
+
+
+def guide_costly_order(order):
+    refs = {need[:2] for need in order.needs}
+    return (order.level == 2 and bool(refs & {('common_item', 303007), ('common_item', 353005)})) or (
+        order.level == 3 and ('common_item', 1200008) in refs
+    )
 
 
 def order_candidates(title):
@@ -302,7 +313,7 @@ class HomeOrder(HomeUI):
                 return True
         return False
 
-    def iter_order_submit(self):
+    def iter_order_submit(self, guide=False):
         """
         Returns:
             list[ClickButton]: The gold 提交订单 buttons on whole cards, from top to bottom
@@ -312,6 +323,11 @@ class HomeOrder(HomeUI):
             x1, y1, x2, y2 = result.area
             if y1 >= ORDER_VIEW[1] and y2 <= ORDER_VIEW[3]:
                 buttons.append(result)
+        if guide and buttons:
+            eligible = [(x, y + ORDER_SUBMIT_DY) for x, y, order, _, _ in self.order_cards()
+                        if not guide_costly_order(order)]
+            buttons = [b for b in buttons if any(abs(b.area[0] - x) <= 12 and abs(b.area[1] - y) <= 12
+                                                 for x, y in eligible)]
         return buttons
 
     def order_submit_one(self, button):
@@ -368,6 +384,11 @@ class HomeOrder(HomeUI):
         self.get_order_coin()
         current, _, total = OCR_ORDER_COUNT.ocr_single_line(self.device.image)
         logger.attr('OrderCount', f'{current}/{total}')
+        guide = home_coin_guide(self.config)
+        if guide and 0 < current <= total - GUIDE_EMPTY_BOARD_PLACES and (
+                known_player_level(self.config, default=0) in GUIDE_ORDER_UPGRADES):
+            logger.info('Save the orders until the next reward bracket, with room for the next daily orders')
+            return 0
         self.order_top()
 
         submitted = 0
@@ -378,7 +399,7 @@ class HomeOrder(HomeUI):
                 break
             if not self.on_page(page_home_order):
                 continue
-            buttons = self.iter_order_submit()
+            buttons = self.iter_order_submit(guide=True) if guide else self.iter_order_submit()
             if buttons:
                 if self.order_submit_one(buttons[0]):
                     submitted += 1

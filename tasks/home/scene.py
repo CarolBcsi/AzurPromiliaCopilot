@@ -38,7 +38,7 @@ from module.base.number import AMOUNT, scale
 from module.base.words import has_word
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_rare_shop, page_main
-from tasks.home.base import HomeUI
+from tasks.home.base import HomeUI, home_coin_guide
 from tasks.home.building import HomeBuildingList
 from tasks.home.ground import free_block, ground_cells
 from tasks.home.place import (
@@ -498,8 +498,9 @@ class HomeBuild(HomeScene, HomeBuildingList):
         if buildings or fields:
             logger.hr('Build homestead', level=1)
             self.scene_enter()
-            # in the scene anyway: what the bar holds goes down first
-            placed = self.build_buildings()
+            # In guide mode a field-only visit should leave stored buildings in the shortcut bar.
+            if buildings or not home_coin_guide(self.config):
+                placed = self.build_buildings()
             if fields:
                 made = self.build_fields(plots)
             self.scene_leave()

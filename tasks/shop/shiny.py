@@ -16,6 +16,7 @@ from module.base.button import ClickButton
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_home_rare_shop
+from tasks.home.base import home_coin_guide
 from tasks.shop.clerk import ShopClerk, ShopDialog, spent
 from tasks.shop.keywords import Shop_200022, Shop_200023, Shop_200024, Shop_200025, Shop_200026
 from tasks.shop.planner import GACHA, goods_class
@@ -44,6 +45,14 @@ SHINY_DIALOG = ShopDialog(
     close=SHOP_DIALOG_CLOSE,
 )
 SHINY_BALANCE = PriceBarOcr((1085, 26, 1182, 50), name='OCR_SHINY_COINS')
+
+
+def guide_shiny_goods():
+    """Recurring character-growth goods and 星语果 first, with existing gacha priority."""
+    return [goods for shop in SHINY_SHOPS for goods in shop.goods
+            if goods_class(goods) == GACHA or goods.period == 'weekly' and (
+                goods.shop == Shop_200022.id or goods.shop == Shop_200024.id and '星语果' in goods.cn
+            )]
 
 
 class ShinyShop(ShopClerk):
@@ -82,10 +91,12 @@ class ShinyShop(ShopClerk):
         budget = max(conf.WeeklySpend - week.Value, 0)
         reserve = conf.CoinReserve
         logger.attr('ShinyBudget', f'{budget} of {conf.WeeklySpend} this week, keep {reserve}')
-        candidates = [g for shop in SHINY_SHOPS for g in shop.goods]
-        bought = self.shop_trade(SHINY_GRID, SHINY_DIALOG, candidates, balance, filter_text=conf.Filter,
+        guide = home_coin_guide(self.config)
+        candidates = guide_shiny_goods() if guide else [g for shop in SHINY_SHOPS for g in shop.goods]
+        schedule = ('gacha', 'stamina', 'runes-weekly', 'materials-weekly', 'exp-weekly') if guide else conf.Filter
+        bought = self.shop_trade(SHINY_GRID, SHINY_DIALOG, candidates, balance, filter_text=schedule,
                                  sections=tuple(s.id for s in SHINY_SHOPS), reserve=reserve, budget=budget,
-                                 record=self.shop_codex, labour=self.shop_labour)
+                                 record=self.shop_codex, labour=self.shop_labour, expensive=guide)
         capped = spent([(g, n) for g, n in bought if goods_class(g) != GACHA])
         if capped:
             week.add(capped)

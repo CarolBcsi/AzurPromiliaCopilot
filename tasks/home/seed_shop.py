@@ -19,17 +19,35 @@ from assets.base.page.asset import MENU_CLOSE
 from assets.home.scene.asset import SEED_SHOP_CHECK, SHOP_BUY, SHOP_COIN, TALK_SHOP_ROW
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
+from module.base.number import REGEX_AMOUNT, scale
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from tasks.home.keywords import HomeSeed, HomeShopGoods
 from tasks.home.scene import HomeScene
+from tasks.shop.ui import PriceBarOcr, parse_limit
+
+
+class SeedBalanceOcr(PriceBarOcr):
+    def format_result(self, result):
+        """Return a lower bound on the balance and whether the display is exact."""
+        match = REGEX_AMOUNT.fullmatch(result.replace(',', '').strip())
+        if not match:
+            return 0, False
+        text, unit = match.groups()
+        if not unit:
+            return (int(text), True) if text.isdecimal() else (0, False)
+        # Leave one unit of the displayed precision in reserve in case the UI rounded up.
+        coins = super().format_result(result)
+        precision = max(1, scale(unit) // 10 ** len(text.partition('.')[2]))
+        return max(0, coins - precision), False
 
 # The talk menu of 栗栗花: 家园扩建, 栗栗花小铺, 栗栗花
 OCR_TALK = Ocr((735, 295, 1030, 440), name='OCR_TALK')
 TALK_SHOP = '栗栗花小铺'
 # The shop page: 闪亮的硬币 owned, the grid of packs (3 columns), the panel of the selected pack
 OCR_SHOP_COINS = Digit((1090, 25, 1185, 52), name='OCR_SHOP_COINS')
+OCR_SHOP_BALANCE = SeedBalanceOcr(OCR_SHOP_COINS.area, name='OCR_SEED_SHOP_BALANCE')
 SHOP_GRID = (75, 180, 515, 610)
 OCR_SHOP_GRID = Ocr(SHOP_GRID, name='OCR_SHOP_GRID')
 OCR_PACK_NAME = Ocr((800, 436, 960, 462), name='OCR_PACK_NAME')
@@ -346,7 +364,15 @@ class HomeSeedShop(HomeScene):
             return packs
         return packs
 
-    def seed_shop_buy(self, goods, packs, reserve):
+    def seed_shop_daily_limit(self, goods):
+        if not pack_named(normalize(OCR_PACK_NAME.ocr_single_line(self.device.image)), goods):
+            return None
+        period, left = parse_limit(OCR_PACK_LIMIT_TEXT.ocr_single_line(self.device.image))
+        if left == 0 or (period == 'daily' and 0 < left <= goods.limit):
+            return left
+        return None
+
+    def seed_shop_buy(self, goods, packs, reserve, budget=None):
         """
         Buy packs of seeds: the panel shows that pack, that many, for their price in 闪亮的硬币, and the coins stay
         above the reserve.
@@ -362,9 +388,26 @@ class HomeSeedShop(HomeScene):
         if card is None:
             logger.warning(f'No {goods.cn} in the shop')
             return packs, 0
+        if budget is not None:
+            badge = ''.join(r.ocr_text for r in Ocr(card.area, name='OCR_PACK_SOLD_OUT').detect_and_ocr(
+                self.device.image,
+            ))
+            if '售罄' in badge or '売り切れ' in badge:
+                return 0, 0
         self.device.click(card)
         self.get_interval_timer(card, interval=2).reset()
-        packs = self.seed_shop_left(goods, packs)
+        left = None
+        if budget is None:
+            packs = self.seed_shop_left(goods, packs)
+        else:
+            for _ in self.loop(skip_first=False, timeout=4):
+                left = self.seed_shop_daily_limit(goods)
+                if left is not None:
+                    break
+            if left is None:
+                logger.warning(f'Daily seed limit unreadable for {goods.cn}')
+                return packs, 0
+            packs = min(packs, left)
         if packs <= 0:
             # bought out today, by another config or by hand
             return 0, 0
@@ -372,12 +415,18 @@ class HomeSeedShop(HomeScene):
         if read is None:
             return packs, 0
         _, _, cost, coins = read
+        exact = True
+        if budget is not None:
+            if cost > budget:
+                return packs, 0
+            # The balance may use 万 or m. A decremented daily limit can confirm a purchase even when it rounds.
+            coins, exact = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
         # the last line of defence: the home coin, the reserve
         if not self.appear(SHOP_COIN):
             logger.error(f'Bug: {goods.cn} does not show the 闪亮的硬币 icon, buy nothing')
             self.bug_capture('seed_pack_coin')
             return packs, 0
-        if coins - cost < reserve:
+        if coins <= 0 or coins - cost < reserve:
             logger.info(f'Coins {coins} - {cost} would go below the reserve {reserve}')
             return packs, 0
         logger.info(f'Buy {packs} x {goods.cn} for {cost} 闪亮的硬币')
@@ -391,27 +440,38 @@ class HomeSeedShop(HomeScene):
             if self.handle_reward():
                 continue
             if self.appear(SEED_SHOP_CHECK):
-                after = OCR_SHOP_COINS.ocr_single_line(self.device.image)
-                if 0 < after < coins:
-                    logger.info(f'Coins {coins} -> {after}')
+                if budget is None:
+                    after = OCR_SHOP_COINS.ocr_single_line(self.device.image)
+                    confirmed = 0 < after < coins
+                else:
+                    after, after_exact = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+                    confirmed = clicked and ((exact and after_exact and after == coins - cost)
+                                             or self.seed_shop_daily_limit(goods) == left - packs)
+                if confirmed:
+                    paid = coins - after if budget is None else cost
+                    logger.info(f'Seed purchase confirmed: {packs} x {goods.cn}, spent {paid} coins')
                     # the 获得 popup comes a moment after the coins go down
                     for _ in self.loop(skip_first=False, timeout=3):
                         if self.handle_reward():
                             break
-                    return packs, coins - after
+                    return packs, paid
                 if not clicked and self.appear_then_click(SHOP_BUY, interval=3):
                     clicked = True
                     continue
+        if clicked and budget is not None:
+            self.seed_purchase_uncertain = True
+            logger.error(f'Unconfirmed seed purchase: {goods.cn}, {packs} packs, expected cost {cost}')
         return packs, 0
 
-    def seed_shop_trip(self, purchases, reserve):
+    def seed_shop_trip(self, purchases, reserve, budget=None):
         """
         Args:
             purchases (list[tuple[HomeShopGoods, int]]): See plan_seed_purchase()
             reserve (int): Coins never spent
+            budget (int | None): Remaining budget for a guide purchase, if applicable
 
         Returns:
-            int: Coins spent
+            int | tuple[int, bool]: Coins spent and, with a budget, whether all planned packs were bought or sold out
 
         Pages:
             in: Any
@@ -420,19 +480,24 @@ class HomeSeedShop(HomeScene):
         logger.hr('Seed shop', level=1)
         spent = 0
         results = []
+        self.seed_purchase_uncertain = False
         self.scene_enter()
         if self.seed_shop_open():
             for goods, packs in purchases:
-                packs, cost = self.seed_shop_buy(goods, packs, reserve)
+                packs, cost = self.seed_shop_buy(goods, packs, reserve,
+                                                 budget=None if budget is None else budget - spent)
                 spent += cost
                 results.append((goods.cn, packs, packs if cost else 0))
+                if budget is not None and self.seed_purchase_uncertain:
+                    break
             self.seed_shop_close()
         else:
             results = [(goods.cn, packs, 0) for goods, packs in purchases]
         self.scene_leave()
         # planned against bought, every planned pack should be bought
         logger.attr('SeedPacks', ', '.join(f'{name} {bought}/{planned}' for name, planned, bought in results))
-        if any(bought < planned for _, planned, bought in results):
+        complete = len(results) == len(purchases) and all(bought == planned for _, planned, bought in results)
+        if not complete:
             logger.error('Bug: not every planned pack was bought')
         logger.attr('SeedCoinsSpent', spent)
-        return spent
+        return spent if budget is None else (spent, complete)

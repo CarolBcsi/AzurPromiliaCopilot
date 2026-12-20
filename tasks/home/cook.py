@@ -12,11 +12,12 @@ from alasio.logger import logger
 from module.base.words import has_word
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_home_building, page_home_cook, page_home_produce
+from tasks.home.base import GUIDE_GOLD_LEVEL, home_arg, known_player_level
 from tasks.home.building import BUILDING_LIST_DRAG, HomeBuildingList
 from tasks.home.feed import HomeFeed
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood
 from tasks.home.needs import needs_save
-from tasks.home.panel import PANEL_QUEUE, PanelTabs, ProductionPanel
+from tasks.home.panel import OCR_PANEL_NAME, PANEL_QUEUE, PANEL_ROWS, PanelTabs, ProductionPanel
 
 # Cooking buildings in 建筑管理: 烹饪锅 (10001) and upgraded 料理铺 (2027, same 5-tab ProductionPanel)
 COOKING_POT_ID = 10001
@@ -34,6 +35,18 @@ COOK_BATCH_MAX = 100
 WHEAT_ITEMS = (400101, 400102, 400103, 400104, 400105)
 WHEAT_KEY = ('common_item', 400101)
 WHEAT_MIN_FLOOR = 400
+GUIDE_BISCUIT = 1051
+GUIDE_GOLD_DISHES = (1018, 1010)  # 金麦腿扒千层, 暖洋洋炖菜
+
+
+def guide_biscuit_target(feed_target, satiety, capacity, stock_floor):
+    if capacity <= 0:
+        return 0
+    missing = min(feed_target, capacity) - satiety
+    if missing <= 0:
+        return 0
+    per_biscuit = HomeFood.find(9002901).pet_satiety
+    return max(stock_floor, math.ceil(missing / per_biscuit))
 
 
 def cook_wheat_shortage(wheat_owned, target, wheat_per=4, cooked=0):
@@ -64,12 +77,14 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
                 out.append(building)
         return out
 
-    def cook_find_tile(self):
+    def cook_find_tile(self, building_id=None):
         """
         Locate `烹饪锅` (or upgraded `料理铺`) in `建筑管理` regardless of `NO.x` slot order or
         finished-dish bubbles (fixes Issue #13 where a static `NO.5` template clicked `投食点`).
         """
         targets = self.cook_buildings()
+        if building_id is not None:
+            targets = [building for building in targets if building.id == building_id]
         if not targets:
             return None
         layout = self.building_layout()
@@ -101,7 +116,7 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             self.building_list_enter()
         return tile
 
-    def cook_open(self) -> bool:
+    def cook_open(self, building_id=None) -> bool:
         """
         Open the `烹饪锅` (or `料理铺`) production panel via `HomeBuildingList` pixel-sprite & OCR scan.
 
@@ -110,11 +125,11 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         """
         if getattr(self, 'device', None) is None:
             return True
-        if self.ui_page_appear(page_home_cook):
+        if building_id is None and self.ui_page_appear(page_home_cook):
             return True
         self.building_list_enter()
         self.building_collect()
-        tile = self.cook_find_tile()
+        tile = self.cook_find_tile() if building_id is None else self.cook_find_tile(building_id)
         if tile is None:
             return False
         wrong_panel = Timer(4.0, count=6)
@@ -200,6 +215,77 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         if food is None or not food.pet_satiety:
             return conf.TargetStock
         return max(conf.TargetStock, math.ceil(2 * self.feed_target() / food.pet_satiety))
+
+    def cook_guide_batch(self, recipe, target=None):
+        """Start one verified batch. None signals an unconfirmed start and ends this visit."""
+        from tasks.home.mill import card_quality
+
+        if not self.cook_select(recipe.cn) or self.panel_is_locked():
+            return 0
+        high = target is None
+        if not self.panel_quality_preference(high):
+            return 0
+        card = self.panel_card([material.amount for material in recipe.materials])
+        if card is None:
+            return 0
+        stock, materials = card
+        quality = card_quality(OCR_PANEL_NAME.ocr_single_line(self.device.image), default=0)
+        if (high and quality < 2) or (not high and quality != 1):
+            logger.info(f'Skip guide cooking: {recipe.cn} at quality {quality}')
+            return 0
+        reserve = self.config.HomeCook.MaterialReserve
+        batch = min([COOK_BATCH_MAX] + [(owned - reserve) // need for owned, need in materials])
+        if not high:
+            batch = min(batch, target - stock)
+            self.config.HomeWheat.set(materials[0][0])
+        if batch <= 0 or not self.panel_set_quantity(batch):
+            return 0
+        logger.info(f'Guide cooking: {batch} x {recipe.cn}, quality {quality}')
+        return batch if self.panel_start(retry=False) else None
+
+    def cook_guide(self):
+        """Keep a feeding batch in the pot and reserve the kitchen for the two gold dishes."""
+        started = 0
+        finish = []
+        current, capacity = self.hub_satiety
+        target = guide_biscuit_target(self.feed_target(), current, capacity, self.config.HomeCook.TargetStock)
+        feed = home_arg(self.config, 'HomeFeed', 'Enable', True) and target > 0
+        if feed and self.cook_open(COOKING_POT_ID):
+            self.panel_collect()
+            if self.panel_idle_rows() and not self.panel_finish_times():
+                batch = self.cook_guide_batch(HomeCooking.find(GUIDE_BISCUIT), target=target)
+                if batch is None:
+                    return started, self.panel_finish_times()
+                started += batch
+            finish += self.panel_finish_times()
+            feed = False
+
+        gold = known_player_level(self.config, default=0) >= GUIDE_GOLD_LEVEL
+        if (feed or gold) and self.cook_open(KITCHEN_ID):
+            self.panel_collect()
+            if feed and self.panel_idle_rows() and not self.panel_finish_times():
+                batch = self.cook_guide_batch(HomeCooking.find(GUIDE_BISCUIT), target=target)
+                if batch is None:
+                    return started, finish + self.panel_finish_times()
+                started += batch
+            recipes = [HomeCooking.find(ident) for ident in GUIDE_GOLD_DISHES] if gold else []
+            rows_left = min(PANEL_ROWS, self.panel_idle_rows())
+            while rows_left > 0:
+                progress = 0
+                for recipe in recipes:
+                    if not rows_left or not self.panel_idle_rows():
+                        break
+                    batch = self.cook_guide_batch(recipe)
+                    if batch is None:
+                        return started + progress, finish + self.panel_finish_times()
+                    progress += batch
+                    rows_left -= bool(batch)
+                started += progress
+                if not progress:
+                    break
+            finish += self.panel_finish_times()
+        needs_save(self.config, 'cook', {})
+        return started, finish
 
     def cook(self):
         """

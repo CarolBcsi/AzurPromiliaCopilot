@@ -8,7 +8,7 @@ from assets.home.food.asset import FOOD_STAR
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_food
-from tasks.home.base import home_arg, home_hours
+from tasks.home.base import home_arg, home_coin_guide, home_hours
 from tasks.home.keywords import HomeCooking, HomeFood
 from tasks.home.strip import HomeStrip, icon_family
 from tasks.item.keywords import Item
@@ -64,6 +64,8 @@ KIBO_SATIETY_PER_HOUR = 6.25
 FEED_MARGIN = 1.5
 # Extra satiety buffer so a mid/high production batch does not empty the table and trigger the -40% fatigue penalty
 PRODUCTION_SATIETY_BUFFER = 600
+# 野果鉴别 can raise common wild fruit from +1 to +2. The inventory label is the live value.
+GUIDE_WILD_FRUITS = frozenset({306000, 306001, 306002, 306003, 306004, 306006, 306012})
 
 
 class HomeFeed(HomeStrip):
@@ -110,9 +112,14 @@ class HomeFeed(HomeStrip):
         """
         kind = [food for food in food_options() if Item.find(food.id).icon == icon.item.icon]
         stacks = []
+        guide = home_coin_guide(self.config)
         for button in self.strip_stacks(icon, list(food_icons().values()), FOOD_STRIP):
             satiety = self.get_stack_satiety(button)
             foods = [food for food in kind if food.pet_satiety == satiety]
+            if guide and satiety == 2:
+                foods += [food for food in kind if food.id in GUIDE_WILD_FRUITS and food not in foods]
+            elif guide:
+                foods = [food for food in foods if food.id not in GUIDE_WILD_FRUITS]
             if len(foods) > 1:
                 # several qualities give the same satiety, e.g. +100
                 stars = self.strip_stars(FOOD_STAR, button, FOOD_STAR_BAND)
@@ -251,7 +258,7 @@ class HomeFeed(HomeStrip):
         workers = level.worker_max - self.hub_chips.get('workers', 0) if level is not None else 0
         # until the next feed of the Home task; HomeCook reads it too
         need = int(workers * KIBO_SATIETY_PER_HOUR * home_hours(self.config) * FEED_MARGIN)
-        if workers > 0:
+        if workers > 0 and not home_coin_guide(self.config):
             need += PRODUCTION_SATIETY_BUFFER
         target = max(home_arg(self.config, 'HomeFeed', 'TargetSatiety', 1000), need)
         logger.attr('FeedTarget', f'{target} ({workers} workers)')

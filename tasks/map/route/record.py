@@ -30,6 +30,10 @@ from module.config.config_file import ConfigFile
 
 SERVER_TZ = timezone(timedelta(hours=8))
 DAILY_RESET_HOUR = 4
+# Server cycle of the 1501/1502 wild nests. 12/17 before 04:00 was the 12/16 game day.
+WILD_EGG_CYCLE = 'wild_egg_cycle'
+WILD_EGG_RESET = datetime(2026, 12, 16, DAILY_RESET_HOUR, tzinfo=SERVER_TZ).timestamp()
+WILD_EGG_CYCLE_SECONDS = 3 * 86400
 # A failed target is tried again after this many seconds; after MAX_FAILS failures in a row it waits until it
 # would have respawned
 FAILED_RETRY = 1800
@@ -90,6 +94,9 @@ def respawn_time(rule, taken, kind=''):
     Returns:
         float: Unix time the target is back, NEVER if it does not come back
     """
+    if kind == 'kibo_egg' and rule == WILD_EGG_CYCLE:
+        cycle = (taken - WILD_EGG_RESET) // WILD_EGG_CYCLE_SECONDS + 1
+        return WILD_EGG_RESET + cycle * WILD_EGG_CYCLE_SECONDS
     parts = [p for p in str(rule or '').split('|') if p]
     if not parts:
         return next_daily_reset(taken) if kind in DAILY_WITHOUT_RULE else NEVER
@@ -199,6 +206,8 @@ class RouteRecord:
             if getattr(target, 'kind', '') == 'chest' and getattr(target, 'reborn', '') == '2':
                 # Empty daily spawn location. Revisit at reset, never count it as opened.
                 until = int(next_daily_reset(now))
+            elif target.kind == 'kibo_egg' and target.reborn == WILD_EGG_CYCLE:
+                until = int(respawn_time(target.reborn, now, target.kind))
             elif getattr(target, 'kind', '') == 'kibo_egg' and getattr(target, 'reborn', ''):
                 until = max(int(now + SKIPPED_RETRY), int(next_daily_reset(now)))
             else:
@@ -227,6 +236,10 @@ class RouteRecord:
         if entry.get('status') == 'unreachable' and entry.get('data', '') != plane_data(target.plane):
             return True
         until = entry.get('until')
+        if target.kind == 'kibo_egg' and target.reborn == WILD_EGG_CYCLE and entry.get('status') in ('done', 'skipped'):
+            recorded_at = entry.get('time')
+            if isinstance(recorded_at, (int, float)) and recorded_at > 0:
+                until = respawn_time(target.reborn, recorded_at, target.kind)
         if until is None:
             return False
         return (time.time() if now is None else now) >= until
