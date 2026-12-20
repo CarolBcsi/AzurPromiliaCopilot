@@ -21,6 +21,7 @@ from alasio.base.timer import Timer
 from alasio.ext import env
 from alasio.logger import logger
 
+from assets.kibo.catch.asset import STARLINK_SUCCESS
 from module.ocr.ocr import Ocr
 from tasks.kibo.card import CARDS, FAMILIES
 from tasks.kibo.stock import CardStockRecord
@@ -32,6 +33,8 @@ BOSS_HP_WIDTH = BOSS_HP_BAR[2] - BOSS_HP_BAR[0] + 1
 OCR_BOSS_NAME = (480, 14, 800, 44)
 # Stage 2 throttling window: tap gently while `catch_hp < hp <= catch_hp + STAGE2_MARGIN`
 STAGE2_MARGIN = 0.30
+# Seconds the top HP bar is waited for after star-link closed without a catch
+HP_BAR_WAIT = 4
 # Max realign/re-entry retries for flying bosses (e.g. 森彩灵蝶) on crosshair loss or knockback
 MAX_BOSS_REALIGNS = 3
 
@@ -588,10 +591,14 @@ class BossCatchMixin:
                 # Back on world HUD after escape/knockback: wait briefly for the top boss HP bar (or catch notice)
                 hp = boss_hp_ratio(self.device.image)
                 if hp is None and hasattr(self.device, 'screenshot'):
-                    hp_wait = Timer(1.5, count=5).start()
-                    frames = self.loop(timeout=3) if hasattr(self, 'loop') else range(5)
+                    # The bar comes back once the camera is on the boss again (live 12-21: 森彩灵蝶 left at 12 %
+                    # after 1.5 s without its bar); locking on is no attack
+                    hp_wait = Timer(HP_BAR_WAIT, count=10).start()
+                    relocked = False
+                    frames = self.loop(timeout=HP_BAR_WAIT + 2) if hasattr(self, 'loop') else range(5)
                     for _ in frames:
-                        if hasattr(self, 'handle_catch_notice') and self.handle_catch_notice():
+                        if (hasattr(self, 'handle_catch_notice') and self.handle_catch_notice()) or (
+                                hasattr(self, 'appear') and self.appear(STARLINK_SUCCESS)):
                             logger.info(f'Boss {boss.cn} catch notice seen on HUD after Star-link exit -> caught')
                             return BossCatchOutcome(
                                 status='caught',
@@ -607,6 +614,9 @@ class BossCatchMixin:
                         hp = boss_hp_ratio(self.device.image)
                         if hp is not None or hp_wait.reached():
                             break
+                        if not relocked and hasattr(self, 'is_field_locked_on') and hasattr(self, 'loop'):
+                            relocked = True
+                            self.boss_lock_camera()
                 if hp is None:
                     last_entry = self.throws_log[-1] if getattr(self, 'throws_log', None) else {}
                     if last_entry.get('result') == 'hit_failed' and float(last_entry.get('rate') or 0.0) >= 99.0:

@@ -115,7 +115,7 @@ STARLINK_EXIT = Asset(
 # The StarLink banner of a catch (星结成功！), on the world HUD or in star-link mode. A species caught before has no showcase after it
 STARLINK_SUCCESS = Asset(
     path=_path_, name='STARLINK_SUCCESS',
-    search=(0, 150, 900, 600),
+    search=(0, 40, 1280, 620),
     match=Template.match_template_luma,
     similarity=0.8,
     template=lambda: (
@@ -130,6 +130,10 @@ STARLINK_SUCCESS = Asset(
         Template(
             frame=3, area=(506, 195, 706, 239), color=(137, 184, 215)
             # source='~00489_103936_catch.webp'
+        ),
+        Template(
+            frame=4, area=(488, 98, 718, 148), color=(127, 180, 208)
+            # source='~kf_sl3.webp'
         ),
     )
 )
