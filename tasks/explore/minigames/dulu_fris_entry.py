@@ -57,11 +57,17 @@ def _lane(ui, spec, walk, start, end):
     return route.status == 'mesh' and route.points == [end]
 
 
+def _refused(spec, why, value):
+    """Log which check of the strict entry refused (12-20: 20111/20112 refused with nothing in the log)."""
+    logger.info(f'T26 pl={spec.id}: fris entry refused at {why}')
+    return value
+
+
 def _pose(ui, spec, walk, image):
     if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.is_mounted()
             or ui.joystick.is_down or herd_locked(ui) or not ui.is_hp_bar()
             or _saddle_colour(image) != 'white'):
-        return None
+        return _refused(spec, 'pose 64', None)
     fix = ui.minimap.update(image, rotation=True)
     here = fix.position
     # Live 12-19 09:34:51-55 20111: at the stop by Guagua the minimap arrow gave no rotation on any frame (camera
@@ -71,14 +77,14 @@ def _pose(ui, spec, walk, image):
             or not all(map(math.isfinite, (*here, fix.camera)))
             or (fix.rotation is not None and not math.isfinite(fix.rotation))
             or not (fix.similarity >= .9 and fix.inlier >= .48) or not _quiet(ui)):
-        return None
+        return _refused(spec, 'pose 74', None)
     npc, _, _, expected, _, _ = _STOPS[spec.id]
     y = _floor(walk.mesh, here)
     tracked = ui.nav_height_here(here)
     if (y is None or not abs(y - npc[2]) <= 1.05 or (tracked is not None and not abs(tracked - y) <= 1.25)
             or ui.nav_gate_at(spec.plane, here) or ui.nav_gate_at(spec.plane, npc[:2])
             or not ui.nav_flight_clear_of_gates(spec.plane, here, npc[:2])):
-        return None
+        return _refused(spec, 'pose 81', None)
     # 15:01:56–58: the full cone alternated between 125° and 345°
     # while the two disjoint inner rings both stayed near 344°.
     inner = _inner_cone(ui.minimap, image, fix)
@@ -95,7 +101,7 @@ def _pose(ui, spec, walk, image):
     if (inner is None or not abs(angle_diff(inner, expected)) <= 6.
             or (abs(angle_diff(inner, fix.camera)) > 6.
                 and not (spec.id == 20112 and 120. <= fix.camera <= 140.))):
-        return None
+        return _refused(spec, 'pose 98', None)
     return here, inner, fix.rotation
 
 
@@ -154,29 +160,29 @@ def fris_dialogue(ui, spec):
             last = None
             continue
         if pose is None or pose == _TURN:
-            return False
+            return _refused(spec, 'entry 157', False)
         here, camera, rotation = pose
         health = ui.hp_ratio()
         if not .45 < health <= 1. or health < hp:
-            return False
+            return _refused(spec, 'entry 161', False)
         hp = health
         near = math.dist(here, stop) <= .28
         if stepped is not None:
             if math.dist(here, stepped) > 1.3 or math.dist(here, end) > 1.15:
                 logger.info(f'T26 pl={spec.id}: after the step at {here}, {math.dist(here, stepped):.2f} m from '
                             f'{stepped}, {math.dist(here, end):.2f} m from {end}')
-                return False
+                return _refused(spec, 'entry 168', False)
         elif not near and not (spec.id == 20111 and math.dist(here, _COAST) <= .28):
-            return False
+            return _refused(spec, 'entry 170', False)
         sample = frame[120:540:8, 240:1060:8]
         if last and np.count_nonzero(cv2.absdiff(last[4], sample).max(axis=2) > 20) < 8:
             continue
         rows = OCR_GUAGUA_ROWS.detect_and_ocr(frame)
         if rows and (len(rows) != 1 or rows[0].ocr_text.strip() != '对话' or not rows[0].score >= .9
                      or not math.dist(rows[0].center, (809, 364)) <= 9.):
-            return False
+            return _refused(spec, 'entry 177', False)
         if ui.device.image is not frame or deadline.reached():
-            return False
+            return _refused(spec, 'entry 179', False)
         if time.monotonic() - stamp > .65:
             last = None
             continue
@@ -196,9 +202,9 @@ def fris_dialogue(ui, spec):
                     or math.dist(previous[5], rows[0].center) > 5.
                     or (stepped is not None and (math.dist(here, stepped) < .15
                                                  or not _lane(ui, spec, walk, stepped, here)))):
-                return False
+                return _refused(spec, 'entry 199', False)
             if time.monotonic() - stamp > .65 or deadline.reached():
-                return False
+                return _refused(spec, 'entry 201', False)
             ui.device.click(rows[0].button)
             return _story_started(ui)
         if stepped is not None or not near:
@@ -208,7 +214,7 @@ def fris_dialogue(ui, spec):
         # facing-away pose refused or waited until the deadline. The lane check stays; the row still has to appear.
         if (not _lane(ui, spec, walk, here, end)
                 or time.monotonic() - stamp > .65 or deadline.reached()):
-            return False
+            return _refused(spec, 'entry 211', False)
         logger.info(f'T26 pl={spec.id}: turn back towards Guagua from {here}')
         # The step was timed from the recorded pose facing away (part of the pull turns the character round).
         # Facing Guagua already, or unknown, the same pull carries farther (12-20 07:22:04 20112: the row came up
@@ -217,4 +223,4 @@ def fris_dialogue(ui, spec):
         walk_pulse(ui.device, angle_diff(bearing(here, end), camera + GotoController.CONE_OFFSET),
                    duration if recorded else round(duration * .6))
         stepped, last = here, None
-    return False
+    return _refused(spec, 'entry 220', False)

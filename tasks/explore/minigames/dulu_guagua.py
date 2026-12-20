@@ -194,6 +194,7 @@ class _Approach:
             if end == TURNS[1] and travel == 1.45 and hold == travel:
                 gain = gap - math.dist(fix.position, end)
                 self.overrun.append(gain - duration * MotionModel.WALK_SPEED / 1000)
+        logger.info(f'T26 pl=12040: 20 steps without reaching {end}, last at {fix.position}')
         return None
 
     def talk(self, arrived):
