@@ -614,7 +614,8 @@ class Pilot:
             self.probe = None
             return False
         gap = math.sqrt(max(0., marker.metres ** 2 - planar ** 2))
-        if gap < self.PROBE_GAP or not self.ui.is_flying():
+        # Only from (nearly) still: PL12061 run 38 15:24:32 probed at speed and drifted 13 m on, out of reach
+        if gap < self.PROBE_GAP or not self.ui.is_flying() or math.hypot(*self.velocity) > 3.:
             self.probe = None
             return False
         self.stick.release()
