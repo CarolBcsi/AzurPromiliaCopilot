@@ -14,8 +14,12 @@ Odds from the client data (pet.petDailyRefreshProb / petOnceRefreshProb, pet_spe
     record.add('caught', '异色小浮蝶', plane=100000, position=(-300, 24), screenshot=path)
     record.save()
 """
+import difflib
+import re
 import time
 
+import cv2
+import numpy as np
 from alasio.logger import logger
 
 from module.base.words import has_any_word
@@ -97,3 +101,61 @@ class ShinyRecord:
     def save(self):
         if not self.readonly:
             self.file.save({'rows': self.rows})
+
+
+# Screen px of one glyph of a plate name (小浮蝶 spans 24 px on a plate of 12-20); a special name is two glyphs
+# longer (异色 / 星彩, JP 異彩の / 星彩の)
+PLATE_GLYPH_PX = 8
+# Luma of the white name glyphs
+PLATE_NAME_WHITE = 200
+
+
+def _clean(text):
+    return re.sub(r'[^぀-ヿ一-鿿]', '', text or '')
+
+
+def plate_name_width(image, plate):
+    """
+    Width in px of the white glyphs of the name line of a plate, 0 if none.
+    """
+    x, y = plate.icon
+    dx1, dy1, dx2, dy2 = PLATE_NAME_OFFSET
+    x1, y1, x2, y2 = max(x + dx1, 0), max(y + dy1, 0), min(x + dx2, 1280), min(y + dy2, 720)
+    if x2 - x1 < 8 or y2 - y1 < 4:
+        return 0
+    luma = cv2.cvtColor(np.ascontiguousarray(image[y1:y2, x1:x2]), cv2.COLOR_RGB2GRAY)
+    cols = np.where((luma >= PLATE_NAME_WHITE).sum(axis=0) >= 2)[0]
+    if not len(cols):
+        return 0
+    return int(cols[-1] - cols[0] + 1)
+
+
+def name_is_plain(text, width, names):
+    """
+    Whether a plate surely names a plain (not special) kibo of `names`: the read text is as long as one of the
+    names and close to it, and the glyphs on the screen are as wide as that name. A special name is two glyphs
+    longer on both counts; anything else (a part read, a wide glow behind the plate) is not sure.
+
+    Args:
+        text (str): Name read off the plate
+        width (int): plate_name_width()
+        names (iterable[str]): Plain names it may be (CN and JP)
+
+    Returns:
+        bool:
+    """
+    if is_shiny_name(text):
+        return False
+    clean = _clean(text)
+    if not clean or width <= 0:
+        return False
+    for name in names:
+        name = _clean(name)
+        if not name or len(clean) != len(name):
+            continue
+        if difflib.SequenceMatcher(None, clean, name).ratio() < 0.6:
+            continue
+        # Glyphs measured as wide as the name: not wider (a special name), not much narrower (glyphs not found)
+        if len(name) * PLATE_GLYPH_PX * 0.6 <= width <= (len(name) + 1) * PLATE_GLYPH_PX:
+            return True
+    return False

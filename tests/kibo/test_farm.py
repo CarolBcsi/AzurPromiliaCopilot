@@ -772,3 +772,19 @@ class TestFarmClocksAndShiny:
         stats = FarmStats(start=0.)
         stats.caught = 12
         assert stats.per_hour(1800.) == 24.0
+
+    def test_name_is_plain_strict(self):
+        from tasks.kibo.shiny import name_is_plain
+        names = ('小浮蝶', '浮蝶', '幻蝶', '森彩灵蝶', 'ハルウ')
+        assert name_is_plain('小浮蝶', 22, names)
+        # one glyph misread, same length and width: still the plain name
+        assert name_is_plain('小浮碟', 18, names)
+        # a special name: longer text, or wider glyphs, or the word itself
+        assert not name_is_plain('异色小浮蝶', 40, names)
+        assert not name_is_plain('色小浮蝶', 34, names)
+        assert not name_is_plain('小浮蝶', 40, names)
+        assert not name_is_plain('異彩のハルウ', 48, names)
+        # not sure: a part read, no glyphs measured
+        assert not name_is_plain('幻', 8, names)
+        assert not name_is_plain('小浮蝶', 1, names)
+        assert not name_is_plain('', 20, names)
