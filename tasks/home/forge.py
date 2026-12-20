@@ -2,7 +2,8 @@
 锻造铺, the forge of the homestead: the weekly battle pass task 在家园中打造5件装备 (5 pieces of equipment a week).
 
 The panel (装备制作) lists the recipes of the equipment sets on the left, unlocked by clearing the 武备获取 dungeon of
-the set (烈炎之佑 I here); the first one is selected when it opens. A piece takes 1 minute, one per row of the
+the set (烈炎之佑 I here); the first one is selected when it opens, on the difficulty used last (I to IV), the chore
+selects I. A piece takes 1 minute, one per row of the
 4-row queue. Materials of 烈炎之佑 I: 黄玉 x3, 月麻布 x5, 青铜锭 x10, 火元素微粒 x50 (HomeForging 5).
 
 The chore forges what the week still needs from what is in stock. What the stock misses goes to the production
@@ -10,6 +11,8 @@ plan (青铜锭 at the 熔炉, 月麻布 at the 纺车 from the 月麻 of the fa
 stationed (the only 锻造 kibo here is on the ranch, which is never taken) the pieces are of the lowest quality,
 which is enough for the task.
 """
+import math
+
 from alasio.logger import logger
 
 from assets.home.cook.asset import COOK_FINISHED
@@ -30,6 +33,29 @@ FORGE_QUEUE = (40, 430, 250, 710)
 FORGE_MATERIAL_X = (680, 760, 840, 920)
 FORGE_MATERIAL_Y = (540, 566)
 FORGE_ROWS = 4
+# The difficulty pills I II III IV above the drops; the panel opens on the last one used (IV, live 2026-12-21), the
+# chore forges the lowest one
+FORGE_TIERS = tuple(ClickButton((x - 25, 190, x + 25, 225), name=f'FORGE_TIER_{i + 1}')
+                    for i, x in enumerate((687, 751, 815, 878)))
+# 节材之赐 takes 10% off the forging materials (1094/22 for 24 黄玉 of 苍雷之卫 IV, 1159/4 for 5 精鞣皮革)
+FORGE_SAVING = 0.9
+
+
+def forge_needs(recipe):
+    """
+    Returns:
+        list[int]: What one piece takes of each material of the card, in its order (the first choice of a slot)
+    """
+    return [m[2] for m in recipe.materials] + [c[0][2] for c in recipe.choices]
+
+
+def need_values(need):
+    """
+    Returns:
+        set[int]: The amounts the card may show for a material of the data, with 节材之赐 learnt or not
+    """
+    saved = need * FORGE_SAVING
+    return {need, math.floor(saved), math.ceil(saved)} - {0}
 
 
 class HomeForge(HomeBuildingList):
@@ -52,7 +78,7 @@ class HomeForge(HomeBuildingList):
         Returns:
             list[tuple[int, int]]: (owned, needed) of each material of the card, in its order
         """
-        needs = [m[2] for m in recipe.materials] + [c[0][2] for c in recipe.choices]
+        needs = sorted({value for need in forge_needs(recipe) for value in need_values(need)})
         out = []
         for x in FORGE_MATERIAL_X[:len(needs)]:
             box = (x - 40, FORGE_MATERIAL_Y[0], x + 40, FORGE_MATERIAL_Y[1])
@@ -60,6 +86,25 @@ class HomeForge(HomeBuildingList):
                 self.device.image)
             out.append((owned, need))
         return out
+
+    def forge_select_tier(self, recipe):
+        """
+        Select the difficulty of the recipe, the counters of the card turn to its materials.
+
+        Returns:
+            list[tuple[int, int]] | None: forge_materials() of the recipe, None if the card never showed them
+
+        Pages:
+            in: page_home_forge
+        """
+        tier = FORGE_TIERS[recipe.difficulty - 1]
+        for _ in self.loop(skip_first=False, timeout=6):
+            materials = self.forge_materials(recipe)
+            if all(need in need_values(want) for (_, need), want in zip(materials, forge_needs(recipe))):
+                return materials
+            self.click_interval(tier, interval=2)
+        logger.warning(f'The card does not show the materials of {recipe.cn} {recipe.difficulty}')
+        return None
 
     def forge_idle_rows(self):
         return len(self.match_multi(FORGE_IDLE, search=FORGE_QUEUE))
@@ -137,10 +182,13 @@ class HomeForge(HomeBuildingList):
             logger.warning('Forging recipe unreadable')
             self.ui_goto(page_home_building)
             return 0
-        materials = self.forge_materials(recipe)
+        materials = self.forge_select_tier(recipe)
+        if materials is None:
+            self.ui_goto(page_home_building)
+            return 0
         idle = self.forge_idle_rows()
         refs = [tuple(m[:2]) for m in recipe.materials] + [tuple(c[0][:2]) for c in recipe.choices]
-        can = min((owned // need for owned, need in materials if need), default=0)
+        can = min((owned // need for owned, need in materials), default=0)
         logger.attr('Forge', f'{recipe.cn} {materials}, {idle} rows idle, {left} to forge this week')
         started = 0
         for _ in range(min(left, can, idle)):
