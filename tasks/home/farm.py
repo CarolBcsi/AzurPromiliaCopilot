@@ -563,9 +563,10 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         shop = stock_with_shop(stock, conf.SeedReserve, level=level, unavailable=unavailable)
         plan = plan_seeds(shop, queued, plots, hours, demand, conf.SeedReserve, free, filler=conf.Filler)
         wanted = seeds_wanted(plan, stock, conf.SeedReserve)
-        purchases = plan_seed_purchase(wanted, coins, spent, conf.CoinReserve, conf.DailySpend, level=level)
+        cap = self.seed_shop_cap(level)
+        purchases = plan_seed_purchase(wanted, coins, spent, conf.CoinReserve, cap, level=level)
         logger.attr('SeedPurchases',
-                    f'{[(g.cn, n) for g, n in purchases]}, spent {spent} of {conf.DailySpend} today (lv {level})')
+                    f'{[(g.cn, n) for g, n in purchases]}, spent {spent} of {cap} today (lv {level})')
         if not purchases and not needs_reconcile:
             return False
         if record is not None:
@@ -594,8 +595,9 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             if wanted and not held_today and conf.SeedShopDay != record.day:
                 conf.SeedShopDay = record.day
             return
-        budget = conf.DailySpend - record.spent
-        available = min(conf.DailySpend - record.budget_used,
+        cap = self.seed_shop_cap(level)
+        budget = cap - record.spent
+        available = min(cap - record.budget_used,
                         self.config.HomeCoin.Value - conf.CoinReserve - record.held_cost)
         if not needs_reconcile and not any(goods.cost[2] <= available for goods, _ in purchases):
             return
@@ -621,8 +623,8 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         logger.hr('Farm plant', level=2)
         conf = self.config.HomeFarm
         guide = home_coin_guide(self.config)
-        level = known_player_level(self.config, default=0) if guide else 0
-        if guide:
+        level = known_player_level(self.config, default=0) if guide or conf.BuyDailyPacks else 0
+        if guide or conf.BuyDailyPacks:
             self.farm_restock_daily(level)
         # The warehouse retains its last frame. Read the receipts before entering and capturing stock.
         record = self.seed_shop_snapshot() if not guide and conf.BuySeeds else None

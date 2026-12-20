@@ -110,6 +110,13 @@
         "value": 2000,
         "ge": 0,
         "le": 100000
+      },
+      "BuyDailyPacks": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "BuyDailyPacks",
+        "dt": "checkbox",
+        "value": false
       }
     }
   },

@@ -133,6 +133,16 @@
         "name": "Seed spending a day",
         "help": "At most this many 闪亮的硬币 on seeds a day (resets at 04:00)"
       }
+    },
+    "BuyDailyPacks": {
+      "zh-CN": {
+        "name": "买满每日种子包",
+        "help": "栗栗花小铺的每日种子包限购，04:00 后没买的就没了。开启后每天把星识等级已解锁的种子包全部买到限购（全解锁约 8300 闪亮的硬币），这部分不受每日花费上限限制，仍保留闪亮的硬币储备。"
+      },
+      "en-US": {
+        "name": "Buy out the daily seed packs",
+        "help": "The daily seed packs of 栗栗花小铺 are purchase-limited and a pack not bought by 04:00 is lost. On: every day buy every pack the player level unlocks to its limit (about 8300 闪亮的硬币 with all unlocked), above the daily seed spending, still keeping the coin reserve."
+      }
     }
   },
   "HomeBuild": {
