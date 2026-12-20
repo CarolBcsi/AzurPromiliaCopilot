@@ -205,9 +205,12 @@ class _Approach:
             fix = self._frame(True)
             # 12-20 13:21:45 12040 (run 34): all three stops made, the talk refused on its first frame: the stop
             # can coast a little after the step. 0.45 m of drift, and the reason in the log.
-            if not fix or math.dist(fix.position, arrived.position) > .45 or not _standing(fix):
-                logger.info(f'T26 pl=12040: no talk from {fix and fix.position} (stopped at {arrived.position}, '
-                            f'standing {fix is not None and _standing(fix)})')
+            if fix and math.dist(fix.position, arrived.position) <= .6 and not _standing(fix):
+                # 12-20 13:54:00 (run 35): 0.36 m on from the stop and still moving: wait for it to stand
+                previous = None
+                continue
+            if not fix or math.dist(fix.position, arrived.position) > .6:
+                logger.info(f'T26 pl=12040: no talk from {fix and fix.position} (stopped at {arrived.position})')
                 return False
             if not self._fresh():
                 continue

@@ -199,7 +199,9 @@ def fris_dialogue(ui, spec):
             logger.info(f'T26 pl={spec.id}: row at {rows[0].center} (before {previous[5]}), {gap:.2f} m from '
                         f'Guagua, facing error {error}, step {stepped} -> {here}')
             # 12-20 13:23:00 20112: the game showed the row 2.49 m from Guagua (facing error 6.6), refused at 2.25
-            if (not .35 <= gap <= 2.6 or (error is not None and error > 60.)
+            # 12-20 13:55:59 20111: the row twice at (809, 365) 1.29 m from Guagua with a facing error of 117 was
+            # refused; the exact row is the game's own word that Guagua is in reach: the facing is only logged.
+            if (not .35 <= gap <= 2.6
                     or math.dist(previous[5], rows[0].center) > 5.
                     or (stepped is not None and (math.dist(here, stepped) < .15
                                                  or not _lane(ui, spec, walk, stepped, here)))):
@@ -213,9 +215,12 @@ def fris_dialogue(ui, spec):
         # The step to `end` is the same whichever way the character faces: after the settle it faced Guagua (12-20
         # 01:57:07 20112: rotation 112, 14 degrees off) or gave no rotation (12-19 00:54 20112), and the recorded
         # facing-away pose refused or waited until the deadline. The lane check stays; the row still has to appear.
-        if (not _lane(ui, spec, walk, here, end)
-                or time.monotonic() - stamp > .65 or deadline.reached()):
-            return _refused(spec, 'entry 211', False)
+        if time.monotonic() - stamp > .65 and not deadline.reached():
+            # 12-20 13:52:03 20112: a slow frame refused the step; wait for a fresh one instead
+            last = None
+            continue
+        if not _lane(ui, spec, walk, here, end) or deadline.reached():
+            return _refused(spec, 'turn back lane or deadline', False)
         logger.info(f'T26 pl={spec.id}: turn back towards Guagua from {here}')
         # The step was timed from the recorded pose facing away (part of the pull turns the character round).
         # Facing Guagua already, or unknown, the same pull carries farther (12-20 07:22:04 20112: the row came up
