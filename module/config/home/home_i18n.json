@@ -155,6 +155,32 @@
       }
     }
   },
+  "HomeFruitTree": {
+    "_info": {
+      "zh-CN": {
+        "name": "果树",
+        "help": "在栗栗花小铺买下只卖一次的果树种子（源脉、星语、因子果树，永久限购各 1），种到良田上，由耕作小屋的奇波浇水收获。等级够、买完硬币仍高于「耕作」的硬币保留加一天的种子花费、良田放得下时才买：先买便宜的，再按果实稀缺程度（源脉果 > 因子果 > 星语果）。星语、源脉各占 1 块良田，因子占 2x2 的 4 块。"
+      },
+      "en-US": {
+        "name": "Fruit trees",
+        "help": "Buy the one-time fruit-tree seeds of 栗栗花小铺 (源脉, 星语 and 因子 trees, a permanent limit of 1 each) and plant them on 良田; the farm-hut kibo water and harvest them. A seed is bought once the level unlocks it, the coins stay above the farm coin reserve plus a day of seed spending, and a 良田 can take it: cheapest first, then the scarcest fruit (源脉 > 因子 > 星语). 星语 and 源脉 take one 良田, 因子 a 2x2 block of four."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "ClearCrop": {
+      "zh-CN": {
+        "name": "为果树铲除良田上的作物",
+        "help": "没有空的良田、也不能再开垦时，铲除良田上的普通作物来种果树（作物和它的种子不返还；铲除后一分钟内奇波不会在这块田上播种）。关闭后只种在空良田或新开垦的良田上。"
+      },
+      "en-US": {
+        "name": "Clear crops for the trees",
+        "help": "When no 良田 is empty and no new one can be cultivated, clear the crop of a 良田 to plant a tree (the crop and its seed are lost; the kibo do not sow that field for a minute after). Off: plant on empty or newly cultivated 良田 only."
+      }
+    }
+  },
   "HomeBuild": {
     "_info": {
       "zh-CN": {

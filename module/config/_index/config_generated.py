@@ -116,6 +116,7 @@ class ConfigGenerated(AlasioConfigBase):
     Home: "home.Home"
     HomeCollect: "home.HomeCollect"
     HomeFarm: "home.HomeFarm"
+    HomeFruitTree: "home.HomeFruitTree"
     HomeBuild: "home.HomeBuild"
     HomeFeed: "home.HomeFeed"
     HomeLabour: "home.HomeLabour"

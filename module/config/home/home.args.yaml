@@ -33,6 +33,12 @@ HomeFarm:
       hide: true
       value: ""
 
+HomeFruitTree:
+  args:
+    Enable: true
+    # Clear the crop of a 良田 for a tree when no 良田 is free (the field seed of the crop is lost)
+    ClearCrop: true
+
 HomeBuild:
   args:
     Enable: false

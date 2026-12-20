@@ -127,6 +127,25 @@
       }
     }
   },
+  "card-Home-HomeFruitTree": {
+    "_info": {"group": "HomeFruitTree", "arg": "_info", "card": "card-Home-HomeFruitTree"},
+    "HomeFruitTree": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeFruitTree",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "ClearCrop": {
+        "task": "Home",
+        "group": "HomeFruitTree",
+        "arg": "ClearCrop",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
   "card-Home-HomeBuild": {
     "_info": {"group": "HomeBuild", "arg": "_info", "card": "card-Home-HomeBuild"},
     "HomeBuild": {

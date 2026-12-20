@@ -33,6 +33,11 @@ class HomeFarm(a.GroupBase):
     SeedShopDay: str = ''
 
 
+class HomeFruitTree(a.GroupBase):
+    Enable: bool = True
+    ClearCrop: bool = True
+
+
 class HomeBuild(a.GroupBase):
     Enable: bool = False
     Expanded: int = 0

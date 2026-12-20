@@ -208,6 +208,12 @@
         "en-US": "Farm"
       }
     },
+    "card-Home-HomeFruitTree": {
+      "i18n": {
+        "zh-CN": "果树",
+        "en-US": "Fruit trees"
+      }
+    },
     "card-Home-HomeBuild": {
       "i18n": {
         "zh-CN": "开垦田地",
