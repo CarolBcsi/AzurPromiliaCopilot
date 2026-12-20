@@ -478,8 +478,10 @@ def test_pilot_takes_a_stall_by_the_seed_for_no_circle(clock):
     assert pilot._leave_orbit(9., 49., speed=8.)
 
 
-def test_pilot_backs_off_along_the_grid_way_round_at_the_first_stall(clock):
-    # PL10053 21:38:07: a rock 9 m before orb 3; the walk grid has it and a way round to the north
+def test_pilot_climbs_over_an_obstacle_before_the_grid_way_round(clock):
+    # PL10117 12-20 12:24-27: 150 s against a tree or rock the walk grid does not have. Press again and
+    # step aside (about 5 s), then straight up 15 m over the higher of rider and seed; the grid's way
+    # round comes last.
     from tasks.map.route.walk import load_walk
 
     rider = Rider(clock, 10053)
@@ -488,9 +490,18 @@ def test_pilot_backs_off_along_the_grid_way_round_at_the_first_stall(clock):
     pilot = Pilot(rider.ui, rider.course, Timer(50.).start(), rider)
     pilot.index = 2
     seed = rider.course.seeds[2]
-    pilot._escape((219.15, -441.86), seed, 0., 10.)
-    assert pilot.detour and pilot.detour[0][1] > -437.
-    assert pilot.escape is None
+    here = (219.15, -441.86)
+    pilot._escape(here, seed, 0., 10.)
+    assert pilot.escape is None and not pilot.detour
+    pilot._escape(here, seed, 0., 13.)
+    assert pilot.escape[1:3] == (0, 70.)
+    pilot._escape(here, seed, 0., 16.)
+    assert pilot.escape[1] == 1 and pilot.escape[4] == pytest.approx(max(pilot.altitude.height, seed[2]) + 15.)
+    assert not pilot.detour
+    # The way round after the vertical and side steps
+    for t in range(4):
+        pilot._escape(here, seed, 0., 20. + 3 * t)
+    assert pilot.detour
 
 
 def test_pilot_counter_rejects_a_far_jump_and_takes_a_steady_lower_count(clock):
@@ -538,3 +549,14 @@ def test_pilot_flies_on_through_one_frame_off_the_world_hud(fly, monkeypatch):
     monkeypatch.setattr(Rider, 'fix', fix)
     rider, result, _ = fly(12061)
     assert result and rider.count == len(rider.course.seeds)
+
+
+@pytest.mark.parametrize('pl,seed', [(10117, 3), (10107, 5), (20116, 4)])
+def test_pilot_climbs_over_a_tall_obstacle_off_the_grid(fly, pl, seed):
+    # PL10117 12-20 12:24-27: stuck 150 s at something tall the walk grid does not know
+    course = race.Course.from_spec(minigame_spec(pl))
+    a, b = course.seeds[seed - 1], course.seeds[seed]
+    wall = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 4., max(a[2], b[2]) + 10.)
+    rider, result, _ = fly(pl, wall=wall)
+    assert result
+    assert rider.count == len(rider.course.seeds)

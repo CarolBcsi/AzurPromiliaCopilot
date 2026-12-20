@@ -425,16 +425,22 @@ def _sign_retry(ui, spec, course, keywords):
     return None
 
 
+def _mesh(spec):
+    """
+    The plane's walk mesh, its static layers. Not ui.nav_walk: that one also applies the story's gates
+    and needs the config, which the start's layer checks do not.
+    """
+    from tasks.map.route.walk import load_walk
+
+    return getattr(load_walk(spec.plane), 'mesh', None)
+
+
 def _sign_layers(ui, spec, course):
     """
     Walk-mesh heights under the sign, lowest first, when the sign stands on the upper of two layers
     at least 8 m apart. Else None.
     """
-    nav_walk = getattr(ui, 'nav_walk', None)
-    if not callable(nav_walk):
-        return None
-    walk = nav_walk(spec.plane)
-    mesh = getattr(walk, 'mesh', None)
+    mesh = _mesh(spec)
     if mesh is None:
         return None
     point = course.entrance[:2]
@@ -447,7 +453,7 @@ def _sign_layers(ui, spec, course):
 
 def _ledge_middle(ui, spec, course, reach=10):
     """The middle of the walk-mesh cells within `reach` metres of the sign whose top is the sign's layer"""
-    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    mesh = _mesh(spec)
     x, z, y = course.entrance
     cells = []
     for dx in range(-reach, reach + 1):
@@ -493,7 +499,7 @@ def _climb_to_sign(ui, spec, course):
     ui._mg_dismount()
     # Down from above: on the sign's layer, as far as the walk knows (PL10107 18:03:48 took off again from it)
     here = ui.minimap.position
-    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    mesh = _mesh(spec)
     if here is not None and mesh is not None and math.dist(here, course.entrance[:2]) <= 12. and any(
             mesh.contains(t, here) and abs(float(mesh.height(t, here)) - course.entrance[2]) < 3.
             for t in mesh.candidates(here, radius=1.)):
