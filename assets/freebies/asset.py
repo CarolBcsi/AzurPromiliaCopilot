@@ -60,6 +60,10 @@ CODEX_LEVEL_UP = Asset(
             area=(594, 95, 690, 114), color=(105, 138, 146)
             # source='~tuzhi_levelup.webp'
         ),
+        Template(
+            lang='jp', area=(588, 95, 694, 114), color=(106, 139, 146)
+            # source='~jp_codex_levelup.webp'
+        ),
     )
 )
 # Kibo codex: the button 调查奖励 at the bottom right, shown only when survey levels can be claimed
