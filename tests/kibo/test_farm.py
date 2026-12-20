@@ -176,6 +176,9 @@ class _FakeDev:
     def sleep(self, t):
         pass
 
+    def screenshot(self):
+        return self.image
+
     def stuck_record_clear(self):
         pass
 

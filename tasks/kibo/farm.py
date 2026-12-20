@@ -146,6 +146,9 @@ PLATELESS_SPECIES = frozenset({
     500313, 500319, 500320, 500357, 500365, 500366, 500368, 500371, 500544, 500573,
     500605, 500748, 500764, 500817, 500819,
 })
+# behaviorType == 2: they hover, a plate high on the screen is a kibo above the character, not a far one (live 12-20:
+# butterflies 3-5 m up at the camp centre read as far, the approach ran past them and lost them)
+FLYING_SPECIES = PLATELESS_SPECIES | frozenset({500043, 500044, 500045})
 
 
 def server_date_key(now=None):
@@ -1023,6 +1026,7 @@ class KiboFarmMixin:
         from tasks.combat.field import FIGHT_LOCKON
         from tasks.kibo.catch import wild_fly_sweep
         from tasks.kibo.kibo import KIBO_FAR_Y
+        from tasks.kibo.plate import kibo_plates
         from tasks.kibo.shiny import is_shiny_name, plate_name
 
         self.kibo_follower_away()
@@ -1045,9 +1049,20 @@ class KiboFarmMixin:
                 logger.warning(f'Special kibo on the plate: {name}, star-link only until caught')
                 self.farm_shiny_found('seen', name)
             plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
-            steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y, plate_y=plate_y)
+            flying = spot.species is not None and spot.species.id in FLYING_SPECIES
+            if flying:
+                # Standing at the spot already: face it, star-link aims at its plate from here
+                extra['sweep'] = wild_fly_sweep
+            far = plate_y < KIBO_FAR_Y and not flying
+            steps = self.kibo_approach(bearing, far=far, plate_y=plate_y)
             if self.kibo_sighted is not None:
                 self.kibo_sighted['runs'] = steps
+            if flying and not kibo_plates(self.device.screenshot()):
+                # It flew on while the character turned: once more where it is now
+                bearing = self.kibo_look()
+                if bearing is None:
+                    return 'none'
+                self.kibo_approach(bearing, far=False)
             if self._kibo_spot_has_aggro_bar():
                 # It came at the character: its plate gave way to an HP bar
                 self.field_tap(FIGHT_LOCKON)
