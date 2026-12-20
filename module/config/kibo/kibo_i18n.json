@@ -682,6 +682,34 @@
         "help": "Expand target into its full evolution family (petGroup); disable to catch only the exact species"
       }
     },
+    "FarmAction": {
+      "zh-CN": {
+        "name": "刷种方式",
+        "help": "星结全部 = 遇到的奇波都用星结卡收服（收集 / 刷因子）；刷闪 = 两帧都确认是普通奇波才用普攻清掉、让它重新刷新，异色 / 闪光 / 星彩和看不准的一律星结卡收服，绝不攻击",
+        "option_i18n": {
+          "catch": "星结全部（收集 / 刷因子）",
+          "hunt": "刷闪（普通的清掉，异色只星结）"
+        }
+      },
+      "en-US": {
+        "name": "Farm Action",
+        "help": "Catch all = star-link every kibo (collection / factors); Shiny hunt = a kibo that reads plain on two frames is cleared by basic attacks so it respawns, specials and anything uncertain are caught by star-link, never attacked",
+        "option_i18n": {
+          "catch": "Catch all",
+          "hunt": "Shiny hunt"
+        }
+      }
+    },
+    "FarmRotation": {
+      "zh-CN": {
+        "name": "同路线轮换",
+        "help": "把玩家同一条路线刷的奇波一起刷：蝴蝶（森彩灵蝶）和旁边的蝙蝠洞（怯影之翼），一边刷新时去另一边"
+      },
+      "en-US": {
+        "name": "Route Rotation",
+        "help": "Farm the families players farm on one route together: the butterflies (森彩灵蝶) and the bat cave next to them (怯影之翼), one side while the other respawns"
+      }
+    },
     "FarmMethod": {
       "zh-CN": {
         "name": "刷种来源",

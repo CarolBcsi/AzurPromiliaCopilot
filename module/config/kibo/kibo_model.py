@@ -69,6 +69,7 @@ LITERAL_KiboCatch_FarmSpecies = t.Literal[
     'KiboSpecies_500115', 'KiboSpecies_500002', 'KiboSpecies_500003', 'KiboSpecies_500004', 'KiboSpecies_500173',
     'KiboSpecies_500174', 'KiboSpecies_500175',
 ]
+LITERAL_KiboCatch_FarmAction = t.Literal['catch', 'hunt']
 LITERAL_KiboCatch_FarmMethod = t.Literal['auto', 'boss_only', 'wild_only']
 LITERAL_KiboCatch_ShinyBossAction = t.Literal['abort', 'starlink_only']
 
@@ -84,6 +85,8 @@ class KiboCatch(a.GroupBase):
     CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 5
     FarmSpecies: LITERAL_KiboCatch_FarmSpecies = 'KiboSpecies_500185'
     FarmFamily: bool = True
+    FarmAction: LITERAL_KiboCatch_FarmAction = 'catch'
+    FarmRotation: bool = True
     FarmMethod: LITERAL_KiboCatch_FarmMethod = 'auto'
     FarmCount: e.Annotated[int, m.Meta(ge=1, le=999)] = 30
     BossCardReserve: e.Annotated[int, m.Meta(ge=0, le=999)] = 5

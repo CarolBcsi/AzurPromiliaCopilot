@@ -15,6 +15,7 @@ from datetime import datetime
 import math
 import time
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 from module.config.config_file import ConfigFile
 
@@ -101,6 +102,25 @@ EVOLUTION_FAMILIES = (
     (500297, 500298),
 )
 _FAMILY_BY_SPECIES = {sid: group for group in EVOLUTION_FAMILIES for sid in group}
+# Families farmed on one route (FarmRotation): the 雾叶密林 butterflies (森彩灵蝶) and the bat cave next to them
+# (怯影之翼), the community's 蝴蝶蝙蝠 route; any member of a family brings in the others
+FARM_ROTATION = ((500185, 500360),)
+
+
+def farm_rotation(spec):
+    """
+    Returns:
+        list: `spec` and the families farmed with it
+    """
+    sp = resolve_species(spec)
+    if sp is None:
+        return [spec]
+    family = set(_FAMILY_BY_SPECIES.get(sp.id, (sp.id,)))
+    out = [spec]
+    for route in FARM_ROTATION:
+        if any(set(_FAMILY_BY_SPECIES.get(r, (r,))) & family for r in route):
+            out += [r for r in route if not set(_FAMILY_BY_SPECIES.get(r, (r,))) & family]
+    return out
 
 # Seconds of fixed fight camp respawn (`spawnerReborn='6|600'`) and wild spot retry pause
 FIGHT_REBORN_SECONDS = 600
@@ -117,8 +137,24 @@ BOSS_DAILY_LIMIT = 6
 # A boss not there: looked for again after this many seconds, left for the day after BOSS_ABSENT_TRIES such visits
 BOSS_ABSENT_RETRY = 180
 BOSS_ABSENT_TRIES = 3
+# Chance of a kibo at a spot on its first visit after the 04:00 refresh (everything is up then, the odds of a special
+# one are 5x: petDailyRefreshProb), and at a boss with clears left
+FIRST_SWEEP_CHANCE = {'fight': 0.9, 'wild': 0.4}
+BOSS_CHANCE = 0.9
+# A boss catch counts as this many camp catches in the order of the spots: the final form of the family, a few clears
+# a day only, each one lost if its respawn is not taken
+BOSS_WORTH = 6.
+# Seconds of a visit after the arrival: a look round and a catch at a camp, a fight and a catch at a boss, and of a
+# teleport out and back
+VISIT_SECONDS = {'boss': 120., 'fight': 25., 'wild': 25.}
+RELOAD_SECONDS = 40.
 # Seconds a respawned spot may wait for others coming due, so that one teleport shows them all
 RELOAD_PATIENCE = 90
+# Shiny hunt: seconds of basic attacks at a plain kibo before it is left to star-link, and between two attacks
+KILL_SECONDS = 15
+KILL_ATTACK_INTERVAL = 0.35
+# Seconds before the next run when a run found its spots empty in a row
+FARM_EMPTY_PAUSE = 1200
 # A kibo that got away from the throws at a spot: the spot again after this many seconds
 MISSED_RETRY_SECONDS = 45
 # Throws at a special kibo (异色 / 闪光 / 星彩): until caught or no card is left
@@ -413,7 +449,9 @@ def resolve_farm_spots(
     if method not in ('auto', 'boss_only', 'wild_only'):
         raise ValueError(f'Unknown FarmMethod: {method}')
 
-    species_list = species_family(species_spec, include_family=include_family)
+    specs = species_spec if isinstance(species_spec, (list, tuple)) else [species_spec]
+    species_list = tuple(dict.fromkeys(
+        sp for spec in specs for sp in species_family(spec, include_family=include_family)))
     if not species_list and not boss_id:
         return []
     species_ids = {sp.id for sp in species_list}
@@ -623,9 +661,12 @@ def resolve_farm_spots(
     return merged
 
 
-def select_next_farm_spot(spots_list, cooldowns, now, blocked=(), current_plane=0, current_pos=None):
+def select_next_farm_spot(spots_list, cooldowns, now, blocked=(), current_plane=0, current_pos=None, value=None):
     """
     Pick the next best `FarmSpot`.
+
+    With `value` (spot, travel seconds -> expected kibo per second of the visit), the ready spots go by it, the
+    best first; the order below applies to the rest.
 
     Ordering:
     0. Ready WorldBoss spots (`wait == 0`), preferring `current_plane` and shortest travel.
@@ -659,6 +700,8 @@ def select_next_farm_spot(spots_list, cooldowns, now, blocked=(), current_plane=
 
     def rank(spot):
         wait = max(0.0, cooldowns.get(spot.key, 0.0) - now)
+        if value is not None and wait <= 0:
+            return (-1, -value(spot, eff_travel(spot)), spot.key)
         plane_pen = 0 if (not current_plane or spot.plane == current_plane) else 1
         # Deterministic enemy_fixed camps (`fight`) precede daily-rotated probabilistic habitats (`wild`)
         kind_bias = 0 if spot.kind == 'boss' else (1 if spot.kind == 'fight' else 2)
@@ -736,6 +779,7 @@ class FarmStats:
     """What one farm run did, for the log and the dashboard"""
     start: float
     caught: int = 0
+    killed: int = 0
     boss_caught: int = 0
     boss_died: int = 0
     visits: int = 0
@@ -774,6 +818,7 @@ class FarmStats:
         minutes = (now - self.start) / 60.
         logger.attr('KiboFarmStats', (
             f'{minutes:.1f} min, {self.visits} visits, caught {self.caught} ({self.per_hour(now)}/h, '
+            f'killed {self.killed}, '
             f'boss {self.boss_caught} caught {self.boss_died} died), empty {self.empty}, missed {self.missed}, '
             f'special seen {self.shiny_seen} caught {self.shiny_caught}; seconds travel {self.travel_s:.0f} '
             f'catch {self.catch_s:.0f} boss {self.fight_s:.0f} wait {self.wait_s:.0f}'
@@ -799,6 +844,7 @@ class FarmState:
     cleared: spot key -> when the farm caught a kibo there last (a camp respawns `reborn_seconds` after it is empty)
     absent: boss spot key -> visits in a row that found no boss
     caught_today: kibo the farm mode caught today, for FarmCount
+    learned: spot key -> [visits, visits that found a kibo], kept over the days, for the order of the spots
     synced: time.time() of the last teleport in this run (not kept: other tasks move the character in between)
     """
 
@@ -812,6 +858,8 @@ class FarmState:
         self.resync = {k: bool(v) for k, v in (data.get('resync') or {}).items()}
         self.absent = {k: int(v) for k, v in (data.get('absent') or {}).items()}
         self.caught_today = int(data.get('caught_today') or 0)
+        # Learned over the days: spot key -> [visits that could find a kibo, visits that found one]
+        self.learned = {k: [int(v[0]), int(v[1])] for k, v in (data.get('learned') or {}).items()}
         self.synced = 0.
         self.date = str(data.get('date') or '')
         if self.date != server_date_key(now):
@@ -819,6 +867,31 @@ class FarmState:
             self.date = server_date_key(now)
             self.ready, self.cleared, self.resync, self.absent = {}, {}, {}, {}
             self.caught_today = 0
+
+    def learn(self, spot, found):
+        entry = self.learned.setdefault(spot.key, [0, 0])
+        entry[0] += 1
+        entry[1] += int(bool(found))
+
+    def chance(self, spot):
+        """
+        Returns:
+            float: The chance of a kibo at a ready spot: high on its first visit after the 04:00 refresh, else its
+                share of visits that found one (prior 1 in 3)
+        """
+        if spot.kind == 'boss':
+            return BOSS_CHANCE if not self.absent.get(spot.key) else BOSS_CHANCE / (1 + self.absent[spot.key])
+        if spot.key not in self.ready:
+            return FIRST_SWEEP_CHANCE.get(spot.kind, 0.5)
+        visits, found = self.learned.get(spot.key, (0, 0))
+        return (found + 1) / (visits + 3)
+
+    def first_sweep(self, spots_list, blocked=()):
+        """
+        Returns:
+            list[FarmSpot]: Spots not looked at since the 04:00 refresh
+        """
+        return [s for s in spots_list if s.key not in blocked and s.key not in self.ready]
 
     def wait_respawn(self, spot, ready):
         self.ready[spot.key] = ready
@@ -876,6 +949,7 @@ class FarmState:
             'cleared': {k: round(v, 1) for k, v in self.cleared.items()},
             'absent': self.absent,
             'caught_today': self.caught_today,
+            'learned': self.learned,
         })
 
 
@@ -1164,6 +1238,120 @@ class KiboFarmMixin:
                 self.farm_shiny_found('caught', name or self.farm_target_shiny)
         return res
 
+    def farm_plain_names(self, spot):
+        """
+        Returns:
+            tuple[str, ...]: CN and JP names of the plain kibo a spot of the farm may hold (its evolution family)
+        """
+        names = []
+        for sp in species_family(spot.species, include_family=True) if spot.species is not None else ():
+            names += [n for n in (sp.cn, sp.jp) if n]
+        return tuple(names)
+
+    def farm_plates_plain(self, names):
+        """
+        Every kibo plate on this screenshot reads as a plain kibo of `names` (shiny.name_is_plain: name and glyph
+        width), and there is at least one.
+
+        Returns:
+            list[KiboPlate] | None: The plates, None if a plate is not surely plain or there is none
+        """
+        from tasks.kibo.plate import has_label, kibo_plates
+        from tasks.kibo.shiny import name_is_plain, plate_name, plate_name_width
+        image = self.device.image
+        plates = [p for p in kibo_plates(image) if has_label(image, p)]
+        if not plates:
+            return None
+        for plate in plates:
+            name = plate_name(image, plate)
+            width = plate_name_width(image, plate)
+            if not name_is_plain(name, width, names):
+                logger.info(f'Plate {plate} not surely plain: {name!r} {width}px')
+                return None
+        return plates
+
+    def farm_kill_plain(self, spot):
+        """
+        Shiny hunt: clear a plain kibo of a camp by attacks, its respawn may be a special one. Attacks start only
+        when every plate in sight reads plain on two screenshots in a row, are basic attacks only (skills and
+        ultimates reach the kibo around), and stop as soon as a plate is not surely plain or a second kibo comes
+        into the fight. Anything not sure is left to star-link.
+
+        Returns:
+            str: 'killed', 'unsure' (nothing attacked, or attacks stopped), 'none' (no kibo in sight)
+
+        Pages:
+            in: page_main, facing a kibo of the spot
+            out: page_main
+        """
+        from tasks.combat.enemy import enemy_bars
+        from tasks.combat.field import FIGHT_LOCKON
+
+        names = self.farm_plain_names(spot)
+        if not names:
+            return 'unsure'
+        self.device.screenshot()
+        first = self.farm_plates_plain(names)
+        if first is None:
+            return 'unsure'
+        self.device.screenshot()
+        second = self.farm_plates_plain(names)
+        if second is None or len(second) != len(first):
+            return 'unsure'
+        logger.info(f'Plain kibo confirmed on two frames: {second}, clearing by basic attacks')
+        self.field_tap(FIGHT_LOCKON)
+        limit = Timer(KILL_SECONDS).start()
+        quiet = Timer(2, count=4)
+        attack = Timer(KILL_ATTACK_INTERVAL)
+        try:
+            for _ in self.loop():
+                if limit.reached():
+                    logger.info('Kibo not cleared in time, left to star-link')
+                    return 'unsure'
+                image = self.device.image
+                from tasks.kibo.plate import has_label, kibo_plates
+                plates = [p for p in kibo_plates(image) if has_label(image, p)]
+                if plates and self.farm_plates_plain(names) is None:
+                    logger.warning('A plate not surely plain in the fight, attacks stop')
+                    return 'unsure'
+                bars = enemy_bars(image)
+                if len(bars) > 1:
+                    logger.warning('A second kibo joined the fight, attacks stop')
+                    return 'unsure'
+                if not plates and not bars:
+                    quiet.start()
+                    if quiet.reached():
+                        logger.info('Kibo cleared')
+                        return 'killed'
+                    continue
+                quiet.clear()
+                if attack.reached():
+                    self.field_attack(taps=1)
+                    attack.reset()
+        finally:
+            self.control_release()
+
+    def farm_hunt_spot(self, spot, card='cheapest', reserve=5, max_throws=5):
+        """
+        Shiny-hunt visit of a camp: a plain kibo is cleared by attacks (farm_kill_plain), a special one or one not
+        surely plain is caught by star-link (farm_wild_spot).
+
+        Returns:
+            str: 'killed', or what farm_wild_spot() returns
+        """
+        from tasks.kibo.kibo import KIBO_FAR_Y
+        self.kibo_follower_away()
+        bearing = self.kibo_look()
+        if bearing is None:
+            return 'none'
+        plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
+        flying = spot.species is not None and spot.species.id in FLYING_SPECIES
+        self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y and not flying, plate_y=plate_y)
+        result = self.farm_kill_plain(spot)
+        if result == 'killed':
+            return 'killed'
+        return self.farm_wild_spot(spot, card=card, reserve=reserve, max_throws=max_throws)
+
     def farm_boss_spot(self, spot, boss_card, boss_reserve, max_throws, shiny_action):
         """
         Returns:
@@ -1181,6 +1369,29 @@ class KiboFarmMixin:
             self.farm_shiny_found('caught', outcome.shiny_name, screenshot=outcome.screenshot)
         return outcome
 
+    def _farm_select(self, state, spots_list, now_ts, blocked, cur_plane, cur_pos, spot_value):
+        """
+        The next spot: the best ready one that shows its kibo without a teleport; a teleport is made for a batch of
+        respawns at once, not for each (live 12-20: one per camp, 13 teleports in 30 min).
+
+        Returns:
+            tuple[FarmSpot | None, float]: The spot and the seconds until it is ready
+        """
+        batch = state.reload_batch(spots_list, now_ts, blocked)
+        unsynced = {s.key for s in spots_list if state.needs_reload(s)}
+        spot, wait = select_next_farm_spot(
+            spots_list, state.ready, now_ts, blocked=set(blocked) | unsynced, current_plane=cur_plane,
+            current_pos=cur_pos, value=spot_value)
+        if batch and (spot is None or wait > 0):
+            spot, wait = select_next_farm_spot(
+                batch, state.ready, now_ts, blocked=blocked, current_plane=cur_plane, current_pos=cur_pos,
+                value=spot_value)
+        elif spot is None or wait > RELOAD_PATIENCE:
+            spot, wait = select_next_farm_spot(
+                spots_list, state.ready, now_ts, blocked=blocked, current_plane=cur_plane, current_pos=cur_pos,
+                value=spot_value)
+        return spot, wait
+
     def kibo_farm(
         self,
         species_spec,
@@ -1197,6 +1408,7 @@ class KiboFarmMixin:
         now_fn=time.time,
         sleep_fn=None,
         boss_id=0,
+        action='catch',
     ):
         """
         Farm a species (or its evolution family) round its spots: the world boss, the camps, the wild spots.
@@ -1288,6 +1500,16 @@ class KiboFarmMixin:
         wild_failures = 0
         last_plane = 0
         last_pos = None
+        stay = None
+        first = state.first_sweep(spots_list, blocked)
+        if first:
+            # Everything respawned at 04:00 with 5x the odds of a special kibo: each spot once, the best first
+            logger.info(f'Kibo farm: first sweep since the 04:00 refresh, {len(first)} spots')
+
+        def spot_value(spot, travel):
+            cost = travel + VISIT_SECONDS.get(spot.kind, 25.) + (RELOAD_SECONDS if state.needs_reload(spot) else 0.)
+            worth = BOSS_WORTH if spot.kind == 'boss' else 1.
+            return state.chance(spot) * worth / max(cost, 1.)
 
         while stats.caught < count:
             now_ts = now_fn()
@@ -1299,19 +1521,11 @@ class KiboFarmMixin:
             if cur_pos is None and cur_plane == last_plane:
                 cur_pos = last_pos
             state.synced = max(state.synced, self._farm_synced_at)
-            # Spots seen without a teleport first; a teleport is made for a batch of respawns at once, not for each
-            # (live 12-20: one per camp, 13 teleports in 30 min)
-            batch = state.reload_batch(spots_list, now_ts, blocked)
-            unsynced = {s.key for s in spots_list if state.needs_reload(s)}
-            spot, wait = select_next_farm_spot(
-                spots_list, state.ready, now_ts, blocked=blocked | unsynced, current_plane=cur_plane,
-                current_pos=cur_pos)
-            if batch and (spot is None or wait > 0):
-                spot, wait = select_next_farm_spot(
-                    batch, state.ready, now_ts, blocked=blocked, current_plane=cur_plane, current_pos=cur_pos)
-            elif spot is None or wait > RELOAD_PATIENCE:
-                spot, wait = select_next_farm_spot(
-                    spots_list, state.ready, now_ts, blocked=blocked, current_plane=cur_plane, current_pos=cur_pos)
+            if stay is not None:
+                # A camp of several kibo: the next one of it, right here
+                spot, wait, stay = stay, 0., None
+            else:
+                spot, wait = self._farm_select(state, spots_list, now_ts, blocked, cur_plane, cur_pos, spot_value)
             if spot is None:
                 logger.warning('No farm spot left today (boss limit, special kibo, no cards)')
                 break
@@ -1421,17 +1635,30 @@ class KiboFarmMixin:
                     if boss_failures >= self.BOSS_FAILURES_IN_ROW:
                         block_bosses('Boss not caught several times in a row')
             else:
-                res = self.farm_wild_spot(spot, card=card, reserve=card_reserve, max_throws=max_throws)
+                if action == 'hunt':
+                    res = self.farm_hunt_spot(spot, card=card, reserve=card_reserve, max_throws=max_throws)
+                else:
+                    res = self.farm_wild_spot(spot, card=card, reserve=card_reserve, max_throws=max_throws)
                 stats.catch_s += now_fn() - t0
                 stats.visit(spot, res)
+                if res in ('none', 'caught', 'missed', 'killed'):
+                    state.learn(spot, res != 'none')
                 now_ts = now_fn()
-                if res == 'caught':
+                if res == 'killed':
+                    # Plain, cleared by attacks: its respawn may hold a special one
+                    stats.killed += 1
+                    wild_failures = 0
+                    state.wait_kibo(spot, now_ts)
+                    state.cleared[spot.key] = now_ts
+                elif res == 'caught':
                     stats.caught += 1
                     wild_failures = 0
                     self.kibo_caught_add(spot.target)
                     # A camp of several kibo: stay for the next one, the visit after the last finds it empty
                     state.wait_kibo(spot, now_ts)
                     state.cleared[spot.key] = now_ts
+                    if spot.kind == 'fight' and int(getattr(spot.target, 'item_id', 1) or 1) > 1:
+                        stay = spot
                 elif res == 'none':
                     if spot.key in state.cleared and now_ts - state.cleared[spot.key] < spot.reborn_seconds:
                         # Emptied by the farm itself: back when it respawns
@@ -1465,6 +1692,9 @@ class KiboFarmMixin:
             state.save()
             stats.log(now_fn())
 
+        if wild_failures >= self.FAILURES_IN_ROW and self.kibo_farm_next is None:
+            # The spots ran dry for now: back when some had time to respawn
+            self.kibo_farm_next = now_fn() + FARM_EMPTY_PAUSE
         state.save()
         stats.log(now_fn(), final=True)
         stats.dashboard(self.config, now_fn())

@@ -84,6 +84,21 @@
         "dt": "checkbox",
         "value": true
       },
+      "FarmAction": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "FarmAction",
+        "dt": "select",
+        "value": "catch",
+        "option": ["catch", "hunt"]
+      },
+      "FarmRotation": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "FarmRotation",
+        "dt": "checkbox",
+        "value": true
+      },
       "FarmMethod": {
         "task": "KiboCatch",
         "group": "KiboCatch",

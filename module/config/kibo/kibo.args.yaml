@@ -32,6 +32,13 @@ KiboCatch:
       # option list is generated from KiboSource & WorldBoss, see module/config/gen.py
       option: [ KiboSpecies_500185 ]
     FarmFamily: true
+    # Farm mode: catch every kibo, or hunt specials: a plain kibo that reads plain on two frames is cleared by attacks
+    # (its respawn may be special), anything else is caught; specials are never attacked
+    FarmAction:
+      value: catch
+      option: [ catch, hunt ]
+    # Farm mode: the families players farm on one route are farmed together (butterflies and bats in 雾叶密林)
+    FarmRotation: true
     FarmMethod:
       value: auto
       option: [ auto, boss_only, wild_only ]

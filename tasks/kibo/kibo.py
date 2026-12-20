@@ -26,7 +26,7 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.catch import CROSSHAIR, KiboCatchUI, wild_fly_sweep
-from tasks.kibo.farm import KiboFarmMixin, PLATELESS_SPECIES, load_planner_catch_queue
+from tasks.kibo.farm import KiboFarmMixin, PLATELESS_SPECIES, farm_rotation, load_planner_catch_queue
 from tasks.kibo.plate import has_label, kibo_plates, kibo_plates_fast
 from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
@@ -680,8 +680,11 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self.kibo_follower_was_out = None
         self.kibo_farm_deadline = time.time() + self.config.KiboCatch.TimeLimit * 60
         self.ui_goto_main()
+        species = self.config.KiboCatch.FarmSpecies
+        if self.config.KiboCatch.FarmRotation:
+            species = farm_rotation(species)
         caught = self.kibo_farm(
-            self.config.KiboCatch.FarmSpecies,
+            species,
             count=need,
             method=self.config.KiboCatch.FarmMethod,
             family=self.config.KiboCatch.FarmFamily,
@@ -691,6 +694,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             boss_reserve=self.config.KiboCatch.BossCardReserve,
             shiny_action=self.config.KiboCatch.ShinyBossAction,
             max_wait=FARM_MAX_WAIT,
+            action=self.config.KiboCatch.FarmAction,
         )
         self.kibo_farm_deadline = None
         state = self.kibo_farm_state()
