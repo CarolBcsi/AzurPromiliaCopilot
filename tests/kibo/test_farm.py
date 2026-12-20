@@ -869,3 +869,16 @@ class TestFarmClocksAndShiny:
         )
         assert caught == 2
         assert main.wild_calls[0] == main.wild_calls[1]
+
+    def test_kill_vetoed_by_special_of_the_big_map(self, monkeypatch):
+        kibo = KiboCatch(config=Config('template', task='KiboCatch'), device=_FakeDev())
+        attacks = []
+        monkeypatch.setattr(kibo, 'field_attack', lambda taps=3: attacks.append(taps))
+        monkeypatch.setattr(kibo, 'field_tap', lambda button: attacks.append(button))
+        spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000,
+                        position=(0., 0.), reborn_seconds=600)
+        # Every plate reads plain, but a special kibo of the census is near: nothing pressed
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: ['p'])
+        monkeypatch.setattr(kibo, 'field_special_kibo', lambda: ('special_kibo', 1., 2., 0))
+        assert kibo.farm_kill_plain(spot) == 'unsure'
+        assert attacks == []

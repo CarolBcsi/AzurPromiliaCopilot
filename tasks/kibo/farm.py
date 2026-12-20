@@ -971,6 +971,8 @@ class KiboFarmMixin:
     farm_target_shiny = ''
     # time.time() of the last teleport, which makes the client show every respawn around the landing
     _farm_synced_at = 0.
+    # time.time() of the last look at the big map for special kibo markers (shiny hunt)
+    _farm_special_at = 0.
 
     def teleport(self, *args, **kwargs):
         result = super().teleport(*args, **kwargs)
@@ -1272,10 +1274,11 @@ class KiboFarmMixin:
 
     def farm_kill_plain(self, spot):
         """
-        Shiny hunt: clear a plain kibo of a camp by attacks, its respawn may be a special one. Attacks start only
-        when every plate in sight reads plain on two screenshots in a row, are basic attacks only (skills and
-        ultimates reach the kibo around), and stop as soon as a plate is not surely plain or a second kibo comes
-        into the fight. Anything not sure is left to star-link.
+        Shiny hunt: clear a plain kibo of a camp by attacks, its respawn may be a special one. Two checks, each one
+        vetoes: every plate in sight reads plain (name and glyph width), and no special kibo of the big map
+        (census, farm_special_look) is within 40 m; both on two screenshots in a row before the first attack and on
+        every screenshot of the bout. Basic attacks only (skills and ultimates reach the kibo around); a second kibo
+        coming into the fight stops them too. Anything not sure is left to star-link.
 
         Returns:
             str: 'killed', 'unsure' (nothing attacked, or attacks stopped), 'none' (no kibo in sight)
@@ -1292,11 +1295,11 @@ class KiboFarmMixin:
             return 'unsure'
         self.device.screenshot()
         first = self.farm_plates_plain(names)
-        if first is None:
+        if first is None or self.farm_special_near():
             return 'unsure'
         self.device.screenshot()
         second = self.farm_plates_plain(names)
-        if second is None or len(second) != len(first):
+        if second is None or len(second) != len(first) or self.farm_special_near():
             return 'unsure'
         logger.info(f'Plain kibo confirmed on two frames: {second}, clearing by basic attacks')
         self.field_tap(FIGHT_LOCKON)
@@ -1307,6 +1310,8 @@ class KiboFarmMixin:
             for _ in self.loop():
                 if limit.reached():
                     logger.info('Kibo not cleared in time, left to star-link')
+                    return 'unsure'
+                if self.farm_special_near():
                     return 'unsure'
                 image = self.device.image
                 from tasks.kibo.plate import has_label, kibo_plates
@@ -1331,6 +1336,45 @@ class KiboFarmMixin:
         finally:
             self.control_release()
 
+    def farm_special_near(self):
+        """
+        Returns:
+            bool: If a special kibo of the big map (census) is within 40 m: the second veto of the shiny hunt
+        """
+        special = self.field_special_kibo()
+        if special is not None:
+            logger.warning(f'Special kibo of the big map near {special}: no attack')
+            return True
+        return False
+
+    def farm_special_look(self, plane):
+        """
+        The big map at the farm: the markers the server puts near special kibo (星异 / 星耀 / 星彩闪烁点, 珍迹奇波) in
+        view go into the census, each new one recorded. The shiny hunt does this after each teleport, before any
+        attack.
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        from tasks.map.keywords import MapPlane
+        from tasks.stroll.census import CENSUS_MERGE, KIBO_KINDS, Census
+        plane_obj = MapPlane.find(plane)
+        if plane_obj is None or not self.bigmap_plane_set(plane_obj):
+            self.ui_goto_main()
+            return
+        census = Census(ConfigFile(self.config, 'census'))
+        since = time.time() - 86400
+        for marker in self.bigmap_markers():
+            kind = KIBO_KINDS.get(marker.kind.id) if marker.kind is not None else None
+            if kind is None or marker.position is None:
+                continue
+            if census.near(plane, marker.position, (kind,), CENSUS_MERGE, since=since) is None:
+                self.farm_shiny_found('seen', f'{marker.kind.cn} ({marker.position[0]:.0f}, {marker.position[1]:.0f})')
+            census.add(plane, kind, marker.position)
+        census.save()
+        self.ui_goto_main()
+
     def farm_hunt_spot(self, spot, card='cheapest', reserve=5, max_throws=5):
         """
         Shiny-hunt visit of a camp: a plain kibo is cleared by attacks (farm_kill_plain), a special one or one not
@@ -1340,6 +1384,10 @@ class KiboFarmMixin:
             str: 'killed', or what farm_wild_spot() returns
         """
         from tasks.kibo.kibo import KIBO_FAR_Y
+        if not self._farm_special_at or self._farm_synced_at > self._farm_special_at:
+            # What the last teleport showed: special kibo markers into the census before any attack
+            self.farm_special_look(spot.plane)
+            self._farm_special_at = time.time()
         self.kibo_follower_away()
         bearing = self.kibo_look()
         if bearing is None:
