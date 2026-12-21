@@ -1218,7 +1218,10 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if _real_minimap(ui):
         from tasks.explore.minigames.marker import log_marker_tick
 
-        log_marker_tick(ui, spec, 'before', back=True)
+        # Live 12-19 21:46:47-47:03 12040: the walk back from the step out stopped 0.6 m off the arrival and the
+        # Guagua approach (0.18-0.4 m) refused. The tick before is only logged: the entries that need the exact
+        # arrival pose (12040's Guagua approach, the 20111 / 20112 stops) read it in place, never walk for it.
+        log_marker_tick(ui, spec, 'before', back=True, walk=spec.id not in (12040, 20111, 20112))
     approach = pen_flank(ui, spec)
     entered = None
     if spec.id == 12040 and game_lang() == 'cn' and ui._has_nav_context():
