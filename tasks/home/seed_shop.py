@@ -41,9 +41,10 @@ class SeedBalanceOcr(PriceBarOcr):
         text, unit = match.groups()
         if not unit:
             return (int(text), True) if text.isdecimal() else (0, False)
-        # Leave one unit of the displayed precision in reserve in case the UI rounded up.
+        # Leave one unit of the displayed precision in reserve in case the UI rounded up. A whole number drops
+        # its ".0" (live 12-21: 1m for 1.0xm), the precision is still the first decimal: 1m is 900000 at least, not 0.
         coins = super().format_result(result)
-        precision = max(1, scale(unit) // 10 ** len(text.partition('.')[2]))
+        precision = max(1, scale(unit) // 10 ** max(len(text.partition('.')[2]), 1))
         return max(0, coins - precision), False
 
 # The talk menu of 栗栗花: 家园扩建, 栗栗花小铺, 栗栗花

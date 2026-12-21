@@ -248,35 +248,24 @@ def near(spot, spots, radius=1.0):
     return any(abs(spot[0] - x) <= radius and abs(spot[1] - z) <= radius for x, z in spots)
 
 
-def plant_candidates(fields, trees, dry, placed=()):
-    """
-    Spots to try a tree on: the 良田 found free first, then the neighbours (one field, 2 m, away) of the 良田 and the
-    trees, then the fields HomeBuild placed; never a tree or a spot that did not take one.
+# Steps of the search around an area: half a field each, a square spiral of about 5 x 5 m
+SPIRAL = (('right',) + ('down',) + ('left',) * 2 + ('up',) * 2 + ('right',) * 3 + ('down',) * 3 + ('left',) * 4
+          + ('up',) * 4 + ('right',) * 4)
 
-    Args:
-        fields (list[tuple[float, float]]): 良田 found
-        trees (list[tuple[float, float]]): Where the trees stand
-        dry (list[tuple[float, float]]): Spots that took no tree
-        placed (list[tuple[float, float]]): Fields HomeBuild placed
+
+def plant_areas(fields, trees, placed=()):
+    """
+    Where to look for a field for a tree: around the 良田 found and the trees planted (the fields of a homestead
+    stand together), then where HomeBuild placed fields.
 
     Returns:
         list[tuple[float, float]]:
     """
     out = []
-
-    def add(spot):
+    for spot in list(fields) + list(trees) + list(placed):
         spot = (round(spot[0], 1), round(spot[1], 1))
-        if near(spot, trees) or near(spot, dry) or near(spot, out):
-            return
-        out.append(spot)
-
-    for spot in fields:
-        add(spot)
-    for x, z in list(fields) + list(trees):
-        for dx, dz in ((FIELD_METRES, 0), (-FIELD_METRES, 0), (0, FIELD_METRES), (0, -FIELD_METRES)):
-            add((x + dx, z + dz))
-    for spot in placed:
-        add(spot)
+        if not near(spot, out, radius=3):
+            out.append(spot)
     return out
 
 
@@ -480,6 +469,18 @@ class FruitShop(HomeSeedShop):
                 break
         return out
 
+    def fruit_balance(self):
+        """
+        Returns:
+            int: 闪亮的硬币 at the top right of the shop, 0 if not read in a few seconds (live 12-21: 0 once, right
+                after the grid was dragged back)
+        """
+        for _ in self.loop(skip_first=False, timeout=4):
+            coins, _ = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+            if coins > 0:
+                return coins
+        return 0
+
     def fruit_buy(self, fruit, reserve):
         """
         Buy one fruit-tree seed, its card selected.
@@ -501,28 +502,39 @@ class FruitShop(HomeSeedShop):
             logger.error(f'Bug: {fruit.name} does not show the 闪亮的硬币 icon, buy nothing')
             self.bug_capture('fruit_coin')
             return False
-        coins, _ = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+        coins = self.fruit_balance()
         if coins - fruit.price < reserve:
             logger.info(f'Coins {coins} - {fruit.price} would go below the reserve {reserve}')
             return False
         logger.info(f'Buy {fruit.name} for {fruit.price} 闪亮的硬币, coins {coins}')
         clicked = False
+        rewarded = False
         for _ in self.loop(skip_first=False, timeout=12):
             if self.handle_reward():
+                rewarded = rewarded or clicked
                 continue
             if not self.appear(SEED_SHOP_CHECK):
                 continue
             if clicked:
-                read = self.fruit_panel(fruit, timeout=2)
-                if read is not None and read[1] == 0:
+                # the 获得 popup of the seed, or the panel at 永久限购: 0 (live 12-21: the panel deselects, the sold
+                # card goes to the end of the grid)
+                read = self.fruit_panel_read(fruit)
+                if rewarded or (read is not None and read[0] == 0):
                     logger.info(f'Bought {fruit.name}')
                     return True
-            if not clicked and self.appear_then_click(SHOP_BUY, interval=3):
+                continue
+            if self.appear_then_click(SHOP_BUY, interval=3):
                 clicked = True
                 continue
-        if clicked:
-            logger.warning(f'{fruit.name}: the purchase is not confirmed, the next run reads the shop again')
-            self.bug_capture('fruit_buy')
+        if not clicked:
+            return False
+        # the shop is the receipt: its card says if the seed was sold
+        left = self.fruit_scan(stop=fruit).get(fruit.goods.id, (-1, 0))[0]
+        if left == 0:
+            logger.info(f'Bought {fruit.name}, the card is sold out')
+            return True
+        logger.warning(f'{fruit.name}: the purchase is not confirmed (left {left}), the next run reads the shop again')
+        self.bug_capture('fruit_buy')
         return False
 
 
@@ -648,7 +660,11 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
             record.seeds[fruit_of(goods).item.id] = held
         record.save()
         on_sale = [fruit_of(goods) for goods, (left, _) in cards.items() if left > 0]
-        coins, _ = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+        coins = self.fruit_balance()
+        if coins <= 0:
+            logger.warning('The coins of the shop are not read, buy nothing')
+            self.seed_shop_close()
+            return []
         reserve = self.fruit_reserve()
         plan = plan_fruit_buys(on_sale, coins, reserve, self.fruit_room(record),
                                level=known_player_level(self.config))
@@ -777,35 +793,52 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         logger.info(f'{fruit.seed.crop} did not take here')
         return False
 
-    def tree_plant(self, fruit, record, spots):
+    def tree_try(self, fruit, record):
         """
-        Plant a tree of 1 良田 on the first spot that takes it.
+        Plant on the field the character stands on, if it is an empty field or one with a crop that may be cleared.
+
+        Returns:
+            bool | None: True if planted, False if the field took no tree (旱田, recorded), None if not tried
+        """
+        state = self.field_state()
+        if state not in ('crop', 'empty'):
+            return None
+        if state == 'crop' and not self.config.HomeFruitTree.ClearCrop:
+            return None
+        _, (x, z) = self.world_position()
+        spot = (round(x, 1), round(z, 1))
+        logger.attr('FruitField', f'{spot}: {state}')
+        if near(spot, record.dry):
+            return None
+        if state == 'crop' and not self.tree_clear():
+            return None
+        if self.tree_sow(fruit):
+            record.trees.append((fruit.item.id, *spot))
+            if not near(spot, record.fields):
+                record.fields.append(spot)
+            record.seeds[fruit.item.id] = max(record.seeds.get(fruit.item.id, 0) - 1, 0)
+            record.save()
+            return True
+        record.dry.append(spot)
+        record.save()
+        return False
+
+    def tree_plant(self, fruit, record, areas):
+        """
+        Plant a tree of 1 良田: walk to each area, then look around it in a spiral of short steps for a field that
+        takes it (positions in the homestead are a metre or two off, a field is 2 m wide).
 
         Returns:
             bool: If planted
         """
-        clear = bool(self.config.HomeFruitTree.ClearCrop)
-        for spot in spots:
-            if near(spot, [(x, z) for _, x, z in record.trees]) or near(spot, record.dry):
+        for area in areas:
+            if not self.world_goto(SCENE_PLANE, area, threshold=1.5):
                 continue
-            if not self.world_goto(SCENE_PLANE, spot, threshold=0.5):
-                continue
-            state = self.field_state()
-            logger.attr('FruitField', f'{spot}: {state}')
-            if state not in ('crop', 'empty'):
-                continue
-            if state == 'crop' and (not clear or not self.tree_clear()):
-                continue
-            _, (x, z) = self.world_position()
-            if self.tree_sow(fruit):
-                record.trees.append((fruit.item.id, round(x, 1), round(z, 1)))
-                if not near((x, z), record.fields):
-                    record.fields.append((round(x, 1), round(z, 1)))
-                record.seeds[fruit.item.id] = max(record.seeds.get(fruit.item.id, 0) - 1, 0)
-                record.save()
-                return True
-            record.dry.append((round(x, 1), round(z, 1)))
-            record.save()
+            for direction in (None,) + SPIRAL:
+                if direction is not None:
+                    self.field_step(direction)
+                if self.tree_try(fruit, record):
+                    return True
         return False
 
     def fruit_plant_all(self, record):
@@ -830,8 +863,8 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
                 # a 2x2 block of 良田 for 因子: not looked for yet, the seed waits
                 logger.info(f'{fruit.seed.crop} needs a 2x2 block of 良田, keep the seed')
                 continue
-            spots = plant_candidates(record.fields, [(x, z) for _, x, z in record.trees], record.dry, placed)
-            if not self.tree_plant(fruit, record, spots):
+            areas = plant_areas(record.fields, [(x, z) for _, x, z in record.trees], placed)
+            if not self.tree_plant(fruit, record, areas):
                 logger.warning(f'No 良田 took {fruit.seed.crop}, the seed waits for the next run')
                 break
             planted += 1

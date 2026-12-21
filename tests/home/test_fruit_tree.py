@@ -2,7 +2,7 @@ from alasio.testing.screenshot import image
 
 from tasks.home.fruit_tree import (
     OCR_CLEAR_DIALOG, FruitRecord, card_goods, card_prices, crop_kind, dialog_crop, fruit_goods, fruit_items,
-    goods_on_panel, is_tree_name, near, parse_held, plan_fruit_buys, plant_candidates, plant_order, tree_fields,
+    goods_on_panel, is_tree_name, near, parse_held, plan_fruit_buys, plant_areas, plant_order, tree_fields,
     tree_named, tree_room, tree_seed)
 from tasks.home.home import Home
 from tasks.home.seed_shop import OCR_SHOP_BALANCE
@@ -51,6 +51,11 @@ class TestData:
         assert card_prices((250, 370, 360, 390), prices) == [10]
         # the coin icon read as 7
         assert card_prices((400, 186, 510, 206), prices) == [7, 50000]
+        # the balance once over a million: 1m (1.0m without its .0), a lower bound
+        from tasks.home.seed_shop import SeedBalanceOcr
+        ocr = SeedBalanceOcr((1090, 25, 1185, 52), name='OCR_TEST_BALANCE')
+        assert ocr.format_result('1m') == (900000, False) and ocr.format_result('1.2m') == (1100000, False)
+        assert ocr.format_result('923382') == (923382, True)
         assert parse_held('持有1') == 1 and parse_held('持有 12') == 12 and parse_held('') == 0
 
 
@@ -173,14 +178,10 @@ class TestField:
         assert crop_kind('ペペ') == 'crop' and crop_kind('星満の果樹') == 'tree' and crop_kind('##') == 'unknown'
 
 
-class TestCandidates:
-    def test_order(self):
-        fields = [(-53.6, 29.7)]
-        trees = [(-53.3, 31.3)]
-        spots = plant_candidates(fields, trees, dry=[(-55.6, 29.7)], placed=[(-11.3, 22.1)])
-        # the free 良田 first; its neighbours but the tree's spot and the dry one; then the tree's neighbours
-        assert spots[0] == (-53.6, 29.7)
-        assert (-55.6, 29.7) not in spots and not near((-53.6, 31.7), spots, radius=0.5)
-        assert (-51.6, 29.7) in spots and (-53.6, 27.7) in spots and (-51.3, 31.3) in spots
-        assert spots[-1] == (-11.3, 22.1)
-        assert plant_candidates([], [], []) == []
+class TestAreas:
+    def test_areas(self):
+        # the 良田 and the trees, one area per 3 m, then the fields HomeBuild placed
+        areas = plant_areas([(-53.6, 29.7)], [(-53.3, 31.3), (-60.0, 30.0)], placed=[(-11.3, 22.1)])
+        assert areas == [(-53.6, 29.7), (-60.0, 30.0), (-11.3, 22.1)]
+        assert plant_areas([], []) == []
+        assert near((1.0, 1.0), [(1.8, 0.4)]) and not near((1.0, 1.0), [(2.2, 1.0)])
