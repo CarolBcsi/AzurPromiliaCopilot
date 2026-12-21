@@ -135,6 +135,15 @@ _UNIVERSAL_BUFF_KEYWORDS = (
 )
 
 
+class AbyssOverToday(Exception):
+    """
+    The question of a stage in progress came up on the way into 日渡尘影 after a loss today: the modes are not
+    reachable without going on from the stage, the run of the day ends (12-21: a resumed stage lost, the way to
+    page_abyss closed the question and tapped 日渡尘影 again until GameTooManyClickError).
+    """
+    pass
+
+
 @dataclass(frozen=True)
 class AbyssModeInfo:
     """Mode metadata derived from game tables (abbys_mode / abbys_level / abbys_time / abbys_direct_pass)."""
@@ -716,9 +725,12 @@ class AbyssUI(Combat):
             return False
         if self.get_interval_timer(ABYSS_SAVE_EXIT, interval=3).reached():
             if self.abyss_lost_today():
-                # A stage was lost today: no new try before tomorrow, the question is closed, the progress stays
+                # A stage was lost today: no new try before tomorrow, the question is closed, the progress stays.
+                # It comes again on every way in, the run of the day ends here
                 logger.info('A stage is in progress and the next try is tomorrow, close the question')
                 self.device.click(ABYSS_DIALOG_CLOSE)
+                self.interval_reset(ABYSS_SAVE_EXIT, interval=3)
+                raise AbyssOverToday
             else:
                 logger.info(f'A stage is in progress, go on from it: {body!r}')
                 self.device.click(ABYSS_SAVE_EXIT)
@@ -1847,19 +1859,22 @@ class Abyss(AbyssUI):
         if self.is_in_main():
             # The menu does not open in a fight of the field
             self.field_leave_combat()
-        for mode in self.abyss_modes_to_run():
-            self.config.AbyssLossesToday.update()
-            if self.config.AbyssLossesToday.Value > 0:
-                logger.info('A stage was lost today, stop before entering next Abyss mode')
-                break
-            self.ui_ensure(page_abyss)
-            if self.abyss_resumed:
-                self.abyss_resume_fight()
+        try:
+            for mode in self.abyss_modes_to_run():
+                self.config.AbyssLossesToday.update()
+                if self.config.AbyssLossesToday.Value > 0:
+                    logger.info('A stage was lost today, stop before entering next Abyss mode')
+                    break
                 self.ui_ensure(page_abyss)
-            result = self.abyss_mode_run(mode)
-            if not result['entered'] or not result['cleared_last']:
-                # Next mode unlocks only after clearing the final stage (VII) of the previous mode
-                break
+                if self.abyss_resumed:
+                    self.abyss_resume_fight()
+                    self.ui_ensure(page_abyss)
+                result = self.abyss_mode_run(mode)
+                if not result['entered'] or not result['cleared_last']:
+                    # Next mode unlocks only after clearing the final stage (VII) of the previous mode
+                    break
+        except AbyssOverToday:
+            logger.info('A stage in progress was lost today, the next try is tomorrow')
         # A run started indoors ends indoors: out, where the big map opens, for the World tasks after this one
         self.abyss_end_outdoors()
         self.config.task_delay(server_update=True)

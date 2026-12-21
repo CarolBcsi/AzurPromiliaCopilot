@@ -1,4 +1,7 @@
+import os
+
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.home.farm.asset import AUTO_SEED, AUTO_SEED_ON, HIGH_STAR_SEED, HIGH_STAR_SEED_ON
@@ -7,10 +10,48 @@ from assets.home.sale.asset import (
     SALE_CHECK, SALE_CONFIRM, SALE_MAX_MODE, SALE_REPORT_CLOSE, SALE_SORT_OFF, SALE_TITLE)
 from module.base.button import get_button
 from module.base.lang import set_game_lang
+from module.config.config import Config
+from tasks.base.page import page_home
 from tasks.home.home import Home
 from tasks.home.keywords import HomeSellPrice
 from tasks.home.sale import OCR_SALE_INCOME, OCR_SALE_STOCK, sale_boosted_price, sale_name, sale_offers, sale_week
 from tests.jp_util import jp_only
+from tests.sim import SimDevice
+
+
+def collection(name):
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(root, 'collection', name)
+
+
+class SaleSim(SimDevice):
+    """The hub, a tap on 货品出售, its page for a moment, then the 财报 of the day over it until its X"""
+    frames = {
+        'hub': 'home/hub.webp',
+        'page': 'home/sale_empty.webp',
+        'report': 'home/sale_report_left_open.webp',
+    }
+
+    def __init__(self, clock=None):
+        self.state = 'hub'
+        self.shots = 0
+        self.images = {k: image_load(collection(v)) for k, v in self.frames.items()}
+        super().__init__(clock)
+
+    def render(self):
+        if self.state == 'page' and self.shots == 2:
+            self.state = 'report'
+        return self.images[self.state]
+
+    def screenshot(self):
+        self.shots += 1
+        return super().screenshot()
+
+    def on_click(self, button):
+        if button.name == 'HOME_GOTO_SALE':
+            self.state, self.shots = 'page', 0
+        elif button.name == 'SALE_REPORT_CLOSE':
+            self.state, self.shots = 'page', 3
 
 
 @pytest.fixture
@@ -25,6 +66,27 @@ class TestSaleCN:
     def test_report_covers_the_page(self, main: Home):
         assert main.appear(SALE_REPORT_CLOSE) is True
         assert main.is_in_sale() is False
+
+    @image('home/sale_report_left_open.webp')
+    def test_report_left_open_is_closed_from_any_page(self, main: Home, monkeypatch):
+        # 12-21 05:00 stuck frame: Home took the page before the report came over it and left it open, HomeCook's
+        # ui_ensure found no page. Its round X is closed like the X of a page now.
+        assert main.appear(SALE_REPORT_CLOSE) is True
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda button: clicks.append(str(button)))
+        frames = iter([main.device.image, image_load(collection('home/hub.webp'))])
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.set_image(next(frames)) or main.device.image)
+        assert main.ui_get_current_page(skip_first_screenshot=False) == page_home
+        assert clicks == ['SALE_REPORT_CLOSE']
+
+    def test_report_after_the_page(self, clock):
+        # The page shows a moment before the report slides over it: sale_open() takes the page once it stayed
+        device = SaleSim(clock)
+        main = Home(Config('template', task='Home'), device=device)
+        main.ui_ensure = lambda page: None
+        assert main.sale_open() is True
+        assert [str(b) for b in device.clicks] == ['HOME_GOTO_SALE', 'SALE_REPORT_CLOSE']
+        assert device.state == 'page'
 
     @image('home/sale_empty.webp')
     def test_page(self, main: Home):

@@ -4,6 +4,7 @@ import unicodedata
 from dataclasses import dataclass
 from functools import cache
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
@@ -173,24 +174,44 @@ class HomeSale(HomeUI):
                 page, OCR drops a zero of 10000000 at times), None if it is never read with its cap
         """
         for _ in self.loop(skip_first=skip_first, timeout=3):
+            if self.handle_sale_report():
+                continue
             used = sale_week(self.device.image)
             if used is not None:
                 return used
         logger.warning('Weekly sale counter not read')
         return None
 
+    def handle_sale_report(self):
+        """
+        The 财报 (market report) of the day, it covers 货品出售 on its first open of a game day and slides in a moment
+        after the page.
+
+        Returns:
+            bool: If closed
+        """
+        if self.appear_then_click(SALE_REPORT_CLOSE, interval=2):
+            logger.info('Close the market report')
+            return True
+        return False
+
     def sale_open(self):
         self.ui_ensure(page_home)
         if not self.appear_then_click(HOME_GOTO_SALE, interval=2):
             logger.warning('货品出售 entry not found in the home hub')
             return False
-        for _ in self.loop(timeout=8):
-            if self.is_in_sale():
-                return True
-            # the 财报 of the day covers the page on its first open
-            if self.appear_then_click(SALE_REPORT_CLOSE, interval=2):
-                logger.info('Close the market report')
+        # The 财报 of the day slides in over the page a moment after it (12-21: the page was taken, the report came
+        # on top and stayed open after Home, HomeCook found no page under it): the page is taken once it stayed
+        confirm = Timer(1.5, count=3).start()
+        for _ in self.loop(timeout=10):
+            if self.handle_sale_report():
+                confirm.reset()
                 continue
+            if not self.is_in_sale():
+                confirm.reset()
+                continue
+            if confirm.reached():
+                return True
         logger.warning('货品出售 did not open')
         return False
 
@@ -290,6 +311,8 @@ class HomeSale(HomeUI):
         for _ in self.loop(skip_first=False, timeout=5):
             if self.ui_page_appear(page_home):
                 break
+            if self.handle_sale_report():
+                continue
             self.appear_then_click(MENU_CLOSE, interval=2)
         logger.attr('GuideSale', f'{sold} stacks, {total} coins verified')
         return total

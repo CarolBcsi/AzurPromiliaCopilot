@@ -186,3 +186,35 @@ class TestKiboList:
         assert main.appear(KIBO_PICK_CHECK)
         assert main.team_kibo_page() == 10
         assert [main.skill_kibo_slot_empty(slot) for slot in (1, 2, 3)] == [True, True, False]
+
+    @image('kibo_skill/kibo_list_house10.webp')
+    def test_scan_walks_the_houses(self, main: KiboSkill, monkeypatch):
+        # 12-21 14:42: the scan called team_kibo_flip() without the house on show, TypeError after the first house
+        # (hidden by the restore of the squad, which stood in 编队's question until GameStuckError)
+        state = {'house': 1}
+        flips = []
+
+        def flip(arrow, current):
+            flips.append(current)
+            # three houses, the arrow of the last goes round to the first
+            state['house'] = current + 1 if current < 3 else 1
+            return state['house']
+
+        monkeypatch.setattr(main, 'team_kibo_open', lambda slot: True)
+        monkeypatch.setattr(main, 'team_kibo_goto', lambda page: True)
+        monkeypatch.setattr(main, 'team_kibo_page', lambda: state['house'])
+        monkeypatch.setattr(main, 'team_kibo_flip', flip)
+        found = main.skill_kibo_scan()
+        assert flips == [1, 2, 3]
+        assert found and all(spot[0] == 1 for spot in found.values())
+
+
+class TestLeave:
+    @image('team/leave_preset_unset.webp')
+    def test_leave_team_with_preset_unset(self, main: KiboSkill, monkeypatch):
+        # 12-21 14:42 stuck frame: 编队 left from preset 10 asks 当前队伍预设尚未启用，您要直接退出吗？, nothing
+        # answered it on the way to page_main. 确认 leaves, the active preset stays.
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda button: clicks.append(str(button)))
+        assert main.ui_additional() is True
+        assert clicks == ['POPUP_CONFIRM']

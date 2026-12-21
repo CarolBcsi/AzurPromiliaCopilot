@@ -78,7 +78,7 @@ class TestPlan:
 from alasio.testing.screenshot import image  # noqa: E402
 
 from assets.home.cook.asset import COOK_FINISHED, COOK_START  # noqa: E402
-from assets.home.produce.asset import PRODUCE_CHECK, PRODUCE_LOCKED  # noqa: E402
+from assets.home.produce.asset import PRODUCE_BUSY, PRODUCE_CHECK, PRODUCE_LOCKED  # noqa: E402
 from tasks.base.page import page_home_cook, page_home_produce  # noqa: E402
 from tasks.home.home import Home  # noqa: E402
 from tasks.home.keywords import HomeBuilding as Building  # noqa: E402
@@ -173,6 +173,16 @@ class TestPanel:
         assert main.panel_card([15, 2, 2]) == (22, [(1611, 15), (0, 2), (0, 2)])
         names = ['普通的星结卡', '奇特的星结卡', '精美的星结卡', '珍贵的星结卡', '出众的星结卡', '闪耀的星结卡']
         assert main.panel_visible_recipes(names + ['无瑕的星结卡'], tab=1, tabs=3, grid=False) == set(names)
+
+    @image('home/produce_saddle_busy.webp')
+    def test_saddle_busy(self, main: Home):
+        # 12-21 13:51: 利牙虎鞍具 queued, its card shows 制造中 for 开始生产; the panel was no page, the way back to
+        # 建筑管理 waited until GameStuckError
+        assert not main.appear(PRODUCE_CHECK)
+        assert not main.appear(PRODUCE_LOCKED)
+        assert main.appear(PRODUCE_BUSY)
+        assert main.ui_get_current_page() == page_home_produce
+        assert main.panel_selected('利牙虎鞍具')
 
 
 class TestMaterialKeys:

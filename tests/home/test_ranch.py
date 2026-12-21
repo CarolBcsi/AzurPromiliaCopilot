@@ -282,3 +282,25 @@ class TestPage:
     def test_card(self, main: Home):
         assert main.ranch_card().cn == '火花雀'
         assert main.ranch_pool() == (13, 30)
+
+
+class TestTap:
+    def test_tap_leaves_the_click_record(self, clock):
+        """
+        12-21 04:52: 13 kibo put on the ranch left 13 RANCH_IN in the click record, the first drag of the tech tree
+        after them raised GameTooManyClickError. A tap that changed the count is taken out of the record.
+        """
+        from module.config.config import Config
+        from tests.sim import SimDevice
+        device = SimDevice(clock)
+        home = Home(Config('template', task='Home'), device=device)
+        state = {'used': 12}
+        home.ranch_pool = lambda: (state['used'], 30)
+        device.on_click = lambda button: state.update(used=state['used'] + 1)
+        assert home.ranch_tap(kibo('苗鸡'), 1) is True
+        assert [str(b) for b in device.clicks] == ['RANCH_IN']
+        assert device.records_removed == ['RANCH_IN']
+        # a tap that changed nothing stays in the record
+        device.on_click = lambda button: None
+        assert home.ranch_tap(kibo('苗鸡'), 1) is False
+        assert device.records_removed == ['RANCH_IN']

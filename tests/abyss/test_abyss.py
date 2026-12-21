@@ -3,7 +3,7 @@ from alasio.testing.screenshot import image
 from alasio.testing.screenshot_device import ScreenshotNotProvided
 
 from assets.abyss.page.asset import ABYSS_PRESET_CHECK, ABYSS_START
-from tasks.abyss.abyss import Abyss, card_numeral
+from tasks.abyss.abyss import ABYSS_SAVE_EXIT, Abyss, AbyssOverToday, card_numeral
 from tasks.abyss.keywords import AbyssMode, AbyssStage
 from tasks.base.page import (
     page_abyss, page_abyss_prepare, page_abyss_rewards, page_abyss_stages, page_commission_star, page_crisis,
@@ -250,3 +250,49 @@ def test_resumed_room_is_fought_on_the_way_to_page_abyss(main: Abyss, monkeypatc
     main.abyss_resumed = False
     main.ui_additional()
     assert fought == []
+
+
+@image('abyss/resume_prompt_lost_today.webp')
+def test_resume_prompt_after_a_loss_ends_the_day(main: Abyss, monkeypatch):
+    """12-21 14:19: the resumed stage was lost, on the way to page_abyss the question of the stage in progress was
+    closed and 日渡尘影 tapped again, until GameTooManyClickError. The question after a loss ends the run of the day."""
+    clicks = []
+    monkeypatch.setattr(main.device, 'click', lambda button: clicks.append(str(button)))
+    monkeypatch.setattr(Abyss, 'abyss_lost_today', lambda self: True)
+    with pytest.raises(AbyssOverToday):
+        main.ui_additional()
+    assert clicks == ['ABYSS_DIALOG_CLOSE']
+    assert main.abyss_resumed is False
+    # the question is still on screen while it closes: no second tap, no second end
+    assert main.handle_abyss_resume() is True
+    assert clicks == ['ABYSS_DIALOG_CLOSE']
+    # without a loss today the stage goes on
+    monkeypatch.setattr(Abyss, 'abyss_lost_today', lambda self: False)
+    main.interval_clear(ABYSS_SAVE_EXIT)
+    assert main.handle_abyss_resume() is True
+    assert clicks == ['ABYSS_DIALOG_CLOSE', 'ABYSS_SAVE_EXIT']
+    assert main.abyss_resumed is True
+
+
+def test_run_ends_when_the_day_is_over(monkeypatch):
+    """AbyssOverToday raised on the way to page_abyss: the run ends where the big map opens and waits for tomorrow"""
+    import numpy as np
+    from alasio.testing.screenshot_device import ScreenshotDevice
+    from module.config.config import Config
+    main = Abyss(config=Config('template', task='Abyss'),
+                 device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+    calls = []
+    monkeypatch.setattr(main, 'combat_leftover', lambda skip_first_screenshot=True: False)
+    monkeypatch.setattr(main, 'abyss_modes_to_run', lambda: [AbyssMode.find(1), AbyssMode.find(2)])
+    monkeypatch.setattr(type(main.config.AbyssLossesToday), 'update', lambda self: None)
+    main.config.AbyssLossesToday.Value = 0
+
+    def ui_ensure(page, skip_first_screenshot=True):
+        calls.append(str(page))
+        raise AbyssOverToday
+
+    monkeypatch.setattr(main, 'ui_ensure', ui_ensure)
+    monkeypatch.setattr(main, 'abyss_end_outdoors', lambda: calls.append('outdoors'))
+    monkeypatch.setattr(main.config, 'task_delay', lambda **kwargs: calls.append(kwargs))
+    main.run()
+    assert calls == ['page_abyss', 'outdoors', {'server_update': True}]

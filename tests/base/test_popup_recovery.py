@@ -198,3 +198,20 @@ class TestMainPageAndRecovery:
         wc.ui_additional = lambda: False
         wc.loop = lambda: iter(range(5))
         assert wc.interact_until_gone(WorldInteraction_2, wait=0.0) is False
+
+
+class TestTeamLeave:
+    @image('team/leave_preset_unset.webp')
+    def test_confirmed(self, main: UI, monkeypatch):
+        # 当前队伍预设尚未启用，您要直接退出吗？ (12-21 KiboSkill stuck frame, UID masked): 确认 leaves 编队
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda button: clicks.append(str(button)))
+        assert main.handle_team_leave() is True
+        assert clicks == ['POPUP_CONFIRM']
+
+    @image('abyss/resume_prompt_lost_today.webp')
+    def test_other_questions_are_not_confirmed(self, main: UI, monkeypatch):
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda button: clicks.append(str(button)))
+        assert main.handle_team_leave() is False
+        assert clicks == []

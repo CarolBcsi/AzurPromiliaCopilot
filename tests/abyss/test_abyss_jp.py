@@ -1,9 +1,10 @@
+import pytest
 from alasio.testing.screenshot import image
 
 from module.base.lang import set_game_lang
 from assets.abyss.combat.asset import ABYSS_ROOM_CLEAR
 from assets.base.popup.asset import POPUP_CANCEL
-from tasks.abyss.abyss import OCR_ABYSS_CONFIRM_BODY, SAVE_PROGRESS_WORDS, Abyss
+from tasks.abyss.abyss import OCR_ABYSS_CONFIRM_BODY, SAVE_PROGRESS_WORDS, Abyss, AbyssOverToday
 from tasks.abyss.keywords import AbyssMode
 from tasks.base.page import page_abyss
 
@@ -118,7 +119,8 @@ class TestAbyssJP:
         set_game_lang('jp')
         try:
             monkeypatch.setattr(Abyss, 'abyss_lost_today', lambda self: True)
-            assert main.handle_abyss_resume() is True
+            with pytest.raises(AbyssOverToday):
+                main.handle_abyss_resume()
             assert [str(getattr(b, 'name', b)) for b in main.device.clicks] == ['ABYSS_DIALOG_CLOSE']
             assert main.abyss_resumed is False
         finally:
