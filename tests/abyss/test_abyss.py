@@ -233,3 +233,20 @@ class TestAbyssResultTime:
         assert main.handle_combat_result()
         assert main.abyss_result_time == 24
         assert main.device.clicks[-1].name == 'ABYSS_RESULT_BACK'
+
+
+@image('abyss/resumed_room_approach.webp')
+def test_resumed_room_is_fought_on_the_way_to_page_abyss(main: Abyss, monkeypatch):
+    """12-21: after 挑战再开 the game loads into the room saved (前往调查 0/1); page_abyss never shows on the way, so
+    ui_goto(page_abyss) waited until GameStuckError every 9 min. The room is fought from ui_additional now."""
+    fought = []
+    monkeypatch.setattr(main, 'abyss_resume_fight', lambda: fought.append(True))
+    main.abyss_resumed = True
+    assert main.is_combat_executing()
+    assert main.ui_additional() is True
+    assert fought == [True]
+    # without a resume the stage HUD is left to the rest of ui_additional
+    fought.clear()
+    main.abyss_resumed = False
+    main.ui_additional()
+    assert fought == []
