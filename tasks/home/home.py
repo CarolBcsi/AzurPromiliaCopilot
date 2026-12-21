@@ -101,8 +101,9 @@ class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, H
         for ref, amount in self.construct_reserve.items():
             reserve[ref] = reserve.get(ref, 0) + amount
         self.home_needs_save('home', make=make, reserve=reserve)
-        if home_coin_guide(self.config) and self.config.Home.SellBoosted:
-            self.sell_guide_goods()
+        guide_sale = home_coin_guide(self.config) and self.config.Home.SellBoosted
+        if guide_sale or self.config.Home.SellSurplus:
+            self.sell_guide_goods(guide=guide_sale, surplus=self.config.Home.SellSurplus)
         if quest:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)

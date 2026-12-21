@@ -193,3 +193,22 @@ def test_bilibili_sdk_secondary_agreement_confirm_picks_foreground_button():
     ]
     assert login.handle_channel_sdk_login(rows=rows_bili_privacy) is True
     assert clicked[-1].area == (660, 550, 820, 605)
+
+
+def test_subscription_letter_is_closed():
+    """12-21 report: the 飞信订约 附加服务 letter after login has no close text, a tap outside closes it."""
+    clicked = []
+    login = Login.__new__(Login)
+    login.device = SimpleNamespace(click=lambda btn: clicked.append(btn))
+    rows = [
+        _ocr_row('附加服务', (520, 140, 760, 180)),
+        _ocr_row('飞信订约存续期间,在【交易站】处提交订单,', (330, 250, 960, 280)),
+        _ocr_row('将享受', (330, 290, 430, 320)),
+        _ocr_row('收益提升5%的额外福利!', (470, 290, 860, 320)),
+    ]
+    assert login.handle_channel_sdk_login(rows=rows) is True
+    assert clicked and clicked[-1].name == 'SUBSCRIPTION_LETTER_CLOSE'
+    # an unrelated 附加服务 text alone is not taken for the letter
+    clicked.clear()
+    assert login.handle_channel_sdk_login(rows=[_ocr_row('附加服务', (520, 140, 760, 180))]) is False
+    assert not clicked

@@ -12,6 +12,7 @@ class Home(a.GroupBase):
     RunInterval: e.Annotated[int, m.Meta(ge=1, le=24)] = 4
     CoinGuide: bool = False
     SellBoosted: bool = False
+    SellSurplus: bool = False
 
 
 class HomeCollect(a.GroupBase):
@@ -28,6 +29,7 @@ class HomeFarm(a.GroupBase):
     BuySeeds: bool = True
     CoinReserve: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 20000
     DailySpend: e.Annotated[int, m.Meta(ge=0, le=100000)] = 2000
+    BuyDailyPacks: bool = False
     SeedShopDay: str = ''
 
 

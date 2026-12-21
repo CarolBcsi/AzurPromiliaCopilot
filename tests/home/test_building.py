@@ -184,3 +184,14 @@ class TestBuildingList:
         inv = bld.building_inventory()
         counts = Counter(b.cn for b in inv)
         assert counts == {'工作台': 1, '孵化桩': 3, '纺车': 2, '熔炉': 2, '烹饪锅': 2}
+
+
+class TestForge1221:
+    # live 2026-12-21: the 锻造铺 sprite scores 0.62 (threshold 0.65) since the 12-17 update, its name reads fine
+    @image('home/building_forge_1221.webp')
+    def test_forge_by_name(self, main: Home):
+        from tasks.home.keywords import HomeBuilding
+        forge = HomeBuilding.find(2024)
+        assert main.building_match_sprite(forge) is None
+        found, _ = main.building_view_scan(targets=[forge], ocr_fallback=True)
+        assert [(b.cn, slot) for b, _, slot in found] == [('锻造铺', 15)]

@@ -39,6 +39,16 @@
         "name": "Sell boosted finished goods",
         "help": "In the coin guide, sell boosted gold dishes and handicrafts once their price, quantity and weekly allowance are verified."
       }
+    },
+    "SellSurplus": {
+      "zh-CN": {
+        "name": "出售只能卖钱的物品",
+        "help": "在货品出售卖掉耀目的金麦、耀目的红茄等异化作物（游戏说明：不可食用，但能够高价出售；料理、订单、任务都不用）。有涨价时按涨价单价卖，不需要家园币攻略模式，核对名字、数量、单价和本周额度后才确认。"
+      },
+      "en-US": {
+        "name": "Sell the goods only for sale",
+        "help": "Sell the 耀目 crops (耀目的金麦, 耀目的红茄...) at 货品出售: the game says they cannot be eaten and sell high, no recipe, order or quest takes them. Sold at the boosted price when there is one, without the coin guide; name, quantity, unit price and the weekly allowance are checked before confirming."
+      }
     }
   },
   "HomeCollect": {
@@ -132,6 +142,16 @@
       "en-US": {
         "name": "Seed spending a day",
         "help": "At most this many 闪亮的硬币 on seeds a day (resets at 04:00)"
+      }
+    },
+    "BuyDailyPacks": {
+      "zh-CN": {
+        "name": "买满每日种子包",
+        "help": "栗栗花小铺的每日种子包限购，04:00 后没买的就没了。开启后每天把星识等级已解锁的种子包全部买到限购（全解锁约 8300 闪亮的硬币），这部分不受每日花费上限限制，仍保留闪亮的硬币储备。"
+      },
+      "en-US": {
+        "name": "Buy out the daily seed packs",
+        "help": "The daily seed packs of 栗栗花小铺 are purchase-limited and a pack not bought by 04:00 is lost. On: every day buy every pack the player level unlocks to its limit (about 8300 闪亮的硬币 with all unlocked), above the daily seed spending, still keeping the coin reserve."
       }
     }
   },

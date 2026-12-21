@@ -40,3 +40,16 @@ class TestTech:
         # a node on the right half opens its panel on the left
         assert main.tech_panel_open()
         assert main.tech_open(None).cn == '采矿减耗I'
+
+
+@image('home/tech_page_flowers.webp')
+def test_tech_landing_found_over_any_home_background(main: Home):
+    """12-21 user report: the 家园心得 title over blue flowers scored 0.73; the 工业 card label still finds the page."""
+    from assets.home.tech.asset import TECH_CHECK
+    assert main.appear(TECH_CHECK)
+
+
+@image('home/tech_tree.webp')
+def test_tech_landing_check_not_on_the_tree(main: Home):
+    from assets.home.tech.asset import TECH_CHECK
+    assert not main.appear(TECH_CHECK)

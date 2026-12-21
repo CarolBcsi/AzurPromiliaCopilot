@@ -79,6 +79,9 @@ FIELD_SWITCH_HP = 0.45
 # this thin belongs to an enemy far away (2-3 px far, 6 and more close by)
 ENEMY_TOP_BAR_Y = 80
 FAR_BAR_HEIGHT = 3
+# Weakening a boss to catch it: a reading may be this much above the lowest one before (hit flash, the tick of the
+# catch threshold), more is a misread
+BOSS_HP_NOISE = 0.05
 # Re-check top boss name OCR every N seconds while a boss HP bar is active (plus frames 1-2)
 BOSS_NAME_OCR_INTERVAL = 1.5
 # Active golden target-lock ring share inside FIGHT_LOCKON (unlocked=0.00, locked=0.50..0.68)
@@ -480,6 +483,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         boss_relock_at = 0.
         combo_ever_seen = False
         last_boss_hp = None
+        lowest_boss_hp = 1.0
         low_hp_streak = 0
         last_ctrl_switch_at = 0.
         self._urgent_null_tries = 0
@@ -588,6 +592,11 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     # Upper HP layer of a multi-bar WorldBoss (`hpIndex="4|7"`): >=1 full red bar remains below
                     last_boss_hp = 1.0
                 eff_final_hp = boss_hp if boss_hp is not None else (1.0 if boss_layer_hp is not None else last_boss_hp)
+                if catch_hp > 0 and eff_final_hp is not None:
+                    # The HP of a boss only goes down: a frame read as an upper bar (1.0) after its last bar showed
+                    # 15 % let ultimates go and killed it (live 12-21, twice)
+                    lowest_boss_hp = min(lowest_boss_hp, eff_final_hp)
+                    eff_final_hp = min(eff_final_hp, lowest_boss_hp + BOSS_HP_NOISE)
                 primary_active = bool(seen or boss_active or auto or combo)
                 if primary_active:
                     boss_lock_hold.clear()
@@ -703,13 +712,18 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     throttle = bool(
                         catch_hp > 0 and eff_boss_hp is not None and eff_boss_hp <= catch_hp + STAGE2_MARGIN
                     )
-                    hold_burst = bool(catch_hp > 0 and (eff_boss_hp is None or eff_boss_hp <= catch_hp + 0.25))
+                    # No ultimates or kibo skills once a burst could take the boss past its threshold: one ultimate
+                    # took 森彩灵蝶 from 71 % to 18 % (live 12-20)
+                    # Weakening a boss to catch it: no ultimates and kibo skills at all, a multi-bar boss reads 100 %
+                    # on its upper bars and one ultimate took 森彩灵蝶 from 71 % to 18 % (live 12-20/21)
+                    hold_burst = bool(catch_hp > 0)
                     if hold_burst:
                         act = self.control_step(bars, throttle=throttle, no_burst=True)
                     else:
                         act = self.control_step(bars, throttle=throttle)
-                    if throttle:
-                        logger.info(f'[BossWeaken] {act} at {eff_boss_hp:.1%}')
+                    if catch_hp > 0:
+                        hp_text = f'{eff_boss_hp:.1%}' if eff_boss_hp is not None else '?'
+                        logger.info(f'[BossWeaken] {act} at {hp_text}{" (throttle)" if throttle else ""}')
                     if act == 'switch':
                         last_ctrl_switch_at = time.time()
                         low_hp_streak = 0

@@ -138,6 +138,15 @@ def seed_packs(level=999):
     return out
 
 
+def daily_pack_cost(level=999):
+    """
+    Returns:
+        int: Coins all the daily seed packs the player level unlocks cost, every pack bought to its limit
+            (8300 with every pack unlocked)
+    """
+    return sum(goods.cost[2] * goods.limit for goods in seed_packs(level).values())
+
+
 def plan_seed_purchase(wanted, coins, spent, reserve, cap, level=999, bought=None):
     """
     Packs to buy for the seeds the farm plan misses.
@@ -214,6 +223,23 @@ def stock_with_shop(stock, reserve, level=999, unavailable=()):
 
 
 class HomeSeedShop(HomeScene):
+    def seed_shop_cap(self, level=None):
+        """
+        Args:
+            level (int): Player level, the known one if None
+
+        Returns:
+            int: Coins the seeds may take today: HomeFarm.DailySpend, or all the daily packs of the level with
+                HomeFarm.BuyDailyPacks (purchase-limited, a pack not bought today is lost at 04:00)
+        """
+        conf = self.config.HomeFarm
+        if not conf.BuyDailyPacks:
+            return conf.DailySpend
+        if level is None:
+            from tasks.home.base import known_player_level
+            level = known_player_level(self.config)
+        return max(conf.DailySpend, daily_pack_cost(level))
+
     def seed_shop_day(self):
         server = self.config.servertime
         update = self.config.HomeSeedSpend.ServerUpdate
@@ -610,7 +636,7 @@ class HomeSeedShop(HomeScene):
                 if record.day != self.seed_shop_day() or until_reset <= SEED_PURCHASE_TIMEOUT:
                     return None
                 conf = self.config.HomeFarm
-                if cost > conf.DailySpend - record.budget_used:
+                if cost > self.seed_shop_cap() - record.budget_used:
                     return expected, 0
                 if self.seed_shop_daily_limit(goods) != left:
                     return expected, 0
@@ -692,7 +718,7 @@ class HomeSeedShop(HomeScene):
                         continue
                     if goods.id in unavailable:
                         continue
-                    remaining = self.config.HomeFarm.DailySpend - record.budget_used
+                    remaining = self.seed_shop_cap() - record.budget_used
                     if budget is not None:
                         remaining = min(remaining, budget - spent)
                     if remaining < goods.cost[2]:

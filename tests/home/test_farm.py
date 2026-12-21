@@ -220,7 +220,8 @@ class TestCookWheatNeedAndPlayerLevel:
         cfg = SimpleNamespace(
             is_template_config=False,
             config_name='farm_lv',
-            HomeFarm=SimpleNamespace(Filler='slow', SeedReserve=10, CoinReserve=20000, DailySpend=2000),
+            HomeFarm=SimpleNamespace(Filler='slow', SeedReserve=10, CoinReserve=20000, DailySpend=2000,
+                                     BuyDailyPacks=False),
             HomeSeedSpend=SimpleNamespace(Value=0, update=lambda: None, set=lambda v: None),
             HomeCoin=SimpleNamespace(Value=100000),
         )
@@ -250,3 +251,23 @@ class TestQueuedDemand:
         plan = plan_seeds(stock, [(HEMP, 10)], plots=60, hours=4, demand={HEMP.harvest[0]: 100}, reserve=10,
                           free_slots=12, filler='none')
         assert names(plan) == [('月麻种子', 15)]
+
+
+class TestDailyPacks:
+    def test_cost(self):
+        from tasks.home.seed_shop import daily_pack_cost
+        # every daily pack to its limit, all unlocked (栗栗花小铺, data 12-17)
+        assert daily_pack_cost() == 8300
+        # 金麦 and 新月薯 only at player level 5
+        assert daily_pack_cost(5) == 25 * 10 + 15 * 40
+
+    def test_cap(self):
+        from types import SimpleNamespace
+        from tasks.home.seed_shop import HomeSeedShop
+        shop = HomeSeedShop.__new__(HomeSeedShop)
+        shop.config = SimpleNamespace(HomeFarm=SimpleNamespace(DailySpend=2000, BuyDailyPacks=False))
+        assert shop.seed_shop_cap(60) == 2000
+        shop.config.HomeFarm.BuyDailyPacks = True
+        assert shop.seed_shop_cap(60) == 8300
+        shop.config.HomeFarm.DailySpend = 20000
+        assert shop.seed_shop_cap(60) == 20000

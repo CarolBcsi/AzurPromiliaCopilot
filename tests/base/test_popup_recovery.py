@@ -27,6 +27,15 @@ class TestMainPageAndRecovery:
         assert len(clicks) == 1
         assert clicks[0].name == 'CLICK_BLANK_CONTINUE'
 
+    @image('base/abyss_buff_anywhere_close.webp')
+    def test_handle_click_blank_dismisses_the_abyss_buff_card(self, main: UI, monkeypatch):
+        # 星沙颂痕：援护 card with 点击任意处关闭 when 深渊 opens (12-21 production stuck frame, UID masked)
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn))
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is True
+        assert clicks[0].name == 'CLICK_BLANK_CONTINUE'
+
     @image('base/world_day.webp')
     def test_handle_click_blank_dismisses_the_jp_overlay(self, main: UI, monkeypatch):
         # the abyss relic overlay of the JP client: 任意の場所をタップして閉じる

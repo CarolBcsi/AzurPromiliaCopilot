@@ -134,3 +134,30 @@ def test_no_goods_ends_after_the_view_cap(monkeypatch):
     monkeypatch.setattr(sale.OCR_SALE_STOCK, 'detect_and_ocr', lambda image: [])
     assert main.sell_guide_goods() == 0
     assert drags == ['HOME_SALE_DRAG'] * (sale.GUIDE_SALE_VIEWS - 1)
+
+
+def test_sell_only_goods():
+    from tasks.home.sale import sale_goods, sell_only_prices
+    names = {price.cn for price in sell_only_prices().values()}
+    assert '耀目的金麦' in names and '耀目的金沙南瓜' in names
+    # no food, flour or handicraft is only for sale
+    assert not any(not name.startswith('耀目的') for name in names)
+    goods = sale_goods(guide=False, surplus=True)
+    assert goods and all(base_ok for _, base_ok in goods.values())
+    assert sale_goods(guide=False, surplus=False) == {}
+
+
+def test_offers_base_price(monkeypatch):
+    # a sell-only good takes its base price as well as the boosted one, a guide good only the boosted one
+    from types import SimpleNamespace
+    price = HomeSellPrice.find('耀目的金麦')
+
+    def rows(unit):
+        return [SimpleNamespace(box=(440, 180, 600, 200), ocr_text='耀目的金麦数量12'),
+                SimpleNamespace(box=(440, 210, 500, 228), ocr_text=str(unit))]
+
+    goods = {sale_name(price.cn): (price, True)}
+    assert [(o.count, o.unit_price) for o in sale_offers(rows(700), 10_000_000, goods)] == [(12, 700)]
+    assert [(o.count, o.unit_price) for o in sale_offers(rows(945), 10_000_000, goods)] == [(12, 945)]
+    goods = {sale_name(price.cn): (price, False)}
+    assert sale_offers(rows(700), 10_000_000, goods) == []
