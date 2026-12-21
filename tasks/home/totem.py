@@ -28,7 +28,7 @@ from module.base.number import AMOUNT, scale
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, Ocr
 from tasks.home.advanced_planner import plan_totem_upgrades
-from tasks.home.place import PlaceMemory
+from tasks.home.place import PLACE_PITCH, PlaceMemory, place_areas, place_spots
 from tasks.home.scene import SCENE_PLANE, HomeBuild
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_5008
@@ -47,6 +47,12 @@ OCR_TOTEM_COINS = Digit((1150, 26, 1250, 52), name='OCR_TOTEM_COINS')
 # Rings of spots around where HomeBuild put a totem, the ghost lands a few metres off the character (live: 6.4 m)
 SEARCH_RINGS = (0, 3, 6)
 SEARCH_STEPS = 8
+# Spots of the building areas a run walks at most looking for the totems placed (224 on two areas, ~10 s a spot)
+SURVEY_SPOTS = 80
+# Cells of the dense survey, ~2.8 m between the spots (616 on two areas)
+SURVEY_DENSE_PITCH = 5
+# The cost of the first level of a totem
+TOTEM_FIRST_LEVEL = 10000
 
 
 def totem_goods():
@@ -71,7 +77,8 @@ def parse_title(text):
         tuple[int, int] | None: (home_building id, level) of 「风语图腾·Lv1」
     """
     text = text.replace(' ', '')
-    level = re.search(r'Lv\.?(\d+)', text, re.IGNORECASE)
+    # 「流光图腾·Ly1」 (live 2026-12-21): the v comes back as y
+    level = re.search(r'L[vy]\.?(\d+)', text, re.IGNORECASE)
     for name, build in totem_names().items():
         if name in text and level:
             return build, int(level.group(1))
@@ -128,7 +135,9 @@ class TotemRecord:
     """
     config/<config>.totems.json: where the totems stand and their levels, what is still to buy.
 
-        {"found": {"140002": [-20.6, -13.3, 1]}, "complete": false}
+        {"found": {"140002": [-20.6, -13.3, 1]}, "complete": false, "searched": [[-26.1, -9.9]], "surveyed": false}
+    complete: every totem bought; searched: spots walked looking for the totems; surveyed / dense: all the spots of the
+    survey / the dense survey walked
     """
 
     def __init__(self, config):
@@ -138,6 +147,10 @@ class TotemRecord:
         self.found = {int(k): (float(v[0]), float(v[1]), int(v[2])) for k, v in data.get('found', {}).items()}
         self.complete = bool(data.get('complete', False))
         self.searched = [tuple(s) for s in data.get('searched', [])]
+        # every 1x1 spot of the building areas walked (totem_survey)
+        self.surveyed = bool(data.get('surveyed', False))
+        # the dense survey done too
+        self.dense = bool(data.get('dense', False))
 
     def levels(self):
         return {build: level for build, (_, _, level) in self.found.items()}
@@ -146,7 +159,8 @@ class TotemRecord:
         if self.readonly:
             return
         self.file.save({'found': {str(k): list(v) for k, v in sorted(self.found.items())},
-                        'complete': self.complete, 'searched': [list(s) for s in self.searched]})
+                        'complete': self.complete, 'searched': [list(s) for s in self.searched],
+                        'surveyed': self.surveyed, 'dense': self.dense})
 
 
 class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
@@ -202,11 +216,19 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
     def totem_dialog(self):
         """
         Returns:
-            tuple[int, int] | None: (home_building id, level) of the upgrade dialog shown
+            tuple[int, int] | None: (home_building id, level) of the upgrade dialog shown, None if no dialog or its
+                title is not read (the dialog is closed then, a walk never starts over it)
         """
+        shown = False
         for _ in self.loop(timeout=5):
             if self.appear(TOTEM_UPGRADE):
-                return parse_title(OCR_TOTEM_TITLE.ocr_single_line(self.device.image))
+                shown = True
+                read = parse_title(OCR_TOTEM_TITLE.ocr_single_line(self.device.image))
+                if read is not None:
+                    return read
+        if shown:
+            logger.warning('Totem dialog title not read')
+            self.totem_close()
         return None
 
     def totem_close(self):
@@ -257,15 +279,88 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
                 read = self.totem_open()
                 if read is None:
                     continue
-                build, level = read
-                x, z = self.world_position()[1]
-                logger.info(f'Totem {build} Lv{level} at ({x:.1f}, {z:.1f})')
-                record.found[build] = (round(x, 1), round(z, 1), level)
-                record.save()
-                self.totem_close()
+                self.totem_record(record, read)
                 found += 1
                 return found
         return found
+
+    def totem_record(self, record, read):
+        """
+        Close the upgrade dialog of a totem in range, remember where it stands.
+        The dialog first: the position is read on the main page (12-18: it was read over the dialog, never saved)
+
+        Args:
+            record (TotemRecord):
+            read (tuple[int, int]): totem_open()
+        """
+        build, level = read
+        self.totem_close()
+        x, z = self.world_position()[1]
+        logger.info(f'Totem {build} Lv{level} at ({x:.1f}, {z:.1f})')
+        record.found[build] = (round(x, 1), round(z, 1), level)
+        record.save()
+
+    def totem_survey(self, record, dense=False):
+        """
+        Walk the 1x1 spots of the building areas (where HomeBuild puts a totem, the 升级 row shows within 3 m) until
+        every totem bought is found, a bounded number of spots a run, the spots seen are remembered.
+
+        Args:
+            record (TotemRecord):
+            dense (bool): The spots 4-5 m apart (False, 224) or ~2.8 m apart, walked to 0.8 m (True, 616): the row only
+                shows from the right side, an arrival 1.5 m off missed totems (12-21: 1 of 10 found on the first)
+
+        Returns:
+            int: Totems found
+        """
+        pitch, threshold = (SURVEY_DENSE_PITCH, 0.8) if dense else (PLACE_PITCH, 1.5)
+        spots = [spot for spot in place_spots(place_areas(self.home_expansion()), (1, 1), pitch=pitch)
+                 if spot not in record.searched]
+        logger.hr('Totem survey', level=2)
+        logger.info(f'{len(record.found)} of {len(totem_goods())} totems known, {len(spots)} spots left')
+        found = 0
+        position = None
+        for _ in range(SURVEY_SPOTS):
+            if len(record.found) >= len(totem_goods()) or not spots:
+                break
+            # the nearest spot next, not near a totem known
+            if position is not None:
+                spots.sort(key=lambda spot: math.dist(spot, position))
+            spot = spots.pop(0)
+            record.searched.append(spot)
+            if any(math.dist(spot, (x, z)) < 2 for x, z, _ in record.found.values()):
+                continue
+            if self.world_goto(SCENE_PLANE, spot, threshold=threshold):
+                position = spot
+                read = self.totem_open()
+                if read is not None:
+                    if read[0] in record.found:
+                        self.totem_close()
+                    else:
+                        self.totem_record(record, read)
+                        found += 1
+            record.save()
+        if not spots:
+            if dense:
+                record.dense = True
+            record.surveyed = True
+            record.save()
+        logger.attr('TotemsFound', f'{found} new, {len(record.found)} known')
+        return found
+
+    def totem_survey_due(self, record, reserve):
+        """
+        Returns:
+            bool: If totems placed are not known yet and the coins already buy a level: the walk costs minutes, it
+                waits for the first level the reserves allow
+        """
+        if len(record.found) >= len(totem_goods()) or record.dense:
+            return False
+        coins = self.config.HomeCoin.Value
+        if coins - reserve < TOTEM_FIRST_LEVEL:
+            logger.info(f'{len(record.found)} totems known, coins {coins} buy no level above {reserve}: no survey')
+            return False
+        return True
 
     def totem_upgrade(self):
         """
@@ -294,6 +389,8 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             return 0
         stats = team_stats(self.config)
         reserve = conf.CoinReserve + self.shop_reserve()
+        if self.totem_survey_due(record, reserve):
+            self.totem_survey(record, dense=record.surveyed)
         done = 0
         for _ in range(20):
             steps = totem_steps(record.levels(), stats, conf.MaxCost)
@@ -350,7 +447,13 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
         record = TotemRecord(self.config)
         memory = PlaceMemory(self.config)
         search = any(side == 1 and (x, z) not in record.searched for x, z, side in memory.placed)
-        upgrade = self.config.HomeTotem.Upgrade and bool(record.found)
+        upgrade = False
+        if self.config.HomeTotem.Upgrade:
+            # a walk to a totem only when the coins buy its next level, the survey when they buy any
+            reserve = self.config.HomeTotem.CoinReserve + self.shop_reserve()
+            steps = totem_steps(record.levels(), team_stats(self.config), self.config.HomeTotem.MaxCost)
+            coins = self.config.HomeCoin.Value
+            upgrade = bool(steps and coins - steps[0].coin_cost >= reserve) or self.totem_survey_due(record, reserve)
         if not search and not upgrade:
             return 0
         self.scene_enter()

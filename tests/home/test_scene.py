@@ -453,3 +453,13 @@ class TestPackLeft:
         # the panel shows another pack: the plan stays, the settle taps the card again
         main = self.main(clock, 'seed_pack_limit')
         assert main.seed_shop_left(WHEAT_PACK, 8) == 8
+
+
+def test_no_flight_in_the_homestead():
+    from types import SimpleNamespace
+
+    from tasks.home.scene import SCENE_PLANE, HomeScene
+    main = HomeScene.__new__(HomeScene)
+    main.minimap = SimpleNamespace(plane=SCENE_PLANE, position=None)
+    assert main.nav_fly_allowed() is False
+    assert main.nav_fly_allowed(plane=SCENE_PLANE) is False

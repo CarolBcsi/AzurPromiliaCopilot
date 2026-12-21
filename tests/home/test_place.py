@@ -232,9 +232,12 @@ class TestMemory:
         memory.taken((-60.0, -9.2))
         memory.check([38, 2, 4])
         assert memory.full
+        memory.place((-26.1, 19.6), (1, 1))
         # a field removed by hand: 5 on the hub
         memory.check([38, 2, 5])
         assert not memory.full
+        # what was put down is kept, the totems are found from there
+        assert memory.placed == [(-26.1, 19.6, 1)]
 
     def test_file(self, tmp_path):
         memory = PlaceMemory('alas', folder=str(tmp_path))

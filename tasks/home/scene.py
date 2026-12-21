@@ -113,6 +113,14 @@ class HomeScene(World, HomeUI):
             return False
         return not os.path.exists(os.path.join(str(env.PROJECT_ROOT), TEXTURE_FOLDER, f'{SCENE_PLANE}.webp'))
 
+    def nav_fly_allowed(self, plane=None):
+        # no flight in the homestead: a walk stuck among the buildings tried to take off, jumped three times without
+        # the flying HUD and was left on an unknown page (totem survey, live 2026-12-21)
+        here = plane if plane is not None else self.minimap.plane
+        if here is not None and MapPlane.find(here).id == SCENE_PLANE:
+            return False
+        return super().nav_fly_allowed(plane=plane)
+
     def world_relocate(self):
         if self.scene_no_bigmap():
             logger.warning('Position lost in the homestead, no texture of its big map to look it up')

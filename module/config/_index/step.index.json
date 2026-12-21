@@ -436,6 +436,10 @@
       "zh-CN": "图腾柱：查找",
       "en-US": "Totems: find"
     },
+    "Totem survey": {
+      "zh-CN": "图腾柱：在建筑区找已放下的图腾",
+      "en-US": "Totems: survey the building areas"
+    },
     "Totem upgrade {} Lv{}": {
       "zh-CN": "图腾柱：升级 {} 到 Lv{}",
       "en-US": "Totems: upgrade {} to Lv{}"
