@@ -58,8 +58,11 @@ class TestPlan:
     def test_owner(self):
         # lv62, ~1m coins, the 5000 ones sold: all four, 因子 before 星语 at the same price
         on_sale = [goods(g) for g in (2010304, 2010301, 2010303, 2010401)]
-        plan = plan_fruit_buys(on_sale, 1000000, 22000, 12, level=62)
+        plan = plan_fruit_buys(on_sale, 1000000, 22000, 12, level=62, block=True)
         assert [f.goods.id for f in plan] == [2010304, 2010301, 2010303, 2010401]
+        # no 2x2 block of 良田 known: the 因子 seeds wait
+        plan = plan_fruit_buys(on_sale, 1000000, 22000, 12, level=62)
+        assert [f.goods.id for f in plan] == [2010304, 2010303]
 
     def test_reserve(self):
         # 120000 coins, 22000 kept: 5000 + 5000 + 50000, the next 50000 would go below
@@ -67,13 +70,13 @@ class TestPlan:
         assert [f.goods.id for f in plan] == [2010202, 2010201, 2010304]
 
     def test_level(self):
-        plan = plan_fruit_buys(fruit_goods(), 10 ** 7, 0, 99, level=25)
+        plan = plan_fruit_buys(fruit_goods(), 10 ** 7, 0, 99, level=25, block=True)
         assert [f.goods.id for f in plan] == [2010202, 2010201, 2010301]
-        assert plan_fruit_buys(fruit_goods(), 10 ** 7, 0, 99, level=19) == []
+        assert plan_fruit_buys(fruit_goods(), 10 ** 7, 0, 99, level=19, block=True) == []
 
     def test_room(self):
         # three 良田: 因子 needs four, the others take one each
-        plan = plan_fruit_buys(fruit_goods(), 10 ** 7, 0, 3, level=62)
+        plan = plan_fruit_buys(fruit_goods(), 10 ** 7, 0, 3, level=62, block=True)
         assert [f.goods.id for f in plan] == [2010202, 2010201, 2010304]
         assert plan_fruit_buys(fruit_goods(), 10 ** 7, 0, 0, level=62) == []
 

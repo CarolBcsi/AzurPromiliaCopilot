@@ -168,7 +168,7 @@ def fruit_items():
     return out
 
 
-def plan_fruit_buys(on_sale, coins, reserve, fields, level=999):
+def plan_fruit_buys(on_sale, coins, reserve, fields, level=999, block=False):
     """
     Seeds to buy now.
 
@@ -178,6 +178,7 @@ def plan_fruit_buys(on_sale, coins, reserve, fields, level=999):
         reserve (int): Coins that stay after the purchases
         fields (int): 良田 that can take a tree now, less what the seeds held already take
         level (int): Player level, the goods unlock with it
+        block (bool): If a 2x2 block of 良田 is known for a big tree (因子)
 
     Returns:
         list[FruitGoods]: In buy order
@@ -190,7 +191,7 @@ def plan_fruit_buys(on_sale, coins, reserve, fields, level=999):
         if fruit.price > budget:
             logger.info(f'{fruit.name} {fruit.price}: coins {coins} would go below {reserve}')
             continue
-        if fruit.fields > fields:
+        if fruit.fields > fields or (fruit.fields > 1 and not block):
             logger.info(f'{fruit.name}: no room for {fruit.fields} 良田')
             continue
         out.append(fruit)
