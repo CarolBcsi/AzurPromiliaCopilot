@@ -953,7 +953,9 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
                     if result is False:
                         break
                 if state in ('crop', 'ripe'):
-                    crops.append(FieldCrop(spot, name, left))
+                    # a crop only right on the recorded 良田, a step off it may be the 旱田 next to it
+                    if (dx, dz) == (0, 0):
+                        crops.append(FieldCrop(spot, name, left))
                     # one read per field: the next spot
                     break
         logger.attr('FruitCrops', [f'{c.name} {c.spot} {c.left}' for c in crops])
