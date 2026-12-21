@@ -2260,6 +2260,90 @@
     "KiboSpecial_500933"
    ]
   },
+  "UI/Icon/SkillIcon/tex_icon_petskill_508001_battle.png": {
+   "file": "c2f1d54509968b58.webp",
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "c2f1d54509968b58d8d7ef6513706909dad4344a1f3bd17ed816bdfe19dd1326",
+   "source_size": [
+    132,
+    130
+   ],
+   "used_by": [
+    "CombatSkill_520168",
+    "CombatSkill_520169",
+    "CombatSkill_520171",
+    "CombatSkill_520173",
+    "CombatSkill_520174",
+    "CombatSkill_520180",
+    "CombatSkill_520181",
+    "CombatSkill_520184",
+    "CombatSkill_520201",
+    "CombatSkill_5101102",
+    "CombatSkill_5101103",
+    "CombatSkill_5101105",
+    "CombatSkill_5101107",
+    "CombatSkill_5101109",
+    "CombatSkill_5101111",
+    "CombatSkill_5101201",
+    "CombatSkill_5101204",
+    "CombatSkill_5101206",
+    "CombatSkill_5101208",
+    "CombatSkill_5101209",
+    "CombatSkill_5101210",
+    "CombatSkill_5101211",
+    "CombatSkill_5101213",
+    "CombatSkill_5101218",
+    "CombatSkill_5101219",
+    "CombatSkill_5101220",
+    "CombatSkill_5101221",
+    "CombatSkill_5101222",
+    "CombatSkill_5101225",
+    "CombatSkill_5101226",
+    "CombatSkill_5101302",
+    "CombatSkill_5101303",
+    "CombatSkill_5101304",
+    "CombatSkill_5101305",
+    "CombatSkill_5101306",
+    "CombatSkill_5101307",
+    "CombatSkill_5101308",
+    "CombatSkill_5101309",
+    "CombatSkill_5101311",
+    "CombatSkill_5101312",
+    "CombatSkill_5101313",
+    "CombatSkill_5101314",
+    "CombatSkill_5101316",
+    "CombatSkill_5101317",
+    "CombatSkill_5101318",
+    "CombatSkill_5101319",
+    "CombatSkill_5101322",
+    "CombatSkill_5101401",
+    "CombatSkill_5101402",
+    "CombatSkill_5101403",
+    "CombatSkill_5101404",
+    "CombatSkill_5101405",
+    "CombatSkill_5101502",
+    "CombatSkill_5101512",
+    "CombatSkill_5101514",
+    "CombatSkill_5101515",
+    "CombatSkill_5101516",
+    "CombatSkill_5101601",
+    "CombatSkill_5101602",
+    "CombatSkill_5101604",
+    "CombatSkill_5101607",
+    "CombatSkill_5101609",
+    "CombatSkill_5101614",
+    "CombatSkill_5101615",
+    "CombatSkill_5101616",
+    "CombatSkill_5101617",
+    "CombatSkill_5101620",
+    "CombatSkill_5101639",
+    "CombatSkill_5101642",
+    "CombatSkill_5101643"
+   ]
+  },
   "UI/Icon/SkillIcon/tex_icon_skill_101003_00.png": {
    "file": "22da416501bb3c09.webp",
    "size": [
@@ -4151,5 +4235,5 @@
    ]
   }
  },
- "source": "client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512\n# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083"
+ "source": "client 1.0.1, resources 2868078.35614636.35614636.35614636.35614636\n# Data: ja-JP texts from client jp-android-1.0.0, resources 3538220.35381905.3538220.35381905"
 }

@@ -1,6 +1,6 @@
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.codex_survey_extract --data <AzurPromiliaData> ```
-# Data: client 1.0.1, data 35102512+jp3510736
+# Data: client 1.0.1, data 35614636+jp3538220
 
 # Casts of the kibo's active battle skill each task of the chain asks for, 累计释放<kibo>主动战斗技能N次 (13081)
 SKILL_TIERS = (3, 10, 15, 25, 50)

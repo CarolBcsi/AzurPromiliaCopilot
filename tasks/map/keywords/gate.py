@@ -2,8 +2,8 @@ from .classes import WorldGate
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
+# Data: client 1.0.1, resources 2868078.35614636.35614636.35614636.35614636
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3538220.35381905.3538220.35381905
 
 # air_wall pre_airwall_home_701.prefab
 WorldGate_200000 = WorldGate(

@@ -2,7 +2,7 @@ from .classes import DuelArea, DuelStage
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.kiboduel_extract --data <AzurPromiliaData> ```
-# Data: client 1.0.1, data 3325092+jp3075915
+# Data: client 1.0.1, data 35614636+jp3538220
 
 DuelArea_101 = DuelArea(
     id=101,
@@ -250,7 +250,7 @@ DuelStage_1001 = DuelStage(
     name='DuelStage_1001',
     cn='燎焰',
     en='',
-    jp='燎炎',
+    jp='フレイム',
     kind='region',
     area=1,
     tier=1,
@@ -2235,7 +2235,7 @@ DuelStage_1079 = DuelStage(
     name='DuelStage_1079',
     cn='燎焰',
     en='',
-    jp='燎炎',
+    jp='フレイム',
     kind='region',
     area=1,
     tier=8,
@@ -2793,7 +2793,7 @@ DuelStage_2001 = DuelStage(
     name='DuelStage_2001',
     cn='燎焰',
     en='',
-    jp='燎炎',
+    jp='フレイム',
     kind='commission',
     area=1,
     tier=0,
@@ -3045,7 +3045,7 @@ DuelStage_2010 = DuelStage(
     name='DuelStage_2010',
     cn='燎焰',
     en='',
-    jp='燎炎',
+    jp='フレイム',
     kind='commission',
     area=1,
     tier=0,

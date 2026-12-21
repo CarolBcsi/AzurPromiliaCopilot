@@ -2,7 +2,7 @@ from .classes import AffinityGift, AffinityHero
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.affinity_extract --data <AzurPromiliaData> ```
-# Data: client 1.0.1, data 35102512+jp3510736
+# Data: client 1.0.1, data 35614636+jp3538220
 
 # Affinity from each level to the next, level 0 to the top level (hero_favorability_exp)
 AFFINITY_STEPS = (1000, 2000, 3000, 4500, 6000, 7500, 9000, 10500, 12500, 16000)

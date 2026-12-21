@@ -2,7 +2,7 @@ from .classes import ParticleCamp
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.particle_extract --data <AzurPromiliaData> ```
-# Data: client 1.0.1, data 3325092+jp3075915
+# Data: client 1.0.1, data 35614636+jp3538220
 
 # Element (element_type) -> its 元素微粒 (currency), from the drops of single-element kibo
 ELEMENT_PARTICLE = {1: 702, 2: 703, 3: 700, 4: 706, 5: 704, 6: 701, 7: 705, 8: 707, 9: 708}
