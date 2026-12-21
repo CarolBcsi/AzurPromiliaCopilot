@@ -19,6 +19,11 @@ CloudLogin:
 # 编队配置: fills the squads of 编队 from the roster and the game data (tasks/tool/team_plan.py), no names in the code
 TeamSet:
   args:
+    # plan: squads and their kibo; kibo: only the kibo of every squad, the characters stay; restore: the kibo of
+    # the last backup (config/<name>.team_backup.json, written before any kibo is changed) put back
+    Action:
+      value: plan
+      option: [ plan, kibo, restore ]
     # auto: planned from the roster every run; custom: the names typed below
     Mode:
       value: auto
@@ -41,8 +46,15 @@ TeamSet:
     Exclude:
       dt: input
       value: ""
-    # also put the planned kibo (by element and level) on each member
-    Kibo: true
+    # guide: the kibo that suits each character (team_guide.py: buffs for its element and kind of damage, the marks
+    # the squad needs, tier, level); mark: only the marks the squad needs; keep: kibo left as they are
+    KiboMode:
+      value: guide
+      option: [ guide, mark, keep ]
+    # kibo at work in the homestead: skip leaves them there, use may take them into a squad
+    KiboHome:
+      value: skip
+      option: [ skip, use ]
     # the squad the game fights with: the planned squad that is furthest from its level goal
     ActiveSquad:
       value: lagging

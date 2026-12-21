@@ -141,6 +141,8 @@ class KiboSpecial(Keyword):
     button_icon_file: str
     # The joint strike's battle icon, the same for every kibo
     joint_icon: str = ''
+    # CombatSkill ids of its fixed traits (固定特性), the passives every kibo of the species has while carried
+    traits: Tuple[int, ...] = ()
 
 
 @dataclass(repr=False, eq=False)

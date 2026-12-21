@@ -113,6 +113,31 @@ def _team_kibo(config, names: List[str]) -> Dict[str, int]:
     return out
 
 
+def _queue_goals(config, level_cap: int, seen: set) -> List[KiboGoal]:
+    """
+    TeamSet's leveling queue (team.json `kibo_targets`, team_guide.guide_targets): the kibo the guide picks for a
+    character that still waits below the level of the kibo it carries. Raised to that level, a later TeamSet run
+    swaps it in, so it is planned like the team's own kibo (EXP and Uni to that level), a little behind them.
+    """
+    goals = []
+    rows = ConfigFile(config, 'team').load().get('kibo_targets') or []
+    for idx, row in enumerate(rows):
+        species = next((s for s in sorted(KiboSpecies.instances.values(), key=lambda s: s.id)
+                        if s.cn == row.get('kibo') and s.rarity), None)
+        if species is None or species.id in seen:
+            continue
+        seen.add(species.id)
+        target = min(max(int(row.get('current_level') or 0), int(row.get('level') or 0) + 1), level_cap)
+        goals.append(KiboGoal(
+            goal_id=f'pillar1:queue:{species.id}', pillar=1, kind='combat_build', species_id=species.id,
+            species_name=species.cn, owner=str(row.get('member') or ''), weight=max(1.0, 1.5 - 0.1 * idx),
+            target_count=1, done_count=1, current_species_id=species.id, target_level=target,
+            current_level=int(row.get('level') or 1), target_starsoul=0, train_attempts=0, target_potential=0,
+            card_tier='basic', cards_needed=0, routes=(),
+        ))
+    return goals
+
+
 def _pillar1_combat_goals(
     planner_data,
     codex: CodexRecord,
@@ -426,6 +451,7 @@ def synthesize_plan(
             team_kibo=_team_kibo(config, [c.name for c in planner_data.characters if c.name]),
         )
         seen = {g.species_id for g in goals}
+        goals += _queue_goals(config, level_cap, seen)
         codex_goals = _pillar2_codex_goals(
             codex=codex,
             locked_teleports=locked_teleports,
