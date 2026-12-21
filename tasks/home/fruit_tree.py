@@ -32,7 +32,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
-from assets.home.fruit.asset import CROP_ERADICATE
+from assets.home.fruit.asset import CROP_ERADICATE, FARM_ROW
 from assets.home.scene.asset import SEED_SHOP_CHECK, SHOP_BUY, SHOP_COIN
 from module.base.button import ClickButton
 from module.base.words import has_word
@@ -59,7 +59,7 @@ from tasks.home.seed_shop import (
 from tasks.item.icon import ItemIcon, item_find
 from tasks.item.keywords import Item
 from tasks.map.interact import WorldInteract
-from tasks.map.keywords import WorldInteraction_5004
+from tasks.map.keywords import WorldInteraction_5004, WorldInteraction_5006
 from tasks.shop.ui import parse_limit
 
 SEED_SHOP = 200001
@@ -773,11 +773,14 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
             str | None: 'tree', 'crop' (growing), 'ripe' (a crop 已成熟), 'unknown' (see crop_kind()) or 'empty' for
                 the field the character stands on, None if not on a field
         """
-        for _ in self.loop(skip_first=False, timeout=Timer(1.5, count=4)):
+        # the bar shows a moment before the crop HUD (live 12-21: a ripe crop read as empty): two equal reads
+        last = None
+        for _ in self.loop(skip_first=False, timeout=Timer(2.5, count=6)):
             state = self.field_state_read()
-            if state is not None:
+            if state is not None and state == last:
                 return state
-        return None
+            last = state
+        return last
 
     def field_state_read(self):
         """
@@ -821,6 +824,26 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
             if clicked and not self.appear(CROP_ERADICATE):
                 return True
             if not clicked and self.appear_then_click(CROP_ERADICATE, interval=3):
+                continue
+        return False
+
+    def tree_harvest(self):
+        """
+        收获 the ripe crop of the field the character stands on, the harvest goes to the bag.
+
+        Returns:
+            bool: If the crop HUD went away
+        """
+        for _ in self.loop(skip_first=False, timeout=6):
+            if not self.appear(CROP_ERADICATE):
+                logger.info('Harvested the ripe crop')
+                return True
+            # the 收获 row half under the crop HUD (live 12-21) is not read: on a ripe crop the farm row is 收获
+            row = self.interact_row(WorldInteraction_5006)
+            if row is not None:
+                self.click_interval(row, interval=2)
+                continue
+            if self.appear_then_click(FARM_ROW, interval=2):
                 continue
         return False
 
@@ -891,6 +914,9 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         logger.attr('FruitField', f'{spot}: {state}')
         if near(spot, record.dry):
             return None
+        if state == 'ripe' and self.tree_harvest():
+            # harvested, nothing lost: the field is empty for a moment, before the kibo sow it
+            state = 'empty'
         if state in ('ripe', 'crop'):
             name = self.tree_crop()
             left = OCR_CROP_TIME.ocr_single_line(self.device.image)

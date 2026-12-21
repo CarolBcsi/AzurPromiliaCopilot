@@ -153,6 +153,13 @@ class TestField:
         seeds = main.bar_seeds()
         assert STAR in seeds and SOURCE in seeds and 310001 in seeds
 
+    @image('home/fruit_field_ripe.webp')
+    def test_ripe(self, main: Home):
+        # 丰盈玉米 已成熟, its 收获 row in range: harvested, not cleared
+        assert main.field_state_read() == 'ripe'
+        from assets.home.fruit.asset import FARM_ROW
+        assert main.appear(FARM_ROW)
+
     @image('home/fruit_tree_sown.webp')
     def test_sown(self, main: Home):
         name = main.tree_crop()
