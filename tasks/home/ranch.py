@@ -731,6 +731,9 @@ class HomeRanch(HomeUI):
         self.device.click(button)
         for _ in self.loop(skip_first=False):
             if self.ranch_pool()[0] == used + change:
+                # A tap that changed the count is no click repeated on a stuck screen: a ranch filled with 13 kibo
+                # left 13 RANCH_IN in the record and the next click of the task raised GameTooManyClickError (12-21)
+                self.device.click_record_remove(button)
                 return True
             # a kibo that is somewhere else asks first: never confirmed
             if self.appear(POPUP_CONFIRM):

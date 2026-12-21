@@ -14,6 +14,7 @@ from assets.base.popup.asset import (
     POPUP_CANCEL,
     POPUP_CONFIRM,
     PREMIUM_FURNITURE_CHECK,
+    TEAM_LEAVE_CHECK,
 )
 from assets.explore.asset import EXPLORE_PANEL_CHECK, MG_DRAWER_HEADER_JP
 from assets.freebies.asset import SIGNIN_CHECK
@@ -151,6 +152,20 @@ class PopupHandler(ModuleBase):
             bool: If clicked
         """
         if self.appear_then_click(POPUP_CONFIRM, interval=interval):
+            return True
+        return False
+
+    def handle_team_leave(self, interval=2):
+        """
+        编队 left with a preset on show that is not the active one asks 当前队伍预设尚未启用，您要直接退出吗？: 确认
+        leaves and the active preset stays, nothing of the teams changes. 12-21: KiboSkill left 编队 from its preset
+        10, the way to page_main waited under the question until GameStuckError, three times.
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear(TEAM_LEAVE_CHECK) and self.appear_then_click(POPUP_CONFIRM, interval=interval):
+            logger.info('Leave 编队, the active preset stays')
             return True
         return False
 

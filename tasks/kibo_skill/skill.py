@@ -366,18 +366,11 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexUI):
                     species = resolve_species(OCR_KIBO_CELLS[r][c].ocr_single_line(self.device.image), table)
                     if species is not None:
                         found.setdefault(species, (house, r, c))
-            # the next house; a flip shows a moment after the tap, the last house stays (or goes round to the first)
-            # (a tap on the arrow is lost now and then, live 12-19: tapped again after 2 s without a flip)
-            last, house = house, 0
-            for _ in range(3):
-                self.team_kibo_flip(KIBO_NEXT)
-                page = self.team_kibo_page()
-                if page == last:
-                    self.team_settle(1.2)
-                    page = self.team_kibo_page()
-                if page and page != last:
-                    house = page if page > last else 0
-                    break
+            # the next house, tapped again while the number on show stays; the last house stays (or goes round to
+            # the first). 12-21: team_kibo_flip() took the house on show, the call without it raised TypeError under
+            # the restore of the squad, which then stood in 编队's question until GameStuckError
+            page = self.team_kibo_flip(KIBO_NEXT, house)
+            house = page if page > house else 0
         logger.info(f'[KiboSkill] {len(found)} species at hand in {houses} houses')
         return found
 

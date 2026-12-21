@@ -80,6 +80,16 @@ PANEL_MIN = Asset(
         ),
     )
 )
+# Panel of a production building: 制造中 instead of 开始生产 while a 1/1 recipe (a saddle) is being made
+PRODUCE_BUSY = Asset(
+    path=_path_, name='PRODUCE_BUSY',
+    template=lambda: (
+        Template(
+            area=(981, 600, 1028, 619), color=(204, 193, 180)
+            # source='~produce_saddle_busy.webp'
+        ),
+    )
+)
 # Panel of a production building (熔炉, 工作台 ...), 开始生产 of the start bar; the label 生产效率 is missing when no kibo is stationed
 PRODUCE_CHECK = Asset(
     path=_path_, name='PRODUCE_CHECK',

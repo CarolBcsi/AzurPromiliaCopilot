@@ -157,3 +157,13 @@ PREMIUM_FURNITURE_CHECK = Asset(
         ),
     )
 )
+# 编队 left with a preset on show that is not the active one: 当前队伍预设尚未启用，您要直接退出吗？ (确认 leaves, nothing changes)
+TEAM_LEAVE_CHECK = Asset(
+    path=_path_, name='TEAM_LEAVE_CHECK',
+    template=lambda: (
+        Template(
+            area=(487, 346, 646, 368), color=(199, 200, 202)
+            # source='~leave_preset_unset.webp'
+        ),
+    )
+)

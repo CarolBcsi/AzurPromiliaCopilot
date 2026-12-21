@@ -683,8 +683,8 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
 
         record.save()
         if started and not self.ui_page_appear(page_home_produce):
-            # A newly queued 1/1 saddle shows 制造中 instead of 开始生产 (PRODUCE_CHECK);
-            # switch back to tab 0 so ui_goto(page_home_building) recognises page_home_produce cleanly.
+            # A newly queued 1/1 saddle shows 制造中 instead of 开始生产 (PRODUCE_CHECK). PRODUCE_BUSY tells the page
+            # then, a server without its template switches back to tab 0 so ui_goto(page_home_building) knows it.
             PanelTabs(len(building.tabs)).set(0, main=self)
         return started
 

@@ -2,6 +2,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MAIN_CHAT, MAIN_GOTO_MENU, MENU_BACK, MENU_CLOSE
+from assets.home.sale.asset import SALE_REPORT_CLOSE
 from assets.home.scene.asset import DORM_CHECK
 from assets.map.control.asset import MOUNT_ROULETTE_CHECK
 from module.base.button import get_button
@@ -104,6 +105,10 @@ class UI(PopupHandler):
                 timeout.reset()
                 continue
             if self.handle_ui_back():
+                timeout.reset()
+                continue
+            # The 财报 over 货品出售 has a round X of its own (12-21: Home left it open, HomeCook knew no page)
+            if self.appear_then_click(SALE_REPORT_CLOSE, interval=2):
                 timeout.reset()
                 continue
             # 冒险地图 (exploration detail view opened from bigmap) has no top-right X: BACK exits to bigmap
@@ -447,6 +452,9 @@ class UI(PopupHandler):
             return True
         # an input box of Android left open covers every page
         if self.handle_ime():
+            return True
+        # before the cancel of an unknown page's question would keep 编队 open
+        if self.handle_team_leave():
             return True
         if self.handle_reward():
             return True
