@@ -20,8 +20,9 @@ def stats(text, values=()):
 
 def test_effects_say_what_for_whom_and_which_element():
     # 星云伊欧: dark attack for dark allies, and a debuff that makes the enemy take more dark damage
-    assert stats('连续攻击敌方，对敌方造成<color=#7d5bbc>暗属性伤害</color>。提高暗属性友方攻击力，并赋予敌方「黑暗星云」'
-                 '效果。\n「黑暗星云」：使持有者受到的暗属性伤害提高。') == [('atk', 'team', 9), ('vuln', 'enemy', 9)]
+    text = ('连续攻击敌方，对敌方造成<color=#7d5bbc>暗属性伤害</color>。提高暗属性友方攻击力，并赋予敌方「黑暗星云」'
+            '效果。\n「黑暗星云」：使持有者受到的暗属性伤害提高。')
+    assert stats(text) == [('atk', 'team', 9), ('vuln', 'enemy', 9)]
     # 怯影之翼: crit for itself and a dark partner only
     assert stats('使自身与暗属性搭档暴击率提高，连续攻击敌方，造成暗属性伤害') == [('crit', 'partner', 9)]
     # a mark for the whole team

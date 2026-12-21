@@ -1274,7 +1274,8 @@ class TeamSet(World):
                 chosen = (plan.get(index) or {}).get(member)
                 now = [chosen.name, chosen.level] if chosen is not None else ['', 0]
                 rows.append({'squad': index, 'member': member, 'kibo': kibo.name, 'level': kibo.level,
-                             'house': kibo.house, 'row': kibo.row, 'col': kibo.col, 'current': now[0], 'current_level': now[1]})
+                             'house': kibo.house, 'row': kibo.row, 'col': kibo.col, 'current': now[0],
+                             'current_level': now[1]})
                 logger.info(f'Leveling queue: squad {index} {member} {kibo.name} Lv{kibo.level} '
                             f'(carries {now[0] or "-"} Lv{now[1]})')
         self.team_state_save({'kibo_targets': rows})
@@ -1335,7 +1336,8 @@ class TeamSet(World):
                 plan[index] = want
             order = sorted(plan)
         else:
-            backup_write(self.config.config_name, {i: {'names': s['names'], 'kibo': s['kibo']} for i, s in squads.items()})
+            backup_write(self.config.config_name,
+                         {i: {'names': s['names'], 'kibo': s['kibo']} for i, s in squads.items()})
             home = cfg.KiboHome == 'use'
             pool = [k for k in known if home or not k.home]
             order = squad_order(list(squads), active, state.get('combat') or {})

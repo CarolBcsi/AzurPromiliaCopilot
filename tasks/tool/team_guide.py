@@ -150,7 +150,7 @@ def parse_effects(text: str, values: Sequence[str] = ()) -> List[Effect]:
         text: the description
         values: the values of its {0}, {1} ... (SkillLevel.value of the highest level)
 
-    >>> [e.stat for e in parse_effects('提高暗属性友方攻击力，并赋予敌方「黑暗星云」效果。「黑暗星云」：使持有者受到的暗属性伤害提高。')]
+    >>> [e.stat for e in parse_effects('提高暗属性友方攻击力。「黑暗星云」：使持有者受到的暗属性伤害提高。')]
     ['atk', 'vuln']
     """
     plain = _plain(text)
