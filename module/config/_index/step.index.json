@@ -508,6 +508,10 @@
       "zh-CN": "养成队伍：奇波",
       "en-US": "Growth team: kibo"
     },
+    "Queued kibo": {
+      "zh-CN": "养成：排队升级的奇波",
+      "en-US": "Growth: queued kibo"
+    },
     "Team gear": {
       "zh-CN": "养成队伍：装备",
       "en-US": "Growth team: gear"
@@ -555,6 +559,14 @@
     "Team setup": {
       "zh-CN": "编队设置",
       "en-US": "Team setup"
+    },
+    "Kibo of every squad": {
+      "zh-CN": "编队设置：各小队奇波",
+      "en-US": "Team setup: kibo of every squad"
+    },
+    "Kibo restore": {
+      "zh-CN": "编队设置：恢复奇波备份",
+      "en-US": "Team setup: kibo backup restore"
     },
     "Two teams": {
       "zh-CN": "编队设置：两支队伍",
