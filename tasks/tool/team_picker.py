@@ -75,6 +75,13 @@ def fighters() -> Dict[int, str]:
     return out
 
 
+@lru_cache(maxsize=1)
+def jp_names() -> Dict[int, str]:
+    """species id -> JP name of the kibo that can be carried"""
+    from tasks.kibo.keywords import KiboSpecies
+    return {i: KiboSpecies.instances[i].jp for i in fighters() if KiboSpecies.instances[i].jp}
+
+
 @lru_cache(maxsize=None)
 def _template(species: int, scale: float):
     from tasks.home.ranch import sprite
@@ -160,6 +167,9 @@ def label_candidates(text: str, names: Dict[int, str]) -> List[int]:
     if not text:
         return []
     exact = [i for i, n in names.items() if n == text]
+    if not exact:
+        # the JP client labels kibo by their JP names
+        exact = [i for i, n in jp_names().items() if n == text and i in names]
     if exact:
         return exact
     near = [i for i, n in names.items() if len(n) == len(text) and sum(a != b for a, b in zip(n, text)) <= 1]
@@ -180,7 +190,7 @@ def identify(window: np.ndarray, text: str, names: Optional[Dict[int, str]] = No
         (species id, match), (0, match) if unsure
     """
     names = names if names is not None else fighters()
-    clean = '' if any(w in (text or '') for w in HOME_WORDS + RIDE_WORDS) else text
+    clean = '' if label_busy(text) else text
     narrowed = label_candidates(clean, names)
     if narrowed:
         scores = sprite_scores(window, narrowed, scale)
@@ -248,10 +258,11 @@ def slot_kibo(image: np.ndarray, slot: int, candidates: Optional[Sequence[int]] 
 
 
 def label_busy(text: str) -> str:
-    """'home' for 家园中, 'ride' for 骑乘中, '' otherwise"""
+    """'home' for 家园中 (JP 農園内), 'ride' for 骑乘中 (騎乗中), '' otherwise"""
+    from module.base.words import has_word
     text = text or ''
-    if any(w in text for w in HOME_WORDS):
+    if any(w in text for w in HOME_WORDS) or has_word(text, '家园中'):
         return 'home'
-    if any(w in text for w in RIDE_WORDS):
+    if any(w in text for w in RIDE_WORDS) or has_word(text, '骑乘中'):
         return 'ride'
     return ''
