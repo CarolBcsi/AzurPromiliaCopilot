@@ -29,20 +29,41 @@ from tasks.home.totem import HomeTotem
 CHORE_MARGIN = timedelta(minutes=2)
 
 
+def chore_wait(finish, hours):
+    """
+    Seconds until the next run of a chore: when half of its working rows are done, not before half of the pace of the
+    Home task (a run is 3-5 min of the device and the batches of the trickling materials are small: 12-22 HomeProduce
+    came back after the first row of a few seconds, 13 runs in 3 h, the daily quests waited), not after the pace
+    unless every row works longer.
+
+    Args:
+        finish (list[int]): Seconds until each working row is done
+        hours (float): Home.RunInterval
+
+    Returns:
+        int:
+    """
+    pace = int(hours * 3600)
+    if not finish:
+        return pace
+    rows = sorted(finish)
+    half = rows[(len(rows) - 1) // 2]
+    return min(max(half, pace // 2), max(pace, rows[0]))
+
+
 def chore_delay(config, finish):
     """
-    Delay a chore to the first of its batches to end; if none works, to the pace of the Home task (Home.RunInterval).
+    Delay a chore to when half of its batches are done, see chore_wait(); if none works, to the pace of the Home task
+    (Home.RunInterval).
 
     Args:
         config (Config):
         finish (list[int]): Seconds until each working row is done
     """
-    if finish:
-        target = getnow() + timedelta(seconds=min(finish)) + CHORE_MARGIN
-        logger.info(f'Next run when the first batch is done: {target.astimezone()}')
-        config.task_delay(target=target, server_update=True)
-    else:
-        config.task_delay(minute=home_hours(config) * 60, server_update=True)
+    wait = chore_wait(finish, home_hours(config))
+    target = getnow() + timedelta(seconds=wait) + CHORE_MARGIN
+    logger.info(f'Next run: {target.astimezone()} ({len(finish)} rows working)')
+    config.task_delay(target=target, server_update=True)
 
 
 class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, HomeForge, HomeConstruct, HomeOrder,

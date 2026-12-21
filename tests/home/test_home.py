@@ -223,3 +223,27 @@ class TestHubJP:
             assert main.get_hub_chips()['workers'] == 13
         finally:
             set_game_lang('cn')
+
+
+class TestChoreWait:
+    def test_short_rows(self):
+        from tasks.home.home import chore_wait
+        # 12-22 04:02: rows of a few seconds made HomeProduce come back in 2 min, 13 runs in 3 h
+        finish = [1565, 60, 60, 21, 41, 60, 8, 60, 99, 60, 60, 60]
+        assert chore_wait(finish, 4) == 2 * 3600
+
+    def test_half_done(self):
+        from tasks.home.home import chore_wait
+        # half of the rows done after 3 h
+        assert chore_wait([600, 3 * 3600, 3 * 3600, 5 * 3600], 4) == 3 * 3600
+
+    def test_long_rows(self):
+        from tasks.home.home import chore_wait
+        # every row longer than the pace: back when the first is done
+        assert chore_wait([6 * 3600, 9 * 3600], 4) == 6 * 3600
+        # past the pace when half of them work longer, at the pace
+        assert chore_wait([3600, 8 * 3600, 9 * 3600], 4) == 4 * 3600
+
+    def test_idle(self):
+        from tasks.home.home import chore_wait
+        assert chore_wait([], 4) == 4 * 3600
