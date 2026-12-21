@@ -172,12 +172,12 @@
     },
     "ClearCrop": {
       "zh-CN": {
-        "name": "为果树铲除良田上的作物",
-        "help": "没有空的良田、也不能再开垦时，铲除良田上的普通作物来种果树（作物和它的种子不返还；铲除后一分钟内奇波不会在这块田上播种）。关闭后只种在空良田或新开垦的良田上。"
+        "name": "为果树铲除良田上已成熟的作物",
+        "help": "先种在空的良田上；没有空良田时，铲除良田上已成熟的普通作物来种果树（这次收成和种子不返还）。正在生长的作物和果树从不铲除。关闭后只种在空良田上。"
       },
       "en-US": {
-        "name": "Clear crops for the trees",
-        "help": "When no 良田 is empty and no new one can be cultivated, clear the crop of a 良田 to plant a tree (the crop and its seed are lost; the kibo do not sow that field for a minute after). Off: plant on empty or newly cultivated 良田 only."
+        "name": "Clear ripe crops for the trees",
+        "help": "Trees go on empty 良田 first; when none is free, a ripe crop on a 良田 is cleared for a tree (that harvest and its seed are lost). Growing crops and trees are never cleared. Off: empty 良田 only."
       }
     }
   },

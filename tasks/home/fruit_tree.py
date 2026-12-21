@@ -64,6 +64,8 @@ from tasks.shop.ui import parse_limit
 SEED_SHOP = 200001
 # Standing on a field: the crop HUD (name, stage, time, 铲除), the seed bar at the bottom (icons scaled 0.26)
 OCR_CROP_NAME = Ocr((800, 272, 940, 302), name='OCR_CROP_NAME')
+# 「01时14分后成熟」 or 「已成熟」
+OCR_CROP_TIME = Ocr((840, 302, 1005, 328), name='OCR_CROP_TIME')
 OCR_CLEAR_DIALOG = Ocr((440, 324, 840, 347), name='OCR_CLEAR_DIALOG')
 SEED_BAR = (400, 590, 880, 690)
 SCALE_SEED_BAR = 0.26
@@ -629,6 +631,9 @@ def bar_icons():
 
 
 class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
+    # crops cleared for trees on this run, for the log
+    fruit_cleared = []
+
     def fruit_reserve(self):
         """
         Returns:
@@ -719,8 +724,8 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
     def field_state(self):
         """
         Returns:
-            str | None: 'tree', 'crop', 'unknown' (see crop_kind()) or 'empty' for the field the character stands on,
-                None if not on a field
+            str | None: 'tree', 'crop' (growing), 'ripe' (a crop 已成熟), 'unknown' (see crop_kind()) or 'empty' for
+                the field the character stands on, None if not on a field
         """
         for _ in self.loop(skip_first=False, timeout=Timer(1.5, count=4)):
             state = self.field_state_read()
@@ -735,7 +740,10 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         """
         name = self.tree_crop()
         if name is not None:
-            return crop_kind(name)
+            kind = crop_kind(name)
+            if kind == 'crop' and has_word(OCR_CROP_TIME.ocr_single_line(self.device.image), '已成熟'):
+                return 'ripe'
+            return kind
         if self.bar_seeds():
             return 'empty'
         return None
@@ -825,25 +833,28 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         self.bug_capture('fruit_sow')
         return False
 
-    def tree_try(self, fruit, record):
+    def tree_try(self, fruit, record, clear=False):
         """
-        Plant on the field the character stands on, if it is an empty field or one with a crop that may be cleared.
+        Plant on the field the character stands on: an empty field, or with `clear` a ripe crop of the player cleared
+        for it (owner 12-21: the growing crops are the player's, a tree is never cleared).
 
         Returns:
             bool | None: True if planted, False if the field took no tree (旱田, recorded), None if not tried
         """
         state = self.field_state()
-        if state not in ('crop', 'empty'):
-            return None
-        if state == 'crop' and not self.config.HomeFruitTree.ClearCrop:
+        if state != 'empty' and not (clear and state == 'ripe'):
             return None
         _, (x, z) = self.world_position()
         spot = (round(x, 1), round(z, 1))
         logger.attr('FruitField', f'{spot}: {state}')
         if near(spot, record.dry):
             return None
-        if state == 'crop' and not self.tree_clear():
-            return None
+        if state == 'ripe':
+            name = self.tree_crop()
+            if not self.tree_clear():
+                return None
+            self.fruit_cleared.append(f'{name} {spot}')
+            logger.attr('FruitCleared', self.fruit_cleared)
         sown = self.tree_sow(fruit)
         if sown is None:
             return None
@@ -860,25 +871,28 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
 
     def tree_plant(self, fruit, record, spots):
         """
-        Plant a tree of 1 良田 on the first spot that takes it. A field is 2 m wide and the position in the homestead
-        is a metre off at times, so each spot is tried where the walk stops and a little off it.
+        Plant a tree of 1 良田 on the first spot that takes it: the empty 良田 first, then (HomeFruitTree.ClearCrop) a
+        良田 whose crop is ripe; a growing crop is never cleared. A field is 2 m wide and the position in the
+        homestead is a metre off at times, so each spot is tried where the walk stops and a little off it.
 
         Returns:
             bool: If planted
         """
-        for x, z in spots:
-            for dx, dz in PROBES:
-                spot = (x + dx, z + dz)
-                if near(spot, [(tx, tz) for _, tx, tz in record.trees], radius=0.5):
-                    continue
-                if not self.world_goto(SCENE_PLANE, spot, threshold=0.35):
-                    continue
-                result = self.tree_try(fruit, record)
-                if result:
-                    return True
-                if result is False:
-                    # 旱田: the next spot
-                    break
+        passes = (False, True) if self.config.HomeFruitTree.ClearCrop else (False,)
+        for clear in passes:
+            for x, z in spots:
+                for dx, dz in PROBES:
+                    spot = (x + dx, z + dz)
+                    if near(spot, [(tx, tz) for _, tx, tz in record.trees], radius=0.5):
+                        continue
+                    if not self.world_goto(SCENE_PLANE, spot, threshold=0.35):
+                        continue
+                    result = self.tree_try(fruit, record, clear=clear)
+                    if result:
+                        return True
+                    if result is False:
+                        # 旱田: the next spot
+                        break
         return False
 
     def fruit_plant_all(self, record):
@@ -895,6 +909,7 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         order = plant_order(record.held())
         if not order:
             return 0
+        self.fruit_cleared = []
         logger.hr('Fruit tree plant', level=2)
         planted = 0
         for fruit in order:
