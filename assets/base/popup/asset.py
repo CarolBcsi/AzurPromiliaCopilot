@@ -53,6 +53,10 @@ GUIDE_CARD_CHECK = Asset(
             lang='jp', area=(443, 673, 841, 690), search=(431, 661, 853, 702), color=(114, 109, 100)
             # source='~jp_guide_card_last.webp'
         ),
+        Template(
+            frame=2, area=(502, 673, 783, 692), color=(109, 125, 109)
+            # source='~guide_card_bright_training.webp'
+        ),
     )
 )
 # 关闭 of a guide card, shown on its last page

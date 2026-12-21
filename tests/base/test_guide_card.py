@@ -35,3 +35,10 @@ class TestGuideCard:
     def test_world(self, main: UI):
         assert not main.handle_guide_card()
         assert not main.device.clicks
+
+    @image('base/guide_card_bright_training.webp')
+    def test_card_over_bright_field(self, main: UI):
+        # 角色训练·姬瑟贝露·其三 opened in the middle of a training fight (another player's error report 12-21): the
+        # hint at the bottom over a bright meadow scored 0.83 on the first template, the fight waited until stuck
+        assert main.handle_guide_card()
+        assert clicks(main) == ['GUIDE_CARD_NEXT']
