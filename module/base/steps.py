@@ -132,6 +132,7 @@ STEPS = {
     'Dorm leave': ('离开宿舍', 'Leave the dorm'),
     'Totem buy': ('图腾柱：购买', 'Totems: buy'),
     'Totem search': ('图腾柱：查找', 'Totems: find'),
+    'Totem survey': ('图腾柱：在建筑区找已放下的图腾', 'Totems: survey the building areas'),
     'Totem upgrade {} Lv{}': ('图腾柱：升级 {} 到 Lv{}', 'Totems: upgrade {} to Lv{}'),
     # shops and bag
     'Shop {}': ('商店：{}', 'Shop: {}'),
