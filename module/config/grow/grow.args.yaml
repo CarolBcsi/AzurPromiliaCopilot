@@ -29,6 +29,11 @@ Grow:
     UniReserve:
       value: 100000
       range: 0~99999999
+    # A run of 日常委托 calls Grow only for drops the last Grow run was short of (星脉结晶, 灵粹 / gear, 尤尼), and at
+    # most once in this many hours; 0: after every run with such drops. Grow's own run after the server update stays
+    DungeonInterval:
+      value: 3
+      range: 0~24
 
 # 开礼盒: the boxes of the bag. Random and fixed boxes are opened; a select box (自选) is opened only for an item a plan
 # is short of, and that item is picked (tasks/bag/plan.py)

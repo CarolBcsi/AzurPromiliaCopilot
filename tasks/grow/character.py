@@ -147,6 +147,14 @@ class GrowCharacter(UI):
     def spending(self):
         return Spending()
 
+    @cached_property
+    def grow_short(self):
+        """
+        set[str]: What this Grow run ran short of, kinds of tasks/grow/feed.py KINDS: a 日常委托 run that gives
+        one of them calls Grow again
+        """
+        return set()
+
     def player_level_get(self):
         """
         Returns:

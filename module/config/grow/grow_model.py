@@ -20,6 +20,7 @@ class Grow(a.GroupBase):
     CrystalReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 2
     FruitReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 2
     UniReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 100000
+    DungeonInterval: e.Annotated[int, m.Meta(ge=0, le=24)] = 3
 
 
 LITERAL_BagBox_Select = t.Literal['plan', 'never']

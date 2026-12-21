@@ -5,6 +5,7 @@ from tasks.daily.activity import ActivityUI
 from tasks.daily.keywords import ActivityQuest_3, ActivityQuest_4, ActivityQuest_5
 from tasks.grow.character import ROSTER_VISIBLE, UNI_PER_EXP
 from tasks.grow.content import content_level
+from tasks.grow.feed import grow_record
 from tasks.grow.keywords import GrowLine
 from tasks.grow.gear import GEAR_SLOTS, GrowGear
 from tasks.grow.kibo import FEED_LIST_Y, GrowKibo
@@ -43,9 +44,15 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
                 budget = int((panel.uni - uni_reserve) / UNI_PER_EXP)
                 if budget <= 0:
                     logger.info(f'尤尼 {panel.uni} at the reserve {uni_reserve}')
+                    self.grow_short.add('uni')
                     return {}
+                if budget < need:
+                    self.grow_short.add('uni')
                 need = min(need, budget)
             plan = exp_plan(need, available)
+            if plan_exp(plan) < need:
+                # the items above the reserve do not reach the goal
+                self.grow_short.add('fruit' if line.kind == 'kibo' else 'crystal')
             if uni_reserve is not None:
                 # exp_plan may go over the need by part of an item, stay in the budget
                 while plan and plan_exp(plan) * UNI_PER_EXP > panel.uni - uni_reserve:
@@ -398,6 +405,9 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
         priority = sorted(hp, key=lambda row: (hp[row], row)) if hp else None
         targets = level_targets(members, budget, priority=priority)
         logger.attr('SoulTargets', {souls[m.index].cn: f'{m.level} -> {targets[m.index]}' for m in members})
+        if any(targets[m.index] < m.cap for m in uncapped):
+            # the crystals above the reserves take them part of the way
+            self.grow_short.add('crystal')
         leveled = False
         for member in members:
             goal = targets[member.index]
@@ -449,6 +459,7 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
             if not done.get('kibo') and 'kibo' not in leveled:
                 self.grow_daily_kibo(player_level)
         self.spending.log()
+        grow_record(self.config, self.grow_short)
         self.ui_goto_main()
         self.config.task_call('DailyQuest')
         self.config.task_call('BattlePass')
