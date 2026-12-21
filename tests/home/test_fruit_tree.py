@@ -1,6 +1,10 @@
+from alasio.testing.screenshot import image
+
 from tasks.home.fruit_tree import (
-    FruitRecord, card_goods, fruit_goods, fruit_items, goods_on_panel, plan_fruit_buys, plant_order, tree_fields,
-    tree_room, tree_seed)
+    FruitRecord, card_goods, card_prices, fruit_goods, fruit_items, goods_on_panel, parse_held, plan_fruit_buys,
+    plant_order, tree_fields, tree_room, tree_seed)
+from tasks.home.home import Home
+from tasks.home.seed_shop import OCR_SHOP_BALANCE
 
 SOURCE, STAR, FACTOR = 311914, 310975, 310970
 
@@ -38,6 +42,15 @@ class TestData:
         assert goods_on_panel('星语果树种子', 50000).goods.id == 2010303
         assert goods_on_panel('星语果树种子', 5000).goods.id == 2010201
         assert goods_on_panel('星语果树种子', 4000) is None
+        # the price at the bottom of the card, 147 px under its title (live 12-21)
+        prices = [(50000, (130, 334, 176, 352)), (100000, (275, 334, 330, 352)), (10, (288, 516, 312, 534)),
+                  (7, (410, 334, 425, 352)), (50000, (430, 334, 476, 352))]
+        assert card_prices((100, 186, 210, 206), prices) == [50000]
+        assert card_prices((250, 186, 360, 206), prices) == [100000]
+        assert card_prices((250, 370, 360, 390), prices) == [10]
+        # the coin icon read as 7
+        assert card_prices((400, 186, 510, 206), prices) == [7, 50000]
+        assert parse_held('持有1') == 1 and parse_held('持有 12') == 12 and parse_held('') == 0
 
 
 class TestPlan:
@@ -81,6 +94,7 @@ class TestRecord:
         record = FruitRecord('alas', folder=str(tmp_path))
         assert record.held() == {} and not record.complete(level=62)
         record.sold = [2010202, 2010304, 2010201]
+        record.seeds = {SOURCE: 1, STAR: 1, FACTOR: 0}
         record.trees = [(SOURCE, -11.3, 22.1)]
         assert record.held() == {SOURCE: 1, STAR: 1}
         record.save()
@@ -93,3 +107,31 @@ class TestRecord:
         record.trees = [(SOURCE, 0, 0), (SOURCE, 1, 0), (STAR, 2, 0), (STAR, 3, 0), (FACTOR, 4, 0)]
         # 因子 100000 opens at lv45
         assert record.complete(level=44) and not record.complete(level=45)
+        # a seed still to plant
+        record.seeds = {STAR: 1}
+        assert not record.complete(level=44)
+
+
+class TestShop:
+    @image('home/fruit_shop.webp')
+    def test_cards(self, main: Home):
+        # 12-21: the four still on sale at the top of the grid, told apart by their price
+        cards = main.fruit_cards()
+        assert sorted(f.goods.id for f, _ in cards) == [2010301, 2010303, 2010304, 2010401]
+        coins, _ = OCR_SHOP_BALANCE.ocr_single_line(main.device.image)
+        assert coins == 923382
+
+    @image('home/fruit_shop_sold.webp')
+    def test_sold(self, main: Home):
+        # the 5000 星语 sold: 永久限购: 0, one seed held and not planted
+        assert main.fruit_panel_read(goods(2010201)) == (0, 1)
+        # the sold cards are fruit-tree cards too (their panels say 0)
+        assert sorted(f.goods.id for f, _ in main.fruit_cards()) == [2010201, 2010202]
+
+
+class TestField:
+    @image('home/fruit_field_crop.webp')
+    def test_crop(self, main: Home):
+        # standing on a field with a crop: its HUD with 铲除
+        from assets.home.fruit.asset import CROP_ERADICATE
+        assert main.appear(CROP_ERADICATE)

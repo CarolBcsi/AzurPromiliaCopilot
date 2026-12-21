@@ -13,6 +13,7 @@ from tasks.home.cook import HomeCook
 from tasks.home.farm import HomeFarm
 from tasks.home.feed import HomeFeed
 from tasks.home.forge import HomeForge
+from tasks.home.fruit_tree import HomeFruitTree
 from tasks.home.hatch import HomeHatch
 from tasks.home.labour import HomeLabour, labour_day
 from tasks.home.mill import HomeMill
@@ -45,7 +46,7 @@ def chore_delay(config, finish):
 
 
 class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, HomeForge, HomeConstruct, HomeOrder,
-           HomeTech, HomeTotem, HomeSale):
+           HomeTech, HomeTotem, HomeSale, HomeFruitTree):
     @alasio_task('Home')
     def run(self):
         """
@@ -81,6 +82,9 @@ class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, H
                 self.totem_scene()
             self.construct()
         self.config.HomeTotem.Day = today
+        if self.config.HomeFruitTree.Enable:
+            # the one-time tree seeds of 栗栗花小铺, planted on 良田
+            self.fruit_trees()
         if self.config.HomeFarm.Enable:
             self.farm()
         if self.config.HomeFeed.Enable and self.feed() > 0:

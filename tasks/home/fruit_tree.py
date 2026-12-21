@@ -22,6 +22,7 @@ The plan, like a player:
 - plant each seed held on an empty 良田, a new 良田 if the home level allows one, or (HomeFruitTree.ClearCrop) a 良田
   whose crop is cleared for it; the trees and where they stand are kept in config/<config>.fruit_trees.json.
 """
+import re
 from dataclasses import dataclass
 from functools import cache
 
@@ -31,14 +32,23 @@ from assets.home.scene.asset import SEED_SHOP_CHECK, SHOP_BUY, SHOP_COIN
 from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
 from module.ocr.keyword import names_of, normalize
+from module.ocr.ocr import Ocr
+from tasks.home.base import known_player_level
 from tasks.home.keywords import HomeSeed, HomeShopGoods
+from tasks.home.labour import labour_day
+from tasks.home.scene import HomeBuild
 from tasks.home.seed_shop import (
     OCR_PACK_COST, OCR_PACK_LIMIT_TEXT, OCR_PACK_NAME, OCR_SHOP_BALANCE, OCR_SHOP_GRID, SHOP_GRID, SHOP_LIST,
     HomeSeedShop, pack_named)
 from tasks.item.keywords import Item
+from tasks.map.interact import WorldInteract
 from tasks.shop.ui import parse_limit
 
 SEED_SHOP = 200001
+# 持有N under the picture of the panel
+OCR_FRUIT_HELD = Ocr((620, 586, 710, 612), name='OCR_FRUIT_HELD')
+# HomeBuilding group of 良田
+GOOD_FIELD = 2033
 SHOP_CURRENCY = ('currency', 103)
 FRUIT_CROP_TYPE = 3
 # 良田 a tree of a size takes, a field is 2x2 m
@@ -209,10 +219,11 @@ def plant_order(held):
 
 class FruitRecord:
     """
-    config/<config>.fruit_trees.json: the goods seen sold (bought by APC or the player before), the trees planted and
-    where, the 良田 found.
+    config/<config>.fruit_trees.json: the goods seen sold (bought by APC or the player before), the seeds held, the
+    trees planted and where, the 良田 found.
 
-        {"sold": [2010202], "trees": [[311914, -11.3, 22.1]], "fields": [[-11.3, 22.1]]}
+        {"sold": [2010202], "seeds": {"310975": 1}, "trees": [[311914, -11.3, 22.1]], "fields": [[-11.3, 22.1]],
+         "day": "2026-12-21"}
     """
 
     def __init__(self, config, folder=None):
@@ -222,6 +233,9 @@ class FruitRecord:
         self.sold = [int(g) for g in data.get('sold', [])]
         self.trees = [(int(t[0]), float(t[1]), float(t[2])) for t in data.get('trees', [])]
         self.fields = [(float(f[0]), float(f[1])) for f in data.get('fields', [])]
+        self.seeds = {int(k): int(v) for k, v in data.get('seeds', {}).items()}
+        # the game day of the last trip, the sold-out goods may not show in the grid at all
+        self.day = str(data.get('day', ''))
 
     def tree_items(self):
         return [item for item, _, _ in self.trees]
@@ -229,17 +243,10 @@ class FruitRecord:
     def held(self):
         """
         Returns:
-            dict[int, int]: Seed item -> seeds bought and not planted, as far as the record knows
+            dict[int, int]: Seed item -> fruit-tree seeds held: 持有N of the shop panel, plus what was bought and
+                less what was planted since
         """
-        out = {}
-        for goods in self.sold:
-            fruit = fruit_of(goods)
-            if fruit is not None:
-                out[fruit.item.id] = out.get(fruit.item.id, 0) + 1
-        for item in self.tree_items():
-            if item in out:
-                out[item] -= 1
-        return {item: n for item, n in out.items() if n > 0}
+        return {item: n for item, n in self.seeds.items() if n > 0}
 
     def complete(self, level=999):
         """
@@ -254,7 +261,8 @@ class FruitRecord:
             return
         self.file.save({'sold': sorted(set(self.sold)),
                         'trees': [list(t) for t in self.trees],
-                        'fields': [list(f) for f in self.fields]})
+                        'fields': [list(f) for f in self.fields], 'day': self.day,
+                        'seeds': {str(k): v for k, v in sorted(self.seeds.items())}})
 
 
 def card_goods(text, truncated):
@@ -275,6 +283,31 @@ def card_goods(text, truncated):
     return None
 
 
+def card_prices(title, prices):
+    """
+    Args:
+        title (tuple): Box of a card title
+        prices (list[tuple[int, tuple]]): (price, box) of the numbers of the grid
+
+    Returns:
+        list[int]: The numbers under the title, at the bottom of its card (about 147 px lower); the coin icon before
+            the price may read as a number of its own (live: 7)
+    """
+    x1, y1, x2, _ = title
+    middle = (x1 + x2) / 2
+    return [price for price, (px1, py1, px2, _) in prices
+            if px1 - 60 <= middle <= px2 + 60 and 110 <= py1 - y1 <= 185]
+
+
+def parse_held(text):
+    """
+    Returns:
+        int: 「持有1」 -> 1, 0 if unread
+    """
+    res = re.search(r'(\d+)', text.replace(' ', ''))
+    return int(res.group(1)) if res else 0
+
+
 def goods_on_panel(name, cost):
     """
     Returns:
@@ -287,45 +320,66 @@ class FruitShop(HomeSeedShop):
     def fruit_cards(self):
         """
         Returns:
-            list[tuple[str, ClickButton]]: (CN name, card) of the fruit-tree seeds in view
+            list[tuple[FruitGoods, ClickButton]]: The fruit-tree cards in view, told apart by the price under each:
+                the same seed is sold twice
 
         Pages:
             in: SEED_SHOP_CHECK
         """
+        results = OCR_SHOP_GRID.detect_and_ocr(self.device.image)
+        prices = []
+        for result in results:
+            text = result.ocr_text.replace(',', '').strip()
+            if text.isdecimal():
+                prices.append((int(text), result.box))
         out = []
-        for result in OCR_SHOP_GRID.detect_and_ocr(self.device.image):
+        for result in results:
             raw = result.ocr_text.strip()
             truncated = raw.endswith(('.', '…'))
             name = card_goods(normalize(raw.rstrip('.…')), truncated)
             if name is None:
                 continue
             x1, y1, x2, y2 = result.box
-            # the picture under the title, a card cut by the bottom of the grid is no target (see seed_shop_card)
+            # the picture under the title; a card cut by the bottom of the grid is no target (see seed_shop_card)
             if y1 + 110 > SHOP_GRID[3]:
                 continue
-            out.append((name, ClickButton((x1, y1 + 30, x2, y1 + 110), name=f'FRUIT_CARD_{x1}_{y1}')))
+            candidates = card_prices(result.box, prices)
+            fruit = next((f for f in map(lambda p: goods_on_panel(name, p), candidates) if f is not None), None)
+            if fruit is None:
+                logger.info(f'Card {name} at {candidates}: not a fruit-tree goods')
+                continue
+            out.append((fruit, ClickButton((x1, y1 + 30, x2, y1 + 110), name=f'FRUIT_{fruit.goods.id}')))
         return out
 
-    def fruit_panel(self, name, timeout=5):
+    def fruit_panel(self, fruit, timeout=5):
         """
         Read the panel of the selected card until two reads in a row agree.
 
         Returns:
-            tuple[int, int] | None: (price, left to buy, 0 when sold), None if the panel does not show `name`
+            tuple[int, int] | None: (left to buy, 0 when sold; seeds held: 持有N), None if the panel does not show
+                the goods
         """
-        fruit = next(f for f in fruit_goods() if f.name == name)
         last = None
         for _ in self.loop(skip_first=False, timeout=timeout):
-            image = self.device.image
-            if not pack_named(normalize(OCR_PACK_NAME.ocr_single_line(image)), fruit.goods):
-                last = None
-                continue
-            period, left = parse_limit(OCR_PACK_LIMIT_TEXT.ocr_single_line(image))
-            read = (OCR_PACK_COST.ocr_single_line(image), left if period in ('permanent', '') else -1)
-            if read == last:
+            read = self.fruit_panel_read(fruit)
+            if read is not None and read == last:
                 return read
             last = read
         return None
+
+    def fruit_panel_read(self, fruit):
+        """
+        Returns:
+            tuple[int, int] | None: (left to buy, seeds held) on this screenshot, None if the panel does not show the
+                goods or its limit is not read
+        """
+        image = self.device.image
+        if not pack_named(normalize(OCR_PACK_NAME.ocr_single_line(image)), fruit.goods):
+            return None
+        period, left = parse_limit(OCR_PACK_LIMIT_TEXT.ocr_single_line(image))
+        if period not in ('permanent', '') or left < 0:
+            return None
+        return left, parse_held(OCR_FRUIT_HELD.ocr_single_line(image))
 
     def fruit_scan(self, stop=None):
         """
@@ -335,7 +389,7 @@ class FruitShop(HomeSeedShop):
             stop (FruitGoods): Stop on the card of these goods, left selected
 
         Returns:
-            dict[int, int]: Goods id -> left to buy (1 or 0) of the cards read
+            dict[int, tuple[int, int]]: Goods id -> (left to buy, seeds of it held) of the cards read
 
         Pages:
             in: SEED_SHOP_CHECK
@@ -344,18 +398,16 @@ class FruitShop(HomeSeedShop):
         SHOP_LIST.drag_to_start(self, skip_first_screenshot=False)
         out = {}
         for _ in range(12):
-            for name, card in self.fruit_cards():
+            for fruit, card in self.fruit_cards():
+                if fruit.goods.id in out:
+                    continue
                 self.device.click(card)
-                read = self.fruit_panel(name)
+                read = self.fruit_panel(fruit)
                 if read is None:
-                    logger.warning(f'The panel of {name} did not show')
+                    logger.warning(f'The panel of {fruit.name} {fruit.price} did not show')
                     continue
-                cost, left = read
-                fruit = goods_on_panel(name, cost)
-                logger.attr('FruitCard', f'{name} {cost} left {left}')
-                if fruit is None or left < 0:
-                    continue
-                out[fruit.goods.id] = left
+                logger.attr('FruitCard', f'{fruit.name} {fruit.price}: left {read[0]}, held {read[1]}')
+                out[fruit.goods.id] = read
                 if stop is not None and fruit == stop:
                     return out
             if not SHOP_LIST.drag(self):
@@ -373,9 +425,11 @@ class FruitShop(HomeSeedShop):
             in: SEED_SHOP_CHECK, the card of the goods selected
             out: SEED_SHOP_CHECK
         """
-        read = self.fruit_panel(fruit.name)
-        if read != (fruit.price, 1):
-            logger.warning(f'{fruit.name}: the panel reads {read}, expected ({fruit.price}, 1)')
+        read = self.fruit_panel(fruit)
+        cost = OCR_PACK_COST.ocr_single_line(self.device.image)
+        if read is None or read[0] != 1 or cost != fruit.price:
+            logger.warning(f'{fruit.name}: the panel reads {read} at {cost}, expected 1 left at {fruit.price}')
+            self.bug_capture('fruit_panel')
             return False
         if not self.appear(SHOP_COIN):
             logger.error(f'Bug: {fruit.name} does not show the 闪亮的硬币 icon, buy nothing')
@@ -393,7 +447,7 @@ class FruitShop(HomeSeedShop):
             if not self.appear(SEED_SHOP_CHECK):
                 continue
             if clicked:
-                read = self.fruit_panel(fruit.name, timeout=2)
+                read = self.fruit_panel(fruit, timeout=2)
                 if read is not None and read[1] == 0:
                     logger.info(f'Bought {fruit.name}')
                     return True
@@ -404,3 +458,100 @@ class FruitShop(HomeSeedShop):
             logger.warning(f'{fruit.name}: the purchase is not confirmed, the next run reads the shop again')
             self.bug_capture('fruit_buy')
         return False
+
+
+class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
+    def fruit_reserve(self):
+        """
+        Returns:
+            int: Coins that stay: the reserve of the seed shop and a day of its daily packs
+        """
+        conf = self.config.HomeFarm
+        return int(conf.CoinReserve) + int(conf.DailySpend)
+
+    def fruit_room(self, record):
+        """
+        Returns:
+            int: 良田 that can take a tree, less what the seeds held already take
+        """
+        level = self.home_level()
+        cap = level.cap(GOOD_FIELD) if level is not None else 0
+        # the hub counts 未开垦 of both soils; the 良田 are cultivated first (HomeBuild)
+        placed = max(cap - self.hub_chips.get('plots', 0), 0)
+        room = tree_room(cap, placed, record.tree_items(), bool(self.config.HomeFruitTree.ClearCrop))
+        held = sum(f.fields for f in plant_order(record.held()))
+        logger.attr('FruitRoom', f'{room} 良田 of {cap}, {held} for the seeds held')
+        return room - held
+
+    def fruit_shop(self, record):
+        """
+        Read the fruit-tree cards, buy what plan_fruit_buys() picks.
+
+        Returns:
+            list[FruitGoods]: Bought
+
+        Pages:
+            in: the homestead scene
+            out: the homestead scene
+        """
+        logger.hr('Fruit tree shop', level=2)
+        if not self.seed_shop_open():
+            return []
+        bought = []
+        cards = self.fruit_scan()
+        for goods, (left, _) in cards.items():
+            if left == 0 and goods not in record.sold:
+                record.sold.append(goods)
+        for goods, (_, held) in cards.items():
+            record.seeds[fruit_of(goods).item.id] = held
+        record.save()
+        on_sale = [fruit_of(goods) for goods, (left, _) in cards.items() if left > 0]
+        coins, _ = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+        reserve = self.fruit_reserve()
+        plan = plan_fruit_buys(on_sale, coins, reserve, self.fruit_room(record),
+                               level=known_player_level(self.config))
+        logger.attr('FruitPlan', [f'{f.name} {f.price}' for f in plan])
+        for fruit in plan:
+            if self.fruit_scan(stop=fruit).get(fruit.goods.id, (0, 0))[0] != 1:
+                continue
+            if self.fruit_buy(fruit, reserve):
+                record.sold.append(fruit.goods.id)
+                record.seeds[fruit.item.id] = record.seeds.get(fruit.item.id, 0) + 1
+                record.save()
+                bought.append(fruit)
+        self.seed_shop_close()
+        logger.attr('FruitBought', [f.name for f in bought])
+        return bought
+
+    def fruit_trees(self):
+        """
+        Buy the fruit-tree seeds and plant them, once a game day while something is left to buy or to plant.
+
+        Returns:
+            int: Trees planted
+
+        Pages:
+            in: Any
+            out: page_main in the open world if the scene was entered
+        """
+        record = FruitRecord(self.config)
+        level = known_player_level(self.config)
+        if record.complete(level):
+            return 0
+        today = labour_day()
+        if record.day == today and not record.held():
+            return 0
+        logger.hr('Fruit trees', level=1)
+        lock = self.seed_shop_acquire()
+        if lock is None:
+            return 0
+        try:
+            self.scene_enter()
+            self.fruit_shop(record)
+            planted = self.fruit_plant_all(record)
+            record.day = today
+            record.save()
+            self.scene_leave()
+        finally:
+            lock.release()
+        return planted
