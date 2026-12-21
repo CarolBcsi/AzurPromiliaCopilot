@@ -9,7 +9,7 @@ from module.base.button import ClickButton
 from module.base.lang import game_lang
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_order
-from tasks.home.base import HomeUI, known_player_level
+from tasks.home.base import HomeUI, home_coin_guide, known_player_level
 from tasks.home.keywords import HomeOrder as OrderKeyword
 from tasks.home.ocr import NeedCounter
 
@@ -29,11 +29,29 @@ ORDER_FIRST = (502, 266)
 ORDER_DRAGS = 8
 # The refresh icon of a card from its label 提交材料
 ORDER_REFRESH_OFFSET = (92, -114)
+# Top-left of the CN submit label relative to the material label of the same card.
+ORDER_SUBMIT_DY = 116
 # Tier pill above the card title -> HomeOrder.level
 ORDER_TIERS = {'普通': 1, '中级': 2, '高级': 3}
 REGEX_ORDER_REWARD = re.compile(r'[Xx×]\s*(\d+)')
 # Orders a week the battle pass asks (完成8个家园交易站订单), the weekly activity asks 5
 ORDER_WEEKLY = 8
+GUIDE_ORDER_UPGRADES = (29, 44)  # One level before the higher reward bracket opens.
+GUIDE_EMPTY_BOARD_PLACES = 4  # One daily refresh adds four orders.
+
+
+class OrderTitleOcr(Ocr):
+    # 镜铁工艺特级委托 read as 竞铁 (live 2026-12-21), as close to 空铁工艺特级委托 as to its own title
+    OCR_REPLACE = {'cn': [
+        (r'竞铁', '镜铁'),
+    ]}
+
+
+def guide_costly_order(order):
+    refs = {need[:2] for need in order.needs}
+    return (order.level == 2 and bool(refs & {('common_item', 303007), ('common_item', 353005)})) or (
+        order.level == 3 and ('common_item', 1200008) in refs
+    )
 
 
 def order_candidates(title):
@@ -73,6 +91,34 @@ def parse_order_reward(text, expected=()):
         if digits.startswith(str(r)):
             return r
     return val
+
+
+def split_counters(text, slot_needs):
+    """
+    Counters that OCR read as one text, "8/2511/83" for 8/25 and 11/83: each part between two slashes is the need of
+    one counter followed by the owned amount of the next one, the need is one of the known ones of its slot.
+
+    Args:
+        text (str):
+        slot_needs (list[list[int]]): Needed amounts each counter may show, in order
+
+    Returns:
+        list[str]: The counters, ["8/25", "11/83"]; [text] if it is not cut into known needs
+    """
+    parts = re.sub(r'\s', '', text).split('/')
+    if len(parts) < 3 or not all(p.isdigit() for p in parts):
+        return [text]
+    out = []
+    have = parts[0]
+    for idx, part in enumerate(parts[1:-1]):
+        needs = slot_needs[idx] if idx < len(slot_needs) else ()
+        cut = [str(n) for n in needs if part.startswith(str(n)) and len(part) > len(str(n))]
+        if len(cut) != 1:
+            return [text]
+        out.append(f'{have}/{cut[0]}')
+        have = part[len(cut[0]):]
+    out.append(f'{have}/{parts[-1]}')
+    return out
 
 
 def disambiguate_order(candidates, need_counts=None, reward=0, level=0, player_level=0):
@@ -150,12 +196,11 @@ class HomeOrder(HomeUI):
             for idx in range(max_needs)
         ]
         all_need_vals = sorted({n[2] for o in candidates for n in o.needs})
+        texts = [part for hit in hits for part in split_counters(hit.ocr_text, slot_needs)]
         parsed = []
-        for idx, hit in enumerate(hits):
+        for idx, text in enumerate(texts):
             expected = slot_needs[idx] if idx < len(slot_needs) else all_need_vals
-            have, _, need = NeedCounter((0, 0, 10, 10), needs=expected, name='OCR_ORDER_COUNTER').format_result(
-                hit.ocr_text
-            )
+            have, _, need = NeedCounter((0, 0, 10, 10), needs=expected, name='OCR_ORDER_COUNTER').format_result(text)
             if need in expected:
                 parsed.append((have, need))
         return parsed
@@ -174,7 +219,7 @@ class HomeOrder(HomeUI):
             x, y = label.area[:2]
             if y - 38 < ORDER_VIEW[1] or y + 84 > ORDER_VIEW[3]:
                 continue
-            title = Ocr((x - 40, y - 38, x + 95, y - 14), name='OCR_ORDER_TITLE').ocr_single_line(image)
+            title = OrderTitleOcr((x - 40, y - 38, x + 95, y - 14), name='OCR_ORDER_TITLE').ocr_single_line(image)
             candidates = order_candidates(title)
             if not candidates:
                 logger.warning(f'Unknown order card at {(x, y)}: {title}')
@@ -302,7 +347,7 @@ class HomeOrder(HomeUI):
                 return True
         return False
 
-    def iter_order_submit(self):
+    def iter_order_submit(self, guide=False):
         """
         Returns:
             list[ClickButton]: The gold 提交订单 buttons on whole cards, from top to bottom
@@ -312,14 +357,28 @@ class HomeOrder(HomeUI):
             x1, y1, x2, y2 = result.area
             if y1 >= ORDER_VIEW[1] and y2 <= ORDER_VIEW[3]:
                 buttons.append(result)
+        if guide and buttons:
+            eligible = [(x, y + ORDER_SUBMIT_DY) for x, y, order, _, _ in self.order_cards()
+                        if not guide_costly_order(order)]
+            buttons = [b for b in buttons if any(abs(b.area[0] - x) <= 12 and abs(b.area[1] - y) <= 12
+                                                 for x, y in eligible)]
         return buttons
+
+    def order_count(self):
+        """
+        Returns:
+            int: Orders on the board, 订单上限 N/15, 0 if unread
+        """
+        current, _, total = OCR_ORDER_COUNT.ocr_single_line(self.device.image)
+        return current if total > 0 else 0
 
     def order_submit_one(self, button):
         """
         Submit the order of a 提交订单 button and wait until it is gone.
+        A submitted order leaves the board (订单上限 N/15 one less) and pays its coins, either tells it.
 
         Returns:
-            bool: If the coins of the board went up, False for a button that was fading out with its card
+            bool: If the order left the board, False for a button that was fading out with its card
 
         Pages:
             in: page_home_order
@@ -327,6 +386,7 @@ class HomeOrder(HomeUI):
         """
         logger.info(f'Submit order at {button.area}')
         coin = self.get_order_coin(record=False)
+        count = self.order_count()
         self.device.click(button)
         timeout = Timer(5, count=10).start()
         changed = False
@@ -338,9 +398,13 @@ class HomeOrder(HomeUI):
                 continue
             if not changed:
                 new = self.get_order_coin(record=False)
-                if new != coin and new > 0:
+                if new > coin > 0:
                     logger.info(f'Home coin {coin} -> {new}')
                     self.config.HomeCoin.set(new)
+                    changed = True
+                now = self.order_count()
+                if 0 < now < count:
+                    logger.info(f'Orders on the board {count} -> {now}')
                     changed = True
             # the card fades out after the coins change
             if changed and not self.is_order_submit_at(button):
@@ -368,6 +432,11 @@ class HomeOrder(HomeUI):
         self.get_order_coin()
         current, _, total = OCR_ORDER_COUNT.ocr_single_line(self.device.image)
         logger.attr('OrderCount', f'{current}/{total}')
+        guide = home_coin_guide(self.config)
+        if guide and 0 < current <= total - GUIDE_EMPTY_BOARD_PLACES and (
+                known_player_level(self.config, default=0) in GUIDE_ORDER_UPGRADES):
+            logger.info('Save the orders until the next reward bracket, with room for the next daily orders')
+            return 0
         self.order_top()
 
         submitted = 0
@@ -378,7 +447,7 @@ class HomeOrder(HomeUI):
                 break
             if not self.on_page(page_home_order):
                 continue
-            buttons = self.iter_order_submit()
+            buttons = self.iter_order_submit(guide=True) if guide else self.iter_order_submit()
             if buttons:
                 if self.order_submit_one(buttons[0]):
                     submitted += 1

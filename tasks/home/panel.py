@@ -39,6 +39,7 @@ PANEL_RECIPES = DragList('PANEL_RECIPES', (345, 175, 825, 640))
 OCR_PANEL_NAME = Ocr((866, 146, 1001, 169), name='OCR_PANEL_NAME')
 OCR_PANEL_STOCK = Digit((865, 171, 977, 193), name='OCR_PANEL_STOCK')
 OCR_PANEL_MATERIALS = Ocr((845, 255, 1060, 385), name='OCR_PANEL_MATERIALS')
+OCR_PANEL_QUALITY = Ocr((835, 365, 1165, 465), name='OCR_PANEL_QUALITY')
 REGEX_MATERIAL = re.compile(AMOUNT + r'/(\d+)')
 # The qualities a dish is named with on its card, 1 to 5
 DISH_QUALITIES = ('普通', '优质', '卓越', '完美', '臻品', '普通の', '上質な', '極上の', '逸品の', '至高の')
@@ -113,6 +114,29 @@ class QueueRowDuration(Duration):
 
 
 class ProductionPanel(HomeUI):
+    def panel_quality_preference(self, high):
+        """Read the ingredient preference on the selected multi-quality recipe and verify a single change."""
+        def quality():
+            for result in OCR_PANEL_QUALITY.detect_and_ocr(self.device.image):
+                text = normalize(result.ocr_text)
+                if '优先高品质食材' in text or '高品質の食材を優先' in text:
+                    return True, result.box
+                if '优先低品质食材' in text or '低品質の食材を優先' in text:
+                    return False, result.box
+            return None, None
+
+        clicked = False
+        for _ in self.loop(skip_first=False, timeout=5):
+            current, box = quality()
+            if current is high:
+                return True
+            if box is not None and not clicked:
+                _, y1, x2, y2 = box
+                switch = ClickButton((x2 - 3, y1 - 3, x2 + y2 - y1, y2 + 3), name='PANEL_INGREDIENT_QUALITY')
+                clicked = self.click_interval(switch, interval=2)
+        logger.warning(f'Ingredient preference not verified: {"high" if high else "low"}')
+        return False
+
     def panel_idle_rows(self):
         """
         Returns:
@@ -548,7 +572,7 @@ class ProductionPanel(HomeUI):
         except Exception:
             return []
 
-    def panel_start(self):
+    def panel_start(self, retry=True):
         """
         Start the batch of the card on a free row.
 
@@ -579,7 +603,7 @@ class ProductionPanel(HomeUI):
                     ):
                         logger.info(f'Panel batch accepted (materials {materials_before} -> {materials_now})')
                         return True
-            if self.appear_then_click(COOK_START, interval=6):
+            if (not clicked or retry) and self.appear_then_click(COOK_START, interval=6):
                 clicked = True
                 continue
             if self.ui_additional():

@@ -1,3 +1,4 @@
+import math
 import re
 from functools import cache
 
@@ -8,7 +9,7 @@ from assets.home.food.asset import FOOD_STAR
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_food
-from tasks.home.base import home_arg, home_hours
+from tasks.home.base import home_arg, home_coin_guide, home_hours
 from tasks.home.keywords import HomeCooking, HomeFood
 from tasks.home.strip import HomeStrip, icon_family
 from tasks.item.keywords import Item
@@ -64,6 +65,43 @@ KIBO_SATIETY_PER_HOUR = 6.25
 FEED_MARGIN = 1.5
 # Extra satiety buffer so a mid/high production batch does not empty the table and trigger the -40% fatigue penalty
 PRODUCTION_SATIETY_BUFFER = 600
+# 野果鉴别 can raise common wild fruit from +1 to +2. The inventory label is the live value.
+GUIDE_WILD_FRUITS = frozenset({306000, 306001, 306002, 306003, 306004, 306006, 306012})
+# Buff of 高能量饮食法: the satiety of the table food +10%, the labels of the inventory show the raised value
+# (live 2026-12-20: 普通小份波波饼 +55 for 50 in the data, every stack was unknown and the table ran empty)
+SATIETY_BUFF = 1047
+
+
+@cache
+def satiety_boosts():
+    """
+    Returns:
+        tuple[int, ...]: Raises of the food satiety a label may show, in ‱: none, and each technology that raises it
+    """
+    from tasks.home.keywords import HomeTechnology
+    out = {0}
+    for tech in HomeTechnology.all():
+        if SATIETY_BUFF in tech.buffs and str(tech.buff_params).isdigit():
+            out.add(int(tech.buff_params))
+    return tuple(sorted(out))
+
+
+def satiety_fits(food_satiety, label):
+    """
+    Args:
+        food_satiety (int): HomeFood.pet_satiety
+        label (int): The satiety on the label of a stack
+
+    Returns:
+        bool: If the label is the food's satiety, raised or not by a technology (rounded either way)
+    """
+    if food_satiety <= 0 or label <= 0:
+        return False
+    for boost in satiety_boosts():
+        raised = food_satiety * (10000 + boost) / 10000
+        if math.floor(raised) <= label <= math.ceil(raised):
+            return True
+    return False
 
 
 class HomeFeed(HomeStrip):
@@ -110,9 +148,14 @@ class HomeFeed(HomeStrip):
         """
         kind = [food for food in food_options() if Item.find(food.id).icon == icon.item.icon]
         stacks = []
+        guide = home_coin_guide(self.config)
         for button in self.strip_stacks(icon, list(food_icons().values()), FOOD_STRIP):
             satiety = self.get_stack_satiety(button)
-            foods = [food for food in kind if food.pet_satiety == satiety]
+            foods = [food for food in kind if satiety_fits(food.pet_satiety, satiety)]
+            if guide and satiety == 2:
+                foods += [food for food in kind if food.id in GUIDE_WILD_FRUITS and food not in foods]
+            elif guide:
+                foods = [food for food in foods if food.id not in GUIDE_WILD_FRUITS]
             if len(foods) > 1:
                 # several qualities give the same satiety, e.g. +100
                 stars = self.strip_stars(FOOD_STAR, button, FOOD_STAR_BAND)
@@ -251,7 +294,7 @@ class HomeFeed(HomeStrip):
         workers = level.worker_max - self.hub_chips.get('workers', 0) if level is not None else 0
         # until the next feed of the Home task; HomeCook reads it too
         need = int(workers * KIBO_SATIETY_PER_HOUR * home_hours(self.config) * FEED_MARGIN)
-        if workers > 0:
+        if workers > 0 and not home_coin_guide(self.config):
             need += PRODUCTION_SATIETY_BUFFER
         target = max(home_arg(self.config, 'HomeFeed', 'TargetSatiety', 1000), need)
         logger.attr('FeedTarget', f'{target} ({workers} workers)')

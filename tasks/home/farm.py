@@ -6,15 +6,17 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from assets.home.farm.asset import (
-    FARM_CHECK, FARM_COLLECT, SEED_CHECK, SEED_DEPOSIT, SEED_SLOT_EMPTY, SEED_STAR)
+    AUTO_SEED, AUTO_SEED_ON, FARM_CHECK, FARM_COLLECT, HIGH_STAR_SEED, HIGH_STAR_SEED_ON, SEED_CHECK, SEED_DEPOSIT,
+    SEED_SLOT_EMPTY, SEED_STAR)
 from assets.home.hub.asset import HARVEST_CHECK
 from module.base.button import ClickButton, get_button
+from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_farm, page_home_seed
-from tasks.home.base import known_player_level
+from tasks.home.base import GUIDE_GOLD_LEVEL, home_coin_guide, known_player_level
 from tasks.home.keywords import HomeSeed, HomeSellPrice
 from tasks.home.needs import needs_load
-from tasks.home.seed_shop import HomeSeedShop, plan_seed_purchase, seeds_wanted, stock_with_shop
+from tasks.home.seed_shop import HomeSeedShop, plan_seed_purchase, seed_packs, seeds_wanted, shop_seed, stock_with_shop
 from tasks.home.strip import HomeStrip, icon_family
 from tasks.item.icon import item_find
 from tasks.item.keywords import Item
@@ -50,6 +52,25 @@ SCALE_SEED_SLOT = 0.32
 FILLERS = {'slow': -1, 'fast': 1}
 WHEAT_CROP_ID = 1
 TEXTILE_CROP_TYPE = 5
+GUIDE_SEED_SLOTS = 8
+# 红茄, 派派, 新月薯, 金麦, 狼椒, 丰盈玉米, 糖心包菜. Move 金麦 first before gold recipes unlock.
+GUIDE_CROPS = (6, 8, 4, WHEAT_CROP_ID, 5, 2, 7)
+
+
+def guide_crop_order(level):
+    if level >= GUIDE_GOLD_LEVEL:
+        return GUIDE_CROPS
+    return (WHEAT_CROP_ID,) + tuple(crop for crop in GUIDE_CROPS if crop != WHEAT_CROP_ID)
+
+
+def plan_guide_seeds(stock, queued, free_slots, level, reserve):
+    """Load the guide's crop families in order, highest star first within each family."""
+    order = {crop: i for i, crop in enumerate(guide_crop_order(level))}
+    available = (seed for seed, count in stock.items()
+                 if seed.crop_id in order and count > reserve and is_field_seed(seed))
+    slots = max(0, min(free_slots, GUIDE_SEED_SLOTS - len(queued)))
+    seeds = sorted(available, key=lambda seed: (order[seed.crop_id], -seed.star, seed.id))
+    return [(seed, stock[seed] - reserve) for seed in seeds[:slots]]
 
 
 def seed_hours(seed):
@@ -238,6 +259,24 @@ def seed_icons():
 
 
 class HomeFarm(HomeStrip, HomeSeedShop):
+    def farm_enable_seed_option(self, label, on, page):
+        """
+        Turn a seed option on. Its label is a template of each server (the label's button is the switch, the JP
+        label is longer and moves the farm switch right), the on state another one.
+        """
+        if not self.ui_page_appear(page) or not self.appear(label):
+            logger.warning(f'Seed option {label} not found')
+            return
+        if self.appear(on):
+            return
+        logger.info(f'Turn on seed option {label}')
+        self.device.click(label)
+        for _ in self.loop(timeout=3):
+            if self.ui_page_appear(page) and self.appear(on):
+                break
+        else:
+            logger.warning(f'Seed option {label} could not be verified')
+
     def farm_collect(self):
         """
         Collect the harvest chest of the farm if it has something.
@@ -490,7 +529,7 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             return 0
         return max(level.plots - self.hub_chips.get('plots', 0), 0)
 
-    def farm_buy_seeds(self, stock, queued, plots, hours, demand, free):
+    def farm_buy_seeds(self, stock, queued, plots, hours, demand, free, record=None):
         """
         Buy at 栗栗花小铺 the seeds the plan would plant beyond the stock, within the daily cap and the coin reserve.
 
@@ -503,23 +542,71 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             out: page_home_seed if nothing is to buy, else page_main in the open world
         """
         conf = self.config.HomeFarm
-        record = self.config.HomeSeedSpend
-        record.update()
-        spent = record.Value
-        coins = self.config.HomeCoin.Value
+        dashboard = self.config.HomeSeedSpend
+        unavailable = set()
+        needs_reconcile = False
+        if record is None and ConfigFile(self.config, 'seed_shop').exists():
+            record = self.seed_shop_snapshot()
+            if record is None:
+                return False
+        if record is not None:
+            spent = record.budget_used
+            held_cost = record.held_cost
+            unavailable.update(record.exhausted)
+            unavailable.update(order.goods for order in record.holds if order.held_on == record.day)
+            needs_reconcile = record.pending is not None or any(order.held_on != record.day for order in record.holds)
+        else:
+            spent = dashboard.Value
+            held_cost = 0
+        coins = self.config.HomeCoin.Value - held_cost
         level = known_player_level(self.config)
-        shop = stock_with_shop(stock, conf.SeedReserve, level=level)
+        shop = stock_with_shop(stock, conf.SeedReserve, level=level, unavailable=unavailable)
         plan = plan_seeds(shop, queued, plots, hours, demand, conf.SeedReserve, free, filler=conf.Filler)
         wanted = seeds_wanted(plan, stock, conf.SeedReserve)
-        purchases = plan_seed_purchase(wanted, coins, spent, conf.CoinReserve, conf.DailySpend, level=level)
+        cap = self.seed_shop_cap(level)
+        purchases = plan_seed_purchase(wanted, coins, spent, conf.CoinReserve, cap, level=level)
         logger.attr('SeedPurchases',
-                    f'{[(g.cn, n) for g, n in purchases]}, spent {spent} of {conf.DailySpend} today (lv {level})')
-        if not purchases:
+                    f'{[(g.cn, n) for g, n in purchases]}, spent {spent} of {cap} today (lv {level})')
+        if not purchases and not needs_reconcile:
             return False
-        cost = self.seed_shop_trip(purchases, conf.CoinReserve)
-        if cost:
-            record.set(spent + cost)
-        return True
+        if record is not None:
+            return self.seed_shop_trip(purchases, conf.CoinReserve, expected_record=record) is not None
+        return self.seed_shop_trip(purchases, conf.CoinReserve) is not None
+
+    def farm_restock_daily(self, level):
+        """Buy unlocked daily seed packs even when the queue is full. Planting uses its own allowlist."""
+        conf = self.config.HomeFarm
+        if not conf.BuySeeds:
+            return
+        record = self.seed_shop_snapshot()
+        if record is None:
+            return
+        order = guide_crop_order(level)
+        wanted = [(goods, shop_seed(goods)) for goods in seed_packs(level).values()]
+        wanted = [(goods, seed) for goods, seed in wanted if seed is not None]
+        priority = {crop: index for index, crop in enumerate(order)}
+        wanted.sort(key=lambda pair: priority.get(pair[1].crop_id, len(order)))
+        # Older versions could mark the whole day after an unconfirmed click. Use verified pack limits.
+        held_today = {order.goods for order in record.holds if order.held_on == record.day}
+        purchases = [(goods, goods.limit) for goods, _ in wanted
+                     if goods.id not in record.exhausted and goods.id not in held_today]
+        needs_reconcile = record.pending is not None or any(order.held_on != record.day for order in record.holds)
+        if not purchases and not needs_reconcile:
+            if wanted and not held_today and conf.SeedShopDay != record.day:
+                conf.SeedShopDay = record.day
+            return
+        cap = self.seed_shop_cap(level)
+        budget = cap - record.spent
+        available = min(cap - record.budget_used,
+                        self.config.HomeCoin.Value - conf.CoinReserve - record.held_cost)
+        if not needs_reconcile and not any(goods.cost[2] <= available for goods, _ in purchases):
+            return
+        _, complete = self.seed_shop_trip(purchases, conf.CoinReserve, budget=budget)
+        if complete and purchases:
+            final_record = self.seed_shop_record()
+            if (final_record is not None and final_record.day == record.day
+                    and all(goods.id in final_record.exhausted for goods, _ in wanted)):
+                conf.SeedShopDay = record.day
 
     def farm_plant(self):
         """
@@ -535,29 +622,50 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         """
         logger.hr('Farm plant', level=2)
         conf = self.config.HomeFarm
+        guide = home_coin_guide(self.config)
+        level = known_player_level(self.config, default=0) if guide or conf.BuyDailyPacks else 0
+        if guide or conf.BuyDailyPacks:
+            self.farm_restock_daily(level)
+        # The warehouse retains its last frame. Read the receipts before entering and capturing stock.
+        record = self.seed_shop_snapshot() if not guide and conf.BuySeeds else None
         self.seed_warehouse_enter()
         # a quantity card left open by an interrupted run covers the first slot
         if self.get_seed_card() is not None:
             logger.info('A quantity card is open, close it')
             self.seed_card_close()
+        if guide:
+            self.farm_enable_seed_option(HIGH_STAR_SEED, HIGH_STAR_SEED_ON, page_home_seed)
         queued, free = self.seed_queue()
-        if not free:
+        if not free or (guide and len(queued) >= GUIDE_SEED_SLOTS):
             logger.info('Seed queue is full')
             return 0
         stock = self.seed_stocks()
-        plots = self.farm_plots()
-        hours = self.config.Home.RunInterval
-        demand = farm_demand(self.config)
-        if conf.BuySeeds and self.farm_buy_seeds(stock, queued, plots, hours, demand, free):
-            # back from the homestead with the seeds
-            self.seed_warehouse_enter()
-            queued, free = self.seed_queue()
-            stock = self.seed_stocks()
-        plan = plan_seeds(stock, queued, plots, hours, demand, conf.SeedReserve, free, filler=conf.Filler)
+        if guide:
+            if OCR_SEED_LAST.ocr_single_line(self.device.image):
+                for _ in range(10):
+                    if not self.strip_drag(SEED_STRIP):
+                        break
+                    for seed, count in self.seed_stocks().items():
+                        stock[seed] = max(stock.get(seed, 0), count)
+                self.strip_rewind(SEED_STRIP)
+            plan = plan_guide_seeds(stock, queued, free, level, conf.SeedReserve)
+        else:
+            plots = self.farm_plots()
+            hours = self.config.Home.RunInterval
+            demand = farm_demand(self.config)
+            if record is not None and self.farm_buy_seeds(stock, queued, plots, hours, demand, free, record=record):
+                self.seed_warehouse_enter()
+                queued, free = self.seed_queue()
+                stock = self.seed_stocks()
+            plan = plan_seeds(stock, queued, plots, hours, demand, conf.SeedReserve, free, filler=conf.Filler)
         logger.attr('SeedPlan', [(seed.cn + '★' * seed.star, amount) for seed, amount in plan])
         deposited = 0
         for seed, amount in plan:
-            stack = self.seed_stack(seed)
+            if guide:
+                occupied, free_now = self.seed_queue()
+                if not free_now or len(occupied) >= GUIDE_SEED_SLOTS:
+                    break
+            stack = self.find_seed(seed) if guide else self.seed_stack(seed)
             if stack is None or not self.seed_card_open(seed, stack):
                 continue
             deposited += self.seed_type_quantity(seed, amount)
@@ -574,5 +682,7 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         # finish a quantity card left open by an interrupted run first
         if not (self.ui_get_current_page() == page_home_seed and self.appear(SEED_DEPOSIT)):
             self.ui_goto(page_home_farm)
+            if home_coin_guide(self.config):
+                self.farm_enable_seed_option(AUTO_SEED, AUTO_SEED_ON, page_home_farm)
             self.farm_collect()
         return self.farm_plant()

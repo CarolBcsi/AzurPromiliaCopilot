@@ -22,6 +22,10 @@ SDK_AGREEMENT_SCROLL_END = (640, 220)
 TITLE_START_WORDS = ('开始旅程', '旅を始める')
 SDK_FORBIDDEN_WORDS = ('秘虹晶', '购买', '支付', '充值', '金额', '抽取', '放生', '解散', '注销')
 SDK_REALNAME_WORDS = ('实名认证', '身份证号', '真实姓名')
+# The 飞信订约 (monthly card) 附加服务 letter shown once to subscribers after login: no close text or button,
+# a tap outside the letter closes it. Reported 12-21: the run read it every 3 s and tapped nothing.
+SUBSCRIPTION_LETTER_WORDS = ('订约', '伝書契約')
+SUBSCRIPTION_LETTER_CLOSE = ClickButton((1170, 640, 1250, 690), name='SUBSCRIPTION_LETTER_CLOSE')
 SDK_MANUAL_INPUT_WORDS = ('请输入手机号', '请输入密码', '请输入账号', '获取验证码', '扫码登录')
 SDK_SAVED_ACCOUNT_MARKERS = (
     '欢迎回来', '切换账号', '其他账号', '其他方式', '上次登录', '已登录', '授权登录', '一键登录', '快速游戏',
@@ -176,7 +180,14 @@ class Login(UI):
                     self.device.click(r.button)
                     return True
 
-        # 4. Title-screen `开始旅程` text fallback (when fade animation or CloudWeb stream compression
+        # 4. 飞信订约 附加服务 letter (monthly card bonus): tap the blank corner outside the letter
+        if '附加服务' in joined or '付加サービス' in joined:
+            if any(word in joined for word in SUBSCRIPTION_LETTER_WORDS):
+                logger.info('Closing the 飞信订约 附加服务 letter')
+                self.device.click(SUBSCRIPTION_LETTER_CLOSE)
+                return True
+
+        # 5. Title-screen `开始旅程` text fallback (when fade animation or CloudWeb stream compression
         # causes `LOGIN_START` template matching to miss on the first frame)
         for _r, txt in zip(rows, texts):
             if txt in TITLE_START_WORDS or (any(w in txt for w in TITLE_START_WORDS) and len(txt) <= 8):

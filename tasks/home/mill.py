@@ -29,6 +29,7 @@ from alasio.logger import logger
 
 from module.ocr.keyword import normalize
 from tasks.base.page import page_home_building, page_home_cook, page_home_produce
+from tasks.home.base import GUIDE_GOLD_LEVEL, home_coin_guide, known_player_level
 from tasks.home.building import HomeBuildingList
 from tasks.home.feed import PRODUCTION_SATIETY_BUFFER, HomeFeed
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeProduct, HomeSeed, HomeSellPrice
@@ -40,6 +41,9 @@ MILL_ID = 2014
 MILL_BATCH = 100
 # Items harvested on the farm
 CROPS = frozenset(seed.harvest[0] for seed in HomeSeed.all() if seed.harvest)
+# Red tomato and pai-pai are the bottlenecks. Their plain-quality flour also goes into gold dishes.
+GUIDE_FLOUR_ORDER = (1400401, 1400601, 1400201, 1400101, 1400301, 1400501)
+GUIDE_PLAIN_FLOURS = frozenset(GUIDE_FLOUR_ORDER[:2])
 
 
 @dataclass(frozen=True)
@@ -134,7 +138,7 @@ class MillCard:
         return prices.get(self.flour, 0) - self.need * prices.get(self.crop, 0)
 
 
-def mill_plan(cards, rows, target, keep, blocked=(), satiety=None, filler=True, batch=MILL_BATCH):
+def mill_plan(cards, rows, target, keep, blocked=(), satiety=None, filler=True, batch=MILL_BATCH, guide=False):
     """
     Args:
         cards (list[MillCard]):
@@ -174,7 +178,12 @@ def mill_plan(cards, rows, target, keep, blocked=(), satiety=None, filler=True, 
         return wanted - card.stock
 
     # 1. the flours under their target, the furthest below first
-    for card in sorted((c for c in spare if short(c) > 0), key=lambda c: -short(c)):
+    wanted = [card for card in spare if short(card) > 0]
+    if guide:
+        wanted.sort(key=lambda card: (-card.quality, GUIDE_FLOUR_ORDER.index(card.recipe.outputs[0])))
+    else:
+        wanted.sort(key=lambda card: -short(card))
+    for card in wanted:
         take(card, short(card))
     # 2. the crops left over, the best gain first
     if filler:
@@ -229,7 +238,7 @@ def mill_queue_seconds(finish, after, plan):
     return int(first + rate * sum(n for _, n in plan[1:]))
 
 
-def card_quality(name):
+def card_quality(name, default=1):
     """
     Args:
         name (str): The name on the card, the quality in front: "普通玉米粉", "上質なコーンミール"
@@ -241,7 +250,7 @@ def card_quality(name):
     for index, quality in enumerate(DISH_QUALITIES):
         if text.startswith(normalize(quality)):
             return index % 5 + 1
-    return 1
+    return default
 
 
 def other_needs(config, source='mill'):
@@ -315,7 +324,7 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         self.panel_collect()
         return True
 
-    def mill_card(self, recipe):
+    def mill_card(self, recipe, guide=False):
         """
         Returns:
             MillCard | None: The card of a recipe at the quality the game picks (优先低品质食材: the lowest owned),
@@ -326,11 +335,15 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         """
         if not self.panel_select(recipe.cn, grid=False):
             return None
+        if guide and not self.panel_quality_preference(high=True):
+            return None
         card = self.panel_card([recipe.need])
         if card is None or self.panel_is_locked():
             return None
         stock, materials = card
-        quality = card_quality(OCR_PANEL_NAME.ocr_single_line(self.device.image))
+        quality = card_quality(OCR_PANEL_NAME.ocr_single_line(self.device.image), default=0 if guide else 1)
+        if guide and (quality <= 0 or (quality == 1 and recipe.outputs[0] not in GUIDE_PLAIN_FLOURS)):
+            return None
         owned, need = materials[0]
         out = MillCard(recipe=recipe, quality=quality, stock=stock, owned=owned, need=need)
         logger.attr('MillCard', f'Q{quality} {recipe.cn} stock {stock}, crops {owned}/{need}')
@@ -361,10 +374,22 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
             # back when the queue is done to fill it again
             self.mill_more = True
             return finish
-        cards = [c for c in (self.mill_card(r) for r in mill_recipes()) if c is not None]
-        cook = self.mill_cook_need()
-        target = {c.flour: max(conf.TargetStock, cook.get(c.recipe.outputs[0], 0)) for c in cards}
-        keep = {c.crop: conf.CropReserve + cook.get(c.recipe.inputs[0], 0) for c in cards}
+        guide = home_coin_guide(self.config)
+        recipes = mill_recipes()
+        if guide:
+            if known_player_level(self.config, default=0) < GUIDE_GOLD_LEVEL:
+                needs_save(self.config, 'mill', {})
+                return finish
+            recipes = [recipe for recipe in recipes if recipe.outputs[0] in GUIDE_FLOUR_ORDER]
+        cards = [self.mill_card(recipe, guide=True) if guide else self.mill_card(recipe) for recipe in recipes]
+        cards = [card for card in cards if card is not None]
+        if guide:
+            target = {c.flour: c.stock + c.owned // c.need for c in cards}
+            keep = {c.crop: conf.CropReserve for c in cards}
+        else:
+            cook = self.mill_cook_need()
+            target = {c.flour: max(conf.TargetStock, cook.get(c.recipe.outputs[0], 0)) for c in cards}
+            keep = {c.crop: conf.CropReserve + cook.get(c.recipe.inputs[0], 0) for c in cards}
         # a material of the other buildings (尘石 of 盐) also keeps what production keeps of it
         reserved = needs_load(self.config, 'reserve')
         produce = self.config.cross_get('HomeProduce', 'HomeProduce', 'MaterialReserve', default=100)
@@ -379,25 +404,35 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
             total = int(self.config.cross_get('Dashboard', 'HomeSatiety', 'Total', default=0) or 0)
         # the table keeps what the kibo eat until the next feed; the production buffer of the feed target is for
         # the buildings, the mill among them
-        satiety = max(current - max(self.feed_target() - PRODUCTION_SATIETY_BUFFER, 0), 0) if total else None
+        buffer = 0 if guide else PRODUCTION_SATIETY_BUFFER
+        satiety = max(current - max(self.feed_target() - buffer, 0), 0) if total else None
+        if guide and satiety is None:
+            satiety = 0
         logger.attr('MillSatiety', satiety)
-        plan = mill_plan(cards, rows, target, keep, blocked=blocked, satiety=satiety, filler=conf.Filler)
+        plan = mill_plan(cards, rows, target, keep, blocked=blocked, satiety=satiety,
+                         filler=conf.Filler and not guide, guide=guide)
         # the targets left once these rows are done; crops short of a target go to the farm
-        rest = mill_plan(cards, 99, target, keep, blocked=blocked, satiety=satiety, filler=False)
+        rest = mill_plan(cards, 99, target, keep, blocked=blocked, satiety=satiety, filler=False, guide=guide)
         planned = {}
         for card, n in plan:
             planned[card] = planned.get(card, 0) + n
         for card in cards:
             self.mill_more |= sum(n for c, n in rest if c is card) > planned.get(card, 0)
-        needs_save(self.config, 'mill', mill_crop_short(cards, target, keep, blocked))
+        needs_save(self.config, 'mill', {} if guide else mill_crop_short(cards, target, keep, blocked))
         logger.attr('MillPlan', [(f'Q{c.quality} {c.recipe.cn}', n) for c, n in plan])
         for card, n in plan:
-            if not self.panel_select(card.recipe.cn, grid=False):
+            if guide:
+                live = self.mill_card(card.recipe, guide=True)
+                if live is None or live.quality != card.quality or live.owned - live.need * n < keep[live.crop]:
+                    logger.info(f'Mill stock or quality changed: {card.recipe.cn}')
+                    continue
+            elif not self.panel_select(card.recipe.cn, grid=False):
                 break
             if not self.panel_quantity_min() or not self.panel_set_quantity(n):
                 break
             logger.info(f'Grind {n} Q{card.quality} {card.recipe.cn}')
-            if not self.panel_start():
+            started = self.panel_start(retry=False) if guide else self.panel_start()
+            if not started:
                 break
             self.mill_started.append((card, n))
         self.device.screenshot()

@@ -28,6 +28,7 @@ from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_labour
+from tasks.home.base import home_coin_guide
 from tasks.home.building import HomeBuildingList
 from tasks.home.keywords import HomeBuilding, HomeLaborType
 
@@ -70,6 +71,7 @@ class LabourTagOcr(Ocr):
 
 # 耕作小屋, a tab of its own beside the building list
 FARM_HOUSE = 2017
+GUIDE_STAFFED_QUEUES = frozenset({3023, 2024})  # 孵化桩, 锻造铺
 # Stations that produce without a kibo (products.isNeedPet false) and gain nothing worth a place of the pool from one
 # (工作台, 磨坊): not counted in the demand. A kibo only shortens the time (home_labor_efficiency.TimeReduct); the mill
 # is not limited by time (a full queue of 4 x 100 flours is done in 7-20 min, HomeMill comes back hours later, crops and
@@ -82,7 +84,7 @@ def tile_center(row, column):
     return TILE_X0 + TILE_DX * column, TILE_Y0 + TILE_DY * row
 
 
-def labour_demand(buildings):
+def labour_demand(buildings, guide=False):
     """
     Args:
         buildings (iterable[HomeBuilding]): Building instances of the homestead (multi-copy buildings counted per copy)
@@ -94,6 +96,8 @@ def labour_demand(buildings):
     demand = Counter()
     for building in [HomeBuilding.find(FARM_HOUSE)] + [b for b in buildings if b.id != FARM_HOUSE]:
         if building.id in SKIP_LABOUR_BUILDINGS:
+            continue
+        if guide and building.queues == 4 and building.id not in GUIDE_STAFFED_QUEUES:
             continue
         # a production building one kibo of its first work type, a gathering one of its type, the farm one per job
         for labor, places in building.labor_places:
@@ -458,7 +462,8 @@ class HomeLabour(HomeBuildingList):
         """
         logger.hr('Home labour', level=1)
         buildings = self.building_inventory()
-        demand = labour_demand(buildings)
+        guide = home_coin_guide(self.config)
+        demand = labour_demand(buildings, guide=guide)
         logger.attr('LabourDemand', {HomeLaborType.find(t).cn: n for t, n in demand.items()})
         self.ui_ensure(page_home_labour)
         self.wait_until_stable(ClickButton(LABOUR_GRID, name='LABOUR_GRID'))
@@ -479,7 +484,8 @@ class HomeLabour(HomeBuildingList):
                 break
             counts = self.labour_counts()
             logger.attr('LabourCounts', {HomeLaborType.find(t).cn: n for t, n in counts.items()})
-            labor = labour_next({t: n for t, n in demand.items() if t not in tried}, counts)
+            labor = labour_next({t: n for t, n in demand.items()
+                                 if t not in tried and (not guide or counts.get(t, 0) < n)}, counts)
             if labor is None:
                 break
             if self.labour_add(labor):

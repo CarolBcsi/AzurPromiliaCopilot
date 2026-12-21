@@ -31,6 +31,14 @@ TECH_CHECK = Asset(
             lang='jp', area=(101, 610, 217, 632), color=(171, 181, 169)
             # source='~jp_tech_landing.webp'
         ),
+        Template(
+            frame=2, area=(838, 326, 872, 348), color=(207, 202, 199)
+            # source='~cn_xinde0.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(839, 327, 872, 346), color=(194, 191, 188)
+            # source='~jp_tech_landing2.webp'
+        ),
     )
 )
 # 家园心得: X

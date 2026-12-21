@@ -757,6 +757,11 @@ class AbyssUI(Combat):
     def ui_additional(self):
         if self.handle_abyss_resume():
             return True
+        # 挑战再开 loads straight into the room saved, page_abyss never shows on the way: the room is fought to its end
+        # here, then the way to page_abyss goes on from the stage list (12-21: production stuck on it every 9 min)
+        if self.abyss_resumed and self.is_combat_executing():
+            self.abyss_resume_fight()
+            return True
         return super().ui_additional()
 
     def combat_leftover(self, skip_first_screenshot=True):

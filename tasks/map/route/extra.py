@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Optional
 
 from tasks.map.keywords import MapPlane, MapRegion
+from tasks.map.route.record import WILD_EGG_CYCLE
 from tasks.map.route.target import RouteTarget
 
 EXTRA_PATH = Path(__file__).resolve().parents[3] / 'assets' / 'map' / 'explore_extra.json'
@@ -34,11 +35,11 @@ def load_explore_extra(path: Path = EXTRA_PATH) -> dict:
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
-def reborn_egg_targets(plane) -> list[RouteTarget]:
+def reborn_egg_targets(plane, guide=False) -> list[RouteTarget]:
     """
     Respawning wild Kibo Egg spawn nests on `plane` from `world_reborn_pos.json`
     (Group 1501: 51 spots on 新芽山谷, 20 active per 3-day cycle; Group 1502: 47 spots on 弗利斯城邦, 30 active).
-    Uses `reborn='1|252000'` (70 h cooldown matching world_spawner 550001) so picked spots rest cleanly.
+    Guide runs use the shared three-day server reset for these nests. The normal route uses the spawner's 70 h rule.
     """
     pid = _pid(plane)
     rows = load_explore_extra().get('reborn_eggs', {}).get(str(pid), ())
@@ -52,7 +53,7 @@ def reborn_egg_targets(plane) -> list[RouteTarget]:
             plane=pid,
             height=float(y),
             region=int(gid),
-            reborn='1|252000',
+            reborn=WILD_EGG_CYCLE if guide else '1|252000',
         ))
     return out
 

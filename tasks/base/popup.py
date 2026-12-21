@@ -41,7 +41,10 @@ STORY_SUMMARY_SKIP = '跳过剧情'
 OCR_CLICK_BLANK = Ocr((540, 650, 740, 712), name='OCR_CLICK_BLANK')
 CLICK_BLANK_CONTINUE = ClickButton((560, 660, 720, 700), name='CLICK_BLANK_CONTINUE')
 # JP: 任意の場所をタップして閉じる (the abyss relic overlay), …して続ける
-CLICK_BLANK_TOKENS = ('点击空白处继续', '点击空白处关闭', 'タップして閉', 'タップして続')
+# CN 点击任意处关闭: the abyss 星沙颂痕 buff card when 深渊 opens (12-21: production stuck on it every 7 min)
+CLICK_BLANK_TOKENS = (
+    '点击空白处继续', '点击空白处关闭', '点击任意处关闭', '点击任意处继续', 'タップして閉', 'タップして続',
+)
 # Wild Kibo Egg obtained full-screen starburst splash (live-calibrated 2026-12-06: '获得!' + '稀有的恩赞奇波蛋',
 # no '点击空白处继续' text, dismissed by tapping blank area)
 OCR_EGG_OBTAINED_TITLE = Ocr((570, 110, 720, 180), name='OCR_EGG_OBTAINED_TITLE')

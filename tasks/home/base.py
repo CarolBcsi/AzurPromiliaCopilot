@@ -29,6 +29,8 @@ HUB_CHIPS_JP = {'未派遣': 'workers', '未開墾': 'plots', '未開拓': 'plot
 LABOUR_FILTER_CLOSE = ClickButton((1222, 105, 1255, 138), name='LABOUR_FILTER_CLOSE')
 # Level badge on top of the 收获物品 receipt
 OCR_HOME_LEVEL = Digit((610, 72, 670, 118), name='OCR_HOME_LEVEL')
+# 星识等级 required by the guide before using crops for the two gold recipes.
+GUIDE_GOLD_LEVEL = 40
 
 
 def home_arg(config, group, arg, default):
@@ -41,8 +43,8 @@ def home_arg(config, group, arg, default):
         arg (str): e.g. 'TargetSatiety'
         default: If the arg can not be read
     """
-    if config.task == 'Home':
-        return getattr(getattr(config, group), arg)
+    if getattr(config, 'task', None) == 'Home':
+        return getattr(getattr(config, group, None), arg, default)
     return config.cross_get('Home', group, arg, default=default)
 
 
@@ -52,6 +54,10 @@ def home_hours(config):
         int: Hours between two runs of the Home task (Home.RunInterval)
     """
     return home_arg(config, 'Home', 'RunInterval', 4)
+
+
+def home_coin_guide(config):
+    return home_arg(config, 'Home', 'CoinGuide', False)
 
 
 def known_player_level(config, default=999):

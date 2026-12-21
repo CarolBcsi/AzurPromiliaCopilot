@@ -23,6 +23,7 @@ from alasio.logger import logger
 from tasks.gather.interact import SPAWNER_ITEMS, GatherInteract, name_match, toast_amount
 from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.gather.needs import load_needs
+from tasks.home.base import home_coin_guide
 from tasks.map.keywords import MapMarkerType, MapPlane
 from tasks.map.route.extra import reborn_egg_targets, snap_egg_height
 from tasks.map.route.planner import plan_route
@@ -33,6 +34,8 @@ from tasks.map.world.world import World
 
 # Maps with nodes, minimap images and walk grids
 GATHER_PLANES = (100000, 101000)
+GUIDE_PAI_PAI = 4011  # GatherItem for 普通派派
+FRIS_PLANE = 101000
 # English names of the 采集物 tabs, the client has no English texts
 CATEGORY_EN = {1: 'Berries', 2: 'Herbs', 3: 'Flowers', 4: 'Ingredients', 5: 'Building materials'}
 # Options of Gather.Targets besides the tabs and items: wild kibo eggs, what the orders need
@@ -156,7 +159,7 @@ class Gather(World, GatherInteract):
         logger.attr('GatherEggMarkers', len(eggs))
         return eggs
 
-    def gather_egg_targets(self, plane, include_reborn=True, scan_bigmap=True):
+    def gather_egg_targets(self, plane, include_reborn=True, scan_bigmap=True, guide=False):
         """
         Wild Kibo Eggs on `plane`, combining authoritative sources:
         1. Static permanent `kibo_egg` placements from `objects.json` (11 across both open-world planes)
@@ -183,7 +186,7 @@ class Gather(World, GatherInteract):
                     ))
                     known.append(tuple(position))
         if include_reborn:
-            for egg in reborn_egg_targets(plane):
+            for egg in reborn_egg_targets(plane, guide=guide):
                 if all(math.dist(egg.position, p) > EGG_DYNAMIC_MERGE for p in known):
                     targets.append(egg)
                     known.append(egg.position)
@@ -253,13 +256,20 @@ class Gather(World, GatherInteract):
         deadline = now + self.config.Gather.TimeLimit * 60
         planes = [MapPlane.find(name).id for name in self.config.Gather.Planes]
         planes = [plane for plane in planes if plane in GATHER_PLANES]
-        # Eggs first, within their own limit: few, far apart, back after 70 h
+        guide = home_coin_guide(self.config)
+        pai_pai = GatherItem.find_or_none(GUIDE_PAI_PAI)
+        if guide and FRIS_PLANE in planes and pai_pai in chosen.items:
+            self.gather_targets(FRIS_PLANE, select_targets(FRIS_PLANE, items=[pai_pai]), record, deadline,
+                                label=pai_pai.cn)
+            chosen.items.remove(pai_pai)
+        # Give egg collection its own budget after the guide's priority gathering, within the task limit.
         eggs = 0
         if chosen.eggs:
-            egg_deadline = min(deadline, now + self.config.Gather.EggTimeLimit * 60)
+            egg_start = time.time() if guide else now
+            egg_deadline = min(deadline, egg_start + self.config.Gather.EggTimeLimit * 60)
             for plane in planes:
                 # Known planes already have all 98 3D reborn nests; skip multi-minute bigmap scan there
-                egg_targets = self.gather_egg_targets(plane, scan_bigmap=not reborn_egg_targets(plane))
+                egg_targets = self.gather_egg_targets(plane, scan_bigmap=not reborn_egg_targets(plane), guide=guide)
                 run = self.gather_targets(plane, egg_targets, record, egg_deadline, label='eggs')
                 eggs += run.done if run is not None else 0
         if needs:

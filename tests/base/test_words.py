@@ -17,3 +17,12 @@ def test_has_word_either_language():
 def test_word_pattern():
     import re
     assert re.search(word_pattern('购买'), '商品を購入する')
+
+
+def test_toast_words_of_home():
+    # hatch collection refused (#58): 奇波小屋已满或已上锁，无法领取
+    jp = 'キボ小屋が満員、またはロックされているため受け取れません。'
+    assert has_word(jp, '无法领取') and has_word(jp, '已满') and has_word(jp, '上锁')
+    assert has_word('奇波小屋已满或已上锁，无法领取', '无法领取')
+    # the particle cap dialog of a collect (#54), 微粒子 holds 微粒 and 上限 is the same in JP
+    assert has_any_word('一部の元素の微粒子の貯蔵上限に達しています。', '微粒', '上限')

@@ -3,6 +3,9 @@ Home:
     RunInterval:
       value: 4
       range: 1~24
+    CoinGuide: false
+    SellBoosted: false
+    SellSurplus: false
 
 HomeCollect:
   args:
@@ -24,6 +27,11 @@ HomeFarm:
     DailySpend:
       value: 2000
       range: 0~100000
+    BuyDailyPacks: false
+    SeedShopDay:
+      dt: input
+      hide: true
+      value: ""
 
 HomeBuild:
   args:
@@ -83,6 +91,16 @@ HomeLabour:
 HomeRanch:
   args:
     Enable: true
+    # Which kibo on the ranch may make way for a wanted one; auto: mine_only, empty_only in the coin guide
+    Replace:
+      value: auto
+      option: [ auto, empty_only, mine_only, any ]
+    # One-shot: the next run keeps the kibo on the ranch now (written into Protected), then turns itself off
+    KeepCurrent: false
+    # The kibo never taken off, one species a line, `name x2` for two of it
+    Protected:
+      dt: textarea
+      value: ''
 
 HomeTech:
   args:

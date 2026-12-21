@@ -36,6 +36,10 @@ LEVEL_CURRENT = Asset(
             area=(596, 590, 685, 608), color=(66, 78, 73)
             # source='~154632_diff_page3.webp'
         ),
+        Template(
+            lang='jp', area=(572, 590, 707, 609), color=(65, 73, 61)
+            # source='~jp_level_page2.webp'
+        ),
     )
 )
 # 启用该难度, the level selected is not the current one
@@ -46,6 +50,10 @@ LEVEL_ENABLE = Asset(
         Template(
             area=(588, 628, 692, 652), color=(197, 169, 87)
             # source='~153639_diff_I.webp'
+        ),
+        Template(
+            lang='jp', area=(545, 629, 735, 652), color=(194, 166, 85)
+            # source='~jp_level_page1.webp'
         ),
     )
 )
@@ -69,6 +77,10 @@ LEVEL_PAGE_1 = Asset(
             area=(596, 200, 688, 223), color=(125, 161, 188)
             # source='~153639_diff_I.webp'
         ),
+        Template(
+            lang='jp', area=(582, 197, 698, 223), color=(116, 152, 179)
+            # source='~jp_level_page1.webp'
+        ),
     )
 )
 # The level page with II 启之星泉 selected
@@ -80,6 +92,10 @@ LEVEL_PAGE_2 = Asset(
             area=(596, 200, 688, 223), color=(121, 164, 199)
             # source='~153734_fris_diff.webp'
         ),
+        Template(
+            lang='jp', area=(582, 197, 698, 223), color=(117, 161, 194)
+            # source='~jp_level_page2.webp'
+        ),
     )
 )
 # The level page with III 跃之星涌 selected
@@ -90,6 +106,10 @@ LEVEL_PAGE_3 = Asset(
         Template(
             area=(596, 200, 688, 223), color=(119, 156, 189)
             # source='~154632_diff_page3.webp'
+        ),
+        Template(
+            lang='jp', area=(582, 197, 698, 223), color=(123, 159, 186)
+            # source='~jp_level_page3.webp'
         ),
     )
 )
@@ -104,6 +124,10 @@ MAP_LEVEL_1 = Asset(
             area=(60, 128, 166, 150), color=(89, 128, 124)
             # source='~154710_reverted_I.webp'
         ),
+        Template(
+            lang='jp', area=(60, 128, 184, 151), color=(77, 121, 128)
+            # source='~jp_bigmap_level1.webp'
+        ),
     )
 )
 # 地图等级 II 启之星泉 on the button at the top left of the big map
@@ -116,6 +140,10 @@ MAP_LEVEL_2 = Asset(
         Template(
             area=(60, 128, 166, 150), color=(98, 132, 132)
             # source='~153721_fris_map.webp'
+        ),
+        Template(
+            lang='jp', area=(60, 128, 184, 151), color=(99, 134, 131)
+            # source='~jp_bigmap_level2.webp'
         ),
     )
 )
@@ -130,16 +158,25 @@ MAP_LEVEL_3 = Asset(
             area=(60, 128, 166, 150), color=(101, 137, 134)
             # source='~154618_bigmap_after2.webp'
         ),
+        Template(
+            lang='jp', area=(60, 128, 184, 151), color=(107, 142, 138)
+            # source='~jp_bigmap_level3.webp'
+        ),
     )
 )
 # N秒后自动退出 at the top of a trial won, its goals done
 TRIAL_AUTO_EXIT = Asset(
     path=_path_, name='TRIAL_AUTO_EXIT',
+    search=(500, 20, 800, 58),
     match=Template.match_template_luma,
     template=lambda: (
         Template(
             area=(611, 31, 698, 46), color=(160, 166, 179)
             # source='~154415_walk.webp'
+        ),
+        Template(
+            lang='jp', area=(556, 30, 738, 47), color=(147, 139, 105)
+            # source='~jp_trial_won.webp'
         ),
     )
 )

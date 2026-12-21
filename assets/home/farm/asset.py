@@ -6,6 +6,35 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/home/farm'
 
+# Farm page: the label 自动领取收获物中的种子; the button is the 开启 half of its switch
+AUTO_SEED = Asset(
+    path=_path_, name='AUTO_SEED',
+    button=(427, 583, 478, 602),
+    template=lambda: (
+        Template(
+            area=(179, 584, 330, 603), color=(72, 71, 69)
+            # source='~cn_farm_auto.webp'
+        ),
+        Template(
+            lang='jp', area=(182, 585, 366, 601), color=(105, 95, 89)
+            # source='~jp_farm_auto.webp'
+        ),
+    )
+)
+# Farm page: the switch of 自动领取收获物中的种子 on (开启 highlighted)
+AUTO_SEED_ON = Asset(
+    path=_path_, name='AUTO_SEED_ON',
+    template=lambda: (
+        Template(
+            area=(336, 583, 440, 603), color=(187, 174, 156)
+            # source='~cn_farm_auto.webp'
+        ),
+        Template(
+            lang='jp', area=(376, 583, 480, 603), color=(202, 187, 164)
+            # source='~jp_farm_auto.webp'
+        ),
+    )
+)
 # Farm: the title 耕作小屋
 FARM_CHECK = Asset(
     path=_path_, name='FARM_CHECK',
@@ -45,6 +74,31 @@ FARM_GOTO_SEED = Asset(
         Template(
             area=(1138, 616, 1188, 661), color=(174, 210, 167)
             # source='~farm_ready.webp'
+        ),
+    )
+)
+# Seed warehouse: the label 优先播种高星种子; the button is its round tick box
+HIGH_STAR_SEED = Asset(
+    path=_path_, name='HIGH_STAR_SEED',
+    button=(1140, 510, 1172, 542),
+    template=lambda: (
+        Template(
+            area=(1015, 515, 1139, 535), color=(177, 161, 140)
+            # source='~cn_seed_star.webp'
+        ),
+        Template(
+            lang='jp', area=(918, 515, 1138, 535), color=(195, 174, 145)
+            # source='~jp_seed_star.webp'
+        ),
+    )
+)
+# Seed warehouse: the gold tick in the box of 优先播种高星种子 (both servers)
+HIGH_STAR_SEED_ON = Asset(
+    path=_path_, name='HIGH_STAR_SEED_ON',
+    template=lambda: (
+        Template(
+            area=(1146, 516, 1168, 538), color=(131, 122, 99)
+            # source='~jp_seed_star_on.webp'
         ),
     )
 )

@@ -12,6 +12,7 @@ from functools import cache
 from alasio.logger import logger
 
 from tasks.base.page import page_home_building, page_home_order, page_home_produce
+from tasks.home.base import home_coin_guide
 from tasks.home.building import HomeBuildingList
 from tasks.home.cards import (
     CARD_BENCH_ID, card_production_plan, card_tier_specs, compute_gather_short,
@@ -19,7 +20,7 @@ from tasks.home.cards import (
 )
 from tasks.home.keywords import HomeBuilding, HomeProduct
 from tasks.home.needs import needs_load
-from tasks.home.order import HomeOrder
+from tasks.home.order import HomeOrder, guide_costly_order
 from tasks.home.panel import PANEL_QUEUE, PANEL_RECIPES, PanelTabs, ProductionPanel
 from tasks.home.saddle import (
     SADDLE_TAB, SaddleRecord, WORKSHOP_ID, is_flying_saddle, load_owned_kibos,
@@ -30,6 +31,16 @@ from tasks.kibo.stock import CardStockRecord
 
 # Most of one product per run, whatever the orders and the stock allow
 PRODUCE_BATCH = 200
+# Preferred buildings first within each production step. The basic building can cover recipes it knows.
+GUIDE_SUPPLY_BUILDINGS = ((2020, 2004), (2021, 2007), (2023, 1000))
+GUIDE_SMELTING = (301002, 304005, 304003, 304006, 304001, 306002, 306001)
+GUIDE_LEATHER = (308002, 308001)
+# 彩窗装饰 is the chosen gold craft. 铁艺花园雕塑 and the marked low-value recipes are orders only.
+GUIDE_CRAFTS = (800017, 800028, 800027, 800024, 800022, 800016, 800015, 800012, 800007,
+                800021, 800018, 800011, 800013, 800026, 800029, 800001)
+GUIDE_STOCK_TARGETS = {301002: 300, 302001: 2000, 302002: 1000}
+GUIDE_RESERVE = 1000
+GUIDE_PLANK_RESERVE = 2000
 
 
 @cache
@@ -324,7 +335,7 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         tab = building.tabs.index(recipe.tab) if recipe.tab in building.tabs else None
         return self.panel_select(recipe.cn, tab=tab, tabs=len(building.tabs), grid=building.list_type != 2)
 
-    def produce_recipe(self, building, recipe, want, reserve, reserves=None, queued=0, busy=False):
+    def produce_recipe(self, building, recipe, want, reserve, reserves=None, queued=0, busy=False, guide=False):
         """
         Make what the stock of a product misses of `want` (counting `queued` already started this visit),
         from the materials in stock, keeping `reserve` of each raw material plus per-item `reserves`.
@@ -350,6 +361,9 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         if busy:
             return 0, stock, materials
         keys = material_keys(recipe, materials)
+        if guide and None in keys:
+            logger.warning(f'Guide material counters do not match {recipe.cn}')
+            return 0, stock, materials
         # keep `reserve` on raw items, plus any explicit per-item reservation (orders/forge/construct)
         keep = [
             (reserve if key is None or key[0] != 'common_item' or item_recipe(key) is None else 0)
@@ -357,7 +371,8 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             for key in keys
         ]
         can = min(max(owned - k, 0) // need for (owned, need), k in zip(materials, keep)) if materials else 0
-        make = min(want - (stock + queued), can, recipe.limit or PRODUCE_BATCH, PRODUCE_BATCH)
+        short = want - (stock + queued) if want is not None else PRODUCE_BATCH
+        make = min(short, can, recipe.limit or PRODUCE_BATCH, PRODUCE_BATCH)
         if make <= 0:
             logger.info(
                 f'Make no {recipe.cn}: want {want}, stock {stock}, queued {queued}, materials allow {max(can, 0)}'
@@ -369,9 +384,62 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         if not self.panel_set_quantity(make):
             return 0, stock, materials
         logger.info(f'Make {make} {recipe.cn} in {building.cn}')
-        if not self.panel_start():
-            return 0, stock, materials
+        started = self.panel_start(retry=False) if guide else self.panel_start()
+        if not started:
+            return None if guide else 0, stock, materials
         return make, stock, materials
+
+    def produce_guide_goods(self, layout, existing_reserves, busy_buildings, reserve):
+        """Use idle buildings for the guide's goods after orders and other configured needs."""
+        finish = []
+        recipe_groups = (GUIDE_SMELTING, GUIDE_LEATHER, (302001, 302002) + GUIDE_CRAFTS)
+        for buildings, recipe_ids in zip(GUIDE_SUPPLY_BUILDINGS, recipe_groups):
+            self.building_list_enter()
+            for ident in buildings:
+                if ident in busy_buildings or layout.known_absent(ident):
+                    continue
+                building = HomeBuilding.find(ident)
+                tile = self.building_find(building)
+                if tile is not None:
+                    break
+            else:
+                continue
+
+            self.produce_open_tile(tile)
+            recipes = [HomeProduct.find(r) for r in recipe_ids]
+            recipes = [r for r in recipes if building.production_group in r.group]
+            tab = building.tabs.index('1008') if '1008' in building.tabs else None
+            if not self.panel_idle_rows():
+                finish += self.panel_finish_times()
+                self.ui_goto(page_home_building)
+                continue
+            visible = self.panel_visible_recipes([r.cn for r in recipes], tab=tab, tabs=len(building.tabs),
+                                                 grid=building.list_type != 2)
+            friss_crafts = HomeProduct.find(800027).cn in visible
+            for recipe in recipes:
+                if not self.panel_idle_rows():
+                    break
+                if recipe.cn not in visible or (recipe.id in (800026, 800029) and not friss_crafts):
+                    continue
+                reserves = dict(existing_reserves)
+                item = resolve_item(recipe.output[:2])
+                if recipe.tab == '1008' and item.quality == 1:
+                    for table, ident, _ in recipe.materials:
+                        key = (table, ident)
+                        floor = GUIDE_PLANK_RESERVE if ident == 350000 else GUIDE_RESERVE
+                        reserves[key] = reserves.get(key, 0) + floor
+                if recipe.id == 302001:
+                    # Softwood is also the primary source of charcoal.
+                    wood = ('common_item', 300000)
+                    reserves[wood] = reserves.get(wood, 0) + GUIDE_STOCK_TARGETS[301002]
+                made, _, _ = self.produce_recipe(building, recipe, GUIDE_STOCK_TARGETS.get(recipe.id), reserve,
+                                                 reserves=reserves, guide=True)
+                if made is None:
+                    return finish + self.panel_finish_times()
+                self.produce_made += made
+            finish += self.panel_finish_times()
+            self.ui_goto(page_home_building)
+        return finish
 
     def produce_open_tile(self, tile):
         """
@@ -722,12 +790,15 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         record = OrderRecord(self.config)
         board = self.order_demands()
         plan = self.order_plan(board, record, layout, ranks, conf.MaterialReserve)
-        if plan.hopeless and self.config.cross_get('Home', 'HomeOrder', 'Refresh', default=True):
-            if self.order_refresh(plan.hopeless, limit=len(plan.hopeless)):
+        guide = home_coin_guide(self.config)
+        costly = [a for a in plan.ranked if guide and guide_costly_order(a.order)]
+        refresh = costly + [a for a in plan.hopeless if a not in costly]
+        if refresh and self.config.cross_get('Home', 'HomeOrder', 'Refresh', default=True):
+            if self.order_refresh(refresh, limit=len(refresh)):
                 board = self.order_demands()
                 plan = self.order_plan(board, record, layout, ranks, conf.MaterialReserve)
         # only the soonest orders get production, a giant order does not take the materials of the small ones
-        demands = [a.demand for a in plan.focus]
+        demands = [a.demand for a in plan.focus if not guide or not guide_costly_order(a.order)]
 
         p1 = plan_priority_needs(
             demands,
@@ -740,7 +811,7 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         stock = {}
         queued = defaultdict(int)
         finish = []
-        unavailable_buildings = set()
+        unavailable_buildings = {2009} if guide else set()  # 元素石炉
         busy_buildings = set()
         p1_unstarted = dict(p1['unstarted'])
 
@@ -861,6 +932,13 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
                 layout.mark_absent(remaining.keys())
                 unavailable_buildings.update(remaining.keys())
             layout.save()
+
+        if guide:
+            for_goods = reserve_fn()
+            if card_plan is not None:
+                for key, count in card_plan.make.items():
+                    for_goods[key] = for_goods.get(key, 0) + count
+            finish += self.produce_guide_goods(layout, for_goods, busy_buildings, conf.MaterialReserve)
 
         short = compute_gather_short(
             p1_order_need=p1['order_need'],

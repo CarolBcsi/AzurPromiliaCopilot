@@ -6,7 +6,7 @@ from alasio.base.timer import getnow
 from alasio.logger import logger
 
 from tasks.base.page import page_home, page_home_cook, page_home_produce
-from tasks.home.base import home_hours
+from tasks.home.base import home_coin_guide, home_hours
 from tasks.home.collect import HomeCollect
 from tasks.home.construct import HomeConstruct
 from tasks.home.cook import HomeCook
@@ -19,6 +19,7 @@ from tasks.home.mill import HomeMill
 from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
 from tasks.home.ranch import HomeRanch
+from tasks.home.sale import HomeSale
 from tasks.home.scene import HomeExpand
 from tasks.home.tech import HomeTech
 from tasks.home.totem import HomeTotem
@@ -44,7 +45,7 @@ def chore_delay(config, finish):
 
 
 class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, HomeForge, HomeConstruct, HomeOrder,
-           HomeTech, HomeTotem):
+           HomeTech, HomeTotem, HomeSale):
     @alasio_task('Home')
     def run(self):
         """
@@ -100,6 +101,9 @@ class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, H
         for ref, amount in self.construct_reserve.items():
             reserve[ref] = reserve.get(ref, 0) + amount
         self.home_needs_save('home', make=make, reserve=reserve)
+        guide_sale = home_coin_guide(self.config) and self.config.Home.SellBoosted
+        if guide_sale or self.config.Home.SellSurplus:
+            self.sell_guide_goods(guide=guide_sale, surplus=self.config.Home.SellSurplus)
         if quest:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
@@ -116,13 +120,17 @@ class HomeCookTask(HomeCook):
         """
         self.ui_ensure(page_home)
         self.home_state()
-        if self.cook() > 0:
+        if home_coin_guide(self.config):
+            started, finish = self.cook_guide()
+        else:
+            started = self.cook()
+            self.device.screenshot()
+            in_cook = self.ui_page_appear(page_home_cook) or self.ui_page_appear(page_home_produce)
+            finish = self.panel_finish_times() if in_cook else []
+        if started > 0:
             # a cooking counts for the daily quests
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
-        self.device.screenshot()
-        in_cook = self.ui_page_appear(page_home_cook) or self.ui_page_appear(page_home_produce)
-        finish = self.panel_finish_times() if in_cook else []
         chore_delay(self.config, finish)
 
 
