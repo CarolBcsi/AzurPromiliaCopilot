@@ -16,9 +16,9 @@ from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home
-from tasks.home.base import HomeUI
+from tasks.home.base import HomeUI, known_player_level
 from tasks.home.cook import GUIDE_GOLD_DISHES
-from tasks.home.keywords import HomeCooking, HomeProduct, HomeSellPrice
+from tasks.home.keywords import HomeCooking, HomeOrder, HomeProduct, HomeSellPrice
 
 # Cards of the stock panel 我的背包, two columns: name, 数量N at the top right, unit price below the name
 OCR_SALE_STOCK = Ocr((425, 175, 880, 585), name='OCR_HOME_SALE_STOCK')
@@ -34,6 +34,12 @@ WEEKLY_SALE_CAP = 10_000_000
 GUIDE_SALE_VIEWS = 8
 GUIDE_SALE_STACKS = 4
 REGEX_QUANTITY = re.compile(r'数量[:：]?(\d+)')
+# The dialog after 出售, the game's notice_exchange_sell_immediately: 是否确认出售选中的货品？ /
+# 選択した商品を売却しますか？ Any other dialog is cancelled.
+OCR_SALE_DIALOG = Ocr((300, 320, 980, 410), name='OCR_HOME_SALE_DIALOG')
+SALE_DIALOG_WORDS = ('出售选中', '売却しますか')
+# A stack the senior orders ask for is sold only when it holds this many orders' worth
+SALE_ORDER_KEEP = 5
 
 
 def sale_text(text):
@@ -100,6 +106,39 @@ def sale_boosted_price(price):
     return (135 * price + 99) // 100
 
 
+def sale_dialog_known(text):
+    """
+    Args:
+        text (str): Text of the dialog after 出售
+
+    Returns:
+        bool: If it asks to confirm the sale of the goods in the cart
+    """
+    text = normalize(text)
+    return any(word in text for word in SALE_DIALOG_WORDS)
+
+
+@cache
+def order_goods(player_level):
+    """
+    The goods the senior orders ask for at a level: 23 彩窗装饰 are 260000 coins as an order and 23000 in the sale.
+
+    Args:
+        player_level (int): 星识等级, 0 if unknown
+
+    Returns:
+        dict[tuple[str, int], int]: (table, id) -> the most one order asks
+    """
+    out = {}
+    for order in HomeOrder.instances.values():
+        if order.level < 3 or (player_level and len(order.player_levels) == 2 and not
+                               order.player_levels[0] <= player_level <= order.player_levels[1]):
+            continue
+        for table, ident, amount in order.needs:
+            out[table, ident] = max(out.get((table, ident), 0), amount)
+    return out
+
+
 @dataclass(frozen=True)
 class SaleOffer:
     name: str
@@ -123,7 +162,7 @@ def sale_week(image):
     return None
 
 
-def sale_offers(rows, remaining, goods=None):
+def sale_offers(rows, remaining, goods=None, keep=None):
     """
     Read a card only when its exact name, quantity and unit price agree: the marked-up price, or for the goods
     only for sale, the base price as well.
@@ -132,7 +171,9 @@ def sale_offers(rows, remaining, goods=None):
         rows (list[BoxedResult]):
         remaining (int): Coins the weekly cap still takes
         goods (dict): sale_goods(), the guide's goods if None
+        keep (dict): order_goods(), a stack under SALE_ORDER_KEEP orders' worth stays
     """
+    keep = keep or {}
     if goods is None:
         goods = {name: (price, False) for name, price in guide_sale_prices().items()}
     offers = []
@@ -154,6 +195,8 @@ def sale_offers(rows, remaining, goods=None):
         if not quantity.isdecimal() or len(quantity) > 6:
             continue
         count = int(quantity)
+        if count < SALE_ORDER_KEEP * keep.get(tuple(price.item[:2]), 0):
+            continue
         shown = {sale_text(cell.ocr_text) for cell in rows
                  if x1 - 14 <= cell.box[0] < x1 + SALE_CARD_PITCH / 2 and y2 < cell.box[1] <= y2 + 4 * height}
         units = [sale_boosted_price(price.price)] + ([price.price] if base_ok else [])
@@ -235,11 +278,22 @@ class HomeSale(HomeUI):
         else:
             logger.warning(f'Guide sale preview was not verified for {offer.name}')
             return False
-        for _ in self.loop(timeout=6):
+        # Before 12-22 the dialog was taken for an unknown one and cancelled: not one sale went through since the
+        # guide mode was there, a million coins of goods lay in stock
+        unknown = Timer(1.5, count=3)
+        for _ in self.loop(timeout=10):
             if self.appear(POPUP_CONFIRM):
-                logger.warning(f'Unexpected confirmation during guide sale of {offer.name}')
-                self.handle_popup_cancel()
-                return False
+                text = OCR_SALE_DIALOG.ocr_single_line(self.device.image)
+                if sale_dialog_known(text):
+                    self.handle_popup_confirm()
+                    continue
+                # its text fades in
+                unknown.start()
+                if unknown.reached():
+                    logger.warning(f'Unexpected confirmation during guide sale of {offer.name}: {text}')
+                    self.handle_popup_cancel()
+                    return False
+                continue
             if sale_week(self.device.image) == used + offer.proceeds:
                 return True
         logger.warning(f'Guide sale receipt unconfirmed: {offer.name}, {offer.count}, expected {offer.proceeds}')
@@ -273,6 +327,7 @@ class HomeSale(HomeUI):
         if not self.sale_open():
             return 0
         goods = sale_goods(guide=guide, surplus=surplus)
+        keep = order_goods(known_player_level(getattr(self, 'config', None), default=0))
         sold = 0
         total = 0
         sorted_by_boost = False
@@ -291,7 +346,7 @@ class HomeSale(HomeUI):
                 sorted_by_boost = True
                 if self.sale_sort_by_boost():
                     continue
-            offers = sale_offers(OCR_SALE_STOCK.detect_and_ocr(image), WEEKLY_SALE_CAP - used, goods)
+            offers = sale_offers(OCR_SALE_STOCK.detect_and_ocr(image), WEEKLY_SALE_CAP - used, goods, keep)
             if offers:
                 if not self.sale_one(offers[0], used):
                     break
