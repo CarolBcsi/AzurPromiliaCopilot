@@ -38,6 +38,7 @@ from module.base.words import has_word
 from module.config.config_file import ConfigFile
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
+from module.ui.draggable_list import DragList
 from tasks.home.base import known_player_level
 from tasks.home.farm import seed_icons
 from tasks.home.keywords import HomeSeed, HomeShopGoods
@@ -66,6 +67,9 @@ OCR_CROP_NAME = Ocr((800, 272, 940, 302), name='OCR_CROP_NAME')
 OCR_CLEAR_DIALOG = Ocr((440, 324, 840, 347), name='OCR_CLEAR_DIALOG')
 SEED_BAR = (400, 590, 880, 690)
 SCALE_SEED_BAR = 0.26
+# The bar has 5 pages of 6 seeds (the dots under it), dragged to the left for the next one
+SEED_BAR_PAGES = 4
+SEED_BAR_LIST = DragList('SEED_BAR', SEED_BAR, direction='right')
 # 持有N under the picture of the panel
 OCR_FRUIT_HELD = Ocr((620, 586, 710, 612), name='OCR_FRUIT_HELD')
 # HomeBuilding group of 良田
@@ -771,14 +775,16 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         Pick the seed in the bar and 播种 it on the empty field the character stands on.
 
         Returns:
-            bool: If the crop HUD shows the tree, False if the seed is not in the bar or the field took no tree
+            bool | None: True if the crop HUD shows the tree, False if the field took no tree, None if the seed was
+                not found in the bar (its pages turned)
 
         Pages:
             in: the homestead scene, on an empty field
             out: the homestead scene
         """
         picked = False
-        timeout = Timer(8, count=16).start()
+        pages = 0
+        timeout = Timer(10, count=20).start()
         for _ in self.loop(skip_first=False):
             if timeout.reached():
                 break
@@ -787,20 +793,36 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
                 if tree_named(name) == fruit.seed.crop:
                     logger.info(f'Sown: {name}')
                     return True
+                # the HUD of the crop just cleared fades out
                 continue
             if not picked:
-                cell = self.bar_seeds().get(fruit.item.id)
+                seeds = self.bar_seeds()
+                if not seeds:
+                    # the bar slides in once the field is empty
+                    continue
+                cell = seeds.get(fruit.item.id)
                 if cell is None:
+                    if pages < SEED_BAR_PAGES and SEED_BAR_LIST.drag(self):
+                        pages += 1
+                        timeout.reset()
+                        continue
                     logger.warning(f'{fruit.item.cn} is not in the seed bar')
-                    return False
+                    self.bug_capture('fruit_bar')
+                    return None
                 self.device.click(cell)
                 picked = True
+                timeout.reset()
                 continue
             row = self.interact_row(WorldInteraction_5004)
             if row is not None:
                 self.click_interval(row, interval=2)
                 continue
+        if not picked:
+            logger.warning('The seed bar did not show')
+            self.bug_capture('fruit_bar')
+            return None
         logger.info(f'{fruit.seed.crop} did not take here')
+        self.bug_capture('fruit_sow')
         return False
 
     def tree_try(self, fruit, record):
@@ -822,7 +844,10 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
             return None
         if state == 'crop' and not self.tree_clear():
             return None
-        if self.tree_sow(fruit):
+        sown = self.tree_sow(fruit)
+        if sown is None:
+            return None
+        if sown:
             record.trees.append((fruit.item.id, *spot))
             if not near(spot, record.fields):
                 record.fields.append(spot)
