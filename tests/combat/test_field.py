@@ -528,10 +528,41 @@ class TestMultiBarBossCatch:
         res = main.field_fight(timeout=30, boss=boss, catch_hp=0.21)
         assert res == 'catch_ready'
         assert retreats == []
-        # Upper layer frames (even at 0.12 of Bar 4) keep full DPS (`throttle=False, no_burst=False`),
-        # while final red bar at 0.42 engages both `throttle=True` and `no_burst=True`.
-        assert (False, False) in step_flags
+        # Upper layer frames (even at 0.12 of Bar 4) are not throttled, but no burst at any time of a catch fight
+        # (live 12-21: upper bars read as 100 % let ultimates finish 森彩灵蝶 twice); the final red bar at 0.42
+        # engages `throttle=True`.
+        assert (False, True) in step_flags
+        assert all(no_burst for _, no_burst in step_flags)
         assert step_flags[-1] == (True, True)
+
+    def test_boss_hp_never_rises_in_a_catch_fight(self, clock, monkeypatch):
+        # Live 12-21: after 15.5 % a frame read the upper-bar logic as 100 %, ultimates went off, the boss died
+        import tasks.combat.field as field_module
+        from tasks.world.keywords import WorldBoss
+
+        boss = WorldBoss.find('WorldBoss_1001004')
+        seq = iter([(0.40, None), (0.20, None), (None, 0.9), (1.0, None), (0.12, None)])
+        state = {'cur': (0.40, None)}
+        step_flags = []
+
+        def next_frame():
+            state['cur'] = next(seq, (0.12, None))
+            return frame('combat/field_elite')
+
+        monkeypatch.setattr(field_module, 'boss_hp_ratio', lambda _img: state['cur'][0])
+        monkeypatch.setattr(field_module, 'boss_active_layer_ratio', lambda _img: state['cur'][1])
+        monkeypatch.setattr(field_module, 'boss_name_ocr', lambda _img: '森彩灵蝶')
+        main = field(clock, next_frame)
+        main.is_hp_bar = lambda: True
+        main.hp_ratio = lambda: 0.9
+        main.field_switch = lambda *_a, **_kw: False
+        main.field_retreat = lambda: None
+        main.control_step = lambda _bars, throttle=False, no_burst=False: (
+            step_flags.append((throttle, no_burst)) or 'attack'
+        )
+        assert main.field_fight(timeout=30, boss=boss, catch_hp=0.15) == 'catch_ready'
+        # Every step after the 20 % reading stays throttled, the misreads included
+        assert step_flags and all(flags == (True, True) for flags in step_flags)
 
     def test_field_fight_disables_hp_lock_burst_holding(self, clock, monkeypatch):
         """
