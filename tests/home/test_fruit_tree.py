@@ -1,8 +1,9 @@
 from alasio.testing.screenshot import image
 
 from tasks.home.fruit_tree import (
-    FruitRecord, card_goods, card_prices, fruit_goods, fruit_items, goods_on_panel, parse_held, plan_fruit_buys,
-    plant_order, tree_fields, tree_room, tree_seed)
+    OCR_CLEAR_DIALOG, FruitRecord, card_goods, card_prices, crop_kind, dialog_crop, fruit_goods, fruit_items,
+    goods_on_panel, is_tree_name, near, parse_held, plan_fruit_buys, plant_candidates, plant_order, tree_fields,
+    tree_named, tree_room, tree_seed)
 from tasks.home.home import Home
 from tasks.home.seed_shop import OCR_SHOP_BALANCE
 
@@ -135,3 +136,48 @@ class TestField:
         # standing on a field with a crop: its HUD with 铲除
         from assets.home.fruit.asset import CROP_ERADICATE
         assert main.appear(CROP_ERADICATE)
+        assert main.field_state_read() == 'crop'
+
+    @image('home/fruit_field_empty.webp')
+    def test_empty(self, main: Home):
+        # cleared: no HUD, the seed bar holds both tree seeds of the owner
+        assert main.field_state_read() == 'empty'
+        seeds = main.bar_seeds()
+        assert STAR in seeds and SOURCE in seeds and 310001 in seeds
+
+    @image('home/fruit_tree_sown.webp')
+    def test_sown(self, main: Home):
+        name = main.tree_crop()
+        assert is_tree_name(name) and tree_named(name) == '星语果树'
+        assert main.field_state_read() == 'tree'
+
+    @image('home/fruit_tree_young.webp')
+    def test_young(self, main: Home):
+        # read as 屈语果树 / 屈语集树 live: never cleared
+        assert main.field_state_read() in ('tree', 'unknown')
+
+    @image('home/fruit_clear_dialog.webp')
+    def test_dialog(self, main: Home):
+        text = OCR_CLEAR_DIALOG.ocr_single_line(main.device.image)
+        assert dialog_crop(text) == '派派' and crop_kind(dialog_crop(text)) == 'crop'
+        assert crop_kind(dialog_crop('是否确认铲除星语果树?')) == 'tree'
+        assert dialog_crop('是否要离开家园?') == '' and crop_kind('') == 'unknown'
+
+    def test_names(self):
+        assert is_tree_name('屈语果树') and is_tree_name('星満の果樹') and not is_tree_name('派派')
+        assert tree_named('屈语果树') == '星语果树' and tree_named('源脉果树') == '源脉果树'
+        assert crop_kind('派派') == 'crop' and crop_kind('普通金麦') == 'crop' and crop_kind('屈语集树') == 'tree'
+        assert crop_kind('ペペ') == 'crop' and crop_kind('星満の果樹') == 'tree' and crop_kind('##') == 'unknown'
+
+
+class TestCandidates:
+    def test_order(self):
+        fields = [(-53.6, 29.7)]
+        trees = [(-53.3, 31.3)]
+        spots = plant_candidates(fields, trees, dry=[(-55.6, 29.7)], placed=[(-11.3, 22.1)])
+        # the free 良田 first; its neighbours but the tree's spot and the dry one; then the tree's neighbours
+        assert spots[0] == (-53.6, 29.7)
+        assert (-55.6, 29.7) not in spots and not near((-53.6, 31.7), spots, radius=0.5)
+        assert (-51.6, 29.7) in spots and (-53.6, 27.7) in spots and (-51.3, 31.3) in spots
+        assert spots[-1] == (-11.3, 22.1)
+        assert plant_candidates([], [], []) == []

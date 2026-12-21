@@ -24,27 +24,49 @@ The plan, like a player:
 """
 import re
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from functools import cache
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
+from assets.home.fruit.asset import CROP_ERADICATE
 from assets.home.scene.asset import SEED_SHOP_CHECK, SHOP_BUY, SHOP_COIN
 from module.base.button import ClickButton
+from module.base.words import has_word
 from module.config.config_file import ConfigFile
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
 from tasks.home.base import known_player_level
+from tasks.home.farm import seed_icons
 from tasks.home.keywords import HomeSeed, HomeShopGoods
 from tasks.home.labour import labour_day
-from tasks.home.scene import HomeBuild
+from tasks.home.place import PlaceMemory
+from tasks.home.scene import SCENE_PLANE, HomeBuild
 from tasks.home.seed_shop import (
-    OCR_PACK_COST, OCR_PACK_LIMIT_TEXT, OCR_PACK_NAME, OCR_SHOP_BALANCE, OCR_SHOP_GRID, SHOP_GRID, SHOP_LIST,
-    HomeSeedShop, pack_named)
+    OCR_PACK_COST,
+    OCR_PACK_LIMIT_TEXT,
+    OCR_PACK_NAME,
+    OCR_SHOP_BALANCE,
+    OCR_SHOP_GRID,
+    SHOP_GRID,
+    SHOP_LIST,
+    HomeSeedShop,
+    pack_named,
+)
+from tasks.item.icon import ItemIcon, item_find
 from tasks.item.keywords import Item
 from tasks.map.interact import WorldInteract
+from tasks.map.keywords import WorldInteraction_5004
 from tasks.shop.ui import parse_limit
 
 SEED_SHOP = 200001
+# Standing on a field: the crop HUD (name, stage, time, 铲除), the seed bar at the bottom (icons scaled 0.26)
+OCR_CROP_NAME = Ocr((800, 272, 940, 302), name='OCR_CROP_NAME')
+OCR_CLEAR_DIALOG = Ocr((440, 324, 840, 347), name='OCR_CLEAR_DIALOG')
+SEED_BAR = (400, 590, 880, 690)
+SCALE_SEED_BAR = 0.26
 # 持有N under the picture of the panel
 OCR_FRUIT_HELD = Ocr((620, 586, 710, 612), name='OCR_FRUIT_HELD')
 # HomeBuilding group of 良田
@@ -217,6 +239,46 @@ def plant_order(held):
     return sorted(out, key=lambda f: (-f.fields, fruit_order(f)))
 
 
+def near(spot, spots, radius=1.0):
+    """
+    Returns:
+        bool: If a spot is within `radius` metres of one of `spots` (the walks stop ~0.5 m off, a field is 2 m wide)
+    """
+    return any(abs(spot[0] - x) <= radius and abs(spot[1] - z) <= radius for x, z in spots)
+
+
+def plant_candidates(fields, trees, dry, placed=()):
+    """
+    Spots to try a tree on: the 良田 found free first, then the neighbours (one field, 2 m, away) of the 良田 and the
+    trees, then the fields HomeBuild placed; never a tree or a spot that did not take one.
+
+    Args:
+        fields (list[tuple[float, float]]): 良田 found
+        trees (list[tuple[float, float]]): Where the trees stand
+        dry (list[tuple[float, float]]): Spots that took no tree
+        placed (list[tuple[float, float]]): Fields HomeBuild placed
+
+    Returns:
+        list[tuple[float, float]]:
+    """
+    out = []
+
+    def add(spot):
+        spot = (round(spot[0], 1), round(spot[1], 1))
+        if near(spot, trees) or near(spot, dry) or near(spot, out):
+            return
+        out.append(spot)
+
+    for spot in fields:
+        add(spot)
+    for x, z in list(fields) + list(trees):
+        for dx, dz in ((FIELD_METRES, 0), (-FIELD_METRES, 0), (0, FIELD_METRES), (0, -FIELD_METRES)):
+            add((x + dx, z + dz))
+    for spot in placed:
+        add(spot)
+    return out
+
+
 class FruitRecord:
     """
     config/<config>.fruit_trees.json: the goods seen sold (bought by APC or the player before), the seeds held, the
@@ -234,6 +296,8 @@ class FruitRecord:
         self.trees = [(int(t[0]), float(t[1]), float(t[2])) for t in data.get('trees', [])]
         self.fields = [(float(f[0]), float(f[1])) for f in data.get('fields', [])]
         self.seeds = {int(k): int(v) for k, v in data.get('seeds', {}).items()}
+        # spots where a tree did not take: 旱田, or no field at all
+        self.dry = [(float(f[0]), float(f[1])) for f in data.get('dry', [])]
         # the game day of the last trip, the sold-out goods may not show in the grid at all
         self.day = str(data.get('day', ''))
 
@@ -262,7 +326,8 @@ class FruitRecord:
         self.file.save({'sold': sorted(set(self.sold)),
                         'trees': [list(t) for t in self.trees],
                         'fields': [list(f) for f in self.fields], 'day': self.day,
-                        'seeds': {str(k): v for k, v in sorted(self.seeds.items())}})
+                        'seeds': {str(k): v for k, v in sorted(self.seeds.items())},
+                        'dry': [list(f) for f in self.dry]})
 
 
 def card_goods(text, truncated):
@@ -460,6 +525,82 @@ class FruitShop(HomeSeedShop):
         return False
 
 
+def is_tree_name(text):
+    """
+    Returns:
+        bool: If a text names a fruit tree, 星语果树 (OCR reads 屈语果树 at times) / 星満の果樹
+    """
+    return has_word(text, '果树')
+
+
+def crop_kind(text):
+    """
+    Args:
+        text (str): Name on a crop HUD or in the 铲除 dialog
+
+    Returns:
+        str: 'tree' (a fruit tree, never cleared), 'crop' (a field crop read for sure, may be cleared) or 'unknown'
+            (not read well enough to clear: live, 星语果树 read as 屈语集树 at night)
+    """
+    text = normalize(text)
+    if not text:
+        return 'unknown'
+    if is_tree_name(text) or any(c in text for c in '树樹'):
+        return 'tree'
+    best, kind = 0., 'unknown'
+    for name, tree in crop_names().items():
+        ratio = SequenceMatcher(None, text, name).ratio()
+        if name in text:
+            ratio = max(ratio, 0.9)
+        if ratio > best:
+            best, kind = ratio, ('tree' if tree else 'crop')
+    return kind if best >= 0.6 else 'unknown'
+
+
+@cache
+def crop_names():
+    """
+    Returns:
+        dict[str, bool]: Normalised name of every crop as the HUD shows it (派派, ペペ, 普通のペペ) -> if a tree
+    """
+    out = {}
+    for seed in HomeSeed.all():
+        tree = seed.crop_type == FRUIT_CROP_TYPE
+        for name in (seed.crop, seed.jp.replace('の種', '') if seed.jp else ''):
+            if name:
+                out[normalize(name)] = tree
+        if seed.jp and 'の' in seed.jp and not tree:
+            out[normalize(seed.jp.split('の', 1)[1].replace('の種', ''))] = tree
+    return out
+
+
+def dialog_crop(text):
+    """
+    Returns:
+        str: The crop of 「是否确认铲除派派？」, '' if the text is no such dialog
+    """
+    res = re.search(r'铲除(.+?)[?？]', text.replace(' ', ''))
+    return res.group(1) if res else ''
+
+
+def tree_named(text):
+    """
+    Returns:
+        str | None: Crop of the fruit tree a crop HUD names
+    """
+    seed = HomeSeed.find_ocr(text, threshold=0.6, candidates=[f.seed for f in fruit_goods()])
+    return seed.crop if seed is not None else None
+
+
+@cache
+def bar_icons():
+    """
+    Returns:
+        list[ItemIcon]: The field seeds and the fruit-tree seeds, the family of the seed bar
+    """
+    return list(seed_icons().values()) + [ItemIcon(f.item) for f in fruit_items().values()]
+
+
 class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
     def fruit_reserve(self):
         """
@@ -522,6 +663,179 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         self.seed_shop_close()
         logger.attr('FruitBought', [f.name for f in bought])
         return bought
+
+    """
+    Planting
+    """
+
+    def tree_crop(self):
+        """
+        Returns:
+            str | None: Name on the crop HUD of the field the character stands on, None if no crop HUD
+        """
+        if not self.appear(CROP_ERADICATE):
+            return None
+        return OCR_CROP_NAME.ocr_single_line(self.device.image)
+
+    def bar_seeds(self):
+        """
+        Returns:
+            dict[int, ClickButton]: Seed item -> its cell in the seed bar shown on a field
+        """
+        found = item_find(self.device.image, bar_icons(), SEED_BAR, SCALE_SEED_BAR)
+        return {icon.item.id: button for icon, button in found.items()}
+
+    def field_state(self):
+        """
+        Returns:
+            str | None: 'tree', 'crop', 'unknown' (see crop_kind()) or 'empty' for the field the character stands on,
+                None if not on a field
+        """
+        for _ in self.loop(skip_first=False, timeout=Timer(1.5, count=4)):
+            state = self.field_state_read()
+            if state is not None:
+                return state
+        return None
+
+    def field_state_read(self):
+        """
+        Returns:
+            str | None: field_state() on this screenshot
+        """
+        name = self.tree_crop()
+        if name is not None:
+            return crop_kind(name)
+        if self.bar_seeds():
+            return 'empty'
+        return None
+
+    def tree_clear(self):
+        """
+        铲除 the crop of the field, its seed is lost; the kibo do not sow the field for a minute. The dialog has to
+        name a crop that is no fruit tree.
+
+        Returns:
+            bool: If cleared
+
+        Pages:
+            in: the homestead scene, on a field with a crop
+            out: the homestead scene, on the empty field
+        """
+        clicked = False
+        for _ in self.loop(skip_first=False, timeout=10):
+            if self.appear(POPUP_CONFIRM):
+                text = OCR_CLEAR_DIALOG.ocr_single_line(self.device.image)
+                if crop_kind(dialog_crop(text)) == 'crop':
+                    logger.info(f'Clear: {text}')
+                    self.appear_then_click(POPUP_CONFIRM, interval=3)
+                    clicked = True
+                    continue
+                logger.warning(f'Dialog {text!r} is not the clearing of a crop, cancel')
+                self.appear_then_click(POPUP_CANCEL, interval=3)
+                return False
+            if clicked and not self.appear(CROP_ERADICATE):
+                return True
+            if not clicked and self.appear_then_click(CROP_ERADICATE, interval=3):
+                continue
+        return False
+
+    def tree_sow(self, fruit):
+        """
+        Pick the seed in the bar and 播种 it on the empty field the character stands on.
+
+        Returns:
+            bool: If the crop HUD shows the tree, False if the seed is not in the bar or the field took no tree
+
+        Pages:
+            in: the homestead scene, on an empty field
+            out: the homestead scene
+        """
+        picked = False
+        timeout = Timer(8, count=16).start()
+        for _ in self.loop(skip_first=False):
+            if timeout.reached():
+                break
+            name = self.tree_crop()
+            if name is not None:
+                if tree_named(name) == fruit.seed.crop:
+                    logger.info(f'Sown: {name}')
+                    return True
+                continue
+            if not picked:
+                cell = self.bar_seeds().get(fruit.item.id)
+                if cell is None:
+                    logger.warning(f'{fruit.item.cn} is not in the seed bar')
+                    return False
+                self.device.click(cell)
+                picked = True
+                continue
+            row = self.interact_row(WorldInteraction_5004)
+            if row is not None:
+                self.click_interval(row, interval=2)
+                continue
+        logger.info(f'{fruit.seed.crop} did not take here')
+        return False
+
+    def tree_plant(self, fruit, record, spots):
+        """
+        Plant a tree of 1 良田 on the first spot that takes it.
+
+        Returns:
+            bool: If planted
+        """
+        clear = bool(self.config.HomeFruitTree.ClearCrop)
+        for spot in spots:
+            if near(spot, [(x, z) for _, x, z in record.trees]) or near(spot, record.dry):
+                continue
+            if not self.world_goto(SCENE_PLANE, spot, threshold=0.5):
+                continue
+            state = self.field_state()
+            logger.attr('FruitField', f'{spot}: {state}')
+            if state not in ('crop', 'empty'):
+                continue
+            if state == 'crop' and (not clear or not self.tree_clear()):
+                continue
+            _, (x, z) = self.world_position()
+            if self.tree_sow(fruit):
+                record.trees.append((fruit.item.id, round(x, 1), round(z, 1)))
+                if not near((x, z), record.fields):
+                    record.fields.append((round(x, 1), round(z, 1)))
+                record.seeds[fruit.item.id] = max(record.seeds.get(fruit.item.id, 0) - 1, 0)
+                record.save()
+                return True
+            record.dry.append((round(x, 1), round(z, 1)))
+            record.save()
+        return False
+
+    def fruit_plant_all(self, record):
+        """
+        Plant the tree seeds held, see plant_order().
+
+        Returns:
+            int: Trees planted
+
+        Pages:
+            in: the homestead scene
+            out: the homestead scene
+        """
+        order = plant_order(record.held())
+        if not order:
+            return 0
+        logger.hr('Fruit tree plant', level=2)
+        placed = [(x, z) for x, z, side in PlaceMemory(self.config).placed if side == 2]
+        planted = 0
+        for fruit in order:
+            if fruit.fields > 1:
+                # a 2x2 block of 良田 for 因子: not looked for yet, the seed waits
+                logger.info(f'{fruit.seed.crop} needs a 2x2 block of 良田, keep the seed')
+                continue
+            spots = plant_candidates(record.fields, [(x, z) for _, x, z in record.trees], record.dry, placed)
+            if not self.tree_plant(fruit, record, spots):
+                logger.warning(f'No 良田 took {fruit.seed.crop}, the seed waits for the next run')
+                break
+            planted += 1
+        logger.attr('FruitPlanted', planted)
+        return planted
 
     def fruit_trees(self):
         """
