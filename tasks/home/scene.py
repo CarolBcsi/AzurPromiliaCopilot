@@ -169,6 +169,7 @@ class HomeScene(World, HomeUI):
         self.ui_ensure(page_main)
         # the scene loads for 10-15 s after the confirm; the HUD has to stay a moment, the character lands on the spawn
         landed = Timer(1.5, count=3)
+        inside = False
         for _ in self.loop(skip_first=False, timeout=90):
             if self.is_in_scene():
                 landed.start()
@@ -180,15 +181,25 @@ class HomeScene(World, HomeUI):
                 self.appear_then_click(POPUP_CONFIRM, interval=3)
                 continue
             if self.scene_dialog('离开'):
+                # the toggle asks to leave: in the homestead already, its banner not matched (live 12-21, the game
+                # resumed in the homestead)
                 self.appear_then_click(POPUP_CANCEL, interval=3)
+                inside = True
                 continue
             if self.is_in_main():
+                if inside:
+                    logger.info('In the homestead already')
+                    break
                 self.click_interval(SCENE_TOGGLE, interval=5)
                 continue
             # the loading screen
             self.device.stuck_record_clear()
             self.ui_additional()
-        self.map_init(SCENE_PLANE, position=SCENE_SPAWN, radius=30)
+        if inside:
+            # anywhere in the homestead, not at the spawn
+            self.map_init(SCENE_PLANE)
+        else:
+            self.map_init(SCENE_PLANE, position=SCENE_SPAWN, radius=30)
 
     def scene_leave(self):
         """
