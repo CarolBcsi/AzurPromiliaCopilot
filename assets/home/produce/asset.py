@@ -88,6 +88,10 @@ PRODUCE_BUSY = Asset(
             area=(981, 600, 1028, 619), color=(204, 193, 180)
             # source='~produce_saddle_busy.webp'
         ),
+        Template(
+            lang='jp', area=(978, 598, 1031, 622), color=(209, 198, 185)
+            # source='~jp_produce_saddle_busy.webp'
+        ),
     )
 )
 # Panel of a production building (熔炉, 工作台 ...), 开始生产 of the start bar; the label 生产效率 is missing when no kibo is stationed

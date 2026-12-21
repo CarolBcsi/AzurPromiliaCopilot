@@ -1,3 +1,4 @@
+import pytest
 from alasio.testing.screenshot import image
 
 from assets.kibo_skill.asset import CODEX_DETAIL_CHECK
@@ -9,6 +10,7 @@ from tasks.kibo_skill.skill import (
     KIBO_SKILL_RING, KiboSkill, parse_survey_exp, resolve_species, skill_task_checked, skill_text_two_lines,
     species_by_name)
 from tasks.kibo_skill.survey import LEVEL_EXP, LEVEL_UNI, SKILL_SPECIES, SKILL_TIERS, TASK_EXP
+from tests.jp_util import jp
 
 
 class TestSurvey:
@@ -214,6 +216,15 @@ class TestLeave:
     def test_leave_team_with_preset_unset(self, main: KiboSkill, monkeypatch):
         # 12-21 14:42 stuck frame: 编队 left from preset 10 asks 当前队伍预设尚未启用，您要直接退出吗？, nothing
         # answered it on the way to page_main. 确认 leaves, the active preset stays.
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda button: clicks.append(str(button)))
+        assert main.ui_additional() is True
+        assert clicks == ['POPUP_CONFIRM']
+
+    @pytest.mark.usefixtures(jp.__name__)
+    @image('team/jp_leave_preset_unset.webp')
+    def test_leave_team_with_preset_unset_jp(self, main: KiboSkill, monkeypatch):
+        # JP 12-21: 現在のチームプリセットはまだ出撃チームに設定されていません。… answered the same way
         clicks = []
         monkeypatch.setattr(main.device, 'click', lambda button: clicks.append(str(button)))
         assert main.ui_additional() is True

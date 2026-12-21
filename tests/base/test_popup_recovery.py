@@ -1,9 +1,11 @@
+import pytest
 from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import ADVENTURE_MAP_CHECK
 from assets.explore.asset import EXPLORE_PANEL_CHECK
 from tasks.base import popup as popup_mod
 from tasks.base.ui import UI
+from tests.jp_util import jp, jp_only
 
 
 class TestMainPageAndRecovery:
@@ -215,3 +217,17 @@ class TestTeamLeave:
         monkeypatch.setattr(main.device, 'click', lambda button: clicks.append(str(button)))
         assert main.handle_team_leave() is False
         assert clicks == []
+
+
+@pytest.mark.usefixtures(jp.__name__)
+class TestTeamLeaveJP:
+    @image('team/jp_leave_preset_unset.webp')
+    def test_confirmed(self, main: UI, monkeypatch):
+        # 現在のチームプリセットはまだ出撃チームに設定されていません。このまま退出してもよろしいですか？ (JP 12-21,
+        # チーム2 shown, チーム1 active): 確認 leaves 編成
+        from assets.base.popup.asset import TEAM_LEAVE_CHECK
+        assert jp_only(main, TEAM_LEAVE_CHECK)
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda button: clicks.append(str(button)))
+        assert main.handle_team_leave() is True
+        assert clicks == ['POPUP_CONFIRM']

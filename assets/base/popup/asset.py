@@ -165,5 +165,9 @@ TEAM_LEAVE_CHECK = Asset(
             area=(487, 346, 646, 368), color=(199, 200, 202)
             # source='~leave_preset_unset.webp'
         ),
+        Template(
+            lang='jp', area=(373, 335, 681, 358), color=(211, 212, 213)
+            # source='~jp_team_leave_preset_unset.webp'
+        ),
     )
 )
