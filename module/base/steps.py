@@ -152,6 +152,7 @@ STEPS = {
     'Grow spent': ('养成消耗', 'Growth spending'),
     'Team level': ('养成队伍：等级', 'Growth team: levels'),
     'Team kibo': ('养成队伍：奇波', 'Growth team: kibo'),
+    'Queued kibo': ('养成：排队升级的奇波', 'Growth: queued kibo'),
     'Team gear': ('养成队伍：装备', 'Growth team: gear'),
     'Team 灵子': ('养成队伍：灵子', 'Growth team: 灵子'),
     'Team 星赐': ('养成队伍：星赐', 'Growth team: 星赐'),
@@ -164,6 +165,8 @@ STEPS = {
     '{}: {} Lv{} -> {}': ('奇波养成 {}：{} Lv{} → {}', 'Kibo growth {}: {} Lv{} -> {}'),
     'Evolve {} -> {}': ('奇波进阶：{} → {}', 'Kibo evolve: {} -> {}'),
     'Team setup': ('编队设置', 'Team setup'),
+    'Kibo of every squad': ('编队设置：各小队奇波', 'Team setup: kibo of every squad'),
+    'Kibo restore': ('编队设置：恢复奇波备份', 'Team setup: kibo backup restore'),
     'Two teams': ('编队设置：两支队伍', 'Team setup: two teams'),
     # world
     'Route run': ('按路线跑图', 'Run the route'),
