@@ -91,7 +91,7 @@ def test_tool_preferences_transfer_without_private_names_or_internal_actions():
     assert game['AutoCalibrate'] is False and game['HideDamageNumbers'] is True
     assert rows['PresetApply', 'PresetApply'] == source['PresetApply', 'PresetApply']
     assert rows['TeamSet', 'TeamSet'] == {
-        'Mode': 'custom', 'Squads': 2, 'Squad1': '涂山小玉,米砂,枫糖', 'Squad2': '末音,兰香子,莉莉',
+        'Action': 'plan', 'Mode': 'custom', 'Squads': 2, 'Squad1': '涂山小玉,米砂,枫糖', 'Squad2': '末音,兰香子,莉莉',
         'Squad3': '', 'Exclude': '佩佩,星临者,诺诺,夏儿', 'KiboMode': 'keep', 'KiboHome': 'use',
         'ActiveSquad': 'keep', 'DryRun': True,
     }
