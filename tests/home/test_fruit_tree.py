@@ -2,7 +2,7 @@ from alasio.testing.screenshot import image
 
 from tasks.home.fruit_tree import (
     OCR_CLEAR_DIALOG, FruitRecord, card_goods, card_prices, crop_kind, dialog_crop, fruit_goods, fruit_items,
-    goods_on_panel, is_tree_name, near, parse_held, plan_fruit_buys, plant_areas, plant_order, tree_fields,
+    goods_on_panel, is_tree_name, near, parse_held, plan_fruit_buys, plant_spots, plant_order, tree_fields,
     tree_named, tree_room, tree_seed)
 from tasks.home.home import Home
 from tasks.home.seed_shop import OCR_SHOP_BALANCE
@@ -178,10 +178,11 @@ class TestField:
         assert crop_kind('ペペ') == 'crop' and crop_kind('星満の果樹') == 'tree' and crop_kind('##') == 'unknown'
 
 
-class TestAreas:
-    def test_areas(self):
-        # the 良田 and the trees, one area per 3 m, then the fields HomeBuild placed
-        areas = plant_areas([(-53.6, 29.7)], [(-53.3, 31.3), (-60.0, 30.0)], placed=[(-11.3, 22.1)])
-        assert areas == [(-53.6, 29.7), (-60.0, 30.0), (-11.3, 22.1)]
-        assert plant_areas([], []) == []
+class TestSpots:
+    def test_spots(self):
+        # the 良田 cultivated, without the one under a tree or a dry one, once each
+        fields = [(-53.6, 29.7), (-11.6, -31.9), (-11.7, -31.5), (-56.8, 27.3), (-61.7, 37.5)]
+        spots = plant_spots(fields, trees=[(-53.5, 30.5)], dry=[(-61.5, 37.2)])
+        assert spots == [(-11.6, -31.9), (-56.8, 27.3)]
+        assert plant_spots([], [], []) == []
         assert near((1.0, 1.0), [(1.8, 0.4)]) and not near((1.0, 1.0), [(2.2, 1.0)])

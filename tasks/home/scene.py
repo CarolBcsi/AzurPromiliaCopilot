@@ -858,7 +858,12 @@ class HomeBuild(HomeScene, HomeBuildingList):
             for kind, placed, cap in ((True, good, good_cap), (False, dry, dry_cap)):
                 if made + here < count and placed < cap and self.appear(FARM_MODE_EXIT):
                     # 良田 first (also supports permanent fruit trees), then 旱田 go on from the end of its rows
-                    here += self.field_fill(good=kind, count=min(cap - placed, count - made - here), start=not here)
+                    fields = self.field_fill(good=kind, count=min(cap - placed, count - made - here), start=not here)
+                    if kind and fields and not here:
+                        # the first 良田 is where the character stood: a spot for a fruit tree
+                        from tasks.home.fruit_tree import record_good_field
+                        record_good_field(self.config, spot)
+                    here += fields
             made += here
             # a field stands on the spot now, or none fitted
             if here:

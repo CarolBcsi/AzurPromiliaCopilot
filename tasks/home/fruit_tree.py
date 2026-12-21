@@ -42,7 +42,6 @@ from tasks.home.base import known_player_level
 from tasks.home.farm import seed_icons
 from tasks.home.keywords import HomeSeed, HomeShopGoods
 from tasks.home.labour import labour_day
-from tasks.home.place import PlaceMemory
 from tasks.home.scene import SCENE_PLANE, HomeBuild
 from tasks.home.seed_shop import (
     OCR_PACK_COST,
@@ -248,25 +247,36 @@ def near(spot, spots, radius=1.0):
     return any(abs(spot[0] - x) <= radius and abs(spot[1] - z) <= radius for x, z in spots)
 
 
-# Steps of the search around an area: half a field each, a square spiral of about 5 x 5 m
-SPIRAL = (('right',) + ('down',) + ('left',) * 2 + ('up',) * 2 + ('right',) * 3 + ('down',) * 3 + ('left',) * 4
-          + ('up',) * 4 + ('right',) * 4)
+# Where a spot is tried: where the walk stops, then 0.7 m off it each way
+PROBES = ((0, 0), (0.7, 0), (-0.7, 0), (0, 0.7), (0, -0.7))
 
 
-def plant_areas(fields, trees, placed=()):
+def plant_spots(fields, trees, dry):
     """
-    Where to look for a field for a tree: around the 良田 found and the trees planted (the fields of a homestead
-    stand together), then where HomeBuild placed fields.
+    The 良田 to try a tree on: the ones HomeBuild cultivated or a tree took, without the ones a tree stands on or
+    that took none.
 
     Returns:
         list[tuple[float, float]]:
     """
     out = []
-    for spot in list(fields) + list(trees) + list(placed):
+    for spot in fields:
         spot = (round(spot[0], 1), round(spot[1], 1))
-        if not near(spot, out, radius=3):
-            out.append(spot)
+        if near(spot, trees) or near(spot, dry) or near(spot, out):
+            continue
+        out.append(spot)
     return out
+
+
+def record_good_field(config, spot):
+    """
+    Remember a 良田 HomeBuild cultivated, for the fruit trees.
+    """
+    record = FruitRecord(config)
+    spot = (round(spot[0], 1), round(spot[1], 1))
+    if not near(spot, record.fields):
+        record.fields.append(spot)
+        record.save()
 
 
 class FruitRecord:
@@ -823,22 +833,27 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         record.save()
         return False
 
-    def tree_plant(self, fruit, record, areas):
+    def tree_plant(self, fruit, record, spots):
         """
-        Plant a tree of 1 良田: walk to each area, then look around it in a spiral of short steps for a field that
-        takes it (positions in the homestead are a metre or two off, a field is 2 m wide).
+        Plant a tree of 1 良田 on the first spot that takes it. A field is 2 m wide and the position in the homestead
+        is a metre off at times, so each spot is tried where the walk stops and a little off it.
 
         Returns:
             bool: If planted
         """
-        for area in areas:
-            if not self.world_goto(SCENE_PLANE, area, threshold=1.5):
-                continue
-            for direction in (None,) + SPIRAL:
-                if direction is not None:
-                    self.field_step(direction)
-                if self.tree_try(fruit, record):
+        for x, z in spots:
+            for dx, dz in PROBES:
+                spot = (x + dx, z + dz)
+                if near(spot, [(tx, tz) for _, tx, tz in record.trees], radius=0.5):
+                    continue
+                if not self.world_goto(SCENE_PLANE, spot, threshold=0.35):
+                    continue
+                result = self.tree_try(fruit, record)
+                if result:
                     return True
+                if result is False:
+                    # 旱田: the next spot
+                    break
         return False
 
     def fruit_plant_all(self, record):
@@ -856,15 +871,14 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         if not order:
             return 0
         logger.hr('Fruit tree plant', level=2)
-        placed = [(x, z) for x, z, side in PlaceMemory(self.config).placed if side == 2]
         planted = 0
         for fruit in order:
             if fruit.fields > 1:
                 # a 2x2 block of 良田 for 因子: not looked for yet, the seed waits
                 logger.info(f'{fruit.seed.crop} needs a 2x2 block of 良田, keep the seed')
                 continue
-            areas = plant_areas(record.fields, [(x, z) for _, x, z in record.trees], placed)
-            if not self.tree_plant(fruit, record, areas):
+            spots = plant_spots(record.fields, [(x, z) for _, x, z in record.trees], record.dry)
+            if not self.tree_plant(fruit, record, spots):
                 logger.warning(f'No 良田 took {fruit.seed.crop}, the seed waits for the next run')
                 break
             planted += 1
