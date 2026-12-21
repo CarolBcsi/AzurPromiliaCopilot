@@ -119,6 +119,16 @@
         "name": "尤尼 to Keep",
         "help": "When a level-up costs 尤尼, keep at least this much"
       }
+    },
+    "DungeonInterval": {
+      "zh-CN": {
+        "name": "日常委托后养成间隔（小时）",
+        "help": "日常委托掉落了上次养成缺的材料（星脉结晶、灵粹或装备、尤尼）时才顺带养成，且这么多小时内最多一次；0 为每次都养成。换日后的养成照常进行"
+      },
+      "en-US": {
+        "name": "Grow after commissions, hours",
+        "help": "A daily commission run calls Grow only for drops the last Grow was short of (星脉结晶, 灵粹 or gear, 尤尼), at most once in this many hours; 0: after every such run. Grow's run after the server update stays"
+      }
     }
   },
   "BagBox": {

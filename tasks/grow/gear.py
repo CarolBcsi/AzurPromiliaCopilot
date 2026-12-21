@@ -156,9 +156,11 @@ class GrowGear(GrowSoul):
         logger.attr('GearLevelCost', f'{[c for c in counts if c]} + {cost} 尤尼')
         if short:
             logger.info(f'Materials short: cells {short}')
+            self.grow_short.add('gear')
             return False, cost, uni
         if uni - cost < uni_reserve:
             logger.info(f'尤尼 {uni} - {cost} below the reserve {uni_reserve}')
+            self.grow_short.add('uni')
             return False, cost, uni
         return True, cost, uni
 
