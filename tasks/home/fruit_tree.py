@@ -960,11 +960,17 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
                     break
         logger.attr('FruitCrops', [f'{c.name} {c.spot} {c.left}' for c in crops])
         for crop in clear_order(crops, mode):
-            if not self.world_goto(SCENE_PLANE, crop.spot, threshold=0.35):
-                continue
+            # back on the same field: the walk stops a little off at times, two tries
+            state, name, left = None, '', None
+            for _ in range(2):
+                if not self.world_goto(SCENE_PLANE, crop.spot, threshold=0.3):
+                    continue
+                state, name, left = self.tree_read()
+                if state is not None:
+                    break
             # still the crop it was: the kibo harvest and sow on their own
-            state, name, left = self.tree_read()
             if state not in ('crop', 'ripe') or crop_kind(name) != 'crop' or left is None:
+                logger.info(f'{crop.spot}: {state} {name} {left}, not the crop seen')
                 continue
             if mode != 'growing' and state != 'ripe':
                 continue
