@@ -7,7 +7,9 @@ import uuid
 from pathlib import Path
 
 import msgspec
+import pytest
 from alasio.config.table.config import AlasioConfigTable, ConfigRow
+from alasio.db.conn import SQLITE_POOL
 
 from module.config.config import Config
 from module.config.redirect import LEGACY_NAV_REDIRECTS
@@ -113,6 +115,31 @@ def test_seamless_sqlite_migration_across_merged_navs():
         assert cfg.cross_get('KiboCodex', 'Scheduler', 'Enable') is False
     finally:
         Config._redirected.discard(cfg_name)
+        for suffix in ('', '-wal', '-shm'):
+            p = Path(f'{db_path}{suffix}')
+            if p.exists():
+                p.unlink()
+
+
+@pytest.mark.parametrize('old, expected', [
+    ({'Kibo': False}, 'keep'),
+    ({'Kibo': 'False'}, 'keep'),
+    ({'Kibo': True}, 'guide'),
+    ({'Kibo': False, 'KiboMode': 'mark'}, 'mark'),
+])
+def test_teamset_old_kibo_switch_migrates_to_the_new_mode(old, expected):
+    cfg_name = f'ut_teamset_mig_{uuid.uuid4().hex[:10]}'
+    db_path = ROOT / 'config' / f'{cfg_name}.db'
+    Config._redirected.discard(cfg_name)
+    try:
+        AlasioConfigTable(cfg_name).insert_row([
+            ConfigRow(task='TeamSet', group='TeamSet', value=msgspec.msgpack.encode(old)),
+        ])
+        cfg = Config(cfg_name, task='TeamSet')
+        assert cfg.TeamSet.KiboMode == expected
+    finally:
+        Config._redirected.discard(cfg_name)
+        SQLITE_POOL.release_all()
         for suffix in ('', '-wal', '-shm'):
             p = Path(f'{db_path}{suffix}')
             if p.exists():

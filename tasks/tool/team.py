@@ -1258,10 +1258,15 @@ class TeamSet(World):
             self.team_quick_close()
         return done, changed
 
-    def team_targets_save(self, targets: Dict[int, Dict[str, Owned]], plan: Dict[int, Dict[str, Optional[Owned]]]):
+    def team_targets_rows(
+            self, targets: Dict[int, Dict[str, Owned]], plan: Dict[int, Dict[str, Optional[Owned]]]
+    ) -> List[dict]:
         """
-        The leveling queue in team.json `kibo_targets`: the guide's kibo a member waits for until it reaches the
-        level of the kibo it carries (KiboPlanner plans their growth, a later run swaps them in).
+        Rows of the leveling queue in team.json `kibo_targets`: the guide's kibo a member waits for until it reaches
+        the level of the kibo it carries (KiboPlanner plans their growth, a later run swaps them in).
+
+        Returns:
+            list[dict]: rows to persist after a real kibo pass (or only to log in a preview)
         """
         rows, seen = [], set()
         # in the order the squads chose (the main squad first), QUEUE_MAX kibo at most
@@ -1278,13 +1283,14 @@ class TeamSet(World):
                              'current_level': now[1]})
                 logger.info(f'Leveling queue: squad {index} {member} {kibo.name} Lv{kibo.level} '
                             f'(carries {now[0] or "-"} Lv{now[1]})')
-        self.team_state_save({'kibo_targets': rows})
+        return rows
 
     def team_kibo_pass(self, restore: bool = False, dry: Optional[bool] = None) -> int:
         """
         The kibo of every squad, the characters left as they are (TeamSet.Action kibo / restore). Every squad is
-        read first and its kibo written to the backup, then each squad in squad_order() takes its kibo by
-        TeamSet.KiboMode from what the squads before it left (restore: the kibo of the newest backup).
+        read first; a real run backs its kibo up before changing it, then each squad in squad_order() takes its kibo
+        by TeamSet.KiboMode from what the squads before it left (restore: the kibo of the newest backup). A preview
+        only logs the plan and queue, without writing team.json or the backup.
 
         Returns:
             int: squads saved
@@ -1321,6 +1327,8 @@ class TeamSet(World):
             self.ui_goto_main()
             return 0
         known = [k for k in pool if k.name]
+        dry_run = cfg.DryRun if dry is None else dry
+        target_rows = None
         if restore:
             plan, used = {}, set()
             for index, line in (backup.get('squads') or {}).items():
@@ -1336,8 +1344,6 @@ class TeamSet(World):
                 plan[index] = want
             order = sorted(plan)
         else:
-            backup_write(self.config.config_name,
-                         {i: {'names': s['names'], 'kibo': s['kibo']} for i, s in squads.items()})
             home = cfg.KiboHome == 'use'
             pool = [k for k in known if home or not k.home]
             order = squad_order(list(squads), active, state.get('combat') or {})
@@ -1348,16 +1354,20 @@ class TeamSet(World):
                             held=squads_held(squads, known), share=KIBO_SHARE,
                             targets=targets if cfg.KiboMode == 'guide' else None,
                             open_squads=[int((state.get('combat') or {}).get('slot') or 0)])
-            self.team_targets_save(targets, plan)
+            target_rows = self.team_targets_rows(targets, plan)
         for index in order:
             want = plan.get(index) or {}
             logger.attr(f'Plan{index}', {m: (f'{k.name} Lv{k.level}' if k else None) for m, k in want.items()})
-        if cfg.DryRun if dry is None else dry:
+        if dry_run:
             logger.info('Preview only, nothing is saved')
             if active:
                 self.team_squad_select(active)
             self.ui_goto_main()
             return 0
+        if not restore:
+            backup_write(self.config.config_name,
+                         {i: {'names': s['names'], 'kibo': s['kibo']} for i, s in squads.items()})
+            self.team_state_save({'kibo_targets': target_rows})
         saved = 0
         kibo_state = state.get('kibo') or {}
         for index in order:
@@ -1371,7 +1381,7 @@ class TeamSet(World):
             if done:
                 saved += changed
                 kibo_state[str(index)] = done
-        update = {'kibo': kibo_state}
+        update = {'kibo': kibo_state, 'kibo_targets': []} if restore else {'kibo': kibo_state}
         combat = state.get('combat') or {}
         slot = str(combat.get('slot') or '')
         if slot in kibo_state and sorted(combat.get('names') or []) == sorted(kibo_state[slot]):
@@ -1403,8 +1413,6 @@ class TeamSet(World):
         roster = {('星临者' if k == AVATAR else k): v for k, v in roster.items()}
         logger.info(f'[Roster] {roster}')
         current = {c.slot: ('星临者' if c.name == AVATAR else c.name) for c in cards if c.slot}
-        self.team_state_save({'roster': roster, 'before': {'1': [current.get(i, '') for i in (1, 2, 3)]}})
-
         exclude = parse_names(cfg.Exclude)
         planned = plan_squads(roster, int(cfg.Squads), exclude=exclude)
         if cfg.Mode == 'custom':
@@ -1418,13 +1426,17 @@ class TeamSet(World):
                         planned.append(tuple(valid))
         logger.attr('Planned', planned)
         logger.attr('Strongest', strongest_squad(roster))
-        self.team_state_save({'planned': [list(s) for s in planned]})
         self.team_quick_close()
         if cfg.DryRun:
             logger.info('Preview only, nothing is saved')
             self.ui_goto_main()
             return
 
+        self.team_state_save({
+            'roster': roster,
+            'before': {'1': [current.get(i, '') for i in (1, 2, 3)]},
+            'planned': [list(s) for s in planned],
+        })
         done = 0
         kibo = {}
         for index, names in enumerate(planned, 1):
@@ -1441,7 +1453,7 @@ class TeamSet(World):
                 logger.warning(f'Squad {index}: {names} not completed, left unsaved')
                 self.team_quick_close()
         logger.info(f'{done}/{len(planned)} squads set')
-        self.team_state_save({'kibo': {str(i): k for i, k in kibo.items()}})
+        self.team_state_save({'kibo': {str(i): k for i, k in kibo.items()}, 'kibo_targets': []})
         self.team_activate_policy(cfg.ActiveSquad, planned, roster)
         self.ui_goto_main()
         if done:

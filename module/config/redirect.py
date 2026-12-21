@@ -63,6 +63,12 @@ def _upgrade_arg_events(task, group, values):
             sp = resolve_species(farm)
             if sp is not None:
                 events.append(ConfigSetEvent(task=task, group=group, arg='FarmSpecies', value=sp.name))
+    elif task == 'TeamSet' and group == 'TeamSet':
+        # 2026-12-21: the old boolean Kibo became KiboMode. Preserve the explicit opt-out; an old or default true
+        # follows the new guide default instead of keeping the retired mark-only algorithm.
+        kibo = values.get('Kibo')
+        if 'KiboMode' not in values and (kibo is False or kibo == 'False'):
+            events.append(ConfigSetEvent(task=task, group=group, arg='KiboMode', value='keep'))
     elif group in KIBO_PLANNER_SLOT_GROUPS:
         dna = values.get('TargetDna')
         if isinstance(dna, str):
