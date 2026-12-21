@@ -6,6 +6,9 @@ Grow:
     TeamLevel: true
     # Level the kibo of the team members, the lowest first, towards the highest one, with 星语果
     TeamKibo: true
+    # Then the kibo on TeamSet's leveling queue (the guide's pick waiting below the level of the kibo it is to
+    # replace), raised from 奇波小屋 to that level with the same fruit rules
+    QueueKibo: true
     # 一键装备 on the team, then each piece of gear raised with its materials and 尤尼
     TeamGear: false
     # The 灵子 of the team levelled with 星脉结晶, the cheapest next level first

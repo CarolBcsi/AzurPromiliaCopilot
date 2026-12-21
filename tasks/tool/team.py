@@ -81,9 +81,11 @@ OCR_TEAM_CELLS = [
     ]
     for r in range(CARD_ROWS)
 ]
-# One kibo may serve in several presets of the squad list at once (the list shows the kibo of every squad and a
-# tap takes it without asking, 12-21 live), see plan_all
-KIBO_SHARE = False
+# One kibo serves in several presets of the squad list at once (KiboSkill 12-19 live; the list shows the kibo of
+# every squad and a tap takes it without asking, 12-21), see plan_all
+KIBO_SHARE = True
+# Kibo on the leveling queue at most (team.json kibo_targets): raising one costs a lot of kibo EXP
+QUEUE_MAX = 3
 # Backups of the squads' kibo kept in config/<name>.team_backup.json
 BACKUP_KEEP = 5
 # Landing: mean pixel change of the small scene between frames that counts as standing still, and how many in a row
@@ -1256,13 +1258,17 @@ class TeamSet(World):
         The leveling queue in team.json `kibo_targets`: the guide's kibo a member waits for until it reaches the
         level of the kibo it carries (KiboPlanner plans their growth, a later run swaps them in).
         """
-        rows = []
-        for index, queue in sorted(targets.items()):
+        rows, seen = [], set()
+        # in the order the squads chose (the main squad first), QUEUE_MAX kibo at most
+        for index, queue in targets.items():
             carried = dict(zip(squads[index]['names'], squads[index]['kibo']))
             for member, kibo in queue.items():
+                if kibo.key in seen or len(rows) >= QUEUE_MAX:
+                    continue
+                seen.add(kibo.key)
                 now = carried.get(member) or ['', 0]
                 rows.append({'squad': index, 'member': member, 'kibo': kibo.name, 'level': kibo.level,
-                             'house': kibo.house, 'current': now[0], 'current_level': now[1]})
+                             'house': kibo.house, 'row': kibo.row, 'col': kibo.col, 'current': now[0], 'current_level': now[1]})
                 logger.info(f'Leveling queue: squad {index} {member} {kibo.name} Lv{kibo.level} '
                             f'(carries {now[0] or "-"} Lv{now[1]})')
         self.team_state_save({'kibo_targets': rows})

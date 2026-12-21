@@ -12,6 +12,7 @@ class Grow(a.GroupBase):
     DailyQuest: bool = True
     TeamLevel: bool = True
     TeamKibo: bool = True
+    QueueKibo: bool = True
     TeamGear: bool = False
     TeamSoul: bool = False
     TeamStar: bool = False

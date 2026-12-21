@@ -23,6 +23,13 @@
         "dt": "checkbox",
         "value": true
       },
+      "QueueKibo": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "QueueKibo",
+        "dt": "checkbox",
+        "value": true
+      },
       "TeamGear": {
         "task": "Grow",
         "group": "Grow",

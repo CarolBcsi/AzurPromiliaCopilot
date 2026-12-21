@@ -66,6 +66,10 @@ SWAP_SLACK = 5
 CLEARLY_BETTER = 1.5
 LOW_KIBO_LEVEL = 10
 LOW_KIBO = 0.5
+# A kibo goes on the leveling queue when it fits this much better than the one chosen
+QUEUE_GAIN = 2.0
+# What the kibo a member carries counts extra: a swap has to gain more than a hair
+KEEP_BONUS = 0.6
 # Level: a kibo at the character's level counts full, a Lv.1 one this much of it
 LEVEL_FLOOR = 0.25
 
@@ -426,11 +430,12 @@ class Owned:
         return self.house, self.row, self.col
 
 
-def instance_score(kibo: Owned, carrier: str, squad: Squad, reference: int) -> float:
+def instance_score(kibo: Owned, carrier: str, squad: Squad, reference: int, by_fit: bool = False) -> float:
     fit = kibo_fit(kibo.name, carrier, squad)
     if fit.score < 0:
         return fit.score
-    return round(fit.score * level_factor(kibo.level, reference) + 0.3 * kibo.crown, 3)
+    factor = 1.0 if by_fit else level_factor(kibo.level, reference)
+    return round(fit.score * factor + 0.3 * kibo.crown, 3)
 
 
 def swap_allowed(new: Owned, now: Optional[Owned], carrier: str, squad: Squad, level: int) -> bool:
@@ -452,7 +457,8 @@ def swap_allowed(new: Owned, now: Optional[Owned], carrier: str, squad: Squad, l
 
 
 def guide_assign(names: Sequence[str], owned: Iterable[Owned], levels: Optional[Dict[str, int]] = None,
-                 top: int = 8, current: Optional[Dict[str, Optional[Owned]]] = None) -> Dict[str, Optional[Owned]]:
+                 top: int = 8, current: Optional[Dict[str, Optional[Owned]]] = None,
+                 by_fit: bool = False) -> Dict[str, Optional[Owned]]:
     """
     The best kibo for each member of a squad, none twice: every combination of each member's best `top` kibo is
     tried, the damage dealer's share counts a little more (the guides build around it).
@@ -461,8 +467,9 @@ def guide_assign(names: Sequence[str], owned: Iterable[Owned], levels: Optional[
         names: members, slot order
         owned: kibo free to take (the ones other squads keep or the player keeps out already removed)
         levels: character levels, the reference a kibo's level is measured against
-        current: member -> the kibo it carries now (found in `owned`): only swapped by swap_allowed(), and kept
-            when nothing is allowed; None to choose freely
+        current: member -> the kibo it carries now (found in `owned`): only swapped by swap_allowed(), kept when
+            nothing is allowed and when nothing beats it by KEEP_BONUS (no churn over a hair); None to choose freely
+        by_fit: rank by fit alone, the level left out (the leveling queue: which kibo is worth raising)
 
     Returns:
         dict[str, Owned | None]: member -> kibo, None when nothing that can fight is left (or the member keeps a
@@ -482,12 +489,13 @@ def guide_assign(names: Sequence[str], owned: Iterable[Owned], levels: Optional[
         if current.get(name) is not None and now is None:
             # it carries a kibo the scan did not tell: only a kibo of a clearly higher level replaces it
             allowed = [k for k in allowed if k.level >= current[name].level]
-        scored = [(instance_score(k, name, squad, reference), k) for k in allowed]
+        scored = [(instance_score(k, name, squad, reference, by_fit)
+                   + (KEEP_BONUS if now is not None and k.key == now.key else 0.0), k) for k in allowed]
         scored = [s for s in scored if s[0] > 0 or (now is not None and s[1].key == now.key)]
         scored.sort(key=lambda s: (-s[0], -s[1].level, s[1].key))
         options = scored[:top]
         if now is not None and not any(k.key == now.key for _, k in options):
-            options.append((instance_score(now, name, squad, reference), now))
+            options.append((instance_score(now, name, squad, reference, by_fit) + KEEP_BONUS, now))
         ranked[name] = options + [(-0.5 if now is not None else 0.0, None)]
     main = squad.main.name if squad.main else ''
     best, best_total = {n: None for n in names}, -1e9
@@ -509,23 +517,27 @@ def guide_assign(names: Sequence[str], owned: Iterable[Owned], levels: Optional[
 def guide_targets(names: Sequence[str], owned: Iterable[Owned], levels: Optional[Dict[str, int]],
                   chosen: Dict[str, Optional[Owned]]) -> Dict[str, Owned]:
     """
-    The leveling queue: for each member, the kibo the guide would pick with no level rule when it is not the one
-    chosen now (swap_allowed kept a higher-level kibo). It is swapped in by a later run once it reaches the level.
+    The leveling queue of a squad: the kibo the guide picks by fit alone (the level left out) where a kibo of higher
+    level was chosen instead, the one that gains the most only (raising a kibo costs a lot of kibo EXP), and only when
+    it fits clearly better (QUEUE_GAIN). It is swapped in by a later run once its level is high enough.
 
     Returns:
-        dict[str, Owned]: member -> kibo to raise
+        dict[str, Owned]: member -> kibo to raise, one entry at most
     """
-    free = guide_assign(names, owned, levels)
+    levels = levels or {}
+    squad = make_squad(names, levels)
+    free = guide_assign(names, owned, levels, by_fit=True)
     carried = {k.key for k in chosen.values() if k is not None}
-    out = {}
+    best, best_gain = None, QUEUE_GAIN
     for name in names:
         want, got = free.get(name), chosen.get(name)
-        if want is None or want.key in carried:
-            # a squadmate carries it already
+        if want is None or want.key in carried or (got is not None and want.level >= got.level):
+            # a squadmate carries it already, or nothing waits for a level
             continue
-        if got is None or want.level < got.level:
-            out[name] = want
-    return out
+        gain = kibo_fit(want.name, name, squad).score - (kibo_fit(got.name, name, squad).score if got else 0.0)
+        if gain >= best_gain:
+            best, best_gain = (name, want), gain
+    return {best[0]: best[1]} if best else {}
 
 
 def explain(name: str, kibo: str, names: Sequence[str]) -> str:
