@@ -25,9 +25,9 @@ class TestForge:
         from tasks.home.forge import forge_needs, need_values
         recipe = main.forge_recipe()
         assert recipe.cn == '苍雷之卫' and recipe.difficulty == 1
-        # 黄玉 1094/22, the red 0/4 of 云棉布 unread, 精鞣皮革 1159/4, 1万/360
+        # 黄玉 1094/22, the red 0/4 of 云棉布 (by the plain read), 精鞣皮革 1159/4, 1万/360
         materials = main.forge_materials(recipe)
-        assert materials == [(1094, 22), (0, 0), (1159, 4), (10000, 360)]
+        assert materials == [(1094, 22), (0, 4), (1159, 4), (10000, 360)]
         # not the counters of 苍雷之卫 I (黄玉 3, 粗糙皮革 5, 青铜锭 10, 50): the tier is selected first
         assert not all(need in need_values(want) for (_, need), want in zip(materials, forge_needs(recipe)))
 

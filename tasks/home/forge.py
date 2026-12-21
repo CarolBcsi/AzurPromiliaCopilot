@@ -82,8 +82,13 @@ class HomeForge(HomeBuildingList):
         out = []
         for x in FORGE_MATERIAL_X[:len(needs)]:
             box = (x - 40, FORGE_MATERIAL_Y[0], x + 40, FORGE_MATERIAL_Y[1])
-            owned, _, need = NeedCounter(box, needs=needs, name='OCR_FORGE_MATERIAL').ocr_single_line(
-                self.device.image)
+            counter = NeedCounter(box, needs=needs, name='OCR_FORGE_MATERIAL')
+            owned, _, need = counter.ocr_single_line(self.device.image)
+            if not need:
+                # the grey 1万 of the particles comes back as 访 from the cut-out ink (live 2026-12-21), the plain read
+                # of the box keeps it
+                text = Ocr(box, name='OCR_FORGE_MATERIAL_PLAIN').ocr_single_line(self.device.image)
+                owned, _, need = counter.format_result(text)
             out.append((owned, need))
         return out
 
