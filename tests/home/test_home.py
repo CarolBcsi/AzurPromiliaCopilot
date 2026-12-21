@@ -247,3 +247,39 @@ class TestChoreWait:
     def test_idle(self):
         from tasks.home.home import chore_wait
         assert chore_wait([], 4) == 4 * 3600
+
+
+class TestSatietyRate:
+    def test_rate(self):
+        from datetime import datetime, timedelta
+
+        from tasks.home.base import satiety_rate
+        t = datetime(2026, 12, 22, 0, 40)
+        # 12-22: 605 at 00:40, 495 at 00:48 -> 825/h
+        assert satiety_rate(605, t, 495, t + timedelta(minutes=8), 0) == 0
+        assert round(satiety_rate(605, t, 495, t + timedelta(minutes=12), 0)) == 550
+        # half the new measure, half the old one
+        assert satiety_rate(1000, t, 500, t + timedelta(hours=1), 300) == 400
+        # an empty table: at least that much
+        assert satiety_rate(500, t, 0, t + timedelta(hours=1), 800) == 800
+        assert satiety_rate(900, t, 0, t + timedelta(hours=1), 300) == 900
+        # a feed between, a gap too long or no read before: unchanged
+        assert satiety_rate(500, t, 1800, t + timedelta(hours=1), 300) == 300
+        assert satiety_rate(5000, t, 100, t + timedelta(hours=20), 300) == 300
+        assert satiety_rate(None, None, 100, t, 300) == 300
+
+    def test_feed_target(self):
+        from types import SimpleNamespace
+
+        from tasks.home.home import Home
+        main = Home.__new__(Home)
+        main.config = SimpleNamespace(is_template_config=False, task='Home',
+                                      Home=SimpleNamespace(RunInterval=4, CoinGuide=True),
+                                      HomeFeed=SimpleNamespace(TargetSatiety=1000))
+        main.hub_chips = {'workers': 0}
+        main.home_level = lambda: SimpleNamespace(worker_max=32)
+        main.satiety_rate = lambda: 0.
+        # the model: 32 x 6.25/h x 4 h x 1.5
+        assert main.feed_target() == 1200
+        main.satiety_rate = lambda: 825.
+        assert main.feed_target() == 4950
