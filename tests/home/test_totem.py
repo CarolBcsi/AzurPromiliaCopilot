@@ -60,11 +60,11 @@ class TestSurvey:
         main.config = SimpleNamespace(is_template_config=True)
         record = TotemRecord.__new__(TotemRecord)
         record.readonly, record.found, record.complete = True, dict(found or {}), True
-        record.searched, record.surveyed = list(searched), False
+        record.searched, record.surveyed, record.dense = list(searched), False, False
         state = SimpleNamespace(at=None, walks=0)
 
         def goto(plane, spot, threshold=None):
-            state.at, state.walks = spot, state.walks + 1
+            state.at, state.walks, state.threshold = spot, state.walks + 1, threshold
             return True
 
         main.home_expansion = lambda: 2
@@ -98,3 +98,40 @@ class TestSurvey:
         main.totem_survey(record)
         main.totem_survey(record)
         assert len(record.searched) == len(spots) and record.surveyed
+
+
+def test_dense_survey():
+    # after the first survey, ~2.8 m apart and walked to 0.8 m; done when its 616 spots are walked
+    survey = TestSurvey().survey
+    main, record, state = survey({})
+    record.surveyed = True
+    for _ in range(8):
+        main.totem_survey(record, dense=True)
+    assert state.threshold == 0.8 and record.dense
+    assert len(record.searched) >= 600
+
+
+class TestSurveyDue:
+    def main(self, coins, found=0, dense=False):
+        from types import SimpleNamespace
+
+        from tasks.home.totem import HomeTotem, TotemRecord
+        main = HomeTotem.__new__(HomeTotem)
+        main.config = SimpleNamespace(HomeCoin=SimpleNamespace(Value=coins))
+        record = TotemRecord.__new__(TotemRecord)
+        record.found = {140001 + i: (0., 0., 1) for i in range(found)}
+        record.dense = dense
+        return main, record
+
+    def test_waits_for_coins(self):
+        # 12-21: ~904k coins under the ~1.6M of the reserves, no walk for positions that buy nothing
+        main, record = self.main(904482, found=3)
+        assert not main.totem_survey_due(record, 1_600_000)
+        main, record = self.main(1_700_000, found=3)
+        assert main.totem_survey_due(record, 1_600_000)
+
+    def test_done(self):
+        main, record = self.main(9_000_000, found=10)
+        assert not main.totem_survey_due(record, 0)
+        main, record = self.main(9_000_000, found=3, dense=True)
+        assert not main.totem_survey_due(record, 0)
