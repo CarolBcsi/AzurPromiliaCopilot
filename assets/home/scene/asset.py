@@ -37,6 +37,17 @@ BUILD_ROTATE = Asset(
         ),
     )
 )
+DORM_CHECK = Asset(
+    path=_path_, name='DORM_CHECK',
+    search=(10, 10, 80, 75),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(31, 29, 57, 54), color=(94, 99, 108)
+            # source='~door_in.webp'
+        ),
+    )
+)
 # 家园扩建·一 at 栗栗花, 提交 of the permit
 EXPAND_SUBMIT = Asset(
     path=_path_, name='EXPAND_SUBMIT',
@@ -143,6 +154,16 @@ HOME_GOTO_RARE_SHOP = Asset(
         Template(
             lang='jp', area=(315, 619, 413, 646), color=(200, 194, 188)
             # source='~page_home.webp'
+        ),
+    )
+)
+MENU_GOTO_SCENE = Asset(
+    path=_path_, name='MENU_GOTO_SCENE',
+    button=(495, 636, 545, 688),
+    template=lambda: (
+        Template(
+            area=(504, 638, 533, 663), color=(116, 115, 115)
+            # source='~esc_back1.webp'
         ),
     )
 )

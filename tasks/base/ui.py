@@ -2,6 +2,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MAIN_CHAT, MAIN_GOTO_MENU, MENU_BACK, MENU_CLOSE
+from assets.home.scene.asset import DORM_CHECK
 from assets.map.control.asset import MOUNT_ROULETTE_CHECK
 from module.base.button import get_button
 from module.exception import GameNotRunningError, GameStuckError
@@ -42,6 +43,21 @@ class UI(PopupHandler):
         # Mount roulette is a translucent overlay on top of the main HUD where movement is blocked
         if self.appear(MOUNT_ROULETTE_CHECK):
             return False
+        return True
+
+    def handle_dorm(self):
+        """
+        A dorm (宿舍) HUD has no menu button and is no page_main: leave it into the open world.
+
+        Returns:
+            bool: If left
+        """
+        if not self.appear(DORM_CHECK):
+            return False
+        from tasks.home.scene import HomeScene
+        logger.info('In a dorm, leave it')
+        scene = self if isinstance(self, HomeScene) else HomeScene(config=self.config, device=self.device)
+        scene.dorm_leave()
         return True
 
     def ui_get_current_page(self, skip_first_screenshot=True):
@@ -92,6 +108,9 @@ class UI(PopupHandler):
                 continue
             # 冒险地图 (exploration detail view opened from bigmap) has no top-right X: BACK exits to bigmap
             if self.handle_adventure_map():
+                timeout.reset()
+                continue
+            if self.handle_dorm():
                 timeout.reset()
                 continue
 
