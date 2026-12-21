@@ -172,12 +172,22 @@
     },
     "ClearCrop": {
       "zh-CN": {
-        "name": "为果树铲除良田上已成熟的作物",
-        "help": "先种在空的良田上；没有空良田时，铲除良田上已成熟的普通作物来种果树（这次收成和种子不返还）。正在生长的作物和果树从不铲除。关闭后只种在空良田上。"
+        "name": "良田不空时为果树铲除",
+        "help": "果树先种在空的良田上。没有空良田时：「不铲除」只等空良田；「已成熟的作物」铲除良田上已成熟的普通作物（默认）；「也铲除正在生长的作物」在没有已成熟的作物时，铲除剩余时间最长（刚种下、损失最小）的普通作物。铲除的作物和种子不返还，每种一棵果树最多铲一块；果树和读不清名字、时间的作物从不铲除。",
+        "option_i18n": {
+          "never": "不铲除",
+          "ripe": "已成熟的作物",
+          "growing": "也铲除正在生长的作物"
+        }
       },
       "en-US": {
-        "name": "Clear ripe crops for the trees",
-        "help": "Trees go on empty 良田 first; when none is free, a ripe crop on a 良田 is cleared for a tree (that harvest and its seed are lost). Growing crops and trees are never cleared. Off: empty 良田 only."
+        "name": "Make way for a tree on a full 良田",
+        "help": "Trees go on empty 良田 first. When none is empty: \"Never\" waits for an empty 良田; \"Ripe crops\" clears a ripe crop on a 良田 (default); \"Growing crops too\" clears, when no crop is ripe, the crop with the longest time left (sown last, the least lost). A cleared crop and its seed are lost, one field per tree planted; trees and crops whose name or time is not read for sure are never cleared.",
+        "option_i18n": {
+          "never": "Never",
+          "ripe": "Ripe crops",
+          "growing": "Growing crops too"
+        }
       }
     }
   },

@@ -63,6 +63,13 @@ def _upgrade_arg_events(task, group, values):
             sp = resolve_species(farm)
             if sp is not None:
                 events.append(ConfigSetEvent(task=task, group=group, arg='FarmSpecies', value=sp.name))
+    elif task == 'Home' and group == 'HomeFruitTree':
+        # 2026-12-21: the switch ClearCrop became a choice; on meant ripe crops, off only empty 良田
+        clear = values.get('ClearCrop')
+        if clear is True or clear == 'True':
+            events.append(ConfigSetEvent(task=task, group=group, arg='ClearCrop', value='ripe'))
+        elif clear is False or clear == 'False':
+            events.append(ConfigSetEvent(task=task, group=group, arg='ClearCrop', value='never'))
     elif task == 'TeamSet' and group == 'TeamSet':
         # 2026-12-21: the old boolean Kibo became KiboMode. Preserve the explicit opt-out; an old or default true
         # follows the new guide default instead of keeping the retired mark-only algorithm.

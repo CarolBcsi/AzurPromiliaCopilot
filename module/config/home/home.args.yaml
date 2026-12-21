@@ -36,8 +36,10 @@ HomeFarm:
 HomeFruitTree:
   args:
     Enable: true
-    # Clear the crop of a 良田 for a tree when no 良田 is free (the field seed of the crop is lost)
-    ClearCrop: true
+    # What may make way for a tree when no 良田 is empty: never, a ripe crop, or also the growing crop that loses least
+    ClearCrop:
+      value: ripe
+      option: [ never, ripe, growing ]
 
 HomeBuild:
   args:

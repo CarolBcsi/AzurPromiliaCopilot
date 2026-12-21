@@ -33,9 +33,12 @@ class HomeFarm(a.GroupBase):
     SeedShopDay: str = ''
 
 
+LITERAL_HomeFruitTree_ClearCrop = t.Literal['never', 'ripe', 'growing']
+
+
 class HomeFruitTree(a.GroupBase):
     Enable: bool = True
-    ClearCrop: bool = True
+    ClearCrop: LITERAL_HomeFruitTree_ClearCrop = 'ripe'
 
 
 class HomeBuild(a.GroupBase):

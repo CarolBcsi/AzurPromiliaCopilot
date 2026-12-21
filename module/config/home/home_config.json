@@ -141,8 +141,9 @@
         "task": "Home",
         "group": "HomeFruitTree",
         "arg": "ClearCrop",
-        "dt": "checkbox",
-        "value": true
+        "dt": "select",
+        "value": "ripe",
+        "option": ["never", "ripe", "growing"]
       }
     }
   },

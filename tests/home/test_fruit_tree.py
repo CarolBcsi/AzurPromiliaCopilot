@@ -1,9 +1,9 @@
 from alasio.testing.screenshot import image
 
 from tasks.home.fruit_tree import (
-    OCR_CLEAR_DIALOG, FruitRecord, card_goods, card_prices, crop_kind, dialog_crop, fruit_goods, fruit_items,
-    goods_on_panel, is_tree_name, near, parse_held, plan_fruit_buys, plant_spots, plant_order, tree_fields,
-    tree_named, tree_room, tree_seed)
+    OCR_CLEAR_DIALOG, FieldCrop, FruitRecord, card_goods, card_prices, clear_order, crop_kind, dialog_crop, fruit_goods,
+    fruit_items, goods_on_panel, is_tree_name, near, parse_crop_time, parse_held, plan_fruit_buys, plant_order,
+    plant_spots, tree_fields, tree_named, tree_room, tree_seed)
 from tasks.home.home import Home
 from tasks.home.seed_shop import OCR_SHOP_BALANCE
 
@@ -186,3 +186,29 @@ class TestSpots:
         assert spots == [(-11.6, -31.9), (-56.8, 27.3)]
         assert plant_spots([], [], []) == []
         assert near((1.0, 1.0), [(1.8, 0.4)]) and not near((1.0, 1.0), [(2.2, 1.0)])
+
+
+class TestClearOrder:
+    def test_time(self):
+        assert parse_crop_time('34分02秒后成熟') == 34 * 60 + 2
+        assert parse_crop_time('01时14分后成熟') == 3600 + 14 * 60
+        assert parse_crop_time('20时25分后成熟') == 20 * 3600 + 25 * 60
+        assert parse_crop_time('09分58秒后成熟') == 9 * 60 + 58
+        assert parse_crop_time('已成熟') == 0
+        assert parse_crop_time('') is None and parse_crop_time('后成熟') is None
+
+    def test_pick(self):
+        crops = [
+            FieldCrop((1, 1), '狼椒', 34 * 60),
+            FieldCrop((2, 2), '派派', 59 * 60),
+            FieldCrop((3, 3), '红茄', 0),
+            FieldCrop((4, 4), '屈语集树', 20 * 3600),
+            FieldCrop((5, 5), '##', 3600),
+            FieldCrop((6, 6), '新月薯', None),
+        ]
+        assert clear_order(crops, 'never') == []
+        # ripe only; the tree, the unread name and the unread time never
+        assert [c.spot for c in clear_order(crops, 'ripe')] == [(3, 3)]
+        # then the growing crop sown last (the longest time left) first
+        assert [c.spot for c in clear_order(crops, 'growing')] == [(3, 3), (2, 2), (1, 1)]
+        assert clear_order([], 'growing') == []

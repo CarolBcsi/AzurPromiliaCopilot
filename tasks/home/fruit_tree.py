@@ -19,8 +19,9 @@ The plan, like a player:
   shop (HomeFarm.CoinReserve plus a day of HomeFarm.DailySpend, the daily packs keep their money) and a 良田 can take
   the tree: the cheap ones first, then the scarcest fruit (源脉 > 因子 > 星语);
 - the permanent limit is the receipt: the panel's 永久限购 is read before every purchase, a restart never buys twice;
-- plant each seed held on an empty 良田, a new 良田 if the home level allows one, or (HomeFruitTree.ClearCrop) a 良田
-  whose crop is cleared for it; the trees and where they stand are kept in config/<config>.fruit_trees.json.
+- plant each seed held on an empty 良田, or (HomeFruitTree.ClearCrop) a 良田 whose ripe crop, or with 'growing' the
+  growing crop that loses least (the longest time left), is cleared for it; trees are never cleared. The trees and
+  where they stand are kept in config/<config>.fruit_trees.json.
 """
 import re
 from dataclasses import dataclass
@@ -283,6 +284,51 @@ def record_good_field(config, spot):
     if not near(spot, record.fields):
         record.fields.append(spot)
         record.save()
+
+
+@dataclass(frozen=True)
+class FieldCrop:
+    spot: tuple
+    name: str
+    # seconds until ripe, 0 when ripe, None if not read
+    left: object
+
+
+def parse_crop_time(text):
+    """
+    Returns:
+        int | None: Seconds of 「34分02秒后成熟」 / 「01时14分后成熟」, 0 for 「已成熟」, None if not read
+    """
+    text = text.replace(' ', '')
+    if has_word(text, '已成熟'):
+        return 0
+    res = re.search(r'(?:(\d+)[时時])?(?:(\d+)分)?(?:(\d+)秒)?', text)
+    if not res or not any(res.groups()):
+        return None
+    hours, minutes, seconds = (int(v) if v else 0 for v in res.groups())
+    return hours * 3600 + minutes * 60 + seconds
+
+
+def clear_order(crops, mode):
+    """
+    The crops that may make way for a tree, in the order to try them.
+
+    Args:
+        crops (list[FieldCrop]): Crops seen on the 良田
+        mode (str): HomeFruitTree.ClearCrop: 'never', 'ripe', 'growing'
+
+    Returns:
+        list[FieldCrop]: The ripe ones first; with 'growing', then the growing ones with the longest time left
+            first (sown last, the least lost); only crops whose name and time were read for sure
+    """
+    if mode not in ('ripe', 'growing'):
+        return []
+    sure = [c for c in crops if crop_kind(c.name) == 'crop' and c.left is not None]
+    ripe = [c for c in sure if c.left == 0]
+    if mode == 'ripe':
+        return ripe
+    growing = sorted((c for c in sure if c.left > 0), key=lambda c: -c.left)
+    return ripe + growing
 
 
 class FruitRecord:
@@ -651,7 +697,7 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         cap = level.cap(GOOD_FIELD) if level is not None else 0
         # the hub counts 未开垦 of both soils; the 良田 are cultivated first (HomeBuild)
         placed = max(cap - self.hub_chips.get('plots', 0), 0)
-        room = tree_room(cap, placed, record.tree_items(), bool(self.config.HomeFruitTree.ClearCrop))
+        room = tree_room(cap, placed, record.tree_items(), self.config.HomeFruitTree.ClearCrop != 'never')
         held = sum(f.fields for f in plant_order(record.held()))
         logger.attr('FruitRoom', f'{room} 良田 of {cap}, {held} for the seeds held')
         return room - held
@@ -833,27 +879,24 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         self.bug_capture('fruit_sow')
         return False
 
-    def tree_try(self, fruit, record, clear=False):
+    def tree_sow_here(self, fruit, record, state):
         """
-        Plant on the field the character stands on: an empty field, or with `clear` a ripe crop of the player cleared
-        for it (owner 12-21: the growing crops are the player's, a tree is never cleared).
+        Plant on the field the character stands on, its crop cleared first if `state` is 'ripe' or 'crop'.
 
         Returns:
             bool | None: True if planted, False if the field took no tree (旱田, recorded), None if not tried
         """
-        state = self.field_state()
-        if state != 'empty' and not (clear and state == 'ripe'):
-            return None
         _, (x, z) = self.world_position()
         spot = (round(x, 1), round(z, 1))
         logger.attr('FruitField', f'{spot}: {state}')
         if near(spot, record.dry):
             return None
-        if state == 'ripe':
+        if state in ('ripe', 'crop'):
             name = self.tree_crop()
+            left = OCR_CROP_TIME.ocr_single_line(self.device.image)
             if not self.tree_clear():
                 return None
-            self.fruit_cleared.append(f'{name} {spot}')
+            self.fruit_cleared.append(f'{name} {spot} {left}')
             logger.attr('FruitCleared', self.fruit_cleared)
         sown = self.tree_sow(fruit)
         if sown is None:
@@ -869,30 +912,65 @@ class HomeFruitTree(FruitShop, HomeBuild, WorldInteract):
         record.save()
         return False
 
+    def tree_read(self):
+        """
+        Returns:
+            tuple[str | None, str, int | None]: field_state(), the crop name, the seconds until ripe (0 when ripe,
+                None if not read)
+        """
+        state = self.field_state()
+        if state not in ('crop', 'ripe'):
+            return state, '', None
+        name = self.tree_crop() or ''
+        return state, name, parse_crop_time(OCR_CROP_TIME.ocr_single_line(self.device.image))
+
     def tree_plant(self, fruit, record, spots):
         """
-        Plant a tree of 1 良田 on the first spot that takes it: the empty 良田 first, then (HomeFruitTree.ClearCrop) a
-        良田 whose crop is ripe; a growing crop is never cleared. A field is 2 m wide and the position in the
-        homestead is a metre off at times, so each spot is tried where the walk stops and a little off it.
+        Plant a tree of 1 良田 on the recorded 良田, HomeFruitTree.ClearCrop deciding what may make way:
+        never (empty 良田 only), ripe (then a ripe crop), growing (then the growing crop that loses least: the one
+        sown last, with the longest time left; owner 12-21). Trees are never cleared. A field is 2 m wide and the
+        position in the homestead is a metre off at times, so each spot is tried where the walk stops and a
+        little off it.
 
         Returns:
             bool: If planted
         """
-        passes = (False, True) if self.config.HomeFruitTree.ClearCrop else (False,)
-        for clear in passes:
-            for x, z in spots:
-                for dx, dz in PROBES:
-                    spot = (x + dx, z + dz)
-                    if near(spot, [(tx, tz) for _, tx, tz in record.trees], radius=0.5):
-                        continue
-                    if not self.world_goto(SCENE_PLANE, spot, threshold=0.35):
-                        continue
-                    result = self.tree_try(fruit, record, clear=clear)
+        mode = self.config.HomeFruitTree.ClearCrop
+        trees = [(tx, tz) for _, tx, tz in record.trees]
+        crops = []
+        for x, z in spots:
+            for dx, dz in PROBES:
+                spot = (round(x + dx, 1), round(z + dz, 1))
+                if near(spot, trees, radius=0.5):
+                    continue
+                if not self.world_goto(SCENE_PLANE, spot, threshold=0.35):
+                    continue
+                state, name, left = self.tree_read()
+                if state == 'empty':
+                    result = self.tree_sow_here(fruit, record, state)
                     if result:
                         return True
                     if result is False:
-                        # 旱田: the next spot
                         break
+                if state in ('crop', 'ripe'):
+                    crops.append(FieldCrop(spot, name, left))
+                    # one read per field: the next spot
+                    break
+        logger.attr('FruitCrops', [f'{c.name} {c.spot} {c.left}' for c in crops])
+        for crop in clear_order(crops, mode):
+            if not self.world_goto(SCENE_PLANE, crop.spot, threshold=0.35):
+                continue
+            # still the crop it was: the kibo harvest and sow on their own
+            state, name, left = self.tree_read()
+            if state not in ('crop', 'ripe') or crop_kind(name) != 'crop' or left is None:
+                continue
+            if mode != 'growing' and state != 'ripe':
+                continue
+            result = self.tree_sow_here(fruit, record, state)
+            if result:
+                return True
+            if result is False:
+                continue
         return False
 
     def fruit_plant_all(self, record):

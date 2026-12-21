@@ -144,3 +144,28 @@ def test_teamset_old_kibo_switch_migrates_to_the_new_mode(old, expected):
             p = Path(f'{db_path}{suffix}')
             if p.exists():
                 p.unlink()
+
+
+@pytest.mark.parametrize('old, expected', [
+    ({'ClearCrop': True}, 'ripe'),
+    ({'ClearCrop': False}, 'never'),
+    ({'ClearCrop': 'False'}, 'never'),
+    ({'ClearCrop': 'growing'}, 'growing'),
+])
+def test_fruit_tree_clear_crop_switch_migrates_to_the_choice(old, expected):
+    cfg_name = f'ut_fruit_mig_{uuid.uuid4().hex[:10]}'
+    db_path = ROOT / 'config' / f'{cfg_name}.db'
+    Config._redirected.discard(cfg_name)
+    try:
+        AlasioConfigTable(cfg_name).insert_row([
+            ConfigRow(task='Home', group='HomeFruitTree', value=msgspec.msgpack.encode(old)),
+        ])
+        cfg = Config(cfg_name, task='Home')
+        assert cfg.HomeFruitTree.ClearCrop == expected
+    finally:
+        Config._redirected.discard(cfg_name)
+        SQLITE_POOL.release_all()
+        for suffix in ('', '-wal', '-shm'):
+            p = Path(f'{db_path}{suffix}')
+            if p.exists():
+                p.unlink()
