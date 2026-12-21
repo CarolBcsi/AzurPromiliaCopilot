@@ -78,7 +78,8 @@ def test_tool_preferences_transfer_without_private_names_or_internal_actions():
         ('TeamSet', 'TeamSet'): {
             'Mode': 'custom', 'Squads': 2, 'Squad1': ' 塗山小玉、米砂， メイプル ',
             'Squad2': 'CharacterKit_109001,兰香子,莉莉', 'Squad3': '',
-            'Exclude': 'ペイペイ,星臨者,ノノ,シャル', 'Kibo': False, 'ActiveSquad': 'keep', 'DryRun': True,
+            'Exclude': 'ペイペイ,星臨者,ノノ,シャル', 'KiboMode': 'keep', 'KiboHome': 'use', 'ActiveSquad': 'keep',
+            'DryRun': True,
             'Roster': 'private-test-marker',
         },
     }
@@ -91,7 +92,8 @@ def test_tool_preferences_transfer_without_private_names_or_internal_actions():
     assert rows['PresetApply', 'PresetApply'] == source['PresetApply', 'PresetApply']
     assert rows['TeamSet', 'TeamSet'] == {
         'Mode': 'custom', 'Squads': 2, 'Squad1': '涂山小玉,米砂,枫糖', 'Squad2': '末音,兰香子,莉莉',
-        'Squad3': '', 'Exclude': '佩佩,星临者,诺诺,夏儿', 'Kibo': False, 'ActiveSquad': 'keep', 'DryRun': True,
+        'Squad3': '', 'Exclude': '佩佩,星临者,诺诺,夏儿', 'KiboMode': 'keep', 'KiboHome': 'use',
+        'ActiveSquad': 'keep', 'DryRun': True,
     }
     assert export_document(rows) == doc
 
