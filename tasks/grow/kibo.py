@@ -146,9 +146,14 @@ class GrowKibo(GrowCharacter):
             self.click_interval(BOX_NEXT if now < house else BOX_PREV, interval=2)
         x, y = BOX_COLUMNS[index % len(BOX_COLUMNS)], BOX_ROWS[index // len(BOX_COLUMNS)] - 40
         cell = ClickButton((x - 30, y - 30, x + 30, y + 30), name=f'BOX_QUEUE_{name}')
+        def read(ocr):
+            # 星彩 kibo (another colouring) carry the word before the species' name: 星彩小黑小白
+            text = cjk(ocr.ocr_single_line(self.device.image))
+            return species_by_name(text[2:] if text.startswith('星彩') else text)
+
         species = None
         for _ in self.loop(timeout=10):
-            species = species_by_name(cjk(OCR_BOX_NAME.ocr_single_line(self.device.image)))
+            species = read(OCR_BOX_NAME)
             if species is not None and species.cn == name:
                 break
             self.click_interval(cell, interval=2)
@@ -162,7 +167,7 @@ class GrowKibo(GrowCharacter):
             if self.appear(KIBO_CHECK) and self.appear_then_click(KIBO_FEED, interval=3):
                 continue
         self.wait_until_stable(FEED_BUTTON)
-        species = species_by_name(cjk(OCR_FEED_NAME.ocr_single_line(self.device.image)))
+        species = read(OCR_FEED_NAME)
         if species is None or species.cn != name:
             logger.warning(f'奇波喂食 shows {species.cn if species else "-"}, not {name}')
             self.kibo_leave()

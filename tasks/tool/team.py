@@ -914,7 +914,8 @@ class TeamSet(World):
     def team_kibo_put(self, slot: int, kibo: Owned) -> bool:
         """
         Put one kibo on a slot: open the slot's list, turn to its house, tap it (applied at once, saved only by
-        确认编队), close the stats card it opens and check the slot shows it.
+        确认编队), close the stats card it opens and check the slot shows it. A tap on the kibo a slot carries takes
+        it off again (KiboSkill 12-19), so the cell is tapped a second time only if the slot did not change at all.
 
         Pages:
             in: 快捷编队
@@ -923,6 +924,7 @@ class TeamSet(World):
         for _ in range(2):
             if not self.team_kibo_open(slot) or not self.team_kibo_goto(kibo.house):
                 continue
+            before = team_picker.slot_window(self.device.image, slot).copy()
             x, y = team_picker.cell_xy(kibo.row, kibo.col)
             self.device.click(ClickButton((x - 35, y - 55, x + 35, y - 5), name=f'TEAM_KIBO_{kibo.name}'))
             self.team_settle(1.2)
@@ -930,10 +932,13 @@ class TeamSet(World):
             self.device.click(KIBO_CARD_CLOSE)
             self.team_settle(0.8)
             self.device.screenshot()
-            name, level = self.team_slots_kibo()[slot - 1]
-            if name == kibo.name:
+            if team_picker.slot_shows(self.device.image, slot, kibo.name):
                 return True
-            logger.warning(f'Slot {slot} shows {name or "nothing"} Lv{level}, wanted {kibo.name} Lv{kibo.level}')
+            after = team_picker.slot_window(self.device.image, slot)
+            changed = float(cv2.absdiff(before, after).mean())
+            logger.warning(f'Slot {slot} does not show {kibo.name} Lv{kibo.level} (change {changed:.1f})')
+            if changed > 4:
+                break
         self.team_keep_frame(f'kibo_put_{slot}')
         return False
 
@@ -1225,7 +1230,7 @@ class TeamSet(World):
         not touched, nothing changed leaves without saving.
 
         Returns:
-            dict[str, str]: member -> kibo now carried
+            tuple[dict[str, str], bool]: member -> kibo now carried, if the squad was saved
         """
         changed, done = False, {}
         for slot, member in enumerate(names, 1):
@@ -1247,13 +1252,13 @@ class TeamSet(World):
         if changed:
             if not self.team_confirm():
                 self.team_quick_close()
-                return {}
+                return {}, False
             logger.info(f'Squad {index}: kibo saved')
         else:
             self.team_quick_close()
-        return done
+        return done, changed
 
-    def team_targets_save(self, targets: Dict[int, Dict[str, Owned]], squads: Dict[int, dict]):
+    def team_targets_save(self, targets: Dict[int, Dict[str, Owned]], plan: Dict[int, Dict[str, Optional[Owned]]]):
         """
         The leveling queue in team.json `kibo_targets`: the guide's kibo a member waits for until it reaches the
         level of the kibo it carries (KiboPlanner plans their growth, a later run swaps them in).
@@ -1261,12 +1266,13 @@ class TeamSet(World):
         rows, seen = [], set()
         # in the order the squads chose (the main squad first), QUEUE_MAX kibo at most
         for index, queue in targets.items():
-            carried = dict(zip(squads[index]['names'], squads[index]['kibo']))
             for member, kibo in queue.items():
                 if kibo.key in seen or len(rows) >= QUEUE_MAX:
                     continue
                 seen.add(kibo.key)
-                now = carried.get(member) or ['', 0]
+                # the kibo it carries after this run: the level the queued one has to reach
+                chosen = (plan.get(index) or {}).get(member)
+                now = [chosen.name, chosen.level] if chosen is not None else ['', 0]
                 rows.append({'squad': index, 'member': member, 'kibo': kibo.name, 'level': kibo.level,
                              'house': kibo.house, 'row': kibo.row, 'col': kibo.col, 'current': now[0], 'current_level': now[1]})
                 logger.info(f'Leveling queue: squad {index} {member} {kibo.name} Lv{kibo.level} '
@@ -1340,7 +1346,7 @@ class TeamSet(World):
                             held=squads_held(squads, known), share=KIBO_SHARE,
                             targets=targets if cfg.KiboMode == 'guide' else None,
                             open_squads=[int((state.get('combat') or {}).get('slot') or 0)])
-            self.team_targets_save(targets, squads)
+            self.team_targets_save(targets, plan)
         for index in order:
             want = plan.get(index) or {}
             logger.attr(f'Plan{index}', {m: (f'{k.name} Lv{k.level}' if k else None) for m, k in want.items()})
@@ -1359,11 +1365,17 @@ class TeamSet(World):
             # read again: a squad before it may have taken one of its kibo
             self.device.screenshot()
             current = [list(k) for k in self.team_slots_kibo()]
-            done = self.team_squad_put_kibo(index, names, plan.get(index) or {}, current)
+            done, changed = self.team_squad_put_kibo(index, names, plan.get(index) or {}, current)
             if done:
-                saved += 1
+                saved += changed
                 kibo_state[str(index)] = done
-        self.team_state_save({'kibo': kibo_state})
+        update = {'kibo': kibo_state}
+        combat = state.get('combat') or {}
+        slot = str(combat.get('slot') or '')
+        if slot in kibo_state and sorted(combat.get('names') or []) == sorted(kibo_state[slot]):
+            # the combat preset keeps the kibo set here (team_combat_fill sets kibo only when it has none)
+            update['combat'] = {**combat, 'kibo': kibo_state[slot]}
+        self.team_state_save(update)
         if active:
             self.team_squad_select(active)
         self.ui_goto_main()

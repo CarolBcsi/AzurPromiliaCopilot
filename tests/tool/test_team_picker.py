@@ -123,3 +123,12 @@ def test_backup_keeps_the_newest_few_and_restore_finds_the_same_kibo(tmp_path, m
     assert find_kept(pool, '影蝠', 74, set()).key == (17, 1, 1)
     assert find_kept(pool, '影蝠', 74, {(17, 1, 1)}).key == (5, 0, 4)
     assert find_kept(pool, '星云伊欧', 45, set()) is None
+
+
+def test_the_slot_being_edited_glows_and_still_shows_its_kibo():
+    image = frame('kibo_slot_edited')
+    # 影蝠 just put on slot 1 behind the edit glow: no sure match against every sprite, a sure one for 影蝠
+    assert P.slot_kibo(image, 1)[0] == 0
+    assert P.slot_shows(image, 1, '影蝠')
+    assert not P.slot_shows(image, 1, '星云伊欧')
+    assert P.slot_shows(image, 3, '暗夜守望者')

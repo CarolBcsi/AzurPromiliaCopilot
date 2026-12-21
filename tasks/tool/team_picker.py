@@ -42,6 +42,8 @@ OWN_MARGIN = 0.08
 CELL_EMPTY_STD = 15
 # Sprites kept from the half-size search for the full-size one
 COARSE_KEEP = 10
+# The slot being edited, its glow behind the kibo: the wanted species this good is on it
+SLOT_EDITED_SURE = 0.5
 # A slot sprite this good is a kibo, below it the slot is empty
 SLOT_SURE = 0.7
 HOME_WORDS = ('家园',)
@@ -255,6 +257,19 @@ def slot_kibo(image: np.ndarray, slot: int, candidates: Optional[Sequence[int]] 
     if not scores or scores[0][0] < SLOT_SURE:
         return 0, 0
     return _twin_pick(scores[0][1], ()), int(OCR_SLOT_LEVELS[slot - 1].ocr_single_line(image) or 0)
+
+
+def slot_shows(image: np.ndarray, slot: int, name: str) -> bool:
+    """
+    If a slot shows kibo `name`. The slot being edited glows behind its kibo, its sprite matches at 0.59-0.65 only
+    (0.85+ otherwise, 12-21), so the wanted species is checked alone against a lower bar.
+    """
+    names = fighters()
+    wanted = [i for i, n in names.items() if n == name]
+    window = slot_window(image, slot)
+    best = max((s for scale in (0.6, SLOT_SPRITE_SCALE) for s, _ in sprite_scores(window, wanted, scale, coarse=0)),
+               default=0.0)
+    return best >= SLOT_EDITED_SURE
 
 
 def label_busy(text: str) -> str:
