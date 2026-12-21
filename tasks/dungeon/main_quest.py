@@ -5,7 +5,7 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
 from assets.combat.prepare.asset import SETUP_CHECK
-from assets.dungeon.page.asset import MAIN_QUEST_CARD_LOCK
+from assets.dungeon.page.asset import MAIN_QUEST_CARD_LOCK, MAIN_QUEST_CHAPTER_LOCK
 from module.base.button import ClickButton, get_button
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
@@ -43,6 +43,12 @@ CARD_STAR_HALF = 11
 # Gold pixels of an earned star: 85-150 on the 22x22 box, 0 on a pale one
 CARD_STAR_GOLD = 30
 CARD_LOCK_SEARCH = (-32, 85, 32, 140)
+# The padlock of a chapter tab not unlocked yet, before its name (12-21: 🔒Chp.IV 狂风将至); the text detection
+# may or may not take it into the box, so a strip around the left edge of the box is searched
+CHAPTER_LOCK_SEARCH = (-30, -14, 30, 14)
+# Clicks on a chapter tab that does not switch before the chapter is taken as not opening: each pass reads the tabs
+# and the cards (~2.4 s), the click record would raise first (27 clicks on a locked Chp.IV, 12-21)
+CHAPTER_CLICK_MAX = 3
 
 
 @dataclass
@@ -155,16 +161,43 @@ class MainQuest(Combat):
             in: page_main_quest
         """
         name = MainQuestChapter.find(chapter).cn
+        lock = get_button(MAIN_QUEST_CHAPTER_LOCK)
+        clicks = 0
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=20):
             if any(code.startswith(f'{chapter}-') for code in self.main_quest_stages()):
                 logger.info(f'Main quest chapter {chapter} {name}')
                 return True
             for result in Ocr(OCR_MAIN_QUEST_CHAPTERS, name='MainQuestChapters').detect_and_ocr(self.device.image):
                 if any(n in normalize(result.ocr_text) for n in names_of(name)):
-                    self.click_interval(result.button, interval=2)
+                    if self.main_quest_chapter_locked(result.box, lock):
+                        logger.info(f'Main quest chapter {chapter} {name} is not unlocked yet')
+                        return False
+                    if clicks >= CHAPTER_CLICK_MAX:
+                        logger.warning(f'Main quest chapter {chapter} {name} does not open after {clicks} clicks')
+                        self.device.click_record_clear()
+                        return False
+                    if self.click_interval(result.button, interval=2):
+                        clicks += 1
                     break
         logger.warning(f'Main quest chapter {chapter} {name} not shown')
         return False
+
+    def main_quest_chapter_locked(self, box, lock=None):
+        """
+        Args:
+            box (tuple): Area of the name of a chapter tab
+            lock (ButtonWrapper): MAIN_QUEST_CHAPTER_LOCK
+
+        Returns:
+            bool: If the padlock of a chapter not unlocked yet stands before the name
+        """
+        if lock is None:
+            lock = get_button(MAIN_QUEST_CHAPTER_LOCK)
+        x1, y1, x2, y2 = box
+        cy = (y1 + y2) // 2
+        dx1, dy1, dx2, dy2 = CHAPTER_LOCK_SEARCH
+        search = (max(x1 + dx1, 0), max(cy + dy1, 0), x1 + dx2, cy + dy2)
+        return bool(lock.match(self.device.image, search=search))
 
     def main_quest_stage_set(self, code, skip_first_screenshot=True):
         """

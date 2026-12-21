@@ -28,6 +28,24 @@ class TestCards:
         assert main.ui_page_appear(page_main_quest)
         assert all(card.locked and not card.stars for card in main.main_quest_cards().values())
 
+    @image('dungeon/main_quest_chapter4_locked.webp')
+    def test_chapter_tab_locked(self, main: MainQuestClear):
+        # A player on Chp.III (12-21 error report): the tab of Chp.IV wears a padlock, clicking it does nothing.
+        # The chapter is given up at once, without a click (27 clicks ended in GameTooManyClickError before).
+        # The error report masks part of the page title, so the page check is not asserted on this frame
+        assert main.main_quest_chapter_set(4) is False
+
+    @image('dungeon/main_quest_chapter4_locked.webp')
+    def test_chapter_tab_unlocked_has_no_padlock(self, main: MainQuestClear):
+        assert main.main_quest_chapter_set(3) is True
+        assert not main.main_quest_chapter_locked((687, 652, 869, 678))
+
+    @image('dungeon/main_quest_ch4_locked.webp')
+    def test_open_chapter_tab_has_no_padlock(self, main: MainQuestClear):
+        # Chp.IV open with its stages locked: the gold marks around the selected tab are no padlock
+        assert not main.main_quest_chapter_locked((977, 652, 1161, 678))
+        assert main.main_quest_chapter_set(4) is True
+
     @image('dungeon/main_quest_ch1.webp')
     def test_chapter_art_behind_title(self, main: MainQuestClear):
         # The moving rays of the art of Chp.I behind the title (a near miss of the page check once)

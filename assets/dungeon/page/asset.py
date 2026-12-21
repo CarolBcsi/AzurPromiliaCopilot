@@ -81,6 +81,17 @@ MAIN_QUEST_CARD_LOCK = Asset(
         ),
     )
 )
+# 主线委托: the padlock before the name of a chapter tab not unlocked yet (Chp.IV, 12-21)
+MAIN_QUEST_CHAPTER_LOCK = Asset(
+    path=_path_, name='MAIN_QUEST_CHAPTER_LOCK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(979, 656, 993, 674), color=(73, 71, 70)
+            # source='~main_quest_chapter4_locked.webp'
+        ),
+    )
+)
 # 主线委托: the title, one frame per chapter art behind it
 MAIN_QUEST_CHECK = Asset(
     path=_path_, name='MAIN_QUEST_CHECK',
