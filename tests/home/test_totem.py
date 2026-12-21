@@ -13,6 +13,7 @@ class TestTotem:
         assert parse_title('风语图腾·Lv1') == (140002, 1)
         assert parse_title('活力图腾 Lv.12') == (140010, 12)
         assert parse_title('图腾') is None
+        assert parse_title('流光图腾·Ly1') == (140008, 1)
         assert parse_cost('1万') == 10000 and parse_cost('16万') == 160000 and parse_cost('') == 0
 
     def test_steps(self):

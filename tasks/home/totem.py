@@ -73,7 +73,8 @@ def parse_title(text):
         tuple[int, int] | None: (home_building id, level) of 「风语图腾·Lv1」
     """
     text = text.replace(' ', '')
-    level = re.search(r'Lv\.?(\d+)', text, re.IGNORECASE)
+    # 「流光图腾·Ly1」 (live 2026-12-21): the v comes back as y
+    level = re.search(r'L[vy]\.?(\d+)', text, re.IGNORECASE)
     for name, build in totem_names().items():
         if name in text and level:
             return build, int(level.group(1))
@@ -208,11 +209,19 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
     def totem_dialog(self):
         """
         Returns:
-            tuple[int, int] | None: (home_building id, level) of the upgrade dialog shown
+            tuple[int, int] | None: (home_building id, level) of the upgrade dialog shown, None if no dialog or its
+                title is not read (the dialog is closed then, a walk never starts over it)
         """
+        shown = False
         for _ in self.loop(timeout=5):
             if self.appear(TOTEM_UPGRADE):
-                return parse_title(OCR_TOTEM_TITLE.ocr_single_line(self.device.image))
+                shown = True
+                read = parse_title(OCR_TOTEM_TITLE.ocr_single_line(self.device.image))
+                if read is not None:
+                    return read
+        if shown:
+            logger.warning('Totem dialog title not read')
+            self.totem_close()
         return None
 
     def totem_close(self):
