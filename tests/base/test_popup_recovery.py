@@ -4,6 +4,7 @@ from alasio.testing.screenshot import image
 from assets.base.popup.asset import ADVENTURE_MAP_CHECK
 from assets.explore.asset import EXPLORE_PANEL_CHECK
 from tasks.base import popup as popup_mod
+from tasks.base.page import page_menu
 from tasks.base.ui import UI
 from tests.jp_util import jp, jp_only
 
@@ -231,3 +232,73 @@ class TestTeamLeaveJP:
         monkeypatch.setattr(main.device, 'click', lambda button: clicks.append(str(button)))
         assert main.handle_team_leave() is True
         assert clicks == ['POPUP_CONFIRM']
+
+
+class TestEggSplash:
+    @image('base/egg_obtained_bright.webp')
+    def test_pale_starburst(self, main: UI, monkeypatch):
+        # 12-22 01:32 stuck frame: 获得！ 火花雀蛋 on a pale starburst, the title patch too calm for the gate before
+        # the OCR, Gather waited under the splash until GameStuckError
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is True
+        assert clicks == ['CLICK_BLANK_CONTINUE']
+
+
+class TestTradeError:
+    @image('home/order_trade_error.webp')
+    def test_closed(self, main: UI, monkeypatch):
+        # 12-22 00:52 stuck frame: 提示 交易站操作错误 has no button, only its X
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(str(btn)))
+        assert main.ui_additional() is True
+        assert clicks == ['POPUP_CLOSE']
+
+    @image('team/leave_preset_unset.webp')
+    def test_other_dialogs_are_not_closed(self, main: UI, monkeypatch):
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(str(btn)))
+        assert main.handle_trade_error() is False
+        assert clicks == []
+
+
+class TestMenuBlocked:
+    def test_world_checked_twice(self, clock, monkeypatch):
+        # 12-22 00:01 stuck frame: 家园 of the menu tapped, nothing opened (a fight off screen). The world is
+        # checked after two shut taps and once more after two more, then it is a stuck game
+        import pytest
+        from alasio.base.image.imfile import image_load
+        from module.config.config import Config
+        from module.exception import GameStuckError
+        from tasks.base.page import page_home_order
+        from tasks.combat.field import FieldCombat
+        from tests.home.test_sale import collection
+        from tests.sim import SimDevice
+
+        class Menu(SimDevice):
+            def __init__(self, clock):
+                self.frames = {'menu': image_load(collection('base/menu_entry_blocked.webp')),
+                               'main': image_load(collection('base/world_day.webp'))}
+                self.state = 'menu'
+                super().__init__(clock)
+
+            def render(self):
+                return self.frames[self.state]
+
+            def on_click(self, button):
+                if button.name in ('MENU_CLOSE',):
+                    self.state = 'main'
+                elif button.name == 'MAIN_GOTO_MENU':
+                    self.state = 'menu'
+
+        checks = []
+        monkeypatch.setattr(FieldCombat, 'field_leave_combat',
+                            lambda self, **kwargs: checks.append(kwargs) or True)
+        device = Menu(clock)
+        main = UI(Config('template'), device=device)
+        assert main.ui_page_appear(page_menu)
+        with pytest.raises(GameStuckError, match='still blocked'):
+            main.ui_goto(page_home_order)
+        assert checks == [{'check_challenge': True, 'fight': True}] * 2
+        assert sum('MENU_GOTO_HOME' in str(b) for b in device.clicks) == 6

@@ -4,6 +4,7 @@ from collections import Counter
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import TRADE_ERROR_CHECK
 from assets.home.order.asset import ORDER_MATERIAL, ORDER_REFRESH, ORDER_SUBMIT
 from module.base.button import ClickButton
 from module.base.lang import game_lang
@@ -45,6 +46,16 @@ class OrderTitleOcr(Ocr):
     OCR_REPLACE = {'cn': [
         (r'竞铁', '镜铁'),
     ]}
+
+
+def near(button, other, distance=40):
+    """
+    Returns:
+        bool: If two 提交订单 buttons are at the same place of the board
+    """
+    x, y = button.area.center()
+    ox, oy = other.area.center()
+    return abs(ox - x) < distance and abs(oy - y) < distance
 
 
 def guide_costly_order(order):
@@ -340,12 +351,7 @@ class HomeOrder(HomeUI):
         Returns:
             bool: If a 提交订单 button is still near the position of `button`
         """
-        x, y = button.area.center()
-        for other in self.iter_order_submit():
-            ox, oy = other.area.center()
-            if abs(ox - x) < 40 and abs(oy - y) < 40:
-                return True
-        return False
+        return any(near(button, other) for other in self.iter_order_submit())
 
     def iter_order_submit(self, guide=False):
         """
@@ -378,7 +384,8 @@ class HomeOrder(HomeUI):
         A submitted order leaves the board (订单上限 N/15 one less) and pays its coins, either tells it.
 
         Returns:
-            bool: If the order left the board, False for a button that was fading out with its card
+            bool | None: If the order left the board, False for a button that was fading out with its card, None if
+                the trading post refused it (交易站操作错误)
 
         Pages:
             in: page_home_order
@@ -390,12 +397,19 @@ class HomeOrder(HomeUI):
         self.device.click(button)
         timeout = Timer(5, count=10).start()
         changed = False
+        refused = False
         for _ in self.loop(skip_first=False):
             if timeout.reached():
                 logger.warning('Order submit timeout')
                 break
+            # on_page() closes the message, the card stays on the board
+            if self.appear(TRADE_ERROR_CHECK):
+                refused = True
             if not self.on_page(page_home_order):
                 continue
+            if refused:
+                logger.warning(f'Order at {button.area} refused by the trading post')
+                break
             if not changed:
                 new = self.get_order_coin(record=False)
                 if new > coin > 0:
@@ -411,6 +425,8 @@ class HomeOrder(HomeUI):
                 break
         # Each card has its own button, the same position may be clicked again for another card
         self.device.click_record_clear()
+        if refused and not changed:
+            return None
         return changed
 
     def order_submit_all(self):
@@ -441,6 +457,8 @@ class HomeOrder(HomeUI):
 
         submitted = 0
         drags = 0
+        # Cards the trading post refused in this view, not tapped again until the board moves
+        refused = []
         for _ in self.loop(skip_first=False):
             if submitted >= limit:
                 logger.info(f'Reached the submit limit {limit}')
@@ -448,14 +466,19 @@ class HomeOrder(HomeUI):
             if not self.on_page(page_home_order):
                 continue
             buttons = self.iter_order_submit(guide=True) if guide else self.iter_order_submit()
+            buttons = [b for b in buttons if not any(near(b, r) for r in refused)]
             if buttons:
-                if self.order_submit_one(buttons[0]):
+                done = self.order_submit_one(buttons[0])
+                if done:
                     submitted += 1
+                elif done is None:
+                    refused.append(buttons[0])
                 continue
             # nothing to submit in this view, look further down
             if drags >= ORDER_DRAGS or not self.order_drag():
                 break
             drags += 1
+            refused = []
 
         logger.attr('OrderSubmitted', submitted)
         if submitted:

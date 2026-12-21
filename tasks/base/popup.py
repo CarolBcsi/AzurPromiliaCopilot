@@ -12,9 +12,11 @@ from assets.base.popup.asset import (
     KIBO_EXCHANGE_CHECK,
     KIBO_EXCHANGE_CLOSE,
     POPUP_CANCEL,
+    POPUP_CLOSE,
     POPUP_CONFIRM,
     PREMIUM_FURNITURE_CHECK,
     TEAM_LEAVE_CHECK,
+    TRADE_ERROR_CHECK,
 )
 from assets.explore.asset import EXPLORE_PANEL_CHECK, MG_DRAWER_HEADER_JP
 from assets.freebies.asset import SIGNIN_CHECK
@@ -166,6 +168,20 @@ class PopupHandler(ModuleBase):
         """
         if self.appear(TEAM_LEAVE_CHECK) and self.appear_then_click(POPUP_CONFIRM, interval=interval):
             logger.info('Leave 编队, the active preset stays')
+            return True
+        return False
+
+    def handle_trade_error(self, interval=2):
+        """
+        提示 交易站操作错误, a message without buttons: the trading post refused a tap (12-22 00:51: the second of two
+        镜铁工艺特级委托 cards submitted right after the first, its card not yet refreshed). Its X closes it, nothing
+        was traded.
+
+        Returns:
+            bool: If closed
+        """
+        if self.appear(TRADE_ERROR_CHECK) and self.appear_then_click(POPUP_CLOSE, interval=interval):
+            logger.warning('The trading post refused the tap (交易站操作错误), close the message')
             return True
         return False
 
@@ -376,7 +392,11 @@ class PopupHandler(ModuleBase):
             mg_mocked = 'ocr_single_line' in OCR_MINIGAME_REWARD.__dict__
             top_patch = img[110:180, 570:720]
             btn_patch = img[642:695, 940:1070]
-            can_check_egg = egg_mocked or (int(top_patch.max()) >= 195 and float(top_patch.std()) >= 18.0)
+            # The name of the egg on its white pill: a pale starburst leaves the title patch calm (12-22 火花雀蛋 std
+            # 17.7, Gather waited under it until GameStuckError)
+            pill = img[508:532, 540:740]
+            can_check_egg = egg_mocked or (int(top_patch.max()) >= 195 and (
+                float(top_patch.std()) >= 18.0 or (float(pill.mean()) >= 215 and int(pill.min()) < 120)))
             can_check_mg = mg_mocked or (int(btn_patch.max()) >= 175 and float(btn_patch.std()) >= 16.0)
         else:
             can_check_egg = True

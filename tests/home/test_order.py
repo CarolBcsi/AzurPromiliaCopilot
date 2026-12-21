@@ -213,3 +213,79 @@ def test_split_counters():
     assert split_counters('8/25', [[20, 25]]) == ['8/25']
     # a part that is no known need is left alone
     assert split_counters('8/3011/83', [[20, 25], [67, 83]]) == ['8/3011/83']
+
+
+class SimRefused(SimDevice):
+    """A submit the trading post refuses: 交易站操作错误 (12-22 00:51 stuck frame) until its X"""
+
+    def __init__(self, clock):
+        from alasio.base.image.imfile import image_load
+        from tests.home.test_sale import collection
+        self.error = image_load(collection('home/order_trade_error.webp'))
+        self.state = 'board'
+        super().__init__(clock)
+
+    def render(self):
+        return self.error if self.state == 'error' else super().render()
+
+    def on_click(self, button):
+        if button.name == 'SUBMIT':
+            self.state = 'error'
+        elif button.name == 'POPUP_CLOSE':
+            self.state = 'board'
+
+    def click_record_clear(self):
+        pass
+
+
+class RefusedHome(BoardHome):
+    def order_count(self):
+        return 9
+
+    def on_page(self, page):
+        if self.device.state == 'board':
+            return True
+        self.ui_additional()
+        return False
+
+    def is_order_submit_at(self, button):
+        return True
+
+
+class TestOrderRefused:
+    def test_refused_submit(self, clock):
+        # 12-22 00:52: the message had no handler, HomeProduce waited under it until GameStuckError
+        device = SimRefused(clock)
+        main = RefusedHome(Config('template'), device=device)
+        assert main.order_submit_one(ClickButton((1108, 382, 1170, 402), name='SUBMIT')) is None
+        assert [str(b) for b in device.clicks] == ['SUBMIT', 'POPUP_CLOSE']
+        assert device.state == 'board'
+
+    def test_refused_card_is_not_tapped_again(self, clock, monkeypatch):
+        # the refused card stays on the board with its gold button: tapped again, it was refused again, forever
+        from tasks.home import order as order_module
+        main = Home(Config('template', task='Home'), device=SimDevice(clock))
+        first = ClickButton((704, 382, 766, 402), name='ORDER_SUBMIT_1')
+        second = ClickButton((1108, 382, 1170, 402), name='ORDER_SUBMIT_2')
+        board = [first, second]
+        taps = []
+
+        def submit(button):
+            taps.append(button)
+            if button is first:
+                return None
+            board.remove(button)
+            return True
+
+        monkeypatch.setattr(order_module.OCR_ORDER_COUNT, 'ocr_single_line', lambda image: (9, 6, 15))
+        monkeypatch.setattr(order_module, 'home_coin_guide', lambda config: False)
+        main.ui_ensure = lambda page: None
+        main.get_order_coin = lambda record=True: 1
+        main.order_top = lambda: None
+        main.on_page = lambda page: True
+        main.iter_order_submit = lambda guide=False: list(board)
+        main.order_submit_one = submit
+        main.order_drag = lambda: False
+        monkeypatch.setattr(type(main.config.HomeOrderWeek), 'update', lambda self: None)
+        assert main.order_submit_all() == 1
+        assert taps == [first, second]

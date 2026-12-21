@@ -161,17 +161,18 @@ class UI(PopupHandler):
                     if page is page_menu and page.parent in (page_home, page_commission):
                         menu_attempts += 1
                         # Field combat can block these entries while the menu itself still opens.
-                        # After two unanswered taps, check the world once before retrying.
-                        if menu_attempts > 5:
+                        # After two unanswered taps, check the world before retrying; once more if the entry stays
+                        # shut after a fight that looked over (12-22 00:01: the enemies came back off screen)
+                        if menu_attempts > 8:
                             Page.clear_connection()
                             raise GameStuckError(f'Menu entry still blocked on the way to {destination}')
-                        if menu_attempts == 3:
+                        if menu_attempts in (3, 6):
                             from tasks.combat.field import FieldCombat
 
                             logger.warning(f'Menu entry {page.parent} did not open, checking field combat')
                             self.ui_goto(page_main)
                             combat = self if isinstance(self, FieldCombat) else FieldCombat(self.config, self.device)
-                            if not combat.field_leave_combat(check_challenge=True):
+                            if not combat.field_leave_combat(check_challenge=True, fight=True):
                                 Page.clear_connection()
                                 raise GameStuckError(f'Field combat blocked navigation to {destination}')
                             # Nested navigation (including a revive) resets the shared page graph.
@@ -455,6 +456,8 @@ class UI(PopupHandler):
             return True
         # before the cancel of an unknown page's question would keep 编队 open
         if self.handle_team_leave():
+            return True
+        if self.handle_trade_error():
             return True
         if self.handle_reward():
             return True

@@ -134,6 +134,16 @@ POPUP_CANCEL = Asset(
         ),
     )
 )
+# The X of the dialog 提示 at its upper right, also on a message without buttons
+POPUP_CLOSE = Asset(
+    path=_path_, name='POPUP_CLOSE',
+    template=lambda: (
+        Template(
+            area=(1015, 249, 1043, 278), color=(92, 91, 95)
+            # source='~order_trade_error.webp'
+        ),
+    )
+)
 # 确认 of the confirm dialog 提示, the right one of its two buttons
 POPUP_CONFIRM = Asset(
     path=_path_, name='POPUP_CONFIRM',
@@ -172,6 +182,16 @@ TEAM_LEAVE_CHECK = Asset(
         Template(
             lang='jp', area=(373, 335, 681, 358), color=(211, 212, 213)
             # source='~jp_team_leave_preset_unset.webp'
+        ),
+    )
+)
+# 提示 交易站操作错误, the trading post refused a tap (an order submitted from a card not yet refreshed); its X closes it
+TRADE_ERROR_CHECK = Asset(
+    path=_path_, name='TRADE_ERROR_CHECK',
+    template=lambda: (
+        Template(
+            area=(583, 347, 697, 366), color=(193, 194, 197)
+            # source='~order_trade_error.webp'
         ),
     )
 )

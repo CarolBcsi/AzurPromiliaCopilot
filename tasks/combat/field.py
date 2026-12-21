@@ -73,6 +73,11 @@ SPECIAL_KIBO_REFRESH = 1.5
 # battle field of a field elite (20 m, world_enemy_group battleRadius), which ends its fight
 FIELD_RETREAT_HP = 0.2
 FIELD_RETREAT_RUN = 5
+# Leaving a fight before a menu: seconds without a sign of it that end it, seconds of fighting back first, and the
+# headings of the runs (joystick dx, dy: +dy is back, away from what the camera looks at)
+FIELD_LEAVE_CLEAR = 3
+FIELD_LEAVE_FIGHT = 90
+FIELD_LEAVE_HEADINGS = ((0, 1), (0, 1), (0.7, 0.7), (0.7, 0.7), (-0.7, 0.7), (-0.7, 0.7))
 # Switch to another member below this HP
 FIELD_SWITCH_HP = 0.45
 # Bars of elites and bosses sit at the top of the screen (y 47), the floating bars of mobs below it; a floating bar
@@ -347,12 +352,22 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         self._field_switch.reset()
         return True
 
-    def field_leave_combat(self, seconds=40, clear_frames=3, *, check_challenge=False):
+    def field_leave_combat(self, seconds=40, clear_frames=3, *, check_challenge=False, fight=False):
         """
         Out of a fight of the field before any menu: menus do not open in combat (交战状态下无法进行该操作, live
         12-18 after 编队; 12-15 MENU_GOTO_TEAM tapped until GameTooManyClickError). Run back until no enemy bar, no
         auto battle and no combo counter for `clear_frames` screenshots. After a blocked menu entry, also
         check for an active world challenge: the enemies can all be behind the camera.
+
+        Args:
+            seconds (int): Seconds of running back before giving up
+            clear_frames (int): Screenshots without a fight that end it
+            check_challenge (bool): After a blocked menu entry: an active world challenge counts as a fight too, and
+                the fight is over only after FIELD_LEAVE_CLEAR seconds without any sign (enemies that chase come
+                back on screen within them)
+            fight (bool): Fight what fights first (field_fight, nothing started, special kibo never attacked), run
+                back only if that does not end it. Every retreat-only try in production failed (12-20 04:04, 12-22
+                00:01 and 01:34): the enemies chased, or the runs led back into their battle field
 
         Returns:
             bool: If out of the fight
@@ -366,7 +381,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         from module.base.button import get_button
         from tasks.combat import enemy
         clear = retreats = 0
+        away = 1
+        fought = not fight
         timeout = Timer(seconds).start()
+        quiet = Timer(FIELD_LEAVE_CLEAR, count=clear_frames)
         for _ in self.loop(skip_first=False):
             if timeout.reached():
                 logger.warning(f'Still in a fight after {seconds} s')
@@ -375,34 +393,51 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 self.handle_world_revive()
                 self.ui_goto_main()
                 clear = 0
+                quiet.clear()
                 continue
             if not self.is_in_main():
                 if self.ui_additional():
                     continue
                 clear = 0
+                quiet.clear()
                 continue
             fighting = enemy.enemy_bars(self.device.image) or self.is_auto_fighting() or self.is_combo()
             # The restart link is lower when a second objective is present. Never press it.
             challenge = (check_challenge and self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75)
                          and get_button(MG_SUBMAP_RESTART).match_template(
                              self.device.image, search=(16, 282, 140, 372), similarity=0.70))
+            if fighting and not fought:
+                fought = True
+                self.control_release()
+                result = self.field_fight(timeout=FIELD_LEAVE_FIGHT, provoke=False, shiny_action='abort')
+                logger.info(f'Fought back before the menu: {result}')
+                clear = 0
+                quiet.clear()
+                timeout.reset()
+                continue
             if fighting or challenge:
                 clear = 0
+                quiet.clear()
                 self.control_release()
-                # Backing into a cliff can keep the fight going indefinitely. Try a new heading
-                # after two runs, giving each one enough time to get clear of a pursuing enemy.
-                if retreats < 2 and fighting:
+                # Away from the battle field (20 m around the enemy group) and never back into it: back from an enemy
+                # on screen, forward from a challenge whose enemies are behind the camera, then the same way turned
+                # to one side and the other if a cliff holds the run. The 12-20 square of back, right, forward, left
+                # ran back to where the fight was
+                if not retreats:
+                    away = 1 if fighting else -1
+                dx, dy = FIELD_LEAVE_HEADINGS[retreats % len(FIELD_LEAVE_HEADINGS)]
+                if away > 0 and dx == 0:
                     self.field_retreat()
-                elif retreats < 2:
-                    self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=FIELD_RETREAT_RUN)
                 else:
-                    directions = ((1, 0), (0, -1), (-1, 0))
-                    dx, dy = directions[(retreats // 2 - 1) % len(directions)]
-                    self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=FIELD_RETREAT_RUN)
+                    self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * away * JOYSTICK_RADIUS,
+                                       duration=FIELD_RETREAT_RUN)
                 retreats += 1
                 continue
             clear += 1
-            if clear >= clear_frames:
+            if check_challenge:
+                if quiet.start().reached():
+                    return True
+            elif clear >= clear_frames:
                 return True
         return False
 
