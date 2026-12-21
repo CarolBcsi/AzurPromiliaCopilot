@@ -120,3 +120,17 @@ class TestDuelPages:
     def test_result(self, main: KiboDuel):
         assert main.ui_get_current_page() == page_duel_result
         assert page_duel_result.links[page_main] == DUEL_EXIT
+
+
+class TestDuelMapGuide:
+    @image('kiboduel/map_guide_deselect.webp')
+    def test_deselect_bubble(self, main: KiboDuel):
+        # The tutorial of the first visit of the map (another player's error report 12-21): 请取消选择这位对决者 right
+        # of 燎焰, the back key and taps on the map are ignored, the duelist of the bubble is tapped
+        main.duel_map_deselect()
+        assert clicks(main) == ['DUEL_MAP_GUIDE_DUELIST']
+        assert 128 <= main.device.clicks[0].area[1] <= 141 <= main.device.clicks[0].area[3]
+
+    @image('kiboduel/map_tier1.webp')
+    def test_no_bubble(self, main: KiboDuel):
+        assert not main.duel_map_guide_deselect()

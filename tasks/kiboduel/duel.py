@@ -15,7 +15,7 @@ from assets.training.asset import TRAINING_CHECK
 
 from assets.kiboduel.asset import (
     DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FIRST, DUEL_GOTO_MAP, DUEL_GUIDE_ARROW,
-    DUEL_GUIDE_DRAG, DUEL_GUIDE_FIRST, DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE, DUEL_MAP_CHECK,
+    DUEL_GUIDE_DRAG, DUEL_GUIDE_FIRST, DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE, DUEL_MAP_CHECK, DUEL_MAP_GUIDE_DESELECT,
     DUEL_MAP_WON, DUEL_PAUSE, DUEL_REGION_CHECK, DUEL_REGION_CLAIM, DUEL_REGION_DOT, DUEL_RESERVE, DUEL_RETRY,
     DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT, DUEL_VICTORY, DUEL_VICTORY_EXIT, LESSON_CHEST, LESSON_CLEAR,
     LESSON_ELEMENT, LESSON_ENTRY, LESSON_RESONANCE, LESSON_ROLE, LESSON_TAB)
@@ -637,11 +637,31 @@ class KiboDuelUI(WorldInteract):
         logger.warning('Duel map list not read')
         return 0, []
 
+    def duel_map_guide_deselect(self):
+        """
+        The tutorial of the first visit of the map (12-21 client) ends on 请取消选择这位对决者: its bubble stands
+        right of the selected duelist and the game takes nothing but a tap on that duelist (the back key and taps on
+        the map are ignored, another player's KiboDuel looped on them until GameTooManyClickError).
+
+        Returns:
+            bool: If the duelist of the bubble was tapped
+        """
+        result = get_button(DUEL_MAP_GUIDE_DESELECT).match(self.device.image)
+        if not result.match:
+            return False
+        y = (result.area[1] + result.area[3]) // 2
+        self.device.click(ClickButton((150, y - 12, 250, y + 12), name='DUEL_MAP_GUIDE_DUELIST'))
+        logger.info('Duel map guide: deselect the duelist')
+        return True
+
     def duel_map_deselect(self):
         """
         One try to close the panel of the duelist selected: the back key (CN), a tap on the map beside the list
-        (JP 1.0.0 ignores the back key on the duel map, a tap on the map closes the panel)
+        (JP 1.0.0 ignores the back key on the duel map, a tap on the map closes the panel); in the tutorial of the
+        first visit, a tap on the duelist its bubble asks to deselect
         """
+        if self.duel_map_guide_deselect():
+            return
         self.device.key_back()
         self.device.click(DUEL_MAP_BLANK)
 

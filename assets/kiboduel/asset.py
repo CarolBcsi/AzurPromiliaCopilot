@@ -271,6 +271,18 @@ DUEL_MAP_CHECK = Asset(
         ),
     )
 )
+# 奇波对决 map tutorial (first visit): 请取消选择这位对决者, the bubble right of the selected duelist; only a tap on that duelist goes on
+DUEL_MAP_GUIDE_DESELECT = Asset(
+    path=_path_, name='DUEL_MAP_GUIDE_DESELECT',
+    search=(300, 90, 560, 440),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(346, 130, 508, 152), color=(188, 197, 205)
+            # source='~map_guide_deselect.webp'
+        ),
+    )
+)
 # Green check right of the level of a duelist of the duel map list, the duelist is beaten
 DUEL_MAP_WON = Asset(
     path=_path_, name='DUEL_MAP_WON',
