@@ -79,11 +79,31 @@
     "_info": {
       "zh-CN": {
         "name": "编队配置",
-        "help": "按你已拥有的角色和游戏数据自动配出战斗小队：每队一名主C，搭配产出其所需印记的队友、治疗与全队增益；并给每名成员配上合适的奇波。不写死任何角色名，新角色上线后重新运行即可纳入。只在「编队」页内操作，点「确认编队」才保存；飞行中游戏不允许改编队，会先自动降落并下坐骑；绝不放生奇波、不动抽卡与付费货币。运行时把角色名单与当前一队记在 config/<配置名>.team.json，可对照着手动改回。"
+        "help": "按你已拥有的角色和游戏数据自动配出战斗小队：每队一名主C，搭配产出其所需印记的队友、治疗与全队增益；并按攻略给每名成员配上最合适的奇波（也可以只换奇波、不动角色，或恢复上次换奇波前的备份）。不写死任何角色名，新角色上线后重新运行即可纳入。只在「编队」页内操作，点「确认编队」才保存；飞行中游戏不允许改编队，会先自动降落并下坐骑；绝不放生奇波、不动抽卡与付费货币。运行时把角色名单与当前一队记在 config/<配置名>.team.json，可对照着手动改回。"
       },
       "en-US": {
         "name": "Team Setup",
-        "help": "Builds battle squads from the characters you own and the game data: one main damage dealer per squad, partners that make the marks it spends, a healer and a team buff, plus a fitting kibo for each member. No character names are hard-coded, so a new character is picked up on the next run. Works only inside the Team page and saves with Confirm; the game refuses squad changes in flight, so it lands and dismounts first; never releases kibo or touches gacha or premium currency. The roster and the squad it found are written to config/<name>.team.json."
+        "help": "Builds battle squads from the characters you own and the game data: one main damage dealer per squad, partners that make the marks it spends, a healer and a team buff, plus the kibo that suits each member best (or only the kibo, the characters left alone, or the kibo backup put back). No character names are hard-coded, so a new character is picked up on the next run. Works only inside the Team page and saves with Confirm; the game refuses squad changes in flight, so it lands and dismounts first; never releases kibo or touches gacha or premium currency. The roster and the squad it found are written to config/<name>.team.json."
+      }
+    },
+    "Action": {
+      "zh-CN": {
+        "name": "执行内容",
+        "help": "配队伍：按角色与数据规划小队并配奇波；只换奇波：所有小队的角色保持不动，只按下方「奇波怎么配」重新给每名成员挑奇波（主力出战小队先挑，后面的小队不会拿走前面小队的奇波）；恢复备份：把上次换奇波前记下的各小队奇波装回去。每次换奇波前都会把各小队当前的奇波记到 config/<配置名>.team_backup.json。",
+        "option_i18n": {
+          "plan": "配队伍（角色+奇波）",
+          "kibo": "只换奇波",
+          "restore": "恢复上次备份的奇波"
+        }
+      },
+      "en-US": {
+        "name": "What to do",
+        "help": "Squads: plan squads from the roster and the data, with kibo; Kibo only: every squad keeps its characters and each member gets its kibo again by \"Kibo choice\" below (the main squad chooses first, later squads never take an earlier squad's kibo); Restore backup: put back the kibo recorded before the last change. The kibo of every squad are written to config/<name>.team_backup.json before any is changed.",
+        "option_i18n": {
+          "plan": "Squads (characters + kibo)",
+          "kibo": "Kibo only",
+          "restore": "Restore the last kibo backup"
+        }
       }
     },
     "Mode": {
@@ -154,14 +174,42 @@
         "help": "Characters the plan never uses, separated by commas."
       }
     },
-    "Kibo": {
+    "KiboMode": {
       "zh-CN": {
-        "name": "同时配奇波",
-        "help": "给每名成员配奇波：队伍里主C消耗而队友都不产出的印记，优先配带这种元素印记的奇波；正在家园工作的奇波不动，不放生。奇波等级由奇波养成任务负责。"
+        "name": "奇波怎么配",
+        "help": "按攻略：从游戏数据读出每只奇波的特技与固定特性（给谁加什么、什么属性、补什么印记），按角色挑最合适的——主C拿加自己属性伤害/攻击的，直伤主C要暴击、超限主C要超限强度，辅助带主C缺的印记、全队增益或敌方易伤，同属性、阶别高、进化过的更好，等级远低于角色的奇波打折扣，同种奇波先用等级高的；补印记：只看队伍缺的元素印记（旧做法）；不动：奇波保持原样。",
+        "option_i18n": {
+          "guide": "按攻略配最合适的",
+          "mark": "只补缺的印记",
+          "keep": "不动奇波"
+        }
       },
       "en-US": {
-        "name": "Set kibo too",
-        "help": "Pick a kibo for every member: the marks the damage dealer spends that no teammate makes come first; kibo at work in the homestead are left alone, nothing is released. Kibo levels are the kibo planner's job."
+        "name": "Kibo choice",
+        "help": "Guide: every kibo's special skill and fixed traits are read from the game data (what it raises, for whom, which element, which marks) and each character gets the one that suits it: the damage dealer takes what raises its own element's damage or attack, crit for a direct-damage dealer, overload for an overload dealer; supports bring the marks the damage dealer lacks, team buffs or enemy debuffs; same element, higher tier and evolved forms count more, a kibo far below its character's level counts less, and the higher level of a species goes first. Marks: only the marks the squad lacks (the old way). Keep: kibo stay as they are.",
+        "option_i18n": {
+          "guide": "Guide best fit",
+          "mark": "Missing marks only",
+          "keep": "Keep"
+        }
+      }
+    },
+    "KiboHome": {
+      "zh-CN": {
+        "name": "家园工作中的奇波",
+        "help": "不动：正在家园工作（显示「家园中」）的奇波不会被配进小队；可以用：也会把它们算进候选，它们最合适时会被配上。",
+        "option_i18n": {
+          "skip": "不动",
+          "use": "可以用"
+        }
+      },
+      "en-US": {
+        "name": "Kibo at work in the homestead",
+        "help": "Skip: kibo working in the homestead (shown as 家园中) are never put in a squad; Use: they are candidates too and taken when they fit best.",
+        "option_i18n": {
+          "skip": "Skip",
+          "use": "Use"
+        }
       }
     },
     "ActiveSquad": {

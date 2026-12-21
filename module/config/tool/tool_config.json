@@ -58,6 +58,14 @@
   "card-TeamSet-TeamSet": {
     "_info": {"group": "TeamSet", "arg": "_info", "card": "card-TeamSet-TeamSet", "tool": "TeamSet"},
     "TeamSet": {
+      "Action": {
+        "task": "TeamSet",
+        "group": "TeamSet",
+        "arg": "Action",
+        "dt": "select",
+        "value": "plan",
+        "option": ["plan", "kibo", "restore"]
+      },
       "Mode": {
         "task": "TeamSet",
         "group": "TeamSet",
@@ -103,12 +111,21 @@
         "dt": "input",
         "value": ""
       },
-      "Kibo": {
+      "KiboMode": {
         "task": "TeamSet",
         "group": "TeamSet",
-        "arg": "Kibo",
-        "dt": "checkbox",
-        "value": true
+        "arg": "KiboMode",
+        "dt": "select",
+        "value": "guide",
+        "option": ["guide", "mark", "keep"]
+      },
+      "KiboHome": {
+        "task": "TeamSet",
+        "group": "TeamSet",
+        "arg": "KiboHome",
+        "dt": "select",
+        "value": "skip",
+        "option": ["skip", "use"]
       },
       "ActiveSquad": {
         "task": "TeamSet",

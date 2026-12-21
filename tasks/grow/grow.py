@@ -250,6 +250,45 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
         before, after = self.soul_level_up(row, fn)
         return after > before
 
+    def grow_queue_kibo(self, player_level) -> bool:
+        """
+        Raise the kibo on TeamSet's leveling queue (team.json kibo_targets: the guide's pick for a character that
+        waits below the level of the kibo it carries), from 奇波小屋, after the team's own kibo and with the same
+        fruit rules, up to that level: TeamSet's next kibo run swaps it in.
+
+        Returns:
+            bool: If a level went up
+        """
+        from module.config.config_file import ConfigFile
+        file = ConfigFile(self.config, 'team')
+        state = file.load()
+        rows = state.get('kibo_targets') or []
+        if not rows:
+            return False
+        logger.hr('Queued kibo', level=2)
+        line = GrowLine.kibo()
+        cap = line.level_limit(player_level) if player_level else line.max_level
+        leveled = False
+        for row in rows:
+            target = min(int(row.get('current_level') or 0), cap)
+            if int(row.get('level') or 0) >= target:
+                continue
+            if not self.kibo_queue_enter(row):
+                continue
+            before, after = self.kibo_feed(self.plan_fn(line, target, self.config.Grow.FruitReserve,
+                                                        keep_small=self.daily_keep),
+                                           what=f'queued kibo {row.get("kibo")}')
+            self.kibo_leave()
+            logger.info(f'Queued kibo {row.get("kibo")} for {row.get("member")}: Lv{before} -> Lv{after} / {target}')
+            row['level'] = max(int(row.get('level') or 0), after)
+            leveled |= after > before
+            if after < target:
+                # out of fruit above the reserve: the next one would get nothing either
+                break
+        state['kibo_targets'] = rows
+        file.save(state)
+        return leveled
+
     def grow_daily_kibo(self, player_level):
         """
         One level-up of a kibo: the one of a team member below its cap first, else the first kibo of the box that
@@ -395,6 +434,8 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
         if self.config.Grow.TeamStar:
             self.grow_team_star()
         if self.config.Grow.TeamKibo and self.grow_team_kibo(player_level):
+            leveled.add('kibo')
+        if self.config.Grow.QueueKibo and self.grow_queue_kibo(player_level):
             leveled.add('kibo')
         if strength:
             after = self.team_stats()

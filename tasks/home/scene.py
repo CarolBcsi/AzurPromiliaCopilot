@@ -30,9 +30,11 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
+from assets.base.page.asset import MENU_CHECK
 from assets.home.scene.asset import (
-    BUILD_CHECK, BUILD_CONFIRM, BUILD_ROTATE, EXPAND_SUBMIT, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT,
-    FARM_SNAP_OFF, FARM_SNAP_ON, FIELD_HOE_ON, RARE_BUY, RARE_COIN, SCENE_CHECK, SEED_SHOP_CHECK, SHORTCUT_BAR)
+    BUILD_CHECK, BUILD_CONFIRM, BUILD_ROTATE, DORM_CHECK, EXPAND_SUBMIT, FARM_GUIDE_CLOSE, FARM_MODE_ENTER,
+    FARM_MODE_EXIT, FARM_SNAP_OFF, FARM_SNAP_ON, FIELD_HOE_ON, MENU_GOTO_SCENE, RARE_BUY, RARE_COIN, SCENE_CHECK,
+    SEED_SHOP_CHECK, SHORTCUT_BAR)
 from module.base.button import ClickButton
 from module.base.number import AMOUNT, scale
 from module.base.words import has_word
@@ -212,6 +214,43 @@ class HomeScene(World, HomeUI):
                 self.click_interval(BUILD_CANCEL, interval=3)
                 continue
         self.minimap.plane = None
+
+    def dorm_dialog(self):
+        """
+        Returns:
+            bool: If the dialog is 是否离开宿舍？ (寮を離れますか？)
+        """
+        if not self.appear(POPUP_CONFIRM):
+            return False
+        text = OCR_SCENE_DIALOG.ocr_single_line(self.device.image)
+        return has_word(text, '离开') and has_word(text, '宿舍')
+
+    def dorm_leave(self):
+        """
+        Out of a dorm (宿舍, e.g. 镜花洲·柔风别院, since the 12-21 client). Its HUD has the dorm icon at the top left
+        instead of the menu, so it is no page_main: the back key opens the menu over it, the menu's 家园 enters the
+        homestead after 是否离开宿舍？ (live 12-21; it may ask 是否要进入家园？ too), and the homestead is left into the
+        open world. The dorm's own exit button moves a character out (是否确认将涂山小玉搬出？), it is never tapped.
+
+        Pages:
+            in: the dorm HUD
+            out: page_main in the open world
+        """
+        logger.hr('Dorm leave', level=2)
+        for _ in self.loop(skip_first=False, timeout=90):
+            if self.is_in_scene():
+                break
+            if self.scene_dialog('进入') or self.dorm_dialog():
+                self.appear_then_click(POPUP_CONFIRM, interval=3)
+                continue
+            if self.appear(MENU_CHECK) and self.appear_then_click(MENU_GOTO_SCENE, interval=5):
+                continue
+            if self.appear(DORM_CHECK, interval=5):
+                self.device.key_back()
+                continue
+            # the loading screen of the homestead
+            self.device.stuck_record_clear()
+        self.scene_leave()
 
     """
     耕作模式

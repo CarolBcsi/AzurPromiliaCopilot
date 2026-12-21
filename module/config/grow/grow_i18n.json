@@ -40,6 +40,16 @@
         "help": "Levels the kibo of the current team members with 星语果 up to the highest of them, the lowest first, until the 星语果 are down to the amounts kept"
       }
     },
+    "QueueKibo": {
+      "zh-CN": {
+        "name": "升级排队中的奇波",
+        "help": "编队配置按攻略挑出、但等级还低于角色现在所带奇波的那只（排队名单在 config/<配置名>.team.json 的 kibo_targets），在队伍奇波之后直接从奇波小屋喂星语果，按同样的保留量升到所带奇波的等级；升够后下次「只换奇波」会把它换上。"
+      },
+      "en-US": {
+        "name": "Level queued kibo",
+        "help": "The kibo Team Setup picked by the guides that is still below the level of the kibo its character carries (the queue is kibo_targets in config/<name>.team.json) is fed 星语果 straight from 奇波小屋 after the team's kibo, with the same reserve, up to that level; the next \"Kibo only\" run then swaps it in."
+      }
+    },
     "TeamGear": {
       "zh-CN": {
         "name": "提升队伍装备",

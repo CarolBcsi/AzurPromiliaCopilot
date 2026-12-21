@@ -412,6 +412,22 @@
       "zh-CN": "打开栗栗花小铺",
       "en-US": "Open the seed shop"
     },
+    "Fruit trees": {
+      "zh-CN": "果树：购买与种植",
+      "en-US": "Fruit trees: buy and plant"
+    },
+    "Fruit tree shop": {
+      "zh-CN": "果树：栗栗花小铺买种子",
+      "en-US": "Fruit trees: buy the seeds"
+    },
+    "Fruit tree plant": {
+      "zh-CN": "果树：种到良田上",
+      "en-US": "Fruit trees: plant on 良田"
+    },
+    "Dorm leave": {
+      "zh-CN": "离开宿舍",
+      "en-US": "Leave the dorm"
+    },
     "Totem buy": {
       "zh-CN": "图腾柱：购买",
       "en-US": "Totems: buy"
@@ -508,6 +524,10 @@
       "zh-CN": "养成队伍：奇波",
       "en-US": "Growth team: kibo"
     },
+    "Queued kibo": {
+      "zh-CN": "养成：排队升级的奇波",
+      "en-US": "Growth: queued kibo"
+    },
     "Team gear": {
       "zh-CN": "养成队伍：装备",
       "en-US": "Growth team: gear"
@@ -555,6 +575,14 @@
     "Team setup": {
       "zh-CN": "编队设置",
       "en-US": "Team setup"
+    },
+    "Kibo of every squad": {
+      "zh-CN": "编队设置：各小队奇波",
+      "en-US": "Team setup: kibo of every squad"
+    },
+    "Kibo restore": {
+      "zh-CN": "编队设置：恢复奇波备份",
+      "en-US": "Team setup: kibo backup restore"
     },
     "Two teams": {
       "zh-CN": "编队设置：两支队伍",

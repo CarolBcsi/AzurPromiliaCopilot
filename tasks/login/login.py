@@ -337,6 +337,10 @@ class Login(UI):
                     break
             else:
                 main_timer.clear()
+            # the game resumes in a dorm (宿舍) left there: its HUD is no page_main
+            if self.handle_dorm():
+                main_timer.clear()
+                continue
 
             # Watch if game alive (tolerating transient channel SSO SDK overlay windows on B服 / 渠道服)
             if app_timer.reached():

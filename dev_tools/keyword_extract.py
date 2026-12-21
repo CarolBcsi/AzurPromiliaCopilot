@@ -539,6 +539,7 @@ class Generator:
         specials = sorted(self.data.load('kibo_specials'), key=lambda r: _int(r['id']))
         kibo = {_int(i) for r in specials for i in r['signature']} | {_int(j['skill']) for r in specials
                                                                         for j in r['joint']}
+        kibo |= {_int(i) for r in specials for i in r.get('traits') or ()}
         kit_skills = {_int(s['skill']) for r in self.data.load('combat_characters') for s in r['slots']}
         modules = []
         for name, wanted in (('skill', kit_skills), ('kibo_skill', kibo - kit_skills)):
@@ -589,7 +590,9 @@ class Generator:
             ident = _int(row['id'])
             kwargs = self.kw(row, 'KiboSpecial', ident)
             kwargs.update(signature=tuple(_int(i) for i in row['signature']),
-                          joint=tuple(_int(j['skill']) for j in row['joint']), button_icon=row['button_icon'] or '',
+                          joint=tuple(_int(j['skill']) for j in row['joint']),
+                          traits=tuple(_int(i) for i in row.get('traits') or ()),
+                          button_icon=row['button_icon'] or '',
                           button_icon_file=self.combat_icon(row['button_icon'], kwargs['name']),
                           joint_icon=row['joint_icon'] or '')
             special.add('KiboSpecial', kwargs['name'], comment=kwargs['cn'], **kwargs)

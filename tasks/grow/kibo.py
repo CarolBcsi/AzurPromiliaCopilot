@@ -113,6 +113,67 @@ class GrowKibo(GrowCharacter):
                 continue
         self.wait_until_stable(FEED_BUTTON)
 
+    def kibo_queue_enter(self, row: dict) -> bool:
+        """
+        Open 奇波喂食 of a kibo of TeamSet's leveling queue straight from its box: turn 奇波小屋 to its house, tap
+        it (the 30 kibo of a house in the order of the 编队 kibo list: 10 a row there, 6 a row here), check the name,
+        then 喂食.
+
+        Args:
+            row: a line of team.json kibo_targets (kibo, house, row, col)
+
+        Returns:
+            bool: If 奇波喂食 shows that kibo
+
+        Pages:
+            in: Any
+            out: 奇波喂食 of the kibo if True, page_kibo else
+        """
+        from tasks.kibo_grow.grow import BOX_COLUMNS, BOX_NEXT, BOX_PREV, BOX_ROWS, OCR_BOX_INDEX, OCR_BOX_NAME, \
+            OCR_FEED_NAME, cjk, leading_number
+        from tasks.kibo_grow.plan import species_by_name
+        name, house = row.get('kibo') or '', int(row.get('house') or 0)
+        index = int(row.get('row') or 0) * 10 + int(row.get('col') or 0)
+        if not name or not house or index >= len(BOX_ROWS) * len(BOX_COLUMNS):
+            return False
+        self.ui_ensure(page_kibo)
+        for _ in self.loop(timeout=40):
+            now = leading_number(OCR_BOX_INDEX.ocr_single_line(self.device.image))
+            if now == house:
+                break
+            if not now:
+                continue
+            self.click_interval(BOX_NEXT if now < house else BOX_PREV, interval=2)
+        x, y = BOX_COLUMNS[index % len(BOX_COLUMNS)], BOX_ROWS[index // len(BOX_COLUMNS)] - 40
+        cell = ClickButton((x - 30, y - 30, x + 30, y + 30), name=f'BOX_QUEUE_{name}')
+        def read(ocr):
+            # 星彩 kibo (another colouring) carry the word before the species' name: 星彩小黑小白
+            text = cjk(ocr.ocr_single_line(self.device.image))
+            return species_by_name(text[2:] if text.startswith('星彩') else text)
+
+        species = None
+        for _ in self.loop(timeout=10):
+            species = read(OCR_BOX_NAME)
+            if species is not None and species.cn == name:
+                break
+            self.click_interval(cell, interval=2)
+        else:
+            logger.warning(f'Box {house} cell {index} is not {name} (read {species.cn if species else "-"}), '
+                           f'TeamSet reads the houses again on its next run')
+            return False
+        for _ in self.loop(timeout=20):
+            if self.appear(FEED_CHECK):
+                break
+            if self.appear(KIBO_CHECK) and self.appear_then_click(KIBO_FEED, interval=3):
+                continue
+        self.wait_until_stable(FEED_BUTTON)
+        species = read(OCR_FEED_NAME)
+        if species is None or species.cn != name:
+            logger.warning(f'奇波喂食 shows {species.cn if species else "-"}, not {name}')
+            self.kibo_leave()
+            return False
+        return True
+
     def kibo_read(self):
         """
         Returns:
