@@ -528,6 +528,11 @@ def _is_browser_of_profile(pid: int, profile_dir: str) -> bool:
         return False
     try:
         cmdline = psutil.Process(pid).cmdline()
+        # A process that is just being started has none for some milliseconds
+        deadline = time.monotonic() + 0.3
+        while not cmdline and time.monotonic() < deadline:
+            time.sleep(0.01)
+            cmdline = psutil.Process(pid).cmdline()
     except psutil.Error:
         # Windows hides the command line of elevated processes; its message window still names the profile
         return _find_profile_owner_pid_windows(profile_dir) == pid
@@ -646,9 +651,20 @@ def _assert_profile_free(profile_dir: str, pids) -> None:
         owner_pid, role = owner
         if owner_pid != os.getpid() and role != 'login':
             raise BrowserInUseError(
-                f'The cloud game browser of this config (process {pid}) is in use by another running APC '
-                f'(process {owner_pid}), stop that one first. Profile: {profile_dir}'
+                f'云游戏浏览器正被另一个正在运行的 APC 使用（APC 进程 {owner_pid}，浏览器进程 {pid}）。'
+                f'请停止或关闭那个 APC，之后会自动重试，无需重启 / '
+                f'The cloud game browser is in use by another running APC (APC process {owner_pid}, browser process '
+                f'{pid}). Stop or close that APC, the start is tried again by itself'
             )
+
+
+def is_profile_in_use(profile_dir: str) -> bool:
+    """Whether another running APC plays in the browser of this profile. Launches and closes nothing."""
+    try:
+        _assert_profile_free(profile_dir, _find_profile_browsers(profile_dir))
+    except BrowserInUseError:
+        return True
+    return False
 
 
 def cleanup_profile_processes(profile_dir: str) -> None:

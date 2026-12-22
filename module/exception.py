@@ -32,6 +32,13 @@ class GameMaintenanceError(GameNotRunningError):
     pass
 
 
+class FieldCombatBlockedError(GameStuckError):
+    """
+    A fight in the open world that could not be left keeps the menu shut: only a restart of the game ends it
+    """
+    pass
+
+
 class BrowserInUseError(GameNotRunningError):
     """
     Another running APC plays in the cloud game browser of this config: it is not closed, the start is tried again later
@@ -61,6 +68,7 @@ __all__ = [
     'SCHEDULER_ERRORS',
     'BrowserInUseError',
     'EmulatorNotRunningError',
+    'FieldCombatBlockedError',
     'GameBugError',
     'GameMaintenanceError',
     'GameNotRunningError',
