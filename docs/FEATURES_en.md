@@ -167,7 +167,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Open-World Collectibles** (off by default)
 - Collects Astraxiom, Wumi, books, scenic points, facilities, world bosses, puzzles, kibo eggs and field chests to raise each region's exploration. "Categories" decides which.
-- By default it finishes the regions with the least left first. You can choose the regions and their order.
+- By default it finishes the regions with the least left first. It can also start with the least explored region, or follow the regions and order you choose.
 - World bosses missing from your codex are caught, the others defeated. "World Boss Strategy" can be set to never use cards.
 - Bosses that need main story progress are left for later. The region card on the overview names the quest they wait for.
 - Building facilities uses your wood, ore and similar materials. A facility you lack materials for is skipped.
