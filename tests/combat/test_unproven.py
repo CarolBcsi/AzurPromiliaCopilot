@@ -60,11 +60,16 @@ class TestExtract:
         assert ordinary_groups(groups, packs, enemies, pets, bosses) == [0, 2]
 
 
+class FieldDevice(SimDevice):
+    def screenshot_interval_set(self, interval=None):
+        pass
+
+
 class Fighter(FieldCombat):
     def __init__(self, clock, unproven):
         config = Config('template')
         config.SpecialKibo.Unproven = unproven
-        super().__init__(config, device=SimDevice(clock))
+        super().__init__(config, device=FieldDevice(clock))
         self.calls = []
 
     def field_leave_combat(self, *args, **kwargs):
@@ -121,6 +126,7 @@ class TestTasks:
         config.SpecialKibo.Unproven = 'strict'
         config.WorldFight.Count = 3
         main = WorldFight(config, device=SimDevice(clock))
+        monkeypatch.setattr(type(config.WorldFightToday), 'update', lambda self: None)
         assert elite_options() and all(main.field_must_leave(boss=b) for b in elite_options())
         monkeypatch.setattr(main, 'world_fight_quests_left', lambda: 2)
         monkeypatch.setattr(main, 'world_fight_hunt', lambda need: pytest.fail('hunted'))

@@ -428,6 +428,9 @@ class StubBossCatch(BossCatchMixin):
     def kibo_follower_away(self):
         pass
 
+    def field_must_leave(self, groups=(), boss=None):
+        return False
+
     def field_fight(self, **kwargs):
         self.fight_calls += 1
         return self.fight_results.pop(0)
