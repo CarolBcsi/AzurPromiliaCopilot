@@ -184,6 +184,17 @@ class TestWalk:
         main.combat_chest_step()
         assert main._chest_goal_seen.current_time() < 50
 
+    def test_the_indicator_alone_is_not_enough_for_ever(self):
+        # The goal line unread for CHEST_LINE_LOST: the fight goes on although an indicator is on screen
+        main = fighter(frame('combat/manual_cleared'))
+        main.is_combat_chest_goal()
+        assert main.is_combat_chest_goal()
+        main.device.set_image(no_goal())
+        main._chest_goal_seen.set(current=100)
+        main._chest_line.set(current=100)
+        main.combat_chest_step()
+        assert not main.is_combat_chest_goal()
+
     def test_near(self):
         # JP: "4m", drawn over the kibo button, 22 degrees to the right: the view turns first
         from module.base.lang import set_game_lang
@@ -221,7 +232,7 @@ class TestWalk:
         monkeypatch.setattr(chest_goal, 'chest_indicators', lambda main: [ChestIndicator((660, 300), 12)])
         main = fighter(frame('combat/manual_cleared'))
         main.combat_chest_step()
-        main._chest_blocked = Timer(0).start()
+        main._chest_walked = 5
         main.combat_chest_step()
         assert ('jump',) in main.joystick.moves
 

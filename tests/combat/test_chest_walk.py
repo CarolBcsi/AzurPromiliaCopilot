@@ -28,7 +28,7 @@ class World:
     # Metres to the chest the row 宝箱 shows in
     row = 2.
 
-    def __init__(self, seed, distance, reading, arrows=0.33, rock=False):
+    def __init__(self, seed, distance, reading, arrows=0.33, rock=0., pitch=12, below=1.5):
         self.rng = random.Random(seed)
         self.now = 1000.
         self.x = self.y = 0.
@@ -37,6 +37,10 @@ class World:
         self.chest = distance * math.sin(way), distance * math.cos(way)
         # A rock half way, off the straight line a little
         self.rock = (self.chest[0] * 0.5 + 0.3, self.chest[1] * 0.5) if rock else None
+        self.rock_radius = rock
+        self.pitch = pitch
+        # Metres from the camera down to the chest
+        self.below = below
         self.reading = reading
         self.arrows = arrows
         self.move = None
@@ -61,7 +65,7 @@ class World:
                 bearing, speed = self.move
                 way = math.radians(self.yaw + bearing)
                 x, y = self.x + math.sin(way) * speed * 0.05, self.y + math.cos(way) * speed * 0.05
-                solid = [(self.chest, 0.8)] + ([(self.rock, 1.2)] if self.rock else [])
+                solid = [(self.chest, 0.8)] + ([(self.rock, self.rock_radius)] if self.rock else [])
                 for (sx, sy), size in solid:
                     # Along the wall, and not at all head-on
                     off = math.dist((x, y), (sx, sy))
@@ -84,8 +88,8 @@ class World:
         east, north = self.chest[0] - x, self.chest[1] - y
         right = east * math.cos(way) - north * math.sin(way)
         ahead = east * math.sin(way) + north * math.cos(way)
-        # The camera 4.5 m behind and 1.5 m above the chest's middle, 12 degrees down
-        pitch, ahead_camera, below = math.radians(12), ahead + 4.5, 1.5
+        # The camera 4.5 m behind the character
+        pitch, ahead_camera, below = math.radians(self.pitch), ahead + 4.5, self.below
         depth = ahead_camera * math.cos(pitch) + below * math.sin(pitch)
         down = below * math.cos(pitch) - ahead_camera * math.sin(pitch)
         (cx, cy), (a, b) = CHEST_HELD_CENTRE, CHEST_HELD_AXES
@@ -190,7 +194,21 @@ class TestWorld:
 
     def test_round_a_rock(self, monkeypatch):
         for seed in range(25):
-            assert walk(monkeypatch, World(seed, 14, 'projection', rock=True)) == 'interact', seed
+            assert walk(monkeypatch, World(seed, 14, 'projection', rock=1.2)) == 'interact', seed
+
+
+    def test_round_a_wide_wall(self, monkeypatch):
+        for seed in range(15):
+            assert walk(monkeypatch, World(seed, 26, 'projection', rock=8)) == 'interact', seed
+
+    @pytest.mark.parametrize('reading', READINGS)
+    @pytest.mark.parametrize('view', [{'pitch': 25}, {'below': -1.5}, {'below': 5.5}])
+    def test_never_in_view(self, monkeypatch, reading, view):
+        # A steep view, a chest up on a ledge or far below: held whatever way the view turns
+        for seed in range(15):
+            world = World(seed, 12, reading, **view)
+            assert walk(monkeypatch, world) == 'interact', seed
+            assert world.farthest <= 16, seed
 
 
 class TestHeld:
