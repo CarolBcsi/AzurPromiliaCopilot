@@ -138,6 +138,26 @@ EXPLAIN = _table({
          'Update the game on the device (app store, game center of the emulator or website), APC tries again by '
          'itself. The cloud game is updated by its platform, just wait'),
     ),
+    'other_device': (
+        ('账号在别的设备上登录了', 'The account is in use on another device'),
+        ('你在手机或别的设备上打开了游戏，这边下线了。APC 先等着，不会马上登录回来把你挤下线',
+         'You opened the game on your phone or another device and this one was logged out. APC waits, it does not '
+         'throw you out by logging in at once'),
+        ('放心玩，到时间 APC 自己登录回来，那时别的设备会下线。想让它马上回来，停止后重新启动 APC；等多久、'
+         '要不要自己回来在「APC 设置 → 出错处理」里选。如果不是你本人登录的，请尽快改密码',
+         'Play on, APC logs in again when the time is up, and the other device is logged out then. Stop and start APC '
+         'to have it back at once. How long it waits, and if it comes back at all, is set under APC Settings > Error '
+         'Handling. If it was not you, change your password soon'),
+    ),
+    'other_device_stop': (
+        ('账号在别的设备上登录了', 'The account is in use on another device'),
+        ('你在手机或别的设备上打开了游戏，这边下线了。按你的设置，APC 停下来等你启动',
+         'You opened the game on your phone or another device and this one was logged out. By your settings APC '
+         'stopped until you start it'),
+        ('玩完以后启动 APC，它会登录回来，那时别的设备会下线。如果不是你本人登录的，请尽快改密码',
+         'Start APC when you are done, it logs in again and the other device is logged out. If it was not you, change '
+         'your password soon'),
+    ),
     'client_check': (
         ('游戏报告客户端行为异常', 'The game reported the client'),
         ('游戏提示检测到客户端行为异常并断开了连接，APC 已停止，没有重启游戏，也不会重试',

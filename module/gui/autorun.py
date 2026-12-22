@@ -7,10 +7,13 @@ machines:
 
 It talks to the backend like a browser does: log in with the web password of
 config/deploy.yaml, then ask the Worker topic to start each config. A config
-that is already running is left alone.
+that is already running is left alone, one that stopped for a reason only the
+player can judge (the game reported the client, a ban, "stop until I start it")
+stays stopped until they press start.
 """
 import http.client
 import json
+import os
 import socket
 import threading
 import time
@@ -21,8 +24,6 @@ def read_deploy(root):
     Returns:
         tuple[str, int, str]: host to connect, port, password
     """
-    import os
-
     import yaml
 
     host, port, password = '127.0.0.1', 22267, ''
@@ -39,6 +40,35 @@ def read_deploy(root):
     if bind and bind not in ('0.0.0.0', '::'):
         host = bind
     return host, port, password
+
+
+def stop_mark(root, config):
+    """
+    Args:
+        root (str): Project root
+        config (str): Config name
+
+    Returns:
+        str: Why only the player starts this config again, '' if nothing is in the way. The marker is written by
+            Scheduler._mark_stop() of module/main.py and removed by the next start
+    """
+    file = os.path.join(root, 'config', f'{config}.stopped.json')
+    if not os.path.exists(file):
+        return ''
+    try:
+        with open(file, encoding='utf-8') as f:
+            data = json.load(f)
+        return '\n'.join(f'{data["time"][:16]} {data[lang]}' for lang in ('zh-CN', 'en-US'))
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return f'{file} can not be read: {type(e).__name__}: {e}'
+
+
+def say(text):
+    try:
+        print(text, flush=True)
+    except UnicodeEncodeError:
+        # A Windows console without Chinese
+        print(text.encode('ascii', 'replace').decode('ascii'), flush=True)
 
 
 def wait_backend(host, port, timeout=180):
@@ -132,6 +162,13 @@ def start_configs(host, port, cookie, configs):
 
 
 def autorun(root, configs):
+    marks = {config: stop_mark(root, config) for config in configs}
+    for config, mark in marks.items():
+        if mark:
+            say(f'[Autorun] {config} is not started, it waits for you to press start in the web UI:\n{mark}')
+    configs = [config for config in configs if not marks[config]]
+    if not configs:
+        return
     host, port, password = read_deploy(root)
     if not password:
         print('[Autorun] Backend.Password is not set in config/deploy.yaml, --run needs it to log in', flush=True)

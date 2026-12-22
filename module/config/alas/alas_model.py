@@ -40,6 +40,14 @@ class TaskTurns(a.GroupBase):
     ExploreShare: e.Annotated[int, m.Meta(ge=1, le=4)] = 2
 
 
+LITERAL_ErrorHandling_OtherDevice = t.Literal['wait', 'stop']
+
+
+class ErrorHandling(a.GroupBase):
+    OtherDevice: LITERAL_ErrorHandling_OtherDevice = 'wait'
+    OtherDeviceMinutes: e.Annotated[int, m.Meta(ge=5, le=720)] = 30
+
+
 LITERAL_Notify_Channel = t.Literal[
     'onepush', 'bark', 'serverchan', 'pushplus', 'wechatwork', 'dingtalk', 'lark', 'telegram', 'discord', 'ntfy',
 ]

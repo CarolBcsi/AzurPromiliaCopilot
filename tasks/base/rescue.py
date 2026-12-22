@@ -11,7 +11,7 @@ from assets.kibo.card.asset import CARD_BIG
 from assets.kibo.catch.asset import GET_PET_CHECK, STARLINK_CHECK
 from module.base.button import get_button
 from module.base.frames import save_frame
-from module.exception import NeedPlayerError, server_notice
+from module.exception import NeedPlayerError, OtherDeviceError, server_notice
 from module.ocr.ocr import Ocr
 from tasks.base.popup import PopupHandler
 
@@ -80,11 +80,12 @@ def find_client_check(images, last_image=None, limit=5):
         limit (int): Dialogs to read at most, each takes a moment
 
     Returns:
-        tuple[NeedPlayerError, np.ndarray]: The report of the game and its screenshot, None if there is none
+        tuple[NeedPlayerError | OtherDeviceError, np.ndarray]: The report of the game, or that the account logged in
+            on another device, and its screenshot; None if there is none
     """
     if last_image is not None:
         error = server_notice(read_dialog(last_image))
-        if isinstance(error, NeedPlayerError):
+        if isinstance(error, (NeedPlayerError, OtherDeviceError)):
             return error, last_image
     last = None
     x1, y1, x2, y2 = DIALOG_AREA
@@ -100,7 +101,7 @@ def find_client_check(images, last_image=None, limit=5):
         last = area
         limit -= 1
         error = server_notice(read_dialog(image))
-        if isinstance(error, NeedPlayerError):
+        if isinstance(error, (NeedPlayerError, OtherDeviceError)):
             return error, image
     return None
 
@@ -170,7 +171,8 @@ class RescueHandler(PopupHandler):
         A dialog that ends the game is not closed but told to the scheduler, which restarts the game or waits
 
         Raises:
-            GameNotRunningError: If a dialog says that the connection is gone, the servers are down or an update is due
+            GameNotRunningError: If a dialog says that the connection is gone, the account logged in elsewhere, the
+                servers are down or an update is due
             NeedPlayerError: If the game reports the client
         """
         if any(self.appear(button) for button in (POPUP_CLOSE, POPUP_CANCEL, POPUP_CONFIRM)):
