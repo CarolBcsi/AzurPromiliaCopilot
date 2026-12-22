@@ -253,14 +253,25 @@ class Gather(World, GatherInteract):
             return None
         return self.route_run(plan, self.gather_stop, record=record, deadline=deadline, enough=enough)
 
-    def gather_eggs(self, planes, record, deadline):
+    def gather_eggs(self, planes, record, deadline, guide=False):
         """
         The wild eggs of the chosen maps in one order, the legs with the most eggs to expect per minute first
         whatever map they are on: map by map, the first one used up the whole time.
 
+        Args:
+            guide (bool): 家园币攻略模式 goes map by map in the order of Gather.Planes, as its guide has it
+
         Returns:
             int: Eggs taken
         """
+        if guide:
+            eggs = 0
+            for plane in planes:
+                # Known planes already have all 98 3D reborn nests; skip multi-minute bigmap scan there
+                targets = self.gather_egg_targets(plane, scan_bigmap=not reborn_egg_targets(plane))
+                run = self.gather_targets(plane, targets, record, deadline, label='eggs')
+                eggs += run.done if run is not None else 0
+            return eggs
         legs = []
         for plane in planes:
             # Known planes already have all 98 3D reborn nests; skip multi-minute bigmap scan there
@@ -330,7 +341,7 @@ class Gather(World, GatherInteract):
         if chosen.eggs:
             egg_start = time.time() if guide else now
             egg_deadline = min(deadline, egg_start + self.config.Gather.EggTimeLimit * 60)
-            eggs = self.gather_eggs(planes, record, egg_deadline)
+            eggs = self.gather_eggs(planes, record, egg_deadline, guide=guide)
         if needs:
             logger.attr('GatherNeeds', {item.cn: amount for item, amount in needs.items()})
             self.gather_needs(needs, planes, record, deadline)

@@ -257,6 +257,13 @@ class TestGatherRun:
         aborted[101000] = 'time'
         main.gather_eggs([100000, 101000], record, time.time() + 60)
         assert len(ran) == 1
+        # 家园币攻略模式: map by map in the player's order, the legs by leg_value as before
+        ran.clear()
+        assert main.gather_eggs([100000, 101000], record, time.time() + 60, guide=True) == 2
+        assert [plan.plane for plan in ran] == [100000, 101000]
+        for plan in ran:
+            values = [leg_value(leg, record) for leg in plan.legs]
+            assert values == sorted(values, reverse=True)
         del main.nav_condition, main.bigmap_plane_set, main.route_run
 
     def test_gather_lazy_state_without_run(self):
