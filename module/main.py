@@ -29,7 +29,7 @@ from module.history import DayHistory
 from module.pause import (
     OUTAGE_GAP_MINUTES, RESET, RESTART_TASKS, SPENDING_TASKS, STOP_FAILURES, WAIT_MINUTES, FailureStreak, PauseRecord,
     apc_version)
-from module.turns import OPEN_ENDED, SHORT_SLICE_DELAY, SHORT_SLICE_SECONDS, Turn, TurnRecord
+from module.turns import OPEN_ENDED, SHORT_SLICE_DELAY, SHORT_SLICE_SECONDS, Turn, TurnRecord, turn_keep_due
 
 # Areas blacked out on the screenshots of error logs, (x1, y1, x2, y2) at 1280x720.
 # Users attach log/error/<time>_<config>.zip to bug reports, the screenshots must not tell who the player is.
@@ -242,11 +242,13 @@ class Scheduler(TaskEntryGenerated):
             self._pause_ended_by_player(task)
         self._task_error = None
         start = time.perf_counter()
-        self.config.turn = Turn(task) if task in OPEN_ENDED else None
+        turn = self.config.turn = Turn(task) if task in OPEN_ENDED else None
         try:
             success = self._run_task_once(task)
         finally:
             self.config.turn = None
+        if turn is not None and turn.stopped and success:
+            turn_keep_due(self.config, task)
         if counted and task in OPEN_ENDED:
             self._turn_result(task, success, seconds=time.perf_counter() - start)
         if waiting and isinstance(self._task_error, OtherDeviceError):
@@ -271,7 +273,7 @@ class Scheduler(TaskEntryGenerated):
         The time an open-ended task had, for the turns between them
         """
         TurnRecord(self.config).add(task, seconds)
-        if success and seconds < SHORT_SLICE_SECONDS:
+        if success and seconds < SHORT_SLICE_SECONDS and not BackendBridge().scheduler_stopping.is_set():
             next_run = self.config.cross_get(task, 'Scheduler', 'NextRun')
             if next_run is not None and next_run <= getnow():
                 logger.info(f'{task} wants to go on after {seconds:.0f} s, give others a chance first')

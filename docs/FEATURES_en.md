@@ -34,19 +34,15 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Running the task by hand or updating APC ends the pause.
 - During game maintenance APC waits and goes on by itself afterwards. When the game asks for an update it is restarted. If a new version has to be installed, you are told, and APC goes on once it is there.
 - In the queue of the web cloud game APC waits as long as the queue moves, at most 3 hours.
-<<<<<<< HEAD
-- If the game reports abnormal behaviour of the client or a ban, APC stops at once and tells you. It does not restart or try again. Look at your account before you start it again.
-- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do. If a newer version is out, it tells you to update first.
-=======
 - If the game reports abnormal behaviour of the client or a ban, APC stops at once and tells you. It does not restart or try again, nor start by itself after a restart of the computer or container. Look at your account before you start it again.
 - If you open the game on your phone, APC does not throw you out at once: by default it logs in again after 30 minutes and tells you when. It can also stop until you start it. If the computer restarts or APC is updated during the wait, it logs in at once.
-- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do.
->>>>>>> 7fa81c9b
+- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do. If a newer version is out, it tells you to update first.
 - With "Enable Exception Handling" off, it stops at the first error.
 
 **Taking Turns**
 - Exploration, gathering, field chests, particles, the map stroll and kibo farming have no fixed end. They take turns once everything else is done. "Share of World Exploration" sets how much more time exploration gets.
 - The main story comes last.
+- When you press stop, these tasks and the main story finish only the step they are at (one spot, one fight) instead of the rest of their time, and go on after the next start. Other tasks run to their end first.
 
 **Notifications** (nothing is sent until you choose a Channel)
 - Bark, ServerChan, PushPlus, WeCom, DingTalk, Lark, Telegram, Discord and ntfy. Start sends a test message.

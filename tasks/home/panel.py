@@ -131,6 +131,8 @@ class QueueRowDuration(Duration):
 
 # Taps on the switch of the ingredient preference before the card is taken as it is
 QUALITY_TAPS = 2
+# The words left of the icon, from its corner: they take the tap, the icon does nothing (12-22, 109 taps on it)
+QUALITY_LABEL = (-86, 2, -31, 16)
 
 
 class ProductionPanel(HomeUI):
@@ -167,11 +169,13 @@ class ProductionPanel(HomeUI):
             if current is not None and self.appear(PANEL_QUALITY_SWITCH):
                 if taps >= QUALITY_TAPS:
                     break
-                if self.appear_then_click(PANEL_QUALITY_SWITCH, interval=2):
+                x, y = get_button(PANEL_QUALITY_SWITCH).button[:2]
+                dx1, dy1, dx2, dy2 = QUALITY_LABEL
+                label = ClickButton((x + dx1, y + dy1, x + dx2, y + dy2), name='PANEL_QUALITY_LABEL')
+                if self.click_interval(label, interval=2):
                     taps += 1
-                    # the switch stays without effect on some cards (12-22), one after the other they added up to
-                    # GameTooManyClickError and the mill was paused
-                    self.device.click_record_remove(PANEL_QUALITY_SWITCH)
+                    # taps without effect on card after card must not add up to GameTooManyClickError
+                    self.device.click_record_remove(label)
                     continue
         logger.warning(f'Ingredient preference not verified: {"high" if high else "low"}')
         return False
