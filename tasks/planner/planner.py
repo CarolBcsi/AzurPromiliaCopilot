@@ -15,6 +15,9 @@ from tasks.planner.scan import ROSTER_LIST, PlannerScan
 from tasks.planner.stock import PlannerStock, kibo_scan_items, stock_needs_boxes, stock_scan_items
 from tasks.weekly.boss import boss_planned
 
+# Characters of a squad: a custom plan of more is no squad, each of them is then planned alone
+SQUAD_SIZE = 3
+
 
 def plan_sources(config, player_level):
     """
@@ -60,7 +63,8 @@ class Planner(PlannerStock, PlannerScan):
         conf = self.config.Planner
         if conf.Mode == 'auto':
             states = auto_order(self.planner_team())
-            targets = [Targets(next_cap=conf.NextCap) for _ in states]
+            squad = tuple(state.name for state in states)
+            targets = [Targets(next_cap=conf.NextCap, squad=squad) for _ in states]
             self.planner_abyss_focus(states, targets)
             return states, targets
         team = None
@@ -102,6 +106,10 @@ class Planner(PlannerStock, PlannerScan):
             states.append(state)
             targets.append(Targets(level=slot.Level, soul=slot.Soul, gear=slot.Gear, star=slot.Star,
                                    kibo=slot.Kibo, next_cap=conf.NextCap and not slot.Level))
+        planned = tuple(state.name for state in states)
+        if len(planned) <= SQUAD_SIZE:
+            for target in targets:
+                target.squad = planned
         self.planner_abyss_focus(states, targets)
         if conf.LaterSquad:
             self.planner_later_squad(states, targets)
@@ -125,7 +133,7 @@ class Planner(PlannerStock, PlannerScan):
             logger.info(f'{reason}: {name} planned')
             seen.add(state.name)
             states.append(state)
-            targets.append(Targets(next_cap=self.config.Planner.NextCap))
+            targets.append(Targets(next_cap=self.config.Planner.NextCap, squad=tuple(names)))
 
     def planner_later_squad(self, states, targets):
         """
@@ -173,7 +181,8 @@ class Planner(PlannerStock, PlannerScan):
                                    boxes=stock_needs_boxes(bills))
         for currency, amount in (particle_amounts(self.config) or {}).items():
             stock['currency', currency] = amount
-        needs = plan_needs(states, targets, player_level, self.config.Planner.Mode, stock)
+        needs = plan_needs(states, targets, player_level, self.config.Planner.Mode, stock,
+                           order=self.config.cross_get('Grow', 'Grow', 'GearOrder', 'guide'))
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
                     characters=states, targets=targets, needs=needs, stock=stock)
         plan_save(self.config, plan)
