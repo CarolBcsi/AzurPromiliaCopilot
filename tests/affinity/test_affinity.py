@@ -300,3 +300,26 @@ class TestCombatToast:
         # out of the fight once, tried again once, then the pass gives up
         assert calls == {'leave': 1, 'visit': 2}
         assert HeroState(104001).slots == 10
+
+
+def test_unreadable_gift_count_is_not_saved(monkeypatch):
+    """Saved as 0 it would end her gifts for the day"""
+    from types import SimpleNamespace
+
+    from tasks.affinity import affinity as mod
+    from tasks.affinity.plan import HeroState
+
+    main = mod.Affinity.__new__(mod.Affinity)
+    calls = []
+    for name in ('affinity_claim', 'gift_panel_open', 'gift_panel_close', 'affinity_exit'):
+        monkeypatch.setattr(main, name, lambda name=name: calls.append(name), raising=False)
+    monkeypatch.setattr(main, 'affinity_enter', lambda: True, raising=False)
+    monkeypatch.setattr(main, 'affinity_exp_read', lambda: 100, raising=False)
+    monkeypatch.setattr(main, 'gift_slots_read', lambda: -1, raising=False)
+    state = HeroState(104001)
+    record = SimpleNamespace(heroes={}, stock={}, day='2026-12-22', given=0)
+    assert main.affinity_visit(state, lambda: {104001: [('gift', 1)]}, record) == {}
+    assert record.heroes == {}
+    # Not tried again in this run
+    assert state.slots == 0
+    assert calls[-2:] == ['gift_panel_close', 'affinity_exit']
