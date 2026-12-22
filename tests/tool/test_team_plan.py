@@ -1,4 +1,5 @@
 """Squad recommendation from the game's own data."""
+import itertools
 from types import SimpleNamespace
 
 from tasks.combat.keywords import CharacterKit
@@ -6,9 +7,11 @@ from tasks.tool import team
 from tasks.tool.team import custom_squads
 from tasks.tool.team_plan import (
     SQUAD_SIZE,
+    _team_buffs,
     average_level,
     plan_squads,
     profile_of,
+    squad_score,
     strongest_squad,
 )
 
@@ -16,6 +19,18 @@ ROSTER = {
     '涂山小玉': 67, '末音': 70, '星临者': 67, '枫糖': 30, '忒拉拉': 30, '莉莉': 12, '兰香子': 8,
     '佩佩': 1, '米砂': 1, '夏儿': 1, '艾妮丝': 1, '西芙莉雅': 1, '米蒂': 1, '卡塔露': 1, '诺诺': 1,
 }
+
+# Teams two guides recommend, damage dealer first (read 2026-12-22): appmedia.jp/azurpromilia/80600566,
+# sosyage-meister.com/azurpromilia-genchiyo-party
+GUIDE_TEAMS = (
+    ('涂山小玉', '星临者', '枫糖'), ('涂山小玉', '星临者', '米砂'), ('涂山小玉', '枫糖', '米砂'),
+    ('红宝石', '星临者', '姬瑟贝露'), ('红宝石', '星临者', '法兰塔'), ('红宝石', '星临者', '米蒂'),
+    ('末音', '米蒂', '姬瑟贝露'), ('末音', '米蒂', '米砂'), ('夏儿', '阿比', '璐璐卡'),
+    ('忒拉拉', '寒悠悠', '米砂'), ('忒拉拉', '星临者', '米砂'),
+    ('西芙莉雅', '星临者', '米砂'), ('西芙莉雅', '莉莉', '米砂'),
+    ('源千代', '兰香子', '姬瑟贝露'), ('源千代', '璐璐卡', '阿比'), ('源千代', '诺诺', '兰香子'),
+    ('源千代', '兰香子', '璐璐卡'), ('源千代', '星临者', '姬瑟贝露'), ('源千代', '星临者', '艾妮丝'),
+)
 
 
 def _profile(name):
@@ -83,3 +98,37 @@ def test_a_lineup_that_cannot_be_used_is_planned_and_said_so(monkeypatch):
 
 def test_a_lineup_in_japanese():
     assert custom_squads([['塗山小玉', '末音', 'メイプル']], ROSTER, 1) == [('涂山小玉', '末音', '枫糖')]
+
+
+def test_guide_teams_rank_high_among_all_partners_of_their_dealer():
+    # The weights were chosen on these teams: this holds the level reached (10.7 of 105), it proves nothing new
+    supports = [p for p in {k.cn: profile_of(k) for k in CharacterKit.instances.values()}.values() if not p.is_damage]
+    pairs = list(itertools.combinations(supports, 2))
+    ranks = []
+    for team_names in GUIDE_TEAMS:
+        dealer, *partners = [_profile(n) for n in team_names]
+        own = squad_score((dealer, *partners))
+        ranks.append(1 + sum(squad_score((dealer, *pair)) > own + 1e-9 for pair in pairs))
+    assert sum(ranks) / len(ranks) < 13
+    assert max(ranks) <= len(pairs) // 3
+
+
+def test_partners_are_chosen_by_what_the_dealer_can_use():
+    yuan, tushan = _profile('源千代'), _profile('涂山小玉')
+    assert not yuan.overload and tushan.overload
+    # crit and the damage on a broken enemy are for a direct dealer, 超限强度 is not
+    assert ('crit', ()) in _profile('璐璐卡').buffs and ('finish', ()) in _profile('诺诺').buffs
+    assert ('overload', ()) in _profile('寒悠悠').buffs
+    assert _profile('星临者').copies
+    assert _profile('夏儿').holds == {'water', 'light'}
+
+
+def test_team_buffs_read_their_elements():
+    assert _team_buffs('使全队风属性伤害和木属性伤害提高15%，持续24秒') == {('dmg', (2, 4)): 1.0}
+    # a buff on the character itself is none for the team
+    assert _team_buffs('施放星决技后，自身雷属性伤害提高20%') == {}
+
+
+def test_the_raised_dealers_lead_the_squads():
+    raised = {**ROSTER, '源千代': 80, '涂山小玉': 70, '末音': 70}
+    assert {s[0] for s in plan_squads(raised, 3)} == {'源千代', '涂山小玉', '末音'}
