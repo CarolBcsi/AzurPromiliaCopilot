@@ -7,9 +7,14 @@ from alasio.logger import logger
 from assets.login.asset import (
     LOGIN_AGE_RATING, LOGIN_DOWNLOAD_FAILED, LOGIN_DOWNLOAD_RETRY, LOGIN_START, LOGIN_UPDATE_CHECK,
     LOGIN_UPDATE_CONFIRM)
+from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.button import ClickButton
-from module.exception import GameNotRunningError, NeedPlayerError
+from module.base.frames import save_frame
+from module.exception import (
+    GameMaintenanceError, GameNotRunningError, GameUpdateError, NeedPlayerError, RequestHumanTakeover, TaskStop,
+    server_notice)
 from module.ocr.ocr import Ocr
+from tasks.base.rescue import find_client_check
 from tasks.base.ui import UI
 
 # Progress of a resource update at the bottom of the title artwork:
@@ -21,6 +26,11 @@ UPDATE_SHARE = re.compile(r'[(（]\d{1,3}(?:\.\d+)?%[)）]')
 OCR_CHANNEL_SDK = Ocr((180, 70, 1100, 660), name='OCR_CHANNEL_SDK')
 SDK_AGREEMENT_SCROLL_START = (640, 390)
 SDK_AGREEMENT_SCROLL_END = (640, 220)
+
+# A dialog about a new version of the app. How the client words it is not known (it is in none of its tables): confirmed
+# once like any dialog here, when it comes back only the player can install the new version
+NEW_VERSION_WORDS = ('新版本', '最新版本', '版本过低', '版本过旧', '应用商店', '最新バージョン', 'ストア')
+NEW_VERSION_CLICKS = 3
 
 # The start label of the title page, CN then JP
 TITLE_START_WORDS = ('开始旅程', '旅を始める')
@@ -291,6 +301,53 @@ class Login(UI):
 
         return False
 
+    def check_login_notice(self, text):
+        """
+        Args:
+            text (str): Read off a dialog, or off the middle of the screen
+
+        Raises:
+            GameMaintenanceError: The servers are down, a confirm only leads back to the title page
+            GameUpdateError: The client has to be restarted or updated
+            NeedPlayerError: The game reports the client
+        """
+        error = server_notice(text)
+        # A lost connection is retried by the confirm
+        if isinstance(error, (GameMaintenanceError, GameUpdateError, NeedPlayerError)):
+            logger.warning(f'Login refused: {text}')
+            if not isinstance(error, NeedPlayerError):
+                # Those are kept by the scheduler, the text of a ban has the UID
+                save_frame(self.device.image, 'login', 'refused', keep=30)
+            raise error
+
+    def handle_login_dialog(self):
+        """
+        A dialog before the world is about going on: retry the connection, take a notice
+
+        Returns:
+            bool: If confirmed
+
+        Raises:
+            GameMaintenanceError, GameUpdateError, NeedPlayerError: See check_login_notice()
+        """
+        if not self.appear(POPUP_CONFIRM):
+            self._new_version_left = True
+            return False
+        if not self.appear(POPUP_CONFIRM, interval=2):
+            return False
+        text = self.dialog_text()
+        logger.attr('LoginDialog', text)
+        self.check_login_notice(text)
+        if any(word in text for word in NEW_VERSION_WORDS):
+            # A click may not register, the dialog has to come back or stay
+            if self._new_version_asked >= NEW_VERSION_CLICKS or self._new_version_asked and self._new_version_left:
+                raise GameUpdateError(text)
+            self._new_version_asked += 1
+            self._new_version_left = False
+        save_frame(self.device.image, 'login', 'dialog', keep=30)
+        self.device.click(POPUP_CONFIRM)
+        return True
+
     def handle_app_login(self):
         """
         From the launch of the game to the world HUD
@@ -301,6 +358,8 @@ class Login(UI):
 
         Raises:
             GameNotRunningError: If the game died during login
+            GameMaintenanceError: If the servers are down
+            GameUpdateError: If the client has to be restarted or updated
         """
         logger.hr('App login')
         app_timer = Timer(8).start()
@@ -312,6 +371,9 @@ class Login(UI):
         self._sdk_agree_attempts = 0
         self._sdk_unauth_frames = 0
         self._login_start_clicked = False
+        self._new_version_asked = 0
+        self._new_version_left = False
+        middle_text = ''
         # The start label fades in and out on the title page, click the fixed
         # position when the title page itself has been there for a while
         title_timer = Timer(12, count=20)
@@ -371,6 +433,8 @@ class Login(UI):
                     logger.info('Game process alive, waiting for foreground window')
                 else:
                     logger.error('Game died during launch')
+                    if self._new_version_asked:
+                        raise GameUpdateError('Game closed after its question about a new version')
                     raise GameNotRunningError('Game not running')
                 app_timer.reset()
 
@@ -390,6 +454,13 @@ class Login(UI):
                     logger.info(f'Resource update: {progress}')
                     self.device.stuck_record_clear()
                 update_progress = progress
+                if not progress:
+                    # A dialog with other buttons than the usual ones
+                    # or an announcement that opens: read twice the same
+                    text = self.dialog_text()
+                    if text and text == middle_text:
+                        self.check_login_notice(text)
+                    middle_text = text
 
             # Title page
             if self.appear_then_click(LOGIN_START, interval=5):
@@ -424,8 +495,7 @@ class Login(UI):
             # Popups after login: rewards of the day, sign-in
             if self.ui_additional():
                 continue
-            # A dialog before the world is about going on: download the update, retry the connection
-            if self.handle_popup_confirm():
+            if self.handle_login_dialog():
                 continue
 
         from tasks.tool.game_settings import ensure_game_settings_calibrated_once
@@ -458,8 +528,30 @@ class Login(UI):
         # User Agreement / age-rating modal cards render a bright dialog panel in center screen
         return self._has_bright_sdk_modal()
 
+    def check_before_restart(self):
+        """
+        A planned restart may find a dialog no task has looked at yet
+
+        Raises:
+            NeedPlayerError: If the game reports the client in it, there is no restart then
+        """
+        try:
+            if not self.device.app_is_running():
+                return
+            self.device.screenshot()
+            found = find_client_check([], last_image=self.device.image)
+        except (RequestHumanTakeover, TaskStop):
+            raise
+        except Exception as e:
+            # Whatever is wrong with the game, the restart comes next
+            logger.info(f'Screen not looked at before the restart: {type(e).__name__}: {e}')
+            return
+        if found is not None:
+            raise found[0]
+
     @alasio_task('RestartGame')
     def restart_game(self):
+        self.check_before_restart()
         self.app_restart()
         # A map a crashed run left at a map level of its own goes back (tasks/trial/level.py)
         from tasks.trial.level import map_level_restore_pending
