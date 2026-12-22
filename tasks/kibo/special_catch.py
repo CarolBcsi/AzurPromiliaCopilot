@@ -297,7 +297,7 @@ class SpecialKiboCatch(KiboCatch):
         """
         return RARE_SPOTS[self.minimap.plane][0] if self.minimap.plane in RARE_SPOTS else 0
 
-    def special_report(self, status, kind, action):
+    def special_report(self, status, kind, action, plane=None):
         """
         Record (config/<config>.kibo_shiny.json), dashboard, push message.
 
@@ -305,6 +305,7 @@ class SpecialKiboCatch(KiboCatch):
             status (str): 'seen', 'caught', 'left'
             kind (str): Kind or ''
             action (tuple[str, str]): What APC did, for the message, in Chinese and English
+            plane (int | None): Map it is somewhere on, None if it is here
         """
         from module.notify import notify_lang, notify_shiny, text
         from tasks.kibo.shiny import ShinyRecord
@@ -312,7 +313,8 @@ class SpecialKiboCatch(KiboCatch):
         label = f'{KIND_CN[kind]}奇波'
         if self.special_name:
             label += f' {self.special_name}'
-        plane, position = self.minimap.plane, self.minimap.position
+        position = self.minimap.position if plane is None else None
+        plane = plane or self.minimap.plane
         record = ShinyRecord.for_config(self.config)
         species = 0
         if status == 'caught':
@@ -901,15 +903,18 @@ class SpecialKiboCatch(KiboCatch):
                 row['state'] = 'done'
             self.rare_record.save()
 
-    def rare_week_done(self):
+    def rare_week_done(self, plane):
         """
+        Args:
+            plane (int): Map of the kibo, the character can be on another one
+
         Returns:
             bool: If this week's star-links of this species are used up, by the record of what APC caught
         """
         from module.base.server_day import server_week
         from tasks.kibo.shiny import ShinyRecord
         week = server_week()
-        species = KiboSpecies.instances[self.rare_species] if self.rare_species else None
+        species = KiboSpecies.instances[RARE_SPOTS[plane][0]] if plane in RARE_SPOTS else None
         # Rows of before 12-22 have the name only
         caught = [row for row in ShinyRecord.for_config(self.config).rows
                   if species is not None and row['status'] == 'caught' and server_week(row['time']) == week
@@ -1128,7 +1133,7 @@ class SpecialKiboCatch(KiboCatch):
             self.special_report('seen', RARE, ('只提醒，没有靠近，也没有攻击',
                                                'only told you, not approached, not attacked'))
             return 'left'
-        if self.rare_week_done():
+        if self.rare_week_done(plane):
             self.special_report('left', RARE, ('这周的两只已经抓完了，没有动手',
                                                'the two of this week are caught, left alone'))
             return 'left'

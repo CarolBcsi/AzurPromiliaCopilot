@@ -13,6 +13,7 @@ import pytest
 from alasio.base.timer import Timer
 
 from assets.map.bigmap.asset import BIGMAP_RARE_CARD
+from module import notify
 from module.base.button import Button
 from module.base.server_day import SERVER_TZ
 from module.config.config import Config
@@ -84,7 +85,7 @@ class Search(KiboRare):
     def rare_card(self, plane):
         return self.card
 
-    def rare_week_done(self):
+    def rare_week_done(self, plane):
         return self.week_done
 
     def rare_landings(self, plane):
@@ -120,7 +121,8 @@ class Search(KiboRare):
         self.card = self.result != 'caught'
         return self.result
 
-    def special_report(self, status, kind, action):
+    def special_report(self, status, kind, action, plane=None):
+        assert plane is not None
         self.reports.append(status)
 
 
@@ -449,17 +451,39 @@ class TestWeek:
     def test_two_a_week(self, main, monkeypatch):
         record = shiny.ShinyRecord(None, readonly=True)
         monkeypatch.setattr(shiny.ShinyRecord, 'for_config', classmethod(lambda cls, config: record))
-        main.__dict__['minimap'] = SimpleNamespace(plane=VALLEY, position=None)
+        # Looked at on the big map: the character is elsewhere, or not located yet
+        main.__dict__['minimap'] = SimpleNamespace(plane=None, position=None)
         main.special_name = 'what the showcase was read as'
-        assert main.rare_week_done() is False
+        assert main.rare_week_done(VALLEY) is False
         record.add('caught', '珍迹奇波 星云伊欧')
         record.add('caught', '珍迹奇波 绒心布里尼')
         record.add('left', '珍迹奇波 星云伊欧')
         record.add('caught', '珍迹奇波 星云伊欧', now=time.time() - 8 * 86400)
-        assert main.rare_week_done() is False
+        assert main.rare_week_done(VALLEY) is False
         # Read wrong, or in Japanese: its species counts
         record.add('caught', '珍迹奇波 星云伊', species=500220)
-        assert main.rare_week_done() is True
+        assert main.rare_week_done(VALLEY) is True and main.rare_week_done(CITY) is False
+
+    @pytest.mark.parametrize('here', [None, VALLEY, CITY])
+    def test_from_any_map(self, monkeypatch, here):
+        """Both 星云伊欧 of the week are caught: 绒心布里尼 is looked for, wherever the character stands"""
+        record = shiny.ShinyRecord(None, readonly=True)
+        monkeypatch.setattr(shiny.ShinyRecord, 'for_config', classmethod(lambda cls, config: record))
+        sent = []
+        monkeypatch.setattr(notify, 'notify_shiny', lambda config, **kwargs: sent.append(kwargs))
+        for _ in range(2):
+            record.add('caught', '珍迹奇波 星云伊欧', plane=VALLEY, species=500220)
+        task = Search()
+        for name in ('rare_week_done', 'special_report'):
+            setattr(task, name, getattr(SpecialKiboCatch, name).__get__(task))
+        task.minimap.plane, task.minimap.position = here, (1., 2.)
+        assert task.rare_visit(VALLEY, limit()) is False and not task.went
+        task.rare_visit(CITY, limit())
+        assert len(task.went) == len(RARE_SPOTS[CITY][3])
+        # The message names the map of the kibo, not a place of the character
+        assert [(row['plane'], row['position']) for row in sent] == [
+            ('新芽山谷', None), ('弗利斯城邦', None), ('弗利斯城邦', None)]
+        assert [row['plane'] for row in record.rows[2:]] == [VALLEY, CITY, CITY]
 
 
 class Hitter(Looker):

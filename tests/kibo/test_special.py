@@ -248,7 +248,7 @@ class Catcher(SpecialKiboCatch):
     def special_frame(self, what):
         return ''
 
-    def special_report(self, status, kind, action):
+    def special_report(self, status, kind, action, plane=None):
         self.reports.append((status, kind))
 
     def special_approach(self, position=None, around=False):
@@ -308,7 +308,7 @@ class Catcher(SpecialKiboCatch):
     def rare_beatable(self):
         return True
 
-    def rare_week_done(self):
+    def rare_week_done(self, plane):
         return False
 
     def loop(self, **kwargs):
@@ -465,7 +465,7 @@ class TestRare:
         assert main.reports[-1] == ('caught', OFF_COLOR) and not main._rare
 
     def test_a_try_is_counted_first(self, config):
-        main, _ = self.run(config, [], rare_week_done=lambda: True)
+        main, _ = self.run(config, [], rare_week_done=lambda plane: True)
         assert main.rare_record.row(100000)['tries'] == 1
         config.SpecialKibo.Rare = 'wait'
         main = Catcher(config, '星云伊欧')
@@ -474,7 +474,7 @@ class TestRare:
         assert main.rare_record.row(100000)['state'] == 'done'
 
     def test_week_done(self, config):
-        main, result = self.run(config, [], rare_week_done=lambda: True)
+        main, result = self.run(config, [], rare_week_done=lambda plane: True)
         assert result == 'left' and main.log == []
 
     def test_default_only_notifies(self, config):
