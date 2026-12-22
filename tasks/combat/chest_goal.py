@@ -162,7 +162,8 @@ class CombatChestGoal(CombatState):
         """
         if self.appear(COMBAT_CHEST_GOAL):
             self._chest_goal_looks += 1
-            if self._chest_goal_looks >= CHEST_GOAL_LOOKS:
+            # Known already: back after a look it was unreadable on, no look in between goes to the fight
+            if self._chest_goal_looks >= CHEST_GOAL_LOOKS or self._chest_goal_seen is not None:
                 self._chest_line = Timer(CHEST_LINE_LOST).start()
                 self._chest_goal_seen = Timer(CHEST_GOAL_LOST).start()
                 return True

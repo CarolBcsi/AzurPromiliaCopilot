@@ -120,6 +120,16 @@ class TestGoal:
         assert not main.is_combat_chest_goal()
         assert ('release',) in main.joystick.moves
 
+    def test_back_after_one_unreadable_look(self):
+        # JP 12-22: the look the goal line came back on went to the fight, which ran 3 s for the next wave
+        main = fighter(frame('combat/manual_cleared'))
+        main.is_combat_chest_goal()
+        assert main.is_combat_chest_goal()
+        main.device.set_image(no_goal())
+        assert main.is_combat_chest_goal()
+        main.device.set_image(frame('combat/manual_cleared'))
+        assert main.is_combat_chest_goal()
+
     def test_one_walk_a_fight(self, monkeypatch):
         # A goal that comes and goes: the seconds of the walk go on, the stall does not start over
         main = fighter(frame('combat/manual_cleared'))
