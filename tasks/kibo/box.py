@@ -23,7 +23,7 @@ from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
-    COLLECT_COUNT, OFF, PREVIEW, ReleasePolicy, needed_families, release_due, release_plan)
+    OFF, PREVIEW, ReleasePolicy, needed_families, release_due, release_plan)
 from tasks.kibo.value import LOCKED_VERDICTS, judge
 
 # A house is looked through once in this many days
@@ -52,14 +52,11 @@ def species_named(text) -> tuple[frozenset, list]:
 
 
 def policy_of(config) -> ReleasePolicy:
-    """The settings of 自动放生. While KiboCollect collects five of each species, five of each stay"""
+    """The settings of 自动放生"""
     cfg = config.KiboBox
-    keep = cfg.ReservePerSpecies
-    if config.cross_get('KiboCollect', 'Scheduler', 'Enable', False):
-        keep = max(keep, COLLECT_COUNT)
     return ReleasePolicy(
         mode=cfg.ReleaseMode, threshold=cfg.ReleaseThreshold, grade_ceiling=cfg.ReleaseGrade,
-        keep_species=species_named(cfg.ReleaseKeepSpecies)[0], keep_count=keep, per_run=cfg.ReleasePerRun,
+        keep_species=species_named(cfg.ReleaseKeepSpecies)[0], keep_count=cfg.ReservePerSpecies, per_run=cfg.ReleasePerRun,
         keep_purple=cfg.KeepPurpleGenes)
 
 

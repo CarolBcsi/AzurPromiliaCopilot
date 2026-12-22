@@ -805,7 +805,7 @@
         "name": "自动放生",
         "help": [
           "默认不放生。「只预览」只在日志里列出会放生哪些、其他的为什么留下，不放生。打开放生或改动下面任何一项后，第一次运行也只列名单，下一次才放生。",
-          "无论怎么设置都不会放生：上锁的，异色 / 闪光 / 星彩 / 珍迹，带金色或彩色皇冠或金色因子的，盘点认为有价值的，角色带着、编队中或在家园工作的，20 级以上的，奇波规划和编队设置还要用的种类（整条进化线），名字、评级或因子没看全的，两次读数不一致的。开着「奇波收集」时每种至少留 5 只。",
+          "无论怎么设置都不会放生：上锁的，异色 / 闪光 / 星彩 / 珍迹，带金色或彩色皇冠或金色因子的，盘点认为有价值的，角色带着、编队中或在家园工作的，20 级以上的，奇波规划和编队设置还要用的种类（整条进化线），名字、评级或因子没看全的，两次读数不一致的。",
           "放生会得到奇波徽记，投入源脉的材料会退回一部分；每只给多少游戏数据里没有写，以游戏显示为准。放生的奇波找不回来，每一只都会写进日志。"
         ],
         "option_i18n": {
@@ -819,7 +819,7 @@
         "name": "Auto Release",
         "help": [
           "Off by default. \"Preview only\" lists in the log what would go and why the others stay, and releases nothing. After switching releasing on, or changing any setting below, the first run only lists too; the run after it releases.",
-          "Whatever the settings, these never go: locked; shiny, starlight or rare; a gold or rainbow crown or a gold factor; anything the check finds valuable; carried by a character, in a team or working in the homestead; level 20 and up; species that Kibo Planner and Team Setup still need (the whole evolution line); name, grades or factors not fully read; two reads that differ. While Kibo Collection is on, at least five of each species stay.",
+          "Whatever the settings, these never go: locked; shiny, starlight or rare; a gold or rainbow crown or a gold factor; anything the check finds valuable; carried by a character, in a team or working in the homestead; level 20 and up; species that Kibo Planner and Team Setup still need (the whole evolution line); name, grades or factors not fully read; two reads that differ.",
           "A release gives 奇波徽记 and part of the materials put into 源脉 back; the game data does not say how much a kibo gives, the game shows it. A released kibo cannot be brought back; each one is written to the log."
         ],
         "option_i18n": {
@@ -845,20 +845,20 @@
         "name": "最高放生评级",
         "help": "六维里有任何一项高于这个评级的奇波都留下。",
         "option_i18n": {
-          "D": "D",
-          "C": "C",
-          "B": "B",
-          "A": "A"
+          "D": "D 级",
+          "C": "C 级",
+          "B": "B 级",
+          "A": "A 级"
         }
       },
       "en-US": {
         "name": "Highest Grade to Release",
         "help": "A kibo with any of its six grades above this one stays.",
         "option_i18n": {
-          "D": "D",
-          "C": "C",
-          "B": "B",
-          "A": "A"
+          "D": "Grade D",
+          "C": "Grade C",
+          "B": "Grade B",
+          "A": "Grade A"
         }
       }
     },

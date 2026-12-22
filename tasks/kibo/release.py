@@ -30,8 +30,6 @@ OFF, PREVIEW, NEARLY_FULL, ALWAYS = 'off', 'preview', 'nearly_full', 'always'
 MODES = (OFF, PREVIEW, NEARLY_FULL, ALWAYS)
 # Reads with the same result before a kibo may go
 READS = 2
-# Kibo of a species that stay while the player collects five star-link catches of each (task KiboCollect)
-COLLECT_COUNT = 5
 
 
 @dataclass

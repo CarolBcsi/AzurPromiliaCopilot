@@ -5,7 +5,7 @@ import pytest
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.kibo import box as box_module
-from tasks.kibo.box import KiboBox, policy_of, species_named
+from tasks.kibo.box import KiboBox, species_named
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import needed_families
@@ -210,14 +210,6 @@ class TestStrategy:
             for _ in range(3):
                 main.run()
             assert count(main) == 4
-
-    def test_five_of_each_while_they_are_collected(self, make, monkeypatch):
-        config = Config('template')
-        config.KiboBox.ReservePerSpecies = 2
-        assert policy_of(config).keep_count == 2
-        monkeypatch.setattr(type(config), 'cross_get', lambda self, task, group, arg, default=None:
-                            True if (task, group, arg) == ('KiboCollect', 'Scheduler', 'Enable') else default)
-        assert policy_of(config).keep_count == 5
 
     def test_a_name_that_is_no_kibo_stops_the_release(self, make):
         assert species_named('迅狼，没有这只\n') == (frozenset([WOLF]), ['没有这只'])

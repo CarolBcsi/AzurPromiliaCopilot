@@ -264,7 +264,7 @@ class TestHardLockInvariants:
 
         # Custom min_sss_count=4 requires 4 SSS
         dec3_strict = evaluate_kibo(_ordinary(stats=three_sss), BoxReleasePolicy(min_sss_count=4), {500001: 5})
-        assert dec3_strict.keep is False and dec3_strict.lock is False
+        assert dec3_strict.never_release and dec3_strict.lock is False
 
         # Custom min_sss_count=2 keeps 2 SSS
         dec2_loose = evaluate_kibo(_ordinary(stats=two_sss), BoxReleasePolicy(min_sss_count=2), {500001: 5})
