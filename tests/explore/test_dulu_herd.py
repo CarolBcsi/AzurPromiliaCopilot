@@ -265,3 +265,14 @@ def test_the_solver_plays_the_round_and_claims_what_it_won(monkeypatch, brought)
         assert result == 'done' and claimed[0][1] is True and game._mg_stars >= 1
     else:
         assert result == escort.FAILED and not claimed and game.left <= 0
+
+
+@pytest.mark.parametrize('centre, arrow, side', [
+    ((229, 330), '', 'left'), ((1032, 300), '', 'right'), ((561, 132), '', ''), ((866, 162), 'up', 'right'),
+    ((640, 566), '', 'right'), ((500, 300), 'left', ''),
+])
+def test_a_marker_at_the_rim_has_no_place(monkeypatch, centre, arrow, side):
+    monkeypatch.setattr(dulu, 'marker_centres', lambda image: [centre])
+    monkeypatch.setattr(dulu, '_range', lambda image, x, y: 20)
+    monkeypatch.setattr(dulu_herd, 'arrow_side', lambda image, point: arrow)
+    assert [m.side for m in dulu_herd.read_markers(None)] == [side]

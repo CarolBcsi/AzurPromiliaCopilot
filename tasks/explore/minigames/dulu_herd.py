@@ -62,8 +62,10 @@ def read_markers(image):
         if not 1 <= distance <= 90:
             continue
         side = ''
-        # On screen up to the rim, a Dulu on a ledge above also shows at the top edge without an arrow (20113)
-        if math.hypot((x - 640) / 420, (y - 360) / 205) >= RIM and (arrow_side(image, (x, y)) or y >= 340):
+        # On screen up to the rim. A Dulu on a ledge above shows at the top of the rim without an arrow too (20113),
+        # at the sides the arrow fades on every other frame (20112, 12-20 14:27: x=229)
+        if (math.hypot((x - 640) / 420, (y - 360) / 205) >= RIM
+                and (abs(x - 640) >= 280 or y >= 340 or arrow_side(image, (x, y)))):
             side = 'left' if x < 640 else 'right'
         markers.append(Marker(x, y, distance, side))
     return markers
