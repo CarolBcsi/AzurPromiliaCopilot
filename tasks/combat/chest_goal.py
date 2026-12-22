@@ -99,8 +99,12 @@ class CombatChestGoal(CombatState):
         if self._chest_goal_seen.reached():
             logger.warning('The chest goal is gone from the HUD, the fight goes on')
             self.joystick.release()
+            # One walk a fight: a goal that comes and goes starts neither CHEST_WALK_SECONDS over nor the stall
+            walk = self._chest_goal_timer
             self.combat_chest_reset()
-            self.combat_progress_reset()
+            if walk is None:
+                self.combat_progress_reset()
+            self._chest_goal_timer = walk
             return False
         return True
 
@@ -120,6 +124,7 @@ class CombatChestGoal(CombatState):
         if self._chest_goal_timer is None:
             logger.info('Every wave is beaten: walk to the chest')
             self._chest_goal_timer = Timer(CHEST_WALK_SECONDS).start()
+        if self._chest_blocked is None:
             self._chest_blocked = Timer(CHEST_BLOCKED).start()
             self._chest_seek = Timer(CHEST_SEEK).start()
         if self._chest_goal_timer.reached():

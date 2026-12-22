@@ -116,13 +116,16 @@ class TestControlStep:
         assert ('1023', '530') not in inputs.taps
 
     @image('combat/abyss_v_ready.webp')
-    def test_ultimate_ack(self, main: Combat):
+    def test_ultimate_ack(self, main: Combat, clock, monkeypatch):
         # Ultimate and kibo full: the ultimate first, then the kibo; the ultimate is not sent again while its ring
         # still looks full (waiting for the game to take it)
+        monkeypatch.setattr('time.time', clock.perf_counter)
         inputs = Inputs(main)
         main.combat_manual_reset()
         assert main.control_step([]) == 'ultimate'
+        clock.tick(0.25)
         assert main.control_step([]) == 'kibo'
+        clock.tick(0.25)
         assert main.control_step([]) not in ('ultimate', 'kibo')
         assert [str(tap) for tap in inputs.taps[:2]] == ['FIGHT_ULTIMATE', 'FIGHT_KIBO']
 

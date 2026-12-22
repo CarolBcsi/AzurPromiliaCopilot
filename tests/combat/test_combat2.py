@@ -106,12 +106,14 @@ class TestTelegraphDetector:
         frame = _draw_gold_telegraph(_blank_arena())
         # Warm-up
         assert detect_attack_telegraph(frame) == 'gold'
-        iters = 40
-        t0 = time.perf_counter()
-        for _ in range(iters):
+        # CPU time of this thread, the median: a busy host does not change it
+        spent = []
+        for _ in range(40):
+            t0 = time.thread_time()
             detect_attack_telegraph(frame)
-        avg_ms = (time.perf_counter() - t0) * 1000.0 / iters
-        assert avg_ms < 5.0, f'detect_attack_telegraph took {avg_ms:.2f} ms (budget < 5 ms)'
+            spent.append((time.thread_time() - t0) * 1000.0)
+        cpu_ms = sorted(spent)[len(spent) // 2]
+        assert cpu_ms < 5.0, f'detect_attack_telegraph took {cpu_ms:.2f} ms of CPU (budget < 5 ms)'
 
     @image('combat/hud_xiaoyu.webp')
     def test_controller_red_evade_and_gold_counter_with_cooldown(self, main: Combat, clock, monkeypatch):
