@@ -39,6 +39,7 @@ from assets.stroll.asset import STROLL_SCAN
 from module.base.frames import save_frame
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
+from module.turns import TurnLimit, time_up
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.combat.team import SIDE_PORTRAITS
@@ -772,12 +773,6 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
     A map
     """
 
-    @staticmethod
-    def _deadline_reached(deadline) -> bool:
-        if deadline is None:
-            return False
-        return deadline.reached() if isinstance(deadline, Timer) else time.time() >= deadline
-
     def stroll_map(self, plane, deadline=None, initial_scan=True):
         """
         Sweep a map: its rounds, leg by leg from where the last run stopped.
@@ -798,13 +793,13 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         self.stroll_plane_id = plane.id
         try:
             while not progress.is_done(plane.id):
-                if self._deadline_reached(deadline):
+                if time_up(deadline):
                     logger.info(f'Stroll {plane.cn}: deadline reached, stopping cleanly')
                     return False
                 plan = self.stroll_plan(plane, teleports)
                 index = progress.next_leg(plane.id)
                 while index < len(plan.legs):
-                    if self._deadline_reached(deadline):
+                    if time_up(deadline):
                         logger.info(f'Stroll {plane.cn}: deadline reached before leg {index + 1}/{len(plan.legs)}')
                         return False
                     leg = plan.legs[index]
@@ -931,11 +926,15 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         progress.save()
         record = self.world_teleports_load()
         planes = self.stroll_planes()
+        # A sweep has no time limit, only a stop ends it
+        limit = TurnLimit(self.config).start()
         for plane in planes:
             if progress.is_done(plane.id):
                 continue
-            self.stroll_map(plane)
+            done = self.stroll_map(plane, deadline=limit)
             self.world_teleports_save(record)
+            if not done:
+                self.config.task_stop()
         progress.finish()
         progress.save()
         swept_any = any(progress.scans(p.id) or progress.track(p.id) for p in planes)
