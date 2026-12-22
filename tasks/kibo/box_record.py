@@ -78,7 +78,8 @@ class BoxKibo:
             'score', 'species_id', 'name', 'level', 'stats', 'genes', 'shiny', 'starlight', 'rare', 'crown', 'unread'))
 
     def text(self) -> str:
-        return f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level}: {"，".join(self.reasons)}'
+        return (f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level}: '
+                f'{"，".join(self.reasons)}')
 
     def full_text(self) -> str:
         """With all grades and factors, what the log of a release needs"""

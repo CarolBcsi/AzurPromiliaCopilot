@@ -330,6 +330,7 @@ class ConfigGenerated(AlasioConfigBase):
     KiboDuelWeek: "dashboard.KiboDuelWeek"
     KiboCodex: "dashboard.KiboCodex"
     KiboBoxFill: "dashboard.KiboBoxFill"
+    KiboBoxValuable: "dashboard.KiboBoxValuable"
     KiboShell: "dashboard.KiboShell"
     KiboEggWeek: "dashboard.KiboEggWeek"
     GrowTeamLevel: "dashboard.GrowTeamLevel"

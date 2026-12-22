@@ -9,19 +9,21 @@ that still show the score they had are not read again, so only the first round t
 every kibo of the plan is read a second time, the status pills of the 放生 mode are looked at, and the first run with
 new settings only lists what would go.
 """
+import re
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
-from module.config.config_file import ConfigFile
 from tasks.base.page import page_kibo
 from tasks.kibo.box_inspector import (
     KIBO_BOX_NEXT, KIBO_BOX_PREV, PET_BOX_LIMIT, PET_BOX_NUM, KiboBoxInspector, box_occupied_slots,
-    kibo_inspector_is_locked, kibo_slot_has_crown, kibo_slot_has_pill, kibo_slot_is_locked, kibo_slot_release_status,
+    kibo_slot_has_crown, kibo_slot_has_pill, kibo_slot_is_locked, kibo_slot_release_status,
     kibo_slot_score)
 from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.release import OFF, PREVIEW, ReleasePolicy, needed_families, release_due, release_plan
+from tasks.kibo.release import (
+    COLLECT_COUNT, OFF, PREVIEW, ReleasePolicy, needed_families, release_due, release_plan)
 from tasks.kibo.value import LOCKED_VERDICTS, judge
 
 # A house is looked through once in this many days
@@ -32,21 +34,43 @@ REPORT_COUNT = 20
 NEARLY_FULL = 90
 
 
+def species_named(text) -> tuple[frozenset, list]:
+    """
+    Args:
+        text (str): Names of kibo, one a line or with commas between them
+
+    Returns:
+        tuple[frozenset[int], list[str]]: KiboSpecies ids, and the names that are no kibo
+    """
+    found, wrong = set(), []
+    for name in re.split(r'[\n,，、;；]+', str(text or '')):
+        name = name.strip()
+        if name:
+            species = KiboSpecies.find_or_none(name)
+            found.add(species.id) if species is not None else wrong.append(name)
+    return frozenset(found), wrong
+
+
 def policy_of(config) -> ReleasePolicy:
-    """The settings of 自动放生"""
+    """The settings of 自动放生. While KiboCollect collects five of each species, five of each stay"""
     cfg = config.KiboBox
-    names = [name.strip() for name in str(cfg.ReleaseKeepSpecies or '').replace('，', '\n').replace(',', '\n').split('\n')]
-    species = set()
-    for name in filter(None, names):
-        found = KiboSpecies.find_or_none(name)
-        if found is None:
-            logger.warning(f'KiboBox: 放生保留的种类 {name!r} 不是奇波的名字')
-        else:
-            species.add(found.id)
+    keep = cfg.ReservePerSpecies
+    if config.cross_get('KiboCollect', 'Scheduler', 'Enable', False):
+        keep = max(keep, COLLECT_COUNT)
     return ReleasePolicy(
         mode=cfg.ReleaseMode, threshold=cfg.ReleaseThreshold, grade_ceiling=cfg.ReleaseGrade,
-        keep_species=frozenset(species), keep_count=cfg.ReservePerSpecies, per_run=cfg.ReleasePerRun,
-        keep_purple=cfg.KeepPurpleGenes, unknown_species=any(names) and len(species) < len(list(filter(None, names))))
+        keep_species=species_named(cfg.ReleaseKeepSpecies)[0], keep_count=keep, per_run=cfg.ReleasePerRun,
+        keep_purple=cfg.KeepPurpleGenes)
+
+
+def worth_locking(kibo: BoxKibo, context) -> tuple:
+    """Why a kibo is locked, () if it is not worth it"""
+    record = kibo.kibo_record()
+    value = judge(record, context)
+    if value.verdict in LOCKED_VERDICTS:
+        return value.reasons
+    decision = evaluate_kibo(record, BoxReleasePolicy())
+    return decision.reasons if decision.lock else ()
 
 
 class KiboBox(KiboBoxInspector):
@@ -90,23 +114,21 @@ class KiboBox(KiboBoxInspector):
             score = kibo_slot_score(image, row, col)
             locked = kibo_slot_is_locked(image, row, col)
             kibo = record.at(house, row, col)
-            if kibo is None or not score or kibo.score != score or kibo.unread:
+            shown = kibo is None or not score or kibo.score != score or bool(kibo.unread)
+            if shown:
                 kibo = self.box_read(house, row, col)
                 read += 1
-                shown = True
             else:
-                kibo.locked, shown = locked, False
-            if auto_lock and not kibo.locked and 'panel' not in kibo.unread:
-                value = judge(kibo.kibo_record(), context)
-                if value.verdict in LOCKED_VERDICTS or evaluate_kibo(kibo.kibo_record(), BoxReleasePolicy()).lock:
-                    if not shown:
-                        again = self.box_read(house, row, col)
-                        if not again.same_read(kibo):
-                            kibo = again
-                    if judge(kibo.kibo_record(), context).verdict in LOCKED_VERDICTS \
-                            or evaluate_kibo(kibo.kibo_record(), BoxReleasePolicy()).lock:
-                        kibo.locked = self.box_lock_current()
-                        logger.info(f'KiboBox: locked {kibo.locked}: {kibo.text()} {"，".join(value.reasons)}')
+                # Who carries it is asked again before a release
+                kibo.locked, kibo.used, kibo.working = locked, False, False
+            if auto_lock and not kibo.locked and worth_locking(kibo, context):
+                if not shown:
+                    # Known from an earlier run: the lock is of the kibo on the panel, so it is read first
+                    kibo = self.box_read(house, row, col)
+                reasons = worth_locking(kibo, context)
+                if reasons and not kibo.locked and 'panel' not in kibo.unread:
+                    kibo.locked = self.box_lock_current()
+                    logger.info(f'KiboBox: lock {kibo.name} at {row + 1}-{col + 1}: {kibo.locked}, {reasons}')
             out.append(kibo)
         record.house_set(house, out)
         logger.info(f'KiboBox box {house}: {len(out)} kibo, {read} read')
@@ -200,8 +222,18 @@ class KiboBox(KiboBoxInspector):
             out: page_kibo
         """
         cfg = self.config.KiboBox
+        if cfg.AutoRelease:
+            # The switch of the versions before the strategy: nobody's old "on" releases by rules he never saw
+            cfg.AutoRelease = False
+            if cfg.ReleaseMode == OFF:
+                cfg.ReleaseMode = PREVIEW
+            logger.warning('自动放生已改为策略：旧的开关是开着的，现在改成「只预览」。'
+                           '在你选择「快满时放生」或「每次都放生」之前，APC 不会放生任何奇波')
         policy = policy_of(self.config)
         if policy.mode == OFF:
+            # Switched on again later, the first run lists again
+            if cfg.ReleasePreviewed:
+                cfg.ReleasePreviewed = ''
             return 0
         preview = policy.mode == PREVIEW or cfg.ReleasePreviewed != policy.key()
         occupied, capacity = sum(fill.values()), len(fill) * PET_BOX_LIMIT
@@ -212,8 +244,9 @@ class KiboBox(KiboBoxInspector):
         if unseen:
             logger.info(f'自动放生：还有 {len(unseen)} 个小屋没有盘点，盘点完再决定')
             return 0
-        if policy.unknown_species:
-            logger.warning('自动放生：保留的种类里有认不出的名字，请改正，这次不放生')
+        wrong = species_named(cfg.ReleaseKeepSpecies)[1]
+        if wrong:
+            logger.warning(f'自动放生：保留的种类里有认不出的名字 {wrong}，请改正，这次不放生')
             return 0
 
         families = needed_families(self.config)
@@ -236,7 +269,7 @@ class KiboBox(KiboBoxInspector):
         logger.info(f'共 {len(plan.go)} 只')
         if preview:
             if policy.mode != PREVIEW:
-                logger.info('设置改动后的第一次运行只列出名单，不放生；下次运行按此策略放生')
+                logger.warning('放生设置改动后的第一次运行只列出名单，没有放生；下次运行按此策略放生')
                 cfg.ReleasePreviewed = policy.key()
             return 0
         return self.box_release_plan(plan.go, record)

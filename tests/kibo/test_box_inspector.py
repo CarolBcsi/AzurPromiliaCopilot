@@ -4,10 +4,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from alasio.testing.screenshot import image
-from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.base.lang import set_game_lang
-from module.base.server_day import server_day
 from module.config.config import Config
 from tasks.base.ui import UI
 from tasks.kibo.box_inspector import (
@@ -18,7 +16,6 @@ from tasks.kibo.box_inspector import (
     KIBO_RELEASE_CANCEL,
     KIBO_RELEASE_CONFIRM,
     UNKNOWN_PILL,
-    KiboBox,
     KiboBoxInspector,
     kibo_factor_chips,
     kibo_inspector_is_locked,
@@ -114,7 +111,6 @@ def test_read_inspector_integrates_with_box_rules():
 
 
 def test_occupied_release_count_and_status_pills():
-    assert KiboBox is KiboBoxInspector
     assert kibo_parse_release_count('已选:0') == 0
     assert kibo_parse_release_count('已选：3') == 3
     assert kibo_parse_release_count('普通文本') is None
@@ -321,58 +317,6 @@ class TestRelease:
         main.device.silent = True
         assert self.release(main, [(0, 0)]) == 0
         assert main.device.confirm_taps == 1 and main.device.kibo
-
-
-class TestRun:
-    @pytest.fixture
-    def run(self, monkeypatch):
-        def go(boxes, full_audit_due=True, auto_release=True, box_pages=1, turns=99):
-            config = Config('template')
-            monkeypatch.setattr(type(config), 'task_delay', lambda self, **kw: None, raising=False)
-            main = KiboBoxInspector(config, device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
-            for key, value in dict(AutoRelease=auto_release, BoxPages=box_pages, AutoLockPrecious=True,
-                                   FullAudit='2026-01-01' if full_audit_due else server_day()).items():
-                setattr(config.KiboBox, key, value)
-            state = {'box': 1, 'turns': turns}
-            looked, released = [], []
-            module = 'tasks.kibo.box_inspector.'
-            monkeypatch.setattr(module + 'box_occupied_slots', lambda image: [(0, 0), (0, 1)])
-            monkeypatch.setattr(module + 'kibo_slot_is_locked', lambda *a: False)
-            main.ui_ensure = main.ui_goto_main = lambda *a, **kw: None
-            main.box_fill_scan = lambda: {i: 30 for i in range(1, boxes + 1)}
-            main.box_goto_first = lambda: None
-            main.box_index = lambda: state['box']
-
-            def turn(button, index):
-                if state['turns'] <= 0:
-                    return None
-                state['turns'] -= 1
-                state['box'] = index % boxes + 1
-                return state['box']
-
-            def audit(slots, **kw):
-                looked.append(state['box'])
-                return [], [plain(slot_index=0)]
-
-            main.box_turn = turn
-            main.box_audit_slots = audit
-            main.box_safe_release = lambda cands, **kw: released.append(state['box']) or 1
-            main.device.screenshot = lambda: main.device.image
-            main.run()
-            return looked, released, config.KiboBox.FullAudit
-        return go
-
-    def test_full_boxes_are_all_looked_at_and_released_only_within_the_setting(self, run):
-        assert run(4, box_pages=2) == ([1, 2, 3, 4], [1, 2], server_day())
-
-    def test_no_release_without_the_setting(self, run):
-        assert run(3, auto_release=False)[:2] == ([1, 2, 3], [])
-
-    def test_an_audit_cut_short_is_not_noted(self, run):
-        assert run(4, turns=1) == ([1, 2], [1], '2026-01-01')
-
-    def test_audit_done_this_week(self, run):
-        assert run(4, full_audit_due=False)[:2] == ([1], [1])
 
 
 class TestFrames:

@@ -1,36 +1,31 @@
 """
 Live-calibrated 1280x720 UI inspector for 奇波小屋 (`page_kibo`), bridging visual OCR/badge
-detection straight into `tasks.kibo.box_rules` (`KiboRecord`, `evaluate_kibo`, `plan_box_cleanup`).
+detection straight into `tasks.kibo.box_rules` (`KiboRecord`, `evaluate_kibo`). The task is tasks/kibo/box.py.
 
 Safety invariant:
     - NEVER unlocks a locked kibo. `box_lock_current()` only transitions unlocked -> locked on precious specimens
       (shiny/starlight/rare, gold or rainbow crown, gold gene, 6SSS, or policy-protected).
-    - Releases only with KiboBox.AutoRelease (off by default), only plain duplicates of the first BoxPages boxes, and
-      only a kibo whose whole panel was read twice with the same result. What was not read is kept.
+    - Releases nothing by itself: `box_safe_release()` takes the kibo tasks/kibo/release.py chose, reads each one again
+      and keeps every one that differs or that the game marks or asks about. What was not read is kept.
 """
 import re
-from datetime import date
 from difflib import SequenceMatcher
 
 import cv2
 import numpy as np
-from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.button import ClickButton
-from module.base.server_day import server_date, server_day
 from module.base.words import has_any_word, has_word, new_kanji, variants
 from module.ocr.ocr import Digit, Ocr
-from tasks.base.page import page_kibo
 from tasks.base.ui import UI
 from tasks.kibo.box_rules import (
     BoxReleasePolicy,
     KiboRecord,
     evaluate_kibo,
     parse_kibo_genes,
-    plan_box_cleanup,
 )
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.shiny import is_shiny_name
@@ -51,8 +46,6 @@ OCR_KIBO_BOX_INDEX = Digit((60, 652, 100, 686), name='OCR_KIBO_BOX_INDEX')
 # Boxes of 奇波小屋 and slots of a box, game table `game`: PET_BOX_NUM 20, PET_BOX_LIMIT 30
 PET_BOX_NUM = 20
 PET_BOX_LIMIT = KIBO_GRID_ROWS * KIBO_GRID_COLS
-# A full 奇波小屋 has all its boxes looked through for precious kibo once in this many days
-FULL_AUDIT_DAYS = 7
 KIBO_FILTER_BUTTON = ClickButton((280, 652, 322, 686), name='KIBO_FILTER_BUTTON')
 KIBO_SORT_BUTTON = ClickButton((332, 652, 475, 686), name='KIBO_SORT_BUTTON')
 KIBO_RELEASE_BUTTON = ClickButton((494, 652, 624, 686), name='KIBO_RELEASE_BUTTON')
@@ -497,30 +490,6 @@ class KiboBoxInspector(UI):
                 break
         return kibo_inspector_is_locked(self.device.image)
 
-    def box_audit_slots(
-        self,
-        slots: list[tuple[int, int]],
-        policy: BoxReleasePolicy | None = None,
-        auto_lock_precious: bool = True,
-        reserve_per_species: int = 1,
-    ) -> tuple[list[KiboRecord], list[KiboRecord]]:
-        """
-        Inspect a list of `(row, col)` cells on the current box page, protectively lock any
-        hard-locked precious specimens, and return `(to_keep, to_release)` dry-run plan.
-        """
-        policy = policy or BoxReleasePolicy()
-        records: list[KiboRecord] = []
-        for idx, (row, col) in enumerate(slots):
-            rec = self.box_inspect_slot(row, col, slot_index=idx)
-            if auto_lock_precious and not rec.is_locked:
-                decision = evaluate_kibo(rec, policy=policy)
-                if decision.lock:
-                    logger.info(f'KiboBox: auto-locking {rec.species_name} ({decision.reasons})')
-                    if self.box_lock_current():
-                        rec = KiboRecord(**{**rec.__dict__, 'is_locked': True})
-            records.append(rec)
-        return plan_box_cleanup(records, policy=policy, reserve_per_species=reserve_per_species)
-
     def box_verify_release(self, candidates, policy: BoxReleasePolicy) -> list[tuple[int, int, KiboRecord]]:
         """
         Read every candidate again: only one with the same whole panel as before and the same verdict stays.
@@ -766,87 +735,3 @@ class KiboBoxInspector(UI):
             index = turned
         logger.attr('KiboBoxFill', fill)
         return fill
-
-    def box_full_audit_due(self) -> bool:
-        cfg = self.config.KiboBox
-        last = str(getattr(cfg, 'FullAudit', '') or '')
-        try:
-            days = (server_date() - date.fromisoformat(last)).days
-        except ValueError:
-            return True
-        return days >= FULL_AUDIT_DAYS
-
-    @alasio_task('KiboBox')
-    def run(self):
-        """
-        Count the kibo of every box for the dashboard, lock the precious ones; release only by opt-in.
-
-        A full 奇波小屋 stops 星结 and the hatchery, and APC never releases kibo on its own (AutoRelease is off by
-        default): the player makes room. Before that, every box is looked through once a week and the precious
-        kibo get locked (一键放生 of the game passes locked kibo), otherwise the first BoxPages boxes. Kibo are only
-        released from the first BoxPages boxes, on a full 奇波小屋 too.
-        """
-        cfg = getattr(self.config, 'KiboBox', None)
-        auto_lock = bool(getattr(cfg, 'AutoLockPrecious', True))
-        auto_release = bool(getattr(cfg, 'AutoRelease', False))
-        reserve = int(getattr(cfg, 'ReservePerSpecies', 1) or 1)
-        box_pages = max(1, int(getattr(cfg, 'BoxPages', 1) or 1))
-        policy = BoxReleasePolicy(
-            min_purple_genes=1 if getattr(cfg, 'KeepPurpleGenes', True) else 0,
-        )
-
-        self.ui_ensure(page_kibo)
-        fill = self.box_fill_scan()
-        occupied = sum(fill.values())
-        capacity = len(fill) * PET_BOX_LIMIT
-        self.config.KiboBoxFill.set(occupied, capacity)
-        full = capacity > 0 and occupied >= capacity
-        full_audit = False
-        if full:
-            logger.warning(f'奇波小屋已满 ({occupied}/{capacity})：星结与孵化会停下，APC 不会自动放生，请手动整理')
-            full_audit = self.box_full_audit_due()
-        look = len(fill) if full_audit else box_pages
-
-        total_kept = 0
-        total_candidates = 0
-        total_released = 0
-        self.box_goto_first()
-        self.device.screenshot()
-        index = self.box_index()
-        seen = 0
-        for page_idx in range(look):
-            image = self.device.image
-            release = auto_release and page_idx < box_pages
-            slots = box_occupied_slots(image)
-            if not release:
-                # A locked kibo is protected already, only release planning needs to read it
-                slots = [(r, c) for r, c in slots if not kibo_slot_is_locked(image, r, c)]
-            if slots:
-                slot_map = {idx: rc for idx, rc in enumerate(slots)}
-                to_keep, to_release = self.box_audit_slots(
-                    slots,
-                    policy=policy,
-                    auto_lock_precious=auto_lock,
-                    reserve_per_species=reserve,
-                )
-                total_kept += len(to_keep)
-                total_candidates += len(to_release)
-                logger.info(f'KiboBox box {index}: kept={len(to_keep)}, release_candidates={len(to_release)}')
-                if to_release and release:
-                    cand_tuples = [(*slot_map[rec.slot_index], rec) for rec in to_release if rec.slot_index in slot_map]
-                    total_released += self.box_safe_release(cand_tuples, policy=policy, dry_run=False)
-            seen += 1
-            if page_idx + 1 < look:
-                turned = self.box_turn(KIBO_BOX_NEXT, index)
-                if turned is None or turned == 1:
-                    break
-                index = turned
-        if full_audit and seen >= look:
-            self.config.KiboBox.FullAudit = server_day()
-
-        logger.attr('KiboBoxAudit', f'kept={total_kept}, candidates={total_candidates}, released={total_released}')
-        self.ui_goto_main()
-        self.config.task_delay(server_update=True)
-
-
-KiboBox = KiboBoxInspector
