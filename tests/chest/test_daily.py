@@ -118,7 +118,8 @@ def test_daily_only_run_resumes_despite_weekly_and_panel_progress(main: Chest, r
     main.chest_plane = sweep
     main.run()
     assert main.WORLD_CHESTS
-    main.config.task_delay.assert_called_once_with(minute=1)
+    main.config.task_delay.assert_called_once()
+    assert set(main.config.task_delay.call_args.kwargs) == {'target'}, 'still due, the next turn'
     for t in daily[1:]:
         record.skipped(t)
     main.run()
@@ -133,7 +134,7 @@ def test_daily_only_run_resumes_despite_weekly_and_panel_progress(main: Chest, r
     main.chest_plane = Mock()
     main.run()
     assert main.chest_count == 0
-    main.config.task_delay.assert_called_with(minute=1)
+    assert set(main.config.task_delay.call_args.kwargs) == {'target'}
 
 
 @image('base/world_day.webp')
