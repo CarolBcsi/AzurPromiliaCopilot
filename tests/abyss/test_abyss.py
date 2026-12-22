@@ -253,7 +253,7 @@ def test_resumed_room_is_fought_on_the_way_to_page_abyss(main: Abyss, monkeypatc
 
 
 @image('abyss/resume_prompt_lost_today.webp')
-def test_resume_prompt_after_a_loss_ends_the_day(main: Abyss, monkeypatch):
+def test_resume_prompt_after_a_loss_ends_the_day(main: Abyss, clock, monkeypatch):
     """12-21 14:19: the resumed stage was lost, on the way to page_abyss the question of the stage in progress was
     closed and 日渡尘影 tapped again, until GameTooManyClickError. The question after a loss ends the run of the day."""
     clicks = []
@@ -279,10 +279,11 @@ def test_resume_prompt_after_a_loss_ends_the_day(main: Abyss, monkeypatch):
 
 
 @image('abyss/resume_prompt_lost_today.webp')
-def test_resume_prompt_of_a_lost_stage_is_given_up(main: Abyss, monkeypatch):
+def test_resume_prompt_of_a_lost_stage_is_given_up(main: Abyss, clock, monkeypatch):
     """恒溯 VII was resumed in its lost room on 12-21 and 12-22, with the team and the rest of the clock of 12-19"""
     monkeypatch.setattr(Abyss, 'abyss_tries_left', lambda self: 3)
     main.config.Abyss.Misses = '10007:4:76:2026-12-19;20007:1:76:2026-12-19'
+    monkeypatch.setattr(Abyss, 'abyss_give_up', True)
     assert main.handle_abyss_resume() is True
     assert [str(b) for b in main.device.clicks] == ['ABYSS_GIVE_UP']
     assert main.abyss_resumed is False
@@ -291,6 +292,21 @@ def test_resume_prompt_of_a_lost_stage_is_given_up(main: Abyss, monkeypatch):
     main.interval_clear(ABYSS_SAVE_EXIT)
     assert main.handle_abyss_resume() is True
     assert str(main.device.clicks[-1]) == 'ABYSS_SAVE_EXIT'
+
+
+@image('abyss/resume_prompt_lost_today.webp')
+def test_give_up_is_off_until_seen_live(main: Abyss, clock, monkeypatch):
+    """放弃挑战 is not clicked: a stage lost on an earlier day goes on, one lost today waits for tomorrow"""
+    from tasks.abyss.abyss import game_day
+    monkeypatch.setattr(Abyss, 'abyss_tries_left', lambda self: 3)
+    main.config.Abyss.Misses = '20007:1:76:2026-12-19'
+    assert main.handle_abyss_resume() is True
+    assert [str(b) for b in main.device.clicks] == ['ABYSS_SAVE_EXIT']
+    main.config.Abyss.Misses = f'20007:2:76:{game_day()}'
+    main.interval_clear(ABYSS_SAVE_EXIT)
+    with pytest.raises(AbyssOverToday):
+        main.handle_abyss_resume()
+    assert str(main.device.clicks[-1]) == 'ABYSS_DIALOG_CLOSE'
 
 
 @pytest.mark.parametrize('text, stage, room', [
