@@ -229,3 +229,11 @@ class TestHeroTrialTracker:
         assert parse_trial_status_text('领取') == TRIAL_STATUS_CLAIMABLE
         assert parse_trial_status_text('已领取') == TRIAL_STATUS_CLAIMED
         assert parse_trial_status_text('前往') == TRIAL_STATUS_AVAILABLE
+
+    def test_trial_status_jp(self):
+        assert parse_trial_status_text('受け取る') == TRIAL_STATUS_CLAIMABLE
+        assert parse_trial_status_text('報酬を受け取る') == TRIAL_STATUS_CLAIMABLE
+        assert parse_trial_status_text('受取済み') == TRIAL_STATUS_CLAIMED
+        assert parse_trial_status_text('クリア済み') == TRIAL_STATUS_CLAIMED
+        assert parse_trial_status_text('チャレンジ開始') == TRIAL_STATUS_AVAILABLE
+        assert parse_trial_status_text('終了済み') == TRIAL_STATUS_EXPIRED

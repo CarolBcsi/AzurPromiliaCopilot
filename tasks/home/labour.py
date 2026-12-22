@@ -413,7 +413,7 @@ class HomeLabour(HomeBuildingList):
             # a dialog on the way: only the texts seen and known to be safe are confirmed, anything else is
             # cancelled (it may take a kibo out of a squad, a team, the ranch or the duel team)
             if self.appear(POPUP_CONFIRM):
-                text = OCR_LABOUR_DIALOG.ocr_single_line(self.device.image)
+                text = OCR_LABOUR_DIALOG.ocr_dialog(self.device.image)
                 if labour_dialog_safe(text):
                     logger.info(f'Labour dialog, confirm: {text}')
                     if self.handle_popup_confirm():

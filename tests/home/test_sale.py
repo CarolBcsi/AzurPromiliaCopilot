@@ -14,7 +14,7 @@ from module.config.config import Config
 from tasks.base.page import page_home
 from tasks.home.home import Home
 from tasks.home.keywords import HomeOrder, HomeSellPrice
-from tasks.home.sale import (
+from tasks.home.sale import (OCR_SALE_DIALOG, sale_dialog_known,
     OCR_SALE_INCOME, OCR_SALE_STOCK, order_goods, sale_boosted_price, sale_name, sale_offers, sale_week)
 from tests.jp_util import jp_only
 from tests.sim import SimDevice
@@ -98,6 +98,19 @@ class TestSaleCN:
         assert main.appear(SALE_CONFIRM) is True
         assert sale_week(main.device.image) == 0
         assert OCR_SALE_INCOME.ocr_single_line(main.device.image) == 0
+
+    @image('home/scene_leave_dialog.webp')
+    def test_dialog_text(self, main: Home):
+        # one short line in the middle of the dialog, as 是否确认出售选中的货品. Read as a single line of the whole area
+        # 是否 came out as 是百 and the sale was cancelled (12-22)
+        text = OCR_SALE_DIALOG.ocr_dialog(main.device.image)
+        assert text.startswith('是否要离开家园') and not sale_dialog_known(text)
+        assert sale_dialog_known('是否确认出售选中的货品？')
+
+    @image('home/fruit_clear_dialog.webp')
+    def test_dialog_lines(self, main: Home):
+        text = OCR_SALE_DIALOG.ocr_dialog(main.device.image)
+        assert text.startswith('是否确认铲除') and text.endswith('播种')
 
     @image('home/farm_auto_seed.webp')
     def test_farm_auto_seed_on(self, main: Home):

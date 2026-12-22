@@ -679,6 +679,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self.kibo_caught = 0
         self.kibo_follower_was_out = None
         self.kibo_farm_deadline = time.time() + self.config.KiboCatch.TimeLimit * 60
+        self.farm_cards_only = True
         self.ui_goto_main()
         species = self.config.KiboCatch.FarmSpecies
         if self.config.KiboCatch.FarmRotation:

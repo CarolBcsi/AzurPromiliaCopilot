@@ -19,6 +19,7 @@ from assets.explore.asset import (
 )
 from module.base.button import get_button
 from module.base.lang import game_lang
+from module.base.words import variants
 from module.ocr.ocr import DigitCounter
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
@@ -75,8 +76,11 @@ def _tile_reset_dialog(image):
     from tasks.explore.minigames.runner import OCR_MG_DIALOG
 
     rows = (''.join(str(r.ocr_text or '').split()) for r in OCR_MG_DIALOG.detect_and_ocr(image))
-    texts = [s for s in rows if s not in ('X', 'x', '×')]
-    return texts == ['放弃挑战', '是否要放弃当前挑战', '取消', '放弃挑战']
+    texts = [s.rstrip('?？') for s in rows if s not in ('X', 'x', '×')]
+    # JP 挑戦放棄 / 現在の挑戦を諦めますか？ / キャンセル / 挑戦放棄
+    expected = ('放弃挑战', '是否要放弃当前挑战', '取消', '放弃挑战')
+    return len(texts) == len(expected) and all(
+        text in [word.rstrip('?？') for word in variants(cn)] for text, cn in zip(texts, expected))
 
 
 def entry_approach(path, plane=None):

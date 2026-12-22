@@ -365,6 +365,12 @@
         "en-US": "Kibo"
       }
     },
+    "card-SpecialKibo-SpecialKibo": {
+      "i18n": {
+        "zh-CN": "特殊奇波",
+        "en-US": "Special Kibo"
+      }
+    },
     "card-KiboCatch-KiboCatch": {
       "scheduler": true,
       "i18n": {

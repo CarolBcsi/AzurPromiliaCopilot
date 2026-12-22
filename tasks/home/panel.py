@@ -122,9 +122,9 @@ class ProductionPanel(HomeUI):
         """
         for result in OCR_PANEL_QUALITY.detect_and_ocr(self.device.image):
             text = normalize(result.ocr_text)
-            if '高品质食材' in text or '高品質の食材' in text or '高品質食材' in text:
+            if '高品质食材' in text or '高品質の食材' in text or '高品質食材' in text:  # cn-only: JP is named
                 return True
-            if '低品质食材' in text or '低品質の食材' in text or '低品質食材' in text:
+            if '低品质食材' in text or '低品質の食材' in text or '低品質食材' in text:  # cn-only: JP is named
                 return False
         return None
 

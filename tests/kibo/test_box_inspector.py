@@ -179,6 +179,8 @@ class BoxSim(SimDevice):
         self.dialog_text = dialog or '是否确认放生如下奇波？'
         self.selected, self.shown, self.wait = None, None, 0
         self.release, self.picked, self.dialog, self.pills = False, [], None, {}
+        # 放生 opens something that is not the question
+        self.silent, self.confirm_taps = False, 0
         self.reads = []
         self._img = np.full((720, 1280, 3), 180, dtype=np.uint8)
         super().__init__(clock)
@@ -216,7 +218,9 @@ class BoxSim(SimDevice):
         elif name == KIBO_RELEASE_CANCEL.name:
             self.release, self.picked = False, []
         elif name == KIBO_RELEASE_CONFIRM.name:
-            self.dialog = 'release'
+            self.confirm_taps += 1
+            if not self.silent:
+                self.dialog = 'release'
         elif slot and self.release:
             if slot in self.asks:
                 self.dialog = 'ask'
@@ -310,6 +314,13 @@ class TestRelease:
         main = box({(0, 0): [plain()]}, dialog='注意！其中包括高等级奇波，是否确认放生如下奇波？')
         assert self.release(main, [(0, 0)]) == 0
         assert main.device.kibo and not main.device.release and main.device.dialog is None
+
+    def test_the_bar_is_tapped_once_when_no_question_shows(self, box):
+        # the page 放生确认 has a 确认 that releases at once: nothing may be tapped on it blindly
+        main = box({(0, 0): [plain()]})
+        main.device.silent = True
+        assert self.release(main, [(0, 0)]) == 0
+        assert main.device.confirm_taps == 1 and main.device.kibo
 
 
 class TestRun:
