@@ -149,6 +149,14 @@ class TestGoto:
         assert action == 'arrive'
         assert distance(character.p, (12., -25.)) <= 1.8
 
+    def test_camera_turned_by_the_landing(self):
+        # 12-22 20:25: 319 of the flight, the cone read 102 and she ran 15 m the wrong way
+        controller = GotoController(Waypoint((12., -25.)), camera=319.)
+        controller.camera_hint(102.)
+        assert controller.camera == 319.
+        controller.camera_hint(102., direct=True)
+        assert controller.camera == (102. + GotoController.CONE_OFFSET) % 360
+
     def test_slow_frames(self):
         waypoint = Waypoint((25., 25.))
         character = Character((0., 0.), camera=0.)

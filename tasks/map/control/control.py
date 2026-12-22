@@ -97,6 +97,9 @@ class MapControl(MountSnackMixin, NavState):
     # Metres a flight passes a target aside of and still gets off there, and from which on the rest is a run
     FLY_DROP_ASIDE = 4.
     FLY_TOUCH_RUN = 5.
+    # Seconds after a landing the game still turns the camera behind her. In 363 walks after a landing (12-04 to 12-22)
+    # she went the wrong way for 69 s in all with the camera of before, 26 s with every reading of these seconds taken
+    CAMERA_LAND_TIME = 3.
     DISMOUNT_DISTANCE = 10.
     # Seconds to wait for the mount to show up or to go away, and for the button to show at all
     MOUNT_TIMEOUT = 5.
@@ -2905,7 +2908,8 @@ class MapControl(MountSnackMixin, NavState):
                     controller = GotoController(waypoint, end=end, camera=controller.camera, motion=motion)
                     controller.last_position, controller.last_time = reckon.position, time.time()
                     continue
-            controller.camera_hint(result.camera)
+            controller.camera_hint(result.camera,
+                                   direct=time.time() - self.nav_fly_land_time < self.CAMERA_LAND_TIME)
             cloud_lag = 0.18 if self._nav_is_cloud() else 0.0
             command = controller.step(position, now, age=time.time() - now + cloud_lag, local=local)
             reckoned = f' reckoned ({position[0]:.1f}, {position[1]:.1f})' if reckon is not None else ''

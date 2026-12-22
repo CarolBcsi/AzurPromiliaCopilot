@@ -333,19 +333,20 @@ class GotoController:
     Camera
     """
 
-    def camera_hint(self, camera):
+    def camera_hint(self, camera, direct=False):
         """
         The view cone of the minimap, once per frame
 
         Args:
             camera (float): Bearing of the cone, None if not readable
+            direct (bool): Take the reading as it is, the camera was turned by the game and the one of before is wrong
         """
         if camera is None:
             return
         camera = (camera + self.CONE_OFFSET) % 360
         last, self.cone_last = self.cone_last, camera
         self.cone_age = 0
-        if self.camera is None:
+        if self.camera is None or direct:
             self.camera = camera
             return
         diff = angle_diff(camera, self.camera)
