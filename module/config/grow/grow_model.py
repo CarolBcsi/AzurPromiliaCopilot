@@ -43,6 +43,7 @@ LITERAL_Planner_Mode = t.Literal['auto', 'custom']
 class Planner(a.GroupBase):
     Mode: LITERAL_Planner_Mode = 'auto'
     NextCap: bool = True
+    LaterSquad: bool = False
 
 
 LITERAL_PlannerCharacter1_Character = t.Literal[

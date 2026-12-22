@@ -80,6 +80,8 @@ class Mail(UI):
 - 函数命名：`handle_*` 做一件事并返回是否点击了；`is_*` 只判断；`ui_*` 负责导航。文档字符串写清 `Pages: in / out`。
 - 日志：`logger.hr(title, level=1..3)` 分段，`logger.attr(name, value)` 记录读到的值，`logger.info` 说明为什么点。
 - 配置读取是 `self.config.Group.Arg`；写入直接赋值即保存，多个写入用 `with self.config.batch_set():`。
+- 需要玩家动手才能继续时抛 `NeedPlayerError(key, detail)`（`module/exception.py`），并在 `module/explain.py` 的 `EXPLAIN` 里给这个 key 写中英文的标题、原因和下一步；调度器停止，日志、通知和报告都用这段文字。
+- 要告诉玩家的事走 `module/notify.py` 的 `send(config, event, title, lines)`，`event` 是 `EVENTS` 里有开关的一类；发现特殊奇波用 `notify_special_kibo(...)`（自带去重）。没有选渠道时什么都不发。
 
 ## 通用部件
 
@@ -117,6 +119,8 @@ page_mail.link(MENU_CLOSE, destination=page_menu)
 任务里只需要 `self.ui_ensure(page_mail)`：先识别当前页面，再沿页面图走到目标。
 任何页面都可能出现的弹窗放进 `UI.ui_additional()`，路由过程会自动处理。
 未知页面只要右上角有通用的 X（`MENU_CLOSE`），路由会逐层关闭直到回到已知页面。
+路由 6 秒没有认出页面、也没有点击时，`tasks/base/rescue.py` 每 2 秒试一步：弹窗的 X、「取消」、页面的 X、返回箭头、「点击…关闭 / 继续」、最后是返回键，
+绝不确认。星结模式和新奇波展示页不碰。不允许离开的画面用 `with self.rescue_off():` 包起来。
 
 ## 素材
 
@@ -208,6 +212,11 @@ CI 静态门禁（`ruff check .` + `python dev_tools/check_apc.py` + `tests/base
 4. **强制命名可观测性**：`tasks/` 中所有 `Ocr` / `Digit` / `DigitCounter` / `Duration` 必须显式传入 `name='OCR_...'`，确保日志输出 `[OCR_NAME 0.058s]` 耗时以便性能审计。
 5. **禁止函数/循环内硬编码框**：固定坐标 `Ocr((x1, y1, x2, y2), ...)` 必须提升为模块顶层常量，禁止在方法体或 `self.loop()` 循环内重复构造。
 6. **屏幕文字不得只和国服词比较**：`'铲除' in text` 在日服永远不成立。用 `module/base/words.py` 的 `has_word` / `has_any_word` / `word_pattern`（日文词在 `words_jp.json`）或关键字类。现存的位置列在 `dev_tools/cn_text_baseline.txt`，只能减少：改好一处就删掉那一行；确实只有国服才有的文字在行尾写 `# cn-only: 原因`。单独运行：`python -m dev_tools.check_cn_text`。
+
+## 不存在的字段
+
+CI 的 `Unknown fields` 任务用固定版本的 pyright 找出对关键字、dataclass、NamedTuple 和配置组读写不存在字段的代码（v0.4.11 因此在第一次售卖时停止），见 `dev_tools/check_fields.py`。
+全部扫描在本机较慢，可以只看改动的文件（需要 Node）：`python -m dev_tools.check_fields tasks/home/sale.py`。新的关键字类不要再写 `instances`，否则类型会丢失，检查会报错。
 
 ## Timer API 门禁
 

@@ -65,6 +65,7 @@ from tasks.explore.minigames.data import (
 )
 from tasks.explore.minigames.solvers_extra import ExtraMinigameSolversMixin
 from tasks.explore.minigames.stats import MinigameStats
+from tasks.explore.solver_versions import FIGHT_TYPES
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane
 from tasks.map.route.planner import RoutePlan, plan_route
@@ -200,7 +201,7 @@ MINIGAME_EASY_TO_HARD_TIERS: tuple[tuple[int, ...], ...] = (
 # Challenge kinds that are won by a fight: the purification camps (3), the guarded chests (12), the scarecrow
 # defence (23), the guards of the rescue (28) and the strongholds (29). A board (13) only where an enemy group stands
 # by it (MonumentSquare.guard_groups)
-MINIGAME_FIGHT_TYPES = (3, 12, 13, 23, 28, 29)
+MINIGAME_FIGHT_TYPES = FIGHT_TYPES
 
 
 def minigame_has_fight(spec: Optional[MinigameSpec]) -> bool:
@@ -2633,6 +2634,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def collect_minigame(self, stop) -> str:
         """Dispatch a `RouteStop(kind='minigame')` to its type-specific solver."""
         wind_review = vars(self).pop('_wind_node_review', None)
+        self._mg_tried = None
         self._mg_unfinished_stronghold = None
         if hasattr(self, 'is_stop_blocked_by_energy_door') and self.is_stop_blocked_by_energy_door(stop):
             logger.warning(f'WorldMinigames: {stop} is inside a still-locked energy door, returning FAILED')
@@ -2821,6 +2823,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if spec.type == 29 and res != DONE:
             self._mg_unfinished_stronghold = spec
         self._mg_stats_record(spec, res)
+        self._mg_tried = stop.target.key
         return res
 
     def _mg_playable(self, targets, record) -> list:
@@ -2846,6 +2849,20 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self.field_unproven_log(f'{len(left)} 个要出手的小游戏 {sorted(left)}',
                                     f'{len(left)} minigames that need strikes')
         return [t for t in targets if t.ref not in left]
+
+    def _mg_waiting_log(self, record, planes):
+        """The spots left out of the sweep because their solver keeps losing them, by type"""
+        waiting = {}
+        for plane in planes:
+            pid = MapPlane.find(plane).id
+            for target in minigame_targets(pid) if pid in (100000, 101000) else ():
+                if record.waits_for_solver(target):
+                    waiting.setdefault(f'T{target.spawner:02d}', []).append(target.ref)
+        if waiting:
+            logger.attr('ChallengesWaitForSolver', waiting)
+
+    def route_stop_tried(self, stop):
+        return stop.target is not None and getattr(self, '_mg_tried', None) == stop.target.key
 
     # Combat squad
     # Seconds to run out of a fight before the squad is switched
@@ -3250,6 +3267,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if self.mg_stats().resting(ptype, time.time()):
                 logger.warning(f'Explore Challenges T{ptype:02d} failed {self.mg_stats().types[ptype]["failed_today"]} '
                                f'times today without a clear, it rests until the next server day')
+        self._mg_waiting_log(rec, planes)
         changed, self._mg_changed_planes = self._mg_changed_planes, None
         last, self._mg_unfinished_stronghold = self._mg_unfinished_stronghold, None
         if self._mg_exit_unresolved:

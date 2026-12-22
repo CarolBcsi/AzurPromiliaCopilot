@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import ClassVar, Tuple
+from typing import Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -12,7 +12,6 @@ class ParticleCamp(Keyword):
     dev_tools/particle_extract.py.
     All of them may roll a special kibo (world_enemy_group.groupType 0, the groups of type 1 drop nothing).
     """
-    instances: ClassVar = {}
 
     # 'enemy_fixed' (back 600 s after the fight) or 'enemy_random'
     kind: str

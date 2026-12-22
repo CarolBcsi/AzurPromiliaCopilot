@@ -2,7 +2,7 @@ import json
 import os
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import ClassVar, Optional, Tuple
+from typing import Optional, Tuple
 
 from alasio.ext import env
 
@@ -17,7 +17,6 @@ class QuestType(Keyword):
     """
     任务类型 (task_type), e.g. 星之旅谣 (1, MAIN), 长路余音 (2, BRANCH), 旅途 (3, GUIDE), 偕绊任务 (10, COMPANION).
     """
-    instances: ClassVar = {}
 
     # 'MAIN', 'BRANCH', 'GUIDE', 'ACTIVITY', 'MEETING', 'COMPANION'
     english: str
@@ -45,7 +44,6 @@ class Quest(Keyword):
     A quest (game table task), cn is its name: the main story 星之旅谣 (type 1), side quests 长路余音 (type 2) ...
     Main story quests form a chain: each needs the one before it (prev) and some a 星识等级 (level).
     """
-    instances: ClassVar = {}
 
     # QuestType id: 1 星之旅谣, 2 长路余音, 3 旅途, 4 活动任务, 10 偕绊任务, 11 a part of a quest the log does not list
     type: int
@@ -111,7 +109,6 @@ class QuestStep(Keyword):
     """
     A step of a quest (task_step), cn is its description in the quest log, e.g. 与星脉节点共鸣，大地脉络映照于心。
     """
-    instances: ClassVar = {}
 
     quest: int
     # Node of the step in the quest graph (task_step.nodeId); step conditions name it, CompleteTaskStep
@@ -139,7 +136,6 @@ class QuestTarget(Keyword):
     """
     What a step asks (task_target), cn is the line of the HUD tracker and the quest log, e.g. 调查周围环境
     """
-    instances: ClassVar = {}
 
     step: int
     quest: int

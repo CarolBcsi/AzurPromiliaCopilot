@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import ClassVar
 
 import pytest
 
@@ -8,14 +7,12 @@ from module.ocr.keyword import Keyword, KeywordNotFound, normalize
 
 @dataclass(repr=False, eq=False)
 class Stage(Keyword):
-    instances: ClassVar = {}
-
     stamina: int
 
 
 @dataclass(repr=False, eq=False)
 class Other(Keyword):
-    instances: ClassVar = {}
+    pass
 
 
 SILVER = Stage(id=101, name='Stage_101', cn='银光闪闪', en='Silver Shine', jp='', stamina=30)

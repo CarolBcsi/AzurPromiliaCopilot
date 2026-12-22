@@ -26,8 +26,9 @@ from alasio.logger import logger
 from assets.home.totem.asset import TOTEM_CANCEL, TOTEM_UPGRADE
 from module.base.number import AMOUNT, scale
 from module.config.config_file import ConfigFile
-from module.ocr.ocr import Digit, Ocr
+from module.ocr.ocr import Ocr
 from tasks.home.advanced_planner import plan_totem_upgrades
+from tasks.home.base import CoinOcr
 from tasks.home.place import PLACE_PITCH, PlaceMemory, place_areas, place_spots
 from tasks.home.scene import SCENE_PLANE, HomeBuild
 from tasks.map.interact import WorldInteract
@@ -43,7 +44,7 @@ HP_STAT = 5
 # The upgrade dialog: 「风语图腾·Lv1」, the cost on the 升级 button 「1万」, the coins at the top right
 OCR_TOTEM_TITLE = Ocr((180, 155, 420, 185), name='OCR_TOTEM_TITLE')
 OCR_TOTEM_COST = Ocr((945, 530, 1005, 556), name='OCR_TOTEM_COST')
-OCR_TOTEM_COINS = Digit((1150, 26, 1250, 52), name='OCR_TOTEM_COINS')
+OCR_TOTEM_COINS = CoinOcr((1150, 26, 1250, 52), name='OCR_TOTEM_COINS')
 # Rings of spots around where HomeBuild put a totem, the ghost lands a few metres off the character (live: 6.4 m)
 SEARCH_RINGS = (0, 3, 6)
 SEARCH_STEPS = 8

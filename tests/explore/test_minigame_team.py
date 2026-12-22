@@ -250,8 +250,9 @@ class TestStrict:
         runner._mg_safe_exit = lambda: None
         calls = []
         runner.solver_for_type = lambda _type: lambda spec: calls.append(spec.id) or SKIP
-        stop = SimpleNamespace(target=SimpleNamespace(ref=pid, plane=0, position=minigame_spec(pid).pos[:2]),
-                               position=minigame_spec(pid).pos[:2])
+        target = minigame_spec(pid).to_route_target()
+        runner._last_mg_scan_sig = target.plane, target.region
+        stop = SimpleNamespace(target=target, position=target.position)
         assert runner.collect_minigame(stop) == SKIP
         assert bool(calls) is played
 

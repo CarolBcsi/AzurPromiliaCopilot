@@ -129,11 +129,21 @@
     "_info": {
       "zh-CN": {
         "name": "兑换码",
-        "help": "在游戏的 设置 > 账户 > 兑换码 中输入下面填写的兑换码，奖励发到邮件，开启「免费福利」时会随后领取。APC 不会从网上获取兑换码，请自己填写"
+        "help": "在游戏的 设置 > 账户 > 兑换码 中输入兑换码，奖励发到邮件，开启「免费福利」时会随后领取。兑换下面填写的码，以及 APC 随版本附带的公开兑换码。APC 不会从网上获取兑换码"
       },
       "en-US": {
         "name": "Gift Codes",
-        "help": "Enters the codes below in the game's 设置 > 账户 > 兑换码 (Settings > Account > Redeem code). The rewards arrive by mail and are claimed right after by Freebies when it is enabled. APC never fetches codes from the internet, add them yourself"
+        "help": "Enters gift codes in the game's 设置 > 账户 > 兑换码 (Settings > Account > Redeem code): the ones you type below and the public ones that ship with APC. The rewards arrive by mail and are claimed right after by Freebies when it is enabled. APC never fetches codes from the internet"
+      }
+    },
+    "PublicCodes": {
+      "zh-CN": {
+        "name": "公开兑换码",
+        "help": "自动兑换官方和渠道公开发布、仍在有效期内的兑换码（清单随 APC 更新，按当前服务器选择）。每个码只提交一次，结果写入兑换记录"
+      },
+      "en-US": {
+        "name": "Public Codes",
+        "help": "Redeem the codes published for everyone that are still valid (the list comes with APC updates, chosen by server). Each code is submitted once and its result goes into the record"
       }
     },
     "Codes": {

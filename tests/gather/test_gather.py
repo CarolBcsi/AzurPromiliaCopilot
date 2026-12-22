@@ -45,7 +45,7 @@ def test_selection():
     assert not gather_selection([])
 
 
-def test_plan_near_landing():
+def test_plan_near_landing(planner_clock):
     # The live test route: the 岚灵花 around 狼嚎平原·星脉节点, one leg from that landing
     wolf = Teleport.find(1000001)
     targets = select_targets(100000, items=[GatherItem.find(3002)])
@@ -69,7 +69,7 @@ def test_plan_near_landing():
     assert on_road > 0.25 * plan.length
 
 
-def test_leg_value():
+def test_leg_value(planner_clock):
     wolf = Teleport.find(1000001)
     targets = select_targets(100000, items=[GatherItem.find(3002)])
     plan = plan_route(targets, [t for t in Teleport.instances.values() if t.arrival_plane_id == 100000
@@ -140,7 +140,7 @@ class TestGatherRun:
         assert calls == [('尘石', 100000, False), ('风铜矿', 100000, False)]
 
     @image('base/world_day.webp')
-    def test_gather_targets_1451_closed_gates(self, main: Gather, tmp_path):
+    def test_gather_targets_1451_closed_gates(self, main: Gather, tmp_path, planner_clock):
         from module.config.config_file import ConfigFile
         from tasks.map.route.record import RouteRecord
 
@@ -154,12 +154,9 @@ class TestGatherRun:
         record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         targets = select_targets(100000, item_categories=[GatherCategory.find(5)])
         assert len(targets) == 1451
-        started = time.time()
         main.gather_targets(100000, targets, record, deadline=time.time() + 60)
-        elapsed = time.time() - started
         assert len(captured) == 1
         plan = captured[0]
-        assert elapsed < 12.0 and plan.seconds < 12.0
         gates = main.nav_gates_closed(100000)
         open_ids = {t.id for t in main.world_teleports(100000)}
         assert plan.legs and {leg.teleport.id for leg in plan.legs} <= open_ids

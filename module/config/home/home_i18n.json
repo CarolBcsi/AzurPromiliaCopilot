@@ -369,7 +369,7 @@
     "Foods": {
       "zh-CN": {
         "name": "可用食物",
-        "help": "按顺序使用这些食物，每次放上整组。品质不同的同名食物分开选择，没有选中的食物不会放上餐桌。生鲜食材订单也可能需要，默认只用普通小份波波饼。",
+        "help": "按顺序使用这些食物，每次放上整组。品质不同的同名食物分开选择，没有选中的食物不会放上餐桌。生鲜食材订单也可能需要，所以默认只用小份波波饼（各种品质）。",
         "option_i18n": {
           "HomeFood_306000": "红果 (+1)",
           "HomeFood_306001": "清月果 (+1)",
@@ -628,7 +628,7 @@
       },
       "en-US": {
         "name": "Foods to use",
-        "help": "Used in this order, a whole stack at a time. Each quality of a food is its own choice, foods not chosen are never put on the table. Raw ingredients may be needed by orders, so only common Bobo biscuits by default.",
+        "help": "Used in this order, a whole stack at a time. Each quality of a food is its own choice, foods not chosen are never put on the table. Raw ingredients may be needed by orders, so only small Bobo biscuits (小份波波饼, every quality) by default.",
         "option_i18n": {
           "HomeFood_306000": "红果 (+1)",
           "HomeFood_306001": "清月果 (+1)",

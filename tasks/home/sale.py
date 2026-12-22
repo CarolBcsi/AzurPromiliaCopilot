@@ -281,7 +281,11 @@ class HomeSale(HomeUI):
         # Before 12-22 the dialog was taken for an unknown one and cancelled: not one sale went through since the
         # guide mode was there, a million coins of goods lay in stock
         unknown = Timer(1.5, count=3)
-        for _ in self.loop(timeout=10):
+        for _ in self.loop(timeout=20):
+            # 获得 lies over the page and its counter (live 12-22: a sale of 316980 was not seen under it). It is
+            # tapped only while its own text shows, so no tap falls through to the page
+            if self.handle_reward():
+                continue
             if self.appear(POPUP_CONFIRM):
                 text = OCR_SALE_DIALOG.ocr_dialog(self.device.image)
                 if sale_dialog_known(text):

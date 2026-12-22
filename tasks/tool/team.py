@@ -49,7 +49,8 @@ from tasks.planner.scan import match_non_avatar_kit
 from tasks.tool import team_picker
 from tasks.tool.team_guide import Owned, explain, guide_assign, guide_targets
 from tasks.tool.team_kibo import kibo_assign, prefer_kibo
-from tasks.tool.team_plan import SQUAD_SIZE, average_level, combat_squad, plan_squads, strongest_squad
+from tasks.tool.team_plan import (
+    SQUAD_SIZE, average_level, combat_squad, later_squads, plan_squads, strongest_squad)
 
 # The cards of 快捷编队: 10 columns, 2 rows (more rows below when the roster grows)
 CARD_COLS = 10
@@ -100,8 +101,8 @@ KIBO_ICON_Y = 190
 KIBO_CELL_X0 = 145
 KIBO_CELL_DX = 110
 KIBO_CELL_Y = (412, 520, 630)
-# Houses of 奇波小屋 (game table `game`: PET_BOX_NUM)
-KIBO_PAGE_MAX = 20
+# Houses of 奇波小屋 at most, the last one is told by its missing arrow (20 in 1.0, 80 are announced for 1.1)
+KIBO_PAGE_MAX = 99
 # A turn of the house that does not show a new number is tapped again this many times, waiting this long each
 KIBO_FLIP_TRIES = 3
 KIBO_FLIP_WAIT = 2.0
@@ -109,6 +110,9 @@ KIBO_FLIP_WAIT = 2.0
 KIBO_CARD_CLOSE = ClickButton((60, 230, 110, 270), name='TEAM_KIBO_CARD_CLOSE')
 KIBO_NEXT = ClickButton((1198, 380, 1238, 424), name='TEAM_KIBO_NEXT')
 KIBO_PREV = ClickButton((42, 380, 82, 424), name='TEAM_KIBO_PREV')
+# White px of an arrow, houses 1-20 on 12-21: the brightest px is 255 with an arrow and 166 without
+KIBO_ARROW_WHITE = 240
+KIBO_ARROW_PX = 20
 OCR_KIBO_HOUSE = Ocr((575, 290, 722, 316), name='OCR_KIBO_HOUSE')
 OCR_KIBO_CELLS = [
     [
@@ -307,6 +311,17 @@ def abyss_first_preset(config_name: str) -> int:
     abyss = (team_file(config_name).load().get('combat') or {}).get('abyss') or {}
     first = abyss.get('first')
     return first if first in (1, 2, 3, 4) else 0
+
+
+def later_members(config_name: str) -> List[str]:
+    """
+    Characters to raise for the better squads TeamSet named for later (team file 'later'), the first squad first,
+    [] if it named none.
+    """
+    names = []
+    for entry in team_file(config_name).load().get('later') or []:
+        names += [n for n in entry.get('raise') or [] if n not in names]
+    return names
 
 
 def abyss_second_team(config_name: str, now=None) -> List[str]:
@@ -807,6 +822,11 @@ class TeamSet(World):
         self.team_keep_frame(f'kibo_open_{slot}')
         return False
 
+    def team_kibo_arrow(self, arrow: ClickButton) -> bool:
+        """If the arrow to another house is there: the first house has none to the left, the last none to the right"""
+        x1, y1, x2, y2 = arrow.area
+        return int((self.device.image[y1:y2, x1:x2].min(axis=2) >= KIBO_ARROW_WHITE).sum()) >= KIBO_ARROW_PX
+
     def team_kibo_flip(self, arrow: ClickButton, current: int) -> int:
         """
         One page of the kibo houses, until the house number on show changed. 12-19 a single tap with a fixed wait
@@ -818,7 +838,7 @@ class TeamSet(World):
         """
         for _ in range(KIBO_FLIP_TRIES):
             self.device.click(arrow)
-            # Twenty houses each way are walked through, which is no stuck tap
+            # All houses are walked through each way, which is no stuck tap
             self.device.click_record_clear()
             wait = Timer(KIBO_FLIP_WAIT, count=3).start()
             for _ in self.loop(skip_first=False, timeout=KIBO_FLIP_WAIT + 3):
@@ -903,11 +923,11 @@ class TeamSet(World):
                 break
             houses += 1
             found += self.team_kibo_read_house(page, identify_home, own)
-            if page >= KIBO_PAGE_MAX:
+            if not self.team_kibo_arrow(KIBO_NEXT):
                 break
             after = self.team_kibo_flip(KIBO_NEXT, page)
             if after == page:
-                # The last house has no arrow; an earlier one that does not turn is kept for a look
+                # The arrow is there and the house does not turn: kept for a look
                 self.team_keep_frame(f'kibo_flip_{page}')
                 break
             page = after
@@ -1455,6 +1475,11 @@ class TeamSet(World):
         else:
             planned = plan_squads(roster, int(cfg.Squads), exclude=exclude)
         logger.attr('Planned', planned)
+        # The plan takes what is strong at the present levels, a better squad that has to be raised first is named
+        later = later_squads(roster, planned, int(cfg.Squads), exclude=exclude) if cfg.Mode == 'auto' else []
+        for names, low in later:
+            logger.info(f'Better once raised: {" · ".join(names)}, to raise: '
+                        f'{", ".join(f"{n} Lv{roster[n]}" for n in low)}')
         logger.attr('Strongest', strongest_squad(roster))
         self.team_quick_close()
         if cfg.DryRun:
@@ -1466,6 +1491,7 @@ class TeamSet(World):
             'roster': roster,
             'before': {'1': [current.get(i, '') for i in (1, 2, 3)]},
             'planned': [list(s) for s in planned],
+            'later': [{'names': list(names), 'raise': list(low)} for names, low in later],
         })
         done = 0
         kibo = {}

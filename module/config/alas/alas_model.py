@@ -34,3 +34,29 @@ class CloudGame(a.GroupBase):
     Quality: LITERAL_CloudGame_Quality = 'raw'
     Fps: LITERAL_CloudGame_Fps = '30'
     IdleExit: bool = True
+
+
+class TaskTurns(a.GroupBase):
+    ExploreShare: e.Annotated[int, m.Meta(ge=1, le=4)] = 2
+
+
+LITERAL_Notify_Channel = t.Literal[
+    'onepush', 'bark', 'serverchan', 'pushplus', 'wechatwork', 'dingtalk', 'lark', 'telegram', 'discord', 'ntfy',
+]
+LITERAL_Notify_Language = t.Literal['zh-CN', 'en-US']
+
+
+class Notify(a.GroupBase):
+    Channel: LITERAL_Notify_Channel = 'onepush'
+    Key: str = ''
+    Target: str = ''
+    Language: LITERAL_Notify_Language = 'zh-CN'
+    Stop: bool = True
+    Pause: bool = True
+    NeedYou: bool = True
+    SpecialKibo: bool = True
+    Report: bool = True
+
+
+class DailyReport(a.GroupBase):
+    Hour: e.Annotated[int, m.Meta(ge=0, le=23)] = 22

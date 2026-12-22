@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import ClassVar
 
 from module.ocr.keyword import Keyword
 
@@ -7,7 +6,6 @@ from module.ocr.keyword import Keyword
 @dataclass(repr=False, eq=False)
 class ActivityQuest(Keyword):
     """A row of 日常活跃 / 周常活跃 (game table activity)"""
-    instances: ClassVar = {}
 
     # 'daily' or 'weekly'
     tab: str

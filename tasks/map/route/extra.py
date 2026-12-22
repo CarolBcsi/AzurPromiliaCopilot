@@ -74,6 +74,35 @@ def reborn_fill() -> dict:
     return {gid: min(extra['groups'][str(gid)]['quantity'] / count, 1.) or 1. for gid, count in spots.items()}
 
 
+@lru_cache(maxsize=1)
+def _chest_groups() -> dict:
+    """Object id of a daily chest spot -> its respawn group"""
+    return {REBORN_CHEST_ID_BASE + int(row[3]): int(row[4])
+            for rows in load_explore_extra()['reborn_chests'].values() for row in rows}
+
+
+def chest_fill(target) -> float:
+    """
+    Returns:
+        float: Share of the days a chest is there: the filled share of the group of a daily spot, 1 for any other chest
+    """
+    return reborn_fill().get(_chest_groups().get(target.object_id), 1.)
+
+
+def chest_group(target) -> tuple[int, list[RouteTarget]]:
+    """
+    Returns:
+        tuple[int, list[RouteTarget]]: Chests the server places a day in the group of a daily spot, and the spots of
+            the group; (0, []) for any other chest
+    """
+    groups = _chest_groups()
+    gid = groups.get(target.object_id)
+    if gid is None:
+        return 0, []
+    spots = [t for t in reborn_chest_targets(target.plane) if groups[t.object_id] == gid]
+    return load_explore_extra()['groups'][str(gid)]['quantity'], spots
+
+
 def snap_egg_height(plane, position: tuple[float, float], radius: float = 15.0) -> float:
     """
     Match a dynamic bigmap Kibo Egg marker `(x, z)` to its nearest known 3D nest height `y`
