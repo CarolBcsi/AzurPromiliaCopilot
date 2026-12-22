@@ -4,7 +4,7 @@
 
 - star-link mode, right of the crosshair while a kibo is locked: a card icon and 「3/5」 on a blue banner with a line
   under it as long as the count, on a gold banner without the line once all are done (lock_progress);
-- the codex page of a species (tasks/codex/catches.py);
+- the codex page of a species (tasks/codex/detail.py);
 - the notice on the world HUD after the catch, 奇波星结进度 3/5 +50.
 
 Read by the colour of the banner and the length of the line: the same in every language, no OCR.
