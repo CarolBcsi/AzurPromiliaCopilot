@@ -1053,11 +1053,11 @@
     "_info": {
       "zh-CN": {
         "name": "奇波对决",
-        "help": "挑战各地区的奇波对决者并打赢：按推荐等级从易到难，首胜奖励奇波经验、道具和地区对决经验，地区等级提升后可领取等级奖励（含秘虹晶）。出场先派等级最高的奇波，场上空位随时补上。同一对决者用同样阵容输两次就先跳过，阵容变强或一周后再试。没有可挑战的对决者时，为活跃度和游记的奇波对决任务去「燎焰」处开始对决后立即放弃（放弃也算参与）。对决阵容不足 8 只时用奇波小屋里等级最高的奇波补满，只改对决阵容。不消耗体力或道具"
+        "help": "挑战各地区的奇波对决者并打赢：按推荐等级从易到难，首胜奖励奇波经验、道具和地区对决经验，地区等级提升后可领取等级奖励（含秘虹晶）。部分地区等级还要先完成支线任务「强者对决」才会开放，运行后会在日志和日报里写出是哪一个。出场先派等级最高的奇波，场上空位随时补上。同一对决者用同样阵容输两次就先跳过，阵容变强或一周后再试。没有可挑战的对决者时，为活跃度和游记的奇波对决任务去「燎焰」处开始对决后立即放弃（放弃也算参与）。对决阵容不足 8 只时用奇波小屋里等级最高的奇波补满，只改对决阵容。不消耗体力或道具"
       },
       "en-US": {
         "name": "Kibo Duel",
-        "help": "Challenges the kibo duelists of the regions to win: the easiest first by recommended level; a first win gives kibo exp, items and region duel exp, and a higher region level unlocks its level reward (with 秘虹晶). The highest level kibo goes first, a free place on the field is filled at once. A duelist lost to twice with the same deck is skipped until the deck is stronger or a week has passed. When no duelist is left to beat, takes part in duels for the activity and battle-pass duel quests at 燎焰 and gives them up at once (a given up duel counts). A duel team short of 8 kibo is filled with the highest level kibo of the box, only the duel team changes. Costs no stamina and no items"
+        "help": "Challenges the kibo duelists of the regions to win: the easiest first by recommended level; a first win gives kibo exp, items and region duel exp, and a higher region level unlocks its level reward (with 秘虹晶). Some region levels only open after a side quest (强者对决); the log and the daily report name it. The highest level kibo goes first, a free place on the field is filled at once. A duelist lost to twice with the same deck is skipped until the deck is stronger or a week has passed. When no duelist is left to beat, takes part in duels for the activity and battle-pass duel quests at 燎焰 and gives them up at once (a given up duel counts). A duel team short of 8 kibo is filled with the highest level kibo of the box, only the duel team changes. Costs no stamina and no items"
       }
     },
     "Challenge": {
@@ -1068,6 +1068,26 @@
       "en-US": {
         "name": "Challenge duelists",
         "help": "On: first duels the region duelists not beaten yet to win, then gives duels up for the daily / weekly counts. Off: only gives duels up for the counts"
+      }
+    },
+    "Area": {
+      "zh-CN": {
+        "name": "先挑战的地区",
+        "help": "「按游戏」从对决地图打开时显示的地区开始。选了地区就先打那里的对决者，那里没有能打的再看其他地区。同一地区里仍按推荐等级从易到难",
+        "option_i18n": {
+          "map": "按游戏",
+          "floris": "弗利斯城邦",
+          "sprout": "新芽山谷（含夏露露村）"
+        }
+      },
+      "en-US": {
+        "name": "Region first",
+        "help": "\"As the game\" starts with the region the duel map opens on. With a region picked its duelists come first, the other regions when nobody is left to beat there. Within a region still the easiest first by recommended level",
+        "option_i18n": {
+          "map": "As the game",
+          "floris": "弗利斯城邦 (Floris)",
+          "sprout": "新芽山谷 with 夏露露村 (Sprout Valley)"
+        }
       }
     },
     "DailyTarget": {

@@ -246,6 +246,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Kibo Duel**
 - Challenges duelists you have not beaten, claims region level rewards and does the daily and weekly duels.
 - A duelist who beat you twice waits until your deck is stronger or a week has passed. With nobody left to beat, APC starts a duel and gives up, which counts too.
+- You can pick the region to challenge first; the others follow when nobody is left to beat there.
 
 **Kibo Box Organizer** (off by default)
 - Looks through every box once a week and lists the 20 kibo most worth keeping in the log: why, and in which box, row and column.
