@@ -755,7 +755,7 @@
         "group": "ParticleFarm",
         "arg": "Elites",
         "dt": "checkbox",
-        "value": true
+        "value": false
       },
       "CombatSquad": {
         "task": "ParticleFarm",

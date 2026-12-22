@@ -26,6 +26,7 @@ def main(stub, monkeypatch, tmp_path):  # noqa: F811
         lambda cls, config, folder=None, now=None: cls(ConfigFile('elites', 'boss_daily', folder=str(tmp_path)))))
     stub.particle_amounts, stub.particle_caps = full(0), {}
     stub.particle_weights = WATER
+    stub.config.ParticleFarm.Elites = True
     stub.config.ParticleFarm.ElementMode = 'custom'
     stub.config.ParticleFarm.Elements = ('water',)
     stub.particle_record = RouteRecord(ConfigFile('elites', 'route', folder=str(tmp_path)))
@@ -37,6 +38,11 @@ def kills(boss_id, count):
     record = BossDailyRecord.for_config(None)
     record.add(boss_id, count)
     record.save()
+
+
+def test_off_until_the_player_asks_for_it(stub):  # noqa: F811
+    assert stub.config.ParticleFarm.Elites is False
+    assert stub.particle_elites() == []
 
 
 def test_every_elite_drops_particles():

@@ -206,7 +206,7 @@ class ParticleFarm(a.GroupBase):
     Elements: t.Tuple[LITERAL_ParticleFarm_Elements, ...] = ('fire', 'water', 'wind')
     Target: e.Annotated[int, m.Meta(ge=0, le=20000)] = 0
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
-    Elites: bool = True
+    Elites: bool = False
     CombatSquad: bool = True
 
 

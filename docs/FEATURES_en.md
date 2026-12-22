@@ -112,7 +112,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Element Particle Sweep** (off by default)
 - Defeats camps of wild kibo for element particles, the scarcest element first. It can also farm only what the growth plan still lacks, or the elements and target amount you choose.
-- Elites are fought as well: up to six times a day each, one gives about as much as six camps. Turn off "Elites as well" to leave them out.
+- Turn on "Elites as well" to fight elites too (off by default): up to six times a day each, one gives about as much as six camps.
 - Leaves camps near a special kibo alone, and uses no star-link cards.
 - By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
 
