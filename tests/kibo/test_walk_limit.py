@@ -57,7 +57,7 @@ class TestWalkLimit:
 
     @pytest.mark.parametrize('blind', [0, 6])
     def test_awake_somewhere_else(self, blind):
-        """Dead after 60 m of the way, awake at a landing 233 m off: a new walk, also if the position comes later"""
+        """Dead after 60 m of the way, awake at a landing 233 m off: planned anew, also if the position comes later"""
         limit = WalkLimit([(50., 40.), (100., 0.)], ON_FOOT)
         assert walk(limit, line((0., 0.), (50., 40.), 5.)) is None
         way = [None] * blind + line((333., 0.), (100., 0.), 5.)
@@ -81,7 +81,47 @@ class TestWalkLimit:
         limit = WalkLimit(points, pace)
         assert walk(limit, way, flying=True) is None
         # Down again beside the stop, the points of the ground are behind
-        assert limit.way_left((95., 0.)) == pytest.approx(5.)
+        assert walk(limit, line((95., 0.), (100., 0.), 5.), start=25.) is None
+        assert limit.way_left((95., 0.), whole=True) == pytest.approx((5., 5.))
+
+    @pytest.mark.parametrize('when', [2, 12, 25, 40])
+    @pytest.mark.parametrize('gap', [2.6, 3.5])
+    def test_one_slow_frame_while_running(self, when, gap):
+        """One picture that took 2.6 s on a way 2.5 times as long as the straight line: the points still count"""
+        points = [(0., 100.), (100., 100.), (100., 0.)]
+        way = [p for a, b in zip([(0., 0.)] + points, points) for p in line(a, b, 5.5, frame=.1)]
+        limit, now, frame = WalkLimit(points, ON_FOOT), 0., 0
+        while round(now / .1) < len(way):
+            assert limit.step(way[round(now / .1)], now=now) == ''
+            now, frame = now + (gap if frame == when else .5), frame + 1
+        assert limit.planned == pytest.approx(300 / 6) and limit.new_ways == 0
+
+    def test_blind_on_a_long_way_round(self):
+        points = [(0., 100.), (100., 100.), (100., 0.)]
+        way = [p for a, b in zip([(0., 0.)] + points, points) for p in line(a, b, 5.5)]
+        for k in range(0, len(way) - 6, 5):
+            limit = WalkLimit(points, ON_FOOT)
+            assert walk(limit, way[:k] + [None] * 6 + way[k + 6:]) is None
+
+    def test_long_legs(self):
+        """The next leg is seen from the end of this one, however long this one is"""
+        points = [(300., 0.), (300., 300.)]
+        limit = WalkLimit(points, ON_FOOT)
+        assert walk(limit, line((0., 0.), points[0], 5.) + line(points[0], points[1], 5.)) is None
+        assert limit.leg == 1 and limit.new_ways == 0
+
+    def test_sharp_turn_back(self):
+        """The end is near the start, with the turn 80 m off"""
+        points = [(0., 80.), (20., 0.)]
+        limit = WalkLimit(points, ON_FOOT)
+        way = [(x + 3 * (k % 2), y) for k, (x, y) in
+               enumerate(line((0., 0.), points[0], 5.) + line(points[0], points[1], 5.))]
+        assert walk(limit, way) is None
+
+    def test_circles_come_to_an_end(self):
+        way = [(60 * math.cos(k / 24), 60 * math.sin(k / 24)) for k in range(2000)]
+        seconds, _ = walk(WalkLimit([(300., 0.)], ON_FOOT), way)
+        assert seconds < 300
 
     def test_position_not_known(self):
         assert walk(WalkLimit([(50., 0.)], ON_FOOT), [None] * 200) is None

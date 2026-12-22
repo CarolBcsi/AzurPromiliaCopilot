@@ -1,8 +1,15 @@
+import os
+import uuid
 from types import SimpleNamespace
 
+import msgspec
 from alasio.base.timer import getnow
+from alasio.config.table.config import AlasioConfigTable, ConfigRow
+from alasio.ext import env
 
+from module.config.config import Config
 from module.config.config_file import ConfigFile
+from module.main import Scheduler
 from tasks.kibo import collector
 from tasks.kibo.collector import CITY, KiboCollect, VALLEY, collect_planes, collect_species
 from tasks.kibo.hunt import HUNT_PLANES
@@ -120,3 +127,33 @@ def test_changed_settings_make_it_due(tmp_path, monkeypatch):
     assert [collector.collect_settings_changed(config) for _ in range(3)] == [True, False, False]
     settings.update(Area='valley', Enable=False)
     assert collector.collect_settings_changed(config) is False
+
+
+def test_changed_settings_after_a_wait(tmp_path, monkeypatch):
+    """The scheduler releases the config before it waits, the settings are read from the file again"""
+    monkeypatch.setattr(collector, 'ConfigFile', lambda config, name: ConfigFile('t', name, folder=str(tmp_path)))
+    name = f'test_collector_{uuid.uuid4().hex[:8]}'
+    table = AlasioConfigTable(name)
+
+    def write(group, **values):
+        table.upsert_row(ConfigRow(task='KiboCollect', group=group, value=msgspec.msgpack.encode(values)),
+                         conflicts=('task', 'group'), updates='value')
+
+    try:
+        write('Scheduler', Enable=True)
+        write('KiboCollect', Area='city')
+        config, called = Config(name, task='KiboCollect'), []
+        monkeypatch.setattr(config, 'task_call', lambda task, force_call=True: called.append(task))
+        ConfigFile('t', 'kibo_collect_settings', folder=str(tmp_path)).save(
+            {key: getattr(config.KiboCollect, key) for key in KiboCollect.SETTINGS})
+        scheduler = SimpleNamespace(config=config)
+        for area, due in (('city', 0), ('valley', 1), ('valley', 1), ('city', 2)):
+            write('KiboCollect', Area=area)
+            config.release()
+            Scheduler._collect_settings_changed(scheduler)
+            assert called == ['KiboCollect'] * due
+    finally:
+        for suffix in ('', '-wal', '-shm'):
+            file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{name}.db{suffix}')
+            if os.path.exists(file):
+                os.remove(file)

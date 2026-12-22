@@ -141,6 +141,13 @@ class TestRun:
         state.learn(camp, False, refill=REFILL_SECONDS, now=20000. + 2700 + REFILL_SECONDS)
         assert state.learned == {'a': [2, 1]}
 
+    def test_often_visited_is_learnt_too(self):
+        """The three hours run from the last visit that counted, not from the last one"""
+        state, camp = FarmState(now=0.), stop('a', {SMALL: 1.})
+        for k in range(14):
+            state.learn(camp, False, refill=REFILL_SECONDS, now=20000. + k * 2700)
+        assert state.learned == {'a': [4, 0]}
+
     def test_unreachable_for_the_day(self, tmp_path, stops):
         run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY]})
         run.unreachable, state = ('near',), FarmState()

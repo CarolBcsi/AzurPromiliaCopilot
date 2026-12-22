@@ -870,7 +870,7 @@ class FarmState:
         # Learned over the days: spot key -> [visits that could find a kibo, visits that found one]
         self.learned = {k: [int(v[0]), int(v[1])] for k, v in (data.get('learned') or {}).items()}
         self.ways = {k: float(v) for k, v in (data.get('ways') or {}).items()}
-        # spot key -> time.time() of the last look, for the refill of the camps
+        # spot key -> time.time() of the last visit that counted, for the refill of the camps
         self.looked = {k: float(v) for k, v in (data.get('looked') or {}).items() if float(v) > now - 86400}
         self.synced = 0.
         self.date = str(data.get('date') or '')
@@ -903,13 +903,13 @@ class FarmState:
     def learn(self, spot, found, refill=0., now=None):
         """
         Args:
-            refill (float): A visit within so many seconds of the last one does not count, the camp may not be full
-                again. The farm goes by the respawn clock of its spots, there each one counts
+            refill (float): A visit within so many seconds of the last one that counted does not count, the camp
+                may not be full again. The farm goes by the respawn clock of its spots, there each one counts
         """
         now = time.time() if now is None else now
-        before, self.looked[spot.key] = self.looked.get(spot.key, 0.), now
-        if now - before < refill:
+        if now - self.looked.get(spot.key, 0.) < refill:
             return
+        self.looked[spot.key] = now
         entry = self.learned.setdefault(spot.key, [0, 0])
         entry[0] += 1
         entry[1] += int(bool(found))

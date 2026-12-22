@@ -1007,6 +1007,9 @@ class Scheduler(TaskEntryGenerated):
     def _collect_settings_changed(self):
         """KiboCollect with nothing left rests until Monday, another map in its settings is a reason to look again"""
         from tasks.kibo.collector import collect_settings_changed
+        # After a wait nothing is loaded, cross_get() would answer with the defaults
+        self.config.release()
+        self.config.config_cache()
         if collect_settings_changed(self.config):
             logger.info('Settings of KiboCollect changed, it is due')
             self.config.task_call('KiboCollect', force_call=False)

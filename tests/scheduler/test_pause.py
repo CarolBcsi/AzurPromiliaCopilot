@@ -43,6 +43,9 @@ class FakeConfig:
     def release(self):
         pass
 
+    def config_cache(self):
+        pass
+
     def init_task(self, task=None):
         pass
 
