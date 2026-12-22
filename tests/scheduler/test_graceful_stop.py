@@ -207,8 +207,9 @@ def rare(work, monkeypatch, request):
     main.config.override(KiboRare_Search='search')
     main.rare_card = lambda plane: True
     main.rare_week_done = lambda: False
-    main.special_report = main.rare_mark = lambda *args: None
+    main.special_report = main.rare_mark = main.rare_hud = lambda *args: None
     main.collect_locked = set
+    main.__dict__['minimap'] = SimpleNamespace(position=None)
 
     def goto(*args, **kwargs):
         work()

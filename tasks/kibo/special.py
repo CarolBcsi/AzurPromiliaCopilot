@@ -143,6 +143,22 @@ def is_rare_name(name):
     return bool(name) and any(n in name for n in names)
 
 
+def species_cut(name):
+    """
+    Args:
+        name (str): Read off a plate, with a part of the plate next to it at times: 「闪光乐乐蛙乐乐」 (12-22)
+
+    Returns:
+        str: Up to the end of the species in it, the longest one; as it is without one
+    """
+    from tasks.kibo.keywords import KiboSpecies
+    known = [n for species in KiboSpecies.instances.values() for n in (species.cn, species.jp) if n and n in name]
+    if not known:
+        return name
+    species = max(known, key=len)
+    return name[:name.index(species) + len(species)]
+
+
 def special_reaction(config, kind):
     """
     Args:

@@ -4,16 +4,23 @@ KiboRare: look for the 珍迹 kibo of the open world, 星云伊欧 on 新芽山�
 One a map stands at one of a few points of the game data (RARE_SPOTS), a new one on Mondays and Thursdays at the daily
 reset. While there is one the big map shows a notice with its icon, without a place. The client learns its place, and
 the big map and the minimap mark it, only within RARE_SPOTS' metres of it: so the points are visited one after the
-other, those next to a teleport first, and the big map is looked at from each. What is done with a kibo that is found
-is the player's setting SpecialKibo.Rare (tasks/kibo/special_catch.py rare_run).
+other, those next to a teleport first. From each the HUD is looked at, where a kibo within some 36 m has a marker
+(rare_markers) or its plate, and the big map. The player's arrow and the icons of bosses cover parts of the mark there,
+always when she stands next to it (12-22), so a part of it is enough. The notice is gone once the kibo is caught. What
+is done with a kibo that is found is the player's setting SpecialKibo.Rare (tasks/kibo/special_catch.py rare_run).
 
 A point that was looked at stays empty until the next refresh, the search goes on where the last run ended.
 """
 import math
+import os
 import time
 from datetime import timedelta
+from functools import lru_cache
 
+import cv2
+import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.ext import env
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
@@ -24,16 +31,22 @@ from module.turns import TurnLimit, time_up, turn_delay
 from tasks.kibo.hunt import usable_landings
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
-from tasks.kibo.special import RARE
-from tasks.kibo.special_catch import SpecialKiboCatch
-from tasks.map.keywords import MapMarkerType, MapPlane, Teleport
+from tasks.kibo.special import RARE, special_reaction
+from tasks.kibo.marker import RARE_ICON
+from tasks.kibo.special_catch import RARE_SPOT_METRES, SpecialKiboCatch, rare_height
+from tasks.map.bigmap.bigmap import MAP_TAP_AREA
+from tasks.map.keywords import MapPlane, Teleport
 
-# The mark of world_filter_mark type 97 珍迹奇波
-RARE_MARK = 97
 # Metres to a point from where its kibo is surely in the client's range: it roams a little around the point
 LOOK_METRES = 90.
-# A mark this close to a point is its kibo
-SPOT_METRES = 60.
+# The mark on the big map: its icon, its size there as a share of the texture, and the share of it without the tip.
+# Halves of it are compared: 0.89 at least for the best one with it, twice half covered, 0.64 at most on 30 views
+# without
+MARK_SCALES = (0.62, 0.66)
+MARK_ROUND = 0.84
+MARK_SIMILARITY = 0.75
+# Tries at a kibo that was found, over the runs of a refresh
+CATCH_TRIES = 3
 # Runs that may fail to reach a point
 POINT_TRIES = 2
 # A notice that comes late: frames without it before it counts as missing
@@ -58,6 +71,51 @@ def rare_refresh(days, now=None):
     return day.timestamp()
 
 
+@lru_cache(maxsize=1)
+def _mark_halves():
+    """
+    Returns:
+        list[tuple]: (RGB, mask, (dx, dy) from its corner to the centre of the icon) of the halves of the mark
+    """
+    icon = cv2.imread(os.path.join(str(env.PROJECT_ROOT), RARE_ICON), cv2.IMREAD_UNCHANGED)
+    icon = cv2.cvtColor(icon, cv2.COLOR_BGRA2RGBA)
+    out = []
+    for scale in MARK_SCALES:
+        small = cv2.resize(icon, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        rows, cols = int(small.shape[0] * MARK_ROUND), small.shape[1]
+        for y1, y2, x1, x2 in ((0, rows // 2, 0, cols), (rows // 2, rows, 0, cols),
+                               (0, rows, 0, cols // 2), (0, rows, cols // 2, cols)):
+            part = small[y1:y2, x1:x2]
+            out.append((np.ascontiguousarray(part[..., :3]), (part[..., 3] > 200).astype(np.uint8),
+                        (cols / 2 - x1, rows / 2 - y1)))
+    return out
+
+
+def map_mark(image, area):
+    """
+    The mark of a 珍迹 kibo on the big map, also half covered.
+
+    Args:
+        image (np.ndarray): Big map, RGB 1280x720
+        area (tuple[int, int, int, int]): Where to look
+
+    Returns:
+        tuple[float, tuple[float, float]]: Similarity of its best half and the centre of the icon on screen
+    """
+    x1, y1, x2, y2 = area
+    window = image[y1:y2, x1:x2]
+    best = (0., (0., 0.))
+    for part, mask, (dx, dy) in _mark_halves():
+        if window.shape[0] < part.shape[0] or window.shape[1] < part.shape[1]:
+            continue
+        result = cv2.matchTemplate(window, part, cv2.TM_CCOEFF_NORMED, mask=mask)
+        result[~np.isfinite(result) | (result > 1.01)] = 0
+        _, score, _, (x, y) = cv2.minMaxLoc(result)
+        if score > best[0]:
+            best = (float(score), (x1 + x + dx, y1 + y + dy))
+    return best
+
+
 def rare_order(points, landings):
     """
     Args:
@@ -80,8 +138,8 @@ def rare_order(points, landings):
 
 class RareRecord:
     """
-    config/<config>.kibo_rare.json: {plane: {'refresh', 'state', 'visited', 'failed', 'position'}}, of the current
-    refresh.
+    config/<config>.kibo_rare.json: {plane: {'refresh', 'state', 'visited', 'failed', 'position', 'tries'}}, of the
+    current refresh.
 
     state: 'seen' (the notice, not looked for or not found yet), 'found', 'none' (every point looked at), 'done'
     """
@@ -152,11 +210,44 @@ class KiboRare(SpecialKiboCatch):
         if not self.bigmap_plane_set(MapPlane.find(plane)):
             return None
         # Zoomed out to 15 % the mark is not drawn
-        if self.bigmap_goto(position, allow_zoom_out=False) is None:
+        at = self.bigmap_goto(position, allow_zoom_out=False)
+        if at is None:
             return None
-        marks = [m.position for m in self.bigmap_markers(kinds=[MapMarkerType.find(RARE_MARK)])
-                 if m.kind is not None and m.position is not None and math.dist(m.position, position) <= SPOT_METRES]
-        return min(marks, key=lambda at: math.dist(at, position), default=None)
+        reach = RARE_SPOT_METRES * self.view.px_per_m
+        area = (int(max(at[0] - reach, MAP_TAP_AREA[0])), int(max(at[1] - reach, MAP_TAP_AREA[1])),
+                int(min(at[0] + reach, MAP_TAP_AREA[2])), int(min(at[1] + reach, MAP_TAP_AREA[3])))
+        for _ in self.loop(timeout=CARD_SECONDS, skip_first=False):
+            score, point = map_mark(self.device.image, area)
+            if score >= MARK_SIMILARITY:
+                logger.info(f'[KiboRare] mark on the big map at ({point[0]:.0f}, {point[1]:.0f}), {score:.2f}')
+                return self.view.world(*point)
+        return None
+
+    def rare_hud(self, plane, position):
+        """
+        Look on the HUD for the marker or the plate of the kibo: off screen its marker waits at the edge.
+
+        Args:
+            plane (int):
+            position (tuple[float, float]): World (x, z) of the point it would stand at
+
+        Returns:
+            tuple[float, float] | None: Where it stands, the point itself if only its direction is known
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        self._rare, self._special_at = True, None
+        try:
+            sign = self.special_sign(seconds=CARD_SECONDS)
+            if sign is None:
+                return None
+            self.special_locate(sign)
+        finally:
+            self._rare = False
+        logger.info(f'[KiboRare] sign on the HUD: {sign}')
+        return self._special_at or position
 
     def rare_landings(self, plane):
         """
@@ -194,12 +285,15 @@ class KiboRare(SpecialKiboCatch):
             x, height, z = points[index]
             logger.hr(f'Rare kibo point {index + 1} / {len(points)}', level=2)
             logger.info(f'({x:.0f}, {z:.0f}), {metres:.0f} m from a landing until it is in range')
-            if not self.world_goto(plane, (x, z), threshold=LOOK_METRES, height=height):
+            reached = self.world_goto(plane, (x, z), threshold=LOOK_METRES, height=height)
+            here = self.minimap.position
+            # A walk that gives up close by is near enough to look (12-22: twice, once 11 m from the kibo)
+            if not reached and (here is None or math.dist(here, (x, z)) > LOOK_METRES):
                 logger.warning(f'[KiboRare] point {index + 1} not reached')
                 row['failed'].append(index)
                 record.save()
                 continue
-            at = self.rare_mark(plane, (x, z))
+            at = self.rare_hud(plane, (x, z)) or self.rare_mark(plane, (x, z))
             row['visited'].append(index)
             if at is not None:
                 logger.warning(f'[KiboRare] found at ({at[0]:.0f}, {at[1]:.0f})')
@@ -236,10 +330,12 @@ class KiboRare(SpecialKiboCatch):
         card = self.rare_card(plane)
         logger.attr('KiboRare', f'{cn}: {"unknown" if card is None else "here" if card else "none"}')
         if not card:
+            if card is False and row['state']:
+                # It was here: caught by the player, or defeated. The next one comes with the refresh
+                self.rare_done(row)
             return False
         search = self.config.KiboRare.Search == 'search'
         if search and self.rare_week_done():
-            logger.info(f'[KiboRare] {self.special_name}: this week\'s star-links are used up')
             search = False
         if not row['state']:
             row['state'] = 'seen'
@@ -247,20 +343,30 @@ class KiboRare(SpecialKiboCatch):
             self.special_report('seen', RARE, f'它在{cn}出现了，' + ('正在找它' if search else '没有去找它'))
         if not search:
             return False
-        at = self.rare_search(plane, limit)
+        at = row['position'] if row['state'] == 'found' else self.rare_search(plane, limit)
         if at is None:
             if row['state'] == 'none':
                 seen, points = len(row['visited']), len(RARE_SPOTS[plane][3])
                 self.special_report('left', RARE, f'{cn}的 {points} 个出没地点看过 {seen} 个，没有找到它')
                 return False
             return True
-        # Within its range already, the last metres are walked with the way around walls
-        self.world_goto(plane, at, threshold=15.)
-        result = self.rare_run(at)
+        self.world_goto(plane, at, threshold=15., height=rare_height(plane, at))
+        result = self.rare_run(tuple(at))
         logger.attr('KiboRare', result)
-        row['state'] = 'done'
+        row['tries'] = row.get('tries', 0) + 1
         record.save()
+        # Without the notice it is caught or defeated. With it the kibo is still there, whatever the throws said
+        if self.rare_card(plane) is False or row['tries'] >= CATCH_TRIES \
+                or special_reaction(self.config, RARE) != 'weaken':
+            self.rare_done(row)
         return False
+
+    def rare_done(self, row):
+        """
+        Nothing more to do on a map until the next refresh
+        """
+        row['state'] = 'done'
+        self.rare_record.save()
 
     @alasio_task('KiboRare')
     def run(self):

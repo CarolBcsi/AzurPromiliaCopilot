@@ -10,10 +10,12 @@ import pytest
 
 from module.config.config import Config
 from module.exception import RequestHumanTakeover
+from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.kibo import special, special_catch
 from tasks.kibo.marker import SpecialMarker
-from tasks.kibo.special import FLASH, OFF_COLOR, RARE, STAR_COLOR, SpecialSight, special_kind, special_reaction
+from tasks.kibo.special import (
+    FLASH, OFF_COLOR, RARE, STAR_COLOR, SpecialSight, special_kind, special_reaction, species_cut)
 from tasks.kibo.special_catch import SpecialKiboCatch
 from tasks.kibo.special_plate import SpecialPlate
 from tasks.map.world.world import World
@@ -33,6 +35,8 @@ class Device:
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     monkeypatch.setattr(special, '_LEFT', [])
+    # The bars of Catcher are given as percent
+    monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar.w / 100)
 
 
 @pytest.fixture
@@ -66,6 +70,11 @@ class TestKind:
         ('星云伊欧', RARE), ('绒心布里尼', RARE), ('异色星云伊欧', OFF_COLOR), ('猎燃狂鲨', ''), ('', '')])
     def test_without_marker(self, name, kind):
         assert special_kind(name, marker=False) == kind
+
+    @pytest.mark.parametrize('name, cut', [
+        ('闪光乐乐蛙乐乐', '闪光乐乐蛙'), ('星彩乐乐蛙', '星彩乐乐蛙'), ('不认识的', '不认识的'), ('', '')])
+    def test_name_with_a_neighbour(self, name, cut):
+        assert species_cut(name) == cut
 
     def test_reaction(self, config):
         assert [special_reaction(config, k) for k in (OFF_COLOR, FLASH, STAR_COLOR, RARE, '')] == [
@@ -227,7 +236,8 @@ class Catcher(SpecialKiboCatch):
         self.__dict__['joystick'] = SimpleNamespace(camera_turn=lambda d: None)
         self.log, self.reports = [], []
         self.name, self.results, self.marker = name, list(results), marker
-        self.bars, self.around = [150], []
+        self.bars, self.around = [100], []
+        self.near, self.alone = [], True
         # Looks at which a fight hides the marker
         self.hidden = 0
 
@@ -272,7 +282,13 @@ class Catcher(SpecialKiboCatch):
             self.bars.pop(0)
 
     def rare_bar(self):
-        return self.bars[0]
+        return EnemyBar(500, 200, self.bars[0], 4) if self.bars[0] else None
+
+    def special_near(self):
+        return self.near.pop(0) if self.near else False
+
+    def rare_alone(self):
+        return self.alone
 
     def hp_ratio(self):
         return 1.
@@ -289,11 +305,8 @@ class Catcher(SpecialKiboCatch):
     def goto(self, *waypoints):
         return ['arrive']
 
-    def kibo_look(self):
-        return 0.
-
-    def kibo_approach(self, *args, **kwargs):
-        return 0
+    def world_goto(self, plane, position, **kwargs):
+        return True
 
     def rare_beatable(self):
         return True
@@ -393,45 +406,65 @@ class TestRare:
     def weaken(self, config):
         config.SpecialKibo.Rare = 'weaken'
 
-    def run(self, config, results, name='星云伊欧', bars=(150,), marker=None):
-        main = Catcher(config, name, results, marker=marker)
+    def run(self, config, results, bars=(100,), **attrs):
+        main = Catcher(config, '星云伊欧', results)
         main.bars = list(bars)
+        for key, value in attrs.items():
+            setattr(main, key, value)
         return main, main.rare_run((0., 0.))
+
+    @staticmethod
+    def hits(main):
+        return sum(entry.startswith('hit') for entry in main.log)
 
     def test_high_rate_no_hit(self, config):
         main, result = self.run(config, ['caught'])
         assert result == 'caught' and main.log == ['throw60']
+        assert main.reports == [('seen', RARE), ('caught', RARE)] and not main._rare
+
+    def test_failed_throws_are_no_reason_to_hit(self, config):
+        """The rate decides, and a failed card raises it"""
+        main, result = self.run(config, ['missed', 'missed', 'missed', 'caught'])
+        assert result == 'caught' and not self.hits(main)
 
     def test_low_rate_weakens(self, config):
-        main, result = self.run(config, ['low_rate', 'low_rate', 'caught'], bars=(150, 140, 130, 120, 110))
+        main, result = self.run(config, ['low_rate', 'low_rate', 'caught'], bars=(100, 95, 90, 85, 80))
         assert result == 'caught'
         assert main.log == ['throw60', 'hit1', 'hit1', 'throw60', 'hit1', 'hit1', 'throw60']
 
-    def test_two_failed_throws_weaken(self, config):
-        main, result = self.run(config, ['missed', 'missed', 'caught'], bars=(150, 140, 130))
-        assert main.log == ['throw60', 'throw60', 'hit1', 'hit1', 'throw0'] and result == 'caught'
-
-    def test_a_strong_hit_ends_the_hitting(self, config):
-        main, result = self.run(config, ['low_rate', 'missed', 'missed', 'caught'], bars=(150, 100, 90, 80))
-        assert main.log == ['throw60', 'hit1', 'throw0', 'throw0', 'throw0'] and result == 'caught'
+    @pytest.mark.parametrize('bars, hits', [((100, 75, 70), 1), ((100, 95, 70, 65), 2)])
+    def test_a_strong_hit_ends_the_hitting(self, config, bars, hits):
+        main, result = self.run(config, ['low_rate', 'missed', 'missed', 'caught'], bars=bars)
+        assert main.log == ['throw60', *['hit1'] * hits, 'throw0', 'throw0', 'throw0'] and result == 'caught'
 
     def test_low_bar_ends_the_hitting(self, config):
-        main, _ = self.run(config, ['low_rate', 'low_rate', 'caught'], bars=(150, 130, 105, 80, 52, 30))
-        assert main.log.count('hit1') <= 4
+        main, _ = self.run(config, ['low_rate'] * 2 + ['caught'], bars=(100, 82, 64, 48, 34, 20, 10))
+        assert self.hits(main) == 4 and main.log[-1] == 'throw0'
 
     def test_bar_gone_ends_the_hitting(self, config):
-        main, _ = self.run(config, ['low_rate', 'caught'], bars=(150, None))
-        assert main.log == ['throw60', 'hit1', 'throw0']
+        main, _ = self.run(config, ['low_rate', 'caught'], bars=(100, 90, None))
+        assert main.log == ['throw60', 'hit1', 'hit1', 'throw0']
 
-    @pytest.mark.parametrize('name, marker', [
-        ('异色星云伊欧', None), ('星云伊欧', MARKER), ('猎燃狂鲨', None), ('', None)])
-    def test_not_plain_not_hit(self, config, name, marker):
-        main, _ = self.run(config, ['caught'], name=name, marker=marker)
-        assert not any(entry.startswith('hit') for entry in main.log)
+    def test_not_alone_not_hit(self, config):
+        main, _ = self.run(config, ['low_rate', 'caught'], alone=False)
+        assert main.log == ['throw60', 'throw0']
 
-    def test_too_strong(self, config, monkeypatch):
-        monkeypatch.setattr(Catcher, 'rare_beatable', lambda self: False)
-        main, result = self.run(config, [])
+    def test_level_unknown_cards_only(self, config):
+        main, _ = self.run(config, ['caught'], rare_beatable=lambda: None)
+        assert main.log == ['throw0']
+
+    def test_too_strong(self, config):
+        main, result = self.run(config, [], rare_beatable=lambda: False)
+        assert result == 'left' and main.log == []
+
+    def test_a_special_one_comes_first(self, config):
+        """It shows next to the 珍迹 one after a failed card: caught as a special one, nothing is hit"""
+        main, result = self.run(config, ['low_rate', 'caught'], near=[False, True], alone=False, name='异色小浮蝶')
+        assert result == 'caught' and not self.hits(main)
+        assert main.reports[-1] == ('caught', OFF_COLOR) and not main._rare
+
+    def test_week_done(self, config):
+        main, result = self.run(config, [], rare_week_done=lambda: True)
         assert result == 'left' and main.log == []
 
     def test_default_only_notifies(self, config):
