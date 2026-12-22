@@ -39,8 +39,9 @@ from tasks.kibo.special import SpecialWatch
 from tasks.map.bigmap.bigmap import nearest_teleport
 from tasks.map.bigmap.scan import BigmapScan
 from tasks.map.control.control import MapControl
-from tasks.map.control.waypoint import Waypoint
+from tasks.map.control.waypoint import MotionModel, Waypoint
 from tasks.map.keywords import MapPlane, Teleport
+from tasks.map.resource.resource import bearing
 from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.route.roads import load_roads
 from tasks.map.route.select import TELEPORT_S, WALK_M_PER_S, StartChoice, choose_start
@@ -109,6 +110,8 @@ class World(SpecialWatch, MapControl, BigmapScan):
     # within the 3 m of its 采集 row
     STOP_THRESHOLD = 2.
     STOP_BLOCKED = 3.
+    # Metres, a shorter walk does not turn her
+    FACE_STEP = 0.25
     # A route stops after this many failed stops in a row across legs
     FAILURES_IN_ROW = 5
     # Optional per-leg failure cap (> 0 skips the rest of one stuck leg without aborting later legs)
@@ -1278,6 +1281,39 @@ class World(SpecialWatch, MapControl, BigmapScan):
     def world_teleports_save(self, record):
         record.update(self.teleport_locked, self.teleports_activated)
         record.save()
+
+    def world_face_spot(self, position, close=0.3, step_off=False):
+        """
+        Face a spot close by with the body, which turning the camera does not do: many rows only show for what is
+        ahead of her (world_interact interactHeroAngle, 225 degrees), and an arrival that ran past the spot has it
+        behind. A short walk towards it, or a step away and back where there is no room for one.
+
+        Args:
+            position (tuple[float, float]): (x, z) of the spot
+            close (float): Metres from it to stop at
+            step_off (bool): Step away first in any case
+
+        Returns:
+            bool: False if her position is not known
+
+        Pages:
+            in: page_main, on foot
+            out: page_main
+        """
+        here = self.minimap.position
+        if here is None:
+            return False
+        metres = math.dist(here, position)
+        # On the spot itself no direction is right: the way the camera looks
+        toward = bearing(here, position) if metres > 0.15 else self.joystick.camera
+        logger.info(f'Face the spot {metres:.2f} m off, at {toward:.0f}')
+        with self.joystick:
+            if step_off or metres - close < self.FACE_STEP:
+                self.joystick.hold((toward + 180) % 360, 0.55, run=False)
+                self.joystick.hold(toward, 0.3, run=False)
+            else:
+                self.joystick.hold(toward, min((metres - close) / MotionModel.WALK_SPEED, 1.2), run=False)
+        return True
 
     def route_threshold(self, stop):
         """

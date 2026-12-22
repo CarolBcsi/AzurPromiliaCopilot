@@ -727,3 +727,34 @@ class TestRouteHeightWiring:
             assert not main.nav_has_roof_above(100000, choice.teleport.landing, choice.teleport.landing_height)
         finally:
             main.nav_fly_has_stamina, main.nav_fly_speed = prev_stamina, prev_speed
+
+    @pytest.mark.parametrize('here, step_off, moves', [
+        # Past it by a step's length: turned round by the walk back
+        ((1., 0.), False, [(270, 0.54)]),
+        # No room for a walk, or another try: a step away and back
+        ((.4, 0.), False, [(90, 0.55), (270, 0.3)]),
+        ((1., 0.), True, [(90, 0.55), (270, 0.3)]),
+        # On the spot itself: along the camera
+        ((0., 0.), False, [(210, 0.55), (30, 0.3)]),
+        (None, False, []),
+    ])
+    @image('base/world_day.webp')
+    def test_face_spot(self, main: World, here, step_off, moves):
+        holds = []
+
+        class Stick:
+            camera = 30
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                holds.append('released')
+
+            def hold(self, bearing, seconds, run=False):
+                holds.append((round(bearing), round(seconds, 2)))
+
+        main.joystick = Stick()
+        main.minimap = type('M', (), {'position': here})()
+        assert main.world_face_spot((0., 0.), step_off=step_off) is (here is not None)
+        assert holds == (moves + ['released'] if moves else [])

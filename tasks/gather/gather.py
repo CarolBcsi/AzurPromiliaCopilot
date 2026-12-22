@@ -48,6 +48,10 @@ EGG_DYNAMIC_MERGE = 8.
 EGG_MARKER_SIMILARITY = 0.88
 # Metres from an egg that count as arrived, its row shows within 1 m
 EGG_THRESHOLD = 0.8
+# Metres from it to stand at for another look: the row of an egg shows within 1 m and 112 degrees of where she
+# faces, the one of a stone or a tree within 2 m and 135 degrees (world_interact 30 and 67)
+EGG_CLOSE = 0.3
+NODE_CLOSE = 0.9
 # MapMarkerType of the eggs on the big map
 EGG_MARKER_TYPE = 91
 
@@ -140,18 +144,19 @@ class Gather(World, GatherInteract):
         Returns:
             str: 'done', 'failed' if nothing to gather showed up, 'skip'
         """
+        # 'skip' for an empty nest (20/51 or 30/47 are filled per 3-day cycle) or a node somebody took: no failure in
+        # a row and no unreachable target, it rests until it can be back (RouteRecord.skipped)
         result = self.gather_interact(stop)
-        if result == 'failed' and stop.target is not None and stop.target.kind == 'kibo_egg' and stop.target.reborn:
-            # Respawning wild egg nests (20/51 or 30/47 active per 3-day cycle) are empty on most visits:
-            # return 'skip' so empty nests never trigger FAILURES_IN_ROW abort or 14-day unreachable bans
-            logger.info(f'GatherEgg: respawning nest {stop.target.key} has no egg active right now, skipping')
-            return 'skip'
         if result == 'done' and stop.target is not None and self.gather_toast_text:
             text = self.gather_toast_text
             for item in SPAWNER_ITEMS.get(stop.target.spawner, []):
                 if name_match(toast_name(text), [item.cn, item.jp]):
                     self.gather_amounts[item] = self.gather_amounts.get(item, 0) + toast_amount(text)
         return result
+
+    def gather_look_again(self, stop, look):
+        return self.world_face_spot(stop.position, close=EGG_CLOSE if stop.target is not None
+                                    and stop.target.kind == 'kibo_egg' else NODE_CLOSE, step_off=look > 1)
 
     def route_threshold(self, stop):
         # The row of a wild egg shows within 1 m (world_interact 30)

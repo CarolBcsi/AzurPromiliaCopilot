@@ -3461,7 +3461,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         logger.info(f'Collect wild kibo egg at {stop}')
         wait_timer = Timer(2.5, count=3).start()
         tapped = 0
-        for _ in self.loop(timeout=10):
+        looks = 0
+        for _ in self.loop(timeout=20):
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
                 self.collected_counts['kibo_egg'] += 1
@@ -3484,6 +3485,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 self.collected_counts['kibo_egg'] += 1
                 return DONE
             if wait_timer.reached():
+                # Four nests of 12-07 to 12-09 were called empty and gave their egg later in the same cycle
+                if looks < 2 and self.world_face_spot(stop.position, step_off=looks > 0):
+                    looks += 1
+                    wait_timer.reset()
+                    continue
                 # Respawning egg nest (20/51 or 30/47 active per 3-day cycle) not spawned right now:
                 # return SKIP so empty nests are not counted as picked eggs or put on a 70h cooldown.
                 if stop.target is not None and stop.target.reborn:

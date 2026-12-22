@@ -58,6 +58,8 @@ NEVER = float('inf')
 # Categories that come back at the daily reset although their spawner has no rule, placed anew at random (wild kibo,
 # pet.petDailyRefreshProb): one reached and not there is gone for today, that day does not make it unreachable
 DAILY_WITHOUT_RULE = ('kibo',)
+# Nodes with a 采集 row
+GATHER_KINDS = ('flower', 'crop', 'herb', 'fruit', 'ore', 'tree', 'fibre', 'stone')
 
 
 def next_daily_reset(after):
@@ -277,6 +279,9 @@ class RouteRecord:
                 until = int(respawn_time(target.reborn, now, target.kind))
             elif getattr(target, 'kind', '') == 'kibo_egg' and getattr(target, 'reborn', ''):
                 until = max(int(now + SKIPPED_RETRY), int(next_daily_reset(now)))
+            elif target.kind in GATHER_KINDS and target.reborn:
+                # A node somebody took, it is back when it would be after that
+                until = max(int(now + SKIPPED_RETRY), int(respawn_time(target.reborn, now, target.kind)))
             else:
                 until = int(now + SKIPPED_RETRY)
         else:
