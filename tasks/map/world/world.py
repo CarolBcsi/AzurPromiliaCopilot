@@ -42,6 +42,7 @@ from tasks.map.control.control import MapControl
 from tasks.map.control.waypoint import MotionModel, Waypoint
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.resource.resource import bearing
+from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.route.record import GATHER_KINDS, SKIPPED_RETRY
 from tasks.map.route.roads import load_roads
@@ -1364,8 +1365,8 @@ class World(SpecialWatch, MapControl, BigmapScan):
 
     def world_step_off(self, here, position, height=0.):
         """
-        Where a step away from a spot ends: straight away from it, or to the side where a ledge is in the way. 36 of
-        the 98 nests have ground more than 1.5 m lower within 1.2 m on some side.
+        Where a step away from a spot ends: straight away from it, or to the side where a ledge or water is in the way.
+        36 of the 98 nests have ground more than 1.5 m lower within 1.2 m on some side.
 
         Args:
             here (tuple[float, float]): Where she stands
@@ -1381,9 +1382,13 @@ class World(SpecialWatch, MapControl, BigmapScan):
             return None
 
         def layers(point):
-            return [mesh.height(t, point) for t in mesh.candidates(point) if mesh.contains(t, point)]
+            return [t for t in mesh.candidates(point) if mesh.contains(t, point)]
 
-        floors = layers(here)
+        def level(point):
+            near = [t for t in layers(point) if abs(mesh.height(t, point) - base) <= self.FACE_LEDGE]
+            return bool(near) and all(mesh.tags[t] != WATER_TAG for t in near)
+
+        floors = [mesh.height(t, here) for t in layers(here)]
         base = height or self.nav_height_here(here)
         if floors:
             if not base and max(floors) - min(floors) > self.FACE_LEDGE:
@@ -1396,7 +1401,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
             angle = math.radians(away + turn)
             points = [(here[0] + math.sin(angle) * metres, here[1] + math.cos(angle) * metres)
                       for metres in (self.FACE_STEP / 2, self.FACE_STEP, self.FACE_STEP * 1.6)]
-            if all(any(abs(y - base) <= self.FACE_LEDGE for y in layers(point)) for point in points):
+            if all(level(point) for point in points):
                 return points[1]
         return None
 

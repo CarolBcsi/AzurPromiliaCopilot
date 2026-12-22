@@ -13,6 +13,7 @@ from alasio.testing.screenshot import image
 from module.config.config_file import ConfigFile
 
 from tasks.map.keywords import MapPlane, Teleport
+from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.select import StartChoice
@@ -788,6 +789,7 @@ class TestFaceSpot:
         class Mesh:
             """Ground at 10 m, 4 m lower east of x = `edge`"""
             vertex_y = True
+            tags = [0]
             edge = 1.
 
             def candidates(self, point):
@@ -810,6 +812,9 @@ class TestFaceSpot:
         # On the spot itself: back from where the camera looks
         x, z = main.world_step_off((0., 0.), (0., 0.), 10.)
         assert (x, z) == pytest.approx((.7 * math.sin(math.radians(210)), .7 * math.cos(math.radians(210))))
+        # Water all around is no ground
+        mesh.tags = [WATER_TAG]
+        assert main.world_step_off((.5, 0.), (0., 0.), 10.) is None
         # No mesh, nothing to tell by
         monkeypatch.setattr(main, 'nav_walk', lambda: None)
         assert main.world_step_off((.5, 0.), (0., 0.), 10.) is None
