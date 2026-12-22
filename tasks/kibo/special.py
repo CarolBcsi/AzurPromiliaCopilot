@@ -36,8 +36,9 @@ SAME_MARKER = 160
 # A fight hides the marker, it comes back about 5 s after it (recordings of 12-20): seconds without a sign of a fight
 # before its absence tells anything
 FIGHT_HIDES = 6.
-# Proof that no special kibo is near: the game searches 100 m around when the character gets on a mount. Seconds
-# watched after it, and how long and how far from there the result counts. Less than the 35 m of the marker on foot
+# The look for a special kibo before a fight (special_clear_scan): the game searches 100 m around when the character
+# gets on a mount. Seconds watched after it, and how long and how far from there the result counts. Less than the 35 m
+# of the marker on foot
 CLEAR_WATCH = 4.
 CLEAR_FRAMES = 5
 CLEAR_SECONDS = 90
@@ -86,6 +87,25 @@ class SpecialSight:
         bearing = math.radians(marker_bearing(self.marker, self.camera))
         return (self.here[0] + self.marker.distance * math.sin(bearing),
                 self.here[1] + self.marker.distance * math.cos(bearing))
+
+
+COMPASS = ('北', '东北', '东', '东南', '南', '西南', '西', '西北')
+
+
+def special_where(metres, bearing, high=False):
+    """
+    Args:
+        metres (float): 0 if unread
+        bearing (float): World bearing of the kibo, degrees
+        high (bool): If it is above the picture
+
+    Returns:
+        str: For the player, 「东北方向 44 米，在高处」
+    """
+    text = f'{COMPASS[round(bearing / 45) % 8]}方向'
+    if metres:
+        text += f' {metres:.0f} 米'
+    return text + ('，在高处' if high else '')
 
 
 def special_kind(name, marker=True):
@@ -243,6 +263,34 @@ class SpecialWatch:
             sight = self.special_look(interval=0.)
         return sight
 
+    def special_after_fight(self, timeout=20.):
+        """
+        Look for the marker where a fight just ended, until it had the time to show again (FIGHT_HIDES). The boss farm
+        of 12-20 went on under one for over an hour.
+
+        Returns:
+            SpecialSight | None: None also if a fight hid it all the time
+
+        Pages:
+            in: page_main
+        """
+        if not self.SPECIAL_WATCH:
+            return None
+        quiet = Timer(FIGHT_HIDES).start()
+        for _ in self.loop(timeout=timeout):
+            if not self.is_in_main():
+                continue
+            if self.is_special_hidden():
+                quiet.reset()
+                continue
+            sight = self.special_look(interval=0.)
+            if sight is not None:
+                return sight
+            if quiet.reached() and not self._special_hits:
+                return None
+        logger.info('No look for a special kibo, the fight goes on')
+        return None
+
     def is_special_hidden(self):
         """
         Returns:
@@ -346,11 +394,12 @@ class SpecialWatch:
 
     def special_clear_scan(self):
         """
-        Prove that no special kibo is near: get on the mount, which makes the game search 100 m around, and watch for
-        the marker. Not in a fight and not where the mount does not come: nothing is proven then.
+        Look whether a special kibo is near: get on the mount, which makes the game search 100 m around [players'
+        guides, not seen by us], and watch for the marker. False in a fight, which hides it, and where the mount does
+        not come.
 
-        The proof covers what stands here now, for CLEAR_SECONDS and CLEAR_METRES. Not covered: a boss (whether the
-        search tells of one is not known) and a 珍迹 kibo.
+        It counts for CLEAR_SECONDS and CLEAR_METRES. It tells nothing about a boss, a 珍迹 kibo, or what comes during
+        the fight.
 
         Returns:
             bool: If no marker showed

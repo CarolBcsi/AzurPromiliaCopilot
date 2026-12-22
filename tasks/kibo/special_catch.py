@@ -30,7 +30,7 @@ from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.marker import marker_bearing, marker_turn, special_markers
 from tasks.kibo.plate import has_label, kibo_plates
 from tasks.kibo.shiny import plate_name
-from tasks.kibo.special import FIGHT_HIDES, KIND_CN, RARE, special_kind, special_reaction
+from tasks.kibo.special import FIGHT_HIDES, KIND_CN, RARE, special_kind, special_reaction, special_where
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.resource.resource import distance
 
@@ -73,8 +73,8 @@ class SpecialKiboCatch(KiboCatch):
 
     special_name = ''
     special_shot = ''
-    # Metres it was away when there was no way closer
-    special_far = 0
+    # Where it is for the player (special_where), '' if unknown
+    special_place = ''
     _special_seen_saved = False
 
     """
@@ -172,6 +172,24 @@ class SpecialKiboCatch(KiboCatch):
         self.field_kibo_away()
         self.field_retreat()
 
+    def special_face(self):
+        """
+        Turn the camera until the kibo is ahead, for its direction (special_place). On the ellipse the marker only
+        tells the side.
+        """
+        for _ in range(5):
+            marker = self.special_marker()
+            if marker is None:
+                return
+            turn = marker_turn(marker) if marker.side else 0.
+            if not turn:
+                camera = self.minimap.update(self.device.image).camera
+                if camera is not None:
+                    self.special_place = special_where(marker.distance, marker_bearing(marker, camera),
+                                                       high=marker.side == 'up')
+                return
+            self.joystick.camera_turn(turn)
+
     def special_approach(self, position=None):
         """
         Walk to the kibo until it is close and in the middle of the screen.
@@ -189,6 +207,7 @@ class SpecialKiboCatch(KiboCatch):
         self.ensure_on_foot()
         nearest = math.inf
         blocked = turns = 0
+        sides = set()
         for _ in range(APPROACH_STEPS + 6):
             marker = self.special_marker()
             if marker is None:
@@ -199,6 +218,10 @@ class SpecialKiboCatch(KiboCatch):
                 marker = self.special_search()
                 if marker is None:
                     return None
+            if marker.side not in sides:
+                # A frame of the marker at each edge and on screen, for the detector's tests
+                sides.add(marker.side)
+                self.special_frame(f'marker_{marker.side or "inside"}_{marker.distance}m')
             turn = marker_turn(marker) if marker.side else 0.
             if turn and turns < 4:
                 turns += 1
@@ -212,12 +235,12 @@ class SpecialKiboCatch(KiboCatch):
                 continue
             bearing = marker_bearing(marker, camera)
             metres = marker.distance or CATCH_METRES * 2
+            self.special_place = special_where(marker.distance, bearing, high=marker.side == 'up')
             if metres <= CATCH_METRES or (blocked and metres <= CATCH_REACH):
                 self.camera_set(bearing, threshold=8)
                 return self.special_marker() or marker
             if blocked >= 2 or here is None:
                 logger.warning(f'No way closer to the special kibo than {metres:.0f} m')
-                self.special_far = round(metres)
                 return None
             # A distance in the air or down a cliff is longer than the way on the map: at most what is left of it
             step = metres - CATCH_METRES * 0.7
@@ -493,19 +516,21 @@ class SpecialKiboCatch(KiboCatch):
         """
         logger.hr('Special kibo', level=1)
         self._special_plate = None
-        self.special_far = 0
+        self.special_place = ''
         self.special_shot = self.special_frame('marker')
         every = {special_reaction(self.config, kind) for kind in ('OffColor', 'Flash', 'StarColor')}
         if every == {'notify'}:
-            self.special_report('seen', '', '只提醒，没有靠近，也没有攻击')
+            self.special_face()
+            place = f'它在{self.special_place}。' if self.special_place else ''
+            self.special_report('seen', '', f'{place}只提醒，没有靠近，也没有攻击')
             return 'left'
         if every == {'wait'}:
             self.special_wait('')
         try:
             marker = self.special_approach(sight.position if sight is not None else None)
             if marker is None:
-                self.special_report('left', '', f'离它还有 {self.special_far} 米就走不近了，可能在天上或高处，没有抓到'
-                                    if self.special_far else '标记出现过，走过去没有找到')
+                self.special_report('left', '', f'它在{self.special_place}，走不过去，没有抓到'
+                                    if self.special_place else '标记出现过，走过去没有找到')
                 return 'left'
             self.special_name = self.special_read_name(marker)
             kind = special_kind(self.special_name)

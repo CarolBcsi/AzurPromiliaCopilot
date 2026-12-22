@@ -385,6 +385,47 @@ class TestRare:
         assert result == 'left' and main.log == [] and main.reports == [('seen', RARE)]
 
 
+class TestAfterFight:
+    """The boss farm of 12-20 went on for over an hour under a special kibo"""
+
+    @pytest.fixture
+    def main(self, world, monkeypatch, clock):
+        monkeypatch.setattr(world, 'is_in_main', lambda: True)
+        world.frames = 0
+        # The fight hides the marker for so many frames, it shows after so many
+        world.fight, world.shows = 3, None
+
+        def loop(**kwargs):
+            for _ in range(int(kwargs['timeout'])):
+                clock.tick(1)
+                world.frames += 1
+                world.shown = [MARKER] if world.shows is not None and world.frames >= world.shows else []
+                yield
+
+        monkeypatch.setattr(world, 'loop', loop)
+        monkeypatch.setattr(world, 'is_special_hidden', lambda: world.frames <= world.fight)
+        return world
+
+    def test_shows_after_the_fight(self, main):
+        main.shows = 3 + 5
+        assert main.special_after_fight() is not None
+
+    def test_nothing_there(self, main):
+        assert main.special_after_fight() is None
+        # Not given up before it had the time to come back
+        assert main.frames >= 3 + special.FIGHT_HIDES
+
+    def test_fight_goes_on(self, main):
+        main.fight = 100
+        assert main.special_after_fight() is None
+
+
+def test_where():
+    assert special.special_where(44, 44.) == '东北方向 44 米'
+    assert special.special_where(36, 359., high=True) == '北方向 36 米，在高处'
+    assert special.special_where(0, 180.) == '南方向'
+
+
 def test_position():
     sight = SpecialSight(SpecialMarker((640, 300), 30), 100000, (0., 0.), 90.)
     assert sight.position == pytest.approx((30., 0.), abs=1e-6)

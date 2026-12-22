@@ -42,14 +42,16 @@ def no_ocr(monkeypatch):
     monkeypatch.setattr(marker_module.Digit, 'ocr_single_line', lambda self, image: 38)
 
 
-class TestMarker:
+class TestDrawn:
+    """Drawn, not recorded: near ones and the left, right and lower edge, until the live runs meet a real one"""
+
     @pytest.mark.parametrize('scene', SCENES)
     def test_no_marker(self, scene):
         assert special_markers(load_screenshot(scene)) == []
 
     @pytest.mark.parametrize('scale', [.495, .505, .515])
     @pytest.mark.parametrize('scene', SCENES)
-    def test_marker(self, scene, scale):
+    def test_drawn_marker(self, scene, scale):
         for point in ((600, 200), (330, 420), (980, 300), (230, 380), (1050, 360), (640, 590)):
             found = special_markers(draw(load_screenshot(scene), point, scale=scale, opacity=.85))
             assert len(found) == 1, (scene, point, found)
