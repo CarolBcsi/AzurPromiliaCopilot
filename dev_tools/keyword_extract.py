@@ -31,8 +31,9 @@ COMBAT_ICON_DIR = 'assets/combat/icons'
 HOME_ICON_DIR = 'assets/home/icons'
 # Keyword modules written by another generator than this one: tasks/home/keywords/saddle_recipe.py (HomeSaddleRecipe)
 # was made from the tables (products, mount_saddle, mount) by HomeProduce's saddle crafting (9cd82849); the
-# projection has no saddle dataset yet. Their package __init__ keeps importing them.
-KEPT_MODULES = {'home': ('saddle_recipe',)}
+# projection has no saddle dataset yet. tasks/grow/keywords/gear_advice.py comes from dev_tools/gear_extract.py. Their
+# package __init__ keeps importing them.
+KEPT_MODULES = {'home': ('saddle_recipe',), 'grow': ('gear_advice',)}
 TELEPORT_KINDS = {2: 'star_node', 44: 'simple_node', 201: 'tower', 16: 'gate'}
 # Columns of assets/map/<plane>/objects.json, `ref` depends on the category, see OBJECT_REFS
 OBJECT_COLUMNS = ('x', 'z', 'y', 'id', 'spawner', 'region', 'ref')

@@ -325,3 +325,34 @@ class GrowConstant(Keyword):
                 return item.value
         return default
 
+
+
+@dataclass(repr=False, eq=False)
+class GearSet(Keyword):
+    """A gear set (accessory_set), Gear.set is its id"""
+    instances: ClassVar = {}
+
+    # ((pieces worn, skill id), ...)
+    skills: Tuple[Tuple[int, int], ...] = ()
+
+
+@dataclass(repr=False, eq=False)
+class GearAdvice(Keyword):
+    """The gear the game recommends for a character from a 星识等级 on (accessory_recommend)"""
+    instances: ClassVar = {}
+
+    # CharacterKit id
+    hero: int
+    # 星识等级: 15, 30, 45
+    level: int
+    # Gear ids of the slots 1 .. 5: weapon, body, legs, earring, ring
+    gear: Tuple[int, ...]
+
+    @classmethod
+    def of(cls, hero, player_level):
+        """
+        Returns:
+            GearAdvice | None: The highest row this 星识等级 reached, None below the first
+        """
+        rows = [r for r in cls.instances.values() if r.hero == hero and r.level <= player_level]
+        return max(rows, key=lambda r: r.level, default=None)
