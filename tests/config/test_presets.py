@@ -120,6 +120,25 @@ class TestApplyPreset:
         assert diff['KiboCatch.KiboCatch.ShinyBossAction'] == {'old': 'starlink_only', 'new': 'abort'}
         assert diff['WorldFight.WorldFight.ShinyBossAction'] == {'old': 'starlink_only', 'new': 'abort'}
 
+    def test_shiny_hunter_farms_the_chosen_species(self):
+        cfg = Config('template', task='Dungeon')
+        diff = apply_preset(cfg, 'shiny_hunter')
+        catch = {arg: cfg.cross_get('KiboCatch', 'KiboCatch', arg)
+                 for arg in ('Mode', 'FarmAction', 'TimeLimit', 'FarmCount', 'FarmSpecies')}
+        # catch, never hunt: hunt attacks what it reads as plain
+        assert catch == {'Mode': 'farm', 'FarmAction': 'catch', 'TimeLimit': 60, 'FarmCount': 200,
+                         'FarmSpecies': 'KiboSpecies_500185'}
+        assert 'KiboCatch.KiboCatch.FarmSpecies' not in diff
+
+        assert apply_preset(cfg, 'shiny_hunter', species='KiboSpecies_500537') == {
+            'KiboCatch.KiboCatch.FarmSpecies': {'old': 'KiboSpecies_500185', 'new': 'KiboSpecies_500537'},
+        }
+        # Back to the codex gaps, the species is left for the next night and is no matter of the other presets
+        diff = apply_preset(cfg, 'casual', species='KiboSpecies_500042')
+        assert diff['KiboCatch.KiboCatch.Mode'] == {'old': 'farm', 'new': 'codex'}
+        assert cfg.cross_get('KiboCatch', 'KiboCatch', 'TimeLimit') == 20
+        assert cfg.cross_get('KiboCatch', 'KiboCatch', 'FarmSpecies') == 'KiboSpecies_500537'
+
     def test_switching_from_shiny_hunter_to_casual_disables_heavy_tasks(self):
         cfg = Config('template', task='Dungeon')
         apply_preset(cfg, 'shiny_hunter')

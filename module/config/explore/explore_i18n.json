@@ -981,11 +981,11 @@
     "EggTimeLimit": {
       "zh-CN": {
         "name": "奇波蛋时间上限（分钟）",
-        "help": "每次最多花多久去捡野外的奇波蛋，算在时间上限里。捡走的蛋大约 70 小时后才会再出现。"
+        "help": "每次最多花多久去捡野外的奇波蛋，算在时间上限里。所选地图的蛋一起排，每分钟能捡到最多的路线先走。蛋窝每 3 天的 04:00 换一批。"
       },
       "en-US": {
         "name": "Egg time limit (minutes)",
-        "help": "How long one run may spend on wild kibo eggs, within the time limit. A taken egg comes back after about 70 hours."
+        "help": "How long one run may spend on wild kibo eggs, within the time limit. The eggs of all chosen maps share one order, the routes with the most eggs per minute first. The nests are filled anew every 3 days at 04:00."
       }
     }
   },

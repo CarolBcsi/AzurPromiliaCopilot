@@ -29,7 +29,6 @@ from tasks.shop.keywords import ShopGoods
 # Value classes of goods, the filter tokens of the config
 GACHA = 'gacha'
 STAMINA = 'stamina'
-PERMANENT = 'permanent'
 CLASS_OPTIONS = ('gacha', 'stamina', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution',
                  'gifts', 'buildings', 'books', 'currency', 'home', 'training')
 FILTER_DEFAULT = 'gacha > runes > gear > kibo > materials > exp > cards > eggs'

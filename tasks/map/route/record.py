@@ -30,7 +30,8 @@ from module.config.config_file import ConfigFile
 
 SERVER_TZ = timezone(timedelta(hours=8))
 DAILY_RESET_HOUR = 4
-# Server cycle of the 1501/1502 wild nests. 12/17 before 04:00 was the 12/16 game day.
+# Server cycle of the 1501/1502 wild nests. 12/17 before 04:00 was the 12/16 game day. Seen on CN only, JP is assumed
+# to have the same phase: if not, its nests are visited up to two days after their refill.
 WILD_EGG_CYCLE = 'wild_egg_cycle'
 WILD_EGG_RESET = datetime(2026, 12, 16, DAILY_RESET_HOUR, tzinfo=SERVER_TZ).timestamp()
 WILD_EGG_CYCLE_SECONDS = 3 * 86400
