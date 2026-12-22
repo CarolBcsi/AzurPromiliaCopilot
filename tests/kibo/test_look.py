@@ -16,7 +16,7 @@ class Look(Walker):
 
     def update(self, image, now=None):
         self.camera = image
-        self._camera_seen(image)
+        self._camera_seen(image, self.device.now if now is None else now)
         return SimpleNamespace(camera=image)
 
 
