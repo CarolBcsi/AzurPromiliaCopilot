@@ -402,8 +402,13 @@ class Grow(GrowKibo, PlannerScan, GrowSoul, ActivityUI):
             logger.attr('GearPlan', f'{name}{" (damage)" if row in carries else ""}: '
                                     f'{plan.text() if plan is not None else "none"}, not worn: {missing}')
             for piece in gear:
+                keyword = Gear.find_or_none(piece.gear) if piece.gear else None
+                if keyword is None:
+                    # Not read, gear_goals() has no goal for it
+                    logger.attr('GearGoal', f'{name} slot {piece.slot} not known, stays')
+                    continue
                 steps = [own[piece.slot] for own in goals if own.get(piece.slot, 0) > piece.level]
-                logger.attr('GearGoal', f'{name} {Gear.find(piece.gear).cn} +{piece.level} -> {steps or "stays"}')
+                logger.attr('GearGoal', f'{name} {keyword.cn} +{piece.level} -> {steps or "stays"}')
                 order += [((step, row not in carries, piece.slot not in KEY_CARRY, rows.index(row), piece.slot),
                            (row, piece, own[piece.slot]))
                           for step, own in enumerate(goals) if own.get(piece.slot, 0) > piece.level]
