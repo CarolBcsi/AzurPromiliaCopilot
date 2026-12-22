@@ -16,15 +16,19 @@ from assets.map.bigmap.asset import BIGMAP_RARE_CARD
 from module.base.button import Button
 from module.base.server_day import SERVER_TZ
 from module.config.config import Config
+from module.exception import GameStuckError, RequestHumanTakeover
 from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.kibo import shiny, special_catch
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.marker import RARE_ICON, marker_over_crosshair, rare_markers, special_markers
-from tasks.kibo.rare import CATCH_TRIES, MARK_SIMILARITY, KiboRare, RareRecord, map_mark, rare_order, rare_refresh
+from tasks.kibo.rare import MARK_SIMILARITY, KiboRare, map_mark, rare_order
+from tasks.kibo.rare_record import CATCH_TRIES, RareRecord, rare_refresh
 from tasks.kibo.special import RARE_SPECIES
 from tasks.kibo.special_catch import RareSign, SpecialKiboCatch, bar_share, rare_height, rare_plates
 from tasks.map.bigmap.bigmap import MAP_TAP_AREA
 from tasks.map.keywords import MapMarkerType, Teleport
+from tasks.map.world.world import World
+from tasks.stroll import census
 
 VALLEY, CITY = 100000, 101000
 
@@ -74,7 +78,7 @@ class Search(KiboRare):
         self.went, self.reports, self.ran = [], [], []
         self.here = None
         # Seen on the HUD, a neighbour's icon covers it on the map
-        self.on_hud, self.result = False, 'caught'
+        self.on_hud, self.result, self.error = False, 'caught', None
         self.__dict__['minimap'] = SimpleNamespace(plane=VALLEY, position=None)
 
     def rare_card(self, plane):
@@ -108,8 +112,11 @@ class Search(KiboRare):
             return self.kibo
         return None
 
-    def rare_run(self, position):
+    def rare_run(self, position, counted=False):
+        assert counted
         self.ran.append(position)
+        if self.error is not None:
+            raise self.error
         self.card = self.result != 'caught'
         return self.result
 
@@ -157,11 +164,64 @@ class TestSearch:
             assert task.went == ([6] if tries <= CATCH_TRIES else [])
         assert len(task.ran) == CATCH_TRIES
 
+    def test_errors_are_tries(self):
+        x, _, z = RARE_SPOTS[VALLEY][3][6]
+        task = Search(kibo=(x, z))
+        task.config.override(SpecialKibo_Rare='weaken')
+        task.error = GameStuckError('stuck')
+        for _ in range(CATCH_TRIES):
+            with pytest.raises(GameStuckError):
+                task.rare_visit(VALLEY, limit())
+        assert task.rare_visit(VALLEY, limit()) is False and len(task.ran) == CATCH_TRIES
+
+    def test_wait_stops_once(self):
+        """The player starts APC again: it is not stopped by the same kibo until the next refresh"""
+        x, _, z = RARE_SPOTS[VALLEY][3][6]
+        task = Search(kibo=(x, z))
+        task.config.override(SpecialKibo_Rare='wait')
+        task.error = RequestHumanTakeover('here')
+        with pytest.raises(RequestHumanTakeover):
+            task.rare_visit(VALLEY, limit())
+        assert task.rare_visit(VALLEY, limit()) is False and len(task.ran) == 1
+
+    def test_error_on_the_way(self):
+        """A point whose way ends in an error is given up like one that was not reached"""
+        task = Search()
+        goto = task.world_goto
+
+        def stuck(plane, position, **kwargs):
+            goto(plane, position, **kwargs)
+            if task.went[-1] == 3:
+                raise GameStuckError('stuck')
+            return True
+
+        task.world_goto = stuck
+        for _ in range(2):
+            with pytest.raises(GameStuckError):
+                task.rare_visit(VALLEY, limit())
+        assert task.rare_visit(VALLEY, limit()) is False
+        assert task.went.count(3) == 2 and task.rare_record.row(VALLEY)['state'] == 'none'
+
+    def test_other_tasks_keep_out(self, monkeypatch):
+        """The mark on the census stays for days, also after the catch"""
+        record = RareRecord(None, readonly=True)
+        monkeypatch.setattr(RareRecord, 'for_config', classmethod(lambda cls, config: record))
+        monkeypatch.setattr(census.Census, 'near', lambda *args, **kwargs: ('rare_kibo', 10., 20.))
+        world = World(Config('template'), device=SimpleNamespace(image=None))
+        world.config.override(SpecialKibo_Rare='weaken')
+        world.__dict__['minimap'] = SimpleNamespace(plane=VALLEY, position=(0., 0.))
+        world._special_armed = True
+        assert world.is_rare_kibo()
+        for change in ({'state': 'done'}, {'state': 'found', 'tries': CATCH_TRIES}):
+            record.row(VALLEY).update(change)
+            world._rare_time = 0.
+            assert not world.is_rare_kibo()
+
     def test_gone_whatever_the_throws_said(self):
         x, _, z = RARE_SPOTS[VALLEY][3][6]
         task = Search(kibo=(x, z))
         run = task.rare_run
-        task.rare_run = lambda position: run(position) and setattr(task, 'card', False)
+        task.rare_run = lambda position, **kwargs: run(position, **kwargs) and setattr(task, 'card', False)
         task.result = 'gone'
         task.rare_visit(VALLEY, limit())
         assert task.rare_record.row(VALLEY)['state'] == 'done'
@@ -272,8 +332,10 @@ class Looker(SpecialKiboCatch):
         self._rare = True
         self.near = False
 
-    def loop(self, **kwargs):
-        return iter(range(2))
+    def loop(self, timeout=1, **kwargs):
+        for _ in range(int(timeout * 10)):
+            self.tick()
+            yield
 
     def is_in_main(self):
         return True
@@ -283,8 +345,10 @@ class Looker(SpecialKiboCatch):
 
 
 @pytest.fixture
-def main():
-    return Looker(Config('template'))
+def main(clock):
+    main = Looker(Config('template'))
+    main.tick = lambda: clock.tick(.1)
+    return main
 
 
 class TestGuard:
@@ -293,11 +357,12 @@ class TestGuard:
     @pytest.fixture(autouse=True)
     def seen(self, monkeypatch):
         """Plates (name, icon) and bars on screen, the level above the bars"""
-        seen = SimpleNamespace(plates=[], bars=[], level='Lv.45', markers=[], labels=[])
+        seen = SimpleNamespace(plates=[], bars=[], level='Lv.45', markers=[], labels=[], width=0)
         plate = lambda name, icon: SimpleNamespace(name=name, icon=icon, body=(icon[0], icon[1] + 60))  # noqa: E731
         monkeypatch.setattr(special_catch, 'kibo_plates', lambda image: [plate(*row) for row in seen.plates])
         monkeypatch.setattr(special_catch, 'has_label', lambda image, plate: True)
         monkeypatch.setattr(special_catch, 'plate_name', lambda image, plate: plate.name)
+        monkeypatch.setattr(special_catch, 'rare_name_width', lambda image, plate: seen.width or 8 * len(plate.name))
         monkeypatch.setattr(special_catch, 'enemy_bars', lambda image: [EnemyBar(*bar) for bar in seen.bars])
         monkeypatch.setattr(special_catch, 'read_labels', lambda image: [
             SimpleNamespace(name=name, x=x, y=y) for name, (x, y) in seen.plates + seen.labels])
@@ -329,13 +394,31 @@ class TestGuard:
         ([('星云伊欧', (640, 300)), ('火岩灵', (900, 300))], [], False),
         ([('星云伊欧', (640, 300)), ('', (900, 300))], [], False),
         ([('星云伊欧', (640, 300))], [(600, 200, 80, 4)], False),
-        ([('异色星云伊欧', (640, 300))], [], False),
+        *(([(tag + '星云伊欧', (640, 300))], [], False) for tag in ('异色', '色', '异巴', '光', '彩')),
         ([], [], False)])
     def test_first_hit(self, main, seen, plates, bars, alone):
         seen.plates, seen.bars = plates, bars
         assert main.rare_alone() is alone
         main.near = True
         assert not main.rare_alone()
+
+    def test_tag_unread(self, main, seen):
+        """Only the name was read, but the letters on the screen are two more"""
+        seen.plates, seen.width = [('星云伊欧', (640, 300))], 48
+        assert not main.rare_alone() and main.rare_level() == 0
+
+    def test_plain_on_two_frames(self, main, seen):
+        """Its marker alone tells nothing about a tag"""
+        seen.markers = [SimpleNamespace(point=(640, 300), side='')]
+        assert not main.rare_alone()
+
+    @pytest.mark.parametrize('level, team, beatable', [
+        (45, 80, True), (45, 81, None), (45, 0, None), (0, 80, None), (55, 50, True), (55, 49, False)])
+    def test_levels(self, main, monkeypatch, level, team, beatable):
+        main.rare_level = lambda: level
+        monkeypatch.setattr(main.config.GrowTeamLevel, 'update', lambda: None)
+        main.config.GrowTeamLevel.Value = team
+        assert main.rare_beatable() is beatable
 
     def test_next_hit(self, main, seen):
         main._rare_level, main._rare_share = 45, .9
@@ -355,7 +438,9 @@ class TestGuard:
         assert main.rare_beatable() is None
 
     def test_sign(self):
-        assert not RareSign((0, 0), (0, 0), '星彩星云伊欧').is_plain and not RareSign((0, 0), (0, 0)).is_plain
+        assert RareSign((0, 0), (0, 0), '星云伊欧', width=29).is_plain
+        assert not RareSign((0, 0), (0, 0), '星云伊欧', width=46).is_plain
+        assert not RareSign((0, 0), (0, 0), '星彩星云伊欧', width=46).is_plain and not RareSign((0, 0), (0, 0)).is_plain
 
 
 class TestWeek:
@@ -364,12 +449,70 @@ class TestWeek:
     def test_two_a_week(self, main, monkeypatch):
         record = shiny.ShinyRecord(None, readonly=True)
         monkeypatch.setattr(shiny.ShinyRecord, 'for_config', classmethod(lambda cls, config: record))
-        main.special_name = '星云伊欧'
+        main.__dict__['minimap'] = SimpleNamespace(plane=VALLEY, position=None)
+        main.special_name = 'what the showcase was read as'
         assert main.rare_week_done() is False
         record.add('caught', '珍迹奇波 星云伊欧')
         record.add('caught', '珍迹奇波 绒心布里尼')
         record.add('left', '珍迹奇波 星云伊欧')
         record.add('caught', '珍迹奇波 星云伊欧', now=time.time() - 8 * 86400)
         assert main.rare_week_done() is False
-        record.add('caught', '珍迹奇波 星云伊欧')
+        # Read wrong, or in Japanese: its species counts
+        record.add('caught', '珍迹奇波 星云伊', species=500220)
         assert main.rare_week_done() is True
+
+
+class Hitter(Looker):
+    """A bar that loses its parts one frame after the other"""
+
+    def __init__(self, config, hit, lag=5):
+        super().__init__(config)
+        self.hit, self.lag, self.hp, self.coming, self.taps = hit, lag, 1., [], 0
+        self.lowest = 1.
+
+    def loop(self, **kwargs):
+        for _ in super().loop(**kwargs):
+            if self.coming:
+                self.hp -= self.coming.pop(0)
+            yield
+
+    def field_attack(self, taps=1):
+        self.taps += 1
+        self.coming = [0.] * self.lag + list(self.hit)
+
+    def rare_alone(self):
+        return True
+
+    def is_field_locked_on(self):
+        return True
+
+    def rare_bar(self):
+        return None if self.hp <= 0 else self.hp if self.taps else None
+
+
+class TestWeaken:
+    @pytest.mark.parametrize('hit, lag, taps, left', [
+        # Parts are waited for, as late as they were on 12-22
+        ((.06, .06, .06), 5, 4, .28), ((.15, .15, .15), 5, 1, .55), ((.04,), 12, 17, .32), ((.18,), 5, 4, .28)])
+    def test_measured_to_the_end(self, clock, monkeypatch, hit, lag, taps, left):
+        monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar)
+        main = Hitter(Config('template'), hit, lag)
+        main.tick = lambda: clock.tick(.1)
+        for _ in range(20):
+            if main._rare_hits_over:
+                break
+            main.rare_weaken()
+        assert main._rare_hits_over and (main.taps, main.hp) == (taps, pytest.approx(left))
+
+    def test_a_late_part_belongs_to_its_hit(self, clock, monkeypatch):
+        """12 % at once and 12 % after the look: a hit of 24 %, no second one"""
+        monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar)
+        main = Hitter(Config('template'), (.12, *[0.] * 25, .12))
+        main.tick = lambda: clock.tick(.1)
+        # The look at the rate between two hits takes its time
+        alone = main.rare_alone
+        main.rare_alone = lambda: [None for _ in main.loop(timeout=3)] and alone()
+        for _ in range(5):
+            if not main._rare_hits_over:
+                main.rare_weaken()
+        assert main.taps == 1 and main.hp == pytest.approx(.76)

@@ -14,25 +14,21 @@ A point that was looked at stays empty until the next refresh, the search goes o
 import math
 import os
 import time
-from datetime import timedelta
 from functools import lru_cache
 
 import cv2
 import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.ext import env
-from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.map.bigmap.asset import BIGMAP_RARE_CARD
-from module.base.server_day import RESET_HOUR, server_now
-from module.config.config_file import ConfigFile
 from module.turns import TurnLimit, time_up, turn_delay
 from tasks.kibo.hunt import usable_landings
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
-from tasks.kibo.special import RARE, special_reaction
 from tasks.kibo.marker import RARE_ICON
+from tasks.kibo.special import RARE, special_reaction
 from tasks.kibo.special_catch import RARE_SPOT_METRES, SpecialKiboCatch, rare_height
 from tasks.map.bigmap.bigmap import MAP_TAP_AREA
 from tasks.map.keywords import MapPlane, Teleport
@@ -45,30 +41,10 @@ LOOK_METRES = 90.
 MARK_SCALES = (0.62, 0.66)
 MARK_ROUND = 0.84
 MARK_SIMILARITY = 0.75
-# Tries at a kibo that was found, over the runs of a refresh
-CATCH_TRIES = 3
 # Runs that may fail to reach a point
 POINT_TRIES = 2
 # A notice that comes late: frames without it before it counts as missing
 CARD_SECONDS = 2.5
-
-
-def rare_refresh(days, now=None):
-    """
-    Args:
-        days (tuple[int]): Weekdays of a new kibo, 1 is Monday
-        now (float): Unix time
-
-    Returns:
-        float: Unix time of the last refresh
-    """
-    moment = server_now(now)
-    day = moment.replace(hour=RESET_HOUR, minute=0, second=0, microsecond=0)
-    if day > moment:
-        day -= timedelta(days=1)
-    while day.isoweekday() not in days:
-        day -= timedelta(days=1)
-    return day.timestamp()
 
 
 @lru_cache(maxsize=1)
@@ -136,45 +112,13 @@ def rare_order(points, landings):
     return sorted(out, key=lambda row: (row[1], row[0]))
 
 
-class RareRecord:
-    """
-    config/<config>.kibo_rare.json: {plane: {'refresh', 'state', 'visited', 'failed', 'position', 'tries'}}, of the
-    current refresh.
-
-    state: 'seen' (the notice, not looked for or not found yet), 'found', 'none' (every point looked at), 'done'
-    """
-
-    def __init__(self, file, readonly=False):
-        self.file = file
-        self.readonly = readonly
-        data = file.load() if not readonly and file.exists() else {}
-        self.planes = {int(k): v for k, v in (data.get('planes') or {}).items()}
-
-    @classmethod
-    def for_config(cls, config):
-        return cls(ConfigFile(config, 'kibo_rare'), readonly=bool(getattr(config, 'is_template_config', False)))
-
-    def row(self, plane, now=None):
-        """
-        Returns:
-            dict: The row of the current refresh, an empty one if the saved one is older
-        """
-        refresh = int(rare_refresh(RARE_SPOTS[plane][1], now))
-        row = self.planes.get(plane)
-        if row is None or row.get('refresh') != refresh:
-            row = {'refresh': refresh, 'state': '', 'visited': [], 'failed': [], 'position': None}
-            self.planes[plane] = row
-        return row
-
-    def save(self):
-        if not self.readonly:
-            self.file.save({'planes': {str(k): v for k, v in sorted(self.planes.items())}})
-
-
 class KiboRare(SpecialKiboCatch):
-    @cached_property
-    def rare_record(self):
-        return RareRecord.for_config(self.config)
+    # Its search sees a 异色 / 闪光 / 星彩 kibo on the way as any other task does. rare_run() does not look
+    SPECIAL_WATCH = True
+
+    def is_rare_kibo(self):
+        # The walks of the other tasks go by the census, this one searches itself
+        return False
 
     def rare_card(self, plane):
         """
@@ -285,14 +229,16 @@ class KiboRare(SpecialKiboCatch):
             x, height, z = points[index]
             logger.hr(f'Rare kibo point {index + 1} / {len(points)}', level=2)
             logger.info(f'({x:.0f}, {z:.0f}), {metres:.0f} m from a landing until it is in range')
+            # Taken back below: a walk that ends in an error counts as one that failed
+            row['failed'].append(index)
+            record.save()
             reached = self.world_goto(plane, (x, z), threshold=LOOK_METRES, height=height)
             here = self.minimap.position
             # A walk that gives up close by is near enough to look (12-22: twice, once 11 m from the kibo)
             if not reached and (here is None or math.dist(here, (x, z)) > LOOK_METRES):
                 logger.warning(f'[KiboRare] point {index + 1} not reached')
-                row['failed'].append(index)
-                record.save()
                 continue
+            row['failed'].remove(index)
             at = self.rare_hud(plane, (x, z)) or self.rare_mark(plane, (x, z))
             row['visited'].append(index)
             if at is not None:
@@ -323,7 +269,7 @@ class KiboRare(SpecialKiboCatch):
         """
         record = self.rare_record
         row = record.row(plane)
-        if row['state'] in ('none', 'done'):
+        if row['state'] == 'none' or record.is_over(plane):
             return False
         cn = MapPlane.find(plane).cn
         self.special_name = KiboSpecies.instances[RARE_SPOTS[plane][0]].cn
@@ -340,24 +286,26 @@ class KiboRare(SpecialKiboCatch):
         if not row['state']:
             row['state'] = 'seen'
             record.save()
-            self.special_report('seen', RARE, f'它在{cn}出现了，' + ('正在找它' if search else '没有去找它'))
+            self.special_report('seen', RARE, (
+                f'它在{cn}出现了，' + ('正在找它' if search else '没有去找它'),
+                f'it is somewhere in {cn}, ' + ('looking for it' if search else 'not looking for it')))
         if not search:
             return False
         at = row['position'] if row['state'] == 'found' else self.rare_search(plane, limit)
         if at is None:
             if row['state'] == 'none':
                 seen, points = len(row['visited']), len(RARE_SPOTS[plane][3])
-                self.special_report('left', RARE, f'{cn}的 {points} 个出没地点看过 {seen} 个，没有找到它')
+                self.special_report('left', RARE, (f'{cn}的 {points} 个出没地点看过 {seen} 个，没有找到它',
+                                                   f'looked at {seen} of its {points} places in {cn}, not found'))
                 return False
             return True
+        self.rare_count(plane)
         self.world_goto(plane, at, threshold=15., height=rare_height(plane, at))
-        result = self.rare_run(tuple(at))
+        with self.special_watch_off():
+            result = self.rare_run(tuple(at), counted=True)
         logger.attr('KiboRare', result)
-        row['tries'] = row.get('tries', 0) + 1
-        record.save()
         # Without the notice it is caught or defeated. With it the kibo is still there, whatever the throws said
-        if self.rare_card(plane) is False or row['tries'] >= CATCH_TRIES \
-                or special_reaction(self.config, RARE) != 'weaken':
+        if self.rare_card(plane) is False or special_reaction(self.config, RARE) != 'weaken':
             self.rare_done(row)
         return False
 

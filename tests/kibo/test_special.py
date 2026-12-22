@@ -10,7 +10,6 @@ import pytest
 
 from module.config.config import Config
 from module.exception import RequestHumanTakeover
-from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.kibo import special, special_catch
 from tasks.kibo.marker import SpecialMarker
@@ -35,8 +34,6 @@ class Device:
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     monkeypatch.setattr(special, '_LEFT', [])
-    # The bars of Catcher are given as percent
-    monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar.w / 100)
 
 
 @pytest.fixture
@@ -281,8 +278,8 @@ class Catcher(SpecialKiboCatch):
         if len(self.bars) > 1:
             self.bars.pop(0)
 
-    def rare_bar(self):
-        return EnemyBar(500, 200, self.bars[0], 4) if self.bars[0] else None
+    def rare_settled(self, seconds):
+        return (self.bars[0] or 0) / 100
 
     def special_near(self):
         return self.near.pop(0) if self.near else False
@@ -437,9 +434,13 @@ class TestRare:
         main, result = self.run(config, ['low_rate', 'missed', 'missed', 'caught'], bars=bars)
         assert main.log == ['throw60', *['hit1'] * hits, 'throw0', 'throw0', 'throw0'] and result == 'caught'
 
-    def test_low_bar_ends_the_hitting(self, config):
-        main, _ = self.run(config, ['low_rate'] * 2 + ['caught'], bars=(100, 82, 64, 48, 34, 20, 10))
-        assert self.hits(main) == 4 and main.log[-1] == 'throw0'
+    @pytest.mark.parametrize('bars, hits', [
+        ((100, 90, 80, 70, 60, 50, 40, 34, 20), 7),
+        # A hit twice as strong as the last ones would be too much
+        ((100, 81, 62, 42.5, 22), 3)])
+    def test_low_bar_ends_the_hitting(self, config, bars, hits):
+        main, _ = self.run(config, ['low_rate'] * ((hits + 1) // 2) + ['caught'], bars=bars)
+        assert self.hits(main) == hits and main.log[-1] == 'throw0'
 
     def test_bar_gone_ends_the_hitting(self, config):
         main, _ = self.run(config, ['low_rate', 'caught'], bars=(100, 90, None))
@@ -462,6 +463,15 @@ class TestRare:
         main, result = self.run(config, ['low_rate', 'caught'], near=[False, True], alone=False, name='异色小浮蝶')
         assert result == 'caught' and not self.hits(main)
         assert main.reports[-1] == ('caught', OFF_COLOR) and not main._rare
+
+    def test_a_try_is_counted_first(self, config):
+        main, _ = self.run(config, [], rare_week_done=lambda: True)
+        assert main.rare_record.row(100000)['tries'] == 1
+        config.SpecialKibo.Rare = 'wait'
+        main = Catcher(config, '星云伊欧')
+        with pytest.raises(RequestHumanTakeover):
+            main.rare_run((0., 0.))
+        assert main.rare_record.row(100000)['state'] == 'done'
 
     def test_week_done(self, config):
         main, result = self.run(config, [], rare_week_done=lambda: True)
@@ -509,9 +519,9 @@ class TestAfterFight:
 
 
 def test_where():
-    assert special.special_where(44, 44.) == '东北方向 44 米'
-    assert special.special_where(36, 359., high=True) == '北方向 36 米，在高处'
-    assert special.special_where(0, 180.) == '南方向'
+    assert special.special_where(44, 44.) == ('东北方向 44 米', '44 m to the north-east')
+    assert special.special_where(36, 359., high=True) == ('北方向 36 米，在高处', '36 m to the north, high up')
+    assert special.special_where(0, 180.) == ('南方向', 'to the south')
 
 
 def test_position():

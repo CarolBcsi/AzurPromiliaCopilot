@@ -94,6 +94,7 @@ class SpecialSight:
 
 
 COMPASS = ('北', '东北', '东', '东南', '南', '西南', '西', '西北')
+COMPASS_EN = ('north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west')
 
 
 def special_where(metres, bearing, high=False):
@@ -104,12 +105,13 @@ def special_where(metres, bearing, high=False):
         high (bool): If it is above the picture
 
     Returns:
-        str: For the player, 「东北方向 44 米，在高处」
+        tuple[str, str]: For the player, 「东北方向 44 米，在高处」 and '44 m to the north-east, high up'
     """
-    text = f'{COMPASS[round(bearing / 45) % 8]}方向'
+    side = round(bearing / 45) % 8
+    zh, en = f'{COMPASS[side]}方向', f'to the {COMPASS_EN[side]}'
     if metres:
-        text += f' {metres:.0f} 米'
-    return text + ('，在高处' if high else '')
+        zh, en = f'{zh} {metres:.0f} 米', f'{metres:.0f} m {en}'
+    return (f'{zh}，在高处', f'{en}, high up') if high else (zh, en)
 
 
 def special_kind(name, marker=True):
@@ -372,7 +374,11 @@ class SpecialWatch:
         if special_reaction(self.config, RARE) == 'notify' or not plane or here is None:
             return False
         from module.config.config_file import ConfigFile
+        from tasks.kibo.rare_record import RareRecord
         from tasks.stroll.census import Census
+        # Its mark on the census stays for two days, also of one that was caught or tried often enough
+        if RareRecord.for_config(self.config).is_over(plane):
+            return False
         row = Census(ConfigFile(self.config, 'census')).near(plane, here, ('rare_kibo',), RARE_METRES,
                                                              since=now - RARE_AGE)
         if row is None or is_special_left(plane, row[1:3], now=now):

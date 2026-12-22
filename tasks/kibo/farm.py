@@ -796,6 +796,7 @@ class FarmState:
     resync: spot key -> if it waits for a respawn (seen only after a teleport), not for a kibo still there
     cleared: spot key -> when the farm caught a kibo there last (a camp respawns `reborn_seconds` after it is empty)
     absent: boss spot key -> visits in a row that found no boss
+    missed: spot key -> visits in a row that caught none of the kibo there (KiboCollect)
     caught_today: kibo the farm mode caught today, for FarmCount
     learned: spot key -> [visits, visits that found a kibo], kept over the days, for the order of the spots
     synced: time.time() of the last teleport in this run (not kept: other tasks move the character in between)
@@ -810,6 +811,7 @@ class FarmState:
         self.cleared = {k: float(v) for k, v in (data.get('cleared') or {}).items() if float(v) > now - 86400}
         self.resync = {k: bool(v) for k, v in (data.get('resync') or {}).items()}
         self.absent = {k: int(v) for k, v in (data.get('absent') or {}).items()}
+        self.missed = {k: int(v) for k, v in (data.get('missed') or {}).items()}
         self.caught_today = int(data.get('caught_today') or 0)
         # Learned over the days: spot key -> [visits that could find a kibo, visits that found one]
         self.learned = {k: [int(v[0]), int(v[1])] for k, v in (data.get('learned') or {}).items()}
@@ -818,7 +820,7 @@ class FarmState:
         if self.date != server_day(now):
             # The 04:00 reset respawns everything
             self.date = server_day(now)
-            self.ready, self.cleared, self.resync, self.absent = {}, {}, {}, {}
+            self.ready, self.cleared, self.resync, self.absent, self.missed = {}, {}, {}, {}, {}
             self.caught_today = 0
 
     def learn(self, spot, found):
@@ -901,6 +903,7 @@ class FarmState:
             'resync': self.resync,
             'cleared': {k: round(v, 1) for k, v in self.cleared.items()},
             'absent': self.absent,
+            'missed': self.missed,
             'caught_today': self.caught_today,
             'learned': self.learned,
         })

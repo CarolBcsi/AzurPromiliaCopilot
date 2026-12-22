@@ -56,6 +56,9 @@ STOP_CATCHES = 6
 # Seconds before a stop is looked at again: found empty, and a kibo that got away from the throws
 EMPTY_RETRY = 2700
 MISSED_RETRY = 300
+# Visits in a row without a catch of the kibo there: the second one waits as long as an empty stop, after the last one
+# the stop is left for the day. Each visit costs up to five cards
+MISSED_VISITS = 3
 
 
 @dataclass
@@ -323,7 +326,8 @@ class KiboCollectMixin:
                 logger.info('Kibo collect: time is up')
                 break
             plane, here = self.minimap.plane, self.minimap.position
-            ready = [s for s in stops if state.ready.get(s.key, 0.) <= now]
+            ready = [s for s in stops if state.ready.get(s.key, 0.) <= now
+                     and state.missed.get(s.key, 0) < MISSED_VISITS]
             served = [s for s in ready if first & set(s.wants)]
             group = first if served else set()
             ready = served or ready
@@ -353,7 +357,10 @@ class KiboCollectMixin:
             unreached = 0
             result = self.collect_visit(stop, card=card, reserve=reserve, goal=goal)
             state.learn(stop, result != 'none')
-            state.ready[stop.key] = time.time() + (MISSED_RETRY if result == 'missed' else EMPTY_RETRY)
+            missed = state.missed[stop.key] = state.missed.get(stop.key, 0) + 1 if result == 'missed' else 0
+            state.ready[stop.key] = time.time() + (MISSED_RETRY if missed == 1 else EMPTY_RETRY)
+            if missed >= MISSED_VISITS:
+                logger.info(f'[KiboCollect] {missed} visits without a catch, no more today')
             state.save()
             before = first
             first, more = self.kibo_collect_wanted(species, goal)

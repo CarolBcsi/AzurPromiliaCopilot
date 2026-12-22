@@ -1,10 +1,13 @@
+import time
 from types import SimpleNamespace
 
 import pytest
 
 from module.config.config_file import ConfigFile
 from tasks.kibo.catch_record import KiboCatchRecord
-from tasks.kibo.collect import CollectStop, collect_blockers, collect_stops, collect_travel, collect_value
+from tasks.kibo.collect import (
+    EMPTY_RETRY, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops, collect_travel,
+    collect_value)
 from tasks.kibo.farm import FarmState
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
@@ -123,3 +126,17 @@ class TestRun:
             run._catch_record.set(s, 5)
         assert run.kibo_collect({SMALL, HEAVY}) == 0
         assert run.visited == []
+
+    def test_missed_again_and_again(self, tmp_path, stops):
+        """A kibo no card catches: a few visits a day, not one every five minutes until the cards are gone"""
+        run = _Run(tmp_path, {})
+        state, waits = FarmState(), []
+        run.kibo_collect_state = lambda: state
+        run.collect_visit = lambda stop, **kwargs: 'missed'
+        stops.pop()
+        for _ in range(MISSED_VISITS + 2):
+            before = time.time()
+            run.kibo_collect({SMALL})
+            waits.append(round(state.ready.pop('near', before) - before))
+        assert run.visited == ['near'] * MISSED_VISITS
+        assert waits == [MISSED_RETRY, EMPTY_RETRY, EMPTY_RETRY, 0, 0]
