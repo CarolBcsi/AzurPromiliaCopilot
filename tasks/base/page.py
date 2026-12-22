@@ -131,6 +131,14 @@ page_mail.link(MENU_CLOSE, destination=page_menu)
 page_event = Page(EVENT_CHECK)
 page_menu.link(MENU_GOTO_EVENT, destination=page_event)
 page_event.link(MENU_CLOSE, destination=page_menu)
+# 祖灵战歌, the stages of an event and 指引之路, their rewards. Its tab is chosen by the task (tasks/event/stage.py)
+from assets.event.stage.asset import EVENT_ROAD_CHECK, EVENT_STAGE_CHECK  # noqa: E402
+
+page_event_stage = Page(EVENT_STAGE_CHECK)
+page_event_stage.link(MENU_CLOSE, destination=page_event)
+page_event_road = Page(EVENT_ROAD_CHECK)
+page_event_stage.link(EVENT_STAGE_CHECK, destination=page_event_road)
+page_event_road.link(MENU_BACK, destination=page_event_stage)
 
 """
 Commissions (combat), owned by tasks/combat, tasks/dungeon, tasks/weekly, tasks/crisis.
