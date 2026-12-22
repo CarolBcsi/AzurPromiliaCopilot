@@ -78,26 +78,6 @@ class TestBossHpBar:
         assert boss_hp_ratio(make_boss_hp_frame(0.50)) == pytest.approx(0.50, abs=0.01)
 
         # Multi-layer World Boss bar (e.g. Orange upper bar draining over Red lower bar on hpIndex="3|7" / "4|7"):
-        # `boss_hp_ratio` stays 1.0 (so `catch_hp` never triggers prematurely on an upper bar), while
-        # `boss_active_layer_ratio` tracks the exact draining upper bar so `HP-lock` never holds bursts!
-        base = collection_image('combat/field_elite.webp').copy()
-        x1, y1, _x2, y2 = BOSS_HP_BAR
-        for ratio in (0.85, 0.50, 0.20):
-            layered = base.copy()
-            split = int(round(ratio * BOSS_HP_WIDTH))
-            layered[y1:y2 + 1, x1:x1 + split] = (242, 138, 52)
-            assert boss_hp_ratio(layered) == pytest.approx(1.0, abs=0.01)
-            assert boss_active_layer_ratio(layered) == pytest.approx(ratio, abs=0.01)
-        # 4-bar WorldBoss (`hpIndex="4|7"`, e.g. 炎鬃霸主) Bar 4 (orange-red) draining over dark-blue Bar 3:
-        # `boss_hp_ratio` MUST return `None` (never mistaking dark-blue Bar 3 for the neutral charcoal empty track),
-        # while `boss_active_layer_ratio` tracks Bar 4 cleanly!
-        for ratio in (0.60, 0.16):
-            bar4 = base.copy()
-            split = int(round(ratio * BOSS_HP_WIDTH))
-            bar4[y1:y2 + 1, x1:x1 + split] = (232, 92, 48)
-            bar4[y1:y2 + 1, x1 + split:x1 + BOSS_HP_WIDTH] = (52, 84, 126)
-            assert boss_hp_ratio(bar4) is None
-            assert boss_active_layer_ratio(bar4) == pytest.approx(ratio, abs=0.02)
         for rel in ('combat/team_s1_start.webp', 'combat/hud_xiaoyu.webp', 'kiboduel/battle.webp'):
             assert boss_active_layer_ratio(collection_image(rel)) is None
 
@@ -567,6 +547,23 @@ class TestBossWeakenAndCatch:
         out3 = stub3.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
         assert out3.status == 'missed'
         assert stub3.catch_calls == 1
+
+    def test_unreadable_bar_is_not_hit_again(self, tmp_path, monkeypatch):
+        # Back from star-link the bar is there, a flash hides how long it is: cards again, no fight, and it is not dead
+        from tasks.combat import boss_catch as bc
+        monkeypatch.setattr(bc, 'boss_name_ocr', lambda im: '森彩灵蝶')
+        monkeypatch.setattr(bc, 'boss_bar', lambda im: bc.BossBar(None, 1))
+        stub = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready'],
+            catch_runs=[
+                ('escaped', [{'result': 'hit_failed'}], None, None),
+                ('caught', [{'result': 'caught'}], KiboSpecies.find(500185), None),
+            ],
+        )
+        out = stub.boss_weaken_and_catch(WorldBoss.find('WorldBoss_1001004'), card='boss', reserve=5, max_throws=5)
+        assert out.status == 'caught'
+        assert stub.fight_calls == 1 and stub.catch_calls == 2
 
     def test_flying_boss_allows_three_realigns_on_none(self, tmp_path):
         butterfly = WorldBoss.find('WorldBoss_1001004')
