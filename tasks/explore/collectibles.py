@@ -35,6 +35,7 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from module.base.button import ClickButton
 from module.base.words import has_any_word, has_word, row_word
+from module.exception import SCHEDULER_ERRORS
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
 from tasks.combat.boss_catch import BossCatchMixin, boss_hp_ratio, is_boss_catchable
@@ -5914,6 +5915,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                 record.save()
                                 panel_store = ExplorePanelStore.for_config(self.config)
                             claim_explore_rewards(self, plane)
+                        except SCHEDULER_ERRORS:
+                            raise
                         except Exception as e:
                             logger.warning(f'WorldCollectibles: pre-route Explore panel sync skipped: {e}')
                         if not self.bigmap_plane_set(plane):
@@ -5981,10 +5984,14 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                     region_mode=region_mode,
                                     regions=regions,
                                 )
+                    except SCHEDULER_ERRORS:
+                        raise
                     except Exception as e:
                         logger.warning(f'WorldCollectibles: official Explore panel reconciliation skipped: {e}')
                     try:
                         claim_explore_rewards(self, plane)
+                    except SCHEDULER_ERRORS:
+                        raise
                     except Exception as e:
                         logger.warning(f'WorldCollectibles: regional explore reward claim skipped: {e}')
                 logger.attr('ExploreProgress', self.explore_progress_summary(plane, record))
