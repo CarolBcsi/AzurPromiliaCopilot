@@ -213,7 +213,8 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
 
     def dungeon_tier_cap(self, dungeon):
         """
-        A difficulty the player chose (Dungeon.Difficulty) is tried again every day, 'highest' waits for a stronger team.
+        A difficulty the player chose (Dungeon.Difficulty) is tried again every day, 'highest' waits for a
+        stronger team.
 
         Args:
             dungeon (DailyDungeon):
@@ -229,13 +230,11 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
 
     def dungeon_tier_result(self, dungeon, difficulty):
         """
-        Remember how the last combat() of a stage ended
+        Remember how the last combat() of a stage ended. A difficulty is open once the one below was cleared.
         """
         key = f'dungeon:{dungeon.id}'
-        if self.combat_result == 'won':
-            self.dungeon_tiers.won(key, difficulty)
-        elif self.combat_result in ('lost', 'stalled'):
-            self.dungeon_tiers.lost(key, difficulty, self.combat_result)
+        self.dungeon_tiers.mark(key, difficulty - 1)
+        self.dungeon_tiers.result(key, difficulty, self)
 
     def dungeon_difficulty_top(self, dungeon, difficulty):
         """
@@ -386,7 +385,8 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         Returns:
             bool: If 游记 is at its last level: its weekly tasks give nothing but its experience
         """
-        if self.config.BattlePassLevel.Value < BATTLE_PASS_LEVEL_MAX:
+        # Without the BattlePass task the level is not read again, it may be of a season that ended
+        if not self.config.is_task_enabled('BattlePass') or self.config.BattlePassLevel.Value < BATTLE_PASS_LEVEL_MAX:
             return False
         logger.info(f'游记 is at level {BATTLE_PASS_LEVEL_MAX}, no runs for its weekly tasks')
         return True
@@ -437,11 +437,14 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         cost = max(stage.stage(d).stamina for d in stage.difficulties)
         self.potion_run(need=cost + reserve)
         wanted, claimed = stage, 0
-        while 1:
+        while self.dungeon_tiers.fights_left('dungeon'):
             prepared = self.dungeon_prepare(wanted, reserve)
             if prepared is None:
                 break
             stage, difficulty, cost = prepared
+            if stage.tab != wanted.tab:
+                # The fallback stage of another tab does not count for this weekly task
+                break
             # Weekly battle pass tasks (BattlePassTask_1001203/1001204, condition 15010 DungeonMaterialDifNum):
             # keep multiplier=1 until live-verified whether multi-claim counts as N clears
             self.combat_chest_multiplier = 1
@@ -596,6 +599,8 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         # A lost fight spends nothing, the next try needs no look into the bag
         potion = True
         while 1:
+            if not self.dungeon_tiers.fights_left('dungeon'):
+                return 'lost'
             if potion:
                 self.potion_run(need=cost + reserve)
             left = self.dungeon_runs_left()

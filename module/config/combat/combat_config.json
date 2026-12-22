@@ -462,10 +462,10 @@
         "value": "auto",
         "option": ["auto", "fixed"]
       },
-      "Runs": {
+      "DailyRuns": {
         "task": "Crisis",
         "group": "Crisis",
-        "arg": "Runs",
+        "arg": "DailyRuns",
         "dt": "input-int",
         "value": 1,
         "ge": 0,

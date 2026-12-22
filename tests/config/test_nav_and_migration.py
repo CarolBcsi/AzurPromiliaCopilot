@@ -172,9 +172,9 @@ def test_fruit_tree_clear_crop_switch_migrates_to_the_choice(old, expected):
 
 
 @pytest.mark.parametrize('old, expected', [
-    ({'Runs': 2}, ('fixed', 'auto')),
-    ({'Runs': 2, 'KeyUse': 'auto'}, ('auto', 'auto')),
-    ({'Stage': 'CrisisStage_10201'}, ('auto', 'CrisisStage_10201')),
+    ({'Runs': 2}, ('fixed', 'auto', 2)),
+    ({'DailyRuns': 2}, ('auto', 'auto', 2)),
+    ({'Stage': 'CrisisStage_10201'}, ('auto', 'CrisisStage_10201', 1)),
 ])
 def test_crisis_runs_the_player_set_stay(old, expected):
     cfg_name = f'ut_crisis_mig_{uuid.uuid4().hex[:10]}'
@@ -185,8 +185,13 @@ def test_crisis_runs_the_player_set_stay(old, expected):
             ConfigRow(task='Crisis', group='Crisis', value=msgspec.msgpack.encode(old)),
         ])
         cfg = Config(cfg_name, task='Crisis')
-        assert (cfg.Crisis.KeyUse, cfg.Crisis.Stage) == expected
-        assert cfg.Crisis.Runs == old.get('Runs', 1)
+        assert (cfg.Crisis.KeyUse, cfg.Crisis.Stage, cfg.Crisis.DailyRuns) == expected
+        # Carried over once: auto chosen later stays at the next start
+        cfg.Crisis.KeyUse = 'auto'
+        Config._redirected.discard(cfg_name)
+        SQLITE_POOL.release_all()
+        cfg = Config(cfg_name, task='Crisis')
+        assert (cfg.Crisis.KeyUse, cfg.Crisis.DailyRuns) == ('auto', expected[2])
     finally:
         Config._redirected.discard(cfg_name)
         SQLITE_POOL.release_all()

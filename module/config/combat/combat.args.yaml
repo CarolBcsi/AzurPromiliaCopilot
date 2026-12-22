@@ -199,7 +199,8 @@ Crisis:
     KeyUse:
       value: auto
       option: [ auto, fixed ]
-    Runs:
+    # Was Runs before 2026-12-22, see module/config/redirect.py
+    DailyRuns:
       value: 1
       range: 0~10
 

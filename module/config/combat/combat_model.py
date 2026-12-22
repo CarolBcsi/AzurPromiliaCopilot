@@ -150,7 +150,7 @@ LITERAL_Crisis_KeyUse = t.Literal['auto', 'fixed']
 class Crisis(a.GroupBase):
     Stage: LITERAL_Crisis_Stage = 'auto'
     KeyUse: LITERAL_Crisis_KeyUse = 'auto'
-    Runs: e.Annotated[int, m.Meta(ge=0, le=10)] = 1
+    DailyRuns: e.Annotated[int, m.Meta(ge=0, le=10)] = 1
 
 
 class CrisisRunsToday(a.DashboardAmount):

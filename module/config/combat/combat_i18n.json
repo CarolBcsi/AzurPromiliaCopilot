@@ -169,11 +169,11 @@
     "FallbackLosses": {
       "zh-CN": {
         "name": "降低难度前的失败次数",
-        "help": "关闭“失败后降低难度”时，失败一次就等到明天"
+        "help": "赢过的难度至少连输两次才会降；关闭“失败后降低难度”时，失败一次就等到明天"
       },
       "en-US": {
         "name": "Losses Before Lowering",
-        "help": "With the option above off, one lost fight waits for tomorrow"
+        "help": "A difficulty won before takes at least two losses in a row; with the option above off, one lost fight waits for tomorrow"
       }
     },
     "FallbackStage": {
@@ -693,7 +693,7 @@
     "Difficulty": {
       "zh-CN": {
         "name": "难度",
-        "help": "已解锁的最高难度：输了就改打低一级，并记住这个难度，等队伍变强（或过 14 天）再试；能解锁更高难度时会先通关一次再领取。指定难度时，输了只在当天改用低一级",
+        "help": "已解锁的最高难度：没赢过的难度输一次、赢过的连输两次就改打低一级，并记住这个难度，等队伍变强（或过 14 天）再试；能解锁更高难度时会先通关一次再领取。指定难度时，输了只在当天改用低一级",
         "option_i18n": {
           "highest": "已解锁的最高难度",
           "I": "I",
@@ -706,7 +706,7 @@
       },
       "en-US": {
         "name": "Difficulty",
-        "help": "Highest unlocked: a lost fight goes one lower and that difficulty waits until the team is stronger (or 14 days); a win may first be used to open the next difficulty. With a difficulty you choose, a loss lowers it for the day only",
+        "help": "Highest unlocked: one loss (two in a row where the team won before) goes one lower and that difficulty waits until the team is stronger (or 14 days); a win may first be used to open the next difficulty. With a difficulty you choose, a loss lowers it for the day only",
         "option_i18n": {
           "highest": "Highest unlocked",
           "I": "I",
@@ -855,7 +855,7 @@
     "KeyUse": {
       "zh-CN": {
         "name": "晶钥石用法",
-        "help": "每周一补充的晶钥石到上限就会浪费。自动：每周用完，每天至少留一把给日常任务；固定次数：按下面的次数",
+        "help": "自动：把手上的晶钥石在本周内全部用完（每天至少留一把给日常任务），不会攒着；想攒晶钥石请选“固定次数”，每天只打下面的次数",
         "option_i18n": {
           "auto": "自动（每周用完）",
           "fixed": "固定次数"
@@ -863,14 +863,14 @@
       },
       "en-US": {
         "name": "Use of the Keys",
-        "help": "Keys over the cap are lost on Monday. Auto: all of them within the week, one kept for each day; fixed: the runs below",
+        "help": "Auto spends every key you hold within the week (at least one is kept for each day) and saves none; to save keys choose fixed runs, only the runs below are done each day",
         "option_i18n": {
           "auto": "Auto (all within the week)",
           "fixed": "Fixed runs"
         }
       }
     },
-    "Runs": {
+    "DailyRuns": {
       "zh-CN": {
         "name": "每天次数",
         "help": "晶钥石用法为“固定次数”时生效，0 为把钥石用完"

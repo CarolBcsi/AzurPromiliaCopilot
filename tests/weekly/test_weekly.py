@@ -201,7 +201,8 @@ class TestRun:
     def test_every_one_lost(self, stub):
         main = stub(unlocked=2, lose=1)
         main.run()
-        assert main.runs == [(2, False), (1, False)]
+        # I was cleared to open II: it gets a second try
+        assert main.runs == [(2, False), (1, False), (1, False)]
         assert main.remain == 3
         assert main.delays == [{'server_update': '04:00'}]
 

@@ -12,8 +12,7 @@ from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import page_crisis
 from tasks.combat.combat import Combat
 from tasks.combat.tiers import TierMemory, game_day
-from tasks.crisis.keywords import CrisisDifficulty, CrisisStage
-from tasks.planner.model import plan_load
+from tasks.crisis.keywords import CrisisStage
 
 # The tier column at the left, it scrolls
 OCR_CRISIS_TIER = (20, 85, 100, 560)
@@ -251,6 +250,7 @@ class Crisis(Combat):
             out: page_crisis
         """
         self.crisis_stage = stage
+        self.combat_defeated = False
         logger.attr('CrisisStage', f'{stage.name} {stage.cn.strip()}')
         if not self.crisis_stage_set(stage):
             return False
@@ -259,24 +259,44 @@ class Crisis(Combat):
             self.config.CrisisRunsToday.add(self.combat_claimed)
         if done:
             self.combat_call_quests()
-        if self.combat_result == 'won':
-            tiers.won(key, stage.difficulty)
+        tiers.result(key, stage.difficulty, self)
         if self.combat_defeated:
             logger.warning(f'Lost the fight of {stage.cn}')
-            tiers.lost(key, stage.difficulty, self.combat_result)
         self.ui_ensure(page_crisis)
         return bool(self.combat_claimed) and not self.combat_defeated
 
     def crisis_top(self):
         """
         Returns:
-            int: The highest tier 星识等级 opens by the growth plan, VI without a plan: a locked one is not found on the
-                column and the next lower one is taken
+            int: The highest unlocked tier, 0 if none is read. The column shows a lock in place of the numeral of a
+                locked tier, so it is never clicked.
+
+        Pages:
+            in: page_crisis
+            out: page_crisis, the column at its end
         """
-        plan = plan_load(self.config)
-        level = plan.player_level if plan is not None else 0
-        opened = [d.difficulty for d in CrisisDifficulty.all() if not level or d.unlock_level <= level]
-        return max(opened, default=1)
+        top = 0
+        still = 0
+        settle = Timer(1, count=2)
+        for _ in self.loop(timeout=20):
+            tiers = [ROMAN.index(tier) for tier in self.crisis_tiers()]
+            selected = self.crisis_tier_selected()
+            if selected:
+                tiers.append(ROMAN.index(selected))
+            if not settle.started():
+                settle.start()
+            if max(tiers, default=0) > top:
+                top = max(tiers)
+                still = 0
+            if top == len(ROMAN) - 1 or still >= 2:
+                break
+            if settle.reached():
+                # Two drags without a higher one: the end of the column, or locks from here
+                self.device.drag((60, 420), (60, 200), name='CRISIS_TIER_SWIPE')
+                still += 1
+                settle.reset()
+        logger.attr('CrisisTop', ROMAN[top] or None)
+        return top
 
     def crisis_auto(self):
         """
@@ -286,9 +306,16 @@ class Crisis(Combat):
         Pages:
             in: page_crisis
             out: page_crisis
+
+        Returns:
+            bool: False if the keys or the tiers could not be read, look again
         """
         tiers = TierMemory(self.config)
         top = self.crisis_top()
+        if not top:
+            logger.warning('危机讨伐: no unlocked tier read, nothing is fought')
+            return False
+        # A counter that is not read is unknown, not 0
         surprise = self.ticket_get(currency=412) or 0
         if surprise:
             for tier in range(top, 0, -1):
@@ -298,21 +325,23 @@ class Crisis(Combat):
                     continue
                 for stage in [stage for stage in self.crisis_rows(tier) if stage.kind == 'surprise']:
                     cap = tiers.cap('crisis_surprise')
-                    if cap is not None and tier > cap:
+                    if cap is not None and tier > cap or not tiers.fights_left('crisis_surprise'):
                         continue
                     self.crisis_fight(stage, tiers, 'crisis_surprise', limit=1)
                     surprise = self.ticket_get(currency=412) or 0
                     if not surprise or not self.crisis_tier_set(ROMAN[tier]):
                         break
 
-        keys = self.ticket_get(currency=411) or 0
+        keys = self.ticket_get(currency=411)
+        if keys is None:
+            return False
         fixed = self.config.Crisis.KeyUse == 'fixed'
         if fixed:
-            left = self.config.Crisis.Runs - self.config.CrisisRunsToday.Value if self.config.Crisis.Runs else keys
+            left = self.config.Crisis.DailyRuns - self.config.CrisisRunsToday.Value if self.config.Crisis.DailyRuns else keys
         else:
             left = self.crisis_runs_auto(keys)
         tier = top
-        while left > 0:
+        while left > 0 and tiers.fights_left('crisis'):
             cap = tiers.cap('crisis')
             if cap is not None:
                 tier = min(tier, cap)
@@ -328,6 +357,8 @@ class Crisis(Combat):
                 tier -= 1
                 continue
             cleared = [stage for stage, done in rows.items() if done]
+            if cleared:
+                tiers.mark('crisis', tier)
             new = [stage for stage, done in rows.items() if not done and tiers.cap(f'crisis:{stage.name}') is None]
             stage = (new or cleared or list(rows))[0]
             before = self.config.CrisisRunsToday.Value
@@ -338,6 +369,7 @@ class Crisis(Combat):
             if not won and not self.combat_defeated:
                 # No key, or a chest not reached: not again and again
                 break
+        return True
 
     @alasio_task('Crisis')
     def run(self):
@@ -349,15 +381,17 @@ class Crisis(Combat):
         else:
             self.crisis_stage = CrisisStage.find(self.config.Crisis.Stage)
         logger.attr('CrisisStage', 'auto' if auto else self.crisis_stage.name)
-        if not auto and self.config.Crisis.KeyUse == 'fixed' and self.config.Crisis.Runs:
-            if self.config.Crisis.Runs - self.config.CrisisRunsToday.Value <= 0:
+        if not auto and self.config.Crisis.KeyUse == 'fixed' and self.config.Crisis.DailyRuns:
+            if self.config.Crisis.DailyRuns - self.config.CrisisRunsToday.Value <= 0:
                 logger.info('Reached the runs of today')
                 self.config.task_delay(server_update=True)
                 return
         self.combat_leftover()
         self.ui_ensure(page_crisis)
         if auto:
-            self.crisis_auto()
+            if not self.crisis_auto():
+                self.config.task_delay(minute=60, server_update=True)
+                return
             if self.config.CrisisKeySurprise.Value > 0:
                 # A surprise stage opens while playing and stays for 8 hours: another look today
                 self.config.task_delay(minute=SURPRISE_LOOK, server_update=True)
@@ -366,9 +400,13 @@ class Crisis(Combat):
             return
 
         if self.config.Crisis.KeyUse == 'fixed':
-            limit = max(self.config.Crisis.Runs - self.config.CrisisRunsToday.Value, 0)
+            limit = max(self.config.Crisis.DailyRuns - self.config.CrisisRunsToday.Value, 0)
         else:
-            limit = self.crisis_runs_auto(self.ticket_get(currency=411) or 0)
+            keys = self.ticket_get(currency=411)
+            if keys is None:
+                self.config.task_delay(minute=60, server_update=True)
+                return
+            limit = self.crisis_runs_auto(keys)
             if self.crisis_currency == 411 and not limit:
                 self.config.task_delay(server_update=True)
                 return

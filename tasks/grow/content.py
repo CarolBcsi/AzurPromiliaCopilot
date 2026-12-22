@@ -89,7 +89,8 @@ def content_level(config, player_level):
         # the bosses share their levels
         boss = find(WeeklyBoss, 'WeeklyBoss_1' if boss == 'auto' else boss)
         if boss is not None:
-            add(boss.cn, stage_of(boss.stages, config.cross_get('Weekly', 'Weekly', 'Difficulty', 'highest'), player_level))
+            difficulty = config.cross_get('Weekly', 'Weekly', 'Difficulty', 'highest')
+            add(boss.cn, stage_of(boss.stages, difficulty, player_level))
     if config.cross_get('Crisis', 'Scheduler', 'Enable', False):
         crisis = config.cross_get('Crisis', 'Crisis', 'Stage', '')
         if crisis == 'auto':

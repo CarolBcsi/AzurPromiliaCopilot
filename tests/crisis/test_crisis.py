@@ -8,7 +8,6 @@ from tasks.combat import tiers
 from tasks.base.page import page_crisis
 from tasks.crisis.crisis import ROMAN, Crisis
 from tasks.crisis.keywords import CrisisStage
-from tasks.planner.model import Plan
 from tests.sim import SimDevice
 
 
@@ -35,6 +34,25 @@ def test_normalize_tier():
     for text, tier in (('VI', 'VI'), ('Ⅵ', 'VI'), ('V', 'V'), ('Ⅳ', 'IV'), ('1', 'I'), ('l', 'I'), ('Ⅱ', 'II'),
                        ('1I', 'II'), ('L V.70', ''), ('', '')):
         assert normalize_tier(text) == tier, text
+
+
+class Column(SimDevice):
+    """The tier column of the frame, a drag moves nothing: two tiers are open, the others show a lock"""
+
+    def render(self):
+        return self.frame
+
+
+def test_top(clock):
+    import os
+
+    from alasio.base.image.imfile import image_load
+    Column.frame = image_load(os.path.join(os.path.dirname(__file__), '../../collection/crisis/catalog_tier3.webp'))
+    device = Column(clock)
+    assert Crisis(Config('template'), device=device).crisis_top() == 3
+    assert len(device.drags) == 2
+    # No click on a lock
+    assert device.clicks == []
 
 
 def test_rows(clock):
@@ -77,6 +95,9 @@ class StubCrisis(Crisis):
             self.config.CrisisKeySurprise.set(self.keys[412])
         return self.keys[currency]
 
+    def crisis_top(self):
+        return self.unlocked
+
     def crisis_tier_set(self, tier, skip_first_screenshot=True):
         return ROMAN.index(tier) <= self.unlocked
 
@@ -105,7 +126,6 @@ def day(monkeypatch):
     state = {'day': '2026-12-22'}  # a Tuesday: 6 days left in the week
     monkeypatch.setattr('tasks.crisis.crisis.game_day', lambda: state['day'])
     monkeypatch.setattr(tiers, 'game_day', lambda: state['day'])
-    monkeypatch.setattr('tasks.crisis.crisis.plan_load', lambda config: Plan(player_level=60))
     monkeypatch.setattr(type(Config('template', task='Crisis').CrisisRunsToday), 'update', lambda self: None)
     return state
 
@@ -161,6 +181,27 @@ class TestAuto:
         main.run()
         assert main.runs == [(10501, 1)]
 
+    def test_nothing_unlocked_read(self, day):
+        main = StubCrisis({6: {10601: False}}, keys=6, unlocked=0)
+        main.run()
+        assert main.runs == []
+        assert main.delays == [{'minute': 60, 'server_update': True}]
+
+    @pytest.mark.parametrize('stage', ['auto', 'CrisisStage_10201'])
+    def test_keys_not_read(self, day, stage):
+        # Unknown is not 0: the keys of a Sunday would be lost
+        main = StubCrisis({6: {10601: True}}, keys=None)
+        main.config.Crisis.Stage = stage
+        main.run()
+        assert main.runs == []
+        assert main.delays == [{'minute': 60, 'server_update': True}]
+
+    def test_one_loss_at_a_won_tier(self, day):
+        # The tier has a cleared stage: one lost fight does not give it up, two do
+        main = StubCrisis({6: {10601: True}, 5: {10501: True}}, keys=6, lose=6)
+        main.run()
+        assert main.runs == [(10601, 0), (10601, 0), (10501, 1)]
+
     def test_surprise(self, day):
         main = StubCrisis({6: {20601: False, 10601: True}, 5: {10501: True}}, keys=6, surprise=2)
         main.run()
@@ -171,7 +212,7 @@ class TestAuto:
     def test_fixed_runs(self, day):
         main = StubCrisis({6: {10601: True}}, keys=9)
         main.config.Crisis.KeyUse = 'fixed'
-        main.config.Crisis.Runs = 2
+        main.config.Crisis.DailyRuns = 2
         main.run()
         assert main.runs == [(10601, 2)]
 

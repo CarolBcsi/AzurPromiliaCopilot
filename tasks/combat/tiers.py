@@ -1,13 +1,15 @@
 """
 Difficulties that were lost, so that a fight the team cannot win is not tried again every day (日常委托, 往厄残影,
-危机讨伐). config/<config>.tiers.json: {"tiers": {key: {"tier", "losses", "result", "strength", "by", "day"}}}.
+危机讨伐), and the limits of every loop that fights. config/<config>.tiers.json:
+{"tiers": {key: {"won": highest one won, "lost": {tier: row}}}, "fights": {group: {"day", "calls", "unpaid"}}}.
 
-- lost (the enemy won): that difficulty and those above it wait until the team is stronger, or RETRY_DAYS.
-- stalled (left without damage for a while, nobody won): they wait for the rest of the game day only, the cause may be
-  the fight and not the team.
-A win at the difficulty forgets the loss.
+- lost (the enemy won): a tier never won before is given up after one loss, one that was won after two in a row; it and
+  those above it wait until the team is stronger, or RETRY_DAYS.
+- stalled (left without damage for a while, nobody won), or won by hand without reaching the chest: they count for the
+  rest of the game day only, the cause may be the fight and not the team.
+A win at the difficulty forgets its losses.
 """
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from alasio.logger import logger
 
@@ -18,14 +20,26 @@ from module.config.config_file import ConfigFile
 STRENGTH_STEP = 10
 # A loss may have been bad luck and not everything that makes a team strong is read: once more after this
 RETRY_DAYS = 14
+# Losses in a row that give up a tier this team won before: one may be bad luck
+LOSSES_WON = 2
+# Calls of combat() for one group ('dungeon', 'weekly', 'crisis') in a run of its task and in a game day, all of them
+# and those that claimed nothing. No rule needs that many, they end a loop whose rule is wrong.
+FIGHTS_RUN, FIGHTS_DAY = 40, 120
+UNPAID_RUN, UNPAID_DAY = 10, 20
+# Every server of the game runs on this clock, JP included; the game day starts at 04:00
+SERVER_TZ = timezone(timedelta(hours=8))
 
 
 def game_day(now=None):
     """
+    Args:
+        now (datetime): An aware datetime, None for the present
+
     Returns:
-        str: The game day, 'YYYY-MM-DD', it starts at 04:00
+        str: The game day, 'YYYY-MM-DD', whatever the clock and time zone of the computer
     """
-    return ((now or datetime.now()) - timedelta(hours=4)).date().isoformat()
+    now = datetime.now(SERVER_TZ) if now is None else now.astimezone(SERVER_TZ)
+    return (now - timedelta(hours=4)).date().isoformat()
 
 
 def team_strength(config):
@@ -64,58 +78,143 @@ class TierMemory:
         self.kept = folder is not None or not config.is_template_config
         data = self.file.load() if self.kept and self.file.exists() else {}
         self.tiers = dict(data.get('tiers') or {})
+        self.fights = dict(data.get('fights') or {})
+        # {group: [calls, calls that claimed nothing]} of this run
+        self.run = {}
 
     def save(self):
         if self.kept:
-            self.file.save({'tiers': self.tiers})
+            self.file.save({'tiers': self.tiers, 'fights': self.fights})
+
+    def entry(self, key):
+        return self.tiers.setdefault(key, {'won': 0, 'lost': {}})
+
+    """
+    Which difficulty
+    """
+
+    def counts(self, row):
+        """
+        Returns:
+            bool: If the real losses of a row still hold: the team is not stronger and RETRY_DAYS are not over
+        """
+        if not row['losses']:
+            return False
+        if (date.fromisoformat(game_day()) - date.fromisoformat(row['lost_day'])).days >= RETRY_DAYS:
+            return False
+        strength, by = team_strength(self.config)
+        return by == row['by'] and strength < row['strength'] + STRENGTH_STEP
 
     def cap(self, key, losses=1, today=False):
         """
         Args:
-            key (str): What is fought, e.g. 'weekly', 'crisis', 'dungeon:102'
-            losses (int): Losses at a difficulty before it is given up
-            today (bool): Only the losses of today count, for a difficulty the player chose
+            key (str): What is fought, '<group>' or '<group>:<what>', e.g. 'crisis', 'dungeon:102'
+            losses (int): Losses in a row at a difficulty before it is given up, LOSSES_WON at least for one won before
+            today (bool): Only what happened today counts, for a difficulty the player chose
 
         Returns:
             int | None: The highest difficulty to try, 1 is I and 0 is none left; None without a loss that counts
         """
-        row = self.tiers.get(key)
-        if not row or row['losses'] < losses:
+        entry = self.tiers.get(key)
+        if not entry:
             return None
-        if row['day'] == game_day():
-            return row['tier'] - 1
-        if today or row['result'] != 'lost':
-            return None
-        days = (date.fromisoformat(game_day()) - date.fromisoformat(row['day'])).days
-        if days >= RETRY_DAYS:
-            return None
-        strength, by = team_strength(self.config)
-        if by != row['by'] or strength >= row['strength'] + STRENGTH_STEP:
-            return None
-        return row['tier'] - 1
+        given_up = []
+        for tier, row in entry['lost'].items():
+            tier = int(tier)
+            need = max(losses, LOSSES_WON if tier <= entry['won'] else 1)
+            if row['day'] == game_day() and row['today'] >= need \
+                    or not today and row['losses'] >= need and self.counts(row):
+                given_up.append(tier)
+        return min(given_up) - 1 if given_up else None
 
     def lost(self, key, tier, result='lost'):
         """
         Args:
             key (str):
             tier (int): Difficulty fought, 1 is I
-            result (str): Combat.combat_result, 'lost' or 'stalled'
+            result (str): 'lost', or 'stalled' for a fight that did not tell if the team can win
         """
         day = game_day()
-        row = self.tiers.get(key)
-        same = row is not None and row['day'] == day and row['tier'] == tier
+        lost = self.entry(key)['lost']
+        row = lost.setdefault(str(tier), {'losses': 0, 'lost_day': day, 'strength': 0, 'by': '', 'day': day, 'today': 0})
+        if row['day'] != day:
+            row.update(day=day, today=0)
+        row['today'] += 1
         strength, by = team_strength(self.config)
-        self.tiers[key] = {
-            'tier': tier, 'losses': row['losses'] + 1 if same else 1,
-            # a real loss of the day is not covered up by a stall after it
-            'result': 'lost' if same and row['result'] == 'lost' else result,
-            'strength': strength, 'by': by, 'day': day}
-        logger.info(f'Tier memory: {key} {tier} {result}, team strength {strength} ({by or "not read"})')
+        if result == 'lost':
+            # In a row, unless the tier was opened again by a stronger team or the time
+            row['losses'] = row['losses'] + 1 if self.counts(row) else 1
+            row.update(lost_day=day, strength=strength, by=by)
+        logger.info(f'Tier memory: {key} {tier} {result}, {row["losses"]} losses in a row, {row["today"]} today, '
+                    f'team strength {strength} ({by or "not read"})')
         self.save()
 
-    def won(self, key, tier):
-        row = self.tiers.get(key)
-        if row is not None and tier >= row['tier']:
-            logger.info(f'Tier memory: {key} {tier} won, its loss of {row["day"]} is forgotten')
-            del self.tiers[key]
+    def mark(self, key, tier):
+        """
+        A tier the team won at some time, known from the page: a loss at it is not enough to give it up
+        """
+        entry = self.entry(key)
+        if tier > entry['won']:
+            entry['won'] = tier
             self.save()
+
+    def won(self, key, tier):
+        """
+        A win at a difficulty forgets the losses at it and at the lower ones
+        """
+        entry = self.entry(key)
+        for lost in [t for t in entry['lost'] if int(t) <= tier]:
+            logger.info(f'Tier memory: {key} {tier} won, the losses at {lost} are forgotten')
+            del entry['lost'][lost]
+        entry['won'] = max(entry['won'], tier)
+        self.save()
+
+    def result(self, key, tier, main):
+        """
+        Remember how the last combat() ended and count it for fights_left(). Every loop that fights calls it once
+        after each combat().
+
+        Args:
+            key (str):
+            tier (int): Difficulty fought, 1 is I
+            main (Combat):
+        """
+        paid = main.combat_claimed > 0
+        if paid or main.combat_result == 'won' and not main.combat_defeated:
+            self.won(key, tier)
+        elif main.combat_result == 'won':
+            self.mark(key, tier)
+        if main.combat_defeated:
+            self.lost(key, tier, 'lost' if main.combat_result == 'lost' else 'stalled')
+
+        group = key.split(':')[0]
+        run = self.run.setdefault(group, [0, 0])
+        row = self.fights.get(group)
+        if row is None or row['day'] != game_day():
+            row = self.fights[group] = {'day': game_day(), 'calls': 0, 'unpaid': 0}
+        run[0] += 1
+        row['calls'] += 1
+        if not paid:
+            run[1] += 1
+            row['unpaid'] += 1
+        self.save()
+
+    """
+    How many fights
+    """
+
+    def fights_left(self, group):
+        """
+        Returns:
+            bool: False once a run of the task or the game day had as many fights as no rule asks for: the task stops
+                until the server update
+        """
+        calls, unpaid = self.run.get(group, (0, 0))
+        row = self.fights.get(group)
+        if row is None or row['day'] != game_day():
+            row = {'calls': 0, 'unpaid': 0}
+        if calls < FIGHTS_RUN and row['calls'] < FIGHTS_DAY and unpaid < UNPAID_RUN and row['unpaid'] < UNPAID_DAY:
+            return True
+        logger.error(f'{group}: {calls} fights in this run and {row["calls"]} today, {unpaid} and {row["unpaid"]} '
+                     f'without a claim, no more until tomorrow')
+        return False

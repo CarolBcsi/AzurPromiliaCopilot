@@ -215,6 +215,9 @@ class Weekly(Combat, CombatDifficulty):
         key = f'weekly:{boss.id}'
         climbed = set()
         while 1:
+            if not tiers.fights_left('weekly'):
+                self.config.task_delay(server_update='04:00')
+                return
             self.ui_ensure(page_weekly_remnant)
             if not self.weekly_boss_set(boss):
                 if self.weekly_bosses():
@@ -238,15 +241,15 @@ class Weekly(Combat, CombatDifficulty):
                 self.combat(cost=cost, limit=1, claim=False)
             elif self.combat(cost=cost, limit=remain or WEEKLY_TOTAL):
                 self.combat_call_quests()
-            if self.combat_result == 'won':
-                tiers.won(key, difficulty)
+            # The one below was cleared, or this one would be locked
+            tiers.mark(key, difficulty - 1)
+            tiers.result(key, difficulty, self)
             if not self.combat_defeated:
                 if climb:
                     continue
                 break
             # The claims of the week are worth more a difficulty lower than not made
             logger.warning(f'Lost the fight of {boss.cn} {DIFFICULTY_NAMES[difficulty - 1]}')
-            tiers.lost(key, difficulty, self.combat_result)
             self.ui_ensure(page_weekly_remnant)
             remain = self.weekly_remain_get()
             if remain == 0:
