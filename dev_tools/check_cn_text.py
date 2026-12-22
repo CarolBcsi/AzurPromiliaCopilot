@@ -9,8 +9,8 @@ The check follows OCR text inside a function: what an OCR call returns, `.ocr_te
 `ocr_text`, and the names made from them. It reports a CN literal, or a constant of the module made of them, compared
 with such text by `in`, `==`, startswith(), endswith(), find(), index(), count(), replace(), split() or a regex.
 Fine are a word that the JP client writes the same way (some JP text of words_jp.json holds it, 特殊 or 体力), one
-whose JP text the same function names as well, a list that has JP words of its own (one with kana), and a name that is
-set to what a helper made of the text (`text = shop_cn(text)`).
+whose JP text the same function names as well or gives to a helper, a list that has JP words of its own (one with
+kana), and a name that is set to what a helper made of the text (`text = shop_cn(text)`).
 
     python -m dev_tools.check_cn_text            the places that are new or fixed since the baseline
     python -m dev_tools.check_cn_text --write    rewrite the baseline; it may only get shorter
@@ -43,6 +43,7 @@ TEXT_PARAMS = frozenset({'text', 'texts', 'ocr_text'})
 TEXT_METHODS = frozenset({'startswith', 'endswith', 'find', 'index', 'count', 'replace', 'split', 'partition',
                           'rpartition', 'removeprefix', 'removesuffix'})
 RE_CALLS = frozenset({'search', 'match', 'fullmatch', 'findall', 'finditer', 'sub', 'split'})
+HELPERS = frozenset({'has_word', 'has_any_word', 'variants', 'word_pattern', 'is_row', 'row_word'})
 COMMENT = 'cn-only:'
 TEXT_SOURCE = re.compile(r'\b(' + '|'.join(sorted(OCR_CALLS | TEXT_PARAMS)) + r')\b')
 
@@ -86,6 +87,9 @@ class FunctionCheck:
         self.tainted = {a.arg for a in [*args.posonlyargs, *args.args, *args.kwonlyargs] if a.arg in TEXT_PARAMS}
         self.nodes = list(ast.walk(function))
         self.known = {n.value for n in self.nodes if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+        # Words the function also looks for in every language
+        self.helped = {s for n in self.nodes if isinstance(n, ast.Call) and getattr(n.func, 'id', '') in HELPERS
+                       for a in n.args for s in strings_of(a, self.constants) if HAN.search(s)}
 
     def is_text(self, node):
         """If an expression is OCR text or made of it; what a helper returns for it is not"""
@@ -164,7 +168,8 @@ class FunctionCheck:
         if word not in self.same:
             corpus = self.words.get(word) or [text for texts in self.words.values() for text in texts]
             self.same[word] = any(word in text for text in corpus)
-        return self.same[word] or any(text in self.known for text in self.words.get(word, ()))
+        return (self.same[word] or any(text in self.known for text in self.words.get(word, ()))
+                or any(helped in word for helped in self.helped))
 
     def report(self, node, strings, regex=False):
         everything = ''.join(strings)

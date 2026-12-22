@@ -6,6 +6,7 @@ from module.config.config import Config
 from tasks.bag import bag as B
 from tasks.bag.bag import BagBox
 from tasks.bag.keywords import GiftBox
+from tasks.bag.plan import Choice
 from tasks.item.keywords import Item
 from tasks.kibo.keywords import KiboEgg
 from tests.sim import SimDevice
@@ -104,7 +105,7 @@ class TestNoReward:
         monkeypatch.setattr(main, 'ui_page_appear', lambda page: True)
         monkeypatch.setattr(B.OCR_USE_NAME, 'ocr_single_line', lambda image: EGGS.cn)
         monkeypatch.setattr(B.OCR_USE_QUANTITY, 'ocr_single_line', lambda image: 3)
-        choice = B.Choice(box=EGGS, count=3)
+        choice = Choice(box=EGGS, count=3)
         assert main.box_use(choice) == 0
         rewards = iter([False, True])
         monkeypatch.setattr(main, 'handle_reward', lambda: next(rewards, False))
