@@ -7,14 +7,19 @@ A stage of 危机讨伐 has up to four places (前往调查, a wave at each). Th
 links a dungeon to its scene: it is the only one with the same enemies, as many of each, and the same waves
 (`dungeon.enemy`, `dungeon.difficultIndex`; one scene for each of the 46 stages, client 1.0.1).
 
+Two ways leave the mesh (a root as a bridge in 620, stairs in 637). Theirs is searched on the colliders of the scene,
+what the body stands on and runs into. Both then lead past the wall that opens after the wave before (spawner 25052),
+which the search does not know of.
+
 A file has for every way k (from place k to place k + 1, k = 0 the way to the first one):
 - `dist<k>`: uint16, metres of the way left to the place, in 0.1 m; 65535 where there is no way
 - `height<k>`: int16, height of the ground there above `origin`, in cm
 and `origin` (x, y, z of the corner of cell 0, 0; row = z, column = x), `cell` (metres), `places` (n, 3), `known` (n,):
-if the mesh has the whole way from the place before.
+if there is a way from the place before.
 
-Run (needs the client's resources and the decoded tables, see docs/DATA.md):
-    .venv/bin/python -m dev_tools.combat_route_extract --data /path/AzurPromiliaData --tables <tables> \
+Run (needs the client's resources, the decoded tables, and for the colliders UnityPy, see docs/DATA.md; the environment
+of AzurPromiliaData with PYTHONPATH=<site-packages of APC> has all):
+    python -m dev_tools.combat_route_extract --data /path/AzurPromiliaData --tables <tables> \
         --index <index.sqlite3> --res <.res> [--apk base.apk] [--check]
 """
 import argparse
@@ -26,6 +31,7 @@ import re
 import sys
 import zipfile
 from collections import Counter, defaultdict
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -35,11 +41,21 @@ CELL = 0.5
 # Metres kept round the places, metres of a way kept past its start
 MARGIN = 40
 BEYOND = 40
+# Metres round two places the colliders are read in
+COLLIDER_MARGIN = np.array([25., 20., 25.])
 # Two grounds of a cell this far apart are two layers
 LAYER = 0.5
 # What the character gets over between two pieces of the mesh: metres of a gap, up, down
 JUMP, UP, DOWN = 2.5, 1.5, 6.
 STEP = 0.6
+# Colliders: degrees from which a face is a wall, metres above the ground the body takes, the headroom
+STEEP = 52
+BODY = (0.75, 1.75)
+HEADROOM = (0.6, 1.8)
+# Corners and faces of a box collider
+BOX = np.array([[x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)])
+BOX_FACES = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6],
+                      [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
 # Spawners: the place to investigate, a group of enemies
 SPAWNER_PLACE = 6021401
 SPAWNER_ENEMY = 99016
@@ -133,6 +149,86 @@ def load_mesh(args, art):
     return np.asarray(mesh['vertices'], np.float64).reshape(-1, 3), np.asarray(mesh['triangles']).reshape(-1, 3)
 
 
+def load_colliders(args, art, low, high):
+    """
+    Returns:
+        np.ndarray: (n, 3, 3) triangles of the colliders in the box, metres. Capsules count as boxes
+    """
+    from promilia_data import colliders
+    from promilia_data.inventory import indexed_bundles
+    from promilia_data.source import ResourceSource
+    paths = json.loads((Path(args.tables).parent / 'asset-paths.json').read_text(encoding='utf-8'))['default_package']
+    by_path = {r['path']: r for r in paths.values() if r.get('path')}
+    source = ResourceSource(apk=Path(args.apk) if args.apk else None, res=Path(args.res))
+    config = colliders.read_config(source, Path(args.index), paths, art)
+    infos = []
+    for info in config['colliders']:
+        lods = info.get('lodMeshes') or []
+        name = config['meshes'][lods[0]] if lods else None
+        if info['attribBits'] & colliders.TRIGGER_BIT or info['colliderType'] == 2 and name is None:
+            continue
+        position = info['position']
+        if name and colliders.is_terrain(name) or all(
+                low[k] - MARGIN < position[axis] < high[k] + MARGIN for k, axis in ((0, 'x'), (2, 'z'))):
+            infos.append((info, name if info['colliderType'] == 2 else None))
+    names = {name for _, name in infos if name}
+    wanted = {by_path[f'Assets/ResourcesAssets/{n}']['bundle_id'] for n in names
+              if f'Assets/ResourcesAssets/{n}' in by_path}
+    specs = {s['bundle_id']: s for s in indexed_bundles(Path(args.index), 'default_package', wanted)}
+    meshes = {name: colliders.read_mesh(source, specs, by_path, name) for name in sorted(names)}
+    out = []
+    for info, name in infos:
+        centre = [info['center'][a] for a in 'xyz']
+        if name:
+            if not meshes[name]:
+                continue
+            vertices = np.array(meshes[name]['vertices']).reshape(-1, 3)
+            faces = np.array(meshes[name]['triangles']).reshape(-1, 3)
+        elif info['colliderType'] == 0:
+            vertices, faces = BOX * [info['size'][a] for a in 'xyz'] + centre, BOX_FACES
+        else:
+            width = 2 * info['radius']
+            vertices, faces = BOX * [width, max(info['height'], width), width] + centre, BOX_FACES
+        matrix = np.array(colliders.world_matrix(info))
+        world = vertices @ matrix[:, :3].T + matrix[:, 3]
+        if (world.max(axis=0) >= low).all() and (world.min(axis=0) <= high).all():
+            out.append(world[faces])
+    return np.concatenate(out)
+
+
+def collider_ground(triangles, origin, shape):
+    """
+    Returns:
+        dict: (row, column) -> heights a body can stand at, as raster()
+        set: (column, height, row) of the walls, a height is 0.25 m from `origin`
+    """
+    normal = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+    flat = np.abs(normal[:, 1]) / (np.linalg.norm(normal, axis=1) + 1e-12)
+    vertices, faces = triangles.reshape(-1, 3), np.arange(triangles.shape[0] * 3).reshape(-1, 3)
+    steep = math.cos(math.radians(STEEP))
+    floors = raster(vertices, faces[flat > steep], origin, shape)
+    covers = raster(vertices, faces[flat > 0.05], origin, shape)
+    # Walls: points on them every 0.2 m, in cells of 0.25 m height
+    walls = set()
+    for a, b, c in triangles[flat <= steep]:
+        n = min(max(int(max(np.linalg.norm(b - a), np.linalg.norm(c - a), np.linalg.norm(c - b)) / 0.2), 1), 400)
+        u, v = np.meshgrid(np.arange(n + 1) / n, np.arange(n + 1) / n)
+        inside = u + v <= 1.0001
+        points = a + u[inside][:, None] * (b - a) + v[inside][:, None] * (c - a)
+        cells = np.floor((points - origin) / [CELL, 0.25, CELL]).astype(int)
+        inside = ((cells[:, [0, 2]] >= 0) & (cells[:, [0, 2]] < [shape[1], shape[0]])).all(axis=1)
+        walls.update(map(tuple, cells[inside].tolist()))
+    ground = defaultdict(list)
+    for (i, j), heights in floors.items():
+        for h in heights:
+            low = int((h + BODY[0] - origin[1]) / 0.25)
+            if any((j, y, i) in walls for y in range(low, low + int((BODY[1] - BODY[0]) / 0.25))):
+                continue
+            if not any(HEADROOM[0] < other - h < HEADROOM[1] for other in covers.get((i, j), ())):
+                ground[i, j].append(h)
+    return ground, walls
+
+
 def raster(vertices, triangles, origin, shape):
     """
     Returns:
@@ -172,22 +268,30 @@ def nearest(ground, origin, place, reach=8):
     return best[1]
 
 
-def ways(ground, goal, jump=False):
+def ways(ground, goal, walls=None, floor=0.):
     """
     Args:
-        jump (bool): If gaps are jumped. A thin wall is a gap of the mesh too, so only where no way is without it
+        walls (set | None): The walls of collider_ground(), `floor` the height of their lowest cell: gaps they do not
+            close are jumped. A thin wall is a gap of the mesh too, so none are jumped without them
 
     Returns:
         dict: (row, column, height) -> metres of the way from there to the goal, walls kept a metre away where there is
             room, a jump dearer than a walk
     """
-    reach = int(JUMP / CELL) if jump else 1
+    reach = 1 if walls is None else int(JUMP / CELL)
     offsets = [(di, dj, math.hypot(di, dj) * CELL) for di in range(-reach, reach + 1) for dj in range(-reach, reach + 1)
                if 0 < math.hypot(di, dj) <= max(reach, 1.5)]
     offsets.sort(key=lambda o: o[2])
 
     def beside_wall(i, j):
         return any((i + di, j + dj) not in ground for di in (-1, 0, 1) for dj in (-1, 0, 1))
+
+    def closed(i, j, di, dj, h):
+        """If a wall is between two cells, at the height of a body in a jump over `h`"""
+        steps = max(abs(di), abs(dj)) * 2
+        low = int((h + BODY[0] - floor) / 0.25)
+        cells = {(round(i + di * k / steps), round(j + dj * k / steps)) for k in range(1, steps)}
+        return any((b, y, a) in walls for a, b in cells for y in range(low, low + 4))
 
     done, best, heap = set(), {goal: 0.}, [(0., goal)]
     while heap:
@@ -202,8 +306,10 @@ def ways(ground, goal, jump=False):
                 rise = h - other
                 if max(abs(di), abs(dj)) == 1 and abs(rise) <= STEP:
                     step = length * (1.8 if beside_wall(i + di, j + dj) else 1)
-                elif jump and -DOWN <= rise <= UP:
-                    step = length * 1.5 + 4 + abs(rise) * 2
+                elif walls is not None and -DOWN <= rise <= UP and not closed(i, j, di, dj, max(h, other)):
+                    # A climb is dear, one step up to open ground before a row of boulders, but all that is jumped is
+                    # less than WALL_NEARER of tasks/combat/stage_route.py
+                    step = length + 2 + (2 * rise if rise > 0 else -rise * 0.5) + (0.5 if beside_wall(i, j) else 0)
                 else:
                     continue
                 key = (i + di, j + dj, other)
@@ -213,17 +319,26 @@ def ways(ground, goal, jump=False):
     return best
 
 
-def scene_route(places, vertices, triangles):
+def scene_route(places, vertices, triangles, colliders):
+    """
+    Args:
+        colliders (callable): (low, high) of a box -> its triangles, for a way that leaves the mesh
+    """
     points = np.array(places)
     origin = np.floor(points.min(axis=0) - MARGIN)
     top = np.ceil(points.max(axis=0) + MARGIN)
     shape = int((top[2] - origin[2]) / CELL), int((top[0] - origin[0]) / CELL)
-    ground = raster(vertices, triangles, origin, shape)
+    mesh = raster(vertices, triangles, origin, shape)
     arrays = {'origin': origin.astype(np.float32), 'cell': np.float32(CELL), 'places': points.astype(np.float32)}
     known = []
     for k, place in enumerate(places):
-        for jump in (False, True):
-            best = ways(ground, nearest(ground, origin, place), jump)
+        ground, walls = mesh, None
+        for source in ('mesh', 'colliders'):
+            if source == 'colliders':
+                pair = points[[k - 1, k]]
+                low, high = pair.min(axis=0) - COLLIDER_MARGIN, pair.max(axis=0) + COLLIDER_MARGIN
+                ground, walls = collider_ground(colliders(low, high), origin, shape)
+            best = ways(ground, nearest(ground, origin, place), walls, origin[1])
             start = best.get(nearest(ground, origin, places[k - 1])) if k else 0.
             if start is not None:
                 break
@@ -236,7 +351,7 @@ def scene_route(places, vertices, triangles):
                 dist[i, j] = value
                 height[i, j] = round((h - origin[1]) * 100)
         arrays[f'dist{k}'], arrays[f'height{k}'] = dist, height
-        length = 'not on the mesh' if start is None else f'{start:.1f} m' + (', with jumps' if jump else '')
+        length = 'none' if start is None else f'{start:.1f} m on the {source}'
         print(f'  way {k}: {length if k else "to the first place"}')
     arrays['known'] = np.array(known)
     return arrays
@@ -278,7 +393,8 @@ def main():
         index[str(dungeon)] = scene
         if scene not in files:
             print(f'{scene} {art[scene]}, {len(places)} places')
-            files[scene] = npz(scene_route(places, *load_mesh(args, art[scene])))
+            colliders = partial(load_colliders, args, art[scene])
+            files[scene] = npz(scene_route(places, *load_mesh(args, art[scene]), colliders))
     out = {OUT / f'{scene}.npz': data for scene, data in files.items()}
     out[OUT / 'index.json'] = (json.dumps(index, indent=0) + '\n').encode()
     changed = [path for path, data in out.items() if not path.exists() or path.read_bytes() != data]

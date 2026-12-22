@@ -53,14 +53,16 @@ DISTANCE_SPEED = 9
 DISTANCE_SECONDS = 2
 DISTANCE_AGREE = 4
 # On the way of a stage: seconds a frame is late, seconds she runs on with the marker out of view, degrees off the
-# middle from which the view turns to it on the run, pixels and seconds of a marker that stands still while the joystick
-# is held, times that is tried before the walk goes straight at the marker
+# middle from which the view turns to it on the run, metres of the way and seconds: less in that time with the metres on
+# the marker unchanged is stuck, times that is tried before the walk goes straight at the marker
 ROUTE_LATE = 0.5
 ROUTE_BLIND = 1.5
 ROUTE_AIM = 15
-ROUTE_STILL = 4
-ROUTE_STILL_SECONDS = 2.5
+ROUTE_STILL = 3
+ROUTE_STILL_SECONDS = 3
 ROUTE_STUCK = 5
+# Seconds between two jumps where the way goes over a gap
+ROUTE_JUMP = 1.
 # Within this many metres the walk goes in short steps of this many seconds
 NEAR = 5
 NEAR_STEP = 0.3
@@ -201,11 +203,12 @@ class ApproachWalk:
     _approach_last_look = 0.
     # Degrees and metres a second of the joystick, now and on the look before
     _approach_stick = _approach_before = (0., 0.)
-    # The marker in view last, since when it stands still, times she was stuck
+    # The marker in view last, since when she comes no nearer, times she was stuck
     _approach_aimed = 0.
     _approach_turned = 0.
     _approach_still = None
     _approach_stuck = 0
+    _approach_jumped = 0.
 
     @cached_property
     def _approach_walk(self):
@@ -392,8 +395,8 @@ class ApproachWalk:
             if walk.settling:
                 return True
             position.look(0, bearing)
-        still = self._approach_still
-        if running and still and still[0] == target.distance and math.dist(still[1], target.point) <= ROUTE_STILL:
+        still, left = self._approach_still, position.to_go()
+        if running and still and abs(still[0] - target.distance) <= 1 and still[1] - left < ROUTE_STILL:
             if now - still[2] > ROUTE_STILL_SECONDS:
                 self._approach_stuck += 1
                 self._approach_still = None
@@ -407,15 +410,19 @@ class ApproachWalk:
                 walk.unsettle()
                 return True
         else:
-            self._approach_still = (target.distance, target.point, now)
-        heading, run = position.heading(*self._approach_stick, ROUTE_LATE)
+            self._approach_still = (target.distance, left, now)
+        heading, run, jump = position.heading(*self._approach_stick, ROUTE_LATE)
         if heading is None:
             # The spots do not agree on a way yet: at the marker, the distances of the next looks tell
             heading = bearing or 0.
         logger.attr('Way', f'{position}, {heading:.0f} deg')
         walk.turned = 0
         turn = 0. if turning else self._approach_turn_view(bearing)
-        self._approach_steer(heading - turn, run)
+        self._approach_steer(heading - turn, run or jump)
+        if jump and now - self._approach_jumped > ROUTE_JUMP:
+            joystick.jump()
+            position.jump(heading - turn)
+            self._approach_jumped = now
         return True
 
     def _approach_steer(self, bearing, run):

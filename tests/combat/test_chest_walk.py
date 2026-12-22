@@ -152,6 +152,7 @@ class WorldStick:
         self.world.run(0.2)
 
     def jump(self):
+        self.world.jump = self.world.now + 0.8
         self.world.run(0.05)
 
 

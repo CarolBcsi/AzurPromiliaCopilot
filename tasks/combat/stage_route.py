@@ -13,7 +13,7 @@ the way on, the direction of the camera follows from the marker.
     position = StagePosition(route, 3)              # the way to the fourth place
     position.start(43)                              # False if no spot near the last place fits
     position.look(43, bearing=5.)                   # the marker in view, 5 degrees right of the middle
-    position.heading()                              # 78., True: degrees from the middle of the view to go to, by a run
+    position.heading()                              # 78., True, False: degrees from the middle of the view, run, jump
     position.move(78., 6., 0.5)                     # ran half a second
 """
 import json
@@ -43,8 +43,11 @@ BEND = 35
 # Metres the way left may change in a step: less than round a wall, nearer over a gap it jumps
 WALL_NEARER = 8.
 WALL_FURTHER = 3.
-# Cells of a gap the way jumps over
+# Cells of a gap the way jumps over, metres up from a cell to the next that take a jump too, metres before either from
+# which she jumps
 GAP = 5
+LEDGE = 1.
+AHEAD_JUMP = 1.5
 # Share of the spots that have to fit a distance, less is a wrong guess
 FIT = 0.02
 
@@ -127,14 +130,21 @@ class StagePosition:
         i, j, inside = self._cell(x, z)
         return np.where(inside, self.dist[i, j], np.inf)
 
-    def _joined(self, x, z, to_x, to_z):
+    def _joined(self, x, z, to_x, to_z, ledge=LEDGE):
         """
+        Args:
+            ledge (float): Metres up that are one
+
         Returns:
-            np.ndarray: If each step is on the ground and not through a wall: behind one the way left is another
+            np.ndarray: If each step is on the ground, not up a ledge and not through a wall: behind one the way left is
+                another
         """
         with np.errstate(invalid='ignore'):
             change = self.left(to_x, to_z) - self.left(x, z)
-            return (change > -WALL_NEARER) & (change < WALL_FURTHER)
+            i, j, _ = self._cell(x, z)
+            k, m, _ = self._cell(to_x, to_z)
+            return ((change > -WALL_NEARER) & (change < WALL_FURTHER)
+                    & (self.height[k, m] - self.height[i, j] < ledge))
 
     def metres(self, x, z):
         """
@@ -180,6 +190,35 @@ class StagePosition:
         """
         self.x, self.z = self._moved(bearing, speed, seconds)
         self.camera = self.camera + self.follow * math.sin(math.radians(bearing)) * seconds
+
+    def jump(self, bearing):
+        """
+        She jumps on the run that way: the spots before a gap or a ledge get over it. One of four stays, a jump can fail
+
+        Args:
+            bearing (float): Degrees from the middle of the view the joystick points to
+        """
+        way = np.radians(self.camera + bearing + self.random.normal(0, 6, SPOTS))
+        i, j, _ = self._cell(self.x, self.z)
+        last, height = self.dist[i, j], self.height[i, j]
+        x, z = self.x.copy(), self.z.copy()
+        # Those that come to a gap, those that are beyond it
+        before, over = np.zeros(SPOTS, bool), self.random.random(SPOTS) < 0.25
+        for metres in np.arange(1, 2 * (AHEAD_JUMP + GAP * self.route.cell)) * self.route.cell:
+            to_x, to_z = self.x + np.sin(way) * metres, self.z + np.cos(way) * metres
+            i, j, _ = self._cell(to_x, to_z)
+            left = self.left(to_x, to_z)
+            ground = np.isfinite(left)
+            with np.errstate(invalid='ignore'):
+                fits = ground & (left - last > -WALL_NEARER) & (left - last < WALL_FURTHER)
+            ledge = fits & (self.height[i, j] - height > LEDGE)
+            land = ~over & fits & (before | ledge)
+            x, z = np.where(land, to_x, x), np.where(land, to_z, z)
+            over |= land
+            before |= ~fits
+            on = fits & ~before
+            last, height = np.where(on, left, last), np.where(on, self.height[i, j], height)
+        self.x, self.z = x, z
 
     def _moved(self, bearing, speed, seconds):
         spot_x, spot_z = self.x, self.z
@@ -230,6 +269,13 @@ class StagePosition:
         """
         self.camera = self.camera + degree * self.random.normal(1, 0.2, SPOTS)
 
+    def to_go(self):
+        """
+        Returns:
+            float: Metres of the way left
+        """
+        return float(np.median(self.left(self.x, self.z)))
+
     def marker(self):
         """
         Returns:
@@ -262,17 +308,22 @@ class StagePosition:
     def _direction(self, x, z, metres):
         """
         Returns:
-            np.ndarray: Radians from the middle of the view the way goes on from the spots, that many metres of it
+            tuple[np.ndarray, np.ndarray]: Radians from the middle of the view the way goes on from the spots, that many
+                metres of it; if it goes over a gap or up a ledge within AHEAD_JUMP
         """
         start = i, j = self._cell(x, z)[:2]
-        for _ in range(round(metres / self.route.cell)):
-            i, j = self._down(i, j, 1)
+        jump = np.zeros(len(x), bool)
+        for step in range(round(metres / self.route.cell)):
+            k, m = self._down(i, j, 1)
+            if step < AHEAD_JUMP / self.route.cell:
+                jump |= (k == i) & (m == j) & (self.dist[i, j] > 1) | (self.height[k, m] - self.height[i, j] > LEDGE)
+            i, j = k, m
         # Where no ground beside a spot is nearer the way goes over a gap
         k, m = self._down(i, j, GAP)
         end = (i == start[0]) & (j == start[1])
         i, j = np.where(end, k, i), np.where(end, m, j)
         return np.arctan2(self.route.origin[0] + (j + 0.5) * self.route.cell - x,
-                          self.route.origin[2] + (i + 0.5) * self.route.cell - z) - np.radians(self.camera)
+                          self.route.origin[2] + (i + 0.5) * self.route.cell - z) - np.radians(self.camera), jump
 
     def heading(self, bearing=0., speed=0., late=0.):
         """
@@ -280,16 +331,17 @@ class StagePosition:
             bearing, speed, late: The joystick and the seconds the frame is late: she is that much further by now
 
         Returns:
-            tuple[float | None, bool]: Degrees from the middle of the view the way goes on, None if the spots do not
-                agree; if it goes straight on for a run
+            tuple[float | None, bool, bool]: Degrees from the middle of the view the way goes on, None if the spots do
+                not agree; if it goes straight on for a run; if a jump is due
         """
         x, z = self._moved(bearing, speed, late) if speed else (self.x, self.z)
-        heading = self._mean(self._direction(x, z, AHEAD))
-        later = self._mean(self._direction(x, z, AHEAD_RUN))
+        way, jump = self._direction(x, z, AHEAD)
+        heading = self._mean(way)
+        later = self._mean(self._direction(x, z, AHEAD_RUN)[0])
         straight = heading is not None and later is not None and abs((later - heading + 180) % 360 - 180) < BEND
-        return heading, straight
+        return heading, straight, heading is not None and jump.mean() > 0.5
 
     def __str__(self):
         return (f'({np.median(self.x):.0f}, {np.median(self.z):.0f}) '
                 f'+-{math.hypot(self.x.std(), self.z.std()):.0f}m, '
-                f'{np.median(self.left(self.x, self.z)):.0f}m to go')
+                f'{self.to_go():.0f}m to go')

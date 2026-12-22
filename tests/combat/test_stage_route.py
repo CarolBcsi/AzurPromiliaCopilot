@@ -36,8 +36,8 @@ class TestStageRoute:
         assert StageRoute.of(3201) is None
 
     @pytest.mark.parametrize('dungeon, known', [
-        (3034, [True, True, True, True]), (3004, [True, True, False]),
-        (3012, [True, False, True, True]), (35734, [True, True, True])])
+        (3034, [True, True, True, True]), (3004, [True, True, True]),
+        (3012, [True, True, True, True]), (35734, [True, True, True])])
     def test_known(self, dungeon, known):
         assert StageRoute.of(dungeon).known == known
 
@@ -57,8 +57,6 @@ class TestStagePosition:
         position = StagePosition(StageRoute.of(DUNGEON), 3)
         assert not position.start(250)
         assert not position.start(5)
-        # No way on the mesh from the place before
-        assert not StagePosition(StageRoute.of(3004), 2).start(98)
 
     def test_heading_along_the_wall(self):
         # 12-23: 43 m away at the wall, the marker in the middle of the view. The way on is to the right, not at it
@@ -66,8 +64,26 @@ class TestStagePosition:
         position.start(43)
         position.x[:], position.z[:] = 170., 172.
         assert position.look(43, bearing=0.)
-        heading, _ = position.heading()
+        heading, _, _ = position.heading()
         assert 30 < heading < 130
+
+    def test_jump_over_a_gap(self):
+        # The ground of a way that leaves the mesh: 1.5 m without any on the last part of the third
+        position = StagePosition(StageRoute.of(DUNGEON), 3)
+        position.dist, position.height = np.full((40, 40), np.inf), np.zeros((40, 40))
+        position.dist[10:20, 10:30] = np.arange(28, 18, -1)[:, None] / 2
+        position.dist[23:33, 10:30] = np.arange(16, 6, -1)[:, None] / 2 - 2
+        position.dist += np.abs(np.arange(40) - 20) / 10
+        origin = position.route.origin
+        position.x, position.z = np.full(SPOTS, origin[0] + 10.25), np.full(SPOTS, origin[2] + 9.75)
+        position.camera, position.speed, position.follow = np.zeros(SPOTS), np.ones(SPOTS), np.zeros(SPOTS)
+        heading, _, jump = position.heading()
+        assert abs(heading) < 20 and jump
+        position.move(0, 6, 0.5)
+        assert position.z.max() < origin[2] + 10
+        position.jump(0)
+        # A jump can fail
+        assert 0.6 < (position.z > origin[2] + 11.4).mean() < 0.9
 
     def test_wall_is_not_walked_through(self):
         # The wall at x = 134 of the way to the third place, 14 m less of the way behind it
@@ -132,9 +148,23 @@ class SceneWorld(World):
         self.chest = float(route.places[way][0]), float(route.places[way][2])
         self.past = [(self.now, self.x, self.y, self.yaw)]
         self.turns = []
+        self.jump, self.air = 0., None
 
-    def free(self, x, y):
-        return bool(np.isfinite(self.position.left(np.array([x]), np.array([y])))[0])
+    def step(self, x, y):
+        """
+        On the ground and not up a ledge; a jump carries her over both
+        """
+        position, here, there = self.position, (np.array([self.x]), np.array([self.y])), (np.array([x]), np.array([y]))
+        if self.now < self.jump:
+            # The last ground she was over, back there if the jump ends over none
+            if self.air is None:
+                self.air = self.x, self.y
+            self.x, self.y = x, y
+            if position._joined(*(np.array([v]) for v in (*self.air, x, y)), ledge=1.5)[0]:
+                self.air = x, y
+            return
+        if position._joined(*here, *there)[0]:
+            self.x, self.y = x, y
 
     def run(self, seconds):
         for _ in range(max(round(seconds / 0.05), 1)):
@@ -150,9 +180,12 @@ class SceneWorld(World):
                 bearing, speed = self.move
                 way = math.radians(self.yaw + bearing)
                 x, y = self.x + math.sin(way) * speed * 0.05, self.y + math.cos(way) * speed * 0.05
-                self.x = x if self.free(x, self.y) else self.x
-                self.y = y if self.free(self.x, y) else self.y
+                self.step(x, self.y)
+                self.step(self.x, y)
                 self.yaw += self.follow * 0.05 * math.sin(math.radians(bearing))
+            if self.air and self.now >= self.jump:
+                self.x, self.y = self.air
+                self.air = None
             self.past.append((self.now, self.x, self.y, self.yaw))
 
 
@@ -198,6 +231,11 @@ class TestWalk:
         for seed in range(2):
             world = SceneWorld(seed, StageRoute.of(DUNGEON), way, 'projection', follow)
             assert walk(monkeypatch, world, DUNGEON), seed
+
+    @pytest.mark.parametrize('dungeon, way', [(3004, 2), (3012, 2)])
+    def test_ways_with_jumps(self, monkeypatch, dungeon, way):
+        # Not (3012, 1): over boulders, about half of the walks get there, none of those straight at the marker
+        assert walk(monkeypatch, SceneWorld(0, StageRoute.of(dungeon), way, 'projection'), dungeon)
 
     def test_places_are_counted(self, monkeypatch):
         main = type('Main', (ApproachWalk,), {'combat_dungeon': DUNGEON})()
