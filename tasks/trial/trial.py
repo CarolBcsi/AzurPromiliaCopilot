@@ -84,7 +84,6 @@ def trial_goal(quest):
 
 class TrialFight(ObjectiveFight, Combat):
     # No chest, no auto battle, nothing to claim
-    combat_leave_at_chest = False
     combat_auto_exists = False
     combat_manual_reason = '群星的试炼: fought by hand, step by step'
     combat_stall = TRIAL_STALL

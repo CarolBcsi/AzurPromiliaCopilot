@@ -536,8 +536,6 @@ class AbyssUI(Combat):
     no auto battle, not even on a cleared stage (V fought again on 12-04): every fight is by hand
     (Combat.combat_manual_step).
     """
-    # The fight of a stage ends on its own pages, there is no chest goal to leave at
-    combat_leave_at_chest = False
     combat_manual_reason = '日渡尘影 has no auto battle, not even on a cleared stage: fight by hand'
     combat_auto_exists = False
     # Stars are time goals: a 完美闪避 at a wind-up keeps the member on the attack, 星结合击 bursts a broken stance

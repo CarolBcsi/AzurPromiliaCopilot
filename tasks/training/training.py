@@ -139,7 +139,6 @@ def fail_waits(day, today):
 
 class TrainingFight(ObjectiveFight, Combat):
     # No chest, no auto battle: every lesson is by hand
-    combat_leave_at_chest = False
     combat_auto_exists = False
     combat_manual_reason = '入门训练: a lesson is fought by hand, step by step'
     combat_stall = LESSON_STALL
