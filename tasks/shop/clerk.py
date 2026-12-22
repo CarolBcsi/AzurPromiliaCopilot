@@ -354,15 +354,17 @@ class ShopClerk(ShopUI):
         first = missed()
         if first is not None:
             # a scan that missed a part of the grid plans the wrong goods (live: 危机讨伐 read from its end)
-            logger.warning(f'{first.cn}({first.id}) would come first and was not seen, scan again')
+            logger.warning(f'{first.cn}({first.id}) would come first and was not seen or its limit not read, '
+                           f'scan again')
             again = self.shop_scan(grid, candidates, wanted=looked, sections=sections)
             cur_view = getattr(self, '_shop_scan_view', cur_view)
             for goods, card in again.items():
-                if goods not in cards or (cards[goods].left < 0 <= card.left):
+                old = cards.get(goods)
+                if old is None or old.left < 0 <= card.left or (old.others and not card.others):
                     cards[goods] = card
             first = missed()
             if first is not None:
-                logger.info(f'{first.cn}({first.id}) is not on the page')
+                logger.info(f'{first.cn}({first.id}) is not on the page, or its limit is not readable')
         plan = plan_purchase(shop_offers(cards, buyable), balance, **plan_kwargs)
         if save and first is not None:
             logger.warning(f'Buy nothing that comes after {first.cn}({first.id}) today')
@@ -424,17 +426,34 @@ def unseen_first(cards, wanted, balance, buyable=None, **plan_kwargs):
     return None
 
 
+def limit_read(card, cards):
+    """
+    Args:
+        card (ShopCard):
+        cards (dict[ShopGoods, ShopCard]): shop_scan()
+
+    Returns:
+        bool: Whether the card tells the purchases left of its goods. It does not with a limit line that was not read,
+            nor sold out when a namesake not seen may be the sold out one (青华幼狐的回响 is there twice)
+    """
+    if any(goods not in cards or cards[goods].others for goods in card.others):
+        return False
+    return card.locked or card.left >= 0 or card.goods.limit < 0
+
+
 def purchase_order(cards, wanted, buyable=None, **plan_kwargs):
     """
     Args:
         cards (dict[ShopGoods, ShopCard]): shop_scan()
-        wanted (list[ShopGoods]): What the filter may buy, goods without a card count as on sale with their whole limit
+        wanted (list[ShopGoods]): What the filter may buy, goods without a card or a limit read (limit_read()) count as
+            on sale with their whole limit
         buyable (list[ShopGoods] | None): shop_trade()
         **plan_kwargs: plan_purchase()
 
     Returns:
         list[ShopGoods]: Everything the plan would buy with money enough, in its order
     """
+    cards = {goods: card for goods, card in cards.items() if limit_read(card, cards)}
     unseen = [Offer(goods=g, left=g.limit) for g in wanted if g not in cards and g.limit > 0]
     offers = shop_offers(cards, buyable) + unseen
     plan_kwargs = {**plan_kwargs, 'save': False, 'budget': None}
@@ -445,7 +464,7 @@ def purchase_order(cards, wanted, buyable=None, **plan_kwargs):
 def unseen_before(cards, wanted, balance, buyable=None, **plan_kwargs):
     """
     For a shop that is saved for (`save` of plan_purchase()): its sold out goods stay on the page, so goods without a
-    card were missed by the scan, whatever their limit.
+    card were missed by the scan, whatever their limit. So were goods whose card does not tell what is left of them.
 
     Args:
         cards (dict[ShopGoods, ShopCard]): shop_scan()
@@ -458,7 +477,8 @@ def unseen_before(cards, wanted, balance, buyable=None, **plan_kwargs):
         ShopGoods | None: The first goods missed, if the plan would buy something that comes after them
     """
     order = purchase_order(cards, wanted, buyable=buyable, **plan_kwargs)
-    missed = next((i for i, goods in enumerate(order) if goods not in cards), None)
+    missed = next((i for i, goods in enumerate(order)
+                   if goods not in cards or not limit_read(cards[goods], cards)), None)
     if missed is None:
         return None
     plan = plan_purchase(shop_offers(cards, buyable), balance, **plan_kwargs)
