@@ -9,6 +9,7 @@ from assets.grow.gear.asset import (
     GEAR_ENHANCE_CHECK, GEAR_ENHANCE_CONFIRM, GEAR_ONE_KEY, GEAR_QUICK_ON,
     STAR_CANCEL, STAR_CONFIRM, STAR_CONFIRM_CHECK, STAR_ONE_KEY, STAR_RESULT, STAR_TAB_ON)
 from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_REPLACE_BACK, SOUL_REPLACE_CHECK
+from assets.planner.asset import REPLACE_EQUIP, REPLACE_UNEQUIP
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, Ocr
 from tasks.grow.character import OCR_UNI, POPUP_BLANK
@@ -23,6 +24,11 @@ GEAR_SLOTS = (
     ClickButton((1087, 420, 1127, 500), name='GEAR_SLOT_4'),
     ClickButton((1139, 400, 1179, 480), name='GEAR_SLOT_5'),
 )
+# The upper part of each capsule, without its red dot: near black behind a piece, the 3D scene shines through grey when
+# the slot is empty. Share of dark pixels: 0.16 (a large bright weapon) to 0.84 with a piece, 0.00 without
+GEAR_SLOT_TOPS = ((894, 382, 930, 432), (957, 402, 993, 452), (1017, 382, 1053, 432), (1078, 402, 1114, 452),
+                  (1139, 382, 1175, 432))
+GEAR_SLOT_FILLED = 0.08
 STAR_TAB = ClickButton((235, 660, 315, 686), name='STAR_TAB')
 # 装备强化: the current level of "02 » 03", the materials, the 尤尼 of 强化
 OCR_GEAR_LEVEL = Digit((988, 128, 1036, 166), name='OCR_GEAR_LEVEL')
@@ -42,6 +48,20 @@ def red_pixels(image, area):
     pixels = image[y1:y2, x1:x2].reshape(-1, 3).astype(np.int16)
     r, g, b = pixels[:, 0], pixels[:, 1], pixels[:, 2]
     return int(((r > 170) & (r - g > 60) & (r - b > 60)).sum())
+
+
+def gear_slots_unseen(image):
+    """
+    Slots of the tab 装备 that show no piece: empty, still fading in, or behind something bright
+
+    Returns:
+        list[int]: 0 to 4, left to right
+    """
+    unseen = []
+    for slot, (x1, y1, x2, y2) in enumerate(GEAR_SLOT_TOPS):
+        if (image[y1:y2, x1:x2].max(axis=2) < 60).mean() < GEAR_SLOT_FILLED:
+            unseen.append(slot)
+    return unseen
 
 
 class GrowGear(GrowSoul):
@@ -64,6 +84,87 @@ class GrowGear(GrowSoul):
                 self.interval_reset(EQUIP_TAB, interval=3)
         # The pieces fade in with the tab
         self.wait_until_stable(GEAR_ONE_KEY)
+
+    def gear_slot_is_empty(self, slot):
+        """
+        The second look at a slot that shows no piece: 装备替换 opened from it offers 装备 for an empty slot with
+        something to put in, 卸下 for a slot in use.
+
+        Args:
+            slot (int): 0 to 4, left to right on the tab 装备
+
+        Pages:
+            in: page_character, tab 装备
+            out: page_character, tab 装备
+        """
+        button = GEAR_SLOTS[slot]
+        empty = False
+        stable = Timer(1, count=3)
+        for _ in self.loop(timeout=12):
+            if self.appear(EQUIP_TAB_ON):
+                if self.get_interval_timer(button, interval=3).reached():
+                    self.device.click(button)
+                    self.interval_reset(button, interval=3)
+                continue
+            if not self.appear(SOUL_REPLACE_CHECK):
+                continue
+            if self.appear(REPLACE_UNEQUIP):
+                break
+            if not self.appear(REPLACE_EQUIP):
+                stable.clear()
+                continue
+            if not stable.started():
+                stable.start()
+            if stable.reached():
+                empty = True
+                break
+        else:
+            logger.info(f'Nothing to equip in slot {slot + 1}')
+        self.gear_leave()
+        return empty
+
+    def gear_has_empty_slot(self, row):
+        """
+        Returns:
+            bool: If a slot of the character is empty and the bag has a piece for it
+
+        Pages:
+            in: Any
+            out: page_character, tab 装备
+        """
+        self.gear_tab_enter(row)
+        # The pieces fade in one by one
+        unseen = None
+        stable = Timer(1.5, count=3).start()
+        for _ in self.loop(timeout=8):
+            now = gear_slots_unseen(self.device.image)
+            if not now:
+                return False
+            if now != unseen:
+                unseen = now
+                stable.reset()
+                continue
+            if stable.reached():
+                break
+        logger.attr('GearSlotsUnseen', [slot + 1 for slot in unseen])
+        return any(self.gear_slot_is_empty(slot) for slot in unseen)
+
+    def gear_equip(self, row):
+        """
+        Setting GearEquip. 一键装备 picks by the numbers of each piece alone: it takes sets apart and puts on weapons
+        of a foreign element, so by default only a member with an empty slot gets it.
+
+        Pages:
+            in: Any
+            out: page_character, tab 装备
+        """
+        mode = self.config.Grow.GearEquip
+        if mode == 'keep':
+            return
+        if mode == 'empty' and not self.gear_has_empty_slot(row):
+            logger.info(f'Character {row} has no empty slot to fill, its gear stays')
+            return
+        self.gear_one_key(row)
 
     def gear_one_key(self, row):
         """
