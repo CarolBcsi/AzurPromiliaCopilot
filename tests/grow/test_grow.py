@@ -4,7 +4,7 @@ from assets.grow.kibo.asset import FEED_CHECK, FRUIT_CHECK, FRUIT_MINUS, TEAM_CH
 from assets.grow.level.asset import CELL_MINUS, LEVEL_CAPPED, LEVEL_UP_POPUP
 from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_MINUS, SOUL_PICKER_CHECK
 from tasks.base.page import (
-    page_character, page_kibo, page_level, page_menu, page_soul, page_soul_picker, page_soul_replace)
+    Page, page_character, page_kibo, page_level, page_menu, page_soul, page_soul_picker, page_soul_replace)
 from tasks.grow.character import (
     OCR_CHAR_EXP, OCR_CHAR_LEVEL, OCR_PLAYER_LEVEL, POPUP_BLANK, Stats, leading_number)
 from tasks.grow.content import stage_of, unlock_player_level
@@ -337,6 +337,25 @@ class TestLivePopups:
         panel, cap = main.kibo_read()
         # 音霸蛙 at the cap of 星识 25 after the feed
         assert (panel.level, cap) == (50, 50) and panel.capped
+
+    @image('grow/soul_capped.webp')
+    def test_soul_capped_page(self, main: Grow):
+        # 12-22 07:01: 80/80, no page is known by it and it stayed until the game was restarted
+        assert not any(main.ui_page_appear(page) for page in Page.iter_pages() if page.check_button is not None)
+        assert main.ui_additional()
+
+    @image('grow/character_member.webp')
+    def test_soul_capped_not_character(self, main: Grow):
+        assert not main.handle_soul_capped()
+
+    @image('codex/page_08.webp')
+    def test_soul_capped_not_codex(self, main: Grow):
+        assert not main.handle_soul_capped()
+
+    @image('grow/feed_refund.webp')
+    def test_level_up_refund(self, main: Grow):
+        # 材料返还 comes after a 灵子 or a character went over its cap too
+        assert main.handle_level_up_popup()
 
     @image('base/world_day.webp')
     def test_soul_breakthrough_cap_detected(self, main: Grow, monkeypatch):

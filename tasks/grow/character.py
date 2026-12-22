@@ -8,6 +8,7 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from assets.grow.character.asset import (
     CHARACTER_CHECK, CHARACTER_LEVEL_UP, DETAIL_TAB_ON, TEAM_BADGE_1, TEAM_BADGE_2, TEAM_BADGE_3)
+from assets.grow.kibo.asset import FEED_REFUND
 from assets.grow.level.asset import CELL_MINUS, LEVEL_CAPPED, LEVEL_CHECK, LEVEL_CONFIRM, LEVEL_UP_POPUP
 from module.base.button import ClickButton, get_button
 from module.ocr.ocr import Digit, DigitCounter, Ocr
@@ -355,12 +356,13 @@ class GrowCharacter(UI):
 
     def handle_level_up_popup(self):
         """
-        LEVEL UP / 属性提升 after a level-up of a character or a 灵子
+        LEVEL UP / 属性提升 after a level-up of a character or a 灵子, and 材料返还 when the items went over its cap
+        (12-22: a 灵子 to 80/80 waited out both loops behind it)
 
         Returns:
             bool: If clicked
         """
-        if self.appear(LEVEL_UP_POPUP):
+        if self.appear(LEVEL_UP_POPUP) or self.appear(FEED_REFUND):
             if self.get_interval_timer(POPUP_BLANK, interval=1.5).reached():
                 self.device.click(POPUP_BLANK)
                 self.interval_reset(POPUP_BLANK, interval=1.5)
