@@ -1180,7 +1180,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     if again is not None:
                         teleport = again[0]
                         result = self.route_walk(again[1] or [], stop)
-                if result == 'stuck' and self.route_stuck_arrived(stop):
+                if result in ('stuck', 'timeout') and self.route_stuck_arrived(stop):
                     result = 'arrive'
                 # Out of time is stuck too: she circled or ran at a wall somewhere on the way. The next stop from there
                 # fails the same way (12-22 13:01: two stops lost in 60 s from one spot, then the rest of the leg)
@@ -1639,8 +1639,9 @@ class World(SpecialWatch, MapControl, BigmapScan):
         self.world_relocate()
         return True
 
-    # Metres from a minigame stop within which a walk that ended stuck counts as arrived
-    MINIGAME_STUCK_ARRIVE = 3.
+    # Metres from a minigame stop within which a walk that ended stuck or out of time counts as arrived (20112, 12-22:
+    # out of time 3.2 m from the sign)
+    MINIGAME_STUCK_ARRIVE = 4.
 
     def route_stuck_arrived(self, stop):
         """
