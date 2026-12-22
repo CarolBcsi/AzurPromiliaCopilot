@@ -23,6 +23,17 @@ ADVENTURE_MAP_CHECK = Asset(
         ),
     )
 )
+# 外观 on show after a reward gave one (返回 / 前往更换): the lines of made-up script under its name, the same in every language
+APPEARANCE_CHECK = Asset(
+    path=_path_, name='APPEARANCE_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(98, 160, 300, 194), color=(49, 56, 61)
+            # source='~appearance_skin.webp'
+        ),
+    )
+)
 # Reward popup: the hint text, click the blank area below to close
 GET_REWARD = Asset(
     path=_path_, name='GET_REWARD',
