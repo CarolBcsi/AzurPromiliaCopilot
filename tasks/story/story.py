@@ -63,7 +63,7 @@ from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
 from tasks.story.marker import TRACKER_AREA, minimap_stars, quest_marker, star_world, tracker_image
 from tasks.story.objective import form_name, next_goal, objective_goal, step_door, step_objectives, xz
-from tasks.story.parking import (REASONS_AT_ONCE, STEP_REVISION, STEP_TRIES, ParkedStep, parked_reason, parked_text,
+from tasks.story.parking import (DUNGEON_TRIES, REASONS_AT_ONCE, STEP_REVISION, STEP_TRIES, ParkedStep, parked_reason, parked_text,
                                  place_text, step_key)
 from tasks.story.progress import parked_load, parked_save, story_load, story_save
 from tasks.story.side_quests import SIDE_QUEST_TYPE, classify_step, plan_side_quests
@@ -1685,6 +1685,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         logger.hr('Story run', level=1)
         run = StoryRun()
         tried = None
+        entered = False
         state = self.story_state()
         if state is None and self.is_story_dungeon():
             # A dungeon without a line to follow: from the world the quest log tells where the story stands
@@ -1704,7 +1705,10 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             if state.target is None:
                 logger.warning(f'Story step not in the data: {state}')
                 self.story_blocker = 'unread'
-            if self.story_blocker in REASONS_AT_ONCE or parked.tries >= STEP_TRIES and \
+            # A story dungeon has one try once she got in: playing it again costs minutes and ends the same way
+            entered = bool(state.quest.parent) or entered and parked.is_at(state)
+            limit = DUNGEON_TRIES if entered else STEP_TRIES
+            if self.story_blocker in REASONS_AT_ONCE or parked.tries >= limit and \
                     (tried is None or state.same(tried)):
                 self.story_park(state, parked, run)
                 break

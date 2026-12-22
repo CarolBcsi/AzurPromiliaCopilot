@@ -181,7 +181,7 @@ class TestStoryRun:
         assert record.parked.tries == 0
 
     def test_lost_in_dungeon(self, record):
-        # Into the dungeon, lost, out at its entrance: twice, not for ever, and she ends in the world
+        # Into the dungeon, lost, out at its entrance: one try, and she ends in the world
         def play(main, state):
             main.dungeon = not main.dungeon
             if main.dungeon:
@@ -192,7 +192,7 @@ class TestStoryRun:
         main = Story(at(10203028), play)
         run = main.story_run(later())
         assert run.end == 'parked' and record.parked.reason == 'fight'
-        assert main.tries == [10203028, 10203101] * 2
+        assert main.tries == [10203028, 10203101]
 
     def test_dungeon_is_left(self, record):
         def play(main, state):

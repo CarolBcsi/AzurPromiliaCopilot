@@ -18,6 +18,8 @@ from tasks.story.tracker import text_count
 
 # Tries of a step before it is parked, whatever ended them, restarts of the game included
 STEP_TRIES = 2
+# Tries of a story dungeon she got into
+DUNGEON_TRIES = 1
 # Raise the number of a kind of step (objective.FORMS) when the script learns to do it: steps of it parked by an
 # older version are tried again by themselves
 STEP_REVISION = {}
