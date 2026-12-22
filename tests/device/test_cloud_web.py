@@ -18,7 +18,7 @@ from module.device.cloud_web import _parse_touch_commands
 from module.device.config import DeviceConfig
 from module.device.control import TouchBuilder
 from module.device.device import create_device
-from module.exception import RequestHumanTakeover
+from module.exception import GameNotRunningError, RequestHumanTakeover, TaskStop
 
 
 class TestCloudPatch:
@@ -243,3 +243,92 @@ class TestBrowserAndMeta:
         img = dev.screenshot_method()
         assert img.shape == (720, 1280, 3)
         assert dev.check_screen_size(img) is True
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 1000.
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class TestQueue:
+    IDLE = {'queueStatus': 'IDLE', 'queueMinutes': None, 'connectionState': 'idle', 'bodyText': '免排队 开始游戏'}
+    LIVE = {'hasVideo': True, 'videoWidth': 1280, 'videoHeight': 720, 'connectionState': 'connected'}
+
+    def start(self, monkeypatch, status):
+        """app_start() with the page status of status(seconds since the launch button)"""
+        from module.device import cloud_web
+        from module.device.cloud_web import CloudWebDevice
+
+        clock = FakeClock()
+        monkeypatch.setattr(cloud_web, 'time', clock)
+        dev = CloudWebDevice.__new__(CloudWebDevice)
+        dev.provider, dev.target_url = 'custom', 'https://example.invalid'
+        begin = []
+
+        def evaluate(expr, **_):
+            if 'status()' not in expr:
+                return None
+            if not begin:
+                return {'hasToken': True, 'bodyText': '开始游戏'}
+            return status(clock.now - begin[0])
+
+        def click(labels, exact):
+            if labels is cloud_web._LOBBY_START_LABELS:
+                begin.append(clock.now)
+                return '开始游戏'
+            return None
+
+        dev._ensure_browser = lambda: MagicMock()
+        dev.app_is_running = lambda: False
+        dev._ensure_bridge = lambda: None
+        dev._eval = evaluate
+        dev._check_provider_cookie_auth = lambda: (True, '')
+        dev._sync_session_meta = lambda st: {}
+        dev._click_dom_text = click
+        dev.stuck_record_clear = dev.click_record_clear = lambda: None
+        try:
+            dev.app_start()
+        finally:
+            self.waited = clock.now - begin[0]
+
+    @pytest.mark.parametrize('queue', [
+        {'queueMinutes': 9}, {'queueStatus': 'QUEUING'}, {'bodyText': '正在排队，前方 12 人'}])
+    def test_a_queue_is_waited_for(self, monkeypatch, queue):
+        def status(t):
+            return {**self.IDLE, **queue} if t < 600 else self.IDLE if t < 700 else self.LIVE
+
+        self.start(monkeypatch, status)
+        assert 700 <= self.waited < 705
+
+    def test_without_a_queue_three_minutes(self, monkeypatch):
+        with pytest.raises(GameNotRunningError):
+            self.start(monkeypatch, lambda t: self.IDLE)
+        assert 180 <= self.waited < 185
+
+    def test_an_endless_queue_is_given_up(self, monkeypatch):
+        with pytest.raises(GameNotRunningError):
+            self.start(monkeypatch, lambda t: {**self.IDLE, 'queueMinutes': 60})
+        assert 1075 <= self.waited < 1085
+
+    def test_the_stop_of_the_player_ends_the_wait(self, monkeypatch):
+        from alasio.backend.worker.bridge import BackendBridge
+
+        stopping = BackendBridge().scheduler_stopping
+
+        def status(t):
+            if t > 30:
+                stopping.set()
+            return {**self.IDLE, 'queueMinutes': 9}
+
+        try:
+            with pytest.raises(TaskStop):
+                self.start(monkeypatch, status)
+        finally:
+            stopping.clear()
+        assert self.waited < 35

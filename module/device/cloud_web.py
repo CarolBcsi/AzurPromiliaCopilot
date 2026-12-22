@@ -11,12 +11,15 @@ Drives the official cloud game in a local Chromium/Edge browser over CDP with:
 """
 import base64
 import json
+import re
 import threading
 import time
 
 import cv2
 import numpy as np
 
+from alasio.backend.worker.bridge import BackendBridge
+from alasio.base.exception import TaskStop
 from alasio.base.op.rng import random_rectangle_point
 from alasio.base.timer import Timer
 from alasio.device.base import DeviceBase
@@ -62,6 +65,30 @@ _NODE_CONFIRM_LABELS = ('确认', '确定', '进入游戏')
 # WebRTC attaches a 2x2 placeholder track before the first real H.264/HEVC keyframe decodes;
 # require at least 320x180 before treating the video stream as live.
 MIN_CLOUD_VIDEO_SIZE = (320, 180)
+# Seconds for node choice and connection once there is no queue, and at most in a queue: leaving the page gives the
+# place in the queue away. The queue of the Bilibili cloud has the same limit (QUEUE_WAIT_TIMEOUT in bili_cloud.py)
+STREAM_WAIT = 180.
+QUEUE_WAIT = 900.
+_QUEUE_TEXT = re.compile('排队中|正在排队|当前排队|预计等待|预计排队')
+
+
+def is_queueing(st):
+    """
+    Args:
+        st (dict): window.__apcBridge.status()
+
+    Returns:
+        bool: If the page waits for a free machine. Seen without a queue: queueStatus IDLE, then SUCCESS, and no
+            queueMinutes. No queue was met yet, so any of its three signs counts.
+    """
+    if st.get('hasVideo') or st.get('connectionState') in ('connecting', 'connected'):
+        return False
+    minutes = st.get('queueMinutes')
+    if isinstance(minutes, (int, float)) and minutes > 0:
+        return True
+    status = str(st.get('queueStatus') or '').upper()
+    # Not 排队 alone: a lobby may advertise 免排队
+    return 'QUEU' in status or 'WAIT' in status or bool(_QUEUE_TEXT.search(str(st.get('bodyText') or '')))
 
 
 def _parse_touch_commands(commands: list[str]) -> list[tuple]:
@@ -535,12 +562,16 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             logger.info(f'CloudWeb clicked launch button: {started}')
 
         # Wait through node selection / queue / WebRTC negotiation until <video> streams 1280x720
-        stream_deadline = time.monotonic() + 180.0
+        queue_deadline = time.monotonic() + QUEUE_WAIT
+        stream_deadline = time.monotonic() + STREAM_WAIT
         last_log = 0.0
         connected_since: float | None = None
         recovered_once = False
         while time.monotonic() < stream_deadline:
             time.sleep(1.0)
+            if BackendBridge().scheduler_stopping.is_set():
+                # A queue is long, the stop of the player does not wait for its end
+                raise TaskStop('CloudWeb start given up, the scheduler is stopping')
             self._ensure_bridge()
             st = self._eval('window.__apcBridge.status()')
             if not isinstance(st, dict):
@@ -569,6 +600,9 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 self.click_record_clear()
                 return
             now = time.monotonic()
+            if now < queue_deadline and is_queueing(st):
+                # The time to connect starts when the queue is over
+                stream_deadline = now + STREAM_WAIT
             if st.get('connectionState') == 'connected':
                 if connected_since is None:
                     connected_since = now
