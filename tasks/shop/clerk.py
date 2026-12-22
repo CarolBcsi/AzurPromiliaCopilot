@@ -52,6 +52,9 @@ RETRY_TRIES = 3
 
 
 class ShopClerk(ShopUI):
+    # Locked goods the last shop_trade() kept the currency for, over all its scans
+    shop_held = ()
+
     def shop_balance(self, read, timeout=4):
         """
         A balance as two frames in a row show it: the bar fades in with the page and one frame may be misread, and a
@@ -320,6 +323,7 @@ class ShopClerk(ShopUI):
             in: the page of the grid
             out: the page of the grid
         """
+        self.shop_held = []
         if 'kibo_wants' not in plan_kwargs or 'egg_priority' not in plan_kwargs:
             wants, eggs = self._kibo_planner_shop_hints()
             plan_kwargs.setdefault('kibo_wants', wants)
@@ -351,7 +355,7 @@ class ShopClerk(ShopUI):
             return unseen_first(cards, looked, balance, buyable=buyable, **plan_kwargs)
 
         cards = self.shop_scan(grid, candidates, wanted=looked, sections=sections)
-        shop_hold(cards, hold)
+        self.shop_held = shop_hold(cards, hold)
         cur_view = getattr(self, '_shop_scan_view', 0)
         first = missed()
         if first is not None:
@@ -364,7 +368,7 @@ class ShopClerk(ShopUI):
                 old = cards.get(goods)
                 if old is None or old.left < 0 <= card.left or (old.others and not card.others):
                     cards[goods] = card
-            shop_hold(cards, hold)
+            self.shop_held = shop_hold(cards, hold)
             first = missed()
             if first is not None:
                 logger.info(f'{first.cn}({first.id}) is not on the page, or its limit is not readable')

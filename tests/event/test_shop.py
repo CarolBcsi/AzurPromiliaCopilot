@@ -338,7 +338,16 @@ class TestLocked:
         main.shop_trade(mod.EVENT_SHOP_GRID, None, GOODS, balance, filter_text=order, save=save, hold=hold)
         assert made['bought'][:1] == bought and all(goods != 1001513 for goods, _ in made['bought'])
 
-    def test_limit_not_read(self, monkeypatch):
+    @pytest.mark.parametrize('seen', [[None], [1001512, 1001513], [1001513, None]])
+    def test_held_over_both_scans(self, monkeypatch, seen):
+        # A second scan that misses the locked card takes nothing back: its points are kept and the player is told
+        main, made = self.locked(monkeypatch, seen, {1001512: 3})
+        main.shop_trade(mod.EVENT_SHOP_GRID, None, GOODS, 1850, filter_text=ORDER, save=True,
+                        hold=[self.GOODS[1001513]])
+        assert made == {'scans': len(seen), 'bought': [(1001512, 3)]}
+        assert [g.id for g in main.shop_held] == [1001513]
+
+    def test_limit_not_read(self):
         # Its limit line is dim too: the whole limit is kept for
         card = ShopCard(goods=self.GOODS[1001513], button=None, left=-1, price=-1, locked=True)
         cards = {card.goods: card}
@@ -355,7 +364,7 @@ class TestLocked:
 
         def trade(self, grid, dialog, candidates, balance, hold=(), **kwargs):
             held.extend(hold)
-            self._event_shop_locked = [g for g in candidates if g.id == 1001513]
+            self.shop_held = [g for g in hold if g.id == 1001513]
             return []
         monkeypatch.setattr(Game, 'shop_trade', trade)
         main.event_shop_trade(SimpleNamespace(First=first, Filter=Config('template').ShopEvent.Filter))
@@ -367,20 +376,22 @@ class TestLocked:
         monkeypatch.setattr(Game, 'shop_scan', lambda self, *args, **kwargs: {
             g: ShopCard(goods=g, button=None, left=SOLD.get(g.id, g.limit), price=g.price, locked=g.id == 1001513)
             for g in GOODS})
-        main._event_shop_locked = [self.GOODS[1001513]]
         main.event_shop_trade(SimpleNamespace(First=(ECHO,), Filter=Config('template').ShopEvent.Filter))
         record = records['10001']
         assert record['shop_locked'] == [1001513]
         assert record['shop_plan'] and all(ident != 1001513 for ident, _ in record['shop_plan'])
 
     @staticmethod
-    def locked(monkeypatch):
-        main, made = TestFirst.trade(monkeypatch, [None, None])
+    def locked(monkeypatch, seen=(None,), left=None):
+        for ident, count in (left or {}).items():
+            monkeypatch.setitem(SOLD, ident, count)
+        main, made = TestFirst.trade(monkeypatch, seen)
         scan = Game.shop_scan
 
         def locked_scan(self, *args, **kwargs):
             cards = scan(self, *args, **kwargs)
-            next(c for g, c in cards.items() if g.id == 1001513).locked = True
+            for goods, card in cards.items():
+                card.locked = goods.id == 1001513
             return cards
         monkeypatch.setattr(Game, 'shop_scan', locked_scan)
         return main, made
