@@ -1,5 +1,6 @@
 from alasio.testing.screenshot import image
 
+from module.config.config_file import ConfigFile
 from tasks.home.home import Home
 from tasks.home.keywords import HomeBuilding
 from tasks.home.labour import labour_demand, labour_next
@@ -283,3 +284,31 @@ class TestUnstaffed:
         from module.base.words import has_word
         from tasks.home.labour import OCR_STATION, STATION_EMPTY
         assert has_word(OCR_STATION.ocr_single_line(main.device.image), STATION_EMPTY)
+
+    def test_watched_once_a_day_whatever_the_pool_says(self, tmp_path, monkeypatch):
+        import json
+        from types import SimpleNamespace
+
+        from tasks.home import labour
+        mine = HomeBuilding.find(13013)
+        monkeypatch.setattr(labour, 'ConfigFile', lambda config, name: ConfigFile(config, name, folder=str(tmp_path)))
+        main = labour.HomeLabour.__new__(labour.HomeLabour)
+        main.config = SimpleNamespace(config_name='watch', is_template_config=False)
+        seen = []
+
+        def inventory():
+            seen.append('list')
+            main.building_idle = [mine]
+            return [mine]
+
+        main.building_inventory = inventory
+        main.labour_unstaffed = lambda idle: list(idle)
+        assert main.labour_watch_due()
+        labour.save_labour(main.config, {7: 5}, {7: 4})
+        assert not main.labour_watch_due()
+        monkeypatch.setattr(labour, 'server_day', lambda: '2099-01-01')
+        assert main.labour_watch_due()
+        assert main.labour_watch() == [mine] and seen == ['list']
+        assert not main.labour_watch_due()
+        data = json.loads(next(tmp_path.iterdir()).read_text(encoding='utf-8'))
+        assert data['unstaffed'] == ['空铁矿场'] and data['types']['7'] == {'name': '采矿', 'places': 5, 'pool': 4}

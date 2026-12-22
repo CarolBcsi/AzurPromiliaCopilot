@@ -88,6 +88,8 @@ class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, H
         # free places at once, a full pool once a day for better kibo
         if self.config.HomeLabour.Enable and (self.hub_chips.get('workers', 0) > 0 or self.labour_upgrade_due()):
             self.labour()
+        elif self.config.HomeLabour.Enable and self.labour_watch_due():
+            self.labour_watch()
         if self.config.HomeRanch.Enable:
             self.ranch()
         # once a game day: the 心得点 of new levels, the totems still on sale
