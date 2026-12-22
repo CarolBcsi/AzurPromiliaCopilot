@@ -69,7 +69,6 @@ def collect_planes(order, counts):
     return tuple(first) + tuple(p for p in HUNT_PLANES if p not in first)
 
 
-@alasio_task
 class KiboCollect(KiboCatch, KiboCodexDetailUI):
     def collect_counts_read(self, species):
         """
@@ -110,6 +109,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
             logger.info(f'[KiboCollect] 还没碰到 / not met yet: {" ".join(names)}')
         return blocked
 
+    @alasio_task('KiboCollect')
     def run(self):
         """
         Pages:
