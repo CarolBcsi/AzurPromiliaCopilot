@@ -157,6 +157,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.kibo_planner.kibo_planner import KiboPlanner
         KiboPlanner(config=self.config, device=self.device).run()
 
+    def KiboRare(self):
+        from tasks.kibo.rare import KiboRare
+        KiboRare(config=self.config, device=self.device).run()
+
     def KiboSkill(self):
         from tasks.kibo_skill.skill import KiboSkill
         KiboSkill(config=self.config, device=self.device).run()

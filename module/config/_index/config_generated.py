@@ -208,6 +208,10 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerU04"
     KiboCollect: "kibo.KiboCollect"
 
+    # ----- KiboRare -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    KiboRare: "kibo.KiboRare"
+
     # ----- KiboDuel -----
     # Scheduler: "alasio.SchedulerEnableU04"
     KiboDuel: "kibo.KiboDuel"

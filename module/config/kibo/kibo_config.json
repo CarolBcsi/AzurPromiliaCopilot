@@ -329,6 +329,48 @@
       }
     }
   },
+  "card-KiboRare-KiboRare": {
+    "_info": {"group": "KiboRare", "arg": "_info", "card": "card-KiboRare-KiboRare"},
+    "KiboRare": {
+      "Search": {
+        "task": "KiboRare",
+        "group": "KiboRare",
+        "arg": "Search",
+        "dt": "select",
+        "value": "notify",
+        "option": ["notify", "search"]
+      },
+      "TimeLimit": {
+        "task": "KiboRare",
+        "group": "KiboRare",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 25,
+        "ge": 5,
+        "le": 120
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "KiboRare",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "KiboRare",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
   "card-KiboDuel-KiboDuel": {
     "_info": {"group": "KiboDuel", "arg": "_info", "card": "card-KiboDuel-KiboDuel"},
     "KiboDuel": {

@@ -79,6 +79,19 @@ KiboCollect:
       value: 30
       range: 5~120
 
+# The 珍迹 kibo of the open world: a look at the notice of the big map every day, the search over its points on Mondays
+# and Thursdays when it is there. What is done with a kibo that is found is SpecialKibo.Rare
+KiboRare:
+  args:
+    # notify: one message a refresh. search: goes there
+    Search:
+      value: notify
+      option: [ notify, search ]
+    # Minutes of one run, the next one goes on with the points that are left
+    TimeLimit:
+      value: 25
+      range: 5~120
+
 KiboBox:
   args:
     AutoLockPrecious: true

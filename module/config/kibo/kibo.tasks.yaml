@@ -20,6 +20,13 @@ KiboCollect:
   displays:
     - [ KiboCollect, Scheduler ]
 
+KiboRare:
+  groups:
+    Scheduler: SchedulerEnableU04
+    KiboRare:
+  displays:
+    - [ KiboRare, Scheduler ]
+
 KiboDuel:
   groups:
     Scheduler: SchedulerEnableU04

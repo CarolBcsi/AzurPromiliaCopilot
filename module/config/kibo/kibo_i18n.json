@@ -875,6 +875,46 @@
       }
     }
   },
+  "KiboRare": {
+    "_info": {
+      "zh-CN": {
+        "name": "珍迹奇波",
+        "help": "每天看一眼大地图上有没有「珍迹奇波」的提示：新芽山谷的星云伊欧、弗利斯城邦的绒心布里尼，每周一和周四凌晨 4 点刷新，每种每周最多星结两只。它只在几个固定地点之一出没，走近才会显示位置，所以要逐个地点去找。找到之后怎么做，看「特殊奇波」里的「珍迹奇波」设置"
+      },
+      "en-US": {
+        "name": "Rare Kibo (珍迹)",
+        "help": "Looks every day whether the big map tells of a 珍迹 kibo: 星云伊欧 in 新芽山谷, 绒心布里尼 in 弗利斯城邦, new on Mondays and Thursdays at 4:00, two star-links of each a week. It stands at one of a few fixed places and shows on the map only from close by, so the places are visited one by one. What happens once it is found is set in Special Kibo"
+      }
+    },
+    "Search": {
+      "zh-CN": {
+        "name": "出现时",
+        "help": "只提醒 = 发一条消息，你自己去找；去找它 = 按出没地点逐个找，离传送点近的先去，一次没找完下次接着找，本周两只抓满就不找了",
+        "option_i18n": {
+          "notify": "只提醒",
+          "search": "去找它"
+        }
+      },
+      "en-US": {
+        "name": "When One Appears",
+        "help": "Tell me = one message, you look for it yourself; Look for it = goes from place to place, the ones near a teleport first, and goes on next time with those that are left. Not once the two of the week are caught",
+        "option_i18n": {
+          "notify": "Tell me",
+          "search": "Look for it"
+        }
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "单次时长（分钟）",
+        "help": "一次最多找多久，没看完的地点下次接着看"
+      },
+      "en-US": {
+        "name": "Minutes per Run",
+        "help": "The longest one run looks for it, the places left are looked at in the next one"
+      }
+    }
+  },
   "KiboBox": {
     "_info": {
       "zh-CN": {

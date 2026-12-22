@@ -29,7 +29,8 @@ from alasio.logger import logger
 from module.config.config_file import ConfigFile
 
 # The short ones first: what is left of them after a slice is little
-OPEN_ENDED = ('Chest', 'Gather', 'WorldExplore', 'ParticleFarm', 'Stroll', 'KiboCatch', 'KiboCollect', 'StoryQuest')
+OPEN_ENDED = ('Chest', 'Gather', 'WorldExplore', 'KiboRare', 'ParticleFarm', 'Stroll', 'KiboCatch', 'KiboCollect',
+              'StoryQuest')
 # Of these, the one that waits for all others
 LAST = 'StoryQuest'
 RESET = '04:00'

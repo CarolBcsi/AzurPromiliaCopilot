@@ -106,6 +106,14 @@ class KiboCollect(a.GroupBase):
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 30
 
 
+LITERAL_KiboRare_Search = t.Literal['notify', 'search']
+
+
+class KiboRare(a.GroupBase):
+    Search: LITERAL_KiboRare_Search = 'notify'
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 25
+
+
 class KiboBox(a.GroupBase):
     AutoLockPrecious: bool = True
     AutoRelease: bool = False
