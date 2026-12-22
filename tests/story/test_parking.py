@@ -269,3 +269,23 @@ class TestChoice:
     @image('base/world_day.webp')
     def test_world(self, main: StoryQuest):
         assert not main.handle_story_choice()
+
+
+class TestDungeonFight:
+    def test_kill(self):
+        from tasks.story.objective import step_objectives
+        boss = at(10203101)
+        assert story.is_kill(step_objectives(boss.quest, boss.step, boss.target)[0])
+        talk = at(10203027)
+        assert not story.is_kill(step_objectives(talk.quest, talk.step, talk.target)[0])
+
+    def test_name(self):
+        # The boss of the quest is no special kibo by its prefix, a 异色 one still is
+        from tasks.combat.boss_catch import boss_name_is_special
+        boss = story.QuestBoss(cn=QuestTarget.find(10203101).cn)
+        assert not boss_name_is_special('苏亚化的雷冠牦', boss=boss)
+        assert boss_name_is_special('异色雷冠牦', boss=boss)
+
+    @image('story/dungeon_mine.webp')
+    def test_quiet(self, main: StoryQuest):
+        assert not main.is_dungeon_fight()

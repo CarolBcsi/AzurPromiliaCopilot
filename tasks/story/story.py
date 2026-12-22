@@ -51,7 +51,8 @@ from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from module.turns import other_task_due
 from tasks.base.page import page_main
-from tasks.combat.field import FieldCombat, FieldWorldGuard
+from tasks.combat.boss_catch import boss_hp_ratio
+from tasks.combat.field import FieldCombat, FieldWorldGuard, enemy_bars
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.interact import INTERACT_AREA
 from tasks.map.keywords import MapPlane
@@ -72,6 +73,8 @@ from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_en
 STORY_YIELD = 5
 # Seconds inside a story dungeon after the run should have ended: leaving in the middle loses the part being played
 STORY_DUNGEON_GRACE = 900
+# Seconds a fight inside a story dungeon may take, its bosses have a few minutes of HP
+STORY_BOSS_TIMEOUT = 600
 # Seconds to get out of a story dungeon, the loading included
 STORY_LEAVE_TIMEOUT = 90
 # Seconds at a target: the row, the dialogue, a fight, until the step moves on
@@ -180,6 +183,12 @@ class StoryGated(Exception):
 
 
 @dataclass
+class QuestBoss:
+    """The enemy of a story dungeon for FieldCombat.field_fight, which fights a WorldBoss by its name"""
+    cn: str
+
+
+@dataclass
 class StoryRun:
     """What a run did, for the log and the dashboard"""
     steps: int = 0
@@ -263,6 +272,17 @@ def marker_over_tracker(marker):
     x1, y1, x2, y2 = TRACKER_AREA
     x, y = marker.point
     return x <= x2 + 40 and y1 - 40 <= y <= y2
+
+
+def is_kill(objective):
+    """
+    Args:
+        objective (QuestObjective | None):
+
+    Returns:
+        bool: If it counts enemies defeated (task_condition 12002: the boss of 阻止苏亚化的雷冠牦, 12002|2|0|0|400114|1)
+    """
+    return objective is not None and re.split(r'[|#]', objective.condition or '')[0] == '12002'
 
 
 def is_dialog(text, dialogs):
@@ -982,12 +1002,13 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                         break
                     acted = True
                 continue
-            if self.is_world_combat():
+            if self.is_world_combat() or self.is_dungeon_fight():
                 settle.clear()
-                if self.field_fight() == 'retreat':
+                if self.story_fight(state) in ('retreat', 'timeout'):
                     self.story_blocker = 'fight'
                     break
                 acted = True
+                fight = False
                 continue
             if self.story_blocker:
                 break
@@ -995,7 +1016,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 # Quest enemies that do not come by themselves: provoked, never with a kibo plate in sight or a special
                 # kibo near (the owner's rule, FieldCombat.field_fight)
                 fight = False
-                if self.field_fight(provoke=True) == 'retreat':
+                if self.story_fight(state, provoke=True) in ('retreat', 'timeout'):
                     self.story_blocker = 'fight'
                     break
                 acted = True
@@ -1016,6 +1037,33 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             if settle.reached():
                 break
         return acted
+
+    def is_dungeon_fight(self):
+        """
+        Returns:
+            bool: If enemies fight inside a story dungeon: the bar of a boss at the top, or bars over enemies. There are
+                no wild kibo in there, and no native auto battle whose banner would tell
+        """
+        return self.is_story_dungeon() and (
+            boss_hp_ratio(self.device.image) is not None or bool(enemy_bars(self.device.image)))
+
+    def story_fight(self, state, provoke=False):
+        """
+        A fight of the quest. A boss of a story dungeon is fought as WorldFight fights its bosses: to the end instead
+        of walking away from it at low HP, there is no away in there.
+
+        Args:
+            state (QuestState):
+            provoke (bool): Start the fight, see FieldCombat.field_fight
+
+        Returns:
+            str: Result of FieldCombat.field_fight
+        """
+        if not self.is_story_dungeon():
+            return self.field_fight(provoke=provoke)
+        # The line of the step as its name: 苏亚化的雷冠牦 is no special 雷冠牦, only 异色 / 星彩 ... in the name count
+        boss = QuestBoss(cn=state.target.cn if state.target is not None else state.quest.cn)
+        return self.field_fight(provoke=provoke, boss=boss, timeout=STORY_BOSS_TIMEOUT)
 
     def story_nudge(self):
         """
@@ -1098,6 +1146,14 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         form = form_name(objective.form) if objective is not None else 'unknown'
         if objective is not None:
             logger.attr('StoryObjective', f'{form} {objective.kind} {objective.condition}')
+        if self.is_story_dungeon():
+            # No map in there: the marker of the HUD shows the way
+            logger.info('Story step inside a story dungeon, walk to the marker')
+            if form != 'event':
+                self.story_walk_marker(state, doors=True)
+            if not self.story_blocker:
+                self.story_act(state, fight=form == 'fight' or is_kill(objective))
+            return
         # The hours of the step: the HUD's suffix, the graph's window when the suffix is cut off
         window = state.window
         if window is None and objective is not None and objective.time:
@@ -1116,14 +1172,6 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             return
         if form in ('follow', 'chase'):
             self.story_follow(state, objective)
-            return
-        if self.is_story_dungeon():
-            # No map in there: the marker of the HUD shows the way
-            logger.info('Story step inside a story dungeon, walk to the marker')
-            if form != 'event':
-                self.story_walk_marker(state, doors=True)
-            if not self.story_blocker:
-                self.story_act(state, fight=form == 'fight')
             return
         goal = self.story_goal(objectives)
         self.story_indoors = MapPlane.find(goal.plane) if goal is not None and load_walk(goal.plane) is None else None
