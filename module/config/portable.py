@@ -26,7 +26,7 @@ _GROUPS = {
     'HomeForge', 'HomeOrder', 'HomeCook', 'HomeHatch', 'HomeProduce',
     'Freebies', 'ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny',
     'SpecialExchange', 'StoryQuest',
-    'MainQuestClear', 'WorldTrial', 'ParticleFarm', 'BagBox', 'KiboGrow', 'KiboSkill', 'Affinity', 'BattlePass',
+    'MainQuestClear', 'WorldTrial', 'ParticleFarm', 'BagBox', 'KiboGrow', 'KiboSkill', 'Affinity',
     'HomeFruitTree', 'HomeRanch', 'HomeTech', 'HomeTotem', 'HomeMill', 'WorldShop',
 }
 # What a scheduled task shows and an export leaves out, each with its reason. tests/config/test_portable.py fails for
@@ -36,6 +36,8 @@ _LOCAL_GROUPS = {
     'KiboBox',
     # The gift codes typed and what the account got for them
     'Redeem',
+    # Its one choice opens a box the account gets once a season: nobody's file picks for the player
+    'BattlePass',
 }
 _LOCAL_ARGS = {
     # Acts on the records of this profile, once
@@ -44,15 +46,13 @@ _LOCAL_ARGS = {
     ('KiboCatch', 'ShinyBossAction'), ('WorldFight', 'ShinyBossAction'),
     # Keeps the kibo that are on the ranch of this account now, once
     ('HomeRanch', 'KeepCurrent'),
-    # Opens a box the account gets once a season: nobody's file picks for the player
-    ('BattlePass', 'SoulChoice'),
 }
 # Cards the exports of v0.4.11 and older left out while the switch of their task was in the file. Such a file must
 # not switch the task on: the player set limits there (coin reserves, ...) and would get the defaults without a word
 _LATE_CARDS = {
     'MainQuestClear': ('MainQuestClear',), 'WorldTrial': ('WorldTrial',), 'ParticleFarm': ('ParticleFarm',),
     'BagBox': ('BagBox',), 'KiboGrow': ('KiboGrow',), 'KiboSkill': ('KiboSkill',), 'Affinity': ('Affinity',),
-    'BattlePass': ('BattlePass',), 'HomeMill': ('HomeMill',), 'WorldShop': ('WorldShop',),
+    'HomeMill': ('HomeMill',), 'WorldShop': ('WorldShop',),
     'Home': ('HomeFruitTree', 'HomeRanch', 'HomeTech', 'HomeTotem'),
 }
 _CONTROLS = {'checkbox', 'select', 'secondary-select', 'filter-order', 'input-int'}
