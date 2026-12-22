@@ -7,7 +7,8 @@ The guides of the game on a first visit. Three kinds, all from the behaviour tre
   side of the bubble points at the button. The game takes no other touch.
 
 Forced touches that open, close, switch or select something are answered. One that spends, crafts, buys or fights waits
-for the player: GuideWaitsError with the text of the bubble. Hints that are not forced (no dimmed screen) go by
+for the player: GuideWaitsError with the text of the bubble, or with the setting ErrorHandling.FirstVisitGuide the skip
+button the game shows after 3 minutes. Hints that are not forced (no dimmed screen) go by
 themselves after some seconds.
 """
 import re
@@ -18,7 +19,7 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from assets.base.popup.asset import GUIDE_BUBBLE_NEXT, GUIDE_SPOT
+from assets.base.popup.asset import GUIDE_BUBBLE_NEXT, GUIDE_SPOT, POPUP_CONFIRM
 from module.base.button import ClickButton, get_button
 from module.base.words import has_any_word, has_word, variants
 from module.exception import GuideWaitsError
@@ -45,14 +46,40 @@ GUIDE_SPOT_WORDS = (
     '日常委托', '武备获取', '星协集会', '日渡尘影按钮', '点击危机讨伐', '点击周常活跃', '工业按钮', '时间调整按钮',
     # Home: farming mode, a kibo to its work
     '耕作模式', '奇波管理按钮', '伐木天赋',
+    # Home: the sale and the order board, the goods are a gift of the guide. 确认 of the sale is in GUIDE_SPOT_AFTER
+    '再看看出货箱', '按涨幅进行排序', '这次送你一些货物', '再看看订单看板', '试试完成一次地区订单',
     # A fight: the buttons it is fought with
     '切换操控', '释放奇波技能', '点击进行合击', '释放星决技',
 )
 # Answered if it is the whole text: 选择首发奇波 of a duel lesson is KiboDuel's
 GUIDE_SPOT_TEXTS = ('选择奇波',)
-# Words that mean something harmless only after another guide: 确认 closes the edited roulette, or sells goods
-GUIDE_SPOT_AFTER = {'确认按钮': '坐骑轮盘'}
-GUIDE_SPOT_AFTER_SECONDS = 60
+# Answered only right after one of these steps (or the same one again): the sale of the goods the guide has selected
+# itself, and 确认 of that sale or of the mount roulette
+GUIDE_SPOT_AFTER = {
+    '这批货物在涨价': ('这次送你一些货物',),
+    '确认按钮': ('坐骑轮盘', '这批货物在涨价'),
+}
+GUIDE_SPOT_AFTER_SECONDS = 30
+# Steps that set something up or give something away, for the log
+GUIDE_SPOT_RESULT = {
+    '选择忒拉拉': '忒拉拉 joins the squad',
+    '点击一键装配': 'the kibo grid is filled with kibo you own',
+    '伐木天赋': 'a kibo that knows 伐木 works at home',
+    '试试完成一次地区订单': 'an order is delivered with goods the game gave',
+    '这批货物在涨价': 'goods the game gave are sold',
+}
+# Guides only the player goes on with, those the game offers its skip for: pulls, crafting, buying, a fight, 多人模式.
+# Not the steps of a duel lesson
+GUIDE_LEFT_WORDS = (
+    '点击观测', '点击展开菜单', '奇特的星结卡配方', '普通的星结卡配方', '点击MAX', '开始生产按钮',
+    '点击主线委托', '点击开始委托', '模式选择按钮', '多人模式', '选择金麦种子', '点击全部购买',
+    '都是星临者需要的', '点击进行跳转', '我的宝贝货真价实', '这次是新客优惠', '一键添加按钮',
+)
+# 跳过引导 at the top right, from the page of the client (pageGuideSkip). It shows up when a step stands for 180 s
+GUIDE_SKIP = ClickButton((1174, 10, 1260, 47), name='GUIDE_SKIP')
+OCR_GUIDE_SKIP = Ocr((1164, 4, 1270, 54), name='OCR_GUIDE_SKIP')
+# Seconds the skip is waited for, with its question 是否跳过当前引导
+GUIDE_SKIP_WAIT = 240
 # Fills the snack bag of the mount from the food. The setting 自动向坐骑零食袋放入食物 does so anyway: answered if it
 # is on
 GUIDE_SPOT_FEED = '一键添加按钮'
@@ -62,7 +89,7 @@ GUIDE_SPOT_TRIES = 6
 # not forced are gone (10 s), and tasks with an answer of their own (duel lessons) have given it
 GUIDE_SPOT_WAIT = 15
 # Seconds after an answer in which the next step comes up: the pages the guide opened are left alone
-GUIDE_SPOT_PAUSE = 3
+GUIDE_SPOT_PAUSE = 5
 # Bubbles in a row that are no repeated click, the longest guide has 14
 GUIDE_BUBBLE_LIMIT = 40
 # The star is the same on all sides of a bubble, turned by 90 degrees each. 0.954 and more on nine frames, no other
@@ -269,7 +296,7 @@ def is_answered(text, before=''):
     """
     if has_any_word(text, *GUIDE_SPOT_WORDS) or any(text in variants(word) for word in GUIDE_SPOT_TEXTS):
         return True
-    return any(has_word(text, word) and has_word(before, after) for word, after in GUIDE_SPOT_AFTER.items())
+    return any(has_word(text, word) and has_any_word(before, word, *after) for word, after in GUIDE_SPOT_AFTER.items())
 
 
 def find_waiting_guide(image):
@@ -383,8 +410,7 @@ class GuideHandler(PopupHandler):
         before = state['before'] if after.started() and not after.reached() else ''
         answered = is_answered(text, before) or has_word(text, GUIDE_SPOT_FEED) and self._guide_may_feed()
         if not answered or state['tries'].get(text, 0) >= GUIDE_SPOT_TRIES:
-            self._guide_wait(text, target)
-            return False
+            return self._guide_wait(text, target)
         button = ClickButton(target, name='GUIDE_SPOT_TARGET')
         if not self.interval_is_reached(button, interval=interval):
             return False
@@ -394,6 +420,9 @@ class GuideHandler(PopupHandler):
         else:
             self.device.click(button)
         self.interval_reset(button, interval=interval)
+        for word, result in GUIDE_SPOT_RESULT.items():
+            if has_word(text, word) and not state['tries'].get(text):
+                logger.info(f'Set up by the guide of the game: {result}')
         state['tries'][text] = state['tries'].get(text, 0) + 1
         state.update(before=text, spot=None)
         state['paused'].reset()
@@ -410,6 +439,9 @@ class GuideHandler(PopupHandler):
 
     def _guide_wait(self, text, target):
         """
+        Returns:
+            bool: If the guide was skipped
+
         Raises:
             GuideWaitsError: If the guide stands for GUIDE_SPOT_WAIT
         """
@@ -422,7 +454,60 @@ class GuideHandler(PopupHandler):
         if not same:
             logger.warning(f'A guide of the game waits for the player: {text}')
             state['wait'].reset()
-            return
+            return False
         # In the open world a hint may stand until its button is used, the rest of the screen answers meanwhile
-        if state['wait'].reached() and is_dimmed(self.device.image):
-            raise GuideWaitsError(text)
+        if not state['wait'].reached() or not is_dimmed(self.device.image):
+            return False
+        if self.guide_may_skip(text) and self.guide_skip():
+            state['spot'] = None
+            self.loop_timeouts_reset()
+            return True
+        raise GuideWaitsError(text)
+
+    def guide_may_skip(self, text):
+        """
+        Args:
+            text (str): Of a guide nobody answers
+
+        Returns:
+            bool: If the player wants the skip of the game for it
+        """
+        return self.config.ErrorHandling.FirstVisitGuide == 'skip' and has_any_word(text, *GUIDE_LEFT_WORDS)
+
+    def guide_skip(self):
+        """
+        Wait for the skip the game itself offers when a step of a guide stands for 3 minutes, and take it. Nothing but
+        跳过引导 and the 确认 of its question is pressed.
+
+        Returns:
+            bool: If the guide is gone
+        """
+        logger.info('The game offers to skip this guide after 3 minutes, wait for it')
+        look = Timer(1)
+        gone = Timer(4, count=3).start()
+        asked = False
+        for _ in self.loop(timeout=GUIDE_SKIP_WAIT):
+            # Nothing moves until then
+            self.device.stuck_record_clear()
+            if not look.reached():
+                continue
+            look.reset()
+            if asked and has_word(self.dialog_text(), '是否跳过当前引导'):
+                self.appear_then_click(POPUP_CONFIRM, interval=3)
+                gone.reset()
+                continue
+            found = read_guide(self.device.image)
+            if found is None:
+                if gone.reached():
+                    logger.info('The guide is over' if asked else 'The guide is gone, somebody went on with it')
+                    return True
+                continue
+            gone.reset()
+            if not has_any_word(found[0], *GUIDE_LEFT_WORDS):
+                logger.info(f'The guide went on: {found[0]}')
+                return True
+            if has_word(OCR_GUIDE_SKIP.ocr_single_line(self.device.image), '跳过引导') \
+                    and self.click_interval(GUIDE_SKIP, interval=8):
+                asked = True
+        logger.warning('The skip of the game did not show up')
+        return False

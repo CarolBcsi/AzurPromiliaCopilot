@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -13,6 +14,7 @@ from tasks.base import guide
 from tasks.base.guide import find_waiting_guide, guide_spot, guide_stars, is_answered, is_dimmed, read_guide
 from tasks.base.ui import UI
 from tasks.kiboduel.kiboduel import KiboDuel
+from tasks.map.control.control import MapControl
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -131,6 +133,8 @@ def test_small_button_is_met_in_its_middle():
 
 # Forced steps of the client, guide_words 12-22: CN and JP
 ANSWERED = [
+    '免费送你一批货物试试完成一次地区订单吧', '接下来我们再看看出货箱', '接下来我们再看看订单看板',
+    '点击按涨幅进行排序', '这次送你一些货物试试卖出它们获取闪亮的硬币吧',
     '点击退出耕作模式', '点击进入耕作模式', '点击切换操控角色', '点击释放奇波技能', '点击星之旅录按钮',
     '点击进行合击', '点击角色按钮', '点击进入升级状态', '点击可以快速选择升级道具', '点击编队按钮', '点击进行编队',
     '选择忒拉拉', '点击返回按钮', '点击退出按钮', '这里这里', '点击释放星决技', '长按打开坐骑轮盘',
@@ -160,10 +164,10 @@ ANSWERED = [
     'キボ管理ボタンを押す', '伐採の才能を持つキボを派遣しよう',
 ]
 LEFT = [
-    '点击观测', '点击观测一次', '点击确认按钮', '免费送你一批货物试试完成一次地区订单吧', '点击奇特的星结卡配方',
+    '点击观测', '点击观测一次', '点击确认按钮',  '点击奇特的星结卡配方',
     '点击MAX按钮', '点击开始生产按钮', '点击一键添加按钮', '点击主线委托', '点击开始委托', '点击模式选择按钮',
-    '点击多人模式试试看', '接下来我们再看看出货箱', '点击按涨幅进行排序',
-    '这次送你一些货物试试卖出它们获取闪亮的硬币吧', '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧', '选择金麦种子',
+    '点击多人模式试试看',
+     '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧', '选择金麦种子',
     '点击MAX', '点击全部购买', '点击入住', '点击展开菜单', '点击普通的星结卡配方',
     '我这里有很多宝贝都是星临者需要的哦进来看看吧', '这次是新客优惠就不收费啦', '点击购买', '点击选择首发奇波',
     '点击替换奇波', '尝试制作一个波波饼吧', '点击一键放入按钮', '観測を押してください', '1回観測を押してください',
@@ -188,7 +192,8 @@ def test_steps_that_cost_something_are_left(text):
 def test_confirm_needs_the_roulette_before():
     assert is_answered('点击确认按钮', '点击将奇波放入坐骑轮盘中')
     assert is_answered('確認ボタンを押してください', '押してキボをマウントホイールに追加する')
-    assert not is_answered('点击确认按钮', '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧')
+    assert is_answered('点击确认按钮', '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧')
+    assert not is_answered('点击确认按钮', '点击一键选择')
 
 
 @pytest.fixture
@@ -292,3 +297,153 @@ class TestLoopsUnderAGuide:
         main.guide_timer_look.clear()
         assert main.handle_guide()
         assert out[-1][0] == 'click'
+
+
+def answer(main):
+    main.interval_timer.clear()
+    main.guide_timer_look.clear()
+    return main.handle_guide_spot()
+
+
+class TestSteps:
+    def test_mount_roulette_to_its_end(self, player):
+        # guide 30030 of the client: 确认 stays the only one that needs the step before
+        steps = ['长按打开坐骑轮盘', '点击编辑坐骑轮盘', '点击将奇波放入坐骑轮盘中', '点击确认按钮', '点击确认按钮',
+                 '点击关闭按钮', '点击奇波进行骑乘']
+        for player.text in steps:
+            assert answer(player)
+        assert [how for how, _ in player.touched if how != 'forget'] == ['hold'] + ['click'] * 6
+
+    def test_confirm_of_a_sale(self, player):
+        # guide 30081: only what the guide itself has selected
+        for player.text in ('正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧', '点击确认按钮'):
+            assert not answer(player)
+        assert player.touched == []
+        for player.text in ('点击按涨幅进行排序', '这次送你一些货物试试卖出它们获取闪亮的硬币吧',
+                            '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧', '点击确认按钮'):
+            assert answer(player)
+        assert len(player.touched) == 8
+
+    def test_order_and_sale_jp(self, player):
+        for player.text in ('今回はただで荷物をあげちゃいますエリアオーダーを1件達成してみましょう',
+                            '次は出荷箱を見てみましょう', '上昇率順に並べ替えを押してください',
+                            '今回の商品はこちらで用意してあります売却して輝くコインを獲得してみましょう',
+                            'ちょうどこの商品が値上がりしていますね売却して輝くコインを集めましょう',
+                            '確認ボタンを押してください'):
+            assert answer(player)
+
+    def test_setup_is_logged_once(self, player, monkeypatch):
+        said = []
+        monkeypatch.setattr(guide.logger, 'info', said.append)
+        for player.text in ('选择忒拉拉', '选择忒拉拉', '点击角色按钮'):
+            assert answer(player)
+        assert [line for line in said if 'Set up' in line] == [
+            'Set up by the guide of the game: 忒拉拉 joins the squad']
+
+    def test_confirm_long_after_the_roulette(self, player):
+        player.text = '点击将奇波放入坐骑轮盘中'
+        assert answer(player)
+        player._guide_state['after'].limit = -1
+        player.text = '点击确认按钮'
+        assert not answer(player)
+
+    def test_mount_waits_for_the_end_of_the_guide(self, player, monkeypatch):
+        now = [0.]
+        state = {'ride': False}
+        control = MapControl(player.config, device=player.device)
+        monkeypatch.setattr('tasks.map.control.control.time.time', lambda: now[0])
+
+        def screenshot():
+            now[0] += 1
+
+        def additional():
+            # The guide takes longer than the button has
+            state['ride'] = now[0] > control.MOUNT_TIMEOUT * 2
+            return True
+
+        control.device.screenshot = screenshot
+        for name, value in {
+            'joystick': SimpleNamespace(release=lambda: None, tap=lambda button: None), 'ui_additional': additional,
+            'is_in_main': lambda: state['ride'], 'guide_running': lambda: not state['ride'],
+            'is_mount_available': lambda: True, 'is_mounted': lambda: state['ride'],
+            '_nav_should_feed_mount': lambda: False, 'is_flying': lambda: False,
+            '_nav_sync_speed_max': lambda motion: None, '_nav_count': lambda name: None,
+        }.items():
+            monkeypatch.setitem(control.__dict__, name, value)
+        assert control.mount_set(True)
+
+
+@pytest.fixture
+def waiting(player, monkeypatch):
+    """`player` under 点击观测一次 that lets the game offer its skip: state 0 guide, 1 skip shown, 2 question, 3 gone"""
+    player.state, player.looks, player.pressed = 0, 0, []
+    player.offer = 3
+    now = [100.]
+    monkeypatch.setattr('alasio.base.timer.time.perf_counter', lambda: now[0])
+
+    def screenshot():
+        now[0] += 2
+        player.looks += 1
+        if player.state == 0 and player.looks >= player.offer:
+            player.state = 1
+
+    def click(button):
+        player.pressed.append(str(button))
+        player.state = {'GUIDE_SKIP': 2, 'POPUP_CONFIRM': 3}[str(button)]
+
+    monkeypatch.setattr(player.device, 'screenshot', screenshot)
+    monkeypatch.setattr(player.device, 'stuck_record_clear', lambda: None, raising=False)
+    monkeypatch.setattr(player.device, 'click', click)
+    monkeypatch.setattr(
+        guide, 'read_guide', lambda image: (player.text, (248, 135, 260, 147)) if player.state < 2 else None)
+    monkeypatch.setattr(guide, 'OCR_GUIDE_SKIP', SimpleNamespace(
+        ocr_single_line=lambda image: '跳过引导' if player.state == 1 else ''))
+    monkeypatch.setattr(
+        player, 'dialog_text', lambda: '您好像遇到了什么问题，是否跳过当前引导？' if player.state == 2 else '')
+    monkeypatch.setattr(player, 'appear_then_click', lambda button, interval: click(button.name))
+    monkeypatch.setattr(player.config.ErrorHandling, 'FirstVisitGuide', 'skip')
+    return player
+
+
+class TestSkipOfTheGame:
+    def run(self, main):
+        assert not main.handle_guide_spot()
+        main._guide_state['wait'].limit = -1
+        return main.handle_guide_spot()
+
+    def test_skip(self, waiting):
+        assert self.run(waiting)
+        assert waiting.pressed == ['GUIDE_SKIP', 'POPUP_CONFIRM']
+
+    def test_not_offered(self, waiting):
+        waiting.offer = 10_000
+        with pytest.raises(GuideWaitsError, match='点击观测一次'):
+            self.run(waiting)
+        assert waiting.pressed == [] and waiting.looks * 2 >= guide.GUIDE_SKIP_WAIT
+
+    @pytest.mark.parametrize('text', ('点击选择首发奇波', '点击一个没见过的按钮'))
+    def test_only_guides_left_to_the_player(self, waiting, text):
+        waiting.text = text
+        with pytest.raises(GuideWaitsError):
+            self.run(waiting)
+        assert waiting.pressed == [] and waiting.looks == 0
+
+    def test_default_is_to_stop(self, waiting, monkeypatch):
+        assert Config('template').ErrorHandling.FirstVisitGuide == 'stop'
+        monkeypatch.setattr(waiting.config.ErrorHandling, 'FirstVisitGuide', 'stop')
+        with pytest.raises(GuideWaitsError):
+            self.run(waiting)
+        assert waiting.looks == 0
+
+    def test_player_goes_on_meanwhile(self, waiting, monkeypatch):
+        waiting.offer = 10_000
+        monkeypatch.setattr(guide, 'read_guide', lambda image: (
+            '点击角色按钮' if waiting.looks > 4 else waiting.text, (248, 135, 260, 147)))
+        assert self.run(waiting)
+        assert waiting.pressed == []
+
+    def test_every_guide_with_a_price_is_on_the_list(self):
+        # The game offers no skip in a duel lesson, and 点击购买 is of an event APC does not open
+        rest = [text for text in LEFT if text != '点击购买' and not guide.has_any_word(text, *guide.GUIDE_LEFT_WORDS)]
+        assert not [text for text in rest if any(word in text for word in (
+            '观测', '観測', '生产', '生産', 'MAX', '开始委托', '依頼', '购买', '購入', '配方', 'レシピ'))]

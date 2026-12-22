@@ -53,11 +53,23 @@ class TestPause:
 
     def test_task_stuck_under_a_guide(self, scheduler, sent, monkeypatch):
         monkeypatch.setattr('tasks.base.guide.find_waiting_guide', lambda image: '点击观测一次')
+        scheduler.config.ErrorHandling = SimpleNamespace(FirstVisitGuide='stop')
         monkeypatch.setattr(scheduler, '_rescue_game', lambda: pytest.fail('no X answers under a guide'))
         scheduler.errors['Dungeon'] = stuck(1)
         assert scheduler._run_task('Dungeon') is False
         assert scheduler.pause_record.get('Dungeon').reason == 'guide_waits'
         assert '引导写着：「点击观测一次」' in sent[0][2]
+
+    def test_guide_is_skipped_for_a_stuck_task(self, scheduler, sent, monkeypatch):
+        monkeypatch.setattr('tasks.base.guide.find_waiting_guide', lambda image: '点击观测一次')
+        monkeypatch.setattr('tasks.base.ui.UI.guide_skip', lambda self: True)
+        monkeypatch.setattr(scheduler, '_rescue_game', lambda: True)
+        scheduler.config.ErrorHandling = SimpleNamespace(FirstVisitGuide='skip')
+        scheduler.errors['Dungeon'] = stuck(1)
+        assert scheduler._run_task('Dungeon') is False
+        # tried again at once, the guide does not come back
+        assert scheduler.pause_record.get('Dungeon').reason == 'stuck'
+        assert 'Dungeon' not in scheduler.config.next_run and sent == []
 
     def test_guide_over_the_main_screen_is_waited_for(self, scheduler, sent):
         scheduler.errors['RestartGame'] = [GuideWaitsError('点击观测') for _ in range(4)]

@@ -237,9 +237,10 @@ EXPLAIN = _table({
          '这一步要花东西、买东西或开始战斗，或者 APC 点了没反应',
          'On the first visit of a feature the game dims the screen and takes one button only; '
          'this step spends, buys or starts a fight, or did not take the click of APC'),
-        ('打开游戏，照引导点完，APC 会自己继续；不想等就在总览里再运行一次这个任务',
+        ('打开游戏，照引导点完，APC 会自己继续；不想等就在总览里再运行一次这个任务。'
+         '也可以在「出错处理 → 新手引导要花东西时」改成用游戏自带的跳过',
          'Open the game and follow the guide to its end, APC goes on by itself; run the task from the overview if you '
-         'do not want to wait'),
+         'do not want to wait. Error Handling can also be set to use the skip of the game'),
     ),
     'too_many_click': (
         ('同一个按钮点了很多次没反应', 'A button was clicked many times without effect'),

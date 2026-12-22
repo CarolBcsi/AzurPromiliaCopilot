@@ -454,13 +454,20 @@ class Scheduler(TaskEntryGenerated):
     def _guide_waits(self):
         """
         A task got stuck: if a guide of the game that only the player can go on with is on the screen, that is the
-        error of the task, not the button it clicked in vain
+        error of the task, not the button it clicked in vain. One the game skips is out of the way for the rescue
         """
         if 'device' not in self.__dict__ or isinstance(self._task_error, (GuideWaitsError, OtherDeviceError)):
             return
         from tasks.base.guide import find_waiting_guide
+        from tasks.base.ui import UI
         try:
             text = find_waiting_guide(getattr(self.device, 'image', None))
+            if text:
+                ui = UI(self.config, self.device)
+                if ui.guide_may_skip(text) and ui.guide_skip():
+                    return
+        except SchedulerStop:
+            raise
         except Exception as e:
             logger.warning(f'Last screenshot not checked for a guide: {type(e).__name__}: {e}')
             return
