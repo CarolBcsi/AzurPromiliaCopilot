@@ -11,6 +11,20 @@ from alasio.base.exception import (
 )
 
 
+# What the scheduler acts on (restart, wait, stop). An `except Exception` round a side job that may fail, a report or
+# a read, lets these through first: with the game gone or stuck there is nothing to go on with
+SCHEDULER_ERRORS = (
+    EmulatorNotRunningError,
+    GameBugError,
+    GameNotRunningError,
+    GamePageUnknownError,
+    GameStuckError,
+    GameTooManyClickError,
+    RequestHumanTakeover,
+    TaskStop,
+)
+
+
 class GameMaintenanceError(GameNotRunningError):
     """
     The servers are down for maintenance: nothing is wrong here, the restart is tried again later
@@ -66,6 +80,7 @@ def session_terminated(prefix, message):
 
 
 __all__ = [
+    'SCHEDULER_ERRORS',
     'BrowserInUseError',
     'EmulatorNotRunningError',
     'FieldCombatBlockedError',

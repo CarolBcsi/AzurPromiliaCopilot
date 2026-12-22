@@ -67,6 +67,8 @@ Planner:
       option: [ auto, custom ]
     # The experience of the levels of the next 星识 cap, ahead of time and after everything else
     NextCap: true
+    # The characters 编队配置 (TeamSet) named for a better squad once they are raised, after everyone planned
+    LaterSquad: false
 
 # A character of the custom plan. Character: team1 .. team3 the member of the current team in that slot, avatar the
 # player's own, or a character by name; its option list is set by module/config/gen.py

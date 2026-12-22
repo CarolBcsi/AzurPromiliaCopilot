@@ -24,6 +24,7 @@ from alasio.logger import logger
 
 from module.base.base import ModuleBase
 from module.config.config import Config
+from module.exception import SCHEDULER_ERRORS
 from tasks.explore.minigames.data import GUARDED_CHEST_CHALLENGE_TYPES, minigame_targets
 from tasks.explore.panel import (
     audit_plane_explore_panel,
@@ -325,6 +326,8 @@ class ExploreReset(ModuleBase):
                 all_stats.extend(stats)
             try:
                 claim_explore_rewards(wc, pid)
+            except SCHEDULER_ERRORS:
+                raise
             except Exception as e:
                 logger.warning(f'[探索校对] {plane_cn} 区域秘藏领取跳过: {e}')
         wc.ui_goto_main()

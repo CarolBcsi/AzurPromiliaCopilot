@@ -37,13 +37,35 @@ class RedeemResult:
 # Others from the text table of the game (words: notice_option_cdk*, ui_cdkey_*):
 #   兑换成功！已将物品发送至邮箱。 / 兑换失败！兑换码无效。 / 兑换码已被使用
 #   不符合兑换码使用条件 / 点击过快，请稍后尝试
-REDEEMED = RedeemResult('redeemed', '兑换成功', ('兑换成功',))
-INVALID = RedeemResult('invalid', '兑换码不存在', ('不存在', '无效'))
-USED = RedeemResult('used', '兑换码已超过可兑换次数', ('可兑换次数', '已被使用', '已兑换'))
+# The JP client has the same rows. What its server answers itself (不存在, 过期 on CN) was not seen yet, such an
+# answer is recorded as it reads
+REDEEMED = RedeemResult('redeemed', '兑换成功', ('兑换成功', '交換に成功'))
+INVALID = RedeemResult('invalid', '兑换码不存在', ('不存在', '无效', '無効'))
+USED = RedeemResult('used', '兑换码已超过可兑换次数', ('可兑换次数', '已被使用', '已兑换', '使用済み'))
 EXPIRED = RedeemResult('expired', '兑换码已过期', ('过期',))
 INELIGIBLE = RedeemResult('ineligible', '不符合兑换码使用条件', ('使用条件',))
-TOO_FAST = RedeemResult('too_fast', '点击过快', ('点击过快', '稍后尝试'), final=False)
+TOO_FAST = RedeemResult('too_fast', '点击过快', ('点击过快', '稍后尝试', '間隔が短'), final=False)
 RESULTS = (REDEEMED, INVALID, USED, EXPIRED, INELIGIBLE, TOO_FAST)
+
+
+# Characters the font of the field does not tell apart, or the OCR mixes up
+LOOKALIKE = str.maketrans({'0': 'o', '1': 'l', 'i': 'l', '|': 'l', '5': 's', '8': 'b', '2': 'z', '_': '-'})
+
+
+def same_code(text, code):
+    """
+    Args:
+        text (str): OCR result of the field
+        code (str): Code typed into it
+
+    Returns:
+        bool: If the field holds the code, look-alike characters taken as the same
+    """
+    def plain(value):
+        return ''.join(value.split()).lower().translate(LOOKALIKE)
+
+    # The blinking cursor behind the text reads as |
+    return plain(code) in (plain(text), plain(text.rstrip().removesuffix('|')))
 
 
 def result_match(text):
@@ -58,6 +80,17 @@ def result_match(text):
         if any(keyword in text for keyword in result.keywords):
             return result
     return None
+
+
+def unknown_result(message):
+    """
+    Args:
+        message (str): A message none of RESULTS knows
+
+    Returns:
+        RedeemResult: Final, its record text is the message itself
+    """
+    return RedeemResult('unknown', message.replace(' ', '')[:40], ())
 
 
 def parse_codes(text):

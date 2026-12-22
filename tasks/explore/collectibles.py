@@ -35,12 +35,14 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from module.base.button import ClickButton
 from module.base.words import has_any_word, has_word, row_word
+from module.exception import SCHEDULER_ERRORS
 from module.ocr.ocr import Ocr
 from module.turns import turn_delay
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
 from tasks.combat.boss_catch import BossCatchMixin, boss_hp_ratio, is_boss_catchable
 from tasks.combat.field import FIELD_REFUSED, FieldCombat, FieldWorldGuard
 from tasks.combat.team import SIDE_PORTRAITS
+from tasks.home.base import known_player_level
 from tasks.kibo.catch import KiboCatchUI
 from tasks.map.keywords import (
     MapPlane,
@@ -5352,11 +5354,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     f'WorldBoss {label}: already defeated earlier, claimed {unclaimed} remaining first-kill chest(s)!'
                 )
                 return DONE
-            if int(boss_id or 0) in (1011001, 1011002):
-                logger.info(
-                    f'WorldBoss {label}: not spawned yet (gated by Main Story quest 102030/102035), '
-                    f'skipping without poisoning leg failure streak'
-                )
+            if stop.target is not None and stop.target.appear:
+                logger.info(f'WorldBoss {label}: not there, may still wait for the main story ({stop.target.appear})')
                 return SKIP
         if res not in ('win', 'caught'):
             logger.warning(f'WorldBoss {label}: fight did not complete (result={res!r})')
@@ -5831,6 +5830,32 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         cfg = getattr(getattr(self, 'config', None), 'WorldExplore', None)
         return bool(getattr(cfg, 'AutoCalibrate', True)) if cfg is not None else True
 
+    def story_refresh(self, planes, categories, record):
+        """
+        Read where the main story stands if a boss still open waits for it: only StoryQuest saves it, a player who goes
+        on with the story by hand would never get these bosses.
+
+        Args:
+            planes (Iterable[int]):
+            categories (Iterable[str]):
+            record (RouteRecord):
+
+        Pages:
+            in: Any
+            out: page_main if it was read
+        """
+        if 'boss' not in categories:
+            return
+        waiting = [t.ref for plane in planes for t in (boss_targets(plane) if plane in (100000, 101000) else ())
+                   if t.appear and record.available(t) and self.nav_condition(t.appear) is not True]
+        if not waiting:
+            return
+        from tasks.story.story import StoryQuest
+        logger.info(f'Bosses {waiting} wait for the main story, look how far it is')
+        state = StoryQuest(config=self.config, device=self.device).story_state()
+        logger.attr('MainStory', state)
+        cached_property.pop(self, 'nav_story')
+
     @alasio_task('WorldExplore')
     def run(self):
         from tasks.explore.panel import (
@@ -5862,6 +5887,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             allowed_planes=COLLECTIBLE_PLANES,
         )
         record = RouteRecord.for_config(self.config.config_name)
+        record.player_level = known_player_level(self.config, default=0)
         panel_store = ExplorePanelStore.for_config(self.config)
 
         # 1. Apply any user-queued sub-region reset (clears ResetRegions back to () automatically)
@@ -5881,6 +5907,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         limit = Timer(minutes * 60).start()
         for cat in ALL_EXPLORE_CATEGORIES:
             self.collected_counts[cat] = 0
+        self.story_refresh(active_planes, categories, record)
 
         try:
             for plane in active_planes:
@@ -5915,6 +5942,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                 record.save()
                                 panel_store = ExplorePanelStore.for_config(self.config)
                             claim_explore_rewards(self, plane)
+                        except SCHEDULER_ERRORS:
+                            raise
                         except Exception as e:
                             logger.warning(f'WorldCollectibles: pre-route Explore panel sync skipped: {e}')
                         if not self.bigmap_plane_set(plane):
@@ -5982,10 +6011,14 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                     region_mode=region_mode,
                                     regions=regions,
                                 )
+                    except SCHEDULER_ERRORS:
+                        raise
                     except Exception as e:
                         logger.warning(f'WorldCollectibles: official Explore panel reconciliation skipped: {e}')
                     try:
                         claim_explore_rewards(self, plane)
+                    except SCHEDULER_ERRORS:
+                        raise
                     except Exception as e:
                         logger.warning(f'WorldCollectibles: regional explore reward claim skipped: {e}')
                 logger.attr('ExploreProgress', self.explore_progress_summary(plane, record))

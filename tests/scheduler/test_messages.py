@@ -132,6 +132,22 @@ class TestHistory:
             scheduler._run_task('Gather')
         assert [event for event, _, _ in sent] == ['need_you']
 
+    def test_an_empty_mine_is_told_once_a_day(self, monkeypatch, scheduler, sent):
+        from module.base.server_day import server_day
+        data = {'unstaffed': ['空铁矿场', '林果园'], 'watched': server_day()}
+        monkeypatch.setattr('module.main.ConfigFile', lambda config, name: SimpleNamespace(
+            exists=lambda: name == 'labour', load=lambda: data))
+        monkeypatch.setattr(scheduler.history, 'task_done', lambda *args: {'level': {}})
+        scheduler._history_done('Gather', True, None)
+        assert sent == []
+        for _ in range(3):
+            scheduler._history_done('Home', True, None)
+        assert [event for event, _, _ in sent] == ['need_you']
+        assert sent[0][2][-1] == '空铁矿场、林果园'
+        # the check of another day says nothing about today
+        data['watched'] = '2026-01-01'
+        assert scheduler._unstaffed() == []
+
     def test_history_is_no_reason_to_stop(self, monkeypatch, scheduler):
         def broken(*args):
             raise OSError('disk full')

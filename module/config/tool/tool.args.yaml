@@ -58,10 +58,11 @@ TeamSet:
     KiboHome:
       value: skip
       option: [ skip, use ]
-    # the squad the game fights with: the planned squad that is furthest from its level goal
+    # the squad the game fights with. squad1: the strongest one planned; lagging: the planned squad with the lowest
+    # average level fights, so that growth raises it; keep: the one active in the game
     ActiveSquad:
-      value: lagging
-      option: [ lagging, squad1, keep ]
+      value: squad1
+      option: [ squad1, lagging, keep ]
     DryRun:
       value: false
 

@@ -22,6 +22,7 @@ from assets.home.scene.asset import SEED_SHOP_CHECK, SHOP_BUY, SHOP_COIN, TALK_S
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.base.number import REGEX_AMOUNT, scale
+from module.base.words import variants
 from module.config.config_file import ConfigFile
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Digit, Ocr
@@ -49,6 +50,16 @@ class SeedBalanceOcr(PriceBarOcr):
 # The talk menu of 栗栗花: 家园扩建, 栗栗花小铺, 栗栗花
 OCR_TALK = Ocr((735, 295, 1030, 440), name='OCR_TALK')
 TALK_SHOP = '栗栗花小铺'
+# The plate over her head, 栗栗花小铺 with 栗栗花 under it: at y 308 to 470 on the seven frames of failed openings.
+# The camera stands SHOP_CAMERA metres behind the character, who is in the middle of the screen, and sees SHOP_FOCAL
+# pixels a metre at a metre; a plate as far away as the character is SHOP_PLATE_WIDTH wide.
+OCR_SHOP_PLATE = Ocr((0, 240, 1280, 560), name='OCR_SHOP_PLATE')
+SHOP_CAMERA, SHOP_FOCAL, SHOP_PLATE_WIDTH = 3.5, 623.5, 120
+# A plate this close to the edge of the screen is cut
+SHOP_PLATE_CUT = 8
+# Steps towards her until her row shows, and what a second of walking makes
+SHOP_STEPS = 5
+WALK_SPEED = 1.6
 # The shop page: 闪亮的硬币 owned, the grid of packs (3 columns), the panel of the selected pack
 OCR_SHOP_COINS = Digit((1090, 25, 1185, 52), name='OCR_SHOP_COINS')
 OCR_SHOP_BALANCE = SeedBalanceOcr(OCR_SHOP_COINS.area, name='OCR_SEED_SHOP_BALANCE')
@@ -101,6 +112,44 @@ class SeedShopRecord(msgspec.Struct):
     @property
     def budget_used(self):
         return self.spent + self.held_cost
+
+
+def shop_plate(results):
+    """
+    Where 栗栗花 stands, by the plate over her head.
+
+    Args:
+        results (list[BoxedResult]): OCR_SHOP_PLATE.detect_and_ocr()
+
+    Returns:
+        tuple[float, float] | None: (degrees clockwise from the view of the camera, metres from the character), None
+            if her plate is not in sight
+    """
+    found = None
+    for result in results:
+        text = normalize(result.ocr_text)
+        x1, _, x2, _ = result.box
+        for name in map(normalize, variants(TALK_SHOP)):
+            if name in text:
+                part = 1.
+            elif x1 <= SHOP_PLATE_CUT and len(text) > 1 and name.endswith(text):
+                # the edge of the screen cuts it: the rest gives its size
+                part = len(text) / len(name)
+            elif x2 >= 1280 - SHOP_PLATE_CUT and len(text) > 1 and name.startswith(text):
+                part = len(text) / len(name)
+            else:
+                continue
+            width = (x2 - x1) / part
+            middle = x2 - width / 2 if x1 <= SHOP_PLATE_CUT else x1 + width / 2
+            if found is None or part > found[0]:
+                found = (part, middle, width)
+    if found is None:
+        return None
+    _, middle, width = found
+    depth = SHOP_CAMERA * SHOP_PLATE_WIDTH / max(width, 1)
+    side = (middle - 640) * depth / SHOP_FOCAL
+    ahead = depth - SHOP_CAMERA
+    return math.degrees(math.atan2(side, ahead)), math.hypot(side, ahead)
 
 
 def pack_named(text, goods):
@@ -334,6 +383,9 @@ class HomeSeedShop(HomeScene):
             if not self.world_goto(SEED_SHOP_PLANE, SEED_SHOP_POSITION, threshold=1.5):
                 logger.warning('Did not reach 栗栗花')
                 continue
+            if not self.seed_shop_face():
+                logger.info(f'No row of the shop, try {attempt + 1}')
+                continue
             tapped = None
             for _ in self.loop(skip_first=False, timeout=12):
                 if self.appear(SEED_SHOP_CHECK):
@@ -355,6 +407,39 @@ class HomeSeedShop(HomeScene):
         logger.error('Bug: the seed shop did not open')
         self.bug_capture('seed_shop_open')
         return False
+
+    def seed_shop_face(self):
+        """
+        The talk rows of 栗栗花 show within some 2 m and only while the character looks at her. She walks about, a walk
+        to her spot ends with the back to her now and then (live 12-08 to 12-22, 7 trips lost), or beside a visitor
+        whose 对话 is the only row (兰香子, live 12-22). So: steps towards the plate over her head until the row shows.
+
+        Returns:
+            bool: If the row of the shop, or the shop, is on screen
+
+        Pages:
+            in: the homestead scene
+            out: the homestead scene, or SEED_SHOP_CHECK
+        """
+        turned = 0
+        for _ in range(SHOP_STEPS):
+            # the rows come a moment after the character stopped
+            for _ in self.loop(skip_first=False, timeout=2):
+                if self.appear(TALK_SHOP_ROW) or self.appear(SEED_SHOP_CHECK):
+                    return True
+            plate = shop_plate(OCR_SHOP_PLATE.detect_and_ocr(self.device.image))
+            if plate is None:
+                # behind the camera
+                turned += 1
+                self.joystick.camera_turn(120)
+                continue
+            angle, distance = plate
+            logger.info(f'栗栗花 is {distance:.1f} m away, {angle:.0f} from the view, turned {turned} times')
+            # up to an arm's length; when she is there already the step only turns the character to her
+            seconds = min(max((distance - 1) / WALK_SPEED, 0.2), 1.5)
+            self.joystick.hold(self.joystick.camera + angle, seconds)
+        self.device.screenshot()
+        return self.appear(TALK_SHOP_ROW) or self.appear(SEED_SHOP_CHECK)
 
     def seed_shop_close(self):
         """

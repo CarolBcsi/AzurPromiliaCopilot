@@ -54,7 +54,6 @@ class Dungeon(a.GroupBase):
 class MainQuestClear(a.GroupBase):
     ThreeStars: bool = True
     Stars: str = ''
-    Waits: str = ''
 
 
 class Training(a.GroupBase):

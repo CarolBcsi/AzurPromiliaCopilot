@@ -8,3 +8,4 @@ from .difficulty import *
 from .constant import *
 from .talent import *
 from .gear import *
+from .gear_advice import *

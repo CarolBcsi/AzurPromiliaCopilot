@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import ClassVar, NamedTuple, Tuple
+from typing import NamedTuple, Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -16,7 +16,6 @@ class Material(NamedTuple):
 @dataclass(repr=False, eq=False)
 class HomeBuilding(Keyword):
     """A building group of 家园 (home_building_group), e.g. 工作台, 烹饪锅"""
-    instances: ClassVar = {}
 
     type: int
     # home_building row ids of each level, level 1 first
@@ -49,7 +48,6 @@ class HomeBuilding(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeProduct(Keyword):
     """A production recipe (game table products), named after its output item"""
-    instances: ClassVar = {}
 
     # (table, id, amount) of the output
     output: tuple
@@ -78,7 +76,6 @@ class HomeProduct(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeCooking(Keyword):
     """A cooking recipe (products_multi_quality), e.g. 小份波波饼"""
-    instances: ClassVar = {}
 
     materials: Tuple[Material, ...]
     # ((quality, product id, output item id), ...)
@@ -90,7 +87,6 @@ class HomeCooking(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeSeed(Keyword):
     """A seed of 家园 (home_seeds), named after the seed item, e.g. 普通金麦种子"""
-    instances: ClassVar = {}
 
     crop: str
     crop_id: int
@@ -120,7 +116,6 @@ class HomeSeed(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeFood(Keyword):
     """A food item (game table food), named after the item"""
-    instances: ClassVar = {}
 
     food_type: int
     # Satiety it puts into the homestead's satiety bag the kibo work on (food.satietyScore)
@@ -130,7 +125,6 @@ class HomeFood(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeOrder(Keyword):
     """An order of 订单看板 (home_exchange_order). Names repeat across factions, use find_all()"""
-    instances: ClassVar = {}
 
     level: int
     faction: int
@@ -144,7 +138,6 @@ class HomeOrder(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeLevel(Keyword):
     """A level of 家园 (home_level), HomeLevel_1 ... HomeLevel_100"""
-    instances: ClassVar = {}
 
     level: int
     # Home exp to the next level
@@ -182,7 +175,6 @@ class HomeLevel(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeLaborType(Keyword):
     """A work type of the kibo (home_labor_type), e.g. 伐木, 耕作; the same ids as KiboLabour"""
-    instances: ClassVar = {}
 
     # Effects of its score (HomeLaborEfficiency fields), e.g. ('GatherTimeReduct',)
     effects: Tuple[str, ...]
@@ -192,7 +184,6 @@ class HomeLaborType(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeLaborEfficiency(Keyword):
     """What a labour score does (home_labor_efficiency), HomeLaborEfficiency_<score>, values in ‱"""
-    instances: ClassVar = {}
 
     score: int
     time_reduct: int
@@ -208,7 +199,6 @@ class HomeLaborEfficiency(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeLaborJob(Keyword):
     """A job a kibo does (home_labor_capacity), e.g. 播种, 林果园, 熔炉"""
-    instances: ClassVar = {}
 
     labor_type: int
     # (seconds, satiety): the kibo spends `satiety` every `seconds` of the job, () if it spends none
@@ -218,7 +208,6 @@ class HomeLaborJob(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeTalent(Keyword):
     """A home talent of the kibo at one level (home_talent); KiboSpecies.talents name the groups"""
-    instances: ClassVar = {}
 
     group: int
     level: int
@@ -232,7 +221,6 @@ class HomeTalent(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeSellPrice(Keyword):
     """What the 交易站 pays for an item (home_exchange_item), named after the item"""
-    instances: ClassVar = {}
 
     # (table, id)
     item: tuple
@@ -243,7 +231,6 @@ class HomeSellPrice(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeShopGoods(Keyword):
     """A good of the 栗栗花商店 shops (goods), e.g. 金麦种子*10 of 栗栗花商店-种子商店 (shop 200001)"""
-    instances: ClassVar = {}
 
     shop: int
     # (table, id, amount) one purchase gives, (table, id, amount) it costs
@@ -261,7 +248,6 @@ class HomeShopGoods(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeTechnology(Keyword):
     """A level of a home technology (home_technology), e.g. 精炼工艺 1"""
-    instances: ClassVar = {}
 
     level: int
     type: int
@@ -276,7 +262,6 @@ class HomeTechnology(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeForging(Keyword):
     """A recipe of the 锻造铺 (accessory_product), an accessory of a dungeon difficulty"""
-    instances: ClassVar = {}
 
     # ((table, id, amount), ...)
     materials: Tuple[tuple, ...]
@@ -299,7 +284,6 @@ class HomeBuildingRecipe(Keyword):
     A 工作台 recipe that makes a building (products rows with a home_building output), named after it: tab '301'
     生产 the buildings and fields (旱田), tab '303' the decorations (篝火柱)
     """
-    instances: ClassVar = {}
 
     # HomeBuilding (building group) id, and the home_building row (level) it makes, one of HomeBuilding.levels
     building: int
@@ -328,7 +312,6 @@ class HomeSaddleRecipe(Keyword):
     """
     A 工作台 / 工作室 recipe that makes a mount saddle (products rows with a mount_saddle output, tab '1009' 冒险).
     """
-    instances: ClassVar = {}
 
     # mount_saddle id and mount / KiboSpecies id (from mount.json unlock == saddle)
     saddle: int
@@ -351,7 +334,6 @@ class HomeSaddleRecipe(Keyword):
 @dataclass(repr=False, eq=False)
 class HomeRanchDrop(Keyword):
     """What a kibo makes on the ranch (home_drop rows of pet_home_talent.farmProducts)"""
-    instances: ClassVar = {}
 
     item: int
     min: int
@@ -370,7 +352,6 @@ class HomeBlock(Keyword):
     An area of the homestead (home_block), e.g. 1号建筑区: build areas (block_type 0) where fields and buildings go,
     the ranch (2), the strolling areas (99). Corners are world (x, z) metres of plane 701001, one grid cell a metre.
     """
-    instances: ClassVar = {}
 
     group: int
     level: int

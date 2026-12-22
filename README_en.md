@@ -24,7 +24,7 @@ APC starts the game, restarts it after the 04:00 reset to claim the monthly card
 
 - **Daily rewards**: sign-in, mail, monthly card, daily / weekly activity, the battle pass, 星之旅录, event tasks, free shop packs and achievement rewards are claimed for you.
 - **Stamina potions**: potions about to expire are used first, the rest only when stamina runs short, keeping the amount you set.
-- **Shops**: gacha tickets first, then the purchase-limited goods of each shop, every day; never spends premium currency and never buys stamina. Open-world shops and redeem codes are off by default.
+- **Shops**: gacha tickets first, then the purchase-limited goods of each shop, every day; never spends premium currency, not on stamina either (the weekly 原初水滴 of Shiny Treasures is bought with homestead coins by default). Open-world shops and redeem codes are off by default.
 
 **Commissions & challenges**
 
@@ -37,7 +37,7 @@ APC starts the game, restarts it after the 04:00 reset to claim the monthly card
 
 - **Collecting and farming**: one-tap collect, plants what orders and cooking need, buys seeds at the shop when short.
 - **Production and orders**: cooking, the mill, hatching and the production buildings are queued for you, orders are handed in when ready, and the weekly trading-post tasks get done.
-- **Building and staffing**: finished buildings are placed on free plots, kibo go to buildings and ranches that need workers, and insight points are spent.
+- **Staffing and insight**: kibo go to buildings and ranches that need workers, and insight points are spent; placing finished buildings is off by default, turn on "Cultivate fields" for it.
 
 **Growth**
 

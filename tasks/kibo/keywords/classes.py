@@ -29,13 +29,11 @@ class KiboWork(NamedTuple):
 @dataclass(repr=False, eq=False)
 class KiboLabour(Keyword):
     """A labour type of 劳作管理 (home_labor_type), e.g. 伐木, 采矿"""
-    instances: ClassVar = {}
 
 
 @dataclass(repr=False, eq=False)
 class KiboSpecies(Keyword):
     """A kibo species (pet), e.g. 迅狼"""
-    instances: ClassVar = {}
 
     # Element ids (element_type), main element first
     element: Tuple[int, ...]
@@ -89,7 +87,6 @@ class KiboSpecies(Keyword):
 @dataclass(repr=False, eq=False)
 class KiboEgg(Keyword):
     """A kibo egg (pet_egg), e.g. 苗鸡蛋"""
-    instances: ClassVar = {}
 
     rarity: int
     element: int
@@ -113,7 +110,6 @@ class StarlinkCardKind(Keyword):
     A kind of 星结卡, the card kibo are caught with (pet_catchitem), named after its item, e.g. 普通的星结卡.
     The id is the card type (the item's subId).
     """
-    instances: ClassVar = {}
 
     # common_item id of the card, 0 for the fixed one without an item
     item: int
@@ -144,7 +140,6 @@ class KiboSource(Keyword):
     placements every day (refresh), so a placement is where it lives by the data, not a promise for today. The
     game's tables have no day / night or weather condition for any source.
     """
-    instances: ClassVar = {}
 
     # Codex number and suffix (NO.12A)
     codex: int
@@ -191,7 +186,6 @@ class StarSoulNode(NamedTuple):
 @dataclass(repr=False, eq=False)
 class KiboStarSoul(Keyword):
     """A 奇波星魂 upgrade track (pet_starsoul), keyed by starsoul_id (e.g. 1000, 2100)"""
-    instances: ClassVar = {}
 
     nodes: Tuple[StarSoulNode, ...] = ()
 
@@ -199,7 +193,6 @@ class KiboStarSoul(Keyword):
 @dataclass(repr=False, eq=False)
 class KiboDna(Keyword):
     """A kibo DNA factor (pet_dna), e.g. 全能"""
-    instances: ClassVar = {}
 
     rarity: int = 0
     grade_score: int = 0
@@ -219,7 +212,6 @@ class TrainLevel(NamedTuple):
 @dataclass(repr=False, eq=False)
 class KiboTrainCost(Keyword):
     """Kibo sparring (特训) training cost by rarity (pet_train_cost)"""
-    instances: ClassVar = {}
 
     rarity: int = 0
     recommend_cost: Tuple[tuple, ...] = ()
@@ -238,7 +230,6 @@ class PotentialLevel(NamedTuple):
 @dataclass(repr=False, eq=False)
 class KiboPotential(Keyword):
     """A kibo potential dimension (pet_learningenum), e.g. 攻击, 生命"""
-    instances: ClassVar = {}
 
     attribute: int = 0
     order: int = 0

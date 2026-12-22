@@ -17,7 +17,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, fields
 from functools import cached_property
-from typing import ClassVar, Dict, List, Optional
+from typing import TYPE_CHECKING, ClassVar, Dict, List, Optional, Self, Type, TypeVar
 
 from module.exception import ScriptError
 
@@ -83,6 +83,18 @@ class KeywordNotFound(ScriptError):
     pass
 
 
+if TYPE_CHECKING:
+    T = TypeVar('T')
+
+    class Instances:
+        """
+        What `instances` is to a type checker: of each class a dict of its own kind, so that a field a class does not
+        have is found (dev_tools/check_fields.py). At runtime it is a plain dict.
+        """
+
+        def __get__(self, instance, owner: Type[T]) -> Dict[int, T]: ...
+
+
 @dataclass(repr=False, eq=False)
 class Keyword:
     id: int
@@ -91,8 +103,9 @@ class Keyword:
     en: str
     jp: str
 
-    # Key: instance id. Every subclass gets its own dict, see __init_subclass__
-    instances: ClassVar[Dict[int, 'Keyword']] = {}
+    # Key: instance id. Every subclass gets its own dict, see __init_subclass__. Not declared again in a subclass, that
+    # hides its type
+    instances: ClassVar['Instances'] = {}
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -148,11 +161,11 @@ class Keyword:
     """
 
     @classmethod
-    def all(cls) -> List['Keyword']:
+    def all(cls) -> List[Self]:
         return list(cls.instances.values())
 
     @classmethod
-    def find(cls, name, lang=None) -> 'Keyword':
+    def find(cls, name, lang=None) -> Self:
         """
         Exact lookup.
 
@@ -169,7 +182,7 @@ class Keyword:
         return result
 
     @classmethod
-    def find_or_none(cls, name, lang=None) -> Optional['Keyword']:
+    def find_or_none(cls, name, lang=None) -> Optional[Self]:
         if isinstance(name, cls):
             return name
         if isinstance(name, int) or (isinstance(name, str) and name.isdigit()):
@@ -184,7 +197,7 @@ class Keyword:
         return found[0] if found else None
 
     @classmethod
-    def find_all(cls, name, lang=None) -> List['Keyword']:
+    def find_all(cls, name, lang=None) -> List[Self]:
         """All instances whose text equals `name` after normalisation (texts are not unique)."""
         target = normalize(name)
         if not target:
@@ -192,7 +205,7 @@ class Keyword:
         return [i for i in cls.instances.values() if target in i.keywords(lang)]
 
     @classmethod
-    def find_ocr(cls, text, lang=None, threshold=0.75, candidates=None) -> Optional['Keyword']:
+    def find_ocr(cls, text, lang=None, threshold=0.75, candidates=None) -> Optional[Self]:
         """
         Tolerant lookup for OCR results.
 
