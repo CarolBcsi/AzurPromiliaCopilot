@@ -5,6 +5,7 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.grow.character.asset import CHARACTER_CHECK, EQUIP_TAB_ON
 from assets.grow.gear.asset import (
     GEAR_ENHANCE_CHECK, GEAR_ENHANCE_CONFIRM, GEAR_ONE_KEY, GEAR_QUICK_ON,
@@ -18,6 +19,17 @@ from tasks.grow.character import OCR_UNI, POPUP_BLANK
 from tasks.grow.soul import EQUIP_TAB, GrowSoul
 from tasks.planner.model import UNI, item_text
 from tasks.planner.stock import OcrBagUni
+
+
+class OcrRankUp(Ocr):
+    def format_result(self, result):
+        """
+        Returns:
+            int: The rank left by a 临阶, "Lv.1 >> Lv.2" is 1; 0 unless the second one is the next
+        """
+        ranks = [int(n) for n in re.findall(r'\d+', result)]
+        return ranks[0] if len(ranks) == 2 and ranks[1] == ranks[0] + 1 else 0
+
 
 # Tab 装备 of 角色: the five pieces above 详情 / 一键装备, left to right: earring, pants, weapon, top, ring
 GEAR_SLOTS = (
@@ -45,8 +57,9 @@ OCR_STAR_COST = Ocr((270, 508, 1000, 533), name='OCR_STAR_COST')
 OCR_STAR_OWNED = OcrBagUni((1160, 24, 1252, 52), name='OCR_STAR_OWNED')
 # 尤尼 one 一键赐予 can cost at most: 5 runes of a rank, 2000 each (talent_rune equipRuneThroughCoin + the dialog)
 STAR_UNI_BOUND = 10000
-# 临阶预览: the 尤尼 on its button, the 尤尼 owned
-OCR_RANK_UP_COST = Digit((903, 521, 950, 544), name='OCR_RANK_UP_COST')
+# 临阶预览: the rank and the next one ("Lv.1 >> Lv.2"), the 尤尼 on its button, the 尤尼 owned
+OCR_RANK_UP_RANK = OcrRankUp((780, 305, 945, 333), name='OCR_RANK_UP_RANK')
+OCR_RANK_UP_COST = Digit((904, 521, 956, 544), name='OCR_RANK_UP_COST')
 OCR_RANK_UP_OWNED = OcrBagUni((1165, 25, 1240, 51), name='OCR_RANK_UP_OWNED')
 
 
@@ -441,8 +454,6 @@ class GrowGear(GrowSoul):
         Returns:
             bool: If handled
         """
-        if self.handle_popup_confirm():
-            return True
         if self.appear(STAR_RESULT):
             if self.get_interval_timer(POPUP_BLANK, interval=1.5).reached():
                 self.device.click(POPUP_BLANK)
@@ -474,7 +485,7 @@ class GrowGear(GrowSoul):
                 confirmed |= owned > 0
                 settle.reset()
                 continue
-            if self.handle_star_result():
+            if self.handle_popup_confirm() or self.handle_star_result():
                 settle.reset()
                 continue
             if not self.appear(STAR_TAB_ON):
@@ -487,32 +498,34 @@ class GrowGear(GrowSoul):
             self.spending.add(f'星赐 one-key character row {row}', 0, 0, {})
         return confirmed
 
-    def handle_star_rank_up(self, uni_reserve, expected=0):
+    def handle_star_rank_up(self, uni_reserve, rank, expected):
         """
-        The confirm of 临阶, 临阶预览: the stats of the next rank and the 尤尼 it costs.
+        The confirm of 临阶, 临阶预览: the stats of the next rank and the 尤尼 it costs. Nothing is pressed before rank,
+        cost and 尤尼 owned are read twice the same, and only on the rank and the cost expected: another one is a
+        misread, and with it the wrong boss material, which the page does not name.
 
         Args:
             uni_reserve (int): 尤尼 kept
-            expected (int): 尤尼 the rank read before costs by the game data, 0 for not known. Another cost means the
-                rank was misread, and with it the boss material the page does not name
+            rank (int): The rank read on the tab
+            expected (int): 尤尼 the 临阶 out of it costs by the game data
 
         Returns:
-            int | None: 尤尼 it costs once confirmed, None if the dialog is not there (or not read twice the same yet),
-                0 when cancelled: the 尤尼 would go below the reserve, or not the cost expected
+            int | None: 尤尼 it costs once confirmed, None if the dialog is not there or not read yet, 0 when cancelled
         """
         if not self.appear(STAR_RANK_UP_CHECK):
             self.star_confirm_read = None
             return None
         image = self.device.image
-        read = OCR_RANK_UP_COST.ocr_single_line(image), OCR_RANK_UP_OWNED.ocr_single_line(image)
+        read = tuple(ocr.ocr_single_line(image) for ocr in (OCR_RANK_UP_RANK, OCR_RANK_UP_COST, OCR_RANK_UP_OWNED))
         if read != self.star_confirm_read or not all(read):
             self.star_confirm_read = read
             return None
-        cost, owned = read
-        logger.attr('StarRankUpCost', f'{cost} 尤尼, owned {owned}')
-        if expected and cost != expected:
+        shown, cost, owned = read
+        logger.attr('StarRankUpCost', f'rank {shown} -> {shown + 1}, {cost} 尤尼, owned {owned}')
+        if (shown, cost) != (rank, expected):
             if self.appear_then_click(STAR_RANK_UP_CANCEL, interval=3):
-                logger.warning(f'临阶 costs {cost} 尤尼 on the page, {expected} at the rank read, cancel')
+                logger.warning(f'临阶 out of rank {shown} for {cost} 尤尼 on the page, rank {rank} for {expected} on '
+                               f'the tab, cancel')
                 return 0
             return None
         if owned - cost < uni_reserve:
@@ -525,65 +538,78 @@ class GrowGear(GrowSoul):
             return cost
         return None
 
-    def star_rank_up(self, row, uni_reserve, expected=0):
+    def star_rank_up(self, row, uni_reserve, rank, expected):
         """
-        临阶 to the next rank. The button takes the place of 一键赐予 once the five runes of the rank are given and the
-        level of the character allows the next one; before that level there is 前往升级.
+        Press 临阶. The button takes the place of 一键赐予 once the five runes of the rank are given and the level of
+        the character allows the next one; before that level there is 前往升级.
+
+        12-22: after the press the tab is in sight again for some 3 s, with the runes of the next rank, before LEVEL UP
+        opens over it. So the tab ends this only once LEVEL UP was closed, or has not come for 15 s.
 
         Args:
             row (int): Roster row of the character
-            uni_reserve (int): 尤尼 kept
-            expected (int): See handle_star_rank_up()
+            uni_reserve (int), rank (int), expected (int): See handle_star_rank_up()
 
         Returns:
-            bool: If the 临阶度 rose
+            int: 尤尼 of the 临阶 confirmed, 0 if none was. If the rank rose is for the tab to say, not for the press
 
         Pages:
             in: page_character, tab 星赐
             out: page_character, tab 星赐
         """
-        if not self.appear(STAR_RANK_UP):
-            return False
         cost = 0
-        risen = False
+        level_up = refused = False
         settle = Timer(3, count=6).start()
-        # 临阶预览 gone after the press
-        refused = Timer(8, count=10)
-        for _ in self.loop(timeout=40):
-            if refused.started() and self.appear(STAR_RANK_UP_CHECK) and refused.reached():
-                logger.warning(f'临阶 of character {row} was not accepted, leave 临阶预览')
-                self.star_rank_up_close()
-                return False
-            paid = self.handle_star_rank_up(uni_reserve, expected)
-            if paid is not None:
-                if not paid:
-                    self.star_rank_up_close()
-                    return False
-                cost = paid
-                if not refused.started():
-                    refused.start()
-                settle.reset()
-                continue
+        opens = Timer(15, count=8).start()
+        # 临阶预览 is read and gone after the press well before this
+        stays = Timer(12, count=12)
+        late = Timer(15, count=15)
+        for _ in self.loop(timeout=50):
             if self.appear(STAR_RANK_UP_CHECK):
+                if not stays.started():
+                    stays.start()
+                paid = self.handle_star_rank_up(uni_reserve, rank, expected)
+                if paid:
+                    cost = paid
+                elif paid == 0 or stays.reached():
+                    if paid is None:
+                        logger.warning(f'临阶 of character {row} was not {"accepted" if cost else "readable"}, '
+                                       f'leave 临阶预览')
+                    self.star_rank_up_close()
+                    refused = True
                 settle.reset()
                 continue
-            if cost and self.appear(STAR_RESULT):
-                risen = True
+            # No dialog but 临阶预览 is known here, what another one asks is not agreed to. By its 确认: the 取消 of
+            # 临阶预览 looks like that of the dialog while the page fades in
+            if self.appear(POPUP_CONFIRM):
+                if self.handle_popup_cancel():
+                    logger.warning(f'临阶 of character {row} asks something not known, cancel')
+                    refused = True
+                settle.reset()
+                continue
+            level_up = level_up or bool(self.appear(STAR_RESULT))
             if self.handle_star_result():
                 settle.reset()
                 continue
             if not self.appear(STAR_TAB_ON):
                 settle.reset()
                 continue
-            if not cost and self.appear_then_click(STAR_RANK_UP, interval=5):
-                settle.reset()
+            if level_up or refused:
+                if settle.reached():
+                    break
                 continue
-            if settle.reached():
+            if cost:
+                if not late.started():
+                    late.start()
+                if late.reached():
+                    logger.warning(f'No LEVEL UP after the 临阶 of character {row}')
+                    break
+                continue
+            if opens.reached():
                 break
-        if risen:
-            logger.info(f'Character {row} rose a 临阶度')
-            self.spending.add(f'临阶 character row {row}', 0, 1, {}, cost)
-        return risen
+            if self.appear_then_click(STAR_RANK_UP, interval=5):
+                continue
+        return cost
 
     def star_rank_up_close(self):
         """
