@@ -41,6 +41,7 @@ from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK
 from tasks.combat.boss_catch import BossCatchMixin, boss_hp_ratio, is_boss_catchable
 from tasks.combat.field import FIELD_REFUSED, FieldCombat, FieldWorldGuard
 from tasks.combat.team import SIDE_PORTRAITS
+from tasks.home.base import known_player_level
 from tasks.kibo.catch import KiboCatchUI
 from tasks.map.keywords import (
     MapPlane,
@@ -5862,6 +5863,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             allowed_planes=COLLECTIBLE_PLANES,
         )
         record = RouteRecord.for_config(self.config.config_name)
+        record.player_level = known_player_level(self.config, default=0)
         panel_store = ExplorePanelStore.for_config(self.config)
 
         # 1. Apply any user-queued sub-region reset (clears ResetRegions back to () automatically)

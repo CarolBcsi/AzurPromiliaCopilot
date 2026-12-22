@@ -1032,14 +1032,17 @@ def compute_all_region_summaries(
             cats['readable'] = (record.summary(books)['known'] if record is not None else 0, len(books))
 
         # 7. Exploration Challenges & Minigames
+        mg_waiting = 0
         if pid in (100000, 101000):
             mgs = _in_reg(exploration_challenge_targets(pid))
             mg_open = sum(1 for t in mgs if record is None or record.available(t))
+            mg_waiting = sum(1 for t in mgs if record is not None and record.waits_for_solver(t))
             open_remaining += mg_open
             off_mg = _off_pair('challenge')
             if off_mg is not None:
                 cats['minigame'] = off_mg
-                if off_mg[0] < off_mg[1] and record is not None and mg_open < (off_mg[1] - off_mg[0]):
+                if off_mg[0] < off_mg[1] and record is not None \
+                        and mg_open + mg_waiting < (off_mg[1] - off_mg[0]):
                     mismatches.append('minigame')
             elif mgs:
                 cats['minigame'] = (record.summary(mgs)['known'] if record is not None else 0, len(mgs))
@@ -1089,6 +1092,8 @@ def compute_all_region_summaries(
             if pair[0] < pair[1]:
                 short_parts.append(token_str)
 
+        # Not missing: the game may have counted the spot, it is this program that cannot win it yet
+        waiting_text = f' · {mg_waiting}处挑战等待更好的解法' if mg_waiting else ''
         detail_text = ' '.join(full_parts) if full_parts else '无点位'
         compact_body = ' '.join((short_parts or full_parts)[:4])
 
@@ -1105,11 +1110,11 @@ def compute_all_region_summaries(
             eta_text = f'{prefix} · {compact_body}' if compact_body else prefix
         elif mismatches:
             mm_lbl = '/'.join(CATEGORY_CN.get(c, c) for c in mismatches)
-            eta_text = f'待校正({mm_lbl}) · {compact_body}'
+            eta_text = f'待校正({mm_lbl}) · {compact_body}{waiting_text}'
         elif official_pct == 100 or (official_pct is None and tracked_done >= tracked_total > 0):
             eta_text = f'已满 100% · {compact_body}'
         else:
-            eta_text = compact_body or detail_text
+            eta_text = f'{compact_body or detail_text}{waiting_text}'
 
         out.append(SubregionSummary(
             plane_id=pid,
