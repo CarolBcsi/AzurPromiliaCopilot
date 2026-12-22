@@ -12,7 +12,7 @@ from alasio.testing.screenshot_device import ScreenshotDevice
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.home.cook import COOK_TAB_ALL, COOK_TABS, HomeCook
-from tasks.home.panel import PanelTabs, ProductionPanel
+from tasks.home.panel import PANEL_RECIPE_TAPS, PANEL_RECIPES, PanelTabs, ProductionPanel
 from tests.sim import SimDevice
 
 FOLDER = os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'home')
@@ -102,6 +102,35 @@ class SimQuality(SimDevice):
             self.high = not self.high
 
 
+class SimRecipes(SimDevice):
+    """
+    A grid of recipes longer than the panel, put together from two of them; a tap on a cell shows its card
+    """
+
+    def __init__(self, clock):
+        self.frame = frame('produce_quantity_29')
+        x1, y1, x2, y2 = PANEL_RECIPES.area
+        self.content = np.concatenate([self.frame[y1:606, x1:x2], frame('produce_saddle_busy')[y1:y2, x1:x2]])
+        self.offset = 0
+        self.card = ''
+        self.dead = False
+        super().__init__(clock)
+
+    def render(self):
+        x1, y1, x2, y2 = PANEL_RECIPES.area
+        image = self.frame.copy()
+        image[y1:y2, x1:x2] = self.content[self.offset:self.offset + y2 - y1]
+        return image
+
+    def on_click(self, button):
+        if button.name.startswith('RECIPE_') and not self.dead:
+            self.card = button.name[len('RECIPE_'):]
+
+    def on_drag(self, p1, p2):
+        end = len(self.content) - (PANEL_RECIPES.area[3] - PANEL_RECIPES.area[1])
+        self.offset = min(max(self.offset + p1[1] - p2[1], 0), end)
+
+
 def panel(device):
     return ProductionPanel(Config('template'), device=device)
 
@@ -154,6 +183,40 @@ class TestSelect:
         PanelTabs(COOK_TABS).set(COOK_TAB_ALL, main=main)
         assert names(device) == ['PANEL_TAB_1']
         assert main.panel_select('玉米煎饼', tab=COOK_TAB_ALL, tabs=COOK_TABS)
+
+
+class TestRecipesKnown:
+    def test_read_once(self, clock, monkeypatch):
+        device = SimRecipes(clock)
+        main = panel(device)
+        reads = []
+        read = main._panel_read_cells
+        monkeypatch.setattr(main, '_panel_read_cells', lambda grid=True: reads.append(device.offset) or read(grid=grid))
+        monkeypatch.setattr(main, 'panel_selected', lambda name: device.card == name)
+        main.panel_opened()
+        names = ['火元素微粒', '光元素微粒', '绒绒云鞍具', '叶冠驼鞍具']
+        assert main.panel_visible_recipes(names) == set(names)
+        scan = len(reads)
+        # Seen once: each is one tap away in any order, back up the list too, without reading it again
+        for name in ('叶冠驼鞍具', '火元素微粒', '绒绒云鞍具', '光元素微粒'):
+            assert main.panel_select(name)
+            assert device.card == name
+        assert len(device.clicks) == 4
+        assert len(reads) == scan
+
+    def test_sorted_anew(self, clock, monkeypatch):
+        # What was known is wrong: it is read again, and a recipe that never opens is given up
+        device = SimRecipes(clock)
+        main = panel(device)
+        monkeypatch.setattr(main, 'panel_selected', lambda name: device.card == name)
+        main.panel_opened()
+        assert main.panel_select('火元素微粒')
+        device.dead = True
+        assert not main.panel_select('光元素微粒')
+        assert len(device.clicks) == 1 + 1 + PANEL_RECIPE_TAPS
+        # Another building: nothing is known of it
+        main.panel_opened()
+        assert main._panel_known == [] and PANEL_RECIPES.offset == 0
 
 
 class TestQuantity:

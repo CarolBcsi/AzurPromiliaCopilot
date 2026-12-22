@@ -460,10 +460,21 @@ def test_produce_single_pass_with_cards_and_orders(tmp_path, monkeypatch):
         stock[SPARK] = 100
         return [], False
 
-    def produce_building(b, entries, reserve, stock, queued=None, tile=None, reset_list=True, p1_unstarted=None):
-        visited.append((b.id, reset_list, [e[0].id for e in entries]))
+    def produce_building(b, entries, reserve, stock, queued=None, tile=None, p1_unstarted=None, saddle_args=None):
+        visited.append((b.id, tile, [e[0].id for e in entries]))
         return []
 
+    def goto(b):
+        slots = p.building_layout().slots_of(b.id)
+        for page, items in page_buildings.items():
+            for item in items:
+                if slots and item[2] == slots[0]:
+                    scroll_pos['page'] = page
+                    return item[1]
+        return None
+
+    p.building_list_open = lambda: None
+    p.building_goto = goto
     p.building_list_enter = list_enter
     p.building_scroll_down_to_next = scroll_down
     p.building_find = building_find
@@ -472,12 +483,12 @@ def test_produce_single_pass_with_cards_and_orders(tmp_path, monkeypatch):
     p.produce_building = produce_building
 
     p.produce()
-    # Entered top once; 共鸣石台 kept 月麻布=20; single downward sweep visited NO.8, NO.9, NO.14 without resetting
+    # 共鸣石台 kept 月麻布=20; straight to NO.8 and NO.9, their places are known; one sweep from the top for NO.14
     assert len(enters) == 1
     assert visited[0] == (CARD_BENCH_ID, 20)
     sweep_visits = visited[1:]
     assert [v[0] for v in sweep_visits] == [2009, 2004, 2008]
-    assert all(reset is False for _, reset, _ in sweep_visits)
+    assert [v[1] for v in sweep_visits] == ['TILE_STOVE', 'TILE_FURNACE', 'TILE_SPINNER']
 
 
 def test_kibo_planner_card_floors_and_p1_reserve_protection(tmp_path, monkeypatch):

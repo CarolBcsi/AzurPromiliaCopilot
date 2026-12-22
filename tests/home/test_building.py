@@ -1,14 +1,87 @@
+import numpy as np
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.home.produce.asset import BUILDING_COLLECT
-from tasks.home.building import BuildingLayoutRecord, building_icon
+from module.config.config import Config
+from tasks.home.building import BUILDING_LIST, BUILDING_LIST_DRAG, BuildingLayoutRecord, building_icon
 from tasks.home.home import Home
 from tasks.home.keywords import HomeBuilding
+from tests.sim import SimDevice
 
 
 def center(button):
     x1, y1, x2, y2 = button.area
     return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+class LongList(SimDevice):
+    """
+    建筑管理 with eleven rows of tiles, put together from frames: the list as long as the one of an old homestead.
+    Its rows, 256 px apart: frame, y of its first row, rows taken
+    """
+    ROWS = [('building_collected', 147, 2), ('hatch_building_idle', 114, 2), ('building_forge_1221', 125, 2),
+            ('hatch_building_idle', 114, 2), ('building_mine_idle', 179, 2)]
+    offset = 0
+
+    def __init__(self, clock=None):
+        self.frame = image_load('collection/home/building_collected.webp')
+        x1, y1, x2, y2 = BUILDING_LIST
+        rows = [self.frame[y1:147 - 22, x1:x2]]
+        for file, y, count in self.ROWS:
+            image = image_load(f'collection/home/{file}.webp')
+            for row in range(count):
+                top = y - 22 + 256 * row
+                rows.append(image[top:top + 256, x1:x2])
+        rows.append(np.repeat(rows[0][:1], 80, axis=0))
+        self.content = np.concatenate(rows)
+        super().__init__(clock)
+
+    def render(self):
+        x1, y1, x2, y2 = BUILDING_LIST
+        image = self.frame.copy()
+        image[y1:y2, x1:x2] = self.content[self.offset:self.offset + y2 - y1]
+        return image
+
+    def on_drag(self, p1, p2):
+        end = len(self.content) - (BUILDING_LIST[3] - BUILDING_LIST[1])
+        self.offset = min(max(self.offset + p1[1] - p2[1], 0), end)
+
+
+class TestGoto:
+    def test_there_and_back(self, clock, tmp_path):
+        device = LongList(clock)
+        main = Home(Config('template'), device=device)
+        layout = main._building_layout = BuildingLayoutRecord.for_config('goto_test', folder=str(tmp_path))
+        # Frames of several homesteads: rows 1, 2 and 9, 10 of the list are at their NO.x
+        names = {5: '烹饪锅', 6: '风铜矿场'}
+        layout.update_slots({no: HomeBuilding.find(name).id for no, name in names.items()})
+        BUILDING_LIST_DRAG.offset = 0
+        x, y = center(main.building_goto(HomeBuilding.find('烹饪锅')))
+        assert abs(x - 545) < 15 and abs(y - 515) < 15
+        assert not device.drags
+        # From far down in the list straight back
+        device.offset = BUILDING_LIST_DRAG.offset = 1400
+        main.device.screenshot()
+        assert main.building_goto(HomeBuilding.find('烹饪锅')) is not None
+        assert BUILDING_LIST_DRAG.offset - device.offset in range(-4, 5)
+        assert len(device.drags) <= 4
+
+    def test_wrong_place(self, clock, tmp_path):
+        device = LongList(clock)
+        main = Home(Config('template'), device=device)
+        layout = main._building_layout = BuildingLayoutRecord.for_config('goto_test', folder=str(tmp_path))
+        cook, copper = HomeBuilding.find('烹饪锅'), HomeBuilding.find('风铜矿场')
+        layout.update_slots({5: cook.id})
+        # The offset is a row off: NO.x of the label puts it right
+        BUILDING_LIST_DRAG.offset = -256
+        x, y = center(main.building_goto(cook))
+        assert abs(y - 515 + device.offset) < 15 and abs(BUILDING_LIST_DRAG.offset - device.offset) < 4
+        # The homestead was rebuilt: another building stands there, it is not opened and its place is learned
+        layout.slots = {5: copper.id}
+        assert main.building_goto(copper) is None
+        assert layout.slots == {5: cook.id}
+        assert main.building_goto(HomeBuilding.find('孵化桩')) is None
 
 
 class TestBuildingList:

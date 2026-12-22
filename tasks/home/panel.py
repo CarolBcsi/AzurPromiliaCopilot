@@ -54,6 +54,11 @@ PANEL_ROW_PITCH = 66
 # the tabs, the tap on it switched the tab (烈豹鞍具, 12-22)
 PANEL_CELL_TOP = 178
 PANEL_CELL_HEIGHT = 16
+# ... and above this one, else the list is moved to bring it near the middle
+PANEL_CELL_BOTTOM = 620
+PANEL_CELL_MIDDLE = 380
+# Taps on a recipe before it is taken as one that does not open (locked)
+PANEL_RECIPE_TAPS = 3
 # The columns of the recipe grid: the centre of the first, the distance to the next
 PANEL_GRID_COLUMNS = 4
 PANEL_GRID_X0 = 432
@@ -137,6 +142,39 @@ QUALITY_LABEL = (-86, 2, -31, 16)
 
 
 class ProductionPanel(HomeUI):
+    # The recipes read since the panel opened or its tab changed, see _panel_recipe_cells(), y from where the list was
+    # then (PANEL_RECIPES.offset)
+    _panel_known = ()
+
+    def panel_opened(self):
+        """
+        The panel of a building came up: wait for its queue, nothing is known of its recipes yet.
+
+        Pages:
+            in: page_home_produce or page_home_cook
+        """
+        self.wait_until_stable(PANEL_QUEUE)
+        self.panel_forget()
+
+    def panel_forget(self):
+        """
+        The recipes known are of another list, or were sorted anew
+        """
+        self._panel_known = []
+        PANEL_RECIPES.offset = 0
+
+    def panel_tab(self, tab, tabs):
+        """
+        Args:
+            tab (int | None): Index of the tab to open, None for a building of one tab
+            tabs (int): Tabs of the building
+
+        Pages:
+            in: page_home_produce
+        """
+        if tab is not None and tabs > 1 and PanelTabs(tabs).set(tab, main=self):
+            self.panel_forget()
+
     def panel_quality_high(self):
         """
         Returns:
@@ -207,8 +245,8 @@ class ProductionPanel(HomeUI):
             out: page_home_produce
         """
         taken = 0
-        # the basket fades out a moment after the click
-        empty = Timer(1.5, count=3)
+        # the basket fades out a moment after the click; without a click there is nothing to wait for
+        empty = Timer(0.3, count=1)
         for _ in self.loop(skip_first=False, timeout=25):
             rows = self.panel_finished_rows()
             if rows:
@@ -216,6 +254,7 @@ class ProductionPanel(HomeUI):
                 if self.click_interval(rows[0], interval=2):
                     logger.info(f'Take finished goods at {rows[0].area}')
                     taken += 1
+                    empty = Timer(1.5, count=3)
                 continue
             if self.ui_additional():
                 empty.clear()
@@ -305,8 +344,66 @@ class ProductionPanel(HomeUI):
 
     def _panel_recipe_cells(self, grid=True):
         """
-        Read the recipe cells in the current view as `(normalized_text, click_button, cx, y1)`.
+        Read the recipe cells in the current view as `(normalized_text, click_button, cx, y1, x1, x2)`, and remember
+        them: reading the list takes a second and more, going back to a recipe seen takes one tap.
         """
+        cells = self._panel_read_cells(grid=grid)
+        if PANEL_RECIPES.offset is None:
+            self.panel_forget()
+        self._panel_known = list(self._panel_known) + self._panel_cells_moved(cells, PANEL_RECIPES.offset)
+        return cells
+
+    @staticmethod
+    def _panel_cells_moved(cells, dy):
+        out = []
+        for text, button, cx, y, left, right in cells:
+            x1, y1, x2, y2 = button.area
+            out.append((text, ClickButton((x1, y1 + dy, x2, y2 + dy), name=button.name), cx, y + dy, left, right))
+        return out
+
+    def _panel_known_cell(self, name, grid=True):
+        """
+        Move the list to a recipe read before.
+
+        Returns:
+            ClickButton | None: Its cell in view, None if it was not read yet
+
+        Pages:
+            in: page_home_produce
+        """
+        for _ in range(2):
+            if not self._panel_known or PANEL_RECIPES.offset is None:
+                return None
+            cells = self._panel_cells_moved(self._panel_known, -PANEL_RECIPES.offset)
+            cell = self._match_recipe_cell(name, cells, grid=grid, tap=False)
+            if cell is None:
+                return None
+            _, y1, _, y2 = cell.area
+            if y1 >= PANEL_CELL_TOP and y2 <= PANEL_CELL_BOTTOM:
+                return cell
+            PANEL_RECIPES.move(self, (y1 + y2) // 2 - PANEL_CELL_MIDDLE)
+        cell = self._match_recipe_cell(name, self._panel_cells_moved(self._panel_known, -(PANEL_RECIPES.offset or 0)),
+                                       grid=grid)
+        # the first or last row stays near the edge of the list
+        return cell if cell is not None and cell.area[3] <= PANEL_RECIPES.area[3] else None
+
+    def _panel_tap(self, name, cell):
+        """
+        Tap the cell of a recipe and wait for its card.
+
+        Returns:
+            bool: If the card shows it
+
+        Pages:
+            in: page_home_produce
+        """
+        self.device.click(cell)
+        for _ in self.loop(skip_first=False, timeout=Timer(2, count=3)):
+            if self.panel_selected(name):
+                return True
+        return False
+
+    def _panel_read_cells(self, grid=True):
         if grid and game_lang() == 'jp':
             return self._panel_recipe_cells_by_column()
         cells = []
@@ -435,8 +532,7 @@ class ProductionPanel(HomeUI):
         targets = list(names)
         if not targets:
             return set()
-        if tab is not None and tabs > 1:
-            PanelTabs(tabs).set(tab, main=self)
+        self.panel_tab(tab, tabs)
         visible = set()
         for _ in self.loop(skip_first=False, timeout=20):
             cells = self._panel_recipe_cells(grid=grid)
@@ -476,24 +572,26 @@ class ProductionPanel(HomeUI):
         if self.panel_selected(name):
             return True
         logger.info(f'Select recipe {name}')
-        if tab is not None and tabs > 1:
-            PanelTabs(tabs).set(tab, main=self)
+        self.panel_tab(tab, tabs)
+        cell = self._panel_known_cell(name, grid=grid)
+        if cell is not None:
+            if self._panel_tap(name, cell):
+                return True
+            logger.info(f'{name} is not where it was read, look for it')
+            self.panel_forget()
         forward = True
         ends = 0
-        # Stop early if a visible cell keeps failing to select (e.g. locked recipe)
-        unresponsive = Timer(8, count=4)
+        taps = 0
         for _ in self.loop(skip_first=False, timeout=40):
-            if self.panel_selected(name):
-                return True
             cell = self.panel_recipe_cell(name, grid=grid)
             if cell is not None:
-                unresponsive.start()
-                if unresponsive.reached():
+                if taps >= PANEL_RECIPE_TAPS:
                     logger.warning(f'Recipe {name} did not open after clicking (locked?)')
                     return False
-                self.click_interval(cell, interval=2)
+                if self._panel_tap(name, cell):
+                    return True
+                taps += 1
                 continue
-            unresponsive.clear()
             if not PANEL_RECIPES.drag(self, forward=forward):
                 ends += 1
                 if ends >= 2:

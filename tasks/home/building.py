@@ -35,6 +35,12 @@ TILE_IDLE = '空闲中'
 
 LIST_COLUMNS = 3
 LIST_COLUMN_DX, LIST_ROW_DY = 289, 255
+# NO.1 with the list at its top, the label of a tile (NO.x and the name under it) from there, right, down. A tile is
+# opened with its label between these y: the label and the ground under it are in view
+LIST_LABEL = (171, 147)
+LIST_ROW_PITCH = 256
+TILE_LABEL = (-12, -14, 190, 48)
+TILE_LABEL_Y = (100, 500)
 LABEL_NUMBER = re.compile(r'^N[OU0]\.?(\d+)$')
 LAYOUT_RESCAN_TTL = 6 * 3600
 # buildingPixelIcon sprites are drawn at ~0.88x source size on the isometric grass diamonds
@@ -381,19 +387,81 @@ class HomeBuildingList(HomeUI):
         """
         return BUILDING_LIST_DRAG.drag(self, forward=down)
 
+    def building_list_open(self):
+        """
+        Pages:
+            in: Any
+            out: page_home_building, the list anywhere: building_find() knows its way from there
+        """
+        if self.ui_get_current_page() != page_home_building:
+            # the list opens at its top
+            self.ui_goto(page_home_building)
+            BUILDING_LIST_DRAG.wait_until_still(self)
+            BUILDING_LIST_DRAG.offset = 0
+
     def building_list_enter(self):
         """
         Pages:
             in: Any
             out: page_home_building, the list at its top
         """
-        if self.ui_get_current_page() == page_home_building:
-            # left open, maybe dragged
+        self.building_list_open()
+        if BUILDING_LIST_DRAG.offset != 0:
             BUILDING_LIST_DRAG.drag_to_start(self)
-        else:
-            # the list opens at its top
-            self.ui_goto(page_home_building)
-            self.wait_until_stable(BUILDING_LIST_DRAG.button)
+
+    def building_goto(self, building):
+        """
+        Go straight to the place a building had when the list was read: the tiles are a lattice, the layout knows its
+        NO.x. The label of the tile is read before it is trusted.
+
+        Args:
+            building (HomeBuilding):
+
+        Returns:
+            ClickButton | None: Its tile, None if its place is not known or something else stands there
+
+        Pages:
+            in: page_home_building
+            out: page_home_building, the tile in view
+        """
+        layout = self.building_layout()
+        slots = layout.slots_of(building.id)
+        if not slots:
+            return None
+        slot = slots[0]
+        rows, column = (slot - 1) // LIST_COLUMNS, (slot - 1) % LIST_COLUMNS
+        x = LIST_LABEL[0] + LIST_COLUMN_DX * column
+        if BUILDING_LIST_DRAG.offset is None:
+            BUILDING_LIST_DRAG.drag_to_start(self)
+        for _ in range(5):
+            y = LIST_LABEL[1] + LIST_ROW_PITCH * rows - BUILDING_LIST_DRAG.offset
+            if not TILE_LABEL_Y[0] <= y <= TILE_LABEL_Y[1]:
+                # to the middle of the room, so the list may stop short of it at its end
+                if not BUILDING_LIST_DRAG.move(self, y - sum(TILE_LABEL_Y) // 2):
+                    return None
+                continue
+            area = (x + TILE_LABEL[0], y + TILE_LABEL[1], x + TILE_LABEL[2], y + TILE_LABEL[3])
+            number, name, y_read = 0, None, y
+            for result in Ocr(area, name='OCR_BUILDING_LABEL').detect_and_ocr(self.device.image):
+                if found := LABEL_NUMBER.match(result.ocr_text.replace(' ', '')):
+                    number, y_read = int(found.group(1)), result.box[1]
+                elif name is None:
+                    name = OCR_BUILDING_LIST._match_result(result.ocr_text, [HomeBuilding])
+            if number and number != slot:
+                # the view is some rows off what was measured: from what it shows it is known again
+                BUILDING_LIST_DRAG.offset += ((number - 1) // LIST_COLUMNS - rows) * LIST_ROW_PITCH + y - y_read
+                continue
+            if name is not None and name != building:
+                logger.info(f'NO.{slot} is {name.cn}, not {building.cn}: the homestead was rebuilt')
+                layout.update_slots({slot: name.id})
+                return None
+            if not number and name is None:
+                # both under a bubble, building_view_scan() tells the tile from its neighbours
+                return None
+            BUILDING_LIST_DRAG.offset += y - y_read
+            logger.info(f'{building.cn} at NO.{slot}')
+            return ClickButton((x - 12, y_read + 67, x + 178, y_read + 157), name=f'BUILDING_{building.id}')
+        return None
 
     def building_collect(self):
         """
@@ -706,7 +774,8 @@ class HomeBuildingList(HomeUI):
 
     def building_find(self, building):
         """
-        Drag the list down until the tile of a building shows (via text match or NO.x anchor cache).
+        Go to the tile of a building: straight to its place, or if that is not known down the list from its top until
+        it shows (via text match or NO.x anchor cache).
 
         Args:
             building (HomeBuilding):
@@ -715,8 +784,12 @@ class HomeBuildingList(HomeUI):
             ClickButton | None: Its tile, None if it is not in the list or hidden without cache
 
         Pages:
-            in: page_home_building, the list at its top or above the building
+            in: page_home_building
+            out: page_home_building, the tile in view
         """
+        tile = self.building_goto(building)
+        if tile is not None:
+            return tile
         layout = self.building_layout()
 
         def find(ocr_fallback):
@@ -736,7 +809,12 @@ class HomeBuildingList(HomeUI):
                 tile = find(ocr_fallback)
             return tile
 
-        tile = sweep(False)
+        if BUILDING_LIST_DRAG.offset != 0:
+            tile = find(False)
+            if tile is None:
+                BUILDING_LIST_DRAG.drag_to_start(self)
+        if tile is None:
+            tile = sweep(False)
         if tile is None and not layout.slots_of(building.id):
             # a sprite that scores under the threshold (锻造铺 0.62 against 0.65 since the 12-17 update, live
             # 2026-12-21) is read by its name; the slot it is found at makes the next scans read names at once

@@ -714,7 +714,7 @@ class HomeLabour(HomeBuildingList):
         """
         empty = []
         for building in idle:
-            self.building_list_enter()
+            self.building_list_open()
             tile = self.building_find(building)
             if tile is None:
                 continue

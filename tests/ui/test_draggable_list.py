@@ -1,9 +1,11 @@
 import numpy as np
 import pytest
 
+from alasio.base.image.imfile import image_load
+
 from module.base.base import ModuleBase
 from module.config.config import Config
-from module.ui.draggable_list import DragList
+from module.ui.draggable_list import DragList, view_same, view_shift
 from tests.sim import SimList
 
 VIEW = (600, 120, 1000, 560)
@@ -113,3 +115,171 @@ class TestInsight:
         assert device.row_in_view(1, margin=10)
         rows.drag_to_start(main)
         assert device.offset == 0
+
+
+class LivelyList(SimList):
+    """
+    Pictures play in the list all the time (the buildings at work), and a drag past an end springs back a look later
+    """
+    playing = ()
+    spring = 0
+
+    def __init__(self, clock=None, **kwargs):
+        super().__init__(clock, **kwargs)
+        # Texture everywhere, like the cards of the game
+        rng = np.random.default_rng(3)
+        noise = np.repeat(np.repeat(rng.integers(0, 200, size=(self.length // 4, 100), dtype=np.uint8), 4, 0), 4, 1)
+        self.content[:, :, :] = noise[:, :self.content.shape[1], None]
+        self.set_image(self.render())
+
+    def render(self):
+        image = super().render()
+        rng = np.random.default_rng(int(self.clock.now * 1000) if self.clock else 0)
+        for x1, y1, x2, y2 in self.playing:
+            image[y1:y2, x1:x2] = rng.integers(0, 255, size=(y2 - y1, x2 - x1, 3), dtype=np.uint8)
+        if self.spring:
+            x1, y1, x2, y2 = self.view
+            image[y1:y2, x1:x2] = np.roll(image[y1:y2, x1:x2], -self.spring, axis=0)
+            self.spring = 0
+        return image
+
+    def on_drag(self, p1, p2):
+        before = self.offset
+        super().on_drag(p1, p2)
+        if self.offset == before:
+            self.spring = 85
+
+
+class TestStill:
+    def test_pictures_play(self, clock):
+        # Up to a fifth of the list plays: it stands still all the same, and no wait runs into its timeout
+        device = LivelyList(clock, view=VIEW)
+        device.playing = [(632, 152, 728, 248), (856, 344, 952, 440)]
+        main = module(device)
+        main.device.screenshot()
+        rows = DragList('LIST', area=VIEW)
+        began = clock.now
+        assert rows.drag(main)
+        assert clock.now - began < 1
+        began = clock.now
+        device.offset = 0
+        main.device.screenshot()
+        assert not rows.drag(main, forward=False)
+        # The spring back is waited for, it is no move
+        assert clock.now - began < 1.3
+
+    def test_never_still(self, clock):
+        device = LivelyList(clock, view=VIEW)
+        device.playing = [VIEW]
+        main = module(device)
+        main.device.screenshot()
+        DragList('LIST', area=VIEW).drag(main)
+        assert clock.now < 1010
+
+
+class TestMove:
+    @pytest.mark.parametrize('distance', [60, 200, 430, 700, -300])
+    def test_distance(self, clock, distance):
+        device = SimList(clock, view=VIEW, slop=0)
+        device.offset = 400
+        main = module(device)
+        main.device.screenshot()
+        rows = DragList('LIST', area=VIEW)
+        rows.offset = 400
+        assert rows.move(main, distance)
+        assert abs(rows.offset - 400 - distance) <= 40
+        # What was measured is where the list is
+        assert rows.offset == device.offset
+
+    def test_end(self, clock):
+        device = LivelyList(clock, view=VIEW)
+        main = module(device)
+        main.device.screenshot()
+        rows = DragList('LIST', area=VIEW)
+        rows.offset = 0
+        assert rows.move(main, 5000)
+        assert rows.offset == device.offset == device.max_offset
+        # A drag that goes about anywhere is measured too
+        assert rows.drag(main, forward=False)
+        assert rows.offset == device.offset < device.max_offset
+        # A place not known is not measured, until the start is
+        rows.offset = None
+        assert rows.drag(main, forward=False)
+        assert rows.offset is None
+        rows.drag_to_start(main)
+        assert rows.offset == 0 == device.offset
+
+
+def list_frame(file, area):
+    x1, y1, x2, y2 = area
+    return image_load(f'collection/{file}.webp')[y1:y2, x1:x2]
+
+
+# A frame of the lists the script drags, CN and JP: name, area, vertical, frame
+FRAMES = [
+    ('BUILDING_LIST', (60, 85, 1040, 660), True, 'home/building_bubble_mid'),
+    ('ORDER_VIEW', (420, 100, 1250, 612), True, 'home/order_top'),
+    ('SHOP_LIST', (60, 170, 530, 610), True, 'home/seed_shop'),
+    ('PANEL_RECIPES', (345, 175, 825, 640), True, 'home/produce_bench_goods'),
+    ('SHINY_GRID', (195, 120, 1215, 690), True, 'shop/shiny_top'),
+    ('MALL_GRID', (430, 140, 1232, 625), False, 'shop/mall_crisis'),
+    ('HERO_CARD_LIST', (700, 70, 1270, 540), False, 'training/hero_tab'),
+    ('HERO_CARD_LIST', (700, 70, 1270, 540), False, 'training/jp_tab_hero'),
+    ('ABYSS_CARD_LIST', (100, 150, 1180, 600), False, 'abyss/stages'),
+    ('ABYSS_CARD_LIST', (100, 150, 1180, 600), False, 'abyss/jp_stages_mode2'),
+    ('DUNGEON_CARD_LIST', (40, 160, 710, 560), False, 'dungeon/catalog'),
+    ('MAIN_QUEST_CARD_LIST', (650, 150, 1240, 540), False, 'dungeon/main_quest_ch3'),
+    ('MAIN_QUEST_CARD_LIST', (650, 150, 1240, 540), False, 'dungeon/jp_main_quest_ch3_end'),
+    ('EVENT_SHOP_GRID', (548, 76, 1226, 656), True, 'event/shop_top'),
+    ('EVENT_SHOP_GRID', (548, 76, 1226, 656), True, 'event/jp_event_shop'),
+    ('EVENT_STAGE_LIST', (60, 130, 780, 600), False, 'event/stages_top'),
+    ('EVENT_STAGE_LIST', (60, 130, 780, 600), False, 'event/jp_event_stages_top'),
+    ('EVENT_TABS', (20, 100, 300, 600), True, 'event/stages_top'),
+    ('EVENT_TABS', (20, 100, 300, 600), True, 'event/jp_event_stages_top'),
+    ('EVENT_CONTENT', (330, 200, 1250, 640), True, 'freebies/event_task_claimable'),
+    ('SHOP_TAB_BAR', (150, 660, 1130, 699), False, 'freebies/shop_daily_free'),
+    ('BAG_LIST', (105, 138, 895, 660), True, 'planner/bag_sub_1'),
+    ('BOX_OPTIONS', (470, 222, 1140, 512), True, 'bag/s04_pick_wuyue'),
+    ('BOX_OPTIONS', (470, 222, 1140, 512), True, 'bag/jp_box_open'),
+    ('BATTLE_PASS_TASK_LIST', (320, 440, 740, 560), False, 'battle_pass/task_weekly_mid'),
+    ('BATTLE_PASS_TASK_LIST', (320, 440, 740, 560), False, 'battle_pass/jp_task_daily'),
+    ('OTHER_SETTINGS_LIST', (80, 145, 340, 535), True, 'settings/settings_other_top'),
+    ('OTHER_SETTINGS_LIST', (80, 145, 340, 535), True, 'settings/jp_other_top_on'),
+    ('SIDE_QUEST_LIST', (40, 85, 405, 565), True, 'trial/page_select_1'),
+    ('SIDE_QUEST_LIST', (40, 85, 405, 565), True, 'trial/jp_page_select_1'),
+    ('TECH_TREE', (0, 100, 1280, 560), False, 'home/tech_tree'),
+]
+
+
+class TestFrames:
+    @pytest.mark.parametrize('name, area, vertical, file', FRAMES, ids=[f'{f[0]}-{f[3]}' for f in FRAMES])
+    def test_shift_is_no_still(self, name, area, vertical, file):
+        view = list_frame(file, area)
+        assert view_same(view, view, vertical) == 1
+        # Brighter by a little, like the glow of a page: the same place
+        assert view_same(view, np.clip(view.astype(int) + 6, 0, 255).astype(np.uint8), vertical) >= DragList.same_view
+        for shift in (4, 12, 40):
+            moved = np.roll(view, -shift, axis=0 if vertical else 1)
+            assert view_same(view, moved, vertical) < DragList.same_view, shift
+
+    @pytest.mark.parametrize('area, before, after', [
+        # The tiles at work, bubbles that come and go, minutes apart
+        ((60, 85, 1040, 660), 'home/building', 'home/building_collected'),
+        ((60, 85, 1040, 660), 'home/building', 'home/building_top_bubble'),
+        ((60, 85, 1040, 660), 'home/building_bubble_mid', 'home/hatch_building_end'),
+        # The card selected is another one
+        ((345, 175, 825, 640), 'home/produce_brick_done', 'home/produce_brick_working'),
+    ])
+    def test_same_place(self, area, before, after):
+        assert view_same(list_frame(before, area), list_frame(after, area)) >= DragList.same_view
+
+    def test_other_place(self):
+        area = (60, 170, 530, 610)
+        before, after = (list_frame(f, area) for f in ('home/seed_shop', 'home/seed_shop_scrolled'))
+        assert view_same(before, after) < DragList.same_view
+        # Every card is 186 px high: the views tell one row from two
+        assert abs(view_shift(before, after, limit=350) - 222) <= 2
+        assert abs(view_shift(after, before, limit=-350) + 222) <= 2
+        # Nothing shared
+        other = list_frame('home/building', area)
+        assert view_shift(before, other, limit=350) is None
