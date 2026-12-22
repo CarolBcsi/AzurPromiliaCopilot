@@ -434,7 +434,8 @@ class Crisis(Combat):
             tiers (TierMemory):
 
         Returns:
-            list[CrisisStage]: Regular stages not cleared yet that were not lost and whose ways are proven
+            list[CrisisStage]: Regular stages not cleared yet that were not lost and whose ways are proven, those with
+                the fewest walks between their waves first
         """
         new = [stage for stage, won in rows.items()
                if stage.kind == 'regular' and not won and tiers.cap(f'crisis:{stage.name}') is None]
@@ -442,7 +443,10 @@ class Crisis(Combat):
         if left_out:
             logger.info(f'Left out {[stage.cn.strip() for stage in left_out]}: not cleared yet, and the way between '
                         f'its waves is not proven in a fight. To try one, choose it as Crisis.Stage')
-        return [stage for stage in new if stage not in left_out]
+        # 12-23: 10601, 10501 and 10402 stalled on the way to their second wave, each closed its tier, and 10403 with
+        # all of its waves at one place was won. The stages without a walk come first
+        return sorted((stage for stage in new if stage not in left_out),
+                      key=lambda stage: StageRoute.walks(stage.dungeon_id))
 
     def crisis_first_below(self, tier, tiers, done):
         """

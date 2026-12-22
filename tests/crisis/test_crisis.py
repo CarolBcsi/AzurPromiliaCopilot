@@ -334,6 +334,13 @@ class TestAuto:
         assert main.config.CrisisRunsToday.Value == 4
         assert main.delays == [{'server_update': True}]
 
+    def test_stages_without_a_walk_first(self, day):
+        # The order of the list on 12-23
+        main = StubCrisis({5: {10501: False, 10502: False, 10503: False, 10504: False, 10506: False}}, keys=10)
+        main.config.Crisis.KeyUse, main.config.Crisis.DailyRuns = 'fixed', 5
+        main.run()
+        assert [stage for stage, _ in main.runs][:4] == [10503, 10504, 10501, 10502]
+
     def test_unproven_way(self, day):
         # 10506, 10606, 10404: the way to their second place is over boulders, no fight walked it yet
         main = StubCrisis({6: {10606: False, 10602: False}}, keys=9)

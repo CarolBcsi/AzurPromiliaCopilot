@@ -81,6 +81,15 @@ class StageRoute:
         scene = _index().get(str(dungeon))
         return None if scene is None else _load(scene)
 
+    @classmethod
+    def walks(cls, dungeon):
+        """
+        Returns:
+            int: Walks between the waves of a stage, 0 where all of them come at one place
+        """
+        route = cls.of(dungeon)
+        return 0 if route is None else len(route.places) - 1
+
     @staticmethod
     def unproven(dungeon):
         """
