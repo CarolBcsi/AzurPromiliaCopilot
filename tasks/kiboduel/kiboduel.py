@@ -10,13 +10,13 @@ from assets.kiboduel.asset import (
 from module.base.lang import game_lang
 from tasks.base.page import page_duel_editor, page_duel_prep
 from tasks.daily.calls import quests_call
-from tasks.kiboduel.duel import MAP_AREAS, KiboDuelUI
+from tasks.kiboduel.duel import MAP_AREAS
 from tasks.kiboduel.keywords import DuelStage_1001
+from tasks.kiboduel.master import MASTER_ROWS, DuelMaster, master_of
 from tasks.kiboduel.plan import blocked_duelists, choose_stage, gate_quests, stage_of
 from tasks.kiboduel.record import DuelRecord
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane
-from tasks.map.world.world import World
 
 # 燎焰, a duelist of 新芽山谷 a short walk from the landing 狼嚎平原·星脉节点: his first challenge (kibo_duel 1001)
 # can always be taken again, the duel the quotas are taken part in when no challenge is left
@@ -90,7 +90,7 @@ def area_order(first, shown):
     return list(dict.fromkeys((*AREA_FIRST.get(first, ()), shown, *MAP_AREAS)))
 
 
-class KiboDuel(KiboDuelUI, World):
+class KiboDuel(DuelMaster):
     def duel_need(self):
         """
         Returns:
@@ -263,6 +263,26 @@ class KiboDuel(KiboDuelUI, World):
         if not self.duel_start():
             self.ui_goto_main()
             return 'failed', 0
+        result, joined = self.duel_fight(stage, record)
+        logger.attr('DuelChallenge', f'{stage.cn}: {result} after {joined} duels')
+        self.duel_exit()
+        return result, joined
+
+    def duel_fight(self, stage, record):
+        """
+        Play a duel that has started, and on a defeat the same one again until its stage is parked.
+
+        Args:
+            stage (DuelStage | int):
+            record (DuelRecord):
+
+        Returns:
+            tuple[str, int]: 'victory', 'defeat' or 'failed' (no result in time), and the duels taken part in
+
+        Pages:
+            in: DUEL_FIRST, or the duel
+            out: DUEL_VICTORY or DUEL_DEFEAT
+        """
         joined = 0
         while 1:
             result = self.duel_play()
@@ -276,9 +296,73 @@ class KiboDuel(KiboDuelUI, World):
             if not result or record.parked(stage) or not self.duel_retry():
                 result = result or 'failed'
                 break
-        logger.attr('DuelChallenge', f'{stage.cn}: {result} after {joined} duels')
-        self.duel_exit()
         return result, joined
+
+    def duel_master(self, master, record):
+        """
+        Play the side quest that opens the next region level: the row the master shows tells how far it is.
+
+        Args:
+            master (Master):
+            record (DuelRecord):
+
+        Returns:
+            tuple[bool, int]: If the quest is done (he has no row of it left), and the duels taken part in
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        logger.hr(f'Duel master {master.cn}', level=1)
+        x, z = master.position
+        for dx, dz in TALK_SPOTS:
+            if self.world_goto(master.plane, (x + dx, z + dz), threshold=0.6, height=master.height) \
+                    and self.master_row_wait(master):
+                break
+        else:
+            logger.warning(f'{master.cn}: no row of the quest at ({x:.0f}, {z:.0f})')
+            record.absent(master.stage)
+            self.ui_goto_main()
+            return False, 0
+        record.reached(master.stage)
+        joined = 0
+        done = False
+        for _ in range(MASTER_ROWS):
+            kind = self.master_row_wait(master)
+            if not kind:
+                done = True
+                break
+            page = self.master_tap(master, kind)
+            if not page:
+                break
+            if page == 'prep':
+                if not self.duel_start():
+                    break
+                result, count = self.duel_fight(master.stage, record)
+                joined += count
+                self.duel_exit()
+                if result != 'victory':
+                    break
+        logger.attr('DuelMaster', f'{master.cn}: {"done" if done else "not done"} after {joined} duels')
+        self.ui_goto_main()
+        return done, joined
+
+    def duel_master_next(self, looked, record, skip=()):
+        """
+        Args:
+            looked (list[tuple[int, list[tuple[str, bool]]]]): (tier, rows) of each duel map list
+            record (DuelRecord):
+            skip (Iterable[int]): kibo_duel ids left out
+
+        Returns:
+            Master | None: The master whose quest opens a level and who is not waiting for a stronger deck
+        """
+        for gate in gate_quests(looked):
+            master = master_of(gate)
+            if master is not None and master.stage not in skip and not record.parked(master.stage) \
+                    and not record.away(master.stage):
+                return master
+        return None
 
     def duel_challenges(self):
         """
@@ -295,7 +379,7 @@ class KiboDuel(KiboDuelUI, World):
         """
         record = DuelRecord.for_config(self.config)
         joined = 0
-        # Duelists not found or whose duel did not start, left for the next run
+        # Duelists not found or whose duel did not start, left for the next run, and the masters visited
         skip = set()
         for _ in range(CHALLENGES_PER_RUN):
             if not self.duel_map_open():
@@ -305,6 +389,12 @@ class KiboDuel(KiboDuelUI, World):
             stage, located, looked = self.duel_pick(record, skip)
             self.duel_map_leave()
             if stage is None:
+                master = self.duel_master_next(looked, record, skip)
+                if master is not None:
+                    # Once a run; the duel map tells after it if the level opened
+                    skip.add(master.stage)
+                    joined += self.duel_master(master, record)[1]
+                    continue
                 logger.info('No duel challenge left to win now')
                 self.duel_blocked_report(looked, record)
                 break
