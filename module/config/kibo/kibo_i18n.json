@@ -932,5 +932,35 @@
         "help": "Scans the in-game Kibo Codex (星临图志) weekly and records collected species for Codex-gap catching, boss catching decisions, and shop egg prioritization."
       }
     }
+  },
+  "SpecialKibo": {
+    "_info": {
+      "zh-CN": {
+        "name": "特殊奇波",
+        "help": "异色 / 闪光 / 星彩 / 珍迹奇波一经认出绝不攻击。这里决定认不准的敌人怎么处理，对所有会在野外战斗的任务生效"
+      },
+      "en-US": {
+        "name": "Special Kibo",
+        "help": "Special kibo (off-color, flash, star-color, rare) are never attacked once recognized. This decides what to do with enemies that cannot be told apart, for every task that fights in the open world"
+      }
+    },
+    "Unproven": {
+      "zh-CN": {
+        "name": "认不准的敌人",
+        "help": "闪光奇波很可能显示普通名字，只看名字分不出来。照常战斗 = 名字、名牌、地图标记都没有异常就打，每只奇波恰好是这种闪光的概率：04:00 刷新的约 0.06%~0.09%，之后重生的约 0.01%~0.02%。严格保护 = 只打游戏数据标明不会刷出特殊奇波的敌人，其余不主动攻击，被打就离开；因此会跳过几乎所有野外头目、锄大地的全部营地，以及部分小游戏、宝箱守卫和剧情战斗",
+        "option_i18n": {
+          "usual": "照常战斗（有极小风险）",
+          "strict": "严格保护（会跳过很多战斗）"
+        }
+      },
+      "en-US": {
+        "name": "Enemies that cannot be told apart",
+        "help": "A flash kibo most likely shows its plain name, so the name alone does not tell. Fight as usual = attack when name, plate and map marker show nothing special; the chance that a kibo is such a flash one is about 0.06-0.09% on the 04:00 spawn and 0.01-0.02% on a respawn. Strict = attack only enemies the game data says can never be special, start no other fight and leave when attacked; this skips nearly all field bosses, every particle camp, and some minigames, chest guards and story fights",
+        "option_i18n": {
+          "usual": "Fight as usual (tiny risk)",
+          "strict": "Strict (skips many fights)"
+        }
+      }
+    }
   }
 }

@@ -449,6 +449,11 @@ class BossCatchMixin:
             logger.info(f'Boss {getattr(boss, "cn", boss)} is not catchable')
             return BossCatchOutcome(status='uncatchable')
 
+        if self.field_must_leave(boss=boss):
+            # A boss is caught below its catch HP only, there is no star-link without hitting it first
+            logger.warning(f'{boss.cn} is not proven ordinary (SpecialKibo.Unproven strict): not weakened')
+            return BossCatchOutcome(status='avoid')
+
         stock = self.kibo_card_stock() if hasattr(self, 'kibo_card_stock') else CardStockRecord.for_config(self.config)
         if not boss_card_choice(stock_record=stock, reserve=reserve, card=card)[0]:
             logger.warning(f'No {card} Star-link cards left above reserve {reserve}, skip catching {boss.cn}')

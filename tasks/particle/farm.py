@@ -327,6 +327,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         """
         A camp on the way attacked: fought; near the camp the route goes to, it is that camp
         """
+        if self.field_must_leave():
+            return super().handle_walk_combat()
         stop = self.particle_walking
         here = self.minimap.position
         near = (stop is not None and stop.target is not None and here is not None
@@ -517,6 +519,12 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
 
     @alasio_task('ParticleFarm')
     def run(self):
+        if self.field_must_leave():
+            # The camps that drop particles are all of groupType 0
+            logger.warning('SpecialKibo.Unproven is strict and every particle camp may hold a special kibo: none is '
+                           'fought')
+            self.config.task_delay(server_update=True)
+            return
         self.particle_update()
         before = dict(self.particle_amounts or {})
         if before and particles_reached(before, self.particle_caps, self.particle_target, self.particle_chosen):

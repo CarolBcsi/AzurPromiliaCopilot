@@ -1,3 +1,10 @@
+SpecialKibo:
+  global_bind: true
+  groups:
+    SpecialKibo:
+  displays:
+    - SpecialKibo
+
 KiboCatch:
   groups:
     Scheduler: SchedulerEnableU04

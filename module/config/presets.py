@@ -183,7 +183,8 @@ PRESETS: Dict[str, PresetSpec] = {
         description='在全自动长草的基础上，把星结奇波切到定点刷种：整晚反复去目标奇波的刷新点，'
                     '遇到的全部用星结卡收服，异色也在内，绝不攻击异色；每次 60 分钟，每天最多 200 只。'
                     '需要足够的星结卡，用到只剩保留数量就停，家园做出新卡再继续。'
-                    '同时开启全图逛街和野外头目，遇到异色 / 星彩首领立即停手撤退。' + GROW_HINT,
+                    '同时开启全图逛街和野外头目。认不准是不是特殊奇波的敌人一律不打，所以大部分野外头目会跳过，'
+                    '可在「奇波 → 特殊奇波」改回照常战斗。' + GROW_HINT,
         enable_tasks=SHINY_HUNTER_TASKS,
         disable_tasks=(),
         options=(
@@ -191,6 +192,7 @@ PRESETS: Dict[str, PresetSpec] = {
             *FARM_CATCH,
             ('KiboCatch', 'KiboCatch', 'ShinyBossAction', 'abort'),
             ('WorldFight', 'WorldFight', 'ShinyBossAction', 'abort'),
+            ('SpecialKibo', 'SpecialKibo', 'Unproven', 'strict'),
         ),
     ),
 }

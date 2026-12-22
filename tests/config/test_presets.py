@@ -119,6 +119,7 @@ class TestApplyPreset:
         assert cfg.cross_get('WorldFight', 'WorldFight', 'ShinyBossAction') == 'abort'
         assert diff['KiboCatch.KiboCatch.ShinyBossAction'] == {'old': 'starlink_only', 'new': 'abort'}
         assert diff['WorldFight.WorldFight.ShinyBossAction'] == {'old': 'starlink_only', 'new': 'abort'}
+        assert diff['SpecialKibo.SpecialKibo.Unproven'] == {'old': 'usual', 'new': 'strict'}
 
     def test_shiny_hunter_farms_the_chosen_species(self):
         cfg = Config('template', task='Dungeon')

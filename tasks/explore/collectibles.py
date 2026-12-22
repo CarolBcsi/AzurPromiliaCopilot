@@ -5037,6 +5037,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         boss_id = stop.target.ref if stop.target is not None else 0
         boss = WorldBoss.instances.get(int(boss_id)) if boss_id else None
         label = f'{boss.cn} ({boss.id})' if boss is not None else str(stop)
+        if self.field_must_leave(boss=boss):
+            logger.warning(f'WorldBoss {label}: not proven ordinary (SpecialKibo.Unproven strict), not fought')
+            return SKIP
         want_catch, card_reserve = self._should_catch_explore_boss(boss)
         if want_catch and getattr(self, '_boss_card_unreadable', False):
             return SKIP

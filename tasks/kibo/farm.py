@@ -1291,14 +1291,15 @@ class KiboFarmMixin:
         from tasks.combat.enemy import enemy_bars
         from tasks.combat.field import FIGHT_LOCKON
 
-        from tasks.kibo.shiny import FLASH_NAMED
+        from tasks.kibo.shiny import PROOF_ORDINARY, enemy_proof
 
-        family = {s.id for s in species_family(spot.species)} if spot.species is not None else set()
-        if not family or not family <= FLASH_NAMED:
-            # A 闪光 one of any other species most likely shows the plain name
-            return 'unsure'
         names = self.farm_plain_names(spot)
         if not names:
+            return 'unsure'
+        family = [s.id for s in species_family(spot.species)] if spot.species is not None else ()
+        if enemy_proof(name=names[0], species=family) != PROOF_ORDINARY:
+            # Whatever SpecialKibo.Unproven says: a hunt has the cards for what is not proven. That the plates read
+            # one of these names is checked twice below
             return 'unsure'
         self.device.screenshot()
         first = self.farm_plates_plain(names)
@@ -1526,6 +1527,9 @@ class KiboFarmMixin:
                 if s.kind == 'boss':
                     blocked.add(s.key)
 
+        if any(s.kind == 'boss' and self.field_must_leave(boss=s.boss) for s in spots_list):
+            # A boss is caught after it was weakened
+            block_bosses('Bosses are not proven ordinary (SpecialKibo.Unproven strict)')
         for s in spots_list:
             if s.kind == 'boss' and s.boss is not None and boss_daily.is_exhausted(s.boss.id, now=now_ts):
                 blocked.add(s.key)

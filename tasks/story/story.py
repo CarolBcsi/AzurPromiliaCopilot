@@ -768,7 +768,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 continue
             if self.is_world_combat():
                 settle.clear()
-                if self.field_fight() == 'retreat':
+                if self.field_fight() in ('retreat', 'unproven'):
                     self.story_blocker = 'fight'
                     break
                 acted = True
@@ -779,7 +779,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 # Quest enemies that do not come by themselves: provoked, never with a kibo plate in sight or a special
                 # kibo near (the owner's rule, FieldCombat.field_fight)
                 fight = False
-                if self.field_fight(provoke=True) == 'retreat':
+                if self.field_fight(provoke=True) in ('retreat', 'unproven'):
                     self.story_blocker = 'fight'
                     break
                 acted = True
