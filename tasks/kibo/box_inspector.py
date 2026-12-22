@@ -17,7 +17,17 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.button import ClickButton
+from assets.grow.kibo_grade.asset import (
+    KIBO_GRADE_A,
+    KIBO_GRADE_B,
+    KIBO_GRADE_C,
+    KIBO_GRADE_D,
+    KIBO_GRADE_E,
+    KIBO_GRADE_F,
+    KIBO_GRADE_S,
+    KIBO_GRADE_SS,
+)
+from module.base.button import ClickButton, get_button
 from module.base.words import has_any_word, has_word, new_kanji, variants
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.ui import UI
@@ -76,10 +86,16 @@ KIBO_CROWN_ICON_AREA = (832, 104, 860, 128)
 KIBO_LOCK_BUTTON = ClickButton((1034, 103, 1060, 130), name='KIBO_LOCK_BUTTON')
 KIBO_TAB_COMBAT = ClickButton((816, 434, 1020, 470), name='KIBO_TAB_COMBAT')
 KIBO_TAB_BASIC = ClickButton((1020, 434, 1226, 470), name='KIBO_TAB_BASIC')
-OCR_KIBO_DNA_AREA = (820, 545, 1235, 622)
 # The chips of the factors, two a row. The panel shows two rows and the upper edge of a third one; a kibo holds up to 8
 KIBO_FACTOR_X = ((832, 1014), (1034, 1216))
 KIBO_FACTOR_ROWS = ((560, 574), (590, 604), (616, 628))
+# The panel does not scroll: a tap on a chip opens 因子详情 with all of them, the last row at the bottom and the others
+# above it. It is a white card over the grid; a tap on the empty top of the page closes it
+KIBO_FACTOR_OPEN = ClickButton((840, 590, 1010, 604), name='KIBO_FACTOR_OPEN')
+KIBO_FACTOR_CLOSE = ClickButton((560, 24, 700, 48), name='KIBO_FACTOR_CLOSE')
+KIBO_LIST_X = ((256, 474), (492, 709))
+KIBO_LIST_ROWS = (300, 401, 502, 603)
+KIBO_LIST_EDGE = (238, 249)
 
 # Six-stat radar grade ROIs around the hexagonal chart
 OCR_KIBO_RADAR_AREAS = {
@@ -91,12 +107,31 @@ OCR_KIBO_RADAR_AREAS = {
     'spd': (788, 244, 850, 274),
 }
 
+# The letter of a grade stands at the same place whatever the number after it (upper left corner of the letter)
+KIBO_GRADE_POS = {
+    'hp': (893, 202),
+    'atk': (972, 263),
+    'def': (955, 355),
+    'mdef': (861, 391),
+    'crit': (773, 330),
+    'spd': (798, 250),
+}
+KIBO_GRADES = {
+    'SS': KIBO_GRADE_SS,
+    'S': KIBO_GRADE_S,
+    'A': KIBO_GRADE_A,
+    'B': KIBO_GRADE_B,
+    'C': KIBO_GRADE_C,
+    'D': KIBO_GRADE_D,
+    'E': KIBO_GRADE_E,
+    'F': KIBO_GRADE_F,
+}
+
 _GRADE_RE = re.compile(r'^(SSS|SS|S|A|B|C|D|E|F)\b|^(SSS|SS|S|A|B|C|D|E|F)(?=\d)', re.IGNORECASE)
 _LEVEL_RE = re.compile(r'(\d+)\s*/\s*(\d+)')
 _RELEASE_COUNT_RE = re.compile(r'(?:已选|選択済み)\s*[:：]?\s*(\d+)')
 _SCORE_RE = re.compile(r'(\d[\d,.]*)\s*$')
 _NAME_LEVEL_RE = re.compile(r'^(.*\D)(\d{1,2})$')
-_DNA_LABEL_NOISE = frozenset({'先天', '后天', '因子', '词条', '天赋'})
 
 
 def kibo_slot_center(row: int, col: int) -> tuple[int, int]:
@@ -157,31 +192,68 @@ def kibo_inspector_has_crown(image: np.ndarray) -> bool:
     return int(gold.sum()) >= 150 or int(rainbow.sum()) >= 30
 
 
+def _factor_chip(patch: np.ndarray) -> str:
+    """'gold' or 'other', '' if there is no chip"""
+    # the panel without a chip is flat: std 0.2-2.7, a chip 16 and more
+    if float(patch.std(axis=(0, 1)).mean()) < 8:
+        return ''
+    hue, sat, _ = np.median(cv2.cvtColor(patch, cv2.COLOR_RGB2HSV).reshape(-1, 3), axis=0)
+    return 'gold' if 10 <= hue <= 30 and sat >= 100 else 'other'
+
+
 def kibo_factor_chips(image: np.ndarray) -> list[list[str]]:
     """
     Returns:
         list[list[str]]: 'gold' or 'other' for each factor chip of the panel, one list for each of the three rows
     """
-    rows = []
-    for y1, y2 in KIBO_FACTOR_ROWS:
-        chips = []
-        for x1, x2 in KIBO_FACTOR_X:
-            patch = image[y1:y2, x1:x2]
-            # the panel without a chip is flat: std 0.2-2.7, a chip 16 and more
-            if float(patch.std(axis=(0, 1)).mean()) < 8:
-                continue
-            hue, sat, _ = np.median(cv2.cvtColor(patch, cv2.COLOR_RGB2HSV).reshape(-1, 3), axis=0)
-            chips.append('gold' if 10 <= hue <= 30 and sat >= 100 else 'other')
-        rows.append(chips)
-    return rows
+    return [[chip for x1, x2 in KIBO_FACTOR_X if (chip := _factor_chip(image[y1:y2, x1:x2]))]
+            for y1, y2 in KIBO_FACTOR_ROWS]
+
+
+def kibo_factor_list(image: np.ndarray) -> list[tuple[tuple[int, int, int, int], str]]:
+    """
+    Returns:
+        list[tuple[tuple, str]]: (area of the name, 'gold' or 'other') of every factor in the open 因子详情, [] if it is
+            not open. Only a list of three rows and more is looked for, less fit in the panel
+    """
+    def card(y1, y2):
+        # the edge of the card is plain white: std 3 and min 233, over the grid 48 and more
+        edge = image[y1:y2, KIBO_LIST_EDGE[0]:KIBO_LIST_EDGE[1]]
+        return float(edge.std(axis=(0, 1)).mean()) < 6 and int(edge.min()) > 200
+
+    if not card(400, 676):
+        return []
+    out = []
+    for y in KIBO_LIST_ROWS if card(300, 400) else KIBO_LIST_ROWS[1:]:
+        for x1, x2 in KIBO_LIST_X:
+            chip = _factor_chip(image[y - 9:y + 9, x1 + 100:x2 - 4])
+            if chip:
+                out.append(((x1 + 90, y - 13, x2, y + 13), chip))
+    return out
+
+
+def kibo_stat_grade(image: np.ndarray, stat: str) -> str:
+    """
+    The grade letter before a stat of the panel by its shape: 0.88 and more on the right one, the next 0.13 lower.
+
+    Returns:
+        str: '' if no letter is clear, a panel that is still fading in or a grade without a template (SSS)
+    """
+    x, y = KIBO_GRADE_POS[stat]
+    luma = cv2.cvtColor(image[y - 4:y + 20, x - 5:x + 25], cv2.COLOR_RGB2GRAY)
+    scores = sorted(
+        ((max(float(cv2.matchTemplate(luma, t.image_luma, cv2.TM_CCOEFF_NORMED).max())
+              for t in get_button(asset).templates), grade) for grade, asset in KIBO_GRADES.items()), reverse=True)
+    (best, grade), (second, _) = scores[:2]
+    return grade if best >= 0.82 and best - second >= 0.08 else ''
 
 
 def kibo_slot_is_selected(image: np.ndarray, row: int, col: int) -> bool:
-    """The light blue glow around the selected slot: blue over red by 26-37, the other slots 20 at most"""
+    """The light blue glow at the foot of the selected slot: blue over red by 29-37, the other slots 2 at most"""
     cx, cy = kibo_slot_center(row, col)
-    sides = np.concatenate([image[cy - 20:cy + 14, cx - 46:cx - 40].reshape(-1, 3),
-                            image[cy - 20:cy + 14, cx + 40:cx + 46].reshape(-1, 3)]).astype(int)
-    return float(np.median(sides[:, 2] - sides[:, 0])) >= 23
+    sides = np.concatenate([image[cy + 20:cy + 30, cx - 46:cx - 42].reshape(-1, 3),
+                            image[cy + 20:cy + 30, cx + 42:cx + 46].reshape(-1, 3)]).astype(int)
+    return float(np.median(sides[:, 2] - sides[:, 0])) >= 15
 
 
 def kibo_slot_score(image: np.ndarray, row: int, col: int) -> int:
@@ -338,6 +410,15 @@ def kibo_species_named(name: str) -> KiboSpecies | None:
     return near.pop() if len(near) == 1 else None
 
 
+def kibo_factor_names(image: np.ndarray, areas, ocr_fn=None) -> list[str]:
+    """The names of the factors the game knows, one line of text for each area"""
+    if ocr_fn is not None:
+        lines = [text for area in areas for text in ocr_fn(area, 'KiboFactor')]
+    else:
+        lines = [Ocr(area, name='KiboFactor').ocr_single_line(image) for area in areas]
+    return [g.name for g in parse_kibo_genes(lines) if g.matched]
+
+
 def kibo_read_inspector(
     image: np.ndarray,
     *,
@@ -368,21 +449,23 @@ def kibo_read_inspector(
 
     stats = {}
     for stat_key, area in OCR_KIBO_RADAR_AREAS.items():
-        lines = _ocr_lines(area, f'KiboStat_{stat_key}')
-        grade = kibo_parse_stat_grade(lines[0]) if lines else ''
+        grade = kibo_stat_grade(image, stat_key)
+        if not grade:
+            # SSS has no template yet
+            lines = _ocr_lines(area, f'KiboStat_{stat_key}')
+            grade = kibo_parse_stat_grade(lines[0]) if lines else ''
         if grade:
             stats[stat_key] = grade
     if len(stats) < len(OCR_KIBO_RADAR_AREAS):
         unread.append('grades')
 
-    raw_dna = _ocr_lines(OCR_KIBO_DNA_AREA, 'KiboDna')
-    filtered_dna = [t for t in raw_dna if str(t or '').strip() not in _DNA_LABEL_NOISE]
-    parsed_genes = parse_kibo_genes(filtered_dna)
-    gene_names = [g.name for g in parsed_genes if g.matched] or filtered_dna
     chips = kibo_factor_chips(image)
-    shown = len(chips[0]) + len(chips[1])
+    # A tier is read off the right end of the chip, 先天 lies over the left one
+    areas = [(x1 + 66, y1 - 5, x2 + 3, y2 + 5) for row_chips, (y1, y2) in zip(chips[:2], KIBO_FACTOR_ROWS)
+             for _, (x1, x2) in zip(row_chips, KIBO_FACTOR_X)]
+    gene_names = kibo_factor_names(image, areas, ocr_fn=ocr_fn)
     # Every chip has its name, and there is no third row that the panel cuts off
-    if not shown or chips[2] or sum(1 for g in parsed_genes if g.matched) != shown:
+    if not areas or chips[2] or len(gene_names) != len(areas):
         unread.append('factors')
 
     pill = ''
@@ -450,15 +533,26 @@ class KiboBoxInspector(UI):
         self.interval_clear(button)
         record = None
         reads = 0
+        shows = False
+        # The panel fades in: its letters are looked at before the slow reading, for a while
+        fade = Timer(1.2, count=3)
         for _ in self.loop(timeout=(5, 8)):
             image = self.device.image
             if not kibo_slot_is_selected(image, row, col):
                 self.click_interval(button, interval=1.5)
+                shows = False
                 continue
-            if not score or kibo_panel_score(image) != score:
+            if not shows:
+                if not score or kibo_panel_score(image) != score:
+                    continue
+                shows = True
+                fade.reset()
+            if not all(kibo_stat_grade(image, stat) for stat in KIBO_GRADE_POS) and not fade.reached():
                 continue
             record = kibo_read_inspector(image, slot_index=slot_index, row=row, col=col)
             reads += 1
+            if 'factors' in record.unread and kibo_factor_chips(image)[2]:
+                self.box_factor_list(record)
             if not record.unread or reads >= 3:
                 break
         # Thirty slots are thirty clicks of their own
@@ -469,6 +563,45 @@ class KiboBoxInspector(UI):
         if record.unread:
             logger.info(f'KiboBox: slot ({row},{col}) {record.species_name}: {record.unread} not read, it stays')
         return record
+
+    def box_factor_list(self, record: KiboRecord):
+        """
+        Read the factors of the kibo on the panel from 因子详情, for one with more of them than the panel shows, or
+        with one that was not read there. `record` gets them, its 'factors' stay unread if one is still missing.
+
+        Pages:
+            in: page_kibo, a slot selected
+            out: page_kibo
+        """
+        chips = [chip for row_chips in kibo_factor_chips(self.device.image) for chip in row_chips]
+        if len(chips) <= 4:
+            # a list of two rows is not looked for
+            return
+        self.interval_clear(KIBO_FACTOR_OPEN)
+        found = []
+        for _ in self.loop(timeout=(4, 6)):
+            now = kibo_factor_list(self.device.image)
+            # twice the same number, the list opens with a movement
+            if now and len(now) == len(found) and len(now) >= len(chips):
+                break
+            found = now
+            if not now:
+                self.click_interval(KIBO_FACTOR_OPEN, interval=2)
+        if len(found) >= len(chips):
+            names = kibo_factor_names(self.device.image, [area for area, _ in found])
+            if len(names) == len(found):
+                record.genes = names
+                record.has_gold_factor = any(chip == 'gold' for _, chip in found)
+                record.unread = tuple(u for u in record.unread if u != 'factors')
+        else:
+            logger.warning(f'KiboBox: the list of {len(chips)} factors did not open')
+        self.interval_clear(KIBO_FACTOR_CLOSE)
+        for _ in self.loop(timeout=(4, 6)):
+            if not kibo_factor_list(self.device.image):
+                break
+            self.click_interval(KIBO_FACTOR_CLOSE, interval=1.5)
+        self.device.click_record_remove(KIBO_FACTOR_OPEN)
+        self.device.click_record_remove(KIBO_FACTOR_CLOSE)
 
     def box_lock_current(self) -> bool:
         """

@@ -46,6 +46,8 @@ STATS = len(STAT_ATTR)
 GRADE_ALONE = 'SS'
 GRADE_PAIR = 'S'
 PAIR = 2
+# A training partner is locked if the grade it offers is this good: D over F is a partner, but not one to keep forever
+GRADE_PARTNER = 'A'
 # Rarity of a factor: 6 is a 闪光因子, 5 gold (卓越 and the innate ones of a species), 4 purple (优良)
 FACTOR_SHINY = 6
 FACTOR_GOLD = 5
@@ -57,9 +59,13 @@ class KiboValue:
     verdict: str
     # In words, for the report: 攻击 SS
     reasons: Tuple[str, ...] = ()
+    # Best grade a training partner offers
+    offers: str = ''
 
     @property
     def lock(self) -> bool:
+        if self.verdict == PARTNER:
+            return grade_rank(self.offers) >= STAT_GRADE_RANK[GRADE_PARTNER]
         return self.verdict in LOCKED_VERDICTS
 
 
@@ -140,8 +146,9 @@ def _combat(record, species, genes) -> List[str]:
     return []
 
 
-def _partner(record, species, context) -> List[str]:
-    reasons = []
+def _partner(record, species, context) -> Tuple[List[str], str]:
+    """In words what a training with it would raise, and the best grade among them"""
+    reasons, offers = [], ''
     for who, stats in context.mains.get(species.id, ()):
         for key, attr in STAT_ATTR.items():
             if attr not in species.attr_recommend:
@@ -150,7 +157,8 @@ def _partner(record, species, context) -> List[str]:
             if theirs and mine > theirs:
                 reasons.append(f'可陪练 {who}: {ATTR_NAME[attr]} {_grade(record, key)} > '
                                f'{normalize_stat_grade(stats[key])}')
-    return reasons
+                offers = max(offers, _grade(record, key), key=grade_rank)
+    return reasons, offers
 
 
 def judge(record: KiboRecord, context: Optional[ValueContext] = None) -> KiboValue:
@@ -190,9 +198,9 @@ def judge(record: KiboRecord, context: Optional[ValueContext] = None) -> KiboVal
     if context is not None:
         if not any(stats == record.stats and who == record.species_name
                    for who, stats in context.mains.get(species.id, ())):
-            partner = _partner(record, species, context)
+            partner, offers = _partner(record, species, context)
             if partner:
-                return KiboValue(PARTNER, tuple(partner))
+                return KiboValue(PARTNER, tuple(partner), offers)
         count = context.counts.get(species.id, 0)
         if count <= context.keep:
             return KiboValue(LAST, (f'{species.cn} 仅 {count} 只',))

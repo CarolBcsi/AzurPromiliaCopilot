@@ -24,7 +24,7 @@ from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
     OFF, PREVIEW, ReleasePolicy, needed_families, release_due, release_plan)
-from tasks.kibo.value import LOCKED_VERDICTS, judge
+from tasks.kibo.value import judge
 
 # A house is looked through once in this many days
 INVENTORY_DAYS = 7
@@ -64,7 +64,7 @@ def worth_locking(kibo: BoxKibo, context) -> tuple:
     """Why a kibo is locked, () if it is not worth it"""
     record = kibo.kibo_record()
     value = judge(record, context)
-    if value.verdict in LOCKED_VERDICTS:
+    if value.lock:
         return value.reasons
     decision = evaluate_kibo(record, BoxReleasePolicy())
     return decision.reasons if decision.lock else ()

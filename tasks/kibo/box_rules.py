@@ -242,6 +242,10 @@ class _CatalogEntry:
         )
 
 
+# 莽撞 beside 鲁莽, seen on a kibo on 12-22; its score is that of 鲁莽
+CLIENT_ONLY_NEGATIVE = ('莽撞',)
+
+
 class _GeneCatalog:
     def __init__(self):
         self.by_id: Dict[int, _CatalogEntry] = {}
@@ -277,6 +281,25 @@ class _GeneCatalog:
             if dna.jp:
                 self.by_jp.setdefault(dna.jp, entry)
                 self.by_jp.setdefault(_dotless(dna.jp), entry)
+            self.entries.append(entry)
+
+        # Names the client shows and the tables do not have, all of them grey chips
+        for name in CLIENT_ONLY_NEGATIVE:
+            entry = _CatalogEntry(
+                dna_id=0,
+                name=name,
+                rarity=1,
+                grade='white',
+                is_negative=True,
+                is_gold=False,
+                category='negative',
+                grade_score=-26,
+                talent_type=0,
+                tier='',
+                dotless_key=name,
+            )
+            self.by_exact.setdefault(name, entry)
+            self.by_dotless.setdefault(name, entry)
             self.entries.append(entry)
 
         # 2. Load all HomeTalent work traits (deduplicated by canonical CN name)

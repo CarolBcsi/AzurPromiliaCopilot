@@ -9,6 +9,7 @@ from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.base.ui import UI
 from tasks.kibo.box_inspector import (
+    KIBO_GRADE_POS,
     KIBO_GRID_COLS,
     KIBO_GRID_ROWS,
     KIBO_LOCK_BUTTON,
@@ -18,6 +19,8 @@ from tasks.kibo.box_inspector import (
     UNKNOWN_PILL,
     KiboBoxInspector,
     kibo_factor_chips,
+    kibo_factor_list,
+    kibo_factor_names,
     kibo_inspector_is_locked,
     kibo_panel_score,
     kibo_parse_name_level,
@@ -33,6 +36,7 @@ from tasks.kibo.box_inspector import (
     kibo_slot_is_selected,
     kibo_slot_release_status,
     kibo_slot_score,
+    kibo_stat_grade,
     release_dialog_plain,
 )
 from tasks.kibo.box_rules import BoxReleasePolicy, KiboRecord, evaluate_kibo
@@ -84,14 +88,21 @@ def test_read_inspector_integrates_with_box_rules():
         'KiboStat_mdef': ['C179'],
         'KiboStat_crit': ['A38.5%'],
         'KiboStat_spd': ['C139'],
-        'KiboDna': ['先天', '愉快·优良', '坚毅·普通', '斗士·普通'],
     }
+    factors = {(898, 555): '愉快·优良', (1100, 555): '坚毅·普通', (898, 585): '斗士·普通'}
+    for x, y in factors:
+        # a chip is no flat ground
+        img[y + 5:y + 19, x - 66:x + 30] = (90, 120, 250)
+
+    def ocr(area, name):
+        return [factors[area[:2]]] if name == 'KiboFactor' else fake_ocr.get(name, [])
+
     rec = kibo_read_inspector(
         img,
         slot_index=0,
         row=0,
         col=0,
-        ocr_fn=lambda area, name: fake_ocr.get(name, []),
+        ocr_fn=ocr,
     )
     assert rec.species_name == '菜鸡'
     assert rec.level == 50
@@ -104,7 +115,7 @@ def test_read_inspector_integrates_with_box_rules():
     shiny_rec = kibo_read_inspector(
         img,
         slot_index=1,
-        ocr_fn=lambda area, name: fake_ocr.get(name, []),
+        ocr_fn=ocr,
     )
     dec = evaluate_kibo(shiny_rec, policy=BoxReleasePolicy())
     assert dec.keep is True and dec.lock is True
@@ -177,6 +188,8 @@ class BoxSim(SimDevice):
         self.release, self.picked, self.dialog, self.pills = False, [], None, {}
         # 放生 opens something that is not the question
         self.silent, self.confirm_taps = False, 0
+        # The letters of the panel are not to be seen
+        self.faded = False
         self.reads = []
         self._img = np.full((720, 1280, 3), 180, dtype=np.uint8)
         super().__init__(clock)
@@ -188,6 +201,7 @@ class BoxSim(SimDevice):
         monkeypatch.setattr(base + 'kibo_slot_score', lambda img, r, c: 1000 + 10 * r + c)
         monkeypatch.setattr(base + 'kibo_panel_score',
                             lambda img: 1000 + 10 * self.shown[0] + self.shown[1] if self.shown else 0)
+        monkeypatch.setattr(base + 'kibo_stat_grade', lambda img, stat: '' if self.faded else 'C')
         monkeypatch.setattr(base + 'kibo_read_inspector', self.read)
         monkeypatch.setattr(base + 'box_occupied_slots', lambda img: sorted(self.kibo))
         monkeypatch.setattr(base + 'kibo_slot_is_locked', lambda img, r, c: False)
@@ -311,6 +325,11 @@ class TestRelease:
         assert self.release(main, [(0, 0)]) == 0
         assert main.device.kibo and not main.device.release and main.device.dialog is None
 
+    def test_a_panel_whose_letters_never_show_is_read_all_the_same(self, box):
+        main = box({(0, 0): [plain()]})
+        main.device.faded = True
+        assert main.box_inspect_slot(0, 0).species_name == '迅狼'
+
     def test_the_bar_is_tapped_once_when_no_question_shows(self, box):
         # the page 放生确认 has a 确认 that releases at once: nothing may be tapped on it blindly
         main = box({(0, 0): [plain()]})
@@ -328,6 +347,53 @@ class TestFrames:
         rec = kibo_read_inspector(frame, row=0, col=4)
         assert rec.species_name == '小夜蝠' and rec.unread == () and len(rec.genes) == 3
         assert rec.has_gold_factor and not rec.has_crown
+
+    @image('kibo/box_grade_ss.webp')
+    def test_grades_by_their_letters(self, main: UI):
+        # 「SS 132」 is read as $132 by the OCR
+        grades = {stat: kibo_stat_grade(main.device.image, stat) for stat in KIBO_GRADE_POS}
+        assert grades == {'hp': 'D', 'atk': 'C', 'def': 'SS', 'mdef': 'A', 'crit': 'F', 'spd': 'B'}
+        assert not kibo_stat_grade(np.full((720, 1280, 3), 200, np.uint8), 'hp')
+
+    @image('kibo/box_last_row.webp')
+    def test_slot_at_the_corner_is_selected(self, main: UI):
+        frame = main.device.image
+        assert [(r, c) for r in range(5) for c in range(6) if kibo_slot_is_selected(frame, r, c)] == [(4, 0)]
+        assert not kibo_factor_list(frame)
+
+    @image('kibo/box_factor_new.webp')
+    def test_factor_the_tables_do_not_have(self, main: UI):
+        rec = kibo_read_inspector(main.device.image, row=3, col=1)
+        assert rec.genes == ['顽强斗志', '机敏·优良', '莽撞', '认真·卓越'] and not rec.unread
+
+    @image('kibo/box_factor_list.webp')
+    def test_factors_of_the_open_list(self, main: UI):
+        frame = main.device.image
+        found = kibo_factor_list(frame)
+        assert [chip for _, chip in found] == ['other'] * 8
+        assert kibo_factor_names(frame, [area for area, _ in found]) == [
+            '开朗·优良', '斗士·普通', '敏锐·普通', '顽强·普通', '茁壮·优良', '执著·优良', '洞察力·优良', '灵巧·优良']
+
+    @image('kibo/box_factor_list.webp')
+    def test_the_list_completes_a_kibo(self, main: UI, clock):
+        class Panel(SimDevice):
+            opened, taps = False, []
+
+            def render(self):
+                return frame if self.opened else closed
+
+            def on_click(self, button):
+                self.taps.append(button.name)
+                self.opened = button.name == 'KIBO_FACTOR_OPEN'
+
+        frame = main.device.image
+        closed = frame.copy()
+        closed[280:700, 226:740] = 90
+        box = KiboBoxInspector(config=main.config, device=Panel(clock))
+        box.device.screenshot()
+        rec = plain(genes=['开朗·优良'], unread=('factors',))
+        box.box_factor_list(rec)
+        assert len(rec.genes) == 8 and rec.unread == () and box.device.taps == ['KIBO_FACTOR_OPEN', 'KIBO_FACTOR_CLOSE']
 
     @image('kibo/jp_box.webp')
     def test_jp_special_with_more_factors_than_shown(self, main: UI):
