@@ -2,6 +2,8 @@
 The growth plan from fixtures of the account (the team of 2026-12-04: 涂山小玉 Lv60, 末音 Lv54, the avatar Lv51 at
 星识等级 30) and of the stages, without a device.
 """
+import json
+
 import pytest
 
 from tasks.dungeon.keywords import DailyDungeon
@@ -11,7 +13,8 @@ from tasks.planner.farm import (
     need_reason, prices, source_of)
 from tasks.planner.model import (
     AVATAR, EXP, FRUIT, UNI, CharacterState, GearState, Need, Plan, SoulState, StarState, Targets, allocate,
-    auto_order, bill_gear, bill_level, bill_star, character_bill, item_amount, item_key, level_cap, next_level_cap,
+    auto_order, bill_gear, bill_level, bill_star, character_bill, character_steps, item_amount, item_key,
+    level_cap, next_level_cap,
     order_needs, plan_needs, soul_target)
 from tasks.planner.report import dashboard_values
 from tasks.planner.stock import stock_scan_items
@@ -364,3 +367,79 @@ def test_kibo_scan_items(monkeypatch):
         ('exp', 'kibo'))]
     monkeypatch.setattr(model, 'kibo_plan_load', lambda config: model.KiboPlan(rows=rows))
     assert [item.id for item in kibo_scan_items(None)] == [1760000, 1720001, 2200054]
+
+
+class TestGuideOrder:
+    """Grow.GearOrder = guide: the steps of the guides instead of one part to its end after the other"""
+    SQUAD = ('源千代', '兰香子', '星临者')
+    # 行旅磨锋: 汹潮 the ring; 霜雪万年: a weapon of 兰香子's element, not of 源千代's
+    RING, ICE_WEAPON = 1372011, 1468811
+
+    def member(self, name, gear, soul=80, row=0):
+        return CharacterState(name=name, level=80, exp=0, row=row, gear=tuple(gear),
+                              soul=SoulState(soul=10021, level=soul, exp=0, cap=80),
+                              star=StarState(rank=1, slotted=(True,) * 5))
+
+    def steps(self, state, squad=SQUAD):
+        return character_steps(state, Targets(next_cap=False, squad=squad), 55)
+
+    def test_soul_goal(self):
+        soul = soul_of(4)
+        # The breakthrough to the cap 60 is paid for Lv60, the one behind it is not
+        assert soul_target(soul, 50, 55, goal=60) == (60, 12500)
+        assert soul_target(soul, 80, 55, goal=60) == (60, 0)
+
+    def test_steps_add_up(self):
+        state = self.member('兰香子', [GearState(slot=5, gear=self.RING, level=2)], soul=40)
+        state.soul.cap = 50
+        steps = self.steps(state)
+        bill = character_bill(state, Targets(next_cap=False), 55)
+        for part in ('soul', 'star'):
+            total = {}
+            for owner, items in steps.values():
+                for item, amount in items if owner == part else ():
+                    total[item] = total.get(item, 0) + amount
+            assert total == dict(bill[part])
+        assert dict(steps['star_rank'][1]) == {UNI: 4000}
+        assert steps['soul_first'][1] and steps['soul'][1]
+
+    def test_gear_of_the_plan_goes_on(self):
+        # The ring of 行旅磨锋 is what 兰香子 keeps: +8 first, then with the rest to +12
+        steps = self.steps(self.member('兰香子', [GearState(slot=5, gear=self.RING, level=2)]))
+        ring = Gear.find(self.RING)
+        assert dict(steps['gear_first'][1]) == ring.cost(2, 8)
+        assert dict(steps['gear'][1]) == ring.cost(8)
+        assert 'gear_carry' not in steps
+
+    def test_gear_to_be_replaced_stops(self):
+        # The ice weapon is none 源千代 keeps, the damage dealer still gets it to +8 while she has no other
+        steps = self.steps(self.member('源千代', [GearState(slot=1, gear=self.ICE_WEAPON, level=1)]))
+        assert dict(steps['gear_first'][1]) == Gear.find(self.ICE_WEAPON).cost(1, 8)
+        assert 'gear_carry' not in steps and 'gear' not in steps
+        # 兰香子 keeps it, a supporter's weapon waits for the rest
+        steps = self.steps(self.member('兰香子', [GearState(slot=1, gear=self.ICE_WEAPON, level=1)]))
+        assert 'gear_first' not in steps
+        assert dict(steps['gear'][1]) == Gear.find(self.ICE_WEAPON).cost(1)
+
+    @pytest.mark.parametrize('mode', ['auto', 'custom'])
+    def test_order(self, mode):
+        states = [self.member('兰香子', [GearState(slot=5, gear=self.RING)], soul=70),
+                  self.member('源千代', [GearState(slot=5, gear=self.RING)], soul=70, row=1)]
+        needs = plan_needs(states, [Targets(next_cap=False, squad=self.SQUAD)] * 2, 55, mode, {}, order='guide')
+        groups = list(dict.fromkeys((n.weight, n.owner, n.part) for n in needs))
+        assert [w for w, _, _ in groups] == sorted((w for w, _, _ in groups), reverse=True)
+        a, b = '兰香子', '源千代'
+        if mode == 'auto':
+            # The damage dealer's gear before that of the others, the other parts in the order of the plan
+            expected = [(a, 'star'), (b, 'star'), (b, 'gear'), (a, 'gear'), (a, 'star'), (b, 'star'), (a, 'soul'),
+                        (b, 'soul'), (a, 'gear')]
+        else:
+            expected = [(a, 'star'), (a, 'gear'), (a, 'star'), (a, 'soul'), (b, 'star'), (b, 'gear'), (b, 'star'),
+                        (b, 'soul'), (a, 'gear')]
+        assert [(owner, part) for _, owner, part in groups] == expected
+
+    def test_squad_survives_the_file(self):
+        plan = Plan(targets=[Targets(squad=self.SQUAD)])
+        assert Plan.from_json(json.loads(json.dumps(plan.to_json()))).targets == plan.targets
+        # A plan saved before there was a squad
+        assert Plan.from_json({'targets': [{'level': 60}]}).targets == [Targets(level=60)]
