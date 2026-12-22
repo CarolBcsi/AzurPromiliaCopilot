@@ -15,8 +15,11 @@ from tasks.home.loop.economy import (
 from tasks.home.loop.state import key_of
 from tasks.item.keywords import Item
 
-# Hours a row is started ahead of its need: 1 to 24 h gave the same coins over the visits of 12-15 to 12-22
-LEAD_HOURS = 6
+# Hours a row is started ahead of its need: 1 to 24 h came within 1 % over the visits of 12-15 to 12-22, 12 is the
+# cautious choice for a day with a long gap
+LEAD_HOURS = 12
+# What the mines bring: 风铜矿, 闪锡矿, 镜铁矿, 空铁矿. Three of the four 260000-coin orders are made of 空铁矿
+MINED = ('common_item:303000', 'common_item:303001', 'common_item:303002', 'common_item:303003')
 # Rates, foods and sales shown in the log
 SHOWN = 12
 
@@ -35,8 +38,13 @@ class LoopDay:
     sales: dict = field(default_factory=dict)
     # Materials of the planned recipes that were never read
     blind: list = field(default_factory=list)
+    # Ores of a mine that brought nothing for a day
+    dry: list = field(default_factory=list)
 
     def log(self):
+        if self.dry:
+            logger.warning(f'[LoopDry] No {", ".join(map(item_name, self.dry))} came in for a day: '
+                           f'does a kibo work in the mine?')
         if not self.plan.rate:
             logger.info('[LoopDay] No plan of the day: nothing to make it from was read')
             return
@@ -115,9 +123,10 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     Returns:
         LoopDay:
     """
+    dry = state.dried_up(MINED)
     if player_level <= 0 or not placed:
         # without the level nobody knows what is unlocked
-        return LoopDay(DayPlan())
+        return LoopDay(DayPlan(), dry=dry)
     speeds = {b: s.speed for b, s in state.stations.items() if s.speed != 1}
     catalog = home_catalog(player_level, placed, speeds)
     home = home_stock(state, now, placed, plots)
@@ -138,7 +147,7 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     state.credit = owe(state.credit, plan, (now - state.credit_time) / 3600 if state.credit_time else 0, began)
     state.credit_time = now
 
-    out = LoopDay(plan, began=list(began))
+    out = LoopDay(plan, began=list(began), dry=dry)
     ready, held = pick_orders(home)
     out.orders = ready
     for item, amount in (keep or {}).items():

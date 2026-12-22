@@ -258,13 +258,12 @@ class HomeLoopNotes:
         from tasks.home.produce import item_recipe, material_keys
         state = self.loop_state
         if stock is not None:
-            due = sum(n for product, n in getattr(state.stations.get(building.id), 'queue', ()) if product == recipe.id)
-            state.note_count(key_of(recipe.output), stock, due=due)
+            state.note_count(key_of(recipe.output), stock)
         for key, (owned, need) in zip(material_keys(recipe, materials), materials):
             if key is None:
                 continue
-            state.note_count(key_of(key), owned, comes=item_recipe(key) is None, due=0 if item_recipe(key) is None
-                             else owned)
+            # a material made here may come from a batch of the player too
+            state.note_count(key_of(key), owned, comes=True, due=0 if item_recipe(key) is None else owned)
             state.note_used(key_of(key), made * need)
         if made:
             self.loop_batch(building.id, recipe.id, made, recipe.time)

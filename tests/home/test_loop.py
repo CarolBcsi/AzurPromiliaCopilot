@@ -66,6 +66,24 @@ class TestCounts:
             state.note_used(IRON_ORE, 40)
         assert state.flow(IRON_ORE) == 240
 
+    def test_own_batch_is_no_inflow(self, state):
+        # 坚岩 from the mine and from 元素石炉: only what the batch does not explain came in
+        rock = 'common_item:301001'
+        state.note_count(rock, 1000, now=T, comes=True)
+        state.note_started(2009, 305001, 100, 10, now=T)
+        assert state.note_count(rock, 1410, now=T + 12 * HOUR, comes=True)
+        assert state.flow(rock) == 600
+        assert state.pending == {}
+
+    def test_dry_mine(self, state):
+        copper = 'common_item:303000'
+        for visit in range(5):
+            state.note_count(IRON_ORE, 40, now=T + 8 * HOUR * visit, comes=True)
+            state.note_count(copper, 40 + 100 * visit, now=T + 8 * HOUR * visit, comes=True)
+        assert state.dried_up([IRON_ORE, copper, 'common_item:303001']) == [IRON_ORE]
+        # not watched long enough
+        assert state.dried_up([IRON_ORE], hours=48) == []
+
     def test_saved(self, tmp_path, state):
         state.note_count('coin', 5, now=T)
         state.note_started(SMELTER, 303005, 10, 20, now=T)

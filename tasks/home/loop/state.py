@@ -5,11 +5,14 @@ The readers of the chores fill it (tasks/home/loop/notes.py), the plan (tasks/ho
 number that does not fit the last one and what came in since is not used (None) until a second read says the same: a
 lost digit must never sell, buy or refuse anything (12-21: the coins and a table of 29122/3070 were misread).
 """
+import math
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from functools import cache
 
 from module.config.config_file import ConfigFile
+from tasks.home.keywords import HomeProduct
 
 # A count may differ from the last one by this much, whatever came in (small stocks are used up at once)
 SLACK = 50
@@ -25,6 +28,8 @@ RISE_UNKNOWN = 0.5
 FLOW_WINDOW = 2 * 86400
 # A pace needs this long between its reads
 FLOW_MIN = 6 * 3600
+# A technology adds a tenth to a batch
+EXTRA_MOST = 1.1
 # Visits kept, for the gaps between them
 VISITS = 60
 # Two reads this close belong to one visit
@@ -95,6 +100,8 @@ class HomeState:
         self.flows = {k: tuple(v) for k, v in (data.get('flows') or {}).items()}
         # HomeBuilding id -> Station
         self.stations = {int(k): Station(**v) for k, v in (data.get('stations') or {}).items()}
+        # key -> pieces started here since the last count of it
+        self.pending = data.get('pending') or {}
         # [(HomeSeed id | 0, count)], free slots, when read
         self.seed_queue = [tuple(v) for v in data.get('seed_queue') or []]
         self.seed_free = data.get('seed_free')
@@ -120,6 +127,7 @@ class HomeState:
             'counts': {k: [c.value, c.time, c.doubt] for k, c in sorted(self.counts.items())},
             'flows': {k: list(v) for k, v in sorted(self.flows.items())},
             'stations': {str(k): vars(s) for k, s in sorted(self.stations.items())},
+            'pending': self.pending,
             'seed_queue': self.seed_queue, 'seed_free': self.seed_free, 'seed_time': self.seed_time,
             'board': self.board, 'board_time': self.board_time,
             'day_plan': self.day_plan, 'credit': self.credit, 'credit_time': self.credit_time,
@@ -150,6 +158,23 @@ class HomeState:
             return None
         return came * 86400 / (count.time - since)
 
+    def dried_up(self, keys, hours=24):
+        """
+        Args:
+            keys (Iterable[str]): What the gathering places bring
+            hours (float): Watched at least
+
+        Returns:
+            list[str]: The ones that did not rise at all: a mine without a worker, most likely
+        """
+        out = []
+        for key in keys:
+            since, came = self.flows.get(key, (0, 0))
+            count = self.counts.get(key)
+            if count is not None and since and not came and count.time - since >= hours * 3600:
+                out.append(key)
+        return out
+
     def gaps(self):
         """
         Returns:
@@ -175,14 +200,16 @@ class HomeState:
             key (str):
             value (int): The amount read
             now (float):
-            due (int): Amount that queues may have finished since the last read
-            comes (bool): If nothing here makes it, what it grew came in by itself (ores, crops, ranch goods)
+            due (int): Amount that queues may have finished since the last read, beside the batches noted here
+            comes (bool): What it grew beyond the batches noted here came in by itself (ores, crops, ranch goods)
 
         Returns:
             bool: If the read is trusted
         """
         now = _now(now)
         value = int(value)
+        made = math.ceil(self.pending.get(key, 0) * EXTRA_MOST)
+        due += made
         last = self.counts.get(key)
         hours = max(now - last.time, 0) / 3600 if last else 0
         trusted = fits(last, value, hours, self.flow(key), due)
@@ -201,8 +228,14 @@ class HomeState:
             since, came = self.flows.get(key, (last.time, 0))
             if now - since > 2 * FLOW_WINDOW:
                 since, came = now - FLOW_WINDOW, came * FLOW_WINDOW // (now - since)
-            self.flows[key] = (since, came + max(value - last.value, 0))
+            self.flows[key] = (since, came + max(value - last.value - made, 0))
         self.counts[key] = Count(value, now)
+        self.pending.pop(key, None)
+        # what the rows still make comes later
+        queued = sum(amount for station in self.stations.values() if station.until > now
+                     for product, amount in station.queue if output_key(product) == key)
+        if queued:
+            self.pending[key] = queued
         return True
 
     def note_used(self, key, amount):
@@ -229,6 +262,9 @@ class HomeState:
         station.until = max(station.until, now) + int(amount * seconds * station.speed)
         station.queue.append((product, amount))
         station.time = now
+        key = output_key(product)
+        if key:
+            self.pending[key] = self.pending.get(key, 0) + amount
         if station.free:
             station.free -= 1
 
@@ -277,6 +313,16 @@ class HomeState:
 
 def _now(now):
     return int(time.time() if now is None else now)
+
+
+@cache
+def output_key(product):
+    """
+    Returns:
+        str: Key of what a HomeProduct makes, '' for an unknown id
+    """
+    recipe = HomeProduct.find_or_none(product)
+    return key_of(recipe.output) if recipe is not None else ''
 
 
 def key_of(ref):
