@@ -13,7 +13,7 @@ from module.base.words import has_word
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import page_home_building, page_home_cook, page_home_produce
 from tasks.home.base import GUIDE_GOLD_LEVEL, home_arg, known_player_level
-from tasks.home.building import BUILDING_LIST_DRAG, HomeBuildingList
+from tasks.home.building import BUILDING_LIST_DRAG, LIST_COLUMNS, HomeBuildingList
 from tasks.home.feed import HomeFeed, food_icons
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood
 from tasks.home.needs import needs_save
@@ -104,8 +104,11 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
                         return tile
             return found[0][1]
 
-        # The first of them in the list, as the scan from its top finds them
-        for building in sorted(targets, key=lambda b: layout.slots_of(b.id)[:1] or [999]):
+        # The one the scan from the top finds: the first in the list, the pot if both are in one view
+        known = [(slots[0], building) for building in targets if (slots := layout.slots_of(building.id))]
+        if known:
+            first = min(slot for slot, _ in known)
+            building = next(b for slot, b in known if (slot - 1) // LIST_COLUMNS <= (first - 1) // LIST_COLUMNS + 1)
             if (tile := self.building_goto(building)) is not None:
                 layout.save()
                 return tile

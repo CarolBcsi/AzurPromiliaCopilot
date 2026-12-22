@@ -39,7 +39,7 @@ LIST_COLUMN_DX, LIST_ROW_DY = 289, 255
 # opened with its label between these y: the label and the ground under it are in view
 LIST_LABEL = (171, 147)
 LIST_ROW_PITCH = 256
-TILE_LABEL = (-12, -14, 190, 48)
+TILE_LABEL = (-12, -30, 255, 64)
 TILE_LABEL_Y = (100, 500)
 LABEL_NUMBER = re.compile(r'^N[OU0]\.?(\d+)$')
 LAYOUT_RESCAN_TTL = 6 * 3600
@@ -393,10 +393,13 @@ class HomeBuildingList(HomeUI):
             in: Any
             out: page_home_building, the list anywhere: building_find() knows its way from there
         """
-        if self.ui_get_current_page() != page_home_building:
-            # the list opens at its top
-            self.ui_goto(page_home_building)
-            BUILDING_LIST_DRAG.wait_until_still(self)
+        page = self.ui_get_current_page()
+        if page == page_home_building:
+            return
+        self.ui_goto(page_home_building)
+        BUILDING_LIST_DRAG.wait_until_still(self)
+        # A building closes to the list where it was left, from anywhere else the list opens at its top
+        if page is None or set(page.links) != {page_home_building}:
             BUILDING_LIST_DRAG.offset = 0
 
     def building_list_enter(self):
@@ -408,6 +411,36 @@ class HomeBuildingList(HomeUI):
         self.building_list_open()
         if BUILDING_LIST_DRAG.offset != 0:
             BUILDING_LIST_DRAG.drag_to_start(self)
+
+    def _building_label(self, area):
+        """
+        Args:
+            area (tuple): Around the label of a tile
+
+        Returns:
+            tuple[int, HomeBuilding | None, int]: Its NO.x (0 if unread), its name, y of the number
+        """
+        number, name, y = 0, None, 0
+        for result in Ocr(area, name='OCR_BUILDING_LABEL').detect_and_ocr(self.device.image):
+            if found := LABEL_NUMBER.match(result.ocr_text.replace(' ', '')):
+                number, y = int(found.group(1)), result.box[1]
+            elif name is None:
+                name = OCR_BUILDING_LIST._match_result(result.ocr_text, [HomeBuilding])
+        return number, name, y
+
+    def _building_anchor(self, slot):
+        """
+        Args:
+            slot (int):
+
+        Returns:
+            int | None: y the label of a slot has, by the other NO.x in view; None if none is read
+        """
+        for result in OCR_BUILDING_LIST.detect_and_ocr(self.device.image):
+            if found := LABEL_NUMBER.match(result.ocr_text.replace(' ', '')):
+                rows = (slot - 1) // LIST_COLUMNS - (int(found.group(1)) - 1) // LIST_COLUMNS
+                return result.box[1] + rows * LIST_ROW_PITCH
+        return None
 
     def building_goto(self, building):
         """
@@ -441,22 +474,22 @@ class HomeBuildingList(HomeUI):
                     return None
                 continue
             area = (x + TILE_LABEL[0], y + TILE_LABEL[1], x + TILE_LABEL[2], y + TILE_LABEL[3])
-            number, name, y_read = 0, None, y
-            for result in Ocr(area, name='OCR_BUILDING_LABEL').detect_and_ocr(self.device.image):
-                if found := LABEL_NUMBER.match(result.ocr_text.replace(' ', '')):
-                    number, y_read = int(found.group(1)), result.box[1]
-                elif name is None:
-                    name = OCR_BUILDING_LIST._match_result(result.ocr_text, [HomeBuilding])
-            if number and number != slot:
-                # the view is some rows off what was measured: from what it shows it is known again
+            number, name, y_read = self._building_label(area)
+            if not number:
+                # A bubble hides it, or the view is not where it was measured: any other NO.x in view tells
+                number, y_read = slot, self._building_anchor(slot)
+                if y_read is None:
+                    return None
+                if abs(y - y_read) > 20:
+                    BUILDING_LIST_DRAG.offset += y - y_read
+                    continue
+            elif number != slot:
+                # the view is some rows off what was measured
                 BUILDING_LIST_DRAG.offset += ((number - 1) // LIST_COLUMNS - rows) * LIST_ROW_PITCH + y - y_read
                 continue
             if name is not None and name != building:
                 logger.info(f'NO.{slot} is {name.cn}, not {building.cn}: the homestead was rebuilt')
                 layout.update_slots({slot: name.id})
-                return None
-            if not number and name is None:
-                # both under a bubble, building_view_scan() tells the tile from its neighbours
                 return None
             BUILDING_LIST_DRAG.offset += y - y_read
             logger.info(f'{building.cn} at NO.{slot}')
@@ -815,11 +848,11 @@ class HomeBuildingList(HomeUI):
                 BUILDING_LIST_DRAG.drag_to_start(self)
         if tile is None:
             tile = sweep(False)
-        if tile is None and not layout.slots_of(building.id):
+        if tile is None:
             # a sprite that scores under the threshold (锻造铺 0.62 against 0.65 since the 12-17 update, live
             # 2026-12-21) is read by its name; the slot it is found at makes the next scans read names at once
             logger.info(f'No sprite of {building.cn}, read the names of the list')
-            self.building_list_enter()
+            BUILDING_LIST_DRAG.drag_to_start(self)
             tile = sweep(True)
         layout.save()
         if tile is None:

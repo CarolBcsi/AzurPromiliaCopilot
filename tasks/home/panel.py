@@ -55,7 +55,7 @@ PANEL_ROW_PITCH = 66
 PANEL_CELL_TOP = 178
 PANEL_CELL_HEIGHT = 16
 # ... and above this one, else the list is moved to bring it near the middle
-PANEL_CELL_BOTTOM = 620
+PANEL_CELL_BOTTOM = 630
 PANEL_CELL_MIDDLE = 380
 # Taps on a recipe before it is taken as one that does not open (locked)
 PANEL_RECIPE_TAPS = 3
@@ -173,6 +173,8 @@ class ProductionPanel(HomeUI):
             in: page_home_produce
         """
         if tab is not None and tabs > 1 and PanelTabs(tabs).set(tab, main=self):
+            # the tab turns orange before its recipes are all there
+            PANEL_RECIPES.wait_until_still(self)
             self.panel_forget()
 
     def panel_quality_high(self):
@@ -372,21 +374,19 @@ class ProductionPanel(HomeUI):
         Pages:
             in: page_home_produce
         """
-        for _ in range(2):
+        for arrived in (False, True):
             if not self._panel_known or PANEL_RECIPES.offset is None:
                 return None
             cells = self._panel_cells_moved(self._panel_known, -PANEL_RECIPES.offset)
+            # None for a row under the tabs; the first row of a panel without tabs is higher than theirs and tapped there
+            cell = self._match_recipe_cell(name, cells, grid=grid)
+            if cell is not None and cell.area[1] >= OCR_PANEL_RECIPES.area[1] and cell.area[3] <= PANEL_CELL_BOTTOM:
+                return cell
             cell = self._match_recipe_cell(name, cells, grid=grid, tap=False)
-            if cell is None:
+            if cell is None or arrived:
                 return None
             _, y1, _, y2 = cell.area
-            if y1 >= PANEL_CELL_TOP and y2 <= PANEL_CELL_BOTTOM:
-                return cell
             PANEL_RECIPES.move(self, (y1 + y2) // 2 - PANEL_CELL_MIDDLE)
-        cell = self._match_recipe_cell(name, self._panel_cells_moved(self._panel_known, -(PANEL_RECIPES.offset or 0)),
-                                       grid=grid)
-        # the first or last row stays near the edge of the list
-        return cell if cell is not None and cell.area[3] <= PANEL_RECIPES.area[3] else None
 
     def _panel_tap(self, name, cell):
         """

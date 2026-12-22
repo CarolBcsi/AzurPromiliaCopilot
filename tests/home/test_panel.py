@@ -204,6 +204,25 @@ class TestRecipesKnown:
         assert len(device.clicks) == 4
         assert len(reads) == scan
 
+    @pytest.mark.parametrize('name, grid, recipes', [
+        # The first row is as high as the tabs of other panels: tapped where it is, no drag against the top of the list
+        ('produce_furnace_bronze', False, ['木炭', '尘石砖', '风铜锭', '木炭']),
+        ('produce_stove', True, ['暗元素微粒', '地元素微粒', '水元素微粒', '闪锡矿']),
+    ])
+    def test_first_row(self, clock, monkeypatch, name, grid, recipes):
+        device = SimDevice(clock)
+        image = frame(name)
+        device.render = lambda: image
+        device.screenshot()
+        main = panel(device)
+        monkeypatch.setattr(main, 'panel_selected',
+                            lambda recipe: bool(device.clicks) and device.clicks[-1].name == f'RECIPE_{recipe}')
+        main.panel_opened()
+        for recipe in recipes:
+            assert main.panel_select(recipe, grid=grid)
+        assert device.drags == []
+        assert len(device.clicks) == len(recipes)
+
     def test_sorted_anew(self, clock, monkeypatch):
         # What was known is wrong: it is read again, and a recipe that never opens is given up
         device = SimRecipes(clock)

@@ -4,6 +4,7 @@ from alasio.testing.screenshot import image
 
 from assets.home.produce.asset import BUILDING_COLLECT
 from module.config.config import Config
+from tasks.base.page import page_home, page_home_building, page_home_cook, page_home_produce, page_main
 from tasks.home.building import BUILDING_LIST, BUILDING_LIST_DRAG, BuildingLayoutRecord, building_icon
 from tasks.home.home import Home
 from tasks.home.keywords import HomeBuilding
@@ -82,6 +83,33 @@ class TestGoto:
         assert main.building_goto(copper) is None
         assert layout.slots == {5: cook.id}
         assert main.building_goto(HomeBuilding.find('孵化桩')) is None
+
+
+    def test_bubble(self, clock, tmp_path):
+        # A bubble hides NO.x and name of the tile: its neighbours tell where it is
+        frame = image_load('collection/home/building_top_bubble.webp')
+        device = SimDevice(clock)
+        device.render = lambda: frame
+        device.screenshot()
+        main = Home(Config('template'), device=device)
+        main._building_layout = BuildingLayoutRecord.for_config('goto_test', folder=str(tmp_path))
+        bench = HomeBuilding.find('工作台')
+        main._building_layout.update_slots({1: bench.id})
+        BUILDING_LIST_DRAG.offset = 0
+        x, y = center(main.building_goto(bench))
+        assert abs(x - 255) < 15 and abs(y - 260) < 15
+        assert main._building_layout.slots == {1: bench.id}
+
+    def test_open(self, clock, monkeypatch):
+        # A panel closes to the list where it was, the hub opens it at its top
+        main = Home(Config('template'), device=LongList(clock))
+        monkeypatch.setattr(main, 'ui_goto', lambda page: None)
+        for page, offset in ((page_home_produce, 700), (page_home_cook, 700), (page_home_building, 700), (page_home, 0),
+                             (page_main, 0)):
+            BUILDING_LIST_DRAG.offset = 700
+            monkeypatch.setattr(main, 'ui_get_current_page', lambda page=page: page)
+            main.building_list_open()
+            assert BUILDING_LIST_DRAG.offset == offset, page
 
 
 class TestBuildingList:

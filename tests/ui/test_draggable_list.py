@@ -5,8 +5,8 @@ from alasio.base.image.imfile import image_load
 
 from module.base.base import ModuleBase
 from module.config.config import Config
-from module.ui.draggable_list import DragList, view_same, view_shift
-from tests.sim import SimList
+from module.ui.draggable_list import VIEW_SHIFT_SIMILARITY, DragList, view_shift
+from tests.sim import SimDevice, SimList
 
 VIEW = (600, 120, 1000, 560)
 
@@ -150,7 +150,43 @@ class LivelyList(SimList):
             self.spring = 85
 
 
+class CreepingList(LivelyList):
+    """
+    The list creeps on after the finger lifted, like the ones of the game (建筑管理, live 2026-12-23): px a look
+    """
+    creep = ()
+    left = ()
+
+    def render(self):
+        if self.left:
+            self.offset = min(self.offset + self.left[0], self.max_offset)
+            self.left = self.left[1:]
+        return super().render()
+
+    def on_drag(self, p1, p2):
+        SimList.on_drag(self, p1, p2)
+        self.left = self.creep
+
+
 class TestStill:
+    def test_creep(self, clock):
+        # 1.5 to 2.4 s to the last px, 860 waits of 12-22 ended in their timeout: still enough once it is slow
+        device = CreepingList(clock, view=VIEW)
+        device.creep = (0, 17, 5, 1, 1, 1, 0)
+        main = module(device)
+        main.device.screenshot()
+        rows = DragList('LIST', area=VIEW)
+        rows.offset = 0
+        assert rows.drag(main)
+        # The look that shows 5 px more ends the wait
+        assert device.left == (1, 1, 1, 0)
+        # What it creeps on after that is in the measure of the next drag, at every length a drag can have
+        for forward in (True, True, False, False) * 10:
+            assert rows.drag(main, forward=forward)
+            assert abs(rows.offset - device.offset) <= 3
+            if rows.offset < 400:
+                rows.drag_to_start(main)
+
     def test_pictures_play(self, clock):
         # Up to a fifth of the list plays: it stands still all the same, and no wait runs into its timeout
         device = LivelyList(clock, view=VIEW)
@@ -177,6 +213,16 @@ class TestStill:
         assert clock.now < 1010
 
 
+    def test_plain(self, clock):
+        # An empty list seen through the noise of the video: its end, not a list that goes on for ever
+        device = SimDevice(clock)
+        rng = np.random.default_rng(5)
+        device.render = lambda: np.clip(rng.normal(120, 2, (720, 1280, 3)), 0, 255).astype(np.uint8)
+        device.screenshot()
+        assert DragList('LIST', area=VIEW).insight(module(device), find=lambda: None) is None
+        assert len(device.drags) == 2
+
+
 class TestMove:
     @pytest.mark.parametrize('distance', [60, 200, 430, 700, -300])
     def test_distance(self, clock, distance):
@@ -190,6 +236,18 @@ class TestMove:
         assert abs(rows.offset - 400 - distance) <= 40
         # What was measured is where the list is
         assert rows.offset == device.offset
+
+    def test_up(self, clock):
+        # On is up: the start of the list is its bottom
+        device = SimList(clock, view=VIEW, slop=0)
+        device.offset = device.max_offset
+        main = module(device)
+        main.device.screenshot()
+        rows = DragList('LIST', area=VIEW, direction='up')
+        rows.offset = 0
+        assert rows.move(main, 300)
+        assert rows.offset == device.max_offset - device.offset
+        assert abs(rows.offset - 300) <= 40
 
     def test_end(self, clock):
         device = LivelyList(clock, view=VIEW)
@@ -253,14 +311,16 @@ FRAMES = [
 
 class TestFrames:
     @pytest.mark.parametrize('name, area, vertical, file', FRAMES, ids=[f'{f[0]}-{f[3]}' for f in FRAMES])
-    def test_shift_is_no_still(self, name, area, vertical, file):
+    def test_still_or_moved(self, name, area, vertical, file):
+        rows = DragList(name, area, direction='down' if vertical else 'right')
         view = list_frame(file, area)
-        assert view_same(view, view, vertical) == 1
-        # Brighter by a little, like the glow of a page: the same place
-        assert view_same(view, np.clip(view.astype(int) + 6, 0, 255).astype(np.uint8), vertical) >= DragList.same_view
-        for shift in (4, 12, 40):
-            moved = np.roll(view, -shift, axis=0 if vertical else 1)
-            assert view_same(view, moved, vertical) < DragList.same_view, shift
+        axis = 0 if vertical else 1
+        assert rows.is_same_view(view, view)
+        # Brighter by a little, like the glow of a page: the same place. So are the last px of a scroll
+        assert rows.is_same_view(view, np.clip(view.astype(int) + 6, 0, 255).astype(np.uint8))
+        assert rows.is_same_view(view, np.roll(view, -4, axis=axis))
+        for shift in (16, 40):
+            assert not rows.is_same_view(view, np.roll(view, -shift, axis=axis)), shift
 
     @pytest.mark.parametrize('area, before, after', [
         # The tiles at work, bubbles that come and go, minutes apart
@@ -269,17 +329,21 @@ class TestFrames:
         ((60, 85, 1040, 660), 'home/building_bubble_mid', 'home/hatch_building_end'),
         # The card selected is another one
         ((345, 175, 825, 640), 'home/produce_brick_done', 'home/produce_brick_working'),
+        # Nearly plain, with a picture that plays behind it
+        ((20, 100, 300, 600), 'event/jp_event_guide1', 'event/jp_event_guide2'),
+        ((20, 100, 300, 600), 'event/jp_event_guide2', 'event/jp_event_guide3'),
     ])
     def test_same_place(self, area, before, after):
-        assert view_same(list_frame(before, area), list_frame(after, area)) >= DragList.same_view
+        assert DragList('LIST', area).is_same_view(list_frame(before, area), list_frame(after, area))
 
     def test_other_place(self):
         area = (60, 170, 530, 610)
+        rows = DragList('SHOP_LIST', area)
         before, after = (list_frame(f, area) for f in ('home/seed_shop', 'home/seed_shop_scrolled'))
-        assert view_same(before, after) < DragList.same_view
+        assert not rows.is_same_view(before, after)
         # Every card is 186 px high: the views tell one row from two
-        assert abs(view_shift(before, after, limit=350) - 222) <= 2
-        assert abs(view_shift(after, before, limit=-350) + 222) <= 2
+        assert abs(view_shift(before, after, range(1, 350), VIEW_SHIFT_SIMILARITY) - 222) <= 2
+        assert abs(view_shift(after, before, range(-1, -350, -1), VIEW_SHIFT_SIMILARITY) + 222) <= 2
         # Nothing shared
         other = list_frame('home/building', area)
-        assert view_shift(before, other, limit=350) is None
+        assert view_shift(before, other, range(1, 350), VIEW_SHIFT_SIMILARITY) is None

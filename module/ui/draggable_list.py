@@ -12,86 +12,68 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.base import match_image
 from module.base.button import ClickButton, get_button
 from module.device.control import random_rectangle_vector
 
 # px, a finger that goes less is a tap for some lists
 MOVE_MIN = 40
 REVERSE = {'up': 'down', 'down': 'up', 'left': 'right', 'right': 'left'}
-# A view is compared cell by cell: a cell counts if it has texture along the way the list moves (a line or a plain
-# background looks the same wherever the list is), it is the same if it matches this well
-VIEW_CELL = 32
-VIEW_CELL_TEXTURE = 8
-VIEW_CELL_SIMILARITY = 0.9
-# Fewer cells with texture tell nothing, the whole view is compared then
-VIEW_CELLS_MIN = 6
+# A list creeps on for 1.5 to 2.4 s after the finger lifts (live 2026-12-23, 建筑管理: 17, 5, 1 px from look to look): it
+# counts as still once two looks are this close, what is left of the way is less than that
+VIEW_STILL_PX = 6
+# How alike the edges of two views are at the right distance. Frames of the lists of the script, CN and JP: 0.58 and more
+# at one place, minutes apart and with buildings at work in the picture, 0.14 and less at another place
+VIEW_STILL_SIMILARITY = 0.4
+# Mean height of the edges, lists of the script have 3.8 and more. Under it is an empty list and the noise of the video
+VIEW_PLAIN = 1.5
 # What two views share has to be this long and this similar to tell how far a drag moved the list
 VIEW_SHIFT_OVERLAP = 60
-VIEW_SHIFT_SIMILARITY = 0.55
+VIEW_SHIFT_SIMILARITY = 0.5
 
 
-def view_same(before, after, vertical=True):
+def view_edges(image, vertical=True):
     """
-    How much of a list stands where it stood. Pictures that play inside of a list (a building at work, a bubble)
-    change a few cells, a list that moved by 2 px changes nearly all of them.
+    Returns:
+        np.ndarray: Edges of a view along the way it moves, thinned out across it
+    """
+    image = image[..., 1] if vertical else image[..., 1].T
+    columns = image.shape[1] // 8
+    image = image[:, :columns * 8].reshape(image.shape[0], columns, 8).mean(axis=2, dtype=np.float32)
+    return np.diff(image, axis=0)
+
+
+def view_shift(before, after, distances, similarity, vertical=True):
+    """
+    How far a list moved, from what two views of it show. Rows of one height look alike and pictures play in some of
+    them: the whole of what the views share is compared, at every distance it can have moved.
 
     Args:
         before (np.ndarray): Crop of the list, RGB
-        after (np.ndarray): The same crop of another screenshot
+        after (np.ndarray): The same crop of a later screenshot
+        distances (iterable[int]): px to try, positive if the picture went up (to the left)
+        similarity (float): 0 to 1, what the views have to share at the best of them
         vertical (bool): If the list moves up and down
 
     Returns:
-        float: 0 to 1, share of the cells with texture that are the same
+        int | None: px the picture went up (to the left), negative if down (to the right), None if the views share
+            nothing at any of the distances
     """
-    cells = []
-    for image in (before, after):
-        # the green channel is luma enough, and cheap
-        image = image[..., 1].astype(np.float32)
-        rows, columns = image.shape[0] // VIEW_CELL, image.shape[1] // VIEW_CELL
-        image = image[:rows * VIEW_CELL, :columns * VIEW_CELL].reshape(rows, VIEW_CELL, columns, VIEW_CELL)
-        cells.append(image - image.mean(axis=1 if vertical else 3, keepdims=True))
-    a, b = cells
-    a2, b2, ab = (np.einsum('ijkl,ijkl->ik', x, y) / VIEW_CELL ** 2 for x, y in ((a, a), (b, b), (a, b)))
-    texture = np.maximum(a2, b2) > VIEW_CELL_TEXTURE ** 2
-    if np.count_nonzero(texture) < VIEW_CELLS_MIN:
-        return 1. if match_image(before, after, similarity=0.95) else 0.
-    return float(np.mean(ab[texture] > VIEW_CELL_SIMILARITY * np.sqrt(a2[texture] * b2[texture])))
-
-
-def view_shift(before, after, limit, vertical=True):
-    """
-    How far a drag moved a list, from what both views show. Rows of one height look alike: the whole of what the views
-    share is compared, at every distance the finger can have moved it.
-
-    Args:
-        before (np.ndarray): Crop of the list, RGB
-        after (np.ndarray): The same crop after the drag
-        limit (int): The most it can have moved in px, negative for a drag back towards the start
-        vertical (bool): If the list moves up and down
-
-    Returns:
-        int | None: px the list went on, negative if back, None if the views share nothing
-    """
-    first, second = (before, after) if limit > 0 else (after, before)
-    views = []
-    for image in (first, second):
-        image = image[..., 1] if vertical else image[..., 1].T
-        # edges along the way it moves, thinned out across it
-        columns = image.shape[1] // 8
-        image = image[:, :columns * 8].reshape(image.shape[0], columns, 8).mean(axis=2, dtype=np.float32)
-        views.append(np.diff(image, axis=0))
-    first, second = views
-    length = first.shape[0]
-    best, shift = VIEW_SHIFT_SIMILARITY, None
-    for distance in range(1, min(abs(limit), length - VIEW_SHIFT_OVERLAP) + 1):
-        a, b = first[distance:], second[:length - distance]
-        score = np.vdot(a, b) / max(np.sqrt(np.vdot(a, a) * np.vdot(b, b)), 1.)
+    before, after = view_edges(before, vertical), view_edges(after, vertical)
+    length = len(before)
+    best, shift = similarity, None
+    for distance in distances:
+        if length - abs(distance) < VIEW_SHIFT_OVERLAP and distance:
+            continue
+        if distance >= 0:
+            a, b = before[distance:], after[:length - distance]
+        else:
+            a, b = before[:length + distance], after[-distance:]
+        power = np.sqrt(np.vdot(a, a) * np.vdot(b, b))
+        # Two plain views are the same
+        score = np.vdot(a, b) / power if power > VIEW_PLAIN ** 2 * a.size else float(distance == 0)
         if score > best:
             best, shift = score, distance
-    if shift is None:
-        return None
-    return shift if limit > 0 else -shift
+    return shift
 
 
 class DragList:
@@ -105,9 +87,6 @@ class DragList:
     """
     # A drag is a random 65 % to 85 % of the height (width) of the list, SRC draggable_list.py:24
     drag_vector = (0.65, 0.85)
-    # Two looks with at least this share of cells the same see the list at the same place. Frames of every list of the
-    # script, CN and JP: 0.76 and more at one place, minutes apart, 0.6 and less after a drag, 0.26 if moved by 2 px
-    same_view = 0.7
 
     def __init__(self, name, area, direction='down', drag_vector=None, drag_area=None):
         """
@@ -139,6 +118,10 @@ class DragList:
         # drag is measured from then on. None if it is not known, a list whose place nobody asks for is not measured
         self.offset = None
 
+    @property
+    def vertical(self):
+        return self.direction in ('up', 'down')
+
     def __str__(self):
         return f'DragList({self.name})'
 
@@ -160,6 +143,9 @@ class DragList:
         """
         vector = np.random.uniform(*self.drag_vector)
         width, height = self.area[2] - self.area[0], self.area[3] - self.area[1]
+        if self.offset is not None:
+            # A long drag and what the list creeps on after it would leave too little of the view to measure by
+            vector = min(vector, 1 - 2 * VIEW_SHIFT_OVERLAP / (height if self.vertical else width))
         direction = self.direction if forward else REVERSE[self.direction]
         # The finger goes the other way than the view: up to see the rows below
         if direction == 'down':
@@ -207,16 +193,18 @@ class DragList:
         if self.offset is None:
             logger.attr(self.name, 'moved')
             return 0
-        vertical = self.direction in ('up', 'down')
-        finger = p1[1] - p2[1] if vertical else p1[0] - p2[0]
-        if self.direction in ('up', 'left'):
-            finger = -finger
+        finger = p1[1] - p2[1] if self.vertical else p1[0] - p2[0]
         # Up to a third more than the finger: a list may glide a little
-        shift = view_shift(before, after, limit=int(finger * 1.3), vertical=vertical)
+        reach = int(abs(finger) * 1.3) + VIEW_STILL_PX
+        shift = view_shift(before, after, range(1, reach) if finger > 0 else range(-1, -reach, -1),
+                           similarity=VIEW_SHIFT_SIMILARITY, vertical=self.vertical)
         if shift is None:
             logger.attr(self.name, 'moved, no telling how far')
             self.offset = None
             return 0
+        if self.direction in ('up', 'left'):
+            # on is where the picture goes down (to the right)
+            shift = -shift
         self.offset += shift
         logger.attr(self.name, f'moved {shift} to {self.offset}')
         return shift
@@ -234,8 +222,7 @@ class DragList:
             bool: If `offset` tells where the list is now: there, or at its end before that. False if a view could not
                 be told from the one before
         """
-        vertical = self.direction in ('up', 'down')
-        length = self.area[3] - self.area[1] if vertical else self.area[2] - self.area[0]
+        length = self.area[3] - self.area[1] if self.vertical else self.area[2] - self.area[0]
         # Enough of the view stays in view to measure by
         reach = min(int(length * self.drag_vector[1]), length - 2 * VIEW_SHIFT_OVERLAP)
         target = self.offset + distance
@@ -244,7 +231,8 @@ class DragList:
             step = int(np.clip(target - self.offset, -reach, reach))
             # The finger goes the other way than the view
             finger = -step if self.direction in ('down', 'right') else step
-            moved = self._drag(main, *random_rectangle_vector((0, finger) if vertical else (finger, 0), self.drag_area))
+            vector = (0, finger) if self.vertical else (finger, 0)
+            moved = self._drag(main, *random_rectangle_vector(vector, self.drag_area))
             # Its end, or a drag the game did not take
             stuck = stuck + 1 if moved is None else 0
         return self.offset is not None
@@ -256,9 +244,11 @@ class DragList:
             after (np.ndarray):
 
         Returns:
-            bool: If the list stands at the same place in both
+            bool: If the list stands at the same place in both, or as good as
         """
-        return view_same(before, after, vertical=self.direction in ('up', 'down')) >= self.same_view
+        # 0 first: on a view of straight lines every distance is as good
+        distances = sorted(range(-VIEW_STILL_PX, VIEW_STILL_PX + 1), key=abs)
+        return view_shift(before, after, distances, similarity=VIEW_STILL_SIMILARITY, vertical=self.vertical) is not None
 
     def wait_until_still(self, main, before=None):
         """
