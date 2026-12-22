@@ -35,6 +35,8 @@ def test_texts(key):
     for part in (entry.titles, entry.causes, entry.steps):
         assert len(part) == len(LANGS) and all(part)
         assert any('\u4e00' <= c <= '\u9fff' for c in part[0])
+        # One line of the log, cut at ' | ' by the now running card
+        assert not any('|' in text or '\n' in text for text in part)
     # A title fits one line of a phone
     assert len(entry.title('zh-CN')) <= 22
 

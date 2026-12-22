@@ -649,7 +649,9 @@ class Scheduler(TaskEntryGenerated):
             reason = self._stop_reason(error)
             task = self.config.task
             for lang in LANGS:
-                logger.critical(f'{reason.title(lang)} | {reason.cause(lang)} | {reason.step(lang)}')
+                # The now running card of the overview reads these lines, deploy/patches/0027
+                logger.critical(f'Scheduler stopped [{lang}]: '
+                                f'{reason.title(lang)} | {reason.cause(lang)} | {reason.step(lang)}')
             if error is not None and task and not isinstance(error, TaskRecordError):
                 self._history_done(task, False, error)
             lang = notify.notify_lang(self.config)
