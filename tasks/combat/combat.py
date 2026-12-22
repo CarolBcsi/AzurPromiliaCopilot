@@ -8,6 +8,8 @@ from assets.combat.finish.asset import (
     CHEST_CHECK,
     CHEST_CLAIM,
     CHEST_DECLINE,
+    CRISIS_MVP,
+    CRISIS_MVP_SMALL,
     CRISIS_RESULT_BACK,
     CRISIS_STATISTICS,
     DEFEAT_CHECK,
@@ -637,8 +639,8 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
             # Crisis: MVP -> score -> result with its own 返回
             if self.appear_then_click(CRISIS_RESULT_BACK, interval=3):
                 continue
-            if self.appear(CRISIS_STATISTICS, interval=3):
-                self.device.click(CRISIS_RESULT_NEXT)
+            if (self.is_crisis_result() and not self.appear(CRISIS_RESULT_BACK)
+                    and self.click_interval(CRISIS_RESULT_NEXT, interval=3)):
                 continue
             # After a claim some stages show the HUD again with a countdown
             # (打开宝箱，领取任务奖励), it can last a minute
@@ -662,6 +664,14 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
             if self.handle_reward():
                 continue
         return True
+
+    def is_crisis_result(self):
+        """
+        Returns:
+            bool: If one of the pages after 危机讨伐 is on: MVP, score, result. The button 战斗统计 lets the scenery
+                through and one click may come too early: 12-23 07:27 it was not seen again on the MVP page, stuck
+        """
+        return self.appear(CRISIS_MVP) or self.appear(CRISIS_MVP_SMALL) or self.appear(CRISIS_STATISTICS)
 
     def handle_combat_result(self):
         """
@@ -795,7 +805,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
             self.device.screenshot()
         in_fight = self.is_combat_executing() or self.is_combat_cutscene()
         after_fight = (self.appear(CHEST_CHECK) or self.appear(RESULT_AGAIN)
-                       or self.appear(CRISIS_STATISTICS) or self.appear(DEFEAT_CHECK))
+                       or self.is_crisis_result() or self.appear(DEFEAT_CHECK))
         if not in_fight and not after_fight:
             return False
 
