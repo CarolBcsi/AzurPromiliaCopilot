@@ -390,7 +390,8 @@ def bench(sim, start, end, runs, weights=None, greedy=False, seed=1, extra=None)
     for _ in range(runs):
         run = Run(sim, start, end, SimPolicy(sim, weights), greedy=greedy, rng=rng, extra=extra)
         attrs = run.play().attrs
-        rows.append({'spent': run.log['spent'], 'hunt': run.log['hunt'], 'goal': attrs[goal[0]] if goal else 0, 'reached': not goal or attrs[goal[0]] >= goal[1],
+        rows.append({'spent': run.log['spent'], 'hunt': run.log['hunt'], 'goal': attrs[goal[0]] if goal else 0,
+                     'reached': not goal or attrs[goal[0]] >= goal[1],
                      'sum': sum(attrs.values()), 'score': run.score(), 'train': run.log['train'],
                      'fail': run.log['fail'], 'gain': mean(run.log['gain']), 'rank': sim.rank(attrs)})
     out = {k: round(mean(r[k] for r in rows), 2) for k in rows[0]}

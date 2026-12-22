@@ -1,16 +1,16 @@
 """
 The trial at the end of a phase of a training sim: a dungeon with a team the game lends, fought by hand.
 
-Seen on JP 2026-12-22 (刃鸣！狩猎盛典！, trial 1): the story of the trial, a walk ahead to the place of the enemies, then
-two minutes for as much score as can be had, a wave after the other. CHALLENGE FAILED below 3,000 points with 再挑战
-for free, BATTLE RESULTS above.
+Seen on JP 2026-12-22 (刃鸣！狩猎盛典！, trial 1): the story of the trial, a walk ahead to the place of the enemies,
+then two minutes for as much score as can be had, a wave after the other. CHALLENGE FAILED below 3,000 points with
+再挑战 for free, BATTLE RESULTS above.
 """
 import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.combat.state.asset import COMBAT_EXIT
-from assets.event.sim.asset import SIM_RESULT_CHECK, SIM_RUN_CHECK
+from assets.event.sim.asset import SIM_ENDLESS_RESULT, SIM_RESULT_CHECK, SIM_RUN_CHECK
 from module.ocr.ocr import Ocr
 from tasks.combat.combat import Combat
 from tasks.combat.enemy import enemy_bars
@@ -94,6 +94,6 @@ class SimFight(Combat):
         return False
 
     def combat_execute_end(self):
-        if self.appear(SIM_RESULT_CHECK) or self.appear(SIM_RUN_CHECK):
+        if self.appear(SIM_RESULT_CHECK) or self.appear(SIM_ENDLESS_RESULT) or self.appear(SIM_RUN_CHECK):
             return True
         return super().combat_execute_end()

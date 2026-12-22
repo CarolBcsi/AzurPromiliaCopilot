@@ -173,8 +173,8 @@ class SimData:
     def price(self, ident):
         """
         Returns:
-            int: Of an article, its instalment after the next trial counted in. Seen on day 4: 内金 400, 残金 600 ×1期 for
-                a debt of [600, 2] in the table
+            int: Of an article, its instalment after the next trial counted in. Seen on day 4: 内金 400, 残金 600 ×1期
+                for a debt of [600, 2] in the table
         """
         goods = self.goods[ident]
         return goods['cost'] + sum(part[0] for part in goods['debt'] if part)

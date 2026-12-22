@@ -5,6 +5,8 @@ A day of a run (seen live on JP 2026-12-22): three actions, each a training or a
 outing with its points; the next day. After the last action before a trial comes the day of the trial, then its result.
 Every page is told by an icon, everything else in a run goes on with a tap anywhere (results, banners, day cards).
 """
+import re
+
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -20,17 +22,19 @@ from tasks.event.page import EventPage
 from tasks.event.sim.data import SimData
 from tasks.event.sim.fight import SimFight
 from tasks.event.sim.page import (
-    OCR_SIM_TRAIN_STAMINA, SIM_FAILED_AGAIN, SIM_REST, SIM_RESULT_AGAIN, SIM_RESULT_BACK, SIM_TAP, SIM_TRAIN,
-    SIM_TRIAL_GO)
+    OCR_SIM_END_SCORE, OCR_SIM_TRAIN_STAMINA, SIM_END_BACK, SIM_FAILED_AGAIN, SIM_REST, SIM_RESULT_AGAIN,
+    SIM_RESULT_BACK, SIM_TAP, SIM_TRAIN, SIM_TRIAL_GO)
 from tasks.event.sim.policy import RunState, SimPolicy
 from tasks.event.sim.shop import SIM_SHOP, SIM_VOUCHER, SimShop
 
 # Seconds on a page nobody knows before the task gives up, the loading into a trial is the longest
-SIM_UNKNOWN = 50
+SIM_UNKNOWN = 120
 # A trial is fought again for its last score goal, it is worth attributes and opens the skip of later runs
 SIM_FIGHTS = 3
 # Lost ones cost nothing but time
 SIM_FIGHTS_LOST = 6
+# No attribute gets this high, 1,370 is what the runs of the bench reach on average
+SIM_ATTR_MAX = 2000
 # An event nobody can name on the outing map
 UNKNOWN = -1
 
@@ -47,6 +51,7 @@ class SimRun(SimShop, EventPage):
         self.sim = SimData.load(ident)
         self.policy = SimPolicy(self.sim)
         self.state = RunState(self.sim)
+        self.sim_attrs_read = None
         self.sim_reset_day()
         self.sim_pins = []
         self.sim_text_timer = Timer(1.5, count=3)
@@ -57,6 +62,8 @@ class SimRun(SimShop, EventPage):
         # Fights of the trial on hand, and if the way into one is on screen
         self.sim_fights = 0
         self.sim_fighting = False
+        # Final score, from the last page of the run
+        self.sim_score = 0
 
     def sim_reset_day(self):
         # Trainings seen for the next action, index -> SimTraining, and what was decided from them
@@ -95,6 +102,38 @@ class SimRun(SimShop, EventPage):
         days = self.sim.days
         return sum(days[:phase + 1]) - left if left <= days[phase] else None
 
+    def sim_attrs_odd(self, attrs):
+        """
+        The values count up after a training and are read as anything meanwhile, 1 or 212121 for 241 and 121.
+
+        Args:
+            attrs (dict[int, int]):
+
+        Returns:
+            bool: If they cannot be what comes after the values known, or were not read the same twice
+        """
+        before = self.state.attrs
+        twice = attrs == self.sim_attrs_read
+        self.sim_attrs_read = attrs
+        if any(not 10 <= value <= SIM_ATTR_MAX for value in attrs.values()):
+            return True
+        near = all(-20 <= value - before[attr] <= 250 for attr, value in attrs.items()) if before else False
+        return not near and not twice
+
+    def sim_guess_end(self, attrs):
+        """
+        A run somebody else began: its attribute got 20 points at the start and the most training since.
+
+        Returns:
+            int: The ending that asks for the highest attribute, the first one with all equal
+        """
+        ends = {goal[0]: end for end in sorted(self.sim.ends, reverse=True) if (goal := self.sim.goal(end))}
+        best = max(attrs, key=attrs.get)
+        end = ends.get(best) if attrs[best] > min(attrs.values()) else None
+        end = end or min(self.sim.ends)
+        logger.info(f'This run seems to go for {self.sim.ends[end]["name"]["cn"]}')
+        return end
+
     def sim_update_state(self):
         """
         Pages:
@@ -109,6 +148,10 @@ class SimRun(SimShop, EventPage):
         if attrs is None or stamina is None or actions is None or not left:
             return False
         state = self.state
+        if self.sim_attrs_odd(attrs):
+            return False
+        if not state.end:
+            state.end = self.sim_guess_end(attrs)
         state.attrs, state.stamina, state.actions, state.mood = attrs, stamina, actions, self.sim_read_mood()
         if day is not None:
             state.day = day
@@ -326,6 +369,17 @@ class SimRun(SimShop, EventPage):
             return
         self.click_interval(SIM_RESULT_BACK, interval=2)
 
+    def sim_on_end(self):
+        """
+        The ending with its grade and score
+        """
+        if not self.sim_result_timer.reached():
+            return
+        if self.click_interval(SIM_END_BACK, interval=4):
+            text = OCR_SIM_END_SCORE.ocr_single_line(self.device.image)
+            self.sim_score = int(''.join(re.findall(r'\d', text)) or 0)
+            logger.attr('SimScore', f'{self.sim_score} {self.state.attrs}')
+
     def sim_on_defeat(self):
         if self.sim_fights >= SIM_FIGHTS_LOST:
             logger.critical(f'The trial was lost {self.sim_fights} times, please win it by hand')
@@ -387,7 +441,7 @@ class SimRun(SimShop, EventPage):
             'card': self.sim_on_card, 'text': self.sim_on_text, 'shop': self.sim_on_shop,
             'guild': self.sim_on_guild,
             'trial': self.sim_on_trial, 'trial_team': self.sim_on_trial_team, 'result': self.sim_on_result,
-            'defeat': self.sim_on_defeat,
+            'defeat': self.sim_on_defeat, 'end': self.sim_on_end,
         }
         unknown = Timer(SIM_UNKNOWN, count=30).start()
         quiet = Timer(2, count=4).start()
@@ -406,7 +460,7 @@ class SimRun(SimShop, EventPage):
                     self.sim_plan, self.sim_read, self.sim_views = None, False, {}
                 if page == 'text':
                     self.sim_text_timer.reset()
-                if page == 'result':
+                if page in ('result', 'end'):
                     self.sim_result_timer.reset()
                 if page in ('day', 'text'):
                     # A day or an event went on

@@ -170,8 +170,8 @@ class SimPolicy:
 
     def money_price(self, state):
         """
-        The shops sell attributes at a fixed price (神秘绘彩, 25 for 1,600), one of each kind a day. So money is worth that
-        until there is enough of it for all outings left, and nothing when the last one is over.
+        The shops sell attributes at a fixed price (神秘绘彩, 25 for 1,600), one of each kind a day. So money is worth
+        that until there is enough of it for all outings left, and nothing when the last one is over.
 
         Returns:
             float: Of 1 尤尼
@@ -180,8 +180,9 @@ class SimPolicy:
             return 0.0
         room = sum(cost for cost, _ in self.attr_goods) * (state.days_left + state.outing)
         spare = min(max(room - state.money + state.debt * 0.3, 0) / room, 1.0) if room else 0.0
-        return self.w.money * spare * self.price_level(state) * max((sum(p[1] * self.attr_price(state, p[0]) for p in parts) / cost
-                                           for cost, parts in self.attr_goods), default=0.0)
+        best = max((sum(p[1] * self.attr_price(state, p[0]) for p in parts) / cost for cost, parts in self.attr_goods),
+                   default=0.0)
+        return self.w.money * spare * self.price_level(state) * best
 
     def bond_price(self, state):
         return self.w.bond * state.actions_left / (sum(self.sim.days) * self.sim.actions)
@@ -425,8 +426,8 @@ class SimPolicy:
             if kind == d.EVENT:
                 # 狩猎凭证: its hunt takes a point of an outing, of this one or of the next
                 worth += max(self.event_worth(state, parts[0][0]) - OUTING_WORTH, 0.0)
-        return worth + self.lasting_worth(state, [g for g in gives if g[0] not in (*now, d.EVENT)], goods.get('charge', 0),
-                                          goods.get('for', 0))
+        rest = [g for g in gives if g[0] not in (*now, d.EVENT)]
+        return worth + self.lasting_worth(state, rest, goods.get('charge', 0), goods.get('for', 0))
 
     def money_free(self, state):
         """
@@ -530,5 +531,6 @@ class SimPolicy:
         worth = 0.0
         for rest in self.sim.rests:
             gain = min(rest['stamina'], self.sim.stamina_max - state.stamina)
-            worth += rest['weight'] / total * (gain * self.stamina_price(state) + rest['money'] * self.money_price(state))
+            pays = gain * self.stamina_price(state) + rest['money'] * self.money_price(state)
+            worth += rest['weight'] / total * pays
         return worth

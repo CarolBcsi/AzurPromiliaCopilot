@@ -81,6 +81,8 @@ SIM_RESULT_BACK = ClickButton((925, 614, 1065, 626), name='SIM_RESULT_BACK')
 SIM_RESULT_AGAIN = ClickButton((660, 598, 820, 618), name='SIM_RESULT_AGAIN')
 SIM_RESULT_STAR = (846, 260, 869, 283)
 # 再挑战 of CHALLENGE FAILED, 试炼开始 below the team of a trial
+OCR_SIM_END_SCORE = Ocr((1085, 180, 1200, 208), name='OCR_SIM_END_SCORE')
+SIM_END_BACK = ClickButton((1040, 661, 1140, 679), name='SIM_END_BACK')
 SIM_FAILED_AGAIN = ClickButton((710, 566, 930, 588), name='SIM_FAILED_AGAIN')
 SIM_TRIAL_GO = ClickButton((850, 624, 980, 641), name='SIM_TRIAL_GO')
 # A tap that does nothing on any page of a run, it goes on where a tap anywhere does

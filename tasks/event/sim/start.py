@@ -21,15 +21,16 @@ SIM_HUB_START = {
     60002: ClickButton((936, 516, 960, 540), name='SIM_HUB_START'),
 }
 SIM_HUB_MEMORY = ClickButton((1200, 640, 1236, 664), name='SIM_HUB_MEMORY')
-# 追忆 shows the name of an ending below its picture once it was reached, two rows of them
+# 追忆 shows the name of an ending below its picture once it was reached, two rows of them with these centers
 OCR_SIM_MEMORY = (Ocr((180, 335, 1110, 375), name='OCR_SIM_MEMORY'), Ocr((330, 612, 950, 660), name='OCR_SIM_MEMORY'))
+SIM_MEMORY_X = ((305, 638, 975), (470, 802))
 # The directions are five strips. The one that was tapped opens to the right, those before it move to the left
 SIM_DIRECTION_X = (532, 690, 848, 1005, 1165)
 SIM_DIRECTION_STEP = 157
 SIM_DIRECTION_LEFT = 116
 # 确定 of the first direction, those of the others follow in the same steps
 SIM_CONFIRM_X = 525
-SIM_CONFIRM_AREA = (190, 545, 1200, 650)
+SIM_CONFIRM_AREA = (190, 545, 1200, 680)
 # 初始助阵伙伴(2/5) and 队伍编成 of the first direction
 OCR_SIM_TEAM_COUNT = (300, 166, 462, 192)
 SIM_TEAM_OPEN = (506, 172, 550, 184)
@@ -44,11 +45,12 @@ class SimHelper:
     """A row of the list of supporters"""
     text: str
     chosen: bool
+    x: int
     y: int
 
     @property
     def button(self):
-        return ClickButton((1100, self.y - 6, 1170, self.y + 6), name='SIM_HELPER')
+        return ClickButton((self.x - 25, self.y - 6, self.x + 25, self.y + 6), name='SIM_HELPER')
 
     def worth(self, attr):
         """
@@ -56,10 +58,10 @@ class SimHelper:
             attr (dict | None): Names of the attribute the run needs
 
         Returns:
-            float: 修行效果提升5% counts by its percent. 1 point more at each training is worth about 3 % of it when it is
-                the attribute of the ending, less when it is another
+            float: 修行效果提升5% counts by its percent. 1 point more at each training is worth about 3 % of it when it
+                is the attribute of the ending, less when it is another
         """
-        m = re.search(r'(\d)\s*[%％]', self.text)
+        m = re.search(r'(\d+)\s*[%％]', self.text)
         out = int(m[1]) if m else 0
         if attr and any(attr[lang] in self.text for lang in ('cn', 'jp')):
             return out + 3
@@ -78,9 +80,10 @@ def parse_helpers(results):
     out, text = [], []
     for row in rows:
         word = re.sub(r'\W', '', row.ocr_text)
-        if row.center[0] > 1070 and len(word) <= 4 and any(w in word for w in ('选择', '選択')):
+        if len(word) <= 4 and any(w in word for w in ('选择', '選択')):
             if text:
-                out.append(SimHelper(''.join(text), word not in ('选择', '選択'), int(row.center[1])))
+                x, y = row.center
+                out.append(SimHelper(''.join(text), word not in ('选择', '選択'), int(x), int(y)))
             text = []
         elif re.search(r'\d\s*[%％]', word + row.ocr_text):
             text = [row.ocr_text]
@@ -107,22 +110,32 @@ class SimStart(SimReward):
         if count >= len(self.sim.ends):
             return set(self.sim.ends)
         self.sim_hub_open(SIM_HUB_MEMORY)
-        names = [(ident, end) for ident, end in self.sim.ends.items()]
         found = set()
         # The pictures come in after the page
         for _ in self.loop(timeout=10):
-            found = set()
-            for ocr in OCR_SIM_MEMORY:
-                for row in ocr.detect_and_ocr(self.device.image):
-                    ident = self.sim.match(row.ocr_text, dict(names))
-                    if ident is not None:
-                        found.add(ident)
+            found = self.sim_memories_shown()
             if len(found) >= count:
                 break
         else:
             logger.warning(f'Read {len(found)} of {count} endings')
         logger.attr('SimEndings', sorted(found))
         self.sim_hub_back()
+        return found
+
+    def sim_memories_shown(self):
+        """
+        Returns:
+            set[int]: Endings with their name on the page. Which one it is tells the place, a name of two characters
+                is easily misread
+        """
+        ends, found = sorted(self.sim.ends), set()
+        for row, (ocr, places) in enumerate(zip(OCR_SIM_MEMORY, SIM_MEMORY_X)):
+            for result in ocr.detect_and_ocr(self.device.image):
+                # The ornament below a name is read as latin letters
+                if len(re.sub(r'[\W\d_a-zA-Z]', '', result.ocr_text)) < 2:
+                    continue
+                index = min(range(len(places)), key=lambda i: abs(places[i] - result.center[0]))
+                found.add(ends[index + row * len(SIM_MEMORY_X[0])])
         return found
 
     def sim_direction_open(self):
@@ -133,7 +146,8 @@ class SimStart(SimReward):
         found = get_button(SIM_START_CONFIRM).match_multi(self.device.image, search=SIM_CONFIRM_AREA)
         if not found:
             return None
-        x1, y1, x2, y2 = found[0].area
+        # The left end of it is not unlike the right one
+        x1, y1, x2, y2 = max(b.area for b in found)
         index = round(((x1 + x2) / 2 - SIM_CONFIRM_X) / SIM_DIRECTION_STEP)
         # The ornament is at the right end of the button
         return index, ClickButton((x1 - 140, y1 + 4, x1 - 20, y2 - 4), name='SIM_START_CONFIRM')
@@ -230,30 +244,38 @@ class SimStart(SimReward):
         """
         attr = self.sim.attr_names[goal[0]] if goal else None
         seen = {}
+        # Views in a row without a new one: those to unlock or to meet first come last, without a button
+        same = 0
 
         def look():
-            for row in parse_helpers(OCR_SIM_TEAM.detect_and_ocr(self.device.image)):
-                seen.setdefault(row.text, row)
+            nonlocal same
+            rows = [row for row in parse_helpers(OCR_SIM_TEAM.detect_and_ocr(self.device.image)) if not row.chosen]
+            fresh = {row.text: row.worth(attr) for row in rows if row.text not in seen}
+            seen.update(fresh)
+            same = 0 if fresh or not seen else same + 1
+            return True if same >= 2 else None
 
         SIM_TEAM_LIST.insight(self, find=look)
-        best = sorted(seen.values(), key=lambda row: -row.worth(attr))
-        logger.attr('SimHelpers', [(row.worth(attr), row.text) for row in best])
-        places = max(self.sim.starts[str(end)]['extra'] for end in self.sim.ends)
-        wanted = {row.text for row in best[:places]}
+        worth = sorted(seen.values(), reverse=True)
+        places = max(start['extra'] for start in self.sim.starts.values())
+        logger.attr('SimHelpers', worth)
+        if not worth:
+            places = 0
+        enough = worth[:places][-1] if places else 0
 
         def pick():
             for row in parse_helpers(OCR_SIM_TEAM.detect_and_ocr(self.device.image)):
-                if row.text in wanted and not row.chosen:
+                if not row.chosen and row.worth(attr) >= enough:
                     return row
             return None
 
-        # From the end of the list back to its start. The game takes no more than there are places
-        for _ in range(places + 1):
+        # Back to the start of the list. The game takes no more than there are places
+        for _ in range(places):
             row = SIM_TEAM_LIST.insight(self, find=pick, forward=False)
             if row is None:
                 break
+            logger.info(f'Supporter: {row.text}')
             self.device.click(row.button)
-            wanted.discard(row.text)
             self.wait_until_stable(SIM_TEAM_LIST.button, timeout=Timer(1.5, count=3))
         for _ in self.loop(timeout=10):
             if not self.appear(SIM_TEAM_CLOSE):

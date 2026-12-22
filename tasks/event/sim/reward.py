@@ -1,6 +1,6 @@
 """
-What the endings and missions of a training sim pay: 灵子奖励 with a reward for one, two, three and all endings, 修行任务
-with its two tabs. Both open from the page of the sim. The third icon there, the event shop, is not touched.
+What the endings and missions of a training sim pay: 灵子奖励 with a reward for one, two, three and all endings,
+修行任务 with its two tabs. Both open from the page of the sim. The third icon there, the event shop, is not touched.
 """
 import re
 from dataclasses import dataclass
@@ -19,11 +19,12 @@ SIM_HUB_REWARD = ClickButton((52, 654, 72, 674), name='SIM_HUB_REWARD')
 SIM_HUB_QUEST = ClickButton((142, 654, 162, 674), name='SIM_HUB_QUEST')
 # The endings reached, 2/5 below 追忆
 OCR_SIM_ENDINGS = Ocr((1186, 652, 1250, 680), name='OCR_SIM_ENDINGS')
-SIM_QUEST_TABS = (ClickButton((560, 42, 630, 60), name='SIM_QUEST_TAB_1'),
-                  ClickButton((780, 42, 850, 60), name='SIM_QUEST_TAB_2'))
+SIM_QUEST_TABS = (ClickButton((500, 42, 540, 60), name='SIM_QUEST_TAB_1'),
+                  ClickButton((880, 42, 920, 60), name='SIM_QUEST_TAB_2'))
 # The state of the missions at their right end. What can be claimed is at the top, what was claimed at the bottom
 OCR_SIM_QUEST_STATE = Ocr((1130, 110, 1240, 660), name='OCR_SIM_QUEST_STATE')
 OCR_SIM_QUEST = Ocr((516, 110, 930, 660), name='OCR_SIM_QUEST')
+SIM_QUESTS = ClickButton((500, 110, 1240, 660), name='SIM_QUESTS')
 OCR_SIM_REWARD_STATE = Ocr((520, 490, 1012, 556), name='OCR_SIM_REWARD_STATE')
 SIM_REWARD_CLOSE = ClickButton((1084, 237, 1100, 253), name='SIM_REWARD_CLOSE')
 
@@ -32,6 +33,7 @@ SIM_REWARD_CLOSE = ClickButton((1084, 237, 1100, 253), name='SIM_REWARD_CLOSE')
 class SimQuest:
     """A mission that is not done yet"""
     text: str
+    have: int
     need: int
 
     @property
@@ -55,8 +57,15 @@ def parse_quests(texts, states):
             continue
         y = state.center[1]
         text = ''.join(r.ocr_text for r in sorted(texts, key=lambda r: r.center[1]) if -50 < r.center[1] - y < 40)
-        numbers = [int(v.replace(',', '')) for v in re.findall(r'\d[\d,]*', re.split(r'\d+/\d*$', text)[0])]
-        out.append(SimQuest(text, max(numbers, default=0)))
+        count = re.search(r'(\d+)/(\d+)$', text)
+        if not count:
+            continue
+        have, need = int(count[1]), int(count[2])
+        if need == 1:
+            # The endless trial only says 0/1
+            numbers = [int(v.replace(',', '')) for v in re.findall(r'\d[\d,]*', text[:count.start()])]
+            need = max(numbers, default=1)
+        out.append(SimQuest(text, have, need))
     return out
 
 
@@ -110,6 +119,9 @@ class SimReward(SimPage):
             else:
                 self.click_interval(close, interval=3)
 
+    def sim_tab_selected(self, tab):
+        return self.image_color_count(tab, color=(235, 233, 233), threshold=225, count=200)
+
     def sim_claim_rows(self, ocr):
         """
         Claim whatever a page has ready.
@@ -127,7 +139,7 @@ class SimReward(SimPage):
                 confirm.clear()
                 continue
             rows = ocr.detect_and_ocr(self.device.image)
-            ready = [r for r in rows if r.ocr_text in variants('领取')]
+            ready = [r for r in rows if r.ocr_text in variants('领取') or r.ocr_text.endswith('取る')]
             if ready:
                 confirm.clear()
                 x, y = ready[0].center
@@ -156,10 +168,16 @@ class SimReward(SimPage):
         self.sim_hub_open(SIM_HUB_QUEST)
         left = []
         for tab in SIM_QUEST_TABS:
-            self.device.click(tab)
-            self.wait_until_stable(ClickButton((500, 110, 1240, 660), name='SIM_QUESTS'), timeout=Timer(3, count=5))
-            states = self.sim_claim_rows(OCR_SIM_QUEST_STATE)
+            for _ in self.loop(timeout=10):
+                if self.sim_tab_selected(tab):
+                    break
+                self.click_interval(tab, interval=2)
+            self.wait_until_stable(SIM_QUESTS, timeout=Timer(3, count=5))
+            self.sim_claim_rows(OCR_SIM_QUEST_STATE)
+            # The rows move up when one is claimed
+            self.wait_until_stable(SIM_QUESTS, timeout=Timer(3, count=5))
+            states = OCR_SIM_QUEST_STATE.detect_and_ocr(self.device.image)
             left += parse_quests(OCR_SIM_QUEST.detect_and_ocr(self.device.image), states)
         self.sim_hub_back()
-        logger.attr('SimQuests', [(q.need, q.text) for q in left])
+        logger.attr('SimQuests', [f'{q.have}/{q.need} {q.text}' for q in left])
         return left

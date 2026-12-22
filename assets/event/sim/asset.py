@@ -108,18 +108,16 @@ SIM_HUB_CHECK = Asset(
         ),
     )
 )
-# X below the start of a run on the event page: a run is in progress. It gives the run up, never touched
+# X below the arrow of the page of a sim, drops the run in progress
 SIM_HUB_RUNNING = Asset(
     path=_path_, name='SIM_HUB_RUNNING',
+    search=(920, 545, 977, 634),
     match=Template.match_template_luma,
+    similarity=0.65,
     template=lambda: (
         Template(
-            area=(929, 555, 966, 592), color=(237, 229, 230)
-            # source='~jp_sim_hub.webp'
-        ),
-        Template(
-            frame=2, area=(930, 587, 967, 624), color=(230, 219, 221)
-            # source='~jp_sim_hub.webp'
+            area=(930, 587, 967, 624), color=(230, 219, 221)
+            # source='~jp_sim_hubrun.webp'
         ),
     )
 )
@@ -231,6 +229,10 @@ SIM_TEAM_CLOSE = Asset(
         Template(
             area=(1199, 51, 1229, 82), color=(190, 190, 187)
             # source='~jp_sim_team.webp'
+        ),
+        Template(
+            frame=2, area=(1180, 66, 1212, 98), color=(149, 150, 149)
+            # source='~jp_sim_team2.webp'
         ),
     )
 )
