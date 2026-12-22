@@ -67,8 +67,9 @@ SPRITE_SCALES = (0.7,)
 SPRITE_SIMILARITY = 0.7
 SPRITE_MARGIN = 0.03
 SPRITE_FOLDER = 'assets/home/ranch/kibo'
-# Boxes of 奇波小屋 (game PET_BOX_NUM)
+# Boxes of 奇波小屋: 20 in 1.0, 80 are announced for 1.1. After the last one the first comes back
 BOXES = 20
+BOXES_MAX = 99
 # Rows of a box in view at its top; its last rows come into view dragged to the end, bottom aligned
 TOP_ROWS = 5
 BOTTOM_ROWS = 3
@@ -540,6 +541,8 @@ class RanchRecord:
 class HomeRanch(HomeUI):
     # Good -> amount wanted, of this run
     ranch_wanted = {}
+    # Boxes counted by ranch_scan()
+    ranch_boxes = BOXES
 
     def ranch_codex(self):
         """
@@ -670,7 +673,8 @@ class HomeRanch(HomeUI):
             out: page_home_ranch_manage, the box it started at
         """
         ranch, free = [], []
-        for box in range(BOXES):
+        first = self.ranch_box()
+        for box in range(BOXES_MAX):
             for view in ('top', 'bottom'):
                 if view == 'bottom':
                     # to the end of the box, its last rows bottom aligned
@@ -681,6 +685,10 @@ class HomeRanch(HomeUI):
                 free += [RanchKibo(s, box, tile, view) for tile, s in idle]
             logger.attr('RanchBox', f'{box + 1}: {len(ranch)} on the ranch, {len(free)} free useful')
             self.ranch_box_next()
+            self.ranch_boxes = box + 1
+            # a name that is not read ends it at the number of 1.0
+            if self.ranch_boxes >= BOXES and self.ranch_box() in (first, ''):
+                break
         return ranch, free
 
     def ranch_goto(self, kibo, box):
@@ -696,7 +704,7 @@ class HomeRanch(HomeUI):
         """
         while box != kibo.box:
             self.ranch_box_next()
-            box = (box + 1) % BOXES
+            box = (box + 1) % self.ranch_boxes
         if kibo.view == 'bottom':
             while RANCH_GRID_DRAG.drag(self):
                 pass
