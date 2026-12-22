@@ -718,6 +718,7 @@ class SimRun(SimShop, EventPage):
                     self.sim_plan, self.sim_read, self.sim_views = None, False, {}
                 if page == 'text':
                     self.sim_text_timer.reset()
+                    self.sim_options_seen = False
                 if page == 'trial':
                     self.sim_trial_timer.reset()
                 if page == 'guild':
