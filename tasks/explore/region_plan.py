@@ -22,7 +22,7 @@ from __future__ import annotations
 import time
 from contextlib import nullcontext
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from alasio.base.timer import getnow
 from alasio.logger import logger
@@ -667,31 +667,6 @@ def group_targets_by_decisions(
         buckets[selected[0].region_id].extend(unassigned)
 
     return [(d, buckets[d.region_id]) for d in selected if buckets.get(d.region_id)]
-
-
-def sort_legs_by_region_plan(
-    legs: Iterable,
-    decisions: Sequence[RegionDecision],
-    leg_score_fn: Callable[[object], float],
-) -> list:
-    """
-    Order `RouteLeg`s so sub-regions execute in `decisions` priority order (`#1 -> #2 -> ...`),
-    breaking ties within the same sub-region by `leg_score_fn(leg)` descending.
-    """
-    rank_map = {
-        d.region_id: idx
-        for idx, d in enumerate(d for d in decisions if d.status == 'selected')
-    }
-    if not rank_map:
-        return sorted(legs, key=leg_score_fn, reverse=True)
-
-    def _leg_key(leg):
-        rids = [int(getattr(t, 'region', 0) or 0) for t in getattr(leg, 'targets', ()) or ()]
-        ranks = [rank_map[r] for r in rids if r in rank_map]
-        best_rank = min(ranks) if ranks else len(rank_map)
-        return (best_rank, -float(leg_score_fn(leg)))
-
-    return sorted(legs, key=_leg_key)
 
 
 def active_focus_text(plane: int, decisions: Sequence[RegionDecision]) -> str:

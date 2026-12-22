@@ -9,8 +9,13 @@ Grow:
     # Then the kibo on TeamSet's leveling queue (the guide's pick waiting below the level of the kibo it is to
     # replace), raised from 奇波小屋 to that level with the same fruit rules
     QueueKibo: true
-    # 一键装备 on the team, then each piece of gear raised with its materials and 尤尼
+    # Each piece of gear of the team raised with its materials and 尤尼, after GearEquip
     TeamGear: false
+    # 一键装备 before that. empty: only a member with an empty slot; one_key: every member each run; keep: never.
+    # 一键装备 looks at the numbers of each piece alone, it breaks sets and picks weapons of a foreign element
+    GearEquip:
+      value: empty
+      option: [ empty, one_key, keep ]
     # The 灵子 of the team levelled with 星脉结晶, the cheapest next level first
     TeamSoul: false
     # 一键赐予 of 星赐 on the team (runes: skill levels and stats, for element particles and 尤尼)

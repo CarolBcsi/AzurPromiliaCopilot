@@ -107,10 +107,14 @@ class TestAbyssJP:
     def test_stage_in_progress_is_resumed(self, main: Abyss, monkeypatch):
         set_game_lang('jp')
         try:
-            monkeypatch.setattr(Abyss, 'abyss_lost_today', lambda self: False)
+            monkeypatch.setattr(Abyss, 'abyss_tries_left', lambda self: 3)
+            main.config.Abyss.Misses = ''
             assert main.handle_abyss_resume() is True
             assert [str(getattr(b, 'name', b)) for b in main.device.clicks] == ['ABYSS_SAVE_EXIT']
             assert main.abyss_resumed is True
+            # 悠久の円環Ⅰ·第2室
+            stage, room = main._abyss_saved
+            assert (stage.id, room) == (20001, 1)
         finally:
             set_game_lang('cn')
 
@@ -118,7 +122,7 @@ class TestAbyssJP:
     def test_stage_in_progress_after_a_loss_is_closed(self, main: Abyss, monkeypatch):
         set_game_lang('jp')
         try:
-            monkeypatch.setattr(Abyss, 'abyss_lost_today', lambda self: True)
+            monkeypatch.setattr(Abyss, 'abyss_tries_left', lambda self: 0)
             with pytest.raises(AbyssOverToday):
                 main.handle_abyss_resume()
             assert [str(getattr(b, 'name', b)) for b in main.device.clicks] == ['ABYSS_DIALOG_CLOSE']

@@ -1,4 +1,5 @@
 import re
+import unicodedata
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
@@ -33,11 +34,9 @@ def normalize_tier(text):
     """
     The tier numerals come back as 'II', 'Ⅱ', 'Ⅲ', '1' ...
     """
-    text = text.replace(' ', '').replace('Ⅰ', 'I').replace('Ⅱ', 'II').replace('Ⅲ', 'III')
-    text = text.replace('1', 'I').replace('l', 'I').replace('|', 'I')
-    if text in ('I', 'II', 'III', 'IV', 'V'):
-        return text
-    return ''
+    text = unicodedata.normalize('NFKC', text).replace(' ', '').upper()
+    text = text.replace('1', 'I').replace('L', 'I').replace('|', 'I')
+    return text if text in ROMAN[1:] else ''
 
 
 def normalize_name(text):

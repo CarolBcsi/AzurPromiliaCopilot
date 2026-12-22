@@ -8,12 +8,16 @@ import typing_extensions as e
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m module.config.gen ```
 
+LITERAL_Grow_GearEquip = t.Literal['empty', 'one_key', 'keep']
+
+
 class Grow(a.GroupBase):
     DailyQuest: bool = True
     TeamLevel: bool = True
     TeamKibo: bool = True
     QueueKibo: bool = True
     TeamGear: bool = False
+    GearEquip: LITERAL_Grow_GearEquip = 'empty'
     TeamSoul: bool = False
     TeamStar: bool = False
     TargetLevel: e.Annotated[int, m.Meta(ge=0, le=100)] = 0

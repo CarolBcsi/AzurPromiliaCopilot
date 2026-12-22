@@ -37,6 +37,14 @@
         "dt": "checkbox",
         "value": false
       },
+      "GearEquip": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "GearEquip",
+        "dt": "select",
+        "value": "empty",
+        "option": ["empty", "one_key", "keep"]
+      },
       "TeamSoul": {
         "task": "Grow",
         "group": "Grow",

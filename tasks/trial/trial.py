@@ -84,7 +84,6 @@ def trial_goal(quest):
 
 class TrialFight(ObjectiveFight, Combat):
     # No chest, no auto battle, nothing to claim
-    combat_leave_at_chest = False
     combat_auto_exists = False
     combat_manual_reason = '群星的试炼: fought by hand, step by step'
     combat_stall = TRIAL_STALL
@@ -148,7 +147,7 @@ class WorldTrial(TrialFight, World, MapLevel, WorldInteract, GrowCharacter):
         if not self.is_combat_executing() and not self.appear(DEFEAT_CHECK):
             return False
         logger.hr('Trial leftover', level=1)
-        if self.combat_execute():
+        if self.combat_execute() is True:
             self.trial_leave()
         else:
             self.combat_defeat_exit()
@@ -248,7 +247,7 @@ class WorldTrial(TrialFight, World, MapLevel, WorldInteract, GrowCharacter):
             return 'failed'
         if not self.trial_enter():
             return 'failed'
-        win = self.combat_execute()
+        win = self.combat_execute() is True
         if win:
             self.trial_leave()
             logger.info(f'{quest.cn} won')

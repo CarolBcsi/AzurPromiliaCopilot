@@ -5,6 +5,7 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import (
     ADVENTURE_MAP_CHECK,
+    APPEARANCE_CHECK,
     GET_REWARD,
     GUIDE_CARD_CHECK,
     GUIDE_CARD_CLOSE,
@@ -40,6 +41,8 @@ OCR_STORY_SUMMARY = Ocr((560, 440, 1280, 690), name='OCR_STORY_SUMMARY')
 # The right arrow of a guide card, dimmed on its last page
 GUIDE_CARD_NEXT = ClickButton((1105, 295, 1155, 340), name='GUIDE_CARD_NEXT')
 STORY_SUMMARY_SKIP = '跳过剧情'
+# 返回 of the page that shows a new 外观, left of 前往更换
+APPEARANCE_BACK = ClickButton((800, 638, 994, 668), name='APPEARANCE_BACK')
 # Full-screen overlays with "点击空白处继续" / "点击空白处关闭" at bottom-center (e.g. 普罗米利亚奇波乘骑天赋)
 OCR_CLICK_BLANK = Ocr((540, 650, 740, 712), name='OCR_CLICK_BLANK')
 CLICK_BLANK_CONTINUE = ClickButton((560, 660, 720, 700), name='CLICK_BLANK_CONTINUE')
@@ -112,6 +115,19 @@ class PopupHandler(ModuleBase):
             bool: If clicked
         """
         if self.appear_then_click(GET_REWARD, interval=interval):
+            return True
+        return self.handle_appearance(interval=interval)
+
+    def handle_appearance(self, interval=2):
+        """
+        The full page of a new 外观 (skin, weapon, headwear) a reward gave, with 返回 and 前往更换 (12-14, 12-15 and
+        12-16 04:0x: Freebies waited on it after 新露的赠礼 until GameStuckError). 返回, what she wears stays.
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear(APPEARANCE_CHECK) and self.click_interval(APPEARANCE_BACK, interval=interval):
+            logger.info('New appearance on show, back')
             return True
         return False
 

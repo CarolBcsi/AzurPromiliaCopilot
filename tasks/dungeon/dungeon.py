@@ -229,8 +229,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
             tuple[DifficultyBar, int]: The difficulty bar, and the slot of the configured difficulty on it,
                 0 is the first slot, capped to the unlocked ones
         """
-        bar = self.dungeon_difficulty_bar(dungeon)
-        unlocked = self.difficulty_unlocked(bar)
+        bar, unlocked = self.difficulty_wait(lambda: self.dungeon_difficulty_bar(dungeon))
         if difficulty == 'highest':
             index = unlocked - 1
         else:

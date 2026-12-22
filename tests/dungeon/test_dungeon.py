@@ -1,7 +1,37 @@
+import os
+
+import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
+from module.config.config import Config
 from tasks.dungeon.dungeon import DUNGEON_TAB, Dungeon
 from tasks.dungeon.keywords import DailyDungeon
+from tests.sim import SimDevice
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+class Clicked(Exception):
+    """The first click on a page that stands still"""
+
+
+class StillDevice(SimDevice):
+    """One frame, however often it is looked at; a click ends the test"""
+
+    def __init__(self, clock, file):
+        self.frame = image_load(os.path.join(ROOT, 'collection', file))
+        super().__init__(clock)
+
+    def render(self):
+        return self.frame
+
+    def on_click(self, button):
+        raise Clicked(str(button))
+
+
+def still(clock, file):
+    return Dungeon(Config('template'), device=StillDevice(clock, file))
 
 
 class TestDungeon:
@@ -46,10 +76,8 @@ class TestFallback:
         # Option off: never lower, the task waits for tomorrow after a loss instead
         assert difficulty_lower(5, False, 2) == 0
 
-    @image('dungeon/catalog.webp')
-    def test_lower_difficulty(self, main: Dungeon):
-        import pytest
-        from alasio.testing.screenshot_device import ScreenshotNotProvided
+    def test_lower_difficulty(self, clock):
+        main = still(clock, 'dungeon/catalog.webp')
         dungeon = DailyDungeon.find('DailyDungeon_101')
         # II is the highest unlocked and selected
         assert main.dungeon_difficulty_set(dungeon, 'highest') == 2
@@ -59,14 +87,13 @@ class TestFallback:
         # Below I there is nothing left
         assert main.dungeon_difficulty_set(dungeon, 'highest', lower=2) is None
         assert main.dungeon_difficulty_set(dungeon, 'I', lower=1) is None
-        # One lower than II is I: click it, the next screenshot confirms
-        with pytest.raises(ScreenshotNotProvided):
+        # One lower than II is I
+        with pytest.raises(Clicked, match='DungeonDifficulty_I$'):
             main.dungeon_difficulty_set(dungeon, 'highest', lower=1)
-        assert str(main.device.clicks[-1]) == 'DungeonDifficulty_I'
 
-    @image('dungeon/catalog_weapon.webp')
-    def test_lower_difficulty_one_unlocked(self, main: Dungeon):
+    def test_lower_difficulty_one_unlocked(self, clock):
         # Only I unlocked: no lower difficulty
+        main = still(clock, 'dungeon/catalog_weapon.webp')
         dungeon = DailyDungeon.find('DailyDungeon_301')
         assert main.dungeon_difficulty_set(dungeon, 'highest') == 1
         assert main.dungeon_difficulty_set(dungeon, 'highest', lower=1) is None
@@ -79,29 +106,22 @@ class TestSelect:
         assert main.dungeon_fallback_stage(DailyDungeon.find('DailyDungeon_101')).cn == '结晶萃取'
         assert main.dungeon_fallback_stage(DailyDungeon.find('DailyDungeon_103')).cn == '银光闪闪'
 
-    @image('dungeon/catalog.webp')
-    def test_select(self, main: Dungeon):
-        import pytest
-        from alasio.testing.screenshot_device import ScreenshotNotProvided
+    def test_select(self, clock):
+        main = still(clock, 'dungeon/catalog.webp')
         dungeon = DailyDungeon.find('DailyDungeon_101')
         # No loss: the highest unlocked, II, already selected
-        stage, difficulty = main.dungeon_select(dungeon, losses=0)
-        assert stage == dungeon and difficulty == 2
+        assert main.dungeon_select(dungeon, losses=0) == (dungeon, 2)
         assert main.dungeon_select(dungeon, losses=1) == (dungeon, 2)
         # Two losses: I
-        with pytest.raises(ScreenshotNotProvided):
+        with pytest.raises(Clicked, match='DungeonDifficulty_I$'):
             main.dungeon_select(dungeon, losses=2)
-        assert str(main.device.clicks[-1]) == 'DungeonDifficulty_I'
 
-    @image('dungeon/catalog.webp')
-    def test_select_fallback_stage(self, main: Dungeon):
-        import pytest
-        from alasio.testing.screenshot_device import ScreenshotNotProvided
+    def test_select_fallback_stage(self, clock):
+        main = still(clock, 'dungeon/catalog.webp')
         dungeon = DailyDungeon.find('DailyDungeon_101')
         # Four losses: II and I lost twice each, the next stage of the tab is selected
-        with pytest.raises(ScreenshotNotProvided):
+        with pytest.raises(Clicked, match='OCR_结晶萃取$'):
             main.dungeon_select(dungeon, losses=4)
-        assert str(main.device.clicks[-1]) == 'OCR_结晶萃取'
 
     @image('dungeon/catalog.webp')
     def test_dungeon_run_chains_grow_when_runs_completed(self, main: Dungeon):

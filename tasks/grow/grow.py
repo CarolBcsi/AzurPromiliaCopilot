@@ -355,14 +355,14 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
 
     def grow_team_gear(self):
         """
-        一键装备 on every team member (free), then every piece raised as far as its materials and 尤尼 go,
-        the lowest member first, a round of one level per piece at a time so no member takes everything.
+        一键装备 where the setting GearEquip allows it (free), then every piece raised as far as its materials and
+        尤尼 go, the lowest member first, a round of one level per piece at a time so no member takes everything.
         """
         logger.hr('Team gear', level=2)
         self.character_enter()
         rows = self.roster_team_rows()
         for row in rows:
-            self.gear_one_key(row)
+            self.gear_equip(row)
         reserve = self.config.Grow.UniReserve
         for row in rows:
             for slot in range(len(GEAR_SLOTS)):

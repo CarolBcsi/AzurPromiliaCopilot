@@ -249,15 +249,18 @@ class ShopClerk(ShopUI):
         eggs = {int(k): float(v) for k, v in (data.get('egg_priority') or {}).items() if float(v) > 0}
         return wants or None, eggs or None
 
-    def shop_trade(self, grid, dialog, candidates, balance, sections=None, **plan_kwargs):
+    def shop_trade(self, grid, dialog, candidates, balance, sections=None, buyable=None, **plan_kwargs):
         """
         Read the grid, plan, buy, check (ALAS GeneralShop.run).
 
         Args:
             grid (ShopGrid):
             dialog (ShopDialog):
-            candidates (list[ShopGoods]): Goods of the shop(s) of the page
+            candidates (list[ShopGoods]): Every goods of the shop(s) of the page: a card is told from its namesakes by
+                price and period, so a narrowed list puts a card on the wrong goods (live 12-21: 清莹的星脉结晶*10 for
+                300 taken for the weekly one for 1000)
             balance (int): The currency owned
+            buyable (list[ShopGoods] | None): The goods the plan may buy, None for every candidate
             sections (tuple[int, ...] | list[int] | None): Ordered shop sections for early-stop scanning
             **plan_kwargs: plan_purchase()
 
@@ -273,7 +276,9 @@ class ShopClerk(ShopUI):
             plan_kwargs.setdefault('kibo_wants', wants)
             plan_kwargs.setdefault('egg_priority', eggs)
         filter_text = plan_kwargs.get('filter_text', FILTER_DEFAULT)
-        wanted = filter_wanted(candidates, filter_text, kibo_wants=plan_kwargs.get('kibo_wants'))
+        if buyable is None:
+            buyable = candidates
+        wanted = filter_wanted(buyable, filter_text, kibo_wants=plan_kwargs.get('kibo_wants'))
         reserve = plan_kwargs.get('reserve', 0)
         budget = plan_kwargs.get('budget', None)
         spendable = max(balance - reserve, 0)
@@ -289,7 +294,7 @@ class ShopClerk(ShopUI):
             return []
         cards = self.shop_scan(grid, candidates, wanted=affordable, sections=sections)
         cur_view = getattr(self, '_shop_scan_view', 0)
-        first = unseen_first(cards, affordable, balance, **plan_kwargs)
+        first = unseen_first(cards, affordable, balance, buyable=buyable, **plan_kwargs)
         if first is not None:
             # a scan that missed a part of the grid plans the wrong goods (live: 危机讨伐 read from its end)
             logger.warning(f'{first.cn}({first.id}) would come first and was not seen, scan again')
@@ -298,10 +303,10 @@ class ShopClerk(ShopUI):
             for goods, card in again.items():
                 if goods not in cards or (cards[goods].left < 0 <= card.left):
                     cards[goods] = card
-            first = unseen_first(cards, affordable, balance, **plan_kwargs)
+            first = unseen_first(cards, affordable, balance, buyable=buyable, **plan_kwargs)
             if first is not None:
                 logger.info(f'{first.cn}({first.id}) is not on the page')
-        plan = plan_purchase(shop_offers(cards), balance, **plan_kwargs)
+        plan = plan_purchase(shop_offers(cards, buyable), balance, **plan_kwargs)
         logger.attr('ShopPlan', plan_text(plan))
         bought = []
         # the grid is where the scan stopped, buy from the end back
@@ -328,7 +333,7 @@ class ShopClerk(ShopUI):
         return [(g, n) for g, n in bought if n > 0]
 
 
-def unseen_first(cards, wanted, balance, **plan_kwargs):
+def unseen_first(cards, wanted, balance, buyable=None, **plan_kwargs):
     """
     What a full view of the grid would buy first, if the scan did not see it. Every goods with a periodic limit
     that the filter may buy and that was not seen counts as on sale with its whole limit, unless it needs a 星识等级
@@ -340,6 +345,7 @@ def unseen_first(cards, wanted, balance, **plan_kwargs):
         cards (dict[ShopGoods, ShopCard]): shop_scan()
         wanted (list[ShopGoods]):
         balance (int):
+        buyable (list[ShopGoods] | None): shop_trade()
         **plan_kwargs: plan_purchase()
 
     Returns:
@@ -351,7 +357,7 @@ def unseen_first(cards, wanted, balance, **plan_kwargs):
               and g.period in ('daily', 'weekly', 'monthly') and (lacking is None or g.player_level < lacking)]
     if not unseen:
         return None
-    ideal = plan_purchase(shop_offers(cards) + unseen, balance, **plan_kwargs)
+    ideal = plan_purchase(shop_offers(cards, buyable) + unseen, balance, **plan_kwargs)
     if ideal and ideal[0][0] not in cards:
         return ideal[0][0]
     return None

@@ -493,6 +493,13 @@ class Member:
     def name(self):
         return self.profile.name
 
+    # The damage dealer of a team that has none by its kits, see _control_learn()
+    dealer: bool = False
+
+    @property
+    def is_support(self):
+        return self.profile.is_support and not self.dealer
+
     def charges(self, now):
         """
         Returns:
@@ -730,7 +737,7 @@ class CombatController:
         slot = self._control_slot
         sides = list(self._control_sides)
         side_hp = dict(zip(sides, self.team_side_hp()))
-        dealers = [s for s, m in sorted(self._control_members.items()) if not m.profile.is_support]
+        dealers = [s for s, m in sorted(self._control_members.items()) if not m.is_support]
         able = [s for s in dealers if s == slot or (s in sides and self._control_can_come(s, side_hp, now))]
         return self.control_main(able) if able else None
 
@@ -752,7 +759,7 @@ class CombatController:
             if self._control_members:
                 for s in available:
                     member = self._control_members.get(s)
-                    if member is not None and member.profile.is_support:
+                    if member is not None and member.is_support:
                         return s
             return max(available, key=lambda s: -1. if side_hp.get(s) is None else side_hp[s])
         # 'next': pick the next available side slot
@@ -786,7 +793,7 @@ class CombatController:
             self.control_tap(FIGHT_KIBO)
             self._control_sent('kibo', now)
             return 'kibo'
-        if kind == 'skill' and (not hp_locked or (member is not None and member.profile.is_support)):
+        if kind == 'skill' and (not hp_locked or (member is not None and member.is_support)):
             self.control_release()
             if member is not None:
                 self.control_skill_tap(member, reading, now)
@@ -1266,7 +1273,10 @@ class CombatController:
                 self._control_members[slot].entered = self._control_arrived
         if not self._control_resolved and len(self._control_members) >= self._control_size:
             self._control_resolved = True
-            team = ', '.join(f'{slot} {m.name}{" (support)" if m.profile.is_support else ""}'
+            if all(m.profile.is_support for m in self._control_members.values()):
+                # Nobody would keep the field: the one with the strongest normal chain does
+                max(self._control_members.values(), key=lambda m: (m.profile.chain, -m.slot)).dealer = True
+            team = ', '.join(f'{slot} {m.name}{" (support)" if m.is_support else ""}'
                              for slot, m in sorted(self._control_members.items()))
             logger.info(f'Team: {team}')
 
@@ -1477,7 +1487,7 @@ class CombatController:
             if sh is None or sh < hp + 0.10:
                 continue
             m = self._control_members.get(s)
-            if m is not None and m.profile.is_support:
+            if m is not None and m.is_support:
                 if hp < 0.12 and sh >= 0.22:
                     support_cands.append(s)
             elif sh >= dealer_floor:
@@ -1526,8 +1536,8 @@ class CombatController:
         if member is None:
             return None
         members = self._control_members
-        supports = [s for s, m in sorted(members.items()) if m.profile.is_support]
-        dealers = [s for s, m in sorted(members.items()) if not m.profile.is_support]
+        supports = [s for s, m in sorted(members.items()) if m.is_support]
+        dealers = [s for s, m in sorted(members.items()) if not m.is_support]
         able = [s for s in dealers if s == slot or (s in sides and self._control_can_come(s, side_hp, now))]
         reclaim_able = [
             s
@@ -1535,7 +1545,7 @@ class CombatController:
             if s == slot or (s in sides and self._control_can_come(s, side_hp, now, min_hp=0.20))
         ]
         main = self.control_main(reclaim_able) if reclaim_able else slot
-        if member.profile.is_support:
+        if member.is_support:
             cast = member.cast_here
             if (cast is not None and now - cast >= SUPPORT_STAY) or here >= SUPPORT_MAX:
                 if main != slot:
@@ -1557,7 +1567,7 @@ class CombatController:
             return None
         for s in supports:
             support = members[s]
-            buff = max(support.profile.skill_team_buff, support.profile.swap_team_buff)
+            buff = support.profile.team_buff
             if s in sides and now - support.left >= buff and support.ready_in(now) <= 0 \
                     and self._control_can_come(s, side_hp, now):
                 return s
@@ -1752,7 +1762,7 @@ class CombatController:
             # The HUD shown: no HP bar is an animation over it, its skill button too
             reading = self.control_skill_reading(member) if hp is not None else None
             member.reading = reading
-            allow_skill = not throttle and (not hp_locked or member.profile.is_support)
+            allow_skill = not throttle and (not hp_locked or member.is_support)
             skill = self.control_skill_due(member, reading, now) if allow_skill else False
         else:
             skill = (not throttle and not hp_locked and self._field_skill.reached()
