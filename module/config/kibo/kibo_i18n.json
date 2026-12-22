@@ -793,11 +793,11 @@
     "AutoLockPrecious": {
       "zh-CN": {
         "name": "自动加锁有价值的奇波",
-        "help": "给值得留的奇波点上锁，游戏的一键放生会跳过它们：异色、闪光、星彩、珍迹、金色或彩色皇冠、金色因子、三项以上 SSS；推荐属性有 SS，或两项 S 加好因子的；能给你正在用的同种奇波当潜能训练陪练的。APC 从不解锁，要拿去陪练请自己解锁。"
+        "help": "给值得留的奇波点上锁，游戏的一键放生会跳过它们：异色、闪光、星彩、珍迹、金色或彩色皇冠、金色因子、三项以上 SSS；推荐属性有 SS，或两项 S 加好因子的；能给你正在用的同种奇波当潜能训练陪练、评级到 A 的。APC 从不解锁，要拿去陪练请自己解锁。"
       },
       "en-US": {
         "name": "Lock Kibo Worth Keeping",
-        "help": "Locks kibo worth keeping, so the quick release of the game passes them: shiny, starlight, rare, gold or rainbow crown, gold factor, three or more SSS; an SS in a stat recommended for the species, or two S with a good factor; training partners with a better grade than the kibo of that species you use. APC never unlocks one; unlock a partner yourself to train with it."
+        "help": "Locks kibo worth keeping, so the quick release of the game passes them: shiny, starlight, rare, gold or rainbow crown, gold factor, three or more SSS; an SS in a stat recommended for the species, or two S with a good factor; training partners with a grade of A or better that beats the kibo of that species you use. APC never unlocks one; unlock a partner yourself to train with it."
       }
     },
     "ReleaseMode": {
