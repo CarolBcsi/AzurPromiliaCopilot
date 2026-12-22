@@ -287,6 +287,17 @@ class TestNotes:
         assert plan.food_have == 1800
         assert set(plan.unread) == set()
 
+    def test_fault_does_not_stop_the_chore(self, tmp_path, monkeypatch):
+        from tasks.home.loop import notes
+
+        def broken(*args, **kwargs):
+            raise KeyError('x')
+
+        main = task('dry_run', tmp_path, monkeypatch)
+        monkeypatch.setattr(notes, 'loop_day', broken)
+        _, plan = self.visit(main)
+        assert plan is None and main.loop_state is None
+
     def test_capacity_misread(self, tmp_path, monkeypatch):
         main = task('dry_run', tmp_path, monkeypatch)
         main.satiety = (2912, 3070)

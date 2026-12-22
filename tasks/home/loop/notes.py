@@ -86,9 +86,24 @@ class HomeLoopNotes:
         Returns:
             LoopPlan | None: None with the mode off
         """
-        state = self.loop_state
-        if state is None:
+        if self.loop_state is None:
             return None
+        try:
+            return self.loop_plan_visit(task)
+        except Exception as e:
+            # the chores are done, a fault of the dry run must not stop the scheduler
+            logger.exception(e)
+            logger.error('Bug: the plan of the home loop failed')
+            return None
+        finally:
+            self.loop_state = None
+
+    def loop_plan_visit(self, task):
+        """
+        Returns:
+            LoopPlan: Of this visit, noted and logged
+        """
+        state = self.loop_state
         now = int(time.time())
         seconds = time.monotonic() - self.loop_began
         state.note_cost(f'task:{task}', seconds)
@@ -110,7 +125,6 @@ class HomeLoopNotes:
         state.save()
         self.loop_log(plan, task, seconds)
         day.log()
-        self.loop_state = None
         return plan
 
     def loop_group_on(self, task, group):
