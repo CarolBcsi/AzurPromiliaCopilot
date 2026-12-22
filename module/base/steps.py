@@ -149,7 +149,8 @@ STEPS = {
     'Sim growth': ('养成活动：局外提升', 'Training sim: upgrades between runs'),
     'Sim shop': ('养成活动：局内商店', 'Training sim: shop of the run'),
     'Sim claim': ('养成活动：领取任务奖励', 'Training sim: claim the quests'),
-    'Sim endless trial, {} for {}': ('养成活动：试炼，结局 {} 分，目标 {}', 'Training sim: trial with the ending of {}, for {}'),
+    'Sim endless trial, {} for {}': (
+        '养成活动：试炼，结局 {} 分，目标 {}', 'Training sim: trial with the ending of {}, for {}'),
     'Shop 闪亮奇珍': ('商店：闪亮奇珍', 'Shop: 闪亮奇珍'),
     'Shop scan {}': ('商店：查看货架', 'Shop: read the shelf'),
     'Buy {}({}) x{}': ('购买 {}（{}）×{}', 'Buy {} ({}) x{}'),

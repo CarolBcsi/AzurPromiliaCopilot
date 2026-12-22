@@ -133,7 +133,8 @@ class TestRun:
 
     @pytest.mark.parametrize('leaving, text, button', [
         (True, '本日的行动力尚未用尽，退出后将无法继续游历，是否继续？', POPUP_CONFIRM),
-        (True, '本日の行動力がまだ残っています。退出すると遊歴を続けられなくなりますが、よろしいですか？', POPUP_CONFIRM),
+        (True, '本日の行動力がまだ残っています。退出すると遊歴を続けられなくなりますが、よろしいですか？',
+         POPUP_CONFIRM),
         (False, '本日的行动力尚未用尽，退出后将无法继续游历，是否继续？', POPUP_CANCEL),
         (True, '是否消耗秘虹晶增加一次行动？', POPUP_CANCEL),
         (True, '是否消耗秘虹晶恢复行动力？', POPUP_CANCEL),

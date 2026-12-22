@@ -13,6 +13,7 @@ from module.exception import GameNotRunningError, GameStuckError, GuideWaitsErro
 from tasks.base.page import Page, page_event_sim
 from tasks.event.sim import endless, run
 from tasks.event.sim.data import SimData
+from tasks.event.sim.fight import SimFight
 from tasks.event.sim.page import SIM_FAILED_BACK
 from tasks.event.sim.sim import SIM_EVENT_GO, EventSim
 from tests.event.test_sim_page import load_image
@@ -97,7 +98,8 @@ class TestGuide:
         ('点击观测', None), ('点击全部购买', None), ('确认按钮', None), ('点击开始委托', None), ('点击兑换', None),
         ('集中値が低いと', None),
         # Only the sentence round it is that of a step
-        *[(f'{word}を押してください', None) for word in ('購入', '交換', '召喚', '逃がす', '解放', '強化', '作成', '放棄')],
+        *[(f'{word}を押してください', None)
+          for word in ('購入', '交換', '召喚', '逃がす', '解放', '強化', '作成', '放棄')],
         *[(f'{word}ボタンを押してください', None) for word in ('購入', '抽選', '放棄')],
         *[(f'点击确认{word}', None) for word in ('购买', '兑换', '消耗')], ('点击返回商店', None),
     ])
@@ -110,7 +112,7 @@ class TestGuide:
 
     @image('event/sim/jp_sim_run_60002.webp')
     def test_every_step_of_the_data(self, main: EventSim, monkeypatch):
-        clicks = watch(main, monkeypatch)
+        watch(main, monkeypatch)
         for ident in SimData.all_ids():
             main.sim_load(ident)
             assert len(main.sim.guides) > 50
@@ -233,7 +235,7 @@ class TestInterrupted:
 
     @image('event/sim/jp_sim_hub_60002.webp')
     def test_does_not_open(self, main: EventSim, monkeypatch, fast):
-        clicks = watch(main, monkeypatch)
+        watch(main, monkeypatch)
         saved = self.play(main, monkeypatch, {'end': 203}, lambda: True, lambda: 'hub')
         monkeypatch.setattr(main, 'sim_page', lambda: 'hub')
         monkeypatch.setattr(main, 'loop', lambda **_: iter(range(200)))
@@ -244,7 +246,7 @@ class TestInterrupted:
 
     @image('event/sim/jp_sim_hub_60002.webp')
     def test_page_in_between(self, main: EventSim, monkeypatch):
-        clicks = watch(main, monkeypatch)
+        watch(main, monkeypatch)
         results = iter(['hub', 'time'])
         saved = self.play(main, monkeypatch, {'end': 203}, lambda: True, lambda: next(results))
         monkeypatch.setattr(main, 'sim_resume', lambda: None)
@@ -262,8 +264,8 @@ class TestInterrupted:
         assert saved == []
 
 
-@pytest.mark.parametrize('name', ['soul', 'end_60002', 'endless_60001', 'endless_60002', 'trial_team_60002', 'result_60002',
-                                  'run_60001', 'train_60002', 'outing_60002', 'memory_60002', 'leave'])
+@pytest.mark.parametrize('name', ['soul', 'end_60002', 'endless_60001', 'endless_60002', 'trial_team_60002',
+                                  'result_60002', 'run_60001', 'train_60002', 'outing_60002', 'memory_60002', 'leave'])
 def test_no_page_of_the_game_in_a_sim(name):
     main = EventSim(Config('template', task='EventSim'), device=ScreenshotDevice(load_image(name)))
     assert [page.name for page in Page.iter_pages() if page.check_button is not None and page != page_event_sim
@@ -283,3 +285,12 @@ def test_trial_again(main: EventSim, ident, end, done, day, again):
     main.sim_load(ident)
     main.state.end, main.state.day, main.sim_ends_done = end, day, set(done)
     assert main.sim_trial_again() is again
+
+
+@pytest.mark.parametrize('world', [True, False])
+@image('event/sim/jp_sim_soul.webp')
+def test_trial_gone(main: EventSim, monkeypatch, fast, world):
+    fight = SimFight(config=main.config, device=main.device)
+    monkeypatch.setattr(fight, 'is_in_main', lambda: world)
+    monkeypatch.setattr('tasks.combat.combat.Combat.combat_execute_end', lambda self: False)
+    assert any(fight.combat_execute_end() for _ in range(500)) is world

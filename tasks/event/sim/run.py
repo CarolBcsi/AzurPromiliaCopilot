@@ -91,7 +91,7 @@ class SimRun(SimShop, EventPage):
         self.sim_pins = []
         # Without the lines below the options the text is read after a while anyway
         self.sim_text_timer = Timer(3, count=4)
-        self.sim_option_timer = Timer(2, count=3)
+        self.sim_option_timer = Timer(2)
         self.sim_options_seen = False
         # A card that closes looks like a text without its button for a moment, and a tap there hits 游历结束
         self.sim_card_closing = Timer(2, count=2)
@@ -113,9 +113,10 @@ class SimRun(SimShop, EventPage):
         self.sim_views = {}
         self.sim_view = None
         self.sim_chosen = None
-        # The numbers come in with a tap, those of the training before stay up for a moment
-        self.sim_view_timer = Timer(0.5, count=2)
-        self.sim_view_late = Timer(2, count=4)
+        # The numbers come in with a tap, those of the training before stay up for a moment. No count of looks: these
+        # are asked once the numbers were read twice the same, more looks cost two seconds for each training
+        self.sim_view_timer = Timer(0.5)
+        self.sim_view_late = Timer(2, count=1)
         self.sim_gauge_timer = Timer(3, count=3)
         self.sim_plan = None
         self.sim_read = False
@@ -505,7 +506,8 @@ class SimRun(SimShop, EventPage):
         end, day = self.state.end, self.state.day
         phase = next((i for i in range(1, 4) if day < sum(self.sim.days[:i])), 3)
         starts = [t['starts'] for t in self.sim.trials.values()
-                  if t['phase'] == phase and not t['hard'] and not t['ending'] and (not t['starts'] or end in t['starts'])]
+                  if t['phase'] == phase and not t['hard'] and not t['ending']
+                  and (not t['starts'] or end in t['starts'])]
         later = set(self.sim.ends) - self.sim_ends_done - {end}
         return any(not ends or later & set(ends) for ends in starts) if later else False
 
@@ -687,7 +689,7 @@ class SimRun(SimShop, EventPage):
         unknown = Timer(SIM_UNKNOWN, count=30).start()
         look = Timer(4, count=3).start()
         self.sim_elsewhere = ''
-        quiet = Timer(0.6, count=2).start()
+        quiet = Timer(0.6, count=1).start()
         lost = Timer(4, count=6).start()
         last = ''
         for _ in self.loop():

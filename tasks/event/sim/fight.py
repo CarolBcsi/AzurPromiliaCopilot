@@ -52,6 +52,7 @@ class SimFight(Combat):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.sim_fight_left = Timer(8, count=8).start()
+        self.sim_fight_world = Timer(5, count=5).start()
 
     def is_combat_executing(self):
         # The goals stand lower than in a dungeon, over whatever is behind them
@@ -105,5 +106,12 @@ class SimFight(Combat):
         if not self.appear(SIM_RUN_CHECK):
             self.sim_fight_left.reset()
         elif self.sim_fight_left.reached():
+            return True
+        # 12-23 on JP a trial was gone in its opening talk, the character stood in the open world: the run still waits
+        # on the day of the trial
+        if not self.is_in_main():
+            self.sim_fight_world.reset()
+        elif self.sim_fight_world.reached():
+            logger.warning('The trial is gone, the character stands in the open world')
             return True
         return super().combat_execute_end()
