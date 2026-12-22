@@ -182,6 +182,43 @@ def kibo(mode):
     return build
 
 
+def collect(work, monkeypatch, request):
+    from tasks.kibo.collector import KiboCollect
+    main = quiet(KiboCollect(Config('template', task='KiboCollect'), device=SimDevice()))
+    main.map_level_restore = main.collect_counts_read = lambda *args: None
+    main.collect_report = lambda species, goal: {}
+    stops = [SimpleNamespace(key=str(i), plane=100000, position=(0., 0.), wants={500001: 1.}, occupancy=0.3, metres=9.,
+                             detail='') for i in range(4)]
+    monkeypatch.setattr('tasks.kibo.collect.collect_stops', lambda *args, **kwargs: stops)
+    main.kibo_collect_wanted = lambda species, goal: ({500001}, set())
+    main.farm_goto_spot = lambda stop: True
+
+    def visit(*args, **kwargs):
+        work()
+        return 'none'
+
+    main.collect_visit = visit
+    return main
+
+
+def rare(work, monkeypatch, request):
+    from tasks.kibo.rare import KiboRare
+    main = quiet(KiboRare(Config('template', task='KiboRare'), device=SimDevice()))
+    main.config.override(KiboRare_Search='search')
+    main.rare_card = lambda plane: True
+    main.rare_week_done = lambda plane: False
+    main.special_report = main.rare_mark = main.rare_hud = lambda *args, **kwargs: None
+    main.collect_locked = set
+    main.__dict__['minimap'] = SimpleNamespace(position=None)
+
+    def goto(*args, **kwargs):
+        work()
+        return True
+
+    main.world_goto = goto
+    return main
+
+
 def story(work, monkeypatch, request):
     from tasks.story.story import StoryQuest
     main = quiet(StoryQuest(Config('template', task='StoryQuest'), device=SimDevice()))
@@ -206,7 +243,8 @@ def sim(work, monkeypatch, request):
     # A run in progress, a day of it is a piece
     main.appear = lambda *args, **kwargs: True
     main.sim_resume = main.sim_leave = lambda: None
-    main.handle_story_skip = main.handle_sim_popup = main.handle_sim_guide = lambda: False
+    main.handle_story_skip = main.handle_sim_popup = lambda: False
+    main.handle_sim_guide = lambda page='': False
     main.sim_page = lambda: 'run'
     main.sim_day_ends_turn = lambda: False
     main.sim_on_run = work
@@ -215,8 +253,8 @@ def sim(work, monkeypatch, request):
 
 TASKS = [
     ('Chest', chest), ('Gather', gather), ('WorldExplore', explore), ('ParticleFarm', particle), ('Stroll', stroll),
-    ('KiboCatch', kibo('codex')), ('KiboCatch', kibo('farm')), ('KiboCatch', kibo('planner')), ('StoryQuest', story),
-    ('EventSim', sim)]
+    ('KiboCatch', kibo('codex')), ('KiboCatch', kibo('farm')), ('KiboCatch', kibo('planner')),
+    ('KiboCollect', collect), ('KiboRare', rare), ('EventSim', sim), ('StoryQuest', story)]
 
 
 def schedule(task, main, monkeypatch):
@@ -253,7 +291,7 @@ def test_every_open_ended_task_is_here():
 
 @pytest.mark.parametrize('task, build', TASKS, ids=['Chest', 'Gather', 'WorldExplore', 'ParticleFarm', 'Stroll',
                                                     'KiboCatch-codex', 'KiboCatch-farm', 'KiboCatch-planner',
-                                                    'StoryQuest', 'EventSim'])
+                                                    'KiboCollect', 'KiboRare', 'EventSim', 'StoryQuest'])
 class TestSeven:
     def test_stop(self, task, build, stopping, logs, monkeypatch, request):
         work = Work(stopping)

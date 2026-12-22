@@ -604,10 +604,11 @@ class SimRun(SimShop, EventPage):
         if has_any_word(text, *GUIDE_LEFT_WORDS):
             return None
         ident = self.sim.match_guide(text)
-        if ident is None or not self.sim.guides[ident]['buys']:
+        step = self.sim.guides.get(ident)
+        if step is None or not step['buys']:
             return ident
-        if (page and page == self.sim.guides[ident]['buys'] and self.sim.is_guide(text, ident)
-                and self.sim_sells_for_coins(page, target)):
+        if (page and page == step['buys'] and self.sim.is_guide(text, ident)
+                and self.sim_sells_for_coins(page, target, text=step.get('text', False))):
             return ident
         return None
 

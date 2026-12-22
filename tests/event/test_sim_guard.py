@@ -16,7 +16,7 @@ from module.exception import GameNotRunningError, GameStuckError, GuideWaitsErro
 from tasks.base.page import Page, page_event_sim
 from tasks.event.sim import endless, run
 from tasks.event.sim.data import SimData
-from tasks.event.sim.fight import SimFight
+from tasks.event.sim.fight import SIM_GONE_FRAMES, SimFight
 from tasks.event.sim.page import SIM_FAILED_BACK
 from tasks.event.sim.sim import SIM_EVENT_GO, EventSim
 from tests.event.test_sim_page import load_image
@@ -154,6 +154,10 @@ class TestGuide:
                 assert main.sim_guide_step(text, other, target) is None
             assert main.sim_guide_step(text[:-3], page, target) is None
             assert main.sim_guide_step('全部' + text, page, target) is None
+            # Off the button, the talk on one
+            for x, y in [(1100, 30), (1010, 32), (100, 650), (640, 360), (1225, 30), (0, 0)] if ident != 5001309 else [
+                    (750, 255), (1140, 566)]:
+                assert main.sim_guide_step(text, page, (x - 6, y - 6, x + 6, y + 6)) is None
             main.sim_load(60001)
             assert main.sim_guide_step(text, page, target) is None
             main.sim_load(60002)
@@ -204,9 +208,12 @@ class TestGuide:
     def test_price_under_the_bubble(self, main: EventSim, monkeypatch):
         watch(main, monkeypatch)
         main.device.image[215:300, 840:1010] = 245
-        assert main.sim_sells_for_coins('shop', (560, 250, 572, 262))
+        assert main.sim_sells_for_coins('shop', (750, 250, 762, 262))
         # That of the article it wants
         assert not main.sim_sells_for_coins('shop', (1130, 250, 1142, 262))
+        # Outside of all of them
+        assert not main.sim_sells_for_coins('shop', (560, 250, 572, 262))
+        assert main.sim_sells_for_coins('shop', (560, 250, 572, 262), text=True)
 
     def look(self, main, monkeypatch, text, times):
         monkeypatch.setattr(run, 'read_guide', lambda image: (text, (420, 470, 432, 482)))
@@ -379,4 +386,17 @@ def test_trial_gone(main: EventSim, monkeypatch, fast, world):
     fight = SimFight(config=main.config, device=main.device)
     monkeypatch.setattr(fight, 'is_in_main', lambda: world)
     monkeypatch.setattr('tasks.combat.combat.Combat.combat_execute_end', lambda self: False)
-    assert any(fight.combat_execute_end() for _ in range(500)) is world
+    kept = []
+    monkeypatch.setattr('tasks.event.sim.fight.save_frame', lambda image, folder, name: kept.append((image, name)))
+    looks = []
+    for i in range(500):
+        main.device.image = np.full((720, 1280, 3), i % 200 + 1, np.uint8)
+        looks.append(i % 200 + 1)
+        if fight.combat_execute_end():
+            break
+    assert bool(kept) is world
+    # The last frames, one for each second, in their order, without the UID
+    assert len(kept) <= SIM_GONE_FRAMES
+    shown = [int(image[300, 640, 0]) for image, _ in kept]
+    assert shown == [i for i in looks if i in shown]
+    assert all(name == f'sim_gone_{i:02d}' and not image[700, 110:230].any() for i, (image, name) in enumerate(kept))

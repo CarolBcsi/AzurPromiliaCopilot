@@ -1,9 +1,9 @@
 """
 Turns between the open-ended tasks.
 
-Some tasks have no end of their own for weeks: 大世界探索, 采集, 宝箱, 刷微粒, 全图逛街, 养成活动, 主线剧情,
-farming a kibo. In a fixed order the first of them that is due keeps all others from running (12-2026: Chest not
-once in the month).
+Some tasks have no end of their own for weeks: 大世界探索, 采集, 宝箱, 刷微粒, 全图逛街, 养成活动, 主线剧情, 奇波收集,
+farming a kibo.
+In a fixed order the first of them that is due keeps all others from running (12-2026: Chest not once in the month).
 Here they come after every ordinary task and share the time that is left:
 
 - a run is a slice, it ends at the time limit of the task and then calls `turn_delay()`;
@@ -29,7 +29,8 @@ from alasio.logger import logger
 from module.config.config_file import ConfigFile
 
 # The short ones first: what is left of them after a slice is little
-OPEN_ENDED = ('Chest', 'Gather', 'WorldExplore', 'ParticleFarm', 'Stroll', 'KiboCatch', 'EventSim', 'StoryQuest')
+OPEN_ENDED = ('Chest', 'Gather', 'WorldExplore', 'KiboRare', 'ParticleFarm', 'Stroll', 'KiboCatch', 'KiboCollect',
+              'EventSim', 'StoryQuest')
 # Of these, the one that waits for all others
 LAST = 'StoryQuest'
 RESET = '04:00'

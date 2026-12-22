@@ -120,6 +120,16 @@ class TestGoal:
         assert not main.is_combat_chest_goal()
         assert ('release',) in main.joystick.moves
 
+    def test_back_after_one_unreadable_look(self):
+        # JP 12-22: the look the goal line came back on went to the fight, which ran 3 s for the next wave
+        main = fighter(frame('combat/manual_cleared'))
+        main.is_combat_chest_goal()
+        assert main.is_combat_chest_goal()
+        main.device.set_image(no_goal())
+        assert main.is_combat_chest_goal()
+        main.device.set_image(frame('combat/manual_cleared'))
+        assert main.is_combat_chest_goal()
+
     def test_one_walk_a_fight(self, monkeypatch):
         # A goal that comes and goes: the seconds of the walk go on, the stall does not start over
         main = fighter(frame('combat/manual_cleared'))
@@ -144,15 +154,15 @@ class TestGoal:
 
 
 class TestWalk:
-    def test_held_on_the_left(self):
+    def test_held_on_the_left(self, clock):
         # "21m", out of view on the left: the view turns there, nothing walks by an indicator that is held
         main = fighter(frame('combat/manual_cleared'))
         assert main.combat_chest_step() == 'walk'
-        assert main.joystick.moves == [('turn', -60)]
+        assert main.joystick.moves == [('turn', -45)]
         assert main.combat_chest_step() == 'walk'
         assert len(main.joystick.moves) == 1
 
-    def test_held_while_walking(self):
+    def test_held_while_walking(self, clock):
         # The character stands before the view turns
         main = fighter(frame('combat/manual_cleared'))
         main.joystick.steer(0)
@@ -160,9 +170,9 @@ class TestWalk:
         assert main.joystick.moves[1:] == [('release',)]
         main.combat_chest_step()
         main.combat_chest_step()
-        assert main.joystick.moves[2:] == [('turn', -60)]
+        assert main.joystick.moves[2:] == [('turn', -45)]
 
-    def test_further_away_twice(self, monkeypatch):
+    def test_further_away_twice(self, clock, monkeypatch):
         main = fighter(frame('combat/manual_cleared'))
         metres = iter([12, 13, 14, 14, 14])
         monkeypatch.setattr(chest_goal, 'chest_indicators',
@@ -493,6 +503,31 @@ class TestClosedPopup:
         walked = max(i for i, move in enumerate(moves) if move == ('walk',))
         assert moves[walked + 1] == ('release',)
         assert ('tap', 'RESULT_BACK') in moves[walked + 2:]
+
+    @pytest.mark.parametrize('claim', [True, False])
+    def test_card_of_a_reward_over_it(self, monkeypatch, claim):
+        """
+        12-23 05:49:12 the second tap on the chest came as its popup opened and showed the card of a reward, the
+        answer went to the card: stuck until the restart at 05:50:14, the chest was neither claimed nor left
+        """
+        chest, card, cleared = frame('combat/chest'), frame('kibo_grow/tip_uni'), frame('combat/manual_cleared')
+        main = fighter(chest)
+        clicks = []
+        answer = 'CHEST_CLAIM' if claim else 'CHEST_DECLINE'
+
+        def tap(button, interval=0):
+            if not main.appear(button):
+                return False
+            clicks.append(button.name)
+            # The card is there with the first answer, below it the popup still waits
+            main.device.set_image({1: card, 2: chest}.get(len(clicks), cleared))
+            return True
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
+        monkeypatch.setattr(main, '_combat_chest_decide', lambda: claim)
+        monkeypatch.setattr(main, 'appear_then_click', tap)
+        monkeypatch.setattr(main, 'is_combat_ready', lambda: len(clicks) >= 3)
+        assert main.combat_finish()
+        assert clicks == [answer, 'ITEM_DETAIL_CLOSE', answer]
 
     def test_toggle_is_left_alone(self):
         main = fighter(frame('combat/hud_auto_off'))

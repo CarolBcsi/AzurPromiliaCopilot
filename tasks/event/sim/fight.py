@@ -5,6 +5,8 @@ Seen on JP 2026-12-22 (刃鸣！狩猎盛典！, trial 1): the story of the tria
 then two minutes for as much score as can be had, a wave after the other. CHALLENGE FAILED below 3,000 points with
 再挑战 for free, BATTLE RESULTS above.
 """
+from collections import deque
+
 import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -12,6 +14,7 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.combat.state.asset import COMBAT_EXIT
 from assets.event.sim.asset import SIM_ENDLESS_RESULT, SIM_RESULT_CHECK, SIM_RUN_CHECK
+from module.base.frames import save_frame
 from module.base.words import has_word
 from module.ocr.ocr import Ocr
 from tasks.combat.combat import Combat
@@ -21,6 +24,8 @@ from tasks.combat.enemy import enemy_bars
 OCR_SIM_FIGHT_QUESTION = Ocr((250, 328, 1030, 358), name='OCR_SIM_FIGHT_QUESTION')
 # The yellow pillar of light where the fight begins, thin and upright above the grass
 SIM_PILLAR_AREA = (300, 180, 1000, 340)
+# Frames that are kept of a trial that vanished, one for each second
+SIM_GONE_FRAMES = 20
 # Pixels of the pillar in one column of it
 SIM_PILLAR_HEIGHT = 25
 # Steps without a pillar in sight, 1 ahead, -1 back: it was passed, or it is hidden by the character
@@ -53,6 +58,9 @@ class SimFight(Combat):
         super().__init__(*args, **kwargs)
         self.sim_fight_left = Timer(8, count=8).start()
         self.sim_fight_world = Timer(5, count=5).start()
+        # The device keeps one screenshot unless the player asks for more
+        self.sim_fight_seen = deque(maxlen=SIM_GONE_FRAMES)
+        self.sim_fight_gap = Timer(1)
 
     def is_combat_executing(self):
         # The goals stand lower than in a dungeon, over whatever is behind them
@@ -100,6 +108,9 @@ class SimFight(Combat):
         return False
 
     def combat_execute_end(self):
+        if self.sim_fight_gap.reached():
+            self.sim_fight_gap.reset()
+            self.sim_fight_seen.append(self.device.image)
         if self.appear(SIM_RESULT_CHECK) or self.appear(SIM_ENDLESS_RESULT):
             return True
         # The way in goes over the run page for a moment too
@@ -113,5 +124,15 @@ class SimFight(Combat):
             self.sim_fight_world.reset()
         elif self.sim_fight_world.reached():
             logger.warning('The trial is gone, the character stands in the open world')
+            self.sim_keep_gone()
             return True
         return super().combat_execute_end()
+
+    def sim_keep_gone(self):
+        """
+        The last frames before a trial vanished, masked, in log/combat: nobody saw yet what comes before it
+        """
+        from module.main import privacy_mask
+        for index, frame in enumerate(self.sim_fight_seen):
+            save_frame(privacy_mask(frame), 'combat', f'sim_gone_{index:02d}')
+        self.sim_fight_seen.clear()
