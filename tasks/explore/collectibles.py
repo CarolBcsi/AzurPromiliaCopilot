@@ -5880,15 +5880,16 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         mg_mode = self._minigame_mode()
         auto_calibrate = self._auto_calibrate_enabled()
         region_mode, regions, auto_continue = self._region_options()
+        panel_store = ExplorePanelStore.for_config(self.config)
         active_planes = resolve_active_planes(
             planes,
             region_mode=region_mode,
             configured_regions=regions,
             allowed_planes=COLLECTIBLE_PLANES,
+            panel_store=panel_store,
         )
         record = RouteRecord.for_config(self.config.config_name)
         record.player_level = known_player_level(self.config, default=0)
-        panel_store = ExplorePanelStore.for_config(self.config)
 
         # 1. Apply any user-queued sub-region reset (clears ResetRegions back to () automatically)
         reset_regs = consume_pending_region_reset(self.config, record, task_name='WorldExplore', scope='all')

@@ -74,7 +74,7 @@ class Outlook:
     name: str
     # Unix seconds, None if it was never read
     until: 'int | None'
-    # food, seed, worker, material, row, order, not_visited
+    # food, seed, worker, material, row, order, egg, card, not_visited
     cause: str = 'not_visited'
     # Key of what is missing, 'common_item:303007'
     stops_by: str = ''
@@ -247,6 +247,8 @@ def loop_plan(state, now, buildings=(), plots=0, player_level=0, reset=None, kee
         elif station.free == 0:
             cause = 'row'
         plan.outlooks.append(Outlook(building, name, station.until, cause, key))
+    for building, (since, cause, key) in state.empty.items():
+        plan.outlooks.append(Outlook(int(building), HomeBuilding.find(int(building)).cn, int(since), cause, key))
     if plots > 0:
         until = farm_until(state.seed_queue, plots, state.seed_time, params)
         plan.outlooks.append(Outlook(FARM, HomeBuilding.find(FARM).cn, until, 'seed', ''))
@@ -254,7 +256,7 @@ def loop_plan(state, now, buildings=(), plots=0, player_level=0, reset=None, kee
     plan.outlooks.sort(key=lambda o: (o.until is None, o.until or 0, o.building))
 
     plan.next_visit = next_visit(plan, hours, reset, params)
-    plan.unread = unread(state, now, [o.building for o in plan.outlooks], plots, params)
+    plan.unread = unread(state, now, sorted(set(buildings)), plots, params)
     return plan
 
 

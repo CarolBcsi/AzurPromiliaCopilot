@@ -24,6 +24,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
+from module.turns import turn_delay
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
@@ -2126,6 +2127,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             region_mode=region_mode,
             configured_regions=regions,
             allowed_planes=CHEST_PLANES,
+            panel_store=ExplorePanelStore.for_config(self.config),
         )
         current, total = 0, 0
         target = weekly_cfg
@@ -2196,8 +2198,8 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                         record.filter(self._daily_candidates(plane, region_mode, regions)) for plane in active_planes)
                 )
             if resume:
-                logger.info('Chest: unchecked field chests remain, auto-resuming in 1 minute')
-                self.config.task_delay(minute=1)
+                logger.info('Chest: unchecked field chests remain, they are opened in the next turn')
+                turn_delay(self.config, more=True)
             else:
                 retry_min = self.next_cooldown_chest_minutes(record)
                 if retry_min > 0:

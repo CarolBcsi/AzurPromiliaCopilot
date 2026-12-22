@@ -292,6 +292,8 @@ class TestQualityPreference:
     def test_switch_without_effect(self, clock):
         device = SimQuality(clock, switch=False)
         assert panel(device).panel_quality_preference(True) is False
+        # card after card without effect must not add up to GameTooManyClickError
+        assert names(device) == ['PANEL_QUALITY_SWITCH'] * 2
 
     def test_card_without_preference(self, clock):
         # a product of one quality has no switch

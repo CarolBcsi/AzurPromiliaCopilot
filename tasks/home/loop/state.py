@@ -119,6 +119,9 @@ class HomeState:
         self.seeds_day = data.get('seeds_day') or ''
         # Most satiety the table was seen to hold
         self.table_max = int(data.get('table_max') or 0)
+        # HomeBuilding id -> [unix seconds since, cause, key of what lacks], places without a queue that stand still:
+        # the gathering buildings without a kibo, the hatcheries without an egg or a card
+        self.empty = data.get('empty') or {}
         # Unix seconds of the last visits, each at its last note
         self.visits = deque(data.get('visits') or [], maxlen=VISITS)
         # key -> (amount that came in by itself, hours since the read before), of the reads of this visit, not kept
@@ -138,7 +141,7 @@ class HomeState:
             'board': self.board, 'board_time': self.board_time,
             'day_plan': self.day_plan, 'credit': self.credit, 'credit_time': self.credit_time,
             'locked': self.locked, 'seeds_day': self.seeds_day, 'table_max': self.table_max,
-            'visits': list(self.visits),
+            'empty': self.empty, 'visits': list(self.visits),
             'costs': {k: list(v) for k, v in sorted(self.costs.items())},
         })
 
@@ -304,6 +307,17 @@ class HomeState:
             station.until = max(station.until, now + max(seconds))
         station.free = max(rows - len(seconds), 0)
         station.time = now
+
+    def note_empty(self, building, cause='', key='', now=None):
+        """
+        A place without a queue stands still, or works again (no cause). It counts from when it was first seen so.
+        """
+        ident = str(building)
+        if not cause:
+            self.empty.pop(ident, None)
+            return
+        since = self.empty.get(ident, (_now(now),))[0]
+        self.empty[ident] = [int(since), cause, key]
 
     def note_seeds(self, queue, free, now=None):
         self.seed_queue = [(int(s), int(n)) for s, n in queue]

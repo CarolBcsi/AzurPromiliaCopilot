@@ -32,8 +32,10 @@ What each task does, which setting decides, and whether it is on by default, in 
 - A stuck task first goes back to the main screen. If that fails, the game is restarted and the task tried again.
 - A task that keeps failing is paused alone (30 minutes, 2 hours, then until 04:00) while the others go on. Shops, Special Exchange, World Shops and Character Affinity spend currency, so they are not retried and rest until 04:00 at once.
 - Running the task by hand or updating APC ends the pause.
-- During game maintenance APC waits and goes on by itself afterwards.
-- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do.
+- During game maintenance APC waits and goes on by itself afterwards. When the game asks for an update it is restarted. If a new version has to be installed, you are told, and APC goes on once it is there.
+- In the queue of the web cloud game APC waits as long as the queue moves, at most 3 hours.
+- If the game reports abnormal behaviour of the client or a ban, APC stops at once and tells you. It does not restart or try again. Look at your account before you start it again.
+- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do. If a newer version is out, it tells you to update first.
 - With "Enable Exception Handling" off, it stops at the first error.
 
 **Taking Turns**
@@ -161,6 +163,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Homestead loop mode** (in development, off by default)
 - Only a "Dry run" for now: after each homestead task the log says how long each building runs and what it will lack first. It also counts the hours buildings stood still each day, and what orders and sales paid.
+- It also names a mine without a kibo and what that costs a day. The daily report shows the real income beside the planned one.
 - It clicks and spends nothing. The homestead tasks and the coin guide run as before.
 
 **Sell the goods only for sale** (off by default)
@@ -170,7 +173,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Open-World Collectibles** (off by default)
 - Collects Astraxiom, Wumi, books, scenic points, facilities, world bosses, puzzles, kibo eggs and field chests to raise each region's exploration. "Categories" decides which.
-- By default it finishes the regions with the least left first. You can choose the regions and their order.
+- By default it finishes the regions with the least left first. It can also start with the least explored region, or follow the regions and order you choose.
 - World bosses missing from your codex are caught, the others defeated. "World Boss Strategy" can be set to never use cards.
 - Bosses that need main story progress are left for later. The region card on the overview names the quest they wait for.
 - Building facilities uses your wood, ore and similar materials. A facility you lack materials for is skipped.
