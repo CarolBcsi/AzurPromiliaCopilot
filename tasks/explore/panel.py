@@ -23,6 +23,7 @@ from alasio.logger import logger
 from assets.explore.asset import EXPLORE_PANEL_CHECK
 from assets.map.bigmap.asset import BIGMAP_EXPLORE
 from module.base.button import ClickButton
+from module.base.words import has_any_word
 from module.ocr.ocr import Ocr
 from tasks.base.popup import EXPLORE_SECRET_CLOSE, OCR_CLICK_BLANK
 from tasks.explore.collectibles import (
@@ -650,7 +651,8 @@ def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
         for _ in wc.loop(timeout=35):
             # Dismiss reward-obtained / milestone-unlock celebration cards (e.g. 弗利斯飞行解锁)
             blank_txt = OCR_CLICK_BLANK.ocr_single_line(wc.device.image).replace(' ', '')
-            if any(kw in blank_txt for kw in ('空白', '继续', '关闭', '解锁')):
+            # JP 任意の場所をタップして閉じる
+            if has_any_word(blank_txt, '空白', '继续', '关闭', '解锁', 'タップ'):
                 if wc.click_interval(EXPLORE_REWARD_BLANK_TAP, interval=1.0):
                     settle_timer.reset()
                 continue

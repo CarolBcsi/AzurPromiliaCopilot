@@ -22,6 +22,7 @@ from alasio.ext import env
 from alasio.logger import logger
 
 from assets.kibo.catch.asset import STARLINK_SUCCESS
+from module.base.words import has_any_word
 from module.ocr.ocr import Ocr
 from tasks.kibo.card import CARDS, FAMILIES
 from tasks.kibo.shiny import is_shiny_name
@@ -202,8 +203,7 @@ def boss_name_says_special(text):
     Returns:
         bool: If it holds a word of the special variants, CN or JP (異彩の.. / 星彩の..)
     """
-    text = text or ''
-    return any(token in text for token in SPECIAL_BOSS_KEYWORDS) or is_shiny_name(text)
+    return has_any_word(text or '', *SPECIAL_BOSS_KEYWORDS) or is_shiny_name(text)
 
 
 def boss_name_is_special(text, boss=None):

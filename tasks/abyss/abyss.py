@@ -729,7 +729,7 @@ class AbyssUI(Combat):
             # キャンセル / 保存して終了): leaving is what was asked, the right button, told by the question
             if self.appear(POPUP_CANCEL, interval=3):
                 body = OCR_ABYSS_CONFIRM_BODY.ocr_single_line(self.device.image).replace(' ', '')
-                if any(word in body for word in SAVE_PROGRESS_WORDS):
+                if any(word in body for word in SAVE_PROGRESS_WORDS):  # cn-only: holds the JP words
                     logger.info(f'Leave the stage, keep its progress: {body!r}')
                     self.device.click(ABYSS_SAVE_EXIT)
                     self.interval_reset(POPUP_CANCEL, interval=3)

@@ -23,8 +23,9 @@ OCR_DOUBLE_DROP_AREA = (40, 90, 1250, 700)
 DEFAULT_DOUBLE_DROP_DAILY_CAP = 3
 
 # Badge text markers on the dungeon catalog
-_DOUBLE_DROP_MARKERS = ('双倍', '2倍掉落', '倍掉落', '双倍掉落', '双倍次数', 'DROPUP')
-_REMAINING_MARKERS = ('剩余次数', '双倍剩余', '今日剩余')
+# 今日剩余双倍次数：, JP 本日の残り2倍回数：
+_DOUBLE_DROP_MARKERS = ('双倍', '2倍掉落', '倍掉落', '双倍掉落', '双倍次数', 'DROPUP', '残り2倍')
+_REMAINING_MARKERS = ('剩余次数', '双倍剩余', '今日剩余', '残り2倍')
 
 
 @dataclass(frozen=True)
@@ -307,7 +308,7 @@ def parse_double_drop_texts(items: Sequence[Union[BoxedResult, str]]) -> DoubleD
                 total = tot_val
                 continue
         if has_remain:
-            single = re.search(r'(?:剩余次数|双倍剩余|今日剩余)\D*(\d+)', cleaned)
+            single = re.search(r'(?:剩余次数|双倍剩余|今日剩余|残り2倍)\D*(\d+)', cleaned)
             if single:
                 remaining = int(single.group(1))
 

@@ -656,7 +656,7 @@ class HomeRanch(HomeUI):
         """
         ocr = LabourTagOcr((x - 38, top + 64, x + 38, top + 92), name='OCR_RANCH_TAG')
         tag = ocr.ocr_single_line(self.device.image)
-        return labour_tag_busy(tag) or any(word in tag for word in ('派驻', '派遣', '队'))
+        return labour_tag_busy(tag) or any(word in tag for word in ('派驻', '派遣', '队'))  # cn-only: JP 派遣中
 
     def ranch_scan(self, species):
         """
