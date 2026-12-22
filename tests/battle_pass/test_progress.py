@@ -31,7 +31,8 @@ class TestTaskCards:
     def test_claimable_jp(self, main: BattlePassProgress):
         # 受け取る under the first two: done, they show no progress
         cards = [(c.task.cn, c.current, c.total, c.done) for c in main.battle_pass_task_cards('daily')]
-        assert cards == [('登录游戏', 1, 1, True), ('消耗100点原初之流', 100, 100, True), ('日常活跃度达到100', 0, 100, False)]
+        assert cards == [('登录游戏', 1, 1, True), ('消耗100点原初之流', 100, 100, True),
+                         ('日常活跃度达到100', 0, 100, False)]
 
 
 class TestTaskCardPairing:
