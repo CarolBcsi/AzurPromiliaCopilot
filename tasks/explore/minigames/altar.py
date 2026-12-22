@@ -20,6 +20,7 @@ from module.base.button import get_button
 from module.base.lang import game_lang
 from module.base.words import has_word, variants
 from module.ocr.ocr import Ocr
+from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.minigames.data import (
     MinigameSpec,
     minigame_spec,
@@ -806,7 +807,7 @@ def _guard_child(ui, child, before, goals):
             return SKIP
         result = ui.field_fight(timeout=90, provoke=True, shiny_action='abort')
         logger.info(f'T14 pl={child.id}: guard fight {result}')
-        if result in ('shiny', 'shiny_starlink', 'avoid'):
+        if result in FIELD_REFUSED:
             return SKIP
         if result not in ('win', 'none'):
             return FAILED

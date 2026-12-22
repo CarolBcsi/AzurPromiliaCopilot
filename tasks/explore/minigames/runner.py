@@ -219,6 +219,11 @@ def minigame_has_fight(spec: Optional[MinigameSpec]) -> bool:
     return True
 
 
+def minigame_attacks(spec: Optional[MinigameSpec]) -> bool:
+    """A round that cannot be won without striking: a fight, or the moles (24), whose strikes reach what stands by."""
+    return minigame_has_fight(spec) or (spec is not None and spec.type == 24)
+
+
 def team_sweep(func):
     """A sweep switches to the combat squad at most once and back once, at the end of the outermost sweep."""
     @functools.wraps(func)
@@ -2717,6 +2722,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         and self.is_in_main() and not self.appear(POPUP_CONFIRM) and not self.is_flying()):
                     self._mg_dismount()
                     res = observe_camp_marker(self, spec)
+            elif not has_pending_gold(self, spec) and self.mg_must_leave(spec):
+                self.field_unproven_log(f'小游戏 {spec.id}', f'Minigame {spec.id}')
+                res = SKIP
             elif has_pending_gold(self, spec):
                 logger.info(f'T{spec.type:02d} pl={spec.id}: resuming earned three-star rewards')
                 self._mg_dismount()
@@ -2814,6 +2822,29 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self._mg_unfinished_stronghold = spec
         self._mg_stats_record(spec, res)
         return res
+
+    def mg_must_leave(self, spec) -> bool:
+        """
+        If a challenge is left alone because its strikes can reach enemies that are not proven ordinary. Its own
+        enemies may be proven, the wild kibo beside them are not: no group is given to the check.
+        """
+        return minigame_attacks(spec) and self.field_must_leave()
+
+    def _mg_playable(self, targets, record) -> list:
+        """
+        The targets without the challenges mg_must_leave() leaves, so that nobody travels to them. A won one with a
+        reward to collect stays. Nothing is recorded: they come back as soon as the setting allows them.
+        """
+        if not self.field_must_leave():
+            return targets
+        from tasks.explore.minigames.rewards import pending_gold
+
+        left = {t.ref for t in targets
+                if minigame_attacks(minigame_spec(t.ref)) and not pending_gold(record, minigame_spec(t.ref))}
+        if left:
+            self.field_unproven_log(f'{len(left)} 个要出手的小游戏 {sorted(left)}',
+                                    f'{len(left)} minigames that need strikes')
+        return [t for t in targets if t.ref not in left]
 
     # Combat squad
     # Seconds to run out of a fight before the squad is switched
@@ -3087,6 +3118,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                                                   else stronghold_route_target(t))
                 targets = [adjusted[t.spawner](t) if t.spawner in adjusted else t for t in targets]
                 targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
+            targets = self._mg_playable(targets, rec)
             if not targets:
                 logger.info(f'WorldMinigames: 0 remaining targets on {MapPlane.find(pid).cn} for types={t_list}')
                 continue

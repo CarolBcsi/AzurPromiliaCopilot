@@ -6,10 +6,12 @@ from alasio.base.exception import GameStuckError, GameTooManyClickError
 
 from module.config.config_file import ConfigFile
 from tasks.explore import region_plan
+from tasks.explore.minigames import rewards
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.runner import MINIGAME_FIGHT_TYPES, WorldMinigames, minigame_has_fight
 from tasks.explore.minigames.stats import MinigameStats
 from tasks.map.route.record import RouteRecord
+from tasks.map.world.world import SKIP
 from tasks.tool import team as team_module
 from tasks.tool.team_kibo import TAUNT_KIBO
 
@@ -208,3 +210,46 @@ def test_ready_runs_out_of_the_fight_first(monkeypatch):
     assert not ReadyScreen(['fight'] * 5).mg._mg_team_ready()
     challenge = ReadyScreen(['clear', 'challenge', 'clear', 'clear'])
     assert not challenge.mg._mg_team_ready() and challenge.retreats == 0
+
+
+class TestStrict:
+    """SpecialKibo.Unproven strict: a challenge that needs strikes is left alone, before anyone travels to it."""
+
+    @staticmethod
+    def seen(runner, monkeypatch, types):
+        plans = []
+        monkeypatch.setattr(region_plan, 'build_region_plan',
+                            lambda pid, targets, **kw: plans.extend(t.ref for t in targets) or [])
+        runner.sweep_minigame_types(types, record=runner.rec)
+        return plans
+
+    def test_strikes_are_left_out_and_nothing_is_recorded(self, runner, monkeypatch):
+        assert self.seen(runner, monkeypatch, [23, 24])
+        runner.team.calls.clear()
+        runner.config.SpecialKibo = SimpleNamespace(Unproven='strict')
+        assert self.seen(runner, monkeypatch, [3, 12, 23, 24, 28, 29]) == []
+        # No squad is switched for them, and they come back once the setting allows them
+        assert runner.team.calls == [] and not runner.rec.entries
+        # The boards without guards stay, 20389 with the elite beside it goes
+        boards = self.seen(runner, monkeypatch, [13])
+        assert 10166 in boards and 20389 not in boards
+
+    def test_a_won_one_still_gets_its_reward(self, runner, monkeypatch):
+        runner.config.SpecialKibo = SimpleNamespace(Unproven='strict')
+        spec = next(s for s in minigame_specs() if s.type == 23)
+        monkeypatch.setattr(rewards, 'pending_gold', lambda record, s: record is runner.rec and s.id == spec.id)
+        assert self.seen(runner, monkeypatch, [23]) == [spec.id]
+
+    @pytest.mark.parametrize('pid, played', [(20267, False), (20353, False), (10166, True)])
+    def test_the_solver_is_never_entered(self, runner, pid, played):
+        runner.config.SpecialKibo = SimpleNamespace(Unproven='strict')
+        runner.mg_rest_enabled = False
+        runner.chest_count = 0
+        runner.is_in_main = lambda: False
+        runner._mg_safe_exit = lambda: None
+        calls = []
+        runner.solver_for_type = lambda _type: lambda spec: calls.append(spec.id) or SKIP
+        stop = SimpleNamespace(target=SimpleNamespace(ref=pid, plane=0, position=minigame_spec(pid).pos[:2]),
+                               position=minigame_spec(pid).pos[:2])
+        assert runner.collect_minigame(stop) == SKIP
+        assert bool(calls) is played

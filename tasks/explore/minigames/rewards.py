@@ -422,8 +422,12 @@ def _resume_at_entrance(spec):
 
 
 def has_pending_gold(ui, spec):
+    """If the route running now has the result of this game, but not its reward."""
+    return pending_gold(getattr(ui, '_active_route_record', None), spec)
+
+
+def pending_gold(record, spec):
     """Only games with a verified result and a reward site close to the start can resume in place."""
-    record = getattr(ui, '_active_route_record', None)
     if not isinstance(record, RouteRecord) or not _resume_at_entrance(spec):
         return False
     entry = record.entries.get(spec.to_route_target().key, {})

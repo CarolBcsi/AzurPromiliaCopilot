@@ -18,6 +18,7 @@ from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.chest.indicator import SCREEN_CENTRE_X, ChestIndicator, chest_indicators, indicator_position
+from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.explore.minigames.dulu import _lane_clearance, drive_dulu, escort_hud, pen_flank, pen_gaps, short_rear
 from tasks.explore.minigames.rewards import open_reward as _open_reward
@@ -180,7 +181,7 @@ def _escort_fight(ui: WorldMinigames, *, timeout=80, provoke=True) -> str | None
     if ui.field_special_kibo() is not None:
         return SKIP
     fight = ui.field_fight(provoke=provoke, timeout=timeout, shiny_action='abort')
-    if fight in ('shiny', 'shiny_starlink', 'avoid'):
+    if fight in FIELD_REFUSED:
         return SKIP
     if fight not in ('win', 'none'):
         return FAILED

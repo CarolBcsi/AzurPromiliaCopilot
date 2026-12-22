@@ -15,6 +15,7 @@ from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
+from tasks.combat.field import FIELD_REFUSED
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -1407,7 +1408,7 @@ def _clear_camp(ui, spec):
                     ui._mg_purification = None
             else:
                 result = _camp_fight(ui, spec, guards[0], min(100, remaining))
-            if result in ('shiny', 'shiny_starlink', 'avoid'):
+            if result in FIELD_REFUSED:
                 return SKIP
             if result not in ('win', 'none', 'timeout'):
                 return FAILED

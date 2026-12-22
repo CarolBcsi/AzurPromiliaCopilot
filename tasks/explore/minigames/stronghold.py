@@ -13,6 +13,7 @@ from assets.explore.asset import MG_STRONGHOLD_TREASURE, MG_SUBMAP_CHALLENGE_CHE
 from module.base.lang import game_lang, on_lang_change
 from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
+from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.minigames.data import minigame_specs
 from tasks.map.keywords import WorldInteraction_30, WorldInteraction_120, WorldInteraction_124
 from tasks.map.route.objects import load_objects
@@ -530,7 +531,7 @@ def claim_cleared(ui, spec, target, groups):
             # The plain bout: a special kibo, a protected kibo or a close plate ends it at once, a wild kibo that
             # wanders in is never attacked
             fought = plain_bout(ui, spec, 30.)
-            if fought in ('shiny', 'shiny_starlink', 'avoid'):
+            if fought in FIELD_REFUSED:
                 return SKIP
         fix = ui.minimap.update(ui.device.image, rotation=False)
         here = fix.position
@@ -1277,7 +1278,7 @@ def _clear_stronghold(ui, spec):
                 if budget < 1:
                     return FAILED
                 result = guard_bout(ui, spec, timeout=budget)
-                if result in ('shiny', 'shiny_starlink', 'avoid'):
+                if result in FIELD_REFUSED:
                     return SKIP
                 if result not in ('win', 'none', 'timeout'):
                     return FAILED
@@ -1343,7 +1344,7 @@ def _clear_stronghold(ui, spec):
                     return restored
                 previous = None
                 continue
-            if result in ('shiny', 'shiny_starlink', 'avoid'):
+            if result in FIELD_REFUSED:
                 return SKIP
             if result not in ('win', 'none', 'timeout'):
                 return FAILED
@@ -1512,7 +1513,7 @@ def _clear_stronghold(ui, spec):
                 # A stale combo must not start FieldCombat's idle search after 8 s
                 engaged = ui.is_field_combat() or ui.is_combo()
                 fought = plain_bout(ui, spec, 24. if engaged else FIELD_ENGAGE - 1.)
-                if fought in ('shiny', 'shiny_starlink', 'avoid'):
+                if fought in FIELD_REFUSED:
                     return SKIP
                 # The bank fight is the upper group's bird: once the objective advanced only the lower group is left
                 after = _objectives(ui, spec, len(guards))
