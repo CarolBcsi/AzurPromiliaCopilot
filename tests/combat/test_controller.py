@@ -316,6 +316,29 @@ class TestKits:
         assert all(15.5 <= b - a <= 17 for a, b in zip(main_casts, main_casts[1:]))
 
     @image('combat/hud_xiaoyu.webp')
+    def test_buff_of_the_ultimate_visits(self, main: Combat, clock, monkeypatch):
+        # 源千代, 兰香子, the avatar: 兰香子 gives the team her 24 s with the ultimate, comes for it and leaves again;
+        # 源千代 keeps the field most of the fight
+        game = FakeGame(main, clock, monkeypatch, {1: 104001, 2: 101014, 3: 199001}, charge_on=0.04, charge_off=0.04)
+        on_field = {1: 0, 2: 0, 3: 0}
+        for _ in range(240):
+            game.run(0.25)
+            on_field[game.active] += 1
+        assert on_field[1] > 0.6 * 240, on_field
+        assert game.fielded.count(2) >= 2
+        assert any(slot == 2 for _, slot in game.ultimates)
+        assert game.left_full == 0
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_a_team_of_supports_has_a_dealer(self, main: Combat, clock, monkeypatch):
+        # 兰香子 209 %, the avatar 202 %, 莉莉 245 %: all give buffs, 莉莉 keeps the field
+        game = FakeGame(main, clock, monkeypatch, {1: 101014, 2: 199001, 3: 102001})
+        game.run(60)
+        assert [s for s, m in main._control_members.items() if m.dealer] == [3]
+        assert all(slot == 3 for slot in game.fielded[4::2]) or game.fielded.count(3) >= 3
+        assert main._control_main_slot(clock.now) == 3
+
+    @image('combat/hud_xiaoyu.webp')
     def test_unknown_member_generic(self, main: Combat, clock, monkeypatch):
         # Slot 2 not identified: logged, the generic rotation for the whole fight
         game = FakeGame(main, clock, monkeypatch, TRIO, unknown=(2,))
