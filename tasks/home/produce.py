@@ -29,8 +29,9 @@ from tasks.home.saddle import (
 from tasks.item.keywords import resolve_item
 from tasks.kibo.stock import CardStockRecord
 
-# Most of one product per row where the game data names no limit (500 of an ingot or a plank, 100 of a craft). Our own
-# 200 for every product stopped 25 of 28 rows of 软木板 on 12-22 with materials left: smaller rows, more visits
+# Most of one product per row where the game data names no limit (500 of an ingot or a plank, 100 of a craft).
+# 家园币攻略模式 is written around it for every product: a row of each ingot shares its 300 charcoal, 500 of the first
+# would leave none for the next
 PRODUCE_BATCH = 200
 # Preferred buildings first within each production step. The basic building can cover recipes it knows.
 GUIDE_SUPPLY_BUILDINGS = ((2020, 2004), (2021, 2007), (2023, 1000))
@@ -373,6 +374,8 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         ]
         can = min(max(owned - k, 0) // need for (owned, need), k in zip(materials, keep)) if materials else 0
         row = recipe.limit or PRODUCE_BATCH
+        if home_coin_guide(self.config):
+            row = min(row, PRODUCE_BATCH)
         make = min(want - (stock + queued) if want is not None else row, can, row)
         if make <= 0:
             logger.info(

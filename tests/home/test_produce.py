@@ -218,10 +218,12 @@ class TestMaterialKeys:
         assert 400 < x < 460 and 160 < y < 220
 
 
-def test_a_row_is_as_large_as_the_game_and_the_materials_allow():
-    # 12-22: 25 of 28 rows of 软木板 stopped at 200 with materials left, a visit every few minutes made up for it
+def test_a_row_is_as_large_as_the_game_and_the_materials_allow(monkeypatch):
+    # 200 of every product was our own limit: smaller rows than the materials allow, more visits
+    monkeypatch.setattr('tasks.home.produce.home_coin_guide', lambda config: config)
     made = []
     main = HomeProduce.__new__(HomeProduce)
+    main.config = False
     main.produce_select = lambda building, recipe: True
     main.panel_is_locked = lambda: False
     main.panel_idle_rows = lambda: 4
@@ -243,3 +245,6 @@ def test_a_row_is_as_large_as_the_game_and_the_materials_allow():
     assert make(2000, 3000, stock=1900) == 100
     assert make(300, 3000, stock=300) == 0
     assert made == [500, 130, 500, 100]
+    # 家园币攻略模式 keeps the rows its author wrote it with
+    main.config = True
+    assert make(None, 3000) == make(2000, 3000) == 200

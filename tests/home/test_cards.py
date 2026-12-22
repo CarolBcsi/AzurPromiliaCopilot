@@ -74,7 +74,7 @@ def _dummy_produce(materials_by_recipe, stock_by_recipe=None):
     started = []
 
     p = HomeProduce.__new__(HomeProduce)
-    p.config = SimpleNamespace(is_template_config=True)
+    p.config = SimpleNamespace(is_template_config=True, cross_get=lambda *args, default=None: default)
     p.device = SimpleNamespace(screenshot=lambda: None)
     p.produce_made = 0
     p.produce_select = lambda building, recipe: True
@@ -198,7 +198,7 @@ def test_upstream_intermediate_expansion_and_auto_pool():
 def test_locked_card_fallback_and_persistence(tmp_path):
     record = CardStockRecord.for_config('cards_locked', folder=str(tmp_path))
     p = HomeProduce.__new__(HomeProduce)
-    p.config = SimpleNamespace(is_template_config=True)
+    p.config = SimpleNamespace(is_template_config=True, cross_get=lambda *args, default=None: default)
     p.device = SimpleNamespace(screenshot=lambda: None)
     p.produce_made = 0
     p.ui_page_appear = lambda page: True
