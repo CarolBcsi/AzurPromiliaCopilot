@@ -224,7 +224,7 @@ class TestTasks:
 
 
 class TestFarm:
-    """The farm mode uses cards only, whatever the setting says"""
+    """The farm mode uses cards only, whatever the setting says; the boss of the route follows it"""
 
     @staticmethod
     def farm(clock, monkeypatch, kinds, method='auto', unproven='usual'):
@@ -250,15 +250,21 @@ class TestFarm:
         monkeypatch.setattr(config, 'task_call', lambda *args, **kwargs: None)
         assert main.field_must_leave() is (unproven == 'strict')
         main.kibo_farm_run()
-        return main.field_must_leave(), left
+        # Whatever attacks on the way and is no boss of the route is run away from
+        assert main.field_must_leave()
+        return left
 
-    def test_cards_only(self, clock, monkeypatch):
-        # 113 柯瑞夏 is proven ordinary, the other boss has to be hit without a proof
-        assert self.farm(clock, monkeypatch, (0, OPEN_BOSS, 113)) == (True, [[0, 113]])
+    @pytest.mark.parametrize('kinds, method', [((0, OPEN_BOSS, 113), 'auto'), ((OPEN_BOSS,), 'boss_only')])
+    def test_bosses_follow_the_setting(self, clock, monkeypatch, kinds, method):
+        # A boss can only be caught after it was weakened. 113 柯瑞夏 is proven ordinary
+        assert self.farm(clock, monkeypatch, kinds, method) == [list(kinds)]
+        assert self.farm(clock, monkeypatch, kinds, method, 'strict') == [[k for k in kinds if k != OPEN_BOSS]]
 
-    @pytest.mark.parametrize('kinds, method', [((0, OPEN_BOSS), 'boss_only'), ((OPEN_BOSS,), 'auto')])
-    def test_bosses_the_player_chose(self, clock, monkeypatch, kinds, method):
-        # They can only be caught after a fight: 仅打首领, or a species without another spot, follows the setting
-        assert self.farm(clock, monkeypatch, kinds, method) == (False, [list(kinds)])
-        strict = self.farm(clock, monkeypatch, kinds, method, unproven='strict')
-        assert strict == (True, [[k for k in kinds if not k]])
+    def test_boss_fight(self, clock):
+        boss = next(b for b in WorldBoss.all() if b.enemy_group == OPEN_BOSS)
+        main = KiboCatch(Config('template', task='KiboCatch'), device=SimDevice(clock))
+        assert not main.field_must_leave() and not main.field_must_leave(boss=boss)
+        main.farm_cards_only = True
+        assert main.field_must_leave() and not main.field_must_leave(boss=boss)
+        main.config.SpecialKibo.Unproven = 'strict'
+        assert main.field_must_leave(boss=boss)

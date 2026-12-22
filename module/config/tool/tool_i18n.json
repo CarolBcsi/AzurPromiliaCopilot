@@ -257,7 +257,7 @@
     "Profile": {
       "zh-CN": {
         "name": "推荐方案",
-        "help": "佛系清日常：清理每日与每周基础日常、福利、商店、家园收菜做饭孵蛋与生产订单材料、体力委托、周本、危机讨伐与奇波对决，野外宝箱只开每日刷新的（周常开启10个野外随机宝箱）；全自动长草：在此基础上开启激活传送点、大世界探索收集、全部野外宝箱与自动采集；通宵刷闪与刷奇波：再把星结奇波切到定点刷种，整晚反复抓下面选的奇波（异色也用星结卡抓，绝不攻击），需要足够的星结卡，刷种时只用卡、不攻击，另外开启全图逛街（野外头目保持你自己的设置）。前两个方案会把星结奇波切回图鉴补漏。养成不在任何方案里：不开它通常也能拿满每日 100 点活跃，它会消耗经验材料与尤尼，需要时在「养成与规划 → 养成」手动开启。",
+        "help": "佛系清日常：清理每日与每周基础日常、福利、商店、家园收菜做饭孵蛋与生产订单材料、体力委托、周本、危机讨伐与奇波对决，野外宝箱只开每日刷新的（周常开启10个野外随机宝箱）；全自动长草：在此基础上开启激活传送点、大世界探索收集、全部野外宝箱与自动采集；通宵刷闪与刷奇波：再把星结奇波切到定点刷种，整晚反复抓下面选的奇波（异色也用星结卡抓，绝不攻击），需要足够的星结卡，刷野外奇波时只用卡、不攻击（路线上的首领按「特殊奇波」设置），另外开启全图逛街（野外头目保持你自己的设置）。前两个方案会把星结奇波切回图鉴补漏。养成不在任何方案里：不开它通常也能拿满每日 100 点活跃，它会消耗经验材料与尤尼，需要时在「养成与规划 → 养成」手动开启。",
         "option_i18n": {
           "casual": "佛系清日常",
           "full_auto": "全自动长草",
@@ -266,7 +266,7 @@
       },
       "en-US": {
         "name": "Preset Profile",
-        "help": "Casual Dailies: core daily/weekly routines, freebies, shops, homestead chores and order goods, commissions, weekly boss, crisis and Kibo Duel, plus the daily respawning field chests (the weekly \"open 10 random field chests\"); Full-Auto Farming: adds teleport activation, open-world collection, every field chest and gathering; Overnight Shiny Hunter: switches Kibo Catching to the farm mode, which catches the kibo chosen below all night (shinies by star-link too, never attacked) and needs plenty of star-link cards, never attacks while farming, and adds Full-map Stroll (Field Elites stays as you set it). The first two put Kibo Catching back to the codex gaps. Growth is in no preset: the 100 daily activity points are usually reached without it and it spends experience items and Uni, switch it on under Growth & Planning > Growth when you want it.",
+        "help": "Casual Dailies: core daily/weekly routines, freebies, shops, homestead chores and order goods, commissions, weekly boss, crisis and Kibo Duel, plus the daily respawning field chests (the weekly \"open 10 random field chests\"); Full-Auto Farming: adds teleport activation, open-world collection, every field chest and gathering; Overnight Shiny Hunter: switches Kibo Catching to the farm mode, which catches the kibo chosen below all night (shinies by star-link too, never attacked) and needs plenty of star-link cards, attacks no wild kibo while farming (the boss of the route follows the Special Kibo setting), and adds Full-map Stroll (Field Elites stays as you set it). The first two put Kibo Catching back to the codex gaps. Growth is in no preset: the 100 daily activity points are usually reached without it and it spends experience items and Uni, switch it on under Growth & Planning > Growth when you want it.",
         "option_i18n": {
           "casual": "Casual Dailies",
           "full_auto": "Full-Auto Farming",

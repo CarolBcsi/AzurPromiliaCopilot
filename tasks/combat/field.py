@@ -238,11 +238,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         """
         return None
 
-    def field_strict(self):
+    def field_strict(self, boss=None):
         """
+        Args:
+            boss (WorldBoss | None): The boss or elite to fight
+
         Returns:
             bool: If enemies that are not proven ordinary are left alone: the player's setting (SpecialKibo.Unproven),
-                or a task that never attacks them (the kibo farm)
+                or a task that never attacks them (the kibo farm, except the boss of its route)
         """
         return unproven_strict(getattr(self, 'config', None))
 
@@ -273,7 +276,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         Returns:
             bool: True to press nothing and leave
         """
-        if not self.field_strict():
+        if not self.field_strict(boss):
             return False
         if not groups and boss is not None:
             groups = (boss.enemy_group,)
