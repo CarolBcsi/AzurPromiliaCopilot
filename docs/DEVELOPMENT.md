@@ -271,7 +271,7 @@ class TestMail:
   `packrepo/<版本>/full.pack`、`packrepo/<新>/update_<旧>.pack`，依赖读同级的 `packdep/<名字>/`。
   `packs` 分支每次发布被换成一个孤立提交，只有当前这一套包。
 - 版本号是“发布线”上的提交：`deploy/build_packs.py` 把每个发布标签做成一个提交，树是安装包里的 mod 文件
-  （不含 `tests/`、`collection/`、`deploy/` 等，规则在 `deploy/assemble.py`），作者和时间取自标签，同一个标签每次
+  （不含 `tests/`、`collection/`、`deploy/` 等，规则在 `deploy/assemble.py`；`deploy/VERSION` 从 0.4.15 起包含在内，运行中的 APC 靠它知道自己的版本），作者和时间取自标签，同一个标签每次
   得到同一个版本号。最近 10 个发布有到最新版的增量包，更老的从完整包重建。
 - 通道只更新 mod 文件和 `pack_deps`（alasio、msgspecerror）。alasio 是 APC 自己构建的 wheel：构建时放进 pack
   server 的缓存，代替 PyPI 上的同版本号发行，产物逐文件与 wheel 比对；补丁变了而版本号没变，客户端按新的索引

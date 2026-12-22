@@ -727,6 +727,8 @@ owner：家园要「持续稳定产出循环」，攻略模式是别人贡献的
 - 推送：`module/notify.py`，五类消息各有开关（停止、暂停 / 恢复、需要你、特殊奇波、每日报告），没有渠道就不发。服务返回的错误算发送失败，日志只写一行、不含密钥，20 秒超时。
 - 日报：`module/history.py` 在每个任务后读仪表盘已有的计数（不加 OCR），04:00 换日，写 `config/<配置>.history.jsonl`；`module/report.py` 另读对决的 `blocked`、家园的 `home_loop.json`（文件还没有时跳过）和暂停记录，列出没做完的事和原因。
 - 反馈包：`tasks/tool/feedback.py`，只在本机写 zip，不上传。
+- 出错 zip：`module/error_zip.py`，log.txt 第一行是 APC 版本、客户端语言、ADB / 云游戏和系统；用 deflate 压缩，unzip 和 Windows 资源管理器都能打开。
+- 先更新再试：更新器只知道发布线的提交，`module/gui/update_watch.py` 在后端从更新源的 `manifest.json`（`label`）查出版本号，写 `config/update.json`；`module/explain.py` 的 `UPDATE_FIRST` 列出哪些出错原因要提醒先更新。
 - 概览页「当前运行」卡片在 APC 自己停下后显示原因和下一步，直到再次启动：调度器每种语言写一行 `Scheduler stopped [zh-CN]: 标题 | 原因 | 下一步`，Alasio 补丁 `deploy/patches/0027-frontend-stop-reason.patch` 读它。
 - 还没做：Windows 系统通知。
 - 还没验证：各渠道的真实推送；Windows 桌面版自动打开文件夹和 issue 页面。

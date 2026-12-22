@@ -35,7 +35,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - During game maintenance APC waits and goes on by itself afterwards. When the game asks for an update it is restarted. If a new version has to be installed, you are told, and APC goes on once it is there.
 - In the queue of the web cloud game APC waits as long as the queue moves, at most 3 hours.
 - If the game reports abnormal behaviour of the client or a ban, APC stops at once and tells you. It does not restart or try again. Look at your account before you start it again.
-- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do.
+- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do. If a newer version is out, it tells you to update first.
 - With "Enable Exception Handling" off, it stops at the first error.
 
 **Taking Turns**
