@@ -101,6 +101,15 @@ class TestPagesJp:
         assert time_left(OCR_EVENT_LEFT.ocr_single_line(main.device.image)) == timedelta(days=13, hours=15)
         assert not main.handle_guide_bubble()
 
+    @image('event/jp_event_stages_top.webp')
+    def test_top(self, main: Dungeon):
+        shown = main.event_stages_shown(EVENT)
+        assert {i: is_open for i, (_, is_open) in shown.items()} == {
+            6: True, 7: True, 8: False, 9: False, 10: False, 11: False}
+        assert main.event_stage_select(EVENT, 6) == STAGES[6]
+        assert main.event_stage_cost(STAGES[6]) == 30
+        assert main.event_read_bonus() == 0
+
     @image('event/jp_event_road.webp')
     def test_road(self, main: Dungeon):
         assert main.ui_get_current_page() == page_event_road
