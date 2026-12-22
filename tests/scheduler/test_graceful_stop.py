@@ -201,6 +201,23 @@ def collect(work, monkeypatch, request):
     return main
 
 
+def rare(work, monkeypatch, request):
+    from tasks.kibo.rare import KiboRare
+    main = quiet(KiboRare(Config('template', task='KiboRare'), device=SimDevice()))
+    main.config.override(KiboRare_Search='search')
+    main.rare_card = lambda plane: True
+    main.rare_week_done = lambda: False
+    main.special_report = main.rare_mark = lambda *args: None
+    main.collect_locked = set
+
+    def goto(*args, **kwargs):
+        work()
+        return True
+
+    main.world_goto = goto
+    return main
+
+
 def story(work, monkeypatch, request):
     from tasks.story.story import StoryQuest
     main = quiet(StoryQuest(Config('template', task='StoryQuest'), device=SimDevice()))
@@ -219,7 +236,7 @@ def story(work, monkeypatch, request):
 TASKS = [
     ('Chest', chest), ('Gather', gather), ('WorldExplore', explore), ('ParticleFarm', particle), ('Stroll', stroll),
     ('KiboCatch', kibo('codex')), ('KiboCatch', kibo('farm')), ('KiboCatch', kibo('planner')),
-    ('KiboCollect', collect), ('StoryQuest', story)]
+    ('KiboCollect', collect), ('KiboRare', rare), ('StoryQuest', story)]
 
 
 def schedule(task, main, monkeypatch):
@@ -256,7 +273,7 @@ def test_every_open_ended_task_is_here():
 
 @pytest.mark.parametrize('task, build', TASKS, ids=['Chest', 'Gather', 'WorldExplore', 'ParticleFarm', 'Stroll',
                                                     'KiboCatch-codex', 'KiboCatch-farm', 'KiboCatch-planner',
-                                                    'KiboCollect', 'StoryQuest'])
+                                                    'KiboCollect', 'KiboRare', 'StoryQuest'])
 class TestSeven:
     def test_stop(self, task, build, stopping, logs, monkeypatch, request):
         work = Work(stopping)
