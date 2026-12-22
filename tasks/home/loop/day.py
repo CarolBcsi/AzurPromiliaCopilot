@@ -21,7 +21,7 @@ LEAD_HOURS = 12
 # A recipe the game showed as locked is looked at again after this many days
 LOCKED_DAYS = 2
 # What the mines bring: 风铜矿, 闪锡矿, 镜铁矿, 空铁矿. Three of the four 260000-coin orders are made of 空铁矿
-MINED = ('common_item:303000', 'common_item:303001', 'common_item:303002', 'common_item:303003')
+MINED = ('common_item:303000', 'common_item:303001', 'common_item:303004', 'common_item:303007')
 # Rates, foods and sales shown in the log
 SHOWN = 12
 

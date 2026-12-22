@@ -240,3 +240,19 @@ class TestDay:
         # Wednesday 12-23: the week began on Monday 04:00
         assert week_start(T) == int(datetime(2026, 12, 21, 4).timestamp())
         assert week_start(datetime(2026, 12, 21, 3).timestamp()) == int(datetime(2026, 12, 14, 4).timestamp())
+
+
+def test_mined_are_the_four_ores():
+    # two of the ids named no item until 12-22: a 空铁矿场 without a kibo was never warned about
+    from tasks.home.loop.day import MINED, item_name
+    assert [item_name(key) for key in MINED] == ['风铜矿', '闪锡矿', '镜铁矿', '空铁矿']
+
+
+def test_every_key_of_the_loop_is_an_item():
+    import re
+    from pathlib import Path
+
+    from tasks.item.keywords import Item
+    folder = Path(__file__).parents[2] / 'tasks/home/loop'
+    keys = {key for file in folder.glob('*.py') for key in re.findall(r"common_item:(\d+)", file.read_text('utf-8'))}
+    assert keys and not [key for key in keys if Item.find_or_none(int(key)) is None]
