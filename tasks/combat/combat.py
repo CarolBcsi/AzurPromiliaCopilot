@@ -43,7 +43,7 @@ FIGHT_STALL = 120
 # star time had it on the next run, 7 wins over it did not (production logs 12-04 .. 12-22)
 MANUAL_AFTER = 3
 # Native auto battle can stand idle among the enemies until the member is dead, neither its toggle nor another member
-# wakes it (JP 12-22, 告灵之章 three times): the fight is taken by hand after so many seconds without damage
+# woke it (JP 12-22, 告灵之章, two recorded fights): the fight is taken by hand after so many seconds without damage
 AUTO_IDLE = 30
 # Seconds without an enemy bar by hand before a turn of the walk spiral looks for the next wave
 MANUAL_SEEK = 6
