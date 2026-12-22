@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from module.config.config_file import ConfigFile
+from module.ocr.ocr import BoxedResult
 from tasks.explore.minigames.data import exploration_challenge_targets, minigame_spec, minigame_specs
 from tasks.explore.minigames.runner import WorldMinigames
 from tasks.explore.minigames.stats import MinigameStats
@@ -474,10 +475,20 @@ def test_pl10220_matches_build_twice_before_clicking(monkeypatch, labels, succes
     ui.device.click = clicks.append
     ui.appear = lambda *a: False
     ui.loop = lambda **kwargs: range(len(labels))
+    fix = SimpleNamespace(position=spec.pos[:2], plane=spec.plane, local=True)
+    ui.minimap = SimpleNamespace(position=spec.pos[:2], plane=spec.plane, update=lambda *a, **k: fix)
+    ui.is_flying = ui.is_mounted = ui.is_field_combat = ui.is_auto_fighting = ui.is_combo = lambda: False
+    ui.field_special_kibo = lambda: None
+    ui._has_nav_context = lambda: False
+    ui.nav_gate_at = lambda *a: None
+    ui.nav_flight_clear_of_gates = lambda *a: False
+    ui._mg_face_nearby = lambda *a: None
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: [])
     text = iter(labels)
-    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: (next(text), 'row'))
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda image: [
+        BoxedResult((789, 351, 960, 377), next(text, ''), .97)])
     assert ui._t16_start(spec, spec.pos) is success
-    assert clicks == (['row'] if success else [])
+    assert len(clicks) == int(success)
 
 
 def test_misty_forest_one_discrepancy_keeps_confirmed_music_and_other_clears(tmp_path):
