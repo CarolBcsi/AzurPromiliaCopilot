@@ -1,5 +1,6 @@
 from alasio.testing.screenshot import image
 
+from module.config.config_file import ConfigFile
 from tasks.home.home import Home
 from tasks.home.keywords import HomeBuilding
 from tasks.home.labour import labour_demand, labour_next
@@ -54,6 +55,20 @@ class TestPage:
         # the best three of 元素 are in the pool already (冰灵偶 27 added by hand), the first free one is next
         assert [(r, c) for r, c, pooled, busy in tiles if pooled] == [(0, 0), (0, 2), (0, 3)]
         assert [(r, c) for r, c, pooled, busy in tiles if not pooled and not busy][0] == (0, 1)
+
+    @image('home/labour_element.webp')
+    def test_scores(self, main: Home):
+        # single scores were missed at their own size, a kibo of a squad with one was never remembered
+        rows = [[main.labour_tile_signature(r, c) for c in range(4)] for r in range(2)]
+        assert rows == [['41-27-21', '29-29', '27', '25-25-25'], ['29-25', '25', '24', '23']]
+
+    @image('home/labour_element.webp')
+    def test_equipped_is_skipped(self, main: Home):
+        main.labour_equipped = lambda: set()
+        assert (1, 1) in main.labour_free(4)
+        main.labour_equipped = lambda: {'4:25'}
+        free = main.labour_free(4)
+        assert (1, 1) not in free and (1, 2) in free
 
     @image('home/labour_wood.webp')
     def test_tags(self, main: Home):
@@ -252,3 +267,62 @@ class TestFilterJP:
             assert main.appear(LABOUR_FILTERED) is True
         finally:
             set_game_lang('cn')
+
+
+class TestUnstaffed:
+    """空铁矿场 brought nothing from 12-18 to 12-22: nobody worked there and nothing said so"""
+    # NO.1 to NO.31 of that homestead; the scan of 12-22 04:08 ended at NO.24
+    LAYOUT = [1000, 13003, 13001, 11001, 10001, 13002, 13004, 2009, 2004, 9001, 3023, 13005, 2007, 2008, 2024, 13011,
+              2014, 3023, 2004, 3023, 2008, 1000, 10001, 2007, 2023, 13012, 13013, 2020, 2022, 2021, 2027]
+
+    def test_every_mine_wants_a_kibo(self):
+        placed = [HomeBuilding.find(ident) for ident in self.LAYOUT]
+        assert labour_demand(placed)[7] == 5
+        assert labour_demand(placed[:24])[7] == 3
+
+    def test_drags_start_off_the_chest(self):
+        from tasks.home.building import BUILDING_LIST_DRAG
+        for forward in (True, False):
+            for _ in range(200):
+                (x, _), _ = BUILDING_LIST_DRAG.drag_points(forward)
+                assert 160 < x < 960
+
+    @image('home/building_mine_idle.webp')
+    def test_ribbon(self, main: Home):
+        # 工作室 and the shops have a queue that may be empty, the mine has not; NO.26 has its name under a bubble
+        from tasks.home.building import OCR_BUILDING_LIST, idle_gatherers
+        assert idle_gatherers(OCR_BUILDING_LIST.detect_and_ocr(main.device.image)) == {13013: True}
+
+    @image('home/mine_unstaffed.webp')
+    def test_page(self, main: Home):
+        from module.base.words import has_word
+        from tasks.home.labour import OCR_STATION, STATION_EMPTY
+        assert has_word(OCR_STATION.ocr_single_line(main.device.image), STATION_EMPTY)
+
+    def test_watched_once_a_day_whatever_the_pool_says(self, tmp_path, monkeypatch):
+        import json
+        from types import SimpleNamespace
+
+        from tasks.home import labour
+        mine = HomeBuilding.find(13013)
+        monkeypatch.setattr(labour, 'ConfigFile', lambda config, name: ConfigFile(config, name, folder=str(tmp_path)))
+        main = labour.HomeLabour.__new__(labour.HomeLabour)
+        main.config = SimpleNamespace(config_name='watch', is_template_config=False)
+        seen = []
+
+        def inventory():
+            seen.append('list')
+            main.building_idle = [mine]
+            return [mine]
+
+        main.building_inventory = inventory
+        main.labour_unstaffed = lambda idle: list(idle)
+        assert main.labour_watch_due()
+        labour.save_labour(main.config, {7: 5}, {7: 4})
+        assert not main.labour_watch_due()
+        monkeypatch.setattr(labour, 'server_day', lambda: '2099-01-01')
+        assert main.labour_watch_due()
+        assert main.labour_watch() == [mine] and seen == ['list']
+        assert not main.labour_watch_due()
+        data = json.loads(next(tmp_path.iterdir()).read_text(encoding='utf-8'))
+        assert data['unstaffed'] == ['空铁矿场'] and data['types']['7'] == {'name': '采矿', 'places': 5, 'pool': 4}

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import ClassVar, NamedTuple, Optional, Tuple
+from typing import NamedTuple, Optional, Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -33,7 +33,6 @@ class GrowLine(Keyword):
     ranks for every 灵子 of a rarity. A character's or a kibo's level cap is the 星识等级 its levels need and nothing
     else (no breakthrough: the game's 临阶 ranks of a character need a level but cap none).
     """
-    instances: ClassVar = {}
 
     # hero, kibo, soul
     kind: str
@@ -137,7 +136,6 @@ class GrowLine(Keyword):
 @dataclass(repr=False, eq=False)
 class ExpItem(Keyword):
     """An experience item: 星脉结晶 for characters and 灵子, 星语果 for kibo. The name is the item name."""
-    instances: ClassVar = {}
 
     # common_item id
     item: int
@@ -166,7 +164,6 @@ class WorldDifficulty(Keyword):
     (met from the start); 3 .. 7 name server-side tasks the client has no row for. No character, kibo or 灵子 level
     cap uses it. Not a map's 世界难度 (world_difficulty_city, opened by the 群星的试炼 quests).
     """
-    instances: ClassVar = {}
 
     # Level range of the enemies, e.g. 'lv.1-lv.50'
     note: str
@@ -177,7 +174,6 @@ class WorldDifficulty(Keyword):
 @dataclass(repr=False, eq=False)
 class Soul(Keyword):
     """A 灵子 (soulessence), e.g. 远古秘钥. Its rarity picks its level curve, GrowLine.soul(rarity)."""
-    instances: ClassVar = {}
 
     rarity: int
     # Character role (position) its passive is for, 0 for any
@@ -193,7 +189,6 @@ class Soul(Keyword):
 @dataclass(repr=False, eq=False)
 class TalentRank(Keyword):
     """A 星赐临阶 rank of a character (talent_rank), cn is the character's name; TalentRank.of(hero) gives its ranks"""
-    instances: ClassVar = {}
 
     hero: int
     # 1 .. 12, I .. XII on the page
@@ -222,7 +217,6 @@ class TalentRank(Keyword):
 @dataclass(repr=False, eq=False)
 class TalentRune(Keyword):
     """A 星赐 rune (talent_rune), cn is its item name, e.g. 狼神之影·烁"""
-    instances: ClassVar = {}
 
     # common_item id of the rune
     item: int
@@ -253,7 +247,6 @@ class TalentRune(Keyword):
 @dataclass(repr=False, eq=False)
 class RuneRecipe(Keyword):
     """A rune made from runes (talent_rune_compose), id and cn are the made rune item's"""
-    instances: ClassVar = {}
 
     # ((table, id, amount), ...)
     materials: Tuple[tuple, ...]
@@ -264,7 +257,6 @@ class RuneRecipe(Keyword):
 @dataclass(repr=False, eq=False)
 class RuneBox(Keyword):
     """An item whose gift list has runes (星赐启辉礼盒, 首领星赐秘礼), id and cn are the item's"""
-    instances: ClassVar = {}
 
     # ((table, id, amount), ...) as giftBagReward lists them
     contents: Tuple[tuple, ...]
@@ -278,7 +270,6 @@ class Gear(Keyword):
     A piece of gear (accessory), cn is its name, e.g. 卓行先锋之戒 (the 装备替换 page adds +level). levels[n] is the
     cost from level n to n + 1, () at the max level.
     """
-    instances: ClassVar = {}
 
     # 0 .. 4
     rarity: int
@@ -315,7 +306,6 @@ class Gear(Keyword):
 @dataclass(repr=False, eq=False)
 class GearQuality(Keyword):
     """A 品阶 of gear (accessory_quality): 新手, 进阶, 精良, 史诗, 传奇"""
-    instances: ClassVar = {}
 
     # Share of the attributes it gives, ‱
     value: int
@@ -324,7 +314,6 @@ class GearQuality(Keyword):
 @dataclass(repr=False, eq=False)
 class GrowConstant(Keyword):
     """A numeric game constant for growth & cultivation (game / grow_constants)"""
-    instances: ClassVar = {}
 
     key: str = ''
     value: int = 0
@@ -341,7 +330,6 @@ class GrowConstant(Keyword):
 @dataclass(repr=False, eq=False)
 class GearSet(Keyword):
     """A gear set (accessory_set), Gear.set is its id"""
-    instances: ClassVar = {}
 
     # ((pieces worn, skill id), ...)
     skills: Tuple[Tuple[int, int], ...] = ()
@@ -350,7 +338,6 @@ class GearSet(Keyword):
 @dataclass(repr=False, eq=False)
 class GearAdvice(Keyword):
     """The gear the game recommends for a character from a 星识等级 on (accessory_recommend)"""
-    instances: ClassVar = {}
 
     # CharacterKit id
     hero: int

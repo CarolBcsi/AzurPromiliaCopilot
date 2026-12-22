@@ -45,6 +45,14 @@
         "value": "empty",
         "option": ["empty", "one_key", "keep"]
       },
+      "GearOrder": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "GearOrder",
+        "dt": "select",
+        "value": "guide",
+        "option": ["guide", "all"]
+      },
       "TeamSoul": {
         "task": "Grow",
         "group": "Grow",
@@ -142,6 +150,13 @@
         "arg": "NextCap",
         "dt": "checkbox",
         "value": true
+      },
+      "LaterSquad": {
+        "task": "Planner",
+        "group": "Planner",
+        "arg": "LaterSquad",
+        "dt": "checkbox",
+        "value": false
       }
     },
     "Scheduler": {

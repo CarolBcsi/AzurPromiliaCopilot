@@ -989,7 +989,7 @@ def test_collect_minigame_catches_click_spam_and_fails_only_that_stop(monkeypatc
     wm.solver_for_type = lambda _t: _raising_solver
 
     stop = SimpleNamespace(
-        target=SimpleNamespace(ref=spec.id, plane=spec.plane, region=spec.region),
+        target=SimpleNamespace(ref=spec.id, plane=spec.plane, region=spec.region, key='minigame:10147'),
         position=(spec.pos[0], spec.pos[1]),
         kind='minigame',
     )

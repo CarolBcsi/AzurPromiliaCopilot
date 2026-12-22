@@ -5,8 +5,8 @@ from assets.redeem.asset import (
     MENU_GOTO_SETTINGS, REDEEM_CHECK, REDEEM_ENTER, REDEEM_INPUT_EMPTY, SETTINGS_ACCOUNT_ON, SETTINGS_CHECK,
     SETTINGS_GOTO_ACCOUNT)
 from tasks.base.page import page_menu, page_settings
-from tasks.redeem.codes import INVALID, REDEEMED, USED, result_match
-from tasks.redeem.redeem import OCR_REDEEM_RESULT, Redeem
+from tasks.redeem.codes import INVALID, REDEEMED, USED, result_match, same_code
+from tasks.redeem.redeem import OCR_REDEEM_FIELD, OCR_REDEEM_RESULT, Redeem
 
 
 class TestSettings:
@@ -30,6 +30,13 @@ class TestSettings:
         assert not main.appear(SETTINGS_GOTO_ACCOUNT)
         assert main.appear(REDEEM_ENTER)
 
+    @image('redeem/settings_account_wide.webp')
+    def test_settings_account_wide(self, main: Redeem):
+        # 12-22: five tabs instead of six, 账户 further left
+        assert main.ui_get_current_page() == page_settings
+        assert main.appear(SETTINGS_ACCOUNT_ON)
+        assert not main.appear(SETTINGS_GOTO_ACCOUNT)
+
 
 class TestDialog:
     @image('redeem/dialog_empty.webp')
@@ -45,6 +52,13 @@ class TestDialog:
     def test_typed(self, main: Redeem):
         assert main.is_redeem_input()
         assert not main.appear(REDEEM_INPUT_EMPTY)
+
+    @image('redeem/dialog_wrong.webp')
+    def test_wrong_text(self, main: Redeem):
+        # The Ctrl+A of the cloud client left its "a" in the field
+        assert main.is_redeem_input() and not main.appear(REDEEM_INPUT_EMPTY)
+        text = OCR_REDEEM_FIELD.ocr_single_line(main.device.image)
+        assert same_code(text, 'aLSXYFULI') and not same_code(text, 'LSXYFULI')
 
 
 class TestResult:

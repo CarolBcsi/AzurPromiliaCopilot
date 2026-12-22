@@ -30,6 +30,7 @@ STEPS = {
     'UI ensure': ('确认当前界面', 'Check the current page'),
     'UI ensure index': ('确认当前界面', 'Check the current page'),
     'UI goto {}': ('前往 {}', 'Go to {}'),
+    'UI rescue': ('离开卡住的界面', 'Leave the page it is stuck on'),
     'UI input number': ('输入数量', 'Enter a number'),
     # freebies and daily
     'Sign-in': ('签到', 'Sign-in'),
@@ -107,6 +108,7 @@ STEPS = {
     'Home feed': ('家园：投喂', 'Homestead: feed'),
     'Home cook': ('家园：烹饪锅', 'Homestead: cooking pot'),
     'Home mill': ('家园：磨坊', 'Homestead: mill'),
+    'Home loop plan': ('家园：循环试算', 'Homestead: loop dry run'),
     'Home hatch': ('家园：孵化桩', 'Homestead: hatchery'),
     'Hatch collect': ('孵化桩：收取奇波', 'Hatchery: collect kibo'),
     'Hatch incubate': ('孵化桩：放入奇波蛋', 'Hatchery: incubate eggs'),
@@ -216,6 +218,9 @@ STEPS = {
     'Game time set {}:00': ('调整游戏时间到 {}:00', 'Set the game time to {}:00'),
     # tools; Device is also the rule the worker logs when it connects
     'Device check': ('设备检查', 'Device check'),
+    'Notify test': ('发送测试消息', 'Test message'),
+    'Daily report': ('今日收获', 'Daily report'),
+    'Feedback pack': ('生成反馈包', 'Feedback pack'),
     'Device': ('设备', 'Device'),
     'Display': ('显示', 'Display'),
     'Game': ('游戏', 'Game'),

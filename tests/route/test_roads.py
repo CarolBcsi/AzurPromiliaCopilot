@@ -114,7 +114,7 @@ def test_generated_roads():
         here = point
 
 
-def test_plan_on_roads():
+def test_plan_on_roads(planner_clock):
     teleports = [Teleport.find(i) for i in (1000001, 1000002, 1000004, 1000011, 1000013)]
     copper = select_targets(100000, items=['风铜矿'])
     plan = plan_route(copper, teleports, plane=100000)

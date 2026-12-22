@@ -167,7 +167,8 @@ class Oculus(WorldInteract, World):
         本区域星律已全部收集).
 
         Returns:
-            bool: If every level of the region is paid
+            bool | None: If every level of the region is paid, None if neither 全部提交 was tapped nor
+                本区域星律已全部收集 shows: what is held is not handed in
 
         Pages:
             in: page_oculus
@@ -175,6 +176,7 @@ class Oculus(WorldInteract, World):
         """
         # The 获得 of the levels shows a moment after the button changed
         settle = Timer(2, count=4)
+        submitted = False
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=30):
             if self.appear(OCULUS_CHECK) and not self.appear(OCULUS_SUBMIT):
                 settle.start()
@@ -183,11 +185,15 @@ class Oculus(WorldInteract, World):
             else:
                 settle.clear()
             if self.appear_then_click(OCULUS_SUBMIT, interval=3):
+                submitted = True
                 continue
             if self.handle_reward():
                 continue
         done = self.appear(OCULUS_ALL_DONE)
         logger.attr('OculusAllPaid', done)
+        if not done and not submitted:
+            logger.warning('星律: neither 全部提交 nor 本区域星律已全部收集 on the panel')
+            return None
         return done
 
     def oculus_close(self, skip_first_screenshot=True):
@@ -203,7 +209,8 @@ class Oculus(WorldInteract, World):
     def oculus_region(self, plane):
         """
         Returns:
-            bool | None: If every level of the region is paid, None if no node of the region was reached
+            bool | None: If every level of the region is paid, None if no node of the region was reached or nothing
+                was handed in: another try next time
 
         Pages:
             in: Any
@@ -215,7 +222,8 @@ class Oculus(WorldInteract, World):
         if not opened:
             return opened
         done = self.oculus_submit()
-        logger.info(f'星律 {name}: {"every level paid" if done else "submitted what was held"}')
+        if done is not None:
+            logger.info(f'星律 {name}: {"every level paid" if done else "submitted what was held"}')
         self.oculus_close()
         return done
 

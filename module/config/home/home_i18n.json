@@ -369,7 +369,7 @@
     "Foods": {
       "zh-CN": {
         "name": "可用食物",
-        "help": "按顺序使用这些食物，每次放上整组。品质不同的同名食物分开选择，没有选中的食物不会放上餐桌。生鲜食材订单也可能需要，默认只用普通小份波波饼。",
+        "help": "按顺序使用这些食物，每次放上整组。品质不同的同名食物分开选择，没有选中的食物不会放上餐桌。生鲜食材订单也可能需要，所以默认只用小份波波饼（各种品质）。",
         "option_i18n": {
           "HomeFood_306000": "红果 (+1)",
           "HomeFood_306001": "清月果 (+1)",
@@ -628,7 +628,7 @@
       },
       "en-US": {
         "name": "Foods to use",
-        "help": "Used in this order, a whole stack at a time. Each quality of a food is its own choice, foods not chosen are never put on the table. Raw ingredients may be needed by orders, so only common Bobo biscuits by default.",
+        "help": "Used in this order, a whole stack at a time. Each quality of a food is its own choice, foods not chosen are never put on the table. Raw ingredients may be needed by orders, so only small Bobo biscuits (小份波波饼, every quality) by default.",
         "option_i18n": {
           "HomeFood_306000": "红果 (+1)",
           "HomeFood_306001": "清月果 (+1)",
@@ -1346,6 +1346,36 @@
       "en-US": {
         "name": "Refresh hopeless orders",
         "help": "Spend the free refreshes of the board (总刷新次数) on the orders that can not be done within a week (ranch goods nobody makes, a building the homestead can not have), the worst first; no premium currency. A full board of 15 gets no new orders"
+      }
+    }
+  },
+  "HomeLoop": {
+    "_info": {
+      "zh-CN": {
+        "name": "家园循环模式（开发中）",
+        "help": "让家园自己持续运转的新模式：每次先盘点食物、种子、奇波、生产队列和订单，算出每座建筑能运转到几点、会先缺什么，再按轻重安排。目前只能试算，还不会替你操作。"
+      },
+      "en-US": {
+        "name": "Homestead loop mode (in development)",
+        "help": "A new mode that keeps the homestead running by itself: it takes stock of food, seeds, kibo, queues and orders first, works out how long each building runs and what it will lack, and plans from that. For now it only calculates and does nothing for you."
+      }
+    },
+    "Mode": {
+      "zh-CN": {
+        "name": "模式",
+        "help": "试算：每次家园任务结束时，在日志里写出各建筑能运转到几点、会先缺什么，并统计每天的停工小时数。不点击、不花费，也不改变现有的家园任务和家园币攻略模式。",
+        "option_i18n": {
+          "off": "关闭",
+          "dry_run": "试算"
+        }
+      },
+      "en-US": {
+        "name": "Mode",
+        "help": "Dry run: at the end of each homestead task the log says how long each building runs and what it will lack first, and the hours each one stood still are counted per day. It clicks nothing, spends nothing, and changes neither the homestead tasks nor the coin guide.",
+        "option_i18n": {
+          "off": "Off",
+          "dry_run": "Dry run"
+        }
       }
     }
   }

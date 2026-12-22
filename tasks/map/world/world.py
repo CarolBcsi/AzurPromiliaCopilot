@@ -1034,6 +1034,13 @@ class World(SpecialWatch, MapControl, BigmapScan):
         except Exception as e:
             logger.debug(f'on_route_stop_begin telemetry skipped: {e}')
 
+    def route_stop_tried(self, stop):
+        """
+        Returns:
+            bool: If a stop that failed is a challenge that was played and lost
+        """
+        return False
+
     def on_route_stop_done(self, stop, record=None):
         """Hook fired after a route target stop completes (`DONE`)."""
         if not self.TRACK_EXPLORE_SCAN or record is None:
@@ -1189,7 +1196,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     failures += 1
                     run.consecutive_failures += 1
                     if record is not None:
-                        record.failed(stop.target, reached=result == 'arrive')
+                        record.failed(stop.target, reached=result == 'arrive', tried=self.route_stop_tried(stop))
                         dirty += 1
                     if run.consecutive_failures >= self.FAILURES_IN_ROW:
                         run.aborted = 'failures'

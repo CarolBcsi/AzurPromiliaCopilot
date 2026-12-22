@@ -86,6 +86,32 @@
         }
       }
     },
+    "GearOrder": {
+      "zh-CN": {
+        "name": "装备强化顺序",
+        "help": [
+          "队伍装备的强化顺序，养成规划和日常委托按同样的顺序备材料。",
+          "按攻略：先把输出的武器、头饰、手饰和辅助的手饰强化到 +8，再把输出的三件强化到 +12，最后是其他部位；会被推荐套装换掉的装备只强化到 +5（武器、头饰、手饰 +8）。前面的装备缺的材料不会花在后面的装备上。",
+          "逐件强化到底：按成员和部位依次强化，每件能强化多少就强化多少"
+        ],
+        "option_i18n": {
+          "guide": "按攻略",
+          "all": "逐件强化到底"
+        }
+      },
+      "en-US": {
+        "name": "Gear order",
+        "help": [
+          "The order the team's gear is raised in. The growth plan and the daily commissions gather materials in the same order.",
+          "Like the guides: weapon, earring and ring of the damage dealer and the rings of the others to +8, then those three of the damage dealer to +12, then the rest. Pieces the recommended set replaces stop at +5 (weapon, earring, ring at +8). A material a piece is short of is not spent on the pieces after it.",
+          "Piece by piece: member by member and slot by slot, each as far as the materials go"
+        ],
+        "option_i18n": {
+          "guide": "Like the guides",
+          "all": "Piece by piece"
+        }
+      }
+    },
     "TeamSoul": {
       "zh-CN": {
         "name": "提升队伍灵子",
@@ -254,6 +280,16 @@
       "en-US": {
         "name": "Prepare the Next Cap",
         "help": "Once the targets are met, keep collecting the experience for the levels of the next 星识 cap (e.g. Lv61-70), after everything else"
+      }
+    },
+    "LaterSquad": {
+      "zh-CN": {
+        "name": "规划更好的队伍",
+        "help": "编队配置按当前等级配队；练起来后会更强的队伍，它只在日志里列出要练的角色。打开后，养成规划把这些角色排在已规划的角色之后一起备材料。养成任务只升级当前编队的成员，这些角色进队后才会用上材料"
+      },
+      "en-US": {
+        "name": "Plan the better squad",
+        "help": "Team Setup builds squads for the present levels and only names, in the log, the characters a better squad would need raised. With this on, the plan gathers materials for them after everyone else. Growth levels only the members of the current squad, so the materials are used once they join it"
       }
     }
   },

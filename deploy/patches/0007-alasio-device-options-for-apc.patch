@@ -475,30 +475,30 @@ index 5ee113d..6dd11a9 100644
 -      "zh-CN": {"name": "出错时，保存 Log 和截图", "help": ""},
 +      "zh-CN": {
 +        "name": "出错时，保存 Log 和截图",
-+        "help": "保存到 log/error 文件夹，每次出错一个压缩包，包含该任务的日志和最后几张截图，反馈问题时附上。截图是游戏画面，会显示 UID"
++        "help": "保存到 log/error 文件夹，每次出错一个压缩包，包含该任务的日志和最后几张截图，反馈问题时附上。截图和日志里的 UID 会自动涂掉，发出前仍请看一眼"
 +      },
        "en-US": {
 -        "name": "Record Exception",
 -        "help": "Records exception and log into directory for review or sharing"
 +        "name": "Save Log and Screenshots on Error",
-+        "help": "One zip per error in the log/error folder, with the log of the task and its last screenshots, attach it when reporting a problem. The screenshots show the game screen including your UID"
++        "help": "One zip per error in the log/error folder, with the log of the task and its last screenshots, attach it when reporting a problem. The UID is blacked out in the screenshots and removed from the log, still have a look before you post it"
        },
        "ja-JP": {
 -        "name": "例外を記録",
 -        "help": "例外とログをディレクトリに保存し、確認や共有に使えるようにします"
 +        "name": "エラー時にログとスクリーンショットを保存",
-+        "help": "log/error フォルダにエラーごとに 1 つの zip を保存します。タスクのログと直前のスクリーンショット入り、問題報告時に添付してください。スクリーンショットはゲーム画面なので UID が写ります"
++        "help": "log/error フォルダにエラーごとに 1 つの zip を保存します。タスクのログと直前のスクリーンショット入り、問題報告時に添付してください。スクリーンショットとログの UID は自動で隠されますが、公開前に一度確認してください"
 +      },
 +      "zh-TW": {
 +        "name": "出錯時，儲存 Log 和截圖",
-+        "help": "儲存到 log/error 資料夾，每次出錯一個壓縮檔，包含該任務的日誌和最後幾張截圖，回報問題時附上。截圖是遊戲畫面，會顯示 UID"
++        "help": "儲存到 log/error 資料夾，每次出錯一個壓縮檔，包含該任務的日誌和最後幾張截圖，回報問題時附上。截圖和日誌裡的 UID 會自動塗掉，發出前仍請看一眼"
        },
 -      "zh-TW": {"name": "出錯時，保存 Log 和截圖", "help": ""},
        "es-ES": {
 -        "name": "Guardar errores",
 -        "help": "Graba los errores y los guarda automáticamente en la carpeta de logs para que puedas compartirlos fácilmente."
 +        "name": "Guardar registro y capturas al fallar",
-+        "help": "Un zip por error en la carpeta log/error, con el registro de la tarea y sus últimas capturas; adjúntalo al informar de un problema. Las capturas muestran la pantalla del juego, incluido tu UID"
++        "help": "Un zip por error en la carpeta log/error, con el registro de la tarea y sus últimas capturas; adjúntalo al informar de un problema. El UID se oculta automáticamente en las capturas y en el registro; échales un vistazo antes de publicarlo"
        }
      },
      "OnePushConfig": {

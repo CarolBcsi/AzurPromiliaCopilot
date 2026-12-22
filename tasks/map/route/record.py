@@ -10,6 +10,9 @@ its plane changes (a node in a rock niche, a chest behind a wall); plans leave i
 every day, a spot reached without one is empty today: for them only the walks that did not get there count. A
 target taken before counts more (weight()), so a time-limited run starts with the nodes known to work.
 
+An exploration challenge lost SOLVER_TRIES times by its solver waits for another version of the solver, or a higher
+星识等级 where it is a fight (tasks/explore/solver_versions.py): waits_for_solver().
+
     record = RouteRecord.for_config(self.config.config_name)
     targets = record.filter(select_targets(100000, items=[copper]))
     ...
@@ -27,6 +30,7 @@ from datetime import datetime, timedelta, timezone
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
+from tasks.explore.solver_versions import FIGHT_TYPES, solver_version
 
 SERVER_TZ = timezone(timedelta(hours=8))
 DAILY_RESET_HOUR = 4
@@ -44,6 +48,8 @@ FAILED_RETRY_LONG = 86400
 # marathon runs do not loop on it endlessly, without counting toward unreachable days
 SKIPPED_RETRY = 3600
 MAX_FAILS = 3
+# Tries of one solver version at a challenge before the spot waits for another one
+SOLVER_TRIES = 3
 # Failed on this many server days without being taken in between: unreachable for UNREACHABLE_SECONDS
 UNREACHABLE_DAYS = 2
 UNREACHABLE_SECONDS = 14 * 86400
@@ -119,8 +125,11 @@ class RouteRecord:
         # target key -> {'status': 'done' | 'failed' | 'unreachable', 'time': unix time, 'until': unix time or None,
         # 'stars': stars of a scored challenge won below 3 (done),
         # 'fails': failures in a row, 'taken': times taken, 'days': server days it failed on since it was last taken,
-        # 'data': objects.json data version an unreachable one was marked with}
+        # 'data': objects.json data version an unreachable one was marked with,
+        # 'tries', 'solver', 'level': tries of a challenge its solver lost, with which version and 星识等级}
         self.entries = file.load().get('targets', {})
+        # 星识等级 of the account, 0 if not known
+        self.player_level = 0
 
     @classmethod
     def for_config(cls, config):
@@ -157,9 +166,12 @@ class RouteRecord:
         entry = self.entries.get(target.key, {})
         return entry.get('status') == 'done' and entry.get('stars', 3) < 3
 
-    def failed(self, target, now=None, reached=False):
+    def failed(self, target, now=None, reached=False, tried=False):
         """
         The target could not be reached, or was not there or could not be used on arrival (reached=True)
+
+        Args:
+            tried (bool): The solver of a challenge played it and lost, not only a visit that ended before
         """
         now = time.time() if now is None else now
         entry = self.entries.get(target.key, {})
@@ -174,8 +186,10 @@ class RouteRecord:
             days.add(server_day(now))
         days = sorted(days)
         out = {'status': 'failed', 'time': int(now), 'fails': fails}
-        if target.kind == 'minigame' and 'rewards' in entry:
-            out['rewards'] = entry['rewards']
+        if target.kind == 'minigame':
+            if 'rewards' in entry:
+                out['rewards'] = entry['rewards']
+            out.update(self._solver_tries(target, entry, tried))
         if days:
             out['days'] = days
         if entry.get('taken'):
@@ -194,6 +208,33 @@ class RouteRecord:
         if daily_chest and out['status'] != 'unreachable':
             out['until'] = min(out['until'], int(next_daily_reset(now)))
         self.entries[target.key] = out
+
+    def _solver_tries(self, target, entry, tried):
+        """
+        Returns:
+            dict: 'tries', 'solver' and 'level' of the entry of a challenge after another failure
+        """
+        version = solver_version(target.spawner)
+        same = entry.get('solver') == version and not self._stronger(target, entry)
+        out = {'tries': (entry.get('tries', 0) if same else 0) + bool(tried), 'solver': version}
+        level = self.player_level or entry.get('level', 0)
+        if target.spawner in FIGHT_TYPES and level:
+            out['level'] = level
+        return out
+
+    def _stronger(self, target, entry):
+        """If a challenge with a fight was lost at a lower 星识等级"""
+        return target.spawner in FIGHT_TYPES and 0 < entry.get('level', 0) < self.player_level
+
+    def waits_for_solver(self, target):
+        """
+        Returns:
+            bool: If the solver of a challenge lost it SOLVER_TRIES times and nothing changed since
+        """
+        entry = self.entries.get(target.key, {})
+        return (target.kind == 'minigame' and entry.get('status') != 'done'
+                and entry.get('tries', 0) >= SOLVER_TRIES and entry.get('solver') == solver_version(target.spawner)
+                and not self._stronger(target, entry))
 
     def skipped(self, target, now=None, cooldown=None):
         """
@@ -217,8 +258,8 @@ class RouteRecord:
             until = int(now + cooldown)
         entry = self.entries.get(target.key, {})
         out = {'status': 'skipped', 'time': int(now), 'until': until}
-        if getattr(target, 'kind', '') == 'minigame' and 'rewards' in entry:
-            out['rewards'] = entry['rewards']
+        if getattr(target, 'kind', '') == 'minigame':
+            out.update({k: entry[k] for k in ('rewards', 'tries', 'solver', 'level') if k in entry})
         if entry.get('days'):
             out['days'] = list(entry['days'])
         if entry.get('taken'):
@@ -229,13 +270,19 @@ class RouteRecord:
         """
         Returns:
             bool: True if the target is not in the record or has respawned; an unreachable one again once the game
-                data of its plane changed
+                data of its plane or the solver of the challenge changed; a challenge its solver keeps losing only
+                once that changed
         """
         entry = self.entries.get(target.key)
         if entry is None:
             return True
-        if entry.get('status') == 'unreachable' and entry.get('data', '') != plane_data(target.plane):
-            return True
+        if self.waits_for_solver(target):
+            return False
+        if entry.get('status') == 'unreachable':
+            if entry.get('data', '') != plane_data(target.plane):
+                return True
+            if target.kind == 'minigame' and entry.get('solver') != solver_version(target.spawner):
+                return True
         until = entry.get('until')
         if target.kind == 'kibo_egg' and target.reborn == WILD_EGG_CYCLE and entry.get('status') in ('done', 'skipped'):
             recorded_at = entry.get('time')

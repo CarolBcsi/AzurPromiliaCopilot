@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import ClassVar, Tuple
+from typing import Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -7,7 +7,6 @@ from module.ocr.keyword import Keyword
 @dataclass(repr=False, eq=False)
 class GameEvent(Keyword):
     """A tab of the events page (game_events), named as the tab"""
-    instances: ClassVar = {}
 
     # What kind of event it is, every kind has its own page: 100 stages with daily bonus claims (祖灵战歌),
     # 30 deliveries, one a day (栗栗花的大计划), 130 奇波侦查队, 60 a story with a training plan, ...
@@ -19,7 +18,6 @@ class GameEvent(Keyword):
 @dataclass(repr=False, eq=False)
 class EventStage(Keyword):
     """A stage of an event of type 100 (repeat_event_level), e.g. 灵奏之章"""
-    instances: ClassVar = {}
 
     event: int
     # Place in the chain, from 1: a stage opens when the one before it is cleared
@@ -42,7 +40,6 @@ class EventStage(Keyword):
 @dataclass(repr=False, eq=False)
 class EventClears(Keyword):
     """A reward of an event of type 100 for a number of runs won, named by its task text"""
-    instances: ClassVar = {}
 
     event: int
     clears: int
@@ -52,7 +49,6 @@ class EventClears(Keyword):
 @dataclass(repr=False, eq=False)
 class EventDelivery(Keyword):
     """A delivery of an event of type 30 (game_events_subitem), named by its card, e.g. 任务1"""
-    instances: ClassVar = {}
 
     event: int
     # Opens on this day of the event, from 1

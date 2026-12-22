@@ -33,6 +33,14 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Alas -----
     Game: "alas.Game"
     CloudGame: "alas.CloudGame"
+    TaskTurns: "alas.TaskTurns"
+
+    # ----- Notify -----
+    Notify: "alas.Notify"
+
+    # ----- DailyReport -----
+    # Scheduler: "alasio.SchedulerEnable"
+    DailyReport: "alas.DailyReport"
 
     # ----- DataUpdate -----
     # Scheduler: "alasio.SchedulerEnableU04"
@@ -125,6 +133,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeTotem: "home.HomeTotem"
     HomeForge: "home.HomeForge"
     HomeOrder: "home.HomeOrder"
+    HomeLoop: "home.HomeLoop"
 
     # ----- HomeCook -----
     # Scheduler: "alasio.SchedulerEnableU04"

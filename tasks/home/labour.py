@@ -17,6 +17,7 @@ import os
 import time
 from collections import Counter
 
+import cv2
 import numpy as np
 from alasio.ext import env
 from alasio.base.timer import Timer
@@ -27,10 +28,10 @@ from assets.home.labour.asset import (
     LABOUR_ASSIGNED, LABOUR_FILTER, LABOUR_FILTER_CHECK, LABOUR_FILTER_CONFIRM, LABOUR_FILTERED)
 from module.base.button import ClickButton
 from module.base.server_day import server_day
-from module.base.words import has_any_word
+from module.base.words import has_any_word, has_word
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, DigitCounter, Ocr
-from tasks.base.page import page_home_labour
+from tasks.base.page import page_home_building, page_home_labour
 from tasks.home.base import home_coin_guide
 from tasks.home.building import HomeBuildingList
 from tasks.home.keywords import HomeBuilding, HomeLaborType
@@ -71,6 +72,10 @@ class LabourTagOcr(Ocr):
         (r'^.*战斗.*$', '战斗小队'),
         (r'^.*小队.*$', '小队'),
     ]}
+
+# The button of a mine's page: 待派驻奇波 while no kibo is stationed there
+OCR_STATION = Ocr((820, 560, 1135, 598), name='OCR_LABOUR_STATION')
+STATION_EMPTY = '待派驻奇波'
 
 # 耕作小屋, a tab of its own beside the building list
 FARM_HOUSE = 2017
@@ -200,11 +205,11 @@ def labour_dialog_safe(text):
     return any(safe in text for safe in SAFE_DIALOGS)
 
 
-def save_labour(config, demand, counts):
+def save_labour(config, demand, counts, unstaffed=()):
     """
     The places of each work type at the buildings and the kibo of the pool with it, for the egg plan of the codex
     track: config/<config>.labour.json {"version": 1, "time": <unix seconds>, "types": {"6": {"name": "浇水",
-    "places": 1, "pool": 2}, ...}}
+    "places": 1, "pool": 2}, ...}, "unstaffed": ["空铁矿场"]}
     """
     if config.is_template_config:
         return
@@ -212,7 +217,8 @@ def save_labour(config, demand, counts):
     for labor in WORK_TYPES:
         types[str(labor)] = {'name': HomeLaborType.find(labor).cn, 'places': int(demand.get(labor, 0)),
                              'pool': int(counts.get(labor, 0))}
-    ConfigFile(config, 'labour').save({'time': int(time.time()), 'types': types})
+    ConfigFile(config, 'labour').save({'time': int(time.time()), 'types': types, 'watched': server_day(),
+                                       'unstaffed': [b.cn for b in unstaffed]})
 
 
 class HomeLabour(HomeBuildingList):
@@ -286,7 +292,12 @@ class HomeLabour(HomeBuildingList):
             str: The scores drawn on a tile, e.g. '30-30', to know a kibo again in later runs
         """
         x, top = tile_center(row, column)
-        results = Ocr((x - 16, top + 15, x + 22, top + 95), name='OCR_LABOUR_SCORES').detect_and_ocr(self.device.image)
+        # the digits are 9 px high: at their own size nearly every single score was missed, enlarged all are read
+        crop = self.device.image[top + 15:top + 95, x - 16:x + 22]
+        crop = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        crop = cv2.copyMakeBorder(crop, 20, 20, 30, 30, cv2.BORDER_REPLICATE)
+        ocr = Ocr((x - 16, top + 15, x + 22, top + 95), name='OCR_LABOUR_SCORES')
+        results = ocr.detect_and_ocr(crop, direct_ocr=True)
         digits = [re.sub(r'\D', '', r.ocr_text) for r in sorted(results, key=lambda r: r.box[1])]
         return '-'.join(d for d in digits if d)
 
@@ -483,7 +494,7 @@ class HomeLabour(HomeBuildingList):
         """
         equipped = self.labour_equipped()
         return [(r, c) for r, c, pooled, busy in self.labour_tiles() if not pooled and not busy
-                and f'{labor}:{self.labour_tile_signature(r, c)}' not in equipped]
+                and not (equipped and f'{labor}:{self.labour_tile_signature(r, c)}' in equipped)]
 
     def labour_exchange(self, short, spare, demand):
         """
@@ -641,5 +652,73 @@ class HomeLabour(HomeBuildingList):
                 added += 1
             else:
                 tried.add(labor)
-        save_labour(self.config, demand, self.labour_counts())
+        counts = self.labour_counts()
+        unstaffed = self.labour_unstaffed(self.building_idle)
+        save_labour(self.config, demand, counts, unstaffed)
         return added
+
+    def labour_watch_due(self):
+        """
+        Returns:
+            bool: If the gathering buildings were not looked at today. labour() does not run with a full pool and Swap
+                off, the very case that hid a mine without a kibo
+        """
+        if self.config.is_template_config:
+            return False
+        return ConfigFile(self.config, 'labour').load().get('watched') != server_day()
+
+    def labour_watch(self):
+        """
+        Look for gathering buildings without a kibo, once a game day. Nothing is assigned.
+
+        Returns:
+            list[HomeBuilding]: See labour_unstaffed()
+
+        Pages:
+            in: Any
+            out: page_home_building
+        """
+        logger.hr('Home labour', level=2)
+        self.building_inventory()
+        unstaffed = self.labour_unstaffed(self.building_idle)
+        # the places and the pool stay as labour() wrote them
+        file = ConfigFile(self.config, 'labour')
+        file.save({**file.load(), 'watched': server_day(), 'unstaffed': [b.cn for b in unstaffed]})
+        return unstaffed
+
+    def labour_unstaffed(self, idle):
+        """
+        Look into the gathering buildings the list showed as 空闲中 and warn about the ones without a kibo: the pool
+        is full or has nobody for them, and what they bring is missed (空铁矿 of 12-18 to 12-22). One with a kibo is
+        idle because its store is full.
+
+        Args:
+            idle (iterable[HomeBuilding]):
+
+        Returns:
+            list[HomeBuilding]: The ones without a kibo
+
+        Pages:
+            in: Any
+            out: page_home_building if it looked into one
+        """
+        empty = []
+        for building in idle:
+            self.building_list_enter()
+            tile = self.building_find(building)
+            if tile is None:
+                continue
+            for _ in self.loop(skip_first=False, timeout=8):
+                if self.ui_page_appear(page_home_building):
+                    self.click_interval(tile, interval=3)
+                    continue
+                if has_word(OCR_STATION.ocr_single_line(self.device.image), STATION_EMPTY):
+                    empty.append(building)
+                    break
+            else:
+                logger.info(f'{building.cn} is idle with a kibo in it, its store may be full')
+            self.ui_ensure(page_home_building)
+        for building in empty:
+            logger.warning(f'No kibo works in {building.cn}: it brings nothing until one is sent there '
+                           f'(劳作管理, or HomeLabour.Balance)')
+        return empty

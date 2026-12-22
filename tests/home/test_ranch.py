@@ -1,3 +1,4 @@
+import pytest
 from alasio.testing.screenshot import image
 
 from tasks.home.home import Home
@@ -304,3 +305,23 @@ class TestTap:
         device.on_click = lambda button: None
         assert home.ranch_tap(kibo('苗鸡'), 1) is False
         assert device.records_removed == ['RANCH_IN']
+
+
+@pytest.mark.parametrize('boxes, readable, seen', [(20, True, 20), (80, True, 80), (20, False, 20)])
+def test_scan_goes_round_all_boxes(monkeypatch, boxes, readable, seen):
+    home = Home.__new__(Home)
+    state = {'box': 0, 'turns': 0}
+    monkeypatch.setattr('tasks.home.ranch.RANCH_GRID_DRAG.drag', lambda main: False)
+    home.ranch_box = lambda: f'奇波小屋{state["box"] + 1}号' if readable else ''
+
+    def turn():
+        state['box'] = (state['box'] + 1) % boxes
+        state['turns'] += 1
+
+    home.ranch_box_next = turn
+    home.ranch_tiles = lambda view, wanted: ([], [((0, 0), state['box'])] if view == 'top' else [])
+    _, free = home.ranch_scan([])
+    assert [k.box for k in free] == list(range(seen)) and state['box'] == 0
+    state['turns'] = 0
+    # backwards goes on round to the first box
+    assert home.ranch_goto(free[3], 5) == 3 and state['turns'] == seen - 2
