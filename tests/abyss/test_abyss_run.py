@@ -40,7 +40,7 @@ class StubAbyss(Abyss):
         self._index = index
         return True
 
-    def abyss_team_fill(self, preset, skip_first_screenshot=True):
+    def abyss_teams_fill(self, stage, skip_first_screenshot=True):
         return True
 
     def abyss_fight(self):
@@ -85,18 +85,19 @@ class TestAbyssRun:
         # The state of 12-04: I-IV three stars, V and VI two, VII open and lost on its timer
         main = make([3, 3, 3, 3, 2, 2, 0], {7: 0, 5: 3})
         main.abyss_mode_run(SULIU)
-        # VII is lost: the day ends, no star retry
-        assert main.fights == [(7, 0)]
-        assert main.config.AbyssLossesToday.Value == 1
-        assert misses_load(main.config.Abyss.Misses) == {STAGES[6].id: (1, 0, '2026-12-05')}
+        # VII is lost: not fought again today, the star retries go on
+        assert main.fights == [(7, 0), (5, 3), (6, 0)]
+        assert main.config.AbyssLossesToday.Value == 2
+        assert misses_load(main.config.Abyss.Misses) == {STAGES[6].id: (1, 0, '2026-12-05'),
+                                                         STAGES[5].id: (1, 0, '2026-12-05')}
 
     def test_progress_then_retry(self, make):
-        # V and VI cleared by hand today with two stars, then VII won with three: the retry is V, once
+        # V and VI cleared by hand today with two stars, then VII won with three: V, then VI, both gain
         main = make([3, 3, 3, 3, 2, 2, 0], {7: 3, 5: 3, 6: 3})
         main.abyss_mode_run(SULIU)
-        assert main.fights == [(7, 3), (5, 3)]
-        assert main.config.AbyssRetriesToday.Value == 1
-        assert main.config.AbyssStars.Value == 20
+        assert main.fights == [(7, 3), (5, 3), (6, 3)]
+        assert main.config.AbyssRetriesToday.Value == 0
+        assert main.config.AbyssStars.Value == 21
 
     def test_progress_chain(self, make):
         # A fresh mode: I to IV won in a row, V lost
@@ -106,13 +107,13 @@ class TestAbyssRun:
 
     def test_lost_twice_waits(self, make):
         # VII lost on 12-04 and 12-05: it waits, the star retry of V still runs
-        main = make([3, 3, 3, 3, 2, 2, 0], {5: 3}, lost=(STAGES[6].id, 2, 51, '2026-12-05'), level=51)
+        main = make([3, 3, 3, 3, 2, 3, 0], {5: 3}, lost=(STAGES[6].id, 2, 51, '2026-12-05'), level=51)
         main.abyss_mode_run(SULIU)
         assert main.fights == [(5, 3)]
 
     def test_lost_twice_team_grew(self, make):
         # The weakest member went from Lv.51 to Lv.52 since: VII is fought again
-        main = make([3, 3, 3, 3, 2, 2, 0], {7: 3, 5: 3}, lost=(STAGES[6].id, 2, 51, '2026-12-05'), level=52)
+        main = make([3, 3, 3, 3, 2, 3, 0], {7: 3, 5: 3}, lost=(STAGES[6].id, 2, 51, '2026-12-04'), level=52)
         main.abyss_mode_run(SULIU)
         assert main.fights == [(7, 3), (5, 3)]
         # Won: forgotten
@@ -120,14 +121,14 @@ class TestAbyssRun:
 
     def test_lost_twice_two_days(self, make):
         # Lost twice, the last time two game days ago: fought again
-        main = make([3, 3, 3, 3, 2, 2, 0], {7: 0}, lost=(STAGES[6].id, 2, 51, '2026-12-03'), level=51)
+        main = make([3, 3, 3, 3, 3, 3, 0], {7: 0}, lost=(STAGES[6].id, 2, 51, '2026-12-03'), level=51)
         main.abyss_mode_run(SULIU)
         assert main.fights == [(7, 0)]
         assert misses_load(main.config.Abyss.Misses)[STAGES[6].id][0] == 3
 
     def test_lost_once_tries(self, make):
         # Lost once yesterday: tried again today
-        main = make([3, 3, 3, 3, 2, 2, 0], {7: 0}, lost=(STAGES[6].id, 1, 51, '2026-12-04'), level=51)
+        main = make([3, 3, 3, 3, 3, 3, 0], {7: 0}, lost=(STAGES[6].id, 1, 51, '2026-12-04'), level=51)
         main.abyss_mode_run(SULIU)
         assert main.fights == [(7, 0)]
         assert misses_load(main.config.Abyss.Misses)[STAGES[6].id][0] == 2
@@ -148,13 +149,31 @@ class TestAbyssRun:
 class TestAbyssRetry:
     def test_retry_without_gain(self, make):
         # V fought again by hand in 207 s (live 12-04): won, still two stars, once in a row
-        main = make([3, 3, 3, 3, 2, 2, 0], {5: 2}, lost=(STAGES[6].id, 2, 0, '2026-12-05'))
+        main = make([3, 3, 3, 3, 2, 3, 0], {5: 2}, lost=(STAGES[6].id, 2, 0, '2026-12-05'))
         main.abyss_mode_run(SULIU)
         assert main.fights == [(5, 2)]
         # VII keeps its two misses, V has one
         assert misses_load(main.config.Abyss.Misses) == {STAGES[6].id: (2, 0, '2026-12-05'),
                                                          STAGES[4].id: (1, 0, '2026-12-05')}
         assert main.config.AbyssLossesToday.Value == 0
+        assert main.config.AbyssRetriesToday.Value == 1
+
+    def test_tries_of_the_day(self, make):
+        # Three fights without a gain end the day (Abyss.DailyTries), a gain in between does not count
+        main = make([2, 2, 2, 2, 2, 2, 0], {1: 2, 2: 3, 3: 2, 4: 3})
+        main.abyss_mode_run(SULIU)
+        assert main.fights == [(7, 0), (1, 2), (2, 3), (3, 2)]
+        assert (main.config.AbyssLossesToday.Value, main.config.AbyssRetriesToday.Value) == (1, 2)
+        # The next run of the day fights nothing
+        main.fights.clear()
+        main.abyss_mode_run(SULIU)
+        assert main.fights == []
+
+    def test_a_lost_stage_waits_for_tomorrow(self, make):
+        # The team grew meanwhile: still tomorrow
+        main = make([3, 3, 3, 3, 3, 3, 0], {7: 3}, lost=(STAGES[6].id, 1, 51, '2026-12-05'), level=52)
+        main.abyss_mode_run(SULIU)
+        assert main.fights == []
 
     def test_retry_twice_without_gain_waits(self, make):
         # V gained nothing on 12-04 and 12-05: it waits, VI is the retry of the day
@@ -166,7 +185,7 @@ class TestAbyssRetry:
 
     def test_retry_gain_forgets(self, make):
         # V gained nothing once before, now its third star
-        main = make([3, 3, 3, 3, 2, 2, 3], {5: 3}, lost=(STAGES[4].id, 1, 0, '2026-12-04'))
+        main = make([3, 3, 3, 3, 2, 3, 3], {5: 3}, lost=(STAGES[4].id, 1, 0, '2026-12-04'))
         main.abyss_mode_run(SULIU)
         assert main.fights == [(5, 3)]
         assert misses_load(main.config.Abyss.Misses) == {}
