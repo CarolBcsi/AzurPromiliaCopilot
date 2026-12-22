@@ -8,7 +8,8 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.event.sim.asset import SIM_ENDLESS_RESULT, SIM_HUB_RUNNING, SIM_SOUL_SKIP
 from tasks.base.page import page_event_sim
 from tasks.event.sim.page import OCR_SIM_END_SCORE
-from tasks.event.sim.reward import OCR_SIM_QUEST, OCR_SIM_QUEST_STATE, OCR_SIM_REWARD_STATE, SIM_QUEST_TABS, parse_quests
+from tasks.event.sim.reward import (
+    OCR_SIM_QUEST, OCR_SIM_QUEST_STATE, OCR_SIM_REWARD_STATE, SIM_QUEST_TABS, parse_quests)
 from tasks.event.sim.sim import OCR_SIM_LEAVE, EventSim
 from tasks.event.sim.start import OCR_SIM_TEAM, parse_helpers
 from tests.jp_util import jp

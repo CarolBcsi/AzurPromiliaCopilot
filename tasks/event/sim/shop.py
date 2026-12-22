@@ -10,10 +10,9 @@ from dataclasses import dataclass
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.page.asset import MENU_CLOSE
 from assets.event.sim.asset import SIM_GOODS_BUY, SIM_SHOP_LEAVE
 from module.base.button import ClickButton, get_button
-from module.ocr.ocr import Ocr
+from module.ocr.ocr import Ocr, area_offset
 from module.ui.draggable_list import DragList
 from tasks.event.sim.page import SimPage
 
@@ -25,11 +24,17 @@ OCR_SIM_SHOP_TABS = Ocr((472, 90, 1228, 116), name='OCR_SIM_SHOP_TABS')
 SIM_GOODS_AREA = (470, 130, 1232, 606)
 SIM_GOODS_LIST = DragList('SIM_GOODS_LIST', area=SIM_GOODS_AREA, drag_vector=(0.55, 0.65),
                           drag_area=(843, 180, 853, 580))
+# A tab has two views at most
+SIM_SHOP_VIEWS = 4
 # 冒险者工会: the seven hunts by their number, the voucher of the one that was tapped with its price button
 SIM_HUNT_XY = {1: (292, 165), 2: (602, 165), 3: (150, 372), 4: (445, 372), 5: (738, 372), 6: (292, 580), 7: (602, 580)}
+# From their centers: the picture, a dark ? as long as it is not open, and the ribbon 进行中 below it
+SIM_HUNT_PICTURE = (-40, -40, 40, 25)
+SIM_HUNT_RIBBON = (-42, 52, 42, 70)
 OCR_SIM_HUNT = Ocr((916, 58, 1090, 88), name='OCR_SIM_HUNT')
 SIM_HUNT_BUY = ClickButton((960, 642, 1080, 662), name='SIM_HUNT_BUY')
 SIM_GUILD_BLANK = ClickButton((750, 170, 770, 190), name='SIM_GUILD_BLANK')
+SIM_GUILD_CLOSE = ClickButton((1218, 18, 1257, 57), name='SIM_GUILD_CLOSE')
 # Label of the hunts on the outing map
 HUNT_LABELS = ('悬赏令', '懸賞令')
 # Its kind of goods
@@ -54,6 +59,8 @@ class SimShop(SimPage):
     # Hunts that were tapped in vain today, taps on the one wanted
     sim_hunts_shut: set
     sim_hunt_tries: int
+    # A hunt is in progress, the guild says
+    sim_hunting: bool
 
     def sim_hunt_choice(self):
         """
@@ -74,12 +81,19 @@ class SimShop(SimPage):
 
     def sim_on_guild(self):
         self.sim_guild_seen = True
+        if any(self.image_color_count(area_offset(SIM_HUNT_RIBBON, xy), color=(95, 38, 38), threshold=235, count=500)
+               for xy in SIM_HUNT_XY.values()):
+            # 进行中, the others are not sold until it is over
+            self.sim_hunted = self.sim_hunting = True
+        shut = {n for n, xy in SIM_HUNT_XY.items() if self.image_crop(area_offset(SIM_HUNT_PICTURE, xy)).std() < 25}
+        self.sim_hunts_shut |= {
+            i for i, goods in self.sim.goods.items() if goods['kind'] == KIND_VOUCHER and goods['order'] in shut}
         pick = None if self.sim_hunted else self.sim_hunt_choice()
         if pick is None:
             self.sim_hunted = True
-            if not self.appear_then_click(MENU_CLOSE, interval=2):
-                # The voucher that is open covers the close button
-                self.click_interval(SIM_GUILD_BLANK, interval=2)
+            # The voucher that is open covers the close button, which is too pale here for MENU_CLOSE
+            opened = re.search(r'\d\D*$', OCR_SIM_HUNT.ocr_single_line(self.device.image))
+            self.click_interval(SIM_GUILD_BLANK if opened else SIM_GUILD_CLOSE, interval=2)
             return
         number = self.sim.goods[pick]['order']
         shown = re.search(r'(\d)\D*$', OCR_SIM_HUNT.ocr_single_line(self.device.image))
@@ -155,7 +169,8 @@ class SimShop(SimPage):
         tabs = self.sim_shop_tabs()
         offers = {}
         for index, tab in enumerate(tabs):
-            for ident in self.sim_shop_scan(tab):
+            # The first tab is open
+            for ident in self.sim_shop_scan(tab if index else None):
                 offers.setdefault(ident, index)
         wanted = self.policy.goods_list(self.state, {i: self.sim.price(i) for i in offers})
         logger.attr('SimShopping', [self.sim.goods[i]['name']['cn'] for i in wanted])
@@ -168,20 +183,35 @@ class SimShop(SimPage):
         The tabs answer at once, the articles of the new one fade in. All of them begin at their top.
         """
         self.device.click(tab)
-        self.wait_until_stable(ClickButton(SIM_GOODS_AREA, name='SIM_GOODS'), timeout=Timer(3, count=6))
+        self.wait_until_stable(ClickButton(SIM_GOODS_AREA, name='SIM_GOODS'), timeout=Timer(1.5, count=3))
+
+    def sim_shop_views(self, until):
+        """
+        From the top of a tab to its end. Leaves move behind the list, so one drag that changes nothing is its end.
+
+        Args:
+            until (callable): Works on the view, True ends it
+        """
+        for _ in range(SIM_SHOP_VIEWS):
+            if until() or not SIM_GOODS_LIST.drag(self):
+                return
 
     def sim_shop_scan(self, tab):
         """
+        Args:
+            tab (ClickButton | None): None for the one that is open
+
         Returns:
             list[int]: Articles for sale in a tab
         """
-        self.sim_shop_open(tab)
+        if tab:
+            self.sim_shop_open(tab)
         found = []
 
         def read():
             found.extend(g.ident for g in self.sim_read_goods() if g.ident not in found)
 
-        SIM_GOODS_LIST.insight(self, find=read)
+        self.sim_shop_views(read)
         return found
 
     def sim_shop_buy(self, tab, todo):
@@ -198,9 +228,9 @@ class SimShop(SimPage):
                 if goods.ident in todo:
                     todo.discard(goods.ident)
                     self.sim_goods_buy(goods)
-            return None if todo else True
+            return not todo
 
-        SIM_GOODS_LIST.insight(self, find=buy)
+        self.sim_shop_views(buy)
 
     def sim_goods_buy(self, goods):
         """

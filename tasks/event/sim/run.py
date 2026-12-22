@@ -25,7 +25,7 @@ from tasks.event.sim.page import (
     OCR_SIM_END_SCORE, OCR_SIM_TRAIN_STAMINA, SIM_END_BACK, SIM_FAILED_AGAIN, SIM_REST, SIM_RESULT_AGAIN,
     SIM_RESULT_BACK, SIM_TAP, SIM_TRAIN, SIM_TRIAL_GO)
 from tasks.event.sim.policy import RunState, SimPolicy
-from tasks.event.sim.shop import SIM_SHOP, SIM_VOUCHER, SimShop
+from tasks.event.sim.shop import HUNT_LABELS, SIM_SHOP, SIM_VOUCHER, SimShop
 
 # Seconds on a page nobody knows before the task gives up, the loading into a trial is the longest
 SIM_UNKNOWN = 120
@@ -81,6 +81,8 @@ class SimRun(SimShop, EventPage):
         self.sim_guild_seen = False
         self.sim_hunts_shut = set()
         self.sim_hunt_tries = 0
+        self.sim_hunting = False
+        self.sim_pins_again = 0
         self.sim_leaving = False
 
     """
@@ -236,8 +238,13 @@ class SimRun(SimShop, EventPage):
         if self.sim_guild_seen:
             # The voucher bought is on the map now
             self.sim_guild_seen, self.sim_hunted, self.sim_pins_read, self.sim_hunt_tries = False, True, False, 0
+            self.sim_pins_again = 3 if self.sim_hunting else 0
         if not self.sim_pins_read:
             pins = self.sim_read_pins()
+            if self.sim_pins_again and not any(p.label in HUNT_LABELS for p in pins):
+                # Its 悬赏令 comes in after the others
+                self.sim_pins_again -= 1
+                return
             for pin in pins:
                 old = [p for p in self.sim_pins if p.same(pin) and p.label == pin.label]
                 pin.event = old[0].event if old else None

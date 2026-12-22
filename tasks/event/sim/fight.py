@@ -11,13 +11,13 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.combat.state.asset import COMBAT_EXIT
 from assets.event.sim.asset import SIM_ENDLESS_RESULT, SIM_RESULT_CHECK, SIM_RUN_CHECK
+from module.base.words import has_word
 from module.ocr.ocr import Ocr
 from tasks.combat.combat import Combat
 from tasks.combat.enemy import enemy_bars
 
 # The only question of a trial: 该剧情已经看过, 是否跳过
 OCR_SIM_FIGHT_QUESTION = Ocr((250, 328, 1030, 358), name='OCR_SIM_FIGHT_QUESTION')
-SKIP_WORDS = ('跳过', 'スキップ')
 # The yellow pillar of light where the fight begins, thin and upright above the grass
 SIM_PILLAR_AREA = (300, 180, 1000, 340)
 # Pixels of the pillar in one column of it
@@ -87,7 +87,7 @@ class SimFight(Combat):
         if not self.appear(POPUP_CONFIRM, interval=2):
             return False
         text = OCR_SIM_FIGHT_QUESTION.ocr_single_line(self.device.image)
-        if any(word in text for word in SKIP_WORDS):
+        if has_word(text, '跳过'):
             logger.info('Skip the story of the trial')
             self.device.click(POPUP_CONFIRM)
             return True

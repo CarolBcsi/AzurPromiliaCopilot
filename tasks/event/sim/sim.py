@@ -2,8 +2,8 @@
 EventSim: the training sims of an event, 花会缘结之约 (60001) and 刃鸣！狩猎盛典！ (60002), run after run.
 
     events page, tab of the sim -> its own page -> a run in progress goes on, or the next direction starts one
-    -> the run (tasks/event/sim/run.py) -> 灵子奖励, 修行任务 and 试炼 (reward.py, endless.py) -> the next run, until
-    the goal of the settings is reached
+    -> the run (tasks/event/sim/run.py) -> 灵子奖励, 修行任务 (reward.py), 试炼 (endless.py) and
+    邂逅 (growth.py) -> the next run, until the goal of the settings is reached
 
 What a sim is comes from assets/event/sim/<id>.json, a new one needs its data and the templates of its skin.
 Config record of an event (tasks/event/record.py), field `sim`: {"end": 202, "best": 9818, "tried": 9818, "more": 0,
@@ -27,6 +27,7 @@ from tasks.event.page import EVENT_TABS
 from tasks.event.record import event_record_set, event_records, event_window
 from tasks.event.sim.data import SimData
 from tasks.event.sim.endless import SimEndless
+from tasks.event.sim.growth import SimGrowth
 from tasks.event.sim.run import SimRun
 from tasks.event.sim.start import SIM_HUB_START, SimStart
 
@@ -39,7 +40,7 @@ OCR_SIM_LEAVE = Ocr((370, 325, 910, 382), name='OCR_SIM_LEAVE')
 SIM_MORE_RUNS = 3
 
 
-class EventSim(SimStart, SimEndless, SimRun):
+class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
     def sim_enter(self):
         """
         Returns:
@@ -192,6 +193,8 @@ class EventSim(SimStart, SimEndless, SimRun):
                 end = self.sim_next_end(done, missions, record.get('more', 0))
                 if end is None:
                     return True
+                if count:
+                    self.sim_grow(end)
                 self.sim_record_set(end=end, more=record.get('more', 0) + (end in done))
                 if not self.sim_start(end):
                     logger.warning('This direction is not open yet, look again tomorrow')

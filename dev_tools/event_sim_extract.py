@@ -336,8 +336,18 @@ class Sim:
                 out[r['id']] = {'finish': r['finishCondition'], 'reward': pairs(r['rewardShow'] or r['reward'])}
         return out
 
+    def growth(self):
+        """
+        Returns:
+            int: Lowest price of a level of what the runs leave behind (邂逅, 良友)
+        """
+        prices = [pairs(r['cost'])[0][-1] for r in self.t.load(f'{PREFIX}_excultivation')
+                  if r['eventsid'] == self.id and r['lvl'] and r['cost']]
+        return min(prices, default=0)
+
     def data(self):
         out = self.run()
+        out['growth'] = self.growth()
         out['trains'] = self.trains()
         out['rests'] = self.rests()
         out['triggers'] = self.triggers()

@@ -64,6 +64,7 @@ class SimData:
         self.fail_factor, self.great_factor = data['modifiers']
         self.dice = data['dice']
         self.endless = data['endless']
+        self.growth = data['growth']
         self.attrs = [a['id'] for a in data['attrs']]
         self.attr_names = {a['id']: a for a in data['attrs']}
         self.rates = data['rates']
@@ -87,7 +88,7 @@ class SimData:
 
     @classmethod
     def all_ids(cls):
-        return sorted(int(p.stem) for p in FOLDER.glob('*.json'))
+        return sorted(int(p.stem) for p in FOLDER.glob('*.json') if p.stem.isdigit())
 
     @classmethod
     def load(cls, ident):
