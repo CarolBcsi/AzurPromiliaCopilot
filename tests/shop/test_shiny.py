@@ -315,7 +315,7 @@ class TestReserve:
     def reserve(monkeypatch, spent, time):
         values = {('Shop', 'ShopShiny', 'CoinReserve'): 300000, ('Shop', 'ShopShiny', 'WeeklySpend'): 1000000,
                   ('Shop', 'ShopShinySpent', 'Value'): spent, ('Shop', 'ShopShinySpent', 'Time'): time}
-        shop = ShinyShop(Config('template'), device=None)
+        shop = ShinyShop(Config('template'), device=object())
         monkeypatch.setattr(shop.config, 'cross_get', lambda *key, default=None: values[key])
         return shop.shop_reserve()
 
