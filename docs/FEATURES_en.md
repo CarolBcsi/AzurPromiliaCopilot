@@ -285,6 +285,7 @@ Press Start and they run once.
 
 ## Interface
 
-- "Now running" on the overview shows the current task, its step and what comes next. The dashboard shows stamina, activity, currencies and progress.
+- "Now running" on the overview shows the current task, its step and what comes next. If APC stopped by itself, it says why and what to do.
+- The dashboard shows stamina, activity, currencies and progress.
 - Desktop apps for Windows, macOS and Linux, a web mode and Docker. APC updates itself.
 - Settings can be exported and imported when you change computers, without accounts and keys.
