@@ -210,8 +210,8 @@ class TestDialog:
         from assets.base.popup.asset import POPUP_CONFIRM
         from tasks.home.labour import OCR_LABOUR_DIALOG, SQUAD_DIALOG_WORDS, labour_dialog_safe
         assert main.appear(POPUP_CONFIRM)
-        text = OCR_LABOUR_DIALOG.ocr_single_line(main.device.image)
-        assert '编队' in text and any(w in text for w in SQUAD_DIALOG_WORDS)
+        text = OCR_LABOUR_DIALOG.ocr_dialog(main.device.image)
+        assert '是否确认切换' in text and '编队' in text and any(w in text for w in SQUAD_DIALOG_WORDS)
         assert not labour_dialog_safe(text)
 
 

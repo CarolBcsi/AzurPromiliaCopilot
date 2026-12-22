@@ -283,7 +283,7 @@ class HomeSale(HomeUI):
         unknown = Timer(1.5, count=3)
         for _ in self.loop(timeout=10):
             if self.appear(POPUP_CONFIRM):
-                text = OCR_SALE_DIALOG.ocr_single_line(self.device.image)
+                text = OCR_SALE_DIALOG.ocr_dialog(self.device.image)
                 if sale_dialog_known(text):
                     self.handle_popup_confirm()
                     continue
@@ -291,6 +291,7 @@ class HomeSale(HomeUI):
                 unknown.start()
                 if unknown.reached():
                     logger.warning(f'Unexpected confirmation during guide sale of {offer.name}: {text}')
+                    self.bug_capture('sale_dialog')
                     self.handle_popup_cancel()
                     return False
                 continue
