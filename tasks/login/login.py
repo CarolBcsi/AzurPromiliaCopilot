@@ -11,9 +11,10 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.button import ClickButton
 from module.base.frames import save_frame
 from module.exception import (
-    GameMaintenanceError, GameNotRunningError, GameUpdateError, NeedPlayerError, RequestHumanTakeover, TaskStop,
+    GameMaintenanceError, GameNotRunningError, GameUpdateError, NeedPlayerError, OtherDeviceError, TaskStop,
     server_notice)
 from module.ocr.ocr import Ocr
+from module.pause import PauseRecord
 from tasks.base.rescue import find_client_check
 from tasks.base.ui import UI
 
@@ -534,20 +535,40 @@ class Login(UI):
 
         Raises:
             NeedPlayerError: If the game reports the client in it, there is no restart then
+            OtherDeviceError: If the account logged in on another device and nobody has waited for the player yet
         """
         try:
             if not self.device.app_is_running():
                 return
             self.device.screenshot()
             found = find_client_check([], last_image=self.device.image)
-        except (RequestHumanTakeover, TaskStop):
+        except TaskStop:
             raise
         except Exception as e:
-            # Whatever is wrong with the game, the restart comes next
+            if isinstance(e, NeedPlayerError) and e.key in ('client_check', 'account_banned'):
+                raise
+            if isinstance(e, OtherDeviceError) and not self._other_device_waited():
+                raise
+            # Whatever else is wrong with the game, the restart comes next
             logger.info(f'Screen not looked at before the restart: {type(e).__name__}: {e}')
             return
-        if found is not None:
-            raise found[0]
+        if found is None:
+            return
+        if isinstance(found[0], OtherDeviceError) and self._other_device_waited():
+            # Not to be found again after the restart
+            self.device.screenshot_deque.clear()
+            return
+        raise found[0]
+
+    def _other_device_waited(self):
+        """
+        Returns:
+            bool: If this restart ends the wait for the player on another device, or the player runs it on its own
+        """
+        if getattr(self.config, 'single_task', False):
+            return True
+        entry = PauseRecord(self.config).get('RestartGame')
+        return entry is not None and entry.reason == 'other_device'
 
     @alasio_task('RestartGame')
     def restart_game(self):

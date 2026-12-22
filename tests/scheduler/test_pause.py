@@ -290,7 +290,7 @@ class TestRestart:
         scheduler.device.browser_in_use = lambda: looks.pop(0)
         real = pause.PauseRecord.fail_restart
 
-        def fail_restart(record, task, error, seconds=0.):
+        def fail_restart(record, task, error, seconds=0., minutes=None):
             entries = record.load()
             if task in entries:
                 entries[task].since -= timedelta(minutes=5)

@@ -132,7 +132,7 @@ class TestClientCheck:
             assert 'UID' not in str(error)
 
     def scheduler(self, monkeypatch, error, images=()):
-        out = SimpleNamespace(called=[], frames=[])
+        out = SimpleNamespace(called=[], frames=[], marks=[])
 
         class OneTask(Scheduler):
             def Gather(self):
@@ -141,6 +141,9 @@ class TestClientCheck:
 
             def _save_error_log(self):
                 pass
+
+            def _mark_stop(self, error):
+                out.marks.append(error.key)
 
         monkeypatch.setattr('module.main.upstream.interruptable_sleep', lambda second: True)
         monkeypatch.setattr('module.main.save_frame', lambda image, folder, name, keep: out.frames.append(folder))
@@ -158,7 +161,7 @@ class TestClientCheck:
         with pytest.raises(SchedulerError) as e:
             out.scheduler._run_task_once('Gather')
         assert e.value.__cause__.key == 'client_check'
-        assert out.called == [] and out.frames == ['client_check']
+        assert out.called == [] and out.frames == ['client_check'] and out.marks == ['client_check']
         assert explain(e.value.__cause__).key == 'client_check'
 
     def test_raised_by_the_task(self, monkeypatch):

@@ -24,6 +24,7 @@
     "group": {
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
       "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"},
+      "ErrorHandling": {"file": "alas/alas_model.py", "cls": "ErrorHandling", "task": "Alas"},
       "TaskTurns": {"file": "alas/alas_model.py", "cls": "TaskTurns", "task": "Alas"}
     },
     "config": {"task": ["Alas"], "group": []}
@@ -502,6 +503,7 @@
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
       "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"},
+      "ErrorHandling": {"file": "alas/alas_model.py", "cls": "ErrorHandling", "task": "Alas"},
       "TaskTurns": {"file": "alas/alas_model.py", "cls": "TaskTurns", "task": "Alas"},
       "SpecialKibo": {"file": "kibo/kibo_model.py", "cls": "SpecialKibo", "task": "SpecialKibo"},
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
