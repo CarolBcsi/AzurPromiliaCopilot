@@ -43,12 +43,15 @@ RESTART_MINUTES = (0, 1, 5, 10, 20, 30)
 # Outages that end by themselves or by the player: waited for without a limit, stopping would not help.
 # The maintenance of 12-17 took 5 h. To look if another APC still uses the cloud browser launches nothing. An update of
 # the client is there after a restart, unless the player has to install a new version. The player on another device has
-# the minutes of ErrorHandling.OtherDeviceMinutes. A guide over the main screen takes the player a minute
+# the minutes of ErrorHandling.OtherDeviceMinutes. A guide over the main screen takes the player a minute: the game is
+# looked at after these minutes and only restarted if the guide is gone, see Scheduler._guide_wait_over()
 WAIT_MINUTES = {
     'maintenance': (5, 10, 20, 30), 'browser_in_use': (1, 2, 5), 'game_update': (0, 5, 10, 30), 'other_device': (30,),
     'guide_waits': (10, 30, 60)}
 # Hours of other failed restarts in a row that end the scheduler
 RESTART_GIVE_UP = 12
+# Restarts in a row that end at a guide of the game, the next one ends the scheduler
+GUIDE_RESTARTS = 3
 # A failed restart this long after the last wait is a new outage
 OUTAGE_GAP_MINUTES = 60
 # The scheduler stops when nothing works any more: this many failed runs in a row, of this many tasks
@@ -295,7 +298,8 @@ class PauseRecord:
         entry.version = apc_version()
         steps = WAIT_MINUTES.get(reason, RESTART_MINUTES) if minutes is None else (minutes,)
         entry.until = now + timedelta(minutes=steps[min(entry.tries[reason], len(steps)) - 1])
-        give_up = reason not in WAIT_MINUTES and entry.lost > RESTART_GIVE_UP * 60
+        give_up = reason not in WAIT_MINUTES and entry.lost > RESTART_GIVE_UP * 60 \
+            or reason == 'guide_waits' and entry.tries[reason] > GUIDE_RESTARTS
         self.save(entries)
         return entry, give_up
 

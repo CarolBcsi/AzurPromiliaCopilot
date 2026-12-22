@@ -27,13 +27,13 @@ from module.ocr.ocr import Ocr
 from tasks.base.popup import PopupHandler
 
 # Words of the forced touches that are answered, of the 135 active guides of the open world and the pages
-# (guide_words of the client). Nothing here spends, crafts, buys, feeds, pulls or starts a fight
+# (guide_words of the client). Nothing here spends, sells, crafts, buys, feeds, pulls or starts a fight
 GUIDE_SPOT_WORDS = (
     # The mount: roulette and snack bag
-    '坐骑轮盘', '进行骑乘', '坐骑零食袋',
+    '坐骑轮盘', '奇波进行骑乘', '坐骑零食袋',
     # Buttons of the main screen and the menu
     '角色按钮', '编队按钮', '奇波按钮', '委托按钮', '活跃按钮', '星之旅录', '主菜单', '心得按钮', '家园中枢',
-    '快捷背包', '点击打开地图', '点击关闭', '返回按钮', '退出按钮',
+    '编辑快捷背包', '点击打开地图', '点击关闭', '返回按钮', '退出按钮',
     # The map: level, explored share, duelists
     '地图等级按钮', '区域探索度', '探索度奖励', '这位对决者', '地区等级',
     # Characters: the level-up panel opens, items are selected, the button that uses them is not pressed
@@ -41,39 +41,37 @@ GUIDE_SPOT_WORDS = (
     # Squad: one free character into an empty place
     '点击进行编队', '选择忒拉拉',
     # Kibo: feeding panel opens, food is selected, not fed
-    '喂食按钮', '点击一键选择', '源脉页签', '查看奇波', '因子突变按钮', '奇波羁绊', '编辑奇波网格', '一键装配',
+    '喂食按钮', '点击一键选择', '源脉页签', '查看奇波', '因子突变按钮', '奇波羁绊', '编辑奇波网格', '一键装配奇波网格',
     # Commissions, activity, research, time
     '日常委托', '武备获取', '星协集会', '日渡尘影按钮', '点击危机讨伐', '点击周常活跃', '工业按钮', '时间调整按钮',
     # Home: farming mode, a kibo to its work
     '耕作模式', '奇波管理按钮', '伐木天赋',
-    # Home: the sale and the order board, the goods are a gift of the guide. 确认 of the sale is in GUIDE_SPOT_AFTER
-    '再看看出货箱', '按涨幅进行排序', '这次送你一些货物', '再看看订单看板', '试试完成一次地区订单',
+    # Home: the sale and the order board open, the list is sorted
+    '再看看出货箱', '按涨幅进行排序', '再看看订单看板',
     # A fight: the buttons it is fought with
     '切换操控', '释放奇波技能', '点击进行合击', '释放星决技',
 )
 # Answered if it is the whole text: 选择首发奇波 of a duel lesson is KiboDuel's
 GUIDE_SPOT_TEXTS = ('选择奇波',)
-# Answered only right after one of these steps (or the same one again): the sale of the goods the guide has selected
-# itself, and 确认 of that sale or of the mount roulette
-GUIDE_SPOT_AFTER = {
-    '这批货物在涨价': ('这次送你一些货物',),
-    '确认按钮': ('坐骑轮盘', '这批货物在涨价'),
-}
+# Answered only right after one of these steps (or the same one again): 确认 of the mount roulette, not that of a sale
+GUIDE_SPOT_AFTER = {'确认按钮': ('坐骑轮盘',)}
 GUIDE_SPOT_AFTER_SECONDS = 30
-# Steps that set something up or give something away, for the log
+# Steps that set something up, for the log
 GUIDE_SPOT_RESULT = {
     '选择忒拉拉': '忒拉拉 joins the squad',
-    '点击一键装配': 'the kibo grid is filled with kibo you own',
+    '一键装配奇波网格': 'the kibo grid is filled with kibo you own',
     '伐木天赋': 'a kibo that knows 伐木 works at home',
-    '试试完成一次地区订单': 'an order is delivered with goods the game gave',
-    '这批货物在涨价': 'goods the game gave are sold',
 }
+# Also the text of a hint without a mask (guide 30117, in a fight): touched under a dimmed screen only
+GUIDE_SPOT_HINTS = ('释放奇波技能',)
 # Guides only the player goes on with, those the game offers its skip for: pulls, crafting, buying, a fight, 多人模式.
-# Not the steps of a duel lesson
+# The sale and the order too: goods are given, but the guide takes the first card of the list whatever it is, that may
+# be goods of the player. Not the steps of a duel lesson
 GUIDE_LEFT_WORDS = (
     '点击观测', '点击展开菜单', '星结卡配方', '点击MAX', '开始生产按钮',
     '点击主线委托', '点击开始委托', '模式选择按钮', '多人模式', '选择金麦种子', '点击全部购买',
     '都是星临者需要的', '点击进行跳转', '我的宝贝货真价实', '这次是新客优惠', '一键添加按钮',
+    '这次送你一些货物', '这批货物在涨价', '确认按钮', '试试完成一次地区订单',
 )
 # 跳过引导 at the top right, from the page of the client (pageGuideSkip). It shows up when a step stands for 180 s
 GUIDE_SKIP = ClickButton((1174, 10, 1260, 47), name='GUIDE_SKIP')
@@ -83,8 +81,10 @@ GUIDE_SKIP_WAIT = 240
 # Fills the snack bag of the mount from the food. The setting 自动向坐骑零食袋放入食物 does so anyway: answered if it
 # is on
 GUIDE_SPOT_FEED = '一键添加按钮'
-# A step answered this often without effect is left to the player too
+# A step answered this often without effect is left to the player too. The same step has the same word and its button
+# within this many pixels, the text may be read differently each time
 GUIDE_SPOT_TRIES = 6
+GUIDE_SPOT_SAME = 24
 # Seconds a forced guide nobody answers stands before the player is asked. The text is written by then, hints that are
 # not forced are gone (10 s), and tasks with an answer of their own (duel lessons) have given it
 GUIDE_SPOT_WAIT = 15
@@ -285,6 +285,27 @@ def read_guide(image):
     return None
 
 
+def answered_word(text, before=''):
+    """
+    Args:
+        text (str): Of the bubble of a forced guide
+        before (str): Text of the step answered just before
+
+    Returns:
+        str: The word that makes APC do what it asks for, '' if it is left to the player
+    """
+    for word in GUIDE_SPOT_WORDS:
+        if has_word(text, word):
+            return word
+    for word in GUIDE_SPOT_TEXTS:
+        if text in variants(word):
+            return word
+    for word, after in GUIDE_SPOT_AFTER.items():
+        if has_word(text, word) and has_any_word(before, word, *after):
+            return word
+    return ''
+
+
 def is_answered(text, before=''):
     """
     Args:
@@ -294,9 +315,7 @@ def is_answered(text, before=''):
     Returns:
         bool: If APC does what it asks for
     """
-    if has_any_word(text, *GUIDE_SPOT_WORDS) or any(text in variants(word) for word in GUIDE_SPOT_TEXTS):
-        return True
-    return any(has_word(text, word) and has_any_word(before, word, *after) for word, after in GUIDE_SPOT_AFTER.items())
+    return bool(answered_word(text, before))
 
 
 def find_waiting_guide(image):
@@ -315,6 +334,24 @@ def find_waiting_guide(image):
     return found[0]
 
 
+def guide_on_screen(image):
+    """
+    For a look at a game the player may be working on
+
+    Args:
+        image (np.ndarray):
+
+    Returns:
+        str: Text of the guide, 'talk' for a talk, '' if there is none
+    """
+    found = read_guide(image)
+    if found is not None and found[0] and is_dimmed(image):
+        return found[0]
+    if image is not None and image.shape[:2] == (720, 1280) and guide_arrow(image) is not None:
+        return 'talk'
+    return ''
+
+
 class GuideHandler(PopupHandler):
     @cached_property
     def guide_timer_look(self):
@@ -325,11 +362,11 @@ class GuideHandler(PopupHandler):
         """
         Returns:
             dict: before: text of the last answer. paused: runs for GUIDE_SPOT_PAUSE after it. after: how long that
-                answer explains the next step. tries: answers per text. spot, seen, wait: the guide nobody answers,
-                when it was last seen and for how long. bubbles, bubble_seen: talks in a row
+                answer explains the next step. tries: [word, target, answers] of each step. spot, seen, wait: the guide
+                nobody answers, when it was last seen and for how long. bubbles, bubble_seen: talks in a row
         """
         return {
-            'before': '', 'paused': Timer(GUIDE_SPOT_PAUSE), 'after': Timer(GUIDE_SPOT_AFTER_SECONDS), 'tries': {},
+            'before': '', 'paused': Timer(GUIDE_SPOT_PAUSE), 'after': Timer(GUIDE_SPOT_AFTER_SECONDS), 'tries': [],
             'spot': None, 'seen': Timer(10), 'wait': Timer(GUIDE_SPOT_WAIT),
             'bubbles': 0, 'bubble_seen': Timer(20),
         }
@@ -408,8 +445,15 @@ class GuideHandler(PopupHandler):
         state = self._guide_state
         after = state['after']
         before = state['before'] if after.started() and not after.reached() else ''
-        answered = is_answered(text, before) or has_word(text, GUIDE_SPOT_FEED) and self._guide_may_feed()
-        if not answered or state['tries'].get(text, 0) >= GUIDE_SPOT_TRIES:
+        word = answered_word(text, before)
+        if not word and has_word(text, GUIDE_SPOT_FEED) and self._guide_may_feed():
+            word = GUIDE_SPOT_FEED
+        if not word:
+            return self._guide_wait(text, target)
+        if word in GUIDE_SPOT_HINTS and not is_dimmed(self.device.image):
+            return False
+        step = self._guide_step(word, target)
+        if step[2] >= GUIDE_SPOT_TRIES:
             return self._guide_wait(text, target)
         button = ClickButton(target, name='GUIDE_SPOT_TARGET')
         if not self.interval_is_reached(button, interval=interval):
@@ -420,15 +464,30 @@ class GuideHandler(PopupHandler):
         else:
             self.device.click(button)
         self.interval_reset(button, interval=interval)
-        for word, result in GUIDE_SPOT_RESULT.items():
-            if has_word(text, word) and not state['tries'].get(text):
-                logger.info(f'Set up by the guide of the game: {result}')
-        state['tries'][text] = state['tries'].get(text, 0) + 1
+        if word in GUIDE_SPOT_RESULT and not step[2]:
+            logger.info(f'Set up by the guide of the game: {GUIDE_SPOT_RESULT[word]}')
+        step[2] += 1
         state.update(before=text, spot=None)
         state['paused'].reset()
         after.reset()
         self._guide_went_on(button)
         return True
+
+    def _guide_step(self, word, target):
+        """
+        Args:
+            word (str): The word the step is answered for
+            target (tuple[int, int, int, int]): Its button
+
+        Returns:
+            list: The entry of `tries` it belongs to
+        """
+        tries = self._guide_state['tries']
+        for step in tries:
+            if step[0] == word and all(abs(a - b) <= GUIDE_SPOT_SAME for a, b in zip(step[1], target)):
+                return step
+        tries.append([word, target, 0])
+        return tries[-1]
 
     def _guide_may_feed(self):
         """

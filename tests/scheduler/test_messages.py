@@ -71,12 +71,57 @@ class TestPause:
         assert scheduler.pause_record.get('Dungeon').reason == 'stuck'
         assert 'Dungeon' not in scheduler.config.next_run and sent == []
 
-    def test_guide_over_the_main_screen_is_waited_for(self, scheduler, sent):
+    def test_guide_over_the_main_screen_restarts_a_few_times_only(self, scheduler, sent):
+        scheduler.config.ErrorHandling = SimpleNamespace(FirstVisitGuide='stop')
+        scheduler._guide_look = lambda detail: ('', False)
         scheduler.errors['RestartGame'] = [GuideWaitsError('点击观测') for _ in range(4)]
-        for _ in range(4):
+        for _ in range(3):
             scheduler._run_task('RestartGame')
-        assert scheduler.waits == [10, 30, 60, 60]
+        assert scheduler.waits == [10, 30, 60]
         assert len(sent) == 1 and '引导写着：「点击观测」' in sent[0][2]
+        with pytest.raises(SchedulerError) as e:
+            scheduler._run_task('RestartGame')
+        assert e.value.__cause__.key == 'guide_stop'
+        # the next start counts anew
+        assert scheduler.pause_record.get('RestartGame') is None
+
+    def test_no_restart_while_the_guide_stands(self, scheduler, monkeypatch):
+        scheduler.config.ErrorHandling = SimpleNamespace(FirstVisitGuide='stop')
+        shown = ['点击观测'] * 50 + ['点击返回按钮', 'talk', '点击关闭按钮', '点击关闭按钮']
+        scheduler.device.stuck_record_clear = lambda: None
+        scheduler.device.screenshot = lambda: shown.pop(0)
+        monkeypatch.setattr('tasks.base.guide.guide_on_screen', lambda image: image)
+        monkeypatch.setattr('tasks.base.guide.find_waiting_guide', lambda image: '')
+        scheduler.errors['RestartGame'] = [GuideWaitsError('点击观测')]
+        assert scheduler._run_task('RestartGame') is False
+        # it waits while the player goes on with it, a step nobody takes for two looks is for APC
+        assert scheduler.waits == [10] * 51 + [2] * 3 and shown == []
+        assert scheduler.pause_record.get('RestartGame').tries == {'guide_waits': 1}
+
+    @pytest.mark.parametrize('change', ('restart', 'skip', 'other'))
+    def test_player_ends_the_wait_for_a_guide(self, scheduler, monkeypatch, change):
+        scheduler.config.ErrorHandling = SimpleNamespace(FirstVisitGuide='stop')
+        waits, looks = [], []
+
+        def wait(until):
+            waits.append(until)
+            if len(waits) > 1:
+                return True
+            if change == 'restart':
+                scheduler.config.next_run['RestartGame'] = getnow()
+            elif change == 'skip':
+                scheduler.config.ErrorHandling = SimpleNamespace(FirstVisitGuide='skip')
+            return False
+
+        monkeypatch.setattr(scheduler, '_restart_wait', wait)
+        monkeypatch.setattr(scheduler, '_guide_look', lambda detail: looks.append(1) or ('', False))
+        scheduler.errors['RestartGame'] = [GuideWaitsError('点击观测')]
+        scheduler._run_task('RestartGame')
+        # another setting is no reason to look or to restart early
+        assert (len(waits), len(looks)) == ((2, 1) if change == 'other' else (1, 0))
+
+    def test_game_that_can_not_be_looked_at(self, scheduler):
+        assert scheduler._guide_look('点击观测') == ('', False)
 
     def test_only_the_first_pause_of_a_row_is_sent(self, scheduler, sent):
         scheduler.errors['Dungeon'] = stuck(4)

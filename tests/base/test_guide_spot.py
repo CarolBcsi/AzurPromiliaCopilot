@@ -133,8 +133,8 @@ def test_small_button_is_met_in_its_middle():
 
 # Forced steps of the client, guide_words 12-22: CN and JP
 ANSWERED = [
-    '免费送你一批货物试试完成一次地区订单吧', '接下来我们再看看出货箱', '接下来我们再看看订单看板',
-    '点击按涨幅进行排序', '这次送你一些货物试试卖出它们获取闪亮的硬币吧',
+    '接下来我们再看看出货箱', '接下来我们再看看订单看板', '点击按涨幅进行排序',
+    '次は出荷箱を見てみましょう', '上昇率順に並べ替えを押してください',
     '点击退出耕作模式', '点击进入耕作模式', '点击切换操控角色', '点击释放奇波技能', '点击星之旅录按钮',
     '点击进行合击', '点击角色按钮', '点击进入升级状态', '点击可以快速选择升级道具', '点击编队按钮', '点击进行编队',
     '选择忒拉拉', '点击返回按钮', '点击退出按钮', '这里这里', '点击释放星决技', '长按打开坐骑轮盘',
@@ -167,7 +167,16 @@ LEFT = [
     '点击观测', '点击观测一次', '点击确认按钮',  '点击奇特的星结卡配方',
     '点击MAX按钮', '点击开始生产按钮', '点击一键添加按钮', '点击主线委托', '点击开始委托', '点击模式选择按钮',
     '点击多人模式试试看',
-     '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧', '选择金麦种子',
+    # The first card of the list, whatever it is
+    '免费送你一批货物试试完成一次地区订单吧', '这次送你一些货物试试卖出它们获取闪亮的硬币吧',
+    '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧',
+    '今回はただで荷物をあげちゃいますエリアオーダーを1件達成してみましょう',
+    '今回の商品はこちらで用意してあります売却して輝くコインを獲得してみましょう',
+    'ちょうどこの商品が値上がりしていますね売却して輝くコインを集めましょう',
+    # Guides that are switched off today
+    '把道具放入快捷背包中就可以在需要的时候快速使用啦', '点击一键装备', '一括装備を押してください',
+    '点击骑上风剪鹰', 'スカイホークに騎乗をタップ',
+    '选择金麦种子',
     '点击MAX', '点击全部购买', '点击入住', '点击展开菜单', '点击普通的星结卡配方',
     '我这里有很多宝贝都是星临者需要的哦进来看看吧', '这次是新客优惠就不收费啦', '点击购买', '点击选择首发奇波',
     '点击替换奇波', '尝试制作一个波波饼吧', '点击一键放入按钮', '観測を押してください', '1回観測を押してください',
@@ -192,7 +201,7 @@ def test_steps_that_cost_something_are_left(text):
 def test_confirm_needs_the_roulette_before():
     assert is_answered('点击确认按钮', '点击将奇波放入坐骑轮盘中')
     assert is_answered('確認ボタンを押してください', '押してキボをマウントホイールに追加する')
-    assert is_answered('点击确认按钮', '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧')
+    assert not is_answered('点击确认按钮', '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧')
     assert not is_answered('点击确认按钮', '点击一键选择')
 
 
@@ -257,6 +266,11 @@ class TestLeftToThePlayer:
         assert find_waiting_guide(frame_of('map/mount_roulette_guide.webp')) == ''
         assert find_waiting_guide(None) == ''
 
+    def test_look_at_a_game_the_player_works_on(self):
+        assert guide.guide_on_screen(frame_of('kiboduel/lesson_first_guide.webp')) == '点击选择首发奇波'
+        assert '坐骑轮盘' in guide.guide_on_screen(frame_of('map/mount_roulette_guide.webp'))
+        assert guide.guide_on_screen(None) == ''
+
 
 class TestLoopsUnderAGuide:
     def test_every_loop_starts_its_time_anew(self, player):
@@ -314,23 +328,32 @@ class TestSteps:
             assert answer(player)
         assert [how for how, _ in player.touched if how != 'forget'] == ['hold'] + ['click'] * 6
 
-    def test_confirm_of_a_sale(self, player):
-        # guide 30081: only what the guide itself has selected
-        for player.text in ('正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧', '点击确认按钮'):
-            assert not answer(player)
-        assert player.touched == []
-        for player.text in ('点击按涨幅进行排序', '这次送你一些货物试试卖出它们获取闪亮的硬币吧',
+    def test_sale_stops_at_the_goods(self, player):
+        # guides 30057 and 30081 take the first card after the sort, that may be goods of the player
+        for player.text in ('接下来我们再看看出货箱', '点击按涨幅进行排序'):
+            assert answer(player)
+        touched = list(player.touched)
+        for player.text in ('这次送你一些货物试试卖出它们获取闪亮的硬币吧',
                             '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧', '点击确认按钮'):
-            assert answer(player)
-        assert len(player.touched) == 8
+            assert not answer(player)
+        assert player.touched == touched
 
-    def test_order_and_sale_jp(self, player):
-        for player.text in ('今回はただで荷物をあげちゃいますエリアオーダーを1件達成してみましょう',
-                            '次は出荷箱を見てみましょう', '上昇率順に並べ替えを押してください',
-                            '今回の商品はこちらで用意してあります売却して輝くコインを獲得してみましょう',
-                            'ちょうどこの商品が値上がりしていますね売却して輝くコインを集めましょう',
-                            '確認ボタンを押してください'):
+    @pytest.mark.parametrize('dimmed', (True, False))
+    def test_hint_of_a_fight_is_no_step(self, player, monkeypatch, dimmed):
+        # guide 30117 shows the text of a forced step without its mask
+        monkeypatch.setattr(guide, 'is_dimmed', lambda image: dimmed)
+        player.text = '点击释放奇波技能'
+        assert answer(player) is dimmed
+
+    def test_limit_holds_for_a_text_read_differently(self, player, monkeypatch):
+        for n in range(guide.GUIDE_SPOT_TRIES):
+            player.text = '点击角色按钮' + '一二三四五六'[n]
             assert answer(player)
+        player.text = '点击角色按钮'
+        assert not answer(player)
+        # the same word at another button is another step
+        monkeypatch.setattr(guide, 'read_guide', lambda image: (player.text, (600, 400, 640, 440)))
+        assert answer(player)
 
     def test_setup_is_logged_once(self, player, monkeypatch):
         said = []
@@ -443,7 +466,8 @@ class TestSkipOfTheGame:
         assert waiting.pressed == []
 
     def test_every_guide_with_a_price_is_on_the_list(self):
-        # The game offers no skip in a duel lesson, and 点击购买 is of an event APC does not open
+        # The game offers no skip in a duel lesson, 点击购买 is of an event APC does not open
         rest = [text for text in LEFT if text != '点击购买' and not guide.has_any_word(text, *guide.GUIDE_LEFT_WORDS)]
         assert not [text for text in rest if any(word in text for word in (
-            '观测', '観測', '生产', '生産', 'MAX', '开始委托', '依頼', '购买', '購入', '配方', 'レシピ'))]
+            '货物', '荷物', '商品', '确认', '確認', '观测', '観測', '生产', '生産', 'MAX', '开始委托', '依頼',
+            '购买', '購入', '配方', 'レシピ'))]
