@@ -49,7 +49,7 @@ from module.base.words import variants
 from module.notify import notify_player
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
-from module.turns import other_task_due
+from module.turns import other_task_due, turn_delay
 from tasks.base.page import page_main
 from tasks.combat.boss_catch import boss_hp_ratio
 from tasks.combat.field import FieldCombat, FieldWorldGuard, enemy_bars
@@ -1590,7 +1590,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         """
         if self.config.task_switched():
             return True
-        return not self.config.single_task and bool(other_task_due(self.config))
+        return bool(other_task_due(self.config))
 
     def story_form(self, state):
         """
@@ -1803,9 +1803,9 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             self.config.task_delay(minute=STORY_YIELD)
             return
         self.ui_goto_main()
-        if run.end in ('time', 'yield'):
-            # More to do, once the others had their turn
+        if run.end == 'yield':
+            # The task that is due, then the story again
             self.config.task_delay(minute=STORY_YIELD)
         else:
             # Parked or nothing to do: where the story stands is looked at once a day
-            self.config.task_delay(server_update=True)
+            turn_delay(self.config, more=run.end == 'time')
