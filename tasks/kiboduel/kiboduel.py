@@ -12,7 +12,7 @@ from tasks.base.page import page_duel_editor, page_duel_prep
 from tasks.daily.calls import quests_call
 from tasks.kiboduel.duel import MAP_AREAS, KiboDuelUI
 from tasks.kiboduel.keywords import DuelStage_1001
-from tasks.kiboduel.plan import blocked_duelists, choose_stage, gate_quest, stage_of
+from tasks.kiboduel.plan import blocked_duelists, choose_stage, gate_quests, stage_of
 from tasks.kiboduel.record import DuelRecord
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane
@@ -340,7 +340,7 @@ class KiboDuel(KiboDuelUI, World):
         for area in area_order(self.config.KiboDuel.Area, shown):
             if area and area != self.duel_map_area() and not self.duel_map_area_goto(area):
                 continue
-            tier, rows = self.duel_map_read()
+            tier, rows = self.duel_map_read(area)
             looked.append((tier, rows))
             self.duel_region_claim()
             stage = choose_stage(rows, tier, record, skip=skip)
@@ -368,11 +368,10 @@ class KiboDuel(KiboDuelUI, World):
                 if stage is not None and stage.plane:
                     place = f'{stage.position[0]:.0f}, {stage.position[1]:.0f}'
                 logger.warning(f'Duelist {name} ({place}) holds the region level up: {BLOCKED_TEXT[reason]}')
-            gate = gate_quest(rows)
-            if gate is not None:
-                quest = gate.quest_jp if game_lang() == 'jp' else gate.quest_cn
-                quests.append(quest)
-                logger.warning(f'{gate.cn}: every duelist is beaten, the next level opens with the side quest {quest}')
+        for gate in gate_quests(looked):
+            quest = gate.quest_jp if game_lang() == 'jp' else gate.quest_cn
+            quests.append(quest)
+            logger.warning(f'{gate.cn}: every duelist is beaten, the next level opens with the side quest {quest}')
         record.blocked_set(names, quests)
 
     def duel_lessons(self, record):

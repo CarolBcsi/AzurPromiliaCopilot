@@ -8,7 +8,7 @@ from assets.base.page.asset import MENU_BACK
 from tasks.kiboduel.duel import MAP_AREAS
 from tasks.kiboduel.keywords import DuelArea, DuelStage
 from tasks.kiboduel.kiboduel import APPROACH, KiboDuel, TALK_SPOTS, area_order
-from tasks.kiboduel.plan import gate_quest, level_of
+from tasks.kiboduel.plan import gate_quests, level_of, on_plane
 from tasks.kiboduel.record import DuelRecord
 
 HELYA = DuelStage.find(1019)
@@ -43,7 +43,7 @@ class TestMapAreas:
         tier, rows = main.duel_map_rows()
         assert tier == 3
         assert rows == [(name, True) for name in SPROUT_3]
-        assert gate_quest(rows).quest_cn == '新芽山谷强者对决·一'
+        assert [gate.quest_cn for gate in gate_quests([(tier, rows)])] == ['新芽山谷强者对决·一']
 
     @image('kiboduel/map_village_closed.webp')
     def test_village(self, main: KiboDuel):
@@ -74,14 +74,59 @@ def test_area_order():
     assert area_order('floris', '') == ['']
 
 
+def duelists(area, tier, plane):
+    """Names of a list of the duel map"""
+    return [s.cn for s in DuelStage.instances.values()
+            if s.kind == 'region' and (s.area, s.tier, s.plane) == (area, tier, plane)]
+
+
+def test_level_of_every_list():
+    lists = {(s.area, s.tier, s.plane) for s in DuelStage.instances.values() if s.kind == 'region'}
+    assert len(lists) == 19
+    for area, tier, plane in lists:
+        assert level_of(duelists(area, tier, plane)) == (area, tier)
+        assert on_plane(duelists(area, tier, plane), plane)
+    # Cut off after two names: the lower level, as before
+    assert level_of(['燎焰', '阿缇娜']) == (1, 1)
+
+
 def test_gate_quest():
     assert level_of(SPROUT_3) == (1, 3) and level_of(FLORIS_1) == (2, 1) and level_of([]) == (0, 0)
     done = [(name, True) for name in SPROUT_3]
-    assert gate_quest(done) is DuelArea.find(103)
+    assert gate_quests([(3, done)]) == [DuelArea.find(103)]
     # One duelist left, a level without a quest, nothing read
-    assert gate_quest([*done[:-1], ('赫露娅', False)]) is None
-    assert gate_quest([(name, True) for name in FLORIS_1]) is None
-    assert gate_quest([]) is None
+    assert gate_quests([(3, [*done[:-1], ('赫露娅', False)])]) == []
+    assert gate_quests([(1, [(name, True) for name in FLORIS_1])]) == []
+    assert gate_quests([(0, [])]) == [] and gate_quests([]) == []
+    # Level VIII of 新芽山谷 has duelists on two maps
+    names = {plane: duelists(1, 8, plane) for plane in (100000, 200000)}
+    valley, village = [(8, [(name, True) for name in names[plane]]) for plane in names]
+    assert gate_quests([valley]) == gate_quests([village]) == []
+    assert gate_quests([valley, village]) == [DuelArea.find(108)]
+    lost = (8, [(name, name != names[200000][0]) for name in names[200000]])
+    assert gate_quests([valley, lost]) == []
+
+
+def test_list_of_the_area():
+    village = ['赤牙', '阿拿', '库库雅', '卡露缇', '帕其']
+    for names, plane in ((FLORIS_1, 101000), (SPROUT_3, 100000), (village, 200000)):
+        assert [p for p in (100000, 101000, 200000) if on_plane(names, p)] == [plane]
+    # One name misread
+    assert on_plane([*SPROUT_3[:-1], '赫露'], 100000)
+    assert not on_plane([], 100000)
+
+
+def test_old_list_is_not_read_for_the_new_area():
+    main = KiboDuel.__new__(KiboDuel)
+    old, new = (3, [(name, True) for name in SPROUT_3]), (1, [(name, False) for name in FLORIS_1])
+    reads = [old, old, old, new, new]
+    main.loop = lambda **kwargs: range(len(reads))
+    main.duel_map_rows = lambda: reads.pop(0)
+    assert main.duel_map_read('floris') == new
+    reads = [old, old]
+    assert main.duel_map_read() == old
+    reads = [old] * 3
+    assert main.duel_map_read('floris') == (0, [])
     # Levels III, VI, VII, VIII, IX of both regions
     assert sorted(a.id for a in DuelArea.instances.values() if a.quest) == [
         103, 106, 107, 108, 109, 203, 206, 207, 208, 209]
@@ -108,7 +153,7 @@ class Duelists(KiboDuel):
         self.shown = area
         return True
 
-    def duel_map_read(self):
+    def duel_map_read(self, area=''):
         return self.lists[self.shown]
 
     def duel_region_claim(self):

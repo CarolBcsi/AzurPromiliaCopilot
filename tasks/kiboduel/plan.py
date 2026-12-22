@@ -7,7 +7,7 @@ recommended level), the bigger first win loot first among equal ones, and none t
 (DuelRecord.parked) or was not reached a short while ago (DuelRecord.away). A duelist the data does not place in a
 map with a walk grid is left out. A level opens with the wins over every duelist of the one before: the ones left out
 are what holds the region up, blocked_duelists() names them for the player. After some levels the next one also takes
-a side quest (强者对决, a duel against a master), gate_quest() names it.
+a side quest (强者对决, a duel against a master), gate_quests() names it.
 """
 from module.ocr.keyword import normalize
 from tasks.kiboduel.keywords import DuelArea, DuelStage
@@ -45,15 +45,19 @@ def level_of(names):
     Returns:
         tuple[int, int]: (area, region level) most of the names are duelists of, (0, 0) if none
     """
-    count = {}
-    for name in names:
-        target = normalize(name)
-        for stage in DuelStage.instances.values():
-            if stage.kind == 'region' and target and target in stage.keywords():
-                count[(stage.area, stage.tier)] = count.get((stage.area, stage.tier), 0) + 1
-    if not count:
-        return 0, 0
-    return max(count, key=lambda k: (count[k], -k[1], -k[0]))
+    lists = {}
+    for stage in DuelStage.instances.values():
+        if stage.kind == 'region':
+            lists.setdefault((stage.area, stage.tier, stage.plane), []).append(stage)
+    targets = [target for target in map(normalize, names) if target]
+    best = {}
+    for (area, tier, _), stages in lists.items():
+        count = sum(any(target in s.keywords() for s in stages) for target in targets)
+        if count:
+            # The lists of level VIII are short ones of duelists of I and II again: the list that is whole
+            score = (count, count == len(stages), -tier, -area)
+            best[score] = area, tier
+    return best[max(best)] if best else (0, 0)
 
 
 def tier_of(names):
@@ -64,19 +68,42 @@ def tier_of(names):
     return level_of(names)[1]
 
 
-def gate_quest(rows):
+def gate_quests(looked):
     """
     Args:
-        rows (list[tuple[str, bool]]): (name, beaten) of the duel map list
+        looked (list[tuple[int, list[tuple[str, bool]]]]): (tier, rows) of each duel map list. A region level may have
+            duelists on two maps (新芽山谷 Ⅷ: four there, three in 夏露露村)
 
     Returns:
-        DuelArea | None: The region level whose duelists are all beaten and whose next level waits for a side quest:
+        list[DuelArea]: The region levels whose duelists are all beaten and whose next level waits for a side quest:
             the duel map goes on to the next level by itself once it is open
     """
-    if not rows or not all(beaten for _, beaten in rows):
-        return None
-    area, tier = level_of([name for name, _ in rows])
-    return next((a for a in DuelArea.instances.values() if a.area == area and a.level == tier and a.quest), None)
+    beaten = {}
+    for _, rows in looked:
+        beaten.setdefault(level_of([name for name, _ in rows]), []).extend(won for _, won in rows)
+    out = []
+    for gate in DuelArea.instances.values():
+        won = beaten.get((gate.area, gate.level), [])
+        total = sum(s.kind == 'region' and (s.area, s.tier) == (gate.area, gate.level)
+                    for s in DuelStage.instances.values())
+        if gate.quest and all(won) and len(won) >= total:
+            out.append(gate)
+    return out
+
+
+def on_plane(names, plane):
+    """
+    Args:
+        names (list[str]): Duelist names of a list of the duel map
+        plane (int): Map plane of the area shown
+
+    Returns:
+        bool: If it is the list of that area: most of the names are duelists who stand there
+    """
+    area, tier = level_of(names)
+    there = sum(any(s.kind == 'region' and (s.area, s.tier, s.plane) == (area, tier, plane)
+                    and normalize(name) in s.keywords() for s in DuelStage.instances.values()) for name in names)
+    return there * 2 > len(names)
 
 
 def choose_stage(rows, tier, record, now=None, skip=()):

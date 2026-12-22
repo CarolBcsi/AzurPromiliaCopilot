@@ -26,7 +26,7 @@ from module.device.control import insert_swipe
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_duel_center, page_training
-from tasks.kiboduel.plan import tier_of
+from tasks.kiboduel.plan import on_plane, tier_of
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_34
 
@@ -112,6 +112,8 @@ MAP_AREAS = {
     'sprout': (DUEL_AREA_SPROUT, DUEL_AREA_SPROUT_GOTO),
     'village': (DUEL_AREA_VILLAGE, DUEL_AREA_VILLAGE_GOTO),
 }
+# Map plane the duelists of an area stand on
+AREA_PLANE = {'floris': 101000, 'sprout': 100000, 'village': 200000}
 
 
 def map_row_of(y):
@@ -631,9 +633,13 @@ class KiboDuelUI(WorldInteract):
             names.append(text)
         return tier_of(names), [(name, i in beaten) for i, name in enumerate(names)]
 
-    def duel_map_read(self):
+    def duel_map_read(self, area=''):
         """
         duel_map_rows() read twice the same, the list slides in when the map opens.
+
+        Args:
+            area (str): MAP_AREAS, the list has to be the one of this area: after a change of the area the old one may
+                still show for a moment. '' for any
 
         Pages:
             in: page_duel_map
@@ -641,7 +647,8 @@ class KiboDuelUI(WorldInteract):
         last = None
         for _ in self.loop(timeout=10):
             read = self.duel_map_rows()
-            if read[1] and read == last:
+            if read[1] and read == last and (
+                    not area or on_plane([name for name, _ in read[1]], AREA_PLANE[area])):
                 logger.attr('DuelMap', f'level {read[0]}, {read[1]}')
                 return read
             last = read
