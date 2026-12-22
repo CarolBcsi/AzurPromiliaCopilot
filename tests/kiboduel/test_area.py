@@ -88,6 +88,8 @@ def test_level_of_every_list():
         assert on_plane(duelists(area, tier, plane), plane)
     # Cut off after two names: the lower level, as before
     assert level_of(['燎焰', '阿缇娜']) == (1, 1)
+    # 拉拉卡 misread: the four names left are the whole list of VIII, a fifth row shows it is not that one
+    assert level_of(['燎焰', '阿缇娜', '拉卡?', '尼多', '拉凯']) == (1, 1)
 
 
 def test_gate_quest():

@@ -55,7 +55,7 @@ def level_of(names):
         count = sum(any(target in s.keywords() for s in stages) for target in targets)
         if count:
             # The lists of level VIII are short ones of duelists of I and II again: the list that is whole
-            score = (count, count == len(stages), -tier, -area)
+            score = (count, count == len(stages) == len(targets), -tier, -area)
             best[score] = area, tier
     return best[max(best)] if best else (0, 0)
 
