@@ -154,6 +154,10 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Plants, mills and produces to earn homestead coins with gold dishes instead.
 - "Sell boosted finished goods" is a switch of its own, off by default, and only works in this mode.
 
+**Homestead loop mode** (in development, off by default)
+- Only a "Dry run" for now: after each homestead task the log says how long each building runs and what it will lack first. It also counts the hours buildings stood still each day, and what orders and sales paid.
+- It clicks and spends nothing. The homestead tasks and the coin guide run as before.
+
 **Sell the goods only for sale** (off by default)
 - Sells mutated crops that cannot be eaten. Does not need the coin guide.
 

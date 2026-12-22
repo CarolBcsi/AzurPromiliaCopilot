@@ -27,7 +27,7 @@ _GROUPS = {
     'Freebies', 'ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny',
     'SpecialExchange', 'StoryQuest',
     'MainQuestClear', 'WorldTrial', 'ParticleFarm', 'BagBox', 'KiboGrow', 'KiboSkill', 'Affinity',
-    'HomeFruitTree', 'HomeRanch', 'HomeTech', 'HomeTotem', 'HomeMill', 'WorldShop',
+    'HomeFruitTree', 'HomeLoop', 'HomeRanch', 'HomeTech', 'HomeTotem', 'HomeMill', 'WorldShop',
     'DailyReport',
 }
 # What a scheduled task shows and an export leaves out, each with its reason. tests/config/test_portable.py fails for
