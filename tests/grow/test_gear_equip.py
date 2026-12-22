@@ -141,9 +141,10 @@ class TestGearOrder:
         assert self.run(clock, monkeypatch) == [(1, 4, 0, 8), (0, 4, 7, 8), (0, 2, 0, 15), (0, 4, 8, 12)]
 
     def test_short_item_is_kept(self, clock, monkeypatch):
-        # 源千代's ring is short of 普通的灵粹 at +1: 兰香子's weapon may not take it, her ring needs a higher one
+        # 源千代's ring is short of 普通的灵粹 at +1: 兰香子's weapon may not take it and is not opened, her ring needs
+        # a higher one
         opened = self.run(clock, monkeypatch, {(1, 4): (1, (0,))})
-        assert opened == [(1, 4, 0, 1), (0, 4, 7, 8), (0, 2, 0, 0), (0, 4, 8, 12)]
+        assert opened == [(1, 4, 0, 1), (0, 4, 7, 8), (0, 4, 8, 12)]
 
     def test_plan_only_reads(self, clock, monkeypatch):
         main, _ = grow(clock, monkeypatch, FULL, IN_USE)

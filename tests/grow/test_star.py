@@ -200,7 +200,8 @@ class TestRaise:
             main.handle_star_rank_up(100000, 1, expected)
             main.interval_clear(STAR_RANK_UP_CANCEL)
             assert main.handle_star_rank_up(100000, 1, expected) == 0
-            assert [str(c) for c in main.device.clicks] == ['STAR_RANK_UP_CANCEL']
+            # Twice where the reads took longer than the interval
+            assert {str(c) for c in main.device.clicks} == {'STAR_RANK_UP_CANCEL'}
             main.device.clicks.clear()
 
     @image('grow/star_rank_preview.webp')

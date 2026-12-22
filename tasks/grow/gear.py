@@ -15,6 +15,7 @@ from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_REPLACE_BACK, SOUL_REPLACE
 from assets.planner.asset import REPLACE_EQUIP, REPLACE_UNEQUIP
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, Ocr
+from tasks.base.page import page_character
 from tasks.grow.character import OCR_UNI, POPUP_BLANK
 from tasks.grow.soul import EQUIP_TAB, GrowSoul
 from tasks.planner.model import UNI, item_text
@@ -57,6 +58,8 @@ OCR_STAR_COST = Ocr((270, 508, 1000, 533), name='OCR_STAR_COST')
 OCR_STAR_OWNED = OcrBagUni((1160, 24, 1252, 52), name='OCR_STAR_OWNED')
 # 尤尼 one 一键赐予 can cost at most: 5 runes of a rank, 2000 each (talent_rune equipRuneThroughCoin + the dialog)
 STAR_UNI_BOUND = 10000
+# From here on the pill of the 尤尼 owned is abbreviated, '1m'
+UNI_ABBREVIATED = 1_000_000
 # 临阶预览: the rank and the next one ("Lv.1 >> Lv.2"), the 尤尼 on its button, the 尤尼 owned
 OCR_RANK_UP_RANK = OcrRankUp((780, 305, 945, 333), name='OCR_RANK_UP_RANK')
 OCR_RANK_UP_COST = Digit((904, 521, 956, 544), name='OCR_RANK_UP_COST')
@@ -89,17 +92,18 @@ class GrowGear(GrowSoul):
     # What a confirm of the tab 星赐 showed on the frame before, pressed once two frames agree
     star_confirm_read = None
 
-    def gear_tab_enter(self, row):
+    def gear_tab_enter(self, row, settle=True):
         """
         Args:
             row (int): Roster row of the character
+            settle (bool): Wait until its pieces are there, for what looks at them
 
         Pages:
             in: Any
             out: page_character, tab 装备 of that character
         """
-        self.character_enter()
-        self.character_select(row)
+        self.ui_ensure(page_character)
+        self.character_pick(row)
         for _ in self.loop(timeout=20):
             if self.appear(EQUIP_TAB_ON):
                 break
@@ -107,7 +111,8 @@ class GrowGear(GrowSoul):
                 self.device.click(EQUIP_TAB)
                 self.interval_reset(EQUIP_TAB, interval=3)
         # The pieces fade in with the tab
-        self.wait_until_stable(GEAR_ONE_KEY)
+        if settle:
+            self.wait_until_stable(GEAR_ONE_KEY)
 
     def gear_slot_is_empty(self, slot):
         """
@@ -178,17 +183,21 @@ class GrowGear(GrowSoul):
         Setting GearEquip. 一键装备 picks by the numbers of each piece alone: it takes sets apart and puts on weapons
         of a foreign element, so by default only a member with an empty slot gets it.
 
+        Returns:
+            bool: If it was pressed: pieces have moved
+
         Pages:
             in: Any
             out: page_character, tab 装备
         """
         mode = self.config.Grow.GearEquip
         if mode == 'keep':
-            return
+            return False
         if mode == 'empty' and not self.gear_has_empty_slot(row):
             logger.info(f'Character {row} has no empty slot to fill, its gear stays')
-            return
+            return False
         self.gear_one_key(row)
+        return True
 
     def gear_one_key(self, row):
         """
@@ -234,7 +243,7 @@ class GrowGear(GrowSoul):
             in: Any
             out: 装备强化 of the piece
         """
-        self.gear_tab_enter(row)
+        self.gear_tab_enter(row, settle=False)
         button = GEAR_SLOTS[slot]
         for _ in self.loop(timeout=30):
             if self.appear(GEAR_ENHANCE_CHECK):
@@ -257,8 +266,13 @@ class GrowGear(GrowSoul):
             self.appear_then_click(GEAR_QUICK_ON, interval=2)
         return True
 
-    def gear_enhance_affordable(self, uni_reserve):
+    def gear_enhance_affordable(self, uni_reserve, items=(), stock=None):
         """
+        Args:
+            uni_reserve (int): 尤尼 kept
+            items (Sequence[tuple[tuple, int]]): (item, amount) of the next level in the order of the cells, if known
+            stock (dict[tuple, int]): What is read of them is added, for the levels behind this one
+
         Returns:
             tuple[bool, int, int]: (if the next level can be paid above the reserve, 尤尼 it costs, 尤尼 owned);
                 the material cells that are short are left in gear_cells_short
@@ -276,21 +290,33 @@ class GrowGear(GrowSoul):
         cost = OCR_GEAR_COST.ocr_single_line(image)
         uni = OCR_UNI.ocr_single_line(image)
         # Owned / needed of each material, for the log of what was spent (and thin-red CloudWeb shortfall fallback)
-        counts = [Ocr(area, name='OCR_GEAR_MATERIAL').ocr_single_line(image) for area in GEAR_MATERIALS]
+        cells = GEAR_MATERIALS[:len(items)] if items else GEAR_MATERIALS
+        counts = [Ocr(area, name='OCR_GEAR_MATERIAL').ocr_single_line(image) for area in cells]
         for i, c in enumerate(counts):
             m = re.match(r'^(\d+)/(\d+)$', c.strip())
-            if m and int(m.group(1)) < int(m.group(2)) and i not in short:
+            if not m:
+                continue
+            if int(m.group(1)) < int(m.group(2)) and i not in short:
                 short.append(i)
+            if stock is not None and i < len(items) and int(m.group(2)) == items[i][1]:
+                stock[items[i][0]] = int(m.group(1))
         logger.attr('GearLevelCost', f'{[c for c in counts if c]} + {cost} 尤尼')
+        return self.gear_level_paid(short, cost, uni, uni_reserve), cost, uni
+
+    def gear_level_paid(self, short, cost, uni, uni_reserve):
+        """
+        Returns:
+            bool: If nothing is short of the next level, else what is goes to grow_short
+        """
         if short:
             logger.info(f'Materials short: cells {short}')
             self.grow_short.add('gear')
-            return False, cost, uni
+            return False
         if uni - cost < uni_reserve:
             logger.info(f'尤尼 {uni} - {cost} below the reserve {uni_reserve}')
             self.grow_short.add('uni')
-            return False, cost, uni
-        return True, cost, uni
+            return False
+        return True
 
     @cached_property
     def gear_items_short(self):
@@ -307,9 +333,16 @@ class GrowGear(GrowSoul):
         Returns:
             list[tuple]: (table, id), [] if the piece is not known
         """
+        return [item for item, _ in self.gear_level_cost(gear, level)]
+
+    def gear_level_cost(self, gear, level):
+        """
+        Returns:
+            list[tuple[tuple, int]]: gear_level_items() with the amount of each
+        """
         if gear is None or level > gear.max_level:
             return []
-        return [(table, ident) for table, ident, _ in gear.levels[level] if (table, ident) != UNI]
+        return [((table, ident), amount) for table, ident, amount in gear.levels[level] if (table, ident) != UNI]
 
     def gear_enhance(self, row, slot, uni_reserve, max_levels=15, goal=None, gear=None):
         """
@@ -337,56 +370,100 @@ class GrowGear(GrowSoul):
             return 0
         self.device.screenshot()
         start = level = OCR_GEAR_LEVEL.ocr_single_line(self.device.image)
-        start_uni = OCR_UNI.ocr_single_line(self.device.image)
-        spent_cost = 0
+        spent = 0
+        # Owned of the items of this piece, as read and less what its levels took
+        stock = {}
+        uni = 0
         for _ in range(max_levels):
             if goal is not None and level >= goal:
                 break
-            items = self.gear_level_items(gear, level)
+            step = self.gear_level_cost(gear, level)
+            items = [item for item, _ in step]
             kept = self.gear_items_short.intersection(items)
             if kept:
                 logger.info(f'Kept for a piece before this one: {[item_text(item) for item in kept]}')
                 break
-            ok, cost, uni = self.gear_enhance_affordable(uni_reserve)
+            if step and uni and all(item in stock for item in items):
+                # The cells show the same items as before, less what was spent
+                cost = gear.levels[level][-1][2]
+                self.gear_cells_short = [i for i, (item, amount) in enumerate(step) if stock[item] < amount]
+                logger.attr('GearLevelCost', f'{[f"{stock[item]}/{amount}" for item, amount in step]} + {cost} 尤尼, '
+                                             f'by the levels before')
+                ok = self.gear_level_paid(self.gear_cells_short, cost, uni, uni_reserve)
+            else:
+                ok, cost, uni = self.gear_enhance_affordable(uni_reserve, items=step, stock=stock)
             if not ok:
                 self.gear_items_short.update(items[i] for i in self.gear_cells_short if i < len(items))
                 if cost and uni - cost < uni_reserve:
                     self.gear_items_short.add(UNI)
                 break
             self.device.click(GEAR_ENHANCE_CONFIRM)
-            # The level turns ~2 s after the tap, after a flash. The 尤尼 owned drop by the cost of the button:
-            # that is the level bought, also at the last level where the page shows the highest level alone
-            # (no 强化, the level read fails there: three rarity-2 pieces were read as stuck at +6 at their +7).
-            # At >= 1,000,000 尤尼 the pill shows an abbreviated '1m', so fall back to the level read there.
-            bought = False
-            for _ in self.loop(timeout=8):
-                if self.handle_level_up_popup():
-                    continue
-                if not self.appear(GEAR_ENHANCE_CHECK):
-                    continue
-                if OCR_UNI.ocr_single_line(self.device.image) == uni - cost or (
-                    uni >= 1_000_000 and OCR_GEAR_LEVEL.ocr_single_line(self.device.image) > level
-                ):
-                    bought = True
-                    break
-            if not bought:
+            highest = gear is not None and level + 1 >= gear.max_level
+            if not self.gear_level_bought(level, uni, cost, highest):
                 logger.warning('No 尤尼 spent on the tap, stop')
                 break
             self.device.click_record_remove(GEAR_ENHANCE_CONFIRM)
             level += 1
-            spent_cost += cost
+            spent += cost
+            for item, amount in step:
+                if item in stock:
+                    stock[item] -= amount
+            if highest:
+                logger.info(f'Highest level +{level}')
+                break
+            if goal is not None and level >= goal:
+                break
             # The next level's materials fade in; at the highest level there is no 强化 any more
             self.wait_until_stable(GEAR_ENHANCE_CONFIRM)
             if not self.appear(GEAR_ENHANCE_CONFIRM):
                 logger.info(f'Highest level +{level}')
                 break
-        self.device.screenshot()
-        end_uni = OCR_UNI.ocr_single_line(self.device.image)
+            # The pill shows 1,000,000 and more as '1m': how much is left of it is not known, read it again
+            uni = uni - cost if uni < UNI_ABBREVIATED else OCR_UNI.ocr_single_line(self.device.image)
         if level > start:
-            spent = start_uni - end_uni if start_uni > end_uni else spent_cost
             self.spending.add(f'gear character row {row} slot {slot + 1}', start, level, {}, spent)
         self.gear_leave()
         return level - start
+
+    def gear_level_bought(self, level, uni, cost, highest):
+        """
+        Wait for the level after a tap on 强化. It turns ~2 s after the tap, after a flash. The 尤尼 owned drop by the
+        cost of the button: that is the level bought, also at the last level where the page shows the highest level
+        alone (no 强化, the level read fails there: three rarity-2 pieces were read as stuck at +6 at their +7). At
+        1,000,000 尤尼 and more the pill shows an abbreviated '1m', there the level read counts, and for the last level
+        that 强化 is gone (12-23: a ring at its +12 counted as not bought).
+
+        Args:
+            level (int): Level before the tap
+            uni (int): 尤尼 owned before it
+            cost (int): 尤尼 the level costs
+            highest (bool): If the level bought is the highest of the piece
+
+        Returns:
+            bool: If the level was bought
+        """
+        gone = Timer(1.5, count=3)
+        for _ in self.loop(timeout=8):
+            if self.handle_level_up_popup():
+                continue
+            if not self.appear(GEAR_ENHANCE_CHECK):
+                continue
+            if uni < UNI_ABBREVIATED:
+                if OCR_UNI.ocr_single_line(self.device.image) == uni - cost:
+                    return True
+                continue
+            if highest:
+                if self.appear(GEAR_ENHANCE_CONFIRM):
+                    gone.clear()
+                    continue
+                if not gone.started():
+                    gone.start()
+                if gone.reached():
+                    return True
+                continue
+            if OCR_GEAR_LEVEL.ocr_single_line(self.device.image) > level:
+                return True
+        return False
 
     def gear_leave(self):
         """
@@ -437,7 +514,7 @@ class GrowGear(GrowSoul):
             out: page_character, tab 星赐 of the character
         """
         self.character_enter()
-        self.character_select(row)
+        self.character_pick(row)
         for _ in self.loop(timeout=20):
             if self.appear(STAR_TAB_ON):
                 break

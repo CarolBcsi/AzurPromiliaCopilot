@@ -8,7 +8,7 @@ from assets.grow.soul.asset import (
 from module.base.button import ClickButton
 from module.base.words import has_any_word
 from module.ocr.ocr import DigitCounter, Ocr
-from tasks.base.page import SOUL_PICKER_CLOSE
+from tasks.base.page import SOUL_PICKER_CLOSE, page_character
 from tasks.grow.cells import SOUL_CELLS
 from tasks.grow.character import OCR_UNI, GrowCharacter, Panel, leading_number
 from tasks.grow.keywords import Soul
@@ -48,12 +48,12 @@ class GrowSoul(GrowCharacter):
             row (int): Roster row of the character
 
         Pages:
-            in: page_character
+            in: Any
             out: 装备替换
         """
         logger.info(f'Soul of character {row}')
-        self.character_enter()
-        self.character_select(row)
+        self.ui_ensure(page_character)
+        self.character_pick(row)
         for _ in self.loop(timeout=20):
             if self.appear(SOUL_REPLACE_CHECK):
                 break
@@ -330,6 +330,8 @@ class GrowSoul(GrowCharacter):
             if panel.level <= last.level:
                 break
             after = panel.level
+            if not self.wants_more(plan_fn, panel, last.cells, given):
+                break
         self.soul_leave()
         logger.attr('SoulLevel', f'{before} -> {after}')
         return before, after

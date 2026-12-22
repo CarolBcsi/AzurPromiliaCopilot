@@ -120,6 +120,9 @@ def find_roster_ys(image):
 
 
 class PlannerScan(GrowGear):
+    # The 灵子 equip_peek() read last, ((level, cap, exp, exp to the next level), Soul)
+    soul_worn = None
+
     def _wait_detail_after_select(self, level, exp):
         # The name, HP, and kibo level fade in after selecting a portrait: two equal reads once ready
         last, now = None, None
@@ -272,9 +275,12 @@ class PlannerScan(GrowGear):
             if (now[0][0] or not now[1]) and stable.reached():
                 break
         soul = None
+        self.soul_worn = None
         if now and now[1] and now[0][0]:
             soul_level, cap, soul_exp, _ = now[0]
             keyword = self.soul_replace_name()
+            if keyword is not None:
+                self.soul_worn = now[0], keyword
             soul = SoulState(soul=keyword.id if keyword is not None else 0, level=soul_level, exp=soul_exp, cap=cap)
 
         gear_list = []

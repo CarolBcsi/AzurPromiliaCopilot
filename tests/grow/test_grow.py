@@ -1,3 +1,6 @@
+import pytest
+from alasio.base.image.imfile import image_load
+from alasio.ext import env
 from alasio.testing.screenshot import image
 
 from assets.grow.kibo.asset import FEED_CHECK, FRUIT_CHECK, FRUIT_MINUS, TEAM_CHECK
@@ -6,7 +9,7 @@ from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_MINUS, SOUL_PICKER_CHECK
 from tasks.base.page import (
     Page, page_character, page_kibo, page_level, page_menu, page_soul, page_soul_picker, page_soul_replace)
 from tasks.grow.character import (
-    OCR_CHAR_EXP, OCR_CHAR_LEVEL, OCR_PLAYER_LEVEL, POPUP_BLANK, Stats, leading_number)
+    OCR_CHAR_EXP, OCR_CHAR_LEVEL, OCR_PLAYER_LEVEL, POPUP_BLANK, Stats, leading_number, roster_selected)
 from tasks.grow.content import stage_of, unlock_player_level
 from tasks.grow.grow import Grow
 from tasks.grow.keywords import ExpItem, GrowLine
@@ -15,6 +18,17 @@ from tasks.dungeon.keywords import DailyDungeon
 
 CRYSTAL = {i.exp: i for i in ExpItem.of('hero_soul')}
 FRUIT = {i.exp: i for i in ExpItem.of('kibo')}
+
+
+@pytest.mark.parametrize('file, row', [
+    ('grow/character_avatar', 2), ('grow/character_member', 1), ('grow/gear_tab', 1), ('grow/gear_tab_empty', 6),
+    ('grow/gear_tab_fading', None), ('grow/star_tab', 2), ('grow/star_rank_ready', 1), ('planner/jp_gear_tab', 1),
+    ('planner/jp_star_char2', 2), ('planner/star_tab_full', 0), ('planner/star_tab_partial', 1),
+    ('planner/character_no_kibo', None), ('affinity/character_pengpeng', 4),
+])
+def test_roster_selected(file, row):
+    # The portrait with the white ring, on every tab
+    assert roster_selected(image_load(f'{env.PROJECT_ROOT}/collection/{file}.webp')) == row
 
 
 class TestCharacterPage:
