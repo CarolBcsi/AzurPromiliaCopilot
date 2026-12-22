@@ -504,6 +504,9 @@ class SimRun(SimShop, EventPage):
             bool: If an ending that is still missing has the trial on hand on its way
         """
         end, day = self.state.end, self.state.day
+        if not day:
+            # A run that was taken up behind its last training: no trial is on the first day, so it was not read
+            return False
         phase = next((i for i in range(1, 4) if day < sum(self.sim.days[:i])), 3)
         starts = [t['starts'] for t in self.sim.trials.values()
                   if t['phase'] == phase and not t['hard'] and not t['ending']
@@ -532,7 +535,7 @@ class SimRun(SimShop, EventPage):
         if not self.sim_result_timer.reached():
             return
         if self.click_interval(SIM_END_BACK, interval=4):
-            text = OCR_SIM_END_SCORE.ocr_single_line(self.device.image)
+            text = self.sim_layout(OCR_SIM_END_SCORE).ocr_single_line(self.device.image)
             self.sim_score = int(''.join(re.findall(r'\d', text)) or 0)
             logger.attr('SimScore', f'{self.sim_score} {self.state.attrs}')
 

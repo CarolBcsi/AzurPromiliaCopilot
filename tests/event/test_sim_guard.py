@@ -371,6 +371,8 @@ def test_no_page_of_the_game_in_a_sim(name):
     (60002, 204, [201, 202, 203], 6, False), (60002, 205, [201, 202, 203, 204], 6, False),
     # The last trial of a run cannot be skipped
     (60002, 202, [201], 11, False),
+    # The day was not read
+    (60001, 103, [101, 102], 0, False),
     (60001, 101, [], 2, True), (60001, 105, [101, 102, 103, 104], 2, False), (60001, 102, [101], 11, False),
 ])
 @image('event/sim/jp_sim_result_60002.webp')

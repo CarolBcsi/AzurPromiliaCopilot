@@ -151,6 +151,10 @@ SIM_END_CHECK = Asset(
             area=(600, 82, 627, 106), color=(187, 122, 130)
             # source='~jp_sim_end.webp'
         ),
+        Template(
+            frame=2, area=(548, 493, 570, 515), color=(248, 206, 214)
+            # source='~072946_after.webp'
+        ),
     )
 )
 # Left end of the red button of an article in the shops of 刃鸣, the same in every language

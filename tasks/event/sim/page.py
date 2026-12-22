@@ -111,7 +111,10 @@ SIM_RESULT_BACK = ClickButton((925, 614, 1065, 626), name='SIM_RESULT_BACK')
 SIM_RESULT_AGAIN = ClickButton((660, 598, 820, 618), name='SIM_RESULT_AGAIN')
 SIM_RESULT_STAR = (846, 260, 869, 283)
 # 再挑战 of CHALLENGE FAILED, 试炼开始 below the team of a trial
-OCR_SIM_END_SCORE = Ocr((1085, 180, 1200, 208), name='OCR_SIM_END_SCORE')
+OCR_SIM_END_SCORE = {
+    60001: Ocr((1085, 201, 1200, 229), name='OCR_SIM_END_SCORE'),
+    60002: Ocr((1085, 180, 1200, 208), name='OCR_SIM_END_SCORE'),
+}
 SIM_END_BACK = ClickButton((1040, 661, 1140, 679), name='SIM_END_BACK')
 # 选择故事走向, asked once two endings could be had: 壹 to 伍 round the picture, the chosen one is red or pink
 SIM_ENDING_XY = {

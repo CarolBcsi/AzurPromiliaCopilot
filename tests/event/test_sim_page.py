@@ -114,11 +114,18 @@ class TestRun:
     def test_result(self, main: EventSim):
         assert main.sim_page() == 'result' and main.sim_result_full()
 
+    @frame('end_60001')
+    def test_end_60001(self, main: EventSim):
+        main.sim_load(60001)
+        assert main.sim_page() == 'end'
+        text = main.sim_layout(OCR_SIM_END_SCORE).ocr_single_line(main.device.image)
+        assert ''.join(c for c in text if c.isdigit()) == '16585'
+
     @frame('end_60002')
     def test_end(self, main: EventSim):
         main.sim_load(60002)
         assert main.sim_page() == 'end'
-        assert OCR_SIM_END_SCORE.ocr_single_line(main.device.image).strip() == '9818'
+        assert main.sim_layout(OCR_SIM_END_SCORE).ocr_single_line(main.device.image).strip() == '9818'
 
     @frame('leave')
     def test_leave(self, main: EventSim):
