@@ -46,6 +46,14 @@ class TestAffinityPage:
         assert main.appear(MENU_CLOSE)
         assert not main.match_white(AFFINITY_CHECK)
 
+    @image('affinity/bond_panel_warm.webp')
+    def test_bond_panel_over_a_bright_scene(self, main: Affinity):
+        # 12-20 03:25: the panel is translucent, over a warm scene its colour is off while the shape is the same; the
+        # panel stayed open until GameStuckError
+        assert not main.appear(BOND_CHECK)
+        assert main.match_template(BOND_CHECK)
+        assert main.appear(MENU_CLOSE)
+
     @image('affinity/gift_line.webp')
     def test_voice_line(self, main: Affinity):
         # After ✓: the panel is hidden while she speaks, the badge shows the new affinity
@@ -300,3 +308,26 @@ class TestCombatToast:
         # out of the fight once, tried again once, then the pass gives up
         assert calls == {'leave': 1, 'visit': 2}
         assert HeroState(104001).slots == 10
+
+
+def test_unreadable_gift_count_is_not_saved(monkeypatch):
+    """Saved as 0 it would end her gifts for the day"""
+    from types import SimpleNamespace
+
+    from tasks.affinity import affinity as mod
+    from tasks.affinity.plan import HeroState
+
+    main = mod.Affinity.__new__(mod.Affinity)
+    calls = []
+    for name in ('affinity_claim', 'gift_panel_open', 'gift_panel_close', 'affinity_exit'):
+        monkeypatch.setattr(main, name, lambda name=name: calls.append(name), raising=False)
+    monkeypatch.setattr(main, 'affinity_enter', lambda: True, raising=False)
+    monkeypatch.setattr(main, 'affinity_exp_read', lambda: 100, raising=False)
+    monkeypatch.setattr(main, 'gift_slots_read', lambda: -1, raising=False)
+    state = HeroState(104001)
+    record = SimpleNamespace(heroes={}, stock={}, day='2026-12-22', given=0)
+    assert main.affinity_visit(state, lambda: {104001: [('gift', 1)]}, record) == {}
+    assert record.heroes == {}
+    # Not tried again in this run
+    assert state.slots == 0
+    assert calls[-2:] == ['gift_panel_close', 'affinity_exit']

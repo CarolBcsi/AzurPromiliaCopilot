@@ -296,7 +296,7 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
             # 赠礼 has the title icon of 角色 (on JP the check of 角色 was that icon, 12-18 live)
             if self.appear(CHARACTER_CHECK) and not self.match_white(AFFINITY_CHECK):
                 break
-            if self.appear(BOND_CHECK) and self.appear_then_click(MENU_CLOSE, interval=2):
+            if self.match_template(BOND_CHECK) and self.appear_then_click(MENU_CLOSE, interval=2):
                 continue
             if self.appear_then_click(MENU_BACK, interval=2):
                 continue
@@ -320,7 +320,7 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
             if self.handle_reward():
                 opened = True
                 continue
-            if self.appear(BOND_CHECK):
+            if self.match_template(BOND_CHECK):
                 opened = True
                 self.appear_then_click(MENU_CLOSE, interval=2)
                 continue
@@ -455,7 +455,15 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
         self.affinity_claim()
         before = self.affinity_exp_read()
         self.gift_panel_open()
-        state.slots = max(self.gift_slots_read(), 0)
+        slots = self.gift_slots_read()
+        if slots < 0:
+            # Nothing is saved, a 0 would end her gifts for today: the next run reads it again
+            logger.warning(f'{hero.cn}: gifts left today unreadable, skip her in this run')
+            state.slots = 0
+            self.gift_panel_close()
+            self.affinity_exit()
+            return {}
+        state.slots = slots
         cards = self.gift_cards()
         record.stock = {c.gift.id: c.count for c in cards if c.count > 0}
         if before >= 0:
@@ -587,16 +595,6 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
     """
     Shop
     """
-
-    def shop_reserve(self):
-        """
-        Returns:
-            int: Coins 闪亮奇珍 keeps for itself: its reserve and what is left of its weekly budget
-        """
-        conf = self.config.cross_get('ShopShiny', 'ShopShiny', 'CoinReserve', default=20000)
-        weekly = self.config.cross_get('ShopShiny', 'ShopShiny', 'WeeklySpend', default=50000)
-        used = self.config.cross_get('ShopShiny', 'ShopShinySpent', 'Value', default=0) or 0
-        return int(conf) + max(int(weekly) - int(used), 0)
 
     def affinity_buy(self, record):
         """
