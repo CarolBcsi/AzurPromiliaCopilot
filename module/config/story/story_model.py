@@ -9,4 +9,6 @@ import typing_extensions as e
 # ``` python -m module.config.gen ```
 
 class StoryQuest(a.GroupBase):
+    Status: str = ''
+    TryAgain: bool = False
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30

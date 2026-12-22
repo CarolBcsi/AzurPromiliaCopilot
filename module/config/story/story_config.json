@@ -2,6 +2,21 @@
   "card-StoryQuest-StoryQuest": {
     "_info": {"group": "StoryQuest", "arg": "_info", "card": "card-StoryQuest-StoryQuest"},
     "StoryQuest": {
+      "Status": {
+        "task": "StoryQuest",
+        "group": "StoryQuest",
+        "arg": "Status",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
+      "TryAgain": {
+        "task": "StoryQuest",
+        "group": "StoryQuest",
+        "arg": "TryAgain",
+        "dt": "checkbox",
+        "value": false
+      },
       "TimeLimit": {
         "task": "StoryQuest",
         "group": "StoryQuest",
