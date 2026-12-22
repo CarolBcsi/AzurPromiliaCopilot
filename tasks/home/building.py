@@ -13,6 +13,7 @@ from alasio.logger import logger
 from assets.home.produce.asset import BUILDING_COLLECT
 from module.base.button import ClickButton
 from module.base.lang import game_lang
+from module.base.words import has_word
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
@@ -23,7 +24,13 @@ from tasks.home.keywords import HomeBuilding
 # Tiles of 建筑管理, tab 生产建筑: 3 columns, dragged ~1.5-1.8 rows per swipe without skipping a row
 BUILDING_LIST = (60, 85, 1040, 660)
 OCR_BUILDING_LIST = Ocr(BUILDING_LIST, name='OCR_BUILDING_LIST')
-BUILDING_LIST_DRAG = DragList('BUILDING_LIST', BUILDING_LIST, drag_vector=(0.65, 0.78))
+# The finger stays off the 一键收取 chest at the bottom left (x 22-160): it swallows a drag, and two of them were
+# taken for the end of the list (12-16 to 12-22: 23 of 44 drags from the left edge moved nothing, one in ten from the
+# middle)
+BUILDING_LIST_DRAG = DragList('BUILDING_LIST', BUILDING_LIST, drag_vector=(0.65, 0.78), drag_area=(175, 85, 950, 660))
+# The ribbon under a tile, 空闲中 or 工作中, from the top left corner of the name: right, down
+TILE_STATE = (60, 105, 125, 150)
+TILE_IDLE = '空闲中'
 
 LIST_COLUMNS = 3
 LIST_COLUMN_DX, LIST_ROW_DY = 289, 255
@@ -252,6 +259,31 @@ def building_tile(box):
     return ClickButton((x1 - 12, y1 + 42, x1 + 178, y1 + 132), name='BUILDING_TILE')
 
 
+def idle_gatherers(ocr_results):
+    """
+    Mines, orchards and the like whose ribbon says 空闲中: they have no queue that could be empty, so nobody works
+    there.
+
+    Args:
+        ocr_results (list[BoxedResult]): OCR_BUILDING_LIST.detect_and_ocr()
+
+    Returns:
+        dict[int, bool]: HomeBuilding id -> if it is idle, of the gathering buildings with name and ribbon in view
+    """
+    out = {}
+    states = [(r.box, has_word(r.ocr_text, TILE_IDLE)) for r in ocr_results
+              if has_word(r.ocr_text, TILE_IDLE) or has_word(r.ocr_text, '工作中')]
+    for result in ocr_results:
+        building = OCR_BUILDING_LIST._match_result(result.ocr_text, [HomeBuilding])
+        if building is None or building.queues or not building.labor_places:
+            continue
+        x, y = result.box[:2]
+        for box, idle in states:
+            if TILE_STATE[0] - 10 <= box[0] - x <= TILE_STATE[2] and TILE_STATE[1] <= box[1] - y <= TILE_STATE[3]:
+                out[building.id] = idle
+    return out
+
+
 def building_slots_from_ocr(ocr_results):
     """
     Extract `{slot_no: HomeBuilding}` and any unslotted `HomeBuilding` hits from a single
@@ -401,8 +433,12 @@ class HomeBuildingList(HomeUI):
         by_slot = {}
         fallback = {}
 
+        idle = {}
+
         def read():
-            slotted, unslotted = building_slots_from_ocr(OCR_BUILDING_LIST.detect_and_ocr(self.device.image))
+            results = OCR_BUILDING_LIST.detect_and_ocr(self.device.image)
+            idle.update(idle_gatherers(results))
+            slotted, unslotted = building_slots_from_ocr(results)
             by_slot.update(slotted)
             for building in unslotted:
                 fallback[building.id] = building
@@ -436,9 +472,12 @@ class HomeBuildingList(HomeUI):
             b for bid, b in fallback.items() if bid not in slotted_ids
         ]
         self.building_list_enter()
+        self.building_idle = [HomeBuilding.find(ident) for ident, state in idle.items() if state]
         logger.attr('Buildings', [b.cn for b in buildings])
         return buildings
 
+    # The gathering buildings the last building_inventory() saw idle
+    building_idle = ()
     _building_layout = None
 
     def building_layout(self):

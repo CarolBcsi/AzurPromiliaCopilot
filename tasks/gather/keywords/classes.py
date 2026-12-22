@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import ClassVar, Optional, Tuple
+from typing import Optional, Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -7,7 +7,6 @@ from module.ocr.keyword import Keyword
 @dataclass(repr=False, eq=False)
 class GatherCategory(Keyword):
     """A tab of the 采集物 page of the big map (world_collecting_type), e.g. 浆果, 建材"""
-    instances: ClassVar = {}
 
 
 @dataclass(repr=False, eq=False)
@@ -17,7 +16,6 @@ class GatherItem(Keyword):
     Nodes yielding it are the objects of spawners in `spawners` (assets/map/<plane>/objects.json);
     a node can yield several items (红果 bushes also give 软木).
     """
-    instances: ClassVar = {}
 
     # GatherCategory id
     category: int
@@ -44,7 +42,6 @@ class CollectionBuilding(Keyword):
     A wild collection building (野外采集建筑, home_collection_world) where kibo work, e.g. 狼嚎平原伐木场.
     cn is the marker title on the big map.
     """
-    instances: ClassVar = {}
 
     # home_building_collection_type id, e.g. 1 伐木场, 5 元素祭坛, 8 投食点
     collection_type: int

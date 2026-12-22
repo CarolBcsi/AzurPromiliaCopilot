@@ -209,6 +209,11 @@ CI 静态门禁（`ruff check .` + `python dev_tools/check_apc.py` + `tests/base
 5. **禁止函数/循环内硬编码框**：固定坐标 `Ocr((x1, y1, x2, y2), ...)` 必须提升为模块顶层常量，禁止在方法体或 `self.loop()` 循环内重复构造。
 6. **屏幕文字不得只和国服词比较**：`'铲除' in text` 在日服永远不成立。用 `module/base/words.py` 的 `has_word` / `has_any_word` / `word_pattern`（日文词在 `words_jp.json`）或关键字类。现存的位置列在 `dev_tools/cn_text_baseline.txt`，只能减少：改好一处就删掉那一行；确实只有国服才有的文字在行尾写 `# cn-only: 原因`。单独运行：`python -m dev_tools.check_cn_text`。
 
+## 不存在的字段
+
+CI 的 `Unknown fields` 任务用固定版本的 pyright 找出对关键字、dataclass、NamedTuple 和配置组读写不存在字段的代码（v0.4.11 因此在第一次售卖时停止），见 `dev_tools/check_fields.py`。
+全部扫描在本机较慢，可以只看改动的文件（需要 Node）：`python -m dev_tools.check_fields tasks/home/sale.py`。新的关键字类不要再写 `instances`，否则类型会丢失，检查会报错。
+
 ## Timer API 门禁
 
 提交前运行 `python dev_tools/check_apc.py`，检查 `tasks/` 和 `module/` 中能确定类型的 Timer 调用。

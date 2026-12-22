@@ -73,7 +73,8 @@ class TestTargets:
 
     def test_cut_plan(self):
         def leg(count, length):
-            stops = [RouteStop(position=(i, 0), kind='chest', target=object()) for i in range(count)]
+            chest = select_targets(100000, categories=['chest'])[0]
+            stops = [RouteStop(position=(i, 0), kind='chest', target=chest) for i in range(count)]
             return RouteLeg(teleport=ACTIVATED[0], stops=stops, length=length)
         plan = RoutePlan(plane=100000, legs=[leg(1, 500), leg(3, 300), leg(2, 100)], unreachable=[])
         cut = cut_plan(plan, 4)
@@ -431,7 +432,7 @@ class TestWorldChest:
             return r
 
         main.route_run = fake_route_run
-        main.chest_open = lambda stop: 'done'
+        main.chest_open = main._daily_stop = lambda stop: 'done'
         main.chest_plane_guarded = lambda *a, **kw: 0
         main.chest_count = 0
         main.chest_plane(200000, record, need=999999, limit=Timer(600).start())

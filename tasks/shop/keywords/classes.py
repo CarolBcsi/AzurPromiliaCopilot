@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import ClassVar
 
 from module.ocr.keyword import Keyword
 
@@ -10,7 +9,6 @@ REFRESH_PERIODS = {4: 'daily', 5: 'weekly', 3: 'monthly'}
 @dataclass(repr=False, eq=False)
 class Shop(Keyword):
     """A shop of the purchase plan (shop, mall_shop), e.g. 特殊兑换, 危机讨伐, 角色养成 (a tab of 闪亮奇珍)"""
-    instances: ClassVar = {}
 
     # (table, id) of the currency most of its goods cost, e.g. ('common_item', 502002) 精致的贝壳
     currency: tuple
@@ -31,7 +29,6 @@ class Shop(Keyword):
 @dataclass(repr=False, eq=False)
 class ShopGoods(Keyword):
     """A good of a shop (shop_goods, mall_goods), e.g. 纯粹忆痕 for 3000 闪亮的硬币"""
-    instances: ClassVar = {}
 
     shop: int
     # (table, id, amount) one purchase gives, e.g. ('common_item', 501000, 1); ('pet_egg', 30004004, 1)

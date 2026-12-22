@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from typing import ClassVar, NamedTuple, Optional, Tuple
+from typing import NamedTuple, Optional, Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -32,7 +32,6 @@ class SkillLevel(NamedTuple):
 @dataclass(repr=False, eq=False)
 class CombatSkill(Keyword):
     """A skill of a character's kit or of a kibo special, with the combat logic of skillsub_logic"""
-    instances: ClassVar = {}
 
     skill_type: int
     display_type: int
@@ -85,7 +84,6 @@ class CharacterKit(Keyword):
     The combat kit of a playable character (hero with a hero_battle_info row): elements, position, slots.
     Id domains: element / sub_element are Element (element_type) ids, position a profession id.
     """
-    instances: ClassVar = {}
 
     element: int
     # 0 if none
@@ -131,7 +129,6 @@ class CharacterKit(Keyword):
 class KiboSpecial(Keyword):
     """A kibo's special skills, named after the kibo (pet id): its signature skill (专属技能, the kibo ultimate) and
     its joint strike (合击)"""
-    instances: ClassVar = {}
 
     # CombatSkill ids
     signature: Tuple[int, ...]
@@ -148,7 +145,6 @@ class KiboSpecial(Keyword):
 @dataclass(repr=False, eq=False)
 class Element(Keyword):
     """An element (element_type): 1 火 2 风 3 地 4 木 5 冰 6 水 7 雷 8 光 9 暗, 0 无属性. cn is e.g. '火属性'"""
-    instances: ClassVar = {}
 
     # Short name, e.g. '火'
     abbr: str
@@ -174,7 +170,6 @@ class ElementMark(Keyword):
     An element mark (印记, common_annotation 1-9, its own ids: 1 风 2 水 3 火 4 地 5 木 6 冰 7 雷 8 光 9 暗), e.g.
     风印记, with the Element it belongs to
     """
-    instances: ClassVar = {}
 
     # Element (element_type) id
     element: int
@@ -191,7 +186,6 @@ class DungeonObjective(Keyword):
     A 挑战目标 text of the dungeon HUD from the game's words table (dungeon_show_<n>), e.g. 切换角色，施放入场型星携技
     {0}/{1}: the steps of 入门训练 and the goals of other stages; {n} is a number
     """
-    instances: ClassVar = {}
 
     # Title of the words row, e.g. 'dungeon_show_86'
     key: str
