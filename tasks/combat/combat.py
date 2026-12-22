@@ -43,8 +43,11 @@ FIGHT_STALL = 120
 # star time had it on the next run, 7 wins over it did not (production logs 12-04 .. 12-22)
 MANUAL_AFTER = 3
 # Native auto battle can stand idle among the enemies until the member is dead, neither its toggle nor another member
-# woke it (JP 12-22, 告灵之章, two recorded fights): the fight is taken by hand after so many seconds without damage
-AUTO_IDLE = 30
+# woke it (JP 12-22, 告灵之章, two recorded fights): the fight is taken by hand after so many seconds without damage.
+# Longer than a boss that cannot be hurt for a while: 33 s in a weekly boss that auto battle won (CN 12-21)
+AUTO_IDLE = 60
+# Auto battle walks to the chest itself, by hand when the goal 打开宝箱 stands so many seconds without the popup
+AUTO_CHEST = 20
 # Seconds without an enemy bar by hand before a turn of the walk spiral looks for the next wave
 MANUAL_SEEK = 6
 
@@ -91,6 +94,8 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
     combat_manual_reason = 'No auto battle on this stage: fight by hand'
     # Seconds without damage read before a fight is left as stalled
     combat_stall = FIGHT_STALL
+    # Seconds native auto battle may stand idle before the fight is taken by hand, None to leave it to combat_stall
+    combat_auto_patience = AUTO_IDLE
     # False for stages known to have no auto battle: the fight by hand starts at once, without 3 s looking for the
     # toggle (日渡尘影)
     combat_auto_exists = None
@@ -255,6 +260,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
         # None until the HUD tells: True when the stage has no auto battle
         self.combat_manual = None
         self.combat_auto_idle = False
+        self._auto_waited = 0.
         no_toggle = Timer(MANUAL_AFTER, count=3)
         win = True
         try:
@@ -270,6 +276,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
 
     def _combat_execute_loop(self, skip_first_screenshot, stuck_timer, fight_timeout, no_toggle):
         win = True
+        auto_chest = Timer(AUTO_CHEST)
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
             end = self.combat_execute_end()
@@ -286,8 +293,14 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
                 if stuck_timer.reached() and not fight_timeout.reached():
                     self.device.stuck_record_clear()
                     stuck_timer.reset()
-                if self.combat_manual and self.is_combat_chest_goal():
+                if self.is_combat_chest_goal():
                     # Won: no stall and no loss from here on, only the chest is left
+                    if not self.combat_manual:
+                        if not auto_chest.start().reached():
+                            continue
+                        logger.info('Auto battle does not open the chest')
+                        self.combat_manual = True
+                        self.combat_manual_reset()
                     self.control_release()
                     if self.combat_chest_step() == 'timeout':
                         logger.warning('The chest was not reached, leave the stage without it')
@@ -295,6 +308,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
                         win = 'cleared'
                         break
                     continue
+                auto_chest.clear()
                 stalled = self.combat_progress_update()
                 if stalled > self.combat_stall:
                     logger.warning(f'No damage dealt for {int(stalled)}s, the fight does not progress, leave it')
@@ -321,8 +335,8 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
                         self.click_interval(COMBAT_AUTO_OFF, interval=3)
                     self.combat_manual_step()
                     continue
-                if stalled > AUTO_IDLE and self.is_combat_auto_on() and not self.is_combat_waiting():
-                    logger.warning(f'Auto battle deals no damage for {int(stalled)}s: turn it off, fight by hand')
+                if self.is_combat_auto_idle():
+                    logger.warning('Auto battle stands idle among the enemies: turn it off, fight by hand')
                     self.combat_auto_idle = self.combat_manual = True
                     self.combat_manual_reset()
                     self.combat_progress_reset()
@@ -400,6 +414,24 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
     combat_auto_idle = False
     _manual_seek = None
     _manual_holds = 0
+
+    # The last time auto battle had nothing to fight
+    _auto_waited = 0.
+
+    def is_combat_auto_idle(self):
+        """
+        Returns:
+            bool: If native auto battle has dealt no damage for combat_auto_patience seconds with enemies in reach. The
+                way to a wave (前往调查, 待机中) does not count
+        """
+        if self.combat_auto_patience is None:
+            return False
+        now = time.time()
+        if self.is_combat_waiting():
+            self._auto_waited = now
+            return False
+        return (now - max(self._progress_time, self._auto_waited) > self.combat_auto_patience
+                and self.is_combat_auto_on())
 
     def combat_manual_reset(self):
         self.field_timers_reset()
@@ -526,7 +558,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
         logger.hr('Combat finish', level=2)
         claim = None
         again = None
-        answered = False
+        answered = reopen = False
+        # What the decision on the chest changes
+        before = self.combat_done, self.combat_claimed, self.combat_resource
         stuck_timer = Timer(10).start()
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
@@ -588,13 +622,17 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
                     self.device.stuck_record_clear()
                     stuck_timer.reset()
                 # A tap beside the popup closed it before the answer: open the chest again, else the stage ends itself
-                # after five minutes without a claim (JP 12-22)
-                if claim is not None and not answered and self.is_combat_chest_goal():
+                # after five minutes without a claim (JP 12-22). The new popup is decided on anew
+                if claim is not None and not answered:
+                    logger.warning('The chest popup closed without an answer')
+                    self.combat_done, self.combat_claimed, self.combat_resource = before
+                    claim = None
+                    reopen = True
+                    self.combat_chest_reset()
+                if reopen and self.is_combat_chest_goal():
                     if self.combat_chest_step() == 'timeout':
-                        logger.warning('The chest popup closed and the chest was not reached again')
-                        answered = True
-                        if claim:
-                            self.combat_claimed -= 1
+                        logger.warning('The chest was not reached again')
+                        reopen = False
                 continue
             if self.handle_reward():
                 continue

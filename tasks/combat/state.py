@@ -161,6 +161,8 @@ class CombatState(UI):
     # Damage dealt as last confirmed, the last read, when the damage last increased and
     # when it was last looked at, see combat_progress_update()
     _progress_damage = 0
+    # If hits (COMBO) are progress where no damage is read. False where hits can go on for nothing: the steps of a lesson
+    combat_combo_progress = True
     _progress_read = None
     _progress_time = 0.
     _progress_seen = 0.
@@ -398,7 +400,7 @@ class CombatState(UI):
         self._progress_read = damage
         # The HUD of the JP client has no 1P row, scenery is read there as a digit or two: hits show in the COMBO
         # counter only (12-22, a fight in its second wave was left as stalled)
-        if self._progress_damage < DAMAGE_REAL and self.is_combo():
+        if self.combat_combo_progress and self._progress_damage < DAMAGE_REAL and self.is_combo():
             self._progress_time = now
         return now - self._progress_time
 
