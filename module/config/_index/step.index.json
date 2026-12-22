@@ -716,6 +716,10 @@
       "zh-CN": "读取 {} 种奇波的星结次数",
       "en-US": "Read the star-link counts of {} species"
     },
+    "Rare kibo point {} / {}": {
+      "zh-CN": "珍迹奇波：出没地点 {} / {}",
+      "en-US": "Rare kibo: place {} / {}"
+    },
     "Kibo codex read": {
       "zh-CN": "读取奇波图鉴",
       "en-US": "Read the kibo codex"

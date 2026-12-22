@@ -192,7 +192,8 @@ class KiboRare(SpecialKiboCatch):
                 logger.info(f'[KiboRare] time is up, {len(row["visited"])} of {len(points)} points looked at')
                 return None
             x, height, z = points[index]
-            logger.hr(f'珍迹 point {index + 1} of {len(points)} ({x:.0f}, {z:.0f}), {metres:.0f} m', level=2)
+            logger.hr(f'Rare kibo point {index + 1} / {len(points)}', level=2)
+            logger.info(f'({x:.0f}, {z:.0f}), {metres:.0f} m from a landing until it is in range')
             if not self.world_goto(plane, (x, z), threshold=LOOK_METRES, height=height):
                 logger.warning(f'[KiboRare] point {index + 1} not reached')
                 row['failed'].append(index)
