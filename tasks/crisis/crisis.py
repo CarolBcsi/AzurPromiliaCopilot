@@ -20,9 +20,10 @@ from tasks.crisis.keywords import CrisisStage
 OCR_CRISIS_TIER = (20, 85, 100, 560)
 # Stage rows of the selected tier
 OCR_CRISIS_ROWS = (190, 140, 570, 616)
-# Drags to the end of a list of ten stages, eight are shown
-ROW_DRAGS = 2
+# Rows the page shows at once; a drag moves the list by about four, so that some rows are seen twice
 ROWS_SHOWN = 8
+# Drags in one direction at most, the end of the list is told by its last row
+ROW_DRAGS = 5
 # Title of the stage card on the right, the card is a bit tilted
 OCR_CRISIS_TITLE = (800, 70, 1110, 160)
 # 消耗： [ticket] 1 on the card
@@ -176,25 +177,32 @@ class Crisis(Combat):
         logger.hr('Crisis stage set', level=2)
         names = [normalize_name(n.strip()) for n in (stage.cn, stage.jp) if n]
         click_timer = Timer(2, count=3)
-        drags = 0
-        for _ in self.loop(skip_first=skip_first_screenshot, timeout=30):
+        # To the end of the list and back to its start
+        down, drags, edge = True, 0, None
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=60):
             title = Ocr(OCR_CRISIS_TITLE, name='CrisisTitle').detect_and_ocr(self.device.image)
             if any(name in normalize_name(r.ocr_text) for r in title for name in names):
                 logger.info(f'Stage selected: {stage.name}')
                 return True
             if click_timer.reached():
-                for row in self.crisis_rows_read():
+                read = self.crisis_rows_read()
+                for row in read:
                     text = normalize_name(row.ocr_text)
                     if any(name in text or (len(text) >= 4 and text in name) for name in names):
                         self.device.click(ClickButton(row.box, name=f'CRISIS_STAGE_{stage.id}'))
                         break
                 else:
-                    if drags >= 2 * ROW_DRAGS:
-                        logger.warning(f'Stage {stage.cn} not in the list')
-                        break
-                    # To the end of the list and back to its start
-                    self.crisis_rows_drag(down=drags < ROW_DRAGS)
-                    drags += 1
+                    last = normalize_name(read[-1 if down else 0].ocr_text) if read else None
+                    if last is not None and last == edge or drags >= ROW_DRAGS:
+                        if not down:
+                            logger.warning(f'Stage {stage.cn} not in the list')
+                            break
+                        down, drags = False, 0
+                        last = normalize_name(read[0].ocr_text) if read else None
+                    edge = last
+                    if read:
+                        self.crisis_rows_drag(down=down)
+                        drags += 1
                 click_timer.reset()
                 continue
         logger.warning(f'Crisis stage {stage.name} not selected')
@@ -282,7 +290,7 @@ class Crisis(Combat):
         Args:
             down (bool): Show the rows further down
         """
-        p1, p2 = (400, 540), (400, 200)
+        p1, p2 = (400, 500), (400, 260)
         self.device.drag(*((p1, p2) if down else (p2, p1)), name='CRISIS_ROWS_SWIPE')
 
     def crisis_rows(self, tier):
@@ -298,13 +306,13 @@ class Crisis(Combat):
             in: page_crisis, tier selected
         """
         stages = [stage for stage in CrisisStage.all() if stage.difficulty == tier]
-        regular = len([stage for stage in stages if stage.kind == 'regular'])
+        regular = [stage for stage in stages if stage.kind == 'regular']
         rows = {}
         drags = 0
+        edge = None
         while 1:
             self.wait_until_stable(ClickButton(OCR_CRISIS_ROWS, name='CRISIS_ROWS'), timeout=Timer(3, count=6))
             read = self.crisis_rows_read()
-            before = len(rows)
             for row in read:
                 text = normalize_name(row.ocr_text)
                 for stage in stages:
@@ -314,10 +322,11 @@ class Crisis(Combat):
                         disc = self.device.image[y - 8:y + 8, 164:180].astype(int)
                         rows[stage] = float((disc.max(axis=2) - disc.min(axis=2)).mean()) > GRADE_SATURATION
                         break
-            # A list that is not full has no more rows, one that shows no new ones is at its end
-            if len(read) < ROWS_SHOWN or len(rows) == before or drags >= ROW_DRAGS \
-                    or len([stage for stage in rows if stage.kind == 'regular']) >= regular:
+            # A list that is not full is not dragged; at the end of one its last row stays the same
+            last = normalize_name(read[-1].ocr_text) if read else None
+            if len(read) < ROWS_SHOWN - 1 or last == edge or drags >= ROW_DRAGS or all(s in rows for s in regular):
                 break
+            edge = last
             self.crisis_rows_drag()
             self.device.screenshot()
             drags += 1
@@ -325,6 +334,12 @@ class Crisis(Combat):
             self.crisis_rows_drag(down=False)
         if drags:
             self.device.screenshot()
+        missing = [stage.cn.strip() for stage in regular if stage not in rows]
+        text = f'{ROMAN[tier]}: read {len(regular) - len(missing)} of {len(regular)}'
+        if missing:
+            logger.warning(f'Crisis stages of {text}, missing {missing}')
+        else:
+            logger.info(f'Crisis stages of {text}')
         logger.attr('CrisisRows', [f'{stage.cn.strip()} {"cleared" if done else "new"}'
                                    for stage, done in rows.items()])
         return rows
@@ -406,10 +421,50 @@ class Crisis(Combat):
         logger.attr('CrisisTop', ROMAN[top] or None)
         return top
 
+    @staticmethod
+    def crisis_first_clears(rows, tiers):
+        """
+        Args:
+            rows (dict[CrisisStage, bool]): crisis_rows()
+            tiers (TierMemory):
+
+        Returns:
+            list[CrisisStage]: Regular stages not cleared yet that were not lost
+        """
+        return [stage for stage, won in rows.items()
+                if stage.kind == 'regular' and not won and tiers.cap(f'crisis:{stage.name}') is None]
+
+    def crisis_first_below(self, tier, tiers, done):
+        """
+        The stars of a stage are paid once, on the lower tiers too: they go before a repeat of the highest one.
+
+        Args:
+            tier (int): Every first clear of this tier is done or was lost
+            tiers (TierMemory):
+            done (set[int]): Tiers without an open first clear, updated
+
+        Returns:
+            list[CrisisStage]: Open first clears of the highest tier below that has some, selected on the page
+
+        Pages:
+            in: page_crisis
+            out: page_crisis
+        """
+        for lower in range(tier - 1, 0, -1):
+            if lower in done or not self.crisis_tier_set(ROMAN[lower]):
+                continue
+            new = self.crisis_first_clears(self.crisis_rows(lower), tiers)
+            if new:
+                logger.info(f'First clears before repeats: {ROMAN[lower]} {[stage.cn.strip() for stage in new]}')
+                return new
+            done.add(lower)
+        return []
+
     def crisis_auto(self):
         """
         Crisis.Stage = auto: the highest tier that is open and was not lost by this team, a stage not cleared yet
-        before the others (its stars are paid once), and the surprise stages while their keys last.
+        before the others (its stars are paid once), those of the lower tiers before a repeat too, and the surprise
+        stages while their keys last.
 
         Pages:
             in: page_crisis
@@ -450,6 +505,8 @@ class Crisis(Combat):
         else:
             left = self.crisis_runs_auto(keys)
         tier = top
+        # Tiers below without an open first clear
+        done = set()
         while left > 0 and tiers.fights_left('crisis'):
             cap = tiers.cap('crisis')
             if cap is not None:
@@ -460,15 +517,19 @@ class Crisis(Combat):
             if not self.crisis_tier_set(ROMAN[tier]):
                 tier -= 1
                 continue
-            rows = {stage: done for stage, done in self.crisis_rows(tier).items() if stage.kind == 'regular'}
+            rows = {stage: won for stage, won in self.crisis_rows(tier).items() if stage.kind == 'regular'}
             if not rows:
                 logger.warning(f'No stage read on tier {ROMAN[tier]}')
                 tier -= 1
                 continue
-            cleared = [stage for stage, done in rows.items() if done]
+            cleared = [stage for stage, won in rows.items() if won]
             if cleared:
                 tiers.mark('crisis', tier)
-            new = [stage for stage, done in rows.items() if not done and tiers.cap(f'crisis:{stage.name}') is None]
+            new = self.crisis_first_clears(rows, tiers)
+            if not new and cleared:
+                new = self.crisis_first_below(tier, tiers, done)
+                if not new and not self.crisis_tier_set(ROMAN[tier]):
+                    break
             stage = (new or cleared or list(rows))[0]
             before = self.config.CrisisRunsToday.Value
             # A first clear lost beside a stage the team won already rules out that stage, not the tier

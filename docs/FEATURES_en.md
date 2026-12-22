@@ -93,6 +93,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Weekly Remnant, Crisis**
 - Weekly Remnant claims its 3 rewards a week, with the boss chosen by the growth plan.
+- Crisis plays the stages not cleared yet first, then repeats the highest tier the team wins.
 - Crisis uses up its keys within the week by default. To save keys, set "Use of the Keys" to fixed runs.
 
 **Main Quest Clears, Training**

@@ -95,6 +95,8 @@ def test_tiers_read(monkeypatch, clock, column, tiers):
 class StageList(SimDevice):
     """The ten stages of tier V, eight are shown, each drawn as a dark mark of its own width"""
     start = 0
+    # Rows a drag moves the list by
+    step = 4
     selected = None
 
     def render(self):
@@ -105,7 +107,8 @@ class StageList(SimDevice):
         return image
 
     def on_drag(self, p1, p2):
-        self.start = 2 if p2[1] < p1[1] else 0
+        step = self.step if p2[1] < p1[1] else -self.step
+        self.start = min(max(self.start + step, 0), 2)
 
     def on_click(self, button):
         self.selected = self.start + (button.area[1] - 140) // 60
@@ -135,10 +138,28 @@ class TestStageList:
         main.stages = stages
         return main
 
-    def test_all_read(self, main):
+    @pytest.mark.parametrize('step', [1, 4])
+    def test_all_read(self, main, step):
+        main.device.step = step
         assert list(main.crisis_rows(5)) == main.stages
         # Back at the start of the list
         assert main.device.start == 0
+
+    def test_missing_is_named(self, main, monkeypatch):
+        """A stage that is not found is never silent, and the last row ends the search"""
+        warnings = []
+        monkeypatch.setattr('tasks.crisis.crisis.logger.warning', lambda text: warnings.append(text))
+        lost = main.stages[4]
+        main.stages[4] = main.stages[3]
+        assert lost not in main.crisis_rows(5)
+        assert warnings == [f"Crisis stages of V: read 9 of 10, missing ['{lost.cn.strip()}']"]
+        assert len(main.device.drags) == 4
+
+    def test_not_in_the_list(self, main):
+        stage = CrisisStage.find('CrisisStage_10401')
+        assert not main.crisis_stage_set(stage)
+        assert main.device.clicks == []
+        assert len(main.device.drags) <= 5
 
     @pytest.mark.parametrize('index', [0, 2, 7, 9])
     @pytest.mark.parametrize('start', [0, 2])
@@ -311,6 +332,25 @@ class TestAuto:
         assert main.runs == [(10601, 1), (10602, 1), (10601, 2)]
         assert main.config.CrisisRunsToday.Value == 4
         assert main.delays == [{'server_update': True}]
+
+    def test_first_clears_below_before_repeats(self, day):
+        main = StubCrisis({6: {10601: True}, 5: {10501: True}, 4: {10401: True, 10402: False},
+                           3: {10301: False}}, keys=9)
+        main.run()
+        assert main.runs == [(10402, 1), (10301, 1), (10601, 2)]
+
+    def test_first_clear_below_lost(self, day):
+        # It is left out, the tier above is not given up
+        main = StubCrisis({6: {10601: True}, 4: {10402: False}}, keys=6)
+        fight = main.combat
+
+        def combat(cost, limit=0, **kwargs):
+            main.lose = 4 if main.crisis_stage.id == 10402 else 9
+            return fight(cost, limit=limit, **kwargs)
+
+        main.combat = combat
+        main.run()
+        assert main.runs == [(10402, 0), (10601, 1)]
 
     def test_a_tier_lower_after_a_loss(self, day):
         main = StubCrisis({6: {10601: False}, 5: {10501: False}, 4: {10401: True}}, keys=8, lose=5)
