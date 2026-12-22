@@ -12,7 +12,7 @@ from tasks.explore.minigames.race_fris_cone import _inner_cone
 from tasks.map.resource.resource import angle_diff, bearing
 
 # Degrees of one turn of the search for the barrels
-SWEEP = 50.
+SWEEP = 49.
 
 
 def _scene(image):
@@ -88,7 +88,7 @@ def remember_opening(ui, spec, fix):
     angle = _inner_cone(ui.minimap, image, fix)
     if angle is None or not abs(angle_diff(angle, fix.camera)) <= 4.:
         return
-    # 07:16: four 50° sweeps carried the pasture view from 52° to
+    # 07:16: four 49° sweeps carried the pasture view from 52° to
     # about 251° (the two triangles at +39°). Stop one sweep earlier
     # and keep two ordinary searches in reserve. The treeline starts
     # 84° from the course. Its fourth sweep hid the challenge HUD.

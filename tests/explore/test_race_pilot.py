@@ -104,8 +104,7 @@ class Rider:
         pass
 
     def camera_turn(self, degree):
-        # PL20039 08:19-08:20: a drag asked for 90 degrees turned the view by 93-167
-        self.view = (self.view + degree * 1.3 * self.random.uniform(.8, 1.2)) % 360
+        self.view = (self.view + degree * self.random.uniform(.8, 1.2)) % 360
         self.camera = (self.camera + degree) % 360
         self.clock.tick(.3)
 

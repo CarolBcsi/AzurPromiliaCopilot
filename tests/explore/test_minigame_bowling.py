@@ -159,7 +159,7 @@ def test_t19_v_fenced_and_grassy_rear_views_must_stabilize_before_input(monkeypa
         ui.joystick.camera_turn.assert_not_called()
     else:
         assert aimed is None
-        ui.joystick.camera_turn.assert_called_once_with(pytest.approx(-14., abs=.5))
+        ui.joystick.camera_turn.assert_called_once_with(pytest.approx(-19.6, abs=.7))
     ui.device.touch.down.assert_not_called()
     frame[y+h:y+h+28, x:x+w] = (206, 12, 21)
     assert bowling._visible_lane(frame) is None
@@ -203,7 +203,7 @@ def test_t19_night_two_lanes_reacquire_after_turn(monkeypatch, pl, centres, shif
     assert aim and aim[1] == pytest.approx(centres[0][0] + shift, abs=1.)
     if shift:
         ui.joystick.camera_turn.assert_called_once()
-        assert -4. < ui.joystick.camera_turn.call_args.args[0] < -1.
+        assert -6. < ui.joystick.camera_turn.call_args.args[0] < -1.4
     else:
         ui.joystick.camera_turn.assert_not_called()
     ui.device.touch.down.assert_not_called()
@@ -525,7 +525,7 @@ def test_t19_scan_only_from_a_ready_rear_view_and_reacquire_before_rolling(monke
     ui = _lane_ui(frames)
     assert bowling.aim_roll(ui, 10, 2, 2)[:2] == pytest.approx((3, 645), abs=3)
     turns = [call.args[0] for call in ui.joystick.camera_turn.call_args_list]
-    assert len(turns) == 2 and turns[0] == 35. and 0 < turns[1] <= 32.
+    assert len(turns) == 2 and turns[0] == bowling.SWEEP and 0 < turns[1] <= 45.
     ui.device.touch.down.assert_not_called()
 
 

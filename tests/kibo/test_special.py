@@ -230,7 +230,7 @@ class Catcher(SpecialKiboCatch):
     def __init__(self, config, name='', results=(), marker=MARKER):
         super().__init__(config, device=Device())
         self.__dict__['minimap'] = tracker()
-        self.__dict__['joystick'] = SimpleNamespace(camera_turn=lambda d: None)
+        self.__dict__['joystick'] = SimpleNamespace(camera_turn=lambda d: None, camera_rest=lambda: None)
         self.log, self.reports = [], []
         self.name, self.results, self.marker = name, list(results), marker
         self.bars, self.around = [100], []

@@ -84,7 +84,7 @@ class Walker:
         return self.device.now
 
     def update(self, image, now=None):
-        self._camera_seen(self.camera)
+        self._camera_seen(self.camera, self.device.now)
         return SimpleNamespace(camera=self.camera)
 
 

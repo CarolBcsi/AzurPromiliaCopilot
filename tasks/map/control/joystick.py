@@ -319,6 +319,9 @@ class Joystick:
             builder.up().commit()
         builder.send()
         self.camera_drag.dragged(distance)
+        if self.point is not None:
+            # She walks on, that turns the view as well
+            self.camera_drag.moved()
         self.camera = (self.camera + degree) % 360
         self.device.stuck_record_clear()
 

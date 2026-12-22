@@ -171,7 +171,7 @@ def test_review_only_returns_verified_contact_to_the_passive_encounter(monkeypat
     assert escort._cage_encounter(ui, spec, cage, engaged=False) is None
     ui.field_fight.assert_called_once_with(provoke=False, timeout=seconds, shiny_action='abort')
     if len(states) == 4:
-        ui.joystick.camera_turn.assert_called_once_with(pytest.approx(-95.2))
+        ui.joystick.camera_turn.assert_called_once_with(pytest.approx(-126.))
     else:
         ui.joystick.camera_turn.assert_not_called()
     ui.device.click.assert_not_called()

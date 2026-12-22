@@ -915,7 +915,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if cur_cam is not None and hasattr(self.joystick, 'camera_turn'):
             delta = ((target_deg - cur_cam + 180.0) % 360.0) - 180.0
             if abs(delta) >= 4.0:
-                self.joystick.camera_turn(delta)
+                # What it really turned in the rounds played so far. The plain angle waits for a round to show it
+                self.joystick.camera_turn(max(-126., min(126., delta * 1.4)))
                 self._mg_settle(0.25)
             self._mg_dr_cam = target_deg
             joy_deg = 0.0

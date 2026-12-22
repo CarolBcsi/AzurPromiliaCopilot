@@ -181,8 +181,12 @@ def test_camera_set_with_another_camera_speed(monkeypatch, per_px):
 
 
 def test_camera_set_of_a_view_that_does_not_turn(monkeypatch):
-    view = View(monkeypatch, held=True)
-    assert not Walker(view).camera_set(100.)
+    view = View(monkeypatch, held=True, bearing=20.)
+    walker = Walker(view)
+    walker.map_camera = 300.
+    assert not walker.camera_set(120.)
+    # The walk after it goes by the view as it stands
+    assert abs(angle_diff(walker.map_camera, 20.)) < 8
     # A target locked on held the view through five drags of 53 degrees (JP phone 12-20 19:24)
     assert len(view.drags) == 2
     assert view.joystick.camera_drag.turns == []
@@ -205,6 +209,15 @@ def test_a_landing_and_a_walk_teach_nothing(monkeypatch):
     view.joystick.camera_turn(60)
     view.joystick.steer(0., run=True)
     view.joystick.release()
+    for _ in range(8):
+        walker.map_screenshot()
+        walker.update(None)
+    # The drag while the stick is held, no steer after it
+    view.now += 5
+    view.joystick.steer(0., run=True)
+    walker.map_screenshot()
+    walker.update(None)
+    view.joystick.camera_turn(60)
     for _ in range(8):
         walker.map_screenshot()
         walker.update(None)
