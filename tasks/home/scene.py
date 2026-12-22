@@ -41,7 +41,7 @@ from module.base.server_day import server_day
 from module.base.words import has_word
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_rare_shop, page_main
-from tasks.home.base import HomeUI, home_coin_guide
+from tasks.home.base import CoinOcr, HomeUI, home_coin_guide
 from tasks.home.building import HomeBuildingList
 from tasks.home.ground import free_block, ground_cells
 from tasks.home.place import (
@@ -875,7 +875,7 @@ PERMIT_PRICE = ShopGoods_2080301.price
 EXPAND_HOME_LEVEL = 30
 RARE_TAB_ITEMS = ClickButton((80, 430, 146, 500), name='RARE_TAB_ITEMS')
 OCR_RARE_GRID = Ocr((195, 120, 1215, 610), name='OCR_RARE_GRID')
-OCR_RARE_COINS = Digit((1090, 25, 1185, 52), name='OCR_RARE_COINS')
+OCR_RARE_COINS = CoinOcr((1090, 25, 1185, 52), name='OCR_RARE_COINS')
 OCR_RARE_CARD_TITLE = Ocr((265, 200, 560, 236), name='OCR_RARE_CARD_TITLE')
 OCR_RARE_PRICE = Ocr((735, 463, 800, 488), name='OCR_RARE_PRICE')
 TALK_EXPAND = '家园扩建'
