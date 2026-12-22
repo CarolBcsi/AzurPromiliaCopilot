@@ -101,6 +101,16 @@ IME_CHECK = Asset(
         ),
     )
 )
+# The X of the info card of an item, opened by a tap on its icon
+ITEM_DETAIL_CLOSE = Asset(
+    path=_path_, name='ITEM_DETAIL_CLOSE',
+    template=lambda: (
+        Template(
+            area=(1140, 187, 1172, 219), color=(55, 55, 53)
+            # source='~item_detail.webp'
+        ),
+    )
+)
 # Kibo puzzle grid editor (EXCHANGE): right-pane header 从左侧列表内选择奇波替换
 KIBO_EXCHANGE_CHECK = Asset(
     path=_path_, name='KIBO_EXCHANGE_CHECK',

@@ -37,6 +37,7 @@ from module.base.button import ClickButton
 from module.base.words import has_any_word, has_word, row_word
 from module.exception import SCHEDULER_ERRORS
 from module.ocr.ocr import Ocr
+from module.turns import turn_delay
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
 from tasks.combat.boss_catch import BossCatchMixin, boss_hp_ratio, is_boss_catchable
 from tasks.combat.field import FIELD_REFUSED, FieldCombat, FieldWorldGuard
@@ -6060,7 +6061,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     self.collected_counts['chest'] += mg_runner.chest_count
                     if getattr(mg_runner, '_mg_exit_unresolved', False) is True:
                         # A timed challenge still owns the screen. Do not start a new
-                        # route or press BACK through an unknown result.
+                        # route or press BACK through an unknown result: a wait, not the
+                        # end of a turn.
                         self.config.task_delay(minute=1)
                         return
 
@@ -6094,10 +6096,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if auto_continue and (limit.reached() or harvested_any) and self.has_remaining_targets(
             record, active_planes, categories, region_mode=region_mode, regions=regions
         ):
-            logger.info('WorldCollectibles: uncollected targets remain, resuming shortly')
-            self.config.task_delay(minute=1)
+            logger.info('WorldCollectibles: uncollected targets remain, go on in the next turn')
+            turn_delay(self.config, more=True)
         else:
-            self.config.task_delay(server_update=True)
+            turn_delay(self.config, more=False)
 
 
 # Alias exposed for scheduler / task wiring

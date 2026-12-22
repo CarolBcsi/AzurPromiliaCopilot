@@ -1,9 +1,10 @@
 **| English | [简体中文](FEATURES.md) |**
 
-# APC full feature reference
+# APC feature reference
 
-What each task does in detail, its defaults and its safety rules. For the short overview see the [README](../README_en.md#features); development progress and live-test notes are in the [roadmap](PLAN.md) (in Chinese).
+What each task does, which setting decides, and whether it is on by default, in the order of the menu on the left. For a short overview see the [README](../README_en.md#features), for setup the [installation guide](INSTALL.md) (Chinese), for technical details the [development plan](PLAN.md) (Chinese).
 
+<<<<<<< HEAD
 - **Commissions**: Daily Commissions, 往厄残影 and Crisis are on by default (they spend stamina and the free weekly keys only, never premium currency or stamina purchases). Daily Commissions to spend stamina (supports **up to 3x multi-stamina chest claims** (3x by default: the same stamina buys the same drops in a third of the fights; it steps down when stamina or the day's run limit is short, and can be set to 1x / 2x in Daily Commissions settings; the next visit waits for the stamina of all of them) while keeping weekly quest counters safely at 1x; stage and difficulty of your choice, chained with play again; the stage defaults to Auto: always the stage of what the growth plan lacks most, e.g. 结晶萃取 while the characters are short of experience, automatically stepping down to the highest unlocked lower difficulty whenever a lower-tier exclusive prerequisite material [such as `普通的灵粹` on `千锤百炼 I / II`] blocks gear upgrades, the next one once that is there, with the reason in the log, and 银光闪闪 when the plan lacks nothing; automatically triggers `Grow` once stamina runs complete so newly farmed materials are spent right away). Before entering, the team member of a chosen slot is put on the field; a fight that deals no damage for two minutes is left, one loss at a difficulty never won, or two in a row at one the team won before, lowers it by one (the number of losses is configurable), and when every difficulty is lost another stage of the same tab is used, so the day's stamina is spent; with Highest unlocked a lost difficulty waits until the team is stronger (levels, 灵子, kibo, gear, 星赐) or 14 days, a difficulty you chose is tried again the next day. A weekly plan first runs the 5 武备获取, 5 基础材料 and 5 主线委托 commissions the battle pass asks for (主线委托 replays the cleared stage 1-1 by default; not once the battle pass is at its last level). Weekly Remnant rewards: by default the boss whose star rank material the growth plan lacks, at the highest difficulty the team wins, clearing it first to open the next one, one lower after a loss. Crisis: by default the highest tier the team wins, stages never cleared first, every key held is spent within the week with at least one kept for each day (choose fixed runs to save them), and 异辉晶钥石 for the limited-time surprise stages; a fixed stage and a number of runs a day can be set instead. When Weekly Remnant is enabled and claims remain, Daily Commissions reserves stamina for one weekly reward. Cleared stages use the game's own auto battle; a stage never cleared has no auto battle, so APC fights it by hand (now with red/gold telegraph evade & counter detection, multi-bar boss active-layer HP tracking & true HP-lock ultimate holdback, Phase-2 hidden-bar break-gauge & elemental-mark burst scheduling, and declarative YAML combat rotations): a look at the screen about every 0.25 s and one input a look, playing each member by its own skills from game data, leaving after the first clear (no chest, no stamina) and running it again with auto battle for the chest; boss intros are skipped.
 - **日渡尘影**: clears 塑流圜影, 恒溯圜影 and 汐变圜影 stage by stage (off by default). 日渡尘影 has no auto battle, so APC fights by hand, with a perfect dodge at an enemy's red wind-up ring / cross and the kibo joint attack (星结合击) when its button shows; a lost stage ends the day and is tried again the next day. 恒溯圜影 and 汐变圜影 take two teams with no member in common: team 1 is the active squad (only read, never edited), team 2 is the combat preset set by TeamSet to the strongest trio without team 1's members, and each stage puts each team in the room whose recommended elements it has; the growth squads are never edited. Before TeamSet has run, the stage keeps the two teams it has and fills an empty one from preset 01 / 02 (presets are never edited). While 汐变圜影 is open, the second team joins the growth plan. Claims first-clear and star milestone rewards (75 秘虹晶 every 3 stars), fights the lowest stage short of three stars again once a day, and a stage that gained nothing twice waits for the team to level up or two days. Never spends stamina or premium currency.
 - **Main quest first clears and three stars** (`MainQuestClear`, on by default): starts with the earliest stage not cleared (the game gives no auto battle there, APC fights by hand; the clear earns the stars and unlocks the next stage), then fights it again with auto battle to take its free first chest; cleared stages missing stars come after, most crystals first (their chest is left). The three star conditions and rewards come from the game data (complete / nobody down / within 90 s, the third star 50-60 crystals); a stage more than 5 levels above the team waits, and a stage lost or won without a new star waits until the team level grows. No stamina spent.
@@ -32,33 +33,290 @@ What each task does in detail, its defaults and its safety rules. For the short 
 - **Open-world exploration & harvesting (off by default)**: big-map teleports (with 38% zoom-locked marker scans so egg/shiny/rare icons never vanish, and automatic combat-aggro clearing before retrying refused teleports), minimap positioning (~0.1 m error), 3D height-layered navigation mesh, 55 bounce-mushroom links, and **universal 3-tier flying mount navigation** (persisting mount stamina profiles with up to **1000 m** direct true-flyer hops, raycasted 3D tunnel-corridor traversal, 3D layer-clamped open-sky cave-mouth & hollow-tree pocket approaches, multi-layer 3D bridge elevation guards against ravine drop-offs, 2-hop hybrid entrance flight, sky-island overhang protection, pre-takeoff heading alignment & U-turn dash gating, 4-band archway hover-sweeps & 7 m slow-flight brake drops onto narrow arches/boulders, un-meshed spire/pillar ballistic lead & roof-to-terrace step-down, spiral-steered high-altitude `fly_land` descent against auto-glide overshoot, permanent airwall routing, walk-span camera lock against 180° bright-sky cone inversions, **configurable Mount Auto-Feed (`坐骑零食袋`)** shared across all open-world riding tasks — monitoring HUD satiety and automatically restocking cooked dishes via `Mount Roulette -> Snack Bag -> One-Click Fill` below the threshold [default 30% full-speed floor] while preserving raw ingredients when out of dishes and suppressing futile sprint taps below 10% satiety — and Web Cloud Game parity). `Chest` and `WorldExplore` (now the primary top card of **Open-World Exploration**) both feature an **intelligent & user-specifiable 10-subregion planner** (`RegionMode`: `auto` skips 100%-completed sub-regions using persisted official in-game Exploration Progress snapshots and prioritizes nearly-complete sub-regions first to unlock regional treasury chests, while `custom` strictly follows user-selected sub-regions and drag-and-drop ordering), a **live `Currently Scanning Region` indicator**, **10 per-subregion visual progress tiles** right on the Open-World Exploration page (showing official `%`, per-category `done/total`, and discrepancy alerts), an **automatic & interactive Exploration Calibration & Region Reset tool (`ExploreReset` + `ResetRegions`)** (reconciling local route records against the official in-game `探索度` panel to reopen any false-positive completions — including inferring unopened field chests/books when explicit counters hit 100% yet regional `% < 100%` — and allowing user-selectable per-region reset across 6 scopes), plus **9 real-time Overview Dashboard cards** (`ExploreOverall` with live sub-region focus, `ExploreChest`, `ExploreFacility`, `ExploreBoss`, `ExploreAstraxiom`, `ExploreWumi`, `ExploreScenic`, `ExplorePuzzle`, `ExploreChallenge` aligned 1-to-1 with non-story official totals). `Chest` defaults to **unrestricted full-map chest sweeping** (removing both the old 10/week cap and the 60 m ground-radius cap across 新芽山谷, 弗利斯城邦, and 夏露露村 to sweep all 83 non-story static chests, 102 monster-guarded/camp/cage/wind/sacred field chests, unopened Golden First-Kill Chests from defeated world bosses, and 97 daily-respawning Silver Chest spots, continuing across skipped leg tails within the same run and automatically resuming within 1–30 minutes whenever unopened or cooling-down chests remain instead of sleeping early until 04:00), supporting both 3D flight harvesting (with up to 220 m sky-arch / floating-island climbs with touch keepalive, 360° annular chest-arrow detection, roofed-alcove terrace step-under, overhanging cliff-shelf landing pads, automatic 3-anchor chain-sealed tower chest & multi-switch energy-door chamber unsealing, chest-lid step-back alignment, and canopy-safe flight retention) and full-map 3D NavMesh ground/glider routing; `Gather` defaults to **109 wild Kibo Egg spots** (11 static + 98 respawning nests + 3D-snapped bigmap egg markers) with 3D flight; `WorldExplore` (with full field-chest sweeping and `AutoContinue` enabled by default) harvests **Astraxiom (rail-moving Astraxiom interception, 4-band arch hover-sweeps, un-meshed spire crown drops, and wrong-layer false-completion guards — 104/104 100% live-verified across all maps) + Wumi (raycasted tunnel traversal, hollow-rim shelf & un-meshed perch ballistic entry, forward-cone alignment, energy-door chamber unlocking, roof-to-terrace step-down, and 4.5 s farewell upload settle — 56/56 100% live-verified) + 45 readable books + 18 Scenic Photo Points (inland upper-plateau landing with 3D obstacle routing, pinnacle drop-land, and camera shutter verification — 18/18 100% live-verified) + 35 World Exploration Facilities (exact signboard positioning, aggro-mob clearing, and common wood/stone/ore check — 35/35 100% live-verified with zero premium currency) + 27 Open-World Bosses (with configurable catchable-boss toggle: `catch_missing` [default] / `catch_all` / `kill_only`, multi-bar active-layer HP tracking, boss-arena leash retention, release-before-swap urgent living-teammate switching & KO portrait skip, pre-boss Star-vein aura 100%-HP healing + nearest-waypoint fast-travel, and automatic first-kill Golden Chest claiming) + Kibo/Spirit map puzzles (minimap radar unfinished-icon detection eliminating blind-casting on already-solved monuments + aimed direct-reward puzzle verification + 9-slot skill grid live 9-element badge matching [immune to Homestead-labour auto-equip slot shifts] + wall-mural viewing ledge flight + post-flight on-foot trigger boundary refresh + shiny-safe aggro-mob clearing + 2-step double-chest full-ring unsealing — 184/184 100% live-verified) + 109 wild Kibo Eggs + 27 open-world challenge and minigame types (330 locations in the catalogue, with live testing still in progress)** — prioritizing permanent regional-progress collectibles & challenges ahead of periodic wild Kibo Egg nests (which rest until their next refill, every 3 days at 04:00, once checked empty) while respecting closed world gates and indoor roofs, then runs a closed-loop audit against the official in-game Exploration Progress panel to reopen missed entries and claim unlocked regional Exploration Treasury rewards; plus advanced homestead economy planners, 70 side-quest DAG classifiers, sandboxed community strategy packs, and an 8-hour overnight soak gate harness.
 - **Daily chest runs** are available under Open World → Field Chests → Daily Respawns Only. The task checks selected regions even at 100% exploration or after the weekly goal, then waits for the 04:00 UTC+8 reset. If the next run is scheduled for next week, run once now to start the daily schedule. This setting only affects Field Chests. Other exploration tasks keep their own settings.
 - **Exploration challenges** prioritize the 292 locations that match the nine regional totals, ranked by observed success rate. Separate rewards come later and story encounters are skipped. APC loads the recorded flight type before planning the first stop and uses the teleport status verified during the same exploration run. Enable **Limit Minigames to Regional Challenges** under Open World to skip bonus activities while keeping unverified three-star rewards on the route. Other exploration categories stay unchanged. After six failures without a clear that day, a challenge type rests until the 04:00 reset.
+=======
+- Tasks marked "off by default" have to be switched on by you. All others are on in a new config.
+- Every setting is explained right below it in the interface. This page only covers the main points.
+- Game terms without an English name are kept in Chinese, as in the interface.
+>>>>>>> mg-next
 
-  <details>
-  <summary>View routes, controls and reward checks by challenge</summary>
+## True for every task
 
-  - Mount races use one 3D flight controller: APC steers toward each orb's position from the game data using the minimap, and the orb counter decides which orb is next. Height comes from the blue distance marker above the orb: the distance and the horizontal distance give the height difference, and the marker's row, or its place on the top or bottom edge of the view, tells whether the orb is above or below. Every pickup recalibrates the height, and the climb and dive rates are fitted between pickups. A flying mount goes where the camera looks, so APC steers by turning the camera onto the orb (the drag turns it about 1.3 times the angle asked) while the stick stays pushed, and with the orb's marker near the middle of the view it takes the camera's direction from the marker rather than the minimap cone. It never pushes the stick more than 110 degrees off the view, which the mount ignores. Circling an orb within 14 m for 8 s, it flies straight out to 22 m and comes back in along the view. If the mount does not move while steering, it presses the stick again, then tries moving toward the orb’s height, the other way, and to either side; a vertical step goes 5 m past the higher (or lower) of rider and orb, and the new height holds until clear of the obstacle. If the estimate passed through an orb without a count, APC adjusts the height toward the marker's side and comes back for it. Control starts when the race clock actually runs, and a flight course stops if the mount lands. Ground mounts keep the previous route: they check both sides of a blocking tree and retrace a missed final orb once. When a rock blocks the walk to the race sign, APC takes the planned way around; when enemies fight the rider at the sign and hide its prompt, APC switches to the combat squad, answers them, then starts. After the finish it waits for the level-up banner and achievement toast to clear before opening the finish chests, and leaves the CHALLENGE CLEARED screen of a finish below three stars through 结算退出. Finish chests left from an earlier completed race are claimed on the next visit without racing again. For known reward tables it checks the crystal amount to tell gold from silver when the finish chests are close together.
-  - In Armadillo Bowling, APC slows down earlier at the pasture entrance and checks the distant arch before making a shorter first turn beside the hedge. It can use all six barrel rims and the fence to adjust its view through the wheat in daylight. On another course, APC turns away from the hay bale to face the barrels. APC uses the position and size of visible barrel rims to aim and adjust the charge. In sunset light, APC checks all six metal rims before adjusting its aim. On the fan layout, APC uses the launch line to turn back toward the course, then checks the fence and barrel rims to aim for either side rail. It also checks the opening roll count when grass obscures the slash. On the course with a fence across both columns, APC plans a bank shot off the side rail and verifies its heading against the blue starting line. On two CN courses, APC checks its initial heading before turning toward the barrels. After a camera reset it checks each column separately. It can verify the initial angle using the outer barrels and launch line when a fence blocks the centre. On one CN course, it checks the current round and exit dialog when shadows obscure the exit icon. At night, it can also recognize pairs of rims above fences and tall grass. On the pasture course with two triangles of barrels, APC uses the relative positions of several rims to line up an outside column. If the view turns too far, it uses rims near the edge to correct the camera once, then checks alignment again. Where the sign blocks entry, APC approaches it from the side with a visible transformation prompt.
-  - Photo challenges turn the camera when the character obscures a beam and check the terrain and camera direction before approaching a high platform. APC waits for the beam to reappear after a single turn and double-checks the heading if a map marker obscures the player arrow. At one narrow balcony on CN, APC allows an extra 1.5 m for the mount to glide during takeoff.
-  - At guarded chests on CN, APC distinguishes monsters from catchable Kibo. It skips combat near groups of Kibo that do not pursue the player. In dense mist at one purification site, APC waits for a clear view of the first wave after landing. At selected purification camps, APC checks for an existing completion tick before entering. It verifies wave progress, terrain and the distance to nearby groups before following a target. A possible Kibo nameplate pauses attacks until the view is clear. During the opening effect of two CN encounters, APC waits for three clear frames and reads the wave count twice before resuming. At two CN camps, APC also waits for violet mist to clear if the first wave is already visible on landing. Near the edge of a purification site APC checks for dry ground and a way back before moving farther. It allows extra time to finish a large final wave and collect the reward after confirming progress. When a camp marker and chest are apart, APC checks both sites. At selected camps APC checks the saddle icon against yellow backgrounds to avoid mounting by mistake. It turns in place for a chest one metre away and checks the landing height on isolated shelves. APC stops if the chest is still in chains and checks for drift toward the water before each step near the bank. It slows down before landing on a riverbank, verifies a dry path to the lookout before checking completion ticks at selected riverside camps and stops before a pursuit would enter a nearby boss territory. After a fall, APC checks the chest direction and height before returning to the upper bank. If a weak nameplate signal interrupts a chest pickup, two new clear frames must confirm the same chest prompt before APC can try again.
-  - APC turns toward the first wave, holds its ground while a lone flier is still far away, and can delay a switch when a combo carries the character past the scarecrow. It checks for wild Kibo before investigating. When a skill or a character switch carries the player outside the guard area, APC waits for the position and camera to settle before moving back. If it loses sight of the field, it checks again. If a return step increases the distance to the scarecrow, APC stops to recheck its heading. It keeps charged pursuit skills in reserve while the first flier is still far away. At one site it also checks the brief prompt that appears during the turn. In a wheat field it also checks two views of a partially obscured elite health bar during a defence. In sunlit wheat, it checks paired health bars and level labels to keep track of incoming birds.
-  - At cliffside shell games APC looks for a wider landing on the same platform. It stops the approach if the character comes under attack or falls from the bank. Where a landing below the boards can look like arrival, APC slows down on the bank, takes short steps to the edge, then verifies the landing and the route to the first bend on the deck. It tracks swaps using the lids and lower edges, waits for a stable view and a single crate prompt, then verifies the Wumi count.
-  - A world boss counts as beaten by its first-kill chest or by the count of the exploration panel. One the panel still misses and whose chest was never opened is fought again. A boss that waits for the main story is left out, the region card names the quest, and APC reads the new position by itself when you go on with the story by hand.
-  - A challenge lost three times in a row is set aside instead of being tried again every day. It gets another try once its solver was improved, and one with a fight also after the account level went up. The region card says how many challenges are waiting for a better solver.
-  - With automatic calibration enabled, APC checks the regional panel again on maps where a challenge cleared or a reward was collected. Updating or ending the active scan preserves those new counts. Unreadable regional counters retain their last confirmed values. If local clears exceed the regional count, APC rechecks only the excess entries and leaves scored challenges for last. The music challenge checks completion percentage and Kibo Link checks elapsed time. Both also require a gold chest for three-star credit. When the pointing grass in Mistwood has no interaction prompt, APC checks its completion tick from a distance and distinguishes it from the tracked distance label. At two CN photo locations it checks the original tent before approaching a nearby mechanism. At two fire puzzles it can recheck the completion tick from a distance, including when a floor arrow appears below the tent. One lookout now sits beyond the overhang so flying mounts can land in the open.
-  - At selected wind chime entrances, APC checks the tent near the top edge of the screen and tracks a fading blue beam beside two yellow sparks. On one lakeside wind chime route, APC checks a partially hidden marker and takes the northern ramp around a gap. On another, it checks the faint third beam and takes longer steps on level ground. Wind chimes check the entrance and objective to avoid starting from a nearby stronghold. Where the floating island and valley share map coordinates, APC checks the northern flight path and the upper terrain, then looks for the sprite and its interaction prompt. When the character hides a flower, APC checks rising notes and the next plant. It follows the supported part of the rock shelf. If only two leaves are visible, APC checks both rising notes against the next plant. At one entrance it adjusts the view to avoid mistaking golden scenery for a target lock. On selected routes, APC faces the first flower and follows each light as the sprite moves. If the light appears late, APC can wait up to two more seconds to verify its position. At selected CN entrances, APC checks for wild Kibo and distinguishes completion marks on overlapping floors. On tight turns APC estimates the runner’s position when the new direction takes effect. If the height reading is missing after teleporting north of the floating island, APC waits for a stable position and compares the ground with the flight path.
-  - After a verified three-star result, APC can resume reward collection for altars, music, Kibo Link, Counting Clouds, stacking, bowling, mole challenges and chick courses with rewards near the start. The music challenge identifies the chart from its opening notes, recognizes held keys, adjusts timing if the opening stays at zero and locates the stage again before collecting rewards, and Kibo Link plans a full solution before the first move, rechecks the board after each pair and waits for the third star on the result screen.
-  - The stacking challenge leaves existing towers in place. At one upper platform on CN, APC uses three or four recent frames to predict when the bird will cross the centre from the left. It discards the prediction after an interruption and reads the score from the result screen. On CN, APC checks its heading on the northern approach to the pillows. It verifies the stacking prompt, title and gold requirement before starting a fresh challenge. It leaves existing pillows untouched. At one CN pedestal, APC checks the challenge icon and party ornament so their edges do not look like wild Kibo labels. At the meadow pedestal it checks for wild Kibo and verifies the build prompt after turning. At one cliffside pedestal, APC approaches from the west in two stages and checks the tent when landing on the eastern side of the upper platform. It takes a small step to face the pedestal, checks the build prompt and all three reward ticks, then tracks the bird carrying each block. At night, it checks the shape of the blue-gray carving and on selected boards tracks the turn on the right to estimate when a block will cross above the tower. On two CN stages it adjusts the timing if consecutive frames show the tower leaning left. After a pause, it verifies the height again before dropping another block.
-  - At the CN cave entrance, APC checks for unlocked lower-tier chests in the chick’s path before transforming. It verifies the drop and the disappearance of each marker and action. Three stars still require all 19 seeds and the gold reward. On the CN town course, the chick uses the south passage to avoid the wall near the start. At the eaves, APC checks the chick’s leaves and the seeds overhead before attempting another lift. On the round tent course, APC collects the stack beside the tent before flying across the roof. If the player slides out of range at the tent, APC steps back and verifies the transformation prompt. On one course it checks the inner minimap against the direction of travel. It recognizes the seed counter in bright light, prioritizes seeds in the current column or at the same height, reuses the last confirmed position to line up the next move and requires two fresh readings for each new score. On one CN course, APC uses the flight icon and seed count to confirm the start under tree cover and checks the heading against the last stride. In the market, it uses the landing position by the log to choose a route around the stall. In the cave, APC can go around the two characters at the northern start or skirt a pair of chests on the way to the first seed. If the chick is still flying after that pickup, it can cover more ground on the next step. Above the last stack in the cave, APC checks the spread leaves and two distance markers before folding the leaves to descend. In the cave, APC aims for the floating seed to the west before returning to the eastern ledge. Once the counter confirms the eastern pickup, it rechecks the approach to the last three seeds. It distinguishes a brief turn from a landing. It tries one more lift if the chick folds its leaves while two nearby seeds stay at the same relative height. If the count stalls on the climb to the high columns, APC stops toggling flight and waits for the transformation to end.
-  - At two CN altars, APC checks the height, camera and character direction before turning. By one altar stairway, APC distinguishes the activation prompt from the distance to a blue marker. At selected CN altars, APC checks its footing near the stairs, corrects the player’s facing after coasting past a pillar or the last fire, separates distant map labels from the activation prompt and rechecks all three objectives in glare. At some CN pillars, APC also checks the player’s elevation before investigating. At altars, APC checks the skill icon separately from the interaction prompt and verifies the investigation prompt at a guarded pillar before waiting for enemies to appear. It allows extra time for slow frames and rechecks obscured progress counters. They check each pillar against the total. APC approaches the two rows of fire bowls from the middle aisle and checks for a repair prompt before resuming an interrupted puzzle.
-  - Dulu herding uses distance markers to steer. Near one fence, APC waits for the countdown to end and checks both counters and clearance from the post. In one meadow, APC rechecks those markers from a standstill if it loses the first animal. At one pen, APC checks whether the entrance post blocked the first step before going around it. On a long straight approach, APC measures how far the player coasts and releases the stick earlier. When herding from the north, it lines up with the gap in the fence on the first push. On the way to Guagua it can back away from a fence post before turning. On the five-animal meadow, APC cross-checks its heading against three distant markers. At selected pens it routes around walls and waits for the player to stop before checking Guagua’s dialogue. APC walks around one fence in three short sections and uses a distant animal to check the position of a nearer one in the meadow. At one CN pen, APC takes a short step on level ground if it lands facing away from Guagua and checks the dialogue prompt again. At one pen in the mountains, APC turns back if it slides past the gold chest and checks for a single chest prompt. At selected pens it verifies openings one by one when two rewards share a prompt list. On the riverbank it approaches in stages and turns to recheck overlapping markers. If the approach from behind is clear, APC can begin herding before reaching the planned stopping point. It checks the pen count as soon as the player stops. If the count has not changed near the gate, APC checks fresh frames for a few seconds before searching for the animal.
-  - In Counting Clouds, after earning three stars on the riverbank with the lower rewards already collected, APC checks its location and the final chest drop. In daylight, APC tracks which cloud carries each star and uses head movement to predict where to tap. In the third wave on olive grass, APC follows coiled horns across frames and rules out lambs, overlaps and scored clouds. Counting Clouds supports retries after a two-star result and checks the positions of split opening dialogue fragments. Tracking resumes when a wave starts, and the tracker distinguishes sunlit grass and horns from score markers. On two CN stages, APC measures camera motion and tap delay, checks coiled horns and tails against nearby Kibo, and avoids reading unchanged scores and wave numbers repeatedly. At dusk, APC tracks jumps and turns across frames and checks for an unmarked cloud between two scored targets. APC checks for pale orange stars in sunlight and patches of white fleece at dusk. It keeps tracking horns as the light fades, then checks the gold chest tick and third star together at settlement. It follows stars that shift away from the horns during turns and avoids tapping overlapping Kibo. It tracks horn patterns across short gaps and avoids tapping the same target when a star is briefly hidden. It separates dialogue text from the divider, accounts for changing light on the riverbank and checks nearby frames for curved horns in crowded flocks. It skips marked targets and nearby lambs. Small animals at the sunlit edge of the screen must move fully into view before APC checks their stars.
-  - Mole challenges follow the game data: a real mole carries a golden question mark, the decoy is a sapling without one and costs 2 points, so APC only strikes holes with a question mark. It puts the follower Kibo away before reading the sign. After the countdown it runs to a stance planned on the navmesh that keeps several holes in view and turns the camera to the planned bearing. For each hole it looks for the question mark exactly where it would float above that hole, at night, on golden daylight grass and on meadows; every hole in view competes for a question mark, so a far hole's mole is never taken for a near hole in line with it. The first reading within 6.3 m triggers a run aimed by where the mole stands on the screen; after the run it looks again and only swings if the question mark is still there, so it does not hit a sapling beside an escaped mole. A miss does not stop the next strike. On the COMPLETE panel it reads the stars, taps exit once and opens the chests of the earned tiers. A jumping minimap cone is steadied with the median of the latest readings. The white lock button over bright grass or sand is no longer read as a lock, and a short lock right after its own strike is waited out. On a confirmed failure screen it taps exit once. When several chests are in reach, APC dismisses reward screens before counting the remaining chests.
-  - On one ledge, APC ends its boost early, rechecks the green counter against the grass and looks for a route back to the jump. At some nests APC checks the height of the ground below the marker and confirms a late landing against both objectives. At three Kibo strongholds, APC can turn in place to face the guards on the upper ledge and verify the view again. At Kibo strongholds, APC checks the landing near the nest and the upper bank above caves. When it lands beside the tree, two checks for a direct path to the guard on the same ledge let it observe from there. At three CN strongholds, APC stops boosting earlier when flying toward a ledge. At selected nests it also checks the cliff edge, waits out skill animations and follows a verified route back to the treasure. At exposed nests it stops attacking when the birds fly out of sight or only thin bars remain near the top edge, even if the combo is still visible. At selected sites, it observes remaining guards from the road, distinguishes distant health bars from close encounters, and checks green counters against foliage. When the highlight obscures the completion tick, APC waits for a clear reading and the end of combat before approaching the treasure. At two sites it checks the gold tracking icon above the distance to distinguish a distant map label from the nest action. After the guards are cleared, APC checks both sides of a ledge before jumping to the treasure. It pauses to recheck a distant health bar or an unclear treasure count. Near cliffs and the river, APC checks ground height before following a guard to avoid entering a camp below. After a knockback on the island, it stops to verify its position again. At two valley nests, APC stops boosting sooner. It also checks the ground under a floating marker before landing. It waits for the objectives and checks both the cleared groups and the treasure objective to avoid mistaking nearby eggs for treasure. If several encounters leave the counter unchanged, APC stops to check the nearest guard before continuing. APC skips chest detours on the way to a challenge.
-  - On enclosed tile boards APC checks which two tiles lit on entry and replans the remaining path. In bright light it checks the heading and retry button together. When the direction reading jumps, APC compares recent steps with the background. It checks the lit count, slows before corners and verifies the exit after each teleport. A retry requires the exact prompt for abandoning the unfinished board. APC also turns the camera when a chest prompt is obscured, takes short steps between closely spaced fire bowls, checks the objective in glare, rechecks the approach after overshooting a turn, and herds Dulu along open lanes.
-  - At the sixth step of one board, APC checks the tablet pattern and switch without pressing either. When the start prompt appears near a tablet, APC can shorten the last step. APC checks the visible edge of a switch when a companion obscures the other side. It waits for fresh readings when bushes obscure the action list. In Monument Square, APC checks two inner rings at a bend and compares the blue tile with the raised orange pattern when it stops next to the switch. It slows down before narrow platforms and checks tablet positions before each push. On the three-tablet board it checks a northern landing away from the southern enemies. It can pan above an obstructing marker and verify the same tile changing from blue to orange. After a push it can approach the switch in short steps from the southwest side of the tablet. At selected corners it checks the turn on the upper floor and moves the camera from a clear spot if a tracked distance label blocks the drag. APC can approach a blocked switch from the side and adjust its stance between nearby tablets. On selected CN boards it verifies the inner minimap rings at a turn and checks the lit edges of a switch against the blue paving. On selected CN boards it takes short steps around moved tablets and verifies its position at each corner to avoid jumping past the turn. Near an elite enemy, it approaches from the north. At the northeast landing, APC waits for a clear view and stops if an enemy appears or the player takes damage. At the three-tablet entrance it checks the start prompt from outside the gap and stops if the player takes damage. On the CN server, it checks the same part of the switch ring before and after pressing, excluding skill buttons and blue floor tiles that obscure the view at night. It checks for a delayed increase in the pen count and can use a distant Dulu marker to check the camera angle before steering toward a nearer animal. Where fences or water obstruct the approach, APC checks for dry ground near the dialogue and a clear flank for the first animal. At the altar north of the three-tablet board, APC waits for two local readings of the landing point, takes the western approach and stops at a warning marker. On two other boards it rechecks the push angle from farther out or the colour of the ring underfoot.
-  - Two rescues in Fris now check for a direct flight from the confirmed departure point. APC reads an unclear escort counter again before proceeding. During a rescue APC follows the upper path beside the waterfall when available. It takes short steps on the last two sections and checks its position after each release to avoid overshooting the bank. At selected sites it rechecks combat after approaching the guards. If there are no guards in close range, it stops to avoid locking onto a distant target. It checks the distance to the cage and waterfall before following guards. At one bridge on CN it stops boosting earlier and lands farther from the cliff. At two rescue sites it checks the terrain and guard positions before adjusting the landing point. It checks a western stopover on the flight from the altar to the north bank and waits for coasting to stop before checking the objectives at the western entrance. On the way to the north bank, it stops on the western side to verify the remaining approach. It slows to a walk near the entrance, checks the ground height and verifies each landing. It checks both objectives when glare hides the heading, allows extra time for elite guards and rechecks the rescue before escorting the chick. It verifies guards that start away from the cage and stops boosting before the bridge. At the second narrow bend it can check both directions if the estimated height disagrees with the doorway floor. It slows down before the waterfall and stops if the player drifts toward a neighboring nest. Near the waterfall it checks where the player stops after coasting and also stops if the guards lead it off the bank. APC checks the lid, distance and direction of a reward chest behind the player, accounting for an off-centre camera. When neither a task nor a reward appears at the cage, it checks the completion tick from a safe distance. On a stalled approach to the last group of guards, APC checks the terrain and both objectives before continuing. It can read the white challenge heading against bright rock. If a stronghold is still active at the end of a sweep, APC tries to leave via an unlocked node on the same map so Home stays accessible. It waits for the map to close after the final teleport tap before reporting a refusal. At the rescue under the bridge, APC checks the rescue and delivery counters separately from the chest reward. If the chest is behind the player, APC turns to check the opening prompt.
+- APC never spends 秘虹晶 (premium currency), never pulls gacha and never buys stamina with premium currency.
+- It never attacks a kibo it has recognized as off-color, flash, star-color or rare. At most it throws star-link cards at one. For enemies it cannot tell apart, see [Special Kibo](#special-kibo).
+- It never releases a kibo, unless you switch releasing on under Kibo Box Organizer.
+- It never uses the 幻彩 star-link card.
+- Your UID and nickname are blacked out in the screenshots of error records.
 
-  </details>
+## APC Settings
 
-- **Now running**: a card above the log of the overview shows the running task, how long it has run, its current steps (level 1 > 2 > 3, named in the GUI language), its latest warning and the next 3 tasks; the Steps filter of the log shows only task starts / ends, steps and warnings / errors. A page opened mid-task shows the current steps too.
-- **Web, desktop and Docker**: the Alasio GUI (with searchable long dropdowns & trait filter-order pickers, full expandable task-queue modal & filters, redesigned dashboard cards with progress bars & relative times, log level filtering/search/wrap, mobile overview polish, and built-in feature request, bug report & contributor links), desktop packages for Windows / macOS / Linux (arm64 boards included), standalone web mode, or **one-command Docker Compose deployment** (`ghcr.io/x-zero-l/azurpromiliacopilot` multi-arch `linux/amd64` + `linux/arm64` images built automatically by GitHub Actions with headless Chromium + ADB built in).
+**Platform**
+- An Android emulator or phone (ADB), with the official CN, Bilibili or JP client.
+- Or no emulator at all: the official web cloud game, or Bilibili cloud gaming (scan a code with the phone app). Log in on the cloud game page on the left.
+- An idle cloud session is closed, so it does not use up your play time ("Exit Cloud Session When Idle").
+
+**Running unattended**
+- Starts the game, waits for resource updates, and restarts after 04:00 to claim the monthly card and the sign-in.
+- Skips story dialogues, and revives the team when everyone is down in the open world.
+
+**Error Handling**
+- Unknown dialogs are only left by close, cancel or back. APC never confirms them and never presses a button with a price.
+- A stuck task first goes back to the main screen. If that fails, the game is restarted and the task tried again.
+- A task that keeps failing is paused alone (30 minutes, 2 hours, then until 04:00) while the others go on. Shops, Special Exchange, World Shops and Character Affinity spend currency, so they are not retried and rest until 04:00 at once.
+- Running the task by hand or updating APC ends the pause.
+- During game maintenance APC waits and goes on by itself afterwards.
+- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do.
+- With "Enable Exception Handling" off, it stops at the first error.
+
+**Taking Turns**
+- Exploration, gathering, field chests, particles, the map stroll and kibo farming have no fixed end. They take turns once everything else is done. "Share of World Exploration" sets how much more time exploration gets.
+- The main story comes last.
+
+**Notifications** (nothing is sent until you choose a Channel)
+- Bark, ServerChan, PushPlus, WeCom, DingTalk, Lark, Telegram, Discord and ntfy. Start sends a test message.
+- Five kinds of messages, each with its own switch: APC Stopped, Task Paused / Maintenance, Needs You (the kibo box is full, a mine at home has no kibo; at most once a day), Special Kibo and Daily Report.
+- The key stays on your computer.
+
+**Daily Report**
+- At the "Hour" you set (22 by default), the log gets the day's activity, runs, income and spending, and what was not done and why. It can be sent to your phone too. Start shows it at any time.
+
+## Daily & Rewards
+
+**Daily Activity, Battle Pass**
+- Claims quests, activity chests, battle pass experience and level rewards.
+- The 5-star 灵子 selector box of level 30 is left to you. With "Choose the battle pass 灵子" on, APC picks for the class most of your team has.
+
+**Freebies**
+- Mail, sign-in, journey record, events, codex survey, achievements and free shop packs, each with a switch.
+- Checks the letters at the Pami Post and sends you a message when one reports a special kibo.
+- Only takes what is free and never taps a price. The 5-star 灵子 selector box at 300 journey points is left to you.
+
+**Gift Codes** (off by default)
+- Redeems the public codes that ship with APC while they are valid ("Public Codes"), and the ones you enter.
+- Each code is submitted only once. APC does not look for codes online.
+
+## Commissions & Challenges
+
+**How it fights**
+- Cleared commissions use the game's own auto battle. Where there is none, APC fights by hand with your characters' skills.
+- By default it plays the highest difficulty your team wins. After a loss it goes one lower and remembers that, until the team is stronger or 14 days have passed.
+
+**Daily Commissions**
+- "Stage" is automatic by default: it farms what your growth plan lacks most. You can also fix one stage.
+- "Chest Multiplier" is up to 3x by default: the same stamina with fewer fights.
+- Double-drop events come first. Each week it also does the runs the battle pass asks for.
+- It keeps stamina for Weekly Remnant while that has rewards left this week.
+- "Keep Stamina" and "Max Runs per Day" set limits.
+
+**Stamina Potions**
+- Expiring potions (凝萃原初水滴) are used before they run out.
+- Normal potions (原初水滴) are not used by default. You can allow them when stamina is short and set how many to keep.
+
+**Weekly Remnant, Crisis**
+- Weekly Remnant claims its 3 rewards a week, with the boss chosen by the growth plan.
+- Crisis uses up its keys within the week by default. To save keys, set "Use of the Keys" to fixed runs.
+
+**Main Quest Clears, Training**
+- Finishes first clears and three stars of main quest stages, and the training lessons. Neither costs stamina.
+- Stages far above your team's level wait, and lessons APC cannot do are skipped.
+
+**Sunset Echoes (日渡尘影)** (off by default)
+- Plays stage by stage, fills in missing stars and claims the rewards. Costs no stamina.
+- Some stages need two teams. Run Team Setup once and APC builds the second one without touching your growth squads. Otherwise it uses the preset teams set under "Two Teams".
+- Stops for the day after 3 fights without a gain ("Tries Without a Gain").
+
+**Trial of the Stars** (off by default)
+- Plays each trial once your level allows it, which unlocks higher map levels. Costs no stamina.
+- The game raises the map level afterwards. By default APC sets it back.
+
+**Field Elites** (off by default)
+- Fights as many as the daily, weekly and battle pass quests need. "Extra Elites a Day" adds more.
+- "Weaken and Catch Boss" is off by default. When on, catchable bosses are weakened and caught.
+- Does not fight when the whole team is low on health, and uses no revive items.
+
+**Element Particle Sweep** (off by default)
+- Defeats camps of wild kibo for element particles, the scarcest element first. You can choose the elements and a target amount.
+- Leaves camps near a special kibo alone, and uses no star-link cards.
+- By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
+
+## Homestead
+
+APC visits the homestead every few hours ("Run interval", 4 by default) and does the following in one trip. Each part has its own switch.
+
+**Collect and Farm**
+- Collects everything. Plants what orders and cooking need first, then fills the fields by "Filler crops".
+- Buys missing seeds with 闪亮的硬币 (homestead coins), within "Seed spending a day" and keeping "Coins to keep".
+- "Buy out the daily seed packs" is off by default.
+
+**Fruit trees**
+- Buys the fruit tree seeds that are sold only once and plants them on 良田.
+- If no 良田 is free, it only clears ripe ordinary crops by default, and never a fruit tree.
+
+**Cultivate fields** (off by default)
+- Expands the homestead, cultivates fields, and places finished buildings and totems.
+- Uses free ground only. It never moves or puts away what you placed.
+
+**Food table, Kibo labour**
+- Refills the table by what the working kibo eat, only with the "Foods to use".
+- Sends the best idle kibo to work that lacks hands. Kibo in squads, on the ranch or used as mounts stay where they are.
+- When all places are taken, nobody is swapped by default. "Balance the work types" and "Swap in better kibo (trial)" are up to you.
+- A mine or other gathering building without a kibo is reported in the log once a day.
+
+**Ranch**
+- Free places get kibo that make the materials you lack.
+- "Replace kibo on the ranch" decides who may be swapped on a full ranch. By default only kibo APC put there.
+- Kibo listed under "Kept kibo" are never taken off, whatever the setting.
+
+**Insights, Totems, Forge**
+- Spends insight points every day.
+- Buys the 10 totems at 5000 闪亮的硬币 each. "Upgrade totems" is off by default and also needs "Cultivate fields".
+- Forges 5 pieces of gear a week for the battle pass.
+
+**Order board, Make order goods**
+- Hands in orders that are ready and makes what the others lack, the quickest first.
+- Orders that cannot be done within a week are replaced with the free refreshes.
+- With materials to spare, it tops up star-link cards to the target stock and makes the mount saddles you do not have.
+- Processed goods in stock are used for orders too. If you save them for buildings, switch "Make order goods" off.
+
+**Cooking pot, Mill, Hatchery**
+- The pot cooks the chosen recipe up to the target stock. The mill makes the flour and salt cooking needs, then grinds spare crops, keeping "Crops kept" of each.
+- The hatchery starts with species your codex lacks, then those best at homestead work. Each egg takes the cheapest white, green or blue card, and at least 20 of each kind are kept.
+
+**Homestead coin guide** (off by default)
+- Plants, mills and produces to earn homestead coins with gold dishes instead.
+- "Sell boosted finished goods" is a switch of its own, off by default, and only works in this mode.
+
+**Sell the goods only for sale** (off by default)
+- Sells mutated crops that cannot be eaten. Does not need the coin guide.
+
+## Open World
+
+**Open-World Collectibles** (off by default)
+- Collects Astraxiom, Wumi, books, scenic points, facilities, world bosses, puzzles, kibo eggs and field chests to raise each region's exploration. "Categories" decides which.
+- By default it finishes the regions with the least left first. You can choose the regions and their order.
+- World bosses missing from your codex are caught, the others defeated. "World Boss Strategy" can be set to never use cards.
+- Bosses that need main story progress are left for later. The region card on the overview names the quest they wait for.
+- Building facilities uses your wood, ore and similar materials. A facility you lack materials for is skipped.
+- If the game shows a region as incomplete, APC goes back for what it missed.
+
+**Exploration challenges and minigames**
+- Part of the exploration: played from easy to hard for three stars once the other collectibles are done. To leave them out, set "Exploration Challenge & Minigame Mode" to Disabled.
+- Still being improved, some games and spots cannot be won yet. A spot lost 3 times in a row waits for a better solution in an APC update. Those with fights are also tried again when your 星识等级 goes up.
+- For challenges with fights, the three highest-level characters step in and your squad is put back afterwards.
+
+**Mount Auto-Feed**
+- Puts dishes into the snack bag of a hungry mount. When the dishes run out, raw ingredients are not used by default.
+
+**Astraxiom Offering**
+- Offers newly collected Astraxiom and claims the level rewards.
+
+**Field Chests** (off by default)
+- Opens every chest in the chosen regions by default. With "Open All Field Chests" off, it stops at 10 a week.
+- "Daily Respawns Only" checks only the spots that refill every day.
+
+**Open-World Gathering** (off by default)
+- Gathers what you choose, by default building materials and wild kibo eggs. What your orders lack is a choice too.
+
+**Activate Teleports** (off by default)
+- Walks to teleports that are not active yet and activates them.
+
+**Exploration Calibration & Region Reset** (run by hand)
+- Checks APC's records against the exploration shown in the game, or clears a region's records so it is scanned again. Your game progress is not touched.
+
+## Kibo
+
+### Special Kibo
+
+- A flash kibo most likely shows its plain name, so the name does not give it away. "Enemies that cannot be told apart" decides what to do, for every fight in the open world.
+- "Fight as usual" (default): attacks when nothing looks special. The chance of hitting such a flash kibo is below 0.1%.
+- "Strict": attacks only enemies that can never be special. The price: Field Elites and the particle sweep are skipped all day, and so are many story fights, chests, puzzles and minigames.
+- Two exceptions: while APC leaves, the game's own auto battle may hit what stands next to you, and the minigames 守护稻草人 and 阻止捣乱的地息灵 still attack.
+
+**Kibo Catching**
+- By default it fills codex gaps: species you lack come first, 20 a week, spread over the days.
+- "Targeted Species / Boss Farm" keeps catching one species and its evolution line (e.g. 森彩灵蝶). Wild ones are only caught with cards, never attacked. Bosses have to be weakened first.
+- With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
+- "Card Reserve" of each card is kept. Catching stops when cards run short or the kibo box is full.
+- From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
+
+**Kibo Duel**
+- Challenges duelists you have not beaten, claims region level rewards and does the daily and weekly duels.
+- A duelist who beat you twice waits until your deck is stronger or a week has passed. With nobody left to beat, APC starts a duel and gives up, which counts too.
+
+**Kibo Box Organizer** (off by default)
+- Counts your kibo and locks precious ones (off-color, gold genes, crowns and so on). It never unlocks any.
+- "Auto-Release Excess Common Kibos" is a separate switch, off by default. It only releases plain duplicates beyond "Reserve Per Species". Kibo that are locked, precious, in a squad, at work or not read clearly are always kept.
+
+**Kibo Codex**
+- Reads the codex every week. Hatching, catching and the shops use it to fill gaps.
+
+**Kibo Skill Survey** (off by default)
+- Casts kibo skills in a commission without spending stamina, for the codex cast tasks and their 尤尼.
+- Uses the empty squad you choose and switches back to your own afterwards.
+
+## Growth & Planning
+
+**Growth Plan**
+- Works out what your team still needs and how many days that takes. Daily Commissions, Weekly Remnant and the shops go by it. It only reads and spends nothing.
+- Plans the current team by default, or up to four characters you choose.
+- "Plan the better squad" is off by default. With it on, materials are also gathered for the characters Team Setup suggests raising.
+
+**Open Boxes**
+- Opens all random and fixed boxes.
+- Select boxes stay closed by default, because the choice is final. Set to "By plan", they are opened for what you lack. Boxes that offer a character or gear are never opened.
+
+**Growth** (off by default, spends experience items and 尤尼)
+- Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team that lag behind.
+- Gear, 灵子 and 星赐 have their own switches, all off by default.
+- Always keeps the amounts you set.
+
+**Kibo Plan**
+- Lists which kibo to catch and raise next and what that takes. It only calculates.
+
+**Kibo growth** (off by default, spends 尤尼 and growth items)
+- Does 源脉, factor fruits and factor mutation for your battle kibo by the plan, keeping at least 200,000 尤尼.
+- "Evolve" is off by default because it cannot be undone.
+- Never does potential training, because that uses up the partner kibo.
+
+**Character Affinity**
+- Claims affinity rewards and gives gifts to the characters who like them.
+- Buys missing gifts with 闪亮的硬币, at most 80,000 a week and keeping 100,000. Switch "Buy gifts" off to spend nothing.
+
+## Shops
+
+**Shops**
+- Visits 危机讨伐, 日渡尘影, 星轨兑换 and 闪亮奇珍 every day, each with its own switch and classes to buy.
+- Gacha tickets first, then goods with a purchase limit in the order you set.
+- 闪亮奇珍 spends at most 50,000 闪亮的硬币 a week by default (tickets not counted) and keeps 20,000. The weekly 原初水滴 is bought here with coins.
+- Never buys goods without a limit, vehicles or the 幻彩 star-link card.
+
+**Special Exchange**
+- Trades 精致的贝壳 (shells) for limited goods every week. "Shells to keep" sets a reserve.
+
+**World Shops** (off by default)
+- Walks to the town shops and the travelling merchant and buys limited goods with 尤尼, after setting aside what growth needs.
+- Homestead materials and experience items are only bought when you lack them. Purple accessories and books are not bought by default.
+
+## Main Story
+
+**Main Story** (in development, off by default)
+- Advances the main story like a player: follows the quest, talks, fights, hands items in and skips the scenes.
+- Stops at a step it cannot do and tries again next time.
+- Does not change your team.
+
+## Tools
+
+Press Start and they run once.
+
+- **One-Click Presets**: Casual Dailies, Full-Auto Farming and Overnight Shiny Hunter. "Preview Only" lists what would change. Accounts, notifications and spending settings are never touched, and Growth is not switched on.
+- **Team Setup**: builds the two strongest squads at your characters' present levels and picks a kibo for each member. Squad 1 fights by default ("Active squad"). If raising someone would make a better squad, the log only tells you whom. You can enter your own lineup, change the kibo only, preview, or restore the last kibo. Kibo at work in the homestead are left there by default.
+- **Game Settings Calibration**: sets graphics, minimap and so on the way APC needs them. Runs by itself at the first login on a new device.
+- **Device check**: checks connection, resolution and screenshot speed, and tells you what to change.
+- **Full-map Stroll**: rides across the maps, notes chests and tells you about special kibo. It gathers and opens nothing and only fights back when attacked. With its switch on, it runs once when APC is idle.
+- **Feedback Pack**: packs the log, error records and changed settings into a zip without your UID and keys. Nothing is uploaded, you send it yourself.
+
+## Interface
+
+- "Now running" on the overview shows the current task, its step and what comes next. If APC stopped by itself, it says why and what to do.
+- The dashboard shows stamina, activity, currencies and progress.
+- Desktop apps for Windows, macOS and Linux, a web mode and Docker. APC updates itself.
+- Settings can be exported and imported when you change computers, without accounts and keys.
