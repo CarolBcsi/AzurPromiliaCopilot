@@ -604,10 +604,14 @@ class KiboBoxInspector(UI):
         """
         放生, and the question after it if it is the plain one.
 
+        The bar's 放生 is tapped once and never again: it opens the page 放生确认 (the kibo, what they give), whose
+        确认 releases them without another question, and a second tap on the bar's place could hit it.
+
         Returns:
             bool: If the question was confirmed
         """
         confirmed = False
+        self.interval_clear(KIBO_RELEASE_CONFIRM)
         for _ in self.loop(timeout=(12, 20)):
             if self.appear(POPUP_CONFIRM):
                 text = ''.join(r.ocr_text for r in OCR_RELEASE_DIALOG.detect_and_ocr(self.device.image))
@@ -623,7 +627,7 @@ class KiboBoxInspector(UI):
                 if not kibo_read_release_count(self.device.image):
                     return True
                 continue
-            self.click_interval(KIBO_RELEASE_CONFIRM, interval=3)
+            self.click_interval(KIBO_RELEASE_CONFIRM, interval=60)
         return confirmed
 
     def box_safe_release(
