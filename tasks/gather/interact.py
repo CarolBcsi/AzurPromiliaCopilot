@@ -119,6 +119,14 @@ def node_row(rows, names, kind=''):
     return row
 
 
+def toast_name(text):
+    """
+    Returns:
+        str: The name on a toast, without the amount, e.g. 尘石 of 尘石x10
+    """
+    return re.split(r'[xX×]\s*\d', text)[0].strip()
+
+
 def toast_amount(text):
     """
     Args:
@@ -171,7 +179,7 @@ class GatherInteract(UI):
             bool: If the toast of one of the names shows
         """
         text = OCR_GATHER_TOAST.ocr_single_line(self.device.image)
-        if name_match(text.split('x')[0].split('X')[0].split('×')[0], names):
+        if name_match(toast_name(text), names):
             self.gather_toast_text = text
             return True
         return False

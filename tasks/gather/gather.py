@@ -8,7 +8,7 @@ interaction 采集; using it takes the node (hand-picked plants at once, ore, st
 
 Two more kinds of targets:
 - 野外的奇波蛋 (OPTION_EGG): the wild eggs of the game data, plus the eggs the server places on the big map
-  (bigmap_egg_markers()), first and within their own time limit; they come back 70 h after they were taken.
+  (bigmap_egg_markers()), first and within their own time limit; the nests are filled anew every three days.
 - 订单所需 (OPTION_NEEDS): what the orders of the home board are short of (tasks/gather/needs.py, written by the
   production planner), item by item until the toasts add up to the amount.
 """
@@ -21,7 +21,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from tasks.gather.interact import SPAWNER_ITEMS, GatherInteract, name_match, toast_amount
+from tasks.gather.interact import SPAWNER_ITEMS, GatherInteract, name_match, toast_amount, toast_name
 from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.gather.needs import load_needs
 from tasks.home.base import home_coin_guide
@@ -149,7 +149,7 @@ class Gather(World, GatherInteract):
         if result == 'done' and stop.target is not None and self.gather_toast_text:
             text = self.gather_toast_text
             for item in SPAWNER_ITEMS.get(stop.target.spawner, []):
-                if name_match(text.split('x')[0], [item.cn]):
+                if name_match(toast_name(text), [item.cn, item.jp]):
                     self.gather_amounts[item] = self.gather_amounts.get(item, 0) + toast_amount(text)
         return result
 
@@ -175,14 +175,14 @@ class Gather(World, GatherInteract):
         logger.attr('GatherEggMarkers', len(eggs))
         return eggs
 
-    def gather_egg_targets(self, plane, include_reborn=True, scan_bigmap=True, guide=False):
+    def gather_egg_targets(self, plane, include_reborn=True, scan_bigmap=True):
         """
         Wild Kibo Eggs on `plane`, combining authoritative sources:
         1. Static permanent `kibo_egg` placements from `objects.json` (11 across both open-world planes)
         2. Optional live server-placed egg markers detected on the big map (`bigmap_egg_markers(plane)`), snapped to
            known 3D nest heights via `snap_egg_height()`
         3. All 98 respawning `world_reborn_pos` Group 1501 / 1502 egg nests (`reborn_egg_targets(plane)`,
-           51 in 新芽山谷 + 47 in 弗利斯城邦, 70 h / 3-day cycle) when `include_reborn=True`
+           51 in 新芽山谷 + 47 in 弗利斯城邦, filled anew every three days) when `include_reborn=True`
 
         Returns:
             list[RouteTarget]: Deduplicated wild Kibo Egg targets with 3D heights
@@ -202,7 +202,7 @@ class Gather(World, GatherInteract):
                     ))
                     known.append(tuple(position))
         if include_reborn:
-            for egg in reborn_egg_targets(plane, guide=guide):
+            for egg in reborn_egg_targets(plane):
                 if all(math.dist(egg.position, p) > EGG_DYNAMIC_MERGE for p in known):
                     targets.append(egg)
                     known.append(egg.position)
@@ -253,7 +253,7 @@ class Gather(World, GatherInteract):
             return None
         return self.route_run(plan, self.gather_stop, record=record, deadline=deadline, enough=enough)
 
-    def gather_eggs(self, planes, record, deadline, guide=False):
+    def gather_eggs(self, planes, record, deadline):
         """
         The wild eggs of the chosen maps in one order, the legs with the most eggs to expect per minute first
         whatever map they are on: map by map, the first one used up the whole time.
@@ -264,7 +264,7 @@ class Gather(World, GatherInteract):
         legs = []
         for plane in planes:
             # Known planes already have all 98 3D reborn nests; skip multi-minute bigmap scan there
-            targets = self.gather_egg_targets(plane, scan_bigmap=not reborn_egg_targets(plane), guide=guide)
+            targets = self.gather_egg_targets(plane, scan_bigmap=not reborn_egg_targets(plane))
             plan = self.gather_plan(plane, targets, record, label='eggs', worth=egg_worth)
             if plan is not None:
                 legs += [(plan, leg) for leg in plan.legs]
@@ -330,7 +330,7 @@ class Gather(World, GatherInteract):
         if chosen.eggs:
             egg_start = time.time() if guide else now
             egg_deadline = min(deadline, egg_start + self.config.Gather.EggTimeLimit * 60)
-            eggs = self.gather_eggs(planes, record, egg_deadline, guide=guide)
+            eggs = self.gather_eggs(planes, record, egg_deadline)
         if needs:
             logger.attr('GatherNeeds', {item.cn: amount for item, amount in needs.items()})
             self.gather_needs(needs, planes, record, deadline)

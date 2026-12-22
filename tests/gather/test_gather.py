@@ -13,6 +13,7 @@ from tasks.gather.needs import load_needs, save_needs
 from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import RouteStop, plan_route
+from tasks.map.route.record import WILD_EGG_CYCLE
 from tasks.map.route.target import select_targets
 from tasks.map.route.walk import ROAD, load_walk
 
@@ -118,6 +119,10 @@ class TestGatherRun:
 
         main.gather_interact = interact
         assert main.gather_stop(stop) == 'done' and main.gather_amounts == {GatherItem.find('尘石'): 10}
+        # The JP client shows the JP name
+        main.gather_interact = lambda stop: setattr(main, 'gather_toast_text', '片塵石X4') or 'done'
+        assert main.gather_stop(stop) == 'done' and main.gather_amounts == {GatherItem.find('尘石'): 14}
+        main.gather_amounts = {}
         # Item by item, a plane is not visited once the amount is there
         calls = []
 
@@ -175,7 +180,7 @@ class TestGatherRun:
         e100 = reborn_egg_targets(100000)
         e101 = reborn_egg_targets(101000)
         assert len(e100) == 51 and len(e101) == 47
-        assert all(t.kind == 'kibo_egg' and t.height > 0 and t.reborn == '1|252000' for t in e100 + e101)
+        assert all(t.kind == 'kibo_egg' and t.height > 0 and t.reborn == WILD_EGG_CYCLE for t in e100 + e101)
 
         # Snapping a dynamic bigmap marker near a known nest inherits its exact 3D height
         first_egg = e100[0]
