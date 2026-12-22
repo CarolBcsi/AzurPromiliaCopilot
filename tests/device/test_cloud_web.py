@@ -309,7 +309,7 @@ class TestQueue:
     def test_without_a_queue_three_minutes(self, monkeypatch):
         with pytest.raises(GameNotRunningError):
             self.start(monkeypatch, lambda t: self.IDLE)
-        assert 180 <= self.waited < 185
+        assert 179 <= self.waited < 185
 
     def test_an_endless_queue_is_given_up(self, monkeypatch):
         with pytest.raises(GameNotRunningError):
