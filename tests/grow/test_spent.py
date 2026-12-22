@@ -101,3 +101,30 @@ def test_equip_forgets_what_was_worn(clock, monkeypatch):
     assert main.gear_worn == {}
     assert main.seen[0].soul is None
     assert main.raised == {0}
+
+
+@pytest.mark.parametrize('tap', range(1, 40, 3))
+def test_same_with_a_lost_tap_on_the_roster(clock, monkeypatch, expected, tap):
+    # 12-23 05:36: the tap on 枫糖 Lv34 was not taken, the Lv70 selected before was read as her and raised instead
+    result, sim = spent_of(clock, monkeypatch, morning(), roster_lost={tap})
+    for key, value in expected['morning'].items():
+        assert result[key] == value, key
+
+
+def test_no_character_in_the_row(clock, monkeypatch):
+    account = morning()
+    del account.who[5:]
+    main, sim = grow_on(clock, monkeypatch, account)
+    main.character_enter()
+    assert main.character_select(4)[0] == 70
+    assert main.character_select(5) == (0, 0, 0)
+
+
+def test_daily_level_up_of_another_character(clock, monkeypatch):
+    # The level read before is not the one on the panel: nothing is given
+    main, sim = grow_on(clock, monkeypatch, morning())
+    main.character_enter()
+    main.seen.update({row: Seen(level=(70, 0)) for row in range(3)})
+    monkeypatch.setattr(main, 'character_pick', lambda row: setattr(sim, 'row', 6))
+    main.grow_daily_hero(56)
+    assert sim.spent == []

@@ -340,9 +340,15 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         self.character_enter()
         self.character_pick(pick.index)
         self.member(pick.index).level = None
-        before, after = self.character_level_up(self.plan_fn(
-            line, pick.level + 1, self.config.Grow.CrystalReserve, self.config.Grow.UniReserve),
-            what=f'daily character row {pick.index}')
+        plan_fn = self.plan_fn(line, pick.level + 1, self.config.Grow.CrystalReserve, self.config.Grow.UniReserve)
+
+        def one_level(panel):
+            if panel.level < pick.level:
+                logger.warning(f'Lv{panel.level} on the panel, Lv{pick.level} read before: another character, stop')
+                return {}
+            return plan_fn(panel)
+
+        before, after = self.character_level_up(one_level, what=f'daily character row {pick.index}')
         return after > before
 
     def grow_daily_soul(self):

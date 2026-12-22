@@ -12,6 +12,7 @@ from assets.grow.character.asset import (
 from assets.grow.kibo.asset import FEED_REFUND
 from assets.grow.level.asset import CELL_MINUS, LEVEL_CAPPED, LEVEL_CHECK, LEVEL_CONFIRM, LEVEL_UP_POPUP
 from module.base.button import ClickButton, get_button
+from module.exception import GameStuckError
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.account import player_level_save
 from tasks.base.page import page_character, page_menu
@@ -29,6 +30,8 @@ ROSTER_X = 68
 ROSTER_Y = 138
 ROSTER_PITCH = 80
 ROSTER_VISIBLE = 7
+# Below it the last portrait in sight fades out
+ROSTER_BOTTOM = 620
 TEAM_BADGES = (TEAM_BADGE_1, TEAM_BADGE_2, TEAM_BADGE_3)
 # Selected character: level and exp on the bar at the right, "33" and "46/2400"
 OCR_CHAR_LEVEL = Digit((930, 220, 970, 243), name='OCR_CHAR_LEVEL')
@@ -59,19 +62,19 @@ UNI_PER_EXP = 0.2
 
 def roster_button(row):
     y = ROSTER_Y + ROSTER_PITCH * row
-    return ClickButton((ROSTER_X - 25, y - 25, ROSTER_X + 25, y + 25), name=f'ROSTER_{row}')
+    # The game does not take a tap on the faded part of the last portrait (12-23: one at y 631)
+    return ClickButton((ROSTER_X - 25, y - 25, ROSTER_X + 25, min(y + 25, ROSTER_BOTTOM)), name=f'ROSTER_{row}')
 
 
 # The portrait selected has a white ring around it, 33 to 39 px from its center. The share of white pixels on the best
 # circle of it is 0.66 to 0.93 and the space outside of it is darker by 0.47 or more; beside a white background both
-# are white, up to 0.19 apart (97 frames of three accounts). Below 620 the last portrait in sight fades out.
+# are white, up to 0.19 apart (97 frames of three accounts).
 ROSTER_RING = (33, 39)
 ROSTER_RING_OUTSIDE = 45
 ROSTER_RING_WHITE = 0.6
 ROSTER_RING_CONTRAST = 0.35
 ROSTER_RING_Y = 136
 ROSTER_RING_PITCH = 81.5
-ROSTER_BOTTOM = 620
 
 
 def roster_selected(image):
@@ -254,16 +257,32 @@ class GrowCharacter(UI):
             row (int): Roster row from the top, 0 to ROSTER_VISIBLE - 1
 
         Returns:
-            tuple[int, int, int]: (level, exp, exp to the next level)
+            tuple[int, int, int]: (level, exp, exp to the next level), all 0 if another one stays selected: the roster
+                has no character there. On 12-23 a tap was not taken, the 枫糖 Lv34 of that row was read as the Lv70
+                selected before and that one got the level-up of the day.
 
         Pages:
             in: page_character, tab 详情
         """
         self.device.click(roster_button(row))
         # The detail of the new character slides in: wait for two equal reads
-        last, now = None, None
+        last, now = None, (0, 0, 0)
         stable = Timer(0.5, count=2).start()
+        again = Timer(2, count=3).start()
+        clicks = 1
         for _ in self.loop(timeout=8):
+            selected = roster_selected(self.device.image)
+            if selected is not None and selected != row:
+                last = None
+                stable.reset()
+                if again.reached():
+                    if clicks >= 2:
+                        logger.warning(f'Roster row {selected} stays selected, no character in row {row}')
+                        return 0, 0, 0
+                    self.device.click(roster_button(row))
+                    clicks += 1
+                    again.reset()
+                continue
             level = OCR_CHAR_LEVEL.ocr_single_line(self.device.image)
             exp, _, total = OCR_CHAR_EXP.ocr_single_line(self.device.image)
             now = (level, exp, total)
@@ -310,6 +329,9 @@ class GrowCharacter(UI):
         logger.info('No ring on the roster, read the character')
         self.character_enter()
         self.character_select(row)
+        if roster_selected(self.device.image) not in (None, row):
+            # What comes next would go to another character
+            raise GameStuckError(f'Roster row {row} cannot be selected')
 
     def character_stats_read(self):
         """

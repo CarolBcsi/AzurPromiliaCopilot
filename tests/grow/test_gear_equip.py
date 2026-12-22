@@ -113,6 +113,7 @@ class TestGearOrder:
         monkeypatch.setattr(main, 'character_enter', lambda: None)
         monkeypatch.setattr(main, 'roster_team_rows', lambda: [0, 1])
         monkeypatch.setattr(main, 'gear_equip', lambda row: None)
+        monkeypatch.setattr(main, 'gear_worn_read', lambda row: None)
         monkeypatch.setattr(main, 'grow_gear_read', lambda rows: worn)
         opened = []
 

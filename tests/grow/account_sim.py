@@ -110,6 +110,9 @@ class GrowSim(SimDevice):
         # Taps on items in one go, and which of them the game does not take: {3} is the third of every series
         self.lost = set()
         self.series, self.tapped_at = 0, 0.
+        # Taps on the roster the game does not take: {2} is the second one
+        self.roster_lost = set()
+        self.roster_taps = 0
         # Everything given away, in its order
         self.spent = []
         super().__init__(clock)
@@ -235,6 +238,9 @@ class GrowSim(SimDevice):
         page = self.page
         if name.startswith('ROSTER_') and page == 'character':
             row = int(name.rsplit('_', 1)[1])
+            self.roster_taps += 1
+            if self.roster_taps in self.roster_lost:
+                return
             if row < len(self.account.who):
                 self.texts_row = self.row if self.clock.now >= self.texts_at else self.texts_row
                 self.row, self.texts_at = row, self.clock.now + TEXTS
