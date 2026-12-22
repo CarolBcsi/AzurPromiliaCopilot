@@ -60,6 +60,10 @@ QUIET_TURN = 2.5
 # - 'hold': stay within HOLD_RADIUS of the post. Five strategies of that kind lost at the same rate (12-13..12-16):
 #   the birds nobody hit never left the post.
 GUARD_MODE = {}
+# Off since 12-22: no round is started. The attackers (groupType 0, species with 闪光 odds in the pet table) and the
+# wild kibo around most posts may be 闪光, which most likely shows the plain species name (192 of 196 species have no
+# other). Until it is known that a challenge's own spawns never roll a special kibo, none may be struck.
+STRIKES = False
 # 20396 18:56 (frames 01:17:27-01:15:64): standing at the post the character was idle for 3 s, COMBO frozen at 22,
 # while the Lv.53 elite and a 柔风鹰 hovered 8-10 m away and the post kept losing HP. The fliers hit the post from
 # range: the character must go to them. Fight anywhere within 14 m with lock-on, return only past 18 m.
@@ -483,7 +487,7 @@ def _start(ui, spec, dummy, reader=None):
         kinds = reader.look(_plates(ui, spec), time.monotonic())
         return not any(k in (SPECIAL, UNKNOWN) for _, k in kinds) or _plates_known(ui, spec, reader)
 
-    if open_prompt(ui, spec, dummy, actions, guard=guard, most_fights=0):
+    if open_prompt(ui, spec, dummy, actions, guard=guard):
         return 'triggered'
     logger.warning(f'T23 pl={spec.id}: no investigation row at the post')
     return FAILED
@@ -574,6 +578,9 @@ class GuardPlan:
 def defend_scarecrow(ui, spec):
     from tasks.explore.minigames.plate_identity import SPECIAL, UNKNOWN, PlateReader, enemy_names
 
+    if not STRIKES:
+        logger.warning(f'T23 pl={spec.id}: not played, a 闪光 kibo cannot be told from an ordinary one')
+        return SKIP
     dummy = spec.objects_by_tag('dummy')
     chest = spec.objects_by_tag('chest')
     if len(dummy) != 1 or dummy[0].spawner != 6040891 or len(chest) != 1 or chest[0].spawner != 50030:

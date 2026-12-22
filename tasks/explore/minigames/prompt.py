@@ -6,7 +6,7 @@ kibo's name, a quest distance) is not an action and does not matter.
 
 12-21, one evening of production: 10202 read 开启 on five frames and left because 火岩灵 stood in the column with it;
 20100 read 堆叠抱枕 twice and left because the hero stood 0.2 m off a recorded pose; 12039 pushed into the two stones
-between it and Guagua; 20268 read 阅读 once, was knocked off its board by a Lv.51 kibo and looked on for 9 s while hit.
+between it and Guagua; 20268 read 阅读 once, then a wild Lv.51 kibo knocked her off its board.
 """
 import math
 
@@ -29,7 +29,6 @@ TARGET_GAP = .8
 LEVEL = 1.2
 # A row counts for the object only this near to it
 REACH = 3.5
-FIGHTS = 2
 
 
 def prompt_row(image, words):
@@ -159,8 +158,7 @@ class Surroundings:
         return None
 
 
-def open_prompt(ui, spec, target, words, *, refuse=(), obstacles=(), radius=1.3, seconds=75., guard=None,
-                most_fights=FIGHTS):
+def open_prompt(ui, spec, target, words, *, refuse=(), obstacles=(), radius=1.3, seconds=75., guard=None):
     """
     Press the row of `words` at `target`, walking round it until the game offers the row.
 
@@ -173,33 +171,24 @@ def open_prompt(ui, spec, target, words, *, refuse=(), obstacles=(), radius=1.3,
         radius: Metres from the target to stand at
         seconds: Limit for the whole search
         guard: press_prompt()
-        most_fights: How often what attacks the character is fought back
 
     Returns:
         bool: If the row was pressed
     """
     limit = Timer(seconds).start()
     around = Surroundings(ui, spec.plane, target, obstacles)
-    fights = 0
 
     def read():
-        nonlocal fights
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or not fix.local or fix.plane != spec.plane
                 or math.dist(fix.position, target[:2]) > REACH):
             return None
         result = press_prompt(ui, words, refuse=refuse, guard=guard)
-        while result == 'attacked' and fights < most_fights and not limit.reached():
-            fights += 1
-            stood = ui.minimap.position
-            logger.info(f'Prompt: attacked beside {words[0]}, fighting back')
-            if ui.field_fight(timeout=60, provoke=False, shiny_action='abort') not in ('win', 'none'):
-                return False
-            if stood is not None:
-                ui._mg_move_to(spec.plane, (*stood, target[2]), threshold=.5, allow_fly=False, speed='walk',
-                               timeout=12.)
-            result = press_prompt(ui, words, refuse=refuse, guard=guard)
-        return None if result == 'attacked' else result
+        if result == 'attacked':
+            # A wild kibo, and nothing on it tells a 闪光 one from an ordinary one (game data, 12-22): never struck
+            logger.warning(f'Prompt: attacked beside {words[0]}, leaving')
+            return False
+        return result
 
     result = read()
     if result is not None:

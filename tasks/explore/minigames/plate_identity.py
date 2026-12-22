@@ -1,6 +1,8 @@
-"""Who a wild plate at a running or starting challenge belongs to. Nothing is struck that was not identified.
+"""What the name on a wild plate says. It never proves that a kibo is ordinary.
 
-The game names a special kibo by its own name (tasks/kibo/shiny.py), so the name on the plate decides:
+异色 and 星彩 carry a word in the name. A 闪光 kibo has no name of its own for 192 of the 196 species that can be one
+and most likely shows the plain one, the name of a 珍迹 kibo is unknown (game data, 12-22). So `ordinary` below is the
+name of a species, not a permission to strike.
 - special: a word of 异色 / 闪光 / 星彩 / 珍迹 (JP 異彩 / 星彩). One read is enough, the visit ends.
 - attacker: a species of the challenge's own enemy group, one wrong glyph allowed when no other species is as near.
 - ordinary: the exact name of another species, read twice alike on two frames.
@@ -14,9 +16,10 @@ from functools import lru_cache
 from alasio.logger import logger
 
 from module.base.lang import game_lang
+from module.base.words import variants
 from module.ocr.ocr import Ocr
 from tasks.kibo.plate import KiboPlate
-from tasks.kibo.shiny import PLATE_NAME_OFFSET, _clean, is_shiny_name
+from tasks.kibo.shiny import PLATE_NAME_OFFSET, SHINY_WORDS, _clean, is_shiny_name
 
 SPECIAL, ATTACKER, ORDINARY, UNKNOWN = 'special', 'attacker', 'ordinary', 'unknown'
 # A plate this near to where one was, this short after, is the same one
@@ -66,6 +69,15 @@ def enemy_names(enemies, lang=None):
                          if set(s.enemies) & set(enemies) and getattr(s, lang, '')}))
 
 
+def _nearly_special(clean):
+    """
+    A special word with one glyph read wrong, 异色 as 昇色, at the start of the name. 星棱塔 and five more
+    species begin like that too, so an exact species name is looked for first.
+    """
+    words = {_clean(w) for word in SHINY_WORDS for w in variants(word)}
+    return any(len(clean) > len(w) >= 2 and edits(clean[:len(w)], w) <= 1 for w in words)
+
+
 def name_kind(text, attackers, lang=None):
     """
     What one read says.
@@ -89,6 +101,8 @@ def name_kind(text, attackers, lang=None):
         return ATTACKER
     if clean in species:
         return ORDINARY
+    if _nearly_special(clean):
+        return UNKNOWN
     near = {n for n in species | attackers if len(n) == len(clean) and edits(n, clean) == 1}
     return ATTACKER if near and near <= attackers else UNKNOWN
 

@@ -22,6 +22,7 @@ BIRDS = {'cn': ('柔风鹰', '风剪鹰')}
     # 20354 and 20351 live: parts and garbled names
     ('小岩', UNKNOWN), ('小吉', UNKNOWN), ('小岩醉', UNKNOWN), ('桑风', UNKNOWN), ('乘风图', UNKNOWN),
     ('', UNKNOWN), ('14001', UNKNOWN), ('昇色柔风鹰', UNKNOWN),
+    ('昇色小岩蹄', UNKNOWN), ('星形柔风鹰', UNKNOWN), ('星棱塔', ORDINARY), ('森彩灵蝶', ORDINARY),
 ])
 def test_what_one_read_says(text, kind):
     assert identity.name_kind(text, BIRDS['cn'], 'cn') == kind
@@ -39,6 +40,18 @@ def test_what_one_read_says_in_japanese():
     assert identity.name_kind('星彩の' + birds[0], birds, 'jp') == SPECIAL
     # A CN name is no name of the JP client
     assert identity.name_kind('小岩蹄', birds, 'jp') == UNKNOWN
+
+
+def test_a_special_word_with_one_wrong_glyph_never_becomes_an_attacker():
+    # A name of the same length as the attacker's, one glyph off it, but starting like 异色
+    assert identity.name_kind('昇色鹰', ('异包鹰', '柔风鹰'), 'cn') == UNKNOWN
+    assert identity.name_kind('異影のホ', ('異彰のホ',), 'jp') == UNKNOWN
+
+
+def test_no_round_is_played_while_a_shiny_kibo_cannot_be_told(monkeypatch):
+    ui = Mock()
+    assert scarecrow.defend_scarecrow(ui, minigame_spec(20355)) == SKIP
+    assert not ui.mock_calls
 
 
 def _said(text):

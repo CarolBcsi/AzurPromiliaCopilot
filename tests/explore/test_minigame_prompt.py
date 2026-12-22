@@ -121,11 +121,11 @@ def test_what_ends_the_search_at_once(world, stop):
     assert not world.clicks and not world.moves
 
 
-def test_20268_an_attack_at_the_board_is_answered_then_the_row_is_read_again(world):
+def test_20268_what_attacks_at_the_board_is_left_not_fought(world):
     world.attackers = 1
-    world.offered = lambda p: world.fights > 0
-    assert prompt.open_prompt(world, SPEC, BASE, ('开启',))
-    assert world.fights == 1 and world.clicks
+    world.offered = lambda p: False
+    assert not prompt.open_prompt(world, SPEC, BASE, ('开启',))
+    assert not world.fights and not world.clicks and not world.moves
 
 
 def test_12039_goes_round_the_stones_in_front_of_guagua(world):

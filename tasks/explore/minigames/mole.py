@@ -1070,7 +1070,7 @@ def _read_and_play(ui, spec, sign, holes):
             quiet = time.monotonic()
     else:
         # 12:04 and 14:14: next to the board, no interaction row at all. 12-21 23:59:23 20268: 阅读 came once, then
-        # a wild Lv.51 kibo hit the character off the board. Fight back what attacks and go round the board.
+        # a wild Lv.51 kibo hit the character off the board. Go round it for the row; what attacks is left, not fought.
         from tasks.explore.minigames.prompt import open_prompt
 
         if not open_prompt(ui, spec, sign, ('阅读',)):
