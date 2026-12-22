@@ -182,6 +182,25 @@ def kibo(mode):
     return build
 
 
+def collect(work, monkeypatch, request):
+    from tasks.kibo.collector import KiboCollect
+    main = quiet(KiboCollect(Config('template', task='KiboCollect'), device=SimDevice()))
+    main.map_level_restore = main.collect_counts_read = lambda *args: None
+    main.collect_report = lambda species, goal: {}
+    stops = [SimpleNamespace(key=str(i), plane=100000, position=(0., 0.), wants={500001: 1.}, occupancy=0.3, metres=9.,
+                             detail='') for i in range(4)]
+    monkeypatch.setattr('tasks.kibo.collect.collect_stops', lambda *args, **kwargs: stops)
+    main.kibo_collect_wanted = lambda species, goal: ({500001}, set())
+    main.farm_goto_spot = lambda stop: True
+
+    def visit(*args, **kwargs):
+        work()
+        return 'none'
+
+    main.collect_visit = visit
+    return main
+
+
 def story(work, monkeypatch, request):
     from tasks.story.story import StoryQuest
     main = quiet(StoryQuest(Config('template', task='StoryQuest'), device=SimDevice()))
@@ -199,7 +218,8 @@ def story(work, monkeypatch, request):
 
 TASKS = [
     ('Chest', chest), ('Gather', gather), ('WorldExplore', explore), ('ParticleFarm', particle), ('Stroll', stroll),
-    ('KiboCatch', kibo('codex')), ('KiboCatch', kibo('farm')), ('KiboCatch', kibo('planner')), ('StoryQuest', story)]
+    ('KiboCatch', kibo('codex')), ('KiboCatch', kibo('farm')), ('KiboCatch', kibo('planner')),
+    ('KiboCollect', collect), ('StoryQuest', story)]
 
 
 def schedule(task, main, monkeypatch):
@@ -236,7 +256,7 @@ def test_every_open_ended_task_is_here():
 
 @pytest.mark.parametrize('task, build', TASKS, ids=['Chest', 'Gather', 'WorldExplore', 'ParticleFarm', 'Stroll',
                                                     'KiboCatch-codex', 'KiboCatch-farm', 'KiboCatch-planner',
-                                                    'StoryQuest'])
+                                                    'KiboCollect', 'StoryQuest'])
 class TestSeven:
     def test_stop(self, task, build, stopping, logs, monkeypatch, request):
         work = Work(stopping)

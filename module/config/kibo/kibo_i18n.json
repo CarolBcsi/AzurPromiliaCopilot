@@ -773,11 +773,11 @@
     "_info": {
       "zh-CN": {
         "name": "奇波收集",
-        "help": "把每种奇波都星结一遍（探索度的「星结奇波」），再补到每种最多五只（前五只有星识经验）。已经拥有的奇波也算没星结过，只看星结次数。先去没星结过的种类最多、路最近的点；同一个点位顺手把没满的也抓了。满了的奇波不扔卡，异色 / 星彩等特殊奇波只用星结卡收服、绝不攻击。这是一次性任务：抓完就不再出门，只定期看看有没有新奇波或新开放的地区，剩下哪些、为什么抓不到写在日志里。反复刷同一种请用「星结奇波」。不购买星结卡，不放生奇波"
+        "help": "把每种奇波都星结一遍（探索度的「星结奇波」），再补到每种最多五只（前五只有星识经验）。已经拥有的奇波也算没星结过，只看星结次数。先去没星结过的种类最多、路最近的点；同一个点位顺手把没满的也抓了。满了的奇波不扔卡，异色 / 星彩等特殊奇波只用星结卡收服、绝不攻击。珍迹奇波不在内，按「特殊奇波」的设置处理。这是一次性任务：抓完就不再出门，只定期看看有没有新奇波或新开放的地区，剩下哪些、为什么抓不到写在日志里。反复刷同一种请用「星结奇波」。不购买星结卡，不放生奇波"
       },
       "en-US": {
         "name": "Kibo Collection",
-        "help": "Star-links every species once (星结奇波 of the exploration panel), then up to five of each (the first five pay 星识经验). Owning a kibo does not count, only star-link catches do. Goes to the stops with the most species never caught for the least travel, and catches the unfinished ones standing there too. No card is thrown at a species that is done; special kibo (shiny, starcolor) are caught with cards only and never attacked. A job with an end: once done it stays home and only looks now and then for new species and newly opened regions; what is left and why is in the log. To farm one species over and over use Kibo Catching. Never buys cards or releases kibo"
+        "help": "Star-links every species once (星结奇波 of the exploration panel), then up to five of each (the first five pay 星识经验). Owning a kibo does not count, only star-link catches do. Goes to the stops with the most species never caught for the least travel, and catches the unfinished ones standing there too. No card is thrown at a species that is done; special kibo (shiny, starcolor) are caught with cards only and never attacked. 珍迹 kibo are left to the settings of Special Kibo. A job with an end: once done it stays home and only looks now and then for new species and newly opened regions; what is left and why is in the log. To farm one species over and over use Kibo Catching. Never buys cards or releases kibo"
       }
     },
     "Scope": {
@@ -867,11 +867,11 @@
     "TimeLimit": {
       "zh-CN": {
         "name": "每次运行时长（分钟）",
-        "help": "每次出门抓多久，到时就让其他任务用设备，3 小时后再来"
+        "help": "每次出门抓多久，到时就让其他任务用设备，轮到时接着抓。所有点位都看过一遍后，3 小时后再来（等奇波刷新）"
       },
       "en-US": {
         "name": "Minutes per Run",
-        "help": "How long one run lasts; then the device goes back to the other tasks and the next run comes 3 hours later"
+        "help": "How long one run lasts; then the other tasks have the device until it is its turn again. Once every stop was looked at it waits 3 hours for the kibo to come back"
       }
     }
   },

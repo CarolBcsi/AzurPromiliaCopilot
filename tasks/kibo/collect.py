@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
+from module.turns import time_up
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.kibo.farm import (
     BOSS_EXCLUSION_METRES, FIGHT_REBORN_SECONDS, FarmSpot, FarmState, PLATELESS_SPECIES, UNCATCHABLE_STORY_FIGHT_GROUPS,
@@ -27,6 +28,7 @@ from tasks.kibo.farm import (
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.progress import LIMIT
+from tasks.kibo.special import RARE_SPECIES
 from tasks.kibo.target import SPOT_LINK
 from tasks.map.keywords import Teleport
 from tasks.map.route.target import RouteTarget
@@ -96,7 +98,9 @@ def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None):
     Returns:
         list[CollectStop]: Where they stand, out of the fog, on a map with a usable landing
     """
+    # 珍迹 has rules of its own (SpecialKibo.Rare), its few spots are no stop for a plain throw
     species = {s for s in species if s in KiboSpecies.instances and KiboSpecies.instances[s].catchable}
+    species -= RARE_SPECIES
     teleports = list(Teleport.instances.values()) if teleports is None else list(teleports)
     landings = usable_landings(teleports, locked, planes)
     fog = fogged_regions(teleports, locked)
@@ -180,7 +184,8 @@ def collect_blockers(species, stops):
     Why a wanted species has no stop, for the report.
 
     Returns:
-        dict[int, str]: KiboSpecies id -> 'uncatchable' (not caught in the wild) | 'boss' (a world boss only) |
+        dict[int, str]: KiboSpecies id -> 'uncatchable' (not caught in the wild) | 'rare' (珍迹, see SpecialKibo.Rare) |
+            'boss' (a world boss only) |
             'locked' (its map or region is not open yet) | 'evolution' (nowhere in the world)
     """
     served = {s for stop in stops for s in stop.wants}
@@ -190,6 +195,8 @@ def collect_blockers(species, stops):
         kibo = KiboSpecies.instances.get(ident)
         if kibo is None or not kibo.catchable:
             out[ident] = 'uncatchable'
+        elif ident in RARE_SPECIES:
+            out[ident] = 'rare'
         elif any(is_boss_catchable(b) and b.pet == ident for b in WorldBoss.all()):
             out[ident] = 'boss'
         elif src is not None and any(p[0] in HUNT_PLANES for p in tuple(src.wild) + tuple(src.fights)):
@@ -203,7 +210,7 @@ class KiboCollectMixin:
     """
     The visit loop of the collection, on top of KiboFarmMixin (walk, look, approach, catch).
     """
-    # time.time() after which no new stop is started, None for no limit
+    # Timer or time.time() after which no new stop is started, None for no limit
     kibo_collect_deadline = None
 
     def kibo_collect_state(self):
@@ -312,7 +319,7 @@ class KiboCollectMixin:
         unreached = 0
         while first or more:
             now = time.time()
-            if self.kibo_collect_deadline is not None and now >= self.kibo_collect_deadline:
+            if time_up(self.kibo_collect_deadline):
                 logger.info('Kibo collect: time is up')
                 break
             plane, here = self.minimap.plane, self.minimap.position

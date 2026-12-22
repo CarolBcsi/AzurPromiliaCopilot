@@ -48,6 +48,14 @@ class TestValue:
         assert collect_travel(s, 100000, (0., 0.)) == pytest.approx(35.)
 
 
+def test_rare_kibo_is_no_stop():
+    # 珍迹 is up to SpecialKibo.Rare, a plain throw at its spot is not
+    from tasks.kibo.collect import collect_blockers, collect_stops
+    from tasks.kibo.special import RARE_SPECIES
+    assert collect_stops(RARE_SPECIES) == []
+    assert collect_blockers(RARE_SPECIES, []) == {s: 'rare' for s in RARE_SPECIES}
+
+
 class _Run(KiboCatch):
     """Walks and catches from a table: stop key -> kibo standing there"""
     def __init__(self, tmp_path, there):

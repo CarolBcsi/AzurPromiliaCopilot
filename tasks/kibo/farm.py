@@ -29,83 +29,20 @@ from tasks.map.keywords import MapRegion, Teleport
 from tasks.map.route.target import RouteTarget, select_targets
 from tasks.world.keywords import WorldBoss
 
-# Multi-stage evolution families (`pet_group` from client table `pet.json`, 69 lines).
-# Kept here so `tasks/kibo/keywords/*` does not need regeneration.
-EVOLUTION_FAMILIES = (
-    (500258, 500259, 500260),
-    (500244, 500245, 500246),
-    (500261, 500262, 500263),
-    (500023, 500024),
-    (500817, 500818),
-    (500896, 500897),
-    (500005, 500006, 500007),
-    (500126, 500127, 500128),
-    (500147, 500148, 500149),
-    (500114, 500115, 500116),
-    (500002, 500003, 500004),
-    (500173, 500174, 500175),
-    (500123, 500124, 500125),
-    (500046, 500047, 500048),
-    (500164, 500165, 500166),
-    (500156, 500157, 500158),
-    (500064, 500353, 500065),
-    (500092, 500001),
-    (500133, 500134),
-    (500207, 500208, 500209),
-    (500365, 500366, 500367),
-    (500129, 500130, 500131),
-    (500095, 500096),
-    (500368, 500369, 500370),
-    (500467, 500468),
-    (500819, 500820),
-    (500357, 500358),
-    (500037, 500038, 500039),
-    (500020, 500021, 500022),
-    (500469, 500470),
-    (500605, 500606),
-    (500815, 500816),
-    (500247, 500248, 500249),
-    (500135, 500137),
-    (500083, 500084, 500085),
-    (500051, 500052, 500053),
-    (500138, 500139, 500140),
-    (500713, 500714, 500715),
-    (500066, 500067, 500068),
-    (500117, 500118),
-    (500354, 500355),
-    (500179, 500180, 500181),
-    (500557, 500558),
-    (500214, 500215, 500216),
-    (500599, 500600, 500601),
-    (500211, 500212),
-    (500097, 500098),
-    (500932, 500933),
-    (500186, 500187),
-    (500419, 500420, 500421),
-    (500254, 500255, 500256),
-    (500057, 500025, 500231),
-    (500812, 500813, 500814),
-    (500516, 500517, 500518),
-    (500293, 500294, 500295),
-    (500319, 500320, 500321),
-    (500040, 500041, 500042),
-    (500576, 500082),
-    (500167, 500168),
-    (500043, 500044, 500045, 500185),
-    (500573, 500574, 500575, 500360),
-    (500069, 500070),
-    (500079, 500080, 500081),
-    (500609, 500610, 500611),
-    (500054, 500055, 500056),
-    (500304, 500305, 500306),
-    (500110, 500111, 500026),
-    (500764, 500765, 500766),
-    (500297, 500298),
-)
-_FAMILY_BY_SPECIES = {sid: group for group in EVOLUTION_FAMILIES for sid in group}
 # Families farmed on one route (FarmRotation): the 雾叶密林 butterflies (森彩灵蝶) and the bat cave next to them
 # (怯影之翼), the community's 蝴蝶蝙蝠 route; any member of a family brings in the others
 FARM_ROTATION = ((500185, 500360),)
+
+
+def family_ids(species):
+    """
+    Returns:
+        tuple[int, ...]: KiboSpecies ids of an evolution family (`pet_group`), the species alone if it has none
+    """
+    group = KiboSpecies.instances[species].pet_group if species in KiboSpecies.instances else 0
+    if not group:
+        return (species,)
+    return tuple(s.id for s in KiboSpecies.instances.values() if s.pet_group == group)
 
 
 def farm_rotation(spec):
@@ -116,11 +53,11 @@ def farm_rotation(spec):
     sp = resolve_species(spec)
     if sp is None:
         return [spec]
-    family = set(_FAMILY_BY_SPECIES.get(sp.id, (sp.id,)))
+    family = set(family_ids(sp.id))
     out = [spec]
     for route in FARM_ROTATION:
-        if any(set(_FAMILY_BY_SPECIES.get(r, (r,))) & family for r in route):
-            out += [r for r in route if not set(_FAMILY_BY_SPECIES.get(r, (r,))) & family]
+        if any(set(family_ids(r)) & family for r in route):
+            out += [r for r in route if not set(family_ids(r)) & family]
     return out
 
 # Seconds of fixed fight camp respawn (`spawnerReborn='6|600'`) and wild spot retry pause
@@ -334,7 +271,7 @@ def species_family(spec, include_family=True):
         return ()
     if not include_family:
         return (sp,) if sp.catchable else ()
-    group = _FAMILY_BY_SPECIES.get(sp.id, (sp.id,))
+    group = family_ids(sp.id)
     out = []
     for sid in group:
         member = KiboSpecies.instances.get(sid)
@@ -744,7 +681,7 @@ def load_planner_catch_queue(config):
             first_route = entry['routes'][0]
             if isinstance(first_route, dict) and first_route.get('kind') == 'boss':
                 boss_id = int(first_route.get('boss_id') or 0)
-        if not species and not boss_id:
+        if (not species and not boss_id) or entry.get('route_source') == 'egg_only':
             continue
         raw_method = str(entry.get('method') or entry.get('route_source') or entry.get('kind') or 'auto')
         if raw_method in ('boss', 'boss_only'):
@@ -762,8 +699,32 @@ def load_planner_catch_queue(config):
             'count': count,
             'family': family,
             'boss_id': boss_id,
+            'goal_id': entry.get('goal_id'),
         })
     return out
+
+
+def planner_queue_caught(config, goal_id, caught):
+    """
+    Take what was caught off the `catch_queue`, a second run before the next plan would catch it all again.
+
+    Args:
+        config (Config):
+        goal_id: Of the entry, None for a queue without ids, which is left as it is
+        caught (int):
+    """
+    if caught <= 0 or goal_id is None or getattr(config, 'is_template_config', False):
+        return
+    file = ConfigFile(getattr(config, 'config_name', config), 'kibo_planner')
+    data = file.load() if file.exists() else {}
+    queue = data.get('catch_queue')
+    if not isinstance(queue, list):
+        return
+    for entry in queue:
+        if isinstance(entry, dict) and entry.get('goal_id') == goal_id and entry.get('count'):
+            entry['count'] = max(int(entry['count']) - caught, 0)
+    data['catch_queue'] = [e for e in queue if not isinstance(e, dict) or e.get('count') != 0]
+    file.save(data)
 
 
 @dataclass
@@ -1808,65 +1769,3 @@ class KiboFarmMixin:
             self.ui_goto_main()
             self.follower_set(True)
         return stats.caught
-
-    def kibo_hunt_regional_explore(self, planes=(100000, 101000), limit=None) -> int:
-        """
-        Sweep all missing regional `星结奇波` species counted by the official `探索度` panel
-        (`explore.json` `exploreType` 5 & 9), covering `boss`, `fight` (`enemy_fixed` camps),
-        and `wild` habitats in clustered `(plane, teleport, distance)` order.
-        """
-        from tasks.codex.record import CodexRecord
-        from tasks.map.route.extra import regional_explore_kibos
-        from tasks.map.world.teleports import TeleportRecord
-
-        codex = CodexRecord.for_config(self.config)
-        locked = set(getattr(self, 'teleport_locked', ()))
-        if not getattr(self.config, 'is_template_config', False):
-            locked |= {t.id for t in TeleportRecord.for_config(self.config.config_name).teleports()}
-
-        candidates = []
-        seen = set()
-        for pid in planes:
-            for sid in regional_explore_kibos(plane=pid):
-                if sid in seen or codex.has(sid):
-                    continue
-                seen.add(sid)
-                spots_list = resolve_farm_spots(sid, include_family=False, method='auto', locked=locked)
-                if not spots_list:
-                    continue
-                best = spots_list[0]
-                tp_id = best.teleport.id if best.teleport is not None else 0
-                kind_ord = 0 if best.kind == 'boss' else (1 if best.kind == 'fight' else 2)
-                candidates.append((best.plane, kind_ord, tp_id, best.metres, sid))
-
-        candidates.sort()
-        logger.info(f'Regional explore kibo hunt: {len(candidates)} missing reachable species across {planes}')
-        total_caught = 0
-        for _plane, _kord, _tpid, _dist, sid in candidates:
-            if limit is not None and limit.reached():
-                break
-            if codex.has(sid):
-                continue
-            got = self.kibo_farm(
-                sid,
-                count=1,
-                method='auto',
-                family=False,
-                card=self.config.KiboCatch.Card,
-                card_reserve=self.config.KiboCatch.CardReserve,
-                boss_card='boss',
-                boss_reserve=self.config.KiboCatch.BossCardReserve,
-                shiny_action=self.config.KiboCatch.ShinyBossAction,
-                max_wait=0.0,
-            )
-            if got > 0:
-                total_caught += got
-                actual = getattr(self, 'caught_kibo', None)
-                if actual is not None:
-                    codex.add(actual)
-                else:
-                    codex.add(sid)
-                codex.save()
-            if self.kibo_no_card or self.kibo_card_unreadable or self.kibo_box_full:
-                break
-        return total_caught

@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+from alasio.base.timer import getnow
+
 from tasks.kibo import collector
 from tasks.kibo.collector import CITY, KiboCollect, VALLEY, collect_planes, collect_species
 from tasks.map.route.extra import regional_explore_kibos
@@ -73,6 +75,14 @@ class TestSchedule:
         (species, kwargs), = task.runs
         assert species == {3, 4} and kwargs['goal'] == 5 and kwargs['reserve'] == 20
         assert task.delays == [{'minute': collector.NEXT_RUN, 'server_update': True}] and task.calls == []
+
+    def test_time_up(self, monkeypatch):
+        # Stops are left: due again, the others have their turn first
+        task = _Task(wanted=({3}, set()))
+        task.kibo_collect = lambda species, **kwargs: setattr(task.kibo_collect_deadline, 'limit', 0)
+        task.run()
+        (delay,), = [d.items() for d in task.delays]
+        assert delay[0] == 'target' and (delay[1] - getnow()).total_seconds() <= 0
 
     def test_no_card(self):
         task = _Task()

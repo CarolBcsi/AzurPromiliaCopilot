@@ -21,7 +21,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from module.base.server_day import server_date
-from module.turns import TurnLimit, turn_stopped
+from module.turns import TurnLimit, time_up
 from tasks.codex.record import CodexRecord
 from tasks.combat.boss_catch import BossCatchMixin
 from tasks.combat.enemy import enemy_bars
@@ -30,7 +30,8 @@ from tasks.daily.calls import quests_call
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.catch import CROSSHAIR, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
-from tasks.kibo.farm import KiboFarmMixin, PLATELESS_SPECIES, farm_rotation, load_planner_catch_queue
+from tasks.kibo.farm import (
+    KiboFarmMixin, PLATELESS_SPECIES, farm_rotation, load_planner_catch_queue, planner_queue_caught)
 from tasks.kibo.plate import has_label, kibo_plates, kibo_plates_fast
 from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
@@ -756,15 +757,17 @@ class KiboCatch(
                 self.kibo_boss_no_card = False
                 self.kibo_box_full = False
                 self.kibo_follower_was_out = None
+                self.farm_cards_only = True
+                # One limit for the whole queue
+                self.kibo_farm_deadline = TurnLimit(self.config, self.config.KiboCatch.TimeLimit * 60).start()
                 self.ui_goto_main()
-                total_need = 0
+                total_need = sum(entry['count'] for entry in queue)
                 total_caught = 0
                 for entry in queue:
                     if self.kibo_no_card or self.kibo_card_unreadable or self.kibo_box_full \
-                            or turn_stopped(self.config):
+                            or time_up(self.kibo_farm_deadline):
                         break
-                    total_need += entry['count']
-                    total_caught += self.kibo_farm(
+                    caught = self.kibo_farm(
                         entry['species'],
                         count=entry['count'],
                         method=entry['method'],
@@ -776,6 +779,9 @@ class KiboCatch(
                         shiny_action=self.config.KiboCatch.ShinyBossAction,
                         boss_id=entry['boss_id'],
                     )
+                    total_caught += caught
+                    planner_queue_caught(self.config, entry.get('goal_id'), caught)
+                self.kibo_farm_deadline = None
                 self._kibo_post_run(total_caught, total_need)
                 return
             logger.info('No catch_queue in kibo_planner state, falling back to codex mode')

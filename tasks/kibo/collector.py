@@ -6,12 +6,11 @@ regions, which needs no device. Repeated farming is KiboCatch (tasks/kibo/kibo.p
 What a species has is known from KiboCatchRecord: read once from its codex page, kept by every catch afterwards. A
 species the codex does not show was never star-linked.
 """
-import time
-
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from module.turns import TurnLimit, time_up, turn_delay
 from tasks.codex.detail import KiboCodexDetailUI
 from tasks.codex.record import CodexRecord
 from tasks.home.cards import needs_card_crafting
@@ -23,12 +22,13 @@ from tasks.kibo.stock import CardStockRecord
 from tasks.map.route.extra import regional_explore_kibos
 
 VALLEY, CITY = 100000, 101000
-# Minutes until the next run when time was up, and when every stop was looked at
+# Minutes until the next run when every stop was looked at, the kibo need that long to come back
 NEXT_RUN = 180
 # Why a species is not to be had now, for the log
 BLOCKERS = {
     'boss': '只有世界首领 / world boss only',
     'evolution': '野外没有，只能进化或孵化 / not in the wild, evolve or hatch',
+    'rare': '珍迹奇波，按「特殊奇波」的设置处理 / 珍迹 kibo, see the settings of Special Kibo',
     'locked': '地区未解锁 / region not open yet',
     'uncatchable': '不能星结 / can not be star-linked',
 }
@@ -131,7 +131,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
         self.ui_goto_main()
         self.kibo_caught = 0
         self.kibo_follower_was_out = None
-        self.kibo_collect_deadline = time.time() + config.TimeLimit * 60
+        self.kibo_collect_deadline = TurnLimit(self.config, config.TimeLimit * 60).start()
         self.kibo_collect(
             (first | more) - set(blocked), goal=config.Goal, card=config.Card, reserve=config.CardReserve,
             planes=collect_planes(config.MapOrder, self.kibo_catch_record().count))
@@ -153,5 +153,8 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
             self.config.task_call('KiboBox')
         if self.kibo_no_card or self.kibo_box_full:
             self.config.task_delay(server_update=True)
+        elif time_up(self.kibo_collect_deadline):
+            # Stops are left: the next slice in its turn
+            turn_delay(self.config, more=True)
         else:
             self.config.task_delay(minute=NEXT_RUN, server_update=True)
