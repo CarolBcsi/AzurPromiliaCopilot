@@ -160,7 +160,8 @@ def judge(record: KiboRecord, context: Optional[ValueContext] = None) -> KiboVal
         context: what else the account has; without it only what the kibo itself shows is judged
 
     Returns:
-        KiboValue: 'ordinary' only if the species, all six grades and every factor were read
+        KiboValue: 'ordinary' only if the species, all six grades and every factor were read, and the reader missed
+            nothing (record.unread)
     """
     genes = parse_kibo_genes(record.genes)
     special = _special(record, genes)
@@ -171,15 +172,19 @@ def judge(record: KiboRecord, context: Optional[ValueContext] = None) -> KiboVal
     missing = []
     if species is None:
         missing.append(f'名字未识别 {record.species_name!r}')
+    if 'panel' in record.unread:
+        missing.append('面板未显示')
     if sum(1 for key in STAT_ATTR if STAT_GRADE_RANK.get(_grade(record, key), 0)) < STATS:
         missing.append('六维评级未读全')
-    if not genes or any(not g.matched for g in genes):
+    if not genes or any(not g.matched for g in genes) or 'factors' in record.unread:
         missing.append('因子未读全')
     if species is not None:
         combat = _combat(record, species, genes)
         if combat:
             # Good enough by what was read, whatever is missing
             return KiboValue(COMBAT, tuple(combat))
+    if record.unread and not missing:
+        missing.append('面板未读全')
     if missing:
         return KiboValue(UNKNOWN, tuple(_good_factors(species, genes) + missing))
     if context is not None:
