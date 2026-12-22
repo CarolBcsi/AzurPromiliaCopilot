@@ -33,6 +33,7 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Alas -----
     Game: "alas.Game"
     CloudGame: "alas.CloudGame"
+    ErrorHandling: "alas.ErrorHandling"
     TaskTurns: "alas.TaskTurns"
 
     # ----- Notify -----
@@ -133,6 +134,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeTotem: "home.HomeTotem"
     HomeForge: "home.HomeForge"
     HomeOrder: "home.HomeOrder"
+    HomeLoop: "home.HomeLoop"
 
     # ----- HomeCook -----
     # Scheduler: "alasio.SchedulerEnableU04"
@@ -271,6 +273,7 @@ class ConfigGenerated(AlasioConfigBase):
     ShopDusk: "shop.ShopDusk"
     ShopStarTrack: "shop.ShopStarTrack"
     ShopShiny: "shop.ShopShiny"
+    ShopEvent: "shop.ShopEvent"
     ShopTickets: "shop.ShopTickets"
     ShopShinySpent: "shop.ShopShinySpent"
 

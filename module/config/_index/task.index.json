@@ -24,6 +24,7 @@
     "group": {
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
       "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"},
+      "ErrorHandling": {"file": "alas/alas_model.py", "cls": "ErrorHandling", "task": "Alas"},
       "TaskTurns": {"file": "alas/alas_model.py", "cls": "TaskTurns", "task": "Alas"}
     },
     "config": {"task": ["Alas"], "group": []}
@@ -325,7 +326,8 @@
       "HomeTech": {"file": "home/home_model.py", "cls": "HomeTech", "task": "Home"},
       "HomeTotem": {"file": "home/home_model.py", "cls": "HomeTotem", "task": "Home"},
       "HomeForge": {"file": "home/home_model.py", "cls": "HomeForge", "task": "Home"},
-      "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"}
+      "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"},
+      "HomeLoop": {"file": "home/home_model.py", "cls": "HomeLoop", "task": "Home"}
     },
     "config": {"task": ["Home"], "group": []}
   },
@@ -431,6 +433,7 @@
       "ShopDusk": {"file": "shop/shop_model.py", "cls": "ShopDusk", "task": "Shop"},
       "ShopStarTrack": {"file": "shop/shop_model.py", "cls": "ShopStarTrack", "task": "Shop"},
       "ShopShiny": {"file": "shop/shop_model.py", "cls": "ShopShiny", "task": "Shop"},
+      "ShopEvent": {"file": "shop/shop_model.py", "cls": "ShopEvent", "task": "Shop"},
       "ShopTickets": {"file": "shop/shop_model.py", "cls": "ShopTickets", "task": "Shop"},
       "ShopShinySpent": {"file": "shop/shop_model.py", "cls": "ShopShinySpent", "task": "Shop"}
     },
@@ -503,6 +506,7 @@
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
       "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"},
+      "ErrorHandling": {"file": "alas/alas_model.py", "cls": "ErrorHandling", "task": "Alas"},
       "TaskTurns": {"file": "alas/alas_model.py", "cls": "TaskTurns", "task": "Alas"},
       "SpecialKibo": {"file": "kibo/kibo_model.py", "cls": "SpecialKibo", "task": "SpecialKibo"},
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},

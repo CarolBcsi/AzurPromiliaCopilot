@@ -1,4 +1,6 @@
+import os
 import time
+from datetime import datetime, timedelta
 
 from alasio.backend.worker.bridge import BackendBridge
 from alasio.base.scheduler import scheduler as upstream
@@ -7,21 +9,27 @@ from alasio.base.scheduler.scheduler import SchedulerError, SchedulerStop
 from alasio.base.scheduler.task_record import TaskRecord, TaskRecordError
 from alasio.base.state import TaskState
 from alasio.base.timer import getnow
+from alasio.ext import env
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from module import notify
 from module.base.server_day import server_day
+from module.base.frames import save_frame
 from module.config._index.task_entry import TaskEntryGenerated
 from module.config.config_file import ConfigFile
 from module.config.texts import task_name
+from module.error_zip import ErrorZip, error_header
 from module.exception import (
     BrowserInUseError, EmulatorNotRunningError, FieldCombatBlockedError, GameBugError, GameNotRunningError,
-    GamePageUnknownError, GameStuckError, GameTooManyClickError, RequestHumanTakeover, ScriptError, TaskStop)
+    GamePageUnknownError, GameStuckError, GameTooManyClickError, NeedPlayerError, OtherDeviceError,
+    RequestHumanTakeover, ScriptError, TaskStop)
 from module.explain import LANGS, explain
 from module.history import DayHistory
-from module.pause import RESET, RESTART_TASKS, STOP_FAILURES, WAIT_MINUTES, FailureStreak, PauseRecord, apc_version
-from module.turns import OPEN_ENDED, SHORT_SLICE_DELAY, SHORT_SLICE_SECONDS, Turn, TurnRecord
+from module.pause import (
+    OUTAGE_GAP_MINUTES, RESET, RESTART_TASKS, SPENDING_TASKS, STOP_FAILURES, WAIT_MINUTES, FailureStreak, PauseRecord,
+    apc_version)
+from module.turns import OPEN_ENDED, SHORT_SLICE_DELAY, SHORT_SLICE_SECONDS, Turn, TurnRecord, turn_keep_due
 
 # Areas blacked out on the screenshots of error logs, (x1, y1, x2, y2) at 1280x720.
 # Users attach log/error/<time>_<config>.zip to bug reports, the screenshots must not tell who the player is.
@@ -58,6 +66,10 @@ def privacy_mask(image):
     for x1, y1, x2, y2 in PRIVACY_AREAS:
         image[y1:y2, x1:x2] = 0
     return image
+
+
+# Stops only the player ends, keys of module.explain.EXPLAIN, see Scheduler._mark_stop()
+STOP_MARKS = ('client_check', 'account_banned', 'other_device_stop')
 
 
 class _RestartCalled(Exception):
@@ -230,13 +242,18 @@ class Scheduler(TaskEntryGenerated):
             self._pause_ended_by_player(task)
         self._task_error = None
         start = time.perf_counter()
-        self.config.turn = Turn(task) if task in OPEN_ENDED else None
+        turn = self.config.turn = Turn(task) if task in OPEN_ENDED else None
         try:
             success = self._run_task_once(task)
         finally:
             self.config.turn = None
+        if turn is not None and turn.stopped and success:
+            turn_keep_due(self.config, task)
         if counted and task in OPEN_ENDED:
             self._turn_result(task, success, seconds=time.perf_counter() - start)
+        if waiting and isinstance(self._task_error, OtherDeviceError):
+            self._other_device(task, self._task_error, seconds=time.perf_counter() - start)
+            raise _RestartCalled('RestartGame')
         if waiting:
             self._idle_failures = 0 if success else getattr(self, '_idle_failures', 0) + 1
             if self._idle_failures > IDLE_RETRY:
@@ -256,7 +273,7 @@ class Scheduler(TaskEntryGenerated):
         The time an open-ended task had, for the turns between them
         """
         TurnRecord(self.config).add(task, seconds)
-        if success and seconds < SHORT_SLICE_SECONDS:
+        if success and seconds < SHORT_SLICE_SECONDS and not BackendBridge().scheduler_stopping.is_set():
             next_run = self.config.cross_get(task, 'Scheduler', 'NextRun')
             if next_run is not None and next_run <= getnow():
                 logger.info(f'{task} wants to go on after {seconds:.0f} s, give others a chance first')
@@ -281,6 +298,7 @@ class Scheduler(TaskEntryGenerated):
         self._task_stopped = False
         try:
             func()
+            self._stop_on_client_check(failed=False)
             return True
         except TaskStop:
             self._task_stopped = True
@@ -288,18 +306,25 @@ class Scheduler(TaskEntryGenerated):
         except GameNotRunningError as e:
             self._task_error = e
             logger.warning(e)
+            self._stop_on_client_check()
             self.config.task_call('RestartGame')
             return False
         except EmulatorNotRunningError as e:
             self._task_error = e
             logger.warning(e)
+            self._stop_on_client_check()
             self.config.task_call('RestartDevice')
             return False
         except (GameStuckError, GameTooManyClickError, GameBugError) as e:
             self._task_error = e
             logger.error(e)
+            self._stop_on_client_check()
             self._save_error_log()
-            if not isinstance(e, (GameBugError, FieldCombatBlockedError)) and self._rescue_game():
+            if not isinstance(self._task_error, (GameBugError, FieldCombatBlockedError, OtherDeviceError)) \
+                    and self._rescue_game():
+                return False
+            if isinstance(self._task_error, OtherDeviceError):
+                self.config.task_call('RestartGame')
                 return False
             logger.warning('Game stuck, game will be restarted in 10 seconds')
             self.config.task_call('RestartGame')
@@ -307,11 +332,13 @@ class Scheduler(TaskEntryGenerated):
             return False
         except RequestHumanTakeover as e:
             logger.critical(e)
+            self._save_client_check(e)
             raise SchedulerError from e
         except (SchedulerStop, SchedulerError):
             raise
         except Exception as e:
             self._task_error = e
+            self._stop_on_client_check()
             if isinstance(e, GamePageUnknownError):
                 logger.error(e)
             else:
@@ -320,11 +347,106 @@ class Scheduler(TaskEntryGenerated):
                 logger.critical('This is likely to be a mistake of developers, but sometimes just random issues')
             else:
                 self._save_error_log()
-            if not self._pause_failed_tasks():
+            if not self._pause_failed_tasks() and not isinstance(self._task_error, OtherDeviceError):
                 raise SchedulerError from e
             # The game may be anywhere: the next task starts from a fresh one
             self.config.task_call('RestartGame')
             return False
+
+    def _stop_on_client_check(self, failed=True):
+        """
+        After a task, and before the game is restarted after an error: if the game reported the client
+        (客户端行为检测异常) in a dialog that was clicked away or on the last screenshot, there is no restart and no
+        retry, the player has to look. If it said that the account logged in on another device, that is the error of
+        the task.
+
+        Args:
+            failed (bool): If the task ended with an error, the last screenshot is read in any case
+
+        Raises:
+            SchedulerError: If it did
+            OtherDeviceError: If the account logged in elsewhere and the task has no error
+        """
+        if 'device' not in self.__dict__:
+            return
+        from tasks.base.rescue import find_client_check
+        try:
+            dialogs = self.device.dialog_deque
+            images = [*dialogs, *(data['image'] for data in self.device.screenshot_deque)]
+            dialogs.clear()
+            found = find_client_check(images, last_image=images[-1] if failed and images else None)
+        except Exception as e:
+            logger.warning(f'Last screenshots not checked: {type(e).__name__}: {e}')
+            return
+        if found is not None:
+            error, image = found
+            if isinstance(error, OtherDeviceError):
+                logger.warning(f'The game said: {error}')
+                self._task_error = error
+                if not failed:
+                    raise error
+                return
+            logger.critical(error)
+            self._save_client_check(error, image)
+            raise SchedulerError from error
+
+    def _save_client_check(self, error, image=None):
+        """
+        Keep the masked screenshot of what the game reported, and the marker of the stop
+
+        Args:
+            error (RequestHumanTakeover):
+            image (np.ndarray): Default the last one of the device
+        """
+        self._mark_stop(error)
+        # The dialog of a ban shows the UID, there is no picture of it
+        if getattr(error, 'key', '') != 'client_check':
+            return
+        if image is None and 'device' in self.__dict__:
+            image = getattr(self.device, 'image', None)
+        if image is not None:
+            save_frame(privacy_mask(image), 'client_check', 'reported', keep=30)
+
+    def _mark_stop(self, error):
+        """
+        Some stops only the player ends. The marker config/<config name>.stopped.json keeps `gui.py --run` of a
+        restarted computer or container from starting this config again, see module/gui/autorun.py
+
+        Args:
+            error (RequestHumanTakeover):
+        """
+        if getattr(error, 'key', '') not in STOP_MARKS:
+            return
+        try:
+            reason = explain(error)
+            data = {lang: f'{reason.title(lang)} | {reason.step(lang)}' for lang in LANGS}
+            ConfigFile(self.config_name, 'stopped').save({'key': error.key, 'time': getnow().isoformat(), **data})
+        except Exception as e:
+            logger.exception(e)
+
+    def _started_by_player(self):
+        """
+        A start ends what only the player ends: the marker of a stop, and the wait for the player on another device
+        """
+        if getattr(self, '_start_checked', False):
+            return
+        self._start_checked = True
+        file = ConfigFile(self.config_name, 'stopped')
+        key = ''
+        if file.exists():
+            key = file.load().get('key', '')
+            logger.info(f'APC had stopped ({key}), started again by the player')
+            try:
+                os.remove(file.file)
+            except OSError as e:
+                logger.warning(f'{file} can not be removed: {e}')
+        entry = self.pause_record.get('RestartGame')
+        waiting = entry is not None and entry.reason == 'other_device' and entry.is_active()
+        if waiting or key == 'other_device_stop':
+            self.pause_record.end_wait('RestartGame', 'other_device')
+            self.config.cross_set('RestartGame', 'Scheduler', 'NextRun', getnow())
+            # The game runs, but it only shows the dialog: this restart is not left out
+            self.skip_first_tasks.discard('RestartGame')
 
     def _rescue_game(self):
         """
@@ -342,6 +464,15 @@ class Scheduler(TaskEntryGenerated):
             return UI(self.config, self.device).ui_rescue_main()
         except SchedulerStop:
             raise
+        except RequestHumanTakeover as e:
+            logger.critical(e)
+            self._save_client_check(e)
+            raise SchedulerError from e
+        except GameNotRunningError as e:
+            # The dialog says why the task was stuck: the connection is gone, the servers are down
+            logger.warning(f'Stuck because of: {e}')
+            self._task_error = e
+            return False
         except Exception as e:
             # Whatever goes wrong here, the restart comes next
             logger.warning(f'Rescue failed: {type(e).__name__}: {e}')
@@ -360,11 +491,26 @@ class Scheduler(TaskEntryGenerated):
             box = row['level'].get('box')
             if box and len(box) == 2 and box[0] >= box[1]:
                 self.history.tell('kibo_box_full', lambda: self._send_explained('need_you', explain('kibo_box_full')))
+            if task == 'Shop' and (goods := self._event_shop_plan()):
+                self.history.tell('event_shop_plan', lambda: self._send_explained(
+                    'need_you', explain('event_shop_plan'), extra=('、'.join(goods),)))
             if task == 'Home' and (names := self._unstaffed()):
                 self.history.tell('mine_unstaffed', lambda: self._send_explained(
                     'need_you', explain('mine_unstaffed'), extra=('、'.join(names),)))
         except Exception as e:
             logger.exception(e)
+
+    def _event_shop_plan(self):
+        """
+        Returns:
+            list[str]: What the event shop will buy, on the day of its first visit only (tasks/event/shop.py)
+        """
+        from tasks.event.record import event_records
+        from tasks.shop.keywords import ShopGoods
+        for record in event_records(self.config).values():
+            if record.get('shop_seen') == server_day():
+                return [f'{ShopGoods.find(ident).cn} x{count}' for ident, count in record.get('shop_plan') or []]
+        return []
 
     def _unstaffed(self):
         """
@@ -463,17 +609,34 @@ class Scheduler(TaskEntryGenerated):
         if success:
             self._task_success(task)
             return
+        if isinstance(self._task_error, OtherDeviceError):
+            TaskRecord().clear_failure(task)
+            if task in SPENDING_TASKS and seconds >= 10 and self._pause_failed_tasks():
+                # Cut off while it bought: it rests like after any other cut
+                self._pause_task(task, self._task_error)
+            self._other_device(task, self._task_error, seconds)
+            return
         if not self._pause_failed_tasks():
             return
         # The failures are counted here, upstream must not reach its limit
         TaskRecord().clear_failure(task)
         error = self._task_error
         if task in RESTART_TASKS:
-            self._restart_failed(task, error)
+            self._restart_failed(task, error, seconds)
             return
         if isinstance(error, (GameNotRunningError, EmulatorNotRunningError)) and seconds < 10 and not restarted:
             # The game was not running when the task started, that is no failure of the task
             return
+        self._pause_task(task, error)
+        if self.failure_streak.add(task):
+            logger.critical(f'Nothing works any more, failed in a row: {self.failure_streak.tasks}')
+            logger.critical('Request human takeover')
+            raise SchedulerError
+
+    def _pause_task(self, task, error):
+        """
+        Count the failure, the task rests if it is time for that
+        """
         reset = self.config.servertime.get_next_update(RESET)
         entry = self.pause_record.fail(task, error, reset=reset)
         if entry.until is not None:
@@ -481,21 +644,21 @@ class Scheduler(TaskEntryGenerated):
                            f'paused until {entry.until.astimezone()}, the other tasks go on')
             self.config.task_delay(target=entry.until, task=task)
             self._notify(self.notify_pause, entry)
-        if self.failure_streak.add(task):
-            logger.critical(f'Nothing works any more, failed in a row: {self.failure_streak.tasks}')
-            logger.critical('Request human takeover')
-            raise SchedulerError
 
     def _task_success(self, task):
         if task not in RESTART_TASKS:
             self.failure_streak.clear()
+            restart = self.pause_record.get('RestartGame')
+            if restart is not None and restart.reason == 'other_device' and task not in self.NO_DEVICE_TASKS:
+                # The player had brought the game back before the start: the next login elsewhere is a new one
+                self.pause_record.clear('RestartGame')
         entry = self.pause_record.clear(task)
-        if entry is None or not entry.pauses and not getattr(self, '_restart_notified', ''):
+        if entry is None or not entry.pauses and not getattr(self, '_restart_notified', None):
             return
         if task in RESTART_TASKS:
-            self._restart_notified = ''
+            self._restart_notified = set()
             logger.info(f'The game is back, it was away since {entry.since.astimezone()}')
-            if entry.reason == 'maintenance':
+            if 'maintenance' in entry.tries:
                 # The compensation comes by mail, and new stocks with the new version
                 self.config.task_call('Freebies', force_call=False)
                 self.config.task_call('DataUpdate', force_call=False)
@@ -503,12 +666,13 @@ class Scheduler(TaskEntryGenerated):
             logger.info(f'Task `{task}` works again after {entry.failures} failures')
         self._notify(self.notify_resume, entry)
 
-    def _restart_failed(self, task, error):
+    def _restart_failed(self, task, error, seconds):
         """
         Maintenance, no network, a client that hangs: nothing can run without the game, so nothing runs until the
         restart is tried again (12-17: the scheduler ended a minute after the maintenance began).
         """
-        entry, give_up = self.pause_record.fail_restart(task, error)
+        minutes = self.config.ErrorHandling.OtherDeviceMinutes if isinstance(error, OtherDeviceError) else None
+        entry, give_up = self.pause_record.fail_restart(task, error, seconds=seconds, minutes=minutes)
         if give_up:
             logger.critical(f'{task} failed for hours, since {entry.since.astimezone()}: {error}')
             logger.critical('Request human takeover')
@@ -522,16 +686,88 @@ class Scheduler(TaskEntryGenerated):
         # A single failed start is not worth a message, an outage that needs the player or takes long is. One message
         # for each kind: after a maintenance the game may still not start
         kind = entry.reason if entry.reason in WAIT_MINUTES else 'failure'
-        if getattr(self, '_restart_notified', '') != kind and (
+        told = getattr(self, '_restart_notified', None) or set()
+        if kind not in told and (
                 kind != 'failure' or (entry.until - getnow()).total_seconds() > 240):
-            self._restart_notified = kind
+            self._restart_notified = told | {kind}
             self._notify(self.notify_pause, entry)
+        if isinstance(error, OtherDeviceError):
+            self._other_device_wait(entry)
+            self.config.task_call(task)
+            return
         while self._restart_wait(entry.until) and self._browser_in_use(error):
             # Look again without the restart task: its log would repeat every few minutes
             entry, _ = self.pause_record.fail_restart(task, error)
             self.config.cross_set(task, 'Scheduler', 'NextRun', entry.until)
             logger.info(f'The browser is still in use by another APC, look again at {entry.until.astimezone()}')
         self.config.task_call(task)
+
+    def _other_device(self, task, error, seconds):
+        """
+        The player opened the game elsewhere. A restart logs in again and throws them out, so it comes later or when
+        the player starts APC again, ErrorHandling.OtherDevice. After it RestartGame is due.
+
+        Args:
+            task (str): The task that found out
+            error (OtherDeviceError):
+            seconds (float): How long the task ran
+
+        Raises:
+            SchedulerError: If the scheduler has to stop
+            SchedulerStop: If the player stops the scheduler
+        """
+        if 'device' in self.__dict__:
+            # They show the dialog, after the wait it is no news
+            self.device.dialog_deque.clear()
+            self.device.screenshot_deque.clear()
+        entry = self.pause_record.get('RestartGame')
+        # An older one is about another login
+        if task not in RESTART_TASKS and entry is not None and entry.reason == 'other_device' \
+                and getnow() - entry.until < timedelta(minutes=OUTAGE_GAP_MINUTES):
+            logger.info('Started by the player since the login on another device, log in again')
+            return
+        if not self._pause_failed_tasks():
+            self._other_device_stop(error)
+        self._other_device_check(error)
+        self._restart_failed('RestartGame', error, seconds)
+
+    def _other_device_check(self, error):
+        """
+        Raises:
+            SchedulerError: If the player wants to start APC themselves
+        """
+        if self.config.ErrorHandling.OtherDevice == 'stop':
+            self._other_device_stop(error)
+
+    def _other_device_stop(self, error):
+        """
+        Raises:
+            SchedulerError:
+        """
+        error = NeedPlayerError('other_device_stop', str(error))
+        logger.critical(error)
+        self._mark_stop(error)
+        raise SchedulerError from error
+
+    def _other_device_wait(self, entry):
+        """
+        A changed setting is no reason to log in early, unless it is about this wait or the player runs RestartGame
+
+        Args:
+            entry (PauseEntry): Of RestartGame
+        """
+        while not self._restart_wait(entry.until):
+            self._other_device_check(entry.detail)
+            next_run = self.config.cross_get('RestartGame', 'Scheduler', 'NextRun')
+            if next_run is not None and next_run <= getnow():
+                logger.info('RestartGame was started by the player')
+                return
+            until = entry.last + timedelta(minutes=self.config.ErrorHandling.OtherDeviceMinutes)
+            if until != entry.until:
+                entry.until = until
+                self.pause_record.put(entry)
+                self.config.task_delay(target=until, task='RestartGame')
+                logger.info(f'Log in again at {until.astimezone()}')
 
     def _browser_in_use(self, error):
         """
@@ -593,7 +829,10 @@ class Scheduler(TaskEntryGenerated):
             return
         lang = notify.notify_lang(self.config)
         clock = entry.until.astimezone().strftime('%H:%M')
-        if entry.task in RESTART_TASKS:
+        if entry.reason == 'other_device' and entry.task in RESTART_TASKS:
+            title = ''
+            later = notify.text(lang, f'{clock} 登录回来', f'Logs in again at {clock}')
+        elif entry.task in RESTART_TASKS:
             title = notify.text(lang, '游戏进不去：', 'The game can not be entered: ')
             later = notify.text(lang, f'{clock} 再试，好了会告诉你',
                                 f'Tried again at {clock}, you are told when it is back')
@@ -620,15 +859,21 @@ class Scheduler(TaskEntryGenerated):
 
     def _save_error_log(self):
         """
-        Upstream writes the last screenshots into the error zip, mask them before
+        As upstream, with masked screenshots, and a log that says which APC wrote it and opens with every unzip
         """
-        if 'device' not in self.__dict__:
+        if 'device' not in self.__dict__ or not self.config.Error.SaveError:
             return
+        path = f'log/error/{datetime.now():%Y-%m-%d_%H-%M-%S-%f}_{self.config_name}.zip'
+        logger.warning(f'Saving error: {path}')
         for data in self.device.screenshot_deque:
             data['image'] = privacy_mask(data['image'])
-        super()._save_error_log()
+        with ErrorZip(env.PROJECT_ROOT.joinpath(path), error_header(self.config)) as archive:
+            archive.add_log(logger._writer.file)
+            for file, image in self.device.screenshot_deque_iter():
+                archive.add_image(image, file)
 
     def _task_loop(self):
+        self._started_by_player()
         self._pause_ended_by_update()
         try:
             return super()._task_loop()
@@ -663,7 +908,9 @@ class Scheduler(TaskEntryGenerated):
             reason = self._stop_reason(error)
             task = self.config.task
             for lang in LANGS:
-                logger.critical(f'{reason.title(lang)} | {reason.cause(lang)} | {reason.step(lang)}')
+                # The now running card of the overview reads these lines, deploy/patches/0027
+                logger.critical(f'Scheduler stopped [{lang}]: '
+                                f'{reason.title(lang)} | {reason.cause(lang)} | {reason.step(lang)}')
             if error is not None and task and not isinstance(error, TaskRecordError):
                 self._history_done(task, False, error)
             lang = notify.notify_lang(self.config)

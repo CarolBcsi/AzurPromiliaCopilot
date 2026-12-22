@@ -1,4 +1,5 @@
 """What the scheduler tells the player when it stops, pauses a task or goes on, and what it keeps for the report"""
+import re
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -8,6 +9,7 @@ from alasio.base.scheduler.task_record import TaskRecordError
 from alasio.base.timer import getnow
 
 from module.exception import GameMaintenanceError, GameNotRunningError, GameStuckError, NeedPlayerError
+from module.explain import LANGS, explain
 from module.main import Scheduler
 from module.pause import PauseEntry
 from tests.scheduler import test_pause
@@ -86,6 +88,16 @@ class TestStop:
         assert '模拟器' in lines[1] and lines[2].startswith('停在：')
         assert scheduler.history.today()['tasks']['Dungeon']['error'] == 'no_device'
 
+    def test_the_card_of_the_overview_gets_a_line_per_language(self, monkeypatch, scheduler, sent):
+        """The rule is STOP in nowRunning.ts, deploy/patches/0027-frontend-stop-reason.patch"""
+        lines = []
+        monkeypatch.setattr('module.main.logger.critical', lines.append)
+        self.stop(monkeypatch, scheduler, NeedPlayerError('no_device'))
+        found = [re.fullmatch(r'Scheduler stopped \[([A-Za-z-]+)\]: (.+)', line) for line in lines]
+        reason = explain('no_device')
+        assert {m[1]: m[2].split(' | ') for m in found} == {
+            lang: [reason.title(lang), reason.cause(lang), reason.step(lang)] for lang in LANGS}
+
     def test_nothing_works(self, monkeypatch, scheduler, sent):
         scheduler.failure_streak.tasks[:] = ['Dungeon', 'Gather', 'Chest', 'Dungeon', 'Gather']
         self.stop(monkeypatch, scheduler, None)
@@ -119,6 +131,18 @@ class TestHistory:
         for _ in range(3):
             scheduler._run_task('Gather')
         assert [event for event, _, _ in sent] == ['need_you']
+
+    def test_the_first_list_of_an_event_shop_is_told(self, monkeypatch, scheduler, sent):
+        from module.base.server_day import server_day
+        records = {'10001': {'shop_seen': server_day(), 'shop_plan': [[1001515, 10], [1001514, 4]]}}
+        monkeypatch.setattr('tasks.event.record.event_records', lambda config: records)
+        monkeypatch.setattr(scheduler.history, 'task_done', lambda *args: {'level': {}})
+        for _ in range(2):
+            scheduler._history_done('Shop', True, None)
+        assert [event for event, _, _ in sent] == ['need_you']
+        assert sent[0][2][-1] == '传奇星赐启辉礼盒 x10、永耀之星辰·煌 x4'
+        records['10001']['shop_seen'] = '2026-01-01'
+        assert scheduler._event_shop_plan() == []
 
     def test_an_empty_mine_is_told_once_a_day(self, monkeypatch, scheduler, sent):
         from module.base.server_day import server_day

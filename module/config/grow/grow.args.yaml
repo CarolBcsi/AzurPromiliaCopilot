@@ -16,6 +16,12 @@ Grow:
     GearEquip:
       value: empty
       option: [ empty, one_key, keep ]
+    # guide: weapon, 头饰 and 手饰 of the damage dealer and the 手饰 of the others to +8, the damage dealer's to +12,
+    # then the rest, and pieces the recommended set replaces only to +5 / +8; all: every piece to its end, one after
+    # the other. The Planner counts and farms in the same order
+    GearOrder:
+      value: guide
+      option: [ guide, all ]
     # The 灵子 of the team levelled with 星脉结晶, the cheapest next level first
     TeamSoul: false
     # 一键赐予 of 星赐 on the team (runes: skill levels and stats, for element particles and 尤尼)

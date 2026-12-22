@@ -23,6 +23,7 @@ LITERAL_Dungeon_FallbackStage = t.Literal[
     'DailyDungeon_301', 'DailyDungeon_302', 'DailyDungeon_305', 'DailyDungeon_306', 'DailyDungeon_310',
     'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
 ]
+LITERAL_Dungeon_EventStage = t.Literal['skip', 'bonus', 'all']
 LITERAL_Dungeon_WeeklyWeapon = t.Literal[
     'none', 'DailyDungeon_301', 'DailyDungeon_302', 'DailyDungeon_305', 'DailyDungeon_306', 'DailyDungeon_310',
     'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
@@ -45,6 +46,7 @@ class Dungeon(a.GroupBase):
     Fallback: bool = True
     FallbackLosses: e.Annotated[int, m.Meta(ge=1, le=10)] = 1
     FallbackStage: LITERAL_Dungeon_FallbackStage = 'next'
+    EventStage: LITERAL_Dungeon_EventStage = 'bonus'
     WeeklyRuns: e.Annotated[int, m.Meta(ge=0, le=20)] = 5
     WeeklyWeapon: LITERAL_Dungeon_WeeklyWeapon = 'DailyDungeon_301'
     WeeklyMaterial: LITERAL_Dungeon_WeeklyMaterial = 'DailyDungeon_102'
@@ -197,7 +199,7 @@ class WorldFightToday(a.DashboardAmount):
     ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 
 
-LITERAL_ParticleFarm_ElementMode = t.Literal['auto', 'custom']
+LITERAL_ParticleFarm_ElementMode = t.Literal['auto', 'plan', 'custom']
 LITERAL_ParticleFarm_Elements = t.Literal['earth', 'water', 'fire', 'wind', 'ice', 'thunder', 'wood', 'light', 'dark']
 
 
@@ -206,6 +208,7 @@ class ParticleFarm(a.GroupBase):
     Elements: t.Tuple[LITERAL_ParticleFarm_Elements, ...] = ('fire', 'water', 'wind')
     Target: e.Annotated[int, m.Meta(ge=0, le=20000)] = 0
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
+    Elites: bool = False
     CombatSquad: bool = True
 
 

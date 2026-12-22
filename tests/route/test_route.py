@@ -3,6 +3,7 @@ Route planner: walk grid, tour order, legs and bookkeeping on synthetic grids, a
 game data (tasks/map/route, assets/map/<plane>/{objects,walk}.*).
 """
 import math
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -446,7 +447,7 @@ def test_near_cells_are_avoided():
     assert len(via) > 1 and grid.path_cost(a, via) < grid.line(a, b).cost
 
 
-def test_plan_real():
+def test_plan_real(planner_clock):
     teleports = list(Teleport.instances.values())
     copper = select_targets(100000, items=['风铜矿'])
     plan = plan_route(copper, teleports)
@@ -470,8 +471,7 @@ def test_plan_real():
             here = stop.position
     stats = plan.stats()
     # blocked_share: straight segments that needed a detour, around rocks, cliffs and 灌木
-    # Planning time: well under 10 s alone, up to twice that with the other tracks running on the same board
-    assert stats['metres_per_target'] < 80 and stats['blocked_share'] < 0.6 and stats['planning_seconds'] < 20
+    assert stats['metres_per_target'] < 80 and stats['blocked_share'] < 0.6
     # The big map shows only the activated teleports: with two of them every target still has a leg
     two = [Teleport.find('狼嚎平原·星脉节点'), Teleport.find('倚风林地·星脉节点')]
     plan = plan_route(copper, two)
@@ -503,7 +503,52 @@ def test_astar_skips_unwalkable_endpoints():
     assert mesh_grid.mesh_route((10., 40.), (66., 44.)).status == 'no_route'
 
 
-def test_plan_route_1451_gather_scale():
+def test_plan_stops_refining_at_the_time_limit(planner_clock, monkeypatch):
+    from tasks.map.route import planner
+    rounds = []
+    refine = planner._refine_2opt
+    monkeypatch.setattr(planner, '_refine_2opt', lambda *a, **kw: rounds.append(1) or refine(*a, **kw))
+    grid = WalkGrid(np.full((100, 100), LAND, np.uint8), cell=2., origin=(0., 200.), plane=1)
+    rng = np.random.default_rng(1)
+    spots = [target(*point, k) for k, point in enumerate(rng.uniform(20., 180., (30, 2)).tolist())]
+    full = plan_route(spots, [FakeTeleport(1, (30., 30.))], walk=grid, plane=1)
+    unlimited = len(rounds)
+    rounds.clear()
+    # Every look at the clock is past the limit
+    planner_clock.step = 100.
+    cut = plan_route(spots, [FakeTeleport(1, (30., 30.))], walk=grid, plane=1)
+    assert len(rounds) < unlimited
+    assert sorted(t.object_id for t in cut.targets) == sorted(t.object_id for t in full.targets) == list(range(30))
+
+
+def test_only_the_tours_use_up_the_time_limit(planner_clock, monkeypatch):
+    # On a busy board loading the map and the paths of the first legs took the whole limit, the later landings got
+    # tours that were hardly refined: 47 to 49 legs instead of 38 (12-22)
+    from tasks.map.route import planner
+    grid = WalkGrid(np.full((100, 100), LAND, np.uint8), cell=2., origin=(0., 200.), plane=1)
+    rng = np.random.default_rng(1)
+    spots = [target(*point, k) for k, point in enumerate(rng.uniform(5., 195., (60, 2)).tolist())]
+    landings = [FakeTeleport(1, (40., 100.)), FakeTeleport(2, (160., 100.))]
+
+    def order():
+        plan = plan_route(spots, landings, walk=grid, plane=1)
+        return [[t.object_id for t in leg.targets] for leg in plan.legs]
+
+    expected = order()
+    for name in ('cost_matrix', 'distance_matrix', '_leg'):
+        def slow(*args, _call=getattr(planner, name), **kwargs):  # noqa: B008
+            planner_clock.now += 100.
+            return _call(*args, **kwargs)
+        monkeypatch.setattr(planner, name, slow)
+    assert order() == expected
+
+
+# Processor seconds of the four plans of the test below: 3 times the 35 s they took on 12-22 on the busy board. Only
+# against a real slowdown, the work is counted
+GATHER_SCALE_CPU = 105.
+
+
+def test_plan_route_1451_gather_scale(planner_clock, monkeypatch):
     import cv2
     from tasks.gather.keywords import GatherCategory
     from tasks.map.keywords import MapRegion
@@ -539,13 +584,36 @@ def test_plan_route_1451_gather_scale():
                         assert walk.mesh.locate(mid, metres=2.) >= 0
                 here, prev_via = stop.position, stop.is_via
 
+    # Work instead of seconds: lines sampled and searches started, the 21-min hang was one full search per target
+    work = {'line': 0, '_astar': 0}
+
+    def count(name):
+        call = getattr(WalkGrid, name)
+
+        def counted(self, *args, **kwargs):
+            work[name] += 1
+            return call(self, *args, **kwargs)
+
+        monkeypatch.setattr(WalkGrid, name, counted)
+
+    for name in work:
+        count(name)
+    cpu = []
+
+    def planned(targets, teleports, **kwargs):
+        work.update(line=0, _astar=0)
+        started = time.process_time()
+        plan = plan_route(targets, teleports, **kwargs)
+        cpu.append(time.process_time() - started)
+        assert work['line'] <= 4 * len(targets) and work['_astar'] <= 40, work
+        return plan
+
     # 1. 新芽山谷 (100000) all 1451 建材 targets
     walk_100 = warm(100000)
     bm_100 = select_targets(100000, item_categories=[GatherCategory.find(5)])
     assert len(bm_100) == 1451
     all_100 = usable_teleports(100000, list(Teleport.instances.values()))
-    plan = plan_route(bm_100, all_100, plane=100000)
-    assert plan.seconds < 6.0
+    plan = planned(bm_100, all_100, plane=100000)
     assert len(plan.targets) + len(plan.unreachable) == 1451 and len(plan.unreachable) <= 10
     landings_100 = {t.landing for t in all_100}
     assert all(leg.start in landings_100 for leg in plan.legs)
@@ -554,8 +622,7 @@ def test_plan_route_1451_gather_scale():
 
     # 2. Activated landing subset on 1451 targets
     five = [Teleport.find(i) for i in (1000001, 1000002, 1000004, 1000011, 1000013)]
-    plan_five = plan_route(bm_100, five, plane=100000)
-    assert plan_five.seconds < 6.0
+    plan_five = planned(bm_100, five, plane=100000)
     assert len(plan_five.targets) + len(plan_five.unreachable) == 1451
     assert {leg.teleport.id for leg in plan_five.legs} <= {t.id for t in five}
 
@@ -578,8 +645,7 @@ def test_plan_route_1451_gather_scale():
     walk_gated = WalkGrid(classes, walk_100.cell, walk_100.origin, plane=100000)
     walk_gated.walked = walked
     open_100 = [t for t in all_100 if not any(g.covers(*t.landing) for g in gates)]
-    plan_gated = plan_route(bm_100, open_100, walk=walk_gated, plane=100000)
-    assert plan_gated.seconds < 6.0
+    plan_gated = planned(bm_100, open_100, walk=walk_gated, plane=100000)
     assert len(plan_gated.targets) + len(plan_gated.unreachable) == 1451
     assert len(plan_gated.unreachable) >= 200
     assert {leg.teleport.id for leg in plan_gated.legs} <= {t.id for t in open_100}
@@ -589,9 +655,9 @@ def test_plan_route_1451_gather_scale():
     bm_101 = select_targets(101000, item_categories=[GatherCategory.find(5)])
     assert len(bm_101) == 1074
     all_101 = usable_teleports(101000, list(Teleport.instances.values()))
-    plan_101 = plan_route(bm_101, all_101, plane=101000)
-    assert plan_101.seconds < 6.0
+    plan_101 = planned(bm_101, all_101, plane=101000)
     assert len(plan_101.targets) + len(plan_101.unreachable) == 1074
     landings_101 = {t.landing for t in all_101}
     assert all(leg.start in landings_101 for leg in plan_101.legs)
     check_top_stops(plan_101, walk_101)
+    assert sum(cpu) < GATHER_SCALE_CPU, cpu

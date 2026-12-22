@@ -11,7 +11,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 ## True for every task
 
 - APC never spends 秘虹晶 (premium currency), never pulls gacha and never buys stamina with premium currency.
-- It never attacks a kibo it has recognized as off-color, flash, star-color or rare. At most it throws star-link cards at one. For enemies it cannot tell apart, see [Special Kibo](#special-kibo).
+- It never attacks a kibo it has recognized as off-color, flash or star-color, it only throws star-link cards at one. It does not attack a rare kibo (珍迹) either, unless you choose "Weaken, then catch". For enemies it cannot tell apart, see [Special Kibo](#special-kibo).
 - It never releases a kibo, unless you switch releasing on under Kibo Box Organizer.
 - It never uses the 幻彩 star-link card.
 - Your UID and nickname are blacked out in the screenshots of error records.
@@ -32,13 +32,17 @@ What each task does, which setting decides, and whether it is on by default, in 
 - A stuck task first goes back to the main screen. If that fails, the game is restarted and the task tried again.
 - A task that keeps failing is paused alone (30 minutes, 2 hours, then until 04:00) while the others go on. Shops, Special Exchange, World Shops and Character Affinity spend currency, so they are not retried and rest until 04:00 at once.
 - Running the task by hand or updating APC ends the pause.
-- During game maintenance APC waits and goes on by itself afterwards.
-- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do.
+- During game maintenance APC waits and goes on by itself afterwards. When the game asks for an update it is restarted. If a new version has to be installed, you are told, and APC goes on once it is there.
+- In the queue of the web cloud game APC waits as long as the queue moves, at most 3 hours.
+- If the game reports abnormal behaviour of the client or a ban, APC stops at once and tells you. It does not restart or try again, nor start by itself after a restart of the computer or container. Look at your account before you start it again.
+- If you open the game on your phone, APC does not throw you out at once: by default it logs in again after 30 minutes and tells you when. It can also stop until you start it. If the computer restarts or APC is updated during the wait, it logs in at once.
+- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do. If a newer version is out, it tells you to update first.
 - With "Enable Exception Handling" off, it stops at the first error.
 
 **Taking Turns**
 - Exploration, gathering, field chests, particles, the map stroll and kibo farming have no fixed end. They take turns once everything else is done. "Share of World Exploration" sets how much more time exploration gets.
 - The main story comes last.
+- When you press stop, these tasks and the main story finish only the step they are at (one spot, one fight) instead of the rest of their time, and go on after the next start. Other tasks run to their end first.
 
 **Notifications** (nothing is sent until you choose a Channel)
 - Bark, ServerChan, PushPlus, WeCom, DingTalk, Lark, Telegram, Discord and ntfy. Start sends a test message.
@@ -76,6 +80,11 @@ What each task does, which setting decides, and whether it is on by default, in 
 - It keeps stamina for Weekly Remnant while that has rewards left this week.
 - "Keep Stamina" and "Max Runs per Day" set limits.
 
+**Event Stages (祖灵战歌)**
+- New stages first (the first claim costs no stamina), then stamina for the 6 bonus claims of the day, then Daily Commissions.
+- Claims the rewards for stars and clears. A stage your team loses is remembered, and the highest one it wins is played instead.
+- "Event Stages" can be switched off, or set to put the rest of the stamina into the event too.
+
 **Stamina Potions**
 - Expiring potions (凝萃原初水滴) are used before they run out.
 - Normal potions (原初水滴) are not used by default. You can allow them when stamina is short and set how many to keep.
@@ -103,8 +112,9 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Does not fight when the whole team is low on health, and uses no revive items.
 
 **Element Particle Sweep** (off by default)
-- Defeats camps of wild kibo for element particles, the scarcest element first. You can choose the elements and a target amount.
-- Leaves camps near a special kibo alone, and uses no star-link cards.
+- Defeats camps of wild kibo for element particles, the scarcest element first. It can also farm only what the growth plan still lacks, or the elements and target amount you choose.
+- Turn on "Elites as well" to fight elites too (off by default): up to six times a day each, one gives about as much as six camps.
+- Leaves camps alone where the big map marks a special kibo nearby. If the icon of one shows on the way, the settings under [Special Kibo](#special-kibo) decide.
 - By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
 
 ## Homestead
@@ -128,7 +138,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Refills the table by what the working kibo eat, only with the "Foods to use".
 - Sends the best idle kibo to work that lacks hands. Kibo in squads, on the ranch or used as mounts stay where they are.
 - When all places are taken, nobody is swapped by default. "Balance the work types" and "Swap in better kibo (trial)" are up to you.
-- A mine or other gathering building without a kibo is reported in the log once a day.
+- A mine or other gathering building without a kibo is reported in the log once a day. The other home tasks check while they pass the building list; only what they missed by midday is looked up separately.
 
 **Ranch**
 - Free places get kibo that make the materials you lack.
@@ -154,6 +164,11 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Plants, mills and produces to earn homestead coins with gold dishes instead.
 - "Sell boosted finished goods" is a switch of its own, off by default, and only works in this mode.
 
+**Homestead loop mode** (in development, off by default)
+- Only a "Dry run" for now: after each homestead task the log says how long each building runs and what it will lack first. It also counts the hours buildings stood still each day, and what orders and sales paid.
+- It also names a mine without a kibo and what that costs a day. The daily report shows the real income beside the planned one.
+- It clicks and spends nothing. The homestead tasks and the coin guide run as before.
+
 **Sell the goods only for sale** (off by default)
 - Sells mutated crops that cannot be eaten. Does not need the coin guide.
 
@@ -161,7 +176,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Open-World Collectibles** (off by default)
 - Collects Astraxiom, Wumi, books, scenic points, facilities, world bosses, puzzles, kibo eggs and field chests to raise each region's exploration. "Categories" decides which.
-- By default it finishes the regions with the least left first. You can choose the regions and their order.
+- By default it finishes the regions with the least left first. It can also start with the least explored region, or follow the regions and order you choose.
 - World bosses missing from your codex are caught, the others defeated. "World Boss Strategy" can be set to never use cards.
 - Bosses that need main story progress are left for later. The region card on the overview names the quest they wait for.
 - Building facilities uses your wood, ore and similar materials. A facility you lack materials for is skipped.
@@ -195,9 +210,14 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 ### Special Kibo
 
+- When an off-color, flash or star-color kibo is within 35 m, the game shows a coloured kibo icon with its distance. Every open-world task watches for it while walking and fighting, and stops attacking when it shows.
+- For each of the three you choose "Catch it" (default), "Only notify" or "Stop and wait for me". "Catch it" walks there, throws star-link cards only, never attacks, then goes on with the task.
+- You can set which cards to use and how many of each to keep. The 幻彩 card is never used. One that flies too high to reach is only reported to you, with distance and direction.
+- During a boss fight the game hides the icon, and it shows again afterwards. When farming a boss, APC waits a few seconds after each one, looks again, and deals with a special kibo first.
+- For rare kibo (珍迹) the default is "Only notify". "Weaken, then catch" looks at the success rate first and throws at once if it is high enough; only if not, it hits the kibo lightly. It can die this way, and then it is gone.
 - A flash kibo most likely shows its plain name, so the name does not give it away. "Enemies that cannot be told apart" decides what to do, for every fight in the open world.
 - "Fight as usual" (default): attacks when nothing looks special. The chance of hitting such a flash kibo is below 0.1%.
-- "Strict": attacks only enemies that can never be special. The price: Field Elites and the particle sweep are skipped all day, and so are many story fights, chests, puzzles and minigames.
+- "Strict": attacks only enemies the game data says can never be special, or camps where APC got on the mount and looked first without the icon showing (no guarantee). The price: Field Elites are skipped all day, the particle sweep takes about 20 s more per camp, and many story fights, chests, puzzles and minigames are skipped.
 - Two exceptions: while APC leaves, the game's own auto battle may hit what stands next to you, and the minigames 守护稻草人 and 阻止捣乱的地息灵 still attack.
 
 **Kibo Catching**
@@ -238,6 +258,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Growth** (off by default, spends experience items and 尤尼)
 - Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team that lag behind.
 - Gear, 灵子 and 星赐 have their own switches, all off by default.
+- Gear is raised in the order guides advise: weapon, earring and ring of the damage dealer and the rings of the others first, the rest later. Pieces the recommended set will replace are not raised all the way. The growth plan gathers materials in the same order.
 - Always keeps the amounts you set.
 
 **Kibo Plan**
@@ -258,6 +279,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Visits 危机讨伐, 日渡尘影, 星轨兑换 and 闪亮奇珍 every day, each with its own switch and classes to buy.
 - Gacha tickets first, then goods with a purchase limit in the order you set.
 - 闪亮奇珍 spends at most 50,000 闪亮的硬币 a week by default (tickets not counted) and keeps 20,000. The weekly 原初水滴 is bought here with coins.
+- The event shop (星光商店) spends the event's 流光棱片 in the order you set. On the first day it only lists what it will buy, so you can still change the order. It saves for the next goods it cannot pay yet, except in the last two days.
 - Never buys goods without a limit, vehicles or the 幻彩 star-link card.
 
 **Special Exchange**

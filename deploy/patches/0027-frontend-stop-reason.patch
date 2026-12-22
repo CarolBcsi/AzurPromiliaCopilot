@@ -1,0 +1,304 @@
+Stop reason on the now running card (APC)
+
+Applies on top of 0024-frontend-now-running-card.
+
+A scheduler that stopped by itself left the card at "Not running", the reason was somewhere in the log. A mod that
+knows why it stops logs one line per language, "Scheduler stopped [zh-CN]: title | cause | next step"; the card shows
+the one of the GUI language (else the same language of another region, else English) until the scheduler or a task
+starts again. Without such a line nothing changes. The state of the worker does not tell the two kinds of stop apart:
+it is "error" for a moment only, then the worker exits normally and it is "idle".
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte
+index 130b390..3596ecc 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte
+@@ -1,15 +1,16 @@
+ <script lang="ts">
+   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+   import CircleDotDashed from "@lucide/svelte/icons/circle-dot-dashed";
++  import CircleX from "@lucide/svelte/icons/circle-x";
+   import Hourglass from "@lucide/svelte/icons/hourglass";
+   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+   import type { WORKER_STATE } from "$lib/components/aside/types";
+   import type { TaskItem } from "$lib/components/scheduler";
+   import NextRun from "$lib/components/scheduler/NextRun.svelte";
+-  import { t } from "$lib/i18n";
++  import { i18nState, t } from "$lib/i18n";
+   import { shortTime } from "$lib/use/clock.svelte";
+   import { cn } from "$lib/utils";
+-  import { NowRunningTracker, formatElapsed } from "./nowRunning";
++  import { NowRunningTracker, formatElapsed, stopReasonText } from "./nowRunning";
+   import type { LogDataProps } from "./types";
+ 
+   type Props = {
+@@ -53,6 +54,11 @@
+   const warning = $derived(isRunning && now.task === taskRunning ? now.warning : null);
+   const start = $derived(isRunning && now.task === taskRunning ? now.start : null);
+ 
++  // the worker of a scheduler that stopped by itself exits normally: its state is "error" for a moment, then "idle"
++  // like after a stop by the user, who leaves no reason in the log
++  const isStopped = $derived(workerState === "idle" || workerState === "error");
++  const stop = $derived(isStopped ? stopReasonText(now.stop, i18nState.l) : []);
++
+   let clock = $state(Date.now());
+   $effect(() => {
+     if (start === null) return;
+@@ -137,6 +143,21 @@
+     </div>
+   {/if}
+ 
++  {#if stop.length > 0}
++    <div
++      data-slot="now-running-stop"
++      class="flex min-w-0 items-start gap-1.5 rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-foreground"
++    >
++      <CircleX class="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
++      <div class="min-w-0 break-words">
++        <p class="font-semibold text-destructive">{stop[0]}</p>
++        {#each stop.slice(1) as text, i (i)}
++          <p>{text}</p>
++        {/each}
++      </div>
++    </div>
++  {/if}
++
+   {#if next.length > 0}
+     <div
+       data-slot="now-running-next"
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte.test.ts
+index 35c7ed3..97e4e03 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte.test.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte.test.ts
+@@ -136,4 +136,32 @@ describe("TestNowRunningDisplay", () => {
+     expect(slot(target, "now-running-next")).toBeNull();
+     expect(slot(target, "now-running-warning")).toBeNull();
+   });
++
++  it("says why the scheduler stopped by itself, until it is started again", async () => {
++    const logs: LogDataProps[] = [
++      ...RUNNING_LOGS,
++      { t: 110, l: "CRITICAL", m: "Scheduler stopped [zh-CN]: 没找到模拟器 | 模拟器没有启动 | 启动模拟器后再点启动" },
++      { t: 110, l: "CRITICAL", m: "Scheduler stopped [en-US]: No emulator found | It is not running | Start it" },
++    ];
++    const { target, state } = await mountCard({ workerState: "error", taskRunning: null, logs });
++    const lines = [...slot(target, "now-running-stop")!.querySelectorAll("p")].map((p) => p.textContent!.trim());
++    expect([
++      ["没找到模拟器", "模拟器没有启动", "启动模拟器后再点启动"],
++      ["No emulator found", "It is not running", "Start it"],
++    ]).toContainEqual(lines);
++
++    // the worker exits normally after its last message
++    state.workerState = "idle";
++    await flushEffects();
++    expect(slot(target, "now-running-stop")).not.toBeNull();
++
++    state.workerState = "running";
++    state.logs = [...logs, { t: 120, l: "INFO", m: "Start scheduler loop: apc" }];
++    await flushEffects();
++    expect(slot(target, "now-running-stop")).toBeNull();
++    // stopped by the user
++    state.workerState = "idle";
++    await flushEffects();
++    expect(slot(target, "now-running-stop")).toBeNull();
++  });
+ });
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.test.ts
+index a69e4e9..9bab67d 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.test.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.test.ts
+@@ -8,7 +8,14 @@
+  * read from the start. The mod names the steps in the GUI language.
+  */
+ import { describe, expect, it } from "vitest";
+-import { createStepNamer, formatElapsed, isStepFilterLine, NowRunningTracker, stepOf } from "./nowRunning";
++import {
++  createStepNamer,
++  formatElapsed,
++  isStepFilterLine,
++  NowRunningTracker,
++  stepOf,
++  stopReasonText,
++} from "./nowRunning";
+ import { hr } from "$lib/test-utils/hr-lines";
+ import type { LogDataProps } from "./types";
+ 
+@@ -69,7 +76,7 @@ describe("TestNowRunningTracker", () => {
+     const logs = [line(1, "Scheduler: Start task `Home`"), hr(2, "Home collect", 1)];
+     tracker.update(logs);
+     logs.push(line(3, "Scheduler: End task `Home`"));
+-    expect(tracker.update(logs)).toEqual({ task: null, start: null, steps: [], warning: null });
++    expect(tracker.update(logs)).toEqual({ task: null, start: null, steps: [], warning: null, stop: null });
+     logs.push(line(4, "Scheduler: Start task `Shop`"));
+     expect(tracker.update(logs)).toMatchObject({ task: "Shop", start: 4, steps: [] });
+   });
+@@ -79,7 +86,7 @@ describe("TestNowRunningTracker", () => {
+     const logs = [line(1, "Start task once: apc, DeviceCheck"), hr(2, "Device check", 1)];
+     expect(tracker.update(logs)).toMatchObject({ task: "DeviceCheck", start: 1 });
+     logs.push(line(3, "End task `DeviceCheck`, success=True"));
+-    expect(tracker.update(logs)).toEqual({ task: null, start: null, steps: [], warning: null });
++    expect(tracker.update(logs)).toEqual({ task: null, start: null, steps: [], warning: null, stop: null });
+   });
+ 
+   it("keeps the latest warning of the task", () => {
+@@ -102,7 +109,7 @@ describe("TestNowRunningTracker", () => {
+     expect(state.task).toBe("Shop");
+     expect(state.steps.map((s) => s.title)).toEqual(["SHOP 杂货铺"]);
+     // an emptied list (another config without logs)
+-    expect(tracker.update([])).toEqual({ task: null, start: null, steps: [], warning: null });
++    expect(tracker.update([])).toEqual({ task: null, start: null, steps: [], warning: null, stop: null });
+   });
+ 
+   it("reads the rules of logger.hr only", () => {
+@@ -175,3 +182,56 @@ describe("TestFormatElapsed", () => {
+     expect(formatElapsed(-3)).toBe("0:00");
+   });
+ });
++
++describe("TestStopReason", () => {
++  const stopLines = (t: number, zh: string, en: string) => [
++    line(t, `Scheduler stopped [zh-CN]: ${zh}`, "CRITICAL"),
++    line(t, `Scheduler stopped [en-US]: ${en}`, "CRITICAL"),
++  ];
++
++  it("keeps the reason in every language until the next task starts", () => {
++    const tracker = new NowRunningTracker();
++    const logs = [
++      line(1, "Scheduler: Start task `Home`"),
++      ...stopLines(2, "没找到模拟器 | 没有启动 | 启动它", "No emulator | Not running | Start it"),
++      line(3, "Traceback", "ERROR"),
++    ];
++    const state = tracker.update(logs);
++    expect(state.stop).toEqual({
++      "zh-CN": ["没找到模拟器", "没有启动", "启动它"],
++      "en-US": ["No emulator", "Not running", "Start it"],
++    });
++    logs.push(line(9, "Scheduler: Start task `Home`"));
++    expect(tracker.update(logs).stop).toBeNull();
++  });
++
++  it("forgets the reason when the scheduler is started again", () => {
++    const tracker = new NowRunningTracker();
++    const logs = [
++      ...stopLines(2, "甲 | 乙 | 丙", "a | b | c"),
++      line(3, "[WorkerManager] Worker stopped: apc, exitcode=0"),
++    ];
++    expect(tracker.update(logs).stop).not.toBeNull();
++    logs.push(line(9, "Start scheduler loop: apc"));
++    expect(tracker.update(logs).stop).toBeNull();
++  });
++
++  it("replaces the reason when the scheduler stops again before a task", () => {
++    const tracker = new NowRunningTracker();
++    const state = tracker.update([
++      line(1, "Scheduler stopped [zh-CN]: 旧 | 甲 | 乙", "CRITICAL"),
++      line(1, "Scheduler stopped [en-US]: Old | a | b", "CRITICAL"),
++      line(2, "Scheduler stopped [zh-CN]: 新 | 丙 | 丁", "CRITICAL"),
++    ]);
++    expect(state.stop).toEqual({ "zh-CN": ["新", "丙", "丁"] });
++  });
++
++  it("picks the language of the GUI, the same language of another region, then English", () => {
++    const stop = { "zh-CN": ["中"], "en-US": ["en"] };
++    expect(stopReasonText(stop, "zh-CN")).toEqual(["中"]);
++    expect(stopReasonText(stop, "zh-TW")).toEqual(["中"]);
++    expect(stopReasonText(stop, "ja-JP")).toEqual(["en"]);
++    expect(stopReasonText({ "zh-CN": ["中"] }, "ja-JP")).toEqual(["中"]);
++    expect(stopReasonText(null, "zh-CN")).toEqual([]);
++  });
++});
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.ts b/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.ts
+index 0513ef4..809a49a 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.ts
+@@ -10,6 +10,10 @@ import type { LogDataProps } from "./types";
+  * "Start task once: config, Name" and "End task `Name`, success=True". The card shows
+  * the latest step of each level under the running task, like a breadcrumb, named
+  * in the GUI language by the StepI18n topic of the mod (createStepNamer).
++ *
++ * A mod that knows why the scheduler stops says it in one line per language,
++ * "Scheduler stopped [zh-CN]: title | cause | next step". The card shows the one
++ * of the GUI language until the scheduler or a task starts again.
+  */
+ 
+ export type Step = {
+@@ -29,11 +33,18 @@ export type NowRunning = {
+   steps: Step[];
+   // latest warning or error of the running task
+   warning: LogDataProps | null;
++  // why the scheduler stopped: language -> [title, cause, next step], null while it goes on
++  stop: StopReason | null;
+ };
+ 
++export type StopReason = Record<string, string[]>;
++
+ // a task of the scheduler, or a tool run once
+ const START = /^(?:Scheduler: Start task `(.+)`|Start task once: [^,]*, (.+))$/;
+ const END = /^(?:Scheduler: End task `(.+)`|End task `(.+)`, success=\w+)$/;
++// the scheduler is started again, what stopped it before is over
++const SCHEDULER_START = /^Start scheduler loop: /;
++const STOP = /^Scheduler stopped \[([A-Za-z-]+)\]: ([\s\S]+)$/;
+ // [level, raw line, rule]: at least 5 marks on each side of the title
+ const RULES: [number, boolean, RegExp][] = [
+   [1, true, /^={5,} ([\s\S]+) ={5,}$/],
+@@ -63,6 +74,16 @@ export function stepOf(item: LogDataProps): Step | null {
+   return null;
+ }
+ 
++/**
++ * The stop reason in a language, else in the same language of another region, else in English
++ */
++export function stopReasonText(stop: StopReason | null, lang: string): string[] {
++  if (stop === null) return [];
++  const base = lang.split("-")[0];
++  const key = [lang, ...Object.keys(stop).filter((k) => k.split("-")[0] === base), "en-US"].find((k) => k in stop);
++  return key === undefined ? (Object.values(stop)[0] ?? []) : stop[key];
++}
++
+ function isProblem(item: LogDataProps) {
+   return item.l === "WARNING" || item.l === "ERROR" || item.l === "CRITICAL";
+ }
+@@ -75,7 +96,7 @@ export function isStepFilterLine(item: LogDataProps): boolean {
+ }
+ 
+ function empty(): NowRunning {
+-  return { task: null, start: null, steps: [], warning: null };
++  return { task: null, start: null, steps: [], warning: null, stop: null };
+ }
+ 
+ /**
+@@ -110,7 +131,7 @@ export class NowRunningTracker {
+     if (from >= logs.length) {
+       if (logs.length === 0) {
+         this.#last = null;
+-        if (this.#state.task !== null || this.#state.steps.length) this.#state = empty();
++        if (this.#state.task !== null || this.#state.steps.length || this.#state.stop) this.#state = empty();
+       }
+       return this.#state;
+     }
+@@ -127,7 +148,7 @@ export class NowRunningTracker {
+ function read(state: NowRunning, item: LogDataProps): NowRunning {
+   const started = taskStart(item);
+   if (started !== null) {
+-    return { task: started, start: item.t, steps: [], warning: null };
++    return { task: started, start: item.t, steps: [], warning: null, stop: null };
+   }
+   if (taskEnd(item) !== null) {
+     return empty();
+@@ -137,6 +158,15 @@ function read(state: NowRunning, item: LogDataProps): NowRunning {
+     state.steps = [...state.steps.filter((s) => s.level < step.level), step];
+     return state;
+   }
++  if (!item.r && SCHEDULER_START.test(item.m)) return empty();
++  const stopped = item.r ? null : STOP.exec(item.m);
++  if (stopped) {
++    const [, lang, text] = stopped;
++    // the same language again is another stop
++    const others = state.stop !== null && !(lang in state.stop) ? state.stop : {};
++    state.stop = { ...others, [lang]: text.split(" | ") };
++    return state;
++  }
+   if (isProblem(item)) {
+     state.warning = item;
+   }

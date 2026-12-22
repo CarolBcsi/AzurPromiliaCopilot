@@ -10,7 +10,7 @@ from module.ocr.ocr import Ocr
 from tasks.base.page import page_settings
 from tasks.base.ui import UI
 from tasks.redeem.codes import (
-    CODE_FORMAT, parse_codes, parse_record, record_line, result_match, same_code, unknown_result)
+    CODE_FORMAT, drop_mistyped, parse_codes, parse_record, record_line, result_match, same_code, unknown_result)
 from tasks.redeem.public import public_codes
 
 # The field of the dialog, and the message of the result dialog in one line at the same place
@@ -37,6 +37,18 @@ class Redeem(UI):
                 continue
             pending.append(code)
         return pending
+
+    def redeem_record_check(self):
+        """
+        Take the codes the cloud client typed wrong out of the record, once
+        """
+        if self.config.Redeem.RecordChecked or not getattr(self.device, 'is_cloud_web', False):
+            return
+        record, dropped = drop_mistyped(self.config.Redeem.Record)
+        if dropped:
+            logger.info(f'Typed wrong by an older version, try again: {dropped}')
+            self.config.Redeem.Record = record
+        self.config.Redeem.RecordChecked = True
 
     def redeem_record(self, code, result):
         """
@@ -217,6 +229,7 @@ class Redeem(UI):
 
     @alasio_task('Redeem')
     def run(self):
+        self.redeem_record_check()
         codes = self.redeem_pending()
         logger.attr('RedeemPending', codes)
         if codes:

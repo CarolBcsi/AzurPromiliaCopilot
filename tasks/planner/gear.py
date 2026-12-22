@@ -14,9 +14,20 @@ from tasks.combat.keywords import CharacterKit
 from tasks.grow.keywords import Gear, GearAdvice, GearSet
 
 WEAPON = 1
+EARRING = 4
+RING = 5
 # 行旅磨锋: a damage dealer that hits directly; 陷阵勇志: one that lives on 超限
 SET_DIRECT = 11
 SET_OVERLOAD = 12
+
+# The order the guides raise gear in (hohzuki, AppMedia, read 2026-12-22): +8 gives 65 % of the main stat of +15 for a
+# quarter of its 尤尼, so the pieces that carry the damage get there first, then the damage dealer's go on to +12
+GOAL_FIRST = 8
+GOAL_CARRY = 12
+# A 上装 or 下装 that is to be replaced
+GOAL_SPARE = 5
+KEY_CARRY = (WEAPON, EARRING, RING)
+KEY_SUPPORT = (RING,)
 
 
 @dataclass
@@ -28,6 +39,22 @@ class GearPlan:
     set: int = 0
     # 'game' the table as it is, 'carry' its set changed for the damage dealer of the squad
     source: str = 'game'
+    # The set of the game's table, before the change for the damage dealer
+    game_set: int = 0
+    # Gear ids of the weapons the game recommends to a character of the same element
+    weapons: tuple = ()
+
+    def keeps(self, gear):
+        """
+        Args:
+            gear (Gear):
+
+        Returns:
+            bool: If the character goes on wearing this piece, so that it is worth raising all the way
+        """
+        if gear.slot == WEAPON:
+            return gear.id in self.weapons
+        return bool(gear.set) and gear.set in (self.set, self.game_set)
 
     def missing(self, gear):
         """
@@ -75,6 +102,62 @@ def set_pieces(gear_set, element, player_level):
     return {slot: piece for slot, piece in pieces.items() if slot != WEAPON}
 
 
+def element_weapons(element, player_level):
+    """
+    Returns:
+        tuple[int]: Gear ids of the weapons the game recommends to the characters of an element
+    """
+    out = set()
+    for kit in CharacterKit.instances.values():
+        advice = GearAdvice.of(kit.id, player_level)
+        if advice is not None and int(kit.element or 0) == element:
+            out.add(advice.gear[0])
+    return tuple(sorted(out))
+
+
+def is_carry(name, squad=()):
+    """
+    Args:
+        name (str): CharacterKit cn
+        squad (iterable[str]): Names of its squad, () if it is planned alone
+
+    Returns:
+        bool: If it is the damage dealer its squad is built around; alone, if it is a damage dealer
+    """
+    from tasks.tool.team_guide import make_squad
+    main = make_squad(squad or (name,)).main
+    return main is not None and main.name == name
+
+
+def gear_goals(gear, plan, carry):
+    """
+    The levels gear is raised to, in the order of the guides.
+
+    Args:
+        gear (iterable[GearState]): What the character wears
+        plan (GearPlan | None): What it is to wear, None: every piece is worth raising
+        carry (bool): is_carry()
+
+    Returns:
+        tuple[dict[int, int], ...]: Slot -> level of each of three steps: the pieces that carry the damage to +8,
+            those of the damage dealer to +12, then the rest: the pieces of the plan to their highest level. A piece
+            the plan replaces stops at +8 where it carries the damage, at +5 elsewhere
+    """
+    first, second, rest = {}, {}, {}
+    key = KEY_CARRY if carry else KEY_SUPPORT
+    for piece in gear:
+        keyword = Gear.find_or_none(piece.gear) if piece.gear else None
+        if keyword is None:
+            continue
+        keep = plan is None or plan.keeps(keyword)
+        if piece.slot in key:
+            first[piece.slot] = GOAL_FIRST
+            if carry and keep:
+                second[piece.slot] = GOAL_CARRY
+        rest[piece.slot] = keyword.max_level if keep else GOAL_FIRST if piece.slot in KEY_CARRY else GOAL_SPARE
+    return first, second, rest
+
+
 def gear_plan(name, squad, player_level):
     """
     Args:
@@ -91,7 +174,8 @@ def gear_plan(name, squad, player_level):
     if advice is None:
         return None
     plan = GearPlan(pieces={slot: Gear.find(ident) for slot, ident in enumerate(advice.gear, start=1)})
-    plan.set = advised_set(plan.pieces)
+    plan.set = plan.game_set = advised_set(plan.pieces)
+    plan.weapons = element_weapons(int(kit.element or 0), player_level)
     carry = make_squad(squad).main
     if carry is None or carry.name == kit.cn or plan.set not in (SET_DIRECT, SET_OVERLOAD):
         return plan

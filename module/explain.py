@@ -8,11 +8,12 @@ the log, the push messages and the daily report.
 Every reason has an entry: NeedPlayerError.key, module.pause.REASONS and the ends of the scheduler below. A reason
 without one gets the general text (tests/test_explain.py names it).
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Tuple
 
 from module.exception import NeedPlayerError, RequestHumanTakeover
 from module.pause import reason_of
+from module.update import newer_version
 
 LANGS = ('zh-CN', 'en-US')
 # A stop the player gets no closer reason for
@@ -130,6 +131,49 @@ EXPLAIN = _table({
         ('不用处理，维护结束后 APC 自己继续，并去领维护补偿',
          'Nothing to do, APC goes on after the maintenance and claims the compensation'),
     ),
+    'game_update': (
+        ('游戏客户端需要更新', 'The game client needs an update'),
+        ('游戏提示有新版本，重启后仍然进不去', 'The game asks for a new version and a restart does not bring it'),
+        ('在设备上把游戏更新到最新版本（应用商店、模拟器游戏中心或官网），APC 会自动再试；云游戏由平台更新，等待即可',
+         'Update the game on the device (app store, game center of the emulator or website), APC tries again by '
+         'itself. The cloud game is updated by its platform, just wait'),
+    ),
+    'other_device': (
+        ('账号在别的设备上登录了', 'The account is in use on another device'),
+        ('你在手机或别的设备上打开了游戏，这边下线了。APC 先等着，不会马上登录回来把你挤下线',
+         'You opened the game on your phone or another device and this one was logged out. APC waits, it does not '
+         'throw you out by logging in at once'),
+        ('放心玩，到时间 APC 自己登录回来，那时别的设备会下线。想让它马上回来，停止后重新启动 APC；等多久、'
+         '要不要自己回来在「APC 设置 → 出错处理」里选。如果不是你本人登录的，请尽快改密码',
+         'Play on, APC logs in again when the time is up, and the other device is logged out then. Stop and start APC '
+         'to have it back at once. How long it waits, and if it comes back at all, is set under APC Settings > Error '
+         'Handling. If it was not you, change your password soon'),
+    ),
+    'other_device_stop': (
+        ('账号在别的设备上登录了', 'The account is in use on another device'),
+        ('你在手机或别的设备上打开了游戏，这边下线了。按你的设置，APC 停下来等你启动',
+         'You opened the game on your phone or another device and this one was logged out. By your settings APC '
+         'stopped until you start it'),
+        ('玩完以后启动 APC，它会登录回来，那时别的设备会下线。如果不是你本人登录的，请尽快改密码',
+         'Start APC when you are done, it logs in again and the other device is logged out. If it was not you, change '
+         'your password soon'),
+    ),
+    'client_check': (
+        ('游戏报告客户端行为异常', 'The game reported the client'),
+        ('游戏提示检测到客户端行为异常并断开了连接，APC 已停止，没有重启游戏，也不会重试',
+         'The game says it detected abnormal behaviour of the client and closed the connection. APC stopped, it did '
+         'not restart the game and does not try again'),
+        ('先自己打开游戏，看看账号和公告有没有异常，再决定要不要启动 APC；当时的画面在 log/client_check',
+         'Open the game yourself first and look at your account and the notices, then decide whether to start APC '
+         'again. The screenshot is in log/client_check'),
+    ),
+    'account_banned': (
+        ('游戏提示账号被封禁', 'The game says the account is banned'),
+        ('登录时游戏提示账号已被封禁，APC 已停止，不会重试',
+         'The game says at the login that the account is banned. APC stopped and does not try again'),
+        ('自己打开游戏查看封禁时间和理由，有疑问请联系游戏客服',
+         'Open the game yourself to see the time and the reason of the ban, and ask the customer service of the game'),
+    ),
     # Accounts
     'game_login': (
         ('游戏需要你登录', 'The game needs you to log in'),
@@ -225,6 +269,12 @@ EXPLAIN = _table({
         ('看日志最后几行，处理后重新启动 APC', 'Read the last lines of the log, then start APC again'),
     ),
     # Things to do that stop nothing
+    'event_shop_plan': (
+        ('活动商店明天开始买，今天只列清单', 'The event shop is bought from tomorrow on, today only the list'),
+        ('活动货币只有一次，花掉就回不来', 'The currency of an event comes once and cannot be returned'),
+        ('想换顺序或不买，今天在「商店 → 活动商店」里改',
+         'To change the order or keep the points, use Shops > Event Shop today'),
+    ),
     'mine_unstaffed': (
         ('家园有采集建筑没有奇波干活', 'A gathering building at home has no kibo'),
         ('劳作位可能满了，或者没有会这个工种的奇波；空着的时候什么都不产',
@@ -241,6 +291,25 @@ EXPLAIN = _table({
 })
 
 
+# Failures a newer APC may have fixed, and if what the player can do himself is still worth reading then
+UPDATE_FIRST = {'stuck': False, 'too_many_click': False, GENERAL: False, 'page_unknown': True, 'nothing_works': True}
+
+
+def update_first(entry, version):
+    """
+    Args:
+        entry (Explanation):
+        version (str): Newer than the running one
+
+    Returns:
+        Explanation: Its first step is the update
+    """
+    first = (f'先更新到 {version} 再试，新版本可能已经修好了。',
+             f'Update to {version} and try again, it may be fixed there. ')
+    rest = entry.steps if UPDATE_FIRST[entry.key] else FEEDBACK
+    return replace(entry, steps=(first[0] + rest[0], first[1] + rest[1]))
+
+
 def explain(reason):
     """
     Args:
@@ -255,4 +324,6 @@ def explain(reason):
         reason = 'no_task' if 'No task waiting' in str(reason) else 'need_player'
     elif isinstance(reason, BaseException):
         reason = reason_of(reason)
-    return EXPLAIN.get(reason) or EXPLAIN[GENERAL]
+    entry = EXPLAIN.get(reason) or EXPLAIN[GENERAL]
+    version = newer_version() if entry.key in UPDATE_FIRST else ''
+    return update_first(entry, version) if version else entry

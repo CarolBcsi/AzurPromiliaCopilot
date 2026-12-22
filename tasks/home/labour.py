@@ -17,6 +17,7 @@ import os
 import time
 from collections import Counter
 
+import cv2
 import numpy as np
 from alasio.ext import env
 from alasio.base.timer import Timer
@@ -26,7 +27,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.labour.asset import (
     LABOUR_ASSIGNED, LABOUR_FILTER, LABOUR_FILTER_CHECK, LABOUR_FILTER_CONFIRM, LABOUR_FILTERED)
 from module.base.button import ClickButton
-from module.base.server_day import server_day
+from module.base.server_day import server_day, server_now
 from module.base.words import has_any_word, has_word
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, DigitCounter, Ocr
@@ -75,6 +76,8 @@ class LabourTagOcr(Ocr):
 # The button of a mine's page: 待派驻奇波 while no kibo is stationed there
 OCR_STATION = Ocr((820, 560, 1135, 598), name='OCR_LABOUR_STATION')
 STATION_EMPTY = '待派驻奇波'
+# Hour of the server from which the mines are looked for if no chore passed them
+WATCH_HOUR = 12
 
 # 耕作小屋, a tab of its own beside the building list
 FARM_HOUSE = 2017
@@ -291,7 +294,12 @@ class HomeLabour(HomeBuildingList):
             str: The scores drawn on a tile, e.g. '30-30', to know a kibo again in later runs
         """
         x, top = tile_center(row, column)
-        results = Ocr((x - 16, top + 15, x + 22, top + 95), name='OCR_LABOUR_SCORES').detect_and_ocr(self.device.image)
+        # the digits are 9 px high: at their own size nearly every single score was missed, enlarged all are read
+        crop = self.device.image[top + 15:top + 95, x - 16:x + 22]
+        crop = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        crop = cv2.copyMakeBorder(crop, 20, 20, 30, 30, cv2.BORDER_REPLICATE)
+        ocr = Ocr((x - 16, top + 15, x + 22, top + 95), name='OCR_LABOUR_SCORES')
+        results = ocr.detect_and_ocr(crop, direct_ocr=True)
         digits = [re.sub(r'\D', '', r.ocr_text) for r in sorted(results, key=lambda r: r.box[1])]
         return '-'.join(d for d in digits if d)
 
@@ -488,7 +496,7 @@ class HomeLabour(HomeBuildingList):
         """
         equipped = self.labour_equipped()
         return [(r, c) for r, c, pooled, busy in self.labour_tiles() if not pooled and not busy
-                and f'{labor}:{self.labour_tile_signature(r, c)}' not in equipped]
+                and not (equipped and f'{labor}:{self.labour_tile_signature(r, c)}' in equipped)]
 
     def labour_exchange(self, short, spare, demand):
         """
@@ -655,11 +663,19 @@ class HomeLabour(HomeBuildingList):
         """
         Returns:
             bool: If the gathering buildings were not looked at today. labour() does not run with a full pool and Swap
-                off, the very case that hid a mine without a kibo
+                off, the very case that hid a mine without a kibo. The chores that go down the building list read
+                their ribbons on the way, so it waits for them until WATCH_HOUR: a look of its own took 340 s on a
+                slow host (12-22)
         """
         if self.config.is_template_config:
             return False
-        return ConfigFile(self.config, 'labour').load().get('watched') != server_day()
+        if ConfigFile(self.config, 'labour').load().get('watched') == server_day():
+            return False
+        layout = self.building_layout()
+        wanted = set(layout.gatherers())
+        if wanted and not wanted - set(layout.gatherers_today()):
+            return True
+        return server_now().hour >= WATCH_HOUR
 
     def labour_watch(self):
         """
@@ -670,11 +686,11 @@ class HomeLabour(HomeBuildingList):
 
         Pages:
             in: Any
-            out: page_home_building
+            out: page_home_building if it had to look, else unchanged
         """
         logger.hr('Home labour', level=2)
-        self.building_inventory()
-        unstaffed = self.labour_unstaffed(self.building_idle)
+        idle = [HomeBuilding.find(ident) for ident, state in self.building_gatherers().items() if state]
+        unstaffed = self.labour_unstaffed(idle)
         # the places and the pool stay as labour() wrote them
         file = ConfigFile(self.config, 'labour')
         file.save({**file.load(), 'watched': server_day(), 'unstaffed': [b.cn for b in unstaffed]})

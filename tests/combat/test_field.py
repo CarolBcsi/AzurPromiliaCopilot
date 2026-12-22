@@ -1,4 +1,7 @@
 import os
+import time
+
+import pytest
 
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
@@ -197,6 +200,16 @@ class Screens(SimDevice):
 
     def stuck_record_clear(self):
         pass
+
+
+@pytest.fixture
+def clock(clock, monkeypatch):
+    """
+    field_fight() and the controller also read time.time(). The real one made these tests depend on the machine: here
+    every look takes 0.2 s of it, as on a fast one, while the Timers see the second of Screens.screenshot_cost.
+    """
+    monkeypatch.setattr(time, 'time', lambda: 1_800_000_000. + clock.now * 0.2)
+    return clock
 
 
 def field(clock, frame, special=None):
@@ -404,6 +417,7 @@ class TestWorldGuard:
 
         monkeypatch.setattr(field_module, 'special_kibo_near', near)
         guard = FieldWorldGuard()
+        guard.special_look_now = lambda: None
         guard.config = 'template'
         guard.minimap = type('Minimap', (), {'plane': 100000, 'position': (305., -141.)})()
         assert guard.field_special_kibo()[0] == 'special_kibo'
@@ -447,6 +461,7 @@ class TestWorldGuard:
 
         monkeypatch.setattr(field_module, 'special_kibo_near', near)
         guard = FieldWorldGuard()
+        guard.special_look_now = lambda: None
         guard.config = 'template'
         guard.minimap = Mini()
         guard.device = type('Dev', (), {'image': frame('combat/field_elite')})()

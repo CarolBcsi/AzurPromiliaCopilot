@@ -202,7 +202,8 @@ def best_source(sources, needs, price=None):
     best = None
     for source in sources:
         value = score(source, needs, price)
-        if value > 0 and (best is None or value > best[1] + 1e-9):
+        # In parts of the value: the weights of a long plan go down to 1e-8
+        if value > 0 and (best is None or value > best[1] * (1 + 1e-9)):
             best = (source, value)
     return best
 

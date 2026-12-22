@@ -24,7 +24,7 @@ _GROUPS = {
     'KiboPlanner', *KIBO_PLANNER_SLOT_GROUPS, 'KiboCatch', 'KiboDuel',
     'Home', 'HomeCollect', 'HomeFarm', 'HomeBuild', 'HomeFeed', 'HomeLabour',
     'HomeForge', 'HomeOrder', 'HomeCook', 'HomeHatch', 'HomeProduce',
-    'Freebies', 'ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny',
+    'Freebies', 'ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'ShopEvent',
     'SpecialExchange', 'StoryQuest',
     'MainQuestClear', 'WorldTrial', 'ParticleFarm', 'BagBox', 'KiboGrow', 'KiboSkill', 'Affinity',
     'HomeFruitTree', 'HomeRanch', 'HomeTech', 'HomeTotem', 'HomeMill', 'WorldShop',
@@ -44,9 +44,14 @@ _LOCAL_ARGS = {
     # Acts on the records of this profile, once
     ('WorldExplore', 'ResetRegions'), ('Chest', 'ResetRegions'),
     # No file decides that a 异色 boss is touched
-    ('KiboCatch', 'ShinyBossAction'), ('WorldFight', 'ShinyBossAction'), ('SpecialKibo', 'Unproven'),
+    ('KiboCatch', 'ShinyBossAction'), ('WorldFight', 'ShinyBossAction'),
+    # What happens to a special kibo, and the cards it may cost, is each player's own choice
+    *(('SpecialKibo', arg) for arg in ('OffColor', 'Flash', 'StarColor', 'Rare', 'RareRate', 'Card', 'CardReserve',
+                                       'Unproven')),
     # Keeps the kibo that are on the ranch of this account now, once
     ('HomeRanch', 'KeepCurrent'),
+    # A plan that will spend and sell by itself: only the player switches it on, on this PC
+    ('HomeLoop', 'Mode'),
     # Where the messages of this player go; the switches of the events travel
     ('Notify', 'Channel'), ('Notify', 'Key'), ('Notify', 'Target'),
 }

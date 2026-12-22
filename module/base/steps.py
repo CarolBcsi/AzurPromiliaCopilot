@@ -108,6 +108,7 @@ STEPS = {
     'Home feed': ('家园：投喂', 'Homestead: feed'),
     'Home cook': ('家园：烹饪锅', 'Homestead: cooking pot'),
     'Home mill': ('家园：磨坊', 'Homestead: mill'),
+    'Home loop plan': ('家园：循环试算', 'Homestead: loop dry run'),
     'Home hatch': ('家园：孵化桩', 'Homestead: hatchery'),
     'Hatch collect': ('孵化桩：收取奇波', 'Hatchery: collect kibo'),
     'Hatch incubate': ('孵化桩：放入奇波蛋', 'Hatchery: incubate eggs'),
@@ -137,6 +138,12 @@ STEPS = {
     'Totem upgrade {} Lv{}': ('图腾柱：升级 {} 到 Lv{}', 'Totems: upgrade {} to Lv{}'),
     # shops and bag
     'Shop {}': ('商店：{}', 'Shop: {}'),
+    # events
+    'Event stage {}': ('活动关卡：{}', 'Event stages: {}'),
+    'Event stage enter': ('活动关卡：进入', 'Event stages: open the page'),
+    'Event road claim': ('活动关卡：领取指引之路奖励', 'Event stages: claim the rewards for stars and clears'),
+    'Event clears: {} wins': ('活动关卡：补 {} 场通关次数', 'Event stages: {} more wins for the clears'),
+    'Event shop {}': ('活动商店：{}', 'Event shop: {}'),
     'Shop 闪亮奇珍': ('商店：闪亮奇珍', 'Shop: 闪亮奇珍'),
     'Shop scan {}': ('商店：查看货架', 'Shop: read the shelf'),
     'Buy {}({}) x{}': ('购买 {}（{}）×{}', 'Buy {} ({}) x{}'),
@@ -192,6 +199,8 @@ STEPS = {
     'Minigame T{} pl={} (3★={})': ('小游戏 T{}（地图 {}，三星 {}）', 'Minigame T{} (map {}, 3 stars {})'),
     'Unlock energy door {} for {}': ('解锁能量门 {}（{}）', 'Unlock energy door {} ({})'),
     'Kibo catch': ('捕捉奇波', 'Catch kibo'),
+    'Special kibo': ('附近有特殊奇波', 'Special kibo nearby'),
+    '珍迹奇波': ('附近有珍迹奇波', 'Rare 珍迹 kibo nearby'),
     'Kibo spot {}': ('奇波点位：{}', 'Kibo spot: {}'),
     'Kibo farm: {} ({}, family={}, target={})': (
         '刷奇波：{}（{}，家族 {}，目标 {}）', 'Kibo farm: {} ({}, family {}, target {})'),

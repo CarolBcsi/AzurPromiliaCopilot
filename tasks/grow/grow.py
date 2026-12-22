@@ -6,11 +6,14 @@ from tasks.daily.keywords import ActivityQuest_3, ActivityQuest_4, ActivityQuest
 from tasks.grow.character import ROSTER_VISIBLE, UNI_PER_EXP
 from tasks.grow.content import content_level
 from tasks.grow.feed import grow_record
-from tasks.grow.keywords import GrowLine
-from tasks.grow.gear import GEAR_SLOTS, GrowGear
+from tasks.grow.keywords import Gear, GrowLine
+from tasks.grow.gear import GEAR_SLOT_IDS, GEAR_SLOTS
 from tasks.grow.kibo import FEED_LIST_Y, GrowKibo
 from tasks.grow.plan import Member, exp_plan, level_targets, plan_exp, spendable, stock_exp, team_target
 from tasks.grow.soul import GrowSoul
+from tasks.planner.gear import KEY_CARRY, gear_goals, gear_plan, is_carry
+from tasks.planner.model import UNI
+from tasks.planner.scan import PlannerScan
 
 # The activity quests of a level-up: 提升1次角色等级, 提升1次灵子等级, 提升1次奇波等级
 QUESTS = {'hero': ActivityQuest_3, 'soul': ActivityQuest_4, 'kibo': ActivityQuest_5}
@@ -19,7 +22,7 @@ QUESTS = {'hero': ActivityQuest_3, 'soul': ActivityQuest_4, 'kibo': ActivityQues
 DAILY_KEEP = 7
 
 
-class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
+class Grow(GrowKibo, PlannerScan, GrowSoul, ActivityUI):
     def plan_fn(self, line, goal, reserve, uni_reserve=None, keep_small=0):
         """
         Args:
@@ -353,16 +356,104 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
         self.character_enter()
         return {row: self.character_stats(row) for row in self.roster_team_rows()}
 
-    def grow_team_gear(self):
+    def grow_gear_read(self, rows):
         """
-        一键装备 where the setting GearEquip allows it (free), then every piece raised as far as its materials and
-        尤尼 go, the lowest member first, a round of one level per piece at a time so no member takes everything.
+        Returns:
+            dict[int, tuple[str, tuple[GearState, ...]]]: Roster row -> (name, the pieces it wears)
+
+        Pages:
+            in: Any
+            out: page_character
+        """
+        out = {}
+        for row in rows:
+            level, _, name, _, _ = self.character_detail(row)
+            if not level:
+                continue
+            _, gear = self.equip_peek()
+            out[row] = name, gear
+        return out
+
+    def grow_gear_plan(self, rows, player_level):
+        """
+        GearOrder guide, the decision: the pieces that carry the damage first (gear_goals()), the damage dealer before
+        the others. Reads only, the goals are in the log before anything is raised.
+
+        Args:
+            rows (list[int]): Roster rows of the team
+            player_level (int): 星识等级
+
+        Returns:
+            list[tuple[int, GearState, int]]: (roster row, piece, level to raise it to) in their order, a piece once per
+                step it has a part in
+
+        Pages:
+            in: Any
+            out: page_character
+        """
+        members = self.grow_gear_read(rows)
+        squad = [name for name, _ in members.values()]
+        carries = [row for row, (name, _) in members.items() if is_carry(name, squad)]
+        order = []
+        for row, (name, gear) in members.items():
+            plan = gear_plan(name, squad, player_level)
+            goals = gear_goals(gear, plan, row in carries)
+            missing = [piece.cn for piece in plan.missing(gear)] if plan is not None else []
+            logger.attr('GearPlan', f'{name}{" (damage)" if row in carries else ""}: '
+                                    f'{plan.text() if plan is not None else "none"}, not worn: {missing}')
+            for piece in gear:
+                keyword = Gear.find_or_none(piece.gear) if piece.gear else None
+                if keyword is None:
+                    # Not read, gear_goals() has no goal for it
+                    logger.attr('GearGoal', f'{name} slot {piece.slot} not known, stays')
+                    continue
+                steps = [own[piece.slot] for own in goals if own.get(piece.slot, 0) > piece.level]
+                logger.attr('GearGoal', f'{name} {keyword.cn} +{piece.level} -> {steps or "stays"}')
+                order += [((step, row not in carries, piece.slot not in KEY_CARRY, rows.index(row), piece.slot),
+                           (row, piece, own[piece.slot]))
+                          for step, own in enumerate(goals) if own.get(piece.slot, 0) > piece.level]
+        return [entry for _, entry in sorted(order, key=lambda o: o[0])]
+
+    def grow_gear_guide(self, rows, player_level):
+        """
+        GearOrder guide: raise the pieces in the order of grow_gear_plan(). What a piece is short of is not spent on
+        the pieces behind it.
+
+        Args:
+            rows (list[int]): Roster rows of the team
+            player_level (int): 星识等级
+        """
+        levels = {}
+        # Pieces that stopped below a goal: what they lack does not come back within the run
+        stopped = set()
+        for row, piece, goal in self.grow_gear_plan(rows, player_level):
+            key = row, piece.slot
+            level = levels.get(key, piece.level)
+            if level >= goal or key in stopped:
+                continue
+            levels[key] = level + self.gear_enhance(row, GEAR_SLOT_IDS.index(piece.slot), self.config.Grow.UniReserve,
+                                                    goal=goal, gear=Gear.find(piece.gear))
+            if UNI in self.gear_items_short:
+                return
+            if levels[key] < goal:
+                stopped.add(key)
+
+    def grow_team_gear(self, player_level):
+        """
+        一键装备 where the setting GearEquip allows it (free), then the pieces raised with their materials and 尤尼 in
+        the order of the setting GearOrder; all: every piece of a member as far as it goes, then the next member.
+
+        Args:
+            player_level (int): 星识等级
         """
         logger.hr('Team gear', level=2)
         self.character_enter()
         rows = self.roster_team_rows()
         for row in rows:
             self.gear_equip(row)
+        if self.config.Grow.GearOrder == 'guide':
+            self.grow_gear_guide(rows, player_level)
+            return
         reserve = self.config.Grow.UniReserve
         for row in rows:
             for slot in range(len(GEAR_SLOTS)):
@@ -438,7 +529,7 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
         if self.config.Grow.TeamLevel and self.grow_team(player_level):
             leveled.add('hero')
         if self.config.Grow.TeamGear:
-            self.grow_team_gear()
+            self.grow_team_gear(player_level)
         if self.config.Grow.TeamSoul and self.grow_team_soul({row: stats.hp for row, stats in before.items()}):
             leveled.add('soul')
         if self.config.Grow.TeamStar:
