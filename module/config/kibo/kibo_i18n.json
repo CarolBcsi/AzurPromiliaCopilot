@@ -13,7 +13,7 @@
     "Mode": {
       "zh-CN": {
         "name": "运行模式",
-        "help": "图鉴补漏 = 默认按每日/周常目标抓野外与图鉴缺少奇波；定点刷种 = 连续刷指定奇波（含森彩灵蝶等首领 60 秒刷新循环）；跟随规划 = 读取奇波养成规划的 catch_queue（无则回退图鉴补漏）",
+        "help": "图鉴补漏 = 默认按每日/周常目标抓野外与图鉴缺少奇波；定点刷种 = 连续刷指定奇波（含森彩灵蝶等首领 60 秒刷新循环）；跟随规划 = 读取奇波养成规划的 catch_queue（无则回退图鉴补漏）。图鉴补漏时，已经拥有但从没星结过的奇波也会去抓：探索度的「星结奇波」只算星结过的，孵化或进化得来的不算（要先读过它的星结次数，任务「奇波收集」会读）",
         "option_i18n": {
           "codex": "图鉴补漏（按日/周目标抓缺失奇波）",
           "farm": "定点刷种（连续刷指定奇波 / 首领）",
@@ -22,7 +22,7 @@
       },
       "en-US": {
         "name": "Catch Mode",
-        "help": "Codex = default wild/codex gap hunting; Farm = continuous targeted species/boss farm; Planner = read KiboPlanner catch_queue (falls back to Codex when absent)",
+        "help": "Codex = default wild/codex gap hunting; Farm = continuous targeted species/boss farm; Planner = read KiboPlanner catch_queue (falls back to Codex when absent). Codex also hunts kibo you own but never star-linked: 星结奇波 of 探索度 counts star-linked species only, not hatched or evolved ones (known once the Kibo Collection task has read the star-link counts)",
         "option_i18n": {
           "codex": "Codex Gap Hunting",
           "farm": "Targeted Species / Boss Farm",
@@ -63,11 +63,11 @@
     "CodexHunt": {
       "zh-CN": {
         "name": "为图鉴提高地图等级",
-        "help": "图鉴模式下，如果还缺新芽山谷 II 级才出现的奇波（汐灵偶、岚灵偶等 12 种），抓奇波时把新芽山谷临时调到 II 级，抓完（包括出错时）调回原来的等级。II 级野外敌人 Lv.35-70。需要先完成群星的试炼·一"
+        "help": "图鉴模式下，如果还缺（或从没星结过）新芽山谷 II 级才出现的奇波（汐灵偶、岚灵偶等 12 种），抓奇波时把新芽山谷临时调到 II 级，抓完（包括出错时）调回原来的等级。II 级野外敌人 Lv.35-70。需要先完成群星的试炼·一"
       },
       "en-US": {
         "name": "Raise the map level for the codex",
-        "help": "Codex mode: while the codex lacks a species 新芽山谷 only has from map level II on (12 species such as 汐灵偶), the hunt puts 新芽山谷 at II and back to its level afterwards, also after an error. Wild enemies there are Lv.35-70. Needs 群星的试炼·一 done"
+        "help": "Codex mode: while the codex lacks, or you never star-linked, a species 新芽山谷 only has from map level II on (12 species such as 汐灵偶), the hunt puts 新芽山谷 at II and back to its level afterwards, also after an error. Wild enemies there are Lv.35-70. Needs 群星的试炼·一 done"
       }
     },
     "Species": {

@@ -155,6 +155,13 @@ class KiboCatch(
             return None
         return [KiboSpecies.find(species)]
 
+    def kibo_codex_missing(self):
+        """
+        Returns:
+            set[int]: KiboSpecies ids the codex lacks, or known to be never star-linked
+        """
+        return {s.id for s in missing_species(CodexRecord.for_config(self.config), self.kibo_catch_record())}
+
     def kibo_plans(self, record, need):
         """
         Args:
@@ -166,10 +173,11 @@ class KiboCatch(
         """
         species = self.kibo_species()
         log = self.kibo_log
-        # Any species counts for the quests; one the codex lacks also moves the codex and 奇波侦查队, its spots first
+        # Any species counts for the quests; one the codex lacks or that was never star-linked also
+        # moves the codex, 探索度 and 奇波侦查队, its spots first
         missing = set()
         if species is None:
-            missing = {s.id for s in missing_species(CodexRecord.for_config(self.config))}
+            missing = self.kibo_codex_missing()
 
         def value(leg):
             kibo = sum((log.value(t) if log is not None else SPOT_PRIOR) * (MISSING_WEIGHT if t.ref in missing else 1)
@@ -209,7 +217,7 @@ class KiboCatch(
             yield
             return
         plane, level = CODEX_HUNT_LEVEL
-        missing = {s.id for s in missing_species(CodexRecord.for_config(self.config))}
+        missing = self.kibo_codex_missing()
         wanted = missing & map_level_species(plane, level)
         if not wanted:
             logger.info('CodexHunt: the codex has every species of the higher map level')

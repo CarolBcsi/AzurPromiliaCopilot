@@ -304,6 +304,8 @@ class KiboCollectMixin:
         logger.hr(f'Kibo collect: {len(species) - start} / {len(species)} caught once, {len(more)} below {goal}, '
                   f'{len(stops)} stops', level=2)
         self.kibo_no_card = self.kibo_card_unreadable = self.kibo_box_full = False
+        # On the way too, only what is proven ordinary is fought
+        self.farm_cards_only = True
         self._farm_card_min_by_plane = {}
         state = self.kibo_collect_state()
         caught = 0

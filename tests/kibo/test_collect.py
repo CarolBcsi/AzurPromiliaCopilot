@@ -93,6 +93,8 @@ class TestRun:
         assert run.kibo_collect({SMALL, HEAVY}, goal=1) == 2
         # 小岩蹄 had its catch at the first stop, no second card on it
         assert run.visited == ['near', 'far'] and run.cards == 2
+        # What attacks on the way and is not proven ordinary is not fought
+        assert run.field_strict()
 
     def test_more_on_the_way(self, tmp_path, stops):
         run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY, SMALL]})
