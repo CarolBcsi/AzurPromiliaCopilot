@@ -464,6 +464,20 @@ class TestWeek:
         record.add('caught', '珍迹奇波 星云伊', species=500220)
         assert main.rare_week_done(VALLEY) is True and main.rare_week_done(CITY) is False
 
+    def test_seen_counted_once(self, monkeypatch):
+        """The search goes on in a later run and ends without it: still one kibo on the dashboard"""
+        record = shiny.ShinyRecord(None, readonly=True)
+        monkeypatch.setattr(shiny.ShinyRecord, 'for_config', classmethod(lambda cls, config: record))
+        monkeypatch.setattr(notify, 'notify_shiny', lambda config, **kwargs: True)
+        added, rows = [], None
+        for seconds in (0, 1000):
+            task = Search()
+            task.special_report = SpecialKiboCatch.special_report.__get__(task)
+            monkeypatch.setattr(task.config.KiboShinySeen, 'add', lambda: added.append(1))
+            rows = task.rare_record.planes = rows if rows is not None else task.rare_record.planes
+            task.rare_visit(VALLEY, limit(seconds))
+        assert [row['status'] for row in record.rows] == ['seen', 'left'] and len(added) == 1
+
     @pytest.mark.parametrize('here', [None, VALLEY, CITY])
     def test_from_any_map(self, monkeypatch, here):
         """Both 星云伊欧 of the week are caught: 绒心布里尼 is looked for, wherever the character stands"""

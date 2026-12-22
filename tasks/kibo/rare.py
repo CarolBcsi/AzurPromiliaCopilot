@@ -283,9 +283,9 @@ class KiboRare(SpecialKiboCatch):
         search = self.config.KiboRare.Search == 'search'
         if search and self.rare_week_done(plane):
             search = False
+        # Nothing of the kibo of the map before; one of an earlier run is counted already (KiboShinySeen)
+        self.special_shot, self._special_seen_saved = '', bool(row['state'])
         if not row['state']:
-            # Nothing of the kibo of the map before
-            self.special_shot, self._special_seen_saved = '', False
             row['state'] = 'seen'
             record.save()
             self.special_report('seen', RARE, (
