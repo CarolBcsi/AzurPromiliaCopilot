@@ -737,7 +737,7 @@ class HomeRanch(HomeUI):
                 return True
             # a kibo that is somewhere else asks first: never confirmed
             if self.appear(POPUP_CONFIRM):
-                logger.warning(f'Ranch dialog, cancel: {OCR_LABOUR_DIALOG.ocr_single_line(self.device.image)}')
+                logger.warning(f'Ranch dialog, cancel: {OCR_LABOUR_DIALOG.ocr_dialog(self.device.image)}')
                 self.handle_popup_cancel()
                 return False
             if timer.reached():
