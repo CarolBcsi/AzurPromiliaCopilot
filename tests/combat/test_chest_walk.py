@@ -132,6 +132,7 @@ class WorldStick:
 
     def steer(self, bearing, run=False, radius=None):
         self.point = (1, 1)
+        self.run = run
         world = self.world
         world.steers.append((world.distance, world.project(world.x, world.y, world.yaw)[1]))
         world.move = (bearing - self.camera, 6. if run else 3.)
@@ -208,8 +209,6 @@ def approach(monkeypatch, world, seconds=100):
         world.run(world.look)
         assert main.approach_walk_step()
         if world.distance <= world.row:
-            # The way is progress: the stall of the fight never sees more than a few seconds of it
-            assert main._progress_time > start
             return world.now - start
     return None
 

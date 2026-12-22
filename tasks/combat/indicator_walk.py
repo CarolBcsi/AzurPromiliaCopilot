@@ -39,12 +39,15 @@ WALK_SETTLED = 14
 # look is as good as two
 WALK_SETTLE_LOOKS = 4
 WALK_SETTLE_SECONDS = 1.2
+# Seconds until a frame shows a turn of the view to its end: 1.2 s measured on frames of 12-22, a frame is late as well.
+# 12-23: looks before that turned again and went past the marker
+WALK_TURN_SECONDS = 1.5
 # Metres a second of a run. A stick held between two slow looks runs past the chest: then only as long as it is far
 WALK_RUN_SPEED = 6
 # Seconds of walking without coming nearer before a way round is tried
 WALK_BLOCKED = 4
-# Degrees off the way to the chest for the ways round, one after the other, each side twice: past a wide wall
-WALK_ROUND = (50, 50, -50, -50, 90, 90, -90, -90)
+# Degrees off the way to the chest and seconds of the ways round, one after the other: past a rock, then along a wall
+WALK_ROUND = ((50, 0.8), (50, 0.8), (-50, 0.8), (-50, 0.8), (90, 0.8), (-90, 1.6), (90, 3), (-90, 5), (90, 7), (-90, 9))
 
 
 def view_bearing(target):
@@ -90,6 +93,8 @@ class IndicatorWalk:
         self.settling = 0
         self.last = None
         self.still = None
+        # While the view is on its way
+        self.turning = None
         # The last look, and the seconds between two of them
         self.last_look = None
         self.gap = 0
@@ -136,14 +141,9 @@ class IndicatorWalk:
         joystick = self.joystick
         joystick.camera = 0.
         if self.settling:
-            # Standing after a turn or a step: until two looks agree
-            last, self.last = self.last, target.point
-            self.settling -= 1
-            still = self.still is not None and self.still.reached()
-            if not still and (last is None or math.dist(last, target.point) > WALK_SETTLED):
-                if self.settling:
-                    return
-            self.settling = 0
+            self.step_settle(target)
+            if self.settling:
+                return
         if self.is_held(target):
             self.turn_to(target)
             return
@@ -168,8 +168,7 @@ class IndicatorWalk:
             if joystick.point is not None:
                 self.stand()
                 return
-            joystick.camera_turn(bearing * 0.8)
-            self.unsettle()
+            self.turn_view(bearing * 0.8)
             return
 
         if self.blocked is None:
@@ -180,12 +179,12 @@ class IndicatorWalk:
             self.blocked.reset()
         if self.walked + self.blocked.current_time() > WALK_BLOCKED:
             # A rock or a root in the way: over it, then round it, one side after the other
-            side = WALK_ROUND[self.tries % len(WALK_ROUND)]
+            side, seconds = WALK_ROUND[self.tries % len(WALK_ROUND)]
             self.tries += 1
             logger.info(f'No nearer than {self.nearest}m for {WALK_BLOCKED}s, go round')
             joystick.steer(bearing + side, run=True)
             joystick.jump()
-            joystick.hold(bearing + side, 0.8, run=True)
+            joystick.hold(bearing + side, seconds, run=True)
             self.unsettle()
             self.nearest = 0
             self.walked = 0
@@ -212,6 +211,28 @@ class IndicatorWalk:
                 return
         joystick.steer(bearing, run=run)
         return
+
+    def step_settle(self, target):
+        """
+        Standing after a turn or a step: `settling` is 0 once two looks agree
+        """
+        if self.turning is not None and not self.turning.reached():
+            # A held indicator stands still while the view turns
+            return
+        last, self.last = self.last, target.point
+        self.settling -= 1
+        still = self.still is not None and self.still.reached()
+        if still or last is not None and math.dist(last, target.point) <= WALK_SETTLED:
+            self.settling = 0
+
+    def turn_view(self, degree):
+        """
+        The view turns, by about as many degrees (to the right). The next looks wait for it
+        """
+        self.joystick.camera = 0.
+        self.joystick.camera_turn(degree)
+        self.unsettle()
+        self.turning = Timer(WALK_TURN_SECONDS).start()
 
     def unsettle(self):
         """
@@ -254,7 +275,7 @@ class IndicatorWalk:
             seconds = min(max(target.distance * WALK_SECONDS_PER_METRE, low), high)
             if self.way_same >= 2:
                 # Two steps without a change: something in the way, over it or round it
-                bearing += WALK_ROUND[self.tries % len(WALK_ROUND)]
+                bearing += WALK_ROUND[self.tries % len(WALK_ROUND)][0]
                 self.tries += 1
                 self.way_same = 0
                 self.way_distance = 0
@@ -274,5 +295,4 @@ class IndicatorWalk:
         self.nearest = 0
         self.walked = 0
         self.turned += self.turn
-        self.joystick.camera_turn(side * self.turn)
-        self.unsettle()
+        self.turn_view(side * self.turn)

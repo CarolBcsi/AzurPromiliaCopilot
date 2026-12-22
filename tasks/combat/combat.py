@@ -253,8 +253,8 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         logger.hr('Combat execute', level=2)
         self.device.screenshot_interval_set('combat')
         self.combat_approach_reset()
-        self.approach_walk_reset()
         self.combat_progress_reset()
+        self.approach_walk_begin()
         self.combat_chest_reset()
         self.combat_result = None
         stuck_timer = Timer(10).start()
@@ -312,7 +312,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
                         break
                     continue
                 auto_chest.clear()
-                stalled = self.combat_progress_update()
+                stalled = self.combat_progress_update(read=not self._approach_seen)
                 if stalled > self.combat_stall:
                     logger.warning(f'No damage dealt for {int(stalled)}s, the fight does not progress, leave it')
                     self.combat_leave()

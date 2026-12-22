@@ -19,7 +19,9 @@ import numpy as np
 from alasio.logger import logger
 
 from assets.combat.objective.asset import INTERACT_DUNGEON_ROW
-from tasks.combat.indicator_walk import IndicatorWalk
+from tasks.combat.indicator_walk import (
+    WALK_NEAR, WALK_RUN_SPEED, WALK_TURN_MIN, WALK_TURN_SECONDS, IndicatorWalk, view_bearing)
+from tasks.combat.stage_route import StagePosition, StageRoute
 from tasks.story.marker import (
     HELD_AXES, HELD_CENTRE, HELD_TOP, MARKER_EXCLUDE, MarkerIcon, QuestMarker, marker_distance)
 
@@ -41,8 +43,24 @@ APPROACH_ROW_METRES = 4
 # Seconds the goal may be unread on the way, seconds without its marker before another view
 APPROACH_GOAL_LOST = 1.5
 APPROACH_SEEK = 2
-# Metres nearer than ever before that count as progress of the fight
-APPROACH_PROGRESS = 2
+# Metres further than on the last look: the marker is the one of the next place
+APPROACH_NEXT = 12
+# Distances: the most a dungeon has, metres two reads may differ standing, metres a second and the seconds they count
+# for, looks that have to agree on a value that does not follow from the last one
+DISTANCE_MOST = 300
+DISTANCE_SLACK = 3
+DISTANCE_SPEED = 9
+DISTANCE_SECONDS = 2
+DISTANCE_AGREE = 4
+# On the way of a stage: seconds a frame is late, seconds she runs on with the marker out of view, degrees off the middle from which the view
+# turns to it on the run, pixels and seconds of a marker that stands still while the joystick is held, times that is
+# tried before the walk goes straight at the marker
+ROUTE_LATE = 0.5
+ROUTE_BLIND = 1.5
+ROUTE_AIM = 15
+ROUTE_STILL = 4
+ROUTE_STILL_SECONDS = 2.5
+ROUTE_STUCK = 5
 # Within this many metres the walk goes in short steps of this many seconds
 NEAR = 5
 NEAR_STEP = 0.3
@@ -128,17 +146,66 @@ class MarkerPoint:
     side: str = ''
 
 
+class DistanceReader:
+    """
+    Metres on the marker, misreads left out: 43 was read as 4, 0, 225, 344 and 27861 on 12-23, and each of them was
+    walked by. A value that her speed allows since the last one counts, any other only when the looks after it agree.
+    """
+    def __init__(self):
+        self.value = 0
+        self.time = 0.
+        self.other = 0
+        self.count = 0
+
+    def read(self, value):
+        """
+        Args:
+            value (int): As read, 0 if unread
+
+        Returns:
+            int: The value if it counts, 0 otherwise
+        """
+        now = time.time()
+        if not 0 < value <= DISTANCE_MOST:
+            return 0
+        reach = DISTANCE_SLACK + DISTANCE_SPEED * min(now - self.time, DISTANCE_SECONDS)
+        if not self.value or abs(value - self.value) > reach:
+            self.count = self.count + 1 if abs(value - self.other) <= DISTANCE_SLACK else 1
+            self.other = value
+            if self.count < (DISTANCE_AGREE if self.value else 2):
+                return 0
+        self.value, self.time = value, now
+        self.count = 0
+        return value
+
+
 class ApproachWalk:
     """
-    Mixin of Combat: the goal 前往调查 of a fight by hand is walked to by its blue marker.
+    Mixin of Combat: the goal 前往调查 of a fight by hand is walked to by its blue marker, on the way of the stage where
+    the client's data has one (tasks/combat/stage_route.py), straight at the marker elsewhere.
 
     12-22: 危机讨伐 V and VI put it behind her after the first wave, 19 m and 42 m away. She ran straight ahead until
-    the fight was left without progress, at 59 m.
+    the fight was left without progress, at 59 m. 12-23: the last of four places was behind a wall.
     """
+    # Dungeon id of the stage, for its way
+    combat_dungeon = None
+
     _approach_seen = 0.
     _approach_goal = 0.
+    # The place she walks to, and the metres to it on the last look
+    _approach_way = None
     _approach_distance = 0
-    _approach_nearest = 0
+    _approach_reader = None
+    _approach_position = None
+    _approach_follow = None
+    _approach_last_look = 0.
+    # Degrees and metres a second of the joystick, now and on the look before
+    _approach_stick = _approach_before = (0., 0.)
+    # The marker in view last, since when it stands still, times she was stuck
+    _approach_aimed = 0.
+    _approach_turned = 0.
+    _approach_still = None
+    _approach_stuck = 0
 
     @cached_property
     def _approach_walk(self):
@@ -148,11 +215,24 @@ class ApproachWalk:
         walk.band = 0.015
         return walk
 
+    def approach_walk_begin(self):
+        """
+        At the start of a fight
+        """
+        self._approach_way = None
+        self._approach_distance = 0
+        self.approach_walk_reset()
+
     def approach_walk_reset(self):
         self._approach_seen = 0.
         self._approach_goal = 0.
-        self._approach_distance = 0
-        self._approach_nearest = 0
+        self._approach_reader = None
+        self._approach_position = None
+        self._approach_last_look = 0.
+        self._approach_stick = self._approach_before = (0., 0.)
+        self._approach_aimed = 0.
+        self._approach_still = None
+        self._approach_stuck = 0
         self._approach_walk.reset()
 
     def is_approach_goal(self):
@@ -189,8 +269,14 @@ class ApproachWalk:
         marker = dungeon_marker(self.device.image)
         if marker is None and not self._approach_seen:
             return False
-        distance = marker.distance if marker is not None else self._approach_distance
-        if self.appear(INTERACT_DUNGEON_ROW) and distance <= APPROACH_ROW_METRES:
+        if marker is None:
+            distance = 0
+        else:
+            if self._approach_reader is None:
+                self._approach_reader = DistanceReader()
+            distance = marker.distance = self._approach_reader.read(marker.distance)
+        near = distance or (self._approach_distance if self._approach_position is not None else 0)
+        if self.appear(INTERACT_DUNGEON_ROW) and 0 < near <= APPROACH_ROW_METRES:
             self.joystick.release()
             if self.appear_then_click(INTERACT_DUNGEON_ROW, interval=2):
                 logger.info('Place to investigate: its interaction row')
@@ -200,22 +286,163 @@ class ApproachWalk:
             self.joystick.release()
             if now - self._approach_seen > APPROACH_SEEK:
                 logger.info('No marker of the place to investigate on screen, look around')
-                self.joystick.camera_turn(60)
-                self._approach_walk.unsettle()
+                self._approach_walk.turn_view(60)
                 self._approach_seen = now
             return True
         self._approach_seen = now
-        held = self._approach_walk.is_held(target := MarkerPoint(marker.point, marker.distance))
-        logger.attr('Approach', f'({marker.point[0]:.0f}, {marker.point[1]:.0f}), {marker.distance}m'
+        held = self._approach_walk.is_held(target := MarkerPoint(marker.point, distance))
+        logger.attr('Approach', f'({marker.point[0]:.0f}, {marker.point[1]:.0f}), {distance or "?"}m'
                                 f'{" held" if held else ""}')
         if distance:
+            if self._approach_position is None:
+                self._approach_begin_way(distance)
             self._approach_distance = distance
-            if not self._approach_nearest or distance <= self._approach_nearest - APPROACH_PROGRESS:
-                # Nearer than ever: progress like damage is, the fight is not left on the way
-                self._approach_nearest = distance
-                self._progress_time = now
+        if self._approach_position and self._approach_route_step(target, held):
+            return True
         self._approach_walk.step(target)
         return True
+
+    """
+    On the way of the stage
+    """
+
+    def _approach_begin_way(self, distance):
+        """
+        The marker came or came back: the same place as before, or the next one after a fight
+        """
+        self._approach_position = False
+        route = StageRoute.of(self.combat_dungeon) if self.combat_dungeon else None
+        if route is None:
+            return
+        if self._approach_way is None:
+            self._approach_way = 0
+        elif distance > self._approach_distance + APPROACH_NEXT:
+            self._approach_way += 1
+        if self._approach_way >= len(route.places):
+            logger.warning(f'More places than the {len(route.places)} of scene {route.scene}')
+            return
+        position = StagePosition(route, self._approach_way, follow=self._approach_follow)
+        if not position.start(distance):
+            logger.info(f'Place {self._approach_way + 1} of scene {route.scene}: no way known from {distance}m, '
+                        f'straight at its marker')
+            return
+        logger.attr('StageRoute', f'scene {route.scene}, place {self._approach_way + 1} of {len(route.places)}, '
+                                  f'{position}')
+        self._approach_position = position
+
+    def _approach_route_step(self, target, held):
+        """
+        Returns:
+            bool: False if the walk straight at the marker takes this look
+        """
+        position, joystick, walk = self._approach_position, self.joystick, self._approach_walk
+        self._approach_follow = position.follow
+        now = time.time()
+        running = joystick.point is not None
+        if self._approach_last_look:
+            # What the frame shows went on by the last but one steer until the frame before was that late
+            seconds = min(now - self._approach_last_look, 3)
+            for (bearing, speed), part in ((self._approach_before, min(seconds, ROUTE_LATE)),
+                                           (self._approach_stick, max(seconds - ROUTE_LATE, 0))):
+                if speed and part:
+                    position.move(bearing, speed, part)
+        self._approach_last_look = now
+        self._approach_before = self._approach_stick
+        self._approach_stick = self._approach_stick if running else (0., 0.)
+        turning = now - self._approach_turned < WALK_TURN_SECONDS
+        bearing = None if held else view_bearing(target)
+        # While the view is on its way the marker tells where it was, the steps from here on need where it will be
+        if not position.look(target.distance, None if turning else bearing, running=running):
+            logger.info(f'No spot of the way fits {target.distance}m, look where she is again')
+            joystick.release()
+            self._approach_stuck += 1
+            if self._approach_stuck > ROUTE_STUCK or not position.start(target.distance, anywhere=True):
+                return self._approach_leave_way()
+            walk.unsettle()
+            return True
+        if target.distance and target.distance <= WALK_NEAR:
+            return False
+        if held and not (turning and running):
+            self._approach_still = None
+            if running and now - self._approach_aimed < ROUTE_BLIND:
+                # The way leads past the marker: on for a moment, the direction of the view is still known
+                if not turning and (turn := self._approach_turn_view(position.marker())):
+                    self._approach_steer(self._approach_stick[0] - turn, self.joystick.run)
+                return True
+            if running:
+                walk.stand()
+                return True
+            if walk.settling:
+                walk.step_settle(target)
+                if walk.settling:
+                    return True
+            # Out of view by the turns of the run: back by as much as the spots say, by its side if that fails
+            turn = position.marker() if self._approach_aimed and not walk.turned else None
+            if turn is None or abs(turn) < WALK_TURN_MIN or (turn > 0) != (target.point[0] >= walk.centre[0]):
+                walk.step(target)
+                return True
+            walk.turned += abs(turn)
+            walk.turn_view(turn)
+            position.turn(turn)
+            return True
+        self._approach_aimed = now
+        if not running and walk.settling:
+            # After a turn: until the view stands still
+            walk.step_settle(target)
+            if walk.settling:
+                return True
+            position.look(0, bearing)
+        still = self._approach_still
+        if running and still and still[0] == target.distance and math.dist(still[1], target.point) <= ROUTE_STILL:
+            if now - still[2] > ROUTE_STILL_SECONDS:
+                self._approach_stuck += 1
+                self._approach_still = None
+                if self._approach_stuck > ROUTE_STUCK:
+                    return self._approach_leave_way()
+                side = 60 if self._approach_stuck % 2 else -60
+                logger.info(f'Stuck on the way at {target.distance}m, over it')
+                joystick.jump()
+                joystick.hold(self._approach_stick[0] + side, 0.8, run=True)
+                position.start(target.distance, anywhere=self._approach_stuck > 2)
+                walk.unsettle()
+                return True
+        else:
+            self._approach_still = (target.distance, target.point, now)
+        heading, run = position.heading(*self._approach_stick, ROUTE_LATE)
+        if heading is None:
+            # The spots do not agree on a way yet: at the marker, the distances of the next looks tell
+            heading = bearing or 0.
+        logger.attr('Way', f'{position}, {heading:.0f} deg')
+        walk.turned = 0
+        turn = 0. if turning else self._approach_turn_view(bearing)
+        self._approach_steer(heading - turn, run)
+        return True
+
+    def _approach_steer(self, bearing, run):
+        self.joystick.camera = 0.
+        self.joystick.steer(bearing, run=run)
+        self._approach_stick = bearing, WALK_RUN_SPEED if run else WALK_RUN_SPEED / 2
+
+    def _approach_turn_view(self, bearing):
+        """
+        On the run: the view back to the marker before it leaves it, the finger stays on the joystick
+
+        Returns:
+            float: Degrees turned
+        """
+        if bearing is None or abs(bearing) < ROUTE_AIM:
+            return 0.
+        self.joystick.camera = 0.
+        self.joystick.camera_turn(bearing)
+        self._approach_position.turn(bearing)
+        self._approach_turned = time.time()
+        return bearing
+
+    def _approach_leave_way(self):
+        logger.info('The way of the stage does not lead on, straight at the marker')
+        self._approach_position = False
+        self._approach_walk.reset()
+        return False
 
 
 class MarkerWalk:

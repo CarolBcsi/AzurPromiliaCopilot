@@ -62,6 +62,10 @@ class Crisis(Combat):
     crisis_stage: CrisisStage = None
 
     @property
+    def combat_dungeon(self):
+        return self.crisis_stage.dungeon_id if self.crisis_stage else None
+
+    @property
     def crisis_tier(self):
         return ROMAN[self.crisis_stage.difficulty]
 
