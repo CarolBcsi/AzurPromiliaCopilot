@@ -87,6 +87,7 @@ class CloudLoginSession:
                     headless=self.headless,
                     width=LOGIN_VIEWPORT[0],
                     height=LOGIN_VIEWPORT[1],
+                    role='login',
                 )
                 ws_url = browser.start(timeout=25.0)
                 cdp = CDPClient(ws_url, connect_timeout=10.0)

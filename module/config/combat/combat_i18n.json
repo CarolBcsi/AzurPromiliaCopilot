@@ -873,17 +873,17 @@
     "_info": {
       "zh-CN": {
         "name": "日渡尘影",
-        "help": "在星协集会的日渡尘影逐关挑战塑流圜影、恒溯圜影和汐变圜影：日渡尘影没有自动战斗（通关过的关卡也没有），APC 手动打，看到敌人起手的红圈时完美闪避，奇波合击键亮起时星结合击；输一关当天就不再挑战，第二天再试。每天再打一次没拿满三星的最低关卡。同一关两次没有收获（输了，或重打没多拿星）就等队伍里等级最低的成员升级，或两天后再试。领取首通奖励和星数奖励（奖励馈赠）。恒溯圜影和汐变圜影要两支没有重复成员的队伍。日渡尘影不消耗体力，不花秘虹晶、不买次数"
+        "help": "在星协集会的日渡尘影逐关挑战塑流圜影、恒溯圜影和汐变圜影：日渡尘影没有自动战斗（通关过的关卡也没有），APC 手动打，看到敌人起手的红圈时完美闪避，奇波合击键亮起时星结合击；输掉的关卡第二天再试，不影响其他关卡；保存在输掉房间里的进度会放弃，从第一间重新打。没拿满三星的关卡从最低的开始补星，只要还有收获就继续打。同一关两次没有收获（输了，或重打没多拿星）就等队伍里等级最低的成员升级，或两天后再试。领取首通奖励和星数奖励（奖励馈赠）。恒溯圜影和汐变圜影要两支没有重复成员的队伍。日渡尘影不消耗体力，不花秘虹晶、不买次数"
       },
       "en-US": {
         "name": "Sunset Echoes (日渡尘影)",
-        "help": "Clear the stages of 塑流圜影, 恒溯圜影 and 汐变圜影 in 日渡尘影 (星协集会) one after another. 日渡尘影 has no auto battle, not even on a cleared stage, so APC fights by hand, with a perfect dodge at an enemy's red wind-up ring and the kibo's joint attack (星结合击) when its button shows; a lost stage ends the day and is tried again the next day. Once a day the lowest stage short of three stars is fought again. A stage that gained nothing twice in a row (lost, or won again without a new star) waits until the weakest member of the team gains a level, or for two days. Claims the first-clear rewards and the star milestones (奖励馈赠). 恒溯圜影 and 汐变圜影 take two teams with no member in common. 日渡尘影 costs no stamina, never spends 秘虹晶 or buys attempts"
+        "help": "Clear the stages of 塑流圜影, 恒溯圜影 and 汐变圜影 in 日渡尘影 (星协集会) one after another. 日渡尘影 has no auto battle, not even on a cleared stage, so APC fights by hand, with a perfect dodge at an enemy's red wind-up ring and the kibo's joint attack (星结合击) when its button shows; a lost stage is tried again the next day and the other stages go on; the progress saved in its lost room is given up and it starts again at its first room. Stages short of three stars are fought again from the lowest up, as long as they gain. A stage that gained nothing twice in a row (lost, or won again without a new star) waits until the weakest member of the team gains a level, or for two days. Claims the first-clear rewards and the star milestones (奖励馈赠). 恒溯圜影 and 汐变圜影 take two teams with no member in common. 日渡尘影 costs no stamina, never spends 秘虹晶 or buys attempts"
       }
     },
     "Teams": {
       "zh-CN": {
         "name": "双队编队",
-        "help": "恒溯圜影和汐变圜影要两支没有重复成员的队伍。自动：第一队用当前启用的编队（只读取，不修改），第二队由编队工具在战斗编队（成长编队之后的那一个）里配出不含第一队成员的最强三人；每次运行在第一个双队关卡把两队都按这个方案重新设置（队伍成长或换人后不会留着旧的弱队），从不改动成长编队。编队工具还没跑过（或只预览）时，自动和「预设编队」一样。预设编队：用下面两个预设编队，只填空着的队伍，手动配好的队伍保留",
+        "help": "塑流圜影用一支队伍，恒溯圜影和汐变圜影要两支没有重复成员的队伍。自动：塑流圜影每次运行都换上当前启用的编队；双队关卡第一队用当前启用的编队（只读取，不修改），第二队由编队工具在战斗编队（成长编队之后的那一个）里配出不含第一队成员的最强三人；每次运行在第一个双队关卡把两队都按这个方案重新设置（队伍成长或换人后不会留着旧的弱队），从不改动成长编队。编队工具还没跑过（或只预览）时，自动和「预设编队」一样。预设编队：用下面两个预设编队，只填空着的队伍，手动配好的队伍保留",
         "option_i18n": {
           "auto": "自动",
           "preset": "预设编队"
@@ -891,7 +891,7 @@
       },
       "en-US": {
         "name": "Two Teams",
-        "help": "恒溯圜影 and 汐变圜影 take two teams with no member in common. Auto: team 1 is the active squad (only read, never edited), team 2 is the combat preset (the one after the growth squads), set by TeamSet to the strongest trio without team 1's members; each run sets both teams of its first two-team stage to this plan, so an old weaker team never sticks; the growth squads are never edited. Until TeamSet has run (or while it only previews), Auto goes as Presets. Presets: the two presets below fill empty teams only, teams set by hand are kept",
+        "help": "塑流圜影 takes one team, 恒溯圜影 and 汐变圜影 two with no member in common. Auto: the stages of one team get the active squad, once a run; of the two teams, team 1 is the active squad (only read, never edited), team 2 is the combat preset (the one after the growth squads), set by TeamSet to the strongest trio without team 1's members; each run sets both teams of its first two-team stage to this plan, so an old weaker team never sticks; the growth squads are never edited. Until TeamSet has run (or while it only previews), Auto goes as Presets. Presets: the two presets below fill empty teams only, teams set by hand are kept",
         "option_i18n": {
           "auto": "Auto",
           "preset": "Presets"
@@ -941,6 +941,16 @@
           "4": "04"
         }
       }
+    },
+    "DailyTries": {
+      "zh-CN": {
+        "name": "每天无收获次数",
+        "help": "一天里没有收获的战斗（输了，或重打没多拿星）达到这个次数，日渡尘影就等第二天。有收获的战斗不算。一场双队战斗最多 10 分钟"
+      },
+      "en-US": {
+        "name": "Tries Without a Gain",
+        "help": "日渡尘影 waits for the next day after this many fights without a gain (lost, or won again without a new star). Fights that gain do not count. A fight of two teams takes up to 10 minutes"
+      }
     }
   },
   "AbyssStars": {
@@ -963,11 +973,11 @@
     "_info": {
       "zh-CN": {
         "name": "今日日渡尘影补星",
-        "help": "今天为了补星再次挑战的关卡数，每天一次，04:00 重置"
+        "help": "今天重打了但没多拿星的关卡数，计入「每天无收获次数」，04:00 重置"
       },
       "en-US": {
         "name": "日渡尘影 Star Retries Today",
-        "help": "Stages fought again today for their missing stars, one a day, resets at 04:00"
+        "help": "Stages fought again today without a new star, counted in Tries Without a Gain, resets at 04:00"
       }
     }
   },
@@ -975,11 +985,11 @@
     "_info": {
       "zh-CN": {
         "name": "今日日渡尘影失败",
-        "help": "今天日渡尘影战斗失败的次数，失败一次就等到明天，04:00 重置"
+        "help": "今天日渡尘影战斗失败的次数，计入「每天无收获次数」，04:00 重置"
       },
       "en-US": {
         "name": "日渡尘影 Lost Today",
-        "help": "日渡尘影 fights lost today, one loss waits for tomorrow, resets at 04:00"
+        "help": "日渡尘影 fights lost today, counted in Tries Without a Gain, resets at 04:00"
       }
     }
   },

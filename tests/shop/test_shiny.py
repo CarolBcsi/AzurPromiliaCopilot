@@ -1,7 +1,9 @@
 import os
+from datetime import timedelta
 from types import SimpleNamespace
 
 from alasio.base.image.imfile import image_load
+from alasio.base.timer import getnow
 from alasio.testing.screenshot import image
 
 from assets.freebies.asset import SHOP_DIALOG_CLOSE
@@ -304,3 +306,22 @@ class TestGuide:
             2030106: 2, 2030202: 21, 2030307: 40, 2030308: 4, 2030409: 10}
         assert len(dialogs) == 5
         assert added == [2 * 300 + 21 * 100 + 40 * 1000 + 4 * 6000 + 10 * 10000]
+
+
+class TestReserve:
+    """What gifts and totems leave to 闪亮奇珍: the settings of the task Shop"""
+
+    @staticmethod
+    def reserve(monkeypatch, spent, time):
+        values = {('Shop', 'ShopShiny', 'CoinReserve'): 300000, ('Shop', 'ShopShiny', 'WeeklySpend'): 1000000,
+                  ('Shop', 'ShopShinySpent', 'Value'): spent, ('Shop', 'ShopShinySpent', 'Time'): time}
+        shop = ShinyShop(Config('template'), device=object())
+        monkeypatch.setattr(shop.config, 'cross_get', lambda *key, default=None: values[key])
+        return shop.shop_reserve()
+
+    def test_settings_of_the_player(self, monkeypatch):
+        assert self.reserve(monkeypatch, 584000, getnow()) == 300000 + 416000
+        assert self.reserve(monkeypatch, 1200000, getnow()) == 300000
+
+    def test_spending_of_last_week_is_over(self, monkeypatch):
+        assert self.reserve(monkeypatch, 584000, getnow() - timedelta(days=8)) == 1300000

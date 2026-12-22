@@ -3,6 +3,7 @@ from alasio.logger import logger
 
 from assets.freebies.asset import EVENT_CHECK
 from module.base.button import ClickButton
+from module.base.words import has_word, variants
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_event
@@ -16,8 +17,9 @@ EVENT_TAB_DOTS = (205, 90, 245, 640)
 EVENT_TAB_LIST = DragList('EVENT_TAB_LIST', area=(20, 100, 300, 600), drag_vector=(0.55, 0.65),
                           drag_area=(140, 200, 160, 540))
 # Everything right of the tab list. Events differ in layout, but a free reward is always the text 领取
-# (已领取 / 已完成 / 进行中 / 前往 are other states and never match).
+# (已领取 / 已完成 / 进行中 / 前往 are other states and never match), 受け取る on JP.
 OCR_EVENT_CLAIM = Ocr((320, 130, 1260, 700), name='OCR_EVENT_CLAIM')
+EVENT_CLAIM_TEXTS = variants('领取')
 # A task list of a tab, its rows may be below the fold. Dragged by ~260 px on a line clear of the buttons
 EVENT_CONTENT = DragList('EVENT_CONTENT', area=(330, 200, 1250, 640), drag_vector=(0.55, 0.65),
                          drag_area=(790, 280, 810, 580))
@@ -32,7 +34,7 @@ class EventReward(SurveyReward):
         results = OCR_EVENT_CLAIM.detect_and_ocr(self.device.image)
         buttons = []
         for result in results:
-            if result.ocr_text == '领取':
+            if result.ocr_text in EVENT_CLAIM_TEXTS:
                 x, y = result.center
                 buttons.append(ClickButton((x - 30, y - 15, x + 30, y + 15), name=f'EVENT_CLAIM_{x}_{y}'))
         return buttons
@@ -166,7 +168,7 @@ class EventReward(SurveyReward):
             self.event_tab_open(title, button)
             claimed += self.event_claim_tab()
             # Events whose rewards are not 领取 buttons
-            if '侦查' in title:
+            if has_word(title, '侦查'):
                 claimed += self.survey_claim()
         logger.attr('EventClaimed', claimed)
         return claimed

@@ -302,6 +302,13 @@ def team_planned(config_name: str) -> bool:
     return bool(team_file(config_name).load().get('planned'))
 
 
+def abyss_first_preset(config_name: str) -> int:
+    """The preset of the first of 日渡尘影's two teams (TeamSet.team_two), the active squad then; 0 if not planned"""
+    abyss = (team_file(config_name).load().get('combat') or {}).get('abyss') or {}
+    first = abyss.get('first')
+    return first if first in (1, 2, 3, 4) else 0
+
+
 def abyss_second_team(config_name: str, now=None) -> List[str]:
     """
     The second team of 日渡尘影's two (TeamSet.team_two) while 汐变圜影 is open to the account: Abyss entered it

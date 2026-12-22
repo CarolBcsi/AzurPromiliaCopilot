@@ -562,8 +562,9 @@ class TestMultiModeAndRoomTransition:
         )
         stub.run()
         assert stub.entered_modes == [1]
-        assert stub.fights == [(1, 7, 0)]
-        assert stub.config.AbyssLossesToday.Value == 1
+        # VII lost, then the star retries of V and VI: three fights without a gain end the day
+        assert stub.fights == [(1, 7, 0), (1, 5, 0), (1, 6, 0)]
+        assert stub.config.AbyssLossesToday.Value == 3
 
     def test_run_skips_mode3_during_off_season(self, monkeypatch):
         stub = _prepare_stub(

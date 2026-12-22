@@ -53,6 +53,16 @@ class TestEvent:
         # The selected tab is not listed again
         assert [title for title, _ in main.event_tabs()] == ['花会缘结之约']
 
+    @image('freebies/event.webp')
+    def test_claim_texts(self, main: Freebies, monkeypatch):
+        # The JP client says 受け取る; the claimed and the open states of both languages stay untouched
+        from types import SimpleNamespace
+        import tasks.freebies.event as event
+        texts = ['领取', '受け取る', '已领取', '受取済み', '进行中', '前往']
+        rows = [SimpleNamespace(ocr_text=text, center=(900, 200 + 50 * i)) for i, text in enumerate(texts)]
+        monkeypatch.setattr(event.OCR_EVENT_CLAIM, 'detect_and_ocr', lambda image: rows)
+        assert [button.name for button in main.event_claim_buttons()] == ['EVENT_CLAIM_900_200', 'EVENT_CLAIM_900_250']
+
     @image('freebies/event_task_claimed.webp')
     def test_task_claimed(self, main: Freebies):
         # 已完成 / 进行中 / 前往

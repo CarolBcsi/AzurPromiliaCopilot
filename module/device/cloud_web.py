@@ -44,7 +44,7 @@ from module.device.cloud_patch import (
 from module.device.control import TouchBuilder, ensure_int, ensure_time, insert_swipe, point2str
 from module.device.device import StuckAndClickMixin
 from module.device.screenshot import SCREEN_SIZE, limit_in
-from module.exception import GameNotRunningError, RequestHumanTakeover
+from module.exception import BrowserInUseError, GameNotRunningError, RequestHumanTakeover, session_terminated
 
 # HTTP response headers that must be stripped when fulfilling a modified Fetch response body
 _STRIP_RESPONSE_HEADERS = frozenset({
@@ -218,20 +218,25 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                     browser = candidate
                     self._browser_path = bpath
                     break
+                except BrowserInUseError:
+                    # Another browser would meet the same profile
+                    raise
                 except Exception as e:
                     last_err = e
                     logger.warning(f'CloudWeb browser launch failed ({bpath}): {type(e).__name__}: {e}')
                     if idx + 1 < len(candidates):
                         logger.info(f'Retrying CloudWeb with fallback browser: {candidates[idx + 1]}')
-                        continue
-                    raise
             if browser is None:
-                raise last_err if last_err is not None else RuntimeError('Failed to launch CloudWeb browser')
-            cdp = CDPClient(ws_url, connect_timeout=10.0)
+                # No fault of a task: the scheduler tries the restart again later, see module/pause.py
+                raise GameNotRunningError(f'Cloud game browser did not start: {last_err}') from last_err
             self._browser = browser
-            self._cdp = cdp
-            self._setup_cdp_locked(cdp)
-            return cdp
+            try:
+                self._cdp = CDPClient(ws_url, connect_timeout=10.0)
+                self._setup_cdp_locked(self._cdp)
+            except Exception as e:
+                self._close_browser_locked()
+                raise GameNotRunningError(f'Cloud game browser does not answer: {type(e).__name__}: {e}') from e
+            return self._cdp
 
     def _setup_cdp_locked(self, cdp: CDPClient) -> None:
         cdp.call('Page.enable')
@@ -581,7 +586,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 raise RequestHumanTakeover('云游戏登录凭证已过期，请在 APC 的「云游戏登录」中重新登录')
             if st.get('sessionTerminated') or st.get('fatalError'):
                 msg = st.get('sessionTerminateMsg') or st.get('fatalError') or 'session terminated'
-                raise GameNotRunningError(f'CloudWeb session terminated: {msg}')
+                raise session_terminated('CloudWeb session terminated', msg)
             body = st.get('bodyText', '')
             if '选择节点' in body or '确认节点' in body:
                 self._click_dom_text(_NODE_CONFIRM_LABELS, exact=True)
@@ -732,7 +737,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                     raise RequestHumanTakeover('云游戏登录凭证已过期或账号在别处登录，请重新登录')
                 if st.get('sessionTerminated') or st.get('fatalError'):
                     msg = st.get('sessionTerminateMsg') or st.get('fatalError') or 'session terminated'
-                    raise GameNotRunningError(f'CloudWeb session terminated: {msg}')
+                    raise session_terminated('CloudWeb session terminated', msg)
                 vw, vh = int(st.get('videoWidth') or 0), int(st.get('videoHeight') or 0)
                 warming_up = (
                     st.get('isReconnecting')
