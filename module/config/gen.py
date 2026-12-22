@@ -258,6 +258,21 @@ class Generator(IndexGenerator):
                                 value=species.text(lang))
         return data
 
+    @args_yaml_postprocess('tool')
+    def tool_options(cls, data):
+        from tasks.kibo.farm import farm_species_options
+        return deep_set(data, keys='PresetApply.args.FarmSpecies.option',
+                        value=['keep'] + [s.name for s in farm_species_options()])
+
+    @i18n_json_postprocess('tool')
+    def tool_i18n(cls, data):
+        from tasks.kibo.farm import farm_species_options
+        for lang in LANGS:
+            for species in farm_species_options():
+                data = deep_set(data, keys=['PresetApply', 'FarmSpecies', lang, 'option_i18n', species.name],
+                                value=species.text(lang))
+        return data
+
 
 def check_alasio():
     """

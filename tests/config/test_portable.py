@@ -74,7 +74,8 @@ def test_sparse_import_preserves_absent_fields_and_order():
 def test_tool_preferences_transfer_without_private_names_or_internal_actions():
     source = {
         ('GameSettings', 'GameSettings'): {'AutoCalibrate': False, 'HideDamageNumbers': True},
-        ('PresetApply', 'PresetApply'): {'Profile': 'shiny_hunter', 'DryRun': True},
+        ('PresetApply', 'PresetApply'): {
+            'Profile': 'shiny_hunter', 'FarmSpecies': 'KiboSpecies_500185', 'DryRun': True},
         ('TeamSet', 'TeamSet'): {
             'Mode': 'custom', 'Squads': 2, 'Squad1': ' 塗山小玉、米砂， メイプル ',
             'Squad2': 'CharacterKit_109001,兰香子,莉莉', 'Squad3': '',
