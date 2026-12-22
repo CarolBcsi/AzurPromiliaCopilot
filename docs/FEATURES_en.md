@@ -187,6 +187,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Part of the exploration: played from easy to hard for three stars once the other collectibles are done. To leave them out, set "Exploration Challenge & Minigame Mode" to Disabled.
 - Still being improved, some games and spots cannot be won yet. A spot lost 3 times in a row waits for a better solution in an APC update. Those with fights are also tried again when your 星识等级 goes up.
 - For challenges with fights, the three highest-level characters step in and your squad is put back afterwards.
+- 守护稻草人 (scarecrow) is left out for now: the current way to play it has never won.
 
 **Mount Auto-Feed**
 - Puts dishes into the snack bag of a hungry mount. When the dishes run out, raw ingredients are not used by default.
@@ -220,7 +221,8 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - A flash kibo most likely shows its plain name, so the name does not give it away. "Enemies that cannot be told apart" decides what to do, for every fight in the open world.
 - "Fight as usual" (default): attacks when nothing looks special. The chance of hitting such a flash kibo is below 0.1%.
 - "Strict": attacks only enemies the game data says can never be special, or camps where APC got on the mount and looked first without the icon showing (no guarantee). The price: Field Elites are skipped all day, the particle sweep takes about 20 s more per camp, and many story fights, chests, puzzles and minigames are skipped.
-- Two exceptions: while APC leaves, the game's own auto battle may hit what stands next to you, and the minigames 守护稻草人 and 阻止捣乱的地息灵 still attack.
+- Minigames that need strikes are begun only after such a look at the place, and left if the icon shows.
+- One exception: while APC leaves, the game's own auto battle may hit what stands next to you.
 
 **Kibo Catching**
 - By default it fills codex gaps: species you lack come first, 20 a week, spread over the days.
