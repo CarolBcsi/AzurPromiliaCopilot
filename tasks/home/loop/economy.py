@@ -327,9 +327,36 @@ def sale_rules(home, catalog, plan, held=None, hold=HOLD_DAYS):
     return out
 
 
-def rows_to_start(home, catalog, plan, credit, lead):
+def food_to_make(home, catalog, plan, hours):
     """
-    The batches of a visit: first the chains of the best paid open orders, then what is the furthest behind its rate.
+    The food the table lacks for the next hours, whatever the rates say: without it every station slows down.
+
+    Returns:
+        dict[str, int]: Recipe key -> pieces, the foods of the plan that give the most for what they sell for
+    """
+    foods = sorted((f for f in catalog.foods if f in plan.feed),
+                   key=lambda f: catalog.price.get(f, 0) / catalog.foods[f])
+    want = min(plan.satiety / 24 * hours, home.table_max) - home.table
+    want -= sum(home.stock.get(food, 0) * catalog.foods[food] for food in foods)
+    out = {}
+    for food in foods:
+        maker = catalog.maker(food)
+        if want <= 0:
+            break
+        if maker is None:
+            continue
+        pieces = math.ceil(want / catalog.foods[food] / maker.yields)
+        out[maker.key] = pieces
+        # the wheat may not do for all of it, the next food fills the rest
+        able = min((home.stock.get(item, 0) // n for item, n in maker.materials), default=pieces)
+        want -= min(pieces, able) * maker.yields * catalog.foods[food]
+    return out
+
+
+def rows_to_start(home, catalog, plan, credit, lead, first=None):
+    """
+    The batches of a visit: the food that lacks, the chains of the best paid open orders, then what is the furthest
+    behind its rate.
 
     Args:
         home (HomeStock):
@@ -337,6 +364,7 @@ def rows_to_start(home, catalog, plan, credit, lead):
         plan (DayPlan):
         credit (dict[str, float]): Recipe key -> pieces it is behind its rate, see owe()
         lead (float): Hours the rows have to last
+        first (dict[str, int] | None): Recipe key -> pieces, see food_to_make()
 
     Returns:
         list[tuple[str, int]]: (recipe key, pieces) in the order to start them
@@ -361,6 +389,8 @@ def rows_to_start(home, catalog, plan, credit, lead):
         out.append((key, int(amount)))
         return amount
 
+    for key, amount in (first or {}).items():
+        start(key, amount - queued[key])
     for _, needs, _ in sorted(home.orders, key=lambda o: -o[2])[:ORDERS_FIRST]:
         # down the chain, at most ore -> ingot -> good -> order
         for _ in range(4):

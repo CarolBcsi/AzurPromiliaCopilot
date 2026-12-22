@@ -313,7 +313,7 @@ def order_demand(player_level, tier=1):
     return out
 
 
-def home_catalog(player_level, buildings, speeds=None, wild_satiety=5):
+def home_catalog(player_level, buildings, speeds=None, wild_satiety=5, foods=None, locked=(), ingredients=True):
     """
     Args:
         player_level (int): 星识等级
@@ -332,7 +332,7 @@ def home_catalog(player_level, buildings, speeds=None, wild_satiety=5):
         of_group.setdefault(HomeBuilding.find(building).production_group, building)
     for key, product, output, amount, materials, groups, seconds, satiety, limit in raw_recipes(player_level):
         places = [of_group[g] for g in groups if g in of_group]
-        if not places:
+        if not places or key.partition('#')[0] in locked:
             continue
         # the quickest of the stations that make it, two pots work beside each other
         building = min(places, key=lambda b: (pace[b] / out.buildings[b], b))
@@ -348,12 +348,14 @@ def home_catalog(player_level, buildings, speeds=None, wild_satiety=5):
                 out.price[key] = price.price
     out.chance = {k: v for k, v in marked_up_chance(player_level).items() if v > 0}
     more = 1.1 if tech_known(TECH_FOOD, player_level) else 1.
+    allowed = None if foods is None else {base_key(f'common_item:{food}') for food in foods}
     for food in HomeFood.instances.values():
         key = f'common_item:{food.id}'
-        if (food.pet_satiety or 0) >= wild_satiety and base_key(key) == key:
+        if (food.pet_satiety or 0) >= wild_satiety and base_key(key) == key and (allowed is None or key in allowed):
             out.foods[key] = food.pet_satiety * more
-    out.shop = {key_of(g.item): g.cost[2] for g in HomeShopGoods.instances.values()
-                if g.limit == WEEKLY_LIMIT and g.player_level <= player_level}
+    if ingredients:
+        out.shop = {key_of(g.item): g.cost[2] for g in HomeShopGoods.instances.values()
+                    if g.limit == WEEKLY_LIMIT and g.player_level <= player_level}
     out.demand = order_demand(player_level)
     out.senior = order_demand(player_level, tier=3)
     return out

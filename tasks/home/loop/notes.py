@@ -5,18 +5,17 @@ with the mode off nothing is written.
 The first base of a home task: each method reads through the chore it wraps and passes its result on unchanged.
 """
 import time
-from collections import Counter
 from datetime import timedelta
 
 from alasio.base.timer import getnow
 from alasio.logger import logger
 
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
-from tasks.home.keywords import HomeBuilding, HomeCooking
+from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood
 from tasks.home.loop.catalog import item_products, recipe_key
 from tasks.home.loop.daily import HomeDaily
 from tasks.home.loop.day import loop_day
-from tasks.home.loop.plan import loop_plan, station_recipes
+from tasks.home.loop.plan import horizon_hours, loop_plan, station_recipes
 from tasks.home.loop.state import HomeState, key_of
 
 # The tasks whose Enable of the scheduler decides about a station: the player's switches stay in force
@@ -29,7 +28,7 @@ RESET_HOUR = 4
 def loop_mode(config):
     """
     Returns:
-        str: HomeLoop.Mode, 'off' or 'dry_run'
+        str: HomeLoop.Mode, 'off', 'dry_run' or 'run'
     """
     return home_arg(config, 'HomeLoop', 'Mode', 'off')
 
@@ -56,6 +55,8 @@ class HomeLoopNotes:
     loop_income = 0
     # Satiety on the table when this visit came, None if not read
     loop_came = None
+    # key -> amount the orders, the forge, the buildings and the cards still take
+    loop_keep = {}
     # [(recipe key, amount)] started on this visit
     loop_begun = ()
 
@@ -70,6 +71,7 @@ class HomeLoopNotes:
         self.loop_income = 0
         self.loop_came = None
         self.loop_begun = []
+        self.loop_keep = {}
         if getattr(self.config, 'is_template_config', False) or loop_mode(self.config) == 'off':
             return
         self.loop_began = time.monotonic()
@@ -108,24 +110,53 @@ class HomeLoopNotes:
         seconds = time.monotonic() - self.loop_began
         state.note_cost(f'task:{task}', seconds)
         state.note_visit(now)
-        plots = 0
-        if self.loop_group_on('Home', 'HomeFarm') and hasattr(self, 'farm_plots'):
-            plots = self.farm_plots()
-        elif self.loop_group_on('Home', 'HomeFarm'):
-            plots = int(self.config.cross_get('Dashboard', 'HomePlots', 'Value', default=0) or 0)
+        plots = self.loop_plots()
         plan = loop_plan(
             state, now, buildings=self.loop_buildings(), plots=plots,
             player_level=known_player_level(self.config, default=0),
             reset=int(next_reset(getnow().astimezone()).timestamp()),
         )
         self.loop_count(state, plan, now)
-        day = loop_day(state, now, placed=self.loop_placed(), plots=plots,
-                       player_level=known_player_level(self.config, default=0), hours=plan.horizon,
-                       began=self.loop_begun)
+        day = self.loop_today(now)
         state.save()
         self.loop_log(plan, task, seconds)
         day.log()
         return plan
+
+    def loop_plots(self):
+        """
+        Returns:
+            int: Plots in use, 0 with the farm off
+        """
+        if not self.loop_group_on('Home', 'HomeFarm'):
+            return 0
+        if hasattr(self, 'farm_plots'):
+            return self.farm_plots()
+        return int(self.config.cross_get('Dashboard', 'HomePlots', 'Value', default=0) or 0)
+
+    def loop_foods(self):
+        """
+        Returns:
+            list[int]: HomeFood ids the player allows on the table, none with the feeding off
+        """
+        if not self.loop_group_on('Home', 'HomeFeed'):
+            return []
+        names = self.config.cross_get('Home', 'HomeFeed', 'Foods', default=()) or ()
+        if isinstance(names, str):
+            names = [name.strip() for name in names.split('>')]
+        return [food.id for name in names if (food := HomeFood.find_or_none(name)) is not None]
+
+    def loop_today(self, now=None):
+        """
+        Returns:
+            LoopDay: What the record says to do right now
+        """
+        state = self.loop_state
+        now = int(time.time()) if now is None else now
+        return loop_day(state, now, placed=self.loop_placed(), plots=self.loop_plots(),
+                        player_level=known_player_level(self.config, default=0),
+                        hours=horizon_hours(state.gaps()), began=self.loop_begun, keep=self.loop_keep,
+                        foods=self.loop_foods())
 
     def loop_group_on(self, task, group):
         """If the task and the group of a chore are on"""
@@ -135,11 +166,12 @@ class HomeLoopNotes:
     def loop_placed(self):
         """
         Returns:
-            dict[int, int]: Stations with a queue whose task is on -> how many are placed
+            dict[int, int]: Stations with a queue whose task is on -> how many work. One of each kind: the chores
+                open the first 工作台 or 熔炉 of the list only
         """
         from tasks.home.building import BuildingLayoutRecord
-        placed = Counter(BuildingLayoutRecord.for_config(self.config).slots.values())
-        return {b: placed[b] for b in station_recipes() if placed[b] and self.config.cross_get(
+        placed = set(BuildingLayoutRecord.for_config(self.config).slots.values())
+        return {b: 1 for b in station_recipes() if b in placed and self.config.cross_get(
             STATION_TASKS.get(b, 'HomeProduce'), 'Scheduler', 'Enable', default=False)}
 
     def loop_buildings(self):
@@ -163,8 +195,12 @@ class HomeLoopNotes:
 
     def loop_log(self, plan, task, seconds):
         logger.hr('Home loop plan', level=2)
-        lead = 'guide mode' if home_coin_guide(self.config) else 'usual home tasks'
-        logger.info(f'Dry run beside the {lead}: nothing is clicked. {task} took {seconds:.0f}s')
+        if loop_mode(self.config) == 'run':
+            lead = 'The loop leads' + (', not the guide mode' if home_coin_guide(self.config) else '')
+        else:
+            lead = 'guide mode' if home_coin_guide(self.config) else 'usual home tasks'
+            lead = f'Dry run beside the {lead}: nothing is clicked'
+        logger.info(f'{lead}. {task} took {seconds:.0f}s')
         for o in plan.outlooks:
             until = 'never read' if o.until is None else time.strftime('%m-%d %H:%M', time.localtime(o.until))
             state = 'stands still since' if o.stopped(plan.now) else 'until'
@@ -287,7 +323,9 @@ class HomeLoopNotes:
         if self.loop_state is None or not amount or not building or not product:
             return
         self.loop_state.note_started(building, product, amount, seconds)
-        self.loop_begun.append((recipe_key(product), amount))
+        key = recipe_key(product)
+        self.loop_state.credit[key] = self.loop_state.credit.get(key, 0) - amount
+        self.loop_begun.append((key, amount))
 
     def cook_guide_batch(self, recipe, *args, **kwargs):
         batch = super().cook_guide_batch(recipe, *args, **kwargs)

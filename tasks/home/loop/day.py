@@ -8,16 +8,18 @@ from datetime import datetime, timedelta
 from alasio.logger import logger
 
 from tasks.home.keywords import HomeOrder, HomeSeed
-from tasks.home.loop.catalog import base_key, by_base, home_catalog, recipe_key
+from tasks.home.loop.catalog import Catalog, base_key, by_base, home_catalog, recipe_key
 from tasks.home.loop.daily import RESET_HOUR, game_days
 from tasks.home.loop.economy import (
-    DayPlan, HomeStock, day_plan, food_to_lay, owe, pick_orders, rows_to_start, sale_rules)
+    DayPlan, HomeStock, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start, sale_rules)
 from tasks.home.loop.state import key_of
 from tasks.item.keywords import Item
 
 # Hours a row is started ahead of its need: 1 to 24 h came within 1 % over the visits of 12-15 to 12-22, 12 is the
 # cautious choice for a day with a long gap
 LEAD_HOURS = 12
+# A recipe the game showed as locked is looked at again after this many days
+LOCKED_DAYS = 2
 # What the mines bring: 风铜矿, 闪锡矿, 镜铁矿, 空铁矿. Three of the four 260000-coin orders are made of 空铁矿
 MINED = ('common_item:303000', 'common_item:303001', 'common_item:303002', 'common_item:303003')
 # Rates, foods and sales shown in the log
@@ -40,6 +42,10 @@ class LoopDay:
     blind: list = field(default_factory=list)
     # Ores of a mine that brought nothing for a day
     dry: list = field(default_factory=list)
+    catalog: Catalog = field(default_factory=Catalog)
+    # What was read, and the hours the table has to last
+    stock: dict = field(default_factory=dict)
+    hours: float = 0.
 
     def log(self):
         if self.dry:
@@ -108,7 +114,7 @@ def home_stock(state, now, placed, plots):
     return out
 
 
-def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None):
+def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None, foods=None):
     """
     Args:
         state (HomeState): Its day plan and credit are updated
@@ -117,8 +123,9 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
         plots (int): Plots in use, 0 with the farm off
         player_level (int): 星识等级, 0 if unknown
         hours (float): The table has to last, the horizon
-        began (Iterable[tuple[str, int]]): (recipe key, amount) this visit started
+        began (Iterable[tuple[str, int]]): (recipe key, amount) this visit started, for the log
         keep (dict[str, int] | None): Amounts not to be used
+        foods (Iterable[int] | None): HomeFood ids the player allows on the table, any if None
 
     Returns:
         LoopDay:
@@ -128,7 +135,8 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
         # without the level nobody knows what is unlocked
         return LoopDay(DayPlan(), dry=dry)
     speeds = {b: s.speed for b, s in state.stations.items() if s.speed != 1}
-    catalog = home_catalog(player_level, placed, speeds)
+    locked = [key for key, seen in state.locked.items() if now - seen < LOCKED_DAYS * 86400]
+    catalog = home_catalog(player_level, placed, speeds, foods=foods, locked=locked, ingredients=False)
     home = home_stock(state, now, placed, plots)
     materials = {item for recipe in catalog.recipes.values() for item, _ in recipe.materials}
     known = len(materials & set(home.stock))
@@ -144,7 +152,7 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
         plan = DayPlan(**saved)
         # a recipe of an update that is gone
         plan.rate = {k: v for k, v in plan.rate.items() if k in catalog.recipes}
-    state.credit = owe(state.credit, plan, (now - state.credit_time) / 3600 if state.credit_time else 0, began)
+    state.credit = owe(state.credit, plan, (now - state.credit_time) / 3600 if state.credit_time else 0)
     state.credit_time = now
 
     out = LoopDay(plan, began=list(began), dry=dry)
@@ -154,7 +162,9 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
         held[item] = held.get(item, 0) + amount
     out.feed = food_to_lay(home, catalog, plan, hours)
     out.sales = sale_rules(home, catalog, plan, held)
-    out.start = rows_to_start(home, catalog, plan, state.credit, LEAD_HOURS)
+    out.catalog, out.stock, out.hours = catalog, home.stock, hours
+    out.start = rows_to_start(home, catalog, plan, state.credit, LEAD_HOURS,
+                              first=food_to_make(home, catalog, plan, hours))
     made = {recipe.output for recipe in catalog.recipes.values()}
     wanted = {item for k in plan.rate for item, _ in catalog.recipes[k].materials}
     out.blind = sorted(i for i in wanted | (materials - made) if i not in home.stock and i.startswith('common_item:'))

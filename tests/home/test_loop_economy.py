@@ -10,7 +10,8 @@ from tasks.home.loop.catalog import (
     Catalog, Crop, Recipe, base_key, by_base, home_catalog, order_demand, recipe_key, seed_crops, station_speed)
 from tasks.home.loop.day import loop_day, week_start
 from tasks.home.loop.economy import (
-    DayPlan, HomeStock, SaleRule, day_plan, food_to_lay, owe, pick_orders, rows_to_start, sale_rules, simplex)
+    DayPlan, HomeStock, SaleRule, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start, sale_rules,
+    simplex)
 from tasks.home.loop.state import HomeState
 
 HOUR = 3600
@@ -79,6 +80,13 @@ class TestCatalog:
     def test_wild_fruit_is_no_food(self):
         # it gives 1, and 500 of them are an order
         assert min(home_catalog(55, PLACED).foods.values()) >= 5
+
+    def test_only_allowed_foods(self):
+        assert set(home_catalog(55, PLACED, foods=[9002901, 9002902]).foods) == {'common_item:9002901'}
+        assert home_catalog(55, PLACED, foods=[]).foods == {}
+
+    def test_locked(self):
+        assert '800017' not in home_catalog(55, PLACED, locked=['800017']).recipes
 
     def test_crops(self):
         crops = seed_crops(55)
@@ -173,6 +181,16 @@ class TestVisit:
                          orders=[order('b', 60, 260000)])
         assert rows_to_start(home, small, DayPlan(), {}, 6) == [('t', 20), ('i', 80)]
 
+    def test_food_before_orders(self, small):
+        home = HomeStock(stock={WHEAT: 120, INGOT: 200}, free={POT: 1, WORKSHOP: 4}, table_max=30000,
+                         orders=[order('b', 60, 260000)])
+        first = food_to_make(home, small, PLAN, 12)
+        assert first == {'b': 48}
+        # wheat for 30 of them
+        assert rows_to_start(home, small, PLAN, {}, 1, first=first)[:2] == [('b', 30), ('t', 60)]
+        home.stock[BISCUIT] = 48
+        assert food_to_make(home, small, PLAN, 12) == {}
+
     def test_full_rows(self, small):
         home = HomeStock(stock={ORE: 1000}, free={FURNACE: 0}, rows={FURNACE: [('i', 9)] * 4})
         assert rows_to_start(home, small, PLAN, {'i': 240}, 6) == []
@@ -186,8 +204,8 @@ class TestVisit:
 
 
 class TestDay:
-    def visit(self, state, now=T, began=(), level=55):
-        return loop_day(state, now, PLACED, 80, level, 12, began=began)
+    def visit(self, state, now=T, level=55):
+        return loop_day(state, now, PLACED, 80, level, 12)
 
     def test_level_unknown(self, tmp_path):
         state = HomeState('test', folder=str(tmp_path))
@@ -207,7 +225,8 @@ class TestDay:
         # the plan is kept over the day and a restart, what was started counts
         state = HomeState('test', folder=str(tmp_path))
         key = max(first.plan.rate, key=first.plan.rate.get)
-        later = self.visit(state, now=T + 2 * HOUR, began=[(key, 40)])
+        state.credit[key] -= 40
+        later = self.visit(state, now=T + 2 * HOUR)
         assert later.plan.rate == first.plan.rate
         assert state.credit[key] == pytest.approx(min(first.plan.rate[key] / 12, first.plan.rate[key]) - 40, abs=1)
         # a new day, a new plan

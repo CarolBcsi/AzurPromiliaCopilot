@@ -113,6 +113,10 @@ class HomeState:
         self.day_plan = data.get('day_plan') or {}
         self.credit = data.get('credit') or {}
         self.credit_time = int(data.get('credit_time') or 0)
+        # Recipe key -> unix seconds the game showed it locked
+        self.locked = data.get('locked') or {}
+        # Game day the seeds of the plan were bought
+        self.seeds_day = data.get('seeds_day') or ''
         # Most satiety the table was seen to hold
         self.table_max = int(data.get('table_max') or 0)
         # Unix seconds of the last visits, each at its last note
@@ -131,7 +135,8 @@ class HomeState:
             'seed_queue': self.seed_queue, 'seed_free': self.seed_free, 'seed_time': self.seed_time,
             'board': self.board, 'board_time': self.board_time,
             'day_plan': self.day_plan, 'credit': self.credit, 'credit_time': self.credit_time,
-            'table_max': self.table_max, 'visits': list(self.visits),
+            'locked': self.locked, 'seeds_day': self.seeds_day, 'table_max': self.table_max,
+            'visits': list(self.visits),
             'costs': {k: list(v) for k, v in sorted(self.costs.items())},
         })
 
