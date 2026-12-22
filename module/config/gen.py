@@ -66,8 +66,8 @@ class Generator(IndexGenerator):
         data = deep_set(data, keys='Dungeon.args.WeeklyMainQuest.option',
                         value=['none'] + [stage.code for stage in _main_quest_stages()])
         bosses = sorted(WeeklyBoss.all(), key=lambda b: b.sort)
-        data = deep_set(data, keys='Weekly.args.Boss.option', value=[b.name for b in bosses])
-        groups = {}
+        data = deep_set(data, keys='Weekly.args.Boss.option', value=['auto'] + [b.name for b in bosses])
+        groups = {'CrisisAuto': ['auto']}
         for stage in _crisis_stages():
             groups.setdefault(f'CrisisTier{stage.difficulty}', []).append(stage.name)
         data = deep_set(data, keys='Crisis.args.Stage.option_dict', value=groups)
@@ -86,11 +86,16 @@ class Generator(IndexGenerator):
                 key = {3: 'WeeklyWeapon', 1: 'WeeklyMaterial'}.get(d.tab)
                 if key:
                     data = deep_set(data, keys=['Dungeon', key, lang, 'option_i18n', d.name], value=d.text(lang))
+            data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', 'auto'],
+                            value='自动（按养成规划）' if lang == 'zh-CN' else 'Auto (by the growth plan)')
             for b in WeeklyBoss.all():
                 data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', b.name], value=b.text(lang))
             for stage in _main_quest_stages():
                 data = deep_set(data, keys=['Dungeon', 'WeeklyMainQuest', lang, 'option_i18n', stage.code],
                                 value=f'{stage.code} {stage.text(lang)} (Lv.{stage.level})')
+            auto = '自动（能打赢的最高难度）' if lang == 'zh-CN' else 'Auto (the highest tier the team wins)'
+            for key in ('CrisisAuto', 'auto'):
+                data = deep_set(data, keys=['Crisis', 'Stage', lang, 'option_i18n', key], value=auto)
             surprise = '（惊喜）' if lang == 'zh-CN' else ' (surprise)'
             tier = '难度' if lang == 'zh-CN' else 'Tier '
             for stage in _crisis_stages():

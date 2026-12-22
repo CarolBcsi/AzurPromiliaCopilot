@@ -13,7 +13,7 @@ from tasks.planner.particle import particle_amounts
 from tasks.planner.report import dashboard_values, plan_lines, unfarmable
 from tasks.planner.scan import ROSTER_LIST, PlannerScan
 from tasks.planner.stock import PlannerStock, stock_needs_boxes, stock_scan_items
-from tasks.weekly.keywords import WeeklyBoss
+from tasks.weekly.boss import boss_planned
 
 
 def plan_sources(config, player_level):
@@ -31,9 +31,9 @@ def plan_sources(config, player_level):
     daily = daily_sources(player_level, difficulty)
     weekly = []
     if config.cross_get('Weekly', 'Scheduler', 'Enable', False):
-        boss = WeeklyBoss.find_or_none(config.cross_get('Weekly', 'Weekly', 'Boss', ''))
+        boss = boss_planned(config)
         if boss is not None:
-            level = fight_difficulty(boss, player_level, config.cross_get('Weekly', 'Weekly', 'Difficulty', 'I'))
+            level = fight_difficulty(boss, player_level, config.cross_get('Weekly', 'Weekly', 'Difficulty', 'highest'))
             if level is not None:
                 weekly.append((source_of(boss, level), 3))
     if config.cross_get('Dungeon', 'Scheduler', 'Enable', False):

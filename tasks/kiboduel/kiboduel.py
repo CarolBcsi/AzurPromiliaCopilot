@@ -8,6 +8,7 @@ from assets.kiboduel.asset import (
     DUEL_DEFEAT, DUEL_EDIT, DUEL_FORFEIT_CHECK, DUEL_GUIDE_DRAG, DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE, DUEL_PAUSE,
     DUEL_VICTORY)
 from tasks.base.page import page_duel_editor, page_duel_prep
+from tasks.daily.calls import quests_call
 from tasks.kiboduel.duel import KiboDuelUI
 from tasks.kiboduel.keywords import DuelStage_1001
 from tasks.kiboduel.plan import choose_stage, stage_of
@@ -307,8 +308,7 @@ class KiboDuel(KiboDuelUI, World):
         logger.attr('KiboDuelDone', done)
         self.ui_goto_main()
         if done:
-            self.config.task_call('DailyQuest', force_call=False)
-            self.config.task_call('BattlePass', force_call=False)
+            quests_call(self.config)
         if forfeits >= need:
             self.config.task_delay(server_update=True)
         else:

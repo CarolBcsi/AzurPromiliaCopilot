@@ -211,8 +211,8 @@ class TestFarm:
         assert fight_difficulty(silver, 30, 'II') == 2
         assert fight_difficulty(silver, 40) == 4
         # Two difficulties lower after lost fights
-        assert fight_difficulty(silver, 30, lower=2) == 1
-        assert fight_difficulty(silver, 30, lower=3) is None
+        assert fight_difficulty(silver, 30, cap=1) == 1
+        assert fight_difficulty(silver, 30, cap=0) is None
         # player_level 0 falls back to difficulty I, while > 0 enforces unlock condition
         boss = DailyDungeon.find('无惧之战砧')
         assert fight_difficulty(boss, 5) is None
