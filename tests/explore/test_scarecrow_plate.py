@@ -14,17 +14,17 @@ from tasks.map.world.world import FAILED, SKIP
 BIRDS = {'cn': ('柔风鹰', '风剪鹰')}
 
 
-@pytest.mark.parametrize('text, width, kind', [
-    ('柔风鹰', 24, ATTACKER), ('柔风膺', 0, ATTACKER), ('小岩蹄', 24, ORDINARY),
-    ('异色小岩蹄', 40, SPECIAL), ('星彩柔风鹰', 40, SPECIAL),
-    # The prefix not read, but its glyphs are there
-    ('小岩蹄', 40, UNKNOWN), ('柔风鹰', 40, UNKNOWN),
+@pytest.mark.parametrize('text, kind', [
+    ('柔风鹰', ATTACKER), ('柔风膺', ATTACKER), ('小岩蹄', ORDINARY),
+    ('异色小岩蹄', SPECIAL), ('星彩柔风鹰', SPECIAL),
+    # A part of the prefix lost
+    ('色小岩蹄', UNKNOWN), ('色柔风鹰', UNKNOWN),
     # 20354 and 20351 live: parts and garbled names
-    ('小岩', 28, UNKNOWN), ('小吉', 11, UNKNOWN), ('小岩醉', 0, UNKNOWN), ('桑风', 0, UNKNOWN), ('乘风图', 0, UNKNOWN),
-    ('', 0, UNKNOWN), ('14001', 0, UNKNOWN), ('昇色柔风鹰', 0, UNKNOWN),
+    ('小岩', UNKNOWN), ('小吉', UNKNOWN), ('小岩醉', UNKNOWN), ('桑风', UNKNOWN), ('乘风图', UNKNOWN),
+    ('', UNKNOWN), ('14001', UNKNOWN), ('昇色柔风鹰', UNKNOWN),
 ])
-def test_what_one_read_says(text, width, kind):
-    assert identity.name_kind(text, width, BIRDS['cn'], 'cn') == kind
+def test_what_one_read_says(text, kind):
+    assert identity.name_kind(text, BIRDS['cn'], 'cn') == kind
 
 
 def test_what_one_read_says_in_japanese():
@@ -33,19 +33,23 @@ def test_what_one_read_says_in_japanese():
     birds = identity.enemy_names(scarecrow.ATTACKER_ENEMIES, 'jp')
     assert len(birds) == 2 and identity.enemy_names(scarecrow.ATTACKER_ENEMIES, 'cn') == BIRDS['cn']
     other = next(s.jp for s in KiboSpecies.instances.values() if s.cn == '小岩蹄')
-    assert identity.name_kind(birds[0], 0, birds, 'jp') == ATTACKER
-    assert identity.name_kind(other, 0, birds, 'jp') == ORDINARY
-    assert identity.name_kind('異彩の' + other, 0, birds, 'jp') == SPECIAL
-    assert identity.name_kind('星彩の' + birds[0], 0, birds, 'jp') == SPECIAL
+    assert identity.name_kind(birds[0], birds, 'jp') == ATTACKER
+    assert identity.name_kind(other, birds, 'jp') == ORDINARY
+    assert identity.name_kind('異彩の' + other, birds, 'jp') == SPECIAL
+    assert identity.name_kind('星彩の' + birds[0], birds, 'jp') == SPECIAL
     # A CN name is no name of the JP client
-    assert identity.name_kind('小岩蹄', 0, birds, 'jp') == UNKNOWN
+    assert identity.name_kind('小岩蹄', birds, 'jp') == UNKNOWN
+
+
+def _said(text):
+    return text, identity.name_kind(text, BIRDS['cn'], 'cn')
 
 
 def _reader(monkeypatch, texts):
     ui = Mock()
     reader = identity.PlateReader(ui, minigame_spec(20353), BIRDS['cn'])
     monkeypatch.setattr(identity, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(identity.PlateReader, '_read', staticmethod(lambda image, plate: (texts.pop(0), 0)))
+    monkeypatch.setattr(identity.PlateReader, '_read', lambda self, image, plate: _said(texts.pop(0)))
 
     def look(now, *icons):
         ui.device.image = object()
@@ -111,8 +115,8 @@ def _post(monkeypatch, plates, frames=60, step=.3):
     monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(scarecrow, '_plates', lambda ui, spec: [KiboPlate(icon, .8) for icon, _ in plates(ui.t)])
     monkeypatch.setattr(identity, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(identity.PlateReader, '_read', staticmethod(
-        lambda image, plate: (dict(plates(ui.t))[plate.icon], 0)))
+    monkeypatch.setattr(identity.PlateReader, '_read', lambda self, image, plate: _said(
+        dict(plates(ui.t))[plate.icon]))
     monkeypatch.setattr(runner, 'find_safe_interact_row', Mock(return_value=('调查', 'investigate')))
     monkeypatch.setattr('tasks.explore.minigames.prompt.open_prompt', lambda *a, **kw: False)
 

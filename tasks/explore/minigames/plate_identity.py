@@ -4,7 +4,7 @@ The game names a special kibo by its own name (tasks/kibo/shiny.py), so the name
 - special: a word of 异色 / 闪光 / 星彩 / 珍迹 (JP 異彩 / 星彩). One read is enough, the visit ends.
 - attacker: a species of the challenge's own enemy group, one wrong glyph allowed when no other species is as near.
 - ordinary: the exact name of another species, read twice alike on two frames.
-- unknown: everything else, also a species read once and a name with room for a two-glyph prefix in front of it.
+- unknown: everything else, also a species read once. A special name that lost part of its prefix is no species.
 An unknown plate that sits where an attacker was read a moment ago keeps that identity, nothing else is inherited.
 """
 import math
@@ -16,7 +16,7 @@ from alasio.logger import logger
 from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.kibo.plate import KiboPlate
-from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, _clean, is_shiny_name, plate_name, plate_name_width
+from tasks.kibo.shiny import PLATE_NAME_OFFSET, _clean, is_shiny_name
 
 SPECIAL, ATTACKER, ORDINARY, UNKNOWN = 'special', 'attacker', 'ordinary', 'unknown'
 # A plate this near to where one was, this short after, is the same one
@@ -24,6 +24,9 @@ SAME_PX = 60.
 SAME_SECONDS = 1.2
 # The cyan ring of an ordinary plate; a kibo a few metres away shows it twice as large (camps._close_ring)
 RING_PX = 17.
+# The name line alone, from the icon. The wide PLATE_NAME_OFFSET takes the wheat beside it along: 20354 read 小岩蹄 on
+# 2 of 9 frames with it, on 4 with this one. A name too long for it is read with the wide one.
+NAME_OFFSETS = ((-54, 5, 22, 22), PLATE_NAME_OFFSET)
 # Frames kept of names nobody could read, per visit and seconds apart
 KEEP_FRAMES = 3
 KEEP_GAP = 2.
@@ -63,13 +66,12 @@ def enemy_names(enemies, lang=None):
                          if set(s.enemies) & set(enemies) and getattr(s, lang, '')}))
 
 
-def name_kind(text, width, attackers, lang=None):
+def name_kind(text, attackers, lang=None):
     """
     What one read says.
 
     Args:
         text: Name line as read
-        width: Px of its white glyphs (plate_name_width), 0 if not measured
         attackers: Names of the challenge's own enemies
         lang: 'cn' or 'jp', None for the client's
 
@@ -80,9 +82,6 @@ def name_kind(text, width, attackers, lang=None):
         return SPECIAL
     clean = _clean(text)
     if len(clean) < 2:
-        return UNKNOWN
-    # The glyphs go on for two or three more than were read: the prefix of a special name (异色, 異彩の) was lost
-    if len(clean) + 1.5 <= width / PLATE_GLYPH_PX <= len(clean) + 3.5:
         return UNKNOWN
     species = species_names(lang or game_lang())
     attackers = {_clean(n) for n in attackers}
@@ -135,8 +134,7 @@ class PlateReader:
         before = [t for t in self.tracks if now - t.time <= SAME_SECONDS]
         self.tracks, self.result = [], []
         for plate in plates:
-            text, width = self._read(image, plate)
-            kind = name_kind(text, width, self.attackers)
+            text, kind = self._read(image, plate)
             old = min(before, key=lambda t: math.dist(t.icon, plate.icon), default=None)
             if old is not None and math.dist(old.icon, plate.icon) > SAME_PX:
                 old = None
@@ -148,22 +146,28 @@ class PlateReader:
                 kind = UNKNOWN
             elif kind == UNKNOWN and now - track.attacker_at <= SAME_SECONDS:
                 kind = ATTACKER
-            logger.info(f'Plate pl={self.spec.id}: {plate} {text!r} {width}px reads {seen}, taken as {kind}')
+            logger.info(f'Plate pl={self.spec.id}: {plate} {text!r} reads {seen}, taken as {kind}')
             self.tracks.append(track)
             self.result.append((plate, kind))
             if seen == UNKNOWN:
                 self._keep(now)
         return self.result
 
-    @staticmethod
-    def _read(image, plate):
-        scale = getattr(plate, 'scale', 1.)
-        if scale == 1.:
-            return plate_name(image, plate), plate_name_width(image, plate)
+    def _read(self, image, plate):
         x, y = plate.icon
-        x1, y1, x2, y2 = (round(v * scale) for v in PLATE_NAME_OFFSET)
-        area = max(x + x1, 0), max(y + y1, 0), min(x + x2, 1280), min(y + y2, 720)
-        return Ocr(area, name='OCR_PLATE_NAME').ocr_single_line(image).strip(), 0
+        scale = getattr(plate, 'scale', 1.)
+        text, kind = '', UNKNOWN
+        for offset in NAME_OFFSETS:
+            x1, y1, x2, y2 = (round(v * scale) for v in offset)
+            area = max(x + x1, 0), max(y + y1, 0), min(x + x2, 1280), min(y + y2, 720)
+            if area[2] - area[0] < 20 or area[3] - area[1] < 8:
+                break
+            read = Ocr(area, name='OCR_PLATE_NAME').ocr_single_line(image).strip()
+            kind = name_kind(read, self.attackers)
+            text = read if kind != UNKNOWN or len(read) > len(text) else text
+            if kind != UNKNOWN:
+                break
+        return text, kind
 
     def _keep(self, now):
         if self.kept < KEEP_FRAMES and now - self.kept_at >= KEEP_GAP:
