@@ -22,13 +22,23 @@ class SignIn(UI):
         self.ui_ensure(page_event)
         # A click right after the events page opens is ignored while the page animates in
         settle = Timer(1.5, count=3).start()
+        # The entry leaves the page once every tile is claimed
+        missing = Timer(3, count=6)
         for _ in self.loop(timeout=12):
             if self.appear(SIGNIN_CHECK):
                 break
             if not settle.reached():
                 continue
             if self.appear_then_click(EVENT_GOTO_SIGNIN, interval=5):
+                missing.clear()
                 continue
+            if self.appear(EVENT_CHECK) and not self.appear(EVENT_GOTO_SIGNIN):
+                missing.start()
+                if missing.reached():
+                    logger.info('No sign-in on the events page, every day of it is claimed')
+                    return False
+                continue
+            missing.clear()
         else:
             logger.warning('Sign-in page not found on the events page')
             return False
