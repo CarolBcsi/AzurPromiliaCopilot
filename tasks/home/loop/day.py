@@ -3,15 +3,17 @@ The day plan of 家园循环模式 on the state record: made once a game day, co
 run it is only logged.
 """
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from alasio.logger import logger
 
-from tasks.home.keywords import HomeOrder, HomeSeed
+from module.base.server_day import RESET_HOUR, server_now
+from tasks.home.keywords import HomeBuilding, HomeOrder, HomeSeed
 from tasks.home.loop.catalog import Catalog, base_key, by_base, home_catalog, recipe_key
-from tasks.home.loop.daily import RESET_HOUR, game_days
+from tasks.home.loop.daily import game_days
 from tasks.home.loop.economy import (
     DayPlan, HomeStock, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start, sale_rules)
+from tasks.home.loop.gather import coins_lost
 from tasks.home.loop.state import key_of
 from tasks.item.keywords import Item
 
@@ -21,7 +23,7 @@ LEAD_HOURS = 12
 # A recipe the game showed as locked is looked at again after this many days
 LOCKED_DAYS = 2
 # What the mines bring: 风铜矿, 闪锡矿, 镜铁矿, 空铁矿. Three of the four 260000-coin orders are made of 空铁矿
-MINED = ('common_item:303000', 'common_item:303001', 'common_item:303002', 'common_item:303003')
+MINED = ('common_item:303000', 'common_item:303001', 'common_item:303004', 'common_item:303007')
 # Rates, foods and sales shown in the log
 SHOWN = 12
 
@@ -57,6 +59,9 @@ class LoopDay:
         name = self.names.get
         logger.info(f'[LoopDay] {self.plan.coins:.0f} coins and {self.plan.satiety:.0f} satiety a day')
         logger.attr('LoopSeeds', {name(k): n for k, n in self.plan.seeds.items()})
+        if self.plan.lost:
+            logger.warning('[LoopLost] Without a kibo: ' + ', '.join(
+                f'{HomeBuilding.find(int(b)).cn} {coins:.0f} coins a day' for b, coins in self.plan.lost.items()))
         rates = sorted(self.plan.rate.items(), key=lambda kv: -kv[1])
         logger.attr('LoopRates', {name(k): round(n) for k, n in rates})
         logger.attr('LoopOrders', [(o, coins) for o, _, coins in self.orders])
@@ -71,11 +76,11 @@ class LoopDay:
 def week_start(now):
     """
     Returns:
-        int: Unix seconds of the last Monday 04:00
+        int: Unix seconds of the last Monday 04:00 of the server
     """
-    at = datetime.fromtimestamp(now) - timedelta(hours=RESET_HOUR)
-    monday = datetime(at.year, at.month, at.day) - timedelta(days=at.weekday())
-    return int((monday + timedelta(hours=RESET_HOUR)).timestamp())
+    at = server_now(float(now)) - timedelta(hours=RESET_HOUR)
+    monday = at.replace(hour=RESET_HOUR, minute=0, second=0, microsecond=0) - timedelta(days=at.weekday())
+    return int(monday.timestamp())
 
 
 def home_stock(state, now, placed, plots):
@@ -144,8 +149,12 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     saved = dict(state.day_plan)
     day = game_days(now, now + 1)[0][0]
     stations = {str(b): n for b, n in sorted(placed.items())}
+    # a mine that lost its kibo, or got one, makes another day
+    mines = [int(b) for b, (_, cause, _) in sorted(state.empty.items()) if cause == 'worker']
+    stations.update({f'empty:{b}': 1 for b in mines})
     if (saved.pop('day', ''), saved.pop('stations', None)) != (day, stations) or known > saved.pop('known', 0):
         plan = day_plan(home, catalog, keep=keep)
+        plan.lost = coins_lost(home, catalog, plan, mines, player_level, keep=keep)
         state.day_plan = {'day': day, 'stations': stations, 'known': known, **vars(plan)}
     else:
         saved.pop('known', None)

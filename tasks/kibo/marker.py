@@ -41,7 +41,9 @@ FIRST_SHRINK = 3
 # Second pass in colour at full size, at the middle size first and at the others only from MIDDLE_SIMILARITY on
 MIDDLE_SCALE = 0.505
 MIDDLE_SIMILARITY = 0.60
-MARKER_SIMILARITY = 0.78
+# 0.712 at most on 2480 recorded frames of all tasks without a marker; with one 0.815 at least on the 326 recorded,
+# 0.788 on 2500 drawn. Nearer to the plain side: a false alarm costs a look (two in a row count), a miss the kibo
+MARKER_SIMILARITY = 0.74
 # Centre and half axes of the ellipse that holds the markers, px. Measured on the recordings to 1 px
 ORBIT_CENTRE = (640, 360)
 ORBIT = (413, 232)

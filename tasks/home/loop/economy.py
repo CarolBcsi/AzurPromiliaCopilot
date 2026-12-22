@@ -47,6 +47,10 @@ class DayPlan:
     # Satiety and coins a day
     satiety: float = 0.
     coins: float = 0.
+    # Item key -> coins one more of it a day would bring
+    worth: dict = field(default_factory=dict)
+    # HomeBuilding id -> coins a day lost without a kibo in it, see gather.coins_lost()
+    lost: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -80,6 +84,8 @@ class Program:
     """max c x, A x <= b, x >= 0 with b >= 0, named rows and columns"""
 
     def __init__(self):
+        # row -> what one more of it is worth, after solve()
+        self.worth = {}
         self.limits = {}
         self.columns = []
 
@@ -111,8 +117,9 @@ class Program:
             for row, amount in uses.items():
                 matrix[at[row], j] += amount
         scale = np.maximum(np.abs(matrix).max(axis=1, initial=0.), 1e-9)
-        units = simplex(np.array([coins for _, coins, _ in self.columns], float), matrix / scale[:, None],
+        units, worth = simplex(np.array([coins for _, coins, _ in self.columns], float), matrix / scale[:, None],
                         np.array(list(self.limits.values()), float) / scale)
+        self.worth = {row: float(worth[i] / scale[i]) for row, i in at.items()}
         return {name: float(x) for (name, _, _), x in zip(self.columns, units)}
 
 
@@ -127,7 +134,7 @@ def simplex(coins, matrix, limits, steps=5000):
         steps (int):
 
     Returns:
-        np.ndarray: (n,)
+        tuple[np.ndarray, np.ndarray]: Units (n,), and what one more of each limit is worth (m,)
     """
     m, n = matrix.shape
     table = np.zeros((m + 1, n + m + 1))
@@ -157,7 +164,7 @@ def simplex(coins, matrix, limits, steps=5000):
         still = still + 1 if table[-1, -1] <= before + 1e-9 else 0
     units = np.zeros(n + m)
     units[basis] = table[:m, -1]
-    return np.maximum(units[:n], 0.)
+    return np.maximum(units[:n], 0.), np.maximum(table[-1, n:n + m], 0.)
 
 
 def day_plan(home, catalog, keep=None, hold=HOLD_DAYS):
@@ -219,6 +226,7 @@ def day_plan(home, catalog, keep=None, hold=HOLD_DAYS):
         if amount > 0.05:
             parts[kind][name] = amount
     plan.rate, plan.feed = parts['rate'], parts['feed']
+    plan.worth = {row[1]: round(w, 2) for row, w in program.worth.items() if row[0] == 'item' and w >= 0.01}
     for item, amount in catalog.senior.items():
         maker = catalog.maker(item)
         lack = SENIOR_READY * amount - home.stock.get(item, 0)

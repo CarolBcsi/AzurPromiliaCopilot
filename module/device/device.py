@@ -4,6 +4,7 @@ import os
 import traceback
 
 from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from module.base.button import get_button
@@ -28,6 +29,10 @@ def show_function_call():
     logger.info('Function calls:' + text)
 
 
+# Clicks that take a dialog 提示 away
+DIALOG_CLICKS = ('POPUP_CONFIRM', 'POPUP_CANCEL', 'POPUP_CLOSE')
+
+
 class StuckAndClickMixin:
     """
     Stuck-wait and repeated-click guards shared by Android ADB Device and CloudWebDevice.
@@ -39,6 +44,29 @@ class StuckAndClickMixin:
     stuck_timer_long = Timer(300, count=300).start()
     # Buttons the game legitimately keeps on screen for a long time (loading, combat)
     stuck_long_wait_list = ['LOGIN_LOADING', 'COMBAT_AUTO_ON', 'COMBAT_PAUSE', 'RESOURCE_DOWNLOADING']
+
+    @cached_property
+    def dialog_deque(self):
+        """
+        Screenshots of the last dialogs a task clicked away, nobody read what they said: Scheduler looks at them for a
+        report of the game after each task
+
+        Returns:
+            deque[np.ndarray]:
+        """
+        return collections.deque(maxlen=8)
+
+    def dialog_record_add(self, button):
+        name = str(button if isinstance(button, str) else get_button(button))
+        if name not in DIALOG_CLICKS and name != 'KEY_BACK':
+            return
+        image = getattr(self, 'image', None)
+        if name == 'KEY_BACK' and image is not None:
+            from tasks.base.rescue import is_dialog
+            if not is_dialog(image):
+                return
+        if image is not None and not any(image is last for last in self.dialog_deque):
+            self.dialog_deque.append(image)
 
     def on_task_switch(self):
         self.stuck_record_clear()
@@ -143,6 +171,7 @@ class StuckAndClickMixin:
             raise GameNotRunningError('Game died')
 
     def handle_control_check(self, button):
+        self.dialog_record_add(button)
         self.stuck_record_clear()
         self.click_record_add(button)
         self.click_record_check()

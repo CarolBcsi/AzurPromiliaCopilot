@@ -209,6 +209,34 @@
         "name": "Error Handling",
         "help": "With \"Enable Exception Handling\" on, a task that fails is retried once after a restart of the game. If it keeps failing, only that task is paused (30 minutes, 2 hours, then until 04:00) and the others go on. Tasks that spend currency (Shop, Special Exchange, World Shop, Affinity) are not retried, they are paused until 04:00 at once. Running a paused task by hand ends its pause. During game maintenance, or when the cloud game browser does not start or is in use by another APC, APC waits and tries again by itself. With it off, APC stops at the first error"
       }
+    },
+    "OtherDevice": {
+      "zh-CN": {
+        "name": "账号在别的设备上登录时",
+        "help": "你在手机上打开游戏时，这边会下线。选「等一会儿再登录」：APC 不抢，等下面的分钟数过去再登录回来，那时手机会下线。选「停下来」：APC 停止，直到你自己启动；电脑或 Docker 重启后也不会自动开始",
+        "option_i18n": {
+          "wait": "等一会儿再登录",
+          "stop": "停下来，等我启动"
+        }
+      },
+      "en-US": {
+        "name": "When the Account Is Used on Another Device",
+        "help": "When you open the game on your phone, this one is logged out. Log in again later: APC waits for the minutes below, then logs in again, and your phone is logged out. Stop: APC stops until you start it yourself, it does not start by itself after a restart of the computer or the Docker container either",
+        "option_i18n": {
+          "wait": "Log in again later",
+          "stop": "Stop until I start it"
+        }
+      }
+    },
+    "OtherDeviceMinutes": {
+      "zh-CN": {
+        "name": "等多少分钟再登录",
+        "help": "只在选「等一会儿再登录」时有效，5 ~ 720 分钟。想让它马上回来，停止后重新启动 APC"
+      },
+      "en-US": {
+        "name": "Minutes Before Logging In Again",
+        "help": "Only for \"Log in again later\", 5 to 720 minutes. To have it back at once, stop and start APC"
+      }
     }
   },
   "DataUpdate": {
