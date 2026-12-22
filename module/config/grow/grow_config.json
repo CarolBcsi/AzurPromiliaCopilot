@@ -766,7 +766,7 @@
         "group": "KiboGrow",
         "arg": "Evolve",
         "dt": "checkbox",
-        "value": true
+        "value": false
       },
       "Vein": {
         "task": "KiboGrow",
@@ -862,7 +862,7 @@
         "group": "KiboPlanner",
         "arg": "DefaultTrainAttempts",
         "dt": "input-int",
-        "value": 1,
+        "value": 0,
         "ge": 0,
         "le": 100
       },
