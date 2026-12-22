@@ -427,6 +427,16 @@ class KiboCatchUI(UI):
             self._catch_record = KiboCatchRecord.for_config(self.config)
         return self._catch_record
 
+    def kibo_codex_add(self, species):
+        """
+        A species caught is in the codex from now on: it does not stay 'missing' until the next read of the codex.
+        """
+        from tasks.codex.record import CodexRecord
+        record = CodexRecord.for_config(self.config)
+        if record.known and record.add(species):
+            logger.info(f'New in the codex: {species}')
+            record.save()
+
     """
     Star-link mode
     """
@@ -1520,6 +1530,7 @@ class KiboCatchUI(UI):
             else:
                 record.set(self.caught_kibo, progress + 1)
             record.save()
+            self.kibo_codex_add(self.caught_kibo)
             logger.attr('KiboProgress', f'{self.caught_kibo} {record.count(self.caught_kibo)}/{LIMIT}')
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')

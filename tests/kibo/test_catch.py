@@ -432,6 +432,9 @@ class _StubCatchUI(KiboCatchUI):
     def kibo_catch_record(self):
         return self._record
 
+    def kibo_codex_add(self, species):
+        self.codex_added = species
+
 
 class TestCatchCardConsumption:
     def test_100pct_card_consumed_is_caught_and_reads_notice_on_main(self, monkeypatch):
@@ -465,6 +468,7 @@ class TestCatchCardConsumption:
         ui = _StubCatchUI(notice_species=species, progress=progress)
         assert ui.catch(card='blue', reserve=5, throws=3, goal=goal) == 'caught'
         assert ui._record.count(species) == count
+        assert ui.codex_added == species
 
     def test_low_rate_card_consumed_remains_hit_failed_or_escaped(self, monkeypatch):
         import tasks.kibo.catch as catch_mod
