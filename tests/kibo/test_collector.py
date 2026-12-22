@@ -32,8 +32,8 @@ class _Task(KiboCollect):
     def __init__(self, blocked=None, wanted=(set(), set())):
         self.delays, self.calls = [], []
         self.config = SimpleNamespace(
-            KiboCollect=SimpleNamespace(Scope='explore', Goal=5, MapOrder='lowest', Area='all', Card='cheapest', CardReserve=20,
-                                        TimeLimit=30),
+            KiboCollect=SimpleNamespace(Scope='explore', Goal=5, MapOrder='lowest', Area='all', Card='cheapest',
+                                        CardReserve=20, TimeLimit=30),
             task_delay=lambda **kw: self.delays.append(kw),
             task_call=lambda task, force_call=True: self.calls.append(task),
             cross_get=lambda *args, default=None: True,

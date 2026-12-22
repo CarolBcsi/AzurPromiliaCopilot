@@ -32,7 +32,7 @@ from tasks.kibo.catch import CROSSHAIR, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
 from tasks.kibo.farm import (
     KiboFarmMixin, PLATELESS_SPECIES, farm_rotation, load_planner_catch_queue, planner_queue_caught)
-from tasks.kibo.plate import has_label, kibo_plates, kibo_plates_fast
+from tasks.kibo.plate import has_label, kibo_plates_fast
 from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.stock import CardStockRecord
@@ -362,7 +362,6 @@ class KiboCatch(
         turned, last = 0, None
         for k in range(KIBO_LOOKS):
             if k:
-                self.joystick.camera_turn(KIBO_LOOK_STEP)
                 self.joystick.camera_rest()
             camera = self.minimap.update(self.device.screenshot()).camera
             if k:
@@ -370,12 +369,17 @@ class KiboCatch(
                 step = angle_diff(camera, last) if None not in (camera, last) else KIBO_LOOK_STEP
                 turned += max(step, 0)
             last = camera
+            more = turned < 360 - KIBO_VIEW and k < KIBO_LOOKS - 1
+            if more:
+                # The search takes half a second, the view turns on meanwhile. What it finds is on this frame, and
+                # kibo_approach() faces the kibo anyway
+                self.joystick.camera_turn(KIBO_LOOK_STEP)
             # Without the 「Lv.N」 box a match is a leaf edge or a glow (live 12-20: 0.74 on a dark leaf at a camp)
             plates = [p for p in kibo_plates_fast(self.device.image) if has_label(self.device.image, p)]
             if wanted is not None:
                 plates = [p for p in plates if wanted(p)]
             if not plates or camera is None:
-                if turned >= 360 - KIBO_VIEW:
+                if not more:
                     break
                 continue
             plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
@@ -422,6 +426,8 @@ class KiboCatch(
             in: page_main
             out: page_main
         """
+        # The look round turns on while it searches
+        self.joystick.camera_rest()
         steps = 0
         max_steps = self._kibo_approach_cap(plate_y) if far else 0
         last_y = plate_y
@@ -437,7 +443,7 @@ class KiboCatch(
             result = self.minimap.update(self.device.screenshot())
             if self._kibo_spot_has_aggro_bar():
                 break
-            plates = kibo_plates(self.device.image)
+            plates = kibo_plates_fast(self.device.image)
             if plates and result.camera is not None:
                 plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
                 bearing = (result.camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360

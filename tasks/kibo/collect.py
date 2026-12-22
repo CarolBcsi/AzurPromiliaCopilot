@@ -302,8 +302,9 @@ class KiboCollectMixin:
         """
         now = time.time()
         wanted = first | more
-        ready = [s for s in stops if wanted & set(s.wants) and state.ready.get(s.key, 0.) <= now and s.key not in state.unreachable
-                 and s.key not in done and state.missed.get(s.key, 0) < MISSED_VISITS]
+        ready = [s for s in stops if wanted & set(s.wants) and state.ready.get(s.key, 0.) <= now
+                 and s.key not in state.unreachable and s.key not in done
+                 and state.missed.get(s.key, 0) < MISSED_VISITS]
         ready = [s for s in ready if first & set(s.wants)] or ready
         plane = min((planes.index(s.plane) for s in ready), default=0)
         return [s for s in ready if s.plane == planes[plane]]
@@ -338,7 +339,10 @@ class KiboCollectMixin:
         for _ in range(ROUTES_PLANNED):
             stop = select_next_farm_spot(ready, {}, 0., current_plane=plane, current_pos=here, value=value,
                                          pace=self.kibo_pace())[0]
-            if stop is None or not stop.landings or stop.way_key in state.ways:
+            if stop is None or math.isinf(stop.way(plane, here, self.kibo_pace())[0]):
+                # Those without a way come last
+                return None
+            if not stop.landings or stop.way_key in state.ways:
                 return stop
             # The length of the walk was a guess from the straight line. A plan takes a second, one for each of the
             # hundreds of stops is too much: only what comes out first, until it stays first

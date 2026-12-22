@@ -1,3 +1,4 @@
+import math
 import time
 from types import SimpleNamespace
 
@@ -144,7 +145,8 @@ class TestRun:
         """The straight line says near, the way is round a mountain. Planned once for the stops that come out first"""
         import tasks.kibo.collect as collect
         landing = SimpleNamespace(id=7, landing=(1000., 0.))
-        stops = [stop(name, {SMALL: 1.}, (1000. + 20 * k, 50.), metres=60. + 6 * k) for k, name in enumerate('abcdefgh')]
+        stops = [stop(name, {SMALL: 1.}, (1000. + 20 * k, 50.), metres=60. + 6 * k)
+                 for k, name in enumerate('abcdefgh')]
         for s in stops:
             s.landings = (landing,)
         planned = []
@@ -160,6 +162,19 @@ class TestRun:
         # Known the next time
         assert run.collect_pick(*value).key == 'b' and len(planned) == 2
         assert state.ways == {'a@7': 900., 'b@7': 71.}
+
+    def test_no_way_on_foot(self, tmp_path, monkeypatch):
+        """No route from the landing: only for a mount that flies (101000 (-162, 238), 12-23)"""
+        import tasks.kibo.collect as collect
+        there = stop('a', {SMALL: 1.}, (30., 0.))
+        there.teleport = SimpleNamespace(id=7, landing=(1000., 0.))
+        there.landings = (there.teleport,)
+        monkeypatch.setattr(collect, 'route_metres', lambda *args: math.inf)
+        run, state = _Run(tmp_path, {}), FarmState()
+        value = ([there], (FRIS,), state, {SMALL}, set(), FRIS, (0., 0.))
+        assert run.collect_pick(*value) is None and state.ways == {'a@7': -1.}
+        run.nav_fly_has_stamina = False
+        assert run.collect_pick(*value) is there
 
     def test_plan_in_the_log(self, tmp_path, stops, monkeypatch):
         lines = []

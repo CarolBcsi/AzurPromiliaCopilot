@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from tasks.kibo import kibo
-from tasks.kibo.plate import CROSSHAIR, PLATE_AREA, KiboPlate
+from tasks.kibo.plate import PLATE_AREA, KiboPlate
 from tasks.map.resource.resource import angle_diff
 from tests.map.camera_view import View, Walker, known
 
@@ -29,14 +29,16 @@ def look(monkeypatch):
 
         def screenshot():
             view.image = view.cone()
+            # What the frame shows, the view turns on while it is searched
+            view.frame = view.view()
             return view.image
 
         def plates(image, **kwargs):
             # The search takes its time
-            view.shots.append(view.view())
+            view.shots.append(view.frame)
             view.now += .55
             diff = angle_diff(at, view.shots[-1]) if at is not None else 180.
-            x = CROSSHAIR[0] + math.tan(math.radians(diff)) * kibo.FOCAL_PX
+            x = kibo.CROSSHAIR[0] + math.tan(math.radians(diff)) * kibo.FOCAL_PX
             if abs(diff) < 60 and PLATE_AREA[0] <= x <= PLATE_AREA[2]:
                 return [KiboPlate(icon=(round(x) - (KiboPlate(icon=(0, 0), similarity=1.).body[0]), 200),
                                   similarity=.9)]
@@ -61,8 +63,8 @@ def test_no_gap(look):
 def test_seconds(look):
     seconds, views = zip(*[(s, len(shots)) for _, s, shots in (look(None, seed=k) for k in range(40))])
     assert statistics.median(views) == 5 and max(views) <= 6
-    # The game round is 8 s and the search of the plates; it took 21 to 28 s live on 12-23
-    assert statistics.median(seconds) < 11
+    # 21 to 28 s live on 12-23 before that
+    assert statistics.median(seconds) < 10
 
 
 def test_view_that_does_not_turn(look):

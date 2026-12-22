@@ -319,7 +319,9 @@ class FarmSpot:
         way = TELEPORT_SECONDS + walk, walk
         if plane == self.plane and here is not None:
             direct = math.dist(here, self.position)
-            walk = pace.seconds(direct * DETOUR, direct) if direct > AT_WILD_SPOT_METRES else 0.
+            # No route from the landing: none from here either, but through the air
+            metres = direct * DETOUR if math.isfinite(self.metres) else math.inf
+            walk = pace.seconds(metres, direct) if direct > AT_WILD_SPOT_METRES else 0.
             way = min(way, (walk, walk))
         return way
 
