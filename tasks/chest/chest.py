@@ -219,12 +219,20 @@ def chest_walk(target, teleports, walk, roads, limit=CHEST_WALK):
     return best
 
 
+# What a leg costs, measured in the lap of 12-22 12:52: the teleport to its landing, metres per second on the way with
+# take-offs and detours, and landing, last metres and looking for the row at a stop
+LEG_SECONDS = 18.
+LEG_SPEED = 5.
+STOP_SECONDS = 25.
+
+
 def _leg_density(leg):
     """
-    Chests to expect per metre (a daily spot is empty on most days), penalizing extreme vertical-climb spire legs
-    (>60 m climb) so plains run first.
+    Chests to expect per second (a daily spot is empty on most days), penalizing extreme vertical-climb spire legs
+    (>60 m climb) so plains run first. A group of daily spots is done with its last chest, so the cheap ones go first.
     """
-    base = sum(chest_fill(target) for target in leg.targets) / max(leg.length, 1.)
+    seconds = LEG_SECONDS + leg.length / LEG_SPEED + STOP_SECONDS * len(leg.targets)
+    base = sum(chest_fill(target) for target in leg.targets) / seconds
     start_h = getattr(getattr(leg, 'teleport', None), 'landing_height', 0.) or 0.
     max_climb = 0.
     prev_h = float(start_h)
@@ -271,6 +279,12 @@ class ChestOpen(WorldInteract, World):
     CHEST_AT = 2
     # Seconds to wait for the row 宝箱 at a chest, the list fills in a moment after arriving
     CHEST_ROW_WAIT = 3
+    # Daily spots: metres from the spot where its row counts, and from the tap where a row gone may be another one
+    DAILY_REACH = 1.9
+    DAILY_LEFT = 6.
+    # A closed chest shown this near is told apart from its neighbours by its distance, whole metres on the HUD
+    CLOSED_CHEST_RANGE = 15
+    CLOSED_CHEST_MARGIN = 1.
     # A row still there this long after a tap is tapped again, CHEST_TAPS times at most
     CHEST_RETAP = 2.5
     CHEST_TAPS = 3
@@ -1511,6 +1525,22 @@ def _fixed_chest_positions(plane):
     return tuple(positions)
 
 
+def _once_chests(plane):
+    """
+    Returns:
+        list[tuple[str, tuple[float, float]]]: Record key and position of every chest that opens once: field chests,
+            and the one of a challenge without stars (the chests of a scored one stay after a round below 3 stars)
+    """
+    from tasks.explore.minigames.data import minigame_specs
+
+    out = [(t.key, t.position) for t in select_targets(plane, categories=['chest']) + boss_chest_targets(plane)]
+    for spec in minigame_specs(plane):
+        chests = [o for o in spec.objects if 50000 <= o.spawner <= 50103]
+        if len(chests) == 1 and not spec.is_three_star:
+            out.append((spec.to_route_target().key, spec.object_world_pos(chests[0])[:2]))
+    return out
+
+
 class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
     # Random chests met on the way to the one-time ones count too
     WORLD_CHESTS = True
@@ -1533,6 +1563,13 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             return 1.4
         return super().route_threshold(stop)
 
+    def route_blocked(self, stop, blocked):
+        # Blocked further off than _daily_stop() looks is no arrival: go around or fly, not wait there for a row
+        # (12-22 13:09 at 9300803: 'blocked at 3.8m, close enough', then failed)
+        if stop.target is not None and chest_group(stop.target)[0]:
+            return min(blocked, self.DAILY_REACH)
+        return super().route_blocked(stop, blocked)
+
     def _daily_stop(self, stop):
         """Only tap a unique row at a verified daily spot. Empty points rest until 04:00."""
         target = stop.target
@@ -1542,6 +1579,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             return FAILED
         previous = tapped = None
         adjusted = False
+        rewarded = False
         empty = Timer(self.CHEST_ROW_WAIT, count=3)
         # 9300702 and fixed chest 401157 are only 2.45m apart. Their rows are identical.
         neighbours = [p for p in _fixed_chest_positions(target.plane) if math.dist(p, target.position) <= 5.5]
@@ -1549,34 +1587,43 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             if self.appear(POPUP_CONFIRM):
                 return FAILED
             if tapped is not None and self.appear_then_click(GET_REWARD, interval=1.5):
+                rewarded = True
                 empty.clear()
                 continue
             if not self.is_in_main() or self.is_field_combat():
+                if rewarded:
+                    return self._daily_opened(target)
                 return FAILED
             fix = self.minimap.update(self.device.image, rotation=False)
+            if tapped is not None:
+                # The row is gone after the tap: opened, unless a good fix says that she left the spot, where a row
+                # goes too. No fix is no objection: the opening moves the camera and pushes her a few metres (12-22
+                # 13:00 at 9300706, opened and counted as failed). No second tap, whatever row shows
+                left = (fix.local and fix.plane == target.plane and fix.position is not None
+                        and fix.similarity >= .68 and fix.inlier >= .42
+                        and math.dist(tapped, fix.position) > self.DAILY_LEFT)
+                if left and not rewarded:
+                    return FAILED
+                if self.interact_rows(CHEST_INTERACTIONS):
+                    empty.clear()
+                elif empty.start().reached():
+                    return self._daily_opened(target)
+                continue
             if (not fix.local or fix.plane != target.plane or fix.position is None
-                    or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, target.position) > 1.9):
+                    or fix.similarity < .68 or fix.inlier < .42
+                    or math.dist(fix.position, target.position) > self.DAILY_REACH):
                 previous = None
                 empty.clear()
                 continue
             rows = self.interact_rows(CHEST_INTERACTIONS)
-            if tapped is not None:
-                # Do not reacquire a different row or tap through a reward animation.
-                if math.dist(tapped, fix.position) > .6:
-                    return FAILED
-                if rows:
-                    empty.clear()
-                elif empty.start().reached():
-                    self.chest_count += 1
-                    logger.info(f'Daily chest {target.key}: opened')
-                    return DONE
-                continue
             if not rows:
                 previous = None
                 empty.start()
                 if empty.reached():
-                    if any(i.distance is not None and i.distance <= 2 for i in chest_indicators(self)):
+                    indicators = chest_indicators(self)
+                    if any(i.distance is not None and i.distance <= 2 for i in indicators):
                         return FAILED
+                    self.closed_chest_reopen(target.plane, fix.position, indicators)
                     logger.info(f'Daily chest {target.key}: empty until reset')
                     return SKIP
                 continue
@@ -1600,11 +1647,38 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             row = rows[0]
             if (previous and math.dist(previous[0], fix.position) <= .3
                     and math.dist(previous[1], row.center) <= 6):
-                self.device.click(row.button)
                 tapped = fix.position
+                self.device.click(row.button)
                 empty = Timer(.65, count=3)
             previous = (fix.position, row.center)
-        return FAILED
+        return self._daily_opened(target) if rewarded else FAILED
+
+    def closed_chest_reopen(self, plane, position, indicators):
+        """
+        The HUD shows a closed chest close by that the record says is taken: only a chest never opened shows one, so
+        the entry is wrong (12-22 13:15: the chest of challenge 10307, done in the record, 5 m from a daily spot).
+        Take it back, the task of the chest goes there again.
+        """
+        record = getattr(self, '_active_route_record', None)
+        if record is None:
+            return
+        for indicator in indicators:
+            metres = indicator.distance
+            if not metres or metres > self.CLOSED_CHEST_RANGE:
+                continue
+            near = {key: spot for key, spot in _once_chests(plane)
+                    if abs(math.dist(position, spot) - metres) <= self.CLOSED_CHEST_MARGIN}
+            if len(near) != 1:
+                continue
+            key = next(iter(near))
+            if record.entries.get(key, {}).get('status') == 'done':
+                logger.warning(f'Closed chest {metres}m away belongs to {key}, done in the record: open again')
+                record.entries.pop(key)
+
+    def _daily_opened(self, target):
+        self.chest_count += 1
+        logger.info(f'Daily chest {target.key}: opened')
+        return DONE
 
     def is_world_combat(self):
         # Keep sprinting/flying past road mobs during chest travel; guarded chests fight explicitly upon arrival.
@@ -1659,7 +1733,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             return
         left = record.filter(spots, now)
         for spot in left:
-            record.skipped(spot, now)
+            record.skipped(spot, now, seen=False)
         if left:
             logger.info(f'Daily chests: {opened} of {quantity} opened in this group, {len(left)} spots left out')
 
