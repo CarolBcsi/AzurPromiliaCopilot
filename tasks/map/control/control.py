@@ -242,14 +242,11 @@ class MapControl(MountSnackMixin, NavState):
     def joystick(self) -> Joystick:
         return Joystick(self.device)
 
-    # Seconds after a landing in which the game turns the view by itself
-    LAND_VIEW_SECONDS = 3.
-
     def _camera_seen(self, camera, now, position=None):
         """
         Every read of the view cone, for the measurement of the camera drags (CameraDrag)
         """
-        if now - self.nav_fly_land_time < self.LAND_VIEW_SECONDS:
+        if now - self.nav_fly_land_time < self.CAMERA_LAND_TIME:
             self.joystick.camera_drag.moved()
         else:
             self.joystick.camera_drag.cone(camera, now, position)
