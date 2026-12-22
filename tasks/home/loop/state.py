@@ -213,7 +213,7 @@ class HomeState:
         """
         now = _now(now)
         value = int(value)
-        made = math.ceil(self.pending.get(key, 0) * EXTRA_MOST)
+        made = math.ceil(round(self.pending.get(key, 0) * EXTRA_MOST, 6))
         due += made
         last = self.counts.get(key)
         hours = max(now - last.time, 0) / 3600 if last else 0
