@@ -29,6 +29,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Error Handling**
 - Unknown dialogs are only left by close, cancel or back. APC never confirms them and never presses a button with a price.
+- Forced guides on the first visit of a feature: steps that only open, close, switch or select are answered. Steps that spend, sell, buy, deliver an order, pull or start a fight are left to you, the task is paused and the message quotes the guide; or set it to take the game's own skip after 3 minutes (off by default).
 - A stuck task first goes back to the main screen. If that fails, the game is restarted and the task tried again.
 - A task that keeps failing is paused alone (30 minutes, 2 hours, then until 04:00) while the others go on. Shops, Special Exchange, World Shops and Character Affinity spend currency, so they are not retried and rest until 04:00 at once.
 - Running the task by hand or updating APC ends the pause.

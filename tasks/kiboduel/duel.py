@@ -747,7 +747,7 @@ class KiboDuelUI(WorldInteract):
             if not self.appear(DUEL_MAP_CHECK):
                 logger.warning('Duel map left while closing its panel')
                 return False
-            if self.handle_guide_spot():
+            if self.handle_guide():
                 back.reset()
                 continue
             if self.appear(MENU_BACK) and not self.appear(DUEL_REGION_CHECK):
