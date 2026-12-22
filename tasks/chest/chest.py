@@ -42,7 +42,8 @@ from tasks.map.keywords import (
     WorldInteraction_123,
     WorldInteraction_8001,
 )
-from tasks.map.route.extra import boss_chest_targets, boss_targets, reborn_chest_targets, story_object_ids
+from tasks.map.route.extra import (boss_chest_targets, boss_targets, chest_fill, chest_group, reborn_chest_targets,
+                                   story_object_ids)
 from tasks.map.route.objects import load_objects
 from tasks.map.route.planner import RoutePlan, RouteStop, _Reach, plan_route, route_points, usable_teleports
 from tasks.map.route.record import RouteRecord, next_daily_reset
@@ -218,8 +219,11 @@ def chest_walk(target, teleports, walk, roads, limit=CHEST_WALK):
 
 
 def _leg_density(leg):
-    """Chests per metre, penalizing extreme vertical-climb spire legs (>60 m climb) so plains run first."""
-    base = len(leg.targets) / max(leg.length, 1.)
+    """
+    Chests to expect per metre (a daily spot is empty on most days), penalizing extreme vertical-climb spire legs
+    (>60 m climb) so plains run first.
+    """
+    base = sum(chest_fill(target) for target in leg.targets) / max(leg.length, 1.)
     start_h = getattr(getattr(leg, 'teleport', None), 'landing_height', 0.) or 0.
     max_climb = 0.
     prev_h = float(start_h)
@@ -1524,7 +1528,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         return getattr(cfg, 'DailyOnly', False)
 
     def route_threshold(self, stop):
-        if self.daily_only and stop.kind == 'chest':
+        if stop.target is not None and chest_group(stop.target)[0]:
             return 1.4
         return super().route_threshold(stop)
 
@@ -1628,7 +1632,35 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                     )
                 except Exception:
                     pass
-        return self._daily_stop(stop) if self.daily_only else self.chest_open(stop)
+        # An empty daily spot is no opened chest: chest_open() would take it for one opened before
+        if self.daily_only or (tgt is not None and chest_group(tgt)[0]):
+            return self._daily_stop(stop)
+        return self.chest_open(stop)
+
+    def on_route_stop_done(self, stop, record=None):
+        super().on_route_stop_done(stop, record=record)
+        if record is not None and stop.target is not None:
+            self.daily_group_close(stop.target, record)
+
+    def daily_group_close(self, target, record):
+        """
+        The server fills a fixed number of the spots of a group each day: once that many are opened, the others are
+        empty until the reset and not worth the walk.
+        """
+        quantity, spots = chest_group(target)
+        if not quantity:
+            return
+        now = time.time()
+        today = next_daily_reset(now) - 86400
+        entries = [record.entries.get(spot.key, {}) for spot in spots]
+        opened = sum(entry.get('status') == 'done' and entry['time'] >= today for entry in entries)
+        if opened < quantity:
+            return
+        left = record.filter(spots, now)
+        for spot in left:
+            record.skipped(spot, now)
+        if left:
+            logger.info(f'Daily chests: {opened} of {quantity} opened in this group, {len(left)} spots left out')
 
     def chest_flight_enabled(self, plane):
         """
@@ -2158,7 +2190,11 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                     record.filter(self._daily_candidates(plane, region_mode, regions)) for plane in active_planes
                 )
             else:
-                resume = (limit.reached() or self.chest_count > 0) and self.has_remaining_onetime_chests(record)
+                # The daily spots are part of a full sweep, out of time is not done with them
+                resume = (limit.reached() or self.chest_count > 0) and (
+                    self.has_remaining_onetime_chests(record) or any(
+                        record.filter(self._daily_candidates(plane, region_mode, regions)) for plane in active_planes)
+                )
             if resume:
                 logger.info('Chest: unchecked field chests remain, auto-resuming in 1 minute')
                 self.config.task_delay(minute=1)

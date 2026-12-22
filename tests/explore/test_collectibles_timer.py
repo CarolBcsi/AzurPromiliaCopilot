@@ -17,7 +17,7 @@ def material_farming(tmp_path, monkeypatch):
     wood = next(item for item in GatherItem.instances.values() if item.cn == '软木')
     record = RouteRecord(ConfigFile('timer_test', 'route', folder=str(tmp_path)))
     main = WorldCollectibles.__new__(WorldCollectibles)
-    main.config = SimpleNamespace(config_name='timer_test')
+    main.config = SimpleNamespace(config_name='timer_test', is_template_config=True)
     main.device = object()
     calls = []
 

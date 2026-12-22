@@ -158,12 +158,13 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Collects Astraxiom, Wumi, books, scenic points, facilities, world bosses, puzzles, kibo eggs and field chests to raise each region's exploration. "Categories" decides which.
 - By default it finishes the regions with the least left first. You can choose the regions and their order.
 - World bosses missing from your codex are caught, the others defeated. "World Boss Strategy" can be set to never use cards.
+- Bosses that need main story progress are left for later. The region card on the overview names the quest they wait for.
 - Building facilities uses your wood, ore and similar materials. A facility you lack materials for is skipped.
 - If the game shows a region as incomplete, APC goes back for what it missed.
 
 **Exploration challenges and minigames**
 - Part of the exploration: played from easy to hard for three stars once the other collectibles are done. To leave them out, set "Exploration Challenge & Minigame Mode" to Disabled.
-- Still being improved. Some games and spots cannot be won yet, they are skipped and tried again later.
+- Still being improved, some games and spots cannot be won yet. A spot lost 3 times in a row waits for a better solution in an APC update. Those with fights are also tried again when your 星识等级 goes up.
 - For challenges with fights, the three highest-level characters step in and your squad is put back afterwards.
 
 **Mount Auto-Feed**

@@ -192,7 +192,7 @@ class TestRouteRun:
     def test_record_reached(self, main: World, tmp_path):
         # The record learns from failures whether the walk got there
         class Record(RouteRecord):
-            def failed(self, target, now=None, reached=False):
+            def failed(self, target, now=None, reached=False, tried=False):
                 calls.append((target.object_id, reached))
 
         calls = []

@@ -31,6 +31,29 @@ class TestPanel:
         assert main.interact_row(WorldInteraction_10031) is not None
 
 
+    def test_missed_button_is_not_a_visit(self):
+        # The panel is open but the button is not recognized: nothing was handed in, the count is not stored
+        ui = Oculus.__new__(Oculus)
+        ui.loop = lambda **kwargs: range(6)
+        ui.handle_reward = lambda: False
+        shown = {OCULUS_CHECK}
+        ui.appear = lambda button, **kwargs: button in shown
+
+        def tap(button, **kwargs):
+            if button not in shown:
+                return False
+            shown.discard(button)
+            return True
+
+        ui.appear_then_click = tap
+        assert ui.oculus_submit() is None
+        # Tapped, levels left; the region done before
+        shown.add(OCULUS_SUBMIT)
+        assert ui.oculus_submit() is False
+        shown.add(OCULUS_ALL_DONE)
+        assert ui.oculus_submit() is True
+
+
 class TestDecision:
     def test_needed(self):
         assert oculus_needed(100000) == 56
