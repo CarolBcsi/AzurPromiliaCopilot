@@ -112,8 +112,9 @@ class Weekly(Combat, CombatDifficulty):
                 if boss in cards:
                     self.device.click(cards[boss].button)
                 elif cards:
-                    # To the end of the row and back to its start
-                    self.weekly_cards_drag(right=drags % (2 * CARD_DRAGS) < CARD_DRAGS)
+                    if drags >= CARD_DRAGS:
+                        break
+                    self.weekly_cards_drag(right=boss.sort > max(card.sort for card in cards))
                     drags += 1
                 click_timer.reset()
         logger.warning(f'Boss {boss.cn} not found')
