@@ -46,7 +46,7 @@ class TestMarker:
     def test_no_marker(self, scene):
         assert special_markers(load_screenshot(scene)) == []
 
-    @pytest.mark.parametrize('scale', [.38, .405, .43, .46])
+    @pytest.mark.parametrize('scale', [.40, .43, .46, .51])
     @pytest.mark.parametrize('scene', SCENES)
     def test_marker(self, scene, scale):
         for point in ((600, 200), (330, 420), (980, 300), (40, 400), (1240, 360)):

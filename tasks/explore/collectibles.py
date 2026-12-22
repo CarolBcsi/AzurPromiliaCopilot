@@ -4012,7 +4012,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         Returns:
             bool: True to cast nothing, enemies that may be special kibo are near and are left alone (field_strict)
         """
-        if not self._is_puzzle_in_battle() or not self.field_must_leave():
+        if not self.field_strict() or not self._is_puzzle_in_battle() or not self.field_must_leave():
             return False
         self.field_unproven_log(f'解谜 {desc} 旁边的敌人', f'Enemies next to puzzle {desc}')
         return True

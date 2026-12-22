@@ -22,18 +22,25 @@ from alasio.logger import logger
 
 from module.ocr.ocr import Digit
 from tasks.chest.indicator import CAMERA_FOV, DISTANCE_OFFSET, SCREEN_CENTRE_X, arrow_side
+from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, MINIMAP_RADIUS
 
 # UI/Icon/MapNode/tex_icon_mapnode_specialqibo.png, the big map's markers 9901-9905 use it too
 MARKER_ICON = 'assets/map/icons/d3f6505dda21b1ab.webp'
-# Sizes of the icon on the 1280x720 screen as a share of the texture. 0.39-0.41 in the guides' pictures; 0.43 is the
-# 70 px icon of the chest's HUD point, the class that draws both
-MARKER_SCALES = (0.38, 0.405, 0.43, 0.46)
+# Sizes of the icon on the 1280x720 screen as a share of the texture. 0.39-0.41 in the guides' pictures, of the PC
+# layout. The mobile layout is larger: the quest marker 1.13-1.25 times, the minimap 1.26 times, which gives
+# 0.45-0.51; the 70 px icon of the chest's HUD point would be 0.43
+MARKER_SCALES = (0.39, 0.415, 0.44, 0.465, 0.49, 0.52)
 # First pass at half size on (red + blue) / 2 - green, where the figure stands out: candidates above this
-FIRST_SCALE = 0.42
+FIRST_SCALES = (0.42, 0.49)
 FIRST_SIMILARITY = 0.70
-FIRST_CANDIDATES = 8
-# Second pass in colour at full size. Texture on 2500 real frames: see tests/kibo/test_marker.py
-MARKER_SIMILARITY = 0.65
+FIRST_CANDIDATES = 14
+# Second pass in colour at full size. Measured on 2500 recorded frames of all tasks: 0.557 at most without the marker,
+# 0.707 at least with the texture put on them at 0.385-0.46; the guides' pictures 0.75 and 0.78
+MARKER_SIMILARITY = 0.63
+# The same figure on the minimap, half as big. On 700 frames 0.664 at most without it, 0.853 at least with it; one
+# guide's picture 0.76, the other shows none
+MINIMAP_SCALES = (0.22, 0.235, 0.25, 0.27, 0.29, 0.31)
+MINIMAP_SIMILARITY = 0.72
 # HUD drawn over the marker, and the icons that are always there
 MARKER_MASKS = ((0, 0, 245, 205),)
 # Metres on foot within which the marker shows
@@ -79,8 +86,8 @@ def marker_template(scale):
 
 
 @lru_cache(maxsize=None)
-def _first_template():
-    colour, mask = marker_template(FIRST_SCALE / 2)
+def _first_template(scale):
+    colour, mask = marker_template(scale / 2)
     return _contrast(colour), mask
 
 
@@ -92,15 +99,16 @@ def _match(image, template, mask):
 
 
 def _candidates(image):
-    template, mask = _first_template()
     small = _contrast(cv2.resize(image, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA))
-    result = _match(small, template, mask)
-    for _ in range(FIRST_CANDIDATES):
-        _, score, _, (x, y) = cv2.minMaxLoc(result)
-        if score < FIRST_SIMILARITY:
-            return
-        result[max(0, y - 6):y + 7, max(0, x - 6):x + 7] = 0
-        yield 2 * x, 2 * y
+    for scale in FIRST_SCALES:
+        template, mask = _first_template(scale)
+        result = _match(small, template, mask)
+        for _ in range(FIRST_CANDIDATES):
+            _, score, _, (x, y) = cv2.minMaxLoc(result)
+            if score < FIRST_SIMILARITY:
+                break
+            result[max(0, y - 6):y + 7, max(0, x - 6):x + 7] = 0
+            yield 2 * x, 2 * y
 
 
 def special_markers(image):
@@ -113,8 +121,8 @@ def special_markers(image):
     """
     found = []
     for x, y in _candidates(image):
-        x0, y0 = max(0, x - 6), max(0, y - 6)
-        window = image[y0:y0 + 54, x0:x0 + 48]
+        x0, y0 = max(0, x - 8), max(0, y - 8)
+        window = image[y0:y0 + 60, x0:x0 + 54]
         best = None
         for scale in MARKER_SCALES:
             template, mask = marker_template(scale)
@@ -139,6 +147,48 @@ def special_markers(image):
     if found:
         logger.info(f'Special kibo marker: {found}')
     return found
+
+
+@dataclass
+class MinimapSpecial:
+    # Screen centre of the figure on the minimap
+    point: tuple
+    similarity: float
+
+    @property
+    def offset(self):
+        """
+        Returns:
+            tuple[float, float]: Screen pixels from the player on the minimap to it
+        """
+        (cx, cy), (dx, dy) = MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
+        return self.point[0] - (cx + 0.5 + dx), self.point[1] - (cy + 0.5 + dy)
+
+
+def minimap_special(image):
+    """
+    The figure on the minimap, for a kibo whose marker on the screen is hidden or missed.
+
+    Args:
+        image (np.ndarray): World HUD, RGB 1280x720
+
+    Returns:
+        MinimapSpecial | None:
+    """
+    (cx, cy), r = MINIMAP_CENTER, MINIMAP_RADIUS + 6
+    x0, y0 = max(cx - r, 0), max(cy - r, 0)
+    window = image[y0:cy + r, x0:cx + r]
+    best = None
+    for scale in MINIMAP_SCALES:
+        template, mask = marker_template(scale)
+        h, w = template.shape[:2]
+        _, score, _, (x, y) = cv2.minMaxLoc(_match(window, template, mask))
+        if best is None or score > best.similarity:
+            best = MinimapSpecial((x0 + x + w / 2, y0 + y + h / 2), float(score))
+    if best.similarity < MINIMAP_SIMILARITY:
+        return None
+    logger.info(f'Special kibo on the minimap: {best}')
+    return best
 
 
 def marker_bearing(marker, camera, fov=CAMERA_FOV):

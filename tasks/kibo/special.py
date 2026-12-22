@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from alasio.logger import logger
 
 from module.base.words import has_any_word
-from tasks.kibo.marker import SpecialMarker, marker_bearing, special_markers
+from tasks.kibo.marker import SpecialMarker, marker_bearing, minimap_special, special_markers
 
 # Seconds between two looks on the frames of a walk or a fight (~70 ms each); a hit is looked at again on the next
 # frame, two in a row count
@@ -56,13 +56,16 @@ _LEFT = []
 
 @dataclass
 class SpecialSight:
-    marker: SpecialMarker
+    # None if only the minimap shows it
+    marker: SpecialMarker | None
     plane: int
     # The player and the camera when it was seen, None if unknown
     here: tuple
     camera: float
     # Left a while ago (the player's setting, no card, out of reach): nothing is attacked, it is not followed again
     left: bool = False
+    # Its place on the minimap, world (x, z), if it was seen there
+    on_minimap: tuple = None
 
     @property
     def position(self):
@@ -71,6 +74,8 @@ class SpecialSight:
             tuple[float, float] | None: Where the kibo is, world (x, z): the distance along the bearing of the marker.
                 None if the position is unknown or the marker points off screen
         """
+        if self.marker is None:
+            return self.on_minimap
         if self.here is None or self.camera is None or not self.marker.distance \
                 or self.marker.side in ('left', 'right'):
             return None
@@ -187,11 +192,15 @@ class SpecialWatch:
         """
         if not self.SPECIAL_WATCH or self.device.image is None:
             return None
+        from tasks.story.marker import star_world
         now = time.time()
         if not self._special_hits and now - self._special_time < interval:
             return None
         self._special_time = now
         markers = special_markers(self.device.image)
+        small = None if markers else minimap_special(self.device.image)
+        if small is not None:
+            markers = [small]
         if not markers:
             self._special_hits, self._special_last = 0, None
             return None
@@ -207,9 +216,10 @@ class SpecialWatch:
         plane, here = self.minimap.plane, self.minimap.position
         result = getattr(self.minimap, 'result', None)
         camera = getattr(result, 'camera', None)
-        self.special_sight = SpecialSight(marker=marker, plane=plane, here=here,
+        self.special_sight = SpecialSight(marker=marker if small is None else None, plane=plane, here=here,
                                           camera=camera if camera is not None else self.map_camera,
-                                          left=is_special_left(plane, here, now=now))
+                                          left=is_special_left(plane, here, now=now),
+                                          on_minimap=star_world(self.minimap, small) if small is not None else None)
         logger.warning(f'附近有特殊奇波 / Special kibo near: {marker} on {plane} from {here}')
         return self.special_sight
 
