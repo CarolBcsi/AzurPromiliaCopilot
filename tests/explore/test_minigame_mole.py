@@ -36,6 +36,8 @@ def _session(monkeypatch, pl=12055):
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **kw: ('阅读', 'sign'))
     # The lead swap reads the HUD portraits: its own tests below
     monkeypatch.setattr(mole, '_lead_swap', lambda ui, spec: None)
+    # Going round the board for its row: test_minigame_prompt
+    monkeypatch.setattr('tasks.explore.minigames.prompt.open_prompt', lambda *a, **kw: False)
     return ui, spec
 
 

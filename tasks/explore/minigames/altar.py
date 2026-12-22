@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import re
+from functools import lru_cache
 import time
 from collections import Counter
 from copy import copy
@@ -379,6 +380,13 @@ def _without_tracked_marker(rows, entrance=12062, image=None):
     return [action]
 
 
+@lru_cache(maxsize=1)
+def _species_names():
+    from tasks.kibo.keywords import KiboSpecies
+
+    return frozenset(name for s in KiboSpecies.instances.values() for name in (s.cn, s.jp) if name)
+
+
 def _without_plates(rows, markers=True):
     """
     PL10200 10:45 (wave 7b): a wandering Lv.23 雾球蛙 put its plate ('Lv.23' over its name, 10-12 px apart)
@@ -387,6 +395,8 @@ def _without_plates(rows, markers=True):
     levels = [r for r in rows if re.match(r'Lv\.?\d', (r.ocr_text or '').strip())]
     names = [r for r in rows if r not in levels and any(
         0 < r.center[1] - lv.center[1] <= 20 and abs(r.center[0] - lv.center[0]) <= 15 for lv in levels)]
+    # PL10202 12-21 23:40:41: 火岩灵 without its level beside a steady 开启 on five frames, never pressed.
+    names += [r for r in rows if r not in names and (r.ocr_text or '').strip() in _species_names()]
     # PL10199 12:38 (wave 9): the 363m quest distance was clipped to '36' at another place than the two
     # measured ones, beside a steady 开启. Distance labels and one-glyph map icons ('金', '文') are never an
     # action; they are dropped when they stand off the action slot (808,364).
@@ -1022,6 +1032,12 @@ def altar(ui, spec: MinigameSpec):
             if opened or not _entrance_fight(ui, spec, origin):
                 break
             opened = _interact_at_pillar(ui, spec, origin, START_ALTAR)
+        if not opened and ui._has_nav_context():
+            from tasks.explore.minigames.prompt import open_prompt
+
+            opened = open_prompt(ui, spec, origin, ('开启',), radius=1.5)
+            if opened:
+                ui._mg_settle(.85)
         if not opened:
             return FAILED
         if not ui.is_in_main():

@@ -1091,6 +1091,21 @@ def _face_guagua(ui: WorldMinigames, spec: MinigameSpec, npc) -> bool:
     return False
 
 
+def _talk_round(ui: WorldMinigames, spec: MinigameSpec, npc) -> bool:
+    """
+    Walk round Guagua until 对话 is offered (prompt.open_prompt).
+
+    12-21 18:42:26 12039: two stones (6021850) 1.1 and 1.9 m from Guagua stood in front of the player, both steps
+    towards Guagua gained 0.06 m and the round never started.
+    """
+    from tasks.explore.minigames.prompt import open_prompt
+
+    if not ui.is_in_main():
+        return False
+    props = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6040750, 6021850, 6040801, 6040810, 6040808)]
+    return open_prompt(ui, spec, npc, ('对话',), obstacles=props)
+
+
 def _start_herd(ui: WorldMinigames, spec: MinigameSpec, total: int) -> bool:
     """Wait for the actual goals, including Guagua's delayed dialogue (story 805703)."""
     from tasks.story.story import STORY_SCENE_LINE
@@ -1229,6 +1244,10 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
 
         entered = approach_guagua(ui, spec, approach)
     if entered is False:
+        # Runs 24-36 (12-19/20) lost 12040 to this measured approach alone. The row is offered wherever Guagua is in
+        # reach: go round to it before giving the visit up.
+        entered = _talk_round(ui, spec, points['npc']) or False
+    if entered is False:
         return FAILED
     if entered is None:
         if approach:
@@ -1240,7 +1259,7 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
             from tasks.explore.minigames.dulu_fris_entry import fris_dialogue
 
             entered = fris_dialogue(ui, spec)
-            if entered is False:
+            if entered is False and not _talk_round(ui, spec, points['npc']):
                 return FAILED
     if entered is None:
         trigger = ui._mg_trigger_prompt(spec, keywords=('嘟噜回巢', '挑战开始', '对话'), wait_s=3.5)
@@ -1249,7 +1268,8 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
 
             # Wave 11 20003 14:55:20-26: landed 1 m from Guagua but 1.8 m off the measured
             # landing, so the dedicated retry refused. Facing Guagua covers that too.
-            if not retry_herd_dialogue(ui, spec) and not _face_guagua(ui, spec, points['npc']):
+            if (not retry_herd_dialogue(ui, spec) and not _face_guagua(ui, spec, points['npc'])
+                    and not _talk_round(ui, spec, points['npc'])):
                 return FAILED
         elif not trigger or trigger == 'overlay':
             return FAILED

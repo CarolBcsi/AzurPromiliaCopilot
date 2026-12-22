@@ -37,6 +37,8 @@ def _session(monkeypatch, pid, bad=None):
     pulse = Mock()
     monkeypatch.setattr(escort, 'pen_flank', lambda *_: None)
     monkeypatch.setattr(escort, '_start_herd', Mock(return_value=False))
+    # The measured entry alone. Going round to the row has its own tests (test_minigame_prompt).
+    monkeypatch.setattr(escort, '_talk_round', lambda *a: False)
     monkeypatch.setattr(entry, 'time', SimpleNamespace(monotonic=lambda: ui.now))
     monkeypatch.setattr(entry, '_saddle_colour', lambda _: 'red' if bad == 'saddle' else 'white')
     monkeypatch.setattr(entry, 'walk_pulse', pulse)

@@ -281,6 +281,8 @@ def test_checked_talk_preserves_the_original_objective_gate(field, monkeypatch, 
         ui.read.return_value = []
     start = Mock(return_value=False)
     monkeypatch.setattr(escort, '_start_herd', start)
+    # The measured approach alone. Going round to the row: test_minigame_prompt
+    monkeypatch.setattr(escort, '_talk_round', lambda *a: False)
     assert escort.dulu_herding(ui, spec) == FAILED
     assert ui.device.click.call_count == int(confirmed)
     assert start.call_count == int(confirmed)

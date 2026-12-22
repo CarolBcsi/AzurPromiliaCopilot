@@ -1069,10 +1069,15 @@ def _read_and_play(ui, spec, sign, holes):
             previous = False
             quiet = time.monotonic()
     else:
-        # 12:04 and 14:14: next to the board, no interaction row at all. Keep the frame for a look.
-        logger.warning(f'T24 pl={spec.id}: the board offers no 阅读')
-        ui._mg_diag(spec, 'no_read')
-        return FAILED
+        # 12:04 and 14:14: next to the board, no interaction row at all. 12-21 23:59:23 20268: 阅读 came once, then
+        # a wild Lv.51 kibo hit the character off the board. Fight back what attacks and go round the board.
+        from tasks.explore.minigames.prompt import open_prompt
+
+        if not open_prompt(ui, spec, sign, ('阅读',)):
+            logger.warning(f'T24 pl={spec.id}: the board offers no 阅读')
+            ui._mg_diag(spec, 'no_read')
+            return FAILED
+        ui._mole_sign_read = spec.id
 
     # PL12055: the normal menu and quest list are still visible during the 3-2-1 banner.
     frames = 0

@@ -456,9 +456,13 @@ def _start(ui, spec, dummy):
             stepped += 1
             empty = 0
         previous = name
+    # 12-21 20:33:55 20395: 0.89 m from the post and facing it, still no row. Go round the post for it.
+    from tasks.explore.minigames.prompt import open_prompt
+
+    if open_prompt(ui, spec, dummy, actions):
+        return 'triggered'
     logger.warning(f'T23 pl={spec.id}: no investigation row at the post')
     return FAILED
-
 
 
 
