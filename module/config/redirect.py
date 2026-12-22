@@ -70,6 +70,10 @@ def _upgrade_arg_events(task, group, values):
             events.append(ConfigSetEvent(task=task, group=group, arg='ClearCrop', value='ripe'))
         elif clear is False or clear == 'False':
             events.append(ConfigSetEvent(task=task, group=group, arg='ClearCrop', value='never'))
+    elif task == 'Crisis' and group == 'Crisis':
+        # 2026-12-22: the keys are spread over the week by default, a number of runs the player set stays
+        if 'Runs' in values and 'KeyUse' not in values:
+            events.append(ConfigSetEvent(task=task, group=group, arg='KeyUse', value='fixed'))
     elif task == 'TeamSet' and group == 'TeamSet':
         # 2026-12-21: the old boolean Kibo became KiboMode. Preserve the explicit opt-out; an old or default true
         # follows the new guide default instead of keeping the retired mark-only algorithm.

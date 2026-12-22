@@ -32,7 +32,10 @@ class StubDungeon(Dungeon):
     def potion_run(self, need):
         return 0
 
-    def dungeon_prepare(self, dungeon, reserve, losses=None):
+    def dungeon_prepare(self, dungeon, reserve):
+        # Only I is open here, no fallback stage
+        if self.dungeon_tier_cap(dungeon) == 0:
+            return None
         return dungeon, 1, 30
 
     def combat(self, cost, limit=0, reserve=0, claim=True):
@@ -40,6 +43,7 @@ class StubDungeon(Dungeon):
             self.runs.append((self._stage, 'lost'))
             self.combat_claimed = self.combat_done = 0
             self.combat_defeated = True
+            self.combat_result = 'lost'
             return 0
         claimed = min(limit or self.stamina, self.stamina)
         self.stamina -= claimed
@@ -47,6 +51,7 @@ class StubDungeon(Dungeon):
         self.combat_claimed = claimed
         self.combat_done = claimed
         self.combat_defeated = False
+        self.combat_result = 'won'
         return claimed
 
     def dungeon_potion_left(self):
@@ -90,9 +95,9 @@ def stub(monkeypatch):
     # Remember the stage each combat() is for
     prepare = StubDungeon.dungeon_prepare
 
-    def dungeon_prepare(self, dungeon, reserve, losses=None):
+    def dungeon_prepare(self, dungeon, reserve):
         self._stage = dungeon.name
-        return prepare(self, dungeon, reserve, losses)
+        return prepare(self, dungeon, reserve)
 
     monkeypatch.setattr(StubDungeon, 'dungeon_prepare', dungeon_prepare)
     monkeypatch.setattr(StubDungeon, 'dungeon_weekly_reserve', lambda self: 0)
@@ -202,6 +207,14 @@ class TestWeeklyRun:
         stub.stamina = 3
         stub.run()
         assert stub.runs == [('main', 'lost'), ('DailyDungeon_101', 3)]
+
+
+    def test_pass_full(self, stub):
+        # 游记 at its last level: its weekly tasks give only its experience, no runs for them
+        stub.config.BattlePassLevel.set(70)
+        stub.stamina = 4
+        stub.run()
+        assert stub.runs == [('DailyDungeon_101', 4)]
 
 
 class TestWeeklySync:

@@ -169,3 +169,28 @@ def test_fruit_tree_clear_crop_switch_migrates_to_the_choice(old, expected):
             p = Path(f'{db_path}{suffix}')
             if p.exists():
                 p.unlink()
+
+
+@pytest.mark.parametrize('old, expected', [
+    ({'Runs': 2}, ('fixed', 'auto')),
+    ({'Runs': 2, 'KeyUse': 'auto'}, ('auto', 'auto')),
+    ({'Stage': 'CrisisStage_10201'}, ('auto', 'CrisisStage_10201')),
+])
+def test_crisis_runs_the_player_set_stay(old, expected):
+    cfg_name = f'ut_crisis_mig_{uuid.uuid4().hex[:10]}'
+    db_path = ROOT / 'config' / f'{cfg_name}.db'
+    Config._redirected.discard(cfg_name)
+    try:
+        AlasioConfigTable(cfg_name).insert_row([
+            ConfigRow(task='Crisis', group='Crisis', value=msgspec.msgpack.encode(old)),
+        ])
+        cfg = Config(cfg_name, task='Crisis')
+        assert (cfg.Crisis.KeyUse, cfg.Crisis.Stage) == expected
+        assert cfg.Crisis.Runs == old.get('Runs', 1)
+    finally:
+        Config._redirected.discard(cfg_name)
+        SQLITE_POOL.release_all()
+        for suffix in ('', '-wal', '-shm'):
+            p = Path(f'{db_path}{suffix}')
+            if p.exists():
+                p.unlink()

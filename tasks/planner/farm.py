@@ -71,20 +71,20 @@ def gear_sources(gear, sources):
     return [source for source in sources if ident in source.gear]
 
 
-def fight_difficulty(stage, player_level, difficulty='highest', lower=0):
+def fight_difficulty(stage, player_level, difficulty='highest', cap=None):
     """
     The difficulty the Dungeon task fights a stage at: the configured one, at most the highest one 星识等级 opens
     (the catalog may open fewer, a difficulty also needs the one before it cleared: the task takes the highest open
-    one there), lowered by the fallback after lost fights.
+    one there), below those the team lost.
 
     Args:
         stage (DailyDungeon):
         player_level (int): 星识等级
         difficulty (str): Dungeon.Difficulty, 'highest' or I .. VI
-        lower (int): Difficulties below it after lost fights
+        cap (int | None): The highest one to try after lost fights, 0 for none (TierMemory.cap)
 
     Returns:
-        int | None: 1 is I, None if 星识等级 opens none
+        int | None: 1 is I, None if 星识等级 opens none or every one was lost
     """
     opened = [d for d in stage.difficulties if unlock_player_level(stage.stage(d).unlock) <= player_level]
     if not opened:
@@ -94,12 +94,18 @@ def fight_difficulty(stage, player_level, difficulty='highest', lower=0):
     if difficulty != 'highest':
         wanted = ROMAN.index(difficulty) + 1
         opened = [d for d in opened if d <= wanted] or opened[:1]
-    index = len(opened) - 1 - lower
-    return opened[index] if index >= 0 else None
+    if cap is not None:
+        opened = [d for d in opened if d <= cap]
+    return opened[-1] if opened else None
 
 
-def daily_sources(player_level, difficulty='highest', lower=0):
+def daily_sources(player_level, difficulty='highest', cap=None):
     """
+    Args:
+        player_level (int): 星识等级
+        difficulty (str): Dungeon.Difficulty
+        cap (callable): DailyDungeon -> cap of fight_difficulty(), None for no limit
+
     Returns:
         list[Source]: Every stage of 日常委托 at the difficulty it would be fought (plus the highest unlocked lower
             difficulty for any lower-tier material that ceases dropping at `level`, e.g. `普通的灵粹` on `千锤百炼 II`
@@ -107,7 +113,7 @@ def daily_sources(player_level, difficulty='highest', lower=0):
     """
     out = []
     for stage in sorted(DailyDungeon.all(), key=lambda d: (d.tab_keyword.sort, d.sort)):
-        level = fight_difficulty(stage, player_level, difficulty, lower)
+        level = fight_difficulty(stage, player_level, difficulty, cap(stage) if cap else None)
         if level is None:
             continue
         top_src = source_of(stage, level)
