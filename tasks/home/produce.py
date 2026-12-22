@@ -29,7 +29,8 @@ from tasks.home.saddle import (
 from tasks.item.keywords import resolve_item
 from tasks.kibo.stock import CardStockRecord
 
-# Most of one product per run, whatever the orders and the stock allow
+# Most of one product per row where the game data names no limit (500 of an ingot or a plank, 100 of a craft). Our own
+# 200 for every product stopped 25 of 28 rows of 软木板 on 12-22 with materials left: smaller rows, more visits
 PRODUCE_BATCH = 200
 # Preferred buildings first within each production step. The basic building can cover recipes it knows.
 GUIDE_SUPPLY_BUILDINGS = ((2020, 2004), (2021, 2007), (2023, 1000))
@@ -371,8 +372,8 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             for key in keys
         ]
         can = min(max(owned - k, 0) // need for (owned, need), k in zip(materials, keep)) if materials else 0
-        short = want - (stock + queued) if want is not None else PRODUCE_BATCH
-        make = min(short, can, recipe.limit or PRODUCE_BATCH, PRODUCE_BATCH)
+        row = recipe.limit or PRODUCE_BATCH
+        make = min(want - (stock + queued) if want is not None else row, can, row)
         if make <= 0:
             logger.info(
                 f'Make no {recipe.cn}: want {want}, stock {stock}, queued {queued}, materials allow {max(can, 0)}'

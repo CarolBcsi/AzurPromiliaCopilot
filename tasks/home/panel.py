@@ -279,7 +279,8 @@ class ProductionPanel(HomeUI):
             if any(abs(y - i) < 15 for i in idle):
                 continue
             left = QueueRowDuration((236, y + 10, 330, y + 32), name='OCR_ROW_TIME').ocr_single_line(self.device.image)
-            out.append(int(left.total_seconds()) or 60)
+            # the rows go one after the other: one that waits is done after the one before it
+            out.append(int(left.total_seconds()) or max(out, default=0) + 60)
         return out
 
     def panel_busy_seconds(self):

@@ -221,7 +221,7 @@ def mill_queue_seconds(finish, after, plan):
     """
     Args:
         finish (list[int]): Seconds left of each row working before the run, see ProductionPanel.panel_finish_times
-        after (list[int]): The same read once the rows are started; a row 等待中 reads 60
+        after (list[int]): The same read once the rows are started; a row 等待中 reads 60 more than the one before it
         plan (list[tuple[MillCard, int]]): Rows started
 
     Returns:
