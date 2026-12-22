@@ -2127,6 +2127,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             region_mode=region_mode,
             configured_regions=regions,
             allowed_planes=CHEST_PLANES,
+            panel_store=ExplorePanelStore.for_config(self.config),
         )
         current, total = 0, 0
         target = weekly_cfg
