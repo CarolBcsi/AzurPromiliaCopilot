@@ -176,7 +176,7 @@ class MallShop(ShopClerk):
         Returns:
             int: The currency of the shop owned, -1 if not read
         """
-        return MALL_BALANCE[shop].ocr_single_line(self.device.image)
+        return self.shop_balance(lambda: MALL_BALANCE[shop].ocr_single_line(self.device.image))
 
     def mall_trade(self, shop, conf):
         """
