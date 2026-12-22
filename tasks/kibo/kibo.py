@@ -37,6 +37,7 @@ from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import KIBO_PLANES, SPOT_PRIOR, KiboSpotLog, kibo_spots, target_species
+from tasks.map.resource.resource import angle_diff
 from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import RouteTarget
@@ -52,8 +53,11 @@ SPOT_SECONDS = 60.
 SPOT_CATCHES = 3
 # Kibo tried at one spot, caught or not
 SPOT_TRIES = 4
-# Looks round for a name plate at a spot, the camera turns 360 / KIBO_LOOKS degrees between them
-KIBO_LOOKS = 6
+# Looks round for a name plate at a spot: a view shows the plates of KIBO_VIEW degrees, five make the circle. More, up
+# to KIBO_LOOKS, if the view turned less than asked
+KIBO_VIEW = 82
+KIBO_LOOK_STEP = 72
+KIBO_LOOKS = 7
 # Steps towards a kibo before star-link, each a run of ~2.5 m while its plate is high on the screen (far), then a
 # short walk that turns the character to it
 KIBO_APPROACH_STEPS = 4
@@ -355,23 +359,24 @@ class KiboCatch(
         Pages:
             in: page_main
         """
-        result = self.minimap.update(self.device.screenshot())
-        start = result.camera
+        turned, last = 0, None
         for k in range(KIBO_LOOKS):
-            if k and start is not None:
-                self.camera_set((start + 360 / KIBO_LOOKS * k) % 360, threshold=15)
-            elif k:
-                self.joystick.camera_turn(360 / KIBO_LOOKS)
+            if k:
+                self.joystick.camera_turn(KIBO_LOOK_STEP)
                 self.joystick.camera_rest()
-            self.device.screenshot()
+            camera = self.minimap.update(self.device.screenshot()).camera
+            if k:
+                # What the view really turned, no gap is left between two views
+                step = angle_diff(camera, last) if None not in (camera, last) else KIBO_LOOK_STEP
+                turned += max(step, 0)
+            last = camera
             # Without the 「Lv.N」 box a match is a leaf edge or a glow (live 12-20: 0.74 on a dark leaf at a camp)
-            plates = [p for p in kibo_plates(self.device.image) if has_label(self.device.image, p)]
+            plates = [p for p in kibo_plates_fast(self.device.image) if has_label(self.device.image, p)]
             if wanted is not None:
                 plates = [p for p in plates if wanted(p)]
-            if not plates:
-                continue
-            camera = self.minimap.update(self.device.image).camera
-            if camera is None:
+            if not plates or camera is None:
+                if turned >= 360 - KIBO_VIEW:
+                    break
                 continue
             plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
             bearing = (camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360

@@ -21,7 +21,9 @@ from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.stock import CardStockRecord
 from tasks.map.route.extra import regional_explore_kibos
 
-VALLEY, CITY = 100000, 101000
+VALLEY, VILLAGE, CITY = 100000, 200000, 101000
+# KiboCollect.Area
+AREAS = {'all': HUNT_PLANES, 'valley': (VALLEY,), 'village': (VILLAGE,), 'city': (CITY,)}
 # Minutes until the next run when every stop was looked at, the kibo need that long to come back
 NEXT_RUN = 180
 # Why a species is not to be had now, for the log
@@ -30,6 +32,7 @@ BLOCKERS = {
     'evolution': '野外没有，只能进化或孵化 / not in the wild, evolve or hatch',
     'rare': '珍迹奇波，按「特殊奇波」的设置处理 / 珍迹 kibo, see the settings of Special Kibo',
     'locked': '地区未解锁 / region not open yet',
+    'area': '不在所选地图 / not on the chosen map',
     'uncatchable': '不能星结 / can not be star-linked',
 }
 
@@ -48,11 +51,12 @@ def collect_species(scope):
     return explore | {s.id for s in KiboSpecies.instances.values() if s.catchable}
 
 
-def collect_planes(order, counts):
+def collect_planes(order, counts, area='all'):
     """
     Args:
         order (str): 'lowest', 'valley' or 'city'
         counts (callable): KiboSpecies id -> star-link catches or None
+        area (str): Key of AREAS
 
     Returns:
         tuple[int]: Maps in the order they are collected
@@ -66,7 +70,8 @@ def collect_planes(order, counts):
             species = regional_explore_kibos(plane=plane)
             return sum(1 for s in species if counts(s)) / max(len(species), 1)
         first = sorted((VALLEY, CITY), key=share)
-    return tuple(first) + tuple(p for p in HUNT_PLANES if p not in first)
+    planes = tuple(first) + tuple(p for p in HUNT_PLANES if p not in first)
+    return tuple(p for p in planes if p in AREAS[area])
 
 
 class KiboCollect(KiboCatch, KiboCodexDetailUI):
@@ -97,7 +102,12 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
             dict[int, str]: Species with catches left that no stop serves -> key of BLOCKERS
         """
         first, more = self.kibo_collect_wanted(species, goal)
-        blocked = collect_blockers(first | more, collect_stops(first | more, locked=self.collect_locked()))
+        locked = self.collect_locked()
+        stops = collect_stops(first | more, locked=locked)
+        blocked = collect_blockers(first | more, stops)
+        planes = AREAS[self.config.KiboCollect.Area]
+        here = {s for stop in stops if stop.plane in planes for s in stop.wants}
+        blocked |= {s: 'area' for s in first | more if s not in blocked and s not in here}
         self.config.KiboCollected.set(len(species) - len(first), len(species))
         logger.attr('KiboCollected', f'{len(species) - len(first)} / {len(species)}')
         for reason, text in BLOCKERS.items():
@@ -134,7 +144,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
         self.kibo_collect_deadline = TurnLimit(self.config, config.TimeLimit * 60).start()
         self.kibo_collect(
             (first | more) - set(blocked), goal=config.Goal, card=config.Card, reserve=config.CardReserve,
-            planes=collect_planes(config.MapOrder, self.kibo_catch_record().count))
+            planes=collect_planes(config.MapOrder, self.kibo_catch_record().count, config.Area))
         self.collect_report(species, config.Goal)
         self.ui_goto_main()
         self.collect_schedule()

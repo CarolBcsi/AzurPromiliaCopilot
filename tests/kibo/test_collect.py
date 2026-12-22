@@ -6,8 +6,7 @@ import pytest
 from module.config.config_file import ConfigFile
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collect import (
-    EMPTY_RETRY, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops, collect_travel,
-    collect_value)
+    EMPTY_RETRY, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops, collect_value)
 from tasks.kibo.farm import FarmState
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
@@ -47,8 +46,8 @@ class TestValue:
 
     def test_travel(self):
         s = stop('a', {SMALL: 1.}, position=(12., 0.))
-        assert collect_travel(s, FRIS, (0., 0.)) == pytest.approx(2.6)
-        assert collect_travel(s, 100000, (0., 0.)) == pytest.approx(35.)
+        assert s.way(FRIS, (0., 0.)) == pytest.approx((2.6, 2.6))
+        assert s.way(100000, (0., 0.)) == pytest.approx((40., 10.))
 
 
 def test_rare_kibo_is_no_stop():
@@ -64,6 +63,7 @@ class _Run(KiboCatch):
     def __init__(self, tmp_path, there):
         self.config = SimpleNamespace(is_template_config=True, config_name='t')
         self.minimap = SimpleNamespace(plane=FRIS, position=(0., 0.))
+        self.unreachable = ()
         self._catch_record = KiboCatchRecord(ConfigFile('t', 'kibo_catch', folder=str(tmp_path)))
         self.there = there
         self.cards = 0
@@ -74,7 +74,8 @@ class _Run(KiboCatch):
 
     def farm_goto_spot(self, spot):
         self.visited.append(spot.key)
-        return True
+        self.walk_given_up = 'no nearer' if spot.key in self.unreachable else ''
+        return not self.walk_given_up
 
     def kibo_caught_add(self, spot):
         pass
@@ -119,6 +120,55 @@ class TestRun:
         run = _Run(tmp_path, {'near': [SMALL], 'valley': [HEAVY]})
         assert run.kibo_collect({SMALL, HEAVY}, goal=1, planes=(100000, FRIS)) == 2
         assert run.visited == ['valley', 'near']
+
+    def test_long_walk_last(self, tmp_path, monkeypatch):
+        import tasks.kibo.collect as collect
+        # Three species 80 s away on foot against one with a coin's chance near: the near one first
+        stops = [stop('long', {SMALL: 3., HEAVY: 3.}, (370., 0.), metres=400.), stop('near', {SMALL: .2}, (20., 0.))]
+        monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(), planes=(): list(stops))
+        run = _Run(tmp_path, {'near': [], 'long': []})
+        run.kibo_collect({SMALL, HEAVY}, planes=(FRIS,))
+        assert run.visited == ['near', 'long']
+
+    def test_unreachable_for_the_day(self, tmp_path, stops):
+        run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY]})
+        run.unreachable, state = ('near',), FarmState()
+        run.kibo_collect_state = lambda: state
+        run.kibo_collect({SMALL, HEAVY}, goal=1)
+        assert state.unreachable == {'near'} and run.visited.count('near') == 1
+        state.ready.clear()
+        run.kibo_collect({SMALL, HEAVY}, goal=1)
+        assert run.visited.count('near') == 1
+
+    def test_route_length(self, tmp_path, monkeypatch):
+        """The straight line says near, the way is round a mountain. Planned once for the stops that come out first"""
+        import tasks.kibo.collect as collect
+        landing = SimpleNamespace(id=7, landing=(1000., 0.))
+        stops = [stop(name, {SMALL: 1.}, (1000. + 20 * k, 50.), metres=60. + 6 * k) for k, name in enumerate('abcdefgh')]
+        for s in stops:
+            s.landings = (landing,)
+        planned = []
+
+        def metres(plane, a, b):
+            planned.append(b)
+            return 900. if b == stops[0].position else 71.
+
+        monkeypatch.setattr(collect, 'route_metres', metres)
+        run, state = _Run(tmp_path, {}), FarmState()
+        value = (stops, (FRIS,), state, {SMALL}, set(), 100000, None)
+        assert run.collect_pick(*value).key == 'b' and len(planned) == 2
+        # Known the next time
+        assert run.collect_pick(*value).key == 'b' and len(planned) == 2
+        assert state.ways == {'a@7': 900., 'b@7': 71.}
+
+    def test_plan_in_the_log(self, tmp_path, stops, monkeypatch):
+        lines = []
+        monkeypatch.setattr('tasks.kibo.farm.logger.info', lines.append)
+        run = _Run(tmp_path, {})
+        run.collect_plan(stops, (FRIS,), FarmState(), {SMALL, HEAVY}, set())
+        assert run.visited == [] and [line.split(',')[0] for line in lines] == [
+            'Plan 1: 弗利斯城邦 near (10', 'Plan 2: 弗利斯城邦 far (300']
+        assert 'way 2 s with 2 s of walk, chance 30%' in lines[0]
 
     def test_nothing_left(self, tmp_path, stops):
         run = _Run(tmp_path, {})

@@ -4,6 +4,7 @@ from alasio.base.timer import getnow
 
 from tasks.kibo import collector
 from tasks.kibo.collector import CITY, KiboCollect, VALLEY, collect_planes, collect_species
+from tasks.kibo.hunt import HUNT_PLANES
 from tasks.map.route.extra import regional_explore_kibos
 
 
@@ -21,12 +22,17 @@ class TestPlan:
         assert collect_planes('valley', half.get)[:2] == (VALLEY, CITY)
         assert collect_planes('city', half.get)[:2] == (CITY, VALLEY)
 
+    def test_area(self):
+        assert collect_planes('valley', {}.get, 'city') == (CITY,)
+        assert collect_planes('lowest', {}.get, 'valley') == (VALLEY,)
+        assert set(collect_planes('city', {}.get, 'all')) == set(HUNT_PLANES)
+
 
 class _Task(KiboCollect):
     def __init__(self, blocked=None, wanted=(set(), set())):
         self.delays, self.calls = [], []
         self.config = SimpleNamespace(
-            KiboCollect=SimpleNamespace(Scope='explore', Goal=5, MapOrder='lowest', Card='cheapest', CardReserve=20,
+            KiboCollect=SimpleNamespace(Scope='explore', Goal=5, MapOrder='lowest', Area='all', Card='cheapest', CardReserve=20,
                                         TimeLimit=30),
             task_delay=lambda **kw: self.delays.append(kw),
             task_call=lambda task, force_call=True: self.calls.append(task),
