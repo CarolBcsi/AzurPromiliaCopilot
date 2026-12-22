@@ -29,7 +29,6 @@ import time
 
 import numpy as np
 
-from alasio.base.image.imfile import image_save
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer, getnow
 from alasio.ext import env
@@ -37,6 +36,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.stroll.asset import STROLL_SCAN
+from module.base.frames import save_frame
 from module.config.config_file import ConfigFile
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.field import FieldCombat, FieldWorldGuard
@@ -49,7 +49,7 @@ from tasks.map.route.objects import load_objects
 from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.world.world import World
 from tasks.stroll.census import (
-    CENSUS_MERGE, CENSUS_SNAP, KIBO_KINDS, PROTECTED_KINDS, PROTECTED_M, Census,
+    CENSUS_MERGE, CENSUS_SNAP, KIBO_KINDS, NOTIFY_KINDS, PROTECTED_KINDS, PROTECTED_M, Census,
     hours_since_daily_reset, server_date,
 )
 from tasks.stroll.draw import draw_plan, save_image
@@ -63,9 +63,6 @@ from tasks.stroll.scan import SCAN_BUTTON, is_scan_fired
 STROLL_PLANES = (100000, 101000, 200000)
 # Dashboard record of each map: the swept share of its ground in percent
 STROLL_DASHBOARD = {100000: 'StrollValley', 101000: 'StrollCity', 200000: 'StrollVillage'}
-# "UID:xxxxxxxxxxx" at the bottom left of every page, blacked out in the captures of failed legs (as
-# dev_tools/collect.py does for the golden tests)
-UID_AREA = (100, 694, 240, 720)
 # Results of a leg besides LEG_DONE
 LEG_LOCKED = 'locked'
 # Metres a chest indicator reaches (world_entity_tips: 30 on the ground, 40 in the air)
@@ -543,10 +540,10 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
                 shot = ''
                 if self.bigmap_goto(marker.position, prior=self.view) is not None:
                     shot = self.stroll_capture(f'{plane.id}_{x:.0f}_{z:.0f}_{kind}') or ''
-                from module.notify import notify_shiny
-                notify_shiny(
+                from module.notify import notify_special_kibo
+                notify_special_kibo(
                     self.config,
-                    label=KIBO_NAMES[kind],
+                    kind=NOTIFY_KINDS[kind],
                     plane=plane.cn,
                     position=marker.position,
                     action='大地图已标定位置并留存打码截图，40 米内零攻击保护',
@@ -567,11 +564,11 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         self.stroll_kibo_met.add(id(row))
         logger.info(f'Stroll: passing the {KIBO_NAMES[row[0]]} at ({row[1]:.0f}, {row[2]:.0f})')
         shot = self.stroll_capture(f'{self.stroll_plane_id}_{row[1]:.0f}_{row[2]:.0f}_{row[0]}_met') or ''
-        from module.notify import notify_shiny
+        from module.notify import notify_special_kibo
         plane_obj = MapPlane.find(self.stroll_plane_id)
-        notify_shiny(
+        notify_special_kibo(
             self.config,
-            label=KIBO_NAMES[row[0]],
+            kind=NOTIFY_KINDS[row[0]],
             plane=plane_obj.cn if plane_obj is not None else str(self.stroll_plane_id),
             position=(row[1], row[2]),
             action='巡图经过目标附近，已零攻击绕行保护并留存打码截图',
@@ -768,13 +765,7 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         image = self.device.image
         if image is None:
             return ''
-        image = image.copy()
-        x1, y1, x2, y2 = UID_AREA
-        image[y1:y2, x1:x2] = 0
-        file = os.path.join(str(env.PROJECT_ROOT), 'log', 'stroll', f'{time.strftime("%Y%m%d_%H%M%S")}_{name}.png')
-        os.makedirs(os.path.dirname(file), exist_ok=True)
-        image_save(file, image)
-        return file
+        return save_frame(image, 'stroll', name)
 
     """
     A map

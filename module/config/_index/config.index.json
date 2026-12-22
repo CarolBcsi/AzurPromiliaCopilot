@@ -7,7 +7,7 @@
       "alas/alas_i18n.json"
     ],
     "config": {
-      "task": ["Alas", "RestartGame", "DataUpdate"],
+      "task": ["Alas", "Notify", "DailyReport", "RestartGame", "DataUpdate"],
       "group": [["Device", "Emulator"], ["Device", "Error"], ["Device", "Optimization"]]
     }
   },
@@ -79,7 +79,7 @@
       "kibo/kibo_i18n.json"
     ],
     "config": {
-      "task": ["KiboCatch", "KiboCollect", "KiboDuel", "KiboBox", "KiboCodex", "KiboSkill"],
+      "task": ["SpecialKibo", "KiboCatch", "KiboCollect", "KiboDuel", "KiboBox", "KiboCodex", "KiboSkill"],
       "group": [["WorldExplore", "MountFeed"]]
     }
   },

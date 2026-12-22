@@ -973,6 +973,12 @@ class KiboFarmMixin:
     _farm_synced_at = 0.
     # time.time() of the last look at the big map for special kibo markers (shiny hunt)
     _farm_special_at = 0.
+    # The farm mode uses cards only: what is not proven ordinary is never attacked, whatever SpecialKibo.Unproven says.
+    # The boss of the route has to be weakened before it can be caught, for it the setting decides
+    farm_cards_only = False
+
+    def field_strict(self, boss=None):
+        return (self.farm_cards_only and boss is None) or super().field_strict(boss)
 
     def teleport(self, *args, **kwargs):
         result = super().teleport(*args, **kwargs)
@@ -1295,7 +1301,8 @@ class KiboFarmMixin:
         vetoes: every plate in sight reads plain (name and glyph width), and no special kibo of the big map
         (census, farm_special_look) is within 40 m; both on two screenshots in a row before the first attack and on
         every screenshot of the bout. Basic attacks only (skills and ultimates reach the kibo around); a second kibo
-        coming into the fight stops them too. Anything not sure is left to star-link.
+        coming into the fight stops them too. Anything not sure is left to star-link, and so is every species whose
+        闪光 variant has no name of its own (shiny.FLASH_NAMED).
 
         Returns:
             str: 'killed', 'unsure' (nothing attacked, or attacks stopped), 'none' (no kibo in sight)
@@ -1307,8 +1314,15 @@ class KiboFarmMixin:
         from tasks.combat.enemy import enemy_bars
         from tasks.combat.field import FIGHT_LOCKON
 
+        from tasks.kibo.shiny import PROOF_ORDINARY, enemy_proof
+
         names = self.farm_plain_names(spot)
         if not names:
+            return 'unsure'
+        family = [s.id for s in species_family(spot.species)] if spot.species is not None else ()
+        if enemy_proof(name=names[0], species=family) != PROOF_ORDINARY:
+            # Whatever SpecialKibo.Unproven says: a hunt has the cards for what is not proven. That the plates read
+            # one of these names is checked twice below
             return 'unsure'
         self.device.screenshot()
         first = self.farm_plates_plain(names)
@@ -1536,6 +1550,10 @@ class KiboFarmMixin:
                 if s.kind == 'boss':
                     blocked.add(s.key)
 
+        for s in spots_list:
+            if s.kind == 'boss' and self.field_must_leave(boss=s.boss):
+                self.field_unproven_log(f'刷种路线上的头目 {s.boss.cn}', f'Boss {s.boss.cn} of the farm route')
+                blocked.add(s.key)
         for s in spots_list:
             if s.kind == 'boss' and s.boss is not None and boss_daily.is_exhausted(s.boss.id, now=now_ts):
                 blocked.add(s.key)

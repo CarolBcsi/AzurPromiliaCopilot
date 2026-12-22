@@ -134,3 +134,10 @@ LITERAL_SchedulerCodex_ServerUpdate = t.Literal['weekday1-04:00']
 
 class SchedulerCodex(a.SchedulerEnable):
     ServerUpdate: LITERAL_SchedulerCodex_ServerUpdate = 'weekday1-04:00'
+
+
+LITERAL_SpecialKibo_Unproven = t.Literal['usual', 'strict']
+
+
+class SpecialKibo(a.GroupBase):
+    Unproven: LITERAL_SpecialKibo_Unproven = 'usual'

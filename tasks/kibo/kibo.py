@@ -24,6 +24,7 @@ from tasks.codex.record import CodexRecord
 from tasks.combat.boss_catch import BossCatchMixin
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON, FieldCombat, FieldWorldGuard
+from tasks.daily.calls import quests_call
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.catch import CROSSHAIR, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
@@ -648,8 +649,7 @@ class KiboCatch(
     def _kibo_post_run(self, caught, need, card_reserve_check=False):
         self.ui_goto_main()
         if caught:
-            self.config.task_call('DailyQuest', force_call=False)
-            self.config.task_call('BattlePass', force_call=False)
+            quests_call(self.config)
         if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
             # A confirmed shortage on an earlier boss still counts if the
             # subsequent wild-card selection was interrupted.
@@ -687,6 +687,7 @@ class KiboCatch(
         self.kibo_caught = 0
         self.kibo_follower_was_out = None
         self.kibo_farm_deadline = time.time() + self.config.KiboCatch.TimeLimit * 60
+        self.farm_cards_only = True
         self.ui_goto_main()
         species = self.config.KiboCatch.FarmSpecies
         if self.config.KiboCatch.FarmRotation:
@@ -710,8 +711,7 @@ class KiboCatch(
         state.save()
         self.ui_goto_main()
         if caught:
-            self.config.task_call('DailyQuest', force_call=False)
-            self.config.task_call('BattlePass', force_call=False)
+            quests_call(self.config)
         if self.kibo_no_card and self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
             # Cards are made at home, the farm goes on with them
             self.config.task_call('HomeProduce', force_call=False)

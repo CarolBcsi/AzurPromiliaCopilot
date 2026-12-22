@@ -6,7 +6,8 @@ from pathlib import Path
 import msgspec
 import pytest
 
-from module.config.portable import export_document, import_document
+from module.config.portable import (
+    _LATE_CARDS, _LOCAL_ARGS, _LOCAL_GROUPS, _declarations, _scheduled, _schema, export_document, import_document)
 
 
 def _document(settings):
@@ -74,7 +75,8 @@ def test_sparse_import_preserves_absent_fields_and_order():
 def test_tool_preferences_transfer_without_private_names_or_internal_actions():
     source = {
         ('GameSettings', 'GameSettings'): {'AutoCalibrate': False, 'HideDamageNumbers': True},
-        ('PresetApply', 'PresetApply'): {'Profile': 'shiny_hunter', 'DryRun': True},
+        ('PresetApply', 'PresetApply'): {
+            'Profile': 'shiny_hunter', 'FarmSpecies': 'KiboSpecies_500185', 'DryRun': True},
         ('TeamSet', 'TeamSet'): {
             'Mode': 'custom', 'Squads': 2, 'Squad1': ' 塗山小玉、米砂， メイプル ',
             'Squad2': 'CharacterKit_109001,兰香子,莉莉', 'Squad3': '',
@@ -138,6 +140,7 @@ def test_local_fields_are_never_transferred_even_in_an_editable_group():
         'Device': {'Emulator': {'Serial': secret}, 'Error': {'OnePushConfig': secret}},
         'CloudLogin': {'CloudLogin': {'Cookie': secret}},
         'TeamSet': {'TeamSet': {'Roster': secret}},
+        'Notify': {'Notify': {'Channel': 'bark', 'Key': secret, 'Target': secret}},
         'Redeem': {'Redeem': {'Codes': secret, 'Record': secret}},
         'Dashboard': {'Stamina': {'Value': 123}},
         'RestartGame': {'Scheduler': {'Enable': True}},
@@ -148,7 +151,6 @@ def test_local_fields_are_never_transferred_even_in_an_editable_group():
         'Home': {'HomeBuild': {'Expanded': 1, 'ExpandTried': secret}},
         'KiboCatch': {'KiboCatch': {'ShinyBossAction': 'starlink_only'}},
         'KiboBox': {'KiboBox': {'AutoRelease': True, 'KeepPurpleGenes': False}, 'Scheduler': {'Enable': True}},
-        'BattlePass': {'BattlePass': {'SoulChoice': True}},
         'OldTask': {'OldGroup': {'OldArg': secret}},
     }
     source = {(task, group): args for task, groups in blocked.items() for group, args in groups.items()}
@@ -226,3 +228,71 @@ def test_legacy_rows_are_upgraded_before_validation():
     legacy['HomeCook'] = {'Scheduler': {'Enable': True}}
     with pytest.raises(ValueError):
         import_document(_document(legacy))
+
+
+def test_no_card_of_a_scheduled_task_is_forgotten():
+    """
+    A new card or option has to be named in module/config/portable.py: portable, or local with a reason. A card that is
+    left out by accident arrives on the new PC with its defaults while the switch of its task is on.
+    """
+    declarations = _declarations()
+    records = {(task, group) for task, group, arg in declarations if arg == 'Time'}
+    forgotten = [
+        '.'.join(key) for key in declarations
+        if key not in _schema()
+        and key[0] in _scheduled() and key[1] != 'Scheduler' and key[:2] not in records
+        and key[1] not in _LOCAL_GROUPS and key[1:] not in _LOCAL_ARGS
+    ]
+    assert not forgotten
+    # And no entry outlives what it names
+    assert _LOCAL_GROUPS <= {group for _, group, _ in declarations}
+    assert _LOCAL_ARGS <= {key[1:] for key in declarations}
+    assert {(task, group) for task, groups in _LATE_CARDS.items() for group in groups} <= {k[:2] for k in _schema()}
+
+
+def test_limits_travel_with_the_switch_of_their_task():
+    source = {
+        ('Affinity', 'Scheduler'): {'Enable': True},
+        ('Affinity', 'Affinity'): {'CoinReserve': 5000000, 'WeeklySpend': 0},
+        ('KiboGrow', 'KiboGrow'): {'UniReserve': 999},
+        ('Home', 'HomeTotem'): {'CoinReserve': 777, 'Buy': False},
+        ('Home', 'HomeRanch'): {'Protected': '森彩灵蝶 x2', 'KeepCurrent': True},
+        ('WorldShop', 'WorldShop'): {'Filter': ('kibo',), 'UniReserve': 4},
+    }
+    rows, skipped = import_document(export_document(source))
+    assert skipped == 0
+    assert rows['Affinity', 'Scheduler'] == {'Enable': True}
+    assert rows['Affinity', 'Affinity'] == {'Buy': True, 'CoinReserve': 5000000, 'WeeklySpend': 0}
+    assert rows['KiboGrow', 'KiboGrow']['UniReserve'] == 999
+    assert rows['Home', 'HomeTotem']['CoinReserve'] == 777 and rows['Home', 'HomeTotem']['Buy'] is False
+    assert rows['Home', 'HomeRanch']['Protected'] == '森彩灵蝶 x2'
+    assert 'KeepCurrent' not in rows['Home', 'HomeRanch']
+    assert rows['WorldShop', 'WorldShop'] == {'Filter': ['kibo'], 'UniReserve': 4}
+
+
+def test_an_old_export_never_switches_on_a_task_without_its_limits():
+    # v0.4.11: the switch of every task, but no card of these
+    doc = export_document({(task, 'Scheduler'): {'Enable': True} for task in _LATE_CARDS})
+    for task, groups in _LATE_CARDS.items():
+        for group in groups:
+            del doc['settings'][task][group]
+    rows, skipped = import_document(doc)
+    assert skipped == len(_LATE_CARDS)
+    for task, groups in _LATE_CARDS.items():
+        assert (task, 'Scheduler') not in rows
+        assert not any((task, group) in rows for group in groups)
+    # The rest of the file is taken over, a task switched off as well
+    assert rows['Home', 'HomeBuild'] == {'Enable': False}
+    assert rows['DataUpdate', 'Scheduler'] == {'Enable': True}
+    doc['settings']['Affinity']['Scheduler']['Enable'] = False
+    assert import_document(doc)[0]['Affinity', 'Scheduler'] == {'Enable': False}
+
+
+def test_an_unknown_name_keeps_the_ranch_card_local():
+    text = '森彩灵蝶\nprivate-test-marker'
+    doc = export_document({('Home', 'HomeRanch'): {'Protected': text}})
+    assert 'HomeRanch' not in doc['settings']['Home'] and doc['settings']['Home']['HomeTotem']
+    assert 'private-test-marker' not in json.dumps(doc)
+    with pytest.raises(ValueError) as exc:
+        import_document(_document({'Home': {'HomeRanch': {'Protected': text}}}))
+    assert 'private-test-marker' not in str(exc.value)

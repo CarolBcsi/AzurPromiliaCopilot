@@ -1,5 +1,6 @@
 from alasio.testing.screenshot import image
 
+from module.config.config_file import ConfigFile
 from tasks.home.home import Home
 from tasks.home.keywords import HomeBuilding
 from tasks.home.labour import labour_demand, labour_next
@@ -55,6 +56,20 @@ class TestPage:
         assert [(r, c) for r, c, pooled, busy in tiles if pooled] == [(0, 0), (0, 2), (0, 3)]
         assert [(r, c) for r, c, pooled, busy in tiles if not pooled and not busy][0] == (0, 1)
 
+    @image('home/labour_element.webp')
+    def test_scores(self, main: Home):
+        # single scores were missed at their own size, a kibo of a squad with one was never remembered
+        rows = [[main.labour_tile_signature(r, c) for c in range(4)] for r in range(2)]
+        assert rows == [['41-27-21', '29-29', '27', '25-25-25'], ['29-25', '25', '24', '23']]
+
+    @image('home/labour_element.webp')
+    def test_equipped_is_skipped(self, main: Home):
+        main.labour_equipped = lambda: set()
+        assert (1, 1) in main.labour_free(4)
+        main.labour_equipped = lambda: {'4:25'}
+        free = main.labour_free(4)
+        assert (1, 1) not in free and (1, 2) in free
+
     @image('home/labour_wood.webp')
     def test_tags(self, main: Home):
         tiles = main.labour_tiles()
@@ -104,13 +119,90 @@ class TestSwap:
         assert labour_swap(main.labour_tiles()) == ((0, 3), (0, 1))
 
 
-class TestLabourDay:
-    def test_day(self):
-        from datetime import datetime
-        from tasks.home.labour import labour_day
-        # the game day starts at 04:00
-        assert labour_day(datetime(2026, 12, 3, 3, 59)) == '2026-12-02'
-        assert labour_day(datetime(2026, 12, 3, 4, 0)) == '2026-12-03'
+class SimPool:
+    """
+    A full pool: `pool` and `free` are kibo by name with their work types, best first; a tile of the filtered grid is
+    a kibo of the type.
+    """
+
+    def __init__(self, pool, free, refused=()):
+        self.kibo = {**pool, **free}
+        self.pool = set(pool)
+        self.refused = set(refused)
+        self.shown = None
+        self.taps = []
+
+    def make(self):
+        main = Home.__new__(Home)
+        main.labour_filter = lambda labor: setattr(self, 'shown', labor)
+        main.labour_filter_clear = lambda: setattr(self, 'shown', None)
+        main.labour_counts = lambda: {
+            t: sum(t in self.kibo[k] for k in self.pool) for t in (1, 2, 3, 4, 5, 6, 7, 9, 11)}
+        main.labour_tiles = lambda: [(i, 0, k in self.pool, False) for i, k in enumerate(self.view())]
+        main.labour_free = lambda labor: [(i, 0) for i, k in enumerate(self.view()) if k not in self.pool]
+        main.labour_tile_tap = self.tap
+        main.labour_pool = lambda: (len(self.pool), 32)
+        main.labour_add = self.add
+        return main
+
+    def view(self):
+        return [k for k, types in self.kibo.items() if self.shown in types]
+
+    def tap(self, tile, change, name):
+        kibo = self.view()[tile[0]]
+        self.taps.append((kibo, change))
+        if change > 0 and kibo in self.refused:
+            return False
+        (self.pool.add if change > 0 else self.pool.discard)(kibo)
+        return True
+
+    def add(self, labor):
+        self.shown = labor
+        done = any(self.tap((i, 0), 1, '') for i, k in enumerate(self.view()) if k not in self.pool)
+        self.shown = None
+        return done
+
+
+class TestBalance:
+    # 采矿 7 with 5 mines, 耕作 with 2 places
+    POOL = {'m1': (7,), 'm2': (7,), 'm3': (7,), 'm4': (7,), 'f1': (5,), 'f2': (5,), 'f3': (5,), 'f4': (5, 7)}
+
+    def test_move(self):
+        from tasks.home.labour import labour_move
+        assert labour_move({7: 5, 5: 2}, {7: 4, 5: 8, 6: 6}) == (7, [5])
+        # enough everywhere, or nothing to give (浇水 is never given)
+        assert labour_move({7: 4, 5: 2}, {7: 4, 5: 8}) is None
+        assert labour_move({7: 5, 5: 8}, {7: 4, 5: 8, 6: 6}) is None
+        assert labour_move({7: 5, 5: 2}, {7: 4, 5: 8}, tried={7}) is None
+
+    def test_mine_gets_a_worker(self):
+        # f4 mines too: it stays, the next one goes
+        sim = SimPool(self.POOL, {'new': (7,)})
+        assert sim.make().labour_balance({7: 6, 5: 2}) == 1
+        assert sim.pool == {'m1', 'm2', 'm3', 'm4', 'f1', 'f2', 'f4', 'new'}
+
+    def test_refused_kibo_leaves_the_pool_as_it_was(self):
+        sim = SimPool(self.POOL, {'squad': (7,)}, refused={'squad'})
+        assert sim.make().labour_balance({7: 6, 5: 2}) == 0
+        assert sim.pool == set(self.POOL)
+
+    def test_failed_put_back(self, monkeypatch):
+        # the kibo taken out does not go back: another one of its type takes the place, never an empty one in silence
+        sim = SimPool({**self.POOL, 'f3': (5,)}, {'squad': (7,), 'f9': (5,)}, refused={'squad', 'f3'})
+        assert sim.make().labour_balance({7: 6, 5: 2}) == 0
+        assert sim.pool == set(self.POOL) - {'f3'} | {'f9'}
+        # a kibo needed for another type does not go back either (f4 mines too)
+        sim = SimPool(self.POOL, {'new': (7,)}, refused={'f4', 'new'})
+        warnings = []
+        monkeypatch.setattr('tasks.home.labour.logger.warning', warnings.append)
+        sim.make().labour_balance({7: 6, 5: 2})
+        assert len(sim.pool) == len(self.POOL) - 1
+        assert any('stays empty' in w for w in warnings)
+
+    def test_no_free_kibo_takes_nobody_out(self):
+        sim = SimPool(self.POOL, {})
+        assert sim.make().labour_balance({7: 6, 5: 2}) == 0
+        assert sim.taps == []
 
 
 class TestDialog:
@@ -133,9 +225,25 @@ class TestDialog:
         from assets.base.popup.asset import POPUP_CONFIRM
         from tasks.home.labour import OCR_LABOUR_DIALOG, SQUAD_DIALOG_WORDS, labour_dialog_safe
         assert main.appear(POPUP_CONFIRM)
-        text = OCR_LABOUR_DIALOG.ocr_single_line(main.device.image)
-        assert '编队' in text and any(w in text for w in SQUAD_DIALOG_WORDS)
+        text = OCR_LABOUR_DIALOG.ocr_dialog(main.device.image)
+        assert '是否确认切换' in text and '编队' in text and any(w in text for w in SQUAD_DIALOG_WORDS)
         assert not labour_dialog_safe(text)
+
+
+class TestWordsJP:
+    def test_dialogs(self):
+        from module.base.words import has_any_word
+        from tasks.home.labour import SQUAD_DIALOG_WORDS, labour_dialog_safe
+        for text in ('このキボは戦闘編成に含まれています。切り替えますか?',
+                     'このキボはマウント編成に含まれています。切り替えますか?',
+                     'キボは装備中です。派遣してもよろしいですか?'):
+            assert has_any_word(text, *SQUAD_DIALOG_WORDS)
+            assert not labour_dialog_safe(text)
+
+    def test_tags(self):
+        from tasks.home.labour import labour_tag_busy
+        assert all(labour_tag_busy(t) for t in ('騎乗チーム', '謎解きチーム', '戦闘チーム', '骑乘小队', '放牧中'))
+        assert not any(labour_tag_busy(t) for t in ('', '30', '派遣中'))
 
 
 class TestFilterJP:
@@ -159,3 +267,62 @@ class TestFilterJP:
             assert main.appear(LABOUR_FILTERED) is True
         finally:
             set_game_lang('cn')
+
+
+class TestUnstaffed:
+    """空铁矿场 brought nothing from 12-18 to 12-22: nobody worked there and nothing said so"""
+    # NO.1 to NO.31 of that homestead; the scan of 12-22 04:08 ended at NO.24
+    LAYOUT = [1000, 13003, 13001, 11001, 10001, 13002, 13004, 2009, 2004, 9001, 3023, 13005, 2007, 2008, 2024, 13011,
+              2014, 3023, 2004, 3023, 2008, 1000, 10001, 2007, 2023, 13012, 13013, 2020, 2022, 2021, 2027]
+
+    def test_every_mine_wants_a_kibo(self):
+        placed = [HomeBuilding.find(ident) for ident in self.LAYOUT]
+        assert labour_demand(placed)[7] == 5
+        assert labour_demand(placed[:24])[7] == 3
+
+    def test_drags_start_off_the_chest(self):
+        from tasks.home.building import BUILDING_LIST_DRAG
+        for forward in (True, False):
+            for _ in range(200):
+                (x, _), _ = BUILDING_LIST_DRAG.drag_points(forward)
+                assert 160 < x < 960
+
+    @image('home/building_mine_idle.webp')
+    def test_ribbon(self, main: Home):
+        # 工作室 and the shops have a queue that may be empty, the mine has not; NO.26 has its name under a bubble
+        from tasks.home.building import OCR_BUILDING_LIST, idle_gatherers
+        assert idle_gatherers(OCR_BUILDING_LIST.detect_and_ocr(main.device.image)) == {13013: True}
+
+    @image('home/mine_unstaffed.webp')
+    def test_page(self, main: Home):
+        from module.base.words import has_word
+        from tasks.home.labour import OCR_STATION, STATION_EMPTY
+        assert has_word(OCR_STATION.ocr_single_line(main.device.image), STATION_EMPTY)
+
+    def test_watched_once_a_day_whatever_the_pool_says(self, tmp_path, monkeypatch):
+        import json
+        from types import SimpleNamespace
+
+        from tasks.home import labour
+        mine = HomeBuilding.find(13013)
+        monkeypatch.setattr(labour, 'ConfigFile', lambda config, name: ConfigFile(config, name, folder=str(tmp_path)))
+        main = labour.HomeLabour.__new__(labour.HomeLabour)
+        main.config = SimpleNamespace(config_name='watch', is_template_config=False)
+        seen = []
+
+        def inventory():
+            seen.append('list')
+            main.building_idle = [mine]
+            return [mine]
+
+        main.building_inventory = inventory
+        main.labour_unstaffed = lambda idle: list(idle)
+        assert main.labour_watch_due()
+        labour.save_labour(main.config, {7: 5}, {7: 4})
+        assert not main.labour_watch_due()
+        monkeypatch.setattr(labour, 'server_day', lambda: '2099-01-01')
+        assert main.labour_watch_due()
+        assert main.labour_watch() == [mine] and seen == ['list']
+        assert not main.labour_watch_due()
+        data = json.loads(next(tmp_path.iterdir()).read_text(encoding='utf-8'))
+        assert data['unstaffed'] == ['空铁矿场'] and data['types']['7'] == {'name': '采矿', 'places': 5, 'pool': 4}

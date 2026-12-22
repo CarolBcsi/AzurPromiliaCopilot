@@ -1,3 +1,5 @@
+import pytest
+
 from alasio.testing.screenshot import image
 
 from assets.home.scene.asset import (
@@ -203,7 +205,7 @@ class TestBuildMode:
     def test_shortcut(self, main: Home):
         # the crafted 锻造铺 waits in the first cell of the 快捷栏, shown in the building areas
         from assets.home.scene.asset import SHORTCUT_BAR
-        assert main.build_shortcut_count() == 1
+        assert sum(main.build_shortcut_cells().values()) == 1
         assert main.appear(SHORTCUT_BAR)
 
     @image('home/scene_spawn.webp')
@@ -216,7 +218,7 @@ class TestBuildMode:
     @image('home/scene_forge_placed.webp')
     def test_placed(self, main: Home):
         # placed: the cell is empty, the forge offers 锻造铺 and 移动
-        assert main.build_shortcut_count() == 0
+        assert main.build_shortcut_cells() == {}
 
 
 class TestExpand:
@@ -415,6 +417,77 @@ class TestShopOpening:
         assert main.appear(TALK_SHOP_ROW)
 
 
+    @image('home/seed_shop_visitor.webp')
+    def test_visitor_beside_her(self, main: Home):
+        # live 12-22: 兰香子 stands by, her 对话 is the only row; 栗栗花 is 3 m to the left, her plate cut by the edge
+        from assets.home.scene.asset import TALK_SHOP_ROW
+        from tasks.home.seed_shop import OCR_SHOP_PLATE, shop_plate
+        assert not main.appear(TALK_SHOP_ROW)
+        angle, distance = shop_plate(OCR_SHOP_PLATE.detect_and_ocr(main.device.image))
+        assert -115 < angle < -80 and 2.5 < distance < 4
+
+    @image('home/seed_shop_behind.webp')
+    def test_back_to_her(self, main: Home):
+        # live 12-08: she stands a step behind the character at the left, no row while it looks away
+        from assets.home.scene.asset import TALK_SHOP_ROW
+        from tasks.home.seed_shop import OCR_SHOP_PLATE, shop_plate
+        assert not main.appear(TALK_SHOP_ROW)
+        angle, distance = shop_plate(OCR_SHOP_PLATE.detect_and_ocr(main.device.image))
+        assert -170 < angle < -120 and distance < 1.5
+
+    def test_plate(self):
+        from types import SimpleNamespace
+
+        from tasks.home.seed_shop import shop_plate
+
+        def plate(text, *box):
+            return shop_plate([SimpleNamespace(ocr_text=text, box=box)])
+
+        # as far as the character, to its right
+        angle, distance = plate('栗栗花小铺', 760, 300, 880, 340)
+        assert abs(angle - 90) < 1 and 0.9 < distance < 1.2
+        # half as wide: twice as far, ahead
+        angle, distance = plate('リリカの購買店', 610, 300, 670, 320)
+        assert abs(angle) < 1 and 3.4 < distance < 3.6
+        # her name alone, another plate, the end of a word in the middle of the screen
+        assert plate('栗栗花', 400, 300, 480, 340) is None
+        assert plate('兰香子', 700, 400, 820, 460) is None
+        assert plate('小铺', 400, 300, 480, 340) is None
+
+
+class TestShopFace:
+    """栗栗花 walks about: steps towards the plate over her head until the row of her shop shows"""
+
+    def run(self, monkeypatch, plates, row_after):
+        from types import SimpleNamespace
+
+        from tasks.home import seed_shop
+        held, turned = [], []
+        plates = iter(plates)
+        main = seed_shop.HomeSeedShop.__new__(seed_shop.HomeSeedShop)
+        main.device = SimpleNamespace(image=None, screenshot=lambda: None)
+        main.joystick = SimpleNamespace(camera=30., hold=lambda bearing, seconds: held.append((bearing, seconds)),
+                                        camera_turn=turned.append)
+        monkeypatch.setattr(seed_shop, 'shop_plate', lambda results: next(plates))
+        monkeypatch.setattr(seed_shop.OCR_SHOP_PLATE, 'detect_and_ocr', lambda image: [])
+        monkeypatch.setattr(main, 'loop', lambda **kwargs: iter([None]), raising=False)
+        monkeypatch.setattr(main, 'appear', lambda button: button is seed_shop.TALK_SHOP_ROW and
+                            len(held) >= row_after, raising=False)
+        return main.seed_shop_face(), held, turned
+
+    def test_row_there(self, monkeypatch):
+        assert self.run(monkeypatch, [], 0) == (True, [], [])
+
+    def test_step(self, monkeypatch):
+        done, held, turned = self.run(monkeypatch, [None, (-90., 3.4), (10., .5)], 2)
+        assert done and turned == [120]
+        assert held[0] == pytest.approx((-60., 1.5)) and held[1] == pytest.approx((40., .2))
+
+    def test_gives_up(self, monkeypatch):
+        done, held, _ = self.run(monkeypatch, [(0., 5.)] * 9, 99)
+        assert not done and len(held) == 5
+
+
 class TestShortcut:
     @image('home/scene_shortcut_four.webp')
     def test_four(self, main: Home):
@@ -425,34 +498,6 @@ class TestShortcut:
     def test_first_placed(self, main: Home):
         # the mine placed: its cell stays empty, the others do not move up
         assert main.build_shortcut_cells() == {1: 1, 2: 1, 3: 1}
-        assert main.build_shortcut_count() == 3
-
-
-class TestPackLeft:
-    def main(self, clock, name):
-        import os
-        from alasio.base.image.imfile import image_load
-        from module.config.config import Config
-        from tasks.home.home import Home as H
-        from tests.sim import SimDevice
-        image = image_load(os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'home', f'{name}.webp'))
-
-        class Panel(SimDevice):
-            def render(self):
-                return image
-
-        return H(Config('template', task='Home'), device=Panel(clock))
-
-    def test_capped(self, clock):
-        # 月麻种子*10, 本日限购: 5 left: a plan of 8 buys 5, a plan of 3 stays
-        main = self.main(clock, 'seed_pack_limit')
-        assert main.seed_shop_left(HEMP_PACK, 8) == 5
-        assert main.seed_shop_left(HEMP_PACK, 3) == 3
-
-    def test_other_pack(self, clock):
-        # the panel shows another pack: the plan stays, the settle taps the card again
-        main = self.main(clock, 'seed_pack_limit')
-        assert main.seed_shop_left(WHEAT_PACK, 8) == 8
 
 
 def test_no_flight_in_the_homestead():

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import ClassVar, Tuple
+from typing import Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -11,7 +11,6 @@ class TrainingLesson(Keyword):
     a trial team; finishing it is its one star, the stars of a tab fill the tab's chests
     (dungeon_entrust_reward type 3)
     """
-    instances: ClassVar = {}
 
     # Tab: 1 战斗训练, 2 角色训练, 3 奇波对决训练
     group: int

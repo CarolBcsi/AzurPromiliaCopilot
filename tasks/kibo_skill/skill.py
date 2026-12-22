@@ -37,8 +37,8 @@ from tasks.dungeon.keywords import DailyDungeon
 from tasks.freebies.codex import CodexReward
 from tasks.kibo_skill.plan import SLOTS, SkillProgress, SkillRecord, choose, goals, parse_counter
 from tasks.tool.team import (
-    KIBO_CARD_CLOSE, KIBO_CELL_DX, KIBO_CELL_X0, KIBO_CELL_Y, KIBO_ICON_X, KIBO_NEXT, LIST_BLANK, OCR_KIBO_CELLS,
-    PRESET_X, SLOT_X, SLOT_Y, Card, TeamSet, team_file)
+    KIBO_CARD_CLOSE, KIBO_CELL_DX, KIBO_CELL_X0, KIBO_CELL_Y, KIBO_ICON_X, KIBO_NEXT, KIBO_PAGE_MAX, LIST_BLANK,
+    OCR_KIBO_CELLS, PRESET_X, SLOT_X, SLOT_Y, Card, TeamSet, team_file)
 
 # The kibo skill of the member on the field and the ring of its charge, full when it can be cast
 KIBO_SKILL = ClickButton((958, 389, 982, 413), name='KIBO_SKILL')
@@ -293,7 +293,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         self.team_kibo_goto(1)
         house = self.team_kibo_page()
         houses = 0
-        while house and houses < 30:
+        while house and houses < KIBO_PAGE_MAX:
             houses += 1
             for r in range(3):
                 for c in range(10):
@@ -303,7 +303,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             # the next house, tapped again while the number on show stays; the last house stays (or goes round to
             # the first). 12-21: team_kibo_flip() took the house on show, the call without it raised TypeError under
             # the restore of the squad, which then stood in 编队's question until GameStuckError
-            page = self.team_kibo_flip(KIBO_NEXT, house)
+            page = self.team_kibo_flip(KIBO_NEXT, house) if self.team_kibo_arrow(KIBO_NEXT) else house
             house = page if page > house else 0
         logger.info(f'[KiboSkill] {len(found)} species at hand in {houses} houses')
         return found

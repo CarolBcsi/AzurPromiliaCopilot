@@ -326,3 +326,13 @@ class TestMenuBlocked:
             main.ui_goto(page_home_order)
         assert checks == [{'check_challenge': True, 'fight': True}] * 2
         assert sum('MENU_GOTO_HOME' in str(b) for b in device.clicks) == 6
+
+    @image('kibo_grow/tip_uni.webp')
+    def test_item_detail_is_closed(self, main: UI):
+        assert main.handle_item_detail()
+        assert main.device.clicks[-1].name == 'ITEM_DETAIL_CLOSE'
+
+    @image('combat/potion_use.webp')
+    def test_item_detail_is_not_the_use_dialog(self, main: UI):
+        # The same X in the dialog of a potion, 0.95 alike
+        assert not main.handle_item_detail()

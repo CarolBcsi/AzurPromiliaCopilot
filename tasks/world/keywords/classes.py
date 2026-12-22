@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import ClassVar, Optional, Tuple
+from typing import Optional, Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -10,7 +10,6 @@ class WorldBoss(Keyword):
     A boss or elite of the open world (world_filter_mark type 11 强敌挑战 / 96 幻域兽挑战), e.g. 铁鬃霸主.
     cn is the marker title on the big map. Positions are world metres (x, z).
     """
-    instances: ClassVar = {}
 
     # 'boss' (首领), 'elite' (头目) or 'phantom' (幻域兽)
     kind: str

@@ -28,6 +28,7 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FieldCombat
 from tasks.combat.stamina import CHEST_MULTI_MAX, CombatStamina
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL
+from tasks.daily.calls import quests_call
 
 # Blank area at the bottom of the crisis MVP and score pages, a tap goes to the next page
 CRISIS_RESULT_NEXT = ClickButton((560, 640, 720, 690), name='CRISIS_RESULT_NEXT')
@@ -627,8 +628,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
         Runs earn activity and battle pass exp, let their tasks claim it.
         Both calls do nothing when the task is disabled.
         """
-        self.config.task_call('DailyQuest', force_call=False)
-        self.config.task_call('BattlePass', force_call=False)
+        quests_call(self.config)
 
     """
     Main loop
@@ -680,7 +680,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
                 if again:
                     continue
                 logger.warning('Won by hand twice without reaching the chest, no more runs of this stage')
-                self.combat_done += 1
+                # The limits of a loss hold for the caller (losses of the day, a lower difficulty, tomorrow): with
+                # stamina left the task would come back to the same chest every half hour. combat_result says 'won'
+                self.combat_defeated = True
                 break
             if not result:
                 self.combat_defeated = True

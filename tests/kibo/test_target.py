@@ -64,7 +64,7 @@ class TestSpots:
         assert log.seen(seen) == 1 and log.caught(seen) == 0
         assert [s.key for s in kibo_spots(100000, teleports, log=log)[:2]] == [last.key, seen.key]
 
-    def test_plan(self):
+    def test_plan(self, planner_clock):
         teleports = [Teleport.find(WOLF_NODE)]
         spots = kibo_spots(100000, teleports, radius=80)
         plan = plan_route(spots, teleports, plane=100000, max_leg_length=300, time_limit=2)

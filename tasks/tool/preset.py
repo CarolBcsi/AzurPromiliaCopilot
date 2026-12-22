@@ -15,48 +15,42 @@ from alasio.logger import logger
 
 from module.base.base import ModuleBase
 from module.config.config import Config
-from module.config.presets import GROW_HINT, PRESETS, apply_preset
+from module.config.presets import GROW_HINT, KEEP_SPECIES, PRESETS, apply_preset, preset_farms
+from module.config.texts import option_name, setting_name, task_name
 
-# Player-facing Chinese names aligned with module/config/_index/nav.index.json
-TASK_ZH_NAMES: Dict[str, str] = {
-    'DataUpdate': '数据更新',
-    'Freebies': '免费福利',
-    'DailyQuest': '每日活跃',
-    'BattlePass': '普罗米利亚游记',
-    'Shop': '商店',
-    'Home': '家园',
-    'HomeCook': '烹饪锅',
-    'HomeHatch': '孵化桩',
-    'HomeProduce': '生产订单材料',
-    'Dungeon': '日常委托',
-    'Weekly': '往厄残影',
-    'Crisis': '危机讨伐',
-    'Planner': '养成规划',
-    'KiboPlanner': '奇波规划',
-    'KiboCodex': '奇波图鉴',
-    'KiboDuel': '奇波对决',
-    'Explore': '激活传送点',
-    'WorldExplore': '大世界探索收集',
-    'Chest': '野外宝箱',
-    'Gather': '采集',
-    'Stroll': '全图逛街',
-    'KiboCatch': '星结奇波',
-    'WorldFight': '野外头目',
-}
+def _format_change(key: str, entry: Dict[str, Any]) -> str:
+    """
+    One changed setting as the GUI names it, the key behind it for a report:
+    星结奇波 · 运行模式：图鉴补漏 -> 定点刷种（KiboCatch.KiboCatch.Mode）
+    """
+    task, group, arg = key.split('.')
+    title = task_name(task)
+    if (group, arg) != ('Scheduler', 'Enable'):
+        title = f'{title} · {setting_name(group, arg)}'
+    old, new = (option_name(group, arg, entry[k]) for k in ('old', 'new'))
+    return f'{title}：{old} -> {new}（{key}）'
 
 
-def _task_label(task: str) -> str:
-    zh = TASK_ZH_NAMES.get(task)
-    return f'{zh} [{task}]' if zh else task
+def _log_farm(config: Any, species: str) -> None:
+    """What the night farm goes for and what it needs, the player may have to act on both"""
+    from tasks.kibo.stock import CardStockRecord
+
+    if species == KEEP_SPECIES:
+        species = config.cross_get('KiboCatch', 'KiboCatch', 'FarmSpecies')
+    logger.hr('刷种目标 / Farm', level=2)
+    logger.info(f'刷种目标：{option_name("KiboCatch", "FarmSpecies", species)}。'
+                '要刷别的奇波，在本卡片「刷种目标奇波」或「奇波系统 → 星结奇波」里改。')
+    stock = CardStockRecord.for_config(config)
+    reserve = config.cross_get('KiboCatch', 'KiboCatch', 'CardReserve')
+    logger.info(f'每抓一只要用星结卡，每种保留 {reserve} 张不用。')
+    if stock.known:
+        logger.info(f'上次记录的星结卡：共 {sum(stock.counts.values())} 张。不够刷一晚时先在家园做卡。')
+    else:
+        logger.info('还没有星结卡数量记录，请自己看一眼背包，不够刷一晚时先在家园做卡。')
 
 
-def _format_value(value: Any) -> str:
-    if isinstance(value, bool):
-        return '开启 (True)' if value else '关闭 (False)'
-    return str(value)
-
-
-def apply_and_log_preset(config: Any, profile: str, dry_run: bool = False) -> Dict[str, Dict[str, Any]]:
+def apply_and_log_preset(config: Any, profile: str, dry_run: bool = False,
+                         species: str = KEEP_SPECIES) -> Dict[str, Dict[str, Any]]:
     """
     Apply (or preview) a curated onboarding preset and emit a structured Chinese summary
     to the Alasio logger.
@@ -65,6 +59,7 @@ def apply_and_log_preset(config: Any, profile: str, dry_run: bool = False) -> Di
         config (Config): Target APC config instance
         profile (str): Preset key ('casual', 'full_auto', 'shiny_hunter')
         dry_run (bool): When True, compute and log the diff without modifying `config`
+        species (str): Target of a preset that farms, 'keep' for the one set on the KiboCatch card
 
     Returns:
         dict[str, dict[str, Any]]: Exact diff returned by `apply_preset`
@@ -79,7 +74,7 @@ def apply_and_log_preset(config: Any, profile: str, dry_run: bool = False) -> Di
     logger.attr('执行模式 (Mode)', '仅预览 (DryRun，不写入配置)' if dry_run else '立即应用 (写入配置)')
     logger.info(f'方案说明：{spec.description}')
 
-    diff = apply_preset(config, profile, dry_run=dry_run)
+    diff = apply_preset(config, profile, dry_run=dry_run, species=species)
 
     enabled: List[Tuple[str, Dict[str, Any]]] = []
     disabled: List[Tuple[str, Dict[str, Any]]] = []
@@ -102,27 +97,18 @@ def apply_and_log_preset(config: Any, profile: str, dry_run: bool = False) -> Di
         if enabled:
             logger.info(f'【{verb} · 开启任务】共 {len(enabled)} 项：')
             for key, entry in enabled:
-                task = key.split('.', 1)[0]
-                logger.info(
-                    f'  + {_task_label(task)} | {key}: '
-                    f'{_format_value(entry["old"])} -> {_format_value(entry["new"])}'
-                )
+                logger.info(f'  + {_format_change(key, entry)}')
         if disabled:
             logger.info(f'【{verb} · 关闭任务】共 {len(disabled)} 项：')
             for key, entry in disabled:
-                task = key.split('.', 1)[0]
-                logger.info(
-                    f'  - {_task_label(task)} | {key}: '
-                    f'{_format_value(entry["old"])} -> {_format_value(entry["new"])}'
-                )
+                logger.info(f'  - {_format_change(key, entry)}')
         if other:
             logger.info(f'【{verb} · 安全与参数选项】共 {len(other)} 项：')
             for key, entry in other:
-                task = key.split('.', 1)[0]
-                logger.info(
-                    f'  * {_task_label(task)} | {key}: '
-                    f'{_format_value(entry["old"])} -> {_format_value(entry["new"])}'
-                )
+                logger.info(f'  * {_format_change(key, entry)}')
+
+    if preset_farms(profile):
+        _log_farm(config, species)
 
     logger.hr('可选开启 / Opt-in', level=2)
     logger.info(GROW_HINT)
@@ -160,4 +146,4 @@ class PresetApply(ModuleBase):
     def run(self):
         profile = self.config.PresetApply.Profile
         dry_run = bool(getattr(self.config.PresetApply, 'DryRun', False))
-        return apply_and_log_preset(self.config, profile, dry_run=dry_run)
+        return apply_and_log_preset(self.config, profile, dry_run=dry_run, species=self.config.PresetApply.FarmSpecies)

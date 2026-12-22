@@ -128,3 +128,11 @@ SchedulerCodex:
 
 # Empty group for KiboCodex card title & help
 KiboCodexInfo:
+
+SpecialKibo:
+  args:
+    # Enemies that may be a special kibo and look ordinary (tasks/kibo/shiny.py enemy_proof), for every task that fights
+    # in the open world. usual: fought with the checks of names, plates and markers. strict: never attacked
+    Unproven:
+      value: usual
+      option: [ usual, strict ]

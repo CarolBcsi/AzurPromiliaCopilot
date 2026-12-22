@@ -267,6 +267,63 @@ def _match_letter_id(kind: str, variant: str, title: str) -> int:
     return 0
 
 
+# The JP client writes the same letters of 呱呱 (コロコロ) in its own words. The longer variant names first
+JP_VARIANTS: Tuple[Tuple[str, str], ...] = (
+    ('輝く異彩', '闪光异色'),
+    ('輝く星彩', '闪光星彩'),
+    ('異彩', '异色'),
+    ('星彩', '星彩'),
+    ('輝く', '闪光'),
+    ('キラキラ', '闪光'),
+    ('珍種', '珍迹'),
+)
+_JP_VARIANT_PAT = '|'.join(jp for jp, _ in JP_VARIANTS)
+_RE_JP_SIGHTING = re.compile(
+    rf'(?P<plane>[^！!。]+?)で(?P<variant>{_JP_VARIANT_PAT})の?(?P<species>.+?)の目撃情報')
+_RE_JP_EXPIRES = re.compile(r'キボは、?(?P<expires>.+?)(?:を過ぎたら|以降は)いなくな')
+_RE_JP_MISSED = re.compile(rf'(?P<variant>{_JP_VARIANT_PAT})の?(?P<species>.+?)を逃して')
+_RE_JP_CAUGHT = re.compile(rf'(?P<variant>{_JP_VARIANT_PAT})の?(?P<species>.+?)はとても希少')
+
+
+def letter_to_cn(title: str, body: str) -> Tuple[str, str]:
+    """
+    A letter of 呱呱 on the JP client in the words of the CN one, the names of places and kibo stay JP.
+
+    Returns:
+        tuple[str, str]: Title and body, unchanged when it is no such letter
+    """
+    # Lines wrap inside words, 。！ end the sentences
+    text = re.sub(r'\s', '', body)
+
+    def variant_of(match):
+        found = match.group('variant') if match else next((jp for jp, _ in JP_VARIANTS if jp in title), '')
+        return dict(JP_VARIANTS).get(found, '')
+
+    if '出現中' in title or '目撃情報' in text:
+        match = _RE_JP_SIGHTING.search(text)
+        variant = variant_of(match)
+        if not variant:
+            return title, body
+        lines = []
+        if match:
+            lines.append(f'在{match.group("plane")}出现了{variant}{match.group("species")}的目击情报呱！')
+        expires = _RE_JP_EXPIRES.search(text)
+        if expires:
+            lines.append(f'这么珍稀的奇波在{expires.group("expires")}以后就没有了呱！')
+        return f'「{variant}奇波」出没中！', '\n'.join(lines)
+    if '消えた' in title or '消えちゃった' in title or 'を逃して' in text:
+        match = _RE_JP_MISSED.search(text)
+        variant = variant_of(match)
+        if not variant:
+            return title, body
+        return f'「{variant}奇波」消失了呱！', f'错过了{variant}{match.group("species")}吗？' if match else ''
+    if 'おめでとうケロ' in title:
+        match = _RE_JP_CAUGHT.search(text)
+        variant = variant_of(match)
+        return '恭喜星临者呱！', f'恭喜星临者呱！{variant}{match.group("species")}可是很稀有的呱！' if match else ''
+    return title, body
+
+
 def classify_pami_letter(
     title: str,
     body: str = '',
@@ -286,8 +343,7 @@ def classify_pami_letter(
       (`shiny_expired`) so they NEVER trigger false-positive sighting alerts.
     - Flags normal letters with attachments (`reward`) as `should_claim_reward=True`.
     """
-    t = (title or '').strip()
-    b = (body or '').strip()
+    t, b = letter_to_cn((title or '').strip(), (body or '').strip())
 
     # 1. Expired / missed rare kibo notice (check before active sighting)
     m_exp_title = _RE_EXPIRED_TITLE.search(t)

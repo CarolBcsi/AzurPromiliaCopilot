@@ -1,4 +1,5 @@
 """Issue #28: daily chest routing is independent of one-time exploration progress."""
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -10,7 +11,7 @@ from alasio.testing.screenshot import image
 from module.config.config_file import ConfigFile
 from tasks.chest.chest import Chest
 from tasks.explore.reset import reset_regions_in_record
-from tasks.map.route.extra import boss_targets, reborn_chest_targets
+from tasks.map.route.extra import boss_targets, chest_fill, chest_group, reborn_chest_targets
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.record import RouteRecord, next_daily_reset
 from tasks.map.route.target import select_targets
@@ -174,3 +175,45 @@ def test_daily_stop_requires_an_isolated_prompt(idx, rows, moved, expected, monk
     assert ui._daily_stop(stop) == expected
     assert ui.device.click.call_count == ui.chest_count == int(expected == DONE)
     assert ui.goto_no_chest_detour.call_count == idx
+
+
+def test_group_of_a_daily_spot():
+    # Every group: some of its spots are filled a day
+    for plane in (100000, 101000, 200000):
+        for spot in reborn_chest_targets(plane):
+            quantity, spots = chest_group(spot)
+            assert spot in spots and 0 < quantity < len(spots) and chest_fill(spot) == quantity / len(spots)
+    fixed = select_targets(100000, categories=['chest'])[0]
+    assert chest_group(fixed) == (0, []) and chest_fill(fixed) == 1
+
+
+def test_a_group_closes_with_its_last_chest(record):
+    ui = Chest.__new__(Chest)
+    quantity, spots = chest_group(reborn_chest_targets(100000)[0])
+    others = [t for t in reborn_chest_targets(100000) if t not in spots]
+    # Opened yesterday and empty today do not count
+    record.done(spots[0], now=next_daily_reset(time.time()) - 86400 - 60)
+    record.skipped(spots[1])
+    for spot in spots[2:quantity + 1]:
+        record.done(spot)
+        ui.daily_group_close(spot, record)
+    assert len(record.filter(spots)) == len(spots) - quantity
+    last = spots[quantity + 1]
+    record.done(last)
+    ui.daily_group_close(last, record)
+    assert record.filter(spots) == [] and record.filter(others) == others
+    # Left out, not opened; tomorrow they are back
+    reset = next_daily_reset(time.time())
+    assert record.entries[spots[-1].key]['status'] == 'skipped' and record.filter(spots, now=reset) == spots
+
+
+@image('base/world_day.webp')
+def test_an_empty_daily_spot_is_not_opened_in_a_full_sweep(main: Chest):
+    # chest_open() says done for a chest that is not there, on a daily spot that would count as opened
+    assert not main.config.Chest.DailyOnly
+    main.chest_open = Mock(return_value=DONE)
+    main._daily_stop = Mock(return_value=SKIP)
+    daily, fixed = reborn_chest_targets(100000)[0], select_targets(100000, categories=['chest'])[0]
+    assert main.chest_stop(RouteStop(position=daily.position, kind='chest', target=daily)) == SKIP
+    main.chest_open.assert_not_called()
+    assert main.chest_stop(RouteStop(position=fixed.position, kind='chest', target=fixed)) == DONE

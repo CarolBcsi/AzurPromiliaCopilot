@@ -6,16 +6,17 @@ Extract extra open-world exploration & respawning gather placements from AzurPro
 - `facilities`: 35 World Exploration Facilities (`建造增效设施`, explore.json exploreType=2)
 - `bosses`: 27 World Exploration Bosses & Elites (`强敌挑战`, exploreType=3 & 8, 3D heights from boss_first_chest_drop)
 - `puzzle_spawners`: element attribute & blueprint metadata for kibo_puzzle / spirit_puzzle / creature_puzzle
+- `node_rows`: what the 采集 row of a node says where that is none of its items (派派树 for 普通派派), CN then JP
 
-Run:
-    .venv/bin/python -m dev_tools.explore_extra_extract
+Run, with the table folders of the CN and the JP client:
+    .venv/bin/python -m dev_tools.explore_extra_extract --tables <CN>/tables --tables-jp <JP>/tables
 """
+import argparse
 import json
 import math
 import re
 from pathlib import Path
 
-DATA_ROOT = Path('/root/AzurPromiliaData/output/tables-3325092/tables')
 OUT_PATH = Path('assets/map/explore_extra.json')
 
 SCENE_TO_PLANE = {100: 100000, 101: 101000, 200: 200000}
@@ -41,7 +42,30 @@ def _parse_pos(raw: str):
     return round(x, 3), round(z, 3), round(y, 3)
 
 
-def extract(tables_dir: Path = DATA_ROOT) -> dict:
+def extract_node_rows(tables_dir: Path, tables_jp: Path) -> dict:
+    """
+    Returns:
+        dict[str, list[str]]: Spawner id -> [CN name, JP name] of the nodes whose name is none of their items'
+    """
+    from tasks.gather.interact import SPAWNER_ITEMS, name_match
+
+    names: dict[int, list[str]] = {}
+    for folder, lang in ((tables_dir, 'zh-CN'), (tables_jp, 'ja-JP')):
+        table = json.loads((folder / 'world_spawner.json').read_text(encoding='utf-8'))
+        texts = table['texts'][lang]
+        for r in table['rows']:
+            if int(r['id']) in SPAWNER_ITEMS:
+                names.setdefault(int(r['id']), []).append(texts.get(str(r['name']), ''))
+    out = {}
+    for spawner, row in sorted(names.items()):
+        items = SPAWNER_ITEMS[spawner]
+        if len(row) == 2 and all(row) and not (
+                name_match(row[0], [i.cn for i in items]) and name_match(row[1], [i.jp for i in items])):
+            out[str(spawner)] = row
+    return out
+
+
+def extract(tables_dir: Path, tables_jp: Path) -> dict:
     wrp = json.loads((tables_dir / 'world_reborn_pos.json').read_text(encoding='utf-8'))
     wrg = json.loads((tables_dir / 'world_reborn_group.json').read_text(encoding='utf-8'))
     wrg_map = {int(r['id']): r for r in wrg['rows']}
@@ -274,11 +298,16 @@ def extract(tables_dir: Path = DATA_ROOT) -> dict:
         'regional_kibos': regional_kibos,
         'puzzle_spawners': puzzle_spawners,
         'story_objects': story_objects,
+        'node_rows': extract_node_rows(tables_dir, tables_jp),
     }
 
 
 def main():
-    payload = extract()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--tables', type=Path, required=True, help='tables folder of the CN client')
+    parser.add_argument('--tables-jp', type=Path, required=True, help='tables folder of the JP client')
+    args = parser.parse_args()
+    payload = extract(args.tables, args.tables_jp)
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(
@@ -288,7 +317,8 @@ def main():
         f'scenic={ {p: len(v) for p, v in payload["scenic"].items()} }, '
         f'facilities={ {p: len(v) for p, v in payload["facilities"].items()} }, '
         f'bosses={ {p: len(v) for p, v in payload["bosses"].items()} }, '
-        f'puzzle_spawners={len(payload["puzzle_spawners"])}'
+        f'puzzle_spawners={len(payload["puzzle_spawners"])}, '
+        f'node_rows={len(payload["node_rows"])}'
     )
 
 

@@ -1,3 +1,5 @@
+import re
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -6,13 +8,15 @@ from assets.login.asset import (
     LOGIN_AGE_RATING, LOGIN_DOWNLOAD_FAILED, LOGIN_DOWNLOAD_RETRY, LOGIN_START, LOGIN_UPDATE_CHECK,
     LOGIN_UPDATE_CONFIRM)
 from module.base.button import ClickButton
-from module.exception import GameNotRunningError, RequestHumanTakeover
+from module.exception import GameNotRunningError, NeedPlayerError
 from module.ocr.ocr import Ocr
 from tasks.base.ui import UI
 
 # Progress of a resource update at the bottom of the title artwork:
 # "(91.66%)", "12.88M/s(412.12M/454.82M)", "更新中", then "资源合并中"
-OCR_UPDATE_PROGRESS = Ocr((0, 560, 1280, 720), name='OCR_UPDATE_PROGRESS')
+# Ends above the 「48ms UID:…」 line at y=690..720, the progress text is at y=660..682
+OCR_UPDATE_PROGRESS = Ocr((0, 560, 1280, 688), name='OCR_UPDATE_PROGRESS')
+UPDATE_SHARE = re.compile(r'[(（]\d{1,3}(?:\.\d+)?%[)）]')
 # Centered modal region used by Bilibili Game SDK (B服) and CN channel SDK user-agreement / one-click login cards
 OCR_CHANNEL_SDK = Ocr((180, 70, 1100, 660), name='OCR_CHANNEL_SDK')
 SDK_AGREEMENT_SCROLL_START = (640, 390)
@@ -44,6 +48,14 @@ BILI_CLOUD_OUT_OF_TIME_WORDS = ('时长不足', '免费时长已用完', '试玩
 BILI_CLOUD_SAFE_DISMISS_TEXTS = ('知道了', '我知道了', '继续游戏', '进入游戏', '继续试玩', '确定')
 
 
+def is_update_progress(text):
+    """
+    Both steps show their share in brackets whatever the language, 「(58.87%) 资源合并中」 has no speed; the words and
+    the speed are for a frame where the share was not read.
+    """
+    return bool(UPDATE_SHARE.search(text)) or any(word in text for word in ('更新中', '资源合并', 'M/s'))  # cn-only: ok
+
+
 class Login(UI):
     def app_stop(self):
         logger.hr('App stop')
@@ -67,9 +79,7 @@ class Login(UI):
         """
         texts = [r.ocr_text for r in OCR_UPDATE_PROGRESS.detect_and_ocr(self.device.image)]
         text = ' '.join(texts)
-        if '更新中' in text or '资源合并' in text or 'M/s' in text:
-            return text
-        return ''
+        return text if is_update_progress(text) else ''
 
     def handle_channel_sdk_login(self, rows=None) -> bool:
         """
@@ -91,8 +101,7 @@ class Login(UI):
         if any(bad in joined for bad in SDK_FORBIDDEN_WORDS):
             return False
         if any(rn in joined for rn in SDK_REALNAME_WORDS):
-            logger.critical('Channel SDK requested real-name verification; waiting for user manual completion')
-            raise RequestHumanTakeover
+            raise NeedPlayerError('real_name', 'Channel SDK requested real-name verification')
 
         # 1. User Agreement & Privacy Policy modal (authorized by project rules)
         if ('协议' in joined and ('隐私' in joined or '重新阅读' in joined)) or '隐私政策' in joined:
@@ -160,10 +169,7 @@ class Login(UI):
             misses = getattr(self, '_sdk_unauth_frames', 0) + 1
             self._sdk_unauth_frames = misses
             if misses >= 4:
-                logger.critical(
-                    'Channel SDK requires initial account sign-in; please sign into your Bilibili/channel account once'
-                )
-                raise RequestHumanTakeover
+                raise NeedPlayerError('game_login', 'Channel SDK requires initial account sign-in')
             return False
 
         self._sdk_unauth_frames = 0
@@ -244,14 +250,14 @@ class Login(UI):
         # 1. Free cloud trial duration exhausted -> never purchase paid time or VIP!
         if any(w_out in joined for w_out in BILI_CLOUD_OUT_OF_TIME_WORDS):
             logger.critical('B站云游戏免费试玩时长已用完，APC 绝不自动充值或购买时长，已安全停止')
-            raise RequestHumanTakeover('B站云游戏试玩时长已用完')
+            raise NeedPlayerError('cloud_time', 'B站云游戏试玩时长已用完')
 
         # 2. Bilibili App not logged in on cloud trial gate
         if ('请先登录' in joined or '登录后即可' in joined or '登录哔哩哔哩' in joined) and not any(
             k in joined for k in (*TITLE_START_WORDS, '切换账号', '欢迎回来')
         ):
             logger.critical('哔哩哔哩客户端尚未登录账号，请先在哔哩哔哩 App 中完成登录后再启动')
-            raise RequestHumanTakeover('请先在哔哩哔哩 App 中登录账号')
+            raise NeedPlayerError('bilibili_login', '请先在哔哩哔哩 App 中登录账号')
 
         # 3. Cloud queue / cloud VM allocation progress -> keep stuck detector alive
         if any(qw in joined for qw in BILI_CLOUD_QUEUE_WORDS):

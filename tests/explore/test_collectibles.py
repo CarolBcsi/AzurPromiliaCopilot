@@ -2457,10 +2457,16 @@ class TestLiveCalibratedUpgrades:
         assert wc_p._verify_minimap_icon_cleared(s_2500164) is True
 
 
+def test_puzzle_hint_in_both_languages():
+    from tasks.explore.collectibles import is_puzzle_hint
+    assert is_puzzle_hint('打开奇波轮盘使用技能解谜')
+    assert is_puzzle_hint('キボの謎解きスキル')
+    assert not is_puzzle_hint('调查')
 
 
-
-
-
-
-
+def test_explore_level_badge():
+    from tasks.explore.collectibles import parse_explore_level
+    assert parse_explore_level('探索度lv2') == 2
+    # collection/map/jp_bigmap_100000.webp
+    assert parse_explore_level('探索度Iv9') == 9
+    assert parse_explore_level('探索度') is None

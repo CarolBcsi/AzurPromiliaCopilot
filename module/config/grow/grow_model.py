@@ -8,12 +8,18 @@ import typing_extensions as e
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m module.config.gen ```
 
+LITERAL_Grow_GearEquip = t.Literal['empty', 'one_key', 'keep']
+LITERAL_Grow_GearOrder = t.Literal['guide', 'all']
+
+
 class Grow(a.GroupBase):
     DailyQuest: bool = True
     TeamLevel: bool = True
     TeamKibo: bool = True
     QueueKibo: bool = True
     TeamGear: bool = False
+    GearEquip: LITERAL_Grow_GearEquip = 'empty'
+    GearOrder: LITERAL_Grow_GearOrder = 'guide'
     TeamSoul: bool = False
     TeamStar: bool = False
     TargetLevel: e.Annotated[int, m.Meta(ge=0, le=100)] = 0
@@ -39,6 +45,7 @@ LITERAL_Planner_Mode = t.Literal['auto', 'custom']
 class Planner(a.GroupBase):
     Mode: LITERAL_Planner_Mode = 'auto'
     NextCap: bool = True
+    LaterSquad: bool = False
 
 
 LITERAL_PlannerCharacter1_Character = t.Literal[
@@ -126,7 +133,7 @@ class PlanCharacter4(a.DashboardPlanner):
 
 
 class KiboGrow(a.GroupBase):
-    Evolve: bool = True
+    Evolve: bool = False
     Vein: bool = True
     FactorFruit: bool = True
     Mutation: bool = True
@@ -138,7 +145,7 @@ class KiboPlanner(a.GroupBase):
     Mode: LITERAL_Planner_Mode = 'auto'
     MaxCodexGoals: e.Annotated[int, m.Meta(ge=0, le=20)] = 5
     MaxLabourGoals: e.Annotated[int, m.Meta(ge=0, le=10)] = 4
-    DefaultTrainAttempts: e.Annotated[int, m.Meta(ge=0, le=100)] = 1
+    DefaultTrainAttempts: e.Annotated[int, m.Meta(ge=0, le=100)] = 0
     DefaultPotentialLevel: e.Annotated[int, m.Meta(ge=1, le=9)] = 5
 
 

@@ -7,6 +7,14 @@
     "zh-CN": "重启游戏",
     "en-US": "Restart Game"
   },
+  "Notify": {
+    "zh-CN": "通知",
+    "en-US": "Notifications"
+  },
+  "DailyReport": {
+    "zh-CN": "今日收获",
+    "en-US": "Daily Report"
+  },
   "DataUpdate": {
     "zh-CN": "数据更新",
     "en-US": "Data Update"
@@ -179,13 +187,17 @@
     "zh-CN": "设备检查",
     "en-US": "Device check"
   },
+  "FeedbackPack": {
+    "zh-CN": "生成反馈包",
+    "en-US": "Feedback Pack"
+  },
   "GameSettings": {
-    "zh-CN": "GameSettings",
-    "en-US": "GameSettings"
+    "zh-CN": "游戏设置一键校准",
+    "en-US": "Game Settings Calibration"
   },
   "TeamSet": {
-    "zh-CN": "TeamSet",
-    "en-US": "TeamSet"
+    "zh-CN": "编队配置",
+    "en-US": "Team Setup"
   },
   "CloudLogin": {
     "zh-CN": "云游戏登录",

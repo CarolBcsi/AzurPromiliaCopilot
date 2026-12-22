@@ -22,9 +22,14 @@ BattlePass:
 
 Redeem:
   args:
+    PublicCodes: true
     Codes:
       dt: textarea
       value: ''
     Record:
       dt: textarea
       value: ''
+    # State, not shown: the 兑换码不存在 of the cloud client before 0.4.14 are out of the record (drop_mistyped)
+    RecordChecked:
+      hide: true
+      value: false

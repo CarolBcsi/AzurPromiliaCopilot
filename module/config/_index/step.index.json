@@ -44,6 +44,10 @@
       "zh-CN": "前往 {}",
       "en-US": "Go to {}"
     },
+    "UI rescue": {
+      "zh-CN": "离开卡住的界面",
+      "en-US": "Leave the page it is stuck on"
+    },
     "UI input number": {
       "zh-CN": "输入数量",
       "en-US": "Enter a number"
@@ -335,6 +339,10 @@
     "Home mill": {
       "zh-CN": "家园：磨坊",
       "en-US": "Homestead: mill"
+    },
+    "Home loop plan": {
+      "zh-CN": "家园：循环试算",
+      "en-US": "Homestead: loop dry run"
     },
     "Home hatch": {
       "zh-CN": "家园：孵化桩",
@@ -752,6 +760,18 @@
       "zh-CN": "设备检查",
       "en-US": "Device check"
     },
+    "Notify test": {
+      "zh-CN": "发送测试消息",
+      "en-US": "Test message"
+    },
+    "Daily report": {
+      "zh-CN": "今日收获",
+      "en-US": "Daily report"
+    },
+    "Feedback pack": {
+      "zh-CN": "生成反馈包",
+      "en-US": "Feedback pack"
+    },
     "Device": {
       "zh-CN": "设备",
       "en-US": "Device"
@@ -791,6 +811,10 @@
     "变更摘要 / Summary": {
       "zh-CN": "一键方案配置：变更摘要",
       "en-US": "Onboarding preset: summary"
+    },
+    "刷种目标 / Farm": {
+      "zh-CN": "一键方案配置：刷种目标",
+      "en-US": "Onboarding preset: farm target"
     },
     "可选开启 / Opt-in": {
       "zh-CN": "一键方案配置：可选开启",

@@ -24,7 +24,7 @@ APC starts the game, restarts it after the 04:00 reset to claim the monthly card
 
 - **Daily rewards**: sign-in, mail, monthly card, daily / weekly activity, the battle pass, 星之旅录, event tasks, free shop packs and achievement rewards are claimed for you.
 - **Stamina potions**: potions about to expire are used first, the rest only when stamina runs short, keeping the amount you set.
-- **Shops**: gacha tickets first, then the purchase-limited goods of each shop, every day; never spends premium currency and never buys stamina. Open-world shops and redeem codes are off by default.
+- **Shops**: gacha tickets first, then the purchase-limited goods of each shop, every day; never spends premium currency, not on stamina either (the weekly 原初水滴 of Shiny Treasures is bought with homestead coins by default). Open-world shops and redeem codes are off by default.
 
 **Commissions & challenges**
 
@@ -37,7 +37,7 @@ APC starts the game, restarts it after the 04:00 reset to claim the monthly card
 
 - **Collecting and farming**: one-tap collect, plants what orders and cooking need, buys seeds at the shop when short.
 - **Production and orders**: cooking, the mill, hatching and the production buildings are queued for you, orders are handed in when ready, and the weekly trading-post tasks get done.
-- **Building and staffing**: finished buildings are placed on free plots, kibo go to buildings and ranches that need workers, and insight points are spent.
+- **Staffing and insight**: kibo go to buildings and ranches that need workers, and insight points are spent; placing finished buildings is off by default, turn on "Cultivate fields" for it.
 
 **Growth**
 
@@ -52,7 +52,7 @@ APC starts the game, restarts it after the 04:00 reset to claim the monthly card
 - **Kibo farm**: farms one kibo and its evolution line round its spots (e.g. the butterflies), sweeps them right after 04:00, and catches a shiny one with 星结 cards only (off by default).
 - **Kibo Duel**: challenges duellists you have not beaten yet, claims level rewards and does the daily and weekly participation tasks.
 - **Kibo skill survey**: casts kibo skills in a daily commission that costs no stamina, for the codex cast tasks and their 尤尼 (off by default).
-- **Kibo planner and growth**: works out what your battle kibo need to evolve and grow, and can do it for you (spends currency, off by default); never releases a kibo.
+- **Kibo planner and growth**: works out what your battle kibo need to evolve and grow, and can do it for you (spends currency, off by default); never releases a kibo by default, only if you switch releasing on under Kibo Box, and then only plain duplicates by the rules you chose.
 
 **Open world**
 
@@ -68,6 +68,8 @@ APC starts the game, restarts it after the 04:00 reset to claim the monthly card
 - **Team setup**: builds two teams from the characters you own and picks a kibo for each character.
 - **Game settings calibration, device check**: sets the game settings in one click, checks the connection, resolution and screenshot speed, and tells you what to fix.
 - **Map sweep**: rides across the maps, records chests and looks for shiny kibo.
+- **Notifications and daily report**: a phone message when APC stops, needs you or finds a special kibo, and one report a day (nothing is sent until you choose a channel).
+- **Feedback pack**: packs the log and settings for a bug report, without UID and keys.
 - **Now running**: above the log, the overview shows the running task, its current step and what comes next.
 
 Runs on: Android emulators / phones (ADB), or emulator-free web cloud gaming and Bilibili cloud gaming; desktop apps for Windows / macOS / Linux, web mode and Docker.

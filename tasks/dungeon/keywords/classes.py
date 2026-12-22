@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import ClassVar, NamedTuple, Tuple
+from typing import NamedTuple, Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -26,7 +26,6 @@ class DailyStage(NamedTuple):
 @dataclass(repr=False, eq=False)
 class DailyDungeonTab(Keyword):
     """A tab of 日常委托, e.g. 基础材料"""
-    instances: ClassVar = {}
 
     sort: int
 
@@ -34,7 +33,6 @@ class DailyDungeonTab(Keyword):
 @dataclass(repr=False, eq=False)
 class DailyDungeon(Keyword):
     """A stage family of 日常委托 (dungeon_material type), e.g. 银光闪闪 with difficulties I..VI"""
-    instances: ClassVar = {}
 
     tab: int
     sort: int
@@ -67,7 +65,6 @@ class MainQuestStar(NamedTuple):
 @dataclass(repr=False, eq=False)
 class MainQuestChapter(Keyword):
     """A chapter of 主线委托 (dungeon_entrust_group), named by its tab, e.g. 萨满手札"""
-    instances: ClassVar = {}
 
     # The label over the title, e.g. 'Chp.Ⅰ'
     label: str
@@ -81,7 +78,6 @@ class MainQuestChapter(Keyword):
 @dataclass(repr=False, eq=False)
 class MainQuestStage(Keyword):
     """A stage of 主线委托 (dungeon_entrust): the title (离故土) and the code on its card ('1-1')"""
-    instances: ClassVar = {}
 
     code: str
     chapter: int

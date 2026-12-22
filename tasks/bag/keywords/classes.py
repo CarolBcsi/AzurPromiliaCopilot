@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import ClassVar, Tuple
+from typing import Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -17,7 +17,6 @@ class GiftBox(Keyword):
     An item the bag opens (gift_boxes: common_item of type 随机礼包 / 自选礼包 / 固定礼包 and the other items with a
     gift list and a use), id and cn are the item's, e.g. 曦光回响礼盒
     """
-    instances: ClassVar = {}
 
     # common_item.type: 5 随机礼包, 6 自选礼包, 7 固定礼包, others for 源金果 (330) and the 未开封的记忆 (356)
     type: int

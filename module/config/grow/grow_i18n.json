@@ -53,11 +53,63 @@
     "TeamGear": {
       "zh-CN": {
         "name": "提升队伍装备",
-        "help": "给当前编队成员一键装备背包里最好的装备和灵子（不花材料），再用强化材料和尤尼逐级强化每件装备，尤尼保留到下面的数量"
+        "help": "用强化材料和尤尼逐级强化当前编队成员的每件装备，尤尼保留到下面的数量；之前是否换装由「一键装备」决定"
       },
       "en-US": {
         "name": "Team Gear",
-        "help": "Equips the best free gear and 灵子 of the bag on the current team members (costs nothing), then raises each piece a level at a time with its materials and 尤尼, keeping the 尤尼 set below"
+        "help": "Raises each piece of the current team members a level at a time with its materials and 尤尼, keeping the 尤尼 set below; whether pieces are swapped first is set by 一键装备"
+      }
+    },
+    "GearEquip": {
+      "zh-CN": {
+        "name": "一键装备",
+        "help": [
+          "提升队伍装备前是否先点游戏的一键装备。一键装备只比较单件数值，会拆散套装、换上其他属性的武器。",
+          "有空位时：只给有空装备位的成员使用（会同时重选这名成员的其他部位）；每次：每次养成都给全队使用；保持现有装备：从不使用"
+        ],
+        "option_i18n": {
+          "empty": "有空位时",
+          "one_key": "每次",
+          "keep": "保持现有装备"
+        }
+      },
+      "en-US": {
+        "name": "一键装备 (one-key equip)",
+        "help": [
+          "Whether to press the game's 一键装备 before the team's gear is raised. It compares single pieces only: it breaks sets and puts on weapons of another element.",
+          "Empty slot: only on a member with an empty gear slot (its other slots are picked again too); every run: on the whole team each time; keep: never"
+        ],
+        "option_i18n": {
+          "empty": "Empty slot",
+          "one_key": "Every run",
+          "keep": "Keep the gear"
+        }
+      }
+    },
+    "GearOrder": {
+      "zh-CN": {
+        "name": "装备强化顺序",
+        "help": [
+          "队伍装备的强化顺序，养成规划和日常委托按同样的顺序备材料。",
+          "按攻略：先把输出的武器、头饰、手饰和辅助的手饰强化到 +8，再把输出的三件强化到 +12，最后是其他部位；会被推荐套装换掉的装备只强化到 +5（武器、头饰、手饰 +8）。前面的装备缺的材料不会花在后面的装备上。",
+          "逐件强化到底：按成员和部位依次强化，每件能强化多少就强化多少"
+        ],
+        "option_i18n": {
+          "guide": "按攻略",
+          "all": "逐件强化到底"
+        }
+      },
+      "en-US": {
+        "name": "Gear order",
+        "help": [
+          "The order the team's gear is raised in. The growth plan and the daily commissions gather materials in the same order.",
+          "Like the guides: weapon, earring and ring of the damage dealer and the rings of the others to +8, then those three of the damage dealer to +12, then the rest. Pieces the recommended set replaces stop at +5 (weapon, earring, ring at +8). A material a piece is short of is not spent on the pieces after it.",
+          "Piece by piece: member by member and slot by slot, each as far as the materials go"
+        ],
+        "option_i18n": {
+          "guide": "Like the guides",
+          "all": "Piece by piece"
+        }
       }
     },
     "TeamSoul": {
@@ -228,6 +280,16 @@
       "en-US": {
         "name": "Prepare the Next Cap",
         "help": "Once the targets are met, keep collecting the experience for the levels of the next 星识 cap (e.g. Lv61-70), after everything else"
+      }
+    },
+    "LaterSquad": {
+      "zh-CN": {
+        "name": "规划更好的队伍",
+        "help": "编队配置按当前等级配队；练起来后会更强的队伍，它只在日志里列出要练的角色。打开后，养成规划把这些角色排在已规划的角色之后一起备材料。养成任务只升级当前编队的成员，这些角色进队后才会用上材料"
+      },
+      "en-US": {
+        "name": "Plan the better squad",
+        "help": "Team Setup builds squads for the present levels and only names, in the log, the characters a better squad would need raised. With this on, the plan gathers materials for them after everyone else. Growth levels only the members of the current squad, so the materials are used once they join it"
       }
     }
   },
@@ -907,21 +969,21 @@
     "_info": {
       "zh-CN": {
         "name": "奇波养成执行",
-        "help": "按「奇波捕捉养成规划」的方案，在游戏里给当前出战小队的奇波进化、源脉注能、喂因子果、因子突变。会花尤尼和养成道具，默认关闭。等级由「养成」的出战奇波负责，潜能训练会放生陪练奇波，永不执行。"
+        "help": "按「奇波捕捉养成规划」的方案，在游戏里给当前出战小队的奇波喂因子果、源脉注能、因子突变，可选进化。会花尤尼和养成道具，默认关闭。等级由「养成」的出战奇波负责，潜能训练会放生陪练奇波，永不执行。"
       },
       "en-US": {
         "name": "Kibo growth",
-        "help": "Grows the battle kibo of the active squad as the Kibo Planner plans: evolution, 源脉 (star soul), factor fruits and factor mutation. Spends 尤尼 and growth items, so it is off by default. Levels are left to Grow; potential training releases its partner kibo and is never done."
+        "help": "Grows the battle kibo of the active squad as the Kibo Planner plans: factor fruits, 源脉 (star soul), factor mutation, evolution if turned on. Spends 尤尼 and growth items, so it is off by default. Levels are left to Grow; potential training releases its partner kibo and is never done."
       }
     },
     "Evolve": {
       "zh-CN": {
         "name": "进化",
-        "help": "进化到方案里的最终形态，等级够了才进化，进化不可逆。"
+        "help": "进化到方案里的最终形态，等级够了才进化，排在因子果和源脉之后。进化不可逆，潜能训练又要同形态的陪练奇波，建议先练完潜能再开；关闭时只在日志里提示可进化"
       },
       "en-US": {
         "name": "Evolve",
-        "help": "Evolve towards the final form in the plan once the level allows. Evolution cannot be undone."
+        "help": "Evolve towards the final form in the plan once the level allows, after factor fruits and 源脉. It cannot be undone and potential training needs partners of the same form: best turned on once the potential is trained. Off: the log only says who could evolve"
       }
     },
     "Vein": {
@@ -1026,12 +1088,12 @@
     },
     "DefaultTrainAttempts": {
       "zh-CN": {
-        "name": "默认特训次数预算",
-        "help": "自动模式下每只战斗奇波计入的潜能训练补给（1760000）预算次数，仅统计补给不消耗奇波"
+        "name": "购买潜能训练补给（训练次数）",
+        "help": "APC 不做潜能训练（会消耗陪练奇波），默认 0 不买补给。自己手动训练时填每只战斗奇波打算训练的次数，商店按缺口购买潜能训练补给"
       },
       "en-US": {
-        "name": "Train Supply Budget Attempts",
-        "help": "Training supply (1760000) budget per auto combat build; supply budget only, never consumes kibos"
+        "name": "Buy training supplies (trainings)",
+        "help": "APC never trains potential (a training consumes the partner kibo): 0, the default, buys no 潜能训练补给. If you train by hand, set the trainings planned per combat kibo and the shops buy the supplies still missing"
       }
     },
     "DefaultPotentialLevel": {

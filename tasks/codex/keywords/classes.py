@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from typing import ClassVar, Optional, Tuple
+from typing import Optional, Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -11,7 +11,6 @@ REGEX_LABEL = re.compile(r'N[O0]\W*(\d{1,3})\s*([A-Z]?)', re.IGNORECASE)
 @dataclass(repr=False, eq=False)
 class CodexEntry(Keyword):
     """A card of 星临图志, the kibo codex: one kibo species (pet iconographyNum, iconographyNumSuffix)"""
-    instances: ClassVar = {}
 
     # NO. of the card, e.g. 12 and 'A' for NO.12A
     number: int
@@ -62,7 +61,6 @@ class CodexEntry(Keyword):
 @dataclass(repr=False, eq=False)
 class EggHatch(Keyword):
     """What a kibo egg (pet_egg) hatches, as its texts tell; the id is the KiboEgg id"""
-    instances: ClassVar = {}
 
     # KiboEgg id
     egg: int

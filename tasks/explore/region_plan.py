@@ -22,7 +22,7 @@ from __future__ import annotations
 import time
 from contextlib import nullcontext
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from alasio.base.timer import getnow
 from alasio.logger import logger
@@ -37,6 +37,8 @@ from tasks.map.route.extra import (
     story_object_ids,
 )
 from tasks.map.route.target import select_targets
+from tasks.story.keywords import Quest
+from tasks.story.progress import story_condition
 
 PUZZLE_KINDS = ('kibo_puzzle', 'spirit_puzzle', 'creature_puzzle')
 
@@ -669,31 +671,6 @@ def group_targets_by_decisions(
     return [(d, buckets[d.region_id]) for d in selected if buckets.get(d.region_id)]
 
 
-def sort_legs_by_region_plan(
-    legs: Iterable,
-    decisions: Sequence[RegionDecision],
-    leg_score_fn: Callable[[object], float],
-) -> list:
-    """
-    Order `RouteLeg`s so sub-regions execute in `decisions` priority order (`#1 -> #2 -> ...`),
-    breaking ties within the same sub-region by `leg_score_fn(leg)` descending.
-    """
-    rank_map = {
-        d.region_id: idx
-        for idx, d in enumerate(d for d in decisions if d.status == 'selected')
-    }
-    if not rank_map:
-        return sorted(legs, key=leg_score_fn, reverse=True)
-
-    def _leg_key(leg):
-        rids = [int(getattr(t, 'region', 0) or 0) for t in getattr(leg, 'targets', ()) or ()]
-        ranks = [rank_map[r] for r in rids if r in rank_map]
-        best_rank = min(ranks) if ranks else len(rank_map)
-        return (best_rank, -float(leg_score_fn(leg)))
-
-    return sorted(legs, key=_leg_key)
-
-
 def active_focus_text(plane: int, decisions: Sequence[RegionDecision]) -> str:
     """Build live Overview Dashboard subtitle for the currently executing plane & top sub-region."""
     plane_cn = MapPlane.find(plane).cn
@@ -927,8 +904,11 @@ def compute_all_region_summaries(
     record,
     panel_store: Optional[ExplorePanelStore] = None,
     active_scan: Optional[dict] = None,
+    story=None,
 ) -> List[SubregionSummary]:
     """
+    `story` is story_condition(config): which bosses wait for the main story, None if not asked.
+
     Compute player-readable exploration progress, per-category ratios, and official `探索度`
     discrepancy diagnostics across all 10 open-world sub-regions (`新芽山谷` × 5, `弗利斯城邦` × 4, `夏露露村`).
     """
@@ -1028,8 +1008,14 @@ def compute_all_region_summaries(
                 cats['facility'] = (done_g, tot_g)
 
         # 5. Bosses
+        boss_waiting = {}
         if pid in (100000, 101000):
             bs = _in_reg(boss_targets(pid))
+            for t in bs:
+                if t.appear and story is not None and (record is None or record.available(t)) \
+                        and story(t.appear) is False:
+                    quest = Quest.instances[int(t.appear.split('#')[1])].cn
+                    boss_waiting[quest] = boss_waiting.get(quest, 0) + 1
             bs_open = sum(1 for t in bs if record is None or record.available(t))
             open_remaining += bs_open
             off_bs = _off_pair('bosses')
@@ -1057,14 +1043,17 @@ def compute_all_region_summaries(
             cats['readable'] = (record.summary(books)['known'] if record is not None else 0, len(books))
 
         # 7. Exploration Challenges & Minigames
+        mg_waiting = 0
         if pid in (100000, 101000):
             mgs = _in_reg(exploration_challenge_targets(pid))
             mg_open = sum(1 for t in mgs if record is None or record.available(t))
+            mg_waiting = sum(1 for t in mgs if record is not None and record.waits_for_solver(t))
             open_remaining += mg_open
             off_mg = _off_pair('challenge')
             if off_mg is not None:
                 cats['minigame'] = off_mg
-                if off_mg[0] < off_mg[1] and record is not None and mg_open < (off_mg[1] - off_mg[0]):
+                if off_mg[0] < off_mg[1] and record is not None \
+                        and mg_open + mg_waiting < (off_mg[1] - off_mg[0]):
                     mismatches.append('minigame')
             elif mgs:
                 cats['minigame'] = (record.summary(mgs)['known'] if record is not None else 0, len(mgs))
@@ -1114,6 +1103,9 @@ def compute_all_region_summaries(
             if pair[0] < pair[1]:
                 short_parts.append(token_str)
 
+        # Not missing: the game may have counted the spot, it is this program that cannot win it yet
+        waiting_text = f' · {mg_waiting}处挑战等待更好的解法' if mg_waiting else ''
+        waiting_text += ''.join(f' · {n}个强敌要等主线「{quest}」' for quest, n in boss_waiting.items())
         detail_text = ' '.join(full_parts) if full_parts else '无点位'
         compact_body = ' '.join((short_parts or full_parts)[:4])
 
@@ -1130,11 +1122,11 @@ def compute_all_region_summaries(
             eta_text = f'{prefix} · {compact_body}' if compact_body else prefix
         elif mismatches:
             mm_lbl = '/'.join(CATEGORY_CN.get(c, c) for c in mismatches)
-            eta_text = f'待校正({mm_lbl}) · {compact_body}'
+            eta_text = f'待校正({mm_lbl}) · {compact_body}{waiting_text}'
         elif official_pct == 100 or (official_pct is None and tracked_done >= tracked_total > 0):
             eta_text = f'已满 100% · {compact_body}'
         else:
-            eta_text = compact_body or detail_text
+            eta_text = f'{compact_body or detail_text}{waiting_text}'
 
         out.append(SubregionSummary(
             plane_id=pid,
@@ -1169,7 +1161,8 @@ def sync_explore_region_cards(
     if active_scan is None and panel_store is not None:
         active_scan = panel_store.get_active_scan()
 
-    summaries = compute_all_region_summaries(record, panel_store=panel_store, active_scan=active_scan)
+    story = story_condition(config) if hasattr(config, 'config_name') else None
+    summaries = compute_all_region_summaries(record, panel_store=panel_store, active_scan=active_scan, story=story)
     if config is None:
         return summaries
 

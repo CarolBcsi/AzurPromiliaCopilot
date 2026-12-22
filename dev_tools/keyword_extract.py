@@ -31,8 +31,9 @@ COMBAT_ICON_DIR = 'assets/combat/icons'
 HOME_ICON_DIR = 'assets/home/icons'
 # Keyword modules written by another generator than this one: tasks/home/keywords/saddle_recipe.py (HomeSaddleRecipe)
 # was made from the tables (products, mount_saddle, mount) by HomeProduce's saddle crafting (9cd82849); the
-# projection has no saddle dataset yet. Their package __init__ keeps importing them.
-KEPT_MODULES = {'home': ('saddle_recipe',)}
+# projection has no saddle dataset yet. tasks/grow/keywords/gear_advice.py comes from dev_tools/gear_extract.py. Their
+# package __init__ keeps importing them.
+KEPT_MODULES = {'home': ('saddle_recipe',), 'grow': ('gear_advice',)}
 TELEPORT_KINDS = {2: 'star_node', 44: 'simple_node', 201: 'tower', 16: 'gate'}
 # Columns of assets/map/<plane>/objects.json, `ref` depends on the category, see OBJECT_REFS
 OBJECT_COLUMNS = ('x', 'z', 'y', 'id', 'spawner', 'region', 'ref')
@@ -795,8 +796,11 @@ class Generator:
         order = self.module('home', 'order', ['HomeOrder'])
         for row in sorted(self.data.load('home_orders'), key=lambda r: _int(r['id'])):
             kwargs = self.kw(row, 'HomeOrder', _int(row['id']))
+            # 2004#45|2004#999: the 星识等级 it comes at
             kwargs.update(level=row['level'], faction=row['faction'], needs=self.use(_refs(row['needs'])),
-                          reward=self.use(_refs(row['reward'])))
+                          reward=self.use(_refs(row['reward'])),
+                          player_levels=tuple(_int(part.split('#')[1]) for part in (row['unlock'] or '').split('|')
+                                              if part.startswith('2004#')))
             order.add('HomeOrder', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(order)
         modules += self.gen_home_economy(items, technologies)
