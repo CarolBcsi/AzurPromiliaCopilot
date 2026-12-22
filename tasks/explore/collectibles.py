@@ -38,7 +38,7 @@ from module.base.words import has_any_word, has_word, row_word
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
 from tasks.combat.boss_catch import BossCatchMixin, boss_hp_ratio, is_boss_catchable
-from tasks.combat.field import FieldCombat, FieldWorldGuard
+from tasks.combat.field import FIELD_REFUSED, FieldCombat, FieldWorldGuard
 from tasks.combat.team import SIDE_PORTRAITS
 from tasks.kibo.catch import KiboCatchUI
 from tasks.map.keywords import (
@@ -2770,7 +2770,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 logger.warning(f'Wumi at {stop}: special/shiny kibo nearby, zero-attack SKIP')
                 return SKIP
             logger.info(f'Wumi at {stop}: clearing aggroed nearby mob suppressing 调查 prompt')
-            self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+            if self.field_fight(timeout=45, provoke=False, shiny_action='abort') == 'unproven':
+                return SKIP
             if hasattr(self, 'ensure_on_foot'):
                 self.ensure_on_foot()
             here_af = getattr(getattr(self, 'minimap', None), 'position', None)
@@ -2980,7 +2981,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     logger.warning(f'Wumi at {stop}: special/shiny kibo nearby at hollow mouth, zero-attack SKIP')
                     return SKIP
                 logger.info(f'Wumi at {stop}: clearing aggroed forest mob at hollow mouth')
-                self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                if self.field_fight(timeout=45, provoke=False, shiny_action='abort') == 'unproven':
+                    return SKIP
                 if hasattr(self, 'ensure_on_foot'):
                     self.ensure_on_foot()
             def _face_wumi_inside_hollow():
@@ -3682,6 +3684,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         mode = self._puzzle_grid_mode()
         if mode == 'squad_only' or getattr(self, '_puzzle_grid_empty', False):
             return False
+        if self._puzzle_cast_refused(desc):
+            return False
         had_trigger_before = self.is_in_main() and self._puzzle_trigger_still_present()
         already_open = False
         if mode == 'auto_setup' and not getattr(self, '_puzzle_grid_ready', False):
@@ -4001,6 +4005,18 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return True
         return False
 
+    def _puzzle_cast_refused(self, desc: str) -> bool:
+        """
+        A kibo skill for a puzzle hits what stands around it as well.
+
+        Returns:
+            bool: True to cast nothing, enemies that may be special kibo are near and are left alone (field_strict)
+        """
+        if not self.field_must_leave() or not self._is_puzzle_in_battle():
+            return False
+        self.field_unproven_log(f'解谜 {desc} 旁边的敌人', f'Enemies next to puzzle {desc}')
+        return True
+
     def _open_puzzle_reward_chest(self, stop, desc: str, wait_spawn: float = 1.2) -> bool:
         """
         Open any freshly spawned or unsealed puzzle reward chest around `stop` (`CHEST_INTERACTIONS`
@@ -4086,7 +4102,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         logger.warning(f'Puzzle {desc}: special/shiny kibo nearby during chest scan, zero-attack abort')
                         return False
                     logger.info(f'Puzzle {desc}: clearing aggroed mob suppressing Step-2 reward chest prompt')
-                    self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                    if self.field_fight(timeout=45, provoke=False, shiny_action='abort') in FIELD_REFUSED:
+                        return False
                     if hasattr(self, 'ensure_on_foot'):
                         self.ensure_on_foot()
                     self._nudge_goto(
@@ -4289,6 +4306,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 hint_txt = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
                 if is_puzzle_hint(hint_txt):
                     saw_hint = True
+            if (halo or saw_hint) and self._puzzle_cast_refused(desc):
+                return SKIP
             # When the required element is known and mapped on the 9-slot 奇波解谜网格,
             # open the grid and cast the exact element FIRST instead of blindly tapping
             # KIBO_PUZZLE_BUTTON (which summons a wrong-element active Kibo and locks the
@@ -4359,7 +4378,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         logger.warning(f'Puzzle {desc}: special/shiny kibo nearby, skipping with zero attacks')
                         return SKIP
                     logger.info(f'Puzzle {desc}: clearing aggroed nearby mob suppressing puzzle trigger')
-                    self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                    if self.field_fight(timeout=45, provoke=False, shiny_action='abort') in FIELD_REFUSED:
+                        return SKIP
                     if hasattr(self, 'ensure_on_foot'):
                         self.ensure_on_foot()
                     if hasattr(self, '_nudge_goto'):
@@ -4628,7 +4648,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     logger.warning(f'Puzzle {desc}: special/shiny kibo nearby before blind-cast, skipping safely')
                     return SKIP
                 logger.info(f'Puzzle {desc}: clearing aggroed nearby mob before aimed blind-cast')
-                self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                if self.field_fight(timeout=45, provoke=False, shiny_action='abort') in FIELD_REFUSED:
+                    return SKIP
                 if hasattr(self, 'ensure_on_foot'):
                     self.ensure_on_foot()
                 if hasattr(self, 'goto_no_chest_detour'):
@@ -4818,7 +4839,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         logger.warning(f'Facility at {stop}: special/shiny kibo nearby, skipping with zero attacks')
                         return SKIP
                     logger.info(f'Facility at {stop}: clearing aggroed nearby mob suppressing 建造 prompt')
-                    self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                    if self.field_fight(timeout=45, provoke=False, shiny_action='abort') == 'unproven':
+                        return SKIP
                     if sign_pos is not None and hasattr(self, 'goto'):
                         from tasks.map.control.waypoint import Waypoint
                         self._nudge_goto(
@@ -5045,6 +5067,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         boss_id = stop.target.ref if stop.target is not None else 0
         boss = WorldBoss.instances.get(int(boss_id)) if boss_id else None
         label = f'{boss.cn} ({boss.id})' if boss is not None else str(stop)
+        if self.field_must_leave(boss=boss):
+            self.field_unproven_log(f'头目 {label}', f'Boss {label}')
+            return SKIP
         want_catch, card_reserve = self._should_catch_explore_boss(boss)
         if want_catch and getattr(self, '_boss_card_unreadable', False):
             return SKIP

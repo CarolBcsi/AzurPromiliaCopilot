@@ -46,6 +46,7 @@ from tasks.base.popup import (
     read_minigame_reward_header,
 )
 from tasks.chest.chest import CHEST_INTERACTIONS
+from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.collectibles import (
     OCR_SCENIC_VIEW,
     SCENIC_INTERACTIONS,
@@ -1543,7 +1544,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return SKIP
         if self._t17_wait_for_spawned_guardians(wait_s=2.8):
             fight_res = self.field_fight(provoke=False, timeout=100, shiny_action='abort')
-            if fight_res in ('shiny', 'avoid'):
+            if fight_res in FIELD_REFUSED:
                 return SKIP
             if fight_res in ('retreat', 'timeout'):
                 return FAILED
@@ -1585,7 +1586,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if spec.objects_by_spawner(99010, 99016):
             if self.field_special_kibo() is not None:
                 return SKIP
-            self.field_fight(provoke=True, timeout=80, shiny_action='abort')
+            if self.field_fight(provoke=True, timeout=80, shiny_action='abort') in FIELD_REFUSED:
+                return SKIP
             if not self._mg_move_to(spec.plane, entry, threshold=2.2, allow_fly=False, timeout=15.0):
                 return FAILED
         self._aim_at_puzzle_target(SimpleNamespace(position=entry[:2]))

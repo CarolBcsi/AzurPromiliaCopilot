@@ -153,7 +153,7 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
         plans = []
         for plane in WORLD_FIGHT_PLANES:
             teleports = self.world_teleports(plane)
-            elites = [b.name for b in elite_options() if b.plane_id == plane]
+            elites = [b.name for b in elite_options() if b.plane_id == plane and not self.field_must_leave(boss=b)]
             targets = record.filter(select_targets(plane, bosses=elites))
             if not targets or not teleports:
                 continue
@@ -175,6 +175,8 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
         """
         A fight on the way, close to the elite the route goes to: the elite may have come to meet the character
         """
+        if self.field_must_leave():
+            return super().handle_walk_combat()
         stop = self.world_fight_walking
         here = self.minimap.position
         near_elite = (stop is not None and stop.target is not None and here is not None
@@ -332,6 +334,11 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
         need = max(quests, extra)
         if need <= 0:
             logger.info('No elite to beat today')
+            self.config.task_delay(server_update=True)
+            return
+
+        if not any(not self.field_must_leave(boss=elite) for elite in elite_options()):
+            self.field_unproven_log('野外头目今天全部跳过', 'Field bosses, all skipped today')
             self.config.task_delay(server_update=True)
             return
 
