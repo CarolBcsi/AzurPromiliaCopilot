@@ -29,6 +29,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Error Handling**
 - Unknown dialogs are only left by close, cancel or back. APC never confirms them and never presses a button with a price.
+- Forced guides on the first visit of a feature: steps that only open, close, switch or select are answered. Steps that spend, sell, buy, deliver an order, pull or start a fight are left to you, the task is paused and the message quotes the guide; or set it to take the game's own skip after 3 minutes (off by default).
 - A stuck task first goes back to the main screen. If that fails, the game is restarted and the task tried again.
 - A task that keeps failing is paused alone (30 minutes, 2 hours, then until 04:00) while the others go on. Shops, Special Exchange, World Shops and Character Affinity spend currency, so they are not retried and rest until 04:00 at once.
 - Running the task by hand or updating APC ends the pause.
@@ -186,6 +187,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Part of the exploration: played from easy to hard for three stars once the other collectibles are done. To leave them out, set "Exploration Challenge & Minigame Mode" to Disabled.
 - Still being improved, some games and spots cannot be won yet. A spot lost 3 times in a row waits for a better solution in an APC update. Those with fights are also tried again when your 星识等级 goes up.
 - For challenges with fights, the three highest-level characters step in and your squad is put back afterwards.
+- 守护稻草人 (scarecrow) is left out for now: the current way to play it has never won.
 
 **Mount Auto-Feed**
 - Puts dishes into the snack bag of a hungry mount. When the dishes run out, raw ingredients are not used by default.
@@ -212,13 +214,15 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 - When an off-color, flash or star-color kibo is within 35 m, the game shows a coloured kibo icon with its distance. Every open-world task watches for it while walking and fighting, and stops attacking when it shows.
 - For each of the three you choose "Catch it" (default), "Only notify" or "Stop and wait for me". "Catch it" walks there, throws star-link cards only, never attacks, then goes on with the task.
+- Close by and in a fight the icon gives way to the word SPECIAL above the kibo. APC knows both, and throws only while it sees one of them above the crosshair, so that no good card goes to an ordinary kibo next to it. It keeps trying while the kibo is there, for up to 7 minutes or down to the cards you keep.
 - You can set which cards to use and how many of each to keep. The 幻彩 card is never used. One that flies too high to reach is only reported to you, with distance and direction.
 - During a boss fight the game hides the icon, and it shows again afterwards. When farming a boss, APC waits a few seconds after each one, looks again, and deals with a special kibo first.
 - For rare kibo (珍迹) the default is "Only notify". "Weaken, then catch" looks at the success rate first and throws at once if it is high enough; only if not, it hits the kibo lightly. It can die this way, and then it is gone.
 - A flash kibo most likely shows its plain name, so the name does not give it away. "Enemies that cannot be told apart" decides what to do, for every fight in the open world.
 - "Fight as usual" (default): attacks when nothing looks special. The chance of hitting such a flash kibo is below 0.1%.
 - "Strict": attacks only enemies the game data says can never be special, or camps where APC got on the mount and looked first without the icon showing (no guarantee). The price: Field Elites are skipped all day, the particle sweep takes about 20 s more per camp, and many story fights, chests, puzzles and minigames are skipped.
-- Two exceptions: while APC leaves, the game's own auto battle may hit what stands next to you, and the minigames 守护稻草人 and 阻止捣乱的地息灵 still attack.
+- Minigames that need strikes are begun only after such a look at the place, and left if the icon shows.
+- One exception: while APC leaves, the game's own auto battle may hit what stands next to you.
 
 **Kibo Catching**
 - By default it fills codex gaps: species you lack come first, 20 a week, spread over the days.
