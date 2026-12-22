@@ -225,6 +225,13 @@ EXPLAIN = _table({
         ('看日志最后几行，处理后重新启动 APC', 'Read the last lines of the log, then start APC again'),
     ),
     # Things to do that stop nothing
+    'mine_unstaffed': (
+        ('家园有采集建筑没有奇波干活', 'A gathering building at home has no kibo'),
+        ('劳作位可能满了，或者没有会这个工种的奇波；空着的时候什么都不产',
+         'The labour pool may be full, or nobody in it knows the work; an empty building brings nothing'),
+        ('打开「家园 → 劳作管理」，换一只会这个工种的奇波进来；也可以开启「平衡各工种」让 APC 换',
+         'Open 家园 > 劳作管理 and put in a kibo that knows the work, or switch on "Balance the work types"'),
+    ),
     'kibo_box_full': (
         ('奇波小屋满了', 'The kibo box is full'),
         ('没有空位，星结和孵化都停了', 'There is no room, catching and hatching have stopped'),

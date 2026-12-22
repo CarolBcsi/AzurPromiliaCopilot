@@ -42,7 +42,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Notifications** (nothing is sent until you choose a Channel)
 - Bark, ServerChan, PushPlus, WeCom, DingTalk, Lark, Telegram, Discord and ntfy. Start sends a test message.
-- Five kinds of messages, each with its own switch: APC Stopped, Task Paused / Maintenance, Needs You, Special Kibo and Daily Report.
+- Five kinds of messages, each with its own switch: APC Stopped, Task Paused / Maintenance, Needs You (the kibo box is full, a mine at home has no kibo; at most once a day), Special Kibo and Daily Report.
 - The key stays on your computer.
 
 **Daily Report**

@@ -11,7 +11,9 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from module import notify
+from module.base.server_day import server_day
 from module.config._index.task_entry import TaskEntryGenerated
+from module.config.config_file import ConfigFile
 from module.config.texts import task_name
 from module.exception import (
     BrowserInUseError, EmulatorNotRunningError, FieldCombatBlockedError, GameBugError, GameNotRunningError,
@@ -358,8 +360,20 @@ class Scheduler(TaskEntryGenerated):
             box = row['level'].get('box')
             if box and len(box) == 2 and box[0] >= box[1]:
                 self.history.tell('kibo_box_full', lambda: self._send_explained('need_you', explain('kibo_box_full')))
+            if task == 'Home' and (names := self._unstaffed()):
+                self.history.tell('mine_unstaffed', lambda: self._send_explained(
+                    'need_you', explain('mine_unstaffed'), extra=('、'.join(names),)))
         except Exception as e:
             logger.exception(e)
+
+    def _unstaffed(self):
+        """
+        Returns:
+            list[str]: Mines and the like where no kibo worked at the check of today, see HomeLabour.labour_watch()
+        """
+        file = ConfigFile(self.config, 'labour')
+        data = file.load() if file.exists() else {}
+        return data.get('unstaffed') or [] if data.get('watched') == server_day() else []
 
     def _send_explained(self, event, reason, title='', extra=()):
         """
