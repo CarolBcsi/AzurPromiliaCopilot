@@ -7,7 +7,7 @@ All amounts are kept under the key of the first star ('common_item:400101' for e
 from dataclasses import dataclass, field
 from functools import cache
 
-from tasks.home.advanced_planner import all_exchange_events, all_exchange_items
+from tasks.home.advanced_planner import load_advanced_data
 from tasks.home.keywords import (
     HomeBuilding, HomeCooking, HomeFood, HomeLaborEfficiency, HomeOrder, HomeProduct, HomeSeed, HomeSellPrice,
     HomeShopGoods, HomeTechnology)
@@ -284,16 +284,17 @@ def marked_up_chance(player_level):
     Returns:
         dict[str, float]: key -> part of the 行情 that marks it up
     """
+    data = load_advanced_data()
     events = []
-    for event in all_exchange_events():
-        low, _, high = str(event.unlock).partition('|')
+    for event in data['exchange_events']:
+        low, _, high = str(event['unlock']).partition('|')
         if low.isdecimal() and int(low) > player_level or high.isdecimal() and int(high) < player_level:
             continue
-        events.append(set(event.surge_tags))
+        events.append(set(event['surge_tags']))
     if not events:
         return {}
-    return {f'common_item:{item.item_id}': sum(bool(set(item.tags) & tags) for tags in events) / len(events)
-            for item in all_exchange_items() if item.item_type == 3}
+    return {f'common_item:{item["item_id"]}': sum(bool(set(item['tags']) & tags) for tags in events) / len(events)
+            for item in data['exchange_items'] if item['item_type'] == 3}
 
 
 def order_demand(player_level, tier=1):
