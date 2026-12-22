@@ -1019,20 +1019,20 @@
         "name": "捕捉用星结卡",
         "help": "对头目/首领使用的星结卡档位；Boss 推荐会优先用紫色（闪耀/卓然），不够再用金色（鎏光/无瑕），绝不使用幻彩的星结卡",
         "option_i18n": {
-          "boss": "boss",
-          "purple": "purple",
-          "gold": "gold",
-          "cheapest": "cheapest"
+          "boss": "Boss 推荐（先紫后金）",
+          "purple": "紫色（闪耀、卓然）",
+          "gold": "金色（鎏光、无瑕）",
+          "cheapest": "最便宜的"
         }
       },
       "en-US": {
         "name": "Boss Star-link Card",
         "help": "Star-link card tier used on bosses/elites; Boss Recommended prefers purple then gold boss-pity cards, never uses Chromatic cards",
         "option_i18n": {
-          "boss": "boss",
-          "purple": "purple",
-          "gold": "gold",
-          "cheapest": "cheapest"
+          "boss": "Boss recommended (purple, then gold)",
+          "purple": "Purple (闪耀, 卓然)",
+          "gold": "Gold (鎏光, 无瑕)",
+          "cheapest": "Cheapest"
         }
       }
     },
@@ -1061,16 +1061,16 @@
         "name": "异色/特殊头目处理",
         "help": "发现异色、星彩、珍迹等特殊头目时的安全策略：默认「立即停手撤退」绝不攻击，也可仅在不攻击的前提下丢星结卡",
         "option_i18n": {
-          "abort": "abort",
-          "starlink_only": "starlink_only"
+          "abort": "立即停手撤退",
+          "starlink_only": "不攻击，只丢星结卡"
         }
       },
       "en-US": {
         "name": "Shiny / Special Boss Guard",
         "help": "Safety policy when a shiny/special boss spawns: default Abort Combat releases all attacks and retreats safely; Star-link Only throws without attacking",
         "option_i18n": {
-          "abort": "abort",
-          "starlink_only": "starlink_only"
+          "abort": "Stop and retreat",
+          "starlink_only": "Never attack, only throw star-link cards"
         }
       }
     }
