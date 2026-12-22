@@ -7,11 +7,61 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.hub.asset import HARVEST_CHECK, HARVEST_CLOSE, UPGRADE_CHECK
 from assets.home.labour.asset import LABOUR_FILTER_CHECK
 from module.base.button import ClickButton
+from module.base.number import REGEX_AMOUNT, scale
 from module.base.words import has_any_word
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
 from tasks.home.keywords import HomeLevel
 from tasks.home.needs import needs_save
+
+# A balance below this part of the last one is a misread, see coin_plausible(). From a small balance, below this many
+# coins, a purchase may take that much
+COIN_DROP = 0.1
+COIN_DROP_FROM = 20000
+COIN_DOUBT_HOURS = 24
+
+
+class CoinOcr(Ocr):
+    """
+    闪亮的硬币 owned, as a lower bound. From 1,000,000 on the pages shorten it and drop the rest (live 12-22: 1123462 as
+    1m; the shop bar showed 49.6万 before), Digit read that as 1 and nothing was bought any more.
+    """
+
+    def format_result(self, result):
+        """
+        Returns:
+            int: Coins there are at least, 0 if not read
+        """
+        found = REGEX_AMOUNT.fullmatch(re.sub(r'[\s,，]', '', result))
+        if found is None:
+            return 0
+        text, unit = found.groups()
+        if not unit:
+            return int(text) if text.isdecimal() else 0
+        # one step of the shown digits less, in case it was rounded up; a unit is only shown from a whole one on
+        step = scale(unit) // 10 ** len(text.partition('.')[2])
+        coins = round(float(text) * scale(unit))
+        return max(coins - step, scale(unit)) if coins >= scale(unit) else max(coins - step, 0)
+
+
+def coin_plausible(last, since, coins, now):
+    """
+    Args:
+        last (int): Coins noted before
+        since (datetime | None): When
+        coins (int): Read now
+        now (datetime):
+
+    Returns:
+        bool: If the read may be noted. A fall to less than a tenth is no purchase of these tasks (806482 -> 1 on
+            12-22); once the old value is a day old the new one is taken, the player spends coins too
+    """
+    if coins <= 0:
+        return False
+    if last < COIN_DROP_FROM or coins >= last * COIN_DROP or since is None:
+        return True
+    return (now - since).total_seconds() > COIN_DOUBT_HOURS * 3600
+
 
 # Text of the dialog 上限已满, two lines:
 # 部分元素微粒存储上限已满，是否仍要领取？ / 只能领取未达到存储上限的元素微粒

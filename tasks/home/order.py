@@ -1,7 +1,7 @@
 import re
 from collections import Counter
 
-from alasio.base.timer import Timer
+from alasio.base.timer import Timer, getnow
 from alasio.logger import logger
 
 from assets.base.popup.asset import TRADE_ERROR_CHECK
@@ -10,12 +10,12 @@ from module.base.button import ClickButton
 from module.base.lang import game_lang
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_order
-from tasks.home.base import HomeUI, home_coin_guide, known_player_level
+from tasks.home.base import CoinOcr, HomeUI, coin_plausible, home_coin_guide, known_player_level
 from tasks.home.keywords import HomeOrder as OrderKeyword
 from tasks.home.ocr import NeedCounter
 
 # Home coins at the top right of the order board
-OCR_ORDER_COIN = Digit((1075, 24, 1173, 53), name='OCR_ORDER_COIN')
+OCR_ORDER_COIN = CoinOcr((1075, 24, 1173, 53), name='OCR_ORDER_COIN')
 # "订单上限: 8/15", the number of orders on the board
 OCR_ORDER_COUNT = DigitCounter((757, 62, 900, 86), name='OCR_ORDER_COUNT')
 # "总刷新次数: 6" at the bottom right, the free refreshes of the cards left
@@ -341,9 +341,17 @@ class HomeOrder(HomeUI):
         return demands
 
     def get_order_coin(self, record=True):
+        """
+        Returns:
+            int: Coins there are at least: from a million on the page shows 1m, so two reads tell no income
+        """
         coin = OCR_ORDER_COIN.ocr_single_line(self.device.image)
-        if record and coin > 0:
-            self.config.HomeCoin.set(coin)
+        if record:
+            last = self.config.HomeCoin
+            if coin_plausible(last.Value, last.Time, coin, getnow()):
+                last.set(coin)
+            else:
+                logger.warning(f'Home coin {last.Value} -> {coin} is no read to trust, not noted')
         return coin
 
     def is_order_submit_at(self, button):
