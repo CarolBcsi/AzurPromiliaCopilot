@@ -275,3 +275,15 @@ def test_look_at_the_profile_changes_nothing(profile, apc):
     assert not browser.is_profile_in_use(profile)
     assert browser._is_pid_alive(pid)
     assert locked(profile)
+
+
+def test_browser_that_is_just_being_started(profile, monkeypatch):
+    """The command line of a process is empty for some milliseconds after its start (18 of 5678 starts)"""
+    lines = [[], [], ['chrome', f'--user-data-dir={profile}']]
+    monkeypatch.setattr(browser, '_is_pid_alive', lambda pid: True)
+    monkeypatch.setattr(browser.psutil, 'Process', lambda pid: SimpleNamespace(
+        cmdline=lambda: lines.pop(0) if len(lines) > 1 else lines[0]))
+    assert browser._is_browser_of_profile(4242, profile)
+    # a process of the kernel never has one
+    lines[:] = [[]]
+    assert not browser._is_browser_of_profile(4242, profile)

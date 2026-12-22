@@ -528,6 +528,11 @@ def _is_browser_of_profile(pid: int, profile_dir: str) -> bool:
         return False
     try:
         cmdline = psutil.Process(pid).cmdline()
+        # A process that is just being started has none for some milliseconds
+        deadline = time.monotonic() + 0.3
+        while not cmdline and time.monotonic() < deadline:
+            time.sleep(0.01)
+            cmdline = psutil.Process(pid).cmdline()
     except psutil.Error:
         # Windows hides the command line of elevated processes; its message window still names the profile
         return _find_profile_owner_pid_windows(profile_dir) == pid
