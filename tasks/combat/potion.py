@@ -51,7 +51,7 @@ def parse_expire(text):
     hours = 0.
     found = False
     for pattern, scale in ((r'(\d+)[天日]', 24), (r'(\d+)(?:小?时|時間)', 1), (r'(\d+)分', 1 / 60)):
-        res = re.search(pattern, text)
+        res = re.search(pattern, text)  # cn-only: the patterns hold 日 / 時間 too
         if res:
             hours += int(res.group(1)) * scale
             found = True

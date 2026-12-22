@@ -11,6 +11,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.story.quest.asset import QUEST_TAB_MAIN, QUEST_TAB_SIDE
+from module.base.words import has_any_word
 from module.ocr.ocr import Ocr
 from module.ui.switch import Switch
 from tasks.base.page import page_quest
@@ -77,7 +78,7 @@ class QuestJournal(UI):
             state = self.journal_main_read()
             if state is None:
                 text = OCR_JOURNAL_EMPTY.ocr_single_line(self.device.image)
-                if any(word in text for word in JOURNAL_EMPTY):
+                if has_any_word(text, *JOURNAL_EMPTY):
                     empty += 1
                     if empty >= 2:
                         logger.info('No main quest now')

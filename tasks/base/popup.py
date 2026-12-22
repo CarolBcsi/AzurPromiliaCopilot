@@ -29,7 +29,7 @@ from assets.story.asset import (
 from module.base.base import ModuleBase
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
-from module.base.words import has_word
+from module.base.words import has_word, new_kanji
 from module.ocr.ocr import Ocr
 
 # Sign-in page 来自星海的礼赠: x centres of the day tiles 01..07
@@ -80,9 +80,10 @@ def is_minigame_reward_header(text: str) -> bool:
     clean = str(text or '').replace(' ', '')
     if not clean or any(bad in clean for bad in _MINIGAME_FORBIDDEN_TOKENS):
         return False
-    if any(tok in clean for tok in _MINIGAME_HEADER_TOKENS):
+    if any(tok in clean for tok in _MINIGAME_HEADER_TOKENS):  # cn-only: holds 報酬条件
         return True
-    return ('s内' in clean.lower() or '秒内' in clean) and any(ch.isdigit() for ch in clean)
+    # 奖动条30s内收: the CN header read together with the line below it, the JP one has an area of its own
+    return ('s内' in clean.lower() or '秒内' in clean) and any(ch.isdigit() for ch in clean)  # cn-only: see above
 
 
 def is_minigame_start_label(text: str) -> bool:
@@ -90,7 +91,9 @@ def is_minigame_start_label(text: str) -> bool:
     clean = str(text or '').replace(' ', '')
     if not clean or len(clean) > 10 or any(bad in clean for bad in _MINIGAME_FORBIDDEN_TOKENS):
         return False
-    return any(tok in clean for tok in ('开始', '开启', '挑战', '開始', '挑戦'))
+    return any(tok in clean for tok in ('开始', '开启', '挑战', '開始', '挑戦'))  # cn-only: 開始 / 挑戦 are the JP ones
+
+
 # 冒险地图 (bigmap exploration detail overlay) & 山谷/城邦秘藏 reward modal:
 # Top-left 冒险地图 badge (ADVENTURE_MAP_CHECK) toggles back to page_bigmap; 山谷/城邦秘藏 has a white X at top-right
 OCR_EXPLORE_SECRET = Ocr((790, 38, 950, 84), name='OCR_EXPLORE_SECRET')
@@ -501,7 +504,8 @@ class PopupHandler(ModuleBase):
         self.adventure_map_timer.reset()
         if self.appear(EXPLORE_PANEL_CHECK) or (self.appear(ADVENTURE_MAP_CHECK) and not self.appear(MENU_CLOSE)):
             secret = OCR_EXPLORE_SECRET.ocr_single_line(self.device.image).replace(' ', '')
-            if '秘藏' in secret:
+            # explore_map_group: 山谷秘藏 / 城邦秘藏, JP 谷の秘宝 / 都市の秘蔵品
+            if any(word in new_kanji(secret) for word in ('秘蔵', 'の秘宝')):
                 if self.click_interval(EXPLORE_SECRET_CLOSE, interval=interval):
                     logger.info(f'Explore secret modal ({secret}) open, click close X')
                     return True
