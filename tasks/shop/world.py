@@ -244,11 +244,7 @@ class WorldShopUI(ShopClerk, WorldInteract, World):
         Returns:
             int: 尤尼 owned, -1 if the balance is not the one of 尤尼
         """
-        balance = self.shop_balance(
-            lambda: OCR_WORLD_UNI.ocr_single_line(self.device.image) if self.appear(WORLD_SHOP_UNI) else -1)
-        if balance < 0:
-            logger.warning('World shop: the balance of 尤尼 is not read')
-        return balance
+        return OCR_WORLD_UNI.ocr_single_line(self.device.image) if self.appear(WORLD_SHOP_UNI) else -1
 
 
 class WorldShop(WorldShopUI):
@@ -341,8 +337,9 @@ class WorldShop(WorldShopUI):
             if not self.world_shop_tab(npc, shop):
                 done = False
                 continue
-            balance = self.world_shop_balance()
+            balance = self.shop_balance(self.world_shop_balance)
             if balance < 0:
+                logger.warning('World shop: the balance of 尤尼 is not read')
                 done = False
                 break
             reserve = settings['reserve'] + held_back(plan, visited)
@@ -350,7 +347,7 @@ class WorldShop(WorldShopUI):
             got = self.shop_trade(SPECIAL_GRID, SPECIAL_PANEL, shop.goods, balance, steady=False,
                                   record=self.shop_codex, labour=self.shop_labour, **kwargs)
             bought += got
-            after = self.world_shop_balance()
+            after = self.shop_balance(self.world_shop_balance)
             logger.attr('Balance', f'{balance} -> {after}, spent {spent(got)}')
             cards = self.shop_scan(SPECIAL_GRID, shop.goods)
             self.world_shop_save(shop, cards, after, time.time())

@@ -103,11 +103,7 @@ class SpecialExchangeUI(ShopClerk, WorldInteract, World):
         Returns:
             int: 精致的贝壳 owned, -1 if the balance is not the one of 精致的贝壳
         """
-        shells = self.shop_balance(
-            lambda: OCR_SHELLS.ocr_single_line(self.device.image) if self.appear(SHOP_SHELL) else -1)
-        if shells < 0:
-            logger.warning('Special exchange: the balance of 精致的贝壳 is not read')
-        return shells
+        return OCR_SHELLS.ocr_single_line(self.device.image) if self.appear(SHOP_SHELL) else -1
 
     def special_trade(self):
         """
@@ -124,13 +120,15 @@ class SpecialExchangeUI(ShopClerk, WorldInteract, World):
         if not self.special_open():
             return -1
         conf = self.config.SpecialExchange
-        shells = self.special_shells()
+        shells = self.shop_balance(self.special_shells)
+        if shells < 0:
+            logger.warning('Special exchange: the balance of 精致的贝壳 is not read')
         bought = []
         if shells >= 0:
             bought = self.shop_trade(SPECIAL_GRID, SPECIAL_PANEL, Shop_130100.goods, shells, filter_text=conf.Filter,
                                      steady=False, reserve=conf.ShellReserve, record=self.shop_codex,
                                      labour=self.shop_labour)
-            after = self.special_shells()
+            after = self.shop_balance(self.special_shells)
             logger.attr('Balance', f'{shells} -> {after}, spent {spent(bought)}')
             eggs = sum(n for goods, n in bought if goods_class(goods) == 'eggs')
             with self.config.batch_set():
