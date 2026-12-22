@@ -26,6 +26,7 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.catch import CROSSHAIR, KiboCatchUI, wild_fly_sweep
+from tasks.kibo.collect import KiboCollectMixin
 from tasks.kibo.farm import KiboFarmMixin, PLATELESS_SPECIES, farm_rotation, load_planner_catch_queue
 from tasks.kibo.plate import has_label, kibo_plates, kibo_plates_fast
 from tasks.kibo.hunt import missing_species
@@ -93,7 +94,9 @@ class KiboHuntOver(Exception):
     pass
 
 
-class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, World, MapLevel, KiboCatchUI):
+class KiboCatch(
+    BossCatchMixin, KiboCollectMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, World, MapLevel, KiboCatchUI
+):
     # Stand in the middle of a spot, star-link reaches 26 m around; blocked on the way this close is close enough
     STOP_THRESHOLD = 5.
     STOP_BLOCKED = 12.
@@ -327,9 +330,12 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         logger.info(f'[KiboWay] try: {result}')
         return True
 
-    def kibo_look(self):
+    def kibo_look(self, wanted=None):
         """
         Turn the camera round in steps until the name plate of a kibo shows on the world HUD.
+
+        Args:
+            wanted (callable): plate -> bool, plates it refuses are passed over; None to take any
 
         Returns:
             float | None: World bearing of the kibo nearest to the middle of the screen, None if none in sight
@@ -347,6 +353,8 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             self.device.screenshot()
             # Without the 「Lv.N」 box a match is a leaf edge or a glow (live 12-20: 0.74 on a dark leaf at a camp)
             plates = [p for p in kibo_plates(self.device.image) if has_label(self.device.image, p)]
+            if wanted is not None:
+                plates = [p for p in plates if wanted(p)]
             if not plates:
                 continue
             camera = self.minimap.update(self.device.image).camera

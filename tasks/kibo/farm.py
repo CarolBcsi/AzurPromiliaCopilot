@@ -1149,7 +1149,7 @@ class KiboFarmMixin:
         elif status in ('seen', 'left'):
             self.config.KiboShinySeen.add()
 
-    def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5):
+    def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5, goal=None):
         """
         Catch one kibo at a camp or a wild spot. Every kibo here is caught by star-link, nothing is attacked:
         a special one among them is caught like the others, with the throws kept up until it is caught or no card
@@ -1160,8 +1160,13 @@ class KiboFarmMixin:
         an HP bar instead: locked on and swept for. Neither: the spot is empty, left at once (a look around takes
         ~8 s, the old blind sweep of an empty camp 40-130 s).
 
+        Args:
+            goal (int): Star-link catches wanted of a species: kibo whose plate names one that has them are passed
+                over, and no card goes on one whose lock panel shows them; a special kibo is caught all the same.
+                None to catch any
+
         Returns:
-            str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused'
+            str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused', 'full' (see goal)
 
         Pages:
             in: page_main, at the spot
@@ -1182,7 +1187,11 @@ class KiboFarmMixin:
         self.farm_target_shiny = ''
         throws = max_throws
         throw_card = card
-        bearing = self.kibo_look()
+        look = {}
+        if goal is not None:
+            extra['goal'] = goal
+            look['wanted'] = lambda p: self.collect_plate_wanted(p, goal)
+        bearing = self.kibo_look(**look)
         if bearing is not None:
             plate = self.kibo_sighted_plate
             name = plate_name(self.device.image, plate) if plate is not None else ''
@@ -1191,10 +1200,13 @@ class KiboFarmMixin:
             if is_shiny_name(name):
                 self.farm_target_shiny = name
                 throws = SHINY_THROWS
+                extra.pop('goal', None)
                 logger.warning(f'Special kibo on the plate: {name}, star-link only until caught')
                 self.farm_shiny_found('seen', name)
             plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
-            flying = spot.species is not None and spot.species.id in FLYING_SPECIES
+            seen = KiboSpecies.find_ocr(name) if name and goal is not None else None
+            species = seen or spot.species
+            flying = species is not None and species.id in FLYING_SPECIES
             if flying:
                 # Standing at the spot already: face it, star-link aims at its plate from here. The card it has is
                 # thrown: stepping up to a stronger one lets go of the lock, a hovering kibo is gone by the next aim
@@ -1211,7 +1223,7 @@ class KiboFarmMixin:
                 self.kibo_sighted['runs'] = steps
             if flying and not [p for p in kibo_plates(self.device.screenshot()) if has_label(self.device.image, p)]:
                 # It flew on while the character turned: once more where it is now
-                bearing = self.kibo_look()
+                bearing = self.kibo_look(**look)
                 if bearing is None:
                     return 'none'
                 self.kibo_approach(bearing, far=False)
@@ -1223,6 +1235,11 @@ class KiboFarmMixin:
             if res == 'no_card' and throw_card != card:
                 logger.info(f'No {throw_card} card above the reserve, the {card} one')
                 res = self.catch(card=card, reserve=reserve, throws=throws, **extra)
+            if res == 'full' and seen is not None and self.aim_progress is not None:
+                # The next look passes it over
+                record = self.kibo_catch_record()
+                if record.set(seen, self.aim_progress):
+                    record.save()
         elif self._kibo_spot_has_aggro_bar() or (spot.species is not None and spot.species.id in PLATELESS_SPECIES):
             self.kibo_sighted = None
             if self._kibo_spot_has_aggro_bar():
