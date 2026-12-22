@@ -9,6 +9,7 @@ from tasks.planner.farm import daily_sources, farm_days, source_of
 from tasks.planner.model import (
     AVATAR, PLANNER_SLOTS, Plan, Targets, auto_order, character_bill, item_text, level_text, plan_needs, plan_save,
     stock_text)
+from tasks.planner.particle import particle_amounts
 from tasks.planner.report import dashboard_values, plan_lines, unfarmable
 from tasks.planner.scan import ROSTER_LIST, PlannerScan
 from tasks.planner.stock import PlannerStock, stock_needs_boxes, stock_scan_items
@@ -146,6 +147,8 @@ class Planner(PlannerStock, PlannerScan):
         states, targets = self.planner_characters()
         bills = [character_bill(state, target, player_level) for state, target in zip(states, targets)]
         stock = self.planner_stock(stock_scan_items(bills), boxes=stock_needs_boxes(bills))
+        for currency, amount in (particle_amounts(self.config) or {}).items():
+            stock['currency', currency] = amount
         needs = plan_needs(states, targets, player_level, self.config.Planner.Mode, stock)
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
                     characters=states, targets=targets, needs=needs, stock=stock)
