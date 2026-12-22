@@ -1278,7 +1278,8 @@ class KiboFarmMixin:
         vetoes: every plate in sight reads plain (name and glyph width), and no special kibo of the big map
         (census, farm_special_look) is within 40 m; both on two screenshots in a row before the first attack and on
         every screenshot of the bout. Basic attacks only (skills and ultimates reach the kibo around); a second kibo
-        coming into the fight stops them too. Anything not sure is left to star-link.
+        coming into the fight stops them too. Anything not sure is left to star-link, and so is every species whose
+        闪光 variant has no name of its own (shiny.FLASH_NAMED).
 
         Returns:
             str: 'killed', 'unsure' (nothing attacked, or attacks stopped), 'none' (no kibo in sight)
@@ -1290,6 +1291,12 @@ class KiboFarmMixin:
         from tasks.combat.enemy import enemy_bars
         from tasks.combat.field import FIGHT_LOCKON
 
+        from tasks.kibo.shiny import FLASH_NAMED
+
+        family = {s.id for s in species_family(spot.species)} if spot.species is not None else set()
+        if not family or not family <= FLASH_NAMED:
+            # A 闪光 one of any other species most likely shows the plain name
+            return 'unsure'
         names = self.farm_plain_names(spot)
         if not names:
             return 'unsure'

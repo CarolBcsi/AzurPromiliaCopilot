@@ -2,10 +2,14 @@
 Special kibo (异色 / 闪光 / 星彩 / 珍迹): how one is told on the screen, and the record of each one the kibo farm
 saw or caught and of each one hatched.
 
-The game names a special kibo by its own name: pet.nameSp「异色小浮蝶」for the 异色 / 闪光 / 异色闪光 variants
-(petSpecial 1-3), pet.petColorName「星彩小浮蝶」for 星彩; JP「異彩のハルウ」/「星彩のハルウ」. The name shows on the
-plate of a wild kibo, above the HP bar of a boss and on the notice of a catch, so a name that holds one of
-SHINY_WORDS (words_jp.json carries the JP words) is a special kibo.
+Variants of a species in the client data (numbers of pet.petDailyRefreshProb, texts of world_filter_mark 9901-9905):
+1 异色, 2 闪光, 3 闪光异色, 4 星彩, 5 闪光星彩. Names: pet.nameSp「异色小浮蝶」for 异色, pet.petColorName「星彩小浮蝶」
+for 星彩; JP「異彩のハルウ」/「星彩のハルウ」. A name that holds one of SHINY_WORDS (words_jp.json carries the JP words) is a
+special kibo.
+
+The other way round is NOT true: of the 196 species that can be 闪光 only the four of FLASH_NAMED have a name for it
+(it says 异色), the other 192 most likely show their plain name, and no name of a 珍迹 kibo is in the data. A plain name
+is no leave to attack; no frame of any special kibo has been seen yet (12-22).
 
 Odds from the client data (pet.petDailyRefreshProb / petOnceRefreshProb, pet_special_boss_prob, per million):
 小浮蝶 / 浮蝶 / 幻蝶 3238 on the 04:00 spawn and 647 on a respawn; the 森彩灵蝶 boss 2832 and 566.
@@ -31,6 +35,9 @@ SHINY_WORDS = ('异色', '闪光', '星彩', '珍迹')
 # The name line under the icon of a wild kibo plate, from the icon centre (measured on 小浮蝶 plates at 5-25 m:
 # 「Lv.27」left of the icon, the name centred below it, 8 px glyphs). Wide enough for「异色小浮蝶」
 PLATE_NAME_OFFSET = (-64, 5, 30, 20)
+# KiboSpecies ids whose 闪光 variant has a name of its own (pet.nameSp, second entry): 小浮蝶 浮蝶 幻蝶 森彩灵蝶. Only
+# for these a plain name means a plain kibo
+FLASH_NAMED = frozenset({500043, 500044, 500045, 500185})
 # Rows kept in the record
 SHINY_RECORD_LIMIT = 200
 
