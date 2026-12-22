@@ -63,6 +63,7 @@ class SimData:
         self.mood = data['mood']
         self.fail_factor, self.great_factor = data['modifiers']
         self.dice = data['dice']
+        self.map = data['map']
         self.endless = data['endless']
         self.growth = data['growth']
         self.attrs = [a['id'] for a in data['attrs']]

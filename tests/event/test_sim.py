@@ -80,8 +80,8 @@ def test_gain():
 
 def test_helper():
     attr = {'cn': '居合', 'jp': '居合'}
-    row = SimHelper('修行時のステータス獲得量+8%。修行のたびに追加で「居合」ステータスが上昇', False, 0, 0)
-    assert row.worth(attr) == 11 and row.worth({'cn': '返技', 'jp': '返技'}) == 9 and row.worth(None) == 9
+    row = SimHelper('修行時のステータス獲得量+8%。修行のたびに追加で「居合」ステータスが上昇')
+    assert row.raises(attr) and not row.raises({'cn': '返技', 'jp': '返技'}) and not row.raises(None)
 
 
 class TestNext:

@@ -12,12 +12,11 @@ from assets.event.sim.asset import (
     SIM_ENDLESS_APPLY, SIM_ENDLESS_GO, SIM_ENDLESS_RESULT, SIM_HUB_RUNNING, SIM_SOUL_SKIP)
 from tasks.base.page import page_event_sim
 from tasks.event.sim.digits import SIM_DIGITS
-from tasks.event.sim.endless import OCR_SIM_ENDLESS_CARD, OCR_SIM_ENDLESS_USED
+from tasks.event.sim.endless import OCR_SIM_ENDLESS_CARD, OCR_SIM_ENDLESS_SCORE, OCR_SIM_ENDLESS_USED
 from tasks.event.sim.page import OCR_SIM_ATTRS, OCR_SIM_END_SCORE, OCR_SIM_GAINS, SIM_TRAIN_MOOD_AREA
 from tasks.event.sim.reward import (
     OCR_SIM_QUEST, OCR_SIM_QUEST_STATE, OCR_SIM_REWARD_STATE, SIM_QUEST_TABS, parse_quests)
 from tasks.event.sim.sim import OCR_SIM_LEAVE, EventSim
-from tasks.event.sim.start import OCR_SIM_TEAM, parse_helpers
 from tests.jp_util import jp
 
 pytestmark = pytest.mark.usefixtures(jp.__name__)
@@ -96,6 +95,16 @@ class TestRun:
         main.sim_load(60002)
         assert main.sim_page() == 'outing'
         assert len(main.sim_read_pins()) == 5
+
+    @frame('trial_60002')
+    def test_trial_skip(self, main: EventSim):
+        main.sim_load(60002)
+        assert main.sim_page() == 'trial' and main.sim_trial_can_skip()
+
+    @frame('trial_last_60002')
+    def test_trial_new(self, main: EventSim):
+        main.sim_load(60002)
+        assert main.sim_page() == 'trial' and not main.sim_trial_can_skip()
 
     @frame('trial_team_60002')
     def test_trial_team(self, main: EventSim):
@@ -179,22 +188,46 @@ class TestStart:
     @frame('direction_60001')
     def test_direction_60001(self, main: EventSim):
         assert main.sim_direction_open()[0] == 2
-        assert not main.sim_team_full(2)
+        full, button = main.sim_team_row(2)
+        assert not full and abs(button.area[1] - 172) < 5
 
     @frame('direction_60002')
     def test_direction_60002(self, main: EventSim):
         assert main.sim_direction_open()[0] == 1
-        assert not main.sim_team_full(1)
+        full, button = main.sim_team_row(1)
+        assert not full and abs(button.area[1] - 172) < 5
+
+    @frame('direction_hard_60002')
+    def test_direction_hard(self, main: EventSim):
+        main.sim_load(60002)
+        assert main.sim_direction_open()[0] == 2
+        full, button = main.sim_team_row(2)
+        assert not full and abs(button.area[1] - 134) < 5
 
     @frame('team_60001')
     def test_team(self, main: EventSim):
         main.sim_load(60001)
         assert main.sim_page() == 'team'
-        rows = parse_helpers(OCR_SIM_TEAM.detect_and_ocr(main.device.image))
-        assert [row.chosen for row in rows][-1] is False and sum(row.chosen for row in rows) >= 2
-        # The last one raises 洞察 at each training
+        main.sim_helpers_seen = {}
+        # The others are in the team or fixed
+        (helper, button), = main.sim_helpers()
+        assert abs(button.area[1] - 514) < 6
+        # It raises 洞察 at each training
         attrs = main.sim.attr_names
-        assert rows[-1].worth(attrs[104]) > rows[-1].worth(attrs[103]) > rows[1].worth(attrs[103])
+        assert helper.raises(attrs[104]) and not helper.raises(attrs[103])
+        # The second time it is told by its picture
+        assert main.sim_helpers()[0][0] is helper
+
+    @frame('team1_60002')
+    def test_team_views(self, main: EventSim):
+        main.sim_load(60002)
+        main.sim_helpers_seen = {}
+        found = [[helper for helper, _ in main.sim_helpers()]]
+        main.device.image = load_image('team2_60002')
+        found.append([helper for helper, _ in main.sim_helpers()])
+        # In the second view the picture of the first one is out of sight
+        assert len(found[0]) == 2 and found[1] == [found[0][1]]
+        assert [helper.raises(main.sim.attr_names[203]) for helper in found[0]] == [True, False]
 
 
 class TestReward:
@@ -238,4 +271,22 @@ class TestReward:
     def test_endless_cards(self, main: EventSim):
         main.sim_load(60001)
         assert main.sim_page() == '' and main.appear(SIM_ENDLESS_APPLY) and not main.appear(SIM_ENDLESS_GO)
-        assert main.sim_endless_number(OCR_SIM_ENDLESS_CARD) == 8756
+        assert main.sim_endless_number(OCR_SIM_ENDLESS_CARD[60001]) == 8756
+
+    @frame('endless_cards_60002')
+    def test_endless_cards_60002(self, main: EventSim):
+        main.sim_load(60002)
+        assert main.sim_page() == '' and main.appear(SIM_ENDLESS_APPLY) and not main.appear(SIM_ENDLESS_GO)
+        assert main.sim_endless_number(OCR_SIM_ENDLESS_CARD[60002]) == 9818
+
+    @frame('endless_60001')
+    def test_endless_60001(self, main: EventSim):
+        assert main.appear(SIM_ENDLESS_RESULT)
+        assert main.sim_endless_number(OCR_SIM_ENDLESS_SCORE) == 12864
+
+
+class TestEnding:
+    @frame('ending_60002')
+    def test_ending(self, main: EventSim):
+        main.sim_load(60002)
+        assert main.sim_page() == 'ending' and main.sim_ending_chosen() == 1

@@ -9,6 +9,7 @@ The rules are those of the tables. What they do not say is read off a run on JP 
 a training of a bond is a very good one (x1.2), the odds of failing (policy.FAIL_FROM), three stars at each trial.
 """
 import argparse
+import copy
 import random
 from statistics import mean
 
@@ -238,7 +239,9 @@ class Run:
             rest = s.stamina < 40
         else:
             worth = {t: self.policy.train_worth(s, v[0], v[1], supports=len(spots[t]), stamina=v[2], option=t,
-                                                money=v[3]['money']) for t, v in views.items()}
+                                                money=v[3]['money'])
+                     # The game does not start one that must fail
+                     if v[1] < 1 else -999. for t, v in views.items()}
             best = max(worth, key=worth.get)
             rest = self.policy.rest_worth(s) > worth[best]
         if rest:
@@ -384,6 +387,9 @@ def bench(sim, start, end, runs, weights=None, greedy=False, seed=1, extra=None)
     Returns:
         dict[str, float]:
     """
+    # A run adds rows for what an article does for some days, and the task loads the same data
+    sim = copy.copy(sim)
+    sim.status = dict(sim.status)
     rng = random.Random(seed)
     rows = []
     goal = sim.goal(end)

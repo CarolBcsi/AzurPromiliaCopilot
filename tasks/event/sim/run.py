@@ -88,6 +88,7 @@ class SimRun(SimShop, EventPage):
         self.sim_card_closing = Timer(2, count=2)
         # The score counts up, then the stars of its goals come in
         self.sim_result_timer = Timer(4, count=6)
+        self.sim_trial_timer = Timer(4, count=6)
         # Fights of the trial on hand, and if the way into one is on screen
         self.sim_fights = 0
         self.sim_fighting = False
@@ -243,6 +244,8 @@ class SimRun(SimShop, EventPage):
             view = self.sim_read_training()
             # The numbers count up while the page comes in: the same twice
             if view is None or view != self.sim_view:
+                if view and self.sim_view:
+                    logger.info(f'The numbers of training {chosen + 1} moved: {self.sim_view.gains} -> {view.gains}')
                 self.sim_view = view
                 return
             if not self.sim_view_timer.reached():
@@ -253,7 +256,8 @@ class SimRun(SimShop, EventPage):
             self.sim_gauge_timer.reset()
         missing = self.sim_trainings_left()
         if self.sim_plan is None and missing:
-            self.click_interval(self.sim_training_button(missing[0]), interval=2)
+            # A second tap trains, so it waits for a page that is slow to show the first one
+            self.click_interval(self.sim_training_button(missing[0]), interval=4)
             return
         if self.sim_plan is None:
             if not self.sim_update_gauges():
@@ -309,7 +313,8 @@ class SimRun(SimShop, EventPage):
             worth[index] = self.policy.train_worth(
                 state, view.gains, view.fail, supports=view.supports, stamina=level['stamina'], option=option,
                 money=level['money'])
-            if self.sim.has_money and level['money'] > state.money:
+            # 修行遇到瓶颈, at 100 % the game only lets you rest
+            if self.sim.has_money and level['money'] > state.money or view.fail >= 1:
                 worth[index] = -999.
         best = max(worth, key=worth.get)
         rest = self.policy.rest_worth(state)
@@ -438,6 +443,9 @@ class SimRun(SimShop, EventPage):
         self.sim_plan, self.sim_read, self.sim_views = None, False, {}
         if self.sim_trial_can_skip():
             self.appear_then_click(SIM_TRIAL_SKIP, interval=5)
+            return
+        # The skip comes in a moment after the page
+        if not self.sim_trial_timer.reached():
             return
         self.sim_fights = 0
         self.appear_then_click(SIM_TRIAL_START, interval=5)
@@ -581,13 +589,17 @@ class SimRun(SimShop, EventPage):
                 logger.attr('SimPage', page or '-')
                 if last == 'day' and page == 'outing' or page == 'day' and last != 'day':
                     self.sim_reset_day()
-                if last in ('train', 'run') and page in ('', 'day'):
+                if last in ('train', 'run') and page in ('', 'day') and self.sim_acted:
                     # The action was taken, the run page shows the old number for a moment
-                    if self.sim_acted:
-                        self.sim_actions, self.sim_acted = max(self.state.actions - 1, 0), False
+                    self.sim_actions, self.sim_acted = max(self.state.actions - 1, 0), False
+                    self.sim_plan, self.sim_read, self.sim_views = None, False, {}
+                if page == 'run' and self.sim_plan != 'rest':
+                    # A page that was only lost for a moment keeps what was read of it
                     self.sim_plan, self.sim_read, self.sim_views = None, False, {}
                 if page == 'text':
                     self.sim_text_timer.reset()
+                if page == 'trial':
+                    self.sim_trial_timer.reset()
                 if page == 'guild':
                     self.sim_guild_timer.reset()
                     self.sim_guild_close = 0

@@ -7,6 +7,7 @@ What is on sale is read once, SimPolicy.goods_list() decides, then the list is b
 import re
 from dataclasses import dataclass
 
+import cv2
 import numpy as np
 from alasio.logger import logger
 
@@ -43,6 +44,21 @@ HUNT_LABELS = ('悬赏令', '懸賞令')
 KIND_VOUCHER = 2
 # From the upper left corner of the button of an article to its name, one line or two
 SIM_GOODS_NAME = (-38, -104, 150, -62)
+
+
+def picture_same(seen, picture):
+    """
+    Args:
+        seen (np.ndarray):
+        picture (np.ndarray): Of the same place, a drag may leave it some pixels off
+
+    Returns:
+        bool:
+    """
+    if seen.shape != picture.shape:
+        return False
+    seen, picture = seen.astype(np.uint8), picture.astype(np.uint8)
+    return cv2.matchTemplate(picture, seen[3:-3, 3:-3], cv2.TM_CCOEFF_NORMED).max() > 0.95
 
 
 @dataclass
@@ -175,7 +191,7 @@ class SimShop(SimPage):
             int | None: Article of this name, one seen before in this run is told by its picture
         """
         for ident, seen in self.sim_goods_seen:
-            if seen.shape == picture.shape and np.abs(seen - picture).mean() < 5:
+            if picture_same(seen, picture):
                 return ident
         rows = {i: g for i, g in self.sim.goods.items() if not self.state.end or self.state.end in g['starts']}
         ocr = Ocr(area, name='OCR_SIM_GOODS')
@@ -289,6 +305,8 @@ class SimShop(SimPage):
             found.extend(g.ident for g in self.sim_read_goods() if g.ident not in found)
 
         self.sim_shop_views(read)
+        # Three tabs with up to three drags each, and the way back to buy
+        self.device.click_record_clear()
         return found
 
     def sim_shop_buy(self, tab, todo):
@@ -315,13 +333,18 @@ class SimShop(SimPage):
             bool: If the money went down
         """
         name = self.sim.goods[goods.ident]['name']['cn']
-        before = self.state.money
+        before = last = self.state.money
         for _ in self.loop(timeout=12):
             money = self.sim_read_shop_money()
             if money is not None and before is not None and money < before:
-                logger.info(f'Bought {name} for {before - money}')
-                self.state.money = money
-                return True
+                # The number counts down, half way it would pass for the price of the next article
+                if money == last:
+                    logger.info(f'Bought {name} for {before - money}')
+                    self.state.money = money
+                    self.device.click_record_clear()
+                    return True
+                last = money
+                continue
             if self.appear(SIM_SHOP_LEAVE):
                 self.click_interval(goods.button, interval=5)
         logger.warning(f'{name} was not bought')

@@ -239,11 +239,11 @@
     "EarlyUnlock": {
       "zh-CN": {
         "name": "提前解锁活动",
-        "help": "活动需要先完成某段剧情时，用活动页面的「立即解锁」提前开放。注意：这会改变剧情的先后顺序。"
+        "help": "活动需要先完成某段剧情时，用「提前体验」提前开放。注意：这会改变剧情的先后顺序。只有活动所在的地图（弗利斯城邦）已经开放、并且探索任务读取过它的探索度时才会确认。"
       },
       "en-US": {
         "name": "Unlock Events Early",
-        "help": "If an event asks for a part of the story first, open it with 立即解锁 on its page. Note that this changes the order of the story."
+        "help": "If an event asks for a part of the story first, open it early with 提前体验. Note that this changes the order of the story. It is only confirmed if the map of the event (弗利斯城邦) is already open and an exploration task has read its progress."
       }
     }
   }

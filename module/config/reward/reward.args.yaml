@@ -45,5 +45,5 @@ EventSim:
     TimeLimit:
       value: 60
       range: 10~240
-    # 立即解锁 of an event whose story was not reached: it changes the order of the story
+    # 提前体验 of an event whose story was not reached: it changes the order of the story
     EarlyUnlock: false

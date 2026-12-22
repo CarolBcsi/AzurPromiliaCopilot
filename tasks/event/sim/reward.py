@@ -9,7 +9,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
-from assets.event.sim.asset import SIM_HUB_CHECK, SIM_SOUL_SKIP
+from assets.event.sim.asset import SIM_BACK, SIM_HUB_CHECK, SIM_SOUL_SKIP
 from module.base.button import ClickButton
 from module.base.words import has_any_word, variants
 from module.ocr.ocr import Ocr
@@ -115,7 +115,7 @@ class SimReward(SimPage):
             if self.handle_sim_reward():
                 continue
             if close is None:
-                self.appear_then_click(MENU_CLOSE, interval=3)
+                self.appear_then_click(MENU_CLOSE, interval=3) or self.appear_then_click(SIM_BACK, interval=3)
             else:
                 self.click_interval(close, interval=3)
 

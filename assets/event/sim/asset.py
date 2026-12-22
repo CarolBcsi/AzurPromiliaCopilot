@@ -6,6 +6,17 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/event/sim'
 
+# Arrow back of 追忆 in 花会缘结之约
+SIM_BACK = Asset(
+    path=_path_, name='SIM_BACK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1218, 20, 1254, 54), color=(226, 217, 222)
+            # source='~022445_60001_err.webp'
+        ),
+    )
+)
 # Door on the button that leaves the card of an event
 SIM_CARD_LEAVE = Asset(
     path=_path_, name='SIM_CARD_LEAVE',
@@ -51,6 +62,17 @@ SIM_DAY_CHECK = Asset(
         ),
     )
 )
+# Sign of 提前体验, the dialog of an event whose quests are not done
+SIM_EARLY_CHECK = Asset(
+    path=_path_, name='SIM_EARLY_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(38, 118, 78, 158), color=(218, 217, 218)
+            # source='~022555_60002_enter.webp'
+        ),
+    )
+)
 # Star of 前往结局 where the ending of a run is chosen
 SIM_ENDING_GO = Asset(
     path=_path_, name='SIM_ENDING_GO',
@@ -71,6 +93,10 @@ SIM_ENDLESS_APPLY = Asset(
             area=(1184, 655, 1220, 685), color=(172, 178, 119)
             # source='~194247_trial.webp'
         ),
+        Template(
+            frame=2, area=(1146, 654, 1176, 684), color=(207, 124, 129)
+            # source='~044159_en.webp'
+        ),
     )
 )
 # Arrow of the endless trial of a sim, begins it
@@ -82,6 +108,10 @@ SIM_ENDLESS_GO = Asset(
             area=(1186, 624, 1238, 676), color=(138, 102, 113)
             # source='~234251_an1.webp'
         ),
+        Template(
+            frame=2, area=(1184, 634, 1234, 684), color=(179, 183, 214)
+            # source='~033505_e60001.webp'
+        ),
     )
 )
 SIM_ENDLESS_RESULT = Asset(
@@ -91,6 +121,10 @@ SIM_ENDLESS_RESULT = Asset(
         Template(
             area=(604, 104, 944, 154), color=(151, 121, 84)
             # source='~jp_sim_endless.webp'
+        ),
+        Template(
+            frame=2, area=(606, 118, 760, 154), color=(167, 143, 112)
+            # source='~034156_er.webp'
         ),
     )
 )
@@ -123,6 +157,21 @@ SIM_GUILD_CHECK = Asset(
         Template(
             area=(42, 26, 70, 52), color=(154, 157, 158)
             # source='~jp_sim_guild.webp'
+        ),
+    )
+)
+# Right end of 选择 of a supporter that is not in the team, it turns white once it is
+SIM_HELPER_FREE = Asset(
+    path=_path_, name='SIM_HELPER_FREE',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1176, 507, 1204, 528), color=(128, 153, 196)
+            # source='~jp_sim_team_60001.webp'
+        ),
+        Template(
+            frame=2, area=(1152, 516, 1182, 540), color=(203, 127, 124)
+            # source='~032842_team08.webp'
         ),
     )
 )
@@ -323,7 +372,7 @@ SIM_TRAIN_CHECK = Asset(
         ),
     )
 )
-# >> beside the trial: its fight can be skipped
+# Skip of a trial whose three goals were reached before, right of its button
 SIM_TRIAL_SKIP = Asset(
     path=_path_, name='SIM_TRIAL_SKIP',
     match=Template.match_template_luma,
@@ -331,6 +380,10 @@ SIM_TRIAL_SKIP = Asset(
         Template(
             area=(1198, 540, 1219, 576), color=(227, 215, 210)
             # source='~jp_sim_ex3.webp'
+        ),
+        Template(
+            frame=2, area=(1119, 544, 1141, 574), color=(212, 202, 198)
+            # source='~023642_r_trial.webp'
         ),
     )
 )

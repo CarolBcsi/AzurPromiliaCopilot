@@ -16,9 +16,10 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.event.sim.asset import SIM_HUB_CHECK, SIM_HUB_RUNNING
+from assets.event.sim.asset import SIM_EARLY_CHECK, SIM_HUB_CHECK, SIM_HUB_RUNNING
 from assets.freebies.asset import EVENT_CHECK
 from module.base.button import ClickButton
+from module.base.words import has_any_word
 from module.ocr.ocr import Ocr
 from module.turns import TurnLimit, turn_delay
 from tasks.base.page import page_event
@@ -30,11 +31,20 @@ from tasks.event.sim.endless import SimEndless
 from tasks.event.sim.growth import SimGrowth
 from tasks.event.sim.run import SimRun
 from tasks.event.sim.start import SIM_HUB_START, SimStart
+from tasks.explore.region_plan import ExplorePanelStore
 
 # 确认 of the tab of a sim, it stands a little lower on one of them
 SIM_EVENT_GO = ClickButton((960, 614, 1060, 622), name='SIM_EVENT_GO')
 # 是否退出？当前进度将自动保存
 OCR_SIM_LEAVE = Ocr((370, 325, 910, 382), name='OCR_SIM_LEAVE')
+# 提前体验: what it says on the left, 取消 and 确认
+OCR_SIM_EARLY = Ocr((90, 185, 712, 610), name='OCR_SIM_EARLY')
+# The two pictures of a line with a quest, each read as one character
+SIM_EARLY_ICONS = (97, 684)
+SIM_EARLY_CANCEL = ClickButton((800, 630, 860, 652), name='SIM_EARLY_CANCEL')
+SIM_EARLY_CONFIRM = ClickButton((1050, 630, 1110, 652), name='SIM_EARLY_CONFIRM')
+# Every line of it on 12-23. It asks for nothing, a line that is none of these may
+SIM_EARLY_LINES = ('前置任务未完成', '推荐完成前置任务', '完成任务', '完成主线')
 # Runs for the missions that ask for a number of trainings or a score, after all endings were reached. Five runs are
 # enough for the numbers, a score that these do not reach is out of reach
 SIM_MORE_RUNS = 3
@@ -62,6 +72,12 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         settled = Timer(1.5, count=3).start()
         shown = Timer(1.5, count=3).start()
         for _ in self.loop(timeout=50):
+            if self.appear(SIM_EARLY_CHECK):
+                if not self.sim_early_wanted():
+                    self.click_interval(SIM_EARLY_CANCEL, interval=3)
+                    return False
+                self.click_interval(SIM_EARLY_CONFIRM, interval=5)
+                continue
             if self.appear(SIM_HUB_CHECK):
                 if self.handle_sim_guide():
                     settled.reset()
@@ -85,6 +101,37 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 continue
             shown.reset()
         logger.warning(f'The page of {event.cn} did not open')
+        return False
+
+    def sim_map_open(self):
+        """
+        Returns:
+            bool: If the account explored the map of the event, by the panel the exploration tasks keep
+        """
+        store = ExplorePanelStore.for_config(self.config)
+        regions = store.planes.get(str(self.sim.map * 1000), {}).get('regions', {}) if store and self.sim.map else {}
+        return any(region.get('percent') for region in regions.values())
+
+    def sim_early_wanted(self):
+        """
+        提前体验 takes the quest of the event before the story got there. It costs nothing but the order of the story. A
+        map the story did not open yet would be open for the event only, and other tasks would take it for open.
+
+        Returns:
+            bool: If the player allows it and the dialog says what is known of it
+        """
+        if not self.config.EventSim.EarlyUnlock:
+            logger.info('The quests before this event are not done, and the settings do not open it early')
+            return False
+        if not self.sim_map_open():
+            logger.warning(f'No 探索度 was read of map {self.sim.map} yet, where the event takes place: do not open it '
+                           f'early. It opens with the story, or once an exploration task looked at that map')
+            return False
+        rows = [row.ocr_text for row in OCR_SIM_EARLY.detect_and_ocr(self.device.image)
+                if len(row.ocr_text) > 1 or not any(abs(row.center[0] - x) < 20 for x in SIM_EARLY_ICONS)]
+        if rows and all(has_any_word(row, *SIM_EARLY_LINES) for row in rows) and not any(map(str.isdigit, ''.join(rows))):
+            return True
+        logger.warning(f'提前体验 says something new, leave it: {rows}')
         return False
 
     def sim_resume(self):

@@ -17,6 +17,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDER = 'assets/event/sim'
+# Map where the quest of an event starts, both in 弗利斯. No table names it, an event without one is not opened early
+MAPS = {60001: 101, 60002: 101}
 PREFIX = 'game_events_cul'
 # One row of a dict per line: a diff of an update shows what changed
 LINES = ('events', 'options', 'effects', 'status', 'assists', 'goods', 'trials', 'starts', 'ends', 'missions')
@@ -95,6 +97,7 @@ class Sim:
         return {
             'id': self.id,
             'name': names.get(self.id, {'cn': '', 'jp': ''}),
+            'map': MAPS.get(self.id, 0),
             'days': [row['trainingDayNum1'], row['trainingDayNum2'], row['trainingDayNum3']],
             'actions': row['actionCount'],
             'outings': row['expeditionCount'],

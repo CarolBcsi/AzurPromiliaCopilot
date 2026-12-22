@@ -20,15 +20,21 @@ SIM_ENDLESS_SWITCH = ClickButton((1020, 450, 1110, 470), name='SIM_ENDLESS_SWITC
 SIM_ENDLESS_CLOSE = ClickButton((1218, 18, 1257, 57), name='SIM_ENDLESS_CLOSE')
 # Final score of the ending in use, and of the card in the middle
 OCR_SIM_ENDLESS_USED = Ocr((1010, 268, 1110, 302), name='OCR_SIM_ENDLESS_USED')
-OCR_SIM_ENDLESS_CARD = Ocr((370, 560, 480, 592), name='OCR_SIM_ENDLESS_CARD')
+OCR_SIM_ENDLESS_CARD = {
+    60001: Ocr((370, 560, 480, 592), name='OCR_SIM_ENDLESS_CARD'),
+    60002: Ocr((370, 518, 470, 546), name='OCR_SIM_ENDLESS_CARD'),
+}
 SIM_ENDLESS_CARDS = ClickButton((340, 180, 900, 540), name='SIM_ENDLESS_CARDS')
-# To the next card and to the one before
-SIM_ENDLESS_NEXT = ((820, 420), (420, 420))
-SIM_ENDLESS_BACK = ((420, 420), (820, 420))
+# The cards beside it, a tap brings one to the middle
+SIM_ENDLESS_LEFT = ClickButton((90, 300, 130, 340), name='SIM_ENDLESS_LEFT')
+SIM_ENDLESS_RIGHT = ClickButton((1060, 300, 1100, 340), name='SIM_ENDLESS_RIGHT')
 OCR_SIM_ENDLESS_SCORE = Ocr((770, 246, 930, 296), name='OCR_SIM_ENDLESS_SCORE')
 SIM_ENDLESS_LEAVE = ClickButton((950, 610, 1050, 630), name='SIM_ENDLESS_LEAVE')
-# What a fight adds at least, 700 on 12-22
+# What a fight of three minutes adds at least, 700 on 12-22
 SIM_ENDLESS_POINTS = 700
+SIM_ENDLESS_LUCK = 1.1
+# Fights with the same best ending
+SIM_ENDLESS_TRIES = 3
 
 
 class SimEndless(SimReward):
@@ -46,30 +52,48 @@ class SimEndless(SimReward):
         """
         record = self.sim_record()
         best = max([record.get('best', 0)] + [row.have for row in missions if not row.is_endless and row.have > 1000])
-        needs = [row.need for row in missions if row.is_endless and row.need <= best + SIM_ENDLESS_POINTS]
-        if not needs or record.get('tried', 0) >= best:
+        # What the last fight added, a little more is luck
+        points = record.get('points', 0) * SIM_ENDLESS_LUCK or SIM_ENDLESS_POINTS
+        needs = [row.need for row in missions if row.is_endless and row.need <= best + points]
+        tries = record.get('tries', 0) if record.get('tried', 0) >= best else 0
+        if not needs or tries >= SIM_ENDLESS_TRIES:
             return False
         logger.hr(f'Sim endless trial, {best} for {needs}', level=2)
-        self.sim_record_set(tried=best)
+        self.sim_record_set(tried=best, tries=tries + 1)
         score = self.sim_endless_fight(best)
         logger.attr('SimEndlessScore', score)
+        if score > best:
+            self.sim_record_set(points=score - best)
         return True
 
     def sim_endless_number(self, ocr):
         return int(''.join(re.findall(r'\d', ocr.ocr_single_line(self.device.image))) or 0)
 
-    def sim_endless_card(self, drag=None):
+    def sim_endless_card(self, side=None):
         """
         Args:
-            drag (tuple): To another card first
+            side (ClickButton): To the card there first
 
         Returns:
             int: Final score of the card in the middle
         """
-        if drag:
-            self.device.drag(*drag, name='SIM_ENDLESS_DRAG')
+        if side:
+            self.device.click(side)
         self.wait_until_stable(SIM_ENDLESS_CARDS, timeout=Timer(3, count=5))
-        return self.sim_endless_number(OCR_SIM_ENDLESS_CARD)
+        return self.sim_endless_number(self.sim_layout(OCR_SIM_ENDLESS_CARD))
+
+    def sim_endless_cards(self, side):
+        """
+        Returns:
+            list[int]: Final scores from the card in the middle to the last one on this side
+        """
+        scores = [self.sim_endless_card()]
+        for _ in self.sim.ends:
+            score = self.sim_endless_card(side)
+            if score == scores[-1]:
+                break
+            scores.append(score)
+        return scores
 
     def sim_endless_choose(self):
         """
@@ -79,19 +103,14 @@ class SimEndless(SimReward):
             in, out: SIM_ENDLESS_APPLY
         """
         # The one in use is shown first, there are cards on both sides of it
-        scores = [self.sim_endless_card()]
-        for drag in (SIM_ENDLESS_BACK, SIM_ENDLESS_NEXT):
-            for _ in self.sim.ends:
-                score = self.sim_endless_card(drag)
-                if score == scores[-1]:
-                    break
-                scores.append(score)
-        best = max(scores)
-        logger.info(f'Endings for the trial: {sorted(set(scores))}')
-        for _ in self.sim.ends:
-            if self.sim_endless_card() == best:
+        self.sim_endless_cards(SIM_ENDLESS_LEFT)
+        scores = self.sim_endless_cards(SIM_ENDLESS_RIGHT)
+        logger.info(f'Endings for the trial: {scores}')
+        # From the last one back
+        for score in reversed(scores):
+            if score == max(scores):
                 break
-            self.sim_endless_card(SIM_ENDLESS_BACK)
+            self.sim_endless_card(SIM_ENDLESS_LEFT)
         self.device.click_record_clear()
 
     def sim_endless_fight(self, best=0):
