@@ -258,10 +258,12 @@ class Scheduler(TaskEntryGenerated):
         except AttributeError:
             logger.critical(f'Task function not defined: "{task}"')
             raise SchedulerError from None
+        self._task_stopped = False
         try:
             func()
             return True
         except TaskStop:
+            self._task_stopped = True
             return True
         except GameNotRunningError as e:
             self._task_error = e
@@ -367,6 +369,10 @@ class Scheduler(TaskEntryGenerated):
         Raises:
             SchedulerError: If the scheduler has to stop
         """
+        if self._task_stopped and (task in RESTART_TASKS or BackendBridge().scheduler_stopping.is_set()):
+            # Stopped by the player half way (e.g. in the queue of the cloud game): that says nothing about the task
+            self._restarted = False
+            return
         restarted, self._restarted = getattr(self, '_restarted', False), success and task in RESTART_TASKS
         if success:
             self._task_success(task)
@@ -398,10 +404,10 @@ class Scheduler(TaskEntryGenerated):
         if task not in RESTART_TASKS:
             self.failure_streak.clear()
         entry = self.pause_record.clear(task)
-        if entry is None or not entry.pauses and not getattr(self, '_restart_notified', False):
+        if entry is None or not entry.pauses and not getattr(self, '_restart_notified', ''):
             return
         if task in RESTART_TASKS:
-            self._restart_notified = False
+            self._restart_notified = ''
             logger.info(f'The game is back, it was away since {entry.since.astimezone()}')
             if entry.reason == 'maintenance':
                 # The compensation comes by mail, and new stocks with the new version
@@ -427,10 +433,12 @@ class Scheduler(TaskEntryGenerated):
         logger.warning(f'{task} failed {entry.failures} times in a row ({entry.reason}), '
                        f'try again at {entry.until.astimezone()}')
         self.config.task_delay(target=entry.until, task=task)
-        # A single failed start is not worth a message, an outage that needs the player or takes long is
-        if not getattr(self, '_restart_notified', False) and (
-                entry.reason in WAIT_MINUTES or (entry.until - getnow()).total_seconds() > 240):
-            self._restart_notified = True
+        # A single failed start is not worth a message, an outage that needs the player or takes long is. One message
+        # for each kind: after a maintenance the game may still not start
+        kind = entry.reason if entry.reason in WAIT_MINUTES else 'failure'
+        if getattr(self, '_restart_notified', '') != kind and (
+                kind != 'failure' or (entry.until - getnow()).total_seconds() > 240):
+            self._restart_notified = kind
             self._notify(self.notify_pause, entry)
         while self._restart_wait(entry.until) and self._browser_in_use(error):
             # Look again without the restart task: its log would repeat every few minutes

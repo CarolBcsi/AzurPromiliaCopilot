@@ -14,7 +14,7 @@ from alasio.ext.path import PathStr
 from module import pause
 from module.exception import (
     BrowserInUseError, GameMaintenanceError, GameNotRunningError, GameStuckError, RequestHumanTakeover, ScriptError,
-    session_terminated)
+    TaskStop, session_terminated)
 from module.main import IDLE_RETRY, Scheduler, _RestartCalled
 from module.pause import PauseRecord
 
@@ -334,6 +334,25 @@ class TestRestart:
             scheduler._run_task('RestartGame')
         # The next start of the scheduler begins anew
         assert scheduler.pause_record.load() == {}
+
+    def test_player_stops_the_start(self, scheduler):
+        """The cloud start gives up with TaskStop when APC is stopped in the queue: the game is not back"""
+        scheduler.errors['RestartGame'] = [GameMaintenanceError('维护'), TaskStop('given up')]
+        scheduler._run_task('RestartGame')
+        called = list(scheduler.config.called)
+        assert scheduler._run_task('RestartGame') is True
+        assert scheduler.resumed == []
+        assert scheduler.config.called == called
+        assert scheduler.pause_record.get('RestartGame').reason == 'maintenance'
+
+    def test_each_kind_of_outage_is_told(self, scheduler):
+        """The maintenance is over, but the game does not start"""
+        scheduler.errors['RestartGame'] = [GameMaintenanceError('维护')] * 2 + [GameNotRunningError('')] * 5
+        for _ in range(7):
+            scheduler._run_task('RestartGame')
+        assert scheduler.paused == [('RestartGame', 'maintenance'), ('RestartGame', 'game_not_running')]
+        scheduler._run_task('RestartGame')
+        assert scheduler.resumed == ['RestartGame']
 
     def test_failure_of_yesterday_does_not_count(self, scheduler):
         """The player stopped APC during an outage, the next day the first start fails once"""

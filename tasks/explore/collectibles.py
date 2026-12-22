@@ -5995,8 +5995,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     self.collected_counts['chest'] += mg_runner.chest_count
                     if getattr(mg_runner, '_mg_exit_unresolved', False) is True:
                         # A timed challenge still owns the screen. Do not start a new
-                        # route or press BACK through an unknown result.
-                        turn_delay(self.config, more=True)
+                        # route or press BACK through an unknown result: a wait, not the
+                        # end of a turn.
+                        self.config.task_delay(minute=1)
                         return
 
             # Sweep periodic wild `kibo_egg` nests AFTER permanent 100% regional exploration targets & challenges
