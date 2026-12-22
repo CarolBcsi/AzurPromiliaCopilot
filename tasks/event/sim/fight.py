@@ -6,6 +6,7 @@ then two minutes for as much score as can be had, a wave after the other. CHALLE
 再挑战 for free, BATTLE RESULTS above.
 """
 import numpy as np
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -47,6 +48,10 @@ class SimFight(Combat):
     # The first enemies were met, the walk ahead is over
     sim_fight_met = False
     sim_fight_steps = 0
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.sim_fight_left = Timer(8, count=8).start()
 
     def is_combat_executing(self):
         # The goals stand lower than in a dungeon, over whatever is behind them
@@ -94,6 +99,11 @@ class SimFight(Combat):
         return False
 
     def combat_execute_end(self):
-        if self.appear(SIM_RESULT_CHECK) or self.appear(SIM_ENDLESS_RESULT) or self.appear(SIM_RUN_CHECK):
+        if self.appear(SIM_RESULT_CHECK) or self.appear(SIM_ENDLESS_RESULT):
+            return True
+        # The way in goes over the run page for a moment too
+        if not self.appear(SIM_RUN_CHECK):
+            self.sim_fight_left.reset()
+        elif self.sim_fight_left.reached():
             return True
         return super().combat_execute_end()

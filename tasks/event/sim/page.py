@@ -6,6 +6,7 @@ and the texts are read in boxes that hold both.
 import re
 from dataclasses import dataclass
 
+import numpy as np
 from alasio.logger import logger
 
 from assets.combat.finish.asset import DEFEAT_CHECK
@@ -17,6 +18,8 @@ from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.event.sim.data import SimData
+from tasks.event.sim.digits import SIM_DIGITS
+from tasks.event.sim.policy import RunState
 from tasks.event.stage import EnlargedOcr
 
 # Run page
@@ -58,21 +61,31 @@ OCR_SIM_GAINS = {
 }
 # 修行失败率 33%, the number from the middle of the chosen training
 SIM_FAIL_AREA = {60001: (8, 500, 80, 520), 60002: (42, 490, 114, 510)}
-OCR_SIM_SUPPORTS = Ocr((62, 92, 98, 120), name='OCR_SIM_SUPPORTS')
-OCR_SIM_TRAIN_STAMINA = Ocr((815, 58, 910, 86), name='OCR_SIM_TRAIN_STAMINA')
+SIM_SUPPORTS_AREA = (62, 92, 98, 120)
+# 618/800 below the gauges
+OCR_SIM_GAUGES = {
+    60001: tuple(Ocr(area, name='OCR_SIM_GAUGE') for area in (
+        (950, 374, 1035, 398), (1100, 374, 1185, 398), (950, 526, 1035, 550), (1100, 526, 1185, 550))),
+    60002: tuple(Ocr(area, name='OCR_SIM_GAUGE') for area in (
+        (975, 350, 1075, 373), (1127, 350, 1227, 373), (975, 491, 1075, 514), (1127, 491, 1227, 514))),
+}
+SIM_TRAIN_MOOD_AREA = (905, 60, 960, 84)
+OCR_SIM_TRAIN_STAMINA = Ocr((815, 58, 918, 86), name='OCR_SIM_TRAIN_STAMINA')
 
 # Outing map
 OCR_SIM_POINTS = Ocr((1085, 60, 1260, 90), name='OCR_SIM_POINTS')
 OCR_SIM_MAP = tuple(EnlargedOcr(area, name='OCR_SIM_MAP') for area in (
     (120, 250, 420, 670), (400, 250, 760, 706), (740, 250, 1240, 600), (740, 590, 1000, 706)))
+# The options are blue, below them stands 点击选项选择 between two thin lines
+SIM_OPTIONS_AREA = (810, 200, 1240, 640)
+SIM_OPTIONS_LINES = (860, 672, 1175, 687)
 # From the label of an event up to its picture
 SIM_PIN_UP = 38
 # From the days an event stays up to its label
 SIM_PIN_DAYS = 17
 # Title of an event, - 融冬湖神·一 -
 OCR_SIM_TITLE = Ocr((820, 156, 1230, 196), name='OCR_SIM_TITLE')
-# The options 1. 2. 3. end the text of an event. Long ones begin higher, then all of the text is read
-OCR_SIM_OPTIONS = Ocr((810, 440, 1240, 640), name='OCR_SIM_OPTIONS')
+# The options 1. 2. 3. end the text of an event
 OCR_SIM_TEXT = Ocr((810, 200, 1240, 640), name='OCR_SIM_TEXT')
 
 # 返回 of the result of a trial
@@ -132,6 +145,22 @@ class SimOption:
         return ClickButton((self.x - 60, self.y - 6, self.x + 60, self.y + 6), name=f'SIM_OPTION_{self.number}')
 
 
+# A whole number in what SIM_DIGITS reads: nothing unknown at its ends
+NUMBER = r'(?<![\d?|/])(\d{1,6})(?![\d?|/])'
+
+
+def longest_run(row):
+    """
+    Args:
+        row (np.ndarray): bool
+
+    Returns:
+        int: Most of them in a row that are true
+    """
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], row.astype(np.int8), [0]))))
+    return int((edges[1::2] - edges[::2]).max()) if len(edges) else 0
+
+
 def parse_attrs(results, attrs):
     """
     Args:
@@ -186,6 +215,7 @@ class SimPage:
     Mixin of a UI: reads the pages of the sim `self.sim`.
     """
     sim: SimData
+    state: RunState
 
     def sim_page(self):
         """
@@ -251,10 +281,29 @@ class SimPage:
     """
 
     def sim_read_stamina(self, ocr=OCR_SIM_STAMINA):
-        m = re.search(r'(\d{1,3})\s*/\s*1\d\d', ocr.ocr_single_line(self.device.image))
+        m = re.search(r'(?<![\d?|])(\d{1,3})/1\d\d', SIM_DIGITS.read(self.device.image, ocr.area)) \
+            or re.search(r'(\d{1,3})\s*/\s*1\d\d', ocr.ocr_single_line(self.device.image))
         return int(m[1]) if m else None
 
+    def sim_attr_near(self, attr, value):
+        """
+        Returns:
+            bool: If the value can be what comes after the one known: a digit lost to the picture behind it cannot
+        """
+        before = self.state.attrs.get(attr)
+        return before is None or before - 50 <= value <= before + 250
+
     def sim_read_attrs(self):
+        text = SIM_DIGITS.read(self.device.image, OCR_SIM_ATTRS.area)
+        values = [int(value) for value in re.findall(r'\d+', text)]
+        if len(values) == len(self.sim.attrs) and '?' not in text:
+            attrs = dict(zip(self.sim.attrs, values))
+            # Something touches a number: only next to one that is known
+            if '|' not in text.strip('| ') or self.state.attrs and all(map(self.sim_attr_near, attrs, values)):
+                return attrs
+        if not values:
+            # A supporter says something over them
+            return None
         return parse_attrs(OCR_SIM_ATTRS.detect_and_ocr(self.device.image), self.sim.attrs)
 
     def sim_read_trial_rank(self):
@@ -274,7 +323,9 @@ class SimPage:
         return int(m[0]) if m and int(m[0]) <= max(self.sim.days) else None
 
     def sim_read_actions(self):
-        m = re.search(r'(\d)\s*/\s*\d', OCR_SIM_ACTIONS.ocr_single_line(self.device.image))
+        pattern = r'(\d)\s*/\s*\d'
+        m = re.search(pattern, SIM_DIGITS.read(self.device.image, OCR_SIM_ACTIONS.area)) \
+            or re.search(pattern, OCR_SIM_ACTIONS.ocr_single_line(self.device.image))
         return int(m[1]) if m else None
 
     def sim_read_points(self):
@@ -282,10 +333,16 @@ class SimPage:
         Returns:
             int | None: Outing points left today
         """
-        m = re.search(r'(\d)\s*/\s*\d', OCR_SIM_POINTS.ocr_single_line(self.device.image))
+        pattern = r'(\d)\s*/\s*\d'
+        m = re.search(pattern, SIM_DIGITS.read(self.device.image, OCR_SIM_POINTS.area)) \
+            or re.search(pattern, OCR_SIM_POINTS.ocr_single_line(self.device.image))
         return int(m[1]) if m else None
 
     def sim_read_money(self):
+        text = SIM_DIGITS.read(self.device.image, OCR_SIM_MONEY.area, height=(8, 20))
+        values = re.findall(NUMBER, text)
+        if len(values) == 1 and '?' not in text:
+            return int(values[0])
         text = re.sub(r'\D', '', OCR_SIM_MONEY.ocr_single_line(self.device.image))
         return int(text) if text else None
 
@@ -297,14 +354,14 @@ class SimPage:
         m = re.search(r'(\d{4,6})\D*$', OCR_SIM_DEBT.ocr_single_line(self.device.image).replace(',', ''))
         return int(m[1]) if m else 0
 
-    def sim_read_mood(self):
+    def sim_read_mood(self, area=SIM_MOOD_AREA):
         """
         Returns:
             int: 1 low, 2 calm, 3 good
         """
-        if self.image_color_count(SIM_MOOD_AREA, color=(81, 190, 81), threshold=200, count=60):
+        if self.image_color_count(area, color=(81, 190, 81), threshold=200, count=60):
             return 3
-        if self.image_color_count(SIM_MOOD_AREA, color=(62, 150, 222), threshold=200, count=60):
+        if self.image_color_count(area, color=(62, 150, 222), threshold=200, count=60):
             return 2
         return 1
 
@@ -337,9 +394,31 @@ class SimPage:
         return chosen[0]
 
     def sim_read_level(self, x, rows):
-        ocr = Ocr((x - 35, rows[0], x + 35, rows[1]), name='OCR_SIM_LEVEL')
-        m = re.search(r'V\D{0,2}(\d)', ocr.ocr_single_line(self.device.image), re.IGNORECASE)
+        text = SIM_DIGITS.read(self.device.image, (x - 35, rows[0], x + 35, rows[1]))
+        m = re.search(r'LV(\d)', text.replace('|', ''))
         return int(m[1]) if m else None
+
+    def sim_read_gain(self, ocr):
+        left, up, right, low = ocr.area
+        if (self.device.image[up:low, left:right].min(axis=2) > 190).mean() < 0.4:
+            return 0
+        text = SIM_DIGITS.read(self.device.image, ocr.area, light=False, height=(10, 18))
+        m = re.search(r'\+(\d{1,3})(?![\d?])', text)
+        return int(m[1]) if m else parse_gain(ocr.ocr_single_line(self.device.image))
+
+    def sim_read_fail(self, x):
+        """
+        Returns:
+            float: 0 without the bubble of 修行失败率
+        """
+        left, up, right, low = self.sim_layout(SIM_FAIL_AREA)
+        ocr = Ocr((x + left, up, x + right, low), name='OCR_SIM_FAIL')
+        if (self.device.image[up:low, x + left:x + right].min(axis=2) > 190).mean() < 0.3:
+            return 0.
+        text = SIM_DIGITS.read(self.device.image, ocr.area, light=False, height=(10, 18))
+        m = re.match(r'\|? ?(\d{1,3})(?![\d?])', text) \
+            or re.search(r'(\d{1,3})\s*%', ocr.ocr_single_line(self.device.image))
+        return min(int(m[1]) / 100, 1.) if m else 0.
 
     def sim_read_training(self):
         """
@@ -355,21 +434,32 @@ class SimPage:
             level, fail = self.sim_read_level(x, SIM_LEVEL_LOST_Y), 1.0
             if level is None:
                 return None
-        gains = {attr: parse_gain(ocr.ocr_single_line(self.device.image))
-                 for attr, ocr in zip(self.sim.attrs, self.sim_layout(OCR_SIM_GAINS))}
+        gains = {attr: self.sim_read_gain(ocr) for attr, ocr in zip(self.sim.attrs, self.sim_layout(OCR_SIM_GAINS))}
         if not any(gains.values()):
             return None
-        if not fail:
-            left, up, right, low = self.sim_layout(SIM_FAIL_AREA)
-            ocr = Ocr((x + left, up, x + right, low), name='OCR_SIM_FAIL')
-            if m := re.search(r'(\d{1,3})\s*%', ocr.ocr_single_line(self.device.image)):
-                fail = min(int(m[1]) / 100, 1.0)
-        m = re.search(r'(\d)$', OCR_SIM_SUPPORTS.ocr_single_line(self.device.image))
+        fail = fail or self.sim_read_fail(x)
+        m = re.search(r'x(\d)', SIM_DIGITS.read(self.device.image, SIM_SUPPORTS_AREA))
         return SimTraining(index=index, level=level, gains=gains, fail=fail, supports=int(m[1]) if m else 0)
+
+    def sim_read_gauges(self):
+        """
+        Returns:
+            dict[int, int] | None: The attributes, None if one was not read
+        """
+        attrs = {}
+        for attr, ocr in zip(self.sim.attrs, self.sim_layout(OCR_SIM_GAUGES)):
+            m = re.search(r'(\d{2,4})/', SIM_DIGITS.read(self.device.image, ocr.area))
+            if not m or not self.sim_attr_near(attr, int(m[1])):
+                m = re.search(r'(\d{2,4})\s*/', ocr.ocr_single_line(self.device.image))
+                if not m or not self.sim_attr_near(attr, int(m[1])):
+                    return None
+            attrs[attr] = int(m[1])
+        return attrs
 
     def sim_training_button(self, index, chosen=False):
         x, y = SIM_TRAIN_X[index], SIM_TRAIN_CHOSEN_Y if chosen else SIM_TRAIN_Y
-        return ClickButton((x - 18, y - 12, x + 18, y + 12), name=f'SIM_TRAINING_{index + 1}')
+        name = 'SIM_TRAINING_GO' if chosen else f'SIM_TRAINING_{index + 1}'
+        return ClickButton((x - 18, y - 12, x + 18, y + 12), name=name)
 
     """
     Outing
@@ -411,10 +501,28 @@ class SimPage:
         text = re.sub(r'^\W+|\W+$', '', OCR_SIM_TITLE.ocr_single_line(self.device.image))
         return self.sim.match(text, self.sim.events)
 
+    def sim_options_ready(self):
+        """
+        Returns:
+            bool: If all of the text is written and an option can be chosen, told by the lines below them
+        """
+        left, up, right, low = SIM_OPTIONS_LINES
+        gray = self.device.image[up:low, left:right].mean(axis=2)
+        dark = np.minimum(gray[:-6], gray[6:]) - gray[3:-3] > 5
+        half = dark.shape[1] // 2
+        return all(any(longest_run(row) >= 30 for row in part) for part in (dark[:, :half], dark[:, half:]))
+
     def sim_read_options(self):
         """
         Returns:
             list[SimOption]:
         """
-        return parse_options(OCR_SIM_OPTIONS.detect_and_ocr(self.device.image)) \
-            or parse_options(OCR_SIM_TEXT.detect_and_ocr(self.device.image))
+        left, up, right, low = SIM_OPTIONS_AREA
+        crop = self.device.image[up:low, left:right].astype(np.int16)
+        red, blue = crop[..., 0], crop[..., 2]
+        rows = np.flatnonzero(((blue < 200) & (blue - red > 30)).sum(axis=1) >= 6)
+        if len(rows):
+            ocr = Ocr((left, up + max(int(rows[0]) - 10, 0), right, low), name='OCR_SIM_OPTIONS')
+            if options := parse_options(ocr.detect_and_ocr(self.device.image)):
+                return options
+        return parse_options(OCR_SIM_TEXT.detect_and_ocr(self.device.image))

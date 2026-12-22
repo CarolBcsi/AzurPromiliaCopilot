@@ -30,10 +30,13 @@ SIM_SHOP_VIEWS = 4
 SIM_HUNT_XY = {1: (292, 165), 2: (602, 165), 3: (150, 372), 4: (445, 372), 5: (738, 372), 6: (292, 580), 7: (602, 580)}
 # From their centers: the picture, a dark ? as long as it is not open, and the ribbon 进行中 below it
 SIM_HUNT_PICTURE = (-40, -40, 40, 25)
+SIM_HUNT_DONE = (-25, -25, 25, 25)
 SIM_HUNT_RIBBON = (-42, 52, 42, 70)
 OCR_SIM_HUNT = Ocr((916, 58, 1090, 88), name='OCR_SIM_HUNT')
 SIM_HUNT_BUY = ClickButton((960, 642, 1080, 662), name='SIM_HUNT_BUY')
 SIM_GUILD_BLANK = ClickButton((750, 170, 770, 190), name='SIM_GUILD_BLANK')
+# The sign left of the title leaves too
+SIM_GUILD_BACK = ClickButton((46, 30, 64, 48), name='SIM_GUILD_BACK')
 SIM_GUILD_CLOSE = ClickButton((1218, 18, 1257, 57), name='SIM_GUILD_CLOSE')
 # Label of the hunts on the outing map
 HUNT_LABELS = ('悬赏令', '懸賞令')
@@ -67,7 +70,8 @@ class SimShop(SimPage):
         Returns:
             int | None: The voucher worth its deposit
         """
-        goods = {i: g for i, g in self.sim.goods.items() if g['kind'] == KIND_VOUCHER and i not in self.sim_hunts_shut}
+        goods = {i: g for i, g in self.sim.goods.items()
+                 if g['kind'] == KIND_VOUCHER and i not in self.sim_hunts_shut | self.sim_hunts_done}
         return self.policy.goods_choice(self.state, {i: g['cost'] for i, g in goods.items()})
 
     def sim_hunt_wanted(self):
@@ -79,21 +83,38 @@ class SimShop(SimPage):
             return False
         return self.sim_hunt_choice() is not None
 
+    def sim_hunts_over(self):
+        """
+        Returns:
+            set[int]: Hunts with a golden flower, 完了
+        """
+        return {n for n, xy in SIM_HUNT_XY.items() if self.image_color_count(
+            area_offset(SIM_HUNT_DONE, xy), color=(223, 193, 127), threshold=235, count=500)}
+
     def sim_on_guild(self):
         self.sim_guild_seen = True
+        # A tap on X while the pictures come in is lost, and the page does not take another one for long
+        if not self.sim_guild_timer.reached():
+            return
         if any(self.image_color_count(area_offset(SIM_HUNT_RIBBON, xy), color=(95, 38, 38), threshold=235, count=500)
                for xy in SIM_HUNT_XY.values()):
             # 进行中, the others are not sold until it is over
             self.sim_hunted = self.sim_hunting = True
-        shut = {n for n, xy in SIM_HUNT_XY.items() if self.image_crop(area_offset(SIM_HUNT_PICTURE, xy)).std() < 25}
-        self.sim_hunts_shut |= {
-            i for i, goods in self.sim.goods.items() if goods['kind'] == KIND_VOUCHER and goods['order'] in shut}
+        over = self.sim_hunts_over()
+        dark = {n for n, xy in SIM_HUNT_XY.items() if self.image_crop(area_offset(SIM_HUNT_PICTURE, xy)).std() < 25}
+        hunts = {i: goods['order'] for i, goods in self.sim.goods.items() if goods['kind'] == KIND_VOUCHER}
+        self.sim_hunts_done |= {i for i, number in hunts.items() if number in over}
+        # Not open yet
+        self.sim_hunts_shut |= {i for i, number in hunts.items() if number in dark}
         pick = None if self.sim_hunted else self.sim_hunt_choice()
         if pick is None:
             self.sim_hunted = True
             # The voucher that is open covers the close button, which is too pale here for MENU_CLOSE
             opened = re.search(r'\d\D*$', OCR_SIM_HUNT.ocr_single_line(self.device.image))
-            self.click_interval(SIM_GUILD_BLANK if opened else SIM_GUILD_CLOSE, interval=2)
+            if opened:
+                self.click_interval(SIM_GUILD_BLANK, interval=2)
+            elif self.click_interval(SIM_GUILD_CLOSE if self.sim_guild_close < 2 else SIM_GUILD_BACK, interval=4):
+                self.sim_guild_close += 1
             return
         number = self.sim.goods[pick]['order']
         shown = re.search(r'(\d)\D*$', OCR_SIM_HUNT.ocr_single_line(self.device.image))
