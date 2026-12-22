@@ -2,12 +2,14 @@
 Hours the stations of the homestead stood still, a game day and station: config/<config>.home_loop.json, read by the
 daily report.
 
-    {"days": {"2026-12-23": {"stations": {"2020": {"name": "熔炼铺", "stopped_h": 3.5, "causes": {"material": 3.5}}},
-                             "table_empty_h": 0.0, "income": 326000}},
+    {"days": {"2026-12-23": {"stations": {"2020": {"name": "熔炼铺", "stopped_h": 3.5, "causes": {"material": 3.5},
+                                          "lacks": {"common_item:303007": 3.5}}},
+                             "table_empty_h": 0.0, "income": 326000, "planned": 1430000, "hours": 24.0}},
      "now": {"2020": {"name": "熔炼铺", "until": 1797984000, "stops_by": "common_item:303007"}}}
 
 The key of a day is the game day, from 04:00 to 04:00. `income` is what the
-orders and sales of the home paid, not the balance.
+orders and sales of the home paid, not the balance. `planned` is what the day plan
+would have brought in the `hours` of the day that were counted.
 """
 from datetime import timedelta
 
@@ -52,28 +54,36 @@ class HomeDaily:
         self.satiety = data.get('satiety')
 
     def day(self, name):
-        return self.days.setdefault(name, {'stations': {}, 'table_empty_h': 0., 'income': 0})
+        return self.days.setdefault(name, {'stations': {}, 'table_empty_h': 0., 'income': 0, 'planned': 0, 'hours': 0.})
 
-    def count(self, now, before, table_empty=False, income=0):
+    def count(self, now, before, table_empty=False, income=0, planned=0):
         """
         Add the hours since the last count.
 
         Args:
             now (int): Unix seconds
-            before (dict[int, tuple[str, int, str]]): HomeBuilding id -> (name, unix seconds its queue was
-                empty, cause), as the last visit left it
+            before (dict[int, tuple]): HomeBuilding id -> (name, unix seconds its queue was empty, cause, key of what
+                lacked), as the last visit left it
             table_empty (bool): If the table was read at 0 when the last visit left and when this one came. Between
                 a read above 0 and one of 0 the moment is not known (the drain went from 150 to 3255 an hour), so
                 the hours are the least they can be
             income (int): Home coins of the orders and sales of this visit
+            planned (float): Coins a day of the day plan
         """
         if self.time and self.time < now:
-            for building, (name, until, cause) in before.items():
+            for day, hours in game_days(self.time, now):
+                entry = self.day(day)
+                entry['hours'] = round(entry.get('hours', 0.) + hours, 3)
+                entry['planned'] = round(entry.get('planned', 0) + planned * hours / 24)
+            for building, (name, until, cause, *lacks) in before.items():
                 for day, hours in game_days(max(until, self.time), now):
                     entry = self.day(day)['stations'].setdefault(
                         str(building), {'name': name, 'stopped_h': 0., 'causes': {}})
                     entry['stopped_h'] = round(entry['stopped_h'] + hours, 3)
                     entry['causes'][cause] = round(entry['causes'].get(cause, 0.) + hours, 3)
+                    if lacks and lacks[0]:
+                        known = entry.setdefault('lacks', {})
+                        known[lacks[0]] = round(known.get(lacks[0], 0.) + hours, 3)
             if table_empty:
                 for day, hours in game_days(self.time, now):
                     entry = self.day(day)

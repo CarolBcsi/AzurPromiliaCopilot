@@ -106,7 +106,7 @@ class TestCatalog:
 class TestProgram:
     def test_simplex(self):
         # max 3x + 5y, x <= 4, 2y <= 12, 3x + 2y <= 18: 36 at (2, 6)
-        units = simplex(np.array([3., 5.]), np.array([[1., 0.], [0., 2.], [3., 2.]]), np.array([4., 12., 18.]))
+        units, worth = simplex(np.array([3., 5.]), np.array([[1., 0.], [0., 2.], [3., 2.]]), np.array([4., 12., 18.]))
         assert units == pytest.approx([2, 6], abs=1e-4)
 
     def test_without_limit(self):

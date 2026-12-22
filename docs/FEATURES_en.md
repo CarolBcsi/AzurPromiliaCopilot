@@ -158,6 +158,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Homestead loop mode** (in development, off by default)
 - Only a "Dry run" for now: after each homestead task the log says how long each building runs and what it will lack first. It also counts the hours buildings stood still each day, and what orders and sales paid.
+- It also names a mine without a kibo and what that costs a day. The daily report shows the real income beside the planned one.
 - It clicks and spends nothing. The homestead tasks and the coin guide run as before.
 
 **Sell the goods only for sale** (off by default)
