@@ -62,7 +62,7 @@ QUIET_TURN = 2.5
 GUARD_MODE = {}
 # Not started for a player since 12-22: no round was ever won, the best one lasted 52 of its 87 s (20396, 12-21), and a
 # lost one gives nothing. A wave script sets it to try a new defence; True for everyone after the first live win.
-# Whether what stands there may be struck at all is another question, asked in WorldMinigames.mg_must_leave().
+# Whether what stands there may be struck at all is another question, asked with minigame_attacks().
 PLAYED = False
 # 20396 18:56 (frames 01:17:27-01:15:64): standing at the post the character was idle for 3 s, COMBO frozen at 22,
 # while the Lv.53 elite and a 柔风鹰 hovered 8-10 m away and the post kept losing HP. The fliers hit the post from

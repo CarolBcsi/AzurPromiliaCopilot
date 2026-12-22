@@ -2722,7 +2722,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         and self.is_in_main() and not self.appear(POPUP_CONFIRM) and not self.is_flying()):
                     self._mg_dismount()
                     res = observe_camp_marker(self, spec)
-            elif not has_pending_gold(self, spec) and self.mg_must_leave(spec):
+            elif minigame_attacks(spec) and not has_pending_gold(self, spec) and self.field_must_leave():
                 self.field_unproven_log(f'小游戏 {spec.id}', f'Minigame {spec.id}')
                 res = SKIP
             elif has_pending_gold(self, spec):
@@ -2823,18 +2823,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_stats_record(spec, res)
         return res
 
-    def mg_must_leave(self, spec) -> bool:
-        """
-        If a challenge is left alone because its strikes can reach enemies that are not proven ordinary. Its own
-        enemies may be proven, the wild kibo beside them are not: no group is given to the check.
-        """
-        return minigame_attacks(spec) and self.field_must_leave()
-
     def _mg_playable(self, targets, record) -> list:
         """
-        The targets without the challenges mg_must_leave() leaves, so that nobody travels to them. A won one with a
-        reward to collect stays. Nothing is recorded: they come back as soon as the setting allows them. The same
-        for the scarecrow, as long as its defence has not been won once (scarecrow.PLAYED).
+        The targets without the challenges whose strikes can reach enemies that are not proven ordinary, so that
+        nobody travels to them. Their own enemies may be proven, the wild kibo beside them are not: no group is given
+        to field_must_leave(). A won one with a reward to collect stays. Nothing is recorded: they come back as soon
+        as the setting allows them. The same for the scarecrow, as long as its defence has not been won once
+        (scarecrow.PLAYED).
         """
         from tasks.explore.minigames import scarecrow
 
