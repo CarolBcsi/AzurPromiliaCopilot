@@ -2833,8 +2833,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def _mg_playable(self, targets, record) -> list:
         """
         The targets without the challenges mg_must_leave() leaves, so that nobody travels to them. A won one with a
-        reward to collect stays. Nothing is recorded: they come back as soon as the setting allows them.
+        reward to collect stays. Nothing is recorded: they come back as soon as the setting allows them. The same
+        for the scarecrow, as long as its defence has not been won once (scarecrow.PLAYED).
         """
+        from tasks.explore.minigames import scarecrow
+
+        if not scarecrow.PLAYED and any(minigame_spec(t.ref).type == 23 for t in targets):
+            scarecrow.unplayed_log()
+            targets = [t for t in targets if minigame_spec(t.ref).type != 23]
         if not self.field_must_leave():
             return targets
         from tasks.explore.minigames.rewards import pending_gold

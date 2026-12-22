@@ -38,7 +38,7 @@ def _scene(monkeypatch, spec, frames):
     monkeypatch.setattr(scarecrow, 'boss_active_layer_ratio', lambda _: None)
     # The frame-level tests below were written for holding the post; 'tag' has its own tests
     monkeypatch.setattr(scarecrow, 'GUARD_MODE', {spec.id: 'hold'})
-    monkeypatch.setattr(scarecrow, 'STRIKES', True)
+    monkeypatch.setattr(scarecrow, 'PLAYED', True)
     ui.now = 0.
     monkeypatch.setattr(scarecrow, 'time', SimpleNamespace(monotonic=lambda: ui.now))
     monkeypatch.setattr(scarecrow.OCR_GUARD_TIMER, 'ocr_single_line', lambda _: f'01:{30 - int(ui.now):02}:00')

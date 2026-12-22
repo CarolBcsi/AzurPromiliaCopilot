@@ -6,7 +6,7 @@ from alasio.base.exception import GameStuckError, GameTooManyClickError
 
 from module.config.config_file import ConfigFile
 from tasks.explore import region_plan
-from tasks.explore.minigames import rewards
+from tasks.explore.minigames import rewards, scarecrow
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.runner import MINIGAME_FIGHT_TYPES, WorldMinigames, minigame_has_fight
 from tasks.explore.minigames.stats import MinigameStats
@@ -76,6 +76,7 @@ def runner(tmp_path, monkeypatch):
     monkeypatch.setattr(region_plan, 'group_targets_by_decisions', lambda *_: [])
     monkeypatch.setattr(region_plan, 'log_region_plan', lambda *_a, **_kw: None)
     monkeypatch.setattr(team_module, 'combat_pending', lambda _name: 0)
+    monkeypatch.setattr(scarecrow, 'PLAYED', True)
     mg.rec = RouteRecord(ConfigFile('test', 'route', folder=str(tmp_path)))
     return mg
 
@@ -253,3 +254,12 @@ class TestStrict:
                                position=minigame_spec(pid).pos[:2])
         assert runner.collect_minigame(stop) == SKIP
         assert bool(calls) is played
+
+
+def test_a_scarecrow_never_won_is_left_out_for_that_reason_only(runner, monkeypatch):
+    monkeypatch.setattr(scarecrow, 'PLAYED', False)
+    plans = []
+    monkeypatch.setattr(region_plan, 'build_region_plan',
+                        lambda pid, targets, **kw: plans.extend(minigame_spec(t.ref).type for t in targets) or [])
+    runner.sweep_minigame_types([3, 23, 24], record=runner.rec)
+    assert set(plans) == {3, 24} and not runner.rec.entries

@@ -60,10 +60,10 @@ QUIET_TURN = 2.5
 # - 'hold': stay within HOLD_RADIUS of the post. Five strategies of that kind lost at the same rate (12-13..12-16):
 #   the birds nobody hit never left the post.
 GUARD_MODE = {}
-# Off since 12-22: no round is started. The attackers (groupType 0, species with 闪光 odds in the pet table) and the
-# wild kibo around most posts may be 闪光, which most likely shows the plain species name (192 of 196 species have no
-# other). Until it is known that a challenge's own spawns never roll a special kibo, none may be struck.
-STRIKES = False
+# Not started for a player since 12-22: no round was ever won, the best one lasted 52 of its 87 s (20396, 12-21), and a
+# lost one gives nothing. A wave script sets it to try a new defence; True for everyone after the first live win.
+# Whether what stands there may be struck at all is another question, asked in WorldMinigames.mg_must_leave().
+PLAYED = False
 # 20396 18:56 (frames 01:17:27-01:15:64): standing at the post the character was idle for 3 s, COMBO frozen at 22,
 # while the Lv.53 elite and a 柔风鹰 hovered 8-10 m away and the post kept losing HP. The fliers hit the post from
 # range: the character must go to them. Fight anywhere within 14 m with lock-on, return only past 18 m.
@@ -575,11 +575,16 @@ class GuardPlan:
         return f'{self.mode}, HP lost per wave {self.waves}'
 
 
+def unplayed_log():
+    logger.warning('守护稻草人：目前的打法还没有赢过一次，先不打 / '
+                   'Scarecrow defence: never won with the current way to play it, left out for now')
+
+
 def defend_scarecrow(ui, spec):
     from tasks.explore.minigames.plate_identity import SPECIAL, UNKNOWN, PlateReader, enemy_names
 
-    if not STRIKES:
-        logger.warning(f'T23 pl={spec.id}: not played, a 闪光 kibo cannot be told from an ordinary one')
+    if not PLAYED:
+        unplayed_log()
         return SKIP
     dummy = spec.objects_by_tag('dummy')
     chest = spec.objects_by_tag('chest')
