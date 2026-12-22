@@ -15,6 +15,7 @@ from tasks.combat.boss_catch import (
     boss_catch_hp_ratio,
     boss_hp_ratio,
     boss_name_is_special,
+    boss_name_says_special,
     boss_name_ocr,
     is_boss_catchable,
     mask_and_save_boss_screenshot,
@@ -123,8 +124,23 @@ class TestShinyNameGuard:
         assert boss_name_is_special('异色柯瑞夏', boss=phantom)
         assert boss_name_is_special('星彩幻域兽·柯瑞夏', boss=phantom)
 
+    def test_every_boss_both_languages(self):
+        # 12-22: the JP client writes 異彩の<name>, read as a normal boss: it would have been attacked
+        for boss in WorldBoss.instances.values():
+            pet = boss.pet_keyword
+            for name in {boss.cn, boss.jp, *((pet.cn, pet.jp) if pet is not None else ())} - {''}:
+                assert not boss_name_is_special(name, boss=boss), name
+            for name, prefix in ((boss.cn, '异色'), (boss.cn, '星彩'), (boss.jp, '異彩の'), (boss.jp, '星彩の')):
+                assert boss_name_is_special(prefix + name, boss=boss), prefix + name
+                assert boss_name_says_special(prefix + name)
+            # the prefix misread, the name still tells
+            if len(boss.jp) >= 2:
+                assert boss_name_is_special('興彩の' + boss.jp, boss=boss)
+
     def test_mask_and_save_boss_screenshot(self, tmp_path, monkeypatch):
         from tasks.combat import boss_catch as bc
+        # the log file opens at its first line, before the root is moved
+        bc.logger.info('Boss screenshot')
         monkeypatch.setattr(bc.env, 'PROJECT_ROOT', tmp_path)
         img = np.full((720, 1280, 3), 200, dtype=np.uint8)
         saved = mask_and_save_boss_screenshot(img, prefix='test_shiny')
