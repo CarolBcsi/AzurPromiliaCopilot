@@ -5,19 +5,23 @@ with the mode off nothing is written.
 The first base of a home task: each method reads through the chore it wraps and passes its result on unchanged.
 """
 import time
+from collections import Counter
 from datetime import timedelta
 
 from alasio.base.timer import getnow
 from alasio.logger import logger
 
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
-from tasks.home.keywords import HomeBuilding
+from tasks.home.keywords import HomeBuilding, HomeCooking
+from tasks.home.loop.catalog import item_products, recipe_key
 from tasks.home.loop.daily import HomeDaily
+from tasks.home.loop.day import loop_day
 from tasks.home.loop.plan import loop_plan, station_recipes
 from tasks.home.loop.state import HomeState, key_of
 
 # The tasks whose Enable of the scheduler decides about a station: the player's switches stay in force
 STATION_TASKS = {2014: 'HomeMill', 10001: 'HomeCook', 2027: 'HomeCook'}
+MILL, COOKING_POT = 2014, 10001
 # 游戏日 starts at 04:00
 RESET_HOUR = 4
 
@@ -52,6 +56,8 @@ class HomeLoopNotes:
     loop_income = 0
     # Satiety on the table when this visit came, None if not read
     loop_came = None
+    # [(recipe key, amount)] started on this visit
+    loop_begun = ()
 
     """
     The visit
@@ -63,6 +69,7 @@ class HomeLoopNotes:
         self.loop_station = 0
         self.loop_income = 0
         self.loop_came = None
+        self.loop_begun = []
         if getattr(self.config, 'is_template_config', False) or loop_mode(self.config) == 'off':
             return
         self.loop_began = time.monotonic()
@@ -97,8 +104,12 @@ class HomeLoopNotes:
             reset=int(next_reset(getnow().astimezone()).timestamp()),
         )
         self.loop_count(state, plan, now)
+        day = loop_day(state, now, placed=self.loop_placed(), plots=plots,
+                       player_level=known_player_level(self.config, default=0), hours=plan.horizon,
+                       began=self.loop_begun)
         state.save()
         self.loop_log(plan, task, seconds)
+        day.log()
         self.loop_state = None
         return plan
 
@@ -107,15 +118,22 @@ class HomeLoopNotes:
         return bool(self.config.cross_get(task, 'Scheduler', 'Enable', default=False)
                     and self.config.cross_get(task, group, 'Enable', default=True))
 
+    def loop_placed(self):
+        """
+        Returns:
+            dict[int, int]: Stations with a queue whose task is on -> how many are placed
+        """
+        from tasks.home.building import BuildingLayoutRecord
+        placed = Counter(BuildingLayoutRecord.for_config(self.config).slots.values())
+        return {b: placed[b] for b in station_recipes() if placed[b] and self.config.cross_get(
+            STATION_TASKS.get(b, 'HomeProduce'), 'Scheduler', 'Enable', default=False)}
+
     def loop_buildings(self):
         """
         Returns:
             list[int]: Stations with a queue that are placed and whose task is on
         """
-        from tasks.home.building import BuildingLayoutRecord
-        placed = set(BuildingLayoutRecord.for_config(self.config).slots.values())
-        return [b for b in station_recipes() if b in placed and self.config.cross_get(
-            STATION_TASKS.get(b, 'HomeProduce'), 'Scheduler', 'Enable', default=False)]
+        return list(self.loop_placed())
 
     def loop_count(self, state, plan, now):
         """The hours since the last visit, by what that visit left"""
@@ -181,6 +199,7 @@ class HomeLoopNotes:
         # food is put on it by hand and by us: any amount within the capacity fits
         if self.loop_came is None:
             self.loop_came = current
+        self.loop_state.table_max = total
         self.loop_state.counts.pop('satiety', None)
         self.loop_state.note_count('satiety', current)
 
@@ -248,7 +267,38 @@ class HomeLoopNotes:
                              else owned)
             state.note_used(key_of(key), made * need)
         if made:
-            state.note_started(building.id, recipe.id, made, recipe.time)
+            self.loop_batch(building.id, recipe.id, made, recipe.time)
+
+    def loop_batch(self, building, product, amount, seconds):
+        """A batch started in a building"""
+        if self.loop_state is None or not amount or not building or not product:
+            return
+        self.loop_state.note_started(building, product, amount, seconds)
+        self.loop_begun.append((recipe_key(product), amount))
+
+    def cook_guide_batch(self, recipe, *args, **kwargs):
+        batch = super().cook_guide_batch(recipe, *args, **kwargs)
+        self.loop_batch(self.loop_station, recipe.variants[0][1], batch or 0, recipe.time)
+        return batch
+
+    def cook(self):
+        started = super().cook()
+        recipe = HomeCooking.find(self.config.HomeCook.Recipe)
+        self.loop_batch(self.loop_station or COOKING_POT, recipe.variants[0][1], started, recipe.time)
+        return started
+
+    def mill(self):
+        finish = super().mill()
+        for card, amount in getattr(self, 'mill_started', None) or ():
+            self.loop_batch(MILL, item_products().get(card.flour), amount, card.recipe.time)
+        return finish
+
+    def sale_used(self, *args, **kwargs):
+        used = super().sale_used(*args, **kwargs)
+        if self.loop_state is not None and used is not None:
+            self.loop_state.counts.pop('sold', None)
+            self.loop_state.note_count('sold', used)
+        return used
 
     def cook_open(self, building_id=None):
         opened = super().cook_open(building_id)
@@ -265,7 +315,7 @@ class HomeLoopNotes:
 
     def mill_open(self):
         opened = super().mill_open()
-        self.loop_station = 2014 if opened else 0
+        self.loop_station = MILL if opened else 0
         return opened
 
 

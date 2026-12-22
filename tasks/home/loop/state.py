@@ -102,6 +102,12 @@ class HomeState:
         # [(HomeOrder id, have, need)] with a list of counters each, when read
         self.board = [tuple(v) for v in data.get('board') or []]
         self.board_time = int(data.get('board_time') or 0)
+        # The plan of the game day (vars of economy.DayPlan and its 'day'), recipe key -> pieces behind its rate, when
+        self.day_plan = data.get('day_plan') or {}
+        self.credit = data.get('credit') or {}
+        self.credit_time = int(data.get('credit_time') or 0)
+        # Most satiety the table was seen to hold
+        self.table_max = int(data.get('table_max') or 0)
         # Unix seconds of the last visits, each at its last note
         self.visits = deque(data.get('visits') or [], maxlen=VISITS)
         # reading -> (seconds it takes on average, times measured)
@@ -116,7 +122,8 @@ class HomeState:
             'stations': {str(k): vars(s) for k, s in sorted(self.stations.items())},
             'seed_queue': self.seed_queue, 'seed_free': self.seed_free, 'seed_time': self.seed_time,
             'board': self.board, 'board_time': self.board_time,
-            'visits': list(self.visits),
+            'day_plan': self.day_plan, 'credit': self.credit, 'credit_time': self.credit_time,
+            'table_max': self.table_max, 'visits': list(self.visits),
             'costs': {k: list(v) for k, v in sorted(self.costs.items())},
         })
 
