@@ -27,6 +27,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.labour.asset import (
     LABOUR_ASSIGNED, LABOUR_FILTER, LABOUR_FILTER_CHECK, LABOUR_FILTER_CONFIRM, LABOUR_FILTERED)
 from module.base.button import ClickButton
+from module.base.words import has_any_word
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_labour
@@ -173,6 +174,18 @@ NEVER_DIALOGS = ('编队', '队伍', '小队', '轮盘', '牧场', '装备')
 SQUAD_DIALOG_WORDS = ('编队', '装备', '小队', '队伍')
 
 
+def labour_tag_busy(text):
+    """
+    Args:
+        text (str): Tag under a kibo of the grid
+
+    Returns:
+        bool: If it is one of a squad or of the ranch, in either language (JP: 騎乗チーム; the tag of the ranch has no
+            text in the JP tables, 放牧 and 牧場 are taken)
+    """
+    return text in BUSY_TAGS or has_any_word(text, '小队') or any(word in text for word in ('放牧', '牧場'))
+
+
 def labour_dialog_safe(text):
     """
     Args:
@@ -182,7 +195,7 @@ def labour_dialog_safe(text):
         bool: If it is one of SAFE_DIALOGS
     """
     text = text.replace(' ', '')
-    if any(word in text for word in NEVER_DIALOGS):
+    if has_any_word(text, *NEVER_DIALOGS):
         return False
     return any(safe in text for safe in SAFE_DIALOGS)
 
@@ -274,7 +287,7 @@ class HomeLabour(HomeBuildingList):
         texts = [LabourTagOcr((x - 34, top + 64, x + 34, top + 92), name='OCR_LABOUR_TAG').ocr_single_line(image)]
         wide = LabourTagOcr((x - 38, top + 50, x + 38, top + 96), name='OCR_LABOUR_TAG')
         texts += [r.ocr_text for r in wide.detect_and_ocr(image)]
-        return any(text in BUSY_TAGS for text in texts)
+        return any(labour_tag_busy(text) for text in texts)
 
     def labour_tile_signature(self, row, column):
         """
@@ -417,7 +430,7 @@ class HomeLabour(HomeBuildingList):
                         continue
                 else:
                     logger.warning(f'Labour dialog not known to be safe, cancel: {text}')
-                    if any(word in text for word in SQUAD_DIALOG_WORDS):
+                    if has_any_word(text, *SQUAD_DIALOG_WORDS):
                         # a kibo of a squad: skipped from now on, the next candidate takes the place
                         self.handle_popup_cancel()
                         self.labour_remember_equipped(tile, name)
@@ -499,6 +512,7 @@ class HomeLabour(HomeBuildingList):
             out: page_home_labour, no filter
         """
         name = HomeLaborType.find(spare).cn
+        full = self.labour_pool()[0]
         self.labour_filter(spare)
         out = None
         pooled = [(r, c) for r, c, p, _ in self.labour_tiles() if p]
@@ -506,25 +520,55 @@ class HomeLabour(HomeBuildingList):
             before = self.labour_counts()
             if not self.labour_tile_tap(tile, -1, name):
                 break
+            out = tile
             after = self.labour_counts()
             needed = [t for t in before if after.get(t, 0) < before[t] and after.get(t, 0) < demand.get(t, 0)]
             if not needed:
-                out = tile
                 break
             logger.info(f'It is needed for {[HomeLaborType.find(t).cn for t in needed]}, keep it')
             if not self.labour_tile_tap(tile, 1, name):
                 break
+            out = None
+        else:
+            needed = []
         self.labour_filter_clear()
-        if out is None:
-            return False
-        if self.labour_add(short):
+        if out is not None and not needed and self.labour_add(short):
             logger.info(f'One kibo of {name} made place for one of {HomeLaborType.find(short).cn}')
             return True
-        # never leave the place empty: the one taken out goes back
-        self.labour_filter(spare)
-        self.labour_tile_tap(out, 1, name)
-        self.labour_filter_clear()
+        self.labour_put_back(out, spare, full)
         return False
+
+    def labour_put_back(self, tile, labor, full):
+        """
+        Give a kibo taken out of the pool its place back, never leave the place empty: twice the same kibo, then any
+        free one of its type.
+
+        Args:
+            tile (tuple[int, int] | None): Its tile in the grid filtered by `labor`
+            labor (int): Work type
+            full (int): Kibo of the pool before it was taken out
+
+        Returns:
+            bool: If the pool has as many kibo as before
+
+        Pages:
+            in: page_home_labour, no filter
+            out: page_home_labour, no filter
+        """
+        name = HomeLaborType.find(labor).cn
+        for _ in range(2):
+            if tile is None or self.labour_pool()[0] >= full:
+                break
+            self.labour_filter(labor)
+            self.labour_tile_tap(tile, 1, name)
+            self.labour_filter_clear()
+        if self.labour_pool()[0] < full:
+            self.labour_add(labor)
+        used, total = self.labour_pool()
+        if used < full:
+            logger.warning(f'Labour pool {used}/{total}, {full} before: a place of {name} stays empty, the next run '
+                           f'fills it')
+        return used >= full
 
     def labour_balance(self, demand):
         """

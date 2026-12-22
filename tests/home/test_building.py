@@ -185,13 +185,29 @@ class TestBuildingList:
         counts = Counter(b.cn for b in inv)
         assert counts == {'工作台': 1, '孵化桩': 3, '纺车': 2, '熔炉': 2, '烹饪锅': 2}
 
-        # 12-22 04:08: the scan ended before the end of the list, the slots known from before count
-        bld._building_layout.update_slots({12: 13013})
-        frames[:] = [frame1]
+        # 12-22 04:08: the scan ended before the end of the list, the second one reads on
+        ends = iter([[frame1], [frame1, frame2]])
+
+        def scans(main_obj, find):
+            for frames[:] in [next(ends)]:
+                fake_insight(main_obj, find)
+
+        monkeypatch.setattr(home_building.BUILDING_LIST_DRAG, 'insight', scans)
         inv = bld.building_inventory()
-        assert len(inv) == 11
-        assert '空铁矿场' in [b.cn for b in inv]
+        assert len(inv) == 10
+
+        # both ended early, at different places: nothing known is dropped
+        ends = iter([[frame1], [frame1, frame2[:8]]])
+        bld._building_layout.update_slots({12: 13013})
+        inv = bld.building_inventory()
+        assert '空铁矿场' in [b.cn for b in inv] and len(inv) == 11
         assert bld._building_layout.slots_of(13013) == [12]
+
+        # read to the same end twice: the building after it was taken down
+        ends = iter([[frame1, frame2], [frame1, frame2]])
+        inv = bld.building_inventory()
+        assert len(inv) == 10
+        assert bld._building_layout.slots_of(13013) == []
 
 
 class TestForge1221:

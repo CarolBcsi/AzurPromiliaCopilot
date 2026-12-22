@@ -411,17 +411,26 @@ class HomeBuildingList(HomeUI):
 
         BUILDING_LIST_DRAG.insight(self, find=read)
         if by_slot:
-            # a drag that did not take ends the scan early (12-22 04:08: 22 of 31 buildings, the last two mines
-            # missing): the slots known before stay
-            seen = {slot: b.id for slot, b in by_slot.items()}
-            for slot, ident in layout.slots.items():
-                building = HomeBuilding.find_or_none(ident) if slot not in by_slot else None
-                if building is not None:
-                    by_slot[slot] = building
-            if len(by_slot) > len(seen):
-                logger.info(f'Buildings not in view, known from before: {sorted(set(by_slot) - set(seen))}')
-            layout.mark_scanned(seen, max_seen=max(by_slot))
+            known = {slot: ident for slot, ident in layout.slots.items() if HomeBuilding.find_or_none(ident)}
+            end = max(by_slot)
+            if set(known) - set(by_slot):
+                # a drag that did not take ends the scan early (12-22 04:08: 22 of 31 buildings, the last two mines
+                # missing). The list read to the same end twice is that short: buildings after it were taken down
+                logger.info(f'Buildings not in view, read again: {sorted(set(known) - set(by_slot))}')
+                self.building_list_enter()
+                first, by_slot_first = end, dict(by_slot)
+                by_slot.clear()
+                BUILDING_LIST_DRAG.insight(self, find=read)
+                again = max(by_slot, default=0)
+                by_slot.update({slot: b for slot, b in by_slot_first.items() if slot not in by_slot})
+                end = max(first, again)
+                gone = first == again
+            else:
+                gone = True
+            layout.mark_scanned({slot: b.id for slot, b in by_slot.items()}, max_seen=end if gone else 0)
             layout.save()
+            by_slot.update({slot: HomeBuilding.find(ident) for slot, ident in layout.slots.items()
+                            if slot not in by_slot and slot in known})
         slotted_ids = {b.id for b in by_slot.values()}
         buildings = [by_slot[slot] for slot in sorted(by_slot)] + [
             b for bid, b in fallback.items() if bid not in slotted_ids

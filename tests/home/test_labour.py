@@ -126,6 +126,7 @@ class SimPool:
         main.labour_tiles = lambda: [(i, 0, k in self.pool, False) for i, k in enumerate(self.view())]
         main.labour_free = lambda labor: [(i, 0) for i, k in enumerate(self.view()) if k not in self.pool]
         main.labour_tile_tap = self.tap
+        main.labour_pool = lambda: (len(self.pool), 32)
         main.labour_add = self.add
         return main
 
@@ -170,6 +171,19 @@ class TestBalance:
         assert sim.make().labour_balance({7: 6, 5: 2}) == 0
         assert sim.pool == set(self.POOL)
 
+    def test_failed_put_back(self, monkeypatch):
+        # the kibo taken out does not go back: another one of its type takes the place, never an empty one in silence
+        sim = SimPool({**self.POOL, 'f3': (5,)}, {'squad': (7,), 'f9': (5,)}, refused={'squad', 'f3'})
+        assert sim.make().labour_balance({7: 6, 5: 2}) == 0
+        assert sim.pool == set(self.POOL) - {'f3'} | {'f9'}
+        # a kibo needed for another type does not go back either (f4 mines too)
+        sim = SimPool(self.POOL, {'new': (7,)}, refused={'f4', 'new'})
+        warnings = []
+        monkeypatch.setattr('tasks.home.labour.logger.warning', warnings.append)
+        sim.make().labour_balance({7: 6, 5: 2})
+        assert len(sim.pool) == len(self.POOL) - 1
+        assert any('stays empty' in w for w in warnings)
+
     def test_no_free_kibo_takes_nobody_out(self):
         sim = SimPool(self.POOL, {})
         assert sim.make().labour_balance({7: 6, 5: 2}) == 0
@@ -208,6 +222,22 @@ class TestDialog:
         text = OCR_LABOUR_DIALOG.ocr_single_line(main.device.image)
         assert '编队' in text and any(w in text for w in SQUAD_DIALOG_WORDS)
         assert not labour_dialog_safe(text)
+
+
+class TestWordsJP:
+    def test_dialogs(self):
+        from module.base.words import has_any_word
+        from tasks.home.labour import SQUAD_DIALOG_WORDS, labour_dialog_safe
+        for text in ('このキボは戦闘編成に含まれています。切り替えますか?',
+                     'このキボはマウント編成に含まれています。切り替えますか?',
+                     'キボは装備中です。派遣してもよろしいですか?'):
+            assert has_any_word(text, *SQUAD_DIALOG_WORDS)
+            assert not labour_dialog_safe(text)
+
+    def test_tags(self):
+        from tasks.home.labour import labour_tag_busy
+        assert all(labour_tag_busy(t) for t in ('騎乗チーム', '謎解きチーム', '戦闘チーム', '骑乘小队', '放牧中'))
+        assert not any(labour_tag_busy(t) for t in ('', '30', '派遣中'))
 
 
 class TestFilterJP:
