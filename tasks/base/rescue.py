@@ -36,7 +36,7 @@ def is_blank_hint(text):
     Returns:
         bool: If it says that a tap closes the overlay
     """
-    return any(word in text for word in BLANK_TAP) and any(word in text for word in BLANK_LEAVE)
+    return any(word in text for word in BLANK_TAP) and any(word in text for word in BLANK_LEAVE)  # cn-only: both listed
 
 
 class RescueHandler(PopupHandler):
