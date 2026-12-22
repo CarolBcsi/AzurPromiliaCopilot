@@ -680,7 +680,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
                 if again:
                     continue
                 logger.warning('Won by hand twice without reaching the chest, no more runs of this stage')
-                self.combat_done += 1
+                # The limits of a loss hold for the caller (losses of the day, a lower difficulty, tomorrow): with
+                # stamina left the task would come back to the same chest every half hour. combat_result says 'won'
+                self.combat_defeated = True
                 break
             if not result:
                 self.combat_defeated = True

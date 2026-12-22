@@ -116,6 +116,28 @@ class TestGoal:
         assert not main.is_combat_chest_goal()
         assert ('release',) in main.joystick.moves
 
+    def test_one_walk_a_fight(self, monkeypatch):
+        # A goal that comes and goes: the seconds of the walk go on, the stall does not start over
+        main = fighter(frame('combat/manual_cleared'))
+        resets = []
+        monkeypatch.setattr(main, 'combat_progress_reset', lambda: resets.append(1))
+        main.is_combat_chest_goal()
+        assert main.is_combat_chest_goal()
+        main.combat_chest_step()
+        walk = main._chest_goal_timer
+        for _ in range(2):
+            main.device.set_image(no_goal())
+            main._chest_goal_seen = Timer(0).start()
+            assert not main.is_combat_chest_goal()
+            main.device.set_image(frame('combat/manual_cleared'))
+            assert not main.is_combat_chest_goal()
+            assert main.is_combat_chest_goal()
+            assert main.combat_chest_step() != 'timeout'
+            assert main._chest_goal_timer is walk
+        assert not resets
+        main._chest_goal_timer = Timer(0).start()
+        assert main.combat_chest_step() == 'timeout'
+
 
 class TestWalk:
     def test_held_on_the_left(self):
@@ -264,7 +286,7 @@ class TestCombat:
     def test_chest_missed_twice_ends(self):
         main, left = self.run('cleared', 'cleared', True)
         assert left == [True]
-        assert (main.combat_result, main.combat_claimed, main.combat_defeated) == ('won', 0, False)
+        assert (main.combat_result, main.combat_claimed, main.combat_defeated) == ('won', 0, True)
 
     def test_lost_after_a_win(self):
         main, _ = self.run(True, False)

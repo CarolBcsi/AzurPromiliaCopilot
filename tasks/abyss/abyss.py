@@ -880,7 +880,7 @@ class AbyssUI(Combat):
             return super().combat_leftover(skip_first_screenshot=True)
         logger.hr('Abyss leftover', level=1)
         if end is None:
-            end = self.combat_execute()
+            end = self.combat_execute() is True
         if end:
             self.combat_finish()
         else:
@@ -944,7 +944,8 @@ class AbyssUI(Combat):
         self.combat_defeated = False
         if not self.combat_prepare():
             return False
-        if not self.combat_execute():
+        # 'cleared', a chest not reached: the stage was left like a lost one, no result page comes
+        if self.combat_execute() is not True:
             self.combat_defeated = True
             self.combat_defeat_exit()
             return False
