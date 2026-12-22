@@ -13,8 +13,16 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.event.sim.asset import (
-    SIM_CARD_LEAVE, SIM_CARD_START, SIM_OUTING_CHECK, SIM_SHOP_LEAVE, SIM_TEXT_BUTTON, SIM_TEXT_NEXT, SIM_TRIAL_SKIP,
-    SIM_TRIAL_START)
+    SIM_CARD_LEAVE,
+    SIM_CARD_START,
+    SIM_ENDING_GO,
+    SIM_OUTING_CHECK,
+    SIM_SHOP_LEAVE,
+    SIM_TEXT_BUTTON,
+    SIM_TEXT_NEXT,
+    SIM_TRIAL_SKIP,
+    SIM_TRIAL_START,
+)
 from module.base.button import ClickButton
 from module.exception import RequestHumanTakeover
 from tasks.base.guide import read_guide
@@ -22,8 +30,19 @@ from tasks.event.page import EventPage
 from tasks.event.sim.data import SimData
 from tasks.event.sim.fight import SimFight
 from tasks.event.sim.page import (
-    OCR_SIM_END_SCORE, OCR_SIM_TRAIN_STAMINA, SIM_END_BACK, SIM_FAILED_AGAIN, SIM_REST, SIM_RESULT_AGAIN,
-    SIM_RESULT_BACK, SIM_TAP, SIM_TRAIN, SIM_TRAIN_MOOD_AREA, SIM_TRIAL_GO)
+    OCR_SIM_END_SCORE,
+    OCR_SIM_TRAIN_STAMINA,
+    SIM_END_BACK,
+    SIM_ENDING_XY,
+    SIM_FAILED_AGAIN,
+    SIM_REST,
+    SIM_RESULT_AGAIN,
+    SIM_RESULT_BACK,
+    SIM_TAP,
+    SIM_TRAIN,
+    SIM_TRAIN_MOOD_AREA,
+    SIM_TRIAL_GO,
+)
 from tasks.event.sim.policy import RunState, SimPolicy
 from tasks.event.sim.shop import HUNT_LABELS, SIM_SHOP, SIM_VOUCHER, SimShop
 
@@ -57,6 +76,8 @@ class SimRun(SimShop, EventPage):
         self.sim_guild_close = 0
         # 完了, for the rest of the run
         self.sim_hunts_done = set()
+        # Articles of the shop and the pictures of their names
+        self.sim_goods_seen = []
         self.sim_reset_day()
         self.sim_pins = []
         # Without the lines below the options the text is read after a while anyway
@@ -70,6 +91,7 @@ class SimRun(SimShop, EventPage):
         # Fights of the trial on hand, and if the way into one is on screen
         self.sim_fights = 0
         self.sim_fighting = False
+        self.sim_ending_taps = 0
         # Final score, from the last page of the run
         self.sim_score = 0
 
@@ -86,6 +108,8 @@ class SimRun(SimShop, EventPage):
         self.sim_read = False
         # What only a new day changes was read
         self.sim_day_read = False
+        self.sim_actions = 0
+        self.sim_acted = False
         # Outing: the pins of today were read, the one to look at, the one to start
         self.sim_pins_read = False
         self.sim_pin = None
@@ -157,7 +181,7 @@ class SimRun(SimShop, EventPage):
         """
         if self.sim_day_read and (actions := self.sim_read_actions()) is not None:
             # The training page shows the rest, and nobody talks over it there
-            self.state.actions = actions
+            self.state.actions = min(actions, self.sim_actions)
             return True
         attrs = self.sim_read_attrs()
         if attrs is None or self.sim_attrs_odd(attrs):
@@ -176,7 +200,7 @@ class SimRun(SimShop, EventPage):
             if self.sim.has_money:
                 state.debt = self.sim_read_debt()
             state.status = dict.fromkeys(self.sim_read_status())
-            self.sim_day_read = True
+            self.sim_day_read, self.sim_actions = True, actions
         if not state.end:
             state.end = self.sim_guess_end(attrs)
         state.attrs, state.stamina, state.actions, state.mood = attrs, stamina, actions, self.sim_read_mood()
@@ -195,7 +219,8 @@ class SimRun(SimShop, EventPage):
         A day of training: look at the trainings, then train or rest
         """
         if self.sim_plan == 'rest':
-            self.click_interval(SIM_REST, interval=3)
+            if self.click_interval(SIM_REST, interval=3):
+                self.sim_acted = True
             return
         if not self.sim_read:
             self.sim_read = self.sim_update_state()
@@ -237,7 +262,9 @@ class SimRun(SimShop, EventPage):
             if self.sim_plan == 'rest':
                 return
         # A tap on the chosen one trains, so it is always told apart on this very screenshot, not on what was read
-        self.click_interval(self.sim_training_button(self.sim_plan, chosen=chosen == self.sim_plan), interval=2)
+        go = chosen == self.sim_plan
+        if self.click_interval(self.sim_training_button(self.sim_plan, chosen=go), interval=2) and go:
+            self.sim_acted = True
 
     def sim_trainings_left(self):
         """
@@ -443,6 +470,20 @@ class SimRun(SimShop, EventPage):
             return
         self.click_interval(SIM_RESULT_BACK, interval=2)
 
+    def sim_on_ending(self):
+        """
+        The run is good for more than one ending: the one it was played for
+        """
+        if not self.sim_result_timer.reached():
+            return
+        wanted = sorted(self.sim.ends).index(self.state.end) if self.state.end else None
+        if wanted is not None and self.sim_ending_chosen() != wanted and self.sim_ending_taps < 3:
+            x, y = self.sim_layout(SIM_ENDING_XY)[wanted]
+            if self.click_interval(ClickButton((x - 12, y - 12, x + 12, y + 12), name='SIM_ENDING'), interval=2):
+                self.sim_ending_taps += 1
+            return
+        self.appear_then_click(SIM_ENDING_GO, interval=4)
+
     def sim_on_end(self):
         """
         The ending with its grade and score
@@ -519,7 +560,7 @@ class SimRun(SimShop, EventPage):
             'card': self.sim_on_card, 'text': self.sim_on_text, 'shop': self.sim_on_shop,
             'guild': self.sim_on_guild,
             'trial': self.sim_on_trial, 'trial_team': self.sim_on_trial_team, 'result': self.sim_on_result,
-            'defeat': self.sim_on_defeat, 'end': self.sim_on_end,
+            'defeat': self.sim_on_defeat, 'ending': self.sim_on_ending, 'end': self.sim_on_end,
         }
         unknown = Timer(SIM_UNKNOWN, count=30).start()
         quiet = Timer(0.6, count=2).start()
@@ -541,14 +582,16 @@ class SimRun(SimShop, EventPage):
                 if last == 'day' and page == 'outing' or page == 'day' and last != 'day':
                     self.sim_reset_day()
                 if last in ('train', 'run') and page in ('', 'day'):
-                    # The action was taken
+                    # The action was taken, the run page shows the old number for a moment
+                    if self.sim_acted:
+                        self.sim_actions, self.sim_acted = max(self.state.actions - 1, 0), False
                     self.sim_plan, self.sim_read, self.sim_views = None, False, {}
                 if page == 'text':
                     self.sim_text_timer.reset()
                 if page == 'guild':
                     self.sim_guild_timer.reset()
                     self.sim_guild_close = 0
-                if page in ('result', 'end'):
+                if page in ('result', 'ending', 'end'):
                     self.sim_result_timer.reset()
                 if page not in ('outing', ''):
                     self.sim_leaving = False

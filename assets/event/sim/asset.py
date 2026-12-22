@@ -51,6 +51,17 @@ SIM_DAY_CHECK = Asset(
         ),
     )
 )
+# Star of 前往结局 where the ending of a run is chosen
+SIM_ENDING_GO = Asset(
+    path=_path_, name='SIM_ENDING_GO',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(736, 634, 778, 664), color=(119, 126, 169)
+            # source='~015552_u.webp'
+        ),
+    )
+)
 # Ornament of the button that takes the ending shown for the endless trial
 SIM_ENDLESS_APPLY = Asset(
     path=_path_, name='SIM_ENDLESS_APPLY',

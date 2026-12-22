@@ -7,13 +7,12 @@ What is on sale is read once, SimPolicy.goods_list() decides, then the list is b
 import re
 from dataclasses import dataclass
 
-from alasio.base.timer import Timer
+import numpy as np
 from alasio.logger import logger
 
 from assets.event.sim.asset import SIM_GOODS_BUY, SIM_SHOP_LEAVE
 from module.base.button import ClickButton, get_button
 from module.ocr.ocr import Ocr, area_offset
-from module.ui.draggable_list import DragList
 from tasks.event.sim.page import SimPage
 
 # Icons at the bottom left of the outing map
@@ -22,8 +21,8 @@ SIM_VOUCHER = ClickButton((226, 626, 262, 656), name='SIM_VOUCHER')
 OCR_SIM_SHOP_MONEY = Ocr((1040, 26, 1222, 52), name='OCR_SIM_SHOP_MONEY')
 OCR_SIM_SHOP_TABS = Ocr((472, 90, 1228, 116), name='OCR_SIM_SHOP_TABS')
 SIM_GOODS_AREA = (470, 130, 1232, 606)
-SIM_GOODS_LIST = DragList('SIM_GOODS_LIST', area=SIM_GOODS_AREA, drag_vector=(0.55, 0.65),
-                          drag_area=(843, 180, 853, 580))
+# One view on, slow enough to stop where it is let go
+SIM_GOODS_DRAG = ((848, 500), (848, 210))
 # A tab has two views at most
 SIM_SHOP_VIEWS = 4
 # 冒险者工会: the seven hunts by their number, the voucher of the one that was tapped with its price button
@@ -131,30 +130,79 @@ class SimShop(SimPage):
                 self.sim_hunts_shut.add(pick)
                 self.sim_hunt_tries = 0
 
+    def sim_goods_buttons(self):
+        """
+        Returns:
+            list[tuple[tuple, np.ndarray]]: Area of the button and picture of the name of the articles on the screen
+        """
+        out = []
+        x1, y1, x2, y2 = SIM_GOODS_NAME
+        for button in get_button(SIM_GOODS_BUY).match_multi(self.device.image, search=SIM_GOODS_AREA):
+            left, up = button.area[:2]
+            # Not one cut at the top
+            if up + y1 >= SIM_GOODS_AREA[1]:
+                out.append((button.area, self.image_crop((left + x1, up + y1, left + x2, up + y2)).astype(np.int16)))
+        return out
+
+    @staticmethod
+    def sim_goods_same(rows, others):
+        """
+        Returns:
+            bool: If both views show the same articles in the same place
+        """
+        return len(rows) == len(others) and all(
+            abs(a[0][1] - b[0][1]) <= 2 and abs(a[0][0] - b[0][0]) <= 2 and a[1].shape == b[1].shape
+            and np.abs(a[1] - b[1]).mean() < 8 for a, b in zip(rows, others))
+
+    def sim_goods_settle(self):
+        """
+        Waits until the articles stand still. Leaves move behind them all the time, so only the articles are compared.
+
+        Returns:
+            list: sim_goods_buttons()
+        """
+        last = []
+        for _ in self.loop(timeout=4):
+            rows = self.sim_goods_buttons()
+            if rows and self.sim_goods_same(rows, last):
+                return rows
+            last = rows
+        return last
+
+    def sim_goods_name(self, picture, area):
+        """
+        Returns:
+            int | None: Article of this name, one seen before in this run is told by its picture
+        """
+        for ident, seen in self.sim_goods_seen:
+            if seen.shape == picture.shape and np.abs(seen - picture).mean() < 5:
+                return ident
+        rows = {i: g for i, g in self.sim.goods.items() if not self.state.end or self.state.end in g['starts']}
+        ocr = Ocr(area, name='OCR_SIM_GOODS')
+        text = ''.join(r.ocr_text for r in sorted(ocr.detect_and_ocr(self.device.image), key=lambda r: r.center[1]))
+        ident = self.sim.match(text, rows, threshold=0.7)
+        if ident is None:
+            logger.info(f'An article nobody knows: {text}')
+        else:
+            self.sim_goods_seen.append((ident, picture))
+        return ident
+
     def sim_read_goods(self):
         """
         Returns:
             list[SimGoods]: Articles on the screen that are still for sale
         """
-        rows = {i: g for i, g in self.sim.goods.items() if not self.state.end or self.state.end in g['starts']}
         out = []
-        for button in get_button(SIM_GOODS_BUY).match_multi(self.device.image, search=SIM_GOODS_AREA):
-            left, up, right, low = button.area
-            if up + SIM_GOODS_NAME[1] < SIM_GOODS_AREA[1]:
-                # Cut at the top
-                continue
+        x1, y1, x2, y2 = SIM_GOODS_NAME
+        for (left, up, right, low), picture in self.sim_goods_buttons():
             # A sold one has a grey button
             if not self.image_color_count((left + 20, up + 6, right, low - 6), color=(196, 90, 92), threshold=200,
                                           count=100):
                 continue
-            x1, y1, x2, y2 = SIM_GOODS_NAME
-            ocr = Ocr((left + x1, up + y1, left + x2, up + y2), name='OCR_SIM_GOODS')
-            text = ''.join(r.ocr_text for r in sorted(ocr.detect_and_ocr(self.device.image), key=lambda r: r.center[1]))
-            ident = self.sim.match(text, rows, threshold=0.7)
-            if ident is None:
-                logger.info(f'An article nobody knows: {text}')
-                continue
-            out.append(SimGoods(ident, ClickButton((left + 40, up + 8, left + 110, up + 22), name='SIM_GOODS_BUY')))
+            ident = self.sim_goods_name(picture, (left + x1, up + y1, left + x2, up + y2))
+            if ident is not None:
+                button = ClickButton((left + 40, up + 8, left + 110, up + 22), name='SIM_GOODS_BUY')
+                out.append(SimGoods(ident, button))
         return out
 
     def sim_read_shop_money(self):
@@ -185,7 +233,7 @@ class SimShop(SimPage):
             out: shop of the run
         """
         logger.hr('Sim shop', level=2)
-        self.wait_until_stable(ClickButton(SIM_GOODS_AREA, name='SIM_GOODS'), timeout=Timer(3, count=6))
+        self.sim_goods_settle()
         self.state.money = self.sim_read_shop_money() or self.state.money
         tabs = self.sim_shop_tabs()
         offers = {}
@@ -203,18 +251,26 @@ class SimShop(SimPage):
         """
         The tabs answer at once, the articles of the new one fade in. All of them begin at their top.
         """
+        before = self.sim_goods_buttons()
         self.device.click(tab)
-        self.wait_until_stable(ClickButton(SIM_GOODS_AREA, name='SIM_GOODS'), timeout=Timer(1.5, count=3))
+        for _ in self.loop(timeout=2):
+            if not self.sim_goods_same(self.sim_goods_buttons(), before):
+                break
+        self.sim_goods_settle()
 
     def sim_shop_views(self, until):
         """
-        From the top of a tab to its end. Leaves move behind the list, so one drag that changes nothing is its end.
+        From the top of a tab to its end, where a drag changes nothing.
 
         Args:
             until (callable): Works on the view, True ends it
         """
         for _ in range(SIM_SHOP_VIEWS):
-            if until() or not SIM_GOODS_LIST.drag(self):
+            if until():
+                return
+            before = self.sim_goods_buttons()
+            self.device.drag(*SIM_GOODS_DRAG, name='SIM_GOODS_DRAG')
+            if self.sim_goods_same(self.sim_goods_settle(), before):
                 return
 
     def sim_shop_scan(self, tab):
@@ -259,7 +315,7 @@ class SimShop(SimPage):
             bool: If the money went down
         """
         name = self.sim.goods[goods.ident]['name']['cn']
-        before = self.sim_read_shop_money()
+        before = self.state.money
         for _ in self.loop(timeout=12):
             money = self.sim_read_shop_money()
             if money is not None and before is not None and money < before:

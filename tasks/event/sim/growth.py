@@ -30,7 +30,9 @@ SIM_GROWTH_VIEW = ClickButton((20, 60, 1260, 690), name='SIM_GROWTH_VIEW')
 SIM_GROWTH_DRAGS = (((380, 230), (840, 500)), ((1040, 360), (240, 360)), ((640, 560), (640, 160)),
                     ((240, 360), (1040, 360)))
 SIM_GROWTH_CLOSE = ClickButton((1218, 18, 1257, 57), name='SIM_GROWTH_CLOSE')
-SIM_GROWTH_BLANK = ClickButton((632, 76, 648, 84), name='SIM_GROWTH_BLANK')
+# Beside a card, one after the other: the map moves with a card and a portrait may come to stand there
+SIM_GROWTH_BLANK = tuple(ClickButton((x - 8, y - 6, x + 8, y + 6), name='SIM_GROWTH_BLANK') for x, y in (
+    (250, 290), (1030, 290), (640, 80)))
 # Level ups in one visit, a loop that buys nothing ends there
 SIM_GROWTH_MOST = 40
 
@@ -52,6 +54,20 @@ def find_level_up(image):
     return None
 
 
+def find_level_tag(image):
+    """
+    Args:
+        image (np.ndarray):
+
+    Returns:
+        bool: If a card is open, by its orange Lv.1
+    """
+    red, green, blue = (image[..., i].astype(np.int16) for i in range(3))
+    mask = (red > 215) & (green > 95) & (green < 165) & (blue < 125)
+    _, _, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
+    return any(count > 800 and 50 < width < 95 and 15 < height < 28 for _, _, width, height, count in stats[1:])
+
+
 class SimGrowth(SimReward):
     def sim_growth_money(self):
         text = OCR_SIM_GROWTH_MONEY.ocr_single_line(self.device.image)
@@ -69,36 +85,35 @@ class SimGrowth(SimReward):
             in: 邂逅 without a card
             out: 邂逅 without a card
         """
-        bought = 0
-        opened = closing = False
-        gone = Timer(1.2, count=3)
-        for _ in self.loop(timeout=30):
+        bought = opens = closes = 0
+        away = Timer(1.5, count=3).start()
+        # A card fades in, its button last
+        shown = Timer(1, count=2).start()
+        for _ in self.loop(timeout=40):
             area = find_level_up(self.device.image)
-            if area is None:
-                if closing or opened and gone.start().reached():
-                    # The highest level has no button
-                    if closing and gone.start().reached():
+            if area is None and not find_level_tag(self.device.image):
+                shown.reset()
+                if closes or opens >= 3:
+                    if away.reached():
                         break
-                    if self.click_interval(SIM_GROWTH_BLANK, interval=2):
-                        closing = True
-                        gone.reset()
+                elif self.click_interval(button, interval=3):
+                    opens += 1
+                    away.reset()
+                continue
+            away.reset()
+            if area is not None and not closes and bought < SIM_GROWTH_MOST:
+                x1, y1, x2, y2 = area
+                price = re.search(r'\d+', Ocr((x1 + 60, y1 + 6, x1 + 130, y2 - 6), name='OCR_SIM_LEVEL_PRICE')
+                                  .ocr_single_line(self.device.image))
+                if price is not None and int(price[0]) <= self.sim_growth_money():
+                    level_up = ClickButton((x1 + 170, y1 + 14, x2 - 40, y2 - 14), name='SIM_LEVEL_UP')
+                    if self.click_interval(level_up, interval=1.5):
+                        bought += 1
+                        self.device.click_record_remove(level_up)
                     continue
-                if not opened and self.click_interval(button, interval=2.5):
-                    opened = True
-                    gone.reset()
-                continue
-            gone.reset()
-            x1, y1, x2, y2 = area
-            price = re.search(r'\d+', Ocr((x1 + 60, y1 + 6, x1 + 130, y2 - 6), name='OCR_SIM_LEVEL_PRICE')
-                              .ocr_single_line(self.device.image))
-            if closing or bought >= SIM_GROWTH_MOST or price is None or int(price[0]) > self.sim_growth_money():
-                if self.click_interval(SIM_GROWTH_BLANK, interval=2):
-                    closing = True
-                continue
-            level_up = ClickButton((x1 + 170, y1 + 14, x2 - 40, y2 - 14), name='SIM_LEVEL_UP')
-            if self.click_interval(level_up, interval=1.5):
-                bought += 1
-                self.device.click_record_remove(level_up)
+            # The highest level, or too little left
+            if shown.reached() and self.click_interval(SIM_GROWTH_BLANK[closes % len(SIM_GROWTH_BLANK)], interval=2):
+                closes += 1
         return bought
 
     def sim_growth_names(self):
@@ -149,12 +164,14 @@ class SimGrowth(SimReward):
                 if drag:
                     self.device.drag(*drag, name='SIM_GROWTH_DRAG')
                     self.wait_until_stable(SIM_GROWTH_VIEW, timeout=Timer(2, count=4))
-                for ident, button in self.sim_growth_names().items():
-                    if ident not in wanted or ident in seen:
-                        continue
+                # The map moves with every card, so the names are read again
+                while todo := {i: b for i, b in self.sim_growth_names().items() if i in wanted and i not in seen}:
+                    ident, button = next(iter(todo.items()))
                     seen.add(ident)
                     bought = self.sim_level_up(button)
                     logger.info(f'{self.sim.assists[ident]["name"]["cn"]}: {bought} levels')
+                    if self.sim_growth_money() < self.sim.growth:
+                        break
         logger.attr('SimGrowthMoney', self.sim_growth_money())
         self.device.click_record_clear()
         self.sim_hub_back(SIM_GROWTH_CLOSE)

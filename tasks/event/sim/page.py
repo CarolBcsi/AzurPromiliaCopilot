@@ -11,9 +11,26 @@ from alasio.logger import logger
 
 from assets.combat.finish.asset import DEFEAT_CHECK
 from assets.event.sim.asset import (
-    SIM_CARD_LEAVE, SIM_CARD_START, SIM_DAY_CHECK, SIM_END_CHECK, SIM_GUILD_CHECK, SIM_HUB_CHECK, SIM_OUTING_CHECK,
-    SIM_PANEL_CHECK, SIM_RESULT_CHECK, SIM_RUN_CHECK, SIM_SHOP_LEAVE, SIM_TEAM_CLOSE, SIM_TEXT_BUTTON,
-    SIM_TEXT_NEXT, SIM_TRAIN_CHECK, SIM_TRIAL_SKIP, SIM_TRIAL_START, SIM_TRIAL_TEAM)
+    SIM_CARD_LEAVE,
+    SIM_CARD_START,
+    SIM_DAY_CHECK,
+    SIM_END_CHECK,
+    SIM_ENDING_GO,
+    SIM_GUILD_CHECK,
+    SIM_HUB_CHECK,
+    SIM_OUTING_CHECK,
+    SIM_PANEL_CHECK,
+    SIM_RESULT_CHECK,
+    SIM_RUN_CHECK,
+    SIM_SHOP_LEAVE,
+    SIM_TEAM_CLOSE,
+    SIM_TEXT_BUTTON,
+    SIM_TEXT_NEXT,
+    SIM_TRAIN_CHECK,
+    SIM_TRIAL_SKIP,
+    SIM_TRIAL_START,
+    SIM_TRIAL_TEAM,
+)
 from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -96,6 +113,10 @@ SIM_RESULT_STAR = (846, 260, 869, 283)
 # 再挑战 of CHALLENGE FAILED, 试炼开始 below the team of a trial
 OCR_SIM_END_SCORE = Ocr((1085, 180, 1200, 208), name='OCR_SIM_END_SCORE')
 SIM_END_BACK = ClickButton((1040, 661, 1140, 679), name='SIM_END_BACK')
+# 选择故事走向, asked once two endings could be had: 壹 to 伍 round the picture, the chosen one is red
+SIM_ENDING_XY = {
+    60002: ((638, 93), (357, 171), (920, 175), (184, 358), (1074, 358)),
+}
 SIM_FAILED_AGAIN = ClickButton((710, 566, 930, 588), name='SIM_FAILED_AGAIN')
 SIM_TRIAL_GO = ClickButton((850, 624, 980, 641), name='SIM_TRIAL_GO')
 # A tap that does nothing on any page of a run, it goes on where a tap anywhere does
@@ -232,6 +253,8 @@ class SimPage:
             return 'text'
         if self.appear(SIM_SHOP_LEAVE):
             return 'shop'
+        if self.appear(SIM_ENDING_GO):
+            return 'ending'
         if self.appear(SIM_END_CHECK):
             return 'end'
         if self.appear(SIM_GUILD_CHECK):
@@ -255,6 +278,16 @@ class SimPage:
         if self.appear(SIM_HUB_CHECK):
             return 'hub'
         return ''
+
+    def sim_ending_chosen(self):
+        """
+        Returns:
+            int | None: Index of the red ending of the choice
+        """
+        for index, (x, y) in enumerate(self.sim_layout(SIM_ENDING_XY)):
+            if self.image_color_count((x - 20, y - 20, x + 20, y + 20), color=(205, 45, 55), threshold=190, count=300):
+                return index
+        return None
 
     def sim_layout(self, table):
         """
