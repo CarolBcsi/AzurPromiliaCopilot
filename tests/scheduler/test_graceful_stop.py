@@ -75,7 +75,7 @@ def quiet(main):
 
 
 def leg(name='leg'):
-    return SimpleNamespace(teleport=SimpleNamespace(cn=name), targets=[], stops=[])
+    return SimpleNamespace(teleport=SimpleNamespace(cn=name, landing=(0., 0.)), targets=[], stops=[])
 
 
 def plan(plane, legs=3):
@@ -376,7 +376,7 @@ def test_particle_stop_before_the_first_camp(stopping):
     """A stop while the big map is looked at: no leg, and no reading of the amounts that did not change"""
     main = particle(Work(stopping, stop_at=None), pytest.MonkeyPatch(), None)
     main.config.turn = Turn('ParticleFarm')
-    main.particle_scan_fresh = lambda plane, targets: stopping.set()
+    main.particle_scan_fresh = lambda plane, points: stopping.set()
     main.route_run = lambda *args, **kwargs: pytest.fail('a leg after the stop')
     main.run()
     assert len(main.reads) == 1 and main.squads == [True, False]

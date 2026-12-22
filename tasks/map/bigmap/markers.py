@@ -241,8 +241,8 @@ class MarkerFinder:
                 static. An overlay is compared with the icons of these first and with all icons only if one matches:
                 the wanted markers found are the same, 20 times faster (0.4 to 6 s a view instead of 9 to 135)
         """
-        # Overlays of the last find(), whether named or not
-        self.overlays = 0
+        # Overlays of the last find(), whether named or not, None before it
+        self.overlays = None
         self.icons = []
         # Types that draw the same icon, e.g. 未知气息·头目 and 未知气息·影: the name under the icon tells them apart
         self.shared = {}

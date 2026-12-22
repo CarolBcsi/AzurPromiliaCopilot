@@ -157,13 +157,15 @@ class BigmapScan(BigMap):
                 break
         return found
 
-    # (x1, z1, x2, z2) of the views of the last bigmap_scan(), those it did not get to left out
+    # (x1, z1, x2, z2) of the views the last bigmap_scan() read, and of what it did not get to see: a map that did not
+    # open, a view that could not be brought on screen or located, the rest after a stop
     bigmap_scanned = ()
+    bigmap_missed = ()
 
     def bigmap_scan(self, plane, kinds=None, wanted=None, areas=None):
         """
         Every marker the big map shows on a plane. A stop of an open-ended task (module/turns.py) ends it between two
-        views, bigmap_scanned tells what was looked at.
+        views; bigmap_scanned and bigmap_missed tell what was looked at.
 
         Args:
             plane (MapPlane):
@@ -180,6 +182,7 @@ class BigmapScan(BigMap):
         """
         logger.hr(f'Bigmap scan {plane.cn}', level=2)
         self.bigmap_scanned = []
+        self.bigmap_missed = list(areas or ())
         if not self.bigmap_plane_set(plane):
             return []
         if self.bigmap_zoom_changed():
@@ -195,10 +198,10 @@ class BigmapScan(BigMap):
         views = scan_views(plane, px_per_m)
         if areas is not None:
             views = [view for view in views if any(areas_meet(view[1], area) for area in areas)]
+        self.bigmap_missed = [covered for _, covered in views]
         for index, (point, covered) in enumerate(views):
             if turn_stopped(self.config):
                 break
-            self.bigmap_scanned.append(covered)
             logger.info(f'Bigmap scan view {index + 1}/{len(views)} at ({point[0]:.0f}, {point[1]:.0f})')
             # Each view starts from where the last one ended, under the fog that is all there is to go by.
             # Never zoom out to 15% during scans: zoom=(33, 100) markers (eggs, special/rare kibos) vanish at 15%.
@@ -217,8 +220,14 @@ class BigmapScan(BigMap):
                                                  StaticMarkers.of(plane)):
                     marker.position = self.view.world(*marker.point)
                     found.append(marker)
-                continue
-            found += self.bigmap_markers(finder=finder, settle=False)
+            else:
+                finder.overlays = None
+                found += self.bigmap_markers(finder=finder, settle=False)
+                if finder.overlays is None:
+                    logger.warning('Bigmap scan: the view was not located')
+                    continue
+            self.bigmap_missed.remove(covered)
+            self.bigmap_scanned.append(covered)
         markers = merge_markers([m for m in found if m.position is not None])
         for marker in markers:
             logger.info(f'Bigmap marker {marker}')

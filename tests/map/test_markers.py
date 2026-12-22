@@ -123,7 +123,11 @@ class TestScan:
         for x, z in scan_points(self.FRIS, step=step):
             assert any(a[0] < x < a[2] and a[1] < z < a[3] for _, a in views)
 
-    def scan(self, monkeypatch, areas=None, stop_after=None):
+    def scan(self, monkeypatch, areas=None, stop_after=None, lost=(), blind=()):
+        """
+        Args:
+            lost, blind (tuple[int]): Views, from 1, that do not come on screen, that are not located once there
+        """
         main = BigmapScan(Config('template'), device=SimDevice())
         visited = []
         monkeypatch.setattr('tasks.map.bigmap.scan.turn_stopped',
@@ -133,8 +137,18 @@ class TestScan:
         main.bigmap_zoom_changed = lambda: False
         main.bigmap_zoom_set = lambda percent: True
         main.view = SimpleNamespace(px_per_m=self.PX_PER_M)
-        main.bigmap_markers = lambda finder, settle=True: []
-        main.bigmap_goto = lambda point, **kwargs: visited.append(point) or (640, 360)
+
+        def markers(finder, settle=True):
+            if len(visited) not in blind:
+                finder.overlays = 0
+            return []
+
+        def goto(point, **kwargs):
+            visited.append(point)
+            return None if len(visited) in lost else (640, 360)
+
+        main.bigmap_markers = markers
+        main.bigmap_goto = goto
         assert main.bigmap_scan(self.FRIS, wanted=TestWanted.KIBO, areas=areas) == []
         return main, visited
 
@@ -142,12 +156,23 @@ class TestScan:
         # A camp and the 50 m around it: the view it is in, and those it reaches into
         area = (350., 1000., 450., 1100.)
         main, visited = self.scan(monkeypatch, areas=[area])
-        assert 1 <= len(visited) <= 4 and len(main.bigmap_scanned) == len(visited)
+        assert 1 <= len(visited) <= 4 and len(main.bigmap_scanned) == len(visited) and not main.bigmap_missed
         assert all(areas_meet(area, seen) for seen in main.bigmap_scanned)
 
     def test_stop(self, monkeypatch):
         main, visited = self.scan(monkeypatch, stop_after=2)
         assert len(visited) == 2 and len(main.bigmap_scanned) == 2
+        assert len(main.bigmap_missed) == len(scan_views(self.FRIS, self.PX_PER_M)) - 2
+
+    def test_missed(self, monkeypatch):
+        main, visited = self.scan(monkeypatch, lost=(1,), blind=(3,))
+        views = [covered for _, covered in scan_views(self.FRIS, self.PX_PER_M)]
+        assert main.bigmap_missed == [views[0], views[2]] and len(main.bigmap_scanned) == len(visited) - 2
+        # The map did not open: nothing was looked at
+        area = (350., 1000., 450., 1100.)
+        main.bigmap_plane_set = lambda plane: False
+        assert main.bigmap_scan(self.FRIS, wanted=TestWanted.KIBO, areas=[area]) == []
+        assert main.bigmap_missed == [area] and main.bigmap_scanned == []
 
 
 class TestMerge:
