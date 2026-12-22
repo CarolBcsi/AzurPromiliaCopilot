@@ -51,6 +51,10 @@ STAR_TAB = ClickButton((235, 660, 315, 686), name='STAR_TAB')
 # 装备强化: the current level of "02 » 03", the materials, the 尤尼 of 强化
 OCR_GEAR_LEVEL = Digit((988, 128, 1036, 166), name='OCR_GEAR_LEVEL')
 GEAR_MATERIALS = tuple((x1 + 4, 557, x2 - 4, 579) for x1, x2 in ((860, 947), (955, 1042), (1050, 1137), (1145, 1232)))
+# The line in the colour of the item's quality runs over the top rows of the cell: the gold one of 幻彩的灵粹 counted as
+# red text (12-23: 23/1 was short, 霜雪万年 stayed at +12). Red pixels of a count: 18 to 54, none in a white one
+GEAR_LINE = 3
+GEAR_RED = 8
 OCR_GEAR_COST = Digit((895, 610, 975, 636), name='OCR_GEAR_COST')
 # The confirm of 一键赐予: the cost bar (element particles of one or more elements, then 尤尼; its items move with
 # their number), the 尤尼 owned (top right, further right than on the other pages)
@@ -285,23 +289,58 @@ class GrowGear(GrowSoul):
         if not self.appear(GEAR_ENHANCE_CONFIRM):
             # At the highest level there is no 强化
             return False, 0, OCR_UNI.ocr_single_line(image)
-        short = [i for i, area in enumerate(GEAR_MATERIALS) if red_pixels(image, area) > 15]
-        self.gear_cells_short = short
         cost = OCR_GEAR_COST.ocr_single_line(image)
         uni = OCR_UNI.ocr_single_line(image)
-        # Owned / needed of each material, for the log of what was spent (and thin-red CloudWeb shortfall fallback)
         cells = GEAR_MATERIALS[:len(items)] if items else GEAR_MATERIALS
-        counts = [Ocr(area, name='OCR_GEAR_MATERIAL').ocr_single_line(image) for area in cells]
-        for i, c in enumerate(counts):
-            m = re.match(r'^(\d+)/(\d+)$', c.strip())
-            if not m:
-                continue
-            if int(m.group(1)) < int(m.group(2)) and i not in short:
-                short.append(i)
-            if stock is not None and i < len(items) and int(m.group(2)) == items[i][1]:
-                stock[items[i][0]] = int(m.group(1))
+        counts = []
+        for i, area in enumerate(cells):
+            needed = items[i][1] if items else 0
+            text, owned, enough = self.gear_material_read(area, needed)
+            counts.append(text)
+            if not enough:
+                self.gear_cells_short.append(i)
+            if stock is not None and items and owned is not None:
+                stock[items[i][0]] = owned
         logger.attr('GearLevelCost', f'{[c for c in counts if c]} + {cost} 尤尼')
-        return self.gear_level_paid(short, cost, uni, uni_reserve), cost, uni
+        return self.gear_level_paid(self.gear_cells_short, cost, uni, uni_reserve), cost, uni
+
+    def gear_material_read(self, area, needed=0):
+        """
+        Owned / needed of a material. The numbers decide; the game writes the owned one red where it is too few, which
+        tells where the numbers cannot be read. Where the two do not agree the cell is read a second time.
+
+        Args:
+            area (tuple[int, int, int, int]): Of GEAR_MATERIALS
+            needed (int): Amount the level needs, 0 if not known. A read with another one is a misread
+
+        Returns:
+            tuple[str, int | None, bool]: (text read, amount owned or None if not read, if it is enough)
+
+        Pages:
+            in: 装备强化
+        """
+        for attempt in range(2):
+            if attempt:
+                self.device.screenshot()
+            image = self.device.image
+            text = Ocr(area, name='OCR_GEAR_MATERIAL').ocr_single_line(image).strip()
+            red = red_pixels(image, (area[0], area[1] + GEAR_LINE, area[2], area[3])) > GEAR_RED
+            match = re.match(r'^(\d+)/(\d+)$', text)
+            if not match and not needed:
+                # The piece is not known: a cell without a material, or only the colour tells
+                return text, None, not red
+            # '7618' is 76/8, its slash read as a 1: only believed where the colour says the same
+            slash = re.match(rf'^(\d+)1{needed}$', text)
+            if not match and slash and (int(slash.group(1)) >= needed) != red:
+                return text, int(slash.group(1)), not red
+            if not match or needed and int(match.group(2)) != needed:
+                owned, enough = None, not red
+                continue
+            owned = int(match.group(1))
+            enough = owned >= int(match.group(2))
+            if enough != red:
+                break
+        return text, owned, enough
 
     def gear_level_paid(self, short, cost, uni, uni_reserve):
         """

@@ -459,13 +459,14 @@ class TestLivePopups:
         assert isinstance(gear_mod.OCR_STAR_OWNED, OcrBagUni)
         assert gear_mod.OCR_STAR_OWNED.format_result(gear_mod.OCR_STAR_OWNED.after_process('1m')) == 1_000_000
 
-        # 2. `gear_enhance_affordable` flags `owned < needed` from `counts` even when CloudWeb thin red pixels <= 15.
+        # 2. `gear_enhance_affordable` flags `owned < needed` from `counts` even when CloudWeb shows the red too thin.
         monkeypatch.setattr(main, 'appear', lambda btn, *a, **kw: btn is gear_mod.GEAR_ENHANCE_CONFIRM)
         monkeypatch.setattr(gear_mod, 'red_pixels', lambda _img, _area: 0)
+        monkeypatch.setattr(main.device, 'screenshot', lambda: None)
         monkeypatch.setattr(gear_mod.OCR_GEAR_COST, 'ocr_single_line', lambda _img: 500)
         monkeypatch.setattr(gear_mod.OCR_UNI, 'ocr_single_line', lambda _img: 1_000_000)
-        vals = iter(['0/2', '3689/8', '3456/100', ''])
-        monkeypatch.setattr(gear_mod.Ocr, 'ocr_single_line', lambda _self, _img: next(vals))
+        vals = dict(zip(gear_mod.GEAR_MATERIALS, ['0/2', '3689/8', '3456/100', '']))
+        monkeypatch.setattr(gear_mod.Ocr, 'ocr_single_line', lambda self, _img: vals[self.area])
         ok, cost, uni = main.gear_enhance_affordable(uni_reserve=100_000)
         assert ok is False and cost == 500 and uni == 1_000_000
 

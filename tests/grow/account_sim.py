@@ -481,7 +481,7 @@ def grow_on(clock, monkeypatch, account):
         i for i, slot in enumerate(GEAR_SLOT_IDS) if slot not in sim.who.gear])
 
     def red_pixels(image, area):
-        index = GEAR_MATERIALS.index(tuple(area))
+        index = [x1 for x1, *_ in GEAR_MATERIALS].index(area[0])
         items = sim.level_items()[0] if sim.visible('GEAR_ENHANCE_CONFIRM') else []
         return 99 if index < len(items) and sim.account.bag.get(items[index][0], 0) < items[index][1] else 0
 

@@ -7,7 +7,8 @@ from alasio.testing.screenshot import image
 from assets.grow.gear.asset import GEAR_ONE_KEY
 from assets.grow.soul.asset import SOUL_REPLACE_BACK
 from module.config.config import Config
-from tasks.grow.gear import GEAR_SLOT_IDS, GEAR_SLOTS, gear_slots_unseen
+from module.ocr.ocr import Ocr
+from tasks.grow.gear import GEAR_MATERIALS, GEAR_SLOT_IDS, GEAR_SLOTS, gear_slots_unseen
 from tasks.grow.grow import Grow
 from tasks.grow.keywords import Gear
 from tasks.planner.model import GearState
@@ -174,3 +175,41 @@ class TestGearOrder:
         ring = Gear.find(self.RING)
         assert main.gear_level_items(ring, ring.max_level) == []
         assert main.gear_level_items(None, 3) == []
+
+
+class TestMaterialCount:
+    """Owned / needed on 装备强化: white numbers, red ones, and the gold line of the quality above them"""
+
+    @staticmethod
+    def read(main, needed):
+        return [main.gear_material_read(area, n) for area, n in zip(GEAR_MATERIALS, needed)]
+
+    @image('planner/jp_gear_quick_on.webp')
+    def test_gold_line(self, main: Grow):
+        # 28/7 of 幻彩的灵粹 was short by the gold line over its cell, like 23/1 of the 霜雪万年 that stayed at +12
+        assert self.read(main, (14, 144, 5200, 7)) == [
+            ('102/14', 102, True), ('6011/144', 6011, True), ('5391/5200', 5391, True), ('28/7', 28, True)]
+
+    @image('grow/gear_enhance_short.webp')
+    def test_red(self, main: Grow):
+        # 15/16 is red. 76/8 reads as '7618', its slash is a 1
+        assert self.read(main, (8, 16, 100)) == [('7618', 76, True), ('15/16', 15, False), ('1281/100', 1281, True)]
+
+    @image('grow/gear_enhance.webp')
+    def test_white(self, main: Grow):
+        assert self.read(main, (2, 8, 100)) == [('82/2', 82, True), ('35/8', 35, True), ('1481/100', 1481, True)]
+
+    @image('grow/gear_enhance_short.webp')
+    def test_unread_red(self, main: Grow, monkeypatch):
+        # The numbers cannot be read: the red says it is too few
+        monkeypatch.setattr(Ocr, 'ocr_single_line', lambda self, image: '')
+        monkeypatch.setattr(main.device, 'screenshot', lambda: None)
+        assert self.read(main, (8, 16, 100)) == [('', None, True), ('', None, False), ('', None, True)]
+
+    @image('grow/gear_enhance.webp')
+    def test_read_again(self, main: Grow, monkeypatch):
+        # A digit lost in a frame of the stream, 82/2 as 1/2: white numbers are enough, read again
+        texts = iter(['1/2', '82/2'])
+        monkeypatch.setattr(main.device, 'screenshot', lambda: None)
+        monkeypatch.setattr(Ocr, 'ocr_single_line', lambda self, image: next(texts))
+        assert main.gear_material_read(GEAR_MATERIALS[0], 2) == ('82/2', 82, True)
