@@ -33,6 +33,7 @@ from assets.explore.race_result.asset import MG_RACE_CLEARED
 from assets.explore.race.asset import MG_RACE_SEED
 from module.base.button import get_button
 from module.device.control import TouchBuilder
+from module.ocr.ocr import Digit
 from tasks.explore.minigames.race import _active, _score
 from tasks.explore.minigames.race_ascent import OCR_SEED_METRES
 from tasks.map.control.joystick import CONTACT_ACTION, FLY_DOWN_BUTTON, FLY_UP_BUTTON
@@ -53,6 +54,16 @@ PICKUP = 2.
 # Vertical rates of the flight buttons, m/s. Measured live and corrected by every marker reading
 CLIMB = 4.5
 DIVE = 4.5
+
+
+# The mount's speed on the HUD in cm/s. It shows what the stick does in flight (20017, 12061, 20118, 12-16 to 12-20):
+# 805-926 with any push however small, 1409 for about 6 s after the ring that stands before most seeds, near 0 about
+# a second after a release. So a flying mount has one speed, and "creeping" at a small push was a full speed circle.
+OCR_SPEED = Digit((538, 514, 600, 540), name='OCR_T02_SPEED')
+CRUISE = 8.5
+# Fly along the view and turn the view onto the seed, release to turn or climb in place (Pilot._follow). Off until it
+# was flown live
+FOLLOW = False
 
 
 @dataclass(frozen=True)
@@ -493,6 +504,7 @@ class Pilot:
         self.accounted = 0.
         self.previous = None
         self.velocity = (0., 0.)
+        self.speed = None
         self.pending = None
         self.inside = None
         self.misses = 0
@@ -885,6 +897,73 @@ class Pilot:
         self._steer(aim, run=run)
         return 'run' if run else 'walk'
 
+    # Seconds between where the rider is on a frame and where the next input finds him
+    LAG = .35
+    # Off the view by more than this, release and turn in place; within it, fly on while the view turns
+    FOLLOW_ANGLE = 50.
+    # A seed this near is passed on the current line, the view already turns to the next one
+    PASS = 3.
+
+    def _follow(self, here, seed, camera, rise, now):
+        """
+        One frame of flying seed to seed. The courses are smooth (no turn over 60 degrees on the six open ones) and
+        need 2-6 m/s on average at 8-9 m/s of cruise: straight lines, the view as the wheel, no circle.
+        """
+        speed = OCR_SPEED.ocr_single_line(self.ui.device.image) / 100.
+        if not 0. <= speed <= 30.:
+            speed = math.hypot(*self.velocity)
+        self.speed = speed
+        # The measured direction of travel, at the speed on the HUD, over the lag
+        travel = math.hypot(*self.velocity)
+        lead = self.LAG * min(1., speed / travel) if travel > 1. else 0.
+        ahead = here[0] + self.velocity[0] * lead, here[1] + self.velocity[1] * lead
+        goal = self._waypoint(here, seed)
+        planar = math.dist(ahead, goal)
+        rate = self.altitude.climb if rise > 0 else self.altitude.dive
+        climb = max(0., abs(rise) - self.LEVEL) / rate
+        level = abs(rise) <= 1.6
+        after = self.seeds[self.index + 1] if self.index + 1 < self.total else None
+        passing = planar <= self.PASS and level and speed > 3. and not self.detour
+        aim = bearing(ahead, after if passing and after is not None else goal)
+        view = (camera + GotoController.CONE_OFFSET) % 360
+        error = angle_diff(aim, view)
+        # The view first, the stick then pushes along the new one
+        turned = ''
+        if abs(error) > 8. and planar > 1.2 and (self.view is None or now - self.view >= .4):
+            degree = max(-100., min(100., error / self.VIEW_GAIN))
+            self.stick.camera_turn(degree)
+            self.stick.camera = (self.stick.camera + degree * (self.VIEW_GAIN - 1.)) % 360
+            self.camera.camera = (camera + degree * self.VIEW_GAIN) % 360
+            self.camera.pending = []
+            self.view = now
+            turned = '+view'
+            view = self.stick.camera
+        if planar <= 1.2 and not passing:
+            # Over or under it: stay and let the height come
+            self.stick.release()
+            mode = 'hold'
+        elif abs(error) > self.FOLLOW_ANGLE and not passing:
+            self.stick.release()
+            mode = 'face'
+        elif climb > planar / CRUISE + .3 and not passing:
+            # It would be passed over or under: climb here, fly once the height comes in time
+            self.stick.release()
+            mode = 'climb'
+        else:
+            if self.stick.point is None:
+                self.stall = None
+            elif self.stall is None or math.dist(self.stall[1], here) > 1.:
+                self.stall = now, here
+            elif now - self.stall[0] > self.STALL + .8:
+                self._escape(here, seed, rise, now)
+                return 'stall'
+            push = aim
+            if self.escape is not None and now < self.escape[0]:
+                push = (aim + self.escape[2]) % 360
+            self.stick.steer((view + max(-60., min(60., angle_diff(push, view)))) % 360)
+            mode = 'pass' if passing else 'fly'
+        return f'{mode}{turned} s={speed:.1f} yaw={camera:.0f} err={error:+.0f}'
+
     def _next_turn_margin(self, seed, speed):
         """
         Extra slowing distance before a seed where the course turns hard to the next one, metres: a
@@ -1123,6 +1202,8 @@ class Pilot:
             escaping = self.escape is not None and now < self.escape[0] and bool(self.escape[1])
             if not escaping and self._probe(seed, planar, marker):
                 mode = 'probe'
+            elif FOLLOW and self.course.kind == 1 and ui.is_flying():
+                mode = self._follow(here, seed, camera, steer, now)
             elif self._leave_orbit(planar, now, math.hypot(*self.velocity)):
                 # Straight on along the view, out of the circle
                 self._steer(self.stick.camera, run=True)
