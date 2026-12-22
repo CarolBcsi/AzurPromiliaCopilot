@@ -871,7 +871,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 # Dismiss it with 取消/Cancel if there is one, never with 确认/退出: leaving it open just
                 # cascades into more stuck overlay-close attempts, but confirming it can log the account out.
                 for r in rows:
-                    if str(r.ocr_text or '').replace(' ', '') in ('取消', 'Cancel'):
+                    if str(r.ocr_text or '').replace(' ', '') in (*variants('取消'), 'Cancel'):
                         self.device.click(r.button)
                         self._mg_settle(1.0)
                         break

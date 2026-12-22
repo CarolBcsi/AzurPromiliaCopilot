@@ -56,9 +56,12 @@ def _attacked(ui):
     return bool(ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image))
 
 
-def press_prompt(ui, words, *, refuse=(), timeout=2.5):
+def press_prompt(ui, words, *, refuse=(), timeout=2.5, guard=None):
     """
     Read the column where the character stands and press the row of `words`.
+
+    Args:
+        guard: Called on every frame, what it returns ends the reading (False to leave the object), None goes on
 
     Returns:
         True pressed; False this object must be left (a dialog, a special kibo, a row of `refuse`);
@@ -74,6 +77,8 @@ def press_prompt(ui, words, *, refuse=(), timeout=2.5):
         if ui.is_flying() or ui.is_mounted():
             previous = None
             continue
+        if guard is not None and guard() is False:
+            return False
         row = prompt_row(ui.device.image, words)
         if row is not None:
             if previous is not None and math.dist(previous, row.center) <= 8.:
@@ -154,7 +159,8 @@ class Surroundings:
         return None
 
 
-def open_prompt(ui, spec, target, words, *, refuse=(), obstacles=(), radius=1.3, seconds=75.):
+def open_prompt(ui, spec, target, words, *, refuse=(), obstacles=(), radius=1.3, seconds=75., guard=None,
+                most_fights=FIGHTS):
     """
     Press the row of `words` at `target`, walking round it until the game offers the row.
 
@@ -166,6 +172,8 @@ def open_prompt(ui, spec, target, words, *, refuse=(), obstacles=(), radius=1.3,
         obstacles: (x, z, ...) of what the challenge placed around the target
         radius: Metres from the target to stand at
         seconds: Limit for the whole search
+        guard: press_prompt()
+        most_fights: How often what attacks the character is fought back
 
     Returns:
         bool: If the row was pressed
@@ -180,8 +188,8 @@ def open_prompt(ui, spec, target, words, *, refuse=(), obstacles=(), radius=1.3,
         if (fix.position is None or not fix.local or fix.plane != spec.plane
                 or math.dist(fix.position, target[:2]) > REACH):
             return None
-        result = press_prompt(ui, words, refuse=refuse)
-        while result == 'attacked' and fights < FIGHTS and not limit.reached():
+        result = press_prompt(ui, words, refuse=refuse, guard=guard)
+        while result == 'attacked' and fights < most_fights and not limit.reached():
             fights += 1
             stood = ui.minimap.position
             logger.info(f'Prompt: attacked beside {words[0]}, fighting back')
@@ -190,7 +198,7 @@ def open_prompt(ui, spec, target, words, *, refuse=(), obstacles=(), radius=1.3,
             if stood is not None:
                 ui._mg_move_to(spec.plane, (*stood, target[2]), threshold=.5, allow_fly=False, speed='walk',
                                timeout=12.)
-            result = press_prompt(ui, words, refuse=refuse)
+            result = press_prompt(ui, words, refuse=refuse, guard=guard)
         return None if result == 'attacked' else result
 
     result = read()

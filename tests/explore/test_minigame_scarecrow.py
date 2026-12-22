@@ -31,6 +31,7 @@ def _scene(monkeypatch, spec, frames):
     ui.joystick = MagicMock()
     ui.handle_guide_card = lambda **kw: False
     ui._mg_try_start_intro_drawer = Mock()
+    monkeypatch.setattr('tasks.explore.minigames.prompt.open_prompt', lambda *a, **kw: False)
     monkeypatch.setattr(scarecrow, 'enemy_bars', lambda img: ['enemy'] if img == 'wave' else [])
     monkeypatch.setattr(scarecrow, '_wave_bars', lambda img: scarecrow.enemy_bars(img))
     monkeypatch.setattr(scarecrow, 'boss_hp_ratio', lambda _: None)
@@ -315,62 +316,12 @@ def test_scarecrow_special_kibo_always_leaves(monkeypatch, when):
     assert ui.actions == ['repair'] + ['quiet'] * (0 if when == 'before' else 2)
 
 
-def test_scarecrow_attacker_plates_after_the_start_do_not_stop_the_defence(monkeypatch):
-    # 20355_215139: Lv.51 柔风鹰 and Lv.53 风剪鹰 plates 4s after 调查, the defence was skipped.
-    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 5 + ['end'] * 3)
-    # The guard before 调查 still holds: no plate on the prompt frames
-    ui.field_kibo_plates = lambda: [] if ui.device.image == 'prompt' else ['plate']
-    monkeypatch.setattr(scarecrow, '_close_plate', lambda image: image != 'prompt')
-    monkeypatch.setattr(scarecrow, '_stranger', lambda ui, names: None)
-    assert ui.solve_t23_defense_wave(spec) == DONE
-    assert ui.actions == ['repair'] + ['quiet'] * 4 + ['chest']
-
-
-def test_scarecrow_stranger_plate_holds_the_strike_then_resumes(monkeypatch):
-    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 7 + ['end'] * 3)
-    monkeypatch.setattr(scarecrow, '_stranger', lambda ui, names: '嘟噜' if 6 <= ui.now <= 7 else None)
-    assert ui.solve_t23_defense_wave(spec) == DONE
-    assert ui.actions == ['repair'] + ['quiet'] * 4 + ['chest']
-    assert ui.control_release.called
-
-
-@pytest.mark.parametrize('text, verdict', [
-    ('柔风鹰', True), ('风剪鹰', True), ('柔风膺', True), ('Lv.51柔风鹰', True),
-    # Live 20351 07:13: garbled attacker plates held the strike twice
-    ('桑风', True), ('风勇庭', True), ('乘风图', True), ('14001', True), ('', True), ('鹰', True),
-    # Other species of the kibo table, at most one edit away: 20354/20393 read 小岩蹄 as 小岩醉 / 小岩路
-    ('嘟噜', False), ('目绒兔', False), ('小岩醉', False), ('小岩路', False),
-])
-def test_scarecrow_plate_name_matches_the_attacker_group(text, verdict):
-    assert scarecrow._plate_verdict(text, ('柔风鹰', '风剪鹰')) is verdict
-
-
 @pytest.mark.parametrize('level, real', [(0, False), (5, False), (9, True)])
 def test_scarecrow_plate_needs_its_level_text(level, real):
     # 20355 07:12: a 0.71 icon match on a far hillside had no white Lv.NN and skipped the challenge
     image = np.full((720, 1280, 3), (150, 120, 60), np.uint8)
     image[200, 870:870 + level] = 230
     assert scarecrow._plate_level(image, SimpleNamespace(icon=(919, 205))) is real
-
-
-def test_scarecrow_attacker_names_come_from_the_enemy_group():
-    assert scarecrow.attacker_names() == ('柔风鹰', '风剪鹰')
-
-
-@pytest.mark.parametrize('lang, texts, expected', [
-    ('cn', ['柔风鹰', '风剪鹰'], None),
-    ('cn', ['', '嘟噜'], '嘟噜'),
-    ('cn', ['桑风', '风勇庭'], None),
-    ('jp', ['嘟噜'], None),
-])
-def test_scarecrow_stranger_reads_up_to_two_plates(monkeypatch, lang, texts, expected):
-    ui = Mock()
-    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
-    ui.field_kibo_plates.return_value = [SimpleNamespace(icon=(400, 200))] * 3
-    names = iter(texts)
-    monkeypatch.setattr(scarecrow, 'game_lang', lambda: lang)
-    monkeypatch.setattr(scarecrow, '_plate_name', lambda image, plate: next(names))
-    assert scarecrow._stranger(ui, ('柔风鹰', '风剪鹰')) == expected
 
 
 def test_scarecrow_returns_only_from_a_steady_reading(monkeypatch):
@@ -410,13 +361,6 @@ def test_scarecrow_quiet_view_turns_to_the_current_lane(monkeypatch):
     turns = [c.args[0] for c in ui.joystick.camera_turn.call_args_list]
     expected = scarecrow._view_turn(0., view)
     assert turns and all(t == expected for t in turns) if expected is not None else not turns
-
-
-def test_scarecrow_plate_before_the_investigation_still_skips(monkeypatch):
-    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 3)
-    ui.field_kibo_plates = lambda: ['wild']
-    assert ui.solve_t23_defense_wave(spec) == SKIP
-    assert not ui.actions
 
 
 def test_scarecrow_hold_goes_back_at_once_past_the_limit_and_keeps_lock_on(monkeypatch):
@@ -586,3 +530,27 @@ def test_scarecrow_steps_off_a_flat_post_it_stands_on(monkeypatch):
     assert scarecrow._start(ui, spec, dummy) == 'triggered'
     point = [c.args[1] for c in ui._mg_move_to.call_args_list if c.kwargs.get('threshold') == .5][0]
     assert math.dist(point[:2], dummy[:2]) == pytest.approx(scarecrow.STEP_OFF)
+
+
+@pytest.mark.parametrize('kind, held', [('attacker', False), ('ordinary', False), ('unknown', True)])
+def test_scarecrow_only_an_unread_plate_holds_the_strike(monkeypatch, kind, held):
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 7 + ['end'] * 3)
+    _name_plates(monkeypatch, lambda: kind if 6 <= ui.now <= 7 else None)
+    assert ui.solve_t23_defense_wave(spec) == DONE
+    assert ui.actions == ['repair'] + ['quiet'] * (4 if held else 6) + ['chest']
+
+
+def test_scarecrow_a_special_kibo_read_in_the_round_ends_it(monkeypatch):
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 7 + ['end'] * 3)
+    _name_plates(monkeypatch, lambda: 'special' if ui.now >= 6 else None)
+    assert ui.solve_t23_defense_wave(spec) == SKIP
+    assert ui.actions == ['repair'] + ['quiet'] * 2
+    assert ui.control_end.called
+
+
+def _name_plates(monkeypatch, kind):
+    from tasks.explore.minigames.plate_identity import PlateReader
+    from tasks.kibo.plate import KiboPlate
+
+    monkeypatch.setattr(PlateReader, 'look', lambda self, plates, now: (
+        [(KiboPlate((600, 200), .8), kind())] if kind() else []))

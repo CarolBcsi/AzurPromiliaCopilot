@@ -24,7 +24,6 @@ the post loses HP anyway (a bird went back to it), fight at the post until it st
 import math
 import re
 import time
-from functools import lru_cache
 
 import cv2
 import numpy as np
@@ -39,7 +38,7 @@ from module.ocr.ocr import Ocr
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.combat.field import FIELD_RETREAT_HP
-from tasks.explore.minigames.camps import _close_plate, _position
+from tasks.explore.minigames.camps import _position
 from tasks.explore.minigames.rewards import open_reward
 from tasks.map.control.joystick import CONTACT_JOYSTICK, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point
 from tasks.map.control.waypoint import GotoController, MotionModel
@@ -92,6 +91,12 @@ STEP_OFF = 1.8
 BURST_BARS = 2
 # Seconds between lock-on taps, so the hits move from bird to bird
 LOCK_CYCLE = 2.5
+# Seconds a plate at the post is read before it is left, and seconds without it that count as gone
+PLATE_WAIT = 9.
+PLATE_GONE = 1.5
+# Px beside an unread plate that no strike goes to (a lunge and its area), and px per degree at the screen centre
+STRIKE_CONE = 220.
+PX_PER_DEGREE = 18.
 OCR_GUARD_TIMER = Ocr((548, 12, 716, 50), name='OCR_T23_TIMER')
 OCR_GUARD_HP = Ocr((59, 270, 111, 292), name='OCR_T23_HP')
 
@@ -227,46 +232,6 @@ def _view_turn(camera, view):
     return max(-72., min(72., delta * .62))
 
 
-def attacker_names(enemies=ATTACKER_ENEMIES):
-    """CN species names of the attackers, from the kibo species of their enemy ids."""
-    from tasks.kibo.keywords import KiboSpecies
-
-    return tuple(sorted(s.cn for s in KiboSpecies.instances.values() if s.cn and set(s.enemies) & set(enemies)))
-
-
-def _edits(a, b):
-    """Levenshtein distance of two short names."""
-    row = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        prev, row[0] = row[0], i
-        for j, cb in enumerate(b, 1):
-            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (ca != cb))
-    return row[-1]
-
-
-@lru_cache(maxsize=1)
-def _species_names():
-    from tasks.kibo.keywords import KiboSpecies
-
-    return tuple(sorted({s.cn for s in KiboSpecies.instances.values() if s.cn}))
-
-
-def _plate_verdict(text, names):
-    """
-    Live 20351 07:13: the attackers read as 桑风, 风勇庭, 乘风图 and held the strike twice. Only a name that
-    resolves to another species of the kibo table (at most one edit, e.g. 小岩醉 -> 小岩蹄) is a stranger.
-
-    Returns:
-        bool: False for a read that resolves to a species outside the attackers, True otherwise
-    """
-    name = ''.join(c for c in text if '\u4e00' <= c <= '\u9fff')
-    if len(name) < 2:
-        return True
-    if any(_edits(name, n) <= 1 for n in names):
-        return True
-    return not any(_edits(name, n) <= 1 for n in _species_names() if n not in names)
-
-
 def _plate_level(image, plate):
     """
     A kibo plate has a white Lv.NN left of its card icon. 20355 07:12: a 0.71 icon match on a far hillside
@@ -280,24 +245,80 @@ def _plate_level(image, plate):
     return level.size == 0 or int((level.min(axis=2) > 175).sum()) >= 6
 
 
-def _plate_name(image, plate):
-    """The species name under the level box of a kibo plate, '' outside the screen."""
-    x, y = plate.icon
-    area = (x - 62, y + 6, x + 4, y + 24)
-    if area[0] < 0 or area[3] > 720:
-        return ''
-    return Ocr(area, name='OCR_T23_PLATE').ocr_single_line(image)
+def _plates(ui, spec):
+    """Every wild plate in view: the ordinary ones, the ones too near for the template, the pale ones over wheat."""
+    from tasks.explore.minigames.camps import close_ring_at
+    from tasks.explore.minigames.plate_identity import RING_PX, ClosePlate
+    from tasks.explore.minigames.scarecrow_plate import meadow_plates, wheat_plates
+
+    image = ui.device.image
+    plates = [p for p in ui.field_kibo_plates() if _plate_level(image, p)]
+    faint = {20354: wheat_plates, 20393: meadow_plates}.get(spec.id)
+    if faint is not None and isinstance(image, np.ndarray):
+        plates += [p for p in faint(image) if all(math.dist(p.icon, q.icon) > 8 for q in plates)]
+    ring = close_ring_at(image)
+    if ring is not None and all(math.dist(ring[:2], p.icon) > ring[2] for p in plates):
+        plates.append(ClosePlate(ring[:2], 1., max(1., ring[2] / RING_PX)))
+    return plates
 
 
-def _stranger(ui, names):
-    """A plate of a species outside the attacker group: a wild kibo that wandered in."""
-    if game_lang() != 'cn' or not isinstance(ui.device.image, np.ndarray):
+def _plates_known(ui, spec, reader):
+    """
+    Before the start every plate has to be read as an ordinary kibo (coordinator, 12-22). One that is not yet: look
+    on for PLATE_WAIT s, from two more camera angles, while it wanders on or its name comes clear of the wheat.
+
+    Returns:
+        bool: False to leave the post, the reason is logged
+    """
+    from tasks.explore.minigames.plate_identity import SPECIAL, UNKNOWN
+
+    start = time.monotonic()
+    unsure = None
+    turns = [(3., 20.), (6., -40.)]
+    kinds = []
+    for _ in ui.loop(skip_first=False, timeout=Timer(PLATE_WAIT + 3., count=4)):
+        now = time.monotonic()
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.field_special_kibo() is not None:
+            logger.warning(f'T23 pl={spec.id}: a special kibo or a dialog while reading the plates, leaving')
+            return False
+        kinds = reader.look(_plates(ui, spec), now)
+        if any(kind == SPECIAL for _, kind in kinds):
+            logger.warning(f'T23 pl={spec.id}: the plate of a special kibo at the post, leaving')
+            return False
+        if any(kind == UNKNOWN for _, kind in kinds):
+            unsure = now
+        elif unsure is None or now - unsure >= PLATE_GONE:
+            return True
+        if now - start >= PLATE_WAIT:
+            break
+        if turns and now - start >= turns[0][0]:
+            ui.joystick.camera_turn(turns.pop(0)[1])
+    logger.warning(f'T23 pl={spec.id}: a plate at the post could not be identified in {PLATE_WAIT:.0f}s '
+                   f'{[p for p, kind in kinds if kind == UNKNOWN]}, leaving it for the next visit')
+    return False
+
+
+def _hold_strike(ui, kinds, bars):
+    """
+    No strike in the direction of a plate nobody could read.
+
+    Returns:
+        float | None: Degrees to turn towards an attacker clear of it (0 without one) while the strike is held,
+            None to strike
+    """
+    from tasks.explore.minigames.plate_identity import ATTACKER, UNKNOWN
+
+    unknown = [p.body[0] for p, kind in kinds if kind == UNKNOWN]
+    if not unknown:
         return None
-    for plate in ui.field_kibo_plates()[:2]:
-        text = _plate_name(ui.device.image, plate)
-        if not _plate_verdict(text, names):
-            return text
-    return None
+    known = [bar.center[0] for bar in sorted(bars, key=lambda b: -b.w)]
+    known += [p.body[0] for p, kind in kinds if kind == ATTACKER]
+    if known and all(abs(known[0] - x) >= STRIKE_CONE for x in unknown):
+        return None
+    clear = [x for x in known if all(abs(x - u) >= STRIKE_CONE for u in unknown)]
+    if not clear:
+        return 0.
+    return max(-40., min(40., (min(clear, key=lambda x: abs(x - 640)) - 640) / PX_PER_DEGREE))
 
 
 def _return_step(ui, fix, anchor, distance):
@@ -359,9 +380,11 @@ def _face_post(ui, dummy, duration):
     ui._mg_settle(.5)
 
 
-def _start(ui, spec, dummy):
+def _start(ui, spec, dummy, reader=None):
+    from tasks.explore.minigames.plate_identity import SPECIAL, UNKNOWN, PlateReader, enemy_names
     from tasks.explore.minigames.runner import find_safe_interact_row
 
+    reader = reader or PlateReader(ui, spec, enemy_names(ATTACKER_ENEMIES))
     ui._mg_dismount()
     # PL20396: running to the solid centre from 2.02m left the
     # character on the far side facing 124° instead of 60°. A readable
@@ -388,10 +411,6 @@ def _start(ui, spec, dummy):
         if ui.field_special_kibo() is not None:
             logger.warning(f'T23 pl={spec.id}: special kibo near the post, leaving')
             return SKIP
-        plates = [p for p in ui.field_kibo_plates() if _plate_level(ui.device.image, p)]
-        if plates or _close_plate(ui.device.image):
-            logger.warning(f'T23 pl={spec.id}: wild kibo plate before the investigation {plates}, leaving')
-            return SKIP
         here = _position(ui)
         if here is None or math.dist(here, dummy[:2]) > 3.:
             previous = None
@@ -401,11 +420,12 @@ def _start(ui, spec, dummy):
             return 'active'
         if ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image):
             return FAILED
-        if spec.id in (20354, 20393) and game_lang() == 'cn' and isinstance(ui.device.image, np.ndarray):
-            from tasks.explore.minigames.scarecrow_plate import meadow_plate, wheat_plate
-
-            if (meadow_plate if spec.id == 20393 else wheat_plate)(ui.device.image):
+        kinds = reader.look(_plates(ui, spec), time.monotonic())
+        if any(kind in (SPECIAL, UNKNOWN) for _, kind in kinds):
+            if not _plates_known(ui, spec, reader):
                 return SKIP
+            previous = None
+            continue
         row = find_safe_interact_row(ui.device.image, keywords=chest)
         name = row[0] if row and (row[0] in actions or row[0] == '宝箱') else None
         if name and previous == name:
@@ -421,8 +441,8 @@ def _start(ui, spec, dummy):
                 from tasks.explore.minigames.scarecrow_entry import face_and_verify
 
                 result = face_and_verify(ui, spec, dummy, here)
-                if result == 'triggered' or result == SKIP:
-                    return result
+                if result == 'triggered' or ui.field_special_kibo() is not None:
+                    return result or SKIP
                 if result is not None:
                     # 20396 12:06: the strict northwest check refused at 1.6 m (wild birds perched on the post) and
                     # ended the challenge. Fall back to the ordinary turn and step-in instead.
@@ -459,7 +479,11 @@ def _start(ui, spec, dummy):
     # 12-21 20:33:55 20395: 0.89 m from the post and facing it, still no row. Go round the post for it.
     from tasks.explore.minigames.prompt import open_prompt
 
-    if open_prompt(ui, spec, dummy, actions):
+    def guard():
+        kinds = reader.look(_plates(ui, spec), time.monotonic())
+        return not any(k in (SPECIAL, UNKNOWN) for _, k in kinds) or _plates_known(ui, spec, reader)
+
+    if open_prompt(ui, spec, dummy, actions, guard=guard, most_fights=0):
         return 'triggered'
     logger.warning(f'T23 pl={spec.id}: no investigation row at the post')
     return FAILED
@@ -548,6 +572,8 @@ class GuardPlan:
 
 
 def defend_scarecrow(ui, spec):
+    from tasks.explore.minigames.plate_identity import SPECIAL, UNKNOWN, PlateReader, enemy_names
+
     dummy = spec.objects_by_tag('dummy')
     chest = spec.objects_by_tag('chest')
     if len(dummy) != 1 or dummy[0].spawner != 6040891 or len(chest) != 1 or chest[0].spawner != 50030:
@@ -570,12 +596,12 @@ def defend_scarecrow(ui, spec):
     if (min(math.dist(p[:2], anchor[:2]) for p in spawns) <= TAG_DISTANCE + TAG_RADIUS
             or math.dist(spec.object_world_pos(friendly[0])[:2], anchor[:2]) > 1):
         return SKIP
-    state = _start(ui, spec, anchor)
+    reader = PlateReader(ui, spec, enemy_names(ATTACKER_ENEMIES))
+    state = _start(ui, spec, anchor, reader)
     if state in (FAILED, SKIP):
         return state
     if state == 'chest':
         return DONE if open_reward(ui, spec, 'chest') else FAILED
-    names = attacker_names()
     plan = GuardPlan(spec.id, GUARD_MODE.get(spec.id, 'tag'), anchor, spawns, interval)
     logger.info(f'T23 pl={spec.id}: defence mode {plan.mode}')
     target = anchor
@@ -587,7 +613,7 @@ def defend_scarecrow(ui, spec):
     hp = None
     next_clock = next_turn = start
     last_hit = last_lock = start
-    stranger = None
+    holding = False
     seen = 0
     try:
         for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
@@ -698,23 +724,33 @@ def defend_scarecrow(ui, spec):
                         _return_step(ui, fix, target, distance)
                     continue
                 previous = now, fix.position, fix.camera
-            name = _stranger(ui, names)
-            if name is not None:
+            bars = _wave_bars(frame)
+            kinds = reader.look(_plates(ui, spec), now)
+            if any(kind == SPECIAL for _, kind in kinds):
+                logger.warning(f'T23 pl={spec.id}: the plate of a special kibo in the round, leaving')
+                return SKIP
+            unread = any(kind == UNKNOWN for _, kind in kinds)
+            turn = _hold_strike(ui, kinds, bars)
+            if turn is not None:
                 if manual:
                     ui.control_release()
-                if name != stranger:
-                    logger.warning(f'T23 pl={spec.id}: plate {name!r} is not one of {names}, holding the strike')
-                stranger = name
+                if not holding:
+                    logger.info(f'T23 pl={spec.id}: a plate not identified in the direction of the strike, holding')
+                holding = True
+                if abs(turn) >= 8. and now >= next_turn:
+                    ui.joystick.camera_turn(turn)
+                    next_turn = now + 1.
+                    previous = None
                 continue
-            stranger = None
-            bars = _wave_bars(frame)
+            holding = False
             if bars or ui.is_combo():
                 last_hit = now
             if not manual:
                 manual = True
                 ui.control_reset(keep_team=True, record_ocr=False)
             seen = len(bars)
-            if bars and getattr(ui, '_manual_locked', False) and now - last_lock >= LOCK_CYCLE:
+            # An unread plate in view: the lock stays where it is
+            if bars and not unread and getattr(ui, '_manual_locked', False) and now - last_lock >= LOCK_CYCLE:
                 # The next look taps lock-on again: the hits move to another bird of the trio
                 ui._manual_locked = False
                 last_lock = now
