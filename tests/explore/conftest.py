@@ -15,7 +15,7 @@ def single_claim(request, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def measured_herd(request, monkeypatch):
-    """The older 嘟噜回巢 tests cover the fixed order with its measured starts, HerdRound has its own (test_dulu_herd)."""
+    """The older 嘟噜回巢 tests cover the fixed order with its measured starts, HerdRound has test_dulu_herd."""
     if request.module.__name__.rsplit('.', 1)[-1] != 'test_dulu_herd':
         from tasks.explore.minigames import escort
 
