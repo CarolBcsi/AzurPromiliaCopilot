@@ -78,6 +78,8 @@ def interact_ocr(keywords):
 class WorldInteract(UI):
     # Seconds, a scene the interaction plays has neither X nor return arrow
     INTERACT_AWAY = 6
+    # Pages opened instead of the interaction before it counts as one that can not be done from here
+    INTERACT_STRAYS = 2
 
     def interact_rows(self, keyword):
         """
@@ -138,6 +140,8 @@ class WorldInteract(UI):
         # Off the world HUD without anything ui_additional() knows: the tap opened a page, a facility next to it
         away = Timer(self.INTERACT_AWAY, count=5)
         tapped = 0
+        strays = 0
+        closing = False
         for _ in self.loop():
             if not self.is_in_main():
                 # The interaction plays, or its popups: rewards and story go to the standard handling
@@ -146,14 +150,24 @@ class WorldInteract(UI):
                     wait_timer.reset()
                     away.clear()
                     continue
-                if not tapped and wait_timer.reached():
+                if not tapped and not closing and wait_timer.reached():
                     logger.warning(f'{keyword} aborted: not on page_main before first tap')
                     return False
                 away.start()
                 if tapped and away.reached() and (self.handle_ui_close() or self.handle_ui_back()):
                     logger.warning(f'{keyword}: a page is open that is not of it, closed')
+                    closing = True
                 continue
             away.clear()
+            if closing:
+                # That tap was not on the interaction: its row is there again in a moment, or it was never done
+                closing = False
+                strays += 1
+                if strays >= self.INTERACT_STRAYS:
+                    logger.warning(f'{keyword}: its row opens another page')
+                    return False
+                tapped = 0
+                wait_timer.reset()
 
             row = self.interact_row(keyword)
             if row is not None:

@@ -728,33 +728,117 @@ class TestRouteHeightWiring:
         finally:
             main.nav_fly_has_stamina, main.nav_fly_speed = prev_stamina, prev_speed
 
-    @pytest.mark.parametrize('here, step_off, moves', [
-        # Past it by a step's length: turned round by the walk back
-        ((1., 0.), False, [(270, 0.54)]),
-        # No room for a walk, or another try: a step away and back
-        ((.4, 0.), False, [(90, 0.55), (270, 0.3)]),
-        ((1., 0.), True, [(90, 0.55), (270, 0.3)]),
-        # On the spot itself: along the camera
-        ((0., 0.), False, [(210, 0.55), (30, 0.3)]),
-        (None, False, []),
-    ])
+
+class TestFaceSpot:
+    @staticmethod
+    def stand(monkeypatch, main, positions, camera=30):
+        """
+        Args:
+            positions (list): Where the minimap has her, one for each read
+
+        Returns:
+            list: Filled with (bearing, metres a walk gets by MotionModel)
+        """
+        walks = []
+        stick = type('Stick', (), {
+            'camera': camera, '__enter__': lambda self: self, '__exit__': lambda self, *args: None,
+            'hold': lambda self, bearing, seconds, run=False: walks.append(
+                (round(bearing) % 360, round(main._face_metres(seconds), 2)))})()
+        reads = iter(positions)
+        monkeypatch.setattr(main, 'joystick', stick)
+        monkeypatch.setattr(main.device, 'screenshot', lambda: None)
+        monkeypatch.setattr(main, 'FACE_STAND', 0)
+        monkeypatch.setattr(main, 'minimap', type('M', (), {
+            'plane': 100000, 'update': lambda self, image: type('R', (), {'position': next(reads)})()})())
+        return walks
+
     @image('base/world_day.webp')
-    def test_face_spot(self, main: World, here, step_off, moves):
-        holds = []
+    def test_walk_ends_before_the_spot(self, main: World, monkeypatch):
+        walks = self.stand(monkeypatch, main, [(1., 0.)])
+        assert main.world_face_spot((0., 0.))
+        assert walks == [(270, .7)]
 
-        class Stick:
-            camera = 30
+    @image('base/world_day.webp')
+    def test_no_room(self, main: World, monkeypatch):
+        # The shortest walk is 0.58 m, it would end past the spot with her back to it: a step away first
+        walks = self.stand(monkeypatch, main, [(.5, 0.), (1.3, 0.)])
+        monkeypatch.setattr(main, 'world_step_off', lambda here, position, height: (here[0] + .7, 0.))
+        assert main.world_face_spot((0., 0.))
+        assert walks == [(90, .7), (270, 1.)]
 
-            def __enter__(self):
-                return self
+    @image('base/world_day.webp')
+    def test_each_look_reads_the_position(self, main: World, monkeypatch):
+        # The first walk went past the spot: the second look starts from there
+        walks = self.stand(monkeypatch, main, [(1., 0.), (-.2, 0.), (-.9, 0.)])
+        monkeypatch.setattr(main, 'world_step_off', lambda here, position, height: (here[0] - .7, 0.))
+        assert main.world_face_spot((0., 0.)) and main.world_face_spot((0., 0.), step_off=True)
+        assert walks == [(270, .7), (270, .7), (90, .6)]
 
-            def __exit__(self, *args):
-                holds.append('released')
+    @image('base/world_day.webp')
+    def test_no_level_ground(self, main: World, monkeypatch):
+        walks = self.stand(monkeypatch, main, [(.5, 0.), None])
+        monkeypatch.setattr(main, 'world_step_off', lambda here, position, height: None)
+        assert not main.world_face_spot((0., 0.))
+        # Position not known
+        assert not main.world_face_spot((0., 0.))
+        assert walks == []
 
-            def hold(self, bearing, seconds, run=False):
-                holds.append((round(bearing), round(seconds, 2)))
+    @image('base/world_day.webp')
+    def test_step_off_keeps_off_a_ledge(self, main: World, monkeypatch):
+        class Mesh:
+            """Ground at 10 m, 4 m lower east of x = `edge`"""
+            vertex_y = True
+            edge = 1.
 
-        main.joystick = Stick()
-        main.minimap = type('M', (), {'position': here})()
-        assert main.world_face_spot((0., 0.), step_off=step_off) is (here is not None)
-        assert holds == (moves + ['released'] if moves else [])
+            def candidates(self, point):
+                return [0]
+
+            def contains(self, triangle, point):
+                return True
+
+            def height(self, triangle, point):
+                return 6. if point[0] > self.edge else 10.
+
+        self.stand(monkeypatch, main, [])
+        mesh = Mesh()
+        monkeypatch.setattr(main, 'nav_walk', lambda: type('W', (), {'mesh': mesh})())
+        # Straight away from the spot is over the ledge: to the side instead
+        x, z = main.world_step_off((.5, 0.), (0., 0.), 10.)
+        assert x <= .51 and math.dist((x, z), (.5, 0.)) == pytest.approx(.7)
+        mesh.edge = 9.
+        assert main.world_step_off((.5, 0.), (0., 0.), 10.) == pytest.approx((1.2, 0.))
+        # On the spot itself: back from where the camera looks
+        x, z = main.world_step_off((0., 0.), (0., 0.), 10.)
+        assert (x, z) == pytest.approx((.7 * math.sin(math.radians(210)), .7 * math.cos(math.radians(210))))
+        # No mesh, nothing to tell by
+        monkeypatch.setattr(main, 'nav_walk', lambda: None)
+        assert main.world_step_off((.5, 0.), (0., 0.), 10.) is None
+
+
+class TestEmptyInRow:
+    @image('base/world_day.webp')
+    def test_empty_nodes(self, main: World, monkeypatch, tmp_path):
+        from tasks.map.route.record import SKIPPED_RETRY
+        from tasks.map.world.world import RouteRun
+
+        def stop(ident, kind='flower'):
+            target = RouteTarget((float(ident), 0.), kind, ident, 1, 100000, reborn='2')
+            return RouteStop(position=target.position, kind=kind, object_id=ident, target=target)
+
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        run = RouteRun()
+        monkeypatch.setattr(main, 'EMPTY_IN_ROW', 3)
+        stops = [stop(1), stop(2), stop(3, kind='kibo_egg'), stop(4)]
+        ends = []
+        for one in stops:
+            record.skipped(one.target)
+            ends.append(main._route_empty(run, one, record))
+        # An empty nest is none of them
+        assert ends == [False, False, False, True] and run.aborted == 'empty'
+        for one in (stops[0], stops[1], stops[3]):
+            entry = record.entries[one.target.key]
+            assert entry['until'] - entry['time'] == SKIPPED_RETRY and 'empty' not in entry
+        # Off for the other tasks
+        monkeypatch.setattr(main, 'EMPTY_IN_ROW', 0)
+        run = RouteRun()
+        assert not any(main._route_empty(run, one, record) for one in stops * 5)

@@ -3486,7 +3486,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return DONE
             if wait_timer.reached():
                 # Four nests of 12-07 to 12-09 were called empty and gave their egg later in the same cycle
-                if looks < 2 and self.world_face_spot(stop.position, step_off=looks > 0):
+                if looks < 2 and self.world_face_spot(
+                        stop.position, step_off=looks > 0, height=stop.target.height if stop.target else 0.):
                     looks += 1
                     wait_timer.reset()
                     continue

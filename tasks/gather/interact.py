@@ -345,7 +345,8 @@ class GatherInteract(UI):
                 # Wild egg fallback: if the hand icon template is occluded by bright terrain/grass,
                 # still match the 神秘的蛋 / 奇波蛋 row directly by OCR.
                 for res in OCR_EGG_ROW.detect_and_ocr(self.device.image):
-                    if name_match(res.ocr_text, names):
+                    # Without the icon only the whole name counts, 神秘的门 is near it
+                    if any(fold(name) in fold(res.ocr_text) for name in names):
                         row = GatherRow(button=res.button, kind='pick', name=res.ocr_text)
                         break
             if row is not None:

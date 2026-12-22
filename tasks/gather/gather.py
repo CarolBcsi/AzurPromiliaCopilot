@@ -127,6 +127,9 @@ def leg_value(leg, record=None, worth=None):
 
 
 class Gather(World, GatherInteract):
+    # 13 % of the visits to a node find nothing (72 of 572 in the logs to 12-22)
+    EMPTY_IN_ROW = 8
+
     @cached_property
     def gather_amounts(self) -> dict:
         """Amounts gathered this run, from the toasts: GatherItem -> amount."""
@@ -155,8 +158,10 @@ class Gather(World, GatherInteract):
         return result
 
     def gather_look_again(self, stop, look):
-        return self.world_face_spot(stop.position, close=EGG_CLOSE if stop.target is not None
-                                    and stop.target.kind == 'kibo_egg' else NODE_CLOSE, step_off=look > 1)
+        target = stop.target
+        return self.world_face_spot(
+            stop.position, close=EGG_CLOSE if target is not None and target.kind == 'kibo_egg' else NODE_CLOSE,
+            step_off=look > 1, height=target.height if target is not None else 0.)
 
     def route_threshold(self, stop):
         # The row of a wild egg shows within 1 m (world_interact 30)

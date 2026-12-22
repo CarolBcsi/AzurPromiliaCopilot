@@ -696,7 +696,7 @@ class TestLiveCalibratedUpgrades:
         main.device.screenshot()
         main.interact_row = lambda kw: None
         faced = []
-        main.world_face_spot = lambda position, step_off=False: faced.append((position, step_off)) or True
+        main.world_face_spot = lambda position, step_off, height: faced.append((position, step_off)) or True
         reborn_stop = RouteStop(
             position=(10., 20.),
             kind='kibo_egg',

@@ -205,9 +205,10 @@ class TestGatherRun:
             position=first_egg.position, kind='kibo_egg', object_id=first_egg.object_id, target=first_egg
         )
         faced = []
-        main.world_face_spot = lambda position, close, step_off: faced.append((position, close, step_off)) or True
+        main.world_face_spot = lambda position, **kwargs: faced.append((position, kwargs)) or True
         assert main.gather_look_again(egg_stop, 1) and main.gather_look_again(egg_stop, 2)
-        assert faced == [(first_egg.position, 0.3, False), (first_egg.position, 0.3, True)]
+        assert faced == [(first_egg.position, dict(close=0.3, step_off=off, height=first_egg.height))
+                         for off in (False, True)]
         # Direct nest mode (scan_bigmap=False) skips slow bigmap_scan cleanly
         direct = main.gather_egg_targets(100000, include_reborn=True, scan_bigmap=False)
         assert len(direct) == 57

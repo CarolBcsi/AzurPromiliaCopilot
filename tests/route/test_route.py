@@ -667,8 +667,19 @@ def test_record_skipped_node_rests_until_it_is_back(tmp_path):
     noon, reset = unix(2026, 12, 2, 10, 0), unix(2026, 12, 3, 4, 0)
     flower = target(11, 10, 20, kind='flower')
     assert flower.reborn
-    for day in range(3):
+    for day in range(2):
         record.skipped(flower, noon + day * 86400)
+        # Another look the same day is not another day
+        record.skipped(flower, noon + day * 86400 + 60)
         assert record.entries[flower.key]['status'] == 'skipped'
         assert not record.available(flower, reset + day * 86400 - 1)
         assert record.available(flower, reset + day * 86400 + 1)
+    # Never there: three days of rest from the third day on
+    for day in (2, 5):
+        record.skipped(flower, noon + day * 86400)
+        assert not record.available(flower, noon + (day + 3) * 86400 - 1)
+        assert record.available(flower, noon + (day + 3) * 86400)
+    # Taken: it starts anew
+    record.done(flower, noon + 8 * 86400)
+    record.skipped(flower, noon + 9 * 86400)
+    assert record.available(flower, reset + 9 * 86400 + 1)
