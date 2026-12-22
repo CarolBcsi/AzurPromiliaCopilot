@@ -56,7 +56,8 @@ class CameraDrag:
         name = config if isinstance(config, str) else getattr(config, 'config_name', None)
         # Configs named __*__ are templates and tests
         keep = isinstance(name, str) and name and not name.startswith('__')
-        self.file = ConfigFile(name, 'camera_drag') if keep else None
+        # Version 1 held plain numbers, written by unreleased code only
+        self.file = ConfigFile(name, 'camera_drag', version=2) if keep else None
         self.way = way
         # Pixels and degrees of the turns, both positive
         self.turns = []
