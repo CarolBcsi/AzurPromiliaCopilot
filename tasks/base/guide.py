@@ -71,7 +71,7 @@ GUIDE_SPOT_RESULT = {
 # Guides only the player goes on with, those the game offers its skip for: pulls, crafting, buying, a fight, 多人模式.
 # Not the steps of a duel lesson
 GUIDE_LEFT_WORDS = (
-    '点击观测', '点击展开菜单', '奇特的星结卡配方', '普通的星结卡配方', '点击MAX', '开始生产按钮',
+    '点击观测', '点击展开菜单', '星结卡配方', '点击MAX', '开始生产按钮',
     '点击主线委托', '点击开始委托', '模式选择按钮', '多人模式', '选择金麦种子', '点击全部购买',
     '都是星临者需要的', '点击进行跳转', '我的宝贝货真价实', '这次是新客优惠', '一键添加按钮',
 )
