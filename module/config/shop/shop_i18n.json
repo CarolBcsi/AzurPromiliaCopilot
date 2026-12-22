@@ -291,11 +291,11 @@
     "_info": {
       "zh-CN": {
         "name": "活动商店（流光棱片）",
-        "help": "祖灵战歌的星光商店，用活动关卡得到的流光棱片兑换，活动结束时关闭。活动给的棱片大约只够买下一半商品，所以按下面的顺序买"
+        "help": "祖灵战歌的星光商店，用活动关卡得到的流光棱片兑换，活动结束时关闭。活动给的棱片大约只够买下一半商品，所以按下面的顺序买。第一次进店只列出要买什么，第二天才开始买；活动只剩两天时直接买"
       },
       "en-US": {
         "name": "Event Shop (流光棱片)",
-        "help": "星光商店 of 祖灵战歌, for the 流光棱片 its stages give; it closes with the event. An event gives about half of what everything costs, so the order below decides"
+        "help": "星光商店 of 祖灵战歌, for the 流光棱片 its stages give; it closes with the event. An event gives about half of what everything costs, so the order below decides. The first visit only lists what it will buy and the next day buys, unless the event ends within two days"
       }
     },
     "Enable": {

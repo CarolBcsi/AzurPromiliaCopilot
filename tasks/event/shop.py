@@ -17,9 +17,10 @@ from module.ui.draggable_list import DragList
 from tasks.base.page import page_event_shop
 from tasks.event.page import EventPage
 from tasks.event.record import event_record_set, event_records, event_window
-from tasks.shop.clerk import ShopClerk, ShopDialog, spent
+from tasks.shop.clerk import ShopClerk, ShopDialog, plan_text, spent
 from tasks.shop.keywords import Shop
-from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr
+from tasks.shop.planner import plan_purchase
+from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr, shop_offers
 
 # Nothing is saved for later goods this long before the end
 SPEND_ALL = timedelta(days=2)
@@ -119,9 +120,33 @@ class EventShop(ShopClerk, EventPage):
         """
         return OCR_EVENT_POINTS.ocr_single_line(self.device.image)
 
+    def event_shop_preview(self, event, goods, balance, conf):
+        """
+        The points of an event come once. Its first visit only says what will be bought, the next daily run buys: the
+        player can still change the order.
+
+        Pages:
+            in: page_event_shop
+            out: page_event_shop
+        """
+        wants, eggs = self._kibo_planner_shop_hints()
+        offers = shop_offers(self.shop_scan(EVENT_SHOP_GRID, goods))
+        if not offers:
+            logger.warning('No goods of the event shop read, look again the next day')
+            return
+        plan_kwargs = dict(filter_text=conf.Filter, record=self.shop_codex, labour=self.shop_labour,
+                           kibo_wants=wants, egg_priority=eggs)
+        plan = plan_purchase(offers, balance, save=True, **plan_kwargs)
+        everything = plan_purchase(offers, sum(o.goods.price * max(o.left, 0) for o in offers), **plan_kwargs)
+        logger.info(f'First visit to this shop, nothing is bought today. The next run will buy for {balance} points: '
+                    f'{plan_text(plan)}')
+        logger.info(f'The whole order, change it in the settings: {plan_text(everything)}')
+        event_record_set(self.config, event.id, shop_seen=server_day(),
+                         shop_plan=[[g.id, n] for g, n in (plan or everything[:3])])
+
     def event_shop_trade(self, conf):
         """
-        Buy what the plan asks for.
+        Buy what the plan asks for, from the second day this shop is visited on, at once in its last days.
 
         Args:
             conf: The config group ShopEvent
@@ -149,6 +174,11 @@ class EventShop(ShopClerk, EventPage):
         _, end = event_window(self.config, event.id)
         save = end is None or end - getnow() > SPEND_ALL
         goods = [g for shop in self.event_shops(event) for g in shop.goods]
+        seen = event_records(self.config).get(str(event.id), {}).get('shop_seen')
+        if save and seen in (None, server_day()):
+            if seen is None:
+                self.event_shop_preview(event, goods, balance, conf)
+            return []
         bought = self.shop_trade(EVENT_SHOP_GRID, EVENT_SHOP_DIALOG, goods, balance, filter_text=conf.Filter,
                                  record=self.shop_codex, labour=self.shop_labour, save=save)
         if bought:

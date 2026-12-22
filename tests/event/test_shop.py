@@ -12,6 +12,7 @@ from tasks.base.page import page_event_shop, page_shop
 from tasks.event.keywords import GameEvent
 from tasks.shop.planner import EVENT_FILTER_DEFAULT, Offer, goods_class, plan_purchase
 from tasks.shop.shop import Shop
+from tasks.shop.ui import ShopCard
 
 EVENT = GameEvent.find(10001)
 GOODS = [g for shop in mod.EventShop.event_shops(EVENT) for g in shop.goods]
@@ -80,6 +81,7 @@ class Game(Shop):
     def __init__(self):
         super().__init__(Config('template'), device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
         self.trades = []
+        self.scans = 0
 
     def event_stage_enter(self, event):
         return self.has_tab
@@ -93,6 +95,13 @@ class Game(Shop):
     def shop_balance(self, read, timeout=4):
         return 1703
 
+    def shop_scan(self, grid, candidates, wanted=None, sections=None):
+        self.scans += 1
+        return {g: ShopCard(goods=g, button=None, left=g.limit, price=g.price) for g in candidates}
+
+    def _kibo_planner_shop_hints(self):
+        return None, None
+
     def shop_trade(self, grid, dialog, candidates, balance, **kwargs):
         self.trades.append((balance, kwargs['save']))
         return []
@@ -101,6 +110,34 @@ class Game(Shop):
 @pytest.mark.parametrize('days, tab, trades', [
     (13, True, [(1703, True)]), (1, True, [(1703, False)]), (-1, True, []), (13, False, [])])
 def test_trade(monkeypatch, days, tab, trades):
+    main, records = shop(monkeypatch, days, tab)
+    records['10001'] = {'shop_seen': '2026-12-01'}
+    assert main.event_shop_trade(main.config.ShopEvent) == [] and main.trades == trades
+    assert ('tab' in records['10001']) is not tab
+
+
+def test_first_visit_only_lists(monkeypatch):
+    main, records = shop(monkeypatch, 13, True)
+    main.event_shop_trade(main.config.ShopEvent)
+    record = records['10001']
+    assert record['shop_seen'] == mod.server_day() and not main.trades
+    # The same plan the purchase makes
+    assert record['shop_plan'] == [[g.id, n] for g, n in plan(1703, save=True)]
+    # Called again on that day: still nothing, and no second list
+    main.event_shop_trade(main.config.ShopEvent)
+    assert main.scans == 1 and not main.trades
+    record['shop_seen'] = '2026-12-01'
+    main.event_shop_trade(main.config.ShopEvent)
+    assert main.trades == [(1703, True)]
+
+
+def test_last_days_buy_at_once(monkeypatch):
+    main, records = shop(monkeypatch, 1, True)
+    main.event_shop_trade(main.config.ShopEvent)
+    assert main.trades == [(1703, False)] and not main.scans
+
+
+def shop(monkeypatch, days, tab):
     end = datetime.now(SERVER_TZ) + timedelta(days=days)
     records = {}
     monkeypatch.setattr(mod, 'event_window', lambda config, event: (None, end))
@@ -109,5 +146,4 @@ def test_trade(monkeypatch, days, tab, trades):
                         lambda config, event, **values: records.setdefault(str(event), {}).update(values))
     main = Game()
     main.has_tab = tab
-    assert main.event_shop_trade(main.config.ShopEvent) == [] and main.trades == trades
-    assert bool(records) is not tab
+    return main, records
