@@ -68,12 +68,72 @@ GUIDE_BUBBLE_LIMIT = 40
 # The star is the same on all sides of a bubble, turned by 90 degrees each. 0.954 and more on nine frames, no other
 # frame of the collection has more than 0.932 or a bubble with more than 0.908
 GUIDE_SPOT_SIMILARITY = 0.94
+# The same at half the size: 0.939 and more
+GUIDE_SPOT_FLOOR = 0.88
+# The arrow of a talk: 0.931 and more on six frames of the event page and the duel lessons, 0.785 at most elsewhere. At
+# half the size 0.731 and more
+GUIDE_BUBBLE_SIMILARITY = 0.87
+GUIDE_BUBBLE_FLOOR = 0.62
 # From the star to the button: the middle of the lit area, but no further than this, a list is lit as a whole
 GUIDE_SPOT_REACH = 57
 # Mean brightness of a frame, no more than this under a guide (39 to 62 seen, a bright day in the world 110 to 150)
 GUIDE_SPOT_DIMMED = 110
 # Of 144 fields of a dimmed frame, those with something bright: 14 to 22 seen, all of the bubble and the button
 GUIDE_SPOT_BRIGHT_FIELDS = 30
+
+
+def _half(luma):
+    return cv2.resize(luma, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+
+
+def _find(luma, half, template, floor, similarity, tries=8):
+    """
+    Search a small mark on the whole frame: at half the size first, a quarter of the time (this runs once a second)
+
+    Args:
+        luma (np.ndarray): The frame
+        half (np.ndarray): The same at half the size
+        template (np.ndarray): Luma of the mark
+        floor (float): Similarity at half the size from which on a place is looked at in full
+        similarity (float): Similarity in full
+        tries (int): Places to look at
+
+    Returns:
+        tuple[float, tuple[int, int, int, int]] | None: Similarity and area of the best place
+    """
+    height, width = template.shape[:2]
+    scores = cv2.matchTemplate(half, _half(template), cv2.TM_CCOEFF_NORMED)
+    best = None
+    for _ in range(tries):
+        _, score, _, (x, y) = cv2.minMaxLoc(scores)
+        if score < floor:
+            break
+        scores[max(y - 3, 0):y + 4, max(x - 3, 0):x + 4] = 0
+        left, top = max(2 * x - 4, 0), max(2 * y - 4, 0)
+        window = luma[top:2 * y + height + 5, left:2 * x + width + 5]
+        if window.shape[0] < height or window.shape[1] < width:
+            continue
+        _, score, _, (dx, dy) = cv2.minMaxLoc(cv2.matchTemplate(window, template, cv2.TM_CCOEFF_NORMED))
+        if score >= similarity and (best is None or score > best[0]):
+            x, y = left + dx, top + dy
+            best = score, (x, y, x + width, y + height)
+    return best
+
+
+def guide_arrow(image):
+    """
+    Args:
+        image (np.ndarray):
+
+    Returns:
+        tuple[int, int, int, int] | None: Area of the arrow in the corner of a talk
+    """
+    luma = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    half = _half(luma)
+    found = [
+        _find(luma, half, template.image_luma, GUIDE_BUBBLE_FLOOR, GUIDE_BUBBLE_SIMILARITY)
+        for template in get_button(GUIDE_BUBBLE_NEXT).templates]
+    return max((f for f in found if f is not None), default=(0, None))[1]
 
 
 def guide_stars(image):
@@ -85,14 +145,12 @@ def guide_stars(image):
         list[tuple[int, int, int, int]]: Areas that look like the star of a bubble, the best first
     """
     luma = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
-    out = []
-    for template in get_button(GUIDE_SPOT).templates:
-        for turns in range(4):
-            star = np.ascontiguousarray(np.rot90(template.image_luma, turns))
-            _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(luma, star, cv2.TM_CCOEFF_NORMED))
-            if score >= GUIDE_SPOT_SIMILARITY:
-                out.append((score, (x, y, x + star.shape[1], y + star.shape[0])))
-    return [area for _, area in sorted(out, reverse=True)]
+    half = _half(luma)
+    found = [
+        _find(luma, half, np.ascontiguousarray(np.rot90(template.image_luma, turns)),
+              GUIDE_SPOT_FLOOR, GUIDE_SPOT_SIMILARITY)
+        for template in get_button(GUIDE_SPOT).templates for turns in range(4)]
+    return [area for _, area in sorted((f for f in found if f is not None), reverse=True)]
 
 
 def _lit_middle(image, x, y, dx, dy):
@@ -187,7 +245,7 @@ def read_guide(image):
     Returns:
         tuple[str, tuple] | None: What the bubble of a forced guide says without punctuation, and the area to touch
     """
-    # A search takes 100 ms, only a dark screen is worth it
+    # Only a dark screen is worth the search
     if image is None or image.shape[:2] != (720, 1280) or float(image[::16, ::16].mean()) > GUIDE_SPOT_DIMMED:
         return None
     for star in guide_stars(image):
@@ -285,8 +343,15 @@ class GuideHandler(PopupHandler):
         Returns:
             bool: If clicked
         """
-        if not self.appear_then_click(GUIDE_BUBBLE_NEXT, interval=interval):
+        image = self.device.image
+        if image is None or image.shape[:2] != (720, 1280) or not self.interval_is_reached(
+                GUIDE_BUBBLE_NEXT, interval=interval):
             return False
+        area = guide_arrow(image)
+        if area is None:
+            return False
+        self.device.click(ClickButton(area, name='GUIDE_BUBBLE_NEXT'))
+        self.interval_reset(GUIDE_BUBBLE_NEXT, interval=interval)
         logger.info('Guide bubble: next')
         state = self._guide_state
         if not state['bubble_seen'].started() or state['bubble_seen'].reached():
