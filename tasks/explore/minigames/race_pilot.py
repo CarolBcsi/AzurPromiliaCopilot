@@ -839,7 +839,7 @@ class Pilot:
         if (abs(error) <= limit or distance < .5
                 or (self.view is not None and now - self.view < self.VIEW_INTERVAL)):
             return None
-        degree = max(-117., min(117., error))
+        degree = max(-126., min(126., error))
         self.stick.camera_turn(degree)
         self.view = now
         # Expect the view where the turn should have put it. PL10053 17:35:15-45: taking the next cone
@@ -966,7 +966,7 @@ class Pilot:
         # The view first, the stick then pushes along the new one
         turned = ''
         if abs(error) > 8. and planar > 1.2 and (self.view is None or now - self.view >= .4):
-            degree = max(-125., min(125., error))
+            degree = max(-126., min(126., error))
             self.stick.camera_turn(degree)
             self.camera.camera = (camera + degree) % 360
             self.camera.pending = []

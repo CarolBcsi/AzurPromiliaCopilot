@@ -189,7 +189,7 @@ class MinimapTracker:
         self.misses = 0
         self.result = MinimapResult()
         self.observer = None
-        # Called with every bearing read from the view cone
+        # Called with every bearing read from the view cone and the time of its frame
         self.on_camera = None
         self._disc = circle_mask(self.RADIUS, self.ARROW_RADIUS)
         self._disc_count = int(self._disc.sum())
@@ -754,7 +754,7 @@ class MinimapTracker:
         if camera is not None:
             result.camera = round(self.map.screen_to_bearing(camera), 1)
             if self.on_camera is not None:
-                self.on_camera(result.camera)
+                self.on_camera(result.camera, now)
         if rotation:
             arrow = self.update_rotation(image)
             if arrow is not None:

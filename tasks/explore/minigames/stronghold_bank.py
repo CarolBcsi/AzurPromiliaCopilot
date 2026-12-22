@@ -446,7 +446,7 @@ def _east_look(ui, spec, walk, here, deadline):
                 return 'watch'
             logger.info('T29 pl=11025: check the upper group from the eastern bank without stepping')
             turned, start, previous = sample.copy(), fix.camera, None
-            ui.joystick.camera_turn(error)
+            ui.joystick.camera_turn(min(126., error*.95))
             continue
         previous = now, p, fix.camera, sample.copy()
     return FAILED

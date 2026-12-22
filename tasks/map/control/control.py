@@ -234,14 +234,14 @@ class MapControl(MountSnackMixin, NavState):
     # Seconds after a landing in which the game turns the view by itself
     LAND_VIEW_SECONDS = 3.
 
-    def _camera_seen(self, camera):
+    def _camera_seen(self, camera, now):
         """
         Every read of the view cone, for the measurement of the camera drags (CameraDrag)
         """
-        if time.time() - self.nav_fly_land_time < self.LAND_VIEW_SECONDS:
+        if now - self.nav_fly_land_time < self.LAND_VIEW_SECONDS:
             self.joystick.camera_drag.moved()
         else:
-            self.joystick.camera_drag.cone(camera)
+            self.joystick.camera_drag.cone(camera, now)
 
     # Camera bearing learnt by the last walk, None if unknown
     map_camera = None
@@ -3881,6 +3881,8 @@ class MapControl(MountSnackMixin, NavState):
                     logger.info(f'Camera set {target:.0f}: from {first:.0f} to {camera:.0f}, {drags} drags, '
                                 f'{time.time() - start:.1f}s')
                 return True
+            # Where it stands, for the walk or the takeoff that comes next all the same
+            self.map_camera = camera
             if still >= 2:
                 logger.warning('Camera set: the view does not turn')
                 return False
