@@ -3,11 +3,11 @@
     "_info": {
       "zh-CN": {
         "name": "推进主线",
-        "help": "空闲时推进主线「星之旅谣」：没有其他任务要做时才运行，有任务到点就在这一步做完后让开。会做：按任务追踪走到目标、对话、跟随、普通战斗、调整游戏时间；对话和剧情会自动跳过，想自己看剧情请不要开启。做不了或不保证：剧情副本、解谜和小游戏、打不过的战斗、需要交付或制作物品的步骤、需要你做选择的地方。遇到这些会停在那一步并在下面写明，手动做完后第二天起自动接着做。不花秘虹晶、不买体力、不改队伍。"
+        "help": "空闲时推进主线「星之旅谣」：没有其他任务要做时才运行，有任务到点就在这一步做完后让开。会做：按任务追踪走到目标、对话、跟随、普通战斗、调整游戏时间；对话和剧情默认跳过，想看的话在下面改成自动播放。做不了或不保证：剧情副本、解谜和小游戏、打不过的战斗、需要交付或制作物品的步骤、需要你做选择的地方。遇到这些会停在那一步并在下面写明，手动做完后第二天起自动接着做。不花秘虹晶、不买体力、不改队伍。"
       },
       "en-US": {
         "name": "Main Story",
-        "help": "Advances the main story 星之旅谣 in idle time: it runs only when no other task is due, and gives way after the current step once one is. It can: walk to the tracked target, talk, follow a character, fight ordinary fights, set the game clock. Dialogues and cutscenes are skipped: leave this off if you want to watch the story. Not possible or not reliable: story dungeons, puzzles and mini-games, fights your team loses, steps that ask for items, choices that are yours. It then stops at that step and says so below; do the step by hand and it goes on by itself from the next day. No premium currency, no stamina purchases, no team changes."
+        "help": "Advances the main story 星之旅谣 in idle time: it runs only when no other task is due, and gives way after the current step once one is. It can: walk to the tracked target, talk, follow a character, fight ordinary fights, set the game clock. Dialogues and cutscenes are skipped by default, set Scenes below to play them. Not possible or not reliable: story dungeons, puzzles and mini-games, fights your team loses, steps that ask for items, choices that are yours. It then stops at that step and says so below; do the step by hand and it goes on by itself from the next day. No premium currency, no stamina purchases, no team changes."
       }
     },
     "Status": {
@@ -28,6 +28,24 @@
       "en-US": {
         "name": "Try Again",
         "help": "Try the step it stopped at once more on the next run, for example with a stronger team or the items ready. Tick it and run the task; it unticks itself."
+      }
+    },
+    "Scenes": {
+      "zh-CN": {
+        "name": "剧情",
+        "help": "跳过剧情：对话和过场全部跳过。自动播放：用游戏自己的 AUTO 播放，可以看完剧情，花的时间会多很多。对话里要选回答时，两种方式都选第一项并记在日志里。",
+        "option_i18n": {
+          "skip": "跳过剧情",
+          "auto": "自动播放"
+        }
+      },
+      "en-US": {
+        "name": "Scenes",
+        "help": "Skip: every dialogue and cutscene is skipped. Play: the game's own AUTO plays them so you can watch, which takes much longer. Where a dialogue asks for an answer, both take the first one and write it to the log.",
+        "option_i18n": {
+          "skip": "Skip",
+          "auto": "Play with AUTO"
+        }
       }
     },
     "TimeLimit": {

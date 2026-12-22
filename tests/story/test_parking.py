@@ -247,3 +247,25 @@ class TestDecision:
     @image('story/dialogue.webp')
     def test_dialogue(self, main: StoryQuest):
         assert not main.is_decision()
+
+
+class TestChoice:
+    @image('story/dialogue_choice.webp')
+    def test_first(self, main: StoryQuest, monkeypatch):
+        # 看她干点别的 / 等会再见 next to SKIP: SKIP first, the first answer once SKIP does not go past it
+        monkeypatch.setattr(main, 'story_capture', lambda name: None)
+        assert main.handle_story_skip(interval=0)
+        assert [str(c) for c in main.device.clicks] == ['STORY_SKIP']
+        main._choice_timer = SimpleNamespace(started=lambda: True, reached=lambda: True, clear=lambda: None)
+        main._choice_skips = story.STORY_CHOICE_SKIPS
+        assert main.handle_story_skip(interval=0)
+        x1, y1, x2, y2 = main.device.clicks[-1].button
+        assert y1 < 363 < y2 and y2 < 390, 'the row 看她干点别的'
+
+    @image('story/dialogue.webp')
+    def test_none(self, main: StoryQuest):
+        assert not main.handle_story_choice()
+
+    @image('base/world_day.webp')
+    def test_world(self, main: StoryQuest):
+        assert not main.handle_story_choice()

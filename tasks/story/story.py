@@ -42,9 +42,11 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.combat.state.asset import COMBAT_EXIT
 from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD
+from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_OPTION, STORY_SKIP
 from assets.story.quest.asset import HANDIN_CLOSE, HANDIN_SUBMIT, QUEST_GOTO_TARGET, QUEST_PANEL_GOTO
 from module.base.button import ClickButton
 from module.base.words import variants
+from module.notify import notify_player
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from module.turns import other_task_due
@@ -161,6 +163,12 @@ STORY_SCENE_TIMEOUT = 120
 STORY_SCENE_LINE = ClickButton((440, 560, 840, 640), name='STORY_SCENE_LINE')
 # Mean brightness below which the screen is a loading screen (black, the loading kibo in a corner): no taps
 STORY_SCENE_DARK = 12
+# A choice in a dialogue: seconds it shows before the first answer is tapped, the right end of its rows and their half
+# height; SKIP goes past most of them (one tapped this often without effect does not)
+STORY_CHOICE_WAIT = 1.5
+STORY_CHOICE_RIGHT = 1100
+STORY_CHOICE_HALF = 16
+STORY_CHOICE_SKIPS = 2
 
 
 class StoryScene(Exception):
@@ -503,6 +511,63 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             self.story_capture(f'{e}_stuck')
             self.story_blocker = str(e)
             return False
+
+    # Taps on SKIP since the last choice or scene
+    _choice_skips = 0
+
+    @cached_property
+    def _choice_timer(self):
+        # Since a choice is on screen
+        return Timer(STORY_CHOICE_WAIT, count=2)
+
+    def is_dialogue(self):
+        """
+        Returns:
+            bool: If a dialogue or a cutscene plays: SKIP with AUTO or the hide-UI eye
+        """
+        return self.appear(STORY_SKIP) and (self.appear(STORY_AUTO) or self.appear(STORY_HIDE))
+
+    def handle_story_choice(self):
+        """
+        A dialogue that asks for an answer: the data has the texts of the answers only, no consequence of any, so the
+        first one, written to the log with the others.
+
+        Returns:
+            bool: If tapped
+        """
+        rows = sorted(self.match_multi(STORY_OPTION, search=None), key=lambda b: b.area[1])
+        if not rows:
+            self._choice_timer.clear()
+            return False
+        if not self._choice_timer.started():
+            self._choice_timer.start()
+        if not self._choice_timer.reached():
+            return False
+        area = [(b.area[2], (b.area[1] + b.area[3]) // 2 - STORY_CHOICE_HALF, STORY_CHOICE_RIGHT,
+                 (b.area[1] + b.area[3]) // 2 + STORY_CHOICE_HALF) for b in rows]
+        texts = [Ocr(a, name='OCR_STORY_CHOICE').ocr_single_line(self.device.image) for a in area]
+        goods = [normalize(word) for good in DECISION_WORDS for word in variants(good)]
+        if any(good in normalize(text) for text in texts for good in goods):
+            logger.warning(f'Story choice: {texts}, left to the player')
+            raise StoryScene('choice')
+        logger.info(f'Story choice: {texts[0]!r}, the first of {texts}')
+        self.story_capture('choice')
+        self.device.click(ClickButton(area[0], name='STORY_CHOICE'))
+        self._choice_timer.clear()
+        self._choice_skips = 0
+        return True
+
+    def handle_story_skip(self, interval=2):
+        # SKIP goes past the choices too; one it does not go past is answered
+        if self._choice_skips >= STORY_CHOICE_SKIPS or not self.is_dialogue():
+            if self.handle_story_choice():
+                return True
+        clicked = super().handle_story_skip(interval=interval)
+        if self.is_story_hud():
+            self._choice_skips = 0
+        elif clicked:
+            self._choice_skips += 1
+        return clicked
 
     def world_interrupts(self):
         # Checked on every frame of a walk, before the HUD
@@ -1539,6 +1604,21 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             logger.warning(f'Story: no way back to the world, {type(e).__name__}')
             return False
 
+    def story_park(self, state, parked, run):
+        """
+        Leave the step to the player: the reason kept with the position, a masked capture.
+
+        Args:
+            state (QuestState):
+            parked (ParkedStep): The record of the step
+            run (StoryRun):
+        """
+        parked.reason = parked_reason(self.story_blocker, self.story_form(state), dungeon=bool(state.quest.parent))
+        parked_save(self.config, parked)
+        run.blocked[state.target.cn if state.target is not None else state.text] = parked.reason
+        self.story_capture(f'parked_{state.target.name if state.target is not None else "unread"}')
+        run.end = 'parked'
+
     def story_run(self, deadline):
         """
         Advance the main story step by step until the time is up, another task is due, a step is parked or there is no
@@ -1578,12 +1658,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 self.story_blocker = 'unread'
             if self.story_blocker in REASONS_AT_ONCE or parked.tries >= STEP_TRIES and \
                     (tried is None or state.same(tried)):
-                parked.reason = parked_reason(self.story_blocker, self.story_form(state),
-                                              dungeon=bool(state.quest.parent))
-                parked_save(self.config, parked)
-                run.blocked[state.target.cn if state.target is not None else state.text] = parked.reason
-                self.story_capture(f'parked_{state.target.name if state.target is not None else "unread"}')
-                run.end = 'parked'
+                self.story_park(state, parked, run)
                 break
             # Not in the middle of a story dungeon, what is played of its part would be lost
             late = time.time() - deadline
@@ -1608,6 +1683,10 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 parked.tries -= 1
                 parked_save(self.config, parked)
                 raise
+            if self.story_blocker == 'choice' and not self.is_story_hud():
+                # Nothing leaves that screen without answering it, but a restart
+                self.story_park(state, parked, run)
+                moves = False
             if not moves:
                 run.end = 'restart'
                 break
@@ -1660,6 +1739,9 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         self.config.StoryQuest.Status = '\n'.join(run.status)
         logger.info(run.status[0])
         logger.info(run.status[1])
+        if run.blocked:
+            # Parked in this run, told once
+            notify_player(self.config, '主线需要手动完成一步 / main story needs you', '\n'.join(run.status))
         if run.steps:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)

@@ -99,6 +99,25 @@ def notify_shiny(
     return sent
 
 
+def notify_player(config, title, content):
+    """
+    Tell the player about something that waits for them, no error.
+
+    Args:
+        config (Config):
+        title (str):
+        content (str):
+
+    Returns:
+        bool: If sent, False without a provider in Error.OnePushConfig
+    """
+    try:
+        return handle_notify(config.Error.OnePushConfig, title=f'APC <{config.config_name}> {title}', content=content)
+    except Exception as e:
+        logger.warning(f'Notify error: {e}')
+        return False
+
+
 def handle_notify(_config, **kwargs):
     """
     Args:

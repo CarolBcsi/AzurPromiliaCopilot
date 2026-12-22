@@ -34,6 +34,17 @@ STORY_HIDE = Asset(
         ),
     )
 )
+# Icon of a line to choose in a dialogue, one per choice on the right
+STORY_OPTION = Asset(
+    path=_path_, name='STORY_OPTION',
+    search=(800, 120, 900, 600),
+    template=lambda: (
+        Template(
+            area=(838, 353, 864, 373), color=(182, 192, 211)
+            # source='~172915_a25_talk_a.webp'
+        ),
+    )
+)
 # Unticked checkbox 本次登录不再提示 of the skip dialog, only the circle takes the tap, its label does not
 STORY_REMIND_OFF = Asset(
     path=_path_, name='STORY_REMIND_OFF',
@@ -45,9 +56,7 @@ STORY_REMIND_OFF = Asset(
             # source='~st03_after_skip_2.webp'
         ),
         Template(
-            lang='jp', area=(509, 365, 529, 383), color=(209, 209, 208),
-            # the checkbox of this template where it was cut (a match elsewhere moves it)
-            button=(507, 363, 531, 385)
+            lang='jp', area=(509, 365, 529, 383), color=(209, 209, 208), button=(507, 363, 531, 385)
             # source='~jp_story_skip_q.webp'
         ),
     )
