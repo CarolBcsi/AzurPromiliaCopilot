@@ -104,8 +104,8 @@
       }
     }
   },
-  "card-Alas-Error": {
-    "_info": {"group": "Error", "arg": "_info", "card": "card-Alas-Error"},
+  "card-Alas-ErrorHandling": {
+    "_info": {"group": "ErrorHandling", "arg": "_info", "card": "card-Alas-ErrorHandling"},
     "Error": {
       "HandleError": {
         "task": "Device",

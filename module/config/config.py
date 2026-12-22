@@ -1,5 +1,6 @@
 from alasio.base.servertime import ServerTime
 from alasio.ext.cache import cached_property
+from alasio.logger import logger
 
 from module.config._index.config_generated import ConfigGenerated
 from module.config.redirect import config_redirect
@@ -27,3 +28,16 @@ class Config(ConfigGenerated):
         with self._lock:
             self._dict_group.pop((task or self.task, 'Scheduler'), None)
         super().init_task(task)
+
+    def task_call(self, task, force_call=True):
+        """
+        A task that rests after failures is not called by other tasks, see module/pause.py. The player runs it earlier
+        through the GUI, which writes its NextRun and does not come here.
+        """
+        from module.pause import RESTART_TASKS, PauseRecord
+        if task not in RESTART_TASKS:
+            entry = PauseRecord(self).get(task)
+            if entry is not None and entry.is_active():
+                logger.info(f'Task call: {task} (skipped, paused until {entry.until.astimezone()})')
+                return False
+        return super().task_call(task, force_call=force_call)

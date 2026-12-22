@@ -35,5 +35,8 @@ CloudGame:
       option: [ '30', '60' ]
     IdleExit: true
 
-# Empty group to create group._info
+# Empty groups to create group._info
+# The card of Error, a group of Alasio
+ErrorHandling:
+
 DataUpdate:
