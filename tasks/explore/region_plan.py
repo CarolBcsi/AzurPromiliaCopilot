@@ -37,6 +37,8 @@ from tasks.map.route.extra import (
     story_object_ids,
 )
 from tasks.map.route.target import select_targets
+from tasks.story.keywords import Quest
+from tasks.story.progress import story_condition
 
 PUZZLE_KINDS = ('kibo_puzzle', 'spirit_puzzle', 'creature_puzzle')
 
@@ -902,8 +904,11 @@ def compute_all_region_summaries(
     record,
     panel_store: Optional[ExplorePanelStore] = None,
     active_scan: Optional[dict] = None,
+    story=None,
 ) -> List[SubregionSummary]:
     """
+    `story` is story_condition(config): which bosses wait for the main story, None if not asked.
+
     Compute player-readable exploration progress, per-category ratios, and official `探索度`
     discrepancy diagnostics across all 10 open-world sub-regions (`新芽山谷` × 5, `弗利斯城邦` × 4, `夏露露村`).
     """
@@ -1003,8 +1008,14 @@ def compute_all_region_summaries(
                 cats['facility'] = (done_g, tot_g)
 
         # 5. Bosses
+        boss_waiting = {}
         if pid in (100000, 101000):
             bs = _in_reg(boss_targets(pid))
+            for t in bs:
+                if t.appear and story is not None and (record is None or record.available(t)) \
+                        and story(t.appear) is False:
+                    quest = Quest.instances[int(t.appear.split('#')[1])].cn
+                    boss_waiting[quest] = boss_waiting.get(quest, 0) + 1
             bs_open = sum(1 for t in bs if record is None or record.available(t))
             open_remaining += bs_open
             off_bs = _off_pair('bosses')
@@ -1094,6 +1105,7 @@ def compute_all_region_summaries(
 
         # Not missing: the game may have counted the spot, it is this program that cannot win it yet
         waiting_text = f' · {mg_waiting}处挑战等待更好的解法' if mg_waiting else ''
+        waiting_text += ''.join(f' · {n}个强敌要等主线「{quest}」' for quest, n in boss_waiting.items())
         detail_text = ' '.join(full_parts) if full_parts else '无点位'
         compact_body = ' '.join((short_parts or full_parts)[:4])
 
@@ -1149,7 +1161,8 @@ def sync_explore_region_cards(
     if active_scan is None and panel_store is not None:
         active_scan = panel_store.get_active_scan()
 
-    summaries = compute_all_region_summaries(record, panel_store=panel_store, active_scan=active_scan)
+    story = story_condition(config) if hasattr(config, 'config_name') else None
+    summaries = compute_all_region_summaries(record, panel_store=panel_store, active_scan=active_scan, story=story)
     if config is None:
         return summaries
 

@@ -286,6 +286,57 @@ def _post_snapshot_done_count(targets, record, category: str, snap_ts: Optional[
     return len(post)
 
 
+def _reconcile_bosses(record, targets, official_done, missing, snap_ts=None, done_min_age=0.0, failed_min_age=0.0):
+    """
+    Bosses of a region whose panel still misses some. An opened first-kill chest proves a boss beaten; a fight that
+    only ended (the boss walked home, the squad was revived) may have been taken for a win.
+
+    Args:
+        record (RouteRecord):
+        targets (list[RouteTarget]): Bosses of the region
+        official_done (int): Beaten ones on the panel
+        missing (int): The others
+        snap_ts (float | None): When the panel was read, None for now
+        done_min_age (float): Seconds a 'done' stays before the panel takes it back
+        failed_min_age (float): The same for a failure
+
+    Returns:
+        int: Entries reopened
+    """
+    now = _unix_time()
+    chests = {chest.ref: chest for plane in {t.plane for t in targets} for chest in boss_chest_targets(plane)}
+
+    def entry_age(target):
+        return now - float(record.entries[target.key].get('time', 0) or 0)
+
+    proven, unproven = [], []
+    for target in targets:
+        chest = chests.get(target.ref)
+        done = record.entries.get(target.key, {}).get('status') == 'done'
+        if chest is not None and record.entries.get(chest.key, {}).get('status') == 'done':
+            proven.append(target)
+            if not done:
+                logger.info(f'ExplorePanel: boss {target.ref} is beaten, its first-kill chest was opened')
+                record.done(target)
+        elif done and (snap_ts is None or now - entry_age(target) <= snap_ts + 1.5):
+            unproven.append(target)
+
+    reopened = 0
+    if len(proven) + len(unproven) > official_done:
+        # Which of them the panel does not count is not known: all of the unproven are looked at again
+        for target in unproven:
+            if entry_age(target) >= done_min_age:
+                record.entries.pop(target.key)
+                reopened += 1
+    if sum(record.available(t) for t in targets) < missing:
+        for target in targets:
+            if record.entries.get(target.key, {}).get('status') in ('failed', 'skipped', 'unreachable') \
+                    and entry_age(target) >= failed_min_age:
+                record.entries.pop(target.key)
+                reopened += 1
+    return reopened
+
+
 def reconcile_route_record(
     record,
     stats_list: Iterable[RegionExploreStats],
@@ -351,6 +402,19 @@ def reconcile_route_record(
             if sync_done_only:
                 continue
             missing_in_game = official_total - official_done
+            if cat == 'boss':
+                count = _reconcile_bosses(
+                    record, targets, official_done, missing_in_game,
+                    snap_ts=panel_updated_at.get(int(st.plane)) if panel_updated_at else None,
+                    done_min_age=reopen_done_min_age, failed_min_age=reopen_failed_min_age,
+                )
+                if count:
+                    reopened[cat] = reopened.get(cat, 0) + count
+                    logger.info(
+                        f'ExplorePanel reconcile: {st.region_cn} boss official={official_done}/{official_total} '
+                        f'-> reopened {count} entries'
+                    )
+                continue
             if cat == 'minigame':
                 # A failed or skipped challenge is outstanding even during its cooldown.
                 # Comparing only *available* targets cleared all cooldowns and made whole
