@@ -17,10 +17,13 @@ from tasks.home.loop.daily import HomeDaily, game_days
 from tasks.home.loop.day import MINED, item_name, loop_day
 from tasks.home.loop.plan import horizon_hours, loop_plan, station_recipes
 from tasks.home.loop.state import HomeState, key_of
+from tasks.home.order import ORDER_SUBMIT_DY
 
 # The tasks whose Enable of the scheduler decides about a station: the player's switches stay in force
 STATION_TASKS = {2014: 'HomeMill', 10001: 'HomeCook', 2027: 'HomeCook'}
 MILL, COOKING_POT = 2014, 10001
+# currency id of the home coins
+HOME_COIN = 103
 # 游戏日 starts at 04:00
 RESET_HOUR = 4
 
@@ -51,7 +54,7 @@ class HomeLoopNotes:
     # HomeBuilding id of the panel that is open
     loop_station = 0
     loop_began = 0.
-    # What the home coins rose by on this visit
+    # Home coins of the sales and orders of this visit
     loop_income = 0
     # The week's sales counter: as the last visit left it, None if never read, and now
     loop_week = None
@@ -268,10 +271,34 @@ class HomeLoopNotes:
     def get_order_coin(self, *args, **kwargs):
         coin = super().get_order_coin(*args, **kwargs)
         if self.loop_state is not None and coin is not None:
-            before = self.loop_state.count('coin')
-            if self.loop_state.note_count('coin', coin, due=600000) and before is not None:
-                self.loop_income += max(coin - before, 0)
+            self.loop_state.note_count('coin', coin, due=600000)
         return coin
+
+    def order_submit_one(self, button):
+        # the income is summed from what the pages say of each order and sale: from a million on the balance shows 1m,
+        # so it tells no rise
+        coins = 0 if self.loop_state is None else self.loop_order_coins(button)
+        done = super().order_submit_one(button)
+        if done:
+            self.loop_income += coins
+        return done
+
+    def loop_order_coins(self, button):
+        """
+        Returns:
+            int: Home coins the order of a 提交订单 button pays, 0 if its card is not read
+        """
+        for x, y, order, _, _ in self.order_cards():
+            if abs(button.area[0] - x) <= 12 and abs(button.area[1] - y - ORDER_SUBMIT_DY) <= 12:
+                return sum(amount for _, item, amount in order.reward if item == HOME_COIN)
+        logger.warning('The order handed in is not read, its coins are missing in the income')
+        return 0
+
+    def sale_one(self, offer, used):
+        sold = super().sale_one(offer, used)
+        if sold and self.loop_state is not None:
+            self.loop_income += offer.proceeds
+        return sold
 
     def order_demands(self):
         board = self.loop_timed('board', super().order_demands)

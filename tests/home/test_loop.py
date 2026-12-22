@@ -243,6 +243,19 @@ class Chores:
 
     satiety = (1800, 30700)
 
+    # two orders on the board, one pays 260,000; an order may be refused, a sale not be confirmed
+    done = True
+
+    def order_cards(self):
+        pays = [SimpleNamespace(reward=(('currency', 103, n), ('common_item', 5, 9))) for n in (40000, 260000)]
+        return [(600, 200, pays[0], 1, 1), (600, 340, pays[1], 1, 1)]
+
+    def order_submit_one(self, button):
+        return self.done
+
+    def sale_one(self, offer, used):
+        return self.done
+
     def home_level(self):
         return SimpleNamespace(table_food_max=27700)
 
@@ -299,6 +312,28 @@ class TestNotes:
         monkeypatch.setattr(notes, 'loop_day', broken)
         _, plan = self.visit(main)
         assert plan is None and main.loop_state is None
+
+    def test_income(self, tmp_path, monkeypatch):
+        # past a million the balance says 1m before and after: orders and sales are counted by their own amounts
+        button, offer = SimpleNamespace(area=(601, 456, 700, 480)), SimpleNamespace(proceeds=49950)
+        main = task('dry_run', tmp_path, monkeypatch)
+        main.loop_begin()
+        assert main.order_submit_one(button) and main.sale_one(offer, 0)
+        assert main.loop_income == 260000 + 49950
+        main.done = False
+        assert not main.order_submit_one(button) and not main.sale_one(offer, 0)
+        assert main.loop_income == 260000 + 49950
+        main.done = True
+        assert main.order_submit_one(SimpleNamespace(area=(100, 100, 200, 120)))
+        assert main.loop_income == 260000 + 49950
+
+    def test_income_off(self, tmp_path, monkeypatch):
+        main = task('off', tmp_path, monkeypatch)
+        main.order_cards = None
+        main.loop_begin()
+        assert main.order_submit_one(SimpleNamespace(area=(601, 456, 700, 480)))
+        assert main.sale_one(SimpleNamespace(proceeds=49950), 0)
+        assert main.loop_income == 0
 
     def test_capacity_misread(self, tmp_path, monkeypatch):
         main = task('dry_run', tmp_path, monkeypatch)

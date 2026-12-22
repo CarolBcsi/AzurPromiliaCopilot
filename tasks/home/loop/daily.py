@@ -6,8 +6,8 @@ daily report.
                              "table_empty_h": 0.0, "income": 326000}},
      "now": {"2020": {"name": "熔炼铺", "until": 1797984000, "stops_by": "common_item:303007"}}}
 
-The key of a day is the game day, from 04:00 to 04:00. `income` is what the home coins
-rose by, not the balance.
+The key of a day is the game day, from 04:00 to 04:00. `income` is what the
+orders and sales of the home paid, not the balance.
 """
 from datetime import datetime, timedelta
 
@@ -64,7 +64,7 @@ class HomeDaily:
             table_empty (bool): If the table was read at 0 when the last visit left and when this one came. Between
                 a read above 0 and one of 0 the moment is not known (the drain went from 150 to 3255 an hour), so
                 the hours are the least they can be
-            income (int): What the home coins rose by on this visit
+            income (int): Home coins of the orders and sales of this visit
         """
         if self.time and self.time < now:
             for building, (name, until, cause) in before.items():
