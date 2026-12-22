@@ -300,7 +300,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                     logger.warning('This direction is not open yet, look again tomorrow')
                     return True
                 self.sim_load(self.sim.id)
-                self.state.end = end
+                self.state.end, self.sim_ends_done = end, set(done)
             result = self.sim_run(until=limit)
             if result != 'hub':
                 self.sim_leave()

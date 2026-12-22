@@ -261,3 +261,18 @@ def test_no_page_of_the_game_in_a_sim(name):
     main = EventSim(Config('template', task='EventSim'), device=ScreenshotDevice(load_image(name)))
     assert [page.name for page in Page.iter_pages() if page.check_button is not None and page != page_event_sim
             and main.ui_page_appear(page)] == []
+
+
+@pytest.mark.parametrize('ident, end, done, day, again', [
+    # The first and the last direction of 刃鸣 have trials of their own
+    (60002, 201, [], 2, False), (60002, 202, [201], 2, True), (60002, 203, [201, 202], 6, True),
+    (60002, 204, [201, 202, 203], 6, False), (60002, 205, [201, 202, 203, 204], 6, False),
+    # The last trial of a run cannot be skipped
+    (60002, 202, [201], 11, False),
+    (60001, 101, [], 2, True), (60001, 105, [101, 102, 103, 104], 2, False), (60001, 102, [101], 11, False),
+])
+@image('event/sim/jp_sim_result_60002.webp')
+def test_trial_again(main: EventSim, ident, end, done, day, again):
+    main.sim_load(ident)
+    main.state.end, main.state.day, main.sim_ends_done = end, day, set(done)
+    assert main.sim_trial_again() is again

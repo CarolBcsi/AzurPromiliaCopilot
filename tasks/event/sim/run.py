@@ -53,7 +53,7 @@ from tasks.event.sim.shop import HUNT_LABELS, SIM_SHOP, SIM_VOUCHER, SimShop
 SIM_UNKNOWN = 120
 # Seconds in which such a page is tapped once a second, then now and then: the game may be gone
 SIM_TAPPING = 30
-# A trial is fought again for its last score goal, it is worth attributes and opens the skip of later runs
+# A trial that was won is fought again for its last score goal if a later run skips it then, see sim_trial_again()
 SIM_FIGHTS = 3
 # Lost ones cost nothing but time
 SIM_FIGHTS_LOST = 6
@@ -78,6 +78,8 @@ class SimRun(SimShop, EventPage):
         self.policy = SimPolicy(self.sim)
         self.state = RunState(self.sim)
         self.sim_attrs_read = None
+        # Endings reached before this run, empty if they were not looked up
+        self.sim_ends_done = set()
         self.sim_guide_timer = Timer(3, count=4)
         self.sim_guild_timer = Timer(1.5, count=3)
         self.sim_guild_close = 0
@@ -484,12 +486,27 @@ class SimRun(SimShop, EventPage):
     def sim_on_result(self):
         if not self.sim_result_timer.reached():
             return
-        if self.sim_fights and not self.sim_result_full() and self.sim_fights < SIM_FIGHTS:
+        if self.sim_fights and not self.sim_result_full() and self.sim_fights < SIM_FIGHTS and self.sim_trial_again():
             if self.click_interval(SIM_RESULT_AGAIN, interval=5):
                 logger.info('The trial did not reach its last goal, fight it again')
                 self.sim_fighting = True
             return
         self.click_interval(SIM_RESULT_BACK, interval=2)
+
+    def sim_trial_again(self):
+        """
+        The last goal is worth ten points of each attribute, a training. Three stars let every later run with this trial
+        skip it, that is two times four minutes.
+
+        Returns:
+            bool: If an ending that is still missing has the trial on hand on its way
+        """
+        end, day = self.state.end, self.state.day
+        phase = next((i for i in range(1, 4) if day < sum(self.sim.days[:i])), 3)
+        starts = [t['starts'] for t in self.sim.trials.values()
+                  if t['phase'] == phase and not t['hard'] and not t['ending'] and (not t['starts'] or end in t['starts'])]
+        later = set(self.sim.ends) - self.sim_ends_done - {end}
+        return any(not ends or later & set(ends) for ends in starts) if later else False
 
     def sim_on_ending(self):
         """
