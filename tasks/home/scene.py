@@ -599,16 +599,6 @@ class HomeBuild(HomeScene, HomeBuildingList):
         self.place_memory.save()
         return False
 
-    def build_shortcut_count(self):
-        """
-        Returns:
-            int: Buildings in the 快捷栏, 0 when it is empty
-
-        Pages:
-            in: the homestead scene, in a building area
-        """
-        return sum(self.build_shortcut_cells().values())
-
     def build_shortcut_pages(self):
         """
         Look through the pages of the 快捷栏 (dots under it, swiped sideways) for one that holds something: a page

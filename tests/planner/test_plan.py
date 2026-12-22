@@ -7,8 +7,8 @@ import pytest
 from tasks.dungeon.keywords import DailyDungeon
 from tasks.grow.keywords import Gear, GearQuality, GrowLine, RuneBox, RuneRecipe, Soul, TalentRank, TalentRune
 from tasks.planner.farm import (
-    Source, best_source, closes, daily_sources, eta_text, farm_days, farm_next, fight_difficulty, gear_sources,
-    item_days, need_reason, owner_days, prices, source_of)
+    Source, best_source, closes, daily_sources, eta_text, farm_days, farm_next, fight_difficulty, item_days,
+    need_reason, prices, source_of)
 from tasks.planner.model import (
     AVATAR, EXP, FRUIT, UNI, CharacterState, GearState, Need, Plan, SoulState, StarState, Targets, allocate,
     auto_order, bill_gear, bill_level, bill_star, character_bill, item_amount, item_key, level_cap, next_level_cap,
@@ -200,7 +200,6 @@ class TestFarm:
         thunder_1 = source_of(thunder, 1)
         assert thunder_1.cost == 40
         assert 1220111 in thunder_1.gear
-        assert gear_sources(Gear.find(thunder.stage(3).gear[0]), daily_sources(30))
         boss = source_of(WeeklyBoss.find('暗焰兽'), 3)
         assert boss.cost == 40
         assert boss.drop(('common_item', 1505002)) == 2
@@ -264,7 +263,6 @@ class TestFarm:
         # 9 claims of 结晶萃取 (8 a day), then 10 of 千锤百炼
         assert days[0] == pytest.approx(1.1, abs=0.05)
         assert days[1] == pytest.approx(2.4, abs=0.1)
-        assert owner_days(needs, days) == {'a': days[0], 'b': days[1]}
         assert item_days(needs, days)[EXP] == days[0]
         assert eta_text(days[0]) == f'{days[0]:g}d'
         assert eta_text(-1) == '-'

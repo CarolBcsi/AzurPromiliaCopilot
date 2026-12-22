@@ -4,13 +4,16 @@ Gather settings and the plan of a run, offline: options, selection, the order of
 import json
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 from alasio.testing.screenshot import image
 
+from module.config.config_file import ConfigFile
 from tasks.gather.gather import (GATHER_PLANES, OPTION_EGG, OPTION_NEEDS, Gather, gather_options, gather_selection,
                                  leg_value)
-from tasks.gather.needs import load_needs, save_needs
 from tasks.gather.keywords import GatherCategory, GatherItem
+from tasks.gather.needs import load_needs
+from tasks.home.needs import needs_save
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import RouteStop, plan_route
 from tasks.map.route.target import select_targets
@@ -75,12 +78,14 @@ def test_leg_value():
     assert wolf.cn == '狼嚎平原·星脉节点'
 
 
-def test_needs(tmp_path):
+def test_needs(tmp_path, monkeypatch):
     file = str(tmp_path / 'apc.needs.json')
     assert load_needs('apc', file=file) == {}
-    # As the production planner writes it: raw materials by (table, id), a currency among them
-    save_needs('apc', {('common_item', 303000): 40, ('common_item', 301000): 12, ('currency', 700): 25,
-                       ('common_item', 999999): 3, ('common_item', 300000): 0}, file=file)
+    # As the homestead writes it: raw materials by (table, id), a currency among them
+    monkeypatch.setattr('tasks.home.needs.needs_file', lambda config: ConfigFile('apc', 'needs', folder=str(tmp_path)))
+    needs_save(SimpleNamespace(is_template_config=False), 'orders', {
+        ('common_item', 303000): 40, ('common_item', 301000): 12, ('currency', 700): 25, ('common_item', 999999): 3,
+        ('common_item', 300000): 0})
     data = json.loads(Path(file).read_text())
     assert data['items'] == {'common_item:301000': 12, 'common_item:303000': 40, 'common_item:999999': 3,
                              'currency:700': 25}
