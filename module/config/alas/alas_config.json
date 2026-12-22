@@ -165,6 +165,20 @@
       }
     }
   },
+  "card-Alas-TaskTurns": {
+    "_info": {"group": "TaskTurns", "arg": "_info", "card": "card-Alas-TaskTurns"},
+    "TaskTurns": {
+      "ExploreShare": {
+        "task": "Alas",
+        "group": "TaskTurns",
+        "arg": "ExploreShare",
+        "dt": "input-int",
+        "value": 2,
+        "ge": 1,
+        "le": 4
+      }
+    }
+  },
   "card-RestartGameDisplay-RestartGame": {
     "_info": {"group": "RestartGame", "arg": "_info", "card": "card-RestartGameDisplay-RestartGame"},
     "Scheduler": {

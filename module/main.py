@@ -15,6 +15,7 @@ from module.exception import (
     BrowserInUseError, EmulatorNotRunningError, GameBugError, GameNotRunningError, GamePageUnknownError, GameStuckError,
     GameTooManyClickError, RequestHumanTakeover, ScriptError, TaskStop)
 from module.pause import RESET, RESTART_TASKS, WAIT_MINUTES, FailureStreak, PauseRecord, apc_version
+from module.turns import OPEN_ENDED, SHORT_SLICE_DELAY, SHORT_SLICE_SECONDS, Turn, TurnRecord
 
 # Areas blacked out on the screenshots of error logs, (x1, y1, x2, y2) at 1280x720.
 # Users attach log/error/<time>_<config>.zip to bug reports, the screenshots must not tell who the player is.
@@ -211,7 +212,13 @@ class Scheduler(TaskEntryGenerated):
             self._pause_ended_by_player(task)
         self._task_error = None
         start = time.perf_counter()
-        success = self._run_task_once(task)
+        self.config.turn = Turn(task) if task in OPEN_ENDED else None
+        try:
+            success = self._run_task_once(task)
+        finally:
+            self.config.turn = None
+        if counted and task in OPEN_ENDED:
+            self._turn_result(task, success, seconds=time.perf_counter() - start)
         if waiting:
             self._idle_failures = 0 if success else getattr(self, '_idle_failures', 0) + 1
             if self._idle_failures > IDLE_RETRY:
@@ -223,6 +230,17 @@ class Scheduler(TaskEntryGenerated):
         elif counted:
             self._task_result(task, success, seconds=time.perf_counter() - start)
         return success
+
+    def _turn_result(self, task, success, seconds):
+        """
+        The time an open-ended task had, for the turns between them
+        """
+        TurnRecord(self.config).add(task, seconds)
+        if success and seconds < SHORT_SLICE_SECONDS:
+            next_run = self.config.cross_get(task, 'Scheduler', 'NextRun')
+            if next_run is not None and next_run <= getnow():
+                logger.info(f'{task} wants to go on after {seconds:.0f} s, give others a chance first')
+                self.config.task_delay(minute=SHORT_SLICE_DELAY, task=task)
 
     def _run_task_once(self, task):
         """

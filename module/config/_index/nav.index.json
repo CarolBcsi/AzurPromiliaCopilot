@@ -36,6 +36,12 @@
         "en-US": "Optimization Settings"
       }
     },
+    "card-Alas-TaskTurns": {
+      "i18n": {
+        "zh-CN": "任务轮流",
+        "en-US": "Taking Turns"
+      }
+    },
     "card-RestartGameDisplay-RestartGame": {
       "scheduler": true,
       "i18n": {

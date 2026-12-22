@@ -1,3 +1,5 @@
+from alasio.backend.worker.bridge import BackendBridge
+from alasio.backend.worker.event import ConfigEvent
 from alasio.base.servertime import ServerTime
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
@@ -9,6 +11,8 @@ from module.config.redirect import config_redirect
 class Config(ConfigGenerated):
     # Configs whose moved groups were carried over in this process, see module/config/redirect.py
     _redirected = set()
+    # module.turns.Turn of the open-ended task that runs now, set by the scheduler
+    turn = None
 
     @cached_property
     def servertime(self):
@@ -28,6 +32,23 @@ class Config(ConfigGenerated):
         with self._lock:
             self._dict_group.pop((task or self.task, 'Scheduler'), None)
         super().init_task(task)
+
+    def get_task_schedule(self):
+        """
+        As upstream, with the open-ended tasks that are due sorted by turn, see module/turns.py
+        """
+        from module.turns import sort_turns
+        with self._lock:
+            self.config_cache()
+            for task, _ in self.mod.iter_task_scheduler_group():
+                self._cross_get_group(task, 'Scheduler')
+            pending_task, waiting_task = self.mod.get_task_schedule(
+                self.config_name, dict_row=self._dict_row, dict_group=self._dict_group)
+        pending_task = sort_turns(self, pending_task, turn=self.turn)
+        backend = BackendBridge()
+        if backend.inited:
+            backend.send(ConfigEvent(t='TaskQueue', v={'pending': pending_task, 'waiting': waiting_task}))
+        return pending_task, waiting_task
 
     def task_call(self, task, force_call=True):
         """

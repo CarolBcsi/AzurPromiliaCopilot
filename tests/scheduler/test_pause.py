@@ -33,7 +33,8 @@ class FakeConfig:
         self.called = []
         self.Error = SimpleNamespace(HandleError=True)
         self.reset = getnow() + RESET_IN
-        self.servertime = SimpleNamespace(get_next_update=lambda reset: self.reset)
+        self.servertime = SimpleNamespace(
+            get_next_update=lambda reset: self.reset, get_last_update=lambda reset: self.reset - timedelta(days=1))
 
     @contextmanager
     def batch_set(self):
