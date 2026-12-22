@@ -44,6 +44,10 @@
       "zh-CN": "前往 {}",
       "en-US": "Go to {}"
     },
+    "UI rescue": {
+      "zh-CN": "离开卡住的界面",
+      "en-US": "Leave the page it is stuck on"
+    },
     "UI input number": {
       "zh-CN": "输入数量",
       "en-US": "Enter a number"
@@ -739,6 +743,18 @@
     "Device check": {
       "zh-CN": "设备检查",
       "en-US": "Device check"
+    },
+    "Notify test": {
+      "zh-CN": "发送测试消息",
+      "en-US": "Test message"
+    },
+    "Daily report": {
+      "zh-CN": "今日收获",
+      "en-US": "Daily report"
+    },
+    "Feedback pack": {
+      "zh-CN": "生成反馈包",
+      "en-US": "Feedback pack"
     },
     "Device": {
       "zh-CN": "设备",

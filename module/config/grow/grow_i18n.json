@@ -255,6 +255,16 @@
         "name": "Prepare the Next Cap",
         "help": "Once the targets are met, keep collecting the experience for the levels of the next 星识 cap (e.g. Lv61-70), after everything else"
       }
+    },
+    "LaterSquad": {
+      "zh-CN": {
+        "name": "规划更好的队伍",
+        "help": "编队配置按当前等级配队；练起来后会更强的队伍，它只在日志里列出要练的角色。打开后，养成规划把这些角色排在已规划的角色之后一起备材料。养成任务只升级当前编队的成员，这些角色进队后才会用上材料"
+      },
+      "en-US": {
+        "name": "Plan the better squad",
+        "help": "Team Setup builds squads for the present levels and only names, in the log, the characters a better squad would need raised. With this on, the plan gathers materials for them after everyone else. Growth levels only the members of the current squad, so the materials are used once they join it"
+      }
     }
   },
   "PlannerCharacter1": {

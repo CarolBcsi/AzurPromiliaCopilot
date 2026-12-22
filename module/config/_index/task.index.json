@@ -23,9 +23,23 @@
   "Alas": {
     "group": {
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
-      "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"}
+      "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"},
+      "TaskTurns": {"file": "alas/alas_model.py", "cls": "TaskTurns", "task": "Alas"}
     },
     "config": {"task": ["Alas"], "group": []}
+  },
+  "Notify": {
+    "group": {
+      "Notify": {"file": "alas/alas_model.py", "cls": "Notify", "task": "Notify"}
+    },
+    "config": {"task": ["Notify"], "group": []}
+  },
+  "DailyReport": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnable", "task": "DailyReport"},
+      "DailyReport": {"file": "alas/alas_model.py", "cls": "DailyReport", "task": "DailyReport"}
+    },
+    "config": {"task": ["DailyReport"], "group": []}
   },
   "DataUpdate": {
     "group": {
@@ -472,6 +486,10 @@
     "group": {},
     "config": {"task": [], "group": []}
   },
+  "FeedbackPack": {
+    "group": {},
+    "config": {"task": [], "group": []}
+  },
   "CloudLogin": {
     "group": {},
     "config": {"task": [], "group": []}
@@ -484,6 +502,7 @@
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
       "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"},
+      "TaskTurns": {"file": "alas/alas_model.py", "cls": "TaskTurns", "task": "Alas"},
       "SpecialKibo": {"file": "kibo/kibo_model.py", "cls": "SpecialKibo", "task": "SpecialKibo"},
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
       "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},

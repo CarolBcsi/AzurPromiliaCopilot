@@ -1,19 +1,23 @@
 import os
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.farm.asset import AUTO_SEED, AUTO_SEED_ON, HIGH_STAR_SEED, HIGH_STAR_SEED_ON
 from assets.home.hub.asset import HOME_GOTO_SALE
 from assets.home.sale.asset import (
     SALE_CHECK, SALE_CONFIRM, SALE_MAX_MODE, SALE_REPORT_CLOSE, SALE_SORT_OFF, SALE_TITLE)
-from module.base.button import get_button
+from module.base.button import ClickButton, get_button
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.base.page import page_home
+from tasks.home.base import coin_plausible
 from tasks.home.home import Home
 from tasks.home.keywords import HomeOrder, HomeSellPrice
+from tasks.home.order import OCR_ORDER_COIN
 from tasks.home.sale import (OCR_SALE_DIALOG, sale_dialog_known,
     OCR_SALE_INCOME, OCR_SALE_STOCK, order_goods, sale_boosted_price, sale_name, sale_offers, sale_week)
 from tests.jp_util import jp_only
@@ -106,6 +110,18 @@ class TestSaleCN:
         text = OCR_SALE_DIALOG.ocr_dialog(main.device.image)
         assert text.startswith('是否要离开家园') and not sale_dialog_known(text)
         assert sale_dialog_known('是否确认出售选中的货品？')
+
+    @image('home/sale_dialog.webp')
+    def test_sale_dialog(self, main: Home):
+        # live 12-22, the dialog the first sale was confirmed on
+        assert main.appear(POPUP_CONFIRM) is True
+        assert sale_dialog_known(OCR_SALE_DIALOG.ocr_dialog(main.device.image))
+
+    @image('home/sale_million.webp')
+    def test_after_the_sale(self, main: Home):
+        # 806482 + 316980 coins are shown as 1m at the place the order board has them too, Digit read 1
+        assert sale_week(main.device.image) == 316980
+        assert OCR_ORDER_COIN.ocr_single_line(main.device.image) == 1_000_000
 
     @image('home/fruit_clear_dialog.webp')
     def test_dialog_lines(self, main: Home):
@@ -300,3 +316,91 @@ def test_a_sale_from_start_to_end(monkeypatch, level):
     monkeypatch.setattr(sale.OCR_SALE_STOCK, 'detect_and_ocr', rows)
     assert main.sell_guide_goods() >= 3 * sale.sale_boosted_price(free.price)
     assert set(stock) == ({ordered} if kept else set())
+
+
+def test_sale_under_the_reward_page(monkeypatch):
+    # live 12-22: after 确认 the page 获得 lay over the counter, the sale of 316980 was taken for a failed one
+    from types import SimpleNamespace
+
+    from assets.base.popup.asset import GET_REWARD
+    from tasks.home import sale
+
+    main = sale.HomeSale.__new__(sale.HomeSale)
+    clicks = []
+    state = {'page': 'sale', 'frames': 0}
+    shows = {'sale': (SALE_CHECK, SALE_TITLE), 'cart': (SALE_CHECK, SALE_TITLE, SALE_CONFIRM),
+             'dialog': (POPUP_CONFIRM,), 'opening': (), 'reward': (GET_REWARD,), 'closing': (),
+             'sold': (SALE_CHECK, SALE_TITLE, SALE_CONFIRM)}
+    after = {'HOME_SALE_ITEM': 'cart', 'SALE_CONFIRM': 'dialog', 'POPUP_CONFIRM': 'opening', 'GET_REWARD': 'closing'}
+
+    def click(button):
+        assert button.name in after and state['page'] != 'sold', button
+        clicks.append(button.name)
+        state['page'] = after[button.name]
+
+    def loop(self, skip_first=True, timeout=0):
+        for _ in range(12):
+            # the pages that only fade pass by themselves
+            state['page'] = {'opening': 'reward', 'closing': 'sold'}.get(state['page'], state['page']) \
+                if state['frames'] % 3 == 2 else state['page']
+            state['frames'] += 1
+            yield
+
+    def appear(self, button, *args, **kwargs):
+        return button in shows[state['page']]
+
+    def appear_then_click(self, button, interval=0):
+        if appear(self, button):
+            click(button)
+            return True
+        return False
+
+    main.device = SimpleNamespace(image=None)
+    monkeypatch.setattr(sale.HomeSale, 'loop', loop)
+    monkeypatch.setattr(sale.HomeSale, 'appear', appear)
+    monkeypatch.setattr(sale.HomeSale, 'appear_then_click', appear_then_click)
+    monkeypatch.setattr(sale.HomeSale, 'click_interval', lambda self, button, interval: click(button) or True)
+    week = {'sale': 0, 'cart': 0, 'sold': 316980}
+    monkeypatch.setattr(sale, 'sale_week', lambda image: week.get(state['page']))
+    monkeypatch.setattr(sale.OCR_SALE_INCOME, 'ocr_single_line', lambda image: 316980)
+    monkeypatch.setattr(sale.OCR_SALE_DIALOG, 'ocr_dialog', lambda image: '是否确认出售选中的货品?')
+    offer = SimpleNamespace(name='灵角摆饰', count=1174, unit_price=270, proceeds=316980,
+                            button=ClickButton((580, 280, 700, 320), name='HOME_SALE_ITEM'))
+    assert main.sale_one(offer, 0) is True
+    # 获得 is tapped once, and nothing after it
+    assert clicks == ['HOME_SALE_ITEM', 'SALE_CONFIRM', 'POPUP_CONFIRM', 'GET_REWARD']
+
+
+class TestCoins:
+    @pytest.mark.parametrize('text, coins', [
+        ('806482', 806482), ('1m', 1_000_000), ('1.2m', 1_100_000), ('1.1M', 1_000_000), ('12m', 11_000_000),
+        ('49.6万', 495_000), ('112万', 1_110_000), ('1.0K', 1000), ('1,123,462', 1123462),
+        ('', 0), ('m', 0), ('1x', 0), ('806 482', 806482)])
+    def test_at_least(self, text, coins):
+        assert OCR_ORDER_COIN.format_result(text) == coins
+
+    def test_a_fall_nobody_paid_for(self):
+        now = datetime(2026, 12, 22, 10, 28, tzinfo=timezone.utc)
+        hour = timedelta(hours=1)
+        assert not coin_plausible(806482, now - hour, 1, now)
+        assert not coin_plausible(806482, now - hour, 0, now)
+        assert coin_plausible(1123462, now - hour, 1_000_000, now)
+        assert coin_plausible(806482, now - hour, 306482, now)
+        assert coin_plausible(806482, now - hour, 5_000_000, now)
+        # a small balance may be spent, an old one too: the record is not stuck on it
+        assert coin_plausible(15000, now - hour, 20, now)
+        assert coin_plausible(806482, now - 25 * hour, 1200, now)
+        assert coin_plausible(0, None, 22890, now)
+
+    def test_the_board_keeps_the_last_read(self, monkeypatch):
+        main = Home(Config('template', task='Home'), device=SimpleDevice())
+        main.config.HomeCoin.set(806482)
+        for text, noted in (('1', 806482), ('806000', 806000), ('1m', 1_000_000)):
+            coins = OCR_ORDER_COIN.format_result(text)
+            monkeypatch.setattr(OCR_ORDER_COIN, 'ocr_single_line', lambda image, c=coins: c)
+            main.get_order_coin()
+            assert main.config.HomeCoin.Value == noted
+
+
+class SimpleDevice:
+    image = None

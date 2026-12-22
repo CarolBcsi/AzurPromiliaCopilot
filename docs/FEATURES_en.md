@@ -60,7 +60,8 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Only takes what is free and never taps a price. The 5-star 灵子 selector box at 300 journey points is left to you.
 
 **Gift Codes** (off by default)
-- Submits the codes you enter and never submits one twice. APC does not look for codes online.
+- Redeems the public codes that ship with APC while they are valid ("Public Codes"), and the ones you enter.
+- Each code is submitted only once. APC does not look for codes online.
 
 ## Commissions & Challenges
 
@@ -127,6 +128,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Refills the table by what the working kibo eat, only with the "Foods to use".
 - Sends the best idle kibo to work that lacks hands. Kibo in squads, on the ranch or used as mounts stay where they are.
 - When all places are taken, nobody is swapped by default. "Balance the work types" and "Swap in better kibo (trial)" are up to you.
+- A mine or other gathering building without a kibo is reported in the log once a day.
 
 **Ranch**
 - Free places get kibo that make the materials you lack.
@@ -150,7 +152,10 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Homestead coin guide** (off by default)
 - Plants, mills and produces to earn homestead coins with gold dishes instead.
-- Selling has two more switches, both off by default: "Sell boosted finished goods" and "Sell the goods only for sale" (mutated crops that cannot be eaten).
+- "Sell boosted finished goods" is a switch of its own, off by default, and only works in this mode.
+
+**Sell the goods only for sale** (off by default)
+- Sells mutated crops that cannot be eaten. Does not need the coin guide.
 
 ## Open World
 
@@ -222,6 +227,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Growth Plan**
 - Works out what your team still needs and how many days that takes. Daily Commissions, Weekly Remnant and the shops go by it. It only reads and spends nothing.
 - Plans the current team by default, or up to four characters you choose.
+- "Plan the better squad" is off by default. With it on, materials are also gathered for the characters Team Setup suggests raising.
 
 **Open Boxes**
 - Opens all random and fixed boxes.
@@ -271,7 +277,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 Press Start and they run once.
 
 - **One-Click Presets**: Casual Dailies, Full-Auto Farming and Overnight Shiny Hunter. "Preview Only" lists what would change. Accounts, notifications and spending settings are never touched, and Growth is not switched on.
-- **Team Setup**: builds two squads from your characters and picks a kibo for each. You can enter your own lineup, change the kibo only, preview, or restore the last kibo. Kibo at work in the homestead are left there by default.
+- **Team Setup**: builds the two strongest squads at your characters' present levels and picks a kibo for each member. Squad 1 fights by default ("Active squad"). If raising someone would make a better squad, the log only tells you whom. You can enter your own lineup, change the kibo only, preview, or restore the last kibo. Kibo at work in the homestead are left there by default.
 - **Game Settings Calibration**: sets graphics, minimap and so on the way APC needs them. Runs by itself at the first login on a new device.
 - **Device check**: checks connection, resolution and screenshot speed, and tells you what to change.
 - **Full-map Stroll**: rides across the maps, notes chests and tells you about special kibo. It gathers and opens nothing and only fights back when attacked. With its switch on, it runs once when APC is idle.

@@ -156,6 +156,7 @@ MAIN_RESULT_BACK = Asset(
 # Result page: 再次挑战, run the same stage again
 RESULT_AGAIN = Asset(
     path=_path_, name='RESULT_AGAIN',
+    search=(1035, 645, 1175, 690),
     button=(979, 647, 1193, 687),
     template=lambda: (
         Template(
@@ -171,6 +172,7 @@ RESULT_AGAIN = Asset(
 # Result page: 返回, back to the catalog
 RESULT_BACK = Asset(
     path=_path_, name='RESULT_BACK',
+    search=(775, 645, 870, 690),
     button=(695, 647, 908, 687),
     template=lambda: (
         Template(

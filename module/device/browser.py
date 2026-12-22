@@ -22,7 +22,7 @@ import psutil
 from alasio.ext import env
 from alasio.logger import logger
 
-from module.exception import BrowserInUseError, RequestHumanTakeover
+from module.exception import BrowserInUseError, NeedPlayerError
 
 SESSION_META_FILE = 'session_meta.json'
 BROWSER_PID_FILE = 'apc_browser.pid'
@@ -257,7 +257,7 @@ def resolve_browser_candidates(configured: str = 'auto') -> list[str]:
         if which:
             return [os.path.normpath(which)]
         logger.critical(f'Configured CloudGame.BrowserPath does not exist: {raw}')
-        raise RequestHumanTakeover(f'Browser executable not found: {raw}')
+        raise NeedPlayerError('no_browser', f'Browser executable not found: {raw}')
 
     found = candidate_browsers()
     if found:
@@ -267,7 +267,7 @@ def resolve_browser_candidates(configured: str = 'auto') -> list[str]:
         'No Chromium-based browser (Chrome / Edge / Chromium) found for Web Cloud Game. '
         'Install Chrome or Edge, or set CloudGame.BrowserPath to the browser executable.'
     )
-    raise RequestHumanTakeover('No Chromium-based browser found for Web Cloud Game')
+    raise NeedPlayerError('no_browser', 'No Chromium-based browser found for Web Cloud Game')
 
 
 def find_chromium(configured: str = 'auto') -> str:
@@ -528,6 +528,11 @@ def _is_browser_of_profile(pid: int, profile_dir: str) -> bool:
         return False
     try:
         cmdline = psutil.Process(pid).cmdline()
+        # A process that is just being started has none for some milliseconds
+        deadline = time.monotonic() + 0.3
+        while not cmdline and time.monotonic() < deadline:
+            time.sleep(0.01)
+            cmdline = psutil.Process(pid).cmdline()
     except psutil.Error:
         # Windows hides the command line of elevated processes; its message window still names the profile
         return _find_profile_owner_pid_windows(profile_dir) == pid
@@ -646,9 +651,20 @@ def _assert_profile_free(profile_dir: str, pids) -> None:
         owner_pid, role = owner
         if owner_pid != os.getpid() and role != 'login':
             raise BrowserInUseError(
-                f'The cloud game browser of this config (process {pid}) is in use by another running APC '
-                f'(process {owner_pid}), stop that one first. Profile: {profile_dir}'
+                f'云游戏浏览器正被另一个正在运行的 APC 使用（APC 进程 {owner_pid}，浏览器进程 {pid}）。'
+                f'请停止或关闭那个 APC，之后会自动重试，无需重启 / '
+                f'The cloud game browser is in use by another running APC (APC process {owner_pid}, browser process '
+                f'{pid}). Stop or close that APC, the start is tried again by itself'
             )
+
+
+def is_profile_in_use(profile_dir: str) -> bool:
+    """Whether another running APC plays in the browser of this profile. Launches and closes nothing."""
+    try:
+        _assert_profile_free(profile_dir, _find_profile_browsers(profile_dir))
+    except BrowserInUseError:
+        return True
+    return False
 
 
 def cleanup_profile_processes(profile_dir: str) -> None:

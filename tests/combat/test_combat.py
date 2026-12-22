@@ -160,6 +160,12 @@ class TestFinish:
         assert not main.appear(CHEST_CHECK)
         assert not main.is_combat_ready()
 
+    @image('combat/result_event.webp')
+    def test_result_event(self, main: Combat):
+        # An event stage cleared before, 12-22: the two buttons further right, a run waited here until it was stuck
+        assert main.appear(RESULT_AGAIN)
+        assert main.appear(RESULT_BACK)
+
     @image('combat/result_weekly.webp')
     def test_result_weekly(self, main: Combat):
         assert main.appear(RESULT_AGAIN)

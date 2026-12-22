@@ -80,6 +80,8 @@ class Mail(UI):
 - 函数命名：`handle_*` 做一件事并返回是否点击了；`is_*` 只判断；`ui_*` 负责导航。文档字符串写清 `Pages: in / out`。
 - 日志：`logger.hr(title, level=1..3)` 分段，`logger.attr(name, value)` 记录读到的值，`logger.info` 说明为什么点。
 - 配置读取是 `self.config.Group.Arg`；写入直接赋值即保存，多个写入用 `with self.config.batch_set():`。
+- 需要玩家动手才能继续时抛 `NeedPlayerError(key, detail)`（`module/exception.py`），并在 `module/explain.py` 的 `EXPLAIN` 里给这个 key 写中英文的标题、原因和下一步；调度器停止，日志、通知和报告都用这段文字。
+- 要告诉玩家的事走 `module/notify.py` 的 `send(config, event, title, lines)`，`event` 是 `EVENTS` 里有开关的一类；发现特殊奇波用 `notify_special_kibo(...)`（自带去重）。没有选渠道时什么都不发。
 
 ## 通用部件
 
@@ -117,6 +119,8 @@ page_mail.link(MENU_CLOSE, destination=page_menu)
 任务里只需要 `self.ui_ensure(page_mail)`：先识别当前页面，再沿页面图走到目标。
 任何页面都可能出现的弹窗放进 `UI.ui_additional()`，路由过程会自动处理。
 未知页面只要右上角有通用的 X（`MENU_CLOSE`），路由会逐层关闭直到回到已知页面。
+路由 6 秒没有认出页面、也没有点击时，`tasks/base/rescue.py` 每 2 秒试一步：弹窗的 X、「取消」、页面的 X、返回箭头、「点击…关闭 / 继续」、最后是返回键，
+绝不确认。星结模式和新奇波展示页不碰。不允许离开的画面用 `with self.rescue_off():` 包起来。
 
 ## 素材
 
