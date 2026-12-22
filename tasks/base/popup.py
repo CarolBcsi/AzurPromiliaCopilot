@@ -10,6 +10,7 @@ from assets.base.popup.asset import (
     GUIDE_CARD_CHECK,
     GUIDE_CARD_CLOSE,
     IME_CHECK,
+    ITEM_DETAIL_CLOSE,
     KIBO_EXCHANGE_CHECK,
     KIBO_EXCHANGE_CLOSE,
     POPUP_CANCEL,
@@ -131,6 +132,19 @@ class PopupHandler(ModuleBase):
         """
         if self.appear(APPEARANCE_CHECK) and self.click_interval(APPEARANCE_BACK, interval=interval):
             logger.info('New appearance on show, back')
+            return True
+        return False
+
+    def handle_item_detail(self, interval=2):
+        """
+        The info card of an item over a list of rewards, opened by a tap that came late (12-22: the second tap on the
+        chest of a stage reached 尤尼 of its 打开宝箱)
+
+        Returns:
+            bool: If closed
+        """
+        if self.appear_then_click(ITEM_DETAIL_CLOSE, interval=interval):
+            logger.info('Info card of an item open, close it')
             return True
         return False
 
