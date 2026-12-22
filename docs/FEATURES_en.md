@@ -34,8 +34,14 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Running the task by hand or updating APC ends the pause.
 - During game maintenance APC waits and goes on by itself afterwards. When the game asks for an update it is restarted. If a new version has to be installed, you are told, and APC goes on once it is there.
 - In the queue of the web cloud game APC waits as long as the queue moves, at most 3 hours.
+<<<<<<< HEAD
 - If the game reports abnormal behaviour of the client or a ban, APC stops at once and tells you. It does not restart or try again. Look at your account before you start it again.
 - APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do. If a newer version is out, it tells you to update first.
+=======
+- If the game reports abnormal behaviour of the client or a ban, APC stops at once and tells you. It does not restart or try again, nor start by itself after a restart of the computer or container. Look at your account before you start it again.
+- If you open the game on your phone, APC does not throw you out at once: by default it logs in again after 30 minutes and tells you when. It can also stop until you start it. If the computer restarts or APC is updated during the wait, it logs in at once.
+- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do.
+>>>>>>> 7fa81c9b
 - With "Enable Exception Handling" off, it stops at the first error.
 
 **Taking Turns**
@@ -110,7 +116,8 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Does not fight when the whole team is low on health, and uses no revive items.
 
 **Element Particle Sweep** (off by default)
-- Defeats camps of wild kibo for element particles, the scarcest element first. You can choose the elements and a target amount.
+- Defeats camps of wild kibo for element particles, the scarcest element first. It can also farm only what the growth plan still lacks, or the elements and target amount you choose.
+- Turn on "Elites as well" to fight elites too (off by default): up to six times a day each, one gives about as much as six camps.
 - Leaves camps near a special kibo alone, and uses no star-link cards.
 - By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
 
@@ -135,7 +142,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Refills the table by what the working kibo eat, only with the "Foods to use".
 - Sends the best idle kibo to work that lacks hands. Kibo in squads, on the ranch or used as mounts stay where they are.
 - When all places are taken, nobody is swapped by default. "Balance the work types" and "Swap in better kibo (trial)" are up to you.
-- A mine or other gathering building without a kibo is reported in the log once a day.
+- A mine or other gathering building without a kibo is reported in the log once a day. The other home tasks check while they pass the building list; only what they missed by midday is looked up separately.
 
 **Ranch**
 - Free places get kibo that make the materials you lack.

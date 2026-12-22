@@ -15,6 +15,7 @@ The production panel of 建筑管理: one screen for the cooking pot, the 工作
 import difflib
 import re
 import unicodedata
+from functools import cache
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -48,6 +49,10 @@ PANEL_QUEUE = ClickButton((150, 370, 345, 645), name='PANEL_QUEUE')
 PANEL_ROWS = 4
 PANEL_ROW_Y = 395
 PANEL_ROW_PITCH = 66
+# A picture of the grid is tapped below this y with this height at least: a row half scrolled out has its picture under
+# the tabs, the tap on it switched the tab (烈豹鞍具, 12-22)
+PANEL_CELL_TOP = 178
+PANEL_CELL_HEIGHT = 16
 # The columns of the recipe grid: the centre of the first, the distance to the next
 PANEL_GRID_COLUMNS = 4
 PANEL_GRID_X0 = 432
@@ -61,6 +66,17 @@ PANEL_TAB_Y = (115, 170)
 def _plain_kana(text):
     """The kana without their voicing marks: OCR drops or adds them (ポ <-> ホ)."""
     return ''.join(c for c in unicodedata.normalize('NFD', text) if c not in '\u3099\u309a')
+
+
+@cache
+def recipe_names():
+    """
+    Returns:
+        frozenset[str]: Every recipe name of the panels as normalize() gives it
+    """
+    from tasks.home.keywords import HomeCooking, HomeProduct, HomeSaddleRecipe
+    return frozenset(normalize(name) for cls in (HomeProduct, HomeSaddleRecipe, HomeCooking)
+                     for recipe in cls.all() for name in names_of(recipe.cn))
 
 
 def parse_material(text):
@@ -306,7 +322,28 @@ class ProductionPanel(HomeUI):
                 cells.append((normalize(part), button, cx, y1, px1, px2))
         return cells
 
-    def _match_recipe_cell(self, name, cells, grid=True):
+    def _match_recipe_cell(self, name, cells, grid=True, tap=True):
+        """
+        Args:
+            name (str):
+            cells (list): See _panel_recipe_cells()
+            grid (bool):
+            tap (bool): To tap it: one whose picture is under the tabs is not returned, the list has to move first
+
+        Returns:
+            ClickButton | None:
+        """
+        # 水岩卫鞍具 and 火岩卫鞍具 differ by one glyph: a cell that says the one is not a misread of the other
+        own = {normalize(n) for n in names_of(name)}
+        cells = [cell for cell in cells if cell[0] in own or cell[0] not in recipe_names()]
+        button = self._match_recipe_cell_name(name, cells, grid=grid)
+        if button is None or not grid or not tap:
+            return button
+        x1, y1, x2, y2 = button.area
+        y1 = max(y1, PANEL_CELL_TOP)
+        return ClickButton((x1, y1, x2, y2), name=button.name) if y2 - y1 >= PANEL_CELL_HEIGHT else None
+
+    def _match_recipe_cell_name(self, name, cells, grid=True):
         names = names_of(name)
         for target in names:
             found = self._match_recipe_cell_text(name, target, cells, grid=grid)
@@ -399,7 +436,7 @@ class ProductionPanel(HomeUI):
         for _ in self.loop(skip_first=False, timeout=20):
             cells = self._panel_recipe_cells(grid=grid)
             for name in targets:
-                if name not in visible and self._match_recipe_cell(name, cells, grid=grid) is not None:
+                if name not in visible and self._match_recipe_cell(name, cells, grid=grid, tap=False) is not None:
                     visible.add(name)
             if len(visible) == len(targets):
                 break
