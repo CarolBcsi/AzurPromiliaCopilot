@@ -49,9 +49,6 @@ tasks/explore/minigames/totem_entry.py::face_pedestal::重置
 tasks/explore/minigames/totem_pillow.py::open_pillow::堆叠抱枕
 tasks/explore/minigames/wumi_shuffle.py::crate_prompt::藏在这里?
 tasks/freebies/pami.py::PamiLetterReward.pami_check_shiny_sightings::什么也没有
-tasks/home/order.py::HomeOrder._read_order_tier::中级
-tasks/home/order.py::HomeOrder._read_order_tier::普通
-tasks/home/order.py::HomeOrder._read_order_tier::高级
 tasks/kibo_grow/grow.py::cjk::.・-—一
 tasks/story/story.py::StoryQuest.handle_quest_popup::是否传送至目标附近
 tasks/story/story.py::StoryQuest.handle_quest_popup::是否传送至附近
