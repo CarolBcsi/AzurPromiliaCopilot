@@ -231,6 +231,54 @@ class TestPlayer:
         assert scheduler.waits == [30]
 
 
+    @pytest.mark.parametrize('handle_error', [True, False])
+    def test_the_restart_at_the_start_is_not_left_out(self, scheduler, handle_error):
+        """The game with the dialog on it runs, the first restart after a start is left out otherwise"""
+        scheduler.config.ErrorHandling.OtherDevice = 'stop'
+        scheduler.errors['Gather'] = [elsewhere()]
+        with pytest.raises(SchedulerError):
+            scheduler._run_task('Gather')
+        scheduler = restarted()
+        scheduler.config.Error.HandleError = handle_error
+        scheduler.device.app_is_running = lambda: True
+        restart, gather = (SimpleNamespace(TaskName=name) for name in ('RestartGame', 'Gather'))
+        assert scheduler._skip_first_tasks([restart, gather], restart) is False
+        assert scheduler._run_task('RestartGame')
+        assert scheduler.pause_record.get('RestartGame') is None
+
+    def test_an_ordinary_start_leaves_the_game_alone(self):
+        scheduler = restarted()
+        scheduler.device.app_is_running = lambda: True
+        restart = SimpleNamespace(TaskName='RestartGame')
+        assert scheduler._skip_first_tasks([restart], restart) is True
+
+    def test_an_old_wait_is_about_another_login(self, scheduler):
+        scheduler.pause_record.end_wait('RestartGame', 'other_device', now=getnow() - timedelta(hours=3))
+        scheduler.errors['Gather'] = [elsewhere()]
+        scheduler._run_task('Gather')
+        assert scheduler.waits == [30]
+
+    def test_the_wait_is_no_time_to_give_up(self, scheduler):
+        now = getnow()
+        record = scheduler.pause_record
+        entry, _ = record.fail_restart('RestartGame', elsewhere(), now=now, minutes=720)
+        entry, give_up = record.fail_restart(
+            'RestartGame', GameNotRunningError(''), now=entry.until + timedelta(minutes=2))
+        assert not give_up and entry.lost == pytest.approx(2)
+
+
+class TestLogin:
+    def test_not_confirmed(self, monkeypatch):
+        """The phone logs in while APC does: a confirm would take the account back"""
+        monkeypatch.setattr('tasks.login.login.save_frame', lambda *args, **kwargs: '')
+        login = Login.__new__(Login)
+        login.device = SimpleNamespace(image=BLACK, click=lambda button: pytest.fail('confirmed'))
+        monkeypatch.setattr(login, 'appear', lambda button, interval=0: True)
+        monkeypatch.setattr(login, 'dialog_text', lambda: DIALOG)
+        with pytest.raises(OtherDeviceError):
+            login.handle_login_dialog()
+
+
 class TestPlannedRestart:
     """The restart at 04:00 finds the dialog"""
 

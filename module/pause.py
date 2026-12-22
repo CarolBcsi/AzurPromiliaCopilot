@@ -277,8 +277,12 @@ class PauseRecord:
         if entry is None or entry.since is None or entry.until is None or now - entry.until > gap:
             # The player stopped APC meanwhile, or it is the first failure
             entry = entries[task] = PauseEntry(task, since=now)
-        elif reason not in WAIT_MINUTES and entry.last is not None:
-            entry.lost += (now - entry.last).total_seconds() / 60
+        elif entry.last is not None:
+            if entry.reason not in WAIT_MINUTES:
+                entry.lost += (now - entry.last).total_seconds() / 60
+            elif reason not in WAIT_MINUTES:
+                # The wait itself was no loss
+                entry.lost += max(0., (now - entry.until).total_seconds() / 60)
         entry.last = now
         entry.reason = reason
         entry.error = error.__class__.__name__

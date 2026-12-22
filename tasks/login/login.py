@@ -310,11 +310,12 @@ class Login(UI):
         Raises:
             GameMaintenanceError: The servers are down, a confirm only leads back to the title page
             GameUpdateError: The client has to be restarted or updated
+            OtherDeviceError: The account is in use elsewhere, a confirm would log it out there
             NeedPlayerError: The game reports the client
         """
         error = server_notice(text)
         # A lost connection is retried by the confirm
-        if isinstance(error, (GameMaintenanceError, GameUpdateError, NeedPlayerError)):
+        if isinstance(error, (GameMaintenanceError, GameUpdateError, OtherDeviceError, NeedPlayerError)):
             logger.warning(f'Login refused: {text}')
             if not isinstance(error, NeedPlayerError):
                 # Those are kept by the scheduler, the text of a ban has the UID
@@ -329,7 +330,7 @@ class Login(UI):
             bool: If confirmed
 
         Raises:
-            GameMaintenanceError, GameUpdateError, NeedPlayerError: See check_login_notice()
+            GameMaintenanceError, GameUpdateError, OtherDeviceError, NeedPlayerError: See check_login_notice()
         """
         if not self.appear(POPUP_CONFIRM):
             self._new_version_left = True
@@ -361,6 +362,7 @@ class Login(UI):
             GameNotRunningError: If the game died during login
             GameMaintenanceError: If the servers are down
             GameUpdateError: If the client has to be restarted or updated
+            OtherDeviceError: If the account logs in on another device meanwhile
         """
         logger.hr('App login')
         app_timer = Timer(8).start()

@@ -25,7 +25,8 @@ from module.exception import (
 from module.explain import LANGS, explain
 from module.history import DayHistory
 from module.pause import (
-    RESET, RESTART_TASKS, SPENDING_TASKS, STOP_FAILURES, WAIT_MINUTES, FailureStreak, PauseRecord, apc_version)
+    OUTAGE_GAP_MINUTES, RESET, RESTART_TASKS, SPENDING_TASKS, STOP_FAILURES, WAIT_MINUTES, FailureStreak, PauseRecord,
+    apc_version)
 from module.turns import OPEN_ENDED, SHORT_SLICE_DELAY, SHORT_SLICE_SECONDS, Turn, TurnRecord
 
 # Areas blacked out on the screenshots of error logs, (x1, y1, x2, y2) at 1280x720.
@@ -440,6 +441,8 @@ class Scheduler(TaskEntryGenerated):
         if waiting or key == 'other_device_stop':
             self.pause_record.end_wait('RestartGame', 'other_device')
             self.config.cross_set('RestartGame', 'Scheduler', 'NextRun', getnow())
+            # The game runs, but it only shows the dialog: this restart is not left out
+            self.skip_first_tasks.discard('RestartGame')
 
     def _rescue_game(self):
         """
@@ -699,7 +702,9 @@ class Scheduler(TaskEntryGenerated):
             self.device.dialog_deque.clear()
             self.device.screenshot_deque.clear()
         entry = self.pause_record.get('RestartGame')
-        if task not in RESTART_TASKS and entry is not None and entry.reason == 'other_device':
+        # An older one is about another login
+        if task not in RESTART_TASKS and entry is not None and entry.reason == 'other_device' \
+                and getnow() - entry.until < timedelta(minutes=OUTAGE_GAP_MINUTES):
             logger.info('Started by the player since the login on another device, log in again')
             return
         if not self._pause_failed_tasks():
