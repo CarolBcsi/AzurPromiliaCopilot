@@ -8,7 +8,7 @@ Every claim goes where it closes the most of what the plan lacks, weighted by th
 1 per stamina at the weight of its need, and the first needs of the plan are closed before the later ones.
 """
 from dataclasses import dataclass, replace
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 from tasks.dungeon.keywords import DailyDungeon
 from tasks.grow.content import unlock_player_level
@@ -60,15 +60,6 @@ def source_of(stage, difficulty):
                                               if (table, ident) == ('currency', 3))
     gear = tuple(getattr(step, 'gear', ()))
     return Source(stage=stage, difficulty=difficulty, cost=cost, drops=tuple(drops.items()), gear=gear)
-
-
-def gear_sources(gear, sources):
-    """
-    Returns:
-        list[Source]: Sources whose `DailyStage.gear` pool contains `gear`
-    """
-    ident = gear.id if hasattr(gear, 'id') else int(gear)
-    return [source for source in sources if ident in source.gear]
 
 
 def fight_difficulty(stage, player_level, difficulty='highest', lower=0):
@@ -323,22 +314,6 @@ def need_reason(source, first):
     return f'{source.text}: ' + '; '.join(parts)
 
 
-def owner_days(needs, days):
-    """
-    Returns:
-        dict[str, float]: Character -> days until all its farmable needs are closed, -1 if one has no source
-    """
-    out: Dict[str, float] = {}
-    for need, day in zip(needs, days):
-        if need.part == 'next':
-            continue
-        if day < 0:
-            out[need.owner] = -1
-        elif out.get(need.owner, 0) >= 0:
-            out[need.owner] = max(out.get(need.owner, 0), day)
-    return out
-
-
 def item_days(needs, days):
     """
     Returns:
@@ -357,8 +332,3 @@ def sources_of(item, sources) -> List[Source]:
     """Sources that drop an item, the cheapest first"""
     found = [s for s in sources if s.drop(item) > 0]
     return sorted(found, key=lambda s: s.cost / s.drop(item))
-
-
-def first_source(item, sources) -> Optional[Source]:
-    found = sources_of(item, sources)
-    return found[0] if found else None

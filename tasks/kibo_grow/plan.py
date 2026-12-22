@@ -23,7 +23,6 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 from module.base.lang import game_lang
 from tasks.kibo.keywords import KiboDna, KiboSpecies, KiboStarSoul
 from tasks.kibo_planner import catalog
-from tasks.kibo_planner.grow_executor import default_gold_genes
 from tasks.kibo_planner.model import KiboGoal, KiboPlan
 
 # Factors a kibo holds at most (奇波因子果 系统说明: 每只奇波最多拥有8个因子)
@@ -266,6 +265,14 @@ class MutationStop:
             self.reason = ''
             return True
         return False
+
+
+def default_gold_genes(min_rarity=5):
+    """
+    Returns:
+        set[int]: Factors never given away for another one: from rarity 5 (卓越), 6 are the special ones
+    """
+    return {d.id for d in KiboDna.instances.values() if d.rarity >= min_rarity}
 
 
 def mutation_keep(old: Optional[KiboDna], new: Optional[KiboDna], target: GrowTarget,

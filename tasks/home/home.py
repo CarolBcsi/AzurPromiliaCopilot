@@ -5,6 +5,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import getnow
 from alasio.logger import logger
 
+from module.base.server_day import server_day
 from tasks.base.page import page_home, page_home_cook, page_home_produce
 from tasks.home.base import home_coin_guide, home_hours
 from tasks.home.collect import HomeCollect
@@ -15,7 +16,7 @@ from tasks.home.feed import HomeFeed
 from tasks.home.forge import HomeForge
 from tasks.home.fruit_tree import HomeFruitTree
 from tasks.home.hatch import HomeHatch
-from tasks.home.labour import HomeLabour, labour_day
+from tasks.home.labour import HomeLabour
 from tasks.home.mill import HomeMill
 from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
@@ -89,7 +90,7 @@ class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, H
         if self.config.HomeRanch.Enable:
             self.ranch()
         # once a game day: the 心得点 of new levels, the totems still on sale
-        today = labour_day()
+        today = server_day()
         if self.config.HomeTech.Enable and self.config.HomeTech.Day != today:
             self.tech()
             self.config.HomeTech.Day = today

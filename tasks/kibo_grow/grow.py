@@ -545,8 +545,8 @@ class KiboGrow(GrowKibo):
         place of an old one, taken only if mutation_keep() says so (保持 keeps the old one, after a 提示).
 
         Returns:
-            tuple[KiboDna | None, KiboDna | None]: (factor gone, factor come); (None, new) for an added factor,
-                (old, None) for a roll that kept the old factor
+            tuple[KiboDna | None, KiboDna | None] | None: (factor gone, factor come); (None, new) for an added factor,
+                (old, None) for a roll that kept the old factor; None if no result showed
 
         Pages:
             in: page_kibo, the kibo selected
@@ -596,7 +596,11 @@ class KiboGrow(GrowKibo):
             if not stop.next_roll(charges, owned, target):
                 logger.info(f'Mutation stops: {stop.reason}')
                 break
-            gone, come = self.mutation_roll(target)
+            rolled = self.mutation_roll(target)
+            if rolled is None:
+                logger.warning('Mutation stops: the result of the roll did not show')
+                break
+            gone, come = rolled
             stop.used += 1
             if gone is None:
                 log.add(f'因子突变 新增 {come.cn if come else "?"} (突变次数 {charges} -> {charges - 1})')
