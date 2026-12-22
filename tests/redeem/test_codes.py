@@ -1,5 +1,10 @@
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
 from tasks.redeem.codes import (
-    EXPIRED, INELIGIBLE, INVALID, REDEEMED, TOO_FAST, USED, parse_codes, parse_record, record_line, result_match)
+    CODE_FORMAT, EXPIRED, INELIGIBLE, INVALID, REDEEMED, TOO_FAST, USED, parse_codes, parse_record, record_line,
+    result_match)
+from tasks.redeem.public import PUBLIC_CODES, UTC_OFFSET, PublicCode, public_codes
 
 
 def test_parse_codes():
@@ -35,3 +40,52 @@ def test_result_match():
     assert result_match('点击过快，请稍后尝试') is TOO_FAST
     assert not TOO_FAST.final
     assert result_match('请输入兑换码') is None
+
+
+CN = timezone(timedelta(hours=8))
+
+
+def test_public_codes_end():
+    code = PublicCode('A1', 'cn', '2026-12-31 23:59', '', 'x')
+    assert not code.expired(datetime(2026, 12, 31, 23, 59, 30, tzinfo=CN))
+    assert code.expired(datetime(2027, 1, 1, 0, 0, tzinfo=CN))
+    # A JP time is Japan time, an hour before the same clock in China
+    code = PublicCode('A1', 'jp', '2026-12-31 23:59', '', 'x')
+    assert code.expired(datetime(2026, 12, 31, 23, 30, tzinfo=CN))
+    assert not PublicCode('A1', 'cn', '', '', 'x').expired(datetime(2030, 1, 1, tzinfo=CN))
+
+
+def test_public_codes_list():
+    codes = [c.code for c in PUBLIC_CODES]
+    assert len(set(codes)) == len(codes)
+    for code in PUBLIC_CODES:
+        assert CODE_FORMAT.match(code.code) and code.source and code.lang in UTC_OFFSET
+    now = datetime(2026, 12, 22, tzinfo=CN)
+    assert 'LSXY520' in public_codes('cn', now)
+    assert not set(public_codes('jp', now)) & set(public_codes('cn', now))
+    assert public_codes('cn', datetime(2028, 1, 1, tzinfo=CN)) == []
+
+
+def test_pending(monkeypatch):
+    import tasks.redeem.redeem as mod
+    monkeypatch.setattr(mod, 'public_codes', lambda lang, now: ['PUB1', 'OWN1', 'PUB2'])
+    conf = SimpleNamespace(PublicCodes=True, Codes='OWN1\nOWN2',
+                           Record='OWN2 兑换码已过期 2026-12-01\nPUB1 兑换成功 2026-12-02')
+    task = mod.Redeem.__new__(mod.Redeem)
+    task.config = SimpleNamespace(Redeem=conf)
+    # The player's own first, nothing of the record again, whatever its result was
+    assert task.redeem_pending() == ['OWN1', 'PUB2']
+    conf.PublicCodes = False
+    assert task.redeem_pending() == ['OWN1']
+
+
+def test_unknown_answer_is_recorded_once(monkeypatch):
+    import tasks.redeem.redeem as mod
+    task = mod.Redeem.__new__(mod.Redeem)
+    sent = []
+    task.redeem_input = sent.append
+    task.redeem_submit = lambda: '活动 尚未开始'
+    result = task.redeem_code('PUB1')
+    assert sent == ['PUB1'] and result.final
+    assert parse_record(record_line('PUB1', result)) == {'PUB1'}
+    assert '活动尚未开始' in record_line('PUB1', result)

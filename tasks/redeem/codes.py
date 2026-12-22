@@ -60,6 +60,17 @@ def result_match(text):
     return None
 
 
+def unknown_result(message):
+    """
+    Args:
+        message (str): A message none of RESULTS knows
+
+    Returns:
+        RedeemResult: Final, its record text is the message itself
+    """
+    return RedeemResult('unknown', message.replace(' ', '')[:40], ())
+
+
 def parse_codes(text):
     """
     Args:

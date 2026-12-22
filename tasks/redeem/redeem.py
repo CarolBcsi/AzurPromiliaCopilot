@@ -1,14 +1,17 @@
 from alasio.base.scheduler.task_entry import alasio_task
-from alasio.base.timer import Timer
+from alasio.base.timer import Timer, getnow
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.redeem.asset import (
     REDEEM_CHECK, REDEEM_ENTER, REDEEM_INPUT, REDEEM_INPUT_EMPTY, SETTINGS_ACCOUNT_ON, SETTINGS_GOTO_ACCOUNT)
+from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_settings
 from tasks.base.ui import UI
-from tasks.redeem.codes import CODE_FORMAT, parse_codes, parse_record, record_line, result_match
+from tasks.redeem.codes import (
+    CODE_FORMAT, parse_codes, parse_record, record_line, result_match, unknown_result)
+from tasks.redeem.public import public_codes
 
 # The message of the result dialog, one line in the middle of the dialog
 OCR_REDEEM_RESULT = Ocr((250, 335, 1030, 380), name='OCR_REDEEM_RESULT')
@@ -18,9 +21,11 @@ class Redeem(UI):
     def redeem_pending(self):
         """
         Returns:
-            list[str]: Codes of the config that were never tried
+            list[str]: Codes never tried: the player's own, then the public ones that still work
         """
         codes = parse_codes(self.config.Redeem.Codes)
+        if self.config.Redeem.PublicCodes:
+            codes += [code for code in public_codes(game_lang(), getnow()) if code not in codes]
         done = parse_record(self.config.Redeem.Record)
         pending = []
         for code in codes:
@@ -158,7 +163,7 @@ class Redeem(UI):
     def redeem_code(self, code):
         """
         Returns:
-            RedeemResult | None: None if the game answered nothing known
+            RedeemResult | None: None if the game answered nothing
 
         Pages:
             in: the dialog 兑换码
@@ -172,9 +177,10 @@ class Redeem(UI):
             if not message:
                 logger.warning('Code lost before it was confirmed, type it again')
                 continue
-            result = result_match(message)
+            # An answer not known is recorded as it reads, a code is never sent again on a guess
+            result = result_match(message) or unknown_result(message)
             logger.attr('RedeemResult', f'{result} ({message})')
-            if result is None or result.final:
+            if result.final:
                 break
             # 点击过快: the server takes one code at a time, wait and send it again
             Timer(5).start().wait()
