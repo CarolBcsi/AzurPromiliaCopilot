@@ -11,9 +11,9 @@ from tasks.grow.gear import GEAR_SLOT_IDS, GEAR_SLOTS
 from tasks.grow.kibo import FEED_LIST_Y, GrowKibo
 from tasks.grow.plan import Member, exp_plan, level_targets, plan_exp, spendable, stock_exp, team_target
 from tasks.grow.soul import GrowSoul
+from tasks.grow.star import GrowStar
 from tasks.planner.gear import KEY_CARRY, gear_goals, gear_plan, is_carry
 from tasks.planner.model import UNI
-from tasks.planner.scan import PlannerScan
 
 # The activity quests of a level-up: 提升1次角色等级, 提升1次灵子等级, 提升1次奇波等级
 QUESTS = {'hero': ActivityQuest_3, 'soul': ActivityQuest_4, 'kibo': ActivityQuest_5}
@@ -22,7 +22,7 @@ QUESTS = {'hero': ActivityQuest_3, 'soul': ActivityQuest_4, 'kibo': ActivityQues
 DAILY_KEEP = 7
 
 
-class Grow(GrowKibo, PlannerScan, GrowSoul, ActivityUI):
+class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
     def plan_fn(self, line, goal, reserve, uni_reserve=None, keep_small=0):
         """
         Args:
@@ -512,12 +512,13 @@ class Grow(GrowKibo, PlannerScan, GrowSoul, ActivityUI):
 
     def grow_team_star(self):
         """
-        一键赐予 of 星赐 on every team member: the runes that can be given, each a skill level or stats.
+        星赐 of every team member: the runes that can be given, each a skill level or stats, and with the setting
+        TeamRankUp 临阶 to the next rank where all five are in.
         """
         logger.hr('Team 星赐', level=2)
         self.character_enter()
         for row in self.roster_team_rows():
-            self.star_one_key(row, self.config.Grow.UniReserve)
+            self.star_raise(row, self.config.Grow.UniReserve, rank_up=self.config.Grow.TeamRankUp)
 
     @alasio_task('Grow')
     def run(self):

@@ -8,7 +8,8 @@ from alasio.logger import logger
 from assets.grow.character.asset import CHARACTER_CHECK, EQUIP_TAB_ON
 from assets.grow.gear.asset import (
     GEAR_ENHANCE_CHECK, GEAR_ENHANCE_CONFIRM, GEAR_ONE_KEY, GEAR_QUICK_ON,
-    STAR_CANCEL, STAR_CONFIRM, STAR_CONFIRM_CHECK, STAR_ONE_KEY, STAR_RESULT, STAR_TAB_ON)
+    STAR_CANCEL, STAR_CONFIRM, STAR_CONFIRM_CHECK, STAR_ONE_KEY, STAR_RANK_UP, STAR_RANK_UP_CANCEL,
+    STAR_RANK_UP_CHECK, STAR_RANK_UP_CONFIRM, STAR_RESULT, STAR_REWARD_READY, STAR_TAB_ON)
 from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_REPLACE_BACK, SOUL_REPLACE_CHECK
 from assets.planner.asset import REPLACE_EQUIP, REPLACE_UNEQUIP
 from module.base.button import ClickButton
@@ -44,6 +45,9 @@ OCR_STAR_COST = Ocr((270, 508, 1000, 533), name='OCR_STAR_COST')
 OCR_STAR_OWNED = OcrBagUni((1160, 24, 1252, 52), name='OCR_STAR_OWNED')
 # 尤尼 one 一键赐予 can cost at most: 5 runes of a rank, 2000 each (talent_rune equipRuneThroughCoin + the dialog)
 STAR_UNI_BOUND = 10000
+# 临阶预览: the 尤尼 on its button, the 尤尼 owned
+OCR_RANK_UP_COST = Digit((903, 521, 950, 544), name='OCR_RANK_UP_COST')
+OCR_RANK_UP_OWNED = OcrBagUni((1165, 25, 1240, 51), name='OCR_RANK_UP_OWNED')
 
 
 def red_pixels(image, area):
@@ -69,6 +73,9 @@ def gear_slots_unseen(image):
 
 
 class GrowGear(GrowSoul):
+    # What a confirm of the tab 星赐 showed on the frame before, pressed once two frames agree
+    star_confirm_read = None
+
     def gear_tab_enter(self, row):
         """
         Args:
@@ -391,12 +398,12 @@ class GrowGear(GrowSoul):
                 0 when cancelled because the 尤尼 are too close to the reserve.
         """
         if not self.appear(STAR_CONFIRM_CHECK):
-            self.star_read = None
+            self.star_confirm_read = None
             return None
         # The dialog slides in, read until two frames agree
         uni = OCR_STAR_OWNED.ocr_single_line(self.device.image)
-        if uni != getattr(self, 'star_read', None) or not uni:
-            self.star_read = uni
+        if uni != self.star_confirm_read or not uni:
+            self.star_confirm_read = uni
             return None
         # The cost items one by one: particles of each element, then 尤尼
         cost = [r.ocr_text for r in OCR_STAR_COST.detect_and_ocr(self.device.image)]
@@ -410,19 +417,12 @@ class GrowGear(GrowSoul):
             return uni
         return None
 
-    def star_one_key(self, row, uni_reserve):
+    def star_tab_enter(self, row):
         """
-        一键赐予 of the tab 星赐: every rune of the current rank the character can be given (each a skill level or
-        stats, for element particles and 尤尼), after its confirm with the cost.
-
-        Returns:
-            bool: If runes were given
-
         Pages:
             in: Any
-            out: page_character, tab 星赐
+            out: page_character, tab 星赐 of the character
         """
-        logger.hr(f'星赐 one-key: character {row}', level=3)
         self.character_enter()
         self.character_select(row)
         for _ in self.loop(timeout=20):
@@ -433,9 +433,38 @@ class GrowGear(GrowSoul):
                 self.interval_reset(STAR_TAB, interval=3)
         # The runes turn in
         self.wait_until_stable(STAR_ONE_KEY)
+
+    def handle_star_result(self):
+        """
+        What a gift of the tab 星赐 shows: LEVEL UP of a rune or of the 临阶度, closed by a tap below, or an 获得.
+
+        Returns:
+            bool: If handled
+        """
+        if self.handle_popup_confirm():
+            return True
+        if self.appear(STAR_RESULT):
+            if self.get_interval_timer(POPUP_BLANK, interval=1.5).reached():
+                self.device.click(POPUP_BLANK)
+                self.interval_reset(POPUP_BLANK, interval=1.5)
+            return True
+        return self.handle_level_up_popup() or self.handle_reward()
+
+    def star_one_key(self, row, uni_reserve):
+        """
+        一键赐予 of the tab 星赐: every rune of the current rank the character can be given (each a skill level or
+        stats, for element particles and 尤尼), after its confirm with the cost.
+
+        Returns:
+            bool: If runes were given
+
+        Pages:
+            in: page_character, tab 星赐
+            out: page_character, tab 星赐
+        """
         if not self.appear(STAR_ONE_KEY):
             logger.info('Nothing to give')
-            return 0
+            return False
         self.device.click(STAR_ONE_KEY)
         confirmed = False
         settle = Timer(3, count=6).start()
@@ -445,20 +474,7 @@ class GrowGear(GrowSoul):
                 confirmed |= owned > 0
                 settle.reset()
                 continue
-            if self.handle_popup_confirm():
-                settle.reset()
-                continue
-            # LEVEL UP of a rune, 技能提升 / 属性提升, a tap below closes it
-            if self.appear(STAR_RESULT):
-                if self.get_interval_timer(POPUP_BLANK, interval=1.5).reached():
-                    self.device.click(POPUP_BLANK)
-                    self.interval_reset(POPUP_BLANK, interval=1.5)
-                settle.reset()
-                continue
-            if self.handle_level_up_popup():
-                settle.reset()
-                continue
-            if self.handle_reward():
+            if self.handle_star_result():
                 settle.reset()
                 continue
             if not self.appear(STAR_TAB_ON):
@@ -470,3 +486,136 @@ class GrowGear(GrowSoul):
             # The cost is the StarCost line above, the tab shows no 尤尼 to count the difference
             self.spending.add(f'星赐 one-key character row {row}', 0, 0, {})
         return confirmed
+
+    def handle_star_rank_up(self, uni_reserve, expected=0):
+        """
+        The confirm of 临阶, 临阶预览: the stats of the next rank and the 尤尼 it costs.
+
+        Args:
+            uni_reserve (int): 尤尼 kept
+            expected (int): 尤尼 the rank read before costs by the game data, 0 for not known. Another cost means the
+                rank was misread, and with it the boss material the page does not name
+
+        Returns:
+            int | None: 尤尼 it costs once confirmed, None if the dialog is not there (or not read twice the same yet),
+                0 when cancelled: the 尤尼 would go below the reserve, or not the cost expected
+        """
+        if not self.appear(STAR_RANK_UP_CHECK):
+            self.star_confirm_read = None
+            return None
+        image = self.device.image
+        read = OCR_RANK_UP_COST.ocr_single_line(image), OCR_RANK_UP_OWNED.ocr_single_line(image)
+        if read != self.star_confirm_read or not all(read):
+            self.star_confirm_read = read
+            return None
+        cost, owned = read
+        logger.attr('StarRankUpCost', f'{cost} 尤尼, owned {owned}')
+        if expected and cost != expected:
+            if self.appear_then_click(STAR_RANK_UP_CANCEL, interval=3):
+                logger.warning(f'临阶 costs {cost} 尤尼 on the page, {expected} at the rank read, cancel')
+                return 0
+            return None
+        if owned - cost < uni_reserve:
+            if self.appear_then_click(STAR_RANK_UP_CANCEL, interval=3):
+                logger.info(f'尤尼 {owned} - {cost} below the reserve {uni_reserve}, cancel')
+                self.grow_short.add('uni')
+                return 0
+            return None
+        if self.appear_then_click(STAR_RANK_UP_CONFIRM, interval=3):
+            return cost
+        return None
+
+    def star_rank_up(self, row, uni_reserve, expected=0):
+        """
+        临阶 to the next rank. The button takes the place of 一键赐予 once the five runes of the rank are given and the
+        level of the character allows the next one; before that level there is 前往升级.
+
+        Args:
+            row (int): Roster row of the character
+            uni_reserve (int): 尤尼 kept
+            expected (int): See handle_star_rank_up()
+
+        Returns:
+            bool: If the 临阶度 rose
+
+        Pages:
+            in: page_character, tab 星赐
+            out: page_character, tab 星赐
+        """
+        if not self.appear(STAR_RANK_UP):
+            return False
+        cost = 0
+        risen = False
+        settle = Timer(3, count=6).start()
+        # 临阶预览 gone after the press
+        refused = Timer(8, count=10)
+        for _ in self.loop(timeout=40):
+            if refused.started() and self.appear(STAR_RANK_UP_CHECK) and refused.reached():
+                logger.warning(f'临阶 of character {row} was not accepted, leave 临阶预览')
+                self.star_rank_up_close()
+                return False
+            paid = self.handle_star_rank_up(uni_reserve, expected)
+            if paid is not None:
+                if not paid:
+                    self.star_rank_up_close()
+                    return False
+                cost = paid
+                if not refused.started():
+                    refused.start()
+                settle.reset()
+                continue
+            if self.appear(STAR_RANK_UP_CHECK):
+                settle.reset()
+                continue
+            if cost and self.appear(STAR_RESULT):
+                risen = True
+            if self.handle_star_result():
+                settle.reset()
+                continue
+            if not self.appear(STAR_TAB_ON):
+                settle.reset()
+                continue
+            if not cost and self.appear_then_click(STAR_RANK_UP, interval=5):
+                settle.reset()
+                continue
+            if settle.reached():
+                break
+        if risen:
+            logger.info(f'Character {row} rose a 临阶度')
+            self.spending.add(f'临阶 character row {row}', 0, 1, {}, cost)
+        return risen
+
+    def star_rank_up_close(self):
+        """
+        Pages:
+            in: 临阶预览
+            out: page_character, tab 星赐
+        """
+        for _ in self.loop(timeout=10):
+            if self.appear(STAR_TAB_ON):
+                break
+            if self.appear_then_click(STAR_RANK_UP_CANCEL, interval=2):
+                continue
+
+    def star_reward_claim(self):
+        """
+        临阶度提升奖励: while the chest next to 属性加成 is lit, a tap on it claims what the ranks reached give.
+
+        Pages:
+            in: page_character, tab 星赐
+            out: page_character, tab 星赐
+        """
+        settle = Timer(1.5, count=3).start()
+        for _ in self.loop(timeout=20):
+            if self.handle_reward():
+                settle.reset()
+                continue
+            if self.appear_then_click(STAR_REWARD_READY, interval=3):
+                logger.info('Claim 临阶度提升奖励')
+                settle.reset()
+                continue
+            if not self.appear(STAR_TAB_ON):
+                settle.reset()
+                continue
+            if settle.reached():
+                break
