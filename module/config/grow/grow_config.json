@@ -37,6 +37,14 @@
         "dt": "checkbox",
         "value": false
       },
+      "GearEquip": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "GearEquip",
+        "dt": "select",
+        "value": "empty",
+        "option": ["empty", "one_key", "keep"]
+      },
       "TeamSoul": {
         "task": "Grow",
         "group": "Grow",
@@ -86,6 +94,15 @@
         "value": 100000,
         "ge": 0,
         "le": 99999999
+      },
+      "DungeonInterval": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "DungeonInterval",
+        "dt": "input-int",
+        "value": 3,
+        "ge": 0,
+        "le": 24
       }
     },
     "Scheduler": {

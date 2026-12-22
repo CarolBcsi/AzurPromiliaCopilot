@@ -2,6 +2,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MAIN_CHAT, MAIN_GOTO_MENU, MENU_BACK, MENU_CLOSE
+from assets.grow.soul.asset import SOUL_CLOSE, SOUL_TITLE
 from assets.home.sale.asset import SALE_REPORT_CLOSE
 from assets.home.scene.asset import DORM_CHECK
 from assets.map.control.asset import MOUNT_ROULETTE_CHECK
@@ -236,46 +237,6 @@ class UI(PopupHandler):
     def ui_goto_main(self):
         return self.ui_ensure(destination=page_main)
 
-    def ui_click(self, click_button, check_button, appear_button=None, additional=None,
-                 retry_wait=4, skip_first_screenshot=True):
-        """
-        Click `click_button` until `check_button` appears
-
-        Args:
-            click_button (Asset):
-            check_button (Asset | callable | list[Asset]):
-            appear_button (Asset | callable | list[Asset]): Click only when it appears, default to click_button
-            additional (callable): Extra handler called on every screenshot, returns True if it did something
-            retry_wait (int, float):
-            skip_first_screenshot (bool):
-        """
-        if appear_button is None:
-            appear_button = click_button
-        logger.info(f'UI click: {appear_button} -> {check_button}')
-
-        def process_appear(button):
-            if callable(button) and not hasattr(button, 'name'):
-                return button()
-            if isinstance(button, (list, tuple)):
-                return any(self.appear(b) for b in button)
-            return self.appear(button)
-
-        click_timer = Timer(retry_wait, count=int(retry_wait // 0.5))
-        for _ in self.loop(skip_first=skip_first_screenshot):
-            # End
-            if process_appear(check_button):
-                break
-
-            # Click
-            if click_timer.reached():
-                if process_appear(appear_button):
-                    self.device.click(click_button)
-                    click_timer.reset()
-                    continue
-            if additional is not None:
-                if additional():
-                    continue
-
     def ui_ensure_index(self, index, letter, next_button, prev_button, skip_first_screenshot=False, fast=True,
                         interval=(0.2, 0.3)):
         """
@@ -441,6 +402,16 @@ class UI(PopupHandler):
             return True
         return False
 
+    def handle_soul_capped(self):
+        """
+        Level-up page of a 灵子 at its cap, "星识等级需达到60级" in place of the materials page_soul is known by. Its
+        title icon is on 角色 too and its X on 奇波图鉴, only here both (12-22 07:01: stuck until a restart)
+
+        Returns:
+            bool: If clicked
+        """
+        return self.appear(SOUL_TITLE) and self.appear_then_click(SOUL_CLOSE, interval=2)
+
     def ui_additional(self):
         """
         Handle the popups that may show up on any page.
@@ -473,6 +444,8 @@ class UI(PopupHandler):
         if self.handle_world_revive():
             return True
         if self.handle_kibo_exchange():
+            return True
+        if self.handle_soul_capped():
             return True
         if self.handle_mount_snack_overlay():
             return True

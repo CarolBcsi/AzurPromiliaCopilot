@@ -34,6 +34,7 @@ from assets.explore.asset import (
     MG_SUBMAP_RESTART,
 )
 from module.base.button import ClickButton
+from module.base.frames import debug_frames, save_frame
 from module.base.lang import game_lang
 from module.base.words import has_word, is_row, variants
 from module.ocr.ocr import Ocr
@@ -634,22 +635,16 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 break
 
     def _mg_diag(self, spec: MinigameSpec, tag: str) -> None:
-        """Keep the current frame of a failed challenge under the private captures (never committed)."""
+        """
+        Keep the frame of a failed challenge for the developer, log/minigames/<time>_T<type>_pl<id>_<tag>.png, UID
+        masked. Only with APC_DEBUG_FRAMES=1 in the environment, see module/base/frames.py.
+        """
+        if not debug_frames():
+            return
         img = getattr(getattr(self, 'device', None), 'image', None)
         if img is None or not isinstance(getattr(img, 'ndim', None), int):
             return
-        try:
-            from datetime import datetime
-            from pathlib import Path
-
-            from alasio.base.image.imfile import image_save
-
-            folder = Path('/root/apc-captures/mg_fail') / datetime.now().strftime('%Y%m%d')
-            folder.mkdir(parents=True, exist_ok=True)
-            path = folder / f'T{spec.type:02d}_pl{spec.id}_{tag}_{datetime.now():%H%M%S}.png'
-            image_save(str(path), img)
-        except Exception as e:
-            logger.warning(f'WorldMinigames: diag capture failed: {e}')
+        save_frame(img, 'minigames', f'T{spec.type:02d}_pl{spec.id}_{tag}', keep=1000)
 
     def _mg_is_challenge_hud(self) -> bool:
         """True when top-left active challenge HUD (`MG_EXIT` / `MG_CHALLENGE_CHECK`) replaces `MAIN_GOTO_MENU`."""

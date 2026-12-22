@@ -135,6 +135,7 @@ class HomeHatch(a.GroupBase):
 
 class HomeLabour(a.GroupBase):
     Enable: bool = True
+    Balance: bool = False
     Swap: bool = False
     Equipped: str = ''
     UpgradeDay: str = ''

@@ -1,4 +1,5 @@
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.combat.prepare.asset import DIFFICULTY_LOCK
@@ -25,6 +26,7 @@ from tasks.dungeon.double_drop import (
 )
 from tasks.dungeon.keywords import DailyDungeon, MainQuestStage
 from tasks.dungeon.main_quest import MainQuest
+from tasks.grow.feed import grow_wanted, stage_drops
 from tasks.planner.dungeon import DungeonPlanner
 from tasks.weekly.keywords import WeeklyBoss
 
@@ -78,6 +80,15 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
     dungeon_double_drop_groups = ()
     dungeon_double_drop_cap = DEFAULT_DOUBLE_DROP_DAILY_CAP
     dungeon_double_drop_used = 0
+    # False once a run gave what the data does not list (a main quest stage)
+    dungeon_drops_known = True
+
+    @cached_property
+    def dungeon_drops(self):
+        """
+        set[str]: What the claims of this task gave that Grow spends, kinds of tasks/grow/feed.py KINDS
+        """
+        return set()
 
     def dungeon_chest_multiplier(self):
         """
@@ -218,8 +229,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
             tuple[DifficultyBar, int]: The difficulty bar, and the slot of the configured difficulty on it,
                 0 is the first slot, capped to the unlocked ones
         """
-        bar = self.dungeon_difficulty_bar(dungeon)
-        unlocked = self.difficulty_unlocked(bar)
+        bar, unlocked = self.difficulty_wait(lambda: self.dungeon_difficulty_bar(dungeon))
         if difficulty == 'highest':
             index = unlocked - 1
         else:
@@ -473,6 +483,8 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         finally:
             self.main_quest_running = False
         if self.combat_claimed:
+            # what a main quest stage gives again is not in the data: Grow is not ruled out for it
+            self.dungeon_drops_known = False
             self.config.DungeonRunsToday.add(self.combat_claimed)
             self.config.MainQuestWeek.update()
             self.config.MainQuestWeek.add(self.combat_claimed)
@@ -631,6 +643,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         """
         if not self.combat_claimed:
             return
+        self.dungeon_drops |= stage_drops(stage.stage(difficulty))
         self.dungeon_auto_claimed(stage, difficulty, self.combat_claimed)
         self.config.DungeonRunsToday.add(self.combat_claimed)
         counter = self.dungeon_week_counter(stage)
@@ -733,7 +746,9 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
                 result = self.dungeon_run(dungeon, reserve)
         if self.config.DungeonRunsToday.Value > runs:
             self.combat_call_quests()
-            self.config.task_call('Grow', force_call=False)
+            # Grow only for what it ran short of, not after every run (12-22: four 6-min runs in two hours)
+            if grow_wanted(self.config, self.dungeon_drops if self.dungeon_drops_known else None):
+                self.config.task_call('Grow', force_call=False)
         left = self.dungeon_runs_left()
         if result == 'lost' or left is not None and left <= 0:
             self.config.task_delay(server_update=True)

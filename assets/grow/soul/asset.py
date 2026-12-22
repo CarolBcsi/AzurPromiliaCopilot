@@ -120,3 +120,14 @@ SOUL_REPLACE_CHECK = Asset(
         ),
     )
 )
+# Title icon of the level-up page of a 灵子, there at its cap too
+SOUL_TITLE = Asset(
+    path=_path_, name='SOUL_TITLE',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(40, 26, 71, 52), color=(137, 147, 152)
+            # source='~soul_capped.webp'
+        ),
+    )
+)

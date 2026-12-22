@@ -934,6 +934,16 @@
       "zh-CN": {"name": "启用", "help": ""},
       "en-US": {"name": "Enable", "help": ""}
     },
+    "Balance": {
+      "zh-CN": {
+        "name": "平衡各工种",
+        "help": "劳作位已满、但有工种的奇波少于岗位（例如空铁矿场没有奇波）时，把富余工种里排在最后的奇波换成缺少工种的空闲奇波。被换下的奇波若为其他工种所需则保留，骑乘小队、战斗小队和放牧中的奇波不会被选。"
+      },
+      "en-US": {
+        "name": "Balance the work types",
+        "help": "With the pool full while a work type has fewer kibo than places (空铁矿场 without a worker), the last kibo of a type with more than its places makes way for a free one of the type that is short. A kibo needed for another of its types stays; riding and battle squads and the ranch are never touched."
+      }
+    },
     "Swap": {
       "zh-CN": {
         "name": "替换更好的奇波（试验）",

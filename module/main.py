@@ -79,6 +79,12 @@ class Scheduler(TaskEntryGenerated):
         device = None if action == 'reset_offline' else self.device
         ExploreReset(config=self.config, device=device).run()
 
+    def run(self):
+        """The loop of the scheduler, the log folder is tidied up before it"""
+        from module.base.frames import tidy
+        tidy()
+        super().run()
+
     def _is_no_device_run(self, task=None):
         target = task if task is not None else (self.config.task if getattr(self.config, 'single_task', False) else '')
         if target in self.NO_DEVICE_TASKS:

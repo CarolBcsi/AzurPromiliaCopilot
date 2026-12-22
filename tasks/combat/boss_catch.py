@@ -24,6 +24,7 @@ from alasio.logger import logger
 from assets.kibo.catch.asset import STARLINK_SUCCESS
 from module.ocr.ocr import Ocr
 from tasks.kibo.card import CARDS, FAMILIES
+from tasks.kibo.shiny import is_shiny_name
 from tasks.kibo.stock import CardStockRecord
 
 # Top boss / elite HP bar (`cellBattleBossHp`), 412 px wide by 8 px tall
@@ -46,7 +47,8 @@ BOSS_CARDS = tuple(
     card for card in CARDS
     if card.boss_start_num and min(card.boss_start_num) == 1
 )
-_CJK_RE = re.compile(r'[^\u4e00-\u9fff]')
+# Letters of a name: kanji / hanzi and kana (without the middle dot), 々 and the long vowel mark
+_CJK_RE = re.compile(r'[^\u4e00-\u9fff\u3041-\u3096\u30a1-\u30fa\u30fc\u3005]')
 
 
 def boss_hp_ratio(image):
@@ -192,15 +194,27 @@ def _cjk_only(text):
     return _CJK_RE.sub('', text or '')
 
 
+def boss_name_says_special(text):
+    """
+    Args:
+        text (str): Name of a boss read off the screen
+
+    Returns:
+        bool: If it holds a word of the special variants, CN or JP (異彩の.. / 星彩の..)
+    """
+    text = text or ''
+    return any(token in text for token in SPECIAL_BOSS_KEYWORDS) or is_shiny_name(text)
+
+
 def boss_name_is_special(text, boss=None):
     """
     Check whether a boss/elite OCR name indicates a special / shiny variant (`异色`, `星彩`, `珍迹`, `闪光`).
 
     Checks:
-    1. Any special/shiny keyword token (`异色`, `星彩`, `珍迹`, `闪光`, `特殊`) anywhere in `text`.
+    1. Any special/shiny word of either client (`异色` / `異彩`, `星彩`, `珍迹`, `闪光`, `特殊`) anywhere in `text`.
     2. `KiboSpecial` / `KiboSpecies` names combined with special prefixes/suffixes.
-    3. When `boss` (`WorldBoss`) is given, detects a >=2-CJK-char prefix/suffix attached to `boss.cn` or
-       `boss.pet_keyword.cn` (handles minor OCR misreads of the `异色`/`星彩` prefix like `异也森彩灵蝶`).
+    3. When `boss` (`WorldBoss`) is given, detects a >=2-CJK-char prefix/suffix attached to the CN or JP
+       name of `boss` or its pet (handles minor OCR misreads of the `异色`/`星彩` prefix like `异也森彩灵蝶`).
 
     Args:
         text (str): OCR string read from `OCR_BOSS_NAME`
@@ -212,7 +226,7 @@ def boss_name_is_special(text, boss=None):
     text = (text or '').strip()
     if not text:
         return False
-    if any(token in text for token in SPECIAL_BOSS_KEYWORDS):
+    if boss_name_says_special(text):
         return True
 
     clean_text = _cjk_only(text)
@@ -221,11 +235,9 @@ def boss_name_is_special(text, boss=None):
 
     if boss is not None:
         normal_names = set()
-        if getattr(boss, 'cn', ''):
-            normal_names.add(_cjk_only(boss.cn))
-        pet_kw = getattr(boss, 'pet_keyword', None)
-        if pet_kw is not None and getattr(pet_kw, 'cn', ''):
-            normal_names.add(_cjk_only(pet_kw.cn))
+        for keyword in (boss, getattr(boss, 'pet_keyword', None)):
+            for lang in ('cn', 'jp'):
+                normal_names.add(_cjk_only(getattr(keyword, lang, '')))
         normal_names.discard('')
         if clean_text in normal_names:
             return False

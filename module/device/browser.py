@@ -13,31 +13,21 @@ import shutil
 import signal
 import socket
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
 
+import psutil
 from alasio.ext import env
 from alasio.logger import logger
 
-from module.exception import RequestHumanTakeover
+from module.exception import BrowserInUseError, RequestHumanTakeover
 
 SESSION_META_FILE = 'session_meta.json'
 BROWSER_PID_FILE = 'apc_browser.pid'
+BROWSER_OWNER_FILE = 'apc_browser_owner.json'
 BROWSER_STDERR_FILE = 'chromium_stderr.log'
-
-_KNOWN_BROWSER_IMAGES = frozenset({
-    'chrome.exe',
-    'msedge.exe',
-    'chromium.exe',
-    'brave.exe',
-    'chrome',
-    'chromium',
-    'chromium-browser',
-    'google-chrome',
-    'microsoft-edge',
-    'brave-browser',
-})
 
 # Chromium / Electron env vars inherited from the Electron shell that can interfere with a child browser
 _STRIP_CHILD_ENV_EXACT = frozenset({
@@ -360,35 +350,13 @@ def _is_pid_alive(pid: int) -> bool:
         except Exception:
             return False
     try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
+        # A zombie holds nothing any more, but answers to signal 0: in a container without an init process nobody
+        # reaps the browser of a worker that died
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
         return False
-    except PermissionError:
+    except psutil.Error:
         return True
-
-
-def _pid_is_browser_windows(pid: int) -> bool:
-    """Verify `pid` is actually a Chromium browser executable before force-terminating it."""
-    if os.name != 'nt' or pid <= 0:
-        return False
-    try:
-        kernel32 = ctypes.windll.kernel32
-        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
-        if not handle:
-            return False
-        try:
-            buf = ctypes.create_unicode_buffer(1024)
-            size = ctypes.c_ulong(len(buf))
-            if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
-                image = os.path.basename(buf.value).lower()
-                return image in _KNOWN_BROWSER_IMAGES
-        finally:
-            kernel32.CloseHandle(handle)
-    except Exception:
-        pass
-    return False
 
 
 def _kill_pid_tree(pid: int) -> None:
@@ -417,9 +385,16 @@ def _kill_pid_tree(pid: int) -> None:
         time.sleep(0.1)
     if _is_pid_alive(pid):
         try:
-            os.kill(pid, signal.SIGKILL)
+            # Browsers of APC lead their own process group, see ChromiumProcess.start()
+            if os.getpgid(pid) == pid:
+                os.killpg(pid, signal.SIGKILL)
+            else:
+                os.kill(pid, signal.SIGKILL)
         except OSError:
             pass
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and _is_pid_alive(pid):
+            time.sleep(0.05)
 
 
 def _find_profile_pids_by_cmdline_windows(profile_dir: str) -> list[int]:
@@ -544,47 +519,177 @@ def _is_lockfile_held_windows(profile_dir: str) -> bool:
         return False
 
 
+def _is_browser_of_profile(pid: int, profile_dir: str) -> bool:
+    """
+    Whether `pid` is a running Chromium main process with exactly this `--user-data-dir`. Pids are reused: the pid in a
+    stale lock can belong to anything, the user's own browser included.
+    """
+    if not pid or not _is_pid_alive(pid):
+        return False
+    try:
+        cmdline = psutil.Process(pid).cmdline()
+    except psutil.Error:
+        # Windows hides the command line of elevated processes; its message window still names the profile
+        return _find_profile_owner_pid_windows(profile_dir) == pid
+    if any(arg.startswith('--type=') for arg in cmdline):
+        return False
+    prefix = '--user-data-dir='
+    return any(
+        _same_path(arg[len(prefix):].strip('"'), profile_dir) for arg in cmdline if arg.startswith(prefix)
+    )
+
+
+def _same_path(a: str, b: str) -> bool:
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
+def _read_singleton_lock_pid(profile_dir: str) -> int | None:
+    """The pid in Chromium's own lock on POSIX, a symlink to `<hostname>-<pid>`"""
+    try:
+        pid = os.readlink(os.path.join(profile_dir, 'SingletonLock')).rsplit('-', 1)[-1]
+    except (OSError, AttributeError):
+        return None
+    return int(pid) if pid.isdigit() else None
+
+
+def _find_profile_browsers(profile_dir: str) -> list[int]:
+    """Pids of the running Chromium main processes on this profile, whoever started them."""
+    pids = {_read_tracked_pid(profile_dir), _read_owner_record(profile_dir).get('browser')}
+    if os.name == 'nt':
+        pids.add(_find_profile_owner_pid_windows(profile_dir))
+    else:
+        pids.add(_read_singleton_lock_pid(profile_dir))
+    return sorted(pid for pid in pids if isinstance(pid, int) and _is_browser_of_profile(pid, profile_dir))
+
+
+def _process_start(pid: int) -> float | None:
+    try:
+        return psutil.Process(pid).create_time()
+    except psutil.Error:
+        return None
+
+
+def _is_same_process(pid, start) -> bool:
+    """Whether `pid` is still the process that started at `start`, and no later one with the same number."""
+    if not isinstance(pid, int) or not isinstance(start, (int, float)) or not _is_pid_alive(pid):
+        return False
+    now = _process_start(pid)
+    return now is not None and abs(now - start) < 5
+
+
+def _read_owner_record(profile_dir: str) -> dict:
+    try:
+        with open(os.path.join(profile_dir, BROWSER_OWNER_FILE), encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_owner_record(profile_dir: str, pid: int, role: str) -> None:
+    """Remember which APC process runs the browser `pid`, for the next one that wants the profile."""
+    data = {
+        'browser': pid,
+        'browser_start': _process_start(pid),
+        'owner': os.getpid(),
+        'owner_start': _process_start(os.getpid()),
+        'role': role,
+    }
+    try:
+        with open(os.path.join(profile_dir, BROWSER_OWNER_FILE), 'w', encoding='utf-8') as f:
+            json.dump(data, f)
+    except OSError:
+        pass
+
+
+def _forget_browser(profile_dir: str, pids) -> None:
+    """Remove the notes about a browser that ended, unless another process has written its own meanwhile."""
+    if _read_tracked_pid(profile_dir) in pids:
+        _write_tracked_pid(profile_dir, None)
+    if _read_owner_record(profile_dir).get('browser') in pids:
+        try:
+            os.remove(os.path.join(profile_dir, BROWSER_OWNER_FILE))
+        except OSError:
+            pass
+
+
+def _browser_owner(profile_dir: str, pid: int) -> tuple[int, str] | None:
+    """
+    Returns:
+        The living APC process that uses the browser `pid` and its role ('game' or 'login'), None if the browser was
+        left behind.
+    """
+    record = _read_owner_record(profile_dir)
+    if record.get('browser') == pid and _is_same_process(pid, record.get('browser_start')):
+        if _is_same_process(record.get('owner'), record.get('owner_start')):
+            return record['owner'], str(record.get('role') or 'game')
+    # Started by a version without the record, or the clock was set meanwhile
+    try:
+        parent = psutil.Process(pid).parent()
+        if parent is not None and parent.pid > 1 and 'python' in parent.name().lower():
+            return parent.pid, str(record.get('role') or 'game') if record.get('browser') == pid else 'game'
+    except psutil.Error:
+        pass
+    return None
+
+
+def _assert_profile_free(profile_dir: str, pids) -> None:
+    """
+    Raises:
+        BrowserInUseError: If another living APC process plays in one of the browsers. A login window may be taken
+            over: the player started the scheduler with it still open.
+    """
+    for pid in pids:
+        owner = _browser_owner(profile_dir, pid)
+        if owner is None:
+            continue
+        owner_pid, role = owner
+        if owner_pid != os.getpid() and role != 'login':
+            raise BrowserInUseError(
+                f'The cloud game browser of this config (process {pid}) is in use by another running APC '
+                f'(process {owner_pid}), stop that one first. Profile: {profile_dir}'
+            )
+
+
 def cleanup_profile_processes(profile_dir: str) -> None:
     """
     Ensure no lingering APC-owned Chromium process holds `profile_dir` before launching a new one.
 
-    Why this is essential on Windows:
-    - Edge & Chrome both enforce ProcessSingleton via `Chrome_MessageWindow` titled with
-      `--user-data-dir` + `<profile_dir>/Lockfile`.
-    - If a previous GUI login browser, crashed worker, or Edge Startup Boost background child
-      still owns `profile_dir`, any new `msedge.exe` or `chrome.exe` launch delegates `about:blank`
-      to that stale instance and exits immediately with `code=0` without opening the new CDP port.
-    - This function ONLY targets processes bound to THIS exact APC `profile_dir`, never touching
-      the user's personal Chrome / Edge windows.
+    - Chromium allows one process per `--user-data-dir`: `SingletonLock` on POSIX (the second one exits with code 21),
+      `Chrome_MessageWindow` + `Lockfile` on Windows (the second one hands over to the first and exits with code 0
+      without opening the new CDP port).
+    - The holder can be a GUI login browser, the browser of a worker that was killed, or an Edge Startup Boost
+      background child: it is closed. It can also belong to another APC that is running: that one is left alone.
+    - ONLY processes bound to THIS exact APC `profile_dir` are touched, never the user's personal Chrome / Edge windows.
+
+    Raises:
+        BrowserInUseError: If another living APC process plays in the browser of this profile
     """
     if not os.path.isdir(profile_dir):
         return
+    pids = _find_profile_browsers(profile_dir)
+    _assert_profile_free(profile_dir, pids)
 
-    # 1. If a previous APC browser left an active DevTools port on this profile, close it gracefully first
-    #    so cookies & Local Storage flush cleanly to disk.
+    # 1. Close it over its DevTools port first, so cookies & Local Storage flush cleanly to disk.
     active = _read_devtools_active_port(profile_dir)
-    if active is not None:
+    if active is not None and (pids or os.name == 'nt'):
         old_port, old_ws_path = active
         if _tcp_port_open(old_port, timeout=0.25):
             logger.info(f'Closing previous APC Chromium holding profile on port {old_port}')
             _try_cdp_browser_close(old_port, old_ws_path)
             deadline = time.monotonic() + 2.5
-            while time.monotonic() < deadline and _tcp_port_open(old_port, timeout=0.15):
+            while time.monotonic() < deadline and (
+                    _tcp_port_open(old_port, timeout=0.15) or any(_is_pid_alive(pid) for pid in pids)):
                 time.sleep(0.1)
 
-    # 2. On Windows, check Chromium's exact ProcessSingleton owner (`Chrome_MessageWindow`) and tracked PID
-    if os.name == 'nt':
-        pids_to_kill: set[int] = set()
-        owner_pid = _find_profile_owner_pid_windows(profile_dir)
-        if owner_pid:
-            pids_to_kill.add(owner_pid)
-        tracked_pid = _read_tracked_pid(profile_dir)
-        if tracked_pid and _is_pid_alive(tracked_pid) and _pid_is_browser_windows(tracked_pid):
-            pids_to_kill.add(tracked_pid)
-        for pid in sorted(pids_to_kill):
+    # 2. Terminate what is still there
+    for pid in pids:
+        if _is_pid_alive(pid):
             logger.info(f'Terminating stale APC Chromium tree (PID {pid}) holding {profile_dir}')
             _kill_pid_tree(pid)
-        if pids_to_kill:
+
+    if os.name == 'nt':
+        if pids:
             deadline = time.monotonic() + 2.5
             while time.monotonic() < deadline:
                 if _find_profile_owner_pid_windows(profile_dir) is None and not _is_lockfile_held_windows(profile_dir):
@@ -600,28 +705,7 @@ def cleanup_profile_processes(profile_dir: str) -> None:
             if extra_pids:
                 time.sleep(0.5)
 
-        for name in ('Lockfile', 'DevToolsActivePort', BROWSER_PID_FILE):
-            p = os.path.join(profile_dir, name)
-            try:
-                if os.path.exists(p):
-                    os.remove(p)
-            except OSError:
-                pass
-        return
-
-    # POSIX: stop tracked APC browser PID if still alive, then clean stale singleton symlinks
-    tracked_pid = _read_tracked_pid(profile_dir)
-    if tracked_pid and _is_pid_alive(tracked_pid):
-        try:
-            with open(f'/proc/{tracked_pid}/cmdline', 'rb') as f:
-                cmd = f.read().decode('utf-8', errors='replace')
-        except OSError:
-            cmd = ''
-        if not cmd or profile_dir in cmd:
-            logger.info(f'Terminating stale APC Chromium (PID {tracked_pid}) holding {profile_dir}')
-            _kill_pid_tree(tracked_pid)
-    _write_tracked_pid(profile_dir, None)
-    for name in ('DevToolsActivePort',):
+    for name in ('Lockfile', 'DevToolsActivePort', BROWSER_PID_FILE, BROWSER_OWNER_FILE):
         p = os.path.join(profile_dir, name)
         try:
             if os.path.exists(p):
@@ -633,30 +717,15 @@ def cleanup_profile_processes(profile_dir: str) -> None:
 
 def _cleanup_stale_singleton_locks(profile_dir: str) -> None:
     """
-    Clean stale Chromium SingletonLock/Socket symlinks if no process owns the profile dir.
-    Only removes dangling lock files on POSIX when no live Chrome PID uses this profile.
+    Remove Chromium's SingletonLock/Socket/Cookie symlinks on POSIX if no running browser of this profile holds them.
+    A lock whose pid went to another program meanwhile, or that was written in another container, is stale too.
     """
-    if os.name == 'nt':
+    if os.name == 'nt' or not os.path.lexists(os.path.join(profile_dir, 'SingletonLock')):
         return
-    lock_file = os.path.join(profile_dir, 'SingletonLock')
-    if not os.path.lexists(lock_file):
+    pid = _read_singleton_lock_pid(profile_dir)
+    if pid and _is_browser_of_profile(pid, profile_dir):
         return
-    try:
-        target = os.readlink(lock_file)
-        # Chromium writes "<hostname>-<pid>"
-        pid_str = target.rsplit('-', 1)[-1]
-        if pid_str.isdigit():
-            pid = int(pid_str)
-            try:
-                os.kill(pid, 0)
-                # Process is alive; do not touch its locks
-                return
-            except ProcessLookupError:
-                pass
-            except PermissionError:
-                return
-    except OSError:
-        return
+    logger.info(f'Remove the stale browser lock of process {pid} in {profile_dir}')
     for name in ('SingletonLock', 'SingletonSocket', 'SingletonCookie'):
         p = os.path.join(profile_dir, name)
         try:
@@ -720,6 +789,50 @@ def _read_stderr_tail(stderr_path: str, max_chars: int = 600) -> str:
         return ''
 
 
+# Browsers started by this process and not stopped yet
+_RUNNING_BROWSERS: list['ChromiumProcess'] = []
+_EXIT_HOOKS = {'pid': 0}
+
+
+def _install_exit_hooks() -> None:
+    """
+    No browser outlives the process that started it. atexit covers a normal end, an exception and Ctrl+C; a process
+    ended by a signal (`kill`, `timeout`, a closed terminal, the GUI force-stopping a worker) skips atexit.
+    Handlers set by others are left alone.
+    """
+    if _EXIT_HOOKS['pid'] != os.getpid():
+        _EXIT_HOOKS['pid'] = os.getpid()
+        atexit.register(_stop_browsers_at_exit)
+    if threading.current_thread() is not threading.main_thread():
+        return
+    for name in ('SIGTERM', 'SIGHUP', 'SIGBREAK'):
+        signum = getattr(signal, name, None)
+        if signum is not None and signal.getsignal(signum) == signal.SIG_DFL:
+            signal.signal(signum, _stop_browsers_on_signal)
+
+
+def _stop_browsers_at_exit() -> None:
+    if _EXIT_HOOKS['pid'] != os.getpid():
+        return
+    for browser in list(_RUNNING_BROWSERS):
+        browser.stop()
+
+
+def _stop_browsers_on_signal(signum, frame) -> None:
+    """
+    Runs between two instructions of the main thread, whatever locks it holds: no logging, no CDP. Chromium ends at once
+    then, what it had not written to the profile in the last seconds is lost; stop() is the clean way.
+    """
+    if _EXIT_HOOKS['pid'] == os.getpid():
+        for browser in list(_RUNNING_BROWSERS):
+            browser.terminate()
+    if os.name == 'nt':
+        os._exit(128 + signum)
+    # End the way it would have without this handler
+    signal.signal(signum, signal.SIG_DFL)
+    os.kill(os.getpid(), signum)
+
+
 class ChromiumProcess:
     """
     Lifecycle manager for a dedicated Chromium instance with persistent profile and local CDP port.
@@ -733,7 +846,10 @@ class ChromiumProcess:
         width: int = 1280,
         height: int = 720,
         app_url: str = 'about:blank',
+        role: str = 'game',
     ):
+        # 'game', or 'login' for a login window, which a starting game may take over
+        self.role = role
         self.browser_path = os.path.normpath(browser_path)
         self.profile_dir = os.path.normpath(os.path.abspath(profile_dir))
         self.headless = headless
@@ -746,7 +862,6 @@ class ChromiumProcess:
         self._detached_handoff = False
         self._stderr_path = os.path.join(self.profile_dir, BROWSER_STDERR_FILE)
         self._stderr_file = None
-        self._registered_atexit = False
 
     def is_alive(self) -> bool:
         if self.proc is not None and self.proc.poll() is None:
@@ -828,6 +943,25 @@ class ChromiumProcess:
 
         os.makedirs(self.profile_dir, exist_ok=True)
         cleanup_profile_processes(self.profile_dir)
+        try:
+            return self._launch(timeout)
+        except RuntimeError as e:
+            if not self._is_profile_lock_error(e):
+                raise
+            # Another browser got hold of the profile since the cleanup, or was still about to end
+            logger.warning('The browser profile is locked, clean up and launch again')
+            cleanup_profile_processes(self.profile_dir)
+            return self._launch(timeout)
+
+    @staticmethod
+    def _is_profile_lock_error(error: Exception) -> bool:
+        text = str(error)
+        if os.name == 'nt' and '(code=0)' in text:
+            # Handed over to the browser that holds the profile
+            return True
+        return any(word in text for word in ('(code=21)', 'process_singleton', 'ProcessSingleton', 'SingletonLock'))
+
+    def _launch(self, timeout: float) -> str:
         self.port = pick_free_port()
         self._owner_pid = None
         self._detached_handoff = False
@@ -864,10 +998,11 @@ class ChromiumProcess:
                 os.setpriority(os.PRIO_PROCESS, self.proc.pid, 5)
             except OSError:
                 pass
+        if self not in _RUNNING_BROWSERS:
+            _RUNNING_BROWSERS.append(self)
+        _install_exit_hooks()
         _write_tracked_pid(self.profile_dir, self.proc.pid)
-        if not self._registered_atexit:
-            atexit.register(self.stop)
-            self._registered_atexit = True
+        _write_owner_record(self.profile_dir, self.proc.pid, self.role)
 
         try:
             ws_url = self.wait_page_ws_url(timeout=timeout)
@@ -875,6 +1010,7 @@ class ChromiumProcess:
             if owner:
                 self._owner_pid = owner
                 _write_tracked_pid(self.profile_dir, owner)
+                _write_owner_record(self.profile_dir, owner, self.role)
             return ws_url
         except Exception:
             tail = _read_stderr_tail(self._stderr_path)
@@ -974,7 +1110,26 @@ class ChromiumProcess:
             except OSError:
                 pass
 
+    def terminate(self, timeout: float = 3.0) -> None:
+        """End the browser at once, for a process that is being ended itself."""
+        proc = self.proc
+        if proc is None or proc.poll() is not None:
+            return
+        if os.name == 'nt':
+            _kill_pid_tree(self._owner_pid or proc.pid)
+            return
+        proc.terminate()
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                proc.kill()
+
     def stop(self, graceful_cdp: bool = True) -> None:
+        if self in _RUNNING_BROWSERS:
+            _RUNNING_BROWSERS.remove(self)
         proc = self.proc
         port = self.port
         owner_pid = self._owner_pid
@@ -1026,11 +1181,13 @@ class ChromiumProcess:
                     remaining.add(owner_pid)
                 win_owner = _find_profile_owner_pid_windows(self.profile_dir)
                 if win_owner:
-                    remaining.add(win_owner)
+                    holder = _browser_owner(self.profile_dir, win_owner)
+                    if holder is None or holder[0] == os.getpid():
+                        remaining.add(win_owner)
                 for pid in remaining:
                     _kill_pid_tree(pid)
         except Exception as e:
             logger.warning(f'Failed to stop Chromium process: {e}')
         finally:
             self._close_stderr_file()
-            _write_tracked_pid(self.profile_dir, None)
+            _forget_browser(self.profile_dir, {pid for pid in (proc and proc.pid, owner_pid) if pid})

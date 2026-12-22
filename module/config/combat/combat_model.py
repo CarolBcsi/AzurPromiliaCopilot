@@ -162,6 +162,7 @@ class Abyss(a.GroupBase):
     Teams: LITERAL_Abyss_Teams = 'auto'
     Preset: LITERAL_Abyss_Preset = 1
     SecondPreset: LITERAL_Abyss_Preset = 2
+    DailyTries: e.Annotated[int, m.Meta(ge=1, le=10)] = 3
     Misses: str = ''
 
 

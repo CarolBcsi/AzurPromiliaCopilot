@@ -3,6 +3,7 @@ from alasio.logger import logger
 
 from assets.freebies.asset import ACHIEVEMENT_CHECK, ACHIEVEMENT_REWARD_CHECK
 from module.base.button import ClickButton
+from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import page_achievement
 from tasks.base.ui import UI
@@ -15,6 +16,7 @@ OCR_ACHIEVEMENT_POINTS = DigitCounter((264, 652, 384, 680), name='OCR_ACHIEVEMEN
 ACHIEVEMENT_CHEST = ClickButton((286, 602, 338, 650), name='ACHIEVEMENT_CHEST')
 # 成就奖励, the list of the milestones the chest opens: a milestone that can be claimed has 领取
 OCR_ACHIEVEMENT_REWARD = Ocr((340, 140, 960, 600), name='OCR_ACHIEVEMENT_REWARD')
+ACHIEVEMENT_CLAIM_TEXTS = variants('领取')
 # A tap beside the list closes it
 ACHIEVEMENT_REWARD_CLOSE = ClickButton((1060, 600, 1240, 690), name='ACHIEVEMENT_REWARD_CLOSE')
 # Official achievement_award.json milestones are multiples of 100 (100..2200); guard against clipped OCR like 610/70
@@ -74,8 +76,8 @@ class AchievementReward(UI):
             if self.appear(ACHIEVEMENT_REWARD_CHECK):
                 back.clear()
                 listed = True
-                buttons = OCR_ACHIEVEMENT_REWARD.matched_ocr(self.device.image, '领取')
-                buttons = [b for b in buttons if b.ocr_text == '领取']
+                buttons = OCR_ACHIEVEMENT_REWARD.matched_ocr(self.device.image, ACHIEVEMENT_CLAIM_TEXTS)
+                buttons = [b for b in buttons if b.ocr_text in ACHIEVEMENT_CLAIM_TEXTS]
                 if buttons:
                     if self.click_interval(buttons[0].button, interval=3):
                         logger.info('Achievement milestone claim')

@@ -223,3 +223,63 @@ class TestHubJP:
             assert main.get_hub_chips()['workers'] == 13
         finally:
             set_game_lang('cn')
+
+
+class TestChoreWait:
+    def test_short_rows(self):
+        from tasks.home.home import chore_wait
+        # 12-22 04:02: rows of a few seconds made HomeProduce come back in 2 min, 13 runs in 3 h
+        finish = [1565, 60, 60, 21, 41, 60, 8, 60, 99, 60, 60, 60]
+        assert chore_wait(finish, 4) == 2 * 3600
+
+    def test_half_done(self):
+        from tasks.home.home import chore_wait
+        # half of the rows done after 3 h
+        assert chore_wait([600, 3 * 3600, 3 * 3600, 5 * 3600], 4) == 3 * 3600
+
+    def test_long_rows(self):
+        from tasks.home.home import chore_wait
+        # every row longer than the pace: back when the first is done
+        assert chore_wait([6 * 3600, 9 * 3600], 4) == 6 * 3600
+        # past the pace when half of them work longer, at the pace
+        assert chore_wait([3600, 8 * 3600, 9 * 3600], 4) == 4 * 3600
+
+    def test_idle(self):
+        from tasks.home.home import chore_wait
+        assert chore_wait([], 4) == 4 * 3600
+
+
+class TestSatietyRate:
+    def test_rate(self):
+        from datetime import datetime, timedelta
+
+        from tasks.home.base import satiety_rate
+        t = datetime(2026, 12, 22, 0, 40)
+        # 12-22: 605 at 00:40, 495 at 00:48 -> 825/h
+        assert satiety_rate(605, t, 495, t + timedelta(minutes=8), 0) == 0
+        assert round(satiety_rate(605, t, 495, t + timedelta(minutes=12), 0)) == 550
+        # half the new measure, half the old one
+        assert satiety_rate(1000, t, 500, t + timedelta(hours=1), 300) == 400
+        # an empty table: at least that much
+        assert satiety_rate(500, t, 0, t + timedelta(hours=1), 800) == 800
+        assert satiety_rate(900, t, 0, t + timedelta(hours=1), 300) == 900
+        # a feed between, a gap too long or no read before: unchanged
+        assert satiety_rate(500, t, 1800, t + timedelta(hours=1), 300) == 300
+        assert satiety_rate(5000, t, 100, t + timedelta(hours=20), 300) == 300
+        assert satiety_rate(None, None, 100, t, 300) == 300
+
+    def test_feed_target(self):
+        from types import SimpleNamespace
+
+        from tasks.home.home import Home
+        main = Home.__new__(Home)
+        main.config = SimpleNamespace(is_template_config=False, task='Home',
+                                      Home=SimpleNamespace(RunInterval=4, CoinGuide=True),
+                                      HomeFeed=SimpleNamespace(TargetSatiety=1000))
+        main.hub_chips = {'workers': 0}
+        main.home_level = lambda: SimpleNamespace(worker_max=32)
+        main.satiety_rate = lambda: 0.
+        # the model: 32 x 6.25/h x 4 h x 1.5
+        assert main.feed_target() == 1200
+        main.satiety_rate = lambda: 825.
+        assert main.feed_target() == 4950

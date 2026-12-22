@@ -136,9 +136,31 @@ def test_auto_calibrate_runs_once_per_device_fingerprint(monkeypatch, tmp_path):
 
     assert ensure_game_settings_calibrated_once(ui) is True
     assert len(calls) == 1
-    # Second login on the same device takes zero UI calibration calls
+    # Second login on the same device takes zero UI calibration calls. The first one after an update from a version
+    # that did not write the options down stands for the present ones
+    assert ensure_game_settings_calibrated_once(ui) is False
     assert ensure_game_settings_calibrated_once(ui) is False
     assert len(calls) == 1
+
+    # An option changed on the card is applied at the next login, not only by a run of the tool by hand
+    ui.config.GameSettings.HideDamageNumbers = True
+    assert ensure_game_settings_calibrated_once(ui) is True
+    assert len(calls) == 2
+
+
+def test_calibration_writes_down_its_options(monkeypatch, tmp_path):
+    orig_state_file = gs_mod.settings_state_file
+    monkeypatch.setattr(gs_mod, 'settings_state_file', lambda name: orig_state_file(name, folder=str(tmp_path)))
+    gs = object.__new__(GameSettings)
+    gs.config = SimpleNamespace(config_name='apc')
+    gs.device = SimpleNamespace(is_cloud_web=False, serial='s', package='p')
+    gs.ui_ensure = lambda *_a, **_kw: None
+    gs.appear = lambda *_a, **_kw: True
+    gs._calibrate_graphics_tab = lambda **_kw: {'a': True}
+    gs._calibrate_other_tab = lambda **_kw: {'b': True}
+    gs.calibrate_in_game_settings(hide_damage=True, return_to_main=False)
+    done, = gs_mod.settings_state_file('apc').load()['calibrated'].values()
+    assert done['options'] == {'HideDamageNumbers': True, 'DisableBossIntro': True, 'LockMinimapDirection': True}
 
 
 def test_auto_calibrate_gives_up_after_repeated_partial_results(monkeypatch, tmp_path):

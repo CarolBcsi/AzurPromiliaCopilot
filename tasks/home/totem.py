@@ -164,16 +164,6 @@ class TotemRecord:
 
 
 class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
-    def shop_reserve(self):
-        """
-        Returns:
-            int: Coins 闪亮奇珍 keeps for itself: its reserve and what is left of its weekly budget
-        """
-        conf = self.config.cross_get('ShopShiny', 'ShopShiny', 'CoinReserve', default=20000)
-        weekly = self.config.cross_get('ShopShiny', 'ShopShiny', 'WeeklySpend', default=50000)
-        spent = self.config.cross_get('ShopShiny', 'ShopShinySpent', 'Value', default=0) or 0
-        return int(conf) + max(int(weekly) - int(spent), 0)
-
     def totem_buy(self):
         """
         Buy the totems not bought yet at 闪亮奇珍, see the module docstring; they go to the 快捷栏, HomeBuild places

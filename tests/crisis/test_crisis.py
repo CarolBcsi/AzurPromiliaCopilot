@@ -20,3 +20,11 @@ class TestCrisis:
         assert main.crisis_tier_selected() == 'II'
         main.crisis_stage = CrisisStage.find('CrisisStage_10201')
         assert main.ticket_get() == 8
+
+
+def test_normalize_tier():
+    from tasks.crisis.crisis import normalize_tier
+    # VI was not in the list: the column said VI and no tier was selected (12-21 05:36)
+    for text, tier in (('VI', 'VI'), ('Ⅵ', 'VI'), ('V', 'V'), ('Ⅳ', 'IV'), ('1', 'I'), ('l', 'I'), ('Ⅱ', 'II'),
+                       ('1I', 'II'), ('L V.70', ''), ('', '')):
+        assert normalize_tier(text) == tier, text

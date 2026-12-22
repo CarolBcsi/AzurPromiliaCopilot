@@ -292,12 +292,14 @@ class HomeFeed(HomeStrip):
         """
         level = self.home_level()
         workers = level.worker_max - self.hub_chips.get('workers', 0) if level is not None else 0
-        # until the next feed of the Home task; HomeCook reads it too
-        need = int(workers * KIBO_SATIETY_PER_HOUR * home_hours(self.config) * FEED_MARGIN)
+        # until the next feed of the Home task; HomeCook reads it too. The kibo working the production rows eat per
+        # piece made, far more than the jobs of the model: the rate measured between two reads of the hub counts
+        rate = max(workers * KIBO_SATIETY_PER_HOUR, self.satiety_rate())
+        need = int(rate * home_hours(self.config) * FEED_MARGIN)
         if workers > 0 and not home_coin_guide(self.config):
             need += PRODUCTION_SATIETY_BUFFER
         target = max(home_arg(self.config, 'HomeFeed', 'TargetSatiety', 1000), need)
-        logger.attr('FeedTarget', f'{target} ({workers} workers)')
+        logger.attr('FeedTarget', f'{target} ({workers} workers, {rate:.0f}/h)')
         return target
 
     def feed(self):

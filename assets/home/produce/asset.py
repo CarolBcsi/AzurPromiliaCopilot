@@ -80,6 +80,17 @@ PANEL_MIN = Asset(
         ),
     )
 )
+# The switch beside 优先低品质食材 / 优先高品质食材 on the card of a dish or flour
+PANEL_QUALITY_SWITCH = Asset(
+    path=_path_, name='PANEL_QUALITY_SWITCH',
+    search=(940, 356, 1040, 390),
+    template=lambda: (
+        Template(
+            area=(966, 364, 984, 382), color=(212, 205, 195)
+            # source='~cook_idle.webp'
+        ),
+    )
+)
 # Panel of a production building: 制造中 instead of 开始生产 while a 1/1 recipe (a saddle) is being made
 PRODUCE_BUSY = Asset(
     path=_path_, name='PRODUCE_BUSY',

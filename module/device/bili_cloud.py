@@ -50,7 +50,7 @@ from module.device.cloud_patch import mask_uid
 from module.device.control import TouchBuilder, ensure_int, ensure_time, insert_swipe, point2str
 from module.device.device import StuckAndClickMixin
 from module.device.screenshot import SCREEN_SIZE, limit_in
-from module.exception import GameNotRunningError, RequestHumanTakeover
+from module.exception import GameNotRunningError, RequestHumanTakeover, session_terminated
 
 # ---------------------------------------------------------------------------
 # Protocol constants (from Bilibili Android client & Haima HMCP SaaS SDK)
@@ -1932,7 +1932,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             deadline = time.monotonic() + QUEUE_WAIT_TIMEOUT
             while not self._stream_ready_event.is_set():
                 if self._terminated_reason:
-                    raise GameNotRunningError(f'Haima session terminated while waiting: {self._terminated_reason}')
+                    raise session_terminated('Haima session terminated while waiting', self._terminated_reason)
                 if self._is_task_switched():
                     raise GameNotRunningError('Bilibili Cloud start cancelled by task switch')
                 if time.monotonic() > deadline:
@@ -2297,7 +2297,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
 
     def screenshot_method(self) -> np.ndarray:
         if self._terminated_reason:
-            raise GameNotRunningError(f'Bilibili Cloud session terminated: {self._terminated_reason}')
+            raise session_terminated('Bilibili Cloud session terminated', self._terminated_reason)
         if not self.app_process_alive() or self._rtmp is None:
             raise GameNotRunningError('Bilibili Cloud game is not running')
 

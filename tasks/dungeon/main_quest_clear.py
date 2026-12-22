@@ -7,9 +7,10 @@ gives its reward the first time (MainQuestStage.stars: 完成委托 an item, 未
 the chapters by 星识等级.
 
 Live 12-16 (3-1, team Lv.70, recommended Lv.44): a stage never cleared has no auto battle; won by hand in 15 s and
-left at its chest goal (Combat.combat_leave_at_chest), the card showed three stars and 3-2 unlocked. Its next run had
-auto battle (47 s) and claimed the free chest: stamina 200 -> 201. A star is earned when the stage is won, the chest
-does not matter, so a run for a missing star leaves a chest that is not free: no stamina is ever spent.
+left at its chest goal, the card showed three stars and 3-2 unlocked. Its next run had auto battle (47 s) and claimed
+the free chest: stamina 200 -> 201. Since 12-22 a fight won by hand walks to the chest itself
+(tasks/combat/chest_goal.py). A star is earned when the stage is won, the chest does not matter, so a run for a
+missing star leaves a chest that is not free: no stamina is ever spent.
 
 Decision (like a player):
 - which stage: the next stage to clear first (it unlocks the next one), then cleared stages missing stars, the

@@ -5,9 +5,11 @@ on 近期 and on 全部, the card of a product at the quantities 29 and 1, the i
 import os
 
 import numpy as np
+import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot_device import ScreenshotDevice
 
+from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.home.cook import COOK_TAB_ALL, COOK_TABS, HomeCook
 from tasks.home.panel import PanelTabs, ProductionPanel
@@ -76,6 +78,28 @@ class SimCard(SimDevice):
         super().input_text(text, name)
         self.quantity = int(text) if int(text) in self.frames else self.quantity
         self.ime = False
+
+
+class SimQuality(SimDevice):
+    """
+    The card of a flour on 优先低品质食材 (mill_card_corn), the switch beside it turns it over: 高 drawn as another
+    text, read from what the frame says.
+    """
+
+    def __init__(self, clock, name='mill_card_corn', switch=True):
+        self.high = False
+        self.switch = switch
+        self.frame = frame(name)
+        super().__init__(clock)
+
+    def render(self):
+        return self.frame
+
+    def on_click(self, button):
+        x, y = button.area.center()
+        # the round icon, the empty place beside it does nothing (12-21 and 12-22: 59 taps there)
+        if self.switch and (x - 975) ** 2 + (y - 373) ** 2 <= 81:
+            self.high = not self.high
 
 
 def panel(device):
@@ -242,3 +266,36 @@ class TestIssue13CookBuildingLookup:
 
         assert main.cook() == 0
 
+
+class TestQualityPreference:
+    @pytest.mark.parametrize('name, lang', [
+        ('cook_idle', 'cn'), ('cook_tab_all', 'cn'), ('mill_card_corn', 'cn'), ('jp_cook_grid', 'jp')])
+    def test_switch_is_tapped(self, clock, monkeypatch, name, lang):
+        set_game_lang(lang)
+        try:
+            device = SimQuality(clock, name)
+            main = panel(device)
+            read = main.panel_quality_high
+            assert read() is False
+            # the frames are of the low preference: the text of the other one after a tap on the icon
+            monkeypatch.setattr(main, 'panel_quality_high', lambda: True if device.high else read())
+            assert main.panel_quality_preference(True) is True
+            assert names(device) == ['PANEL_QUALITY_SWITCH']
+        finally:
+            set_game_lang('cn')
+
+    def test_already_set(self, clock):
+        device = SimQuality(clock)
+        assert panel(device).panel_quality_preference(False) is True
+        assert device.clicks == []
+
+    def test_switch_without_effect(self, clock):
+        device = SimQuality(clock, switch=False)
+        assert panel(device).panel_quality_preference(True) is False
+
+    def test_card_without_preference(self, clock):
+        # a product of one quality has no switch
+        device = SimQuality(clock, 'produce_stove')
+        assert panel(device).panel_quality_high() is None
+        assert panel(device).panel_quality_preference(True) is False
+        assert device.clicks == []

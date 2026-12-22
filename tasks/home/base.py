@@ -1,5 +1,6 @@
 import re
 
+from alasio.base.timer import getnow
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -31,6 +32,34 @@ LABOUR_FILTER_CLOSE = ClickButton((1222, 105, 1255, 138), name='LABOUR_FILTER_CL
 OCR_HOME_LEVEL = Digit((610, 72, 670, 118), name='OCR_HOME_LEVEL')
 # 星识等级 required by the guide before using crops for the two gold recipes.
 GUIDE_GOLD_LEVEL = 40
+# Hours between two reads of the table a rate is measured over: shorter ones are noise, longer ones may hide a feed
+SATIETY_RATE_HOURS = (1 / 6, 12)
+
+
+def satiety_rate(previous, since, current, now, rate):
+    """
+    The satiety the kibo eat an hour, from two reads of the table without a feed between.
+
+    Args:
+        previous (int | None): The last read
+        since (datetime | None): When it was read
+        current (int): The read now
+        now (datetime):
+        rate (float): The rate measured before, 0 if none
+
+    Returns:
+        float: The rate, half the new measure and half the old one; a table read empty only tells the rate was at
+            least that (12-22: 605 -> 495 in 8 min, ~825/h for 32 workers, the model said 200/h)
+    """
+    if previous is None or since is None or current >= previous:
+        return rate
+    hours = (now - since).total_seconds() / 3600
+    if not SATIETY_RATE_HOURS[0] <= hours <= SATIETY_RATE_HOURS[1]:
+        return rate
+    measured = (previous - current) / hours
+    if current <= 0:
+        return max(rate, measured)
+    return measured if rate <= 0 else (rate + measured) / 2
 
 
 def home_arg(config, group, arg, default):
@@ -255,4 +284,26 @@ class HomeUI(UI):
 
     def record_satiety(self, current, total):
         if total > 0 and current <= total:
-            self.config.HomeSatiety.set(current, total)
+            dashboard = self.config.HomeSatiety
+            rate = satiety_rate(dashboard.Value, dashboard.Time, current, getnow(), self.satiety_rate())
+            if rate != self.satiety_rate():
+                logger.attr('SatietyRate', f'{rate:.0f}/h')
+                self.satiety_rate_save(rate)
+            dashboard.set(current, total)
+
+    def satiety_rate(self):
+        """
+        Returns:
+            float: Satiety the table loses an hour, measured between two reads of the hub (0 until measured)
+        """
+        if getattr(self.config, 'is_template_config', False):
+            return 0.
+        from module.config.config_file import ConfigFile
+        file = ConfigFile(self.config, 'satiety')
+        return float(file.load().get('rate', 0.)) if file.exists() else 0.
+
+    def satiety_rate_save(self, rate):
+        if getattr(self.config, 'is_template_config', False):
+            return
+        from module.config.config_file import ConfigFile
+        ConfigFile(self.config, 'satiety').save({'rate': round(rate, 1)})

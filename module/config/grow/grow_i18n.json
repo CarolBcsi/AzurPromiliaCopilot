@@ -53,11 +53,37 @@
     "TeamGear": {
       "zh-CN": {
         "name": "提升队伍装备",
-        "help": "给当前编队成员一键装备背包里最好的装备和灵子（不花材料），再用强化材料和尤尼逐级强化每件装备，尤尼保留到下面的数量"
+        "help": "用强化材料和尤尼逐级强化当前编队成员的每件装备，尤尼保留到下面的数量；之前是否换装由「一键装备」决定"
       },
       "en-US": {
         "name": "Team Gear",
-        "help": "Equips the best free gear and 灵子 of the bag on the current team members (costs nothing), then raises each piece a level at a time with its materials and 尤尼, keeping the 尤尼 set below"
+        "help": "Raises each piece of the current team members a level at a time with its materials and 尤尼, keeping the 尤尼 set below; whether pieces are swapped first is set by 一键装备"
+      }
+    },
+    "GearEquip": {
+      "zh-CN": {
+        "name": "一键装备",
+        "help": [
+          "提升队伍装备前是否先点游戏的一键装备。一键装备只比较单件数值，会拆散套装、换上其他属性的武器。",
+          "有空位时：只给有空装备位的成员使用（会同时重选这名成员的其他部位）；每次：每次养成都给全队使用；保持现有装备：从不使用"
+        ],
+        "option_i18n": {
+          "empty": "有空位时",
+          "one_key": "每次",
+          "keep": "保持现有装备"
+        }
+      },
+      "en-US": {
+        "name": "一键装备 (one-key equip)",
+        "help": [
+          "Whether to press the game's 一键装备 before the team's gear is raised. It compares single pieces only: it breaks sets and puts on weapons of another element.",
+          "Empty slot: only on a member with an empty gear slot (its other slots are picked again too); every run: on the whole team each time; keep: never"
+        ],
+        "option_i18n": {
+          "empty": "Empty slot",
+          "one_key": "Every run",
+          "keep": "Keep the gear"
+        }
       }
     },
     "TeamSoul": {
@@ -118,6 +144,16 @@
       "en-US": {
         "name": "尤尼 to Keep",
         "help": "When a level-up costs 尤尼, keep at least this much"
+      }
+    },
+    "DungeonInterval": {
+      "zh-CN": {
+        "name": "日常委托后养成间隔（小时）",
+        "help": "日常委托掉落了上次养成缺的材料（星脉结晶、灵粹或装备、尤尼）时才顺带养成，且这么多小时内最多一次；0 为每次都养成。换日后的养成照常进行"
+      },
+      "en-US": {
+        "name": "Grow after commissions, hours",
+        "help": "A daily commission run calls Grow only for drops the last Grow was short of (星脉结晶, 灵粹 or gear, 尤尼), at most once in this many hours; 0: after every such run. Grow's run after the server update stays"
       }
     }
   },

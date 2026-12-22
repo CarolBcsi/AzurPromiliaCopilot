@@ -8,11 +8,11 @@ from alasio.logger import logger
 
 from module.base.button import ClickButton
 from tasks.combat.boss_catch import (
-    SPECIAL_BOSS_KEYWORDS,
     STAGE2_MARGIN,
     boss_active_layer_ratio,
     boss_hp_ratio,
     boss_name_is_special,
+    boss_name_says_special,
     boss_name_ocr,
     mask_and_save_boss_screenshot,
 )
@@ -573,7 +573,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         if boss_name_is_special(boss_name, boss=boss):
                             self.control_release()
                             boss_shiny_hits += 1
-                            explicit_kw = any(tok in boss_name for tok in SPECIAL_BOSS_KEYWORDS)
+                            explicit_kw = boss_name_says_special(boss_name)
                             if explicit_kw or boss_shiny_hits >= 2:
                                 logger.warning(f'发现异色/特殊头目 {boss_name}')
                                 shot = mask_and_save_boss_screenshot(self.device.image, prefix='shiny_boss')

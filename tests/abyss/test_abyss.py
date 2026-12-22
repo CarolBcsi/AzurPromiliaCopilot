@@ -253,12 +253,12 @@ def test_resumed_room_is_fought_on_the_way_to_page_abyss(main: Abyss, monkeypatc
 
 
 @image('abyss/resume_prompt_lost_today.webp')
-def test_resume_prompt_after_a_loss_ends_the_day(main: Abyss, monkeypatch):
+def test_resume_prompt_after_a_loss_ends_the_day(main: Abyss, clock, monkeypatch):
     """12-21 14:19: the resumed stage was lost, on the way to page_abyss the question of the stage in progress was
     closed and 日渡尘影 tapped again, until GameTooManyClickError. The question after a loss ends the run of the day."""
     clicks = []
     monkeypatch.setattr(main.device, 'click', lambda button: clicks.append(str(button)))
-    monkeypatch.setattr(Abyss, 'abyss_lost_today', lambda self: True)
+    monkeypatch.setattr(Abyss, 'abyss_tries_left', lambda self: 0)
     with pytest.raises(AbyssOverToday):
         main.ui_additional()
     assert clicks == ['ABYSS_DIALOG_CLOSE']
@@ -266,12 +266,104 @@ def test_resume_prompt_after_a_loss_ends_the_day(main: Abyss, monkeypatch):
     # the question is still on screen while it closes: no second tap, no second end
     assert main.handle_abyss_resume() is True
     assert clicks == ['ABYSS_DIALOG_CLOSE']
-    # without a loss today the stage goes on
-    monkeypatch.setattr(Abyss, 'abyss_lost_today', lambda self: False)
+    # with tries left the stage goes on
+    monkeypatch.setattr(Abyss, 'abyss_tries_left', lambda self: 3)
+    main.config.Abyss.Misses = ''
     main.interval_clear(ABYSS_SAVE_EXIT)
     assert main.handle_abyss_resume() is True
     assert clicks == ['ABYSS_DIALOG_CLOSE', 'ABYSS_SAVE_EXIT']
     assert main.abyss_resumed is True
+    # The question names the stage and the room: 恒溯圜影VII·第2间
+    stage, room = main._abyss_saved
+    assert (stage.id, room) == (20007, 1)
+
+
+@image('abyss/resume_prompt_lost_today.webp')
+def test_resume_prompt_of_a_lost_stage_is_given_up(main: Abyss, clock, monkeypatch):
+    """恒溯 VII was resumed in its lost room on 12-21 and 12-22, with the team and the rest of the clock of 12-19"""
+    monkeypatch.setattr(Abyss, 'abyss_tries_left', lambda self: 3)
+    main.config.Abyss.Misses = '10007:4:76:2026-12-19;20007:1:76:2026-12-19'
+    monkeypatch.setattr(Abyss, 'abyss_give_up', True)
+    assert main.handle_abyss_resume() is True
+    assert [str(b) for b in main.device.clicks] == ['ABYSS_GIVE_UP']
+    assert main.abyss_resumed is False
+    # Another stage was lost, not this one
+    main.config.Abyss.Misses = '10007:4:76:2026-12-19'
+    main.interval_clear(ABYSS_SAVE_EXIT)
+    assert main.handle_abyss_resume() is True
+    assert str(main.device.clicks[-1]) == 'ABYSS_SAVE_EXIT'
+
+
+@image('abyss/resume_prompt_lost_today.webp')
+def test_give_up_is_off_until_seen_live(main: Abyss, clock, monkeypatch):
+    """放弃挑战 is not clicked: a stage lost on an earlier day goes on, one lost today waits for tomorrow"""
+    from tasks.abyss.abyss import game_day
+    monkeypatch.setattr(Abyss, 'abyss_tries_left', lambda self: 3)
+    main.config.Abyss.Misses = '20007:1:76:2026-12-19'
+    assert main.handle_abyss_resume() is True
+    assert [str(b) for b in main.device.clicks] == ['ABYSS_SAVE_EXIT']
+    main.config.Abyss.Misses = f'20007:2:76:{game_day()}'
+    main.interval_clear(ABYSS_SAVE_EXIT)
+    with pytest.raises(AbyssOverToday):
+        main.handle_abyss_resume()
+    assert str(main.device.clicks[-1]) == 'ABYSS_DIALOG_CLOSE'
+
+
+@pytest.mark.parametrize('text, stage, room', [
+    ('当前进度：恒溯圜影VII·第2间', 20007, 1),
+    ('当前进度:恒溯圆影Ⅶ.第2间', 20007, 1),
+    ('当前进度：塑流圜影V·第1间', 10005, 0),
+    ('現在の進行度：悠久の円環Ⅰ·第2室', 20001, 1),
+    ('当前进度：', None, 0),
+])
+def test_saved_stage(text, stage, room):
+    from tasks.abyss.abyss import parse_saved_stage
+    got, got_room = parse_saved_stage(text)
+    assert (got.id if got else None, got_room) == (stage, room)
+
+
+def test_teams_change_rooms_after_a_miss(monkeypatch):
+    """The order of the two teams that gained nothing is not tried twice in a row"""
+    import numpy as np
+    from alasio.testing.screenshot_device import ScreenshotDevice
+    from module.config.config import Config
+    from tasks.abyss.keywords import AbyssStage
+    main = Abyss(config=Config('template', task='Abyss'),
+                 device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+    stage = AbyssStage.find(20007)
+    main.abyss_pair = (4, 3)
+    main.abyss_pair_names = (('源千代', '兰香子', '星临者'), ('末音', '涂山小玉', '莉莉'))
+    main.config.Abyss.Misses = ''
+    order = main.abyss_pair_order(stage)
+    main.config.Abyss.Misses = '20007:1:76:2026-12-19'
+    assert main.abyss_pair_order(stage) == order[::-1]
+    main.config.Abyss.Misses = '20007:2:76:2026-12-19'
+    assert main.abyss_pair_order(stage) == order
+
+
+def test_stages_of_one_team_take_the_active_squad(monkeypatch):
+    """塑流 VII kept its team of early December while the active squad was ten levels stronger (12-19)"""
+    import numpy as np
+    from alasio.testing.screenshot_device import ScreenshotDevice
+    from module.config.config import Config
+    from tasks.abyss.keywords import AbyssStage
+    main = Abyss(config=Config('template', task='Abyss'),
+                 device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+    fills = []
+    monkeypatch.setattr(main, 'abyss_team_fill',
+                        lambda preset, force=False, **kwargs: fills.append((preset, force)) or True)
+    stage = AbyssStage.find(10007)
+    monkeypatch.setattr('tasks.tool.team.abyss_first_preset', lambda name: 4)
+    main.abyss_teams_fill(stage)
+    main.abyss_teams_fill(stage)
+    # Set once a run, then kept
+    assert fills == [(4, True), (4, False)]
+    # Presets: only an empty team is filled
+    fills.clear()
+    main.config.Abyss.Teams = 'preset'
+    main.config.Abyss.Preset = 2
+    main.abyss_teams_fill(stage)
+    assert fills == [(2, False)]
 
 
 def test_run_ends_when_the_day_is_over(monkeypatch):
@@ -285,6 +377,7 @@ def test_run_ends_when_the_day_is_over(monkeypatch):
     monkeypatch.setattr(main, 'combat_leftover', lambda skip_first_screenshot=True: False)
     monkeypatch.setattr(main, 'abyss_modes_to_run', lambda: [AbyssMode.find(1), AbyssMode.find(2)])
     monkeypatch.setattr(type(main.config.AbyssLossesToday), 'update', lambda self: None)
+    monkeypatch.setattr(type(main.config.AbyssRetriesToday), 'update', lambda self: None)
     main.config.AbyssLossesToday.Value = 0
 
     def ui_ensure(page, skip_first_screenshot=True):
