@@ -141,3 +141,18 @@ class TestUntilGone:
         assert not world(device).interact_until_gone(CHEST, wait=3)
         assert device.clicks == []
         assert clock.now - start >= 3
+
+    def test_page_of_a_facility(self, clock):
+        # The tap hit something next to it and opened a page nothing closes by itself
+        class Facility(Chest):
+            frames = {**Chest.frames, 'page': image_load('collection/home/cook_idle.webp')}
+
+            def render(self):
+                return self.frames['page'] if self.state == 'page' else super().render()
+
+            def on_click(self, button):
+                self.state = 'page' if self.state == 'row' else 'none'
+
+        device = Facility(clock)
+        world(device).interact_until_gone(CHEST)
+        assert device.state == 'none' and [click.name for click in device.clicks][1:] == ['MENU_CLOSE']
