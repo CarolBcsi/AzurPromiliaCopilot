@@ -145,6 +145,18 @@ def test_a_few_turns_per_task_add_up(tmp_path, monkeypatch, per_task):
         assert CameraDrag(config, 'touch').per_px == pytest.approx(.5, rel=.1), seed
 
 
+def test_a_file_of_the_first_format_is_not_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(config_file.env, 'PROJECT_ROOT', tmp_path)
+    path = tmp_path / 'config' / 'someone.camera_drag.json'
+    path.parent.mkdir()
+    path.write_text(json.dumps({'version': 1, 'touch': [.5] * 9}))
+    drag = CameraDrag('someone', 'touch')
+    assert drag.turns == [] and drag.per_px == pytest.approx(TURN_PER_PX)
+    measure(drag, 200, 70.)
+    drag.save()
+    assert json.loads(path.read_text()) == {'version': 2, 'touch': [[200, 70.]]}
+
+
 def test_one_drag_for_every_joystick_of_a_config(tmp_path, monkeypatch):
     monkeypatch.setattr(config_file.env, 'PROJECT_ROOT', tmp_path)
     monkeypatch.setattr(CameraDrag, '_shared', {})
