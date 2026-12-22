@@ -7,8 +7,8 @@ from pathlib import Path
 
 from alasio.testing.screenshot import image
 
-from tasks.gather.gather import (GATHER_PLANES, OPTION_EGG, OPTION_NEEDS, Gather, gather_options, gather_selection,
-                                 leg_value)
+from tasks.gather.gather import (GATHER_PLANES, OPTION_EGG, OPTION_NEEDS, Gather, egg_worth, gather_options,
+                                 gather_selection, leg_value)
 from tasks.gather.needs import load_needs, save_needs
 from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.map.keywords import Teleport
@@ -73,6 +73,22 @@ def test_leg_value():
     values = sorted((leg_value(leg) for leg in plan.legs), reverse=True)
     assert values[0] > values[-1] > 0
     assert wolf.cn == '狼嚎平原·星脉节点'
+
+
+def test_egg_worth(tmp_path):
+    from module.config.config_file import ConfigFile
+    from tasks.map.route.extra import reborn_egg_targets
+    from tasks.map.route.record import RouteRecord
+
+    record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+    first, fris = reborn_egg_targets(100000)[0], reborn_egg_targets(101000)[0]
+    # 20 of 51 nests hold an egg, 30 of 47 on 弗利斯城邦; a placed egg is there
+    assert egg_worth(first, record) == 20 / 51 < egg_worth(fris, record) == 30 / 47
+    placed = select_targets(100000, categories=['kibo_egg'])[0]
+    assert egg_worth(placed) == 1
+    # A nest that had an egg is drawn anew like the others
+    record.done(first, now=0)
+    assert egg_worth(first, record) == 20 / 51
 
 
 def test_needs(tmp_path):
@@ -198,6 +214,45 @@ class TestGatherRun:
         assert meta is not None and meta['name'] == '菜鸡喷泉' and meta['element'] == '冰'
         meta_fire = puzzle_spawner_meta(6020270)
         assert meta_fire is not None and meta_fire['name'] == '缠绕石碑' and meta_fire['element'] == '火'
+
+    @image('base/world_day.webp')
+    def test_eggs_of_both_maps(self, main: Gather, tmp_path):
+        from module.config.config_file import ConfigFile
+        from tasks.map.route.record import RouteRecord
+        from tasks.map.world.world import RouteRun
+
+        main.gather_unreachable = set()
+        main.nav_condition = lambda condition: None
+        main.bigmap_plane_set = lambda plane: True
+        ran = []
+        aborted = {}
+
+        def route_run(plan, handler, record=None, deadline=None, enough=None):
+            ran.append(plan)
+            run = RouteRun()
+            run.done = 1
+            run.aborted = aborted.get(plan.plane, '')
+            return run
+
+        main.route_run = route_run
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        assert main.gather_eggs([100000, 101000], record, time.time() + 60) == len(ran)
+        # The best leg first, whatever its map: 弗利斯城邦 has more filled nests, it gets its turn
+        legs = [leg for plan in ran for leg in plan.legs]
+        values = [leg_value(leg, record, egg_worth) for leg in legs]
+        assert values == sorted(values, reverse=True)
+        assert ran[0].plane == 101000 and {plan.plane for plan in ran} == {100000, 101000}
+        assert all(a.plane != b.plane for a, b in zip(ran, ran[1:]))
+        # A map that gave up does not end the other one, the time does
+        ran.clear()
+        aborted[101000] = 'failures'
+        main.gather_eggs([100000, 101000], record, time.time() + 60)
+        assert [plan.plane for plan in ran].count(101000) == 1 and ran[-1].plane == 100000
+        ran.clear()
+        aborted[101000] = 'time'
+        main.gather_eggs([100000, 101000], record, time.time() + 60)
+        assert len(ran) == 1
+        del main.nav_condition, main.bigmap_plane_set, main.route_run
 
     def test_gather_lazy_state_without_run(self):
         from tasks.gather.gather import Gather

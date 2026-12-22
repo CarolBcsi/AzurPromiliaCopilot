@@ -10,6 +10,7 @@ AzurPromiliaData (`assets/map/explore_extra.json`):
 """
 import json
 import math
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 from typing import Optional
@@ -56,6 +57,21 @@ def reborn_egg_targets(plane, guide=False) -> list[RouteTarget]:
             reborn=WILD_EGG_CYCLE if guide else '1|252000',
         ))
     return out
+
+
+@lru_cache(maxsize=1)
+def reborn_fill() -> dict:
+    """
+    Share of the spots of a respawn group that are filled at a time (world_reborn_group rebornQuantity), 1 where the
+    group fills all of them.
+
+    Returns:
+        dict[int, float]: Group id -> 0..1, e.g. 20 of 51 nests of 新芽山谷
+    """
+    extra = load_explore_extra()
+    planes = [rows for kind in ('reborn_eggs', 'reborn_chests') for rows in extra[kind].values()]
+    spots = Counter(row[4] for rows in planes for row in rows)
+    return {gid: min(extra['groups'][str(gid)]['quantity'] / count, 1.) or 1. for gid, count in spots.items()}
 
 
 def snap_egg_height(plane, position: tuple[float, float], radius: float = 15.0) -> float:
@@ -249,6 +265,15 @@ def boss_chest_targets(plane) -> list[RouteTarget]:
             reborn='',
         ))
     return out
+
+
+def node_row_names(spawner_id: int) -> list[str]:
+    """
+    Returns:
+        list[str]: What the 采集 row of a node says where that is none of its items, CN then JP (派派树, ペペツリー),
+            [] for a node named after its item
+    """
+    return list(load_explore_extra().get('node_rows', {}).get(str(int(spawner_id)), ()))
 
 
 def puzzle_spawner_meta(spawner_id: int) -> Optional[dict]:

@@ -8,8 +8,8 @@ of them and the row goes away; what was gathered then shows as toasts left of th
 岚灵花x1, 尘石x10; a tree drops for 5 s more (软木x6, 纤维x3 ...), an ore crystal too (细碎的星结之辉x8 ...).
 Several nodes in range make several rows (狼椒, 岚灵花, 狼椒): the one with the node's name is tapped. The row
 shows the name of the plant, which can be shorter than the item (狼椒 for 普通狼椒); a tree (悠荡树) or an ore
-(星辉矿) is named after itself, not its items: the only row of its tool is its row. Wild eggs have the row
-神秘的蛋？？.
+(星辉矿) is named after itself, not its items (node_row_names of the game data), else the only row of its tool is
+its row. Wild eggs have the row 神秘的蛋？？.
 """
 import re
 from dataclasses import dataclass
@@ -22,6 +22,7 @@ from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.base.ui import UI
 from tasks.gather.keywords import GatherItem
+from tasks.map.route.extra import node_row_names
 
 # Column of the row icons, the list grows up and down from y 364
 GATHER_ROWS = (720, 110, 800, 620)
@@ -65,7 +66,7 @@ SWING_TOOLS = ('hit', 'chop')
 
 def node_names(stop):
     """
-    Names the row and the toast of a node can show: the items its spawner yields.
+    Names the toast of a node can show: the items its spawner yields. Its row can also say row_names().
 
     Returns:
         list[str]:
@@ -77,6 +78,17 @@ def node_names(stop):
         return list(EGG_NAMES)
     # The row and the toast are in the language of the game, the item has its name in every language
     return [name for item in SPAWNER_ITEMS.get(target.spawner, []) for name in (item.cn, item.jp) if name]
+
+
+def row_names(stop):
+    """
+    Names the row of a node can show: its items, and its own name where it has one (派派树 for 普通派派)
+
+    Returns:
+        list[str]:
+    """
+    target = stop.target
+    return node_names(stop) + (node_row_names(target.spawner) if target is not None else [])
 
 
 def name_match(text, names):
@@ -92,7 +104,7 @@ def node_row(rows, names, kind=''):
     """
     Args:
         rows (list[GatherRow]):
-        names (list[str]): node_names()
+        names (list[str]): row_names()
         kind (str): Category of the node, e.g. 'tree'
 
     Returns:
@@ -176,6 +188,7 @@ class GatherInteract(UI):
             out: page_main
         """
         names = node_names(stop)
+        on_row = row_names(stop)
         kind = stop.target.kind if stop.target is not None else stop.kind
         logger.info(f'Gather {stop}: {names}')
         self.gather_toast_text = ''
@@ -221,7 +234,7 @@ class GatherInteract(UI):
                     continue
                 continue
             rows = self.gather_rows()
-            row = node_row(rows, names, kind=kind)
+            row = node_row(rows, on_row, kind=kind)
             if row is None and kind == 'kibo_egg':
                 # Wild egg fallback: if the hand icon template is occluded by bright terrain/grass,
                 # still match the 神秘的蛋 / 奇波蛋 row directly by OCR.
@@ -250,5 +263,5 @@ class GatherInteract(UI):
                     return 'done'
                 continue
             if appear.reached():
-                logger.warning(f'Gather {stop}: no row of {names}, rows: {[str(r) for r in rows]}')
+                logger.warning(f'Gather {stop}: no row of {on_row}, rows: {[str(r) for r in rows]}')
                 return 'failed'
