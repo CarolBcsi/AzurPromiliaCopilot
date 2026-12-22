@@ -92,6 +92,67 @@ def test_tiers_read(monkeypatch, clock, column, tiers):
     assert {tier: result.center[1] for tier, result in read.items()} == tiers
 
 
+class StageList(SimDevice):
+    """The ten stages of tier V, eight are shown, each drawn as a dark mark of its own width"""
+    start = 0
+    selected = None
+
+    def render(self):
+        image = np.full((720, 1280, 3), 240, dtype=np.uint8)
+        for i in range(8):
+            image[165 + 60 * i:180 + 60 * i, 200:290] = 40
+            image[172 + 60 * i, 200] = self.start + i
+        return image
+
+    def on_drag(self, p1, p2):
+        self.start = 2 if p2[1] < p1[1] else 0
+
+    def on_click(self, button):
+        self.selected = self.start + (button.area[1] - 140) // 60
+
+
+class TestStageList:
+    @pytest.fixture
+    def main(self, clock, monkeypatch):
+        stages = sorted([stage for stage in CrisisStage.all() if stage.difficulty == 5 and stage.kind == 'regular'],
+                        key=lambda stage: stage.id)
+        main = Crisis(Config('template'), device=StageList(clock))
+        device = main.device
+
+        class ListOcr:
+            def __init__(self, area, name=''):
+                pass
+
+            def ocr_multi_lines(self, images):
+                # The number of the stage is the darkness of the first pixel of its mark
+                return [(stages[int(image[13, 10, 0])].cn + '……', 0.9) for image in images]
+
+            def detect_and_ocr(self, image):
+                if device.selected is None:
+                    return []
+                return [BoxedResult((800, 90, 1000, 120), stages[device.selected].cn, 0.9)]
+        monkeypatch.setattr('tasks.crisis.crisis.Ocr', ListOcr)
+        main.stages = stages
+        return main
+
+    def test_all_read(self, main):
+        assert list(main.crisis_rows(5)) == main.stages
+        # Back at the start of the list
+        assert main.device.start == 0
+
+    @pytest.mark.parametrize('index', [0, 2, 7, 9])
+    @pytest.mark.parametrize('start', [0, 2])
+    def test_select(self, main, index, start):
+        main.device.start = start
+        assert main.crisis_stage_set(main.stages[index])
+        assert main.device.selected == index
+
+
+def test_exclamation_marks():
+    from tasks.crisis.crisis import normalize_name
+    assert normalize_name('锤子啊！！！') == normalize_name('锤子啊!!!…')
+
+
 class TierColumn(SimDevice):
     """The column at its top shows I to V, at its end II to VI, 97 px apart. The first screens are a page that opens."""
     opening = 0

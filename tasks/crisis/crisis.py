@@ -1,6 +1,8 @@
 import re
 import unicodedata
 
+import numpy as np
+from alasio.base.image.imfile import crop
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -8,7 +10,7 @@ from alasio.logger import logger
 from assets.crisis.page.asset import CRISIS_TIER_SELECTED
 from module.base.button import ClickButton, get_button
 from module.base.server_day import server_date
-from module.ocr.ocr import DigitCounter, Ocr
+from module.ocr.ocr import BoxedResult, DigitCounter, Ocr
 from tasks.base.page import page_crisis
 from tasks.combat.combat import Combat
 from tasks.combat.tiers import TierMemory
@@ -17,7 +19,10 @@ from tasks.crisis.keywords import CrisisStage
 # The tier column at the left, it scrolls
 OCR_CRISIS_TIER = (20, 85, 100, 560)
 # Stage rows of the selected tier
-OCR_CRISIS_ROWS = (190, 140, 570, 520)
+OCR_CRISIS_ROWS = (190, 140, 570, 616)
+# Drags to the end of a list of ten stages, eight are shown
+ROW_DRAGS = 2
+ROWS_SHOWN = 8
 # Title of the stage card on the right, the card is a bit tilted
 OCR_CRISIS_TITLE = (800, 70, 1110, 160)
 # 消耗： [ticket] 1 on the card
@@ -54,8 +59,8 @@ def normalize_tier(text):
 
 
 def normalize_name(text):
-    # Rows end with a dotted leader, OCR mixes full and half width commas
-    return re.sub(r'[\s.。·…,，、]', '', text)
+    # Rows end with a dotted leader, OCR mixes full and half width marks
+    return re.sub(r'[\s.。·…,，、!！]', '', text)
 
 
 class Crisis(Combat):
@@ -171,21 +176,26 @@ class Crisis(Combat):
         logger.hr('Crisis stage set', level=2)
         names = [normalize_name(n.strip()) for n in (stage.cn, stage.jp) if n]
         click_timer = Timer(2, count=3)
+        drags = 0
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=30):
             title = Ocr(OCR_CRISIS_TITLE, name='CrisisTitle').detect_and_ocr(self.device.image)
             if any(name in normalize_name(r.ocr_text) for r in title for name in names):
                 logger.info(f'Stage selected: {stage.name}')
                 return True
             if click_timer.reached():
-                for row in Ocr(OCR_CRISIS_ROWS, name='CrisisRows').detect_and_ocr(self.device.image):
+                for row in self.crisis_rows_read():
                     text = normalize_name(row.ocr_text)
                     if any(name in text or (len(text) >= 4 and text in name) for name in names):
-                        self.device.click(row.button)
-                        click_timer.reset()
+                        self.device.click(ClickButton(row.box, name=f'CRISIS_STAGE_{stage.id}'))
                         break
                 else:
-                    logger.warning(f'Stage {stage.cn} not in the list')
-                    click_timer.reset()
+                    if drags >= 2 * ROW_DRAGS:
+                        logger.warning(f'Stage {stage.cn} not in the list')
+                        break
+                    # To the end of the list and back to its start
+                    self.crisis_rows_drag(down=drags < ROW_DRAGS)
+                    drags += 1
+                click_timer.reset()
                 continue
         logger.warning(f'Crisis stage {stage.name} not selected')
         return False
@@ -237,6 +247,44 @@ class Crisis(Combat):
     def combat_resource_get_chest(self):
         return self.ticket_get('chest')
 
+    def crisis_rows_read(self):
+        """
+        Detection OCR leaves out every other row, so the rows are found by their dark text and read one by one.
+
+        Returns:
+            list[BoxedResult]: Rows of the list on this screenshot from the top
+        """
+        x1, y1, x2, y2 = OCR_CRISIS_ROWS
+        # The first characters, the names have at least five
+        dark = (self.device.image[y1:y2, x1 + 8:x1 + 110].max(axis=2) < 150).sum(axis=1) >= 2
+        bands = []
+        for y in np.flatnonzero(dark):
+            if bands and y - bands[-1][1] <= 8:
+                bands[-1][1] = y
+            else:
+                bands.append([y, y])
+        boxes = []
+        for top, bottom in bands:
+            if bottom - top < 9:
+                continue
+            top, bottom = y1 + int(top), y1 + int(bottom)
+            # The name ends where only the dots of the leader are left, they cost it its last character
+            letters = (self.device.image[top:bottom + 1, x1:x2].max(axis=2) < 150).sum(axis=0) >= 4
+            boxes.append((x1, top - 6, min(x1 + int(np.flatnonzero(letters)[-1]) + 8, x2), bottom + 7))
+        if not boxes:
+            return []
+        texts = Ocr(OCR_CRISIS_ROWS, name='CrisisRows').ocr_multi_lines(
+            [crop(self.device.image, box) for box in boxes])
+        return [BoxedResult(box, text, score) for box, (text, score) in zip(boxes, texts)]
+
+    def crisis_rows_drag(self, down=True):
+        """
+        Args:
+            down (bool): Show the rows further down
+        """
+        p1, p2 = (400, 540), (400, 200)
+        self.device.drag(*((p1, p2) if down else (p2, p1)), name='CRISIS_ROWS_SWIPE')
+
     def crisis_rows(self, tier):
         """
         Args:
@@ -250,16 +298,33 @@ class Crisis(Combat):
             in: page_crisis, tier selected
         """
         stages = [stage for stage in CrisisStage.all() if stage.difficulty == tier]
-        self.wait_until_stable(ClickButton(OCR_CRISIS_ROWS, name='CRISIS_ROWS'), timeout=Timer(3, count=6))
+        regular = len([stage for stage in stages if stage.kind == 'regular'])
         rows = {}
-        for row in Ocr(OCR_CRISIS_ROWS, name='CrisisRows').detect_and_ocr(self.device.image):
-            text = normalize_name(row.ocr_text)
-            for stage in stages:
-                if stage not in rows and any(normalize_name(name) in text for name in (stage.cn, stage.jp) if name):
-                    y = int((row.box[1] + row.box[3]) / 2)
-                    disc = self.device.image[y - 8:y + 8, 164:180].astype(int)
-                    rows[stage] = float((disc.max(axis=2) - disc.min(axis=2)).mean()) > GRADE_SATURATION
-                    break
+        drags = 0
+        while 1:
+            self.wait_until_stable(ClickButton(OCR_CRISIS_ROWS, name='CRISIS_ROWS'), timeout=Timer(3, count=6))
+            read = self.crisis_rows_read()
+            before = len(rows)
+            for row in read:
+                text = normalize_name(row.ocr_text)
+                for stage in stages:
+                    if stage not in rows and any(
+                            normalize_name(name) in text for name in (stage.cn, stage.jp) if name):
+                        y = row.center[1]
+                        disc = self.device.image[y - 8:y + 8, 164:180].astype(int)
+                        rows[stage] = float((disc.max(axis=2) - disc.min(axis=2)).mean()) > GRADE_SATURATION
+                        break
+            # A list that is not full has no more rows, one that shows no new ones is at its end
+            if len(read) < ROWS_SHOWN or len(rows) == before or drags >= ROW_DRAGS \
+                    or len([stage for stage in rows if stage.kind == 'regular']) >= regular:
+                break
+            self.crisis_rows_drag()
+            self.device.screenshot()
+            drags += 1
+        for _ in range(drags):
+            self.crisis_rows_drag(down=False)
+        if drags:
+            self.device.screenshot()
         logger.attr('CrisisRows', [f'{stage.cn.strip()} {"cleared" if done else "new"}'
                                    for stage, done in rows.items()])
         return rows
