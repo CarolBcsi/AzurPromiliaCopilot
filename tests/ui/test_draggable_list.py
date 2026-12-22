@@ -159,17 +159,20 @@ class CreepingList(LivelyList):
 
     def render(self):
         if self.left:
-            self.offset = min(self.offset + self.left[0], self.max_offset)
+            self.offset = max(0, min(self.offset + self.left[0], self.max_offset))
             self.left = self.left[1:]
         return super().render()
 
     def on_drag(self, p1, p2):
         SimList.on_drag(self, p1, p2)
-        self.left = self.creep
+        # On the way the finger went
+        self.left = tuple(px if p1[1] > p2[1] else -px for px in self.creep)
 
 
 class TestStill:
-    def test_creep(self, clock):
+    @pytest.mark.parametrize('seed', range(12))
+    def test_creep(self, clock, seed):
+        np.random.seed(seed)
         # 1.5 to 2.4 s to the last px, 860 waits of 12-22 ended in their timeout: still enough once it is slow
         device = CreepingList(clock, view=VIEW)
         device.creep = (0, 17, 5, 1, 1, 1, 0)
@@ -184,8 +187,6 @@ class TestStill:
         for forward in (True, True, False, False) * 10:
             assert rows.drag(main, forward=forward)
             assert abs(rows.offset - device.offset) <= 3
-            if rows.offset < 400:
-                rows.drag_to_start(main)
 
     def test_pictures_play(self, clock):
         # Up to a fifth of the list plays: it stands still all the same, and no wait runs into its timeout
