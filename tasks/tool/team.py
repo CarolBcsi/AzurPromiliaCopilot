@@ -37,6 +37,7 @@ from assets.team.asset import (
     SQUAD_SHOWN_MARK,
 )
 from module.base.button import ClickButton, get_button
+from module.base.frames import debug_frames, save_frame
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
 from tasks.combat import squad_record
@@ -47,7 +48,7 @@ from tasks.planner.model import AVATAR
 from tasks.planner.scan import match_non_avatar_kit
 from tasks.tool import team_picker
 from tasks.tool.team_guide import Owned, explain, guide_assign, guide_targets
-from tasks.tool.team_kibo import kibo_assign, species_table
+from tasks.tool.team_kibo import kibo_assign
 from tasks.tool.team_plan import SQUAD_SIZE, average_level, combat_squad, plan_squads, strongest_squad
 
 # The cards of 快捷编队: 10 columns, 2 rows (more rows below when the roster grows)
@@ -324,16 +325,39 @@ def abyss_tide_open(config_name: str, rotation: int) -> None:
         f.save(state)
 
 
-def resolve_kibo_name(text: str) -> str:
-    """The kibo species a name label reads as: exact or one wrong character, '' for none (家园中, a blank)."""
-    text = (text or '').strip()
-    if not text or '家园' in text:
-        return ''
-    table = species_table()
-    if text in table:
-        return text
-    near = [n for n in table if len(n) == len(text) and sum(1 for a, b in zip(text, n) if a != b) <= 1]
-    return near[0] if len(near) == 1 else ''
+def character_name(name: str) -> str:
+    """The CN name of a character typed in any language of the client, the roster is read as CN names"""
+    kit = CharacterKit.find_or_none(name)
+    return kit.cn if kit is not None else name
+
+
+def custom_squads(lines: Sequence[Sequence[str]], roster: Dict[str, int], count: int,
+                  exclude: Sequence[str] = ()) -> List[Tuple[str, ...]]:
+    """
+    The lineups the player typed, the squads left open planned from the characters no lineup takes.
+
+    Args:
+        lines: names of each lineup, [] for one left empty
+        roster: owned character name -> level
+        count: how many squads to fill
+        exclude: names the plan never places, a typed lineup may
+    """
+    lines = [[character_name(n) for n in line] for line in lines]
+    typed = {}
+    for index, line in enumerate(lines[:count]):
+        if not line:
+            continue
+        unknown = [n for n in line if n not in roster]
+        if unknown or len(line) != SQUAD_SIZE or len(set(line)) != SQUAD_SIZE:
+            reason = f'{unknown} not among the characters read' if unknown else f'not {SQUAD_SIZE} different names'
+            logger.warning(f'Squad {index + 1} is planned automatically, its lineup {list(line)} has {reason}')
+            continue
+        typed[index] = tuple(line)
+    taken = [n for squad in typed.values() for n in squad]
+    planned = iter(plan_squads(roster, count - len(typed), exclude=[*exclude, *taken]))
+    squads = [typed.get(index) or next(planned, None) for index in range(count)]
+    # Squads are filled by their place in the list, so it ends at the first one that cannot be made
+    return squads[:squads.index(None)] if None in squads else squads
 
 
 def parse_names(text: str) -> List[str]:
@@ -475,18 +499,9 @@ class TeamSet(World):
                 break
 
     def team_keep_frame(self, tag: str):
-        """Keep the editor's frame under the private captures for a later look (never committed)."""
-        from pathlib import Path
-
-        from alasio.base.image.imfile import image_save
-
-        folder = Path('/root/apc-captures/team_probe')
-        # Even checking for this optional directory can fail for a non-root user.
-        try:
-            if folder.is_dir():
-                image_save(str(folder / f'run_{tag}.png'), self.device.image)
-        except OSError as e:
-            logger.debug(f'TeamSet: skipped diagnostic frame {tag}: {e}')
+        """Keep the editor's frame for the developer, log/team, see module/base/frames.py"""
+        if debug_frames():
+            save_frame(self.device.image, 'team', tag)
 
     # Reading
     def team_toggle_names(self, on: bool):
@@ -1413,17 +1428,12 @@ class TeamSet(World):
         roster = {('星临者' if k == AVATAR else k): v for k, v in roster.items()}
         logger.info(f'[Roster] {roster}')
         current = {c.slot: ('星临者' if c.name == AVATAR else c.name) for c in cards if c.slot}
-        exclude = parse_names(cfg.Exclude)
-        planned = plan_squads(roster, int(cfg.Squads), exclude=exclude)
+        exclude = [character_name(n) for n in parse_names(cfg.Exclude)]
         if cfg.Mode == 'custom':
             lines = [parse_names(cfg.Squad1), parse_names(cfg.Squad2), parse_names(cfg.Squad3)]
-            for i, line in enumerate(lines[:int(cfg.Squads)]):
-                valid = [n for n in line if n in roster]
-                if len(valid) == SQUAD_SIZE:
-                    if i < len(planned):
-                        planned[i] = tuple(valid)
-                    else:
-                        planned.append(tuple(valid))
+            planned = custom_squads(lines, roster, int(cfg.Squads), exclude=exclude)
+        else:
+            planned = plan_squads(roster, int(cfg.Squads), exclude=exclude)
         logger.attr('Planned', planned)
         logger.attr('Strongest', strongest_squad(roster))
         self.team_quick_close()

@@ -1,5 +1,9 @@
 """Squad recommendation from the game's own data."""
+from types import SimpleNamespace
+
 from tasks.combat.keywords import CharacterKit
+from tasks.tool import team
+from tasks.tool.team import custom_squads
 from tasks.tool.team_plan import (
     SQUAD_SIZE,
     average_level,
@@ -59,3 +63,23 @@ def test_strongest_squad_is_the_highest_levels_and_average_level_reads_the_roste
     top = strongest_squad(ROSTER)
     assert top == ('末音', '涂山小玉', '星临者')
     assert average_level(top, ROSTER) > average_level(plan_squads(ROSTER, 2)[1], ROSTER)
+
+
+def test_custom_lineups_and_the_plan_share_no_character():
+    line = ('涂山小玉', '米砂', '枫糖')
+    squads = custom_squads([[], line, []], ROSTER, 3)
+    assert squads[1] == line and len(squads) == 3
+    names = [n for squad in squads for n in squad]
+    assert len(names) == len(set(names)) == 3 * SQUAD_SIZE
+
+
+def test_a_lineup_that_cannot_be_used_is_planned_and_said_so(monkeypatch):
+    said = []
+    monkeypatch.setattr(team, 'logger', SimpleNamespace(warning=said.append))
+    for line in (['涂山小玉', '米砂', '没有的人'], ['涂山小玉', '米砂'], ['米砂', '米砂', '枫糖']):
+        assert custom_squads([line], ROSTER, 1) == plan_squads(ROSTER, 1)
+    assert len(said) == 3 and '没有的人' in said[0]
+
+
+def test_a_lineup_in_japanese():
+    assert custom_squads([['塗山小玉', '末音', 'メイプル']], ROSTER, 1) == [('涂山小玉', '末音', '枫糖')]
