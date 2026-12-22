@@ -1,7 +1,7 @@
 """
 Difficulties that were lost, so that a fight the team cannot win is not tried again every day (日常委托, 往厄残影,
 危机讨伐), and the limits of every loop that fights. config/<config>.tiers.json:
-{"tiers": {key: {"won": highest one won, "lost": {tier: row}, "reached": row}},
+{"tiers": {key: {"won": highest one won, "open": highest one open, "lost": {tier: row}, "reached": row}},
 "fights": {group: {"day", "calls", "unpaid"}}}.
 
 - lost (the enemy won): a tier never won before is given up after one loss, one that was won after two in a row; it and
@@ -11,6 +11,7 @@ Difficulties that were lost, so that a fight the team cannot win is not tried ag
 A win at the difficulty forgets its losses.
 - cleared: tiers whose every stage has its first clear, with the number of stages: it never changes back, only more
   stages of a new game version open it again.
+- open: the highest tier the page showed without a lock. The one above opens with a win.
 - reached: where the limit of fights ended a run, before the losses told which tier the team wins. The next days go on
   from there, also with a difficulty the player chose, until the team is stronger or RETRY_DAYS.
 """
@@ -154,6 +155,23 @@ class TierMemory:
             entry['won'] = tier
             self.save()
 
+    def mark_open(self, key, tier):
+        """
+        The highest tier the page shows without a lock, the last look counts
+        """
+        entry = self.entry(key)
+        if tier != entry.get('open'):
+            entry['open'] = tier
+            self.save()
+
+    def opened(self, key):
+        """
+        Returns:
+            int | None: The highest tier open as far as the clears go (星识等级 may still lock it), None if the page
+                was never looked at
+        """
+        return self.tiers.get(key, {}).get('open')
+
     def cleared(self, key, tier, stages):
         """
         Args:
@@ -182,6 +200,8 @@ class TierMemory:
         if tier >= entry.get('reached', {'tier': tier + 1})['tier']:
             del entry['reached']
         entry['won'] = max(entry['won'], tier)
+        if 'open' in entry:
+            entry['open'] = max(entry['open'], tier + 1)
         self.save()
 
     def result(self, key, tier, main):

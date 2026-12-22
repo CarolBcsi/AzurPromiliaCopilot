@@ -18,6 +18,13 @@ AUTO_IDLE = 'DailyDungeon_101'
 class DungeonPlanner:
     dungeon_auto_difficulty = None
 
+    def dungeon_open(self, stage):
+        """
+        Returns:
+            int | None: The highest difficulty of a stage its page showed open, None if it was not looked at yet
+        """
+        return self.dungeon_tiers.opened(f'dungeon:{stage.id}')
+
     def dungeon_is_auto(self):
         return self.config.Dungeon.Stage == AUTO
 
@@ -32,7 +39,8 @@ class DungeonPlanner:
             self.dungeon_auto_difficulty = None
             logger.warning('No growth plan yet (task Planner), farm the stage of no plan')
             return DailyDungeon.find(AUTO_IDLE), 0
-        sources = daily_sources(plan.player_level, self.config.Dungeon.Difficulty, cap=self.dungeon_tier_cap)
+        sources = daily_sources(plan.player_level, self.config.Dungeon.Difficulty, cap=self.dungeon_tier_cap,
+                                top=self.dungeon_open)
         found = farm_next(sources, plan.needs, stamina=10 ** 6)
         if found is None:
             self.dungeon_auto_difficulty = None
@@ -41,7 +49,10 @@ class DungeonPlanner:
                         f'farm {DailyDungeon.find(AUTO_IDLE).cn}')
             return DailyDungeon.find(AUTO_IDLE), 0
         source, runs, first = found
-        self.dungeon_auto_difficulty = ROMAN[source.difficulty - 1]
+        self.dungeon_auto_difficulty = ROMAN[source.fight - 1]
+        if source.through:
+            # One clear opens the next difficulty, then the plan is asked again
+            runs = 1
         logger.info(f'[DungeonPlan] {need_reason(source, first)}; {runs} claims')
         return source.stage, runs
 

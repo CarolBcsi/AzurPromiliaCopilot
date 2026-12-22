@@ -5,12 +5,13 @@ from alasio.base.timer import getnow
 from alasio.logger import logger
 
 from tasks.combat.keywords import CharacterKit
+from tasks.combat.tiers import TierMemory
 from tasks.planner.farm import daily_sources, farm_days, source_of
 from tasks.planner.model import (
     AVATAR, PLANNER_SLOTS, Plan, Targets, auto_order, character_bill, item_text, level_text, plan_needs, plan_save,
     stock_text)
 from tasks.planner.particle import particle_amounts
-from tasks.planner.report import dashboard_values, plan_lines, unfarmable
+from tasks.planner.report import dashboard_values, locked_lines, plan_lines, unfarmable
 from tasks.planner.scan import ROSTER_LIST, PlannerScan
 from tasks.planner.stock import PlannerStock, kibo_scan_items, stock_needs_boxes, stock_scan_items
 from tasks.weekly.boss import boss_planned
@@ -31,7 +32,8 @@ def plan_sources(config, player_level):
     from tasks.dungeon.keywords import DailyDungeon
     from tasks.planner.farm import STAMINA_DAY, fight_difficulty
     difficulty = config.cross_get('Dungeon', 'Dungeon', 'Difficulty', 'highest')
-    daily = daily_sources(player_level, difficulty)
+    tiers = TierMemory(config)
+    daily = daily_sources(player_level, difficulty, top=lambda stage: tiers.opened(f'dungeon:{stage.id}'))
     weekly = []
     if config.cross_get('Weekly', 'Scheduler', 'Enable', False):
         boss = boss_planned(config)
@@ -199,6 +201,8 @@ class Planner(PlannerStock, PlannerScan):
         missing = unfarmable(plan, daily + [s for s, _ in weekly])
         if missing:
             logger.info(f'No stage of the stamina gives: {missing}')
+        for line in locked_lines(plan, daily + [s for s, _ in weekly]):
+            logger.info(line)
         logger.attr('PlanShort', {item_text(item): n for item, n in plan.shortfall().items()})
 
         self.ui_goto_main()
