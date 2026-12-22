@@ -9,12 +9,15 @@ from datetime import timedelta
 
 from alasio.logger import logger
 
-from module.base.server_day import RESET_HOUR, server_now
+from module.base.server_day import RESET_HOUR, server_day, server_now
+from module.base.words import has_word
+from module.config.config_file import ConfigFile
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
-from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood
+from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeLaborType
 from tasks.home.loop.catalog import item_products, recipe_key
 from tasks.home.loop.daily import HomeDaily, game_days
 from tasks.home.loop.day import MINED, item_name, loop_day
+from tasks.home.loop.gather import gathering_placed, labour_gaps, main_good, ranch_worth
 from tasks.home.loop.plan import horizon_hours, loop_plan, station_recipes
 from tasks.home.loop.state import HomeState, key_of
 from tasks.home.order import ORDER_SUBMIT_DY
@@ -22,6 +25,7 @@ from tasks.home.order import ORDER_SUBMIT_DY
 # The tasks whose Enable of the scheduler decides about a station: the player's switches stay in force
 STATION_TASKS = {2014: 'HomeMill', 10001: 'HomeCook', 2027: 'HomeCook'}
 MILL, COOKING_POT = 2014, 10001
+HATCHERY = 3023
 # currency id of the home coins
 HOME_COIN = 103
 
@@ -59,6 +63,8 @@ class HomeLoopNotes:
     loop_week = None
     # Hours of the game day the table was at 0
     loop_empty = 0.
+    # An egg hatches in one of the hatcheries of this visit
+    loop_hatching = False
     # Satiety on the table when this visit came, None if not read
     loop_came = None
     # key -> amount the orders, the forge, the buildings and the cards still take
@@ -79,6 +85,7 @@ class HomeLoopNotes:
         self.loop_came = None
         self.loop_begun = []
         self.loop_keep = {}
+        self.loop_hatching = False
         if getattr(self.config, 'is_template_config', False) or loop_mode(self.config) == 'off':
             return
         self.loop_began = time.monotonic()
@@ -117,18 +124,58 @@ class HomeLoopNotes:
         seconds = time.monotonic() - self.loop_began
         state.note_cost(f'task:{task}', seconds)
         state.note_visit(now)
+        self.loop_mines()
         plots = self.loop_plots()
         plan = loop_plan(
             state, now, buildings=self.loop_buildings(), plots=plots,
             player_level=known_player_level(self.config, default=0),
             reset=next_reset(now),
         )
-        self.loop_count(state, plan, now)
         day = self.loop_today(now)
+        self.loop_count(state, plan, now, day.plan.coins)
         state.save()
         self.loop_log(plan, task, seconds)
         day.log()
+        self.loop_log_places(day.plan)
         return plan
+
+    def loop_mines(self):
+        """
+        The gathering buildings without a kibo, from the daily look of the Home task (HomeLabour). A look of another
+        day says nothing new, what was known stays.
+        """
+        record = ConfigFile(self.config, 'labour').load()
+        if record.get('watched') != server_day():
+            return
+        empty = record.get('unstaffed') or []
+        for building in gathering_placed(self.loop_slots()):
+            if HomeBuilding.find(building).cn in empty:
+                self.loop_state.note_empty(building, 'worker', main_good(building))
+            else:
+                self.loop_state.note_empty(building)
+
+    def loop_slots(self):
+        """
+        Returns:
+            list[int]: HomeBuilding id of every building of the last scan, one for each copy
+        """
+        from tasks.home.building import BuildingLayoutRecord
+        return list(BuildingLayoutRecord.for_config(self.config).slots.values())
+
+    def loop_log_places(self, plan):
+        """The places without a queue: work types short of kibo, and the ranch"""
+        types = ConfigFile(self.config, 'labour').load().get('types') or {}
+        short, spare = labour_gaps([HomeBuilding.find(b) for b in self.loop_slots()],
+                                   {int(k): int(v.get('pool', 0)) for k, v in types.items()})
+        for name, rows in (('LoopShort', short), ('LoopSpare', spare)):
+            logger.attr(name, {HomeLaborType.find(k).cn: f'{have} for {places}' for k, (have, places) in rows.items()})
+        level = self.home_level()
+        # only the tasks that pass the hub read its chips
+        free = getattr(self, 'hub_chips', {}).get('pasture')
+        if level is not None and free is not None:
+            logger.attr('LoopRanch', f'{level.pasture_worker_max - free}/{level.pasture_worker_max}')
+        logger.attr('LoopRanchWorth', {'+'.join(map(item_name, goods)): round(coins)
+                                       for goods, coins in ranch_worth(plan)[:4]})
 
     def loop_plots(self):
         """
@@ -188,15 +235,17 @@ class HomeLoopNotes:
         """
         return list(self.loop_placed())
 
-    def loop_count(self, state, plan, now):
-        """The hours since the last visit, by what that visit left"""
+    def loop_count(self, state, plan, now, planned=0):
+        """The hours since the last visit, by what that visit left; planned: coins of the day plan"""
         daily = HomeDaily(self.config)
         before = {}
         for outlook in plan.outlooks:
             last = daily.now.get(str(outlook.building))
             if last is not None:
-                before[outlook.building] = (outlook.name, int(last['until']), last.get('cause', 'not_visited'))
-        daily.count(now, before, table_empty=daily.satiety == 0 and self.loop_came == 0, income=self.loop_income)
+                before[outlook.building] = (outlook.name, int(last['until']), last.get('cause', 'not_visited'),
+                                            last.get('stops_by', ''))
+        daily.count(now, before, table_empty=daily.satiety == 0 and self.loop_came == 0, income=self.loop_income,
+                    planned=planned)
         daily.satiety = state.count('satiety')
         daily.save(plan)
         self.loop_empty = daily.day(game_days(now, now + 1)[0][0])['table_empty_h']
@@ -391,6 +440,27 @@ class HomeLoopNotes:
             self.loop_state.counts.pop('sold', None)
             self.loop_state.note_count('sold', used)
         return used
+
+    def hatch_tiles(self):
+        tiles = super().hatch_tiles()
+        if self.loop_state is not None:
+            self.loop_hatching |= any(has_word(state, '工作') for _, state in tiles)
+        return tiles
+
+    def hatchery_visit(self, tile):
+        taken, eggs, busy, queue = super().hatchery_visit(tile)
+        if self.loop_state is not None:
+            self.loop_hatching |= busy > 0
+        return taken, eggs, busy, queue
+
+    def hatch(self):
+        taken = super().hatch()
+        if self.loop_state is not None:
+            # with new eggs switched off an idle hatchery is the player's choice
+            cause = '' if not self.config.HomeHatch.Incubate or self.loop_hatching else (
+                'egg' if self.hatch_eggs_out else 'card' if self.hatch_cards_out else '')
+            self.loop_state.note_empty(HATCHERY, cause)
+        return taken
 
     def cook_open(self, building_id=None):
         opened = super().cook_open(building_id)

@@ -8,11 +8,12 @@ from datetime import timedelta
 from alasio.logger import logger
 
 from module.base.server_day import RESET_HOUR, server_now
-from tasks.home.keywords import HomeOrder, HomeSeed
+from tasks.home.keywords import HomeBuilding, HomeOrder, HomeSeed
 from tasks.home.loop.catalog import Catalog, base_key, by_base, home_catalog, recipe_key
 from tasks.home.loop.daily import game_days
 from tasks.home.loop.economy import (
     DayPlan, HomeStock, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start, sale_rules)
+from tasks.home.loop.gather import coins_lost
 from tasks.home.loop.state import key_of
 from tasks.item.keywords import Item
 
@@ -58,6 +59,9 @@ class LoopDay:
         name = self.names.get
         logger.info(f'[LoopDay] {self.plan.coins:.0f} coins and {self.plan.satiety:.0f} satiety a day')
         logger.attr('LoopSeeds', {name(k): n for k, n in self.plan.seeds.items()})
+        if self.plan.lost:
+            logger.warning('[LoopLost] Without a kibo: ' + ', '.join(
+                f'{HomeBuilding.find(int(b)).cn} {coins:.0f} coins a day' for b, coins in self.plan.lost.items()))
         rates = sorted(self.plan.rate.items(), key=lambda kv: -kv[1])
         logger.attr('LoopRates', {name(k): round(n) for k, n in rates})
         logger.attr('LoopOrders', [(o, coins) for o, _, coins in self.orders])
@@ -145,8 +149,12 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     saved = dict(state.day_plan)
     day = game_days(now, now + 1)[0][0]
     stations = {str(b): n for b, n in sorted(placed.items())}
+    # a mine that lost its kibo, or got one, makes another day
+    mines = [int(b) for b, (_, cause, _) in sorted(state.empty.items()) if cause == 'worker']
+    stations.update({f'empty:{b}': 1 for b in mines})
     if (saved.pop('day', ''), saved.pop('stations', None)) != (day, stations) or known > saved.pop('known', 0):
         plan = day_plan(home, catalog, keep=keep)
+        plan.lost = coins_lost(home, catalog, plan, mines, player_level, keep=keep)
         state.day_plan = {'day': day, 'stations': stations, 'known': known, **vars(plan)}
     else:
         saved.pop('known', None)
