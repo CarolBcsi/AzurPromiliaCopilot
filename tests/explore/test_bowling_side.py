@@ -120,7 +120,7 @@ def test_search_once_per_stage_until_a_measured_yaw(monkeypatch, sequence, searc
     monkeypatch.setattr(bowling, 'read_rolls', lambda *_: (0, 3))
     assert plan.aim(ui, 3, 0) == ((0, None, None) if ready else None)
     angles = [call.args[0] for call in ui.joystick.camera_turn.call_args_list]
-    assert angles[:searches] == [side.SWEEP] * searches
+    assert angles[:searches] == [49.] * searches
     assert angles[searches:] == pytest.approx([-26.] * turns, abs=.5)
     ui.device.touch.down.assert_not_called()
 

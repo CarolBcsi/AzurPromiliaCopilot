@@ -88,7 +88,7 @@ class Joystick:
         self.device = device
         # Pixels per degree of a camera turn, learnt per config and way of control
         way = 'cloud' if getattr(device, 'is_cloud_web', False) else 'touch'
-        self.camera_drag = CameraDrag(getattr(device, 'config', None), way)
+        self.camera_drag = CameraDrag.shared(getattr(device, 'config', None), way)
         # Bearing the camera looks at, `screen angle = bearing - camera`
         self.camera = 0.
         self.point = None
@@ -298,10 +298,13 @@ class Joystick:
 
         Args:
             degree (float): Positive is clockwise (to the right)
+
+        Returns:
+            bool: False if the turn is too small for a drag, nothing was sent
         """
         distance = degree / self.camera_drag.per_px
         if abs(distance) < CAMERA_DRAG_MIN:
-            return
+            return False
         logger.info(f'Camera turn {degree:.0f}')
         x, y = CAMERA_DRAG_START
         builder = self._builder(CONTACT_CAMERA)
@@ -324,6 +327,7 @@ class Joystick:
             self.camera_drag.moved()
         self.camera = (self.camera + degree) % 360
         self.device.stuck_record_clear()
+        return True
 
     @property
     def turning(self):

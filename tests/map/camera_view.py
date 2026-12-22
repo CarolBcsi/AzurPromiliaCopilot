@@ -77,6 +77,7 @@ class Walker:
 
     def __init__(self, view):
         self.device, self.joystick = view, view.joystick
+        self.place = (0., 0.)
         self.minimap = SimpleNamespace(update=self.update)
 
     def map_screenshot(self):
@@ -84,14 +85,14 @@ class Walker:
         return self.device.now
 
     def update(self, image, now=None):
-        self._camera_seen(self.camera, self.device.now)
+        self._camera_seen(self.camera, self.device.now, self.place)
         return SimpleNamespace(camera=self.camera)
 
 
 def known(per_px=.35):
     """A CameraDrag that has its turns"""
     drag = CameraDrag()
-    drag.turns = [per_px] * drag.KEEP
+    drag.turns = [(200, 200 * per_px)] * drag.KEEP
     return drag
 
 

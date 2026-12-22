@@ -388,7 +388,8 @@ def aim_planned(ui, yaw, lane, total, remaining, floor, reference=None):
             # Below the smallest drag
             return state[0], yaw, scene
         logger.info(f'T19: view {yaw:.1f}°, lane {lane:.1f}°, turning {delta:+.1f}°')
-        ui.joystick.camera_turn(delta)
+        if ui.joystick.camera_turn(delta) is False:
+            return state[0], yaw, scene
         ui._mg_settle(.65)
         turned = True
         previous = None

@@ -39,7 +39,7 @@ def test_south_approach_can_only_request_one_left_search(monkeypatch, bad):
     elif bad in ('frozen', 'popup', 'no_hud', 'other_turn'):
         assert turns == []
     else:
-        assert turns == [opening.SWEEP]
+        assert turns == [49.]
     ui.device.touch.down.assert_not_called()
 
 

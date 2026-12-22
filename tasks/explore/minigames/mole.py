@@ -439,6 +439,8 @@ class _Hold:
     # of the round and no hole came into view. Out of steps this close, keep the camera all the same.
     CLOSE = 1.
     BEARING = 8.
+    # What a turn does at first, per degree asked. The round measures its own
+    GAIN = 1.
     # Steps and drags in a row before the stance counts as out of reach for this approach
     STEPS = 6
     TURNS = 4
@@ -451,6 +453,8 @@ class _Hold:
         self.stance = stance
         self.steps = 0
         self.turns = 0
+        self.gain = self.GAIN
+        self.turned = None
         self.coast = 0.
 
     def step(self, ui, spec, here, camera):
@@ -478,15 +482,24 @@ class _Hold:
             run_pulse(ui.device, heading, gap)
             self.steps += 1
             self.turns = 0
+            self.turned = None
             self.coast = time.monotonic() + self.COAST
             return True
         if gap <= self.PLACE:
             self.steps = 0
         error = angle_diff(stance.camera, camera)
+        if self.turned is not None:
+            before, drag = self.turned
+            gain = angle_diff(camera, before) / drag if abs(drag) >= 4.2 else 0.
+            if .36 <= gain <= 2.14:
+                self.gain = gain
+            self.turned = None
         if abs(error) <= self.BEARING or self.turns >= self.TURNS:
             return False
-        ui.joystick.camera_turn(max(-63., min(63., error)))
+        drag = max(-63., min(63., error / self.gain))
+        ui.joystick.camera_turn(drag)
         self.turns += 1
+        self.turned = camera, drag
         # 20505 07:11: the frame right after a drag still showed the camera turning (88 -> 61 -> 33 -> 60 -> 88
         # over four drags), and the stance kept a camera 28 deg off for the whole round. Let it settle.
         self.coast = time.monotonic() + self.SETTLE

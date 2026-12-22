@@ -133,5 +133,5 @@ def test_20009_east_facing_hay_view_can_only_start_a_left_search(monkeypatch, ba
     elif bad in ('one', 'frozen'):
         assert not turns
     else:
-        assert turns == [opening.SWEEP]
+        assert turns == [49.]
     ui.device.touch.down.assert_not_called()
