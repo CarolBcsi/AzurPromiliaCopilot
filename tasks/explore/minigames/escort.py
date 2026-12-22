@@ -47,6 +47,8 @@ OCR_HERD = DigitCounter((23, 248, 147, 274), name='OCR_T26_HERD')
 OCR_HERD_SCORE = DigitCounter((555, 94, 720, 159), name='OCR_T26_HERD_SCORE')
 # JP: the label ドゥルを連れ戻す is longer, the counter sits further right
 OCR_HERD_JP = DigitCounter((23, 248, 230, 274), name='OCR_T26_HERD_JP')
+# The round is played by dulu_herd.HerdRound. The fixed order with its measured starts goes once that won live
+HERD_PLAN = True
 OCR_REPLIES = Ocr((490, 180, 1250, 558), name='OCR_T26_REPLIES')
 
 
@@ -1348,6 +1350,20 @@ def _herd_round(ui, spec, points, animals, params, total):
         ui.minimap.reckon(here, 6.)
     pen = points['trigger']
     props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
+    if HERD_PLAN:
+        from tasks.explore.minigames.dulu_herd import HerdRound, pen_rails
+
+        duration = float(params['gameDuration'])
+        play = HerdRound(ui, spec, pen, animals, props, duration, rails=pen_rails(spec, pen))
+        if not play.play():
+            return FAILED
+        elapsed = duration - play.left
+        stars = sum(elapsed <= float(params[t]) for t in ('tier1', 'tier2', 'tier3'))
+        logger.info(f'T26 pl={spec.id}: round won, {total}/{total} in {elapsed:.1f}s ({stars}★)')
+        ui._mg_stars = stars
+        if not ui.is_in_main() and not ui._mg_safe_exit():
+            return FAILED
+        return _herd_rewards(ui, spec, elapsed <= float(params['tier3']), won=True)
     obstacles = props + [a[:2] for a in animals]
     # Railed pens (20004): the ways in through the rails and the wagon (dulu.pen_gaps)
     gaps = pen_gaps(spec, pen, ui.nav_walk(spec.plane)) if ui._has_nav_context() else []
