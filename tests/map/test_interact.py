@@ -1,6 +1,5 @@
 import re
 from dataclasses import dataclass
-from typing import ClassVar
 
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
@@ -14,7 +13,6 @@ from tests.sim import SimDevice
 @dataclass(repr=False, eq=False)
 class Interaction(Keyword):
     """Rows of world_interact with their ids and texts, as the generated WorldInteraction keywords have them"""
-    instances: ClassVar = {}
 
 
 TALK = Interaction(id=1, name='Interaction_1', cn='对话', en='', jp='話しかける')
