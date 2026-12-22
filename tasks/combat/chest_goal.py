@@ -272,7 +272,7 @@ class CombatChestGoal(CombatState):
             if joystick.point is not None:
                 self._chest_stand()
                 return 'walk'
-            joystick.camera_turn(bearing * 0.8)
+            joystick.camera_turn(bearing)
             self._chest_unsettle()
             return 'walk'
 
