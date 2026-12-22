@@ -1,0 +1,215 @@
+"""
+One training sim of an event, from assets/event/sim/<event id>.json (dev_tools/event_sim_extract.py).
+"""
+import json
+from difflib import SequenceMatcher
+from pathlib import Path
+
+from alasio.ext.cache import cached_property
+
+from module.base.words import new_kanji
+from module.ocr.keyword import normalize
+
+FOLDER = Path(__file__).parents[3] / 'assets/event/sim'
+
+# Kinds of an effect (GROWUP_EVENT_TYPE of the client)
+STAMINA_ADD, STAMINA_CUT = 1, 2
+ATTR_ADD, ATTR_CUT = 3, 4
+MOOD_ADD, MOOD_CUT = 5, 6
+STATUS = 10
+BOND = 13
+HERO = 14
+TRAIN_GAIN = 15
+DICE_ADD, DICE_CUT = 16, 17
+FAIL_RATE = 23
+TRAIN_STAMINA = 24
+BOND_GAIN = 25
+OUTING_GAIN = 26
+REST_GAIN = 27
+TRIAL_GAIN = 28
+EVENT = 29
+AFTER_DAYS, AFTER_TRAINS = 30, 31
+MONEY_ADD, MONEY_CUT = 32, 33
+DEBT_PHASE, DEBT_DAYS = 34, 35
+SHOP_PRICE, TRAIN_PRICE = 36, 37
+MONEY_GAIN = 38
+GOODS = 39
+WANTED = 41
+TRAIN_EXP = 49
+ONE_OF = 50
+
+
+def _numbered(table):
+    return {int(k): v for k, v in table.items()}
+
+
+class SimData:
+    """
+    The rules of one sim. Rows stay plain dicts, their fields are described in the generator.
+    """
+    _cache = {}
+
+    def __init__(self, ident):
+        with open(FOLDER / f'{ident}.json', encoding='utf-8') as f:
+            data = json.load(f)
+        self.id = data['id']
+        self.name = data['name']
+        self.days = data['days']
+        self.actions = data['actions']
+        self.outings = data['outings']
+        self.stamina, self.stamina_max = data['stamina']
+        self.mood = data['mood']
+        self.fail_factor, self.great_factor = data['modifiers']
+        self.dice = data['dice']
+        self.endless = data['endless']
+        self.attrs = [a['id'] for a in data['attrs']]
+        self.attr_names = {a['id']: a for a in data['attrs']}
+        self.rates = data['rates']
+        self.ranks = data['ranks']
+        self.moods = data['moods']
+        self.trains = _numbered(data['trains'])
+        self.rests = data['rests']
+        self.triggers = data['triggers']
+        self.starts = data['starts']
+        self.ends = _numbered(data['ends'])
+        self.trials = _numbered(data['trials'])
+        self.assists = _numbered(data['assists'])
+        self.status = _numbered(data['status'])
+        self.events = _numbered(data['events'])
+        self.options = _numbered(data['options'])
+        self.labels = data['labels']
+        self.kinds = _numbered(data['kinds'])
+        self.goods = _numbered(data['goods'])
+        self.missions = data['missions']
+        self.effects = _numbered(data['effects'])
+
+    @classmethod
+    def all_ids(cls):
+        return sorted(int(p.stem) for p in FOLDER.glob('*.json'))
+
+    @classmethod
+    def load(cls, ident):
+        if ident not in cls._cache:
+            cls._cache[ident] = cls(ident)
+        return cls._cache[ident]
+
+    @cached_property
+    def has_money(self):
+        """If a training costs money"""
+        return any(level['money'] for levels in self.trains.values() for level in levels)
+
+    """
+    Grades
+    """
+
+    def rate(self, value):
+        """
+        Returns:
+            int: Grade of an attribute, 1 for D
+        """
+        return sum(value >= row[0] for row in self.rates)
+
+    def rank(self, attrs):
+        """
+        Args:
+            attrs (dict[int, int]):
+
+        Returns:
+            int: 境界 of the sum of the attributes, 1 is the lowest
+        """
+        return sum(sum(attrs.values()) >= row[0] for row in self.ranks)
+
+    def goal(self, end):
+        """
+        Returns:
+            tuple[int, int] | None: Attribute and the value an ending asks for
+        """
+        needs = self.ends[end]['needs']
+        if 'attr' not in needs:
+            return None
+        return needs['attr'], self.rates[needs['grade'] - 1][0]
+
+    def price(self, ident):
+        """
+        Returns:
+            int: Of an article, its instalment after the next trial counted in. Seen on day 4: 内金 400, 残金 600 ×1期 for
+                a debt of [600, 2] in the table
+        """
+        goods = self.goods[ident]
+        return goods['cost'] + sum(part[0] for part in goods['debt'] if part)
+
+    """
+    Texts on the screen
+    """
+
+    @staticmethod
+    def match(text, rows, field='name', threshold=0.6):
+        """
+        Args:
+            text (str): Text read off the screen
+            rows (dict[int, dict]): Rows with a name in both languages
+
+        Returns:
+            int | None: Key of the row the text is, None if none is like it
+        """
+        text = normalize(new_kanji(text))
+        if not text:
+            return None
+        best, score = None, threshold
+        for key, row in rows.items():
+            for lang in ('cn', 'jp'):
+                name = normalize(new_kanji(row[field][lang]))
+                if not name:
+                    continue
+                if name == text:
+                    return key
+                ratio = SequenceMatcher(None, name, text, autojunk=False).ratio()
+                if ratio > score:
+                    best, score = key, ratio
+        return best
+
+    def event_options(self, event):
+        """
+        Args:
+            event (int | None):
+
+        Returns:
+            dict[int, dict]: Options of an event, of all of them if it is not known
+        """
+        if event not in self.events:
+            return self.options
+        return {i: self.options[i] for picks in self.events[event]['choices'].values() for i in picks}
+
+    @staticmethod
+    def match_option(text, rows, threshold=0.6):
+        """
+        An option on the screen is its name, a check 【name dice】 and its description.
+
+        Returns:
+            int | None:
+        """
+        text = normalize(new_kanji(text))
+        best, score = None, threshold
+        for key, row in rows.items():
+            for lang in ('cn', 'jp'):
+                name = normalize(new_kanji(row['name'][lang] + row['desc'][lang]))
+                ratio = SequenceMatcher(None, name, text, autojunk=False).ratio() if name else 0
+                if ratio > score:
+                    best, score = key, ratio
+        return best
+
+    @staticmethod
+    def match_label(text, labels):
+        """
+        Args:
+            text (str): Normalised text of the outing map
+            labels (Iterable[str]): Normalised labels
+
+        Returns:
+            bool: If it is a label of an event, one character may be wrong or missing
+        """
+        if text in labels:
+            return True
+        return len(text) > 2 and any(
+            abs(len(label) - len(text)) <= 1 and SequenceMatcher(None, label, text, autojunk=False).ratio() > 0.72
+            for label in labels)

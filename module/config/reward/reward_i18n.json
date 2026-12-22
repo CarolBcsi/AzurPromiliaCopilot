@@ -166,5 +166,85 @@
         "help": "Written by APC: one line per submitted code with the answer of the game and the date, e.g. 兑换成功 (redeemed), 兑换码无效 (invalid), 兑换码已被使用 (already used). Delete a line to have the code tried again"
       }
     }
+  },
+  "EventSim": {
+    "_info": {
+      "zh-CN": {
+        "name": "养成活动",
+        "help": "自动玩活动「花会缘结之约」和「刃鸣！狩猎盛典！」：选修行、休息、游历和选项，打考核，买局内商店，领取限时任务奖励，一局接一局直到目标完成。已经开始的一局会接着玩。一局约 30 到 60 分钟，中途可以停下，下次接着玩。不花秘虹晶，不动活动商店。"
+      },
+      "en-US": {
+        "name": "Event Training Sims",
+        "help": "Plays the events 花会缘结之约 (Blossom Meet) and 刃鸣！狩猎盛典！ (Hunting Festival): training, rest, outings and their choices, the trials, the shops inside a run, then the rewards of the event missions, run after run until the goal is reached. A run in progress goes on. A run takes 30 to 60 minutes and may be left in between. No premium currency is spent and the event shop is not touched."
+      }
+    },
+    "Event": {
+      "zh-CN": {
+        "name": "活动",
+        "help": "玩哪个活动。两个都开着时先玩奖励来得快的。",
+        "option_i18n": {
+          "all": "全部",
+          "60001": "花会缘结之约",
+          "60002": "刃鸣！狩猎盛典！"
+        }
+      },
+      "en-US": {
+        "name": "Event",
+        "help": "Which event to play. With both open the one that pays faster comes first.",
+        "option_i18n": {
+          "all": "All",
+          "60001": "花会缘结之约",
+          "60002": "刃鸣！狩猎盛典！"
+        }
+      }
+    },
+    "Goal": {
+      "zh-CN": {
+        "name": "目标",
+        "help": "全部奖励：一直玩到限时任务的奖励全部领完，包括五个结局。全部结局：只补还没有达成的结局。指定结局：只玩到那个结局达成。",
+        "option_i18n": {
+          "rewards": "全部奖励",
+          "endings": "全部结局",
+          "ending_1": "第一个结局",
+          "ending_2": "第二个结局",
+          "ending_3": "第三个结局",
+          "ending_4": "第四个结局",
+          "ending_5": "第五个结局"
+        }
+      },
+      "en-US": {
+        "name": "Goal",
+        "help": "All rewards: until every event mission is claimed, the five endings are part of them. All endings: only the endings still missing. One ending: until that one is reached.",
+        "option_i18n": {
+          "rewards": "All rewards",
+          "endings": "All endings",
+          "ending_1": "First ending",
+          "ending_2": "Second ending",
+          "ending_3": "Third ending",
+          "ending_4": "Fourth ending",
+          "ending_5": "Fifth ending"
+        }
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "时间上限",
+        "help": "每次最多玩多少分钟，到时间后玩完当天再让其他任务运行，之后接着玩。"
+      },
+      "en-US": {
+        "name": "Time Limit",
+        "help": "Minutes one turn may take. The day of the run is finished, then other tasks have their turn and the run goes on later."
+      }
+    },
+    "EarlyUnlock": {
+      "zh-CN": {
+        "name": "提前解锁活动",
+        "help": "活动需要先完成某段剧情时，用活动页面的「立即解锁」提前开放。注意：这会改变剧情的先后顺序。"
+      },
+      "en-US": {
+        "name": "Unlock Events Early",
+        "help": "If an event asks for a part of the story first, open it with 立即解锁 on its page. Note that this changes the order of the story."
+      }
+    }
   }
 }

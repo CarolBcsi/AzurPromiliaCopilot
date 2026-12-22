@@ -1,0 +1,432 @@
+"""
+One run of a training sim, from whatever page it stands on to its end.
+
+A day of a run (seen live on JP 2026-12-22): three actions, each a training or a rest; the card of the new day; the
+outing with its points; the next day. After the last action before a trial comes the day of the trial, then its result.
+Every page is told by an icon, everything else in a run goes on with a tap anywhere (results, banners, day cards).
+"""
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.base.page.asset import MENU_CLOSE
+from assets.base.popup.asset import POPUP_CONFIRM
+from assets.event.sim.asset import (
+    SIM_CARD_LEAVE, SIM_CARD_START, SIM_OUTING_CHECK, SIM_SHOP_LEAVE, SIM_TEXT_BUTTON, SIM_TEXT_NEXT, SIM_TRIAL_SKIP,
+    SIM_TRIAL_START)
+from module.base.button import ClickButton
+from module.exception import RequestHumanTakeover
+from tasks.base.guide import read_guide
+from tasks.event.page import EventPage
+from tasks.event.sim.data import SimData
+from tasks.event.sim.fight import SimFight
+from tasks.event.sim.page import (
+    OCR_SIM_TRAIN_STAMINA, SIM_FAILED_AGAIN, SIM_REST, SIM_RESULT_AGAIN, SIM_RESULT_BACK, SIM_TAP, SIM_TRAIN,
+    SIM_TRIAL_GO)
+from tasks.event.sim.policy import RunState, SimPolicy
+from tasks.event.sim.shop import SIM_SHOP, SimShop
+
+# Seconds on a page nobody knows before the task gives up, the loading into a trial is the longest
+SIM_UNKNOWN = 50
+# A trial is fought again for its last score goal, it is worth attributes and opens the skip of later runs
+SIM_FIGHTS = 3
+# Lost ones cost nothing but time
+SIM_FIGHTS_LOST = 6
+# An event nobody can name on the outing map
+UNKNOWN = -1
+
+
+class SimRun(SimShop, EventPage):
+    policy: SimPolicy
+    state: RunState
+
+    def sim_load(self, ident):
+        """
+        Args:
+            ident (int): Event id
+        """
+        self.sim = SimData.load(ident)
+        self.policy = SimPolicy(self.sim)
+        self.state = RunState(self.sim)
+        self.sim_reset_day()
+        self.sim_pins = []
+        self.sim_text_timer = Timer(1.5, count=3)
+        # The score counts up, then the stars of its goals come in
+        self.sim_result_timer = Timer(4, count=6)
+        # Fights of the trial on hand, and if the way into one is on screen
+        self.sim_fights = 0
+        self.sim_fighting = False
+
+    def sim_reset_day(self):
+        # Trainings seen for the next action, index -> SimTraining, and what was decided from them
+        self.sim_views = {}
+        self.sim_view = None
+        self.sim_plan = None
+        self.sim_read = False
+        # Outing: the pins of today were read, the one to look at, the one to start
+        self.sim_pins_read = False
+        self.sim_pin = None
+        self.sim_goal_pin = None
+        self.sim_event = None
+        self.sim_shopped = False
+        self.sim_leaving = False
+
+    """
+    State
+    """
+
+    def sim_day_index(self, rank, left):
+        """
+        The page only shows the days to the next trial. Which trial that is tells the 境界 it recommends.
+
+        Returns:
+            int | None: Days of the run before today
+        """
+        phases = sorted({(t['phase'], t['rank']) for t in self.sim.trials.values() if t['phase'] <= 3})
+        found = [phase for phase, value in phases if value == rank]
+        if not found or left is None:
+            return None
+        phase = found[0] - 1
+        days = self.sim.days
+        return sum(days[:phase + 1]) - left if left <= days[phase] else None
+
+    def sim_update_state(self):
+        """
+        Pages:
+            in: run page
+
+        Returns:
+            bool: If all of it was read
+        """
+        attrs, stamina = self.sim_read_attrs(), self.sim_read_stamina()
+        actions, left = self.sim_read_actions(), self.sim_read_days()
+        day = self.sim_day_index(self.sim_read_trial_rank(), left)
+        if attrs is None or stamina is None or actions is None or not left:
+            return False
+        state = self.state
+        state.attrs, state.stamina, state.actions, state.mood = attrs, stamina, actions, self.sim_read_mood()
+        if day is not None:
+            state.day = day
+        if self.sim.has_money:
+            state.money, state.debt = self.sim_read_money() or state.money, self.sim_read_debt()
+        state.status = dict.fromkeys(self.sim_read_status())
+        logger.attr('SimState', f'day {state.day + 1}, {actions} actions, stamina {stamina}, mood {state.mood}, '
+                                f'{attrs}, {state.money}')
+        return True
+
+    """
+    Pages
+    """
+
+    def sim_on_run(self):
+        """
+        A day of training: look at the trainings, then train or rest
+        """
+        if self.sim_plan == 'rest':
+            self.click_interval(SIM_REST, interval=3)
+            return
+        if not self.sim_read:
+            self.sim_read = self.sim_update_state()
+            return
+        self.click_interval(SIM_TRAIN, interval=3)
+
+    def sim_on_train(self):
+        if self.sim_plan == 'rest':
+            self.appear_then_click(MENU_CLOSE, interval=2)
+            return
+        chosen = self.sim_training_chosen()
+        if chosen is None:
+            return
+        # A tap on the chosen one trains, so it is always told apart on this very screenshot, not on what was read
+        if self.sim_plan is not None:
+            self.click_interval(self.sim_training_button(self.sim_plan, chosen=chosen == self.sim_plan), interval=2)
+            return
+        missing = [i for i in range(len(self.sim.trains)) if i not in self.sim_views]
+        if missing and chosen not in missing:
+            self.click_interval(self.sim_training_button(missing[0]), interval=2)
+            return
+        view = self.sim_read_training()
+        if view is None:
+            return
+        # The numbers count up while the page comes in: the same twice
+        if view != self.sim_view:
+            self.sim_view = view
+            return
+        self.sim_views[view.index] = view
+        if len(self.sim_views) < len(self.sim.trains):
+            return
+        self.state.stamina = self.sim_read_stamina(OCR_SIM_TRAIN_STAMINA) or self.state.stamina
+        self.sim_plan = self.sim_decide_action()
+
+    def sim_decide_action(self):
+        """
+        Returns:
+            int | str: Index of a training, or 'rest'
+        """
+        state = self.state
+        worth = {}
+        for index, view in self.sim_views.items():
+            option = index + 1
+            level = self.sim.trains[option][min(view.level, len(self.sim.trains[option])) - 1]
+            worth[index] = self.policy.train_worth(
+                state, view.gains, view.fail, supports=view.supports, stamina=level['stamina'], option=option,
+                money=level['money'])
+            if self.sim.has_money and level['money'] > state.money:
+                worth[index] = -999.
+        best = max(worth, key=worth.get)
+        rest = self.policy.rest_worth(state)
+        state.gain = state.gain * 0.8 + sum(self.sim_views[best].gains.values()) * 0.2
+        logger.attr('SimWorth', {**{i + 1: round(v, 1) for i, v in sorted(worth.items())}, 'rest': round(rest, 1)})
+        return 'rest' if rest > worth[best] else best
+
+    def sim_on_outing(self):
+        points = self.sim_read_points()
+        if points is None:
+            return
+        self.sim_plan, self.sim_read, self.sim_views = None, False, {}
+        self.state.outing = bool(points)
+        if not self.sim_pins_read:
+            pins = self.sim_read_pins()
+            for pin in pins:
+                old = [p for p in self.sim_pins if p.same(pin) and p.label == pin.label]
+                pin.event = old[0].event if old else None
+            self.sim_pins, self.sim_pins_read = pins, True
+            return
+        unknown = [p for p in self.sim_pins if p.event is None]
+        if points and unknown:
+            self.sim_pin, self.sim_goal_pin = unknown[0], None
+            if self.click_interval(unknown[0].button, interval=2):
+                unknown[0].tries += 1
+                if unknown[0].tries > 3:
+                    unknown[0].event = UNKNOWN
+            return
+        known = [p for p in self.sim_pins if p.event != UNKNOWN]
+        if not points or not known:
+            if self.sim.has_money and not self.sim_shopped:
+                self.click_interval(SIM_SHOP, interval=3)
+                return
+            self.sim_leaving = True
+            self.click_interval(SIM_OUTING_CHECK, interval=3)
+            return
+        worth = {i: self.policy.event_worth(self.state, p.event) for i, p in enumerate(known)}
+        best = max(worth, key=worth.get)
+        self.sim_pin = self.sim_goal_pin = known[best]
+        if self.click_interval(known[best].button, interval=2):
+            logger.attr('SimEvents', {self.sim.events[p.event]['name']['cn']: round(worth[i], 1)
+                                      for i, p in enumerate(known)})
+
+    def sim_on_card(self):
+        event = self.sim_read_event()
+        pin = self.sim_pin
+        if pin is not None and event is not None and pin.event != event:
+            # A new card was read, the next pin starts over
+            pin.event = event
+            self.device.click_record_clear()
+        if pin is not None and pin is self.sim_goal_pin and event is not None:
+            best = max(self.policy.event_worth(self.state, p.event) for p in self.sim_pins
+                       if p.event not in (None, UNKNOWN))
+            if self.policy.event_worth(self.state, event) >= best:
+                if self.click_interval(SIM_CARD_START, interval=3):
+                    self.sim_event = event
+                    if pin in self.sim_pins:
+                        self.sim_pins.remove(pin)
+                return
+        self.appear_then_click(SIM_CARD_LEAVE, interval=2)
+
+    def sim_on_text(self):
+        """
+        The text of an event waits for one of its options
+        """
+        if not self.sim_text_timer.reached():
+            # The text is still written, a tap below it shows all of it and does nothing to the options
+            self.click_interval(SIM_TEXT_NEXT, interval=0.6)
+            return
+        options = self.sim_read_options()
+        if not options:
+            self.sim_text_timer.reset()
+            return
+        event = self.sim_event or self.sim_read_event()
+        if self.click_interval(self.sim_pick_option(event, options).button, interval=2.5):
+            self.sim_text_timer.reset()
+
+    def sim_pick_option(self, event, options):
+        """
+        Args:
+            event (int | None):
+            options (list[SimOption]): As they stand on the screen
+
+        Returns:
+            SimOption: The one worth most. Nothing outside the run depends on it, so the first one if none is known
+        """
+        rows = self.sim.event_options(event)
+        worth = []
+        for option in options:
+            ident = self.sim.match_option(option.text, rows)
+            if ident is not None:
+                worth.append((self.policy.option_worth(self.state, ident), option, ident))
+        logger.attr('SimOptions', {o.number: (i, round(w, 1)) for w, o, i in worth})
+        if not worth:
+            logger.warning(f'No option of event {event} is known: {[o.text for o in options]}')
+            return options[0]
+        return max(worth, key=lambda row: row[0])[1]
+
+    def sim_on_shop(self):
+        if not self.sim_shopped:
+            self.sim_shop_visit()
+            self.sim_shopped = True
+        self.appear_then_click(SIM_SHOP_LEAVE, interval=2)
+
+    def sim_on_trial(self):
+        self.sim_plan, self.sim_read, self.sim_views = None, False, {}
+        if self.sim_trial_can_skip():
+            self.appear_then_click(SIM_TRIAL_SKIP, interval=5)
+            return
+        self.sim_fights = 0
+        self.appear_then_click(SIM_TRIAL_START, interval=5)
+
+    def sim_on_trial_team(self):
+        """
+        The team of the trial is fixed
+        """
+        if self.click_interval(SIM_TRIAL_GO, interval=5):
+            self.sim_fighting = True
+
+    def sim_fight(self):
+        """
+        Pages:
+            in: the way into a trial
+            out: its result, or CHALLENGE FAILED
+        """
+        self.sim_fighting = False
+        self.sim_fights += 1
+        SimFight(config=self.config, device=self.device).combat_execute()
+        self.sim_result_timer.reset()
+
+    def sim_on_result(self):
+        if not self.sim_result_timer.reached():
+            return
+        if self.sim_fights and not self.sim_result_full() and self.sim_fights < SIM_FIGHTS:
+            if self.click_interval(SIM_RESULT_AGAIN, interval=5):
+                logger.info('The trial did not reach its last goal, fight it again')
+                self.sim_fighting = True
+            return
+        self.click_interval(SIM_RESULT_BACK, interval=2)
+
+    def sim_on_defeat(self):
+        if self.sim_fights >= SIM_FIGHTS_LOST:
+            logger.critical(f'The trial was lost {self.sim_fights} times, please win it by hand')
+            raise RequestHumanTakeover
+        if self.click_interval(SIM_FAILED_AGAIN, interval=5):
+            self.sim_fighting = True
+
+    """
+    The run
+    """
+
+    def handle_sim_guide(self):
+        """
+        The guide of a first run asks for touches inside the run only: they cost nothing but the money of the run.
+
+        Returns:
+            bool: If touched
+        """
+        if self.handle_guide_bubble():
+            return True
+        found = read_guide(self.device.image)
+        if found is None or not found[0]:
+            return False
+        if self.click_interval(ClickButton(found[1], name='SIM_GUIDE'), interval=2.5):
+            logger.info(f'Guide of the run: {found[0]}')
+        return True
+
+    def handle_sim_popup(self):
+        """
+        The only question of a run is the one on leaving an outing with points left.
+
+        Returns:
+            bool: If a dialog is up
+        """
+        if not self.appear(POPUP_CONFIRM):
+            return False
+        if self.sim_leaving:
+            self.appear_then_click(POPUP_CONFIRM, interval=2)
+        else:
+            self.handle_popup_cancel()
+        return True
+
+    def sim_run(self, until=None):
+        """
+        Plays the run on screen.
+
+        Args:
+            until (Timer): Leave the run at the next day after it is up
+
+        Returns:
+            str: 'hub' when the run is over, 'time' when the time is up
+
+        Pages:
+            in: any page of a run
+            out: hub of the event, or a page of the run
+        """
+        handlers = {
+            'run': self.sim_on_run, 'train': self.sim_on_train, 'outing': self.sim_on_outing,
+            'card': self.sim_on_card, 'text': self.sim_on_text, 'shop': self.sim_on_shop,
+            'trial': self.sim_on_trial, 'trial_team': self.sim_on_trial_team, 'result': self.sim_on_result,
+            'defeat': self.sim_on_defeat,
+        }
+        unknown = Timer(SIM_UNKNOWN, count=30).start()
+        quiet = Timer(2, count=4).start()
+        last = ''
+        for _ in self.loop():
+            if self.handle_sim_popup():
+                unknown.reset()
+                continue
+            page = self.sim_page()
+            if page != last:
+                logger.attr('SimPage', page or '-')
+                if last == 'day' and page == 'outing' or page == 'day' and last != 'day':
+                    self.sim_reset_day()
+                if last in ('train', 'run') and page in ('', 'day'):
+                    # The action was taken
+                    self.sim_plan, self.sim_read, self.sim_views = None, False, {}
+                if page == 'text':
+                    self.sim_text_timer.reset()
+                if page == 'result':
+                    self.sim_result_timer.reset()
+                if page in ('day', 'text'):
+                    # A day or an event went on
+                    self.device.click_record_clear()
+                last = page
+            if page == 'hub':
+                return 'hub'
+            if self.handle_sim_guide():
+                unknown.reset()
+                continue
+            if page in handlers:
+                unknown.reset()
+                quiet.reset()
+                if page == 'run' and until is not None and until.reached() and self.sim_plan is None:
+                    return 'time'
+                handlers[page]()
+                continue
+            if page == 'text_next':
+                # Many in a row are a long talk
+                if self.click_interval(SIM_TEXT_NEXT, interval=0.6):
+                    self.device.click_record_remove(SIM_TEXT_NEXT)
+                unknown.reset()
+                continue
+            if page == 'text_button':
+                self.appear_then_click(SIM_TEXT_BUTTON, interval=1.5)
+                unknown.reset()
+                continue
+            if self.sim_fighting:
+                self.sim_fight()
+                unknown.reset()
+                continue
+            if unknown.reached():
+                logger.critical('A page of the training sim that is not known, please go on by hand')
+                raise RequestHumanTakeover
+            # A page the guide led to, 剑技
+            if quiet.reached() and self.appear_then_click(MENU_CLOSE, interval=2):
+                continue
+            if quiet.reached() and self.click_interval(SIM_TAP, interval=1.5):
+                self.device.click_record_remove(SIM_TAP)
