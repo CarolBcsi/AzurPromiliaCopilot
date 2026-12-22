@@ -7,10 +7,10 @@ word, or through a Keyword (find, find_ocr), which has both names.
 
 The check follows OCR text inside a function: what an OCR call returns, `.ocr_text`, a parameter called `text` or
 `ocr_text`, and the names made from them. It reports a CN literal, or a constant of the module made of them, compared
-with such text by `in`, `==`, startswith(), endswith(), find(), index(), count(), replace(), split() or a regex. Fine are
-a word that the JP client writes the same way (some JP text of words_jp.json holds it, 特殊 or 体力), one whose JP text the
-same function names as well, a list that has JP words of its own (one with kana), and a name that is set to what a helper
-made of the text (`text = shop_cn(text)`).
+with such text by `in`, `==`, startswith(), endswith(), find(), index(), count(), replace(), split() or a regex.
+Fine are a word that the JP client writes the same way (some JP text of words_jp.json holds it, 特殊 or 体力), one
+whose JP text the same function names as well, a list that has JP words of its own (one with kana), and a name that is
+set to what a helper made of the text (`text = shop_cn(text)`).
 
     python -m dev_tools.check_cn_text            the places that are new or fixed since the baseline
     python -m dev_tools.check_cn_text --write    rewrite the baseline; it may only get shorter

@@ -10,6 +10,7 @@ Safety invariant:
 """
 import re
 from datetime import date
+from difflib import SequenceMatcher
 
 import cv2
 import numpy as np
@@ -20,7 +21,7 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.button import ClickButton
 from module.base.server_day import server_date, server_day
-from module.base.words import has_any_word, has_word
+from module.base.words import has_any_word, has_word, new_kanji, variants
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_kibo
 from tasks.base.ui import UI
@@ -258,6 +259,11 @@ def kibo_slot_release_status(image: np.ndarray, row: int, col: int, ocr_fn=None)
     for pill in PROTECTED_STATUS_PILLS:
         if has_word(joined, pill):
             return pill
+    # Five words only, one misread character of three leaves no doubt which one it is
+    ratio, pill = max((SequenceMatcher(None, new_kanji(joined), word).ratio(), pill)
+                      for pill in PROTECTED_STATUS_PILLS for word in variants(pill))
+    if ratio > 0.6:
+        return pill
     if kibo_slot_has_pill(image, row, col) or re.search(r'[\u3040-\u30ff\u4e00-\u9fff]', joined):
         return UNKNOWN_PILL
     return ''

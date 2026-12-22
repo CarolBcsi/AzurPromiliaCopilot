@@ -406,6 +406,11 @@ class TestReleaseModeJP:
         finally:
             set_game_lang('cn')
 
+    def test_misread_pill(self):
+        image = np.zeros((720, 1280, 3), np.uint8)
+        for text, pill in (('農圓内', '家园中'), ('騎乗申', '骑乘中'), ('出击中', '出战中'), ('冒険', '?'), ('', '')):
+            assert kibo_slot_release_status(image, 0, 0, ocr_fn=lambda area, name: [text]) == pill
+
     @image('kibo/jp_box.webp')
     def test_no_count_outside_release_mode(self, main: UI):
         assert kibo_read_release_count(main.device.image) is None
