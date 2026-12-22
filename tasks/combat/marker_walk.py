@@ -52,9 +52,9 @@ DISTANCE_SLACK = 3
 DISTANCE_SPEED = 9
 DISTANCE_SECONDS = 2
 DISTANCE_AGREE = 4
-# On the way of a stage: seconds a frame is late, seconds she runs on with the marker out of view, degrees off the middle from which the view
-# turns to it on the run, pixels and seconds of a marker that stands still while the joystick is held, times that is
-# tried before the walk goes straight at the marker
+# On the way of a stage: seconds a frame is late, seconds she runs on with the marker out of view, degrees off the
+# middle from which the view turns to it on the run, pixels and seconds of a marker that stands still while the joystick
+# is held, times that is tried before the walk goes straight at the marker
 ROUTE_LATE = 0.5
 ROUTE_BLIND = 1.5
 ROUTE_AIM = 15

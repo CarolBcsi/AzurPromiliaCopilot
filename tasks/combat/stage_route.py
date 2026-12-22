@@ -2,8 +2,8 @@
 The way between the places of a dungeon fought by hand, on the ground of its scene (assets/combat/route, written by
 dev_tools/combat_route_extract.py).
 
-The HUD of a dungeon has no map: the marker of 前往调查 tells the metres to the place and, in view, its direction. She is
-near the last place when the marker comes, so few spots of the ground fit that distance, and fewer after some steps.
+The HUD of a dungeon has no map: the marker of 前往调查 tells the metres to the place and, in view, its direction. She
+is near the last place when the marker comes, so few spots of the ground fit that distance, and fewer after some steps.
 StagePosition keeps a cloud of such spots, moves it as the joystick does and drops what no longer fits. Each spot knows
 the way on, the direction of the camera follows from the marker.
 

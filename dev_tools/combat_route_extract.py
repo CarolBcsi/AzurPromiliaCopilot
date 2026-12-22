@@ -3,8 +3,8 @@ Extract the ways between the places of a dungeon fought by hand into `assets/com
 `assets/combat/route/index.json`: dungeon id -> scene.
 
 A stage of 危机讨伐 has up to four places (前往调查, a wave at each). Their positions are the objects of its scene with
-`autoBattleIndex` (`worldmap_<scene>`), the way is the shortest one on the navigation mesh of the scene's art. The tables
-do not link a dungeon to its scene: it is the only one with the same enemies, as many of each, and the same waves
+`autoBattleIndex` (`worldmap_<scene>`), the way is the shortest one on the navigation mesh of the scene's art. No table
+links a dungeon to its scene: it is the only one with the same enemies, as many of each, and the same waves
 (`dungeon.enemy`, `dungeon.difficultIndex`; one scene for each of the 46 stages, client 1.0.1).
 
 A file has for every way k (from place k to place k + 1, k = 0 the way to the first one):
@@ -236,7 +236,8 @@ def scene_route(places, vertices, triangles):
                 dist[i, j] = value
                 height[i, j] = round((h - origin[1]) * 100)
         arrays[f'dist{k}'], arrays[f'height{k}'] = dist, height
-        print(f'  way {k}: {"start" if not k else f"{start:.1f} m{', jumps' if jump else ''}" if start is not None else "not on the mesh"}')
+        length = 'not on the mesh' if start is None else f'{start:.1f} m' + (', with jumps' if jump else '')
+        print(f'  way {k}: {length if k else "to the first place"}')
     arrays['known'] = np.array(known)
     return arrays
 
