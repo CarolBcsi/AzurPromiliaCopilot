@@ -330,7 +330,6 @@ class GrowConstant(Keyword):
 @dataclass(repr=False, eq=False)
 class GearSet(Keyword):
     """A gear set (accessory_set), Gear.set is its id"""
-    instances: ClassVar = {}
 
     # ((pieces worn, skill id), ...)
     skills: Tuple[Tuple[int, int], ...] = ()
@@ -339,7 +338,6 @@ class GearSet(Keyword):
 @dataclass(repr=False, eq=False)
 class GearAdvice(Keyword):
     """The gear the game recommends for a character from a 星识等级 on (accessory_recommend)"""
-    instances: ClassVar = {}
 
     # CharacterKit id
     hero: int
