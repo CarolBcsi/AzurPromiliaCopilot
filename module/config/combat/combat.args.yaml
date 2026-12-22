@@ -57,12 +57,6 @@ MainQuestClear:
       dt: input
       hide: true
       value: ""
-    # State, not shown: stages that lost or missed stars and the team level then, "3-4:62"; fought again once the
-    # team level grew
-    Waits:
-      dt: input
-      hide: true
-      value: ""
 
 # 入门训练 lessons (tasks/training/training.py): trial teams, nothing spent
 Training:

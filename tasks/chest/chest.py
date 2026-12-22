@@ -1129,7 +1129,8 @@ class ChestOpen(WorldInteract, World):
                         logger.warning(f'Energy switch {sw_id}: special/shiny kibo nearby, zero-attack abort')
                         return False
                     logger.info(f'Energy switch {sw_id}: clearing aggroed mob suppressing 开启 prompt')
-                    self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                    if self.field_fight(timeout=45, provoke=False, shiny_action='abort') == 'unproven':
+                        return False
                     if hasattr(self, 'ensure_on_foot'):
                         self.ensure_on_foot()
                 tapped_sw = self.interact_until_gone(

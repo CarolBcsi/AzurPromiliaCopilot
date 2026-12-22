@@ -343,6 +343,12 @@
     },
     "config": {"task": ["HomeProduce"], "group": []}
   },
+  "SpecialKibo": {
+    "group": {
+      "SpecialKibo": {"file": "kibo/kibo_model.py", "cls": "SpecialKibo", "task": "SpecialKibo"}
+    },
+    "config": {"task": ["SpecialKibo"], "group": []}
+  },
   "KiboCatch": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboCatch"},
@@ -479,6 +485,7 @@
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
       "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"},
+      "SpecialKibo": {"file": "kibo/kibo_model.py", "cls": "SpecialKibo", "task": "SpecialKibo"},
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
       "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
       "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
@@ -536,6 +543,6 @@
       "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"},
       "ParticleOverall": {"file": "dashboard/dashboard_model.py", "cls": "ParticleOverall", "task": "Dashboard"}
     },
-    "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
+    "config": {"task": ["Device", "Alas", "SpecialKibo", "Dashboard"], "group": []}
   }
 }
