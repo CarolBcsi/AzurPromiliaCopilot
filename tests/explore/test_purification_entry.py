@@ -194,6 +194,7 @@ def test_sweep_keeps_fris_and_the_unmeasured_purification_entries_unchanged(monk
     ui._region_options.return_value = (None, None, False)
     ui.nav_fly_plane_allowed.return_value = True
     ui.nav_gates_closed.return_value = []
+    ui._mg_playable = lambda targets, record: targets
     ui.bigmap_plane_set.return_value = True
     ui.world_teleports.return_value = ui.world_open_sky_teleports.return_value = []
     ui._collect_aerial_pass = False

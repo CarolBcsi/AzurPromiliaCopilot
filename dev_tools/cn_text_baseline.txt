@@ -38,17 +38,6 @@ tasks/explore/minigames/race_water_sign.py::stalled_water_sign::坐骑挑战
 tasks/explore/minigames/scarecrow_entry.py::face_and_verify::调查
 tasks/explore/minigames/totem.py::standing_tower::拆除祖赞卡之梯
 tasks/explore/minigames/totem_demolish.py::demolish::拆除祖赞卡之梯
-tasks/explore/minigames/totem_entry.py::_meadow_entry::搭建祖赞卡之梯
-tasks/explore/minigames/totem_entry.py::_read_build::拆除
-tasks/explore/minigames/totem_entry.py::_read_build::搭建祖赞卡之梯
-tasks/explore/minigames/totem_entry.py::_read_build::祖赞卡
-tasks/explore/minigames/totem_entry.py::_read_build::重新搭建
-tasks/explore/minigames/totem_entry.py::_read_build::重置
-tasks/explore/minigames/totem_entry.py::face_pedestal::拆除
-tasks/explore/minigames/totem_entry.py::face_pedestal::搭建祖赞卡之梯
-tasks/explore/minigames/totem_entry.py::face_pedestal::重新搭建
-tasks/explore/minigames/totem_entry.py::face_pedestal::重置
-tasks/explore/minigames/totem_pillow.py::open_pillow::堆叠抱枕
 tasks/explore/minigames/wumi_shuffle.py::crate_prompt::藏在这里?
 tasks/freebies/pami.py::PamiLetterReward.pami_check_shiny_sightings::什么也没有
 tasks/home/order.py::HomeOrder._read_order_tier::中级

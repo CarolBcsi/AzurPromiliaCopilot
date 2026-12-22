@@ -24,7 +24,7 @@ def test_observation_stop_requires_the_original_tent(pl, bad, states, expected):
     original = spec.to_route_target()
     target = original if bad == 'original_target' else photo_marker.photo_marker_target(original)
     stop = RouteStop(original.position if bad == 'mismatch' else target.position, 'minigame', target=target)
-    ui.is_stop_blocked_by_energy_door.return_value = ui.mg_rest_enabled = False
+    ui.is_stop_blocked_by_energy_door.return_value = ui.mg_rest_enabled = ui.mg_must_leave.return_value = False
     ui.chest_count = 0
     ui._last_mg_scan_sig = target.plane, target.region
     ui._mg_changed_planes = set()
