@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,9 +11,9 @@ from module.base.server_day import SERVER_TZ
 from module.config.config import Config
 from tasks.base.page import page_event_shop, page_shop
 from tasks.event.keywords import GameEvent
-from tasks.shop.planner import EVENT_FILTER_DEFAULT, Offer, goods_class, plan_purchase
+from tasks.shop.planner import EVENT_FILTER_DEFAULT, Offer, goods_class, parse_filter, plan_purchase
 from tasks.shop.shop import Shop
-from tasks.shop.ui import ShopCard
+from tasks.shop.ui import LimitOcr, ShopCard
 from tests.jp_util import jp
 
 EVENT = GameEvent.find(10001)
@@ -85,6 +86,119 @@ class TestPlan:
     def test_never(self):
         bought = {g.cn for g, _ in plan(10 ** 6)}
         assert '幻彩的星结卡' not in bought and '尤尼*100' not in bought and '尤尼*2500' in bought
+
+
+ECHO = '青华幼狐的回响'
+ORDER = mod.EventShop.event_shop_order(SimpleNamespace(First=(ECHO,), Filter=Config('template').ShopEvent.Filter))
+# The owner's shop on 2026-12-22: the first 回响 (3), the tickets and some more sold out
+SOLD = {1001501: 0, 1001511: 0, 1001512: 0, 1001515: 0, 1001707: 0, 1001514: 2}
+
+
+def first_plan(balance, sold=SOLD, order=ORDER, **kwargs):
+    offers = [Offer(goods=g, left=sold.get(g.id, g.limit)) for g in GOODS]
+    return [(g.cn, n) for g, n in plan_purchase(offers, balance, filter_text=order, **kwargs)]
+
+
+class TestFirst:
+    """ShopEvent.First: goods in front of the classes"""
+
+    def test_saves(self):
+        assert first_plan(250, save=True) == []
+        assert first_plan(835, save=True) == [(ECHO, 2)]
+        assert first_plan(1650, save=True) == [(ECHO, 4)]
+        # Then the classes go on
+        assert first_plan(1850, save=True) == [(ECHO, 4), ('永耀之星辰·煌', 2)]
+
+    def test_nothing_kept_at_the_end(self):
+        # The last days: the 回响 it can pay, the rest of the points on what comes after them
+        bought = first_plan(835)
+        assert bought[0] == (ECHO, 2) and len(bought) > 1
+        prices = {g.cn: g.price for g in GOODS}
+        assert sum(prices[name] * n for name, n in bought) > 835 - 10
+
+    def test_before_the_tickets(self):
+        assert first_plan(500, sold={}, save=True) == [(ECHO, 1)]
+        assert first_plan(500, sold={}, order=EVENT_FILTER_DEFAULT, save=True) == [('纯粹忆痕', 4)]
+
+    def test_empty_changes_nothing(self):
+        conf = Config('template').ShopEvent
+        assert conf.First == ()
+        order = mod.EventShop.event_shop_order(conf)
+        for balance in (250, 835, 1703, 9400):
+            for save in (True, False):
+                assert first_plan(balance, order=order, save=save) == \
+                    first_plan(balance, order=EVENT_FILTER_DEFAULT, save=save)
+
+    def test_options(self):
+        from module.config.gen import event_shop_goods
+        names = [g.cn for g in event_shop_goods()]
+        assert ECHO in names and '幻彩的星结卡' not in names and '尤尼*100' not in names
+        # Every option is found by the filter as goods
+        assert parse_filter(names) == names
+
+    @pytest.mark.parametrize('seen, scans, bought', [
+        # Every card seen: 250 points are saved
+        ([None], 1, []),
+        # The 回响 missed once, then seen
+        ([1001513, None], 2, []),
+        # Never seen: nothing that comes after them is bought
+        ([1001513, 1001513], 2, [])])
+    def test_missed_card(self, monkeypatch, seen, scans, bought):
+        main, made = self.trade(monkeypatch, seen)
+        got = main.shop_trade(mod.EVENT_SHOP_GRID, None, GOODS, 250, filter_text=ORDER, save=True)
+        assert got == bought and made['scans'] == scans and not made['bought']
+
+    def test_missed_card_further_down(self, monkeypatch):
+        # A card missed after what is bought today does not matter
+        main, made = self.trade(monkeypatch, [1001706])
+        main.shop_trade(mod.EVENT_SHOP_GRID, None, GOODS, 835, filter_text=ORDER, save=True)
+        assert made == {'scans': 1, 'bought': [(1001513, 2)]}
+
+    @staticmethod
+    def trade(monkeypatch, seen):
+        main = Game()
+        made = {'scans': 0, 'bought': []}
+
+        def scan(self, grid, candidates, wanted=None, sections=None):
+            assert any(g.cn == ECHO for g in wanted)
+            missed = seen[made['scans']]
+            made['scans'] += 1
+            return {g: ShopCard(goods=g, button=None, left=SOLD.get(g.id, g.limit), price=g.price)
+                    for g in candidates if g.id != missed}
+
+        def buy(self, grid, dialog, card, count, candidates):
+            made['bought'].append((card.goods.id, count))
+            return count
+        monkeypatch.setattr(Game, 'shop_scan', scan)
+        monkeypatch.setattr(Game, 'shop_trade', Shop.shop_trade)
+        monkeypatch.setattr(Game, 'shop_buy', buy)
+        monkeypatch.setattr(Game, 'shop_find', lambda self, grid, goods, candidates, forward=False: ShopCard(
+            goods=goods, button=None, left=SOLD.get(goods.id, goods.limit), price=goods.price))
+        return main, made
+
+
+class TestTwoLimits:
+    """青华幼狐的回响 is there twice in 阶段一, with a limit of 3 and of 4"""
+
+    @image('event/shop_sold.webp')
+    def test_sold_out(self, main: Shop):
+        card = next(c for c in main.shop_cards(mod.EVENT_SHOP_GRID, GOODS) if c.goods.cn == ECHO)
+        assert (card.goods.id, card.left, card.others) == (1001512, 0, ())
+
+    @pytest.mark.parametrize('left', [1, 2, 3, 4])
+    @image('event/shop_top.webp')
+    def test_partly_bought(self, main: Shop, monkeypatch, left):
+        # With 2 left it was taken for the one of 3, which is sold out
+        results = mod.EVENT_SHOP_GRID.ocr.detect_and_ocr(main.device.image)
+        limit = [r for r in results if '4/4' in r.ocr_text]
+        assert len(limit) == 1
+        limit[0].ocr_text = limit[0].ocr_text.replace('4/4', f'{left}/4')
+        main._shop_det_cache = (mod.EVENT_SHOP_GRID.name, main.device.image, results)
+        read = LimitOcr.ocr_single_line
+        monkeypatch.setattr(LimitOcr, 'ocr_single_line',
+                            lambda self, image: read(self, image).replace('4/4', f'{left}/4'))
+        card = next(c for c in main.shop_cards(mod.EVENT_SHOP_GRID, GOODS) if c.goods.cn == ECHO)
+        assert (card.goods.id, card.left) == (1001513, left)
 
 
 class Game(Shop):

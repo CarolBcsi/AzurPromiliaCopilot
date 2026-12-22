@@ -1,9 +1,10 @@
 """
 星光商店, the shop of 祖灵战歌 for its points (流光棱片): one list of three sections, 阶段一 to 阶段三, four cards
 a row. It closes with the event, and a player gets about half of what all of it costs: the purchase plan
-(tasks/shop/planner.py) goes down the classes of ShopEvent.Filter, gacha tickets first, and saves for the next goods
-it cannot pay yet. In the last days it spends what is left on what it can pay.
+(tasks/shop/planner.py) buys the goods of ShopEvent.First, then goes down the classes of ShopEvent.Filter, gacha tickets
+first, and saves for the next goods it cannot pay yet. In the last days it spends what is left on what it can pay.
 """
+import re
 from datetime import timedelta
 
 from alasio.base.timer import getnow
@@ -88,6 +89,16 @@ class EventShop(ShopClerk, EventPage):
         for goods in candidates:
             names.setdefault(goods.cn, set()).add(goods.shop)
 
+        def total(card):
+            # The limit in 限购：2/4: goods with two limits in one section (青华幼狐的回响, 3 and 4)
+            x1, y1, x2, y2 = card.button.area
+            for r in results:
+                x, y = (r.box[0] + r.box[2]) / 2, (r.box[1] + r.box[3]) / 2
+                res = re.search(r'\d/(\d+)$', r.ocr_text.replace(' ', ''))
+                if res and x1 <= x <= x2 and y1 <= y <= y2:
+                    return int(res[1])
+            return 0
+
         def section(y):
             above = [index for top, index in headers if top < y]
             if above:
@@ -101,10 +112,15 @@ class EventShop(ShopClerk, EventPage):
             return None
 
         for card in cards:
-            if card.left > card.goods.limit > 0:
-                # Two limits of one good in one section (青华幼狐的回响, 3 and 4)
-                card.goods = next((g for g in candidates if g.shop == card.goods.shop and g.cn == card.goods.cn
-                                   and g.price == card.goods.price and g.limit >= card.left), card.goods)
+            twins = [g for g in candidates if g.shop == card.goods.shop and g.cn == card.goods.cn
+                     and g.price == card.goods.price]
+            if len({g.limit for g in twins}) > 1:
+                limit = total(card)
+                exact = [g for g in twins if g.limit == limit]
+                if exact:
+                    card.goods, card.others = exact[0], ()
+                elif card.left > card.goods.limit > 0:
+                    card.goods = next((g for g in twins if g.limit >= card.left), card.goods)
             if len(names[card.goods.cn]) == 1:
                 continue
             shop = section(card.button.area[1]) or card.goods.shop
@@ -132,6 +148,14 @@ class EventShop(ShopClerk, EventPage):
         """
         return OCR_EVENT_POINTS.ocr_single_line(self.device.image)
 
+    @staticmethod
+    def event_shop_order(conf):
+        """
+        Returns:
+            tuple[str, ...]: Filter of the purchase plan, the goods the player wants first in front of the classes
+        """
+        return (*conf.First, *conf.Filter)
+
     def event_shop_preview(self, event, goods, balance, conf):
         """
         The points of an event come once. Its first visit only says what will be bought, the next daily run buys: the
@@ -146,7 +170,7 @@ class EventShop(ShopClerk, EventPage):
         if not offers:
             logger.warning('No goods of the event shop read, look again the next day')
             return
-        plan_kwargs = dict(filter_text=conf.Filter, record=self.shop_codex, labour=self.shop_labour,
+        plan_kwargs = dict(filter_text=self.event_shop_order(conf), record=self.shop_codex, labour=self.shop_labour,
                            kibo_wants=wants, egg_priority=eggs)
         plan = plan_purchase(offers, balance, save=True, **plan_kwargs)
         everything = plan_purchase(offers, sum(o.goods.price * max(o.left, 0) for o in offers), **plan_kwargs)
@@ -191,7 +215,8 @@ class EventShop(ShopClerk, EventPage):
             if seen is None:
                 self.event_shop_preview(event, goods, balance, conf)
             return []
-        bought = self.shop_trade(EVENT_SHOP_GRID, EVENT_SHOP_DIALOG, goods, balance, filter_text=conf.Filter,
+        bought = self.shop_trade(EVENT_SHOP_GRID, EVENT_SHOP_DIALOG, goods, balance,
+                                 filter_text=self.event_shop_order(conf),
                                  record=self.shop_codex, labour=self.shop_labour, save=save)
         if bought:
             after = self.shop_balance(self.event_points)
