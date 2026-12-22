@@ -44,6 +44,8 @@ _LOCAL_ARGS = {
     ('KiboCatch', 'ShinyBossAction'), ('WorldFight', 'ShinyBossAction'),
     # Keeps the kibo that are on the ranch of this account now, once
     ('HomeRanch', 'KeepCurrent'),
+    # Opens a box the account gets once a season: nobody's file picks for the player
+    ('BattlePass', 'SoulChoice'),
 }
 # Cards the exports of v0.4.11 and older left out while the switch of their task was in the file. Such a file must
 # not switch the task on: the player set limits there (coin reserves, ...) and would get the defaults without a word
