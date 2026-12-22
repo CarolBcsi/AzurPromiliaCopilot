@@ -93,6 +93,27 @@ class KiboCatch(a.GroupBase):
     ShinyBossAction: LITERAL_KiboCatch_ShinyBossAction = 'abort'
 
 
+LITERAL_KiboCollect_Scope = t.Literal['all', 'explore']
+LITERAL_KiboCollect_MapOrder = t.Literal['lowest', 'valley', 'city']
+
+
+class KiboCollect(a.GroupBase):
+    Scope: LITERAL_KiboCollect_Scope = 'all'
+    Goal: e.Annotated[int, m.Meta(ge=1, le=5)] = 5
+    MapOrder: LITERAL_KiboCollect_MapOrder = 'lowest'
+    Card: LITERAL_KiboCatch_Card = 'cheapest'
+    CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 20
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 30
+
+
+LITERAL_KiboRare_Search = t.Literal['notify', 'search']
+
+
+class KiboRare(a.GroupBase):
+    Search: LITERAL_KiboRare_Search = 'notify'
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 25
+
+
 LITERAL_KiboBox_ReleaseMode = t.Literal['off', 'preview', 'nearly_full', 'always']
 LITERAL_KiboBox_ReleaseGrade = t.Literal['D', 'C', 'B', 'A']
 

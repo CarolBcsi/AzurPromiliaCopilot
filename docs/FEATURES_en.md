@@ -226,11 +226,22 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - One exception: while APC leaves, the game's own auto battle may hit what stands next to you.
 
 **Kibo Catching**
-- By default it fills codex gaps: species you lack come first, 20 a week, spread over the days.
+- By default it fills codex gaps: species you lack come first, and those you own but are known never to have star-linked (the exploration panel counts only star-linked ones). 20 a week, spread over the days.
 - "Targeted Species / Boss Farm" keeps catching one species and its evolution line (e.g. 森彩灵蝶). Wild ones are only caught with cards, never attacked. Bosses have to be weakened first.
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
 - "Card Reserve" of each card is kept. Catching stops when cards run short or the kibo box is full.
 - From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
+
+**Kibo Collection** (off by default)
+- Star-links every species once, then up to five of each (the first five pay 星识经验). For the exploration panel alone, set Catches per Species to 1.
+- Hatched or evolved kibo do not count as star-linked. The first run reads the count of each species from the codex, about 10 seconds each.
+- Goes first where the most species never star-linked are for the least travel. On the way it only hits back at enemies it can confirm as ordinary.
+- Keeps 20 cards of each kind by default. Once done it stays home; what is left and why is in the log.
+- Leaves out species that are only a world boss, and 珍迹 kibo.
+
+**Rare Kibo (珍迹)**
+- Looks every day whether the big map tells of a 珍迹 kibo (星云伊欧 in 新芽山谷, 绒心布里尼 in 弗利斯城邦, new on Mondays and Thursdays) and sends you one message when there is one.
+- With "When One Appears" set to "Look for it" it goes from place to place, the ones near a teleport first. What it does with a kibo it finds is set in [Special Kibo](#special-kibo). It stops looking once the two of the week are caught.
 
 **Kibo Duel**
 - Challenges duelists you have not beaten, claims region level rewards and does the daily and weekly duels.
