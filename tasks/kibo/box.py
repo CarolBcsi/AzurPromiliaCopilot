@@ -56,8 +56,8 @@ def policy_of(config) -> ReleasePolicy:
     cfg = config.KiboBox
     return ReleasePolicy(
         mode=cfg.ReleaseMode, threshold=cfg.ReleaseThreshold, grade_ceiling=cfg.ReleaseGrade,
-        keep_species=species_named(cfg.ReleaseKeepSpecies)[0], keep_count=cfg.ReservePerSpecies, per_run=cfg.ReleasePerRun,
-        keep_purple=cfg.KeepPurpleGenes)
+        keep_species=species_named(cfg.ReleaseKeepSpecies)[0], keep_count=cfg.ReservePerSpecies,
+        per_run=cfg.ReleasePerRun, keep_purple=cfg.KeepPurpleGenes)
 
 
 def worth_locking(kibo: BoxKibo, context) -> tuple:
