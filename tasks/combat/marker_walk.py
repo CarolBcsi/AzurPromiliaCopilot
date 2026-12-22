@@ -130,6 +130,8 @@ class MarkerWalk:
             if self.appear_then_click(INTERACT_DUNGEON_ROW, interval=2):
                 logger.info('Dungeon marker: its interaction row')
             return 'interact'
+        if joystick.turning:
+            return 'near'
         marker = dungeon_marker(self.device.image)
         if marker is None:
             joystick.camera = 0.
@@ -145,7 +147,7 @@ class MarkerWalk:
             # place and circles it, live 12-17: round a 传送阵 at 1-4 m for minutes). Its middle is what takes her
             joystick.release()
             if abs(bearing) > NEAR_AIM:
-                joystick.camera_turn(bearing * 0.7)
+                joystick.camera_turn(bearing)
                 return 'near'
             joystick.hold(0., max(marker.distance * NEAR_SECONDS_PER_METRE, NEAR_STEP), run=False)
             return 'arrive' if marker.distance <= arrive else 'near'

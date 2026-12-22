@@ -362,6 +362,7 @@ class KiboCatch(
                 self.camera_set((start + 360 / KIBO_LOOKS * k) % 360, threshold=15)
             elif k:
                 self.joystick.camera_turn(360 / KIBO_LOOKS)
+                self.joystick.camera_rest()
             self.device.screenshot()
             # Without the 「Lv.N」 box a match is a leaf edge or a glow (live 12-20: 0.74 on a dark leaf at a camp)
             plates = [p for p in kibo_plates(self.device.image) if has_label(self.device.image, p)]
@@ -473,6 +474,7 @@ class KiboCatch(
             min_idx = max(min_idx, int(getattr(self, 'last_card_min_index', 0) or 0))
         if res == 'none' and hasattr(self, 'joystick'):
             self.joystick.camera_turn(180)
+            self.joystick.camera_rest()
             extra = {'card_min_index': min_idx} if min_idx > 0 else {}
             res = self.catch(card=card, reserve=reserve, sweep=wild_fly_sweep, use_plates=False, **extra)
         return res

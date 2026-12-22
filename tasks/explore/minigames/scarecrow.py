@@ -229,11 +229,10 @@ def _lane_view(anchor, spawns, elapsed, interval):
 
 
 def _view_turn(camera, view):
-    """A partial turn: the cone reading after a drag is only approximate."""
     delta = angle_diff(view, camera)
     if abs(delta) < 35.:
         return None
-    return max(-72., min(72., delta * .62))
+    return delta
 
 
 def _plate_level(image, plate):

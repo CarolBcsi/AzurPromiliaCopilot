@@ -300,7 +300,7 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
             # camera; turn it away once and read again.
             covered += 1
             if covered == 2 and hasattr(ui, 'joystick'):
-                ui.joystick.camera_turn(70.)
+                ui.joystick.camera_turn(90.)
                 previous = None
                 continue
         if now is not None and now == previous:

@@ -24,6 +24,7 @@ from alasio.logger import logger
 
 from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
+from tasks.map.control.camera_drag import TURN_SECONDS, CameraDrag
 from tasks.map.control.joystick import Joystick
 from tasks.map.control.snack import MountSnackMixin
 from tasks.map.control.state import MOUNT_BUTTON, NavState
@@ -222,11 +223,25 @@ class MapControl(MountSnackMixin, NavState):
 
     @cached_property
     def minimap(self) -> MinimapTracker:
-        return MinimapTracker()
+        tracker = MinimapTracker()
+        tracker.on_camera = self._camera_seen
+        return tracker
 
     @cached_property
     def joystick(self) -> Joystick:
         return Joystick(self.device)
+
+    # Seconds after a landing in which the game turns the view by itself
+    LAND_VIEW_SECONDS = 3.
+
+    def _camera_seen(self, camera):
+        """
+        Every read of the view cone, for the measurement of the camera drags (CameraDrag)
+        """
+        if time.time() - self.nav_fly_land_time < self.LAND_VIEW_SECONDS:
+            self.joystick.camera_drag.moved()
+        else:
+            self.joystick.camera_drag.cone(camera)
 
     # Camera bearing learnt by the last walk, None if unknown
     map_camera = None
@@ -3843,26 +3858,67 @@ class MapControl(MountSnackMixin, NavState):
 
     def camera_set(self, target, threshold=15, trials=5):
         """
-        Turn the camera to a world bearing, closed loop on the view cone of the minimap.
+        Turn the camera to a world bearing, closed loop on the view cone of the minimap: a drag for the whole
+        difference, then looks until the view is there or stands. Before 12-23 the cone was read while the view still
+        turned, and 4 of 10 series dragged again for a difference that was already on its way.
 
         Args:
             target (float): World bearing, degrees
             threshold (float):
-            trials (int): Drags at most
+            trials (int): Drags at most. 0 for one drag without waiting for it
 
         Returns:
             bool: If the camera is within the threshold
         """
-        for _ in range(trials + 1):
-            now = self.map_screenshot()
-            result = self.minimap.update(self.device.image, now=now)
-            if result.camera is None:
-                logger.warning('Camera set: the view cone is not readable')
-                return False
-            diff = angle_diff(target, result.camera)
+        now = self.map_screenshot()
+        first = camera = self.minimap.update(self.device.image, now=now).camera
+        start, drags, still = time.time(), 0, 0
+        while camera is not None:
+            diff = angle_diff(target, camera)
             if abs(diff) <= threshold:
-                self.map_camera = result.camera
+                self.map_camera = camera
+                if drags:
+                    logger.info(f'Camera set {target:.0f}: from {first:.0f} to {camera:.0f}, {drags} drags, '
+                                f'{time.time() - start:.1f}s')
                 return True
-            # Ask for a bit less than the difference, the drag tends to turn more than asked
-            self.joystick.camera_turn(diff * 0.7)
+            if still >= 2:
+                logger.warning('Camera set: the view does not turn')
+                return False
+            if drags >= max(trials, 1):
+                logger.info(f'Camera set {target:.0f}: from {first:.0f} to {camera:.0f}, not there after {drags} drags')
+                return False
+            self.joystick.camera_turn(diff)
+            drags += 1
+            if not trials:
+                return False
+            camera = self._camera_settle(target, threshold)
+            if camera is not None:
+                turned = abs(angle_diff(target, camera) - diff)
+                still = still + 1 if min(turned, 360 - turned) < abs(diff) * .15 else 0
+        logger.warning('Camera set: the view cone is not readable')
         return False
+
+    def _camera_settle(self, target, threshold):
+        """
+        Look on after a drag until the view is at the target or stands.
+
+        Returns:
+            float: Bearing of the view, None if the cone is not readable
+        """
+        # On the way within a wide threshold is there: the rest of the turn ends at the target. A narrow threshold
+        # and the first turns of a config wait for the end, those are measured
+        early = threshold >= 10 and self.joystick.camera_drag.sure
+        ended, last = time.time() + TURN_SECONDS, None
+        timeout = Timer(TURN_SECONDS + 2.).start()
+        while not timeout.reached():
+            now = self.map_screenshot()
+            camera = self.minimap.update(self.device.image, now=now).camera
+            if camera is None:
+                continue
+            if early and abs(angle_diff(target, camera)) <= threshold:
+                return target
+            if now >= ended:
+                if last is not None and abs(angle_diff(camera, last)) <= CameraDrag.ALIKE:
+                    return camera
+                last = camera
+        return last
