@@ -87,12 +87,16 @@ BOSS_WORTH = 6.
 # teleport out and back
 VISIT_SECONDS = {'boss': 120., 'fight': 25., 'wild': 25.}
 RELOAD_SECONDS = 40.
-# A walk of more seconds is made only when no other spot is ready
-FAR_SECONDS = 60.
 # Spots of the plan in the log
 PLAN_LINES = 5
 # A walk given up this close to a camp ends there: a plate shows from farther, the look round costs less than the way
 NEAR_METRES = 20.
+# Walks given up to a spot until it is left out for the day, and seconds until the second one: in the same run, after
+# a few other spots
+WALK_TRIES = 2
+WALK_RETRY = 300
+# A camp fills up again within 27 min to 3 h
+REFILL_SECONDS = 10800
 # Seconds a respawned spot may wait for others coming due, so that one teleport shows them all
 RELOAD_PATIENCE = 90
 # Shiny hunt: seconds of basic attacks at a plain kibo before it is left to star-link, and between two attacks
@@ -622,7 +626,8 @@ def select_next_farm_spot(spots_list, cooldowns, now, blocked=(), current_plane=
     Pick the next best `FarmSpot`.
 
     With `value` (spot, travel seconds -> expected kibo per second of the visit), the ready spots go by it, the
-    best first, those with a walk of more than FAR_SECONDS after all others; the order below applies to the rest.
+    best first; the order below applies to the rest. A long walk has no rule of its own, it is in the seconds: species
+    with far stops only would wait for all the near ones (小夜蝠, 影蝠, 稚牙虎, 羊面悍狼).
 
     Ordering:
     0. Ready WorldBoss spots (`wait == 0`), preferring `current_plane` and shortest travel.
@@ -652,8 +657,7 @@ def select_next_farm_spot(spots_list, cooldowns, now, blocked=(), current_plane=
     def rank(spot):
         wait = max(0.0, cooldowns.get(spot.key, 0.0) - now)
         if value is not None and wait <= 0:
-            travel, walk = spot.way(current_plane, current_pos, pace)
-            return (-1, walk > FAR_SECONDS, -value(spot, travel), spot.key)
+            return (-1, -value(spot, eff_travel(spot)), spot.key)
         plane_pen = 0 if (not current_plane or spot.plane == current_plane) else 1
         # Deterministic enemy_fixed camps (`fight`) precede daily-rotated probabilistic habitats (`wild`)
         kind_bias = 0 if spot.kind == 'boss' else (1 if spot.kind == 'fight' else 2)
@@ -843,10 +847,11 @@ class FarmState:
     cleared: spot key -> when the farm caught a kibo there last (a camp respawns `reborn_seconds` after it is empty)
     absent: boss spot key -> visits in a row that found no boss
     missed: spot key -> visits in a row that caught none of the kibo there (KiboCollect)
-    unreachable: keys of the spots a walk was given up to today (WalkLimit)
+    given_up: spot key -> walks given up to it today (WalkLimit), WALK_TRIES of them and it is left out until 04:00
     caught_today: kibo the farm mode caught today, for FarmCount
     learned: spot key -> [visits, visits that found a kibo], kept over the days, for the order of the spots
-    ways: CollectStop.way_key -> metres of the route from its landing, -1 if there is none, kept over the days
+    ways: CollectStop.way_key -> metres of the route from its landing, -1 if there is none, for a day: a new version
+        may have new walk data
     synced: time.time() of the last teleport in this run (not kept: other tasks move the character in between)
     """
 
@@ -860,21 +865,51 @@ class FarmState:
         self.resync = {k: bool(v) for k, v in (data.get('resync') or {}).items()}
         self.absent = {k: int(v) for k, v in (data.get('absent') or {}).items()}
         self.missed = {k: int(v) for k, v in (data.get('missed') or {}).items()}
-        self.unreachable = set(data.get('unreachable') or ())
+        self.given_up = {k: int(v) for k, v in (data.get('given_up') or {}).items()}
         self.caught_today = int(data.get('caught_today') or 0)
         # Learned over the days: spot key -> [visits that could find a kibo, visits that found one]
         self.learned = {k: [int(v[0]), int(v[1])] for k, v in (data.get('learned') or {}).items()}
         self.ways = {k: float(v) for k, v in (data.get('ways') or {}).items()}
+        # spot key -> time.time() of the last look, for the refill of the camps
+        self.looked = {k: float(v) for k, v in (data.get('looked') or {}).items() if float(v) > now - 86400}
         self.synced = 0.
         self.date = str(data.get('date') or '')
         if self.date != server_day(now):
             # The 04:00 reset respawns everything
             self.date = server_day(now)
             self.ready, self.cleared, self.resync, self.absent, self.missed = {}, {}, {}, {}, {}
-            self.unreachable = set()
+            self.given_up, self.ways = {}, {}
             self.caught_today = 0
 
-    def learn(self, spot, found):
+    @property
+    def unreachable(self):
+        """
+        Returns:
+            set[str]: Keys of the spots left out until 04:00
+        """
+        return {k for k, n in self.given_up.items() if n >= WALK_TRIES}
+
+    def walk_given_up(self, spot, now=None):
+        """
+        One walk that got nowhere may be a slow host or something in the way, the second one is a bad way.
+        """
+        now = time.time() if now is None else now
+        self.given_up[spot.key] = self.given_up.get(spot.key, 0) + 1
+        self.ready[spot.key] = now + WALK_RETRY
+        self.resync[spot.key] = False
+        logger.info(f'{spot.detail}: walk given up, ' + (
+            'left out until 04:00' if spot.key in self.unreachable else f'again in {WALK_RETRY // 60} min'))
+
+    def learn(self, spot, found, refill=0., now=None):
+        """
+        Args:
+            refill (float): A visit within so many seconds of the last one does not count, the camp may not be full
+                again. The farm goes by the respawn clock of its spots, there each one counts
+        """
+        now = time.time() if now is None else now
+        before, self.looked[spot.key] = self.looked.get(spot.key, 0.), now
+        if now - before < refill:
+            return
         entry = self.learned.setdefault(spot.key, [0, 0])
         entry[0] += 1
         entry[1] += int(bool(found))
@@ -955,9 +990,10 @@ class FarmState:
             'cleared': {k: round(v, 1) for k, v in self.cleared.items()},
             'absent': self.absent,
             'missed': self.missed,
-            'unreachable': sorted(self.unreachable),
+            'given_up': self.given_up,
             'caught_today': self.caught_today,
             'learned': self.learned,
+            'looked': {k: round(v) for k, v in self.looked.items()},
             'ways': self.ways,
         })
 
@@ -969,6 +1005,8 @@ class KiboFarmMixin(WalkLimitMixin):
     BOSS_FAILURES_IN_ROW = 4
     _farm_target_spot = None
     _farm_boss_engaged = False
+    # The last walk was given up near its spot: nothing found there says little about the spot
+    farm_near_only = False
     _boss_daily = None
     _farm_card_min_by_plane = None
     # TurnLimit, the farm starts no new spot once it is reached, None for no limit
@@ -1103,6 +1141,7 @@ class KiboFarmMixin(WalkLimitMixin):
         Returns:
             bool: True if arrived at `spot` (or engaged target boss/camp during approach)
         """
+        self.farm_near_only = False
         if self.farm_is_at_spot(spot):
             return True
         threshold = 10.0 if spot.kind == 'boss' else self.STOP_THRESHOLD
@@ -1119,6 +1158,7 @@ class KiboFarmMixin(WalkLimitMixin):
                     and self.minimap.position is not None \
                     and math.dist(self.minimap.position, spot.position) <= NEAR_METRES:
                 logger.info(f'Near enough to look for {spot.detail}')
+                self.farm_near_only = True
                 return True
             return arrived or self._farm_boss_engaged
         finally:
@@ -1685,9 +1725,8 @@ class KiboFarmMixin(WalkLimitMixin):
             if not arrived:
                 state.ready[spot.key] = now_fn() + 300.0
                 if self.walk_given_up:
-                    logger.info(f'{spot.detail} left out until 04:00, no good way there')
-                    blocked.add(spot.key)
-                    state.unreachable.add(spot.key)
+                    state.walk_given_up(spot, now_fn())
+                    blocked |= state.unreachable
                     state.save()
                 stats.visit(spot, 'unreachable')
                 if spot.kind == 'boss':
@@ -1782,7 +1821,8 @@ class KiboFarmMixin(WalkLimitMixin):
                     res = self.farm_wild_spot(spot, card=card, reserve=card_reserve, max_throws=max_throws)
                 stats.catch_s += now_fn() - t0
                 stats.visit(spot, res)
-                if res in ('none', 'caught', 'missed', 'killed'):
+                near_only = self.farm_near_only and res == 'none'
+                if res in ('none', 'caught', 'missed', 'killed') and not near_only:
                     state.learn(spot, res != 'none')
                 now_ts = now_fn()
                 if res == 'killed':
@@ -1800,6 +1840,9 @@ class KiboFarmMixin(WalkLimitMixin):
                     state.cleared[spot.key] = now_ts
                     if spot.kind == 'fight' and int(getattr(spot.target, 'item_id', 1) or 1) > 1:
                         stay = spot
+                elif near_only:
+                    state.walk_given_up(spot, now_ts)
+                    blocked |= state.unreachable
                 elif res == 'none':
                     if spot.key in state.cleared and now_ts - state.cleared[spot.key] < spot.reborn_seconds:
                         # Emptied by the farm itself: back when it respawns

@@ -10,6 +10,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from module.config.config_file import ConfigFile
 from module.turns import TurnLimit, time_up, turn_delay
 from tasks.codex.detail import KiboCodexDetailUI
 from tasks.codex.record import CodexRecord
@@ -51,6 +52,31 @@ def collect_species(scope):
     return explore | {s.id for s in KiboSpecies.instances.values() if s.catchable}
 
 
+def collect_settings_changed(config):
+    """
+    What there is to collect depends on the settings. A task with nothing left rests until Monday, the player who
+    chooses another map meanwhile should not wait for that. Asked by the scheduler before each task.
+
+    Args:
+        config (Config):
+
+    Returns:
+        bool: Once, if KiboCollect.SETTINGS are others than at its last run
+    """
+    if not config.cross_get('KiboCollect', 'Scheduler', 'Enable', default=False):
+        return False
+    file = ConfigFile(config, 'kibo_collect_settings')
+    # It never ran: due anyway
+    if not file.exists():
+        return False
+    now = {key: config.cross_get('KiboCollect', 'KiboCollect', key) for key in KiboCollect.SETTINGS}
+    before = file.load()
+    if all(before.get(key) == value for key, value in now.items()):
+        return False
+    file.save(now)
+    return True
+
+
 def collect_planes(order, counts, area='all'):
     """
     Args:
@@ -75,6 +101,9 @@ def collect_planes(order, counts, area='all'):
 
 
 class KiboCollect(KiboCatch, KiboCodexDetailUI):
+    # Those that say what there is to collect
+    SETTINGS = ('Scope', 'Goal', 'Area')
+
     def collect_counts_read(self, species):
         """
         Read the codex pages of the species whose catches were never read.
@@ -127,6 +156,8 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
             out: page_main
         """
         config = self.config.KiboCollect
+        if not getattr(self.config, 'is_template_config', False):
+            ConfigFile(self.config, 'kibo_collect_settings').save({key: getattr(config, key) for key in self.SETTINGS})
         species = collect_species(config.Scope)
         self.collect_counts_read(species)
         first, more = self.kibo_collect_wanted(species, config.Goal)

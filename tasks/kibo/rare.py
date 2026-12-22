@@ -15,6 +15,7 @@ import math
 import os
 import time
 from functools import lru_cache
+from itertools import chain
 
 import cv2
 import numpy as np
@@ -24,6 +25,7 @@ from alasio.logger import logger
 
 from assets.map.bigmap.asset import BIGMAP_RARE_CARD
 from module.turns import TurnLimit, time_up, turn_delay
+from tasks.kibo.farm import WALK_TRIES
 from tasks.kibo.hunt import usable_landings
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
@@ -229,8 +231,10 @@ class KiboRare(SpecialKiboCatch):
         points = RARE_SPOTS[plane][3]
         order = rare_order(points, self.rare_landings(plane))
         given_up = record.given_up(plane)
-        for index, metres in order:
-            if not self.rare_point_open(plane, index) or index in given_up:
+        # A walk given up once has its second one after the other points
+        again = (point for point in order if given_up.count(point[0]) == 1)
+        for index, metres in chain(order, again):
+            if not self.rare_point_open(plane, index) or given_up.count(index) >= WALK_TRIES:
                 continue
             if time_up(limit):
                 logger.info(f'[KiboRare] time is up, {len(row["visited"])} of {len(points)} points looked at')
@@ -248,6 +252,9 @@ class KiboRare(SpecialKiboCatch):
                 logger.warning(f'[KiboRare] point {index + 1} not reached')
                 if self.walk_given_up:
                     given_up.append(index)
+                    if given_up.count(index) < WALK_TRIES:
+                        # The host or something in the way, not one of the tries of the refresh
+                        row['failed'].remove(index)
                     record.save()
                 continue
             row['failed'].remove(index)
@@ -313,9 +320,9 @@ class KiboRare(SpecialKiboCatch):
                     f'{cn}的 {points} 个出没地点看过 {seen} 个，没有找到它',
                     f'looked at {seen} of its {points} places in {cn}, not found'), plane=plane)
                 return False
-            # Those a walk was given up to have their second try tomorrow
+            # Those the walks were given up to twice have their next try tomorrow
             given_up = record.given_up(plane)
-            return any(self.rare_point_open(plane, index) and index not in given_up
+            return any(self.rare_point_open(plane, index) and given_up.count(index) < WALK_TRIES
                        for index, _ in rare_order(RARE_SPOTS[plane][3], self.rare_landings(plane)))
         self.rare_count(plane)
         self.world_goto(plane, at, threshold=15., height=rare_height(plane, at))

@@ -23,8 +23,8 @@ from module.config.config_file import ConfigFile
 from module.turns import time_up
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.kibo.farm import (
-    BOSS_EXCLUSION_METRES, FIGHT_REBORN_SECONDS, FarmSpot, FarmState, PLATELESS_SPECIES, UNCATCHABLE_STORY_FIGHT_GROUPS,
-    _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
+    BOSS_EXCLUSION_METRES, FIGHT_REBORN_SECONDS, FarmSpot, FarmState, PLATELESS_SPECIES, REFILL_SECONDS,
+    UNCATCHABLE_STORY_FIGHT_GROUPS, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.progress import LIMIT
@@ -300,10 +300,10 @@ class KiboCollectMixin:
         Returns:
             list[CollectStop]: Ready ones of the first map that has any, those with a species never caught if any does
         """
-        now = time.time()
+        now, unreachable = time.time(), state.unreachable
         wanted = first | more
         ready = [s for s in stops if wanted & set(s.wants) and state.ready.get(s.key, 0.) <= now
-                 and s.key not in state.unreachable and s.key not in done
+                 and s.key not in unreachable and s.key not in done
                  and state.missed.get(s.key, 0) < MISSED_VISITS]
         ready = [s for s in ready if first & set(s.wants)] or ready
         plane = min((planes.index(s.plane) for s in ready), default=0)
@@ -409,8 +409,7 @@ class KiboCollectMixin:
             if not self.farm_goto_spot(stop):
                 state.ready[stop.key] = time.time() + EMPTY_RETRY
                 if self.walk_given_up:
-                    logger.info(f'[KiboCollect] {stop.detail} left out until 04:00, no good way there')
-                    state.unreachable.add(stop.key)
+                    state.walk_given_up(stop)
                 state.save()
                 unreached += 1
                 if unreached >= self.FAILURES_IN_ROW:
@@ -419,9 +418,14 @@ class KiboCollectMixin:
                 continue
             unreached = 0
             result = self.collect_visit(stop, card=card, reserve=reserve, goal=goal)
-            state.learn(stop, result != 'none')
+            near_only = self.farm_near_only and result == 'none'
+            if not near_only:
+                state.learn(stop, result != 'none', refill=REFILL_SECONDS)
             missed = state.missed[stop.key] = state.missed.get(stop.key, 0) + 1 if result == 'missed' else 0
-            state.ready[stop.key] = time.time() + (MISSED_RETRY if missed == 1 else EMPTY_RETRY)
+            state.ready[stop.key] = time.time() + (
+                REFILL_SECONDS if result == 'caught' else MISSED_RETRY if missed == 1 else EMPTY_RETRY)
+            if near_only:
+                state.walk_given_up(stop)
             if missed >= MISSED_VISITS:
                 logger.info(f'[KiboCollect] {missed} visits without a catch, no more today')
             state.save()

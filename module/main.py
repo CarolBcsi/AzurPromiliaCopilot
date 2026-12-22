@@ -996,12 +996,20 @@ class Scheduler(TaskEntryGenerated):
     def _task_loop(self):
         self._started_by_player()
         self._pause_ended_by_update()
+        self._collect_settings_changed()
         try:
             return super()._task_loop()
         except SchedulerError as e:
             # The scheduler is going to stop and wait for the user, tell them
             self.notify_error(e.__cause__ or e.__context__)
             raise
+
+    def _collect_settings_changed(self):
+        """KiboCollect with nothing left rests until Monday, another map in its settings is a reason to look again"""
+        from tasks.kibo.collector import collect_settings_changed
+        if collect_settings_changed(self.config):
+            logger.info('Settings of KiboCollect changed, it is due')
+            self.config.task_call('KiboCollect', force_call=False)
 
     def _stop_reason(self, error):
         """

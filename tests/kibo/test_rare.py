@@ -205,7 +205,9 @@ class TestSearch:
         assert task.went.count(3) == 2 and task.rare_record.row(VALLEY)['state'] == 'none'
 
     def test_walk_given_up(self):
-        """Not again on the same day, the others are looked at; the point has its second try tomorrow"""
+        """
+        Once more after the other points, then not on the same day. The two walks of a day are one try of the refresh
+        """
         task = Search()
         goto = task.world_goto
 
@@ -219,10 +221,12 @@ class TestSearch:
         task.world_goto = far
         assert task.rare_visit(VALLEY, limit()) is False
         assert task.rare_visit(VALLEY, limit()) is False
-        assert task.went.count(3) == 1 and task.rare_record.row(VALLEY)['state'] == 'seen'
+        assert task.went.count(3) == 2 and task.went[-1] == 3
+        row = task.rare_record.row(VALLEY)
+        assert row['state'] == 'seen' and row['failed'] == [3]
         task.rare_record.row(VALLEY)['given_up']['day'] = '2026-01-01'
         assert task.rare_visit(VALLEY, limit()) is False
-        assert task.went.count(3) == 2 and task.rare_record.row(VALLEY)['state'] == 'none'
+        assert task.went.count(3) == 4 and row['failed'] == [3, 3] and row['state'] == 'none'
 
     def test_other_tasks_keep_out(self, monkeypatch):
         """The mark on the census stays for days, also after the catch"""

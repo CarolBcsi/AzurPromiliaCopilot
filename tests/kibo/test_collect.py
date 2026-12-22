@@ -8,7 +8,7 @@ from module.config.config_file import ConfigFile
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collect import (
     EMPTY_RETRY, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops, collect_value)
-from tasks.kibo.farm import FarmState
+from tasks.kibo.farm import REFILL_SECONDS, WALK_RETRY, FarmState
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
 
@@ -122,24 +122,51 @@ class TestRun:
         assert run.kibo_collect({SMALL, HEAVY}, goal=1, planes=(100000, FRIS)) == 2
         assert run.visited == ['valley', 'near']
 
-    def test_long_walk_last(self, tmp_path, monkeypatch):
+    def test_far_stop_by_its_worth(self, tmp_path, monkeypatch):
+        """A long walk has no rule against it: some species have far stops only"""
         import tasks.kibo.collect as collect
-        # Three species 80 s away on foot against one with a coin's chance near: the near one first
-        stops = [stop('long', {SMALL: 3., HEAVY: 3.}, (370., 0.), metres=400.), stop('near', {SMALL: .2}, (20., 0.))]
+        stops = [stop('far', {SMALL: 3., HEAVY: 3.}, (400., 0.), metres=400.), stop('near', {SMALL: .1}, (20., 0.))]
         monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(), planes=(): list(stops))
-        run = _Run(tmp_path, {'near': [], 'long': []})
-        run.kibo_collect({SMALL, HEAVY}, planes=(FRIS,))
-        assert run.visited == ['near', 'long']
+        for share, order in ((.1, ['far', 'near']), (1., ['near', 'far'])):
+            stops[1].wants = {SMALL: share}
+            run = _Run(tmp_path, {'near': [], 'far': []})
+            run.kibo_collect({SMALL, HEAVY}, planes=(FRIS,))
+            assert run.visited == order
+
+    def test_visit_before_the_refill_teaches_nothing(self):
+        state, camp = FarmState(now=0.), stop('a', {SMALL: 1.})
+        state.learn(camp, True, refill=REFILL_SECONDS, now=20000.)
+        state.learn(camp, False, refill=REFILL_SECONDS, now=20000. + 2700)
+        assert state.learned == {'a': [1, 1]}
+        state.learn(camp, False, refill=REFILL_SECONDS, now=20000. + 2700 + REFILL_SECONDS)
+        assert state.learned == {'a': [2, 1]}
 
     def test_unreachable_for_the_day(self, tmp_path, stops):
         run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY]})
         run.unreachable, state = ('near',), FarmState()
         run.kibo_collect_state = lambda: state
         run.kibo_collect({SMALL, HEAVY}, goal=1)
-        assert state.unreachable == {'near'} and run.visited.count('near') == 1
+        # Once may be the host, again later. Twice is a bad way
+        assert not state.unreachable and state.ready['near'] < time.time() + WALK_RETRY + 1
         state.ready.clear()
         run.kibo_collect({SMALL, HEAVY}, goal=1)
-        assert run.visited.count('near') == 1
+        assert state.unreachable == {'near'} and run.visited.count('near') == 2
+        state.ready.clear()
+        run.kibo_collect({SMALL, HEAVY}, goal=1)
+        assert run.visited.count('near') == 2
+
+    def test_near_only_teaches_nothing(self, tmp_path, stops):
+        """Looked from 15 m, nothing seen: no word about the camp, but a second walk like that ends it for the day"""
+        run, state = _Run(tmp_path, {}), FarmState()
+        run.kibo_collect_state = lambda: state
+        run.farm_near_only = True
+        stops.pop()
+        run.kibo_collect({SMALL})
+        assert state.learned == {} and state.given_up == {'near': 1}
+        run.farm_near_only = False
+        state.ready.clear()
+        run.kibo_collect({SMALL}, limit=1)
+        assert state.learned == {'near': [1, 0]}
 
     def test_route_length(self, tmp_path, monkeypatch):
         """The straight line says near, the way is round a mountain. Planned once for the stops that come out first"""

@@ -63,7 +63,7 @@ class RareRecord:
     def given_up(self, plane, now=None):
         """
         Returns:
-            list[int]: Points a walk was given up to today, one of them can be added
+            list[int]: Points a walk was given up to today, once for each, to be added to
         """
         row, day = self.row(plane, now), server_day(now)
         if row.get('given_up', {}).get('day') != day:

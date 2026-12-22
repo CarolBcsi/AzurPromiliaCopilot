@@ -19,7 +19,14 @@ PROGRESS_SECONDS = 15.
 # So is one that takes this many times the planned seconds, short ones have LEAST_SECONDS
 OVERTIME = 1.5
 LEAST_SECONDS = 25.
-# Seconds without a frame of the walk: a fight, a page, a takeoff. They count for neither
+# Seconds a frame counts for at most without getting nearer: a slow host has frames of 2 s and more, and one or two of
+# them say nothing. The planned seconds are on the clock, a longer gap than HANDLED_SECONDS was a fight or a page
+FRAME_SECONDS = 1.
+HANDLED_SECONDS = 10.
+# She stands elsewhere, awake at a landing or moved by a fight, and the walk is planned anew: so many metres from the
+# last look, fewer after PAUSE_SECONDS without one
+JUMP_METRES = 20.
+MOVED_METRES = 10.
 PAUSE_SECONDS = 2.5
 
 
@@ -68,23 +75,30 @@ class WalkLimit:
             points (list[tuple[float, float]]): Via points and the target
             pace (Pace):
         """
-        self.points = [(float(p[0]), float(p[1])) for p in points]
         self.pace = pace
-        self.left = [0.] * len(self.points)
-        for k in range(len(self.points) - 2, -1, -1):
-            self.left[k] = self.left[k + 1] + math.dist(self.points[k], self.points[k + 1])
+        # Time of the last frame, time and place of the last one with a position
+        self.last = None
+        self.seen = None
+        self.start([(float(p[0]), float(p[1])) for p in points])
+
+    def start(self, points):
+        self.points = points
+        self.left = [0.] * len(points)
+        for k in range(len(points) - 2, -1, -1):
+            self.left[k] = self.left[k + 1] + math.dist(points[k], points[k + 1])
         self.next = 0
         self.planned = None
         self.straight = 0.
-        # Seconds walked, the time of the last frame, and the shortest way left with the seconds when it was
+        # Seconds on the clock and in frames, and the shortest way left with the seconds in frames when it was
+        self.clock = 0.
         self.walked = 0.
-        self.last = None
         self.best = None
         self.best_at = 0.
 
     def way_left(self, position):
         """
         Metres to go along the points. Only the next ones count: of a way round a lake the end is near all the time.
+        A sharp turn back is skipped too early, none of 2777 real ways has one (12-23).
         """
         while self.next + 1 < len(self.points):
             leg = self.left[self.next] - self.left[self.next + 1]
@@ -104,12 +118,17 @@ class WalkLimit:
             str: '' to walk on, or why the walk is over
         """
         now = time.time() if now is None else now
-        paused = self.last is None or now - self.last > PAUSE_SECONDS
-        if not paused:
-            self.walked += now - self.last
+        gap = now - self.last if self.last is not None else 0.
+        self.walked += min(gap, FRAME_SECONDS)
+        self.clock += gap if gap <= HANDLED_SECONDS else FRAME_SECONDS
         self.last = now
         if position is None:
             return ''
+        if self.seen is not None:
+            moved = math.dist(position, self.seen[1])
+            if moved > JUMP_METRES or (moved > MOVED_METRES and now - self.seen[0] > PAUSE_SECONDS):
+                self.start(self.points[-1:])
+        self.seen = now, position
         if self.planned is None:
             self.straight = math.dist(position, self.points[-1])
             self.planned = self.pace.seconds(self.way_left(position), self.straight)
@@ -119,9 +138,9 @@ class WalkLimit:
             # It leaves the points of the ground
             self.next = min(range(len(self.points)), key=lambda k: math.dist(position, self.points[k]) + self.left[k])
         left = self.way_left(position)
-        if self.walked > max(self.planned * OVERTIME, LEAST_SECONDS):
-            return f'{self.walked:.0f} s for a way of {self.planned:.0f} s'
-        if self.best is None or flying or paused or left <= self.best - PROGRESS_METRES:
+        if self.clock > max(self.planned * OVERTIME, LEAST_SECONDS):
+            return f'{self.clock:.0f} s for a way of {self.planned:.0f} s'
+        if self.best is None or flying or left <= self.best - PROGRESS_METRES:
             self.best, self.best_at = left, self.walked
         elif self.walked - self.best_at > PROGRESS_SECONDS:
             return f'no nearer than {self.best:.0f} m in {self.walked - self.best_at:.0f} s'

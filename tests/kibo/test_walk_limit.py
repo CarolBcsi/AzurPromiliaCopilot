@@ -48,6 +48,27 @@ class TestWalkLimit:
         way = line((0., 0.), points[0], 5.) + line(points[0], points[1], 5.) + line(points[1], points[2], 5.)
         assert walk(WalkLimit(points, ON_FOOT), way) is None
 
+    def test_slow_host(self):
+        """Standing: it takes a number of frames, not a few slow ones. The planned seconds are on the clock"""
+        for frame, seconds in ((.5, 15.5), (2., 32.), (4., 64.)):
+            assert walk(WalkLimit([(300., 0.)], ON_FOOT), [(0., 0.)] * 50, frame=frame)[0] == seconds
+        seconds, reason = walk(WalkLimit([(120., 0.)], ON_FOOT), [(0., 0.)] * 50, frame=4.)
+        assert seconds == 32. and reason == '32 s for a way of 20 s'
+
+    @pytest.mark.parametrize('blind', [0, 6])
+    def test_awake_somewhere_else(self, blind):
+        """Dead after 60 m of the way, awake at a landing 233 m off: a new walk, also if the position comes later"""
+        limit = WalkLimit([(50., 40.), (100., 0.)], ON_FOOT)
+        assert walk(limit, line((0., 0.), (50., 40.), 5.)) is None
+        way = [None] * blind + line((333., 0.), (100., 0.), 5.)
+        assert walk(limit, way, start=60.) is None
+        assert limit.planned == pytest.approx(233 / 6, abs=1)
+
+    def test_jump(self):
+        """Elsewhere from one look to the next"""
+        limit = WalkLimit([(100., 0.)], ON_FOOT)
+        assert walk(limit, line((0., 0.), (50., 0.), 5.) + line((-200., 0.), (100., 0.), 5.)) is None
+
     def test_a_fight_does_not_count(self):
         limit = WalkLimit([(120., 0.)], ON_FOOT)
         assert walk(limit, line((0., 0.), (60., 0.), 5.)) is None

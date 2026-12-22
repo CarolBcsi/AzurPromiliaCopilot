@@ -22,8 +22,8 @@ class Look(Walker):
 
 @pytest.fixture
 def look(monkeypatch):
-    def run(at, seed=0, bearing=30., held=False):
-        view = View(monkeypatch, bearing=bearing, seed=seed, noise=1., held=held)
+    def run(at, seed=0, bearing=30., held=False, per_px=.35):
+        view = View(monkeypatch, bearing=bearing, seed=seed, noise=1., held=held, per_px=per_px)
         view.joystick.camera_drag = known()
         view.shots = []
 
@@ -58,6 +58,13 @@ def test_no_gap(look):
     for at in range(0, 360, 5):
         found, _, _ = look(at, seed=at)
         assert found is not None and abs(angle_diff(found, at)) < 6, at
+
+
+def test_factor_of_the_drag_wrong(look):
+    """A view that turns 10 % further than known, before that is learnt: the next step makes up for it"""
+    for per_px in (.3, .385):
+        missed = [at for at in range(0, 720, 3) if look(at % 360, seed=at, per_px=per_px)[0] is None]
+        assert not missed, per_px
 
 
 def test_seconds(look):

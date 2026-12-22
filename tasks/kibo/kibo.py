@@ -359,21 +359,23 @@ class KiboCatch(
         Pages:
             in: page_main
         """
-        turned, last = 0, None
+        # The first step is not measured yet, a bit less
+        turned, last, ask = 0, None, KIBO_LOOK_STEP - 4
         for k in range(KIBO_LOOKS):
             if k:
                 self.joystick.camera_rest()
             camera = self.minimap.update(self.device.screenshot()).camera
             if k:
-                # What the view really turned, no gap is left between two views
-                step = angle_diff(camera, last) if None not in (camera, last) else KIBO_LOOK_STEP
-                turned += max(step, 0)
+                # What the view really turned: more views if it was less than asked, the next one closer if it was more
+                step = max(angle_diff(camera, last), 0) if None not in (camera, last) else KIBO_LOOK_STEP
+                turned += step
+                ask = min(max(ask * KIBO_LOOK_STEP / max(step, 1), 55), 90)
             last = camera
             more = turned < 360 - KIBO_VIEW and k < KIBO_LOOKS - 1
             if more:
                 # The search takes half a second, the view turns on meanwhile. What it finds is on this frame, and
                 # kibo_approach() faces the kibo anyway
-                self.joystick.camera_turn(KIBO_LOOK_STEP)
+                self.joystick.camera_turn(ask)
             # Without the 「Lv.N」 box a match is a leaf edge or a glow (live 12-20: 0.74 on a dark leaf at a camp)
             plates = [p for p in kibo_plates_fast(self.device.image) if has_label(self.device.image, p)]
             if wanted is not None:
