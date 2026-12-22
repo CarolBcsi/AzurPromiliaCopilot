@@ -23,6 +23,8 @@ from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.battle_pass.asset import (
     BAG_OPEN, BAG_SOUL_BOX, SOUL_CHOICE_CHECK, SOUL_CHOICE_CLOSE, SOUL_CONFIRM, SOUL_GET)
 from module.base.button import ClickButton
+from module.base.words import new_kanji, word_pattern
+from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_bag, page_battle_pass, page_team
 from tasks.base.ui import UI
@@ -46,7 +48,11 @@ SOUL_OWNED_X = (174, 394, 620, 845, 1069)
 OCR_SOUL_DIALOG = Ocr((300, 330, 980, 385), name='OCR_SOUL_DIALOG')
 # The item panel of the bag: the name of the selected item
 OCR_BAG_ITEM = Ocr((950, 228, 1222, 258), name='OCR_BAG_ITEM_NAME')
-SOUL_BOX_NAME = '特别记忆礼盒'
+SOUL_BOX_NAMES = ('特别记忆礼盒', '特別記憶ギフトボックス')
+# 已拥有：{0}, JP 所持済み：{0}
+SOUL_OWNED = re.compile(word_pattern('已拥有') + r'\D*(\d+)')
+# 是否确认选择灵子{0}？, JP アニマ{0}を選択してよろしいですか？
+SOUL_DIALOG = re.compile(r'选择灵子(.+?)[?？]|アニマ(.+?)を選択')
 BAG_GRID = ClickButton((100, 130, 900, 680), name='BAG_GRID')
 # Above the team on 编队: level, name and the profession tag of each member. Read in narrow windows, the detector
 # misses a small tag in a wide area; the avatar is named by the player, nothing read there is logged but the tags
@@ -83,6 +89,18 @@ def team_tags(image):
                 if all(abs(center - x0) > 30 for _, x0 in found):
                     found.append((ids[result.matched_keyword], center))
     return sorted(found, key=lambda tag: tag[1])
+
+
+def soul_dialog_name(text):
+    """
+    Args:
+        text (str): The dialog after 确认领取, read as one line
+
+    Returns:
+        str | None: The 灵子 it asks about, None if the text is not (yet) that question
+    """
+    found = SOUL_DIALOG.search(text)
+    return next(filter(None, found.groups())) if found else None
 
 
 def soul_pick(souls, professions, owned=()):
@@ -161,15 +179,13 @@ class SoulChoice(UI):
                 None if no card is selected
         """
         for result in OCR_SOUL_OWNED.detect_and_ocr(self.device.image):
-            if '已拥有' not in result.ocr_text:
-                continue
-            digits = ''.join(c for c in result.ocr_text.split('已拥有')[-1] if c.isdigit())
-            if not digits:
+            owned = SOUL_OWNED.search(new_kanji(result.ocr_text))
+            if owned is None:
                 continue
             center = (result.box[0] + result.box[2]) / 2
             index = min(range(len(SOUL_OWNED_X)), key=lambda i: abs(SOUL_OWNED_X[i] - center))
             if abs(SOUL_OWNED_X[index] - center) <= 60:
-                return index, int(digits)
+                return index, int(owned.group(1))
         return None
 
     def soul_select(self, index):
@@ -229,11 +245,11 @@ class SoulChoice(UI):
                 continue
             if self.appear(POPUP_CONFIRM):
                 # The dialog fades in, its text is read once whole
-                found = re.search(r'选择灵子(.+?)[?？]', OCR_SOUL_DIALOG.ocr_single_line(self.device.image))
-                if found is None:
+                name = soul_dialog_name(OCR_SOUL_DIALOG.ocr_single_line(self.device.image))
+                if name is None:
                     continue
-                if found.group(1) != target.cn:
-                    logger.warning(f'The dialog asks for {found.group(1)}, not {target.cn}')
+                if normalize(new_kanji(name)) not in [new_kanji(word) for word in target.keywords()]:
+                    logger.warning(f'The dialog asks for {name}, not {target}')
                     for _ in self.loop(timeout=10):
                         if not self.appear(POPUP_CONFIRM):
                             break
@@ -310,7 +326,7 @@ class SoulChoice(UI):
                 return self.soul_choose()
             if not self.ui_page_appear(page_bag):
                 continue
-            if OCR_BAG_ITEM.ocr_single_line(self.device.image).replace(' ', '') == SOUL_BOX_NAME:
+            if OCR_BAG_ITEM.ocr_single_line(self.device.image).replace(' ', '') in SOUL_BOX_NAMES:
                 self.appear_then_click(BAG_OPEN, interval=3)
                 continue
             if self.appear_then_click(BAG_SOUL_BOX, interval=3):

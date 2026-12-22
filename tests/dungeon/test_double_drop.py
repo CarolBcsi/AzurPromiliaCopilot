@@ -173,9 +173,9 @@ class TestDungeonDoubleDropPriority:
 
         prepare = StubDungeon.dungeon_prepare
 
-        def track_prepare(self, dungeon, reserve, losses=None):
+        def track_prepare(self, dungeon, reserve):
             self._stage = dungeon.name
-            return prepare(self, dungeon, reserve, losses)
+            return prepare(self, dungeon, reserve)
 
         monkeypatch.setattr(StubDungeon, 'dungeon_prepare', track_prepare)
 
@@ -194,3 +194,10 @@ class TestDungeonDoubleDropPriority:
         assert stub.runs == [('DailyDungeon_102', 3), ('DailyDungeon_101', 3)]
         assert stub.dungeon_double_drop_used == 3
         assert stub.config.DungeonRunsToday.Value == 6
+
+    def test_parse_jp_counter(self):
+        badge = parse_double_drop_texts([BoxedResult((850, 290, 1040, 320), '本日の残り2倍回数：3', 0.97)])
+        assert (badge.active, badge.remaining) == (True, 3)
+        assert parse_double_drop_texts(['本日の残り2倍回数：0']).active is False
+        # the multiplier of the claim dialog is no event
+        assert parse_double_drop_texts(['2倍消費して受取']).active is False

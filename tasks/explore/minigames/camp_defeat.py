@@ -361,7 +361,7 @@ def _bout(ui, spec, bouts, provoke, deadline):
         ui._mg_provoked = False
     ui._mg_settle(1.)
     logger.info(f'T12 pl={spec.id}: bout {bouts} {result}; chest after: {chest_state(ui)}')
-    if result in ('shiny', 'shiny_starlink', 'avoid'):
+    if result in ('shiny', 'shiny_starlink', 'avoid', 'unproven'):
         return SKIP
     if result == 'retreat':
         return FAILED

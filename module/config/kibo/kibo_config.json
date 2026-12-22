@@ -1,4 +1,17 @@
 {
+  "card-SpecialKibo-SpecialKibo": {
+    "_info": {"group": "SpecialKibo", "arg": "_info", "card": "card-SpecialKibo-SpecialKibo"},
+    "SpecialKibo": {
+      "Unproven": {
+        "task": "SpecialKibo",
+        "group": "SpecialKibo",
+        "arg": "Unproven",
+        "dt": "select",
+        "value": "usual",
+        "option": ["usual", "strict"]
+      }
+    }
+  },
   "card-KiboCatch-KiboCatch": {
     "_info": {"group": "KiboCatch", "arg": "_info", "card": "card-KiboCatch-KiboCatch"},
     "KiboCatch": {

@@ -21,6 +21,7 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
 from tasks.kibo.plate import kibo_plates
+from tasks.kibo.shiny import PROOF_ORDINARY, enemy_proof, unproven_strict
 from tasks.stroll.census import special_kibo_near
 
 # The skill cluster, the same on the world HUD and the dungeon HUD
@@ -111,6 +112,10 @@ def ring_fill(image, center, radius, threshold=190):
                 break
         hits += lit
     return hits / 48
+
+
+# Results of field_fight() after which nothing may be cast here either: a kibo that must not be hit is still near
+FIELD_REFUSED = frozenset({'unproven', 'avoid', 'shiny', 'shiny_starlink'})
 
 
 class FieldCombat(CombatState, CombatTeam, CombatController):
@@ -232,6 +237,50 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             tuple | None: Where it is, None if none is known near
         """
         return None
+
+    def field_strict(self, boss=None):
+        """
+        Args:
+            boss (WorldBoss | None): The boss or elite to fight
+
+        Returns:
+            bool: If enemies that are not proven ordinary are left alone: the player's setting (SpecialKibo.Unproven),
+                or a task that never attacks them (the kibo farm, except the boss of its route)
+        """
+        return unproven_strict(getattr(self, 'config', None))
+
+    def field_unproven_log(self, zh, en):
+        """
+        The line for the player when something is not fought: what, and the setting that decided it.
+
+        Args:
+            zh (str): What is not fought, in Chinese
+            en (str): The same in English
+        """
+        if unproven_strict(getattr(self, 'config', None)):
+            logger.warning(f'{zh}：认不准是不是特殊奇波，不打（设置「奇波系统 → 特殊奇波」为严格保护） / '
+                           f'{en}: may be a special kibo, not fought (Kibo > Special Kibo is Strict)')
+        else:
+            logger.warning(f'{zh}：认不准是不是特殊奇波，不打（定点刷种只用星结卡） / '
+                           f'{en}: may be a special kibo, not fought (the farm uses star-link cards only)')
+
+    def field_must_leave(self, groups=(), boss=None):
+        """
+        Asked before the first hit, also by the fights that do not go through field_fight(): if enemies that are not
+        proven ordinary are left alone (field_strict) and these are not proven.
+
+        Args:
+            groups (tuple[int, ...]): world_enemy_group ids of the enemies, () if the caller does not know them
+            boss (WorldBoss | None): The boss or elite to fight
+
+        Returns:
+            bool: True to press nothing and leave
+        """
+        if not self.field_strict(boss):
+            return False
+        if not groups and boss is not None:
+            groups = (boss.enemy_group,)
+        return enemy_proof(groups=groups) != PROOF_ORDINARY
 
     def field_kibo_away(self, plates=()):
         """
@@ -365,9 +414,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             check_challenge (bool): After a blocked menu entry: an active world challenge counts as a fight too, and
                 the fight is over only after FIELD_LEAVE_CLEAR seconds without any sign (enemies that chase come
                 back on screen within them)
-            fight (bool): Fight what fights first (field_fight, nothing started, special kibo never attacked), run
-                back only if that does not end it. Every retreat-only try in production failed (12-20 04:04, 12-22
-                00:01 and 01:34): the enemies chased, or the runs led back into their battle field
+            fight (bool): Fight what fights first (field_fight, nothing started, special kibo never attacked, nothing
+                at all under field_strict), run back only if that does not end it. Every retreat-only
+                try in production failed (12-20 04:04, 12-22 00:01 and 01:34): the enemies chased, or the runs led back
+                into their battle field
 
         Returns:
             bool: If out of the fight
@@ -382,7 +432,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         from tasks.combat import enemy
         clear = retreats = 0
         away = 1
-        fought = not fight
+        fought = not fight or self.field_must_leave()
         timeout = Timer(seconds).start()
         quiet = Timer(FIELD_LEAVE_CLEAR, count=clear_frames)
         for _ in self.loop(skip_first=False):
@@ -457,6 +507,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         boss=None,
         shiny_action=None,
         on_shiny=None,
+        groups=(),
     ):
         """
         Fight what is around until nothing is left on screen. Nothing is attacked that does not fight, and no input
@@ -472,13 +523,15 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             boss (WorldBoss | None): Expected boss/elite for the shiny/special name guard
             shiny_action (str | None): `'abort'` (retreat immediately without attacking) or `'starlink_only'`
             on_shiny (callable | None): Optional `(name, screenshot_path)` callback when a special boss spawns
+            groups (tuple[int, ...]): world_enemy_group ids of the enemies if the caller knows them, `boss` has its own
 
         Returns:
             str: 'win' fought and nothing left, 'none' nothing to fight here,
                 'retreat' HP of the member on the field went low, 'avoid' a kibo stayed next to the fight,
                 'shiny' special/shiny boss encountered and aborted safely,
                 'shiny_starlink' special/shiny boss encountered with `shiny_action == 'starlink_only'`,
-                'catch_ready' boss HP reached `<= catch_hp`, 'timeout'
+                'catch_ready' boss HP reached `<= catch_hp`, 'timeout',
+                'unproven' left without a hit, the enemies may be special kibo (field_must_leave)
 
         Pages:
             in: page_main
@@ -489,6 +542,11 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             boss = getattr(self, '_field_fight_boss', None)
         if shiny_action is None:
             shiny_action = getattr(self, '_field_fight_shiny_action', 'abort')
+        if self.field_must_leave(groups, boss):
+            self.field_unproven_log('这场战斗', 'This fight')
+            self.field_leave_combat()
+            logger.attr('FieldFight', 'unproven')
+            return 'unproven'
         self.device.screenshot_interval_set('combat')
         self.field_timers_reset()
         fought = False
@@ -815,9 +873,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     def is_world_combat(self):
         """
         Returns:
-            bool: If native auto battle fights something in reach
+            bool: If native auto battle fights something in reach. Never where it would only be left: a walk that
+                does not stop gets away best
         """
-        return self.is_auto_fighting()
+        return self.is_auto_fighting() and not self.field_must_leave()
 
     def handle_world_combat(self):
         """
@@ -833,6 +892,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         Returns:
             bool: True to walk on, False to end the walk ('combat')
         """
+        if self.field_must_leave():
+            from tasks.map.control.state import NavState
+
+            return NavState.handle_walk_combat(self)
         return self.field_fight() in ('win', 'none', 'avoid', 'shiny')
 
 

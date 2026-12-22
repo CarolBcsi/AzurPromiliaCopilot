@@ -36,7 +36,7 @@ from assets.explore.asset import (
 from module.base.button import ClickButton
 from module.base.frames import debug_frames, save_frame
 from module.base.lang import game_lang
-from module.base.words import has_word, is_row, variants
+from module.base.words import has_word, is_row, variants, word_pattern
 from module.ocr.ocr import Ocr
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
@@ -46,6 +46,7 @@ from tasks.base.popup import (
     read_minigame_reward_header,
 )
 from tasks.chest.chest import CHEST_INTERACTIONS
+from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.collectibles import (
     OCR_SCENIC_VIEW,
     SCENIC_INTERACTIONS,
@@ -81,7 +82,7 @@ OCR_MG_DIALOG = Ocr((290, 220, 990, 520), name='OCR_MG_DIALOG')
 MG_CONFIRM_BLANK = ClickButton((580, 610, 700, 660), name='MG_CONFIRM_BLANK')
 SCENIC_VIEW_NEXT = ClickButton((734, 620, 774, 656), name='SCENIC_VIEW_NEXT')
 _PROGRESS_PAIR_RE = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
-_VIEW_IDX_RE = re.compile(r'视角0?([1-9])')
+_VIEW_IDX_RE = re.compile(word_pattern('视角') + r'0?([1-9])')
 
 
 def t21_valid_camera_indices(spec: MinigameSpec) -> list[int]:
@@ -141,7 +142,9 @@ SAFE_TRIGGER_WORDS_JP = (
     '調べる', '開く', '読む', 'インタラクト', '挑戦', '開始', '救出', '撮影', '聖なる宝箱', '木製の宝箱',
 )
 EXIT_CONFIRM_WORDS = ('退出', '放弃', '确认', '确定', '確認', 'やめる', '諦める', '挑戦を終了', '退出する')
-_CHALLENGE_EXIT_RE = re.compile(r'(?:放弃|退出|结束)(?:本次|当前|此次)?(?:挑战|小游戏|玩法)')
+# 是否要放弃当前挑战 / 是否退出当前挑战？, JP 現在の挑戦を諦めますか？ / 現在のチャレンジを終了しますか？
+_CHALLENGE_EXIT_RE = re.compile(r'(?:放弃|退出|结束)(?:本次|当前|此次)?(?:挑战|小游戏|玩法)'
+                                r'|(?:挑[戦戰]|チャレンジ)を?(?:放棄|諦め|終了)')
 
 
 def _is_t31_row(text) -> bool:
@@ -680,7 +683,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS):
             return False
         if (not is_minigame_reward_header(reward_hdr)
-                or start_lbl not in ('开始', '开启挑战', '开始挑战', '挑戦開始', '開始')):
+                or start_lbl not in ('开始', '开启挑战', '开始挑战', '挑戦開始', '開始')):  # cn-only: holds the JP ones
             return False
         logger.info('Minigame challenge drawer: confirmed condition and start button')
         self.device.click(MINIGAME_START_BUTTON)
@@ -1541,7 +1544,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return SKIP
         if self._t17_wait_for_spawned_guardians(wait_s=2.8):
             fight_res = self.field_fight(provoke=False, timeout=100, shiny_action='abort')
-            if fight_res in ('shiny', 'avoid'):
+            if fight_res in FIELD_REFUSED:
                 return SKIP
             if fight_res in ('retreat', 'timeout'):
                 return FAILED
@@ -1583,7 +1586,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if spec.objects_by_spawner(99010, 99016):
             if self.field_special_kibo() is not None:
                 return SKIP
-            self.field_fight(provoke=True, timeout=80, shiny_action='abort')
+            if self.field_fight(provoke=True, timeout=80, shiny_action='abort') in FIELD_REFUSED:
+                return SKIP
             if not self._mg_move_to(spec.plane, entry, threshold=2.2, allow_fly=False, timeout=15.0):
                 return FAILED
         self._aim_at_puzzle_target(SimpleNamespace(position=entry[:2]))

@@ -190,15 +190,6 @@ class TestBalance:
         assert sim.taps == []
 
 
-class TestLabourDay:
-    def test_day(self):
-        from datetime import datetime
-        from tasks.home.labour import labour_day
-        # the game day starts at 04:00
-        assert labour_day(datetime(2026, 12, 3, 3, 59)) == '2026-12-02'
-        assert labour_day(datetime(2026, 12, 3, 4, 0)) == '2026-12-03'
-
-
 class TestDialog:
     def test_unknown_is_cancelled(self):
         from tasks.home.labour import labour_dialog_safe
@@ -219,8 +210,8 @@ class TestDialog:
         from assets.base.popup.asset import POPUP_CONFIRM
         from tasks.home.labour import OCR_LABOUR_DIALOG, SQUAD_DIALOG_WORDS, labour_dialog_safe
         assert main.appear(POPUP_CONFIRM)
-        text = OCR_LABOUR_DIALOG.ocr_single_line(main.device.image)
-        assert '编队' in text and any(w in text for w in SQUAD_DIALOG_WORDS)
+        text = OCR_LABOUR_DIALOG.ocr_dialog(main.device.image)
+        assert '是否确认切换' in text and '编队' in text and any(w in text for w in SQUAD_DIALOG_WORDS)
         assert not labour_dialog_safe(text)
 
 

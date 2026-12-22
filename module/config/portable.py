@@ -43,7 +43,7 @@ _LOCAL_ARGS = {
     # Acts on the records of this profile, once
     ('WorldExplore', 'ResetRegions'), ('Chest', 'ResetRegions'),
     # No file decides that a 异色 boss is touched
-    ('KiboCatch', 'ShinyBossAction'), ('WorldFight', 'ShinyBossAction'),
+    ('KiboCatch', 'ShinyBossAction'), ('WorldFight', 'ShinyBossAction'), ('SpecialKibo', 'Unproven'),
     # Keeps the kibo that are on the ranch of this account now, once
     ('HomeRanch', 'KeepCurrent'),
 }

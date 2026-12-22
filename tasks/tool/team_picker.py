@@ -276,7 +276,7 @@ def label_busy(text: str) -> str:
     """'home' for 家园中 (JP 農園内), 'ride' for 骑乘中 (騎乗中), '' otherwise"""
     from module.base.words import has_word
     text = text or ''
-    if any(w in text for w in HOME_WORDS) or has_word(text, '家园中'):
+    if any(w in text for w in HOME_WORDS) or has_word(text, '家园中'):  # cn-only: JP by has_word
         return 'home'
     if any(w in text for w in RIDE_WORDS) or has_word(text, '骑乘中'):
         return 'ride'

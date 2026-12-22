@@ -246,6 +246,20 @@ class Ocr:
         self._log([result.ocr_text for result in results], start_time)
         return results
 
+    def ocr_dialog(self, image):
+        """
+        The text of a dialog, one to three centred lines somewhere in the area. ocr_single_line() squeezes the whole
+        area into one line and misreads it: 是否确认出售选中的货品 came out as 是百 本以性售牌中的集 (12-22).
+
+        Args:
+            image (np.ndarray): Screenshot
+
+        Returns:
+            str: Lines joined from top to bottom
+        """
+        results = sorted(self.detect_and_ocr(image), key=lambda result: (result.box[1], result.box[0]))
+        return ''.join(result.ocr_text for result in results)
+
     def merge_results(self, results):
         """
         Merge boxes on the same line that are close to each other,

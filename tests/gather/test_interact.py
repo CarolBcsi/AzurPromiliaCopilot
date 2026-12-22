@@ -5,14 +5,16 @@ The 采集 rows of the interaction list and the toast of what was gathered, on c
 from alasio.testing.screenshot import image
 
 from module.base.button import ClickButton
-from tasks.gather.interact import GatherInteract, GatherRow, name_match, node_names, node_row, toast_amount
+from tasks.gather.interact import (SPAWNER_ITEMS, GatherInteract, GatherRow, name_match, node_names, node_row,
+                                   row_names, toast_amount)
 from tasks.gather.keywords import GatherItem
+from tasks.map.route.extra import load_explore_extra
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.target import select_targets
 
 
-def stop_of(object_id, **kwargs):
-    targets = select_targets(100000, **kwargs)
+def stop_of(object_id, plane=100000, **kwargs):
+    targets = select_targets(plane, **kwargs)
     target = next(t for t in targets if t.object_id == object_id)
     return RouteStop(position=target.position, kind=target.kind, object_id=target.object_id, target=target)
 
@@ -31,6 +33,21 @@ def test_node_names():
     assert node_names(RouteStop(position=(0., 0.), kind='via')) == []
     # Wild eggs: 神秘的蛋？？ on the row
     assert node_names(stop_of(600540, categories=['kibo_egg'])) [:2] == ['神秘的蛋', '奇波蛋']
+
+
+def test_row_names():
+    # 派派树 gives 普通派派: three rows of it in range, none named after the item
+    stop = stop_of(5900083, plane=101000, categories=['crop'])
+    assert '派派树' in row_names(stop) and 'ペペツリー' in row_names(stop) and '派派树' not in node_names(stop)
+    rows = [GatherRow(button=ClickButton((786, y, 882, y + 26)), kind='pick', name=name)
+            for y, name in ((303, '灌木'), (352, '派派树'), (401, '派派树'))]
+    assert node_row(rows, row_names(stop), kind='crop') is rows[1]
+    # Two trees of one kind in range: the only axe row is not needed any more
+    stop = stop_of(400527, categories=['tree'])
+    rows = [GatherRow(button=ClickButton((786, y, 882, y + 26)), kind='chop', name='悠荡树') for y in (352, 401)]
+    assert node_row(rows, row_names(stop), kind='tree') is rows[0]
+    # Every name belongs to a node of the game data
+    assert {int(spawner) for spawner in load_explore_extra()['node_rows']} <= set(SPAWNER_ITEMS)
 
 
 def test_names_and_amounts():

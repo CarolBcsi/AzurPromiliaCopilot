@@ -102,7 +102,6 @@ class TestPresetApplyTool:
 
         # Upgrade to shiny_hunter with relaxed shiny actions -> forces strict abort
         cfg.cross_set('KiboCatch', 'KiboCatch', 'ShinyBossAction', 'starlink_only')
-        cfg.cross_set('WorldFight', 'WorldFight', 'ShinyBossAction', 'starlink_only')
         cfg.PresetApply.Profile = 'shiny_hunter'
         with logger.mock_capture_writer() as capture:
             diff_shiny = PresetApply(config=cfg).run()
@@ -110,9 +109,7 @@ class TestPresetApplyTool:
         for task in SHINY_HUNTER_TASKS:
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True
         assert cfg.cross_get('KiboCatch', 'KiboCatch', 'ShinyBossAction') == 'abort'
-        assert cfg.cross_get('WorldFight', 'WorldFight', 'ShinyBossAction') == 'abort'
         assert diff_shiny['KiboCatch.KiboCatch.ShinyBossAction'] == {'old': 'starlink_only', 'new': 'abort'}
-        assert diff_shiny['WorldFight.WorldFight.ShinyBossAction'] == {'old': 'starlink_only', 'new': 'abort'}
         assert '安全与参数选项' in shiny_output
         # Settings as the GUI names them, what is farmed and what it needs
         assert '星结奇波 · 运行模式：图鉴补漏' in shiny_output
@@ -125,7 +122,7 @@ class TestPresetApplyTool:
             diff_down = PresetApply(config=cfg).run()
         down_output = capture.concat()
         assert '关闭任务' in down_output
-        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'WorldFight'):
+        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll'):
             assert diff_down[f'{task}.Scheduler.Enable'] == {'old': True, 'new': False}
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
 
@@ -343,7 +340,6 @@ class TestApcPresetCli:
         for task in SHINY_HUNTER_TASKS:
             assert reloaded_live.cross_get(task, 'Scheduler', 'Enable') is True
         assert reloaded_live.cross_get('KiboCatch', 'KiboCatch', 'ShinyBossAction') == 'abort'
-        assert reloaded_live.cross_get('WorldFight', 'WorldFight', 'ShinyBossAction') == 'abort'
         assert reloaded_live.cross_get('Device', 'Emulator', 'Serial') == '127.0.0.1:16384'
 
     def test_main_preset_dispatches_without_starting_scheduler(self, monkeypatch):

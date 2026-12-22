@@ -1,11 +1,19 @@
 """
-Special kibo (异色 / 闪光 / 星彩 / 珍迹) in the kibo farm: how one is told on the screen, and the record of each one
-seen and caught.
+Special kibo (异色 / 闪光 / 星彩 / 珍迹): how one is told on the screen, and the record of each one the kibo farm
+saw or caught and of each one hatched.
 
-The game names a special kibo by its own name: pet.nameSp「异色小浮蝶」for the 异色 / 闪光 / 异色闪光 variants
-(petSpecial 1-3), pet.petColorName「星彩小浮蝶」for 星彩; JP「異彩のハルウ」/「星彩のハルウ」. The name shows on the
-plate of a wild kibo, above the HP bar of a boss and on the notice of a catch, so a name that holds one of
-SHINY_WORDS (words_jp.json carries the JP words) is a special kibo.
+Variants of a species in the client data (numbers of pet.petDailyRefreshProb, texts of world_filter_mark 9901-9905):
+1 异色, 2 闪光, 3 闪光异色, 4 星彩, 5 闪光星彩. Names: pet.nameSp「异色小浮蝶」for 异色, pet.petColorName「星彩小浮蝶」
+for 星彩; JP「異彩のハルウ」/「星彩のハルウ」. A name with one of SHINY_WORDS (JP: words_jp.json) is a special kibo.
+
+The other way round is NOT true: of the 196 species that can be 闪光 only the four of FLASH_NAMED have a name for it
+(it says 异色), the other 192 most likely show their plain name, and no name of a 珍迹 kibo is in the data. No frame of
+any special kibo has been seen yet (12-22).
+
+So a plain name is no proof, and neither is a big map without a marker (the markers 9901-9905 look like those of the
+呱呱 letters, not of every special kibo). What proves an ordinary enemy is its group: world_enemy_group.groupType 1 says
+「不能刷出特殊奇波」. enemy_proof() is the one place that decides, the setting SpecialKibo.Unproven what the tasks do
+with an enemy that is not proven.
 
 Odds from the client data (pet.petDailyRefreshProb / petOnceRefreshProb, pet_special_boss_prob, per million):
 小浮蝶 / 浮蝶 / 幻蝶 3238 on the 04:00 spawn and 647 on a respawn; the 森彩灵蝶 boss 2832 and 566.
@@ -25,12 +33,20 @@ from alasio.logger import logger
 from module.base.words import has_any_word
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
+from tasks.kibo.keywords.ordinary import ORDINARY_GROUPS
 
 # CN words of the special variants, has_any_word() matches their JP words too
 SHINY_WORDS = ('异色', '闪光', '星彩', '珍迹')
 # The name line under the icon of a wild kibo plate, from the icon centre (measured on 小浮蝶 plates at 5-25 m:
 # 「Lv.27」left of the icon, the name centred below it, 8 px glyphs). Wide enough for「异色小浮蝶」
 PLATE_NAME_OFFSET = (-64, 5, 30, 20)
+# KiboSpecies ids whose 闪光 variant has a name of its own (pet.nameSp, second entry): 小浮蝶 浮蝶 幻蝶 森彩灵蝶. Only
+# for these a plain name means a plain kibo
+FLASH_NAMED = frozenset({500043, 500044, 500045, 500185})
+# What enemy_proof() says about an enemy
+PROOF_ORDINARY = 'ordinary'
+PROOF_SPECIAL = 'special'
+PROOF_UNPROVEN = 'unproven'
 # Rows kept in the record
 SHINY_RECORD_LIMIT = 200
 
@@ -44,6 +60,36 @@ def is_shiny_name(text):
         bool: If the name is the one of a special variant
     """
     return bool(text) and has_any_word(text, *SHINY_WORDS)
+
+
+def enemy_proof(groups=(), name='', species=(), special=False):
+    """
+    Whether an enemy can be a special kibo. Every task that attacks in the open world asks here.
+
+    Args:
+        groups (tuple[int, ...]): world_enemy_group ids of what stands here, () if not known
+        name (str): Its name read off the screen, '' if not read
+        species (tuple[int, ...]): KiboSpecies ids it can be, together with `name`
+        special (bool): If a marker or a letter tells of a special kibo here
+
+    Returns:
+        str: PROOF_SPECIAL, never attacked; PROOF_ORDINARY; PROOF_UNPROVEN if nothing tells
+    """
+    if special or is_shiny_name(name):
+        return PROOF_SPECIAL
+    if groups and all(group in ORDINARY_GROUPS for group in groups):
+        return PROOF_ORDINARY
+    if name and species and all(i in FLASH_NAMED for i in species):
+        return PROOF_ORDINARY
+    return PROOF_UNPROVEN
+
+
+def unproven_strict(config):
+    """
+    Returns:
+        bool: If the player wants enemies that are not proven ordinary left alone (SpecialKibo.Unproven)
+    """
+    return getattr(getattr(config, 'SpecialKibo', None), 'Unproven', 'usual') == 'strict'
 
 
 def plate_name(image, plate):
@@ -67,8 +113,8 @@ def plate_name(image, plate):
 
 class ShinyRecord:
     """
-    config/<config>.kibo_shiny.json: every special kibo the farm met, newest last.
-    Rows: {'time', 'status' ('seen' | 'caught' | 'left'), 'name', 'plane', 'position', 'screenshot'}
+    config/<config>.kibo_shiny.json: every special kibo the farm met or an egg held, newest last.
+    Rows: {'time', 'status' ('seen' | 'caught' | 'left' | 'hatched'), 'name', 'plane', 'position', 'screenshot'}
     """
 
     def __init__(self, file, readonly=False):

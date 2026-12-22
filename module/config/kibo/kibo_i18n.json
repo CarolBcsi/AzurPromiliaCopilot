@@ -685,7 +685,7 @@
     "FarmAction": {
       "zh-CN": {
         "name": "刷种方式",
-        "help": "星结全部 = 遇到的奇波都用星结卡收服（收集 / 刷因子）；刷闪 = 两帧都确认是普通奇波才用普攻清掉、让它重新刷新，异色 / 闪光 / 星彩和看不准的一律星结卡收服，绝不攻击",
+        "help": "星结全部 = 遇到的奇波都用星结卡收服（收集 / 刷因子）；刷闪 = 两帧都确认是普通奇波才用普攻清掉、让它重新刷新，异色 / 闪光 / 星彩和看不准的一律星结卡收服，绝不攻击。只有小浮蝶、浮蝶、幻蝶、森彩灵蝶会清掉普通的：其他奇波的闪光个体很可能和普通的同名，分不出来，一律星结",
         "option_i18n": {
           "catch": "星结全部（收集 / 刷因子）",
           "hunt": "刷闪（普通的清掉，异色只星结）"
@@ -693,7 +693,7 @@
       },
       "en-US": {
         "name": "Farm Action",
-        "help": "Catch all = star-link every kibo (collection / factors); Shiny hunt = a kibo that reads plain on two frames is cleared by basic attacks so it respawns, specials and anything uncertain are caught by star-link, never attacked",
+        "help": "Catch all = star-link every kibo (collection / factors); Shiny hunt = a kibo that reads plain on two frames is cleared by basic attacks so it respawns, specials and anything uncertain are caught by star-link, never attacked. Plain kibo are only cleared for 小浮蝶, 浮蝶, 幻蝶 and 森彩灵蝶: a 闪光 one of any other species most likely has the plain name and can not be told, so all of those are star-linked",
         "option_i18n": {
           "catch": "Catch all",
           "hunt": "Shiny hunt"
@@ -713,7 +713,7 @@
     "FarmMethod": {
       "zh-CN": {
         "name": "刷种来源",
-        "help": "自动 = 结合野外点位、固定营地与可捕捉首领按最短等待循环；仅打首领 = 专注 WorldBoss（如森彩灵蝶 60 秒循环）；仅野外 = 只抓野生点位与营地",
+        "help": "自动 = 结合野外点位、固定营地与可捕捉首领按最短等待循环；仅打首领 = 专注首领（如森彩灵蝶 60 秒循环）；野外点位与营地只用星结卡、不攻击，首领要先打残才能抓，认不准的首领打不打由「特殊奇波」设置决定；仅野外 = 只抓野生点位与营地",
         "option_i18n": {
           "auto": "自动（结合首领与野外点位）",
           "boss_only": "仅打首领（如森彩灵蝶 60 秒循环）",
@@ -722,7 +722,7 @@
       },
       "en-US": {
         "name": "Farm Source",
-        "help": "Auto = combine boss, wild, and camp spots by shortest wait; Boss Only = WorldBoss respawn loop; Wild Only = wild/camp spots only",
+        "help": "Auto = combine boss, wild, and camp spots by shortest wait; Boss Only = WorldBoss respawn loop; wild and camp spots use star-link cards only, nothing is attacked there, while a boss has to be weakened before it can be caught: the Special Kibo setting decides about bosses that cannot be told apart; Wild Only = wild and camp spots only",
         "option_i18n": {
           "auto": "Auto (Boss + Wild)",
           "boss_only": "Boss Only (60s respawn loop)",
@@ -783,31 +783,31 @@
     "AutoLockPrecious": {
       "zh-CN": {
         "name": "自动加锁稀有奇波",
-        "help": "发现未加锁的异色、星彩、珍迹、皇冠、金词条或满资质奇波时自动点击锁标保护（绝不主动解锁）。"
+        "help": "发现未加锁的异色、星彩、珍迹、金色或彩色皇冠、金词条或满资质奇波时自动点击锁标保护（绝不主动解锁）。"
       },
       "en-US": {
         "name": "Auto-Lock Precious Kibos",
-        "help": "Automatically locks unlocked shiny, starlight, rare, crown, gold-gene, or max-aptitude kibos (never unlocks)."
+        "help": "Automatically locks unlocked shiny, starlight, rare, gold or rainbow crown, gold-gene, or max-aptitude kibos (never unlocks)."
       }
     },
     "AutoRelease": {
       "zh-CN": {
         "name": "自动放生多余普通奇波",
-        "help": "默认关闭：只清点和加锁，不进入放生界面。开启后仅放生超出每物种保留数、且通过三重安全核验（无锁/无稀有词条/非出战/非家园/非特殊）的普通重复奇波。"
+        "help": "默认关闭：只清点和加锁，不进入放生界面。开启后仅放生超出每物种保留数、且通过三重安全核验（无锁/无稀有词条/非出战/非家园/非特殊）的普通重复奇波。只处理「巡检箱数」以内的小屋；名字、资质或因子没有看全（包括因子超过 4 个、被改过名）的奇波一律保留。"
       },
       "en-US": {
         "name": "Auto-Release Excess Common Kibos",
-        "help": "Off by default: count and lock only, the release screen is never opened. When enabled, releases excess plain duplicates only after triple safety checks."
+        "help": "Off by default: count and lock only, the release screen is never opened. When enabled, releases excess plain duplicates only after triple safety checks, and only from the boxes within Box Pages to Scan. A kibo whose name, grades or genes were not fully read (more than 4 genes, a name you gave it) always stays."
       }
     },
     "KeepPurpleGenes": {
       "zh-CN": {
         "name": "保留全部紫色词条",
-        "help": "携带任意紫色优良因子的奇波一律保留并保护，绝不放生。"
+        "help": "携带任意紫色优良因子的奇波，APC 一律不放生，即使同时带有负面因子（只是不放生，不会因此在游戏里加锁）。"
       },
       "en-US": {
         "name": "Keep All Purple Genes",
-        "help": "Always protect any kibo carrying a purple-tier DNA gene."
+        "help": "APC never releases a kibo with a purple gene, even if it also has a negative one (it is only kept, not locked in the game for this)."
       }
     },
     "ReservePerSpecies": {
@@ -823,11 +823,11 @@
     "BoxPages": {
       "zh-CN": {
         "name": "巡检箱数",
-        "help": "每天从第 1 个小屋起依次检查加锁的小屋数量（清点数量总是看全部小屋）。"
+        "help": "每天从第 1 个小屋起依次检查加锁的小屋数量（清点数量总是看全部小屋）。小屋满了时每周一次把全部小屋检查加锁，但自动放生始终只在这个数量以内进行。"
       },
       "en-US": {
         "name": "Box Pages to Scan",
-        "help": "Boxes checked for precious kibo each day from Box 01 (the count always covers every box)."
+        "help": "Boxes checked for precious kibo each day from Box 01 (the count always covers every box). When the boxes are full, all of them are checked once a week, but auto-release stays within this number."
       }
     }
   },
@@ -930,6 +930,36 @@
       "en-US": {
         "name": "Kibo Codex",
         "help": "Scans the in-game Kibo Codex (星临图志) weekly and records collected species for Codex-gap catching, boss catching decisions, and shop egg prioritization."
+      }
+    }
+  },
+  "SpecialKibo": {
+    "_info": {
+      "zh-CN": {
+        "name": "特殊奇波",
+        "help": "异色 / 闪光 / 星彩 / 珍迹奇波一经认出绝不攻击。这里决定认不准的敌人怎么处理，对所有会在野外战斗的任务生效"
+      },
+      "en-US": {
+        "name": "Special Kibo",
+        "help": "Special kibo (off-color, flash, star-color, rare) are never attacked once recognized. This decides what to do with enemies that cannot be told apart, for every task that fights in the open world"
+      }
+    },
+    "Unproven": {
+      "zh-CN": {
+        "name": "认不准的敌人",
+        "help": "闪光奇波很可能显示普通名字，只看名字分不出来。照常战斗 = 名字、名牌、地图标记都没有异常就打，每只奇波恰好是这种闪光的概率：04:00 刷新的约 0.06%~0.09%，之后重生的约 0.01%~0.02%。严格保护 = 只打游戏数据标明不会刷出特殊奇波的敌人，其余由 APC 一律不出手，被打就跑开。代价：「野外头目」和「锄大地刷元素微粒」整天跳过，主线剧情遇到野外战斗就停下，有敌人守着的宝箱、解谜和小游戏跳过，不打 24 个野外首领；甩不掉敌人时会多几次重启游戏。跳过时日志会写明是这个设置。还管不到的：离开途中游戏自带的自动战斗可能会打到身边的敌人；小游戏「守护稻草人」和「阻止捣乱的地息灵」仍会攻击。「星结奇波」定点刷种的野外点位和营地不看这个设置，始终只用星结卡；路线上的首领要先打残才能抓，按这个设置来",
+        "option_i18n": {
+          "usual": "照常战斗（有极小风险）",
+          "strict": "严格保护（会跳过很多战斗）"
+        }
+      },
+      "en-US": {
+        "name": "Enemies that cannot be told apart",
+        "help": "A flash kibo most likely shows its plain name, so the name alone does not tell. Fight as usual = attack when name, plate and map marker show nothing special; the chance that a kibo is such a flash one is about 0.06-0.09% on the 04:00 spawn and 0.01-0.02% on a respawn. Strict = APC attacks only enemies the game data says can never be special, everything else is left and run away from. The price: Field Elites and the element particle sweep are skipped for the day, the main story stops at a fight in the open world, chests, puzzles and minigames guarded by enemies are skipped, 24 world bosses are not fought, and enemies that keep chasing cost a few more game restarts. The log names this setting whenever something is skipped. Not covered: while leaving, the game's own auto battle may hit what is next to you, and the minigames 守护稻草人 (scarecrow) and 阻止捣乱的地息灵 (moles) still attack. The wild and camp spots of the Kibo Catching farm do not look at this setting, they always use star-link cards only; the boss of a route has to be weakened before it can be caught and follows this setting",
+        "option_i18n": {
+          "usual": "Fight as usual (tiny risk)",
+          "strict": "Strict (skips many fights)"
+        }
       }
     }
   }
