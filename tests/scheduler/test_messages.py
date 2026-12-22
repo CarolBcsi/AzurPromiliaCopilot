@@ -1,4 +1,5 @@
 """What the scheduler tells the player when it stops, pauses a task or goes on, and what it keeps for the report"""
+import re
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -8,6 +9,7 @@ from alasio.base.scheduler.task_record import TaskRecordError
 from alasio.base.timer import getnow
 
 from module.exception import GameMaintenanceError, GameNotRunningError, GameStuckError, NeedPlayerError
+from module.explain import LANGS, explain
 from module.main import Scheduler
 from module.pause import PauseEntry
 from tests.scheduler import test_pause
@@ -85,6 +87,16 @@ class TestStop:
         assert (event, title) == ('stop', 'APC 停了：没找到模拟器')
         assert '模拟器' in lines[1] and lines[2].startswith('停在：')
         assert scheduler.history.today()['tasks']['Dungeon']['error'] == 'no_device'
+
+    def test_the_card_of_the_overview_gets_a_line_per_language(self, monkeypatch, scheduler, sent):
+        """The rule is STOP in nowRunning.ts, deploy/patches/0027-frontend-stop-reason.patch"""
+        lines = []
+        monkeypatch.setattr('module.main.logger.critical', lines.append)
+        self.stop(monkeypatch, scheduler, NeedPlayerError('no_device'))
+        found = [re.fullmatch(r'Scheduler stopped \[([A-Za-z-]+)\]: (.+)', line) for line in lines]
+        reason = explain('no_device')
+        assert {m[1]: m[2].split(' | ') for m in found} == {
+            lang: [reason.title(lang), reason.cause(lang), reason.step(lang)] for lang in LANGS}
 
     def test_nothing_works(self, monkeypatch, scheduler, sent):
         scheduler.failure_streak.tasks[:] = ['Dungeon', 'Gather', 'Chest', 'Dungeon', 'Gather']
