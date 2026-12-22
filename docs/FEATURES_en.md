@@ -136,7 +136,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Refills the table by what the working kibo eat, only with the "Foods to use".
 - Sends the best idle kibo to work that lacks hands. Kibo in squads, on the ranch or used as mounts stay where they are.
 - When all places are taken, nobody is swapped by default. "Balance the work types" and "Swap in better kibo (trial)" are up to you.
-- A mine or other gathering building without a kibo is reported in the log once a day.
+- A mine or other gathering building without a kibo is reported in the log once a day. The other home tasks check while they pass the building list; only what they missed by midday is looked up separately.
 
 **Ranch**
 - Free places get kibo that make the materials you lack.
