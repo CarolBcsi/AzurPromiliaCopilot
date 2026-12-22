@@ -819,7 +819,9 @@ class KiboDuelUI(WorldInteract):
             if now and self.appear_then_click(MAP_AREAS[now][0], interval=3):
                 continue
         logger.warning(f'Duel map: area {area} not shown')
-        self.duel_map_panel_close()
+        # The back key closes the duel map with the list of areas (live 12-23): it is opened again
+        if not self.duel_map_panel_close() and self.duel_map_open():
+            self.duel_map_panel_close()
         return False
 
     def duel_map_locate(self, index):
