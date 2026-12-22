@@ -491,11 +491,26 @@ class Scheduler(TaskEntryGenerated):
             box = row['level'].get('box')
             if box and len(box) == 2 and box[0] >= box[1]:
                 self.history.tell('kibo_box_full', lambda: self._send_explained('need_you', explain('kibo_box_full')))
+            if task == 'Shop' and (goods := self._event_shop_plan()):
+                self.history.tell('event_shop_plan', lambda: self._send_explained(
+                    'need_you', explain('event_shop_plan'), extra=('、'.join(goods),)))
             if task == 'Home' and (names := self._unstaffed()):
                 self.history.tell('mine_unstaffed', lambda: self._send_explained(
                     'need_you', explain('mine_unstaffed'), extra=('、'.join(names),)))
         except Exception as e:
             logger.exception(e)
+
+    def _event_shop_plan(self):
+        """
+        Returns:
+            list[str]: What the event shop will buy, on the day of its first visit only (tasks/event/shop.py)
+        """
+        from tasks.event.record import event_records
+        from tasks.shop.keywords import ShopGoods
+        for record in event_records(self.config).values():
+            if record.get('shop_seen') == server_day():
+                return [f'{ShopGoods.find(ident).cn} x{count}' for ident, count in record.get('shop_plan') or []]
+        return []
 
     def _unstaffed(self):
         """

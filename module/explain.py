@@ -269,6 +269,12 @@ EXPLAIN = _table({
         ('看日志最后几行，处理后重新启动 APC', 'Read the last lines of the log, then start APC again'),
     ),
     # Things to do that stop nothing
+    'event_shop_plan': (
+        ('活动商店明天开始买，今天只列清单', 'The event shop is bought from tomorrow on, today only the list'),
+        ('活动货币只有一次，花掉就回不来', 'The currency of an event comes once and cannot be returned'),
+        ('想换顺序或不买，今天在「商店 → 活动商店」里改',
+         'To change the order or keep the points, use Shops > Event Shop today'),
+    ),
     'mine_unstaffed': (
         ('家园有采集建筑没有奇波干活', 'A gathering building at home has no kibo'),
         ('劳作位可能满了，或者没有会这个工种的奇波；空着的时候什么都不产',
