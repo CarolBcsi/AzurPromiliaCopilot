@@ -129,6 +129,27 @@ def parse_record(text):
     return codes
 
 
+def drop_mistyped(text):
+    """
+    Up to 0.4.13 the cloud client typed an "a" in front of every code, the game said 兑换码不存在 and the code was never
+    tried again. A line does not tell which version wrote it, so all of them are dropped, once per config: a code that
+    really does not exist is back after one more try.
+
+    Args:
+        text (str): The record
+
+    Returns:
+        tuple[str, list[str]]: The record without the codes that do not exist, and those codes
+    """
+    kept, dropped = [], []
+    for line in text.splitlines():
+        if result_match(line) is INVALID:
+            dropped.append(line.split()[0])
+        else:
+            kept.append(line)
+    return '\n'.join(kept), dropped
+
+
 def record_line(code, result):
     """
     Args:

@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import pytest
 
 from tasks.redeem.codes import (
-    CODE_FORMAT, EXPIRED, INELIGIBLE, INVALID, REDEEMED, TOO_FAST, USED, parse_codes, parse_record, record_line,
-    result_match, same_code)
+    CODE_FORMAT, EXPIRED, INELIGIBLE, INVALID, REDEEMED, TOO_FAST, USED, drop_mistyped, parse_codes, parse_record,
+    record_line, result_match, same_code)
 from tasks.redeem.public import PUBLIC_CODES, UTC_OFFSET, PublicCode, public_codes
 
 
@@ -119,3 +119,24 @@ def test_same_code():
     # What stayed in the field on the cloud client
     assert not same_code('aLSXYFULI', 'LSXYFULI')
     assert not same_code('', 'LSXYFULI') and not same_code('LSXYFUL', 'LSXYFULI')
+
+
+def test_mistyped_codes_are_tried_again_once():
+    import tasks.redeem.redeem as mod
+    record = 'LSXYFULI 兑换码不存在 2026-12-05\nLSXY520 兑换成功 2026-12-02\nOLD 兑换码已过期 2026-12-02'
+    assert drop_mistyped(record) == ('LSXY520 兑换成功 2026-12-02\nOLD 兑换码已过期 2026-12-02', ['LSXYFULI'])
+    assert drop_mistyped('') == ('', [])
+
+    task = mod.Redeem.__new__(mod.Redeem)
+    task.config = SimpleNamespace(Redeem=SimpleNamespace(Record=record, RecordChecked=False))
+    # The Android client typed them right
+    task.device = SimpleNamespace()
+    task.redeem_record_check()
+    assert task.config.Redeem.Record == record and not task.config.Redeem.RecordChecked
+    task.device = SimpleNamespace(is_cloud_web=True)
+    task.redeem_record_check()
+    assert 'LSXYFULI' not in task.config.Redeem.Record and task.config.Redeem.RecordChecked
+    # What the fixed version writes stays
+    task.config.Redeem.Record = record
+    task.redeem_record_check()
+    assert task.config.Redeem.Record == record
