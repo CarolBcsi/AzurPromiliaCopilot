@@ -139,6 +139,7 @@
       "KiboFarmRate": {"file": "dashboard/dashboard_model.py", "cls": "KiboFarmRate", "task": "Dashboard"},
       "KiboShinySeen": {"file": "dashboard/dashboard_model.py", "cls": "KiboShinySeen", "task": "Dashboard"},
       "KiboShinyCaught": {"file": "dashboard/dashboard_model.py", "cls": "KiboShinyCaught", "task": "Dashboard"},
+      "KiboCollected": {"file": "dashboard/dashboard_model.py", "cls": "KiboCollected", "task": "Dashboard"},
       "KiboDuelToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelToday", "task": "Dashboard"},
       "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"},
       "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},
@@ -349,6 +350,13 @@
     },
     "config": {"task": ["KiboCatch"], "group": []}
   },
+  "KiboCollect": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "KiboCollect"},
+      "KiboCollect": {"file": "kibo/kibo_model.py", "cls": "KiboCollect", "task": "KiboCollect"}
+    },
+    "config": {"task": ["KiboCollect"], "group": []}
+  },
   "KiboDuel": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboDuel"},
@@ -505,6 +513,7 @@
       "KiboFarmRate": {"file": "dashboard/dashboard_model.py", "cls": "KiboFarmRate", "task": "Dashboard"},
       "KiboShinySeen": {"file": "dashboard/dashboard_model.py", "cls": "KiboShinySeen", "task": "Dashboard"},
       "KiboShinyCaught": {"file": "dashboard/dashboard_model.py", "cls": "KiboShinyCaught", "task": "Dashboard"},
+      "KiboCollected": {"file": "dashboard/dashboard_model.py", "cls": "KiboCollected", "task": "Dashboard"},
       "KiboDuelToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelToday", "task": "Dashboard"},
       "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"},
       "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},

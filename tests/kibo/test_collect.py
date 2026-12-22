@@ -85,7 +85,7 @@ class TestRun:
     def stops(self, monkeypatch):
         import tasks.kibo.collect as collect
         stops = [stop('near', {SMALL: 1.}, (10., 0.)), stop('far', {HEAVY: 1., SMALL: 1.}, (300., 0.))]
-        monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(): list(stops))
+        monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(), planes=(): list(stops))
         return stops
 
     def test_each_once(self, tmp_path, stops):
@@ -98,6 +98,14 @@ class TestRun:
         run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY, SMALL]})
         assert run.kibo_collect({SMALL, HEAVY}, goal=5) == 2
         assert run.cards == 3 and run._catch_record.count(SMALL) == 2
+
+    def test_map_after_map(self, tmp_path, monkeypatch):
+        import tasks.kibo.collect as collect
+        stops = [stop('near', {SMALL: 1.}, (10., 0.)), stop('valley', {HEAVY: 1.}, plane=100000)]
+        monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(), planes=(): list(stops))
+        run = _Run(tmp_path, {'near': [SMALL], 'valley': [HEAVY]})
+        assert run.kibo_collect({SMALL, HEAVY}, goal=1, planes=(100000, FRIS)) == 2
+        assert run.visited == ['valley', 'near']
 
     def test_nothing_left(self, tmp_path, stops):
         run = _Run(tmp_path, {})

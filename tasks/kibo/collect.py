@@ -211,6 +211,17 @@ class KiboCollectMixin:
             return FarmState()
         return FarmState(ConfigFile(self.config, 'kibo_collect'))
 
+    def collect_locked(self):
+        """
+        Returns:
+            set[int]: Teleport ids found locked
+        """
+        from tasks.map.world.teleports import TeleportRecord
+        locked = {getattr(t, 'id', t) for t in getattr(self, 'teleport_locked', ())}
+        if not getattr(self.config, 'is_template_config', False):
+            locked |= {t.id for t in TeleportRecord.for_config(self.config.config_name).teleports()}
+        return locked
+
     def kibo_collect_wanted(self, species, goal):
         """
         Returns:
@@ -269,14 +280,15 @@ class KiboCollectMixin:
             return 'caught'
         return 'none' if result in ('none', 'full') else 'missed'
 
-    def kibo_collect(self, species, goal=LIMIT, card='cheapest', reserve=5, limit=None):
+    def kibo_collect(self, species, goal=LIMIT, card='cheapest', reserve=5, limit=None, planes=HUNT_PLANES):
         """
         Collect star-link catches of `species` until all have `goal`, nothing is ready, or the time is up.
 
         Args:
             species (iterable[int]): KiboSpecies ids
             goal (int): Catches wanted of each, 1 to LIMIT
-            limit (int): Catches of this run, None for no limit
+            limit (int): Stops with a catch in this run, None for no limit
+            planes (tuple[int]): Maps, one after the other: the next one once no stop of a map is ready
 
         Returns:
             int: Species caught for the first time in this run
@@ -285,13 +297,9 @@ class KiboCollectMixin:
             in: Any
             out: page_main
         """
-        from tasks.map.world.teleports import TeleportRecord
         species = set(species)
-        locked = set(getattr(self, 'teleport_locked', ()))
-        if not getattr(self.config, 'is_template_config', False):
-            locked |= {t.id for t in TeleportRecord.for_config(self.config.config_name).teleports()}
         first, more = self.kibo_collect_wanted(species, goal)
-        stops = collect_stops(first | more, locked=locked)
+        stops = collect_stops(first | more, locked=self.collect_locked(), planes=planes)
         start = len(first)
         logger.hr(f'Kibo collect: {len(species) - start} / {len(species)} caught once, {len(more)} below {goal}, '
                   f'{len(stops)} stops', level=2)
@@ -309,6 +317,9 @@ class KiboCollectMixin:
             ready = [s for s in stops if state.ready.get(s.key, 0.) <= now]
             served = [s for s in ready if first & set(s.wants)]
             group = first if served else set()
+            ready = served or ready
+            here_first = min((planes.index(s.plane) for s in ready), default=0)
+            ready = [s for s in ready if s.plane == planes[here_first]]
 
             def value(s):
                 occupancy = s.occupancy
@@ -317,7 +328,7 @@ class KiboCollectMixin:
                     occupancy = (found + occupancy * 3) / (visits + 3)
                 return collect_value(s, group, set() if served else more, occupancy, collect_travel(s, plane, here))
 
-            stop = max(served or ready, key=value, default=None)
+            stop = max(ready, key=value, default=None)
             if stop is None or value(stop) <= 0:
                 logger.info('Kibo collect: no stop ready')
                 break

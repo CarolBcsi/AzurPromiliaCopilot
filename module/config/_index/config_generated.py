@@ -191,6 +191,10 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerEnableU04"
     KiboCatch: "kibo.KiboCatch"
 
+    # ----- KiboCollect -----
+    # Scheduler: "alasio.SchedulerU04"
+    KiboCollect: "kibo.KiboCollect"
+
     # ----- KiboDuel -----
     # Scheduler: "alasio.SchedulerEnableU04"
     KiboDuel: "kibo.KiboDuel"
@@ -326,6 +330,7 @@ class ConfigGenerated(AlasioConfigBase):
     KiboFarmRate: "dashboard.KiboFarmRate"
     KiboShinySeen: "dashboard.KiboShinySeen"
     KiboShinyCaught: "dashboard.KiboShinyCaught"
+    KiboCollected: "dashboard.KiboCollected"
     KiboDuelToday: "dashboard.KiboDuelToday"
     KiboDuelWeek: "dashboard.KiboDuelWeek"
     KiboCodex: "dashboard.KiboCodex"

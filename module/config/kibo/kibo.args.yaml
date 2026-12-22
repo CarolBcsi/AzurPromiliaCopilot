@@ -53,6 +53,32 @@ KiboCatch:
       value: abort
       option: [ abort, starlink_only ]
 
+# The star-link collection, a job with an end: every species once, then up to Goal times
+KiboCollect:
+  args:
+    # Species counted by the panel 星结奇波 of 探索度, or every one that can be caught
+    Scope:
+      value: all
+      option: [ all, explore ]
+    # The first five catches of a species pay 星识经验: 100, then 50 each
+    Goal:
+      value: 5
+      range: 1~5
+    MapOrder:
+      value: lowest
+      option: [ lowest, valley, city ]
+    Card:
+      value: cheapest
+      option: [ cheapest, white, green, blue, purple, gold ]
+    # Cards of a kind left for KiboCatch and the player, apart from the reserve of KiboCatch
+    CardReserve:
+      value: 20
+      range: 0~9999
+    # Minutes of one run
+    TimeLimit:
+      value: 30
+      range: 5~120
+
 KiboBox:
   args:
     AutoLockPrecious: true
