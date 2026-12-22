@@ -177,7 +177,7 @@ class FakeStroll(Stroll):
 def fake(tmp_path, monkeypatch):
     # The glow of the button after a tap, and no images written by the task
     monkeypatch.setattr(stroll_module, 'is_scan_fired', lambda image: _glow())
-    monkeypatch.setattr(stroll_module, 'image_save', lambda file, image: None)
+    monkeypatch.setattr(stroll_module, 'save_frame', lambda image, folder, name: '')
     monkeypatch.setattr(stroll_module, 'save_image', lambda image, file: None)
     made = []
 
