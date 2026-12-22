@@ -113,6 +113,10 @@ class QueueRowDuration(Duration):
         return super().format_result(result)
 
 
+# Taps on the switch of the ingredient preference before the card is taken as it is
+QUALITY_TAPS = 2
+
+
 class ProductionPanel(HomeUI):
     def panel_quality_high(self):
         """
@@ -138,13 +142,21 @@ class ProductionPanel(HomeUI):
         Returns:
             bool: If the card shows the preference asked for
         """
+        taps = 0
         for _ in self.loop(skip_first=False, timeout=8):
             current = self.panel_quality_high()
             if current is high:
                 return True
             # only a card read with the other preference is switched, a card fading in is not
-            if current is not None and self.appear_then_click(PANEL_QUALITY_SWITCH, interval=2):
-                continue
+            if current is not None and self.appear(PANEL_QUALITY_SWITCH):
+                if taps >= QUALITY_TAPS:
+                    break
+                if self.appear_then_click(PANEL_QUALITY_SWITCH, interval=2):
+                    taps += 1
+                    # the switch stays without effect on some cards (12-22), one after the other they added up to
+                    # GameTooManyClickError and the mill was paused
+                    self.device.click_record_remove(PANEL_QUALITY_SWITCH)
+                    continue
         logger.warning(f'Ingredient preference not verified: {"high" if high else "low"}')
         return False
 
