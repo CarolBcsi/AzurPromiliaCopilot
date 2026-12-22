@@ -8,24 +8,25 @@ interaction 采集; using it takes the node (hand-picked plants at once, ore, st
 
 Two more kinds of targets:
 - 野外的奇波蛋 (OPTION_EGG): the wild eggs of the game data, plus the eggs the server places on the big map
-  (bigmap_egg_markers()), first and within their own time limit; they come back 70 h after they were taken.
+  (bigmap_egg_markers()), first and within their own time limit; the nests are filled anew every three days.
 - 订单所需 (OPTION_NEEDS): what the orders of the home board are short of (tasks/gather/needs.py, written by the
   production planner), item by item until the toasts add up to the amount.
 """
+import itertools
 import math
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from tasks.gather.interact import SPAWNER_ITEMS, GatherInteract, name_match, toast_amount
+from tasks.gather.interact import SPAWNER_ITEMS, GatherInteract, name_match, toast_amount, toast_name
 from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.gather.needs import load_needs
 from tasks.home.base import home_coin_guide
 from tasks.map.keywords import MapMarkerType, MapPlane
-from tasks.map.route.extra import reborn_egg_targets, snap_egg_height
+from tasks.map.route.extra import reborn_egg_targets, reborn_fill, snap_egg_height
 from tasks.map.route.planner import plan_route
 from tasks.map.route.roads import OFFROAD
 from tasks.map.route.record import RouteRecord
@@ -95,15 +96,30 @@ def gather_selection(names):
     return chosen
 
 
-def leg_value(leg, record=None):
+def egg_worth(target, record=None):
+    """
+    Eggs to expect at a target: only a share of the respawning nests holds one, any other egg is there until it is
+    taken. The filled nests are drawn anew, one that had an egg before is no better than the others.
+    """
+    weight = min(record.weight(target), 1.) if record is not None else 1.
+    return reborn_fill().get(target.region, 1.) * weight if target.reborn else weight
+
+
+def leg_value(leg, record=None, worth=None):
     """
     Targets per minute of a leg, a run with a time limit starts with the best ones. An off-road metre counts
     OFFROAD road metres: the legs along the roads, which the walk gets through, come first; a node taken before
-    counts more than an unknown one, one that failed on a day less (RouteRecord.weight).
+    counts more than an unknown one, one that failed on a day less (RouteRecord.weight). `worth(target, record)`
+    counts the targets another way (egg_worth).
     """
     minutes = ((leg.road + OFFROAD * leg.offroad) / 6 + len(leg.targets) * 6 + 10) / 60
-    worth = sum(record.weight(t) for t in leg.targets) if record is not None else len(leg.targets)
-    return worth / max(minutes, 1e-6)
+    if worth is not None:
+        total = sum(worth(t, record) for t in leg.targets)
+    elif record is not None:
+        total = sum(record.weight(t) for t in leg.targets)
+    else:
+        total = len(leg.targets)
+    return total / max(minutes, 1e-6)
 
 
 class Gather(World, GatherInteract):
@@ -133,7 +149,7 @@ class Gather(World, GatherInteract):
         if result == 'done' and stop.target is not None and self.gather_toast_text:
             text = self.gather_toast_text
             for item in SPAWNER_ITEMS.get(stop.target.spawner, []):
-                if name_match(text.split('x')[0], [item.cn]):
+                if name_match(toast_name(text), [item.cn, item.jp]):
                     self.gather_amounts[item] = self.gather_amounts.get(item, 0) + toast_amount(text)
         return result
 
@@ -159,14 +175,14 @@ class Gather(World, GatherInteract):
         logger.attr('GatherEggMarkers', len(eggs))
         return eggs
 
-    def gather_egg_targets(self, plane, include_reborn=True, scan_bigmap=True, guide=False):
+    def gather_egg_targets(self, plane, include_reborn=True, scan_bigmap=True):
         """
         Wild Kibo Eggs on `plane`, combining authoritative sources:
         1. Static permanent `kibo_egg` placements from `objects.json` (11 across both open-world planes)
         2. Optional live server-placed egg markers detected on the big map (`bigmap_egg_markers(plane)`), snapped to
            known 3D nest heights via `snap_egg_height()`
         3. All 98 respawning `world_reborn_pos` Group 1501 / 1502 egg nests (`reborn_egg_targets(plane)`,
-           51 in 新芽山谷 + 47 in 弗利斯城邦, 70 h / 3-day cycle) when `include_reborn=True`
+           51 in 新芽山谷 + 47 in 弗利斯城邦, filled anew every three days) when `include_reborn=True`
 
         Returns:
             list[RouteTarget]: Deduplicated wild Kibo Egg targets with 3D heights
@@ -186,20 +202,20 @@ class Gather(World, GatherInteract):
                     ))
                     known.append(tuple(position))
         if include_reborn:
-            for egg in reborn_egg_targets(plane, guide=guide):
+            for egg in reborn_egg_targets(plane):
                 if all(math.dist(egg.position, p) > EGG_DYNAMIC_MERGE for p in known):
                     targets.append(egg)
                     known.append(egg.position)
         return targets
 
-    def gather_targets(self, plane, targets, record, deadline, enough=None, label=''):
+    def gather_plan(self, plane, targets, record, label='', worth=None):
         """
-        Plan and run the targets of one map that the record has not.
+        Plan the targets of one map that the record has not, the best legs first (leg_value).
         Uses 3D aerial route planning for eggs and confirmed stamina-free flyers when flight is allowed on `plane`,
         falling back to the walk grid otherwise.
 
         Returns:
-            RouteRun | None: None if there was nothing to do
+            RoutePlan | None: None if there is nothing to do
         """
         available = record.filter(targets)
         logger.attr('GatherTargets', f'{label} {MapPlane.find(plane).cn}: {record.summary(targets)}')
@@ -222,8 +238,66 @@ class Gather(World, GatherInteract):
         else:
             # The walk grid with the obstacles stuck walks found: plans keep clear of the known traps
             plan = plan_route(available, self.world_teleports(plane), walk=self.nav_walk(plane), plane=plane)
-        plan.legs.sort(key=lambda leg: leg_value(leg, record), reverse=True)
+        plan.legs.sort(key=lambda leg: leg_value(leg, record, worth), reverse=True)
+        return plan
+
+    def gather_targets(self, plane, targets, record, deadline, enough=None, label=''):
+        """
+        Plan and run the targets of one map that the record has not.
+
+        Returns:
+            RouteRun | None: None if there was nothing to do
+        """
+        plan = self.gather_plan(plane, targets, record, label=label)
+        if plan is None:
+            return None
         return self.route_run(plan, self.gather_stop, record=record, deadline=deadline, enough=enough)
+
+    def gather_eggs(self, planes, record, deadline, guide=False):
+        """
+        The wild eggs of the chosen maps in one order, the legs with the most eggs to expect per minute first
+        whatever map they are on: map by map, the first one used up the whole time.
+
+        Args:
+            guide (bool): 家园币攻略模式 goes map by map in the order of Gather.Planes, as its guide has it
+
+        Returns:
+            int: Eggs taken
+        """
+        if guide:
+            eggs = 0
+            for plane in planes:
+                # Known planes already have all 98 3D reborn nests; skip multi-minute bigmap scan there
+                targets = self.gather_egg_targets(plane, scan_bigmap=not reborn_egg_targets(plane))
+                run = self.gather_targets(plane, targets, record, deadline, label='eggs')
+                eggs += run.done if run is not None else 0
+            return eggs
+        legs = []
+        for plane in planes:
+            # Known planes already have all 98 3D reborn nests; skip multi-minute bigmap scan there
+            targets = self.gather_egg_targets(plane, scan_bigmap=not reborn_egg_targets(plane))
+            plan = self.gather_plan(plane, targets, record, label='eggs', worth=egg_worth)
+            if plan is not None:
+                legs += [(plan, leg) for leg in plan.legs]
+        legs.sort(key=lambda pair: leg_value(pair[1], record, egg_worth), reverse=True)
+        logger.attr('GatherEggLegs', [f'{MapPlane.find(plan.plane).cn} {leg.teleport.cn} x{len(leg.targets)}'
+                                      for plan, leg in legs[:5]])
+        eggs = 0
+        over = set()
+        for _, group in itertools.groupby(legs, key=lambda pair: pair[0].plane):
+            group = list(group)
+            plan = group[0][0]
+            if plan.plane in over:
+                continue
+            run = self.route_run(replace(plan, legs=[leg for _, leg in group]), self.gather_stop, record=record,
+                                 deadline=deadline)
+            eggs += run.done
+            if run.aborted == 'time':
+                break
+            if run.aborted:
+                # No activated teleport, or failures in a row: that map is over, the other one is not
+                over.add(plan.plane)
+        return eggs
 
     def gather_needs(self, needs, planes, record, deadline):
         """
@@ -267,11 +341,7 @@ class Gather(World, GatherInteract):
         if chosen.eggs:
             egg_start = time.time() if guide else now
             egg_deadline = min(deadline, egg_start + self.config.Gather.EggTimeLimit * 60)
-            for plane in planes:
-                # Known planes already have all 98 3D reborn nests; skip multi-minute bigmap scan there
-                egg_targets = self.gather_egg_targets(plane, scan_bigmap=not reborn_egg_targets(plane), guide=guide)
-                run = self.gather_targets(plane, egg_targets, record, egg_deadline, label='eggs')
-                eggs += run.done if run is not None else 0
+            eggs = self.gather_eggs(planes, record, egg_deadline, guide=guide)
         if needs:
             logger.attr('GatherNeeds', {item.cn: amount for item, amount in needs.items()})
             self.gather_needs(needs, planes, record, deadline)

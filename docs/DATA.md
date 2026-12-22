@@ -115,7 +115,7 @@ for leg in plan.legs:                                            # leg.teleport 
 record.save()
 ```
 
-- 刷新规则来自 `spawnerReborn`：采集物 `2` 每天 04:00（UTC+8）刷新，奇波蛋 `1|252000` 拾取后 70 小时，怪物 `6|600` 打完 10 分钟；没有规则的（宝箱、解谜、星律）不再出现。
+- 刷新规则来自 `spawnerReborn`：采集物 `2` 每天 04:00（UTC+8）刷新，奇波蛋 `1|252000` 拾取后 70 小时（1501 / 1502 组的蛋窝按 `world_reborn_group` 每 3 天的 04:00 整组换一批），怪物 `6|600` 打完 10 分钟；没有规则的（宝箱、解谜、星律）不再出现。
 - `plan.stats()` 给出段数、每个目标的步行米数、目标间直线穿水 / 穿不可达的比例；`python -m dev_tools.route_extract stats --data ... --tables <数据仓库>/CN/tables --out <私有目录>` 在贴图上画出路线（图里是游戏贴图，不进仓库）。
 - `WalkGrid.learn(track)` 把实际走过的轨迹标成可走、代价更低，可存成配置目录下的文件；可走网格本身只来自数据。
 
