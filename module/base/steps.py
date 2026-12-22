@@ -204,6 +204,9 @@ STEPS = {
     'Kibo spot {}': ('奇波点位：{}', 'Kibo spot: {}'),
     'Kibo farm: {} ({}, family={}, target={})': (
         '刷奇波：{}（{}，家族 {}，目标 {}）', 'Kibo farm: {} ({}, family {}, target {})'),
+    '奇波盘点': ('奇波小屋：盘点', 'Kibo box: inventory'),
+    '自动放生预览': ('奇波小屋：放生预览（不放生）', 'Kibo box: release preview (nothing is released)'),
+    '自动放生': ('奇波小屋：自动放生', 'Kibo box: release'),
     'Kibo codex read': ('读取奇波图鉴', 'Read the kibo codex'),
     'KiboSkill casts': ('日常委托里施放奇波技能', 'Cast kibo skills in a daily commission'),
     'KiboSkill squad back': ('换回原来启用的编队', 'Make the previous squad active again'),

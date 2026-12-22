@@ -236,8 +236,10 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - A duelist who beat you twice waits until your deck is stronger or a week has passed. With nobody left to beat, APC starts a duel and gives up, which counts too.
 
 **Kibo Box Organizer** (off by default)
-- Counts your kibo and locks precious ones (off-color, gold genes, crowns and so on). It never unlocks any.
-- "Auto-Release Excess Common Kibos" is a separate switch, off by default. It only releases plain duplicates beyond "Reserve Per Species". Kibo that are locked, precious, in a squad, at work or not read clearly are always kept.
+- Looks through every box once a week and lists the 20 kibo most worth keeping in the log: why, and in which box, row and column.
+- Locks kibo worth keeping: special ones, crowns, gold factors, high grades in the recommended stats, and training partners for the kibo you use. It never unlocks any.
+- "Auto Release" is off by default. You can preview only, release when nearly full or release every run, and set the highest grade, how many of a species stay and the most per run. After a change of settings the first run only lists.
+- Kibo that are locked, special, valuable, in use, still planned or not read clearly are never released, whatever the settings.
 
 **Kibo Codex**
 - Reads the codex every week. Hatching, catching and the shops use it to fill gaps.
