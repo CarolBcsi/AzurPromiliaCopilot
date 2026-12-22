@@ -154,6 +154,10 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Plants, mills and produces to earn homestead coins with gold dishes instead.
 - "Sell boosted finished goods" is a switch of its own, off by default, and only works in this mode.
 
+**Homestead loop mode** (in development, off by default)
+- Only a "Dry run" for now: after each homestead task the log says how long each building runs and what it will lack first. It also counts the hours buildings stood still each day, and what orders and sales paid.
+- It clicks and spends nothing. The homestead tasks and the coin guide run as before.
+
 **Sell the goods only for sale** (off by default)
 - Sells mutated crops that cannot be eaten. Does not need the coin guide.
 
@@ -198,7 +202,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 - A flash kibo most likely shows its plain name, so the name does not give it away. "Enemies that cannot be told apart" decides what to do, for every fight in the open world.
 - "Fight as usual" (default): attacks when nothing looks special. The chance of hitting such a flash kibo is below 0.1%.
-- "Strict": attacks only enemies that can never be special. The price: Field Elites and the particle sweep are skipped all day, and so are many story fights, chests, puzzles and minigames. Minigames that need strikes are skipped as a whole.
+- "Strict": attacks only enemies that can never be special. The price: Field Elites and the particle sweep are skipped all day, and so are many story fights, chests, puzzles and minigames. Minigames that need strikes are begun only after a look for the special kibo icon from the mount, and left if it shows.
 - One exception: while APC leaves, the game's own auto battle may hit what stands next to you.
 
 **Kibo Catching**
@@ -237,6 +241,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Growth** (off by default, spends experience items and 尤尼)
 - Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team that lag behind.
 - Gear, 灵子 and 星赐 have their own switches, all off by default.
+- Gear is raised in the order guides advise: weapon, earring and ring of the damage dealer and the rings of the others first, the rest later. Pieces the recommended set will replace are not raised all the way. The growth plan gathers materials in the same order.
 - Always keeps the amounts you set.
 
 **Kibo Plan**

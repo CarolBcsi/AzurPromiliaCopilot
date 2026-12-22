@@ -45,6 +45,14 @@
         "value": "empty",
         "option": ["empty", "one_key", "keep"]
       },
+      "GearOrder": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "GearOrder",
+        "dt": "select",
+        "value": "guide",
+        "option": ["guide", "all"]
+      },
       "TeamSoul": {
         "task": "Grow",
         "group": "Grow",

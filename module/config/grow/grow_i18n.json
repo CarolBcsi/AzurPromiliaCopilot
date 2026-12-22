@@ -86,6 +86,32 @@
         }
       }
     },
+    "GearOrder": {
+      "zh-CN": {
+        "name": "装备强化顺序",
+        "help": [
+          "队伍装备的强化顺序，养成规划和日常委托按同样的顺序备材料。",
+          "按攻略：先把输出的武器、头饰、手饰和辅助的手饰强化到 +8，再把输出的三件强化到 +12，最后是其他部位；会被推荐套装换掉的装备只强化到 +5（武器、头饰、手饰 +8）。前面的装备缺的材料不会花在后面的装备上。",
+          "逐件强化到底：按成员和部位依次强化，每件能强化多少就强化多少"
+        ],
+        "option_i18n": {
+          "guide": "按攻略",
+          "all": "逐件强化到底"
+        }
+      },
+      "en-US": {
+        "name": "Gear order",
+        "help": [
+          "The order the team's gear is raised in. The growth plan and the daily commissions gather materials in the same order.",
+          "Like the guides: weapon, earring and ring of the damage dealer and the rings of the others to +8, then those three of the damage dealer to +12, then the rest. Pieces the recommended set replaces stop at +5 (weapon, earring, ring at +8). A material a piece is short of is not spent on the pieces after it.",
+          "Piece by piece: member by member and slot by slot, each as far as the materials go"
+        ],
+        "option_i18n": {
+          "guide": "Like the guides",
+          "all": "Piece by piece"
+        }
+      }
+    },
     "TeamSoul": {
       "zh-CN": {
         "name": "提升队伍灵子",

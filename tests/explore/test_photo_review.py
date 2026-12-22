@@ -24,12 +24,13 @@ def test_observation_stop_requires_the_original_tent(pl, bad, states, expected):
     original = spec.to_route_target()
     target = original if bad == 'original_target' else photo_marker.photo_marker_target(original)
     stop = RouteStop(original.position if bad == 'mismatch' else target.position, 'minigame', target=target)
-    ui.is_stop_blocked_by_energy_door.return_value = ui.mg_rest_enabled = ui.field_must_leave.return_value = False
+    ui.is_stop_blocked_by_energy_door.return_value = ui.mg_rest_enabled = False
     ui.chest_count = 0
     ui._last_mg_scan_sig = target.plane, target.region
     ui._mg_changed_planes = set()
     solver = ui.solver_for_type.return_value
     solver.return_value = FAILED
+    ui._mg_play = lambda spec, solver: solver(spec)
     assert runner.WorldMinigames.collect_minigame(ui, stop) == expected
     assert ui._mg_changed_planes == ({100000} if expected == DONE else set())
     assert solver.call_count == int(bad == 'original_target')

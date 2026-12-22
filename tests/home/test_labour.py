@@ -56,6 +56,20 @@ class TestPage:
         assert [(r, c) for r, c, pooled, busy in tiles if pooled] == [(0, 0), (0, 2), (0, 3)]
         assert [(r, c) for r, c, pooled, busy in tiles if not pooled and not busy][0] == (0, 1)
 
+    @image('home/labour_element.webp')
+    def test_scores(self, main: Home):
+        # single scores were missed at their own size, a kibo of a squad with one was never remembered
+        rows = [[main.labour_tile_signature(r, c) for c in range(4)] for r in range(2)]
+        assert rows == [['41-27-21', '29-29', '27', '25-25-25'], ['29-25', '25', '24', '23']]
+
+    @image('home/labour_element.webp')
+    def test_equipped_is_skipped(self, main: Home):
+        main.labour_equipped = lambda: set()
+        assert (1, 1) in main.labour_free(4)
+        main.labour_equipped = lambda: {'4:25'}
+        free = main.labour_free(4)
+        assert (1, 1) not in free and (1, 2) in free
+
     @image('home/labour_wood.webp')
     def test_tags(self, main: Home):
         tiles = main.labour_tiles()

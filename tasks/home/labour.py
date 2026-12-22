@@ -17,6 +17,7 @@ import os
 import time
 from collections import Counter
 
+import cv2
 import numpy as np
 from alasio.ext import env
 from alasio.base.timer import Timer
@@ -291,7 +292,12 @@ class HomeLabour(HomeBuildingList):
             str: The scores drawn on a tile, e.g. '30-30', to know a kibo again in later runs
         """
         x, top = tile_center(row, column)
-        results = Ocr((x - 16, top + 15, x + 22, top + 95), name='OCR_LABOUR_SCORES').detect_and_ocr(self.device.image)
+        # the digits are 9 px high: at their own size nearly every single score was missed, enlarged all are read
+        crop = self.device.image[top + 15:top + 95, x - 16:x + 22]
+        crop = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        crop = cv2.copyMakeBorder(crop, 20, 20, 30, 30, cv2.BORDER_REPLICATE)
+        ocr = Ocr((x - 16, top + 15, x + 22, top + 95), name='OCR_LABOUR_SCORES')
+        results = ocr.detect_and_ocr(crop, direct_ocr=True)
         digits = [re.sub(r'\D', '', r.ocr_text) for r in sorted(results, key=lambda r: r.box[1])]
         return '-'.join(d for d in digits if d)
 
@@ -488,7 +494,7 @@ class HomeLabour(HomeBuildingList):
         """
         equipped = self.labour_equipped()
         return [(r, c) for r, c, pooled, busy in self.labour_tiles() if not pooled and not busy
-                and f'{labor}:{self.labour_tile_signature(r, c)}' not in equipped]
+                and not (equipped and f'{labor}:{self.labour_tile_signature(r, c)}' in equipped)]
 
     def labour_exchange(self, short, spare, demand):
         """

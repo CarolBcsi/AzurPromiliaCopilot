@@ -202,6 +202,7 @@ def test_sweep_only_leaves_the_last_incomplete_stronghold_before_handoff(tmp_pat
 
     spec = minigame_spec(20320)
     ui = scored_board(spec)
+    ui.field_special_kibo = lambda: None
     ui.is_stop_blocked_by_energy_door = lambda stop: False
     ui._mg_stats = MinigameStats()
     ui._mg_stats_record = ui._mg_diag = lambda *a: None
@@ -685,6 +686,7 @@ def test_tent_tick_only_certifies_the_current_unscored_camp_or_rescue(pl, kind, 
     ui._mg_checked_escort = pl
     ui._mg_checked_camp = pl
     ui.mg_rest_enabled = False
+    ui.field_special_kibo = lambda: None
     ui.is_stop_blocked_by_energy_door = lambda stop: False
     ui._mg_stats_record = ui._mg_diag = lambda *a: None
     ui._verify_minimap_icon_cleared = lambda stop: False
@@ -723,6 +725,7 @@ def test_three_star_result_survives_reload_without_replaying_or_inventing_a_ches
     rec.save()
     ui._active_route_record = rec = record(tmp_path)
     ui.mg_rest_enabled = False
+    ui.field_special_kibo = lambda: None
     ui._mg_stats_record = lambda *a: None
     ui.solver_for_type = lambda _: lambda s: pytest.fail('must resume at reward site')
     ui.is_stop_blocked_by_energy_door = lambda stop: False
@@ -756,6 +759,7 @@ def test_t14_stale_gold_flag_without_the_finish_mark_is_dropped_and_replayed(tmp
     rec.save()
     ui._active_route_record = record(tmp_path)
     ui.mg_rest_enabled = False
+    ui.field_special_kibo = lambda: None
     ui._mg_stats_record = lambda *a: None
     replayed = []
     ui.solver_for_type = lambda _: lambda s: replayed.append(s.id) or FAILED

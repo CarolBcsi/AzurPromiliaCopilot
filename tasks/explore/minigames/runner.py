@@ -2631,6 +2631,33 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             41: self.solve_t41_count_cloud,
         }.get(int(ptype))
 
+    # World enemy groups of the challenge played now, () where nobody looked for a special kibo beside them
+    _mg_groups = ()
+
+    def _mg_play(self, spec, solver) -> str:
+        """
+        Run the solver. Before a challenge that strikes: the marker of a special kibo near is reacted to as the player
+        set it, and under strict field_must_leave() looks for one from the mount. That look counts for the wild kibo
+        beside the challenge; its own enemies go by their group from then on, as no mount comes out during a round.
+        """
+        if not minigame_attacks(spec):
+            return solver(spec)
+        special = self.field_special_kibo()
+        if special is not None and not (special[0] == 'marker' and self.field_special_marker()):
+            logger.info(f'WorldMinigames: special kibo {special} by pl={spec.id}, not played')
+            return SKIP
+        if self.field_must_leave():
+            self.field_unproven_log(f'小游戏 {spec.id}', f'Minigame {spec.id}')
+            return SKIP
+        self._mg_groups = tuple(o.expand_id for o in spec.objects_by_spawner(99010, 99012, 99016))
+        try:
+            return solver(spec)
+        finally:
+            self._mg_groups = ()
+
+    def field_must_leave(self, groups=(), boss=None):
+        return super().field_must_leave(groups or (() if boss is not None else self._mg_groups), boss)
+
     def collect_minigame(self, stop) -> str:
         """Dispatch a `RouteStop(kind='minigame')` to its type-specific solver."""
         wind_review = vars(self).pop('_wind_node_review', None)
@@ -2700,7 +2727,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
                 res = inspect_purification(self, spec, stop)
                 if res is None:
-                    res = solver(spec)
+                    res = self._mg_play(spec, solver)
             elif (spec.type == 9 and spec.id in FIRE_LOOKOUTS and game_lang() == 'cn'
                   and getattr(tgt, 'position', None) == FIRE_LOOKOUTS[spec.id]):
                 res = SKIP
@@ -2724,9 +2751,6 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         and self.is_in_main() and not self.appear(POPUP_CONFIRM) and not self.is_flying()):
                     self._mg_dismount()
                     res = observe_camp_marker(self, spec)
-            elif minigame_attacks(spec) and not has_pending_gold(self, spec) and self.field_must_leave():
-                self.field_unproven_log(f'小游戏 {spec.id}', f'Minigame {spec.id}')
-                res = SKIP
             elif has_pending_gold(self, spec):
                 logger.info(f'T{spec.type:02d} pl={spec.id}: resuming earned three-star rewards')
                 self._mg_dismount()
@@ -2738,14 +2762,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     from tasks.explore.minigames.rewards import forget_gold
 
                     if forget_gold(self, spec):
-                        res = solver(spec)
+                        res = self._mg_play(spec, solver)
                     else:
                         from tasks.explore.minigames.altar import _chests_gone
 
                         if _chests_gone(self, spec):
                             res = DONE
             else:
-                res = solver(spec)
+                res = self._mg_play(spec, solver)
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,
             # then a shutter press and automatic return to the world. T29 verifies both
             # objectives and the 0/1 -> 1/1 change at the treasure itself (PL11018).
@@ -2826,29 +2850,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_tried = stop.target.key
         return res
 
-    def _mg_playable(self, targets, record) -> list:
+    def _mg_playable(self, targets) -> list:
         """
-        The targets without the challenges whose strikes can reach enemies that are not proven ordinary, so that
-        nobody travels to them. Their own enemies may be proven, the wild kibo beside them are not: no group is given
-        to field_must_leave(). A won one with a reward to collect stays. Nothing is recorded: they come back as soon
-        as the setting allows them. The same for the scarecrow, as long as its defence has not been won once
-        (scarecrow.PLAYED).
+        The targets without the scarecrow, as long as its defence has not been won once (scarecrow.PLAYED). Nothing is
+        recorded.
         """
         from tasks.explore.minigames import scarecrow
 
-        if not scarecrow.PLAYED and any(minigame_spec(t.ref).type == 23 for t in targets):
-            scarecrow.unplayed_log()
-            targets = [t for t in targets if minigame_spec(t.ref).type != 23]
-        if not self.field_must_leave():
+        if scarecrow.PLAYED or not any(minigame_spec(t.ref).type == 23 for t in targets):
             return targets
-        from tasks.explore.minigames.rewards import pending_gold
-
-        left = {t.ref for t in targets
-                if minigame_attacks(minigame_spec(t.ref)) and not pending_gold(record, minigame_spec(t.ref))}
-        if left:
-            self.field_unproven_log(f'{len(left)} 个要出手的小游戏 {sorted(left)}',
-                                    f'{len(left)} minigames that need strikes')
-        return [t for t in targets if t.ref not in left]
+        scarecrow.unplayed_log()
+        return [t for t in targets if minigame_spec(t.ref).type != 23]
 
     def _mg_waiting_log(self, record, planes):
         """The spots left out of the sweep because their solver keeps losing them, by type"""
@@ -3136,7 +3148,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                                                   else stronghold_route_target(t))
                 targets = [adjusted[t.spawner](t) if t.spawner in adjusted else t for t in targets]
                 targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
-            targets = self._mg_playable(targets, rec)
+            targets = self._mg_playable(targets)
             if not targets:
                 logger.info(f'WorldMinigames: 0 remaining targets on {MapPlane.find(pid).cn} for types={t_list}')
                 continue

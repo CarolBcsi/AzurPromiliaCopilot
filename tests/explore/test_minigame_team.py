@@ -6,7 +6,7 @@ from alasio.base.exception import GameStuckError, GameTooManyClickError
 
 from module.config.config_file import ConfigFile
 from tasks.explore import region_plan
-from tasks.explore.minigames import rewards, scarecrow
+from tasks.explore.minigames import scarecrow
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.runner import MINIGAME_FIGHT_TYPES, WorldMinigames, minigame_has_fight
 from tasks.explore.minigames.stats import MinigameStats
@@ -213,48 +213,56 @@ def test_ready_runs_out_of_the_fight_first(monkeypatch):
     assert not challenge.mg._mg_team_ready() and challenge.retreats == 0
 
 
-class TestStrict:
-    """SpecialKibo.Unproven strict: a challenge that needs strikes is left alone, before anyone travels to it."""
+class TestSpecialKibo:
+    """Before a challenge that strikes the task looks for a special kibo, there, not from the map."""
 
     @staticmethod
-    def seen(runner, monkeypatch, types):
-        plans = []
-        monkeypatch.setattr(region_plan, 'build_region_plan',
-                            lambda pid, targets, **kw: plans.extend(t.ref for t in targets) or [])
-        runner.sweep_minigame_types(types, record=runner.rec)
-        return plans
-
-    def test_strikes_are_left_out_and_nothing_is_recorded(self, runner, monkeypatch):
-        assert self.seen(runner, monkeypatch, [23, 24])
-        runner.team.calls.clear()
-        runner.config.SpecialKibo = SimpleNamespace(Unproven='strict')
-        assert self.seen(runner, monkeypatch, [3, 12, 23, 24, 28, 29]) == []
-        # No squad is switched for them, and they come back once the setting allows them
-        assert runner.team.calls == [] and not runner.rec.entries
-        # The boards without guards stay, 20389 with the elite beside it goes
-        boards = self.seen(runner, monkeypatch, [13])
-        assert 10166 in boards and 20389 not in boards
-
-    def test_a_won_one_still_gets_its_reward(self, runner, monkeypatch):
-        runner.config.SpecialKibo = SimpleNamespace(Unproven='strict')
-        spec = next(s for s in minigame_specs() if s.type == 23)
-        monkeypatch.setattr(rewards, 'pending_gold', lambda record, s: record is runner.rec and s.id == spec.id)
-        assert self.seen(runner, monkeypatch, [23]) == [spec.id]
-
-    @pytest.mark.parametrize('pid, played', [(20267, False), (20353, False), (10166, True)])
-    def test_the_solver_is_never_entered(self, runner, pid, played):
-        runner.config.SpecialKibo = SimpleNamespace(Unproven='strict')
+    def play(runner, pid, monkeypatch, *, strict=True, clear=True, sight=None, caught=False):
+        """
+        Returns:
+            tuple: The result, the groups the solver found proven in field_must_leave(), None if never entered
+        """
+        runner.config.SpecialKibo = SimpleNamespace(Unproven='strict' if strict else 'usual')
         runner.mg_rest_enabled = False
         runner.chest_count = 0
         runner.is_in_main = lambda: False
         runner._mg_safe_exit = lambda: None
-        calls = []
-        runner.solver_for_type = lambda _type: lambda spec: calls.append(spec.id) or SKIP
+        looks, played = [], []
+        monkeypatch.setattr(runner, 'field_special_kibo', lambda: sight, raising=False)
+        monkeypatch.setattr(runner, 'field_special_marker', lambda: caught, raising=False)
+        monkeypatch.setattr(runner, 'field_clear', lambda: looks.append(pid) or clear, raising=False)
+
+        def solver(spec):
+            looks.clear()
+            left = runner.field_must_leave()
+            played.append((left, bool(looks)))
+            return SKIP
+
+        runner.solver_for_type = lambda _type: solver
         target = minigame_spec(pid).to_route_target()
         runner._last_mg_scan_sig = target.plane, target.region
-        stop = SimpleNamespace(target=target, position=target.position)
-        assert runner.collect_minigame(stop) == SKIP
-        assert bool(calls) is played
+        assert runner.collect_minigame(SimpleNamespace(target=target, position=target.position)) == SKIP
+        assert runner._mg_groups == ()
+        return played
+
+    @pytest.mark.parametrize('pid', [20267, 20127, 20398])
+    def test_strict_looks_first_and_leaves_when_not_clear(self, runner, monkeypatch, pid):
+        assert self.play(runner, pid, monkeypatch, clear=False) == []
+
+    def test_after_the_look_proven_guards_need_no_second_one(self, runner, monkeypatch):
+        # No mount comes out during a round: the purification's own groups are proven by the game data
+        assert self.play(runner, 20127, monkeypatch) == [(False, False)]
+        # The moles have no enemies of their own
+        assert self.play(runner, 20267, monkeypatch) == [(False, True)]
+
+    def test_a_challenge_without_strikes_is_played_without_a_look(self, runner, monkeypatch):
+        assert self.play(runner, 10166, monkeypatch, clear=False, sight=('marker', 0., 0., 0.)) == [(True, True)]
+
+    @pytest.mark.parametrize('sight, caught, entered', [
+        (('marker', 0., 0., 0.), False, False), (('marker', 0., 0., 0.), True, True),
+        (('rare', 0., 0., 0.), True, False)])
+    def test_a_marker_is_reacted_to_first_whatever_the_setting(self, runner, monkeypatch, sight, caught, entered):
+        assert bool(self.play(runner, 20267, monkeypatch, strict=False, sight=sight, caught=caught)) is entered
 
 
 def test_a_scarecrow_never_won_is_left_out_for_that_reason_only(runner, monkeypatch):
