@@ -120,8 +120,10 @@ class TestProgram:
         assert plan.satiety > 85 * 24 and plan.seeds[WHEAT] > 0 and plan.feed[BISCUIT] > 0
 
     def test_nothing_read(self, small):
+        # only the toys the 高级 orders may ask for are wanted, they start when there is something to make them of
         plan = day_plan(HomeStock(), small)
-        assert plan.seeds == {} and plan.coins == 0
+        assert plan.seeds == {} and plan.rate == {'t': 90} and plan.coins == pytest.approx(0, abs=1)
+        assert rows_to_start(HomeStock(free={WORKSHOP: 4}), small, plan, {'t': 90}, 12) == []
 
     @pytest.mark.parametrize('level, coins', [(15, 100000), (30, 300000), (55, 500000)])
     def test_real_homes(self, level, coins):

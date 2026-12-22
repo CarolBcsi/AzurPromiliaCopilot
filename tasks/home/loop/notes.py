@@ -13,8 +13,8 @@ from alasio.logger import logger
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood
 from tasks.home.loop.catalog import item_products, recipe_key
-from tasks.home.loop.daily import HomeDaily
-from tasks.home.loop.day import loop_day
+from tasks.home.loop.daily import HomeDaily, game_days
+from tasks.home.loop.day import MINED, item_name, loop_day
 from tasks.home.loop.plan import horizon_hours, loop_plan, station_recipes
 from tasks.home.loop.state import HomeState, key_of
 
@@ -53,6 +53,10 @@ class HomeLoopNotes:
     loop_began = 0.
     # What the home coins rose by on this visit
     loop_income = 0
+    # The week's sales counter: as the last visit left it, None if never read, and now
+    loop_week = None
+    # Hours of the game day the table was at 0
+    loop_empty = 0.
     # Satiety on the table when this visit came, None if not read
     loop_came = None
     # key -> amount the orders, the forge, the buildings and the cards still take
@@ -69,6 +73,7 @@ class HomeLoopNotes:
         self.loop_state = None
         self.loop_station = 0
         self.loop_income = 0
+        self.loop_week = None
         self.loop_came = None
         self.loop_begun = []
         self.loop_keep = {}
@@ -192,6 +197,7 @@ class HomeLoopNotes:
         daily.count(now, before, table_empty=daily.satiety == 0 and self.loop_came == 0, income=self.loop_income)
         daily.satiety = state.count('satiety')
         daily.save(plan)
+        self.loop_empty = daily.day(game_days(now, now + 1)[0][0])['table_empty_h']
 
     def loop_log(self, plan, task, seconds):
         logger.hr('Home loop plan', level=2)
@@ -206,6 +212,12 @@ class HomeLoopNotes:
             state = 'stands still since' if o.stopped(plan.now) else 'until'
             logger.info(f'[Loop] {o.name} {state} {until}, {o.cause} {o.stops_by}'.rstrip())
         logger.attr('LoopFood', f'{plan.food_have} on the table, {plan.food_need} used in {plan.horizon:.1f} h')
+        logger.attr('LoopTable', f'at 0 for {self.loop_empty:.1f} h of the game day')
+        # what the mines brought since the counts before, an ore no card showed on this visit is not in it
+        logger.attr('LoopMines', {item_name(k): f'+{n} in {hours:.1f} h' for k, (n, hours) in
+                                  self.loop_state.came.items() if k in MINED})
+        week = 'the week not read' if self.loop_week is None else f'week {self.loop_week[0]} -> {self.loop_week[1]}'
+        logger.attr('LoopCoins', f'+{self.loop_income}, {week}')
         logger.attr('LoopUnread', {k: f'{"never" if age is None else f"{age} h"}'
                                       f'{"" if cost is None else f", {cost:.0f}s to read"}'
                                    for k, (age, cost) in plan.unread.items()})
@@ -347,6 +359,9 @@ class HomeLoopNotes:
     def sale_used(self, *args, **kwargs):
         used = super().sale_used(*args, **kwargs)
         if self.loop_state is not None and used is not None:
+            if self.loop_week is None:
+                self.loop_week = self.loop_state.count('sold'), used
+            self.loop_week = self.loop_week[0], used
             self.loop_state.counts.pop('sold', None)
             self.loop_state.note_count('sold', used)
         return used

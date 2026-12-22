@@ -121,6 +121,8 @@ class HomeState:
         self.table_max = int(data.get('table_max') or 0)
         # Unix seconds of the last visits, each at its last note
         self.visits = deque(data.get('visits') or [], maxlen=VISITS)
+        # key -> (amount that came in by itself, hours since the read before), of the reads of this visit, not kept
+        self.came = {}
         # reading -> (seconds it takes on average, times measured)
         self.costs = {k: tuple(v) for k, v in (data.get('costs') or {}).items()}
 
@@ -233,7 +235,10 @@ class HomeState:
             since, came = self.flows.get(key, (last.time, 0))
             if now - since > 2 * FLOW_WINDOW:
                 since, came = now - FLOW_WINDOW, came * FLOW_WINDOW // (now - since)
-            self.flows[key] = (since, came + max(value - last.value - made, 0))
+            gained = max(value - last.value - made, 0)
+            self.flows[key] = (since, came + gained)
+            before, span = self.came.get(key, (0, 0.))
+            self.came[key] = (before + gained, span + hours)
         self.counts[key] = Count(value, now)
         self.pending.pop(key, None)
         # what the rows still make comes later

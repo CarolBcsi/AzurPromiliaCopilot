@@ -74,6 +74,8 @@ class TestCounts:
         assert state.note_count(rock, 1410, now=T + 12 * HOUR, comes=True)
         assert state.flow(rock) == 600
         assert state.pending == {}
+        # what the visit logs of the mine
+        assert state.came[rock] == (300, 12.)
 
     def test_dry_mine(self, state):
         copper = 'common_item:303000'
@@ -304,6 +306,25 @@ class TestNotes:
         _, plan = self.visit(main)
         assert plan.food_have is None
         assert 'satiety' in plan.unread
+
+
+def test_week_counter(state):
+    # LoopCoins: the counter the last visit left, and the last one read
+    from tasks.home.loop.notes import HomeLoopNotes
+
+    class Sale:
+        def sale_used(self):
+            return next(self.reads)
+
+    class Task(HomeLoopNotes, Sale):
+        pass
+
+    main = Task()
+    main.loop_state = state
+    state.note_count('sold', 1000)
+    main.reads = iter([1000, 317980, None])
+    assert [main.sale_used() for _ in range(3)] == [1000, 317980, None]
+    assert main.loop_week == (1000, 317980)
 
 
 def test_tasks_note():

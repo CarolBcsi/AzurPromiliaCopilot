@@ -57,7 +57,7 @@ class LoopDay:
         name = self.names.get
         logger.info(f'[LoopDay] {self.plan.coins:.0f} coins and {self.plan.satiety:.0f} satiety a day')
         logger.attr('LoopSeeds', {name(k): n for k, n in self.plan.seeds.items()})
-        rates = sorted(self.plan.rate.items(), key=lambda kv: -kv[1])[:SHOWN]
+        rates = sorted(self.plan.rate.items(), key=lambda kv: -kv[1])
         logger.attr('LoopRates', {name(k): round(n) for k, n in rates})
         logger.attr('LoopOrders', [(o, coins) for o, _, coins in self.orders])
         logger.attr('LoopFeed', {name(k): n for k, n in self.feed.items()})
