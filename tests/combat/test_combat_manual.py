@@ -356,3 +356,124 @@ class TestHudJP:
             assert main.is_combat_executing()
         finally:
             set_game_lang('cn')
+
+
+class TestAutoIdle:
+    """Native auto battle that stands among the enemies (JP 告灵之章, 2026-12-22)"""
+
+    @staticmethod
+    def fight(monkeypatch, shown, step=3., **attrs):
+        """
+        Args:
+            shown (list[str]): Frames, `step` seconds each, without any damage
+
+        Returns:
+            Combat, list[str]: The fight after them, the taps
+        """
+        main = fighter(*map(frame, shown), **attrs)
+        main.combat_auto_exists = None
+        now, taps = [1000.], []
+        monkeypatch.setattr('time.time', lambda: now[0])
+        monkeypatch.setattr(main, 'click_interval', lambda button, interval=0: taps.append(button.name))
+        monkeypatch.setattr(main, 'combat_damage', lambda: 0)
+        monkeypatch.setattr(main, 'is_combo', lambda: False)
+        monkeypatch.setattr(main, 'handle_combat_approach', lambda: False)
+
+        def end():
+            now[0] += step
+            return True if main.device.shown >= len(shown) else None
+        monkeypatch.setattr(main, 'combat_execute_end', end)
+        assert main.combat_execute() is True
+        return main, taps
+
+    @pytest.mark.parametrize('shown, by_hand', [
+        (['combat/hud_auto_on'] * 24, True),
+        # A boss that cannot be hurt for a while (CN 12-21, 33 s)
+        (['combat/hud_auto_on'] * 15, False),
+        # The way to the wave does not count
+        (['combat/hud_standby'] * 12 + ['combat/hud_auto_on'] * 15, False),
+        (['combat/hud_standby'] * 12 + ['combat/hud_auto_on'] * 24, True)])
+    def test_taken_by_hand(self, monkeypatch, shown, by_hand):
+        main, taps = self.fight(monkeypatch, shown)
+        assert bool(main.swings) == by_hand
+        assert bool(taps) == by_hand and set(taps) <= {'COMBAT_AUTO_OFF'}
+
+    def test_main_quest_keeps_auto(self, monkeypatch):
+        from tasks.dungeon.main_quest_clear import MainQuestClear
+        main, _ = self.fight(monkeypatch, ['combat/hud_auto_on'] * 24,
+                             combat_auto_patience=MainQuestClear.combat_auto_patience)
+        assert not main.swings
+
+    @pytest.mark.parametrize('patience, steps', [(60, False), (0, True)])
+    def test_chest_left_by_auto(self, monkeypatch, patience, steps):
+        # Auto battle that does not walk to the chest: the goal stands, no popup
+        main = fighter(frame('combat/hud_auto_on'), *[frame('combat/manual_cleared')] * 12)
+        main.combat_auto_exists = None
+        made = []
+        monkeypatch.setattr(main, 'combat_chest_step', lambda: made.append(1) or 'walk')
+        monkeypatch.setattr('tasks.combat.combat.AUTO_CHEST', patience)
+        monkeypatch.setattr(main, 'combat_execute_end', lambda: True if main.device.shown > 10 else None)
+        assert main.combat_execute() is True
+        assert bool(made) == steps
+
+    @image('combat/jp_auto_combo.webp')
+    def test_combo_is_progress(self, main: Combat, monkeypatch):
+        import tasks.combat.state as state
+        now = [0.]
+        monkeypatch.setattr(state.time, 'time', lambda: now[0])
+        main.combat_progress_reset()
+        for t in range(0, 150, 3):
+            now[0] = float(t)
+            assert main.combat_progress_update() == 0.
+        # Hits at a dummy are no step of a lesson
+        main.combat_combo_progress = False
+        now[0] = 200.
+        assert main.combat_progress_update() > 50
+        from tasks.training.training import TrainingFight
+        from tasks.trial.trial import TrialFight
+        assert not TrainingFight.combat_combo_progress and not TrialFight.combat_combo_progress
+
+
+class TestClosedPopup:
+    """A tap beside the chest popup closes it, the claim was counted without a tap on it (JP, 2026-12-22)"""
+
+    @pytest.mark.parametrize('step, claimed, done, resource', [('interact', 3, 3, 10), ('timeout', 0, 0, 100)])
+    def test_opened_again(self, monkeypatch, step, claimed, done, resource):
+        chest, cleared = frame('combat/chest'), frame('combat/manual_cleared')
+        main = fighter(chest, *[cleared] * 5, *([chest] * 3 if claimed else []), cleared)
+        # The walk of the fight took its seconds
+        main._chest_goal_timer = Timer(0).start()
+        steps, decisions = [], []
+
+        def decide():
+            decisions.append(1)
+            if len(decisions) == 1:
+                # Closed while the price is read
+                main.device.screenshot()
+            main.combat_done += 3
+            main.combat_claimed += 3
+            main.combat_resource -= 90
+            return True
+
+        def walk():
+            steps.append(main._chest_goal_timer)
+            return step
+        monkeypatch.setattr(main, '_combat_chest_decide', decide)
+        monkeypatch.setattr(main, 'combat_chest_step', walk)
+        monkeypatch.setattr(main, 'appear_then_click', lambda button, interval=0: main.appear(button))
+        monkeypatch.setattr(main, 'is_combat_ready', lambda: main.device.shown > 11)
+        main.combat_done = main.combat_claimed = 0
+        main.combat_resource = 100
+        assert main.combat_finish()
+        assert steps and steps[0] is None
+        # The new popup may be back at 1x: decided on again, counted once
+        assert len(decisions) == (2 if claimed else 1)
+        assert (main.combat_claimed, main.combat_done, main.combat_resource) == (claimed, done, resource)
+
+    def test_toggle_is_left_alone(self):
+        main = fighter(frame('combat/hud_auto_off'))
+        main._auto_off_timer = Timer(0).start()
+        out = frame('combat/hud_auto_off').copy()
+        out[105:136, 20:260] = frame('combat/manual_cleared')[105:136, 20:260]
+        main.device.set_image(out)
+        assert not main.handle_combat_auto()
