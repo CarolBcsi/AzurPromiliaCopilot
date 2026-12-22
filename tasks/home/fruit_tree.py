@@ -620,7 +620,7 @@ def crop_kind(text):
     text = normalize(text)
     if not text:
         return 'unknown'
-    if is_tree_name(text) or any(c in text for c in '树樹'):
+    if is_tree_name(text) or any(c in text for c in '树樹'):  # cn-only: 樹 is the JP one
         return 'tree'
     best, kind = 0., 'unknown'
     for name, tree in crop_names().items():

@@ -19,6 +19,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from module.base.words import new_kanji
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.map.keywords import MapPlane
@@ -39,8 +40,11 @@ GO_ON = r'\s*(?:可?继续?(?:进行?)?)?\s*[)）]?'
 WINDOW_TODAY = re.compile(r'[(（]?\s*在\s*(\d{1,2})\s*点\s*到\s*(\d{1,2})\s*点' + GO_ON)
 # "{0}天后的{1}点到{2}点可继续进行"
 WINDOW_DAYS = re.compile(r'[(（]?\s*(\d+)\s*天后的\s*(\d{1,2})\s*点\s*到\s*(\d{1,2})\s*点' + GO_ON)
-# The yellow line of a target on another map, ui_task_main_goto 前往{0}
-GOTO_MAP = re.compile(r'^\W*前往(.+)$')
+# JP "{0}日後の{1}時～{2}時に続行可能です。", cut like the CN one
+WINDOW_JP = re.compile(r'[(（]?\s*(?:(\d+)\s*日後の)?\s*(\d{1,2})\s*時\s*[~～〜\-ー]\s*(\d{1,2})\s*時'
+                       r'(?:に(?:続(?:行(?:可(?:能(?:で(?:す)?)?)?)?)?)?)?[。．.]?\s*[)）]?')
+# The yellow line of a target on another map, ui_task_main_goto 前往{0}, JP {0}へ移動
+GOTO_MAP = re.compile(r'^\W*(?:前往(.+)|(.+)[へヘ]移[動动])$')
 # A line read cut short matches the targets its first characters start, this many at least
 PREFIX_MIN = 5
 # What a target of several parts has done, at the end of its line: "在客厅中四处走走 0/4", "(1/10)"
@@ -86,14 +90,18 @@ def parse_window(text):
     Returns:
         tuple[str, TimeWindow | None]: The line without the suffix, the window it gives
     """
-    matched = WINDOW_DAYS.search(text)
+    matched = WINDOW_DAYS.search(text)  # cn-only: WINDOW_JP below
     if matched is not None:
         days, start, end = (int(v) for v in matched.groups())
         return (text[:matched.start()] + text[matched.end():]).strip(), TimeWindow(start, end, days)
-    matched = WINDOW_TODAY.search(text)
+    matched = WINDOW_TODAY.search(text)  # cn-only: WINDOW_JP below
     if matched is not None:
         start, end = (int(v) for v in matched.groups())
         return (text[:matched.start()] + text[matched.end():]).strip(), TimeWindow(start, end)
+    matched = WINDOW_JP.search(new_kanji(text))
+    if matched is not None:
+        days, start, end = (int(v or 0) for v in matched.groups())
+        return (text[:matched.start()] + text[matched.end():]).strip(), TimeWindow(start, end, days)
     return text.strip(), None
 
 
@@ -210,10 +218,11 @@ def tracker_entries(image, results):
         # 前往<map> under a target: the yellow line with a pin, gold or at least without a bullet (it is a target's
         # text too, 前往新芽山谷)
         matched = GOTO_MAP.match(text)
-        if entries and entries[-1].lines and matched and MapPlane.find_ocr(matched.group(1)):
+        goto = (matched.group(1) or matched.group(2)) if matched else ''
+        if goto and entries and entries[-1].lines and MapPlane.find_ocr(goto):
             colour = line_colour(image, result.box)
             if (colour is not None and colour >= MAIN_COLOUR) or not has_bullet(image, result.box):
-                entries[-1].goto = matched.group(1)
+                entries[-1].goto = goto
                 continue
         # The data tells a name from a target first: over the white pavement of 弗利斯城 the name 欢迎来到弗利斯 has
         # white left of it like a bullet (live 12-04). Else a target starts with its white bullet, whatever is behind

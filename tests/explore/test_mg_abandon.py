@@ -66,3 +66,23 @@ def test_no_hud_no_action(monkeypatch):
     ui.state = 'clear'
     assert ui.mg_abandon_challenge()
     assert ui.clicks == []
+
+
+def test_exit_dialog_in_both_languages():
+    for text in ('是否要放弃当前挑战', '是否退出当前挑战？', '現在の挑戦を諦めますか？',
+                 '現在のチャレンジを終了しますか？'):
+        assert runner._CHALLENGE_EXIT_RE.search(text)
+    for text in ('ゲームを終了しますか？', 'ログイン画面に戻ります。よろしいですか？', '退出游戏'):
+        assert not runner._CHALLENGE_EXIT_RE.search(text)
+    assert runner._VIEW_IDX_RE.fullmatch('視点03').group(1) == '3'
+
+
+def test_reset_dialog_in_both_languages(monkeypatch):
+    def dialog(*rows):
+        ocr = SimpleNamespace(detect_and_ocr=lambda image: [SimpleNamespace(ocr_text=row) for row in rows])
+        monkeypatch.setattr(runner, 'OCR_MG_DIALOG', ocr)
+        return tiles._tile_reset_dialog(None)
+
+    assert dialog('放弃挑战', '是否要放弃当前挑战', '取消', '放弃挑战')
+    assert dialog('挑戦放棄', 'X', '現在の挑戦を諦めますか？', 'キャンセル', '挑戦放棄')
+    assert not dialog('挑戦放棄', '現在のステージを本当に終了しますか？', 'キャンセル', '挑戦放棄')

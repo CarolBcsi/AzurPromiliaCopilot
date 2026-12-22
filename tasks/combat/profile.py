@@ -119,7 +119,7 @@ def _text(skill):
 
 
 def _buff_seconds(text):
-    match = TEAM_BUFF.search(text)
+    match = TEAM_BUFF.search(text)  # cn-only: the CN text of the data, not the screen
     return float(match.group(1)) if match else 0.
 
 
@@ -151,13 +151,13 @@ def _state(ultimate_text, texts):
     quoted = re.escape(f'「{name}」')
     seconds, inherited, hold = 0., False, False
     for text in texts:
-        found = re.search(quoted + r'[^。]{0,20}?持续(\d+)秒', text)
+        found = re.search(quoted + r'[^。]{0,20}?持续(\d+)秒', text)  # cn-only: data
         if found and not seconds:
             seconds = float(found.group(1))
-        if re.search(r'继承' + quoted, text):
+        if re.search(r'继承' + quoted, text):  # cn-only: data
             inherited = True
         # 「与君结缘」... 该效果下，重击变为强化重击 ... 保持长按攻击键可自动连续施放重击
-        if re.search(quoted, text) and '强化重击' in text and HOLD_CONTINUOUS.search(text):
+        if re.search(quoted, text) and '强化重击' in text and HOLD_CONTINUOUS.search(text):  # cn-only: data
             hold = True
     return name, seconds, inherited, hold
 

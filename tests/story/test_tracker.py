@@ -5,11 +5,13 @@ from assets.story.quest.asset import HANDIN_SUBMIT, QUEST_CHECK, QUEST_GOTO_TARG
     QUEST_TRACK_TARGET
 from assets.story.time.asset import TIME_CANCEL, TIME_CHECK, TIME_CONFIRM
 from tasks.base.page import page_main, page_quest, page_time
+from tasks.map.keywords import MapPlane
 from tasks.story.game_time import GameTime, hours_ahead, parse_time, window_hour
 from tasks.story.journal import QUEST_TAB, QuestJournal
 from tasks.story.keywords import Quest, QuestTarget
 from tasks.story.story import StoryQuest, row_matches
-from tasks.story.tracker import OCR_TRACKER, TimeWindow, match_quest, parse_window, quest_state, tracker_entries
+from tasks.story.tracker import (
+    GOTO_MAP, OCR_TRACKER, TimeWindow, match_quest, parse_window, quest_state, tracker_entries)
 
 
 def main_entry(main):
@@ -276,3 +278,16 @@ def test_line_cut_short():
     assert match_target(quest, '跟随') is None, 'too short to tell'
     # 10201516 has the line too, its node is not in the play (no node leads to it, it leads nowhere)
     assert [t.id for t in same_text(quest, QuestTarget.find(10201514))] == [10201514, 10201515]
+
+
+def test_window_jp():
+    assert parse_window('村長の家へ移動(1日後の6時～10時に続行可能です。)') == ('村長の家へ移動', TimeWindow(6, 10, 1))
+    assert parse_window('怪しいキャンプを探す(10時~14時に続行') == ('怪しいキャンプを探す', TimeWindow(10, 14))
+    assert parse_window('凶獣を倒す（0/3）') == ('凶獣を倒す（0/3）', None)
+
+
+def test_goto_map_jp():
+    assert GOTO_MAP.match('前往新芽山谷').group(1) == '新芽山谷'
+    # collection/map/jp_mount_roulette.webp
+    assert GOTO_MAP.match('都市国家フリスへ移動').group(2) == '都市国家フリス'
+    assert MapPlane.find_ocr('都市国家フリス') is not None
