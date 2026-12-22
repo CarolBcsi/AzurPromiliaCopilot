@@ -246,6 +246,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Kibo Duel**
 - Challenges duelists you have not beaten, claims region level rewards and does the daily and weekly duels.
 - A duelist who beat you twice waits until your deck is stronger or a week has passed. With nobody left to beat, APC starts a duel and gives up, which counts too.
+- You can pick the region to challenge first; the others follow when nobody is left to beat there.
 
 **Kibo Box Organizer** (off by default)
 - Looks through every box once a week and lists the 20 kibo most worth keeping in the log: why, and in which box, row and column.
@@ -295,7 +296,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Visits 危机讨伐, 日渡尘影, 星轨兑换 and 闪亮奇珍 every day, each with its own switch and classes to buy.
 - Gacha tickets first, then goods with a purchase limit in the order you set.
 - 闪亮奇珍 spends at most 50,000 闪亮的硬币 a week by default (tickets not counted) and keeps 20,000. The weekly 原初水滴 is bought here with coins.
-- The event shop (星光商店) spends the event's 流光棱片 in the order you set, and you can name goods it should buy before all others. On the first day it only lists what it will buy, so you can still change the order. It saves for the next goods it cannot pay yet, except in the last two days. If it cannot read how many of some goods are left, it buys nothing that comes after them that day.
+- The event shop (星光商店) spends the event's 流光棱片 in the order you set, and you can name goods it should buy before all others. On the first day it only lists what it will buy, so you can still change the order. It saves for the next goods it cannot pay yet, except in the last two days. If it cannot read how many of some goods are left, it buys nothing that comes after them that day. It does not wait for locked goods, unless you put them first: then it keeps the 流光棱片 and tells you once what unlocks them.
 - Never buys goods without a limit, vehicles or the 幻彩 star-link card.
 
 **Special Exchange**
