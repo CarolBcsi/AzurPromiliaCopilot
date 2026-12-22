@@ -33,7 +33,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - A task that keeps failing is paused alone (30 minutes, 2 hours, then until 04:00) while the others go on. Shops, Special Exchange, World Shops and Character Affinity spend currency, so they are not retried and rest until 04:00 at once.
 - Running the task by hand or updating APC ends the pause.
 - During game maintenance APC waits and goes on by itself afterwards.
-- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do.
+- APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do. If a newer version is out, it tells you to update first.
 - With "Enable Exception Handling" off, it stops at the first error.
 
 **Taking Turns**

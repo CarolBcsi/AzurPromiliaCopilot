@@ -1,4 +1,5 @@
 import time
+from datetime import datetime
 
 from alasio.backend.worker.bridge import BackendBridge
 from alasio.base.scheduler import scheduler as upstream
@@ -7,6 +8,7 @@ from alasio.base.scheduler.scheduler import SchedulerError, SchedulerStop
 from alasio.base.scheduler.task_record import TaskRecord, TaskRecordError
 from alasio.base.state import TaskState
 from alasio.base.timer import getnow
+from alasio.ext import env
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
@@ -15,6 +17,7 @@ from module.base.server_day import server_day
 from module.config._index.task_entry import TaskEntryGenerated
 from module.config.config_file import ConfigFile
 from module.config.texts import task_name
+from module.error_zip import ErrorZip, error_header
 from module.exception import (
     BrowserInUseError, EmulatorNotRunningError, FieldCombatBlockedError, GameBugError, GameNotRunningError,
     GamePageUnknownError, GameStuckError, GameTooManyClickError, RequestHumanTakeover, ScriptError, TaskStop)
@@ -620,13 +623,18 @@ class Scheduler(TaskEntryGenerated):
 
     def _save_error_log(self):
         """
-        Upstream writes the last screenshots into the error zip, mask them before
+        As upstream, with masked screenshots, and a log that says which APC wrote it and opens with every unzip
         """
-        if 'device' not in self.__dict__:
+        if 'device' not in self.__dict__ or not self.config.Error.SaveError:
             return
+        path = f'log/error/{datetime.now():%Y-%m-%d_%H-%M-%S-%f}_{self.config_name}.zip'
+        logger.warning(f'Saving error: {path}')
         for data in self.device.screenshot_deque:
             data['image'] = privacy_mask(data['image'])
-        super()._save_error_log()
+        with ErrorZip(env.PROJECT_ROOT.joinpath(path), error_header(self.config)) as archive:
+            archive.add_log(logger._writer.file)
+            for file, image in self.device.screenshot_deque_iter():
+                archive.add_image(image, file)
 
     def _task_loop(self):
         self._pause_ended_by_update()
