@@ -404,7 +404,7 @@ class TestWorldGuard:
 
         monkeypatch.setattr(field_module, 'special_kibo_near', near)
         guard = FieldWorldGuard()
-        guard.special_look = lambda: None
+        guard.special_look_now = lambda: None
         guard.config = 'template'
         guard.minimap = type('Minimap', (), {'plane': 100000, 'position': (305., -141.)})()
         assert guard.field_special_kibo()[0] == 'special_kibo'
@@ -448,7 +448,7 @@ class TestWorldGuard:
 
         monkeypatch.setattr(field_module, 'special_kibo_near', near)
         guard = FieldWorldGuard()
-        guard.special_look = lambda: None
+        guard.special_look_now = lambda: None
         guard.config = 'template'
         guard.minimap = Mini()
         guard.device = type('Dev', (), {'image': frame('combat/field_elite')})()

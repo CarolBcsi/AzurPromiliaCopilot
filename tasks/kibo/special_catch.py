@@ -27,10 +27,10 @@ from tasks.combat.field import FIGHT_LOCKON
 from tasks.kibo.catch import wild_fly_sweep
 from tasks.kibo.farm import SHINY_THROWS
 from tasks.kibo.kibo import KiboCatch
-from tasks.kibo.marker import marker_bearing, special_markers
+from tasks.kibo.marker import marker_bearing, marker_turn, special_markers
 from tasks.kibo.plate import has_label, kibo_plates
 from tasks.kibo.shiny import plate_name
-from tasks.kibo.special import KIND_CN, RARE, special_kind, special_reaction
+from tasks.kibo.special import FIGHT_HIDES, KIND_CN, RARE, special_kind, special_reaction
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.resource.resource import distance
 
@@ -46,6 +46,8 @@ ESCAPE_HP = 0.3
 ESCAPES = 2
 # Seconds without the marker after a catch: it was the special one
 GONE_SECONDS = 2.5
+# Throws at what fights while its marker is hidden, before it counts as gone
+HIDDEN_TRIES = 3
 # Card colours thrown, best first, by SpecialKibo.Card
 CARD_ORDER = {
     'best': ('gold', 'purple', 'blue'),
@@ -71,6 +73,8 @@ class SpecialKiboCatch(KiboCatch):
 
     special_name = ''
     special_shot = ''
+    # Metres it was away when there was no way closer
+    special_far = 0
     _special_seen_saved = False
 
     """
@@ -143,6 +147,12 @@ class SpecialKiboCatch(KiboCatch):
         Returns:
             SpecialMarker | None:
         """
+        if self.is_special_hidden():
+            # A fight hides it everywhere
+            return None
+        marker = self.special_marker(seconds=FIGHT_HIDES)
+        if marker is not None:
+            return marker
         for _ in range(3):
             self.joystick.camera_turn(90)
             marker = self.special_marker(seconds=0.8)
@@ -178,8 +188,8 @@ class SpecialKiboCatch(KiboCatch):
         """
         self.ensure_on_foot()
         nearest = math.inf
-        blocked = 0
-        for _ in range(APPROACH_STEPS):
+        blocked = turns = 0
+        for _ in range(APPROACH_STEPS + 6):
             marker = self.special_marker()
             if marker is None:
                 if position is not None:
@@ -189,9 +199,12 @@ class SpecialKiboCatch(KiboCatch):
                 marker = self.special_search()
                 if marker is None:
                     return None
-            if marker.side in ('left', 'right'):
-                self.joystick.camera_turn(-70 if marker.side == 'left' else 70)
+            turn = marker_turn(marker) if marker.side else 0.
+            if turn and turns < 4:
+                turns += 1
+                self.joystick.camera_turn(turn)
                 continue
+            turns = 0
             result = self.minimap.update(self.device.image)
             here, camera = result.position or self.minimap.position, result.camera
             if camera is None:
@@ -204,6 +217,7 @@ class SpecialKiboCatch(KiboCatch):
                 return self.special_marker() or marker
             if blocked >= 2 or here is None:
                 logger.warning(f'No way closer to the special kibo than {metres:.0f} m')
+                self.special_far = round(metres)
                 return None
             # A distance in the air or down a cliff is longer than the way on the map: at most what is left of it
             step = metres - CATCH_METRES * 0.7
@@ -264,9 +278,20 @@ class SpecialKiboCatch(KiboCatch):
     def special_gone(self):
         """
         Returns:
-            bool: If no marker shows for GONE_SECONDS
+            bool: If no marker shows, as long as no fight may hide it
         """
-        return self.special_marker(seconds=GONE_SECONDS) is None
+        quiet = Timer(FIGHT_HIDES + GONE_SECONDS).start()
+        for _ in self.loop(timeout=30, skip_first=False):
+            if not self.is_in_main():
+                self.ui_additional()
+                continue
+            if special_markers(self.device.image):
+                return False
+            if self.is_special_hidden():
+                quiet.reset()
+            if quiet.reached():
+                return True
+        return False
 
     def special_catch(self, marker, kind):
         """
@@ -274,14 +299,14 @@ class SpecialKiboCatch(KiboCatch):
             str: 'caught', 'gone', 'no_card', 'box_full', 'left'
         """
         limit = Timer(SPECIAL_SECONDS).start()
-        misses = escapes = 0
+        misses = escapes = hidden = 0
         while not limit.reached() and misses < CATCH_TRIES:
             if self.hp_ratio() < ESCAPE_HP and self.is_hp_bar() and escapes < ESCAPES:
                 escapes += 1
                 self.special_escape()
                 marker = self.special_approach()
                 if marker is None:
-                    return 'gone'
+                    return 'gone' if self.special_gone() else 'left'
                 continue
             result = self.special_throw()
             logger.attr('SpecialCatch', result)
@@ -298,7 +323,11 @@ class SpecialKiboCatch(KiboCatch):
                 misses += 1
             marker = self.special_approach()
             if marker is None:
-                return 'gone'
+                if self.is_special_hidden() and hidden < HIDDEN_TRIES:
+                    # It fights: no marker shows, the card goes to what stands in the middle of the screen
+                    hidden += 1
+                    continue
+                return 'gone' if self.special_gone() else 'left'
         return 'left'
 
     """
@@ -464,6 +493,7 @@ class SpecialKiboCatch(KiboCatch):
         """
         logger.hr('Special kibo', level=1)
         self._special_plate = None
+        self.special_far = 0
         self.special_shot = self.special_frame('marker')
         every = {special_reaction(self.config, kind) for kind in ('OffColor', 'Flash', 'StarColor')}
         if every == {'notify'}:
@@ -474,7 +504,8 @@ class SpecialKiboCatch(KiboCatch):
         try:
             marker = self.special_approach(sight.position if sight is not None else None)
             if marker is None:
-                self.special_report('left', '', '标记出现过，走过去没有找到或走不到')
+                self.special_report('left', '', f'离它还有 {self.special_far} 米就走不近了，可能在天上或高处，没有抓到'
+                                    if self.special_far else '标记出现过，走过去没有找到')
                 return 'left'
             self.special_name = self.special_read_name(marker)
             kind = special_kind(self.special_name)
@@ -514,6 +545,11 @@ class SpecialKiboCatch(KiboCatch):
             if marker is None and self.mount_set(True):
                 marker = self.special_marker(seconds=4)
                 self.ensure_on_foot()
+            if marker is None and not self.special_gone():
+                marker = self.special_marker()
+                if marker is None:
+                    self.special_report('left', RARE, '附近一直在战斗，看不清有没有特殊奇波标记，没有动手')
+                    return 'left'
             if marker is not None:
                 return self.special_run()
             bearing = self.kibo_look()

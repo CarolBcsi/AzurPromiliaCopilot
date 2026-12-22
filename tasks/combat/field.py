@@ -942,7 +942,7 @@ class FieldWorldGuard:
             tuple | None: (kind, x, z, last seen) of a special kibo within SPECIAL_KIBO_METRES, None if none known.
                 Kind 'marker' for one whose marker is on screen
         """
-        sight = self.special_look()
+        sight = self.special_look_now()
         if sight is not None:
             return 'marker', *(sight.position or self.minimap.position or (0., 0.)), time.time()
         if (hasattr(self.minimap, 'update') and getattr(self.minimap, 'map', None) is not None

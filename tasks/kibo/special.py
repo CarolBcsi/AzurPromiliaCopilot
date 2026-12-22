@@ -17,12 +17,13 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.base.words import has_any_word
 from tasks.kibo.marker import SpecialMarker, marker_bearing, minimap_special, special_markers
 
-# Seconds between two looks on the frames of a walk or a fight (~70 ms each); a hit is looked at again on the next
+# Seconds between two looks on the frames of a walk or a fight (~50 ms each); a hit is looked at again on the next
 # frame, two in a row count
 LOOK_INTERVAL = 1.
 LOOK_CONFIRM = 2
@@ -32,9 +33,13 @@ LEFT_METRES = 50.
 LEFT_SECONDS = 1800
 # Two readings of the same marker, px
 SAME_MARKER = 160
+# A fight hides the marker, it comes back about 5 s after it (recordings of 12-20): seconds without a sign of a fight
+# before its absence tells anything
+FIGHT_HIDES = 6.
 # Proof that no special kibo is near: the game searches 100 m around when the character gets on a mount. Seconds
 # watched after it, and how long and how far from there the result counts. Less than the 35 m of the marker on foot
 CLEAR_WATCH = 4.
+CLEAR_FRAMES = 5
 CLEAR_SECONDS = 90
 CLEAR_METRES = 30.
 
@@ -76,8 +81,7 @@ class SpecialSight:
         """
         if self.marker is None:
             return self.on_minimap
-        if self.here is None or self.camera is None or not self.marker.distance \
-                or self.marker.side in ('left', 'right'):
+        if self.here is None or self.camera is None or not self.marker.distance or self.marker.side:
             return None
         bearing = math.radians(marker_bearing(self.marker, self.camera))
         return (self.here[0] + self.marker.distance * math.sin(bearing),
@@ -223,6 +227,31 @@ class SpecialWatch:
         logger.warning(f'附近有特殊奇波 / Special kibo near: {marker} on {plane} from {here}')
         return self.special_sight
 
+    def special_look_now(self):
+        """
+        special_look() for a fight: seen once, the second look is at once, not after the next hits
+
+        Returns:
+            SpecialSight | None:
+
+        Pages:
+            in: page_main
+        """
+        sight = self.special_look()
+        if sight is None and self._special_hits:
+            self.device.screenshot()
+            sight = self.special_look(interval=0.)
+        return sight
+
+    def is_special_hidden(self):
+        """
+        Returns:
+            bool: If a fight hides the marker now: an enemy's bar, native auto battle or the combo counter
+        """
+        from tasks.combat import enemy
+        is_combo = getattr(self, 'is_combo', None)
+        return bool(enemy.enemy_bars(self.device.image) or self.is_field_combat() or (is_combo and is_combo()))
+
     def is_special_marker(self):
         """
         The check of the walks (World.world_hud_interrupts)
@@ -339,14 +368,17 @@ class SpecialWatch:
         if not self.mount_set(True):
             return False
         seen, frames = None, 0
-        for _ in self.loop(timeout=CLEAR_WATCH):
+        quiet = Timer(FIGHT_HIDES).start()
+        for _ in self.loop(timeout=CLEAR_WATCH + FIGHT_HIDES):
             if self.is_in_main():
+                if self.is_special_hidden():
+                    break
                 frames += 1
                 seen = seen or self.special_look(interval=0.)
-            if seen:
+            if seen or quiet.reached() and frames >= CLEAR_FRAMES:
                 break
         self.ensure_on_foot()
-        if seen or frames < 5:
+        if seen or not quiet.reached() or frames < CLEAR_FRAMES:
             return False
         self._special_clear = (time.time(), self.minimap.plane, self.minimap.position)
         logger.info('No special kibo within reach of the mount scan')

@@ -159,14 +159,21 @@ class TestFight:
 
 class TestScan:
     @pytest.fixture
-    def main(self, world, monkeypatch):
+    def main(self, world, monkeypatch, clock):
         world.mounts = []
         monkeypatch.setattr(world, 'is_in_main', lambda: True)
         monkeypatch.setattr(world, 'is_field_combat', lambda: False)
         monkeypatch.setattr(world, 'is_mounted', lambda: False)
         monkeypatch.setattr(world, 'mount_set', lambda ride: world.mounts.append(ride) or True)
         monkeypatch.setattr(world, 'ensure_on_foot', lambda: True)
-        monkeypatch.setattr(world, 'loop', lambda **kwargs: range(8))
+        # A frame a second
+        def loop(**kwargs):
+            for _ in range(int(kwargs.get('timeout', 8))):
+                clock.tick(1)
+                yield
+
+        monkeypatch.setattr(world, 'loop', loop)
+        monkeypatch.setattr(world, 'is_special_hidden', lambda: False)
         world.shown = []
         return world
 
@@ -182,6 +189,10 @@ class TestScan:
 
     def test_marker(self, main):
         main.shown = [MARKER]
+        assert not main.special_clear_scan()
+
+    def test_fight_hides_it(self, main, monkeypatch):
+        monkeypatch.setattr(main, 'is_special_hidden', lambda: True)
         assert not main.special_clear_scan()
 
     def test_no_mount_or_fight(self, main, monkeypatch):
@@ -201,6 +212,15 @@ class Catcher(SpecialKiboCatch):
         self.log, self.reports = [], []
         self.name, self.results, self.marker = name, list(results), marker
         self.bars = [150]
+        # Looks at which a fight hides the marker
+        self.hidden = 0
+
+    def is_special_hidden(self):
+        self.hidden -= 1
+        return self.hidden >= 0
+
+    def special_gone(self):
+        return self.marker is None
 
     def special_frame(self, what):
         return ''
@@ -276,6 +296,20 @@ class TestReaction:
         assert main.special_run(None) == 'caught'
         assert main.reports == [('seen', FLASH), ('caught', FLASH)]
         assert not any(entry.startswith('hit') for entry in main.log)
+
+    def test_hidden_by_a_fight_is_not_gone(self, config):
+        main = Catcher(config, '异色小浮蝶', ['missed', 'missed', 'caught'])
+        throw = main.special_throw
+
+        def fights(**kwargs):
+            result = throw(**kwargs)
+            main.marker = None
+            main.hidden = 1 if result == 'missed' else 0
+            return result
+
+        main.special_throw = fights
+        assert main.special_run(None) == 'caught'
+        assert main.log == ['throw0'] * 3
 
     @pytest.mark.parametrize('result', ['no_card', 'box_full'])
     def test_left(self, config, result):
@@ -354,7 +388,10 @@ class TestRare:
 def test_position():
     sight = SpecialSight(SpecialMarker((640, 300), 30), 100000, (0., 0.), 90.)
     assert sight.position == pytest.approx((30., 0.), abs=1e-6)
-    sight.marker = SpecialMarker((20, 300), 30, 'left')
+    sight.marker = SpecialMarker((227, 360), 30, 'left')
+    assert sight.position is None
+    # High above: the distance is no way on the map
+    sight.marker = SpecialMarker((640, 128), 40, 'up')
     assert sight.position is None
 
 
