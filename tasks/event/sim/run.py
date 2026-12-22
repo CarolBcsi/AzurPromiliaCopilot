@@ -98,8 +98,7 @@ class SimRun(SimShop, EventPage):
         # The score counts up, then the stars of its goals come in
         self.sim_result_timer = Timer(4, count=6)
         self.sim_trial_timer = Timer(4, count=6)
-        # Fights of the trial on hand, and if the way into one is on screen
-        self.sim_fights = 0
+        # If the way into a fight is on screen
         self.sim_fighting = False
         self.sim_ending_taps = 0
         # The trial was lost too often, the sim is over for today
@@ -120,6 +119,8 @@ class SimRun(SimShop, EventPage):
         self.sim_gauge_timer = Timer(3, count=3)
         self.sim_plan = None
         self.sim_read = False
+        # Fights of the trial of the day
+        self.sim_fights = 0
         # What only a new day changes was read
         self.sim_day_read = False
         self.sim_day_asked = False
@@ -455,9 +456,9 @@ class SimRun(SimShop, EventPage):
 
     def sim_on_trial(self):
         self.sim_plan, self.sim_read, self.sim_views = None, False, {}
-        # The result of a skipped one is not fought again
-        self.sim_fights = 0
         if self.sim_trial_can_skip():
+            # The result of a skipped one is not fought again
+            self.sim_fights = 0
             self.appear_then_click(SIM_TRIAL_SKIP, interval=5)
             return
         # The skip comes in a moment after the page
@@ -595,7 +596,7 @@ class SimRun(SimShop, EventPage):
         """
         if has_any_word(text, *GUIDE_LEFT_WORDS):
             return None
-        ident = self.sim.match(text, self.sim.guides, threshold=0.75)
+        ident = self.sim.match_guide(text)
         return None if ident is None or self.sim.guides[ident]['buys'] else ident
 
     def handle_sim_popup(self):
@@ -765,7 +766,7 @@ class SimRun(SimShop, EventPage):
             if look.reached():
                 self.sim_check_game()
                 look.reset()
-            elif self.sim_elsewhere:
+            if self.sim_elsewhere:
                 continue
             # A page the guide led to, 剑技
             if lost.reached() and self.appear_then_click(MENU_CLOSE, interval=2):

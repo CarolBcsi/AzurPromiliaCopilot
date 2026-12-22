@@ -96,10 +96,17 @@ class TestGuide:
         ('購入を押しておいしいお菓子を堪能しよう', None), ('点击购买', None),
         ('点击观测', None), ('点击全部购买', None), ('确认按钮', None), ('点击开始委托', None), ('点击兑换', None),
         ('集中値が低いと', None),
+        # Only the sentence round it is that of a step
+        *[(f'{word}を押してください', None) for word in ('購入', '交換', '召喚', '逃がす', '解放', '強化', '作成', '放棄')],
+        *[(f'{word}ボタンを押してください', None) for word in ('購入', '抽選', '放棄')],
+        *[(f'点击确认{word}', None) for word in ('购买', '兑换', '消耗')], ('点击返回商店', None),
     ])
     def test_step(self, main: EventSim, text, ident, monkeypatch):
-        clicks = watch(main, monkeypatch)
+        watch(main, monkeypatch)
         assert main.sim_guide_step(text) == ident
+        if ident is None:
+            main.sim_load(60001)
+            assert main.sim_guide_step(text) is None
 
     @image('event/sim/jp_sim_run_60002.webp')
     def test_every_step_of_the_data(self, main: EventSim, monkeypatch):

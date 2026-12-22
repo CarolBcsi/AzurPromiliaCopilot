@@ -2,6 +2,7 @@
 One training sim of an event, from assets/event/sim/<event id>.json (dev_tools/event_sim_extract.py).
 """
 import json
+import re
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -43,6 +44,20 @@ ONE_OF = 50
 
 def _numbered(table):
     return {int(k): v for k, v in table.items()}
+
+
+# Similarity of the text of a guide to its step
+GUIDE_LIKE = 0.75
+# 点击修行按钮, 修行ボタンを押してください: what every step says
+GUIDE_FRAME = re.compile(r'^点击|(を押して(ください|みて|みよう)?|ボタン|按钮)')
+
+
+def guide_core(text):
+    """
+    Returns:
+        str: What a step is about, 修行
+    """
+    return GUIDE_FRAME.sub('', normalize(new_kanji(text)))
 
 
 class SimData:
@@ -211,6 +226,23 @@ class SimData:
                 if ratio > score:
                     best, score = key, ratio
         return best
+
+    def match_guide(self, text):
+        """
+        The sentence round it is most of a short step (点击确认, 確定を押してください), so the rest of it has to be the
+        same as well.
+
+        Args:
+            text (str): Of a forced guide
+
+        Returns:
+            int | None: Id of the step
+        """
+        if self.match(text, self.guides, threshold=GUIDE_LIKE) is None:
+            return None
+        cores = {ident: {'name': {lang: guide_core(name) for lang, name in row['name'].items()}}
+                 for ident, row in self.guides.items()}
+        return self.match(guide_core(text), cores, threshold=GUIDE_LIKE)
 
     def event_options(self, event):
         """
