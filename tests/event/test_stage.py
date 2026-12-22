@@ -110,6 +110,12 @@ class TestPagesJp:
         assert main.event_stage_cost(STAGES[6]) == 30
         assert main.event_read_bonus() == 0
 
+    @image('event/jp_chest_paid.webp')
+    def test_chest_price(self, main: Dungeon):
+        main.event_stage_running = True
+        assert main.chest_get_cost(default=0) == 30
+        assert not has_word(mod.OCR_EVENT_CHEST_COST.ocr_single_line(main.device.image), mod.FREE_CLAIM)
+
     @image('event/jp_event_road.webp')
     def test_road(self, main: Dungeon):
         assert main.ui_get_current_page() == page_event_road

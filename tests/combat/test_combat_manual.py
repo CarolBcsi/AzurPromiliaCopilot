@@ -307,3 +307,35 @@ class TestHudJP:
             assert main.is_combat_executing()
         finally:
             set_game_lang('cn')
+
+
+class TestAutoIdle:
+    """Native auto battle that stands among the enemies (JP 告灵之章, 2026-12-22)"""
+
+    @pytest.mark.parametrize('shown, stalled, by_hand', [
+        ('combat/hud_auto_on', 31, True), ('combat/hud_auto_on', 20, False), ('combat/hud_standby', 31, False)])
+    def test_taken_by_hand(self, monkeypatch, shown, stalled, by_hand):
+        main = fighter(*[frame(shown)] * 6)
+        main.combat_auto_exists = None
+        taps, looks = [], []
+        monkeypatch.setattr(main, 'click_interval', lambda button, interval=0: taps.append(button.name))
+        monkeypatch.setattr(main, 'combat_progress_update', lambda hud=True: stalled)
+        monkeypatch.setattr(main, 'handle_combat_approach', lambda: False)
+
+        def end():
+            looks.append(1)
+            return True if len(looks) > 5 else None
+        monkeypatch.setattr(main, 'combat_execute_end', end)
+        assert main.combat_execute() is True
+        assert bool(main.swings) == by_hand
+        assert bool(taps) == by_hand and set(taps) <= {'COMBAT_AUTO_OFF'}
+
+    @image('combat/jp_auto_combo.webp')
+    def test_combo_is_progress(self, main: Combat, monkeypatch):
+        import tasks.combat.state as state
+        now = [0.]
+        monkeypatch.setattr(state.time, 'time', lambda: now[0])
+        main.combat_progress_reset()
+        for t in range(0, 150, 3):
+            now[0] = float(t)
+            assert main.combat_progress_update() == 0.

@@ -42,6 +42,9 @@ FIGHT_STALL = 120
 # account, any stage. The toggle seems to need the three stars of the stage, not a clear: 8 wins by hand within its
 # star time had it on the next run, 7 wins over it did not (production logs 12-04 .. 12-22)
 MANUAL_AFTER = 3
+# Native auto battle can stand idle among the enemies until the member is dead, neither its toggle nor another member
+# wakes it (JP 12-22, 告灵之章 three times): the fight is taken by hand after so many seconds without damage
+AUTO_IDLE = 30
 # Seconds without an enemy bar by hand before a turn of the walk spiral looks for the next wave
 MANUAL_SEEK = 6
 
@@ -251,6 +254,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
         fight_timeout = Timer(FIGHT_TIMEOUT).start()
         # None until the HUD tells: True when the stage has no auto battle
         self.combat_manual = None
+        self.combat_auto_idle = False
         no_toggle = Timer(MANUAL_AFTER, count=3)
         win = True
         try:
@@ -312,7 +316,16 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
                             self.combat_manual = True
                             self.combat_manual_reset()
                 if self.combat_manual:
+                    # The toggle is at the same place on and off, the asset of on is the gear beside it
+                    if self.combat_auto_idle and self.is_combat_auto_on():
+                        self.click_interval(COMBAT_AUTO_OFF, interval=3)
                     self.combat_manual_step()
+                    continue
+                if stalled > AUTO_IDLE and self.is_combat_auto_on() and not self.is_combat_waiting():
+                    logger.warning(f'Auto battle deals no damage for {int(stalled)}s: turn it off, fight by hand')
+                    self.combat_auto_idle = self.combat_manual = True
+                    self.combat_manual_reset()
+                    self.combat_progress_reset()
                     continue
                 if self.handle_combat_auto():
                     continue
@@ -383,6 +396,8 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
     """
 
     combat_manual = None
+    # Taken from native auto battle, its toggle has to stay off
+    combat_auto_idle = False
     _manual_seek = None
     _manual_holds = 0
 

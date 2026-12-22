@@ -31,6 +31,8 @@ from tasks.map.control.joystick import RADIUS_RUN, Joystick
 OCR_COMBAT_DAMAGE = (182, 281, 248, 306)
 # Seconds between two reads of the damage, the stall it watches for lasts minutes
 DAMAGE_INTERVAL = 3
+# The row holds more than this after the first hits
+DAMAGE_REAL = 100
 # HP bar of the member on the field, the same on the dungeon HUD and the world HUD.
 # White fill from the left, the lost part dark (red for a moment after a hit), the HP text drawn over it.
 # On the world HUD the slot badge covers the last pixels
@@ -392,6 +394,10 @@ class CombatState(UI):
                 self._progress_damage = lower
                 self._progress_time = now
         self._progress_read = damage
+        # The HUD of the JP client has no 1P row, scenery is read there as a digit or two: hits show in the COMBO
+        # counter only (12-22, a fight in its second wave was left as stalled)
+        if self._progress_damage < DAMAGE_REAL and self.is_combo():
+            self._progress_time = now
         return now - self._progress_time
 
     @cached_property
