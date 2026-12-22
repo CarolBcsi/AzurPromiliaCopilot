@@ -3,18 +3,20 @@ The camera drag: how far one turns the view is learnt, the closed loops on a vie
 """
 import json
 import math
+import random
 import statistics
 from types import SimpleNamespace
 
 import pytest
 
 from module.config import config_file
+from module.main import Scheduler
 from tasks.combat import marker_walk
 from tasks.kibo import special_catch
 from tasks.kibo.marker import SpecialMarker
 from tasks.map.control import camera_drag
 from tasks.map.control.camera_drag import TURN_PER_PX, CameraDrag
-from tasks.map.control.joystick import CAMERA_DRAG_MAX
+from tasks.map.control.joystick import CAMERA_DRAG_MAX, Joystick
 from tasks.map.resource.resource import angle_diff
 from tests.map.camera_view import View, Walker, known
 
@@ -35,22 +37,22 @@ def measure(drag, px, turned, before=100., now=1000.):
     drag.cone(before, now)
     drag.dragged(px, now + .5)
     drag.cone(before + turned / 2, now + 1.)
-    drag.cone((before + turned) % 360, now + 2.)
-    return drag.cone((before + turned) % 360, now + 2.3)
+    done = [drag.cone((before + turned) % 360, now + after) for after in (2., 2.3)]
+    return next((turned for turned in done if turned is not None), None)
 
 
 def test_measured_drags_give_the_default():
     drag = CameraDrag()
-    assert drag.per_px == TURN_PER_PX and not drag.sure
+    assert drag.per_px == pytest.approx(TURN_PER_PX)
     seen = []
     for i, (px, turned) in enumerate(DRAGS):
         measure(drag, px, turned, now=1000. + 20 * i)
         seen.append(drag.per_px)
-    assert drag.sure
+    assert len(drag.turns) == drag.KEEP
     # At every moment within a tenth of the value of all of them
     assert all(abs(value / TURN_PER_PX - 1) < .1 for value in seen), seen
     # The two that turned otherwise (a target locked on, a wall) and the short ones say nothing
-    used = [turned / px for px, turned in DRAGS if 60 <= abs(px) <= 330 and .15 <= turned / px <= .625]
+    used = [turned / px for px, turned in DRAGS if 100 <= abs(px) <= 360 and .15 <= turned / px <= .625]
     assert statistics.median(used) == pytest.approx(TURN_PER_PX, rel=.03)
 
 
@@ -79,7 +81,7 @@ def test_no_lesson_from_a_view_moved_by_something_else():
     assert drag.cone(150., 1022.) is None and drag.cone(150., 1022.3) is None
     # Held by a target locked on, a view that never stands, a long drag
     assert measure(drag, 200, 0., now=1030.) == 0
-    assert measure(drag, 360, 126., now=1040.) == 126
+    assert measure(drag, 400, 140., now=1040.) == 140
     drag.cone(100., 1050.)
     drag.dragged(200, 1050.5)
     for k in range(5):
@@ -93,7 +95,7 @@ def test_two_drags_at_once_count_as_one_and_the_half_circle_is_no_other_way_roun
     drag.dragged(100, 1000.5)
     drag.dragged(100, 1001.)
     drag.cone(80., 1002.5)
-    assert drag.cone(80., 1002.8) == 70 and drag.turns == [.35]
+    assert drag.cone(80., 1002.8) == 70 and drag.turns == [(200, 70.)]
     assert measure(drag, 540, 189., now=1010.) == pytest.approx(189.)
     assert measure(drag, -540, -189., now=1020.) == pytest.approx(-189.)
 
@@ -106,18 +108,83 @@ def test_kept_with_the_config_and_told_once(tmp_path, monkeypatch):
     drag = CameraDrag(config, 'cloud')
     for i in range(9):
         measure(drag, 200, 100., now=1000. + 20 * i)
+    # Written at the end of the task, not for every turn
+    path = tmp_path / 'config' / 'someone.camera_drag.json'
+    assert not path.exists()
+    drag.save()
     assert told == ['Camera drag: 2.00 px per degree here, not 2.86']
-    data = json.loads((tmp_path / 'config' / 'someone.camera_drag.json').read_text())
-    assert data['cloud'] == [.5] * len(data['cloud'])
+    data = json.loads(path.read_text())
+    assert data['cloud'] == [[200, 100.]] * 9
     again = CameraDrag(config, 'cloud')
-    assert again.per_px == .5 and again.sure
+    assert again.per_px == .5
     # The other way of control has its own turns, they do not wipe each other
     touch = CameraDrag(config, 'touch')
-    assert touch.per_px == TURN_PER_PX
+    assert touch.per_px == pytest.approx(TURN_PER_PX)
     measure(touch, 200, 60.)
-    assert set(json.loads((tmp_path / 'config' / 'someone.camera_drag.json').read_text())) == {
+    touch.save()
+    assert set(json.loads(path.read_text())) == {
         'version', 'cloud', 'touch'}
     assert CameraDrag('__template__').file is None and CameraDrag().file is None
+
+
+@pytest.mark.parametrize('per_task', [1, 2, 3])
+def test_a_few_turns_per_task_add_up(tmp_path, monkeypatch, per_task):
+    monkeypatch.setattr(config_file.env, 'PROJECT_ROOT', tmp_path)
+    config = SimpleNamespace(config_name='someone')
+    for seed in range(20):
+        noise = random.Random(seed)
+        old = CameraDrag(config, 'touch')
+        old.turns, old.unsaved = [(200, noise.gauss(70., 4.)) for _ in range(9)], True
+        old.save()
+        # The camera speed was changed: a new object, as a task or a start of the program makes one
+        for task in range(6):
+            drag = CameraDrag(config, 'touch')
+            for i in range(per_task):
+                measure(drag, 200, 100. + noise.gauss(0, 3.), now=1000. + 20 * i)
+            drag.save()
+        assert CameraDrag(config, 'touch').per_px == pytest.approx(.5, rel=.1), seed
+
+
+def test_one_drag_for_every_joystick_of_a_config(tmp_path, monkeypatch):
+    monkeypatch.setattr(config_file.env, 'PROJECT_ROOT', tmp_path)
+    monkeypatch.setattr(CameraDrag, '_shared', {})
+    device = SimpleNamespace(config=SimpleNamespace(config_name='someone'), is_cloud_web=False)
+    drag = Joystick(device).camera_drag
+    assert Joystick(device).camera_drag is drag
+    device.is_cloud_web = True
+    assert Joystick(device).camera_drag is not drag
+    device.config = SimpleNamespace(config_name='__template__')
+    assert Joystick(device).camera_drag is not Joystick(device).camera_drag
+    # The end of a task keeps the turns of all
+    measure(drag, 200, 70.)
+    Scheduler._camera_turns_save(None)
+    assert json.loads((tmp_path / 'config' / 'someone.camera_drag.json').read_text())['touch'] == [[200, 70.]]
+    assert not drag.unsaved
+
+
+def test_turns_that_are_not_clean_are_dropped():
+    # The rest of an earlier turn: a cone while it runs is no start for the next drag
+    drag = CameraDrag()
+    drag.dragged(200, 1000.)
+    drag.moved()
+    drag.cone(50., 1000.8)
+    drag.dragged(100, 1000.9)
+    assert drag.cone(105., 1002.3) is None and drag.cone(105., 1002.6) is None
+    # Two drags far apart with no cone between them
+    drag.cone(105., 1010.)
+    drag.dragged(150, 1010.5)
+    drag.dragged(150, 1110.)
+    assert drag.cone(210., 1112.) is None and drag.cone(210., 1112.3) is None
+    # A step without the joystick, or a hit, between the two cones
+    drag.cone(210., 1120., (10., 10.))
+    drag.dragged(200, 1120.5)
+    assert drag.cone(290., 1122., (10.6, 10.)) is None and drag.cone(290., 1122.3, (10.6, 10.)) is None
+    assert drag.turns == []
+    # The place read a little otherwise is no step
+    drag.cone(290., 1130., (10., 10.))
+    drag.dragged(200, 1130.5)
+    drag.cone(0., 1132., (10.2, 10.))
+    assert drag.cone(0., 1132.3, (10.1, 10.1)) == 70 and len(drag.turns) == 1
 
 
 def test_a_long_turn_takes_several_drags(monkeypatch):
@@ -151,13 +218,46 @@ def runs(monkeypatch, threshold, trials=5, per_px=.35, learnt=True, count=40, **
 
 
 @pytest.mark.parametrize('look', [.15, .3, .6])
+@pytest.mark.parametrize('learnt,per_px', [(.35, .5), (.5, .35)])
+def test_a_wrong_learnt_speed_is_learnt_again(monkeypatch, look, learnt, per_px):
+    # The player changed the camera speed or the emulator, and she walks on after every turn
+    for seed in range(20):
+        view = View(monkeypatch, seed=seed, per_px=per_px, look=look)
+        walker = Walker(view)
+        view.joystick.camera_drag = known(learnt)
+        for _ in range(10):
+            target = (view.view() + view.random.uniform(20, 175) * view.random.choice((1, -1))) % 360
+            if walker.camera_set(target):
+                # There is a view at rest, not one on its way through
+                now, view.now = view.view(), view.now + 3
+                assert abs(angle_diff(view.view(), now)) < 6
+                assert abs(angle_diff(view.view(), target)) <= 15 + 3 * view.noise
+            view.joystick.steer(0., run=True)
+            view.now += 2
+            view.bearing += view.random.uniform(-30, 30)
+            view.joystick.release()
+        assert view.joystick.camera_drag.per_px == pytest.approx(per_px, rel=.1), seed
+
+
+def test_camera_set_waits_for_a_turn_of_the_caller(monkeypatch):
+    for seed in range(20):
+        view = View(monkeypatch, seed=seed)
+        walker = Walker(view)
+        view.joystick.camera_turn(90)
+        # 45 degrees are on the way of that turn
+        assert walker.camera_set(45.)
+        view.now += 3
+        assert abs(angle_diff(view.view(), 45.)) <= 15 + 3 * view.noise
+
+
+@pytest.mark.parametrize('look', [.15, .3, .6])
 def test_camera_set_needs_one_turn(monkeypatch, look):
     done = runs(monkeypatch, 15, look=look)
     assert all(there and off <= 15 for there, _, _, off in done)
     assert statistics.mean(more for _, more, _, _ in done) < .1
     # Before 12-23, .7 of the difference at 4 px per degree and a look at once: 2.0 s for .15 and .3 s a look, 3.0 s for
     # .6 s, 3 to 5 drags, and the view 70 and 13 degrees off at rest
-    assert statistics.mean(seconds for _, _, seconds, _ in done) < {.15: 1.5, .3: 1.7, .6: 2.2}[look]
+    assert statistics.mean(seconds for _, _, seconds, _ in done) < {.15: 2.1, .3: 2.4, .6: 3.1}[look]
 
 
 def test_camera_set_to_a_narrow_threshold(monkeypatch):

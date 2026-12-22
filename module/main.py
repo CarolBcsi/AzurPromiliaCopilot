@@ -249,6 +249,7 @@ class Scheduler(TaskEntryGenerated):
             success = self._run_task_once(task)
         finally:
             self.config.turn = None
+            self._camera_turns_save()
         if turn is not None and turn.stopped and success:
             turn_keep_due(self.config, task)
         if counted and task in OPEN_ENDED:
@@ -269,6 +270,11 @@ class Scheduler(TaskEntryGenerated):
             self._history_done(task, success, self._task_error, seconds)
             self._task_result(task, success, seconds=seconds)
         return success
+
+    def _camera_turns_save(self):
+        """How far the drags of this task turned the view, for the next one"""
+        from tasks.map.control.camera_drag import CameraDrag
+        CameraDrag.save_all()
 
     def _turn_result(self, task, success, seconds):
         """

@@ -234,6 +234,10 @@ def test_t19_rechecks_camera_before_each_roll(monkeypatch):
     assert knocked == 0 and abs(x - 645) <= 3
     angles = [call.args[0] for call in ui.joystick.camera_turn.call_args_list]
     assert len(angles) == 2 and angles[0] > angles[1] > 0
+    # Nearly all of the first, then .68 of the rest over what the first one did
+    first, rest = (bowling._lane_angle(x, bowling._visible_lane(_camera_frame(x), 12036)[2]) for x in (1056, 801))
+    assert angles[0] == pytest.approx(min(45., .95 * first), rel=.02)
+    assert angles[1] == pytest.approx(.68 * rest / ((first - rest) / angles[0]), rel=.05)
 
 
 def test_t19_never_launches_at_a_wall_or_if_camera_ignores_the_turn(monkeypatch):

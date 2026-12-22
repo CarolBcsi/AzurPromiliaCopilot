@@ -234,14 +234,14 @@ class MapControl(MountSnackMixin, NavState):
     # Seconds after a landing in which the game turns the view by itself
     LAND_VIEW_SECONDS = 3.
 
-    def _camera_seen(self, camera, now):
+    def _camera_seen(self, camera, now, position=None):
         """
         Every read of the view cone, for the measurement of the camera drags (CameraDrag)
         """
         if now - self.nav_fly_land_time < self.LAND_VIEW_SECONDS:
             self.joystick.camera_drag.moved()
         else:
-            self.joystick.camera_drag.cone(camera, now)
+            self.joystick.camera_drag.cone(camera, now, position)
 
     # Camera bearing learnt by the last walk, None if unknown
     map_camera = None
@@ -3870,19 +3870,26 @@ class MapControl(MountSnackMixin, NavState):
         Returns:
             bool: If the camera is within the threshold
         """
-        now = self.map_screenshot()
-        first = camera = self.minimap.update(self.device.image, now=now).camera
         start, drags, still = time.time(), 0, 0
+        if trials and self.joystick.turning:
+            # A turn of the caller before this one
+            camera, rest = self._camera_settle()
+        else:
+            now = self.map_screenshot()
+            camera, rest = self.minimap.update(self.device.image, now=now).camera, True
+        first = camera
         while camera is not None:
+            # Where it stands, for the walk or the takeoff that comes next all the same
+            self.map_camera = camera
             diff = angle_diff(target, camera)
             if abs(diff) <= threshold:
-                self.map_camera = camera
+                if not rest:
+                    logger.warning('Camera set: something else turns the view')
+                    return False
                 if drags:
                     logger.info(f'Camera set {target:.0f}: from {first:.0f} to {camera:.0f}, {drags} drags, '
                                 f'{time.time() - start:.1f}s')
                 return True
-            # Where it stands, for the walk or the takeoff that comes next all the same
-            self.map_camera = camera
             if still >= 2:
                 logger.warning('Camera set: the view does not turn')
                 return False
@@ -3893,34 +3900,32 @@ class MapControl(MountSnackMixin, NavState):
             drags += 1
             if not trials:
                 return False
-            camera = self._camera_settle(target, threshold)
+            camera, rest = self._camera_settle()
             if camera is not None:
                 turned = abs(angle_diff(target, camera) - diff)
                 still = still + 1 if min(turned, 360 - turned) < abs(diff) * .15 else 0
+        if drags:
+            self.map_camera = None
         logger.warning('Camera set: the view cone is not readable')
         return False
 
-    def _camera_settle(self, target, threshold):
+    def _camera_settle(self):
         """
-        Look on after a drag until the view is at the target or stands.
+        Look on after a drag until the view stands. Every drag is waited for, on the way within the threshold is not
+        there: with a wrong CameraDrag.per_px the view turns on past it, and the walk after it would end the
+        measurement that corrects it.
 
         Returns:
-            float: Bearing of the view, None if the cone is not readable
+            tuple[float, bool]: Bearing of the view, None if the cone is not readable, and if it stands
         """
-        # On the way within a wide threshold is there: the rest of the turn ends at the target. A narrow threshold
-        # and the first turns of a config wait for the end, those are measured
-        early = threshold >= 10 and self.joystick.camera_drag.sure
-        ended, last = time.time() + TURN_SECONDS, None
+        ended, last = self.joystick.camera_drag.ended + TURN_SECONDS, None
         timeout = Timer(TURN_SECONDS + 2.).start()
         while not timeout.reached():
             now = self.map_screenshot()
             camera = self.minimap.update(self.device.image, now=now).camera
             if camera is None:
                 continue
-            if early and abs(angle_diff(target, camera)) <= threshold:
-                return target
-            if now >= ended:
-                if last is not None and abs(angle_diff(camera, last)) <= CameraDrag.ALIKE:
-                    return camera
-                last = camera
-        return last
+            if now >= ended and last is not None and abs(angle_diff(camera, last)) <= CameraDrag.ALIKE:
+                return camera, True
+            last = camera
+        return last, False

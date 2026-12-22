@@ -151,7 +151,7 @@ def test_an_opening_pan_never_licenses_a_roll_even_with_a_known_marker(monkeypat
     if bad in ('one', 'same', 'no_hud', 'overlay', 'no_roll', 'popup', 'counter', 'already_visible'):
         assert turns == []
     elif bad in ('other_scene', 'rotated', 'expired', 'partial', 'later'):
-        assert turns == [opening.SWEEP]
+        assert turns == [49.]
     else:
         assert turns == pytest.approx([83.98 if pid == 20009 else 69.3], abs=.3)
     ui.device.touch.down.assert_not_called()

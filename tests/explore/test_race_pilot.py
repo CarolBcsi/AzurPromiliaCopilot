@@ -260,10 +260,10 @@ def test_pilot_tolerates_a_different_camera_and_misreads(fly, pl, variant):
 
 
 def test_low_camera_on_the_tightest_course(fly):
-    # PL20017 runs out of time with a low camera: 43 of 60 simulated rounds are won, 41 of 60 before the
-    # drag was measured. One seed says nothing here, so the rate over 20 is held.
+    # PL20017 runs out of time with a low camera: 43 of 60 simulated rounds are won, the same as before
+    # the drag was measured (41). One seed says nothing here, so the rate over 20 is held.
     rounds = [fly(20017, seed=1000 + seed, eye=-.5, pitch=9.5, noise=.6, run=12.5) for seed in range(20)]
-    assert sum(result for _, result, _ in rounds) >= 11
+    assert sum(result for _, result, _ in rounds) >= 13
     assert min(rider.count for rider, _, _ in rounds) >= 10
 
 

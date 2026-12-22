@@ -369,14 +369,15 @@ def aim_roll(ui, total, remaining, floor, *, board=None):
         if turns >= 5:
             return None
         angle = _lane_angle(x, size)
-        gain = 1.
+        # The first turn goes nearly all the way, one after a measured turn is careful
+        gain, share = 1., .95
         if correction:
             old_angle, old_y, old_size, requested = correction
             observed = (old_angle - angle) / requested
             # A newly selected row is not a measurement of camera sensitivity.
             if abs(y - old_y) <= 45 and abs(size - old_size) <= .25 and .3 <= observed <= 2.:
-                gain = observed
-        delta = math.copysign(min(45., max(2., abs(angle) * .95 / gain)), angle)
+                gain, share = observed, .68
+        delta = math.copysign(min(45., max(2., abs(angle) * share / gain)), angle)
         correction = angle, y, size, delta
         logger.info(f'T19: barrel at ({x}, {y}), correcting camera by {delta:.1f} degrees')
         ui.joystick.camera_turn(delta)
