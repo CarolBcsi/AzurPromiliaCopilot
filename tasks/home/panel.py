@@ -20,7 +20,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.home.cook.asset import COOK_FINISHED, COOK_IDLE, COOK_START
-from assets.home.produce.asset import PANEL_MIN, PRODUCE_LOCKED
+from assets.home.produce.asset import PANEL_MIN, PANEL_QUALITY_SWITCH, PRODUCE_LOCKED
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.base.number import AMOUNT, scale
@@ -114,26 +114,37 @@ class QueueRowDuration(Duration):
 
 
 class ProductionPanel(HomeUI):
-    def panel_quality_preference(self, high):
-        """Read the ingredient preference on the selected multi-quality recipe and verify a single change."""
-        def quality():
-            for result in OCR_PANEL_QUALITY.detect_and_ocr(self.device.image):
-                text = normalize(result.ocr_text)
-                if '优先高品质食材' in text or '高品質の食材を優先' in text:
-                    return True, result.box
-                if '优先低品质食材' in text or '低品質の食材を優先' in text:
-                    return False, result.box
-            return None, None
+    def panel_quality_high(self):
+        """
+        Returns:
+            bool | None: If the card says 优先高品质食材, None if it has no preference (a single-quality recipe) or is
+                unreadable
+        """
+        for result in OCR_PANEL_QUALITY.detect_and_ocr(self.device.image):
+            text = normalize(result.ocr_text)
+            if '高品质食材' in text or '高品質の食材' in text or '高品質食材' in text:
+                return True
+            if '低品质食材' in text or '低品質の食材' in text or '低品質食材' in text:
+                return False
+        return None
 
-        clicked = False
-        for _ in self.loop(skip_first=False, timeout=5):
-            current, box = quality()
+    def panel_quality_preference(self, high):
+        """
+        Set which ingredients a dish or flour takes first, on the card of the selected recipe.
+
+        Args:
+            high (bool): 优先高品质食材, else 优先低品质食材
+
+        Returns:
+            bool: If the card shows the preference asked for
+        """
+        for _ in self.loop(skip_first=False, timeout=8):
+            current = self.panel_quality_high()
             if current is high:
                 return True
-            if box is not None and not clicked:
-                _, y1, x2, y2 = box
-                switch = ClickButton((x2 - 3, y1 - 3, x2 + y2 - y1, y2 + 3), name='PANEL_INGREDIENT_QUALITY')
-                clicked = self.click_interval(switch, interval=2)
+            # only a card read with the other preference is switched, a card fading in is not
+            if current is not None and self.appear_then_click(PANEL_QUALITY_SWITCH, interval=2):
+                continue
         logger.warning(f'Ingredient preference not verified: {"high" if high else "low"}')
         return False
 
