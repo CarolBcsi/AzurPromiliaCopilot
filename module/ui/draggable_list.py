@@ -18,17 +18,17 @@ from module.device.control import random_rectangle_vector
 # px, a finger that goes less is a tap for some lists
 MOVE_MIN = 40
 REVERSE = {'up': 'down', 'down': 'up', 'left': 'right', 'right': 'left'}
-# A list creeps on for 1.5 to 2.4 s after the finger lifts (live 2026-12-23, 建筑管理: 17, 5, 1 px from look to look): it
-# counts as still once two looks are this close, what is left of the way is less than that
+# A list creeps on for 1.5 to 2.4 s after the finger lifts (live 2026-12-23, 建筑管理: 17, 5, 1 px from look to look).
+# It counts as still once two looks are this close, what is left of the way is less than that
 VIEW_STILL_PX = 6
-# How alike the edges of two views are at the right distance. Frames of the lists of the script, CN and JP: 0.58 and more
-# at one place, minutes apart and with buildings at work in the picture, 0.14 and less at another place
-VIEW_STILL_SIMILARITY = 0.4
+# How alike the edges of two views are at the right distance. Frames of the lists of the script, CN and JP: 0.58 and
+# more at one place, minutes apart and with buildings at work in the picture, 0.14 and less at another place unless some
+# whole rows away
+VIEW_SIMILARITY = 0.4
 # Mean height of the edges, lists of the script have 3.8 and more. Under it is an empty list and the noise of the video
 VIEW_PLAIN = 1.5
-# What two views share has to be this long and this similar to tell how far a drag moved the list
-VIEW_SHIFT_OVERLAP = 60
-VIEW_SHIFT_SIMILARITY = 0.5
+# What two views share has to be this long to tell how far a drag moved the list
+VIEW_SHIFT_OVERLAP = 40
 
 
 def view_edges(image, vertical=True):
@@ -42,7 +42,7 @@ def view_edges(image, vertical=True):
     return np.diff(image, axis=0)
 
 
-def view_shift(before, after, distances, similarity, vertical=True):
+def view_shift(before, after, distances, vertical=True):
     """
     How far a list moved, from what two views of it show. Rows of one height look alike and pictures play in some of
     them: the whole of what the views share is compared, at every distance it can have moved.
@@ -51,7 +51,6 @@ def view_shift(before, after, distances, similarity, vertical=True):
         before (np.ndarray): Crop of the list, RGB
         after (np.ndarray): The same crop of a later screenshot
         distances (iterable[int]): px to try, positive if the picture went up (to the left)
-        similarity (float): 0 to 1, what the views have to share at the best of them
         vertical (bool): If the list moves up and down
 
     Returns:
@@ -60,7 +59,7 @@ def view_shift(before, after, distances, similarity, vertical=True):
     """
     before, after = view_edges(before, vertical), view_edges(after, vertical)
     length = len(before)
-    best, shift = similarity, None
+    best, shift = VIEW_SIMILARITY, None
     for distance in distances:
         if length - abs(distance) < VIEW_SHIFT_OVERLAP and distance:
             continue
@@ -186,18 +185,20 @@ class DragList:
         main.device.drag(p1, p2, name=name)
         self.wait_until_still(main, before)
         after = main.image_crop(self.area)
-        if self.is_same_view(before, after):
+        # Moved by whole rows of one height a list looks much like it did: 0.61 in 神奇动物商店, 0.69 in 祖灵战歌, and
+        # 0.75 is what buildings at work leave of a list at rest. So it did not move only if no distance the finger can
+        # have moved it fits better. A third more than the finger, it may glide
+        finger = p1[1] - p2[1] if self.vertical else p1[0] - p2[0]
+        reach = int(abs(finger) * 1.3) + VIEW_STILL_PX
+        distances = range(-VIEW_STILL_PX, reach) if finger > 0 else range(VIEW_STILL_PX, -reach, -1)
+        shift = view_shift(before, after, distances, vertical=self.vertical)
+        if shift is not None and abs(shift) <= VIEW_STILL_PX:
             logger.attr(self.name, 'not moved')
             return None
         main.device.click_record_remove(name)
         if self.offset is None:
             logger.attr(self.name, 'moved')
             return 0
-        finger = p1[1] - p2[1] if self.vertical else p1[0] - p2[0]
-        # Up to a third more than the finger: a list may glide a little
-        reach = int(abs(finger) * 1.3) + VIEW_STILL_PX
-        shift = view_shift(before, after, range(1, reach) if finger > 0 else range(-1, -reach, -1),
-                           similarity=VIEW_SHIFT_SIMILARITY, vertical=self.vertical)
         if shift is None:
             logger.attr(self.name, 'moved, no telling how far')
             self.offset = None
@@ -244,11 +245,12 @@ class DragList:
             after (np.ndarray):
 
         Returns:
-            bool: If the list stands at the same place in both, or as good as
+            bool: If the list stands at the same place in both, or as good as. Two looks of one wait, `_drag` tells
+                a list that moved by whole rows
         """
         # 0 first: on a view of straight lines every distance is as good
         distances = sorted(range(-VIEW_STILL_PX, VIEW_STILL_PX + 1), key=abs)
-        return view_shift(before, after, distances, similarity=VIEW_STILL_SIMILARITY, vertical=self.vertical) is not None
+        return view_shift(before, after, distances, vertical=self.vertical) is not None
 
     def wait_until_still(self, main, before=None):
         """

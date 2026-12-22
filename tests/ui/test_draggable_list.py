@@ -5,7 +5,7 @@ from alasio.base.image.imfile import image_load
 
 from module.base.base import ModuleBase
 from module.config.config import Config
-from module.ui.draggable_list import VIEW_SHIFT_SIMILARITY, DragList, view_shift
+from module.ui.draggable_list import DragList, view_shift
 from tests.sim import SimDevice, SimList
 
 VIEW = (600, 120, 1000, 560)
@@ -223,6 +223,39 @@ class TestStill:
         assert len(device.drags) == 2
 
 
+class TestWholeRows:
+    """
+    Cards of one height look alike: a list that moved by whole rows is no list at its end
+    """
+    @pytest.mark.parametrize('area, files, top, pitch', [
+        ((195, 120, 1215, 690), ('shop/shiny_top', 'shop/shiny_top_bought'), 60, 240),
+        ((548, 76, 1226, 656), ('event/shop_top', 'event/jp_event_shop'), 60, 241),
+        ((105, 138, 895, 660), ('planner/bag_sub_1', 'planner/bag_sub_2', 'planner/bag_sub_3'), 0, 111),
+    ], ids=['shiny', 'event_shop', 'bag'])
+    @pytest.mark.parametrize('known', [True, False])
+    def test_moved(self, clock, area, files, top, pitch, known):
+        rows = []
+        for file in files:
+            view = list_frame(file, area)
+            rows += [view[y:y + pitch] for y in range(top, len(view) - pitch + 1, pitch)]
+        device = SimList(clock, view=area, slop=0)
+        device.content = np.concatenate(rows * 2)
+        device.length = len(device.content)
+        main = module(device)
+        dl = DragList('LIST', area)
+        for shift in (pitch - 4, pitch, pitch + 5, 2 * pitch):
+            for start in (0, 37):
+                device.offset = start
+                main.device.screenshot()
+                dl.offset = 0 if known else None
+                finger = area[1] + 20 + shift
+                assert dl._drag(main, (600, finger), (600, area[1] + 20)) == (shift if known else 0), (shift, start)
+        # At its top it does not move
+        device.offset = 0
+        main.device.screenshot()
+        assert dl._drag(main, (600, area[1] + 20), (600, area[1] + 20 + pitch)) is None
+
+
 class TestMove:
     @pytest.mark.parametrize('distance', [60, 200, 430, 700, -300])
     def test_distance(self, clock, distance):
@@ -342,8 +375,8 @@ class TestFrames:
         before, after = (list_frame(f, area) for f in ('home/seed_shop', 'home/seed_shop_scrolled'))
         assert not rows.is_same_view(before, after)
         # Every card is 186 px high: the views tell one row from two
-        assert abs(view_shift(before, after, range(1, 350), VIEW_SHIFT_SIMILARITY) - 222) <= 2
-        assert abs(view_shift(after, before, range(-1, -350, -1), VIEW_SHIFT_SIMILARITY) + 222) <= 2
+        assert abs(view_shift(before, after, range(1, 350)) - 222) <= 2
+        assert abs(view_shift(after, before, range(-1, -350, -1)) + 222) <= 2
         # Nothing shared
         other = list_frame('home/building', area)
-        assert view_shift(before, other, range(1, 350), VIEW_SHIFT_SIMILARITY) is None
+        assert view_shift(before, other, range(1, 350)) is None

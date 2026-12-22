@@ -378,7 +378,7 @@ class ProductionPanel(HomeUI):
             if not self._panel_known or PANEL_RECIPES.offset is None:
                 return None
             cells = self._panel_cells_moved(self._panel_known, -PANEL_RECIPES.offset)
-            # None for a row under the tabs; the first row of a panel without tabs is higher than theirs and tapped there
+            # None for a row under the tabs. The first row of a panel without tabs is as high as they are, tapped there
             cell = self._match_recipe_cell(name, cells, grid=grid)
             if cell is not None and cell.area[1] >= OCR_PANEL_RECIPES.area[1] and cell.area[3] <= PANEL_CELL_BOTTOM:
                 return cell
