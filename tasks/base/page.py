@@ -139,6 +139,13 @@ page_event_stage.link(MENU_CLOSE, destination=page_event)
 page_event_road = Page(EVENT_ROAD_CHECK)
 page_event_stage.link(EVENT_STAGE_CHECK, destination=page_event_road)
 page_event_road.link(MENU_BACK, destination=page_event_stage)
+# 星光商店, its shop. Not the 商城: the title is the check, both have the same icon
+from assets.event.shop.asset import EVENT_SHOP_CHECK  # noqa: E402
+from module.base.button import ClickButton  # noqa: E402
+
+page_event_shop = Page(EVENT_SHOP_CHECK)
+page_event_stage.link(ClickButton((340, 640, 520, 666), name='EVENT_STAGE_GOTO_SHOP'), destination=page_event_shop)
+page_event_shop.link(MENU_CLOSE, destination=page_event_stage)
 
 """
 Commissions (combat), owned by tasks/combat, tasks/dungeon, tasks/weekly, tasks/crisis.

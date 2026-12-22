@@ -8,6 +8,7 @@ What the game does (seen live 2026-12-22):
   of them are left, not all twelve on one day.
 - After that a claim costs 30 原初之流 and a higher stage gives a few points more.
 - A stage opens when the one before it is cleared.
+- 指引之路 pays for 10 to 60 clears. A win counts there also when its chest is left, so it takes no stamina.
 """
 import re
 from datetime import timedelta
@@ -15,29 +16,20 @@ from datetime import timedelta
 from alasio.base.timer import Timer, getnow
 from alasio.logger import logger
 
-from assets.base.page.asset import MENU_CLOSE
-from assets.event.stage.asset import EVENT_GOTO_STAGE, EVENT_STAGE_CHECK
-from assets.freebies.asset import EVENT_CHECK
 from module.base.button import ClickButton
-from module.base.server_day import server_day, server_now
+from module.base.server_day import server_date, server_day
 from module.base.words import has_word, variants
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
-from tasks.base.page import page_event, page_event_road, page_event_stage, page_main
+from tasks.base.page import page_event_road, page_event_stage, page_main
 from tasks.combat.combat import Combat
 from tasks.combat.stamina import StaminaCounter
 from tasks.combat.team import CombatTeam
-from tasks.event.keywords import EventStage, GameEvent
+from tasks.event.keywords import EventClears, EventStage
+from tasks.event.page import EventPage
 from tasks.event.record import event_record_set, event_records, event_window
 from tasks.freebies.notice import red_dots
 from tasks.grow.feed import stage_drops
-
-EVENT_TYPE_STAGE = 100
-
-# Tabs of the events page. The label of the selected one is a banner further right
-OCR_EVENT_TABS = Ocr((60, 100, 300, 640), name='OCR_EVENT_TABS')
-EVENT_TABS = DragList('EVENT_TABS', area=(20, 100, 300, 600), drag_vector=(0.55, 0.65), drag_area=(140, 200, 160, 540))
-EVENT_TAB_SELECTED_X = 165
 
 # Stage page: the names on the banners, a locked one has 未解锁 below its name
 OCR_EVENT_STAGES = Ocr((55, 270, 800, 440), name='OCR_EVENT_STAGES')
@@ -48,8 +40,6 @@ OCR_EVENT_STAGE_TITLE = Ocr((930, 118, 1115, 158), name='OCR_EVENT_STAGE_TITLE')
 OCR_EVENT_STAGE_COST = Ocr((985, 474, 1195, 500), name='OCR_EVENT_STAGE_COST')
 # 今日剩余额外奖励次数：6/6
 OCR_EVENT_BONUS = Ocr((640, 24, 830, 50), name='OCR_EVENT_BONUS')
-# 剩余：13日18时
-OCR_EVENT_LEFT = Ocr((398, 34, 525, 60), name='OCR_EVENT_LEFT')
 OCR_EVENT_STAMINA = StaminaCounter((884, 22, 988, 53), name='OCR_EVENT_STAMINA')
 # 挑战 of the selected stage
 EVENT_STAGE_START = ClickButton((900, 640, 1150, 668), name='EVENT_STAGE_START')
@@ -57,6 +47,10 @@ EVENT_STAGE_START = ClickButton((900, 640, 1150, 668), name='EVENT_STAGE_START')
 EVENT_ROAD_DOT = (265, 615, 300, 645)
 # 指引之路: 领取 of its rows, one tap claims every row that is ready
 OCR_EVENT_ROAD = Ocr((1130, 100, 1240, 640), name='OCR_EVENT_ROAD')
+# Its texts, 玩法中通关总次数达到20 above 10/20
+OCR_EVENT_ROAD_TASKS = Ocr((545, 150, 900, 650), name='OCR_EVENT_ROAD_TASKS')
+# Wins for the clears of 指引之路 in one day beyond the claims, about a minute each
+CLEARS_DAY = 10
 
 # The sentence of 打开宝箱, lower than on the other commissions: 可能获得的奖励如下(首次领取不消耗原初之流)
 OCR_EVENT_CHEST_COST = Ocr((315, 257, 720, 282), name='OCR_EVENT_CHEST_COST')
@@ -64,45 +58,12 @@ OCR_EVENT_CHEST_COST = Ocr((315, 257, 720, 282), name='OCR_EVENT_CHEST_COST')
 FREE_CLAIM = '次领取'
 
 
-def time_left(text):
-    """
-    Args:
-        text (str): Countdown of an event, 剩余：13日18时, 残り：5時間20分
-
-    Returns:
-        timedelta | None:
-    """
-    found = [re.search(rf'(\d+)\s*{unit}', text) for unit in ('[日天]', '小?[时時]', '分')]
-    if not any(found):
-        return None
-    days, hours, minutes = [int(m[1]) if m else 0 for m in found]
-    return timedelta(days=days, hours=hours, minutes=minutes)
-
-
-def event_end(left, now=None):
-    """
-    Events end a minute before a full hour, and their countdown drops what is less than its last unit.
-
-    Args:
-        left (timedelta): From time_left()
-        now (datetime): Default now
-
-    Returns:
-        datetime: On the clock of the server
-    """
-    end = server_now(now or getnow()) + left + timedelta(hours=1)
-    return end.replace(minute=0, second=0, microsecond=0) - timedelta(minutes=1)
-
-
-class EventStageCombat(Combat):
+class EventStageCombat(EventPage, Combat):
     """
     The fight of an event stage: its page is the ready page, the chest shows its price at another place
     """
     # The stage page is on the way of other tasks too, it is a ready page only while a stage is fought
     event_stage_running = False
-
-    def is_event_stage_page(self):
-        return self.appear(EVENT_STAGE_CHECK) and self.appear(MENU_CLOSE)
 
     def is_combat_ready(self):
         if self.event_stage_running and self.is_event_stage_page():
@@ -160,14 +121,6 @@ class EventStageRun(EventStageCombat, CombatTeam):
     What is known without the page
     """
 
-    @staticmethod
-    def event_stage_events():
-        """
-        Returns:
-            list[GameEvent]: Events with stages, of the game data
-        """
-        return [event for event in GameEvent.all() if event.type == EVENT_TYPE_STAGE]
-
     def event_stage_open(self, every=False):
         """
         Args:
@@ -201,73 +154,8 @@ class EventStageRun(EventStageCombat, CombatTeam):
         event_record_set(self.config, event.id, day=server_day(), bonus=bonus, tab=tab)
 
     """
-    The way there
-    """
-
-    def event_tab_find(self, event):
-        """
-        Returns:
-            tuple[ClickButton, bool] | None: The tab of an event on screen, and if it is the selected one
-        """
-        for result in OCR_EVENT_TABS.detect_and_ocr(self.device.image):
-            if GameEvent.find_ocr(result.ocr_text) == event:
-                x, y = result.center
-                return ClickButton((x - 45, y - 12, x + 45, y + 12), name='EVENT_TAB'), x > EVENT_TAB_SELECTED_X
-        return None
-
-    def event_stage_enter(self, event):
-        """
-        Returns:
-            bool: False if the events page has no tab of the event
-
-        Pages:
-            in: Any
-            out: page_event_stage, or page_event without the tab
-        """
-        logger.hr('Event stage enter', level=2)
-        self.device.screenshot()
-        if self.is_event_stage_page():
-            return True
-        self.ui_ensure(page_event)
-        # The tabs slide in after the page opens
-        self.wait_until_stable(EVENT_TABS.button, timeout=Timer(3, count=6))
-        if EVENT_TABS.insight(self, find=lambda: self.event_tab_find(event)) is None \
-                and EVENT_TABS.insight(self, find=lambda: self.event_tab_find(event), forward=False) is None:
-            logger.info(f'The events page has no {event.cn}')
-            return False
-        for _ in self.loop(timeout=60):
-            if self.is_event_stage_page():
-                return True
-            if self.handle_reward():
-                continue
-            if self.appear(EVENT_CHECK):
-                if self.appear(EVENT_GOTO_STAGE):
-                    self.click_interval(EVENT_GOTO_STAGE, interval=3)
-                    continue
-                tab = self.event_tab_find(event)
-                if tab is not None and not tab[1]:
-                    self.click_interval(tab[0], interval=2)
-                continue
-        logger.warning(f'The stages of {event.cn} did not open')
-        return False
-
-    """
     The stage page
     """
-
-    def event_read_left(self, event):
-        """
-        Keep the end of the event, from its countdown
-
-        Pages:
-            in: page_event_stage
-        """
-        left = time_left(OCR_EVENT_LEFT.ocr_single_line(self.device.image))
-        if left is None:
-            return
-        end = event_end(left)
-        logger.attr('EventEnd', end)
-        event_record_set(self.config, event.id, end=int(end.timestamp()), seen=int(getnow().timestamp()))
 
     def event_read_bonus(self):
         """
@@ -421,6 +309,76 @@ class EventStageRun(EventStageCombat, CombatTeam):
         self.ui_goto(page_event_stage)
         return claimed
 
+    def event_clears_read(self):
+        """
+        Returns:
+            int | None: Clears so far, None if no task of them is in view
+
+        Pages:
+            in: page_event_road
+        """
+        results = OCR_EVENT_ROAD_TASKS.detect_and_ocr(self.device.image)
+        for title in results:
+            task = EventClears.find_ocr(re.sub(r'\d+$', '', title.ocr_text), threshold=0.6)
+            if task is None:
+                continue
+            for result in results:
+                res = re.fullmatch(r'(\d+)/([1-6]0)', result.ocr_text.replace(' ', ''))
+                if res and 0 < result.box[1] - title.box[1] < 45:
+                    return int(res[1])
+        return None
+
+    @staticmethod
+    def event_clears_need(clears, days):
+        """
+        The bonus claims bring six clears a day, enough for all 60 in ten days. Who starts later wins some more, the
+        chest left, as many as reach another reward.
+
+        Args:
+            clears (int): Clears so far, the claims of today included
+            days (int): Days of the event after today
+
+        Returns:
+            int: Wins to make today
+        """
+        claims = 6 * days
+        goal = min(60, (clears + claims + CLEARS_DAY * (days + 1)) // 10 * 10)
+        return max(min(goal - clears - claims, CLEARS_DAY), 0)
+
+    def event_clears_run(self, event):
+        """
+        Pages:
+            in: page_event_stage
+            out: page_event_stage, or wherever the game goes after a defeat
+        """
+        _, end = event_window(self.config, event.id)
+        if end is None:
+            return
+        days = (server_date(end) - server_date()).days
+        if not self.event_clears_need(0, days):
+            return
+        self.ui_goto(page_event_road)
+        self.wait_until_stable(ClickButton(OCR_EVENT_ROAD_TASKS.area, name='EVENT_ROAD_TASKS'))
+        clears = self.event_clears_read()
+        logger.attr('EventClears', clears)
+        self.ui_goto(page_event_stage)
+        need = self.event_clears_need(clears, days) if clears is not None else 0
+        if not need:
+            return
+        logger.hr(f'Event clears: {need} wins', level=2)
+        # The first stage is the quickest
+        stage = self.event_stage_select(event, 1)
+        if stage is None:
+            return
+        self.combat_enemies = stage.enemy_elements
+        self.event_stage_running = True
+        try:
+            self.combat(cost=0, limit=need, claim=False)
+        finally:
+            self.event_stage_running = False
+        if self.event_stage_enter(event):
+            self.event_road_claim()
+
     """
     The plan
     """
@@ -472,6 +430,14 @@ class EventStageRun(EventStageCombat, CombatTeam):
         if cost and self.combat_claimed:
             self.config.DungeonRunsToday.add(self.combat_claimed)
 
+    def event_shop_call(self, event):
+        """
+        The shop closes with the event, before the next daily run of Shop: what the last day gives is spent on that day
+        """
+        _, end = event_window(self.config, event.id)
+        if self.combat_claimed and end is not None and end - getnow() < timedelta(days=1):
+            self.config.task_call('Shop', force_call=False)
+
     def event_stage_run(self, reserve, every=False):
         """
         The bonus claims of today: new stages first, they are free, then the highest one for stamina.
@@ -505,6 +471,7 @@ class EventStageRun(EventStageCombat, CombatTeam):
             self.event_stage_record(event, bonus=bonus)
             self.event_road_claim()
             if not bonus and not every:
+                self.event_clears_run(event)
                 return 0
             picked = self.event_stage_pick(event)
             if picked is None:
@@ -535,6 +502,7 @@ class EventStageRun(EventStageCombat, CombatTeam):
             if cost and left is not None:
                 limit = min(limit, left) if limit else left
             self.event_stage_fight(event, stage, cost, limit, reserve)
+            self.event_shop_call(event)
             if not self.combat_claimed and not self.combat_defeated:
                 # Won and nothing claimed: the chest was misread, not again before the next visit
                 return 0

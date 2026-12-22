@@ -14,7 +14,7 @@ from module.config.config import Config
 from tasks.base.page import page_event, page_event_road, page_event_stage
 from tasks.dungeon.dungeon import Dungeon
 from tasks.event.keywords import EventStage, GameEvent
-from tasks.event.stage import event_end, time_left
+from tasks.event.page import EVENT_GOTO_STAGE, event_end, time_left
 from tests.sim import SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -29,7 +29,7 @@ class TestPages:
         button, selected = main.event_tab_find(EVENT)
         assert selected and button.name == 'EVENT_TAB'
         assert not main.event_tab_find(GameEvent.find('星临旅记'))[1]
-        assert main.appear(mod.EVENT_GOTO_STAGE)
+        assert main.appear(EVENT_GOTO_STAGE)
 
     @image('event/stages_new.webp')
     def test_new(self, main: Dungeon):
@@ -62,6 +62,8 @@ class TestPages:
     @image('event/road.webp')
     def test_road(self, main: Dungeon):
         assert main.ui_get_current_page() == page_event_road
+        # Only star tasks in view
+        assert main.event_clears_read() is None
         rows = [r for r in mod.OCR_EVENT_ROAD.detect_and_ocr(main.device.image) if r.ocr_text == '领取']
         # The fifth is cut off
         assert len(rows) == 4
@@ -69,6 +71,7 @@ class TestPages:
     @image('event/road_claimed.webp')
     def test_road_claimed(self, main: Dungeon):
         assert main.ui_get_current_page() == page_event_road
+        assert main.event_clears_read() == 8
         assert not [r for r in mod.OCR_EVENT_ROAD.detect_and_ocr(main.device.image) if r.ocr_text == '领取']
 
     @image('event/chest_free.webp')
@@ -94,6 +97,18 @@ def test_free_claim_on_jp():
     assert has_word('獲得可能な報酬一覧(初回は原初の潮を消費しない)', mod.FREE_CLAIM)
     assert not has_word('報酬の受け取りに必要な消費30', mod.FREE_CLAIM)
     assert not has_word('领取奖励需要消耗30', mod.FREE_CLAIM)
+
+
+def test_clears_need():
+    need = Dungeon.event_clears_need
+    # Ten days of claims are enough
+    assert need(0, 10) == 0 and need(10, 13) == 0 and need(60, 0) == 0
+    # Seven days with today's six done: 42 by claims, 18 wins over the days
+    assert need(6, 6) == 10
+    # The last day: 57 can be 60, 41 cannot get past 50
+    assert need(57, 0) == 3 and need(41, 0) == 9 and need(40, 0) == 10
+    # Never for less than a reward
+    assert need(6, 0) == 4
 
 
 def test_time_left():

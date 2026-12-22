@@ -76,6 +76,11 @@ What each task does, which setting decides, and whether it is on by default, in 
 - It keeps stamina for Weekly Remnant while that has rewards left this week.
 - "Keep Stamina" and "Max Runs per Day" set limits.
 
+**Event Stages (祖灵战歌)**
+- New stages first (the first claim costs no stamina), then stamina for the 6 bonus claims of the day, then Daily Commissions.
+- Claims the rewards for stars and clears. A stage your team loses is remembered, and the highest one it wins is played instead.
+- "Event Stages" can be switched off, or set to put the rest of the stamina into the event too.
+
 **Stamina Potions**
 - Expiring potions (凝萃原初水滴) are used before they run out.
 - Normal potions (原初水滴) are not used by default. You can allow them when stamina is short and set how many to keep.
@@ -261,6 +266,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Visits 危机讨伐, 日渡尘影, 星轨兑换 and 闪亮奇珍 every day, each with its own switch and classes to buy.
 - Gacha tickets first, then goods with a purchase limit in the order you set.
 - 闪亮奇珍 spends at most 50,000 闪亮的硬币 a week by default (tickets not counted) and keeps 20,000. The weekly 原初水滴 is bought here with coins.
+- The event shop (星光商店) spends the event's 流光棱片 in the order you set. It saves for the next goods it cannot pay yet, except in the last two days.
 - Never buys goods without a limit, vehicles or the 幻彩 star-link card.
 
 **Special Exchange**
