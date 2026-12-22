@@ -605,12 +605,14 @@ def same_goods(a, b):
             and a.period == b.period)
 
 
-def shop_offers(cards):
+def shop_offers(cards, buyable=None):
     """
     Args:
         cards (dict[ShopGoods, ShopCard]): shop_scan()
+        buyable (list[ShopGoods] | None): The goods the plan may buy, None for every card
 
     Returns:
         list[Offer]: The goods on sale to the account, locked ones left out
     """
-    return [Offer(goods=card.goods, left=card.left) for card in cards.values() if not card.locked]
+    return [Offer(goods=card.goods, left=card.left) for card in cards.values()
+            if not card.locked and (buyable is None or card.goods in buyable)]
