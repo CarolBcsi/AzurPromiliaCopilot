@@ -252,3 +252,34 @@ class TestFilterJP:
             assert main.appear(LABOUR_FILTERED) is True
         finally:
             set_game_lang('cn')
+
+
+class TestUnstaffed:
+    """空铁矿场 brought nothing from 12-18 to 12-22: nobody worked there and nothing said so"""
+    # NO.1 to NO.31 of that homestead; the scan of 12-22 04:08 ended at NO.24
+    LAYOUT = [1000, 13003, 13001, 11001, 10001, 13002, 13004, 2009, 2004, 9001, 3023, 13005, 2007, 2008, 2024, 13011,
+              2014, 3023, 2004, 3023, 2008, 1000, 10001, 2007, 2023, 13012, 13013, 2020, 2022, 2021, 2027]
+
+    def test_every_mine_wants_a_kibo(self):
+        placed = [HomeBuilding.find(ident) for ident in self.LAYOUT]
+        assert labour_demand(placed)[7] == 5
+        assert labour_demand(placed[:24])[7] == 3
+
+    def test_drags_start_off_the_chest(self):
+        from tasks.home.building import BUILDING_LIST_DRAG
+        for forward in (True, False):
+            for _ in range(200):
+                (x, _), _ = BUILDING_LIST_DRAG.drag_points(forward)
+                assert 160 < x < 960
+
+    @image('home/building_mine_idle.webp')
+    def test_ribbon(self, main: Home):
+        # 工作室 and the shops have a queue that may be empty, the mine has not; NO.26 has its name under a bubble
+        from tasks.home.building import OCR_BUILDING_LIST, idle_gatherers
+        assert idle_gatherers(OCR_BUILDING_LIST.detect_and_ocr(main.device.image)) == {13013: True}
+
+    @image('home/mine_unstaffed.webp')
+    def test_page(self, main: Home):
+        from module.base.words import has_word
+        from tasks.home.labour import OCR_STATION, STATION_EMPTY
+        assert has_word(OCR_STATION.ocr_single_line(main.device.image), STATION_EMPTY)
