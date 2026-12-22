@@ -14,11 +14,13 @@ from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE
 from assets.training.asset import TRAINING_CHECK
 
 from assets.kiboduel.asset import (
-    DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FIRST, DUEL_GOTO_MAP, DUEL_GUIDE_ARROW,
-    DUEL_GUIDE_DRAG, DUEL_GUIDE_FIRST, DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE, DUEL_MAP_CHECK, DUEL_MAP_GUIDE_DESELECT,
-    DUEL_MAP_WON, DUEL_PAUSE, DUEL_REGION_CHECK, DUEL_REGION_CLAIM, DUEL_REGION_DOT, DUEL_RESERVE, DUEL_RETRY,
-    DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT, DUEL_VICTORY, DUEL_VICTORY_EXIT, LESSON_CHEST, LESSON_CLEAR,
-    LESSON_ELEMENT, LESSON_ENTRY, LESSON_RESONANCE, LESSON_ROLE, LESSON_TAB)
+    DUEL_AREA_FLORIS, DUEL_AREA_FLORIS_GOTO, DUEL_AREA_SPROUT, DUEL_AREA_SPROUT_GOTO, DUEL_AREA_VILLAGE,
+    DUEL_AREA_VILLAGE_GOTO, DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FIRST,
+    DUEL_GOTO_MAP, DUEL_GUIDE_ARROW, DUEL_GUIDE_DRAG, DUEL_GUIDE_FIRST, DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE,
+    DUEL_MAP_CHECK, DUEL_MAP_GUIDE_DESELECT, DUEL_MAP_WON, DUEL_PAUSE, DUEL_REGION_CHECK, DUEL_REGION_CLAIM,
+    DUEL_REGION_DOT, DUEL_RESERVE, DUEL_RETRY, DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT, DUEL_VICTORY,
+    DUEL_VICTORY_EXIT, LESSON_CHEST, LESSON_CLEAR, LESSON_ELEMENT, LESSON_ENTRY, LESSON_RESONANCE, LESSON_ROLE,
+    LESSON_TAB)
 from module.base.button import ClickButton, get_button
 from module.device.control import insert_swipe
 from module.ocr.keyword import names_of, normalize
@@ -101,6 +103,15 @@ MAP_STILL = 2
 # Seconds after a tap on a row before the map is watched for stillness
 MAP_SETTLE = 1.2
 GLOW_RING = cv2.circle(np.zeros((91, 91), np.float32), (45, 45), 37, 1, 6)
+
+
+# The areas of the duel map: the emblem of the one shown at the bottom right (a tap opens the list of areas), and the
+# emblem in that list
+MAP_AREAS = {
+    'floris': (DUEL_AREA_FLORIS, DUEL_AREA_FLORIS_GOTO),
+    'sprout': (DUEL_AREA_SPROUT, DUEL_AREA_SPROUT_GOTO),
+    'village': (DUEL_AREA_VILLAGE, DUEL_AREA_VILLAGE_GOTO),
+}
 
 
 def map_row_of(y):
@@ -758,6 +769,50 @@ class KiboDuelUI(WorldInteract):
                 self.device.click_record_remove('KEY_BACK')
                 self.device.click_record_remove(DUEL_MAP_BLANK)
                 back.reset()
+        return False
+
+    def duel_map_area(self):
+        """
+        Returns:
+            str: Area the duel map shows (MAP_AREAS), '' if its emblem is not known
+
+        Pages:
+            in: page_duel_map, no duelist selected
+        """
+        return next((area for area, (check, _) in MAP_AREAS.items() if self.appear(check)), '')
+
+    def duel_map_area_goto(self, area):
+        """
+        Show another area on the duel map, over the list its emblem opens.
+
+        Args:
+            area (str): MAP_AREAS
+
+        Returns:
+            bool: If the map shows the area, False if it is not in the list or does not open
+
+        Pages:
+            in: page_duel_map, no duelist selected
+            out: page_duel_map, no duelist selected
+        """
+        check, goto = MAP_AREAS[area]
+        taps = 0
+        for _ in self.loop(timeout=20):
+            if self.appear(check):
+                logger.attr('DuelMapArea', area)
+                return True
+            if self.appear(goto):
+                # An area that is not open yet stays in the list
+                if taps >= 2 and self.interval_is_reached(goto, interval=3):
+                    break
+                if self.appear_then_click(goto, interval=3):
+                    taps += 1
+                continue
+            now = self.duel_map_area()
+            if now and self.appear_then_click(MAP_AREAS[now][0], interval=3):
+                continue
+        logger.warning(f'Duel map: area {area} not shown')
+        self.duel_map_panel_close()
         return False
 
     def duel_map_locate(self, index):

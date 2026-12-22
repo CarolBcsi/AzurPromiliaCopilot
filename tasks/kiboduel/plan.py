@@ -6,10 +6,11 @@ lowest level with a duelist left (推荐训练家). Of the duelists not beaten t
 recommended level), the bigger first win loot first among equal ones, and none that waits for a stronger deck
 (DuelRecord.parked) or was not reached a short while ago (DuelRecord.away). A duelist the data does not place in a
 map with a walk grid is left out. A level opens with the wins over every duelist of the one before: the ones left out
-are what holds the region up, blocked_duelists() names them for the player.
+are what holds the region up, blocked_duelists() names them for the player. After some levels the next one also takes
+a side quest (强者对决, a duel against a master), gate_quest() names it.
 """
 from module.ocr.keyword import normalize
-from tasks.kiboduel.keywords import DuelStage
+from tasks.kiboduel.keywords import DuelArea, DuelStage
 
 
 def stage_of(name, tier):
@@ -33,16 +34,16 @@ def stage_of(name, tier):
     return found
 
 
-def tier_of(names):
+def level_of(names):
     """
-    The region level of a list of the duel map, from its duelists: the left column scrolls, the selected level
+    The region and its level of a list of the duel map, from its duelists: the left column scrolls, the selected level
     sits at the top of it whichever it is.
 
     Args:
         names (list[str]): Duelist names as read
 
     Returns:
-        int: The region level most of the names are duelists of, 0 if none
+        tuple[int, int]: (area, region level) most of the names are duelists of, (0, 0) if none
     """
     count = {}
     for name in names:
@@ -51,8 +52,31 @@ def tier_of(names):
             if stage.kind == 'region' and target and target in stage.keywords():
                 count[(stage.area, stage.tier)] = count.get((stage.area, stage.tier), 0) + 1
     if not count:
-        return 0
-    return max(count, key=lambda k: (count[k], -k[1], -k[0]))[1]
+        return 0, 0
+    return max(count, key=lambda k: (count[k], -k[1], -k[0]))
+
+
+def tier_of(names):
+    """
+    Returns:
+        int: The region level most of the names are duelists of, 0 if none
+    """
+    return level_of(names)[1]
+
+
+def gate_quest(rows):
+    """
+    Args:
+        rows (list[tuple[str, bool]]): (name, beaten) of the duel map list
+
+    Returns:
+        DuelArea | None: The region level whose duelists are all beaten and whose next level waits for a side quest:
+            the duel map goes on to the next level by itself once it is open
+    """
+    if not rows or not all(beaten for _, beaten in rows):
+        return None
+    area, tier = level_of([name for name, _ in rows])
+    return next((a for a in DuelArea.instances.values() if a.area == area and a.level == tier and a.quest), None)
 
 
 def choose_stage(rows, tier, record, now=None, skip=()):

@@ -264,6 +264,14 @@
         "dt": "checkbox",
         "value": true
       },
+      "Area": {
+        "task": "KiboDuel",
+        "group": "KiboDuel",
+        "arg": "Area",
+        "dt": "select",
+        "value": "map",
+        "option": ["map", "floris", "sprout"]
+      },
       "DailyTarget": {
         "task": "KiboDuel",
         "group": "KiboDuel",

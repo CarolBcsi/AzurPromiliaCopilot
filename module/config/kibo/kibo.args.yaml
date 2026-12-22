@@ -94,6 +94,10 @@ KiboDuel:
   args:
     Challenge:
       value: true
+    # The region whose duelists are challenged first, the others when it has none left to beat
+    Area:
+      value: map
+      option: [ map, floris, sprout ]
     DailyTarget:
       value: 1
       range: 0~5
