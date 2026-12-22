@@ -10,10 +10,11 @@ from module.ocr.ocr import Ocr
 from tasks.base.page import page_settings
 from tasks.base.ui import UI
 from tasks.redeem.codes import (
-    CODE_FORMAT, parse_codes, parse_record, record_line, result_match, unknown_result)
+    CODE_FORMAT, parse_codes, parse_record, record_line, result_match, same_code, unknown_result)
 from tasks.redeem.public import public_codes
 
-# The message of the result dialog, one line in the middle of the dialog
+# The field of the dialog, and the message of the result dialog in one line at the same place
+OCR_REDEEM_FIELD = Ocr((420, 330, 830, 358), name='OCR_REDEEM_FIELD')
 OCR_REDEEM_RESULT = Ocr((250, 335, 1030, 380), name='OCR_REDEEM_RESULT')
 
 
@@ -93,25 +94,36 @@ class Redeem(UI):
 
     def redeem_input(self, code):
         """
+        Returns:
+            bool: If the field holds the code, read back. A wrong text would be refused as a code that does not exist
+
         Pages:
             in: the dialog 兑换码
             out: the dialog 兑换码, the code in the field
         """
         logger.hr('Redeem input', level=3)
         typed = False
-        for _ in self.loop():
+        tries = 0
+        for _ in self.loop(timeout=60):
             if self.is_ime_shown():
                 if not typed:
                     self.redeem_type(code)
                     typed = True
+                    tries += 1
                 continue
             if self.is_redeem_input():
                 if typed and not self.appear(REDEEM_INPUT_EMPTY):
-                    break
+                    text = OCR_REDEEM_FIELD.ocr_single_line(self.device.image)
+                    if same_code(text, code):
+                        return True
+                    logger.warning(f'The field reads {text!r}, not {code}')
+                    if tries >= 3:
+                        break
                 # Empty, or what a previous run left in it
                 if self.appear_then_click(REDEEM_INPUT, interval=3):
                     typed = False
                     continue
+        return False
 
     def redeem_submit(self):
         """
@@ -163,7 +175,7 @@ class Redeem(UI):
     def redeem_code(self, code):
         """
         Returns:
-            RedeemResult | None: None if the game answered nothing
+            RedeemResult | None: None if the game answered nothing or the code could not be typed
 
         Pages:
             in: the dialog 兑换码
@@ -172,7 +184,9 @@ class Redeem(UI):
         logger.hr(f'Redeem {code}', level=2)
         result = None
         for _ in range(3):
-            self.redeem_input(code)
+            if not self.redeem_input(code):
+                logger.warning(f'{code} could not be typed, it is not submitted')
+                break
             message = self.redeem_submit()
             if not message:
                 logger.warning('Code lost before it was confirmed, type it again')

@@ -48,6 +48,26 @@ TOO_FAST = RedeemResult('too_fast', '点击过快', ('点击过快', '稍后尝�
 RESULTS = (REDEEMED, INVALID, USED, EXPIRED, INELIGIBLE, TOO_FAST)
 
 
+# Characters the font of the field does not tell apart, or the OCR mixes up
+LOOKALIKE = str.maketrans({'0': 'o', '1': 'l', 'i': 'l', '|': 'l', '5': 's', '8': 'b', '2': 'z', '_': '-'})
+
+
+def same_code(text, code):
+    """
+    Args:
+        text (str): OCR result of the field
+        code (str): Code typed into it
+
+    Returns:
+        bool: If the field holds the code, look-alike characters taken as the same
+    """
+    def plain(value):
+        return ''.join(value.split()).lower().translate(LOOKALIKE)
+
+    # The blinking cursor behind the text reads as |
+    return plain(code) in (plain(text), plain(text.rstrip().removesuffix('|')))
+
+
 def result_match(text):
     """
     Args:

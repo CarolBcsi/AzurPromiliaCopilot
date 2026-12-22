@@ -1,9 +1,11 @@
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+import pytest
+
 from tasks.redeem.codes import (
     CODE_FORMAT, EXPIRED, INELIGIBLE, INVALID, REDEEMED, TOO_FAST, USED, parse_codes, parse_record, record_line,
-    result_match)
+    result_match, same_code)
 from tasks.redeem.public import PUBLIC_CODES, UTC_OFFSET, PublicCode, public_codes
 
 
@@ -63,7 +65,9 @@ def test_public_codes_list():
     now = datetime(2026, 12, 22, tzinfo=CN)
     assert 'LSXY520' in public_codes('cn', now)
     assert not set(public_codes('jp', now)) & set(public_codes('cn', now))
-    assert public_codes('cn', datetime(2028, 1, 1, tzinfo=CN)) == []
+    # Only what has no published end is left
+    late = public_codes('cn', datetime(2028, 1, 1, tzinfo=CN))
+    assert late == [c.code for c in PUBLIC_CODES if c.lang == 'cn' and not c.until]
 
 
 def test_pending(monkeypatch):
@@ -83,7 +87,7 @@ def test_unknown_answer_is_recorded_once(monkeypatch):
     import tasks.redeem.redeem as mod
     task = mod.Redeem.__new__(mod.Redeem)
     sent = []
-    task.redeem_input = sent.append
+    task.redeem_input = lambda code: sent.append(code) or True
     task.redeem_submit = lambda: '活动 尚未开始'
     result = task.redeem_code('PUB1')
     assert sent == ['PUB1'] and result.final
@@ -98,3 +102,20 @@ def test_result_match_jp():
     assert result_match('この引き換えコードは使用済みです。') is USED
     assert result_match('引き換えコードの使用条件を満たしていません。') is INELIGIBLE
     assert result_match('操作の間隔が短すぎるため、しばらくしてからもう一度お試しください。') is TOO_FAST
+
+
+def test_code_never_typed_is_not_submitted():
+    import tasks.redeem.redeem as mod
+    task = mod.Redeem.__new__(mod.Redeem)
+    task.redeem_input = lambda code: False
+    task.redeem_submit = lambda: pytest.fail('submitted a wrong text')
+    assert task.redeem_code('PUB1') is None
+
+
+def test_same_code():
+    assert same_code('LSXY520', 'LSXY520')
+    # Look-alikes of the font, the cursor
+    assert same_code('LSXYFULl', 'LSXYFULI') and same_code('LSXYFULI|', 'LSXYFULI')
+    # What stayed in the field on the cloud client
+    assert not same_code('aLSXYFULI', 'LSXYFULI')
+    assert not same_code('', 'LSXYFULI') and not same_code('LSXYFUL', 'LSXYFULI')

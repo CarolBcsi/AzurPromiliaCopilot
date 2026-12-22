@@ -35,6 +35,7 @@ class PublicCode:
 
 LAUNCH_END = '2026-12-31 23:59'
 LAUNCH_GUIDE = 'https://www.sohu.com/a/1107519129_122598898'
+LAUNCH_POST = 'https://www.taptap.cn/moment/874938223841775594'
 WEGAME = 'https://www.wegame.com.cn/act/wegame/lsxyly202611132l27qglwdkrw/'
 CHANNEL_REWARD = '珍贵星结卡 x5, 尤尼 x8000'
 GENERAL_REWARD = '秘虹晶 x50'
@@ -54,6 +55,9 @@ PUBLIC_CODES = (
     PublicCode('LSXYFULI', 'cn', LAUNCH_END, GENERAL_REWARD, LAUNCH_GUIDE),
     PublicCode('LSXYGONGCE', 'cn', LAUNCH_END, GENERAL_REWARD, LAUNCH_GUIDE),
     PublicCode('LSXYLIBAO', 'cn', LAUNCH_END, GENERAL_REWARD, LAUNCH_GUIDE),
+    # Redeemed on 12-22, neither the end nor the reward was published
+    PublicCode('LSXY1126', 'cn', '', '', LAUNCH_POST),
+    PublicCode('LSXY999', 'cn', '', '', LAUNCH_POST),
 )
 
 
