@@ -973,6 +973,11 @@ class KiboFarmMixin:
     _farm_synced_at = 0.
     # time.time() of the last look at the big map for special kibo markers (shiny hunt)
     _farm_special_at = 0.
+    # The farm mode uses cards only: what is not proven ordinary is never attacked, whatever SpecialKibo.Unproven says
+    farm_cards_only = False
+
+    def field_strict(self):
+        return self.farm_cards_only or super().field_strict()
 
     def teleport(self, *args, **kwargs):
         result = super().teleport(*args, **kwargs)
@@ -1527,9 +1532,13 @@ class KiboFarmMixin:
                 if s.kind == 'boss':
                     blocked.add(s.key)
 
-        if any(s.kind == 'boss' and self.field_must_leave(boss=s.boss) for s in spots_list):
-            # A boss is caught after it was weakened
-            block_bosses('Bosses are not proven ordinary (SpecialKibo.Unproven strict)')
+        if not has_wild:
+            # A species with a boss only, picked by the player, has to be weakened first: the setting decides
+            self.farm_cards_only = False
+        for s in spots_list:
+            if s.kind == 'boss' and self.field_must_leave(boss=s.boss):
+                self.field_unproven_log(f'刷种路线上的头目 {s.boss.cn}', f'Boss {s.boss.cn} of the farm route')
+                blocked.add(s.key)
         for s in spots_list:
             if s.kind == 'boss' and s.boss is not None and boss_daily.is_exhausted(s.boss.id, now=now_ts):
                 blocked.add(s.key)

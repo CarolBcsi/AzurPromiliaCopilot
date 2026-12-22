@@ -521,8 +521,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     def run(self):
         if self.field_must_leave():
             # The camps that drop particles are all of groupType 0
-            logger.warning('SpecialKibo.Unproven is strict and every particle camp may hold a special kibo: none is '
-                           'fought')
+            self.field_unproven_log('锄大地刷元素微粒今天全部跳过', 'Element particle sweep, skipped today')
             self.config.task_delay(server_update=True)
             return
         self.particle_update()

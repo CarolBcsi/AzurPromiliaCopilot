@@ -47,7 +47,7 @@ class TestPresetDefinitions:
             'MainQuestClear', 'Oculus', 'Training',
         }
         assert set(FULL_AUTO_TASKS) == set(CASUAL_TASKS) | {'Explore', 'WorldExplore', 'Gather'}
-        assert set(SHINY_HUNTER_TASKS) == set(FULL_AUTO_TASKS) | {'Stroll', 'WorldFight'}
+        assert set(SHINY_HUNTER_TASKS) == set(FULL_AUTO_TASKS) | {'Stroll'}
 
 
 class TestApplyPreset:
@@ -106,20 +106,24 @@ class TestApplyPreset:
         assert 'Gather.Scheduler.Enable' in diff
         assert cfg.cross_get('Chest', 'Chest', 'DailyOnly') is False
 
+    def test_no_preset_touches_the_special_kibo_setting_or_starts_world_fight(self):
+        for name, spec in PRESETS.items():
+            assert not [o for o in spec.options if o[0] in ('SpecialKibo', 'WorldFight')], name
+            assert 'WorldFight' not in spec.enable_tasks, name
+        cfg = Config('template', task='Dungeon')
+        cfg.cross_set('WorldFight', 'Scheduler', 'Enable', True)
+        assert 'WorldFight.Scheduler.Enable' not in apply_preset(cfg, 'shiny_hunter')
+
     def test_apply_shiny_hunter_enforces_strict_shiny_protection(self):
         cfg = Config('template', task='Dungeon')
         # Simulate user previously relaxing shiny action
         cfg.cross_set('KiboCatch', 'KiboCatch', 'ShinyBossAction', 'starlink_only')
-        cfg.cross_set('WorldFight', 'WorldFight', 'ShinyBossAction', 'starlink_only')
 
         diff = apply_preset(cfg, 'shiny_hunter')
         for task in SHINY_HUNTER_TASKS:
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True
         assert cfg.cross_get('KiboCatch', 'KiboCatch', 'ShinyBossAction') == 'abort'
-        assert cfg.cross_get('WorldFight', 'WorldFight', 'ShinyBossAction') == 'abort'
         assert diff['KiboCatch.KiboCatch.ShinyBossAction'] == {'old': 'starlink_only', 'new': 'abort'}
-        assert diff['WorldFight.WorldFight.ShinyBossAction'] == {'old': 'starlink_only', 'new': 'abort'}
-        assert diff['SpecialKibo.SpecialKibo.Unproven'] == {'old': 'usual', 'new': 'strict'}
 
     def test_shiny_hunter_farms_the_chosen_species(self):
         cfg = Config('template', task='Dungeon')
@@ -143,6 +147,7 @@ class TestApplyPreset:
     def test_switching_from_shiny_hunter_to_casual_disables_heavy_tasks(self):
         cfg = Config('template', task='Dungeon')
         apply_preset(cfg, 'shiny_hunter')
+        cfg.cross_set('WorldFight', 'Scheduler', 'Enable', True)
         diff = apply_preset(cfg, 'casual')
         for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'WorldFight'):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False

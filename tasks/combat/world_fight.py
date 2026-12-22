@@ -338,7 +338,7 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
             return
 
         if not any(not self.field_must_leave(boss=elite) for elite in elite_options()):
-            logger.warning('SpecialKibo.Unproven is strict and every elite may be a special kibo: none is fought')
+            self.field_unproven_log('野外头目今天全部跳过', 'Field bosses, all skipped today')
             self.config.task_delay(server_update=True)
             return
 

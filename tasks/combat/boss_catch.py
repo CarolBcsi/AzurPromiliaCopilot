@@ -451,7 +451,7 @@ class BossCatchMixin:
 
         if self.field_must_leave(boss=boss):
             # A boss is caught below its catch HP only, there is no star-link without hitting it first
-            logger.warning(f'{boss.cn} is not proven ordinary (SpecialKibo.Unproven strict): not weakened')
+            self.field_unproven_log(f'头目 {boss.cn}', f'Boss {boss.cn}')
             return BossCatchOutcome(status='avoid')
 
         stock = self.kibo_card_stock() if hasattr(self, 'kibo_card_stock') else CardStockRecord.for_config(self.config)
@@ -516,7 +516,7 @@ class BossCatchMixin:
                             cards_spent=throws_spent,
                             throw_results=throw_results,
                         )
-                    elif fight_res in ('none', 'retreat', 'avoid', 'timeout'):
+                    elif fight_res in ('none', 'retreat', 'avoid', 'timeout', 'unproven'):
                         return BossCatchOutcome(
                             status=fight_res,
                             throws=len(throw_results),

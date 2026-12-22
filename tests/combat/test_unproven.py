@@ -2,13 +2,22 @@
 Enemies that may be a special kibo and look ordinary: what enemy_proof() says and what the tasks do with SpecialKibo
 Unproven strict. The rule: a plain name is no proof, only the enemy group (groupType 1「不能刷出特殊奇波」) is.
 """
+from types import SimpleNamespace
+
+import numpy as np
 import pytest
 
 from dev_tools.ordinary_extract import has_odds, ordinary_groups
 from module.config.config import Config
 from tasks.combat.field import FieldCombat
 from tasks.combat.world_fight import WorldFight, elite_options
+from tasks.explore import collectibles
+from tasks.explore.collectibles import WorldCollectibles
+from tasks.kibo.farm import FarmSpot
+from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.shiny import PROOF_ORDINARY, PROOF_SPECIAL, PROOF_UNPROVEN, enemy_proof
+from tasks.map.route.planner import RouteStop
+from tasks.map.route.target import RouteTarget
 from tasks.particle.farm import ParticleFarm
 from tasks.particle.keywords import ParticleCamp
 from tasks.world.keywords import WorldBoss
@@ -16,6 +25,7 @@ from tests.sim import SimDevice
 
 # 23110: the kibo of the scarecrow challenge, groupType 0; 105 / 113 / 114: 巨刺凶鸟, 柯瑞夏, 阿玛尔蒂亚, groupType 1
 OPEN_GROUP, SAFE_GROUP = 23110, 105
+OPEN_BOSS = next(b.enemy_group for b in WorldBoss.all() if b.enemy_group not in (105, 113, 114))
 
 
 class TestProof:
@@ -58,6 +68,37 @@ class TestExtract:
         bosses = {3: {'petProb': '0#1|2#5', 'petOnceRefreshProb': ''}}
         # type 1, and the group without a kibo; not: a kibo with odds, a boss with odds, an unknown or no member
         assert ordinary_groups(groups, packs, enemies, pets, bosses) == [0, 2]
+
+
+PUZZLE = RouteStop(kind='kibo_puzzle', position=(10., 10.), target=RouteTarget(
+    position=(10., 10.), kind='kibo_puzzle', object_id=400257, spawner=6021110, plane=100000, region=100001))
+
+
+def puzzle_collector(monkeypatch, unproven):
+    """Next to a puzzle without a trigger in sight, enemies around"""
+    main = WorldCollectibles.__new__(WorldCollectibles)
+    image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    # stuck_record_add: what collect_puzzle() takes for a real device
+    main.device = SimpleNamespace(image=image, screenshot=lambda: image, stuck_record_add=lambda *args: None)
+    main.config = SimpleNamespace(
+        WorldExplore=SimpleNamespace(PuzzleGrid='auto_setup', PuzzleGridOrder='火,风,地,木,冰,水,雷,光,暗'),
+        SpecialKibo=SimpleNamespace(Unproven=unproven))
+    main.minimap = SimpleNamespace(plane=100000, position=PUZZLE.position)
+    main.collected_counts = {'puzzle': 0}
+    for name, value in {
+        'is_in_main': True, '_is_puzzle_in_battle': True, 'interact_row': None, '_open_puzzle_reward_chest': False,
+        'ensure_on_foot': None, 'field_special_kibo': None, '_minimap_stop_icon_state': None,
+        '_aim_at_puzzle_target': 0, '_should_blind_cast_puzzle': True, '_verify_minimap_icon_cleared': True,
+        'goto_no_chest_detour': None, '_is_standing_on_overhead_roof': False, '_nudge_goto': None,
+        'close_overlay_to_main': None,
+    }.items():
+        monkeypatch.setattr(main, name, lambda *args, value=value, **kwargs: value)
+    main.loop = lambda *args, **kwargs: iter(range(4))
+    monkeypatch.setattr(collectibles, 'is_puzzle_button_ready', lambda image: False)
+    monkeypatch.setattr(collectibles.OCR_PUZZLE_HINT, 'ocr_single_line', lambda image: '')
+    monkeypatch.setattr(collectibles, 'puzzle_spawner_meta', lambda spawner: {'name': '菜鸡喷泉', 'element': '水'})
+    monkeypatch.setattr(collectibles.Timer, 'reached', lambda self: True)
+    return main
 
 
 class FieldDevice(SimDevice):
@@ -145,9 +186,79 @@ class TestTasks:
         main.run()
         assert delays == [{'server_update': True}]
 
+    @pytest.mark.parametrize('unproven, fight, result, casts', [
+        # The fight around the puzzle is refused: no kibo skill, it hits what stands there as well
+        ('strict', 'unproven', 'skip', 0),
+        ('usual', 'avoid', 'skip', 0),
+        ('usual', 'win', 'done', 1),
+    ])
+    def test_no_puzzle_cast_after_a_refused_fight(self, monkeypatch, unproven, fight, result, casts):
+        main = puzzle_collector(monkeypatch, unproven)
+        done = []
+        monkeypatch.setattr(main, 'field_fight', lambda **kwargs: fight)
+        monkeypatch.setattr(main, '_try_puzzle_grid_slots', lambda *args, **kwargs: done.append(1) or True)
+        assert main.collect_puzzle(PUZZLE) == result
+        assert len(done) == casts
+
+    @pytest.mark.parametrize('unproven', ['strict', 'usual'])
+    def test_no_puzzle_cast_next_to_enemies(self, monkeypatch, unproven):
+        # A puzzle that is ready to be solved: the cast itself asks too
+        main = puzzle_collector(monkeypatch, unproven)
+        monkeypatch.setattr(collectibles, 'is_puzzle_button_ready', lambda image: True)
+        opened = []
+        monkeypatch.setattr(main, '_open_puzzle_grid', lambda **kwargs: opened.append(1) and False)
+        monkeypatch.setattr(main, 'ensure_puzzle_grid_ready', lambda **kwargs: False)
+        monkeypatch.setattr(main, '_puzzle_trigger_still_present', lambda: True)
+        assert main._try_puzzle_grid_slots('test', element='水') is False
+        assert len(opened) == (0 if unproven == 'strict' else 1)
+        if unproven == 'strict':
+            assert main.collect_puzzle(PUZZLE) == 'skip'
+            assert not opened
+
     def test_boss_is_not_weakened(self, clock, monkeypatch):
         config = Config('template', task='WorldFight')
         config.SpecialKibo.Unproven = 'strict'
         main = WorldFight(config, device=SimDevice(clock))
         monkeypatch.setattr(main, 'field_fight', lambda **kwargs: pytest.fail('attacked'))
         assert main.boss_weaken_and_catch(elite_options()[0]).status == 'avoid'
+
+
+class TestFarm:
+    """The farm mode uses cards only, whatever the setting says"""
+
+    @staticmethod
+    def farm(clock, monkeypatch, kinds, method='auto', unproven='usual'):
+        config = Config('template', task='KiboCatch')
+        config.SpecialKibo.Unproven = unproven
+        config.KiboCatch.Mode = 'farm'
+        config.KiboCatch.FarmMethod = method
+        main = KiboCatch(config, device=SimDevice(clock))
+        bosses = {group: next(b for b in WorldBoss.all() if b.enemy_group == group) for group in kinds if group}
+        spots = [FarmSpot(key=str(i), kind='boss' if group else 'wild', species=None, plane=100000,
+                          position=(float(i), 0.), boss=bosses.get(group)) for i, group in enumerate(kinds)]
+        left = []
+
+        def select(state, spots, now, blocked, *args):
+            left.append([s.boss.enemy_group if s.boss else 0 for s in spots if s.key not in blocked])
+            return None, 0
+
+        monkeypatch.setattr('tasks.kibo.farm.resolve_farm_spots', lambda *args, **kwargs: spots)
+        monkeypatch.setattr('tasks.kibo.farm.boss_card_choice', lambda **kwargs: (1000004, 9))
+        monkeypatch.setattr(main, 'ui_goto_main', lambda: None)
+        monkeypatch.setattr(main, '_farm_select', select)
+        monkeypatch.setattr(config, 'task_delay', lambda **kwargs: None)
+        monkeypatch.setattr(config, 'task_call', lambda *args, **kwargs: None)
+        assert main.field_must_leave() is (unproven == 'strict')
+        main.kibo_farm_run()
+        return main.field_must_leave(), left
+
+    def test_cards_only(self, clock, monkeypatch):
+        # 113 柯瑞夏 is proven ordinary, the other boss has to be hit without a proof
+        assert self.farm(clock, monkeypatch, (0, OPEN_BOSS, 113)) == (True, [[0, 113]])
+
+    @pytest.mark.parametrize('kinds, method', [((0, OPEN_BOSS), 'boss_only'), ((OPEN_BOSS,), 'auto')])
+    def test_bosses_the_player_chose(self, clock, monkeypatch, kinds, method):
+        # They can only be caught after a fight: 仅打首领, or a species without another spot, follows the setting
+        assert self.farm(clock, monkeypatch, kinds, method) == (False, [list(kinds)])
+        strict = self.farm(clock, monkeypatch, kinds, method, unproven='strict')
+        assert strict == (True, [[k for k in kinds if not k]])

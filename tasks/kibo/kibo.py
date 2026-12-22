@@ -679,6 +679,8 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self.kibo_caught = 0
         self.kibo_follower_was_out = None
         self.kibo_farm_deadline = time.time() + self.config.KiboCatch.TimeLimit * 60
+        # 仅打首领 is the player's own choice of what has to be weakened first: there the setting decides
+        self.farm_cards_only = self.config.KiboCatch.FarmMethod != 'boss_only'
         self.ui_goto_main()
         species = self.config.KiboCatch.FarmSpecies
         if self.config.KiboCatch.FarmRotation:
