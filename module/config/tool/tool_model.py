@@ -19,7 +19,7 @@ LITERAL_TeamSet_Action = t.Literal['plan', 'kibo', 'restore']
 LITERAL_TeamSet_Mode = t.Literal['auto', 'custom']
 LITERAL_TeamSet_KiboMode = t.Literal['guide', 'mark', 'keep']
 LITERAL_TeamSet_KiboHome = t.Literal['skip', 'use']
-LITERAL_TeamSet_ActiveSquad = t.Literal['lagging', 'squad1', 'keep']
+LITERAL_TeamSet_ActiveSquad = t.Literal['squad1', 'lagging', 'keep']
 
 
 class TeamSet(a.GroupBase):
@@ -32,7 +32,7 @@ class TeamSet(a.GroupBase):
     Exclude: str = ''
     KiboMode: LITERAL_TeamSet_KiboMode = 'guide'
     KiboHome: LITERAL_TeamSet_KiboHome = 'skip'
-    ActiveSquad: LITERAL_TeamSet_ActiveSquad = 'lagging'
+    ActiveSquad: LITERAL_TeamSet_ActiveSquad = 'squad1'
     DryRun: bool = False
 
 

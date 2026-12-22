@@ -9,7 +9,7 @@ from module.ocr.ocr import Digit
 from tasks.grow.keywords import ExpItem, TalentRune
 from tasks.item.icon import ItemIcon, SCALE_BAG
 from tasks.item.keywords import Item
-from tasks.planner.model import AVATAR, StarState
+from tasks.planner.model import AVATAR, CharacterState, StarState, Targets
 from tasks.planner.planner import Planner
 from tasks.planner.scan import (
     OCR_CHAR_NAME, find_roster_ys, parse_gear_title, parse_roman, parse_star_state, star_key)
@@ -321,3 +321,12 @@ class TestBagStock:
         # Already-read exp_a is skipped from later pages once counted
         assert exp_a.id in seen_targets[0]
         assert all(exp_a.id not in ids for ids in seen_targets[1:])
+
+
+def test_planner_add_plans_each_character_once(monkeypatch):
+    main = Planner(Config('template'), device=SimDevice())
+    known = {'米蒂': CharacterState(name='米蒂', level=1, exp=0)}
+    monkeypatch.setattr(main, 'planner_find_character', lambda name, names, reset_scroll: (known.get(name), None))
+    states, targets = [CharacterState(name='末音', level=70, exp=0)], [Targets()]
+    main.planner_add(['末音', '米蒂', '米蒂', '艾妮丝'], states, targets, 'test')
+    assert [s.name for s in states] == ['末音', '米蒂'] and len(targets) == 2

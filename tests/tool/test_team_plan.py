@@ -2,6 +2,7 @@
 import itertools
 from types import SimpleNamespace
 
+from module.config.config_file import ConfigFile
 from tasks.combat.keywords import CharacterKit
 from tasks.tool import team
 from tasks.tool.team import custom_squads
@@ -9,6 +10,7 @@ from tasks.tool.team_plan import (
     SQUAD_SIZE,
     _team_buffs,
     average_level,
+    later_squads,
     plan_squads,
     profile_of,
     squad_score,
@@ -49,7 +51,8 @@ def test_profile_reads_marks_and_roles_from_the_skill_text():
 
 
 def test_plan_gives_each_squad_one_damage_dealer_with_a_partner_that_feeds_it():
-    squads = plan_squads(ROSTER, 2)
+    # The plan for later; the one for now may prefer a raised partner over a Lv.1 one that makes the marks
+    squads = plan_squads(ROSTER, 2, now=False)
     assert len(squads) == 2 and all(len(s) == SQUAD_SIZE for s in squads)
     assert not set(squads[0]) & set(squads[1])
     for squad in squads:
@@ -132,3 +135,48 @@ def test_team_buffs_read_their_elements():
 def test_the_raised_dealers_lead_the_squads():
     raised = {**ROSTER, '源千代': 80, '涂山小玉': 70, '末音': 70}
     assert {s[0] for s in plan_squads(raised, 3)} == {'源千代', '涂山小玉', '末音'}
+
+
+# The owner's kind of roster: three carries raised, their marks' makers not
+RAISED = {'兰香子': 80, '源千代': 80, '星临者': 80, '涂山小玉': 70, '末音': 70, '莉莉': 70, '枫糖': 34, '忒拉拉': 31,
+          '佩佩': 1, '米砂': 1, '夏儿': 1, '米蒂': 1, '艾妮丝': 1, '诺诺': 1}
+
+
+def test_the_squads_are_strong_at_the_present_levels():
+    squads = plan_squads(RAISED, 2)
+    assert [set(s) for s in squads] == [{'源千代', '兰香子', '星临者'}, {'涂山小玉', '莉莉', '枫糖'}]
+    # 末音 with 米蒂 is the better pair by its marks, not while 米蒂 is Lv.1
+    kept = plan_squads(RAISED, 2, exclude=['源千代'])
+    assert {'末音', '兰香子', '星临者'} in [set(s) for s in kept]
+    assert all(RAISED[n] > 1 for s in squads + kept for n in s)
+
+
+def test_the_plan_for_now_splits_the_raised_damage_dealers():
+    squads = plan_squads(ROSTER, 2)
+    assert [s[0] for s in squads] == ['末音', '涂山小玉']
+    assert not set(squads[0]) & set(squads[1])
+    # no Lv.1 character while raised ones are left
+    assert all(ROSTER[n] > 1 for s in squads for n in s)
+
+
+def test_a_better_squad_for_later_names_who_to_raise():
+    planned = plan_squads(RAISED, 2)
+    assert later_squads(RAISED, planned, 2) == [(('末音', '星临者', '米蒂'), ('米蒂',))]
+    # nobody is behind: the plan for now is the plan for later
+    even = dict.fromkeys(RAISED, 80)
+    assert later_squads(even, plan_squads(even, 2), 2) == []
+    assert later_squads({}, [], 2) == []
+
+
+def test_the_planner_reads_who_to_raise(tmp_path, monkeypatch):
+    file = ConfigFile('test', 'team', folder=str(tmp_path))
+    monkeypatch.setattr(team, 'team_file', lambda name: file)
+    assert team.later_members('test') == []
+    file.save({'later': [{'names': ['末音', '星临者', '米蒂'], 'raise': ['米蒂']},
+                         {'names': ['源千代', '兰香子', '艾妮丝'], 'raise': ['艾妮丝', '米蒂']}]})
+    assert team.later_members('test') == ['米蒂', '艾妮丝']
+
+
+def test_the_strongest_squad_fights_by_default():
+    from module.config.config import Config
+    assert Config('template', task='TeamSet').TeamSet.ActiveSquad == 'squad1'

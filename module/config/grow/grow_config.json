@@ -142,6 +142,13 @@
         "arg": "NextCap",
         "dt": "checkbox",
         "value": true
+      },
+      "LaterSquad": {
+        "task": "Planner",
+        "group": "Planner",
+        "arg": "LaterSquad",
+        "dt": "checkbox",
+        "value": false
       }
     },
     "Scheduler": {

@@ -127,11 +127,11 @@
     "Squads": {
       "zh-CN": {
         "name": "配几个小队",
-        "help": "从最强的主C开始依次配队，每队用不同的角色。"
+        "help": "从现在最强的主C开始依次配队，每队用不同的角色。强弱只按当前等级计算，不看灵子和装备。练起来后会更强的队伍只写在日志里，并列出要练的角色"
       },
       "en-US": {
         "name": "Squads to fill",
-        "help": "Squads are built one after another, each from characters the earlier ones did not take."
+        "help": "Squads are built one after another from the strongest damage dealer on, each from characters the earlier ones did not take. Strength counts the present levels only, not 灵子 or gear. A squad that would be better once raised is only named in the log, with the characters to raise"
       }
     },
     "Squad1": {
@@ -215,19 +215,19 @@
     "ActiveSquad": {
       "zh-CN": {
         "name": "出战小队",
-        "help": "落后优先：平均等级最低的规划小队设为出战，养成跟着它走（再次运行会重新选）；第一队：固定第一小队；不改：保持游戏里当前的出战小队。",
+        "help": "配完队后由哪支小队出战，日常委托、大世界等战斗都用它。第一小队：自动规划时就是现在最强的一队，自定义时是名单里的第一队；落后优先：平均等级最低的规划小队出战，好让养成把它练上来，战斗也就由这支较弱的队伍去打（再次运行会重新选）；不改：保持游戏里当前的出战小队",
         "option_i18n": {
-          "lagging": "落后优先",
           "squad1": "第一小队",
+          "lagging": "落后优先",
           "keep": "不改"
         }
       },
       "en-US": {
         "name": "Active squad",
-        "help": "Lagging first makes the planned squad with the lowest average level the active one, so growth follows it (run again to re-pick); Squad 1 keeps it fixed; Keep leaves the game as it is.",
+        "help": "The squad that fights after the setup, in the daily commissions and the open world alike. Squad 1: the strongest one now in Auto, the first lineup in Custom. Lagging first: the planned squad with the lowest average level fights, so that growth raises it; it is the weaker squad that does the fighting (run again to re-pick). Keep: the active squad of the game stays",
         "option_i18n": {
-          "lagging": "Lagging first",
           "squad1": "Squad 1",
+          "lagging": "Lagging first",
           "keep": "Keep"
         }
       }
