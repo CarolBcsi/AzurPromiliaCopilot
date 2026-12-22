@@ -110,8 +110,8 @@ class TestWanted:
     @image('map/bigmap/elites.webp')
     def test_notice_card(self, main: BigMap, wanted):
         """
-        The card 珍迹奇波 在新芽山谷周边出没 left of the buttons has the icon of the marker. While it fades in, an overlay
-        that reaches round it took the icon for a marker (live 12-22), at (1008, 498)
+        The card 珍迹奇波 在新芽山谷周边出没 left of the buttons has the icon of the marker. While it fades in, an
+        overlay that reaches round it took the icon for a marker (live 12-22), at (1008, 498)
         """
         shot = main.device.image.copy()
         rgb, mask = MarkerIcon.get(MapMarkerType.find(97).icon_files[0]).templates[0]
