@@ -250,3 +250,18 @@ def test_dialog_ends_the_round(monkeypatch):
     with pytest.raises(RoundOver):
         play.look()
     assert game.play() is False
+
+
+@pytest.mark.parametrize('brought', [True, False])
+def test_the_solver_plays_the_round_and_claims_what_it_won(monkeypatch, brought):
+    spec = minigame_spec(20113)
+    game = Game(spec, 0, monkeypatch, unseen=.06 if brought else 1.)
+    game.minimap.position = None
+    claimed = []
+    monkeypatch.setattr(escort, '_herd_rewards', lambda ui, s, tier, won: claimed.append((tier, won)) or 'done')
+    points = {o.tag: spec.object_world_pos(o) for o in spec.objects if o.tag}
+    result = escort._herd_round(game, spec, points, _parts(spec)[1], spec.parsed_params(), 3)
+    if brought:
+        assert result == 'done' and claimed[0][1] is True and game._mg_stars >= 1
+    else:
+        assert result == escort.FAILED and not claimed and game.left <= 0
