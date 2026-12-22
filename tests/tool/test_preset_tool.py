@@ -23,7 +23,7 @@ from module.config.presets import (
 )
 from module.config.tool import tool_model
 from module.main import Scheduler
-from tasks.tool.preset import PresetApply, _task_label
+from tasks.tool.preset import PresetApply, _task_label, apply_and_log_preset
 
 
 @pytest.fixture
@@ -195,6 +195,20 @@ class TestPresetApplyTool:
         for task in ('Stroll', 'WorldFight'):
             assert reloaded.cross_get(task, 'Scheduler', 'Enable') is False
 
+
+    @pytest.mark.parametrize('profile', ['casual', 'full_auto'])
+    @pytest.mark.parametrize('dry_run', [True, False])
+    def test_overwritten_farm_settings_are_named(self, profile, dry_run):
+        # A player's own farm goes back to the codex gaps: the summary says so, the preview before it happens
+        cfg = Config('template', task='PresetApply')
+        cfg.cross_set('KiboCatch', 'KiboCatch', 'Mode', 'farm')
+        cfg.cross_set('KiboCatch', 'KiboCatch', 'TimeLimit', 90)
+        with logger.mock_capture_writer() as capture:
+            apply_and_log_preset(cfg, profile, dry_run=dry_run)
+        output = capture.concat()
+        assert '星结奇波 · 运行模式：定点刷种（连续刷指定奇波 / 首领） -> 图鉴补漏' in output
+        assert '星结奇波 · 每次运行时长（分钟）：90 -> 20' in output
+        assert cfg.cross_get('KiboCatch', 'KiboCatch', 'Mode') == ('farm' if dry_run else 'codex')
 
     def test_every_preset_task_has_a_chinese_name(self):
         for task in SHINY_HUNTER_TASKS:
