@@ -51,7 +51,10 @@ class TestProof:
     def test_bosses_and_camps(self):
         safe = {b.enemy_group for b in WorldBoss.all() if enemy_proof(groups=(b.enemy_group,)) == PROOF_ORDINARY}
         assert safe == {105, 113, 114}
-        assert all(enemy_proof(groups=(c.id,)) == PROOF_UNPROVEN for c in ParticleCamp.instances.values())
+        # The list of 锄大地 holds the groups of bosses and elites as well: no other one than those three is proven
+        proven = {c.id for c in ParticleCamp.instances.values() if enemy_proof(groups=(c.id,)) != PROOF_UNPROVEN}
+        assert proven == safe
+        assert not proven & {e.enemy_group for e in elite_options()}
 
 
 class TestExtract:
@@ -176,15 +179,22 @@ class TestTasks:
         main.run()
         assert delays == [{'server_update': True}]
 
-    def test_particle_farm_ends(self, clock, monkeypatch):
+    @pytest.mark.parametrize('clear', [True, False])
+    def test_particle_camp_needs_a_scan(self, clock, monkeypatch, clear):
         config = Config('template', task='ParticleFarm')
         config.SpecialKibo.Unproven = 'strict'
-        main = ParticleFarm(config, device=SimDevice(clock))
-        monkeypatch.setattr(main, 'particle_update', lambda: pytest.fail('went on'))
-        delays = []
-        monkeypatch.setattr(config, 'task_delay', lambda **kwargs: delays.append(kwargs))
-        main.run()
-        assert delays == [{'server_update': True}]
+        main = ParticleFarm(config, device=FieldDevice(clock))
+        monkeypatch.setattr(main, 'special_clear_scan', lambda: clear)
+        monkeypatch.setattr(main, 'field_leave_combat', lambda: True)
+
+        def started():
+            raise RuntimeError('fight started')
+        monkeypatch.setattr(main, 'field_timers_reset', started)
+        if clear:
+            with pytest.raises(RuntimeError):
+                main.particle_camp_fight(None, provoke=True)
+        else:
+            assert main.particle_camp_fight(None, provoke=True) == 'unproven'
 
     @pytest.mark.parametrize('unproven, fight, result, casts', [
         # The fight around the puzzle is refused: no kibo skill, it hits what stands there as well

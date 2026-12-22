@@ -1,11 +1,13 @@
 """
 家园循环模式 (tasks/home/loop): the record, the plan rules and the stoppage hours, and that the mode changes nothing.
 """
+import time
 from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
 
+from module.base.server_day import SERVER_TZ, server_day
 from tasks.home.loop.daily import HomeDaily, game_days
 from tasks.home.loop.plan import (
     HomeParams, Ledger, LoopPlan, Outlook, farm_until, food_need, horizon_hours, loop_plan, next_visit, station_cause,
@@ -13,7 +15,7 @@ from tasks.home.loop.plan import (
 from tasks.home.loop.state import Count, HomeState, fits
 
 HOUR = 3600
-T = int(datetime(2026, 12, 22, 12).timestamp())
+T = int(datetime(2026, 12, 22, 12, tzinfo=SERVER_TZ).timestamp())
 IRON_ORE, IRON = 'common_item:303007', 'common_item:353005'
 SMELTER = 2020
 
@@ -196,9 +198,28 @@ class TestRules:
 
 class TestDaily:
     def test_game_day(self):
-        start = datetime(2026, 12, 22, 2).timestamp()
+        start = datetime(2026, 12, 22, 2, tzinfo=SERVER_TZ).timestamp()
         assert game_days(start, start + 5 * HOUR) == [('2026-12-21', 2.0), ('2026-12-22', 3.0)]
         assert game_days(start, start) == []
+
+    @pytest.mark.skipif(not hasattr(time, 'tzset'), reason='the clock of the process can not be set')
+    @pytest.mark.parametrize('zone', ['UTC', 'Asia/Shanghai', 'Asia/Tokyo', 'America/Los_Angeles'])
+    def test_clock_of_the_server(self, zone, monkeypatch):
+        # 04:00 of the server is 05:00 in Tokyo and the day before in Los Angeles: every PC counts the same day
+        from tasks.home.loop.day import week_start
+        from tasks.home.loop.notes import next_reset
+        reset = int(datetime(2026, 12, 21, 4, tzinfo=SERVER_TZ).timestamp())
+        monkeypatch.setenv('TZ', zone)
+        time.tzset()
+        try:
+            assert game_days(reset - HOUR, reset + 2 * HOUR) == [('2026-12-20', 1.0), ('2026-12-21', 2.0)]
+            for at in (reset - 1, reset, reset + 5 * HOUR):
+                assert game_days(at, at + 1)[0][0] == server_day(at)
+            assert week_start(reset - 1) == reset - 7 * 24 * HOUR and week_start(reset) == reset
+            assert next_reset(reset - 1) == reset and next_reset(reset) == reset + 24 * HOUR
+        finally:
+            monkeypatch.undo()
+            time.tzset()
 
     def test_hours(self, tmp_path):
         daily = HomeDaily('test', folder=str(tmp_path))

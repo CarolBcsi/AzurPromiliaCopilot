@@ -1210,6 +1210,7 @@ class KiboCatchUI(UI):
         card_min_index=0,
         step_up=True,
         goal=None,
+        min_rate=0.,
     ):
         """
         Catch the kibo in front of the player.
@@ -1221,6 +1222,7 @@ class KiboCatchUI(UI):
             boss (bool): True for plate-less open-world boss/elite catching (`boss_aim_sweep`, `use_plates=False`)
             step_up (bool): False to keep the card that `card` selects even when its rate is low. With
                 'cheapest' a rate under WILD_MIN_RATE otherwise moves up to a stronger white / green / blue card
+            min_rate (float): >0 to throw only at this rate or more, percent, else end with 'low_rate'
             stop_on_escape (bool): True to exit star-link back to `page_main` with `'escaped'` immediately when a
                 card hits and breaks free (`hit_failed`), so the caller can re-check boss HP and shiny guard
             goal (int): Star-link catches of the species wanted: no card goes on a kibo whose lock panel shows that
@@ -1230,6 +1232,7 @@ class KiboCatchUI(UI):
             str: 'caught';
                 'escaped' if `stop_on_escape=True` and a hit card broke free;
                 'none' if no kibo came under the crosshair;
+                'low_rate' if the rate is below `min_rate`, nothing was thrown;
                 'missed' if every throw missed;
                 'full' if the species already has `goal` catches, no card thrown at it;
                 'no_card' if no card is left above the reserve;
@@ -1485,6 +1488,8 @@ class KiboCatchUI(UI):
                 aim_kwargs['move_wait'] = 40
             if card_can_upgrade and card_upgrades < MAX_WILD_CARD_UPGRADES:
                 aim_kwargs['min_rate'] = WILD_MIN_RATE
+            if min_rate > 0:
+                aim_kwargs['min_rate'] = min_rate
             aimed = self.starlink_aim(**aim_kwargs)
             # Of this throw only: the next lock may be another species
             progress = self.aim_progress
@@ -1497,6 +1502,9 @@ class KiboCatchUI(UI):
                     card_upgrades += 1
                     card_min_index = card_slot_index + 1
                     card_checked = False
+                    continue
+                if min_rate > 0 and self.aim_low_rate:
+                    result = 'low_rate'
                     continue
                 result = 'missed' if thrown else 'none'
                 continue

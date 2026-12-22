@@ -136,6 +136,25 @@
         "dt": "input-int",
         "value": 1
       }
+    },
+    "ErrorHandling": {
+      "OtherDevice": {
+        "task": "Alas",
+        "group": "ErrorHandling",
+        "arg": "OtherDevice",
+        "dt": "select",
+        "value": "wait",
+        "option": ["wait", "stop"]
+      },
+      "OtherDeviceMinutes": {
+        "task": "Alas",
+        "group": "ErrorHandling",
+        "arg": "OtherDeviceMinutes",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 5,
+        "le": 720
+      }
     }
   },
   "card-Alas-Optimization": {

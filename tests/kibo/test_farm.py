@@ -19,13 +19,12 @@ from tasks.kibo.farm import (
     resolve_farm_spots,
     resolve_species,
     select_next_farm_spot,
-    server_date_key,
     species_family,
 )
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.stock import CardStockRecord
-from tasks.map.route.record import SERVER_TZ
+from module.base.server_day import SERVER_TZ, server_day
 from tasks.world.keywords import WorldBoss
 
 pytestmark = pytest.mark.usefixtures('activity_unread')
@@ -186,6 +185,9 @@ class _FakeDev:
 
 
 class StubFarmKibo(KiboCatch):
+    # No screen to look at, the tests of the marker give what is seen
+    SPECIAL_WATCH = False
+
     def __init__(self, tmp_path, clock_now=None, outcomes=(), wild_results=()):
         super().__init__(
             config=Config('template', task='KiboCatch'),
@@ -281,6 +283,21 @@ class TestKiboFarmLoop:
         assert main.stock.count(1000004) == 17
         assert not main.kibo_no_card
 
+    @pytest.mark.parametrize('reaction, fights', [(True, 2), (False, 1)])
+    def test_special_kibo_after_a_boss(self, tmp_path, monkeypatch, reaction, fights):
+        # Seen after the first kill: caught or gone, the farm goes on; left, no second fight next to it
+        main = StubFarmKibo(tmp_path, outcomes=[BossCatchOutcome(status='died')] * fights
+                            + [BossCatchOutcome(status='caught', throws=1, cards_spent=1)])
+        sights = ['sight', None, None]
+        reacted = []
+        monkeypatch.setattr(main, 'special_after_fight', lambda: sights.pop(0))
+        monkeypatch.setattr(main, 'control_release', lambda: None)
+        monkeypatch.setattr(main, 'handle_special_marker', lambda: reacted.append(1) or reaction)
+        main.kibo_farm('森彩灵蝶', count=1, method='boss_only', boss_reserve=5, max_wait=600,
+                       now_fn=lambda: main.now[0], sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s))
+        assert reacted == [1]
+        assert len(main.boss_calls) == (3 if reaction else 1)
+
     def test_boss_card_reserve_stops_farm_and_triggers_no_card(self, tmp_path):
         main = StubFarmKibo(
             tmp_path,
@@ -321,8 +338,8 @@ class TestKiboFarmLoop:
     def test_boss_daily_record_0400_reset_and_persistence(self, tmp_path):
         before_reset = datetime(2026, 12, 5, 3, 59, 59, tzinfo=SERVER_TZ).timestamp()
         at_reset = datetime(2026, 12, 5, 4, 0, 0, tzinfo=SERVER_TZ).timestamp()
-        assert server_date_key(before_reset) == '2026-12-04'
-        assert server_date_key(at_reset) == '2026-12-05'
+        assert server_day(before_reset) == '2026-12-04'
+        assert server_day(at_reset) == '2026-12-05'
 
         rec = BossDailyRecord.for_config('daily_test', folder=str(tmp_path), now=before_reset)
         for _ in range(BOSS_DAILY_LIMIT):
