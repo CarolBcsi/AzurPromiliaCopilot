@@ -34,7 +34,6 @@ class Run:
         self.unlocked = set()
         self.done = set()
         self.late = []
-        self.score_extra = 0
         # Articles of the shops of the run: which vouchers are on sale, trainings put up for good
         self.vouchers = {i for i, g in sim.goods.items() if self.sold(i) and g['kind'] == 2 and g['order'] <= 2}
         self.hunted = set()
@@ -317,17 +316,18 @@ class Run:
             if event['days'] < 999:
                 self.done.add(ident)
             self.log['outing'] += 1
-            step = event['start']
+            step, marks = event['start'], ()
             while step:
-                picks = event['choices'].get(str(step))
+                picks = [i for i in event['choices'].get(str(step)) or () if self.sim.is_open(i, marks)]
                 if not picks:
                     break
                 picks = self.rng.sample(picks, min(3, len(picks)))
                 best = self.rng.choice(picks) if self.greedy else \
-                    max(picks, key=lambda i: self.policy.option_worth(s, i))
+                    max(picks, key=lambda i: self.policy.option_worth(s, i, marks=marks))
                 option = self.sim.options[best]
                 won = self.rng.random() < self.policy.check_odds(s, option['check'])
                 self.apply(option['effects' if won else 'fail'], outing=True)
+                marks = self.sim.marks(marks, option['effects'] if won else ())
                 step = option['next' if won else 'fail_next']
         if self.sim.has_money and not self.greedy:
             self.shop()
@@ -343,7 +343,6 @@ class Run:
                 ratio = self.status_ratio(d.TRIAL_GAIN)
                 for a in s.attrs:
                     s.attrs[a] += int((s.attrs[a] - before[a]) * ratio)
-                self.score_extra += trial['score'][-1]
                 s.money -= self.debts.pop(phase + 1, 0)
                 s.debt = self.debts.get(phase + 2, 0)
                 return
@@ -375,10 +374,9 @@ class Run:
         return s
 
     def score(self):
-        attrs = self.state.attrs
-        total = sum(v * self.sim.rates[self.sim.rate(v) - 1][2] for v in attrs.values())
-        total += sum(self.level(a)['score'] for a in self.bonds)
-        return (total + self.score_extra) * self.sim.ranks[self.sim.rank(attrs) - 1][1]
+        """The final score: 894, 572, 521, 721 made 9,818 (JP 2026-12-22). The 境界 only multiplies points of a fight"""
+        total = sum(v * self.sim.rates[self.sim.rate(v) - 1][2] for v in self.state.attrs.values())
+        return total + sum(self.level(a)['score'] for a in self.bonds)
 
 
 def bench(sim, start, end, runs, weights=None, greedy=False, seed=1, extra=None):

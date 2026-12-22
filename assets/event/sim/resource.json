@@ -5,6 +5,8 @@
 {"n":"~jp_sim_d2pin0.webp","h":"5c76d755500690c18a1f88e0d676404d25a07695","s":816694,"p":[1280,720,3]}
 {"n":"~jp_sim_d3_3.webp","h":"a1b97d3d09bb7f3b768a6b22d325bdffaa0b1b66","s":945666,"p":[1280,720,3]}
 {"n":"~jp_sim_d3bn_3.webp","h":"97821a14db7d80f54eaa473f878611e71dff79a9","s":765572,"p":[1280,720,3]}
+{"n":"~jp_sim_end.webp","h":"2d6b8206d4be1e930519549fb6486d76c688dd80","s":718614,"p":[1280,720,3]}
+{"n":"~jp_sim_endless.webp","h":"6f76f215587a4d439161bbec4c39bb448ce26312","s":524272,"p":[1280,720,3]}
 {"n":"~jp_sim_ev.webp","h":"75c4e2be592915a3a3526a90aad0fc154a596eab","s":626402,"p":[1280,720,3]}
 {"n":"~jp_sim_ex3.webp","h":"86ff8266c249c4b43ed19735df36c4744a9b9cb4","s":753910,"p":[1280,720,3]}
 {"n":"~jp_sim_fan_c.webp","h":"184b363c4e865ddac5e4905648bd126c0a225e2a","s":621070,"p":[1280,720,3]}
@@ -12,9 +14,11 @@
 {"n":"~jp_sim_gi_end.webp","h":"33d19a8e70fa7a4bd7aa4c6483fd513646889616","s":828398,"p":[1280,720,3]}
 {"n":"~jp_sim_gl_end.webp","h":"59164a4cde42c082efba0637d95dde64dd51dc10","s":605938,"p":[1280,720,3]}
 {"n":"~jp_sim_gn_end.webp","h":"88c6f7300a11112daea7714cbc9e38df2c26eea0","s":442374,"p":[1280,720,3]}
+{"n":"~jp_sim_guild.webp","h":"23db4a33c36379decfacfc82a86bdfe0da6eb496","s":533076,"p":[1280,720,3]}
 {"n":"~jp_sim_ha0.webp","h":"02ae014dd214fb4914ee269c997f6d51454be48e","s":767386,"p":[1280,720,3]}
 {"n":"~jp_sim_hc0.webp","h":"bf13376c502a4f0bcdef1a759b8642f9be0dfd63","s":495808,"p":[1280,720,3]}
 {"n":"~jp_sim_hub.webp","h":"a6e6003608822d7a999adecfdb432b41505f4172","s":767874,"p":[1280,720,3]}
+{"n":"~jp_sim_hunt.webp","h":"23280a675fa08d9e1b47bc9e95f043d92d5c612a","s":544660,"p":[1280,720,3]}
 {"n":"~jp_sim_j0.webp","h":"562de8cfd25208694de378c4eb93ac2a7185e1b0","s":610700,"p":[1280,720,3]}
 {"n":"~jp_sim_k1.webp","h":"0a4b44edd695bb0bb5bd19daad12e8a167b63c9c","s":468732,"p":[1280,720,3]}
 {"n":"~jp_sim_k2.webp","h":"2d95b129c1d86a3bde466a96450d1356990cbb64","s":704322,"p":[1280,720,3]}
@@ -25,6 +29,7 @@
 {"n":"~jp_sim_result2.webp","h":"b2081c854a25f973595394d4afc61bc8c7ec5710","s":531860,"p":[1280,720,3]}
 {"n":"~jp_sim_shop3.webp","h":"835d7035e519f047e1118722c12cf064976fe4d5","s":662486,"p":[1280,720,3]}
 {"n":"~jp_sim_skip7.webp","h":"d90bfa1073286f3bd384888ea81191705e2a35cb","s":820512,"p":[1280,720,3]}
+{"n":"~jp_sim_soul.webp","h":"18708c64c38e10cae88f220125f4be7a51bbeb8d","s":597088,"p":[1280,720,3]}
 {"n":"~jp_sim_team.webp","h":"e2be9b59f61790c3b5cbbdc97d0c506330dd59a2","s":347492,"p":[1280,720,3]}
 {"n":"~jp_sim_w1c.webp","h":"191007764bfb42624d320e95687fd9070c79ed6c","s":439098,"p":[1280,720,3]}
 {"n":"~jp_sim_w1exam.webp","h":"01569db7ab085dd3b0ef700cc3b7dba947d11e1a","s":836010,"p":[1280,720,3]}

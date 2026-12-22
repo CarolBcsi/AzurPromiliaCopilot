@@ -35,6 +35,8 @@ SHOP_PRICE, TRAIN_PRICE = 36, 37
 MONEY_GAIN = 38
 GOODS = 39
 WANTED = 41
+# A mark for a check passed in a hunt: counter, 1, how many
+MARK = 43
 TRAIN_EXP = 49
 ONE_OF = 50
 
@@ -128,6 +130,45 @@ class SimData:
         if 'attr' not in needs:
             return None
         return needs['attr'], self.rates[needs['grade'] - 1][0]
+
+    def marks(self, marks, effects):
+        """
+        A check passed in a hunt leaves a mark, and its last options ask for a number of them.
+
+        Args:
+            marks (tuple[tuple[int, int], ...]): Counter -> how many so far in the event
+            effects (list[int]):
+
+        Returns:
+            tuple[tuple[int, int], ...]:
+        """
+        found = dict(marks)
+        for kind, parts in (self.effects[i] for i in effects if i in self.effects):
+            if kind == MARK:
+                found[parts[0][0]] = found.get(parts[0][0], 0) + parts[0][-1]
+        return tuple(sorted(found.items()))
+
+    def condition(self, option):
+        return [int(v) for v in self.options[option]['cond'].split('#') if v]
+
+    def conditions(self, event):
+        """
+        Returns:
+            list[list[int]]: Conditions of the options of an event
+        """
+        return [cond for i in self.event_options(event) if (cond := self.condition(i))] if event in self.events else []
+
+    def is_open(self, option, marks):
+        """
+        Args:
+            option (int):
+            marks (tuple): From marks()
+
+        Returns:
+            bool: If an option can be chosen, 80027#60002#20#2#3 for two to three marks of counter 20
+        """
+        cond = self.condition(option)
+        return not cond or cond[3] <= dict(marks).get(cond[2], 0) <= cond[4]
 
     def price(self, ident):
         """

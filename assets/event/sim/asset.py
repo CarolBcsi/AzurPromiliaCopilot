@@ -51,6 +51,26 @@ SIM_DAY_CHECK = Asset(
         ),
     )
 )
+SIM_ENDLESS_RESULT = Asset(
+    path=_path_, name='SIM_ENDLESS_RESULT',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(604, 104, 944, 154), color=(151, 121, 84)
+            # source='~jp_sim_endless.webp'
+        ),
+    )
+)
+SIM_END_CHECK = Asset(
+    path=_path_, name='SIM_END_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(600, 82, 627, 106), color=(187, 122, 130)
+            # source='~jp_sim_end.webp'
+        ),
+    )
+)
 # Left end of the red button of an article in the shops of 刃鸣, the same in every language
 SIM_GOODS_BUY = Asset(
     path=_path_, name='SIM_GOODS_BUY',
@@ -59,6 +79,17 @@ SIM_GOODS_BUY = Asset(
         Template(
             area=(682, 241, 732, 270), color=(180, 116, 124)
             # source='~jp_sim_shop3.webp'
+        ),
+    )
+)
+# List icon in the title of 冒险者工会, the vouchers for hunts of 刃鸣
+SIM_GUILD_CHECK = Asset(
+    path=_path_, name='SIM_GUILD_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(42, 26, 70, 52), color=(154, 157, 158)
+            # source='~jp_sim_guild.webp'
         ),
     )
 )
@@ -120,6 +151,10 @@ SIM_PANEL_CHECK = Asset(
             frame=2, area=(978, 124, 992, 143), color=(212, 183, 182)
             # source='~jp_sim_m2.webp'
         ),
+        Template(
+            frame=3, area=(975, 40, 1045, 115), color=(145, 124, 134)
+            # source='~jp_sim_hunt.webp'
+        ),
     )
 )
 # BATTLE RESULTS of a trial of the run
@@ -160,6 +195,16 @@ SIM_SHOP_LEAVE = Asset(
         Template(
             area=(1156, 647, 1180, 672), color=(146, 149, 179)
             # source='~jp_sim_gn_end.webp'
+        ),
+    )
+)
+SIM_SOUL_SKIP = Asset(
+    path=_path_, name='SIM_SOUL_SKIP',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1222, 22, 1258, 58), color=(140, 141, 138)
+            # source='~jp_sim_soul.webp'
         ),
     )
 )

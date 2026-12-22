@@ -4,12 +4,13 @@ money of the run and nothing else, both are open from the outing map and cost no
 
 What is on sale is read once, SimPolicy.goods_list() decides, then the list is bought.
 """
-from collections import Counter
+import re
 from dataclasses import dataclass
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.page.asset import MENU_CLOSE
 from assets.event.sim.asset import SIM_GOODS_BUY, SIM_SHOP_LEAVE
 from module.base.button import ClickButton, get_button
 from module.ocr.ocr import Ocr
@@ -24,6 +25,15 @@ OCR_SIM_SHOP_TABS = Ocr((472, 90, 1228, 116), name='OCR_SIM_SHOP_TABS')
 SIM_GOODS_AREA = (470, 130, 1232, 606)
 SIM_GOODS_LIST = DragList('SIM_GOODS_LIST', area=SIM_GOODS_AREA, drag_vector=(0.55, 0.65),
                           drag_area=(843, 180, 853, 580))
+# 冒险者工会: the seven hunts by their number, the voucher of the one that was tapped with its price button
+SIM_HUNT_XY = {1: (292, 165), 2: (602, 165), 3: (150, 372), 4: (445, 372), 5: (738, 372), 6: (292, 580), 7: (602, 580)}
+OCR_SIM_HUNT = Ocr((916, 58, 1090, 88), name='OCR_SIM_HUNT')
+SIM_HUNT_BUY = ClickButton((960, 642, 1080, 662), name='SIM_HUNT_BUY')
+SIM_GUILD_BLANK = ClickButton((750, 170, 770, 190), name='SIM_GUILD_BLANK')
+# Label of the hunts on the outing map
+HUNT_LABELS = ('悬赏令', '懸賞令')
+# Its kind of goods
+KIND_VOUCHER = 2
 # From the upper left corner of the button of an article to its name, one line or two
 SIM_GOODS_NAME = (-38, -104, 150, -62)
 
@@ -36,6 +46,56 @@ class SimGoods:
 
 
 class SimShop(SimPage):
+    """
+    Pages:
+        guild: 狩猎凭证, a hunt for a deposit. It stands on the map at once and pays by the checks that were passed
+        shop: 购物之道
+    """
+    # Hunts that were tapped in vain today, taps on the one wanted
+    sim_hunts_shut: set
+    sim_hunt_tries: int
+
+    def sim_hunt_choice(self):
+        """
+        Returns:
+            int | None: The voucher worth its deposit
+        """
+        goods = {i: g for i, g in self.sim.goods.items() if g['kind'] == KIND_VOUCHER and i not in self.sim_hunts_shut}
+        return self.policy.goods_choice(self.state, {i: g['cost'] for i, g in goods.items()})
+
+    def sim_hunt_wanted(self):
+        """
+        Returns:
+            bool: If a voucher is worth a visit. One hunt at a time: the last one is over before the next is sold
+        """
+        if not self.sim.has_money or self.sim_hunted or any(p.label in HUNT_LABELS for p in self.sim_pins):
+            return False
+        return self.sim_hunt_choice() is not None
+
+    def sim_on_guild(self):
+        self.sim_guild_seen = True
+        pick = None if self.sim_hunted else self.sim_hunt_choice()
+        if pick is None:
+            self.sim_hunted = True
+            if not self.appear_then_click(MENU_CLOSE, interval=2):
+                # The voucher that is open covers the close button
+                self.click_interval(SIM_GUILD_BLANK, interval=2)
+            return
+        number = self.sim.goods[pick]['order']
+        shown = re.search(r'(\d)\D*$', OCR_SIM_HUNT.ocr_single_line(self.device.image))
+        if shown and int(shown[1]) == number:
+            clicked = self.click_interval(SIM_HUNT_BUY, interval=3)
+        else:
+            x, y = SIM_HUNT_XY[number]
+            clicked = self.click_interval(ClickButton((x - 20, y - 20, x + 20, y + 20), name='SIM_HUNT'), interval=2)
+        if clicked:
+            logger.attr('SimHunt', number)
+            self.sim_hunt_tries += 1
+            if self.sim_hunt_tries > 5:
+                logger.info(f'Hunt {number} is not open')
+                self.sim_hunts_shut.add(pick)
+                self.sim_hunt_tries = 0
+
     def sim_read_goods(self):
         """
         Returns:
@@ -45,6 +105,9 @@ class SimShop(SimPage):
         out = []
         for button in get_button(SIM_GOODS_BUY).match_multi(self.device.image, search=SIM_GOODS_AREA):
             left, up, right, low = button.area
+            if up + SIM_GOODS_NAME[1] < SIM_GOODS_AREA[1]:
+                # Cut at the top
+                continue
             # A sold one has a grey button
             if not self.image_color_count((left + 20, up + 6, right, low - 6), color=(196, 90, 92), threshold=200,
                                           count=100):
@@ -94,11 +157,10 @@ class SimShop(SimPage):
         for index, tab in enumerate(tabs):
             for ident in self.sim_shop_scan(tab):
                 offers.setdefault(ident, index)
-        wanted = Counter(self.policy.goods_list(self.state, {i: self.sim.price(i) for i in offers}))
-        logger.attr('SimShopping', {self.sim.goods[i]['name']['cn']: n for i, n in wanted.items()})
+        wanted = self.policy.goods_list(self.state, {i: self.sim.price(i) for i in offers})
+        logger.attr('SimShopping', [self.sim.goods[i]['name']['cn'] for i in wanted])
         for index, tab in enumerate(tabs):
-            todo = Counter({i: n for i, n in wanted.items() if offers[i] == index})
-            if todo:
+            if todo := {i for i in wanted if offers[i] == index}:
                 self.sim_shop_buy(tab, todo)
 
     def sim_shop_open(self, tab):
@@ -126,17 +188,17 @@ class SimShop(SimPage):
         """
         Args:
             tab (ClickButton):
-            todo (Counter): Article -> how many, all of this tab
+            todo (set[int]): Articles, all of this tab
         """
         self.sim_shop_open(tab)
-        SIM_GOODS_LIST.drag_to_start(self)
 
         def buy():
-            while rows := [g for g in self.sim_read_goods() if todo[g.ident] > 0]:
-                todo[rows[0].ident] -= 1
-                if not self.sim_goods_buy(rows[0]):
-                    return True
-            return None if +todo else True
+            # The list stays as it is, a sold article stays in its place
+            for goods in self.sim_read_goods():
+                if goods.ident in todo:
+                    todo.discard(goods.ident)
+                    self.sim_goods_buy(goods)
+            return None if todo else True
 
         SIM_GOODS_LIST.insight(self, find=buy)
 

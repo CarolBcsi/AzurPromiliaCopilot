@@ -5,6 +5,7 @@ Seen on JP 2026-12-22 (刃鸣！狩猎盛典！, trial 1): the story of the tria
 two minutes for as much score as can be had, a wave after the other. CHALLENGE FAILED below 3,000 points with 再挑战
 for free, BATTLE RESULTS above.
 """
+import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -17,6 +18,27 @@ from tasks.combat.enemy import enemy_bars
 # The only question of a trial: 该剧情已经看过, 是否跳过
 OCR_SIM_FIGHT_QUESTION = Ocr((250, 328, 1030, 358), name='OCR_SIM_FIGHT_QUESTION')
 SKIP_WORDS = ('跳过', 'スキップ')
+# The yellow pillar of light where the fight begins, thin and upright above the grass
+SIM_PILLAR_AREA = (300, 180, 1000, 340)
+# Pixels of the pillar in one column of it
+SIM_PILLAR_HEIGHT = 25
+# Steps without a pillar in sight, 1 ahead, -1 back: it was passed, or it is hidden by the character
+SIM_PILLAR_STEPS = (1, 1, 1, -1, -1, -1, -1, 1, 1)
+
+
+def find_pillar(image):
+    """
+    Args:
+        image (np.ndarray): Screenshot
+
+    Returns:
+        int | None: x of the pillar of light
+    """
+    left, up, right, low = SIM_PILLAR_AREA
+    crop = image[up:low, left:right].astype(np.int16)
+    red, green, blue = crop[..., 0], crop[..., 1], crop[..., 2]
+    count = ((red > 190) & (green > 130) & (green < 225) & (red - blue > 90) & (red - green > 15)).sum(axis=0)
+    return left + int(count.argmax()) if count.max() >= SIM_PILLAR_HEIGHT else None
 
 
 class SimFight(Combat):
@@ -24,22 +46,38 @@ class SimFight(Combat):
     combat_manual_reason = 'A trial of a training sim has no auto battle, fight by hand'
     # The first enemies were met, the walk ahead is over
     sim_fight_met = False
+    sim_fight_steps = 0
 
     def is_combat_executing(self):
         # The goals stand lower than in a dungeon, over whatever is behind them
         return self.appear(COMBAT_EXIT)
 
-    def is_combat_approach(self):
-        return not self.sim_fight_met
-
     def combat_manual_reset(self):
         super().combat_manual_reset()
         self.sim_fight_met = False
+        self.sim_fight_steps = 0
 
     def combat_manual_step(self):
         if not self.sim_fight_met and (enemy_bars(self.device.image) or self.is_combo()):
             self.sim_fight_met = True
+        if not self.sim_fight_met:
+            self.sim_walk_pillar()
+            return
         super().combat_manual_step()
+
+    def sim_walk_pillar(self):
+        """
+        One step to the pillar of light
+        """
+        self.control_release()
+        x = find_pillar(self.device.image)
+        if x is not None:
+            self.joystick_hold(dx=x - 640, dy=-400, duration=0.8)
+            self.sim_fight_steps = 0
+            return
+        way = SIM_PILLAR_STEPS[self.sim_fight_steps % len(SIM_PILLAR_STEPS)]
+        self.sim_fight_steps += 1
+        self.joystick_hold(dx=0, dy=-100 * way, duration=1.0)
 
     def combat_progress_update(self, hud=True):
         # The clock of the trial ends it

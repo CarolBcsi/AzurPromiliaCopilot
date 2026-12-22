@@ -23,7 +23,7 @@ from tasks.event.sim.page import (
     OCR_SIM_TRAIN_STAMINA, SIM_FAILED_AGAIN, SIM_REST, SIM_RESULT_AGAIN, SIM_RESULT_BACK, SIM_TAP, SIM_TRAIN,
     SIM_TRIAL_GO)
 from tasks.event.sim.policy import RunState, SimPolicy
-from tasks.event.sim.shop import SIM_SHOP, SimShop
+from tasks.event.sim.shop import SIM_SHOP, SIM_VOUCHER, SimShop
 
 # Seconds on a page nobody knows before the task gives up, the loading into a trial is the longest
 SIM_UNKNOWN = 50
@@ -50,6 +50,8 @@ class SimRun(SimShop, EventPage):
         self.sim_reset_day()
         self.sim_pins = []
         self.sim_text_timer = Timer(1.5, count=3)
+        # A card that closes looks like a text without its button for a moment, and a tap there hits 游历结束
+        self.sim_card_closing = Timer(2, count=2)
         # The score counts up, then the stars of its goals come in
         self.sim_result_timer = Timer(4, count=6)
         # Fights of the trial on hand, and if the way into one is on screen
@@ -68,6 +70,10 @@ class SimRun(SimShop, EventPage):
         self.sim_goal_pin = None
         self.sim_event = None
         self.sim_shopped = False
+        self.sim_hunted = False
+        self.sim_guild_seen = False
+        self.sim_hunts_shut = set()
+        self.sim_hunt_tries = 0
         self.sim_leaving = False
 
     """
@@ -184,12 +190,18 @@ class SimRun(SimShop, EventPage):
             return
         self.sim_plan, self.sim_read, self.sim_views = None, False, {}
         self.state.outing = bool(points)
+        if self.sim_guild_seen:
+            # The voucher bought is on the map now
+            self.sim_guild_seen, self.sim_hunted, self.sim_pins_read, self.sim_hunt_tries = False, True, False, 0
         if not self.sim_pins_read:
             pins = self.sim_read_pins()
             for pin in pins:
                 old = [p for p in self.sim_pins if p.same(pin) and p.label == pin.label]
                 pin.event = old[0].event if old else None
             self.sim_pins, self.sim_pins_read = pins, True
+            return
+        if points and self.sim_hunt_wanted():
+            self.click_interval(SIM_VOUCHER, interval=3)
             return
         unknown = [p for p in self.sim_pins if p.event is None]
         if points and unknown:
@@ -227,10 +239,13 @@ class SimRun(SimShop, EventPage):
             if self.policy.event_worth(self.state, event) >= best:
                 if self.click_interval(SIM_CARD_START, interval=3):
                     self.sim_event = event
+                    # With a hunt over the next one can be had
+                    self.sim_hunted = False
                     if pin in self.sim_pins:
                         self.sim_pins.remove(pin)
                 return
-        self.appear_then_click(SIM_CARD_LEAVE, interval=2)
+        if self.appear_then_click(SIM_CARD_LEAVE, interval=2):
+            self.sim_card_closing.reset()
 
     def sim_on_text(self):
         """
@@ -262,7 +277,7 @@ class SimRun(SimShop, EventPage):
         for option in options:
             ident = self.sim.match_option(option.text, rows)
             if ident is not None:
-                worth.append((self.policy.option_worth(self.state, ident), option, ident))
+                worth.append((self.policy.pick_worth(self.state, event, ident), option, ident))
         logger.attr('SimOptions', {o.number: (i, round(w, 1)) for w, o, i in worth})
         if not worth:
             logger.warning(f'No option of event {event} is known: {[o.text for o in options]}')
@@ -370,6 +385,7 @@ class SimRun(SimShop, EventPage):
         handlers = {
             'run': self.sim_on_run, 'train': self.sim_on_train, 'outing': self.sim_on_outing,
             'card': self.sim_on_card, 'text': self.sim_on_text, 'shop': self.sim_on_shop,
+            'guild': self.sim_on_guild,
             'trial': self.sim_on_trial, 'trial_team': self.sim_on_trial_team, 'result': self.sim_on_result,
             'defeat': self.sim_on_defeat,
         }
@@ -400,6 +416,8 @@ class SimRun(SimShop, EventPage):
                 return 'hub'
             if self.handle_sim_guide():
                 unknown.reset()
+                continue
+            if page.startswith('text') and not self.sim_card_closing.reached():
                 continue
             if page in handlers:
                 unknown.reset()

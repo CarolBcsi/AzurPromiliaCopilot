@@ -8,10 +8,7 @@ event option. No list of good events or options is written down here.
 The prices (Weights) were found with dev_tools/event_sim_bench.py, which plays whole runs from the same tables; what
 the tables do not say was read off runs of 2026-12-22 (JP), with the numbers at the place they are used.
 """
-from collections import Counter
 from dataclasses import dataclass, field, replace
-
-from alasio.logger import logger
 
 from tasks.event.sim import data as d
 
@@ -21,6 +18,8 @@ TRAIN_SHARE = 0.72
 TRAIN_STAMINA = 22
 # What an outing point brings on an ordinary event
 OUTING_WORTH = 30
+# Part of the price of stamina and money in a run for the first ending, which asks for no attribute
+NO_GOAL = 0.7
 # Failing starts below this stamina after the training and grows with every point below it, faster near 0.
 # Read: 100 -> 82 none, 63 -> 43 1 %, 60 -> 40 6 %, 45 -> 27 22 %, 45 -> 25 24 %, 40 -> 20 33 %, 20 -> 0 100 %
 FAIL_FROM = 45
@@ -49,7 +48,7 @@ class Weights:
 
 # Found for each sim on its own, a new one starts from the defaults
 WEIGHTS = {
-    60002: Weights(stamina=0.64),
+    60002: Weights(stamina=0.64, later=0.18, money=0.45),
 }
 
 
@@ -158,23 +157,31 @@ class SimPolicy:
             return 1.1
         return self.w.goal
 
+    def price_level(self, state):
+        """
+        Stamina and money buy less in a run without an attribute to aim at
+        """
+        return 1.0 if state.end and self.sim.goal(state.end) else NO_GOAL
+
     def stamina_price(self, state):
         # What is left after the last action is worth nothing
         need = state.trains_left * TRAIN_STAMINA
-        return self.w.stamina * min(1.0, need / 60)
+        return self.w.stamina * min(1.0, need / 60) * self.price_level(state)
 
     def money_price(self, state):
         """
-        The shops sell attributes at a fixed price (神秘绘彩, 25 for 1,600) as often as there is money, so that is what
-        money is worth, until the last outing is over.
+        The shops sell attributes at a fixed price (神秘绘彩, 25 for 1,600), one of each kind a day. So money is worth that
+        until there is enough of it for all outings left, and nothing when the last one is over.
 
         Returns:
             float: Of 1 尤尼
         """
         if not self.sim.has_money or not state.outings_left and not state.outing:
             return 0.0
-        return self.w.money * max((sum(p[1] * self.attr_price(state, p[0]) for p in parts) / cost
-                                   for cost, parts in self.attr_goods), default=0.0)
+        room = sum(cost for cost, _ in self.attr_goods) * (state.days_left + state.outing)
+        spare = min(max(room - state.money + state.debt * 0.3, 0) / room, 1.0) if room else 0.0
+        return self.w.money * spare * self.price_level(state) * max((sum(p[1] * self.attr_price(state, p[0]) for p in parts) / cost
+                                           for cost, parts in self.attr_goods), default=0.0)
 
     def bond_price(self, state):
         return self.w.bond * state.actions_left / (sum(self.sim.days) * self.sim.actions)
@@ -322,24 +329,37 @@ class SimPolicy:
     Events
     """
 
-    def option_worth(self, state, ident, depth=2, dice=0):
+    def option_worth(self, state, ident, depth=2, marks=()):
         """
         Args:
             ident (int): Option
-            dice (int): Bonus on the dice
+            marks (tuple): What the checks passed before it in the event left, see SimData.marks()
 
         Returns:
             float: What an option brings on average, with what follows it
         """
         option = self.sim.options[ident]
         event = self.option_event(ident)
-        odds = self.check_odds(state, option['check'], dice)
-        won = self.effects_worth(state, option['effects'], depth) + self.step_worth(state, event, option['next'], depth)
+        odds = self.check_odds(state, option['check'])
+        won = self.effects_worth(state, option['effects'], depth) \
+            + self.step_worth(state, event, option['next'], depth, self.sim.marks(marks, option['effects']))
         if odds >= 1:
             return won
         lost = self.effects_worth(state, option['fail'], depth) \
-            + self.step_worth(state, event, option['fail_next'], depth)
+            + self.step_worth(state, event, option['fail_next'], depth, marks)
         return odds * won + (1 - odds) * lost
+
+    def pick_worth(self, state, event, ident):
+        """
+        Args:
+            event (int | None): None if its title was not read
+
+        Returns:
+            float: Of an option on the screen. How many checks of the event were passed is not known, so on average
+        """
+        counts = {(cond[2], n) for cond in self.sim.conditions(event) for n in range(cond[3] + 1)}
+        cases = [((counter, n),) for counter, n in counts] or [()]
+        return sum(self.option_worth(state, ident, marks=marks) for marks in cases) / len(cases)
 
     def option_event(self, ident):
         if not hasattr(self, '_owner'):
@@ -347,20 +367,22 @@ class SimPolicy:
                            for picks in event['choices'].values() for i in picks}
         return self._owner.get(ident)
 
-    def step_worth(self, state, event, step, depth=2):
+    def step_worth(self, state, event, step, depth=2, marks=()):
         picks = self.sim.events[event]['choices'].get(str(step)) if step and event else None
+        picks = [i for i in picks or () if self.sim.is_open(i, marks)]
         if not picks:
             return 0.0
         # The branches of an event meet again, each step is counted once for a state
         key = state.key()
         if key != self._memo_key:
             self._memo_key, self._memo = key, {}
-        if (event, step, depth) not in self._memo:
-            self._memo[event, step, depth] = self._step_worth(state, picks, depth)
-        return self._memo[event, step, depth]
+        memo = event, step, depth, marks
+        if memo not in self._memo:
+            self._memo[memo] = self._step_worth(state, picks, depth, marks)
+        return self._memo[memo]
 
-    def _step_worth(self, state, picks, depth):
-        worths = sorted((self.option_worth(state, i, depth) for i in picks), reverse=True)
+    def _step_worth(self, state, picks, depth, marks):
+        worths = sorted((self.option_worth(state, i, depth, marks) for i in picks), reverse=True)
         if len(worths) <= 3:
             return worths[0]
         # Three of them come up
@@ -443,11 +465,10 @@ class SimPolicy:
             offers (dict[int, int]): Article -> what it costs, with what is still to pay later
 
         Returns:
-            list[int]: Articles to buy, best first. One that gives nothing but attributes may be in it several times,
-                the others are sold once a visit and of the food (kinds 3 and 4) one of a kind
+            list[int]: Articles to buy, best first. Each is sold once a day, of the food (kinds 3 and 4) one of a kind
         """
         state, offers, out = replace(state, attrs=dict(state.attrs)), dict(offers), []
-        while (pick := self.goods_choice(state, offers)) is not None and len(out) < 40:
+        while (pick := self.goods_choice(state, offers)) is not None:
             out.append(pick)
             goods = self.sim.goods[pick]
             state.money -= offers[pick]
@@ -462,9 +483,8 @@ class SimPolicy:
                     state.mood = min(state.mood + 1, len(self.sim.moods))
             if goods['kind'] in FOOD:
                 offers = {i: cost for i, cost in offers.items() if self.sim.goods[i]['kind'] != goods['kind']}
-            elif not gives or any(kind != d.ATTR_ADD for kind, _ in gives):
+            else:
                 offers.pop(pick)
-        logger.debug({self.sim.goods[i]['name']['cn']: n for i, n in Counter(out).items()})
         return out
 
     """

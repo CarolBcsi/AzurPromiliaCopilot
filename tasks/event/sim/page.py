@@ -10,9 +10,9 @@ from alasio.logger import logger
 
 from assets.combat.finish.asset import DEFEAT_CHECK
 from assets.event.sim.asset import (
-    SIM_CARD_LEAVE, SIM_CARD_START, SIM_DAY_CHECK, SIM_HUB_CHECK, SIM_OUTING_CHECK, SIM_PANEL_CHECK, SIM_RESULT_CHECK,
-    SIM_RUN_CHECK, SIM_SHOP_LEAVE, SIM_START_CONFIRM, SIM_TEAM_CLOSE, SIM_TEXT_BUTTON, SIM_TEXT_NEXT, SIM_TRAIN_CHECK,
-    SIM_TRIAL_SKIP, SIM_TRIAL_START, SIM_TRIAL_TEAM)
+    SIM_CARD_LEAVE, SIM_CARD_START, SIM_DAY_CHECK, SIM_END_CHECK, SIM_GUILD_CHECK, SIM_HUB_CHECK, SIM_OUTING_CHECK,
+    SIM_PANEL_CHECK, SIM_RESULT_CHECK, SIM_RUN_CHECK, SIM_SHOP_LEAVE, SIM_TEAM_CLOSE, SIM_TEXT_BUTTON,
+    SIM_TEXT_NEXT, SIM_TRAIN_CHECK, SIM_TRIAL_SKIP, SIM_TRIAL_START, SIM_TRIAL_TEAM)
 from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -64,7 +64,7 @@ OCR_SIM_TRAIN_STAMINA = Ocr((815, 58, 910, 86), name='OCR_SIM_TRAIN_STAMINA')
 # Outing map
 OCR_SIM_POINTS = Ocr((1085, 60, 1260, 90), name='OCR_SIM_POINTS')
 OCR_SIM_MAP = tuple(EnlargedOcr(area, name='OCR_SIM_MAP') for area in (
-    (120, 250, 420, 670), (400, 250, 760, 670), (740, 250, 1240, 600)))
+    (120, 250, 420, 670), (400, 250, 760, 706), (740, 250, 1240, 600), (740, 590, 1000, 706)))
 # From the label of an event up to its picture
 SIM_PIN_UP = 38
 # From the days an event stays up to its label
@@ -165,15 +165,17 @@ def parse_options(results):
     Returns:
         list[SimOption]: 1. 2. 3., a long one takes two lines
     """
+    rows = sorted(((int(r.center[1]), int(r.center[0]), r.ocr_text.strip()) for r in results))
     out = []
-    for r in sorted(results, key=lambda x: x.center[1]):
-        text = r.ocr_text.strip()
-        x, y = (int(v) for v in r.center)
+    for y, x, text in rows:
         m = re.match(r'([1-9])\s*[.．、,]\s*(.*)', text)
         if m and int(m[1]) == len(out) + 1:
-            out.append(SimOption(int(m[1]), m[2], x, y))
-        elif out and y - out[-1].y < 48:
-            out[-1].text += text
+            out.append(SimOption(int(m[1]), '', x, y))
+    for index, option in enumerate(out):
+        # The number may be read apart from its text, which stands beside it or goes on in the line below
+        end = out[index + 1].y - 12 if index + 1 < len(out) else option.y + 40
+        parts = sorted((max(y - option.y - 11, 0) // 12, x, text) for y, x, text in rows if option.y - 12 < y < end)
+        option.text = re.sub(r'^[1-9]\s*[.．、,]\s*', '', ''.join(text for *_, text in parts))
     return out
 
 
@@ -198,6 +200,10 @@ class SimPage:
             return 'text'
         if self.appear(SIM_SHOP_LEAVE):
             return 'shop'
+        if self.appear(SIM_END_CHECK):
+            return 'end'
+        if self.appear(SIM_GUILD_CHECK):
+            return 'guild'
         if self.appear(SIM_TEAM_CLOSE):
             return 'team'
         if self.appear(SIM_OUTING_CHECK):
@@ -214,8 +220,6 @@ class SimPage:
             return 'trial_team'
         if self.appear(DEFEAT_CHECK):
             return 'defeat'
-        if self.appear(SIM_START_CONFIRM):
-            return 'start'
         if self.appear(SIM_HUB_CHECK):
             return 'hub'
         return ''
