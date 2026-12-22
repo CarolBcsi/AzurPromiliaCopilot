@@ -51,6 +51,28 @@ SIM_DAY_CHECK = Asset(
         ),
     )
 )
+# Ornament of the button that takes the ending shown for the endless trial
+SIM_ENDLESS_APPLY = Asset(
+    path=_path_, name='SIM_ENDLESS_APPLY',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1184, 655, 1220, 685), color=(172, 178, 119)
+            # source='~194247_trial.webp'
+        ),
+    )
+)
+# Arrow of the endless trial of a sim, begins it
+SIM_ENDLESS_GO = Asset(
+    path=_path_, name='SIM_ENDLESS_GO',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1186, 624, 1238, 676), color=(138, 102, 113)
+            # source='~234251_an1.webp'
+        ),
+    )
+)
 SIM_ENDLESS_RESULT = Asset(
     path=_path_, name='SIM_ENDLESS_RESULT',
     match=Template.match_template_luma,

@@ -181,7 +181,7 @@
     "Event": {
       "zh-CN": {
         "name": "活动",
-        "help": "玩哪个活动。两个都开着时先玩奖励来得快的。",
+        "help": "玩哪个活动。选全部时先补齐每个活动的结局，再为剩下的任务多玩几局。",
         "option_i18n": {
           "all": "全部",
           "60001": "花会缘结之约",
@@ -190,7 +190,7 @@
       },
       "en-US": {
         "name": "Event",
-        "help": "Which event to play. With both open the one that pays faster comes first.",
+        "help": "Which event to play. With all of them the endings of each event come first, then more runs for the missions that are left.",
         "option_i18n": {
           "all": "All",
           "60001": "花会缘结之约",

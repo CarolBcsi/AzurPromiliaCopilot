@@ -7,7 +7,7 @@ import re
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.event.sim.asset import SIM_ENDLESS_RESULT
+from assets.event.sim.asset import SIM_ENDLESS_APPLY, SIM_ENDLESS_GO, SIM_ENDLESS_RESULT
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.event.sim.fight import SimFight
@@ -15,8 +15,16 @@ from tasks.event.sim.page import SIM_TRIAL_GO
 from tasks.event.sim.reward import SimReward
 
 SIM_HUB_ENDLESS = ClickButton((1112, 455, 1126, 485), name='SIM_HUB_ENDLESS')
-# The arrow of 前往试炼
-SIM_ENDLESS_GO = ClickButton((1200, 636, 1222, 658), name='SIM_ENDLESS_GO')
+# 切换结局, back to the cards of the endings
+SIM_ENDLESS_SWITCH = ClickButton((1020, 450, 1110, 470), name='SIM_ENDLESS_SWITCH')
+SIM_ENDLESS_CLOSE = ClickButton((1218, 18, 1257, 57), name='SIM_ENDLESS_CLOSE')
+# Final score of the ending in use, and of the card in the middle
+OCR_SIM_ENDLESS_USED = Ocr((1010, 268, 1110, 302), name='OCR_SIM_ENDLESS_USED')
+OCR_SIM_ENDLESS_CARD = Ocr((370, 560, 480, 592), name='OCR_SIM_ENDLESS_CARD')
+SIM_ENDLESS_CARDS = ClickButton((340, 180, 900, 540), name='SIM_ENDLESS_CARDS')
+# To the next card and to the one before
+SIM_ENDLESS_NEXT = ((820, 420), (420, 420))
+SIM_ENDLESS_BACK = ((420, 420), (820, 420))
 OCR_SIM_ENDLESS_SCORE = Ocr((770, 246, 930, 296), name='OCR_SIM_ENDLESS_SCORE')
 SIM_ENDLESS_LEAVE = ClickButton((950, 610, 1050, 630), name='SIM_ENDLESS_LEAVE')
 # What a fight adds at least, 700 on 12-22
@@ -43,20 +51,62 @@ class SimEndless(SimReward):
             return False
         logger.hr(f'Sim endless trial, {best} for {needs}', level=2)
         self.sim_record_set(tried=best)
-        score = self.sim_endless_fight()
+        score = self.sim_endless_fight(best)
         logger.attr('SimEndlessScore', score)
         return True
 
-    def sim_endless_fight(self):
+    def sim_endless_number(self, ocr):
+        return int(''.join(re.findall(r'\d', ocr.ocr_single_line(self.device.image))) or 0)
+
+    def sim_endless_card(self, drag=None):
         """
+        Args:
+            drag (tuple): To another card first
+
         Returns:
-            int: Its total
+            int: Final score of the card in the middle
+        """
+        if drag:
+            self.device.drag(*drag, name='SIM_ENDLESS_DRAG')
+        self.wait_until_stable(SIM_ENDLESS_CARDS, timeout=Timer(3, count=5))
+        return self.sim_endless_number(OCR_SIM_ENDLESS_CARD)
+
+    def sim_endless_choose(self):
+        """
+        Brings the ending with the best final score to the middle, its score is part of the total.
+
+        Pages:
+            in, out: SIM_ENDLESS_APPLY
+        """
+        # The one in use is shown first, there are cards on both sides of it
+        scores = [self.sim_endless_card()]
+        for drag in (SIM_ENDLESS_BACK, SIM_ENDLESS_NEXT):
+            for _ in self.sim.ends:
+                score = self.sim_endless_card(drag)
+                if score == scores[-1]:
+                    break
+                scores.append(score)
+        best = max(scores)
+        logger.info(f'Endings for the trial: {sorted(set(scores))}')
+        for _ in self.sim.ends:
+            if self.sim_endless_card() == best:
+                break
+            self.sim_endless_card(SIM_ENDLESS_BACK)
+        self.device.click_record_clear()
+
+    def sim_endless_fight(self, best=0):
+        """
+        Args:
+            best (int): Best final score of an ending
+
+        Returns:
+            int: The total of the fight
 
         Pages:
             in: page of the sim
             out: page of the sim
         """
-        fighting = fought = False
+        fighting = fought = chosen = False
         score = 0
         counted = Timer(4, count=6)
         for _ in self.loop():
@@ -70,11 +120,25 @@ class SimEndless(SimReward):
                 fighting, fought = False, True
                 # The score counts up
                 if counted.start().reached():
-                    text = OCR_SIM_ENDLESS_SCORE.ocr_single_line(self.device.image)
-                    score = int(''.join(re.findall(r'\d', text)) or 0)
+                    score = self.sim_endless_number(OCR_SIM_ENDLESS_SCORE)
                     self.click_interval(SIM_ENDLESS_LEAVE, interval=5)
                 continue
             if self.handle_sim_guide():
+                continue
+            if fought and (self.appear(SIM_ENDLESS_GO) or self.appear(SIM_ENDLESS_APPLY)):
+                self.click_interval(SIM_ENDLESS_CLOSE, interval=4)
+                continue
+            if self.appear(SIM_ENDLESS_APPLY):
+                if not chosen:
+                    self.sim_endless_choose()
+                    chosen = True
+                self.appear_then_click(SIM_ENDLESS_APPLY, interval=4)
+                continue
+            if self.appear(SIM_ENDLESS_GO):
+                if not chosen and self.sim_endless_number(OCR_SIM_ENDLESS_USED) < best:
+                    self.click_interval(SIM_ENDLESS_SWITCH, interval=4)
+                else:
+                    self.appear_then_click(SIM_ENDLESS_GO, interval=5)
                 continue
             if page == 'trial_team':
                 if self.click_interval(SIM_TRIAL_GO, interval=5):

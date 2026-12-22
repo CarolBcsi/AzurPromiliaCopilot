@@ -6,9 +6,9 @@ EventSim: the training sims of an event, 花会缘结之约 (60001) and 刃鸣�
     邂逅 (growth.py) -> the next run, until the goal of the settings is reached
 
 What a sim is comes from assets/event/sim/<id>.json, a new one needs its data and the templates of its skin.
-Config record of an event (tasks/event/record.py), field `sim`: {"end": 202, "best": 9818, "tried": 9818, "more": 0,
-"done": "2026-12-22"}: the ending the run in progress is for, the best final score seen, the one the endless trial was
-last fought with, runs played after the last ending, and the day the goal was reached.
+Config record of an event (tasks/event/record.py), field `sim`: {"end": 202, "best": 9818, "tried": 9818, "more": 0}:
+the ending the run in progress is for, the best final score seen, the one the endless trial was last fought with, and
+runs played after the last ending.
 """
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer, getnow
@@ -134,12 +134,13 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
     def sim_record_set(self, **values):
         event_record_set(self.config, self.sim.id, sim={**self.sim_record(), **values})
 
-    def sim_next_end(self, done, missions, runs):
+    def sim_next_end(self, done, missions, runs, extra=True):
         """
         Args:
             done (set[int]): Endings reached
             missions (list[SimQuest]): Missions a run can still do something for
             runs (int): Runs already played after the last ending
+            extra (bool): If runs after the last ending are wanted
 
         Returns:
             int | None: Ending of the next run, None if the goal is reached or nothing of it is open yet
@@ -158,17 +159,18 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             return wanted if is_open(wanted) else next(iter(missing), None)
         if missing:
             return missing[0]
-        if goal == 'rewards' and len(done) == len(ends) and missions and runs < SIM_MORE_RUNS:
+        if extra and goal == 'rewards' and len(done) == len(ends) and missions and runs < SIM_MORE_RUNS:
             # Any ending does, those with an attribute to go for score the most
             return ends[1]
         return None
 
-    def sim_play(self, limit):
+    def sim_play(self, limit, extra=True):
         """
         Plays the sim that is loaded until its goal is reached.
 
         Args:
             limit (TurnLimit):
+            extra (bool): If runs after the last ending are wanted
 
         Returns:
             bool: False if the time was up
@@ -190,7 +192,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 if self.sim_endless(missions):
                     missions = self.sim_claim()
                 done = self.sim_read_memories(count)
-                end = self.sim_next_end(done, missions, record.get('more', 0))
+                end = self.sim_next_end(done, missions, record.get('more', 0), extra)
                 if end is None:
                     return True
                 if count:
@@ -228,11 +230,15 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
     def run(self):
         limit = TurnLimit(self.config, self.config.EventSim.TimeLimit * 60).start()
         more = False
-        for ident in self.sim_events():
+        events = self.sim_events()
+        # An ending pays more than a run after the last one, so the endings of all events come first
+        turns = [(ident, False) for ident in events] if len(events) > 1 else []
+        turns += [(ident, True) for ident in events]
+        for ident, extra in turns:
             self.sim_load(ident)
             if not self.sim_enter():
                 continue
-            if not self.sim_play(limit):
+            if not self.sim_play(limit, extra=extra):
                 more = True
                 break
         self.ui_goto_main()
