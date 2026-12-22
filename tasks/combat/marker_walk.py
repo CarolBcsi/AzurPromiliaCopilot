@@ -10,20 +10,25 @@ The walk is closed-loop like StoryQuest's story_walk_marker: a look, a steer at 
 kept down between looks; the steps of a fight by hand call it once per look.
 """
 import math
+import time
+from dataclasses import dataclass
+from functools import cached_property
 
 import cv2
 import numpy as np
 from alasio.logger import logger
 
 from assets.combat.objective.asset import INTERACT_DUNGEON_ROW
+from tasks.combat.indicator_walk import IndicatorWalk
 from tasks.story.marker import (
     HELD_AXES, HELD_CENTRE, HELD_TOP, MARKER_EXCLUDE, MarkerIcon, QuestMarker, marker_distance)
 
 # The marker's icon: QuestType 2 (长路余音), the blue trefoil
 DUNGEON_MARKER_TYPE = 2
-# Blue of its glow; blobs (dilated 5 px) of this many pixels at least and no larger than this
-BLUE_AREA = 40
-BLUE_SIZE = 90
+# Blue of its glow; blobs (dilated 5 px) of this many pixels at least, this wide and high: 298-480 px and 20-28 px on
+# 13 frames, meadows and crystals give up to 90 blobs a frame of other sizes and each costs a match
+BLUE_AREA = 200
+BLUE_SIZE = (14, 40)
 # 0.60-0.78 on the captures of 12-17, the scene below 0.5
 DUNGEON_MARKER_SIMILARITY = 0.55
 # Arrived: the place's own effect hides the marker within ~2 m (a 传送阵 at 1 m)
@@ -31,6 +36,13 @@ MARKER_ARRIVE = 2
 # A marker held below this is behind her: the dungeon draws it at the bottom edge with a chevron down (live 12-17:
 # "38m" at (578, 590)), below the ellipse of tasks/story/marker.py
 BEHIND_Y = 545
+# 前往调查: the interaction row is tapped this near to the place only
+APPROACH_ROW_METRES = 4
+# Seconds the goal may be unread on the way, seconds without its marker before another view
+APPROACH_GOAL_LOST = 1.5
+APPROACH_SEEK = 2
+# Metres nearer than ever before that count as progress of the fight
+APPROACH_PROGRESS = 2
 # Within this many metres the walk goes in short steps of this many seconds
 NEAR = 5
 NEAR_STEP = 0.3
@@ -72,7 +84,8 @@ def blue_blobs(image):
     out = []
     for k in range(1, count):
         x, y, w, h, area = (int(v) for v in stats[k])
-        if area >= BLUE_AREA and w <= BLUE_SIZE and h <= BLUE_SIZE:
+        low, high = BLUE_SIZE
+        if area >= BLUE_AREA and low <= w <= high and low <= h <= high:
             out.append((float(centres[k][0]), float(centres[k][1])))
     return out
 
@@ -105,6 +118,104 @@ def dungeon_marker(image):
     if not markers:
         return None
     return min(markers, key=lambda m: (m.distance <= 0, m.distance, -m.similarity))
+
+
+@dataclass
+class MarkerPoint:
+    """The marker for IndicatorWalk, that tells by the place on its own ellipse if it is held"""
+    point: tuple
+    distance: int
+    side: str = ''
+
+
+class ApproachWalk:
+    """
+    Mixin of Combat: the goal 前往调查 of a fight by hand is walked to by its blue marker.
+
+    12-22: 危机讨伐 V and VI put it behind her after the first wave, 19 m and 42 m away. She ran straight ahead until
+    the fight was left without progress, at 59 m.
+    """
+    _approach_seen = 0.
+    _approach_goal = 0.
+    _approach_distance = 0
+    _approach_nearest = 0
+
+    @cached_property
+    def _approach_walk(self):
+        walk = IndicatorWalk(self, 'place to investigate')
+        # Its icon is drawn 3 px higher than the one of a chest: 0.989-1.006 on 13 frames
+        walk.centre = (638, 361)
+        walk.band = 0.015
+        return walk
+
+    def approach_walk_reset(self):
+        self._approach_seen = 0.
+        self._approach_goal = 0.
+        self._approach_distance = 0
+        self._approach_nearest = 0
+        self._approach_walk.reset()
+
+    def is_approach_goal(self):
+        """
+        Returns:
+            bool: If the goal is 前往调查; on the way it stays so while unread for less than APPROACH_GOAL_LOST
+        """
+        now = time.time()
+        if self.is_combat_approach():
+            self._approach_goal = now
+            return True
+        return bool(self._approach_seen) and now - self._approach_goal < APPROACH_GOAL_LOST
+
+    def approach_walk_end(self):
+        """
+        The goal is another one: no finger stays on the joystick
+        """
+        if self._approach_seen:
+            self.joystick.release()
+            self.approach_walk_reset()
+
+    def approach_walk_step(self):
+        """
+        One look of the walk to the place to investigate.
+
+        Returns:
+            bool: False if no marker was seen since the goal shows, nothing is done then
+
+        Pages:
+            in: dungeon HUD, is_combat_approach()
+        """
+        now = time.time()
+        self._approach_walk.look()
+        marker = dungeon_marker(self.device.image)
+        if marker is None and not self._approach_seen:
+            return False
+        distance = marker.distance if marker is not None else self._approach_distance
+        if self.appear(INTERACT_DUNGEON_ROW) and distance <= APPROACH_ROW_METRES:
+            self.joystick.release()
+            if self.appear_then_click(INTERACT_DUNGEON_ROW, interval=2):
+                logger.info('Place to investigate: its interaction row')
+            return True
+        if marker is None:
+            # Hidden behind an effect or a button: stand, then another view
+            self.joystick.release()
+            if now - self._approach_seen > APPROACH_SEEK:
+                logger.info('No marker of the place to investigate on screen, look around')
+                self.joystick.camera_turn(60)
+                self._approach_walk.unsettle()
+                self._approach_seen = now
+            return True
+        self._approach_seen = now
+        held = self._approach_walk.is_held(target := MarkerPoint(marker.point, marker.distance))
+        logger.attr('Approach', f'({marker.point[0]:.0f}, {marker.point[1]:.0f}), {marker.distance}m'
+                                f'{" held" if held else ""}')
+        if distance:
+            self._approach_distance = distance
+            if not self._approach_nearest or distance <= self._approach_nearest - APPROACH_PROGRESS:
+                # Nearer than ever: progress like damage is, the fight is not left on the way
+                self._approach_nearest = distance
+                self._progress_time = now
+        self._approach_walk.step(target)
+        return True
 
 
 class MarkerWalk:

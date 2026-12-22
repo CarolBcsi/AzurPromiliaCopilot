@@ -26,6 +26,7 @@ from tasks.base.page import Page
 from tasks.combat.chest_goal import CombatChestGoal
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FieldCombat
+from tasks.combat.marker_walk import ApproachWalk
 from tasks.combat.stamina import CHEST_MULTI_MAX, CombatStamina
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL
 from tasks.daily.calls import quests_call
@@ -52,7 +53,7 @@ AUTO_CHEST = 20
 MANUAL_SEEK = 6
 
 
-class Combat(FieldCombat, CombatStamina, CombatChestGoal):
+class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
     """
     One stage of the commissions, from its catalog (the page with 单人挑战) to its
     catalog again, as many times as wanted and affordable:
@@ -252,6 +253,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
         logger.hr('Combat execute', level=2)
         self.device.screenshot_interval_set('combat')
         self.combat_approach_reset()
+        self.approach_walk_reset()
         self.combat_progress_reset()
         self.combat_chest_reset()
         self.combat_result = None
@@ -268,6 +270,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
         finally:
             if self.combat_manual:
                 self.control_end()
+                self.approach_walk_end()
         self.device.screenshot_interval_set()
         if self.combat_result is None:
             self.combat_result = 'won' if win else 'lost'
@@ -449,10 +452,14 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
             in: dungeon HUD
         """
         bars = enemy_bars(self.device.image)
-        if not bars and self.is_combat_approach():
-            # The place to investigate is ahead of the character when the fight begins
-            self.control_step(bars, approach=True)
+        if not bars and self.is_approach_goal():
+            self.control_release()
+            self._manual_seek.reset()
+            if not self.approach_walk_step():
+                # No marker seen yet. The place to investigate is ahead of the character when the fight begins
+                self.control_step(bars, approach=True)
             return
+        self.approach_walk_end()
         # In a fight: an enemy bar, the COMBO counter, or damage dealt a moment ago. The bar of a big enemy close by
         # is often cut at the top of the screen or drawn with its level beside it (苍雷之卫 I, live 12-03)
         if bars or self.is_combo() or time.time() - self._progress_time < MANUAL_SEEK:
