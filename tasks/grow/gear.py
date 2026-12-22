@@ -564,8 +564,14 @@ class GrowGear(GrowSoul):
         # 临阶预览 is read and gone after the press well before this
         stays = Timer(12, count=12)
         late = Timer(15, count=15)
+        asks = Timer(10, count=10)
         for _ in self.loop(timeout=50):
             if self.appear(STAR_RANK_UP_CHECK):
+                if refused:
+                    # Decided to leave, whatever the page reads now
+                    self.star_rank_up_close()
+                    settle.reset()
+                    continue
                 if not stays.started():
                     stays.start()
                 paid = self.handle_star_rank_up(uni_reserve, rank, expected)
@@ -585,6 +591,11 @@ class GrowGear(GrowSoul):
                 if self.handle_popup_cancel():
                     logger.warning(f'临阶 of character {row} asks something not known, cancel')
                     refused = True
+                if not asks.started():
+                    asks.start()
+                if asks.reached():
+                    logger.warning(f'临阶 of character {row}: the dialog does not close')
+                    break
                 settle.reset()
                 continue
             level_up = level_up or bool(self.appear(STAR_RESULT))

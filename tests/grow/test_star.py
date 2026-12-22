@@ -16,6 +16,7 @@ from tasks.base.page import page_star_rank_up, page_star_result
 from tasks.grow.grow import Grow
 from tasks.grow.star import kept_text, rank_blocked, rank_kept, rank_materials, rank_uni
 from tasks.planner.model import AVATAR, UNI, CharacterState, Plan, StarState, Targets
+from tasks.planner.scan import OCR_CHAR_NAME
 from tests.sim import SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -259,6 +260,57 @@ class TestRaise:
         plan = planned({}, (AVATAR, 1))
         assert raised(clock, monkeypatch, [READY, PREVIEW, RESULT, FULL], plan=plan, detail=(80, AVATAR, 8000))[0] == 1
 
+    def test_avatar_like_another(self, clock, monkeypatch):
+        # 末膏 is nobody: the avatar of a player of that name or 末音 misread
+        monkeypatch.setattr(OCR_CHAR_NAME, 'like_kit', False)
+        for text, kit, like in (
+                ('末音', '末音', False), ('末膏', None, True), ('路人', None, False), ('', None, False)):
+            read = OCR_CHAR_NAME.format_result(text)
+            assert (read.cn if read is not None else None, OCR_CHAR_NAME.like_kit) == (kit, like)
+        OCR_CHAR_NAME.format_result('末膏')
+        plan = planned({}, (AVATAR, 1))
+        ranks, _, clicks = raised(clock, monkeypatch, [READY, PREVIEW, RESULT], plan=plan, detail=(80, AVATAR, 8000))
+        assert (ranks, clicks) == (0, [])
+
+    @pytest.mark.parametrize('characters', [(), ((LAN, None),), ((LAN, 6),), ((MI, 7),)])
+    def test_plan_after_rise(self, clock, monkeypatch, characters):
+        # Two 临阶, VI -> VIII, take 1 + 2: not planned, planned without its 星赐 read, planned, behind another one
+        plan = planned({ECHO: 6}, *characters)
+        # Row 1 is whoever stands first in the plan
+        for state in plan.characters:
+            state.row = 1 if state.name == LAN else 2
+        frames = [READY, PREVIEW, RESULT] * 2 + [FULL]
+        ranks, _, _ = raised(clock, monkeypatch, frames, rank=6, plan=plan)
+        assert ranks == 2 and plan.stock[ECHO] == 3
+        assert [c.star.rank for c in plan.characters if c.name == LAN] == [8 for n, _ in characters if n == LAN]
+
+    def test_two_not_planned(self, clock, monkeypatch):
+        # 2 kept for 米砂 of 3: the first one takes the one left, the second one stays
+        plan = planned({ECHO: 3}, (MI, 7))
+        plan.characters[0].row = 3
+        frames = [READY, PREVIEW, RESULT, FULL]
+        assert raised(clock, monkeypatch, frames, rank=6, plan=plan)[0] == 1
+        assert raised(clock, monkeypatch, frames, rank=6, plan=plan, detail=(80, '枫糖', 8000))[0] == 0
+        assert plan.stock[ECHO] == 2
+
+    def test_dialog_stays(self, clock, monkeypatch):
+        # A dialog that cannot be cancelled after the press: left soon enough to save the plan
+        monkeypatch.setitem(StarSim.LEAVE, 'base/popup_confirm.webp', '')
+        plan = planned({ECHO: 5}, (LAN, 6))
+        monkeypatch.setattr(Grow, 'star_state', lambda self, name: (
+            StarState(rank=6, slotted=(True,) * 5) if self.device.rank == 6 else None))
+        start = clock.now
+        ranks, main, clicks = raised(clock, monkeypatch, [READY, PREVIEW, 'base/popup_confirm.webp', READY], rank=6,
+                                     plan=plan, state=False)
+        assert ranks == 0 and 'POPUP_CONFIRM' not in clicks and clock.now - start < 30
+        assert plan.stock[ECHO] == 4 and plan.characters[0].star is None
+
+    def test_refused_is_final(self, clock, monkeypatch):
+        # 提示 cancelled, 临阶预览 below it: closed, not confirmed
+        frames = [READY, 'base/popup_confirm.webp', PREVIEW, RESULT]
+        ranks, main, clicks = raised(clock, monkeypatch, frames)
+        assert ranks == 0 and 'STAR_RANK_UP_CONFIRM' not in clicks and main.device.names == [READY]
+
     def test_star_not_read(self, clock, monkeypatch):
         monkeypatch.setattr(Grow, 'star_state', lambda self, name: None)
         ranks, _, clicks = raised(clock, monkeypatch, [READY, PREVIEW, RESULT], state=False)
@@ -296,6 +348,13 @@ class TestState:
         main.device.screenshot()
         state = main.star_state(name)
         assert (state.rank if state is not None else None) == rank
+
+    def test_rank_turns(self, clock, monkeypatch):
+        # I becomes II while it is read
+        main = Grow(Config('template'), device=StarSim(clock, ['grow/star_rank_reward.webp']))
+        main.device.screenshot()
+        monkeypatch.setattr(main, 'star_peek', lambda: StarState(rank=1, slotted=(False,) * 5))
+        assert main.star_state(LAN).rank == 2
 
     def test_new_runes_old_rank(self, clock, monkeypatch):
         # After the press the runes of II are in while the tab still says I

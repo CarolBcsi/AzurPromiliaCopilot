@@ -72,6 +72,8 @@ class OcrCharacterName(Ocr):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.has_text = False
+        # The name of nobody, but half of it or more is that of a character: a misread or the avatar, not known which
+        self.like_kit = False
 
     def after_process(self, result):
         # Never log raw text here so the player's avatar name stays out of logs
@@ -83,7 +85,11 @@ class OcrCharacterName(Ocr):
             CharacterKit | None: None for the avatar
         """
         self.has_text = bool(result)
-        return match_non_avatar_kit(result)
+        kit = match_non_avatar_kit(result)
+        self.like_kit = kit is None and any(
+            2 * sum(a == b for a, b in zip(result, k.cn)) >= len(k.cn) for k in CharacterKit.all()
+            if k.cn != AVATAR and len(k.cn) == len(result))
+        return kit
 
 
 # The big name right of the character, "末音"; the avatar's shows the player's name

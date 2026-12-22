@@ -16,7 +16,7 @@ from tasks.grow.keywords import TalentRank
 from tasks.planner.model import (
     AVATAR, UNI, CharacterState, StarState, Targets, bill_star, item_key, item_text, level_cap, plan_load, plan_save)
 from tasks.planner.particle import particle_amounts
-from tasks.planner.scan import STAR_TABLE_ORDER, PlannerScan, parse_star_state, star_key
+from tasks.planner.scan import OCR_CHAR_NAME, STAR_TABLE_ORDER, PlannerScan, parse_star_state, star_key
 
 # 临阶 goes up to XII
 STAR_RANKS = 12
@@ -119,7 +119,8 @@ def rank_blocked(plan, name, rank):
     for item, amount in needs.items():
         have = plan.stock.get(item)
         if have is None:
-            return f'{item_text(item)} is not in the bag the Planner read'
+            return f'{item_text(item)} is not in the bag the Planner read' + (
+                '' if own is not None else f', {name} has to be in the growth plan for that')
         amounts = [n for _, i, n in kept if i == item]
         if None in amounts or have - amount < sum(amounts):
             return f'{item_text(item)} {have} owned, {amount} needed, kept for {kept_text(kept)}'
@@ -148,6 +149,10 @@ class GrowStar(PlannerScan):
             logger.warning(f'Character {row} reads as {name}, the growth plan has {planned} there, only its runes are '
                            f'given until the Planner has read the roster again')
             return '', 0
+        if name == AVATAR and OCR_CHAR_NAME.like_kit:
+            logger.warning(f'The name of character {row} is close to that of another character and may be a misread, '
+                           f'only its runes are given')
+            return '', 0
         return name, level
 
     def star_state(self, name):
@@ -165,16 +170,20 @@ class GrowStar(PlannerScan):
             in: page_character, tab 星赐
         """
         state = self.star_peek()
-        step = rank_step(name, state.rank) if state is not None else None
-        if step is None:
+        if state is None:
             return None
+        last = state.rank
         for _ in self.loop(timeout=4):
             rank, runes = self.star_read()
+            step = rank_step(name, rank)
+            if step is None or rank != last:
+                last = rank
+                continue
             ids = star_key(rank, runes)[1]
             sure = sum(ids[STAR_TABLE_ORDER[i]] == rune.id for i, rune in enumerate(step.rune_keywords))
-            if rank == state.rank and sure >= RUNES_SURE:
+            if sure >= RUNES_SURE:
                 return parse_star_state(rank, runes)
-        logger.warning(f'临阶度 {state.rank} of {name} does not go with the runes on the tab')
+        logger.warning(f'临阶度 {last} of {name} does not go with the runes on the tab')
         return None
 
     def star_rank_cost(self, name, state, level, plan, uni_reserve=0):
@@ -254,7 +263,7 @@ class GrowStar(PlannerScan):
                 logger.info(f'{name} rose to 临阶度 {state.rank}')
                 self.spending.add(f'临阶 character row {row}', 0, 1, {}, cost)
                 gained += 1
-                self.star_plan_sync(plan, name, state.rank)
+                self.star_plan_risen(plan, name, before)
                 self.star_reward_claim()
                 continue
             if state is not None and state.rank == before and self.appear(STAR_RANK_UP):
@@ -267,8 +276,8 @@ class GrowStar(PlannerScan):
 
     def star_plan_sync(self, plan, name, rank):
         """
-        Bring the saved plan to the rank on the tab: the boss materials of the 临阶 since its read are gone, whether
-        this run, a run cut off or the player made them. For the characters after it and for the next run.
+        Bring the saved plan to the rank on the tab before anything is pressed: the boss materials of the 临阶 since
+        its read are gone, whether a run cut off or the player made them.
 
         Args:
             plan (Plan | None):
@@ -282,6 +291,16 @@ class GrowStar(PlannerScan):
                 self.star_plan_take(plan, name, risen)
             state.star = StarState(rank=rank, slotted=(False,) * 5)
             plan_save(self.config, plan)
+
+    def star_plan_risen(self, plan, name, rank):
+        """A 临阶 out of the rank was taken: its material is gone, also for a character not planned or planned unread"""
+        if plan is None:
+            return
+        self.star_plan_take(plan, name, rank)
+        for state in plan.characters:
+            if state.name == name:
+                state.star = StarState(rank=rank + 1, slotted=(False,) * 5)
+        plan_save(self.config, plan)
 
     def star_plan_unsure(self, plan, name, rank):
         """A 临阶 pressed that may or may not have been taken: its material counts as gone, its 星赐 as not read"""
