@@ -411,7 +411,16 @@ class HomeBuildingList(HomeUI):
 
         BUILDING_LIST_DRAG.insight(self, find=read)
         if by_slot:
-            layout.mark_scanned({slot: b.id for slot, b in by_slot.items()}, max_seen=max(by_slot))
+            # a drag that did not take ends the scan early (12-22 04:08: 22 of 31 buildings, the last two mines
+            # missing): the slots known before stay
+            seen = {slot: b.id for slot, b in by_slot.items()}
+            for slot, ident in layout.slots.items():
+                building = HomeBuilding.find_or_none(ident) if slot not in by_slot else None
+                if building is not None:
+                    by_slot[slot] = building
+            if len(by_slot) > len(seen):
+                logger.info(f'Buildings not in view, known from before: {sorted(set(by_slot) - set(seen))}')
+            layout.mark_scanned(seen, max_seen=max(by_slot))
             layout.save()
         slotted_ids = {b.id for b in by_slot.values()}
         buildings = [by_slot[slot] for slot in sorted(by_slot)] + [

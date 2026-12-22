@@ -104,6 +104,78 @@ class TestSwap:
         assert labour_swap(main.labour_tiles()) == ((0, 3), (0, 1))
 
 
+class SimPool:
+    """
+    A full pool: `pool` and `free` are kibo by name with their work types, best first; a tile of the filtered grid is
+    a kibo of the type.
+    """
+
+    def __init__(self, pool, free, refused=()):
+        self.kibo = {**pool, **free}
+        self.pool = set(pool)
+        self.refused = set(refused)
+        self.shown = None
+        self.taps = []
+
+    def make(self):
+        main = Home.__new__(Home)
+        main.labour_filter = lambda labor: setattr(self, 'shown', labor)
+        main.labour_filter_clear = lambda: setattr(self, 'shown', None)
+        main.labour_counts = lambda: {
+            t: sum(t in self.kibo[k] for k in self.pool) for t in (1, 2, 3, 4, 5, 6, 7, 9, 11)}
+        main.labour_tiles = lambda: [(i, 0, k in self.pool, False) for i, k in enumerate(self.view())]
+        main.labour_free = lambda labor: [(i, 0) for i, k in enumerate(self.view()) if k not in self.pool]
+        main.labour_tile_tap = self.tap
+        main.labour_add = self.add
+        return main
+
+    def view(self):
+        return [k for k, types in self.kibo.items() if self.shown in types]
+
+    def tap(self, tile, change, name):
+        kibo = self.view()[tile[0]]
+        self.taps.append((kibo, change))
+        if change > 0 and kibo in self.refused:
+            return False
+        (self.pool.add if change > 0 else self.pool.discard)(kibo)
+        return True
+
+    def add(self, labor):
+        self.shown = labor
+        done = any(self.tap((i, 0), 1, '') for i, k in enumerate(self.view()) if k not in self.pool)
+        self.shown = None
+        return done
+
+
+class TestBalance:
+    # 采矿 7 with 5 mines, 耕作 with 2 places
+    POOL = {'m1': (7,), 'm2': (7,), 'm3': (7,), 'm4': (7,), 'f1': (5,), 'f2': (5,), 'f3': (5,), 'f4': (5, 7)}
+
+    def test_move(self):
+        from tasks.home.labour import labour_move
+        assert labour_move({7: 5, 5: 2}, {7: 4, 5: 8, 6: 6}) == (7, [5])
+        # enough everywhere, or nothing to give (浇水 is never given)
+        assert labour_move({7: 4, 5: 2}, {7: 4, 5: 8}) is None
+        assert labour_move({7: 5, 5: 8}, {7: 4, 5: 8, 6: 6}) is None
+        assert labour_move({7: 5, 5: 2}, {7: 4, 5: 8}, tried={7}) is None
+
+    def test_mine_gets_a_worker(self):
+        # f4 mines too: it stays, the next one goes
+        sim = SimPool(self.POOL, {'new': (7,)})
+        assert sim.make().labour_balance({7: 6, 5: 2}) == 1
+        assert sim.pool == {'m1', 'm2', 'm3', 'm4', 'f1', 'f2', 'f4', 'new'}
+
+    def test_refused_kibo_leaves_the_pool_as_it_was(self):
+        sim = SimPool(self.POOL, {'squad': (7,)}, refused={'squad'})
+        assert sim.make().labour_balance({7: 6, 5: 2}) == 0
+        assert sim.pool == set(self.POOL)
+
+    def test_no_free_kibo_takes_nobody_out(self):
+        sim = SimPool(self.POOL, {})
+        assert sim.make().labour_balance({7: 6, 5: 2}) == 0
+        assert sim.taps == []
+
+
 class TestLabourDay:
     def test_day(self):
         from datetime import datetime
