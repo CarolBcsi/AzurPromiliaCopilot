@@ -355,3 +355,14 @@ class TestPlanFile:
         pick = farm_next(srcs, needs, stamina=240)
         assert pick is not None
         assert pick[0].stage is FORGE and pick[0].difficulty == 2
+
+
+def test_kibo_scan_items(monkeypatch):
+    # The kibo plan's materials on the material sub tab are counted too, its boxes and eggs are elsewhere
+    from tasks.kibo_planner import model
+    from tasks.planner.stock import kibo_scan_items
+    rows = [model.KiboBillRow(item=item, have=0, need=1, short=1) for item in (
+        ('common_item', 1760000), ('common_item', 1720001), ('common_item', 2200054), ('common_item', 2300000),
+        ('exp', 'kibo'))]
+    monkeypatch.setattr(model, 'kibo_plan_load', lambda config: model.KiboPlan(rows=rows))
+    assert [item.id for item in kibo_scan_items(None)] == [1760000, 1720001, 2200054]

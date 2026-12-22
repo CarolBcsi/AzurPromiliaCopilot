@@ -18,7 +18,7 @@ SHOP_FILTER_I18N = {
     'permanent': ('永久限购（已选类别）', 'Permanent limits (enabled classes)'),
     'runes': ('灵子与星赐', 'Runes and 星赐'),
     'gear': ('装备与装备材料', 'Equipment'),
-    'kibo': ('奇波养成（潜能、源脉、因子、回响）', 'Kibo growth'),
+    'kibo': ('奇波养成（潜能果实、源脉、因子、回响）', 'Kibo growth'),
     'materials': ('灵粹', 'Spirit essences'),
     'exp': ('经验（星脉结晶、星语果）', 'Experience'),
     'cards': ('星结卡', 'Star bond cards'),
@@ -29,6 +29,7 @@ SHOP_FILTER_I18N = {
     'books': ('书籍', 'Books'),
     'currency': ('尤尼', 'Uni'),
     'home': ('家园材料（只买家园缺的：建材、月麻、食材）', 'Homestead materials (only what the homestead lacks)'),
+    'training': ('潜能训练补给（APC 不做潜能训练，自己训练才需要）', 'Potential training supplies (APC never trains)'),
 }
 
 
