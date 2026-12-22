@@ -1,8 +1,11 @@
 """Unit tests for CloudLoginManager and /api/mod/apc/cloud/* endpoints."""
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
+import pytest
 from starlette.testclient import TestClient
 
+from alasio.backend.topic._worker import BACKEND_WORKER_MANAGER
+from alasio.backend.worker.manager import WorkerState
 from alasio.ext.starapi.router import StarAPI
 from module.device.browser import write_session_meta
 from module.device.cloud_login import CloudLoginManager
@@ -51,13 +54,23 @@ class TestCloudLoginApi:
         resp = client.get('/api/mod/apc/cloud/status?config=../etc/passwd')
         assert resp.status_code == 400
 
-    def test_start_blocked_when_worker_running(self, monkeypatch):
-        fake_worker = MagicMock(status='running')
-        fake_mgr = MagicMock(state={'apc': fake_worker})
-        with patch('alasio.backend.topic._worker.BACKEND_WORKER_MANAGER', fake_mgr):
-            client = _make_client()
-            resp = client.post('/api/mod/apc/cloud/login/start', json={'config': 'apc', 'headless': True})
-            assert resp.status_code == 409
+    @pytest.mark.parametrize('state', [
+        'starting', 'running', 'scheduler-waiting', 'scheduler-stopping', 'killing', 'force-killing', 'disconnected'])
+    @pytest.mark.parametrize('action', ['login/start', 'verify', 'logout'])
+    def test_blocked_while_the_worker_runs(self, monkeypatch, state, action):
+        mgr = MagicMock()
+        monkeypatch.setattr(cloud_api, 'CLOUD_LOGIN_MANAGER', mgr)
+        # A real WorkerState: a mock has every attribute the code may ask for, a wrong one too
+        monkeypatch.setitem(BACKEND_WORKER_MANAGER.state, 'demo', WorkerState(mod='apc', config='demo', state=state))
+        resp = _make_client().post(f'/api/mod/apc/cloud/{action}', json={'config': 'demo'})
+        assert resp.status_code == 409
+        assert not mgr.method_calls
+
+    @pytest.mark.parametrize('state', ['idle', 'error'])
+    def test_not_blocked_by_a_stopped_worker(self, monkeypatch, state):
+        monkeypatch.setitem(BACKEND_WORKER_MANAGER.state, 'demo', WorkerState(mod='apc', config='demo', state=state))
+        cloud_api._assert_worker_idle('demo')
+        cloud_api._assert_worker_idle('never started')
 
     def test_screen_204_without_active_session(self, monkeypatch):
         monkeypatch.setattr(cloud_api, 'CLOUD_LOGIN_MANAGER', CloudLoginManager())

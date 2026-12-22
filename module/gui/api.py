@@ -53,19 +53,15 @@ def _unpack_cloud_settings(raw) -> tuple[str, str, str, str]:
 
 def _assert_worker_idle(config_name: str) -> None:
     """Prevent two Chromium processes from locking the same `--user-data-dir`."""
-    try:
-        from alasio.backend.topic._worker import BACKEND_WORKER_MANAGER
-        worker = BACKEND_WORKER_MANAGER.state.get(config_name)
-        if worker is not None and worker.status in ('starting', 'running', 'scheduler-stopping', 'killing'):
-            raise HTTPExceptionJson(
-                status.HTTP_409_CONFLICT,
-                err='WORKER_RUNNING',
-                data={'message': 'Stop the running scheduler or tool for this config before managing Cloud Login'},
-            )
-    except HTTPExceptionJson:
-        raise
-    except Exception:
-        pass
+    from alasio.backend.topic._worker import BACKEND_WORKER_MANAGER
+    worker = BACKEND_WORKER_MANAGER.state.get(config_name)
+    # Every other state has a process that may hold the browser: a scheduler that waits for its next task, too
+    if worker is not None and worker.state not in ('idle', 'error'):
+        raise HTTPExceptionJson(
+            status.HTTP_409_CONFLICT,
+            err='WORKER_RUNNING',
+            data={'message': 'Stop the running scheduler or tool for this config before managing Cloud Login'},
+        )
 
 
 async def _json_body(request: Request) -> dict:
