@@ -8,6 +8,7 @@ from alasio.testing.screenshot_device import ScreenshotDevice
 from module.config.config import Config
 from module.ocr.ocr import BoxedResult
 from tasks.combat import tiers
+from tasks.combat.tiers import TierMemory
 from tasks.base.page import page_crisis
 from tasks.crisis.crisis import ROMAN, TIER_CLICKS, Crisis
 from tasks.crisis.keywords import CrisisStage
@@ -333,15 +334,41 @@ class TestAuto:
         assert main.config.CrisisRunsToday.Value == 4
         assert main.delays == [{'server_update': True}]
 
+    def test_first_clears_below_off(self, day):
+        main = StubCrisis({6: {10601: True}, 5: {10501: False}}, keys=9)
+        main.run()
+        assert main.runs == [(10601, 4)]
+
+    def test_cleared_tier_not_opened_again(self, day, tmp_path, monkeypatch):
+        memory = TierMemory(Config('template'), folder=str(tmp_path))
+        monkeypatch.setattr('tasks.crisis.crisis.TierMemory', lambda config: memory)
+        looked = []
+
+        class Counted(StubCrisis):
+            def crisis_rows(self, tier):
+                looked.append(tier)
+                return super().crisis_rows(tier)
+
+        rows = {6: {10601: True}, 2: {10201: True, 10202: True}, 1: {10101: True}}
+        for _ in range(2):
+            main = Counted(rows, keys=6)
+            main.config.Crisis.LowerFirstClears = True
+            main.run()
+        # Tier II is cleared as a whole. I shows one of its two stages: looked at again
+        assert looked == [6, 5, 4, 3, 2, 1, 6, 5, 4, 3, 1]
+        assert not memory.cleared('crisis', 2, 3)
+
     def test_first_clears_below_before_repeats(self, day):
         main = StubCrisis({6: {10601: True}, 5: {10501: True}, 4: {10401: True, 10402: False},
                            3: {10301: False}}, keys=9)
+        main.config.Crisis.LowerFirstClears = True
         main.run()
         assert main.runs == [(10402, 1), (10301, 1), (10601, 2)]
 
     def test_first_clear_below_lost(self, day):
         # It is left out, the tier above is not given up
         main = StubCrisis({6: {10601: True}, 4: {10402: False}}, keys=6)
+        main.config.Crisis.LowerFirstClears = True
         fight = main.combat
 
         def combat(cost, limit=0, **kwargs):

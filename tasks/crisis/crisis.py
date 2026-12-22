@@ -436,12 +436,12 @@ class Crisis(Combat):
 
     def crisis_first_below(self, tier, tiers, done):
         """
-        The stars of a stage are paid once, on the lower tiers too: they go before a repeat of the highest one.
+        Crisis.LowerFirstClears: the stars of a stage are paid once, on the lower tiers too.
 
         Args:
             tier (int): Every first clear of this tier is done or was lost
-            tiers (TierMemory):
-            done (set[int]): Tiers without an open first clear, updated
+            tiers (TierMemory): Remembers the tiers that are cleared as a whole, they are not opened again
+            done (set[int]): Tiers looked at in this run without a stage to fight, updated
 
         Returns:
             list[CrisisStage]: Open first clears of the highest tier below that has some, selected on the page
@@ -451,20 +451,26 @@ class Crisis(Combat):
             out: page_crisis
         """
         for lower in range(tier - 1, 0, -1):
-            if lower in done or not self.crisis_tier_set(ROMAN[lower]):
+            regular = [stage for stage in CrisisStage.all() if stage.kind == 'regular' and stage.difficulty == lower]
+            if lower in done or tiers.cleared('crisis', lower, len(regular)):
                 continue
-            new = self.crisis_first_clears(self.crisis_rows(lower), tiers)
+            if not self.crisis_tier_set(ROMAN[lower]):
+                continue
+            rows = self.crisis_rows(lower)
+            new = self.crisis_first_clears(rows, tiers)
             if new:
                 logger.info(f'First clears before repeats: {ROMAN[lower]} {[stage.cn.strip() for stage in new]}')
                 return new
             done.add(lower)
+            if all(rows.get(stage) for stage in regular):
+                tiers.mark_cleared('crisis', lower, len(regular))
         return []
 
     def crisis_auto(self):
         """
         Crisis.Stage = auto: the highest tier that is open and was not lost by this team, a stage not cleared yet
-        before the others (its stars are paid once), those of the lower tiers before a repeat too, and the surprise
-        stages while their keys last.
+        before the others (its stars are paid once), those of the lower tiers too with Crisis.LowerFirstClears, and
+        the surprise stages while their keys last.
 
         Pages:
             in: page_crisis
@@ -526,7 +532,7 @@ class Crisis(Combat):
             if cleared:
                 tiers.mark('crisis', tier)
             new = self.crisis_first_clears(rows, tiers)
-            if not new and cleared:
+            if not new and cleared and self.config.Crisis.LowerFirstClears:
                 new = self.crisis_first_below(tier, tiers, done)
                 if not new and not self.crisis_tier_set(ROMAN[tier]):
                     break
