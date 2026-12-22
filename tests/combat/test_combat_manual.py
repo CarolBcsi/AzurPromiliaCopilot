@@ -470,6 +470,30 @@ class TestClosedPopup:
         assert len(decisions) == (2 if claimed else 1)
         assert (main.combat_claimed, main.combat_done, main.combat_resource) == (claimed, done, resource)
 
+    def test_stage_ends_on_the_way_back(self, monkeypatch):
+        # The result page comes while she walks to the chest: the finger is lifted before the first tap on it
+        chest, cleared, result = map(frame, ('combat/chest', 'combat/manual_cleared', 'combat/result'))
+        main = fighter(chest, *[cleared] * 5, *[result] * 3, cleared)
+        moves = main.joystick.moves
+
+        def decide():
+            main.device.screenshot()
+            return True
+
+        def tap(button, interval=0):
+            shown = main.appear(button)
+            if shown:
+                moves.append(('tap', button.name))
+            return shown
+        monkeypatch.setattr(main, '_combat_chest_decide', decide)
+        monkeypatch.setattr(main, 'combat_chest_step', lambda: moves.append(('walk',)) or 'walk')
+        monkeypatch.setattr(main, 'appear_then_click', tap)
+        monkeypatch.setattr(main, 'is_combat_ready', lambda: main.device.shown > 8)
+        assert main.combat_finish()
+        walked = max(i for i, move in enumerate(moves) if move == ('walk',))
+        assert moves[walked + 1] == ('release',)
+        assert ('tap', 'RESULT_BACK') in moves[walked + 2:]
+
     def test_toggle_is_left_alone(self):
         main = fighter(frame('combat/hud_auto_off'))
         main._auto_off_timer = Timer(0).start()
