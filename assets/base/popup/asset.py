@@ -53,7 +53,7 @@ GET_REWARD = Asset(
 # Arrow in the corner of a speech bubble of a page's guide, shown on the first visit
 GUIDE_BUBBLE_NEXT = Asset(
     path=_path_, name='GUIDE_BUBBLE_NEXT',
-    search=(200, 200, 1280, 720),
+    search=(0, 0, 1280, 720),
     template=lambda: (
         Template(
             area=(759, 386, 780, 402), color=(227, 232, 234)

@@ -7,7 +7,6 @@ from assets.base.popup.asset import (
     ADVENTURE_MAP_CHECK,
     APPEARANCE_CHECK,
     GET_REWARD,
-    GUIDE_BUBBLE_NEXT,
     GUIDE_CARD_CHECK,
     GUIDE_CARD_CLOSE,
     IME_CHECK,
@@ -364,19 +363,6 @@ class PopupHandler(ModuleBase):
             return True
         if self.click_interval(GUIDE_CARD_NEXT, interval=interval):
             logger.info('Guide card: next page')
-            return True
-        return False
-
-    def handle_guide_bubble(self, interval=1):
-        """
-        The guide of a page on its first visit: speech bubbles one after another, each with an arrow in its
-        corner once its text is written. The page is drawn beneath them and matches, a tap only turns the bubble.
-
-        Returns:
-            bool: If clicked
-        """
-        if self.appear_then_click(GUIDE_BUBBLE_NEXT, interval=interval):
-            logger.info('Guide bubble: next')
             return True
         return False
 

@@ -124,7 +124,8 @@ class TestPagesJp:
 
 
 @pytest.mark.parametrize('frame', (1, 2, 3, 4))
-def test_guide_lies_over_the_page(frame):
+def test_guide_lies_over_the_page(frame, monkeypatch):
+    monkeypatch.setattr(ScreenshotDevice, 'click_record_remove', lambda self, button: 0, raising=False)
     main = Dungeon(Config('template'), device=ScreenshotDevice(
         image_load(os.path.join(ROOT, f'collection/event/jp_event_guide{frame}.webp'))))
     assert main.is_event_stage_page()

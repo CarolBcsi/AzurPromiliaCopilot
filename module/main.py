@@ -22,8 +22,8 @@ from module.config.texts import task_name
 from module.error_zip import ErrorZip, error_header
 from module.exception import (
     BrowserInUseError, EmulatorNotRunningError, FieldCombatBlockedError, GameBugError, GameNotRunningError,
-    GamePageUnknownError, GameStuckError, GameTooManyClickError, NeedPlayerError, OtherDeviceError,
-    RequestHumanTakeover, ScriptError, TaskStop)
+    GamePageUnknownError, GameStuckError, GameTooManyClickError, GuideWaitsError, NeedPlayerError,
+    OtherDeviceError, RequestHumanTakeover, ScriptError, TaskStop)
 from module.explain import LANGS, explain
 from module.history import DayHistory
 from module.pause import (
@@ -68,6 +68,8 @@ def privacy_mask(image):
     return image
 
 
+# Minutes to the next look at a guide the player is working through
+GUIDE_LOOK_MINUTES = 2
 # Stops only the player ends, keys of module.explain.EXPLAIN, see Scheduler._mark_stop()
 STOP_MARKS = ('client_check', 'account_banned', 'other_device_stop')
 
@@ -320,7 +322,10 @@ class Scheduler(TaskEntryGenerated):
             logger.error(e)
             self._stop_on_client_check()
             self._save_error_log()
-            if not isinstance(self._task_error, (GameBugError, FieldCombatBlockedError, OtherDeviceError)) \
+            self._guide_waits()
+            # Under a guide that waits for the player no X answers either, a restart leaves the page it is about
+            if not isinstance(
+                    self._task_error, (GameBugError, FieldCombatBlockedError, GuideWaitsError, OtherDeviceError)) \
                     and self._rescue_game():
                 return False
             if isinstance(self._task_error, OtherDeviceError):
@@ -447,6 +452,38 @@ class Scheduler(TaskEntryGenerated):
             self.config.cross_set('RestartGame', 'Scheduler', 'NextRun', getnow())
             # The game runs, but it only shows the dialog: this restart is not left out
             self.skip_first_tasks.discard('RestartGame')
+
+    def _guide_waits(self):
+        """
+        A task got stuck: if a guide of the game that only the player can go on with is on the screen, that is the
+        error of the task, not the button it clicked in vain. One the game skips is out of the way for the rescue
+        """
+        if 'device' not in self.__dict__ or isinstance(self._task_error, (GuideWaitsError, OtherDeviceError)):
+            return
+        from tasks.base.guide import find_waiting_guide
+        from tasks.base.ui import UI
+        try:
+            text = find_waiting_guide(getattr(self.device, 'image', None))
+            if text:
+                ui = UI(self.config, self.device)
+                if ui.guide_may_skip(text) and ui.guide_skip():
+                    return
+        except SchedulerStop:
+            raise
+        except Exception as e:
+            logger.warning(f'Last screenshot not checked for a guide: {type(e).__name__}: {e}')
+            return
+        if text:
+            self._task_error = GuideWaitsError(text)
+            logger.error(f'A guide of the game waits for the player: {text}')
+
+    @staticmethod
+    def _guide_line(lang, text):
+        """
+        Returns:
+            str: The line of a message that quotes the guide
+        """
+        return notify.text(lang, f'引导写着：「{text}」', f'The guide says: "{text}"')
 
     def _rescue_game(self):
         """
@@ -677,6 +714,8 @@ class Scheduler(TaskEntryGenerated):
             logger.critical(f'{task} failed for hours, since {entry.since.astimezone()}: {error}')
             logger.critical('Request human takeover')
             self.pause_record.clear(task)
+            if isinstance(error, GuideWaitsError):
+                raise SchedulerError from NeedPlayerError('guide_stop', str(error))
             raise SchedulerError
         if not entry.is_active():
             return
@@ -695,12 +734,70 @@ class Scheduler(TaskEntryGenerated):
             self._other_device_wait(entry)
             self.config.task_call(task)
             return
+        if isinstance(error, GuideWaitsError):
+            self._guide_wait_over(entry)
+            self.config.task_call(task)
+            return
         while self._restart_wait(entry.until) and self._browser_in_use(error):
             # Look again without the restart task: its log would repeat every few minutes
             entry, _ = self.pause_record.fail_restart(task, error)
             self.config.cross_set(task, 'Scheduler', 'NextRun', entry.until)
             logger.info(f'The browser is still in use by another APC, look again at {entry.until.astimezone()}')
         self.config.task_call(task)
+
+    def _guide_wait_over(self, entry):
+        """
+        A guide over the main screen: a restart brings it back and takes the game from a player who works through it.
+        So as long as one stands the wait goes on. It ends when the screen shows something else, when the player runs
+        RestartGame or changes what is done with such a guide.
+
+        Args:
+            entry (PauseEntry): Of RestartGame
+        """
+        minutes = entry.until - entry.last
+        choice = self.config.ErrorHandling.FirstVisitGuide
+        last = entry.detail
+        while 1:
+            if not self._restart_wait(entry.until):
+                next_run = self.config.cross_get('RestartGame', 'Scheduler', 'NextRun')
+                if next_run is not None and next_run <= getnow():
+                    logger.info('RestartGame was started by the player')
+                    return
+                if self.config.ErrorHandling.FirstVisitGuide != choice:
+                    return
+                continue
+            text, waits = self._guide_look(entry.detail)
+            # One APC answers itself is only there while the player is at it
+            if not text or not waits and text == last:
+                logger.info('The guide is gone, restart the game')
+                return
+            last = text
+            entry.until = getnow() + (minutes if waits else timedelta(minutes=GUIDE_LOOK_MINUTES))
+            self.pause_record.put(entry)
+            self.config.task_delay(target=entry.until, task='RestartGame')
+            logger.info(f'A guide still stands, no restart, look again at {entry.until.astimezone()}: {text}')
+
+    def _guide_look(self, detail):
+        """
+        Args:
+            detail (str): Text of the guide that is waited for
+
+        Returns:
+            tuple[str, bool]: Text of the guide on the screen now, '' if there is none; and if it waits for the player
+        """
+        if 'device' not in self.__dict__:
+            return '', False
+        from tasks.base.guide import find_waiting_guide, guide_on_screen
+        try:
+            self.device.stuck_record_clear()
+            image = self.device.screenshot()
+            text = guide_on_screen(image)
+            return text, bool(text) and (text[:200] == detail or bool(find_waiting_guide(image)))
+        except SchedulerStop:
+            raise
+        except Exception as e:
+            logger.warning(f'The game can not be looked at: {type(e).__name__}: {e}')
+            return '', False
 
     def _other_device(self, task, error, seconds):
         """
@@ -824,6 +921,8 @@ class Scheduler(TaskEntryGenerated):
         """
         reason = explain(entry.reason)
         logger.warning(f'{task_name(entry.task)}：{reason.title()}。{reason.cause()}。{reason.step()}')
+        if entry.reason == 'guide_waits':
+            logger.warning(self._guide_line(LANGS[0], entry.detail))
         if entry.pauses > 1:
             # Told at the first pause, the daily report has the rest
             return
@@ -841,7 +940,8 @@ class Scheduler(TaskEntryGenerated):
             title = notify.text(lang, f'「{name}」暂停：', f'{name} paused: ')
             later = notify.text(lang, f'其他任务照常运行，{clock} 再试这个任务',
                                 f'The other tasks go on, this one is tried again at {clock}')
-        self._send_explained('pause', reason, title=title, extra=(later,))
+        extra = (self._guide_line(lang, entry.detail), later) if entry.reason == 'guide_waits' else (later,)
+        self._send_explained('pause', reason, title=title, extra=extra)
 
     def notify_resume(self, entry):
         """
