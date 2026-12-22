@@ -13,6 +13,7 @@ What the game does (seen live 2026-12-22):
 import re
 from datetime import timedelta
 
+import cv2
 from alasio.base.timer import Timer, getnow
 from alasio.logger import logger
 
@@ -31,8 +32,29 @@ from tasks.event.record import event_record_set, event_records, event_window
 from tasks.freebies.notice import red_dots
 from tasks.grow.feed import stage_drops
 
+
+
+class EnlargedOcr(Ocr):
+    """Small dim text: the names of locked stages on JP are only found in the enlarged image"""
+    SCALE = 1.5
+
+    def pre_process(self, image):
+        return cv2.resize(image, None, fx=self.SCALE, fy=self.SCALE, interpolation=cv2.INTER_CUBIC)
+
+    def detect_and_ocr(self, image, direct_ocr=False):
+        results = super().detect_and_ocr(image, direct_ocr=direct_ocr)
+        left, top = (0, 0) if direct_ocr else self.area[:2]
+        for result in results:
+            x1, y1, x2, y2 = result.box
+            result.box = (int(left + (x1 - left) / self.SCALE), int(top + (y1 - top) / self.SCALE),
+                          int(left + (x2 - left) / self.SCALE), int(top + (y2 - top) / self.SCALE))
+        return results
+
+
 # Stage page: the names on the banners, a locked one has 未解锁 below its name
-OCR_EVENT_STAGES = Ocr((55, 270, 800, 440), name='OCR_EVENT_STAGES')
+OCR_EVENT_STAGES = EnlargedOcr((55, 270, 800, 440), name='OCR_EVENT_STAGES')
+# The banner right of it is cut off, its lock is not told for sure
+EVENT_STAGE_RIGHT = 720
 EVENT_STAGE_LIST = DragList('EVENT_STAGE_LIST', area=(60, 130, 780, 600), direction='right', drag_vector=(0.4, 0.5),
                             drag_area=(80, 470, 760, 560))
 OCR_EVENT_STAGE_TITLE = Ocr((930, 118, 1115, 158), name='OCR_EVENT_STAGE_TITLE')
@@ -183,14 +205,13 @@ class EventStageRun(EventStageCombat, CombatTeam):
         """
         results = OCR_EVENT_STAGES.detect_and_ocr(self.device.image)
         stages = [s for s in EventStage.all() if s.event == event.id]
-        # Of a banner cut off at the right edge the word is cut too, its name does not match then
         locks = [r.center for r in results if has_word(r.ocr_text, '未解锁')]
         shown = {}
         for result in results:
             stage = EventStage.find_ocr(result.ocr_text, candidates=stages)
-            if stage is None:
-                continue
             x, y = result.center
+            if stage is None or x > EVENT_STAGE_RIGHT:
+                continue
             locked = any(abs(lx - x) < 45 and 0 < ly - y < 90 for lx, ly in locks)
             shown[stage.index] = (ClickButton((x - 30, y - 15, x + 30, y + 15), name=f'EVENT_STAGE_{stage.index}'),
                                   not locked)

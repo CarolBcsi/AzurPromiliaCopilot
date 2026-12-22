@@ -13,6 +13,7 @@ from tasks.event.keywords import GameEvent
 from tasks.shop.planner import EVENT_FILTER_DEFAULT, Offer, goods_class, plan_purchase
 from tasks.shop.shop import Shop
 from tasks.shop.ui import ShopCard
+from tests.jp_util import jp
 
 EVENT = GameEvent.find(10001)
 GOODS = [g for shop in mod.EventShop.event_shops(EVENT) for g in shop.goods]
@@ -35,6 +36,15 @@ class TestPage:
     def test_mall_is_another_page(self, main: Shop):
         # The same icon, but it sells for real money too
         assert main.ui_get_current_page() == page_shop
+
+    @pytest.mark.usefixtures(jp.__name__)
+    @image('event/jp_event_shop.webp')
+    def test_top_jp(self, main: Shop):
+        assert main.ui_get_current_page() == page_event_shop
+        assert main.event_points() == 100
+        assert cards(main) == {
+            1001507: (4, 220), 1001509: (1, 1000), 1001510: (1, 1000), 1001511: (1, 800),
+            1001512: (3, 400), 1001514: (6, 120), 1001515: (10, 60), 1001516: (30, 20)}
 
     @image('event/shop_sold.webp')
     def test_sold(self, main: Shop):

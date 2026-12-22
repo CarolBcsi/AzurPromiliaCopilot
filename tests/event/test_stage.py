@@ -14,7 +14,8 @@ from module.config.config import Config
 from tasks.base.page import page_event, page_event_road, page_event_stage
 from tasks.dungeon.dungeon import Dungeon
 from tasks.event.keywords import EventStage, GameEvent
-from tasks.event.page import EVENT_GOTO_STAGE, event_end, time_left
+from tasks.event.page import EVENT_GOTO_STAGE, OCR_EVENT_LEFT, event_end, time_left
+from tests.jp_util import jp
 from tests.sim import SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -79,6 +80,38 @@ class TestPages:
         main.event_stage_running = True
         main.combat_claim, main.combat_cost, main.combat_done, main.combat_claimed = True, 0, 0, 0
         assert main._combat_chest_decide() and main.combat_claimed == 1
+
+
+@pytest.mark.usefixtures(jp.__name__)
+class TestPagesJp:
+    @image('event/jp_event_hub_stage_tab.webp')
+    def test_hub(self, main: Dungeon):
+        assert main.event_tab_find(EVENT)[1]
+        assert main.appear(EVENT_GOTO_STAGE)
+
+    @image('event/jp_event_stages.webp')
+    def test_stages(self, main: Dungeon):
+        shown = main.event_stages_shown(EVENT)
+        assert shown[1][1] and not any(is_open for index, (_, is_open) in shown.items() if index > 1)
+        assert len(shown) >= 5
+        assert main.event_stage_select(EVENT, 1) == STAGES[1]
+        assert main.event_stage_cost(STAGES[1]) == 0
+        assert main.event_read_bonus() == 6
+        assert main.stamina_get() == 360
+        assert time_left(OCR_EVENT_LEFT.ocr_single_line(main.device.image)) == timedelta(days=13, hours=15)
+        assert not main.handle_guide_bubble()
+
+    @image('event/jp_event_road.webp')
+    def test_road(self, main: Dungeon):
+        assert main.ui_get_current_page() == page_event_road
+
+
+@pytest.mark.parametrize('frame', (1, 2, 3, 4))
+def test_guide_lies_over_the_page(frame):
+    main = Dungeon(Config('template'), device=ScreenshotDevice(
+        image_load(os.path.join(ROOT, f'collection/event/jp_event_guide{frame}.webp'))))
+    assert main.is_event_stage_page()
+    assert main.handle_guide_bubble()
 
 
 def test_chest_with_a_price_is_left(clock):

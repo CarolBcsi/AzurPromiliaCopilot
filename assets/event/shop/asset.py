@@ -15,5 +15,9 @@ EVENT_SHOP_CHECK = Asset(
             area=(78, 28, 163, 51), color=(107, 112, 121)
             # source='~ev_shop_top.webp'
         ),
+        Template(
+            lang='jp', area=(76, 27, 206, 52), color=(103, 108, 117)
+            # source='~jp_event_shop.webp'
+        ),
     )
 )

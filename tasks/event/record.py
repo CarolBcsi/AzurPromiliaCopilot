@@ -19,7 +19,7 @@ from tasks.event.keywords import EventDelivery
 # (start, end) of events as announced, UTC+8, by client: used until the page gives the real end
 ANNOUNCED = {
     # Read off its page on 2026-12-22
-    10001: {'cn': (None, '2027-01-05 03:59')},
+    10001: {'cn': (None, '2027-01-05 03:59'), 'jp': (None, '2027-01-05 03:59')},
     # JP: 12-24 05:00 to 01-05 04:59 JST. The CN start is not announced, taken as the same moment
     30001: {'cn': ('2026-12-24 04:00', '2027-01-05 03:59'), 'jp': ('2026-12-24 04:00', '2027-01-05 03:59')},
 }

@@ -30,7 +30,7 @@ EVENT_SHOP_GRID = CardGrid(
     drag=DragList('EVENT_SHOP_GRID', area=(548, 76, 1226, 656), direction='down', drag_vector=(0.45, 0.55),
                   drag_area=(882, 120, 893, 640)))
 # The headers 阶段一 .. 阶段三 of the sections: the text at the left of the grid
-EVENT_SECTIONS = {'阶段一': 0, '阶段二': 1, '阶段三': 2}
+EVENT_SECTIONS = {'阶段一': 0, '阶段二': 1, '阶段三': 2, '第1段階': 0, '第2段階': 1, '第3段階': 2}
 # The dialog of a card is the one of the 商城
 EVENT_SHOP_DIALOG = ShopDialog(
     name='EVENT_SHOP_DIALOG',

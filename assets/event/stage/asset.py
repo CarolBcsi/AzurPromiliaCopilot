@@ -16,6 +16,10 @@ EVENT_GOTO_STAGE = Asset(
             area=(996, 614, 1062, 637), color=(171, 112, 112)
             # source='~event_hub_zuling.webp'
         ),
+        Template(
+            lang='jp', area=(1012, 614, 1048, 636), color=(178, 122, 122)
+            # source='~jp_event_hub_stage_tab.webp'
+        ),
     )
 )
 # Title 指引之路, the rewards for stars and clears of 祖灵战歌
@@ -26,6 +30,10 @@ EVENT_ROAD_CHECK = Asset(
         Template(
             area=(76, 28, 164, 51), color=(172, 126, 126)
             # source='~event_road.webp'
+        ),
+        Template(
+            lang='jp', area=(76, 27, 165, 51), color=(178, 132, 131)
+            # source='~jp_event_road.webp'
         ),
     )
 )

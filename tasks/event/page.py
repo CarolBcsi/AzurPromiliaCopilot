@@ -95,7 +95,7 @@ class EventPage(UI):
         logger.hr('Event stage enter', level=2)
         self.device.screenshot()
         if self.is_event_stage_page():
-            return True
+            return self.event_stage_wait(event)
         self.ui_ensure(page_event)
         # The tabs slide in after the page opens
         self.wait_until_stable(EVENT_TABS.button, timeout=Timer(3, count=6))
@@ -103,19 +103,41 @@ class EventPage(UI):
                 and EVENT_TABS.insight(self, find=lambda: self.event_tab_find(event), forward=False) is None:
             logger.info(f'The events page has no {event.cn}')
             return False
-        for _ in self.loop(timeout=60):
+        return self.event_stage_wait(event)
+
+    def event_stage_wait(self, event):
+        """
+        From the tab of the event to its stages. The first visit has a guide of speech bubbles on the page.
+
+        Returns:
+            bool: False if the stages did not open
+
+        Pages:
+            in: page_event with the tab on screen, or page_event_stage
+            out: page_event_stage
+        """
+        settled = Timer(2, count=4).start()
+        # Less than what counts as stuck
+        for _ in self.loop(timeout=45):
+            if self.handle_guide_bubble():
+                settled.reset()
+                continue
             if self.is_event_stage_page():
-                return True
+                if settled.reached():
+                    return True
+                continue
+            settled.reset()
             if self.handle_reward():
                 continue
             if self.appear(EVENT_CHECK):
-                if self.appear(EVENT_GOTO_STAGE):
-                    self.click_interval(EVENT_GOTO_STAGE, interval=3)
-                    continue
                 tab = self.event_tab_find(event)
-                if tab is not None and not tab[1]:
-                    self.click_interval(tab[0], interval=2)
-                continue
+                if tab is None:
+                    continue
+                button, selected = tab
+                if not selected:
+                    self.click_interval(button, interval=2)
+                elif self.appear(EVENT_GOTO_STAGE):
+                    self.click_interval(EVENT_GOTO_STAGE, interval=3)
         logger.warning(f'The stages of {event.cn} did not open')
         return False
 
