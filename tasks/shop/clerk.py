@@ -297,7 +297,7 @@ class ShopClerk(ShopUI):
         eggs = {int(k): float(v) for k, v in (data.get('egg_priority') or {}).items() if float(v) > 0}
         return wants or None, eggs or None
 
-    def shop_trade(self, grid, dialog, candidates, balance, sections=None, buyable=None, **plan_kwargs):
+    def shop_trade(self, grid, dialog, candidates, balance, sections=None, buyable=None, hold=(), **plan_kwargs):
         """
         Read the grid, plan, buy, check (ALAS GeneralShop.run).
 
@@ -310,6 +310,7 @@ class ShopClerk(ShopUI):
             balance (int): The currency owned
             buyable (list[ShopGoods] | None): The goods the plan may buy, None for every candidate
             sections (tuple[int, ...] | list[int] | None): Ordered shop sections for early-stop scanning
+            hold (list[ShopGoods]): Goods the currency is kept for while they are locked, see shop_hold()
             **plan_kwargs: plan_purchase()
 
         Returns:
@@ -350,6 +351,7 @@ class ShopClerk(ShopUI):
             return unseen_first(cards, looked, balance, buyable=buyable, **plan_kwargs)
 
         cards = self.shop_scan(grid, candidates, wanted=looked, sections=sections)
+        shop_hold(cards, hold)
         cur_view = getattr(self, '_shop_scan_view', 0)
         first = missed()
         if first is not None:
@@ -362,6 +364,7 @@ class ShopClerk(ShopUI):
                 old = cards.get(goods)
                 if old is None or old.left < 0 <= card.left or (old.others and not card.others):
                     cards[goods] = card
+            shop_hold(cards, hold)
             first = missed()
             if first is not None:
                 logger.info(f'{first.cn}({first.id}) is not on the page, or its limit is not readable')
@@ -370,6 +373,7 @@ class ShopClerk(ShopUI):
             logger.warning(f'Buy nothing that comes after {first.cn}({first.id}) today')
             order = purchase_order(cards, looked, buyable=buyable, **plan_kwargs)
             plan = [(g, n) for g, n in plan if order.index(g) < order.index(first)]
+        plan = plan_unlocked(plan, cards)
         logger.attr('ShopPlan', plan_text(plan))
         bought = []
         # the grid is where the scan stopped, buy from the end back
@@ -394,6 +398,34 @@ class ShopClerk(ShopUI):
             if n != planned.get(goods, 0):
                 logger.warning(f'{goods.cn}({goods.id}): planned x{planned.get(goods, 0)}, bought x{n}')
         return [(g, n) for g, n in bought if n > 0]
+
+
+def shop_hold(cards, hold):
+    """
+    Mark the locked cards of goods the player wants first: the plan counts them as on sale, so their price is not spent
+    on what comes after them, and plan_unlocked() takes them out before anything is bought.
+
+    Args:
+        cards (dict[ShopGoods, ShopCard]): shop_scan()
+        hold (list[ShopGoods]):
+
+    Returns:
+        list[ShopGoods]: Locked goods the currency is kept for
+    """
+    for card in cards.values():
+        card.held = card.locked and card.left != 0 and card.goods in hold
+    return [goods for goods, card in cards.items() if card.held]
+
+
+def plan_unlocked(plan, cards):
+    """
+    Returns:
+        list[tuple[ShopGoods, int]]: The plan without the locked goods the currency is kept for
+    """
+    kept = [(goods, count) for goods, count in plan if goods in cards and cards[goods].locked]
+    if kept:
+        logger.info(f'Kept {spent(kept)} for locked goods: {plan_text(kept)}')
+    return [(goods, count) for goods, count in plan if (goods, count) not in kept]
 
 
 def unseen_first(cards, wanted, balance, buyable=None, **plan_kwargs):
