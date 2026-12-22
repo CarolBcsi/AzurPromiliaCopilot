@@ -6,6 +6,7 @@ from datetime import datetime
 import numpy as np
 import pytest
 
+from module.base.server_day import SERVER_TZ
 from tasks.home.loop.catalog import (
     Catalog, Crop, Recipe, base_key, by_base, home_catalog, order_demand, recipe_key, seed_crops, station_speed)
 from tasks.home.loop.day import loop_day, week_start
@@ -15,7 +16,7 @@ from tasks.home.loop.economy import (
 from tasks.home.loop.state import HomeState
 
 HOUR = 3600
-T = int(datetime(2026, 12, 23, 12).timestamp())
+T = int(datetime(2026, 12, 23, 12, tzinfo=SERVER_TZ).timestamp())
 POT, FURNACE, WORKSHOP = 10001, 2004, 2023
 WHEAT, BISCUIT, SOUP, ORE, INGOT, TOY = 'wheat', 'biscuit', 'soup', 'ore', 'ingot', 'toy'
 PLACED = {1000: 2, 2004: 2, 2007: 2, 2008: 2, 2009: 1, 2014: 1, 2020: 1, 2021: 1, 2022: 1, 2023: 1, 2027: 1, 10001: 2}
@@ -238,8 +239,9 @@ class TestDay:
 
     def test_week(self):
         # Wednesday 12-23: the week began on Monday 04:00
-        assert week_start(T) == int(datetime(2026, 12, 21, 4).timestamp())
-        assert week_start(datetime(2026, 12, 21, 3).timestamp()) == int(datetime(2026, 12, 14, 4).timestamp())
+        assert week_start(T) == int(datetime(2026, 12, 21, 4, tzinfo=SERVER_TZ).timestamp())
+        before = datetime(2026, 12, 21, 3, tzinfo=SERVER_TZ).timestamp()
+        assert week_start(before) == int(datetime(2026, 12, 14, 4, tzinfo=SERVER_TZ).timestamp())
 
 
 def test_mined_are_the_four_ores():

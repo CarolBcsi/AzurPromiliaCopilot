@@ -7,9 +7,9 @@ The first base of a home task: each method reads through the chore it wraps and 
 import time
 from datetime import timedelta
 
-from alasio.base.timer import getnow
 from alasio.logger import logger
 
+from module.base.server_day import RESET_HOUR, server_now
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood
 from tasks.home.loop.catalog import item_products, recipe_key
@@ -24,8 +24,6 @@ STATION_TASKS = {2014: 'HomeMill', 10001: 'HomeCook', 2027: 'HomeCook'}
 MILL, COOKING_POT = 2014, 10001
 # currency id of the home coins
 HOME_COIN = 103
-# 游戏日 starts at 04:00
-RESET_HOUR = 4
 
 
 def loop_mode(config):
@@ -39,13 +37,14 @@ def loop_mode(config):
 def next_reset(now):
     """
     Args:
-        now (datetime): Local time
+        now (float): Unix seconds
 
     Returns:
-        datetime: The next 04:00
+        int: Unix seconds of the next 04:00 of the server
     """
+    now = server_now(float(now))
     reset = now.replace(hour=RESET_HOUR, minute=0, second=0, microsecond=0)
-    return reset if now < reset else reset + timedelta(days=1)
+    return int((reset if now < reset else reset + timedelta(days=1)).timestamp())
 
 
 class HomeLoopNotes:
@@ -122,7 +121,7 @@ class HomeLoopNotes:
         plan = loop_plan(
             state, now, buildings=self.loop_buildings(), plots=plots,
             player_level=known_player_level(self.config, default=0),
-            reset=int(next_reset(getnow().astimezone()).timestamp()),
+            reset=next_reset(now),
         )
         self.loop_count(state, plan, now)
         day = self.loop_today(now)
