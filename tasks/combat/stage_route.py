@@ -27,6 +27,9 @@ from alasio.ext import env
 FOLDER = 'assets/combat/route'
 NO_WAY = 65535
 SPOTS = 500
+# Scenes with a way that no fight has walked yet and that half of the simulated walks miss: 637, over boulders to its
+# second place. Crisis.Stage = auto leaves their stages out. Take a scene out of here after a won fight in it.
+UNPROVEN = {637}
 # Metres round the last place she may stand at after the fight there
 FIGHT_METRES = 14.
 # Metres a distance is off, standing and on the run (the frame is late)
@@ -77,6 +80,14 @@ class StageRoute:
         """
         scene = _index().get(str(dungeon))
         return None if scene is None else _load(scene)
+
+    @staticmethod
+    def unproven(dungeon):
+        """
+        Returns:
+            bool: If a way of its scene is not known to lead there
+        """
+        return _index().get(str(dungeon)) in UNPROVEN
 
 
 @lru_cache
