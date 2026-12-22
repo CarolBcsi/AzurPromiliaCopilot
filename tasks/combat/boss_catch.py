@@ -4,7 +4,7 @@ WorldBoss / elite top HP bar meter, shiny/special boss guard, and weaken-and-cat
 Verified against 3325092 client tables (`world_bosses.json`, `pet.json`, `cellBattleBossHp.lua`,
 `petManager.lua`) and calibrated against real combat screenshots in `collection/combat/`:
 - Top boss HP bar (`cellBattleBossHp`): x=434..845 (412 px), y=47..54 (8 px), with the Star-link card
-  threshold tick overlaid at `catch_hp / 10000` for catchable open-world bosses & elites.
+  threshold tick on the last bar of catchable open-world bosses & elites, see `boss_catch_hp_ratio`.
 - Boss / species name above the bar (`OCR_BOSS_NAME`): displays `pet.nameSp` (`异色...`) / special
   variant names when a special/shiny boss spawns.
 - Catchable open-world bosses/elites: 26/27 in `WorldBoss` (`pet > 0` and `catch_hp > 0`); `1001001 巨刺凶鸟`
@@ -282,12 +282,17 @@ def is_boss_catchable(boss):
 
 def boss_catch_hp_ratio(boss):
     """
-    HP threshold ratio `(0.0..1.0)` at or below which `boss` becomes catchable (`boss.catch_hp / 10000`).
+    Fill of the last HP bar `(0.0..1.0)` at or below which `boss` becomes catchable, where the game draws its card mark.
+    `boss.catch_hp` is a share of the whole HP, the last of several bars holds only a part of it (阿玛尔蒂亚 「3|7」:
+    18 % of the whole are 25.7 % of the bar).
     Returns 0.0 if `boss` is None or uncatchable.
     """
     if not is_boss_catchable(boss):
         return 0.0
-    return round(float(boss.catch_hp) / 10000.0, 4)
+    ratio = float(boss.catch_hp) / 10000.0
+    if boss.hp_bars:
+        ratio *= sum(boss.hp_bars) / boss.hp_bars[-1]
+    return round(min(ratio, 1.0), 4)
 
 
 def _stock_known_for_pool(stock_record, pool):
@@ -451,8 +456,8 @@ class BossCatchMixin:
         on_shiny=None,
     ):
         """
-        Weaken a catchable open-world boss/elite to `boss.catch_hp` with 2-stage attack throttling,
-        enforcing the zero-attack shiny/special guard, then switch into in-battle Star-link mode
+        Weaken a catchable open-world boss/elite to its card mark (`boss_catch_hp_ratio`) with 2-stage attack
+        throttling, enforcing the zero-attack shiny/special guard, then switch into in-battle Star-link mode
         and throw `boss`-tier Star-link cards (`4/6/5/9`, never `1000091`).
 
         Args:
@@ -483,6 +488,7 @@ class BossCatchMixin:
         target_hp = boss_catch_hp_ratio(boss)
         throws_spent = 0
         throw_results = []
+        first_card_hp = None
         shiny_starlink = False
         skip_next_weaken = False
         realigns = 0
@@ -560,6 +566,8 @@ class BossCatchMixin:
                         throw_results=throw_results,
                     )
 
+                if not throws_spent:
+                    first_card_hp = boss_hp_ratio(self.device.image)
                 remaining = max(1, max_throws - throws_spent)
                 catch_res = self.catch(
                     card=card,
@@ -718,6 +726,10 @@ class BossCatchMixin:
                 skip_next_weaken = True
         finally:
             self.combat_enemies = ()
+            if throws_spent:
+                hp = 'unread' if first_card_hp is None else f'{first_card_hp:.1%}'
+                logger.attr('BossCatchCost',
+                            f'{boss.cn}: {throws_spent} cards, first at HP {hp} (mark {target_hp:.1%})')
 
         return BossCatchOutcome(
             status='escaped',

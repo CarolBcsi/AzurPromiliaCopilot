@@ -4,11 +4,20 @@ collection/combat/boss_bars.webp. The lengths were read off the frames by eye.
 """
 import os
 
+import cv2
 import numpy as np
 import pytest
 
 from alasio.base.image.imfile import image_load
-from tasks.combat.boss_catch import boss_active_layer_ratio, boss_bar, boss_hp_ratio
+from tasks.combat.boss_catch import (
+    BOSS_HP_BAR,
+    BOSS_HP_WIDTH,
+    boss_active_layer_ratio,
+    boss_bar,
+    boss_catch_hp_ratio,
+    boss_hp_ratio,
+)
+from tasks.world.keywords import WorldBoss
 
 SHEET = os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'combat', 'boss_bars.webp')
 STRIP_AT = (424, 24)
@@ -78,3 +87,33 @@ def test_no_bar(i):
 def test_no_frame():
     assert boss_bar(None) is None
     assert boss_bar(np.zeros((40, 40, 3), np.uint8)) is None
+
+
+ELITE = os.path.join(os.path.dirname(SHEET), 'field_elite.webp')
+
+
+def card_mark(image):
+    """
+    Returns:
+        tuple[float, float]: (similarity, middle of the card mark as a share of the bar)
+    """
+    card = image_load(ELITE)[38:62, 546:567]
+    row = image[34:62, BOSS_HP_BAR[0]:BOSS_HP_BAR[2] + 1]
+    _, similarity, _, (x, _) = cv2.minMaxLoc(cv2.matchTemplate(row, card, cv2.TM_CCOEFF_NORMED))
+    return similarity, (x + card.shape[1] / 2) / BOSS_HP_WIDTH
+
+
+@pytest.mark.parametrize('name, i', [
+    ('幻域兽·阿玛尔蒂亚', 6), ('幻域兽·阿玛尔蒂亚', 7), ('幻域兽·阿玛尔蒂亚', 11), ('幻域兽·阿玛尔蒂亚', 12),
+    ('森彩灵蝶', 17), ('钻山蜥', None),
+])
+def test_catch_hp_is_at_the_card_mark(name, i):
+    similarity, at = card_mark(image_load(ELITE) if i is None else strip(i))
+    assert similarity > 0.8
+    assert boss_catch_hp_ratio(WorldBoss.find(name)) == pytest.approx(at, abs=0.015)
+
+
+@pytest.mark.parametrize('i', [0, 9, 14, 18, 16, 31, 33])
+def test_no_card_mark(i):
+    # On the first of two bars, on the last below the mark, and in an event stage, where nothing can be caught
+    assert card_mark(strip(i))[0] < 0.5

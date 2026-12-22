@@ -139,14 +139,36 @@ class TestBossRulesAndCards:
         assert not is_boss_catchable(bird)
         assert boss_catch_hp_ratio(bird) == 0.0
         assert is_boss_catchable(butterfly)
-        assert boss_catch_hp_ratio(butterfly) == 0.15
+        assert boss_catch_hp_ratio(butterfly) == 0.30
         assert is_boss_catchable(lizard)
         assert boss_catch_hp_ratio(lizard) == 0.30
+        assert boss_catch_hp_ratio(None) == 0.0
 
         # Game table invariant: 26/27 WorldBoss entries catchable, 1001001 is the only exception
         catchable = [b for b in WorldBoss.instances.values() if is_boss_catchable(b)]
         assert len(catchable) == 26
         assert all(b.id != 1001001 for b in catchable)
+
+    @pytest.mark.parametrize('name, whole, bars, ratio', [
+        ('铁鬃霸主', 0.21, (4, 7), 0.33),
+        ('角斗蜥', 0.15, (2, 3), 0.25),
+        ('森彩灵蝶', 0.15, (1, 1), 0.30),
+        ('怯影之翼', 0.15, (2, 3), 0.25),
+        ('幻域兽·柯瑞夏', 0.15, (2, 3), 0.25),
+        ('幻域兽·阿玛尔蒂亚', 0.18, (3, 7), 0.2571),
+        ('炎鬃霸主', 0.21, (4, 7), 0.33),
+    ])
+    def test_catch_hp_of_two_bars(self, name, whole, bars, ratio):
+        # catch_hp is a share of the whole HP, the bar on screen is the last of two
+        boss = WorldBoss.find(name)
+        assert (boss.catch_hp / 10000, boss.hp_bars) == (whole, bars)
+        assert boss_catch_hp_ratio(boss) == ratio
+        assert ratio * bars[-1] / sum(bars) == pytest.approx(whole, abs=0.0001)
+
+    def test_catch_hp_of_one_bar(self):
+        bosses = [b for b in WorldBoss.instances.values() if is_boss_catchable(b)]
+        assert sum(bool(b.hp_bars) for b in bosses) == 7
+        assert all(boss_catch_hp_ratio(b) == b.catch_hp / 10000 for b in bosses if not b.hp_bars)
 
     def test_boss_cards_never_chromatic_1000091(self):
         chromatic = StarlinkCardKind.find(10)  # item=1000091 幻彩的星结卡
@@ -301,10 +323,12 @@ class TestThrottleController:
 class TestFieldCatchHpAndShinyGuard:
     def test_two_stage_weaken_stops_at_catch_hp(self, clock, monkeypatch):
         from tasks.combat import field as cf
-        hp_50 = make_boss_hp_frame(0.50)
-        hp_25 = make_boss_hp_frame(0.25)   # Inside Stage 2: (0.15, 0.30]
-        hp_14 = make_boss_hp_frame(0.14)   # <= catch_hp 0.15
-        seq = [hp_50] * 3 + [hp_25] * 2 + [hp_14] * 3
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+        catch_hp = boss_catch_hp_ratio(butterfly)
+        hp_70 = make_boss_hp_frame(0.70)
+        hp_50 = make_boss_hp_frame(0.50)   # Inside Stage 2: (0.30, 0.60]
+        hp_27 = make_boss_hp_frame(0.27)   # <= catch_hp 0.30
+        seq = [hp_70] * 3 + [hp_50] * 2 + [hp_27] * 3
         idx = [0]
         throttles = []
 
@@ -323,8 +347,7 @@ class TestFieldCatchHpAndShinyGuard:
             return orig_step(bars, approach=approach, throttle=throttle, no_burst=no_burst)
 
         main.control_step = spy_step
-        butterfly = WorldBoss.find('WorldBoss_1001004')
-        res = main.field_fight(timeout=30, provoke=True, catch_hp=0.15, boss=butterfly)
+        res = main.field_fight(timeout=30, provoke=True, catch_hp=catch_hp, boss=butterfly)
         assert res == 'catch_ready'
         assert False in throttles and True in throttles
         assert not main._control_held
@@ -413,6 +436,7 @@ class StubBossCatch(BossCatchMixin):
 
     def field_fight(self, **kwargs):
         self.fight_calls += 1
+        self.fight_catch_hp = kwargs['catch_hp']
         return self.fight_results.pop(0)
 
     def catch(self, card='boss', reserve=5, throws=5, boss=True, stop_on_escape=True):
@@ -442,7 +466,7 @@ class TestBossWeakenAndCatch:
         monkeypatch.setattr(bc, 'boss_name_ocr', lambda im: '森彩灵蝶')
 
         butterfly = WorldBoss.find('WorldBoss_1001004')
-        hp_high = make_boss_hp_frame(0.22)  # > 0.15 catch_hp
+        hp_high = make_boss_hp_frame(0.42)  # > 0.30, its catch HP
         stub = StubBossCatch(
             tmp_path,
             fight_results=['catch_ready', 'catch_ready'],
@@ -456,13 +480,48 @@ class TestBossWeakenAndCatch:
         assert out.throws == 2 and out.cards_spent == 2
         assert out.caught_kibo == KiboSpecies.find(500185)
         assert stub.fight_calls == 2 and stub.catch_calls == 2
+        assert stub.fight_catch_hp == 0.30
+
+    @pytest.mark.parametrize('first, cost', [
+        (0.27, '森彩灵蝶: 2 cards, first at HP 26.9% (mark 30.0%)'),
+        (None, '森彩灵蝶: 2 cards, first at HP unread (mark 30.0%)'),
+    ])
+    def test_cards_of_a_catch_are_logged(self, tmp_path, monkeypatch, first, cost):
+        from tasks.combat import boss_catch as bc
+        monkeypatch.setattr(bc, 'boss_name_ocr', lambda im: '森彩灵蝶')
+        attrs = {}
+        monkeypatch.setattr(bc.logger, 'attr', lambda name, text: attrs.update({name: text}))
+        # The card that missed came back, it is not the first one spent; the HP is lower at the second one
+        first = np.zeros((720, 1280, 3), np.uint8) if first is None else make_boss_hp_frame(first)
+        stub = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready'] * 3,
+            catch_runs=[
+                ('escaped', [{'result': 'miss_refunded'}], None, make_boss_hp_frame(0.29)),
+                ('escaped', [{'result': 'hit_failed'}], None, make_boss_hp_frame(0.20)),
+                ('caught', [{'result': 'caught'}], KiboSpecies.find(500185), None),
+            ],
+        )
+        looks = iter([make_boss_hp_frame(0.29), first, make_boss_hp_frame(0.20)])
+        stub.boss_lock_camera = lambda: setattr(stub.device, 'image', next(looks))
+        out = stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶'), card='boss', reserve=5, max_throws=5)
+        assert out.status == 'caught' and out.cards_spent == 2
+        assert attrs['BossCatchCost'] == cost
+
+    def test_no_card_no_cost(self, tmp_path, monkeypatch):
+        from tasks.combat import boss_catch as bc
+        attrs = {}
+        monkeypatch.setattr(bc.logger, 'attr', lambda name, text: attrs.update({name: text}))
+        stub = StubBossCatch(tmp_path, fight_results=['win'], catch_runs=[])
+        assert stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶')).status == 'died'
+        assert 'BossCatchCost' not in attrs
 
     def test_escape_while_hp_below_catch_hp_skips_reweaken(self, tmp_path, monkeypatch):
         from tasks.combat import boss_catch as bc
         monkeypatch.setattr(bc, 'boss_name_ocr', lambda im: '森彩灵蝶')
 
         butterfly = WorldBoss.find('WorldBoss_1001004')
-        hp_low = make_boss_hp_frame(0.12)  # <= 0.15 catch_hp
+        hp_low = make_boss_hp_frame(0.27)  # <= 0.30, its catch HP
         stub = StubBossCatch(
             tmp_path,
             fight_results=['catch_ready'],
@@ -511,7 +570,7 @@ class TestBossWeakenAndCatch:
         butterfly = WorldBoss.find('WorldBoss_1001004')
 
         # Knocked out of Star-link while boss healed above catch_hp -> re-weaken then catch
-        hp_high = make_boss_hp_frame(0.24)
+        hp_high = make_boss_hp_frame(0.44)
         stub1 = StubBossCatch(
             tmp_path,
             fight_results=['catch_ready', 'catch_ready'],
