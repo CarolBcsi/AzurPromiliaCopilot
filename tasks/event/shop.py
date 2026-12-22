@@ -113,6 +113,18 @@ class EventShop(ShopClerk, EventPage):
                 card.goods = twins[0]
         return cards, matched
 
+    def shop_scan(self, grid, candidates, wanted=None, sections=None):
+        """
+        A drag or two that a slow phone missed look like the end of the list (JP 12-22: one section of three listed).
+        The last section is always there, so a scan without it is done again.
+        """
+        seen = super().shop_scan(grid, candidates, wanted=wanted, sections=sections)
+        last = max(g.shop for g in (wanted or candidates))
+        if grid is EVENT_SHOP_GRID and not any(g.shop == last for g in seen):
+            logger.warning('The scan ended before the last section of the event shop, scan again')
+            seen = {**seen, **super().shop_scan(grid, candidates, wanted=wanted, sections=sections)}
+        return seen
+
     def event_points(self):
         """
         Returns:

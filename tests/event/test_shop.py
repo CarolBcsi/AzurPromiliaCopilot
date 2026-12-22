@@ -157,3 +157,15 @@ def shop(monkeypatch, days, tab):
     main = Game()
     main.has_tab = tab
     return main, records
+
+
+def test_scan_that_ended_early(monkeypatch):
+    from tasks.shop.clerk import ShopClerk
+    first, last = GOODS[0], next(g for g in GOODS if g.shop == max(g.shop for g in GOODS))
+    scans = [{first: 1}, {first: 1, last: 2}]
+    monkeypatch.setattr(ShopClerk, 'shop_scan', lambda self, *args, **kwargs: scans.pop(0))
+    main = mod.EventShop.__new__(mod.EventShop)
+    assert main.shop_scan(mod.EVENT_SHOP_GRID, GOODS) == {first: 1, last: 2} and not scans
+    # The last section was seen: one scan
+    scans[:] = [{last: 2}]
+    assert main.shop_scan(mod.EVENT_SHOP_GRID, GOODS) == {last: 2}
