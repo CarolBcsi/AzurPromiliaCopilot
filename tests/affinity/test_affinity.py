@@ -46,6 +46,14 @@ class TestAffinityPage:
         assert main.appear(MENU_CLOSE)
         assert not main.match_white(AFFINITY_CHECK)
 
+    @image('affinity/bond_panel_warm.webp')
+    def test_bond_panel_over_a_bright_scene(self, main: Affinity):
+        # 12-20 03:25: the panel is translucent, over a warm scene its colour is off while the shape is the same; the
+        # panel stayed open until GameStuckError
+        assert not main.appear(BOND_CHECK)
+        assert main.match_template(BOND_CHECK)
+        assert main.appear(MENU_CLOSE)
+
     @image('affinity/gift_line.webp')
     def test_voice_line(self, main: Affinity):
         # After ✓: the panel is hidden while she speaks, the badge shows the new affinity
