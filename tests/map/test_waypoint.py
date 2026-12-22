@@ -3,7 +3,9 @@ The goto decision on a simulated character: a point that moves along `joystick a
 speed after a short acceleration, observed at about 3 frames per second with noise and latency.
 """
 import numpy as np
+import pytest
 
+from tasks.map.control.control import MountMotion
 from tasks.map.control.waypoint import Command, DeadReckoning, GotoController, MotionModel, Waypoint, ensure_waypoints
 from tasks.map.resource.resource import angle_diff, distance
 
@@ -448,6 +450,72 @@ class TestGoto:
         assert act2 == 'arrive'
         assert distance(ch.p, (-258.4, 309.2)) <= 1.0
         assert abs(angle_diff(c2.camera, 207.)) < 25
+
+
+class Mount:
+    """Rides on at 8 m/s and turns 70 deg/s at most, as in the logs of 12-22; standing it starts in any direction"""
+    SPEED = 8.
+    TURN_RATE = 70.
+
+    def __init__(self, heading, turn_rate=TURN_RATE):
+        self.p, self.heading, self.turn_rate = np.zeros(2), heading, turn_rate
+        self.speed, self.steer = self.SPEED, heading
+
+    def advance(self, seconds):
+        for _ in range(max(int(seconds / 0.01), 1)):
+            self.speed += ((self.SPEED if self.steer is not None else 0.) - self.speed) * 0.01 / 0.25
+            if self.steer is not None:
+                limit = (self.turn_rate if self.speed > 2.5 else 400.) * 0.01
+                self.heading += min(max(angle_diff(self.steer, self.heading), -limit), limit)
+            rad = np.radians(self.heading)
+            self.p = self.p + self.speed * 0.01 * np.array([np.sin(rad), np.cos(rad)])
+
+
+def ride(target, heading, interval, seed, threshold=None, age=0.25):
+    """
+    Returns:
+        str: How the walk of a running mount to a via point ends, one frame every `interval` seconds
+    """
+    rng = np.random.default_rng(seed)
+    mount = Mount(heading, rng.uniform(55, 85))
+    controller = GotoController(Waypoint(target, threshold=threshold), end=False, camera=0., motion=MountMotion)
+    t = 0.
+    while t < 60:
+        controller.camera_hint(3.)
+        command = controller.step(tuple(mount.p + rng.normal(0, .15, 2)), t, age=age)
+        if command.is_end:
+            return command.action
+        mount.advance(age)
+        if command.action != 'wait':
+            mount.steer = None if command.action == 'release' else (command.bearing - command.camera) % 360
+        gap = max(interval * rng.uniform(.75, 1.35), age + .02)
+        mount.advance(gap - age)
+        t += gap
+    return 'running'
+
+
+@pytest.mark.parametrize('interval', [0.3, 0.6, 0.85, 1.1])
+def test_a_mount_does_not_circle_a_via_point(interval):
+    # 12-22 13:01, 13:17 and 13:22: 7 m from the via point, round and round at 8 m/s until the time was up. With
+    # these frames 9 of 40 ended like that at 1.1 s, and as many were given up in a turn at any frame time
+    results = []
+    for seed in range(40):
+        rng = np.random.default_rng(1000 + seed)
+        way, metres = rng.uniform(0, 2 * np.pi), rng.uniform(4, 22)
+        results.append(ride((metres * np.sin(way), metres * np.cos(way)), rng.uniform(0, 360), interval, seed))
+    assert results.count('arrive') >= 38, results
+
+
+def test_a_fast_mount_passes_a_via_point_between_two_frames():
+    controller = GotoController(Waypoint((0., 10.)), end=False, camera=0., motion=MountMotion)
+    assert controller.step((0., 0.), 0., age=.2).action == 'steer'
+    # Seen 5 m before and 5 m after it, never within 3 m
+    assert controller.step((0., 5.), 1.2, age=.2).action == 'steer'
+    assert controller.step((0.5, 15.), 2.4, age=.2).action == 'arrive'
+    # The end of a walk is where she stands, not where she came by
+    controller = GotoController(Waypoint((0., 10.)), end=True, camera=0., motion=MountMotion)
+    for t, z in ((0., 0.), (1.2, 5.), (2.4, 15.)):
+        assert controller.step((0., z), t, age=.2).action != 'arrive'
 
 
 def test_ensure_waypoints():

@@ -125,6 +125,8 @@ class MotionModel:
     # Upper bounds for discontinuity rejection and travel-based camera learning
     SPEED_MAX = 12.
     TRAVEL_SPEED_MAX = 9.
+    # Degrees a second the way it goes turns while it moves on, None if it turns on the spot
+    TURN_RATE = None
     # Adapt braking/timeout online from measured minimap speed (for player-varying mount speeds)
     ADAPTIVE_SPEED = False
 
@@ -192,6 +194,19 @@ class DeadReckoning:
         return self.position
 
 
+def _segment_distance(a, b, point):
+    """
+    Returns:
+        float: Metres from a point to the straight way from a to b
+    """
+    ax, az, bx, bz = a[0], a[1], b[0], b[1]
+    length = (bx - ax) ** 2 + (bz - az) ** 2
+    if length <= 0:
+        return distance(a, point)
+    t = min(max(((point[0] - ax) * (bx - ax) + (point[1] - az) * (bz - az)) / length, 0.), 1.)
+    return distance((ax + t * (bx - ax), az + t * (bz - az)), point)
+
+
 class GotoController:
     # Closer than this, walk
     WALK_DISTANCE = 5.
@@ -245,6 +260,12 @@ class GotoController:
     # no move at all this long after the finger went down, lift it and put it down again
     # Going on this much further from the target after a release is a release the game did not take
     SETTLE_DRIFT = 3.
+    # Seconds from the release to standing, then it starts straight at the target; brakes for one via point before
+    # it is given up
+    BRAKE_TIME = 0.6
+    BRAKES_MAX = 3
+    # A via point further round than this is reached sooner from a standstill than on the arc of a mount
+    TURN_BACK = 100.
     RETOUCH_TIME = 1.5
     RETOUCH_DISTANCE = 0.5
     RETOUCH_MAX = 1
@@ -298,6 +319,9 @@ class GotoController:
         self.overshot = False
         self.last_via_bearing = None
         self.via_orbit_sweep = 0.
+        # Braking for a target inside the turning circle: until when, and how often so far
+        self.brake_until = None
+        self.brakes = 0
         # Position when the finger went down, and the number of times it was put down again
         self.down_position = None
         self.retouches = 0
@@ -549,6 +573,7 @@ class GotoController:
                 return Command('wait')
 
         self.learn(position, now)
+        came_from = self.last_position
         # Nothing pushed the character before the first fix, it stands
         moved = self.down
         if self.last_position is not None:
@@ -585,7 +610,11 @@ class GotoController:
         # Arrive (or break out of a >=150 deg mounted orbit loop around an unpinned intermediate via point)
         if mounted_via and remain > self.threshold and self.via_orbit_sweep >= 170.:
             return Command('stuck')
-        if remain <= self.threshold or (
+        # Seen seldom, a fast mount passes the via point between two frames
+        passed = (self.motion.TURN_RATE is not None and not self.end and not self.waypoint.precise
+                  and came_from is not None and moved
+                  and _segment_distance(came_from, position, target) <= self.threshold)
+        if remain <= self.threshold or passed or (
             not self.waypoint.precise and not self.end and self.waypoint.threshold is None
             and remain <= 6.5 and self.via_orbit_sweep >= 150.
         ):
@@ -609,6 +638,12 @@ class GotoController:
                             f'steer again')
             self.settling = False
 
+        if self.brake_until is not None:
+            if now < self.brake_until:
+                return Command('wait')
+            self.brake_until = None
+            self.best_time = now
+
         # Timeout
         if now - self.start_time > self.timeout():
             if not self.waypoint.precise and remain <= self.waypoint.blocked_threshold:
@@ -617,6 +652,16 @@ class GotoController:
                 return Command('arrive')
             logger.warning(f'Goto {self.waypoint} timeout')
             return Command('timeout')
+
+        if self._circles(came_from, position, now, age):
+            if self.brakes >= self.BRAKES_MAX:
+                logger.warning(f'Goto {self.waypoint}: circles at {remain:.1f}m')
+                return Command('stuck')
+            self.brakes += 1
+            self.brake_until = now + age + self.motion.INPUT_LAG + self.BRAKE_TIME
+            logger.info(f'Goto {self.waypoint}: {remain:.1f}m off behind or inside the turning circle, '
+                        f'brake ({self.brakes}/{self.BRAKES_MAX})')
+            return self._release(age)
 
         # The game ignored the touch: lift and touch again, the next frame steers
         if self.down and self.down_position is not None and self.retouches < self.RETOUCH_MAX \
@@ -709,6 +754,31 @@ class GotoController:
             if sharp_steer or tangential_orbit:
                 run = False
         return self._steer(target_bearing, run, now, age=age)
+
+    def _circles(self, came_from, position, now, age):
+        """
+        A mount turns TURN_RATE at most while it runs: a via point inside its turning circle is never reached by
+        steering, it goes round it until the time is up (12-22 13:01: 23 s at 8 m/s, 7 m from the via point). Standing
+        it starts straight in any direction.
+
+        Returns:
+            bool: If the via point lies behind, or inside the circle on its side, from where the command will reach
+                the mount
+        """
+        rate = self.motion.TURN_RATE
+        if rate is None or self.end or not self.down or came_from is None or self.speed < 3.:
+            return False
+        heading = bearing(came_from, position)
+        rad = np.radians(heading)
+        ahead = self.speed * (age + self.motion.INPUT_LAG)
+        x, z = position[0] + ahead * float(np.sin(rad)), position[1] + ahead * float(np.cos(rad))
+        turn = angle_diff(bearing((x, z), self.waypoint.position), heading)
+        if abs(turn) > self.TURN_BACK:
+            return True
+        radius = self.speed / np.radians(rate)
+        side = np.radians(heading + (90. if turn > 0 else -90.))
+        centre = (x + radius * float(np.sin(side)), z + radius * float(np.cos(side)))
+        return distance(centre, self.waypoint.position) < radius - self.threshold
 
     def walk_distance(self):
         """

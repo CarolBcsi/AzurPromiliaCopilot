@@ -1271,7 +1271,7 @@ class TestLiveCalibratedUpgrades:
         from types import SimpleNamespace
         import numpy as np
         from tasks.explore import collectibles as col
-        from tasks.map.control.waypoint import GotoController, Waypoint
+        from tasks.map.control.waypoint import GotoController, MotionModel, Waypoint
         from tasks.map.keywords import WorldInteraction_123
         from tasks.map.route.planner import RouteStop
         from tasks.map.route.target import RouteTarget
@@ -1317,7 +1317,7 @@ class TestLiveCalibratedUpgrades:
         assert wc.collected_counts['puzzle'] == 1
 
         # 2. Mounted `GotoController` throttles `run=False` during tangential circular orbit around an intermediate via
-        class _MountMotion:
+        class _MountMotion(MotionModel):
             RUN_SPEED = 8.2
             WALK_SPEED = 2.0
             SPEED_MAX = 14.0

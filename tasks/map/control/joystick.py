@@ -177,11 +177,16 @@ class Joystick:
             self.device.screenshot()
         self.release()
 
-    def tap(self, point, contact=CONTACT_CAMERA, wait_ms=40):
+    def tap(self, point, contact=CONTACT_CAMERA, wait_ms=40, delay_ms=0):
         """
         Tap with another finger while the joystick is held, e.g. jump or sprint
+
+        Args:
+            delay_ms (int): Milliseconds before the finger goes down, part of the touch: finer than a frame
         """
         builder = self._builder(contact)
+        if delay_ms > 0:
+            builder.wait(int(delay_ms))
         builder.down(*point).commit().wait(wait_ms)
         builder.up().commit()
         builder.send()
