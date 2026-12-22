@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from module.config.config import Config
@@ -11,6 +12,7 @@ from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import needed_families
 from tests.kibo.test_box_inspector import BoxSim, SimBox, plain
+from tests.sim import SimDevice
 
 WOLF = KiboSpecies.find('迅狼').id
 
@@ -228,12 +230,35 @@ def test_needed_families_of_the_plan(monkeypatch):
     assert needed_families('template') is None
 
 
+def test_the_number_of_a_box_that_fades_in_is_not_believed(clock, monkeypatch):
+    # 12-22: 01 read as 2 twice while the page came up
+    class Fading(SimDevice):
+        frames = 0
+
+        def render(self):
+            self.frames += 1
+            return np.full((720, 1280, 3), max(200 - 20 * self.frames, 100), np.uint8)
+
+    main = object.__new__(KiboBoxInspector)
+    main.device = Fading(clock)
+    main.box_index = lambda: 2 if main.device.image[0, 0, 0] > 100 else 1
+    assert main.box_index_still() == 1
+
+
+def test_another_house_on_screen_is_not_recorded(clock, monkeypatch, tmp_path):
+    main = Box(config=Config('template'), device=HouseSim(clock, {1: {(0, 0): [plain()]}, 2: {}}, monkeypatch))
+    main.device.screenshot()
+    record = BoxRecord(ConfigFile('apc', 'kibo_box', folder=str(tmp_path)))
+    assert main.box_house_look(1, record, False) and len(record.houses[1]) == 1
+    assert not main.box_house_look(2, record, False) and 2 not in record.houses
+
+
 @pytest.mark.parametrize('boxes', [20, 80])
 def test_the_number_of_boxes_is_seen_not_assumed(boxes, monkeypatch):
     main = object.__new__(KiboBoxInspector)
     state = {'box': 3}
     main.device = SimpleNamespace(image=None, screenshot=lambda: None)
-    main.box_index = lambda: state['box']
+    main.box_index_still = lambda: state['box']
 
     def turn(button, index):
         state['box'] = (state['box'] - 1 + (1 if button.name == 'KIBO_BOX_NEXT' else -1)) % boxes + 1

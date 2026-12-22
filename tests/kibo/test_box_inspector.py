@@ -22,6 +22,7 @@ from tasks.kibo.box_inspector import (
     kibo_factor_list,
     kibo_factor_names,
     kibo_inspector_is_locked,
+    kibo_name_again,
     kibo_panel_score,
     kibo_parse_name_level,
     kibo_parse_release_count,
@@ -354,6 +355,11 @@ class TestFrames:
         grades = {stat: kibo_stat_grade(main.device.image, stat) for stat in KIBO_GRADE_POS}
         assert grades == {'hp': 'D', 'atk': 'C', 'def': 'SS', 'mdef': 'A', 'crit': 'F', 'spd': 'B'}
         assert not kibo_stat_grade(np.full((720, 1280, 3), 200, np.uint8), 'hp')
+
+    @image('kibo/box_factor_list.webp')
+    def test_name_read_again_without_crown_and_pencil(self, main: UI):
+        assert kibo_name_again(main.device.image, '莲尾狐') == '蓬尾狐'
+        assert kibo_name_again(main.device.image, '大宝贝') == ''
 
     @image('kibo/box_last_row.webp')
     def test_slot_at_the_corner_is_selected(self, main: UI):

@@ -53,6 +53,7 @@ KIBO_BOX_NEXT = ClickButton((710, 346, 740, 376), name='KIBO_BOX_NEXT')
 OCR_KIBO_BOX_TITLE = (55, 650, 215, 688)
 # The number of the box before its name, 「01 奇波小屋」 (the name can be renamed, the number stays)
 OCR_KIBO_BOX_INDEX = Digit((60, 652, 100, 686), name='OCR_KIBO_BOX_INDEX')
+KIBO_BOX_TITLE_AREA = (60, 652, 200, 686)
 # Slots of a box, game table `game`: PET_BOX_LIMIT 30. How many boxes there are is seen by turning them (PET_BOX_NUM is
 # 20 in 1.0, 80 are announced for 1.1); their number has two digits
 PET_BOX_MAX = 99
@@ -82,6 +83,8 @@ RELEASE_WARNINGS = ('注意', '其中包括', '高等级', '已上阵', '特殊'
 # Right-hand inspector panel ROIs (calibrated on live 1280x720 page_kibo capture)
 OCR_KIBO_RATING = (825, 72, 945, 102)
 OCR_KIBO_NAME_LVL = (830, 100, 1035, 134)
+# Left end of the name, without and with a crown before it
+KIBO_NAME_X = (843, 861)
 KIBO_CROWN_ICON_AREA = (832, 104, 860, 128)
 KIBO_LOCK_BUTTON = ClickButton((1034, 103, 1060, 130), name='KIBO_LOCK_BUTTON')
 KIBO_TAB_COMBAT = ClickButton((816, 434, 1020, 470), name='KIBO_TAB_COMBAT')
@@ -410,6 +413,23 @@ def kibo_species_named(name: str) -> KiboSpecies | None:
     return near.pop() if len(near) == 1 else None
 
 
+def kibo_name_again(image: np.ndarray, name: str) -> str:
+    """
+    Read a name that is no species once more, with nothing but its characters in the picture: 加杜 is read as 加社 with
+    the crown and the pencil beside it.
+
+    Returns:
+        str: The name of a species that differs from `name` in a part of its characters only, '' if there is none: a
+            name the player gave
+    """
+    for x in KIBO_NAME_X:
+        again = Ocr((x, 102, x + 15 * len(name) + 5, 128), name='KiboName').ocr_single_line(image)
+        if len(again) == len(name) and any(a == b for a, b in zip(again, name)) \
+                and KiboSpecies.find_or_none(again) is not None:
+            return again
+    return ''
+
+
 def kibo_factor_names(image: np.ndarray, areas, ocr_fn=None) -> list[str]:
     """The names of the factors the game knows, one line of text for each area"""
     if ocr_fn is not None:
@@ -442,6 +462,9 @@ def kibo_read_inspector(
     is_shiny = is_shiny_name(species_name)
     # A name that is no species: a misread, or one the player gave to a kibo of value
     species = kibo_species_named(species_name)
+    if species is None and species_name and not is_shiny and ocr_fn is None:
+        species_name = kibo_name_again(image, species_name) or species_name
+        species = kibo_species_named(species_name)
     if species is None:
         unread.append('name')
     if not any(re.search(r'\d', str(t or '')) for t in name_lines):
@@ -800,6 +823,25 @@ class KiboBoxInspector(UI):
         index = OCR_KIBO_BOX_INDEX.ocr_single_line(self.device.image)
         return index if 1 <= index <= PET_BOX_MAX else None
 
+    def box_index_still(self) -> int | None:
+        """
+        The number of the box once two screenshots in a row show the same on a title that stands still. The page fades
+        in after it is recognised, 01 was read as 2 meanwhile and the arrow turned box 1 away.
+
+        Returns:
+            int | None: None if it is not to be read
+        """
+        x1, y1, x2, y2 = KIBO_BOX_TITLE_AREA
+        before, seen = None, None
+        for _ in self.loop(timeout=(4, 8)):
+            title = self.device.image[y1:y2, x1:x2].astype(int)
+            index = self.box_index()
+            # a title at rest: 0.8 at most, another box 9 and more
+            if index is not None and index == seen and float(np.abs(title - before).mean()) < 2:
+                return index
+            before, seen = title, index
+        return None
+
     def box_turn(self, button, index: int | None) -> int | None:
         """
         Turn to the next or previous box.
@@ -819,6 +861,8 @@ class KiboBoxInspector(UI):
         for _ in self.loop(timeout=(4, 8)):
             now = self.box_index()
             if now is not None and now != index:
+                now = self.box_index_still()
+            if now is not None and now != index:
                 # A look through all boxes is that many clicks of one arrow, each one turned a box
                 self.device.click_record_remove(button)
                 return now
@@ -833,8 +877,7 @@ class KiboBoxInspector(UI):
             in: page_kibo
             out: page_kibo, box 01 (or the first box the arrows reach)
         """
-        self.device.screenshot()
-        index = self.box_index()
+        index = self.box_index_still()
         for _ in range(PET_BOX_MAX):
             if index == 1:
                 return
@@ -856,8 +899,7 @@ class KiboBoxInspector(UI):
             out: page_kibo, the box after the last one counted
         """
         self.box_goto_first()
-        self.device.screenshot()
-        index = self.box_index() or 1
+        index = self.box_index_still() or 1
         fill = {}
         for _ in range(PET_BOX_MAX):
             if index in fill:

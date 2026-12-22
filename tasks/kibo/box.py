@@ -77,7 +77,7 @@ class KiboBox(KiboBoxInspector):
             in: page_kibo
             out: page_kibo, box `index` if it returns True
         """
-        now = self.box_index()
+        now = self.box_index_still()
         for _ in range(PET_BOX_MAX):
             if now == index:
                 return True
@@ -101,6 +101,9 @@ class KiboBox(KiboBoxInspector):
         """
         Look through the box on screen: kibo that were read before are known by the score of their slot.
 
+        Returns:
+            bool: If the box was `house` all the time, else nothing is recorded
+
         Pages:
             in: page_kibo, box `house`
         """
@@ -115,6 +118,8 @@ class KiboBox(KiboBoxInspector):
             if shown:
                 kibo = self.box_read(house, row, col)
                 read += 1
+                if 'panel' in kibo.unread and not self.box_is(house):
+                    return False
             else:
                 # Who carries it is asked again before a release
                 kibo.locked, kibo.used, kibo.working = locked, False, False
@@ -127,8 +132,18 @@ class KiboBox(KiboBoxInspector):
                     kibo.locked = self.box_lock_current()
                     logger.info(f'KiboBox: lock {kibo.name} at {row + 1}-{col + 1}: {kibo.locked}, {reasons}')
             out.append(kibo)
+        if not self.box_is(house):
+            return False
         record.house_set(house, out)
         logger.info(f'KiboBox box {house}: {len(out)} kibo, {read} read')
+        return True
+
+    def box_is(self, house: int) -> bool:
+        """If the box on screen is `house`, a warning if not"""
+        now = self.box_index_still()
+        if now != house:
+            logger.warning(f'KiboBox: box {now} is on screen, not {house}, what was read of it is not kept')
+        return now == house
 
     def box_inventory(self, record: BoxRecord, fill: dict, houses: int, auto_lock: bool):
         """
@@ -195,6 +210,7 @@ class KiboBox(KiboBoxInspector):
         pills = self.box_pills()
         if pills is None:
             return False
+        read = []
         for old in kibo:
             pill = pills.get((old.row, old.col), '')
             new = self.box_read(house, old.row, old.col)
@@ -204,6 +220,10 @@ class KiboBox(KiboBoxInspector):
             new.used = pill in ('出战中', '编队中', '骑乘中')
             new.working = bool(pill) and not new.used
             new.reads = old.reads + 1 if old.same_read(new) else 1
+            read.append(new)
+        if not self.box_is(house):
+            return False
+        for new in read:
             record.replace(new)
         return True
 
