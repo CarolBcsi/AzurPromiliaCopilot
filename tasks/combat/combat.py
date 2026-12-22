@@ -526,6 +526,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
         logger.hr('Combat finish', level=2)
         claim = None
         again = None
+        answered = False
         stuck_timer = Timer(10).start()
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
@@ -539,6 +540,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
                     claim = self._combat_chest_decide()
                 button = CHEST_CLAIM if claim else CHEST_DECLINE
                 if self.appear_then_click(button, interval=3):
+                    answered = True
                     continue
                 continue
             # BATTLE RESULTS
@@ -585,6 +587,14 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
                 if stuck_timer.reached():
                     self.device.stuck_record_clear()
                     stuck_timer.reset()
+                # A tap beside the popup closed it before the answer: open the chest again, else the stage ends itself
+                # after five minutes without a claim (JP 12-22)
+                if claim is not None and not answered and self.is_combat_chest_goal():
+                    if self.combat_chest_step() == 'timeout':
+                        logger.warning('The chest popup closed and the chest was not reached again')
+                        answered = True
+                        if claim:
+                            self.combat_claimed -= 1
                 continue
             if self.handle_reward():
                 continue

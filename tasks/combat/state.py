@@ -13,6 +13,7 @@ from assets.combat.state.asset import (
     COMBAT_APPROACH,
     COMBAT_AUTO_OFF,
     COMBAT_AUTO_ON,
+    COMBAT_CHEST_GOAL,
     COMBAT_COMBO,
     COMBAT_EXIT,
     COMBAT_FIGHTING,
@@ -264,7 +265,8 @@ class CombatState(UI):
         """
         if self._auto_off_timer is None:
             self._auto_off_timer = Timer(2.5, count=3)
-        if self.is_combat_auto_on() or not self.appear(COMBAT_AUTO_OFF):
+        # The toggle goes off once every wave is beaten, a tap then lands beside the chest popup and closes it
+        if self.is_combat_auto_on() or not self.appear(COMBAT_AUTO_OFF) or self.appear(COMBAT_CHEST_GOAL):
             self._auto_off_timer.clear()
             return False
         # The toggle also shows its off look for a moment when the last wave is cleared,

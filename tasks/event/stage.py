@@ -63,6 +63,8 @@ OCR_EVENT_STAGE_COST = Ocr((985, 474, 1195, 500), name='OCR_EVENT_STAGE_COST')
 # 今日剩余额外奖励次数：6/6
 OCR_EVENT_BONUS = Ocr((640, 24, 830, 50), name='OCR_EVENT_BONUS')
 OCR_EVENT_STAMINA = StaminaCounter((884, 22, 988, 53), name='OCR_EVENT_STAMINA')
+# On the chest popup it is left of the points
+OCR_EVENT_CHEST_STAMINA = StaminaCounter((955, 22, 1054, 53), name='OCR_EVENT_CHEST_STAMINA')
 # 挑战 of the selected stage
 EVENT_STAGE_START = ClickButton((900, 640, 1150, 668), name='EVENT_STAGE_START')
 # Red dot of 指引之路
@@ -102,6 +104,12 @@ class EventStageCombat(EventPage, Combat):
             current, _, total = OCR_EVENT_STAMINA.ocr_single_line(self.device.image)
             return current if total else None
         return super().stamina_read_top()
+
+    def stamina_read_chest(self):
+        if self.event_stage_running:
+            current, _, total = OCR_EVENT_CHEST_STAMINA.ocr_single_line(self.device.image)
+            return current if total else None
+        return super().stamina_read_chest()
 
     def chest_cost_area(self):
         if self.event_stage_running:

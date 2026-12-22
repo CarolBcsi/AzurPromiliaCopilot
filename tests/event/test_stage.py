@@ -80,6 +80,7 @@ class TestPages:
         main.event_stage_running = True
         main.combat_claim, main.combat_cost, main.combat_done, main.combat_claimed = True, 0, 0, 0
         assert main._combat_chest_decide() and main.combat_claimed == 1
+        assert main.stamina_get(chest=True) == 35
 
 
 @pytest.mark.usefixtures(jp.__name__)
@@ -114,6 +115,7 @@ class TestPagesJp:
     def test_chest_price(self, main: Dungeon):
         main.event_stage_running = True
         assert main.chest_get_cost(default=0) == 30
+        assert main.stamina_get(chest=True) == 270
         assert not has_word(mod.OCR_EVENT_CHEST_COST.ocr_single_line(main.device.image), mod.FREE_CLAIM)
 
     @image('event/jp_event_road.webp')

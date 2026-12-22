@@ -339,3 +339,34 @@ class TestAutoIdle:
         for t in range(0, 150, 3):
             now[0] = float(t)
             assert main.combat_progress_update() == 0.
+
+
+class TestClosedPopup:
+    """A tap beside the chest popup closes it, the claim was counted without a tap on it (JP, 2026-12-22)"""
+
+    @pytest.mark.parametrize('step, claimed', [('interact', 1), ('timeout', 0)])
+    def test_opened_again(self, monkeypatch, step, claimed):
+        chest, cleared = frame('combat/chest'), frame('combat/manual_cleared')
+        main = fighter(chest, *[cleared] * 4, *([chest] * 3 if claimed else []), cleared)
+        steps = []
+
+        def decide():
+            # Closed while the price is read
+            main.device.screenshot()
+            main.combat_claimed += 1
+            return True
+        monkeypatch.setattr(main, '_combat_chest_decide', decide)
+        monkeypatch.setattr(main, 'combat_chest_step', lambda: steps.append(1) or step)
+        monkeypatch.setattr(main, 'appear_then_click', lambda button, interval=0: main.appear(button))
+        monkeypatch.setattr(main, 'is_combat_ready', lambda: main.device.shown > 10)
+        main.combat_claimed = 0
+        assert main.combat_finish()
+        assert steps and main.combat_claimed == claimed
+
+    def test_toggle_is_left_alone(self):
+        main = fighter(frame('combat/hud_auto_off'))
+        main._auto_off_timer = Timer(0).start()
+        out = frame('combat/hud_auto_off').copy()
+        out[105:136, 20:260] = frame('combat/manual_cleared')[105:136, 20:260]
+        main.device.set_image(out)
+        assert not main.handle_combat_auto()
