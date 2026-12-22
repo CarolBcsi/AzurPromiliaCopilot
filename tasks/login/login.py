@@ -12,7 +12,8 @@ from tasks.base.ui import UI
 
 # Progress of a resource update at the bottom of the title artwork:
 # "(91.66%)", "12.88M/s(412.12M/454.82M)", "更新中", then "资源合并中"
-OCR_UPDATE_PROGRESS = Ocr((0, 560, 1280, 720), name='OCR_UPDATE_PROGRESS')
+# Ends above the 「48ms UID:…」 line at y=690..720, the progress text is at y=660..682
+OCR_UPDATE_PROGRESS = Ocr((0, 560, 1280, 688), name='OCR_UPDATE_PROGRESS')
 # Centered modal region used by Bilibili Game SDK (B服) and CN channel SDK user-agreement / one-click login cards
 OCR_CHANNEL_SDK = Ocr((180, 70, 1100, 660), name='OCR_CHANNEL_SDK')
 SDK_AGREEMENT_SCROLL_START = (640, 390)
