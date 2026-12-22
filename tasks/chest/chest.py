@@ -24,7 +24,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.turns import turn_delay
+from module.turns import TurnLimit, turn_delay
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
@@ -2226,7 +2226,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         if not daily and panel_store is not None:
             reconcile_from_panel_store(record, panel_store, planes=active_planes, reopen_chest_on_sub100=True)
         teleports = self.world_teleports_load()
-        limit = Timer(self.config.Chest.TimeLimit * 60).start()
+        limit = TurnLimit(self.config, self.config.Chest.TimeLimit * 60).start()
         self.chest_count = 0
         self._active_chest_record = record
         previous_detours = self.WORLD_CHESTS

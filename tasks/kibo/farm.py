@@ -18,6 +18,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
+from module.turns import time_up, turn_stopped
 
 from tasks.combat.boss_catch import boss_card_choice, is_boss_catchable
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, usable_landings
@@ -952,7 +953,7 @@ class KiboFarmMixin:
     _farm_boss_engaged = False
     _boss_daily = None
     _farm_card_min_by_plane = None
-    # time.time() after which the farm starts no new spot, None for no limit
+    # TurnLimit, the farm starts no new spot once it is reached, None for no limit
     kibo_farm_deadline = None
     # time.time() when the next spot of the last run is ready, None if the run did not end for a respawn
     kibo_farm_next = None
@@ -1569,7 +1570,9 @@ class KiboFarmMixin:
 
         while stats.caught < count:
             now_ts = now_fn()
-            if self.kibo_farm_deadline is not None and now_ts >= self.kibo_farm_deadline:
+            if turn_stopped(self.config):
+                break
+            if time_up(self.kibo_farm_deadline):
                 logger.info('Kibo farm: time is up')
                 break
             cur_plane = getattr(self.minimap, 'plane', 0) or last_plane
@@ -1594,11 +1597,13 @@ class KiboFarmMixin:
                 target_ts = now_ts + wait
                 while True:
                     rem = target_ts - now_fn()
-                    if rem <= 0:
+                    if rem <= 0 or turn_stopped(self.config):
                         break
                     self.device.stuck_record_clear()
                     sleep_fn(min(rem, 10.0))
                 stats.wait_s += wait
+                if turn_stopped(self.config):
+                    break
 
             if state.needs_reload(spot):
                 due = sum(1 for s in spots_list if s.key not in blocked and state.needs_reload(s)

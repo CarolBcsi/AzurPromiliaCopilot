@@ -37,7 +37,7 @@ from module.base.button import ClickButton
 from module.base.words import has_any_word, has_word, row_word
 from module.exception import SCHEDULER_ERRORS
 from module.ocr.ocr import Ocr
-from module.turns import turn_delay
+from module.turns import TurnLimit, turn_delay
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
 from tasks.combat.boss_catch import BossCatchMixin, boss_hp_ratio, is_boss_catchable
 from tasks.combat.field import FIELD_REFUSED, FieldCombat, FieldWorldGuard
@@ -4988,7 +4988,6 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         to their exact `GatherItem`s, farms them via `Gather.gather_needs()`, and clears `'skipped'`
         cooldowns on open facilities of `plane` so they can be built immediately.
         """
-        import time as _time
         from tasks.gather.gather import Gather
         from tasks.gather.keywords import GatherItem
 
@@ -5023,7 +5022,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             f'WorldCollectibles: farming missing facility materials '
             f'{ {g.cn: n for g, n in needs.items()} } on planes={gather_planes}'
         )
-        ga.gather_needs(needs, gather_planes or [plane], record, _time.time() + rem_s)
+        ga.gather_needs(needs, gather_planes or [plane], record, TurnLimit(self.config, rem_s).start())
 
         for ft in facility_targets(plane):
             entry = record.entries.get(ft.key)
@@ -5905,7 +5904,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 record.save()
 
         teleports = self.world_teleports_load()
-        limit = Timer(minutes * 60).start()
+        limit = TurnLimit(self.config, minutes * 60).start()
         for cat in ALL_EXPLORE_CATEGORIES:
             self.collected_counts[cat] = 0
         self.story_refresh(active_planes, categories, record)

@@ -39,7 +39,7 @@ from alasio.logger import logger
 
 from module.base.frames import save_frame
 from module.config.config_file import ConfigFile
-from module.turns import turn_delay
+from module.turns import TurnLimit, turn_delay, turn_stopped
 from tasks.combat.field import FIELD_RETREAT_HP, FieldCombat, FieldWorldGuard
 from tasks.combat.keywords import CharacterKit
 from tasks.combat.world_fight import elite_boss, elite_options
@@ -525,7 +525,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
                     index = min(range(len(legs)), key=lambda i: ready[id(legs[i][1])])
                     self.particle_wait(ready[id(legs[index][1])] - now, deadline)
                 plane, leg = legs.pop(index)
-                if deadline.started() and deadline.reached():
+                if turn_stopped(self.config) or deadline.started() and deadline.reached():
                     return 'time'
                 if self.particle_enough():
                     return 'enough'
@@ -579,7 +579,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         logger.info(f'Only elites are left, the next one is back in {seconds:.0f} s')
         for _ in self.loop(timeout=seconds + 5):
             self.device.stuck_record_clear()
-            if wait.reached() or deadline.started() and deadline.reached():
+            if wait.reached() or turn_stopped(self.config) or deadline.started() and deadline.reached():
                 break
 
     def particle_leave_combat(self):
@@ -639,7 +639,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         self.particle_record = RouteRecord.for_config(self.config.config_name)
         self.particle_gain = ParticleGain()
         # Started by particle_sweep with the first leg
-        deadline = Timer(self.config.ParticleFarm.TimeLimit * 60)
+        deadline = TurnLimit(self.config, self.config.ParticleFarm.TimeLimit * 60)
         teleports = self.world_teleports_load()
         self.particle_squad(True)
         ended = self.particle_sweep(deadline)
