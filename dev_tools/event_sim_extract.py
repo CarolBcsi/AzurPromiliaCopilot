@@ -19,9 +19,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDER = 'assets/event/sim'
 # Map where the quest of an event starts, both in 弗利斯. No table names it, an event without one is not opened early
 MAPS = {60001: 101, 60002: 101}
+# Guides of the first visits, the groups of guide_words (id // 100). No table links them to their event
+GUIDES = {60001: (30138, 30148), 60002: (50001, 50015)}
+# Those that want something bought with the money of the run
+GUIDE_BUYS = (5000313, 5001207, 5001309)
 PREFIX = 'game_events_cul'
 # One row of a dict per line: a diff of an update shows what changed
-LINES = ('events', 'options', 'effects', 'status', 'assists', 'goods', 'trials', 'starts', 'ends', 'missions')
+LINES = ('events', 'options', 'effects', 'status', 'assists', 'goods', 'trials', 'starts', 'ends', 'missions', 'guides')
 
 
 class Tables:
@@ -339,6 +343,16 @@ class Sim:
                 out[r['id']] = {'finish': r['finishCondition'], 'reward': pairs(r['rewardShow'] or r['reward'])}
         return out
 
+    def guides(self):
+        """
+        Returns:
+            dict: Text of each step as a phone shows it, and if it buys something
+        """
+        first, last = GUIDES.get(self.id, (0, -1))
+        rows = self.t.names('guide_words', 'id', 'mWords')
+        return {ident: {'name': name, 'buys': ident in GUIDE_BUYS}
+                for ident, name in sorted(rows.items()) if first <= ident // 100 <= last and name['cn']}
+
     def growth(self):
         """
         Returns:
@@ -364,6 +378,7 @@ class Sim:
         out['kinds'] = self.kinds()
         out['goods'] = self.goods()
         out['missions'] = self.missions()
+        out['guides'] = self.guides()
         # The effects anything above names
         table = self.t.load(f'{PREFIX}_effect', key='Id')
         used, todo = {}, self.effect_ids(out)

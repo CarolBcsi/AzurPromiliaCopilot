@@ -7,7 +7,7 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.event.sim.asset import (
     SIM_ENDLESS_APPLY, SIM_ENDLESS_GO, SIM_ENDLESS_RESULT, SIM_HUB_RUNNING, SIM_SOUL_SKIP)
 from tasks.base.page import page_event_sim
@@ -16,7 +16,7 @@ from tasks.event.sim.endless import OCR_SIM_ENDLESS_CARD, OCR_SIM_ENDLESS_SCORE,
 from tasks.event.sim.page import OCR_SIM_ATTRS, OCR_SIM_END_SCORE, OCR_SIM_GAINS, SIM_TRAIN_MOOD_AREA
 from tasks.event.sim.reward import (
     OCR_SIM_QUEST, OCR_SIM_QUEST_STATE, OCR_SIM_REWARD_STATE, SIM_QUEST_TABS, parse_quests)
-from tasks.event.sim.sim import OCR_SIM_LEAVE, EventSim
+from tasks.event.sim.sim import EventSim
 from tests.jp_util import jp
 
 pytestmark = pytest.mark.usefixtures(jp.__name__)
@@ -123,13 +123,48 @@ class TestRun:
     @frame('leave')
     def test_leave(self, main: EventSim):
         assert main.appear(POPUP_CONFIRM)
-        assert '保存' in OCR_SIM_LEAVE.ocr_single_line(main.device.image)
+        assert '保存' in main.sim_question()
 
     @frame('giveup')
     def test_give_up(self, main: EventSim):
         # Throws the run away, never confirmed
         assert main.appear(POPUP_CONFIRM)
-        assert '保存' not in OCR_SIM_LEAVE.ocr_single_line(main.device.image)
+        assert '保存' not in main.sim_question()
+
+    @pytest.mark.parametrize('leaving, text, button', [
+        (True, '本日的行动力尚未用尽，退出后将无法继续游历，是否继续？', POPUP_CONFIRM),
+        (True, '本日の行動力がまだ残っています。退出すると遊歴を続けられなくなりますが、よろしいですか？', POPUP_CONFIRM),
+        (False, '本日的行动力尚未用尽，退出后将无法继续游历，是否继续？', POPUP_CANCEL),
+        (True, '是否消耗秘虹晶增加一次行动？', POPUP_CANCEL),
+        (True, '是否消耗秘虹晶恢复行动力？', POPUP_CANCEL),
+        (True, '是否放弃当前修习进度，重新开始「花会缘结之约」？', POPUP_CANCEL),
+        (True, '', POPUP_CANCEL),
+    ])
+    @frame('giveup')
+    def test_question(self, main: EventSim, monkeypatch, leaving, text, button):
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda b, **_: clicks.append(b.name))
+        monkeypatch.setattr(main, 'dialog_text', lambda: text)
+        main.sim_leaving = leaving
+        assert main.handle_sim_popup()
+        assert clicks == [button.name]
+
+    @frame('giveup')
+    def test_question_read(self, main: EventSim, monkeypatch):
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda b, **_: clicks.append(b.name))
+        main.sim_leaving = True
+        assert main.handle_sim_popup()
+        assert clicks == [POPUP_CANCEL.name]
+
+    @frame('run_60002')
+    def test_day_ends_turn(self, main: EventSim, monkeypatch):
+        main.sim_load(60002)
+        asked = []
+        monkeypatch.setattr(main.config, 'task_switched', lambda: asked.append(1) or True)
+        assert main.sim_day_ends_turn() and not main.sim_day_ends_turn() and len(asked) == 1
+        main.sim_reset_day()
+        assert main.sim_day_ends_turn()
 
     @pytest.mark.parametrize('ident, gains', [
         (60001, ['+3', '', '+15', '+3']),

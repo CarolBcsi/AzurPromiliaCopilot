@@ -10,6 +10,9 @@ Config record of an event (tasks/event/record.py), field `sim`: {"end": 202, "be
 the ending the run in progress is for, the best final score seen, the one the endless trial was last fought with, and
 runs played after the last ending.
 """
+import re
+from difflib import SequenceMatcher
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer, getnow
 from alasio.logger import logger
@@ -19,7 +22,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.event.sim.asset import SIM_EARLY_CHECK, SIM_HUB_CHECK, SIM_HUB_RUNNING
 from assets.freebies.asset import EVENT_CHECK
 from module.base.button import ClickButton
-from module.base.words import has_any_word
+from module.exception import GameStuckError
 from module.ocr.ocr import Ocr
 from module.turns import TurnLimit, turn_delay
 from tasks.base.page import page_event
@@ -33,21 +36,25 @@ from tasks.event.sim.run import SimRun
 from tasks.event.sim.start import SIM_HUB_START, SimStart
 from tasks.explore.region_plan import ExplorePanelStore
 
-# 确认 of the tab of a sim, it stands a little lower on one of them
-SIM_EVENT_GO = ClickButton((960, 614, 1060, 622), name='SIM_EVENT_GO')
-# 是否退出？当前进度将自动保存
-OCR_SIM_LEAVE = Ocr((370, 325, 910, 382), name='OCR_SIM_LEAVE')
+# 确认 of the tab of a sim, it stands a little lower on one of them. On the page of the sim the X that gives a run up is
+# left of it, at 946,604 with a radius of 18: a tap that comes late must not reach it
+SIM_EVENT_GO = ClickButton((990, 614, 1060, 622), name='SIM_EVENT_GO')
 # 提前体验: what it says on the left, 取消 and 确认
 OCR_SIM_EARLY = Ocr((90, 185, 712, 610), name='OCR_SIM_EARLY')
 # The two pictures of a line with a quest, each read as one character
 SIM_EARLY_ICONS = (97, 684)
 SIM_EARLY_CANCEL = ClickButton((800, 630, 860, 652), name='SIM_EARLY_CANCEL')
 SIM_EARLY_CONFIRM = ClickButton((1050, 630, 1110, 652), name='SIM_EARLY_CONFIRM')
-# Every line of it on 12-23. It asks for nothing, a line that is none of these may
-SIM_EARLY_LINES = ('前置任务未完成', '推荐完成前置任务', '完成任务', '完成主线')
+# All it says on the CN client, 12-23: two lines and the quest. It asks for nothing. JP was not seen, so it is left
+SIM_EARLY_LINES = ('前置任务未完成是否要提前体验内容', '推荐完成前置任务获得完整体验')
+SIM_EARLY_QUEST = re.compile(r'^完成任务[「【『].+[」】』]$')
+# A dialog that costs something has one of these
+SIM_EARLY_COSTS = re.compile(r'\d|消耗|花费|支付|扣除|秘虹晶|体力|[xX×]')
 # Runs for the missions that ask for a number of trainings or a score, after all endings were reached. Five runs are
 # enough for the numbers, a score that these do not reach is out of reach
 SIM_MORE_RUNS = 3
+# Times a run falls back to the page of the sim before it counts as stuck
+SIM_OPENED = 3
 
 
 class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
@@ -71,6 +78,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             return False
         settled = Timer(1.5, count=3).start()
         shown = Timer(1.5, count=3).start()
+        asked = Timer(1, count=2)
         for _ in self.loop(timeout=50):
             if self.appear(SIM_EARLY_CHECK):
                 if not self.sim_early_wanted():
@@ -78,6 +86,13 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                     return False
                 self.click_interval(SIM_EARLY_CONFIRM, interval=5)
                 continue
+            if self.appear(POPUP_CONFIRM):
+                # 提前体验 has the same button and is told by its title a moment later
+                if asked.start().reached():
+                    self.sim_question()
+                    self.handle_popup_cancel()
+                continue
+            asked.clear()
             if self.appear(SIM_HUB_CHECK):
                 if self.handle_sim_guide():
                     settled.reset()
@@ -129,16 +144,35 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             return False
         rows = [row.ocr_text for row in OCR_SIM_EARLY.detect_and_ocr(self.device.image)
                 if len(row.ocr_text) > 1 or not any(abs(row.center[0] - x) < 20 for x in SIM_EARLY_ICONS)]
-        if rows and all(has_any_word(row, *SIM_EARLY_LINES) for row in rows) and not any(map(str.isdigit, ''.join(rows))):
+        if self.sim_early_known(rows):
             return True
         logger.warning(f'提前体验 says something new, leave it: {rows}')
         return False
+
+    @staticmethod
+    def sim_early_known(rows):
+        """
+        Args:
+            rows (list[str]): Lines of 提前体验
+
+        Returns:
+            bool: If they are the two known ones and one quest, nothing more and nothing less
+        """
+        if len(rows) != len(SIM_EARLY_LINES) + 1 or SIM_EARLY_COSTS.search(''.join(rows)):
+            return False
+        *lines, quest = [re.sub(r'\s', '', row) for row in rows]
+        return SIM_EARLY_QUEST.match(quest) is not None and all(
+            SequenceMatcher(None, re.sub(r'\W', '', line), known, autojunk=False).ratio() >= 0.93
+            for line, known in zip(lines, SIM_EARLY_LINES))
 
     def sim_resume(self):
         """
         Pages:
             in: page of the sim with a run in progress
             out: any page of the run
+
+        Raises:
+            GameStuckError: If the run does not open. It stays in progress and is tried again
         """
         logger.info('A run is in progress, go on with it')
         for _ in self.loop(timeout=50):
@@ -146,20 +180,36 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 return
             if self.appear(SIM_HUB_RUNNING):
                 self.click_interval(self.sim_layout(SIM_HUB_START), interval=5)
+            elif self.appear(POPUP_CONFIRM):
+                self.sim_question()
+                self.handle_popup_cancel()
+        raise GameStuckError('The run in progress does not open')
+
+    def sim_run_over(self):
+        """
+        Returns:
+            bool: If the page of the sim has no run in progress, its sign comes in after the page
+        """
+        settled = Timer(2, count=4).start()
+        for _ in self.loop():
+            if self.appear(SIM_HUB_RUNNING):
+                return False
+            if settled.reached():
+                return True
 
     def sim_leave(self):
         """
         Leaves the run, which the game keeps.
 
         Pages:
-            in: run page
+            in: run page, or the day of a trial
             out: page of the sim
         """
         logger.info('Leave the run, it goes on in the next turn')
         # The way back loads the world, up to a minute on a slow device
         for _ in self.loop(timeout=150):
             if self.appear(POPUP_CONFIRM):
-                if '保存' in OCR_SIM_LEAVE.ocr_single_line(self.device.image):
+                if '保存' in self.sim_question():
                     self.appear_then_click(POPUP_CONFIRM, interval=2)
                 else:
                     self.handle_popup_cancel()
@@ -168,7 +218,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             page = self.sim_page()
             if page == 'hub':
                 return
-            if page == 'run':
+            if page in ('run', 'trial'):
                 self.appear_then_click(MENU_CLOSE, interval=5)
 
     """
@@ -220,20 +270,21 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             extra (bool): If runs after the last ending are wanted
 
         Returns:
-            bool: False if the time was up
+            bool: False if the time was up, True if the goal is reached or nothing goes on today
 
         Pages:
             in: page of the sim
             out: page of the sim
         """
+        opened = 0
         while True:
             record = self.sim_record()
+            if limit.reached():
+                return False
             if self.appear(SIM_HUB_RUNNING):
                 self.state.end = record.get('end', 0)
                 self.sim_resume()
             else:
-                if limit.reached():
-                    return False
                 count = self.sim_read_endings()
                 missions = self.sim_claim() if self.config.EventSim.Goal == 'rewards' else []
                 if self.sim_endless(missions):
@@ -250,9 +301,17 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                     return True
                 self.sim_load(self.sim.id)
                 self.state.end = end
-            if self.sim_run(until=limit) == 'time':
+            result = self.sim_run(until=limit)
+            if result != 'hub':
                 self.sim_leave()
-                return False
+                return result == 'lost'
+            if not self.sim_run_over():
+                # The page came up in between, the run goes on
+                opened += 1
+                if opened >= SIM_OPENED:
+                    raise GameStuckError('The run in progress does not stay open')
+                continue
+            opened = 0
             self.sim_record_set(end=0, best=max(self.sim_score, record.get('best', 0)))
 
     def sim_events(self):
@@ -281,13 +340,18 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         # An ending pays more than a run after the last one, so the endings of all events come first
         turns = [(ident, False) for ident in events] if len(events) > 1 else []
         turns += [(ident, True) for ident in events]
+        lost = set()
         for ident, extra in turns:
+            if ident in lost:
+                continue
             self.sim_load(ident)
             if not self.sim_enter():
                 continue
             if not self.sim_play(limit, extra=extra):
                 more = True
                 break
+            if self.sim_lost:
+                lost.add(ident)
         self.ui_goto_main()
         if not more:
             logger.info('Nothing left to play in the training sims for today')

@@ -24,8 +24,10 @@ from assets.event.sim.asset import (
     SIM_TRIAL_START,
 )
 from module.base.button import ClickButton
-from module.exception import RequestHumanTakeover
-from tasks.base.guide import read_guide
+from module.base.words import has_any_word
+from module.exception import GameNotRunningError, GameStuckError, GuideWaitsError, server_notice
+from tasks.base.guide import GUIDE_LEFT_WORDS, GUIDE_SPOT_TRIES, GUIDE_SPOT_WAIT, read_guide
+from tasks.base.page import Page, page_event_sim
 from tasks.event.page import EventPage
 from tasks.event.sim.data import SimData
 from tasks.event.sim.fight import SimFight
@@ -35,6 +37,7 @@ from tasks.event.sim.page import (
     SIM_END_BACK,
     SIM_ENDING_XY,
     SIM_FAILED_AGAIN,
+    SIM_FAILED_BACK,
     SIM_REST,
     SIM_RESULT_AGAIN,
     SIM_RESULT_BACK,
@@ -46,8 +49,10 @@ from tasks.event.sim.page import (
 from tasks.event.sim.policy import RunState, SimPolicy
 from tasks.event.sim.shop import HUNT_LABELS, SIM_SHOP, SIM_VOUCHER, SimShop
 
-# Seconds on a page nobody knows before the task gives up, the loading into a trial is the longest
+# Seconds on a page nobody knows before the task counts as stuck, the way to the ending is the longest with 50
 SIM_UNKNOWN = 120
+# Seconds in which such a page is tapped once a second, then now and then: the game may be gone
+SIM_TAPPING = 30
 # A trial is fought again for its last score goal, it is worth attributes and opens the skip of later runs
 SIM_FIGHTS = 3
 # Lost ones cost nothing but time
@@ -56,6 +61,8 @@ SIM_FIGHTS_LOST = 6
 SIM_ATTR_MAX = 2000
 # An event nobody can name on the outing map
 UNKNOWN = -1
+# 本日的行动力尚未用尽, 退出后将无法继续游历, 是否继续? Both words, CN and JP
+SIM_OUTING_QUESTION = (('行动力', '行動力'), ('游历', '遊歴'))
 
 
 class SimRun(SimShop, EventPage):
@@ -93,6 +100,10 @@ class SimRun(SimShop, EventPage):
         self.sim_fights = 0
         self.sim_fighting = False
         self.sim_ending_taps = 0
+        # The trial was lost too often, the sim is over for today
+        self.sim_lost = False
+        # A guide that nobody answers is on screen
+        self.sim_guide_wait = Timer(GUIDE_SPOT_WAIT, count=5)
         # Final score, from the last page of the run
         self.sim_score = 0
 
@@ -109,6 +120,7 @@ class SimRun(SimShop, EventPage):
         self.sim_read = False
         # What only a new day changes was read
         self.sim_day_read = False
+        self.sim_day_asked = False
         self.sim_actions = 0
         self.sim_acted = False
         # Outing: the pins of today were read, the one to look at, the one to start
@@ -441,13 +453,14 @@ class SimRun(SimShop, EventPage):
 
     def sim_on_trial(self):
         self.sim_plan, self.sim_read, self.sim_views = None, False, {}
+        # The result of a skipped one is not fought again
+        self.sim_fights = 0
         if self.sim_trial_can_skip():
             self.appear_then_click(SIM_TRIAL_SKIP, interval=5)
             return
         # The skip comes in a moment after the page
         if not self.sim_trial_timer.reached():
             return
-        self.sim_fights = 0
         self.appear_then_click(SIM_TRIAL_START, interval=5)
 
     def sim_on_trial_team(self):
@@ -505,8 +518,11 @@ class SimRun(SimShop, EventPage):
 
     def sim_on_defeat(self):
         if self.sim_fights >= SIM_FIGHTS_LOST:
-            logger.critical(f'The trial was lost {self.sim_fights} times, please win it by hand')
-            raise RequestHumanTakeover
+            if not self.sim_lost:
+                logger.warning(f'The trial was lost {self.sim_fights} times, leave this sim for today')
+            self.sim_lost = True
+            self.click_interval(SIM_FAILED_BACK, interval=3)
+            return
         if self.click_interval(SIM_FAILED_AGAIN, interval=5):
             self.sim_fighting = True
 
@@ -516,10 +532,14 @@ class SimRun(SimShop, EventPage):
 
     def handle_sim_guide(self):
         """
-        The guide of a first run asks for touches inside the run only: they cost nothing but the money of the run.
+        The guides of the first runs. Every step of them is in the data; one that buys, and any other text, is left to
+        the player.
 
         Returns:
-            bool: If touched
+            bool: If touched, or if the guide keeps the page from its own touches
+
+        Raises:
+            GuideWaitsError: If a guide nobody answers stands for GUIDE_SPOT_WAIT
         """
         if not self.sim_guide_timer.reached():
             return False
@@ -529,35 +549,111 @@ class SimRun(SimShop, EventPage):
         if found is None or not found[0]:
             # It takes as long to look for one as everything else on a page together
             self.sim_guide_timer.reset()
+            self.sim_guide_wait.clear()
             return False
-        if self.click_interval(ClickButton(found[1], name='SIM_GUIDE'), interval=2.5):
-            logger.info(f'Guide of the run: {found[0]}')
+        text, target = found
+        ident = self.sim_guide_step(text)
+        step = self._guide_step(ident, target) if ident else None
+        if step is None or step[2] >= GUIDE_SPOT_TRIES:
+            # The text is written letter by letter
+            if not self.sim_guide_wait.started():
+                self.sim_guide_wait.start()
+            elif self.sim_guide_wait.reached():
+                raise GuideWaitsError(text)
+            return True
+        self.sim_guide_wait.clear()
+        if self.click_interval(ClickButton(target, name='SIM_GUIDE'), interval=2.5):
+            step[2] += 1
+            self.device.click_record_clear()
+            logger.info(f'Guide of the sim {ident}: {text}')
         return True
+
+    def sim_guide_step(self, text):
+        """
+        Args:
+            text (str): Of a forced guide
+
+        Returns:
+            int | None: Its id if it is a step of this sim that spends nothing
+        """
+        if has_any_word(text, *GUIDE_LEFT_WORDS):
+            return None
+        ident = self.sim.match(text, self.sim.guides, threshold=0.75)
+        return None if ident is None or self.sim.guides[ident]['buys'] else ident
 
     def handle_sim_popup(self):
         """
-        The only question of a run is the one on leaving an outing with points left.
+        The only question of a run is the one on leaving an outing with points left. Any other one is cancelled.
 
         Returns:
             bool: If a dialog is up
         """
         if not self.appear(POPUP_CONFIRM):
             return False
-        if self.sim_leaving:
+        text = self.sim_question()
+        if self.sim_leaving and all(any(word in text for word in words) for words in SIM_OUTING_QUESTION):
             self.appear_then_click(POPUP_CONFIRM, interval=2)
         else:
             self.handle_popup_cancel()
         return True
+
+    def sim_question(self):
+        """
+        Returns:
+            str: What the dialog on screen says
+
+        Raises:
+            GameNotRunningError: If it says that the game is over: the connection is gone, maintenance, another device
+            NeedPlayerError: If the game reports the client
+        """
+        text = self.dialog_text()
+        logger.attr('Dialog', text)
+        if (error := server_notice(text)) is not None:
+            raise error
+        return text
+
+    def sim_check_game(self):
+        """
+        On a page that is none of the sim.
+
+        Raises:
+            GameNotRunningError: If the game died
+            GameStuckError: If the game is somewhere else, twice in a row
+        """
+        if not self.device.app_is_running():
+            raise GameNotRunningError('Game died')
+        page = next((page.name for page in Page.iter_pages() if page.check_button is not None
+                     and page != page_event_sim and self.ui_page_appear(page)), '')
+        if page and page == self.sim_elsewhere:
+            raise GameStuckError(f'The game left the training sim for {page}')
+        self.sim_elsewhere = page
+
+    def sim_day_ends_turn(self):
+        """
+        The start of a day is where a run is left for the ordinary tasks, they come before this one.
+
+        Returns:
+            bool: If one of them is due, looked up once a day
+        """
+        if self.sim_day_asked:
+            return False
+        self.sim_day_asked = True
+        return self.config.task_switched()
 
     def sim_run(self, until=None):
         """
         Plays the run on screen.
 
         Args:
-            until (Timer): Leave the run at the next day after it is up
+            until (Timer): Leave the run before the next action after it is up, or at a new day if another task is due
 
         Returns:
-            str: 'hub' when the run is over, 'time' when the time is up
+            str: 'hub' when the run is over, 'time' when the time is up, 'lost' if the trial is too hard
+
+        Raises:
+            GameStuckError: On a page that is not known, or if the game left the sim
+            GameNotRunningError: If the game died
+            GuideWaitsError: If a guide asks for what only the player decides
 
         Pages:
             in: any page of a run
@@ -571,6 +667,8 @@ class SimRun(SimShop, EventPage):
             'defeat': self.sim_on_defeat, 'ending': self.sim_on_ending, 'end': self.sim_on_end,
         }
         unknown = Timer(SIM_UNKNOWN, count=30).start()
+        look = Timer(4, count=3).start()
+        self.sim_elsewhere = ''
         quiet = Timer(0.6, count=2).start()
         lost = Timer(4, count=6).start()
         last = ''
@@ -587,6 +685,8 @@ class SimRun(SimShop, EventPage):
             page = self.sim_page()
             if page != last:
                 logger.attr('SimPage', page or '-')
+                self.sim_elsewhere = ''
+                look.reset()
                 if last == 'day' and page == 'outing' or page == 'day' and last != 'day':
                     self.sim_reset_day()
                 if last in ('train', 'run') and page in ('', 'day') and self.sim_acted:
@@ -622,7 +722,10 @@ class SimRun(SimShop, EventPage):
                 unknown.reset()
                 quiet.reset()
                 lost.reset()
-                if page == 'run' and until is not None and until.reached() and self.sim_plan is None:
+                if page == 'trial' and self.sim_lost:
+                    return 'lost'
+                if page == 'run' and until is not None and self.sim_plan is None and (
+                        until.reached() or self.sim_day_ends_turn()):
                     return 'time'
                 handlers[page]()
                 continue
@@ -641,10 +744,15 @@ class SimRun(SimShop, EventPage):
                 unknown.reset()
                 continue
             if unknown.reached():
-                logger.critical('A page of the training sim that is not known, please go on by hand')
-                raise RequestHumanTakeover
+                raise GameStuckError('A page of the training sim that is not known')
+            if look.reached():
+                self.sim_check_game()
+                look.reset()
+            elif self.sim_elsewhere:
+                continue
             # A page the guide led to, 剑技
             if lost.reached() and self.appear_then_click(MENU_CLOSE, interval=2):
                 continue
-            if quiet.reached() and self.click_interval(SIM_TAP, interval=1):
+            taps = 1 if unknown.current_time() < SIM_TAPPING else 10
+            if quiet.reached() and self.click_interval(SIM_TAP, interval=taps):
                 self.device.click_record_remove(SIM_TAP)

@@ -85,6 +85,7 @@ class SimData:
         self.kinds = _numbered(data['kinds'])
         self.goods = _numbered(data['goods'])
         self.missions = data['missions']
+        self.guides = _numbered(data['guides'])
         self.effects = _numbered(data['effects'])
 
     @classmethod

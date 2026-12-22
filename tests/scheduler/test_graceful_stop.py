@@ -197,9 +197,26 @@ def story(work, monkeypatch, request):
     return main
 
 
+def sim(work, monkeypatch, request):
+    from tasks.event.sim.sim import EventSim
+    main = quiet(EventSim(Config('template', task='EventSim'), device=SimDevice()))
+    main.sim_events = lambda: [60001]
+    main.sim_enter = lambda: True
+    main.sim_record = dict
+    # A run in progress, a day of it is a piece
+    main.appear = lambda *args, **kwargs: True
+    main.sim_resume = main.sim_leave = lambda: None
+    main.handle_story_skip = main.handle_sim_popup = main.handle_sim_guide = lambda: False
+    main.sim_page = lambda: 'run'
+    main.sim_day_ends_turn = lambda: False
+    main.sim_on_run = work
+    return main
+
+
 TASKS = [
     ('Chest', chest), ('Gather', gather), ('WorldExplore', explore), ('ParticleFarm', particle), ('Stroll', stroll),
-    ('KiboCatch', kibo('codex')), ('KiboCatch', kibo('farm')), ('KiboCatch', kibo('planner')), ('StoryQuest', story)]
+    ('KiboCatch', kibo('codex')), ('KiboCatch', kibo('farm')), ('KiboCatch', kibo('planner')), ('StoryQuest', story),
+    ('EventSim', sim)]
 
 
 def schedule(task, main, monkeypatch):
@@ -236,7 +253,7 @@ def test_every_open_ended_task_is_here():
 
 @pytest.mark.parametrize('task, build', TASKS, ids=['Chest', 'Gather', 'WorldExplore', 'ParticleFarm', 'Stroll',
                                                     'KiboCatch-codex', 'KiboCatch-farm', 'KiboCatch-planner',
-                                                    'StoryQuest'])
+                                                    'StoryQuest', 'EventSim'])
 class TestSeven:
     def test_stop(self, task, build, stopping, logs, monkeypatch, request):
         work = Work(stopping)

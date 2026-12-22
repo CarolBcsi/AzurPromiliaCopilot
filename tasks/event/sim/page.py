@@ -118,6 +118,7 @@ SIM_ENDING_XY = {
     60002: ((638, 93), (357, 171), (920, 175), (184, 358), (1074, 358)),
 }
 SIM_FAILED_AGAIN = ClickButton((710, 566, 930, 588), name='SIM_FAILED_AGAIN')
+SIM_FAILED_BACK = ClickButton((370, 566, 560, 588), name='SIM_FAILED_BACK')
 SIM_TRIAL_GO = ClickButton((850, 624, 980, 641), name='SIM_TRIAL_GO')
 # A tap that does nothing on any page of a run, it goes on where a tap anywhere does
 SIM_TAP = ClickButton((610, 285, 670, 315), name='SIM_TAP')

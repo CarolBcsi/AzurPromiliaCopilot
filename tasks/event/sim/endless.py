@@ -7,11 +7,13 @@ import re
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.event.sim.asset import SIM_ENDLESS_APPLY, SIM_ENDLESS_GO, SIM_ENDLESS_RESULT
 from module.base.button import ClickButton
+from module.exception import GameStuckError
 from module.ocr.ocr import Ocr
 from tasks.event.sim.fight import SimFight
-from tasks.event.sim.page import SIM_TRIAL_GO
+from tasks.event.sim.page import SIM_FAILED_BACK, SIM_TRIAL_GO
 from tasks.event.sim.reward import SimReward
 
 SIM_HUB_ENDLESS = ClickButton((1112, 455, 1126, 485), name='SIM_HUB_ENDLESS')
@@ -35,6 +37,8 @@ SIM_ENDLESS_POINTS = 700
 SIM_ENDLESS_LUCK = 1.1
 # Fights with the same best ending
 SIM_ENDLESS_TRIES = 3
+# Seconds for all of it: the way in, a fight of three minutes on a slow device, the way back
+SIM_ENDLESS_TIME = 900
 
 
 class SimEndless(SimReward):
@@ -119,17 +123,29 @@ class SimEndless(SimReward):
             best (int): Best final score of an ending
 
         Returns:
-            int: The total of the fight
+            int: The total of the fight, 0 if it was lost
 
         Pages:
             in: page of the sim
             out: page of the sim
+
+        Raises:
+            GameStuckError: If it takes too long
         """
         fighting = fought = chosen = False
         score = 0
         counted = Timer(4, count=6)
-        for _ in self.loop():
+        for _ in self.loop(timeout=SIM_ENDLESS_TIME):
+            if self.appear(POPUP_CONFIRM):
+                logger.warning('The trial asks something, leave it')
+                self.sim_question()
+                self.handle_popup_cancel()
+                continue
             page = self.sim_page()
+            if page == 'defeat':
+                fighting, fought = False, True
+                self.click_interval(SIM_FAILED_BACK, interval=3)
+                continue
             if page == 'hub':
                 if fought:
                     return score
@@ -167,3 +183,4 @@ class SimEndless(SimReward):
                 SimFight(config=self.config, device=self.device).combat_execute()
                 fighting = False
                 continue
+        raise GameStuckError('The endless trial did not come to its end')

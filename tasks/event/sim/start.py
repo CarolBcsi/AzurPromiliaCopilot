@@ -174,6 +174,7 @@ class SimStart(SimReward):
             if self.appear(POPUP_CONFIRM):
                 # Nothing of a start asks a question as far as is known
                 logger.warning('The start of a run asks something, leave it')
+                self.sim_question()
                 self.handle_popup_cancel()
                 started = False
                 continue
