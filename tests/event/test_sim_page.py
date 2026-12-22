@@ -322,6 +322,11 @@ class TestReward:
 
 
 class TestEnding:
+    @frame('ending_60001')
+    def test_ending_60001(self, main: EventSim):
+        main.sim_load(60001)
+        assert main.sim_page() == 'ending' and main.sim_ending_chosen() == 2
+
     @frame('ending_60002')
     def test_ending(self, main: EventSim):
         main.sim_load(60002)

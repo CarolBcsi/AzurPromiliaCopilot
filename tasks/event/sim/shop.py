@@ -11,11 +11,21 @@ import cv2
 import numpy as np
 from alasio.logger import logger
 
-from assets.event.sim.asset import SIM_GOODS_BUY, SIM_SHOP_LEAVE
+from assets.event.sim.asset import SIM_COIN, SIM_GOODS_BUY, SIM_PRICE_COIN, SIM_SHOP_LEAVE
 from module.base.button import ClickButton, get_button
 from module.ocr.ocr import Ocr, area_offset
 from tasks.event.sim.page import SimPage
 
+# The coin of the run in front of what is left of its money
+SIM_COIN_AREA = {'shop': (996, 20, 1040, 56), 'guild': (524, 20, 566, 56)}
+# Price of an article from the corner of its button, one on instalment has two. Price on the button of a voucher
+SIM_GOODS_PRICE = (-150, -14, -10, 43)
+SIM_HUNT_PRICE = (1140, 634, 1200, 676)
+# Columns of a price that are white for most of their height: a bubble of a guide stands on it, the icons of both lines
+# together are not that high
+SIM_PRICE_HIDDEN = 12
+# The coin of a price is 16 px wide, those of one on instalment score 0.79 and anything else there 0.63 at most
+SIM_PRICE_LIKE = 0.72
 # Icons at the bottom left of the outing map
 SIM_SHOP = ClickButton((326, 626, 362, 656), name='SIM_SHOP')
 SIM_VOUCHER = ClickButton((226, 626, 262, 656), name='SIM_VOUCHER')
@@ -145,6 +155,36 @@ class SimShop(SimPage):
                 logger.info(f'Hunt {number} is not open')
                 self.sim_hunts_shut.add(pick)
                 self.sim_hunt_tries = 0
+
+    def sim_sells_for_coins(self, page, target):
+        """
+        Args:
+            page (str): Of the run
+            target (tuple): Area a guide wants touched
+
+        Returns:
+            bool: If the page shows the money of the run, and all that can be bought there is paid with it. The bubble
+                of the guide may hide the price of an article, but not of the one it wants
+        """
+        image = self.device.image
+        if page not in SIM_COIN_AREA or not get_button(SIM_COIN).match_multi(image, search=SIM_COIN_AREA[page]):
+            return False
+        price = get_button(SIM_PRICE_COIN)
+        if page == 'guild':
+            return bool(price.match_multi(image, similarity=SIM_PRICE_LIKE, search=SIM_HUNT_PRICE))
+        x, y = (target[0] + target[2]) // 2, (target[1] + target[3]) // 2
+        found = False
+        for button in get_button(SIM_GOODS_BUY).match_multi(image, search=SIM_GOODS_AREA):
+            left, up, _, low = button.area
+            x1, y1, x2, y2 = SIM_GOODS_PRICE
+            area = (left + x1, up + y1, left + x2, up + y2)
+            if price.match_multi(image, similarity=SIM_PRICE_LIKE, search=area):
+                found = True
+            elif left <= x <= left + 150 and up <= y <= low:
+                return False
+            elif ((self.image_crop(area).min(axis=2) > 200).mean(axis=0) > 0.85).sum() < SIM_PRICE_HIDDEN:
+                return False
+        return found
 
     def sim_goods_buttons(self):
         """

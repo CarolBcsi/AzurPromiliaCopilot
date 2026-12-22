@@ -21,8 +21,10 @@ FOLDER = 'assets/event/sim'
 MAPS = {60001: 101, 60002: 101}
 # Guides of the first visits, the groups of guide_words (id // 100). No table links them to their event
 GUIDES = {60001: (30138, 30148), 60002: (50001, 50015)}
-# Those that want something bought with the money of the run
-GUIDE_BUYS = (5000313, 5001207, 5001309)
+# Those that want something bought with the money of the run, and the page of the run they stand on: a snack on the
+# first outing, the voucher for a hunt, a desk on instalment. The last one is text only, behavior_guide_50013 describes
+# there and waits for no button
+GUIDE_BUYS = {5000313: 'shop', 5001207: 'guild', 5001309: 'shop'}
 PREFIX = 'game_events_cul'
 # One row of a dict per line: a diff of an update shows what changed
 LINES = ('events', 'options', 'effects', 'status', 'assists', 'goods', 'trials', 'starts', 'ends', 'missions', 'guides')
@@ -346,11 +348,11 @@ class Sim:
     def guides(self):
         """
         Returns:
-            dict: Text of each step as a phone shows it, and if it buys something
+            dict: Text of each step as a phone shows it, and the page it buys something on
         """
         first, last = GUIDES.get(self.id, (0, -1))
         rows = self.t.names('guide_words', 'id', 'mWords')
-        return {ident: {'name': name, 'buys': ident in GUIDE_BUYS}
+        return {ident: {'name': name, 'buys': GUIDE_BUYS.get(ident, '')}
                 for ident, name in sorted(rows.items()) if first <= ident // 100 <= last and name['cn']}
 
     def growth(self):

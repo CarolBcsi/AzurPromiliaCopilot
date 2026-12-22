@@ -550,10 +550,13 @@ class SimRun(SimShop, EventPage):
     The run
     """
 
-    def handle_sim_guide(self):
+    def handle_sim_guide(self, page=''):
         """
-        The guides of the first runs. Every step of them is in the data; one that buys, and any other text, is left to
-        the player.
+        The guides of the first runs. Every step of them is in the data. The three that buy something are answered on
+        their page of a run and for the money of the run, which ends with it; any other text is left to the player.
+
+        Args:
+            page (str): Of the run in progress, '' outside of one
 
         Returns:
             bool: If touched, or if the guide keeps the page from its own touches
@@ -572,7 +575,7 @@ class SimRun(SimShop, EventPage):
             self.sim_guide_wait.clear()
             return False
         text, target = found
-        ident = self.sim_guide_step(text)
+        ident = self.sim_guide_step(text, page, target)
         step = self._guide_step(ident, target) if ident else None
         if step is None or step[2] >= GUIDE_SPOT_TRIES:
             # The text is written letter by letter
@@ -588,18 +591,25 @@ class SimRun(SimShop, EventPage):
             logger.info(f'Guide of the sim {ident}: {text}')
         return True
 
-    def sim_guide_step(self, text):
+    def sim_guide_step(self, text, page='', target=(0, 0, 0, 0)):
         """
         Args:
             text (str): Of a forced guide
+            page (str): Of the run in progress, '' outside of one
+            target (tuple): Area to touch
 
         Returns:
-            int | None: Its id if it is a step of this sim that spends nothing
+            int | None: Its id if it is a step of this sim that spends nothing but the money of the run
         """
         if has_any_word(text, *GUIDE_LEFT_WORDS):
             return None
         ident = self.sim.match_guide(text)
-        return None if ident is None or self.sim.guides[ident]['buys'] else ident
+        if ident is None or not self.sim.guides[ident]['buys']:
+            return ident
+        if (page and page == self.sim.guides[ident]['buys'] and self.sim.is_guide(text, ident)
+                and self.sim_sells_for_coins(page, target)):
+            return ident
+        return None
 
     def handle_sim_popup(self):
         """
@@ -734,7 +744,7 @@ class SimRun(SimShop, EventPage):
                 last = page
             if page == 'hub':
                 return 'hub'
-            if self.handle_sim_guide():
+            if self.handle_sim_guide(page):
                 unknown.reset()
                 continue
             if page.startswith('text') and not self.sim_card_closing.reached():

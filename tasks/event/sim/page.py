@@ -113,10 +113,12 @@ SIM_RESULT_STAR = (846, 260, 869, 283)
 # 再挑战 of CHALLENGE FAILED, 试炼开始 below the team of a trial
 OCR_SIM_END_SCORE = Ocr((1085, 180, 1200, 208), name='OCR_SIM_END_SCORE')
 SIM_END_BACK = ClickButton((1040, 661, 1140, 679), name='SIM_END_BACK')
-# 选择故事走向, asked once two endings could be had: 壹 to 伍 round the picture, the chosen one is red
+# 选择故事走向, asked once two endings could be had: 壹 to 伍 round the picture, the chosen one is red or pink
 SIM_ENDING_XY = {
+    60001: ((638, 92), (400, 155), (883, 155), (245, 285), (1038, 285)),
     60002: ((638, 93), (357, 171), (920, 175), (184, 358), (1074, 358)),
 }
+SIM_ENDING_COLOR = {60001: (238, 165, 186), 60002: (205, 45, 55)}
 SIM_FAILED_AGAIN = ClickButton((710, 566, 930, 588), name='SIM_FAILED_AGAIN')
 SIM_FAILED_BACK = ClickButton((370, 566, 560, 588), name='SIM_FAILED_BACK')
 SIM_TRIAL_GO = ClickButton((850, 624, 980, 641), name='SIM_TRIAL_GO')
@@ -283,10 +285,11 @@ class SimPage:
     def sim_ending_chosen(self):
         """
         Returns:
-            int | None: Index of the red ending of the choice
+            int | None: Index of the ending that is chosen
         """
+        color = self.sim_layout(SIM_ENDING_COLOR)
         for index, (x, y) in enumerate(self.sim_layout(SIM_ENDING_XY)):
-            if self.image_color_count((x - 20, y - 20, x + 20, y + 20), color=(205, 45, 55), threshold=190, count=300):
+            if self.image_color_count((x - 20, y - 20, x + 20, y + 20), color=color, threshold=190, count=300):
                 return index
         return None
 

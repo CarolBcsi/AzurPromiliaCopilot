@@ -47,6 +47,17 @@ SIM_CARD_START = Asset(
         ),
     )
 )
+# Coin in front of the money of a run of 刃鸣, in its shops and in 冒险者工会
+SIM_COIN = Asset(
+    path=_path_, name='SIM_COIN',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1004, 27, 1030, 50), color=(173, 174, 176)
+            # source='~004741_r_shop.webp'
+        ),
+    )
+)
 # BEGINS on the card of a new day
 SIM_DAY_CHECK = Asset(
     path=_path_, name='SIM_DAY_CHECK',
@@ -81,6 +92,10 @@ SIM_ENDING_GO = Asset(
         Template(
             area=(736, 634, 778, 664), color=(119, 126, 169)
             # source='~015552_u.webp'
+        ),
+        Template(
+            frame=2, area=(736, 634, 778, 664), color=(135, 158, 200)
+            # source='~065125_end3.webp'
         ),
     )
 )
@@ -234,6 +249,21 @@ SIM_PANEL_CHECK = Asset(
         Template(
             frame=3, area=(975, 40, 1045, 115), color=(145, 124, 134)
             # source='~jp_sim_hunt.webp'
+        ),
+    )
+)
+# The same coin behind the price of an article, 2: on the button of a voucher
+SIM_PRICE_COIN = Asset(
+    path=_path_, name='SIM_PRICE_COIN',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(601, 285, 617, 301), color=(159, 162, 174)
+            # source='~004741_r_shop.webp'
+        ),
+        Template(
+            frame=2, area=(1163, 640, 1187, 663), color=(185, 151, 155)
+            # source='~231229_r_guild.webp'
         ),
     )
 )

@@ -1,9 +1,12 @@
 """
 What the training sims leave alone: questions, guides, unknown pages (review of 2026-12-23)
 """
+import os
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 from alasio.testing.screenshot_device import ScreenshotDevice
 
@@ -120,7 +123,90 @@ class TestGuide:
                 for text in row['name'].values():
                     # The same words in two steps are the same to the player
                     found = main.sim_guide_step(text)
-                    assert (found is None) == row['buys'] or main.sim.guides[found]['name'] == row['name'], text
+                    assert (found is None) == bool(row['buys']) or main.sim.guides[found]['name'] == row['name'], text
+
+    # The three that buy with the money of the run: page, target, texts
+    BUYS = {
+        5000313: ('guide_buy_60002', (750, 286, 762, 298), [
+            '購入を押しておいしいお菓子を堪能しよう', '点击购买享受这份美味吧']),
+        5001207: ('guild_buy_60002', (1060, 640, 1072, 652), ['ここを押すと購入できるにゃ', '点击购买']),
+        5001309: ('market_60002', (750, 100, 762, 112), [
+            'こんなお得な機会は見逃せないよ千代さん安心して買ってね', '面对这样不容错过的优惠千代小姐放心购入吧']),
+    }
+
+    def buys(self, main, monkeypatch, ident, dim=1.):
+        name, target, texts = self.BUYS[ident]
+        watch(main, monkeypatch)
+        main.device.image = (load_image(name) * dim).astype(np.uint8)
+        return target, texts
+
+    @image('event/sim/jp_sim_run_60002.webp')
+    @pytest.mark.parametrize('dim', [1., 0.4])
+    @pytest.mark.parametrize('ident', list(BUYS))
+    def test_buys(self, main: EventSim, monkeypatch, ident, dim):
+        target, texts = self.buys(main, monkeypatch, ident, dim)
+        page = main.sim_page()
+        assert page == main.sim.guides[ident]['buys']
+        for text in texts:
+            assert main.sim_guide_step(text, page, target) == ident
+            # Outside of a run, on another page of it, only like it, in another sim
+            for other in ('', 'hub', 'run', 'outing', {'shop': 'guild', 'guild': 'shop'}[page]):
+                assert main.sim_guide_step(text, other, target) is None
+            assert main.sim_guide_step(text[:-3], page, target) is None
+            assert main.sim_guide_step('全部' + text, page, target) is None
+            main.sim_load(60001)
+            assert main.sim_guide_step(text, page, target) is None
+            main.sim_load(60002)
+
+    @image('event/sim/jp_sim_run_60002.webp')
+    def test_no_other_buys(self, main: EventSim, monkeypatch):
+        watch(main, monkeypatch)
+        assert {i for i, row in main.sim.guides.items() if row['buys']} == set(self.BUYS)
+        main.sim_load(60001)
+        assert not any(row['buys'] for row in main.sim.guides.values())
+
+    @image('event/sim/jp_sim_guide_buy_60002.webp')
+    def test_buys_live(self, main: EventSim, monkeypatch, fast):
+        # As it stood on JP, read off the screen
+        clicks = watch(main, monkeypatch)
+        monkeypatch.setattr(main, 'handle_guide_bubble', lambda: False)
+        assert all(main.handle_sim_guide('shop') for _ in range(3))
+        assert set(clicks) == {'SIM_GUIDE'}
+
+    @image('event/sim/jp_sim_guide_buy_60002.webp')
+    def test_buys_outside_a_run(self, main: EventSim, monkeypatch, fast):
+        clicks = watch(main, monkeypatch)
+        monkeypatch.setattr(main, 'handle_guide_bubble', lambda: False)
+        with pytest.raises(GuideWaitsError):
+            for _ in range(200):
+                main.handle_sim_guide()
+        assert clicks == []
+
+    @image('event/sim/jp_sim_run_60002.webp')
+    @pytest.mark.parametrize('noise', [True, False])
+    @pytest.mark.parametrize('ident, areas', [
+        # The money that is left, the price
+        (5000313, [(996, 20, 1040, 56)]), (5000313, [(588, 282, 610, 304)]),
+        (5001207, [(524, 20, 566, 56)]), (5001207, [(1160, 636, 1190, 668)]),
+        # One article of six, both lines of its price
+        (5001309, [(996, 20, 1040, 56)]), (5001309, [(924, 394, 944, 412), (924, 414, 944, 430)]),
+    ])
+    def test_buys_for_something_else(self, main: EventSim, monkeypatch, ident, areas, noise):
+        target, texts = self.buys(main, monkeypatch, ident)
+        page = main.sim_page()
+        gem = image_load(os.path.join(os.path.dirname(run.__file__), '../../../assets/base/popup/POPUP_CONFIRM.webp'))
+        for left, up, right, low in areas:
+            # Another icon in its place, a white one is none that a bubble hides
+            main.device.image[up:low, left:right] = np.resize(gem, (low - up, right - left, 3)) if noise else 250
+        assert all(main.sim_guide_step(text, page, target) is None for text in texts)
+
+    @image('event/sim/jp_sim_market_60002.webp')
+    def test_price_under_the_bubble(self, main: EventSim, monkeypatch):
+        watch(main, monkeypatch)
+        main.device.image[215:300, 840:1010] = 245
+        assert main.sim_sells_for_coins('shop', (560, 250, 572, 262))
+        # That of the article it wants
+        assert not main.sim_sells_for_coins('shop', (1130, 250, 1142, 262))
 
     def look(self, main, monkeypatch, text, times):
         monkeypatch.setattr(run, 'read_guide', lambda image: (text, (420, 470, 432, 482)))
@@ -155,7 +241,7 @@ class TestUnknown:
         monkeypatch.setattr(main, 'sim_page', lambda: '')
         monkeypatch.setattr(main, 'handle_story_skip', lambda: False)
         monkeypatch.setattr(main, 'handle_sim_popup', lambda: False)
-        monkeypatch.setattr(main, 'handle_sim_guide', lambda: False)
+        monkeypatch.setattr(main, 'handle_sim_guide', lambda *_: False)
         monkeypatch.setattr(main, 'appear_then_click', lambda *args, **kwargs: False)
         monkeypatch.setattr(main.device, 'app_is_running', lambda: True, raising=False)
         monkeypatch.setattr(main, 'loop', lambda **_: iter(range(100000)))
@@ -211,7 +297,7 @@ class TestTrial:
         monkeypatch.setattr(main, 'sim_page', lambda: next(pages))
         monkeypatch.setattr(main, 'loop', lambda **_: iter(range(4)))
         monkeypatch.setattr(main, 'appear', lambda *args, **kwargs: False)
-        monkeypatch.setattr(main, 'handle_sim_guide', lambda: False)
+        monkeypatch.setattr(main, 'handle_sim_guide', lambda *_: False)
         assert main.sim_endless_fight(5000) == 0
         assert clicks == [SIM_FAILED_BACK.name]
 

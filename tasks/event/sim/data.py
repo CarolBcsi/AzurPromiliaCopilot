@@ -48,6 +48,8 @@ def _numbered(table):
 
 # Similarity of the text of a guide to its step
 GUIDE_LIKE = 0.75
+# Of one that buys, all of its text counts, and nothing may stand before or after it
+GUIDE_BUYS_LIKE = 0.9
 # 点击修行按钮, 修行ボタンを押してください: what every step says
 GUIDE_FRAME = re.compile(r'^点击|(を押して(ください|みて|みよう)?|ボタン|按钮)')
 
@@ -243,6 +245,20 @@ class SimData:
         cores = {ident: {'name': {lang: guide_core(name) for lang, name in row['name'].items()}}
                  for ident, row in self.guides.items()}
         return self.match(guide_core(text), cores, threshold=GUIDE_LIKE)
+
+    def is_guide(self, text, ident):
+        """
+        Args:
+            text (str): Of a forced guide
+            ident (int): A step
+
+        Returns:
+            bool: If it is the whole text of this step, but for a letter of a long one that was misread
+        """
+        text = normalize(new_kanji(text))
+        names = (normalize(new_kanji(name)) for name in self.guides[ident]['name'].values())
+        return any(name and abs(len(name) - len(text)) <= 1
+                   and SequenceMatcher(None, name, text, autojunk=False).ratio() >= GUIDE_BUYS_LIKE for name in names)
 
     def event_options(self, event):
         """
