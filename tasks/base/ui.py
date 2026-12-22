@@ -237,46 +237,6 @@ class UI(PopupHandler):
     def ui_goto_main(self):
         return self.ui_ensure(destination=page_main)
 
-    def ui_click(self, click_button, check_button, appear_button=None, additional=None,
-                 retry_wait=4, skip_first_screenshot=True):
-        """
-        Click `click_button` until `check_button` appears
-
-        Args:
-            click_button (Asset):
-            check_button (Asset | callable | list[Asset]):
-            appear_button (Asset | callable | list[Asset]): Click only when it appears, default to click_button
-            additional (callable): Extra handler called on every screenshot, returns True if it did something
-            retry_wait (int, float):
-            skip_first_screenshot (bool):
-        """
-        if appear_button is None:
-            appear_button = click_button
-        logger.info(f'UI click: {appear_button} -> {check_button}')
-
-        def process_appear(button):
-            if callable(button) and not hasattr(button, 'name'):
-                return button()
-            if isinstance(button, (list, tuple)):
-                return any(self.appear(b) for b in button)
-            return self.appear(button)
-
-        click_timer = Timer(retry_wait, count=int(retry_wait // 0.5))
-        for _ in self.loop(skip_first=skip_first_screenshot):
-            # End
-            if process_appear(check_button):
-                break
-
-            # Click
-            if click_timer.reached():
-                if process_appear(appear_button):
-                    self.device.click(click_button)
-                    click_timer.reset()
-                    continue
-            if additional is not None:
-                if additional():
-                    continue
-
     def ui_ensure_index(self, index, letter, next_button, prev_button, skip_first_screenshot=False, fast=True,
                         interval=(0.2, 0.3)):
         """

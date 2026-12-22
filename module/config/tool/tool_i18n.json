@@ -25,11 +25,11 @@
     "AutoCalibrate": {
       "zh-CN": {
         "name": "首次登录自动校准",
-        "help": "每台新设备或新模拟器首次通过 APC 登录进入大世界时自动校准一次游戏画质与小地图设置；已校准过的设备不会重复打开设置页面。"
+        "help": "每台新设备或新模拟器首次通过 APC 登录进入大世界时自动校准一次游戏画质与小地图设置；已校准过的设备不会重复打开设置页面，除非下面的选项改了。"
       },
       "en-US": {
         "name": "Auto-Calibrate on First Login",
-        "help": "Automatically calibrate graphics and minimap settings once per device/emulator right after Login reaches the world HUD."
+        "help": "Automatically calibrate graphics and minimap settings once per device/emulator right after Login reaches the world HUD, and again after an option below was changed."
       }
     },
     "DisableBossIntro": {

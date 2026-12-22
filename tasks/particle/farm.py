@@ -26,17 +26,15 @@ WorldFight (tasks/combat/world_fight.py) is the model: route_run over a RoutePla
 the field fight, a fight on the way near the stop counting for it.
 """
 import math
-import os
 import time
 from contextlib import contextmanager
 
 from alasio.base.exception import GameTooManyClickError
-from alasio.base.image.imfile import image_save
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
-from alasio.ext import env
 from alasio.logger import logger
 
+from module.base.frames import save_frame
 from module.config.config_file import ConfigFile
 from tasks.combat.field import FIELD_RETREAT_HP, FieldCombat, FieldWorldGuard
 from tasks.combat.keywords import CharacterKit
@@ -67,8 +65,6 @@ KIBO_NAMES = {'special_kibo': '异色奇波', 'rare_kibo': '珍迹奇波'}
 # Out of a fight before the menus: screenshots in a row without enemy bar, auto battle or combo, and seconds at most
 CLEAR_FRAMES = 3
 LEAVE_SECONDS = 40
-# "UID:xxxxxxxxxxx" at the bottom left, blacked out in the captures (as tasks/stroll/stroll.py)
-UID_AREA = (100, 694, 240, 720)
 
 
 def guide_particle_choices(characters):
@@ -510,12 +506,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         image = self.device.image
         if image is None:
             return ''
-        image = image.copy()
-        x1, y1, x2, y2 = UID_AREA
-        image[y1:y2, x1:x2] = 0
-        file = os.path.join(str(env.PROJECT_ROOT), 'log', 'particle', f'{time.strftime("%Y%m%d_%H%M%S")}_{name}.png')
-        os.makedirs(os.path.dirname(file), exist_ok=True)
-        image_save(file, image)
+        file = save_frame(image, 'particle', name)
         logger.info(f'Saved {file}')
         return file
 

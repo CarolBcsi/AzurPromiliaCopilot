@@ -313,7 +313,10 @@ class GameSettings(UI):
             data = st_file.load()
             if all(results.values()):
                 calibrated = dict(data.get('calibrated', {}))
-                calibrated[fp] = {'time': int(time.time()), 'results': results}
+                calibrated[fp] = {
+                    'time': int(time.time()), 'results': results,
+                    'options': calibration_options(hide_damage, disable_boss_intro, lock_minimap),
+                }
                 data['calibrated'] = calibrated
             else:
                 # A row that cannot be found (e.g. a stream without that option) must not cost a full
@@ -356,6 +359,14 @@ class GameSettings(UI):
                 self.device.app_stop()
 
 
+def calibration_options(hide_damage: bool, disable_boss_intro: bool, lock_minimap: bool) -> dict[str, bool]:
+    """The choices of the card a calibration was done with: another choice needs another one"""
+    return {
+        'HideDamageNumbers': bool(hide_damage), 'DisableBossIntro': bool(disable_boss_intro),
+        'LockMinimapDirection': bool(lock_minimap),
+    }
+
+
 def ensure_game_settings_calibrated_once(ui_task: UI) -> bool:
     """
     Lightweight one-time per-device settings check invoked right after `Login` enters `page_main`.
@@ -375,7 +386,18 @@ def ensure_game_settings_calibrated_once(ui_task: UI) -> bool:
     try:
         fp = device_settings_fingerprint(cfg, dev)
         data = settings_state_file(cfg.config_name).load()
-        if fp in (data.get('calibrated') or {}):
+        options = calibration_options(
+            bool(getattr(cfg_grp, 'HideDamageNumbers', False)),
+            bool(getattr(cfg_grp, 'DisableBossIntro', True)),
+            bool(getattr(cfg_grp, 'LockMinimapDirection', True)),
+        )
+        done = (data.get('calibrated') or {}).get(fp)
+        # Done before the options were written down: taken as done with the present ones
+        if done is not None and 'options' not in done:
+            data['calibrated'][fp] = {**done, 'options': options}
+            settings_state_file(cfg.config_name).save(data)
+            return False
+        if done is not None and done['options'] == options:
             return False
         if int((data.get('attempts') or {}).get(fp, 0)) >= AUTO_CALIBRATE_MAX_ATTEMPTS:
             return False

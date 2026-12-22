@@ -131,7 +131,7 @@ class TestFirstWaveDetection:
         import tasks.stroll.stroll as stroll_module
         from tests.stroll.test_task import FakeStroll
 
-        monkeypatch.setattr(stroll_module, 'image_save', lambda file, image: None)
+        monkeypatch.setattr(stroll_module, 'save_frame', lambda image, folder, name: '')
         monkeypatch.setattr(stroll_module, 'save_image', lambda image, file: None)
 
         # Case 1: no landings -> nothing swept -> first wave NOT falsely marked done
