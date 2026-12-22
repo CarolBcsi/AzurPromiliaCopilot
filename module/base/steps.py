@@ -224,6 +224,7 @@ STEPS = {
     'Calibrate game settings': ('校准游戏设置', 'Calibrate the game settings'),
     '一键方案配置 / Onboarding Preset': ('一键方案配置', 'Onboarding preset'),
     '变更摘要 / Summary': ('一键方案配置：变更摘要', 'Onboarding preset: summary'),
+    '刷种目标 / Farm': ('一键方案配置：刷种目标', 'Onboarding preset: farm target'),
     '可选开启 / Opt-in': ('一键方案配置：可选开启', 'Onboarding preset: opt-in'),
     '安全边界 / Safety': ('一键方案配置：安全边界', 'Onboarding preset: safety'),
     '入门训练 {}': ('入门训练 {}', 'Training: {}'),

@@ -23,7 +23,7 @@ from module.config.presets import (
 )
 from module.config.tool import tool_model
 from module.main import Scheduler
-from tasks.tool.preset import PresetApply
+from tasks.tool.preset import PresetApply, _task_label, apply_and_log_preset
 
 
 @pytest.fixture
@@ -58,6 +58,8 @@ class TestPresetApplyTool:
         assert cfg.cross_get('Chest', 'Chest', 'DailyOnly') is False
         # Tool card log must show Chinese summary, preview notice, diff keys, the Grow hint and safety reminder
         assert '佛系清日常' in output
+        assert '野外宝箱：关闭 -> 开启' in output
+        assert '刷种目标' not in output
         assert '仅预览' in output
         assert 'Chest.Scheduler.Enable' in output
         assert '养成默认关闭' in output
@@ -112,6 +114,10 @@ class TestPresetApplyTool:
         assert diff_shiny['KiboCatch.KiboCatch.ShinyBossAction'] == {'old': 'starlink_only', 'new': 'abort'}
         assert diff_shiny['WorldFight.WorldFight.ShinyBossAction'] == {'old': 'starlink_only', 'new': 'abort'}
         assert '安全与参数选项' in shiny_output
+        # Settings as the GUI names them, what is farmed and what it needs
+        assert '星结奇波 · 运行模式：图鉴补漏' in shiny_output
+        assert '刷种目标：森彩灵蝶' in shiny_output
+        assert '星结卡' in shiny_output
 
         # Downgrade back to casual -> logs disabled tasks cleanly
         cfg.PresetApply.Profile = 'casual'
@@ -190,6 +196,25 @@ class TestPresetApplyTool:
             assert reloaded.cross_get(task, 'Scheduler', 'Enable') is False
 
 
+    @pytest.mark.parametrize('profile', ['casual', 'full_auto'])
+    @pytest.mark.parametrize('dry_run', [True, False])
+    def test_overwritten_farm_settings_are_named(self, profile, dry_run):
+        # A player's own farm goes back to the codex gaps: the summary says so, the preview before it happens
+        cfg = Config('template', task='PresetApply')
+        cfg.cross_set('KiboCatch', 'KiboCatch', 'Mode', 'farm')
+        cfg.cross_set('KiboCatch', 'KiboCatch', 'TimeLimit', 90)
+        with logger.mock_capture_writer() as capture:
+            apply_and_log_preset(cfg, profile, dry_run=dry_run)
+        output = capture.concat()
+        assert '星结奇波 · 运行模式：定点刷种（连续刷指定奇波 / 首领） -> 图鉴补漏' in output
+        assert '星结奇波 · 每次运行时长（分钟）：90 -> 20' in output
+        assert cfg.cross_get('KiboCatch', 'KiboCatch', 'Mode') == ('farm' if dry_run else 'codex')
+
+    def test_every_preset_task_has_a_chinese_name(self):
+        for task in SHINY_HUNTER_TASKS:
+            assert _task_label(task) != task
+
+
 class TestPresetConfigGeneration:
     def test_tool_config_and_model_integrity(self):
         with open('module/config/tool/tool_config.json', encoding='utf-8') as f:
@@ -207,6 +232,10 @@ class TestPresetConfigGeneration:
         assert group['Profile']['value'] == 'casual'
         assert group['Profile']['option'] == ['casual', 'full_auto', 'shiny_hunter']
         assert set(group['Profile']['option']) == set(PRESETS.keys())
+        with open('module/config/kibo/kibo_config.json', encoding='utf-8') as f:
+            farm = json.load(f)['card-KiboCatch-KiboCatch']['KiboCatch']['FarmSpecies']
+        assert group['FarmSpecies']['value'] == 'keep'
+        assert group['FarmSpecies']['option'] == ['keep'] + farm['option']
         assert group['DryRun']['dt'] == 'checkbox'
         assert group['DryRun']['value'] is False
         # Pure tool card without Scheduler switch
@@ -214,6 +243,7 @@ class TestPresetConfigGeneration:
 
         model = tool_model.PresetApply()
         assert model.Profile == 'casual'
+        assert model.FarmSpecies == 'keep'
         assert model.DryRun is False
 
     def test_tool_i18n_bilingual_labels(self):

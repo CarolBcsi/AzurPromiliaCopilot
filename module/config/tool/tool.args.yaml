@@ -68,6 +68,11 @@ PresetApply:
     Profile:
       value: casual
       option: [ casual, full_auto, shiny_hunter ]
+    # Target of the farm mode shiny_hunter switches on, keep = the one set on the KiboCatch card
+    FarmSpecies:
+      value: keep
+      # option list is generated from KiboCatch.FarmSpecies, see module/config/gen.py
+      option: [ keep ]
     DryRun:
       value: false
 
