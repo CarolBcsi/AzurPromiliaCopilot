@@ -40,8 +40,11 @@ def test_no_conflict_markers(tmp_path):
     subprocess.run(['git', 'add', 'docs', 'fine.md'], cwd=tmp_path, check=True)
     errors = check_conflict_markers(tmp_path)
     assert len(errors) == 2 and errors[0].endswith(':2: conflict marker of a merge') and ':6:' in errors[1]
-    # Without git nothing is checked, that is no pass
-    assert len(check_conflict_markers(tmp_path.parent)) == 1
+    # No checkout, no tracked files. A checkout git cannot read is no pass
+    (tmp_path / 'copy').mkdir()
+    assert check_conflict_markers(tmp_path / 'copy') == []
+    (tmp_path / 'copy' / '.git').write_text('gitdir: /nowhere\n')
+    assert 'git grep failed' in check_conflict_markers(tmp_path / 'copy')[0]
 
 
 def test_no_ocr_abuse_in_tasks(tmp_path):

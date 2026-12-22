@@ -674,7 +674,10 @@ def check_conflict_markers(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
     """
     Lines that a merge left behind in a tracked text file, docs and data included (12-22: docs/FEATURES.md was
     committed with both sides in it). `=======` alone is a heading in Markdown and no proof.
+    A folder that is no checkout has no tracked files. In a checkout, git that fails is an error, not a pass.
     """
+    if not (root / '.git').exists():
+        return []
     result = subprocess.run(
         ['git', '-c', 'core.quotePath=false', 'grep', '-nIE', '^(<<<<<<< |>>>>>>> )'], cwd=root, capture_output=True,
         text=True, encoding='utf-8', errors='replace')
