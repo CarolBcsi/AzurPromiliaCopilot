@@ -103,7 +103,40 @@ class Planner(PlannerStock, PlannerScan):
             targets.append(Targets(level=slot.Level, soul=slot.Soul, gear=slot.Gear, star=slot.Star,
                                    kibo=slot.Kibo, next_cap=conf.NextCap and not slot.Level))
         self.planner_abyss_focus(states, targets)
+        if conf.LaterSquad:
+            self.planner_later_squad(states, targets)
         return states, targets
+
+    def planner_add(self, names, states, targets, reason):
+        """
+        Plan more characters after the ones planned, in place.
+
+        Pages:
+            in: page_character
+            out: page_character
+        """
+        seen = {state.name for state in states}
+        for name in names:
+            if name in seen:
+                continue
+            state, _ = self.planner_find_character(name, {}, reset_scroll=True)
+            if state is None or state.name in seen:
+                continue
+            logger.info(f'{reason}: {name} planned')
+            seen.add(state.name)
+            states.append(state)
+            targets.append(Targets(next_cap=self.config.Planner.NextCap))
+
+    def planner_later_squad(self, states, targets):
+        """
+        Planner.LaterSquad: the characters 编队配置 named as worth raising for a better squad.
+
+        Pages:
+            in: page_character
+            out: page_character
+        """
+        from tasks.tool.team import later_members
+        self.planner_add(later_members(self.config.config_name), states, targets, 'Better squad for later')
 
     def planner_abyss_focus(self, states, targets):
         """
@@ -116,17 +149,7 @@ class Planner(PlannerStock, PlannerScan):
             out: page_character
         """
         from tasks.tool.team import abyss_second_team
-        seen = {state.name for state in states}
-        for name in abyss_second_team(self.config.config_name):
-            if name in seen:
-                continue
-            state, _ = self.planner_find_character(name, {}, reset_scroll=True)
-            if state is None or state.name in seen:
-                continue
-            logger.info(f'汐变圜影 open: {name} of its second team planned')
-            seen.add(state.name)
-            states.append(state)
-            targets.append(Targets(next_cap=self.config.Planner.NextCap))
+        self.planner_add(abyss_second_team(self.config.config_name), states, targets, '汐变圜影 open, its second team')
 
     def planner_dashboard(self, values):
         """

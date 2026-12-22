@@ -143,8 +143,8 @@
         "group": "TeamSet",
         "arg": "ActiveSquad",
         "dt": "select",
-        "value": "lagging",
-        "option": ["lagging", "squad1", "keep"]
+        "value": "squad1",
+        "option": ["squad1", "lagging", "keep"]
       },
       "DryRun": {
         "task": "TeamSet",

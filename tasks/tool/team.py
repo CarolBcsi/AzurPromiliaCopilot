@@ -49,7 +49,8 @@ from tasks.planner.scan import match_non_avatar_kit
 from tasks.tool import team_picker
 from tasks.tool.team_guide import Owned, explain, guide_assign, guide_targets
 from tasks.tool.team_kibo import kibo_assign
-from tasks.tool.team_plan import SQUAD_SIZE, average_level, combat_squad, plan_squads, strongest_squad
+from tasks.tool.team_plan import (
+    SQUAD_SIZE, average_level, combat_squad, later_squads, plan_squads, strongest_squad)
 
 # The cards of 快捷编队: 10 columns, 2 rows (more rows below when the roster grows)
 CARD_COLS = 10
@@ -307,6 +308,17 @@ def abyss_first_preset(config_name: str) -> int:
     abyss = (team_file(config_name).load().get('combat') or {}).get('abyss') or {}
     first = abyss.get('first')
     return first if first in (1, 2, 3, 4) else 0
+
+
+def later_members(config_name: str) -> List[str]:
+    """
+    Characters to raise for the better squads TeamSet named for later (team file 'later'), the first squad first,
+    [] if it named none.
+    """
+    names = []
+    for entry in team_file(config_name).load().get('later') or []:
+        names += [n for n in entry.get('raise') or [] if n not in names]
+    return names
 
 
 def abyss_second_team(config_name: str, now=None) -> List[str]:
@@ -1442,6 +1454,11 @@ class TeamSet(World):
         else:
             planned = plan_squads(roster, int(cfg.Squads), exclude=exclude)
         logger.attr('Planned', planned)
+        # The plan takes what is strong at the present levels, a better squad that has to be raised first is named
+        later = later_squads(roster, planned, int(cfg.Squads), exclude=exclude) if cfg.Mode == 'auto' else []
+        for names, low in later:
+            logger.info(f'Better once raised: {" · ".join(names)}, to raise: '
+                        f'{", ".join(f"{n} Lv{roster[n]}" for n in low)}')
         logger.attr('Strongest', strongest_squad(roster))
         self.team_quick_close()
         if cfg.DryRun:
@@ -1453,6 +1470,7 @@ class TeamSet(World):
             'roster': roster,
             'before': {'1': [current.get(i, '') for i in (1, 2, 3)]},
             'planned': [list(s) for s in planned],
+            'later': [{'names': list(names), 'raise': list(low)} for names, low in later],
         })
         done = 0
         kibo = {}
