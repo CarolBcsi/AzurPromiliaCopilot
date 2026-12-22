@@ -44,6 +44,14 @@ TaskTurns:
 # Empty groups to create group._info
 # The card of Error, a group of Alasio
 ErrorHandling:
+  args:
+    # The account logged in on another device: log in again after some minutes, or stop until the player starts APC
+    OtherDevice:
+      value: wait
+      option: [ wait, stop ]
+    OtherDeviceMinutes:
+      value: 30
+      range: 5~720
 
 DataUpdate:
 

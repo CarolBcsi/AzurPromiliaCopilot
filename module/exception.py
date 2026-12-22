@@ -39,6 +39,13 @@ class GameUpdateError(GameNotRunningError):
     pass
 
 
+class OtherDeviceError(GameNotRunningError):
+    """
+    The account logged in on another device: the player plays there, and a restart at once would throw them out
+    """
+    pass
+
+
 class FieldCombatBlockedError(GameStuckError):
     """
     A fight in the open world that could not be left keeps the menu shut: only a restart of the game ends it
@@ -80,6 +87,10 @@ UPDATE_WORDS = (
     '重启游戏完成更新', '请手动重启游戏',
     'アップデートを完了するには', '再起動し更新を完了', '手動でゲームを再起動')
 DISCONNECT_WORDS = ('断开连接', '重新登录', '接続が切断', '再度ログイン')
+# The reason of a lost connection, errorCode table: 该账号已在其它设备上登录, 重复登录
+OTHER_DEVICE_WORDS = (
+    '已在其它设备上登录', '已在其他设备上登录', '重复登录',
+    '他のデバイスでログイン', '重複ログイン')
 # The game reports abnormal behaviour of the client: 客户端行为检测异常 断开连接, 客户端作弊 (errorCode table). No
 # cut to recover from: APC stops and the player looks. Whole phrases, 您已断开连接 alone is a lost connection
 CLIENT_CHECK_WORDS = (
@@ -114,8 +125,8 @@ def server_notice(text):
 
     Returns:
         GameNotRunningError | NeedPlayerError: To raise if the dialog says that the game can not go on:
-            NeedPlayerError if the game reports the client or a ban, GameMaintenanceError, GameUpdateError, or
-            GameNotRunningError if the connection is gone; None for any other text
+            NeedPlayerError if the game reports the client or a ban, OtherDeviceError, GameMaintenanceError,
+            GameUpdateError, or GameNotRunningError if the connection is gone; None for any other text
     """
     text = ''.join(str(text or '').split())
     report = _report_of_the_game(text)
@@ -123,6 +134,8 @@ def server_notice(text):
         return report
     if not text or len(text) > NOTICE_LENGTH:
         return None
+    if any(word in text for word in OTHER_DEVICE_WORDS):
+        return OtherDeviceError(text)
     if any(word in text for word in MAINTENANCE_OVER):
         return GameNotRunningError(text)
     if any(word in text for word in MAINTENANCE_NOW):
@@ -142,13 +155,18 @@ def session_terminated(prefix, message):
 
     Returns:
         GameNotRunningError | NeedPlayerError: To raise, GameMaintenanceError if the message is about a maintenance,
-            NeedPlayerError if the game reports the client
+            OtherDeviceError if the account logged in elsewhere, NeedPlayerError if the game reports the client
     """
     message = str(message or '')
     report = _report_of_the_game(''.join(message.split()))
     if report is not None:
         return report
-    cls = GameMaintenanceError if any(word in message for word in MAINTENANCE_WORDS) else GameNotRunningError
+    if any(word in message for word in OTHER_DEVICE_WORDS):
+        cls = OtherDeviceError
+    elif any(word in message for word in MAINTENANCE_WORDS):
+        cls = GameMaintenanceError
+    else:
+        cls = GameNotRunningError
     return cls(f'{prefix}: {message}')
 
 
@@ -165,6 +183,7 @@ __all__ = [
     'GameTooManyClickError',
     'GameUpdateError',
     'NeedPlayerError',
+    'OtherDeviceError',
     'RequestHumanTakeover',
     'ScriptError',
     'TaskStop',
