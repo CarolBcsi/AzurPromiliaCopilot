@@ -512,6 +512,8 @@ class TestCatchCardConsumption:
             def cancel(self):
                 self.cancelled = True
 
+            cancel_x = cancel
+
         hold = _DummyHold()
         probed = []
 

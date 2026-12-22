@@ -448,7 +448,8 @@ class SpecialKiboCatch(KiboCatch):
         self.aim_last = self.aim_error = None
         self.aim_rate = 0.
         self.aim_how = ''
-        self.aim_low_rate = False
+        self.aim_low_rate = self.aim_full = False
+        self.aim_progress = None
         self.aim_offset = (0, 0)
         self._special_word = None
         thrown = False
@@ -479,6 +480,7 @@ class SpecialKiboCatch(KiboCatch):
                     if self.is_target_locked():
                         self.aim_how = f'special {sign}'
                         self.aim_rate = self.starlink_rate()
+                        self.aim_progress = self.starlink_progress()
                         self.aim_error = (ex, ey) if (ex, ey) != (0, 0) else (1, 0)
                         self.aim_offset = hold.offset
                         thrown = True
