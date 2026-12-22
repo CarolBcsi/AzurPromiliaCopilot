@@ -563,6 +563,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
         before = self.combat_done, self.combat_claimed, self.combat_resource
         stuck_timer = Timer(10).start()
         for _ in self.loop(skip_first=skip_first_screenshot):
+            if reopen and not self.is_combat_executing():
+                # The stage may end itself on the way back to the chest: no finger is left down on what comes next
+                self.joystick.release()
             # End
             if self.is_combat_ready():
                 logger.info('Combat finished')
