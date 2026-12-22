@@ -89,3 +89,12 @@ def test_unknown_answer_is_recorded_once(monkeypatch):
     assert sent == ['PUB1'] and result.final
     assert parse_record(record_line('PUB1', result)) == {'PUB1'}
     assert '活动尚未开始' in record_line('PUB1', result)
+
+
+def test_result_match_jp():
+    # notice_option_cdk*, ui_cdkey_* of the JP client. A failure says 交換 too
+    assert result_match('交換に成功しました！アイテムはメールボックスに送付済みです。') is REDEEMED
+    assert result_match('交換に失敗しました。無効なコードです。') is INVALID
+    assert result_match('この引き換えコードは使用済みです。') is USED
+    assert result_match('引き換えコードの使用条件を満たしていません。') is INELIGIBLE
+    assert result_match('操作の間隔が短すぎるため、しばらくしてからもう一度お試しください。') is TOO_FAST
