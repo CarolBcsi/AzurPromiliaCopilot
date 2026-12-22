@@ -86,6 +86,7 @@ HomeHatch:
 HomeLabour:
   args:
     Enable: true
+    Balance: false
     Swap: false
     Equipped:
       dt: input

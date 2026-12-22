@@ -185,6 +185,14 @@ class TestBuildingList:
         counts = Counter(b.cn for b in inv)
         assert counts == {'工作台': 1, '孵化桩': 3, '纺车': 2, '熔炉': 2, '烹饪锅': 2}
 
+        # 12-22 04:08: the scan ended before the end of the list, the slots known from before count
+        bld._building_layout.update_slots({12: 13013})
+        frames[:] = [frame1]
+        inv = bld.building_inventory()
+        assert len(inv) == 11
+        assert '空铁矿场' in [b.cn for b in inv]
+        assert bld._building_layout.slots_of(13013) == [12]
+
 
 class TestForge1221:
     # live 2026-12-21: the 锻造铺 sprite scores 0.62 (threshold 0.65) since the 12-17 update, its name reads fine

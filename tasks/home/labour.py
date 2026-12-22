@@ -9,6 +9,8 @@ that type, best score of the type first. A kibo of a riding or battle squad, or 
 The plan fills the free places of the pool: the work type whose buildings have the fewest kibo for them first.
 A full pool takes a better kibo in for the last one of its type when a free one ranks above it (scores are fixed at
 catch or hatch, better kibo only come new), unless the one taken out is needed for another of its work types.
+A work type with fewer kibo than places while another has more than its places gets one of them exchanged
+(HomeLabour.Balance): 空铁矿场 stood without a worker for four days with 8 耕作 kibo for 2 places (12-18 .. 12-22).
 """
 import re
 import os
@@ -140,6 +142,26 @@ def labour_next(demand, counts):
     if not short:
         return None
     return min(short)[3]
+
+
+def labour_move(demand, counts, tried=()):
+    """
+    Which work type of a full pool gets a kibo, and which ones can give one.
+
+    Args:
+        demand (dict[int, int]): Work type -> places at all buildings (labour_demand without the coin guide: the
+            workers of the benches are no surplus in it)
+        counts (dict[int, int]): Work type -> kibo of the pool with it
+        tried (Container[int]): Work types that got none already
+
+    Returns:
+        tuple[int, list[int]] | None: (type short of a kibo, types with more kibo than places, the most first)
+    """
+    short = {t: n for t, n in demand.items() if n > 0 and counts.get(t, 0) < n and t not in tried}
+    spare = {t: counts[t] - demand.get(t, 0) for t in counts if counts[t] > demand.get(t, 0) and t not in SCARCE}
+    if not short or not spare:
+        return None
+    return labour_next(short, counts), sorted(spare, key=lambda t: (-spare[t], -_LABOUR_PRIORITY_RANK.get(t, 99)))
 
 
 # Texts of the confirm dialogs of 劳作管理 seen live and known to only move a kibo between work places at home.
@@ -345,9 +367,7 @@ class HomeLabour(HomeBuildingList):
         name = HomeLaborType.find(labor).cn
         self.labour_filter(labor)
         used, total = self.labour_pool()
-        equipped = self.labour_equipped()
-        free = [(r, c) for r, c, pooled, busy in self.labour_tiles() if not pooled and not busy
-                and f'{labor}:{self.labour_tile_signature(r, c)}' not in equipped]
+        free = self.labour_free(labor)
         added = False
         if not free:
             logger.info(f'No free kibo of {name}')
@@ -449,6 +469,98 @@ class HomeLabour(HomeBuildingList):
         self.labour_filter_clear()
         return done
 
+    def labour_free(self, labor):
+        """
+        Returns:
+            list[tuple[int, int]]: Tiles of the kibo of a work type that can join the pool, best score first
+
+        Pages:
+            in: page_home_labour, filtered by the type
+        """
+        equipped = self.labour_equipped()
+        return [(r, c) for r, c, pooled, busy in self.labour_tiles() if not pooled and not busy
+                and f'{labor}:{self.labour_tile_signature(r, c)}' not in equipped]
+
+    def labour_exchange(self, short, spare, demand):
+        """
+        With the pool full: take the last kibo of a work type with more than its places out, one no other of its work
+        types needs, and put a free one of the type that is short in.
+
+        Args:
+            short (int): Work type with fewer kibo than places
+            spare (int): Work type with more
+            demand (dict[int, int]): Work type -> places at all buildings
+
+        Returns:
+            bool: If exchanged; the pool is as before otherwise
+
+        Pages:
+            in: page_home_labour, no filter
+            out: page_home_labour, no filter
+        """
+        name = HomeLaborType.find(spare).cn
+        self.labour_filter(spare)
+        out = None
+        pooled = [(r, c) for r, c, p, _ in self.labour_tiles() if p]
+        for tile in pooled[::-1][:3]:
+            before = self.labour_counts()
+            if not self.labour_tile_tap(tile, -1, name):
+                break
+            after = self.labour_counts()
+            needed = [t for t in before if after.get(t, 0) < before[t] and after.get(t, 0) < demand.get(t, 0)]
+            if not needed:
+                out = tile
+                break
+            logger.info(f'It is needed for {[HomeLaborType.find(t).cn for t in needed]}, keep it')
+            if not self.labour_tile_tap(tile, 1, name):
+                break
+        self.labour_filter_clear()
+        if out is None:
+            return False
+        if self.labour_add(short):
+            logger.info(f'One kibo of {name} made place for one of {HomeLaborType.find(short).cn}')
+            return True
+        # never leave the place empty: the one taken out goes back
+        self.labour_filter(spare)
+        self.labour_tile_tap(out, 1, name)
+        self.labour_filter_clear()
+        return False
+
+    def labour_balance(self, demand):
+        """
+        With the pool full: exchange kibo of the work types with more than their places for the types that have fewer.
+
+        Args:
+            demand (dict[int, int]): Work type -> places at all buildings
+
+        Returns:
+            int: Kibo exchanged
+
+        Pages:
+            in: page_home_labour, no filter
+            out: page_home_labour, no filter
+        """
+        done = 0
+        tried = set()
+        for _ in range(6):
+            move = labour_move(demand, self.labour_counts(), tried)
+            if move is None:
+                break
+            short, spare = move
+            logger.attr('LabourShort', HomeLaborType.find(short).cn)
+            self.labour_filter(short)
+            free = self.labour_free(short)
+            self.labour_filter_clear()
+            if not free:
+                logger.info(f'No free kibo of {HomeLaborType.find(short).cn}')
+                tried.add(short)
+                continue
+            if any(self.labour_exchange(short, t, demand) for t in spare[:2]):
+                done += 1
+            else:
+                tried.add(short)
+        return done
+
     def labour(self):
         """
         Fill the free places of the labour pool, the work types the buildings are short of first.
@@ -475,6 +587,8 @@ class HomeLabour(HomeBuildingList):
             used, total = self.labour_pool()
             if total <= 0 or used >= total:
                 logger.info(f'Labour pool {used}/{total}')
+                if total > 0 and self.config.HomeLabour.Balance:
+                    added += self.labour_balance(labour_demand(buildings))
                 # a full pool takes better kibo in for weaker ones, the most wanted work types first, once a day
                 if self.labour_upgrade_due():
                     for labor in UPGRADE_ORDER:

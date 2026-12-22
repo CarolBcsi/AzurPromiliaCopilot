@@ -199,6 +199,13 @@
         "dt": "checkbox",
         "value": true
       },
+      "Balance": {
+        "task": "Home",
+        "group": "HomeLabour",
+        "arg": "Balance",
+        "dt": "checkbox",
+        "value": false
+      },
       "Swap": {
         "task": "Home",
         "group": "HomeLabour",
