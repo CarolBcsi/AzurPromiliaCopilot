@@ -756,7 +756,7 @@
         "help": "遇到异色、星彩、珍迹等特殊头目时的保护策略：默认「立即停手撤退」并留档截图，绝不攻击",
         "option_i18n": {
           "abort": "立即停手撤退（零攻击保护并截图提醒）",
-          "starlink_only": "仅尝试压血星结（不击杀）"
+          "starlink_only": "不攻击，只丢星结卡"
         }
       },
       "en-US": {
@@ -764,7 +764,7 @@
         "help": "Protection rule if a boss spawns as shiny/special: default Abort Combat retreats with zero attacks and saves a masked screenshot",
         "option_i18n": {
           "abort": "Abort Combat (Zero-attack retreat + alert)",
-          "starlink_only": "Star-link Catch Only"
+          "starlink_only": "Never attack, only throw star-link cards"
         }
       }
     }
