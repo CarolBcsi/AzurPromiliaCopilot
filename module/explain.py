@@ -231,6 +231,16 @@ EXPLAIN = _table({
         ('不用马上处理，APC 会重启游戏再试。' + FEEDBACK[0],
          'Nothing to do now, APC restarts the game and tries again. ' + FEEDBACK[1]),
     ),
+    'guide_waits': (
+        ('游戏的新手引导等你点一下', 'A guide of the game waits for you'),
+        ('第一次打开某个功能时，游戏会变暗，只让点它指的那个按钮；'
+         '这一步要花东西、买东西或开始战斗，或者 APC 点了没反应',
+         'On the first visit of a feature the game dims the screen and takes one button only; '
+         'this step spends, buys or starts a fight, or did not take the click of APC'),
+        ('打开游戏，照引导点完，APC 会自己继续；不想等就在总览里再运行一次这个任务',
+         'Open the game and follow the guide to its end, APC goes on by itself; run the task from the overview if you '
+         'do not want to wait'),
+    ),
     'too_many_click': (
         ('同一个按钮点了很多次没反应', 'A button was clicked many times without effect'),
         ('条件没有满足（例如材料不够），或者按钮位置变了',

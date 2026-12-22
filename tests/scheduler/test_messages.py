@@ -8,7 +8,7 @@ from alasio.base.scheduler.scheduler import AlasioScheduler, SchedulerError
 from alasio.base.scheduler.task_record import TaskRecordError
 from alasio.base.timer import getnow
 
-from module.exception import GameMaintenanceError, GameNotRunningError, GameStuckError, NeedPlayerError
+from module.exception import GameMaintenanceError, GameNotRunningError, GameStuckError, GuideWaitsError, NeedPlayerError
 from module.explain import LANGS, explain
 from module.main import Scheduler
 from module.pause import PauseEntry
@@ -42,6 +42,30 @@ def scheduler(sent):
 
 
 class TestPause:
+    def test_guide_is_quoted_at_the_first_pause(self, scheduler, sent):
+        scheduler.errors['Dungeon'] = [GuideWaitsError('点击观测一次')]
+        assert scheduler._run_task('Dungeon') is False
+        (event, title, lines), = sent
+        assert event == 'pause' and '新手引导' in title
+        assert '引导写着：「点击观测一次」' in lines
+        # No second try: the guide is still there
+        assert test_pause.minutes(scheduler, 'Dungeon') == 30
+
+    def test_task_stuck_under_a_guide(self, scheduler, sent, monkeypatch):
+        monkeypatch.setattr('tasks.base.guide.find_waiting_guide', lambda image: '点击观测一次')
+        monkeypatch.setattr(scheduler, '_rescue_game', lambda: pytest.fail('no X answers under a guide'))
+        scheduler.errors['Dungeon'] = stuck(1)
+        assert scheduler._run_task('Dungeon') is False
+        assert scheduler.pause_record.get('Dungeon').reason == 'guide_waits'
+        assert '引导写着：「点击观测一次」' in sent[0][2]
+
+    def test_guide_over_the_main_screen_is_waited_for(self, scheduler, sent):
+        scheduler.errors['RestartGame'] = [GuideWaitsError('点击观测') for _ in range(4)]
+        for _ in range(4):
+            scheduler._run_task('RestartGame')
+        assert scheduler.waits == [10, 30, 60, 60]
+        assert len(sent) == 1 and '引导写着：「点击观测」' in sent[0][2]
+
     def test_only_the_first_pause_of_a_row_is_sent(self, scheduler, sent):
         scheduler.errors['Dungeon'] = stuck(4)
         for _ in range(4):

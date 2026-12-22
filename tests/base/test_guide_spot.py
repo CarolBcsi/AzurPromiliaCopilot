@@ -1,14 +1,25 @@
-import numpy as np
-from alasio.testing.screenshot import image
+import os
 
-from assets.base.popup.asset import GUIDE_SPOT
-from tasks.base.popup import guide_spot
+import numpy as np
+import pytest
+from alasio.base.image.imfile import image_load
+from alasio.base.timer import Timer
+from alasio.testing.screenshot import image
+from alasio.testing.screenshot_device import ScreenshotDevice
+
+from module.config.config import Config
+from module.exception import GuideWaitsError
+from tasks.base import guide
+from tasks.base.guide import find_waiting_guide, guide_spot, guide_stars, is_answered, is_dimmed, read_guide
 from tasks.base.ui import UI
 from tasks.kiboduel.kiboduel import KiboDuel
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def touches(main, monkeypatch):
     out = []
+    monkeypatch.setattr(main.device, 'click_record_remove', lambda b: out.append(('forget', b)), raising=False)
     monkeypatch.setattr(main.device, 'click', lambda b: out.append(('click', b)))
     monkeypatch.setattr(main.device, 'long_click', lambda b, **_: out.append(('hold', b)), raising=False)
     return out
@@ -21,7 +32,8 @@ class TestGuideSpot:
         out = touches(main, monkeypatch)
         assert not main.is_in_main()
         assert main.ui_additional()
-        (how, button), = out
+        (how, button), (forgotten, _) = out
+        assert forgotten == 'forget'
         assert how == 'hold'
         # the mount button
         assert abs((button.area[0] + button.area[2]) / 2 - 68) <= 8
@@ -32,21 +44,15 @@ class TestGuideSpot:
         # Another player's KiboDuel 12-22: the last step of the tutorial came up while the map was being left
         out = touches(main, monkeypatch)
         assert main.ui_additional()
-        (how, button), = out
+        (how, button), (forgotten, _) = out
+        assert forgotten == 'forget'
         assert how == 'click'
         assert 130 <= button.area[0] < button.area[2] <= 285
         assert 118 <= button.area[1] < button.area[3] <= 165
 
-    @image('kiboduel/map_guide_deselect.webp')
-    def test_unknown_guide_is_left_to_the_player(self, main: UI, monkeypatch):
-        monkeypatch.setattr('tasks.base.popup.GUIDE_SPOT_WORDS', ('坐骑轮盘',))
-        out = touches(main, monkeypatch)
-        assert not main.handle_guide_spot()
-        assert out == []
-
     @image('kiboduel/map_tier1.webp')
     def test_no_guide(self, main: KiboDuel):
-        assert not main.appear(GUIDE_SPOT)
+        assert read_guide(main.device.image) is None
 
 
 class TestGuideSpotSides:
@@ -62,3 +68,227 @@ class TestGuideSpotSides:
 
     def test_no_bubble(self):
         assert guide_spot(np.full((720, 1280, 3), 60, dtype=np.uint8), (600, 300, 623, 323)) is None
+
+
+def frame_of(name):
+    return image_load(os.path.join(ROOT, 'collection', name))
+
+
+@pytest.mark.parametrize('name, text, box', [
+    # left of the bubble
+    ('map/mount_roulette_guide.webp', '长按打开坐骑轮盘', (45, 545, 90, 590)),
+    ('kiboduel/map_guide_deselect.webp', '请取消选择这位对决者', (130, 118, 285, 165)),
+    ('trial/guide_map_level.webp', '点击地图等级按钮', (40, 122, 275, 164)),
+    # below it
+    ('kiboduel/lesson_first_guide.webp', '点击选择首发奇波', (496, 649, 784, 690)),
+    ('kiboduel/jp_duel_guide_first.webp', '先発キボを選択を押してください', (496, 649, 784, 690)),
+    ('kiboduel/jp_duel_guide_replace.webp', 'キボ入れ替えを押してください', (420, 470, 575, 625)),
+])
+def test_forced_touch_is_read(name, text, box):
+    frame = frame_of(name)
+    said, target = read_guide(frame)
+    # A kana alone on the second line gets a stray character
+    assert said.startswith(text) and len(said) <= len(text) + 1
+    assert box[0] <= target[0] < target[2] <= box[2] and box[1] <= target[1] < target[3] <= box[3]
+    assert is_dimmed(frame)
+
+
+@pytest.mark.parametrize('turns', range(4))
+def test_star_on_every_side(turns):
+    # No frame has a bubble under its button yet
+    frame = frame_of('map/mount_roulette_guide.webp')[360:720, 0:360]
+    canvas = np.zeros((720, 1280, 3), dtype=np.uint8)
+    canvas[180:540, 460:820] = np.rot90(frame, turns)
+    star = guide_stars(canvas)[0]
+    middle = np.array([(star[0] + star[2]) / 2 - 640, (star[1] + star[3]) / 2 - 360])
+    # In the crop the star is at (125, 208), the button left of it
+    x, y = 125 - 180, 208 - 180
+    for _ in range(turns):
+        x, y = y, -x
+    assert np.abs(middle - (x, y)).max() <= 3
+
+
+@pytest.mark.parametrize('name', [
+    'map/control/hud_on_foot.webp', 'map/control/hud_riding.webp', 'gather/row_night.webp', 'base/menu_more.webp',
+    'home/produce_furnace_bronze.webp', 'battle_pass/jp_task_daily.webp', 'dungeon/catalog.webp',
+    'event/jp_event_stages.webp'])
+def test_no_guide_on_other_screens(name):
+    frame = frame_of(name)
+    assert not any(guide_spot(frame, star) for star in guide_stars(frame))
+    assert find_waiting_guide(frame) == ''
+
+
+def test_small_button_is_met_in_its_middle():
+    frame = np.full((720, 1280, 3), 60, dtype=np.uint8)
+    frame[300:380, 500:740] = 250
+    # A lit button of 30 px, 26 px left of the star: white line, teal glow round it
+    frame[322:358, 440:478] = (100, 160, 155)
+    frame[324:356, 443:475] = 255
+    frame[326:354, 445:473] = (120, 100, 80)
+    _, target = guide_spot(frame, (489, 329, 512, 352))
+    assert abs((target[0] + target[2]) / 2 - 459) <= 3
+
+
+# Forced steps of the client, guide_words 12-22: CN and JP
+ANSWERED = [
+    '点击退出耕作模式', '点击进入耕作模式', '点击切换操控角色', '点击释放奇波技能', '点击星之旅录按钮',
+    '点击进行合击', '点击角色按钮', '点击进入升级状态', '点击可以快速选择升级道具', '点击编队按钮', '点击进行编队',
+    '选择忒拉拉', '点击返回按钮', '点击退出按钮', '这里这里', '点击释放星决技', '长按打开坐骑轮盘',
+    '点击编辑坐骑轮盘', '点击将奇波放入坐骑轮盘中', '点击关闭按钮', '点击奇波进行骑乘', '点击查看奇波',
+    '点击因子突变按钮', '点击打开地图', '点击地图等级按钮', '点击奇波按钮', '点击喂食按钮', '点击源脉页签',
+    '点击委托按钮', '点击日常委托', '点击武备获取页签', '点击一键选择', '选择奇波', '点击坐骑零食袋按钮',
+    '点击周常活跃', '点击打开区域探索度', '点击查看探索度奖励', '点击主菜单按钮', '点击家园中枢按钮',
+    '点击奇波管理按钮', '派驻带有伐木天赋的奇波吧', '点击星协集会页签', '点击日渡尘影按钮', '点击心得按钮',
+    '点击工业按钮', '点击编辑快捷背包', '点击危机讨伐', '点击编辑奇波网格', '点击一键装配奇波网格', '点击关闭',
+    '点击时间调整按钮', '请选择这位对决者', '点击这里可以查看当前地区的地区等级', '点击活跃按钮', '点击奇波羁绊按钮',
+    '終了を押して畑仕事モードを終了', '押して畑仕事モードに切り替える', '星旅の記録ボタンを押してください',
+    'イベントボタンを押してください', 'キャラクターボタンを押してください', '押すとレベルアップ状態に入ります',
+    '押すとレベルアップアイテムを素早く選択できます', 'こっちこっち', '長押しでマウントホイールを開きます',
+    '押してマウントホイールを編集する', '押してキボをマウントホイールに追加する', '閉じるボタンを押してください',
+    'キボをタップして騎乗', 'マップを押して開く', 'マップレベルボタンを押してください', 'キボボタンを押してください',
+    '餌やりボタンを押してください', '全選択タブを押してください', '依頼ボタンを押してください',
+    'デイリー依頼を押してください', '装備品の獲得タブを押してください', '全選択をタップ', 'キボを選択',
+    '週間活躍度を押してください', 'エリア探索度を押して開く', '押して探索度報酬を確認',
+    '星協集会タブを押してください', '日渡の塵影ボタンを押してください', '心得ボタンを押してください',
+    'メインメニューボタンを押してください', '工業ボタンを押してください', 'タップしてショートカットバッグを編集する',
+    '危機討伐を押してください', '押してキボグリッドを編集する', 'キボグリッドの一括装備を押してください',
+    '閉じるを押してください', 'ゲーム内時間設定ボタンを押してください', 'このファイターを選択してみよう',
+    'このファイターの選択を解除', 'ここを押すといまいる場所のエリアレベルを確認できる',
+    'キボの絆ボタンを押してください', 'キボを確認をタップ', '因子変異ボタンをタップ',
+    '押して操作するキャラクターを切り替えます', '押してキボスキルを発動', '押して協力攻撃を発動してください',
+    '押して星極スキルを発動', 'マウントおやつ袋ボタンを押してください', '農園本部ボタンを押してください',
+    'キボ管理ボタンを押す', '伐採の才能を持つキボを派遣しよう',
+]
+LEFT = [
+    '点击观测', '点击观测一次', '点击确认按钮', '免费送你一批货物试试完成一次地区订单吧', '点击奇特的星结卡配方',
+    '点击MAX按钮', '点击开始生产按钮', '点击一键添加按钮', '点击主线委托', '点击开始委托', '点击模式选择按钮',
+    '点击多人模式试试看', '接下来我们再看看出货箱', '点击按涨幅进行排序',
+    '这次送你一些货物试试卖出它们获取闪亮的硬币吧', '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧', '选择金麦种子',
+    '点击MAX', '点击全部购买', '点击入住', '点击展开菜单', '点击普通的星结卡配方',
+    '我这里有很多宝贝都是星临者需要的哦进来看看吧', '这次是新客优惠就不收费啦', '点击购买', '点击选择首发奇波',
+    '点击替换奇波', '尝试制作一个波波饼吧', '点击一键放入按钮', '観測を押してください', '1回観測を押してください',
+    '確認ボタンを押してください', 'MAXボタンをタップ', '生産開始ボタンをタップ', '一括追加ボタンを押す',
+    'メインストーリー依頼を押してください', '依頼を開始を押してください', 'モード選択ボタンを押してください',
+    'マルチモードを押してみよう', 'すべて購入を押してください', '金麦の種を選択', '先発キボを選択を押してください',
+    'キボ入れ替えを押してください', '入居を押してください', 'メニューを押して開く',
+    '普通のステラカードのレシピを押してください', '今回は無料ですよ新規のお客さまへのサービスです',
+]
+
+
+@pytest.mark.parametrize('text', ANSWERED)
+def test_steps_that_cost_nothing_are_answered(text):
+    assert is_answered(text)
+
+
+@pytest.mark.parametrize('text', LEFT)
+def test_steps_that_cost_something_are_left(text):
+    assert not is_answered(text)
+
+
+def test_confirm_needs_the_roulette_before():
+    assert is_answered('点击确认按钮', '点击将奇波放入坐骑轮盘中')
+    assert is_answered('確認ボタンを押してください', '押してキボをマウントホイールに追加する')
+    assert not is_answered('点击确认按钮', '正好这批货物在涨价赶快卖出多赚一些闪亮的硬币吧')
+
+
+@pytest.fixture
+def player(monkeypatch):
+    """A UI under a guide that says `player.text`"""
+    main = UI(Config('template'), device=ScreenshotDevice(frame_of('kiboduel/map_guide_deselect.webp')))
+    main.text = '点击观测一次'
+    main.touched = touches(main, monkeypatch)
+    monkeypatch.setattr(guide, 'read_guide', lambda image: main.text and (main.text, (248, 135, 260, 147)) or None)
+    return main
+
+
+class TestLeftToThePlayer:
+    def test_told_with_the_text_of_the_guide(self, player):
+        player._guide_state['wait'] = Timer(0.05)
+        assert not player.handle_guide_spot()
+        # not at once: the text is still written, a hint goes by itself
+        player._guide_state['wait'].reset()
+        assert not player.handle_guide_spot()
+        player._guide_state['wait'].limit = -1
+        with pytest.raises(GuideWaitsError, match='点击观测一次'):
+            player.handle_guide_spot()
+        assert player.touched == []
+
+    def test_gone_meanwhile(self, player):
+        assert not player.handle_guide_spot()
+        player._guide_state['wait'].limit = -1
+        text, player.text = player.text, ''
+        assert not player.handle_guide_spot()
+        player.text = text
+        assert not player.handle_guide_spot()
+
+    def test_hint_over_a_bright_screen_stops_nothing(self, player, monkeypatch):
+        monkeypatch.setattr(guide, 'is_dimmed', lambda image: False)
+        player._guide_state['wait'].limit = -1
+        for _ in range(3):
+            assert not player.handle_guide_spot()
+
+    def test_step_without_effect(self, player):
+        player.text = '点击角色按钮'
+        player._guide_state['wait'].limit = -1
+        for _ in range(guide.GUIDE_SPOT_TRIES):
+            player.interval_timer.clear()
+            assert player.handle_guide_spot()
+        player.interval_timer.clear()
+        assert not player.handle_guide_spot()
+        with pytest.raises(GuideWaitsError):
+            player.handle_guide_spot()
+        assert [how for how, _ in player.touched] == ['click', 'forget'] * guide.GUIDE_SPOT_TRIES
+
+    @pytest.mark.parametrize('enable', (True, False))
+    def test_snack_bag_follows_the_setting(self, player, monkeypatch, enable):
+        player.text = '点击一键添加按钮'
+        monkeypatch.setattr(player.config, 'cross_get', lambda *path, **_: enable, raising=False)
+        assert player.handle_guide_spot() is enable
+
+    def test_stuck_task(self, monkeypatch):
+        frame = frame_of('kiboduel/lesson_first_guide.webp')
+        assert find_waiting_guide(frame) == '点击选择首发奇波'
+        # the rescue answers this one
+        assert find_waiting_guide(frame_of('map/mount_roulette_guide.webp')) == ''
+        assert find_waiting_guide(None) == ''
+
+
+class TestLoopsUnderAGuide:
+    def test_every_loop_starts_its_time_anew(self, player):
+        player.text = '点击角色按钮'
+        seen = []
+        for outer in player.loop(timeout=20):
+            for inner in player.loop(timeout=5):
+                before = outer.timeout._start, inner.timeout._start
+                assert player.handle_guide_spot()
+                seen += [outer.timeout._start > before[0], inner.timeout._start > before[1]]
+                break
+            assert player._loop_timeouts == [outer.timeout]
+            break
+        assert seen == [True, True] and player._loop_timeouts == []
+
+    def test_next_step_keeps_its_page(self, player, monkeypatch):
+        player.text = '长按打开坐骑轮盘'
+        assert player.handle_guide_spot()
+        assert player.guide_running()
+        monkeypatch.setattr(player, 'handle_guide', lambda: False)
+        monkeypatch.setattr(player, 'handle_mount_snack_overlay', lambda: pytest.fail('closed under the guide'))
+        assert not player.ui_additional()
+
+    @pytest.mark.parametrize('name', [
+        'event/jp_event_guide1.webp', 'event/jp_event_guide2.webp', 'event/jp_event_guide3.webp',
+        'event/jp_event_guide4.webp', 'kiboduel/lesson_bubble.webp', 'kiboduel/jp_duel_guide_next.webp'])
+    def test_talk_goes_on_with_a_tap(self, name, monkeypatch):
+        # The event page and the duel lessons have the same bubble
+        main = UI(Config('template'), device=ScreenshotDevice(frame_of(name)))
+        out = touches(main, monkeypatch)
+        for _ in range(guide.GUIDE_BUBBLE_LIMIT):
+            main.interval_timer.clear()
+            main.guide_timer_look.clear()
+            assert main.handle_guide()
+        assert [how for how, _ in out] == ['click', 'forget'] * guide.GUIDE_BUBBLE_LIMIT
+        # A bubble that does not go on runs into the guard against repeated clicks
+        main.interval_timer.clear()
+        main.guide_timer_look.clear()
+        assert main.handle_guide()
+        assert out[-1][0] == 'click'

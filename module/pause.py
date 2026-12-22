@@ -6,7 +6,8 @@ daily claims behind it never ran). Here the task that fails rests and the others
 
 - 1st failure: the task is retried at once, after the restart of the game;
 - 2nd failure in a row: paused for 30 min, then for 2 h, then until the daily reset at 04:00, each time it fails again;
-- a task that spends currency is not retried: it rests until the reset from its first failure.
+- a task that spends currency is not retried: it rests until the reset from its first failure;
+- a guide of the game that waits for the player is still there at the second try: paused from the first failure.
 
 The pause is the `Scheduler.NextRun` of the task, `Scheduler.Enable` is never touched. What was paused, why and until
 when is in config/<config name>.pause.json, read by the GUI and the notifications:
@@ -26,7 +27,7 @@ from alasio.logger import logger
 from module.config.config_file import ConfigFile
 from module.exception import (
     BrowserInUseError, EmulatorNotRunningError, GameBugError, GameMaintenanceError, GameNotRunningError,
-    GamePageUnknownError, GameStuckError, GameTooManyClickError, GameUpdateError, OtherDeviceError)
+    GamePageUnknownError, GameStuckError, GameTooManyClickError, GameUpdateError, GuideWaitsError, OtherDeviceError)
 
 # Failures in a row that are retried at once
 RETRY = 1
@@ -42,9 +43,10 @@ RESTART_MINUTES = (0, 1, 5, 10, 20, 30)
 # Outages that end by themselves or by the player: waited for without a limit, stopping would not help.
 # The maintenance of 12-17 took 5 h. To look if another APC still uses the cloud browser launches nothing. An update of
 # the client is there after a restart, unless the player has to install a new version. The player on another device has
-# the minutes of ErrorHandling.OtherDeviceMinutes
+# the minutes of ErrorHandling.OtherDeviceMinutes. A guide over the main screen takes the player a minute
 WAIT_MINUTES = {
-    'maintenance': (5, 10, 20, 30), 'browser_in_use': (1, 2, 5), 'game_update': (0, 5, 10, 30), 'other_device': (30,)}
+    'maintenance': (5, 10, 20, 30), 'browser_in_use': (1, 2, 5), 'game_update': (0, 5, 10, 30), 'other_device': (30,),
+    'guide_waits': (10, 30, 60)}
 # Hours of other failed restarts in a row that end the scheduler
 RESTART_GIVE_UP = 12
 # A failed restart this long after the last wait is a new outage
@@ -62,6 +64,7 @@ REASONS = (
     (GameNotRunningError, 'game_not_running'),
     (EmulatorNotRunningError, 'device_not_running'),
     (GameTooManyClickError, 'too_many_click'),
+    (GuideWaitsError, 'guide_waits'),
     (GameStuckError, 'stuck'),
     (GameBugError, 'game_bug'),
     (GamePageUnknownError, 'page_unknown'),
@@ -245,7 +248,7 @@ class PauseRecord:
         entry.since = entry.until = None
         if task in SPENDING_TASKS:
             entry.since, entry.until = now, reset
-        elif entry.failures > RETRY:
+        elif entry.failures > RETRY or entry.reason == 'guide_waits':
             entry.since, entry.until = now, reset
             if entry.pauses < len(PAUSE_MINUTES):
                 entry.until = min(reset, now + timedelta(minutes=PAUSE_MINUTES[entry.pauses]))
