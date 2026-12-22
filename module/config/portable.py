@@ -27,7 +27,7 @@ _GROUPS = {
     'Freebies', 'ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny',
     'SpecialExchange', 'StoryQuest',
     'MainQuestClear', 'WorldTrial', 'ParticleFarm', 'BagBox', 'KiboGrow', 'KiboSkill', 'Affinity',
-    'HomeFruitTree', 'HomeLoop', 'HomeRanch', 'HomeTech', 'HomeTotem', 'HomeMill', 'WorldShop',
+    'HomeFruitTree', 'HomeRanch', 'HomeTech', 'HomeTotem', 'HomeMill', 'WorldShop',
     'DailyReport',
 }
 # What a scheduled task shows and an export leaves out, each with its reason. tests/config/test_portable.py fails for
@@ -47,6 +47,8 @@ _LOCAL_ARGS = {
     ('KiboCatch', 'ShinyBossAction'), ('WorldFight', 'ShinyBossAction'), ('SpecialKibo', 'Unproven'),
     # Keeps the kibo that are on the ranch of this account now, once
     ('HomeRanch', 'KeepCurrent'),
+    # A plan that will spend and sell by itself: only the player switches it on, on this PC
+    ('HomeLoop', 'Mode'),
     # Where the messages of this player go; the switches of the events travel
     ('Notify', 'Channel'), ('Notify', 'Key'), ('Notify', 'Target'),
 }

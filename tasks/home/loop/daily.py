@@ -9,11 +9,11 @@ daily report.
 The key of a day is the game day, from 04:00 to 04:00. `income` is what the
 orders and sales of the home paid, not the balance.
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 
+from module.base.server_day import RESET_HOUR, server_date, server_now
 from module.config.config_file import ConfigFile
 
-RESET_HOUR = 4
 DAYS_KEPT = 30
 
 
@@ -27,11 +27,12 @@ def game_days(start, end):
         list[tuple[str, float]]: (game day, hours of it between the two)
     """
     out = []
-    at = datetime.fromtimestamp(start)
-    stop = datetime.fromtimestamp(end)
+    at = server_now(float(start))
+    stop = server_now(float(end))
     while at < stop:
-        day = (at - timedelta(hours=RESET_HOUR)).date()
-        turn = datetime(day.year, day.month, day.day, RESET_HOUR) + timedelta(days=1)
+        day = server_date(at)
+        turn = at.replace(year=day.year, month=day.month, day=day.day, hour=RESET_HOUR, minute=0, second=0,
+                          microsecond=0) + timedelta(days=1)
         upto = min(stop, turn)
         out.append((day.isoformat(), (upto - at).total_seconds() / 3600))
         at = upto
