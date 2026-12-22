@@ -8,7 +8,7 @@ from alasio.base.scheduler.scheduler import SchedulerError
 from alasio.testing.screenshot import image
 
 from assets.base.page.asset import MENU_CLOSE
-from assets.base.popup.asset import POPUP_CANCEL, POPUP_CLOSE, POPUP_CONFIRM
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from module.device.device import StuckAndClickMixin
 from module.exception import (
     EmulatorNotRunningError, GameMaintenanceError, GameNotRunningError, GameStuckError, GameUpdateError,
@@ -17,6 +17,7 @@ from module.explain import explain
 from module.main import Scheduler
 from tasks.base import rescue
 from tasks.base.ui import UI
+from tasks.login.login import Login
 from tests.home.test_sale import collection
 
 
@@ -191,12 +192,40 @@ class TestClientCheck:
             image = None
 
         device = Device()
-        for name in (POPUP_CONFIRM, MENU_CLOSE, POPUP_CLOSE, POPUP_CLOSE, 'KEY_BACK'):
-            device.image = object() if name != POPUP_CLOSE or device.image is None else device.image
+        dialog, world = (image_load(collection(f'base/{name}.webp')) for name in ('popup_confirm', 'world_day'))
+        for name, frame in ((POPUP_CONFIRM, dialog), (POPUP_CONFIRM, dialog), (MENU_CLOSE, world), ('KEY_BACK', world)):
+            device.image = frame
             device.handle_control_check(name)
-        assert len(device.dialog_deque) == 3
+        assert len(device.dialog_deque) == 1
+        device.image = dialog.copy()
+        device.handle_control_check('KEY_BACK')
+        assert len(device.dialog_deque) == 2
         for _ in range(20):
             device.image = object()
             device.dialog_record_add(POPUP_CANCEL)
         assert len(device.dialog_deque) == 8
         assert not Device().dialog_deque
+
+    def test_unknown_buttons(self, monkeypatch):
+        """Nobody has seen this dialog: after an error the last screenshot is read whatever is on it"""
+        monkeypatch.setattr(rescue, 'read_dialog', lambda image: CHECKED[0])
+        self.stops(self.scheduler(monkeypatch, GameStuckError('Wait too long')))
+
+    @pytest.mark.parametrize('running,text,stops', [
+        (True, CHECKED[0], True), (True, '您已断开连接', False), (False, CHECKED[0], False)])
+    def test_planned_restart(self, monkeypatch, running, text, stops):
+        done = []
+        monkeypatch.setattr('tasks.login.login.find_client_check', rescue.find_client_check)
+        monkeypatch.setattr(rescue, 'read_dialog', lambda image: text)
+        monkeypatch.setattr(Login, 'app_restart', lambda self: done.append('restart'))
+        monkeypatch.setattr('tasks.trial.level.map_level_restore_pending', lambda config, device: None)
+        login = Login.__new__(Login)
+        login.config = SimpleNamespace(task_delay=lambda **kwargs: None)
+        login.device = SimpleNamespace(
+            app_is_running=lambda: running, screenshot=lambda: None, image=np.zeros((720, 1280, 3), dtype=np.uint8))
+        if stops:
+            with pytest.raises(NeedPlayerError):
+                login.restart_game()
+        else:
+            login.restart_game()
+        assert done == ([] if stops else ['restart'])

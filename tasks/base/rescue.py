@@ -69,17 +69,23 @@ def read_dialog(image):
     return re.sub(r'\d{7,}', '***', text)
 
 
-def find_client_check(images, limit=5):
+def find_client_check(images, last_image=None, limit=5):
     """
     A task may have confirmed the dialog before anyone read it, the last screenshots still have it.
 
     Args:
         images (list[np.ndarray]): The last screenshots, the newest at the end
+        last_image (np.ndarray): Read whether it looks like a dialog or not: nobody has seen the one of this report,
+            it may have other buttons
         limit (int): Dialogs to read at most, each takes a moment
 
     Returns:
         tuple[NeedPlayerError, np.ndarray]: The report of the game and its screenshot, None if there is none
     """
+    if last_image is not None:
+        error = server_notice(read_dialog(last_image))
+        if isinstance(error, NeedPlayerError):
+            return error, last_image
     last = None
     x1, y1, x2, y2 = DIALOG_AREA
     for image in reversed(images):

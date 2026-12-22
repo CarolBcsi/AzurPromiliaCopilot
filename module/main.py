@@ -282,7 +282,7 @@ class Scheduler(TaskEntryGenerated):
         self._task_stopped = False
         try:
             func()
-            self._stop_on_client_check()
+            self._stop_on_client_check(failed=False)
             return True
         except TaskStop:
             self._task_stopped = True
@@ -333,11 +333,14 @@ class Scheduler(TaskEntryGenerated):
             self.config.task_call('RestartGame')
             return False
 
-    def _stop_on_client_check(self):
+    def _stop_on_client_check(self, failed=True):
         """
         After a task, and before the game is restarted after an error: if the game reported the client
         (客户端行为检测异常) in a dialog that was clicked away or on the last screenshot, there is no restart and no
         retry, the player has to look.
+
+        Args:
+            failed (bool): If the task ended with an error, the last screenshot is read in any case
 
         Raises:
             SchedulerError: If it did
@@ -349,7 +352,7 @@ class Scheduler(TaskEntryGenerated):
             dialogs = self.device.dialog_deque
             images = [*dialogs, *(data['image'] for data in self.device.screenshot_deque)]
             dialogs.clear()
-            found = find_client_check(images)
+            found = find_client_check(images, last_image=images[-1] if failed and images else None)
         except Exception as e:
             logger.warning(f'Last screenshots not checked: {type(e).__name__}: {e}')
             return

@@ -30,7 +30,7 @@ def show_function_call():
 
 
 # Clicks that take a dialog 提示 away
-DIALOG_CLICKS = ('POPUP_CONFIRM', 'POPUP_CANCEL', 'POPUP_CLOSE', 'KEY_BACK')
+DIALOG_CLICKS = ('POPUP_CONFIRM', 'POPUP_CANCEL', 'POPUP_CLOSE')
 
 
 class StuckAndClickMixin:
@@ -57,9 +57,14 @@ class StuckAndClickMixin:
         return collections.deque(maxlen=8)
 
     def dialog_record_add(self, button):
-        if str(button if isinstance(button, str) else get_button(button)) not in DIALOG_CLICKS:
+        name = str(button if isinstance(button, str) else get_button(button))
+        if name not in DIALOG_CLICKS and name != 'KEY_BACK':
             return
         image = getattr(self, 'image', None)
+        if name == 'KEY_BACK' and image is not None:
+            from tasks.base.rescue import is_dialog
+            if not is_dialog(image):
+                return
         if image is not None and not any(image is last for last in self.dialog_deque):
             self.dialog_deque.append(image)
 

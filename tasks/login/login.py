@@ -11,8 +11,10 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.button import ClickButton
 from module.base.frames import save_frame
 from module.exception import (
-    GameMaintenanceError, GameNotRunningError, GameUpdateError, NeedPlayerError, server_notice)
+    GameMaintenanceError, GameNotRunningError, GameUpdateError, NeedPlayerError, RequestHumanTakeover, TaskStop,
+    server_notice)
 from module.ocr.ocr import Ocr
+from tasks.base.rescue import find_client_check
 from tasks.base.ui import UI
 
 # Progress of a resource update at the bottom of the title artwork:
@@ -526,8 +528,30 @@ class Login(UI):
         # User Agreement / age-rating modal cards render a bright dialog panel in center screen
         return self._has_bright_sdk_modal()
 
+    def check_before_restart(self):
+        """
+        A planned restart may find a dialog no task has looked at yet
+
+        Raises:
+            NeedPlayerError: If the game reports the client in it, there is no restart then
+        """
+        try:
+            if not self.device.app_is_running():
+                return
+            self.device.screenshot()
+            found = find_client_check([], last_image=self.device.image)
+        except (RequestHumanTakeover, TaskStop):
+            raise
+        except Exception as e:
+            # Whatever is wrong with the game, the restart comes next
+            logger.info(f'Screen not looked at before the restart: {type(e).__name__}: {e}')
+            return
+        if found is not None:
+            raise found[0]
+
     @alasio_task('RestartGame')
     def restart_game(self):
+        self.check_before_restart()
         self.app_restart()
         # A map a crashed run left at a map level of its own goes back (tasks/trial/level.py)
         from tasks.trial.level import map_level_restore_pending
