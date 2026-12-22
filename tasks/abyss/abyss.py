@@ -96,6 +96,11 @@ SAVE_PROGRESS_WORDS = ('进度', '進度', '進行度')
 RESUME_WORDS = ('进行中的挑战', '進行中のチャレンジ')
 # The right button of that dialog (保存并退出 / 保存して終了), where the confirm button of every dialog is
 ABYSS_SAVE_EXIT = ClickButton((765, 447, 990, 477), name='ABYSS_SAVE_EXIT')
+# The left button of the question on entering, 放弃挑战 / 挑戦放棄: the progress saved is dropped, the stage starts at
+# its first room the next time
+ABYSS_GIVE_UP = ClickButton((570, 450, 720, 477), name='ABYSS_GIVE_UP')
+# The stage saved, under the question: 当前进度：恒溯圜影VII·第2间 / 現在の進行度：悠久の円環Ⅰ·第2室
+OCR_ABYSS_SAVED_STAGE = Ocr((480, 360, 880, 392), name='OCR_ABYSS_SAVED_STAGE')
 # The X at the top right of a dialog
 ABYSS_DIALOG_CLOSE = ClickButton((1008, 246, 1052, 280), name='ABYSS_DIALOG_CLOSE')
 # Boss level boxes on dual-team stage panel (Team 1 top row, Team 2 bottom row)
@@ -120,8 +125,10 @@ MISS_DAYS = 2
 ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
 # OCR of the numerals: Ⅱ comes as II, a small I as l, | or 1
 NUMERAL_TABLE = str.maketrans({'Ⅰ': 'I', 'Ⅱ': 'II', 'Ⅲ': 'III', 'Ⅳ': 'IV', 'Ⅴ': 'V', 'Ⅵ': 'VI', 'Ⅶ': 'VII',
-                               'l': 'I', '|': 'I', '1': 'I', 'i': 'I', 'v': 'V'})
-_ROOM_INDEX_RE = re.compile(r'第\s*(\d+)\s*间')
+                               'l': 'I', '|': 'I', '1': 'I', 'i': 'I', 'v': 'V',
+                               # Greek iota, JP question of a stage in progress (悠久の円環Ι)
+                               '\u0399': 'I'})
+_ROOM_INDEX_RE = re.compile(r'第\s*(\d+)\s*[间間室]')
 _BUFF_STRIP_TAGS_RE = re.compile(r'<[^>]+>')
 _UNIVERSAL_BUFF_KEYWORDS = (
     ('全队', 4),
@@ -346,6 +353,28 @@ def misses_load(text):
     return misses
 
 
+def parse_saved_stage(text, now=None):
+    """
+    Args:
+        text (str): OCR of OCR_ABYSS_SAVED_STAGE, e.g. '当前进度：恒溯圜影VII·第2间'
+
+    Returns:
+        tuple[AbyssStage | None, int]: The stage with its progress saved, None if not readable, and its room (from 0)
+    """
+    text = re.sub(r'^.*?[:：]', '', text.replace(' ', ''))
+    room = parse_abyss_room_index(text) or 0
+    label = re.split(r'[·・.，,、]?第', text)[0]
+    for mode_id in ABYSS_MODE_IDS:
+        mode = AbyssMode.find(mode_id)
+        index = card_numeral(label, mode)
+        if index is None:
+            continue
+        for stage in abyss_mode_stages(mode, now=now):
+            if stage.index == index:
+                return stage, room
+    return None, room
+
+
 def misses_dump(misses):
     return ';'.join(f'{stage}:{times}:{level}:{day}' for stage, (times, level, day) in sorted(misses.items()))
 
@@ -536,8 +565,6 @@ class AbyssUI(Combat):
     no auto battle, not even on a cleared stage (V fought again on 12-04): every fight is by hand
     (Combat.combat_manual_step).
     """
-    # The fight of a stage ends on its own pages, there is no chest goal to leave at
-    combat_leave_at_chest = False
     combat_manual_reason = '日渡尘影 has no auto battle, not even on a cleared stage: fight by hand'
     combat_auto_exists = False
     # Stars are time goals: a 完美闪避 at a wind-up keeps the member on the attack, 星结合击 bursts a broken stance
@@ -710,9 +737,15 @@ class AbyssUI(Combat):
     def handle_abyss_resume(self):
         """
         The question on entering 日渡尘影 when a stage was left with its progress kept (JP: 進行中のチャレンジが
-        あります。保存されている進行状況から再開しますか？ with 挑戦放棄 / 挑戦再開): the right button goes on from
-        the room saved, nothing already won is thrown away. Told by its text, once the white panel of a dialog is
-        on screen.
+        あります。保存されている進行状況から再開しますか？ with 挑戦放棄 / 挑戦再開). Told by its text, once the white
+        panel of a dialog is on screen.
+
+        - The game keeps the progress of a lost stage too: the room lost, the time already used and the team. The same
+          room with the same team in the time left was lost three days in a row (恒溯 VII, 12-19 to 12-22) and nothing
+          else was tried. With `abyss_give_up` a stage that was lost (Abyss.Misses) is given up, the left button: it
+          starts again at its first room, with the teams of today. Without it one lost today waits for tomorrow
+        - Any other stage (a run cut off by the clock or a restart) goes on from its room, the right button
+        - No try left today: the X, the progress stays
 
         Returns:
             bool: If clicked
@@ -724,30 +757,82 @@ class AbyssUI(Combat):
         if not any(word in body for word in RESUME_WORDS):
             return False
         if self.get_interval_timer(ABYSS_SAVE_EXIT, interval=3).reached():
-            if self.abyss_lost_today():
-                # A stage was lost today: no new try before tomorrow, the question is closed, the progress stays.
+            self.interval_reset(ABYSS_SAVE_EXIT, interval=3)
+            if self.abyss_tries_left() <= 0:
                 # It comes again on every way in, the run of the day ends here
                 logger.info('A stage is in progress and the next try is tomorrow, close the question')
                 self.device.click(ABYSS_DIALOG_CLOSE)
-                self.interval_reset(ABYSS_SAVE_EXIT, interval=3)
                 raise AbyssOverToday
+            text = OCR_ABYSS_SAVED_STAGE.ocr_single_line(self.device.image)
+            stage, room = parse_saved_stage(text, now=self._abyss_now)
+            logger.attr('AbyssSaved', f'{stage.cn if stage else text!r} room {room + 1}')
+            misses = misses_load(self.config.Abyss.Misses)
+            lost = self.abyss_lost_today() if stage is None else stage.id in misses
+            if lost and not self.abyss_give_up and (stage is None or misses[stage.id][2] == game_day(self._abyss_now)):
+                logger.info('The stage in progress was lost today, its room is tried again tomorrow')
+                self.device.click(ABYSS_DIALOG_CLOSE)
+                raise AbyssOverToday
+            if lost and self.abyss_give_up:
+                logger.info('The stage in progress was lost before, give its progress up and start it anew')
+                self.device.click(ABYSS_GIVE_UP)
             else:
                 logger.info(f'A stage is in progress, go on from it: {body!r}')
                 self.device.click(ABYSS_SAVE_EXIT)
                 # The game loads into the room saved, the task fights it before it reads the mode page
                 self.abyss_resumed = True
-            self.interval_reset(ABYSS_SAVE_EXIT, interval=3)
+                self._abyss_saved = (stage, room)
         return True
 
+    # 放弃挑战 for a stage lost before. Off until the click was seen live (12-22): what follows it is not known,
+    # the game has a second question 是否要放弃当前挑战 in its texts. Off, the stage goes on from its room as before,
+    # once a day while it is lost
+    abyss_give_up = False
     abyss_resumed = False
+    # (AbyssStage | None, room from 0) of the progress resumed
+    _abyss_saved = (None, 0)
 
     def abyss_lost_today(self):
         """
         Returns:
-            bool: If a stage was lost today, the next try is tomorrow
+            bool: If a stage was lost today
         """
         self.config.AbyssLossesToday.update()
         return self.config.AbyssLossesToday.Value > 0
+
+    def abyss_tries_left(self):
+        """
+        Returns:
+            int: Fights without a gain (a loss, or a win without a new star) still to be had today, Abyss.DailyTries
+        """
+        self.config.AbyssLossesToday.update()
+        self.config.AbyssRetriesToday.update()
+        return self.config.Abyss.DailyTries - self.config.AbyssLossesToday.Value - self.config.AbyssRetriesToday.Value
+
+    def abyss_stage_record(self, stage, gained, lost=False):
+        """
+        Remember a stage that gained nothing in a row, forget it once it gained a star
+
+        Args:
+            stage (AbyssStage):
+            gained (bool): If the fight gave the stage a new star
+            lost (bool): If the fight was lost
+        """
+        if lost:
+            self.config.AbyssLossesToday.add(1)
+        misses = misses_load(self.config.Abyss.Misses)
+        if gained:
+            if misses.pop(stage.id, None) is not None:
+                self.config.Abyss.Misses = misses_dump(misses)
+            return
+        times = misses.get(stage.id, (0, 0, ''))[0] + 1
+        misses[stage.id] = (times, self.config.GrowTeamLevel.Value, game_day())
+        self.config.Abyss.Misses = misses_dump(misses)
+        if lost:
+            logger.warning(f'Lost {stage.cn} (Lv.{stage.level}), {times} times in a row without a gain, '
+                           f'its next try is tomorrow')
+        else:
+            self.config.AbyssRetriesToday.add(1)
+            logger.info(f'{stage.cn} won again without a new star, {times} times in a row')
 
     def abyss_resume_fight(self):
         """
@@ -758,6 +843,10 @@ class AbyssUI(Combat):
             out: page_abyss_stages
         """
         self.abyss_resumed = False
+        self._abyss_stage, self._abyss_room_index = self._abyss_saved
+        self._abyss_room_check_needed = False
+        if self._abyss_stage is not None and self._abyss_room_index < len(self._abyss_stage.rooms):
+            self.combat_enemies = self._abyss_stage.rooms[self._abyss_room_index].enemy_elements
         logger.hr('Abyss resumed stage', level=1)
         for _ in self.loop(timeout=90):
             if self.is_combat_executing() or self.appear(ABYSS_BUFF_CLOSE) or self.appear(ABYSS_ROOM_CLEAR):
@@ -791,14 +880,17 @@ class AbyssUI(Combat):
             return super().combat_leftover(skip_first_screenshot=True)
         logger.hr('Abyss leftover', level=1)
         if end is None:
-            end = self.combat_execute()
+            end = self.combat_execute() is True
         if end:
             self.combat_finish()
         else:
-            # A fight lost counts like any other of the day: the next try is tomorrow, not the same minute
+            # A fight lost counts like any other of the day, and its stage is known when it was resumed
             self.combat_defeat_exit()
-            self.config.AbyssLossesToday.add(1)
-            logger.warning('A stage left on screen was lost, the next try is tomorrow')
+            if self._abyss_stage is not None:
+                self.abyss_stage_record(self._abyss_stage, gained=False, lost=True)
+            else:
+                self.config.AbyssLossesToday.add(1)
+                logger.warning('A stage left on screen was lost')
         return True
 
     def abyss_end_outdoors(self):
@@ -852,7 +944,8 @@ class AbyssUI(Combat):
         self.combat_defeated = False
         if not self.combat_prepare():
             return False
-        if not self.combat_execute():
+        # 'cleared', a chest not reached: the stage was left like a lost one, no result page comes
+        if self.combat_execute() is not True:
             self.combat_defeated = True
             self.combat_defeat_exit()
             return False
@@ -1353,7 +1446,15 @@ class AbyssUI(Combat):
         first = self.config.Abyss.Preset if preset is None else preset
         second = self.config.Abyss.SecondPreset if second_preset is None else second_preset
         if stage.teams <= 1:
-            return self.abyss_team_fill(preset=first, skip_first_screenshot=skip_first_screenshot)
+            main = self.abyss_main_preset() if preset is None else 0
+            if main and self._abyss_main_applied != main:
+                # The team of a stage stays what it was when it was first set, 12-19: 塑流 VII with 涂山小玉 · 末音 ·
+                # 星临者 in 3:05 while the active squad was ten levels stronger
+                if not self.abyss_team_fill(preset=main, skip_first_screenshot=skip_first_screenshot, force=True):
+                    return False
+                self._abyss_main_applied = main
+                return True
+            return self.abyss_team_fill(preset=main or first, skip_first_screenshot=skip_first_screenshot)
         if self.config.Abyss.Teams == 'auto' and preset is None and second_preset is None:
             if self.abyss_pair is not None:
                 return self.abyss_teams_fill_auto(stage, skip_first_screenshot=skip_first_screenshot)
@@ -1378,6 +1479,23 @@ class AbyssUI(Combat):
                 logger.warning(f'{stage.cn}: failed to prepare team {team_idx} (preset {team_preset:02d})')
                 return False
         return True
+
+    # The preset put on the stages of one team in this run, 0 before
+    _abyss_main_applied = 0
+
+    def abyss_main_preset(self):
+        """
+        The main team for the stages of one team with Teams=auto: the first of the two teams, the active squad.
+
+        Returns:
+            int: 1 to 4, 0 if TeamSet planned no two teams on this config yet
+        """
+        if self.config.Abyss.Teams != 'auto':
+            return 0
+        if self.abyss_pair is not None:
+            return self.abyss_pair[0]
+        from tasks.tool.team import abyss_first_preset
+        return abyss_first_preset(self.config.config_name)
 
     # (first preset, second preset) of the two teams TeamSet planned for this run, None before
     abyss_pair = None
@@ -1411,10 +1529,18 @@ class AbyssUI(Combat):
         swap = fits(names2, rooms[0]) + fits(names1, rooms[1])
         current = self.abyss_pair_applied or (first, second)
         if swap > keep:
-            return second, first
-        if keep > swap:
-            return first, second
-        return current
+            order = second, first
+        elif keep > swap:
+            order = first, second
+        else:
+            order = current
+        miss = misses_load(self.config.Abyss.Misses).get(stage.id)
+        if miss is not None and miss[0] % 2:
+            # Lost or no star gained with that order the last time: both rooms share one clock, and which room needs
+            # the stronger team is not in the data. The other order is the next thing to try
+            logger.info(f'{stage.cn} gained nothing with that order last time, the teams change rooms')
+            order = order[1], order[0]
+        return order
 
     def abyss_teams_fill_auto(self, stage, skip_first_screenshot=True):
         """
@@ -1626,9 +1752,12 @@ class Abyss(AbyssUI):
 
     Safety & scheduling rules:
     - never overwrite a non-empty user-customized team on any stage
-    - the first stage never cleared, then the one it unlocks, while they are won; the first loss ends the day
+    - the first stage never cleared, then the one it unlocks, while they are won
+    - then the stages short of three stars, the lowest first, as long as they gain stars
+    - a stage lost, or won again without a new star, is not fought again the same day; Abyss.DailyTries such fights
+      end the day
+    - the progress a lost stage keeps is given up, it starts again at its first room (handle_abyss_resume)
     - claim first-clear boxes and star milestones (奖励馈赠)
-    - one stage short of three stars is fought again, the lowest first, once a day
     - a stage that gained nothing twice in a row waits for GrowTeamLevel to change or for MISS_DAYS days
     Nothing is charged, no stamina and no attempts; nothing is bought.
     """
@@ -1655,9 +1784,14 @@ class Abyss(AbyssUI):
             bool: If the stage gained nothing too often in a row to be fought today
         """
         miss = misses_load(self.config.Abyss.Misses).get(stage.id)
-        if miss is None or miss[0] < MISS_TIMES:
+        if miss is None:
             return False
         times, level, day = miss
+        if day == game_day():
+            logger.info(f'{stage.cn} gained nothing today, its next try is tomorrow')
+            return True
+        if times < MISS_TIMES:
+            return False
         now = self.config.GrowTeamLevel.Value
         if now and level and now != level:
             logger.info(f'{stage.cn} gained nothing {times} times in a row, the team grew '
@@ -1673,31 +1807,6 @@ class Abyss(AbyssUI):
         logger.info(f'{stage.cn} gained nothing {times} times in a row (last {day}), '
                     f'wait for the team to grow or for {MISS_DAYS} days')
         return True
-
-    def abyss_stage_record(self, stage, gained, lost=False):
-        """
-        Remember a stage that gained nothing in a row, forget it once it gained a star
-
-        Args:
-            stage (AbyssStage):
-            gained (bool): If the fight gave the stage a new star
-            lost (bool): If the fight was lost, the day ends
-        """
-        if lost:
-            self.config.AbyssLossesToday.add(1)
-        misses = misses_load(self.config.Abyss.Misses)
-        if gained:
-            if misses.pop(stage.id, None) is not None:
-                self.config.Abyss.Misses = misses_dump(misses)
-            return
-        times = misses.get(stage.id, (0, 0, ''))[0] + 1
-        misses[stage.id] = (times, self.config.GrowTeamLevel.Value, game_day())
-        self.config.Abyss.Misses = misses_dump(misses)
-        if lost:
-            logger.warning(f'Lost {stage.cn} (Lv.{stage.level}), {times} times in a row without a gain, '
-                           f'the next try is tomorrow')
-        else:
-            logger.info(f'{stage.cn} won again without a new star, {times} times in a row')
 
     def abyss_stage_run(self, mode, stage):
         """
@@ -1767,16 +1876,11 @@ class Abyss(AbyssUI):
                     'cleared_last': False, 'skipped_floors': [], 'reason': 'locked',
                 }
         self.abyss_boxes_claim(mode)
-        retried = False
         # A stage won and its stars before the fight, what it gained shows on the next read of the list
         fought = None
         skipped_floors: List[int] = []
         cleared_last = False
         while 1:
-            self.config.AbyssLossesToday.update()
-            if self.config.AbyssLossesToday.Value > 0:
-                logger.info('A stage was lost today, the next try is tomorrow')
-                break
             cards = self.abyss_cards_all(mode)
             stars = self.abyss_stars()
             if stars is not None and mode.id == 1:
@@ -1816,23 +1920,21 @@ class Abyss(AbyssUI):
                 stage, before = fought
                 self.abyss_stage_record(stage, gained=read[stage.index - 1] > before)
                 fought = None
+            if self.abyss_tries_left() <= 0:
+                logger.info(f'{self.config.Abyss.DailyTries} fights gained nothing today, the next try is tomorrow')
+                break
             # The first stage never cleared, the stages unlock one after another
             progress = [s for s in stages if cards[s.index].locked is False and cards[s.index].stars == 0]
             if progress and not self.abyss_stage_waits(progress[0]):
                 stage = progress[0]
             else:
-                # One stage short of three stars, the lowest first, once a day
-                self.config.AbyssRetriesToday.update()
-                if retried or self.config.AbyssRetriesToday.Value > 0:
-                    break
+                # The stages short of three stars, the lowest (the easiest to speed up) first, each once a day
                 missing = [s for s in stages if 0 < cards[s.index].stars < 3 and not self.abyss_stage_waits(s)]
                 if not missing:
                     logger.info(f'{mode.cn}: no stage short of three stars to fight again today')
                     break
                 stage = missing[0]
                 logger.info(f'{stage.cn} has {cards[stage.index].stars} stars, fight it again for the others')
-                self.config.AbyssRetriesToday.add(1)
-                retried = True
             won = self.abyss_stage_run(mode, stage)
             if won is None:
                 break
@@ -1861,9 +1963,8 @@ class Abyss(AbyssUI):
             self.field_leave_combat()
         try:
             for mode in self.abyss_modes_to_run():
-                self.config.AbyssLossesToday.update()
-                if self.config.AbyssLossesToday.Value > 0:
-                    logger.info('A stage was lost today, stop before entering next Abyss mode')
+                if self.abyss_tries_left() <= 0:
+                    logger.info('No try left today, stop before entering next Abyss mode')
                     break
                 self.ui_ensure(page_abyss)
                 if self.abyss_resumed:
@@ -1874,7 +1975,7 @@ class Abyss(AbyssUI):
                     # Next mode unlocks only after clearing the final stage (VII) of the previous mode
                     break
         except AbyssOverToday:
-            logger.info('A stage in progress was lost today, the next try is tomorrow')
+            logger.info('A stage is in progress and no try is left today, the next one is tomorrow')
         # A run started indoors ends indoors: out, where the big map opens, for the World tasks after this one
         self.abyss_end_outdoors()
         self.config.task_delay(server_update=True)

@@ -263,6 +263,30 @@ class TestTradeError:
         assert clicks == []
 
 
+class TestAppearance:
+    @staticmethod
+    def check(main, monkeypatch):
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(str(btn)))
+        assert main.handle_reward() is True
+        # The next frame is still the page: no second tap within the interval
+        assert main.handle_reward() is False
+        assert clicks == ['APPEARANCE_BACK']
+
+    # 12-14, 12-15, 12-16 stuck frames after 新露的赠礼: a new 外观 with 返回 / 前往更换
+    @image('freebies/appearance_skin.webp')
+    def test_skin(self, main: UI, monkeypatch):
+        self.check(main, monkeypatch)
+
+    @image('freebies/appearance_weapon.webp')
+    def test_weapon(self, main: UI, monkeypatch):
+        self.check(main, monkeypatch)
+
+    @image('freebies/appearance_headwear.webp')
+    def test_headwear(self, main: UI, monkeypatch):
+        self.check(main, monkeypatch)
+
+
 class TestMenuBlocked:
     def test_world_checked_twice(self, clock, monkeypatch):
         # 12-22 00:01 stuck frame: 家园 of the menu tapped, nothing opened (a fight off screen). The world is

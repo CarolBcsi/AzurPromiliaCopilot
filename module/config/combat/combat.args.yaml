@@ -210,7 +210,8 @@ Abyss:
     Teams:
       value: auto
       option: [ auto, preset ]
-    # The row of 预设编队 that fills the team of a stage while it is empty, a team set on a stage is kept
+    # The row of 预设编队 that fills the team of a stage while it is empty, a team set on a stage is kept. With auto the
+    # stages of one team take the active squad instead, once a run
     Preset:
       value: 1
       option: [ 1, 2, 3, 4 ]
@@ -218,6 +219,11 @@ Abyss:
     SecondPreset:
       value: 2
       option: [ 1, 2, 3, 4 ]
+    # Fights without a gain a day (lost, or won again without a new star) before 日渡尘影 waits for tomorrow; a fight that
+    # gains goes on
+    DailyTries:
+      value: 3
+      range: 1~10
     # A stage that gained nothing twice in a row (lost, or won again without a new star) waits until the team grows
     # (the weakest level of Grow) or for two days. State, not shown: "stage:times:level:day" of each such stage,
     # e.g. "10007:2:51:2026-12-04"
@@ -235,7 +241,7 @@ AbyssStars:
       value: 0
       range: "0~21"
 
-# Stages fought again today for their missing stars: one a day (not on the dashboard)
+# Stages won again today without a new star, they count against Abyss.DailyTries (not on the dashboard)
 AbyssRetriesToday:
   parent: DashboardAmount
   dashboard_color: "#7aa6d8"
@@ -244,7 +250,7 @@ AbyssRetriesToday:
       dt: static-hide
       value: "04:00"
 
-# Stages lost today: one loss ends 日渡尘影 for the day (not on the dashboard)
+# Stages lost today, they count against Abyss.DailyTries (not on the dashboard)
 AbyssLossesToday:
   parent: DashboardAmount
   dashboard_color: "#e05a5a"

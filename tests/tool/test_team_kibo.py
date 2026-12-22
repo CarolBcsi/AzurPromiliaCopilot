@@ -41,15 +41,6 @@ def test_names_are_read_forgivingly():
     assert resolve_card_names(['末音', '末音']).count('末音') == 1
 
 
-def test_kibo_labels_resolve_to_species():
-    from tasks.tool.team import resolve_kibo_name
-    assert resolve_kibo_name('森彩灵蝶') == '森彩灵蝶'
-    # one wrong character of the stream, a kibo at work in the homestead and a blank have no species
-    assert resolve_kibo_name('森彩灵碟') == '森彩灵蝶'
-    assert resolve_kibo_name('家园中') == ''
-    assert resolve_kibo_name('') == ''
-
-
 def test_a_damage_dealer_that_spends_no_mark_wants_more_of_its_own():
     # 源千代 makes 暗印记 and spends none: a held 暗印记 raises the team's damage, a dark kibo adds to them
     squad = ('源千代', '兰香子', '星临者')

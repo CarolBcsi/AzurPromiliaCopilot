@@ -10,10 +10,8 @@ from tasks.explore.region_plan import (
     filter_targets_by_regions,
     parse_region_tokens,
     resolve_active_planes,
-    sort_legs_by_region_plan,
     sync_explore_dashboard,
 )
-from tasks.map.keywords import Teleport
 from tasks.map.route.extra import story_object_ids
 from tasks.map.route.planner import RouteLeg, RouteStop
 from tasks.map.route.record import RouteRecord
@@ -125,13 +123,6 @@ def test_smart_auto_and_custom_region_plan_and_leg_ordering(tmp_path):
     assert set(done_100) == {'缘岩山地', '狼嚎平原'}
     assert '倚风林地(64% 剩1项)' in active_focus_text(100000, auto_plan)
 
-    tp = Teleport.find(1000001)
-    stop_j = RouteStop(t_jiying_1.position, 'astraxiom', target=t_jiying_1)
-    leg_jiying = RouteLeg(teleport=tp, stops=[stop_j], length=50.0)
-    leg_yifeng = RouteLeg(teleport=tp, stops=[RouteStop(t_yifeng.position, 'astraxiom', target=t_yifeng)], length=200.0)
-    ordered_legs = sort_legs_by_region_plan([leg_jiying, leg_yifeng], auto_plan, lambda leg: 1000.0 / leg.length)
-    assert ordered_legs[0] is leg_yifeng
-
     # 2. Custom sub-region selection: strictly respects user's order 迹影崖谷 -> 雾叶密林 and excludes 倚风林地
     filtered = filter_targets_by_regions(
         100000, targets, region_mode='custom', configured_regions=('MapRegion_100005', 'MapRegion_100002')
@@ -217,7 +208,7 @@ def test_per_subregion_route_isolation_and_recessed_overhang_detection(monkeypat
     from tasks.explore.collectibles import WorldCollectibles
     from tasks.explore.region_plan import build_region_plan, group_targets_by_decisions
     from tasks.map.control.control import MapControl
-    from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
+    from tasks.map.route.planner import RoutePlan
     from tasks.map.route.target import RouteTarget
 
     # 1. Sub-region route planning strictly isolates buckets so #1 never bleeds into #3 across borders

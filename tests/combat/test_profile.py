@@ -41,6 +41,18 @@ class TestProfiles:
         p = character_profile(109001)
         assert (p.ultimate_state, p.state_hold, p.skill_hold) == ('', False, False)
 
+    def test_team_buff_of_the_ultimate(self):
+        # 全队伤害提高 on the ultimate: fielded for a visit unless the position is a damage dealer's
+        for hero, seconds in ((101014, 24.), (108002, 24.), (112001, 15.)):
+            p = character_profile(hero)
+            assert (p.ultimate_team_buff, p.team_buff, p.is_support) == (seconds, seconds, True), p.name
+        # 源千代 deals the damage, 591 % with one chain, 兰香子 209 %
+        p = character_profile(104001)
+        assert (p.is_support, p.position, p.chain) == (False, 1, 591.)
+        assert character_profile(101014).chain == 209.
+        damage = [character_profile(k.id) for k in CharacterKit.instances.values() if k.position in (1, 3)]
+        assert len(damage) >= 8 and not any(p.ultimate_team_buff and p.is_support for p in damage)
+
     def test_unknown(self):
         p = character_profile(999999)
         assert p.supported == 'generic'

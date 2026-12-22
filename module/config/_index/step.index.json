@@ -780,6 +780,10 @@
       "zh-CN": "一键方案配置：变更摘要",
       "en-US": "Onboarding preset: summary"
     },
+    "刷种目标 / Farm": {
+      "zh-CN": "一键方案配置：刷种目标",
+      "en-US": "Onboarding preset: farm target"
+    },
     "可选开启 / Opt-in": {
       "zh-CN": "一键方案配置：可选开启",
       "en-US": "Onboarding preset: opt-in"

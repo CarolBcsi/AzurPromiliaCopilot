@@ -21,7 +21,7 @@ class DataUpdate(Weekly, Crisis):
         Read 秘虹晶 and 尤尼 and write them to the dashboard.
 
         Returns:
-            tuple[int, int]: (crystal, uni), 0 if not readable
+            tuple[int, int]: (crystal, uni), both 0 if not readable: the dashboard keeps its last values
 
         Pages:
             in: page_bag
@@ -35,6 +35,9 @@ class DataUpdate(Weekly, Crisis):
                 break
         logger.attr('Crystal', crystal)
         logger.attr('Uni', uni)
+        if not crystal and not uni:
+            logger.warning('Currencies of the bag not readable, the dashboard keeps the last ones')
+            return crystal, uni
         with self.config.batch_set():
             self.config.Crystal.set(crystal)
             self.config.Uni.set(uni)

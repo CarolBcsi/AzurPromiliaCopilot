@@ -530,6 +530,15 @@
         "dt": "select",
         "value": 2,
         "option": [1, 2, 3, 4]
+      },
+      "DailyTries": {
+        "task": "Abyss",
+        "group": "Abyss",
+        "arg": "DailyTries",
+        "dt": "input-int",
+        "value": 3,
+        "ge": 1,
+        "le": 10
       }
     },
     "Scheduler": {

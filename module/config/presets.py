@@ -129,10 +129,28 @@ class PresetSpec:
     options: Tuple[Tuple[str, str, str, Any], ...] = ()
 
 
-# Not in any preset: Grow spends experience materials and 尤尼, the owner's rule keeps it opt-in. Its daily
-# level-ups are 60 of the 100 daily activity points, the presets tell the player where to switch it on
-GROW_HINT = ('养成默认关闭：每天各升一次角色 / 灵子 / 奇波等级可拿 60 点日常活跃（3 项各 20），'
-             '会消耗经验材料与尤尼，需要时在「养成与规划 → 养成」开启。')
+# Not in any preset: Grow spends experience materials and 尤尼, the owner's rule keeps it opt-in. The default tasks
+# offer 140 daily activity points and 100 is the cap, its three level-ups (20 each) only matter when some fail
+GROW_HINT = ('养成默认关闭：不开它，默认任务通常也能拿满每日 100 点活跃。'
+             '开启后每天各升一次角色 / 灵子 / 奇波等级（各 20 点），会消耗经验材料与尤尼，'
+             '需要时在「养成与规划 → 养成」开启。')
+
+# The catch card of the presets without the farm: the codex gaps and the weekly 星结20只, in short runs
+CODEX_CATCH = (
+    ('KiboCatch', 'KiboCatch', 'Mode', 'codex'),
+    ('KiboCatch', 'KiboCatch', 'TimeLimit', 20),
+)
+# The farm of a night: an hour at a time, so the other tasks still get the device, until the cards above the
+# reserve are used up or 200 kibo are caught. FarmAction stays 'catch': every kibo met is caught by 星结卡, shinies
+# included; 'hunt' attacks what it reads as plain and is not proven live
+FARM_CATCH = (
+    ('KiboCatch', 'KiboCatch', 'Mode', 'farm'),
+    ('KiboCatch', 'KiboCatch', 'FarmAction', 'catch'),
+    ('KiboCatch', 'KiboCatch', 'TimeLimit', 60),
+    ('KiboCatch', 'KiboCatch', 'FarmCount', 200),
+)
+# Value of the species choice that leaves KiboCatch.FarmSpecies as it is
+KEEP_SPECIES = 'keep'
 
 PRESETS: Dict[str, PresetSpec] = {
     'casual': PresetSpec(
@@ -144,6 +162,7 @@ PRESETS: Dict[str, PresetSpec] = {
         disable_tasks=FULL_AUTO_EXTRA_TASKS + SHINY_HUNTER_EXTRA_TASKS,
         options=(
             ('Chest', 'Chest', 'DailyOnly', True),
+            *CODEX_CATCH,
         ),
     ),
     'full_auto': PresetSpec(
@@ -155,17 +174,21 @@ PRESETS: Dict[str, PresetSpec] = {
         disable_tasks=SHINY_HUNTER_EXTRA_TASKS,
         options=(
             ('Chest', 'Chest', 'DailyOnly', False),
+            *CODEX_CATCH,
         ),
     ),
     'shiny_hunter': PresetSpec(
         key='shiny_hunter',
         name='通宵刷闪与刷奇波',
-        description='在全自动长草的基础上开启全图巡游与大世界精英清剿，'
-                    '并强制开启异色/星彩首领避让保护，避免误杀闪光。' + GROW_HINT,
+        description='在全自动长草的基础上，把星结奇波切到定点刷种：整晚反复去目标奇波的刷新点，'
+                    '遇到的全部用星结卡收服，异色也在内，绝不攻击异色；每次 60 分钟，每天最多 200 只。'
+                    '需要足够的星结卡，用到只剩保留数量就停，家园做出新卡再继续。'
+                    '同时开启全图逛街和野外头目，遇到异色 / 星彩首领立即停手撤退。' + GROW_HINT,
         enable_tasks=SHINY_HUNTER_TASKS,
         disable_tasks=(),
         options=(
             ('Chest', 'Chest', 'DailyOnly', False),
+            *FARM_CATCH,
             ('KiboCatch', 'KiboCatch', 'ShinyBossAction', 'abort'),
             ('WorldFight', 'WorldFight', 'ShinyBossAction', 'abort'),
         ),
@@ -192,10 +215,22 @@ def validate_preset_change(task: str, group: str, arg: str, value: Any) -> None:
         raise ValueError(f'Scheduler.Enable must be bool, got {value!r} for {task}')
 
 
-def preset_changes(preset_name: str) -> Dict[Tuple[str, str, str], Any]:
+def preset_farms(preset_name: str) -> bool:
+    """
+    Returns:
+        bool: True if the preset switches the farm mode of KiboCatch on, the only one with a use for a species
+    """
+    return ('KiboCatch', 'KiboCatch', 'Mode', 'farm') in PRESETS[preset_name].options
+
+
+def preset_changes(preset_name: str, species: str = KEEP_SPECIES) -> Dict[Tuple[str, str, str], Any]:
     """
     Expand a preset into an ordered mapping of (task, group, arg) -> target value,
     running safety validation on every entry.
+
+    Args:
+        preset_name (str): Key in PRESETS
+        species (str): Value of KiboCatch.FarmSpecies for a preset that farms, KEEP_SPECIES for the one set there
     """
     spec = PRESETS.get(preset_name)
     if spec is None:
@@ -211,6 +246,9 @@ def preset_changes(preset_name: str) -> Dict[Tuple[str, str, str], Any]:
     for task, group, arg, value in spec.options:
         validate_preset_change(task, group, arg, value)
         changes[(task, group, arg)] = value
+    if species != KEEP_SPECIES and preset_farms(preset_name):
+        validate_preset_change('KiboCatch', 'KiboCatch', 'FarmSpecies', species)
+        changes[('KiboCatch', 'KiboCatch', 'FarmSpecies')] = species
     return changes
 
 
@@ -228,7 +266,8 @@ def list_presets() -> List[Dict[str, Any]]:
     ]
 
 
-def apply_preset(config, preset_name: str, dry_run: bool = False) -> Dict[str, Dict[str, Any]]:
+def apply_preset(config, preset_name: str, dry_run: bool = False,
+                 species: str = KEEP_SPECIES) -> Dict[str, Dict[str, Any]]:
     """
     Apply an onboarding preset to `config` and return the exact diff of changed keys.
 
@@ -236,12 +275,13 @@ def apply_preset(config, preset_name: str, dry_run: bool = False) -> Dict[str, D
         config (Config): Target APC config instance
         preset_name (str): Key in PRESETS ('casual', 'full_auto', 'shiny_hunter')
         dry_run (bool): When True, compute and return the diff without modifying `config`
+        species (str): Target of a preset that farms, see preset_changes()
 
     Returns:
         dict[str, dict[str, Any]]: Mapping of 'Task.Group.Arg' -> {'old': old_value, 'new': new_value}
             containing only keys whose value actually changes
     """
-    changes = preset_changes(preset_name)
+    changes = preset_changes(preset_name, species)
 
     # Validate every target task/group exists in task index when available
     mod = getattr(config, 'mod', None)

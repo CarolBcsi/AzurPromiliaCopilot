@@ -248,6 +248,12 @@ class MapLevel(BigMap):
         record = MapLevelRecord(self.config)
         ok = True
         for plane, level in record.pending().items():
+            if level not in MAP_LEVEL_BUTTON:
+                # Asked again at every restart otherwise, and never done
+                logger.warning(f'Map {plane} cannot be put at level {level_name(level)}: APC does not know the levels '
+                               f'above {level_name(max(MAP_LEVEL_BUTTON))} yet, please choose it on the big map')
+                record.clear(plane)
+                continue
             logger.info(f'Map level: {plane} goes back to {level_name(level)}')
             if self.map_level_set(plane, level):
                 record.clear(plane)

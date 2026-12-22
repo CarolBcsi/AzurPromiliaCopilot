@@ -1,0 +1,108 @@
+import os
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from alasio.base.image.imfile import image_load
+from alasio.ext import env
+from alasio.ext.path import PathStr
+
+from module.base import frames
+from module.base.frames import FRAME_MASKS, KEEP_DAYS, prune_records, remove_stray_frames, save_frame
+from tasks.explore.minigames.runner import WorldMinigames
+
+NOW = 1_800_000_000.
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    monkeypatch.setattr(env, 'PROJECT_ROOT', PathStr(str(tmp_path)))
+    monkeypatch.delenv(frames.DEBUG_FRAMES, raising=False)
+    return tmp_path
+
+
+def screen():
+    return np.full((720, 1280, 3), 255, dtype=np.uint8)
+
+
+def test_a_kept_frame_is_masked(root):
+    image = screen()
+    file = save_frame(image, 'minigames', 'T10_pl1_failed')
+    saved = image_load(file)
+    for x1, y1, x2, y2 in FRAME_MASKS:
+        assert saved[y1:y2, x1:x2].max() == 0
+    assert saved[100, 640].min() == 255
+    assert image.min() == 255, 'the screenshot itself is untouched'
+    assert os.path.dirname(file) == str(root / 'log' / 'minigames')
+
+
+def test_frames_of_a_folder_are_capped(root):
+    folder = root / 'log' / 'minigames'
+    folder.mkdir(parents=True)
+    for i in range(5):
+        (folder / f'old{i}.png').write_bytes(b'')
+        os.utime(folder / f'old{i}.png', (NOW - 3e8 + i, NOW - 3e8 + i))
+    (folder / 'notes.txt').write_text('mine')
+    save_frame(screen(), 'minigames', 'new', keep=3)
+    names = sorted(p.name for p in folder.iterdir())
+    assert names[1:] == ['notes.txt', 'old3.png', 'old4.png'] and names[0].endswith('_new.png')
+
+
+def test_failed_minigames_leave_nothing_without_the_switch(root, monkeypatch):
+    ui = object.__new__(WorldMinigames)
+    ui.device = SimpleNamespace(image=screen())
+    spec = SimpleNamespace(type=10, id=10186)
+    ui._mg_diag(spec, 'failed')
+    assert not list(root.iterdir())
+    monkeypatch.setenv(frames.DEBUG_FRAMES, '1')
+    ui._mg_diag(spec, 'failed')
+    file, = (root / 'log' / 'minigames').iterdir()
+    assert file.name.endswith('_T10_pl10186_failed.png')
+
+
+def test_only_old_records_beyond_the_newest_are_pruned(root, monkeypatch):
+    monkeypatch.setattr(frames, 'KEEP_FILES', 2)
+    folder = root / 'log' / 'combat'
+    folder.mkdir(parents=True)
+    for age in (1, 40, 50, 60):
+        file = folder / f'{age}.csv'
+        file.write_text('')
+        os.utime(file, (NOW - age * 86400,) * 2)
+    (folder / 'keep.json').write_text('')
+    os.utime(folder / 'keep.json', (0, 0))
+    assert KEEP_DAYS == 30 and prune_records(now=NOW) == 2
+    assert sorted(p.name for p in folder.iterdir()) == ['1.csv', '40.csv', 'keep.json']
+
+
+def stray(tmp_path):
+    day = tmp_path / 'apc-captures' / 'mg_fail' / '20261219'
+    day.mkdir(parents=True)
+    for name in ('T10_pl10186_failed_101112.png', 'T06_pl20001_no_read_235959.png'):
+        (day / name).write_bytes(b'')
+    return tmp_path / 'apc-captures', day
+
+
+def test_stray_frames_of_older_versions_are_removed(tmp_path):
+    folder, _ = stray(tmp_path)
+    assert remove_stray_frames(folder) == 2
+    assert not folder.exists()
+    assert remove_stray_frames(folder) == 0
+
+
+@pytest.mark.parametrize('extra', [
+    'bigmap/a.png', 'mg_fail/notes.txt', 'mg_fail/20261219/holiday.png', 'mg_fail/20261219/T10/x.png'])
+def test_a_folder_with_anything_else_in_it_is_left_alone(tmp_path, extra):
+    folder, day = stray(tmp_path)
+    (folder / extra).parent.mkdir(parents=True, exist_ok=True)
+    (folder / extra).write_bytes(b'')
+    before = sorted(folder.rglob('*'))
+    assert remove_stray_frames(folder) == 0
+    assert sorted(folder.rglob('*')) == before
+
+
+def test_a_link_is_not_followed(tmp_path):
+    folder, day = stray(tmp_path)
+    link = tmp_path / 'link'
+    link.symlink_to(folder)
+    assert remove_stray_frames(link) == 0
+    assert len(list(day.iterdir())) == 2
