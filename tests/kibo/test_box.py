@@ -6,6 +6,7 @@ from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.kibo import box as box_module
 from tasks.kibo.box import KiboBox, species_named
+from tasks.kibo.box_inspector import KiboBoxInspector
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import needed_families
@@ -225,3 +226,19 @@ def test_needed_families_of_the_plan(monkeypatch):
     assert WOLF in needed_families('template')
     monkeypatch.setattr('tasks.kibo.release.kibo_plan_load', lambda c: SimpleNamespace(goals=[]))
     assert needed_families('template') is None
+
+
+@pytest.mark.parametrize('boxes', [20, 80])
+def test_the_number_of_boxes_is_seen_not_assumed(boxes, monkeypatch):
+    main = object.__new__(KiboBoxInspector)
+    state = {'box': 3}
+    main.device = SimpleNamespace(image=None, screenshot=lambda: None)
+    main.box_index = lambda: state['box']
+
+    def turn(button, index):
+        state['box'] = (state['box'] - 1 + (1 if button.name == 'KIBO_BOX_NEXT' else -1)) % boxes + 1
+        return state['box']
+
+    main.box_turn = turn
+    monkeypatch.setattr('tasks.kibo.box_inspector.box_occupied_slots', lambda image: [(0, 0)])
+    assert main.box_fill_scan() == {n: 1 for n in range(1, boxes + 1)}

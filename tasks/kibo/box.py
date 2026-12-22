@@ -16,7 +16,7 @@ from alasio.logger import logger
 
 from tasks.base.page import page_kibo
 from tasks.kibo.box_inspector import (
-    KIBO_BOX_NEXT, KIBO_BOX_PREV, PET_BOX_LIMIT, PET_BOX_NUM, KiboBoxInspector, box_occupied_slots,
+    KIBO_BOX_NEXT, KIBO_BOX_PREV, PET_BOX_LIMIT, PET_BOX_MAX, KiboBoxInspector, box_occupied_slots,
     kibo_slot_has_crown, kibo_slot_has_pill, kibo_slot_is_locked, kibo_slot_release_status,
     kibo_slot_score)
 from tasks.kibo.box_record import BoxKibo, BoxRecord
@@ -78,7 +78,7 @@ class KiboBox(KiboBoxInspector):
             out: page_kibo, box `index` if it returns True
         """
         now = self.box_index()
-        for _ in range(PET_BOX_NUM):
+        for _ in range(PET_BOX_MAX):
             if now == index:
                 return True
             if now is None:

@@ -43,8 +43,9 @@ KIBO_BOX_NEXT = ClickButton((710, 346, 740, 376), name='KIBO_BOX_NEXT')
 OCR_KIBO_BOX_TITLE = (55, 650, 215, 688)
 # The number of the box before its name, 「01 奇波小屋」 (the name can be renamed, the number stays)
 OCR_KIBO_BOX_INDEX = Digit((60, 652, 100, 686), name='OCR_KIBO_BOX_INDEX')
-# Boxes of 奇波小屋 and slots of a box, game table `game`: PET_BOX_NUM 20, PET_BOX_LIMIT 30
-PET_BOX_NUM = 20
+# Slots of a box, game table `game`: PET_BOX_LIMIT 30. How many boxes there are is seen by turning them (PET_BOX_NUM is
+# 20 in 1.0, 80 are announced for 1.1); their number has two digits
+PET_BOX_MAX = 99
 PET_BOX_LIMIT = KIBO_GRID_ROWS * KIBO_GRID_COLS
 KIBO_FILTER_BUTTON = ClickButton((280, 652, 322, 686), name='KIBO_FILTER_BUTTON')
 KIBO_SORT_BUTTON = ClickButton((332, 652, 475, 686), name='KIBO_SORT_BUTTON')
@@ -661,10 +662,10 @@ class KiboBoxInspector(UI):
     def box_index(self) -> int | None:
         """
         Returns:
-            int | None: Number of the box on screen, 1 to PET_BOX_NUM, None if unreadable
+            int | None: Number of the box on screen, 1 to PET_BOX_MAX, None if unreadable
         """
         index = OCR_KIBO_BOX_INDEX.ocr_single_line(self.device.image)
-        return index if 1 <= index <= PET_BOX_NUM else None
+        return index if 1 <= index <= PET_BOX_MAX else None
 
     def box_turn(self, button, index: int | None) -> int | None:
         """
@@ -685,7 +686,7 @@ class KiboBoxInspector(UI):
         for _ in self.loop(timeout=(4, 8)):
             now = self.box_index()
             if now is not None and now != index:
-                # Twenty boxes are twenty clicks of one arrow, each one turned a box
+                # A look through all boxes is that many clicks of one arrow, each one turned a box
                 self.device.click_record_remove(button)
                 return now
             if self.click_interval(button, interval=1.5):
@@ -701,7 +702,7 @@ class KiboBoxInspector(UI):
         """
         self.device.screenshot()
         index = self.box_index()
-        for _ in range(PET_BOX_NUM):
+        for _ in range(PET_BOX_MAX):
             if index == 1:
                 return
             turned = self.box_turn(KIBO_BOX_PREV, index)
@@ -725,7 +726,7 @@ class KiboBoxInspector(UI):
         self.device.screenshot()
         index = self.box_index() or 1
         fill = {}
-        for _ in range(PET_BOX_NUM):
+        for _ in range(PET_BOX_MAX):
             if index in fill:
                 break
             fill[index] = len(box_occupied_slots(self.device.image))
