@@ -103,6 +103,11 @@ class EventStageCombat(EventPage, Combat):
             return current if total else None
         return super().stamina_read_top()
 
+    def chest_cost_area(self):
+        if self.event_stage_running:
+            return OCR_EVENT_CHEST_COST.area
+        return super().chest_cost_area()
+
     def event_chest_is_free(self):
         """
         Returns:
