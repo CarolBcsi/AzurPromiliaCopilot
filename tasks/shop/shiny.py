@@ -50,7 +50,7 @@ SHINY_BALANCE = PriceBarOcr((1085, 26, 1182, 50), name='OCR_SHINY_COINS')
 def guide_shiny_goods():
     """
     What the coin guide buys: the gacha tickets, the weekly growth goods and 星语果, and the permanent tiers of those
-    items that cost less than the weekly tier it pays for anyway (清莹的星脉结晶*10 for 100 and 300 against 1000 and 3000).
+    items that cost less than the weekly tier it pays for anyway (清莹的星脉结晶*10 for 100 and 300 against 1000, 3000).
     """
     growth = [goods for shop in SHINY_SHOPS for goods in shop.goods
               if goods.shop == Shop_200022.id or goods.shop == Shop_200024.id and '星语果' in goods.cn]
