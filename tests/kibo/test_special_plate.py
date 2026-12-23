@@ -17,7 +17,7 @@ from tasks.kibo.marker import SpecialMarker, marker_over_crosshair, special_mark
 from tasks.kibo.plate import KiboPlate
 from tasks.kibo.special_catch import AIM_LOOK, SpecialKiboCatch
 from tasks.kibo.special_plate import (
-    SpecialPlate, is_special_word, name_below, special_fight_plates, special_plate_name, special_plates)
+    SpecialPlate, is_special_word, name_below, read_special, special_fight_plates, special_plate_name, special_plates)
 
 
 def load(name):
@@ -436,6 +436,26 @@ class TestCovered:
 
     def test_its_own_plate_on_a_frame(self, monkeypatch):
         assert not self.other(monkeypatch, None)
+
+    @staticmethod
+    def ahead(image, plate):
+        """special_other_ahead() with the body of the word moved to the crosshair"""
+        main = Aimer([(None, True)])
+        main.device.image = np.roll(image, (360 - plate.body[1], 640 - plate.body[0]), axis=(0, 1))
+        main._special_word = replace(plate, point=(640, plate.point[1] + 360 - plate.body[1]))
+        return main.special_other_ahead()
+
+    def test_letters_hidden(self):
+        # 「SPECI」 is a shorter word, its own level is farther from it then
+        image = load('kibo/special_name_calm')
+        x, y = special_plates(image)[0].point
+        image[y - 7:y + 6, x + 10:x + 24] = 60
+        plate = read_special(image, (x, y))
+        assert plate.width < 38 and not self.ahead(image, plate)
+
+    def test_another_one_in_front(self):
+        image = load('kibo/special_name_hidden')
+        assert self.ahead(image, special_plates(image)[0])
 
     @pytest.mark.parametrize('word, other', [(None, False), (True, True)])
     def test_given_up_after_a_while(self, monkeypatch, word, other):

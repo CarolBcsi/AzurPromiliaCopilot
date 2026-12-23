@@ -101,9 +101,10 @@ AIM_UNLOCKED = 6
 AIM_UNLOCKED_SECONDS = 5.
 # Seconds on a lock whose word can not be read, or with another kibo in front of it: then from another side
 AIM_HIDDEN_SECONDS = 8.
-# The level of its own plate from the word, in widths of the word: 0.34-0.43 right, 0.20-0.29 down on the frames seen.
+# The level of its own plate from the word, in widths of the word: 0.34-0.50 right, 0.20-0.29 down on the frames seen,
+# up to 1.0 right with its last letters hidden. The nearest plate of another one on that side stood at 1.8.
 # The body below another plate: px of a plate of normal size to a side, and down
-OWN_LEVEL = ((0.2, 0.55), (0.12, 0.45))
+OWN_LEVEL = ((0.2, 1.2), (0.12, 0.45))
 FRONT_BODY = (45, 15, 180)
 FRONT_AREA = (440, 60, 840, 345)
 AIM_LOOK = ((0, 0), (0, -25), (0, 25), (-40, 0), (40, 0))
@@ -1368,6 +1369,7 @@ class SpecialKiboCatch(KiboCatch):
         """
         self.special_follower_away()
         self.special_throw_log()
+        self._special_covered = False
         extra = {}
         if self._special_only:
             # Its own aim. Not locked on to: that would take whatever stands nearest
