@@ -552,7 +552,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
         Returns:
             bool: False, for _combat_chest_decide()
         """
-        from module.main import privacy_mask
+        from module.base.private import privacy_mask
         logger.warning(f'Leave the chest: {reason}')
         save_frame(privacy_mask(self.device.image), 'combat', 'chest_left')
         self.combat_done += 1

@@ -828,7 +828,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         """
         from alasio.base.image.imfile import image_save
         from alasio.ext import env
-        from module.main import privacy_mask
+        from module.base.private import privacy_mask
         folder = os.path.join(str(env.PROJECT_ROOT), 'log', 'story')
         os.makedirs(folder, exist_ok=True)
         file = os.path.join(folder, f'{name}_{time.strftime("%Y%m%d_%H%M%S")}.webp')

@@ -20,7 +20,8 @@ from module.base import private
 from module.base.frames import save_frame
 from module.base.redact import redact
 from module.exception import GameStuckError
-from module.main import PRIVACY_AREAS, Scheduler, privacy_mask
+from module.base.private import PRIVACY_AREAS, privacy_mask
+from module.main import Scheduler
 from module.ocr.ocr import Ocr
 from tasks.base.rescue import read_dialog
 
@@ -98,6 +99,29 @@ def test_phone_number_is_not_logged(logged):
         assert redact(text) == text
     assert PHONE not in read_dialog(login_banner())
     assert PHONE not in str(logged)
+
+
+def test_screens_kept_by_the_tasks_are_masked(tmp_path, monkeypatch):
+    """12-23: they had only the UID blacked out, the nickname in the damage row was on them"""
+    from types import SimpleNamespace
+
+    from tasks.combat import boss_catch
+    from tasks.home.base import HomeUI
+    from tasks.home.labour import HomeLabour
+    monkeypatch.setattr(env, 'PROJECT_ROOT', PathStr(str(tmp_path)))
+    white = np.full((720, 1280, 3), 255, dtype=np.uint8)
+    task = SimpleNamespace(device=SimpleNamespace(image=white))
+    HomeUI.bug_capture(task, 'demo')
+    HomeLabour.labour_dialog_capture(task)
+    boss_catch.mask_and_save_boss_screenshot(white)
+    files = sorted(tmp_path.joinpath('log').rglob('*.webp'))
+    assert len(files) == 3
+    for file in files:
+        image = image_load(str(file))
+        for x1, y1, x2, y2 in PRIVACY_AREAS:
+            assert image[y1 + 3:y2 - 3, x1 + 3:x2 - 3].max() < 8, file.name
+        assert image[200, 640].min() > 240
+    assert white.min() == 255
 
 
 @pytest.mark.parametrize('file', PAGES)

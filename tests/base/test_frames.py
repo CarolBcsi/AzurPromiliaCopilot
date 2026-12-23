@@ -8,7 +8,8 @@ from alasio.ext import env
 from alasio.ext.path import PathStr
 
 from module.base import frames
-from module.base.frames import FRAME_MASKS, KEEP_DAYS, prune_records, remove_stray_frames, save_frame
+from module.base.frames import KEEP_DAYS, prune_records, remove_stray_frames, save_frame
+from module.base.private import PRIVACY_AREAS
 from tasks.explore.minigames.runner import WorldMinigames
 
 NOW = 1_800_000_000.
@@ -29,7 +30,7 @@ def test_a_kept_frame_is_masked(root):
     image = screen()
     file = save_frame(image, 'minigames', 'T10_pl1_failed')
     saved = image_load(file)
-    for x1, y1, x2, y2 in FRAME_MASKS:
+    for x1, y1, x2, y2 in PRIVACY_AREAS:
         assert saved[y1:y2, x1:x2].max() == 0
     assert saved[100, 640].min() == 255
     assert image.min() == 255, 'the screenshot itself is untouched'

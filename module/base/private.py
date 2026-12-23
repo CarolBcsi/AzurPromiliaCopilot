@@ -13,6 +13,24 @@ import cv2
 from alasio.base.image.color import rgb2luma
 from alasio.base.image.imfile import crop
 
+# Areas blacked out on every screenshot below log/, (x1, y1, x2, y2) at 1280x720.
+# Users attach log/error/<time>_<config>.zip to bug reports, the screenshots must not tell who the player is.
+PRIVACY_AREAS = (
+    # UID:xxxxxxxxxxx at the bottom left of every page, at the same place whatever the latency on its left
+    (98, 690, 244, 720),
+    # Nickname of the player in the main menu
+    (116, 40, 396, 86),
+    # Nickname in the damage row of the combat HUD, "1P <nickname> <damage>"
+    (16, 276, 256, 310),
+    # Names under the three team cards of 单人挑战, the setup page of commissions:
+    # the protagonist carries the nickname, in whichever slot it is
+    (650, 552, 1175, 590),
+    # Kibo duel: the name plate of the prep page, the name pill of the loading and first-kibo screens,
+    # the name over the HP bar of the duel
+    (30, 655, 270, 697),
+    (0, 108, 160, 142),
+    (170, 8, 330, 36),
+)
 # Where the pages after 危机讨伐 have it, (x1, y1, x2, y2) at 1280x720: under the big MVP, under the small one
 RESULT_PLATES = (
     (830, 388, 1170, 428),
@@ -111,6 +129,27 @@ def mask_private_pages(image):
         mask_result_plates(image)
     if is_login_banner(image):
         mask_login_banner(image)
+
+
+def privacy_mask(image, plates=False, banner=False):
+    """
+    Args:
+        image (np.ndarray): Screenshot
+        plates (bool): True if this is one of the pages after 危机讨伐, whether it is recognised or not
+        banner (bool): True if the login banner may be on it, whether it is recognised or not
+
+    Returns:
+        np.ndarray: A copy with the UID, the nickname and the phone number blacked out
+    """
+    image = image.copy()
+    mask_private_pages(image)
+    if plates:
+        mask_result_plates(image)
+    if banner:
+        mask_login_banner(image)
+    for x1, y1, x2, y2 in PRIVACY_AREAS:
+        image[y1:y2, x1:x2] = 0
+    return image
 
 
 def learn_name(text):
