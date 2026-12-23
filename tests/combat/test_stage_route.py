@@ -252,6 +252,29 @@ class TestWalk:
         name, text = logged[-1]
         assert name == 'ApproachWalk' and text['gap_max'] >= 3 and text['slow']
 
+    @pytest.mark.parametrize('point, turn', [((224, 358), -60), ((1050, 358), 60)])
+    def test_look_around_to_its_side(self, monkeypatch, point, turn):
+        # 12-23, 10402: held on the left, gone after the turn to it, and a turn to the right each time after that
+        now = [100.]
+        monkeypatch.setattr('time.time', lambda: now[0])
+        monkeypatch.setattr('time.perf_counter', lambda: now[0])
+        shown = [ChestIndicator(point, 15)]
+        monkeypatch.setattr(marker_walk, 'dungeon_marker', lambda image: shown[0])
+        turns = []
+        main = type('Main', (ApproachWalk,), {
+            'device': type('Device', (), {'image': None}), 'appear': lambda self, asset, **kwargs: False})()
+        main.joystick = type('Stick', (), {
+            'point': None, 'camera': 0., 'release': lambda self: None, 'camera_rest': lambda self: None,
+            'camera_turn': lambda self, degree: turns.append(degree)})()
+        main.approach_walk_begin()
+        assert main.approach_walk_step()
+        turns.clear()
+        shown[0] = None
+        for _ in range(4):
+            now[0] += 1
+            assert main.approach_walk_step()
+        assert turns and set(turns) == {turn}
+
     def test_places_are_counted(self, monkeypatch):
         main = type('Main', (ApproachWalk,), {'combat_dungeon': DUNGEON})()
         main.joystick = None

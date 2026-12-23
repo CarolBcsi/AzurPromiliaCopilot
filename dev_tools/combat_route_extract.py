@@ -48,6 +48,10 @@ LAYER = 0.5
 # What the character gets over between two pieces of the mesh: metres of a gap, up, down
 JUMP, UP, DOWN = 2.5, 1.5, 6.
 STEP = 0.6
+# How much dearer a cell is that has a wall or an edge within 1, 2, 3 ... cells. Where she is is known to a few metres
+# only: 12-23 the shortest way in 620 went through a slot of 1.5 m between a boulder and a crevice, she fell into it.
+# Beside it was a slope of 5 m
+NARROW = [3., 2.4, 1.9, 1.5, 1.2]
 # Colliders: degrees from which a face is a wall, metres above the ground the body takes, the headroom
 STEEP = 52
 BODY = (0.75, 1.75)
@@ -275,16 +279,33 @@ def ways(ground, goal, walls=None, floor=0.):
             close are jumped. A thin wall is a gap of the mesh too, so none are jumped without them
 
     Returns:
-        dict: (row, column, height) -> metres of the way from there to the goal, walls kept a metre away where there is
-            room, a jump dearer than a walk
+        dict: (row, column, height) -> metres of the way from there to the goal, more beside a wall or an edge (see
+            NARROW), a jump dearer than a walk
     """
     reach = 1 if walls is None else int(JUMP / CELL)
     offsets = [(di, dj, math.hypot(di, dj) * CELL) for di in range(-reach, reach + 1) for dj in range(-reach, reach + 1)
                if 0 < math.hypot(di, dj) <= max(reach, 1.5)]
     offsets.sort(key=lambda o: o[2])
 
+    missing = np.ones((max(i for i, _ in ground) + 2 * len(NARROW), max(j for _, j in ground) + 2 * len(NARROW)), bool)
+    rows, columns = np.array(list(ground)).T
+    missing[rows, columns] = False
+    narrow = np.ones(missing.shape)
+    for dear in reversed(NARROW):
+        # From the furthest cells to those beside a wall
+        depth = NARROW.index(dear) + 1
+        near = missing.copy()
+        for _ in range(depth):
+            grown = near.copy()
+            grown[1:] |= near[:-1]
+            grown[:-1] |= near[1:]
+            near = grown.copy()
+            near[:, 1:] |= grown[:, :-1]
+            near[:, :-1] |= grown[:, 1:]
+        narrow[near] = dear
+
     def beside_wall(i, j):
-        return any((i + di, j + dj) not in ground for di in (-1, 0, 1) for dj in (-1, 0, 1))
+        return missing[i, j] or narrow[i, j] == NARROW[0]
 
     def closed(i, j, di, dj, h):
         """If a wall is between two cells, at the height of a body in a jump over `h`"""
@@ -305,7 +326,7 @@ def ways(ground, goal, walls=None, floor=0.):
                 # Walked from `other` to `h`: the search goes backwards
                 rise = h - other
                 if max(abs(di), abs(dj)) == 1 and abs(rise) <= STEP:
-                    step = length * (1.8 if beside_wall(i + di, j + dj) else 1)
+                    step = length * narrow[i + di, j + dj]
                 elif walls is not None and -DOWN <= rise <= UP and not closed(i, j, di, dj, max(h, other)):
                     # A climb is dear, one step up to open ground before a row of boulders, but all that is jumped is
                     # less than WALL_NEARER of tasks/combat/stage_route.py

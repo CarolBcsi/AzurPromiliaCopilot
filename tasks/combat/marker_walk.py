@@ -12,7 +12,7 @@ kept down between looks; the steps of a fight by hand call it once per look.
 import math
 import time
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, lru_cache
 
 import cv2
 import numpy as np
@@ -31,6 +31,12 @@ DUNGEON_MARKER_TYPE = 2
 # 13 frames, meadows and crystals give up to 90 blobs a frame of other sizes and each costs a match
 BLUE_AREA = 200
 BLUE_SIZE = (14, 40)
+# A blue area of this many pixels is the sky, a marker before it is one with it: 822 of 1,900 pixels round it are as
+# blue as its glow (12-23, 10402: 15 m ahead in full view and not seen for 100 s)
+SKY_AREA = 5000
+# Where the icon itself is looked for then, at half the size, and the best places that are looked at in full
+SKY_VIEW = (82, 90, 1100, 650)
+SKY_PLACES = 3
 # 0.60-0.78 on the captures of 12-17, the scene below 0.5
 DUNGEON_MARKER_SIMILARITY = 0.55
 # Arrived: the place's own effect hides the marker within ~2 m (a 传送阵 at 1 m)
@@ -93,10 +99,12 @@ def marker_bearing(marker):
         return math.degrees(math.atan2(right, up))
     return marker.bearing
 
+
 def blue_blobs(image):
     """
     Returns:
-        list[tuple[float, float]]: Centres of the blue glows on the view, the HUD left out
+        tuple[list[tuple[float, float]], bool]: Centres of the blue glows on the view, the HUD left out; if there is
+            blue sky
     """
     r, g, b = (image[..., k].astype(np.int16) for k in range(3))
     mask = ((b > 200) & (g > 150) & (r < 190) & (b - r > 50)).astype(np.uint8)
@@ -105,12 +113,55 @@ def blue_blobs(image):
     mask = cv2.dilate(mask, np.ones((5, 5), np.uint8))
     count, _, stats, centres = cv2.connectedComponentsWithStats(mask, 8)
     out = []
+    sky = False
     for k in range(1, count):
         x, y, w, h, area = (int(v) for v in stats[k])
+        sky = sky or area >= SKY_AREA
         low, high = BLUE_SIZE
         if area >= BLUE_AREA and low <= w <= high and low <= h <= high:
             out.append((float(centres[k][0]), float(centres[k][1])))
+    return out, sky
+
+
+@lru_cache(maxsize=1)
+def _half_icons():
+    """
+    Returns:
+        list[tuple]: Of each size of the icon its half as RGB and mask, and its offset
+    """
+    out = []
+    for rgb, mask, offset in MarkerIcon.of(DUNGEON_MARKER_TYPE).templates:
+        size = rgb.shape[1] // 2, rgb.shape[0] // 2
+        half = (cv2.resize(mask, size, interpolation=cv2.INTER_AREA) > 0).astype(np.uint8)
+        out.append((cv2.resize(rgb, size, interpolation=cv2.INTER_AREA), half, offset))
     return out
+
+
+def sky_marker(image):
+    """
+    The marker by its icon alone, 0.6 s: only where the sky hides its glow.
+
+    Returns:
+        QuestMarker | None:
+    """
+    icon = MarkerIcon.of(DUNGEON_MARKER_TYPE)
+    x1, y1, x2, y2 = SKY_VIEW
+    view = cv2.resize(image[y1:y2, x1:x2], ((x2 - x1) // 2, (y2 - y1) // 2), interpolation=cv2.INTER_AREA)
+    best = 0., None
+    for rgb, mask, (dx, dy) in _half_icons():
+        h, w = rgb.shape[:2]
+        result = cv2.matchTemplate(view, rgb, cv2.TM_CCOEFF_NORMED, mask=mask)
+        # Even sky has no variance: the match is not a number there, or a huge one
+        result[~np.isfinite(result) | (result > 1.01)] = 0
+        for _ in range(SKY_PLACES):
+            _, _, _, (x, y) = cv2.minMaxLoc(result)
+            point = x1 + 2 * (x + w / 2) + dx, y1 + 2 * (y + h / 2) + dy
+            best = max(best, icon.match(image, point, radius=5), key=lambda found: found[0])
+            result[max(y - 6, 0):y + 7, max(x - 6, 0):x + 7] = 0
+    similarity, point = best
+    if similarity < DUNGEON_MARKER_SIMILARITY:
+        return None
+    return QuestMarker(point=point, distance=0, similarity=similarity)
 
 
 def dungeon_markers(image):
@@ -120,13 +171,16 @@ def dungeon_markers(image):
     """
     icon = MarkerIcon.of(DUNGEON_MARKER_TYPE)
     out = []
-    for blob in blue_blobs(image):
+    blobs, sky = blue_blobs(image)
+    for blob in blobs:
         similarity, point = icon.match(image, blob)
         if similarity < DUNGEON_MARKER_SIMILARITY:
             continue
         if any(math.dist(point, m.point) < 20 for m in out):
             continue
         out.append(QuestMarker(point=point, distance=0, similarity=similarity))
+    if not out and sky and (marker := sky_marker(image)):
+        out.append(marker)
     for marker in out:
         marker.distance = marker_distance(image, marker.point)
     return out
@@ -208,6 +262,8 @@ class ApproachWalk:
     _approach_stick = _approach_before = (0., 0.)
     # The marker in view last, since when she comes no nearer, times she was stuck
     _approach_aimed = 0.
+    # The side the marker was on last, 1 is right: where to look for it once it is gone
+    _approach_side = 1
     _approach_turned = 0.
     _approach_still = None
     _approach_stuck = 0
@@ -302,7 +358,8 @@ class ApproachWalk:
             self.joystick.release()
             if now - self._approach_seen > APPROACH_SEEK:
                 logger.info('No marker of the place to investigate on screen, look around')
-                self._approach_walk.turn_view(60)
+                # On to the side it was on: 12-23 a turn to the right each time took the view away from it again
+                self._approach_walk.turn_view(60 * self._approach_side)
                 self._approach_seen = now
             return True
         self._approach_seen = now
@@ -314,6 +371,7 @@ class ApproachWalk:
                                f'the host is slow')
         self._approach_looked = now
         held = self._approach_walk.is_held(target := MarkerPoint(marker.point, distance))
+        self._approach_side = 1 if marker.point[0] >= self._approach_walk.centre[0] else -1
         logger.attr('Approach', f'({marker.point[0]:.0f}, {marker.point[1]:.0f}), {distance or "?"}m'
                                 f'{" held" if held else ""}')
         if distance:
