@@ -337,7 +337,7 @@ class SpecialKiboCatch(KiboCatch):
     # What was done since when, special_step()
     _special_steps = ()
     _special_since = 0.
-    # If the view was lifted: a marker in the picture says no more if it is above or below her
+    # If the view was lifted, by the aim or on the way
     _special_lifted = False
     _special_word = None
     # On the way out of a fight; the Timer of the whole catch, None for a 珍迹 kibo
@@ -694,7 +694,9 @@ class SpecialKiboCatch(KiboCatch):
         if place is not None and sign.distance and distance(here, place) <= sign.distance:
             # The marker counts the height, the map does not
             height = math.sqrt(sign.distance ** 2 - distance(here, place) ** 2)
-            if height >= HEIGHT_METRES and (steep or sign.side or not self._special_lifted):
+            # Below the crosshair of a lifted view it may be above her too
+            sure = steep or sign.side or not self._special_lifted or sign.point[1] < CROSSHAIR[1]
+            if height >= HEIGHT_METRES and sure:
                 above = (steep or sign.side) == 'up' or (not steep and sign.point[1] < CROSSHAIR[1])
                 self._special_height = height if above else -height
         if steep and place is None:
