@@ -707,6 +707,14 @@ class SideQuest(StoryQuest):
             attempted.add(quest.id)
 
             outcome = self.side_run_quest(quest, deadline, skip_store, run)
+            # A scene can outlast the task deadline without reaching the usual skip path.
+            check_hud = outcome == 'skipped' or (outcome == 'time' and self.story_blocker == 'scene')
+            if check_hud and not self.is_in_main():
+                self.ui_rescue_main()
+                if not self.is_in_main():
+                    logger.warning(f'SideQuest: world HUD still unavailable after {quest.cn} ({quest.id})')
+                    run.end = 'scene'
+                    break
             if outcome == 'time':
                 run.end = 'time'
                 break
@@ -716,7 +724,7 @@ class SideQuest(StoryQuest):
         else:
             run.end = 'time'
 
-        if self.story_indoors is not None and self.world_locate(timeout=2) is None:
+        if run.end != 'scene' and self.story_indoors is not None and self.world_locate(timeout=2) is None:
             plane = self.story_indoors
             run.indoors = plane.cn
             logger.warning(f'SideQuest: character left indoors in {plane.cn} ({plane.id}), '
@@ -729,11 +737,14 @@ class SideQuest(StoryQuest):
     def run(self):
         deadline = time.time() + self.config.SideQuest.TimeLimit * 60
         run = self.side_run(deadline)
-        self.ui_goto_main()
+        if run.end == 'scene' and not self.is_in_main():
+            self.config.task_call('RestartGame')
+        else:
+            self.ui_goto_main()
         if run.steps:
             self.config.task_call('DailyQuest')
             self.config.task_call('BattlePass')
-        if run.end in ('time', 'retry'):
+        if run.end in ('time', 'retry', 'scene'):
             self.config.task_delay(minute=30)
         else:
             self.config.task_delay(server_update=True)

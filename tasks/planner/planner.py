@@ -8,8 +8,8 @@ from tasks.combat.keywords import CharacterKit
 from tasks.combat.tiers import TierMemory
 from tasks.planner.farm import daily_sources, farm_days, source_of, stage_opened
 from tasks.planner.model import (
-    AVATAR, PLANNER_SLOTS, Plan, Targets, auto_order, character_bill, item_text, level_text, plan_needs, plan_save,
-    stock_text)
+    AVATAR, PLANNER_SLOTS, UNI, Plan, Targets, auto_order, character_bill, item_text, level_text, plan_load, plan_needs,
+    plan_save, stock_text)
 from tasks.planner.particle import particle_amounts
 from tasks.planner.report import dashboard_values, locked_lines, plan_lines, unfarmable
 from tasks.planner.scan import ROSTER_LIST, PlannerScan
@@ -18,6 +18,24 @@ from tasks.weekly.boss import boss_planned
 
 # Characters of a squad: a custom plan of more is no squad, each of them is then planned alone
 SQUAD_SIZE = 3
+# Minutes until a bag that was not read to its end is read again, once: the next time is the next day
+PARTIAL_RETRY = 30
+
+
+def stock_partial(stock, old):
+    """
+    Args:
+        stock (dict[tuple, int]): Read from a part of the bag only
+        old (Plan | None): The plan before
+
+    Returns:
+        dict[tuple, int]: The stock of the last full read with the 尤尼 of now, `stock` if there is none
+    """
+    if old is None or not old.stock:
+        logger.warning('Only a part of the bag was read, and there is no earlier one: items may be missing')
+        return stock
+    logger.warning('Only a part of the bag was read, the plan goes on with the items of the last full read')
+    return old.stock | {UNI: stock.get(UNI, 0)}
 
 
 def plan_sources(config, player_level):
@@ -180,14 +198,17 @@ class Planner(PlannerStock, PlannerScan):
         player_level = self.player_level_get()
         states, targets = self.planner_characters()
         bills = [character_bill(state, target, player_level) for state, target in zip(states, targets)]
-        stock = self.planner_stock(stock_scan_items(bills) + kibo_scan_items(self.config),
-                                   boxes=stock_needs_boxes(bills))
+        stock, full = self.planner_stock(stock_scan_items(bills) + kibo_scan_items(self.config),
+                                         boxes=stock_needs_boxes(bills))
+        old = plan_load(self.config)
+        if not full:
+            stock = stock_partial(stock, old)
         for currency, amount in (particle_amounts(self.config) or {}).items():
             stock['currency', currency] = amount
         needs = plan_needs(states, targets, player_level, self.config.Planner.Mode, stock,
                            order=self.config.cross_get('Grow', 'Grow', 'GearOrder', 'guide'))
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
-                    characters=states, targets=targets, needs=needs, stock=stock)
+                    characters=states, targets=targets, needs=needs, stock=stock, partial=not full)
         plan_save(self.config, plan)
 
         daily, weekly, stamina = plan_sources(self.config, player_level)
@@ -207,4 +228,8 @@ class Planner(PlannerStock, PlannerScan):
         logger.attr('PlanShort', {item_text(item): n for item, n in plan.shortfall().items()})
 
         self.ui_goto_main()
+        if not full and not (old is not None and old.partial):
+            logger.info(f'The bag is read again in {PARTIAL_RETRY} minutes')
+            self.config.task_delay(minute=PARTIAL_RETRY, server_update=True)
+            return
         self.config.task_delay(server_update=True)
