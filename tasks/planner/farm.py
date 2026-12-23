@@ -100,6 +100,20 @@ def fight_difficulty(stage, player_level, difficulty='highest', cap=None, top=No
     return opened[-1] if opened else None
 
 
+def stage_opened(tiers, stage, player_level):
+    """
+    Args:
+        tiers (TierMemory):
+        stage (DailyDungeon):
+        player_level (int): 星识等级
+
+    Returns:
+        int | None: As TierMemory.opened()
+    """
+    unlocks = {d: unlock_player_level(stage.stage(d).unlock) for d in stage.difficulties}
+    return tiers.opened(f'dungeon:{stage.id}', player_level, unlocks)
+
+
 def locked_sources(stage, player_level, difficulty, cap, level):
     """
     Args:

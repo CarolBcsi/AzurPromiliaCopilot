@@ -1,7 +1,8 @@
 """
 Difficulties that were lost, so that a fight the team cannot win is not tried again every day (日常委托, 往厄残影,
 危机讨伐), and the limits of every loop that fights. config/<config>.tiers.json:
-{"tiers": {key: {"won": highest one won, "open": highest one open, "lost": {tier: row}, "reached": row}},
+{"tiers": {key: {"won": highest one won, "open": highest one open, "open_level": 星识等级 then,
+"lost": {tier: row}, "reached": row}},
 "fights": {group: {"day", "calls", "unpaid"}}}.
 
 - lost (the enemy won): a tier never won before is given up after one loss, one that was won after two in a row; it and
@@ -155,23 +156,41 @@ class TierMemory:
             entry['won'] = tier
             self.save()
 
-    def mark_open(self, key, tier):
+    def mark_open(self, key, tier, level=0):
         """
         The highest tier the page shows without a lock, the last look counts, but one that was won is open
+
+        Args:
+            key (str):
+            tier (int):
+            level (int): 星识等级 at the look, 0 if not known
         """
         entry = self.entry(key)
         tier = max(tier, entry['won'])
-        if tier != entry.get('open'):
-            entry['open'] = tier
+        if (tier, level) != (entry.get('open'), entry.get('open_level')):
+            entry.update(open=tier, open_level=level)
             self.save()
 
-    def opened(self, key):
+    def opened(self, key, level=0, unlocks=None):
         """
+        Args:
+            key (str):
+            level (int): 星识等级 now
+            unlocks (dict[int, int]): Tier -> 星识等级 it needs
+
         Returns:
             int | None: The highest tier open as far as the clears go (星识等级 may still lock it), None if the page
-                was never looked at
+                was never looked at, or not since 星识等级 passed what the next tier needs: the lock seen may only
+                have waited for that
         """
-        return self.tiers.get(key, {}).get('open')
+        entry = self.tiers.get(key, {})
+        tier = entry.get('open')
+        if tier is None:
+            return None
+        above = [need for d, need in (unlocks or {}).items() if d > tier]
+        if above and entry.get('open_level', 0) < min(above) <= level:
+            return None
+        return tier
 
     def clear_opens(self, key):
         """

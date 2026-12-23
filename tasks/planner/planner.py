@@ -6,7 +6,7 @@ from alasio.logger import logger
 
 from tasks.combat.keywords import CharacterKit
 from tasks.combat.tiers import TierMemory
-from tasks.planner.farm import daily_sources, farm_days, source_of
+from tasks.planner.farm import daily_sources, farm_days, source_of, stage_opened
 from tasks.planner.model import (
     AVATAR, PLANNER_SLOTS, Plan, Targets, auto_order, character_bill, item_text, level_text, plan_needs, plan_save,
     stock_text)
@@ -33,7 +33,7 @@ def plan_sources(config, player_level):
     from tasks.planner.farm import STAMINA_DAY, fight_difficulty
     difficulty = config.cross_get('Dungeon', 'Dungeon', 'Difficulty', 'highest')
     tiers = TierMemory(config)
-    daily = daily_sources(player_level, difficulty, top=lambda stage: tiers.opened(f'dungeon:{stage.id}'),
+    daily = daily_sources(player_level, difficulty, top=lambda stage: stage_opened(tiers, stage, player_level),
                           way=lambda stage: tiers.clear_opens(f'dungeon:{stage.id}'))
     weekly = []
     if config.cross_get('Weekly', 'Scheduler', 'Enable', False):

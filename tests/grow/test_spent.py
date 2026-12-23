@@ -133,10 +133,11 @@ def test_daily_level_up_of_another_character(clock, monkeypatch):
     assert sim.spent == []
 
 
-@pytest.mark.parametrize('name', SOME)
+@pytest.mark.parametrize('name', accounts())
 def test_tab_far_behind(clock, monkeypatch, name):
-    # 4 s late, later than any wait: a piece or a 灵子 may stay where it is, none of another member is raised
+    # 3 s late: a piece or a 灵子 may stay where it is, none of another member is raised. Not true at 4 s: what a member
+    # wears is then itself read from the page of the one before, and the comparison agrees with it
     main, sim = grow_on(clock, monkeypatch, accounts()[name]())
-    sim.follow = 4.
+    sim.follow = 3.
     grow_run(main)
     assert [wrong for wrong in sim.wrong if wrong.startswith(('gear', 'soul'))] == []

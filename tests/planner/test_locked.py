@@ -13,7 +13,7 @@ from tasks.dungeon.dungeon import DIFFICULTY_NAMES, Dungeon
 from tasks.dungeon.keywords import DailyDungeon
 from tasks.item.keywords import Item
 from tasks.planner import dungeon as planner_dungeon
-from tasks.planner.farm import daily_sources, farm_next, fight_difficulty, locked_text, sources_of
+from tasks.planner.farm import daily_sources, farm_next, fight_difficulty, locked_text, sources_of, stage_opened
 from tasks.planner.model import Need, Plan, item_text
 from tasks.planner.report import locked_lines, unfarmable
 
@@ -112,6 +112,30 @@ class TestMemory:
         assert tiers.opened('dungeon:201') == 2
 
 
+    def test_level_passed_since(self, tmp_path):
+        # II won and III locked at 星识等级 39, it needs 40: at 56 the lock may be gone, the page is asked again
+        tiers = TierMemory(Config('template'), folder=str(tmp_path))
+        tiers.won('dungeon:201', 2)
+        tiers.mark_open('dungeon:201', 2, 39)
+
+        def srcs(level):
+            return daily_sources(level, top=lambda stage: stage_opened(tiers, stage, level),
+                                 way=lambda stage: tiers.clear_opens(f'dungeon:{stage.id}'))
+        assert stage_opened(tiers, ANVIL, 39) == 2
+        assert sources_of(SPIKE_3, srcs(39)) == []
+        assert stage_opened(tiers, ANVIL, 56) is None
+        found = sources_of(SPIKE_3, srcs(56))
+        assert found and all(source.stage is ANVIL and not source.through for source in found)
+        # Looked at again at 56 and still locked: it waits for something else
+        tiers.mark_open('dungeon:201', 2, 56)
+        assert stage_opened(tiers, ANVIL, 56) == 2
+        assert sources_of(SPIKE_3, srcs(56)) == []
+        # III open: IV needs 50, V 60
+        tiers.mark_open('dungeon:201', 4, 56)
+        assert stage_opened(tiers, ANVIL, 59) == 4
+        assert stage_opened(tiers, ANVIL, 60) is None
+
+
 class Catalog(Dungeon):
     """The catalog with the difficulties open in `page`, every fight is won and gives what the data says"""
 
@@ -198,7 +222,7 @@ class TestRun:
 
     def test_known_page_is_not_asked_twice(self, catalog):
         main, _ = catalog({201: 2}, [need(SPIKE_3)])
-        main.dungeon_tiers.mark_open('dungeon:201', 2)
+        main.dungeon_tiers.mark_open('dungeon:201', 2, 56)
         stage, runs = main.dungeon_auto_next()
         assert (stage, runs, main.dungeon_auto_difficulty) == (ANVIL, 1, 'II')
 
@@ -208,6 +232,15 @@ class TestRun:
         monkeypatch.setattr(main, 'dungeon_open', lambda stage: None)
         assert main.dungeon_auto_run(reserve=0) != 'lost'
         assert main.fought == [('银光闪闪', 1)]
+
+    def test_level_passed_since(self, catalog):
+        # Looked at with 39, II won: at 56 the page is asked, shows III open, and III is fought
+        main, plan = catalog({201: 3}, [need(SPIKE_3)], stamina=30)
+        main.dungeon_tiers.won('dungeon:201', 2)
+        main.dungeon_tiers.mark_open('dungeon:201', 2, 39)
+        main.dungeon_auto_run(reserve=0)
+        assert main.fought == [('无惧之战砧', 3)]
+        assert plan.shortfall() == {}
 
     def test_clear_that_opens_nothing(self, catalog):
         # II cleared and III still locked: II is not cleared again for it, the stamina goes on

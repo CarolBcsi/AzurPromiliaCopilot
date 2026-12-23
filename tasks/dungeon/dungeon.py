@@ -13,6 +13,7 @@ from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
 from tasks.base.page import page_dungeon_daily, page_main, page_main_quest
+from tasks.base.account import player_level_load
 from tasks.battle_pass.keywords import BattlePassTask
 from tasks.battle_pass.progress import BATTLE_PASS_LEVEL_MAX, BattlePassProgress
 from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
@@ -254,7 +255,9 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
         """
         bar, unlocked = self.difficulty_wait(lambda: self.dungeon_difficulty_bar(dungeon))
         if self.difficulty_stood:
-            self.dungeon_tiers.mark_open(f'dungeon:{dungeon.id}', dungeon.difficulties[unlocked - 1])
+            # The level the plan asks with: a newer one read elsewhere would hide that the lock may be gone since
+            self.dungeon_tiers.mark_open(f'dungeon:{dungeon.id}', dungeon.difficulties[unlocked - 1],
+                                         self.dungeon_plan_level or player_level_load(self.config))
         if difficulty == 'highest':
             index = unlocked - 1
         else:
