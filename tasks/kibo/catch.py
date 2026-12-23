@@ -45,7 +45,8 @@ from tasks.kibo.progress import LIMIT, lock_progress
 
 # Where the throw button is held, the centre of its glyph; riding a mount it is at (1023, 526). The attack button of the
 # world HUD lies under all of it: knocked out of the mode between the frame and the press she attacked the kibo (12-23
-# 12:47, 木兜兜 Lv.61, 12 hits), and a press at the edge, (1085, 543), attacks as well (12-23 13:42, nobody near)
+# 12:47, 木兜兜 Lv.61, 12 hits), and a press at the edge, (1085, 543), attacks as well (12-23 13:42, nobody near). The
+# page of the browser client looks once more right before the touch, see AimHold.down()
 THROW_POINT = (1057, 527)
 # Seconds the finger stays down without a throw or a change of the rate. Every frame of the aim is checked for the mode,
 # so this only ends a sweep that finds nothing: of 192 throws in the logs up to 12-23, 46 came later than 8 s after the
