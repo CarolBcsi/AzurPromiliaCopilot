@@ -1254,31 +1254,39 @@ class SpecialKiboCatch(KiboCatch):
                     # The word took up to a second to read
                     self.aim_screenshot()
                     if self.is_target_locked():
+                        word = True
                         if sign == 'plate' and self._special_word is not None:
                             word = self.special_word_ahead()
                             if self._special_word is None:
                                 # Looked for from here, not from where the finger went down
                                 base, lost = hold.offset, None
-                            elif not word:
-                                # It walked on, after it
-                                continue
-                            if not word or self.special_other_ahead():
+                            if self._special_word is None or word and self.special_other_ahead():
                                 if self.special_aim_covered(covered):
                                     break
                                 continue
-                        self.aim_how = f'special {sign}'
-                        self.aim_rate = self.starlink_rate()
-                        self.aim_progress = self.starlink_progress()
-                        self.aim_error = (ex, ey) if (ex, ey) != (0, 0) else (1, 0)
-                        self.aim_offset = hold.offset
-                        self.aim_low_rate = 0 < self.aim_rate < min_rate
-                        thrown = not self.aim_low_rate
-                        break
-                    if not unlocked.started():
-                        unlocked.start()
-                    if unlocked.reached():
-                        logger.info('The special kibo is ahead, but the game does not lock it from here')
-                        break
+                        if word:
+                            self.aim_how = f'special {sign}'
+                            self.aim_rate = self.starlink_rate()
+                            self.aim_progress = self.starlink_progress()
+                            self.aim_error = (ex, ey) if (ex, ey) != (0, 0) else (1, 0)
+                            self.aim_offset = hold.offset
+                            self.aim_low_rate = 0 < self.aim_rate < min_rate
+                            thrown = not self.aim_low_rate
+                            break
+                        # It walked on, or the middle of its glow is ahead and that of the word is not: after the word
+                        body = self._special_word.body
+                        ex, ey, own = body[0] - CROSSHAIR[0], body[1] - CROSSHAIR[1], False
+                    else:
+                        if not unlocked.started():
+                            unlocked.start()
+                        if unlocked.reached():
+                            if self._special_tracked and not self.special_word_ahead() and self._special_word is None:
+                                # It was the glow of something else
+                                unlocked.clear()
+                                base, lost = hold.offset, None
+                                continue
+                            logger.info('The special kibo is ahead, but the game does not lock it from here')
+                            break
                     if max(abs(ex), abs(ey)) <= AIM_ON:
                         self.aim_nudge(hold)
                         continue
@@ -1306,7 +1314,8 @@ class SpecialKiboCatch(KiboCatch):
         if thrown:
             logger.info(f'Star-link throw ({self.aim_how}) at {hold.offset[0]:+d},{hold.offset[1]:+d}, '
                         f'rate {self.aim_rate}%')
-        logger.attr('SpecialAim', f'{looks} looks, {time.time() - since:.1f}s, thrown: {thrown}, way {" ".join(way[:30])}')
+        logger.attr('SpecialAim', f'{looks} looks, {time.time() - since:.1f}s, thrown: {thrown}, '
+                                  f'way {" ".join(way[:30])}')
         return thrown
 
     def _level_camera_pitch(self):

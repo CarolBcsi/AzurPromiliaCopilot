@@ -496,3 +496,49 @@ class TestUnreadName:
         assert kept in seen['name'] and seen['name'] == last['name']
         assert bool(seen.get('unread')) == (not caught)
         assert ('名字看不清' in told[1]['action']) == (not caught)
+
+
+@pytest.mark.parametrize('x', [670, 692, 696, 700, 720])
+def test_after_the_word_where_the_glow_is_ahead_already(x):
+    """The middle of the glow is up to 16 px off that of the word: the finger stood still at the edge of what is near"""
+    image = load('kibo/special_name_calm')
+    plate = special_plates(image)[0]
+
+    main = Aimer([(None, True)])
+    main.special_target = lambda near=None: SpecialKiboCatch.special_target(main, near)
+
+    def screenshot():
+        # The view turns with the finger, the body of the word starts at x
+        right, down = main.hold.offset
+        shift = (360 - plate.body[1] - round(down * special_catch.AIM_GAIN_Y),
+                 x - plate.point[0] - round(right * special_catch.AIM_GAIN))
+        main.device.image = np.roll(image, shift, axis=(0, 1))
+
+    def loop(**kwargs):
+        for _ in range(12):
+            screenshot()
+            yield
+
+    main.loop, main.aim_screenshot = loop, screenshot
+    assert main.special_aim() and main.hold.log[-1] == 'throw' and len(main.hold.log) <= 4
+
+
+def test_never_locked_and_only_a_glow(monkeypatch):
+    """Another glow was followed: looked for once more instead of ending with a kibo that is not locked from here"""
+    main = TestFollowed.aimer([np.zeros((720, 1280, 3), np.uint8)])
+    main.is_target_locked = lambda: False
+    main.device.image = np.zeros((720, 1280, 3), np.uint8)
+    seen = []
+
+    def ahead():
+        seen.append(1)
+        main._special_word = None
+        return False
+
+    main.special_word_ahead = ahead
+    target, timer = main.special_target, special_catch.Timer
+    main.special_target = lambda near=None: target(near) if not seen else None
+    monkeypatch.setattr(special_catch, 'Timer', lambda limit, count=0: timer(0, count=count))
+    assert not main.special_aim()
+    # Once around from here, then the end
+    assert seen == [1] and len(main.hold.log) == len(AIM_LOOK) + 1
