@@ -49,8 +49,10 @@ from tasks.kibo.progress import LIMIT, lock_progress
 THROW_PRESS = (1085, 543)
 # Left of this the glyph is the one of the mount HUD (1023, 526), that button lies over the attack button as a whole
 THROW_MOUNTED_X = 1040
-# Seconds the finger stays down without a throw or a change of the rate
-AIM_DOWN_SECONDS = 8
+# Seconds the finger stays down without a throw or a change of the rate. Every frame of the aim is checked for the mode,
+# so this only ends a sweep that finds nothing: of 192 throws in the logs up to 12-23, 46 came later than 8 s after the
+# press (nearly all by the sweep), 19 later than 25 s
+AIM_DOWN_SECONDS = 25
 # px of scene the camera turns per px the finger moves while the throw button is held, across and up / down
 AIM_GAIN = 4.1
 AIM_GAIN_Y = 4.0
