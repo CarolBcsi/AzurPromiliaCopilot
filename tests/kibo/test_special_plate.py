@@ -226,6 +226,9 @@ class Walker(SpecialKiboCatch):
     def special_frame(self, what):
         return ''
 
+    def special_follower_away(self):
+        pass
+
     def ensure_on_foot(self):
         return True
 

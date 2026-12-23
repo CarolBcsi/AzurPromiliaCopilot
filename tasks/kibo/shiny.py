@@ -140,9 +140,9 @@ def _name_line(image, plate):
     The name line of a plate enlarged, its glyphs are 8 px high on a far one and read badly as they are.
 
     Returns:
-        tuple[np.ndarray, float, float]: The line cut to its glyphs, their width, and how far their middle is off the
-            middle of a plate, both on a plate of normal size; None if there are none, or if the icon or the colour of
-            the name is not that of an ordinary kibo
+        tuple[tuple, float, float]: Where the glyphs of the line are on the screen, their width, and how far their
+            middle is off the middle of a plate, both on a plate of normal size; None if there are none, or if the icon
+            or the colour of the name is not that of an ordinary kibo
     """
     x, y = plate.icon
     left, top, right, bottom = (int(round(d * plate.scale)) for d in NAME_AREA)
@@ -171,8 +171,18 @@ def _name_line(image, plate):
     strokes = area[line, first:last + 1][glyphs[line, first:last + 1]].astype(int)
     if np.median(strokes.max(axis=1) - strokes.min(axis=1)) > NAME_COLOUR:
         return None
-    return (np.ascontiguousarray(area[line, max(first - 6, 0):last + 7]), (last - first + 1) / NAME_ZOOM,
-            ((first + last) / 2 - centre) / NAME_ZOOM)
+    box = [int(round(value / NAME_ZOOM * plate.scale)) for value in (first - 6, line.start, last + 7, line.stop)]
+    box = (x + left + max(box[0], 0), y + top + box[1], x + left + box[2], y + top + box[3])
+    return box, (last - first + 1) / NAME_ZOOM, ((first + last) / 2 - centre) / NAME_ZOOM
+
+
+class OcrPlateSpecies(Ocr):
+    def __init__(self, area, scale):
+        super().__init__(area, name='OCR_PLATE_SPECIES')
+        self.zoom = NAME_ZOOM / scale
+
+    def pre_process(self, image):
+        return cv2.resize(image, None, fx=self.zoom, fy=self.zoom, interpolation=cv2.INTER_CUBIC)
 
 
 def plate_species(image, plate, names):
@@ -194,8 +204,8 @@ def plate_species(image, plate, names):
     found = _name_line(image, plate)
     if found is None:
         return 0
-    line, width, off = found
-    text = Ocr((0, 0, line.shape[1], line.shape[0]), name='OCR_PLATE_SPECIES').ocr_single_line(line).strip()
+    box, width, off = found
+    text = OcrPlateSpecies(box, plate.scale).ocr_single_line(image).strip()
     species = name_of(text, names, names)
     if species is None:
         return 0
