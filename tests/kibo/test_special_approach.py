@@ -199,6 +199,9 @@ def test_no_height_by_a_lifted_view(on_the_minimap):
     main._special_lifted = True
     main.special_locate(marker)
     assert main._special_height == 0
+    # Still above the crosshair: above her
+    main.special_locate(SpecialMarker((640, 200), 17))
+    assert main._special_height > 0
 
 
 @pytest.mark.parametrize('icon, metres', [('', 14), ('riding', 80)])
