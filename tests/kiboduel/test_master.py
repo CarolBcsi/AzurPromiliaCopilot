@@ -92,7 +92,7 @@ class TestRow:
         assert master_row(rows[:1], TERARA, won=True) is None
 
     def test_row_of_everyone(self):
-        # No duelist of the world and no other master has the row of a master, but 村长 with his two commissions
+        # No duelist of the world and no other master has the row of a master, but 村长 with three duels of his own
         masters = [m for m in (master_of(a) for a in DuelArea.instances.values() if a.quest) if m]
         assert len(masters) == 9 and all(len(m.named) == 2 for m in masters)
         names = {(s.cn, s.jp) for cls in (DuelStage, DuelQuestStage) for s in cls.instances.values()}
@@ -100,7 +100,9 @@ class TestRow:
             for row in (0, 1):
                 texts = [MASTER_NAME_ROW[row].format(pair[row]) for pair in names]
                 assert [t for t in texts if master_row([(t, BOX)], master)] == [master.named[row]]
-        assert {m.named[0]: m.levels for m in masters if m.levels} == {'奇波对决·村长': (40, 50)}
+        assert {m.named[0]: m.levels for m in masters if m.levels} == {'奇波对决·村长': (40, 50, 70)}
+        # The level tells his own duel from them
+        assert all(DuelQuestStage.find(m.stage).recommend_level not in m.levels for m in masters)
 
     @image('kiboduel/prep_ready.webp')
     def test_level(self, main: KiboDuel):

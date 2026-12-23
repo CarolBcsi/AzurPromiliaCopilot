@@ -13,7 +13,13 @@ from tasks.story import side_journal, side_story, story
 from tasks.story.keywords import Quest, QuestTarget
 from tasks.story.marker import quest_marker
 from tasks.story.parking import STEP_TRIES
-from tasks.story.side_story import SIDE_QUEST_TRIES, SideQuest, SideQuestSkipStore, side_quest_state
+from tasks.story.side_story import (
+    SIDE_QUEST_SLICES,
+    SIDE_QUEST_TRIES,
+    SideQuest,
+    SideQuestSkipStore,
+    side_quest_state,
+)
 from tasks.story.story import StoryQuest, StoryScene
 from tasks.story.tracker import QuestState, TimeWindow, TrackerEntry
 from tests.sim import SimDevice
@@ -109,6 +115,10 @@ class Runner(SideQuest):
             run.steps += 1
             skip_store.clear_tries(quest)
             return 'retry'
+        if isinstance(outcome, float):
+            # Part of the time limit it is in this quest until the time is up
+            self.clock.sleep(self.config.SideQuest.TimeLimit * 60 * outcome)
+            return 'time'
         return outcome
 
 
@@ -175,6 +185,42 @@ class TestDay:
             main.run()
         assert len(main.begun) == SIDE_QUEST_TRIES + 2 and set(main.delays) == {'now'}
 
+    @pytest.fixture
+    def slices(self, clock):
+        """
+        Returns:
+            callable: (parts of the time limit the first quest of the order has in each run) -> the runner, the ids of
+                both quests in their order
+        """
+        def build(parts):
+            first, other = side_story.sort_side_candidates([ECHO, WAVES])
+            main = Runner([ECHO, WAVES], {first.id: parts, other.id: 'finished'})
+            main.clock = clock
+            return main, first.id, other.id
+        return build
+
+    def test_slow_quest_lets_the_others_go_first(self, slices):
+        main, slow, other = slices([1.] * 5)
+        for _ in range(5):
+            main.run()
+        assert main.begun == [slow] * SIDE_QUEST_SLICES + [other] + [slow] * 2
+        # It is not given up, the time was too short
+        assert set(main.delays) == {'now'} and not SideQuestSkipStore(main.config).is_skipped(slow)
+
+    def test_rest_of_a_run_is_not_counted(self, slices):
+        # Begun late, or a stop of the scheduler ended the run
+        main, slow, other = slices([.2] * 5)
+        for _ in range(5):
+            main.run()
+        assert main.begun == [slow] * 5 and SideQuestSkipStore(main.config).slow == {}
+
+    def test_two_slow_quests_take_turns(self, slices):
+        main, first, other = slices([1.] * 9)
+        main.outcomes[other] = [1.] * 9
+        for _ in range(9):
+            main.run()
+        assert main.begun == [first] * 3 + [other] * 3 + [first] * 3
+
     def test_scene_restarts_once(self):
         # PR #67: the HUD stays away after a skipped quest. The quest is off for today, the restart comes once
         main = Runner([ECHO], {ECHO.id: 'scene'})
@@ -205,18 +251,19 @@ class TestDay:
         config = Config('template')
         store = SideQuestSkipStore(config, day='2026-12-22')
         store.add_try(ECHO)
+        store.add_slow(ECHO)
         store.mark_skipped(WAVES, 20300807, 'items')
         again = SideQuestSkipStore(config, day='2026-12-22')
-        assert again.tries_of(ECHO) == 1 and again.is_skipped(WAVES.id)
+        assert again.tries_of(ECHO) == 1 and again.slow == {str(ECHO.id): 1} and again.is_skipped(WAVES.id)
         tomorrow = SideQuestSkipStore(config, day='2026-12-23')
-        assert tomorrow.tries_of(ECHO) == 0 and not tomorrow.is_skipped(WAVES.id)
+        assert tomorrow.tries_of(ECHO) == 0 and tomorrow.slow == {} and not tomorrow.is_skipped(WAVES.id)
 
     def test_file_of_the_first_version(self):
         config = Config('template')
         store = SideQuestSkipStore(config, day='2026-12-22')
         store.file.save({'day': '2026-12-22', 'skipped': {str(ECHO.id): {'reason': 'fight'}}})
         store = SideQuestSkipStore(config, day='2026-12-22')
-        assert store.is_skipped(ECHO.id) and store.tries == {}
+        assert store.is_skipped(ECHO.id) and store.tries == {} and store.slow == {}
 
     def test_claims_only_what_is_enabled(self, calls):
         # task_call() switched DailyQuest and BattlePass on for a player who has them off
@@ -342,8 +389,10 @@ class TestQuest:
         def step(main):
             deadline.up = True
             main.at += 1
+        SideQuestSkipStore(Config('template')).add_slow(Quest.find(208007))
         main, store, outcome = self.gems(monkeypatch, step, deadline, distance)
         assert outcome == 'time' and main.done == done
+        assert store.slow == {}, 'a step was done, no slow run'
 
     def test_time_up_in_a_fight_that_goes_on(self, monkeypatch):
         # Tried once, not until it is won
@@ -365,6 +414,17 @@ class TestQuest:
         deadline = Deadline()
         main, store, outcome = self.gems(monkeypatch, step, deadline)
         assert outcome == 'time' and main.done == [20800703, 20800704] and not store.is_skipped(208007)
+
+    def test_a_step_starts_the_count_again(self, monkeypatch):
+        def step(main):
+            target = QuestTarget.find(20300407)
+            main.story_state = lambda: QuestState(quest=ECHO, target=target, text=target.cn)
+            deadline.up = True
+
+        deadline = Deadline()
+        SideQuestSkipStore(Config('template')).add_slow(ECHO)
+        main, store, outcome, run = self.quest(monkeypatch, step, deadline=deadline)
+        assert outcome == 'time' and run.steps == 1 and store.slow == {}
 
     def test_no_progress(self, monkeypatch):
         tries = []

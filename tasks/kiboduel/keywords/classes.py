@@ -27,6 +27,8 @@ class DuelArea(Keyword):
 class DuelQuestStage(Keyword):
     """A kibo duel of a side quest (kibo_duel rows 3001 and on), cn/jp is the name of the one to beat"""
 
+    recommend_level: int
+
 
 @dataclass(repr=False, eq=False)
 class DuelStage(Keyword):

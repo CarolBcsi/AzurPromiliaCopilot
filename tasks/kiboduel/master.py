@@ -74,7 +74,8 @@ class Master:
     # Texts of the rows that talk, and of the row that opens the duel
     talk: Tuple[str, ...]
     duel: Tuple[str, ...]
-    # The row of the duel by his name, and recommended levels of the commissions that he offers in the same row (村长)
+    # The row of the duel by his name, and recommended levels of his other duels with the same row (村长: two
+    # commissions and one of another side quest)
     named: Tuple[str, ...] = ()
     levels: Tuple[int, ...] = ()
     # Names of the quest in the log without its number (one of a region is open at a time), and of the quests of others
@@ -177,7 +178,8 @@ def master_of(gate):
                   talk=tuple(dict.fromkeys(talk)), duel=tuple(dict.fromkeys(duel)), names=quest_names(quest),
                   others=tuple(name for other in sorted(others) for name in quest_names(Quest.find(other))),
                   named=tuple(row.format(name) for row, name in zip(MASTER_NAME_ROW, (stage.cn, stage.jp)) if name),
-                  levels=tuple(s.recommend_level for s in DuelStage.instances.values() if s.cn == stage.cn),
+                  levels=tuple(s.recommend_level for cls in (DuelStage, DuelQuestStage) for s in cls.instances.values()
+                               if s.cn == stage.cn and s is not stage),
                   first=first, last=last,
                   final=gate_final(gate))
 
@@ -254,7 +256,7 @@ class DuelMaster(SideJournal, KiboDuelUI, World):
     def master_other_stage(self, master):
         """
         Returns:
-            bool: If the duel that opened is a commission of his, by its recommended level
+            bool: If the duel that opened is another one of his, by its recommended level
 
         Pages:
             in: page_duel_prep
