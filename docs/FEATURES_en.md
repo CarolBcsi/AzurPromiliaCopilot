@@ -42,7 +42,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - With "Enable Exception Handling" off, it stops at the first error.
 
 **Taking Turns**
-- Exploration, gathering, field chests, particles, the map stroll and kibo farming have no fixed end. They take turns once everything else is done. "Share of World Exploration" sets how much more time exploration gets.
+- Exploration, gathering, field chests, particles, the map stroll, kibo farming and the side quests have no fixed end. They take turns once everything else is done. "Share of World Exploration" sets how much more time exploration gets.
 - The main story comes last.
 - When you press stop, these tasks and the main story finish only the step they are at (one spot, one fight) instead of the rest of their time, and go on after the next start. Other tasks run to their end first.
 
@@ -313,6 +313,12 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Advances the main story like a player: follows the quest, talks, fights, hands items in and skips the scenes.
 - Stops at a step it cannot do and tries again next time.
 - Does not change your team.
+
+**Side Quests** (in development, off by default)
+- Advances the 长路余音 side quests you have accepted, first those it can finish by itself, then by reward.
+- Hands in what a quest asks for when it is in the bag. Missing items and steps it cannot do (photos, kibo duels, story dungeons) leave a screenshot and are tried again the next day.
+- A quest without progress in 3 tries waits for the next day too.
+- World Trials are handled by their own task.
 
 ## Tools
 
