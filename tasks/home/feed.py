@@ -318,10 +318,11 @@ class HomeFeed(HomeStrip):
     def table_low(self):
         """
         Returns:
-            bool: If the table holds less than the feed target, as the hub or the food page read it last
+            bool: If the table holds less than the feed target, as the hub or the food page read it last. True if it
+                is not read: feed() looks at the table itself
         """
         current, total = self.hub_satiety
-        return total > 0 and current < min(self.feed_target(), total)
+        return total <= 0 or current < min(self.feed_target(), total)
 
     def table_hours(self):
         """

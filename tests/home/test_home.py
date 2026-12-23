@@ -363,6 +363,14 @@ class TestHomeCookFeeds:
         # nothing in the bag either
         assert self.run(monkeypatch, 0, 0) == ['feed', 0]
 
+    def test_table_not_read(self, monkeypatch):
+        # the food page shows it
+        from tasks.home import home
+        main = home.HomeCookTask.__new__(home.HomeCookTask)
+        main.feed_target = lambda: 3672
+        main.hub_satiety = (0, 0)
+        assert main.table_low()
+
     def test_full_or_off(self, monkeypatch):
         assert self.run(monkeypatch, 4896, 0) == [8]
         assert self.run(monkeypatch, 0, 0, enable=False) == [None]
@@ -379,3 +387,29 @@ class TestGuideBiscuits:
         assert guide_biscuit_target(3672, 7400, 30700, 20) == 0
         assert guide_biscuit_target(3672, 500, 1000, 20) == 30
         assert guide_biscuit_target(3672, 0, 0, 20) == 0
+
+
+class TestHubSatiety:
+    def read(self, clock, monkeypatch, reads):
+        from itertools import chain, repeat
+        from types import SimpleNamespace
+
+        from module.config.config import Config
+        from tasks.home.base import OCR_HUB_SATIETY
+        from tasks.home.home import Home
+        from tests.sim import SimDevice
+        device = SimDevice(clock)
+        device.render = lambda: None
+        main = Home(Config('template'), device=device)
+        main.home_level = lambda: SimpleNamespace(table_food_max=27700)
+        reads = chain(reads, repeat(reads[-1]))
+        monkeypatch.setattr(OCR_HUB_SATIETY, 'ocr_single_line', lambda _: next(reads))
+        return main.get_hub_satiety()
+
+    def test_lost_digits(self, clock, monkeypatch):
+        # live 2026-12-23 14:39 and 12-21: the counter comes in with the page
+        assert self.read(clock, monkeypatch, [(2656, -2349, 307), (2656, 28044, 30700)]) == (2656, 30700)
+        assert self.read(clock, monkeypatch, [(0, 3070, 3070), (0, 0, 0), (0, 30700, 30700)]) == (0, 30700)
+
+    def test_never_read(self, clock, monkeypatch):
+        assert self.read(clock, monkeypatch, [(2656, -2349, 307)]) == (0, 0)
