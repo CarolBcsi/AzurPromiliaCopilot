@@ -1546,7 +1546,7 @@ class MapControl(MountSnackMixin, NavState):
         """Hold `FLY_UP` for up to `seconds`, stopping early if stamina dips below `FLY_STAMINA_CLIMB_MIN`."""
         end_t = time.time() + max(seconds, 0.)
         check_stam = self.nav_fly_has_stamina is not False
-        no_stam_streak = 0
+        no_stamina = Timer(1.5, count=2)
         self.joystick.fly_up_hold(True)
         try:
             while time.time() < end_t:
@@ -1562,14 +1562,13 @@ class MapControl(MountSnackMixin, NavState):
                 if check_stam:
                     stam = self.flight_stamina()
                     if stam is None:
-                        no_stam_streak += 1
-                        if no_stam_streak >= 3:
-                            logger.info('Fly climb: 3 airborne frames with no stamina bar -> stamina-free true flyer')
+                        if no_stamina.start().reached():
+                            logger.info('Fly climb: no stamina bar in the air -> stamina-free true flyer')
                             self.nav_fly_has_stamina = False
                             self._nav_mount_profile_save()
                             check_stam = False
                     else:
-                        no_stam_streak = 0
+                        no_stamina.clear()
                         if stam < self.FLY_STAMINA_CLIMB_MIN:
                             logger.info(f'Fly climb stopped early at stamina {stam:.2f}')
                             break
@@ -1942,7 +1941,7 @@ class MapControl(MountSnackMixin, NavState):
         resting = False
         dashed = 0.
         landed_frames = 0
-        no_stam_streak = 0
+        no_stamina = Timer(1.5, count=2)
         best_fly_remain = math.inf
         orbit_sweep = 0.
         wide_sweep = 0.
@@ -2002,13 +2001,12 @@ class MapControl(MountSnackMixin, NavState):
                 stam = self.flight_stamina() if (flying_now and not true_flyer) else None
                 if flying_now and not true_flyer:
                     if stam is None:
-                        no_stam_streak += 1
-                        if no_stam_streak >= 3:
-                            logger.info('GotoFly: 3 airborne frames with no stamina bar -> stamina-free true flyer')
+                        if no_stamina.start().reached():
+                            logger.info('GotoFly: no stamina bar in the air -> stamina-free true flyer')
                             self.nav_fly_has_stamina = False
                             true_flyer = True
                     else:
-                        no_stam_streak = 0
+                        no_stamina.clear()
                 if climbing:
                     # Cap per-frame credited climb dt so a CloudWeb stream stall never fakes +9m of altitude
                     climbed_s += min(dt, tuning['climb_dt_cap'])

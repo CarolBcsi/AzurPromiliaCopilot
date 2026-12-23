@@ -500,7 +500,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
         from module.base.button import get_button
         from tasks.combat import enemy
-        clear = retreats = 0
+        retreats = 0
+        clear = Timer(1.5, count=clear_frames - 1)
         away = 1
         fought = not fight or self.field_must_leave()
         timeout = Timer(seconds).start()
@@ -512,13 +513,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             if self.appear(DEFEAT_CHECK) and self.appear(DEFEAT_REVIVE):
                 self.handle_world_revive()
                 self.ui_goto_main()
-                clear = 0
+                clear.clear()
                 quiet.clear()
                 continue
             if not self.is_in_main():
                 if self.ui_additional():
                     continue
-                clear = 0
+                clear.clear()
                 quiet.clear()
                 continue
             fighting = enemy.enemy_bars(self.device.image) or self.is_auto_fighting() or self.is_combo()
@@ -531,12 +532,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 self.control_release()
                 result = self.field_fight(timeout=FIELD_LEAVE_FIGHT, provoke=False, shiny_action='abort')
                 logger.info(f'Fought back before the menu: {result}')
-                clear = 0
+                clear.clear()
                 quiet.clear()
                 timeout.reset()
                 continue
             if fighting or challenge:
-                clear = 0
+                clear.clear()
                 quiet.clear()
                 self.control_release()
                 # Away from the battle field (20 m around the enemy group) and never back into it: back from an enemy
@@ -553,11 +554,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                                        duration=FIELD_RETREAT_RUN)
                 retreats += 1
                 continue
-            clear += 1
             if check_challenge:
                 if quiet.start().reached():
                     return True
-            elif clear >= clear_frames:
+            elif clear.start().reached():
                 return True
         return False
 

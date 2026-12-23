@@ -6,6 +6,7 @@ import re
 import time
 
 import numpy as np
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -1107,7 +1108,7 @@ def _clear_stronghold(ui, spec):
     road = False
     reacquired = None
     resumed = False
-    lost = 0
+    lost = Timer(2., count=3)
     # PL20090 progressed after the third short encounter at both 0/3
     # and 1/3. PL20322 spent six encounters at 0/3. PL20320 has its
     # own two-level lookout and a longer first fight.
@@ -1252,11 +1253,10 @@ def _clear_stronghold(ui, spec):
                 or fix.similarity < .68 or fix.inlier < .42):
             if lookout:
                 return FAILED
-            lost += 1
-            if lost >= 4:
+            if lost.start().reached():
                 return FAILED
             continue
-        lost = 0
+        lost.clear()
         if math.dist(fix.position, spec.pos[:2]) > spec.range:
             return FAILED
         # PL11017 12-20 13:44:51: back at the nest after an out-of-reach spawn, 12 m from the rechecked guard

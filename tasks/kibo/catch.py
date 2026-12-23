@@ -739,7 +739,7 @@ class KiboCatchUI(UI):
         last_sig = None
         stable_sig = None
         stable_count = 0
-        empty_confirm = 0
+        empty_confirm = Timer(1., count=1)
         clicked_want = None
         want_high = card == 'boss' or card in ('purple', 'gold') or (
             isinstance(card, (tuple, list)) and any(f in ('purple', 'gold') for f in card)
@@ -774,7 +774,7 @@ class KiboCatchUI(UI):
                     raise _CardSelectionUnconfirmed
                 stable_sig = None
                 stable_count = 0
-                empty_confirm = 0
+                empty_confirm.clear()
                 continue
             sig = tuple((s.family, s.count) for s in slots)
             full_sig = tuple((s.family, s.count, s.selected) for s in slots)
@@ -783,7 +783,7 @@ class KiboCatchUI(UI):
             else:
                 stable_sig = full_sig
                 stable_count = 1
-                empty_confirm = 0
+                empty_confirm.clear()
             # During Star-link fade-in or click/throw animations, 1-2 slots can briefly vanish (len < 5) or flash
             # a spurious colour. Require 2 identical frames before trusting a partial/anomalous column.
             if (len(slots) < 5 or any(s.family == 'chromatic' for s in slots)) and stable_count < 2:
@@ -808,7 +808,7 @@ class KiboCatchUI(UI):
                         _sync_stock(slots, sig)
                         last_sig = sig
                         scrolls += 1
-                        empty_confirm = 0
+                        empty_confirm.clear()
                         cx = int(round(0.5 * (slots[0].button.area[0] + slots[0].button.area[2])))
                         cx = max(48, min(cx, 84))
                         builder = TouchBuilder(self.device, contact=0)
@@ -819,14 +819,13 @@ class KiboCatchUI(UI):
                         builder.wait(80).up().commit().wait(240)
                         builder.send()
                         continue
-                empty_confirm += 1
-                if empty_confirm < 2:
+                if not empty_confirm.start().reached():
                     continue
                 _sync_stock(slots, sig)
                 stock.save()
                 logger.warning(f'No {card} card with more than {reserve} left')
                 return None
-            empty_confirm = 0
+            empty_confirm.clear()
             if want.selected:
                 _sync_stock(slots, sig)
                 stock.save()
@@ -868,15 +867,13 @@ class KiboCatchUI(UI):
 
     def aim_hud(self):
         """
-        The HUD on this screenshot, on the next one if this shows neither (an effect over the button and the cards):
+        The HUD on this screenshot, on the next ones if this shows neither (an effect over the button and the cards):
         one unsure frame says nothing, and lifting the finger in star-link mode throws a card.
 
         Returns:
-            str: 'starlink', 'world', '' if neither shows twice
+            str: 'starlink', 'world', '' if neither shows for a while
         """
-        for look in range(2):
-            if look:
-                self.device.screenshot()
+        for _ in self.loop(timeout=(0.8, 1)):
             if self.is_starlink_open():
                 return 'starlink'
             if self.is_in_main():

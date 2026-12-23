@@ -197,7 +197,8 @@ class HerdRound:
         from tasks.explore.minigames.escort import _herd_count
 
         ui = self.ui
-        gone = looks = 0
+        looks = 0
+        gone = Timer(1.5, count=HUD_LOST - 1)
         last = None
         for _ in ui.loop(skip_first=False, timeout=Timer(8., count=6)):
             if hasattr(ui.device, 'stuck_record_clear'):
@@ -207,11 +208,10 @@ class HerdRound:
             if not ui.is_in_main():
                 continue
             if not escort_hud(ui):
-                gone += 1
-                if gone >= HUD_LOST:
+                if gone.start().reached():
                     raise RoundOver('hud')
                 continue
-            gone = 0
+            gone.clear()
             left = clock_left(OCR_HERD_CLOCK.ocr_single_line(ui.device.image))
             if left is not None and left <= self.left + 1:
                 self.left = left

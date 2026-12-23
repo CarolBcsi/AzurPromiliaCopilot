@@ -750,8 +750,8 @@ APC_RUNTIME_JS = r"""
       readTap(tap);
     }
     const t = tap;
-    const start = performance.now();
-    while (t === tap && !t.held && performance.now() - start < FIRST_FRAME_WAIT) await new Promise((r) => setTimeout(r, 10));
+    const until = performance.now() + FIRST_FRAME_WAIT;
+    while (t === tap && !t.held && performance.now() < until) await new Promise((r) => setTimeout(r, 10));
     if (t !== tap) return tapEnd || 'another track';
     if (!t.held) return 'no frame yet';
     const { at, buf, meta } = t.held;

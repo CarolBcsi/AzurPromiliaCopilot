@@ -1137,7 +1137,10 @@ class Pilot:
     def _run(self):
         ui, stick, total = self.ui, self.stick, self.total
         lost = Timer(self.LOST)
-        inactive = grounded = away = 0
+        grounded = 0
+        # Looks in a row, and seconds: a HUD that is hard to read over bright water is so for more than one quick look
+        inactive = Timer(1., count=1)
+        away = Timer(1.5, count=self.AWAY - 1)
         self.last = self.timer.current_time()
         for _ in ui.loop(skip_first=False):
             now = self.timer.current_time()
@@ -1154,27 +1157,25 @@ class Pilot:
             if not ui.is_in_main():
                 # PL12081, 09:12:25: the HUD went on the last pickup, then the level-up banner. PL10053:
                 # the CHALLENGE CLEARED screen. The caller waits for the world and checks the chests.
-                if ui.appear(MG_RACE_CLEARED) or (inactive and self.index >= total - 1 and self._near_last()):
+                if ui.appear(MG_RACE_CLEARED) or (inactive.started() and self.index >= total - 1 and self._near_last()):
                     self._release()
                     return True
                 # PL10117 04:59:34: one frame off the world HUD 7 s into the round ended the pilot, and the
                 # race ran on unflown for 2:50. Leave only on a few such frames in a row.
-                away += 1
-                if away < self.AWAY:
+                if not away.start().reached():
                     self._release()
                     continue
                 return False
-            away = 0
+            away.clear()
             if not _active(ui) and not _clock_running(ui):
                 # The HUD goes when the last seed registers. Anything else is a failure. PL20041,
                 # 07:35:53: the HUD check missed twice over bright water while the clock showed 00:40.
                 self._release()
-                inactive += 1
-                if inactive >= 2:
+                if inactive.start().reached():
                     # The last two seeds can go in one frame gap, the counter never read in between
                     return self.index >= total - 2 and self._near_last()
                 continue
-            inactive = 0
+            inactive.clear()
             # A flight course cannot be finished on the ground: the mount landed or ran out of stamina.
             # Take off again rather than leave the round, it counts once the clock ends.
             grounded = 0 if self.course.kind != 1 or ui.is_flying() else grounded + 1
