@@ -86,10 +86,17 @@ ROUTE_PASSED = 8
 ROUTE_AGAIN = 15
 # Seconds between two jumps where the way goes over a gap
 ROUTE_JUMP = 1.
-# Beside a drop, on that share of the spots, and round a corner she goes in steps of that many seconds, 3.2 m: a look
-# can take 4 s (12-23), 17 m of a run. The next step waits for a frame that much younger than the last one
+# Towards a drop, on that share of the spots, and round a corner she goes in steps: a look can take 4 s (12-23), 17 m of
+# a run. Seconds of a step, the longest that this share of the spots has ground for, that many degrees to both sides. The
+# next step waits for a frame that much younger than the last one
 ROUTE_EDGE = 0.15
-ROUTE_STEP = 0.4
+ROUTE_STEPS = (1.2, 0.8, 0.4)
+ROUTE_STEP_FREE = 0.97
+ROUTE_STEP_OFF = 7
+# Metres and pixels the marker is off at most if a step did not move her, and the degrees off the way of the steps after
+# such a one, None is a jump
+ROUTE_STOOD, ROUTE_STOOD_PIXELS = 0, 6
+ROUTE_ROUND = (0, 40, -40, None, 75, -75)
 ROUTE_STEP_JUMP = 0.6
 ROUTE_STEP_SEEN = 0.6
 # Seconds between two looks from which the walks of the simulation miss places: logged, so that a slow host can be told
@@ -305,8 +312,10 @@ class ApproachWalk:
     # When the way was given up
     _approach_left = 0.
     _approach_jumped = 0.
-    # When the last step beside a drop ended
+    # When the last step beside a drop ended, the marker before it, steps in a row that did not move her
     _approach_stepped = 0.
+    _approach_step_from = None
+    _approach_steps = 0
     # Time of the last look, seconds between the looks of this walk
     _approach_looked = 0.
     _approach_gaps = ()
@@ -354,6 +363,8 @@ class ApproachWalk:
         self._approach_still = None
         self._approach_stuck = self._approach_near = 0
         self._approach_metres = 0
+        self._approach_step_from = None
+        self._approach_steps = 0
         self._approach_falls = 0
         self._approach_left = 0.
         self._approach_looked = 0.
@@ -578,6 +589,15 @@ class ApproachWalk:
             if walk.settling:
                 return True
             position.look(0, bearing)
+        if self._approach_step_from and not running and frame >= self._approach_stepped + ROUTE_STEP_SEEN:
+            (x, y), was = self._approach_step_from
+            self._approach_step_from = None
+            if abs(target.distance - was) <= ROUTE_STOOD and math.hypot(
+                    target.point[0] - x, target.point[1] - y) <= ROUTE_STOOD_PIXELS:
+                self._approach_steps += 1
+                position.stood()
+            else:
+                self._approach_steps = 0
         still, left = self._approach_still, position.to_go()
         stepping = now - self._approach_stepped < 2 * ROUTE_STILL_SECONDS
         if (running or stepping) and still and abs(still[0] - target.distance) <= 1 and still[1] - left < ROUTE_STILL:
@@ -599,8 +619,8 @@ class ApproachWalk:
             heading = (bearing or 0.) - turn
         logger.attr('Way', f'{position}, {heading:.0f} deg')
         walk.turned = 0
-        if not run or position.edge() > ROUTE_EDGE:
-            self._approach_step(heading, frame, jump)
+        if not run or position.drop(heading) > ROUTE_EDGE:
+            self._approach_step(target, heading, frame, jump, straight=run, turned=bool(turn))
             return True
         self._approach_steer(heading, True)
         if jump and now - self._approach_jumped > ROUTE_JUMP:
@@ -646,11 +666,20 @@ class ApproachWalk:
                     joystick.hold(bearing, 0.8, run=True)
                     break
         self._approach_stick = (0., 0.)
+        self._approach_step_from = None
         position.steer(time.time(), 0., 0.)
 
-    def _approach_step(self, bearing, frame, jump):
+    def _approach_step(self, target, bearing, frame, jump, straight=False, turned=False):
         """
         A step beside a drop or round a corner, once the frame shows the last one
+
+        Args:
+            target (MarkerPoint):
+            bearing (float): Degrees from the middle of the view
+            frame (float): When the frame was taken
+            jump (bool): If the way goes over a gap or up a ledge
+            straight (bool): If it goes straight on for a run
+            turned (bool): If the view turns now, where the marker stands tells nothing of the step then
         """
         joystick, position = self.joystick, self._approach_position
         if joystick.point is not None:
@@ -663,11 +692,26 @@ class ApproachWalk:
             return
         joystick.camera = 0.
         begin = time.time()
+        off = ROUTE_ROUND[self._approach_steps % len(ROUTE_ROUND)]
+        if off is None:
+            jump = True
+        elif off and position.free(bearing + off, ROUTE_SIDE) > 0.8:
+            bearing, jump = bearing + off, False
+        self._approach_step_from = None if turned else (target.point, target.distance)
         if jump:
             joystick.steer(bearing, run=True)
             joystick.jump()
             position.jump(bearing)
-        joystick.push(bearing, ROUTE_STEP_JUMP if jump else ROUTE_STEP, run=True)
+            seconds = ROUTE_STEP_JUMP
+        else:
+            seconds = ROUTE_STEPS[-1]
+            for longer in ROUTE_STEPS[:-1] if straight else ():
+                metres = longer * MotionModel.RUN_SPEED + MotionModel.COAST_RUN
+                if min(position.free(bearing + off, metres)
+                       for off in (-ROUTE_STEP_OFF, 0, ROUTE_STEP_OFF)) > ROUTE_STEP_FREE:
+                    seconds = longer
+                    break
+        joystick.push(bearing, seconds, run=True)
         self._approach_stepped = time.time()
         position.steer(begin, bearing, MotionModel.RUN_SPEED)
         position.steer(self._approach_stepped, 0., 0.)

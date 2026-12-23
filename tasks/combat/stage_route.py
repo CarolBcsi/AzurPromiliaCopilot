@@ -23,7 +23,6 @@ import math
 import os
 from functools import lru_cache
 
-import cv2
 import numpy as np
 from alasio.ext import env
 
@@ -95,8 +94,11 @@ WALL_FURTHER = 3.
 GAP = 5
 LEDGE = 0.4
 AHEAD_JUMP = 1.5
-# Metres to a drop that is near
+# Metres to a drop that is near, degrees to both sides of the way it counts
 EDGE = 10.
+EDGE_OFF = 25
+# Metres a spot may have moved if she stood
+STOOD = 0.8
 # Metres back she goes after a stall
 BACK = 3.
 # Share of the spots that have to fit a distance, less is a wrong guess
@@ -113,9 +115,6 @@ class StageRoute:
             self.known = data['known'].tolist()
             # Cells she falls from, None where only the mesh is known
             self.fall = data['fall'] if 'fall' in data else None
-            # Metres to the next of them
-            self.edge = None if self.fall is None else cv2.distanceTransform(
-                (~self.fall.astype(bool)).astype(np.uint8), cv2.DIST_L2, 5) * self.cell
             self.dist = [data[f'dist{k}'].astype(np.float32) / 10 for k in range(len(self.places))]
             self.height = [data[f'height{k}'].astype(np.float32) / 100 + self.origin[1]
                            for k in range(len(self.places))]
@@ -205,6 +204,8 @@ class StagePosition:
         # that do not are where she is
         self.last = 0
         self.before = None
+        # The spots at the look before
+        self.was = np.zeros((2, 0))
         # If the direction of the camera is known
         self.aimed = False
         # Where the spots were at the looks, from their last start on
@@ -285,6 +286,8 @@ class StagePosition:
         self.z = z[pick] + self.random.uniform(-0.25, 0.25, SPOTS)
         self.camera = np.zeros(SPOTS)
         self.speed = self.random.normal(1, 0.15, SPOTS)
+        self.was = np.stack([self.x, self.z])
+        self.before = None
         self.until = self.at - self.late
         self.aimed = False
         self.track = []
@@ -303,13 +306,11 @@ class StagePosition:
         if ground.mean() < 0.3:
             return None
         pick = self.random.choice(np.flatnonzero(ground), SPOTS)
-        out.x, out.z, out.camera, out.speed = (v[pick] for v in (self.x, self.z, self.camera, self.speed))
-        out.follow, out.late, out.until = self.follow[pick], self.late[pick], self.until[pick]
-        out.pitch = self.pitch[pick]
-        out.turns = [(at, turn[pick]) for at, turn in self.turns]
-        out.aimed, out.track = self.aimed, list(self.track)
-        if self.last:
-            out.last, out.before = self.last, self.before[pick]
+        for name in ('x', 'z', 'camera', 'speed', 'follow', 'late', 'until', 'pitch', 'was', 'before', 'last',
+                     'aimed'):
+            setattr(out, name, getattr(self, name))
+        out.track = list(self.track)
+        out._pick(pick)
         return out
 
     def back(self):
@@ -331,15 +332,42 @@ class StagePosition:
         way = np.radians(self._view(math.inf) + bearing)
         return float(self._clear(self.x, self.z, self.x + np.sin(way) * metres, self.z + np.cos(way) * metres).mean())
 
-    def edge(self):
+    def drop(self, bearing):
         """
+        Args:
+            bearing (float): Degrees from the middle of the view
+
         Returns:
-            float: Share of the spots with a drop within EDGE metres
+            float: Share of the spots with a drop within EDGE metres that way, EDGE_OFF degrees to both sides
         """
-        if self.route.edge is None:
+        if self.route.fall is None:
             return 0.
-        i, j, _ = self._cell(self.x, self.z)
-        return float((self.route.edge[i, j] < EDGE).mean())
+        found = np.zeros(SPOTS, bool)
+        for off in (-EDGE_OFF, 0, EDGE_OFF):
+            way = np.radians(self._view(math.inf) + bearing + off)
+            for metres in np.arange(self.route.cell, EDGE, 2 * self.route.cell):
+                i, j, _ = self._cell(self.x + np.sin(way) * metres, self.z + np.cos(way) * metres)
+                found |= self.route.fall[i, j].astype(bool)
+        return float(found.mean())
+
+    def stood(self):
+        """
+        She did not move since the look before: the spots that ran on are not where she is
+        """
+        far = np.hypot(self.x - self.was[0], self.z - self.was[1])
+        weight = np.where(far < STOOD, 1, 0.1)
+        self._pick(self.random.choice(SPOTS, SPOTS, p=weight / weight.sum()))
+
+    def _pick(self, pick):
+        """
+        Only these spots, some of them more than once
+        """
+        self.x, self.z, self.camera, self.speed = self.x[pick], self.z[pick], self.camera[pick], self.speed[pick]
+        self.follow, self.late, self.until = self.follow[pick], self.late[pick], self.until[pick]
+        self.pitch, self.was = self.pitch[pick], self.was[:, pick]
+        self.turns = [(at, turn[pick]) for at, turn in self.turns]
+        if self.before is not None:
+            self.before = self.before[pick]
 
     def _clear(self, x, z, to_x, to_z):
         """
@@ -527,15 +555,14 @@ class StagePosition:
             if side and self.aimed:
                 weight = weight * np.where(self._hidden(side), 1, 0.1)
             pick = self.random.choice(SPOTS, SPOTS, p=weight / weight.sum())
+            self._pick(pick)
             self.last, self.before = distance, metres[pick]
-            x = self.x[pick] + self.random.normal(0, 0.25, SPOTS)
-            z = self.z[pick] + self.random.normal(0, 0.25, SPOTS)
-            free = self._joined(self.x[pick], self.z[pick], x, z)
-            self.x, self.z = np.where(free, x, self.x[pick]), np.where(free, z, self.z[pick])
-            self.camera, self.speed, self.follow = self.camera[pick], self.speed[pick], self.follow[pick]
-            self.late, self.until = self.late[pick], self.until[pick]
-            self.pitch = self.pitch[pick] + self.random.normal(0, 0.1, SPOTS)
-            self.turns = [(at, turn[pick]) for at, turn in self.turns]
+            x = self.x + self.random.normal(0, 0.25, SPOTS)
+            z = self.z + self.random.normal(0, 0.25, SPOTS)
+            free = self._joined(self.x, self.z, x, z)
+            self.x, self.z = np.where(free, x, self.x), np.where(free, z, self.z)
+            self.pitch = self.pitch + self.random.normal(0, 0.1, SPOTS)
+            self.was = np.stack([self.x, self.z])
         if bearing is not None:
             self.camera = np.degrees(np.arctan2(self.goal[0] - self.x, self.goal[2] - self.z)) - bearing
             self.aimed = True
