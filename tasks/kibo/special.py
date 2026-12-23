@@ -97,12 +97,13 @@ COMPASS = ('北', '东北', '东', '东南', '南', '西南', '西', '西北')
 COMPASS_EN = ('north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west')
 
 
-def special_where(metres, bearing, high=False):
+def special_where(metres, bearing, high=False, height=0.):
     """
     Args:
         metres (float): 0 if unread
         bearing (float): World bearing of the kibo, degrees
         high (bool): If it is above the picture
+        height (float): Metres it is above her, negative below, 0 if unknown
 
     Returns:
         tuple[str, str]: For the player, 「东北方向 44 米，在高处」 and '44 m to the north-east, high up'
@@ -111,7 +112,12 @@ def special_where(metres, bearing, high=False):
     zh, en = f'{COMPASS[side]}方向', f'to the {COMPASS_EN[side]}'
     if metres:
         zh, en = f'{zh} {metres:.0f} 米', f'{metres:.0f} m {en}'
-    return (f'{zh}，在高处', f'{en}, high up') if high else (zh, en)
+    if height:
+        zh, en = (f'{zh}，{"高" if height > 0 else "低"} {abs(height):.0f} 米左右',
+                  f'{en}, about {abs(height):.0f} m {"up" if height > 0 else "down"}')
+    elif high:
+        zh, en = f'{zh}，在高处', f'{en}, high up'
+    return zh, en
 
 
 def special_kind(name, marker=True):
