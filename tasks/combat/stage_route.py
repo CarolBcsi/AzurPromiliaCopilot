@@ -26,13 +26,12 @@ from functools import lru_cache
 import numpy as np
 from alasio.ext import env
 
+from tasks.kibo.kibo import FOCAL_PX as FOCAL
 from tasks.map.control.waypoint import MotionModel
-from tasks.story.marker import CAMERA_FOV, HELD_AXES, SCREEN_CENTRE_X
+from tasks.story.marker import HELD_AXES
 
 FOLDER = 'assets/combat/route'
 NO_WAY = 65535
-# Pixels of the view, a metre wide a metre away
-FOCAL = SCREEN_CENTRE_X / math.tan(math.radians(CAMERA_FOV / 2))
 SPOTS = 500
 # Scenes with a way that is not known to lead there: Crisis.Stage = auto leaves their stages out. 637: over boulders to
 # its second place, half of the simulated walks miss it. 620: live on 12-23 she fell off the edge beside a root on the
@@ -52,15 +51,14 @@ CHANGE_OFF = 1.5
 CHANGE_LEAST = 0.05
 # Degrees a bearing is off from what the steps of a spot say
 BEARING_OFF = 12.
-# How high the marker stands in the view tells how high she is: 69 m to 15 m from it the ground of the map fits within
-# half a metre (12-23, 10405, 30 looks). Degrees the camera looks down, metres it is above and behind her, pixels and
-# metres of ground that are off. The degrees were about 2 less in another fight, so each spot has its own
-PITCH, PITCH_OFF = 5.5, 2.
-CAMERA_UP, CAMERA_BACK = 2., 8.
+# How high the marker stands in the view tells how high she is: the ground of the map fits within 3 pixels in the middle
+# and 19 at most, 69 m to 9 m from it (12-23, 10405, 38 looks, FOCAL from the game's 60 degrees). Degrees the camera
+# looks down, metres it is behind her (and as high as the marker), pixels and metres of ground that are off
+PITCH, PITCH_OFF = 4., 1.
+CAMERA_BACK = 6.
 RISE_OFF = 6.
-RISE_GROUND = 0.5
-# Not nearer than that: the camera is not known well enough
-RISE_METRES = 15
+RISE_GROUND = 0.6
+RISE_METRES = 8
 # Looks in a row on which hardly a spot has the marker that high: the camera looks another way than thought (a target
 # locked on turns it), the degrees are taken from the marker then
 RISE_LOOKS = 4
@@ -101,6 +99,8 @@ EDGE_OFF = 25
 STOOD = 0.8
 # Metres back she goes after a stall
 BACK = 3.
+# Spots that are put somewhere else at each look, within that many metres
+SCATTER, SCATTER_METRES = 25, 12
 # Share of the spots that have to fit a distance, less is a wrong guess
 FIT = 0.02
 
@@ -205,7 +205,7 @@ class StagePosition:
         self.last = 0
         self.before = None
         # The spots at the look before
-        self.was = np.zeros((2, 0))
+        self.was = np.zeros((2, SPOTS))
         # If the direction of the camera is known
         self.aimed = False
         # Where the spots were at the looks, from their last start on
@@ -497,9 +497,39 @@ class StagePosition:
         """
         i, j, _ = self._cell(self.x, self.z)
         ahead = np.hypot(self.x - self.goal[0], self.z - self.goal[2]) * math.cos(math.radians(bearing)) + CAMERA_BACK
-        up = self.goal[1] - self.height[i, j] - CAMERA_UP
+        up = self.goal[1] - self.height[i, j]
         sin, cos = np.sin(np.radians(self.pitch)), np.cos(np.radians(self.pitch))
         return FOCAL * (ahead * sin + up * cos) / np.maximum(ahead * cos - up * sin, 1)
+
+    def above(self, right, up):
+        """
+        Args:
+            right, up (float): Pixels from the middle of the view to a marker held at its top
+
+        Returns:
+            float: Degrees to the right the place is
+        """
+        rise = max(float(np.median(self._rise(0))), up)
+        return math.degrees(math.asin(np.clip(right / up * rise / FOCAL, -1, 1)))
+
+    def _scatter(self, distance):
+        """
+        A few spots anew on ground round the others that fits the distance: the real place may have none left
+        """
+        i, j, _ = self._cell(np.median(self.x), np.median(self.z))
+        reach = round(SCATTER_METRES / self.route.cell)
+        top, left = max(int(i) - reach, 0), max(int(j) - reach, 0)
+        rows, columns = np.nonzero(np.isfinite(self.dist[top:int(i) + reach + 1, left:int(j) + reach + 1]))
+        if not len(rows):
+            return
+        x = self.route.origin[0] + (left + columns + 0.5) * self.route.cell
+        z = self.route.origin[2] + (top + rows + 0.5) * self.route.cell
+        weight = np.exp(-0.5 * ((self.metres(x, z) - distance) / DISTANCE_STANDING) ** 2)
+        if weight.sum() < 0.2:
+            return
+        pick = self.random.choice(len(x), SCATTER, p=weight / weight.sum())
+        self.x[:SCATTER], self.z[:SCATTER] = x[pick], z[pick]
+        self.before[:SCATTER] = distance
 
     def _hidden(self, side):
         """
@@ -562,6 +592,7 @@ class StagePosition:
             free = self._joined(self.x, self.z, x, z)
             self.x, self.z = np.where(free, x, self.x), np.where(free, z, self.z)
             self.pitch = self.pitch + self.random.normal(0, 0.1, SPOTS)
+            self._scatter(distance)
             self.was = np.stack([self.x, self.z])
         if bearing is not None:
             self.camera = np.degrees(np.arctan2(self.goal[0] - self.x, self.goal[2] - self.z)) - bearing

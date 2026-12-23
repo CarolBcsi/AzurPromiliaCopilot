@@ -12,7 +12,7 @@ import pytest
 from tasks.chest.indicator import ChestIndicator
 from tasks.combat import marker_walk, stage_route
 from tasks.combat.indicator_walk import frame_age
-from tasks.combat.marker_walk import ApproachWalk, DistanceReader
+from tasks.combat.marker_walk import ApproachWalk, DistanceReader, MarkerPoint
 from tasks.combat.stage_route import COAST, SPOTS, StagePosition, StageRoute
 from tasks.crisis.keywords import CrisisStage
 from tasks.map.control.waypoint import MotionModel
@@ -239,7 +239,7 @@ class TestEdges:
         position = StagePosition(StageRoute.of(3003), 2)
         on_ground(position, 289, 72)
         position.x[::2], position.z[::2] = 288, 85
-        position.pitch[:] = 5.5
+        position.pitch[:] = 4
         high, low = (float(position._rise(0)[n]) for n in (1, 0))
         assert low - high > 15
         # The metres fit both
@@ -290,15 +290,63 @@ class TestEdges:
 
         main.joystick = type('Stick', (), {'point': None, 'camera': 0., 'push': push})()
         main._approach_position = position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)
-        main._approach_step(10., 99.8, False)
-        assert len(pushed) == 1 and position.steers[-2:] == [
+        target = MarkerPoint((640, 300), 60)
+        main._approach_step(target, 10., 99.8, False)
+        assert pushed == [(10., 0.4)] and position.steers[-2:] == [
             (100., 10., MotionModel.RUN_SPEED), (pytest.approx(100.4 + COAST), 10., 0.)]
         # Frames from before its end
         for frame in (100.2, 100.9):
-            main._approach_step(10., frame, False)
+            main._approach_step(target, 10., frame, False)
         assert len(pushed) == 1
-        main._approach_step(10., 101.1, False)
+        main._approach_step(target, 10., 101.1, False)
         assert len(pushed) == 2
+        # The last one did not move her: to a side with ground
+        main._approach_steps = 1
+        monkeypatch.setattr(StagePosition, 'free', lambda self, bearing, metres: 1.)
+        main._approach_step(target, 10., now[0] + 1, False)
+        assert pushed[-1] == (50., 0.4)
+        # Straight on over ground: a long one
+        main._approach_steps = 0
+        main._approach_step(target, 10., now[0] + 1, False, straight=True)
+        assert pushed[-1] == (10., 1.2)
+
+    def test_drop_ahead(self):
+        position = StagePosition(StageRoute.of(3003), 2)
+        on_ground(position, *self.drop(position))
+        assert position.drop(90) == 1 and position.drop(-90) == 0
+        # Known from the mesh only
+        assert on_ground(StagePosition(StageRoute.of(3034), 1), 118, 66).drop(0) == 0
+
+    def test_a_step_that_did_not_move_her(self):
+        position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)
+        position.was = np.stack([position.x, position.z])
+        position.x[::2] += 3
+        position.stood()
+        assert (position.x < 282).mean() > 0.85
+
+    @pytest.mark.parametrize('point, metres, above', [
+        # In view, beside it, below it, above it, further away than it was
+        ((380, 177), (59, 59), True), ((226, 383), (69, 69), False), ((500, 580), (30, 30), False),
+        ((700, 129), (40, 44), True), ((700, 129), (40, 46), False)])
+    def test_place_above_the_view(self, point, metres, above):
+        main = type('Main', (ApproachWalk,), {})()
+        main.joystick = None
+        for distance in metres:
+            found = main._approach_is_above(MarkerPoint(point, distance))
+        assert found is above
+
+    def test_direction_of_a_place_above_the_view(self):
+        position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)
+        assert position.above(0, 230) == 0
+        assert 10 < position.above(200, 200) < 40 and position.above(-200, 200) == -position.above(200, 200)
+
+    def test_getting_on_counts_in_the_fight(self):
+        world = SceneWorld(0, StageRoute.of(DUNGEON), 3, 'projection')
+        got_on = []
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(ApproachWalk, 'approach_got_on', lambda self: got_on.append(world.now))
+            assert walk(patch, world, DUNGEON)
+        assert got_on
 
     def test_fall_is_a_new_way(self, monkeypatch):
         now, warned = [100.], []
@@ -449,7 +497,7 @@ class SceneWorld(World):
         self.stream = self.dice.uniform(0.3, 0.8)
         self.frame_time = 0.
         # Metres the camera is above her, degrees it looks down
-        self.above, self.pitch = 1.8, self.dice.uniform(2, 8)
+        self.above, self.pitch = 0.2, self.dice.uniform(2.5, 5.5)
         self.position = StagePosition(route, way)
         # The ground of the way before counts too
         self.grounds = [self.position, StagePosition(route, way, by=max(way - 1, 0))]

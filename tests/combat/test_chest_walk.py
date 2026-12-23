@@ -18,7 +18,8 @@ from tasks.combat.indicator_walk import IndicatorWalk
 
 CHEST_HELD_CENTRE, CHEST_HELD_AXES = IndicatorWalk.centre, IndicatorWalk.axes
 chest_held = IndicatorWalk(None, 'chest').is_held
-FOCAL = 640 / math.tan(math.radians(35))
+# 60 degrees over the 720 px of its height
+FOCAL = 360 / math.tan(math.radians(30))
 READINGS = ['projection', 'mirrored', 'angle']
 
 

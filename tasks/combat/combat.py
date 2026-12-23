@@ -392,7 +392,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         """
         return self.appear(COMBAT_APPROACH)
 
-    def approach_fell(self):
+    def approach_got_on(self):
         """
         The way back takes its time too: combat_stall counts from here
         """

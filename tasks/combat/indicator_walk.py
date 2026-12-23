@@ -16,7 +16,8 @@ import time
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from tasks.story.marker import CAMERA_FOV, SCREEN_CENTRE_X
+from tasks.kibo.kibo import FOCAL_PX as FOCAL
+from tasks.story.marker import SCREEN_CENTRE_X
 
 # Runs from here on, walks nearer
 WALK_RUN_METRES = 8
@@ -78,8 +79,7 @@ def view_bearing(target):
     Returns:
         float: Degrees from the middle of the view to it, positive to the right
     """
-    focal = SCREEN_CENTRE_X / math.tan(math.radians(CAMERA_FOV / 2))
-    return math.degrees(math.atan2(target.point[0] - SCREEN_CENTRE_X, focal))
+    return math.degrees(math.atan2(target.point[0] - SCREEN_CENTRE_X, FOCAL))
 
 
 class IndicatorWalk:

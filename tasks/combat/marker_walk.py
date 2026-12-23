@@ -84,11 +84,13 @@ FALLS_TIME = 2
 ROUTE_PASSED = 8
 # Seconds straight at the marker after a way was given up, then the way is tried again from there
 ROUTE_AGAIN = 15
+# Metres nearer on the way that count as getting on in the fight
+ROUTE_ON = 15
 # Seconds between two jumps where the way goes over a gap
 ROUTE_JUMP = 1.
 # Towards a drop, on that share of the spots, and round a corner she goes in steps: a look can take 4 s (12-23), 17 m of
-# a run. Seconds of a step, the longest that this share of the spots has ground for, that many degrees to both sides. The
-# next step waits for a frame that much younger than the last one
+# a run. Seconds of a step, the longest that this share of the spots has ground for, that many degrees to both sides.
+# The next step waits for a frame that much younger than the last one
 ROUTE_EDGE = 0.15
 ROUTE_STEPS = (1.2, 0.8, 0.4)
 ROUTE_STEP_FREE = 0.97
@@ -99,6 +101,11 @@ ROUTE_STOOD, ROUTE_STOOD_PIXELS = 0, 6
 ROUTE_ROUND = (0, 40, -40, None, 75, -75)
 ROUTE_STEP_JUMP = 0.6
 ROUTE_STEP_SEEN = 0.6
+# Held at the top of the ellipse, that share of its half axes to the side at most and up at least: the place is ahead,
+# too high for the view, and the marker tells its direction all the same (12-23, 10402: at (380, 177), 59 m away; a turn
+# of 45 degrees took it out of sight). Metres further away from which it is behind her instead
+ABOVE_SIDE, ABOVE_UP = 0.75, 0.6
+ABOVE_AWAY = 4
 # Seconds between two looks from which the walks of the simulation miss places: logged, so that a slow host can be told
 # from a wrong way
 WALK_GAP_SLOW = 2.
@@ -312,6 +319,10 @@ class ApproachWalk:
     # When the way was given up
     _approach_left = 0.
     _approach_jumped = 0.
+    # The least metres of the way left so far
+    _approach_least = 0.
+    # Metres to a place above the view when it was seen there first
+    _approach_above = 0
     # When the last step beside a drop ended, the marker before it, steps in a row that did not move her
     _approach_stepped = 0.
     _approach_step_from = None
@@ -346,9 +357,9 @@ class ApproachWalk:
         self._approach_fallen = 0
         self.approach_walk_reset()
 
-    def approach_fell(self):
+    def approach_got_on(self):
         """
-        She was put back to the start of the stage, a fight overrides it
+        She was put back to the start of the stage, or came nearer to the place on the way there: a fight overrides it
         """
 
     def approach_walk_reset(self):
@@ -365,6 +376,7 @@ class ApproachWalk:
         self._approach_metres = 0
         self._approach_step_from = None
         self._approach_steps = 0
+        self._approach_above = 0
         self._approach_falls = 0
         self._approach_left = 0.
         self._approach_looked = 0.
@@ -499,6 +511,7 @@ class ApproachWalk:
                                   f'{position}')
         self._approach_position = position
         self._approach_stuck = self._approach_falls = 0
+        self._approach_least = 0.
         self._approach_still = None
 
     def _approach_route_step(self, target, held):
@@ -517,7 +530,10 @@ class ApproachWalk:
         self._approach_like = position
         position.move(frame)
         turning = frame - self._approach_turned < WALK_TURN_SECONDS
-        bearing = None if held else view_bearing(target)
+        above = held and self._approach_is_above(target)
+        held = held and not above
+        bearing = None if held else position.above(target.point[0] - walk.centre[0], walk.centre[1] - target.point[1]
+                                                   ) if above else view_bearing(target)
         metres, self._approach_metres = self._approach_metres, target.distance or self._approach_metres
         if metres and target.distance > metres + ROUTE_FALL:
             # Off an edge: the game puts her back at an earlier point
@@ -527,7 +543,7 @@ class ApproachWalk:
             logger.warning(f'Fell on the way: {metres}m before, {target.distance}m now')
             self._approach_fallen += 1
             if self._approach_fallen <= FALLS_TIME:
-                self.approach_fell()
+                self.approach_got_on()
             if self._approach_falls > ROUTE_FALLS or not self._approach_from_start(target.distance):
                 return self._approach_leave_way()
             position = self._approach_position
@@ -545,7 +561,7 @@ class ApproachWalk:
             if onward is not None:
                 position = self._approach_position = onward
                 logger.info(f'Past place {position.way}, on from {position}')
-        rise = None if held else walk.centre[1] - target.point[1]
+        rise = None if held or above else walk.centre[1] - target.point[1]
         if not position.look(target.distance, bearing, running=running, rise=rise,
                              side=self._approach_side if held else 0):
             logger.info(f'No spot of the way fits {target.distance}m, look where she is again')
@@ -599,6 +615,10 @@ class ApproachWalk:
             else:
                 self._approach_steps = 0
         still, left = self._approach_still, position.to_go()
+        if position.by == position.way and (not self._approach_least or left < self._approach_least - ROUTE_ON):
+            if self._approach_least:
+                self.approach_got_on()
+            self._approach_least = left
         stepping = now - self._approach_stepped < 2 * ROUTE_STILL_SECONDS
         if (running or stepping) and still and abs(still[0] - target.distance) <= 1 and still[1] - left < ROUTE_STILL:
             if now - still[2] > ROUTE_STILL_SECONDS * (2 if stepping else 1):
@@ -628,6 +648,21 @@ class ApproachWalk:
             position.jump(heading)
             self._approach_jumped = now
         return True
+
+    def _approach_is_above(self, target):
+        """
+        Returns:
+            bool: If a held marker is one of a place ahead that is too high for the view
+        """
+        (cx, cy), (a, b) = self._approach_walk.centre, self._approach_walk.axes
+        if abs(target.point[0] - cx) > ABOVE_SIDE * a or cy - target.point[1] < ABOVE_UP * b:
+            self._approach_above = 0
+            return False
+        if not self._approach_above:
+            self._approach_above = target.distance
+        elif target.distance > self._approach_above + ABOVE_AWAY:
+            return False
+        return bool(self._approach_above)
 
     def _approach_from_start(self, distance):
         """
