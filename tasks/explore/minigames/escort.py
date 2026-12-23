@@ -722,7 +722,8 @@ def claim_escort_chest(ui: WorldMinigames, spec: MinigameSpec) -> bool:
         if len(near) != 1 or not near[0].distance or near[0].side:
             return False
         projected = indicator_position(near[0], fix.position, fix.camera + GotoController.CONE_OFFSET)
-        if not projected or math.dist(projected, target) > 1.0:
+        behind = near[0].held and abs(near[0].bearing) > 90.
+        if not projected or behind or math.dist(projected, target) > 1.0:
             return claim_delivery_chest_here(ui, spec)
         rows = ui.interact_rows(CHEST_INTERACTIONS)
         if len(rows) != 1:
