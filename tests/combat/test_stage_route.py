@@ -4,6 +4,7 @@ the walk over it in the small world of test_chest_walk.py with the walls of the 
 """
 import json
 import math
+import random
 
 import numpy as np
 import pytest
@@ -98,7 +99,7 @@ class TestStagePosition:
         position.camera, position.speed, position.follow = np.zeros(SPOTS), np.ones(SPOTS), np.zeros(SPOTS)
         heading, _, jump = position.heading()
         assert abs(heading) < 20 and jump
-        position.move(0, 6, 0.5)
+        run(position, 0, 0.5)
         assert position.z.max() < origin[2] + 10
         position.jump(0)
         # A jump can fail
@@ -111,9 +112,15 @@ class TestStagePosition:
         position.x, position.z = np.full(SPOTS, 135.5), np.full(SPOTS, 138.)
         position.camera = np.zeros(SPOTS)
         for _ in range(4):
-            position.move(-90, 6, 1)
+            run(position, -90, 1)
         # Along it and round its end, but not through it
         assert position.x[position.z > 132].min() > 134
+
+
+def run(position, bearing, seconds):
+    """The joystick that way until the frame shows it that long"""
+    position.steer(position.at, bearing, 6.)
+    position.move(position.at + seconds)
 
 
 def on_ground(position, x, z, camera=0.):
@@ -191,10 +198,12 @@ class TestEdges:
     def test_view_turns_after_a_drag(self):
         # Nothing for 0.2 s, then a second long, and a frame is 0.6 s late
         position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)
-        position.turn(30)
+        position.late[:] = 0.6
+        position.until = position.at - position.late
+        position.turn(0., 30)
         views = []
-        for _ in range(4):
-            position.move(0, 0, 0.6)
+        for look in range(1, 5):
+            position.move(0.6 * look)
             views.append(position.camera.mean())
         assert abs(views[0]) < 0.01 and 8 < views[1] < 16 and 27 < views[2] < 33 and abs(views[3] - views[2]) < 0.01
 
@@ -326,7 +335,11 @@ class TestDistanceReader:
 
 
 class SceneWorld(World):
-    """The world with the ground of a scene, the view turns 0.2 s after a drag and takes a second"""
+    """
+    The world with the ground of a scene, the view turns 0.2 s after a drag and takes a second. The looks are those of
+    10405 on 12-23 (scene 630, won): seconds between them, and frames taken while the last one was looked at
+    """
+    LOOKS = (.45, .5, .55, .6, .6, .65, .7, .7, .75, .8, .85, .9, .95, 1., 1.1, 1.2, 1.8, 2.3, 2.6, 4.5)
     # Cells she falls from, and where the game puts her back then (620: 49 m from the 2nd place, 138 m from the 3rd)
     fall = None
     back = 281., 161.
@@ -336,7 +349,13 @@ class SceneWorld(World):
     def __init__(self, seed, route, way, reading, follow=-4.):
         super().__init__(seed, 10, reading)
         self.fallen = 0
-        self.look, self.late, self.follow = 1., 0.6, follow
+        self.follow = follow
+        self.dice = random.Random(seed + 77)
+        # Seconds of an input and a frame through the stream, when the frame on hand was taken
+        self.stream = self.dice.uniform(0.3, 0.8)
+        self.taken_at = 0.
+        # Metres the camera is above her, degrees it looks down
+        self.above, self.pitch = 1.8, self.dice.uniform(2, 8)
         self.position = StagePosition(route, way)
         # The ground of the way before counts too
         self.grounds = [self.position, StagePosition(route, way, by=max(way - 1, 0))]
@@ -349,6 +368,22 @@ class SceneWorld(World):
         self.past = [(self.now, self.x, self.y, self.yaw)]
         self.turns = []
         self.jump, self.air = 0., None
+
+    def project(self, x, y, yaw):
+        """The marker as high in the view as the ground says, half a metre off here and there"""
+        i, j, _ = self.position._cell(np.array([x]), np.array([y]))
+        ground = float(self.position.height[i[0], j[0]])
+        if math.isfinite(ground):
+            off = 0.4 * math.sin(x / 3 + self.stream * 9) * math.sin(y / 4)
+            self.below = ground + off + self.above - self.position.goal[1]
+        return super().project(x, y, yaw)
+
+    def next_look(self):
+        look = self.dice.choice(self.LOOKS)
+        self.run(look)
+        age = 0.2 + self.dice.random() * 0.6 * look
+        self.taken_at = self.now - age
+        self.late = self.stream + age
 
     def step(self, x, y):
         """
@@ -412,10 +447,17 @@ class SceneWorld(World):
 class SceneStick(WorldStick):
     """A drag turns the view by as much as asked, 4.5 degrees off (39 drags of 12-23)"""
 
+    def steer(self, bearing, run=False, radius=None):
+        self.world.run(0.1)
+        super().steer(bearing, run)
+
     def camera_turn(self, degree):
         self.world.turning += degree + self.world.rng.gauss(0, 4.5)
         self.camera = degree
-        self.world.run(0.2)
+        self.world.run(0.35)
+
+    def push(self, bearing, seconds, run=False):
+        self.hold(bearing, seconds, run)
 
 
 def walk(monkeypatch, world, dungeon, seconds=100, get=False):
@@ -436,6 +478,7 @@ def walk(monkeypatch, world, dungeon, seconds=100, get=False):
     class Main(ApproachWalk):
         device = type('Device', (), {'image': None})
         combat_dungeon = dungeon
+        _control_grabber = world
 
         def appear(self, asset, **kwargs):
             return False
@@ -447,7 +490,7 @@ def walk(monkeypatch, world, dungeon, seconds=100, get=False):
     main._approach_first = round(math.dist(world.back, world.position.route.places[0][[0, 2]]))
     start = world.now
     while world.now - start < seconds:
-        world.run(world.look)
+        world.next_look()
         assert main.approach_walk_step()
         if world.distance <= 10:
             return main if get else world.now - start
@@ -472,10 +515,11 @@ class TestWalk:
         monkeypatch.setattr(marker_walk.logger, 'warning', logged.append)
         monkeypatch.setattr(marker_walk.logger, 'attr', lambda name, text: logged.append((name, text)))
         world = SceneWorld(0, StageRoute.of(DUNGEON), 1, 'projection')
+        world.LOOKS = (1.,)
         assert walk(monkeypatch, world, DUNGEON)
         assert not [line for line in logged if 'the host is slow' in line]
         world = SceneWorld(0, StageRoute.of(DUNGEON), 1, 'projection')
-        world.look = 3.
+        world.LOOKS = (3.,)
         main = walk(monkeypatch, world, DUNGEON, seconds=20, get=True)
         assert [line for line in logged if 'the host is slow' in line]
         main.approach_walk_end()

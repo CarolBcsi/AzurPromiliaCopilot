@@ -20,8 +20,8 @@ from alasio.logger import logger
 
 from assets.combat.objective.asset import INTERACT_DUNGEON_ROW
 from tasks.combat.indicator_walk import (
-    WALK_NEAR, WALK_RUN_SPEED, WALK_TURN_MIN, WALK_TURN_SECONDS, IndicatorWalk, view_bearing)
-from tasks.combat.stage_route import LATE, StagePosition, StageRoute
+    WALK_NEAR, WALK_RUN_SPEED, WALK_TURN_MIN, WALK_TURN_SECONDS, IndicatorWalk, frame_age, view_bearing)
+from tasks.combat.stage_route import StagePosition, StageRoute
 from tasks.story.marker import (
     HELD_AXES, HELD_CENTRE, HELD_TOP, MARKER_EXCLUDE, MarkerIcon, QuestMarker, marker_distance)
 
@@ -85,6 +85,11 @@ ROUTE_PASSED = 8
 ROUTE_AGAIN = 15
 # Seconds between two jumps where the way goes over a gap
 ROUTE_JUMP = 1.
+# Beside a drop, on that share of the spots, she goes in steps of that many seconds: a look can take 4 s (12-23), 27 m of
+# a run. The next step waits for a frame that much younger than the last one
+ROUTE_EDGE = 0.15
+ROUTE_STEP = 0.45
+ROUTE_STEP_SEEN = 0.4
 # Seconds between two looks from which the walks of the simulation miss places: logged, so that a slow host can be told
 # from a wrong way
 WALK_GAP_SLOW = 2.
@@ -276,10 +281,11 @@ class ApproachWalk:
     _approach_distance = 0
     _approach_reader = None
     _approach_position = None
-    _approach_follow = None
+    # The position on the way before, for what it learnt of the view
+    _approach_like = None
     _approach_last_look = 0.
-    # Degrees and metres a second of the joystick, now and on the look before
-    _approach_stick = _approach_before = (0., 0.)
+    # Degrees and metres a second of the joystick
+    _approach_stick = (0., 0.)
     # The marker in view last, since when she comes no nearer, times she was stuck
     _approach_aimed = 0.
     # The side the marker was on last, 1 is right: where to look for it once it is gone
@@ -297,6 +303,8 @@ class ApproachWalk:
     # When the way was given up
     _approach_left = 0.
     _approach_jumped = 0.
+    # When the last step beside a drop ended
+    _approach_stepped = 0.
     # Time of the last look, seconds between the looks of this walk
     _approach_looked = 0.
     _approach_gaps = ()
@@ -307,7 +315,15 @@ class ApproachWalk:
         # Its icon is drawn 3 px higher than the one of a chest: 0.989-1.006 on 13 frames
         walk.centre = (638, 361)
         walk.band = 0.015
+        walk.on_turn = self._approach_view_turned
         return walk
+
+    def _approach_view_turned(self, degree):
+        """
+        A drag of the view just ended: the spots turn with it
+        """
+        if self._approach_position:
+            self._approach_position.turn(time.time(), degree)
 
     def approach_walk_begin(self):
         """
@@ -331,7 +347,7 @@ class ApproachWalk:
         self._approach_reader = None
         self._approach_position = None
         self._approach_last_look = 0.
-        self._approach_stick = self._approach_before = (0., 0.)
+        self._approach_stick = (0., 0.)
         self._approach_aimed = 0.
         self._approach_still = None
         self._approach_stuck = self._approach_near = 0
@@ -459,7 +475,8 @@ class ApproachWalk:
         if self._approach_way >= len(route.places):
             logger.warning(f'More places than the {len(route.places)} of scene {route.scene}')
             return
-        position = StagePosition(route, self._approach_way, follow=self._approach_follow)
+        position = StagePosition(route, self._approach_way, like=self._approach_like)
+        position.at = time.time() - frame_age(self)
         # Round the last place, or anywhere: she may have been put back at the start of the stage
         if not position.start(distance) and not position.start(distance, anywhere=True):
             logger.info(f'Place {self._approach_way + 1} of scene {route.scene}: no way known from {distance}m, '
@@ -477,20 +494,16 @@ class ApproachWalk:
             bool: False if the walk straight at the marker takes this look
         """
         position, joystick, walk = self._approach_position, self.joystick, self._approach_walk
-        self._approach_follow = position.follow
         now = time.time()
+        frame = now - frame_age(self)
         running = joystick.point is not None
-        if self._approach_last_look:
-            # What the frame shows went on by the last but one steer until the frame before was that late
-            seconds = min(now - self._approach_last_look, 3)
-            for (bearing, speed), part in ((self._approach_before, min(seconds, LATE)),
-                                           (self._approach_stick, max(seconds - LATE, 0))):
-                if part:
-                    position.move(bearing, speed, part)
+        if not running and self._approach_stick[1]:
+            position.steer(self._approach_last_look, 0., 0.)
+            self._approach_stick = (0., 0.)
         self._approach_last_look = now
-        self._approach_before = self._approach_stick
-        self._approach_stick = self._approach_stick if running else (0., 0.)
-        turning = now - self._approach_turned < WALK_TURN_SECONDS
+        self._approach_like = position
+        position.move(frame)
+        turning = frame - self._approach_turned < WALK_TURN_SECONDS
         bearing = None if held else view_bearing(target)
         metres, self._approach_metres = self._approach_metres, target.distance or self._approach_metres
         if metres and target.distance > metres + ROUTE_FALL:
@@ -519,8 +532,9 @@ class ApproachWalk:
             if onward is not None:
                 position = self._approach_position = onward
                 logger.info(f'Past place {position.way}, on from {position}')
-        # While the view is on its way the marker tells where it was, the steps from here on need where it will be
-        if not position.look(target.distance, None if turning else bearing, running=running):
+        rise = None if held else walk.centre[1] - target.point[1]
+        if not position.look(target.distance, bearing, running=running, rise=rise,
+                             side=self._approach_side if held else 0):
             logger.info(f'No spot of the way fits {target.distance}m, look where she is again')
             joystick.release()
             self._approach_stuck += 1
@@ -535,7 +549,7 @@ class ApproachWalk:
             if running and now - self._approach_aimed < ROUTE_BLIND:
                 # The way leads past the marker: on for a moment, the direction of the view is still known
                 if not turning and (turn := self._approach_turn_view(position.marker())):
-                    heading, run, _ = position.heading(*self._approach_stick, LATE)
+                    heading, run, _ = position.heading(now)
                     if heading is None:
                         heading, run = self._approach_stick[0] - turn, joystick.run
                     self._approach_steer(heading, run)
@@ -554,7 +568,6 @@ class ApproachWalk:
                 return True
             walk.turned += abs(turn)
             walk.turn_view(turn)
-            position.turn(turn)
             return True
         self._approach_aimed = now
         if not running and walk.settling:
@@ -564,8 +577,9 @@ class ApproachWalk:
                 return True
             position.look(0, bearing)
         still, left = self._approach_still, position.to_go()
-        if running and still and abs(still[0] - target.distance) <= 1 and still[1] - left < ROUTE_STILL:
-            if now - still[2] > ROUTE_STILL_SECONDS:
+        stepping = now - self._approach_stepped < 2 * ROUTE_STILL_SECONDS
+        if (running or stepping) and still and abs(still[0] - target.distance) <= 1 and still[1] - left < ROUTE_STILL:
+            if now - still[2] > ROUTE_STILL_SECONDS * (2 if stepping else 1):
                 self._approach_stuck += 1
                 self._approach_still = None
                 if self._approach_stuck > ROUTE_STUCK:
@@ -575,13 +589,17 @@ class ApproachWalk:
                 return True
         else:
             self._approach_still = (target.distance, left, now)
-        turn = 0. if turning else self._approach_turn_view(bearing)
-        heading, run, jump = position.heading(*self._approach_stick, LATE)
+        # While the view is on its way the marker shows where it was
+        turn = self._approach_turn_view(position.marker() if turning else bearing)
+        heading, run, jump = position.heading(now)
         if heading is None:
             # The spots do not agree on a way yet: at the marker, the distances of the next looks tell
             heading = (bearing or 0.) - turn
         logger.attr('Way', f'{position}, {heading:.0f} deg')
         walk.turned = 0
+        if not jump and position.edge() > ROUTE_EDGE:
+            self._approach_step(heading, frame)
+            return True
         self._approach_steer(heading, run or jump)
         if jump and now - self._approach_jumped > ROUTE_JUMP:
             joystick.jump()
@@ -599,7 +617,7 @@ class ApproachWalk:
         """
         last = self._approach_position
         for by in (max(last.way - 1, 1), last.way):
-            position = StagePosition(last.route, last.way, follow=last.follow, by=min(by, last.way))
+            position = StagePosition(last.route, last.way, like=last, by=min(by, last.way))
             if position.start(distance, anywhere=True, first=self._approach_first):
                 self._approach_position = position
                 return True
@@ -625,12 +643,34 @@ class ApproachWalk:
                     joystick.jump()
                     joystick.hold(bearing, 0.8, run=True)
                     break
-        self._approach_stick = self._approach_before = (0., 0.)
+        self._approach_stick = (0., 0.)
+        position.steer(time.time(), 0., 0.)
+
+    def _approach_step(self, bearing, frame):
+        """
+        A step beside a drop, once the frame shows the last one
+        """
+        joystick, position = self.joystick, self._approach_position
+        if joystick.point is not None:
+            joystick.release()
+            self._approach_stepped = time.time()
+            position.steer(self._approach_stepped, 0., 0.)
+            self._approach_stick = (0., 0.)
+            return
+        if frame < self._approach_stepped + ROUTE_STEP_SEEN:
+            return
+        joystick.camera = 0.
+        begin = time.time()
+        joystick.push(bearing, ROUTE_STEP, run=True)
+        self._approach_stepped = time.time()
+        position.steer(begin, bearing, WALK_RUN_SPEED)
+        position.steer(self._approach_stepped, 0., 0.)
 
     def _approach_steer(self, bearing, run):
         self.joystick.camera = 0.
         self.joystick.steer(bearing, run=run)
         self._approach_stick = bearing, WALK_RUN_SPEED if run else WALK_RUN_SPEED / 2
+        self._approach_position.steer(time.time(), *self._approach_stick)
 
     def _approach_turn_view(self, bearing):
         """
@@ -643,8 +683,8 @@ class ApproachWalk:
             return 0.
         self.joystick.camera = 0.
         self.joystick.camera_turn(bearing)
-        self._approach_position.turn(bearing)
         self._approach_turned = time.time()
+        self._approach_view_turned(bearing)
         return bearing
 
     def _approach_leave_way(self):

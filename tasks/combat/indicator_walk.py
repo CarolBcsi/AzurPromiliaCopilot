@@ -11,6 +11,7 @@ the top went from 19 m to 59 m while she ran straight ahead. So nothing walks by
 the place is in view.
 """
 import math
+import time
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -50,6 +51,18 @@ WALK_BLOCKED = 4
 WALK_ROUND = ((50, 0.8), (50, 0.8), (-50, 0.8), (-50, 0.8), (90, 0.8), (-90, 1.6), (90, 3), (-90, 5), (90, 7), (-90, 9))
 
 
+def frame_age(main):
+    """
+    Returns:
+        float: Seconds since the frame on hand was taken, 0 if not known. In a fight by hand a thread takes them while
+            the last one is looked at (FrameGrabber): 12-23, on a busy host an input showed 1.6 to 3.2 s later, most of
+            it the frame lying about
+    """
+    grabber = getattr(main, '_control_grabber', None)
+    taken = grabber.taken_at if grabber is not None else getattr(getattr(main, 'device', None), '_image_time', 0)
+    return min(max(time.time() - taken, 0.), 5.) if taken else 0.
+
+
 def view_bearing(target):
     """
     Args:
@@ -78,6 +91,8 @@ class IndicatorWalk:
         """
         self.main = main
         self.name = name
+        # Called with the degrees of each turn of the view
+        self.on_turn = None
         self.reset()
 
     @property
@@ -216,12 +231,16 @@ class IndicatorWalk:
         """
         Standing after a turn or a step: `settling` is 0 once two looks agree
         """
-        if self.turning is not None and not self.turning.reached():
+        age = frame_age(self.main)
+        if self.turning is not None and self.turning.current_time() - age < WALK_TURN_SECONDS:
             # A held indicator stands still while the view turns
+            return
+        if self.still is not None and self.still.current_time() < age:
+            # A frame from before the stop
             return
         last, self.last = self.last, target.point
         self.settling -= 1
-        still = self.still is not None and self.still.reached()
+        still = self.still is not None and self.still.current_time() - age > WALK_SETTLE_SECONDS
         if still or last is not None and math.dist(last, target.point) <= WALK_SETTLED:
             self.settling = 0
 
@@ -231,6 +250,8 @@ class IndicatorWalk:
         """
         self.joystick.camera = 0.
         self.joystick.camera_turn(degree)
+        if self.on_turn is not None:
+            self.on_turn(degree)
         self.unsettle()
         self.turning = Timer(WALK_TURN_SECONDS).start()
 
