@@ -4,7 +4,7 @@ to issues.
 
 The nickname is on the pages after a won 危机讨伐, whoever the MVP is, and on the card of the protagonist in 快捷编队.
 What was read there is known until APC ends and is never written anywhere. The banner of the login SDK has digits of
-the phone number of the account.
+the phone number of the account; module/base/redact.py keeps it out of the log.
 """
 import re
 from functools import lru_cache
@@ -26,8 +26,6 @@ LOGIN_BANNER = (110, 0, 1170, 124)
 LOGIN_BANNER_BUTTON = (940, 0, 1110, 124)
 LOGIN_BANNER_WHITE = (720, 0, 900, 124)
 HIDDEN = '***'
-# A phone number as the banner has it, 123****4567
-PHONE = r'(?<!\d)\d{2,4}\*{3,}\d{2,4}(?!\d)'
 # Nicknames read since APC started
 _names = set()
 
@@ -151,12 +149,8 @@ def hide_names(text):
         text (str | bytes): Text for the log, or a log in UTF-8
 
     Returns:
-        str | bytes: Without the nicknames known so far, and without the phone number of the login banner
+        str | bytes: Without the nicknames known so far
     """
-    if isinstance(text, bytes):
-        text = re.sub(PHONE.encode(), HIDDEN.encode(), text)
-    else:
-        text = re.sub(PHONE, HIDDEN, text)
     for name in sorted(_names, key=len, reverse=True):
         pattern = re.escape(name)
         # Latin letters are part of other words too

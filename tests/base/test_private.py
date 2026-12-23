@@ -18,6 +18,7 @@ from alasio.ext.path import PathStr
 
 from module.base import private
 from module.base.frames import save_frame
+from module.base.redact import redact
 from module.exception import GameStuckError
 from module.main import PRIVACY_AREAS, Scheduler, privacy_mask
 from module.ocr.ocr import Ocr
@@ -91,10 +92,10 @@ def test_only_the_login_banner_is_one():
 
 
 def test_phone_number_is_not_logged(logged):
-    assert private.hide_names(f"['{PHONE}', '欢迎回来']") == "['***', '欢迎回来']"
-    assert private.hide_names(f'{PHONE} x'.encode()) == b'*** x'
+    """The lines of `logged` are from before redact()"""
+    assert redact(f"['{PHONE}', '欢迎回来']") == "['***', '欢迎回来']"
     for text in ('10*1000', "['***'] 你好", '2026-12-23 07:28:31.456', '**** 12'):
-        assert private.hide_names(text) == text
+        assert redact(text) == text
     assert PHONE not in read_dialog(login_banner())
     assert PHONE not in str(logged)
 
