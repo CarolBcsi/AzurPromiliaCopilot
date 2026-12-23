@@ -41,7 +41,8 @@ LEFT_SECONDS = {'unstarted': ABSENT_SECONDS, 'other': ABSENT_SECONDS, 'choice': 
 # Raise it when the way to the duelists changes (KiboDuel.duel_reach, World.world_goto): everyone is looked for again.
 # 1: the height of a duelist is kept to (赫露娅 on her bridge)
 # 2: 赫露娅 is walked to over the middle of the ramp of her bridge
-WALK_VERSION = 2
+# 3: one who walks is waited for at one place (莱拉伊), the quest of a master is tracked for the visit (忒拉拉)
+WALK_VERSION = 3
 # Starts of a duel lesson before it waits, and the days it waits then, twice as long after each further start
 LESSON_TRIES = 2
 LESSON_DAYS = 7
@@ -63,8 +64,8 @@ class DuelRecord:
         self.losses = {int(k): list(v) for k, v in data.get('losses', {}).items() if v[1] < ABSENT_POWER}
         # Stage id -> [runs in a row he was not reached, unix time of the last one, WALK_VERSION of it]
         self.absences = {int(k): list(v) for k, v in data.get('absences', {}).items()}
-        # kibo_duel id of a side quest -> [unix time, reason of LEFT_SECONDS, times in a row] it was left to
-        # the player
+        # kibo_duel id of a side quest, or the quest's id if no visit to a master plays it -> [unix time, reason of
+        # LEFT_SECONDS, times in a row] it was left to the player
         self.left = {int(k): list(v) for k, v in data.get('left', {}).items()}
         # Names of the duelists that held the region level up at the last look, for the player
         self.blocked = [str(name) for name in data.get('blocked', [])]

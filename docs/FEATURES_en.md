@@ -331,6 +331,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Advances the 长路余音 side quests you have accepted, first those it can finish by itself, then by reward.
 - Hands in what a quest asks for when it is in the bag. Missing items and steps it cannot do (photos, kibo duels, story dungeons) leave a screenshot and are tried again the next day.
 - A quest without progress in 3 tries waits for the next day too.
+- Afterwards it tracks the side quest you had tracked before.
 - World Trials are handled by their own task.
 
 ## Tools
