@@ -20,6 +20,7 @@ plate. The whole catch goes by them (_rare), so its ordinary neighbours are neit
 """
 import math
 import re
+import time
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -319,6 +320,8 @@ class SpecialKiboCatch(KiboCatch):
     # Star-link throws at the sign of a special kibo only (special_aim)
     _special_only = False
     _special_word = None
+    # It is caught or gone, the follower kibo may come out again
+    _special_over = False
     # The signs are those of a 珍迹 kibo, not of the special ones
     _rare = False
     # Its level by its plate, no (more) hits at it, the share of its HP after the last one, 0 before the first
@@ -1080,6 +1083,8 @@ class SpecialKiboCatch(KiboCatch):
             self.ui_goto_main()
             return
         self.map_init(node.arrival_plane, node.landing)
+        # The game brings it out after a teleport
+        self.kibo_follower_away()
         self.goto(Waypoint(tuple(node.position), threshold=3.2, timeout=15))
         self.ensure_on_foot()
         for _ in self.loop(timeout=8):
@@ -1482,8 +1487,10 @@ class SpecialKiboCatch(KiboCatch):
             return 'left'
         if every == {'wait'}:
             self.special_wait('')
+        self._special_over = False
         try:
             limit = Timer(self.special_seconds()).start()
+            self.kibo_follower_away()
             marker = self.special_approach(sight.position if sight is not None else None)
             gone = False
             while marker is None:
@@ -1549,8 +1556,10 @@ class SpecialKiboCatch(KiboCatch):
             self.special_report('left', RARE, ('这周的两只已经抓完了，没有动手',
                                                'the two of this week are caught, left alone'))
             return 'left'
+        self._special_over = False
         try:
             self._rare = True
+            self.kibo_follower_away()
             self._rare_hits = self._rare_share = self._rare_strongest = 0
             self._rare_before = 1.
             if position is not None:
@@ -1608,9 +1617,16 @@ class SpecialKiboCatch(KiboCatch):
             self.special_name = self.caught_name
             kind = kind or special_kind(self.caught_name)
         self.special_report('caught' if result == 'caught' else 'left', kind, actions[result])
+        self._special_over = result in ('caught', 'gone')
         return result if result in ('caught', 'gone') else 'left'
 
     def special_end(self):
         self.kibo_card_stock().save()
-        if self.kibo_follower_was_out and self.is_in_main():
+        if not self.kibo_follower_was_out:
+            return
+        if self._special_over and self.is_in_main():
+            # Its throws, or the fight around it, hid the marker of another one until now
+            self._special_fight_at = time.time()
             self.follower_set(True)
+        else:
+            self.follower_later()

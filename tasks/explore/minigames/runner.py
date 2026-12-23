@@ -254,6 +254,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         gate = getattr(self, '_mg_plate_gate', None)
         if plates and gate is not None:
             plates = gate.filter(self, plates)
+            self._field_own = gate.own
         return plates
 
     def field_special_kibo(self):
@@ -1313,7 +1314,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if hasattr(self, 'follower_set') and (
                 hasattr(self.device, 'screenshot') or 'follower_set' in self.__dict__
             ):
-                self.follower_set(True)
+                if self.follower_set(True) is False:
+                    return SKIP
             if hasattr(self, '_aim_at_puzzle_target'):
                 self._aim_at_puzzle_target(SimpleNamespace(position=(g_pos[0], g_pos[1])))
             if hasattr(self.device, 'click'):
@@ -1393,7 +1395,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return FAILED if result == 'fight' else result
         # Without a live tracker, keep the same ordered batch interface as the other trails.
         if hasattr(self.device, 'screenshot') or 'follower_set' in self.__dict__:
-            self.follower_set(True)
+            if self.follower_set(True) is False:
+                return SKIP
         if not self._mg_move_to(spec.plane, start, threshold=1.4, allow_fly=False, speed='walk', timeout=10.):
             return FAILED
         self._mg_face_nearby(start)

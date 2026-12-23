@@ -127,6 +127,9 @@ class Place(SpecialKiboCatch):
     def special_end(self):
         pass
 
+    def kibo_follower_away(self):
+        pass
+
 
 @pytest.fixture(autouse=True)
 def on_the_minimap(monkeypatch):
