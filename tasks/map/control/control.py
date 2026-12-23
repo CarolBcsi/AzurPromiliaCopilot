@@ -1709,7 +1709,8 @@ class MapControl(MountSnackMixin, NavState):
                 if last is not None:
                     logger.info(f'Fly hover: the mount flies on without the stick ({held}), '
                                 f'm/s by time: {", ".join(speeds)}')
-                    self.nav_fly_ran_on += 1
+                    # Without a speed it was only not seen
+                    self.nav_fly_ran_on += bool(speeds)
                     self.nav_fly_hovers = False
                 return None, None
             if now > limit:
@@ -1782,8 +1783,8 @@ class MapControl(MountSnackMixin, NavState):
             delay_s (float): Seconds the stick stays down before
 
         Returns:
-            bool: False if she flies on or is not seen, then this flight lands as one that never stops, after the second
-                one all of them. True as well if she is off the mount already
+            bool: False if she flies on or is not seen, then this flight lands as one that never stops, and all
+                of them once two were seen flying on. True as well if she is off the mount already
         """
         self.joystick.release(delay_s)
         self.joystick.rest()
@@ -1805,10 +1806,10 @@ class MapControl(MountSnackMixin, NavState):
                 if speed <= 3.:
                     logger.info(f'Fly land: stands, {said}')
                     return True
+                self.nav_fly_ran_on += 1
                 break
-        self.nav_fly_ran_on += 1
         self.nav_fly_hovers = False
-        logger.info(f'Fly land: {said}, land with the stick ({self.nav_fly_ran_on}. time)')
+        logger.info(f'Fly land: {said}, land with the stick (seen flying on: {self.nav_fly_ran_on})')
         return False
 
     def _fly_sink(self, seconds, height):

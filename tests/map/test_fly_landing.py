@@ -373,13 +373,13 @@ class TestGettingOff:
 
     @staticmethod
     def land(monkeypatch, stamina=False, off_after_sinking=False, flies_on=0., from_touch=0,
-             off_after_looks=99):
+             off_after_looks=99, seen=True, ran_on=0):
         nav, clock, touched = _DummyNav(), [0.], []
         monkeypatch.setattr(control.time, 'time', lambda: clock[0])
         nav.nav_flying = nav._flying = nav._mounted = True
         nav.nav_fly_has_stamina = stamina
         nav.minimap.update = lambda *_a, **_kw: type('Fix', (), {'position': (
-            (flies_on * clock[0], 0.) if len(touched) >= from_touch else (0., 0.)), 'local': True, 'camera': 3.})()
+            (flies_on * clock[0], 0.) if len(touched) >= from_touch else (0., 0.)), 'local': seen, 'camera': 3.})()
         nav.minimap.position = (0., 0.)
 
         def look():
@@ -407,6 +407,7 @@ class TestGettingOff:
             'fly_down_hold': lambda self, *_a: touched.append('look by look')})()
         nav.fly_land(quick=True, drop_height=30., target_pos=(0., 0.))
         assert not nav._mounted
+        assert nav.nav_fly_ran_on == ran_on
         return touched
 
     def test_sinks_by_touches_with_a_look_between(self, monkeypatch):
@@ -422,5 +423,9 @@ class TestGettingOff:
         assert self.land(monkeypatch, stamina=stamina) == ['look by look', 'tap']
 
     def test_one_that_flies_on_sinks_look_by_look(self, monkeypatch):
-        assert self.land(monkeypatch, flies_on=9.) == ['look by look', 'tap']
+        assert self.land(monkeypatch, flies_on=9., ran_on=1) == ['look by look', 'tap']
         assert self.land(monkeypatch, flies_on=9., from_touch=1) == [2.5, 'look by look', 'tap']
+
+    def test_a_lost_minimap_is_no_flying_on(self, monkeypatch):
+        # Lands with the stick, but the next flight may sink by touches again
+        assert self.land(monkeypatch, seen=False) == ['look by look', 'tap']
