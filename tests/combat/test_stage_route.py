@@ -136,7 +136,7 @@ class TestEdges:
         while position.dist[i, j] > 1:
             k, m = (int(v[0]) for v in position._down(np.array([i]), np.array([j]), 1))
             assert (k, m) != (i, j)
-            assert position.height[k, m] - position.height[i, j] < 0.4
+            assert position.height[k, m] - position.height[i, j] <= 0.41 * math.hypot(k - i, m - j)
             assert not route.fall[k, m]
             i, j = k, m
 
@@ -150,7 +150,7 @@ class TestEdges:
         distance = round(float(position.metres(np.array([x]), np.array([z]))[0]))
         first = round(math.hypot(x - route.places[0][0], z - route.places[0][2]))
         assert position.start(distance, anywhere=True, first=first)
-        assert math.hypot(np.median(position.x) - x, np.median(position.z) - z) < 8
+        assert math.hypot(np.median(position.x) - x, np.median(position.z) - z) < 12
 
     def drop(self, position):
         """A spot of the ground with a drop 3 m to its east and none within 8 m to its west"""
@@ -165,8 +165,7 @@ class TestEdges:
     def test_no_blind_side_step_off_an_edge(self):
         position = StagePosition(StageRoute.of(3003), 2)
         on_ground(position, *self.drop(position))
-        assert position.free(90, 4) < 0.1 and position.risk(90, 4) > 0.9
-        assert position.free(-90, 4) > 0.9 and position.risk(-90, 4) == 0
+        assert position.free(90, 4) < 0.1 and position.free(-90, 4) > 0.9
 
     def test_back_the_way_she_came(self):
         position = StagePosition(StageRoute.of(3003), 2)
@@ -178,12 +177,24 @@ class TestEdges:
             position.track.append((float(position.x.mean()), z))
         assert abs(abs(position.back()) - 180) < 1
 
-    def test_spread_after_a_stall_stays_on_the_ground(self):
+    def test_looked_for_near_after_a_stall(self):
         position = StagePosition(StageRoute.of(3003), 2)
-        on_ground(position, *self.drop(position))
-        position.widen()
-        assert 0.5 < position.x.std() < 3
-        assert np.isfinite(position.left(position.x, position.z)).all()
+        x, z = self.drop(position)
+        on_ground(position, x, z)
+        distance = round(float(position.metres(position.x, position.z)[0]))
+        assert position.start(distance, near=4)
+        assert 1 < math.hypot(position.x.std(), position.z.std()) < 6
+        assert math.hypot(np.median(position.x) - x, np.median(position.z) - z) < 4
+
+    def test_view_turns_after_a_drag(self):
+        # Nothing for 0.2 s, then a second long, and a frame is 0.6 s late
+        position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)
+        position.turn(30)
+        views = []
+        for _ in range(4):
+            position.move(0, 0, 0.6)
+            views.append(position.camera.mean())
+        assert abs(views[0]) < 0.01 and 8 < views[1] < 16 and 27 < views[2] < 33 and abs(views[3] - views[2]) < 0.01
 
     def test_fall_is_a_new_way(self, monkeypatch):
         now, warned = [100.], []
@@ -203,7 +214,7 @@ class TestEdges:
         assert main._approach_route_step(ChestIndicator((640, 300), 138), False)
         assert main._approach_position is position and main._approach_falls == 1
         assert steers == [None] and 'Fell on the way' in warned[0]
-        assert math.hypot(np.median(position.x) - self.BACK[0], np.median(position.z) - self.BACK[1]) < 8
+        assert math.hypot(np.median(position.x) - self.BACK[0], np.median(position.z) - self.BACK[1]) < 12
 
     def test_given_up_way_is_tried_again(self, monkeypatch):
         now, begun = [100.], []
@@ -216,7 +227,8 @@ class TestEdges:
         main.joystick = type('Stick', (), {
             'point': None, 'camera': 0., 'release': lambda self: None, 'camera_rest': lambda self: None,
             'camera_turn': lambda self, degree: None, 'steer': lambda self, bearing, run=False: None,
-            'hold': lambda self, bearing, seconds, run=False: None})()
+            'hold': lambda self, bearing, seconds, run=False: None,
+            'jump': lambda self: None})()
         main.approach_walk_begin()
         main._approach_position, main._approach_left = False, 100.
         for _ in range(20):

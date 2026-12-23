@@ -56,9 +56,9 @@ STEP_WALKED = 0.4
 # only: 12-23 the shortest way in 620 went through a slot of 1.5 m between a boulder and a crevice, she fell into it.
 # Beside it was a slope of 5 m
 NARROW = [3., 2.4, 1.9, 1.5, 1.2]
-# The same for a drop: no surface from DROP metres below the ground beside it on. A cell of it costs less than
-# WALL_FURTHER of tasks/combat/stage_route.py
-EDGE = [4., 4., 3.5, 3., 2.2, 1.5]
+# The same for a drop, up to 7 m: on the run her place is known to 5 m. No surface from DROP metres below the ground
+# beside it on. A cell of it costs less than WALL_FURTHER of tasks/combat/stage_route.py
+EDGE = [4., 4., 3.7, 3.4, 3.1, 2.8, 2.5, 2.2, 2., 1.8, 1.6, 1.4, 1.3, 1.2]
 DROP = 4.
 # Colliders: degrees from which a face is a wall, metres above the ground the body takes, the headroom
 STEEP = 52
