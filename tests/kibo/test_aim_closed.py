@@ -32,22 +32,43 @@ def after():
     return frame('hit_after')
 
 
+@pytest.fixture(scope='module')
+def unsure(before):
+    # Star-link mode with a kibo locked, the throw button and the cards covered
+    image = before.copy()
+    image[480:580, 980:1100] = 128
+    image[60:640, :260] = 128
+    return image
+
+
+def hold_down(hold):
+    return ('d', *hold.origin)
+
+
 class Screen:
     """Shows the frames one after another, the last one for ever, and keeps what the finger does"""
 
     def __init__(self, frames):
         self.frames = list(frames)
         self.image = self.frames[0]
+        self.down = False
         self.log = []
+        # ms waited with the finger down before the first frame after it
+        self.blind = None
 
     def screenshot(self):
         self.image = self.frames.pop(0) if len(self.frames) > 1 else self.frames[0]
         self.log.append('frame')
+        self.down = False
         return self.image
 
     def touch_send(self, builder):
         for command in builder.commands:
             name, *rest = command.split()
+            if name == 'd':
+                self.down, self.blind = True, 0
+            elif name == 'w' and self.down:
+                self.blind += int(rest[0])
             if name in 'dmu':
                 self.log.append((name, *map(int, rest[1:3])))
         builder.clear()
@@ -92,7 +113,30 @@ class TestClosed:
         assert not main.starlink_aim()
         log = main.device.log
         assert log[0] == 'frame' and log[1][0] == 'd'
-        assert log[log.index('frame', 1) + 1:] == [('u',)]
+        assert log[2:] == ['frame', ('u',)]
+        # The first look comes at once, she attacks as long as the finger is down
+        assert main.device.blind <= 50
+
+    def test_one_unsure_frame(self, cls, before, unsure):
+        # An effect over the button and the cards for one frame, the kibo still locked: no card flies
+        main = player(cls, [before, before, unsure, before])
+        hold = main.aim_hold()
+        main.aim_screenshot()
+        assert main.device.log == ['frame', hold_down(hold), 'frame', 'frame', 'frame']
+
+    def test_no_throw_when_unsure(self, cls, before, unsure):
+        # Neither HUD twice in a row: star-link mode may be open, up on the red X and nowhere else
+        main = player(cls, [before, before, unsure])
+        assert not main.starlink_aim()
+        moves = [touch for touch in main.device.touches if touch[0] == 'm']
+        assert moves[-1] == ('m', *catch.AIM_CANCEL_X)
+        assert main.device.touches[-1] == ('u',) and main.device.touches.count(('u',)) == 1
+        assert main.device.log[-1] == ('u',)
+
+    def test_unsure_while_cancelling(self, cls, before, unsure):
+        main = player(cls, [before, before, unsure])
+        main.aim_cancel(main.aim_hold())
+        assert main.device.touches[-2:] == [('m', *catch.AIM_CANCEL_X), ('u',)]
 
     def test_hit_during_the_sweep(self, cls, before, after):
         plain = before.copy()

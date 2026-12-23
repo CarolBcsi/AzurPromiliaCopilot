@@ -157,9 +157,14 @@ class AimHold:
         self.device.stuck_record_clear()
 
     def down(self):
-        self.builder.down(*self.origin).commit().wait(300)
+        self.builder.down(*self.origin).commit().wait(30)
         self._send()
         self.point = self.origin
+
+    def settle(self):
+        # A finger that moves right after it went down
+        self.builder.wait(250)
+        self._send()
 
     def _move_to(self, target, wait=0):
         # Small steps, a jump of the finger turns the camera in a jerk
@@ -392,13 +397,13 @@ _FAMILY_SLOT_CAP = {'white': 1, 'green': 2, 'blue': 2, 'purple': 2, 'gold': 2}
 
 class AimStopped(Exception):
     """
-    The aim ends without a throw. `closed`: star-link mode is gone (she was hit), the finger goes up where it is;
-    else it was down too long
+    The aim ends without a throw. `hud`, what the last frame shows: 'world' if star-link mode is closed (she was hit),
+    'starlink' if the finger was down too long, '' if neither is recognised
     """
 
-    def __init__(self, reason, closed=True):
+    def __init__(self, reason, hud):
         super().__init__(reason)
-        self.closed = closed
+        self.hud = hud
 
 
 class _CardSelectionUnconfirmed(Exception):
@@ -833,33 +838,60 @@ class KiboCatchUI(UI):
         """
         return self.is_in_starlink() and not self.is_in_main()
 
+    def aim_hud(self):
+        """
+        The HUD on this screenshot, on the next one if this shows neither (an effect over the button and the cards):
+        one unsure frame says nothing, and lifting the finger in star-link mode throws a card.
+
+        Returns:
+            str: 'starlink', 'world', '' if neither shows twice
+        """
+        for look in range(2):
+            if look:
+                self.device.screenshot()
+            if self.is_starlink_open():
+                return 'starlink'
+            if self.is_in_main():
+                return 'world'
+        return ''
+
     def aim_hold(self):
         """
         Put the finger on the throw button, the camera then turns with the finger. Looks again right before: what was
-        read before (the cards, 2 s) says nothing about now.
+        read before (the cards, 2 s) says nothing about now, and right after: she may be knocked out in between. The
+        press attacks then, so the finger does not stay down for the wait of the first aim.
 
         Returns:
-            AimHold | None: Down already, None without a press if star-link mode is closed
+            AimHold | None: Down already, None if star-link mode is closed: without a press, or up again
 
         Pages:
             in: star-link mode, the throw button not held
         """
         self._aim_down_timer = None
-        self.device.screenshot()
+        # Before the screenshot: the picture is at most this old
         shot = time.time()
+        self.device.screenshot()
         if not self.is_starlink_open():
-            logger.warning('Star-link mode is closed, no press')
-            return None
+            shot = time.time()
+            if self.aim_hud() != 'starlink':
+                logger.warning('Star-link mode is closed, no press')
+                return None
         # The throw button of the last match, it moves when riding a mount
         origin = THROW_POINT
         if self.appear(STARLINK_CHECK):
             x1, y1, x2, y2 = get_button(STARLINK_CHECK).button
             origin = ((x1 + x2) // 2, (y1 + y2) // 2)
         hold = AimHold(self.device, origin)
-        logger.info(f'Star-link aim from {origin}, {(time.time() - shot) * 1000:.0f} ms after the frame')
+        logger.info(f'Star-link aim from {origin}, at most {(time.time() - shot) * 1000:.0f} ms after the frame')
         hold.down()
         self._aim_down_timer = Timer(AIM_DOWN_SECONDS).start()
         self._aim_locked = False
+        try:
+            self.aim_screenshot()
+        except AimStopped as e:
+            self.aim_stop(hold, e)
+            return None
+        hold.settle()
         return hold
 
     def aim_check(self):
@@ -870,8 +902,11 @@ class KiboCatchUI(UI):
             AimStopped: If star-link mode is gone, or the finger was down for AIM_DOWN_SECONDS without a change of
                 the rate
         """
-        if not self.is_starlink_open():
-            raise AimStopped('star-link mode is closed')
+        hud = self.aim_hud()
+        if hud == 'world':
+            raise AimStopped('star-link mode is closed', hud=hud)
+        if not hud:
+            raise AimStopped('neither star-link mode nor the world HUD shows', hud=hud)
         timer = self._aim_down_timer
         if timer is None:
             return
@@ -880,7 +915,7 @@ class KiboCatchUI(UI):
             self._aim_locked = locked
             timer.reset()
         elif timer.reached():
-            raise AimStopped(f'nothing within {AIM_DOWN_SECONDS} s', closed=False)
+            raise AimStopped(f'nothing within {AIM_DOWN_SECONDS} s', hud=hud)
 
     def aim_screenshot(self):
         """
@@ -899,10 +934,13 @@ class KiboCatchUI(UI):
             stopped (AimStopped):
         """
         logger.info(f'Star-link aim stopped: {stopped}')
-        if stopped.closed:
+        if stopped.hud == 'world':
             hold.release()
-        else:
+        elif stopped.hud == 'starlink':
             self.aim_cancel(hold)
+        else:
+            # It may still be open with a kibo locked: up on the red X throws nothing
+            hold.cancel_x()
 
     def aim_probe(self, hold, offset, settle=AIM_SETTLE):
         """
