@@ -34,13 +34,13 @@ def cn(monkeypatch):
     monkeypatch.setattr(camp_roster, 'game_lang', lambda: 'cn')
 
 
-def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species={}):
+def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species=()):
     ui = ParticleFarm.__new__(ParticleFarm)
     ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
     ui.raw = list(plates)
     ui.special = special
     monkeypatch.setattr(challenge_plates, 'read_labels', Mock(side_effect=lambda image: list(labels)))
-    monkeypatch.setattr(challenge_plates, 'plate_species', lambda image, plate, names: species.get(plate.icon, 0))
+    monkeypatch.setattr(challenge_plates, 'plate_species', lambda image, plate, names: dict(species).get(plate.icon, 0))
     monkeypatch.setattr(FieldCombat, 'field_kibo_plates', lambda self: list(self.raw))
     monkeypatch.setattr(FieldWorldGuard, 'field_special_kibo', lambda self: self.special)
     monkeypatch.setattr(farm, 'in_corridor', lambda ui, target, guard, plate: corridor)

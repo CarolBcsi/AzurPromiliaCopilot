@@ -400,3 +400,14 @@ def test_what_is_written_before_a_throw(monkeypatch, hidden, limit):
     name, text = lines[0]
     assert name == 'SpecialThrow' and text.startswith('fight' if hidden else 'calm')
     assert 'HP 64%, own kibo unread, 8 m' in text and ('of 900' in text) == limit
+
+
+@pytest.mark.parametrize('states, put_away_at', [(['away'], 1), (['', '', 'out'], 3), ([''] * 9, 9)])
+def test_the_button_of_the_own_kibo_is_read_for_a_while(states, put_away_at):
+    main = Place(around(90, 8))
+    left, looks = list(states), []
+    main.loop = lambda **kwargs: range(9)
+    main.follower_state = lambda: looks.append(1) or (left.pop(0) if left else '')
+    main.kibo_follower_away = lambda: looks.append('away')
+    main.special_follower_away()
+    assert looks == [1] * put_away_at + ['away']

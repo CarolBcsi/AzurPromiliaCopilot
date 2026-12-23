@@ -108,6 +108,8 @@ WITHDRAW_METRES = 40.
 WITHDRAW_TURNS = (0, 90, -90)
 # A long way back ends so far from it, out of reach of the own kibo
 TRAVEL_METRES = 30.
+# Its button is looked at so long until it can be read
+FOLLOWER_SECONDS = 2.
 REST_HP = 0.5
 HEALED_HP = 0.9
 # Seconds without the marker after a catch: it was the special one
@@ -719,7 +721,7 @@ class SpecialKiboCatch(KiboCatch):
         """
         self.ensure_on_foot()
         # A revive or a teleport brings it out, and it would hit the kibo
-        self.kibo_follower_away()
+        self.special_follower_away()
         if position is not None:
             self._special_at = position
         if around:
@@ -753,7 +755,7 @@ class SpecialKiboCatch(KiboCatch):
                         self.world_goto(self.minimap.plane, self._special_at, threshold=TRAVEL_METRES,
                                         allow_teleport=not self._rare)
                         self.ensure_on_foot()
-                        self.kibo_follower_away()
+                        self.special_follower_away()
                     else:
                         gone_to = True
                         self.goto(Waypoint(self._special_at, threshold=CATCH_METRES, timeout=40))
@@ -999,6 +1001,18 @@ class SpecialKiboCatch(KiboCatch):
             return self.special_aim(min_rate=kwargs.get('min_rate', 0.))
         return super().starlink_aim(*args, **kwargs)
 
+    def special_follower_away(self):
+        """
+        The own kibo is put away. Its button is unread for a moment while it comes out, or over a bright scene: that is
+        no proof that it is away.
+        """
+        for _ in self.loop(timeout=FOLLOWER_SECONDS, skip_first=False):
+            if self.follower_state():
+                break
+        else:
+            logger.warning('Special kibo: the button of the own kibo is not readable')
+        self.kibo_follower_away()
+
     def special_throw_log(self):
         """
         What the way it is caught is judged by, before every star-link: a line and a frame. The rate and what became of
@@ -1021,7 +1035,7 @@ class SpecialKiboCatch(KiboCatch):
         Returns:
             str: catch()
         """
-        self.kibo_follower_away()
+        self.special_follower_away()
         self.special_throw_log()
         extra = {}
         if self._special_only:
@@ -1144,7 +1158,7 @@ class SpecialKiboCatch(KiboCatch):
             return
         self.map_init(node.arrival_plane, node.landing)
         # The game brings it out after a teleport
-        self.kibo_follower_away()
+        self.special_follower_away()
         self.goto(Waypoint(tuple(node.position), threshold=3.2, timeout=15))
         self.ensure_on_foot()
         for _ in self.loop(timeout=8):
@@ -1556,7 +1570,7 @@ class SpecialKiboCatch(KiboCatch):
         self._special_over = False
         try:
             self._special_limit = Timer(self.config.SpecialKibo.CatchMinutes * 60).start()
-            self.kibo_follower_away()
+            self.special_follower_away()
             marker = self.special_approach(sight.position if sight is not None else None)
             gone = rested = False
             fights = 0
@@ -1639,7 +1653,7 @@ class SpecialKiboCatch(KiboCatch):
         try:
             self._rare = True
             self._special_limit = None
-            self.kibo_follower_away()
+            self.special_follower_away()
             self._rare_hits = self._rare_share = self._rare_strongest = 0
             self._rare_before = 1.
             if position is not None:
