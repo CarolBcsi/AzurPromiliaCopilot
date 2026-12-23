@@ -612,9 +612,9 @@
       "zh-CN": "装备强化：{}，第 {} 件",
       "en-US": "Gear enhance: {}, slot {}"
     },
-    "星赐 one-key: character {}": {
-      "zh-CN": "星赐一键装配：{}",
-      "en-US": "星赐 one-key: {}"
+    "星赐: character {}": {
+      "zh-CN": "星赐：{}",
+      "en-US": "星赐: {}"
     },
     "Kibo planner": {
       "zh-CN": "奇波规划",
@@ -1205,6 +1205,10 @@
     "page_star_confirm": {
       "zh-CN": "星赐确认",
       "en-US": "star confirm"
+    },
+    "page_star_rank_up": {
+      "zh-CN": "临阶预览",
+      "en-US": "临阶 preview"
     },
     "page_star_result": {
       "zh-CN": "星赐结果",
