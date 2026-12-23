@@ -55,8 +55,11 @@ SIM_EARLY_LINES = ('前置任务未完成是否要提前体验内容', '推荐�
 SIM_EARLY_QUEST = re.compile(r'^完成任务[「【『].+[」】』]$')
 # A dialog that costs something has one of these
 SIM_EARLY_COSTS = re.compile(r'\d|消耗|花费|支付|扣除|秘虹晶|体力|[xX×]')
-# The whole question of the way out of a run, words 3488340665653242936
-SIM_LEAVE = re.compile(r'^(?:是否离开[「【『](.+)[」】』]|[「【『](.+)[」】』]から退出しますか)[?？]?$')
+# The whole question of the way out of a run, words 3488340665653242936. Only that the progress is saved may follow
+SIM_LEAVE = re.compile(r'^(?:是否离开[「【『]([^「【『」】』]+)[」】』]|'
+                       r'[「【『]([^「【『」】』]+)[」】』]から退出しますか)[?？]?'
+                       r'(.*)$')
+SIM_LEAVE_SAVED = ('当前进度将自动保存', '現在の進捗は自動保存されます')
 # Runs for the missions that ask for a number of trainings or a score, after all endings were reached. Five runs are
 # enough for the numbers, a score that these do not reach is out of reach
 SIM_MORE_RUNS = 3
@@ -235,10 +238,13 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         Returns:
             bool: If it asks to leave this sim and nothing else. The run stays
         """
-        if '保存' in text:
-            return True
         found = SIM_LEAVE.match(re.sub(r'\s', '', text))
-        return found is not None and GameEvent.find_ocr(found[1] or found[2]) == GameEvent.find(self.sim.id)
+        if found is None or GameEvent.find_ocr(found[1] or found[2]) != GameEvent.find(self.sim.id):
+            return False
+        rest = re.sub(r'\W', '', found[3])
+        # Read as 進渉 for 進捗 now and then
+        return not rest or not re.search('不|未|ません|ない', rest) and any(
+            SequenceMatcher(None, rest, known, autojunk=False).ratio() >= 0.9 for known in SIM_LEAVE_SAVED)
 
     def sim_leave(self):
         """
