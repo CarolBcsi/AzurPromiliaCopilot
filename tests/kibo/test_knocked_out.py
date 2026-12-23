@@ -32,7 +32,7 @@ class Screen:
         builder.clear()
 
     def __getattr__(self, name):
-        if name.startswith('_'):
+        if name.startswith('_') or name == 'touch_down_on':
             raise AttributeError(name)
         return lambda *args, **kwargs: None
 
