@@ -46,6 +46,7 @@ OCR_JOURNAL_LIST = Ocr(JOURNAL_AREA, name='OCR_JOURNAL_LIST')
 # Mean difference of two looks at a list that stands still: 0.1 at most live (12-23), 8 after one pixel
 JOURNAL_STILL = 1.
 JOURNAL_SCREENS = 20
+# px from row to row, read 58 to 66 live (12-23). The map stands 20 under the name
 JOURNAL_ROW = 61
 # At the end of the list, or its top, a drag does nothing. That may as well be a picture that hangs or a drag the game
 # did not take: so the list is moved back by two rows and on by four or more, and only the end stops it at the same row.
@@ -213,6 +214,24 @@ def same_look(before, look):
     return before is not None and float(cv2.absdiff(before, look).mean()) < JOURNAL_STILL
 
 
+def names_missed(tops):
+    """
+    Args:
+        tops (list[int]): Upper edges of the lines of the list on a screen
+
+    Returns:
+        bool: If the name of a row was not read, between two rows or at the top. Not seen: a last row missed as a whole
+    """
+    rows = []
+    for top in sorted(tops):
+        if not rows or top - rows[-1] > JOURNAL_ROW / 2:
+            rows.append(top)
+    gaps = [b - a for a, b in zip(rows, rows[1:])]
+    # The first line is a map, 41 to the next name, and there is room for its name above it
+    first = bool(gaps) and gaps[0] < JOURNAL_ROW - 14 and rows[0] >= JOURNAL_AREA[1] + 20
+    return first or any(gap > JOURNAL_ROW + 12 for gap in gaps)
+
+
 def lines_moved(last, texts):
     """
     Args:
@@ -347,6 +366,9 @@ class SideJournal(UI):
                     self.journal_rows, self.journal_image = rows, look
                     return [text for text, _ in rows]
             rows = [(row.ocr_text, row.box) for row in OCR_JOURNAL_LIST.detect_and_ocr(self.device.image)]
+            if rows and names_missed([box[1] for _, box in rows]):
+                logger.info('Quest log: a name was not read, another look')
+                continue
             if rows:
                 texts = [normalize(text) for text, _ in rows]
                 if late and texts == [normalize(text) for text, _ in self.journal_rows] and not wait.reached():
@@ -442,6 +464,8 @@ class SideJournal(UI):
             list[str] | None: journal_screen() after a drag of the list
         """
         moved = drag.drag(self, forward=forward)
+        # journal_read() counts them
+        self.device.click_record_remove(f'{drag.name}_DRAG')
         return self.journal_screen(late=not moved)
 
     def journal_tracked_look(self):

@@ -9,7 +9,7 @@ from alasio.testing.screenshot import image
 from module.exception import GameStuckError
 from tasks.story.keywords import Quest
 from tasks.story.side_journal import (
-    OCR_JOURNAL_PANEL, SideJournal, TrackedNote, is_quest, quests_listed, same_quest)
+    OCR_JOURNAL_PANEL, SideJournal, TrackedNote, is_quest, names_missed, quests_listed, same_quest)
 
 NAMES = ('新芽山谷强者对决', '芽吹の谷の強者対決')
 ROWS = ['米蒂的成人礼', '缘结一会·一', '缘结一会·二', '宝石之争', '新芽山谷强者对决·一', '传承意志']
@@ -81,6 +81,23 @@ def test_panel_line():
     assert same_quest('缘结一会·一', '缘结一会一弗利斯城邦', tail=True)
     assert same_quest('缘结一会·二', '缘结一会一弗利斯城邦', tail=True) is False
     assert same_quest('木灵朵与巨树之家', '木灵朵与巨树之家家园', tail=True)
+
+
+def test_names_missed():
+    # Live 12-23: the first screen, one between two rows, the end
+    tops = [85, 106, 148, 168, 208, 229, 270, 290, 330, 350, 393, 412, 451, 474, 516, 535]
+    between = [94, 114, 153, 176, 217, 238, 277, 299, 338, 360, 400, 422, 461, 483, 522, 544]
+    for screen in (tops, between, tops[:2], tops[:1], []):
+        assert not names_missed(screen)
+    # The upper half of the first row, or the lower half of the last one, is out of the list
+    assert not names_missed([90, *[top - 24 for top in between[2:]]])
+    assert not names_missed(tops[:-1])
+    # A name between, the first one, a whole row
+    for index in range(0, 14, 2):
+        assert names_missed(tops[:index] + tops[index + 1:])
+        assert index == 0 or names_missed(tops[:index] + tops[index + 2:])
+    # A map is no name
+    assert not names_missed(tops[:3] + tops[4:])
 
 
 def test_is_quest():
