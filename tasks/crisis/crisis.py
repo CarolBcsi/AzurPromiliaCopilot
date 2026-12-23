@@ -506,12 +506,21 @@ class Crisis(Combat):
                if stage.kind == 'regular' and not won and tiers.cap(f'crisis:{stage.name}') is None]
         left_out = [stage for stage in new if StageRoute.unproven(stage.dungeon_id)]
         if left_out:
-            logger.info(f'Left out {[stage.cn.strip() for stage in left_out]}: not cleared yet, and the way between '
-                        f'its waves is not proven in a fight. To try one, choose it as Crisis.Stage')
+            Crisis.crisis_left_out(left_out, tiers)
         # 12-23: 10601, 10501 and 10402 stalled on the way to their second wave, each closed its tier, and 10403 with
         # all of its waves at one place was won. The stages without a walk come first
         return sorted((stage for stage in new if stage not in left_out),
                       key=lambda stage: StageRoute.walks(stage.dungeon_id))
+
+    @staticmethod
+    def crisis_left_out(stages, tiers):
+        """
+        The daily report tells it too
+        """
+        names = [stage.cn.strip() for stage in stages]
+        logger.info(f'Left out {names}: the way between the waves is not proven in a fight. To try one, choose it as '
+                    f'Crisis.Stage')
+        tiers.leave_unproven('crisis', names)
 
     def crisis_first_below(self, tier, tiers, done):
         """
@@ -597,7 +606,7 @@ class Crisis(Combat):
             if cap is not None:
                 tier = min(tier, cap)
             if tier <= 0:
-                logger.error('Lost the fights of 危机讨伐 on every tier')
+                logger.error('危机讨伐: every tier was lost, or has only stages whose way is not proven')
                 break
             if not self.crisis_tier_set(ROMAN[tier]):
                 tier -= 1
@@ -607,11 +616,10 @@ class Crisis(Combat):
                 logger.warning(f'No stage read on tier {ROMAN[tier]}')
                 tier -= 1
                 continue
-            # A cleared stage with an unproven way only where no other is
-            cleared = sorted((stage for stage, won in rows.items() if won),
-                             key=lambda stage: StageRoute.unproven(stage.dungeon_id))
-            if cleared:
+            won_here = [stage for stage, won in rows.items() if won]
+            if won_here:
                 tiers.mark('crisis', tier)
+            cleared = [stage for stage in won_here if not StageRoute.unproven(stage.dungeon_id)]
             new = self.crisis_first_clears(rows, tiers)
             if not new and cleared and self.config.Crisis.LowerFirstClears:
                 new = self.crisis_first_below(tier, tiers, done)
@@ -619,12 +627,15 @@ class Crisis(Combat):
                     break
             stages = new or cleared or [stage for stage in rows if not StageRoute.unproven(stage.dungeon_id)]
             if not stages:
+                # A stall on the way pays nothing: the highest stage below whose way is proven
+                if won_here:
+                    self.crisis_left_out(won_here, tiers)
                 tier -= 1
                 continue
             stage = stages[0]
             before = self.config.CrisisRunsToday.Value
             # A first clear lost beside a stage the team won already rules out that stage, not the tier
-            won = self.crisis_fight(stage, tiers, f'crisis:{stage.name}' if new and cleared else 'crisis',
+            won = self.crisis_fight(stage, tiers, f'crisis:{stage.name}' if new and won_here else 'crisis',
                                     limit=1 if new else left)
             left -= self.config.CrisisRunsToday.Value - before
             if not won and not self.combat_defeated:
@@ -642,6 +653,9 @@ class Crisis(Combat):
         else:
             self.crisis_stage = CrisisStage.find(self.config.Crisis.Stage)
         logger.attr('CrisisStage', 'auto' if auto else self.crisis_stage.name)
+        if not auto and StageRoute.unproven(self.crisis_stage.dungeon_id):
+            logger.warning(f'危机讨伐「{self.crisis_stage.cn.strip()}」：几处敌人之间的路还没实战走通过，可能打不完 / '
+                           f'the way between its waves is not proven in a fight yet, the stage may not be finished')
         if not auto and self.config.Crisis.KeyUse == 'fixed' and self.config.Crisis.DailyRuns:
             if self.config.Crisis.DailyRuns - self.config.CrisisRunsToday.Value <= 0:
                 logger.info('Reached the runs of today')

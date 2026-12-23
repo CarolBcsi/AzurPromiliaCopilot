@@ -183,6 +183,8 @@ class GrowStar(PlannerScan):
             sure = sum(ids[STAR_TABLE_ORDER[i]] == rune.id for i, rune in enumerate(step.rune_keywords))
             if sure >= RUNES_SURE:
                 return parse_star_state(rank, runes)
+            # The runes of the rank before may still be on their way out
+            self.star_names.clear()
         logger.warning(f'临阶度 {last} of {name} does not go with the runes on the tab')
         return None
 
@@ -212,7 +214,7 @@ class GrowStar(PlannerScan):
         if needs and plan is not None:
             logger.attr('StarRankKept', kept_text(rank_kept(plan, name, needs)))
 
-    def star_raise(self, row, uni_reserve, rank_up=False, ranks=STAR_RANKS):
+    def star_raise(self, row, uni_reserve, rank_up=False, boss=False, ranks=STAR_RANKS):
         """
         星赐 of a character as far as its runes, its level and the 尤尼 go: 一键赐予, and with `rank_up` 临阶 once the
         rank is full, the reward of the new rank, and again on the runes of that one.
@@ -221,6 +223,7 @@ class GrowStar(PlannerScan):
             row (int): Roster row of the character
             uni_reserve (int): 尤尼 kept
             rank_up (bool): Grow.TeamRankUp
+            boss (bool): Grow.RankUpBoss, also the ranks that take a boss material
             ranks (int): Stop after this many 临阶, the runes of the rank reached are then left
 
         Returns:
@@ -252,6 +255,8 @@ class GrowStar(PlannerScan):
                 logger.info(f'{name} stays at 临阶度 {state.rank}: a rune, its level or 尤尼 is short')
                 break
             blocked = rank_blocked(plan, name, state.rank)
+            if not blocked and not boss and rank_materials(name, state.rank):
+                blocked = 'it takes a boss material, Grow.RankUpBoss is off'
             if blocked:
                 logger.info(f'{name} stays at 临阶度 {state.rank}: {blocked}')
                 break
