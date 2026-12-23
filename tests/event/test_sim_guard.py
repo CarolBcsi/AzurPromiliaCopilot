@@ -112,6 +112,7 @@ class TestEnter:
         clicks = watch(main, monkeypatch)
         main.sim_load(ident)
         monkeypatch.setattr(main, 'ui_ensure', lambda page: None)
+        monkeypatch.setattr(main, 'ui_goto_main', lambda: None)
         monkeypatch.setattr(main, 'wait_until_stable', lambda *_, **__: None)
         monkeypatch.setattr(EVENT_TABS, 'insight', lambda *_, **__: True)
         monkeypatch.setattr(main, 'handle_sim_guide', lambda: False)
@@ -150,6 +151,17 @@ class TestEnter:
         opened = main.event_stage_wait(GameEvent.find(60002)) if stage else main.sim_enter()
         assert not opened
         assert len(shows) == needed and set(clicks) == ({'EVENT_TAB'} if there else set())
+
+    @pytest.mark.parametrize('looks', [1, 2, 3])
+    @image('event/sim/jp_sim_tabs.webp')
+    def test_no_tab_is_looked_at_twice(self, main: EventSim, monkeypatch, fast, looks):
+        self.enter(main, monkeypatch, 60002)
+        done = []
+        monkeypatch.setattr(main, 'ui_ensure', lambda page: done.append(page.name))
+        monkeypatch.setattr(main, 'ui_goto_main', lambda: done.append('main'))
+        monkeypatch.setattr(main, 'event_tab_show', lambda event: done.count('page_event') >= looks)
+        assert main.event_tab_enter(GameEvent.find(60002)) is (looks <= 2)
+        assert done == (['page_event'] if looks == 1 else ['page_event', 'main', 'page_event'])
 
     @image('event/sim/jp_sim_tabs.webp')
     def test_page_opens_while_the_tab_is_looked_for(self, main: EventSim, monkeypatch, fast):

@@ -102,6 +102,29 @@ class EventPage(UI):
             return False
         return True
 
+    def event_tab_enter(self, event):
+        """
+        A list that takes no drag looks like one that has ended: before a tab counts as missing, the page is opened
+        once more. On 12-23 four drags in a row did nothing, the next time the tab was there.
+
+        Returns:
+            bool: False if the events page has no tab of the event
+
+        Pages:
+            in: Any
+            out: page_event, the tab on screen if it has one
+        """
+        for again in (False, True):
+            if again:
+                logger.info('Open the events page once more')
+                self.ui_goto_main()
+            self.ui_ensure(page_event)
+            # The tabs slide in after the page opens
+            self.wait_until_stable(EVENT_TABS.button, timeout=Timer(3, count=6))
+            if self.event_tab_show(event):
+                return True
+        return False
+
     def event_tab_gone(self, event):
         """
         Looks for a tab that can not be read any more. The next page may open meanwhile, then nothing is known of it.
@@ -131,10 +154,7 @@ class EventPage(UI):
         self.device.screenshot()
         if self.is_event_stage_page():
             return self.event_stage_wait(event)
-        self.ui_ensure(page_event)
-        # The tabs slide in after the page opens
-        self.wait_until_stable(EVENT_TABS.button, timeout=Timer(3, count=6))
-        if not self.event_tab_show(event):
+        if not self.event_tab_enter(event):
             return False
         return self.event_stage_wait(event)
 

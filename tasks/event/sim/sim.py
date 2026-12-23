@@ -28,9 +28,7 @@ from module.base.server_day import server_day
 from module.exception import GameStuckError
 from module.ocr.ocr import Ocr
 from module.turns import TurnLimit, turn_delay
-from tasks.base.page import page_event
 from tasks.event.keywords import GameEvent
-from tasks.event.page import EVENT_TABS
 from tasks.event.record import event_record_set, event_records, event_window
 from tasks.event.sim.data import SimData
 from tasks.event.sim.endless import SimEndless
@@ -87,10 +85,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         """
         event = GameEvent.find(self.sim.id)
         logger.hr(f'Sim enter {event.cn}', level=2)
-        self.ui_ensure(page_event)
-        # The tabs slide in after the page opens
-        self.wait_until_stable(EVENT_TABS.button, timeout=Timer(3, count=6))
-        if not self.event_tab_show(event):
+        if not self.event_tab_enter(event):
             return False
         settled = Timer(1.5, count=3).start()
         shown = Timer(1.5, count=3).start()
