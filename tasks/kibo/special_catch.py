@@ -27,12 +27,13 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from assets.kibo.catch.asset import STARLINK_ENTER
 from module.exception import RequestHumanTakeover
 from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON
 from tasks.explore.minigames.camp_labels import read_labels
-from tasks.kibo.catch import AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, wild_fly_sweep
+from tasks.kibo.catch import AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, AimStopped, wild_fly_sweep
 from tasks.kibo.farm import SHINY_THROWS
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
@@ -635,7 +636,6 @@ class SpecialKiboCatch(KiboCatch):
             in: star-link mode, the throw button not held
             out: star-link mode, the card thrown or the aim cancelled
         """
-        hold = self.aim_hold()
         self.aim_last = self.aim_error = None
         self.aim_rate = 0.
         self.aim_how = ''
@@ -644,12 +644,14 @@ class SpecialKiboCatch(KiboCatch):
         self.aim_offset = (0, 0)
         self._special_word = None
         thrown = False
+        stopped = None
         blind = unlocked = 0
+        hold = self.aim_hold()
+        if hold is None:
+            return False
         try:
             for _ in self.loop(timeout=AIM_SECONDS):
-                if self.is_in_main():
-                    logger.info('Knocked out of star-link mode')
-                    break
+                self.aim_check()
                 target = self.special_target(self._special_word)
                 if target is None:
                     self._special_word = None
@@ -667,7 +669,7 @@ class SpecialKiboCatch(KiboCatch):
                 ex, ey = body[0] - CROSSHAIR[0], body[1] - CROSSHAIR[1]
                 if abs(ex) <= AIM_NEAR[0] and abs(ey) <= AIM_NEAR[1]:
                     # The word took up to a second to read
-                    self.device.screenshot()
+                    self.aim_screenshot()
                     if self.is_target_locked():
                         self.aim_how = f'special {sign}'
                         self.aim_rate = self.starlink_rate()
@@ -686,10 +688,14 @@ class SpecialKiboCatch(KiboCatch):
                         continue
                 x, y = hold.offset
                 hold.move((x + round(ex / AIM_GAIN * 0.8), y + round(ey / AIM_GAIN_Y * 0.8)), wait=180)
+        except AimStopped as e:
+            stopped = e
         finally:
             if thrown:
                 hold.release_moving(steps=SPECIAL_RELEASE_STEPS)
                 self.special_frame('throw')
+            elif stopped is not None:
+                self.aim_stop(hold, stopped)
             else:
                 self.aim_cancel(hold)
         if thrown:
@@ -767,7 +773,7 @@ class SpecialKiboCatch(KiboCatch):
 
     def _special_catch(self):
         limit = Timer(SPECIAL_SECONDS).start()
-        escapes = lost = unlocked = 0
+        escapes = lost = unlocked = unreadable = 0
         while not limit.reached():
             if self._rare and self.special_near():
                 logger.warning('A special kibo is here: cards only')
@@ -778,6 +784,9 @@ class SpecialKiboCatch(KiboCatch):
                 around, result = False, 'escape'
             else:
                 result = self.special_throw(throws=SPECIAL_THROWS, min_rate=self.rare_min_rate())
+                # A confirmed entry ends the sequence of retries for this button.
+                if result in ('caught', 'none', 'missed', 'low_rate', 'card_unreadable', 'no_card'):
+                    self.device.click_record_remove(STARLINK_ENTER)
                 logger.attr('SpecialCatch', f'{result}, {self.throws_log}')
                 if result == 'caught':
                     # Only what stood under its sign was thrown at. Another species, or an unread one: the marker is
@@ -789,8 +798,13 @@ class SpecialKiboCatch(KiboCatch):
                     if self.special_sign(seconds=2. if same else FIGHT_HIDES + GONE_SECONDS) is None:
                         return 'caught'
                     logger.warning('A special kibo is still here: another one, or another kibo was caught')
-                elif result in ('no_card', 'card_unreadable'):
+                elif result == 'no_card':
                     return 'no_card'
+                elif result == 'card_unreadable':
+                    unreadable += 1
+                    if unreadable >= 3:
+                        return 'no_card'
+                    logger.warning(f'Special kibo: card_unreadable ({unreadable}/3), retrying')
                 elif result == 'box_full':
                     return 'box_full'
                 elif result == 'low_rate':
@@ -802,6 +816,8 @@ class SpecialKiboCatch(KiboCatch):
                 around = unlocked >= 2
                 if around:
                     unlocked = 0
+            if result != 'card_unreadable':
+                unreadable = 0
             if self.special_approach(around=around) is not None:
                 lost = 0
                 continue
