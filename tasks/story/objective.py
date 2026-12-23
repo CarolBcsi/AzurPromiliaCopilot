@@ -130,6 +130,24 @@ def step_door(objective):
     return min(doors, key=lambda door: math.dist(door.position, place), default=None)
 
 
+def enters_dungeon(quest, step):
+    """
+    Args:
+        quest (Quest):
+        step (QuestStep):
+
+    Returns:
+        bool: If the step is done by a story dungeon whose entrance is not in the data: the objective names neither the
+            step nor a place (开幕，狩猎盛典！ 900001, dungeon 10082)
+    """
+    graph = quest.graph
+    if graph is None or step is None or not step.node:
+        return False
+    node = graph.node(step.node)
+    return node is not None and any(
+        form_name(objective.form) == 'dungeon' and not objective.position for objective in node.objectives)
+
+
 def y(position):
     """(x, y, z) -> y, None for an (x, z)"""
     return float(position[1]) if len(position) == 3 else None

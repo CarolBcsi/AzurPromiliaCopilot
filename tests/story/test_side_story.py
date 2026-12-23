@@ -59,11 +59,16 @@ class Runner(SideQuest):
         self.tracked = PLAYER
         self.journal, self.outcomes, self.begun = list(journal), outcomes, []
         self.delays, self.calls = [], []
+        # The run of the event quests before the side quests
+        self.event = side_story.SideQuestRun(end='done')
         # Whether the world HUD shows, and whether the rescue brings it back
         self.hud, self.rescued, self.rescues = True, True, 0
         self.config.task_call = lambda task, force_call=True: self.calls.append(task)
         self.config.task_delay = lambda minute=None, server_update=None, target=None: self.delays.append(
             minute or ('update' if server_update else 'now'))
+
+    def event_quest_run(self, deadline):
+        return self.event
 
     def journal_side_list(self, skip_first_screenshot=True):
         return list(self.journal)
@@ -273,6 +278,7 @@ class TestQuest:
         state = QuestState(quest=ECHO, target=target, text=target.cn)
         main.journal_side_track = lambda quest: True
         main.story_state = lambda: state
+        main.is_story_dungeon = lambda: False
         main.captures = []
         main.story_capture = main.captures.append
         main.story_step = lambda state: step(main)
