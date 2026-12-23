@@ -16,7 +16,7 @@ from alasio.logger import logger
 from module import notify
 from module.base.server_day import server_day
 from module.base.frames import save_frame
-from module.base.private import learn_from_plate, mask_result_plates, result_plate
+from module.base.private import is_login_banner, learn_from_plate, privacy_mask
 from module.config._index.task_entry import TaskEntryGenerated
 from module.config.config_file import ConfigFile
 from module.config.texts import task_name
@@ -32,44 +32,8 @@ from module.pause import (
     apc_version)
 from module.turns import OPEN_ENDED, SHORT_SLICE_DELAY, SHORT_SLICE_SECONDS, Turn, TurnRecord, turn_keep_due
 
-# Areas blacked out on the screenshots of error logs, (x1, y1, x2, y2) at 1280x720.
-# Users attach log/error/<time>_<config>.zip to bug reports, the screenshots must not tell who the player is.
-PRIVACY_AREAS = (
-    # UID:xxxxxxxxxxx at the bottom left of every page, at the same place whatever the latency on its left
-    (98, 690, 244, 720),
-    # Nickname of the player in the main menu
-    (116, 40, 396, 86),
-    # Nickname in the damage row of the combat HUD, "1P <nickname> <damage>"
-    (16, 276, 256, 310),
-    # Names under the three team cards of 单人挑战, the setup page of commissions:
-    # the protagonist carries the nickname, in whichever slot it is
-    (650, 552, 1175, 590),
-    # Kibo duel: the name plate of the prep page, the name pill of the loading and first-kibo screens,
-    # the name over the HP bar of the duel
-    (30, 655, 270, 697),
-    (0, 108, 160, 142),
-    (170, 8, 330, 36),
-)
-
 # Restarts of the game before one wait because the WhenTaskQueueEmpty task failed
 IDLE_RETRY = 2
-
-
-def privacy_mask(image, plates=False):
-    """
-    Args:
-        image (np.ndarray): Screenshot
-        plates (bool): True if this is one of the pages after 危机讨伐, whether it is recognised or not
-
-    Returns:
-        np.ndarray: A copy with the UID and the nickname blacked out
-    """
-    image = image.copy()
-    if plates or result_plate(image) is not None:
-        mask_result_plates(image)
-    for x1, y1, x2, y2 in PRIVACY_AREAS:
-        image[y1:y2, x1:x2] = 0
-    return image
 
 
 # Minutes to the next look at a guide the player is working through
@@ -989,8 +953,9 @@ class Scheduler(TaskEntryGenerated):
         logger.warning(f'Saving error: {path}')
         # Before they are masked: the log has to lose the nickname as well. A page may just fade in on another frame
         plates = [learn_from_plate(data['image']) for data in self.device.screenshot_deque]
+        banner = any(is_login_banner(data['image']) for data in self.device.screenshot_deque)
         for data in self.device.screenshot_deque:
-            data['image'] = privacy_mask(data['image'], plates=any(plates))
+            data['image'] = privacy_mask(data['image'], plates=any(plates), banner=banner)
         with ErrorZip(env.PROJECT_ROOT.joinpath(path), error_header(self.config)) as archive:
             archive.add_log(logger._writer.file)
             for file, image in self.device.screenshot_deque_iter():
