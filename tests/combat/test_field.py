@@ -10,7 +10,7 @@ from module.config.config import Config
 
 from tasks.combat.boss_catch import BossBar
 from tasks.combat.field import (
-    KIBO_AWAY_TRIES, KIBO_QUIET, KIBO_RING_CENTER, KIBO_RING_RADIUS, FieldCombat, ring_fill)
+    KIBO_AWAY_TRIES, KIBO_QUIET, KIBO_QUIET_FIGHT, KIBO_RING_CENTER, KIBO_RING_RADIUS, FieldCombat, ring_fill)
 from tests.sim import SimDevice
 
 
@@ -521,10 +521,31 @@ class TestProvoke:
         # The lock took one from outside of the picture: it is let go, nothing is pressed
         looks = iter([no_kibo()])
         main = field(clock, lambda: next(looks, frame('combat/team_s1_start')))
-        main.is_field_locked_on = lambda image=None: locked
+        main.is_field_locked_on = lambda image=None: locked and bool(main.inputs)
         main.field_fight(timeout=2, provoke=True)
         assert main.inputs.count(('tap', 'FIGHT_LOCKON')) == 1 + locked
         assert all(kind != 'attack' for kind, *_ in main.inputs)
+
+    def test_ground_that_looks_like_a_lock(self, clock):
+        # Gold before the tap too: a tap to let go could lock on to the kibo
+        looks = iter([no_kibo()])
+        main = field(clock, lambda: next(looks, frame('combat/team_s1_start')))
+        main.is_field_locked_on = lambda image=None: True
+        main.field_fight(timeout=2, provoke=True)
+        assert main.inputs.count(('tap', 'FIGHT_LOCKON')) == 1
+
+    @pytest.mark.parametrize('sign', ['is_combo', 'is_auto_fighting'])
+    def test_no_bar_after_a_kibo(self, clock, sign):
+        # COMBO or native auto battle shows a fight, no bar, and the kibo of a look ago is out of the picture
+        looks = iter([frame('combat/team_s1_start')] * 3)
+        main = field(clock, lambda: next(looks, no_kibo()))
+        setattr(main, sign, lambda: True)
+        steps = []
+        main.control_step = lambda bars, **kw: steps.append(time.time() - main._field_kibo_at) or 'attack'
+        main.field_switch = lambda *a, **kw: steps.append(time.time() - main._field_kibo_at)
+        main.field_fight(timeout=9)
+        assert steps and min(steps) >= KIBO_QUIET_FIGHT
+        assert all(kind == 'hold' for kind, *_ in main.inputs)
 
     @pytest.mark.parametrize('x, y', [(60, 420), (1010, 340), (1130, 440)])
     def test_kibo_at_the_edge_and_between_the_buttons(self, clock, x, y):

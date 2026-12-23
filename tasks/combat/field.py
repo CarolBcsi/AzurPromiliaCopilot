@@ -66,6 +66,8 @@ KIBO_START_AREA = (0, 60, 1280, 680)
 # Seconds after a kibo plate was seen in which no fight is started, longer than field_fight() looks for one: a kibo that
 # is out of the picture on one look is still there (live 12-23: 5 looks with 木兜兜, one without, 3 attack presses)
 KIBO_QUIET = 20.
+# The same in a fight that only the COMBO counter or native auto battle shows, no HP bar: nothing is pressed
+KIBO_QUIET_FIGHT = 5.
 # A run away from a kibo, seconds; after this many runs the fight is left to it ('avoid')
 KIBO_AWAY_RUN = 2.5
 KIBO_AWAY_TRIES = 3
@@ -154,6 +156,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     _field_own = False
     # When a kibo was last seen by field_fight()
     _field_kibo_at = 0.
+    # If the lock-on button looked active before field_start() tapped it: sandy ground does too
+    _field_gold = False
 
     def field_timers_reset(self):
         """
@@ -264,10 +268,11 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if plates or time.time() - self._field_kibo_at < KIBO_QUIET:
             if locked:
                 logger.info(f'A kibo is near {plates}, no fight is started')
-                if self.is_field_locked_on():
+                if not self._field_gold and self.is_field_locked_on():
                     self.field_tap(FIGHT_LOCKON)
             return False
         if not locked:
+            self._field_gold = self.is_field_locked_on()
             self.field_tap(FIGHT_LOCKON)
             return True
         if self._field_own:
@@ -825,6 +830,16 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         urgent_grace.clear()
                     elif hp is not None and hp < retreat_hp:
                         low_hp_streak += 1
+                    if (boss is None and bar is None and not seen
+                            and time.time() - self._field_kibo_at < KIBO_QUIET_FIGHT):
+                        # The kibo of a look ago is out of the picture and no bar says what is fought: wait for one
+                        self.control_release()
+                        if low_hp_streak >= 2:
+                            logger.warning(f'HP of the member on the field is {hp:.0%} next to a kibo')
+                            self.field_retreat()
+                            result = 'retreat'
+                            break
+                        continue
                     # By hand the controller swaps a low member itself
                     if not manual and self.field_switch(hp):
                         low_hp_streak = 0

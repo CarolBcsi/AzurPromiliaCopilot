@@ -22,6 +22,7 @@ CAMP = RouteTarget(position=(10., 20.), kind='enemy_fixed', object_id=1, spawner
 OWN = Label(12, '火花雀', 700, 180, 18), KiboPlate((746, 188), .8)
 # One character misread (edit distance 1) still names it
 OWN_MISREAD = Label(12, '火花鹊', 700, 180, 18), KiboPlate((746, 188), .8)
+OWN_CUT = Label(12, '火花', 700, 180, 18), KiboPlate((746, 188), .8)
 # Another kibo next to the camp
 OTHER = Label(31, '小夜蝠', 700, 180, 18), KiboPlate((746, 188), .8)
 # A plate whose tag was not read
@@ -45,15 +46,19 @@ def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True):
     return ui
 
 
-@pytest.mark.parametrize('tags,corridor,kept', [
-    ([OWN], True, False),
-    ([OWN_MISREAD], True, False),
-    ([OTHER], True, True),
+@pytest.mark.parametrize('tags,corridor,kept,own', [
+    ([OWN], True, False, True),
+    ([OWN_MISREAD], True, False, True),
+    # Cut short: let through, no proof
+    ([OWN_CUT], True, False, False),
+    ([OTHER], True, True, False),
     # No readable tag: a target only inside the camp's spawn corridor
-    ([(None, UNTAGGED)], True, False),
-    ([(None, UNTAGGED)], False, True),
+    ([(None, UNTAGGED)], True, False, False),
+    ([(None, UNTAGGED)], False, True, False),
+    # One name read, the plate beside it not
+    ([OWN, (None, KiboPlate((300, 300), .8))], True, False, False),
 ])
-def test_camp_plates(monkeypatch, tags, corridor, kept):
+def test_camp_plates(monkeypatch, tags, corridor, kept, own):
     labels = [label for label, _ in tags if label is not None]
     plates = [plate for _, plate in tags]
     ui = _ui(monkeypatch, labels, plates, corridor=corridor)
@@ -63,7 +68,7 @@ def test_camp_plates(monkeypatch, tags, corridor, kept):
         assert gate.confirmed and set(gate.names.values()) == {500156}
         assert ui.field_kibo_plates() == (plates if kept else [])
         # What may be attacked while it stands still
-        assert ui._field_own == (not kept)
+        assert ui._field_own == own
     assert ui._particle_gate is None
     assert ui.field_kibo_plates() == plates
 
