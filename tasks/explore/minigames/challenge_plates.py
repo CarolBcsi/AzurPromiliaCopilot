@@ -16,7 +16,6 @@ T03 and T29 install a PlateGate while their objective HUD runs (camps.clear_camp
 WorldMinigames.field_kibo_plates() and camps._close_plate() then hide the attackers' plates from every check, the
 FieldCombat ones included. T12's catch path reads the same tags (camp_labels) before every throw.
 """
-import math
 from contextlib import contextmanager
 
 from alasio.logger import logger
@@ -87,9 +86,12 @@ class PlateGate:
         # callable(plate) -> bool, where a plate without a readable tag may stand (camp_defeat.in_corridor); None
         # lets such plates through, as inside T03 / T29
         self.corridor = None
-        # If the last filter() saw plates, all of them surely ordinary kibo and the one next to the crosshair its own
+        # If the last filter() saw plates, all of them surely ordinary kibo, the one next to the crosshair its own, and
+        # no other species unless `bystanders`
         self.own = False
-        # If kibo of other species, surely ordinary ones, may stand by when a fight is started
+        # (name, px) of the plate next to the crosshair on the last filter(), '?' for one that is not surely ordinary
+        self.nearest = ('', 0.)
+        # If kibo of other species, surely ordinary ones, may stand by when a fight is started. They do not pause it
         self.bystanders = False
         # (screenshot, named tags on it) of the last reading
         self._last = (None, [])
@@ -187,9 +189,7 @@ class PlateGate:
         for plate, kibo in zip(plates, species):
             if plate in own:
                 continue
-            if kibo:
-                if not self.bystanders:
-                    others.append(plate)
+            if kibo and self.bystanders:
                 continue
             tags = self._tags(image, plate)
             if any(not self.resolves(label.name) for label in tags):
@@ -198,12 +198,14 @@ class PlateGate:
                 # T12 bouts: a plate without a readable tag must lie in the camp's spawn corridor
                 others.append(plate)
         # Whatever is let through above, only plates that were read are surely no special kibo
-        self.own = bool(own) and all(species) and min(
-            plates, key=lambda plate: math.dist(plate.body, SCREEN_CENTER)) in own
+        names = {kibo: name for name, kibo in self.every.items()}
+        if plates:
+            off, kibo = min((plate.distance(SCREEN_CENTER), kibo) for plate, kibo in zip(plates, species))
+            self.nearest = (names.get(kibo, '?'), off)
+            self.own = all(species) and kibo in self.names.values() and (self.bystanders or len(own) == len(plates))
         # A close plate has no position: any readable name that is not of the group keeps it
         mismatch = bool(others) or (close and any(not self.resolves(label.name) for label in self._labels(image)))
         verdict = PAUSE if mismatch else CLEAR
-        names = {kibo: name for name, kibo in self.every.items()}
         logger.info(f'{self.label}: plates {plates} close={close}, read {[names.get(kibo, "?") for kibo in species]}, '
                     f'{verdict}')
         return verdict, others
@@ -233,7 +235,7 @@ class PlateGate:
 
     def filter(self, ui, plates):
         """The plates of other kibo among `plates`, all of them before the objective is confirmed."""
-        self.own = False
+        self.own, self.nearest = False, ('', 0.)
         if not plates or not self.confirmed:
             return plates
         return self._read(ui.device.image, plates, False)[1]

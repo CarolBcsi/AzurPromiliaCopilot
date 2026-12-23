@@ -39,16 +39,61 @@ def test_plates(image, at, species):
     assert plate_species(image, plate(image, *at), NAMES) == species
 
 
-@pytest.mark.parametrize('at', [(230, 120), (450, 260)])
-def test_a_tag_that_does_not_show(image, at):
-    """The name shifted by the half of a tag of two glyphs, as if a leaf hid the tag"""
+@pytest.mark.parametrize('dot', [0, 1.5, 2, 3, 4, 6])
+@pytest.mark.parametrize('at', [(230, 120), (450, 120), (670, 120), (890, 120), (450, 260), (670, 260)])
+def test_a_tag_that_does_not_show(image, at, dot):
+    """
+    The name shifted by the half of a tag of two glyphs, as if a leaf hid the tag, and a light on that leaf where the
+    icon would be: the middle of a plate with an icon is farther right
+    """
     found = plate(image, *at)
     x, y = at
     shifted = image.copy()
+    if dot:
+        cv2.circle(shifted, found.icon, int(round(dot * found.scale)), (240, 240, 240), -1)
     line = slice(y + int(5 * found.scale), y + int(20 * found.scale))
     move = int(round(7.5 * found.scale))
     shifted[line, x - 100 + move:x + 60] = image[line, x - 100:x + 60 - move]
     assert plate_species(shifted, found, NAMES) == 0
+
+
+@pytest.fixture
+def jp(monkeypatch):
+    """Plates cut out of frames of the JP client, of 12-23: narrower glyphs, and a tag of three"""
+    monkeypatch.setattr('tasks.kibo.shiny.game_lang', lambda: 'jp')
+    path = Path(__file__).parents[2] / 'collection' / 'kibo' / 'jp_plate_names.webp'
+    return cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
+
+
+@pytest.mark.parametrize('at, species', [
+    ((230, 120), 500516), ((450, 120), 500517), ((670, 120), 500213), ((890, 120), 500298), ((1110, 120), 500369),
+    # The last glyph 「ー」 is right below the icon
+    ((450, 260), 500518),
+    # Half behind grass, and 星彩のキャバード
+    ((670, 260), 0), ((890, 260), 0), ((1110, 260), 0),
+])
+def test_jp_plates(jp, at, species):
+    assert plate_species(jp, plate(jp, *at), NAMES) == species
+
+
+@pytest.mark.parametrize('at', [(230, 120), (450, 120), (670, 120), (890, 120), (1110, 120), (450, 260)])
+def test_a_jp_tag_that_does_not_show(jp, at):
+    """「異彩の」 or 「星彩の」 hidden: the name moves by one glyph and a half"""
+    found = plate(jp, *at)
+    x, y = found.icon
+    shifted = jp.copy()
+    line = slice(y + int(9 * found.scale), y + int(20 * found.scale))
+    move = int(round(9 * found.scale))
+    shifted[line, x - 100 + move:x + 60] = jp[line, x - 100:x + 60 - move]
+    assert plate_species(shifted, found, NAMES) == 0
+
+
+def test_no_jp_plate_without_the_icon(image, monkeypatch):
+    """None was seen yet, so where the name stands there is not known"""
+    found = plate(image, 230, 120)
+    assert plate_species(image, found, NAMES)
+    monkeypatch.setattr('tasks.kibo.shiny.game_lang', lambda: 'jp')
+    assert not plate_species(image, found, NAMES)
 
 
 def test_a_name_of_another_colour(image):

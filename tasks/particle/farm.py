@@ -47,6 +47,7 @@ from tasks.explore.minigames.camp_defeat import in_corridor
 from tasks.explore.minigames.challenge_plates import PlateGate
 from tasks.home.base import home_coin_guide
 from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, species_family
+from tasks.kibo.shiny import unproven_strict
 from tasks.map.bigmap.scan import areas_meet
 from tasks.map.keywords import MapMarkerType, MapPlane
 from tasks.map.route.planner import RoutePlan, plan_route
@@ -327,7 +328,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         # The planned camp is the confirmation, there is no objective HUD
         gate.confirmed = True
         # Every other camp has kibo of another species within reach of a look (12-23, the spawns of all camps)
-        gate.bystanders = True
+        gate.bystanders = not unproven_strict(self.config)
         gate.corridor = lambda plate: in_corridor(self, target, target.position, plate)
         previous, self._particle_gate = self._particle_gate, gate
         try:
@@ -341,6 +342,14 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             plates = self._particle_gate.filter(self, plates)
             self._field_own = self._particle_gate.own
         return plates
+
+    def field_locked_look(self):
+        gate = self._particle_gate
+        if gate is not None:
+            name, off = gate.nearest
+            logger.attr('ParticleLock', f'{gate.label}, nearest to the crosshair: {name or "no plate"}, {off:.0f} px, '
+                                        f'surely its own: {self._field_own}')
+            self.particle_capture('locked')
 
     def field_special_kibo(self):
         special = super().field_special_kibo()

@@ -25,15 +25,18 @@ Odds from the client data (pet.petDailyRefreshProb / petOnceRefreshProb, pet_spe
 import difflib
 import re
 import time
+from dataclasses import replace
 
 import cv2
 import numpy as np
 from alasio.logger import logger
 
+from module.base.lang import game_lang
 from module.base.words import has_any_word
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
 from tasks.kibo.keywords.ordinary import ORDINARY_GROUPS
+from tasks.kibo.plate import plate_icon, plate_scale
 
 # CN words of the special variants, has_any_word() matches their JP words too
 SHINY_WORDS = ('异色', '闪光', '星彩', '珍迹')
@@ -44,17 +47,22 @@ PLATE_NAME_OFFSET = (-64, 5, 30, 20)
 # the rows of the name in it
 NAME_AREA = (-66, -14, 28, 20)
 NAME_ROWS = (5, 18)
-# The card in the icon: radius, and share of white in it (none without an icon, .10-.27 with one). The ring around
+# Where the icon is: radius, and the share of white from which on something is there (.10-.27 with an icon). The ring
+# around it
 NAME_CARD = 7
-NAME_CARD_WHITE = (.06, .35)
-NAME_RING = 12.5
+NAME_CARD_WHITE = .06
+NAME_RING = 10
 # Middle of the name: that of 「Lv.N」, or that of 「Lv.N」 and the icon. How far it may be off: a hidden tag moves it
 # by one glyph. 75 plates of 12-23: up to 1.6
 NAME_MIDDLE = {False: -18.8, True: -13.7}
 NAME_OFF = 2.2
+# JP, 130 plates of 12-23: with the icon .1 to 2.6 farther left. None without it was seen, so none of those is sure. A
+# tag has three glyphs, hidden it moves the name by 9
+NAME_MIDDLE_JP = {True: -14.9}
 # Width of a glyph, and how much a line may be off the name read. The same plates: 19.3-24.3 for three glyphs, 35.3-41.3
 # for five
 NAME_GLYPH = 7.5
+NAME_GLYPH_JP = 6.5
 NAME_WIDE = 3.
 # The name is white, whatever shines through: difference of the channels
 NAME_COLOUR = 70
@@ -154,10 +162,13 @@ def _name_line(image, plate):
     luma = cv2.cvtColor(area, cv2.COLOR_RGB2GRAY)
     rows, columns = np.ogrid[:size[1], :size[0]]
     from_icon = np.hypot(columns / NAME_ZOOM + NAME_AREA[0], rows / NAME_ZOOM + NAME_AREA[1])
-    card = (luma[from_icon < NAME_CARD] > 170).mean()
-    if card > NAME_CARD_WHITE[1]:
+    icon = plate_icon(image, plate)
+    if not icon and (luma[from_icon < NAME_CARD] > 170).mean() >= NAME_CARD_WHITE:
+        # No icon, and not nothing either: a light on a leaf in front of the plate
         return None
-    middle = NAME_MIDDLE[bool(card >= NAME_CARD_WHITE[0])]
+    middle = (NAME_MIDDLE_JP if game_lang() == 'jp' else NAME_MIDDLE).get(icon)
+    if middle is None:
+        return None
     # White strokes on whatever is behind them, without the ring of the icon
     glyphs = (cv2.morphologyEx(luma, cv2.MORPH_TOPHAT, np.ones((15, 15), np.uint8)) > 45) & (luma > 150)
     glyphs[from_icon < NAME_RING] = False
@@ -201,6 +212,10 @@ def plate_species(image, plate, names):
         int: KiboSpecies id, 0 if it is not sure
     """
     from tasks.explore.minigames.camp_labels import name_of
+    scale = plate_scale(image, plate)
+    if not scale:
+        return 0
+    plate = replace(plate, scale=scale)
     found = _name_line(image, plate)
     if found is None:
         return 0
@@ -209,7 +224,8 @@ def plate_species(image, plate, names):
     species = name_of(text, names, names)
     if species is None:
         return 0
-    if abs(off) > NAME_OFF or abs(width - len(text) * NAME_GLYPH) > NAME_WIDE:
+    glyph = NAME_GLYPH_JP if game_lang() == 'jp' else NAME_GLYPH
+    if abs(off) > NAME_OFF or abs(width - len(text) * glyph) > NAME_WIDE:
         logger.info(f'Plate {text}: {width:.0f} wide, {off:+.0f} off the middle, something may stand before the name')
         return 0
     return species

@@ -152,6 +152,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     _field_own = False
     # When a kibo was last seen by field_fight()
     _field_kibo_at = 0.
+    # If the first look after a lock-on is still to come
+    _field_lock_new = False
     # If the lock-on button looked active before field_start() tapped it: sandy ground does too
     _field_gold = False
 
@@ -247,6 +249,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         Returns:
             bool: If lock-on is tapped now
         """
+        if locked and self._field_lock_new:
+            self._field_lock_new = False
+            self.field_locked_look()
         if plates or time.time() - self._field_kibo_at < KIBO_QUIET:
             if locked:
                 logger.info(f'A kibo is near {plates}, no fight is started')
@@ -259,10 +264,16 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if not locked:
             self._field_gold = self.is_field_locked_on()
             self.field_tap(FIGHT_LOCKON)
+            self._field_lock_new = True
             return True
         if self._field_own:
             self.field_attack()
         return True
+
+    def field_locked_look(self):
+        """
+        The first look after a lock-on. Tasks that attack what stands still keep a record of what it turned to.
+        """
 
     def field_special_now(self):
         """
