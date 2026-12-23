@@ -363,6 +363,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal):
                 continue
             if self.handle_combat_popup():
                 continue
+            # The card of a reward over the chest popup, a tap on the chest came late
+            if self.handle_item_detail():
+                continue
             # Loading screens and skill cut-ins have no HUD, just wait. A held attack is lifted until the HUD is back
             if self.combat_manual:
                 self.control_release()
