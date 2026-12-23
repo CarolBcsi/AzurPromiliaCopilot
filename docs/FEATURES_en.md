@@ -14,7 +14,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - It never attacks a kibo it has recognized as off-color, flash or star-color, it only throws star-link cards at one. It does not attack a rare kibo (珍迹) either, unless you choose "Weaken, then catch". For enemies it cannot tell apart, see [Special Kibo](#special-kibo).
 - It never releases a kibo, unless you switch releasing on under Kibo Box Organizer.
 - It never uses the 幻彩 star-link card.
-- Your UID and nickname are blacked out in the screenshots of error records.
+- APC blacks out your UID, your nickname and the phone number of the login in every screenshot it keeps, and removes phone numbers from the log. The names of the team stay readable in shots of a running minigame, your nickname may be among them: have a look before you share one.
 
 ## APC Settings
 
@@ -53,6 +53,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Daily Report**
 - At the "Hour" you set (22 by default), the log gets the day's activity, runs, income and spending, and what was not done and why. It can be sent to your phone too. Start shows it at any time.
+- It also names what waits for you: a full kibo box, duelists APC cannot beat, steps of side quests you have to do, events that are not open yet and locked goods the event shop saves for.
 
 ## Daily & Rewards
 
@@ -87,11 +88,13 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Claims the rewards for stars and clears. A stage your team loses is remembered, and the highest one it wins is played instead.
 - "Event Stages" can be switched off, or set to put the rest of the stamina into the event too.
 
-**Event Training Sims (花会缘结之约, 刃鸣！狩猎盛典！)**
+**Event Training Sims** (花会缘结之约, 刃鸣！狩猎盛典！; still being tested, off by default)
 - Plays run after run to its ending: training, rest, outings, guild, hunts, shop, story options and the fights of the trials. It costs no stamina.
 - Every step is chosen by numbers: the gain on the screen, the chance to fail, the stamina and what is missing for the goal, with data from the game. It never confirms a dialog it does not know.
 - Missing endings first, then missions and rewards, and one go at the endless trial with a high score. Between runs it upgrades the supporters with the items of the event.
-- Off by default. You can pick one of the two events, all endings only or a certain ending, and limit the time of a turn. The game keeps a run that is not finished, the next turn goes on with it.
+- You can pick one of the two events, all endings only or a certain ending, and limit the time of a turn. The game keeps a run that is not finished, the next turn goes on with it.
+- An event that asks for a part of the story first waits, and the daily report says so. With "Unlock Events Early" on, APC opens it with the game's 提前体验, which changes the order of the story.
+- If the page that opens is not the one of the event, nothing on it is clicked, you get a message and the next try is tomorrow.
 
 **Stamina Potions**
 - Expiring potions (凝萃原初水滴) are used before they run out.
@@ -254,6 +257,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Challenges duelists you have not beaten, claims region level rewards and does the daily and weekly duels.
 - A duelist who beat you twice waits until your deck is stronger or a week has passed. With nobody left to beat, APC starts a duel and gives up, which counts too.
 - You can pick the region to challenge first; the others follow when nobody is left to beat there.
+- When the next region level opens with a side quest 强者对决, APC plays that quest (not proven in the live game yet). The dialogues of these quests are skipped, their answers included. What it cannot do is in the daily report, with what is left for you.
 
 **Kibo Box Organizer** (off by default)
 - Looks through every box once a week and lists the 20 kibo most worth keeping in the log: why, and in which box, row and column.
