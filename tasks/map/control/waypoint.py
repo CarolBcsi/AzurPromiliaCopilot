@@ -274,17 +274,16 @@ class GotoController:
     # A via point further round than this is reached sooner from a standstill than on the arc of a mount
     TURN_BACK = 100.
     RETOUCH_TIME = 1.5
-    # Looks further apart than this are slow: near its end point the walk goes by single pushes, each one looked at
-    # standing. Gaps longer than GAP_MAX are a pause of the walk (a dialogue, a big map), not its pace
-    SLOW_LOOK = 1.2
+    # Gaps longer than this are a pause of the walk (a dialogue, a big map), not its pace
     GAP_MAX = 5.
-    # Seconds of one push running and walking, and from its end to standing. Closer than PUSH_RUN metres it walks
-    PUSH_MIN = 0.3
-    PUSH_MAX_RUN = 1.5
-    PUSH_MAX_WALK = 2.
+    # Looks further apart than this are slow. The way of one look may be longer than the place is wide then: the last
+    # push to it is timed, the finger goes up by itself, and the next look decides standing
+    SLOW_LOOK = 0.6
+    # Shortest timed push, seconds from the touch to the run and from the release to standing, and pushes in a row that
+    # did not get closer: something is in the way
+    PUSH_MIN = 0.15
+    PUSH_START = 0.15
     PUSH_REST = 0.6
-    PUSH_RUN = 3.
-    # Pushes in a row that did not get closer: something is in the way, a jump, then the steered walk goes on
     PUSH_FAILS = 2
     RETOUCH_DISTANCE = 0.5
     RETOUCH_MAX = 1
@@ -355,11 +354,12 @@ class GotoController:
         # Seconds between two frames, learnt, and the last two of them
         self.interval = 0.4
         self.gaps = [0., 0.]
-        # Pushes: when the character stands after the last one, the closest so far, how many did not get closer
+        # Timed pushes: when the character stands after the last one, how many in a row did not get closer, and if the
+        # gap that comes has one in it
         self.push = push
-        self.push_rest = None
-        self.push_best = None
+        self.push_rest = 0.
         self.push_fails = 0
+        self.pushed = False
         if before is not None:
             self.interval, self.gaps = before.interval, list(before.gaps)
             self.cone_last, self.cone_time = before.cone_last, before.cone_time
@@ -527,6 +527,8 @@ class GotoController:
                 # Cone and run agree against the camera: not one look more the wrong way
                 logger.info(f'Camera {self.camera:.0f} against cone {self.cone_last:.0f} and travel {observed:.0f}')
                 self.camera = self.cone_last
+                # What the wrong way took is no stall
+                self.best = None
         elif not self.run:
             self._update_walk_travel_camera(position, now)
         if self.cone_age <= self.CONE_FRAMES:
@@ -652,12 +654,16 @@ class GotoController:
             moved = step >= self.STILL_DISTANCE
             if 0 < dt <= self.GAP_MAX:
                 self.speed = step / dt
-                self.interval = 0.7 * self.interval + 0.3 * dt
-                self.gaps = [self.gaps[-1], dt]
-                if dt <= 1.5 and self.down and not self.settling and 0.8 <= self.speed <= speed_max:
+                if not self.pushed:
+                    self.interval = 0.7 * self.interval + 0.3 * dt
+                    self.gaps = [self.gaps[-1], dt]
+                # Not of a slow look in which she only started to run
+                running = dt <= self.SLOW_LOOK or self.last_time - self.down_time >= self.LEARN_HOLD
+                if self.down and running and not self.settling and 0.8 <= self.speed <= speed_max:
                     self.speed_est = self.speed if self.speed_est is None else 0.65 * self.speed_est + 0.35 * self.speed
             else:
                 self.speed = 0.
+        self.pushed = False
         self.last_position, self.last_time = position, now
         self.fix_history.append((now, position))
         del self.fix_history[:-6]
@@ -698,11 +704,9 @@ class GotoController:
             if not moved:
                 return Command('arrive')
             return Command('wait')
-        if self.push_rest is not None:
-            # The push is still in the picture, or no picture of its end yet
-            if now < self.push_rest:
-                return Command('wait')
-            self.push_rest = None
+        if now < self.push_rest:
+            # No picture of its end yet
+            return Command('wait')
         if self.settling:
             # Released before the target, wait until the character stands, then go on. One that goes on away
             # from the target did not take the release: steer it again (bench 12-03 07:28: a mount ran on 78 m
@@ -754,13 +758,15 @@ class GotoController:
         if self.best is None or remain < self.best - progress:
             self.best, self.best_time = remain, now
             self.predictive_stops = 0
+            self.push_fails = 0
             if remain > 3.0:
                 self.approach_bearing = None
                 self.overshot = False
             if self.jump_best is not None and remain < self.jump_best - self.JUMP_RESET_PROGRESS:
                 self.jumps = 0
                 self.jump_best = None
-        elif self.down and now - self.best_time > stall_time and now - self.down_time > stall_time:
+        elif self.push_fails >= self.PUSH_FAILS \
+                or self.down and now - self.best_time > stall_time and now - self.down_time > stall_time:
             if not self.waypoint.precise and remain <= self.waypoint.blocked_threshold:
                 logger.info(f'Goto {self.waypoint}: blocked at {remain:.1f}m, close enough')
                 self.down = False
@@ -771,11 +777,14 @@ class GotoController:
             self.jumps += 1
             self.jump_best = self.best
             self.best_time = now
+            self.push_fails = 0
             logger.info(f'No progress, jump ({self.jumps}/{self.JUMP_MAX})')
             return Command('jump', bearing=target_bearing, run=self.run, camera=self.steer_camera or 0.)
 
-        if self._push_due(remain):
-            return self._push(target_bearing, remain, now, age)
+        if self.push and self.slow:
+            command = self._push(target_bearing, remain, now, age)
+            if command is not None:
+                return command
 
         # Predictive stop at the end point. Released now, the character goes on for the age of the fix and the
         # input lag, then coasts; not released, it goes on for another frame interval at least.
@@ -872,57 +881,44 @@ class GotoController:
         return max(self.WALK_DISTANCE,
                    run_speed * (self.pace + motion.INPUT_LAG + 0.15) + coast + self.threshold)
 
-    def _push_due(self, remain):
-        """
-        Returns:
-            bool: If the way of one look is too long to steer by looks from here on
-        """
-        return (self.push and self.end and self.slow and self.push_fails < self.PUSH_FAILS
-                and remain <= self.walk_distance())
-
     def _push(self, target_bearing, remain, now, age):
         """
-        One push of the length that is left, then a look standing (12-23 14:31: 27 m to an npc not made in 5.5 min,
-        looks 1.6 s and 8 m apart)
+        The last push to a point with slow looks: as long as the way takes, not until the next look (12-23 14:31: 27 m
+        to an npc not made in 5.5 min, looks 1.6 s and 8 m apart)
+
+        Returns:
+            Command | None: None while the next look comes early enough
         """
-        if self.down:
-            # Stand first: how far a run goes on after the last look is not known
-            self.settling = True
-            self.settle_remain = remain
-            return self._release(age)
-        motion = self.motion
-        if self.push_best is not None and remain > self.push_best - self.STILL_DISTANCE:
-            self.push_fails += 1
-            if self.push_fails >= self.PUSH_FAILS:
-                logger.info(f'Goto {self.waypoint}: {self.push_fails} pushes without progress at {remain:.1f}m')
-                if self.jumps >= self.JUMP_MAX or not motion.JUMP:
-                    return Command('stuck')
-                command = self._steer(target_bearing, True, now, age=age)
-                self.jumps += 1
-                self.jump_best = self.best
-                self.best_time = now
-                return Command('jump', bearing=command.bearing, run=command.run, camera=command.camera)
-        else:
-            self.push_best = remain
-            self.push_fails = 0
-        run = self.waypoint.speed == 'run' and remain > self.PUSH_RUN
+        motion, run = self.motion, self.waypoint.speed == 'run'
         speed, coast = (motion.RUN_SPEED, motion.COAST_RUN) if run else (motion.WALK_SPEED, motion.COAST_WALK)
-        if getattr(motion, 'ADAPTIVE_SPEED', False) and self.speed_est is not None:
-            speed = max(speed, self.speed_est)
-        seconds = min(max((remain - coast) / speed + 0.25, self.PUSH_MIN),
-                      self.PUSH_MAX_RUN if run else self.PUSH_MAX_WALK)
-        camera = 0. if self.camera is None else self.camera
-        screen = (target_bearing - camera) % 360
-        effect = now + age + motion.INPUT_LAG
-        self._history(effect, screen)
-        self._history(effect + seconds, None)
-        self.down_time = now
-        self.last_screen = screen
-        self.run = run
+        if self.speed_est is not None:
+            # A mount has its own speed. On foot only a faster one counts: she rides, and the walk does not know it yet
+            speed = self.speed_est if getattr(motion, 'ADAPTIVE_SPEED', False) else max(speed, self.speed_est)
+            coast = max(coast, 0.28 * speed)
+        if speed * self.pace <= 1.5 * self.threshold:
+            # Seen inside of it in any case
+            return None
+        if self.down:
+            # She goes on until the command is there
+            seconds = (remain - coast) / speed - age - motion.INPUT_LAG
+        else:
+            seconds = remain / speed + self.PUSH_START
+        if seconds > self.pace + self.PUSH_MIN:
+            return None
         self.settling = True
         self.settle_remain = remain
-        self.push_rest = effect + seconds + self.PUSH_REST
-        return Command('push', bearing=target_bearing, run=run, camera=camera, seconds=seconds)
+        self.approach_bearing = target_bearing
+        if seconds < self.PUSH_MIN:
+            return self._release(age)
+        command = self._steer(target_bearing, run, now, age=age)
+        end = now + age + motion.INPUT_LAG + seconds
+        self._history(end, None)
+        self.push_rest = end + self.PUSH_REST
+        self.down = False
+        self.steer_bearing = None
+        self.pushed = True
+        self.push_fails += 1
+        return Command('push', bearing=target_bearing, run=run, camera=command.camera, seconds=seconds)
 
     def _step_unknown(self, now):
         last = self.last_time if self.last_time is not None else self.start_time
