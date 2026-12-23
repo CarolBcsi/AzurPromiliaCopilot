@@ -258,6 +258,35 @@ def test_a_target_passed_between_two_looks_is_no_arrival(frame, monkeypatch):
         assert flyer.result != ['arrive'] or flyer.walked or off <= 5., (seed, off)
 
 
+@pytest.mark.parametrize('frame', [0.3, 0.6, 0.85, 1.2])
+@pytest.mark.parametrize('radius', [2., 4.])
+def test_a_ledge_is_met_with_slow_and_with_fast_looks(radius, frame, monkeypatch):
+    # 12-23: ledges 9302302, 9302305 and 9302013 circled at 5 to 20 m until the time was up, with 0.8 s a look
+    off, flown = [], []
+    for seed in range(20):
+        metres, flyer = land(monkeypatch, frame, seed, ledge=radius)
+        off.append(metres)
+        flown.append(flyer.time - 1000.)
+    assert sum(m <= radius + 0.5 for m in off) >= 16, sorted(off)
+    assert max(flown) <= 60., sorted(flown)
+
+
+def test_a_lift_the_game_did_not_take_is_done_again(monkeypatch):
+    # 12-23 22:24:38: let go after a long straight flight, 39 m further in 4 s
+    off = sorted(land(monkeypatch, 0.8, seed, ledge=4., held=1)[0] for seed in range(20))
+    assert off[15] <= 4.5, off
+
+
+def test_a_mount_that_never_hovers_is_asked_once(monkeypatch):
+    asked = []
+    hover = control.MapControl._fly_hover
+    monkeypatch.setattr(control.MapControl, '_fly_hover', lambda self, *a: asked.append(1) or hover(self, *a))
+    for seed in range(10):
+        asked.clear()
+        _, flyer = land(monkeypatch, 0.8, seed, brake=None, ledge=3.)
+        assert len(asked) <= 1
+
+
 def test_a_flight_to_a_stop_gets_off_before_the_last_metres():
     # route_walk(): via, a run up to the stop, a walk onto it. The run may turn into a flight (12-22 13:05: 'arrive'
     # 1.5 m off still flying, on the ground 30 m further)
@@ -304,8 +333,39 @@ def test_every_flight_tells_how_it_landed(monkeypatch):
     lines = []
     monkeypatch.setattr(control.logger, 'info', lambda text, *_a, **_kw: lines.append(str(text)))
     land(monkeypatch, 0.6, 1)
+    land(monkeypatch, 0.6, 1, ledge=4.)
+    # Without a stop in the air: today's landing
+    land(monkeypatch, 0.6, 1, ledge=4., brake=None)
     told = [line for line in lines if line.startswith('Flight landing')]
-    assert len(told) == 1 and 'open ground, in passing' in told[0], told
+    assert ['open ground, in passing' in told[0], 'ledge, from hovering' in told[1], 'ledge' in told[2]] == [True] * 3
+    assert 'from hovering' not in told[2] and len(told) == 3, told
+    assert any('flies on after the release (stick at' in line for line in lines)
+
+
+def test_closing_in_has_a_time_limit(monkeypatch):
+    monkeypatch.setattr(control.MapControl, 'FLY_HOVER_LIMIT', 0.)
+    asked = []
+    close = control.MapControl._fly_hover_in
+    monkeypatch.setattr(control.MapControl, '_fly_hover_in', lambda self, *a: asked.append(1) or close(self, *a))
+    for seed in range(5):
+        asked.clear()
+        land(monkeypatch, 0.6, seed, ledge=3.)
+        assert len(asked) <= 1
+
+
+@pytest.mark.parametrize('frame', [0.3, 0.85, 1.5, 2.])
+def test_no_higher_fall_onto_a_ledge_with_slow_looks(frame, monkeypatch):
+    # A way over a rise, the ledge as high as the start: the sinking of the approach is cut short by the hovering
+    flown = [land(monkeypatch, frame, seed, metres=150., ledge=4., peak=22., cloud=True) for seed in range(20)]
+    falls = sorted(flyer.fall if flyer.fall is not None else 99. for _, flyer in flown)
+    assert falls[16] <= 8.5, falls
+
+
+@pytest.mark.parametrize('turn', [-70., 80.])
+def test_closing_in_follows_a_view_that_turns(turn, monkeypatch):
+    # 12-23 20:49:11: the cone of a flight read 141, 137, 136, 73, 346
+    off = sorted(land(monkeypatch, 0.6, seed, ledge=4., turn=turn)[0] for seed in range(20))
+    assert sum(metres <= 4. for metres in off) >= 16, off
 
 
 class TestGettingOff:

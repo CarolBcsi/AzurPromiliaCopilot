@@ -916,6 +916,8 @@ def test_goto_fly_holds_dash_during_reverse_uturn_and_updates_landed_height(monk
     nav.minimap.plane = 100000
     nav.map_camera = 200.0
     nav.nav_fly_has_stamina = False
+    # Two were seen flying on: the landing with the stick is meant here
+    nav.nav_fly_ran_on = 2
     nav.is_in_main = lambda: True
     nav.nav_interrupted = lambda: None
     nav._walk_combat = lambda *_a: False
