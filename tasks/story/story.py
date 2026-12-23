@@ -272,6 +272,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         in: Any
         out: page_main
     """
+    quest_type = 1
     # Why the step at hand cannot go on, set by the handlers: 'items' (a hand-in without the items), 'fight' (the
     # team had to retreat); '' when nothing stopped it
     story_blocker = ''
@@ -444,7 +445,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 if self.ui_additional():
                     continue
                 continue
-            image = tracker_image(self.device.image)
+            image = tracker_image(self.device.image, self.quest_type)
             entries = tracker_entries(image, OCR_TRACKER.detect_and_ocr(image))
             state = None
             # The gold entry of 星之旅谣 first; a story part inside a dungeon may be drawn in another colour
@@ -503,7 +504,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     logger.info(f'Story line {state.text}: on {found[0].cn} already, {[t.name for t in there]} done')
                     candidates = [t for t in candidates if t not in there]
         if len(candidates) > 1:
-            marker = quest_marker(self.device.image)
+            marker = quest_marker(self.device.image, self.quest_type)
             here = self.minimap.update(self.device.image).position if self.minimap.plane else None
             if marker is not None and marker.distance and here is not None:
                 def error(target):
@@ -623,7 +624,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         Returns:
             tuple | None: Area of the quest's name in the HUD tracker, None if it is not there
         """
-        image = tracker_image(self.device.image)
+        image = tracker_image(self.device.image, self.quest_type)
         for entry in tracker_entries(image, OCR_TRACKER.detect_and_ocr(image)):
             read = quest_state(entry)
             if read is not None and read.quest == state.quest and entry.box:
@@ -810,7 +811,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         Returns:
             bool: If stepped
         """
-        marker = quest_marker(self.device.image)
+        marker = quest_marker(self.device.image, self.quest_type)
         if marker is None or marker.distance is None or marker.distance > STORY_NUDGE_RANGE:
             return False
         logger.info(f'Story: face the target, {marker}')
@@ -829,7 +830,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         """
         from alasio.base.image.imfile import image_save
         from alasio.ext import env
-        from module.main import privacy_mask
+        from module.base.private import privacy_mask
         folder = os.path.join(str(env.PROJECT_ROOT), 'log', 'story')
         os.makedirs(folder, exist_ok=True)
         file = os.path.join(folder, f'{name}_{time.strftime("%Y%m%d_%H%M%S")}.webp')
@@ -940,7 +941,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         # The game's marker has the last word: the data's point of a go-to may be where the way starts (live 12-04:
         # 前往庄园 at (157.8, 1093.9), the marker 42 m on, at the manor)
         self.device.screenshot()
-        marker = quest_marker(self.device.image) if self.is_in_main() else None
+        marker = quest_marker(self.device.image, self.quest_type) if self.is_in_main() else None
         if marker is not None and marker.distance > MARKER_FAR and form != 'fight':
             # The step may be done on approach and the next one shows the same line (寻找莉莉 x3): read again, the
             # marker's distance picks the step, whose place the walk then plans to (a marker walk has no way
@@ -1007,7 +1008,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             if new is None or (new.target is not None and not new.same(state)):
                 return
             self.device.screenshot()
-            marker = quest_marker(self.device.image) if self.is_in_main() else None
+            marker = quest_marker(self.device.image, self.quest_type) if self.is_in_main() else None
             if marker is not None and marker.distance and (closest is None or marker.distance < closest - FOLLOW_MOVED):
                 # Closer to it is progress too: a long walk to it outlasts the wait (live 12-04: 97 s across
                 # 弗利斯城 to 小麦穗, 11 m from her when the wait ran out)
@@ -1174,7 +1175,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     logger.info('Story marker walk: a row of the step shows in part')
                     joystick.release()
                     return True
-                marker = quest_marker(self.device.image)
+                marker = quest_marker(self.device.image, self.quest_type)
                 if marker is None:
                     lost += 1
                     if lost >= 3:

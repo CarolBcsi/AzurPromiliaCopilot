@@ -20,5 +20,27 @@
         "help": "Minutes one run may take at most; the story goes on after the other tasks had their turn."
       }
     }
+  },
+  "SideQuest": {
+    "_info": {
+      "zh-CN": {
+        "name": "推进支线",
+        "help": "按可自动完成度与奖励依次推进已接取的「长路余音」支线。遇到无法推进的步骤时截图并跳过，次日服务器 04:00 后重试。暂时读不到任务追踪时继续检查其他支线，稍后复查。群星的试炼由单独的任务处理。"
+      },
+      "en-US": {
+        "name": "Side Quests",
+        "help": "Advance accepted 长路余音 side quests in order of how much can be automated and their rewards. Blocked steps leave a screenshot and are retried after the next 04:00 server reset. If the tracker cannot be read, check the other quests and try again later. World Trials are handled by their own task."
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "时间上限",
+        "help": "本轮推进可用的时间。到时间后让其他任务先运行，稍后继续。"
+      },
+      "en-US": {
+        "name": "Time Limit",
+        "help": "Minutes available for this run. Other tasks can run before side quests resume."
+      }
+    }
   }
 }

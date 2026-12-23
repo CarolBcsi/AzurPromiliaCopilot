@@ -1085,11 +1085,11 @@
     "Challenge": {
       "zh-CN": {
         "name": "挑战对决者",
-        "help": "开启后先挑战还没打赢的地区对决者，再用放弃对决补足每日/每周次数；关闭则只放弃对决拿参与次数"
+        "help": "开启后先挑战还没打赢的地区对决者，再用放弃对决补足每日/每周次数；开放下一地区等级的强者对决支线也会去打，支线里的对话会直接跳过，包括其中的回答；关闭则只放弃对决拿参与次数"
       },
       "en-US": {
         "name": "Challenge duelists",
-        "help": "On: first duels the region duelists not beaten yet to win, then gives duels up for the daily / weekly counts. Off: only gives duels up for the counts"
+        "help": "On: first duels the region duelists not beaten yet to win, then gives duels up for the daily / weekly counts. The side quests that open the next region level are played, too: the duel quests' dialogues are skipped, their answers included. Off: only gives duels up for the counts"
       }
     },
     "Area": {

@@ -72,6 +72,8 @@ class OcrCharacterName(Ocr):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.has_text = False
+        # The name of nobody, but half of it or more is that of a character: a misread or the avatar, not known which
+        self.like_kit = False
 
     def after_process(self, result):
         # Never log raw text here so the player's avatar name stays out of logs
@@ -83,7 +85,11 @@ class OcrCharacterName(Ocr):
             CharacterKit | None: None for the avatar
         """
         self.has_text = bool(result)
-        return match_non_avatar_kit(result)
+        kit = match_non_avatar_kit(result)
+        self.like_kit = kit is None and any(
+            2 * sum(a == b for a, b in zip(result, k.cn)) >= len(k.cn) for k in CharacterKit.all()
+            if k.cn != AVATAR and len(k.cn) == len(result))
+        return kit
 
 
 # The big name right of the character, "末音"; the avatar's shows the player's name
@@ -114,6 +120,9 @@ def find_roster_ys(image):
 
 
 class PlannerScan(GrowGear):
+    # The 灵子 equip_peek() read last, ((level, cap, exp, exp to the next level), Soul)
+    soul_worn = None
+
     def _wait_detail_after_select(self, level, exp):
         # The name, HP, and kibo level fade in after selecting a portrait: two equal reads once ready
         last, now = None, None
@@ -241,6 +250,8 @@ class PlannerScan(GrowGear):
             in: page_character (the target character already selected)
             out: page_character
         """
+        # Of this character only, also where the page does not open
+        self.soul_worn = None
         if not self._character_tab(EQUIP_TAB_ON, EQUIP_TAB):
             return None, ()
         for _ in self.loop(timeout=10):
@@ -269,6 +280,8 @@ class PlannerScan(GrowGear):
         if now and now[1] and now[0][0]:
             soul_level, cap, soul_exp, _ = now[0]
             keyword = self.soul_replace_name()
+            if keyword is not None:
+                self.soul_worn = now[0], keyword
             soul = SoulState(soul=keyword.id if keyword is not None else 0, level=soul_level, exp=soul_exp, cap=cap)
 
         gear_list = []
