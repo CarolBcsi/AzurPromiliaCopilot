@@ -133,17 +133,20 @@ def _load(scene):
 
 
 class StagePosition:
-    def __init__(self, route, way, follow=None, seed=0):
+    def __init__(self, route, way, follow=None, seed=0, by=None):
         """
         Args:
             route (StageRoute):
             way (int): Index of the place she walks to
+            by (int | None): Index of a place before it that she walks to first, from the start of the stage. The marker
+                is on `way` all the time
             follow (np.ndarray | None): What the way before learnt of it
         """
         self.route = route
         self.way = way
-        self.dist = route.dist[way]
-        self.height = route.height[way]
+        self.by = way if by is None else by
+        self.dist = route.dist[self.by]
+        self.height = route.height[self.by]
         self.goal = route.places[way]
         self.random = np.random.default_rng(seed)
         # Metres on the marker from the ground furthest away

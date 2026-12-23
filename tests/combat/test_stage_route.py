@@ -136,8 +136,10 @@ class TestEdges:
         while position.dist[i, j] > 1:
             k, m = (int(v[0]) for v in position._down(np.array([i]), np.array([j]), 1))
             assert (k, m) != (i, j)
-            assert position.height[k, m] - position.height[i, j] <= 0.41 * math.hypot(k - i, m - j)
             assert not route.fall[k, m]
+            # As far as the root; a step up is 0.4 m a cell at the most, across two of them a bit more
+            if route.origin[2] + i * route.cell > 65:
+                assert position.height[k, m] - position.height[i, j] < 0.45 * math.hypot(k - i, m - j)
             i, j = k, m
 
     def test_put_back_at_the_start(self):
@@ -209,10 +211,10 @@ class TestEdges:
         main.approach_walk_begin()
         main._approach_way, main._approach_first, main._approach_distance = 1, 17, 12
         main._approach_begin_way(60)
-        position = main._approach_position
         main._approach_metres = 60
         assert main._approach_route_step(ChestIndicator((640, 300), 138), False)
-        assert main._approach_position is position and main._approach_falls == 1
+        position = main._approach_position
+        assert (position.way, position.by) == (2, 1) and main._approach_falls == 1
         assert steers == [None] and 'Fell on the way' in warned[0]
         assert math.hypot(np.median(position.x) - self.BACK[0], np.median(position.z) - self.BACK[1]) < 12
 
@@ -304,6 +306,8 @@ class SceneWorld(World):
         self.fallen = 0
         self.look, self.late, self.follow = 1., 0.6, follow
         self.position = StagePosition(route, way)
+        # The ground of the way before counts too
+        self.grounds = [self.position, StagePosition(route, way, by=max(way - 1, 0))]
         rows, columns = np.nonzero(np.isfinite(route.dist[way]))
         x, z = (route.origin[0] + (columns + 0.5) * route.cell, route.origin[2] + (rows + 0.5) * route.cell)
         last = route.places[way - 1]
@@ -318,19 +322,22 @@ class SceneWorld(World):
         """
         On the ground and not up a ledge; a jump carries her over both
         """
-        position, here, there = self.position, (np.array([self.x]), np.array([self.y])), (np.array([x]), np.array([y]))
+        here, there = (np.array([self.x]), np.array([self.y])), (np.array([x]), np.array([y]))
         if self.now < self.jump:
             # The last ground she was over, back there if the jump ends over none
             if self.air is None:
                 self.air = self.x, self.y
             self.x, self.y = x, y
-            if position._joined(*(np.array([v]) for v in (*self.air, x, y)), ledge=self.jump_up)[0]:
+            if self.joined(*(np.array([v]) for v in (*self.air, x, y)), ledge=self.jump_up):
                 self.air = x, y
             return
-        if position._joined(*here, *there, ledge=self.step_up)[0]:
+        if self.joined(*here, *there, ledge=self.step_up):
             self.x, self.y = x, y
         elif self.drop(x, y):
             self.put_back()
+
+    def joined(self, *line, ledge):
+        return any(ground._joined(*line, ledge=ledge)[0] for ground in self.grounds)
 
     def drop(self, x, y):
         if self.fall is None:

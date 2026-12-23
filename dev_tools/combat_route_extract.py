@@ -250,19 +250,31 @@ def drops(reached, walls, covers, origin, shape):
     Returns:
         np.ndarray: Cells up to 2 m beside that ground she falls from
     """
-    fall, seen = np.zeros(shape, bool), {(i, j) for i, j, _ in reached}
+    fall, landed = np.zeros(shape, bool), np.zeros(shape, bool)
+    seen = {(i, j) for i, j, _ in reached}
     edge = [(i, j, h, 0) for i, j, h in reached]
+    near = set()
     for i, j, h, steps in edge:
         for k, m in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
-            if (k, m) in seen or steps == 4 or not (0 <= k < shape[0] and 0 <= m < shape[1]):
+            if (k, m) in seen or (k, m, round(h)) in near or steps == 4 \
+                    or not (0 <= k < shape[0] and 0 <= m < shape[1]):
                 continue
-            seen.add((k, m))
+            near.add((k, m, round(h)))
             low, heights = int((h + BODY[0] - origin[1]) / 0.25), covers.get((k, m), ())
-            if any((m, y, k) in walls for y in range(low, low + 4)) \
-                    or any(-DROP <= other - h < HEADROOM[1] for other in heights):
+            if any(-DROP <= other - h < HEADROOM[1] for other in heights):
+                # An edge of the ground above it is not one of the ground that goes on there
+                landed[k, m] = True
+                continue
+            if any((m, y, k) in walls for y in range(low, low + 4)):
                 continue
             fall[k, m] = True
             edge.append((k, m, h, steps + 1))
+    fall &= ~landed
+    # Not a crack she steps over: only where a square of a metre is free
+    wide = fall[:-1, :-1] & fall[1:, :-1] & fall[:-1, 1:] & fall[1:, 1:]
+    fall[:] = False
+    for di, dj in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        fall[di:shape[0] - 1 + di, dj:shape[1] - 1 + dj] |= wide
     return fall
 
 
@@ -322,12 +334,14 @@ def clearance(cells, dear):
     return out
 
 
-def ways(ground, goal, walls=None, floor=0., fall=None):
+def ways(ground, goal, walls=None, floor=0., fall=None, covers=None, back=True):
     """
     Args:
         walls (set | None): The walls of collider_ground(), `floor` the height of their lowest cell: gaps they do not
             close are jumped. A thin wall is a gap of the mesh too, so none are jumped without them
         fall (np.ndarray | None): drops()
+        covers (dict | None): All surfaces of collider_ground(), she does not pass through one
+        back (bool): False for the ways from `goal` to there
 
     Returns:
         dict: (row, column, height) -> metres of the way from there to the goal, more beside a wall or an edge (see
@@ -357,6 +371,10 @@ def ways(ground, goal, walls=None, floor=0., fall=None):
         cells = {(round(i + di * k / steps), round(j + dj * k / steps)) for k in range(1, steps)}
         return any((b, y, a) in walls for a, b in cells for y in range(low, low + 4))
 
+    def through(cell, low, high):
+        """If a surface is between two heights of a cell: 12-23, 620, a way off a root went into the ground under it"""
+        return any(low + HEADROOM[0] < other < high + HEADROOM[0] for other in (covers or {}).get(cell, ()))
+
     done, best, heap = set(), {goal: 0.}, [(0., goal)]
     while heap:
         cost, node = heapq.heappop(heap)
@@ -367,11 +385,13 @@ def ways(ground, goal, walls=None, floor=0., fall=None):
         for di, dj, length in offsets:
             for other in ground.get((i + di, j + dj), ()):
                 # Walked from `other` to `h`: the search goes backwards
-                rise = h - other
+                rise = h - other if back else other - h
                 if max(abs(di), abs(dj)) == 1 and (abs(rise) <= STEP if walls is None else
                                                    -STEP <= rise <= STEP_WALKED):
                     step = length * narrow[i + di, j + dj]
-                elif walls is not None and -DOWN <= rise <= UP and not closed(i, j, di, dj, max(h, other)):
+                elif walls is not None and -DOWN <= rise <= UP and not closed(i, j, di, dj, max(h, other)) \
+                        and not through((i, j) if (rise < 0) == back else (i + di, j + dj),
+                                        min(h, other), max(h, other)):
                     # A climb is dear, one step up to open ground before a row of boulders, but all that is jumped is
                     # less than WALL_NEARER of tasks/combat/stage_route.py
                     step = length + 2 + (2 * rise if rise > 0 else -rise * 0.5) + (0.5 if beside_wall(i, j) else 0)
@@ -397,17 +417,17 @@ def scene_route(places, vertices, triangles, colliders):
     arrays = {'origin': origin.astype(np.float32), 'cell': np.float32(CELL), 'places': points.astype(np.float32)}
     known = []
     for k, place in enumerate(places):
-        ground, walls = mesh, None
+        ground, walls, covers = mesh, None, None
         for source in ('mesh', 'colliders'):
             if source == 'colliders':
                 before = points[:k + 1]
                 low, high = before.min(axis=0) - COLLIDER_MARGIN, before.max(axis=0) + COLLIDER_MARGIN
                 ground, walls, covers = collider_ground(colliders(low, high), origin, shape)
-            best = ways(ground, nearest(ground, origin, place), walls, origin[1])
+            best = ways(ground, nearest(ground, origin, place), walls, origin[1], covers=covers)
             if walls:
                 fall = drops(list(best), walls, covers, origin, shape)
                 arrays['fall'] = arrays.get('fall', False) | fall
-                best = ways(ground, nearest(ground, origin, place), walls, origin[1], fall)
+                best = ways(ground, nearest(ground, origin, place), walls, origin[1], fall, covers)
             begin = [best.get(nearest(ground, origin, before)) for before in places[:k]]
             start = begin[-1] if k else 0.
             if start is not None:
@@ -415,10 +435,16 @@ def scene_route(places, vertices, triangles, colliders):
         known.append(start is not None)
         limit = max((cost for cost in begin if cost is not None), default=0.) + BEYOND
         dist, height = np.full(shape, NO_WAY, np.uint16), np.zeros(shape, np.int16)
+        # Of two grounds of a cell the one that is less of a detour on the way from the place before. 12-23, 620: the
+        # ground under a root is nearer to the 3rd place, but she walks on the root
+        detour = {} if not walls or start is None else ways(
+            ground, nearest(ground, origin, places[k - 1]), walls, origin[1], fall, covers, back=False)
+        least = np.full(shape, np.inf)
         for (i, j, h), cost in best.items():
-            value = round(cost * 10)
-            if cost <= limit and value < dist[i, j]:
-                dist[i, j] = value
+            rank = cost + (detour.get((i, j, h), 1000.) if detour else 0.)
+            if cost <= limit and rank < least[i, j]:
+                least[i, j] = rank
+                dist[i, j] = round(cost * 10)
                 height[i, j] = round((h - origin[1]) * 100)
         if None in begin[:-1] and start is not None:
             # No way from the first places on this ground: to the place before
@@ -428,6 +454,9 @@ def scene_route(places, vertices, triangles, colliders):
         arrays[f'dist{k}'], arrays[f'height{k}'] = dist, height
         length = 'none' if start is None else f'{start:.1f} m on the {source}'
         print(f'  way {k}: {length if k else "to the first place"}')
+    if 'fall' in arrays:
+        # Beside the ground of one way, on the ground of another: she lands there
+        arrays['fall'] = arrays['fall'] & np.all([arrays[f'dist{k}'] == NO_WAY for k in range(len(places))], axis=0)
     arrays['known'] = np.array(known)
     return arrays
 
