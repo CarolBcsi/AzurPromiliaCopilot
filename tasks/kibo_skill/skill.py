@@ -45,8 +45,12 @@ KIBO_SKILL = ClickButton((958, 389, 982, 413), name='KIBO_SKILL')
 KIBO_SKILL_RING = ((970, 401), 36)
 # The stage the casts are made in: the first daily commission, open to every account that has the dailies
 CAST_STAGE = DailyDungeon.find(101)
-# Seconds a batch needs at least: its kibo changes and one stage visit
-BATCH_MIN = 120
+# Seconds left for a batch to start, at most half of the setting: codex pages and kibo changes are 150 s, a visit of the
+# stage 47 s for up to 3 casts (12-20 to 12-24: a second batch with less left had 1 or 2 visits, every day)
+BATCH_MIN = 300
+# Seconds for the catalog to come back after the stage. The game opens it again by itself, once in 63 visits it stayed
+# in the world (12-24 05:45, GameStuckError)
+CATALOG_WAIT = 6
 # Seconds to wait for a charged kibo, and for its ring to empty after the tap
 CAST_READY_WAIT = 4
 CAST_DONE_WAIT = 3
@@ -481,6 +485,39 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         self.combat_leave()
         self.combat_defeat_exit()
 
+    def handle_combat_ready(self, interval=2):
+        """
+        The catalog that comes back after a visit does not take the first tap (12 of 13 on 12-24), again soon.
+        """
+        return super().handle_combat_ready(interval=interval)
+
+    def skill_stage_set(self):
+        """
+        Returns:
+            bool: If the stage of the casts is selected
+
+        Pages:
+            in: any
+            out: page_dungeon_daily, the catalog of the stage
+        """
+        self.ui_ensure(page_dungeon_daily)
+        return self.dungeon_stage_set(CAST_STAGE) and self.dungeon_difficulty_set(CAST_STAGE, 'I') is not None
+
+    def skill_stage_back(self):
+        """
+        Returns:
+            bool: If the catalog is there for the next visit
+
+        Pages:
+            in: the catalog of the stage, or the world if the game did not open it again
+            out: the catalog of the stage
+        """
+        for _ in self.loop(skip_first=False, timeout=CATALOG_WAIT):
+            if self.is_combat_ready():
+                return True
+        logger.info('The catalog did not come back after the stage, open it')
+        return self.skill_stage_set()
+
     def skill_cast_run(self, slots, wanted, deadline):
         """
         Enter the stage, cast with each member whose kibo still wants casts, leave; again until done or the deadline.
@@ -494,8 +531,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             dict[int, int]: species -> casts done
         """
         logger.hr('KiboSkill casts', level=2)
-        self.ui_ensure(page_dungeon_daily)
-        if not self.dungeon_stage_set(CAST_STAGE) or self.dungeon_difficulty_set(CAST_STAGE, 'I') is None:
+        if not self.skill_stage_set():
             return {}
         self.combat_cost = 30
         self.combat_limit = 0
@@ -506,7 +542,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         stamina = None
         misses = 0
         while any(done[s] < wanted[s] for s in wanted) and time.time() < deadline and misses < 3:
-            if not self.combat_prepare():
+            if not self.skill_stage_back() or not self.combat_prepare():
                 break
             if stamina is None:
                 stamina = self.combat_resource
@@ -529,7 +565,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
     Run
     """
 
-    def skill_batches(self, record, preset, deadline, day):
+    def skill_batches(self, record, preset, deadline, day, batch_min=BATCH_MIN):
         """
         Set up the preset, then batch after batch: choose three species, read the pages of the ones never read, put
         their kibo on the preset, cast until their goals or the deadline.
@@ -551,7 +587,10 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             return
 
         start = time.time()
-        while deadline - time.time() > BATCH_MIN:
+        # the first batch has the preset and the scan behind it, only the ones after it ask for the time again
+        first = True
+        while first or deadline - time.time() > batch_min:
+            first = False
             # Read the pages of the chosen ones first, a species never read is assumed at 0/3
             for _ in range(5):
                 targets = choose(record, at_hand)
@@ -602,12 +641,14 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         record = SkillRecord.for_config(self.config.config_name)
         day = server_day()
         spent = record.spent(day)
-        budget = int(conf.TimeLimit) * 60 - spent
+        limit = int(conf.TimeLimit) * 60
+        budget = limit - spent
+        batch_min = min(BATCH_MIN, limit / 2)
         start = time.time()
         logger.attr('KiboSkillBudget', f'{max(budget, 0):.0f}s')
         try:
-            if budget > BATCH_MIN:
-                self.skill_batches(record, int(conf.Preset), start + budget, day)
+            if budget > batch_min:
+                self.skill_batches(record, int(conf.Preset), start + budget, day, batch_min)
             logger.attr('KiboSkillClaimed', self.codex_claim())
         finally:
             # the batches counted their own time as they went, the rest (setup, claim, the way back) goes on top
