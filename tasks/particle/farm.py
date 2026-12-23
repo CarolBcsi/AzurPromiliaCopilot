@@ -135,6 +135,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     _particle_sheet: PrivateSheet = None
     _particle_looks = 0
     _particle_seen: Counter = None
+    # The first look after a lock-on at that camp, written when the camp is over
+    _particle_locked = None
 
     """
     Settings
@@ -337,6 +339,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         Yields:
             PlateGate | None: None for a target that is no particle camp
         """
+        self._particle_sheet = self._particle_locked = None
         camp = target_camp(target) if target is not None else None
         if camp is None:
             yield None
@@ -354,7 +357,6 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             yield gate
         finally:
             self._particle_gate = previous
-            self.particle_sheet_keep(target)
 
     def particle_sheet_add(self, plates):
         """
@@ -371,17 +373,32 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         self._particle_sheet.add(image, [(plate.icon[0] - 15, plate.icon[1]) for plate in plates],
                                  [f'{now} {species or "? " + why}' for species, _, why in readings])
 
-    def particle_sheet_keep(self, target):
+    def particle_sheet_keep(self, target, write=True):
+        """
+        Once the camp is over: a picture takes seconds to write on a small host (12-23: 1.7-3.5 s), half of the time a
+        fight has to be started in
+
+        Args:
+            target (RouteTarget):
+            write (bool): False for the line in the log alone
+        """
         sheet, self._particle_sheet = self._particle_sheet, None
+        locked, self._particle_locked = self._particle_locked, None
         if sheet is None:
             return
-        file = save_sheet(sheet, 'plates', f'{target.plane}_{target.position[0]:.0f}_{target.position[1]:.0f}',
-                          keep=PLATE_SHEETS) if sheet.cells else 'no plate'
-        logger.attr('ParticlePlates', f'{self._particle_looks} looks, {dict(self._particle_seen)}, {file}')
+        file = 'not written' if sheet.cells else 'no plate'
+        if write:
+            name = f'{target.plane}_{target.position[0]:.0f}_{target.position[1]:.0f}'
+            if sheet.cells:
+                file = save_sheet(sheet, 'plates', name, keep=PLATE_SHEETS)
+            if locked is not None:
+                save_frame(locked, 'particle', f'{name}_locked')
+        logger.attr('ParticlePlates', f'{self._particle_looks} looks, {dict(self._particle_seen)}, '
+                                      f'{sheet.left_out} left out, {file}')
 
     def field_kibo_plates(self):
         plates = super().field_kibo_plates()
-        if self._field_starting and self._particle_sheet is not None:
+        if self._field_starting and self._particle_gate is not None:
             self.particle_sheet_add(plates)
         if plates and self._particle_gate is not None:
             plates = self._particle_gate.filter(self, plates)
@@ -394,7 +411,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             name, off = gate.nearest
             logger.attr('ParticleLock', f'{gate.label}, nearest to the crosshair: {name or "no plate"}, {off:.0f} px, '
                                         f'surely its own: {self._field_own}')
-            self.particle_capture('locked')
+            if self._particle_locked is None:
+                self._particle_locked = self.device.image.copy()
 
     def field_special_kibo(self):
         special = super().field_special_kibo()
@@ -567,6 +585,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         if not self.particle_team_ok():
             raise ParticleFarmOver('team low')
         result = self.particle_camp_fight(target, provoke=True)
+        # Nothing is written while the team is low and enemies may still be near
+        self.particle_sheet_keep(target, write=result != 'retreat')
         if result == 'special':
             # Rests SKIPPED_RETRY: the special kibo may have moved on by then
             return SKIP
