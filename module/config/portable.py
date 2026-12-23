@@ -25,7 +25,7 @@ _GROUPS = {
     'Home', 'HomeCollect', 'HomeFarm', 'HomeBuild', 'HomeFeed', 'HomeLabour',
     'HomeForge', 'HomeOrder', 'HomeCook', 'HomeHatch', 'HomeProduce',
     'Freebies', 'ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'ShopEvent',
-    'SpecialExchange', 'StoryQuest',
+    'SpecialExchange', 'StoryQuest', 'SideQuest',
     'MainQuestClear', 'WorldTrial', 'ParticleFarm', 'BagBox', 'KiboGrow', 'KiboSkill', 'Affinity',
     'HomeFruitTree', 'HomeRanch', 'HomeTech', 'HomeTotem', 'HomeMill', 'WorldShop',
     'DailyReport',

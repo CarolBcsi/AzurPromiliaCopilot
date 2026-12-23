@@ -796,6 +796,26 @@
       "zh-CN": "查看任务日志",
       "en-US": "Read the quest journal"
     },
+    "Side quest run": {
+      "zh-CN": "支线任务",
+      "en-US": "Side quests"
+    },
+    "Side quest: {} ({})": {
+      "zh-CN": "支线：{}（{}）",
+      "en-US": "Side quest: {} ({})"
+    },
+    "Side target {}": {
+      "zh-CN": "支线：找目标 {}",
+      "en-US": "Side quest: find {}"
+    },
+    "Quest journal side list": {
+      "zh-CN": "读取支线列表",
+      "en-US": "Scan the side quest journal"
+    },
+    "Track side quest {} ({})": {
+      "zh-CN": "追踪支线：{}（{}）",
+      "en-US": "Track side quest: {} ({})"
+    },
     "Game time set {}:00": {
       "zh-CN": "调整游戏时间到 {}:00",
       "en-US": "Set the game time to {}:00"

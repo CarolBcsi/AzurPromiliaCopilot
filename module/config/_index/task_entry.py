@@ -197,6 +197,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.shop.shop import Shop
         Shop(config=self.config, device=self.device).run()
 
+    def SideQuest(self):
+        from tasks.story.side_story import SideQuest
+        SideQuest(config=self.config, device=self.device).run()
+
     def SpecialExchange(self):
         from tasks.shop.special import SpecialExchange
         SpecialExchange(config=self.config, device=self.device).run()

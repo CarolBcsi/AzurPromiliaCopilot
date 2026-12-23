@@ -476,6 +476,13 @@
     },
     "config": {"task": ["StoryQuest"], "group": []}
   },
+  "SideQuest": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "SideQuest"},
+      "SideQuest": {"file": "story/story_model.py", "cls": "SideQuest", "task": "SideQuest"}
+    },
+    "config": {"task": ["SideQuest"], "group": []}
+  },
   "PresetApply": {
     "group": {
       "PresetApply": {"file": "tool/tool_model.py", "cls": "PresetApply", "task": "PresetApply"}

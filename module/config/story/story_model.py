@@ -10,3 +10,7 @@ import typing_extensions as e
 
 class StoryQuest(a.GroupBase):
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
+
+
+class SideQuest(a.GroupBase):
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30

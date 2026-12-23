@@ -301,6 +301,10 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerU04"
     StoryQuest: "story.StoryQuest"
 
+    # ----- SideQuest -----
+    # Scheduler: "alasio.SchedulerU04"
+    SideQuest: "story.SideQuest"
+
     """
     ========== nav: tool ==========
     """

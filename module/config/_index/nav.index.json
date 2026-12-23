@@ -628,6 +628,13 @@
         "zh-CN": "推进主线",
         "en-US": "Main Story"
       }
+    },
+    "card-SideQuest-SideQuest": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "推进支线",
+        "en-US": "Side Quests"
+      }
     }
   },
   "tool": {

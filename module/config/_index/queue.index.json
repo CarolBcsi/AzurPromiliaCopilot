@@ -183,6 +183,10 @@
     "zh-CN": "推进主线",
     "en-US": "Main Story"
   },
+  "SideQuest": {
+    "zh-CN": "推进支线",
+    "en-US": "Side Quests"
+  },
   "PresetApply": {
     "zh-CN": "一键方案配置",
     "en-US": "One-Click Presets"
