@@ -3,6 +3,7 @@ import os
 import zipfile
 from collections import deque
 from datetime import datetime
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -136,3 +137,25 @@ def test_team_card_of_the_player(logged, names, monkeypatch):
     assert [card.name for card in main.team_cards_read(names=True)] == ['末音', AVATAR, '夏儿']
     assert '末音' in str(logged) and NAME not in str(logged)
     assert names == {NAME}
+
+
+def test_no_golden_frame_has_a_readable_plate():
+    """The frames of the repository are public"""
+    from module.ocr.models import OCR_MODEL
+    pages = []
+    for folder in ('collection', 'docs'):
+        for path in sorted(Path(ROOT).parent.joinpath(folder).rglob('*')):
+            if path.suffix not in ('.webp', '.png'):
+                continue
+            image = image_load(str(path))
+            if image.shape != (720, 1280, 3):
+                continue
+            plate = private.result_plate(image)
+            if plate is None:
+                continue
+            pages.append(f'{path.parent.name}/{path.name}')
+            x1, y1, x2, y2 = plate
+            middle = (x1 + x2) // 2
+            assert image[y1 + 4:y2 - 4, middle - 45:middle + 45].max() == 0, f'{path}: the nickname is not masked'
+            assert OCR_MODEL.rec(image[y1:y2, x1:x2])[0].strip() == '', f'{path}: text is left on the plate'
+    assert set(PAGES) <= set(pages)
