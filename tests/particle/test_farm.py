@@ -1,3 +1,7 @@
+import time
+from dataclasses import replace
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 from alasio.base.timer import Timer
@@ -8,7 +12,9 @@ from module.config.config_file import ConfigFile
 from tasks.combat.field import FieldCombat
 from tasks.map.keywords import MapPlane
 from tasks.map.route.record import RouteRecord
+from tasks.map.route.target import select_targets
 from tasks.map.world.world import DONE, FAILED, SKIP, RouteRun
+from tasks.particle import farm
 from tasks.particle.farm import ParticleFarm, ParticleFarmOver
 from tasks.particle.plan import ParticleGain, target_camp
 from tasks.stroll.census import Census
@@ -144,6 +150,50 @@ class TestStop:
         stub.minimap.position = (x + 60., z)
         assert stub.handle_walk_combat()
         assert stub.particle_stop(stops[1]) == SKIP
+
+
+class TestNeighbours:
+    @pytest.fixture
+    def pair(self, stub, tmp_path, monkeypatch):
+        """The camp won and the one 19 m next to it, 12-23 20:49"""
+        targets = {t.object_id: t for t in select_targets(101000, categories=['enemy_fixed'])}
+        won, other = targets[4500046], targets[4500044]
+        stub.particle_record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        stub.particle_leg_targets = (won, other)
+        stub.here = won.position
+        stub.turned, stub.plates = [], []
+        stub.minimap.update = lambda image: SimpleNamespace(position=stub.here)
+        stub.camera_set = lambda bearing: stub.turned.append(bearing) or True
+        stub.field_kibo_plates = lambda: stub.plates
+        monkeypatch.setattr(stub.device, 'screenshot', lambda: stub.device.image)
+        monkeypatch.setattr(farm, 'NEIGHBOUR_SECONDS', 0)
+        return stub, won, other
+
+    def test_nothing_there_is_skipped_until_it_respawns(self, pair):
+        stub, won, other = pair
+        stub.particle_neighbours(won)
+        # South of her, the view is turned once
+        assert len(stub.turned) == 1 and abs(abs(stub.turned[0]) - 180) < 10
+        assert not stub.particle_record.available(other)
+        assert stub.particle_record.available(other, now=time.time() + 601)
+        assert not stub._field_starting
+
+    def test_a_plate_there_is_gone_to(self, pair):
+        stub, won, other = pair
+        stub.plates = [object()]
+        stub.particle_neighbours(won)
+        assert stub.turned and stub.particle_record.available(other)
+
+    @pytest.mark.parametrize('here,height,turns', [
+        # No place, around her, too far off, on a ledge, the view stays
+        (None, 0, True), ((0, 4), 0, True), ((0, 25), 0, True), ((0, 15), 6, True), ((0, 15), 0, False)])
+    def test_a_look_that_does_not_tell_skips_nothing(self, pair, here, height, turns):
+        stub, won, other = pair
+        stub.here = here and (other.position[0] + here[0], other.position[1] + here[1])
+        stub.camera_set = lambda bearing: turns
+        won = replace(won, height=other.height + height)
+        stub.particle_neighbours(won)
+        assert stub.particle_record.available(other)
 
 
 class TestRun:
