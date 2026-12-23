@@ -310,6 +310,7 @@ DuelQuestStage_3001 = DuelQuestStage(
     cn='忒拉拉',
     en='',
     jp='テララ',
+    recommend_level=35,
 )
 DuelQuestStage_3002 = DuelQuestStage(
     id=3002,
@@ -317,6 +318,7 @@ DuelQuestStage_3002 = DuelQuestStage(
     cn='璐璐卡',
     en='',
     jp='ルルカ',
+    recommend_level=55,
 )
 DuelQuestStage_3003 = DuelQuestStage(
     id=3003,
@@ -324,6 +326,7 @@ DuelQuestStage_3003 = DuelQuestStage(
     cn='米蒂',
     en='',
     jp='ミィティ',
+    recommend_level=65,
 )
 DuelQuestStage_3004 = DuelQuestStage(
     id=3004,
@@ -331,6 +334,7 @@ DuelQuestStage_3004 = DuelQuestStage(
     cn='村长',
     en='',
     jp='村長',
+    recommend_level=75,
 )
 DuelQuestStage_3005 = DuelQuestStage(
     id=3005,
@@ -338,6 +342,7 @@ DuelQuestStage_3005 = DuelQuestStage(
     cn='法兰塔',
     en='',
     jp='ファランタ',
+    recommend_level=85,
 )
 DuelQuestStage_3006 = DuelQuestStage(
     id=3006,
@@ -345,6 +350,7 @@ DuelQuestStage_3006 = DuelQuestStage(
     cn='赛罗罗',
     en='',
     jp='シロロ',
+    recommend_level=65,
 )
 DuelQuestStage_3007 = DuelQuestStage(
     id=3007,
@@ -352,6 +358,7 @@ DuelQuestStage_3007 = DuelQuestStage(
     cn='夏儿',
     en='',
     jp='シャル',
+    recommend_level=70,
 )
 DuelQuestStage_3008 = DuelQuestStage(
     id=3008,
@@ -359,6 +366,7 @@ DuelQuestStage_3008 = DuelQuestStage(
     cn='姬瑟贝露',
     en='',
     jp='キャスベル',
+    recommend_level=75,
 )
 DuelQuestStage_3009 = DuelQuestStage(
     id=3009,
@@ -366,6 +374,7 @@ DuelQuestStage_3009 = DuelQuestStage(
     cn='小麦穗',
     en='',
     jp='コムギ',
+    recommend_level=85,
 )
 DuelQuestStage_3010 = DuelQuestStage(
     id=3010,
@@ -373,6 +382,7 @@ DuelQuestStage_3010 = DuelQuestStage(
     cn='枫糖',
     en='',
     jp='メイプル',
+    recommend_level=100,
 )
 DuelQuestStage_3020 = DuelQuestStage(
     id=3020,
@@ -380,6 +390,7 @@ DuelQuestStage_3020 = DuelQuestStage(
     cn='冷静的对决者',
     en='',
     jp='冷静なファイター',
+    recommend_level=95,
 )
 DuelQuestStage_3021 = DuelQuestStage(
     id=3021,
@@ -387,6 +398,7 @@ DuelQuestStage_3021 = DuelQuestStage(
     cn='热情的对决者',
     en='',
     jp='熱血ファイター',
+    recommend_level=95,
 )
 DuelQuestStage_3022 = DuelQuestStage(
     id=3022,
@@ -394,6 +406,7 @@ DuelQuestStage_3022 = DuelQuestStage(
     cn='沉稳的对决者',
     en='',
     jp='落ち着いたファイター',
+    recommend_level=95,
 )
 DuelQuestStage_8001 = DuelQuestStage(
     id=8001,
@@ -401,6 +414,7 @@ DuelQuestStage_8001 = DuelQuestStage(
     cn='古米乃',
     en='',
     jp='グミナ',
+    recommend_level=40,
 )
 DuelQuestStage_8002 = DuelQuestStage(
     id=8002,
@@ -408,6 +422,7 @@ DuelQuestStage_8002 = DuelQuestStage(
     cn='坚石',
     en='',
     jp='ロック',
+    recommend_level=50,
 )
 DuelQuestStage_8003 = DuelQuestStage(
     id=8003,
@@ -415,6 +430,7 @@ DuelQuestStage_8003 = DuelQuestStage(
     cn='朗库',
     en='',
     jp='ロンク',
+    recommend_level=60,
 )
 DuelQuestStage_8004 = DuelQuestStage(
     id=8004,
@@ -422,6 +438,7 @@ DuelQuestStage_8004 = DuelQuestStage(
     cn='恰拉其',
     en='',
     jp='チャラキ',
+    recommend_level=65,
 )
 DuelQuestStage_8005 = DuelQuestStage(
     id=8005,
@@ -429,6 +446,7 @@ DuelQuestStage_8005 = DuelQuestStage(
     cn='村长',
     en='',
     jp='村長',
+    recommend_level=70,
 )
 DuelQuestStage_8006 = DuelQuestStage(
     id=8006,
@@ -436,6 +454,7 @@ DuelQuestStage_8006 = DuelQuestStage(
     cn='盖治',
     en='',
     jp='ゲージ',
+    recommend_level=75,
 )
 DuelQuestStage_8007 = DuelQuestStage(
     id=8007,
@@ -443,6 +462,7 @@ DuelQuestStage_8007 = DuelQuestStage(
     cn='拉鲁',
     en='',
     jp='ラル',
+    recommend_level=80,
 )
 DuelQuestStage_9001 = DuelQuestStage(
     id=9001,
@@ -450,6 +470,7 @@ DuelQuestStage_9001 = DuelQuestStage(
     cn='恰拉其',
     en='',
     jp='チャラキ',
+    recommend_level=30,
 )
 DuelQuestStage_9002 = DuelQuestStage(
     id=9002,
@@ -457,6 +478,7 @@ DuelQuestStage_9002 = DuelQuestStage(
     cn='库库雅',
     en='',
     jp='ククヤ',
+    recommend_level=30,
 )
 DuelQuestStage_9003 = DuelQuestStage(
     id=9003,
@@ -464,6 +486,7 @@ DuelQuestStage_9003 = DuelQuestStage(
     cn='赤牙',
     en='',
     jp='赤牙',
+    recommend_level=30,
 )
 DuelQuestStage_10001 = DuelQuestStage(
     id=10001,
@@ -471,6 +494,7 @@ DuelQuestStage_10001 = DuelQuestStage(
     cn='',
     en='',
     jp='',
+    recommend_level=20,
 )
 DuelQuestStage_20001 = DuelQuestStage(
     id=20001,
@@ -478,6 +502,7 @@ DuelQuestStage_20001 = DuelQuestStage(
     cn='楚期',
     en='',
     jp='楚期',
+    recommend_level=80,
 )
 DuelQuestStage_20003 = DuelQuestStage(
     id=20003,
@@ -485,6 +510,7 @@ DuelQuestStage_20003 = DuelQuestStage(
     cn='楚期',
     en='',
     jp='楚期',
+    recommend_level=80,
 )
 DuelQuestStage_20004 = DuelQuestStage(
     id=20004,
@@ -492,6 +518,7 @@ DuelQuestStage_20004 = DuelQuestStage(
     cn='楚期',
     en='',
     jp='楚期',
+    recommend_level=80,
 )
 DuelQuestStage_20005 = DuelQuestStage(
     id=20005,
@@ -499,6 +526,7 @@ DuelQuestStage_20005 = DuelQuestStage(
     cn='楚期',
     en='',
     jp='楚期',
+    recommend_level=80,
 )
 DuelQuestStage_20006 = DuelQuestStage(
     id=20006,
@@ -506,6 +534,7 @@ DuelQuestStage_20006 = DuelQuestStage(
     cn='楚期',
     en='',
     jp='楚期',
+    recommend_level=80,
 )
 # 燎焰 简单难度
 DuelStage_1001 = DuelStage(
