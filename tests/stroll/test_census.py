@@ -4,9 +4,8 @@ import pytest
 from alasio.testing.screenshot import image
 
 from module.config.config_file import ConfigFile
-from tasks.chest.indicator import SCREEN_CENTRE_X
-from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.control.waypoint import GotoController
+from tasks.map.resource.resource import view_angle
 from tasks.stroll.census import CENSUS_MERGE, Census
 from tasks.stroll.stroll import Stroll
 
@@ -91,7 +90,7 @@ class TestCensusLook:
         assert ref == 0
         assert math.hypot(x, z) == pytest.approx(16., abs=0.2)
         bearing = math.degrees(math.atan2(x, z))
-        expected = GotoController.CONE_OFFSET + math.degrees(math.atan2(338 - SCREEN_CENTRE_X, CAMERA_FOCAL))
+        expected = GotoController.CONE_OFFSET + view_angle(338, 16)
         assert abs(bearing - expected) < 2.
 
     @image('chest/indicator.webp')

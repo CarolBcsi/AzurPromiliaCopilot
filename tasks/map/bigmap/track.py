@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 
 from module.ocr.ocr import Digit
-from tasks.map.resource.const import CAMERA_FOCAL
+from tasks.map.resource.resource import view_angle
 
 # The marker's icon is the node's blue crystal with a white outline and no background of its own: found by colour,
 # not a template (the scene behind it changes, a template with it did not match the same icon 712 m away)
@@ -27,10 +27,9 @@ DISTANCE_WHITE = (25, 150)
 # text), top bar, right column, skills, bottom bar
 HUD_AREAS = ((0, 0, 260, 220), (40, 220, 135, 400), (0, 0, 1280, 70), (1180, 0, 1280, 720),
              (840, 340, 1280, 720), (0, 620, 1280, 720))
-SCREEN_CENTRE_X = 640
-# A node out of view has its icon on this ellipse round the view, as a chest has: centre and half axes; the crystal is
-# HELD_ABOVE px above the middle of the icon. The three captures of 12-03 lie within 1 % of it, the nodes of the two with
-# a fix some 125 degrees to the side. A marker inside this share of it is in view
+# A node out of view has its icon on this ellipse round the view, as a chest has: centre and half axes, and the px the
+# crystal is above the middle of the icon. The three captures of 12-03 lie within 1 % of it, the nodes of the two with a
+# fix were some 125 degrees to the side. A marker inside this share of it is in view
 HELD_CENTRE = (638, 364)
 HELD_AXES = (416, 234)
 HELD_ABOVE = 8
@@ -140,7 +139,7 @@ def bigmap_tracked_edge(image):
     return None
 
 
-def marker_position(marker, node, camera, focal=CAMERA_FOCAL, height=0.):
+def marker_position(marker, node, camera, height=0.):
     """
     Where the player is from a tracked marker.
 
@@ -148,7 +147,6 @@ def marker_position(marker, node, camera, focal=CAMERA_FOCAL, height=0.):
         marker (TrackedMarker):
         node (tuple[float, float]): World (x, z) of the node tracked
         camera (float): Bearing of the screen centre, degrees clockwise from north (z up)
-        focal (float): Focal length of the camera, px
         height (float): Metres the node is above the player: the distance on the HUD is 3D (296 m to 雾叶密林 from
             灰石遗迹, 60 m higher, 290 m on the map; 712 m to 融冬湖 from 弗利斯城邦's landing, 99 m lower, 705 m)
 
@@ -158,5 +156,5 @@ def marker_position(marker, node, camera, focal=CAMERA_FOCAL, height=0.):
     if not marker.distance or marker.held:
         return None
     distance = math.sqrt(max(marker.distance ** 2 - height ** 2, 0.))
-    bearing = math.radians(camera) + math.atan2(marker.point[0] - SCREEN_CENTRE_X, focal)
+    bearing = math.radians(camera + view_angle(marker.point[0], distance))
     return (node[0] - distance * math.sin(bearing), node[1] - distance * math.cos(bearing))
