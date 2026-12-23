@@ -3,6 +3,7 @@ from alasio.testing.screenshot import image
 
 from tasks.home.home import Home
 from tasks.home.ranch import (
+    BOX_DRAGS,
     GUIDE_RANCH_SPECIES, RanchKibo, RanchRecord, kibo_value, mine_on_ranch, order_sizes, plan_guide, plan_ranch,
     protect_snapshot, protect_text, ranch_goods, ranch_policy, ranch_protected, ranch_removable, ranch_wants,
     species_products, tile_species)
@@ -325,3 +326,11 @@ def test_scan_goes_round_all_boxes(monkeypatch, boxes, readable, seen):
     state['turns'] = 0
     # backwards goes on round to the first box
     assert home.ranch_goto(free[3], 5) == 3 and state['turns'] == seen - 2
+
+
+def test_the_end_of_a_box_is_bounded(monkeypatch):
+    # A list that always says it moved must not hold the task
+    drags = []
+    monkeypatch.setattr('tasks.home.ranch.RANCH_GRID_DRAG.drag', lambda main: not drags.append(1))
+    Home.__new__(Home).ranch_box_end()
+    assert len(drags) == BOX_DRAGS

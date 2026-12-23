@@ -75,6 +75,8 @@ TOP_ROWS = 5
 BOTTOM_ROWS = 3
 # Top of the last row of a box dragged to its end (live 2026-12-17)
 BOTTOM_TOP = 510
+# Drags to the end of a box at most, one or two do it
+BOX_DRAGS = 6
 RANCH_BOX_NEXT = ClickButton((405, 345, 432, 378), name='RANCH_BOX_NEXT')
 OCR_RANCH_BOX = Ocr((60, 655, 260, 690), name='OCR_RANCH_BOX')
 # 牧场管理手册 12/30
@@ -678,8 +680,7 @@ class HomeRanch(HomeUI):
             for view in ('top', 'bottom'):
                 if view == 'bottom':
                     # to the end of the box, its last rows bottom aligned
-                    while RANCH_GRID_DRAG.drag(self):
-                        pass
+                    self.ranch_box_end()
                 on, idle = self.ranch_tiles(view, species)
                 ranch += [RanchKibo(s, box, tile, view) for tile, s in on]
                 free += [RanchKibo(s, box, tile, view) for tile, s in idle]
@@ -690,6 +691,17 @@ class HomeRanch(HomeUI):
             if self.ranch_boxes >= BOXES and self.ranch_box() in (first, ''):
                 break
         return ranch, free
+
+    def ranch_box_end(self):
+        """
+        Pages:
+            in: page_home_ranch_manage
+            out: page_home_ranch_manage, the last rows of the box in view
+        """
+        for _ in range(BOX_DRAGS):
+            if not RANCH_GRID_DRAG.drag(self):
+                return
+        logger.warning(f'The box still moved after {BOX_DRAGS} drags')
 
     def ranch_goto(self, kibo, box):
         """
@@ -706,8 +718,7 @@ class HomeRanch(HomeUI):
             self.ranch_box_next()
             box = (box + 1) % self.ranch_boxes
         if kibo.view == 'bottom':
-            while RANCH_GRID_DRAG.drag(self):
-                pass
+            self.ranch_box_end()
         return box
 
     def ranch_card(self):
