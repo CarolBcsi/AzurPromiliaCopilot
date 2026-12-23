@@ -721,6 +721,29 @@ class SpecialKiboCatch(KiboCatch):
             self.camera_set(math.degrees(math.atan2(self._special_at[0] - here[0], self._special_at[1] - here[1])),
                             threshold=10)
 
+    def special_far(self, sign):
+        """
+        Args:
+            sign (SpecialMarker | SpecialPlate):
+
+        Returns:
+            bool: If no star-link is tried at this distance. A 珍迹 kibo is walked to by its place on the map
+        """
+        return not self._rare and sign.distance > CATCH_REACH
+
+    def special_too_far(self):
+        """
+        Returns:
+            bool: If its marker on this screenshot tells it is out of reach. Close by the marker goes out and the plate
+                shows, a marker far off is another one's then
+        """
+        markers = self.sign_markers()
+        if not markers or not all(self.special_far(marker) for marker in markers) \
+                or special_plates(self.device.image):
+            return False
+        logger.info(f'Special kibo: {markers[0].distance} m off, too far for star-link')
+        return True
+
     def special_metres(self):
         """
         Returns:
@@ -785,7 +808,7 @@ class SpecialKiboCatch(KiboCatch):
             self._special_at = position
         if around:
             sign = self.special_around()
-            if sign is not None:
+            if sign is not None and not self.special_far(sign):
                 return sign
         nearest = math.inf
         blocked = turns = lifts = 0
@@ -804,7 +827,11 @@ class SpecialKiboCatch(KiboCatch):
             if marker is None and self.special_metres() <= CLOSE_METRES:
                 # So close the marker is gone, its plate is off screen or behind something
                 self.special_turn()
-                return self.special_sign() or self.special_around()
+                marker = self.special_sign() or self.special_around()
+                if marker is None or not self.special_far(marker):
+                    return marker
+                # It was thought to be here, its marker tells it is not: on to it
+                logger.info(f'Special kibo: not here, {marker.distance} m off')
             if marker is None:
                 if not gone_to and (position is not None or self.special_metres() > CATCH_REACH):
                     # Back to where it stood, after a fight 40 m away or from a node
@@ -870,7 +897,8 @@ class SpecialKiboCatch(KiboCatch):
                 return self.special_sign() or marker
             if blocked >= 2 or here is None:
                 logger.warning(f'No way closer to the special kibo than {metres:.0f} m')
-                return self.special_around()
+                sign = self.special_around()
+                return None if sign is not None and self.special_far(sign) else sign
             if steep and self._special_at is None and cross < len(CROSS_TURNS):
                 # High above or far below, where on the map is not known: looks from places not in one line tell it
                 angle = math.radians(bearing + CROSS_TURNS[cross])
@@ -910,6 +938,9 @@ class SpecialKiboCatch(KiboCatch):
         Returns:
             str: '' if no plate can be read
         """
+        if marker is not None and marker.side:
+            # Not in the picture, every plate there is that of another kibo (12-24: an ordinary 冰灵偶, taken for 闪光)
+            return ''
         point = marker.point if marker is not None else (640, 300)
         for _ in self.loop(timeout=1.5, skip_first=False):
             plates = [p for p in guard_plates(self.device.image) if has_label(self.device.image, p)]
@@ -1288,6 +1319,14 @@ class SpecialKiboCatch(KiboCatch):
                 logger.warning('A special kibo is here: cards only')
                 return 'special'
             calmed = False
+            if not self._rare and self.special_too_far():
+                # No card reaches it, and the lock is on another kibo there
+                lost += 1
+                if self.special_approach() is None and self.special_gone():
+                    return 'gone'
+                if lost >= LOST_LOOKS:
+                    break
+                continue
             if not self._rare and (self.is_special_hidden() or not rested and self.special_tired()):
                 calm = self.special_withdraw()
                 # Nothing heals the team: not tried again before every throw
