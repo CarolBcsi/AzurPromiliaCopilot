@@ -99,6 +99,8 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         for _ in self.loop(timeout=50):
             if self.appear(SIM_EARLY_CHECK):
                 if not self.sim_early_wanted():
+                    # For the daily report
+                    self.sim_record_set(early=server_day())
                     self.click_interval(SIM_EARLY_CANCEL, interval=3)
                     return False
                 self.click_interval(SIM_EARLY_CONFIRM, interval=5)
