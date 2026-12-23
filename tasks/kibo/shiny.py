@@ -275,10 +275,12 @@ def plate_reading(image, plate, names):
         return 0, '', found
     box, width, off, sure = found
     text, name, fit, behind, before = OcrPlateSpecies(box, plate.scale).ocr_among(image, names)
-    if fit < NAME_FIT or behind > NAME_OFF_TEXT or before < NAME_SURE:
+    if fit < NAME_FIT or before < NAME_SURE:
         return 0, text, 'text'
     if name not in names:
         return 0, name, 'special'
+    if behind > NAME_OFF_TEXT:
+        return 0, text, 'text'
     jp = game_lang() == 'jp'
     if jp and (not sure or name_of(text, names, names) != names[name]):
         # On JP the text read has to say the same, there are too few plates of it to do without

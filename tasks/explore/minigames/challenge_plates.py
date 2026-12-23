@@ -78,7 +78,8 @@ class PlateGate:
         self.spec = spec
         self.every = every
         # Every name of the data, also of species that are not found in the wild: a plate is read as the best of these
-        self.known = {kibo.cn: kibo.id for kibo in KiboSpecies.instances.values() if kibo.cn}
+        self.known = {name: kibo.id for lang in ('jp', 'cn') for kibo in KiboSpecies.instances.values()
+                      if (name := getattr(kibo, lang))}
         wanted = set(group_species(spec) if species is None else species)
         self.names = {name: kibo.id for kibo in KiboSpecies.instances.values() if kibo.id in wanted
                       for name in (kibo.jp, kibo.cn) if name}

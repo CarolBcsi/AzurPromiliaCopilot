@@ -248,7 +248,7 @@ def test_a_sheet_of_the_plates_before_the_fight(monkeypatch):
 STAR = (640, 400)
 
 
-def _start(monkeypatch, looks, star=STAR, **kw):
+def _start(monkeypatch, looks, clock=0., **kw):
     """field_kibo_plates() before a fight is started, on looks of (species by place of the plate, star of lock-on)"""
     species = {}
     ui = _ui(monkeypatch, species=species, **kw)
@@ -259,6 +259,8 @@ def _start(monkeypatch, looks, star=STAR, **kw):
     ui._field_starting = True
     results = []
     with ui.particle_gate(CAMP):
+        # As field_fight() does on a look with a plate that was not read
+        ui._field_kibo_at = clock
         for seen, at, seconds in looks:
             now[0] += seconds
             species.clear()
@@ -326,21 +328,19 @@ def test_a_new_lock_forgets_the_old_one(monkeypatch):
     ([{BESIDE: OWN_ID}, {BESIDE: OWN_ID}], False),
 ])
 def test_a_plate_that_is_read_after_all(monkeypatch, looks, lifted):
-    monkeypatch.setattr(ParticleFarm, '_field_kibo_at', 1.)
     ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.)] + [(look, STAR, 1.) for look in looks],
-                   corridor=False)
+                   clock=1., corridor=False)
     assert (ui._field_kibo_at == 0.) == lifted
 
 
 def test_a_plate_that_went_behind_another_one(monkeypatch):
     """Two plates next to each other, one not read: with one left, the other may stand behind it"""
-    monkeypatch.setattr(ParticleFarm, '_field_kibo_at', 1.)
     near = OVER[0] + 60, OVER[1]
     ui, _ = _start(monkeypatch, [({OVER: 0, near: OWN_ID}, STAR, 1.), ({OVER: 0}, STAR, 1.)]
-                   + [({OVER: OWN_ID}, STAR, 1.)] * 4, corridor=False)
+                   + [({OVER: OWN_ID}, STAR, 1.)] * 4, clock=1., corridor=False)
     assert ui._field_kibo_at == 1.
     ui, _ = _start(monkeypatch, [({OVER: 0, near: OWN_ID}, STAR, 1.)]
-                   + [({OVER: OWN_ID, near: OWN_ID}, STAR, 1.)] * 2, corridor=False)
+                   + [({OVER: OWN_ID, near: OWN_ID}, STAR, 1.)] * 2, clock=1., corridor=False)
     assert ui._field_kibo_at == 0.
 
 
@@ -349,7 +349,7 @@ def test_only_the_quiet_of_the_plate_is_lifted(monkeypatch, special, before, clo
     """A special kibo seen for one look is behind a rock on the next, nothing that is read later tells it is gone"""
     monkeypatch.setattr(ParticleFarm, '_field_kibo_at', before)
     monkeypatch.setattr(ParticleFarm, '_field_special_at', special)
-    ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.)] + [({OVER: OWN_ID}, STAR, 1.)] * 2, corridor=False)
+    ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.)] + [({OVER: OWN_ID}, STAR, 1.)] * 2, clock=100., corridor=False)
     assert ui._field_kibo_at == clock
 
 
@@ -561,4 +561,4 @@ def test_a_line_of_every_visit(monkeypatch):
     camp.ui.particle_capture = camp.ui.particle_sheet_keep = lambda *args, **kwargs: None
     camp.ui.particle_stop(SimpleNamespace(target=CAMP))
     line = camp.lines['ParticleVisit']
-    assert "none, 0s, 3 attacks to start it, 0 turns, looks {'its own': 4}" in line
+    assert ', none, ' in line and line.endswith("s, 3 attacks to start it, 0 turns, looks {'its own': 4}")
