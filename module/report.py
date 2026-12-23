@@ -44,6 +44,22 @@ DUEL_LEFT = {
     'choice': ('对话里有需要你选的回答', 'its dialogue has an answer for you to choose'),
     'unknown': ('中途出现不认识的页面，请手动完成', 'a page came up that APC does not know, play it by hand'),
 }
+# Why a step of a side quest waits for the player (SideQuestSkipStore), any other reason is tried again the next day
+QUEST_WAITS = {
+    'items': ('背包里缺要交的物品', 'items to hand in are missing'),
+    'choose_item': ('要选交哪件物品', 'you choose what to hand in'),
+    'gather_or_craft_item': ('要先采集或制作物品', 'items to gather or craft first'),
+    'craft': ('要先制作物品', 'items to craft first'),
+    'photo_minigame': ('要拍照', 'a photo'), 'minigame': ('小游戏', 'a minigame'),
+    'kibo_duel': ('奇波对决', 'a kibo duel'), 'kibo_skill': ('要用奇波的能力', 'the ability of a kibo'),
+    'story_dungeon': ('剧情副本', 'a story dungeon'), 'indoor_multifloor': ('要在室内走动', 'a way indoors'),
+    'homestead_condition': ('要在家园完成', 'something at the homestead'),
+    'level': ('星识等级不够', 'the player level is too low'),
+    'level_gate': ('星识等级不够', 'the player level is too low'),
+    'fight': ('战斗打不过', 'the fight was lost'), 'gated': ('地区还没有开放', 'the area is not open yet'),
+    'choice': ('有需要你做的选择', 'a choice for you'),
+}
+QUESTS = 5
 # Why a station of the homestead stood still, config/<config>.home_loop.json
 STATION_TEXT = {
     'food': ('缺饲料', 'no food'), 'seed': ('缺种子', 'no seeds'), 'worker': ('缺人手', 'no worker'),
@@ -148,7 +164,83 @@ def undone(config, row, lang, current=True, folder=None, now=None):
         out.append(text(lang, f'奇波对决：完成支线任务「{names}」后开放下一地区等级{f"（{why[0]}）" if why else ""}',
                         f'Kibo duel: the next region level opens with the side quest {names}'
                         f'{f" ({why[1]})" if why else ""}'))
+    out += _side_quests(_side_file(config, 'side_story', folder), row['day'], lang)
+    out += _events(config, _side_file(config, 'events', folder).get('events') or {}, row['day'], lang, now)
     out += _stations(_side_file(config, 'home_loop', folder), row['day'], lang)
+    return out
+
+
+def _side_quests(data, day, lang):
+    """
+    Side quests that wait for the player, and those APC tries again
+
+    Args:
+        data (dict): config/<config>.side_story.json
+        day (str): Of the report. The file only keeps the last day, what waited then still waits
+
+    Returns:
+        list[str]:
+    """
+    if (data.get('day') or '') < day:
+        return []
+    waits, again = [], []
+    for entry in (data.get('skipped') or {}).values():
+        why = QUEST_WAITS.get(entry.get('reason'))
+        if why:
+            waits.append(f'{entry.get("name")}{text(lang, "（", " (")}{text(lang, *why)}{text(lang, "）", ")")}')
+        else:
+            again.append(str(entry.get('name')))
+    out = []
+    for names, zh, en in ((waits, '支线等你来做：{}', 'Side quests that wait for you: {}'),
+                          (again, '支线这天没有推进，第二天再试：{}',
+                           'Side quests without progress, tried again the next day: {}')):
+        if names:
+            listed = text(lang, '、', ', ').join(names[:QUESTS])
+            if len(names) > QUESTS:
+                listed += text(lang, f' 等 {len(names)} 条', f' and {len(names) - QUESTS} more')
+            out.append(text(lang, zh, en).format(listed))
+    return out
+
+
+def _events(config, records, day, lang, now):
+    """
+    Limited-time events that wait for the player, from the records of tasks/event
+
+    Args:
+        config (Config):
+        records (dict): Event id to its record
+        day (str): Of the report
+        lang (str):
+        now (datetime):
+
+    Returns:
+        list[str]:
+    """
+    from tasks.event.keywords import GameEvent
+    from tasks.shop.keywords import ShopGoods
+    out = []
+    for ident, record in records.items():
+        if record.get('end') and record['end'] <= now.timestamp():
+            continue
+        sim = record.get('sim') or {}
+        if (sim.get('left') or '') >= day:
+            name = GameEvent.find(int(ident)).cn
+            out.append(text(lang, f'{name}：打开的页面不是这个活动，这天没有打，第二天再试',
+                            f'{name}: the page that opened was not the one of this event, tried again the next day'))
+        elif (sim.get('early') or '') >= day:
+            name = GameEvent.find(int(ident)).cn
+            if config.cross_get('EventSim', 'EventSim', 'EarlyUnlock'):
+                out.append(text(lang, f'{name}：要先完成前面的剧情，APC 没有替你提前解锁，原因在日志里',
+                                f'{name}: opens with the story, APC did not unlock it early, the log says why'))
+            else:
+                out.append(text(lang, f'{name}：要先完成前面的剧情；也可以在「养成活动」里打开「提前解锁活动」',
+                                f'{name}: opens with the story, or with "Unlock Events Early" in Event Training Sims'))
+        if record.get('shop_locked') and config.cross_get('Shop', 'ShopEvent', 'Enable'):
+            goods = text(lang, '、', ', ').join(
+                f'{g.cn}{text(lang, "（", " (")}{g.unlock_text}{text(lang, "）", ")")}'
+                for g in (ShopGoods.find(i) for i in record['shop_locked']))
+            out.append(text(lang, f'活动商店在为还没解锁的商品留着货币：{goods}',
+                            f'The event shop keeps its currency for locked goods: {goods}'))
     return out
 
 
