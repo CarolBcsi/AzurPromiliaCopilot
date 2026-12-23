@@ -12,6 +12,7 @@ from alasio.testing.screenshot_device import ScreenshotDevice
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.home.cook import COOK_TAB_ALL, COOK_TABS, HomeCook
+from tasks.home.keywords import HomeBuilding
 from tasks.home.panel import PANEL_RECIPE_TAPS, PANEL_RECIPES, PanelTabs, ProductionPanel
 from tests.sim import SimDevice
 
@@ -232,10 +233,51 @@ class TestRecipesKnown:
         assert main.panel_select('火元素微粒')
         device.dead = True
         assert not main.panel_select('光元素微粒')
-        assert len(device.clicks) == 1 + 1 + PANEL_RECIPE_TAPS
+        # where it was known, there again after a read that tells where the list is, and the taps of the search
+        assert len(device.clicks) == 1 + 2 + PANEL_RECIPE_TAPS
         # Another building: nothing is known of it
         main.panel_opened()
         assert main._panel_known == [] and PANEL_RECIPES.offset == 0
+
+    def test_known_from_the_visit_before(self, clock, monkeypatch):
+        device = SimRecipes(clock)
+        main = panel(device)
+        reads = []
+        read = main._panel_read_cells
+        monkeypatch.setattr(main, '_panel_read_cells', lambda grid=True: reads.append(device.offset) or read(grid=grid))
+        monkeypatch.setattr(main, 'panel_selected', lambda name: device.card == name)
+        building = HomeBuilding.find('炼金台')
+        names = {'火元素微粒', '光元素微粒', '绒绒云鞍具', '叶冠驼鞍具'}
+        main.panel_opened(building)
+        # One that is not in the list: read to its end
+        assert main.panel_visible_recipes(names | {'雷雷云鞍具x'}) == names
+        # The next visit reads nothing, what is not in the list is known too
+        device.offset, device.card = 0, ''
+        device.screenshot()
+        reads.clear()
+        main.panel_opened(building)
+        assert main.panel_visible_recipes(names | {'雷雷云鞍具x'}) == names
+        assert main.panel_select('绒绒云鞍具') and main.panel_select('火元素微粒')
+        assert reads == [] and len(device.clicks) == 2
+        # The view is not where it was measured, by a row: one read puts it right
+        PANEL_RECIPES.offset += 128
+        assert main.panel_select('叶冠驼鞍具')
+        assert len(reads) <= 1
+        # Another building is another list
+        main.panel_opened(HomeBuilding.find('工作台'))
+        main.panel_tab(None, 1)
+        assert main._panel_known == []
+
+    def test_offset_by_names(self, clock, monkeypatch):
+        # The drags lost count: the names in view tell where the list is
+        device = SimRecipes(clock)
+        main = panel(device)
+        main.panel_opened(HomeBuilding.find('炼金台'))
+        main.panel_visible_recipes(['不在这里'])
+        for lost in (None, 9999):
+            PANEL_RECIPES.offset = lost
+            main._panel_recipe_cells()
+            assert abs(PANEL_RECIPES.offset - device.offset) <= 6
 
 
 class TestQuantity:

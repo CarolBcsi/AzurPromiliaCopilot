@@ -208,7 +208,7 @@ def test_locked_card_fallback_and_persistence(tmp_path):
     p.panel_idle_rows = lambda: 4
     p.panel_set_quantity = lambda qty: True
     p.ui_goto = lambda page: None
-    p.produce_open_tile = lambda tile: None
+    p.produce_open_tile = lambda building, tile: None
     # Single scan sees 奇特 + 普通 + 珍贵 + 闪耀; 精美/出众/无瑕/鎏光/卓然 are absent from the list
     visible_scans = []
 

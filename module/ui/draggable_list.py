@@ -27,6 +27,11 @@ VIEW_STILL_PX = 6
 VIEW_SIMILARITY = 0.4
 # Mean height of the edges, lists of the script have 3.8 and more. Under it is an empty list and the noise of the video
 VIEW_PLAIN = 1.5
+# A list of whole rows is as alike one row off, more so if the views share little after a long drag (建筑管理,
+# 2026-12-23: 0.58 where it stood after 429 px, 0.54 at 173): of places this close the one nearest to the way of the
+# finger counts. A list stopped by its end is 0.2 and more ahead of the place one row on
+VIEW_CLOSE = 0.06
+VIEW_PEAK_PX = 20
 # What two views share has to be this long to tell how far a drag moved the list
 VIEW_SHIFT_OVERLAP = 40
 
@@ -42,7 +47,7 @@ def view_edges(image, vertical=True):
     return np.diff(image, axis=0)
 
 
-def view_shift(before, after, distances, vertical=True):
+def view_shift(before, after, distances, vertical=True, finger=None):
     """
     How far a list moved, from what two views of it show. Rows of one height look alike and pictures play in some of
     them: the whole of what the views share is compared, at every distance it can have moved.
@@ -52,6 +57,8 @@ def view_shift(before, after, distances, vertical=True):
         after (np.ndarray): The same crop of a later screenshot
         distances (iterable[int]): px to try, positive if the picture went up (to the left)
         vertical (bool): If the list moves up and down
+        finger (int): The way of the finger, on the scale of `distances`: what tells one row from the next. None if no
+            finger moved the list
 
     Returns:
         int | None: px the picture went up (to the left), negative if down (to the right), None if the views share
@@ -59,7 +66,7 @@ def view_shift(before, after, distances, vertical=True):
     """
     before, after = view_edges(before, vertical), view_edges(after, vertical)
     length = len(before)
-    best, shift = VIEW_SIMILARITY, None
+    scores = []
     for distance in distances:
         if length - abs(distance) < VIEW_SHIFT_OVERLAP and distance:
             continue
@@ -70,8 +77,15 @@ def view_shift(before, after, distances, vertical=True):
         power = np.sqrt(np.vdot(a, a) * np.vdot(b, b))
         # Two plain views are the same
         score = np.vdot(a, b) / power if power > VIEW_PLAIN ** 2 * a.size else float(distance == 0)
-        if score > best:
-            best, shift = score, distance
+        if score > VIEW_SIMILARITY:
+            scores.append((score, distance))
+    if not scores:
+        return None
+    best, shift = max(scores, key=lambda s: s[0])
+    if finger is not None:
+        _, near = min((s for s in scores if s[0] >= best - VIEW_CLOSE), key=lambda s: abs(s[1] - finger))
+        # The top of that place, not the edge of it
+        _, shift = max((s for s in scores if abs(s[1] - near) <= VIEW_PEAK_PX), key=lambda s: s[0])
     return shift
 
 
@@ -191,7 +205,7 @@ class DragList:
         finger = p1[1] - p2[1] if self.vertical else p1[0] - p2[0]
         reach = int(abs(finger) * 1.3) + VIEW_STILL_PX
         distances = range(-VIEW_STILL_PX, reach) if finger > 0 else range(VIEW_STILL_PX, -reach, -1)
-        shift = view_shift(before, after, distances, vertical=self.vertical)
+        shift = view_shift(before, after, distances, vertical=self.vertical, finger=finger)
         if shift is not None and abs(shift) <= VIEW_STILL_PX:
             logger.attr(self.name, 'not moved')
             return None
@@ -210,14 +224,15 @@ class DragList:
         logger.attr(self.name, f'moved {shift} to {self.offset}')
         return shift
 
-    def move(self, main, distance):
+    def move(self, main, distance, near=MOVE_MIN):
         """
         Move the list by a distance, to go to a place that is known instead of looking for it view by view. `offset`
         has to be known.
 
         Args:
             main (ModuleBase):
-            distance (int): px to go on, negative to go back. About: under MOVE_MIN px there is nothing to do
+            distance (int): px to go on, negative to go back. Not past the start of the list
+            near (int): px from there that will do, no drag is spent on them. A finger does not go under MOVE_MIN
 
         Returns:
             bool: If `offset` tells where the list is now: there, or at its end before that. False if a view could not
@@ -226,9 +241,9 @@ class DragList:
         length = self.area[3] - self.area[1] if self.vertical else self.area[2] - self.area[0]
         # Enough of the view stays in view to measure by
         reach = min(int(length * self.drag_vector[1]), length - 2 * VIEW_SHIFT_OVERLAP)
-        target = self.offset + distance
+        target = max(self.offset + distance, 0)
         stuck = 0
-        while stuck < 2 and self.offset is not None and abs(target - self.offset) >= MOVE_MIN:
+        while stuck < 2 and self.offset is not None and abs(target - self.offset) >= max(near, MOVE_MIN):
             step = int(np.clip(target - self.offset, -reach, reach))
             # The finger goes the other way than the view
             finger = -step if self.direction in ('down', 'right') else step

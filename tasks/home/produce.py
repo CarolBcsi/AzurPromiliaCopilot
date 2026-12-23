@@ -21,10 +21,10 @@ from tasks.home.cards import (
 from tasks.home.keywords import HomeBuilding, HomeProduct
 from tasks.home.needs import needs_load
 from tasks.home.order import HomeOrder, guide_costly_order
-from tasks.home.panel import PANEL_RECIPES, ProductionPanel
+from tasks.home.panel import ProductionPanel
 from tasks.home.saddle import (
-    SADDLE_TAB, SaddleRecord, WORKSHOP_ID, is_flying_saddle, load_owned_kibos,
-    saddle_buildings_needed, saddle_candidates_for_building, saddle_priority_key,
+    SADDLE_TAB, SaddleRecord, WORKSHOP_ID, load_owned_kibos,
+    saddle_buildings_needed, saddle_candidates_for_building,
 )
 from tasks.item.keywords import resolve_item
 from tasks.kibo.stock import CardStockRecord
@@ -409,7 +409,7 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             else:
                 continue
 
-            self.produce_open_tile(tile)
+            self.produce_open_tile(building, tile)
             recipes = [HomeProduct.find(r) for r in recipe_ids]
             recipes = [r for r in recipes if building.production_group in r.group]
             tab = building.tabs.index('1008') if '1008' in building.tabs else None
@@ -445,7 +445,7 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             self.ui_goto(page_home_building)
         return finish
 
-    def produce_open_tile(self, tile):
+    def produce_open_tile(self, building, tile):
         """
         Open a building tile from page_home_building, settle, and collect any finished rows.
 
@@ -461,7 +461,7 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
                 continue
             if self.ui_additional():
                 continue
-        self.panel_opened()
+        self.panel_opened(building)
         self.panel_collect()
 
     def produce_cards(self, bench, specs, record, home_level, stock, queued, p1_reserves, reserve, tile=None):
@@ -477,7 +477,7 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             if tile is None:
                 return [], True
         logger.hr(f'Produce {bench.cn}', level=2)
-        self.produce_open_tile(tile)
+        self.produce_open_tile(bench, tile)
         busy = self.panel_finish_times()
         if busy and record.known:
             logger.info(f'{bench.cn} is still producing, done in {max(busy)}s')
@@ -595,127 +595,71 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         if not candidates:
             return 0
 
-        tab_idx = building.tabs.index(SADDLE_TAB)
-        self.panel_tab(tab_idx, len(building.tabs))
+        tab, tabs, grid = building.tabs.index(SADDLE_TAB), len(building.tabs), building.list_type != 2
+        visible = self.panel_visible_recipes([r.cn for r in candidates], tab=tab, tabs=tabs, grid=grid)
+        for recipe in candidates:
+            if recipe.cn in visible:
+                continue
+            # The list does not have it: owned without a condition to unlock it, else locked
+            if not recipe.unlock and not recipe.player_level:
+                record.mark_owned(recipe.saddle)
+            else:
+                record.mark_locked(recipe.id, home_level=home_level)
 
         started = 0
-        tried = set()
-        seen_ids = set()
-        full_scan = False
-        grid = building.list_type != 2
-
-        def _try_craft_on_page(recipes_pool, cells=None):
-            nonlocal started
-            while True:
-                if self.panel_finished_rows():
-                    self.panel_collect()
-                if self.panel_idle_rows() <= 0:
-                    break
-                if cells is None:
-                    cells = self._panel_recipe_cells(grid=grid)
-                matches = []
-                for recipe in recipes_pool:
-                    if recipe.id in tried or record.is_owned(recipe.saddle):
-                        continue
-                    btn = self._match_recipe_cell(recipe.cn, cells, grid=grid)
-                    if btn is not None:
-                        seen_ids.add(recipe.id)
-                        matches.append((recipe, btn))
-                if not matches:
-                    break
-                matches.sort(key=lambda pair: saddle_priority_key(pair[0], owned_kibos))
-                progressed = False
-                for recipe, btn in matches:
-                    if self.panel_idle_rows() <= 0:
-                        break
-                    tried.add(recipe.id)
-                    for _ in self.loop(skip_first=False, timeout=5):
-                        if self.panel_selected(recipe.cn):
-                            break
-                        self.click_interval(btn, interval=1.5)
-                    else:
-                        logger.warning(f'Saddle card did not open: {recipe.cn}')
-                        continue
-                    card = self.panel_card([m[2] for m in recipe.materials], quantity=False)
-                    if card is None:
-                        continue
-                    item_stock, materials = card
-                    logger.attr('Saddle', f'{recipe.cn} stock {item_stock}, materials {materials}')
-                    if self.panel_is_locked():
-                        logger.info(f'{recipe.cn} is locked on {building.cn}')
-                        record.mark_locked(recipe.id, home_level=home_level)
-                        continue
-                    record.clear_locked(recipe.id)
-                    if item_stock >= 1:
-                        record.mark_owned(recipe.saddle)
-                        continue
-                    keys = material_keys(recipe, materials)
-                    res_map = reserves() if callable(reserves) else (reserves or {})
-                    keep = [
-                        (reserve if key is None or key[0] != 'common_item' or item_recipe(key) is None else 0)
-                        + (res_map.get(key, 0) if key is not None else 0)
-                        for key in keys
-                    ]
-                    lacks = [(key, need) for (owned, need), k, key in zip(materials, keep, keys) if owned - need < k]
-                    for key, (owned, _) in zip(keys, materials):
-                        if key is not None:
-                            stock[key] = owned
-                    if lacks:
-                        logger.info(f'Skip {recipe.cn}: materials {materials} would dip below reserve')
-                        record.mark_short(recipe.id, lacks)
-                        continue
-                    if not self.panel_idle_rows():
-                        break
-                    logger.info(f'Craft saddle {recipe.cn} in {building.cn}')
-                    if self.panel_start():
-                        started += 1
-                        self.produce_made += 1
-                        record.mark_owned(recipe.saddle)
-                        for key, (owned, need) in zip(keys, materials):
-                            if key is not None:
-                                stock[key] = max(owned - need, 0)
-                        progressed = True
-                        break
-                if not progressed:
-                    break
-                # a craft sorts the recipes anew
-                cells = None
-
-        flying_pool = [r for r in candidates if is_flying_saddle(r)]
-        other_pool = [r for r in candidates if not is_flying_saddle(r)]
-
-        # Phase 1: sweep top-to-bottom crafting flying saddles first while tracking all visible saddles
-        first_pool, second_pool = (flying_pool, other_pool) if flying_pool else (other_pool, [])
-        for _ in range(10):
-            cells = self._panel_recipe_cells(grid=grid)
-            for r in candidates:
-                if self._match_recipe_cell(r.cn, cells, grid=grid, tap=False) is not None:
-                    seen_ids.add(r.id)
-            if self.panel_idle_rows() > 0:
-                _try_craft_on_page(first_pool, cells=cells)
+        for recipe in candidates:
+            if recipe.cn not in visible or record.is_owned(recipe.saddle):
+                continue
+            # The cards of this visit told the stock of what this one takes too
+            free = self.saddle_stock(stock, reserves, reserve)
+            amounts = [((table, ident), free((table, ident)), need) for table, ident, need in recipe.materials]
+            lacks = [(key, need) for key, amount, need in amounts if amount is not None and amount < need]
+            if lacks:
+                record.mark_short(recipe.id, lacks)
+                continue
+            if self.panel_finished_rows():
+                self.panel_collect()
             if self.panel_idle_rows() <= 0:
                 break
-            if not PANEL_RECIPES.drag(self, forward=True):
-                full_scan = True
-                break
-
-        if full_scan:
-            # Record recipes not visible anywhere on a full scan so owned / locked saddles are skipped next run
-            for r in candidates:
-                if r.id not in seen_ids and not record.is_owned(r.saddle):
-                    if not r.unlock and not r.player_level:
-                        record.mark_owned(r.saddle)
-                    else:
-                        record.mark_locked(r.id, home_level=home_level)
-
-        # Phase 2: if idle rows remain after all flying saddles, craft remaining saddles sweeping back up
-        if second_pool and self.panel_idle_rows() > 0:
-            for _ in range(10):
-                _try_craft_on_page(second_pool)
-                if self.panel_idle_rows() <= 0 or all(r.id in tried for r in second_pool if r.id in seen_ids):
-                    break
-                if not PANEL_RECIPES.drag(self, forward=False):
-                    break
+            if not self.panel_select(recipe.cn, tab=tab, tabs=tabs, grid=grid):
+                logger.warning(f'Saddle card did not open: {recipe.cn}')
+                continue
+            card = self.panel_card([m[2] for m in recipe.materials], quantity=False)
+            if card is None:
+                continue
+            item_stock, materials = card
+            logger.attr('Saddle', f'{recipe.cn} stock {item_stock}, materials {materials}')
+            if self.panel_is_locked():
+                logger.info(f'{recipe.cn} is locked on {building.cn}')
+                record.mark_locked(recipe.id, home_level=home_level)
+                continue
+            record.clear_locked(recipe.id)
+            if item_stock >= 1:
+                record.mark_owned(recipe.saddle)
+                continue
+            keys = material_keys(recipe, materials)
+            res_map = reserves() if callable(reserves) else (reserves or {})
+            keep = [
+                (reserve if key is None or key[0] != 'common_item' or item_recipe(key) is None else 0)
+                + (res_map.get(key, 0) if key is not None else 0)
+                for key in keys
+            ]
+            lacks = [(key, need) for (owned, need), k, key in zip(materials, keep, keys) if owned - need < k]
+            for key, (owned, _) in zip(keys, materials):
+                if key is not None:
+                    stock[key] = owned
+            if lacks:
+                logger.info(f'Skip {recipe.cn}: materials {materials} would dip below reserve')
+                record.mark_short(recipe.id, lacks)
+                continue
+            logger.info(f'Craft saddle {recipe.cn} in {building.cn}')
+            if self.panel_start():
+                started += 1
+                self.produce_made += 1
+                record.mark_owned(recipe.saddle)
+                for key, (owned, need) in zip(keys, materials):
+                    if key is not None:
+                        stock[key] = max(owned - need, 0)
 
         record.save()
         if started and not self.ui_page_appear(page_home_produce):
@@ -750,7 +694,7 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             tile = self.building_find(building)
             if tile is None:
                 return []
-        self.produce_open_tile(tile)
+        self.produce_open_tile(building, tile)
         busy = self.panel_finish_times()
         if busy:
             # what the rows make is not in stock yet, making it again would waste the materials
