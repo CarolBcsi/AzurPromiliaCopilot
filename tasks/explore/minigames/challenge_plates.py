@@ -16,15 +16,18 @@ T03 and T29 install a PlateGate while their objective HUD runs (camps.clear_camp
 WorldMinigames.field_kibo_plates() and camps._close_plate() then hide the attackers' plates from every check, the
 FieldCombat ones included. T12's catch path reads the same tags (camp_labels) before every throw.
 """
+import math
 from contextlib import contextmanager
 
 from alasio.logger import logger
 
 from tasks.explore.minigames.camp_labels import NEAR_TAG, name_of, read_labels, species_names
+from tasks.kibo.shiny import plate_species
 
 CLEAR, PAUSE, STOP = 'clear', 'pause', 'stop'
 # Consecutive screenshots of the objective HUD that start the challenge
 CONFIRM_FRAMES = 2
+SCREEN_CENTER = (640, 360)
 # A tag belongs to a plate icon within these heights of the tag: kibo plates carry the icon right of `Lv.N`
 # (PL10311: +2.9 heights), monster bars left of it
 TAG_DX = (-3., 4.5)
@@ -78,10 +81,14 @@ class PlateGate:
         # callable(plate) -> bool, where a plate without a readable tag may stand (camp_defeat.in_corridor); None
         # lets such plates through, as inside T03 / T29
         self.corridor = None
-        # If the last filter() saw plates and read the whole name of one of its own on every one of them
+        # If the last filter() saw plates, all of them surely ordinary kibo and the one next to the crosshair its own
         self.own = False
+        # If kibo of other species, surely ordinary ones, may stand by when a fight is started
+        self.bystanders = False
         # (screenshot, named tags on it) of the last reading
         self._last = (None, [])
+        # (screenshot, {icon of a plate: species}) of the last reading
+        self._species = (None, {})
 
     def hud(self, seen):
         """
@@ -108,6 +115,31 @@ class PlateGate:
         return (any(name in group for group in self.names)
                 and not any(name in other for other in self.every if other not in self.names))
 
+    def species(self, image, plate):
+        """
+        Returns:
+            int: Species of a plate that surely names an ordinary kibo (plate_species), 0 for any other. Once per
+                screenshot
+        """
+        if self._species[0] is not image:
+            self._species = (image, {})
+        read = self._species[1]
+        if plate.icon not in read:
+            read[plate.icon] = plate_species(image, plate, self.every)
+        return read[plate.icon]
+
+    def is_own(self, image, plate):
+        return self.species(image, plate) in self.names.values()
+
+    def _tags(self, image, plate):
+        """
+        Returns:
+            list[Label]: Named tags at a plate
+        """
+        return [label for label in self._labels(image)
+                if TAG_DX[0] * label.h <= plate.icon[0] - label.x <= TAG_DX[1] * label.h
+                and TAG_DY[0] * label.h <= plate.icon[1] - label.y <= TAG_DY[1] * label.h]
+
     def _labels(self, image):
         # OCR runs once per screenshot, field_kibo_plates() is asked several times on one
         if self._last[0] is not image:
@@ -132,36 +164,40 @@ class PlateGate:
         plates = ui.field_kibo_plates()
         if ui.field_special_kibo() is not None or not plates or _close_ring(image):
             return False
-        named = self._labels(image)
         for plate in plates:
-            tags = [label for label in named
-                    if TAG_DX[0] * label.h <= plate.icon[0] - label.x <= TAG_DX[1] * label.h
-                    and TAG_DY[0] * label.h <= plate.icon[1] - label.y <= TAG_DY[1] * label.h]
+            if self.is_own(image, plate):
+                continue
+            tags = self._tags(image, plate)
             if not tags or not all(self.resolves(label.name) for label in tags):
                 return False
         return True
 
     def _read(self, image, plates, close):
-        named = self._labels(image)
         others = []
-        self.own = bool(plates)
-        for plate in plates:
-            tags = [label for label in named
-                    if TAG_DX[0] * label.h <= plate.icon[0] - label.x <= TAG_DX[1] * label.h
-                    and TAG_DY[0] * label.h <= plate.icon[1] - label.y <= TAG_DY[1] * label.h]
+        species = [self.species(image, plate) for plate in plates]
+        own = [plate for plate, kibo in zip(plates, species) if kibo in self.names.values()]
+        for plate, kibo in zip(plates, species):
+            if plate in own:
+                continue
+            if kibo:
+                if not self.bystanders:
+                    others.append(plate)
+                continue
+            tags = self._tags(image, plate)
             if any(not self.resolves(label.name) for label in tags):
                 others.append(plate)
             elif not tags and self.corridor is not None and not self.corridor(plate):
                 # T12 bouts: a plate without a readable tag must lie in the camp's spawn corridor
                 others.append(plate)
-            if not tags or any(name_of(label.name, self.names, self.every) is None for label in tags):
-                # Not surely one of its own, whatever lets it through above
-                self.own = False
+        # Whatever is let through above, only plates that were read are surely no special kibo
+        self.own = bool(own) and all(species) and min(
+            plates, key=lambda plate: math.dist(plate.body, SCREEN_CENTER)) in own
         # A close plate has no position: any readable name that is not of the group keeps it
-        mismatch = bool(others) or (close and any(not self.resolves(label.name)
-                                                  for label in named))
+        mismatch = bool(others) or (close and any(not self.resolves(label.name) for label in self._labels(image)))
         verdict = PAUSE if mismatch else CLEAR
-        logger.info(f'{self.label}: plates {plates} close={close}, {len(named)} named tags, {verdict}')
+        names = {kibo: name for name, kibo in self.every.items()}
+        logger.info(f'{self.label}: plates {plates} close={close}, read {[names.get(kibo, "?") for kibo in species]}, '
+                    f'{verdict}')
         return verdict, others
 
     def verdict(self, ui, plates=None, close=None):

@@ -40,6 +40,25 @@ SHINY_WORDS = ('异色', '闪光', '星彩', '珍迹')
 # The name line under the icon of a wild kibo plate, from the icon centre (measured on 小浮蝶 plates at 5-25 m:
 # 「Lv.27」left of the icon, the name centred below it, 8 px glyphs). Wide enough for「异色小浮蝶」
 PLATE_NAME_OFFSET = (-64, 5, 30, 20)
+# For plate_species(), px on a plate of normal size from its icon. The plate with room for a tag before the name, and
+# the rows of the name in it
+NAME_AREA = (-60, -14, 22, 20)
+NAME_ROWS = (5, 18)
+# The card in the icon: radius, and share of white in it (none without an icon, .10 and more with one). The ring around
+NAME_CARD = 7
+NAME_CARD_WHITE = .06
+NAME_RING = 12.5
+# Middle of the name: that of 「Lv.N」, or that of 「Lv.N」 and the icon. How far it may be off: a hidden tag moves it
+# by one glyph. 75 plates of 12-23: up to 1.6
+NAME_MIDDLE = {False: -18.8, True: -13.7}
+NAME_OFF = 2.2
+# Width of a glyph, and how much a line may be off the name read. The same plates: 19.3-24.3 for three glyphs, 35.3-41.3
+# for five
+NAME_GLYPH = 7.5
+NAME_WIDE = 3.
+# How much the plate is enlarged, and the widest gap between two glyphs then
+NAME_ZOOM = 3
+NAME_GAP = 14
 # KiboSpecies ids whose 闪光 variant has a name of its own (pet.nameSp, second entry): 小浮蝶 浮蝶 幻蝶 森彩灵蝶. Only
 # for these a plain name means a plain kibo
 FLASH_NAMED = frozenset({500043, 500044, 500045, 500185})
@@ -112,6 +131,68 @@ def plate_name(image, plate):
         return ''
     plate.name = Ocr(area, name='OCR_PLATE_NAME').ocr_single_line(image).strip()
     return plate.name
+
+
+def _name_line(image, plate):
+    """
+    The name line of a plate enlarged, its glyphs are 8 px high on a far one and read badly as they are.
+
+    Returns:
+        tuple[np.ndarray, float, float]: The line cut to its glyphs, their width, and how far their middle is off the
+            middle of a plate, both on a plate of normal size; None if there are none
+    """
+    x, y = plate.icon
+    left, top, right, bottom = (int(round(d * plate.scale)) for d in NAME_AREA)
+    if x + left < 0 or y + top < 0 or x + right > image.shape[1] or y + bottom > image.shape[0]:
+        return None
+    size = [(NAME_AREA[i + 2] - NAME_AREA[i]) * NAME_ZOOM for i in (0, 1)]
+    area = cv2.resize(np.ascontiguousarray(image[y + top:y + bottom, x + left:x + right]), size,
+                      interpolation=cv2.INTER_CUBIC)
+    luma = cv2.cvtColor(area, cv2.COLOR_RGB2GRAY)
+    rows, columns = np.ogrid[:size[1], :size[0]]
+    from_icon = np.hypot(columns / NAME_ZOOM + NAME_AREA[0], rows / NAME_ZOOM + NAME_AREA[1])
+    middle = NAME_MIDDLE[bool((luma[from_icon < NAME_CARD] > 170).mean() >= NAME_CARD_WHITE)]
+    # White strokes on whatever is behind them, without the ring of the icon
+    glyphs = (cv2.morphologyEx(luma, cv2.MORPH_TOPHAT, np.ones((15, 15), np.uint8)) > 45) & (luma > 150)
+    glyphs[from_icon < NAME_RING] = False
+    line = slice(*((row - NAME_AREA[1]) * NAME_ZOOM for row in NAME_ROWS))
+    columns = np.where(glyphs[line].sum(axis=0) >= 2)[0]
+    if not len(columns):
+        return None
+    centre = (middle - NAME_AREA[0]) * NAME_ZOOM
+    runs = np.split(columns, np.where(np.diff(columns) > NAME_GAP)[0] + 1)
+    first, last = min(runs, key=lambda r: max(r[0] - centre, centre - r[-1], 0))[[0, -1]]
+    return (np.ascontiguousarray(area[line, max(first - 6, 0):last + 7]), (last - first + 1) / NAME_ZOOM,
+            ((first + last) / 2 - centre) / NAME_ZOOM)
+
+
+def plate_species(image, plate, names):
+    """
+    The species of a plate that surely names an ordinary kibo. A name stands in the middle of its plate, so 「异色」 or
+    「星彩」 before it makes the line two glyphs wider, and one glyph off the middle if something hides them: the line
+    has to be as wide as the name and in the middle, and the name read whole. One character of three may be misread if
+    no other species is as close.
+
+    Args:
+        image: Screenshot, RGB
+        plate (KiboPlate):
+        names (dict[str, int]): {name: species id} of every species
+
+    Returns:
+        int: KiboSpecies id, 0 if it is not sure
+    """
+    from tasks.explore.minigames.camp_labels import name_of
+    found = _name_line(image, plate)
+    if found is None:
+        return 0
+    line, width, off = found
+    if abs(off) > NAME_OFF:
+        return 0
+    text = Ocr((0, 0, line.shape[1], line.shape[0]), name='OCR_PLATE_SPECIES').ocr_single_line(line).strip()
+    species = name_of(text, names, names)
+    if species is None or abs(width - len(text) * NAME_GLYPH) > NAME_WIDE:
+        return 0
+    return species
 
 
 def is_kibo_name(name):

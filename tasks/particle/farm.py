@@ -326,6 +326,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         gate = PlateGate(None, species=camp.species, label=f'ParticleCamp {camp.id} {camp.cn}')
         # The planned camp is the confirmation, there is no objective HUD
         gate.confirmed = True
+        # Every other camp has kibo of another species within reach of a look (12-23, the spawns of all camps)
+        gate.bystanders = True
         gate.corridor = lambda plate: in_corridor(self, target, target.position, plate)
         previous, self._particle_gate = self._particle_gate, gate
         try:

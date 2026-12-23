@@ -34,31 +34,30 @@ def cn(monkeypatch):
     monkeypatch.setattr(camp_roster, 'game_lang', lambda: 'cn')
 
 
-def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True):
+def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species={}):
     ui = ParticleFarm.__new__(ParticleFarm)
     ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
     ui.raw = list(plates)
     ui.special = special
     monkeypatch.setattr(challenge_plates, 'read_labels', Mock(side_effect=lambda image: list(labels)))
+    monkeypatch.setattr(challenge_plates, 'plate_species', lambda image, plate, names: species.get(plate.icon, 0))
     monkeypatch.setattr(FieldCombat, 'field_kibo_plates', lambda self: list(self.raw))
     monkeypatch.setattr(FieldWorldGuard, 'field_special_kibo', lambda self: self.special)
     monkeypatch.setattr(farm, 'in_corridor', lambda ui, target, guard, plate: corridor)
     return ui
 
 
-@pytest.mark.parametrize('tags,corridor,kept,own', [
-    ([OWN], True, False, True),
-    ([OWN_MISREAD], True, False, True),
-    # Cut short: let through, no proof
-    ([OWN_CUT], True, False, False),
-    ([OTHER], True, True, False),
+@pytest.mark.parametrize('tags,corridor,kept', [
+    ([OWN], True, False),
+    ([OWN_MISREAD], True, False),
+    ([OWN_CUT], True, False),
+    ([OTHER], True, True),
     # No readable tag: a target only inside the camp's spawn corridor
-    ([(None, UNTAGGED)], True, False, False),
-    ([(None, UNTAGGED)], False, True, False),
-    # One name read, the plate beside it not
-    ([OWN, (None, KiboPlate((300, 300), .8))], True, False, False),
+    ([(None, UNTAGGED)], True, False),
+    ([(None, UNTAGGED)], False, True),
+    ([OWN, (None, KiboPlate((300, 300), .8))], True, False),
 ])
-def test_camp_plates(monkeypatch, tags, corridor, kept, own):
+def test_camp_plates(monkeypatch, tags, corridor, kept):
     labels = [label for label, _ in tags if label is not None]
     plates = [plate for _, plate in tags]
     ui = _ui(monkeypatch, labels, plates, corridor=corridor)
@@ -67,10 +66,31 @@ def test_camp_plates(monkeypatch, tags, corridor, kept, own):
     with ui.particle_gate(CAMP) as gate:
         assert gate.confirmed and set(gate.names.values()) == {500156}
         assert ui.field_kibo_plates() == (plates if kept else [])
-        # What may be attacked while it stands still
-        assert ui._field_own == own
+        # A tag alone is no proof, a hidden 异色 before the name would not show in it
+        assert not ui._field_own
     assert ui._particle_gate is None
     assert ui.field_kibo_plates() == plates
+
+
+# Next to the crosshair, and farther off
+NEAR, FAR = (660, 320), (300, 200)
+
+
+@pytest.mark.parametrize('species,kept,own', [
+    ({NEAR: 500156}, [], True),
+    ({NEAR: 500156, FAR: 500156}, [], True),
+    # One that is not read, or has a tag before its name
+    ({NEAR: 500156, FAR: 0}, [], False),
+    ({NEAR: 0, FAR: 500156}, [], False),
+    # An ordinary kibo of another species beside the camp, and one that lock-on would take
+    ({NEAR: 500156, FAR: 500518}, [], True),
+    ({NEAR: 500518, FAR: 500156}, [], False),
+    ({NEAR: 500518}, [], False),
+])
+def test_what_a_camp_may_attack(monkeypatch, species, kept, own):
+    ui = _ui(monkeypatch, plates=[KiboPlate(icon, 1.) for icon in species], species=species)
+    with ui.particle_gate(CAMP):
+        assert ui.field_kibo_plates() == kept and ui._field_own == own
 
 
 def test_no_gate_outside_camps(monkeypatch):
@@ -115,7 +135,11 @@ def test_a_plate_without_a_tag_in_a_challenge(monkeypatch):
     gate = challenge_plates.PlateGate(None, species=[500156], label='T03')
     gate.confirmed = True
     assert gate.filter(ui, ui.raw) == [] and not gate.own
-    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image: [OWN[0]])
+    monkeypatch.setattr(challenge_plates, 'plate_species', lambda image, plate, names: 500156)
     ui.device.image = ui.device.image.copy()
     assert gate.filter(ui, [OWN[1]]) == [] and gate.own
     assert gate.filter(ui, []) == [] and not gate.own
+    # There a kibo of another species still pauses
+    monkeypatch.setattr(challenge_plates, 'plate_species', lambda image, plate, names: 500518)
+    ui.device.image = ui.device.image.copy()
+    assert gate.filter(ui, [OWN[1]]) == [OWN[1]] and not gate.own
