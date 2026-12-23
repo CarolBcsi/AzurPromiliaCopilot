@@ -50,6 +50,8 @@ THROW_POINT = (1057, 527)
 # so this only ends a sweep that finds nothing: of 192 throws in the logs up to 12-23, 46 came later than 8 s after the
 # press (nearly all by the sweep), 19 later than 25 s
 AIM_DOWN_SECONDS = 25
+# Knocked out of star-link mode this many times in a row by one kibo: it is left alone, the next try ends the same way
+KNOCK_OUTS = 3
 # px of scene the camera turns per px the finger moves while the throw button is held, across and up / down
 AIM_GAIN = 4.1
 AIM_GAIN_Y = 4.0
@@ -433,6 +435,10 @@ class KiboCatchUI(UI):
     # Since when the finger is down without a change of the rate, and if the rate showed
     _aim_down_timer = None
     _aim_locked = False
+    # If the last aim ended on the world HUD, she was hit; and how many catch() in a row ended that way, set to 0 by
+    # whoever goes to another kibo
+    aim_knocked = False
+    knocked_out = 0
     # Finger offset of the last throw released by starlink_aim()
     aim_offset = (0, 0)
     # What the hunt knew of the kibo before star-link (plate y on the world HUD, approach steps), for the throw log
@@ -744,6 +750,9 @@ class KiboCatchUI(UI):
             # A card disappearing from the small slots does not confirm selection.
             if (sum(s.selected for s in slots) != 1
                     or any((s.family not in FAMILIES and s.family != 'chromatic') or s.count <= 0 for s in slots)):
+                if self.is_in_main():
+                    logger.warning('Star-link mode closed while the cards were read')
+                    raise _CardSelectionUnconfirmed
                 stable_sig = None
                 stable_count = 0
                 empty_confirm = 0
@@ -868,12 +877,15 @@ class KiboCatchUI(UI):
             in: star-link mode, the throw button not held
         """
         self._aim_down_timer = None
+        self.aim_knocked = False
         # Before the screenshot: the picture is at most this old
         shot = time.time()
         self.device.screenshot()
         if not self.is_starlink_open():
             shot = time.time()
-            if self.aim_hud() != 'starlink':
+            hud = self.aim_hud()
+            if hud != 'starlink':
+                self.aim_knocked = hud == 'world'
                 logger.warning('Star-link mode is closed, no press')
                 return None
         # The throw button of the last match, it moves when riding a mount
@@ -935,6 +947,7 @@ class KiboCatchUI(UI):
         """
         logger.info(f'Star-link aim stopped: {stopped}')
         if stopped.hud == 'world':
+            self.aim_knocked = True
             hold.release()
         elif stopped.hud == 'starlink':
             self.aim_cancel(hold)
@@ -1408,6 +1421,7 @@ class KiboCatchUI(UI):
         self.kibo_seen = False
         self.throws_log = []
         result = None
+        knocked = False
         thrown = 0
         card_checked = False
         card_count = None
@@ -1481,6 +1495,7 @@ class KiboCatchUI(UI):
                     if notice_timer.reached():
                         logger.warning('Star-link mode closed without a catch')
                         result = 'missed'
+                        knocked = True
                         break
                     continue
                 if refuse_timer.started():
@@ -1621,6 +1636,11 @@ class KiboCatchUI(UI):
                         card_min_index = 0
                         slot = self.starlink_card_set(card=card, reserve=reserve)
                 except _CardSelectionUnconfirmed:
+                    if self.is_in_main():
+                        # She was hit, the cards are fine: this kibo is over, not the hunt
+                        result = 'missed' if thrown else 'none'
+                        knocked = True
+                        continue
                     logger.warning('Star-link selection unconfirmed, stopping without another throw')
                     result = 'card_unreadable'
                     continue
@@ -1665,6 +1685,7 @@ class KiboCatchUI(UI):
                     result = 'low_rate'
                     continue
                 result = 'missed' if thrown else 'none'
+                knocked = self.aim_knocked
                 continue
             if getattr(self, 'aim_offset', (0, 0))[1] <= -25:
                 high_pitch = True
@@ -1679,6 +1700,9 @@ class KiboCatchUI(UI):
                                     'count': card_count, 'result': 'unknown'})
             logger.info(f'Star-link throw {thrown}: plate {plate}, offset {offset if plate else "-"}')
 
+        self.knocked_out = self.knocked_out + 1 if knocked and result != 'caught' else 0
+        if self.knocked_out:
+            logger.warning(f'Knocked out of star-link mode, {self.knocked_out} in a row')
         self.last_card_min_index = card_min_index
         if high_pitch and not pitch_leveled and self.is_in_main():
             self._level_camera_pitch()

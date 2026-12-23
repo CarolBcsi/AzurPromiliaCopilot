@@ -33,7 +33,7 @@ from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON
 from tasks.explore.minigames.camp_labels import read_labels
-from tasks.kibo.catch import AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, AimStopped, wild_fly_sweep
+from tasks.kibo.catch import AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, KNOCK_OUTS, AimStopped, wild_fly_sweep
 from tasks.kibo.farm import SHINY_THROWS
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
@@ -380,7 +380,7 @@ class SpecialKiboCatch(KiboCatch):
 
     def special_escape(self):
         """
-        Low HP: run back, nothing is hit
+        Low HP, or knocked out again and again: run back, nothing is hit
         """
         logger.warning(f'HP {self.hp_ratio():.0%} near a special kibo, run away first')
         self.field_kibo_away()
@@ -761,6 +761,7 @@ class SpecialKiboCatch(KiboCatch):
     def special_catch(self, marker, kind):
         """
         Throw at it as long as its marker or its plate is here, for SPECIAL_SECONDS and down to the cards kept back.
+        It is left when it knocks her out of star-link mode KNOCK_OUTS times in a row.
 
         Returns:
             str: 'caught', 'gone', 'no_card', 'box_full', 'left'; 'special' if another special kibo is next to a 珍迹
@@ -774,6 +775,7 @@ class SpecialKiboCatch(KiboCatch):
     def _special_catch(self):
         limit = Timer(SPECIAL_SECONDS).start()
         escapes = lost = unlocked = unreadable = 0
+        self.knocked_out = 0
         while not limit.reached():
             if self._rare and self.special_near():
                 logger.warning('A special kibo is here: cards only')
@@ -788,6 +790,10 @@ class SpecialKiboCatch(KiboCatch):
                 if result in ('caught', 'none', 'missed', 'low_rate', 'card_unreadable', 'no_card'):
                     self.device.click_record_remove(STARLINK_ENTER)
                 logger.attr('SpecialCatch', f'{result}, {self.throws_log}')
+                if self.knocked_out >= KNOCK_OUTS:
+                    logger.warning(f'Special kibo: knocked out {self.knocked_out} times in a row, leave it')
+                    self.special_escape()
+                    return 'left'
                 if result == 'caught':
                     # Only what stood under its sign was thrown at. Another species, or an unread one: the marker is
                     # looked for as long as a fight may hide it
@@ -811,8 +817,8 @@ class SpecialKiboCatch(KiboCatch):
                     self.rare_weaken()
                 elif result == 'refused' or self.is_special_hidden():
                     self.special_step_back()
-                # Nothing locked twice in a row: something is between
-                unlocked = unlocked + 1 if result == 'none' else 0
+                # Nothing locked twice in a row: something is between. Knocked out says nothing about that
+                unlocked = unlocked + 1 if result == 'none' and not self.knocked_out else 0
                 around = unlocked >= 2
                 if around:
                     unlocked = 0
