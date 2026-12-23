@@ -156,10 +156,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     _field_own = False
     # When a kibo was last seen by field_fight()
     _field_kibo_at = 0.
+    # The same for a special kibo alone
+    _field_special_at = 0.
     # If the first look after a lock-on is still to come
     _field_lock_new = False
     # If the lock-on button looked active before field_start() tapped it: sandy ground does too
     _field_gold = False
+    # If the lock is one of before field_start(): the view did not turn to what is locked
+    _field_lock_kept = False
     # If nothing comes of waiting any longer in this place: nothing is locked on, or a kibo that was not read is near
     _field_idle = False
     # Turns and walks to what was seen, by field_look_on(), before a fight that is to be started is given up. 0: the
@@ -269,12 +273,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     self.field_tap(FIGHT_LOCKON)
             return False
         if (not locked or self._field_own) and self.field_special_now():
-            self._field_kibo_at = time.time()
+            self._field_kibo_at = self._field_special_at = time.time()
             return False
         if not locked:
             self._field_lock_new = True
             self._field_gold = False
-            if lock_star(self.device.image) is not None:
+            self._field_lock_kept = lock_star(self.device.image) is not None
+            if self._field_lock_kept:
                 # Still on from before: a tap would let go (12-24 00:32: on, off and on again in one visit)
                 return True
             for _ in range(2):
@@ -723,7 +728,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
 
                 special = self.field_special_kibo()
                 if special is not None:
-                    self._field_kibo_at = time.time()
+                    self._field_kibo_at = self._field_special_at = time.time()
                 if special is not None and special[0] == 'marker':
                     # Its marker is on screen: no attack from here on, star-link as the player set it, then the fight
                     # goes on without it, or is left to it
