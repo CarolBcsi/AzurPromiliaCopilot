@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
@@ -9,8 +10,9 @@ from module.ocr.ocr import Digit
 from tasks.grow.keywords import ExpItem, TalentRune
 from tasks.item.icon import ItemIcon, SCALE_BAG
 from tasks.item.keywords import Item
-from tasks.planner.model import AVATAR, CharacterState, StarState, Targets
-from tasks.planner.planner import Planner
+from tasks.planner import planner as planner_task
+from tasks.planner.model import AVATAR, UNI, CharacterState, Plan, StarState, Targets
+from tasks.planner.planner import PARTIAL_RETRY, Planner
 from tasks.planner.scan import (
     OCR_CHAR_NAME, find_roster_ys, parse_gear_title, parse_roman, parse_star_state, star_key)
 from tasks.planner import stock as planner_stock
@@ -279,9 +281,45 @@ class TestBagStock:
         monkeypatch.setattr(main, 'wait_until_stable', lambda *args, **kwargs: None)
         monkeypatch.setattr(OCR_BAG_DETAIL_TITLE, 'ocr_single_line', lambda image: titles[device.title_idx])
 
-        got = {kw.cn: count for kw, count in main.bag_scan_boxes().items()}
+        counts, full = main.bag_scan_boxes()
+        got = {kw.cn: count for kw, count in counts.items()}
+        assert full
         assert got == {'高级星赐启辉礼盒': 19, '中级星赐启辉礼盒': 50, '初级星赐启辉礼盒': 1}
         assert [b.name for b in device.clicks] == ['BAG_BOX_1', 'BAG_BOX_2']
+
+    def test_bag_scan_on_a_busy_host_reads_the_last_view(self, clock, monkeypatch):
+        # Live 12-23: 42 s for each view, the limit of 90 s ended the scan before its third view, 8 runes were "gone"
+        items = [Item.find(TalentRune.find(i).item) for i in (42, 35)] + [Item.find('淡味星语果')]
+        page = [0]
+
+        class BusyDevice(SimDevice):
+            screenshot_cost = 1.0
+
+        main = Planner(Config('template'), device=BusyDevice(clock))
+
+        def slow_counts(wanted):
+            clock.sleep(42)
+            return {items[1]: 7} if page[0] == 5 and items[1] in wanted else {}
+
+        def drag(_main):
+            moved = page[0] < 5
+            page[0] += moved
+            return moved
+
+        monkeypatch.setattr(main, 'bag_counts', slow_counts)
+        monkeypatch.setattr(BAG_LIST, 'drag', drag)
+        assert main.bag_scan(items) == ({items[1]: 7}, True)
+
+    def test_bag_scan_ends_on_a_list_that_never_stops(self, clock, monkeypatch):
+        class BusyDevice(SimDevice):
+            screenshot_cost = 3.0
+
+        main = Planner(Config('template'), device=BusyDevice(clock))
+        views = []
+        monkeypatch.setattr(main, 'bag_counts', lambda wanted: views.append(1) or {})
+        monkeypatch.setattr(BAG_LIST, 'drag', lambda _main: True)
+        assert main.bag_scan([Item.find('淡味星语果')]) == ({}, False)
+        assert len(views) <= planner_stock.BAG_VIEWS + 1
 
     def test_bag_scan_retries_single_dropped_drag(self, clock, monkeypatch):
         # Live 12-05 Run 1: a single [BAG_LIST] not moved stopped scanning before lower-row runes
@@ -316,7 +354,7 @@ class TestBagStock:
         monkeypatch.setattr(BAG_LIST, 'drag', fake_drag)
 
         got = main.bag_scan([exp_a, rune_b, rune_c])
-        assert got == {exp_a: 192, rune_b: 12}
+        assert got == ({exp_a: 192, rune_b: 12}, True)
         assert not drags
         # Already-read exp_a is skipped from later pages once counted
         assert exp_a.id in seen_targets[0]
@@ -330,3 +368,55 @@ def test_planner_add_plans_each_character_once(monkeypatch):
     states, targets = [CharacterState(name='末音', level=70, exp=0)], [Targets()]
     main.planner_add(['末音', '米蒂', '米蒂', '艾妮丝'], states, targets, 'test')
     assert [s.name for s in states] == ['末音', '米蒂'] and len(targets) == 2
+
+
+class TestPartialBag:
+    """A bag not read to its end is never the stock of the plan"""
+    RUNE, FRUIT = ('common_item', 1533002), ('common_item', 1500001)
+
+    def run(self, monkeypatch, old, full):
+        main = Planner(Config('template'), device=SimDevice())
+        saved, delays = [], []
+        read = {UNI: 500, self.FRUIT: 3}
+        monkeypatch.setattr(main, 'player_level_get', lambda: 60)
+        monkeypatch.setattr(main, 'planner_characters',
+                            lambda: ([CharacterState(name='末音', level=70, exp=0)], [Targets()]))
+        monkeypatch.setattr(main, 'planner_stock', lambda *args, **kwargs: (dict(read), full))
+        monkeypatch.setattr(main, 'planner_dashboard', lambda values: None)
+        monkeypatch.setattr(main, 'ui_goto_main', lambda: None)
+        monkeypatch.setattr(main.config, 'task_delay', lambda **kwargs: delays.append(kwargs))
+        monkeypatch.setattr(planner_task, 'plan_load', lambda config: old)
+        monkeypatch.setattr(planner_task, 'plan_save', lambda config, plan: saved.append(plan))
+        monkeypatch.setattr(planner_task, 'particle_amounts', lambda config: {705: 9})
+        Planner.run.__wrapped__(main) if hasattr(Planner.run, '__wrapped__') else main.run()
+        return Plan.from_json(saved[0].to_json()), delays[-1]
+
+    def test_full(self, monkeypatch):
+        plan, delay = self.run(monkeypatch, Plan(stock={self.RUNE: 4}), True)
+        assert plan.stock == {UNI: 500, self.FRUIT: 3, ('currency', 705): 9} and not plan.partial
+        assert delay == {'server_update': True}
+
+    def test_partial_keeps_the_last_full_one(self, monkeypatch):
+        old = Plan(stock={self.RUNE: 4, self.FRUIT: 5, UNI: 900})
+        plan, delay = self.run(monkeypatch, old, False)
+        assert plan.stock == {self.RUNE: 4, self.FRUIT: 5, UNI: 500, ('currency', 705): 9} and plan.partial
+        assert delay == {'minute': PARTIAL_RETRY, 'server_update': True}
+        # The second in a row: the stock is still the one of the full read, the next scan is the one of the next day
+        plan, delay = self.run(monkeypatch, plan, False)
+        assert plan.stock[self.RUNE] == 4 and plan.partial and delay == {'server_update': True}
+
+    def test_partial_without_an_earlier_one(self, monkeypatch):
+        plan, _ = self.run(monkeypatch, None, False)
+        assert plan.stock[self.FRUIT] == 3 and plan.partial
+
+    def test_box_not_read(self, clock, monkeypatch):
+        main = Planner(Config('template'), device=SimDevice(clock))
+        cell = ClickButton((120, 150, 180, 210), name='ICON')
+        monkeypatch.setattr(planner_stock.BAG_SUB_TAB, 'set', lambda state, main=None: True)
+        monkeypatch.setattr(main, 'wait_until_stable', lambda *args, **kwargs: None)
+        monkeypatch.setattr(planner_stock, 'ItemIcon',
+                            lambda item: SimpleNamespace(find_all=lambda *args: [cell]))
+        monkeypatch.setattr(planner_stock, 'is_cell_selected', lambda image, button: True)
+        for title, full in (('', False), ('别的箱子', True)):
+            monkeypatch.setattr(OCR_BAG_DETAIL_TITLE, 'ocr_single_line', lambda image: title)
+            assert main.bag_scan_boxes() == ({}, full)
