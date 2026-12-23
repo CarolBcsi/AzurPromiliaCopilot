@@ -85,6 +85,23 @@ class EventPage(UI):
                 return button, result.box[0] > EVENT_TAB_SELECTED_X
         return None
 
+    def event_tab_show(self, event):
+        """
+        Brings the tab of an event into view. To be done again when it can not be read any more: a tab that is selected
+        becomes a higher banner, and the last one in view goes half below the end of the list.
+
+        Returns:
+            bool: False if the events page has no tab of the event
+
+        Pages:
+            in, out: page_event
+        """
+        if EVENT_TABS.insight(self, find=lambda: self.event_tab_find(event)) is None \
+                and EVENT_TABS.insight(self, find=lambda: self.event_tab_find(event), forward=False) is None:
+            logger.info(f'The events page has no {event.cn}')
+            return False
+        return True
+
     def event_stage_enter(self, event):
         """
         Returns:
@@ -101,9 +118,7 @@ class EventPage(UI):
         self.ui_ensure(page_event)
         # The tabs slide in after the page opens
         self.wait_until_stable(EVENT_TABS.button, timeout=Timer(3, count=6))
-        if EVENT_TABS.insight(self, find=lambda: self.event_tab_find(event)) is None \
-                and EVENT_TABS.insight(self, find=lambda: self.event_tab_find(event), forward=False) is None:
-            logger.info(f'The events page has no {event.cn}')
+        if not self.event_tab_show(event):
             return False
         return self.event_stage_wait(event)
 
@@ -119,6 +134,7 @@ class EventPage(UI):
             out: page_event_stage
         """
         settled = Timer(2, count=4).start()
+        hidden = Timer(2, count=2)
         # Less than what counts as stuck
         for _ in self.loop(timeout=45):
             if self.handle_guide_bubble():
@@ -134,7 +150,12 @@ class EventPage(UI):
             if self.appear(EVENT_CHECK):
                 tab = self.event_tab_find(event)
                 if tab is None:
+                    if hidden.start().reached():
+                        hidden.clear()
+                        if not self.event_tab_show(event):
+                            return False
                     continue
+                hidden.clear()
                 button, selected = tab
                 if not selected:
                     self.click_interval(button, interval=2)
