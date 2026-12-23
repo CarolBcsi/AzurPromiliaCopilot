@@ -7,7 +7,7 @@ from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.kibo import box as box_module
 from tasks.kibo.box import KiboBox, species_named
-from tasks.kibo.box_inspector import KiboBoxInspector
+from tasks.kibo.box_inspector import KIBO_BOX_NEXT, KIBO_BOX_PREV, KiboBoxInspector
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import needed_families
@@ -265,5 +265,115 @@ def test_the_number_of_boxes_is_seen_not_assumed(boxes, monkeypatch):
         return state['box']
 
     main.box_turn = turn
-    monkeypatch.setattr('tasks.kibo.box_inspector.box_occupied_slots', lambda image: [(0, 0)])
+    main.box_slots_still = lambda: [(0, 0)]
     assert main.box_fill_scan() == {n: 1 for n in range(1, boxes + 1)}
+
+
+class SlowHouses(SimDevice):
+    """
+    奇波小屋 on a slow device (JP, 12-23): every tap on an arrow turns the box, `lag` seconds after it or after the turn
+    before. The kibo of a box are drawn one after another once its number is there.
+    """
+
+    def __init__(self, clock, monkeypatch, lag=0., boxes=20, box=1, draw=0.1, lost=(), round=True):
+        self.lag, self.boxes, self.box, self.draw, self.round = lag, boxes, box, draw, round
+        self.lost, self.taps = set(lost), 0
+        self.queue, self.shown_at = [], clock.now - 100
+        super().__init__(clock)
+        monkeypatch.setattr('tasks.kibo.box_inspector.box_occupied_slots', lambda image: self.slots())
+
+    def count(self, box):
+        return 0 if box == self.boxes else 27 if box == self.boxes - 1 else 30
+
+    def slots(self):
+        drawn = min(int((self.clock.now - self.shown_at) / self.draw), self.count(self.box))
+        return [(n // 6, n % 6) for n in range(drawn)]
+
+    def render(self):
+        while self.queue and self.queue[0][0] <= self.clock.now:
+            at, step = self.queue.pop(0)
+            box = self.box + step
+            if self.round:
+                box = (box - 1) % self.boxes + 1
+            if 1 <= box <= self.boxes:
+                self.box, self.shown_at = box, at
+        return np.full((720, 1280, 3), self.box * 10, np.uint8)
+
+    def on_click(self, button):
+        self.taps += 1
+        if self.taps in self.lost:
+            return
+        last = self.queue[-1][0] if self.queue else self.clock.now
+        self.queue.append((last + self.lag, 1 if button.name == 'KIBO_BOX_NEXT' else -1))
+
+
+class TestTurning:
+    @staticmethod
+    def make(clock, monkeypatch, **kwargs):
+        device = SlowHouses(clock, monkeypatch, **kwargs)
+        main = KiboBoxInspector(Config('template'), device=device)
+        main.box_index = lambda: device.box
+        device.screenshot()
+        return main, device
+
+    @pytest.mark.parametrize('lag', [0., 0.8, 2., 3.5, 5.])
+    def test_one_tap_one_box(self, clock, monkeypatch, lag):
+        main, device = self.make(clock, monkeypatch, lag=lag, box=16)
+        assert main.box_turn(KIBO_BOX_NEXT, 16) == 17
+        assert device.taps == 1 and not device.queue
+        assert main.box_turn(KIBO_BOX_PREV, 17) == 16
+
+    @pytest.mark.parametrize('lag', [0.5, 3., 5.])
+    def test_goto_ends_on_the_box(self, clock, monkeypatch, lag):
+        main, device = self.make(clock, monkeypatch, lag=lag, box=20)
+        assert main.box_goto(17)
+        clock.tick(30)
+        device.screenshot()
+        assert device.box == 17 and len(device.slots()) == 30
+
+    def test_two_turns_at_once_are_seen(self, clock, monkeypatch):
+        # So slow that the arrow is tapped again before the first turn: both come
+        main, device = self.make(clock, monkeypatch, lag=7., box=5)
+        turned = main.box_turn(KIBO_BOX_NEXT, 5)
+        clock.tick(60)
+        device.screenshot()
+        assert turned == device.box == 7
+
+    def test_a_lost_tap_is_repeated(self, clock, monkeypatch):
+        main, device = self.make(clock, monkeypatch, lag=1., box=5, lost={1})
+        assert main.box_turn(KIBO_BOX_NEXT, 5) == 6 and device.taps == 2
+
+    def test_the_last_box_does_not_turn(self, clock, monkeypatch):
+        main, device = self.make(clock, monkeypatch, box=20, round=False)
+        assert main.box_turn(KIBO_BOX_NEXT, 20) is None and not main.box_goto(21)
+
+    @pytest.mark.parametrize('lag, round', [(0.5, True), (3., True), (3., False)])
+    def test_every_box_is_counted_whole(self, clock, monkeypatch, lag, round):
+        main, device = self.make(clock, monkeypatch, lag=lag, box=3, round=round)
+        assert main.box_fill_scan() == {n: device.count(n) for n in range(1, 21)}
+
+    def test_a_box_turned_over_is_counted_after_all(self, clock, monkeypatch):
+        main, device = self.make(clock, monkeypatch, lag=1.)
+        real, skip = main.box_turn, [8]
+
+        def turn(button, index):
+            now = real(button, index)
+            return real(button, now) if index in skip and not skip.remove(index) else now
+
+        main.box_turn = turn
+        assert main.box_fill_scan() == {n: device.count(n) for n in range(1, 21)}
+
+    def test_no_number_no_count(self, clock, monkeypatch):
+        main, device = self.make(clock, monkeypatch)
+        main.box_index = lambda: None
+        assert main.box_fill_scan() == {} and not device.taps
+
+
+def test_a_run_without_a_count_keeps_the_record(make):
+    main = make({1: row(2)}, BoxPages=1)
+    main.run()
+    main.box_fill_scan = dict
+    delays = []
+    main.config.task_delay = lambda **kwargs: delays.append(kwargs)
+    main.run()
+    assert len(BoxRecord.for_config(main.config).houses[1]) == 2 and delays[0]['minute']

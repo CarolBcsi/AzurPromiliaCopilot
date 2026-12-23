@@ -16,7 +16,7 @@ from alasio.logger import logger
 
 from tasks.base.page import page_kibo
 from tasks.kibo.box_inspector import (
-    KIBO_BOX_NEXT, KIBO_BOX_PREV, PET_BOX_LIMIT, PET_BOX_MAX, KiboBoxInspector, box_occupied_slots,
+    PET_BOX_LIMIT, KiboBoxInspector, box_occupied_slots,
     kibo_slot_has_crown, kibo_slot_has_pill, kibo_slot_is_locked, kibo_slot_release_status,
     kibo_slot_score)
 from tasks.kibo.box_record import BoxKibo, BoxRecord
@@ -71,22 +71,6 @@ def worth_locking(kibo: BoxKibo, context) -> tuple:
 
 
 class KiboBox(KiboBoxInspector):
-    def box_goto(self, index: int) -> bool:
-        """
-        Pages:
-            in: page_kibo
-            out: page_kibo, box `index` if it returns True
-        """
-        now = self.box_index_still()
-        for _ in range(PET_BOX_MAX):
-            if now == index:
-                return True
-            if now is None:
-                break
-            now = self.box_turn(KIBO_BOX_NEXT if now < index else KIBO_BOX_PREV, now)
-        logger.warning(f'KiboBox: box {index} not reached')
-        return False
-
     def box_read(self, house: int, row: int, col: int) -> BoxKibo:
         """
         Read a kibo of the box on screen.
@@ -107,10 +91,11 @@ class KiboBox(KiboBoxInspector):
         Pages:
             in: page_kibo, box `house`
         """
+        slots = self.box_slots_still()
         image = self.device.image
         out, read = [], 0
         context = record.context()
-        for row, col in box_occupied_slots(image):
+        for row, col in slots:
             score = kibo_slot_score(image, row, col)
             locked = kibo_slot_is_locked(image, row, col)
             kibo = record.at(house, row, col)
@@ -317,6 +302,11 @@ class KiboBox(KiboBoxInspector):
         cfg = self.config.KiboBox
         self.ui_ensure(page_kibo)
         fill = self.box_fill_scan()
+        if not fill:
+            # What is recorded of the boxes stays
+            self.ui_goto_main()
+            self.config.task_delay(minute=60, server_update=True)
+            return
         occupied, capacity = sum(fill.values()), len(fill) * PET_BOX_LIMIT
         self.config.KiboBoxFill.set(occupied, capacity)
         full = capacity > 0 and occupied >= capacity

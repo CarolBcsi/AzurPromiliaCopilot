@@ -168,7 +168,7 @@ class IndicatorWalk:
             if joystick.point is not None:
                 self.stand()
                 return
-            self.turn_view(bearing * 0.8)
+            self.turn_view(bearing)
             return
 
         if self.blocked is None:

@@ -27,9 +27,10 @@ from alasio.ext import env
 FOLDER = 'assets/combat/route'
 NO_WAY = 65535
 SPOTS = 500
-# Scenes with a way that no fight has walked yet and that half of the simulated walks miss: 637, over boulders to its
-# second place. Crisis.Stage = auto leaves their stages out. Take a scene out of here after a won fight in it.
-UNPROVEN = {637}
+# Scenes with a way that no fight has walked to its end. 637: over boulders to its second place, half of the simulated
+# walks miss it. 620: live on 12-23 she fell off the edge beside a root on the way to the third place. Crisis.Stage =
+# auto leaves their stages out. Take a scene out of here after a won fight in it.
+UNPROVEN = {620, 637}
 # Metres round the last place she may stand at after the fight there
 FIGHT_METRES = 14.
 # Metres the distance to the first place is off where she is put back after a fall
