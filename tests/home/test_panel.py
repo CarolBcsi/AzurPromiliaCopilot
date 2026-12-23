@@ -9,6 +9,7 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot_device import ScreenshotDevice
 
+from module.base.button import ClickButton
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.home.cook import COOK_TAB_ALL, COOK_TABS, HomeCook
@@ -251,12 +252,13 @@ class TestRecipesKnown:
         main.panel_opened(building)
         # One that is not in the list: read to its end
         assert main.panel_visible_recipes(names | {'雷雷云鞍具x'}) == names
-        # The next visit reads nothing, what is not in the list is known too
+        # The next visit reads nothing. What is not in the list is known too, for one who does not note it as locked
         device.offset, device.card = 0, ''
         device.screenshot()
         reads.clear()
         main.panel_opened(building)
-        assert main.panel_visible_recipes(names | {'雷雷云鞍具x'}) == names
+        assert main.panel_visible_recipes(names) == names
+        assert main.panel_visible_recipes(names | {'雷雷云鞍具x'}, today=True) == names
         assert main.panel_select('绒绒云鞍具') and main.panel_select('火元素微粒')
         assert reads == [] and len(device.clicks) == 2
         # The view is not where it was measured, by a row: one read puts it right
@@ -267,6 +269,37 @@ class TestRecipesKnown:
         main.panel_opened(HomeBuilding.find('工作台'))
         main.panel_tab(None, 1)
         assert main._panel_known == []
+
+        # A level gained since then may have added it: looked for
+        main.panel_opened(building)
+        main.panel_visible_recipes(names | {'雷雷云鞍具x'})
+        assert reads
+
+    def test_list_grew(self, clock, monkeypatch):
+        # Rows added over the ones known, and a name misread after that: every visit finds what it sees
+        main = panel(SimDevice(clock))
+        building = HomeBuilding.find('炼金台')
+
+        def cells(names, top=270):
+            return [(name, ClickButton((402, top + 100 * i - 70, 462, top + 100 * i - 20), name=f'RECIPE_{name}'),
+                     432, top + 100 * i, 390, 474) for i, name in enumerate(names)]
+
+        view = cells(['烈豹鞍具', '铁鬃霸主鞍具', '盖娅鞍具'])
+        monkeypatch.setattr(main, '_panel_read_cells', lambda grid=True: view)
+        main.panel_opened(building)
+        main.panel_tab(None, 1)
+        main._panel_recipe_cells()
+        view = cells(['浮云鞍具', '烈豹鞍具', '铁景霸主鞍具', '盖娅鞍具'])
+        main.panel_opened(building)
+        main.panel_tab(None, 1)
+        main._panel_recipe_cells()
+        assert PANEL_RECIPES.offset == 0
+        for _ in range(2):
+            main.panel_opened(building)
+            main.panel_tab(None, 1)
+            for index, name in enumerate(['浮云鞍具', '烈豹鞍具', '铁鬃霸主鞍具', '盖娅鞍具']):
+                cell = main._panel_known_cell(name)
+                assert cell is not None and abs(cell.area[3] - (250 + 100 * index)) <= 2, name
 
     def test_offset_by_names(self, clock, monkeypatch):
         # The drags lost count: the names in view tell where the list is

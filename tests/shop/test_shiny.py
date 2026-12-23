@@ -217,7 +217,7 @@ class TestSpeed:
         device = ShinyMultiGrid(clock, start_idx=0)
         main = ShinyShop(Config('template'), device=device)
         # The captures lie further apart than a drag goes, there is no distance to find between them
-        monkeypatch.setattr(draggable_list, 'view_shift', lambda before, after, distances, vertical=True:
+        monkeypatch.setattr(draggable_list, 'view_shift', lambda before, after, distances, **kwargs:
                             0 if np.array_equal(before, after) else None)
         calls = self._count_single_line(monkeypatch)
         wanted = filter_wanted(CANDIDATES, SHINY_FILTER_DEFAULT)

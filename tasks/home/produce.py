@@ -418,7 +418,7 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
                 self.ui_goto(page_home_building)
                 continue
             visible = self.panel_visible_recipes([r.cn for r in recipes], tab=tab, tabs=len(building.tabs),
-                                                 grid=building.list_type != 2)
+                                                 grid=building.list_type != 2, today=True)
             friss_crafts = HomeProduct.find(800027).cn in visible
             for recipe in recipes:
                 if not self.panel_idle_rows():
@@ -623,6 +623,9 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
                 break
             if not self.panel_select(recipe.cn, tab=tab, tabs=tabs, grid=grid):
                 logger.warning(f'Saddle card did not open: {recipe.cn}')
+                # The search read the list: what is gone from it is not searched one by one
+                visible = {name for name in visible if self._match_recipe_cell(
+                    name, self._panel_known, grid=grid, tap=False) is not None}
                 continue
             card = self.panel_card([m[2] for m in recipe.materials], quantity=False)
             if card is None:

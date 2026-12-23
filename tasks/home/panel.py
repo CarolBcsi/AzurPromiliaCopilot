@@ -395,10 +395,16 @@ class ProductionPanel(HomeUI):
         offsets = [place[cell[0]] - cell[3] for cell in cells if cell[0] in place]
         if offsets:
             PANEL_RECIPES.offset = int(np.median(offsets))
+            if PANEL_RECIPES.offset < -PANEL_SAME_CELL[1]:
+                # Above the start: rows were added over the ones known
+                self._panel_known = self._panel_cells_moved(self._panel_known, -PANEL_RECIPES.offset)
+                PANEL_RECIPES.offset = 0
         elif PANEL_RECIPES.offset is None:
             # Nothing tells where this view is
             return cells
-        known = list(self._panel_known)
+        # A recipe in view is not where it was known as well
+        in_view = {cell[0] for cell in cells if cell[0] in recipe_names()}
+        known = [cell for cell in self._panel_known if cell[0] not in in_view]
         for new in self._panel_cells_moved(cells, PANEL_RECIPES.offset):
             is_name = new[0] in recipe_names()
             if not is_name and new[3] - PANEL_RECIPES.offset < PANEL_RECIPES.area[1]:
@@ -577,7 +583,7 @@ class ProductionPanel(HomeUI):
         """
         return self._match_recipe_cell(name, self._panel_recipe_cells(grid=grid), grid=grid)
 
-    def panel_visible_recipes(self, names, tab=None, tabs=0, grid=True):
+    def panel_visible_recipes(self, names, tab=None, tabs=0, grid=True, today=False):
         """
         Scan `tab` downward once and return the subset of `names` shown in the recipe list.
 
@@ -586,6 +592,8 @@ class ProductionPanel(HomeUI):
             tab (int | None): Index of the tab to open before scanning
             tabs (int): Tabs of the building
             grid (bool): The recipes are a grid, else a list
+            today (bool): A recipe the list did not have earlier today is not looked for again. Not for a caller that
+                notes it as locked: a level gained in between may have added it
 
         Returns:
             set[str]: Subset of `names` seen on the tab
@@ -599,7 +607,7 @@ class ProductionPanel(HomeUI):
         self.panel_tab(tab, tabs)
         visible = {name for name in targets
                    if self._match_recipe_cell(name, self._panel_known, grid=grid, tap=False) is not None}
-        whole = self._panel_key is not None and self.recipe_record().is_whole(self._panel_key)
+        whole = today and self._panel_key is not None and self.recipe_record().is_whole(self._panel_key)
         if whole or len(visible) == len(targets):
             return visible
         whole = PANEL_RECIPES.offset == 0
