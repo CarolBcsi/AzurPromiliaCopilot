@@ -9,14 +9,19 @@ from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.event.sim.asset import (
-    SIM_ENDLESS_APPLY, SIM_ENDLESS_GO, SIM_ENDLESS_RESULT, SIM_HUB_RUNNING, SIM_SOUL_SKIP)
+    SIM_ENDLESS_APPLY, SIM_ENDLESS_GO, SIM_ENDLESS_RESULT, SIM_HUB_RUNNING, SIM_SOUL_SKIP,
+    SIM_TRIAL_TEAM)
+from module.base.lang import set_game_lang
+from module.ocr.ocr import BoxedResult
 from tasks.base.page import page_event_sim
+from tasks.event import page as event_page
+from tasks.event.keywords import GameEvent
 from tasks.event.sim.digits import SIM_DIGITS
 from tasks.event.sim.endless import OCR_SIM_ENDLESS_CARD, OCR_SIM_ENDLESS_SCORE, OCR_SIM_ENDLESS_USED
 from tasks.event.sim.page import OCR_SIM_ATTRS, OCR_SIM_END_SCORE, OCR_SIM_GAINS, SIM_TRAIN_MOOD_AREA
 from tasks.event.sim.reward import (
     OCR_SIM_QUEST, OCR_SIM_QUEST_STATE, OCR_SIM_REWARD_STATE, SIM_QUEST_TABS, parse_quests)
-from tasks.event.sim.sim import EventSim
+from tasks.event.sim.sim import OCR_SIM_TITLE, EventSim
 from tests.jp_util import jp
 
 pytestmark = pytest.mark.usefixtures(jp.__name__)
@@ -44,6 +49,38 @@ class TestHub:
         assert main.sim_page() == 'hub' and main.appear(SIM_HUB_RUNNING)
         assert main.ui_get_current_page() == page_event_sim
         assert main.sim_read_endings() == 1
+
+
+class TestEnter:
+    @frame('tabs')
+    def test_tabs(self, main: EventSim):
+        # The name of the second one is as long as a banner, only its beginning tells that it is not selected
+        assert main.event_tab_find(GameEvent.find(60001))[1]
+        assert not main.event_tab_find(GameEvent.find(60002))[1]
+
+    @image('event/sim/sim_tabs.webp')
+    def test_tabs_cn(self, main: EventSim):
+        set_game_lang('cn')
+        assert not main.event_tab_find(GameEvent.find(60001))[1]
+        assert main.event_tab_find(GameEvent.find(60002))[1]
+
+    @pytest.mark.parametrize('box, selected', [((75, 198, 283, 230), False), ((60, 357, 189, 381), False),
+                                               ((132, 456, 299, 486), True), ((135, 374, 247, 405), True)])
+    @frame('tabs')
+    def test_tab_edge(self, main: EventSim, monkeypatch, box, selected):
+        rows = [BoxedResult(box, '刃鳴散る!狩猟の祭典', 1.)]
+        monkeypatch.setattr(event_page.OCR_EVENT_TABS, 'detect_and_ocr', lambda image: rows)
+        assert main.event_tab_find(GameEvent.find(60002))[1] is selected
+
+    @pytest.mark.parametrize('ident', [60001, 60002])
+    def test_title(self, ident):
+        title = OCR_SIM_TITLE.ocr_single_line(load_image(f'hub_{ident}'))
+        assert GameEvent.find_ocr(title) == GameEvent.find(ident)
+
+    @frame('trial_team_60001')
+    def test_team_on_bright_ground(self, main: EventSim):
+        assert not main.appear(SIM_TRIAL_TEAM)
+        assert main.sim_page() == 'trial_team'
 
 
 class TestRun:

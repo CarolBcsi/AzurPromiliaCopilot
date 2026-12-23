@@ -125,6 +125,9 @@ SIM_ENDING_COLOR = {60001: (238, 165, 186), 60002: (205, 45, 55)}
 SIM_FAILED_AGAIN = ClickButton((710, 566, 930, 588), name='SIM_FAILED_AGAIN')
 SIM_FAILED_BACK = ClickButton((370, 566, 560, 588), name='SIM_FAILED_BACK')
 SIM_TRIAL_GO = ClickButton((850, 624, 980, 641), name='SIM_TRIAL_GO')
+# Its gold beside the text, where the buttons of both events are, and nearly all pixels of each spot
+SIM_TRIAL_GO_COLOR = (245, 213, 109)
+SIM_TRIAL_GO_SPOTS = (((790, 620, 830, 646), 930), ((948, 620, 966, 646), 420))
 # A tap that does nothing on any page of a run, it goes on where a tap anywhere does
 SIM_TAP = ClickButton((610, 285, 670, 315), name='SIM_TAP')
 
@@ -277,13 +280,23 @@ class SimPage:
             return 'day'
         if self.appear(SIM_RESULT_CHECK):
             return 'result'
-        if self.appear(SIM_TRIAL_TEAM):
+        if self.is_sim_trial_team():
             return 'trial_team'
         if self.appear(DEFEAT_CHECK):
             return 'defeat'
         if self.appear(SIM_HUB_CHECK):
             return 'hub'
         return ''
+
+    def is_sim_trial_team(self):
+        """
+        The mark of the page is thin and lies on the blurred world, a bright place takes its score to 0.8. The start
+        button is solid.
+        """
+        if self.appear(SIM_TRIAL_TEAM):
+            return True
+        return all(self.image_color_count(area, color=SIM_TRIAL_GO_COLOR, threshold=221, count=count)
+                   for area, count in SIM_TRIAL_GO_SPOTS) and self.appear(SIM_TRIAL_TEAM, similarity=0.6)
 
     def sim_ending_chosen(self):
         """

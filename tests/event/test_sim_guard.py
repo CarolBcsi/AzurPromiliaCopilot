@@ -11,14 +11,16 @@ from alasio.testing.screenshot import image
 from alasio.testing.screenshot_device import ScreenshotDevice
 
 from assets.base.popup.asset import POPUP_CANCEL
+from module.base.lang import set_game_lang
 from module.config.config import Config
 from module.exception import GameNotRunningError, GameStuckError, GuideWaitsError
 from tasks.base.page import Page, page_event_sim
-from tasks.event.sim import endless, run
+from tasks.event.page import EVENT_TABS
+from tasks.event.sim import endless, run, sim
 from tasks.event.sim.data import SimData
 from tasks.event.sim.fight import SIM_GONE_FRAMES, SimFight
 from tasks.event.sim.page import SIM_FAILED_BACK
-from tasks.event.sim.sim import SIM_EVENT_GO, EventSim
+from tasks.event.sim.sim import SIM_EVENT_GO, EventSim, SimOtherPageError
 from tests.event.test_sim_page import load_image
 from tests.jp_util import jp
 
@@ -70,6 +72,52 @@ class TestEarly:
     ])
     def test_new(self, rows):
         assert not EventSim.sim_early_known(rows)
+
+
+class TestEnter:
+    """
+    The page that opened has to have the name of the event, on both clients. On another one nothing is touched
+    """
+
+    @staticmethod
+    def enter(main, monkeypatch, ident):
+        clicks = watch(main, monkeypatch)
+        main.sim_load(ident)
+        monkeypatch.setattr(main, 'ui_ensure', lambda page: None)
+        monkeypatch.setattr(main, 'wait_until_stable', lambda *_, **__: None)
+        monkeypatch.setattr(EVENT_TABS, 'insight', lambda *_, **__: True)
+        monkeypatch.setattr(main, 'handle_sim_guide', lambda: False)
+        monkeypatch.setattr(main, 'loop', lambda **_: iter(range(200)))
+        return clicks
+
+    @pytest.mark.parametrize('ident', [60001, 60002])
+    @pytest.mark.parametrize('lang, frame, shown', [
+        ('jp', 'jp_sim_hub_60001', 60001), ('jp', 'jp_sim_hub_60002', 60002), ('cn', 'sim_hub_60001', 60001)])
+    def test_name(self, monkeypatch, fast, lang, frame, shown, ident):
+        set_game_lang(lang)
+        picture = image_load(os.path.join(os.path.dirname(__file__), f'../../collection/event/sim/{frame}.webp'))
+        main = EventSim(Config('template', task='EventSim'), device=ScreenshotDevice(picture))
+        clicks = self.enter(main, monkeypatch, ident)
+        if ident == shown:
+            assert main.sim_enter()
+        else:
+            with pytest.raises(SimOtherPageError, match='is not'):
+                main.sim_enter()
+        assert not clicks
+
+    @image('event/sim/jp_sim_hub_60001.webp')
+    def test_task_stops(self, main: EventSim, monkeypatch, fast):
+        clicks = self.enter(main, monkeypatch, 60002)
+        done = []
+        monkeypatch.setattr(main, 'sim_load', lambda ident: None)
+        monkeypatch.setattr(main, 'sim_events', lambda: [60002, 60001])
+        monkeypatch.setattr(main, 'sim_play', lambda *_, **__: done.append('play'))
+        monkeypatch.setattr(main, 'ui_goto_main', lambda: done.append('main'))
+        monkeypatch.setattr(sim, 'save_frame', lambda *_, **__: done.append('frame'))
+        monkeypatch.setattr(sim, 'turn_delay', lambda config, more: done.append(more))
+        main.run()
+        # No click, no way back to the main screen, not the other event either
+        assert done == ['frame', False] and not clicks
 
 
 @pytest.mark.parametrize('ident, x, y, radius', [(60001, 948, 574, 16), (60002, 946, 604, 18)])

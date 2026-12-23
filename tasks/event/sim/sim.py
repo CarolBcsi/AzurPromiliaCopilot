@@ -22,6 +22,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.event.sim.asset import SIM_EARLY_CHECK, SIM_HUB_CHECK, SIM_HUB_RUNNING
 from assets.freebies.asset import EVENT_CHECK
 from module.base.button import ClickButton
+from module.base.frames import save_frame
 from module.exception import GameStuckError
 from module.ocr.ocr import Ocr
 from module.turns import TurnLimit, turn_delay
@@ -39,6 +40,10 @@ from tasks.explore.region_plan import ExplorePanelStore
 # 确认 of the tab of a sim, it stands a little lower on one of them. On the page of the sim the X that gives a run up is
 # left of it, at 946,604 with a radius of 18: a tap that comes late must not reach it
 SIM_EVENT_GO = ClickButton((990, 614, 1060, 622), name='SIM_EVENT_GO')
+# Name of the event on its own page, beside the icon
+OCR_SIM_TITLE = Ocr((70, 18, 330, 60), name='OCR_SIM_TITLE')
+# Times another name is read before it counts
+SIM_TITLE_LOOKS = 3
 # 提前体验: what it says on the left, 取消 and 确认
 OCR_SIM_EARLY = Ocr((90, 185, 712, 610), name='OCR_SIM_EARLY')
 # The two pictures of a line with a quest, each read as one character
@@ -57,11 +62,20 @@ SIM_MORE_RUNS = 3
 SIM_OPENED = 3
 
 
+class SimOtherPageError(Exception):
+    """
+    All of a sim goes by the data of its event. On the page of another one that would be blind clicks
+    """
+
+
 class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
     def sim_enter(self):
         """
         Returns:
             bool: False if the events page has no tab of this sim, or it did not open
+
+        Raises:
+            SimOtherPageError: If the page does not have the name of the event. It is left as it is
 
         Pages:
             in: Any
@@ -79,6 +93,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         settled = Timer(1.5, count=3).start()
         shown = Timer(1.5, count=3).start()
         asked = Timer(1, count=2)
+        names = 0
         for _ in self.loop(timeout=50):
             if self.appear(SIM_EARLY_CHECK):
                 if not self.sim_early_wanted():
@@ -98,7 +113,13 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                     settled.reset()
                     continue
                 if settled.reached():
-                    return True
+                    text = OCR_SIM_TITLE.ocr_single_line(self.device.image)
+                    if GameEvent.find_ocr(text) == event:
+                        return True
+                    names += 1
+                    if names >= SIM_TITLE_LOOKS:
+                        raise SimOtherPageError(f'The page that opened is not {event.cn}, its name reads "{text}"')
+                    settled.reset()
                 continue
             settled.reset()
             if self.handle_reward():
@@ -345,7 +366,16 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             if ident in lost:
                 continue
             self.sim_load(ident)
-            if not self.sim_enter():
+            try:
+                opened = self.sim_enter()
+            except SimOtherPageError as e:
+                # An error of the game would click or restart. Nothing is touched, the next try is after the reset
+                from module.main import privacy_mask
+                logger.error(f'{e}. The task stops here')
+                save_frame(privacy_mask(self.device.image), 'event', 'sim_other_page', keep=10)
+                turn_delay(self.config, more=False)
+                return
+            if not opened:
                 continue
             if not self.sim_play(limit, extra=extra):
                 more = True
