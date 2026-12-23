@@ -27,6 +27,12 @@ FLORIS_1 = [(s.cn, False) for s in DuelStage.instances.values() if s.kind == 're
 LEVEL_4 = [(s.cn, False) for s in DuelStage.instances.values() if s.kind == 'region' and (s.area, s.tier) == (1, 4)]
 
 
+# The last region level with duelists, the duel map stays on it after the quest
+LAST_GATE = DuelArea.find(109)
+LAST = master_of(LAST_GATE)
+LEVEL_9 = [(s.cn, True) for s in DuelStage.instances.values() if s.kind == 'region' and (s.area, s.tier) == (1, 9)]
+
+
 class FakeFile:
     def __init__(self):
         self.data = {}
@@ -48,6 +54,7 @@ def test_masters():
     assert talks == [((611002,), (611003,)), ((611004,), (611005,)), ((611006,), (611007,)), ((611008,), (611009,)),
                      ((611010, 611012), (611011,)), ((611101,), (611102,)), ((611103,), (611104,)),
                      ((611105,), (611106,)), ((611107,), (611108,))]
+    assert [m.stage for m in masters.values() if m.final] == [LAST.stage]
     assert TERARA.quest == 400102 and TERARA.plane == 100000 and TERARA.position == (-212.89, -585.82)
 
 
@@ -352,6 +359,12 @@ class TestPages:
         main = Screens(monkeypatch, ['row', 'choice'])
         assert main.master_tap(TERARA, 'talk') == '' and main.master_left == 'choice' and main.now < 15
 
+    def test_skip_not_pressed(self, monkeypatch):
+        # SKIP without AUTO or the eye next to it is not tapped: it ends before the game counts as stuck
+        main = Screens(monkeypatch, ['row', 'story'])
+        main.handle_story_skip = lambda: False
+        assert main.master_tap(TERARA, 'talk') == '' and main.master_left == 'unknown' and main.now < 40
+
     def test_line_without_skip(self, monkeypatch):
         main = Screens(monkeypatch, ['row', *['line'] * 9, 'hud'])
         assert main.master_tap(TERARA, 'talk') == 'talk'
@@ -493,6 +506,19 @@ class TestNext:
         assert main.duel_master_next([(3, DONE_3)], record) == TERARA
         assert main.duel_master_next([(3, [*DONE_3[:-1], ('赫露娅', False)])], record) is None
         assert main.duel_master_next([(3, DONE_3)], record, skip={3001}) is None
+
+    @pytest.mark.parametrize('log', [([LAST.names[0]], GONE), (GONE,)])
+    def test_after_the_last_level(self, log):
+        # Played now or before: he is not named again, the log is looked at once a week
+        record = DuelRecord(FakeFile())
+        looked = [(9, LEVEL_9)]
+        main = Visit(['talk'], log=log)
+        assert main.duel_master_next(looked, record) == LAST
+        main.duel_master(LAST, record)
+        main.duel_blocked_report(looked, record)
+        assert record.quests == [] and main.duel_master_next(looked, record) is None
+        now = record.left[LAST.stage][0]
+        assert record.away(LAST.stage, now + 6 * 86400) and not record.away(LAST.stage, now + 7 * 86400)
 
     def test_waits_like_a_duelist(self):
         record = DuelRecord(FakeFile())

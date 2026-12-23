@@ -35,7 +35,9 @@ ABSENT_TRIES = 3
 ABSENT_SECONDS = 20 * 3600
 # Seconds until a side quest left to the player is looked at again: whether it is there costs a look at the quest log.
 # A page not known may have been a notice of the network, the first time it waits a day only
-LEFT_SECONDS = {'unstarted': ABSENT_SECONDS, 'other': ABSENT_SECONDS, 'choice': PARK_SECONDS, 'unknown': PARK_SECONDS}
+# 'over': nothing the player has to do, its level is the last one with duelists (Master.final)
+LEFT_SECONDS = {'unstarted': ABSENT_SECONDS, 'other': ABSENT_SECONDS, 'choice': PARK_SECONDS, 'unknown': PARK_SECONDS,
+                'over': PARK_SECONDS}
 # Raise it when the way to the duelists changes (KiboDuel.duel_reach, World.world_goto): everyone is looked for again.
 # 1: the height of a duelist is kept to (赫露娅 on her bridge)
 # 2: 赫露娅 is walked to over the middle of the ramp of her bridge

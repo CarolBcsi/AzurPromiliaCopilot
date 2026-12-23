@@ -80,6 +80,7 @@ LEFT_TEXT = {
     'other': 'an earlier quest with the same row is still open, that one first',
     'choice': 'its dialogue has a choice for the player, play it by hand',
     'unknown': 'a page came up that is not known, play it by hand',
+    'over': 'not in the quest log, no duelists come after this level: played already, or not started yet',
 }
 # KiboDuel.Area -> the areas of the duel map challenged first. 夏露露村 has duelists of 新芽山谷 on a map of its own
 AREA_FIRST = {'floris': ('floris',), 'sprout': ('sprout', 'village')}
@@ -474,7 +475,7 @@ class KiboDuel(DuelMaster):
             self.ui_goto_main()
             return False, 0
         reason = 'other' if quests_listed(listed, master.others) else '' if quests_listed(listed, master.names) \
-            else 'unstarted'
+            else 'over' if master.final else 'unstarted'
         if reason:
             logger.warning(f'{master.cn}: {LEFT_TEXT[reason]}')
             record.left_to_player(master.stage, reason)
@@ -543,6 +544,9 @@ class KiboDuel(DuelMaster):
         if talked:
             listed = self.master_journal()
             done = listed is not None and not quests_listed(listed, master.names)
+        if done and master.final:
+            # The duel map does not go on: it would name him again
+            record.left_to_player(master.stage, 'over')
         if pending:
             self.master_skip_log(master, *([master.last] if done else [master.first, master.last]))
         logger.attr('DuelMaster', f'{master.cn}: {"done" if done else "not done"} after {joined} duels')
@@ -695,6 +699,9 @@ class KiboDuel(DuelMaster):
                     place = f'{stage.position[0]:.0f}, {stage.position[1]:.0f}'
                 logger.warning(f'Duelist {name} ({place}) holds the region level up: {BLOCKED_TEXT[reason]}')
         for gate in gate_quests(looked):
+            master = master_of(gate)
+            if master is not None and record.left.get(master.stage, [0, ''])[1] == 'over':
+                continue
             quest = gate.quest_jp if game_lang() == 'jp' else gate.quest_cn
             quests.append(quest)
             logger.warning(f'{gate.cn}: every duelist is beaten, the next level opens with the side quest {quest}')
