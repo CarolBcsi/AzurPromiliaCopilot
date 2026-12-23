@@ -174,8 +174,10 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     _particle_locked = None
     # (time, star) of the last look that read the plate of the locked kibo as one of the camp
     _particle_own = None
-    # x of the plates that were not read on the last look with one, and the looks since that read them
+    # x of all plates of the last look with one that was not read, the most plates of such a look, and the looks since
+    # that read them all
     _particle_unsure = ()
+    _particle_unsure_most = 0
     _particle_cleared = 0
     # (time, x, size of the plate) of what is to be turned to, and the turns without anything
     _particle_target = None
@@ -386,7 +388,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         """
         self._particle_sheet = self._particle_locked = None
         self._particle_own = self._particle_target = None
-        self._particle_unsure, self._particle_cleared, self._particle_turns = (), 0, 0
+        self._particle_unsure, self._particle_unsure_most = (), 0
+        self._particle_cleared = self._particle_turns = 0
         camp = target_camp(target) if target is not None else None
         if camp is None:
             yield None
@@ -504,14 +507,19 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     def particle_unsure_look(self, seen, unsure):
         """
         No fight is started for KIBO_QUIET s after a plate that was not read, the kibo may stand beside the picture. If
-        looks after it read every plate, one at its place among them, it was one of these.
+        looks after it read as many plates at the same places, it was one of these. With one plate less, that one may
+        be hidden behind another.
         """
         if unsure:
-            self._particle_unsure, self._particle_cleared = tuple(plate.icon[0] for plate in unsure), 0
+            self._particle_unsure, self._particle_cleared = tuple(plate.icon[0] for plate in seen), 0
+            self._particle_unsure_most = max(self._particle_unsure_most, len(seen))
             return
         if not self._particle_unsure or not seen:
             return
         read = [plate.icon[0] for plate in seen] if self._particle_gate.sure else []
+        if len(read) < self._particle_unsure_most:
+            self._particle_cleared = 0
+            return
         for x in sorted(self._particle_unsure):
             near = min(read, key=lambda other: abs(other - x), default=None)
             if near is None or abs(near - x) > UNSURE_PX:
@@ -521,7 +529,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         self._particle_cleared += 1
         if self._particle_cleared >= UNSURE_LOOKS:
             logger.info('The plates that were not read are read now')
-            self._particle_unsure, self._particle_cleared = (), 0
+            self._particle_unsure, self._particle_unsure_most, self._particle_cleared = (), 0, 0
             self._field_kibo_at = 0.
 
     def particle_target_look(self, seen, star):
