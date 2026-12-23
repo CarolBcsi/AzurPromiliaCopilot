@@ -207,6 +207,18 @@ class TestNeighbours:
         stub.particle_neighbours(won)
         assert stub.particle_record.available(other)
 
+    @pytest.mark.parametrize('heights,height', [([50., 51.], 50.5), ([50., 53.], None), ([None], None), ([], None)])
+    def test_her_height_where_a_fight_took_her(self, pair, heights, height):
+        """12-24 00:31: the walk did not know it 14 m from where it had ended"""
+        stub, _, _ = pair
+        stub.height = None
+        mesh = SimpleNamespace(candidates=lambda point, radius: range(len(heights)),
+                               height=lambda triangle, point: heights[triangle])
+        stub.nav_walk = lambda: SimpleNamespace(mesh=mesh)
+        assert stub.particle_height((1., 2.)) == height
+        stub.nav_walk = lambda: None
+        assert stub.particle_height((1., 2.)) is None
+
     def test_she_is_elsewhere_after_the_turn(self, pair):
         stub, won, other = pair
 
