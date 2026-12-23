@@ -56,7 +56,9 @@ STORY_REMIND_OFF = Asset(
             # source='~st03_after_skip_2.webp'
         ),
         Template(
-            lang='jp', area=(509, 365, 529, 383), color=(209, 209, 208), button=(507, 363, 531, 385)
+            lang='jp', area=(509, 365, 529, 383), color=(209, 209, 208),
+            # the checkbox of this template where it was cut (a match elsewhere moves it)
+            button=(507, 363, 531, 385)
             # source='~jp_story_skip_q.webp'
         ),
     )
