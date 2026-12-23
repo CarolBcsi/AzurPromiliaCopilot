@@ -43,6 +43,8 @@ WALK_SETTLE_SECONDS = 1.2
 # Seconds until a frame shows a turn of the view to its end: 1.2 s measured on frames of 12-22, a frame is late as well.
 # 12-23: looks before that turned again and went past the marker
 WALK_TURN_SECONDS = 1.5
+# Seconds a frame can be old at most: a stream that stands still gives the same one for ever
+FRAME_OLD = 5.
 # Metres a second of a run. A stick held between two slow looks runs past the chest: then only as long as it is far
 WALK_RUN_SPEED = 6
 # Seconds of walking without coming nearer before a way round is tried
@@ -51,16 +53,21 @@ WALK_BLOCKED = 4
 WALK_ROUND = ((50, 0.8), (50, 0.8), (-50, 0.8), (-50, 0.8), (90, 0.8), (-90, 1.6), (90, 3), (-90, 5), (90, 7), (-90, 9))
 
 
-def frame_age(main):
+def frame_age(main, looked=0.):
     """
+    Args:
+        main: With the device the frame is of
+        looked (float): When the look before was
+
     Returns:
-        float: Seconds since the frame on hand was taken, 0 if not known. In a fight by hand a thread takes them while
-            the last one is looked at (FrameGrabber): 12-23, on a busy host an input showed 1.6 to 3.2 s later, most of
-            it the frame lying about
+        float: Seconds since the frame on hand came from the game. In a fight by hand a thread takes them while the last
+            one is looked at: 12-23, on a busy host an input showed 1.6 to 3.2 s later, most of it the frame lying
+            about. Where the device does not know its time: half the time since the look before, at most half a second
     """
-    grabber = getattr(main, '_control_grabber', None)
-    taken = grabber.taken_at if grabber is not None else getattr(getattr(main, 'device', None), '_image_time', 0)
-    return min(max(time.time() - taken, 0.), 5.) if taken else 0.
+    now, taken = time.time(), getattr(getattr(main, 'device', None), 'frame_time', None)
+    if taken:
+        return min(max(now - taken, 0.), FRAME_OLD)
+    return min(max(now - looked, 0.) / 2, 0.5) if looked else 0.
 
 
 def view_bearing(target):

@@ -27,6 +27,7 @@ import cv2
 import numpy as np
 from alasio.ext import env
 
+from tasks.map.control.waypoint import MotionModel
 from tasks.story.marker import CAMERA_FOV, HELD_AXES, SCREEN_CENTRE_X
 
 FOLDER = 'assets/combat/route'
@@ -52,26 +53,32 @@ CHANGE_OFF = 1.5
 CHANGE_LEAST = 0.05
 # Degrees a bearing is off from what the steps of a spot say
 BEARING_OFF = 12.
-# How high the marker stands in the view tells how high she is: 69 m to 15 m from it the ground of the map fits within half
-# a metre (12-23, 10405, 30 looks). Degrees the camera looks down, metres it is above her and behind her, pixels and metres
-# of ground that are off. The degrees were 1.6 less in another fight, so each spot has its own
+# How high the marker stands in the view tells how high she is: 69 m to 15 m from it the ground of the map fits within
+# half a metre (12-23, 10405, 30 looks). Degrees the camera looks down, metres it is above and behind her, pixels and
+# metres of ground that are off. The degrees were about 2 less in another fight, so each spot has its own
 PITCH, PITCH_OFF = 5.5, 2.
 CAMERA_UP, CAMERA_BACK = 2., 8.
 RISE_OFF = 6.
 RISE_GROUND = 0.5
 # Not nearer than that: the camera is not known well enough
 RISE_METRES = 15
+# Looks in a row on which hardly a spot has the marker that high: the camera looks another way than thought (a target
+# locked on turns it), the degrees are taken from the marker then
+RISE_LOOKS = 4
+RISE_LEAST = 0.05
 # Degrees a second the view turns after her when she runs to its side (12-23, 30 pairs of looks of two dungeon fights:
 # -9 to 0, it hardly does)
 FOLLOW, FOLLOW_OFF = -4., 5.
 # Degrees a drag of the view is off (39 drags of 12-23: 4.5, whatever their size)
 TURN_OFF = 5.
-# Seconds from an input to the frame that shows it, the way of both through the stream. Not measured, so each spot has its
-# own and the turns of the view tell which are right. The time a frame lies about before it is looked at is not in it
+# Seconds from an input to the frame that shows it, the way of both through the stream. Not measured, so each spot has
+# its own and the turns of the view tell which are right. The age of a frame (frame_age) is not in it
 LATE, LATE_OFF, LATE_LEAST = 0.5, 0.2, 0.1
 # Seconds after a drag until the view turns and that it turns for (12-22)
 TURN_WAIT = 0.2
 TURN_SECONDS = 1.
+# Seconds she runs on after the joystick is let go: 1.5 m (MotionModel.COAST_RUN)
+COAST = MotionModel.COAST_RUN / MotionModel.RUN_SPEED
 # Seconds a steer lasts in the middle, seconds of a step the view is taken as still
 STEER = 0.5
 STEP = 0.2
@@ -164,7 +171,7 @@ class StagePosition:
             way (int): Index of the place she walks to
             by (int | None): Index of a place before it that she walks to first, from the start of the stage. The marker
                 is on `way` all the time
-            like (StagePosition | None): The one before, for what it learnt of the view and the inputs still on their way
+            like (StagePosition | None): The one before, for what it learnt of the view and the inputs on their way
         """
         self.route = route
         self.way = way
@@ -186,6 +193,7 @@ class StagePosition:
         # Degrees the camera looks down
         self.pitch = (self.random.normal(PITCH, PITCH_OFF, SPOTS) if like is None
                       else like.pitch + self.random.normal(0, PITCH_OFF / 2, SPOTS))
+        self.pitch_off = 0
         # The joystick: since when, degrees from the middle of the view, metres a second
         self.steers = [(0., 0., 0.)] if like is None else list(like.steers)
         # Drags of the view: when, the degrees of each spot
@@ -276,7 +284,7 @@ class StagePosition:
         self.x = x[pick] + self.random.uniform(-0.25, 0.25, SPOTS)
         self.z = z[pick] + self.random.uniform(-0.25, 0.25, SPOTS)
         self.camera = np.zeros(SPOTS)
-        self.speed = self.random.normal(1, 0.2, SPOTS)
+        self.speed = self.random.normal(1, 0.15, SPOTS)
         self.until = self.at - self.late
         self.aimed = False
         self.track = []
@@ -355,7 +363,10 @@ class StagePosition:
             bearing (float): Degrees from the middle of the view
             speed (float): Metres a second, 0 as it was let go
         """
-        self.steers = self.steers[-20:] + [(max(at, self.steers[-1][0]), bearing, speed)]
+        if not speed:
+            at, bearing = at + COAST, self.steers[-1][1]
+        # Steered on before she stood still
+        self.steers = [steer for steer in self.steers[-20:] if steer[0] < at or not steer[0]] + [(at, bearing, speed)]
 
     def turn(self, at, degree):
         """
@@ -504,7 +515,15 @@ class StagePosition:
                 weight = weight * (0.1 + np.exp(-0.5 * (off / BEARING_OFF) ** 2))
             if bearing is not None and rise is not None and distance >= RISE_METRES:
                 off = (self._rise(bearing) - rise) / math.hypot(RISE_OFF, FOCAL * RISE_GROUND / distance)
-                weight = weight * (0.1 + np.exp(-0.5 * off ** 2))
+                fits = np.exp(-0.5 * off ** 2)
+                self.pitch_off = self.pitch_off + 1 if (weight * fits).sum() < RISE_LEAST * weight.sum() else 0
+                if self.pitch_off < RISE_LOOKS:
+                    weight = weight * (0.1 + fits)
+                else:
+                    # Next to nothing is lost: these looks told nothing of the ground
+                    self.pitch = self.pitch + np.degrees(
+                        np.arctan2(rise, FOCAL) - np.arctan2(self._rise(bearing), FOCAL))
+                    self.pitch_off = 0
             if side and self.aimed:
                 weight = weight * np.where(self._hidden(side), 1, 0.1)
             pick = self.random.choice(SPOTS, SPOTS, p=weight / weight.sum())

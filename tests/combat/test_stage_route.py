@@ -10,10 +10,12 @@ import numpy as np
 import pytest
 
 from tasks.chest.indicator import ChestIndicator
-from tasks.combat import marker_walk
+from tasks.combat import marker_walk, stage_route
+from tasks.combat.indicator_walk import frame_age
 from tasks.combat.marker_walk import ApproachWalk, DistanceReader
-from tasks.combat.stage_route import SPOTS, StagePosition, StageRoute
+from tasks.combat.stage_route import COAST, SPOTS, StagePosition, StageRoute
 from tasks.crisis.keywords import CrisisStage
+from tasks.map.control.waypoint import MotionModel
 from tests.combat.test_chest_walk import World, WorldStick
 
 # 前段勘路 (V) and 被阻截的路线 (II), the same scene
@@ -207,6 +209,97 @@ class TestEdges:
             views.append(position.camera.mean())
         assert abs(views[0]) < 0.01 and 8 < views[1] < 16 and 27 < views[2] < 33 and abs(views[3] - views[2]) < 0.01
 
+    def test_runs_on_after_the_stop(self):
+        position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)
+        position.late[:] = 0.1
+        position.until = position.at - position.late
+        position.steer(0., 0., MotionModel.RUN_SPEED)
+        position.steer(0.4, 0., 0.)
+        position.move(3.)
+        gone = float(np.median(np.hypot(position.x - 281, position.z - 105)))
+        assert abs(gone - 0.4 * MotionModel.RUN_SPEED - MotionModel.COAST_RUN) < 0.3
+
+    def test_each_spot_learns_how_late_the_view_is(self):
+        # A turn of 60 degrees sent at 0, on a frame of 1.4 s nearly all or half of it
+        late = []
+        for shown in (56, 25):
+            position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)
+            bearing = float(np.degrees(np.arctan2(position.goal[0] - 281, position.goal[2] - 105)))
+            position.turn(0., 60)
+            position.move(1.4)
+            assert position.look(round(float(position.metres(position.x, position.z)[0])), bearing - shown)
+            late.append(position.late.mean())
+            # What is left of the turn comes on top
+            left = (position._view(math.inf) - position.camera).mean()
+            assert abs(left - 60 + shown) < 13
+        assert late[1] - late[0] > 0.15
+
+    def test_marker_tells_her_height(self):
+        # 620 before the root: 318.8 m up at (289, 72), 2 m less at (288, 85)
+        position = StagePosition(StageRoute.of(3003), 2)
+        on_ground(position, 289, 72)
+        position.x[::2], position.z[::2] = 288, 85
+        position.pitch[:] = 5.5
+        high, low = (float(position._rise(0)[n]) for n in (1, 0))
+        assert low - high > 15
+        # The metres fit both
+        position.metres = lambda x, z: np.full(len(x), 65.)
+        for _ in range(3):
+            assert position.look(65, 0., rise=high)
+        assert (position.z < 78).mean() > 0.9
+
+    def test_camera_that_looks_another_way(self):
+        # A target locked on: no spot has the marker that high, a few looks later all have
+        position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)
+        distance = round(float(position.metres(position.x, position.z)[0]))
+        rise = float(np.median(position._rise(0))) + 400
+        for _ in range(stage_route.RISE_LOOKS):
+            assert position.look(distance, 0., rise=rise)
+        assert abs(np.median(position._rise(0)) - rise) < 20
+
+    @pytest.mark.parametrize('side', [-1, 1])
+    def test_held_marker_tells_the_side(self, side):
+        position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)
+        goal = float(np.degrees(np.arctan2(position.goal[0] - 281, position.goal[2] - 105)))
+        distance = round(float(position.metres(position.x, position.z)[0]))
+        position.camera = goal - np.linspace(-60, 60, SPOTS)
+        for _ in range(3):
+            assert position.look(distance, side=side)
+        off = goal - position.camera
+        assert ((off * side > 5).mean()) > 0.95
+
+    def test_frame_age(self, monkeypatch):
+        monkeypatch.setattr('time.time', lambda: 100.)
+        main = type('Main', (), {'device': type('Device', (), {'frame_time': 98.5})})
+        assert frame_age(main) == 1.5
+        # A stream that stands still, a device that does not know
+        main.device.frame_time = 10.
+        assert frame_age(main) == 5
+        main.device.frame_time = None
+        assert frame_age(main) == 0 and frame_age(main, 99.4) == pytest.approx(0.3) and frame_age(main, 90.) == 0.5
+
+    def test_step_beside_a_drop_waits_for_its_frame(self, monkeypatch):
+        now = [100.]
+        monkeypatch.setattr('time.time', lambda: now[0])
+        main = type('Main', (ApproachWalk,), {})()
+        pushed = []
+
+        def push(self, bearing, seconds, run=False):
+            now[0] += seconds
+            pushed.append((bearing, seconds))
+
+        main.joystick = type('Stick', (), {'point': None, 'camera': 0., 'push': push})()
+        main._approach_position = position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)
+        main._approach_step(10., 99.8, False)
+        assert len(pushed) == 1 and position.steers[-2:] == [
+            (100., 10., MotionModel.RUN_SPEED), (pytest.approx(100.4 + COAST), 10., 0.)]
+        # Frames from before its end
+        for frame in (100.2, 100.9):
+            main._approach_step(10., frame, False)
+        assert len(pushed) == 1
+        main._approach_step(10., 101.1, False)
+        assert len(pushed) == 2
+
     def test_fall_is_a_new_way(self, monkeypatch):
         now, warned = [100.], []
         monkeypatch.setattr('time.time', lambda: now[0])
@@ -340,6 +433,7 @@ class SceneWorld(World):
     10405 on 12-23 (scene 630, won): seconds between them, and frames taken while the last one was looked at
     """
     LOOKS = (.45, .5, .55, .6, .6, .65, .7, .7, .75, .8, .85, .9, .95, 1., 1.1, 1.2, 1.8, 2.3, 2.6, 4.5)
+    image = None
     # Cells she falls from, and where the game puts her back then (620: 49 m from the 2nd place, 138 m from the 3rd)
     fall = None
     back = 281., 161.
@@ -353,7 +447,7 @@ class SceneWorld(World):
         self.dice = random.Random(seed + 77)
         # Seconds of an input and a frame through the stream, when the frame on hand was taken
         self.stream = self.dice.uniform(0.3, 0.8)
-        self.taken_at = 0.
+        self.frame_time = 0.
         # Metres the camera is above her, degrees it looks down
         self.above, self.pitch = 1.8, self.dice.uniform(2, 8)
         self.position = StagePosition(route, way)
@@ -368,21 +462,23 @@ class SceneWorld(World):
         self.past = [(self.now, self.x, self.y, self.yaw)]
         self.turns = []
         self.jump, self.air = 0., None
+        self.stop = None
 
     def project(self, x, y, yaw):
         """The marker as high in the view as the ground says, half a metre off here and there"""
-        i, j, _ = self.position._cell(np.array([x]), np.array([y]))
-        ground = float(self.position.height[i[0], j[0]])
-        if math.isfinite(ground):
-            off = 0.4 * math.sin(x / 3 + self.stream * 9) * math.sin(y / 4)
-            self.below = ground + off + self.above - self.position.goal[1]
+        for ground in self.grounds:
+            i, j, _ = ground._cell(np.array([x]), np.array([y]))
+            if math.isfinite(ground.dist[i[0], j[0]]):
+                off = 0.4 * math.sin(x / 3 + self.stream * 9) * math.sin(y / 4)
+                self.below = float(ground.height[i[0], j[0]]) + off + self.above - self.position.goal[1]
+                break
         return super().project(x, y, yaw)
 
     def next_look(self):
         look = self.dice.choice(self.LOOKS)
         self.run(look)
         age = 0.2 + self.dice.random() * 0.6 * look
-        self.taken_at = self.now - age
+        self.frame_time = self.now - age
         self.late = self.stream + age
 
     def step(self, x, y):
@@ -428,6 +524,8 @@ class SceneWorld(World):
                 if self.now >= turn[0] and turn[2]:
                     self.yaw += turn[1]
                     turn[2] -= 1
+            if self.stop and self.now >= self.stop:
+                self.move = self.stop = None
             if self.move:
                 bearing, speed = self.move
                 way = math.radians(self.yaw + bearing)
@@ -450,6 +548,14 @@ class SceneStick(WorldStick):
     def steer(self, bearing, run=False, radius=None):
         self.world.run(0.1)
         super().steer(bearing, run)
+        self.world.move = self.world.move[0], MotionModel.RUN_SPEED if run else MotionModel.WALK_SPEED
+        self.world.stop = None
+
+    def release(self):
+        # She runs on a bit
+        if self.point is not None:
+            self.world.stop = self.world.now + COAST
+        self.point = None
 
     def camera_turn(self, degree):
         self.world.turning += degree + self.world.rng.gauss(0, 4.5)
@@ -476,9 +582,8 @@ def walk(monkeypatch, world, dungeon, seconds=100, get=False):
     monkeypatch.setattr(marker_walk, 'dungeon_marker', marker)
 
     class Main(ApproachWalk):
-        device = type('Device', (), {'image': None})
+        device = world
         combat_dungeon = dungeon
-        _control_grabber = world
 
         def appear(self, asset, **kwargs):
             return False
