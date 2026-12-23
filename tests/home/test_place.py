@@ -489,16 +489,55 @@ class TestPlaceFields:
         assert main.build() == 0 and not device.walks
 
     def test_red_ground(self, clock, tmp_path, layout, monkeypatch):
-        # live 12-23: the hoe is lit on red ground and makes nothing: one tap tells, then the search goes on
+        # live 12-23: the hoe is lit on red ground and makes nothing: a tap at two spots tells, the search goes on
         device = SimHome(clock, layout['expansion'], taken=layout['taken'], red=True)
         device.fields = [44, 18]
         monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
         main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
         main.build_buildings = lambda: 0
         assert main.build() == 2
-        assert device.fields == [44, 20] and main.captures == ['field_made_on_free']
-        assert device.hoes == 3
-        assert all(main.place_memory.is_full(spot, FIELD_SIZE) for spot in device.walks)
+        assert device.fields == [44, 20] and main.captures == ['field_refused_on_red', 'field_made_on_free']
+        assert device.hoes == 4
+        memory = main.place_memory
+        assert all(memory.is_full(spot, FIELD_SIZE) or spot in memory.red for spot in device.walks)
+
+    def few_spots(self, main, tmp_path, waiting=0, keep=5):
+        """A home with every spot known full but `keep` of them"""
+        memory = PlaceMemory('alas', folder=str(tmp_path))
+        memory.check(main.place_key(2))
+        spots = place_spots(place_areas(main.home_expansion()), FIELD_SIZE)
+        for spot in spots[keep:]:
+            memory.taken(spot)
+        if waiting:
+            memory.waiting, memory.crafted, memory.ready = waiting, [2004], 0
+        memory.save()
+        return spots[:keep]
+
+    def test_red_ground_everywhere(self, clock, tmp_path, layout, monkeypatch):
+        # left out for its colour alone, a spot is looked at once more before it counts as taken
+        device = SimHome(clock, layout['expansion'], taken=[(-70, -50, 0, 50)], red=True)
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+        main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
+        main.build_buildings = lambda: 0
+        spots = self.few_spots(main, tmp_path)
+        assert main.build() == 0
+        assert set(device.walks) == set(spots) and device.hoes == 2 and len(main.place_memory.red) == 3
+        device.walks = []
+        assert main.build() == 0
+        assert len(device.walks) == 3 and not set(main.build_spots(FIELD_SIZE)) - set(main.place_memory.red)
+        for _ in range(3):
+            main.build()
+        device.walks = []
+        assert main.build() == 0 and not device.walks and not main.place_memory.red
+
+    def test_lost_tap_on_red(self, clock, tmp_path, layout, monkeypatch):
+        # the ghost is red on free ground too and the first tap goes lost: no ground is given up for it
+        device = SimHome(clock, layout['expansion'], red=None, idle=1)
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+        main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
+        main.build_buildings = lambda: 0
+        assert main.build() == 2
+        assert main.captures[:2] == ['field_refused_on_red', 'field_made_on_red']
 
     def test_always_red(self, clock, tmp_path, layout, monkeypatch):
         # should the ghost of 良田 be red on free ground too, the fields are made all the same
@@ -517,18 +556,15 @@ class TestPlaceFields:
         main.home_plan = lambda: ([(tree[0] + 0.6, tree[1])], [(field[0], field[1] - 0.6)])
         assert main.build_spots(FIELD_SIZE) == [s for s in spots if s not in (tree, field)]
 
-    def test_no_ground(self, clock, tmp_path, layout, monkeypatch):
-        # every spot is known full: the player is told once a day, without a trip
+    @pytest.mark.parametrize('waiting', [0, 1])
+    def test_no_ground(self, clock, tmp_path, layout, monkeypatch, waiting):
+        # every spot is known full: the player is told once a day, without a trip, a building waiting or not
         device = SimHome(clock, layout['expansion'])
         monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
         warnings = []
         monkeypatch.setattr(scene.logger, 'warning', warnings.append)
         main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
-        memory = PlaceMemory('alas', folder=str(tmp_path))
-        memory.check(main.place_key(2))
-        for spot in place_spots(place_areas(layout['expansion']), FIELD_SIZE):
-            memory.taken(spot)
-        memory.save()
+        self.few_spots(main, tmp_path, waiting=waiting, keep=0)
         assert main.build() == 0 and main.build() == 0 and not device.walks
         assert len(warnings) == 1 and 'No free ground in the home for 2 more fields' in warnings[0]
 
@@ -563,7 +599,7 @@ def test_capture_shows_the_ground_only():
     main.bug_capture = lambda name, image: kept.append(image)
     screen = np.full((720, 1280, 3), 90, dtype=np.uint8)
     for _ in range(2):
-        main.field_ground_capture(screen, False)
+        main.field_ground_capture(screen, 'field_made_on_free')
     x1, y1, x2, y2 = scene.FIELD_GHOST
     assert len(kept) == 1 and (kept[0][y1:y2, x1:x2] == 90).all()
     assert (kept[0] > 0).sum() == (x2 - x1) * (y2 - y1) * 3

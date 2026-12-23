@@ -82,6 +82,8 @@ FIELD_IDLE = 2
 # ground too, and makes nothing (live 12-23 19:36, 2 taps of 2; red on 35 to 52 % of the area, 0 on free ground)
 FIELD_GHOST = (555, 482, 695, 518)
 FIELD_GHOST_RED = 0.15
+# Spots where a tap on red ground made nothing, after which red ground is not tapped again in that run
+FIELD_RED_PROOFS = 2
 
 
 class HomeScene(World, HomeUI):
@@ -344,11 +346,15 @@ class HomeScene(World, HomeUI):
 
     # Taps in a row on a lit hoe that made no field, see FIELD_IDLE
     field_idle = 0
-    # If red ground makes no field, then it is not tapped again: None until a tap on it told, False once it made one.
-    # Learned in each run, no picture of 良田 on free ground shows yet that its ghost is never red there, see
+    # The spot the fields start from, and the spots where a tap on red ground made nothing, None once one made a field
+    # there. Learned in each run: no picture of 良田 on free ground shows yet that its ghost is never red there, see
     # field_ground_capture()
-    field_red_blocks = None
-    field_ground_kept = False
+    field_spot = None
+    field_red_spots = frozenset()
+    # At this spot: the hoe was tapped, red ground was left out without a tap
+    field_tapped = False
+    field_left_out = False
+    field_ground_kept = frozenset()
 
     def is_field_red(self):
         """
@@ -362,22 +368,38 @@ class HomeScene(World, HomeUI):
         red, green = image[..., 0], image[..., 1]
         return bool(((red - green > 70) & (red > 150)).mean() > FIELD_GHOST_RED)
 
-    def field_ground_capture(self, image, red):
+    def is_field_left_out(self):
         """
-        Keep the ground a 良田 was made on, once a run and nothing else of the screen: the proof if red ground may be
-        left out before the first tap.
+        Returns:
+            bool: If the ground is red and red ground makes no field, by the taps of this run
+
+        Pages:
+            in: 耕作模式
+        """
+        spots = self.field_red_spots
+        if spots is None or not (self.field_spot in spots or len(spots) >= FIELD_RED_PROOFS):
+            return False
+        if not self.is_field_red():
+            return False
+        self.field_left_out = True
+        return True
+
+    def field_ground_capture(self, image, name):
+        """
+        Keep the ground of a tap on the hoe, once a run for each name and nothing else of the screen: the proof if red
+        ground may be left out before the first tap.
 
         Args:
-            image (np.ndarray): Screenshot before the tap on the hoe
-            red (bool): is_field_red() of it
+            image (np.ndarray): Screenshot before the tap
+            name (str): What came of it
         """
-        if self.field_ground_kept:
+        if name in self.field_ground_kept:
             return
-        self.field_ground_kept = True
+        self.field_ground_kept |= {name}
         x1, y1, x2, y2 = FIELD_GHOST
         ground = np.zeros_like(image)
         ground[y1:y2, x1:x2] = image[y1:y2, x1:x2]
-        self.bug_capture(f'field_made_on_{"red" if red else "free"}', image=ground)
+        self.bug_capture(name, image=ground)
 
     def field_selected(self, good):
         """
@@ -410,7 +432,7 @@ class HomeScene(World, HomeUI):
             logger.warning(f'The card of {"良田" if good else "旱田"} does not look selected')
         for _ in self.loop(skip_first=False, timeout=Timer(0.6, count=2)):
             if self.appear(FIELD_HOE_ON):
-                return not (self.field_red_blocks and self.is_field_red())
+                return not self.is_field_left_out()
         return False
 
     def field_cultivate(self, good):
@@ -436,11 +458,10 @@ class HomeScene(World, HomeUI):
                 still.reset()
             if still.reached():
                 break
-        if not lit:
+        if not lit or self.is_field_left_out():
             return False
-        blocked = self.is_field_red()
-        if blocked and self.field_red_blocks:
-            return False
+        red = self.is_field_red()
+        self.field_tapped = True
         index = 1 if good else 0
         before = self.field_counts()[index][0]
         # one button for every field of the rows
@@ -456,16 +477,17 @@ class HomeScene(World, HomeUI):
                 return None
             if dig.reached() and self.field_counts()[index][0] > before:
                 self.field_idle = 0
-                if blocked:
-                    self.field_red_blocks = False
+                if red:
+                    self.field_red_spots = None
                 if good:
-                    self.field_ground_capture(ground, blocked)
+                    self.field_ground_capture(ground, 'field_made_on_red' if red else 'field_made_on_free')
                 return True
             if shown is None and message.reached():
                 shown = self.device.image
-        if blocked and self.field_red_blocks is None:
+        if red and self.field_red_spots is not None:
             logger.info('Nothing made on red ground: something stands there')
-            self.field_red_blocks = True
+            self.field_red_spots |= {self.field_spot}
+            self.field_ground_capture(ground, 'field_refused_on_red')
             return False
         self.field_idle += 1
         logger.warning(f'The hoe was lit and made nothing, {self.field_idle} in a row')
@@ -622,8 +644,12 @@ class HomeBuild(HomeScene, HomeBuildingList):
         start = self.place_memory.last or SCENE_SPAWN
         spots = place_order(spots, start, walk=self.nav_walk(SCENE_PLANE))
         trees, fields = self.home_plan()
-        return [spot for spot in spots
-                if not self.place_memory.is_full(spot, skip) and not near(spot, trees) and not near(spot, fields)]
+        spots = [spot for spot in spots
+                 if not self.place_memory.is_full(spot, skip) and not near(spot, trees) and not near(spot, fields)]
+        if size == FIELD_SIZE:
+            # red ground is looked at again once no other is left
+            return [spot for spot in spots if spot not in self.place_memory.red] or spots
+        return spots
 
     def home_plan(self):
         """
@@ -700,7 +726,7 @@ class HomeBuild(HomeScene, HomeBuildingList):
             self.search_limit = Timer(SEARCH_MINUTES * 60).start()
             self.search_over = False
             self.field_idle = 0
-            self.field_red_blocks, self.field_ground_kept = None, False
+            self.field_red_spots = self.field_ground_kept = frozenset()
             # In guide mode a field-only visit should leave stored buildings in the shortcut bar.
             if buildings or not home_coin_guide(self.config):
                 placed = self.build_buildings()
@@ -713,8 +739,9 @@ class HomeBuild(HomeScene, HomeBuildingList):
             memory.searched = [server_day(), *memory.key, memory.waiting]
         if plots > made and not self.build_spots(FIELD_SIZE):
             self.build_no_ground(plots - made)
-            if not memory.waiting:
-                memory.searched = [server_day(), *self.place_key(plots - made), 0]
+            if not memory.waiting or not self.build_spots(
+                    footprint_high(memory.sizes()), skip=footprint_low(memory.sizes())):
+                memory.searched = [server_day(), *self.place_key(plots - made), memory.waiting]
         # the fields made are no more 未开垦 on the hub
         memory.save(self.place_key(plots - made))
         if placed:
@@ -1002,6 +1029,7 @@ class HomeBuild(HomeScene, HomeBuildingList):
                 break
             here = 0
             idle = self.field_idle
+            self.field_spot, self.field_tapped, self.field_left_out = spot, False, False
             for kind, placed, cap in ((True, good, good_cap), (False, dry, dry_cap)):
                 if self.field_idle >= FIELD_IDLE:
                     break
@@ -1017,6 +1045,8 @@ class HomeBuild(HomeScene, HomeBuildingList):
             # a field stands on the spot now, or none fitted
             if here:
                 memory.place(spot, FIELD_SIZE)
+            elif self.field_left_out and not self.field_tapped:
+                memory.set_aside(spot)
             elif self.field_idle == idle:
                 memory.taken(spot)
             memory.save()
