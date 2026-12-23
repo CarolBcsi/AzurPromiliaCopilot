@@ -1479,6 +1479,7 @@ class KiboCatchUI(UI):
         # A last throw that hit can end on the StarLink banner and the catch notice after the card column read
         # "not caught" (live 12-20: 浮蝶 counted missed, its notice on the HUD 3 s later)
         late_timer = Timer(4, count=8)
+        opened = False
         for _ in self.loop(skip_first=skip_first_screenshot):
             if result is not None and self.is_in_main():
                 if result == 'caught' and self.caught_kibo is None:
@@ -1553,6 +1554,7 @@ class KiboCatchUI(UI):
                 continue
             exit_timer.clear()
             # In star-link mode
+            opened = True
             refuse_timer.clear()
             if result is not None:
                 self.handle_starlink_exit()
@@ -1723,6 +1725,10 @@ class KiboCatchUI(UI):
         self.knocked_out = self.knocked_out + 1 if knocked and result != 'caught' else 0
         if self.knocked_out:
             logger.warning(f'Knocked out of star-link mode, {self.knocked_out} in a row')
+        if opened and result != 'refused':
+            # Its next catch is no click repeated on a stuck screen. One that does not open stays in the record
+            self.device.click_record_remove(STARLINK_ENTER)
+            self.device.click_record_remove(STARLINK_EXIT)
         self.last_card_min_index = card_min_index
         if high_pitch and not pitch_leveled and self.is_in_main():
             self._level_camera_pitch()

@@ -27,7 +27,6 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from assets.kibo.catch.asset import STARLINK_ENTER
 from module.exception import RequestHumanTakeover
 from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
@@ -786,9 +785,6 @@ class SpecialKiboCatch(KiboCatch):
                 around, result = False, 'escape'
             else:
                 result = self.special_throw(throws=SPECIAL_THROWS, min_rate=self.rare_min_rate())
-                # A confirmed entry ends the sequence of retries for this button.
-                if result in ('caught', 'none', 'missed', 'low_rate', 'card_unreadable', 'no_card'):
-                    self.device.click_record_remove(STARLINK_ENTER)
                 logger.attr('SpecialCatch', f'{result}, {self.throws_log}')
                 if self.knocked_out >= KNOCK_OUTS:
                     logger.warning(f'Special kibo: knocked out {self.knocked_out} times in a row, leave it')
