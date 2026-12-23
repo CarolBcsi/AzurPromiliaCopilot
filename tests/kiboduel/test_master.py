@@ -11,10 +11,10 @@ from assets.story.asset import STORY_OPTION
 from module.exception import GameStuckError
 from tasks.kiboduel.keywords import DuelArea, DuelStage
 from tasks.kiboduel.kiboduel import KiboDuel
-from tasks.kiboduel.master import MASTER_AFTER_DUEL, gate_quest_names, master_of, master_row, quest_names
+from tasks.kiboduel.master import MASTER_AFTER_DUEL, master_of, master_row, quest_names
 from tasks.kiboduel.record import DuelRecord
 from tasks.story.keywords import Quest
-from tasks.story.side_journal import OCR_JOURNAL_LIST, quests_listed
+from tasks.story.side_journal import OCR_JOURNAL_LIST, TrackedNote, quests_listed
 
 TERARA = master_of(DuelArea.find(103))
 BOX = (850, 340, 1000, 365)
@@ -37,6 +37,9 @@ LEVEL_9 = [(s.cn, True) for s in DuelStage.instances.values() if s.kind == 'regi
 class FakeFile:
     def __init__(self):
         self.data = {}
+
+    def exists(self):
+        return bool(self.data)
 
     def load(self):
         return self.data
@@ -88,6 +91,7 @@ class Visit(KiboDuel):
                  tracked='米蒂的成人礼', listed=True):
         self.over, self.skips = over, []
         self.tracked, self.tracks, self.listed = tracked, [], listed
+        self.note_file = FakeFile()
         self.rows, self.results, self.is_reached = list(rows), list(results), reached
         self.pages, self.log, self.left = dict(pages), list(log), dict(left or {})
         self.calls, self.walks, self.waits = [], [], []
@@ -97,6 +101,9 @@ class Visit(KiboDuel):
 
     def journal_tracked(self):
         return self.tracked
+
+    def track_note(self):
+        return TrackedNote(self.note_file)
 
     def track(self, names):
         # `listed`: what becomes of it, an error is raised
@@ -258,31 +265,29 @@ class TestTracked:
     QUEST = ('米蒂的成人礼',)
 
     def test_put_back(self):
-        record = DuelRecord(FakeFile())
         main = Visit(['talk', 'duel', 'talk'], ['victory'])
         noted = []
-        main.duel_start = lambda: noted.append(DuelRecord(record.file).tracked) or True
-        assert main.duel_master(TERARA, record) == (True, 1)
+        main.duel_start = lambda: noted.append(main.track_note()) or True
+        assert main.duel_master(TERARA, DuelRecord(FakeFile())) == (True, 1)
         # Noted in the file for as long as it is changed
-        assert noted == list(self.QUEST) and DuelRecord(record.file).tracked is None
+        assert [(note.name, tuple(note.ours)) for note in noted] == [(self.QUEST[0], TERARA.names)]
+        assert main.track_note().name is None
         assert main.tracks == [TERARA.names, self.QUEST] and main.tracked == self.QUEST[0]
         assert main.calls[-1] == 'main'
 
     @pytest.mark.parametrize('error', [GameStuckError('stuck'), KeyboardInterrupt()])
     def test_put_back_after_an_error(self, error):
-        record = DuelRecord(FakeFile())
         main = Visit(['talk'])
 
         def tap(master, kind):
             raise error
         main.master_tap = tap
         with pytest.raises(type(error)):
-            main.duel_master(TERARA, record)
-        assert main.tracked == self.QUEST[0] and record.tracked is None
+            main.duel_master(TERARA, DuelRecord(FakeFile()))
+        assert main.tracked == self.QUEST[0] and main.track_note().name is None
 
     def test_put_back_in_the_next_run(self):
         # The game is gone: noted for the next run
-        record = DuelRecord(FakeFile())
         main = Visit(['talk'])
 
         def tap(master, kind):
@@ -290,43 +295,41 @@ class TestTracked:
             raise GameStuckError('stuck')
         main.master_tap = tap
         with pytest.raises(GameStuckError, match='stuck'):
-            main.duel_master(TERARA, record)
-        record = DuelRecord(record.file)
-        assert record.tracked == self.QUEST[0]
+            main.duel_master(TERARA, DuelRecord(FakeFile()))
+        assert main.track_note().name == self.QUEST[0] and main.tracked != self.QUEST[0]
+        main.listed = True
+        main.track_end(later=True)
+        assert main.tracked == self.QUEST[0] and main.track_note().name is None
+
+    def test_note_of_the_duel_record(self):
+        # Written before all tasks shared one note
+        file = FakeFile()
+        file.data = {'tracked': self.QUEST[0]}
+        record = DuelRecord(file)
         main = Visit([], tracked='新芽山谷强者对决·一')
-        main.track_end(record, visited=gate_quest_names())
-        assert main.tracked == self.QUEST[0] and DuelRecord(record.file).tracked is None
-        # Another quest since then is the player's choice
-        record.tracked_set(self.QUEST[0])
-        main = Visit([], tracked='宝石之争')
-        main.track_end(record, visited=gate_quest_names())
-        assert main.tracks == [] and record.tracked is None
+        main.duel_tracked_taken_over(record)
+        assert main.track_note().name == self.QUEST[0] and DuelRecord(file).tracked is None
+        main.track_end(later=True)
+        assert main.tracked == self.QUEST[0]
 
     def test_not_readable(self):
         # Nothing is changed that could not be put back
         record = DuelRecord(FakeFile())
         main = Visit(['talk'], tracked=None)
         assert main.duel_master(TERARA, record) == (False, 0)
-        assert main.tracks == [] and main.walks == [] and record.tracked is None and record.absences == {}
+        assert main.tracks == [] and main.walks == [] and main.track_note().name is None and record.absences == {}
 
     def test_not_taken(self):
         record = DuelRecord(FakeFile())
         main = Visit(['talk'], listed=False)
         assert main.duel_master(TERARA, record) == (False, 0)
-        assert main.walks == [] and record.tracked is None and record.absences == {}
+        assert main.walks == [] and main.track_note().name is None and record.absences == {}
 
     def test_players_own_choice(self):
         # Tracked by the player already: nothing to change or put back
         main = Visit(['talk', 'duel', 'talk'], ['victory'], tracked='新芽山谷强者对决·一')
         assert main.duel_master(TERARA, DuelRecord(FakeFile())) == (True, 1)
         assert main.tracks == []
-
-    def test_quest_done_meanwhile(self):
-        record = DuelRecord(FakeFile())
-        record.tracked_set(self.QUEST[0])
-        main = Visit([], tracked='', listed=None)
-        main.track_end(record)
-        assert record.tracked is None
 
 
 class TestSkipped:

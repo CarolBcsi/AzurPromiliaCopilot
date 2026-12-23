@@ -5,14 +5,15 @@ The log opens at the top of the list with the tracked quest first and selected (
 row, and a yellow pin over the tab. With none tracked the first row has a diamond, and its panel the button 追踪目标.
 One side quest is tracked at a time, tracking another one takes its place.
 
-A visit to a duel master tracks his quest. What the player had is noted in DuelRecord.tracked before, and put back at
-the end of the visit whatever became of it, else at the start of the next run of KiboDuel:
+A task that tracks a quest (a visit to a duel master, SideQuest) notes the player's before and puts it back at the end,
+whatever became of the run. If that fails the note stays, and the next run of any of them puts it back:
 
-    if self.track_begin(record, master.names):
-        try:
-            ...
-        finally:
-            self.track_restore(record)
+    self.track_end(later=True)          # at the start of the task
+    try:
+        self.track_begin(self.journal_tracked(), names)
+        ...
+    finally:
+        self.track_end()
 """
 import difflib
 
@@ -24,6 +25,7 @@ from alasio.logger import logger
 from assets.story.quest.asset import QUEST_TAB_SIDE_TRACKED, QUEST_TRACK_TARGET, QUEST_TRACKED_ROW
 from module.base.button import ClickButton
 from module.base.words import has_any_word
+from module.config.config_file import ConfigFile
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_quest
@@ -50,6 +52,8 @@ OCR_JOURNAL_PANEL = Ocr((470, 110, 1210, 138), name='OCR_JOURNAL_PANEL')
 TRACK_CANCEL = ClickButton((984, 500, 1174, 533), name='TRACK_CANCEL')
 # From the pin of the tracked quest to the line of its name: x of the line, y from the top of the pin
 TRACKED_NAME = (84, 385, -9, 13)
+# config/<config name>.tracked.json, see TrackedNote
+TRACKED_FILE = 'tracked'
 
 
 def quests_listed(texts, quests):
@@ -115,6 +119,43 @@ def closest(name, rows):
     best = max(rows, key=lambda row: difflib.SequenceMatcher(None, name, normalize(row[0]), autojunk=False).ratio(),
                default=None)
     return best[1] if best is not None and quests_listed([best[0]], (name,)) else None
+
+
+class TrackedNote:
+    """
+    The side quest the player had tracked before a task tracked another one. One note for all tasks: the quest that a
+    task left tracked must not be taken for the player's by the next one.
+    """
+
+    def __init__(self, file):
+        """
+        Args:
+            file (ConfigFile):
+        """
+        self.file = file
+        data = file.load() if file.exists() else {}
+        # '' if the player tracked none, None if there is nothing to put back
+        self.name = data.get('name')
+        # Names of the quests the tasks tracked since
+        self.ours = [str(name) for name in data.get('ours', [])]
+
+    def add(self, tracked, names):
+        """
+        Args:
+            tracked (str): The quest tracked now, the player's if there is no note yet
+            names (tuple[str, ...]): Names of the quest a task is about to track
+        """
+        if self.name is None:
+            self.name, self.ours = tracked, []
+        self.ours += [name for name in names if name and name not in self.ours]
+        self.save()
+
+    def clear(self):
+        self.name, self.ours = None, []
+        self.save()
+
+    def save(self):
+        self.file.save({'name': self.name, 'ours': self.ours})
 
 
 class SideJournal(UI):
@@ -298,12 +339,18 @@ class SideJournal(UI):
                 self.click_interval(TRACK_CANCEL, interval=3)
         return self.journal_tracked() == ''
 
-    def track_begin(self, record, tracked, names):
+    def track_note(self):
         """
-        Track the quest of a visit. The player's is noted before, track_end() puts it back.
+        Returns:
+            TrackedNote: As it is in the file now
+        """
+        return TrackedNote(ConfigFile(self.config, TRACKED_FILE))
+
+    def track_begin(self, tracked, names):
+        """
+        Track the quest of a task. The player's is noted before, track_end() puts it back.
 
         Args:
-            record (DuelRecord):
             tracked (str): journal_tracked()
             names (tuple[str, ...]): Names of the quest
 
@@ -316,43 +363,46 @@ class SideJournal(UI):
         """
         if quests_listed([tracked], names):
             return True
-        record.tracked_set(tracked)
+        self.track_note().add(tracked, names)
         return bool(self.track(names))
 
-    def track_end(self, record, visited=()):
+    def track_end(self, later=False):
         """
         Put back the quest the player had tracked. If that fails it stays noted, for the start of the next run.
 
         Args:
-            record (DuelRecord):
-            visited (tuple[str, ...]): In a later run, the names of the quests a visit tracks: another one was chosen
-                by the player since and stays
+            later (bool): In a later run. A quest that no task tracked was chosen by the player since and stays
 
         Pages:
             in: Any
-            out: page_main
+            out: page_main, or as it was if nothing is noted
         """
-        if record.tracked is None:
+        note = self.track_note()
+        if note.name is None:
             return
-        name = record.tracked or 'none'
+        name = note.name or 'none'
         # May follow an error, the game stuck on a page
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         try:
-            done = self.track_restore(record.tracked, visited)
+            done = self.track_restore(note.name, ours=note.ours if later else ())
             if done:
-                record.tracked_set(None)
+                note.clear()
             self.ui_goto_main()
         except Exception as e:
-            done = False
+            done = note.name is None
             logger.warning(f'Side quest tracked before: {e!r}')
         if done:
             logger.info(f'Side quest tracked before: {name}, settled')
         else:
             logger.warning(f'Side quest tracked before: {name}, not put back, tried again in the next run')
 
-    def track_restore(self, name, visited=()):
+    def track_restore(self, name, ours=()):
         """
+        Args:
+            name (str): '' for none
+            ours (list[str]): Names of the quests the tasks tracked, one that is none of them stays. Empty: none stays
+
         Returns:
             bool: If the quest is tracked again, or it is not to be: done meanwhile, or the player chose another one
         """
@@ -361,7 +411,7 @@ class SideJournal(UI):
             return False
         if tracked == name or name and tracked and quests_listed([tracked], (name,)):
             return True
-        if visited and tracked and not quests_listed([tracked], visited):
+        if ours and tracked and not quests_listed([tracked], ours):
             logger.info(f'{tracked} is tracked since, it stays')
             return True
         if not name:

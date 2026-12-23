@@ -485,12 +485,12 @@ class KiboDuel(DuelMaster):
             self.ui_goto_main()
             return False, 0
         try:
-            if not self.track_begin(record, tracked, master.names):
+            if not self.track_begin(tracked, master.names):
                 logger.warning(f'{master.cn}: not visited, it was not tracked')
                 return False, 0
             return self.duel_master_visit(master, record)
         finally:
-            self.track_end(record)
+            self.track_end()
 
     def duel_master_visit(self, master, record):
         """
@@ -806,14 +806,26 @@ class KiboDuel(DuelMaster):
             self.duel_exit()
         self.ui_goto_main()
 
+    def duel_tracked_taken_over(self, record):
+        """
+        The note of the player's side quest was in the duel record at first, it goes to the one all tasks share.
+        """
+        if record.tracked is None:
+            return
+        note = self.track_note()
+        if note.name is None:
+            note.add(record.tracked, gate_quest_names())
+        record.tracked_drop()
+
     @alasio_task('KiboDuel')
     def run(self):
         done = 0
         if self.duel_leftover():
             done += 1
             self.duel_joined()
-        # Left by a run that ended in a visit to a duel master
-        self.track_end(DuelRecord.for_config(self.config), visited=gate_quest_names())
+        # Left by a run that ended with a quest of its own tracked
+        self.duel_tracked_taken_over(DuelRecord.for_config(self.config))
+        self.track_end(later=True)
         if self.config.KiboDuel.Challenge:
             done += self.duel_challenges()
         need = self.duel_need()

@@ -243,6 +243,8 @@ def side(work, monkeypatch, request):
     main = side_story.SideQuest(Config('template'), device=SimpleNamespace())
     main.journal_side_list = lambda: [SimpleNamespace(id=203004, cn='')]
     main.journal_side_track = lambda quest: True
+    main.side_note = lambda quest: None
+    main.track_end = lambda later=False: None
     main.ui_goto_main = lambda: None
     monkeypatch.setattr(side_story, 'quests_call', lambda config: None)
     monkeypatch.setattr(side_story.SideQuestSkipStore, 'load', lambda self: None)

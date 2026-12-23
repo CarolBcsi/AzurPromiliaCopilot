@@ -6,7 +6,7 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
-from tasks.story.side_journal import OCR_JOURNAL_PANEL, SideJournal, closest, quests_listed
+from tasks.story.side_journal import OCR_JOURNAL_PANEL, SideJournal, TrackedNote, closest, quests_listed
 
 NAMES = ('新芽山谷强者对决', '芽吹の谷の強者対決')
 ROWS = ['米蒂的成人礼', '缘结一会·一', '缘结一会·二', '宝石之争', '新芽山谷强者对决·一', '传承意志']
@@ -52,6 +52,20 @@ def test_closest():
     assert closest('木灵朵与巨树之家', rows) is None and closest('宝石之争', []) is None
 
 
+class FakeFile:
+    def __init__(self):
+        self.data = None
+
+    def exists(self):
+        return self.data is not None
+
+    def load(self):
+        return self.data
+
+    def save(self, data):
+        self.data = data
+
+
 class Log(SideJournal):
     """
     The quest log on tab 长路余音: opens on the tracked quest at the top. A tap on a row selects it, 追踪目标 tracks
@@ -61,6 +75,7 @@ class Log(SideJournal):
     def __init__(self, monkeypatch, tracked='', rows=ROWS, lost=()):
         self.rows, self.now_tracked, self.lost = list(rows), tracked, lost
         self.opened, self.selected, self.taps, self.now = False, '', 0, 0.
+        self.file = FakeFile()
         self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), stuck_record_clear=lambda: None,
                                       click_record_clear=lambda: None)
         monkeypatch.setattr('alasio.base.timer.time.perf_counter', lambda: 1000 + self.now)
@@ -72,6 +87,9 @@ class Log(SideJournal):
         while self.now < end:
             yield
             self.now += 0.5
+
+    def track_note(self):
+        return TrackedNote(self.file)
 
     def ui_goto_main(self):
         self.opened = False
@@ -146,3 +164,63 @@ class TestTrack:
         # The game tracks none after a quest is done
         main = Log(monkeypatch, tracked='')
         assert main.track_restore('') and main.taps == 0
+
+
+class TestNote:
+    PLAYER, DUEL, SIDE = ROWS[0], (ROWS[4],), (ROWS[3],)
+
+    def begin(self, main, names):
+        return main.track_begin(main.journal_tracked(), names)
+
+    def test_one_run(self, monkeypatch):
+        main = Log(monkeypatch, tracked=self.PLAYER)
+        assert self.begin(main, self.DUEL) and main.now_tracked == self.DUEL[0]
+        main.track_end()
+        assert main.now_tracked == self.PLAYER and main.track_note().name is None
+
+    def test_nothing_noted(self, monkeypatch):
+        # Not even a look at the quest log
+        main = Log(monkeypatch, tracked=self.PLAYER)
+        main.track_end(later=True)
+        assert not main.opened and main.file.data is None
+
+    def test_two_tasks(self, monkeypatch):
+        # One died with its quest tracked, the next one does not take that for the player's
+        main = Log(monkeypatch, tracked=self.PLAYER)
+        self.begin(main, self.DUEL)
+        self.begin(main, self.SIDE)
+        note = main.track_note()
+        assert note.name == self.PLAYER and note.ours == [*self.DUEL, *self.SIDE]
+        main.track_end(later=True)
+        assert main.now_tracked == self.PLAYER
+
+    def test_chosen_since(self, monkeypatch):
+        main = Log(monkeypatch, tracked=self.PLAYER)
+        self.begin(main, self.DUEL)
+        main.now_tracked, main.opened = ROWS[5], False
+        main.track_end(later=True)
+        assert main.now_tracked == ROWS[5] and main.track_note().name is None
+
+    def test_tracked_by_the_game_in_the_run(self, monkeypatch):
+        main = Log(monkeypatch, tracked=self.PLAYER)
+        self.begin(main, self.DUEL)
+        main.now_tracked, main.opened = ROWS[5], False
+        main.track_end()
+        assert main.now_tracked == self.PLAYER
+
+    def test_none_tracked(self, monkeypatch):
+        main = Log(monkeypatch, tracked='')
+        self.begin(main, self.DUEL)
+        assert main.track_note().name == ''
+        main.track_end()
+        assert main.now_tracked == '' and main.track_note().name is None
+
+    def test_not_put_back(self, monkeypatch):
+        main = Log(monkeypatch, tracked=self.PLAYER)
+        self.begin(main, self.DUEL)
+        main.lost = range(1, 99)
+        main.track_end()
+        assert main.track_note().name == self.PLAYER
+        main.lost = ()
+        main.track_end(later=True)
+        assert main.now_tracked == self.PLAYER and main.track_note().name is None

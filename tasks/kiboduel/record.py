@@ -67,8 +67,7 @@ class DuelRecord:
         # kibo_duel id of a side quest, or the quest's id if no visit to a master plays it -> [unix time, reason of
         # LEFT_SECONDS, times in a row] it was left to the player
         self.left = {int(k): list(v) for k, v in data.get('left', {}).items()}
-        # Name of the side quest the player had tracked before a visit to a duel master, '' for none. None if there is
-        # nothing to put back
+        # Side quest of the player, noted here before TrackedNote (tasks/story/side_journal.py) had it. Not saved again
         self.tracked = data.get('tracked')
         # Names of the duelists that held the region level up at the last look, for the player
         self.blocked = [str(name) for name in data.get('blocked', [])]
@@ -92,7 +91,6 @@ class DuelRecord:
         self.file.save({'losses': {str(k): v for k, v in self.losses.items()},
                         'absences': {str(k): v for k, v in self.absences.items()},
                         'left': {str(k): v for k, v in self.left.items()},
-                        'tracked': self.tracked,
                         'blocked': self.blocked, 'quests': self.quests, 'power': self.power,
                         'lessons': self.lessons, 'lesson_tries': self.lesson_tries,
                         'lesson_times': self.lesson_times})
@@ -173,12 +171,8 @@ class DuelRecord:
         self.left[stage] = [int(time.time() if now is None else now), reason, times]
         self.save()
 
-    def tracked_set(self, name):
-        """
-        Args:
-            name (str | None): The side quest tracked before a visit changes it, '' for none, None once it is put back
-        """
-        self.tracked = name
+    def tracked_drop(self):
+        self.tracked = None
         self.save()
 
     def reached(self, stage):

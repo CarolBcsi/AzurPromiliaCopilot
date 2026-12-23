@@ -29,6 +29,7 @@ from tasks.story.keywords import Quest
 from tasks.story.marker import tracker_image
 from tasks.story.objective import form_name, step_objectives
 from tasks.story.parking import STEP_TRIES
+from tasks.story.side_journal import SideJournal
 from tasks.story.side_quests import SIDE_QUEST_TYPE, get_side_quest_graph
 from tasks.story.story import StoryQuest, StoryScene
 from tasks.story.tracker import (
@@ -247,7 +248,7 @@ def sort_side_candidates(quests):
     return sorted(quests, key=key)
 
 
-class SideQuest(StoryQuest):
+class SideQuest(SideJournal, StoryQuest):
     """
     Advance side quests 长路余音 (type 2) one by one, skipping any quest that hits a blocker today.
 
@@ -258,6 +259,8 @@ class SideQuest(StoryQuest):
     quest_type = SIDE_QUEST_TYPE
     story_dark_grace = SIDE_SCENE_DARK_GRACE
     side_active_quest = None
+    # Whether the tracked quest was looked at in this run, see side_note()
+    side_tracked_read = False
 
     def journal_side_empty(self):
         text = OCR_JOURNAL_EMPTY.ocr_single_line(self.device.image)
@@ -664,6 +667,28 @@ class SideQuest(StoryQuest):
             logger.info(f'Side quest advanced: {state} -> {new}')
             state = new
 
+    def side_note(self, quest):
+        """
+        Note the side quest the player tracks before this one takes its place, track_end() puts it back.
+
+        Pages:
+            in: Any
+            out: Any
+        """
+        note = self.track_note()
+        if note.name is not None:
+            tracked = note.name
+        elif self.side_tracked_read:
+            # Not read before the first quest of the run, now one of ours is tracked
+            return
+        else:
+            tracked = self.journal_tracked()
+        self.side_tracked_read = True
+        if tracked is None:
+            logger.warning('SideQuest: the side quest tracked now was not read, it can not be put back after the run')
+            return
+        note.add(tracked, (quest.cn, quest.jp))
+
     def side_give_up(self, quest, skip_store, run):
         """
         Returns:
@@ -686,6 +711,7 @@ class SideQuest(StoryQuest):
             SideQuestRun:
         """
         logger.hr('Side quest run', level=1)
+        self.side_tracked_read = False
         run = SideQuestRun()
         skip_store = SideQuestSkipStore(self.config)
         pending = []
@@ -725,6 +751,7 @@ class SideQuest(StoryQuest):
                 # The runs that began with it did not come back to say so
                 continue
 
+            self.side_note(quest)
             skip_store.add_try(quest)
             try:
                 outcome = self.side_run_quest(quest, deadline, skip_store, run)
@@ -764,7 +791,15 @@ class SideQuest(StoryQuest):
     @alasio_task('SideQuest')
     def run(self):
         deadline = TurnLimit(self.config, self.config.SideQuest.TimeLimit * 60).start()
-        run = self.side_run(deadline)
+        # Left by a run that ended with a quest of its own tracked
+        self.track_end(later=True)
+        run = None
+        try:
+            run = self.side_run(deadline)
+        finally:
+            # A scene that did not end is left by a restart only, the next run puts it back then
+            if run is None or run.end != 'scene':
+                self.track_end()
         if run.end == 'scene' and not self.is_in_main():
             self.config.task_call('RestartGame')
         else:
