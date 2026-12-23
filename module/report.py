@@ -36,6 +36,13 @@ GAIN_TEXT = {
 }
 AMOUNT_TEXT = {'uni': ('尤尼', 'Uni'), 'coin': ('闪亮的硬币', 'Shiny coins'), 'crystal': ('秘虹晶', 'Crystals')}
 # Why a station of the homestead stood still, config/<config>.home_loop.json
+# Why a side quest that opens a region level of the duels is not played by APC (DuelRecord.left)
+DUEL_LEFT = {
+    'unstarted': ('任务页里还没有它', 'not in the quest log yet'),
+    'other': ('先完成「奇波对决地区等级」', 'finish 奇波对决地区等级 first'),
+    'choice': ('对话里有需要你选的回答', 'its dialogue has an answer for you to choose'),
+    'unknown': ('中途出现不认识的页面，请手动完成', 'a page came up that APC does not know, play it by hand'),
+}
 STATION_TEXT = {
     'food': ('缺饲料', 'no food'), 'seed': ('缺种子', 'no seeds'), 'worker': ('缺人手', 'no worker'),
     'material': ('缺材料', 'no material'), 'row': ('没有空位', 'no free row'), 'order': ('没有订单', 'no order'),
@@ -129,11 +136,16 @@ def undone(config, row, lang, current=True, folder=None, now=None):
         names = text(lang, '、', ', ').join(blocked)
         out.append(text(lang, f'奇波对决打不过：{names}，手动打赢后才能继续提升',
                         f'Kibo duel lost against {names}, beat them by hand to go on'))
-    quests = [str(name) for name in _side_file(config, 'duel', folder).get('quests') or []]
+    duel = _side_file(config, 'duel', folder)
+    quests = [str(name) for name in duel.get('quests') or []]
     if quests:
         names = text(lang, '、', ', ').join(quests)
-        out.append(text(lang, f'奇波对决：完成支线任务「{names}」后开放下一地区等级',
-                        f'Kibo duel: the next region level opens with the side quest {names}'))
+        # Why APC does not play it, of the last one left
+        left = max((duel.get('left') or {}).values(), default=None)
+        why = DUEL_LEFT.get(left[1]) if left else None
+        out.append(text(lang, f'奇波对决：完成支线任务「{names}」后开放下一地区等级{f"（{why[0]}）" if why else ""}',
+                        f'Kibo duel: the next region level opens with the side quest {names}'
+                        f'{f" ({why[1]})" if why else ""}'))
     out += _stations(_side_file(config, 'home_loop', folder), row['day'], lang)
     return out
 
