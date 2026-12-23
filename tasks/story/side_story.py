@@ -616,7 +616,8 @@ class SideQuest(StoryQuest):
             return 'retry'
 
         while True:
-            if time_up(deadline):
+            if time_up(deadline) and not self.story_blocker:
+                # A step that is blocked is noted first: a scene can outlast the time
                 return 'time'
             if state.target is None:
                 logger.warning(f'Side quest step not in data: {state}')
@@ -729,6 +730,13 @@ class SideQuest(StoryQuest):
             except GameNotRunningError:
                 skip_store.take_back_try(quest)
                 raise
+            # Put off until tomorrow already: a scene that never ends restarts the game once a day at most
+            if outcome == 'skipped' and not self.is_in_main():
+                self.ui_rescue_main()
+                if not self.is_in_main():
+                    logger.warning(f'SideQuest: world HUD still unavailable after {quest.cn} ({quest.id})')
+                    run.end = 'scene'
+                    break
             if outcome == 'time':
                 skip_store.clear_tries(quest)
                 run.end = 'time'
@@ -739,7 +747,7 @@ class SideQuest(StoryQuest):
         else:
             run.end = 'time'
 
-        if self.story_indoors is not None and self.world_locate(timeout=2) is None:
+        if run.end != 'scene' and self.story_indoors is not None and self.world_locate(timeout=2) is None:
             plane = self.story_indoors
             run.indoors = plane.cn
             logger.warning(f'SideQuest: character left indoors in {plane.cn} ({plane.id}), '
@@ -752,10 +760,13 @@ class SideQuest(StoryQuest):
     def run(self):
         deadline = TurnLimit(self.config, self.config.SideQuest.TimeLimit * 60).start()
         run = self.side_run(deadline)
-        self.ui_goto_main()
+        if run.end == 'scene' and not self.is_in_main():
+            self.config.task_call('RestartGame')
+        else:
+            self.ui_goto_main()
         if run.steps:
             quests_call(self.config)
-        if run.end == 'retry':
+        if run.end in ('retry', 'scene'):
             self.config.task_delay(minute=RETRY_MINUTES)
         else:
             turn_delay(self.config, more=run.end == 'time')

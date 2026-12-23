@@ -653,7 +653,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         img = getattr(getattr(self, 'device', None), 'image', None)
         if img is None or not isinstance(getattr(img, 'ndim', None), int):
             return
-        save_frame(img, 'minigames', f'T{spec.type:02d}_pl{spec.id}_{tag}', keep=1000)
+        # The strip of the team names is part of the field, but only while the round runs
+        save_frame(img, 'minigames', f'T{spec.type:02d}_pl{spec.id}_{tag}', keep=1000,
+                   playing=self._mg_is_challenge_hud())
 
     def _mg_is_challenge_hud(self) -> bool:
         """True when top-left active challenge HUD (`MG_EXIT` / `MG_CHALLENGE_CHECK`) replaces `MAIN_GOTO_MENU`."""

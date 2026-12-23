@@ -60,6 +60,16 @@ def mod_loader():
 
 
 @pytest.fixture(scope='session', autouse=True)
+def log_file():
+    """
+    The log file is opened with the first line, in the project folder of that moment. A test that moved the folder to a
+    plain Path failed if no test of its process had logged before it.
+    """
+    from alasio.logger import logger
+    logger.info('Tests')
+
+
+@pytest.fixture(scope='session', autouse=True)
 def result_plate_templates():
     """Every kept frame is checked for a nickname: the templates are loaded before a test moves PROJECT_ROOT"""
     import numpy as np
