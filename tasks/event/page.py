@@ -22,10 +22,11 @@ from tasks.event.record import event_record_set
 
 EVENT_TYPE_STAGE = 100
 
-# Tabs of the events page. The label of the selected one is a banner further right
+# Tabs of the events page. The label of the selected one is a banner that begins further right, at 131 to 138 instead
+# of 60 to 80. Its center tells nothing, names differ in length
 OCR_EVENT_TABS = Ocr((60, 100, 300, 640), name='OCR_EVENT_TABS')
 EVENT_TABS = DragList('EVENT_TABS', area=(20, 100, 300, 600), drag_vector=(0.55, 0.65), drag_area=(140, 200, 160, 540))
-EVENT_TAB_SELECTED_X = 165
+EVENT_TAB_SELECTED_X = 105
 # 剩余：13日18时
 OCR_EVENT_LEFT = Ocr((398, 34, 525, 60), name='OCR_EVENT_LEFT')
 
@@ -80,7 +81,8 @@ class EventPage(UI):
         for result in OCR_EVENT_TABS.detect_and_ocr(self.device.image):
             if GameEvent.find_ocr(result.ocr_text) == event:
                 x, y = result.center
-                return ClickButton((x - 45, y - 12, x + 45, y + 12), name='EVENT_TAB'), x > EVENT_TAB_SELECTED_X
+                button = ClickButton((x - 45, y - 12, x + 45, y + 12), name='EVENT_TAB')
+                return button, result.box[0] > EVENT_TAB_SELECTED_X
         return None
 
     def event_stage_enter(self, event):
