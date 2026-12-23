@@ -170,7 +170,7 @@ class PrivateSheet:
     def __init__(self, limit=60):
         """
         Args:
-            limit (int): Cut-outs it takes, further ones are only counted
+            limit (int): Cut-outs it keeps, the first and the last ones, those between are only counted
         """
         self.limit = limit
         self.cells = []
@@ -183,13 +183,11 @@ class PrivateSheet:
             points (list[tuple[int, int]]): Middles of the cut-outs
             labels (list[str]): Lines below them, ASCII
         """
-        room = max(self.limit - len(self.cells), 0)
-        self.left_out += len(points[room:])
-        if not points[:room]:
+        if not points:
             return
         masked = privacy_mask(image)
         width, height = self.SIZE
-        for (x, y), label in zip(points[:room], labels):
+        for (x, y), label in zip(points, labels):
             left, top = int(x) - width // 2, int(y) - height // 2
             cell = np.zeros((height + self.LABEL, width, 3), np.uint8)
             part = masked[max(top, 0):max(top + height, 0), max(left, 0):max(left + width, 0)]
@@ -198,6 +196,9 @@ class PrivateSheet:
             cv2.putText(cell, label, (2, height + self.LABEL - 4), cv2.FONT_HERSHEY_SIMPLEX, .36, (255, 255, 255), 1,
                         cv2.LINE_AA)
             self.cells.append(cell)
+        while len(self.cells) > self.limit:
+            del self.cells[self.limit // 2]
+            self.left_out += 1
 
 
 def masked_sheet(sheet):

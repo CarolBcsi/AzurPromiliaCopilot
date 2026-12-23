@@ -107,14 +107,21 @@ def test_no_other_kibo_near_under_strict(monkeypatch, species, own):
 def test_a_frame_of_what_was_locked(monkeypatch):
     ui = _ui(monkeypatch, plates=[KiboPlate(NEAR, 1.)], species={NEAR: 500156})
     frames = []
-    ui.particle_capture = frames.append
+    monkeypatch.setattr(farm, 'save_frame', lambda image, folder, name: frames.append((image[0, 0, 0], name)))
     ui.field_special_now = lambda: False
     ui.field_tap = ui.field_attack = lambda *args: None
     ui.is_field_locked_on = lambda: False
     with ui.particle_gate(CAMP):
-        for locked in (False, True, True):
+        for look, locked in enumerate((False, True, True)):
+            ui.device.image[:] = look
             assert ui.field_start(ui.field_kibo_plates(), locked)
-    assert frames == ['locked']
+        # A picture takes longer to write than a look: not while the fight is started
+        assert not frames
+    ui.particle_sheet_keep(CAMP)
+    (first, name), = frames
+    assert first == 1 and name.endswith('_locked')
+    ui.particle_sheet_keep(CAMP)
+    assert len(frames) == 1
 
 
 def test_no_gate_outside_camps(monkeypatch):
@@ -185,9 +192,18 @@ def test_a_sheet_of_the_plates_before_the_fight(monkeypatch):
         ui.field_kibo_plates()
         ui.raw = []
         ui.field_kibo_plates()
+    assert not kept
+    ui.particle_sheet_keep(CAMP)
     (sheet, _, keep), = kept
     assert len(sheet.cells) == 2 and keep == 30
     assert lines[-1][0] == 'ParticlePlates' and lines[-1][1].startswith('2 looks')
     with ui.particle_gate(CAMP):
         ui.field_kibo_plates()
-    assert len(kept) == 1 and lines[-1] == ('ParticlePlates', '1 looks, {}, no plate')
+    ui.particle_sheet_keep(CAMP)
+    assert len(kept) == 1 and lines[-1] == ('ParticlePlates', '1 looks, {}, 0 left out, no plate')
+    # The team is low: the line alone
+    ui.raw = [OWN[1]]
+    with ui.particle_gate(CAMP):
+        ui.field_kibo_plates()
+    ui.particle_sheet_keep(CAMP, write=False)
+    assert len(kept) == 1 and lines[-1][1].endswith('not written')

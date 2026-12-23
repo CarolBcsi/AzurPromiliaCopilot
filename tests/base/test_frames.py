@@ -142,7 +142,8 @@ def test_a_sheet_of_cut_outs(tmp_path, monkeypatch):
     # Next to the UID, and over the corner of the screen
     sheet.add(image, [(244, 690), (1279, 0)], ['12:00:00 500518', '12:00:00 ? icon'])
     sheet.add(image, [(640, 360)] * 8, ['12:00:01 ? text'] * 8)
-    assert len(sheet.cells) == 9 and sheet.left_out == 1
+    # The first and the last ones stay
+    assert len(sheet.cells) == 9 and sheet.left_out == 1 and not sheet.cells[1][:44, :100].any()
     files = [frames.save_sheet(sheet, 'plates', f'{i}', keep=2) for i in range(3)]
     assert len(list((tmp_path / 'log' / 'plates').iterdir())) == 2
     picture = image_load(files[-1])
