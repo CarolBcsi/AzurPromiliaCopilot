@@ -4,9 +4,9 @@ from types import SimpleNamespace
 import pytest
 
 from dev_tools.kiboduel_extract import places
-from tasks.kiboduel.duel import CHASE_WAIT
+from tasks.kiboduel.duel import CHASE_WAIT, ROW_OPEN
 from tasks.kiboduel.keywords import DuelStage
-from tasks.kiboduel.kiboduel import KiboDuel, ROUND_LOOKS, TALK_THRESHOLD
+from tasks.kiboduel.kiboduel import KiboDuel, ROUND_LOOKS, SEARCH_SECONDS, TALK_THRESHOLD
 
 LELAI = DuelStage.find(1068)
 ANA = DuelStage.find(1010)
@@ -21,7 +21,8 @@ class Seeker(KiboDuel):
 
     def __init__(self, rows=(), talks=(), closed=()):
         self.rows, self.talks, self.closed = list(rows), list(talks), closed
-        self.walks, self.looks = [], []
+        self.walks, self.looks, self.heights, self.limits = [], [], [], []
+        self.seen_at = (9., 9.)
         self.minimap = SimpleNamespace(position=(0., 0.))
 
     def ui_page_appear(self, page):
@@ -33,15 +34,17 @@ class Seeker(KiboDuel):
     def world_goto(self, plane, position, threshold=None, height=None):
         assert self.duel_target is not None
         self.walks.append((position, threshold))
+        self.heights.append(height)
         if self.rows and self.rows.pop(0):
-            self.duel_seen = (9., 9.)
+            self.duel_seen, self.duel_seen_at = True, self.seen_at
             return False
         return position not in self.closed
 
-    def duel_talk(self, name=None, timeout=30, gait=''):
+    def duel_talk(self, name=None, timeout=30, gait='', limit=None):
         # The rows of other walks are nothing to stop at
         assert self.duel_target is None
         self.looks.append((timeout, gait))
+        self.limits.append(limit)
         result = self.talks.pop(0) if self.talks else ''
         self.duel_row_seen = bool(result)
         return result == 'open'
@@ -61,6 +64,19 @@ class TestReach:
         assert main.duel_reach(LELAI)
         assert main.walks == [(LELAI.positions[0], TALK_THRESHOLD), ((9., 9.), 1.)]
         assert main.looks[1][0] > main.looks[0][0]
+        # How high she was there is not known
+        assert main.heights == [LELAI.heights[0], None]
+
+    @pytest.mark.parametrize('stage', [LELAI, ADINA])
+    def test_row_seen_at_no_known_position(self, stage):
+        # Talked to all the same; there is no way back to it
+        main = Seeker(rows=[True], talks=['open'])
+        main.seen_at = None
+        assert main.duel_reach(stage) and len(main.walks) == 1
+        main = Seeker(rows=[True], talks=['', 'open'])
+        main.seen_at = None
+        assert main.duel_reach(stage)
+        assert len(main.walks) == 2 and (9., 9.) not in [p for p, _ in main.walks]
 
     def test_walker_left(self):
         # She went away under the taps: on to her next point
@@ -78,6 +94,23 @@ class TestReach:
         assert main.duel_reach(ANA)
         assert [p for p, _ in main.walks] == [ANA.positions[0], ANA.positions[4]]
         assert main.looks == [(CHASE_WAIT, 'run')] * 2
+        # The far side of his path is 9 m lower
+        assert main.heights == [ANA.heights[0], ANA.heights[4]] and main.heights[0] - main.heights[1] > 5
+
+    def test_talk_within_the_search(self, monkeypatch):
+        now = [1000.]
+        monkeypatch.setattr('alasio.base.timer.time.perf_counter', lambda: now[0])
+        main = Seeker()
+        talk = main.duel_talk
+
+        def slow(*args, **kwargs):
+            now[0] += 170
+            return talk(*args, **kwargs)
+        main.duel_talk = slow
+        assert not main.duel_reach(ANA)
+        assert main.limits == [SEARCH_SECONDS, SEARCH_SECONDS - 170]
+        now[0] += SEARCH_SECONDS
+        assert main.duel_search_left() == ROW_OPEN
 
     def test_standing(self):
         main = Seeker(talks=['', 'open'])
@@ -123,4 +156,5 @@ def test_movers():
     movers = {s.cn: s.gait for s in DuelStage.instances.values() if s.kind == 'region' and s.gait}
     assert movers == {'莱拉伊': 'walk', '蒂莫': 'walk', '巴纳比': 'walk', '学徒奥利弗': 'walk', '阿拿': 'run'}
     for stage in DuelStage.instances.values():
-        assert stage.position == stage.positions[0] and (stage.gait == '' or len(stage.positions) > 1)
+        assert stage.position == stage.positions[0] and len(stage.heights) == len(stage.positions)
+        assert stage.gait == '' or len(stage.positions) > 1

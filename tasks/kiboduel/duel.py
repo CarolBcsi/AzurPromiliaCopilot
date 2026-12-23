@@ -137,6 +137,8 @@ CHASE_SECONDS = 180
 ROW_LOST = 4
 # Seconds the prep page may take after a tap on the row of one who stands still
 ROW_OPEN = 10
+# Seconds a talk may take on the world HUD, whatever shows there
+TALK_LIMIT = 300
 
 
 # Duel lessons (入门训练): a guide bubble is pressed here (its text, not its portrait), a press lasts this many ms;
@@ -235,7 +237,7 @@ class KiboDuelUI(WorldInteract):
             areas = [area for area, (text, _) in zip(areas, texts) if any(n in normalize(text) for n in names)]
         return [ClickButton(button, name='DUEL_ROW') for _, button in areas]
 
-    def duel_talk(self, name=None, timeout=30, gait=''):
+    def duel_talk(self, name=None, timeout=30, gait='', limit=TALK_LIMIT):
         """
         Start the conversation with the duelist standing next to the character: his row is tapped until the prep
         page shows (SRC combat_enter_from_map).
@@ -248,6 +250,7 @@ class KiboDuelUI(WorldInteract):
                 as he does (莱拉伊 12-23, one tap in 3 s). One who runs (阿拿 plays tag with 乌松 round 夏露露村)
                 shows it for a moment as he passes and a tap takes only now and then (28 taps live 12-17), so keep
                 tapping while he comes by again
+            limit (int, float): Seconds at most, also with a row that shows but does not open
 
         Returns:
             bool: If the prep page opened
@@ -258,12 +261,9 @@ class KiboDuelUI(WorldInteract):
         """
         logger.hr('Duel talk', level=2)
         wait = Timer(timeout, count=3).start()
+        limit = Timer(limit, count=3).start()
         self.duel_row_seen = False
         for _ in self.loop():
-            if gait:
-                # Minutes on the world HUD, tapping a row that comes and goes
-                self.device.stuck_record_clear()
-                self.device.click_record_clear()
             if self.appear(DUEL_EDIT):
                 return True
             if not self.is_in_main():
@@ -272,8 +272,13 @@ class KiboDuelUI(WorldInteract):
                     continue
                 wait.reset()
                 continue
-            if wait.reached():
+            if wait.reached() or limit.reached():
                 break
+            if gait:
+                # Minutes on the world HUD, tapping a row that comes and goes. A page that is not known stays a stuck
+                # game
+                self.device.stuck_record_clear()
+                self.device.click_record_clear()
             rows = self.duel_rows(name)
             if not rows:
                 continue

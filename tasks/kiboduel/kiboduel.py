@@ -10,7 +10,7 @@ from assets.kiboduel.asset import (
 from module.base.lang import game_lang
 from tasks.base.page import page_duel_editor, page_duel_prep
 from tasks.daily.calls import quests_call
-from tasks.kiboduel.duel import CHASE_WAIT, MAP_AREAS
+from tasks.kiboduel.duel import CHASE_WAIT, MAP_AREAS, ROW_OPEN
 from tasks.kiboduel.keywords import DuelStage_1001
 from tasks.kiboduel.master import MASTER_ROWS, DuelMaster, master_of
 from tasks.kiboduel.plan import blocked_duelists, choose_stage, gate_quests, stage_of
@@ -106,10 +106,11 @@ def area_order(first, shown):
 
 
 class KiboDuel(DuelMaster):
-    # The duelist walked to, whose row ends the walk, where the character was when it did, and the pause after the row
-    # of another one was read
+    # The duelist walked to, whose row ends the walk, if it did, where the character was then (None if not known), and
+    # the pause after the row of another one was read
     duel_target = None
-    duel_seen = None
+    duel_seen = False
+    duel_seen_at = None
     duel_other = Timer(1)
     # Started at the first spot reached
     duel_search = Timer(SEARCH_SECONDS)
@@ -173,48 +174,63 @@ class KiboDuel(DuelMaster):
         if not self.duel_other.reached() or not self.match_multi(DUEL_ROW, search=None):
             return False
         if self.duel_rows(self.duel_target):
-            self.duel_seen = self.minimap.position
+            self.duel_seen, self.duel_seen_at = True, self.minimap.position
             return True
         self.duel_other.reset()
         return False
 
-    def duel_walk(self, stage, position, threshold):
+    def duel_walk(self, stage, position, height, threshold):
         """
+        Args:
+            stage (DuelStage):
+            position (tuple[float, float]):
+            height (float): None if not known
+            threshold (float):
+
         Returns:
             bool: If the character stands there, or his row showed on the way (`duel_seen`)
         """
-        self.duel_target, self.duel_seen, self.duel_other = stage, None, Timer(1)
+        self.duel_target, self.duel_other = stage, Timer(1)
+        self.duel_seen, self.duel_seen_at = False, None
         try:
-            arrived = self.world_goto(stage.plane, position, threshold=threshold, height=stage.height)
+            arrived = self.world_goto(stage.plane, position, threshold=threshold, height=height)
         finally:
             self.duel_target = None
-        return arrived or self.duel_seen is not None
+        return arrived or self.duel_seen
 
-    def duel_visit(self, stage, position, threshold=TALK_THRESHOLD, timeout=SPOT_LOOK):
+    def duel_visit(self, stage, position, height, threshold=TALK_THRESHOLD, timeout=SPOT_LOOK):
         """
         Look for a duelist at a place, and longer where his row was seen if the character ran on past it.
 
         Returns:
             bool | None: If the prep page is open, None if the place was not reached
         """
-        if not self.duel_walk(stage, position, threshold):
+        if not self.duel_walk(stage, position, height, threshold):
             return None
         if not self.duel_search.started():
             self.duel_search.start()
-        if self.duel_talk(stage, timeout=timeout, gait=stage.gait):
+        if self.duel_talk(stage, timeout=timeout, gait=stage.gait, limit=self.duel_search_left()):
             return True
         # Seen while standing there and gone: he walked away, to one of his other places
-        if self.duel_seen is None or self.duel_row_seen:
+        if self.duel_seen_at is None or self.duel_row_seen:
             return False
         logger.info(f'Duelist {stage.cn}: back to where his row was seen')
-        return self.duel_walk(stage, self.duel_seen, 1.) \
-            and self.duel_talk(stage, timeout=max(timeout, SEEN_LOOK), gait=stage.gait)
+        return self.duel_walk(stage, self.duel_seen_at, None, 1.) and self.duel_talk(
+            stage, timeout=max(timeout, SEEN_LOOK), gait=stage.gait, limit=self.duel_search_left())
 
     def duel_search_over(self, stage):
         if self.duel_search.started() and self.duel_search.reached():
             logger.warning(f'Duelist {stage.cn} not found in {SEARCH_SECONDS}s')
             return True
         return False
+
+    def duel_search_left(self):
+        """
+        Returns:
+            float: Seconds the talk at a place reached may take: what is left of the search, a tap on his row has the
+                time to open the prep page
+        """
+        return max(SEARCH_SECONDS - self.duel_search.current_time(), ROW_OPEN)
 
     def duel_reach(self, stage, located=None):
         """
@@ -251,10 +267,10 @@ class KiboDuel(DuelMaster):
         """
         for look in ROUND_LOOKS:
             reached = False
-            for position in stage.positions:
+            for position, height in zip(stage.positions, stage.heights):
                 if self.duel_search_over(stage):
                     return False
-                found = self.duel_visit(stage, position, timeout=look)
+                found = self.duel_visit(stage, position, height, timeout=look)
                 if found:
                     return True
                 reached = reached or found is not None
@@ -266,16 +282,15 @@ class KiboDuel(DuelMaster):
         """
         One who runs along a path (阿拿): stand on it and wait for him to come by, on the far side after that.
         """
-        spots = stage.positions
-        for position in dict.fromkeys((spots[0], spots[len(spots) // 2])):
+        for index in dict.fromkeys((0, len(stage.positions) // 2)):
             if self.duel_search_over(stage):
                 break
-            if self.duel_visit(stage, position, timeout=CHASE_WAIT):
+            if self.duel_visit(stage, stage.positions[index], stage.heights[index], timeout=CHASE_WAIT):
                 return True
         return False
 
     def duel_reach_standing(self, stage, located=None):
-        places = list(stage.positions)
+        places = list(zip(stage.positions, stage.heights))
         offsets, first, others = ((0., 0.), *TALK_SPOTS), TALK_THRESHOLD, 1.
         if stage.id in APPROACH:
             # The map shows him metres off, over other ground
@@ -284,16 +299,17 @@ class KiboDuel(DuelMaster):
                 return False
             offsets, first, others = TALK_SPOTS, 0.6, 0.6
         elif located is not None:
-            places.sort(key=lambda p: math.dist(p, located))
-            if LOCATE_OFF < math.dist(places[0], located) < LOCATE_RANGE:
-                places.insert(0, located)
-        for x, z in places:
+            places.sort(key=lambda place: math.dist(place[0], located))
+            if LOCATE_OFF < math.dist(places[0][0], located) < LOCATE_RANGE:
+                places.insert(0, (located, None))
+        for (x, z), height in places:
             missed = 0
             for dx, dz in self.duel_spots(stage, (x, z), offsets):
                 if self.duel_search_over(stage):
                     return False
                 # A spot in a wall or on a ledge is not reached, the next one may be
-                found = self.duel_visit(stage, (x + dx, z + dz), first if (dx, dz) == offsets[0] else others)
+                found = self.duel_visit(stage, (x + dx, z + dz), height,
+                                        first if (dx, dz) == offsets[0] else others)
                 if found:
                     return True
                 missed += found is None

@@ -48,8 +48,8 @@ class DuelStage(Keyword):
     # '' he stands at one of `positions`, 'walk' he goes from one to the other and stands at each for 20 s and more
     # (莱拉伊), 'run' he runs along them without a stop (阿拿)
     gait: str
-    # Height (y) of `position`: 赫露娅 stands on a bridge 161.8 m up, the ground under it is no way to her
-    height: float
+    # Height (y) of each of `positions`: 赫露娅 stands on a bridge 161.8 m up, the ground under it is no way to her
+    heights: Tuple[float, ...]
     # A trial lineup (试用对决阵容) comes with the stage, own kibo fill its empty slots
     trial: bool
     # First win loot
@@ -59,3 +59,7 @@ class DuelStage(Keyword):
     auto_tier: int
     # Kibo species of the opponent's deck
     enemies: Tuple[int, ...]
+
+    @property
+    def height(self):
+        return self.heights[0]

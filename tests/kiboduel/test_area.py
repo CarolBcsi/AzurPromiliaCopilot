@@ -287,7 +287,7 @@ class Seeker(Walker):
         self.now += self.seconds if self.talks else 600
         return True
 
-    def duel_talk(self, name=None, timeout=30, gait=''):
+    def duel_talk(self, name=None, timeout=30, gait='', limit=0):
         self.talks += 1
         return self.talks == self.found
 
