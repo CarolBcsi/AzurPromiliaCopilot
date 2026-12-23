@@ -220,6 +220,8 @@ def rare(work, monkeypatch, request):
 
 
 def story(work, monkeypatch, request):
+    # quests_call() reads it
+    request.getfixturevalue('activity_unread')
     from tasks.story.story import StoryQuest
     main = quiet(StoryQuest(Config('template', task='StoryQuest'), device=SimDevice()))
     main.story_indoors = None
@@ -230,6 +232,22 @@ def story(work, monkeypatch, request):
                                same=lambda other: False)
 
     main.story_state = state
+    main.story_step = work
+    return main
+
+
+def side(work, monkeypatch, request):
+    """One side quest whose steps move on, each a new one"""
+    from tasks.story import side_story
+    main = side_story.SideQuest(Config('template'), device=SimpleNamespace())
+    main.journal_side_list = lambda: [SimpleNamespace(id=203004, cn='')]
+    main.journal_side_track = lambda quest: True
+    main.ui_goto_main = lambda: None
+    monkeypatch.setattr(side_story, 'quests_call', lambda config: None)
+    monkeypatch.setattr(side_story.SideQuestSkipStore, 'load', lambda self: None)
+    monkeypatch.setattr(side_story.SideQuestSkipStore, 'save', lambda self: None)
+    main.story_state = lambda: SimpleNamespace(target=SimpleNamespace(id=work.pieces, cn='', name=''), text='',
+                                               same=lambda other: False)
     main.story_step = work
     return main
 
@@ -254,7 +272,7 @@ def sim(work, monkeypatch, request):
 TASKS = [
     ('Chest', chest), ('Gather', gather), ('WorldExplore', explore), ('ParticleFarm', particle), ('Stroll', stroll),
     ('KiboCatch', kibo('codex')), ('KiboCatch', kibo('farm')), ('KiboCatch', kibo('planner')),
-    ('KiboCollect', collect), ('KiboRare', rare), ('EventSim', sim), ('StoryQuest', story)]
+    ('KiboCollect', collect), ('KiboRare', rare), ('EventSim', sim), ('SideQuest', side), ('StoryQuest', story)]
 
 
 def schedule(task, main, monkeypatch):
@@ -291,7 +309,8 @@ def test_every_open_ended_task_is_here():
 
 @pytest.mark.parametrize('task, build', TASKS, ids=['Chest', 'Gather', 'WorldExplore', 'ParticleFarm', 'Stroll',
                                                     'KiboCatch-codex', 'KiboCatch-farm', 'KiboCatch-planner',
-                                                    'KiboCollect', 'KiboRare', 'EventSim', 'StoryQuest'])
+                                                    'KiboCollect', 'KiboRare', 'EventSim', 'SideQuest',
+                                                    'StoryQuest'])
 class TestSeven:
     def test_stop(self, task, build, stopping, logs, monkeypatch, request):
         work = Work(stopping)
