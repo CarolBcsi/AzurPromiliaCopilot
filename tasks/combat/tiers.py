@@ -3,7 +3,8 @@ Difficulties that were lost, so that a fight the team cannot win is not tried ag
 危机讨伐), and the limits of every loop that fights. config/<config>.tiers.json:
 {"tiers": {key: {"won": highest one won, "open": highest one open, "open_level": 星识等级 then,
 "lost": {tier: row}, "reached": row}},
-"fights": {group: {"day", "calls", "unpaid"}}}.
+"fights": {group: {"day", "calls", "unpaid"}},
+"unproven": {key: {"day", "stages"}}}.
 
 - lost (the enemy won): a tier never won before is given up after one loss, one that was won after two in a row; it and
   those above it wait until the team is stronger, or RETRY_DAYS.
@@ -15,6 +16,7 @@ A win at the difficulty forgets its losses.
 - open: the highest tier the page showed without a lock. The one above opens with a win.
 - reached: where the limit of fights ended a run, before the losses told which tier the team wins. The next days go on
   from there, also with a difficulty the player chose, until the team is stronger or RETRY_DAYS.
+- unproven: the stages that were left out that day as no fight has walked their way yet, for the daily report.
 """
 from datetime import date
 
@@ -73,12 +75,13 @@ class TierMemory:
         data = self.file.load() if self.kept and self.file.exists() else {}
         self.tiers = dict(data.get('tiers') or {})
         self.fights = dict(data.get('fights') or {})
+        self.unproven = dict(data.get('unproven') or {})
         # {group: [calls, calls that claimed nothing]} of this run
         self.run = {}
 
     def save(self):
         if self.kept:
-            self.file.save({'tiers': self.tiers, 'fights': self.fights})
+            self.file.save({'tiers': self.tiers, 'fights': self.fights, 'unproven': self.unproven})
 
     def entry(self, key):
         return self.tiers.setdefault(key, {'won': 0, 'lost': {}})
@@ -200,6 +203,19 @@ class TierMemory:
         """
         entry = self.tiers.get(key, {})
         return entry.get('open', 0) > entry.get('won', 0)
+
+    def leave_unproven(self, key, stages):
+        """
+        Args:
+            key (str):
+            stages (list[str]): Names of stages left out today as no fight has walked their way yet
+        """
+        row = self.unproven.get(key, {})
+        known = row.get('stages', []) if row.get('day') == server_day() else []
+        names = known + [name for name in stages if name not in known]
+        if names != known:
+            self.unproven[key] = {'day': server_day(), 'stages': names}
+            self.save()
 
     def cleared(self, key, tier, stages):
         """

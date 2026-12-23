@@ -148,6 +148,12 @@ def undone(config, row, lang, current=True, folder=None, now=None):
         out.append(text(lang, f'奇波对决：完成支线任务「{names}」后开放下一地区等级{f"（{why[0]}）" if why else ""}',
                         f'Kibo duel: the next region level opens with the side quest {names}'
                         f'{f" ({why[1]})" if why else ""}'))
+    unproven = (_side_file(config, 'tiers', folder).get('unproven') or {}).get('crisis') or {}
+    if unproven.get('day') == row['day'] and unproven.get('stages'):
+        names = '、'.join(f'「{name}」' for name in unproven['stages'])
+        out.append(text(lang, f'危机讨伐：自动选关跳过了{names}，几处敌人之间的路还没有实战走通过，想打请手动指定关卡',
+                        f'Crisis: auto left out {names}, no fight has walked the way between the waves yet. '
+                        f'Choose the stage by hand to try it'))
     out += _stations(_side_file(config, 'home_loop', folder), row['day'], lang)
     return out
 
