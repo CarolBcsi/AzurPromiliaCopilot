@@ -19,7 +19,7 @@ from tasks.combat.controller import CombatController
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
-from tasks.kibo.plate import guard_plates
+from tasks.kibo.plate import guard_levels, guard_plates
 from tasks.kibo.shiny import PROOF_ORDINARY, enemy_proof, unproven_strict
 from tasks.stroll.census import special_kibo_near
 
@@ -60,6 +60,12 @@ KIBO_GUARD_AREA = (150, 60, 1100, 600)
 KIBO_GUARD_HUD = (800, 290, 1280, 720)
 KIBO_GUARD_MINIMAP = (0, 0, 245, 205)
 KIBO_PLATE_PERSIST_PX = 160
+# Before a fight is started (field_fight(provoke=True)) the 「Lv.」 of a plate is looked for all over the screen,
+# between the buttons too: lock-on takes a kibo from there as well
+KIBO_START_AREA = (0, 60, 1280, 680)
+# Seconds after a kibo plate was seen in which no fight is started, longer than field_fight() looks for one: a kibo that
+# is out of the picture on one look is still there (live 12-23: 5 looks with 木兜兜, one without, 3 attack presses)
+KIBO_QUIET = 20.
 # A run away from a kibo, seconds; after this many runs the fight is left to it ('avoid')
 KIBO_AWAY_RUN = 2.5
 KIBO_AWAY_TRIES = 3
@@ -142,6 +148,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     _field_ultimate = None
     # Which side portrait the next turn of the rotation takes
     _field_rotation = 0
+    # field_kibo_plates() looks in KIBO_START_AREA too
+    _field_starting = False
+    # If a plate on the last look is surely that of an enemy of the task (PlateGate.own)
+    _field_own = False
+    # When a kibo was last seen by field_fight()
+    _field_kibo_at = 0.
 
     def field_timers_reset(self):
         """
@@ -224,12 +236,43 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         """
         x1, y1, x2, y2 = KIBO_GUARD_HUD
         mx1, my1, mx2, my2 = KIBO_GUARD_MINIMAP
-        return [
+        plates = [
             plate
             for plate in guard_plates(self.device.image, area=KIBO_GUARD_AREA)
             if not (x1 <= plate.icon[0] <= x2 and y1 <= plate.icon[1] <= y2)
             and not (mx1 <= plate.icon[0] <= mx2 and my1 <= plate.icon[1] <= my2)
         ]
+        if self._field_starting:
+            plates += guard_levels(self.device.image, area=KIBO_START_AREA, known=plates)
+        self._field_own = False
+        return plates
+
+    def field_start(self, plates, locked):
+        """
+        One look of starting a fight with enemies that stand still, the one place where something is attacked that does
+        not fight yet. Lock-on comes first and is no attack. The attacks follow on a later look, only at what its plate
+        says is an enemy of this task (PlateGate): an enemy with an HP bar is fought by field_fight() itself, and
+        whatever has neither may be a kibo.
+
+        Args:
+            plates (list[KiboPlate]): field_kibo_plates()
+            locked (bool): If lock-on was tapped
+
+        Returns:
+            bool: If lock-on is tapped now
+        """
+        if plates or time.time() - self._field_kibo_at < KIBO_QUIET:
+            if locked:
+                logger.info(f'A kibo is near {plates}, no fight is started')
+                if self.is_field_locked_on():
+                    self.field_tap(FIGHT_LOCKON)
+            return False
+        if not locked:
+            self.field_tap(FIGHT_LOCKON)
+            return True
+        if self._field_own:
+            self.field_attack()
+        return True
 
     def field_special_kibo(self):
         """
@@ -538,8 +581,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         Args:
             timeout (int): Seconds a fight may take
             provoke (bool): The caller knows that enemies stand here (a quest fight, an elite at its spot): what
-                stands still is locked on to and attacked to start the fight, only while no kibo plate is on screen
-                and no special kibo is near. False: nothing starts a fight
+                stands still is locked on to, and attacked if it is surely one of them, see field_start(). False:
+                nothing starts a fight
             catch_hp (float): >0 to stop combat once top boss HP <= `catch_hp` (and throttle attacks inside
                 `(catch_hp, catch_hp + STAGE2_MARGIN]`). Returns `'catch_ready'` instead of killing the boss.
             boss (WorldBoss | None): Expected boss/elite for the shiny/special name guard
@@ -627,6 +670,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     break
 
                 special = self.field_special_kibo()
+                if special is not None:
+                    self._field_kibo_at = time.time()
                 if special is not None and special[0] == 'marker':
                     # Its marker is on screen: no attack from here on, star-link as the player set it, then the fight
                     # goes on without it, or is left to it
@@ -706,7 +751,11 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 bars = enemy_bars(self.device.image)
                 # Dedicated WorldBoss arenas already enforce 40m census (`field_special_kibo`) and shiny-name OCR;
                 # skip 0.70 plate false positives on boss fire orbs so `field_kibo_away` never leashes a 3% boss
-                plates = [] if boss is not None else self.field_kibo_plates()
+                self._field_starting = provoke and not fought
+                near = self.field_kibo_plates() if boss is None or self._field_starting else []
+                if near:
+                    self._field_kibo_at = time.time()
+                plates = near if boss is None else []
                 auto = self.is_auto_fighting()
                 combo = self.is_combo()
                 seen, last_bars = bars and last_bars, bars
@@ -893,13 +942,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     continue
                 # Nothing fights yet: wait a moment, then look around, an outward spiral like the commission walk. A
                 # creature that does not fight is never attacked to start one, except enemies the caller knows of
-                # (provoke), and then never with a kibo plate in sight
+                # (provoke)
                 if not engage.reached():
-                    if provoke and not plates and not last_plates and not boss_unknown:
-                        if not locked:
-                            self.field_tap(FIGHT_LOCKON)
-                            locked = True
-                        self.field_attack()
+                    if provoke and not boss_unknown:
+                        locked = self.field_start(near, locked)
                     continue
                 max_holds = 2 if provoke else len(WALK_SPIRAL) // 2
                 if holds >= max_holds:
@@ -914,6 +960,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 engage = Timer(3.5 if provoke else 6, count=2 if provoke else 3).start()
                 continue
         finally:
+            self._field_starting = False
             self._control_disable_hp_lock = prev_disable_hp_lock
             if manual:
                 self.control_end()

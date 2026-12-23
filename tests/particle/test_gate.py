@@ -62,6 +62,8 @@ def test_camp_plates(monkeypatch, tags, corridor, kept):
     with ui.particle_gate(CAMP) as gate:
         assert gate.confirmed and set(gate.names.values()) == {500156}
         assert ui.field_kibo_plates() == (plates if kept else [])
+        # What may be attacked while it stands still
+        assert ui._field_own == (not kept)
     assert ui._particle_gate is None
     assert ui.field_kibo_plates() == plates
 
@@ -100,3 +102,15 @@ def test_special_kibo_stops_the_camp_at_once(monkeypatch):
     assert ui._particle_gate is None and ui.combat_enemies == ()
     # Outside a camp FieldCombat's own handling stays (steps away, looks again)
     assert ui.field_special_kibo() == ('special_kibo', 12., 18., 0)
+
+
+def test_a_plate_without_a_tag_in_a_challenge(monkeypatch):
+    """T03 / T29 have no corridor: such a plate does not pause the challenge, and it is no proof of an enemy"""
+    ui = _ui(monkeypatch, [], [UNTAGGED])
+    gate = challenge_plates.PlateGate(None, species=[500156], label='T03')
+    gate.confirmed = True
+    assert gate.filter(ui, ui.raw) == [] and not gate.own
+    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image: [OWN[0]])
+    ui.device.image = ui.device.image.copy()
+    assert gate.filter(ui, [OWN[1]]) == [] and gate.own
+    assert gate.filter(ui, []) == [] and not gate.own

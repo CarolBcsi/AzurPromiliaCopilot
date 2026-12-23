@@ -254,6 +254,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         gate = getattr(self, '_mg_plate_gate', None)
         if plates and gate is not None:
             plates = gate.filter(self, plates)
+            self._field_own = gate.own
         return plates
 
     def field_special_kibo(self):
