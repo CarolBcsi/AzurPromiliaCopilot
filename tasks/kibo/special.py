@@ -239,6 +239,8 @@ class SpecialWatch:
         if out and not self.follower_may_come():
             logger.warning('出战奇波先不放出来：附近有战斗或特殊奇波 / '
                            'The follower kibo stays away: a fight or a special kibo is near')
+            if self.follower_state() == 'out':
+                super().follower_set(False)
             self.follower_later()
             return False
         return super().follower_set(out)
@@ -247,6 +249,18 @@ class SpecialWatch:
     def follower_later():
         """The follower kibo stays away here, it comes out after the next teleport"""
         _FOLLOWER_DUE[:] = [True]
+
+    @staticmethod
+    def follower_due_take():
+        """
+        A task that puts the follower kibo away for itself and brings it back at its end takes over what is due.
+
+        Returns:
+            bool: If it was to come out after the next teleport
+        """
+        due = bool(_FOLLOWER_DUE)
+        _FOLLOWER_DUE.clear()
+        return due
 
     def follower_may_come(self):
         """
@@ -285,8 +299,12 @@ class SpecialWatch:
             self.config, plane, here, metres=SPECIAL_KIBO_METRES, since=time.time() - SPECIAL_KIBO_AGE) is not None
 
     def teleport(self, teleport):
+        from tasks.map.keywords import Teleport
         arrived = super().teleport(teleport)
         if arrived and _FOLLOWER_DUE:
+            # The place of the landing is looked up, the caller sets it only after this
+            teleport = Teleport.find(teleport)
+            self.map_init(teleport.arrival_plane, teleport.landing)
             self.follower_set(True)
         return arrived
     _rare_time = 0.

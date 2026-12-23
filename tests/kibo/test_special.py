@@ -17,9 +17,11 @@ from tasks.kibo.special import (
     FLASH, OFF_COLOR, RARE, STAR_COLOR, SpecialSight, special_kind, special_reaction, species_cut)
 from tasks.kibo.special_catch import SpecialKiboCatch
 from tasks.kibo.special_plate import SpecialPlate
+from tasks.map.keywords import Teleport
 from tasks.map.world.world import World
 
 MARKER = SpecialMarker((640, 300), 20)
+NODE = Teleport.find(100101)
 # A world_enemy_group whose enemies can be special kibo
 OPEN_GROUP, SAFE_GROUP = 23110, 105
 
@@ -236,6 +238,12 @@ class TestFollower:
         monkeypatch.setattr(special, 'special_plates', lambda image: [])
         monkeypatch.setattr(NavState, 'follower_set', lambda self, out: self.sets.append(out) or True)
         monkeypatch.setattr(BigMap, 'teleport', lambda self, teleport: True)
+        world.follower_state = lambda: 'away'
+
+        def map_init(plane, position):
+            world.__dict__['minimap'] = SimpleNamespace(plane=int(getattr(plane, 'id', plane)), position=position)
+
+        world.map_init = map_init
         return world
 
     def test_calm(self, main):
@@ -265,10 +273,36 @@ class TestFollower:
     def test_after_the_next_teleport(self, main):
         main.shown = [MARKER]
         assert not main.follower_set(True)
-        assert main.teleport(1) and main.sets == []
+        assert main.teleport(NODE) and main.sets == []
         main.shown = []
-        assert main.teleport(1) and main.sets == [True]
-        assert main.teleport(1) and main.sets == [True]
+        assert main.teleport(NODE) and main.sets == [True]
+        assert main.teleport(NODE) and main.sets == [True]
+
+    def test_the_place_of_the_landing_counts(self, main, monkeypatch):
+        # Left where the teleport starts, not where it lands
+        special.special_left_add(100000, (110., 100.))
+        assert not main.follower_set(True)
+        assert main.teleport(NODE) and main.sets == [True]
+        # The other way round
+        main.follower_later()
+        special.special_left_add(NODE.arrival_plane.id, NODE.landing)
+        assert main.teleport(NODE) and main.sets == [True]
+
+    def test_out_already_beside_it(self, main):
+        main.shown = [MARKER]
+        main.follower_state = lambda: 'out'
+        assert not main.follower_set(True) and main.sets == [False]
+        assert special._FOLLOWER_DUE
+
+    @pytest.mark.parametrize('due', [True, False])
+    def test_a_hunt_takes_over_what_is_due(self, config, due):
+        from tasks.kibo.kibo import KiboCatch
+        hunt = KiboCatch(config, device=Device())
+        hunt.follower_state = lambda: 'away'
+        if due:
+            hunt.follower_later()
+        hunt.kibo_follower_away()
+        assert hunt.kibo_follower_was_out is due and not special._FOLLOWER_DUE
 
     def test_the_marker_a_fight_hides(self, main):
         # It shows again some seconds after the fight
