@@ -7,6 +7,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from tasks.map.control.control import MountMotion
 from tasks.map.control.waypoint import Command, DeadReckoning, GotoController, MotionModel, Waypoint, ensure_waypoints
 from tasks.map.resource.resource import angle_diff, distance
 
@@ -484,6 +485,28 @@ class TestSlowLooks:
                                    cone=self.cone)
             assert action == 'arrive', seed
             assert distance(character.p, (7.1, 26.)) <= 2.5
+
+    @pytest.mark.parametrize('threshold', [1.5, 5.])
+    @pytest.mark.parametrize('interval', [0.8, 1.2, 1.6, 2.])
+    def test_mounted(self, interval, threshold):
+        # The way of a look is longer than the place is wide: she ran past it and back again
+        for seed in range(10):
+            controller = GotoController(Waypoint((25., 30.), threshold=threshold), push=True, motion=MountMotion,
+                                        camera=17. * seed)
+            character = Character((0., 0.), camera=17. * seed, motion=MountMotion)
+            action, log = simulate(controller, character, interval=interval, age=0.6 * interval, seed=seed,
+                                   cone=self.cone)
+            assert action == 'arrive' and log[-1][0] < 30, seed
+            ways = [distance(p, (25., 30.)) for _, p, _ in log]
+            nearest = ways.index(min(ways))
+            assert max(ways[nearest:]) - ways[nearest] < 3., seed
+
+    def test_a_turned_camera_is_no_stall(self):
+        for seed in range(10):
+            controller = GotoController(Waypoint((25., 30.), threshold=3.), push=True, camera=180.)
+            action, _ = simulate(controller, Character((0., 0.), camera=0.), interval=1.4, age=0.8, seed=seed,
+                                 cone=self.cone, seconds=60.)
+            assert action == 'arrive', seed
 
     def test_a_fast_host_never_pushes(self):
         for seed in range(10):
