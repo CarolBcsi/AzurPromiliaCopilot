@@ -575,6 +575,17 @@ class TestSlowLooks:
             nearest = ways.index(min(ways))
             assert max(ways[nearest:]) - ways[nearest] < 3., seed
 
+    @pytest.mark.parametrize('interval', [0.8, 1.2, 1.6])
+    def test_mounted_at_a_wall(self, interval):
+        # The finger goes down and up again before each look: a stall all the same
+        for seed in range(10):
+            controller = GotoController(Waypoint((0., 20.), threshold=1.6), push=True, motion=MountMotion)
+            character = Character((0., 0.), camera=0., walls=[Wall((-50., 14.), (50., 14.), jumpable=False)],
+                                  motion=MountMotion)
+            action, log = simulate(controller, character, seconds=90., interval=interval, age=0.9 * interval,
+                                   seed=seed, cone=self.cone)
+            assert action == 'stuck' and log[-1][0] < 25, seed
+
     def test_a_turned_camera_is_no_stall(self):
         for seed in range(10):
             controller = GotoController(Waypoint((25., 30.), threshold=3.), push=True, camera=180.)
