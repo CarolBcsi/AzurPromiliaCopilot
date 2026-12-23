@@ -639,6 +639,70 @@ class TestTrial:
         assert endless.SIM_ENDLESS_TIME <= 900 and set(clicks) == {POPUP_CANCEL.name}
 
 
+class TestFirstRun:
+    """
+    The page opens by itself after the quest and stands under the forced guide 点击启行, which locks its X. The task
+    tapped that until the click limit (CN live 12-23)
+    """
+
+    @image('event/sim/sim_first_60002.webp')
+    def test_enter_open_page(self, main: EventSim, monkeypatch, fast):
+        clicks = TestEnter.enter(main, monkeypatch, 60002)
+        monkeypatch.setattr(main, 'event_tab_enter', lambda event: pytest.fail('left the page'))
+        # The guide is answered by sim_start(), here it would leave the page behind
+        monkeypatch.setattr(main, 'handle_sim_guide', lambda: pytest.fail('started the run'))
+        assert main.sim_enter()
+        assert clicks == []
+
+    @image('event/sim/sim_first_bubble_60002.webp')
+    def test_enter_bubble(self, main: EventSim, monkeypatch, fast):
+        clicks = TestEnter.enter(main, monkeypatch, 60002)
+        monkeypatch.setattr(main, 'event_tab_enter', lambda event: pytest.fail('left the page'))
+        real = main.handle_guide_bubble
+        answered = []
+
+        def bubble():
+            if not real():
+                return False
+            answered.append(1)
+            main.device.set_image(image_load(os.path.join(
+                os.path.dirname(__file__), '../../collection/event/sim/sim_first_60002.webp')))
+            return True
+
+        monkeypatch.setattr(main, 'handle_guide_bubble', bubble)
+        assert main.sim_enter()
+        assert answered == [1] and len(clicks) == 1 and 'CLOSE' not in clicks[0]
+
+    @image('event/sim/sim_hub_60001.webp')
+    def test_page_of_another_sim(self, main: EventSim, monkeypatch, fast):
+        TestEnter.enter(main, monkeypatch, 60002)
+        assert not main.sim_page_shown(GameEvent.find(60002))
+        assert main.sim_page_shown(GameEvent.find(60001))
+
+    @pytest.mark.parametrize('late', [False, True])
+    @image('event/sim/sim_first_60002.webp')
+    def test_play(self, main: EventSim, monkeypatch, fast, late):
+        """Straight to the first direction, also when the time is up: there is no other way off the page"""
+        clicks = watch(main, monkeypatch)
+        for name in ('sim_claim', 'sim_endless', 'sim_hub_open', 'sim_grow'):
+            monkeypatch.setattr(main, name, lambda *_, name=name: pytest.fail(name))
+        saved, started = [], []
+        monkeypatch.setattr(main, 'sim_record', dict)
+        monkeypatch.setattr(main, 'sim_record_set', lambda **values: saved.append(values))
+        monkeypatch.setattr(main, 'sim_start', lambda end: started.append(end) or True)
+        monkeypatch.setattr(main, 'sim_run', lambda until: 'time')
+        monkeypatch.setattr(main, 'sim_leave', lambda: None)
+        assert main.sim_play(SimpleNamespace(reached=lambda: late)) is False
+        assert started == [201] and saved == [{'end': 201, 'more': 0}] and clicks == []
+
+    @image('event/sim/jp_sim_hub_60002.webp')
+    def test_not_locked(self, main: EventSim, monkeypatch):
+        watch(main, monkeypatch)
+        monkeypatch.setattr(main, 'sim_start', lambda end: pytest.fail('started'))
+        assert not main.sim_locked()
+        assert main.sim_play(SimpleNamespace(reached=lambda: True)) is False
+
+
 class TestInterrupted:
     def play(self, main, monkeypatch, record, running, result):
         saved = []

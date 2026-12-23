@@ -28,6 +28,7 @@ from module.base.server_day import server_day
 from module.exception import GameStuckError
 from module.ocr.ocr import Ocr
 from module.turns import TurnLimit, turn_delay
+from tasks.base.guide import read_guide
 from tasks.event.keywords import GameEvent
 from tasks.event.record import event_record_set, event_records, event_window
 from tasks.event.sim.data import SimData
@@ -111,7 +112,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         """
         event = GameEvent.find(self.sim.id)
         logger.hr(f'Sim enter {event.cn}', level=2)
-        if not self.event_tab_enter(event):
+        if not self.sim_page_shown(event) and not self.event_tab_enter(event):
             return False
         settled = Timer(1.5, count=3).start()
         shown = Timer(1.5, count=3).start()
@@ -148,7 +149,9 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 raise SimQuestError(quest, entered=entered)
             if self.appear(SIM_HUB_CHECK):
                 hidden.clear()
-                if self.handle_sim_guide():
+                # The forced guide of the first visit starts the first run, see sim_start()
+                if self.handle_guide_bubble() or settled.reached() and not self.sim_first_run() \
+                        and self.handle_sim_guide():
                     settled.reset()
                     continue
                 if settled.reached():
@@ -184,6 +187,45 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             hidden.clear()
         logger.warning(f'The page of {event.cn} did not open')
         return False
+
+    def sim_page_shown(self, event):
+        """
+        The page opens by itself after the quest of its event, and the forced guide of the first visit locks its X: the
+        way over the events page tapped it until the click limit (CN live 12-23).
+
+        Args:
+            event (GameEvent):
+
+        Returns:
+            bool: If the page of this event is on screen already
+        """
+        self.device.screenshot()
+        if not self.appear(SIM_HUB_CHECK):
+            return False
+        for _ in self.loop(timeout=4):
+            if GameEvent.find_ocr(OCR_SIM_TITLE.ocr_single_line(self.device.image)) == event:
+                return True
+        return False
+
+    def sim_first_run(self):
+        """
+        Returns:
+            bool: If no ending was reached and no run is in progress
+
+        Pages:
+            in: page of the sim
+        """
+        return not self.appear(SIM_HUB_RUNNING) and self.sim_read_endings() == 0
+
+    def sim_locked(self):
+        """
+        Returns:
+            bool: If a forced guide wants the first run started, there is no way off the page before that
+
+        Pages:
+            in: page of the sim
+        """
+        return self.sim_first_run() and read_guide(self.device.image) is not None
 
     def sim_quest_needed(self, text):
         """
@@ -434,15 +476,16 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         opened = 0
         while True:
             record = self.sim_record()
-            if limit.reached():
+            if limit.reached() and not self.sim_locked():
                 return False
             if self.appear(SIM_HUB_RUNNING):
                 self.state.end = record.get('end', 0)
                 self.sim_resume()
             else:
                 count = self.sim_read_endings()
-                missions = self.sim_claim() if self.config.EventSim.Goal == 'rewards' else []
-                if self.sim_endless(missions):
+                # Before the first ending the other pages are locked and have nothing to give
+                missions = self.sim_claim() if count != 0 and self.config.EventSim.Goal == 'rewards' else []
+                if count != 0 and self.sim_endless(missions):
                     missions = self.sim_claim()
                 done = self.sim_read_memories(count)
                 end = self.sim_next_end(done, missions, record.get('more', 0), extra)
