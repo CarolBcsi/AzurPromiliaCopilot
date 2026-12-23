@@ -584,9 +584,29 @@ class TestLog:
         # A screen is read once, however often it is looked at
         reads = []
         self.journal(monkeypatch, rows, reads=reads)
-        assert reads == [0, 4, 8, 12, 14]
+        assert reads == [0, 2, 4, 8, 12, 14]
+        # At the top: one that does nothing, one away from it and one back
         self.journal(monkeypatch, rows, drags=drags)
-        assert len(drags) - whole == whole + 2
+        assert len(drags) - whole == whole + 3
+
+    @pytest.mark.parametrize('pinned', [True, False])
+    @pytest.mark.parametrize('lines', [2, 8, 10])
+    def test_one_screen(self, monkeypatch, lines, pinned):
+        # It never moves: known from the room under the last row, else after drags both ways
+        rows = [f'{kind} {n}' for n in range(5) for kind in ('quest', 'map')][:lines]
+        drags = []
+        assert self.journal(monkeypatch, rows, pinned=pinned, drags=drags) == rows
+        assert len(drags) == (2 if lines < 10 else 9)
+
+    @pytest.mark.parametrize('first', range(1, 8))
+    def test_wrong_end(self, monkeypatch, first):
+        # The game takes no drag for a while, the list goes on: no answer without those rows
+        rows = [f'{kind} {n}' for n in range(24) for kind in ('quest', 'map')]
+        for count in range(2, 11):
+            lost = range(first, first + count)
+            lines = self.journal(monkeypatch, rows, step=8, pinned=True, lost=lost)
+            assert lines is None or set(lines) == set(rows) or first == 1 and count >= 9 and lines == rows[:10]
+            assert count > 4 or lines is not None
 
     @pytest.mark.parametrize('late', [1, 3, 5])
     def test_drag_shows_late(self, monkeypatch, late):
@@ -594,7 +614,7 @@ class TestLog:
         rows = [f'{kind} {n}' for n in range(24) for kind in ('quest', 'map')]
         drags = []
         lines = self.journal(monkeypatch, rows, step=8, pinned=True, late=late, drags=drags)
-        assert set(lines) == set(rows) and len(drags) == 7
+        assert set(lines) == set(rows) and len(drags) == 8
 
     @pytest.mark.parametrize('only', [1, 2, 3])
     def test_two_drags_at_once(self, monkeypatch, only):
@@ -640,6 +660,9 @@ class TestLog:
                 drags.append(start)
             if state.drags not in lost:
                 move = step if end[1] < start[1] else -step
+                if abs(end[1] - start[1]) < 0.4 * (y2 - y1):
+                    # The short one of the proof
+                    move //= 2
                 if late and only in (None, state.drags):
                     state.coming.append((late, move))
                 else:
@@ -650,7 +673,8 @@ class TestLog:
         monkeypatch.setattr('tasks.story.side_journal.QUEST_TAB', SimpleNamespace(set=lambda state, main: True))
         monkeypatch.setattr('tasks.story.side_journal.OCR_JOURNAL_LIST', SimpleNamespace(
             detect_and_ocr=lambda image: reads.append(state.at) or [
-                SimpleNamespace(ocr_text=t, box=None) for t in rows[state.at:state.at + 10]]))
+                SimpleNamespace(ocr_text=t, box=(x1, y1 + n * line, x2, y1 + (n + 1) * line))
+                for n, t in enumerate(rows[state.at:state.at + 10])]))
         monkeypatch.setattr('tasks.story.side_journal.OCR_JOURNAL_EMPTY', SimpleNamespace(
             ocr_single_line=lambda image: empty))
         return main.journal_read(find)
