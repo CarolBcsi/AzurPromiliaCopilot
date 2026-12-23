@@ -22,7 +22,7 @@ from alasio.logger import logger
 
 from tasks.explore.minigames.camp_labels import NEAR_TAG, name_of, read_labels, species_names
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.shiny import plate_species
+from tasks.kibo.shiny import plate_reading
 from tasks.kibo.special_plate import special_plates
 
 CLEAR, PAUSE, STOP = 'clear', 'pause', 'stop'
@@ -95,8 +95,8 @@ class PlateGate:
         self.bystanders = False
         # (screenshot, named tags on it) of the last reading
         self._last = (None, [])
-        # (screenshot, {icon of a plate: species}) of the last reading
-        self._species = (None, {})
+        # (screenshot, {icon of a plate: plate_reading()}) of the last reading
+        self._readings = (None, {})
 
     def hud(self, seen):
         """
@@ -126,16 +126,23 @@ class PlateGate:
     def species(self, image, plate):
         """
         Returns:
-            int: Species of a plate that surely names an ordinary kibo (plate_species), 0 for any other, and for every
-                plate while one with the word SPECIAL is on screen. Once per screenshot
+            int: Species of a plate that surely names an ordinary kibo, 0 for any other
         """
-        if self._species[0] is not image:
-            self._species = (image, None if special_plates(image) else {})
-        read = self._species[1]
+        return self.reading(image, plate)[0]
+
+    def reading(self, image, plate):
+        """
+        Returns:
+            tuple[int, str, str]: plate_reading(), once per screenshot. No plate is sure while one with the word SPECIAL
+                is on screen
+        """
+        if self._readings[0] is not image:
+            self._readings = (image, None if special_plates(image) else {})
+        read = self._readings[1]
         if read is None:
-            return 0
+            return 0, '', 'special'
         if plate.icon not in read:
-            read[plate.icon] = plate_species(image, plate, self.every)
+            read[plate.icon] = plate_reading(image, plate, self.every)
         return read[plate.icon]
 
     def is_own(self, image, plate):
@@ -206,8 +213,9 @@ class PlateGate:
         # A close plate has no position: any readable name that is not of the group keeps it
         mismatch = bool(others) or (close and any(not self.resolves(label.name) for label in self._labels(image)))
         verdict = PAUSE if mismatch else CLEAR
-        logger.info(f'{self.label}: plates {plates} close={close}, read {[names.get(kibo, "?") for kibo in species]}, '
-                    f'{verdict}')
+        read = [names.get(kibo) or '?{1} ({2})'.format(*self.reading(image, plate))
+                for plate, kibo in zip(plates, species)]
+        logger.info(f'{self.label}: plates {plates} close={close}, read {read}, {verdict}')
         return verdict, others
 
     def verdict(self, ui, plates=None, close=None):

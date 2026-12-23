@@ -41,7 +41,8 @@ def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species=
     ui.raw = list(plates)
     ui.special = special
     monkeypatch.setattr(challenge_plates, 'read_labels', Mock(side_effect=lambda image: list(labels)))
-    monkeypatch.setattr(challenge_plates, 'plate_species', lambda image, plate, names: dict(species).get(plate.icon, 0))
+    monkeypatch.setattr(challenge_plates, 'plate_reading',
+                        lambda image, plate, names: (dict(species).get(plate.icon, 0), '', ''))
     monkeypatch.setattr(FieldCombat, 'field_kibo_plates', lambda self: list(self.raw))
     monkeypatch.setattr(FieldWorldGuard, 'field_special_kibo', lambda self: self.special)
     monkeypatch.setattr(farm, 'in_corridor', lambda ui, target, guard, plate: corridor)
@@ -158,14 +159,35 @@ def test_a_plate_without_a_tag_in_a_challenge(monkeypatch):
     gate = challenge_plates.PlateGate(None, species=[500156], label='T03')
     gate.confirmed = True
     assert gate.filter(ui, ui.raw) == [] and not gate.own
-    monkeypatch.setattr(challenge_plates, 'plate_species', lambda image, plate, names: 500156)
+    monkeypatch.setattr(challenge_plates, 'plate_reading', lambda image, plate, names: (500156, '', ''))
     ui.device.image = ui.device.image.copy()
     assert gate.filter(ui, [OWN[1]]) == [] and gate.own
     assert gate.filter(ui, []) == [] and not gate.own
     # There a kibo of another species pauses by its tag, as before: a far one has none
-    monkeypatch.setattr(challenge_plates, 'plate_species', lambda image, plate, names: 500518)
+    monkeypatch.setattr(challenge_plates, 'plate_reading', lambda image, plate, names: (500518, '', ''))
     ui.device.image = ui.device.image.copy()
     assert gate.filter(ui, [OWN[1]]) == [] and not gate.own
     monkeypatch.setattr(challenge_plates, 'read_labels', lambda image: [OTHER[0]])
     ui.device.image = ui.device.image.copy()
     assert gate.filter(ui, [OTHER[1]]) == [OTHER[1]] and not gate.own
+
+
+def test_a_sheet_of_the_plates_before_the_fight(monkeypatch):
+    """12-23: 5 of 12 camps ended with nothing to fight, and one last frame does not say which plate kept it so"""
+    ui = _ui(monkeypatch, [], [OWN[1], UNTAGGED], species={OWN[1].icon: 500156})
+    kept, lines = [], []
+    monkeypatch.setattr(farm, 'save_sheet', lambda sheet, folder, name, keep: kept.append((sheet, name, keep)) or name)
+    monkeypatch.setattr(farm.logger, 'attr', lambda name, text: lines.append((name, text)))
+    with ui.particle_gate(CAMP):
+        ui.field_kibo_plates()
+        assert not ui._particle_looks
+        ui._field_starting = True
+        ui.field_kibo_plates()
+        ui.raw = []
+        ui.field_kibo_plates()
+    (sheet, _, keep), = kept
+    assert len(sheet.cells) == 2 and keep == 30
+    assert lines[-1][0] == 'ParticlePlates' and lines[-1][1].startswith('2 looks')
+    with ui.particle_gate(CAMP):
+        ui.field_kibo_plates()
+    assert len(kept) == 1 and lines[-1] == ('ParticlePlates', '1 looks, {}, no plate')

@@ -30,6 +30,7 @@ the field fight, a fight on the way near the stop counting for it.
 """
 import math
 import time
+from collections import Counter
 from contextlib import contextmanager
 
 from alasio.base.exception import GameTooManyClickError
@@ -37,7 +38,8 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.frames import save_frame
+from module.base.frames import save_frame, save_sheet
+from module.base.private import PrivateSheet
 from module.config.config_file import ConfigFile
 from module.turns import TurnLimit, turn_delay, turn_stopped
 from tasks.combat.field import FIELD_RETREAT_HP, FieldCombat, FieldWorldGuard
@@ -76,6 +78,8 @@ KIBO_NAMES = {'special_kibo': '异色奇波', 'rare_kibo': '珍迹奇波'}
 # Out of a fight before the menus: screenshots in a row without enemy bar, auto battle or combo, and seconds at most
 CLEAR_FRAMES = 3
 LEAVE_SECONDS = 40
+# Sheets with the plates of a camp kept in log/plates, one per camp fought
+PLATE_SHEETS = 30
 
 
 def guide_particle_choices(characters):
@@ -118,6 +122,10 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     particle_beaten_on_way = None
     # The plate gate of the camp being fought (challenge_plates.PlateGate), None elsewhere
     _particle_gate: PlateGate = None
+    # Every plate that was looked at before the fight of that camp was started, None elsewhere, and the looks
+    _particle_sheet: PrivateSheet = None
+    _particle_looks = 0
+    _particle_seen: Counter = None
 
     """
     Settings
@@ -331,13 +339,41 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         gate.bystanders = not unproven_strict(self.config)
         gate.corridor = lambda plate: in_corridor(self, target, target.position, plate)
         previous, self._particle_gate = self._particle_gate, gate
+        self._particle_sheet, self._particle_looks = PrivateSheet(), 0
+        self._particle_seen = Counter()
         try:
             yield gate
         finally:
             self._particle_gate = previous
+            self.particle_sheet_keep(target)
+
+    def particle_sheet_add(self, plates):
+        """
+        A cut-out of every plate of a look before the fight is started, with what was read. The names are in the log
+        line of the gate at that time
+        """
+        image = self.device.image
+        self._particle_looks += 1
+        if not plates:
+            return
+        readings = [self._particle_gate.reading(image, plate) for plate in plates]
+        self._particle_seen.update(why or 'read' for _, _, why in readings)
+        now = time.strftime('%H:%M:%S')
+        self._particle_sheet.add(image, [(plate.icon[0] - 15, plate.icon[1]) for plate in plates],
+                                 [f'{now} {species or "? " + why}' for species, _, why in readings])
+
+    def particle_sheet_keep(self, target):
+        sheet, self._particle_sheet = self._particle_sheet, None
+        if sheet is None:
+            return
+        file = save_sheet(sheet, 'plates', f'{target.plane}_{target.position[0]:.0f}_{target.position[1]:.0f}',
+                          keep=PLATE_SHEETS) if sheet.cells else 'no plate'
+        logger.attr('ParticlePlates', f'{self._particle_looks} looks, {dict(self._particle_seen)}, {file}')
 
     def field_kibo_plates(self):
         plates = super().field_kibo_plates()
+        if self._field_starting and self._particle_sheet is not None:
+            self.particle_sheet_add(plates)
         if plates and self._particle_gate is not None:
             plates = self._particle_gate.filter(self, plates)
             self._field_own = self._particle_gate.own
