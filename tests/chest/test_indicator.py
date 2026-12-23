@@ -39,7 +39,7 @@ class TestIndicatorPosition:
         ahead = indicator_position(ChestIndicator((640, 300), 10), (5., 5.), 0.)
         assert abs(ahead[0] - 5.) < 1e-6 and abs(ahead[1] - 15.) < 1e-6
         # At the right edge of the screen, half the field of view to the right; the camera to the east
-        right = indicator_position(ChestIndicator((1280, 300), 10), (0., 0.), 90., fov=90.)
+        right = indicator_position(ChestIndicator((1280, 300), 10), (0., 0.), 90., focal=640.)
         assert abs(right[0] - 7.07) < 0.01 and abs(right[1] + 7.07) < 0.01
         # Up or down arrows still give the bearing, side arrows and unreadable distances do not
         assert indicator_position(ChestIndicator((640, 30), 10, 'up'), (0., 0.), 0.) is not None

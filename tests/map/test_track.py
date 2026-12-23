@@ -53,7 +53,7 @@ class TestMarkerPosition:
         player = marker_position(TrackedMarker((640, 300), 50), node, 0.)
         assert math.dist(player, (100., 150.)) < 1e-6
         # At the right edge of a 90 deg view with the camera to the east: the node 45 deg right of east
-        player = marker_position(TrackedMarker((1280, 300), 10), node, 90., fov=90.)
+        player = marker_position(TrackedMarker((1280, 300), 10), node, 90., focal=640.)
         assert math.dist(player, (100. - 7.071, 200. + 7.071)) < 0.01
         # No distance read, no position
         assert marker_position(TrackedMarker((640, 300), 0), node, 0.) is None
