@@ -42,13 +42,10 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import kibo_plates
 from tasks.kibo.progress import LIMIT, lock_progress
 
-# Where the finger goes down on the throw button, whose glyph is at (1057, 527). The attack button of the world HUD lies
-# under its middle: knocked out of the mode between the frame and the press she attacked the kibo (12-23 12:47, 木兜兜
-# Lv.61, 12 hits). By the layout of the client the throw button takes touches at x 1011-1105, y 481-575, the attack
-# button up to x 1079 (drawn 3 px further right) and the counter button from x 1101 on: here is only the throw button
-THROW_PRESS = (1085, 543)
-# Left of this the glyph is the one of the mount HUD (1023, 526), that button lies over the attack button as a whole
-THROW_MOUNTED_X = 1040
+# Where the throw button is held, the centre of its glyph; riding a mount it is at (1023, 526). The attack button of the
+# world HUD lies under all of it: knocked out of the mode between the frame and the press she attacked the kibo (12-23
+# 12:47, 木兜兜 Lv.61, 12 hits), and a press at the edge, (1085, 543), attacks as well (12-23 13:42, nobody near)
+THROW_POINT = (1057, 527)
 # Seconds the finger stays down without a throw or a change of the rate. Every frame of the aim is checked for the mode,
 # so this only ends a sweep that finds nothing: of 192 throws in the logs up to 12-23, 46 came later than 8 s after the
 # press (nearly all by the sweep), 19 later than 25 s
@@ -138,7 +135,7 @@ class AimHold:
     """
     The finger on the throw button while aiming: the camera turns with its offset from where it went down.
 
-        hold = AimHold(self.device, THROW_PRESS)
+        hold = AimHold(self.device, THROW_POINT)
         hold.down()
         hold.move((40, -12), wait=500)
         hold.release()  # throws
@@ -853,13 +850,13 @@ class KiboCatchUI(UI):
         if not self.is_starlink_open():
             logger.warning('Star-link mode is closed, no press')
             return None
+        # The throw button of the last match, it moves when riding a mount
+        origin = THROW_POINT
         if self.appear(STARLINK_CHECK):
-            x1, _, x2, _ = get_button(STARLINK_CHECK).button
-            if (x1 + x2) / 2 < THROW_MOUNTED_X:
-                logger.warning('Star-link mode on a mount, no press')
-                return None
-        hold = AimHold(self.device, THROW_PRESS)
-        logger.info(f'Star-link aim from {THROW_PRESS}, {(time.time() - shot) * 1000:.0f} ms after the frame')
+            x1, y1, x2, y2 = get_button(STARLINK_CHECK).button
+            origin = ((x1 + x2) // 2, (y1 + y2) // 2)
+        hold = AimHold(self.device, origin)
+        logger.info(f'Star-link aim from {origin}, {(time.time() - shot) * 1000:.0f} ms after the frame')
         hold.down()
         self._aim_down_timer = Timer(AIM_DOWN_SECONDS).start()
         self._aim_locked = False

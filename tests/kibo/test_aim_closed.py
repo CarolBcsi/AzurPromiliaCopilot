@@ -7,18 +7,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
-from alasio.testing.screenshot import image
 
 import tasks.kibo.catch as catch
 from module.config.config import Config
-from tasks.kibo.catch import THROW_PRESS, KiboCatchUI
+from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo.special_catch import SpecialKiboCatch
 
 FRAMES = Path(__file__).parents[2] / 'collection' / 'kibo'
-# The layout of the client on a 1280x720 screen: areas that take a touch, see THROW_PRESS
-THROW_AREA = (1011, 481, 1105, 575)
-ATTACK_AREA = (972, 474, 1082, 582)
-COUNTER_AREA = (1101, 443, 1236, 611)
 
 
 def frame(name):
@@ -96,7 +91,7 @@ class TestClosed:
         main = player(cls, [before, after])
         assert not main.starlink_aim()
         log = main.device.log
-        assert log[:2] == ['frame', ('d', *THROW_PRESS)]
+        assert log[0] == 'frame' and log[1][0] == 'd'
         assert log[log.index('frame', 1) + 1:] == [('u',)]
 
     def test_hit_during_the_sweep(self, cls, before, after):
@@ -117,21 +112,3 @@ class TestClosed:
         assert not main.starlink_aim()
         assert main.device.touches[-1] == ('u',)
         assert main.device.log.count('frame') <= 4
-
-
-class TestPress:
-    def test_only_the_throw_button_is_there(self):
-        def inside(area, margin=0):
-            x, y = THROW_PRESS
-            return area[0] - margin <= x <= area[2] + margin and area[1] - margin <= y <= area[3] + margin
-
-        assert inside(THROW_AREA, -10)
-        assert not inside(ATTACK_AREA, 2)
-        assert not inside(COUNTER_AREA, 10)
-
-    @image('kibo/starlink_mounted.webp')
-    def test_not_on_a_mount(self, main: KiboCatchUI):
-        # The throw button of the mount HUD lies over the attack button as a whole
-        main.device.screenshot = lambda: None
-        assert main.is_starlink_open()
-        assert main.aim_hold() is None
