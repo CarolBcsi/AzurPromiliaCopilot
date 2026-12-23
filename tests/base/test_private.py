@@ -62,6 +62,15 @@ def test_plate_is_masked_on_every_kept_frame(tmp_path, monkeypatch, file):
     assert image[y1:y2, x1:x2].max() > 200, 'the screenshot itself is untouched'
 
 
+def test_released_templates_do_not_matter(tmp_path, monkeypatch):
+    """Tasks release their templates; the check neither reads the disk again nor fails"""
+    from module.base.button import release_buttons
+    release_buttons()
+    monkeypatch.setattr(env, 'PROJECT_ROOT', PathStr(str(tmp_path)))
+    assert private.result_plate(page('crisis/mvp.webp')) == private.RESULT_PLATES[0]
+    assert private.result_plate(np.zeros((100, 100, 3), dtype=np.uint8)) is None
+
+
 @pytest.mark.parametrize('file', ['combat/result.webp', 'combat/defeat.webp', 'weekly/settlement.webp',
                                   'combat/chest.webp', 'base/world_day.webp'])
 def test_other_pages_are_kept(file):

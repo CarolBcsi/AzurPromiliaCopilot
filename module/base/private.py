@@ -5,7 +5,10 @@ It is on the pages after a won 危机讨伐, whoever the MVP is, and on the card
 read there is known until APC ends and is never written anywhere.
 """
 import re
+from functools import lru_cache
 
+import cv2
+from alasio.base.image.color import rgb2luma
 from alasio.base.image.imfile import crop
 
 # Where the pages after 危机讨伐 have it, (x1, y1, x2, y2) at 1280x720: under the big MVP, under the small one
@@ -20,6 +23,20 @@ HIDDEN = '***'
 _names = set()
 
 
+@lru_cache(maxsize=None)
+def _plate_templates():
+    """
+    Kept while APC runs, unlike those of get_button(): an error is packed whatever was released before
+
+    Returns:
+        list[tuple[np.ndarray, tuple, tuple]]: Luma of the letters MVP, where to look for them, the plate under them
+    """
+    from assets.combat.finish.asset import CRISIS_MVP, CRISIS_MVP_SMALL
+    from module.base.button import get_button
+    return [(get_button(asset).templates[0].image_luma.copy(), tuple(asset.search), plate)
+            for asset, plate in zip((CRISIS_MVP, CRISIS_MVP_SMALL), RESULT_PLATES)]
+
+
 def result_plate(image):
     """
     Args:
@@ -28,10 +45,11 @@ def result_plate(image):
     Returns:
         tuple[int, int, int, int] | None: The plate with the nickname if this is a page after 危机讨伐
     """
-    from assets.combat.finish.asset import CRISIS_MVP, CRISIS_MVP_SMALL
-    from module.base.button import get_button
-    for asset, plate in zip((CRISIS_MVP, CRISIS_MVP_SMALL), RESULT_PLATES):
-        if get_button(asset).match(image, similarity=PLATE_SIMILARITY):
+    for template, search, plate in _plate_templates():
+        look = rgb2luma(crop(image, search, copy=False))
+        if look.shape[0] < template.shape[0] or look.shape[1] < template.shape[1]:
+            continue
+        if cv2.matchTemplate(look, template, cv2.TM_CCOEFF_NORMED).max() > PLATE_SIMILARITY:
             return plate
     return None
 
