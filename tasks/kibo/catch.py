@@ -20,6 +20,7 @@ How it goes on the Android client (CN 1.0.1, 1280x720, found live on 2026-12-02)
 - Riding a mount works the same, the throw button sits 35 px further left.
 """
 import re
+import time
 from dataclasses import dataclass
 
 import cv2
@@ -41,8 +42,15 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import kibo_plates
 from tasks.kibo.progress import LIMIT, lock_progress
 
-# Where the throw button is held, the centre of its glyph; riding a mount it is at (1023, 526)
-THROW_POINT = (1057, 527)
+# Where the finger goes down on the throw button, whose glyph is at (1057, 527). The attack button of the world HUD lies
+# under its middle: knocked out of the mode between the frame and the press she attacked the kibo (12-23 12:47, 木兜兜
+# Lv.61, 12 hits). By the layout of the client the throw button takes touches at x 1011-1105, y 481-575, the attack
+# button up to x 1079 (drawn 3 px further right) and the counter button from x 1101 on: here is only the throw button
+THROW_PRESS = (1085, 543)
+# Left of this the glyph is the one of the mount HUD (1023, 526), that button lies over the attack button as a whole
+THROW_MOUNTED_X = 1040
+# Seconds the finger stays down without a throw or a change of the rate
+AIM_DOWN_SECONDS = 8
 # px of scene the camera turns per px the finger moves while the throw button is held, across and up / down
 AIM_GAIN = 4.1
 AIM_GAIN_Y = 4.0
@@ -128,7 +136,7 @@ class AimHold:
     """
     The finger on the throw button while aiming: the camera turns with its offset from where it went down.
 
-        hold = AimHold(self.device, THROW_POINT)
+        hold = AimHold(self.device, THROW_PRESS)
         hold.down()
         hold.move((40, -12), wait=500)
         hold.release()  # throws
@@ -383,6 +391,17 @@ def card_family(image, area):
 _FAMILY_SLOT_CAP = {'white': 1, 'green': 2, 'blue': 2, 'purple': 2, 'gold': 2}
 
 
+class AimStopped(Exception):
+    """
+    The aim ends without a throw. `closed`: star-link mode is gone (she was hit), the finger goes up where it is;
+    else it was down too long
+    """
+
+    def __init__(self, reason, closed=True):
+        super().__init__(reason)
+        self.closed = closed
+
+
 class _CardSelectionUnconfirmed(Exception):
     """The column disappeared or the selected card could not be verified."""
 
@@ -407,6 +426,9 @@ class KiboCatchUI(UI):
     aim_progress = None
     # True when starlink_aim() kept the card because the species already has `goal` catches
     aim_full = False
+    # Since when the finger is down without a change of the rate, and if the rate showed
+    _aim_down_timer = None
+    _aim_locked = False
     # Finger offset of the last throw released by starlink_aim()
     aim_offset = (0, 0)
     # What the hunt knew of the kibo before star-link (plate y on the world HUD, approach steps), for the throw log
@@ -804,26 +826,84 @@ class KiboCatchUI(UI):
     Aim and throw
     """
 
+    def is_starlink_open(self):
+        """
+        Returns:
+            bool: If this frame shows star-link mode, by the throw button or the selected card, and not the world HUD.
+                Any press on the throw button needs it: the world HUD has the attack button there
+        """
+        return self.is_in_starlink() and not self.is_in_main()
+
     def aim_hold(self):
         """
-        Put the finger on the throw button, the camera then turns with the finger.
+        Put the finger on the throw button, the camera then turns with the finger. Looks again right before: what was
+        read before (the cards, 2 s) says nothing about now.
 
         Returns:
-            AimHold: down already
+            AimHold | None: Down already, None without a press if star-link mode is closed
 
         Pages:
             in: star-link mode, the throw button not held
         """
-        # The throw button of the last match, it moves when riding a mount
+        self._aim_down_timer = None
+        self.device.screenshot()
+        shot = time.time()
+        if not self.is_starlink_open():
+            logger.warning('Star-link mode is closed, no press')
+            return None
         if self.appear(STARLINK_CHECK):
-            x1, y1, x2, y2 = get_button(STARLINK_CHECK).button
-            origin = ((x1 + x2) // 2, (y1 + y2) // 2)
-        else:
-            origin = THROW_POINT
-        logger.info(f'Star-link aim from {origin}')
-        hold = AimHold(self.device, origin)
+            x1, _, x2, _ = get_button(STARLINK_CHECK).button
+            if (x1 + x2) / 2 < THROW_MOUNTED_X:
+                logger.warning('Star-link mode on a mount, no press')
+                return None
+        hold = AimHold(self.device, THROW_PRESS)
+        logger.info(f'Star-link aim from {THROW_PRESS}, {(time.time() - shot) * 1000:.0f} ms after the frame')
         hold.down()
+        self._aim_down_timer = Timer(AIM_DOWN_SECONDS).start()
+        self._aim_locked = False
         return hold
+
+    def aim_check(self):
+        """
+        For every frame while the finger is down.
+
+        Raises:
+            AimStopped: If star-link mode is gone, or the finger was down for AIM_DOWN_SECONDS without a change of
+                the rate
+        """
+        if not self.is_starlink_open():
+            raise AimStopped('star-link mode is closed')
+        timer = self._aim_down_timer
+        if timer is None:
+            return
+        locked = self.is_target_locked()
+        if locked != self._aim_locked:
+            self._aim_locked = locked
+            timer.reset()
+        elif timer.reached():
+            raise AimStopped(f'nothing within {AIM_DOWN_SECONDS} s', closed=False)
+
+    def aim_screenshot(self):
+        """
+        Raises:
+            AimStopped: See aim_check()
+        """
+        self.device.screenshot()
+        self.aim_check()
+
+    def aim_stop(self, hold, stopped):
+        """
+        End an aim without a throw.
+
+        Args:
+            hold (AimHold):
+            stopped (AimStopped):
+        """
+        logger.info(f'Star-link aim stopped: {stopped}')
+        if stopped.closed:
+            hold.release()
+        else:
+            self.aim_cancel(hold)
 
     def aim_probe(self, hold, offset, settle=AIM_SETTLE):
         """
@@ -834,7 +914,7 @@ class KiboCatchUI(UI):
             bool: If the rate of a kibo shows
         """
         hold.move(offset, wait=settle)
-        self.device.screenshot()
+        self.aim_screenshot()
         return self.is_target_locked()
 
     def aim_find(self, hold, sweep=None, settle=AIM_SETTLE, move_wait=0):
@@ -856,7 +936,7 @@ class KiboCatchUI(UI):
             trail.append(offset)
             if len(trail) % 10 == 0 and hasattr(self.device, 'stuck_record_clear'):
                 self.device.stuck_record_clear()
-            self.device.screenshot()
+            self.aim_screenshot()
             if not self.is_target_locked():
                 continue
             for back in [trail[-1]] + trail[-2:-4:-1]:
@@ -874,13 +954,19 @@ class KiboCatchUI(UI):
             in: star-link mode, the throw button held
             out: star-link mode, the throw button not held
         """
-        for offset in AIM_CANCEL:
-            if self.aim_probe(hold, offset):
-                continue
-            if offset == (0, 0):
-                hold.cancel()
-            else:
-                hold.release()
+        # It ends within four looks
+        self._aim_down_timer = None
+        try:
+            for offset in AIM_CANCEL:
+                if self.aim_probe(hold, offset):
+                    continue
+                if offset == (0, 0):
+                    hold.cancel()
+                else:
+                    hold.release()
+                return
+        except AimStopped as e:
+            self.aim_stop(hold, e)
             return
         logger.info('Star-link aim cancelled on the red X')
         hold.cancel_x()
@@ -963,7 +1049,7 @@ class KiboCatchUI(UI):
         tracking = False
         on = 0
         for _ in range(steps):
-            self.device.screenshot()
+            self.aim_screenshot()
             plates = kibo_plates(self.device.image)
             if not plates:
                 logger.info('No kibo plate')
@@ -1009,7 +1095,7 @@ class KiboCatchUI(UI):
         x, y = hold.offset
         for dx, dy in AIM_NUDGE:
             hold.move((x + dx, y + dy), wait=AIM_NUDGE_WAIT)
-            self.device.screenshot()
+            self.aim_screenshot()
             if self.is_target_locked():
                 logger.info(f'Star-link lock by the assist at {x + dx:+d},{y + dy:+d}')
                 return True
@@ -1024,7 +1110,7 @@ class KiboCatchUI(UI):
             bool: If the rate still shows after the settle
         """
         hold.move(hold.offset, wait=AIM_SETTLE)
-        self.device.screenshot()
+        self.aim_screenshot()
         return self.is_target_locked()
 
     def starlink_aim(
@@ -1064,8 +1150,8 @@ class KiboCatchUI(UI):
             in: star-link mode, the throw button not held
             out: star-link mode, the card thrown or the aim cancelled
         """
-        hold = self.aim_hold()
         thrown = False
+        stopped = None
         self.aim_last = None
         self.aim_error = None
         self.aim_rate = 0.
@@ -1074,6 +1160,9 @@ class KiboCatchUI(UI):
         self.aim_progress = None
         self.aim_full = False
         self.aim_offset = (0, 0)
+        hold = self.aim_hold()
+        if hold is None:
+            return False
         try:
             retry_offset = (offset[0] // 2, offset[1] // 2) if offset != (0, 0) else None
             if retry_offset and self.aim_probe(hold, retry_offset):
@@ -1101,7 +1190,7 @@ class KiboCatchUI(UI):
                         self.aim_how = 'sweep'
             if self.aim_how and adsorb:
                 hold.jitter()
-                self.device.screenshot()
+                self.aim_screenshot()
             if self.aim_how:
                 self.aim_rate = self.starlink_rate()
                 has_bonus = bool(hasattr(self, 'device') and self.appear(LOCK_BONUS))
@@ -1126,11 +1215,16 @@ class KiboCatchUI(UI):
                         f'at {hold.offset[0]:+d},{hold.offset[1]:+d}'
                     )
                     self.aim_how = ''
+        except AimStopped as e:
+            stopped = e
+            self.aim_how = ''
         finally:
             if thrown and adsorb:
                 hold.release_moving()
             elif thrown:
                 hold.release()
+            elif stopped is not None:
+                self.aim_stop(hold, stopped)
             else:
                 self.aim_cancel(hold)
         if thrown:
