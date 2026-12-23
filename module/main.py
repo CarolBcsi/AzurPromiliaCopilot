@@ -217,6 +217,7 @@ class Scheduler(TaskEntryGenerated):
             success = self._run_task_once(task)
         finally:
             self.config.turn = None
+            self._camera_turns_save()
         if turn is not None and turn.stopped and success:
             turn_keep_due(self.config, task)
         if counted and task in OPEN_ENDED:
@@ -237,6 +238,11 @@ class Scheduler(TaskEntryGenerated):
             self._history_done(task, success, self._task_error, seconds)
             self._task_result(task, success, seconds=seconds)
         return success
+
+    def _camera_turns_save(self):
+        """How far the drags of this task turned the view, for the next one"""
+        from tasks.map.control.camera_drag import CameraDrag
+        CameraDrag.save_all()
 
     def _turn_result(self, task, success, seconds):
         """
@@ -964,12 +970,23 @@ class Scheduler(TaskEntryGenerated):
     def _task_loop(self):
         self._started_by_player()
         self._pause_ended_by_update()
+        self._collect_settings_changed()
         try:
             return super()._task_loop()
         except SchedulerError as e:
             # The scheduler is going to stop and wait for the user, tell them
             self.notify_error(e.__cause__ or e.__context__)
             raise
+
+    def _collect_settings_changed(self):
+        """KiboCollect with nothing left rests until Monday, another map in its settings is a reason to look again"""
+        from tasks.kibo.collector import collect_settings_changed
+        # After a wait nothing is loaded, cross_get() would answer with the defaults
+        self.config.release()
+        self.config.config_cache()
+        if collect_settings_changed(self.config):
+            logger.info('Settings of KiboCollect changed, it is due')
+            self.config.task_call('KiboCollect', force_call=False)
 
     def _stop_reason(self, error):
         """

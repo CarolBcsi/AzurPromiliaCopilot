@@ -16,26 +16,21 @@ from module.base.lang import game_lang
 from module.base.server_day import server_day
 from module.base.words import has_any_word
 from module.config.config_file import ConfigFile
-from module.exception import GameTooManyClickError
+from module.exception import GameNotRunningError, GameTooManyClickError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
+from module.turns import TurnLimit, time_up, turn_delay
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_main, page_quest, page_time
+from tasks.daily.calls import quests_call
 from tasks.story.game_time import PX_PER_HOUR, TIMELINE_X, TIMELINE_Y, hours_ahead, window_hour
 from tasks.story.journal import JOURNAL_EMPTY, OCR_JOURNAL_EMPTY, QUEST_TAB
 from tasks.story.keywords import Quest
 from tasks.story.marker import tracker_image
 from tasks.story.objective import form_name, step_objectives
+from tasks.story.parking import STEP_TRIES
 from tasks.story.side_quests import SIDE_QUEST_TYPE, get_side_quest_graph
-from tasks.story.story import (
-    STORY_SCENE_DARK,
-    STORY_SCENE_LINE,
-    STORY_SCENE_TAP,
-    STORY_SCENE_TIMEOUT,
-    STORY_STEP_TRIES,
-    StoryQuest,
-    StoryScene,
-)
+from tasks.story.story import StoryQuest, StoryScene
 from tasks.story.tracker import (
     OCR_TRACKER,
     QuestState,
@@ -48,7 +43,11 @@ from tasks.story.tracker import (
 
 # Side quests handled by WorldTrial (群星的试炼 ·一 .. ·六)
 EXCLUDED_SIDE_QUESTS = frozenset({400201, 400202, 400203, 400204, 400205, 400206})
-# config/<config name>.side_story.json: quests skipped today (reset at 04:00 server day)
+# Runs a day that may begin with a quest and end without a step of it done: its tracker is not read, or the game got
+# stuck on it. Without a limit it came back every RETRY_MINUTES all day, first in the order each time
+SIDE_QUEST_TRIES = 3
+RETRY_MINUTES = 30
+# config/<config name>.side_story.json: quests skipped today and their tries (reset at 04:00 server day)
 SIDE_STORY_FILE = 'side_story'
 # Red minus blue of 长路余音 blue quest names on HUD tracker (~ -124)
 SIDE_COLOUR = -40
@@ -57,7 +56,8 @@ SIDE_SCENE_DARK_GRACE = 6
 # Timeline drag settings: CloudWeb drag has a ~50 px activation deadzone before the timeline scrolls
 SIDE_TIME_DRAGS = 8
 SIDE_TIME_DEADZONE = 55.0
-SIDE_NEXT_DAY_WORDS = ('第二天', '次日', '明日')
+# Only for a line whose step is not in the quest graph, the graph tells it for all others
+SIDE_NEXT_DAY_WORDS = ('第二天', '次日', '明日', '一天之后')
 # Side quest list on tab 长路余音 (same area as tasks/trial/trial.py)
 OCR_SIDE_QUESTS = Ocr((80, 88, 400, 570), name='OCR_SIDE_QUESTS')
 SIDE_QUEST_LIST = DragList('SIDE_QUEST_LIST', area=(40, 85, 405, 565))
@@ -100,14 +100,12 @@ def _match_side_target(quest, entry, text):
 
     # Prefix match when an NPC/kibo name is concatenated right after the target text
     key = normalize(cleaned or text)
-    if key:
-        matched = [
-            t for t in quest.target_keywords
-            if t.cn and len(normalize(t.cn)) >= 3 and key.startswith(normalize(t.cn))
-        ]
-        if matched:
-            best = max(matched, key=lambda t: len(normalize(t.cn)))
-            return best, best.cn
+    lang = game_lang()
+    matched = [(len(name), t) for t in quest.target_keywords for name in t.keywords(lang)
+               if len(name) >= 3 and key.startswith(name)]
+    if matched:
+        best = max(matched, key=lambda m: m[0])[1]
+        return best, best.text(lang)
 
     return None, text
 
@@ -133,7 +131,8 @@ def side_quest_state(entry):
 
 class SideQuestSkipStore:
     """
-    Persist side quests that hit a blocker so they are not retried until the next 04:00 reset.
+    Persist side quests that hit a blocker so they are not retried until the next 04:00 reset, and how often a run
+    began with a quest and did no step of it.
     Stored in config/<config name>.side_story.json.
     """
 
@@ -141,29 +140,55 @@ class SideQuestSkipStore:
         self.file = ConfigFile(config, SIDE_STORY_FILE)
         self.day = day or server_day()
         self.skipped = {}
+        self.tries = {}
         self.load()
 
     def load(self):
         if not self.file.exists():
-            self.skipped = {}
             return
         data = self.file.load()
         if data.get('day') != self.day:
             logger.info(f'SideQuest skip store reset for new game day {self.day} (was {data.get("day")})')
-            self.skipped = {}
             self.save()
             return
         raw = data.get('skipped')
         self.skipped = dict(raw) if isinstance(raw, dict) else {}
+        raw = data.get('tries')
+        self.tries = {k: int(v) for k, v in raw.items() if isinstance(v, int)} if isinstance(raw, dict) else {}
 
     def save(self):
         self.file.save({
             'day': self.day,
             'skipped': self.skipped,
+            'tries': self.tries,
         })
 
     def is_skipped(self, quest_id):
         return str(int(quest_id)) in self.skipped
+
+    def tries_of(self, quest):
+        return self.tries.get(str(int(quest.id)), 0)
+
+    def add_try(self, quest):
+        """
+        Written before the quest is begun: a run that the game ends (stuck, a crash) never comes to its end
+        """
+        self.tries[str(int(quest.id))] = self.tries_of(quest) + 1
+        self.save()
+
+    def take_back_try(self, quest):
+        """The game was closed or the player logged in on another device"""
+        tries = self.tries_of(quest) - 1
+        if tries > 0:
+            self.tries[str(int(quest.id))] = tries
+            self.save()
+        else:
+            self.clear_tries(quest)
+
+    def clear_tries(self, quest):
+        """It moved on, or it is not to blame for the end of the run"""
+        if self.tries.pop(str(int(quest.id)), None) is not None:
+            self.save()
 
     def mark_skipped(self, quest, target_id=0, reason=''):
         key = str(int(quest.id))
@@ -180,6 +205,8 @@ class SideQuestSkipStore:
 class SideQuestRun:
     """Summary of one SideQuest run."""
     steps: int = 0
+    # Names of the quests completed in the run
+    quests: list = field(default_factory=list)
     skipped: dict = field(default_factory=dict)
     end: str = ''
     indoors: str = ''
@@ -188,6 +215,8 @@ class SideQuestRun:
     def __str__(self):
         minutes = (time.time() - self.started) / 60
         text = f'SideQuestRun(steps={self.steps}, {minutes:.1f} min'
+        if self.quests:
+            text += f', quests={self.quests}'
         if self.skipped:
             text += f', skipped={self.skipped}'
         if self.end:
@@ -227,6 +256,7 @@ class SideQuest(StoryQuest):
         out: page_main
     """
     quest_type = SIDE_QUEST_TYPE
+    story_dark_grace = SIDE_SCENE_DARK_GRACE
     side_active_quest = None
 
     def journal_side_empty(self):
@@ -431,45 +461,6 @@ class SideQuest(StoryQuest):
         logger.attr('SideTarget', f'{plane.cn} ({position[0]:.1f}, {position[1]:.1f})')
         return plane, position
 
-    def handle_story_scene(self):
-        """
-        Play a scene that keeps the world HUD away, including black-screen narration cutscenes
-        (white text on black background whose mean brightness is below STORY_SCENE_DARK).
-        """
-        logger.info('Story scene: the world HUD is away')
-        idle = Timer(STORY_SCENE_TAP).start()
-        dark_grace = Timer(SIDE_SCENE_DARK_GRACE)
-        kept = False
-        for _ in self.loop(timeout=STORY_SCENE_TIMEOUT):
-            if self.is_in_main():
-                self._scene_timer.clear()
-                return True
-            if self.ui_additional():
-                idle.reset()
-                dark_grace.clear()
-                continue
-            if self.device.image.mean() < STORY_SCENE_DARK:
-                if not dark_grace.started():
-                    dark_grace.start()
-                if not dark_grace.reached():
-                    # Brief loading screen between places: wait before tapping
-                    idle.reset()
-                    continue
-                # Dark screen lasted past grace period: black-screen narration cutscene, advance it by tapping
-            else:
-                dark_grace.clear()
-            if idle.reached():
-                if not kept:
-                    self.story_capture('scene')
-                    kept = True
-                logger.info('Story scene: tap the line')
-                self.device.click_record_remove(STORY_SCENE_LINE)
-                self.device.stuck_record_clear()
-                self.device.click(STORY_SCENE_LINE)
-                idle.reset()
-        logger.warning('Story scene: the world HUD did not come back')
-        raise StoryScene('handle_story_scene')
-
     def game_time_set(self, hour, force_advance=False, window=None):
         """
         Move the game clock on to a whole hour with deadzone compensation and direction locking so
@@ -554,8 +545,8 @@ class SideQuest(StoryQuest):
                 form = form_name(objective.form)
         next_day = bool(
             (objective is not None and objective.next_day)
-            or (window is not None and getattr(window, 'days', 0))
-            or (state is not None and any(w in (state.text or '') for w in SIDE_NEXT_DAY_WORDS))
+            or window.days
+            or (state is not None and has_any_word(state.text or '', *SIDE_NEXT_DAY_WORDS))
         )
 
         self.ui_ensure(page_time)
@@ -595,7 +586,8 @@ class SideQuest(StoryQuest):
         Track and advance one side quest until it finishes, hits a blocker, or reaches the deadline.
 
         Returns:
-            str: 'skipped' for a blocker, 'retry' if the quest cannot be read, 'time' at the deadline.
+            str: 'skipped' for a blocker, 'retry' if the quest is not on the tracker (any more: it is done, or cannot be
+                read), 'time' at the deadline.
         """
         logger.hr(f'Side quest: {quest.cn} ({quest.id})', level=1)
         try:
@@ -625,7 +617,8 @@ class SideQuest(StoryQuest):
             return 'retry'
 
         while True:
-            if time.time() >= deadline:
+            if time_up(deadline) and not self.story_blocker:
+                # A step that is blocked is noted first: a scene can outlast the time
                 return 'time'
             if state.target is None:
                 logger.warning(f'Side quest step not in data: {state}')
@@ -634,7 +627,7 @@ class SideQuest(StoryQuest):
                 run.skipped[quest.cn] = 'unread'
                 return 'skipped'
             key = (state.target.id, text_count(state.text))
-            if tries.get(key, 0) >= STORY_STEP_TRIES or self.story_blocker:
+            if tries.get(key, 0) >= STEP_TRIES or self.story_blocker:
                 reason = self.story_blocker or 'no_progress'
                 self.story_capture(f'side_blocked_{state.target.name}')
                 skip_store.mark_skipped(quest, state.target.id, reason)
@@ -646,22 +639,20 @@ class SideQuest(StoryQuest):
             self.story_blocker = ''
             try:
                 self.story_step(state)
-            except StoryScene:
+            except StoryScene as e:
                 self.story_capture(f'side_scene_{state.target.name}')
-                self.story_blocker = 'scene'
+                self.story_blocker = str(e)
             except GameTooManyClickError as e:
                 logger.warning(f'Side quest {quest.cn} ({quest.id}) hit UI click loop: {e}')
                 self.device.click_record_clear()
                 self.story_capture(f'side_ui_{state.target.name}')
-                try:
-                    self.ui_goto_main()
-                except Exception:
-                    pass
+                # An error here is for the scheduler: it restarts the game, the try of the quest is counted
+                self.ui_goto_main()
                 self.story_blocker = 'ui_error'
             if self.story_blocker:
                 continue
             new = self.story_state()
-            if new is None and time.time() < deadline:
+            if new is None and not time_up(deadline):
                 new = self.story_state()
             if new is None:
                 logger.info(f'Side quest left the tracker: {quest.cn} ({quest.id})')
@@ -669,12 +660,27 @@ class SideQuest(StoryQuest):
             if new.same(state):
                 continue
             run.steps += 1
+            skip_store.clear_tries(quest)
             logger.info(f'Side quest advanced: {state} -> {new}')
             state = new
+
+    def side_give_up(self, quest, skip_store, run):
+        """
+        Returns:
+            bool: If the quest had its tries of today, it is skipped until tomorrow then
+        """
+        if skip_store.tries_of(quest) < SIDE_QUEST_TRIES:
+            return False
+        skip_store.mark_skipped(quest, 0, 'no_progress')
+        run.skipped[quest.cn] = 'no_progress'
+        return True
 
     def side_run(self, deadline):
         """
         Advance all available side quests in 长路余音 until time is up or none remain unskipped for today.
+
+        Args:
+            deadline (Timer | float): See time_up()
 
         Returns:
             SideQuestRun:
@@ -685,11 +691,21 @@ class SideQuest(StoryQuest):
         pending = []
         attempted = set()
         need_scan = True
+        # Quests that left the tracker: done if the journal has them no more
+        left = []
         retry = False
 
-        while time.time() < deadline:
+        while not time_up(deadline):
             if need_scan:
                 accepted = self.journal_side_list()
+                for quest in left:
+                    if any(q.id == quest.id for q in accepted):
+                        retry |= not self.side_give_up(quest, skip_store, run)
+                    else:
+                        logger.info(f'Side quest done: {quest.cn} ({quest.id})')
+                        skip_store.clear_tries(quest)
+                        run.quests.append(quest.cn)
+                left = []
                 candidates = [
                     q for q in accepted
                     if q.id not in EXCLUDED_SIDE_QUESTS and q.id not in attempted
@@ -705,18 +721,38 @@ class SideQuest(StoryQuest):
 
             quest = pending.pop(0)
             attempted.add(quest.id)
+            if self.side_give_up(quest, skip_store, run):
+                # The runs that began with it did not come back to say so
+                continue
 
-            outcome = self.side_run_quest(quest, deadline, skip_store, run)
+            skip_store.add_try(quest)
+            try:
+                outcome = self.side_run_quest(quest, deadline, skip_store, run)
+            except GameNotRunningError:
+                skip_store.take_back_try(quest)
+                raise
+            # Put off until tomorrow already: a scene that never ends restarts the game once a day at most
+            if outcome == 'skipped' and not self.is_in_main():
+                try:
+                    self.ui_rescue_main()
+                except StoryScene:
+                    # A dialogue waits for a decision of the player, only a restart leaves it unanswered
+                    pass
+                if not self.is_in_main():
+                    logger.warning(f'SideQuest: world HUD still unavailable after {quest.cn} ({quest.id})')
+                    run.end = 'scene'
+                    break
             if outcome == 'time':
+                skip_store.clear_tries(quest)
                 run.end = 'time'
                 break
             if outcome == 'retry':
-                retry = True
+                left.append(quest)
                 need_scan = True
         else:
             run.end = 'time'
 
-        if self.story_indoors is not None and self.world_locate(timeout=2) is None:
+        if run.end != 'scene' and self.story_indoors is not None and self.world_locate(timeout=2) is None:
             plane = self.story_indoors
             run.indoors = plane.cn
             logger.warning(f'SideQuest: character left indoors in {plane.cn} ({plane.id}), '
@@ -727,13 +763,15 @@ class SideQuest(StoryQuest):
 
     @alasio_task('SideQuest')
     def run(self):
-        deadline = time.time() + self.config.SideQuest.TimeLimit * 60
+        deadline = TurnLimit(self.config, self.config.SideQuest.TimeLimit * 60).start()
         run = self.side_run(deadline)
-        self.ui_goto_main()
-        if run.steps:
-            self.config.task_call('DailyQuest')
-            self.config.task_call('BattlePass')
-        if run.end in ('time', 'retry'):
-            self.config.task_delay(minute=30)
+        if run.end == 'scene' and not self.is_in_main():
+            self.config.task_call('RestartGame')
         else:
-            self.config.task_delay(server_update=True)
+            self.ui_goto_main()
+        if run.steps:
+            quests_call(self.config)
+        if run.end in ('retry', 'scene'):
+            self.config.task_delay(minute=RETRY_MINUTES)
+        else:
+            turn_delay(self.config, more=run.end == 'time')

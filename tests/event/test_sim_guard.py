@@ -76,6 +76,32 @@ class TestEarly:
         assert not EventSim.sim_early_known(rows)
 
 
+class TestLeave:
+    @pytest.mark.parametrize('ident, text', [
+        (60001, '「花逢ひの縁契りて」から退出しますか?'), (60001, '「花逢ひの縁契りて」から退出しますか？'),
+        (60001, '是否离开「花会缘结之约」'), (60001, '是否离开「花会缘结之约」?'),
+        (60002, '「刃鳴散る!狩猟の祭典」から退出しますか?現在の進捗は自動保存されます。'),
+        (60002, '是否离开「刃鸣！狩猎盛典！」？当前进度将自动保存')])
+    @image('event/sim/jp_sim_leave.webp')
+    def test_leave(self, main: EventSim, ident, text):
+        main.sim_load(ident)
+        assert main.sim_is_leave(text)
+
+    @pytest.mark.parametrize('text', [
+        # Gives the run up
+        '是否放弃当前修习进度，重新开始花会缘结之约？',
+        '現在の修行の進捗を放棄し、「花逢ひの縁契りて」をやり直しますか？',
+        '現在の修行進捗を破棄し、「花逢ひの縁契りて」を最初からやり直しますか？',
+        # Another place, or something more than the question
+        '「花逢ひの縁契りて」から退出しますか?修行の進捗は失われます。', '是否离开「刃鸣！狩猎盛典！」',
+        '狩猟から退出しますか？',
+        '是否离开「花会缘结之约」？需要消耗秘虹晶', '「花逢ひの縁契りて」', '是否离开', ''])
+    @image('event/sim/jp_sim_leave.webp')
+    def test_other_question(self, main: EventSim, text):
+        main.sim_load(60001)
+        assert not main.sim_is_leave(text)
+
+
 class TestEnter:
     """
     The page that opened has to have the name of the event, on both clients. On another one nothing is touched
@@ -86,10 +112,12 @@ class TestEnter:
         clicks = watch(main, monkeypatch)
         main.sim_load(ident)
         monkeypatch.setattr(main, 'ui_ensure', lambda page: None)
+        monkeypatch.setattr(main, 'ui_goto_main', lambda: None)
         monkeypatch.setattr(main, 'wait_until_stable', lambda *_, **__: None)
         monkeypatch.setattr(EVENT_TABS, 'insight', lambda *_, **__: True)
         monkeypatch.setattr(main, 'handle_sim_guide', lambda: False)
         monkeypatch.setattr(main, 'loop', lambda **_: iter(range(200)))
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
         return clicks
 
     @pytest.mark.parametrize('ident', [60001, 60002])
@@ -123,6 +151,33 @@ class TestEnter:
         opened = main.event_stage_wait(GameEvent.find(60002)) if stage else main.sim_enter()
         assert not opened
         assert len(shows) == needed and set(clicks) == ({'EVENT_TAB'} if there else set())
+
+    @pytest.mark.parametrize('looks', [1, 2, 3])
+    @image('event/sim/jp_sim_tabs.webp')
+    def test_no_tab_is_looked_at_twice(self, main: EventSim, monkeypatch, fast, looks):
+        self.enter(main, monkeypatch, 60002)
+        done = []
+        monkeypatch.setattr(main, 'ui_ensure', lambda page: done.append(page.name))
+        monkeypatch.setattr(main, 'ui_goto_main', lambda: done.append('main'))
+        monkeypatch.setattr(main, 'event_tab_show', lambda event: done.count('page_event') >= looks)
+        assert main.event_tab_enter(GameEvent.find(60002)) is (looks <= 2)
+        assert done == (['page_event'] if looks == 1 else ['page_event', 'main', 'page_event'])
+
+    @image('event/sim/jp_sim_tabs.webp')
+    def test_page_opens_while_the_tab_is_looked_for(self, main: EventSim, monkeypatch, fast):
+        clicks = self.enter(main, monkeypatch, 60002)
+        shows = []
+
+        def show(event):
+            shows.append(event.id)
+            if len(shows) == 2:
+                main.device.set_image(load_image('hub_60002'))
+            return len(shows) < 2
+
+        monkeypatch.setattr(main, 'event_tab_show', show)
+        monkeypatch.setattr(main, 'event_tab_find', lambda event: None)
+        # Not "no tab": the page of the event is there
+        assert main.sim_enter() and len(shows) == 2 and not clicks
 
     @staticmethod
     def play(main, monkeypatch, events, wrong):

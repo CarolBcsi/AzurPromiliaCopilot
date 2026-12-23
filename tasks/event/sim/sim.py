@@ -28,9 +28,7 @@ from module.base.server_day import server_day
 from module.exception import GameStuckError
 from module.ocr.ocr import Ocr
 from module.turns import TurnLimit, turn_delay
-from tasks.base.page import page_event
 from tasks.event.keywords import GameEvent
-from tasks.event.page import EVENT_TABS
 from tasks.event.record import event_record_set, event_records, event_window
 from tasks.event.sim.data import SimData
 from tasks.event.sim.endless import SimEndless
@@ -57,6 +55,8 @@ SIM_EARLY_LINES = ('前置任务未完成是否要提前体验内容', '推荐�
 SIM_EARLY_QUEST = re.compile(r'^完成任务[「【『].+[」】』]$')
 # A dialog that costs something has one of these
 SIM_EARLY_COSTS = re.compile(r'\d|消耗|花费|支付|扣除|秘虹晶|体力|[xX×]')
+# The whole question of the way out of a run, words 3488340665653242936
+SIM_LEAVE = re.compile(r'^(?:是否离开[「【『](.+)[」】』]|[「【『](.+)[」】』]から退出しますか)[?？]?$')
 # Runs for the missions that ask for a number of trainings or a score, after all endings were reached. Five runs are
 # enough for the numbers, a score that these do not reach is out of reach
 SIM_MORE_RUNS = 3
@@ -85,10 +85,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         """
         event = GameEvent.find(self.sim.id)
         logger.hr(f'Sim enter {event.cn}', level=2)
-        self.ui_ensure(page_event)
-        # The tabs slide in after the page opens
-        self.wait_until_stable(EVENT_TABS.button, timeout=Timer(3, count=6))
-        if not self.event_tab_show(event):
+        if not self.event_tab_enter(event):
             return False
         settled = Timer(1.5, count=3).start()
         shown = Timer(1.5, count=3).start()
@@ -98,6 +95,8 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         for _ in self.loop(timeout=50):
             if self.appear(SIM_EARLY_CHECK):
                 if not self.sim_early_wanted():
+                    # For the daily report
+                    self.sim_record_set(early=server_day())
                     self.click_interval(SIM_EARLY_CANCEL, interval=3)
                     return False
                 self.click_interval(SIM_EARLY_CONFIRM, interval=5)
@@ -110,6 +109,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 continue
             asked.clear()
             if self.appear(SIM_HUB_CHECK):
+                hidden.clear()
                 if self.handle_sim_guide():
                     settled.reset()
                     continue
@@ -131,7 +131,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                     if hidden.start().reached():
                         hidden.clear()
                         shown.reset()
-                        if not self.event_tab_show(event):
+                        if self.event_tab_gone(event):
                             return False
                     continue
                 hidden.clear()
@@ -143,6 +143,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                     self.click_interval(SIM_EVENT_GO, interval=5)
                 continue
             shown.reset()
+            hidden.clear()
         logger.warning(f'The page of {event.cn} did not open')
         return False
 
@@ -225,6 +226,22 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             if settled.reached():
                 return True
 
+    def sim_is_leave(self, text):
+        """
+        刃鸣！狩猎盛典！ says that the progress is saved, 花会缘结之约 only asks. To give a run up is another question,
+        it names 修习进度 / 修行の進捗.
+
+        Args:
+            text (str): What a dialog says
+
+        Returns:
+            bool: If it asks to leave this sim and nothing else. The run stays
+        """
+        if '保存' in text:
+            return True
+        found = SIM_LEAVE.match(re.sub(r'\s', '', text))
+        return found is not None and GameEvent.find_ocr(found[1] or found[2]) == GameEvent.find(self.sim.id)
+
     def sim_leave(self):
         """
         Leaves the run, which the game keeps.
@@ -237,7 +254,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         # The way back loads the world, up to a minute on a slow device
         for _ in self.loop(timeout=150):
             if self.appear(POPUP_CONFIRM):
-                if '保存' in self.sim_question():
+                if self.sim_is_leave(self.sim_question()):
                     self.appear_then_click(POPUP_CONFIRM, interval=2)
                 else:
                     self.handle_popup_cancel()

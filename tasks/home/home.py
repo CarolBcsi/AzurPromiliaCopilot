@@ -28,6 +28,8 @@ from tasks.home.scene import HomeExpand
 from tasks.home.tech import HomeTech
 from tasks.home.totem import HomeTotem
 
+# With an empty table the first batch is collected early, at most this many times in the pace of the Home task
+HUNGRY_RUNS = 4
 # A batch ends a little later than its timer
 CHORE_MARGIN = timedelta(minutes=2)
 
@@ -62,11 +64,13 @@ def chore_delay(config, finish, *, collect_early=False):
     Args:
         config (Config):
         finish (list[int]): Seconds until each working row is done
-        collect_early (bool): Collect the first available batch when the feeding table needs food
+        collect_early (bool): Collect the first available batch when the feeding table needs food. Only the Home task
+            fills the table and a cook without materials never does: not after every batch of a minute or two
     """
-    wait = chore_wait(finish, home_hours(config))
+    hours = home_hours(config)
+    wait = chore_wait(finish, hours)
     if collect_early and finish:
-        wait = min(wait, min(finish))
+        wait = min(wait, max(min(finish), int(hours * 3600) // HUNGRY_RUNS))
     target = getnow() + timedelta(seconds=wait) + CHORE_MARGIN
     logger.info(f'Next run: {target.astimezone()} ({len(finish)} rows working)')
     config.task_delay(target=target, server_update=True)
@@ -227,7 +231,7 @@ class HomeProduceTask(HomeLoopNotes, HomeProduce):
         # the goods the last batches made complete orders: submit them before the board is read
         submitted = 0
         if self.config.cross_get('Home', 'HomeOrder', 'Enable', default=True):
-            submitted = self.order_submit_all()
+            submitted = self.order_submit_all(read=True)
         finish = self.produce()
         self.home_needs_save('orders')
         if self.produce_made or submitted:
