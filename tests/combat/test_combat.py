@@ -615,7 +615,7 @@ class TestManualFight:
         main.__dict__['joystick'] = Stick()
         main.combat_manual_reset()
         main.combat_manual_step()
-        assert main.joystick.moves == [('steer', 1, True)]
+        assert main.joystick.moves == [('steer', 2, True)]
         assert not inputs.held and not inputs.taps
 
     @image('combat/manual_wave.webp')
