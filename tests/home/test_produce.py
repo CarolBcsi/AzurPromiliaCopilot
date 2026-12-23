@@ -1,5 +1,7 @@
-from tasks.home.keywords import HomeBuilding
-from tasks.home.produce import item_recipe, material_keys, production_buildings, production_needs, recipe_buildings
+from tasks.home.keywords import HomeBuilding, HomeProduct
+from tasks.home.produce import (
+    HomeProduce, item_recipe, material_keys, production_buildings, production_needs, recipe_buildings,
+)
 from tasks.item.keywords import Item
 
 BRONZE = ('common_item', 353016)  # 青铜锭
@@ -234,3 +236,35 @@ class TestMaterialKeys:
     def test_wrapped_caption_stove(self, main: Home):
         x, y = center(main.panel_recipe_cell(item_recipe(('common_item', 312001)).cn))
         assert 400 < x < 460 and 160 < y < 220
+
+
+def test_a_row_is_as_large_as_the_game_and_the_materials_allow(monkeypatch):
+    # 200 of every product was our own limit: smaller rows than the materials allow, more visits
+    monkeypatch.setattr('tasks.home.produce.home_coin_guide', lambda config: config)
+    made = []
+    main = HomeProduce.__new__(HomeProduce)
+    main.config = False
+    main.produce_select = lambda building, recipe: True
+    main.panel_is_locked = lambda: False
+    main.panel_idle_rows = lambda: 4
+    main.panel_set_quantity = lambda n: made.append(n) or True
+    main.panel_start = lambda retry=True: True
+    plank = HomeProduct.find(302001)
+    need = plank.materials[0][2]
+    bench = HomeBuilding.find(1000)
+
+    def make(want, owned, stock=0):
+        main.panel_card = lambda needs: (stock, [(owned * need, need)])
+        return main.produce_recipe(bench, plank, want, 0)[0]
+
+    assert plank.limit == 500
+    assert make(None, 3000) == 500
+    assert make(None, 130) == 130
+    # What the player or the mode asks for stays the most that is made
+    assert make(2000, 3000) == 500
+    assert make(2000, 3000, stock=1900) == 100
+    assert make(300, 3000, stock=300) == 0
+    assert made == [500, 130, 500, 100]
+    # 家园币攻略模式 keeps the rows its author wrote it with
+    main.config = True
+    assert make(None, 3000) == make(2000, 3000) == 200
