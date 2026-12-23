@@ -77,8 +77,10 @@ ROUTE_SIDE = 4.
 # Metres the marker jumps away when she fell off an edge and was put back, and how often she may
 ROUTE_FALL = 15
 ROUTE_FALLS = 3
+# Falls of a fight after which the time without damage starts again: the walk begins anew, 160 m in 10402
+FALLS_TIME = 2
 # Metres from the place before, on the way from the start again, where the way to the next one begins
-ROUTE_PASSED = 5
+ROUTE_PASSED = 8
 # Seconds straight at the marker after a way was given up, then the way is tried again from there
 ROUTE_AGAIN = 15
 # Seconds between two jumps where the way goes over a gap
@@ -290,6 +292,8 @@ class ApproachWalk:
     # Metres on the marker at the look before, times she fell
     _approach_metres = 0
     _approach_falls = 0
+    # Those of the whole fight
+    _approach_fallen = 0
     # When the way was given up
     _approach_left = 0.
     _approach_jumped = 0.
@@ -312,7 +316,13 @@ class ApproachWalk:
         self._approach_way = None
         self._approach_first = 0
         self._approach_distance = 0
+        self._approach_fallen = 0
         self.approach_walk_reset()
+
+    def approach_fell(self):
+        """
+        She was put back to the start of the stage, a fight overrides it
+        """
 
     def approach_walk_reset(self):
         self._approach_seen = 0.
@@ -489,6 +499,9 @@ class ApproachWalk:
             self._approach_falls += 1
             self._approach_still = None
             logger.warning(f'Fell on the way: {metres}m before, {target.distance}m now')
+            self._approach_fallen += 1
+            if self._approach_fallen <= FALLS_TIME:
+                self.approach_fell()
             if self._approach_falls > ROUTE_FALLS or not self._approach_from_start(target.distance):
                 return self._approach_leave_way()
             position = self._approach_position
@@ -502,9 +515,8 @@ class ApproachWalk:
                 position.start(target.distance, anywhere=True)
         if position.by < position.way and position.to_go() < ROUTE_PASSED:
             # Back at the place before: from there on it is the way to this one
-            onward = StagePosition(position.route, position.way, follow=position.follow)
-            distance = target.distance or self._approach_distance
-            if onward.start(distance) or onward.start(distance, anywhere=True):
+            onward = position.onward()
+            if onward is not None:
                 position = self._approach_position = onward
                 logger.info(f'Past place {position.way}, on from {position}')
         # While the view is on its way the marker tells where it was, the steps from here on need where it will be

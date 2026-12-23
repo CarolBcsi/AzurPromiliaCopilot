@@ -250,6 +250,26 @@ class StagePosition:
         self.last = 0
         return True
 
+    def onward(self):
+        """
+        Past the place before: the same spots on the way to the one the marker is on
+
+        Returns:
+            StagePosition | None: None if there is no ground of that way round here
+        """
+        out = StagePosition(self.route, self.way, follow=self.follow)
+        ground = np.isfinite(out.left(self.x, self.z))
+        if ground.mean() < 0.3:
+            return None
+        pick = self.random.choice(np.flatnonzero(ground), SPOTS)
+        out.x, out.z, out.camera, out.speed, out.follow = (
+            v[pick] for v in (self.x, self.z, self.camera, self.speed, self.follow))
+        out.turns = [[wait, last, turn[pick]] for wait, last, turn in self.turns]
+        out.aimed, out.track = self.aimed, list(self.track)
+        if self.last:
+            out.last, out.before = self.last, self.before[pick]
+        return out
+
     def back(self):
         """
         Returns:
