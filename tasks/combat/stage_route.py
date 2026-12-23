@@ -32,6 +32,8 @@ SPOTS = 500
 UNPROVEN = {637}
 # Metres round the last place she may stand at after the fight there
 FIGHT_METRES = 14.
+# Metres the distance to the first place is off where she is put back after a fall
+BACK_METRES = 2.
 # Metres a distance is off, standing and on the run (the frame is late)
 DISTANCE_STANDING = 1.
 DISTANCE_RUNNING = 2.5
@@ -49,8 +51,17 @@ WALL_FURTHER = 3.
 # Cells of a gap the way jumps over, metres up from a cell to the next that take a jump too, metres before either from
 # which she jumps
 GAP = 5
-LEDGE = 1.
+LEDGE = 0.4
 AHEAD_JUMP = 1.5
+# Metres a drop is looked for ahead, on the run and walking: the way until the next look; the share of the spots that
+# may meet one, degrees to a side that are tried then
+EDGE_RUN = 7.
+EDGE_WALK = 3.5
+EDGE_RISK = 0.03
+EDGE_TURNS = (0, -20, 20, -40, 40, -60, 60, -80, 80)
+# Metres the spots spread after a stall, metres back she goes then
+WIDEN = 2.
+BACK = 3.
 # Share of the spots that have to fit a distance, less is a wrong guess
 FIT = 0.02
 
@@ -63,6 +74,8 @@ class StageRoute:
             self.cell = float(data['cell'])
             self.places = data['places'].astype(float)
             self.known = data['known'].tolist()
+            # Cells she falls from, None where only the mesh is known
+            self.fall = data['fall'] if 'fall' in data else None
             self.dist = [data[f'dist{k}'].astype(np.float32) / 10 for k in range(len(self.places))]
             self.height = [data[f'height{k}'].astype(np.float32) / 100 + self.origin[1]
                            for k in range(len(self.places))]
@@ -130,6 +143,8 @@ class StagePosition:
         self.follow = self.random.uniform(0, FOLLOW_MOST, SPOTS) if follow is None else follow
         # If the direction of the camera is known
         self.aimed = False
+        # Where the spots were at the looks, from their last start on
+        self.track = []
 
     def _cell(self, x, z):
         """
@@ -174,11 +189,12 @@ class StagePosition:
         i, j, _ = self._cell(x, z)
         return np.sqrt((x - self.goal[0]) ** 2 + (z - self.goal[2]) ** 2 + (self.height[i, j] - self.goal[1]) ** 2)
 
-    def start(self, distance, anywhere=False):
+    def start(self, distance, anywhere=False, first=0):
         """
         Args:
             distance (int): Metres on the marker
             anywhere (bool): Not only round the last place
+            first (int): Metres to the first place when the stage began, if she is back there
 
         Returns:
             bool: If there is ground that fits
@@ -190,6 +206,9 @@ class StagePosition:
         if self.way and not anywhere:
             last = self.route.places[self.way - 1]
             weight = weight * np.exp(-0.5 * ((x - last[0]) ** 2 + (z - last[2]) ** 2) / FIGHT_METRES ** 2)
+        elif first:
+            away = np.hypot(x - self.route.places[0][0], z - self.route.places[0][2])
+            weight = weight * np.exp(-0.5 * ((away - first) / BACK_METRES) ** 2)
         # Ten cells at two sigma: less is no place she can be at
         if weight.sum() < 0.2:
             return False
@@ -199,7 +218,51 @@ class StagePosition:
         self.camera = np.zeros(SPOTS)
         self.speed = self.random.normal(1, 0.2, SPOTS)
         self.aimed = False
+        self.track = []
         return True
+
+    def widen(self):
+        """
+        She did not get on: she may be a few metres beside the spots
+        """
+        x, z = self.x + self.random.normal(0, WIDEN, SPOTS), self.z + self.random.normal(0, WIDEN, SPOTS)
+        # Not through a wall
+        clear = self._clear(self.x, self.z, x, z)
+        self.x, self.z = np.where(clear, x, self.x), np.where(clear, z, self.z)
+
+    def back(self):
+        """
+        Returns:
+            float | None: Degrees from the middle of the view to where she came from, None if she did not come far
+        """
+        x, z = self.x.mean(), self.z.mean()
+        for was_x, was_z in reversed(self.track):
+            if math.hypot(was_x - x, was_z - z) >= BACK:
+                return self._mean(math.atan2(was_x - x, was_z - z) - np.radians(self.camera))
+        return None
+
+    def free(self, bearing, metres):
+        """
+        Returns:
+            float: Share of the spots with ground all the way in a direction, degrees from the middle of the view
+        """
+        way = np.radians(self.camera + bearing)
+        return float(self._clear(self.x, self.z, self.x + np.sin(way) * metres, self.z + np.cos(way) * metres).mean())
+
+    def _clear(self, x, z, to_x, to_z):
+        """
+        Returns:
+            np.ndarray: If the straight line from each spot leads over ground, not up a ledge
+        """
+        steps = max(math.ceil(float(np.max(np.hypot(to_x - x, to_z - z))) / self.route.cell * 2), 1)
+        out = np.ones(len(x), bool)
+        i, j, _ = self._cell(x, z)
+        height = self.height[i, j]
+        for step in range(1, steps + 1):
+            i, j, inside = self._cell(x + (to_x - x) * step / steps, z + (to_z - z) * step / steps)
+            out &= inside & np.isfinite(self.dist[i, j]) & (self.height[i, j] - height < LEDGE)
+            height = self.height[i, j]
+        return out
 
     def move(self, bearing, speed, seconds):
         """
@@ -281,6 +344,7 @@ class StagePosition:
         if bearing is not None:
             self.camera = np.degrees(np.arctan2(self.goal[0] - self.x, self.goal[2] - self.z)) - bearing
             self.aimed = True
+        self.track.append((float(self.x.mean()), float(self.z.mean())))
         return True
 
     def turn(self, degree):
@@ -327,17 +391,27 @@ class StagePosition:
 
     def _direction(self, x, z, metres):
         """
+        The straight line to the last cell of the way that far that can be seen from the spot, not through the corner of
+        a wall: 12-23, 10402, she ran into a root for 4 s, the way out of the pocket before it led back first
+
         Returns:
             tuple[np.ndarray, np.ndarray]: Radians from the middle of the view the way goes on from the spots, that many
                 metres of it; if it goes over a gap or up a ledge within AHEAD_JUMP
         """
         start = i, j = self._cell(x, z)[:2]
         jump = np.zeros(len(x), bool)
+        aim_i, aim_j = i, j
         for step in range(round(metres / self.route.cell)):
             k, m = self._down(i, j, 1)
             if step < AHEAD_JUMP / self.route.cell:
                 jump |= (k == i) & (m == j) & (self.dist[i, j] > 1) | (self.height[k, m] - self.height[i, j] > LEDGE)
             i, j = k, m
+            seen = step == 0
+            if step and metres <= AHEAD:
+                seen = self._clear(x, z, self.route.origin[0] + (j + 0.5) * self.route.cell,
+                                   self.route.origin[2] + (i + 0.5) * self.route.cell)
+            aim_i, aim_j = np.where(seen | jump | (metres > AHEAD), (i, j), (aim_i, aim_j))
+        i, j = aim_i, aim_j
         # Where no ground beside a spot is nearer the way goes over a gap
         k, m = self._down(i, j, GAP)
         end = (i == start[0]) & (j == start[1])
@@ -360,6 +434,38 @@ class StagePosition:
         later = self._mean(self._direction(x, z, AHEAD_RUN)[0])
         straight = heading is not None and later is not None and abs((later - heading + 180) % 360 - 180) < BEND
         return heading, straight, heading is not None and jump.mean() > 0.5
+
+    def risk(self, bearing, metres):
+        """
+        Returns:
+            float: Share of the spots with a drop on the straight line that way, degrees from the middle of the view
+        """
+        if self.route.fall is None:
+            return 0.
+        way = np.radians(self.camera + bearing)
+        hit = np.zeros(len(self.x), bool)
+        for step in range(1, math.ceil(metres / self.route.cell) + 1):
+            along = step * self.route.cell
+            i, j, inside = self._cell(self.x + np.sin(way) * along, self.z + np.cos(way) * along)
+            hit |= inside & self.route.fall[i, j]
+        return float(hit.mean())
+
+    def safe(self, heading, run):
+        """
+        She is known to a few metres only: not where many of the spots would go off an edge
+
+        Returns:
+            tuple[float, bool]: The nearest heading for that, if she runs
+        """
+        least = 1., heading
+        for fast in (True, False) if run else (False,):
+            for off in EDGE_TURNS:
+                risk = self.risk(heading + off, EDGE_RUN if fast else EDGE_WALK)
+                if risk <= EDGE_RISK:
+                    return heading + off, fast
+                if not fast:
+                    least = min(least, (risk + abs(off) / 1000, heading + off))
+        return least[1], False
 
     def __str__(self):
         return (f'({np.median(self.x):.0f}, {np.median(self.z):.0f}) '

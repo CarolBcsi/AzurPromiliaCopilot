@@ -155,8 +155,15 @@ class TestDistanceReader:
 
 class SceneWorld(World):
     """The world with the ground of a scene, the view turns 0.2 s after a drag and takes a second"""
+    # Cells she falls from, and where the game puts her back then (620: 49 m from the 2nd place, 138 m from the 3rd)
+    fall = None
+    back = 281., 161.
+    # Metres up she walks and jumps from a cell to the next
+    step_up, jump_up = 0.4, 1.5
+
     def __init__(self, seed, route, way, reading, follow=20.):
         super().__init__(seed, 10, reading)
+        self.fallen = 0
         self.look, self.late, self.follow = 1., 0.6, follow
         self.position = StagePosition(route, way)
         rows, columns = np.nonzero(np.isfinite(route.dist[way]))
@@ -179,11 +186,25 @@ class SceneWorld(World):
             if self.air is None:
                 self.air = self.x, self.y
             self.x, self.y = x, y
-            if position._joined(*(np.array([v]) for v in (*self.air, x, y)), ledge=1.5)[0]:
+            if position._joined(*(np.array([v]) for v in (*self.air, x, y)), ledge=self.jump_up)[0]:
                 self.air = x, y
             return
-        if position._joined(*here, *there)[0]:
+        if position._joined(*here, *there, ledge=self.step_up)[0]:
             self.x, self.y = x, y
+        elif self.drop(x, y):
+            self.put_back()
+
+    def drop(self, x, y):
+        if self.fall is None:
+            return False
+        i, j, _ = self.position._cell(np.array([x]), np.array([y]))
+        return bool(self.fall[i[0], j[0]])
+
+    def put_back(self):
+        self.x, self.y = self.back
+        self.air = None
+        self.fallen += 1
+        self.now += 4
 
     def run(self, seconds):
         for _ in range(max(round(seconds / 0.05), 1)):
@@ -203,8 +224,11 @@ class SceneWorld(World):
                 self.step(self.x, y)
                 self.yaw += self.follow * 0.05 * math.sin(math.radians(bearing))
             if self.air and self.now >= self.jump:
-                self.x, self.y = self.air
-                self.air = None
+                if (self.x, self.y) != self.air and self.drop(self.x, self.y):
+                    self.put_back()
+                else:
+                    self.x, self.y = self.air
+                    self.air = None
             self.past.append((self.now, self.x, self.y, self.yaw))
 
 
@@ -234,6 +258,7 @@ def walk(monkeypatch, world, dungeon, seconds=100, get=False):
     main.joystick = WorldStick(world)
     main.approach_walk_begin()
     main._approach_way = world.position.way - 1
+    main._approach_first = round(math.dist(world.back, world.position.route.places[0][[0, 2]]))
     start = world.now
     while world.now - start < seconds:
         world.run(world.look)
