@@ -535,6 +535,8 @@ class SideJournal(UI):
         """
         note = self.track_note()
         if note.name is not None:
+            # Dropped in the middle of the run by track_finished() it is not made anew: a quest of the run is tracked
+            self.track_looked = True
             note.add(note.name, names)
             return
         if self.track_looked:

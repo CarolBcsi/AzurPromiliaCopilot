@@ -356,3 +356,18 @@ class TestNote:
             main.track(self.SIDE)
             main.track_finished((self.PLAYER, ''))
         assert main.now_tracked == self.PLAYER and main.track_note().name is None
+
+    def test_note_dropped_in_the_run(self, monkeypatch):
+        # Missed by an earlier run, then done by this one: what is tracked after it is not the player's choice
+        main = Log(monkeypatch, tracked=self.DUEL[0], lost=range(1, 99))
+        note = main.track_note()
+        note.add(self.PLAYER, self.DUEL)
+        note.miss()
+        with main.track_hold():
+            main.lost = ()
+            main.track_player((self.PLAYER, ''))
+            main.track_finished((self.PLAYER, ''))
+            assert main.track_note().name is None
+            main.track_player(self.SIDE)
+            assert main.track(self.SIDE) and main.track_note().name is None
+        assert main.track_note().name is None
