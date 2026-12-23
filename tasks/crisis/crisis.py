@@ -13,6 +13,7 @@ from module.base.server_day import server_date
 from module.ocr.ocr import BoxedResult, DigitCounter, Ocr
 from tasks.base.page import page_crisis
 from tasks.combat.combat import Combat
+from tasks.combat.stage_route import StageRoute
 from tasks.combat.tiers import TierMemory
 from tasks.crisis.keywords import CrisisStage
 
@@ -47,14 +48,6 @@ TIER_BADGE = 26
 TIER_BOTTOM = 530
 # Clicks on a tier that is not seen selected before it is given up
 TIER_CLICKS = 5
-# Walks between the waves of the stages whose waves do not all come at one place: dungeon id -> places - 1, from the
-# order for auto battle in the scenes of the client 1.0.1 (autoBattleIndex of worldmap_620, 637, 630, 6902)
-STAGE_WALKS = {
-    **dict.fromkeys((3000, 3001, 3002, 3003, 3004, 3005), 2),
-    **dict.fromkeys((3010, 3011, 3012, 3015), 3),
-    **dict.fromkeys((3030, 3031, 3032, 3033, 3034, 3035), 3),
-    **dict.fromkeys((35734, 35735), 2),
-}
 # Drags of the column at most, it has two ends
 TIER_DRAGS = 4
 ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
@@ -81,6 +74,10 @@ class Crisis(Combat):
     crisis_column: dict[str, BoxedResult] = {}
     crisis_places: dict[CrisisStage, BoxedResult] = {}
     crisis_rows_still = False
+
+    @property
+    def combat_dungeon(self):
+        return self.crisis_stage.dungeon_id if self.crisis_stage else None
 
     @property
     def crisis_tier(self):
@@ -502,14 +499,19 @@ class Crisis(Combat):
             tiers (TierMemory):
 
         Returns:
-            list[CrisisStage]: Regular stages not cleared yet that were not lost, those with the fewest walks between
-                their waves first
+            list[CrisisStage]: Regular stages not cleared yet that were not lost and whose ways are proven, those with
+                the fewest walks between their waves first
         """
         new = [stage for stage, won in rows.items()
                if stage.kind == 'regular' and not won and tiers.cap(f'crisis:{stage.name}') is None]
+        left_out = [stage for stage in new if StageRoute.unproven(stage.dungeon_id)]
+        if left_out:
+            logger.info(f'Left out {[stage.cn.strip() for stage in left_out]}: not cleared yet, and the way between '
+                        f'its waves is not proven in a fight. To try one, choose it as Crisis.Stage')
         # 12-23: 10601, 10501 and 10402 stalled on the way to their second wave, each closed its tier, and 10403 with
         # all of its waves at one place was won. The stages without a walk come first
-        return sorted(new, key=lambda stage: STAGE_WALKS.get(stage.dungeon_id, 0))
+        return sorted((stage for stage in new if stage not in left_out),
+                      key=lambda stage: StageRoute.walks(stage.dungeon_id))
 
     def crisis_first_below(self, tier, tiers, done):
         """
@@ -605,7 +607,9 @@ class Crisis(Combat):
                 logger.warning(f'No stage read on tier {ROMAN[tier]}')
                 tier -= 1
                 continue
-            cleared = [stage for stage, won in rows.items() if won]
+            # A cleared stage with an unproven way only where no other is
+            cleared = sorted((stage for stage, won in rows.items() if won),
+                             key=lambda stage: StageRoute.unproven(stage.dungeon_id))
             if cleared:
                 tiers.mark('crisis', tier)
             new = self.crisis_first_clears(rows, tiers)
@@ -613,7 +617,11 @@ class Crisis(Combat):
                 new = self.crisis_first_below(tier, tiers, done)
                 if not new and not self.crisis_tier_set(ROMAN[tier]):
                     break
-            stage = (new or cleared or list(rows))[0]
+            stages = new or cleared or [stage for stage in rows if not StageRoute.unproven(stage.dungeon_id)]
+            if not stages:
+                tier -= 1
+                continue
+            stage = stages[0]
             before = self.config.CrisisRunsToday.Value
             # A first clear lost beside a stage the team won already rules out that stage, not the tier
             won = self.crisis_fight(stage, tiers, f'crisis:{stage.name}' if new and cleared else 'crisis',
