@@ -260,8 +260,8 @@ class KiboCatch(
         if hasattr(self.device, 'screenshot'):
             self.device.screenshot()
         state = self.follower_state()
-        if self.kibo_follower_was_out is None:
-            self.kibo_follower_was_out = state == 'out'
+        if self.kibo_follower_was_out is None and state:
+            self.kibo_follower_was_out = self.follower_due_take() or state == 'out'
         if state == 'out':
             self.follower_set(False)
 

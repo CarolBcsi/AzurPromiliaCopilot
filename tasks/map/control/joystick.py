@@ -167,6 +167,24 @@ class Joystick:
         self.point = None
         self.device.stuck_record_clear()
 
+    def push(self, bearing, seconds, run=False):
+        """
+        Push towards a bearing and lift after `seconds`, timed by the touch itself: no frame is waited for in between,
+        on a slow host the next one can be seconds away
+
+        Args:
+            bearing (float): World bearing, degrees
+            seconds (float):
+            run (bool):
+        """
+        logger.info(f'Joystick push {bearing:.0f} for {seconds:.1f}s, run={run}')
+        self.steer(bearing, run=run)
+        builder = self._builder(CONTACT_JOYSTICK)
+        builder.wait(int(seconds * 1000)).up().commit()
+        builder.send()
+        self.point = None
+        self.device.stuck_record_clear()
+
     def hold(self, bearing, seconds, run=False):
         """
         Walk towards a bearing for some seconds, then stop
@@ -184,11 +202,16 @@ class Joystick:
             self.device.screenshot()
         self.release()
 
-    def tap(self, point, contact=CONTACT_CAMERA, wait_ms=40):
+    def tap(self, point, contact=CONTACT_CAMERA, wait_ms=40, delay_ms=0):
         """
         Tap with another finger while the joystick is held, e.g. jump or sprint
+
+        Args:
+            delay_ms (int): Milliseconds before the finger goes down, part of the touch: finer than a frame
         """
         builder = self._builder(contact)
+        if delay_ms > 0:
+            builder.wait(int(delay_ms))
         builder.down(*point).commit().wait(wait_ms)
         builder.up().commit()
         builder.send()

@@ -9,7 +9,8 @@ from alasio.testing.screenshot import image
 from module.config.config import Config
 
 from tasks.combat.boss_catch import BossBar
-from tasks.combat.field import KIBO_AWAY_TRIES, KIBO_RING_CENTER, KIBO_RING_RADIUS, FieldCombat, ring_fill
+from tasks.combat.field import (
+    KIBO_AWAY_TRIES, KIBO_QUIET, KIBO_QUIET_FIGHT, KIBO_RING_CENTER, KIBO_RING_RADIUS, FieldCombat, ring_fill)
 from tests.sim import SimDevice
 
 
@@ -475,21 +476,114 @@ class TestWorldGuard:
 
 
 
+def no_kibo():
+    """The world HUD without the 嘟噜 Lv.9 that stands there"""
+    screen = frame('combat/team_s1_start').copy()
+    screen[312:356, 600:690] = screen[312:313, 600:690]
+    return screen
+
+
 class TestProvoke:
-    def test_provoke_quest_enemy(self, clock):
-        # A quest fight: enemies stand here and nothing fights yet, no kibo plate: lock on and attack to start it
-        screen = frame('combat/team_s1_start').copy()
-        # Without the 嘟噜 Lv.9 that stands there
-        screen[312:356, 600:690] = screen[312:313, 600:690]
-        main = field(clock, screen)
-        main.field_fight(timeout=6, provoke=True)
+    def test_enemies_without_a_sign(self, clock):
+        # A quest fight: enemies stand here, no kibo plate and no HP bar. Locked on to, nothing says they are enemies
+        main = field(clock, no_kibo())
+        main.field_fight(timeout=1, provoke=True)
         assert ('tap', 'FIGHT_LOCKON') in main.inputs
-        assert any(kind == 'attack' for kind, *_ in main.inputs)
+        assert all(kind != 'attack' for kind, *_ in main.inputs)
+
+    @pytest.mark.parametrize('gone', [1, 2, 3])
+    def test_kibo_out_of_the_picture(self, clock, gone):
+        # Live 12-23: 木兜兜 on five looks, none on the sixth, three attack presses
+        looks = iter([frame('combat/team_s1_start')] * 5 + [no_kibo()] * gone)
+        main = field(clock, lambda: next(looks, frame('combat/team_s1_start')))
+        main.field_fight(timeout=2, provoke=True)
+        assert all(kind == 'hold' for kind, *_ in main.inputs)
+
+    def test_kibo_seen_by_the_fight_before(self, clock):
+        main = field(clock, frame('combat/team_s1_start'))
+        main.field_fight(timeout=1, provoke=True)
+        main.device.frame = no_kibo()
+        main.field_fight(timeout=1, provoke=True)
+        assert all(kind == 'hold' for kind, *_ in main.inputs)
+        # Long gone
+        clock.tick(KIBO_QUIET * 5)
+        main.field_fight(timeout=1, provoke=True)
+        assert ('tap', 'FIGHT_LOCKON') in main.inputs
+
+    def test_special_kibo_on_one_look(self, clock):
+        looks = iter([(310., -140.)])
+        main = field(clock, no_kibo(), special=lambda: next(looks, None))
+        main.field_fight(timeout=2, provoke=True)
+        assert all(kind == 'hold' for kind, *_ in main.inputs)
+
+    @pytest.mark.parametrize('locked', [True, False])
+    def test_kibo_locked_on_to(self, clock, locked):
+        # The lock took one from outside of the picture: it is let go, nothing is pressed
+        looks = iter([no_kibo()])
+        main = field(clock, lambda: next(looks, frame('combat/team_s1_start')))
+        main.is_field_locked_on = lambda image=None: locked and bool(main.inputs)
+        main.field_fight(timeout=2, provoke=True)
+        assert main.inputs.count(('tap', 'FIGHT_LOCKON')) == 1 + locked
+        assert all(kind != 'attack' for kind, *_ in main.inputs)
+
+    def test_ground_that_looks_like_a_lock(self, clock):
+        # Gold before the tap too: a tap to let go could lock on to the kibo
+        looks = iter([no_kibo()])
+        main = field(clock, lambda: next(looks, frame('combat/team_s1_start')))
+        main.is_field_locked_on = lambda image=None: True
+        main.field_fight(timeout=2, provoke=True)
+        assert main.inputs.count(('tap', 'FIGHT_LOCKON')) == 1
+
+    @pytest.mark.parametrize('sign', ['is_combo', 'is_auto_fighting'])
+    def test_no_bar_after_a_kibo(self, clock, sign):
+        # COMBO or native auto battle shows a fight, no bar, and the kibo of a look ago is out of the picture
+        looks = iter([frame('combat/team_s1_start')] * 3)
+        main = field(clock, lambda: next(looks, no_kibo()))
+        setattr(main, sign, lambda: True)
+        steps = []
+        main.control_step = lambda bars, **kw: steps.append(time.time() - main._field_kibo_at) or 'attack'
+        main.field_switch = lambda *a, **kw: steps.append(time.time() - main._field_kibo_at)
+        main.field_fight(timeout=9)
+        assert steps and min(steps) >= KIBO_QUIET_FIGHT
+        assert all(kind == 'hold' for kind, *_ in main.inputs)
+
+    @pytest.mark.parametrize('x, y', [(60, 420), (1010, 340), (1130, 440)])
+    def test_kibo_at_the_edge_and_between_the_buttons(self, clock, x, y):
+        screen = no_kibo()
+        screen[y - 22:y + 22, x - 45:x + 45] = frame('combat/team_s1_start')[312:356, 600:690]
+        main = field(clock, screen)
+        assert main.field_kibo_plates() == []
+        main.field_fight(timeout=1, provoke=True)
+        assert all(kind == 'hold' for kind, *_ in main.inputs)
+
+    @pytest.mark.parametrize('own', [True, False])
+    def test_enemy_of_the_task(self, clock, own):
+        # The gate of a camp left out every plate, one of them surely of the camp
+        main = field(clock, no_kibo())
+
+        def plates():
+            main._field_own = own
+            return []
+
+        main.field_kibo_plates = plates
+        main.field_fight(timeout=2, provoke=True)
+        kinds = [kind for kind, *_ in main.inputs]
+        # Lock-on alone on the first look
+        assert kinds[0] == 'tap' and ('attack' in kinds) == own
+
+    def test_every_look_before_a_boss_is_met(self, clock, monkeypatch):
+        # The guard of a boss fight is off, not that of its start
+        import tasks.combat.field as field_module
+        from tasks.world.keywords import WorldBoss
+        monkeypatch.setattr(field_module, 'boss_bar', lambda image: None)
+        main = field(clock, frame('combat/team_s1_start'))
+        main.field_fight(timeout=1, provoke=True, boss=WorldBoss.find('WorldBoss_1001004'))
+        assert all(kind == 'hold' for kind, *_ in main.inputs)
 
     def test_provoke_not_next_to_kibo_without_icon(self, clock):
         # Its plate shows the level and no icon: a species never caught
         main = field(clock, frame('combat/team_s1_start'))
-        main.field_fight(timeout=12, provoke=True)
+        main.field_fight(timeout=2, provoke=True)
         assert all(kind == 'hold' for kind, *_ in main.inputs)
 
     def test_no_provoke_by_default(self, clock):
@@ -500,7 +594,7 @@ class TestProvoke:
     def test_provoke_not_next_to_kibo(self, clock):
         # A quest fight, but a kibo plate in sight: it may be a wild kibo, nothing is provoked
         main = field(clock, frame('kibo/plate_world_night'))
-        main.field_fight(timeout=12, provoke=True)
+        main.field_fight(timeout=2, provoke=True)
         assert all(kind == 'hold' for kind, *_ in main.inputs)
 
     def test_provoke_not_near_special(self, clock):

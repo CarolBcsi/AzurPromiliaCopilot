@@ -297,10 +297,23 @@ def guard_plates(image, area=PLATE_AREA):
         list[KiboPlate]:
     """
     plates = kibo_plates_fast(image, area=area)
+    return plates + guard_levels(image, area=area, known=plates)
+
+
+def guard_levels(image, area=PLATE_AREA, known=()):
+    """
+    Args:
+        image: Screenshot, RGB
+        area (tuple): (x1, y1, x2, y2) to look in
+        known (list[KiboPlate]): Plates found already, left out
+
+    Returns:
+        list[KiboPlate]: By their 「Lv.」, without those of enemies with an HP bar
+    """
     levels = [level for level in kibo_level_plates(image, area=area)
-              if not any(_same_plate(level, p) for p in plates)]
+              if not any(_same_plate(level, p) for p in known)]
     bars = enemy_bars(image) if levels else []
-    return plates + [level for level in levels if not has_bar(image, level, bars)]
+    return [level for level in levels if not has_bar(image, level, bars)]
 
 
 def has_label(image, plate):
