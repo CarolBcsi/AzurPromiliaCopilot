@@ -84,8 +84,10 @@ FALLS_TIME = 2
 ROUTE_PASSED = 8
 # Seconds straight at the marker after a way was given up, then the way is tried again from there
 ROUTE_AGAIN = 15
-# Metres nearer on the way that count as getting on in the fight
+# Metres nearer to a place than ever on the way there that count as getting on in the fight, and seconds of the fight
+# after which neither they nor a fall do: with FIGHT_STALL a fight without damage is left after 12 minutes at the latest
 ROUTE_ON = 15
+ROUTE_ON_SECONDS = 600
 # Seconds between two jumps where the way goes over a gap
 ROUTE_JUMP = 1.
 # Towards a drop, on that share of the spots, and round a corner she goes in steps: a look can take 4 s (12-23), 17 m of
@@ -319,8 +321,9 @@ class ApproachWalk:
     # When the way was given up
     _approach_left = 0.
     _approach_jumped = 0.
-    # The least metres of the way left so far
+    # The least metres of the way to this place left so far, when the fight began
     _approach_least = 0.
+    _approach_began = 0.
     # Metres to a place above the view when it was seen there first
     _approach_above = 0
     # When the last step beside a drop ended, the marker before it, steps in a row that did not move her
@@ -352,6 +355,7 @@ class ApproachWalk:
         At the start of a fight
         """
         self._approach_way = None
+        self._approach_began = time.time()
         self._approach_first = 0
         self._approach_distance = 0
         self._approach_fallen = 0
@@ -361,6 +365,10 @@ class ApproachWalk:
         """
         She was put back to the start of the stage, or came nearer to the place on the way there: a fight overrides it
         """
+
+    def _approach_on(self):
+        if time.time() - self._approach_began < ROUTE_ON_SECONDS:
+            self.approach_got_on()
 
     def approach_walk_reset(self):
         self._approach_seen = 0.
@@ -495,8 +503,10 @@ class ApproachWalk:
         if self._approach_way is None:
             self._approach_way = 0
             self._approach_first = distance
+            self._approach_least = 0.
         elif distance > self._approach_distance + APPROACH_NEXT:
             self._approach_way += 1
+            self._approach_least = 0.
         if self._approach_way >= len(route.places):
             logger.warning(f'More places than the {len(route.places)} of scene {route.scene}')
             return
@@ -511,7 +521,6 @@ class ApproachWalk:
                                   f'{position}')
         self._approach_position = position
         self._approach_stuck = self._approach_falls = 0
-        self._approach_least = 0.
         self._approach_still = None
 
     def _approach_route_step(self, target, held):
@@ -543,7 +552,7 @@ class ApproachWalk:
             logger.warning(f'Fell on the way: {metres}m before, {target.distance}m now')
             self._approach_fallen += 1
             if self._approach_fallen <= FALLS_TIME:
-                self.approach_got_on()
+                self._approach_on()
             if self._approach_falls > ROUTE_FALLS or not self._approach_from_start(target.distance):
                 return self._approach_leave_way()
             position = self._approach_position
@@ -617,7 +626,7 @@ class ApproachWalk:
         still, left = self._approach_still, position.to_go()
         if position.by == position.way and (not self._approach_least or left < self._approach_least - ROUTE_ON):
             if self._approach_least:
-                self.approach_got_on()
+                self._approach_on()
             self._approach_least = left
         stepping = now - self._approach_stepped < 2 * ROUTE_STILL_SECONDS
         if (running or stepping) and still and abs(still[0] - target.distance) <= 1 and still[1] - left < ROUTE_STILL:

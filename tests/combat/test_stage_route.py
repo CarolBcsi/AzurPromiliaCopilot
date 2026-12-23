@@ -340,6 +340,26 @@ class TestEdges:
         assert position.above(0, 230) == 0
         assert 10 < position.above(200, 200) < 40 and position.above(-200, 200) == -position.above(200, 200)
 
+    def test_getting_on_ends(self, monkeypatch):
+        # The same metres do not count twice when the way to a place begins again, and none do in a long fight
+        now, got_on = [100.], []
+        monkeypatch.setattr('time.time', lambda: now[0])
+        monkeypatch.setattr(ApproachWalk, 'approach_got_on', lambda self: got_on.append(now[0]))
+        main = type('Main', (ApproachWalk,), {'combat_dungeon': 3003})()
+        main.approach_walk_begin()
+        main._approach_begin_way(17)
+        main._approach_distance, main._approach_least = 17, 5.
+        main._approach_begin_way(17)
+        assert main._approach_way == 0 and main._approach_least == 5
+        main._approach_begin_way(60)
+        assert main._approach_way == 1 and not main._approach_least
+        main._approach_on()
+        now[0] += marker_walk.ROUTE_ON_SECONDS - 1
+        main._approach_on()
+        now[0] += 1
+        main._approach_on()
+        assert len(got_on) == 2
+
     def test_getting_on_counts_in_the_fight(self):
         world = SceneWorld(0, StageRoute.of(DUNGEON), 3, 'projection')
         got_on = []
