@@ -198,7 +198,7 @@ def accepted(ui, spec):
     """
     from tasks.explore.minigames.runner import find_safe_interact_row
 
-    gone = Timer(1., count=1)
+    gone = Timer(.7, count=1)
     retapped = False
     seen = Timer(1.5).start()
     for _ in ui.loop(skip_first=False, timeout=Timer(5.)):
