@@ -43,10 +43,11 @@ class DuelStage(Keyword):
     spawner: int
     plane: int
     position: Tuple[float, float]
-    # Every placement of him in that plane, `position` first (a layer of the map may put him elsewhere)
+    # Where he is to be talked to in that plane, `position` first (a layer of the map may put him elsewhere)
     positions: Tuple[Tuple[float, float], ...]
-    # He strolls about his place (尼多 around his boat): look for him around it
-    wanders: bool
+    # '' he stands at one of `positions`, 'walk' he goes from one to the other and stands at each for 20 s and more
+    # (莱拉伊), 'run' he runs along them without a stop (阿拿)
+    gait: str
     # Height (y) of `position`: 赫露娅 stands on a bridge 161.8 m up, the ground under it is no way to her
     height: float
     # A trial lineup (试用对决阵容) comes with the stage, own kibo fill its empty slots

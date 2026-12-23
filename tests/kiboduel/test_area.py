@@ -272,6 +272,7 @@ class Seeker(Walker):
 
     def __init__(self, monkeypatch, seconds, found=None):
         super().__init__()
+        self.minimap = SimpleNamespace(position=None)
         self.now, self.seconds, self.found, self.talks = 1000., seconds, found, 0
         monkeypatch.setattr('alasio.base.timer.time.perf_counter', lambda: self.now)
 
@@ -286,7 +287,7 @@ class Seeker(Walker):
         self.now += self.seconds if self.talks else 600
         return True
 
-    def duel_talk(self, name=None, timeout=30, chase=False):
+    def duel_talk(self, name=None, timeout=30, gait=''):
         self.talks += 1
         return self.talks == self.found
 
