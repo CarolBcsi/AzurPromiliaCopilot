@@ -23,6 +23,7 @@ from types import SimpleNamespace
 import cv2
 
 from alasio.base.image.imfile import crop
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.story.quest.asset import QUEST_TAB_SIDE_TRACKED, QUEST_TRACK_TARGET, QUEST_TRACKED_ROW
@@ -32,18 +33,22 @@ from module.config.config_file import ConfigFile
 from module.exception import SCHEDULER_ERRORS
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
+from module.ui.draggable_list import DragList
 from tasks.base.page import page_quest
 from tasks.base.ui import UI
 from tasks.story.journal import JOURNAL_EMPTY, OCR_JOURNAL_EMPTY, QUEST_TAB
 
 # The list of side quests in the quest log, and the screens of it read at most
 JOURNAL_AREA = (85, 84, 380, 572)
+# Two of its 8 rows at least are on the views before and after a drag
+JOURNAL_LIST = DragList('JOURNAL_LIST', area=JOURNAL_AREA, drag_vector=(0.55, 0.65))
 OCR_JOURNAL_LIST = Ocr(JOURNAL_AREA, name='OCR_JOURNAL_LIST')
 # Mean difference of two looks at a list that stands still: 0.1 at most live (12-23), 8 after one pixel
 JOURNAL_STILL = 1.
 JOURNAL_SCREENS = 12
-# A swipe on it, from y to y: 4 of its 8 rows, a glide of 3 more leaves a row on both screens
-JOURNAL_LOW = (470, 230)
+# Seconds a drag that did nothing may still show on the stream. Live 12-23 one took more than 0.5: the next one came on
+# top of it, and together they went past a screen
+JOURNAL_LATE = 2
 # Ratio from which a line of the list is the name of a quest: a character misread is no other quest
 JOURNAL_SIMILAR = 0.8
 # The pin of the first row of the list is above this y
@@ -305,8 +310,11 @@ class SideJournal(UI):
         QUEST_TAB.set('side', main=self)
         self.journal_image = None
 
-    def journal_screen(self):
+    def journal_screen(self, late=False):
         """
+        Args:
+            late (bool): After a drag that did not move the list, it may still begin to
+
         Returns:
             list[str] | None: Lines of the list of side quests once it stands still, [] if the tab says it is empty,
                 None if neither was read
@@ -315,13 +323,16 @@ class SideJournal(UI):
             in: page_quest, tab side
         """
         before = None
-        for _ in self.loop(timeout=8):
+        wait = Timer(JOURNAL_LATE).start()
+        for _ in self.loop(timeout=8 + JOURNAL_LATE):
             look = crop(self.device.image, JOURNAL_AREA, copy=True)
+            if late and same_look(self.journal_image, look) and not wait.reached():
+                continue
             if not same_look(before, look):
                 before = look
                 continue
             if same_look(self.journal_image, look):
-                # Read already, the swipe moved nothing
+                # Read already, the drag moved nothing
                 return [text for text, _ in self.journal_rows]
             rows = [(row.ocr_text, row.box) for row in OCR_JOURNAL_LIST.detect_and_ocr(self.device.image)]
             if rows:
@@ -350,12 +361,12 @@ class SideJournal(UI):
         lines = texts = self.journal_screen()
         if texts == []:
             return []
-        ways = [('top', (JOURNAL_LOW[1], JOURNAL_LOW[0])), ('end', JOURNAL_LOW)]
+        ways = ['top', 'end']
         if any(row.area[1] < JOURNAL_TOP for row in self.match_multi(QUEST_TRACKED_ROW, search=None)):
             # The tracked quest is the first one
             ways.pop(0)
-        for way, (start, end) in ways:
-            # Twice the same screen: one swipe may not have taken
+        for way in ways:
+            # Twice the same screen: one drag may not have taken
             same = 0
             lines = texts
             for _ in range(JOURNAL_SCREENS):
@@ -363,14 +374,18 @@ class SideJournal(UI):
                     break
                 if find and any(is_quest(find, text) for text in texts):
                     return lines if way == 'end' else texts
-                self.device.swipe((220, start), (220, end), duration=(0.3, 0.4), name='JOURNAL_LIST')
-                last, texts = texts, self.journal_screen()
+                moved = JOURNAL_LIST.drag(self, forward=way == 'end')
+                last, texts = texts, self.journal_screen(late=not moved)
                 if texts and [normalize(t) for t in texts] == [normalize(t) for t in last]:
                     same += 1
                     continue
                 same = 0
                 if way == 'end' and texts:
                     if not screens_joined(last, texts):
+                        # Two drags at once, the first one came late: back by one
+                        moved = JOURNAL_LIST.drag(self, forward=False)
+                        texts = self.journal_screen(late=not moved)
+                    if not texts or not screens_joined(last, texts):
                         logger.warning('Quest log: the list went on by more than a screen')
                         return None
                     lines = lines + texts

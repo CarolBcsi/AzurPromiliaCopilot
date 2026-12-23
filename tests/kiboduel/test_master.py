@@ -14,7 +14,7 @@ from tasks.kiboduel.kiboduel import KiboDuel
 from tasks.kiboduel.master import MASTER_AFTER_DUEL, master_of, master_row, quest_names
 from tasks.kiboduel.record import DuelRecord
 from tasks.story.keywords import Quest
-from tasks.story.side_journal import OCR_JOURNAL_LIST, TrackedNote, quests_listed
+from tasks.story.side_journal import JOURNAL_AREA, OCR_JOURNAL_LIST, TrackedNote, quests_listed
 
 TERARA = master_of(DuelArea.find(103))
 BOX = (850, 340, 1000, 365)
@@ -531,51 +531,91 @@ class TestLog:
         rows[1::2] = ['新芽山谷'] * 12
         # A glide over more than a screen
         assert self.journal(monkeypatch, rows, step=12) is None
-        # A swipe that does not take
+        # A drag that does not take
         assert set(self.journal(monkeypatch, rows, lost=(3,))) == set(rows)
         # A list longer than what is read, one that does not come in, a tab that says it is empty
         assert self.journal(monkeypatch, [str(n) for n in range(200)]) is None
         assert self.journal(monkeypatch, []) is None
         assert self.journal(monkeypatch, [], empty='暂无该类型的任务') == []
 
-    def test_no_swipe_too_many(self, monkeypatch):
+    def test_no_drag_too_many(self, monkeypatch):
         rows = [f'{kind} {n}' for n in range(12) for kind in ('quest', 'map')]
         rows[6], rows[14] = '宝石之争', '传承意志'
-        swipes = []
+        drags = []
         # The quest shows on the first screen, or on the way to the end; the pin tells the top
-        assert self.journal(monkeypatch, rows, find=('宝石之争',), swipes=swipes) == rows[:10] and not swipes
-        lines = self.journal(monkeypatch, rows, find=('传承意志',), pinned=True, swipes=swipes)
-        assert '传承意志' in lines and len(swipes) == 2
+        assert self.journal(monkeypatch, rows, find=('宝石之争',), drags=drags) == rows[:10] and not drags
+        lines = self.journal(monkeypatch, rows, find=('传承意志',), pinned=True, drags=drags)
+        assert '传承意志' in lines and len(drags) == 2
         # On the way up, from the end of the list
         assert '宝石之争' in self.journal(monkeypatch, rows, at=14, find=('宝石之争',))
-        swipes.clear()
-        assert set(self.journal(monkeypatch, rows, pinned=True, swipes=swipes)) == set(rows)
-        whole = len(swipes)
+        drags.clear()
+        assert set(self.journal(monkeypatch, rows, pinned=True, drags=drags)) == set(rows)
+        whole = len(drags)
         # A screen is read once, however often it is looked at
         reads = []
         self.journal(monkeypatch, rows, reads=reads)
         assert reads == [0, 4, 8, 12, 14]
-        self.journal(monkeypatch, rows, swipes=swipes)
-        assert len(swipes) - whole == whole + 2
+        self.journal(monkeypatch, rows, drags=drags)
+        assert len(drags) - whole == whole + 2
+
+    @pytest.mark.parametrize('late', [1, 3, 5])
+    def test_drag_shows_late(self, monkeypatch, late):
+        # Live 12-23: the list stood still for two looks after the finger, a second drag went past a screen
+        rows = [f'{kind} {n}' for n in range(24) for kind in ('quest', 'map')]
+        drags = []
+        lines = self.journal(monkeypatch, rows, step=8, pinned=True, late=late, drags=drags)
+        assert set(lines) == set(rows) and len(drags) == 7
+
+    @pytest.mark.parametrize('only', [1, 2, 3])
+    def test_two_drags_at_once(self, monkeypatch, only):
+        # Later than is waited for: back by one, no row is missed
+        rows = [f'{kind} {n}' for n in range(24) for kind in ('quest', 'map')]
+        assert set(self.journal(monkeypatch, rows, step=8, pinned=True, late=9, only=only)) == set(rows)
 
     @staticmethod
-    def journal(monkeypatch, rows, at=0, step=4, lost=(), empty='', find=(), pinned=False, swipes=None,
-                reads=None):
-        """A list that shows 10 lines, a swipe moves it by `step`, swipes number `lost` do not"""
-        state = SimpleNamespace(at=at, swipes=0)
+    def journal(monkeypatch, rows, at=0, step=4, lost=(), empty='', find=(), pinned=False, drags=None,
+                reads=None, late=0, only=None):
+        """
+        A list that shows 10 lines, a drag moves it by `step`, drags number `lost` do not. It shows `late` looks after
+        the drag, with `only` for the drag of that number
+        """
+        state = SimpleNamespace(at=at, drags=0, coming=[])
         main = Screens(monkeypatch, ['log'])
         main.ui_ensure = lambda page: None
         main.match_multi = lambda button, search='full': [SimpleNamespace(area=(54, 97, 70, 118))] if pinned else []
+        loop = main.loop
+        x1, y1, x2, y2 = JOURNAL_AREA
+        line = (y2 - y1) // 10
+        content = np.random.default_rng(1).integers(0, 255, (max(len(rows), 10), 2, 2, 3), np.uint8)
+        content = content.repeat(line // 2, 1).repeat(148, 2).reshape(-1, 296, 3)
 
-        def swipe(start, end, **kwargs):
-            state.swipes += 1
-            if swipes is not None:
-                swipes.append(start)
-            if state.swipes not in lost:
+        def moved(move):
+            state.at = max(min(state.at + move, len(rows) - 10), 0)
+            image = np.full((720, 1280, 3), 99, np.uint8)
+            image[y1:y1 + 10 * line, x1:x1 + 296] = content[state.at * line:(state.at + 10) * line]
+            main.device.image = image
+
+        def looks(timeout=None, **kwargs):
+            seconds = getattr(timeout, 'limit', timeout)
+            for _ in loop(timeout=seconds):
+                state.coming = [(left - 1, move) for left, move in state.coming]
+                for move in [move for left, move in state.coming if left < 0]:
+                    moved(move)
+                state.coming = [c for c in state.coming if c[0] >= 0]
+                yield
+
+        def drag(start, end, **kwargs):
+            state.drags += 1
+            if drags is not None:
+                drags.append(start)
+            if state.drags not in lost:
                 move = step if end[1] < start[1] else -step
-                state.at = max(min(state.at + move, len(rows) - 10), 0)
-                main.device.image = np.full((720, 1280, 3), 99 + 2 * state.at, np.uint8)
-        main.device.swipe = swipe
+                if late and only in (None, state.drags):
+                    state.coming.append((late, move))
+                else:
+                    moved(move)
+        moved(0)
+        main.loop, main.device.drag = looks, drag
         reads = [] if reads is None else reads
         monkeypatch.setattr('tasks.story.side_journal.QUEST_TAB', SimpleNamespace(set=lambda state, main: True))
         monkeypatch.setattr('tasks.story.side_journal.OCR_JOURNAL_LIST', SimpleNamespace(
