@@ -6,6 +6,7 @@ from alasio.base.timer import Timer
 from alasio.testing.screenshot import image
 from alasio.testing.screenshot_device import ScreenshotDevice
 
+from assets.combat.finish.asset import CRISIS_STATISTICS
 from module.config.config import Config
 from tasks.chest.indicator import ChestIndicator
 from tasks.combat import chest_goal
@@ -528,6 +529,23 @@ class TestClosedPopup:
         monkeypatch.setattr(main, 'is_combat_ready', lambda: len(clicks) >= 3)
         assert main.combat_finish()
         assert clicks == [answer, 'ITEM_DETAIL_CLOSE', answer]
+
+    def test_mvp_page_on_any_scenery(self, monkeypatch, clock):
+        """
+        12-23 07:27, a won 危机讨伐: one click on the MVP page that did nothing, then 战斗统计 was not seen again before
+        the scenery behind it, stuck for 60 s
+        """
+        mvp = frame('crisis/mvp').copy()
+        # What lies behind the half transparent button
+        mvp[80:120, 1140:1245] = np.random.default_rng(1).integers(0, 255, (40, 105, 3), dtype=np.uint8)
+        main = fighter(mvp)
+        clicks = []
+        main.device.screenshot = lambda: clock.tick(0.5)
+        main.device.click = lambda button, **kwargs: clicks.append(button.name)
+        monkeypatch.setattr(main, 'is_combat_ready', lambda: len(clicks) >= 3)
+        assert not main.appear(CRISIS_STATISTICS)
+        assert main.combat_finish()
+        assert clicks == ['CRISIS_RESULT_NEXT'] * 3
 
     def test_toggle_is_left_alone(self):
         main = fighter(frame('combat/hud_auto_off'))
