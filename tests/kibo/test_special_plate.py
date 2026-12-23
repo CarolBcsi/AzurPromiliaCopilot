@@ -498,29 +498,32 @@ class TestUnreadName:
         assert ('名字看不清' in told[1]['action']) == (not caught)
 
 
-@pytest.mark.parametrize('x', [670, 692, 696, 700, 720])
+@pytest.mark.parametrize('x', [660, 688, 693, 697, 720])
 def test_after_the_word_where_the_glow_is_ahead_already(x):
     """The middle of the glow is up to 16 px off that of the word: the finger stood still at the edge of what is near"""
-    image = load('kibo/special_name_calm')
+    image = load('kibo/special_name_hidden')
     plate = special_plates(image)[0]
-
     main = Aimer([(None, True)])
     main.special_target = lambda near=None: SpecialKiboCatch.special_target(main, near)
+    # The large plate beside it is not what this is about
+    main.special_other_ahead = lambda: False
+    start = [0]
 
     def screenshot():
-        # The view turns with the finger, the body of the word starts at x
-        right, down = main.hold.offset
-        shift = (360 - plate.body[1] - round(down * special_catch.AIM_GAIN_Y),
-                 x - plate.point[0] - round(right * special_catch.AIM_GAIN))
-        main.device.image = np.roll(image, shift, axis=(0, 1))
+        # Read once in the middle, out of reach of a lock, then it steps aside to x and stands there
+        turned = main.hold.offset[0] - start[0]
+        shift = (x if main.looked > 1 else 760) - plate.point[0] - round(turned * special_catch.AIM_GAIN)
+        main.device.image = np.roll(image, (360 - plate.body[1], shift), axis=(0, 1))
 
     def loop(**kwargs):
-        for _ in range(12):
+        for main.looked in range(1, 13):
+            if main.looked == 2:
+                start[0] = main.hold.offset[0]
             screenshot()
             yield
 
     main.loop, main.aim_screenshot = loop, screenshot
-    assert main.special_aim() and main.hold.log[-1] == 'throw' and len(main.hold.log) <= 4
+    assert main.special_aim() and main.hold.log[-1] == 'throw' and main.looked <= 5
 
 
 def test_never_locked_and_only_a_glow(monkeypatch):
