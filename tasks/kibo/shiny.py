@@ -42,11 +42,11 @@ SHINY_WORDS = ('异色', '闪光', '星彩', '珍迹')
 PLATE_NAME_OFFSET = (-64, 5, 30, 20)
 # For plate_species(), px on a plate of normal size from its icon. The plate with room for a tag before the name, and
 # the rows of the name in it
-NAME_AREA = (-60, -14, 22, 20)
+NAME_AREA = (-66, -14, 28, 20)
 NAME_ROWS = (5, 18)
-# The card in the icon: radius, and share of white in it (none without an icon, .10 and more with one). The ring around
+# The card in the icon: radius, and share of white in it (none without an icon, .10-.27 with one). The ring around
 NAME_CARD = 7
-NAME_CARD_WHITE = .06
+NAME_CARD_WHITE = (.06, .35)
 NAME_RING = 12.5
 # Middle of the name: that of 「Lv.N」, or that of 「Lv.N」 and the icon. How far it may be off: a hidden tag moves it
 # by one glyph. 75 plates of 12-23: up to 1.6
@@ -56,6 +56,8 @@ NAME_OFF = 2.2
 # for five
 NAME_GLYPH = 7.5
 NAME_WIDE = 3.
+# The name is white, whatever shines through: difference of the channels
+NAME_COLOUR = 70
 # How much the plate is enlarged, and the widest gap between two glyphs then
 NAME_ZOOM = 3
 NAME_GAP = 14
@@ -139,7 +141,8 @@ def _name_line(image, plate):
 
     Returns:
         tuple[np.ndarray, float, float]: The line cut to its glyphs, their width, and how far their middle is off the
-            middle of a plate, both on a plate of normal size; None if there are none
+            middle of a plate, both on a plate of normal size; None if there are none, or if the icon or the colour of
+            the name is not that of an ordinary kibo
     """
     x, y = plate.icon
     left, top, right, bottom = (int(round(d * plate.scale)) for d in NAME_AREA)
@@ -151,7 +154,10 @@ def _name_line(image, plate):
     luma = cv2.cvtColor(area, cv2.COLOR_RGB2GRAY)
     rows, columns = np.ogrid[:size[1], :size[0]]
     from_icon = np.hypot(columns / NAME_ZOOM + NAME_AREA[0], rows / NAME_ZOOM + NAME_AREA[1])
-    middle = NAME_MIDDLE[bool((luma[from_icon < NAME_CARD] > 170).mean() >= NAME_CARD_WHITE)]
+    card = (luma[from_icon < NAME_CARD] > 170).mean()
+    if card > NAME_CARD_WHITE[1]:
+        return None
+    middle = NAME_MIDDLE[bool(card >= NAME_CARD_WHITE[0])]
     # White strokes on whatever is behind them, without the ring of the icon
     glyphs = (cv2.morphologyEx(luma, cv2.MORPH_TOPHAT, np.ones((15, 15), np.uint8)) > 45) & (luma > 150)
     glyphs[from_icon < NAME_RING] = False
@@ -162,6 +168,9 @@ def _name_line(image, plate):
     centre = (middle - NAME_AREA[0]) * NAME_ZOOM
     runs = np.split(columns, np.where(np.diff(columns) > NAME_GAP)[0] + 1)
     first, last = min(runs, key=lambda r: max(r[0] - centre, centre - r[-1], 0))[[0, -1]]
+    strokes = area[line, first:last + 1][glyphs[line, first:last + 1]].astype(int)
+    if np.median(strokes.max(axis=1) - strokes.min(axis=1)) > NAME_COLOUR:
+        return None
     return (np.ascontiguousarray(area[line, max(first - 6, 0):last + 7]), (last - first + 1) / NAME_ZOOM,
             ((first + last) / 2 - centre) / NAME_ZOOM)
 

@@ -22,7 +22,9 @@ from contextlib import contextmanager
 from alasio.logger import logger
 
 from tasks.explore.minigames.camp_labels import NEAR_TAG, name_of, read_labels, species_names
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.shiny import plate_species
+from tasks.kibo.special_plate import special_plates
 
 CLEAR, PAUSE, STOP = 'clear', 'pause', 'stop'
 # Consecutive screenshots of the objective HUD that start the challenge
@@ -70,11 +72,15 @@ class PlateGate:
             species (iterable[int]): The species instead, for a fight outside a challenge (a ParticleFarm camp)
             label (str): Name of the fight in the log, the challenge's by default
         """
-        every = species_names()
+        # As the CN and the JP client write them
+        every = {**{kibo.jp: kibo.id for kibo in KiboSpecies.instances.values() if kibo.jp}, **species_names()}
         self.spec = spec
         self.every = every
         wanted = set(group_species(spec) if species is None else species)
-        self.names = {name: kibo for name, kibo in every.items() if kibo in wanted}
+        self.names = {name: kibo.id for kibo in KiboSpecies.instances.values() if kibo.id in wanted
+                      for name in (kibo.jp, kibo.cn) if name}
+        # Two species may share a name
+        every.update(self.names)
         self.label = label or f'T{spec.type:02d} pl={spec.id}'
         self.frames = 0
         self.confirmed = False
@@ -118,12 +124,14 @@ class PlateGate:
     def species(self, image, plate):
         """
         Returns:
-            int: Species of a plate that surely names an ordinary kibo (plate_species), 0 for any other. Once per
-                screenshot
+            int: Species of a plate that surely names an ordinary kibo (plate_species), 0 for any other, and for every
+                plate while one with the word SPECIAL is on screen. Once per screenshot
         """
         if self._species[0] is not image:
-            self._species = (image, {})
+            self._species = (image, None if special_plates(image) else {})
         read = self._species[1]
+        if read is None:
+            return 0
         if plate.icon not in read:
             read[plate.icon] = plate_species(image, plate, self.every)
         return read[plate.icon]

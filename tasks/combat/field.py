@@ -253,6 +253,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if not self._field_gold and self.is_field_locked_on():
                     self.field_tap(FIGHT_LOCKON)
             return False
+        if (not locked or self._field_own) and self.field_special_now():
+            self._field_kibo_at = time.time()
+            return False
         if not locked:
             self._field_gold = self.is_field_locked_on()
             self.field_tap(FIGHT_LOCKON)
@@ -260,6 +263,16 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if self._field_own:
             self.field_attack()
         return True
+
+    def field_special_now(self):
+        """
+        The last look before something that does not fight yet is pressed: reading the names took up to seconds, a
+        special kibo may have come since. Tasks of the open world look (FieldWorldGuard).
+
+        Returns:
+            bool: If a special kibo shows on a new screenshot
+        """
+        return False
 
     def field_special_kibo(self):
         """
@@ -1029,6 +1042,13 @@ class FieldWorldGuard:
 
     def field_special_marker(self):
         return self.handle_special_marker()
+
+    def field_special_now(self):
+        self.device.screenshot()
+        if not self.is_special_here():
+            return False
+        logger.warning('A special kibo is near, no fight is started')
+        return True
 
     def field_clear(self):
         return self.special_clear_scan()
