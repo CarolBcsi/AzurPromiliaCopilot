@@ -11,9 +11,10 @@ import pytest
 
 from module.config.config import Config
 from tasks.combat.enemy import enemy_bars
-from tasks.kibo import catch, special_catch
+from tasks.kibo import catch, shiny, special_catch
 from tasks.kibo.catch import AIM_CANCEL, KiboCatchUI
 from tasks.kibo.marker import SpecialMarker, marker_over_crosshair, special_markers
+from tasks.kibo.plate import KiboPlate
 from tasks.kibo.special_catch import AIM_LOOK, SpecialKiboCatch
 from tasks.kibo.special_plate import (
     SpecialPlate, is_special_word, name_below, special_fight_plates, special_plate_name, special_plates)
@@ -407,3 +408,91 @@ def test_the_badge_is_no_part_of_the_name(monkeypatch, read):
     ui.device.click = lambda button: None
     monkeypatch.setattr(catch, 'OCR_GET_PET_NAME', SimpleNamespace(ocr_single_line=lambda image: read))
     assert ui.handle_get_pet() and ui.caught_name == '辣鸡' and ui.caught_kibo.cn == '辣鸡'
+
+
+class TestCovered:
+    """The word hidden, or another kibo at the crosshair too: no throw, and no waiting for ever"""
+
+    @staticmethod
+    def other(monkeypatch, plates, frame='special_name_calm'):
+        main = Aimer([(None, True)])
+        main.device.image = load(f'kibo/{frame}')
+        if plates is not None:
+            monkeypatch.setattr(special_catch, 'guard_plates', lambda image, area=None: plates)
+            monkeypatch.setattr(special_catch, 'has_label', lambda image, plate: True)
+            monkeypatch.setattr(special_catch, 'plate_scale', lambda image, plate: 0.)
+        main._special_word = SpecialPlate((640, 285), 40)
+        return main.special_other_ahead()
+
+    @pytest.mark.parametrize('plate, ahead', [
+        # Its own level
+        (((655, 294), 1.), False),
+        # One before it, one beside it, one whose body is far above the crosshair
+        (((700, 170), 3.4), True), (((900, 294), 1.), False), (((655, 100), 1.), False),
+        # Its plate at the same height as the word
+        (((640, 285), 2.), True)])
+    def test_another_plate(self, monkeypatch, plate, ahead):
+        assert self.other(monkeypatch, [KiboPlate(plate[0], 0.9, plate[1])]) is ahead
+
+    def test_its_own_plate_on_a_frame(self, monkeypatch):
+        assert not self.other(monkeypatch, None)
+
+    @pytest.mark.parametrize('word, other', [(None, False), (True, True)])
+    def test_given_up_after_a_while(self, monkeypatch, word, other):
+        clock = [100.]
+        monkeypatch.setattr('alasio.base.timer.time.perf_counter', lambda: clock[0])
+        main = TestFollowed.aimer([np.zeros((720, 1280, 3), np.uint8)])
+
+        def ahead():
+            clock[0] += 1.
+            main._special_word = SpecialPlate((640, 280), 44) if word else None
+            return bool(word)
+
+        def loop(**kwargs):
+            for _ in range(200):
+                yield
+
+        main.special_word_ahead, main.special_other_ahead, main.loop = ahead, lambda: other, loop
+        assert not main.special_aim() and main.hold.log == ['cancel'] and main._special_covered
+        assert special_catch.AIM_HIDDEN_SECONDS <= clock[0] - 100 <= special_catch.AIM_HIDDEN_SECONDS + 2
+
+
+class TestUnreadName:
+    @pytest.fixture
+    def record(self, monkeypatch):
+        record = shiny.ShinyRecord(None, readonly=True)
+        monkeypatch.setattr(shiny.ShinyRecord, 'for_config', classmethod(lambda cls, config: record))
+        return record
+
+    @pytest.fixture
+    def told(self, monkeypatch):
+        told = []
+        monkeypatch.setattr('module.notify.notify_shiny', lambda config, **kwargs: told.append(kwargs))
+        return told
+
+    @pytest.mark.parametrize('caught, kept', [('辣鸡', '辣鸡'), ('', '')])
+    def test_caught_and_completed(self, record, told, caught, kept):
+        main = Aimer([(None, False)])
+        main.__dict__['minimap'] = SimpleNamespace(plane=101000, position=(243.9, 184.4))
+        main.special_steps_clear('test')
+        for name in ('special_follower_away', 'special_end'):
+            setattr(main, name, lambda: None)
+        sign = SpecialPlate((640, 285), 40)
+        main.special_approach = lambda *args, **kwargs: sign
+        main.special_name_here = lambda sign=None: ''
+        thrown = []
+
+        def catch_it(marker, kind):
+            thrown.append(kind)
+            main.caught_name = caught
+            return 'caught'
+
+        main.special_catch = catch_it
+        main.field_attack = lambda *args, **kwargs: pytest.fail('attacked')
+        assert main.special_run() == 'caught' and thrown == ['']
+        assert '名字看不清' in told[0]['action'] and '绝不攻击' in told[0]['action']
+        seen, last = record.rows
+        assert (seen['status'], last['status']) == ('seen', 'caught')
+        assert kept in seen['name'] and seen['name'] == last['name']
+        assert bool(seen.get('unread')) == (not caught)
+        assert ('名字看不清' in told[1]['action']) == (not caught)

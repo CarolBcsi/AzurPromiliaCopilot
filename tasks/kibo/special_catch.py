@@ -41,7 +41,7 @@ from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.marker import (
     MARKER_RANGE, marker_bearing, marker_over_crosshair, marker_turn, minimap_special, rare_markers, special_markers)
-from tasks.kibo.plate import guard_plates, has_label
+from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, plate_scale
 from tasks.kibo.rare_record import RareRecord
 from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, plate_name, plate_width
 from tasks.kibo.special import (
@@ -99,6 +99,13 @@ AIM_NEAR = (45, 90)
 AIM_UNLOCKED = 6
 # Seconds of these looks at least, one where only the glow of the word is followed takes 0.3 s
 AIM_UNLOCKED_SECONDS = 5.
+# Seconds on a lock whose word can not be read, or with another kibo in front of it: then from another side
+AIM_HIDDEN_SECONDS = 8.
+# The level of its own plate from the word, in widths of the word: 0.34-0.43 right, 0.20-0.29 down on the frames seen.
+# The body below another plate: px of a plate of normal size to a side, and down
+OWN_LEVEL = ((0.2, 0.55), (0.12, 0.45))
+FRONT_BODY = (45, 15, 180)
+FRONT_AREA = (440, 60, 840, 345)
 AIM_LOOK = ((0, 0), (0, -25), (0, 25), (-40, 0), (40, 0))
 AIM_WORD = (640, 275)
 # Finger px that turn the view by a degree
@@ -351,6 +358,8 @@ class SpecialKiboCatch(KiboCatch):
     _special_word = None
     # If only its glow was followed on the last look
     _special_tracked = False
+    # If the last aim ended on a lock that could not be told to be its own
+    _special_covered = False
     # On the way out of a fight; the Timer of the whole catch, None for a 珍迹 kibo
     _special_flees = False
     _special_limit = None
@@ -444,7 +453,10 @@ class SpecialKiboCatch(KiboCatch):
         species = 0
         if status == 'caught':
             species = self.caught_kibo.id if self.caught_kibo is not None else self.rare_species if self._rare else 0
-        record.add(status, label, plane=plane, position=position, screenshot=self.special_shot, species=species)
+        record.add(status, label, plane=plane, position=position, screenshot=self.special_shot, species=species,
+                   unread=not self.special_name)
+        if status == 'caught' and self.special_name:
+            record.name_seen(label, since=self._special_since, species=species)
         record.save()
         with self.config.batch_set():
             if status == 'caught':
@@ -1118,6 +1130,41 @@ class SpecialKiboCatch(KiboCatch):
         x, y = plate.body
         return abs(x - CROSSHAIR[0]) <= AIM_NEAR[0] and abs(y - CROSSHAIR[1]) <= AIM_NEAR[1]
 
+    def special_other_ahead(self):
+        """
+        Returns:
+            bool: If the plate of another kibo tells that this one stands at the crosshair, before it or behind it: the
+                lock may be on that one
+        """
+        image, word = self.device.image, self._special_word
+        for plate in guard_plates(image, area=FRONT_AREA):
+            if not has_label(image, plate):
+                continue
+            right, down = ((plate.icon[i] - word.point[i]) / word.width for i in (0, 1))
+            if OWN_LEVEL[0][0] <= right <= OWN_LEVEL[0][1] and OWN_LEVEL[1][0] <= down <= OWN_LEVEL[1][1]:
+                continue
+            scale = plate_scale(image, plate) or plate.scale
+            aside = abs((CROSSHAIR[0] - plate.icon[0]) / scale - PLATE_BODY[0])
+            if aside <= FRONT_BODY[0] and FRONT_BODY[1] <= (CROSSHAIR[1] - plate.icon[1]) / scale <= FRONT_BODY[2]:
+                logger.info(f'Special kibo: {plate} is at the crosshair too, no throw')
+                return True
+        return False
+
+    def special_aim_covered(self, timer):
+        """
+        Args:
+            timer (Timer): Of this aim, runs from the first lock that could not be told to be its own
+
+        Returns:
+            bool: If it was waited for long enough
+        """
+        if not timer.started():
+            timer.start()
+        self._special_covered = timer.reached()
+        if self._special_covered:
+            logger.info('Special kibo: hidden on the lock, no throw, from another side')
+        return self._special_covered
+
     def special_aim(self, min_rate=0.):
         """
         starlink_aim() for a special kibo: the crosshair goes to its marker or the word SPECIAL on its plate, and the
@@ -1142,10 +1189,14 @@ class SpecialKiboCatch(KiboCatch):
         self.aim_progress = None
         self.aim_offset = (0, 0)
         self._special_word = None
+        self._special_covered = False
         thrown = False
         stopped = None
         blind = turns = rises = looks = 0
         since, unlocked = time.time(), Timer(AIM_UNLOCKED_SECONDS, count=AIM_UNLOCKED)
+        covered = Timer(AIM_HIDDEN_SECONDS, count=3)
+        # Seconds and px off the crosshair of each look, for the log
+        way = []
         # Where the finger looks around from, the way it went when the sign was lost, and if the lock is its own
         base, lost, own = (0, 0), None, False
         hold = self.aim_hold()
@@ -1160,6 +1211,8 @@ class SpecialKiboCatch(KiboCatch):
                     self._special_word = None
                     if own and self.is_target_locked():
                         # Leaves hide the plate and the marker in turns (12-22): held on the lock until one shows
+                        if self.special_aim_covered(covered):
+                            break
                         continue
                     own = False
                     # Its marker at the edge tells the side, else on the way it was seen last. Nothing is thrown there
@@ -1194,17 +1247,25 @@ class SpecialKiboCatch(KiboCatch):
                     continue
                 body, sign = target
                 ex, ey = body[0] - CROSSHAIR[0], body[1] - CROSSHAIR[1]
+                way.append(f'{time.time() - since:.1f}s {ex:+d},{ey:+d}')
                 ahead = abs(ex) <= AIM_NEAR[0] and abs(ey) <= AIM_NEAR[1]
                 own = ahead and (own or not self._special_tracked)
                 if ahead:
                     # The word took up to a second to read
                     self.aim_screenshot()
                     if self.is_target_locked():
-                        if sign == 'plate' and self._special_word is not None and not self.special_word_ahead():
+                        if sign == 'plate' and self._special_word is not None:
+                            word = self.special_word_ahead()
                             if self._special_word is None:
                                 # Looked for from here, not from where the finger went down
                                 base, lost = hold.offset, None
-                            continue
+                            elif not word:
+                                # It walked on, after it
+                                continue
+                            if not word or self.special_other_ahead():
+                                if self.special_aim_covered(covered):
+                                    break
+                                continue
                         self.aim_how = f'special {sign}'
                         self.aim_rate = self.starlink_rate()
                         self.aim_progress = self.starlink_progress()
@@ -1245,7 +1306,7 @@ class SpecialKiboCatch(KiboCatch):
         if thrown:
             logger.info(f'Star-link throw ({self.aim_how}) at {hold.offset[0]:+d},{hold.offset[1]:+d}, '
                         f'rate {self.aim_rate}%')
-        logger.attr('SpecialAim', f'{looks} looks, {time.time() - since:.1f}s, thrown: {thrown}')
+        logger.attr('SpecialAim', f'{looks} looks, {time.time() - since:.1f}s, thrown: {thrown}, way {" ".join(way[:30])}')
         return thrown
 
     def _level_camera_pitch(self):
@@ -1537,7 +1598,7 @@ class SpecialKiboCatch(KiboCatch):
                     self.special_step_back()
                 # Nothing locked twice in a row: something is between. Knocked out says nothing about that
                 unlocked = unlocked + 1 if result == 'none' and not self.knocked_out else 0
-                around = unlocked >= 2
+                around = unlocked >= 2 or result == 'none' and self._special_covered
                 if around:
                     unlocked = 0
             if result != 'card_unreadable':
@@ -1898,7 +1959,10 @@ class SpecialKiboCatch(KiboCatch):
                     '看不清是异色、闪光还是星彩，所以只提醒，没有攻击',
                     'its kind could not be read, so only told you, not attacked'))
                 return 'left'
-            self.special_report('seen', kind, ('正在用星结卡抓，绝不攻击', 'catching it with cards, never attacked'))
+            self.special_report('seen', kind, ('正在用星结卡抓，绝不攻击', 'catching it with cards, never attacked')
+                                if self.special_name else (
+                '名字看不清，按特殊奇波处理：正在用星结卡抓，绝不攻击',
+                'its name could not be read, taken as a special one: catching it with cards, never attacked'))
             result = self.special_catch(marker, kind)
             return self.special_result(result, kind)
         finally:
@@ -2000,6 +2064,8 @@ class SpecialKiboCatch(KiboCatch):
             # Its showcase tells the kind, 「星彩棕木鹿」; the plate of one that fights has no name
             self.special_name = self.caught_name
             kind = kind or special_kind(self.caught_name)
+        elif result == 'caught' and not self.special_name:
+            actions[result] = '已用星结卡抓到，名字看不清', 'caught with a star-link card, its name could not be read'
         self.special_report('caught' if result == 'caught' else 'left', kind, actions[result])
         self._special_over = result in ('caught', 'gone')
         return result if result in ('caught', 'gone') else 'left'
