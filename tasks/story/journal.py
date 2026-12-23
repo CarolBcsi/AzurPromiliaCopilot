@@ -6,7 +6,7 @@ The quest log 任务 (the note icon of the world HUD, 任务 of the main menu). 
   one line a target with a circle before it ("寻找可疑的营地 (在10点到14点继续)"), the rewards, 查看目标.
   The tab is empty (暂无该类型的任务) between two quests, e.g. while the next one waits for a 星识等级.
 - 长路余音: the side quests in a list on the left (name, map), the one selected on the right, 追踪目标.
-- 活动任务: the quests that open an event, seen empty so far.
+- 活动任务: quests of events, the same list. The one that opens a training sim is not in it, see event_story.py.
 """
 from alasio.base.timer import Timer
 from alasio.logger import logger

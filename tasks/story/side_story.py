@@ -158,12 +158,16 @@ class SideQuestSkipStore:
         self.tries = {}
         # Quest id -> runs it used up since its last step
         self.slow = {}
+        # Quests that are for the player and were told, kept over the days
+        self.told = []
         self.load()
 
     def load(self):
         if not self.file.exists():
             return
         data = self.file.load()
+        told = data.get('told')
+        self.told = told if isinstance(told, list) else []
         if data.get('day') != self.day:
             logger.info(f'SideQuest skip store reset for new game day {self.day} (was {data.get("day")})')
             self.save()
@@ -183,6 +187,7 @@ class SideQuestSkipStore:
             'skipped': self.skipped,
             'tries': self.tries,
             'slow': self.slow,
+            'told': self.told,
         })
 
     def is_skipped(self, quest_id):
@@ -699,21 +704,34 @@ class SideQuest(SideJournal, StoryQuest):
             run.skipped[quest.cn] = 'ui_error'
             return 'skipped'
 
+        self.side_begin(quest)
+        state = self.story_state()
+        if state is None:
+            if self.journal_side_track(quest):
+                state = self.story_state()
+        return self.side_play(quest, state, deadline, skip_store, run)
+
+    def side_begin(self, quest):
         self.side_active_quest = quest
         self.story_progress = None
         self.story_blocker = ''
         self.story_retry = False
         self.story_indoors = None
-        tries = {}
 
-        state = self.story_state()
-        if state is None:
-            if self.journal_side_track(quest):
-                state = self.story_state()
+    def side_play(self, quest, state, deadline, skip_store, run):
+        """
+        The steps of a quest that is on the HUD.
+
+        Args:
+            state (QuestState | None): Its first step, None if the tracker does not show it
+
+        Returns:
+            str: See side_run_quest()
+        """
         if state is None:
             self.story_capture(f'side_untracked_{quest.id}')
             return 'retry'
-
+        tries = {}
         while True:
             if time_up(deadline) and not self.story_blocker and (
                     turn_stopped(self.config) or not (self.is_story_dungeon() or self.side_fight_near(state, tries))):

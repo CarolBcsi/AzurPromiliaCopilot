@@ -66,7 +66,7 @@ from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
 from tasks.story.marker import TRACKER_AREA, minimap_stars, quest_marker, star_world, tracker_image
-from tasks.story.objective import enters_dungeon, form_name, next_goal, objective_goal, step_door, step_objectives, xz
+from tasks.story.objective import form_name, next_goal, objective_goal, step_door, step_objectives, xz
 from tasks.story.parking import (DUNGEON_TRIES, REASONS_AT_ONCE, STEP_REVISION, STEP_TRIES, ParkedStep, parked_reason,
                                  parked_text, place_text, step_key)
 from tasks.story.progress import parked_load, parked_save, story_load, story_save
@@ -137,8 +137,6 @@ MARKER_TURN_SMALL = 42
 # the hall was 24 m below, the walk at its star went nowhere while 前往 showed)
 DOOR_ROW = '前往'
 
-# Rows of the entrance of a story dungeon whose door is not in the data, see enters_dungeon()
-DUNGEON_ROWS = ('传送', '进入')
 # The rows of the HUD, one per interaction in range
 OCR_STORY_ROWS = Ocr(INTERACT_AREA, name='OCR_STORY_ROWS')
 # The message of the dialog 提示
@@ -504,12 +502,11 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 if reason:
                     raise StoryScene(reason)
                 return True
+            if self.is_story_over():
+                return True
             if self.ui_additional():
                 idle.reset()
                 dark.clear()
-                continue
-            if self.handle_story_setup():
-                idle.reset()
                 continue
             left = self.story_scene_left()
             if left:
@@ -543,13 +540,10 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         logger.warning('Story scene: the world HUD did not come back')
         raise StoryScene('scene')
 
-    def handle_story_setup(self):
+    def is_story_over(self):
         """
-        The page of a story dungeon that asks for a team and stamina (单人挑战): not entered by the story, see
-        EventQuest.
-
         Returns:
-            bool: If handled
+            bool: If the page the quest ends with is there instead of the world, see EventQuest
         """
         return False
 
@@ -895,8 +889,6 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         door = next(filter(None, (step_door(o) for o in step_objectives(state.quest, step, state.target))), None)
         if door is not None:
             buttons += variants(door.action)
-        elif not buttons and enters_dungeon(state.quest, step):
-            buttons += [text for row in DUNGEON_ROWS for text in variants(row)]
         if not buttons:
             return None
         for result in OCR_STORY_ROWS.detect_and_ocr(self.device.image):
@@ -1055,6 +1047,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 break
             if not self.is_story_hud():
                 settle.clear()
+                if self.is_story_over():
+                    break
                 if self.handle_hand_in():
                     acted = True
                     continue
@@ -1508,6 +1502,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             for _ in self.loop(timeout=timeout):
                 if not self.is_story_hud():
                     joystick.release()
+                    if self.is_story_over():
+                        return False
                     if self.ui_additional():
                         continue
                     if self.is_story_scene():

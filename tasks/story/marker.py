@@ -177,8 +177,9 @@ def blue_blobs(image):
 
 def teal_blobs(image):
     """
-    Centres of the teal glows of 活动任务, excluding the HUD: the colours of the icon itself, no frame of it on the HUD
-    is at hand. Grass has less blue than red, the sky and water more blue than green.
+    Centres of the teal glows of 活动任务, excluding the HUD: the colours of the icon itself. Found on 27 of 28 frames
+    of the HUD (JP, 12-22), the last one has it behind her hair. Grass has less blue than red, the sky and water more
+    blue than green.
     """
     r, g, b = (image[..., k].astype(np.int16) for k in range(3))
     return _glow_centres((g > 90) & (g - r > 45) & (b - r > 25) & (b <= g + 5))

@@ -1,32 +1,28 @@
 """
-The quests of tab 活动任务 (QuestType 4): an event may stay closed until its quest is done (game_events guideTaskId:
-开幕，狩猎盛典！ 900001 opens 刃鸣！狩猎盛典！). They run in the SideQuest task, before the side quests.
+The quests of an event. Two ways lead to them:
 
-Such a quest has one step, "go to a place", and is done by a story dungeon there. The dungeon has a quest of its own of
-the same name (type 11, its parent is the event's quest), its steps are on the HUD while she is inside.
+- Tab 活动任务 of the quest log lists some (栗栗花的大计划 401002). They run in the SideQuest task, before the side
+  quests.
+- The quest an event opens after (game_events guideTaskId: 开幕，狩猎盛典！ 900001 of 刃鸣！狩猎盛典！) is in no log. The
+  page of the event asks "是否立即前往？", and 确认 loads a story dungeon at once, for no stamina (JP live 12-22). The
+  dungeon has a quest of the same name (type 11, its parent is the event's quest), whose steps are on the HUD in there:
+  walk to two markers, a story, then the page of the event opens by itself. The EventSim task starts it.
 """
-import re
 from dataclasses import replace
 
 from alasio.logger import logger
 
-from assets.combat.prepare.asset import SETUP_CHECK, SETUP_START
-from module.base.words import has_any_word
-from module.ocr.ocr import Ocr
-from tasks.base.page import page_main
-from tasks.combat.stamina import CombatStamina
+from tasks.base.page import page_event_sim, page_main
 from tasks.story.keywords import Quest
-from tasks.story.side_story import SideQuest, side_quest_state
+from tasks.story.side_story import SideQuest, SideQuestRun, SideQuestSkipStore, side_quest_state
 
+EVENT_QUEST_TAB = 4
 EVENT_QUEST_TYPE = 4
-# What the page 单人挑战 says the reward costs: 领取奖励需要消耗 30, or 首次领取不消耗原初之流
-OCR_SETUP_COST = Ocr((130, 526, 540, 556), name='OCR_SETUP_COST')
-SETUP_FREE = '首次领取不消耗原初之流'
-SETUP_PRICE = re.compile(r'(?:消耗|消費)(\d+)$')
-# Stamina a dungeon of an event quest may cost. Prices are tens: a 30 read in part is a 3
-SETUP_COSTS = (0, 10, 20)
-# Taps on 开始委托 in a run of a quest: the second one if the first was lost, no new try of a lost dungeon
-SETUP_STARTS = 2
+# 「星冕杯」 大赛 opens the ranked kibo duels against other players, which are for the player
+PLAYER_EVENT_QUESTS = frozenset({403002})
+# Seconds the story dungeon takes to load after 确认 (40 on JP), and the page of the event after its last story
+EVENT_SCENE_LOAD = 150
+EVENT_PAGE_WAIT = 20
 
 
 def is_event_quest(quest, inside=False):
@@ -36,11 +32,9 @@ def is_event_quest(quest, inside=False):
         inside (bool): A part of one inside its story dungeon
 
     Returns:
-        bool: If it is a quest of tab 活动任务
+        bool: If it is a quest of tab 活动任务, whatever its type: 「星冕杯」 大赛 is a side quest by type
     """
-    if inside:
-        return quest.type == 11 and quest.tab == EVENT_QUEST_TYPE
-    return quest.type == EVENT_QUEST_TYPE
+    return quest.tab == EVENT_QUEST_TAB and (quest.type == 11) == inside
 
 
 def match_event_quest(name, inside=False):
@@ -76,21 +70,20 @@ def event_quest_state(entry, inside=False):
     return replace(state, quest=quest, target=target, candidates=(target,) if target is not None else ())
 
 
-def setup_cost(text):
+def event_opening_part(quest):
     """
     Args:
-        text (str): OCR_SETUP_COST
+        quest (Quest | None): The quest an event opens after
 
     Returns:
-        int | None: Stamina, 0 if the first run is free, None if the line is not read
+        Quest | None: Its part inside the story dungeon, None if the data has none
     """
-    if has_any_word(text, SETUP_FREE):
-        return 0
-    matched = SETUP_PRICE.search(text.replace(' ', ''))
-    return int(matched[1]) if matched else None
+    if quest is None:
+        return None
+    return next((q for q in Quest.instances.values() if q.parent == quest.id and is_event_quest(q, inside=True)), None)
 
 
-class EventQuest(CombatStamina, SideQuest):
+class EventQuest(SideQuest):
     """
     Pages:
         in: Any
@@ -98,9 +91,6 @@ class EventQuest(CombatStamina, SideQuest):
     """
     quest_type = EVENT_QUEST_TYPE
     side_tab = 'event'
-    # (cost, stamina) of the page 单人挑战 read last, two equal reads decide
-    _setup_last = None
-    _setup_starts = 0
 
     def side_match(self, name):
         return match_event_quest(name)
@@ -111,40 +101,80 @@ class EventQuest(CombatStamina, SideQuest):
     def side_is_active(self, quest):
         return super().side_is_active(quest) or quest.parent == self.side_active_quest.id
 
+    def is_story_over(self):
+        # Not a scene to tap through: its buttons start a run
+        return self.ui_page_appear(page_event_sim)
+
     def story_state(self):
+        if self.is_story_over():
+            return None
         if not self.is_story_dungeon():
             self.ui_ensure(page_main)
         return self.story_tracker()
 
-    def handle_story_setup(self):
+    def journal_side_list(self, skip_first_screenshot=True):
+        found = super().journal_side_list(skip_first_screenshot=skip_first_screenshot)
+        for quest in found:
+            if quest.id in PLAYER_EVENT_QUESTS:
+                self.event_quest_tell(quest)
+        return [quest for quest in found if quest.id not in PLAYER_EVENT_QUESTS]
+
+    def event_quest_tell(self, quest):
         """
-        Enter the quest's dungeon from the page 单人挑战 with the team that stands there, if its price is read, at most
-        20 and there is as much natural stamina. Nothing is refilled. Any other page is left by the caller.
+        Tells the player once that a quest of the log is left to them.
+        """
+        from module.notify import notify_lang, send, text
+        store = SideQuestSkipStore(self.config)
+        if quest.id in store.told:
+            return
+        logger.info(f'Event quest {quest.cn} ({quest.id}) is for the player')
+        store.told.append(quest.id)
+        store.save()
+        lang = notify_lang(self.config)
+        send(self.config, 'need_you', text(lang, f'活动任务「{quest.cn}」留给你', f'Event quest 「{quest.cn}」 is yours'), [
+            text(lang, '它开启与其他玩家的排位对决，APC 不会代打，也不会再提醒',
+                 'It opens the ranked duels against other players. APC does not play them and will not remind you again')])
+
+    def event_opening_run(self, quest, deadline):
+        """
+        Plays the quest an event opens after, once its question was confirmed.
+
+        Args:
+            quest (Quest): 900001
+            deadline (Timer | float): See time_up(). The dungeon is played to its end, only a stop ends it early
 
         Returns:
-            bool: If handled
-        """
-        if not self.appear(SETUP_CHECK) or self._setup_starts >= SETUP_STARTS:
-            return False
-        read = setup_cost(OCR_SETUP_COST.ocr_single_line(self.device.image)), self.stamina_read_top()
-        if read != self._setup_last:
-            self._setup_last = read
-            return True
-        cost, stamina = read
-        if cost not in SETUP_COSTS or stamina is None or stamina < cost:
-            logger.warning(f'Event quest: the dungeon costs {cost}, stamina {stamina}, not entered')
-            return False
-        if self.appear_then_click(SETUP_START, interval=5):
-            logger.info(f'Event quest: enter the dungeon, it costs {cost} of {stamina} stamina')
-            self.story_capture('event_setup')
-            self._setup_starts += 1
-        return True
+            bool: If it was played to its end. The event tells if it is open now
 
-    def side_run_quest(self, quest, deadline, skip_store, run):
-        self._setup_last, self._setup_starts = None, 0
-        outcome = super().side_run_quest(quest, deadline, skip_store, run)
+        Pages:
+            in: the loading of the story dungeon
+            out: page_event_sim, or page_main
+        """
+        logger.hr(f'Event opening {quest.cn}', level=1)
+        self.side_begin(quest)
+        for _ in self.loop(timeout=EVENT_SCENE_LOAD):
+            if self.is_story_dungeon():
+                break
+            if self.is_story_over():
+                return True
+            self.ui_additional()
+        else:
+            logger.warning('Event opening: the story dungeon did not load')
+            self.story_capture('event_opening_load')
+            return False
+        run = SideQuestRun()
+        store = SideQuestSkipStore(self.config)
+        outcome = self.side_play(quest, self.story_state(), deadline, store, run)
+        logger.attr('EventOpening', f'{outcome}, {run}')
         if self.is_story_dungeon():
-            # Its door is the way out, after the last step as well as after one that can not be done
-            logger.info(f'Event quest: {outcome}, out of the story dungeon')
+            # Its door is the way out of one that can not be played
             self.story_leave()
-        return outcome
+            return False
+        if outcome != 'retry':
+            return False
+        # The world shows for some seconds before the page of the event
+        for _ in self.loop(timeout=EVENT_PAGE_WAIT):
+            if self.is_story_over():
+                break
+            self.ui_additional()
+        return True

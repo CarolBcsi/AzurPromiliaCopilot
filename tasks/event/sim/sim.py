@@ -79,11 +79,23 @@ class SimOtherPageError(Exception):
 
 class SimQuestError(Exception):
     """
-    The event opens after a quest, which is for the player to do. The message is the name of the quest
+    The event opens after a quest. The message is the name of the quest
     """
+
+    def __init__(self, quest, entered=False):
+        """
+        Args:
+            quest (str): Its name as read
+            entered (bool): If its question was confirmed, the story dungeon of the quest loads then
+        """
+        super().__init__(quest)
+        self.entered = entered
 
 
 class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
+    # Events whose quest was played in this run
+    sim_quests_played = frozenset()
+
     def sim_enter(self):
         """
         Returns:
@@ -91,7 +103,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
 
         Raises:
             SimOtherPageError: If the page does not have the name of the event. It is left as it is
-            SimQuestError: If the event wants a quest first. Its question is answered with no
+            SimQuestError: If the event wants a quest first. Its question is answered with no unless sim_quest_wanted()
 
         Pages:
             in: Any
@@ -105,8 +117,9 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         shown = Timer(1.5, count=3).start()
         hidden = Timer(2, count=2)
         asked = Timer(1, count=2)
+        confirmed = Timer(5, count=5)
         names = 0
-        quest = ''
+        quest, entered = '', False
         for _ in self.loop(timeout=50):
             if self.appear(SIM_EARLY_CHECK):
                 if not self.sim_early_wanted():
@@ -117,14 +130,22 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 self.click_interval(SIM_EARLY_CONFIRM, interval=5)
                 continue
             if self.appear(POPUP_CONFIRM):
+                if entered and not confirmed.reached():
+                    # Still going away: read half faded it would be another question, and cancelled
+                    continue
                 # 提前体验 has the same button and is told by its title a moment later
                 if asked.start().reached():
                     quest = self.sim_quest_needed(self.sim_question())
-                    self.handle_popup_cancel()
+                    entered = bool(quest) and self.sim_quest_wanted(quest)
+                    if entered:
+                        self.handle_popup_confirm()
+                        confirmed.reset()
+                    else:
+                        self.handle_popup_cancel()
                 continue
             asked.clear()
             if quest:
-                raise SimQuestError(quest)
+                raise SimQuestError(quest, entered=entered)
             if self.appear(SIM_HUB_CHECK):
                 hidden.clear()
                 if self.handle_sim_guide():
@@ -179,6 +200,59 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         if found is None or GameEvent.find_ocr(found['event'] or found['event_jp']) != GameEvent.find(self.sim.id):
             return ''
         return found['quest'] or found['quest_jp']
+
+    def sim_quest_wanted(self, quest):
+        """
+        Args:
+            quest (str): Name of the quest the sim opens after
+
+        Returns:
+            bool: If it is to be played now: the player allows it, its steps are in the data, once a run and no more
+                after SIDE_QUEST_TRIES of a day
+        """
+        from tasks.story.event_story import event_opening_part, match_event_quest
+        from tasks.story.side_story import SIDE_QUEST_TRIES, SideQuestSkipStore
+        if not self.config.EventSim.OpeningQuest or self.sim.id in self.sim_quests_played:
+            return False
+        found = match_event_quest(quest)
+        if event_opening_part(found) is None:
+            logger.warning(f'The quest {quest} is not in the data')
+            return False
+        store = SideQuestSkipStore(self.config)
+        return not store.is_skipped(found.id) and store.tries_of(found) < SIDE_QUEST_TRIES
+
+    def sim_open(self, limit):
+        """
+        sim_enter(), through the quest the event opens after.
+
+        Args:
+            limit (TurnLimit): Of the run
+
+        Returns:
+            bool: See sim_enter()
+
+        Raises:
+            SimQuestError: If the event still wants its quest
+
+        Pages:
+            in: Any
+            out: page of the sim
+        """
+        try:
+            return self.sim_enter()
+        except SimQuestError as e:
+            if not e.entered:
+                raise
+            quest = str(e)
+        from tasks.story.event_story import EventQuest, match_event_quest
+        from tasks.story.side_story import SideQuestSkipStore
+        self.sim_quests_played.add(self.sim.id)
+        found = match_event_quest(quest)
+        SideQuestSkipStore(self.config).add_try(found)
+        done = EventQuest(self.config, self.device).event_opening_run(found, limit)
+        logger.attr('EventOpeningDone', done)
+        # The event itself tells if it is open: its question comes again, or its page
+        return self.sim_enter()
 
     def sim_map_open(self):
         """
@@ -450,7 +524,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         """
         from module.notify import notify_lang, send, text
         event = GameEvent.find(self.sim.id)
-        logger.warning(f'{event.cn} opens after the quest {quest}, which is for the player to do')
+        logger.warning(f'{event.cn} opens after the quest {quest}, which is left to the player')
         if self.sim_record().get('quest') == quest:
             return
         self.sim_record_set(quest=quest)
@@ -463,6 +537,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
     @alasio_task('EventSim')
     def run(self):
         limit = TurnLimit(self.config, self.config.EventSim.TimeLimit * 60).start()
+        self.sim_quests_played = set()
         more = False
         events = self.sim_events()
         # An ending pays more than a run after the last one, so the endings of all events come first
@@ -474,7 +549,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 continue
             self.sim_load(ident)
             try:
-                opened = self.sim_enter()
+                opened = self.sim_open(limit)
             except SimOtherPageError as e:
                 # Only this one is left out. The way to the other, or to the main screen, begins with the X of the page
                 self.sim_leave_out(e)

@@ -110,7 +110,7 @@ class TestLeave:
 
 
 class TestQuest:
-    """After 提前体验 the event asks to go to its opening quest (CN, live 12-23). It is told, never confirmed"""
+    """After 提前体验 the event asks to go to its opening quest (CN live 12-23, JP live 12-22)"""
     CN = '解锁活动「刃鸣!狩猎盛典!」需要完成任务「开幕,狩猎盛典!」,是否立即前往?'
     JP = ('イベント「刃鳴散る！狩猟の祭典」を解放するにはクエスト「開幕、狩猟の祭典！」を完了する必要があります。'
           '今すぐ向かいますか？')
@@ -137,6 +137,7 @@ class TestQuest:
         monkeypatch.setattr(main, 'event_tab_find', lambda event: (None, True))
         monkeypatch.setattr(main, 'click_interval', lambda button, interval: clicks.append(str(button)))
         monkeypatch.setattr(main, 'sim_question', lambda: text)
+        main.config.EventSim.OpeningQuest = False
 
         def cancel():
             clicks.append('cancel')
@@ -150,6 +151,88 @@ class TestQuest:
         else:
             assert not main.sim_enter()
             assert clicks[0] == 'cancel' and set(clicks) <= {'cancel', 'SIM_EVENT_GO'}
+
+    @pytest.mark.parametrize('lang, frame', [('cn', 'sim_quest_60002'), ('jp', 'jp_sim_quest_60002')])
+    @pytest.mark.parametrize('wanted', [True, False])
+    def test_question(self, monkeypatch, fast, store, lang, frame, wanted):
+        """The question itself on both clients: 确认 if the player wants the quest played, else 取消"""
+        set_game_lang(lang)
+        try:
+            picture = image_load(os.path.join(os.path.dirname(__file__), f'../../collection/event/sim/{frame}.webp'))
+            main = EventSim(Config('template', task='EventSim'), device=ScreenshotDevice(picture))
+            TestEnter.enter(main, monkeypatch, 60002)
+            main.config.EventSim.OpeningQuest = wanted
+            clicks = []
+            monkeypatch.setattr(main, 'event_tab_enter', lambda event: True)
+
+            def answer(name):
+                clicks.append(name)
+                main.device.set_image(load_image('tabs'))
+
+            monkeypatch.setattr(main, 'handle_popup_cancel', lambda: answer('cancel'))
+            monkeypatch.setattr(main, 'handle_popup_confirm', lambda: answer('confirm'))
+            with pytest.raises(SimQuestError, match='狩') as error:
+                main.sim_enter()
+            assert clicks == ['confirm' if wanted else 'cancel'] and error.value.entered is wanted
+        finally:
+            set_game_lang('cn')
+
+    @pytest.fixture
+    def store(self, tmp_path, monkeypatch):
+        from module.config.config_file import ConfigFile
+        from tasks.story import side_story
+        monkeypatch.setattr(side_story, 'ConfigFile', lambda config, name: ConfigFile(
+            config, name, folder=str(tmp_path)))
+
+    @pytest.mark.parametrize('text', [
+        '解锁活动「刃鸣！狩猎盛典！」需要消耗100秘虹晶，是否立即前往？',
+        '解锁活动「刃鸣！狩猎盛典！」需要完成任务「没有的任务」，是否立即前往？'])
+    @image('event/sim/sim_quest_60002.webp')
+    def test_other_question_cancelled(self, main: EventSim, monkeypatch, fast, store, text):
+        TestEnter.enter(main, monkeypatch, 60002)
+        clicks = []
+        monkeypatch.setattr(main, 'event_tab_enter', lambda event: True)
+        monkeypatch.setattr(main, 'event_tab_find', lambda event: (None, False))
+        monkeypatch.setattr(main, 'click_interval', lambda button, interval: None)
+        monkeypatch.setattr(main, 'sim_question', lambda: text)
+
+        def cancel():
+            clicks.append('cancel')
+            main.device.set_image(load_image('tabs'))
+
+        monkeypatch.setattr(main, 'handle_popup_cancel', cancel)
+        monkeypatch.setattr(main, 'handle_popup_confirm', lambda: clicks.append('confirm'))
+        try:
+            main.sim_enter()
+        except SimQuestError as e:
+            assert not e.entered
+        assert clicks == ['cancel']
+
+    @pytest.mark.parametrize('done', [True, False])
+    @image('event/sim/jp_sim_hub_60001.webp')
+    def test_played_once(self, main: EventSim, monkeypatch, store, done):
+        """Its quest is played, then the event is opened again. Still asked, it is left to the player"""
+        from tasks.story.event_story import EventQuest
+        main.sim_lost = False
+        what, _ = TestEnter.play(main, monkeypatch, [60002], None)
+        enter, played = main.sim_enter, []
+
+        def quest():
+            enter()
+            if played and done:
+                return True
+            raise SimQuestError('开幕，狩猎盛典！', entered=main.sim_quest_wanted('开幕，狩猎盛典！'))
+
+        monkeypatch.setattr(main, 'sim_enter', quest)
+        monkeypatch.setattr(EventQuest, 'event_opening_run', lambda self, quest, limit: played.append(quest.id) or done)
+        main.run()
+        assert played == [900001] and what.count(('enter', 60002)) == 2
+        told = [row for row in what if isinstance(row, tuple) and row[0] == 'need_you']
+        assert (('play', 60002) in what) is done and len(told) == (not done)
+        # Two more runs of the day, then it is not tried again
+        for _ in range(4):
+            main.run()
+        assert done or len(played) == 3
 
     @image('event/sim/jp_sim_hub_60001.webp')
     def test_told_once(self, main: EventSim, monkeypatch):

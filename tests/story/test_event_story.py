@@ -3,23 +3,28 @@ from types import SimpleNamespace
 
 import cv2
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.ext import env
 from alasio.testing.screenshot import image
+from alasio.testing.screenshot_device import ScreenshotDevice
 
-from module.base.button import ClickButton
+from module.base.lang import set_game_lang
 from module.config.config import Config
-from tasks.story import event_story, side_story, story
-from tasks.story.event_story import EventQuest, event_quest_state, match_event_quest, setup_cost
+from module.ui.draggable_list import DragList
+from tasks.story import side_story
+from tasks.story.event_story import EventQuest, event_opening_part, event_quest_state, match_event_quest
 from tasks.story.journal import QUEST_TAB, QUEST_TAB_SIDE_LEFT, QuestJournal
 from tasks.story.keywords import Quest, QuestType
-from tasks.story.marker import quest_marker
-from tasks.story.objective import enters_dungeon
+from tasks.story.marker import quest_marker, tracker_image
 from tasks.story.side_story import SideQuest, SideQuestRun, SideQuestSkipStore
 from tasks.story.story import StoryQuest
-from tasks.story.tracker import QuestState, TrackerEntry
+from tasks.story.tracker import OCR_TRACKER, QuestState, TrackerEntry, tracker_entries
+from tests.sim import SimDevice
 
 # 开幕，狩猎盛典！ in the world, and its part of the same name in dungeon 10082
 OPENING, INSIDE = Quest.find(900001), Quest.find(900002)
+# 「星冕杯」 大赛, a side quest by type
+CUP = Quest.find(403002)
 
 
 def entry(quest, text):
@@ -59,7 +64,7 @@ class TestTab:
 class TestMarker:
     @image('base/world_day.webp')
     def test_event_marker(self, main: StoryQuest):
-        # The game's icon drawn on the view, no frame of it on the HUD is at hand
+        # The game's icon drawn on a view of the CN client. On the JP client: TestScene
         assert quest_marker(main.device.image, 4) is None
         icon = cv2.imread(f'{env.PROJECT_ROOT}/{QuestType.find(4).map_icon_file}', cv2.IMREAD_UNCHANGED)
         icon = cv2.resize(icon, None, fx=0.6, fy=0.6, interpolation=cv2.INTER_AREA)
@@ -94,45 +99,60 @@ class TestState:
         assert event_quest_state(entry(Quest.find(203004), '前往冒险公会')) is None
 
 
-class TestEntrance:
-    def row(self, monkeypatch, quest, text):
-        main = EventQuest(Config('template'), device=SimpleNamespace(image=None))
-        monkeypatch.setattr(story, 'OCR_STORY_ROWS', SimpleNamespace(
-            detect_and_ocr=lambda image: [SimpleNamespace(ocr_text=text, box=(800, 300, 900, 330))]))
-        target = quest.target_keywords[0]
-        return main.story_row(QuestState(quest=quest, target=target, text=target.cn))
-
-    def test_dungeon_of_the_step(self):
-        assert enters_dungeon(OPENING, OPENING.target_keywords[0].step_keyword)
-        assert not enters_dungeon(INSIDE, INSIDE.target_keywords[0].step_keyword)
-
-    @pytest.mark.parametrize('text, found', [('进入冒险公会', True), ('传送', True), ('购买', False)])
-    def test_row(self, monkeypatch, text, found):
-        row = self.row(monkeypatch, OPENING, text)
-        assert isinstance(row, ClickButton) is found
-
-
 @pytest.fixture
 def project(tmp_path, monkeypatch):
     from module.config.config_file import ConfigFile
     monkeypatch.setattr(side_story, 'ConfigFile', lambda config, name: ConfigFile(config, name, folder=str(tmp_path)))
 
 
+class TestScene:
+    """The story dungeon of 开幕，狩猎盛典！ on the JP client: the first marker ahead, the second one behind her"""
+
+    @pytest.mark.parametrize('frame, target, distance, behind', [
+        ('jp_event_scene', 90000201, 23, False), ('jp_event_behind', 90000202, 23, True)])
+    def test_step_and_marker(self, frame, target, distance, behind):
+        set_game_lang('jp')
+        try:
+            picture = image_load(f'{env.PROJECT_ROOT}/collection/story/{frame}.webp')
+            main = EventQuest(Config('template'), device=ScreenshotDevice(picture))
+            main.side_begin(OPENING)
+            assert main.is_story_dungeon() and not main.is_story_over()
+            box = tracker_image(picture, 4)
+            state, = [main.side_state(e) for e in tracker_entries(box, OCR_TRACKER.detect_and_ocr(box))]
+            assert state.quest == INSIDE and state.target.id == target and main.side_is_active(state.quest)
+            marker = quest_marker(picture, 4)
+            assert marker.distance == distance and (abs(marker.bearing) > 150) is behind
+        finally:
+            set_game_lang('cn')
+
+    @image('event/sim/sim_hub_60001.webp')
+    def test_page_of_the_event_is_no_scene(self, main: EventQuest, clock):
+        # Its buttons start a run: no tap on it, whatever loop sees it first
+        assert main.is_story_over() and main.story_state() is None
+        assert main.handle_story_scene()
+        state = QuestState(quest=INSIDE, target=INSIDE.target_keywords[1], text='')
+        assert not main.story_act(state)
+        assert not main.device.clicks
+
+
 @pytest.mark.usefixtures('project')
-class TestDungeon:
-    def play(self, blocker=''):
-        """The quest from the world into its dungeon, both steps in there, or a step that can not be done"""
-        main = EventQuest(Config('template'), device=SimpleNamespace(click_record_clear=lambda: None))
-        steps = [QuestState(quest=t.quest_keyword, target=t, text=t.cn)
-                 for t in OPENING.target_keywords + INSIDE.target_keywords]
+class TestOpening:
+    """From the question of the event's page to the end of its quest"""
+
+    def play(self, monkeypatch, clock, loads=True, blocker='', over=True):
+        main = EventQuest(Config('template'), device=SimDevice(clock))
+        steps = [QuestState(quest=INSIDE, target=t, text=t.cn) for t in INSIDE.target_keywords]
+        begun = clock.perf_counter()
         main.at, main.left = 0, 0
-        main.journal_side_track = lambda quest: True
-        main.is_story_dungeon = lambda: main.at > 0 and not main.left
-        main.story_state = lambda: steps[main.at] if main.at < len(steps) else None
+        inside = lambda: loads and clock.perf_counter() - begun > 40 and main.at < len(steps) and not main.left
+        main.is_story_dungeon = inside
+        main.is_story_over = lambda: over and main.at == len(steps)
+        main.ui_additional = lambda: False
+        main.story_state = lambda: steps[main.at] if inside() else None
         main.story_capture = lambda name: None
 
         def step(state):
-            if main.at == 1 and blocker:
+            if blocker:
                 main.story_blocker = blocker
             else:
                 main.at += 1
@@ -140,78 +160,53 @@ class TestDungeon:
         def leave():
             main.left += 1
         main.story_step, main.story_leave = step, leave
-        store, run = SideQuestSkipStore(main.config), SideQuestRun()
-        # The time is up at once: not in the middle of the dungeon
-        outcome = main.side_run_quest(OPENING, None, store, run)
-        return main, store, outcome, run
+        return main, main.event_opening_run(OPENING, None)
 
-    def test_to_the_end(self):
-        main, store, outcome, run = self.play()
-        assert outcome == 'retry' and run.steps == 2 and main.left == 1
-        assert not store.is_skipped(OPENING.id)
+    def test_to_the_end(self, monkeypatch, clock):
+        main, done = self.play(monkeypatch, clock)
+        assert done and main.at == 2 and not main.left
 
-    def test_lost_fight(self):
-        # One lost fight and it is left for the day, out of the dungeon
-        main, store, outcome, run = self.play('fight')
-        assert outcome == 'skipped' and main.left == 1
-        assert store.skipped[str(OPENING.id)]['reason'] == 'fight'
+    def test_page_does_not_come(self, monkeypatch, clock):
+        # The next look at the event tells
+        assert self.play(monkeypatch, clock, over=False)[1]
+
+    def test_does_not_load(self, monkeypatch, clock):
+        main, done = self.play(monkeypatch, clock, loads=False)
+        assert not done and not main.at
+
+    def test_step_not_done(self, monkeypatch, clock):
+        main, done = self.play(monkeypatch, clock, blocker='no_marker')
+        assert not done and main.left == 1
+        assert SideQuestSkipStore(main.config).is_skipped(OPENING.id)
+
+    def test_part_in_the_data(self):
+        assert event_opening_part(OPENING) == INSIDE
+        assert event_opening_part(Quest.find(404002)) == Quest.find(404001)
+        assert event_opening_part(Quest.find(401002)) is None and event_opening_part(None) is None
 
 
-class TestSetup:
-    """The page 单人挑战 before a dungeon"""
+@pytest.mark.usefixtures('project')
+class TestPlayerQuest:
+    """「星冕杯」 大赛 opens duels against other players"""
 
-    @pytest.mark.parametrize('text, cost', [
-        ('领取奖励需要消耗20', 20), ('首次领取不消耗原初之流', 0), ('報酬の受け取りに必要な消費30', 30),
-        ('領取奖励需要', None), ('', None)])
-    def test_cost(self, text, cost):
-        assert setup_cost(text) == cost
+    @image('story/journal_event_cup.webp')
+    def test_told_once(self, main: EventQuest, monkeypatch):
+        sent = []
+        monkeypatch.setattr('module.notify.send', lambda config, event, title, lines: sent.append(title))
+        monkeypatch.setattr(main, 'ui_ensure', lambda page: None)
+        monkeypatch.setattr(QUEST_TAB, 'set', lambda state, main: True)
+        monkeypatch.setattr(DragList, 'insight', lambda self, main, find, **_: find())
+        for _ in range(2):
+            assert main.journal_side_list() == []
+        assert len(sent) == 1 and CUP.cn in sent[0]
 
-    def page(self, main, monkeypatch, text=None, looks=4):
-        """Clicks after some looks at the page, the price as the text says"""
-        if text is not None:
-            monkeypatch.setattr(event_story, 'OCR_SETUP_COST', SimpleNamespace(ocr_single_line=lambda image: text))
-        main.story_capture = lambda name: None
-        handled = [main.handle_story_setup() for _ in range(looks)]
-        return handled, [str(c) for c in main.device.clicks]
-
-    @image('combat/setup.webp')
-    def test_too_dear(self, main: EventQuest, monkeypatch):
-        # 30 of 250
-        assert self.page(main, monkeypatch) == ([True, False, False, False], [])
-
-    @image('dungeon/main_quest_setup_new.webp')
-    def test_first_run_free(self, main: EventQuest, monkeypatch):
-        handled, clicks = self.page(main, monkeypatch)
-        assert handled[:2] == [True, True] and clicks == ['SETUP_START']
-
-    @image('combat/setup.webp')
-    def test_twenty(self, main: EventQuest, monkeypatch):
-        assert self.page(main, monkeypatch, '领取奖励需要消耗20')[1] == ['SETUP_START']
-
-    @pytest.mark.parametrize('text', ['', '领取奖励需要消耗3', '领取奖励需要消耗620'])
-    @image('combat/setup.webp')
-    def test_not_read(self, main: EventQuest, monkeypatch, text):
-        assert self.page(main, monkeypatch, text)[1] == []
-
-    @image('combat/setup.webp')
-    def test_not_enough(self, main: EventQuest, monkeypatch):
-        main.stamina_read_top = lambda: 12
-        assert self.page(main, monkeypatch, '领取奖励需要消耗20')[1] == []
-
-    @image('combat/setup.webp')
-    def test_no_new_try(self, main: EventQuest, monkeypatch, clock):
-        main.story_capture = lambda name: None
-        monkeypatch.setattr(event_story, 'OCR_SETUP_COST', SimpleNamespace(
-            ocr_single_line=lambda image: '领取奖励需要消耗20'))
-        for _ in range(12):
-            main.handle_story_setup()
-            clock.sleep(6)
-        assert [str(c) for c in main.device.clicks] == ['SETUP_START'] * 2
-        assert not main.handle_story_setup()
-
-    @image('combat/setup.webp')
-    def test_not_for_the_story(self, main: StoryQuest):
-        assert not main.handle_story_setup()
+    def test_kept_over_the_days(self):
+        config = Config('template')
+        store = SideQuestSkipStore(config, day='2026-12-23')
+        store.told.append(CUP.id)
+        store.save()
+        assert SideQuestSkipStore(config, day='2026-12-24').told == [CUP.id]
+        assert SideQuestSkipStore(config, day='2026-12-24').told == [CUP.id]
 
 
 class TestRun:
