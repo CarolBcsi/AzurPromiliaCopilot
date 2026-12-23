@@ -3,10 +3,12 @@ The marker of a tracked node on the world HUD (追踪 on the big map), the posit
 """
 import math
 
+import pytest
 from alasio.testing.screenshot import image
 
 from tasks.base.ui import UI
 from tasks.map.bigmap.track import TrackedMarker, marker_position, tracked_marker
+from tasks.map.resource.resource import view_angle
 
 
 class TestTrackedMarker:
@@ -96,3 +98,29 @@ class TestTrackedEdge:
         # Nothing tracked: 丰饶谷地 is drawn, far from the edge
         from tasks.map.bigmap.track import bigmap_tracked_edge
         assert bigmap_tracked_edge(main.device.image) is None
+
+
+class TestViewAngle:
+    @pytest.mark.parametrize('back', [1., 1.5, 2., 3., 4., 5., 6.])
+    def test_turning_to_a_near_place_settles(self, back):
+        # A turn of the view by the angle, look again, until it is within 8 degrees (tasks/combat/marker_walk.py), with
+        # the camera as far behind her as it is, or closer: a wall
+        for metres in (0.8, 1.4, 2., 2.4, 3., 4., 6., 12.):
+            for start in range(-60, 61, 10):
+                left = float(start)
+                for _ in range(8):
+                    ahead, aside = metres * math.cos(math.radians(left)), metres * math.sin(math.radians(left))
+                    if ahead + back <= 0.3:
+                        break
+                    angle = view_angle(640 + 623.5 * aside / (ahead + back), max(round(metres), 1))
+                    if abs(angle) <= 8.:
+                        break
+                    left -= angle
+                assert abs(angle) <= 8., (back, metres, start, left)
+
+    def test_near_place(self):
+        # 2 m from the chest of 20316 with the camera 1.2 m behind her, 11008 with 5.1 m (live)
+        assert view_angle(554, 2) == pytest.approx(-15.7, abs=.2)
+        assert view_angle(572, 2) == pytest.approx(-12.5, abs=.2)
+        # From CAMERA_BACK on by the distance
+        assert view_angle(848, 22) == pytest.approx(22.6, abs=.2)
