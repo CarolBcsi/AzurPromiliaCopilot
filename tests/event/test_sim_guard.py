@@ -645,14 +645,20 @@ class TestFirstRun:
     tapped that until the click limit (CN live 12-23)
     """
 
-    @image('event/sim/sim_first_60002.webp')
-    def test_enter_open_page(self, main: EventSim, monkeypatch, fast):
-        clicks = TestEnter.enter(main, monkeypatch, 60002)
-        monkeypatch.setattr(main, 'event_tab_enter', lambda event: pytest.fail('left the page'))
-        # The guide is answered by sim_start(), here it would leave the page behind
-        monkeypatch.setattr(main, 'handle_sim_guide', lambda: pytest.fail('started the run'))
-        assert main.sim_enter()
-        assert clicks == []
+    @pytest.mark.parametrize('lang, frame', [('cn', 'sim_first_60002'), ('jp', 'jp_sim_first_60002')])
+    def test_enter_open_page(self, monkeypatch, fast, lang, frame):
+        set_game_lang(lang)
+        try:
+            picture = image_load(os.path.join(os.path.dirname(__file__), f'../../collection/event/sim/{frame}.webp'))
+            main = EventSim(Config('template', task='EventSim'), device=ScreenshotDevice(picture))
+            clicks = TestEnter.enter(main, monkeypatch, 60002)
+            monkeypatch.setattr(main, 'event_tab_enter', lambda event: pytest.fail('left the page'))
+            # The guide is answered by sim_start(), here it would leave the page behind
+            monkeypatch.setattr(main, 'handle_sim_guide', lambda: pytest.fail('started the run'))
+            assert main.sim_enter()
+            assert clicks == [] and main.sim_locked()
+        finally:
+            set_game_lang('cn')
 
     @image('event/sim/sim_first_bubble_60002.webp')
     def test_enter_bubble(self, main: EventSim, monkeypatch, fast):

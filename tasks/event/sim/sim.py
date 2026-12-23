@@ -202,9 +202,14 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         self.device.screenshot()
         if not self.appear(SIM_HUB_CHECK):
             return False
+        others = 0
         for _ in self.loop(timeout=4):
-            if GameEvent.find_ocr(OCR_SIM_TITLE.ocr_single_line(self.device.image)) == event:
+            found = GameEvent.find_ocr(OCR_SIM_TITLE.ocr_single_line(self.device.image))
+            if found == event:
                 return True
+            others += found is not None
+            if others >= SIM_TITLE_LOOKS:
+                break
         return False
 
     def sim_first_run(self):
