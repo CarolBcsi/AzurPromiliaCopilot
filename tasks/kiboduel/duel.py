@@ -22,7 +22,7 @@ from assets.kiboduel.asset import (
     LESSON_ROLE, LESSON_TAB)
 from module.base.button import ClickButton, get_button
 from module.base.frames import save_frame
-from module.base.words import has_word
+from module.base.words import has_any_word, has_word
 from module.device.control import insert_swipe
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
@@ -160,6 +160,8 @@ CLOCK_SAME = 0.99
 # Seconds on a standing clock without a step made until a lesson is given up, and the steps that count there: a lesson
 # has 12 at most, one that is answered again and again does not go on
 LESSON_HELD = 60
+# Never pressed for a guide, whatever page it is on
+GUIDE_NEVER = ('秘虹晶', '购买', '放生')
 LESSON_STEPS = 20
 
 
@@ -1169,7 +1171,8 @@ class KiboDuelUI(WorldInteract):
         """
         A forced touch without a template: the bubble with the star says what to press, the star points at it.
         点击替换奇波 (CN 12-24 06:53, the lesson waited there until the game was gone: only JP had a template).
-        Everything a lesson asks for belongs to its trial duel, nothing is spent. The frame is kept, for a template.
+        Only on the two pages of a running lesson: what its guide asks for there belongs to the trial duel, nothing is
+        spent. The frame is kept, for a template.
 
         Returns:
             bool: If the button was pressed
@@ -1177,8 +1180,10 @@ class KiboDuelUI(WorldInteract):
         Pages:
             in: a duel lesson, the first pick or the duel
         """
+        if not self.appear(DUEL_PAUSE) and not self.appear(DUEL_FIRST):
+            return False
         guide = read_guide(self.device.image)
-        if guide is None or not guide[0]:
+        if guide is None or not guide[0] or has_any_word(guide[0], *GUIDE_NEVER):
             return False
         text, (x1, y1, x2, y2) = guide
         point = ((x1 + x2) // 2, (y1 + y2) // 2)

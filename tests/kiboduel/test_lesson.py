@@ -94,6 +94,17 @@ class TestReplace:
         assert main.duel_guide()
         assert main.pressed == [(106, 206)]
 
+    def test_only_in_a_running_lesson(self, main, monkeypatch):
+        monkeypatch.setattr(module, 'read_guide', lambda image: ('点击购买按钮', (100, 200, 112, 212)))
+        assert not main.duel_guide_touch()
+        # A real forced touch of another page: 点击地图等级按钮
+        monkeypatch.undo()
+        monkeypatch.setattr(main, 'duel_press', main.pressed.append)
+        main.device.image = frame_of('trial/guide_map_level.webp')
+        assert module.read_guide(main.device.image) is not None
+        assert not main.duel_guide_touch()
+        assert not main.pressed
+
     def test_left_over(self, main):
         assert main.is_duel_guide()
         main.device.image = frame_of('kiboduel/battle.webp')
