@@ -26,7 +26,7 @@ from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_OPTION, STORY_SKIP,
 from module.base.button import ClickButton
 from module.base.words import variants
 from module.ocr.keyword import normalize
-from module.ocr.ocr import Ocr
+from module.ocr.ocr import Digit, Ocr
 from tasks.kiboduel.duel import KiboDuelUI
 from tasks.kiboduel.plan import gate_final
 from tasks.map.interact import INTERACT_AREA
@@ -34,6 +34,11 @@ from tasks.map.world.world import World
 from tasks.story.side_journal import SideJournal
 
 OCR_MASTER_ROWS = Ocr(INTERACT_AREA, name='OCR_MASTER_ROWS')
+# The row of a duel by the name of its duelist (world_interact 34). 忒拉拉 showed it instead of the text of the step,
+# 与忒拉拉进行奇波对决 (live 12-23)
+MASTER_NAME_ROW = ('奇波对决·{}', 'キボファイト・{}')
+# 推荐等级 on the prep page
+OCR_MASTER_LEVEL = Digit((722, 630, 772, 654), name='OCR_MASTER_LEVEL')
 # Condition of an objective that a won duel meets: '50002|<kibo_duel id>'
 DUEL_CONDITION = '50002|'
 # Seconds on the world HUD without a row of the quest until the master has nothing (more) to say, and after a won duel,
@@ -69,6 +74,9 @@ class Master:
     # Texts of the rows that talk, and of the row that opens the duel
     talk: Tuple[str, ...]
     duel: Tuple[str, ...]
+    # The row of the duel by his name, and recommended levels of the commissions that he offers in the same row (村长)
+    named: Tuple[str, ...] = ()
+    levels: Tuple[int, ...] = ()
     # Names of the quest in the log without its number (one of a region is open at a time), and of the quests of others
     # that have a row of the same text (忒拉拉 has 了解奇波对决 in 奇波对决地区等级, too)
     names: Tuple[str, ...] = ()
@@ -133,7 +141,7 @@ def master_of(gate):
         Master | None: None if the quest is not a talk, one duel and a talk at one place outdoors
     """
     from tasks.map.route.walk import load_walk
-    from tasks.kiboduel.keywords import DuelArea
+    from tasks.kiboduel.keywords import DuelArea, DuelQuestStage, DuelStage
     from tasks.story.keywords import Quest, QuestTarget
     from tasks.story.objective import form_name, step_objectives
     quest = Quest.find(gate.quest)
@@ -164,18 +172,22 @@ def master_of(gate):
     gates = {area.quest for area in DuelArea.instances.values()}
     others = {t.quest for t in QuestTarget.instances.values()
               if t.quest not in gates and any(normalize(t.button) == normalize(text) for text in talk + duel)}
-    return Master(quest=quest.id, cn=quest.cn, stage=stages.pop(), plane=plane, position=(x, z), height=y,
+    stage = DuelQuestStage.find(stages.pop())
+    return Master(quest=quest.id, cn=quest.cn, stage=stage.id, plane=plane, position=(x, z), height=y,
                   talk=tuple(dict.fromkeys(talk)), duel=tuple(dict.fromkeys(duel)), names=quest_names(quest),
                   others=tuple(name for other in sorted(others) for name in quest_names(Quest.find(other))),
+                  named=tuple(row.format(name) for row, name in zip(MASTER_NAME_ROW, (stage.cn, stage.jp)) if name),
+                  levels=tuple(s.recommend_level for s in DuelStage.instances.values() if s.cn == stage.cn),
                   first=first, last=last,
                   final=gate_final(gate))
 
 
-def master_row(rows, master):
+def master_row(rows, master, won=False):
     """
     Args:
         rows (list[tuple[str, tuple]]): (text, box) of the rows on the HUD
         master (Master):
+        won (bool): If the duel is won: the row by his name may stay, the talk comes
 
     Returns:
         tuple[str, tuple] | None: ('talk' or 'duel', box) of the row of his quest, None for any other row he has
@@ -184,12 +196,18 @@ def master_row(rows, master):
         for text, box in rows:
             if any(normalize(t) in normalize(text) for t in texts):
                 return kind, box
+    # After the texts of the quest, which tell the step
+    for text, box in () if won else rows:
+        if any(normalize(text).endswith(normalize(t)) for t in master.named):
+            return 'duel', box
     return None
 
 
 class DuelMaster(SideJournal, KiboDuelUI, World):
     # Why a visit ended on a page that is left alone: 'choice' (an answer of the player's) or 'unknown'
     master_left = ''
+    # If the duel of the visit is won
+    master_won = False
     # If a dialogue was skipped since master_skip_take()
     master_skipped = False
     # Runs while answers of a dialogue of the quest are open
@@ -227,11 +245,21 @@ class DuelMaster(SideJournal, KiboDuelUI, World):
             in: page_main
         """
         rows = [(r.ocr_text, r.box) for r in OCR_MASTER_ROWS.detect_and_ocr(self.device.image)]
-        found = master_row(rows, master)
+        found = master_row(rows, master, won=self.master_won)
         if found is None:
             return None
         kind, box = found
         return kind, ClickButton(box, name=f'DUEL_MASTER_{kind.upper()}')
+
+    def master_other_stage(self, master):
+        """
+        Returns:
+            bool: If the duel that opened is a commission of his, by its recommended level
+
+        Pages:
+            in: page_duel_prep
+        """
+        return bool(master.levels) and OCR_MASTER_LEVEL.ocr_single_line(self.device.image) in master.levels
 
     def master_page(self, unknown, own=False):
         """

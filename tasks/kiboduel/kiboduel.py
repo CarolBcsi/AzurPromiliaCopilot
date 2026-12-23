@@ -79,6 +79,7 @@ BLOCKED_TEXT = {
 LEFT_TEXT = {
     'unstarted': 'not in the quest log, it is not started yet',
     'other': 'an earlier quest with the same row is still open, that one first',
+    'stage': 'his row opens another duel of his, the one of the quest is to be played by hand',
     'choice': 'its dialogue has a choice for the player, play it by hand',
     'unknown': 'a page came up that is not known, play it by hand',
     'over': 'not in the quest log, no duelists come after this level: played already, or not started yet',
@@ -517,7 +518,7 @@ class KiboDuel(DuelMaster):
         before = record.left.get(master.stage)
         joined = 0
         talked = won = pending = False
-        self.master_skipped = False
+        self.master_skipped = self.master_won = False
         kind = self.duel_master_reach(master)
         if self.master_skip_take():
             self.master_skip_log(master)
@@ -540,6 +541,10 @@ class KiboDuel(DuelMaster):
                     # The next row tells which talk it was
                     pending = True
             if page == 'prep':
+                if self.master_other_stage(master):
+                    logger.warning(f'{master.cn}: {LEFT_TEXT["stage"]}')
+                    record.left_to_player(master.stage, 'stage', before=before)
+                    break
                 if not self.duel_start():
                     break
                 result, count = self.duel_fight(master.stage, record)
@@ -547,7 +552,7 @@ class KiboDuel(DuelMaster):
                 if result != 'victory':
                     self.duel_exit()
                     break
-                won = True
+                won = self.master_won = True
                 kind = self.master_row_wait(master, MASTER_AFTER_DUEL)
                 if self.master_skip_take():
                     self.master_skip_log(master)

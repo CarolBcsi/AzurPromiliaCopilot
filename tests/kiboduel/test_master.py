@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,12 +10,13 @@ from alasio.testing.screenshot import image
 
 from assets.story.asset import STORY_OPTION
 from module.exception import GameStuckError, NeedPlayerError
-from tasks.kiboduel.keywords import DuelArea, DuelStage
+from module.ui.draggable_list import DragList
+from tasks.kiboduel.keywords import DuelArea, DuelQuestStage, DuelStage
 from tasks.kiboduel.kiboduel import KiboDuel
-from tasks.kiboduel.master import MASTER_AFTER_DUEL, master_of, master_row, quest_names
+from tasks.kiboduel.master import MASTER_AFTER_DUEL, MASTER_NAME_ROW, master_of, master_row, quest_names
 from tasks.kiboduel.record import DuelRecord
 from tasks.story.keywords import Quest
-from tasks.story.side_journal import JOURNAL_AREA, OCR_JOURNAL_LIST, TrackedNote, quests_listed
+from tasks.story.side_journal import JOURNAL_AREA, OCR_JOURNAL_LIST, TrackedNote, quests_listed, rows_moved
 
 TERARA = master_of(DuelArea.find(103))
 BOX = (850, 340, 1000, 365)
@@ -79,12 +81,41 @@ class TestRow:
         assert master_row([*others, ('强者对决', (1, 2, 3, 4))], TERARA) == ('talk', (1, 2, 3, 4))
 
 
+    def test_row_by_name(self):
+        # Live 12-23: 奇波对决·忒拉拉 and 乌尔 after the first talk
+        assert master_row([('奇波对决·忒拉拉', BOX), ('乌尔', BOX)], TERARA) == ('duel', BOX)
+        assert master_row([('キボファイト・テララ', BOX)], TERARA) == ('duel', BOX)
+        # The text of a step tells more, wherever it stands
+        rows = [('奇波对决·忒拉拉', BOX), ('强者对决', (1, 2, 3, 4))]
+        assert master_row(rows, TERARA) == ('talk', (1, 2, 3, 4))
+        assert master_row(rows, TERARA, won=True) == ('talk', (1, 2, 3, 4))
+        assert master_row(rows[:1], TERARA, won=True) is None
+
+    def test_row_of_everyone(self):
+        # No duelist of the world and no other master has the row of a master, but 村长 with his two commissions
+        masters = [m for m in (master_of(a) for a in DuelArea.instances.values() if a.quest) if m]
+        assert len(masters) == 9 and all(len(m.named) == 2 for m in masters)
+        names = {(s.cn, s.jp) for cls in (DuelStage, DuelQuestStage) for s in cls.instances.values()}
+        for master in masters:
+            for row in (0, 1):
+                texts = [MASTER_NAME_ROW[row].format(pair[row]) for pair in names]
+                assert [t for t in texts if master_row([(t, BOX)], master)] == [master.named[row]]
+        assert {m.named[0]: m.levels for m in masters if m.levels} == {'奇波对决·村长': (40, 50)}
+
+    @image('kiboduel/prep_ready.webp')
+    def test_level(self, main: KiboDuel):
+        # A trial of 20
+        assert main.master_other_stage(replace(TERARA, levels=(20, 50)))
+        assert not main.master_other_stage(replace(TERARA, levels=(40, 50))) and not main.master_other_stage(TERARA)
+
+
 class Visit(KiboDuel):
     """
     A visit to the master without a device: the rows he shows one after the other, the results of the duels, the quest
     log at each look
     """
     config = None
+    other_stage = False
     device = SimpleNamespace(stuck_record_clear=lambda: None, click_record_clear=lambda: None)
 
     def __init__(self, rows, results=(), reached=True, pages=(), log=(LISTED, GONE), left=None, over=(),
@@ -135,6 +166,9 @@ class Visit(KiboDuel):
             self.rows.pop(0)
         return page
 
+    def master_other_stage(self, master):
+        return self.other_stage
+
     def duel_start(self):
         return True
 
@@ -150,6 +184,13 @@ class Visit(KiboDuel):
 
 
 class TestVisit:
+    def test_another_duel_in_his_row(self):
+        main, record = Visit(['duel', 'talk']), DuelRecord(FakeFile())
+        main.other_stage = True
+        assert main.duel_master(TERARA, record) == (False, 0)
+        assert record.left[TERARA.stage][1] == 'stage' and record.away(TERARA.stage)
+        assert TERARA.stage not in main.calls and main.tracked == '米蒂的成人礼'
+
     def test_whole_quest(self):
         main = Visit(['talk', 'duel', 'talk'], ['victory'])
         assert main.duel_master(TERARA, DuelRecord(FakeFile())) == (True, 1)
@@ -550,14 +591,8 @@ class TestLog:
         assert '宝石之争' in self.journal(monkeypatch, rows, at=14, find=('宝石之争',))
         drags.clear()
         assert set(self.journal(monkeypatch, rows, pinned=True, drags=drags)) == set(rows)
-        whole = len(drags)
-        # A screen is read once, however often it is looked at
-        reads = []
-        self.journal(monkeypatch, rows, reads=reads)
-        assert reads == [0, 2, 4, 8, 12, 14]
-        # At the top: one that does nothing, one away from it and one back
-        self.journal(monkeypatch, rows, drags=drags)
-        assert len(drags) - whole == whole + 3
+        # 4 to the end, one more and a slow one, away from it and back to it
+        assert len(drags) == 8
 
     @pytest.mark.parametrize('pinned', [True, False])
     @pytest.mark.parametrize('lines', [2, 8, 10])
@@ -566,35 +601,41 @@ class TestLog:
         rows = [f'{kind} {n}' for n in range(5) for kind in ('quest', 'map')][:lines]
         drags = []
         assert self.journal(monkeypatch, rows, pinned=pinned, drags=drags) == rows
-        assert len(drags) == (2 if lines < 10 else 9)
+        assert len(drags) == (2 if lines < 10 else 10)
 
-    @pytest.mark.parametrize('first', range(1, 8))
+    @pytest.mark.parametrize('first', range(1, 10))
     def test_wrong_end(self, monkeypatch, first):
         # The game takes no drag for a while, the list goes on: no answer without those rows
         rows = [f'{kind} {n}' for n in range(24) for kind in ('quest', 'map')]
-        for count in range(2, 11):
+        for count in range(1, 12):
             lost = range(first, first + count)
             lines = self.journal(monkeypatch, rows, step=8, pinned=True, lost=lost)
-            assert lines is None or set(lines) == set(rows) or first == 1 and count >= 9 and lines == rows[:10]
-            assert count > 4 or lines is not None
+            assert lines is None or set(lines) == set(rows) or first == 1 and count >= 10 and lines == rows[:10]
+            assert count > 5 or lines is not None
 
-    @pytest.mark.parametrize('late', [1, 3, 5])
-    def test_drag_shows_late(self, monkeypatch, late):
+    @pytest.mark.parametrize('late', [1, 2, 3, 5, 9])
+    @pytest.mark.parametrize('only', [None, 1, 2, 5, 7, 8])
+    def test_drag_shows_late(self, monkeypatch, late, only):
         # Live 12-23: the list stood still for two looks after the finger, a second drag went past a screen
         rows = [f'{kind} {n}' for n in range(24) for kind in ('quest', 'map')]
-        drags = []
-        lines = self.journal(monkeypatch, rows, step=8, pinned=True, late=late, drags=drags)
-        assert set(lines) == set(rows) and len(drags) == 8
+        lines = self.journal(monkeypatch, rows, step=8, pinned=True, late=late, only=only)
+        assert lines is None or set(lines) == set(rows)
+        # Later than is waited for in every drag: no answer is fine, a wrong one is not
+        assert lines is not None or only is None and late > 2
 
-    @pytest.mark.parametrize('only', [1, 2, 3])
-    def test_two_drags_at_once(self, monkeypatch, only):
-        # Later than is waited for: back by one, no row is missed
-        rows = [f'{kind} {n}' for n in range(24) for kind in ('quest', 'map')]
-        assert set(self.journal(monkeypatch, rows, step=8, pinned=True, late=9, only=only)) == set(rows)
+    def test_rows_moved(self):
+        rows = [('宝石之争', (85, 85, 200, 105)), ('新芽山谷', (85, 106, 200, 126)),
+                ('传承意志', (85, 147, 200, 167)), ('新芽山谷', (85, 168, 200, 188))]
+        on = [(text, (box[0], box[1] - 61, box[2], box[3] - 61)) for text, box in rows]
+        assert rows_moved(rows, rows) == 0 and rows_moved(rows, on) == 61 and rows_moved(on, rows) == -61
+        # The last row alone, one name misread, a map alone is on many rows
+        assert rows_moved(rows, on[2:]) == 61
+        assert rows_moved(rows, [('室石之争', on[0][1]), *on[1:]]) == 61
+        assert rows_moved(rows, on[3:]) is None and rows_moved(rows, []) is None
 
     @staticmethod
     def journal(monkeypatch, rows, at=0, step=4, lost=(), empty='', find=(), pinned=False, drags=None,
-                reads=None, late=0, only=None):
+                late=0, only=None):
         """
         A list that shows 10 lines, a drag moves it by `step`, drags number `lost` do not. It shows `late` looks after
         the drag, with `only` for the drag of that number
@@ -630,19 +671,19 @@ class TestLog:
                 drags.append(start)
             if state.drags not in lost:
                 move = step if end[1] < start[1] else -step
-                if abs(end[1] - start[1]) < 0.4 * (y2 - y1):
-                    # The short one of the proof
+                if abs(end[1] - start[1]) < 0.5 * (y2 - y1):
+                    # The one away from an end
                     move //= 2
                 if late and only in (None, state.drags):
                     state.coming.append((late, move))
                 else:
                     moved(move)
         moved(0)
-        main.loop, main.device.drag = looks, drag
-        reads = [] if reads is None else reads
+        main.loop, main.device.drag, main.device.click_record_pop = looks, drag, lambda b: 0
+        monkeypatch.setattr(DragList, 'slow', Timer(1800))
         monkeypatch.setattr('tasks.story.side_journal.QUEST_TAB', SimpleNamespace(set=lambda state, main: True))
         monkeypatch.setattr('tasks.story.side_journal.OCR_JOURNAL_LIST', SimpleNamespace(
-            detect_and_ocr=lambda image: reads.append(state.at) or [
+            detect_and_ocr=lambda image: [
                 SimpleNamespace(ocr_text=t, box=(x1, y1 + n * line, x2, y1 + (n + 1) * line))
                 for n, t in enumerate(rows[state.at:state.at + 10])]))
         monkeypatch.setattr('tasks.story.side_journal.OCR_JOURNAL_EMPTY', SimpleNamespace(

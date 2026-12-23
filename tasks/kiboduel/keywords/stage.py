@@ -1,4 +1,4 @@
-from .classes import DuelArea, DuelStage
+from .classes import DuelArea, DuelQuestStage, DuelStage
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.kiboduel_extract --data <AzurPromiliaData> ```
@@ -303,6 +303,209 @@ DuelArea_210 = DuelArea(
     quest=0,
     quest_cn='',
     quest_jp='',
+)
+DuelQuestStage_3001 = DuelQuestStage(
+    id=3001,
+    name='DuelQuestStage_3001',
+    cn='忒拉拉',
+    en='',
+    jp='テララ',
+)
+DuelQuestStage_3002 = DuelQuestStage(
+    id=3002,
+    name='DuelQuestStage_3002',
+    cn='璐璐卡',
+    en='',
+    jp='ルルカ',
+)
+DuelQuestStage_3003 = DuelQuestStage(
+    id=3003,
+    name='DuelQuestStage_3003',
+    cn='米蒂',
+    en='',
+    jp='ミィティ',
+)
+DuelQuestStage_3004 = DuelQuestStage(
+    id=3004,
+    name='DuelQuestStage_3004',
+    cn='村长',
+    en='',
+    jp='村長',
+)
+DuelQuestStage_3005 = DuelQuestStage(
+    id=3005,
+    name='DuelQuestStage_3005',
+    cn='法兰塔',
+    en='',
+    jp='ファランタ',
+)
+DuelQuestStage_3006 = DuelQuestStage(
+    id=3006,
+    name='DuelQuestStage_3006',
+    cn='赛罗罗',
+    en='',
+    jp='シロロ',
+)
+DuelQuestStage_3007 = DuelQuestStage(
+    id=3007,
+    name='DuelQuestStage_3007',
+    cn='夏儿',
+    en='',
+    jp='シャル',
+)
+DuelQuestStage_3008 = DuelQuestStage(
+    id=3008,
+    name='DuelQuestStage_3008',
+    cn='姬瑟贝露',
+    en='',
+    jp='キャスベル',
+)
+DuelQuestStage_3009 = DuelQuestStage(
+    id=3009,
+    name='DuelQuestStage_3009',
+    cn='小麦穗',
+    en='',
+    jp='コムギ',
+)
+DuelQuestStage_3010 = DuelQuestStage(
+    id=3010,
+    name='DuelQuestStage_3010',
+    cn='枫糖',
+    en='',
+    jp='メイプル',
+)
+DuelQuestStage_3020 = DuelQuestStage(
+    id=3020,
+    name='DuelQuestStage_3020',
+    cn='冷静的对决者',
+    en='',
+    jp='冷静なファイター',
+)
+DuelQuestStage_3021 = DuelQuestStage(
+    id=3021,
+    name='DuelQuestStage_3021',
+    cn='热情的对决者',
+    en='',
+    jp='熱血ファイター',
+)
+DuelQuestStage_3022 = DuelQuestStage(
+    id=3022,
+    name='DuelQuestStage_3022',
+    cn='沉稳的对决者',
+    en='',
+    jp='落ち着いたファイター',
+)
+DuelQuestStage_8001 = DuelQuestStage(
+    id=8001,
+    name='DuelQuestStage_8001',
+    cn='古米乃',
+    en='',
+    jp='グミナ',
+)
+DuelQuestStage_8002 = DuelQuestStage(
+    id=8002,
+    name='DuelQuestStage_8002',
+    cn='坚石',
+    en='',
+    jp='ロック',
+)
+DuelQuestStage_8003 = DuelQuestStage(
+    id=8003,
+    name='DuelQuestStage_8003',
+    cn='朗库',
+    en='',
+    jp='ロンク',
+)
+DuelQuestStage_8004 = DuelQuestStage(
+    id=8004,
+    name='DuelQuestStage_8004',
+    cn='恰拉其',
+    en='',
+    jp='チャラキ',
+)
+DuelQuestStage_8005 = DuelQuestStage(
+    id=8005,
+    name='DuelQuestStage_8005',
+    cn='村长',
+    en='',
+    jp='村長',
+)
+DuelQuestStage_8006 = DuelQuestStage(
+    id=8006,
+    name='DuelQuestStage_8006',
+    cn='盖治',
+    en='',
+    jp='ゲージ',
+)
+DuelQuestStage_8007 = DuelQuestStage(
+    id=8007,
+    name='DuelQuestStage_8007',
+    cn='拉鲁',
+    en='',
+    jp='ラル',
+)
+DuelQuestStage_9001 = DuelQuestStage(
+    id=9001,
+    name='DuelQuestStage_9001',
+    cn='恰拉其',
+    en='',
+    jp='チャラキ',
+)
+DuelQuestStage_9002 = DuelQuestStage(
+    id=9002,
+    name='DuelQuestStage_9002',
+    cn='库库雅',
+    en='',
+    jp='ククヤ',
+)
+DuelQuestStage_9003 = DuelQuestStage(
+    id=9003,
+    name='DuelQuestStage_9003',
+    cn='赤牙',
+    en='',
+    jp='赤牙',
+)
+DuelQuestStage_10001 = DuelQuestStage(
+    id=10001,
+    name='DuelQuestStage_10001',
+    cn='',
+    en='',
+    jp='',
+)
+DuelQuestStage_20001 = DuelQuestStage(
+    id=20001,
+    name='DuelQuestStage_20001',
+    cn='楚期',
+    en='',
+    jp='楚期',
+)
+DuelQuestStage_20003 = DuelQuestStage(
+    id=20003,
+    name='DuelQuestStage_20003',
+    cn='楚期',
+    en='',
+    jp='楚期',
+)
+DuelQuestStage_20004 = DuelQuestStage(
+    id=20004,
+    name='DuelQuestStage_20004',
+    cn='楚期',
+    en='',
+    jp='楚期',
+)
+DuelQuestStage_20005 = DuelQuestStage(
+    id=20005,
+    name='DuelQuestStage_20005',
+    cn='楚期',
+    en='',
+    jp='楚期',
+)
+DuelQuestStage_20006 = DuelQuestStage(
+    id=20006,
+    name='DuelQuestStage_20006',
+    cn='楚期',
+    en='',
+    jp='楚期',
 )
 # 燎焰 简单难度
 DuelStage_1001 = DuelStage(

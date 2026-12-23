@@ -9,7 +9,8 @@ A duelist who was not reached is not a lost duel: he is looked for again on the 
 ABSENT_TRIES times, and at once with an APC that walks to duelists better (WALK_VERSION).
 
 The side quest that opens a region level may be the player's to go on with (KiboDuel.duel_master): not in the quest log
-yet, behind another quest, a choice in its dialogue. That is no absence of its master, `left` keeps it with the reason.
+yet, behind another quest, a choice in its dialogue, another duel in his row. That is no absence of its master, `left`
+keeps it with the reason.
 
 A duel lesson that was started LESSON_TRIES times and not cleared is tried again after a week, then after two, four and
 eight, and at once with an APC that plays lessons better (LESSON_VERSION).
@@ -36,7 +37,8 @@ ABSENT_SECONDS = 20 * 3600
 # Seconds until a side quest left to the player is looked at again: whether it is there costs a look at the quest log.
 # A page not known may have been a notice of the network, the first time it waits a day only
 # 'over': nothing the player has to do, its level is the last one with duelists (Master.final)
-LEFT_SECONDS = {'unstarted': ABSENT_SECONDS, 'other': ABSENT_SECONDS, 'choice': PARK_SECONDS, 'unknown': PARK_SECONDS,
+LEFT_SECONDS = {'unstarted': ABSENT_SECONDS, 'other': ABSENT_SECONDS, 'stage': ABSENT_SECONDS,
+                'choice': PARK_SECONDS, 'unknown': PARK_SECONDS,
                 'over': PARK_SECONDS}
 # Raise it when the way to the duelists changes (KiboDuel.duel_reach, World.world_goto): everyone is looked for again.
 # 1: the height of a duelist is kept to (赫露娅 on her bridge)

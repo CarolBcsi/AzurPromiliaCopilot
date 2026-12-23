@@ -23,7 +23,6 @@ from types import SimpleNamespace
 import cv2
 
 from alasio.base.image.imfile import crop
-from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.story.quest.asset import QUEST_TAB_SIDE_TRACKED, QUEST_TRACK_TARGET, QUEST_TRACKED_ROW
@@ -48,14 +47,11 @@ JOURNAL_STILL = 1.
 JOURNAL_SCREENS = 20
 # px from row to row, read 58 to 66 live (12-23). The map stands 20 under the name
 JOURNAL_ROW = 61
-# At the end of the list, or its top, a drag does nothing. That may as well be a picture that hangs or a drag the game
-# did not take: so the list is moved back by two rows and on by four or more, and only the end stops it at the same row.
-# After nine drags in a row that did nothing it can not be told, unless the list never moved: it is one screen then
-JOURNAL_NUDGE = DragList('JOURNAL_NUDGE', area=JOURNAL_AREA, drag_vector=(0.25, 0.3))
-JOURNAL_HUNG = 9
-# Seconds a drag that did nothing may still show on the stream. Live 12-23 one took more than 0.5: the next one came on
-# top of it, and together they went past a screen
-JOURNAL_LATE = 2
+# The other way, from an end of the list. The game takes 35 to 160 px less than the finger goes (live 12-23), 130 px of
+# it moved the list by 17
+JOURNAL_BACK = DragList('JOURNAL_BACK', area=JOURNAL_AREA, drag_vector=(0.4, 0.45))
+# px between two readings of a row that stands still
+JOURNAL_SAME = 12
 # Ratio from which a line of the list is the name of a quest: a character misread is no other quest
 JOURNAL_SIMILAR = 0.8
 # The pin of the first row of the list is above this y
@@ -232,20 +228,22 @@ def names_missed(tops):
     return first or any(gap > JOURNAL_ROW + 12 for gap in gaps)
 
 
-def lines_moved(last, texts):
+def rows_moved(before, after):
     """
     Args:
-        last (list[str]): Lines of the list on a screen
-        texts (list[str]): Lines after a drag
+        before (list[tuple[str, tuple]]): (text, box) of the lines of the list on a screen
+        after (list[tuple[str, tuple]]): Those after a drag
 
     Returns:
-        int | None: Lines the list went on, negative if back. None if no row is on both, one between them may have been
+        int | None: px the list went on, negative if back. None if no row is on both, one between them may have been
             missed. A row is two lines, its name and its map: a map alone is on many rows
     """
-    last, texts = [normalize(t) for t in last], [normalize(t) for t in texts]
-    at = {pair: index for index, pair in enumerate(zip(last, last[1:]))}
-    moved = [at[pair] - index for index, pair in enumerate(zip(texts, texts[1:])) if pair in at]
-    return max(moved, key=moved.count) if moved else None
+    def tops(rows):
+        texts = [normalize(text) for text, _ in rows]
+        return {pair: int(box[1]) for pair, (_, box) in zip(zip(texts, texts[1:]), rows)}
+    before, after = tops(before), tops(after)
+    moved = sorted(before[pair] - top for pair, top in after.items() if pair in before)
+    return moved[len(moved) // 2] if moved else None
 
 
 def name_told(tracked):
@@ -323,11 +321,8 @@ class SideJournal(UI):
     track_looked = False
     # If a quest done in this run was the player's, see track_finished()
     track_done = False
-    # (text, box) of the lines of the list as read last, and the list on that screen
+    # (text, box) of the lines of the list as read last
     journal_rows = ()
-    journal_image = None
-    # (image, rows) of every screen read since the log was opened
-    journal_seen = ()
 
     def journal_side(self):
         """
@@ -337,49 +332,66 @@ class SideJournal(UI):
         """
         self.ui_ensure(page_quest)
         QUEST_TAB.set('side', main=self)
-        self.journal_image, self.journal_seen = None, []
 
-    def journal_screen(self, late=False):
+    def journal_screen(self):
         """
-        Args:
-            late (bool): After a drag that did not move the list, it may still begin to
-
         Returns:
-            list[str] | None: Lines of the list of side quests once it stands still, [] if the tab says it is empty,
-                None if neither was read
+            list[str] | None: Lines of the list of side quests once it stands still (`journal_rows` with their boxes),
+                [] if the tab says it is empty, None if neither was read
 
         Pages:
             in: page_quest, tab side
         """
         before = None
-        wait = Timer(JOURNAL_LATE).start()
-        for _ in self.loop(timeout=8 + JOURNAL_LATE):
+        for _ in self.loop(timeout=12):
             look = crop(self.device.image, JOURNAL_AREA, copy=True)
-            if late and same_look(self.journal_image, look) and not wait.reached():
-                continue
             if not same_look(before, look):
                 before = look
                 continue
-            for image, rows in self.journal_seen:
-                if same_look(image, look):
-                    # Read already: the drag moved nothing, or the list came back
-                    self.journal_rows, self.journal_image = rows, look
-                    return [text for text, _ in rows]
             rows = [(row.ocr_text, row.box) for row in OCR_JOURNAL_LIST.detect_and_ocr(self.device.image)]
-            if rows and names_missed([box[1] for _, box in rows]):
+            if names_missed([box[1] for _, box in rows]):
                 logger.info('Quest log: a name was not read, another look')
                 continue
             if rows:
-                texts = [normalize(text) for text, _ in rows]
-                if late and texts == [normalize(text) for text, _ in self.journal_rows] and not wait.reached():
-                    # Another look, but not of other rows: one shown as pressed
-                    continue
-                self.journal_rows, self.journal_image = rows, look
-                self.journal_seen.append((look, rows))
+                self.journal_rows = rows
                 return [text for text, _ in rows]
             if has_any_word(OCR_JOURNAL_EMPTY.ocr_single_line(self.device.image), *JOURNAL_EMPTY):
                 return []
         return None
+
+    def journal_drag(self, forward):
+        """
+        Move the list on by most of a screen and read it. A drag that does nothing is the end, or one the game did not
+        take, or a picture that hangs: it is the end if the list goes back and comes to the same place again.
+
+        Args:
+            forward (bool): False towards the top
+
+        Returns:
+            str: 'on' with other rows read, 'end' at the end of the list or its top, 'still' if the list does not move
+                either way, '' if it was not read
+
+        Pages:
+            in: page_quest, tab side
+            out: page_quest, tab side
+        """
+        rows = self.journal_rows
+        if JOURNAL_LIST.drag(self, forward=forward):
+            return 'on' if self.journal_screen() else ''
+        if rows[-1][1][3] < JOURNAL_AREA[3] - JOURNAL_ROW:
+            # Room for one more row under the last one: the list is no longer than the screen
+            return 'still'
+        for _ in range(2):
+            # A busy host loses drags in a row
+            back = JOURNAL_BACK.drag(self, forward=not forward)
+            if JOURNAL_LIST.drag(self, forward=forward) or back:
+                break
+        else:
+            return 'still'
+        if not self.journal_screen():
+            return ''
+        moved = rows_moved(rows, self.journal_rows)
+        return 'end' if moved is not None and abs(moved) <= JOURNAL_SAME else 'on'
 
     def journal_read(self, find=()):
         """
@@ -398,75 +410,41 @@ class SideJournal(UI):
         """
         self.journal_side()
         lines = texts = self.journal_screen()
-        if texts == []:
-            return []
+        if not texts:
+            return texts
         ways = ['top', 'end']
         if any(row.area[1] < JOURNAL_TOP for row in self.match_multi(QUEST_TRACKED_ROW, search=None)):
             # The tracked quest is the first one
             ways.pop(0)
-        # If a drag ever moved the list
         moves = False
         for way in ways:
             forward = way == 'end'
-            # Drags in a row that did nothing, the screen of the last one towards the end, and if the list went back
-            # from it since: it is the end once a drag towards it comes to that screen again
-            still, end, back = 0, None, False
             for _ in range(JOURNAL_SCREENS):
-                if not texts or still >= JOURNAL_HUNG:
-                    break
                 if find and any(is_quest(find, text) for text in texts):
                     return lines if forward else texts
-                nudge = end is not None and not back
-                last, texts = texts, self.journal_drag(forward != nudge, JOURNAL_NUDGE if nudge else JOURNAL_LIST)
-                moved = lines_moved(last, texts or ())
-                if moved == 0:
-                    still += 1
-                    if not moves and (still >= JOURNAL_HUNG or still >= 2 and self.journal_short()):
-                        # All of it is on one screen
-                        return lines
-                    end, back = None if nudge else texts, False
-                    continue
-                still, moves = 0, True
-                if moved is None and forward and texts:
+                rows = self.journal_rows
+                state = self.journal_drag(forward)
+                if state == 'still' and not moves:
+                    # All of it is on one screen
+                    return lines
+                if state == 'on' and forward and rows_moved(rows, self.journal_rows) is None:
                     # Two drags at once, the first one came late: back by one
-                    texts, end = self.journal_drag(False), None
-                    moved = lines_moved(last, texts or ())
-                if moved is None and forward:
-                    logger.warning('Quest log: the list went on by more than a screen')
+                    JOURNAL_LIST.drag(self, forward=False)
+                    if not self.journal_screen() or rows_moved(rows, self.journal_rows) is None:
+                        logger.warning('Quest log: the list went on by more than a screen')
+                        return None
+                if state not in ('on', 'end'):
+                    logger.warning(f'Quest log: the {way} of the list was not reached')
                     return None
-                if forward:
-                    lines = lines + texts
-                if nudge and moved and (moved < 0) == forward:
-                    back = True
-                    continue
-                if back and end and lines_moved(end, texts or ()) == 0:
-                    if not forward:
-                        lines = texts
+                moves = True
+                texts = [text for text, _ in self.journal_rows]
+                lines = lines + texts if forward else texts
+                if state == 'end':
                     break
-                end, back = None, False
             else:
-                texts = None
-            if not texts or still >= JOURNAL_HUNG:
                 logger.warning(f'Quest log: the {way} of the list was not reached')
                 return None
         return lines
-
-    def journal_short(self):
-        """
-        Returns:
-            bool: If there is room for one more row under the last one: the list can not move
-        """
-        return bool(self.journal_rows) and self.journal_rows[-1][1][3] < JOURNAL_AREA[3] - JOURNAL_ROW
-
-    def journal_drag(self, forward, drag=JOURNAL_LIST):
-        """
-        Returns:
-            list[str] | None: journal_screen() after a drag of the list
-        """
-        moved = drag.drag(self, forward=forward)
-        # journal_read() counts them
-        self.device.click_record_remove(f'{drag.name}_DRAG')
-        return self.journal_screen(late=not moved)
 
     def journal_tracked_look(self):
         """
