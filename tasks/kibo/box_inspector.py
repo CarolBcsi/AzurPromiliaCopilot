@@ -30,6 +30,7 @@ from assets.grow.kibo_grade.asset import (
 from module.base.button import ClickButton, get_button
 from module.base.words import has_any_word, has_word, new_kanji, variants
 from module.ocr.ocr import Digit, Ocr
+from tasks.base.page import page_kibo
 from tasks.base.ui import UI
 from tasks.kibo.box_rules import (
     BoxReleasePolicy,
@@ -821,8 +822,11 @@ class KiboBoxInspector(UI):
     def box_index(self) -> int | None:
         """
         Returns:
-            int | None: Number of the box on screen, 1 to PET_BOX_MAX, None if unreadable
+            int | None: Number of the box on screen, 1 to PET_BOX_MAX, None if unreadable or not on page_kibo: the
+                main menu and the loading screen have digits of their own
         """
+        if not self.ui_page_appear(page_kibo):
+            return None
         index = OCR_KIBO_BOX_INDEX.ocr_single_line(self.device.image)
         return index if 1 <= index <= PET_BOX_MAX else None
 

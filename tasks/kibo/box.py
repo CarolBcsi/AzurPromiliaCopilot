@@ -303,6 +303,10 @@ class KiboBox(KiboBoxInspector):
         self.ui_ensure(page_kibo)
         fill = self.box_fill_scan()
         if not fill:
+            # The page closed again, or its number did not come in time
+            self.ui_ensure(page_kibo)
+            fill = self.box_fill_scan()
+        if not fill:
             # What is recorded of the boxes stays
             self.ui_goto_main()
             self.config.task_delay(minute=60, server_update=True)

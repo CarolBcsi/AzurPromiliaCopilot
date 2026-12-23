@@ -2,15 +2,21 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
+from alasio.testing.screenshot import image
 
+from module.base.lang import set_game_lang
 from module.config.config import Config
 from module.config.config_file import ConfigFile
+from tasks.base.page import page_kibo
+from tasks.base.ui import UI
 from tasks.kibo import box as box_module
 from tasks.kibo.box import KiboBox, species_named
 from tasks.kibo.box_inspector import KIBO_BOX_NEXT, KIBO_BOX_PREV, KiboBoxInspector
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import needed_families
+from tests.home.test_sale import collection
 from tests.kibo.test_box_inspector import BoxSim, SimBox, plain
 from tests.sim import SimDevice
 
@@ -377,3 +383,50 @@ def test_a_run_without_a_count_keeps_the_record(make):
     main.config.task_delay = lambda **kwargs: delays.append(kwargs)
     main.run()
     assert len(BoxRecord.for_config(main.config).houses[1]) == 2 and delays[0]['minute']
+
+
+@pytest.fixture
+def jp():
+    set_game_lang('jp')
+    yield
+    set_game_lang('cn')
+
+
+@image('kibo/jp_box.webp')
+def test_a_number_of_another_screen_is_no_box(main: UI, jp):
+    inspector = KiboBoxInspector(main.config, main.device)
+    assert inspector.box_index() == 1
+    for file in ('base/jp_loading_sky.webp', 'kibo/jp_loading_kibo.webp', 'base/menu.webp'):
+        main.device.image = image_load(collection(file))
+        assert inspector.box_index() is None, file
+
+
+class SlowPage(SimDevice):
+    """奇波小屋 behind a loading screen of `seconds`"""
+
+    def __init__(self, clock, seconds):
+        self.until = clock.now + seconds
+        self.loading, self.page = (image_load(collection(f)) for f in ('base/jp_loading_sky.webp', 'kibo/jp_box.webp'))
+        super().__init__(clock)
+
+    def render(self):
+        return self.loading if self.clock.now < self.until else self.page
+
+
+def test_a_page_that_loads_for_long_is_waited_for(clock, jp):
+    device = SlowPage(clock, 45)
+    main = UI(Config('template'), device=device)
+    device.screenshot()
+    assert main.ui_get_current_page() is page_kibo
+    device.until = clock.now + 45
+    device.screenshot()
+    main.ui_goto(page_kibo)
+    assert not device.keys and not device.clicks
+
+
+def test_an_empty_count_is_made_again(make):
+    main = make({1: row(2)})
+    counts = [{}, {1: 2}]
+    main.box_fill_scan = lambda: counts.pop(0)
+    main.run()
+    assert len(BoxRecord.for_config(main.config).houses[1]) == 2 and not counts
