@@ -73,11 +73,11 @@
     "EventQuest": {
       "zh-CN": {
         "name": "先做活动任务",
-        "help": "先推进任务日志「活动任务」页里的任务，有些活动要做完它才会开放。会进入任务自己的剧情副本，剧情会直接跳过。遇到要确认消耗的提示就停下来留给你。"
+        "help": "先推进任务日志「活动任务」页里的任务，有些活动要做完它才会开放。会进入任务自己的剧情副本，剧情会直接跳过。副本最多消耗 20 点原初之流，不会补充体力。更贵或认不出的提示会停下来留给你。"
       },
       "en-US": {
         "name": "Event Quests First",
-        "help": "Does the quests of the quest log's 活动任务 tab before the side quests, some events open only after theirs. It enters the quest's own story dungeon and skips the story. It stops at any dialog that asks to spend something and leaves it to you."
+        "help": "Does the quests of the quest log's 活动任务 tab before the side quests, some events open only after theirs. It enters the quest's own story dungeon and skips the story. The dungeon may cost up to 20 stamina, none is refilled. Anything that costs more, or that it does not know, is left to you."
       }
     },
     "TimeLimit": {

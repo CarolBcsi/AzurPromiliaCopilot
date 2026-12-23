@@ -508,6 +508,9 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 idle.reset()
                 dark.clear()
                 continue
+            if self.handle_story_setup():
+                idle.reset()
+                continue
             left = self.story_scene_left()
             if left:
                 if not reason:
@@ -539,6 +542,16 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 idle.reset()
         logger.warning('Story scene: the world HUD did not come back')
         raise StoryScene('scene')
+
+    def handle_story_setup(self):
+        """
+        The page of a story dungeon that asks for a team and stamina (单人挑战): not entered by the story, see
+        EventQuest.
+
+        Returns:
+            bool: If handled
+        """
+        return False
 
     def story_scene_left(self):
         """

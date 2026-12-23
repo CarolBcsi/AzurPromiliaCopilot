@@ -8,8 +8,8 @@ from alasio.testing.screenshot import image
 
 from module.base.button import ClickButton
 from module.config.config import Config
-from tasks.story import side_story, story
-from tasks.story.event_story import EventQuest, event_quest_state, match_event_quest
+from tasks.story import event_story, side_story, story
+from tasks.story.event_story import EventQuest, event_quest_state, match_event_quest, setup_cost
 from tasks.story.journal import QUEST_TAB, QUEST_TAB_SIDE_LEFT, QuestJournal
 from tasks.story.keywords import Quest, QuestType
 from tasks.story.marker import quest_marker
@@ -155,6 +155,63 @@ class TestDungeon:
         main, store, outcome, run = self.play('fight')
         assert outcome == 'skipped' and main.left == 1
         assert store.skipped[str(OPENING.id)]['reason'] == 'fight'
+
+
+class TestSetup:
+    """The page 单人挑战 before a dungeon"""
+
+    @pytest.mark.parametrize('text, cost', [
+        ('领取奖励需要消耗20', 20), ('首次领取不消耗原初之流', 0), ('報酬の受け取りに必要な消費30', 30),
+        ('領取奖励需要', None), ('', None)])
+    def test_cost(self, text, cost):
+        assert setup_cost(text) == cost
+
+    def page(self, main, monkeypatch, text=None, looks=4):
+        """Clicks after some looks at the page, the price as the text says"""
+        if text is not None:
+            monkeypatch.setattr(event_story, 'OCR_SETUP_COST', SimpleNamespace(ocr_single_line=lambda image: text))
+        main.story_capture = lambda name: None
+        handled = [main.handle_story_setup() for _ in range(looks)]
+        return handled, [str(c) for c in main.device.clicks]
+
+    @image('combat/setup.webp')
+    def test_too_dear(self, main: EventQuest, monkeypatch):
+        # 30 of 250
+        assert self.page(main, monkeypatch) == ([True, False, False, False], [])
+
+    @image('dungeon/main_quest_setup_new.webp')
+    def test_first_run_free(self, main: EventQuest, monkeypatch):
+        handled, clicks = self.page(main, monkeypatch)
+        assert handled[:2] == [True, True] and clicks == ['SETUP_START']
+
+    @image('combat/setup.webp')
+    def test_twenty(self, main: EventQuest, monkeypatch):
+        assert self.page(main, monkeypatch, '领取奖励需要消耗20')[1] == ['SETUP_START']
+
+    @pytest.mark.parametrize('text', ['', '领取奖励需要消耗3', '领取奖励需要消耗620'])
+    @image('combat/setup.webp')
+    def test_not_read(self, main: EventQuest, monkeypatch, text):
+        assert self.page(main, monkeypatch, text)[1] == []
+
+    @image('combat/setup.webp')
+    def test_not_enough(self, main: EventQuest, monkeypatch):
+        main.stamina_read_top = lambda: 12
+        assert self.page(main, monkeypatch, '领取奖励需要消耗20')[1] == []
+
+    @image('combat/setup.webp')
+    def test_no_new_try(self, main: EventQuest, monkeypatch, clock):
+        main.story_capture = lambda name: None
+        monkeypatch.setattr(event_story, 'OCR_SETUP_COST', SimpleNamespace(
+            ocr_single_line=lambda image: '领取奖励需要消耗20'))
+        for _ in range(12):
+            main.handle_story_setup()
+            clock.sleep(6)
+        assert [str(c) for c in main.device.clicks] == ['SETUP_START'] * 2
+        assert not main.handle_story_setup()
+
+    @image('combat/setup.webp')
+    def test_not_for_the_story(self, main: StoryQuest):
+        assert not main.handle_story_setup()
 
 
 class TestRun:
