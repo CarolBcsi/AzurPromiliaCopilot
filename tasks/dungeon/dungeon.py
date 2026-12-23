@@ -71,6 +71,8 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
     dungeon_drops_known = True
     # The catalog showed the difficulty the growth plan wants locked
     _dungeon_locked = False
+    # The commission selected last and the name of its difficulty, for combat_reopen()
+    _dungeon_selected = None
     # Stamina of the claim of an event stage the next visit is for, 0 for none
     dungeon_event_cost = 0
 
@@ -299,6 +301,26 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
             stage = DailyDungeon.find(conf.FallbackStage)
         return None if stage == dungeon else stage
 
+    def dungeon_stage_open(self, dungeon, difficulty):
+        """
+        Returns:
+            bool: If the stage is selected on the catalog
+
+        Pages:
+            in: Any
+            out: page_dungeon_daily
+        """
+        self.ui_ensure(page_dungeon_daily)
+        return self.dungeon_stage_set(dungeon) and self.dungeon_difficulty_set(dungeon, difficulty) is not None
+
+    def main_quest_reopen(self):
+        return self.main_quest_stage_set(self.config.Dungeon.WeeklyMainQuest)
+
+    def combat_reopen(self):
+        if self.event_stage_running or self.main_quest_running:
+            return super().combat_reopen()
+        return self._dungeon_selected is not None and self.dungeon_stage_open(*self._dungeon_selected)
+
     def dungeon_select(self, dungeon):
         """
         Select the stage and the difficulty to fight: the configured ones, a lower difficulty where the team lost
@@ -340,6 +362,7 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
                 index = len([d for d in stage.difficulties if d <= cap]) - 1
             if index >= 0:
                 selected = self.difficulty_set(bar, DIFFICULTY_NAMES[index])
+                self._dungeon_selected = stage, selected
                 return stage, stage.difficulties[DIFFICULTY_NAMES.index(selected)]
         logger.error(f'Lost the fights of {dungeon.cn} on every difficulty, try again tomorrow')
         return None

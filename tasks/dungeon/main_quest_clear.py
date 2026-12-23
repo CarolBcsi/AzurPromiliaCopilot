@@ -160,6 +160,10 @@ class MainQuestClear(MainQuest, CombatTeam):
             return False
         return super().handle_combat_ready(interval=interval)
 
+    def main_quest_reopen(self):
+        # handle_combat_ready() taps the card
+        return self.main_quest_code is not None
+
     def chest_is_free(self):
         """
         Returns:

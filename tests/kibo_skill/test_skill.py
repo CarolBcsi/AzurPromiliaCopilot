@@ -321,19 +321,6 @@ class TestStageBack:
         monkeypatch.setattr(main, 'dungeon_difficulty_set', lambda stage, name: main.steps.append(name) or 1)
         return main
 
-    def test_catalog_comes_back(self, stage):
-        stage.ready = [False, False, True]
-        assert stage.skill_stage_back()
-        assert stage.steps == []
-
-    def test_world_instead(self, stage):
-        assert stage.skill_stage_back()
-        assert stage.steps == ['page_dungeon_daily', 'stage', 'I']
-
-    def test_stage_not_found(self, stage):
-        stage.selected = False
-        assert not stage.skill_stage_back()
-
     def test_casts_go_on_after_the_world(self, stage, monkeypatch):
         """The visit after the world casts too, a stage that cannot be selected ends the casts"""
         # the catalog of the start, of the second visit only once it is opened
@@ -347,6 +334,11 @@ class TestStageBack:
         assert done == {500110: 2}
         entered = ['page_dungeon_daily', 'stage', 'I']
         assert stage.steps == [*entered, 'enter', 'leave', *entered, 'enter', 'leave']
+
+    def test_stage_not_found_again(self, stage, monkeypatch):
+        stage.selected = False
+        monkeypatch.setattr(stage, 'combat_prepare', lambda: pytest.fail('no stage to enter'))
+        assert stage.skill_cast_run({500110: 1}, {500110: 2}, deadline=float('inf')) == {}
 
 
 class TestBatchTime:

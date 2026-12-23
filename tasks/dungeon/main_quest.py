@@ -106,6 +106,23 @@ class MainQuest(Combat):
             return True
         return self.main_quest_running and (self.appear(SETUP_CHECK) or self.ui_page_appear(page_main_quest))
 
+    def combat_reopen(self):
+        if not self.main_quest_running:
+            return super().combat_reopen()
+        # The chapter page: the stage is opened from its card, see main_quest_reopen()
+        self.ui_ensure(page_main_quest)
+        return self.main_quest_reopen()
+
+    def main_quest_reopen(self):
+        """
+        Returns:
+            bool: If the setup page of the stage fought is open again, or its card is known to handle_combat_ready()
+
+        Pages:
+            in: page_main_quest
+        """
+        return False
+
     def main_quest_stages(self):
         """
         Returns:

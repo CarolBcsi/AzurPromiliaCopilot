@@ -27,7 +27,6 @@ from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.base.server_day import server_day
 from module.ocr.ocr import Ocr
-from tasks.base.page import page_dungeon_daily
 from tasks.codex.detail import KiboCodexDetailUI
 from tasks.codex.keywords import CodexEntry
 from tasks.combat.field import ring_fill
@@ -48,9 +47,6 @@ CAST_STAGE = DailyDungeon.find(101)
 # Seconds left for a batch to start, at most half of the setting: codex pages and kibo changes are 150 s, a visit of the
 # stage 47 s for up to 3 casts (12-20 to 12-24: a second batch with less left had 1 or 2 visits, every day)
 BATCH_MIN = 300
-# Seconds for the catalog to come back after the stage. The game opens it again by itself, once in 63 visits it stayed
-# in the world (12-24 05:45, GameStuckError)
-CATALOG_WAIT = 6
 # Seconds to wait for a charged kibo, and for its ring to empty after the tap
 CAST_READY_WAIT = 4
 CAST_DONE_WAIT = 3
@@ -485,38 +481,15 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         self.combat_leave()
         self.combat_defeat_exit()
 
-    def handle_combat_ready(self, interval=2):
+    def handle_combat_ready(self, interval=2.5):
         """
-        The catalog that comes back after a visit does not take the first tap (12 of 13 on 12-24), again soon.
+        The catalog that comes back after a visit does not take the first tap (55 of 55 since 12-20), again soon. A tap
+        that is taken opens the setup page within 2.4 s (168 visits of every task).
         """
         return super().handle_combat_ready(interval=interval)
 
-    def skill_stage_set(self):
-        """
-        Returns:
-            bool: If the stage of the casts is selected
-
-        Pages:
-            in: any
-            out: page_dungeon_daily, the catalog of the stage
-        """
-        self.ui_ensure(page_dungeon_daily)
-        return self.dungeon_stage_set(CAST_STAGE) and self.dungeon_difficulty_set(CAST_STAGE, 'I') is not None
-
-    def skill_stage_back(self):
-        """
-        Returns:
-            bool: If the catalog is there for the next visit
-
-        Pages:
-            in: the catalog of the stage, or the world if the game did not open it again
-            out: the catalog of the stage
-        """
-        for _ in self.loop(skip_first=False, timeout=CATALOG_WAIT):
-            if self.is_combat_ready():
-                return True
-        logger.info('The catalog did not come back after the stage, open it')
-        return self.skill_stage_set()
+    def combat_reopen(self):
+        return self.dungeon_stage_open(CAST_STAGE, 'I')
 
     def skill_cast_run(self, slots, wanted, deadline):
         """
@@ -531,7 +504,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             dict[int, int]: species -> casts done
         """
         logger.hr('KiboSkill casts', level=2)
-        if not self.skill_stage_set():
+        if not self.combat_reopen():
             return {}
         self.combat_cost = 30
         self.combat_limit = 0
@@ -542,7 +515,8 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         stamina = None
         misses = 0
         while any(done[s] < wanted[s] for s in wanted) and time.time() < deadline and misses < 3:
-            if not self.skill_stage_back() or not self.combat_prepare():
+            # The game may stay in the world after a visit, see combat_ready_wait()
+            if not (self.combat_ready_wait() or self.combat_reopen()) or not self.combat_prepare():
                 break
             if stamina is None:
                 stamina = self.combat_resource
