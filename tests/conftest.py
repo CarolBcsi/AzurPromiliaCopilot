@@ -57,3 +57,12 @@ def mod_loader():
     """
     from alasio.config.entry.loader import MOD_LOADER
     assert MOD_LOADER.dict_mod
+
+
+@pytest.fixture(scope='session', autouse=True)
+def result_plate_templates():
+    """Every kept frame is checked for a nickname: the templates are loaded before a test moves PROJECT_ROOT"""
+    import numpy as np
+
+    from module.base.private import result_plate
+    result_plate(np.zeros((720, 1280, 3), dtype=np.uint8))

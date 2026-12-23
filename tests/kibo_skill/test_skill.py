@@ -155,7 +155,7 @@ class TestStage:
     def test_ready(self, main: KiboSkill):
         center, radius = KIBO_SKILL_RING
         assert ring_fill(main.device.image, center, radius) > 0.9
-        # Ellye (slot 3) on the field, 1 and 2 at the side
+        # The protagonist (slot 3) on the field, 1 and 2 at the side
         assert main.team_side_slots() == [1, 2]
 
     @image('kibo_skill/stage_kibo_charging.webp')
