@@ -66,6 +66,17 @@ class TestPolicy:
         assert policy.rest_worth(fresh) < policy.train_worth(fresh, gains, 0)
         assert policy.rest_worth(tired) > policy.train_worth(tired, gains, policy.fail_odds(0))
 
+    def test_status_of_outings(self):
+        # JP 2026-12-23: with 明察秋毫, +10 % from outings, an option of 75 points gave 82
+        sim = SimData.load(60001)
+        policy = SimPolicy(sim)
+        state = RunState(sim, day=8, attrs={101: 768, 102: 437, 103: 408, 104: 848}, end=104)
+        plain = policy.option_worth(state, 203402), policy.option_worth(state, 100102)
+        state.status = {10035: None}
+        assert policy.option_worth(state, 203402) == pytest.approx(plain[0] * 1.1)
+        # Points of attributes only
+        assert policy.option_worth(state, 100102) == pytest.approx(plain[1])
+
     def test_runs_reach_their_ending(self, sim):
         # Whole runs from the tables, all endings but the last
         for end in sorted(sim.ends)[1:4]:

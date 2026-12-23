@@ -330,6 +330,15 @@ class SimPolicy:
     Events
     """
 
+    def outing_effects_worth(self, state, idents, depth=2):
+        """
+        A status like 明察秋毫 raises the points of attributes an outing gives, JP 2026-12-23: 75 points became 82
+        """
+        more = sum(parts[0][0] / 10000 for ident in state.status for kind, parts in self.status_effects(ident)
+                   if kind == d.OUTING_GAIN)
+        return sum(self.effect_worth(state, i, depth) * (1 + more * (self.sim.effects.get(i, [0])[0] == d.ATTR_ADD))
+                   for i in idents)
+
     def option_worth(self, state, ident, depth=2, marks=()):
         """
         Args:
@@ -342,11 +351,11 @@ class SimPolicy:
         option = self.sim.options[ident]
         event = self.option_event(ident)
         odds = self.check_odds(state, option['check'])
-        won = self.effects_worth(state, option['effects'], depth) \
+        won = self.outing_effects_worth(state, option['effects'], depth) \
             + self.step_worth(state, event, option['next'], depth, self.sim.marks(marks, option['effects']))
         if odds >= 1:
             return won
-        lost = self.effects_worth(state, option['fail'], depth) \
+        lost = self.outing_effects_worth(state, option['fail'], depth) \
             + self.step_worth(state, event, option['fail_next'], depth, marks)
         return odds * won + (1 - odds) * lost
 
