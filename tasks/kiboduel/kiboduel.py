@@ -169,7 +169,8 @@ class KiboDuel(DuelMaster):
             logger.info('Duel lesson left running: play it')
             result = self.duel_play(timeout=LESSON_TIMEOUT, lesson=True)
             self.duel_lesson_leave(result)
-            return True
+            # One left by a restart is no duel taken part in
+            return result in ('victory', 'defeat')
         if not (self.appear(DUEL_DEFEAT) or self.appear(DUEL_VICTORY)):
             self.duel_forfeit()
         self.duel_exit()

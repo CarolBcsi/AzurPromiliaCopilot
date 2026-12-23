@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from assets.kiboduel.asset import DUEL_PAUSE
 from module.config.config import Config
 from tasks.kiboduel import record as module
 from tasks.kiboduel.kiboduel import KiboDuel
@@ -149,3 +150,15 @@ def test_a_held_lesson_is_left_by_a_restart(duel, monkeypatch, result):
     # tried a second time, then not again before days are over
     assert duel.calls == ['play', end] * 2 + ['claim']
     assert duel.record.lesson_wait('ELEMENT') > 6 * DAY
+
+
+@pytest.mark.parametrize('result, joined', [('victory', True), ('defeat', True), ('held', False), ('', False)])
+def test_a_leftover_lesson_counts_with_a_result_only(duel, monkeypatch, result, joined):
+    del duel.duel_leftover
+    duel.device = SimpleNamespace(screenshot=lambda: None)
+    duel.appear = lambda button: button is DUEL_PAUSE
+    duel.is_duel_guide = lambda: True
+    duel.duel_play = lambda **kwargs: result
+    duel.duel_lesson_leave = duel.calls.append
+    assert duel.duel_leftover() is joined
+    assert duel.calls == [result]
