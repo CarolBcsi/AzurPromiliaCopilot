@@ -358,7 +358,7 @@ class TestBagStock:
         rune_c = Item.find(TalentRune.find(35).item)  # 垂光镇厄·辉
 
         page = [0]
-        drags = [0, None, 0, None, None]
+        drags = [0, None, 0, None, None, None]
         seen_targets = []
 
         class BagScrollDevice(SimDevice):
@@ -384,7 +384,7 @@ class TestBagStock:
 
         got = main.bag_scan([exp_a, rune_b, rune_c])
         assert got == ({exp_a: 192, rune_b: 12}, True)
-        assert not drags and not BAG_LIST.slow
+        assert not drags
         # Already-read exp_a is skipped from later pages once counted
         assert exp_a.id in seen_targets[0]
         assert all(exp_a.id not in ids for ids in seen_targets[1:])

@@ -119,7 +119,6 @@ class HeroRow:
         monkeypatch.setattr(main, 'training_hero_cards', self.cards)
         monkeypatch.setattr(main, 'training_cards', self.battle)
         monkeypatch.setattr(training.HERO_CARD_LIST, '_drag', self.drag)
-        monkeypatch.setattr(training.HERO_CARD_LIST, 'slow', False)
         monkeypatch.setattr(main, 'loop', lambda skip_first=True, timeout=None: range(40))
         monkeypatch.setattr(main, 'training_tab_set', self.pages.append)
         monkeypatch.setattr(main, 'training_chest', lambda: 0)
