@@ -1,8 +1,6 @@
 import math
 import time
 
-import cv2
-import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -21,6 +19,7 @@ from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
 from tasks.kibo.plate import guard_levels, guard_plates
 from tasks.kibo.shiny import PROOF_ORDINARY, enemy_proof, unproven_strict
+from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active
 from tasks.stroll.census import special_kibo_near
 
 # The skill cluster, the same on the world HUD and the dungeon HUD
@@ -32,7 +31,6 @@ FIGHT_SKILL = ClickButton((885, 456, 909, 480), name='FIGHT_SKILL')
 # 源千代's 星决技 cut-in, taps at the upper one are the kibo casts the codex counts
 FIGHT_ULTIMATE = ClickButton((890, 571, 914, 595), name='FIGHT_ULTIMATE')
 FIGHT_KIBO = ClickButton((958, 389, 982, 413), name='FIGHT_KIBO')
-FIGHT_LOCKON = ClickButton((819, 519, 843, 543), name='FIGHT_LOCKON')
 # Evade / dash boot button directly below attack (center ~1026, 662; matches DASH_BUTTON in joystick.py)
 FIGHT_EVADE = ClickButton((1010, 646, 1042, 678), name='FIGHT_EVADE')
 # Counter / parry shield button directly right of attack (center ~1160, 526; 反制)
@@ -103,8 +101,6 @@ BOSS_NAME_OCR_INTERVAL = 1.5
 # What a second look confirms (a bar, the name of a boss, its HP to catch) is at least this many seconds old: an effect
 # lasts longer than a quick look
 FIELD_CONFIRM = 0.6
-# Active golden target-lock ring share inside FIGHT_LOCKON (unlocked=0.00, locked=0.50..0.68)
-FIELD_LOCKON_GOLD_SHARE = 0.30
 
 
 def ring_fill(image, center, radius, threshold=190):
@@ -190,25 +186,11 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         self.device.click_record_remove(button)
 
     def is_field_locked_on(self, image=None):
-        """True when FIGHT_LOCKON shows the active golden target-lock ring onto a living enemy."""
-        image = getattr(self.device, 'image', None) if image is None else image
-        if not isinstance(getattr(image, 'ndim', None), int) or image.ndim < 3:
-            return False
-        x1, y1, x2, y2 = FIGHT_LOCKON.area
-        patch = image[y1:y2, x1:x2]
-        if patch.size == 0:
-            return False
-        p16 = patch.astype(np.int16)
-        hsv = cv2.cvtColor(patch, cv2.COLOR_RGB2HSV)
-        gold = (
-            (hsv[..., 0] >= 15)
-            & (hsv[..., 0] <= 32)
-            & (hsv[..., 1] >= 75)
-            & (hsv[..., 2] >= 120)
-            & (p16[..., 0] >= p16[..., 1] - 4)
-            & (p16[..., 0] - p16[..., 2] >= 28)
-        )
-        return float(gold.mean()) >= FIELD_LOCKON_GOLD_SHARE
+        """
+        Returns:
+            bool: If lock-on is on
+        """
+        return is_lockon_active(getattr(self.device, 'image', None) if image is None else image)
 
     """
     Kibo guard

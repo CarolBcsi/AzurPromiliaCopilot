@@ -15,17 +15,16 @@ import math
 import time
 from dataclasses import replace
 
-import cv2
 import numpy as np
 
 from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
 from tasks.map.control.camera_drag import TURN_SECONDS, CameraDrag
 from tasks.map.control.joystick import Joystick
+from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active
 from tasks.map.control.snack import MountSnackMixin
 from tasks.map.control.state import MOUNT_BUTTON, NavState
 from tasks.map.control.waypoint import DeadReckoning, FlyMotion, GotoController, MotionModel, Waypoint, ensure_waypoints
@@ -46,8 +45,6 @@ from tasks.map.route.walk import (
     load_walk,
 )
 from tasks.story.progress import story_condition
-
-FIGHT_LOCKON = ClickButton((819, 519, 843, 543), name='FIGHT_LOCKON')
 
 
 class LandingMotion(MotionModel):
@@ -132,10 +129,9 @@ class MapControl(MountSnackMixin, NavState):
     # An obstacle of an earlier run is only trusted when walks got stuck on it this many times
     OBSTACLE_PERSIST = 2
     ROAD_OBSTACLE_PERSIST = ROAD_OBSTACLE_PERSIST
-    # Outer-annulus minimap freeze & target-lock hijack thresholds
+    # Outer-annulus minimap freeze thresholds
     MINIMAP_FREEZE_CORR = 0.93
     MINIMAP_FREEZE_DIFF = 0.35
-    LOCKON_GOLD_SHARE = 0.30
     SKIP_VIA_MAX = 8.0
     SKIP_VIA_LAT = 6.0
     # Save the learned walk grid after this many metres walked, fixes closer than TRACK_STEP to the last one kept
@@ -2653,19 +2649,11 @@ class MapControl(MountSnackMixin, NavState):
     """
 
     def is_locked_on(self, image=None):
-        """True when the on-foot combat lock-on button shows active golden target lock."""
-        image = self.device.image if image is None else image
-        if image is None:
-            return False
-        x1, y1, x2, y2 = FIGHT_LOCKON.area
-        patch = image[y1:y2, x1:x2]
-        if patch.size == 0:
-            return False
-        p16 = patch.astype(np.int16)
-        hsv = cv2.cvtColor(patch, cv2.COLOR_RGB2HSV)
-        gold = ((hsv[..., 0] >= 15) & (hsv[..., 0] <= 32) & (hsv[..., 1] >= 75) & (hsv[..., 2] >= 120)
-                & (p16[..., 0] >= p16[..., 1] - 4) & (p16[..., 0] - p16[..., 2] >= 28))
-        return float(gold.mean()) >= self.LOCKON_GOLD_SHARE
+        """
+        Returns:
+            bool: If lock-on is on, on foot
+        """
+        return is_lockon_active(self.device.image if image is None else image)
 
     def _nav_unlock(self):
         tap = getattr(self.joystick, 'tap', None)
