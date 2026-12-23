@@ -6,6 +6,8 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
+from tasks.kiboduel.master import gate_quest_names
+from tasks.kiboduel.record import DuelRecord
 from tasks.story.keywords import Quest
 from tasks.story.side_journal import OCR_JOURNAL_PANEL, SideJournal, is_quest, quests_listed, same_quest
 
@@ -95,7 +97,9 @@ class Log(SideJournal):
     it and leaves for the big map; taps number `lost` do nothing
     """
 
-    def __init__(self, monkeypatch, tracked='', rows=ROWS, lost=()):
+    def __init__(self, monkeypatch, tracked='', rows=ROWS, lost=(), read=None):
+        # `read`: name -> what the OCR makes of it on the tracked row
+        self.read = read or {}
         self.rows, self.now_tracked, self.lost = list(rows), tracked, lost
         self.opened, self.selected, self.taps, self.now = False, '', 0, 0.
         self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), stuck_record_clear=lambda: None,
@@ -123,7 +127,7 @@ class Log(SideJournal):
         return self.opened
 
     def journal_tracked_look(self):
-        return self.now_tracked
+        return self.read.get(self.now_tracked, self.now_tracked)
 
     def journal_read(self, find=()):
         self.journal_side()
@@ -186,3 +190,30 @@ class TestTrack:
         # The game tracks none after a quest is done
         main = Log(monkeypatch, tracked='')
         assert main.track_restore('') and main.taps == 0
+
+    DASH = {'新芽山谷强者对决·一': '新芽山谷强者对决—', '缘结一会·二': '缘结一会—'}
+
+    def test_dash_on_our_quest(self, monkeypatch):
+        # The number of the duel quest is not read: tracked and put back all the same
+        record = DuelRecord(SimpleNamespace(load=dict, save=lambda data: None))
+        main = Log(monkeypatch, tracked=ROWS[0], read=self.DASH)
+        assert main.track_begin(record, main.journal_tracked(), NAMES) and main.now_tracked == '新芽山谷强者对决·一'
+        main.track_end(record)
+        assert main.now_tracked == ROWS[0] and record.tracked is None
+        # In a later run
+        main = Log(monkeypatch, tracked='新芽山谷强者对决·一', read=self.DASH)
+        record.tracked_set(ROWS[0])
+        main.track_end(record, visited=gate_quest_names())
+        assert main.now_tracked == ROWS[0] and record.tracked is None
+        # None was tracked
+        main = Log(monkeypatch, tracked='新芽山谷强者对决·一', read=self.DASH)
+        record.tracked_set('')
+        main.track_end(record, visited=gate_quest_names())
+        assert main.now_tracked == '' and record.tracked is None
+
+    def test_dash_on_the_players_quest(self, monkeypatch):
+        # Which part it is can not be noted: nothing is changed
+        record = DuelRecord(SimpleNamespace(load=dict, save=lambda data: None))
+        main = Log(monkeypatch, tracked='缘结一会·二', read=self.DASH)
+        assert not main.track_begin(record, main.journal_tracked(), NAMES)
+        assert main.taps == 0 and record.tracked is None

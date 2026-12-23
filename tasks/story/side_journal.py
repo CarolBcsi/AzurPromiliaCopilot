@@ -331,9 +331,6 @@ class SideJournal(UI):
             name = self.journal_tracked_look()
             if name is not None and name == last:
                 logger.attr('SideTracked', name or 'none')
-                if len(quests_of(normalize(name))) > 1:
-                    logger.warning(f'Quest log: {name} may be more than one quest')
-                    return None
                 return name
             last = name
         logger.warning('Quest log: the tracked side quest was not read')
@@ -395,8 +392,8 @@ class SideJournal(UI):
 
     def track_begin(self, record, tracked, names):
         """
-        Track the quest of a visit. The player's is noted before, track_end() puts it back. An open note is never
-        written over: no visit then.
+        Track the quest of a visit. The player's is noted before, track_end() puts it back. No visit if a note is still
+        open, it is never written over, or if the name read may be more than one quest (·一 read as a dash).
 
         Args:
             record (DuelRecord):
@@ -415,6 +412,9 @@ class SideJournal(UI):
             return False
         if quests_listed([tracked], names):
             return True
+        if len(quests_of(normalize(tracked))) > 1:
+            logger.warning(f'Side quest tracked now: {tracked} may be more than one quest, it could not be put back')
+            return False
         record.tracked_set(tracked)
         return bool(self.track(names))
 

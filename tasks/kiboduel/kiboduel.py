@@ -494,6 +494,7 @@ class KiboDuel(DuelMaster):
             if not self.track_begin(record, tracked, master.names):
                 logger.warning(f'{master.cn}: not visited, it was not tracked')
                 self.track_end(record)
+                self.ui_goto_main()
                 return False, 0
             result = self.duel_master_visit(master, record)
         except SCHEDULER_ERRORS:
