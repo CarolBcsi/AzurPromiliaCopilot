@@ -183,12 +183,13 @@ def kibo(mode):
 
 
 def collect(work, monkeypatch, request):
+    from tasks.kibo.collect import CollectStop
     from tasks.kibo.collector import KiboCollect
     main = quiet(KiboCollect(Config('template', task='KiboCollect'), device=SimDevice()))
     main.map_level_restore = main.collect_counts_read = lambda *args: None
     main.collect_report = lambda species, goal: {}
-    stops = [SimpleNamespace(key=str(i), plane=100000, position=(0., 0.), wants={500001: 1.}, occupancy=0.3, metres=9.,
-                             detail='') for i in range(4)]
+    stops = [CollectStop(key=str(i), kind='fight', species=None, plane=100000, position=(0., 0.), wants={500001: 1.},
+                         metres=9.) for i in range(4)]
     monkeypatch.setattr('tasks.kibo.collect.collect_stops', lambda *args, **kwargs: stops)
     main.kibo_collect_wanted = lambda species, goal: ({500001}, set())
     main.farm_goto_spot = lambda stop: True

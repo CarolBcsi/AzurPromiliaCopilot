@@ -231,7 +231,7 @@ class HomeProduceTask(HomeLoopNotes, HomeProduce):
         # the goods the last batches made complete orders: submit them before the board is read
         submitted = 0
         if self.config.cross_get('Home', 'HomeOrder', 'Enable', default=True):
-            submitted = self.order_submit_all()
+            submitted = self.order_submit_all(read=True)
         finish = self.produce()
         self.home_needs_save('orders')
         if self.produce_made or submitted:

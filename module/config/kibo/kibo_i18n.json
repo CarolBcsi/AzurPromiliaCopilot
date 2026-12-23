@@ -808,6 +808,28 @@
         "help": "Star-link catches wanted of each species. The first pays 100 星识经验, the second to fifth 50 each, later ones nothing. No trip is made for a second one while a species is left that was never caught. 1 is enough for the exploration panel and costs the fewest cards"
       }
     },
+    "Area": {
+      "zh-CN": {
+        "name": "去哪张地图",
+        "help": "只在选中的大地图上抓。选了一张时，只在其他地图出没的奇波不会去抓，日志会写明还剩哪些",
+        "option_i18n": {
+          "all": "全部地图",
+          "valley": "只去新芽山谷",
+          "village": "只去夏露露村",
+          "city": "只去弗利斯城邦"
+        }
+      },
+      "en-US": {
+        "name": "Map",
+        "help": "Kibo are caught on the chosen map only. With one map chosen, those that live on other maps only are left out, the log names them",
+        "option_i18n": {
+          "all": "All maps",
+          "valley": "新芽山谷 only",
+          "village": "夏露露村 only",
+          "city": "弗利斯城邦 only"
+        }
+      }
+    },
     "MapOrder": {
       "zh-CN": {
         "name": "地图顺序",

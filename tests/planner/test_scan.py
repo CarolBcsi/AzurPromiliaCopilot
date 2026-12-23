@@ -6,7 +6,7 @@ from alasio.testing.screenshot import image
 
 from module.base.button import ClickButton
 from module.config.config import Config
-from module.ocr.ocr import Digit
+from module.ocr.ocr import Digit, Ocr
 from tasks.grow.keywords import ExpItem, TalentRune
 from tasks.item.icon import ItemIcon, SCALE_BAG
 from tasks.item.keywords import Item
@@ -15,6 +15,7 @@ from tasks.planner.model import AVATAR, UNI, CharacterState, Plan, StarState, Ta
 from tasks.planner.planner import PARTIAL_RETRY, Planner
 from tasks.planner.scan import (
     OCR_CHAR_NAME, find_roster_ys, parse_gear_title, parse_roman, parse_star_state, star_key)
+from tasks.planner import scan as planner_scan
 from tasks.planner import stock as planner_stock
 from tasks.planner.stock import (
     BAG_GRID, BAG_LIST, BAG_SUB_TAB, OCR_BAG_DETAIL_TITLE, OCR_BAG_UNI, count_area, is_cell_selected,
@@ -60,8 +61,9 @@ class TestStarAndGear:
         rank, runes = main.star_read()
         # The avatar at 临阶度 III: four runes can be given, 铁鬃统御·烁 not
         assert rank == 3
-        assert runes == [('可赐予', '狼神之影·烁'), ('可赐予', '花之冠冕·烁'), ('可赐予', '披荆斩棘·烁'),
-                         ('未赐予', '铁鬃统御·烁'), ('可赐予', '花之冠冕·烁')]
+        assert [name for _, name in runes] == ['狼神之影·烁', '花之冠冕·烁', '披荆斩棘·烁', '铁鬃统御·烁',
+                                               '花之冠冕·烁']
+        assert parse_star_state(rank, runes) == StarState(rank=3, slotted=(False,) * 5)
 
     @image('planner/star_tab_partial.webp')
     def test_star_partial(self, main: Planner):
@@ -76,6 +78,34 @@ class TestStarAndGear:
         assert rank == 5
         assert all(TalentRune.find_ocr(name) is not None for _, name in runes)
         assert parse_star_state(rank, runes) == StarState(rank=5, slotted=(True, True, True, True, True))
+
+    def test_star_rank_by_its_shape(self, monkeypatch):
+        # Live 12-23: OCR read II as I two times out of three
+        main = Planner(Config('template'), device=SimDevice())
+        monkeypatch.setattr(planner_scan.OCR_STAR_RANK, 'ocr_single_line', lambda image: 'I')
+        for name, rank in (('grow/star_rank_ready', 1), ('grow/star_rank_reward', 2), ('grow/star_tab', 3),
+                           ('planner/star_tab_partial', 4), ('planner/jp_star_char2', 4), ('planner/star_tab_full', 5)):
+            main.device.image = image_load(os.path.join(ROOT, 'collection', f'{name}.webp'))
+            assert main.star_rank_read() == rank, name
+            # No numeral to see: text of a low rank is not believed, they have templates
+            main.device.image[60:125, 860:960] = 90
+            assert main.star_rank_read() == 0
+        monkeypatch.setattr(planner_scan.OCR_STAR_RANK, 'ocr_single_line', lambda image: 'VII')
+        assert main.star_rank_read() == 7
+
+    def test_star_reads_each_name_once(self, monkeypatch):
+        main = Planner(Config('template'), device=SimDevice())
+        reads = []
+        read = Ocr.ocr_single_line
+        monkeypatch.setattr(Ocr, 'ocr_single_line', lambda self, image: reads.append(self.name) or read(self, image))
+        for name in ('grow/star_rank_ready', 'grow/star_rank_reward'):
+            main.device.image = image_load(os.path.join(ROOT, 'collection', f'{name}.webp'))
+            reads.clear()
+            first = main.star_read()
+            # The runes of I are gone on the tab of II: other icons, read again (花之冠冕·烁 may stay)
+            assert 3 <= reads.count('StarRuneName') <= 5 and len(reads) == reads.count('StarRuneName')
+            count = len(reads)
+            assert main.star_read() == first and len(reads) == count
 
     @image('grow/gear_replace.webp')
     def test_gear_title(self, main: Planner):

@@ -154,6 +154,25 @@ class TestLaunch:
         device = launch(front)
         assert device.screen == 'world'
 
+    def test_reads_of_the_sdk_page(self, launch, monkeypatch):
+        """
+        A read of the whole screen takes 3 s and more: 10 of them at the login of 12-23, 6 on the world HUD. None there,
+        and on a screen that does not change one in SDK_SCREEN_SECONDS
+        """
+        reads = []
+        real = Login._sdk_screen_changed
+
+        def changed(login):
+            result = real(login)
+            if result:
+                reads.append((login.device.screen, round(login.device.seconds())))
+            return result
+
+        monkeypatch.setattr(Login, '_sdk_screen_changed', changed)
+        launch([(0, GAME)])
+        assert 'world' not in {screen for screen, _ in reads}
+        assert 1 <= len(reads) <= 3
+
     def test_nobody_answers(self, launch):
         with pytest.raises(NeedPlayerError) as e:
             launch([(0, GAME), (14, PERMISSION)])
