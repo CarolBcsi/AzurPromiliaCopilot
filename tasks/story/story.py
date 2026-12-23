@@ -118,6 +118,9 @@ MARKER_ARRIVE = 1
 # A marker farther than this after the walk to the data's point: the target is on there
 MARKER_FAR = 10
 MARKER_TIMEOUT = 150
+# Seconds to look for the marker after a walk that did not arrive: she may still be landing (live 12-23 at 打听两人行踪,
+# the flight timed out 20 m from an NPC, no marker on the next picture, two 5 s later)
+MARKER_LANDING = 6
 MARKER_STALL = 4
 MARKER_STALLS = 3
 # Seconds of a step when the star is not seen
@@ -1191,6 +1194,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         if form in ('follow', 'chase'):
             self.story_follow(state, objective)
             return
+        arrived = True
         goal = self.story_goal(objectives)
         self.story_indoors = MapPlane.find(goal.plane) if goal is not None and load_walk(goal.plane) is None else None
         if goal is not None and load_walk(goal.plane) is None:
@@ -1209,7 +1213,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             logger.info(f'Story step in {goal.plane}, a place without a map: walk to the marker')
             self.story_walk_marker(state, doors=True)
         elif goal is not None and goal.kind != 'landing':
-            self.story_goto(goal.plane, goal.position, threshold=goal.radius, height=goal.height)
+            arrived = self.story_goto(goal.plane, goal.position, threshold=goal.radius, height=goal.height)
         elif objective is not None and not objective.plane and not objective.landing_plane:
             # A part of the quest inside a story dungeon (no world map): to the marker of the HUD; the quest log is
             # closed during special story parts (ui_task_block_tips)
@@ -1227,8 +1231,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             return
         # The game's marker has the last word: the data's point of a go-to may be where the way starts (live 12-04:
         # 前往庄园 at (157.8, 1093.9), the marker 42 m on, at the manor)
-        self.device.screenshot()
-        marker = quest_marker(self.device.image, self.quest_type) if self.is_in_main() else None
+        marker = self.story_marker(timeout=0 if arrived else MARKER_LANDING)
         if marker is not None and marker.distance > MARKER_FAR and form != 'fight':
             # The step may be done on approach and the next one shows the same line (寻找莉莉 x3): read again, the
             # marker's distance picks the step, whose place the walk then plans to (a marker walk has no way
@@ -1251,6 +1254,23 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             else:
                 self.story_walk_marker(state, arrive=STORY_ARRIVE)
         self.story_act(state, fight=form == 'fight')
+
+    def story_marker(self, timeout=0.):
+        """
+        Args:
+            timeout (float): Seconds to go on looking for it
+
+        Returns:
+            QuestMarker | None: The nearest marker of the quest on a new picture, None if there is none
+
+        Pages:
+            in: page_main
+        """
+        timer = Timer(timeout).start()
+        for _ in self.loop(skip_first=False):
+            marker = quest_marker(self.device.image, self.quest_type) if self.is_in_main() else None
+            if marker is not None or timer.reached():
+                return marker
 
     def story_target_goto(self, state):
         """
