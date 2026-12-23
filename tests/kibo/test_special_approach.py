@@ -256,6 +256,58 @@ def test_rest(sides, slot, healed):
     assert log == (['teleport'] if healed else [slot])
 
 
+@pytest.mark.parametrize('hp', [.45, .35, .1])
+def test_withdraw_at_any_hp(hp):
+    # NavState ends a walk below 40 % in a fight, live 12-23 17:35:27 beside the kibo
+    main = Place(around(90, 4))
+    main.hp_ratio = lambda: hp
+    main._special_at = main.kibo[:2]
+    walk = main.walk
+    main.walk = lambda position, height: walk(position, height) if main.handle_walk_combat() else None
+    main.special_calm = lambda limit: main.metres() > 30
+    main.special_tired = lambda: False
+    assert main.special_withdraw()
+    assert not main._special_flees and main.handle_walk_combat() is (hp >= main.FLEE_HP)
+
+
+def test_a_fight_before_it_is_seen():
+    # It hides the marker: out of it instead of standing in it until the time is over
+    main = Place(around(90, 4))
+    fight = [True]
+    main.is_special_hidden = lambda: fight[0]
+    main.special_sign = lambda seconds=1.2: None if fight[0] else main.special_marker()
+    main.special_tired = lambda: False
+    main.special_withdraw = lambda: fight.__setitem__(0, False)
+    main.special_read_name = lambda marker: '星彩松野鹿'
+    main.special_catch = lambda marker, kind: 'caught'
+    assert main.special_run() == 'caught' and fight == [False]
+
+
+@pytest.mark.parametrize('mount', [True, False])
+def test_back_after_a_withdraw(mount):
+    # 40 m off no marker shows, and the mount may be refused: that is not gone
+    main = Place(around(90, 40))
+    main.mount_set = lambda ride: mount
+    main._special_at = main.kibo[:2]
+    main.special_quiet = lambda seconds: main.special_marker() is None
+    assert not main.special_gone()
+    assert main.special_approach() is not None and main.metres() <= CATCH_METRES + 1
+    # There it can be told
+    main.there = False
+    assert main.special_gone()
+
+
+def test_one_limit_for_all(on_the_minimap, clock):
+    # A blocked way to a figure on the rim
+    main = on_the_minimap.place = Place(around(90, 80), icon='riding')
+    walks = []
+    main.goto = lambda *waypoints: walks.append(1) or clock.tick(40)
+    assert main.special_approach() is None and len(walks) == 2
+    main._special_limit = special_catch.Timer(60).start()
+    clock.tick(70)
+    assert main.special_approach() is None and len(walks) == 2
+
+
 def test_minimap_figure():
     # Live 12-23 17:11, from about (656, 1105)
     icon = MinimapSpecial((178.5, 151.0), .91)

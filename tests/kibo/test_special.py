@@ -450,6 +450,7 @@ class TestReaction:
         def calm():
             main.log.append('away')
             main.marker, main.hidden = MARKER, 0
+            return True
 
         main.special_throw, main.special_withdraw = fights, calm
         assert main.special_run(None) == 'caught'
@@ -478,6 +479,32 @@ class TestReaction:
         main = Catcher(config, '星彩小浮蝶', ['missed'] * 9)
         assert main.special_run(None) == 'left' and len(main.results) == 5
         assert main.reports[-1] == ('left', STAR_COLOR)
+
+    def test_what_counts_as_a_card(self, config):
+        # One that missed comes back; knocked out after a card flew is no closed way
+        config.SpecialKibo.CatchCards = 3
+        main = Catcher(config, '星彩小浮蝶', ['missed'] * 9 + ['caught'])
+        throw = main.special_throw
+
+        def refunded(**kwargs):
+            result = throw(**kwargs)
+            main.throws_log = [{'result': 'miss_refunded'}]
+            main.knocked_out += 1
+            return result
+
+        main.special_throw = refunded
+        assert main.special_run(None) == 'caught'
+
+    def test_too_low_and_nothing_heals(self, config):
+        main = Catcher(config, '星彩小浮蝶', ['missed'] * 9)
+        main.hp_ratio = lambda: .2
+        assert main.special_run(None) == 'left' and main.log == ['away']
+
+    def test_no_throw_while_it_fights(self, config):
+        main = Catcher(config, '星彩小浮蝶', ['missed'] * 9)
+        main.is_special_hidden = lambda: True
+        main.special_withdraw = lambda: main.log.append('away')
+        assert main.special_run(None) == 'left' and set(main.log) == {'away'}
 
     @pytest.mark.parametrize('name', ['显影松野厕', '松野', '星彩', '松野鹿松野'])
     def test_no_kind_from_a_misread_name(self, name):
