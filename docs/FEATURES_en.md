@@ -12,7 +12,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 - APC never spends 秘虹晶 (premium currency), never pulls gacha and never buys stamina with premium currency.
 - It never attacks a kibo it has recognized as off-color, flash or star-color, it only throws star-link cards at one. It does not attack a rare kibo (珍迹) either, unless you choose "Weaken, then catch". For enemies it cannot tell apart, see [Special Kibo](#special-kibo).
-- It never releases a kibo, unless you switch releasing on under Kibo Box Organizer.
+- It never releases a kibo.
 - It never uses the 幻彩 star-link card.
 - APC blacks out your UID, your nickname and the phone number of the login in every screenshot it keeps, and removes phone numbers from the log. The names of the team stay readable in shots of a running minigame, your nickname may be among them: have a look before you share one.
 
@@ -263,8 +263,8 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Kibo Box Organizer** (off by default)
 - Looks through every box once a week and lists the 20 kibo most worth keeping in the log: why, and in which box, row and column.
 - Locks kibo worth keeping: special ones, crowns, gold factors, high grades in the recommended stats, and training partners for the kibo you use. It never unlocks any.
-- "Auto Release" is off by default. You can preview only, release when nearly full or release every run, and set the highest grade, how many of a species stay and the most per run. After a change of settings the first run only lists.
-- Kibo that are locked, special, valuable, in use, still planned or not read clearly are never released, whatever the settings.
+- "Auto Release" is not available yet, for now it only lists: the kibo that could go by your highest grade, how many of a species stay and the most per run.
+- Kibo that are locked, special, valuable, in use, still planned or not read clearly are never on that list.
 
 **Kibo Codex**
 - Reads the codex every week. Hatching, catching and the shops use it to fill gaps.

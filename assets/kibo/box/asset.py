@@ -32,7 +32,7 @@ RELEASE_MODE_CHECK = Asset(
 # 放生确认: 取消, left of 确认. The card 快速选择 has 重置 at the same place
 RELEASE_PAGE_CANCEL = Asset(
     path=_path_, name='RELEASE_PAGE_CANCEL',
-    button=(744, 624, 890, 642),
+    button=(744, 624, 840, 642),
     match=Template.match_template_luma,
     template=lambda: (
         Template(
