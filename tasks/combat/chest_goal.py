@@ -214,7 +214,9 @@ class CombatChestGoal(CombatState):
         chest = next(iter(chest_indicators(self)), None)
         if self.appear(INTERACT_DUNGEON_ROW) and (chest is None or chest.distance <= CHEST_ROW_METRES):
             joystick.release()
-            if self.appear_then_click(INTERACT_DUNGEON_ROW, interval=2):
+            # 12-23: the HUD was still there 2.9 s after the tap. A second one before the popup is up goes to a reward
+            # in it and opens its card
+            if self.appear_then_click(INTERACT_DUNGEON_ROW, interval=5):
                 logger.info('Open the chest')
             return 'interact'
 
