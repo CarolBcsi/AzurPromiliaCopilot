@@ -327,7 +327,7 @@
     "FarmSpecies": {
       "zh-CN": {
         "name": "刷种目标奇波",
-        "help": "选择或搜索定点刷种的目标奇波（支持按中文名或编号搜索，如 森彩灵蝶、小浮蝶、500185）",
+        "help": "只在「运行模式」选「定点刷种」时生效。选择或搜索定点刷种的目标奇波（支持按中文名或编号搜索，如 森彩灵蝶、小浮蝶、500185）",
         "option_i18n": {
           "KiboSpecies_500537": "柯瑞夏",
           "KiboSpecies_500364": "阿玛尔蒂亚",
@@ -500,7 +500,7 @@
       },
       "en-US": {
         "name": "Farm Target Species",
-        "help": "Select or search the target species for continuous farming (searchable by name or ID, e.g. 森彩灵蝶, 500185)",
+        "help": "Only used when Catch Mode is Farm. Select or search the target species for continuous farming (searchable by name or ID, e.g. 森彩灵蝶, 500185)",
         "option_i18n": {
           "KiboSpecies_500537": "柯瑞夏",
           "KiboSpecies_500364": "阿玛尔蒂亚",
