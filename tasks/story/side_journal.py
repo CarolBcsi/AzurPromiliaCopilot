@@ -45,7 +45,13 @@ JOURNAL_LIST = DragList('JOURNAL_LIST', area=JOURNAL_AREA, drag_vector=(0.55, 0.
 OCR_JOURNAL_LIST = Ocr(JOURNAL_AREA, name='OCR_JOURNAL_LIST')
 # Mean difference of two looks at a list that stands still: 0.1 at most live (12-23), 8 after one pixel
 JOURNAL_STILL = 1.
-JOURNAL_SCREENS = 12
+JOURNAL_SCREENS = 20
+JOURNAL_ROW = 61
+# At the end of the list, or its top, a drag does nothing. That may as well be a picture that hangs or a drag the game
+# did not take: so the list is moved back by two rows and on by four or more, and only the end stops it at the same row.
+# After nine drags in a row that did nothing it can not be told, unless the list never moved: it is one screen then
+JOURNAL_NUDGE = DragList('JOURNAL_NUDGE', area=JOURNAL_AREA, drag_vector=(0.25, 0.3))
+JOURNAL_HUNG = 9
 # Seconds a drag that did nothing may still show on the stream. Live 12-23 one took more than 0.5: the next one came on
 # top of it, and together they went past a screen
 JOURNAL_LATE = 2
@@ -207,18 +213,20 @@ def same_look(before, look):
     return before is not None and float(cv2.absdiff(before, look).mean()) < JOURNAL_STILL
 
 
-def screens_joined(last, texts):
+def lines_moved(last, texts):
     """
     Args:
         last (list[str]): Lines of the list on a screen
-        texts (list[str]): Lines after a swipe
+        texts (list[str]): Lines after a drag
 
     Returns:
-        bool: If a row is on both, so none between them was missed: two lines, its name and its map. A map alone is
-            on many rows
+        int | None: Lines the list went on, negative if back. None if no row is on both, one between them may have been
+            missed. A row is two lines, its name and its map: a map alone is on many rows
     """
-    pairs = set(zip(last, last[1:]))
-    return any(pair in pairs for pair in zip(texts, texts[1:]))
+    last, texts = [normalize(t) for t in last], [normalize(t) for t in texts]
+    at = {pair: index for index, pair in enumerate(zip(last, last[1:]))}
+    moved = [at[pair] - index for index, pair in enumerate(zip(texts, texts[1:])) if pair in at]
+    return max(moved, key=moved.count) if moved else None
 
 
 def name_told(tracked):
@@ -299,6 +307,8 @@ class SideJournal(UI):
     # (text, box) of the lines of the list as read last, and the list on that screen
     journal_rows = ()
     journal_image = None
+    # (image, rows) of every screen read since the log was opened
+    journal_seen = ()
 
     def journal_side(self):
         """
@@ -308,7 +318,7 @@ class SideJournal(UI):
         """
         self.ui_ensure(page_quest)
         QUEST_TAB.set('side', main=self)
-        self.journal_image = None
+        self.journal_image, self.journal_seen = None, []
 
     def journal_screen(self, late=False):
         """
@@ -331,12 +341,19 @@ class SideJournal(UI):
             if not same_look(before, look):
                 before = look
                 continue
-            if same_look(self.journal_image, look):
-                # Read already, the drag moved nothing
-                return [text for text, _ in self.journal_rows]
+            for image, rows in self.journal_seen:
+                if same_look(image, look):
+                    # Read already: the drag moved nothing, or the list came back
+                    self.journal_rows, self.journal_image = rows, look
+                    return [text for text, _ in rows]
             rows = [(row.ocr_text, row.box) for row in OCR_JOURNAL_LIST.detect_and_ocr(self.device.image)]
             if rows:
+                texts = [normalize(text) for text, _ in rows]
+                if late and texts == [normalize(text) for text, _ in self.journal_rows] and not wait.reached():
+                    # Another look, but not of other rows: one shown as pressed
+                    continue
                 self.journal_rows, self.journal_image = rows, look
+                self.journal_seen.append((look, rows))
                 return [text for text, _ in rows]
             if has_any_word(OCR_JOURNAL_EMPTY.ocr_single_line(self.device.image), *JOURNAL_EMPTY):
                 return []
@@ -365,34 +382,67 @@ class SideJournal(UI):
         if any(row.area[1] < JOURNAL_TOP for row in self.match_multi(QUEST_TRACKED_ROW, search=None)):
             # The tracked quest is the first one
             ways.pop(0)
+        # If a drag ever moved the list
+        moves = False
         for way in ways:
-            # Twice the same screen: one drag may not have taken
-            same = 0
-            lines = texts
+            forward = way == 'end'
+            # Drags in a row that did nothing, the screen of the last one towards the end, and if the list went back
+            # from it since: it is the end once a drag towards it comes to that screen again
+            still, end, back = 0, None, False
             for _ in range(JOURNAL_SCREENS):
-                if not texts or same >= 2:
+                if not texts or still >= JOURNAL_HUNG:
                     break
                 if find and any(is_quest(find, text) for text in texts):
-                    return lines if way == 'end' else texts
-                moved = JOURNAL_LIST.drag(self, forward=way == 'end')
-                last, texts = texts, self.journal_screen(late=not moved)
-                if texts and [normalize(t) for t in texts] == [normalize(t) for t in last]:
-                    same += 1
+                    return lines if forward else texts
+                nudge = end is not None and not back
+                last, texts = texts, self.journal_drag(forward != nudge, JOURNAL_NUDGE if nudge else JOURNAL_LIST)
+                moved = lines_moved(last, texts or ())
+                if moved == 0:
+                    still += 1
+                    if not moves and (still >= JOURNAL_HUNG or still >= 2 and self.journal_short()):
+                        # All of it is on one screen
+                        return lines
+                    end, back = None if nudge else texts, False
                     continue
-                same = 0
-                if way == 'end' and texts:
-                    if not screens_joined(last, texts):
-                        # Two drags at once, the first one came late: back by one
-                        moved = JOURNAL_LIST.drag(self, forward=False)
-                        texts = self.journal_screen(late=not moved)
-                    if not texts or not screens_joined(last, texts):
-                        logger.warning('Quest log: the list went on by more than a screen')
-                        return None
+                still, moves = 0, True
+                if moved is None and forward and texts:
+                    # Two drags at once, the first one came late: back by one
+                    texts, end = self.journal_drag(False), None
+                    moved = lines_moved(last, texts or ())
+                if moved is None and forward:
+                    logger.warning('Quest log: the list went on by more than a screen')
+                    return None
+                if forward:
                     lines = lines + texts
-            if same < 2:
+                if nudge and moved and (moved < 0) == forward:
+                    back = True
+                    continue
+                if back and end and lines_moved(end, texts or ()) == 0:
+                    if not forward:
+                        lines = texts
+                    break
+                end, back = None, False
+            else:
+                texts = None
+            if not texts or still >= JOURNAL_HUNG:
                 logger.warning(f'Quest log: the {way} of the list was not reached')
                 return None
         return lines
+
+    def journal_short(self):
+        """
+        Returns:
+            bool: If there is room for one more row under the last one: the list can not move
+        """
+        return bool(self.journal_rows) and self.journal_rows[-1][1][3] < JOURNAL_AREA[3] - JOURNAL_ROW
+
+    def journal_drag(self, forward, drag=JOURNAL_LIST):
+        """
+        Returns:
+            list[str] | None: journal_screen() after a drag of the list
+        """
+        moved = drag.drag(self, forward=forward)
+        return self.journal_screen(late=not moved)
 
     def journal_tracked_look(self):
         """
