@@ -41,6 +41,8 @@ LIST_LABEL = (171, 147)
 LIST_ROW_PITCH = 256
 TILE_LABEL = (-12, -30, 255, 64)
 TILE_LABEL_Y = (100, 500)
+# ... this far from the middle of them is still between them
+TILE_LABEL_NEAR = 180
 LABEL_NUMBER = re.compile(r'^N[OU0]\.?(\d+)$')
 LAYOUT_RESCAN_TTL = 6 * 3600
 # buildingPixelIcon sprites are drawn at ~0.88x source size on the isometric grass diamonds
@@ -436,10 +438,14 @@ class HomeBuildingList(HomeUI):
         Returns:
             int | None: y the label of a slot has, by the other NO.x in view; None if none is read
         """
-        for result in OCR_BUILDING_LIST.detect_and_ocr(self.device.image):
-            if found := LABEL_NUMBER.match(result.ocr_text.replace(' ', '')):
-                rows = (slot - 1) // LIST_COLUMNS - (int(found.group(1)) - 1) // LIST_COLUMNS
-                return result.box[1] + rows * LIST_ROW_PITCH
+        # One column of numbers tells, the whole list takes 6 s to read on a busy host
+        for column in range(LIST_COLUMNS):
+            x = LIST_LABEL[0] + LIST_COLUMN_DX * column
+            area = (x + TILE_LABEL[0], BUILDING_LIST[1], x + TILE_LABEL[0] + 110, BUILDING_LIST[3])
+            for result in Ocr(area, name='OCR_BUILDING_NUMBERS').detect_and_ocr(self.device.image):
+                if found := LABEL_NUMBER.match(result.ocr_text.replace(' ', '')):
+                    rows = (slot - 1) // LIST_COLUMNS - (int(found.group(1)) - 1) // LIST_COLUMNS
+                    return result.box[1] + rows * LIST_ROW_PITCH
         return None
 
     def building_row(self, slot):
@@ -480,14 +486,28 @@ class HomeBuildingList(HomeUI):
         slot = slots[0]
         rows, column = (slot - 1) // LIST_COLUMNS, (slot - 1) % LIST_COLUMNS
         x = LIST_LABEL[0] + LIST_COLUMN_DX * column
-        if BUILDING_LIST_DRAG.offset is None:
-            BUILDING_LIST_DRAG.drag_to_start(self)
+        place = LIST_LABEL[1] + LIST_ROW_PITCH * rows
         for _ in range(5):
-            y = LIST_LABEL[1] + LIST_ROW_PITCH * rows - BUILDING_LIST_DRAG.offset
+            if BUILDING_LIST_DRAG.offset is None:
+                # any NO.x in view tells where the list is, the way back to its start is up to eight drags
+                y_read = self._building_anchor(slot)
+                if y_read is None:
+                    BUILDING_LIST_DRAG.drag_to_start(self)
+                else:
+                    BUILDING_LIST_DRAG.offset = place - y_read
+            y = place - BUILDING_LIST_DRAG.offset
             if not TILE_LABEL_Y[0] <= y <= TILE_LABEL_Y[1]:
                 # to the middle of the room, so the list may stop short of it at its end
-                if not BUILDING_LIST_DRAG.move(self, y - sum(TILE_LABEL_Y) // 2):
+                if not BUILDING_LIST_DRAG.move(self, y - sum(TILE_LABEL_Y) // 2, near=TILE_LABEL_NEAR):
+                    continue
+                y = place - BUILDING_LIST_DRAG.offset
+                if TILE_LABEL_Y[0] <= y <= TILE_LABEL_Y[1]:
+                    continue
+                # The list goes no further, so it is not where it was measured
+                y_read = self._building_anchor(slot)
+                if y_read is None or abs(y - y_read) <= 20:
                     return None
+                BUILDING_LIST_DRAG.offset = place - y_read
                 continue
             area = (x + TILE_LABEL[0], y + TILE_LABEL[1], x + TILE_LABEL[2], y + TILE_LABEL[3])
             number, name, y_read = self._building_label(area)

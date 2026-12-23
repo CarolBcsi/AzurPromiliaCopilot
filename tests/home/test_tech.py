@@ -1,3 +1,5 @@
+from collections import deque
+
 import cv2
 import numpy as np
 import pytest
@@ -169,3 +171,40 @@ class TestWalk:
         assert main.tech_place(3, 0) and device.offset == 0
         assert main.tech_place(3, 1400) and abs(device.offset - 1400) <= 40
         assert abs(TECH_DRAG.offset - device.offset) <= 3
+
+
+def test_nodes_opened_leave_the_click_record(clock, monkeypatch):
+    """
+    12-23 04:39: two nodes opened on two walks left 6 clicks each in the record, the next click of Home raised
+    GameTooManyClickError and it broke off before the farm, the feeding and the orders.
+    """
+    from module.base.button import ClickButton
+    from module.device.device import Device
+    from tasks.home import tech as module
+    device = SimDevice(clock)
+    record = Device.__new__(Device)
+    record.click_record = deque(maxlen=30)
+    device.on_click = lambda button: (record.click_record_add(button), record.click_record_check())
+    device.click_record_remove = record.click_record_remove
+    main = Home(Config('template', task='Home'), device=device)
+    nodes = [ClickButton((x, 367, x + 10, 377), name=f'TECH_NODE_{x}_367') for x in (1111, 612)]
+    techs = {b.name: HomeTechnology.find(n) for b, n in zip(nodes, ('矿渣回收II', '卡片回收II'))}
+
+    def tech_open(button):
+        # a slow page takes three taps
+        for _ in range(3):
+            device.click(button)
+        return techs[button.name]
+
+    monkeypatch.setattr(main, 'tech_place', lambda tab, offset: True)
+    monkeypatch.setattr(main, 'tech_tab_selected', lambda tab: tab == 2)
+    monkeypatch.setattr(module.TECH_DRAG, 'offset', None)
+    monkeypatch.setattr(main, 'tech_tab_dot', lambda tab: tab == 2)
+    monkeypatch.setattr(main, 'tech_dots', lambda: nodes)
+    monkeypatch.setattr(main, 'tech_open', tech_open)
+    monkeypatch.setattr(main, 'tech_panel_close', lambda: device.click(module.TECH_PANEL_CLOSE))
+    monkeypatch.setattr(module.TECH_DRAG, 'drag', lambda main: False)
+    for _ in range(6):
+        assert main.tech_walk()[1] == 0
+    device.click(ClickButton((1230, 40, 1240, 50), name='MENU_BACK'))
+    assert list(record.click_record) == ['MENU_BACK']

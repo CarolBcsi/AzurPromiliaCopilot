@@ -5,7 +5,9 @@ from alasio.testing.screenshot import image
 from assets.home.produce.asset import BUILDING_COLLECT
 from module.config.config import Config
 from tasks.base.page import page_home, page_home_building, page_home_cook, page_home_produce, page_main
-from tasks.home.building import BUILDING_LIST, BUILDING_LIST_DRAG, BuildingLayoutRecord, building_icon
+from tasks.home.building import (
+    BUILDING_LIST, BUILDING_LIST_DRAG, BuildingLayoutRecord, OCR_BUILDING_LIST, building_icon, building_slots_from_ocr,
+)
 from tasks.home.home import Home
 from tasks.home.keywords import HomeBuilding
 from tests.sim import SimDevice
@@ -84,6 +86,26 @@ class TestGoto:
         assert layout.slots == {5: cook.id}
         assert main.building_goto(HomeBuilding.find('孵化桩')) is None
 
+    def test_end_of_list(self, clock, tmp_path):
+        # Measured two rows short (live 2026-12-23): the list is at its end and goes no further, 20 drags against it
+        device = LongList(clock)
+        main = Home(Config('template'), device=device)
+        layout = main._building_layout = BuildingLayoutRecord.for_config('goto_test', folder=str(tmp_path))
+        device.on_drag((0, 9999), (0, 0))
+        main.device.screenshot()
+        results = OCR_BUILDING_LIST.detect_and_ocr(main.device.image)
+        slots, _ = building_slots_from_ocr(results)
+        slot, building = max(slots.items())
+        layout.update_slots({slot: building.id})
+        row = (slot - 1) // 3
+        BUILDING_LIST_DRAG.offset = 147 + 256 * row - 900
+        assert main.building_goto(building) is not None
+        assert len(device.drags) <= 2
+        # The same place not known at all: read, no way back to the start
+        device.drags.clear()
+        BUILDING_LIST_DRAG.offset = None
+        assert main.building_goto(building) is not None
+        assert len(device.drags) <= 1
 
     def test_bubble(self, clock, tmp_path):
         # A bubble hides NO.x and name of the tile: its neighbours tell where it is

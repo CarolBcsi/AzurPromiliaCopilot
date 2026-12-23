@@ -11,6 +11,7 @@ from assets.kibo.card.asset import CARD_BIG
 from assets.kibo.catch.asset import GET_PET_CHECK, STARLINK_CHECK
 from module.base.button import get_button
 from module.base.frames import save_frame
+from module.base.private import mask_private_pages
 from module.exception import NeedPlayerError, OtherDeviceError, server_notice
 from module.ocr.ocr import Ocr
 from tasks.base.guide import GuideHandler
@@ -63,8 +64,12 @@ def read_dialog(image):
         image (np.ndarray):
 
     Returns:
-        str: What the dialog 提示 on the screenshot says, its lines joined. It goes to the log, so no UID
+        str: What the dialog 提示 on the screenshot says, its lines joined. It goes to the log, so no UID and no
+            nickname
     """
+    # Read whether it looks like a dialog or not: the plate of the player may be in the area
+    image = image.copy()
+    mask_private_pages(image)
     text = ''.join(r.ocr_text for r in OCR_DIALOG.detect_and_ocr(image)).replace(' ', '')
     return re.sub(r'\d{7,}', '***', text)
 
