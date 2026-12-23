@@ -58,6 +58,9 @@ KIBO_BOX_TITLE_AREA = (60, 652, 200, 686)
 # 20 in 1.0, 80 are announced for 1.1); their number has two digits
 PET_BOX_MAX = 99
 PET_BOX_LIMIT = KIBO_GRID_ROWS * KIBO_GRID_COLS
+# Seconds an arrow gets to turn the box before it is tapped again. A slow device took 3 s (12-23, JP on a loaded
+# host): a second tap after 1.5 s turned two boxes, 9 and 18 were never counted and box 16 was taken for 17
+BOX_TURN_WAIT = 6
 KIBO_FILTER_BUTTON = ClickButton((280, 652, 322, 686), name='KIBO_FILTER_BUTTON')
 KIBO_SORT_BUTTON = ClickButton((332, 652, 475, 686), name='KIBO_SORT_BUTTON')
 KIBO_RELEASE_BUTTON = ClickButton((494, 652, 624, 686), name='KIBO_RELEASE_BUTTON')
@@ -857,19 +860,59 @@ class KiboBoxInspector(UI):
             in: page_kibo
             out: page_kibo
         """
-        self.interval_clear(button)
-        for _ in self.loop(timeout=(4, 8)):
+        tap = Timer(BOX_TURN_WAIT, count=4)
+        first = Timer(0)
+        late = None
+        taps = 0
+        for _ in self.loop(timeout=(6 * BOX_TURN_WAIT, 8)):
             now = self.box_index()
-            if now is not None and now != index:
-                now = self.box_index_still()
-            if now is not None and now != index:
-                # A look through all boxes is that many clicks of one arrow, each one turned a box
-                self.device.click_record_remove(button)
-                return now
-            if self.click_interval(button, interval=1.5):
+            if now is None:
                 continue
+            if now != index:
+                if taps > 1:
+                    # The turn of the second tap may come after this one, as long as the first one took
+                    late = late or Timer(first.current_time() + 1, count=3).start()
+                    if not late.reached():
+                        continue
+                now = self.box_index_still()
+                if now is not None and now != index:
+                    # A look through all boxes is that many clicks of one arrow, each one turned a box
+                    self.device.click_record_remove(button)
+                    return now
+                continue
+            # The tap is on its way until the number changes
+            if tap.reached():
+                if taps >= 2:
+                    break
+                self.device.click(button)
+                first.start()
+                tap.reset()
+                taps += 1
         logger.info(f'KiboBox: {button} stays on box {index}')
         return None
+
+    def box_slots_still(self) -> list[tuple[int, int]]:
+        """
+        The slots with a kibo, once no more of them come: the kibo of a box are drawn one after another, later than its
+        number (12-23: boxes of 30 counted as 17, 18 and 25).
+
+        Returns:
+            list[tuple[int, int]]: As of box_occupied_slots()
+
+        Pages:
+            in: page_kibo
+        """
+        slots = None
+        still = Timer(2, count=4)
+        for _ in self.loop(timeout=(12, 12)):
+            now = box_occupied_slots(self.device.image)
+            if now != slots:
+                slots = now
+                still.reset()
+            elif len(now) >= PET_BOX_LIMIT or still.reached():
+                return now
+        logger.warning(f'KiboBox: the kibo of the box do not stand still, {len(slots or ())} seen')
+        return slots or []
 
     def box_goto_first(self):
         """
@@ -886,6 +929,26 @@ class KiboBoxInspector(UI):
                 return
             index = turned
 
+    def box_goto(self, index: int) -> bool:
+        """
+        Pages:
+            in: page_kibo
+            out: page_kibo, box `index` if it returns True: its number was read once its kibo stood there
+        """
+        now = self.box_index_still()
+        for _ in range(PET_BOX_MAX):
+            if now is None:
+                break
+            if now == index:
+                self.box_slots_still()
+                now = self.box_index_still()
+                if now == index:
+                    return True
+                continue
+            now = self.box_turn(KIBO_BOX_NEXT if now < index else KIBO_BOX_PREV, now)
+        logger.warning(f'KiboBox: box {index} not reached, box {now} is on screen')
+        return False
+
     def box_fill_scan(self) -> dict[int, int]:
         """
         Count the kibo of every box: one look at a box, the arrow to the next one, until the boxes go round to
@@ -896,18 +959,26 @@ class KiboBoxInspector(UI):
 
         Pages:
             in: page_kibo
-            out: page_kibo, the box after the last one counted
+            out: page_kibo, any box
         """
         self.box_goto_first()
-        index = self.box_index_still() or 1
+        index = self.box_index_still()
         fill = {}
+        if index is None:
+            logger.warning('KiboBox: no number of a box to be read, nothing is counted')
+            return fill
         for _ in range(PET_BOX_MAX):
             if index in fill:
                 break
-            fill[index] = len(box_occupied_slots(self.device.image))
+            fill[index] = len(self.box_slots_still())
             turned = self.box_turn(KIBO_BOX_NEXT, index)
             if turned is None:
                 break
             index = turned
+        # A box that was turned over is looked at on its own
+        for index in range(1, max(fill)):
+            if index not in fill and self.box_goto(index):
+                fill[index] = len(self.box_slots_still())
+        fill = dict(sorted(fill.items()))
         logger.attr('KiboBoxFill', fill)
         return fill
