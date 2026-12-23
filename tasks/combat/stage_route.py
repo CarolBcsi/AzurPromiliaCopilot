@@ -35,10 +35,10 @@ NO_WAY = 65535
 # Pixels of the view, a metre wide a metre away
 FOCAL = SCREEN_CENTRE_X / math.tan(math.radians(CAMERA_FOV / 2))
 SPOTS = 500
-# Scenes with a way that no fight has walked to its end. 637: over boulders to its second place, half of the simulated
-# walks miss it. 620: live on 12-23 she fell off the edge beside a root on the way to the third place. Crisis.Stage =
-# auto leaves their stages out. Take a scene out of here after a won fight in it: 630 was walked to the chest by 10202
-# and 10405 on 12-23. 6902 has no fight yet, its ways are plain ground.
+# Scenes with a way that is not known to lead there: Crisis.Stage = auto leaves their stages out. 637: over boulders to
+# its second place, half of the simulated walks miss it. 620: live on 12-23 she fell off the edge beside a root on the
+# way to the third place. Two won fights take a scene out of here, as 10202 and 10405 did for 630 on 12-23. 6902 has no
+# fight yet, its ways are plain ground.
 UNPROVEN = {620, 637}
 # Metres round the last place she may stand at after the fight there
 FIGHT_METRES = 14.
