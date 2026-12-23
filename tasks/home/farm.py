@@ -554,7 +554,8 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             spent = record.budget_used
             held_cost = record.held_cost
             unavailable.update(record.exhausted)
-            unavailable.update(record.given_up)
+            # the daily packs were tried a moment ago in this run: the second try is for the next one
+            unavailable.update(record.failed if conf.BuyDailyPacks else record.given_up)
             unavailable.update(order.goods for order in record.holds if order.held_on == record.day)
             needs_reconcile = record.pending is not None or any(order.held_on != record.day for order in record.holds)
         else:

@@ -144,6 +144,9 @@ class TestSeedShop:
         counting = [(True, price * 9)] * 4 + [(True, price * 5)] * 2
         read, _ = self.settle(clock, monkeypatch, [*counting, (True, price)])
         assert read[2] == price
+        # the final cost is not readable: what was read while it counted is no verdict, the card decides
+        read, _ = self.settle(clock, monkeypatch, [*counting, *[(True, n % 3) for n in range(99)]])
+        assert read[2] == price
         # still higher after that: not bought
         read, seconds = self.settle(clock, monkeypatch, [(True, price * 9)])
         assert read is None and 2 < seconds < 4
@@ -227,7 +230,7 @@ class ShopSim(SimDevice):
     COLUMNS = (144, 294, 443)
 
     def __init__(self, clock, cards, bought=None, max_works=True, price=None, moves=(), cost_reads=None,
-                 card_price=True, lost=None):
+                 card_price=True, lost=None, button=True):
         # (name, goods or None)
         self.cards = list(cards)
         self.left = {goods.id: goods.limit for _, goods in cards if goods is not None}
@@ -241,6 +244,7 @@ class ShopSim(SimDevice):
         self.card_price = card_price
         # the pack whose card goes to the end of the grid and is not selected any more once its count is set
         self.lost = lost
+        self.button = button
         self.offset = 0
         self.selected = None
         self.count = 1
@@ -365,7 +369,7 @@ class TestSeedTrip:
         shop.seed_shop_open = lambda: True
         shop.config.HomeFarm.CoinReserve = 0
         shop.handle_reward = device.reward
-        shop.appear = lambda button, interval=0: not device.popup
+        shop.appear = lambda button, interval=0: not device.popup and (device.button or button != module.SHOP_BUY)
         shop.bug_capture = lambda name: None
 
         def save(record, **changes):
@@ -438,6 +442,11 @@ class TestSeedTrip:
         assert device.record.given_up == set(failed)
         device, _, complete = self.trip(clock, monkeypatch, coins=100)
         assert not complete and not device.record.failed
+
+    def test_no_button(self, clock, monkeypatch):
+        # the button to buy never shows: a failed visit too
+        device, spent, _ = self.trip(clock, monkeypatch, button=False)
+        assert not spent and len(device.record.failed) == len(set(device.record.failed)) == 9
 
     def test_no_third_trip(self, monkeypatch):
         # packs that failed in two visits are no reason to walk there again that day

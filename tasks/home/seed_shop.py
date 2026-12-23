@@ -678,7 +678,8 @@ class HomeSeedShop(HomeScene):
                 yield goods, packs, left
                 if self.seed_grid_moved:
                     # the pack was looked for: the spots are old and the grid is anywhere
-                    SHOP_LIST.drag_to_start(self)
+                    if waiting:
+                        SHOP_LIST.drag_to_start(self)
                     start = again = True
                     break
                 if left and goods.id in record.exhausted:
@@ -800,7 +801,8 @@ class HomeSeedShop(HomeScene):
                     self.get_interval_timer(PACK_PLUS, interval=1).reset()
         # the time may be up before there were enough looks at the right pack and count
         if enough or last and last[:2] == expected[:2] and not any(cost > expected[2] for cost in costs):
-            if self.seed_shop_cost_known(goods, packs, costs):
+            # the last looks only, the first may show the cost while it counted up
+            if self.seed_shop_cost_known(goods, packs, costs[-PACK_COST_LOOKS:]):
                 return (*expected, last[3])
         else:
             logger.warning(f'{goods.cn} not bought: the shop shows {last}, expected {expected} (name, packs, cost)')
@@ -1007,6 +1009,7 @@ class HomeSeedShop(HomeScene):
                 if cost > self.seed_shop_cap() - record.budget_used:
                     return expected, 0
                 if self.seed_shop_daily_limit(goods) != left:
+                    self.seed_shop_failed(goods, record)
                     return expected, 0
                 coins, exact = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
                 coin_floor = max(reserve, conf.CoinReserve) + record.held_cost
@@ -1025,6 +1028,8 @@ class HomeSeedShop(HomeScene):
             logger.warning(f'Unconfirmed seed purchase: {goods.cn}, {packs} packs, expected cost {cost}')
             self.bug_capture('seed_pack_buy')
             return None
+        # the button to buy did not show
+        self.seed_shop_failed(goods, record)
         return expected, 0
 
     def seed_shop_acquire(self):
