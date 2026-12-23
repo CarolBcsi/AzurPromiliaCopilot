@@ -228,6 +228,8 @@ class PlaceMemory:
         {"version": 1,
          "fields": [fields the home level allows, 家园扩建等级, fields made],
          "full": {"-59.8,-9.9": [[2, 2]], ...},     # spot -> footprints (short, long) that did not fit there
+         "searched": ["2026-12-23", 94, 2, 92, 0], # the game day a search ended without a find: that day, `fields`
+                                                    # and `waiting` of then
          "placed": [[-26.1, 19.6, 3], ...],         # what APC put down: x, z, the short side of its footprint
          "last": [-26.1, 19.6],                     # the spot that took the last one, the next search starts there
          "waiting": 2,                              # buildings crafted at the 工作台 still to place
@@ -252,6 +254,7 @@ class PlaceMemory:
             level = HomeLevel.find_or_none(f'HomeLevel_{home_level}')
             self.key = [level.plots, expansion, level.plots - plots] if level is not None else None
         self.full = {k: [tuple(f) for f in v] for k, v in data.get('full', {}).items()}
+        self.searched = data.get('searched')
         self.placed = [tuple(p) for p in data.get('placed', [])]
         self.last = tuple(data['last']) if data.get('last') else None
         self.waiting = int(data.get('waiting', 0))
@@ -340,6 +343,7 @@ class PlaceMemory:
         self.file.save({
             'fields': self.key,
             'full': {k: [list(f) for f in v] for k, v in self.full.items()},
+            'searched': self.searched,
             'placed': [list(p) for p in self.placed],
             'last': list(self.last) if self.last else None,
             'waiting': self.waiting,
