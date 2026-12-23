@@ -588,12 +588,44 @@ class TestLog:
         self.journal(monkeypatch, rows, swipes=swipes)
         assert len(swipes) - whole == whole + 2
 
+    @pytest.mark.parametrize('late', [1, 2, 3])
+    def test_swipe_shows_late(self, monkeypatch, late):
+        # Live 12-23: the list stood still for two looks after the swipe, a second swipe went past a screen
+        rows = [f'{kind} {n}' for n in range(24) for kind in ('quest', 'map')]
+        swipes = []
+        lines = self.journal(monkeypatch, rows, step=8, pinned=True, late=late, swipes=swipes)
+        assert set(lines) == set(rows) and len(swipes) == 7
+
+    def test_two_swipes_at_once(self, monkeypatch):
+        # Later than is waited for: back by one swipe, no row is missed
+        rows = [f'{kind} {n}' for n in range(24) for kind in ('quest', 'map')]
+        lines = self.journal(monkeypatch, rows, step=8, pinned=True, late=5, only=1)
+        assert set(lines) == set(rows)
+
     @staticmethod
     def journal(monkeypatch, rows, at=0, step=4, lost=(), empty='', find=(), pinned=False, swipes=None,
-                reads=None):
-        """A list that shows 10 lines, a swipe moves it by `step`, swipes number `lost` do not"""
-        state = SimpleNamespace(at=at, swipes=0)
+                reads=None, late=0, only=None):
+        """
+        A list that shows 10 lines, a swipe moves it by `step`, swipes number `lost` do not. It shows `late` looks
+        after the swipe, with `only` for the swipe of that number
+        """
+        state = SimpleNamespace(at=at, swipes=0, coming=[])
         main = Screens(monkeypatch, ['log'])
+        loop = main.loop
+
+        def looks(timeout=None, **kwargs):
+            for _ in loop(timeout=timeout):
+                state.coming = [(left - 1, move) for left, move in state.coming]
+                for left, move in state.coming:
+                    if left < 0:
+                        moved(move)
+                state.coming = [c for c in state.coming if c[0] >= 0]
+                yield
+
+        def moved(move):
+            state.at = max(min(state.at + move, len(rows) - 10), 0)
+            main.device.image = np.full((720, 1280, 3), 99 + 2 * state.at, np.uint8)
+        main.loop = looks
         main.ui_ensure = lambda page: None
         main.match_multi = lambda button, search='full': [SimpleNamespace(area=(54, 97, 70, 118))] if pinned else []
 
@@ -603,8 +635,11 @@ class TestLog:
                 swipes.append(start)
             if state.swipes not in lost:
                 move = step if end[1] < start[1] else -step
-                state.at = max(min(state.at + move, len(rows) - 10), 0)
-                main.device.image = np.full((720, 1280, 3), 99 + 2 * state.at, np.uint8)
+                wait = late if only in (None, state.swipes) else 0
+                if wait:
+                    state.coming.append((wait, move))
+                else:
+                    moved(move)
         main.device.swipe = swipe
         reads = [] if reads is None else reads
         monkeypatch.setattr('tasks.story.side_journal.QUEST_TAB', SimpleNamespace(set=lambda state, main: True))

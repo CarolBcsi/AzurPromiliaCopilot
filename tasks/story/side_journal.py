@@ -20,6 +20,7 @@ from functools import lru_cache
 import cv2
 
 from alasio.base.image.imfile import crop
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.story.quest.asset import QUEST_TAB_SIDE_TRACKED, QUEST_TRACK_TARGET, QUEST_TRACKED_ROW
@@ -38,6 +39,8 @@ OCR_JOURNAL_LIST = Ocr(JOURNAL_AREA, name='OCR_JOURNAL_LIST')
 # Mean difference of two looks at a list that stands still: 0.1 at most live (12-23), 8 after one pixel
 JOURNAL_STILL = 1.
 JOURNAL_SCREENS = 12
+# Seconds until a swipe shows on the stream, after them it moved nothing. Live 12-23 one took more than 0.5
+JOURNAL_SWIPE = 2
 # A swipe on it, from y to y: 4 of its 8 rows, a glide of 3 more leaves a row on both screens
 JOURNAL_LOW = (470, 230)
 # Ratio from which a line of the list is the name of a quest: a character misread is no other quest
@@ -223,8 +226,11 @@ class SideJournal(UI):
         QUEST_TAB.set('side', main=self)
         self.journal_image = None
 
-    def journal_screen(self):
+    def journal_screen(self, swiped=False):
         """
+        Args:
+            swiped (bool): After a swipe, the list may not have begun to move yet
+
         Returns:
             list[str] | None: Lines of the list of side quests once it stands still, [] if the tab says it is empty,
                 None if neither was read
@@ -233,8 +239,11 @@ class SideJournal(UI):
             in: page_quest, tab side
         """
         before = None
-        for _ in self.loop(timeout=8):
+        moves = Timer(JOURNAL_SWIPE).start()
+        for _ in self.loop(timeout=8 + JOURNAL_SWIPE):
             look = crop(self.device.image, JOURNAL_AREA, copy=True)
+            if swiped and same_look(self.journal_image, look) and not moves.reached():
+                continue
             if not same_look(before, look):
                 before = look
                 continue
@@ -282,13 +291,17 @@ class SideJournal(UI):
                 if find and any(is_quest(find, text) for text in texts):
                     return lines if way == 'end' else texts
                 self.device.swipe((220, start), (220, end), duration=(0.3, 0.4), name='JOURNAL_LIST')
-                last, texts = texts, self.journal_screen()
+                last, texts = texts, self.journal_screen(swiped=True)
                 if texts and [normalize(t) for t in texts] == [normalize(t) for t in last]:
                     same += 1
                     continue
                 same = 0
                 if way == 'end' and texts:
                     if not screens_joined(last, texts):
+                        # Two swipes at once, the first one came late: back by one
+                        self.device.swipe((220, end), (220, start), duration=(0.3, 0.4), name='JOURNAL_LIST')
+                        texts = self.journal_screen(swiped=True)
+                    if not texts or not screens_joined(last, texts):
                         logger.warning('Quest log: the list went on by more than a screen')
                         return None
                     lines = lines + texts
