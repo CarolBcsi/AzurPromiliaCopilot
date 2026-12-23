@@ -8,11 +8,12 @@ from assets.kiboduel.asset import (
     DUEL_DEFEAT, DUEL_EDIT, DUEL_FORFEIT_CHECK, DUEL_GUIDE_DRAG, DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE, DUEL_PAUSE,
     DUEL_ROW, DUEL_VICTORY)
 from module.base.lang import game_lang
+from module.exception import SCHEDULER_ERRORS
 from tasks.base.page import page_duel_editor, page_duel_prep
 from tasks.daily.calls import quests_call
 from tasks.kiboduel.duel import CHASE_WAIT, MAP_AREAS, ROW_OPEN
 from tasks.kiboduel.keywords import DuelStage_1001
-from tasks.kiboduel.master import MASTER_AFTER_DUEL, MASTER_ROWS, DuelMaster, gate_quest_names, master_of, quest_names
+from tasks.kiboduel.master import MASTER_AFTER_DUEL, MASTER_ROWS, DuelMaster, master_of, quest_names
 from tasks.kiboduel.plan import (
     blocked_duelists, choose_stage, gate_final, gate_quests, gates_opened, stage_of, walker_points, walker_round)
 from tasks.kiboduel.record import DuelRecord
@@ -464,6 +465,11 @@ class KiboDuel(DuelMaster):
             out: page_main
         """
         logger.hr(f'Duel master {master.cn}', level=1)
+        # Of the visit before
+        self.track_end()
+        if self.track_note().name is not None:
+            logger.warning(f'{master.cn}: not visited, the side quest tracked before is still to be put back')
+            return False, 0
         tracked = self.journal_tracked()
         # Another quest with the same row has to be ruled out, too: the whole list
         listed = self.journal_read(() if master.others else master.names)
@@ -487,10 +493,17 @@ class KiboDuel(DuelMaster):
         try:
             if not self.track_begin(tracked, master.names):
                 logger.warning(f'{master.cn}: not visited, it was not tracked')
+                self.track_end()
                 return False, 0
-            return self.duel_master_visit(master, record)
-        finally:
-            self.track_end()
+            result = self.duel_master_visit(master, record)
+        except SCHEDULER_ERRORS:
+            # The page is what the scheduler looks at and saves: nothing is touched, the next run puts the quest back
+            raise
+        except Exception:
+            self.track_end_after_error()
+            raise
+        self.track_end()
+        return result
 
     def duel_master_visit(self, master, record):
         """
@@ -806,17 +819,6 @@ class KiboDuel(DuelMaster):
             self.duel_exit()
         self.ui_goto_main()
 
-    def duel_tracked_taken_over(self, record):
-        """
-        The note of the player's side quest was in the duel record at first, it goes to the one all tasks share.
-        """
-        if record.tracked is None:
-            return
-        note = self.track_note()
-        if note.name is None:
-            note.add(record.tracked, gate_quest_names())
-        record.tracked_drop()
-
     @alasio_task('KiboDuel')
     def run(self):
         done = 0
@@ -824,7 +826,6 @@ class KiboDuel(DuelMaster):
             done += 1
             self.duel_joined()
         # Left by a run that ended with a quest of its own tracked
-        self.duel_tracked_taken_over(DuelRecord.for_config(self.config))
         self.track_end(later=True)
         if self.config.KiboDuel.Challenge:
             done += self.duel_challenges()

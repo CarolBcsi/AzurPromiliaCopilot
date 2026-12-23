@@ -67,8 +67,6 @@ class DuelRecord:
         # kibo_duel id of a side quest, or the quest's id if no visit to a master plays it -> [unix time, reason of
         # LEFT_SECONDS, times in a row] it was left to the player
         self.left = {int(k): list(v) for k, v in data.get('left', {}).items()}
-        # Side quest of the player, noted here before TrackedNote (tasks/story/side_journal.py) had it. Not saved again
-        self.tracked = data.get('tracked')
         # Names of the duelists that held the region level up at the last look, for the player
         self.blocked = [str(name) for name in data.get('blocked', [])]
         # Names of the side quests that open the next region level, for the player
@@ -169,10 +167,6 @@ class DuelRecord:
         before = before or self.left.get(stage)
         times = before[2] + 1 if before and before[1] == reason else 1
         self.left[stage] = [int(time.time() if now is None else now), reason, times]
-        self.save()
-
-    def tracked_drop(self):
-        self.tracked = None
         self.save()
 
     def reached(self, stage):

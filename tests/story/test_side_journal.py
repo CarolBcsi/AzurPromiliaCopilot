@@ -6,7 +6,10 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
-from tasks.story.side_journal import OCR_JOURNAL_PANEL, SideJournal, TrackedNote, closest, quests_listed
+from tasks.story.keywords import Quest
+from module.exception import GameStuckError
+from tasks.story.side_journal import (
+    OCR_JOURNAL_PANEL, SideJournal, TrackedNote, is_quest, quests_listed, same_quest)
 
 NAMES = ('新芽山谷强者对决', '芽吹の谷の強者対決')
 ROWS = ['米蒂的成人礼', '缘结一会·一', '缘结一会·二', '宝石之争', '新芽山谷强者对决·一', '传承意志']
@@ -44,12 +47,48 @@ class TestPanel:
         assert quests_listed([panel], ('木灵朵与巨树之家',)) and not quests_listed([panel], ('宝石之争',))
 
 
-def test_closest():
-    rows = [(name, index) for index, name in enumerate(ROWS)]
-    assert closest('缘结一会·二', rows) == 2 and closest('缘结一会·一', rows) == 1
-    assert closest('新芽山各强者对决·一', rows) == 4
-    assert closest('缘结一会·三', rows) is None
-    assert closest('木灵朵与巨树之家', rows) is None and closest('宝石之争', []) is None
+@pytest.mark.parametrize('name, text, same', [
+    ('米蒂的成人礼', '米蒂的成人礼', True), ('米蒂的成人礼', '宝石之争', False),
+    # One character misread, short names as well
+    ('宝石之争', '室石之争', True), ('宝石之争', '口宝石之争', True), ('米蒂的成人礼', '米蒂的戌人礼', True),
+    # The parts of a series, a stray character before the name
+    ('缘结一会·一', '缘结一会·二', False), ('缘结一会·一', '口缘结一会二', False),
+    ('缘结一会·二', '口缘结一会二', True),
+    # 一 read as a dash is dropped: any part
+    ('缘结一会·一', '缘结一会—', None), ('缘结一会·二', '缘结一会—', None),
+    ('新芽山谷强者对决·一', '新芽山各强者对决·一', True), ('新芽山谷强者对决·一', '新芽山谷强者对决·五', False),
+    # Newer than the data
+    ('全新的一个任务', '全新的一个任务', True), ('全新的一个任务', '全新的一个仟务', None),
+    ('全新的一个任务', '宝石之争', False),
+])
+def test_same_quest(name, text, same):
+    assert same_quest(name, text) is same
+
+
+def test_same_quest_jp():
+    series = {}
+    for quest in Quest.instances.values():
+        if quest.jp and quest.jp[-1] in '12' and quest.jp[-2] in '・･':
+            series.setdefault(quest.jp[:-1], set()).add(quest.jp)
+    pairs = [sorted(names) for names in series.values() if len(names) == 2]
+    assert pairs
+    for one, two in pairs:
+        assert same_quest(one, one) and same_quest(two, two) and same_quest(one, two) is False
+
+
+def test_panel_line():
+    # The map follows the name, its first character is no numeral of the series
+    assert same_quest('缘结一会·一', '缘结一会一弗利斯城邦', tail=True)
+    assert same_quest('缘结一会·二', '缘结一会一弗利斯城邦', tail=True) is False
+    assert same_quest('木灵朵与巨树之家', '木灵朵与巨树之家家园', tail=True)
+
+
+def test_is_quest():
+    # A series without its number, and one quest in each language
+    assert is_quest(NAMES, '新芽山谷强者对决·三') and is_quest(NAMES, '新芽山谷强者对决·三弗利斯城邦', tail=True)
+    names = Quest.find(next(q.id for q in Quest.instances.values() if q.cn == '缘结一会·二'))
+    names = (names.cn, names.jp)
+    assert is_quest(names, '缘结一会·二') and is_quest(names, '缘结一会·一') is False
 
 
 class FakeFile:
@@ -141,86 +180,136 @@ class TestTrack:
     def test_track(self, monkeypatch, lost):
         main = Log(monkeypatch, tracked=ROWS[0], lost=lost)
         assert main.track(NAMES) is True and main.now_tracked == '新芽山谷强者对决·一'
-        assert main.track((ROWS[0],)) is True and main.now_tracked == ROWS[0]
+        assert main.track(ROWS[0]) is True and main.now_tracked == ROWS[0]
 
     def test_not_in_the_log(self, monkeypatch):
         main = Log(monkeypatch, tracked=ROWS[0], rows=ROWS[:4])
         assert main.track(NAMES) is None and main.taps == 0
+        # A line that may be it: neither tapped nor taken for its absence
+        main = Log(monkeypatch, tracked=ROWS[0], rows=[ROWS[0], '缘结一会—'])
+        assert main.track('缘结一会·二') is False and main.taps == 0
 
     def test_never_another_quest(self, monkeypatch):
         # The row does not take the taps: the button of the quest selected before is left alone
         main = Log(monkeypatch, tracked='', lost=range(1, 99))
         assert main.track(NAMES) is False and main.now_tracked == ''
 
-    def test_restore(self, monkeypatch):
-        main = Log(monkeypatch, tracked='新芽山谷强者对决·一')
-        assert main.track_restore('缘结一会·二') and main.now_tracked == '缘结一会·二'
+    @pytest.mark.parametrize('player, now, lost', [
+        ('缘结一会·二', '新芽山谷强者对决·一', ()),
         # Its twin is no proof
-        main = Log(monkeypatch, tracked='缘结一会·一')
-        assert main.track_restore('缘结一会·二') and main.now_tracked == '缘结一会·二'
+        ('缘结一会·二', '缘结一会·一', ()),
         # None was tracked
-        main = Log(monkeypatch, tracked='新芽山谷强者对决·一', lost=(1,))
-        assert main.track_restore('') and main.now_tracked == ''
+        ('', '新芽山谷强者对决·一', (1,)),
         # The game tracks none after a quest is done
-        main = Log(monkeypatch, tracked='')
-        assert main.track_restore('') and main.taps == 0
+        ('', '', ())])
+    def test_restore(self, monkeypatch, player, now, lost):
+        main = Log(monkeypatch, tracked=now, lost=lost)
+        main.track_note().add(player, NAMES)
+        assert main.track_restore(main.track_note()) and main.now_tracked == player
 
 
 class TestNote:
-    PLAYER, DUEL, SIDE = ROWS[0], (ROWS[4],), (ROWS[3],)
+    PLAYER, DUEL, SIDE = ROWS[0], (ROWS[4],), (ROWS[3], '宝石争奪戦')
 
-    def begin(self, main, names):
-        return main.track_begin(main.journal_tracked(), names)
+    def left(self, main):
+        """The next run of a task"""
+        main.opened = False
+        main.track_end(later=True)
+        return main.track_note().name
 
     def test_one_run(self, monkeypatch):
         main = Log(monkeypatch, tracked=self.PLAYER)
-        assert self.begin(main, self.DUEL) and main.now_tracked == self.DUEL[0]
-        main.track_end()
+        with main.track_hold():
+            for names in (self.SIDE, self.DUEL):
+                main.track_player(names)
+                assert main.track(names) is True
+            note = main.track_note()
+            assert note.name == self.PLAYER and note.ours == [self.SIDE, self.DUEL]
         assert main.now_tracked == self.PLAYER and main.track_note().name is None
 
     def test_nothing_noted(self, monkeypatch):
         # Not even a look at the quest log
         main = Log(monkeypatch, tracked=self.PLAYER)
-        main.track_end(later=True)
+        with main.track_hold():
+            pass
         assert not main.opened and main.file.data is None
 
-    def test_two_tasks(self, monkeypatch):
-        # One died with its quest tracked, the next one does not take that for the player's
+    @pytest.mark.parametrize('error', [ValueError('own'), GameStuckError('stuck')])
+    def test_error(self, monkeypatch, error):
         main = Log(monkeypatch, tracked=self.PLAYER)
-        self.begin(main, self.DUEL)
-        self.begin(main, self.SIDE)
-        note = main.track_note()
-        assert note.name == self.PLAYER and note.ours == [*self.DUEL, *self.SIDE]
-        main.track_end(later=True)
-        assert main.now_tracked == self.PLAYER
+        with pytest.raises(type(error)):
+            with main.track_hold():
+                main.track_player(self.SIDE)
+                main.track(self.SIDE)
+                raise error
+        # The page is left for the scheduler, the next run puts it back
+        assert main.now_tracked == (self.PLAYER if isinstance(error, ValueError) else self.SIDE[0])
+        assert self.left(main) is None and main.now_tracked == self.PLAYER
+
+    def test_two_tasks(self, monkeypatch):
+        # One died with its quest tracked and it is not put back: the next one does not take that for the player's
+        main = Log(monkeypatch, tracked=self.PLAYER)
+        assert main.track_begin(main.journal_tracked(), self.DUEL)
+        main.lost = range(1, 99)
+        with main.track_hold():
+            main.track_player(self.SIDE)
+            assert main.track_note().name == self.PLAYER
+            main.lost = ()
+        assert main.now_tracked == self.PLAYER and main.track_note().name is None
 
     def test_chosen_since(self, monkeypatch):
-        main = Log(monkeypatch, tracked=self.PLAYER)
-        self.begin(main, self.DUEL)
-        main.now_tracked, main.opened = ROWS[5], False
-        main.track_end(later=True)
-        assert main.now_tracked == ROWS[5] and main.track_note().name is None
+        main = Log(monkeypatch, tracked=ROWS[5])
+        main.track_note().add(self.PLAYER, self.DUEL)
+        assert self.left(main) is None and main.now_tracked == ROWS[5]
+
+    def test_twin_chosen_since(self, monkeypatch):
+        main = Log(monkeypatch, tracked=ROWS[2])
+        main.track_note().add(self.PLAYER, (ROWS[1], '縁結び・一'))
+        assert self.left(main) is None and main.now_tracked == ROWS[2]
+        # A line that does not tell: nothing is changed, the note stays
+        main = Log(monkeypatch, tracked='缘结一会·')
+        main.track_note().add(self.PLAYER, (ROWS[1],))
+        assert self.left(main) == self.PLAYER and main.taps == 0
 
     def test_tracked_by_the_game_in_the_run(self, monkeypatch):
-        main = Log(monkeypatch, tracked=self.PLAYER)
-        self.begin(main, self.DUEL)
-        main.now_tracked, main.opened = ROWS[5], False
+        main = Log(monkeypatch, tracked=ROWS[5])
+        main.track_note().add(self.PLAYER, self.DUEL)
         main.track_end()
         assert main.now_tracked == self.PLAYER
 
-    def test_none_tracked(self, monkeypatch):
-        main = Log(monkeypatch, tracked='')
-        self.begin(main, self.DUEL)
-        assert main.track_note().name == ''
+    def test_not_in_the_log(self, monkeypatch):
+        # Done by the player, or a row not seen: two runs have to say so, the end of a run proves nothing
+        main = Log(monkeypatch, tracked='', rows=ROWS[1:])
+        main.track_note().add(self.PLAYER, self.DUEL)
         main.track_end()
-        assert main.now_tracked == '' and main.track_note().name is None
+        assert main.track_note().name == self.PLAYER and main.track_note().missed == 0
+        assert self.left(main) == self.PLAYER and self.left(main) is None
 
     def test_not_put_back(self, monkeypatch):
-        main = Log(monkeypatch, tracked=self.PLAYER)
-        self.begin(main, self.DUEL)
-        main.lost = range(1, 99)
-        main.track_end()
-        assert main.track_note().name == self.PLAYER
+        main = Log(monkeypatch, tracked=self.DUEL[0], lost=range(1, 99))
+        main.track_note().add(self.PLAYER, self.DUEL)
+        for _ in range(3):
+            assert self.left(main) == self.PLAYER
         main.lost = ()
-        main.track_end(later=True)
-        assert main.now_tracked == self.PLAYER and main.track_note().name is None
+        assert self.left(main) is None and main.now_tracked == self.PLAYER
+
+    def test_not_read(self, monkeypatch):
+        # Read after the first quest of the run it would be one of the run
+        main = Log(monkeypatch, tracked=self.PLAYER)
+        names = [None, self.SIDE[0]]
+        main.journal_tracked = lambda: names.pop(0)
+        with main.track_hold():
+            main.track_player(self.SIDE)
+            main.track_player(self.DUEL)
+            assert names == [self.SIDE[0]] and main.track_note().name is None
+
+    def test_scheduler_error_is_raised(self, monkeypatch):
+        main = Log(monkeypatch, tracked=self.DUEL[0])
+        main.track_note().add(self.PLAYER, self.DUEL)
+
+        def stuck():
+            raise GameStuckError('gone')
+        main.journal_tracked = stuck
+        with pytest.raises(GameStuckError):
+            self.left(main)
+        assert main.track_note().name == self.PLAYER

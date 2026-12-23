@@ -72,7 +72,7 @@ class Runner(SideQuest):
         return self.tracked
 
     def track(self, names):
-        self.tracked = names[0]
+        self.tracked = names if isinstance(names, str) else names[0]
         return True
 
     def ui_goto_main(self):
@@ -227,10 +227,13 @@ class TestTracked:
 
     @pytest.mark.parametrize('error', [GameStuckError('test'), OtherDeviceError('test')])
     def test_error(self, error):
-        main = Runner([ECHO], {ECHO.id: error})
+        # The page is left for the scheduler, the next run puts it back
+        main = Runner([ECHO], {ECHO.id: [error, 'skipped']})
         with pytest.raises(type(error)):
             main.run()
-        assert main.tracked == PLAYER
+        assert main.tracked == ECHO.cn and main.track_note().name == PLAYER
+        main.run()
+        assert main.tracked == PLAYER and main.track_note().name is None
 
     def test_after_the_restart(self):
         # Nothing is tapped on a scene that did not end

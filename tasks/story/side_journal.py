@@ -5,17 +5,20 @@ The log opens at the top of the list with the tracked quest first and selected (
 row, and a yellow pin over the tab. With none tracked the first row has a diamond, and its panel the button 追踪目标.
 One side quest is tracked at a time, tracking another one takes its place.
 
-A task that tracks a quest (a visit to a duel master, SideQuest) notes the player's before and puts it back at the end,
-whatever became of the run. If that fails the note stays, and the next run of any of them puts it back:
+A task that tracks a quest (a visit to a duel master, SideQuest, WorldTrial) notes the player's before and puts it back:
 
-    self.track_end(later=True)          # at the start of the task
-    try:
-        self.track_begin(self.journal_tracked(), names)
+    with self.track_hold():
+        self.track_player(names)        # once a quest of the task is about to be tracked
         ...
-    finally:
-        self.track_end()
+
+The note is one for all tasks (TrackedNote). It is never written over, and stays until the quest is tracked again, the
+player has chosen another one, or two runs did not find it in the quest log. After an error the scheduler acts on
+(SCHEDULER_ERRORS) the page is left alone, the next run puts the quest back.
 """
 import difflib
+from contextlib import contextmanager
+from functools import lru_cache
+from types import SimpleNamespace
 
 import cv2
 
@@ -26,6 +29,7 @@ from assets.story.quest.asset import QUEST_TAB_SIDE_TRACKED, QUEST_TRACK_TARGET,
 from module.base.button import ClickButton
 from module.base.words import has_any_word
 from module.config.config_file import ConfigFile
+from module.exception import SCHEDULER_ERRORS
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_quest
@@ -42,8 +46,6 @@ JOURNAL_SCREENS = 12
 JOURNAL_LOW = (470, 230)
 # Ratio from which a line of the list is the name of a quest: a character misread is no other quest
 JOURNAL_SIMILAR = 0.8
-# Last character of the quests of a series
-NUMERALS = set('一二三四五六七八九十')
 # The pin of the first row of the list is above this y
 JOURNAL_TOP = 130
 # Name and map of the quest selected, on the bar of its panel
@@ -54,6 +56,8 @@ TRACK_CANCEL = ClickButton((984, 500, 1174, 533), name='TRACK_CANCEL')
 TRACKED_NAME = (84, 385, -9, 13)
 # config/<config name>.tracked.json, see TrackedNote
 TRACKED_FILE = 'tracked'
+# Runs in a row that read the quest log without the noted quest before the note is dropped: a row may be misread
+TRACKED_MISSED = 2
 
 
 def quests_listed(texts, quests):
@@ -71,13 +75,119 @@ def quests_listed(texts, quests):
 def name_in(name, text):
     """
     Returns:
-        bool: If the name is in the text, a character of it may be misread. ·一 is not ·二 of the same quest
+        bool: If the name is in the text, a character of it may be misread
     """
     if name in text:
         return True
     parts = [text[i:i + len(name)] for i in range(max(len(text) - len(name), 0) + 1)]
-    return any(difflib.SequenceMatcher(None, name, part, autojunk=False).ratio() >= JOURNAL_SIMILAR
-               and not (part[-1] != name[-1] and {part[-1], name[-1]} <= NUMERALS) for part in parts if part)
+    return any(difflib.SequenceMatcher(None, name, part, autojunk=False).ratio() >= JOURNAL_SIMILAR for part in parts)
+
+
+def edits(name, text, tail=False):
+    """
+    Args:
+        name (str):
+        text (str):
+        tail (bool): If more text may follow the name
+
+    Returns:
+        int: Characters misread, missed or too many from the name to the text
+    """
+    row = list(range(len(text) + 1))
+    for i, a in enumerate(name, 1):
+        last, row = row, [i]
+        for j, b in enumerate(text, 1):
+            row.append(min(last[j] + 1, row[j - 1] + 1, last[j - 1] + (a != b)))
+    return min(row) if tail else row[-1]
+
+
+@lru_cache(maxsize=1)
+def quest_table():
+    """
+    Returns:
+        dict[str, frozenset[int]]: Normalised name in each language -> ids of the quests of that name
+    """
+    from tasks.story.keywords import Quest
+    table = {}
+    for quest in Quest.instances.values():
+        for name in quest.keywords():
+            table.setdefault(name, set()).add(quest.id)
+    return {name: frozenset(ids) for name, ids in table.items()}
+
+
+@lru_cache(maxsize=512)
+def quests_of(text, tail=False):
+    """
+    The quests a line may be: the names of the game with the fewest characters wrong, one of five at most.
+
+    Args:
+        text (str): Normalised line
+        tail (bool): If the map of the quest follows its name
+
+    Returns:
+        tuple[frozenset[int], ...]: Ids by name. One if the line is told, several if it may be ·一 as well as ·二, none
+            if it is no quest of this data
+    """
+    best, found = None, []
+    for name, ids in quest_table().items():
+        allowed = 0 if len(name) < 3 else max(len(name) // 5, 1)
+        if len(name) - len(text) > allowed or not tail and len(text) - len(name) > allowed:
+            continue
+        wrong = edits(name, text, tail)
+        if wrong > allowed or best is not None and wrong > best:
+            continue
+        if wrong != best:
+            best, found = wrong, []
+        found.append((name, ids))
+    if tail and found:
+        # A name that goes on is the longer one: 宝石之争 and 宝石之争·二
+        longest = max(len(name) for name, _ in found)
+        found = [(name, ids) for name, ids in found if len(name) == longest]
+    return tuple(ids for _, ids in found)
+
+
+def same_quest(name, text, tail=False):
+    """
+    Args:
+        name (str): Name of one quest, as the data or the quest log has it
+        text (str): A line of the quest log
+        tail (bool): If the map of the quest follows its name
+
+    Returns:
+        bool | None: None if the line does not tell, it may be the quest or another one
+    """
+    name, text = normalize(name), normalize(text)
+    if not name or not text:
+        return False
+    a, b = quests_of(name), quests_of(text, tail)
+    if len(a) == 1 and len(b) == 1:
+        return bool(a[0] & b[0])
+    if name == text or tail and text.startswith(name):
+        # Newer than the data
+        return True
+    if not a:
+        return None if edits(name, text, tail) <= max(len(name) // 5, 1) else False
+    return None if any(x & y for x in a for y in b) else False
+
+
+def is_quest(wanted, text, tail=False):
+    """
+    Args:
+        wanted (str | tuple[str, ...]): Name of one quest, or names in each language: of one quest, or of a series
+            without its number, of which one quest is in the log at a time (quest_names() of the duel masters)
+        text (str): A line of the quest log
+        tail (bool): If the map of the quest follows its name
+
+    Returns:
+        bool | None: None if the line does not tell
+    """
+    if isinstance(wanted, str):
+        return same_quest(wanted, text, tail)
+    known = [name for name in wanted if normalize(name) in quest_table()]
+    if not known:
+        return quests_listed([text], wanted)
+    results = [same_quest(name, text, tail) for name in known]
+    return True if True in results else None if None in results else False
 
 
 def same_look(before, look):
@@ -106,21 +216,6 @@ def screens_joined(last, texts):
     return any(pair in pairs for pair in zip(texts, texts[1:]))
 
 
-def closest(name, rows):
-    """
-    Args:
-        name (str): Name of a quest as read before
-        rows (list[tuple[str, tuple]]): (text, box) of the lines of the list
-
-    Returns:
-        tuple | None: Box of the line that is the name, the most similar one: ·一 and ·二 of a quest are close
-    """
-    name = normalize(name)
-    best = max(rows, key=lambda row: difflib.SequenceMatcher(None, name, normalize(row[0]), autojunk=False).ratio(),
-               default=None)
-    return best[1] if best is not None and quests_listed([best[0]], (name,)) else None
-
-
 class TrackedNote:
     """
     The side quest the player had tracked before a task tracked another one. One note for all tasks: the quest that a
@@ -136,29 +231,51 @@ class TrackedNote:
         data = file.load() if file.exists() else {}
         # '' if the player tracked none, None if there is nothing to put back
         self.name = data.get('name')
-        # Names of the quests the tasks tracked since
-        self.ours = [str(name) for name in data.get('ours', [])]
+        # Names of each quest the tasks tracked since
+        self.ours = [tuple(names) for names in data.get('ours', [])]
+        # Runs in a row that did not find it in the quest log
+        self.missed = int(data.get('missed', 0))
 
     def add(self, tracked, names):
         """
         Args:
-            tracked (str): The quest tracked now, the player's if there is no note yet
+            tracked (str): The quest tracked now, the player's if there is no note yet. An open note is kept
             names (tuple[str, ...]): Names of the quest a task is about to track
         """
         if self.name is None:
-            self.name, self.ours = tracked, []
-        self.ours += [name for name in names if name and name not in self.ours]
+            self.name, self.ours, self.missed = tracked, [], 0
+        names = tuple(name for name in names if name)
+        if names not in self.ours:
+            self.ours.append(names)
         self.save()
 
+    def is_ours(self, tracked):
+        """
+        Returns:
+            bool | None: If a task tracked it, None if the line does not tell
+        """
+        results = [is_quest(names, tracked) for names in self.ours]
+        return True if True in results else None if None in results else False
+
+    def miss(self):
+        """The whole quest log was read without the quest"""
+        self.missed += 1
+        if self.missed >= TRACKED_MISSED:
+            self.clear()
+        else:
+            self.save()
+
     def clear(self):
-        self.name, self.ours = None, []
+        self.name, self.ours, self.missed = None, [], 0
         self.save()
 
     def save(self):
-        self.file.save({'name': self.name, 'ours': self.ours})
+        self.file.save({'name': self.name, 'ours': self.ours, 'missed': self.missed})
 
 
 class SideJournal(UI):
+    # If the tracked quest was looked at in this run, see track_player()
+    track_looked = False
     # (text, box) of the lines of the list as read last, and the list on that screen
     journal_rows = ()
     journal_image = None
@@ -205,7 +322,7 @@ class SideJournal(UI):
         have been missed: "not in the log" is a word to the player.
 
         Args:
-            find (tuple[str, ...]): Names of a quest, the reading ends on the screen that shows it
+            find (str | tuple[str, ...]): is_quest(), the reading ends on the screen that shows it
 
         Returns:
             list[str] | None: Every line of the list, or the ones up to the quest. None if it was not read as a whole
@@ -229,8 +346,8 @@ class SideJournal(UI):
             for _ in range(JOURNAL_SCREENS):
                 if not texts or same >= 2:
                     break
-                if find and quests_listed(texts, find):
-                    return lines
+                if find and any(is_quest(find, text) for text in texts):
+                    return lines if way == 'end' else texts
                 self.device.swipe((220, start), (220, end), duration=(0.3, 0.4), name='JOURNAL_LIST')
                 last, texts = texts, self.journal_screen()
                 if texts and [normalize(t) for t in texts] == [normalize(t) for t in last]:
@@ -281,17 +398,20 @@ class SideJournal(UI):
             name = self.journal_tracked_look()
             if name is not None and name == last:
                 logger.attr('SideTracked', name or 'none')
+                if len(quests_of(normalize(name))) > 1:
+                    logger.warning(f'Quest log: {name} may be more than one quest')
+                    return None
                 return name
             last = name
         logger.warning('Quest log: the tracked side quest was not read')
         return None
 
-    def track(self, names):
+    def track(self, wanted):
         """
         Track a side quest, whatever was tracked before.
 
         Args:
-            names (tuple[str, ...]): Names of the quest
+            wanted (str | tuple[str, ...]): is_quest()
 
         Returns:
             bool | None: If it is tracked, read from the log opened anew. None if it is not in the log
@@ -300,12 +420,13 @@ class SideJournal(UI):
             in: Any
             out: page_quest, tab side
         """
-        listed = self.journal_read(names)
+        listed = self.journal_read(wanted)
         if listed is None:
             return False
-        box = next((box for box in (closest(name, self.journal_rows) for name in names) if box), None)
+        box = next((box for text, box in self.journal_rows if is_quest(wanted, text)), None)
         if not listed or box is None:
-            return None
+            # A line that may be it is no proof
+            return False if any(is_quest(wanted, text) is None for text in listed) else None
         row = ClickButton(box, name='JOURNAL_ROW')
         clicked = False
         for _ in self.loop(timeout=15):
@@ -313,13 +434,13 @@ class SideJournal(UI):
                 # The big map opens on the quest
                 break
             # Its panel, not the one of the quest selected before
-            if quests_listed([OCR_JOURNAL_PANEL.ocr_single_line(self.device.image)], names):
+            if is_quest(wanted, OCR_JOURNAL_PANEL.ocr_single_line(self.device.image), tail=True):
                 if self.appear_then_click(QUEST_TRACK_TARGET, interval=3):
                     clicked = True
             elif not clicked and self.click_interval(row, interval=3):
                 continue
         tracked = self.journal_tracked()
-        return bool(tracked) and quests_listed([tracked], names)
+        return bool(tracked) and is_quest(wanted, tracked) is True
 
     def untrack(self):
         """
@@ -348,7 +469,8 @@ class SideJournal(UI):
 
     def track_begin(self, tracked, names):
         """
-        Track the quest of a task. The player's is noted before, track_end() puts it back.
+        Track the quest of a visit. The player's is noted before, track_end() puts it back. No visit while a note is
+        open.
 
         Args:
             tracked (str): journal_tracked()
@@ -361,14 +483,78 @@ class SideJournal(UI):
             in: Any
             out: page_quest, tab side
         """
-        if quests_listed([tracked], names):
+        note = self.track_note()
+        if note.name is not None:
+            logger.warning(f'Side quest tracked before: {note.name or "none"}, still to be put back')
+            return False
+        if is_quest(names, tracked) is True:
             return True
-        self.track_note().add(tracked, names)
+        note.add(tracked, names)
         return bool(self.track(names))
+
+    def track_player(self, names):
+        """
+        Note the side quest the player tracks before a task tracks one of its own, for a task that goes on without a
+        note if it can not be read. Inside track_hold().
+
+        Args:
+            names (tuple[str, ...]): Names of the quest about to be tracked
+
+        Pages:
+            in: Any
+            out: Any
+        """
+        note = self.track_note()
+        if note.name is not None:
+            note.add(note.name, names)
+            return
+        if self.track_looked:
+            # Not read before the first quest of the run: a quest of the run is tracked now
+            return
+        self.track_looked = True
+        tracked = self.journal_tracked()
+        if tracked is None:
+            logger.warning('The side quest tracked now was not read, it can not be put back after the run')
+            return
+        note.add(tracked, names)
+
+    @contextmanager
+    def track_hold(self):
+        """
+        A run that tracks quests of its own. The player's is put back at the end, one left by a run before at the start.
+
+        Yields:
+            SimpleNamespace: Set `leave` to end on the page as it is, the next run puts the quest back then
+
+        Pages:
+            in: Any
+            out: page_main if the tracked quest was changed
+        """
+        self.track_looked = False
+        self.track_end(later=True)
+        hold = SimpleNamespace(leave=False)
+        try:
+            yield hold
+        except SCHEDULER_ERRORS:
+            # The page is what the scheduler looks at and saves: nothing is touched
+            raise
+        except Exception:
+            self.track_end_after_error()
+            raise
+        if not hold.leave:
+            self.track_end()
+
+    def track_end_after_error(self):
+        try:
+            self.track_end()
+        except Exception as e:
+            # The first error is the one to raise
+            logger.warning(f'After the error: {e!r}')
 
     def track_end(self, later=False):
         """
         Put back the quest the player had tracked. If that fails it stays noted, for the start of the next run.
+        Not for the way out of an error the scheduler acts on (SCHEDULER_ERRORS): the page is left as it is then.
 
         Args:
             later (bool): In a later run. A quest that no task tracked was chosen by the player since and stays
@@ -381,42 +567,50 @@ class SideJournal(UI):
         if note.name is None:
             return
         name = note.name or 'none'
-        # May follow an error, the game stuck on a page
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         try:
-            done = self.track_restore(note.name, ours=note.ours if later else ())
+            done = self.track_restore(note, later)
             if done:
                 note.clear()
+            elif done is None and later:
+                # Done by the player meanwhile, or a row not seen: two runs have to say so
+                note.miss()
             self.ui_goto_main()
+        except SCHEDULER_ERRORS:
+            raise
         except Exception as e:
-            done = note.name is None
             logger.warning(f'Side quest tracked before: {e!r}')
-        if done:
+        if note.name is None:
             logger.info(f'Side quest tracked before: {name}, settled')
         else:
             logger.warning(f'Side quest tracked before: {name}, not put back, tried again in the next run')
 
-    def track_restore(self, name, ours=()):
+    def track_restore(self, note, later=False):
         """
         Args:
-            name (str): '' for none
-            ours (list[str]): Names of the quests the tasks tracked, one that is none of them stays. Empty: none stays
+            note (TrackedNote):
+            later (bool): See track_end()
 
         Returns:
-            bool: If the quest is tracked again, or it is not to be: done meanwhile, or the player chose another one
+            bool | None: If the quest is tracked again, or the player chose another one. None if it is not in the log
         """
         tracked = self.journal_tracked()
         if tracked is None:
             return False
-        if tracked == name or name and tracked and quests_listed([tracked], (name,)):
+        if tracked == note.name or note.name and tracked and same_quest(note.name, tracked):
             return True
-        if ours and tracked and not quests_listed([tracked], ours):
-            logger.info(f'{tracked} is tracked since, it stays')
-            return True
-        if not name:
+        if later and tracked:
+            ours = note.is_ours(tracked)
+            if ours is None:
+                # The player's choice or a quest of a task: looked at again in the next run
+                return False
+            if not ours:
+                logger.info(f'{tracked} is tracked since, it stays')
+                return True
+        if not note.name:
             return self.untrack()
-        result = self.track((name,))
+        result = self.track(note.name)
         if result is None:
-            logger.info(f'{name} is not in the quest log any more')
-        return result is not False
+            logger.warning(f'{note.name} is not in the quest log')
+        return result

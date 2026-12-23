@@ -105,17 +105,6 @@ def quest_names(quest):
     return tuple(re.split('[·・]', name)[0] for name in (quest.cn, quest.jp) if name)
 
 
-def gate_quest_names():
-    """
-    Returns:
-        tuple[str, ...]: Names of every quest a visit may track
-    """
-    from tasks.kiboduel.keywords import DuelArea
-    from tasks.story.keywords import Quest
-    return tuple(name for gate in DuelArea.instances.values() if gate.quest
-                 for name in quest_names(Quest.find(gate.quest)))
-
-
 def step_stories(quest):
     """
     Args:
