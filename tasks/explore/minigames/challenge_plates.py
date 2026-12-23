@@ -77,11 +77,14 @@ class PlateGate:
         every = {**{kibo.jp: kibo.id for kibo in KiboSpecies.instances.values() if kibo.jp}, **species_names()}
         self.spec = spec
         self.every = every
+        # Every name of the data, also of species that are not found in the wild: a plate is read as the best of these
+        self.known = {kibo.cn: kibo.id for kibo in KiboSpecies.instances.values() if kibo.cn}
         wanted = set(group_species(spec) if species is None else species)
         self.names = {name: kibo.id for kibo in KiboSpecies.instances.values() if kibo.id in wanted
                       for name in (kibo.jp, kibo.cn) if name}
         # Two species may share a name
         every.update(self.names)
+        self.known.update(every)
         self.label = label or f'T{spec.type:02d} pl={spec.id}'
         self.frames = 0
         self.confirmed = False
@@ -148,7 +151,7 @@ class PlateGate:
         if read is None:
             return 0, '', 'special'
         if plate.icon not in read:
-            read[plate.icon] = plate_reading(image, plate, self.every)
+            read[plate.icon] = plate_reading(image, plate, self.known)
         return read[plate.icon]
 
     def is_own(self, image, plate):
@@ -214,7 +217,7 @@ class PlateGate:
                 # T12 bouts: a plate without a readable tag must lie in the camp's spawn corridor
                 others.append(plate)
         # Whatever is let through above, only plates that were read are surely no special kibo
-        names = {kibo: name for name, kibo in self.every.items()}
+        names = {kibo: name for name, kibo in self.known.items()}
         if plates:
             off, kibo = min((plate.distance(SCREEN_CENTER), kibo) for plate, kibo in zip(plates, species))
             self.nearest = (names.get(kibo, '?'), off)

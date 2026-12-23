@@ -126,7 +126,8 @@ class OcrModel:
             lines (tuple[str, ...]): The lines it may be
 
         Returns:
-            tuple[str, np.ndarray]: The text rec() reads, and the logarithm of the likelihood of each line
+            tuple[str, float, np.ndarray]: The text rec() reads, and the logarithm of the likelihood of that text and
+                of each line
         """
         # The engine loads each model at its first use, and gives no way to its output but this one
         recognizer = self.engine._load_rec_model()
@@ -136,7 +137,8 @@ class OcrModel:
         with self._lock:
             output = recognizer.session(batch.astype(np.float32))
         text = recognizer.postprocess_op(output)[0][0][0]
-        return text, ctc_scores(output[0], *_encoded(recognizer.postprocess_op, lines))
+        own = ctc_scores(output[0], *_encoded(recognizer.postprocess_op, (text,)))[0] if text else CTC_NONE
+        return text, float(own), ctc_scores(output[0], *_encoded(recognizer.postprocess_op, lines))
 
     def det_rec(self, image):
         """

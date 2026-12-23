@@ -82,6 +82,10 @@ NAME_GAP = 14
 # Plates of 12-23 and 12-24: 菇噜噜 read as 碧咖咖 -13.9 and 10.5, a part of a name behind grass 7.7
 NAME_FIT = -20.
 NAME_SURE = 8.
+# How much less likely than the text read character by character it may be. A species that is not known is read well: on
+# 271 plates of 12-19 to 12-24 with their own species left out, the name most like it was 10 and more behind the text.
+# Of the right names 17 are farther off
+NAME_OFF_TEXT = 9.
 # KiboSpecies ids whose 闪光 variant has a name of its own (pet.nameSp, second entry): 小浮蝶 浮蝶 幻蝶 森彩灵蝶. Only
 # for these a plain name means a plain kibo
 FLASH_NAMED = frozenset({500043, 500044, 500045, 500185})
@@ -220,19 +224,19 @@ class OcrPlateSpecies(Ocr):
             names (dict[str, int]): {name: species id} of every species
 
         Returns:
-            tuple[str, str, float, float]: The text read character by character, the name that fits best, '' if none
-                does, how well (NAME_FIT), and how much better than the best other species and the best name with a
-                word of a special kibo before it (NAME_SURE)
+            tuple[str, str, float, float, float]: The text read character by character, the name that fits best, how
+                well (NAME_FIT), how much less than the text (NAME_OFF_TEXT), and how much better than the best other
+                species and the best name with a word of a special kibo before it (NAME_SURE)
         """
         start = time.time()
         lines = _name_lines(tuple(names))
-        text, fits = OCR_MODEL.rec_among(self.pre_process(crop(image, self.area, copy=False)), lines)
+        text, own, fits = OCR_MODEL.rec_among(self.pre_process(crop(image, self.area, copy=False)), lines)
         order = np.argsort(-fits)
         best = lines[order[0]]
         others = (fits[i] for i in order[1:] if names.get(lines[i]) != names.get(best))
         fit, sure = float(fits[order[0]]), float(fits[order[0]] - next(others))
-        self._log(f'{text}, {best} {fit:.1f}, {sure:.1f} before the next', start)
-        return text, best, fit, sure
+        self._log(f'{text}, {best} {fit:.1f}, {own - fit:.1f} behind the text, {sure:.1f} before the next', start)
+        return text, best, fit, own - fit, sure
 
 
 @lru_cache(maxsize=4)
@@ -261,6 +265,7 @@ def plate_reading(image, plate, names):
         tuple[int, str, str]: KiboSpecies id, 0 if it is not sure, the text read, and why it is not sure: 'size',
             'edge', 'icon', 'no name', 'colour', 'text', 'special' or 'place', '' if it is
     """
+    from tasks.explore.minigames.camp_labels import name_of
     scale = plate_scale(image, plate)
     if not scale:
         return 0, '', 'size'
@@ -269,13 +274,18 @@ def plate_reading(image, plate, names):
     if isinstance(found, str):
         return 0, '', found
     box, width, off, sure = found
-    text, name, fit, before = OcrPlateSpecies(box, plate.scale).ocr_among(image, names)
-    if fit < NAME_FIT or before < NAME_SURE:
+    text, name, fit, behind, before = OcrPlateSpecies(box, plate.scale).ocr_among(image, names)
+    if fit < NAME_FIT or behind > NAME_OFF_TEXT or before < NAME_SURE:
         return 0, text, 'text'
     if name not in names:
         return 0, name, 'special'
-    glyph = NAME_GLYPH_JP if game_lang() == 'jp' else NAME_GLYPH
-    if (not -NAME_OFF_LEFT <= off <= (NAME_OFF if sure else NAME_OFF_ICON)
+    jp = game_lang() == 'jp'
+    if jp and (not sure or name_of(text, names, names) != names[name]):
+        # On JP the text read has to say the same, there are too few plates of it to do without
+        return 0, name, 'text'
+    glyph = NAME_GLYPH_JP if jp else NAME_GLYPH
+    left = NAME_OFF if jp else NAME_OFF_LEFT
+    if (not -left <= off <= (NAME_OFF if sure else NAME_OFF_ICON)
             or abs(width - len(name) * glyph) > NAME_WIDE):
         logger.info(f'Plate {name}: {width:.0f} wide, {off:+.1f} off the middle, icon proven: {sure}, something may '
                     f'stand before the name')
