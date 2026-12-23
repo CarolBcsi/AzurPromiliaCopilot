@@ -539,7 +539,7 @@ class SpecialKiboCatch(KiboCatch):
 
     def special_calm(self, limit=CALM_LIMIT):
         """
-        Out of its reach, nothing pressed.
+        Out of its reach, nothing pressed but the stick to end native auto battle.
 
         Args:
             limit (float): Seconds
