@@ -489,7 +489,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         return super().handle_combat_ready(interval=interval)
 
     def combat_reopen(self):
-        return self.dungeon_stage_open(CAST_STAGE, 'I')
+        return self.dungeon_stage_open(CAST_STAGE, 1)
 
     def skill_cast_run(self, slots, wanted, deadline):
         """

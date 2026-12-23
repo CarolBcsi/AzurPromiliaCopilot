@@ -12,7 +12,7 @@ from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
 from tasks.abyss.abyss import gold_pixels
 from tasks.base.page import page_main_quest
-from tasks.combat.combat import Combat
+from tasks.combat.combat import READY_WAIT, Combat
 from tasks.dungeon.keywords import MainQuestChapter, MainQuestStage
 
 # The chapter tabs at the bottom of page_main_quest, and the codes on the stage cards ("2-5")
@@ -106,20 +106,32 @@ class MainQuest(Combat):
             return True
         return self.main_quest_running and (self.appear(SETUP_CHECK) or self.ui_page_appear(page_main_quest))
 
+    def combat_ready_wait(self):
+        if not self.main_quest_running:
+            return super().combat_ready_wait()
+        # A fight that was left comes back to the chapter page: a ready page for the end of combat(), for the next run
+        # the stage has to be opened from its card
+        for _ in self.loop(skip_first=False, timeout=READY_WAIT):
+            if self.appear(SETUP_CHECK):
+                return True
+            if self.ui_page_appear(page_main_quest):
+                break
+        return False
+
     def combat_reopen(self):
         if not self.main_quest_running:
             return super().combat_reopen()
-        # The chapter page: the stage is opened from its card, see main_quest_reopen()
         self.ui_ensure(page_main_quest)
         return self.main_quest_reopen()
 
     def main_quest_reopen(self):
         """
         Returns:
-            bool: If the setup page of the stage fought is open again, or its card is known to handle_combat_ready()
+            bool: If the setup page of the stage fought is open again
 
         Pages:
             in: page_main_quest
+            out: setup page of the stage
         """
         return False
 

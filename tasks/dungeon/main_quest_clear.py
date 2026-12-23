@@ -161,8 +161,8 @@ class MainQuestClear(MainQuest, CombatTeam):
         return super().handle_combat_ready(interval=interval)
 
     def main_quest_reopen(self):
-        # handle_combat_ready() taps the card
-        return self.main_quest_code is not None
+        # The page may open on another chapter, or the list at its start
+        return self.main_quest_code is not None and self.main_quest_stage_set(self.main_quest_code)
 
     def chest_is_free(self):
         """
