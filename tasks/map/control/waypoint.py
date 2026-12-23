@@ -837,6 +837,8 @@ class GotoController:
         self.settling = True
         self.settle_remain = remain
         self.approach_bearing = target_bearing
+        # A release that had nothing to stop counts too
+        self.push_fails += 1
         if seconds < self.PUSH_MIN:
             return self._release(age)
         command = self._steer(target_bearing, run, now, age=age)
@@ -846,7 +848,6 @@ class GotoController:
         self.down = False
         self.steer_bearing = None
         self.pushed = True
-        self.push_fails += 1
         return Command('push', bearing=target_bearing, run=run, camera=command.camera, seconds=seconds)
 
     def _step_unknown(self, now):
