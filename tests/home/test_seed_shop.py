@@ -1,3 +1,4 @@
+import itertools
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -183,7 +184,8 @@ class ShopSim(SimDevice):
     """
     COLUMNS = (144, 294, 443)
 
-    def __init__(self, clock, cards, bought=None, max_works=True, price=None, moves=()):
+    def __init__(self, clock, cards, bought=None, max_works=True, price=None, moves=(), cost_reads=None,
+                 card_price=True):
         # (name, goods or None)
         self.cards = list(cards)
         self.left = {goods.id: goods.limit for _, goods in cards if goods is not None}
@@ -192,6 +194,9 @@ class ShopSim(SimDevice):
         self.price = price or {}
         # after which purchase a card is not where it should be
         self.moves = moves
+        # what the cost line reads one after the other instead of the cost, and if the price of a card is readable
+        self.cost_reads = itertools.cycle(cost_reads) if cost_reads else None
+        self.card_price = card_price
         self.offset = 0
         self.selected = None
         self.count = 1
@@ -250,6 +255,8 @@ class ShopSim(SimDevice):
                 index = next(i for i, (_, card) in enumerate(self.cards) if card is goods)
                 self.cards.append(self.cards.pop(index))
                 self.selected = None
+                # live 12-24: bought further down, the grid is back at its start
+                self.offset = 0
             if len(self.purchases) in self.moves:
                 self.cards.insert(0, ('因子果树种子', None))
 
@@ -280,6 +287,8 @@ class TestSeedTrip:
 
         def cost(_):
             goods = device.selected
+            if goods and device.cost_reads:
+                return next(device.cost_reads)
             return device.count * device.price.get(goods.id, goods.cost[2]) if goods else 0
 
         def limit(_):
@@ -288,6 +297,8 @@ class TestSeedTrip:
         monkeypatch.setattr(module.OCR_PACK_NAME, 'ocr_single_line', panel_name)
         monkeypatch.setattr(module.OCR_PACK_QUANTITY, 'ocr_single_line', lambda _: device.count)
         monkeypatch.setattr(module.OCR_PACK_COST, 'ocr_single_line', cost)
+        monkeypatch.setattr(module.PriceBarOcr, 'ocr_single_line', lambda self, _: (
+            device.selected.cost[2] if device.card_price and device.selected else -1))
         monkeypatch.setattr(module.OCR_SHOP_COINS, 'ocr_single_line', lambda _: 1)
         monkeypatch.setattr(module.OCR_PACK_LIMIT_TEXT, 'ocr_single_line', limit)
         monkeypatch.setattr(module.OCR_SHOP_BALANCE, 'ocr_single_line', lambda _: (coins, False))
@@ -346,6 +357,28 @@ class TestSeedTrip:
         device, _, complete = self.trip(clock, monkeypatch, price={corn.id: corn.cost[2] + 1})
         assert set(device.purchases) == self.expected(corn.cn)
         assert not complete
+
+    def test_cost_not_readable(self, clock, monkeypatch):
+        # live 12-24: 300, 600, 500 and 0 for 14 s, good seeds were given up. The price of one on the card is enough
+        start = clock.now
+        device, spent, complete = self.trip(clock, monkeypatch, cost_reads=[3, 6, 5, 0])
+        assert set(device.purchases) == self.expected() and complete
+        assert spent == sum(g.cost[2] * g.limit for g in seed_packs().values()
+                            if (g.cn, g.limit) in self.expected())
+        assert clock.now - start < 120
+
+    def test_cost_always_low(self, clock, monkeypatch):
+        device, _, complete = self.trip(clock, monkeypatch, cost_reads=[3])
+        assert set(device.purchases) == self.expected() and complete
+
+    def test_cost_higher(self, clock, monkeypatch):
+        # a cost that keeps reading higher is taken as it is, whatever the card shows
+        device, spent, complete = self.trip(clock, monkeypatch, cost_reads=[99999, 99999, 3])
+        assert not device.purchases and not spent and not complete
+
+    def test_no_proof(self, clock, monkeypatch):
+        device, spent, complete = self.trip(clock, monkeypatch, cost_reads=[3, 6, 5, 0], card_price=False)
+        assert not device.purchases and not spent and not complete
 
     def test_few_coins(self, clock, monkeypatch):
         # not enough for all of them: the order of the plan counts, not that of the grid
