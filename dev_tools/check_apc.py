@@ -694,6 +694,9 @@ def check_conflict_markers(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
 # They draw maps, no screenshot is in the picture
 IMAGE_WRITE_ALLOWLIST = {'tasks/explore/report.py', 'tasks/map/bigmap/generate.py', 'tasks/stroll/draw.py'}
 IMAGE_WRITERS = {'image_save', 'imwrite'}
+# The one exception of the mask, `playing=`: passed on by save_frame(), said by a look at the HUD of the minigame
+PLAYING_PASSED_ON = 'module/base/frames.py'
+PLAYING_CHECK = '_mg_is_challenge_hud'
 
 
 def check_saved_screenshots(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
@@ -711,7 +714,7 @@ def check_saved_screenshots(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
             if rel in IMAGE_WRITE_ALLOWLIST:
                 continue
             text = py.read_text(encoding='utf-8')
-            if not any(word in text for word in (*IMAGE_WRITERS, 'fromarray')):
+            if not any(word in text for word in (*IMAGE_WRITERS, 'fromarray', 'privacy_mask', 'save_frame')):
                 continue
             for node in ast.walk(ast.parse(text, filename=str(py))):
                 if isinstance(node, ast.ImportFrom):
@@ -721,6 +724,13 @@ def check_saved_screenshots(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
                 if not isinstance(node, ast.Call):
                     continue
                 name = _called(node)
+                if name in ('privacy_mask', 'save_frame') and rel != PLAYING_PASSED_ON:
+                    for keyword in node.keywords:
+                        # **options could hide it
+                        if keyword.arg is None or (keyword.arg == 'playing' and not (
+                                isinstance(keyword.value, ast.Call) and _called(keyword.value) == PLAYING_CHECK)):
+                            errors.append(f'{rel}:{node.lineno}: `playing` of `{name}` has to be `{PLAYING_CHECK}()`, '
+                                          f'the names of the team are readable otherwise')
                 if name == 'fromarray':
                     errors.append(f'{rel}:{node.lineno}: `fromarray` can save a screenshot unmasked; {hint}')
                 elif name in IMAGE_WRITERS:

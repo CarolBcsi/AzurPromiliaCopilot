@@ -66,7 +66,7 @@ def _remove(paths):
     return removed
 
 
-def save_frame(image, folder, name, keep=KEEP_FILES):
+def save_frame(image, folder, name, keep=KEEP_FILES, *, playing=False):
     """
     Keep a masked copy of a screenshot, log/<folder>/<time>_<name>.png, and the newest `keep` images of the folder
 
@@ -75,6 +75,7 @@ def save_frame(image, folder, name, keep=KEEP_FILES):
         folder (str): Folder below log/
         name (str):
         keep (int):
+        playing (bool): True if a minigame is seen running, see privacy_mask()
 
     Returns:
         str: The file, '' if it could not be written: a frame for later never breaks the run
@@ -83,7 +84,7 @@ def save_frame(image, folder, name, keep=KEEP_FILES):
     path = log_folder(folder) / f'{time.strftime("%Y%m%d_%H%M%S")}_{name}.png'
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        image_save(str(path), privacy_mask(image))
+        image_save(str(path), privacy_mask(image, playing=playing))
     except OSError as e:
         logger.warning(f'Frame not kept: {e}')
         return ''

@@ -196,8 +196,13 @@ def test_screenshots_are_saved_masked(tmp_path):
         "    image[694:720, 100:240] = 0\n"
         "    image_save(file, image)\n"
         "    cv2.imwrite(file, self.device.image)\n"
-        "    Image.fromarray(image).save(file)\n",
+        "    Image.fromarray(image).save(file)\n"
+        "def playing(self, image, options):\n"
+        "    save_frame(image, 'demo', 'x', playing=self._mg_is_challenge_hud())\n"
+        "    save_frame(image, 'demo', 'x', playing=True)\n"
+        "    image_save('x', privacy_mask(image, playing=self.running))\n"
+        "    save_frame(image, 'demo', 'x', **options)\n",
         encoding='utf-8')
     (tmp_path / 'module').mkdir()
     errors = check_saved_screenshots(tmp_path)
-    assert [int(e.split(':')[1]) for e in sorted(errors)] == [1, 10, 8, 9]
+    assert sorted(int(e.split(':')[1]) for e in errors) == [1, 8, 9, 10, 13, 14, 15]
