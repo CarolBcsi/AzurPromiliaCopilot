@@ -165,6 +165,14 @@ def place_order(spots, start, walk=None):
     return [spots[i] for i in np.argsort(costs, kind='stable')]
 
 
+def near(spot, spots, radius=1.0):
+    """
+    Returns:
+        bool: If a spot is within `radius` metres of one of `spots` (the walks stop ~0.5 m off, a field is 2 m wide)
+    """
+    return any(abs(spot[0] - x) <= radius and abs(spot[1] - z) <= radius for x, z in spots)
+
+
 def spot_area(spot, areas):
     """
     Returns:

@@ -16,6 +16,7 @@ from tasks.home.place import (
     FIELD_SIZE, PLACE_RUN, PlaceMemory, area_holds, building_size, footprint, footprint_high, footprint_low,
     home_areas, place_areas, place_cells, place_order, place_search, place_spots, spot_area, spot_key)
 from tasks.home.construct import CONSTRUCT_ORDER
+from tasks.home import scene
 from tasks.home.scene import SCENE_SPAWN
 from tests.sim import SimDevice
 
@@ -37,6 +38,10 @@ for name in ('farm_lit', 'scene_farm_mode', 'scene_farm_mode_snap'):
     good = FRAMES[name].copy()
     good[612:708, 636:725], good[612:708, 548:637] = FRAMES[name][612:708, 548:637], FRAMES[name][612:708, 636:725]
     FRAMES[f'{name}_good'] = good
+# The hoe lit on red ground
+for name in ('farm_lit', 'farm_lit_good'):
+    FRAMES[f'{name}_red'] = FRAMES[name].copy()
+    FRAMES[f'{name}_red'][476:524, 545:705] = frame('field_red')[:48]
 
 
 def overlap(a, b):
@@ -50,7 +55,8 @@ class SimHome(SimDevice):
     a field on the 2 m grid of 吸附对齐.
     """
 
-    def __init__(self, clock, expansion, taken=(), bar=None, unreachable=(), caps=(44, 20), idle=0, missed_cards=0):
+    def __init__(self, clock, expansion, taken=(), bar=None, unreachable=(), caps=(44, 20), idle=0,
+                 missed_cards=0, red=False):
         self.areas = place_areas(expansion)
         self.position = SCENE_SPAWN
         self.taken = [tuple(r) for r in taken]
@@ -64,6 +70,9 @@ class SimHome(SimDevice):
         # taps on the lit hoe that make nothing, taps on a card that do not select it
         self.idle = idle
         self.missed_cards = missed_cards
+        # the hoe is lit where something stands too, on a red ghost; None: the ghost is red everywhere
+        self.red = red
+        self.hoes = 0
         self.card = 0
         self.placed = []
         self.walks = []
@@ -97,11 +106,14 @@ class SimHome(SimDevice):
             if not self.snap:
                 return FRAMES[f'scene_farm_mode{good}']
             fits = self.fields[self.card] < self.caps[self.card] and self.fits(self.field_rect())
+            if self.red is None or self.red and not fits:
+                return FRAMES[f'farm_lit{good}_red']
             return FRAMES[('farm_lit' if fits else 'scene_farm_mode_snap') + good]
         return FRAMES['scene_area' if self.in_building_area() else 'scene_spawn']
 
     def on_click(self, button):
         name = button.name
+        self.hoes += name == 'FIELD_HOE'
         if self.mode == 'scene':
             if name.startswith('SHORTCUT_') and self.in_building_area():
                 cell = int(name.split('_')[1])
@@ -396,7 +408,6 @@ class TestPlaceFields:
 
     def test_build(self, clock, tmp_path, layout, monkeypatch):
         # the whole step: the 2 fields the hub counts, the memory saved with the counts the hub will show
-        from tasks.home import scene
         device = SimHome(clock, layout['expansion'], taken=layout['taken'])
         device.fields = [42, 20]
         memory = PlaceMemory('alas', folder=str(tmp_path))
@@ -409,7 +420,6 @@ class TestPlaceFields:
 
     def test_search_limit(self, clock, tmp_path, layout, monkeypatch):
         # live 12-23: a spot a minute, 224 of them, and no field fits: the run ends, the one of the next day goes on
-        from tasks.home import scene
         device = SimHome(clock, layout['expansion'], taken=[(-70, -50, 0, 50)])
         folder = str(tmp_path)
         day = ['2026-12-23']
@@ -443,7 +453,6 @@ class TestPlaceFields:
 
     def test_walk_past_the_limit(self, clock, tmp_path, layout, monkeypatch):
         # live 12-23: one walk of 3 min went on past the limit. It ends there, and the spot is not to blame
-        from tasks.home import scene
         device = SimHome(clock, layout['expansion'], taken=[(-70, -50, 0, 50)])
         monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
         main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
@@ -468,7 +477,6 @@ class TestPlaceFields:
 
     def test_idle_hoe(self, clock, tmp_path, layout, monkeypatch):
         # live 12-23: the hoe is lit, 12 taps made nothing at 3 spots
-        from tasks.home import scene
         device = SimHome(clock, layout['expansion'], taken=layout['taken'], idle=99)
         monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
         main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
@@ -480,9 +488,52 @@ class TestPlaceFields:
         device.walks = []
         assert main.build() == 0 and not device.walks
 
+    def test_red_ground(self, clock, tmp_path, layout, monkeypatch):
+        # live 12-23: the hoe is lit on red ground and makes nothing: one tap tells, then the search goes on
+        device = SimHome(clock, layout['expansion'], taken=layout['taken'], red=True)
+        device.fields = [44, 18]
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+        main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
+        main.build_buildings = lambda: 0
+        assert main.build() == 2
+        assert device.fields == [44, 20] and main.captures == ['field_made_on_free']
+        assert device.hoes == 3
+        assert all(main.place_memory.is_full(spot, FIELD_SIZE) for spot in device.walks)
+
+    def test_always_red(self, clock, tmp_path, layout, monkeypatch):
+        # should the ghost of 良田 be red on free ground too, the fields are made all the same
+        device = SimHome(clock, layout['expansion'], taken=[], red=None)
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+        main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
+        main.build_buildings = lambda: 0
+        assert main.build() == 2 and main.captures[0] == 'field_made_on_red'
+
+    def test_known_trees_and_fields(self, clock, tmp_path, layout, monkeypatch):
+        # no walk to a spot a fruit tree or a known 良田 stands on
+        memory = PlaceMemory('alas', folder=str(tmp_path))
+        main = home(SimHome(clock, layout['expansion']), memory, expanded=layout['expansion'] == 2)
+        spots = main.build_spots(FIELD_SIZE)
+        tree, field = spots[0], spots[5]
+        main.home_plan = lambda: ([(tree[0] + 0.6, tree[1])], [(field[0], field[1] - 0.6)])
+        assert main.build_spots(FIELD_SIZE) == [s for s in spots if s not in (tree, field)]
+
+    def test_no_ground(self, clock, tmp_path, layout, monkeypatch):
+        # every spot is known full: the player is told once a day, without a trip
+        device = SimHome(clock, layout['expansion'])
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+        warnings = []
+        monkeypatch.setattr(scene.logger, 'warning', warnings.append)
+        main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
+        memory = PlaceMemory('alas', folder=str(tmp_path))
+        memory.check(main.place_key(2))
+        for spot in place_spots(place_areas(layout['expansion']), FIELD_SIZE):
+            memory.taken(spot)
+        memory.save()
+        assert main.build() == 0 and main.build() == 0 and not device.walks
+        assert len(warnings) == 1 and 'No free ground in the home for 2 more fields' in warnings[0]
+
     def test_one_tap_lost(self, clock, tmp_path, layout, monkeypatch):
         # one tap on the card and one on the hoe go lost: the fields are made all the same
-        from tasks.home import scene
         device = SimHome(clock, layout['expansion'], taken=layout['taken'], idle=1, missed_cards=1)
         device.fields = [44, 18]
         monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
@@ -504,6 +555,18 @@ class TestPlaceFields:
         main.record_home_level()
         assert (main.config.HomePlots.Value, main.config.HomePlots.Total) == (92, 94)
         assert not main.home_level_up
+
+
+def test_capture_shows_the_ground_only():
+    main = Home(Config('template'), device=SimDevice(None))
+    kept = []
+    main.bug_capture = lambda name, image: kept.append(image)
+    screen = np.full((720, 1280, 3), 90, dtype=np.uint8)
+    for _ in range(2):
+        main.field_ground_capture(screen, False)
+    x1, y1, x2, y2 = scene.FIELD_GHOST
+    assert len(kept) == 1 and (kept[0][y1:y2, x1:x2] == 90).all()
+    assert (kept[0] > 0).sum() == (x2 - x1) * (y2 - y1) * 3
 
 
 # Like the homestead of this account in December 2026: the owner's mines, pots and fields all round the spawn in both

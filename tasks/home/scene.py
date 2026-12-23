@@ -24,6 +24,8 @@ import os
 import re
 import time
 
+import numpy as np
+
 from alasio.base.timer import Timer
 from alasio.ext import env
 from alasio.logger import logger
@@ -45,8 +47,8 @@ from tasks.home.base import CoinOcr, HomeUI, home_coin_guide
 from tasks.home.building import HomeBuildingList
 from tasks.home.ground import free_block, ground_cells
 from tasks.home.place import (
-    FIELD_SIZE, PlaceMemory, area_holds, footprint_high, footprint_low, place_areas, place_order, place_search,
-    place_spots)
+    FIELD_SIZE, PlaceMemory, area_holds, footprint_high, footprint_low, near, place_areas, place_order,
+    place_search, place_spots)
 from tasks.map.bigmap.view import TEXTURE_FOLDER
 from tasks.map.keywords import MapPlane
 from tasks.map.world.world import World
@@ -76,6 +78,10 @@ FIELD_DIG_SECONDS = 1.8
 # Taps in a row on a lit hoe that make no field, after which none is made that day: the cause is not the ground. One is
 # lost now and then (12-04: 5 at one spot, then 4 fields in 7 at the next), all 12 were on 2026-12-23
 FIELD_IDLE = 2
+# The near half of the ghost of a field, at the feet of the character: red where something stands. The hoe is lit on red
+# ground too, and makes nothing (live 12-23 19:36, 2 taps of 2; red on 35 to 52 % of the area, 0 on free ground)
+FIELD_GHOST = (555, 482, 695, 518)
+FIELD_GHOST_RED = 0.15
 
 
 class HomeScene(World, HomeUI):
@@ -338,6 +344,40 @@ class HomeScene(World, HomeUI):
 
     # Taps in a row on a lit hoe that made no field, see FIELD_IDLE
     field_idle = 0
+    # If red ground makes no field, then it is not tapped again: None until a tap on it told, False once it made one.
+    # Learned in each run, no picture of 良田 on free ground shows yet that its ghost is never red there, see
+    # field_ground_capture()
+    field_red_blocks = None
+    field_ground_kept = False
+
+    def is_field_red(self):
+        """
+        Returns:
+            bool: If the ghost of the field is red
+
+        Pages:
+            in: 耕作模式
+        """
+        image = self.image_crop(FIELD_GHOST).astype(np.int16)
+        red, green = image[..., 0], image[..., 1]
+        return bool(((red - green > 70) & (red > 150)).mean() > FIELD_GHOST_RED)
+
+    def field_ground_capture(self, image, red):
+        """
+        Keep the ground a 良田 was made on, once a run and nothing else of the screen: the proof if red ground may be
+        left out before the first tap.
+
+        Args:
+            image (np.ndarray): Screenshot before the tap on the hoe
+            red (bool): is_field_red() of it
+        """
+        if self.field_ground_kept:
+            return
+        self.field_ground_kept = True
+        x1, y1, x2, y2 = FIELD_GHOST
+        ground = np.zeros_like(image)
+        ground[y1:y2, x1:x2] = image[y1:y2, x1:x2]
+        self.bug_capture(f'field_made_on_{"red" if red else "free"}', image=ground)
 
     def field_selected(self, good):
         """
@@ -370,7 +410,7 @@ class HomeScene(World, HomeUI):
             logger.warning(f'The card of {"良田" if good else "旱田"} does not look selected')
         for _ in self.loop(skip_first=False, timeout=Timer(0.6, count=2)):
             if self.appear(FIELD_HOE_ON):
-                return True
+                return not (self.field_red_blocks and self.is_field_red())
         return False
 
     def field_cultivate(self, good):
@@ -398,6 +438,9 @@ class HomeScene(World, HomeUI):
                 break
         if not lit:
             return False
+        blocked = self.is_field_red()
+        if blocked and self.field_red_blocks:
+            return False
         index = 1 if good else 0
         before = self.field_counts()[index][0]
         # one button for every field of the rows
@@ -413,9 +456,17 @@ class HomeScene(World, HomeUI):
                 return None
             if dig.reached() and self.field_counts()[index][0] > before:
                 self.field_idle = 0
+                if blocked:
+                    self.field_red_blocks = False
+                if good:
+                    self.field_ground_capture(ground, blocked)
                 return True
             if shown is None and message.reached():
                 shown = self.device.image
+        if blocked and self.field_red_blocks is None:
+            logger.info('Nothing made on red ground: something stands there')
+            self.field_red_blocks = True
+            return False
         self.field_idle += 1
         logger.warning(f'The hoe was lit and made nothing, {self.field_idle} in a row')
         self.bug_capture('field_idle_1_before', image=ground)
@@ -570,7 +621,30 @@ class HomeBuild(HomeScene, HomeBuildingList):
         spots = place_spots(place_areas(self.home_expansion()), size)
         start = self.place_memory.last or SCENE_SPAWN
         spots = place_order(spots, start, walk=self.nav_walk(SCENE_PLANE))
-        return [spot for spot in spots if not self.place_memory.is_full(spot, skip)]
+        trees, fields = self.home_plan()
+        return [spot for spot in spots
+                if not self.place_memory.is_full(spot, skip) and not near(spot, trees) and not near(spot, fields)]
+
+    def home_plan(self):
+        """
+        What is known to stand in the homestead beside what APC placed (PlaceMemory). Where the buildings of the player
+        stand is in no data, their ground shows red.
+
+        Returns:
+            tuple[list[tuple[float, float]], list[tuple[float, float]]]: Fruit trees and 良田
+        """
+        from tasks.home.fruit_tree import FruitRecord
+        record = FruitRecord(self.config)
+        return [(x, z) for _, x, z in record.trees], record.fields
+
+    def build_no_ground(self, plots):
+        """
+        Every spot was tried and fields are left: tell the player once a day.
+        """
+        trees, fields = self.home_plan()
+        logger.warning(f'No free ground in the home for {plots} more fields (良田 or 旱田). Known to stand there: '
+                       f'{len(trees)} fruit trees, {len(fields)} 良田; buildings and fields take the rest, or it is '
+                       f'out of reach. Make room by hand to have them placed')
 
     def build_search(self, size, skip=None):
         """
@@ -615,8 +689,6 @@ class HomeBuild(HomeScene, HomeBuildingList):
             logger.info(f'{memory.waiting} buildings wait, every spot is full for them')
             buildings = False
         fields = plots > 0 and bool(self.build_spots(FIELD_SIZE))
-        if plots > 0 and not fields:
-            logger.info(f'{plots} fields to place, every spot is full')
         placed = made = 0
         if buildings:
             # what the benches made goes to the 快捷栏 once collected
@@ -628,6 +700,7 @@ class HomeBuild(HomeScene, HomeBuildingList):
             self.search_limit = Timer(SEARCH_MINUTES * 60).start()
             self.search_over = False
             self.field_idle = 0
+            self.field_red_blocks, self.field_ground_kept = None, False
             # In guide mode a field-only visit should leave stored buildings in the shortcut bar.
             if buildings or not home_coin_guide(self.config):
                 placed = self.build_buildings()
@@ -638,6 +711,10 @@ class HomeBuild(HomeScene, HomeBuildingList):
         if self.search_over and not placed and not made:
             # a search that finds something goes on in the next run
             memory.searched = [server_day(), *memory.key, memory.waiting]
+        if plots > made and not self.build_spots(FIELD_SIZE):
+            self.build_no_ground(plots - made)
+            if not memory.waiting:
+                memory.searched = [server_day(), *self.place_key(plots - made), 0]
         # the fields made are no more 未开垦 on the hub
         memory.save(self.place_key(plots - made))
         if placed:
