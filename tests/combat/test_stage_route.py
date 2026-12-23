@@ -218,6 +218,38 @@ class TestEdges:
         assert steers == [None] and 'Fell on the way' in warned[0]
         assert math.hypot(np.median(position.x) - self.BACK[0], np.median(position.z) - self.BACK[1]) < 12
 
+    def test_known_place_is_kept_past_the_place_before(self):
+        # 12-23: back at the 2nd place she was known to 2 m, and looked for within 12 m again before the narrow part
+        route = StageRoute.of(3003)
+        position = on_ground(StagePosition(route, 2, by=1), 283, 113, camera=30.)
+        position.x += np.linspace(-2, 2, SPOTS)
+        onward = position.onward()
+        assert (onward.way, onward.by) == (2, 2) and onward.aimed
+        assert abs(np.median(onward.x) - 283) < 1 and onward.x.std() < 2 and (onward.camera == 30).all()
+        assert np.isfinite(onward.left(onward.x, onward.z)).all()
+        position.x[:] = 0
+        assert position.onward() is None
+
+    def test_fall_starts_the_time_again(self, monkeypatch):
+        from tasks.combat.combat import Combat
+        from tasks.combat.marker_walk import FALLS_TIME
+        now = [500.]
+        monkeypatch.setattr('time.time', lambda: now[0])
+        main = type('Main', (Combat,), {'__init__': lambda self: None, 'combat_dungeon': 3003})()
+        main.__dict__['joystick'] = type('Stick', (), {
+            'point': (1, 1), 'camera': 0., 'run': True, 'release': lambda self: None,
+            'steer': lambda self, bearing, run=False: None})()
+        main.approach_walk_begin()
+        times = []
+        for _ in range(FALLS_TIME + 1):
+            main._approach_way, main._approach_first, main._approach_distance = 1, 17, 12
+            main._approach_begin_way(60)
+            main._approach_metres, main._progress_time = 60, 400.
+            assert main._approach_route_step(ChestIndicator((640, 300), 138), False)
+            times.append(main._progress_time)
+        # Not for ever
+        assert times == [500.] * FALLS_TIME + [400.]
+
     def test_given_up_way_is_tried_again(self, monkeypatch):
         now, begun = [100.], []
         monkeypatch.setattr('time.time', lambda: now[0])
