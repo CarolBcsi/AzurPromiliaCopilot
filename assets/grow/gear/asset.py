@@ -138,6 +138,52 @@ STAR_ONE_KEY = Asset(
         ),
     )
 )
+# 星赐: the 临阶度 over the runes, white over the scene: matched by its white shape (match_template_white), CN and JP alike
+STAR_RANK_1 = Asset(
+    path=_path_, name='STAR_RANK_1',
+    template=lambda: (
+        Template(
+            area=(878, 77, 942, 105), color=(63, 96, 88)
+            # source='~star_rank_ready.webp'
+        ),
+    )
+)
+STAR_RANK_2 = Asset(
+    path=_path_, name='STAR_RANK_2',
+    template=lambda: (
+        Template(
+            area=(878, 77, 942, 105), color=(82, 109, 130)
+            # source='~star_rank_reward.webp'
+        ),
+    )
+)
+STAR_RANK_3 = Asset(
+    path=_path_, name='STAR_RANK_3',
+    template=lambda: (
+        Template(
+            area=(878, 77, 942, 105), color=(196, 177, 161)
+            # source='~star_tab.webp'
+        ),
+    )
+)
+STAR_RANK_4 = Asset(
+    path=_path_, name='STAR_RANK_4',
+    template=lambda: (
+        Template(
+            area=(878, 77, 942, 105), color=(115, 121, 140)
+            # source='~star_tab_partial.webp'
+        ),
+    )
+)
+STAR_RANK_5 = Asset(
+    path=_path_, name='STAR_RANK_5',
+    template=lambda: (
+        Template(
+            area=(878, 77, 942, 105), color=(102, 146, 214)
+            # source='~star_tab_full.webp'
+        ),
+    )
+)
 STAR_RANK_UP = Asset(
     path=_path_, name='STAR_RANK_UP',
     button=(1013, 585, 1225, 622),
