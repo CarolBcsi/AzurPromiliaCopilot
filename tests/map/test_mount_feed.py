@@ -282,8 +282,7 @@ class TestMountSatietyDashAndFeed:
         ctrl = GotoController(Waypoint((39.8, -718.2), speed='run'), end=False, camera=330., motion=MountMotion)
         cmd1 = ctrl.step((40.1, -725.0), 0.0)
         assert cmd1.action == 'steer' and cmd1.run is True
-        # Passing 4.8m east of the via requires a >60 deg turn inside 7.5m: throttle run=False to tighten turn radius
-        cmd2 = ctrl.step((44.3, -717.8), 0.4)
-        assert cmd2.action == 'steer' and cmd2.run is False
+        # 4.8m east of the via and past it: no turn at this speed reaches it, brake and start again
+        assert ctrl.step((44.3, -717.8), 0.4).action == 'release'
 
 
