@@ -1,3 +1,5 @@
+import collections
+
 import numpy as np
 import pytest
 
@@ -5,6 +7,8 @@ from alasio.base.image.imfile import image_load
 
 from module.base.base import ModuleBase
 from module.config.config import Config
+from module.device.control import drag_wait, insert_swipe
+from module.device.device import StuckAndClickMixin
 from module.ui.draggable_list import DragList, view_shift
 from tests.sim import SimDevice, SimList
 
@@ -99,7 +103,7 @@ class TestInsight:
 
         assert rows.insight(main, find=find) is None
         assert device.offset == device.max_offset
-        # Stops after 2 consecutive non-moving drags and never re-runs find() on an unmoved view
+        # Stops after a drag and its slow repeat did nothing, and never re-runs find() on an unmoved view
         moving = len(device.drags) - 2
         assert moving >= 3
         assert len(device.records_removed) == moving
@@ -115,6 +119,146 @@ class TestInsight:
         assert device.row_in_view(1, margin=10)
         rows.drag_to_start(main)
         assert device.offset == 0
+
+
+class DeafList(SimList):
+    """A game on a busy host: it takes only slow drags, or misses those of the numbers `lost`"""
+    lost = None
+
+    def on_drag(self, p1, p2):
+        if not self.slow if self.lost is None else len(self.drags) - 1 in self.lost:
+            return
+        super().on_drag(p1, p2)
+
+
+class TestSlow:
+    @pytest.fixture
+    def rows(self, monkeypatch):
+        self.lines = []
+        monkeypatch.setattr('module.ui.draggable_list.logger.info', self.lines.append)
+        return DragList('LIST', area=VIEW)
+
+    def said(self):
+        return sum('took a slow one' in str(line) for line in self.lines)
+
+    def test_middle(self, clock, rows):
+        device = DeafList(clock, view=VIEW)
+        device.offset = 400
+        main = module(device)
+        main.device.screenshot()
+        assert rows.drag(main)
+        assert len(device.drags) == 2 and rows.slow
+        # The finger starts somewhere else the second time
+        assert device.drags[0] != device.drags[1]
+        # Slow ones from here on, and one line about it
+        at = device.offset
+        assert rows.drag(main)
+        assert len(device.drags) == 3 and device.offset > at
+        assert self.said() == 1
+
+    def test_normal_drags_come_first(self, clock, rows):
+        device = SimList(clock, view=VIEW)
+        main = module(device)
+        assert rows.drag(main)
+        assert len(device.drags) == 1 and not device.slow and not rows.slow
+        assert self.said() == 0
+
+    @pytest.mark.parametrize('forward', [True, False])
+    def test_ends(self, clock, rows, forward):
+        device = DeafList(clock, view=VIEW)
+        device.offset = device.max_offset if forward else 0
+        main = module(device)
+        main.device.screenshot()
+        # One normal, one slow, that is its end; the next page starts with normal ones again
+        assert not rows.drag(main, forward=forward)
+        assert len(device.drags) == 2 and not rows.slow
+        # There and back over the whole list
+        assert rows.insight(main, find=lambda: None, forward=not forward) is None
+        assert device.offset == (0 if forward else device.max_offset)
+        assert self.said() == 1 and not rows.slow
+
+    @pytest.mark.parametrize('lost', range(12))
+    def test_one_lost_anywhere(self, clock, rows, lost):
+        device = DeafList(clock, view=VIEW, rows=40)
+        device.lost = (lost,)
+        main = module(device)
+        rows.drag_to_start(main)
+        assert rows.insight(main, find=lambda: None) is None
+        assert device.offset == device.max_offset
+
+    @pytest.mark.parametrize('deaf', [True, False])
+    def test_one_page(self, clock, rows, deaf):
+        device = (DeafList if deaf else SimList)(clock, view=VIEW, rows=6, pitch=74)
+        device.length = 440
+        device.content = device.content[:440]
+        main = module(device)
+        main.device.screenshot()
+        looks = []
+        assert rows.insight(main, find=lambda: looks.append(1)) is None
+        assert len(device.drags) == 2 and len(looks) == 1 and not rows.slow
+
+    @pytest.mark.parametrize('cost', [0.1, 0.3, 0.7])
+    def test_late_picture(self, clock, rows, cost):
+        """The drag was taken, the picture shows it three looks later: a second drag would skip a view"""
+        class LateList(SimList):
+            screenshot_cost = cost
+            looks = ()
+
+            def render(self):
+                if self.looks:
+                    shown, self.looks = self.looks[0], self.looks[1:]
+                    self.offset, there = shown, self.offset
+                    image = super().render()
+                    self.offset = there
+                    return image
+                return super().render()
+
+            def on_drag(self, p1, p2):
+                self.looks = (self.offset,) * 3
+                super().on_drag(p1, p2)
+
+        device = LateList(clock, view=VIEW)
+        main = module(device)
+        assert rows.drag(main)
+        assert len(device.drags) == 1 and 0 < device.offset < 440 and not rows.slow
+
+    def test_move(self, clock, rows):
+        device = DeafList(clock, view=VIEW, slop=0)
+        main = module(device)
+        rows.offset = 0
+        assert rows.move(main, 700)
+        assert rows.offset == device.offset and abs(rows.offset - 700) <= 40
+        assert rows.move(main, 5000)
+        assert rows.offset == device.offset == device.max_offset
+
+    def test_record(self, clock, rows):
+        # An end is one click in the record, whatever the number of its drags
+        class Device(StuckAndClickMixin, SimList):
+            click_record_remove = StuckAndClickMixin.click_record_remove
+            click_record_pop = StuckAndClickMixin.click_record_pop
+
+            def on_drag(self, p1, p2):
+                self.click_record.append('LIST_DRAG')
+                super().on_drag(p1, p2)
+
+        device = Device(clock, view=VIEW)
+        device.click_record = collections.deque(maxlen=30)
+        device.click_record.append('TAB')
+        main = module(device)
+        for _ in range(3):
+            assert not rows.drag(main, forward=False)
+        assert list(device.click_record) == ['TAB'] + ['LIST_DRAG'] * 3
+        assert rows.drag(main)
+        assert list(device.click_record) == ['TAB']
+
+    @pytest.mark.parametrize('px', [100, 370, 1000])
+    def test_seconds(self, px):
+        def seconds(slow):
+            points = insert_swipe((100, 100), (100 + px, 100), speed=20)
+            return (len(points) * drag_wait(points, slow=slow) + 280) / 1000
+
+        assert seconds(False) < 0.85 and 0.8 < seconds(True) < 1.4
+        assert seconds(True) > seconds(False) + 0.2
 
 
 class LivelyList(SimList):
@@ -202,8 +346,8 @@ class TestStill:
         device.offset = 0
         main.device.screenshot()
         assert not rows.drag(main, forward=False)
-        # The spring back is waited for, it is no move
-        assert clock.now - began < 1.3
+        # The spring back is waited for, it is no move, neither after the slow drag
+        assert clock.now - began < 3
 
     def test_never_still(self, clock):
         device = LivelyList(clock, view=VIEW)

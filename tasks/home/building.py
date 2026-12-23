@@ -850,14 +850,12 @@ class HomeBuildingList(HomeUI):
             return found[0][1] if found else None
 
         def sweep(ocr_fallback):
-            # step down a drag at a time: the list hitches on a drag now and then (a drag that does not move it
-            # while the list is long, live 2026-12-17: 工作室 at NO.25, the last tile, was missed by a scan that
-            # stopped there)
+            # step down a drag at a time
             tile = find(ocr_fallback)
             for _ in range(20):
                 if tile is not None:
                     break
-                if not any(self.building_scroll(down=True) for _ in range(3)):
+                if not self.building_scroll(down=True):
                     break
                 tile = find(ocr_fallback)
             return tile
@@ -878,15 +876,3 @@ class HomeBuildingList(HomeUI):
         if tile is None:
             logger.info(f'No tile of {building.cn} in the building list')
         return tile
-
-    def building_scroll_down_to_next(self):
-        """
-        Drag down once, tolerating one brief unmoved hitch before concluding the bottom is reached.
-
-        Returns:
-            bool: True if the list moved down, False at bottom
-        """
-        for _ in range(2):
-            if self.building_scroll(down=True):
-                return True
-        return False

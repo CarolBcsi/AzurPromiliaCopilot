@@ -358,7 +358,7 @@ class TestBagStock:
         rune_c = Item.find(TalentRune.find(35).item)  # 垂光镇厄·辉
 
         page = [0]
-        drags = [True, False, True, False, False]
+        drags = [0, None, 0, None, None]
         seen_targets = []
 
         class BagScrollDevice(SimDevice):
@@ -374,18 +374,17 @@ class TestBagStock:
                 return {rune_b: 12}
             return {}
 
-        def fake_drag(_main):
-            moved = drags.pop(0) if drags else False
-            if moved:
-                page[0] += 1
+        def fake_drag(_main, p1, p2, slow=False):
+            moved = drags.pop(0)
+            page[0] += moved is not None
             return moved
 
         monkeypatch.setattr(main, 'bag_counts', fake_bag_counts)
-        monkeypatch.setattr(BAG_LIST, 'drag', fake_drag)
+        monkeypatch.setattr(BAG_LIST, '_drag', fake_drag)
 
         got = main.bag_scan([exp_a, rune_b, rune_c])
         assert got == ({exp_a: 192, rune_b: 12}, True)
-        assert not drags
+        assert not drags and not BAG_LIST.slow
         # Already-read exp_a is skipped from later pages once counted
         assert exp_a.id in seen_targets[0]
         assert all(exp_a.id not in ids for ids in seen_targets[1:])

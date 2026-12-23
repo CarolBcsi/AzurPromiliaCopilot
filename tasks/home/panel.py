@@ -620,8 +620,7 @@ class ProductionPanel(HomeUI):
             if len(visible) == len(targets):
                 break
             whole = whole and PANEL_RECIPES.offset is not None
-            # Its end, or a drag the game did not take
-            if not any(PANEL_RECIPES.drag(self, forward=True) for _ in range(2)):
+            if not PANEL_RECIPES.drag(self, forward=True):
                 if whole and self._panel_key is not None:
                     self.recipe_record().update(self._panel_key, self._panel_known, whole=True)
                 break
