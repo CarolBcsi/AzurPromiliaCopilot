@@ -229,6 +229,11 @@ STEPS = {
     'Story walk to the marker': ('剧情：走向标记', 'Story: walk to the marker'),
     'Story cook {} x{}': ('剧情：烹饪 {} ×{}', 'Story: cook {} x{}'),
     'Quest journal': ('查看任务日志', 'Read the quest journal'),
+    'Side quest run': ('支线任务', 'Side quests'),
+    'Side quest: {} ({})': ('支线：{}（{}）', 'Side quest: {} ({})'),
+    'Side target {}': ('支线：找目标 {}', 'Side quest: find {}'),
+    'Quest journal side list': ('读取支线列表', 'Scan the side quest journal'),
+    'Track side quest {} ({})': ('追踪支线：{}（{}）', 'Track side quest: {} ({})'),
     'Game time set {}:00': ('调整游戏时间到 {}:00', 'Set the game time to {}:00'),
     # tools; Device is also the rule the worker logs when it connects
     'Device check': ('设备检查', 'Device check'),
