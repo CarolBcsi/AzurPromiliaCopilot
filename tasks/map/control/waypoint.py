@@ -283,6 +283,13 @@ class GotoController:
     # did not get closer: something is in the way
     PUSH_MIN = 0.15
     PUSH_START = 0.15
+    PUSH_START_WALK = 0.35
+    # From standing she still goes on this many seconds at full speed after the release (12-23, eight runs of .34 to
+    # .66 s: 1.9 to 3.5 m, 1.1 m further than the seconds alone), and PUSH_LEAST more than the start or she does not
+    # move. Closer than PUSH_RUN metres she walks
+    PUSH_COAST = 0.26
+    PUSH_LEAST = 0.08
+    PUSH_RUN = 2.
     PUSH_REST = 0.6
     PUSH_FAILS = 2
     RETOUCH_DISTANCE = 0.5
@@ -779,6 +786,12 @@ class GotoController:
             self.best_time = now
             self.push_fails = 0
             logger.info(f'No progress, jump ({self.jumps}/{self.JUMP_MAX})')
+            if not self.down:
+                # After a timed push the stick is up, the jump puts it down and it stays (12-23 16:59: the push after it
+                # was timed as from standing, 7.6 m instead of 1.7)
+                command = self._steer(target_bearing, True, now, age=age)
+                self.best_time = now
+                return Command('jump', bearing=command.bearing, run=True, camera=command.camera)
             return Command('jump', bearing=target_bearing, run=self.run, camera=self.steer_camera or 0.)
 
         if self.push and self.slow:
@@ -890,6 +903,9 @@ class GotoController:
             Command | None: None while the next look comes early enough
         """
         motion, run = self.motion, self.waypoint.speed == 'run'
+        if run and not self.down and remain < self.PUSH_RUN and not getattr(motion, 'ADAPTIVE_SPEED', False):
+            # The shortest run is too long
+            run = False
         speed, coast = (motion.RUN_SPEED, motion.COAST_RUN) if run else (motion.WALK_SPEED, motion.COAST_WALK)
         if self.speed_est is not None:
             # A mount has its own speed. On foot only a faster one counts: she rides, and the walk does not know it yet
@@ -902,7 +918,9 @@ class GotoController:
             # She goes on until the command is there
             seconds = (remain - coast) / speed - age - motion.INPUT_LAG
         else:
-            seconds = remain / speed + self.PUSH_START
+            # Shorter than it takes to start, she does not move at all
+            seconds = (self.PUSH_START if run else self.PUSH_START_WALK) \
+                + max((remain - (self.PUSH_COAST * speed if run else coast)) / speed, self.PUSH_LEAST)
         if seconds > self.pace + self.PUSH_MIN:
             return None
         self.settling = True

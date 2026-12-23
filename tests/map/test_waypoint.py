@@ -28,6 +28,9 @@ class Wall:
 class Character:
     # First order response: coasting ACCEL * speed after the release, 1.5 m running, as measured
     ACCEL = 0.35
+    # At full speed much sooner than she stands: timed runs of .34 to .66 s went 1.1 m further than the seconds alone
+    # (12-23 in 弗利斯城)
+    ACCEL_UP = 0.09
     # Measured: walking starts about 0.35 s after the push, running 0.15 s
     START_WALK = 0.35
     START_RUN = 0.15
@@ -79,7 +82,7 @@ class Character:
             else:
                 target = 0.
             # First order response, coasting distance about speed * ACCEL
-            self.speed += (target - self.speed) * min(dt / self.ACCEL, 1.)
+            self.speed += (target - self.speed) * min(dt / (self.ACCEL_UP if target > self.speed else self.ACCEL), 1.)
             rad = np.radians(self.direction)
             q = self.p + self.speed * dt * np.array([np.sin(rad), np.cos(rad)])
             if any(w.crosses(self.p, q) and not (w.jumpable and self.time < self.jump_until) for w in self.walls):
@@ -656,3 +659,33 @@ class TestSlowLooks:
         controller = GotoController(Waypoint((0., 15.)), end=False, camera=0.)
         actions = [controller.step((0., z), 2. * i).action for i, z in enumerate((-16., -8., 0., 8., 24.))]
         assert actions[-1] == 'arrive'
+
+    @pytest.mark.parametrize('interval', [0.6, 1.])
+    def test_short_ways_from_standing(self, interval):
+        # 12-23 16:59 in 弗利斯城: 3 of 10 ways of 1.5 to 3 m did not arrive, every push went 1.1 m too far
+        for seed in range(30):
+            rng = np.random.default_rng(seed)
+            way, metres = rng.uniform(0, 2 * np.pi), rng.uniform(1.5, 3.)
+            target = (metres * np.sin(way), metres * np.cos(way))
+            controller = GotoController(Waypoint(target, threshold=.8), push=True)
+            controller.interval, controller.gaps = interval, [interval, interval]
+            character = Character((0., 0.), camera=20. + 17 * seed)
+            action, log = simulate(controller, character, interval=interval, age=.3, noise=.08, seed=seed,
+                                   cone=self.cone)
+            assert action == 'arrive', seed
+            assert distance(character.p, target) <= 1.2
+            assert log[-1][0] < 9.
+
+    def test_a_push_after_the_jump_knows_the_stick_is_down(self):
+        controller = GotoController(Waypoint((0., 12.)), push=True, camera=0.)
+        character = Character((0., 0.), camera=0., walls=[Wall((-50., 6.), (50., 6.), jumpable=False)])
+        down = []
+        step = controller.step
+
+        def watched(*args, **kwargs):
+            command = step(*args, **kwargs)
+            down.append((command.action, controller.down))
+            return command
+        controller.step = watched
+        simulate(controller, character, seconds=90., interval=1., age=.4, cone=self.cone)
+        assert [d for action, d in down if action == 'jump'] == [True]
