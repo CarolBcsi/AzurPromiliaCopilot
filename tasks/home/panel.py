@@ -44,6 +44,8 @@ PANEL_RECIPES = DragList('PANEL_RECIPES', (345, 175, 825, 640))
 OCR_PANEL_NAME = Ocr((866, 146, 1001, 169), name='OCR_PANEL_NAME')
 OCR_PANEL_STOCK = Digit((865, 171, 977, 193), name='OCR_PANEL_STOCK')
 OCR_PANEL_MATERIALS = Ocr((845, 255, 1060, 385), name='OCR_PANEL_MATERIALS')
+# The fourth and last place of the path, only some dishes fill it
+OCR_PANEL_MATERIAL_FOURTH = Ocr((1056, 335, 1150, 385), name='OCR_PANEL_MATERIAL_FOURTH')
 OCR_PANEL_QUALITY = Ocr((835, 365, 1165, 465), name='OCR_PANEL_QUALITY')
 REGEX_MATERIAL = re.compile(AMOUNT + r'/(\d+)')
 REGEX_MATERIAL_SLASH_LOST = re.compile(AMOUNT.replace(']?', ']') + r'[17](\d+)')
@@ -764,7 +766,10 @@ class ProductionPanel(HomeUI):
             list[tuple[int, int]]: (owned, needed) of each material of the card, along its path
         """
         out = []
-        for result in sorted(OCR_PANEL_MATERIALS.detect_and_ocr(self.device.image), key=lambda r: r.box[0]):
+        results = sorted(OCR_PANEL_MATERIALS.detect_and_ocr(self.device.image), key=lambda r: r.box[0])
+        if len(needs) >= 4:
+            results += OCR_PANEL_MATERIAL_FOURTH.detect_and_ocr(self.device.image)
+        for result in results:
             text = result.ocr_text
             if re.search(r'[万萬KkMm]', text) or not re.search(r'\d', text):
                 counter = parse_material(text, needs)
