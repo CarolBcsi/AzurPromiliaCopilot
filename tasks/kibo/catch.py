@@ -898,7 +898,7 @@ class KiboCatchUI(UI):
         self._aim_down_timer = None
         self.aim_knocked = False
         for _ in range(AIM_PRESSES):
-            # Before the screenshot: the picture is at most this old
+            # Before the screenshot: without a time of its own the picture is at most this old
             shot = time.time()
             self.device.screenshot()
             if not self.is_starlink_open():
@@ -914,6 +914,7 @@ class KiboCatchUI(UI):
                 x1, y1, x2, y2 = get_button(STARLINK_CHECK).button
                 origin = ((x1 + x2) // 2, (y1 + y2) // 2)
             hold = AimHold(self.device, origin)
+            shot = self.device.frame_time or shot
             logger.info(f'Star-link aim from {origin}, at most {(time.time() - shot) * 1000:.0f} ms after the frame')
             if hold.down(on=STARLINK_CHECK, off=MAIN_GOTO_MENU):
                 break

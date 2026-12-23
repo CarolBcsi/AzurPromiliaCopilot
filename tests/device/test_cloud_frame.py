@@ -1,0 +1,156 @@
+"""
+The raw frame of the cloud game: page header + planes -> RGB, and when the PNG of the page takes over
+"""
+import base64
+import json
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+
+from module.device import cloud_web
+from module.device.cloud_cdp import CDPClient, CDPClosedError, CDPError
+from module.device.cloud_frame import RawFrameError, frame_to_rgb, split_frame
+from module.device.cloud_web import CloudWebDevice
+from module.exception import GameNotRunningError
+
+# BT.709 with limited range: the bars of a test picture as every table gives them
+BARS = {
+    (255, 255, 255): (235, 128, 128),
+    (0, 0, 0): (16, 128, 128),
+    (255, 0, 0): (63, 102, 240),
+    (0, 255, 0): (173, 42, 26),
+    (0, 0, 255): (32, 240, 118),
+}
+
+
+def page_frame(colour=(63, 102, 240), w=1280, h=720, form='I420', pad=0, **meta):
+    """What grabRaw() gives for a picture of one colour"""
+    half_w, half_h = (w + 1) // 2, (h + 1) // 2
+    luma = np.full((h, w + pad), colour[0], np.uint8)
+    if form == 'I420':
+        planes = [luma, *(np.full((half_h, half_w + pad), c, np.uint8) for c in colour[1:])]
+    else:
+        chroma = np.zeros((half_h, 2 * half_w + pad), np.uint8)
+        chroma[:, 0:2 * half_w:2], chroma[:, 1:2 * half_w:2] = colour[1:]
+        planes = [luma, chroma]
+    layout, offset = [], 0
+    for plane in planes:
+        layout.append([offset, plane.shape[1]])
+        offset += plane.size
+    meta = {'format': form, 'w': w, 'h': h, 'bytes': offset, 'layout': layout, 'primaries': 'bt709', 'matrix': 'bt709',
+            'full': False, 'turn': 0, 'at': 1000., 'age': 0, **meta}
+    return json.dumps(meta).encode() + b'\n' + b''.join(p.tobytes() for p in planes)
+
+
+class TestConversion:
+    @pytest.mark.parametrize('form, pad', [('I420', 0), ('I420', 32), ('NV12', 0), ('NV12', 64)])
+    @pytest.mark.parametrize('rgb', BARS)
+    def test_colours(self, rgb, form, pad):
+        image = frame_to_rgb(*split_frame(page_frame(BARS[rgb], 64, 36, form, pad)))
+        assert image.shape == (36, 64, 3) and image.dtype == np.uint8
+        assert np.abs(image.astype(int) - rgb).max() <= 2
+
+    def test_odd_size(self):
+        assert frame_to_rgb(*split_frame(page_frame(w=853, h=479))).shape == (479, 853, 3)
+
+    def test_the_matrix_and_the_range_count(self):
+        def colour(**meta):
+            return frame_to_rgb(*split_frame(page_frame((100, 90, 200), 16, 16, **meta)))[0, 0].astype(int)
+
+        limited = colour()
+        assert np.abs(limited - colour(matrix='smpte170m')).max() > 10
+        assert np.abs(limited - colour(full=True)).max() > 10
+
+    @pytest.mark.parametrize('meta', [
+        {'matrix': None}, {'matrix': 'bt2020-ncl'}, {'primaries': 'bt470bg'}, {'format': 'BGRX'}])
+    def test_unknown_kinds_are_not_guessed(self, meta):
+        with pytest.raises(RawFrameError):
+            frame_to_rgb(*split_frame(page_frame(w=16, h=16, **meta)))
+
+    @pytest.mark.parametrize('data', [b'', b'no header', b'{"bytes": \n12', page_frame(w=16, h=16)[:-1]])
+    def test_broken_data(self, data):
+        with pytest.raises(RawFrameError):
+            split_frame(data)
+
+
+@pytest.fixture
+def device(monkeypatch):
+    dev = CloudWebDevice.__new__(CloudWebDevice)
+    dev._browser = MagicMock(is_alive=lambda: True)
+    dev._cdp = MagicMock(is_connected=True)
+    dev._frame_notes, dev._frame_time = set(), 0.
+    dev._screenshot_mime, dev._screenshot_quality = 'image/png', 1.0
+    import cv2
+    png = base64.b64encode(cv2.imencode('.png', np.full((720, 1280, 3), 77, np.uint8))[1].tobytes()).decode()
+    dev._eval = lambda expr, **_: {'w': 1280, 'h': 720, 'b64': png}
+    dev.log = []
+    monkeypatch.setattr(cloud_web.logger, 'info', lambda text: dev.log.append(('info', text)))
+    monkeypatch.setattr(cloud_web.logger, 'warning', lambda text: dev.log.append(('warning', text)))
+    monkeypatch.setattr(cloud_web.time, 'time', lambda: 5000.)
+    return dev
+
+
+class TestScreenshot:
+    def test_from_the_decoder(self, device):
+        device._cdp.evaluate_blob.return_value = page_frame(at=4999880., age=120)
+        for _ in range(3):
+            image = device.screenshot_method()
+        assert image.shape == (720, 1280, 3) and image[0, 0, 0] > 250 and image[0, 0, 2] < 5
+        assert device.frame_time == pytest.approx(4999.88)
+        assert device.log == [('info', 'CloudWeb frames from the decoder: I420 1280x720 bt709 limited')]
+
+    def test_a_clock_of_the_page_that_is_wrong_does_not_count(self, device):
+        device._cdp.evaluate_blob.return_value = page_frame(at=1., age=50)
+        device.screenshot_method()
+        assert device.frame_time == pytest.approx(4999.95)
+
+    @pytest.mark.parametrize('w, h', [(1920, 1080), (854, 480)])
+    def test_other_tiers(self, device, w, h):
+        device._cdp.evaluate_blob.return_value = page_frame(w=w, h=h)
+        assert device.screenshot_method().shape == (720, 1280, 3)
+
+    @pytest.mark.parametrize('answer, level', [
+        ('no new frame', 'warning'), ('no frame yet', 'info'), (None, 'warning'), (page_frame(matrix=None), 'warning'),
+        (CDPError('IO.resolveBlob', -32000, 'gone'), 'warning'), (RuntimeError('JS exception'), 'warning')])
+    def test_the_png_takes_over(self, device, answer, level):
+        device._cdp.evaluate_blob.side_effect = [answer] * 2
+        assert device.screenshot_method()[0, 0, 0] == 77
+        device.screenshot_method()
+        assert device.frame_time == 5000.
+        assert [row[0] for row in device.log] == [level]
+
+    @pytest.mark.parametrize('error', [CDPClosedError('closed'), TimeoutError('slow')])
+    def test_a_lost_browser_is_no_reason_for_a_png(self, device, error):
+        device._cdp.evaluate_blob.side_effect = error
+        with pytest.raises(GameNotRunningError):
+            device.screenshot_method()
+
+
+class TestBlob:
+    @pytest.fixture
+    def cdp(self):
+        cdp = CDPClient.__new__(CDPClient)
+        cdp.sent, cdp.posted, cdp.answers = [], [], []
+        cdp.call = lambda method, params, timeout: cdp.sent.append(method) or cdp.answers.pop(0)
+        cdp.post = lambda method, params: cdp.posted.append(method)
+        return cdp
+
+    def test_in_parts(self, cdp):
+        cdp.answers = [
+            {'result': {'type': 'object', 'className': 'Blob', 'objectId': '1'}}, {'uuid': 'u'},
+            {'data': base64.b64encode(b'\x00\xff').decode(), 'base64Encoded': True, 'eof': False},
+            {'data': base64.b64encode(b'\n').decode(), 'base64Encoded': True, 'eof': True}]
+        assert cdp.evaluate_blob('x') == b'\x00\xff\n'
+        assert cdp.sent == ['Runtime.evaluate', 'IO.resolveBlob', 'IO.read', 'IO.read']
+        assert cdp.posted == ['IO.close', 'Runtime.releaseObject']
+
+    def test_a_reason_instead(self, cdp):
+        cdp.answers = [{'result': {'type': 'string', 'value': 'no track'}}]
+        assert cdp.evaluate_blob('x') == 'no track'
+        assert not cdp.posted
+
+    def test_exception(self, cdp):
+        cdp.answers = [{'result': {}, 'exceptionDetails': {'text': 'Uncaught'}}]
+        with pytest.raises(RuntimeError):
+            cdp.evaluate_blob('x')

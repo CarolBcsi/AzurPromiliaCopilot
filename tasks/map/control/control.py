@@ -310,7 +310,7 @@ class MapControl(MountSnackMixin, NavState):
         """
         start = time.time()
         self.device.screenshot()
-        return (start + time.time()) / 2
+        return self.device.frame_time or (start + time.time()) / 2
 
     """
     Walk grid: detours, obstacles, learning
