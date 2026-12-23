@@ -1,6 +1,4 @@
 """The quests of tab 活动任务: the tab, the marker, the part inside the story dungeon, their place in SideQuest"""
-from types import SimpleNamespace
-
 import cv2
 import pytest
 from alasio.base.image.imfile import image_load

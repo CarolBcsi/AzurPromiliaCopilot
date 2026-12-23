@@ -3,10 +3,10 @@ The quests of an event. Two ways lead to them:
 
 - Tab 活动任务 of the quest log lists some (栗栗花的大计划 401002). They run in the SideQuest task, before the side
   quests.
-- The quest an event opens after (game_events guideTaskId: 开幕，狩猎盛典！ 900001 of 刃鸣！狩猎盛典！) is in no log. The
-  page of the event asks "是否立即前往？", and 确认 loads a story dungeon at once, for no stamina (JP live 12-22). The
-  dungeon has a quest of the same name (type 11, its parent is the event's quest), whose steps are on the HUD in there:
-  walk to two markers, a story, then the page of the event opens by itself. The EventSim task starts it.
+- The quest an event opens after (game_events guideTaskId: 开幕，狩猎盛典！ 900001) is in no log. The page of the event
+  asks "是否立即前往？", which names no cost, and 确认 loads a story dungeon at once (JP live 12-22). The dungeon has a
+  quest of the same name (type 11, its parent is the event's quest), whose steps are on the HUD in there: walk to two
+  markers, a story, then the page of the event opens by itself. The EventSim task starts it.
 """
 from dataclasses import replace
 
@@ -131,9 +131,10 @@ class EventQuest(SideQuest):
         store.told.append(quest.id)
         store.save()
         lang = notify_lang(self.config)
-        send(self.config, 'need_you', text(lang, f'活动任务「{quest.cn}」留给你', f'Event quest 「{quest.cn}」 is yours'), [
+        title = text(lang, f'活动任务「{quest.cn}」留给你', f'Event quest 「{quest.cn}」 is left to you')
+        send(self.config, 'need_you', title, [
             text(lang, '它开启与其他玩家的排位对决，APC 不会代打，也不会再提醒',
-                 'It opens the ranked duels against other players. APC does not play them and will not remind you again')])
+                 'It opens the ranked duels against other players. APC does not play them, this is the only reminder')])
 
     def event_opening_run(self, quest, deadline):
         """
