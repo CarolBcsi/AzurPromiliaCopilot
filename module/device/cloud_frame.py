@@ -85,9 +85,15 @@ def frame_to_rgb(meta, pixels):
     half = ((width + 1) // 2, (height + 1) // 2)
 
     def plane(index, columns, rows):
-        offset, stride = meta['layout'][index]
+        try:
+            offset, stride = meta['layout'][index]
+        except IndexError as e:
+            raise RawFrameError(f'no plane {index}') from e
         # The last row may end with its pixels, without the rest of the stride
-        view = pixels[offset:offset + stride * (rows - 1) + columns]
+        size = stride * (rows - 1) + columns
+        view = pixels[offset:offset + size]
+        if offset < 0 or stride < columns or len(view) != size:
+            raise RawFrameError(f'plane {index} is not within the frame')
         return np.lib.stride_tricks.as_strided(view, (rows, columns), (stride, 1), writeable=False)
 
     if meta['format'] == 'I420':

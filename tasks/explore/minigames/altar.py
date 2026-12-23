@@ -1159,11 +1159,12 @@ def altar(ui, spec: MinigameSpec):
         # 16:08:15 (mg-altar7) PL10145: the restoration beam played for seconds after 获取 with the header still up;
         # the claim looked a second later, found no chest and the challenge was abandoned mid-animation. Wait for
         # the header to leave (two reads) before the claim.
-        gone = 0
+        gone = Timer(1., count=1)
         for _ in ui.loop(skip_first=True, timeout=Timer(25., count=10)):
             if ui.is_in_main() and not ui.appear(POPUP_CONFIRM):
-                gone = gone + 1 if not _active(ui) else 0
-                if gone >= 2:
+                if _active(ui):
+                    gone.clear()
+                elif gone.start().reached():
                     break
         else:
             logger.warning(f'T14 pl={spec.id}: the challenge header stayed 25 s after 获取')

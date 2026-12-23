@@ -1940,7 +1940,8 @@ class MapControl(MountSnackMixin, NavState):
         descending = False
         resting = False
         dashed = 0.
-        landed_frames = 0
+        # One look later is soon now, an effect over the HUD lasts longer
+        landed = Timer(0.6, count=1)
         no_stamina = Timer(1.5, count=2)
         best_fly_remain = math.inf
         orbit_sweep = 0.
@@ -1987,15 +1988,14 @@ class MapControl(MountSnackMixin, NavState):
 
                 flying_now = self.is_flying()
                 if not flying_now:
-                    landed_frames += 1
-                    if landed_frames >= 2:
+                    if landed.start().reached():
                         logger.info('GotoFly: touched down out of flight')
                         self.nav_flying = False
                         self.nav_riding = self.is_mounted()
                         self._nav_sync_speed_max(MountMotion if self.nav_riding else MotionModel)
                         return ['stuck']
                 else:
-                    landed_frames = 0
+                    landed.clear()
                     self._nav_observe_mount_satiety()
 
                 stam = self.flight_stamina() if (flying_now and not true_flyer) else None
@@ -2794,8 +2794,9 @@ class MapControl(MountSnackMixin, NavState):
             controller.down_time = time.time()
             controller.run = joystick.run
         combat = dict(hp=0., hurt=0, quiet=0.)
-        dismounted = 0
-        riding = unknown_rides = 0
+        dismounted = Timer(0.6, count=1)
+        riding = Timer(0.6, count=1)
+        unknown_rides = 0
         reckon = None
         reckon_relocate = self.RECKON_RELOCATE
         # Where the last fix of the reckoning put her, RELOCATE_STILL
@@ -2833,14 +2834,9 @@ class MapControl(MountSnackMixin, NavState):
             if self.nav_riding:
                 # The game takes a ground mount away in water: swim on with the speeds on foot.
                 # Flying mounts hover cleanly over water, so check both is_mounted() and is_flying().
-                if self.nav_flying:
-                    if not self.is_flying() and not self.is_mounted():
-                        dismounted += 1
-                    else:
-                        dismounted = 0
-                else:
-                    dismounted = dismounted + 1 if not self.is_mounted() else 0
-                if dismounted >= 2:
+                if self.is_mounted() or self.nav_flying and self.is_flying():
+                    dismounted.clear()
+                elif dismounted.start().reached():
                     logger.info('Got off the mount without a tap: water')
                     self.nav_riding = False
                     self.nav_flying = False
@@ -2849,12 +2845,13 @@ class MapControl(MountSnackMixin, NavState):
             elif unknown_rides < self.UNKNOWN_RIDES_MAX:
                 # The walk was planned on foot. A tap on the mount button that the game took late leaves her riding
                 # without it: twice the speed, and the mount turns in circles round the target
-                riding = riding + 1 if self.is_mounted() else 0
-                if riding >= 2:
+                if not self.is_mounted():
+                    riding.clear()
+                elif riding.start().reached():
                     logger.warning(f'Goto {waypoint}: she rides, the walk is on foot, get off')
                     self._nav_count('unknown_ride')
                     unknown_rides += 1
-                    riding = 0
+                    riding.clear()
                     joystick.release()
                     if not self.ensure_on_foot() and self.is_mounted():
                         self.nav_riding = True

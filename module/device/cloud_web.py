@@ -72,6 +72,12 @@ MIN_CLOUD_VIDEO_SIZE = (320, 180)
 # Seconds after which the last decoded frame is no longer taken for what the game shows. A stream that stands still
 # is looked at through the <video> element then, as the page shows it
 RAW_FRAME_AGE = 1.0
+# Answers of grabRaw() that pass by themselves. Any other one RAW_FRAME_TRIES times in a row and this browser is not
+# asked again: a frame that is fetched and cannot be used costs more than the PNG alone
+RAW_FRAME_PASSING = (
+    'no bridge', 'no video', 'no track', 'another track', 'the track is muted', 'the track ended', 'no frame yet',
+    'no new frame', 'the size changes')
+RAW_FRAME_TRIES = 3
 # Seconds for node choice and connection once there is no queue, in a queue that stands still, and in a queue at all:
 # leaving the page gives the place in the queue away, after a maintenance the queue may be longer than any patience
 STREAM_WAIT = 180.
@@ -184,6 +190,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         self._screenshot_interval = Timer(0.1)
         # What was logged about the frames of this browser, each once
         self._frame_notes: set[str] = set()
+        # Refusals in a row that do not pass by themselves
+        self._raw_refused = 0
         # time.time() when the page got the frame of the last screenshot, or when it was asked for its PNG
         self._frame_time = 0.
         self._screenshot_mime = 'image/png'
@@ -254,6 +262,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 raise GameNotRunningError(f'Cloud game browser did not start: {last_err}') from last_err
             self._browser = browser
             self._frame_notes = set()
+            self._raw_refused = 0
             try:
                 self._cdp = CDPClient(ws_url, connect_timeout=10.0)
                 self._setup_cdp_locked(self._cdp)
@@ -779,6 +788,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         Returns:
             np.ndarray | None: RGB image, None if the page has no such frame: the <video> element is looked at then
         """
+        if self._raw_refused >= RAW_FRAME_TRIES:
+            return None
         cdp = self._cdp
         before = time.time()
         try:
@@ -796,7 +807,12 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         except (RawFrameError, CDPError, RuntimeError) as e:
             # The first frame of a stream is late, that is no news
             self._frame_note(f'CloudWeb frame through PNG: {e}', warn=str(e) != 'no frame yet')
+            if str(e) not in RAW_FRAME_PASSING:
+                self._raw_refused += 1
+                if self._raw_refused >= RAW_FRAME_TRIES:
+                    self._frame_note('CloudWeb frames only through PNG until the browser is started again', warn=True)
             return None
+        self._raw_refused = 0
         # The page runs on the clock of this computer, but nothing relies on it: the page looked between the two
         age = meta['age'] / 1000
         self._frame_time = limit_in(meta['at'] / 1000, before - age, after - age)

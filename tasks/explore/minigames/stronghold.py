@@ -35,6 +35,7 @@ SWEEP = (11020,)
 SWEEPS = 2
 # Screenshots in a row with another kibo's plate beside a running challenge before it is left alone
 PAUSE_FRAMES = 3
+PAUSE_SECONDS = 1.5
 # Bouts that end on their time limit with the fight still on screen: a live fight, not an inconclusive encounter.
 # PL20092 12-16 16:31:54: the third 24 s bout ended at combo 471, 171k damage, the squad at full HP, and the old
 # three-bout bound left the visit. That many of them don't count toward that bound
@@ -1167,8 +1168,10 @@ def _clear_stronghold(ui, spec):
                 # as 01/1) does not hide that the objective runs
                 gate.hud(ui.appear(MG_STRONGHOLD_TREASURE))
             verdict = gate.verdict(ui) if gate.confirmed or fighting else 'clear'
+            if paused == 0:
+                paused_at = time.monotonic()
             paused = paused + 1 if verdict == 'pause' else 0
-            if verdict == 'stop' or paused >= PAUSE_FRAMES:
+            if verdict == 'stop' or paused >= PAUSE_FRAMES and time.monotonic() - paused_at >= PAUSE_SECONDS:
                 return SKIP
             if verdict == 'pause':
                 previous = None

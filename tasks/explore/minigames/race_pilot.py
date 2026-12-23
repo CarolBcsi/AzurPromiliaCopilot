@@ -1137,7 +1137,7 @@ class Pilot:
     def _run(self):
         ui, stick, total = self.ui, self.stick, self.total
         lost = Timer(self.LOST)
-        grounded = 0
+        grounded = Timer(1.5, count=2)
         # Looks in a row, and seconds: a HUD that is hard to read over bright water is so for more than one quick look
         inactive = Timer(1., count=1)
         away = Timer(1.5, count=self.AWAY - 1)
@@ -1178,11 +1178,12 @@ class Pilot:
             inactive.clear()
             # A flight course cannot be finished on the ground: the mount landed or ran out of stamina.
             # Take off again rather than leave the round, it counts once the clock ends.
-            grounded = 0 if self.course.kind != 1 or ui.is_flying() else grounded + 1
-            if grounded >= 3:
+            if self.course.kind != 1 or ui.is_flying():
+                grounded.clear()
+            elif grounded.start().reached():
                 logger.warning(f'T02: landed on a flight course at {self.index}/{total}, taking off')
                 self._release()
-                grounded = 0
+                grounded.clear()
                 if not ui.fly_takeoff(climb_s=0, heading=bearing(self.previous[1], self.seeds[self.index])
                                       if self.previous else None):
                     logger.warning('T02: no take-off, staying in the round')

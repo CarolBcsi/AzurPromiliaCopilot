@@ -743,15 +743,15 @@ APC_RUNTIME_JS = r"""
       tapEnd = '';
       try {
         const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
-        tap = { track, reader, held: null, spare: null };
+        tap = { track, reader, held: null, spare: null, until: performance.now() + FIRST_FRAME_WAIT };
       } catch (e) {
         return String(e);
       }
       readTap(tap);
     }
     const t = tap;
-    const until = performance.now() + FIRST_FRAME_WAIT;
-    while (t === tap && !t.held && performance.now() < until) await new Promise((r) => setTimeout(r, 10));
+    // Waited for once, a track that gives nothing costs no time after that
+    while (t === tap && !t.held && performance.now() < t.until) await new Promise((r) => setTimeout(r, 10));
     if (t !== tap) return tapEnd || 'another track';
     if (!t.held) return 'no frame yet';
     const { at, buf, meta } = t.held;

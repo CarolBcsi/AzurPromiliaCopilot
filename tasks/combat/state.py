@@ -62,6 +62,8 @@ HP_BLUE_END = 6
 # A lower reading makes the member switch or retreat, see CombatState.hp_ratio(): two frames must agree on it
 HP_CONFIRM = 0.5
 HP_CONFIRM_DIFF = 0.1
+# Seconds the low readings have to go on, an effect over the bar covers two quick looks
+HP_CONFIRM_SECONDS = 0.6
 # Shape similarity of the gold COMBO glyphs, 0.57-1.0 with the counter on screen, 0.1-0.2 without
 COMBO_SIMILARITY = 0.45
 
@@ -229,11 +231,13 @@ class CombatState(UI):
     _hp_image = None
     _hp_raw = None
     _hp_value = 1.
+    # time.time() of the first of the low readings that agree
+    _hp_low_since = None
 
     def hp_ratio(self):
         """
         A reading below HP_CONFIRM (the field switches at 0.45 and retreats at 0.2) is only returned once the
-        next frame agrees with it, until then the last value stands: one frame with an effect over the bar
+        frames of HP_CONFIRM_SECONDS agree with it, until then the last value stands: an effect over the bar
         must not swap or retreat a healthy member.
 
         Returns:
@@ -245,9 +249,16 @@ class CombatState(UI):
         raw = hp_bar_ratio(image)
         prev = self._hp_raw
         self._hp_image, self._hp_raw = image, raw
-        if raw >= HP_CONFIRM or (prev is not None and abs(raw - prev) <= HP_CONFIRM_DIFF):
+        if raw >= HP_CONFIRM:
+            self._hp_low_since = None
             self._hp_value = raw
-        else:
+            return raw
+        now = time.time()
+        if self._hp_low_since is None or prev is None or abs(raw - prev) > HP_CONFIRM_DIFF:
+            self._hp_low_since = now
+        if now - self._hp_low_since >= HP_CONFIRM_SECONDS:
+            self._hp_value = raw
+        elif self._hp_low_since == now:
             logger.info(f'HP {raw:.0%} on one frame, {self._hp_value:.0%} until the next agrees')
         return self._hp_value
 

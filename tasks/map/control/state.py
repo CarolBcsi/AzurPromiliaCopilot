@@ -243,6 +243,7 @@ class NavState(UI):
     _hp_image = CombatState._hp_image
     _hp_raw = CombatState._hp_raw
     _hp_value = CombatState._hp_value
+    _hp_low_since = CombatState._hp_low_since
 
     def is_field_combat(self):
         """

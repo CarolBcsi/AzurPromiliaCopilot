@@ -43,6 +43,7 @@ class Ui:
         return self.state == 'dialog' and getattr(button, 'name', '') != 'POPUP_CONFIRM'
 
 
+@pytest.mark.usefixtures('slow_looks')
 def test_failed_rescue_is_given_up_through_the_exact_dialog(monkeypatch):
     ui = Ui(monkeypatch)
     assert ui.mg_abandon_challenge()
@@ -63,6 +64,7 @@ def test_a_rescue_that_restarts_at_its_trigger_counts_as_ended(monkeypatch):
     assert ui.clicks == ['MG_RESTART_LINK', 'MG_BOWLING_LEAVE']
 
 
+@pytest.mark.usefixtures('slow_looks')
 def test_no_hud_no_action(monkeypatch):
     ui = Ui(monkeypatch)
     ui.state = 'clear'

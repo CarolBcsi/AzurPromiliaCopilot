@@ -164,6 +164,7 @@ def test_t14_unknown_or_ambiguous_partial_progress_never_replays_puzzles(monkeyp
     ui._mg_claim_all_rewards.assert_not_called()
 
 
+@pytest.mark.usefixtures('slow_looks')
 def test_t14_all_parent_layouts_need_a_real_gold_chest(monkeypatch):
     for spec in minigame_specs(types=[14]):
         ui = _ui(spec)
@@ -177,6 +178,7 @@ def test_t14_all_parent_layouts_need_a_real_gold_chest(monkeypatch):
         assert len(parse_t14_child_ids(spec)) == 3
 
 
+@pytest.mark.usefixtures('slow_looks')
 def test_t14_parent_owns_the_only_reward_after_three_repairs(monkeypatch):
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
     spec = minigame_spec(10200)
@@ -190,6 +192,7 @@ def test_t14_parent_owns_the_only_reward_after_three_repairs(monkeypatch):
     ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
 
 
+@pytest.mark.usefixtures('slow_looks')
 def test_t14_unreadable_count_right_after_opening_starts_at_zero(monkeypatch):
     """05:53 / 05:59 (mg-altar7): 12062 and 10200 opened, then the goal rows were unreadable."""
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])

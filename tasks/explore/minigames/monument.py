@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import cv2
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -291,7 +292,7 @@ class MonumentSquare:
         corrections = 0
         steps_in = 0
         before_turn = last_drag = None
-        misses = 0
+        misses = Timer(2., count=3)
         shifted = False
         needs_active = actions != START
         others = ([point[:2] for point in self.tablets if math.dist(point[:2], push['box_pos'][:2]) > .3]
@@ -382,8 +383,9 @@ class MonumentSquare:
             if push:
                 # The low pillar offers 按压 from farther away than the tablet offers 推动.
                 # After several stable misses, use the next closer stance instead of waiting.
-                misses = 0 if row and row[0] in actions else misses + 1
-                if misses >= 4:
+                if row and row[0] in actions:
+                    misses.clear()
+                elif misses.start().reached():
                     return False
             if row and row[0] in actions and row[0] == previous:
                 if click:

@@ -457,14 +457,22 @@ class TestHudState:
             assert abs(hp_bar_ratio(frame) - 4568 / 7260) < 0.05
 
     @image('combat/abyss_v_wave2.webp')
-    def test_low_hp_two_frames(self, main: CombatState):
-        # A low reading acts (switch, retreat): it is returned once the next frame agrees with it
+    def test_low_hp_two_frames(self, main: CombatState, monkeypatch):
+        # A low reading acts (switch, retreat): it is returned once the frames of HP_CONFIRM_SECONDS agree with it
+        from tasks.combat import state
+        now = [100.]
+        monkeypatch.setattr(state, 'time', SimpleNamespace(time=lambda: now[0]))
         base = main.device.image
         assert abs(main.hp_ratio() - 0.522) < 0.02
         main.device.image = cut_bar(base, 0.15)
         assert abs(main.hp_ratio() - 0.522) < 0.02
         # The same frame read again is no second frame
         assert abs(main.hp_ratio() - 0.522) < 0.02
+        # A quick look later it may be the same effect over the bar
+        now[0] += 0.3
+        main.device.image = cut_bar(base, 0.13)
+        assert abs(main.hp_ratio() - 0.522) < 0.02
+        now[0] += 0.5
         main.device.image = cut_bar(base, 0.12)
         assert abs(main.hp_ratio() - 0.12) < 0.015
         # Back up: at once

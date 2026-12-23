@@ -74,12 +74,20 @@ class TestConversion:
             split_frame(data)
 
 
+    @pytest.mark.parametrize('layout', [
+        [[0, 16], [256, 8], [312, 8]], [[0, 16], [256, 8], [-8, 8]], [[0, 8], [256, 8], [320, 8]], [[0, 16], [256, 8]]])
+    def test_a_layout_past_the_end_reads_no_foreign_memory(self, layout):
+        meta, pixels = split_frame(page_frame(w=16, h=16))
+        with pytest.raises(RawFrameError):
+            frame_to_rgb({**meta, 'layout': layout}, pixels[:368])
+
+
 @pytest.fixture
 def device(monkeypatch):
     dev = CloudWebDevice.__new__(CloudWebDevice)
     dev._browser = MagicMock(is_alive=lambda: True)
     dev._cdp = MagicMock(is_connected=True)
-    dev._frame_notes, dev._frame_time = set(), 0.
+    dev._frame_notes, dev._frame_time, dev._raw_refused = set(), 0., 0
     dev._screenshot_mime, dev._screenshot_quality = 'image/png', 1.0
     import cv2
     png = base64.b64encode(cv2.imencode('.png', np.full((720, 1280, 3), 77, np.uint8))[1].tobytes()).decode()
@@ -119,6 +127,20 @@ class TestScreenshot:
         device.screenshot_method()
         assert device.frame_time == 5000.
         assert [row[0] for row in device.log] == [level]
+
+    def test_a_kind_that_is_never_converted_is_not_fetched_for_ever(self, device):
+        device._cdp.evaluate_blob.return_value = page_frame(matrix=None)
+        for _ in range(10):
+            assert device.screenshot_method()[0, 0, 0] == 77
+        assert device._cdp.evaluate_blob.call_count == cloud_web.RAW_FRAME_TRIES
+        assert [row[0] for row in device.log] == ['warning'] * 2
+
+    def test_what_passes_is_asked_again(self, device):
+        good = page_frame()
+        device._cdp.evaluate_blob.side_effect = [
+            *['no new frame'] * 9, good, *[page_frame(matrix=None)] * 2, good, *[page_frame(matrix=None)] * 2, good]
+        images = [device.screenshot_method() for _ in range(16)]
+        assert [bool(i[0, 0, 0] == 77) for i in images] == [True] * 9 + [False, True, True, False, True, True, False]
 
     @pytest.mark.parametrize('error', [CDPClosedError('closed'), TimeoutError('slow')])
     def test_a_lost_browser_is_no_reason_for_a_png(self, device, error):

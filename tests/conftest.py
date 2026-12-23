@@ -28,7 +28,7 @@ def slow_looks(monkeypatch):
 
     def look(self):
         if self.started():
-            self._start -= 0.8
+            self._start = max(self._start - 0.8, 1e-6)
         return reached(self)
 
     monkeypatch.setattr(Timer, 'reached', look)
