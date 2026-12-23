@@ -81,6 +81,8 @@ class SpecialSight:
     left: bool = False
     # Its place on the minimap, world (x, z), if it was seen there
     on_minimap: tuple = None
+    # On its rim: only the direction is known, the kibo may be farther
+    on_rim: bool = False
 
     @property
     def position(self):
@@ -398,7 +400,8 @@ class SpecialWatch:
         self.special_sight = SpecialSight(marker=marker if small is None else None, plane=plane, here=here,
                                           camera=camera if camera is not None else self.map_camera,
                                           left=is_special_left(plane, here, now=now),
-                                          on_minimap=star_world(self.minimap, small) if small is not None else None)
+                                          on_minimap=star_world(self.minimap, small) if small is not None else None,
+                                          on_rim=small is not None and small.on_rim)
         logger.warning(f'附近有特殊奇波 / Special kibo near: {marker} on {plane} from {here}')
         return self.special_sight
 

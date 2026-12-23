@@ -87,6 +87,9 @@ SPECIAL_THROWS = 3
 CALM_SECONDS = 5.
 CALM_LIMIT = 40
 LOST_LOOKS = 4
+# Before star-link: turns towards its marker at the edge, and degrees to look around by if no sign shows
+FRONT_TURNS = 3
+FRONT_LOOKS = (55, -110)
 # The aim at its own sign: seconds, px of its body from the crosshair, looks without a lock there, finger offsets that
 # look for a sign out of the picture, and where the word is once it is locked. Its body is so many px x metres below
 # the marker. The release while the finger moves, as the throw that caught the first one (12-22)
@@ -331,6 +334,8 @@ class SpecialKiboCatch(KiboCatch):
     _special_seen_saved = False
     # Where it was seen last, world (x, z); the sides it was tried from (special_around), and the first of them
     _special_at = None
+    # If that is a guess: so far in the direction of its figure on the rim of the minimap
+    _special_guess = False
     _special_side = 0
     _special_from = 0.
     # Star-link throws at the sign of a special kibo only (special_aim)
@@ -580,6 +585,7 @@ class SpecialKiboCatch(KiboCatch):
                 place = here[0] + RIM_METRES * math.sin(angle), here[1] + RIM_METRES * math.cos(angle)
             # On the rim it may be farther: a direction, no place
             self._special_at = None if icon.on_rim else place
+            self._special_guess = False
             self._special_icon = place
         return icon
 
@@ -709,8 +715,34 @@ class SpecialKiboCatch(KiboCatch):
             place = (here[0] + sign.distance * math.sin(math.radians(bearing)),
                      here[1] + sign.distance * math.cos(math.radians(bearing)))
         if place is not None:
-            self._special_at = place
+            self._special_at, self._special_guess = place, False
         return bearing, metres, camera
+
+    def special_front(self):
+        """
+        Turn until its sign is in the picture: in star-link mode a look takes 3 s and more, and shows less (12-24: twice
+        started with the kibo beside the picture, 26 and 42 s without a throw).
+
+        Returns:
+            SpecialMarker | SpecialPlate | None: Its sign, None if there is none in front and to both sides
+        """
+        sign = self.special_sign()
+        for _ in range(FRONT_TURNS):
+            turn = marker_turn(sign) if sign is not None and sign.side else 0.
+            if not turn:
+                break
+            self.special_look_aside(turn)
+            sign = self.special_sign()
+        if sign is not None:
+            return sign
+        # The marker goes out close by: it is beside her, or hidden
+        for turn in FRONT_LOOKS:
+            self.special_look_aside(turn)
+            sign = self.special_sign()
+            if sign is not None:
+                return sign
+        self.special_look_aside(-sum(FRONT_LOOKS))
+        return None
 
     def special_turn(self):
         """
@@ -827,7 +859,15 @@ class SpecialKiboCatch(KiboCatch):
             if marker is None and self.special_metres() <= CLOSE_METRES:
                 # So close the marker is gone, its plate is off screen or behind something
                 self.special_turn()
-                marker = self.special_sign() or self.special_around()
+                marker = self.special_sign()
+                if marker is None and self._special_guess:
+                    # It is farther on in that direction, not behind a rock here (12-24: five sides of an empty place,
+                    # 130 s, the kibo 40 m on). The search below finds its marker or its figure on the minimap
+                    logger.info('Special kibo: only its direction was known, not here')
+                    self._special_at, self._special_guess = None, False
+                    gone_to = True
+                    continue
+                marker = marker or self.special_around()
                 if marker is None or not self.special_far(marker):
                     return marker
                 # It was thought to be here, its marker tells it is not: on to it
@@ -894,7 +934,7 @@ class SpecialKiboCatch(KiboCatch):
             if metres <= CATCH_METRES or (blocked and metres <= CATCH_REACH):
                 self.special_step(f'there, {metres:.0f} m')
                 self.camera_set(bearing, threshold=8)
-                return self.special_sign() or marker
+                return self.special_front() or marker
             if blocked >= 2 or here is None:
                 logger.warning(f'No way closer to the special kibo than {metres:.0f} m')
                 sign = self.special_around()
@@ -1034,6 +1074,9 @@ class SpecialKiboCatch(KiboCatch):
                     own = False
                     # Its marker at the edge tells the side, else on the way it was seen last. Nothing is thrown there
                     aside = next((marker for marker in self.sign_markers() if marker.side), None)
+                    if aside is not None and self.special_far(aside):
+                        logger.info(f'The special kibo is {aside.distance} m off, no throw')
+                        break
                     turn = marker_turn(aside) if aside is not None else 0.
                     rise = 0
                     if aside is not None and aside.side == 'up' and rises < AIM_RISES:
@@ -1701,6 +1744,7 @@ class SpecialKiboCatch(KiboCatch):
         self._special_over = False
         try:
             self._special_limit = Timer(self.config.SpecialKibo.CatchMinutes * 60).start()
+            self._special_guess = sight is not None and sight.on_rim
             self.special_follower_away()
             marker = self.special_approach(sight.position if sight is not None else None)
             gone = rested = False
@@ -1764,6 +1808,7 @@ class SpecialKiboCatch(KiboCatch):
         self.special_steps_clear('珍迹 known near' if position is not None else '珍迹 seen by its marker or plate')
         self._special_plate = None
         self._special_at = None
+        self._special_guess = False
         self._special_side = 0
         plane = self.minimap.plane
         if plane in RARE_SPOTS:
