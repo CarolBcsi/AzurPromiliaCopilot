@@ -73,6 +73,10 @@ OCR_PACK_QUANTITY = Digit((990, 572, 1055, 597), name='OCR_PACK_QUANTITY')
 OCR_PACK_COST = PriceBarOcr((682, 646, 790, 672), name='OCR_PACK_COST')
 # Looks at the panel of the right pack and count, but another cost, after which the price on its card decides
 PACK_COST_LOOKS = 4
+# and the seconds since the first of them: on a fast host four looks pass while the cost still counts up
+PACK_COST_SECONDS = 2
+# Visits a day that may fail to read or find the same pack, no other trip is made for it that day
+SEED_TRIES = 2
 PACK_PLUS = ClickButton((1115, 568, 1158, 600), name='PACK_PLUS')
 # As many as are left to buy today, or as the coins pay
 PACK_MAX = ClickButton((1178, 568, 1220, 600), name='PACK_MAX')
@@ -117,6 +121,8 @@ class SeedShopRecord(msgspec.Struct):
     pending: SeedPurchase | None = None
     exhausted: list[int] = msgspec.field(default_factory=list)
     holds: list[SeedPurchase] = msgspec.field(default_factory=list)
+    # Goods id of a pack that could not be read or found, once for each visit
+    failed: list[int] = msgspec.field(default_factory=list)
 
     @property
     def held_cost(self):
@@ -125,6 +131,10 @@ class SeedShopRecord(msgspec.Struct):
     @property
     def budget_used(self):
         return self.spent + self.held_cost
+
+    @property
+    def given_up(self):
+        return {goods for goods in self.failed if self.failed.count(goods) >= SEED_TRIES}
 
 
 def shop_plate(results):
@@ -347,6 +357,8 @@ def stock_with_shop(stock, reserve, level=999, unavailable=()):
 class HomeSeedShop(HomeScene):
     # The card tapped last
     seed_card = None
+    # seed_shop_find() dragged the grid
+    seed_grid_moved = False
 
     def seed_shop_cap(self, level=None):
         """
@@ -426,8 +438,13 @@ class HomeSeedShop(HomeScene):
         record.pending = updated.pending
         record.exhausted = updated.exhausted
         record.holds = updated.holds
+        record.failed = updated.failed
         self.seed_shop_sync_spend(record)
         return True
+
+    def seed_shop_failed(self, goods, record):
+        """A pack that could not be read or found in this visit, see SEED_TRIES"""
+        self.seed_shop_save(record, failed=[*record.failed, goods.id])
 
     def seed_shop_sync_spend(self, record):
         dashboard = self.config.HomeSeedSpend
@@ -562,6 +579,7 @@ class HomeSeedShop(HomeScene):
         """
         # down from where the grid is to its end, then back up; the drags start between two columns, so a drag that
         # does not move the grid is its end (2026-12-04 09:36: two drags down did not reach 水灵瓜 in its third row)
+        self.seed_grid_moved = True
         for forward in (True, False):
             card = SHOP_LIST.insight(self, find=lambda: self.seed_shop_card(goods), forward=forward,
                                      skip_first_screenshot=False)
@@ -654,8 +672,15 @@ class HomeSeedShop(HomeScene):
                     break
                 _, packs = waiting.pop(goods.id)
                 if left is None:
+                    self.seed_shop_failed(goods, record)
                     continue
+                self.seed_grid_moved = False
                 yield goods, packs, left
+                if self.seed_grid_moved:
+                    # the pack was looked for: the spots are old and the grid is anywhere
+                    SHOP_LIST.drag_to_start(self)
+                    start = again = True
+                    break
                 if left and goods.id in record.exhausted:
                     if not start:
                         # further down the grid goes back to its start (live 12-24)
@@ -667,6 +692,8 @@ class HomeSeedShop(HomeScene):
             if waiting and not again:
                 if not SHOP_LIST.drag(self):
                     logger.info(f'Not in the shop: {[goods.cn for goods, _ in waiting.values()]}')
+                    for goods, _ in waiting.values():
+                        self.seed_shop_failed(goods, record)
                     break
                 start = False
 
@@ -727,6 +754,8 @@ class HomeSeedShop(HomeScene):
         eff_timeout = max(timeout, 6 + packs * 1.6)
         last = None
         costs = []
+        enough = False
+        wrong = Timer(PACK_COST_SECONDS)
         still = Timer(3, count=6)
         for _ in self.loop(skip_first=False, timeout=eff_timeout):
             read = self.seed_shop_panel()
@@ -746,11 +775,10 @@ class HomeSeedShop(HomeScene):
             if read[:2] == expected[:2]:
                 if read[2] != expected[2]:
                     costs.append(read[2])
-                if len(costs) >= PACK_COST_LOOKS:
-                    if self.seed_shop_cost_known(goods, packs, costs):
-                        return (*expected, read[3])
-                    self.bug_capture('seed_pack')
-                    return None
+                    wrong.start()
+                if len(costs) >= PACK_COST_LOOKS and wrong.reached():
+                    enough = True
+                    break
                 continue
             if still.started() and still.reached():
                 break
@@ -770,7 +798,12 @@ class HomeSeedShop(HomeScene):
                     self.device.multi_click(button, min(abs(packs - read[1]), PACK_TAPS))
                     self.device.click_record_remove(button)
                     self.get_interval_timer(PACK_PLUS, interval=1).reset()
-        logger.warning(f'{goods.cn} not bought: the shop shows {last}, expected {expected} (name, packs, cost)')
+        # the time may be up before there were enough looks at the right pack and count
+        if enough or last and last[:2] == expected[:2] and not any(cost > expected[2] for cost in costs):
+            if self.seed_shop_cost_known(goods, packs, costs):
+                return (*expected, last[3])
+        else:
+            logger.warning(f'{goods.cn} not bought: the shop shows {last}, expected {expected} (name, packs, cost)')
         self.bug_capture('seed_pack')
         return None
 
@@ -795,6 +828,9 @@ class HomeSeedShop(HomeScene):
         if any(higher.count(cost) > 1 for cost in higher):
             logger.warning(f'{goods.cn} not bought: {packs} cost {max(higher, key=higher.count)}, '
                            f'expected {packs * price}')
+            return False
+        if self.seed_card is None:
+            logger.warning(f'{goods.cn} not bought: the cost of {packs} could not be read')
             return False
         shown = PriceBarOcr(card_price_area(self.seed_card), name='OCR_CARD_PRICE').ocr_single_line(self.device.image)
         if shown != price:
@@ -905,6 +941,7 @@ class HomeSeedShop(HomeScene):
         if left is None:
             left = self.seed_shop_pack_limit(goods)
         if left is None:
+            self.seed_shop_failed(goods, record)
             return packs, 0
         expected = min(packs, left)
         if left == 0:
@@ -920,11 +957,13 @@ class HomeSeedShop(HomeScene):
         self.seed_shop_count(packs, left)
         read = self.seed_shop_settle(goods, packs)
         if read is None:
+            self.seed_shop_failed(goods, record)
             return expected, 0
         _, _, cost, _ = read
         if not self.appear(SHOP_COIN):
             logger.error(f'Bug: {goods.cn} does not show the 闪亮的硬币 icon, buy nothing')
             self.bug_capture('seed_pack_coin')
+            self.seed_shop_failed(goods, record)
             return expected, 0
         if cost > budget:
             return expected, 0
