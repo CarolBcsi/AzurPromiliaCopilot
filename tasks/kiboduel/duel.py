@@ -899,19 +899,30 @@ class KiboDuelUI(WorldInteract):
         claimed = 0
         opened = False
         tapped = False
+        # The showcase of a claimed kibo comes up seconds after the tap, the panel stays under it
+        settled = Timer(4, count=3).start()
         for _ in self.loop(timeout=90):
             if self.appear(GET_PET_CHECK):
                 self.appear_then_click(GET_PET_CLOSE, interval=2)
+                settled.reset()
                 continue
             if self.handle_reward():
+                settled.reset()
                 continue
             if self.appear(DUEL_REGION_CHECK):
                 opened = True
                 if self.appear_then_click(DUEL_REGION_CLAIM, interval=3):
                     claimed += 1
+                    settled.reset()
+                    continue
+                if self.appear(DUEL_REGION_CLAIM):
+                    settled.reset()
                     continue
                 # 尚未达成: the next level is not reached
-                break
+                if settled.reached():
+                    break
+                continue
+            settled.reset()
             if self.appear(DUEL_MAP_CHECK):
                 if self.appear_then_click(DUEL_REGION_DOT, interval=3):
                     tapped = True
