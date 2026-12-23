@@ -581,3 +581,15 @@ def test_the_nearest_marker_at_the_edge_counts(metres, looks):
     main.special_target, main.is_target_locked = lambda near=None: None, lambda: False
     main.sign_markers = lambda: [SpecialMarker((1056, 388), m, 'right') for m in metres]
     assert not main.special_aim() and bool(moved) == looks
+
+
+def test_on_the_mount_first_where_only_its_direction_is_known(on_the_minimap):
+    """12-24: 16 s of waiting and turning around at 34 m, the marker showed 3 s after the ride began"""
+    main = on_the_minimap.place = Place(around(0, 74), icon='riding')
+    main._special_at = main._special_icon = None
+    main._special_guess = True
+    log = []
+    mount, aside = main.mount_set, main.special_look_aside
+    main.mount_set = lambda ride: log.append('ride') or mount(ride)
+    main.special_look_aside = lambda turn: log.append('turn') or aside(turn)
+    assert main.special_approach(around(0, 40)[:2]) is not None and log[0] == 'ride'

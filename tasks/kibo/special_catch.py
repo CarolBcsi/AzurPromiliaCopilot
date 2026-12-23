@@ -47,7 +47,8 @@ from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, plate_name, plat
 from tasks.kibo.special import (
     FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, is_rare_name, special_kind, special_reaction, special_where,
     species_cut)
-from tasks.kibo.special_plate import read_special, special_fight_plates, special_plates
+from tasks.kibo.special_plate import (
+    WORD_REACH, read_special, special_fight_plates, special_plate_name, special_plates, track_special)
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.resource.resource import angle_diff, distance
@@ -96,6 +97,8 @@ FRONT_LOOKS = (55, -110)
 AIM_SECONDS = 25
 AIM_NEAR = (45, 90)
 AIM_UNLOCKED = 6
+# Seconds of these looks at least, one where only the glow of the word is followed takes 0.3 s
+AIM_UNLOCKED_SECONDS = 5.
 AIM_LOOK = ((0, 0), (0, -25), (0, 25), (-40, 0), (40, 0))
 AIM_WORD = (640, 275)
 # Finger px that turn the view by a degree
@@ -346,6 +349,8 @@ class SpecialKiboCatch(KiboCatch):
     # If the view was lifted, by the aim or on the way
     _special_lifted = False
     _special_word = None
+    # If only its glow was followed on the last look
+    _special_tracked = False
     # On the way out of a fight; the Timer of the whole catch, None for a 珍迹 kibo
     _special_flees = False
     _special_limit = None
@@ -483,9 +488,13 @@ class SpecialKiboCatch(KiboCatch):
                 return markers[0]
         return None
 
-    def special_search(self):
+    def special_search(self, ride=False):
         """
         The marker is not in view: look around, then get on the mount, which makes the game search 100 m around.
+
+        Args:
+            ride (bool): On the mount first, its direction is known and it is too far for the marker (12-24: 16 s of
+                looking around at 34 m, the marker showed 3 s after the ride began)
 
         Returns:
             SpecialMarker | None:
@@ -493,6 +502,11 @@ class SpecialKiboCatch(KiboCatch):
         if self.is_special_hidden():
             # A fight hides it everywhere
             return None
+        ridden = ride and self.special_ride_ready()
+        if ridden:
+            marker = self.special_ride()
+            if marker is not None or self._special_icon is not None:
+                return marker
         marker = self.special_marker(seconds=FIGHT_HIDES)
         if marker is not None:
             return marker
@@ -501,15 +515,29 @@ class SpecialKiboCatch(KiboCatch):
             marker = self.special_sign(seconds=1.2)
             if marker is not None:
                 return marker
-        if not self._rare and not self.is_field_combat() and self.mount_set(True):
-            marker = self.special_marker(seconds=4)
-            if marker is None:
-                # Its figure on the minimap goes out with the ride
-                self.special_here()
-                self.special_on_minimap()
-            self.ensure_on_foot()
-            return marker
+        if not ridden and self.special_ride_ready():
+            return self.special_ride()
         return None
+
+    def special_ride_ready(self):
+        return not self._rare and not self.is_field_combat() and self.mount_set(True)
+
+    def special_ride(self):
+        """
+        Returns:
+            SpecialMarker | None: Its marker while she rides, else _special_icon is set if its figure is on the minimap
+
+        Pages:
+            in: page_main, on the mount
+            out: page_main, on foot
+        """
+        marker = self.special_marker(seconds=4)
+        if marker is None:
+            # Its figure on the minimap goes out with the ride
+            self.special_here()
+            self.special_on_minimap()
+        self.ensure_on_foot()
+        return marker
 
     def special_look_aside(self, turn):
         """
@@ -852,6 +880,7 @@ class SpecialKiboCatch(KiboCatch):
         last = 0.
         behind = False
         sides = set()
+        ride = False
         gone_to = self._special_at is None
         travelled = False
         steep = ''
@@ -870,7 +899,7 @@ class SpecialKiboCatch(KiboCatch):
                     # 130 s, the kibo 40 m on). The search below finds its marker or its figure on the minimap
                     logger.info('Special kibo: only its direction was known, not here')
                     self._special_at, self._special_guess = None, False
-                    gone_to = True
+                    gone_to = ride = True
                     continue
                 marker = marker or self.special_around()
                 if marker is None or not self.special_far(marker):
@@ -892,7 +921,7 @@ class SpecialKiboCatch(KiboCatch):
                         self.goto(Waypoint(self._special_at, threshold=CATCH_METRES, timeout=40))
                     continue
                 self._special_icon = None
-                marker = self.special_search()
+                marker, ride = self.special_search(ride=ride), False
                 if marker is None and self._special_icon is not None:
                     here = self.minimap.position
                     if blocked >= 2:
@@ -998,13 +1027,33 @@ class SpecialKiboCatch(KiboCatch):
                 return name
         return ''
 
-    def special_name_here(self):
+    def special_name_here(self, sign=None):
         """
+        Args:
+            sign (SpecialMarker | SpecialPlate): Of the approach a moment ago
+
         Returns:
-            str: Its name, only if its sign is in the picture now and close: else the plate nearest to where it was is
-                that of an ordinary kibo, and a plain name reads as 闪光. '' if not
+            str: Its name, below the word SPECIAL where that shows: the plate of another kibo may be nearer or in front
+                of it (12-24: 摩空球 told, a 辣鸡 caught). Beside a marker only if that is in the picture now and close:
+                else the plate nearest to where it was is that of an ordinary kibo, and a plain name reads as 闪光.
+                '' if not
         """
+        name = species_cut(getattr(sign, 'name', ''))
+        if special_kind(name):
+            return name
         self.special_sign()
+        word = False
+        for _ in self.loop(timeout=1.5, skip_first=False):
+            plates = special_plates(self.device.image)
+            if not plates and not word:
+                break
+            word = True
+            name = next((read for plate in plates if special_kind(read := species_cut(
+                special_plate_name(self.device.image, plate)))), '')
+            if name:
+                return name
+        if word:
+            return ''
         sign = next((s for s in self.signs() if not s.side and not self.special_far(s)), None)
         return self.special_read_name(sign) if sign is not None else ''
 
@@ -1019,12 +1068,17 @@ class SpecialKiboCatch(KiboCatch):
         Where the kibo is on this screenshot, by its own sign only.
 
         Args:
-            near (tuple[int, int] | None): Where the word was read last
+            near (SpecialPlate | None): The word as it was read last, where it is expected now
 
         Returns:
             tuple[tuple[int, int], str] | None: Screen point of its body and what tells it, None without a sign
         """
         image = self.device.image
+        plate = track_special(image, near) if near is not None else None
+        self._special_tracked = plate is not None
+        if plate is not None:
+            self._special_word = plate
+            return plate.body, 'plate'
         marker = marker_over_crosshair(image, rare=self._rare)
         if marker is None:
             markers = [marker for marker in self.sign_markers() if not marker.side]
@@ -1036,14 +1090,33 @@ class SpecialKiboCatch(KiboCatch):
             return (int(marker.point[0]), int(marker.point[1] + below)), 'marker'
         if self._rare:
             return self.rare_target()
-        plate = read_special(image, near or AIM_WORD, reach=AIM_WORD_REACH)
+        plate = read_special(image, AIM_WORD, reach=AIM_WORD_REACH)
         if plate is None:
             plates = special_plates(image)
             plate = min(plates, key=lambda p: math.dist(p.body, CROSSHAIR)) if plates else None
         if plate is None:
             return None
-        self._special_word = plate.point
+        self._special_word = plate
         return plate.body, 'plate'
+
+    def special_word_ahead(self):
+        """
+        The last look before a card flies, on the screenshot that shows the lock: the word itself, above the crosshair.
+        The glow it was followed by may be that of something else, and the kibo walks on.
+
+        Returns:
+            bool:
+        """
+        followed, image = self._special_word, self.device.image
+        near = track_special(image, followed) or followed
+        plate = read_special(image, near.point, reach=WORD_REACH)
+        self._special_word = plate
+        if plate is None:
+            return False
+        # Something beside the word may be read as a part of it
+        self._special_word = plate = replace(plate, width=min(plate.width, followed.width))
+        x, y = plate.body
+        return abs(x - CROSSHAIR[0]) <= AIM_NEAR[0] and abs(y - CROSSHAIR[1]) <= AIM_NEAR[1]
 
     def special_aim(self, min_rate=0.):
         """
@@ -1071,7 +1144,8 @@ class SpecialKiboCatch(KiboCatch):
         self._special_word = None
         thrown = False
         stopped = None
-        blind = unlocked = turns = rises = 0
+        blind = turns = rises = looks = 0
+        since, unlocked = time.time(), Timer(AIM_UNLOCKED_SECONDS, count=AIM_UNLOCKED)
         # Where the finger looks around from, the way it went when the sign was lost, and if the lock is its own
         base, lost, own = (0, 0), None, False
         hold = self.aim_hold()
@@ -1080,6 +1154,7 @@ class SpecialKiboCatch(KiboCatch):
         try:
             for _ in self.loop(timeout=AIM_SECONDS):
                 self.aim_check()
+                looks += 1
                 target = self.special_target(self._special_word)
                 if target is None:
                     self._special_word = None
@@ -1119,11 +1194,17 @@ class SpecialKiboCatch(KiboCatch):
                     continue
                 body, sign = target
                 ex, ey = body[0] - CROSSHAIR[0], body[1] - CROSSHAIR[1]
-                own = abs(ex) <= AIM_NEAR[0] and abs(ey) <= AIM_NEAR[1]
-                if abs(ex) <= AIM_NEAR[0] and abs(ey) <= AIM_NEAR[1]:
+                ahead = abs(ex) <= AIM_NEAR[0] and abs(ey) <= AIM_NEAR[1]
+                own = ahead and (own or not self._special_tracked)
+                if ahead:
                     # The word took up to a second to read
                     self.aim_screenshot()
                     if self.is_target_locked():
+                        if sign == 'plate' and self._special_word is not None and not self.special_word_ahead():
+                            if self._special_word is None:
+                                # Looked for from here, not from where the finger went down
+                                base, lost = hold.offset, None
+                            continue
                         self.aim_how = f'special {sign}'
                         self.aim_rate = self.starlink_rate()
                         self.aim_progress = self.starlink_progress()
@@ -1132,8 +1213,9 @@ class SpecialKiboCatch(KiboCatch):
                         self.aim_low_rate = 0 < self.aim_rate < min_rate
                         thrown = not self.aim_low_rate
                         break
-                    unlocked += 1
-                    if unlocked >= AIM_UNLOCKED:
+                    if not unlocked.started():
+                        unlocked.start()
+                    if unlocked.reached():
                         logger.info('The special kibo is ahead, but the game does not lock it from here')
                         break
                     if max(abs(ex), abs(ey)) <= AIM_ON:
@@ -1143,6 +1225,10 @@ class SpecialKiboCatch(KiboCatch):
                 step = round(ex / AIM_GAIN * 0.8), round(ey / AIM_GAIN_Y * 0.8)
                 lost = None if own else step
                 hold.move((x + step[0], y + step[1]), wait=180)
+                if self._special_word is not None:
+                    px, py = self._special_word.point
+                    self._special_word = replace(self._special_word, point=(
+                        px - round(step[0] * AIM_GAIN), py - round(step[1] * AIM_GAIN_Y)))
         except AimStopped as e:
             stopped = e
         finally:
@@ -1159,6 +1245,7 @@ class SpecialKiboCatch(KiboCatch):
         if thrown:
             logger.info(f'Star-link throw ({self.aim_how}) at {hold.offset[0]:+d},{hold.offset[1]:+d}, '
                         f'rate {self.aim_rate}%')
+        logger.attr('SpecialAim', f'{looks} looks, {time.time() - since:.1f}s, thrown: {thrown}')
         return thrown
 
     def _level_camera_pitch(self):
@@ -1794,11 +1881,12 @@ class SpecialKiboCatch(KiboCatch):
                               else 'it is still near, no way to it, not caught')
                 self.special_report('left', '', action)
                 return 'left'
-            self.special_name = self.special_name_here()
+            self.special_name = self.special_name_here(marker)
             if not special_kind(self.special_name) and len(every) > 1:
                 # The player chose by the kind: one more look, from another side
-                marker = self.special_approach(around=True) or marker
-                self.special_name = self.special_name_here()
+                again = self.special_approach(around=True)
+                marker = again or marker
+                self.special_name = self.special_name_here(again)
             kind = special_kind(self.special_name)
             self.special_shot = self.special_frame(kind.lower() or 'unread') or self.special_shot
             logger.attr('SpecialKibo', f'{kind or "?"} {self.special_name!r}')

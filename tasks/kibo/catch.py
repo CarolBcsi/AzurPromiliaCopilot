@@ -1343,7 +1343,8 @@ class KiboCatchUI(UI):
             return False
         if self.caught_kibo is None:
             name = OCR_GET_PET_NAME.ocr_single_line(self.device.image)
-            self.caught_name = name
+            # The badge of a new species stands behind it
+            self.caught_name = name.strip().removesuffix('NEW').strip()
             self.caught_kibo = KiboSpecies.find_ocr(name)
             if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
