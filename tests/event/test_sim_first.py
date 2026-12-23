@@ -8,7 +8,9 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot_device import ScreenshotDevice
 
+from assets.event.sim.asset import SIM_HUB_CHECK
 from module.config.config import Config
+from module.exception import GameStuckError
 from tasks.event.keywords import GameEvent
 from tasks.event.sim.sim import EventSim
 
@@ -138,6 +140,28 @@ class TestAfterTheRun:
         main.sim_hub_guides()
         assert len(device.done) == len(self.STEPS) - 1
         assert main.sim_page() == 'hub'
+
+    @pytest.mark.parametrize('name', ['first_hub', 'jp_sim_hub_60002', 'jp_sim_hub_60001'])
+    def test_x_of_the_event_is_left(self, monkeypatch, name):
+        """The mark of the page of the sim is hidden for good: its X is not taken for that of a page to close"""
+        main, device = play(monkeypatch, [(name, [], None)])
+        device.pages[name][560:, :300] = 0
+        monkeypatch.setattr(main, 'handle_guide_bubble', lambda: False)
+        assert not main.appear(SIM_HUB_CHECK)
+        with pytest.raises(GameStuckError, match='do not end'):
+            main.sim_hub_guides()
+        assert device.done == []
+
+    def test_led_out(self, monkeypatch):
+        main, device = play(monkeypatch, [('tabs', [], None)])
+        with pytest.raises(GameStuckError, match='led out'):
+            main.sim_hub_guides()
+
+    def test_page_that_does_not_close(self, monkeypatch):
+        main, device = play(monkeypatch, [('first_friends', ['SIM_ENDLESS_CLOSE'], None)] * 9)
+        with pytest.raises(GameStuckError, match='do not end'):
+            main.sim_hub_guides()
+        assert len(device.done) == 4
 
     def test_run_over_under_the_guide(self, monkeypatch):
         main, device = play(monkeypatch, [('first_hub', [], None)])

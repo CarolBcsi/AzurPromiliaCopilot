@@ -51,7 +51,8 @@ class TestCounter:
 
     @image('event/sim/sim_outing_60002.webp')
     @pytest.mark.parametrize('text, value', [
-        ('·213444', 2), ('·313444', 3), ('YS ·313', 3), ('113', 1), ('013', 0), ('2/3', 2), ('YS', None)])
+        ('·213444', 2), ('·313444', 3), ('YS ·313', 3), ('113', 1), ('013', 0), ('2/3', 2), ('1112/3', 2),
+        ('YS', None)])
     def test_slash_as_one(self, main: EventSim, monkeypatch, text, value):
         monkeypatch.setattr(page.SIM_DIGITS, 'read', lambda *_, **__: '')
         monkeypatch.setattr(page.Ocr, 'ocr_single_line', lambda *_: text)

@@ -70,6 +70,8 @@ SIM_QUEST_NEEDED = re.compile(r'^解锁活动「(?P<event>.+)」需要完成任�
 SIM_MORE_RUNS = 3
 # Seconds without a guide until they count as through, the longest pause between two steps was 5.6
 SIM_GUIDE_QUIET = 8
+# Pages closed on the way back, 益友 and the two of 试炼 are three
+SIM_GUIDE_PAGES = 4
 # Times a run falls back to the page of the sim before it counts as stuck
 SIM_OPENED = 3
 
@@ -225,23 +227,31 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
 
         Raises:
             GuideWaitsError: If a guide is not in the data
-            GameStuckError: If they do not end
+            GameStuckError: If they do not end, or if the way out led to the events page
 
         Pages:
             in: page of the sim, with an ending
             out: page of the sim
         """
         quiet = Timer(SIM_GUIDE_QUIET, count=6).start()
+        closed = 0
         for _ in self.loop(timeout=180):
+            if quiet.reached():
+                # The last look for a guide may be seconds old
+                self.sim_guide_timer.clear()
             if self.handle_sim_guide():
                 quiet.reset()
                 continue
+            if self.appear(EVENT_CHECK):
+                raise GameStuckError('The guides on the page of the sim led out of it')
             if not quiet.reached():
                 continue
             if self.appear(SIM_HUB_CHECK):
                 return
-            # Not twice: the page of the sim has its X in the same place
-            if self.click_interval(SIM_ENDLESS_CLOSE, interval=SIM_GUIDE_QUIET):
+            # The page of the sim has its X in the same place, paler: 0.84 at most, 0.96 and more on the pages to close
+            if closed < SIM_GUIDE_PAGES and self.appear(MENU_CLOSE, similarity=0.9) \
+                    and self.click_interval(SIM_ENDLESS_CLOSE, interval=SIM_GUIDE_QUIET):
+                closed += 1
                 quiet.reset()
         raise GameStuckError('The guides on the page of the sim do not end')
 

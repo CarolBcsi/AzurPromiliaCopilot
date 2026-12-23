@@ -404,8 +404,10 @@ class SimPage:
             int | None: What is left of a counter such as 「2/3」
         """
         # The total does not matter and is not always a glyph that is known. OCR takes the slash for a 1
-        m = re.search(r'(\d)/[\d?]', SIM_DIGITS.read(self.device.image, ocr.area)) \
-            or re.search(r'(\d)\s*[/1]\s*\d', ocr.ocr_single_line(self.device.image))
+        m = re.search(r'(\d)/[\d?]', SIM_DIGITS.read(self.device.image, ocr.area))
+        if not m:
+            text = ocr.ocr_single_line(self.device.image)
+            m = re.search(r'(\d)\s*/\s*\d', text) or re.search(r'(\d)\s*1\s*\d', text)
         return int(m[1]) if m else None
 
     def sim_read_actions(self):
