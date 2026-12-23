@@ -53,6 +53,25 @@ class TestStagePosition:
         assert position.start(distance)
         assert abs(np.median(position.metres(position.x, position.z)) - distance) < 1
 
+    def test_way_keeps_clear_of_a_slot(self):
+        # 12-23, 10402: the shortest way led through a slot of 1.5 m with a crevice beside it at (296, 139), she fell in
+        # and the game put her back 49 m. The slope beside it is 5 m wide
+        position = StagePosition(route := StageRoute.of(3003), 1)
+        i, j, _ = position._cell(*(np.array([v]) for v in route.places[0][[0, 2]]))
+        i, j = int(i[0]), int(j[0])
+        way = [(i, j)]
+        while position.dist[i, j] > 1:
+            around = [(position.dist[i + a, j + b], i + a, j + b) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+            _, i, j = min(around)
+            assert (i, j) not in way
+            way.append((i, j))
+        x = route.origin[0] + (np.array([j for _, j in way]) + 0.5) * route.cell
+        z = route.origin[2] + (np.array([i for i, _ in way]) + 0.5) * route.cell
+        assert np.hypot(x - 296, z - 139).min() > 5
+        for i, j in way:
+            assert np.isfinite(position.dist[i, j - 1:j + 2]).all()
+            assert sum(np.isfinite(position.dist[i, j - 8:j + 9])) * route.cell > 4
+
     def test_no_ground_fits(self):
         position = StagePosition(StageRoute.of(DUNGEON), 3)
         assert not position.start(250)
