@@ -21,7 +21,7 @@ from alasio.ext import env
 
 from module.base.imread import imread
 from module.ocr.ocr import Digit
-from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, MINIMAP_RADIUS
+from tasks.map.resource.const import CAMERA_FOCAL, MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, MINIMAP_RADIUS
 from tasks.story.keywords import QuestType
 
 # Where the HUD draws its own buttons: the minimap, the icons of the quest tracker (the marker may pass over the
@@ -37,7 +37,7 @@ MARKER_SIMILARITY = 0.62
 # The distance under the star: white digits within this box from the star centre
 DISTANCE_BOX = (-42, 14, 46, 64)
 DISTANCE_WHITE = 215
-# Horizontal field of view of the world camera, degrees [estimate, as the chest indicator]
+# For tasks/combat only, its walks are fitted to it: goes with their change to CAMERA_FOCAL
 CAMERA_FOV = 70.
 SCREEN_CENTRE_X = 640
 # The ellipse an out-of-view star is held on: centre and half axes, fitted to the held stars of 12-03 / 12-04
@@ -104,8 +104,7 @@ class QuestMarker:
         if self.held:
             right, up = self._held()
             return math.degrees(math.atan2(right, up))
-        focal = SCREEN_CENTRE_X / math.tan(math.radians(CAMERA_FOV / 2))
-        return math.degrees(math.atan2(self.point[0] - SCREEN_CENTRE_X, focal))
+        return math.degrees(math.atan2(self.point[0] - SCREEN_CENTRE_X, CAMERA_FOCAL))
 
     def __str__(self):
         side = f', {self.side}' if self.side else ''

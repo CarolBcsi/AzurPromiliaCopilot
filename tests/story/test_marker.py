@@ -15,7 +15,8 @@ class TestMarker:
         assert marker.distance == 784
         assert marker.point == pytest.approx((445, 321), abs=4)
         assert marker.side == ''
-        assert -15 < marker.bearing < -9
+        # 17.4 degrees: 195 px at the focal length of the camera
+        assert -19 < marker.bearing < -15
 
     @image('story/marker_right.webp')
     def test_out_of_view(self, main: StoryQuest):
@@ -61,7 +62,7 @@ class TestMarker:
         assert marker.distance == 10
         assert marker.point == pytest.approx((273, 294), abs=4)
         assert marker.side == '', 'on screen, not held at an edge'
-        assert -25 < marker.bearing < -18
+        assert -33 < marker.bearing < -27
 
 
 def test_held_ellipse():
@@ -80,7 +81,7 @@ def test_held_ellipse():
     # Near at a side edge while following an NPC (live 12-04): held, the bearing is its side
     near = QuestMarker(point=(1054, 314), distance=5)
     assert near.held and near.side == 'right' and near.bearing == pytest.approx(90, abs=5)
-    assert QuestMarker(point=(445, 321), distance=784).bearing == pytest.approx(-12, abs=2)
+    assert QuestMarker(point=(445, 321), distance=784).bearing == pytest.approx(-17.4, abs=2)
 
 
 class TestMinimapStar:
