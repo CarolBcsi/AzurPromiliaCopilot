@@ -39,6 +39,21 @@ class TestStorySkip:
         assert 560 <= x1 and x2 <= 580 and 362 <= y1 and y2 <= 384
         assert not main.handle_story_skip(), 'wait for the tick'
 
+    @image('story/skip_question.webp')
+    def test_question_on_a_slow_host(self, main: UI, clock):
+        # The picture is seconds behind (live 12-23): a second tap would take the tick away again
+        for _ in range(8):
+            main.handle_story_skip()
+            clock.sleep(0.8)
+        assert clicks(main) == ['STORY_REMIND_OFF', 'POPUP_CONFIRM']
+
+    @image('story/skip_question.webp')
+    def test_question_of_a_later_scene(self, main: UI, clock):
+        assert main.handle_story_skip()
+        clock.sleep(60)
+        assert main.handle_story_skip()
+        assert clicks(main) == ['STORY_REMIND_OFF', 'STORY_REMIND_OFF']
+
     @image('story/skip_question_ticked.webp')
     def test_question_ticked(self, main: UI):
         assert main.appear(STORY_REMIND_ON)
