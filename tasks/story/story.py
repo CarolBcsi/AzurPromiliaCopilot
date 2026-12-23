@@ -39,7 +39,10 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from assets.base.page.asset import MENU_BACK
 from assets.base.popup.asset import POPUP_CONFIRM
+from assets.combat.finish.asset import DEFEAT_CHECK, DEFEAT_EXIT
+from assets.combat.prepare.asset import SETUP_CHECK
 from assets.combat.state.asset import COMBAT_EXIT
 from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_OPTION, STORY_SKIP
@@ -486,19 +489,31 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             bool: True once the world HUD is back
 
         Raises:
-            StoryScene: If it is not back within STORY_SCENE_TIMEOUT, or the screen wants a decision
+            StoryScene: If it is not back within STORY_SCENE_TIMEOUT, or the screen wants a decision. 'fight' after a
+                fight lost in a story dungeon, 'dungeon' if one asks for a team and stamina: both are left first
         """
         logger.info('Story scene: the world HUD is away')
         idle = Timer(STORY_SCENE_TAP).start()
         dark = Timer(self.story_dark_grace or 0)
         kept = False
+        # Why it ends without the step, see story_scene_left()
+        reason = ''
         for _ in self.loop(timeout=STORY_SCENE_TIMEOUT):
             if self.is_story_hud():
                 self._scene_timer.clear()
+                if reason:
+                    raise StoryScene(reason)
                 return True
             if self.ui_additional():
                 idle.reset()
                 dark.clear()
+                continue
+            left = self.story_scene_left()
+            if left:
+                if not reason:
+                    self.story_capture(f'scene_{left}')
+                reason = left
+                idle.reset()
                 continue
             if self.device.image.mean() < STORY_SCENE_DARK:
                 # a loading screen between two places (the quest moving her out of 弗利斯领主家): it ends by itself
@@ -524,6 +539,22 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 idle.reset()
         logger.warning('Story scene: the world HUD did not come back')
         raise StoryScene('scene')
+
+    def story_scene_left(self):
+        """
+        Out of a page that is no scene: a fight lost in a story dungeon by its exit, never by a new try, the page of a
+        dungeon that asks for a team and stamina (单人挑战) by its back button.
+
+        Returns:
+            str: 'fight', 'dungeon', or '' if it is neither
+        """
+        if self.appear(DEFEAT_CHECK):
+            self.appear_then_click(DEFEAT_EXIT, interval=3)
+            return 'fight'
+        if self.appear(SETUP_CHECK):
+            self.appear_then_click(MENU_BACK, interval=3)
+            return 'dungeon'
+        return ''
 
     def is_decision(self):
         """

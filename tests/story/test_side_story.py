@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.base.timer import Timer
 from alasio.testing.screenshot import image
 
@@ -494,6 +495,21 @@ class TestScene:
     def test_line(self, cls, clock):
         main = self.scene(cls, clock, 100)
         assert main.handle_story_scene() and len(main.device.clicks) == 2
+
+    @pytest.mark.parametrize('page, reason, button', [
+        # A fight lost in a story dungeon: out, no new try. A dungeon that asks for a team and stamina: back
+        ('collection/combat/defeat.webp', 'fight', 'DEFEAT_EXIT'),
+        ('collection/combat/setup.webp', 'dungeon', 'MENU_BACK')])
+    def test_page_that_is_no_scene(self, clock, page, reason, button):
+        main = self.scene(StoryQuest, clock, 200, decisions=[True])
+        shown = image_load(page)
+        main.device.render = lambda: shown
+        captures = main.captures = []
+        main.story_capture = captures.append
+        with pytest.raises(StoryScene) as e:
+            main.handle_story_scene()
+        assert e.value.args == (reason,) and captures == [f'scene_{reason}']
+        assert {str(c) for c in main.device.clicks} == {button}
 
     @pytest.mark.parametrize('cls', [SideQuest, StoryQuest])
     def test_question_after_a_line(self, cls, clock):
