@@ -75,6 +75,11 @@ def test_held_ellipse():
     assert not QuestMarker(point=(445, 321), distance=784).held
     assert not QuestMarker(point=(404, 148), distance=300).held
     assert not QuestMarker(point=(700, 550), distance=3).held
+    # Held at the top, three views of 12-04 from one place at a target 95 right, 55 left and 20 degrees right of them
+    for point, bearing in (((957, 175.5), 50), ((369, 149.5), -41), ((753.5, 102), 16)):
+        marker = QuestMarker(point=point, distance=270)
+        assert marker.held, point
+        assert marker.bearing == pytest.approx(bearing, abs=3), point
     # 10 m behind, held low in the middle inside 弗利斯领主家 (live 12-04): behind, not ahead
     behind = QuestMarker(point=(566, 556), distance=10)
     assert behind.held and abs(behind.bearing) > 150
