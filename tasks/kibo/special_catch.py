@@ -1795,7 +1795,7 @@ class SpecialKiboCatch(KiboCatch):
                 self.special_report('left', '', action)
                 return 'left'
             self.special_name = self.special_name_here()
-            if not self.special_name and len(every) > 1:
+            if not special_kind(self.special_name) and len(every) > 1:
                 # The player chose by the kind: one more look, from another side
                 marker = self.special_approach(around=True) or marker
                 self.special_name = self.special_name_here()
