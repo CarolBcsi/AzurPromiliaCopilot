@@ -976,6 +976,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 continue
         finally:
             self._field_starting = False
+            if fought:
+                self._special_fight_at = time.time()
             self._control_disable_hp_lock = prev_disable_hp_lock
             if manual:
                 self.control_end()

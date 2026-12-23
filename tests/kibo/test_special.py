@@ -34,6 +34,7 @@ class Device:
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     monkeypatch.setattr(special, '_LEFT', [])
+    monkeypatch.setattr(special, '_FOLLOWER_DUE', [])
 
 
 @pytest.fixture
@@ -219,6 +220,73 @@ class TestScan:
         assert not main.special_clear_scan()
         monkeypatch.setattr(main, 'is_field_combat', lambda: True)
         assert not main.special_clear_scan()
+
+
+class TestFollower:
+    @pytest.fixture
+    def main(self, world, monkeypatch, clock):
+        from tasks.map.bigmap.bigmap import BigMap
+        from tasks.map.control.state import NavState
+        monkeypatch.setattr(time, 'time', lambda: 1_800_000_000. + clock.now)
+        world.shown, world.sets, world.looks, world.hidden = [], [], [], []
+        world.is_in_main = lambda: True
+        world.is_special_hidden = lambda: world.looks.append(1) or bool(world.hidden and world.hidden.pop(0))
+        world.loop = lambda **kwargs: (clock.tick(0.5) for _ in range(int(kwargs['timeout'] * 2)))
+        monkeypatch.setattr(special, 'minimap_special', lambda image: None)
+        monkeypatch.setattr(special, 'special_plates', lambda image: [])
+        monkeypatch.setattr(NavState, 'follower_set', lambda self, out: self.sets.append(out) or True)
+        monkeypatch.setattr(BigMap, 'teleport', lambda self, teleport: True)
+        return world
+
+    def test_calm(self, main):
+        assert main.follower_set(True) and main.sets == [True]
+        assert 2 <= len(main.looks) <= 3
+
+    def test_put_away_at_any_time(self, main):
+        main.shown, main.hidden = [MARKER], [True] * 9
+        assert main.follower_set(False) and main.sets == [False] and not main.looks
+
+    @pytest.mark.parametrize('sign', ['fight', 'later', 'marker', 'icon', 'plate', 'left', 'census'])
+    def test_stays_away(self, main, monkeypatch, sign):
+        if sign in ('fight', 'later'):
+            main.hidden = [sign == 'fight', True]
+        elif sign == 'marker':
+            main.shown = [MARKER]
+        elif sign == 'icon':
+            monkeypatch.setattr(special, 'minimap_special', lambda image: MARKER)
+        elif sign == 'plate':
+            monkeypatch.setattr(special, 'special_plates', lambda image: [MARKER])
+        elif sign == 'left':
+            special.special_left_add(100000, (120., 100.))
+        else:
+            monkeypatch.setattr('tasks.stroll.census.special_kibo_near', lambda *args, **kwargs: ('rare_kibo', 1, 1, 1))
+        assert not main.follower_set(True) and main.sets == []
+
+    def test_after_the_next_teleport(self, main):
+        main.shown = [MARKER]
+        assert not main.follower_set(True)
+        assert main.teleport(1) and main.sets == []
+        main.shown = []
+        assert main.teleport(1) and main.sets == [True]
+        assert main.teleport(1) and main.sets == [True]
+
+    def test_the_marker_a_fight_hides(self, main):
+        # It shows again some seconds after the fight
+        main._special_fight_at = time.time()
+        main.is_special_here = lambda: time.time() - main._special_fight_at > 4
+        assert not main.follower_set(True) and main.sets == []
+
+    @pytest.mark.parametrize('over, sets', [(True, [True]), (False, [])])
+    def test_end_of_a_catch(self, config, over, sets):
+        # Live 12-23: called out beside a 星彩松野鹿 that was not caught, it hit something
+        catcher = SpecialKiboCatch(config, device=Device())
+        catcher.kibo_card_stock = lambda: SimpleNamespace(save=lambda: None)
+        catcher.is_in_main = lambda: True
+        done = []
+        catcher.follower_set = done.append
+        catcher.kibo_follower_was_out, catcher._special_over = True, over
+        catcher.special_end()
+        assert done == sets and bool(special._FOLLOWER_DUE) != over
 
 
 class Catcher(SpecialKiboCatch):
