@@ -243,3 +243,322 @@ def test_a_sheet_of_the_plates_before_the_fight(monkeypatch):
         ui.field_kibo_plates()
     ui.particle_sheet_keep(CAMP, write=False)
     assert len(kept) == 1 and lines[-1][1].endswith('not written')
+
+
+STAR = (640, 400)
+
+
+def _start(monkeypatch, looks, clock=0., **kw):
+    """field_kibo_plates() before a fight is started, on looks of (species by place of the plate, star of lock-on)"""
+    species = {}
+    ui = _ui(monkeypatch, species=species, **kw)
+    monkeypatch.setattr(challenge_plates, 'plate_reading',
+                        lambda image, plate, names: species.get(plate.icon, (0, '', 'text')))
+    now = [100.]
+    monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: now[0], strftime=lambda form: ''))
+    ui._field_starting = True
+    results = []
+    with ui.particle_gate(CAMP):
+        # As field_fight() does on a look with a plate that was not read
+        ui._field_kibo_at = clock
+        for seen, at, seconds in looks:
+            now[0] += seconds
+            species.clear()
+            species.update({icon: (kibo, 'name', '') if kibo else (0, '', 'text') for icon, kibo in seen.items()})
+            ui.raw = [KiboPlate(icon, 1., level=True) for icon in seen]
+            # An empty picture is another one for the readings kept
+            ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+            monkeypatch.setattr(farm, 'lock_star', lambda image: at)
+            results.append((ui.field_kibo_plates(), ui._field_own))
+            ui._field_lock_new = False
+    return ui, results
+
+
+# The plate of what wears the star, one beside it, and one next to the crosshair
+OVER, BESIDE = (653, 290), (900, 300)
+OWN_ID, OTHER_ID = 500156, 500518
+
+
+@pytest.mark.parametrize('seen, star, own', [
+    ({OVER: OWN_ID, BESIDE: OTHER_ID}, STAR, True),
+    # Nearest to the crosshair, but another one is locked on
+    ({OVER: OWN_ID, BESIDE: OTHER_ID}, (887, 420), False),
+    # What is locked on has no plate in the picture
+    ({OVER: OWN_ID}, (300, 300), False),
+    ({OVER: OWN_ID, BESIDE: 0}, STAR, False),
+    ({OVER: OWN_ID}, None, True),
+])
+def test_the_star_tells_what_an_attack_hits(monkeypatch, seen, star, own):
+    _, ((_, result),) = _start(monkeypatch, [(seen, star, 1.)])
+    assert result == own
+
+
+@pytest.mark.parametrize('look, own', [
+    # Its plate is above the picture, or flickers
+    (({}, STAR, 1.), True),
+    (({BESIDE: OTHER_ID}, STAR, 1.), True),
+    (({}, (660, 420), 1.), True),
+    # Another place, a while later, the lock is gone, or a plate is not read
+    (({}, (980, 420), 1.), False),
+    (({}, STAR, farm.OWN_SECONDS + 1), False),
+    (({}, None, 1.), False),
+    (({BESIDE: 0}, STAR, 1.), False),
+    # Another one is locked on now
+    (({OVER: OTHER_ID}, STAR, 1.), False),
+])
+def test_what_was_read_on_the_locked_kibo_counts_a_while(monkeypatch, look, own):
+    _, results = _start(monkeypatch, [({OVER: OWN_ID}, STAR, 1.), look])
+    assert [result for _, result in results] == [True, own]
+
+
+def test_a_new_lock_forgets_the_old_one(monkeypatch):
+    ui, _ = _start(monkeypatch, [({OVER: OWN_ID}, STAR, 1.)])
+    ui._particle_gate, ui._field_lock_new = SimpleNamespace(own=False, sure=False, locked=0), True
+    assert not ui.particle_own_look([], STAR)
+
+
+@pytest.mark.parametrize('looks, lifted', [
+    ([{OVER: OWN_ID}, {OVER: OWN_ID}], True),
+    ([{(700, 300): OWN_ID}, {(690, 300): OTHER_ID}], True),
+    # One look is not enough, nor one with nothing or with another plate that is not read between them
+    ([{OVER: OWN_ID}], False),
+    ([{OVER: OWN_ID}, {}, {OVER: OWN_ID}], True),
+    ([{OVER: OWN_ID}, {BESIDE: 0}, {BESIDE: OWN_ID}], False),
+    # A plate at another place
+    ([{BESIDE: OWN_ID}, {BESIDE: OWN_ID}], False),
+])
+def test_a_plate_that_is_read_after_all(monkeypatch, looks, lifted):
+    ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.)] + [(look, STAR, 1.) for look in looks],
+                   clock=1., corridor=False)
+    assert (ui._field_kibo_at == 0.) == lifted
+
+
+def test_a_plate_that_went_behind_another_one(monkeypatch):
+    """Two plates next to each other, one not read: with one left, the other may stand behind it"""
+    near = OVER[0] + 60, OVER[1]
+    ui, _ = _start(monkeypatch, [({OVER: 0, near: OWN_ID}, STAR, 1.), ({OVER: 0}, STAR, 1.)]
+                   + [({OVER: OWN_ID}, STAR, 1.)] * 4, clock=1., corridor=False)
+    assert ui._field_kibo_at == 1.
+    ui, _ = _start(monkeypatch, [({OVER: 0, near: OWN_ID}, STAR, 1.)]
+                   + [({OVER: OWN_ID, near: OWN_ID}, STAR, 1.)] * 2, clock=1., corridor=False)
+    assert ui._field_kibo_at == 0.
+
+
+@pytest.mark.parametrize('special, before, clock', [(0., 0., 0.), (99., 0., 99.), (0., 98., 98.)])
+def test_only_the_quiet_of_the_plate_is_lifted(monkeypatch, special, before, clock):
+    """A special kibo seen for one look is behind a rock on the next, nothing that is read later tells it is gone"""
+    monkeypatch.setattr(ParticleFarm, '_field_kibo_at', before)
+    monkeypatch.setattr(ParticleFarm, '_field_special_at', special)
+    ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.)] + [({OVER: OWN_ID}, STAR, 1.)] * 2, clock=100., corridor=False)
+    assert ui._field_kibo_at == clock
+
+
+def test_a_name_with_a_special_word_ends_the_camp(monkeypatch):
+    ui = _ui(monkeypatch, plates=[KiboPlate(OVER, 1.)])
+    monkeypatch.setattr(challenge_plates, 'plate_reading', lambda image, plate, names: (0, '星彩火花雀', 'special'))
+    monkeypatch.setattr(farm, 'lock_star', lambda image: None)
+    ui._field_starting = True
+    with ui.particle_gate(CAMP), pytest.raises(farm.ParticleSpecialStop) as stop:
+        ui.field_kibo_plates()
+    assert stop.value.args[0] == ('name', '星彩火花雀')
+    # In a fight and in a challenge it pauses as every other kibo does
+    ui._field_starting = False
+    with ui.particle_gate(CAMP):
+        assert ui.field_kibo_plates() == ui.raw
+
+
+@pytest.mark.parametrize('unproven', ['usual', 'strict'])
+def test_the_kibo_of_a_camp_next_to_it(monkeypatch, unproven):
+    """12-24: a 雾粘蛙 of the camp 24.7 m away stood in that of 雾球蛙 and was left"""
+    near, far = (RouteTarget(position=(10. + away, 20.), kind='enemy_fixed', object_id=2, spawner=1, plane=100000,
+                             ref=ref, reborn='6|600') for away, ref in ((24.7, 5074), (31., 5012)))
+    asked = []
+    monkeypatch.setattr(farm, 'select_targets', lambda plane, categories: asked.append(plane) or [near, far])
+    ui = _ui(monkeypatch, unproven=unproven)
+    with ui.particle_gate(CAMP) as gate:
+        species = set(gate.names.values())
+    other = set(farm.target_camp(near).species)
+    assert other and species == ({500156} | other if unproven == 'usual' else {500156})
+    assert bool(asked) == (unproven == 'usual')
+
+
+def _look_on(monkeypatch):
+    ui, done = _ui(monkeypatch), []
+    monkeypatch.setattr(farm, 'lock_star', lambda image: None)
+    ui.is_field_locked_on, ui.loop = lambda: False, lambda timeout: ()
+    monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: 100.))
+    ui.particle_turn = lambda degree: done.append(('turn', round(degree)))
+    ui.joystick_hold = lambda dx, dy, duration: done.append(('walk', round(dx), duration))
+    return ui, done
+
+
+@pytest.mark.parametrize('target, steps', [
+    # (seconds ago, x, size)
+    ((1, 640, 1.), [('walk', 0, 1.4)]),
+    # The camera is 60 degrees high
+    ((1, 1100, 1.), [('turn', 36), ('walk', 0, 1.4)]),
+    ((1, 180, 1.6), [('turn', -36), ('walk', 0, .8)]),
+    # Right before her
+    ((1, 660, 2.8), []),
+    ((farm.SEEN_SECONDS + 1, 640, 1.), [('turn', 120)]),
+])
+def test_to_what_was_seen(monkeypatch, target, steps):
+    ui, done = _look_on(monkeypatch)
+    ago, x, size = target
+    ui._particle_target = 100. - ago, x, size
+    assert ui.field_look_on()
+    assert done == steps
+
+
+def test_no_more_turns_where_nothing_is(monkeypatch):
+    ui, done = _look_on(monkeypatch)
+    assert [ui.field_look_on() for _ in range(4)] == [True, True, False, False]
+    assert done == [('turn', 120)] * 2
+    ui._field_own = True
+    assert ui.field_look_on() and len(done) == 2
+
+
+@pytest.mark.parametrize('seen, x', [
+    # Its own, then one that is not read, then what is locked on; not a kibo of another species
+    ({BESIDE: OWN_ID, OVER: 0}, BESIDE[0]), ({BESIDE: 0, OVER: OTHER_ID}, BESIDE[0]), ({}, STAR[0]),
+    ({OVER: OTHER_ID}, None),
+])
+def test_what_is_walked_to(monkeypatch, seen, x):
+    ui, _ = _start(monkeypatch, [(seen, STAR, 1.)])
+    assert (ui._particle_target and ui._particle_target[1]) == x
+
+
+class _Button:
+    """The lock-on button: a tap locks on if something is there, and lets go of what is locked"""
+
+    def __init__(self, ui, on, there=True, gold=False):
+        self.on, self.there, self.gold, self.taps = on, there, gold, 0
+        ui.field_tap = self.tap
+        ui.is_field_locked_on = lambda: self.on or self.gold
+        ui.field_special_now = lambda: False
+        ui.loop = lambda timeout: ()
+
+    def tap(self, button):
+        self.taps += 1
+        self.on = not self.on and self.there
+
+
+@pytest.mark.parametrize('on, star, there, taps, locked, idle', [
+    (False, None, True, 1, True, False),
+    # Still on from the camp before (12-24 00:26 and 00:32): not let go, or taken again
+    (True, STAR, True, 0, True, False),
+    (True, None, True, 2, True, False),
+    # Nothing to lock on: no waiting
+    (False, None, False, 1, False, True),
+])
+def test_a_tap_does_not_let_go(monkeypatch, on, star, there, taps, locked, idle):
+    ui = _ui(monkeypatch)
+    monkeypatch.setattr(field, 'lock_star', lambda image: star)
+    button = _Button(ui, on, there)
+    assert ui.field_start([], False)
+    assert (button.taps, button.on, ui._field_idle) == (taps, locked, idle)
+    assert ui._field_lock_new
+
+
+def test_on_golden_ground_a_lock_is_not_let_go(monkeypatch):
+    ui = _ui(monkeypatch)
+    monkeypatch.setattr(field, 'lock_star', lambda image: None)
+    button = _Button(ui, False, gold=True)
+    assert ui.field_start([], False)
+    assert button.taps == 1 and button.on and ui._field_gold
+
+
+def test_near_a_kibo_that_is_not_read_nothing_is_waited_for(monkeypatch):
+    ui = _ui(monkeypatch)
+    _Button(ui, False)
+    assert not ui.field_start([KiboPlate(NEAR, 1.)], False) and ui._field_idle
+
+
+def test_a_lock_on_what_is_not_attacked_is_let_go(monkeypatch):
+    ui, done = _look_on(monkeypatch)
+    button = _Button(ui, True)
+    assert ui.field_look_on() and button.taps == 1 and not button.on
+    # The ground looks like the button
+    ui._field_gold, button.on = True, True
+    assert ui.field_look_on() and button.taps == 1
+
+
+class _Camp:
+    """Looks of field_fight() at a camp with the star of lock-on on it from the camp before"""
+
+    def __init__(self, monkeypatch, seen, star, reading=None, unproven='usual'):
+        self.lines, self.done = {}, []
+        self.ui = ui = _ui(monkeypatch, plates=[KiboPlate(icon, 1., level=True) for icon in seen], unproven=unproven)
+        monkeypatch.setattr(challenge_plates, 'plate_reading', lambda image, plate, names: seen[plate.icon])
+        for module in (farm, field):
+            monkeypatch.setattr(module, 'lock_star', lambda image: star)
+        monkeypatch.setattr(farm.logger, 'attr', lambda name, text: self.lines.update({name: str(text)}))
+        monkeypatch.setattr(FieldCombat, 'field_attack', lambda ui, taps=3: self.done.append('attack'))
+        ui.field_tap = lambda button: self.done.append('lock')
+        ui.is_field_locked_on, ui.field_special_now, ui.loop = lambda: True, lambda: False, lambda timeout: ()
+
+    def looks(self, count=4):
+        self.ui._field_starting, locked = True, False
+        for _ in range(count):
+            self.ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+            locked = self.ui.field_start(self.ui.field_kibo_plates(), locked)
+
+
+READ_OWN, READ_OTHER = (OWN_ID, '火花雀', ''), (OTHER_ID, '森浮浮', '')
+STAR_BESIDE = (887, 420)
+
+
+@pytest.mark.parametrize('seen, star, attacks, why', [
+    ({OVER: READ_OWN, BESIDE: READ_OTHER}, STAR, 3, {'its own': 4}),
+    # The star is on the bystander, the camp's own one stands next to the crosshair
+    ({OVER: READ_OWN, BESIDE: READ_OTHER}, STAR_BESIDE, 0, {'another one locked on': 4}),
+    # A species that is not known, a name like one of the camp
+    ({OVER: READ_OWN, BESIDE: (0, '火花省', 'text')}, STAR, 0, None),
+    ({OVER: (0, '火花省', 'text')}, STAR, 0, None),
+    # Something may stand before the name
+    ({OVER: (0, '火花雀', 'place')}, STAR, 0, None),
+])
+def test_what_is_attacked_with_the_lock_of_before(monkeypatch, seen, star, attacks, why):
+    camp = _Camp(monkeypatch, seen, star)
+    with camp.ui.particle_gate(CAMP):
+        camp.looks()
+    # The lock is not touched on the first look, and nothing is hit before the look after it
+    assert camp.done.count('attack') == attacks == camp.ui._particle_attacks
+    assert why is None or camp.ui._particle_why == why
+    assert camp.ui._field_idle == (star == STAR_BESIDE or not all(kibo for kibo, _, _ in seen.values()) and
+                                   camp.ui._field_idle)
+
+
+@pytest.mark.parametrize('beside', [False, True])
+def test_a_special_kibo_of_the_species_of_the_camp(monkeypatch, beside):
+    seen = {BESIDE if beside else OVER: (0, '星彩火花雀', 'special'), **({OVER: READ_OWN} if beside else {})}
+    camp = _Camp(monkeypatch, seen, STAR)
+    with camp.ui.particle_gate(CAMP), pytest.raises(farm.ParticleSpecialStop):
+        camp.looks()
+    assert not camp.done and camp.ui._particle_why == {'a special name': 1}
+
+
+@pytest.mark.parametrize('kept, attacks', [(True, 0), (False, 3)])
+def test_the_star_of_before_is_gone_on_the_next_look(monkeypatch, kept, attacks):
+    """The view did not turn to what was locked before: the camp's own kibo at the crosshair is not what is hit"""
+    camp = _Camp(monkeypatch, {OVER: READ_OWN}, None)
+    stars = iter([STAR] if kept else [])
+    monkeypatch.setattr(field, 'lock_star', lambda image: next(stars, None))
+    with camp.ui.particle_gate(CAMP):
+        camp.looks()
+    assert camp.done.count('attack') == attacks
+
+
+def test_a_line_of_every_visit(monkeypatch):
+    camp = _Camp(monkeypatch, {OVER: READ_OWN}, STAR)
+
+    def fight(target, provoke):
+        with camp.ui.particle_gate(target):
+            camp.looks()
+        return 'none'
+
+    camp.ui.particle_team_ok, camp.ui.particle_camp_fight = lambda: True, fight
+    camp.ui.particle_capture = camp.ui.particle_sheet_keep = lambda *args, **kwargs: None
+    camp.ui.particle_stop(SimpleNamespace(target=CAMP))
+    line = camp.lines['ParticleVisit']
+    assert ', none, ' in line and line.endswith("s, 3 attacks to start it, 0 turns, looks {'its own': 4}")

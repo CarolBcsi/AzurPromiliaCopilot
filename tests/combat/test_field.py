@@ -499,6 +499,17 @@ class TestProvoke:
         main.field_fight(timeout=2, provoke=True)
         assert all(kind == 'hold' for kind, *_ in main.inputs)
 
+    @pytest.mark.parametrize('limit, more, looks', [(5, 2, 3), (2, 9, 2)])
+    def test_the_task_looks_on(self, clock, limit, more, looks):
+        # Nothing is locked on: the task turns and walks at once, until it has nothing more to look for
+        main = field(clock, no_kibo())
+        main.FIELD_LOOKS, seen = limit, []
+        main.field_look_on = lambda: seen.append(time.time()) or len(seen) <= more
+        start = time.time()
+        assert main.field_fight(timeout=60, provoke=True) == 'none'
+        assert len(seen) == looks and time.time() - start < 5 * (looks + 1)
+        assert all(kind == 'tap' for kind, *_ in main.inputs)
+
     def test_kibo_seen_by_the_fight_before(self, clock):
         main = field(clock, frame('combat/team_s1_start'))
         main.field_fight(timeout=1, provoke=True)
