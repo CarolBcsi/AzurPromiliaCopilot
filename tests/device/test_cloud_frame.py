@@ -154,3 +154,14 @@ class TestBlob:
         cdp.answers = [{'result': {}, 'exceptionDetails': {'text': 'Uncaught'}}]
         with pytest.raises(RuntimeError):
             cdp.evaluate_blob('x')
+
+
+class TestFrameTime:
+    @pytest.mark.parametrize('taken, expected', [(4999.5, 4999.5), (None, 5000.)])
+    def test_the_walk_goes_by_the_time_of_the_frame(self, monkeypatch, taken, expected):
+        from types import SimpleNamespace
+
+        from tasks.map.control import control
+        monkeypatch.setattr(control.time, 'time', lambda: 5000.)
+        walk = SimpleNamespace(device=SimpleNamespace(screenshot=lambda: None, frame_time=taken))
+        assert control.MapControl.map_screenshot(walk) == expected

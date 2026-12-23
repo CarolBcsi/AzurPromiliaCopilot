@@ -338,6 +338,7 @@ def test_t14_locked_rotary_pillars_then_investigate_the_sign(monkeypatch):
 
 @pytest.mark.parametrize('rows, gone, far', [
     ([], True, False), ([_row('开启宝箱'), _row('开启宝箱', (805, 420))], False, False), ([], False, True)])
+@pytest.mark.usefixtures('slow_looks')
 def test_t14_finished_altar_with_no_chest_row_left_has_its_rewards(monkeypatch, rows, gone, far):
     """12-16 19:26 PL10145: three taps opened all three chests, the tier claim credited two."""
     from types import SimpleNamespace
@@ -387,6 +388,7 @@ def test_t14_6040900_pillars_take_the_four_position_path(monkeypatch):
     assert paths == {10217: T14_PILLAR_HAMILTONIAN, 10218: T14_PILLAR_HAMILTONIAN_4}
 
 
+@pytest.mark.usefixtures('slow_looks')
 def test_t14_a_sole_chest_row_left_at_the_cluster_is_opened(monkeypatch):
     """21:32:14 (mg-altar8) PL12062: the gold chest still offered its row at the centre after the tier claim."""
     from types import SimpleNamespace

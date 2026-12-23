@@ -136,14 +136,18 @@ class Game:
 
         class Clock:
             def __init__(self, limit, count=0):
-                self.limit, self.started = limit, None
+                self.limit, self.since = limit, None
 
             def start(self):
-                self.started = game.now
+                if self.since is None:
+                    self.since = game.now
                 return self
 
+            def clear(self):
+                self.since = None
+
             def reached(self):
-                return game.now - self.started >= self.limit
+                return game.now - self.since >= self.limit
 
         monkeypatch.setattr(dulu_herd, 'Timer', Clock)
         monkeypatch.setattr(dulu_herd, 'read_markers', lambda image: self.markers())

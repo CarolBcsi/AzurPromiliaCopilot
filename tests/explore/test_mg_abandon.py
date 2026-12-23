@@ -1,6 +1,7 @@
 """End a failed challenge through its own HUD: 重新挑战 -> the exact 放弃挑战 dialog -> no HUD."""
 from types import SimpleNamespace
 
+import pytest
 
 from module.base.button import ClickButton
 from tasks.explore.minigames import runner, tiles
@@ -54,6 +55,7 @@ def test_unknown_dialog_is_cancelled_not_confirmed(monkeypatch):
     assert 'MG_BOWLING_LEAVE' not in ui.clicks and ui.clicks[-1] == 'POPUP_CANCEL'
 
 
+@pytest.mark.usefixtures('slow_looks')
 def test_a_rescue_that_restarts_at_its_trigger_counts_as_ended(monkeypatch):
     # 02:01:55: back at the cage, the HUD came straight back after the confirmed 放弃挑战.
     ui = Ui(monkeypatch, hud_stays=True)
