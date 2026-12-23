@@ -13,7 +13,7 @@ from tasks.daily.calls import quests_call
 from tasks.kiboduel.duel import CHASE_WAIT, MAP_AREAS, ROW_OPEN
 from tasks.kiboduel.keywords import DuelStage_1001
 from tasks.kiboduel.master import MASTER_AFTER_DUEL, MASTER_ROWS, DuelMaster, master_of, quests_listed
-from tasks.kiboduel.plan import blocked_duelists, choose_stage, gate_quests, stage_of
+from tasks.kiboduel.plan import blocked_duelists, choose_stage, gate_quests, gates_opened, stage_of
 from tasks.kiboduel.record import DuelRecord
 from tasks.login.login import Login
 from tasks.map.control.waypoint import Waypoint
@@ -468,6 +468,7 @@ class KiboDuel(DuelMaster):
             out: page_main
         """
         logger.hr(f'Duel master {master.cn}', level=1)
+        before = record.left.get(master.stage)
         listed = self.master_journal()
         if listed is None:
             self.ui_goto_main()
@@ -480,8 +481,11 @@ class KiboDuel(DuelMaster):
             self.ui_goto_main()
             return False, 0
         joined = 0
-        talked = False
+        talked = won = pending = False
+        self.master_skipped = False
         kind = self.duel_master_reach(master)
+        if self.master_skip_take():
+            self.master_skip_log(master)
         if kind:
             record.reached(master.stage)
         elif not self.master_left:
@@ -492,6 +496,14 @@ class KiboDuel(DuelMaster):
                 break
             talked = False
             page = self.master_tap(master, kind)
+            if self.master_skip_take():
+                if kind != 'talk':
+                    self.master_skip_log(master)
+                elif won or page == 'prep':
+                    self.master_skip_log(master, master.last if won else master.first)
+                else:
+                    # The next row tells which talk it was
+                    pending = True
             if page == 'prep':
                 if not self.duel_start():
                     break
@@ -500,22 +512,39 @@ class KiboDuel(DuelMaster):
                 if result != 'victory':
                     self.duel_exit()
                     break
+                won = True
                 kind = self.master_row_wait(master, MASTER_AFTER_DUEL)
+                if self.master_skip_take():
+                    self.master_skip_log(master)
             elif page:
                 talked = True
-                kind = self.master_row_wait(master)
+                # A talk of two dialogues may show the world between them
+                own = len(master.last if won else master.first) > 1
+                kind = self.master_row_wait(master, own=own)
+                if self.master_skip_take():
+                    if own:
+                        pending = pending or not won
+                    else:
+                        self.master_skip_log(master)
+                if pending and kind == 'duel':
+                    self.master_skip_log(master, master.first)
+                    pending = False
             else:
                 break
         if self.master_left:
+            if pending:
+                self.master_skip_log(master, master.first, master.last)
             # Going back to the world HUD would press SKIP or answer the page: a restart leaves the step as it was
             logger.warning(f'{master.cn}: {LEFT_TEXT[self.master_left]}')
-            record.left_to_player(master.stage, self.master_left)
+            record.left_to_player(master.stage, self.master_left, before=before)
             Login(self.config, device=self.device).app_restart()
             return False, joined
         done = False
         if talked:
             listed = self.master_journal()
             done = listed is not None and not quests_listed(listed, master.names)
+        if pending:
+            self.master_skip_log(master, *([master.last] if done else [master.first, master.last]))
         logger.attr('DuelMaster', f'{master.cn}: {"done" if done else "not done"} after {joined} duels')
         self.ui_goto_main()
         return done, joined
@@ -657,7 +686,6 @@ class KiboDuel(DuelMaster):
         """
         names = []
         quests = []
-        stages = []
         for tier, rows in looked:
             for name, reason in blocked_duelists(rows, tier, record):
                 names.append(name)
@@ -669,11 +697,9 @@ class KiboDuel(DuelMaster):
         for gate in gate_quests(looked):
             quest = gate.quest_jp if game_lang() == 'jp' else gate.quest_cn
             quests.append(quest)
-            master = master_of(gate)
-            if master is not None:
-                stages.append(master.stage)
             logger.warning(f'{gate.cn}: every duelist is beaten, the next level opens with the side quest {quest}')
-        record.blocked_set(names, quests, stages)
+        opened = [master.stage for master in map(master_of, gates_opened(looked)) if master is not None]
+        record.blocked_set(names, quests, opened)
 
     def duel_lessons(self, record):
         """

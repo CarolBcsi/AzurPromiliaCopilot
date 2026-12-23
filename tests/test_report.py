@@ -161,6 +161,11 @@ class TestReport:
         assert '奇波小屋满了' in content
         assert '米砂' in content
         assert '「弗利斯强者对决·一」后开放下一地区等级（任务页里还没有它）' in content
+        # What the player has to do before APC can go to the master
+        with open(f'{account.folder}/{account.config.config_name}.duel.json', 'w', encoding='utf-8') as f:
+            json.dump({'version': 1, 'quests': ['新芽山谷强者对决·一'], 'left': {'3001': [1, 'other', 1]}}, f)
+        content = self._report(account)[1]
+        assert '「新芽山谷强者对决·一」后开放下一地区等级（要先由你做完支线「奇波对决地区等级」：找忒拉拉' in content
 
     def test_stations_of_the_homestead(self, account):
         account.config.get_all_tasks = lambda: []

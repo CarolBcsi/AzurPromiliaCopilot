@@ -33,7 +33,8 @@ ABSENT_POWER = 10 ** 6
 ABSENT_TRIES = 3
 # Seconds until a duelist not reached is looked for again: less than a day, the runs start after 04:00
 ABSENT_SECONDS = 20 * 3600
-# Seconds until a side quest left to the player is looked at again: whether it is there costs a look at the quest log
+# Seconds until a side quest left to the player is looked at again: whether it is there costs a look at the quest log.
+# A page not known may have been a notice of the network, the first time it waits a day only
 LEFT_SECONDS = {'unstarted': ABSENT_SECONDS, 'other': ABSENT_SECONDS, 'choice': PARK_SECONDS, 'unknown': PARK_SECONDS}
 # Raise it when the way to the duelists changes (KiboDuel.duel_reach, World.world_goto): everyone is looked for again.
 # 1: the height of a duelist is kept to (赫露娅 on her bridge)
@@ -60,7 +61,8 @@ class DuelRecord:
         self.losses = {int(k): list(v) for k, v in data.get('losses', {}).items() if v[1] < ABSENT_POWER}
         # Stage id -> [runs in a row he was not reached, unix time of the last one, WALK_VERSION of it]
         self.absences = {int(k): list(v) for k, v in data.get('absences', {}).items()}
-        # kibo_duel id of a side quest -> [unix time, reason of LEFT_SECONDS] it was left to the player
+        # kibo_duel id of a side quest -> [unix time, reason of LEFT_SECONDS, times in a row] it was left to
+        # the player
         self.left = {int(k): list(v) for k, v in data.get('left', {}).items()}
         # Names of the duelists that held the region level up at the last look, for the player
         self.blocked = [str(name) for name in data.get('blocked', [])]
@@ -114,8 +116,10 @@ class DuelRecord:
         """
         now = time.time() if now is None else now
         left = self.left.get(getattr(stage, 'id', stage))
-        if left is not None and now - left[0] < LEFT_SECONDS.get(left[1], ABSENT_SECONDS):
-            return True
+        if left is not None:
+            once = left[1] == 'unknown' and left[2] < 2
+            if now - left[0] < (ABSENT_SECONDS if once else LEFT_SECONDS.get(left[1], ABSENT_SECONDS)):
+                return True
         entry = self.absences.get(getattr(stage, 'id', stage))
         if entry is None or entry[2] != WALK_VERSION:
             return False
@@ -149,14 +153,17 @@ class DuelRecord:
         self.absences[stage] = [tries + 1 if version == WALK_VERSION else 1, int(now), WALK_VERSION]
         self.save()
 
-    def left_to_player(self, stage, reason, now=None):
+    def left_to_player(self, stage, reason, now=None, before=None):
         """
         Args:
             stage (int): kibo_duel id of the duel of a side quest
             reason (str): LEFT_SECONDS
             now (float): Unix time
+            before (list): Entry of `left` from before the visit, reached() takes it out
         """
-        self.left[stage] = [int(time.time() if now is None else now), reason]
+        before = before or self.left.get(stage)
+        times = before[2] + 1 if before and before[1] == reason else 1
+        self.left[stage] = [int(time.time() if now is None else now), reason, times]
         self.save()
 
     def reached(self, stage):
@@ -164,14 +171,14 @@ class DuelRecord:
         if [entries.pop(stage, None) for entries in (self.absences, self.left)] != [None, None]:
             self.save()
 
-    def blocked_set(self, names, quests=(), stages=()):
+    def blocked_set(self, names, quests=(), opened=()):
         """
         Args:
             names (list[str]): Duelists that hold a region level up
             quests (list[str]): Side quests that open the next level
-            stages (Iterable[int]): kibo_duel ids of these quests, `left` keeps no other ones
+            opened (Iterable[int]): kibo_duel ids of the quests whose level was seen to be open, `left` drops them
         """
-        left = {stage: entry for stage, entry in self.left.items() if stage in stages}
+        left = {stage: entry for stage, entry in self.left.items() if stage not in opened}
         if (list(names), list(quests), left) != (self.blocked, self.quests, self.left):
             self.blocked, self.quests, self.left = list(names), list(quests), left
             self.save()

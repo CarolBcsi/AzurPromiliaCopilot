@@ -35,14 +35,16 @@ GAIN_TEXT = {
     'potion': ('用掉体力药 {} 瓶', '{} stamina potions used'),
 }
 AMOUNT_TEXT = {'uni': ('尤尼', 'Uni'), 'coin': ('闪亮的硬币', 'Shiny coins'), 'crystal': ('秘虹晶', 'Crystals')}
-# Why a station of the homestead stood still, config/<config>.home_loop.json
 # Why a side quest that opens a region level of the duels is not played by APC (DuelRecord.left)
 DUEL_LEFT = {
     'unstarted': ('任务页里还没有它', 'not in the quest log yet'),
-    'other': ('先完成「奇波对决地区等级」', 'finish 奇波对决地区等级 first'),
+    'other': ('要先由你做完支线「奇波对决地区等级」：找忒拉拉了解奇波对决并领取奖励，之后 APC 会去打',
+              'finish the side quest 奇波对决地区等级 yourself first: talk to 忒拉拉 about duels and collect '
+              'her reward, then APC plays it'),
     'choice': ('对话里有需要你选的回答', 'its dialogue has an answer for you to choose'),
     'unknown': ('中途出现不认识的页面，请手动完成', 'a page came up that APC does not know, play it by hand'),
 }
+# Why a station of the homestead stood still, config/<config>.home_loop.json
 STATION_TEXT = {
     'food': ('缺饲料', 'no food'), 'seed': ('缺种子', 'no seeds'), 'worker': ('缺人手', 'no worker'),
     'material': ('缺材料', 'no material'), 'row': ('没有空位', 'no free row'), 'order': ('没有订单', 'no order'),

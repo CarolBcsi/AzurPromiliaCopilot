@@ -8,10 +8,12 @@ from alasio.base.timer import Timer
 from alasio.testing.screenshot import image
 
 from assets.story.asset import STORY_OPTION
-from tasks.kiboduel.keywords import DuelArea
+from tasks.kiboduel.keywords import DuelArea, DuelStage
 from tasks.kiboduel.kiboduel import KiboDuel
-from tasks.kiboduel.master import MASTER_AFTER_DUEL, OCR_JOURNAL_LIST, master_of, master_row, quests_listed
+from tasks.kiboduel.master import MASTER_AFTER_DUEL, OCR_JOURNAL_LIST, master_of, master_row, quest_names, \
+    quests_listed
 from tasks.kiboduel.record import DuelRecord
+from tasks.story.keywords import Quest
 
 TERARA = master_of(DuelArea.find(103))
 BOX = (850, 340, 1000, 365)
@@ -19,6 +21,10 @@ BOX = (850, 340, 1000, 365)
 LISTED = ['米蒂的成人礼', '弗利斯城邦', '新芽山谷强者对决·一', '新芽山谷']
 GONE = ['米蒂的成人礼', '弗利斯城邦']
 DONE_3 = [(name, True) for name in ('金尼', '巴鲁恩', '莉古', '坚尾', '赫露娅')]
+
+
+FLORIS_1 = [(s.cn, False) for s in DuelStage.instances.values() if s.kind == 'region' and (s.area, s.tier) == (2, 1)]
+LEVEL_4 = [(s.cn, False) for s in DuelStage.instances.values() if s.kind == 'region' and (s.area, s.tier) == (1, 4)]
 
 
 class FakeFile:
@@ -37,6 +43,11 @@ def test_masters():
     masters = {a.id: master_of(a) for a in DuelArea.instances.values() if a.quest}
     assert [m.stage for m in masters.values() if m] == [3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008, 3009]
     assert masters.pop(209) is None and all(masters.values())
+    # The dialogues that are skipped with their answers, all of them
+    talks = [(m.first, m.last) for m in masters.values()]
+    assert talks == [((611002,), (611003,)), ((611004,), (611005,)), ((611006,), (611007,)), ((611008,), (611009,)),
+                     ((611010, 611012), (611011,)), ((611101,), (611102,)), ((611103,), (611104,)),
+                     ((611105,), (611106,)), ((611107,), (611108,))]
     assert TERARA.quest == 400102 and TERARA.plane == 100000 and TERARA.position == (-212.89, -585.82)
 
 
@@ -64,7 +75,8 @@ class Visit(KiboDuel):
     """
     config = device = None
 
-    def __init__(self, rows, results=(), reached=True, pages=(), log=(LISTED, GONE), left=None):
+    def __init__(self, rows, results=(), reached=True, pages=(), log=(LISTED, GONE), left=None, over=()):
+        self.over, self.skips = over, []
         self.rows, self.results, self.is_reached = list(rows), list(results), reached
         self.pages, self.log, self.left = dict(pages), list(log), dict(left or {})
         self.calls, self.walks, self.waits = [], [], []
@@ -76,13 +88,18 @@ class Visit(KiboDuel):
         self.walks.append(position)
         return self.is_reached
 
-    def master_row_wait(self, master, seconds=5):
+    def master_skip_log(self, master, *talks):
+        self.skips.append(talks)
+
+    def master_row_wait(self, master, seconds=5, own=False):
         self.waits.append(seconds)
+        self.master_skipped = len(self.waits) in self.over
         self.master_left = self.left.get(len(self.waits), '')
         return self.rows[0] if self.rows and not self.master_left else ''
 
     def master_tap(self, master, kind):
         self.calls.append(kind)
+        self.master_skipped = kind == 'talk'
         page = self.pages.get(kind, 'prep' if kind == 'duel' else 'talk')
         if page:
             self.rows.pop(0)
@@ -188,6 +205,17 @@ class TestVisit:
         # The ride to the first spot does not count
         assert len(main.walks) == 4
 
+    def test_unknown_page_repeats(self, monkeypatch):
+        # A notice of the network the first time, a page of its own when it is there again
+        monkeypatch.setattr('tasks.kiboduel.kiboduel.Login', lambda config, device: SimpleNamespace(
+            app_restart=lambda: None))
+        record = DuelRecord(FakeFile())
+        for times, days in ((1, 1), (2, 7), (3, 7)):
+            Visit(['talk'], left={2: 'unknown'}).duel_master(TERARA, record)
+            last = record.left[3001][0]
+            assert record.left[3001][1:] == ['unknown', times]
+            assert record.away(3001, last + (days - 0.5) * 86400) and not record.away(3001, last + days * 86400)
+
     @pytest.mark.parametrize('look', [1, 2, 3])
     @pytest.mark.parametrize('reason', ['choice', 'unknown'])
     def test_left_to_the_player(self, monkeypatch, look, reason):
@@ -202,12 +230,50 @@ class TestVisit:
         assert record.left[3001][1] == reason and record.away(3001) and record.absences == {}
 
 
+class TestSkipped:
+    FIRST, LAST = (611002,), (611003,)
+
+    def skips(self, *args, master=TERARA, **kwargs):
+        main = Visit(*args, **kwargs)
+        main.duel_master(master, DuelRecord(FakeFile()))
+        return main.skips
+
+    def test_which_talk(self):
+        assert self.skips(['talk', 'duel', 'talk'], ['victory']) == [(self.FIRST,), (self.LAST,)]
+        assert self.skips(['talk'], ['victory'], pages={'talk': 'prep'}) == [(self.FIRST,)]
+        # The last one alone: the quest is gone after it. Still in the log: it may be either
+        assert self.skips(['talk']) == [(self.LAST,)]
+        assert self.skips(['talk'], log=(LISTED, LISTED)) == [(self.FIRST, self.LAST)]
+        assert self.skips(['talk'], pages={'talk': ''}) == [(self.FIRST, self.LAST)]
+
+    def test_not_of_the_quest(self):
+        # Before the first row and after the duel
+        assert self.skips(['talk', 'duel'], ['victory'], over=(1, 3)) == [(), (self.FIRST,), ()]
+        assert self.skips(['talk', 'duel'], ['defeat'], over=(2,)) == [(), (self.FIRST,)]
+
+    def test_talk_of_two_dialogues(self):
+        franta = next(master_of(a) for a in DuelArea.instances.values() if a.quest == 400106)
+        assert franta.first == (611010, 611012)
+        log = (['新芽山谷强者对决·五'], GONE)
+        assert self.skips(['talk', 'duel'], ['defeat'], over=(2,), master=franta, log=log) == [(franta.first,)]
+
+    def test_line(self, monkeypatch):
+        lines = []
+        monkeypatch.setattr('tasks.kiboduel.master.logger.info', lines.append)
+        KiboDuel.master_skip_log(TERARA, TERARA.first)
+        KiboDuel.master_skip_log(TERARA, TERARA.first, TERARA.last)
+        KiboDuel.master_skip_log(TERARA)
+        name = '新芽山谷强者对决·一: skipped dialogue '
+        assert lines == [f'{name}611002', f'{name}611002 or 611003', f'{name}that is not of the quest']
+
+
 class Screens(KiboDuel):
     """The device shows one screen after the other, half a second each, the last one stays"""
 
     def __init__(self, monkeypatch, screens, row='talk'):
         self.screens, self.shown, self.taps, self.now, self.row = list(screens), '', [], 0., row
-        self.device = SimpleNamespace(image=np.full((720, 1280, 3), 99, np.uint8))
+        self.device = SimpleNamespace(image=np.full((720, 1280, 3), 99, np.uint8), click_record_remove=lambda b: 0,
+                                      click=lambda b: self.taps.append(b.name))
         monkeypatch.setattr('alasio.base.timer.time.perf_counter', lambda: 1000 + self.now)
 
     def loop(self, timeout=None, **kwargs):
@@ -221,8 +287,8 @@ class Screens(KiboDuel):
         return self.shown in ('hud', 'row')
 
     def appear(self, button, **kwargs):
-        return button.name in {'story': ('STORY_SKIP',), 'choice': ('STORY_SKIP',), 'reward': ('GET_REWARD',),
-                               'prep': ('DUEL_EDIT',)}.get(self.shown, ())
+        return button.name in {'story': ('STORY_SKIP',), 'choice': ('STORY_SKIP',), 'line': ('STORY_AUTO',),
+                               'reward': ('GET_REWARD',), 'prep': ('DUEL_EDIT',)}.get(self.shown, ())
 
     def appear_then_click(self, button, interval=None):
         if self.shown == 'result' and button.name == 'DUEL_VICTORY_EXIT':
@@ -268,9 +334,32 @@ class TestPages:
     def test_choice(self, monkeypatch):
         main = Screens(monkeypatch, ['choice'])
         assert main.master_row_wait(TERARA) == '' and main.master_left == 'choice' and main.taps == []
-        main = Screens(monkeypatch, ['row', 'story', 'choice'])
-        assert main.master_tap(TERARA, 'talk') == '' and main.master_left == 'choice'
-        assert main.taps == ['ROW', 'skip']
+        # Over the world, before the row is tapped
+        main = Screens(monkeypatch, ['choice'])
+        assert main.master_tap(TERARA, 'talk') == '' and main.master_left == 'choice' and main.taps == []
+
+    def test_choice_of_the_quest(self, monkeypatch):
+        # Its answers are skipped, in the dialogue of the row and, of a talk of two, in the next one
+        main = Screens(monkeypatch, ['row', 'story', 'choice', 'choice', 'hud'])
+        assert main.master_tap(TERARA, 'talk') == 'talk' and main.master_left == ''
+        assert main.taps == ['ROW', 'skip', 'skip', 'skip'] and main.master_skip_take() and not main.master_skip_take()
+        main = Screens(monkeypatch, ['hud', 'choice', 'row'])
+        assert main.master_row_wait(TERARA, own=True) == 'talk'
+        # The row of the duel has no dialogue of its own
+        main = Screens(monkeypatch, ['row', 'choice'], row='duel')
+        assert main.master_tap(TERARA, 'duel') == '' and main.master_left == 'choice' and main.taps == ['ROW']
+        # SKIP does not go past them: the player's
+        main = Screens(monkeypatch, ['row', 'choice'])
+        assert main.master_tap(TERARA, 'talk') == '' and main.master_left == 'choice' and main.now < 15
+
+    def test_line_without_skip(self, monkeypatch):
+        main = Screens(monkeypatch, ['row', *['line'] * 9, 'hud'])
+        assert main.master_tap(TERARA, 'talk') == 'talk'
+        assert main.taps == ['ROW', 'MASTER_LINE'] and not main.master_skip_take()
+        # It does not go on: before the game counts as stuck (60 s)
+        for screens in (['row', 'line'], ['line']):
+            main = Screens(monkeypatch, screens)
+            assert main.master_tap(TERARA, 'talk') == '' and main.master_left == 'unknown' and main.now < 40
 
     def test_unknown_page(self, monkeypatch):
         main = Screens(monkeypatch, ['row', 'question'])
@@ -304,21 +393,57 @@ class TestLog:
         assert all(not master_of(a).others for a in DuelArea.instances.values()
                    if a.quest and master_of(a) and a.id != 103)
 
+    def test_character_misread(self):
+        assert quests_listed(['新芽山各强者对决·一'], TERARA.names)
+        assert quests_listed(['芽吹の谷の強者対抉'], TERARA.names)
+        # No other quest of the game is taken for one of them
+        names = {name for a in DuelArea.instances.values() if a.quest for name in quest_names(Quest.find(a.quest))}
+        for a in DuelArea.instances.values():
+            master = a.quest and master_of(a)
+            if master:
+                own = set(master.names)
+                assert not quests_listed(names - own, master.names)
+                others = [q for q in Quest.instances.values() if not set(quest_names(q)) & own]
+                assert [q.cn for q in others if quests_listed(quest_names(q), master.names)] == []
+
     def test_read_to_the_end(self, monkeypatch):
-        pages = [['a', 'b'], ['b', 'c'], ['b', 'c']]
-        assert self.journal(monkeypatch, pages) == ['a', 'b', 'b', 'c']
-        assert self.journal(monkeypatch, [[]]) == []
-        assert self.journal(monkeypatch, [[str(n)] for n in range(30)]) is None
+        rows = [f'{kind} {n}' for n in range(12) for kind in ('quest', 'map')]
+        # Wherever the list stands when it opens
+        for at in (0, 8, 14):
+            lines = self.journal(monkeypatch, rows, at)
+            assert lines[:10] == rows[:10] and set(lines) == set(rows)
+        assert self.journal(monkeypatch, rows[:6]) == rows[:6]
+
+    def test_not_the_whole_list(self, monkeypatch):
+        rows = [f'{kind} {n}' for n in range(12) for kind in ('quest', '新芽山谷')]
+        rows[1::2] = ['新芽山谷'] * 12
+        # A glide over more than a screen
+        assert self.journal(monkeypatch, rows, step=12) is None
+        # A swipe that does not take
+        assert set(self.journal(monkeypatch, rows, lost=(3,))) == set(rows)
+        # A list longer than what is read, one that does not come in, a tab that says it is empty
+        assert self.journal(monkeypatch, [str(n) for n in range(200)]) is None
+        assert self.journal(monkeypatch, []) is None
+        assert self.journal(monkeypatch, [], empty='暂无该类型的任务') == []
 
     @staticmethod
-    def journal(monkeypatch, pages):
-        at = []
+    def journal(monkeypatch, rows, at=0, step=4, lost=(), empty=''):
+        """A list that shows 10 lines, a swipe moves it by `step`, swipes number `lost` do not"""
+        state = SimpleNamespace(at=at, swipes=0)
         main = Screens(monkeypatch, ['log'])
         main.ui_ensure = lambda page: None
-        main.device.swipe = lambda *args, **kwargs: at.append(1)
+
+        def swipe(start, end, **kwargs):
+            state.swipes += 1
+            if state.swipes not in lost:
+                move = step if end[1] < start[1] else -step
+                state.at = max(min(state.at + move, len(rows) - 10), 0)
+        main.device.swipe = swipe
         monkeypatch.setattr('tasks.kiboduel.master.QUEST_TAB', SimpleNamespace(set=lambda state, main: True))
         monkeypatch.setattr('tasks.kiboduel.master.OCR_JOURNAL_LIST', SimpleNamespace(
-            detect_and_ocr=lambda image: [SimpleNamespace(ocr_text=t) for t in pages[min(len(at), len(pages) - 1)]]))
+            detect_and_ocr=lambda image: [SimpleNamespace(ocr_text=t) for t in rows[state.at:state.at + 10]]))
+        monkeypatch.setattr('tasks.kiboduel.master.OCR_JOURNAL_EMPTY', SimpleNamespace(
+            ocr_single_line=lambda image: empty))
         return main.master_journal()
 
 
@@ -353,6 +478,15 @@ class TestFight:
 
 
 class TestNext:
+    def test_reason_kept(self):
+        # Only a look at a higher level of the region drops it
+        main = Visit([])
+        for looked, kept in (([], True), ([(0, [])], True), ([(1, FLORIS_1)], True), ([(3, DONE_3)], True),
+                             ([(4, LEVEL_4)], False)):
+            record = DuelRecord(FakeFile())
+            record.left_to_player(3001, 'choice')
+            main.duel_blocked_report(looked, record)
+            assert (3001 in record.left) is kept, looked
     def test_after_the_last_duelist(self):
         record = DuelRecord(FakeFile())
         main = Visit([])
