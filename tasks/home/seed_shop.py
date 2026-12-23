@@ -68,7 +68,11 @@ SHOP_GRID = (75, 180, 515, 610)
 OCR_SHOP_GRID = Ocr(SHOP_GRID, name='OCR_SHOP_GRID')
 OCR_PACK_NAME = Ocr((800, 436, 960, 462), name='OCR_PACK_NAME')
 OCR_PACK_QUANTITY = Digit((990, 572, 1055, 597), name='OCR_PACK_QUANTITY')
-OCR_PACK_COST = Digit((712, 648, 790, 670), name='OCR_PACK_COST')
+# With the coin before it, which is cut off by its colour: the line does not stand still, on 12-24 it began 3 px further
+# left than before and a box from 712 on cut the first figure (800 read as 300, 1600 as 600)
+OCR_PACK_COST = PriceBarOcr((682, 646, 790, 672), name='OCR_PACK_COST')
+# Looks at the panel of the right pack and count, but another cost, after which the price on its card decides
+PACK_COST_LOOKS = 4
 PACK_PLUS = ClickButton((1115, 568, 1158, 600), name='PACK_PLUS')
 # As many as are left to buy today, or as the coins pay
 PACK_MAX = ClickButton((1178, 568, 1220, 600), name='PACK_MAX')
@@ -216,6 +220,19 @@ def card_button(goods, spot):
     return ClickButton((x - 45, y + 30, x + 45, y + 110), name=f'PACK_{goods.id}')
 
 
+def card_price_area(card):
+    """
+    Args:
+        card (ClickButton): See card_button()
+
+    Returns:
+        tuple[int, int, int, int]: The price at the bottom of the card, for one pack, with the coin before it
+    """
+    x1, y1, x2, _ = card.area
+    middle = (x1 + x2) // 2
+    return middle - 50, y1 + 114, middle + 50, y1 + 142
+
+
 def spot_before(spot):
     """
     Returns:
@@ -328,6 +345,9 @@ def stock_with_shop(stock, reserve, level=999, unavailable=()):
 
 
 class HomeSeedShop(HomeScene):
+    # The card tapped last
+    seed_card = None
+
     def seed_shop_cap(self, level=None):
         """
         Args:
@@ -615,6 +635,7 @@ class HomeSeedShop(HomeScene):
         missed = set()
         if moved and waiting:
             SHOP_LIST.drag_to_start(self)
+        start = True
         for _ in self.loop(skip_first=False):
             if not waiting:
                 break
@@ -636,12 +657,18 @@ class HomeSeedShop(HomeScene):
                     continue
                 yield goods, packs, left
                 if left and goods.id in record.exhausted:
+                    if not start:
+                        # further down the grid goes back to its start (live 12-24)
+                        start = again = True
+                        break
                     cards = [(g, spot_before(s), badge) for g, s, badge in cards]
                     again = True
             # others came into view where cards went to the end
-            if waiting and not again and not SHOP_LIST.drag(self):
-                logger.info(f'Not in the shop: {[goods.cn for goods, _ in waiting.values()]}')
-                break
+            if waiting and not again:
+                if not SHOP_LIST.drag(self):
+                    logger.info(f'Not in the shop: {[goods.cn for goods, _ in waiting.values()]}')
+                    break
+                start = False
 
     def seed_shop_panel(self):
         """
@@ -690,6 +717,7 @@ class HomeSeedShop(HomeScene):
         Read the panel until it is still and shows what the game data says it should: the name of the pack, `packs`
         of them for packs x its price. The panel slides in and counts up, a frame in between reads wrong
         ("20" as "201"), so only two equal reads in a row count; a card that is not selected yet is tapped again.
+        If only the cost disagrees, seed_shop_cost_known() decides after some looks.
 
         Returns:
             tuple[str, int, int, int] | None: The settled read, None if it still disagrees after `timeout`
@@ -698,6 +726,7 @@ class HomeSeedShop(HomeScene):
         # 1 -> 19 packs takes longer than one: the time goes with the packs
         eff_timeout = max(timeout, 6 + packs * 1.6)
         last = None
+        costs = []
         still = Timer(3, count=6)
         for _ in self.loop(skip_first=False, timeout=eff_timeout):
             read = self.seed_shop_panel()
@@ -714,6 +743,15 @@ class HomeSeedShop(HomeScene):
             else:
                 still.clear()
             last = read
+            if read[:2] == expected[:2]:
+                if read[2] != expected[2]:
+                    costs.append(read[2])
+                if len(costs) >= PACK_COST_LOOKS:
+                    if self.seed_shop_cost_known(goods, packs, costs):
+                        return (*expected, read[3])
+                    self.bug_capture('seed_pack')
+                    return None
+                continue
             if still.started() and still.reached():
                 break
             if read[0] != expected[0]:
@@ -722,6 +760,7 @@ class HomeSeedShop(HomeScene):
                     card = self.seed_shop_card(goods) or self.seed_shop_find(goods)
                     if card is not None:
                         self.device.click(card)
+                        self.seed_card = card
                     self.get_interval_timer(SHOP_GRID_TIMER, interval=2).reset()
             elif same and read[1] != packs:
                 # still at another count: the taps it is off by, then read again. A slow read may show the count of a
@@ -731,9 +770,38 @@ class HomeSeedShop(HomeScene):
                     self.device.multi_click(button, min(abs(packs - read[1]), PACK_TAPS))
                     self.device.click_record_remove(button)
                     self.get_interval_timer(PACK_PLUS, interval=1).reset()
-        logger.error(f'Bug: the panel of {goods.cn} reads {last}, expected {expected} (name, packs, cost)')
+        logger.warning(f'{goods.cn} not bought: the shop shows {last}, expected {expected} (name, packs, cost)')
         self.bug_capture('seed_pack')
         return None
+
+    def seed_shop_cost_known(self, goods, packs, costs):
+        """
+        The name and the count of the panel are right, its cost was read as something else: the price on the card of
+        the pack is the second proof. A cost that keeps reading higher than expected is taken as it is.
+
+        Args:
+            goods (HomeShopGoods):
+            packs (int):
+            costs (list[int]): What the cost line read
+
+        Returns:
+            bool: If the packs cost what they should
+
+        Pages:
+            in: SEED_SHOP_CHECK, the panel of the pack
+        """
+        price = goods.cost[2]
+        higher = [cost for cost in costs if cost > packs * price]
+        if any(higher.count(cost) > 1 for cost in higher):
+            logger.warning(f'{goods.cn} not bought: {packs} cost {max(higher, key=higher.count)}, '
+                           f'expected {packs * price}')
+            return False
+        shown = PriceBarOcr(card_price_area(self.seed_card), name='OCR_CARD_PRICE').ocr_single_line(self.device.image)
+        if shown != price:
+            logger.warning(f'{goods.cn} not bought: neither the cost of {packs} nor the price of one could be read')
+            return False
+        logger.info(f'The cost of {packs} x {goods.cn} is not readable, its card shows {price} for one')
+        return True
 
     def seed_shop_daily_limit(self, goods):
         if not pack_named(normalize(OCR_PACK_NAME.ocr_single_line(self.device.image)), goods):
@@ -755,6 +823,7 @@ class HomeSeedShop(HomeScene):
             int | None: Packs left to buy today as the panel of the pack shows it, None if the card does not open it
         """
         self.device.click(card)
+        self.seed_card = card
         self.interval_reset(card, interval=2)
         previous = None
         for _ in self.loop(skip_first=False, timeout=4):
