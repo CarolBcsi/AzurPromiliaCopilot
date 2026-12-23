@@ -916,7 +916,8 @@ class SpecialKiboCatch(KiboCatch):
         self._special_word = None
         thrown = False
         stopped = None
-        blind = unlocked = turns = 0
+        blind = turns = 0
+        unlocked = Timer(5., count=AIM_UNLOCKED - 1)
         # Where the finger looks around from, the way it went when the sign was lost, and if the lock is its own
         base, lost, own = (0, 0), None, False
         hold = self.aim_hold()
@@ -965,8 +966,7 @@ class SpecialKiboCatch(KiboCatch):
                         self.aim_low_rate = 0 < self.aim_rate < min_rate
                         thrown = not self.aim_low_rate
                         break
-                    unlocked += 1
-                    if unlocked >= AIM_UNLOCKED:
+                    if unlocked.start().reached():
                         logger.info('The special kibo is ahead, but the game does not lock it from here')
                         break
                     if max(abs(ex), abs(ey)) <= AIM_ON:

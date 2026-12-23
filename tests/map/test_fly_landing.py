@@ -151,6 +151,7 @@ def test_a_flight_to_a_stop_gets_off_before_the_last_metres():
     assert walked == [((8., 6.), False, False), (stop, False, True), (stop, True, False)]
 
 
+@pytest.mark.usefixtures('slow_looks')
 def test_mounted_without_knowing_gets_off(monkeypatch):
     nav = _DummyNav()
     nav.minimap.plane = 0

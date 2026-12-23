@@ -291,6 +291,7 @@ class TestAfterTheFight:
         assert len(stub.reads) == 1
         assert stub.delays == [{'minute': 60, 'server_update': True}]
 
+    @pytest.mark.usefixtures('slow_looks')
     def test_leave_combat(self, monkeypatch):
         from tasks.combat import enemy
         main = ParticleFarm(config=Config('template', task='ParticleFarm'),
