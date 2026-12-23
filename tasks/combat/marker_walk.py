@@ -47,8 +47,10 @@ MARKER_ARRIVE = 2
 BEHIND_Y = 545
 # 前往调查: the interaction row is tapped this near to the place only
 APPROACH_ROW_METRES = 4
-# Seconds the goal may be unread on the way, seconds without its marker before another view
+# Seconds the goal may be unread on the way, and one look whatever it takes: before a white wall its line is missed now
+# and then (10 of 98 looks of 12-23) and a look takes 2-7 s on a slow host
 APPROACH_GOAL_LOST = 1.5
+# Seconds without its marker before another view
 APPROACH_SEEK = 2
 # Metres further than on the last look: the marker is the one of the next place
 APPROACH_NEXT = 12
@@ -259,7 +261,9 @@ class ApproachWalk:
     combat_dungeon = None
 
     _approach_seen = 0.
+    # When the goal was read last, looks without it since then
     _approach_goal = 0.
+    _approach_unread = 0
     # The place she walks to, and the metres to it on the last look
     _approach_way = None
     # Metres to the first place when the stage began
@@ -308,6 +312,7 @@ class ApproachWalk:
     def approach_walk_reset(self):
         self._approach_seen = 0.
         self._approach_goal = 0.
+        self._approach_unread = 0
         self._approach_reader = None
         self._approach_position = None
         self._approach_last_look = 0.
@@ -325,13 +330,17 @@ class ApproachWalk:
     def is_approach_goal(self):
         """
         Returns:
-            bool: If the goal is 前往调查; on the way it stays so while unread for less than APPROACH_GOAL_LOST
+            bool: If the goal is 前往调查; on the way it stays so while unread on one look or for less than
+                APPROACH_GOAL_LOST
         """
         now = time.time()
         if self.is_combat_approach():
             self._approach_goal = now
+            self._approach_unread = 0
             return True
-        return bool(self._approach_seen) and now - self._approach_goal < APPROACH_GOAL_LOST
+        self._approach_unread += 1
+        return bool(self._approach_seen) and (
+                self._approach_unread == 1 or now - self._approach_goal < APPROACH_GOAL_LOST)
 
     def approach_walk_end(self):
         """
@@ -395,7 +404,11 @@ class ApproachWalk:
         logger.attr('Approach', f'({marker.point[0]:.0f}, {marker.point[1]:.0f}), {distance or "?"}m'
                                 f'{" held" if held else ""}')
         if distance:
-            if self._approach_position is None or self._approach_left and now - self._approach_left > ROUTE_AGAIN:
+            if self._approach_left and now - self._approach_left > ROUTE_AGAIN:
+                # The same place still, wherever she is by now
+                self._approach_distance = distance
+                self._approach_begin_way(distance)
+            elif self._approach_position is None:
                 self._approach_begin_way(distance)
             self._approach_distance = distance
         if self._approach_position and self._approach_route_step(target, held):

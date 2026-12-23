@@ -40,7 +40,11 @@ DISTANCE_STANDING = 1.
 DISTANCE_RUNNING = 2.5
 # Degrees a bearing is off from what the steps of a spot say
 BEARING_OFF = 12.
-FOLLOW_MOST = 45.
+# Degrees a second the view turns after her when she runs to its side (12-23, 30 pairs of looks of two dungeon fights:
+# -9 to 0, it hardly does)
+FOLLOW, FOLLOW_OFF = -4., 5.
+# Degrees a drag of the view is off (39 drags of 12-23: 4.5, whatever their size)
+TURN_OFF = 5.
 # Metres of the way ahead that a spot looks for its direction, those of a run between two looks, and the degrees between
 # the two from which she walks: a run goes past the corner of a wall
 AHEAD = 2.5
@@ -141,7 +145,7 @@ class StagePosition:
         self.x = self.z = self.camera = self.speed = np.zeros(0)
         # Degrees a second the view turns after her when she runs straight across it. Not measured, so each spot has its
         # own and the marker tells which are right
-        self.follow = self.random.uniform(0, FOLLOW_MOST, SPOTS) if follow is None else follow
+        self.follow = self.random.normal(FOLLOW, FOLLOW_OFF, SPOTS) if follow is None else follow
         # If the direction of the camera is known
         self.aimed = False
         # Where the spots were at the looks, from their last start on
@@ -352,7 +356,7 @@ class StagePosition:
         """
         The view turned, by about as much
         """
-        self.camera = self.camera + degree * self.random.normal(1, 0.2, SPOTS)
+        self.camera = self.camera + degree + self.random.normal(0, TURN_OFF, SPOTS)
 
     def to_go(self):
         """

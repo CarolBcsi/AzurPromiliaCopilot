@@ -116,6 +116,115 @@ class TestStagePosition:
         assert position.x[position.z > 132].min() > 134
 
 
+def on_ground(position, x, z, camera=0.):
+    """All spots at one place of the way, the view that way"""
+    position.x, position.z = np.full(SPOTS, float(x)), np.full(SPOTS, float(z))
+    position.camera, position.speed, position.follow = np.full(SPOTS, camera), np.ones(SPOTS), np.zeros(SPOTS)
+    position.aimed, position.track = True, []
+    return position
+
+
+class TestEdges:
+    """Scene 620 (10402 on 12-23): a root, a cliff beside it and the game that put her back at the start of the stage"""
+    BACK = 281., 161.
+
+    def test_root_is_no_step(self):
+        # At (296, 74) she ran against a root for 4 s: the way on is no ledge she does not walk up
+        position = StagePosition(route := StageRoute.of(3003), 2)
+        i, j, _ = position._cell(*(np.array([v]) for v in route.places[1][[0, 2]]))
+        i, j = int(i[0]), int(j[0])
+        while position.dist[i, j] > 1:
+            k, m = (int(v[0]) for v in position._down(np.array([i]), np.array([j]), 1))
+            assert (k, m) != (i, j)
+            assert position.height[k, m] - position.height[i, j] < 0.4
+            assert not route.fall[k, m]
+            i, j = k, m
+
+    def test_put_back_at_the_start(self):
+        # Every way has ground from the start of the stage on
+        route = StageRoute.of(3003)
+        for way in range(3):
+            assert np.isfinite(StagePosition(route, way).left(*(np.array([v]) for v in self.BACK))[0]), way
+        position = StagePosition(route, 2)
+        x, z = self.BACK
+        distance = round(float(position.metres(np.array([x]), np.array([z]))[0]))
+        first = round(math.hypot(x - route.places[0][0], z - route.places[0][2]))
+        assert position.start(distance, anywhere=True, first=first)
+        assert math.hypot(np.median(position.x) - x, np.median(position.z) - z) < 8
+
+    def drop(self, position):
+        """A spot of the ground with a drop 3 m to its east and none within 8 m to its west"""
+        fall, (rows, columns) = position.route.fall, np.nonzero(np.isfinite(position.dist))
+        for i, j in zip(rows.tolist(), columns.tolist()):
+            if (fall[i, j + 4:j + 7].any() and not fall[i, j - 16:j + 1].any()
+                    and np.isfinite(position.dist[i, j - 16:j + 1]).all()):
+                origin = position.route.origin
+                return origin[0] + (j + 0.5) * 0.5, origin[2] + (i + 0.5) * 0.5
+        raise AssertionError
+
+    def test_no_blind_side_step_off_an_edge(self):
+        position = StagePosition(StageRoute.of(3003), 2)
+        on_ground(position, *self.drop(position))
+        assert position.free(90, 4) < 0.1 and position.risk(90, 4) > 0.9
+        assert position.free(-90, 4) > 0.9 and position.risk(-90, 4) == 0
+
+    def test_back_the_way_she_came(self):
+        position = StagePosition(StageRoute.of(3003), 2)
+        x, z = self.drop(position)
+        on_ground(position, x - 6, z, camera=90.)
+        assert position.back() is None
+        for metres in (6, 4, 2, 0):
+            position.x[:] = x - metres
+            position.track.append((float(position.x.mean()), z))
+        assert abs(abs(position.back()) - 180) < 1
+
+    def test_spread_after_a_stall_stays_on_the_ground(self):
+        position = StagePosition(StageRoute.of(3003), 2)
+        on_ground(position, *self.drop(position))
+        position.widen()
+        assert 0.5 < position.x.std() < 3
+        assert np.isfinite(position.left(position.x, position.z)).all()
+
+    def test_fall_is_a_new_way(self, monkeypatch):
+        now, warned = [100.], []
+        monkeypatch.setattr('time.time', lambda: now[0])
+        monkeypatch.setattr('time.perf_counter', lambda: now[0])
+        monkeypatch.setattr(marker_walk.logger, 'warning', warned.append)
+        main = type('Main', (ApproachWalk,), {'combat_dungeon': 3003})()
+        steers = []
+        main.joystick = type('Stick', (), {
+            'point': (1, 1), 'camera': 0., 'run': True, 'release': lambda self: steers.append(None),
+            'steer': lambda self, bearing, run=False: steers.append(bearing)})()
+        main.approach_walk_begin()
+        main._approach_way, main._approach_first, main._approach_distance = 1, 17, 12
+        main._approach_begin_way(60)
+        position = main._approach_position
+        main._approach_metres = 60
+        assert main._approach_route_step(ChestIndicator((640, 300), 138), False)
+        assert main._approach_position is position and main._approach_falls == 1
+        assert steers == [None] and 'Fell on the way' in warned[0]
+        assert math.hypot(np.median(position.x) - self.BACK[0], np.median(position.z) - self.BACK[1]) < 8
+
+    def test_given_up_way_is_tried_again(self, monkeypatch):
+        now, begun = [100.], []
+        monkeypatch.setattr('time.time', lambda: now[0])
+        monkeypatch.setattr('time.perf_counter', lambda: now[0])
+        monkeypatch.setattr(marker_walk, 'dungeon_marker', lambda image: ChestIndicator((640, 300), 40))
+        main = type('Main', (ApproachWalk,), {
+            'device': type('Device', (), {'image': None}), 'appear': lambda self, asset, **kwargs: False,
+            '_approach_begin_way': lambda self, distance: begun.append(now[0])})()
+        main.joystick = type('Stick', (), {
+            'point': None, 'camera': 0., 'release': lambda self: None, 'camera_rest': lambda self: None,
+            'camera_turn': lambda self, degree: None, 'steer': lambda self, bearing, run=False: None,
+            'hold': lambda self, bearing, seconds, run=False: None})()
+        main.approach_walk_begin()
+        main._approach_position, main._approach_left = False, 100.
+        for _ in range(20):
+            now[0] += 1
+            main.approach_walk_step()
+        assert begun and begun[0] > 114
+
+
 class TestStall:
     def test_the_way_is_no_progress(self, monkeypatch):
         # 12-23: she stood at the wall for ten minutes, misread distances and the goal unread for a moment counted as
@@ -129,6 +238,23 @@ class TestStall:
             now[0] += 1
             stalled = state.combat_progress_update(read=False)
         assert stalled == 121
+
+
+class TestApproachGoal:
+    def test_one_unread_look(self, monkeypatch):
+        # 12-23: the line before a white wall is missed on 10 of 98 looks, and a look can take 7 s
+        now, goal = [100.], [True]
+        monkeypatch.setattr('time.time', lambda: now[0])
+        main = type('Main', (ApproachWalk,), {'is_combat_approach': lambda self: goal[0], 'joystick': None})()
+        main.approach_walk_begin()
+        goal[0] = False
+        assert not main.is_approach_goal()
+        out = []
+        main._approach_seen = now[0]
+        for goal[0] in (True, False, True, False, False, True):
+            out.append(main.is_approach_goal())
+            now[0] += 5
+        assert out == [True, True, True, True, False, True]
 
 
 class TestDistanceReader:
@@ -161,7 +287,7 @@ class SceneWorld(World):
     # Metres up she walks and jumps from a cell to the next
     step_up, jump_up = 0.4, 1.5
 
-    def __init__(self, seed, route, way, reading, follow=20.):
+    def __init__(self, seed, route, way, reading, follow=-4.):
         super().__init__(seed, 10, reading)
         self.fallen = 0
         self.look, self.late, self.follow = 1., 0.6, follow
@@ -232,6 +358,15 @@ class SceneWorld(World):
             self.past.append((self.now, self.x, self.y, self.yaw))
 
 
+class SceneStick(WorldStick):
+    """A drag turns the view by as much as asked, 4.5 degrees off (39 drags of 12-23)"""
+
+    def camera_turn(self, degree):
+        self.world.turning += degree + self.world.rng.gauss(0, 4.5)
+        self.camera = degree
+        self.world.run(0.2)
+
+
 def walk(monkeypatch, world, dungeon, seconds=100, get=False):
     """
     Returns:
@@ -255,7 +390,7 @@ def walk(monkeypatch, world, dungeon, seconds=100, get=False):
             return False
 
     main = Main()
-    main.joystick = WorldStick(world)
+    main.joystick = SceneStick(world)
     main.approach_walk_begin()
     main._approach_way = world.position.way - 1
     main._approach_first = round(math.dist(world.back, world.position.route.places[0][[0, 2]]))
@@ -269,7 +404,7 @@ def walk(monkeypatch, world, dungeon, seconds=100, get=False):
 
 
 class TestWalk:
-    @pytest.mark.parametrize('follow', [0., 20., 40.])
+    @pytest.mark.parametrize('follow', [-9., -4., 1.])
     @pytest.mark.parametrize('way', [1, 2, 3])
     def test_arrives(self, monkeypatch, way, follow):
         for seed in range(2):
