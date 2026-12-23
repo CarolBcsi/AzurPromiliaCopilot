@@ -180,7 +180,7 @@ def test_a_plate_without_a_tag_in_a_challenge(monkeypatch):
 
 
 def test_a_sheet_of_the_plates_before_the_fight(monkeypatch):
-    """12-23: 5 of 12 camps ended with nothing to fight, and one last frame does not say which plate kept it so"""
+    """12-23: 7 of 12 camps ended with nothing to fight, and one last frame does not say which plate kept it so"""
     ui = _ui(monkeypatch, [], [OWN[1], UNTAGGED], species={OWN[1].icon: 500156})
     kept, lines = [], []
     monkeypatch.setattr(farm, 'save_sheet', lambda sheet, folder, name, keep: kept.append((sheet, name, keep)) or name)
