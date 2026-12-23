@@ -106,6 +106,8 @@ ESCAPES = 2
 # kibo took a member from 30 % to 4 % in 70 s
 WITHDRAW_METRES = 40.
 WITHDRAW_TURNS = (0, 90, -90)
+# A long way back ends so far from it, out of reach of the own kibo
+TRAVEL_METRES = 30.
 REST_HP = 0.5
 HEALED_HP = 0.9
 # Seconds without the marker after a catch: it was the special one
@@ -716,6 +718,8 @@ class SpecialKiboCatch(KiboCatch):
             out: page_main, on foot
         """
         self.ensure_on_foot()
+        # A revive or a teleport brings it out, and it would hit the kibo
+        self.kibo_follower_away()
         if position is not None:
             self._special_at = position
         if around:
@@ -728,6 +732,7 @@ class SpecialKiboCatch(KiboCatch):
         behind = False
         sides = set()
         gone_to = self._special_at is None
+        travelled = False
         steep = ''
         cross = 0
         self._special_seen = []
@@ -742,12 +747,15 @@ class SpecialKiboCatch(KiboCatch):
             if marker is None:
                 if not gone_to and (position is not None or self.special_metres() > CATCH_REACH):
                     # Back to where it stood, after a fight 40 m away or from a node
-                    gone_to = True
-                    if self.special_metres() > WITHDRAW_METRES * 2:
-                        self.world_goto(self.minimap.plane, self._special_at, threshold=CATCH_METRES,
+                    if self.special_metres() > WITHDRAW_METRES * 2 and not travelled:
+                        # The way may teleport or end in a revive: the own kibo is put away before the last metres
+                        travelled = True
+                        self.world_goto(self.minimap.plane, self._special_at, threshold=TRAVEL_METRES,
                                         allow_teleport=not self._rare)
                         self.ensure_on_foot()
+                        self.kibo_follower_away()
                     else:
+                        gone_to = True
                         self.goto(Waypoint(self._special_at, threshold=CATCH_METRES, timeout=40))
                     continue
                 self._special_icon = None
@@ -1095,7 +1103,8 @@ class SpecialKiboCatch(KiboCatch):
 
     def special_rest(self):
         """
-        The healthiest member comes in; if none has REST_HP, the star node of the map heals the team.
+        The healthiest member comes in; if none has REST_HP, the star node of the map heals the team. special_approach()
+        walks back from there.
 
         Pages:
             in: page_main, no fight
@@ -1125,11 +1134,6 @@ class SpecialKiboCatch(KiboCatch):
         for _ in self.loop(timeout=8):
             if not self.is_hp_bar() or self.hp_ratio() >= HEALED_HP:
                 break
-        # Not to be read right after the teleport, while it comes out
-        self.kibo_follower_away()
-        if self._special_at is not None:
-            self.world_goto(self.minimap.plane, self._special_at, threshold=15.)
-            self.ensure_on_foot()
 
     def special_step_back(self):
         """
@@ -1162,6 +1166,7 @@ class SpecialKiboCatch(KiboCatch):
         limit = self._special_limit or Timer(RARE_SECONDS).start()
         cards = 0
         escapes = lost = unlocked = unreadable = 0
+        rested = False
         rounds = RARE_ROUNDS if self._rare else 1
         self.knocked_out = 0
         while not limit.reached():
@@ -1169,8 +1174,10 @@ class SpecialKiboCatch(KiboCatch):
                 logger.warning('A special kibo is here: cards only')
                 return 'special'
             calmed = False
-            if not self._rare and (self.is_special_hidden() or self.special_tired()):
+            if not self._rare and (self.is_special_hidden() or not rested and self.special_tired()):
                 calm = self.special_withdraw()
+                # Nothing heals the team: not tried again before every throw
+                rested = calm and self.special_tired()
                 if calm and self.is_hp_bar() and self.hp_ratio() < ESCAPE_HP:
                     return 'weak'
                 if not calm or self.special_approach() is None:
@@ -1535,12 +1542,19 @@ class SpecialKiboCatch(KiboCatch):
             self._special_limit = Timer(self.config.SpecialKibo.CatchMinutes * 60).start()
             self.kibo_follower_away()
             marker = self.special_approach(sight.position if sight is not None else None)
-            gone = False
+            gone = rested = False
+            fights = 0
             while marker is None:
                 if self._special_limit.reached():
                     break
-                if self.is_special_hidden() or self.special_tired():
+                if self.is_special_hidden():
                     # A fight hides it
+                    fights += 1
+                    if fights >= LOST_LOOKS:
+                        break
+                    self.special_withdraw()
+                elif not rested and self.special_tired():
+                    rested = True
                     self.special_withdraw()
                 else:
                     gone = self.special_gone()
@@ -1655,8 +1669,8 @@ class SpecialKiboCatch(KiboCatch):
                          'the kibo box is full, not caught, it may still be there'),
             'knocked': ('它每次都把星结打断，没有抓到，它可能还在原地',
                         'it broke off every star-link, not caught, it may still be there'),
-            'weak': ('队伍血量太低，附近也没有地方恢复，没有抓到，它可能还在原地',
-                     'the team is too low and nothing near heals it, not caught, it may still be there'),
+            'weak': ('队伍血量太低，没能恢复，没有抓到，它可能还在原地',
+                     'the team is too low and could not be healed, not caught, it may still be there'),
             'limit': ('用掉的星结卡到设置的上限了，没有抓到，它可能还在原地',
                       'as many cards thrown as you set, not caught, it may still be there'),
             'left': ('试了很多次没有抓到，它可能还在原地', 'many tries, not caught, it may still be there'),

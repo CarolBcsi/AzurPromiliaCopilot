@@ -12,7 +12,7 @@ import pytest
 from module.config.config import Config
 from tasks.kibo import special_catch
 from tasks.kibo.marker import MINIMAP_RIM, ORBIT, MinimapSpecial, SpecialMarker, marker_side
-from tasks.kibo.special_catch import CATCH_METRES, SpecialKiboCatch, place_by_distances, way_left
+from tasks.kibo.special_catch import CATCH_METRES, LOST_LOOKS, SpecialKiboCatch, place_by_distances, way_left
 from tasks.map.resource.resource import angle_diff, bearing, distance
 
 FOCAL = 623.5
@@ -281,6 +281,52 @@ def test_a_fight_before_it_is_seen():
     main.special_read_name = lambda marker: '星彩松野鹿'
     main.special_catch = lambda marker, kind: 'caught'
     assert main.special_run() == 'caught' and fight == [False]
+
+
+def test_tired_and_not_there(clock):
+    # Nothing heals the team: that it is gone is still found out, and told
+    main = Place(around(90, 4), there=False)
+    main.special_tired = lambda: True
+    main._special_height = 0.
+    withdraws = []
+    main.special_withdraw = lambda: withdraws.append(clock.tick(25)) or True
+    main.special_quiet = lambda seconds: True
+    assert main.special_run() == 'left' and len(withdraws) == 1
+    assert '没有找到' in main.reports[-1][1]
+
+
+def test_a_fight_that_never_ends(clock):
+    main = Place(around(90, 4), there=False)
+    main.is_special_hidden = lambda: True
+    main.special_tired = lambda: False
+    withdraws = []
+    main.special_withdraw = lambda: withdraws.append(clock.tick(60))
+    assert main.special_run() == 'left' and len(withdraws) < LOST_LOOKS
+    assert '还在' in main.reports[-1][1]
+
+
+def test_the_own_kibo_is_put_away_on_the_way_back():
+    # A team wipe or a teleport on the way brought it out
+    main = Place(around(90, 300))
+    main._special_at = main.kibo[:2]
+    out, where = [True], []
+
+    def away():
+        out[0] = False
+        where.append(main.metres())
+
+    def travel(plane, position, threshold=None, height=None, allow_teleport=True):
+        assert threshold >= 25 and not out[0]
+        out[0] = True
+        main.at = around(90, 300 - threshold)[:2]
+        main.minimap.position = main.at
+        return True
+
+    main.kibo_follower_away, main.world_goto = away, travel
+    walk = main.walk
+    main.walk = lambda *args, **kwargs: (out[0] and pytest.fail('it is out')) or walk(*args, **kwargs)
+    assert main.special_approach() is not None and main.metres() <= CATCH_METRES + 1
+    assert len(where) == 2 and min(where) >= 25
 
 
 @pytest.mark.parametrize('mount', [True, False])
