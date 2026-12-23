@@ -8,7 +8,8 @@ EventSim: the training sims of an event, 花会缘结之约 (60001) and 刃鸣�
 What a sim is comes from assets/event/sim/<id>.json, a new one needs its data and the templates of its skin.
 Config record of an event (tasks/event/record.py), field `sim`: {"end": 202, "best": 9818, "tried": 9818, "more": 0}:
 the ending the run in progress is for, the best final score seen, the one the endless trial was last fought with, and
-runs played after the last ending.
+runs played after the last ending. "left": "2026-12-23" is the game day the event was left out on, its page had another
+name.
 """
 import re
 from difflib import SequenceMatcher
@@ -23,6 +24,7 @@ from assets.event.sim.asset import SIM_EARLY_CHECK, SIM_HUB_CHECK, SIM_HUB_RUNNI
 from assets.freebies.asset import EVENT_CHECK
 from module.base.button import ClickButton
 from module.base.frames import save_frame
+from module.base.server_day import server_day
 from module.exception import GameStuckError
 from module.ocr.ocr import Ocr
 from module.turns import TurnLimit, turn_delay
@@ -353,6 +355,33 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             out.append(ident)
         return out
 
+    def sim_left_out(self, ident):
+        """
+        Returns:
+            bool: If the page of the event had another name today
+        """
+        return event_records(self.config).get(str(ident), {}).get('sim', {}).get('left') == server_day()
+
+    def sim_leave_out(self, error):
+        """
+        Leaves the sim that is loaded out until the reset and tells the player.
+
+        Args:
+            error (SimOtherPageError):
+        """
+        from module.main import privacy_mask
+        from module.notify import notify_lang, send, text
+        event = GameEvent.find(self.sim.id)
+        logger.error(f'{error}. It is left out for today')
+        self.sim_record_set(left=server_day())
+        file = save_frame(privacy_mask(self.device.image), 'event', 'sim_other_page', keep=10)
+        lang = notify_lang(self.config)
+        send(self.config, 'need_you', text(lang, f'今天不打{event.cn}', f'{event.cn} is left out today'), [
+            text(lang, '打开的页面不是这个活动，或者读不出活动名。没有点击页面上的任何内容，明天再试',
+                 'The page that opened is not the one of this event, or its name was not readable. Nothing on it was '
+                 'clicked, the next try is tomorrow'),
+            text(lang, f'截图：{file}', f'Screenshot: {file}') if file else ''])
+
     @alasio_task('EventSim')
     def run(self):
         limit = TurnLimit(self.config, self.config.EventSim.TimeLimit * 60).start()
@@ -361,7 +390,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         # An ending pays more than a run after the last one, so the endings of all events come first
         turns = [(ident, False) for ident in events] if len(events) > 1 else []
         turns += [(ident, True) for ident in events]
-        lost = set()
+        lost = {ident for ident in events if self.sim_left_out(ident)}
         for ident, extra in turns:
             if ident in lost:
                 continue
@@ -369,12 +398,10 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             try:
                 opened = self.sim_enter()
             except SimOtherPageError as e:
-                # An error of the game would click or restart. Nothing is touched, the next try is after the reset
-                from module.main import privacy_mask
-                logger.error(f'{e}. The task stops here')
-                save_frame(privacy_mask(self.device.image), 'event', 'sim_other_page', keep=10)
-                turn_delay(self.config, more=False)
-                return
+                # Only this one is left out. The way to the other, or to the main screen, begins with the X of the page
+                self.sim_leave_out(e)
+                lost.add(ident)
+                continue
             if not opened:
                 continue
             if not self.sim_play(limit, extra=extra):

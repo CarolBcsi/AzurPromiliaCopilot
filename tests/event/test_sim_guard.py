@@ -105,19 +105,60 @@ class TestEnter:
                 main.sim_enter()
         assert not clicks
 
-    @image('event/sim/jp_sim_hub_60001.webp')
-    def test_task_stops(self, main: EventSim, monkeypatch, fast):
-        clicks = self.enter(main, monkeypatch, 60002)
-        done = []
-        monkeypatch.setattr(main, 'sim_load', lambda ident: None)
-        monkeypatch.setattr(main, 'sim_events', lambda: [60002, 60001])
-        monkeypatch.setattr(main, 'sim_play', lambda *_, **__: done.append('play'))
+    @staticmethod
+    def play(main, monkeypatch, events, wrong):
+        """
+        Plays a turn in which the page of one event has another name.
+
+        Returns:
+            list: What was done, in order
+        """
+        done, records = [], {}
+        load = main.sim_load
+
+        def enter():
+            done.append(('enter', main.sim.id))
+            if main.sim.id == wrong:
+                raise SimOtherPageError('The page that opened is another one')
+            return True
+
+        monkeypatch.setattr(main, 'sim_load', load)
+        monkeypatch.setattr(main, 'sim_events', lambda: events)
+        monkeypatch.setattr(main, 'sim_enter', enter)
+        monkeypatch.setattr(main, 'sim_play', lambda *_, **__: done.append(('play', main.sim.id)) or True)
         monkeypatch.setattr(main, 'ui_goto_main', lambda: done.append('main'))
-        monkeypatch.setattr(sim, 'save_frame', lambda *_, **__: done.append('frame'))
+        monkeypatch.setattr(sim, 'event_records', lambda config: records)
+        monkeypatch.setattr(sim, 'event_record_set', lambda config, ident, **values: records.setdefault(
+            str(ident), {}).update(values))
+        monkeypatch.setattr(sim, 'save_frame', lambda *_, **__: done.append('frame') or 'log/event/x.png')
+        monkeypatch.setattr('module.notify.send', lambda config, event, title, lines: done.append((event, *lines)))
         monkeypatch.setattr(sim, 'turn_delay', lambda config, more: done.append(more))
+        return done, records
+
+    @pytest.mark.parametrize('events', [[60001, 60002], [60002, 60001]])
+    @pytest.mark.parametrize('wrong', [60001, 60002])
+    @image('event/sim/jp_sim_hub_60001.webp')
+    def test_only_this_event_is_left_out(self, main: EventSim, monkeypatch, events, wrong):
+        clicks = watch(main, monkeypatch)
+        main.sim_lost = False
+        done, records = self.play(main, monkeypatch, events, wrong)
+        other, = set(events) - {wrong}
         main.run()
-        # No click, no way back to the main screen, not the other event either
-        assert done == ['frame', False] and not clicks
+        # Opened once, never played. The other one gets both of its turns, then the way to the main screen
+        assert done.count(('enter', wrong)) == 1 and ('play', wrong) not in done
+        assert done.count(('play', other)) == 2 and done[-2:] == ['main', False]
+        # The player is told, with the frame, and nothing was clicked on the page
+        told, = [row for row in done if isinstance(row, tuple) and row[0] == 'need_you']
+        assert 'log/event/x.png' in told[-1] and done.count('frame') == 1 and not clicks
+        assert records[str(wrong)]['sim']['left'] == sim.server_day()
+        # Later turns of the day leave it out too, the next day tries it again
+        done.clear()
+        main.run()
+        assert ('enter', wrong) not in done and done.count(('play', other)) == 2
+        monkeypatch.setattr(sim, 'server_day', lambda: '2030-01-01')
+        done.clear()
+        main.run()
+        assert ('enter', wrong) in done
 
 
 @pytest.mark.parametrize('ident, x, y, radius', [(60001, 948, 574, 16), (60002, 946, 604, 18)])

@@ -6,6 +6,7 @@ A tap on a portrait or an effect opens a card with 升级 and its price, a tap o
 for this currency, so all of it is spent.
 """
 import re
+import unicodedata
 
 import cv2
 import numpy as np
@@ -33,8 +34,19 @@ SIM_GROWTH_CLOSE = ClickButton((1218, 18, 1257, 57), name='SIM_GROWTH_CLOSE')
 # Beside a card, one after the other: the map moves with a card and a portrait may come to stand there
 SIM_GROWTH_BLANK = tuple(ClickButton((x - 8, y - 6, x + 8, y + 6), name='SIM_GROWTH_BLANK') for x, y in (
     (250, 290), (1030, 290), (640, 80)))
+# From a name up to its LV.4, and the highest level of a supporter in both events (game_events_cul_excultivation)
+SIM_GROWTH_LEVEL_UP = (12, 36)
+SIM_GROWTH_TOP = 4
 # Level ups in one visit, a loop that buys nothing ends there
 SIM_GROWTH_MOST = 40
+
+
+def plain_kana(text):
+    """
+    Returns:
+        str: Without the marks that turn キ into ギ, on a small name one of them is half the difference
+    """
+    return ''.join(c for c in unicodedata.normalize('NFD', text) if not unicodedata.combining(c))
 
 
 def find_level_up(image):
@@ -60,12 +72,19 @@ def find_level_tag(image):
         image (np.ndarray):
 
     Returns:
-        bool: If a card is open, by its orange Lv.1
+        bool: If a card is open, by its Lv.1: orange in 刃鸣！狩猎盛典！, pink in 花会缘结之约
     """
     red, green, blue = (image[..., i].astype(np.int16) for i in range(3))
-    mask = (red > 215) & (green > 95) & (green < 165) & (blue < 125)
-    _, _, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
-    return any(count > 800 and 50 < width < 95 and 15 < height < 28 for _, _, width, height, count in stats[1:])
+    orange = (red > 215) & (green > 95) & (green < 165) & (blue < 125)
+    _, _, stats, _ = cv2.connectedComponentsWithStats(orange.astype(np.uint8))
+    if any(count > 800 and 50 < width < 95 and 15 < height < 28 for _, _, width, height, count in stats[1:]):
+        return True
+    # The end of a band that comes from blue, the white text is closed. Petals of the map are pink too, but no bar
+    pink = (red > 228) & (green > 95) & (green < 172) & (blue < 188) & (red - green > 70)
+    pink = cv2.morphologyEx(pink.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(pink)
+    return any(38 < width < 60 and 17 < height < 26 and count > 0.8 * width * height
+               for _, _, width, height, count in stats[1:])
 
 
 class SimGrowth(SimReward):
@@ -114,22 +133,34 @@ class SimGrowth(SimReward):
             # The highest level, or too little left
             if shown.reached() and self.click_interval(SIM_GROWTH_BLANK[closes % len(SIM_GROWTH_BLANK)], interval=2):
                 closes += 1
+        # The taps are few on each, the many supporters of a visit are no loop
+        self.device.click_record_remove(button)
         return bought
 
     def sim_growth_names(self):
         """
         Returns:
-            dict[int, ClickButton]: Supporters of the map on screen, id -> portrait
+            dict[int, ClickButton | None]: Supporters of the map on screen, id -> portrait, None at the highest level
         """
         rows = {i: row for i, row in self.sim.assists.items() if not row['kibo']}
+        plain = {plain_kana(name): i for i, row in rows.items() for name in row['name'].values()}
         out = {}
         for ocr in OCR_SIM_GROWTH:
-            for result in ocr.detect_and_ocr(self.device.image):
-                ident = self.sim.match(result.ocr_text, rows, threshold=0.7)
+            results = ocr.detect_and_ocr(self.device.image)
+            tops = [r.center for r in results
+                    if (m := re.search(r'^L[vV]\W?(\d)$', r.ocr_text)) and int(m[1]) >= SIM_GROWTH_TOP]
+            for result in results:
+                ident = self.sim.match(result.ocr_text, rows, threshold=0.7) or plain.get(plain_kana(result.ocr_text))
                 x, y = result.center
-                if ident is None or ident in out or y - SIM_GROWTH_UP < 60:
+                if ident is None or ident in out:
+                    continue
+                low, high = SIM_GROWTH_LEVEL_UP
+                if any(abs(x - tx) < 30 and low < y - ty < high for tx, ty in tops):
+                    out[ident] = None
                     continue
                 y -= SIM_GROWTH_UP
+                if y < 60:
+                    continue
                 out[ident] = ClickButton((x - 15, y - 12, x + 15, y + 12), name='SIM_GROWTH_PORTRAIT')
         return out
 
@@ -165,7 +196,11 @@ class SimGrowth(SimReward):
                     self.device.drag(*drag, name='SIM_GROWTH_DRAG')
                     self.wait_until_stable(SIM_GROWTH_VIEW, timeout=Timer(2, count=4))
                 # The map moves with every card, so the names are read again
-                while todo := {i: b for i, b in self.sim_growth_names().items() if i in wanted and i not in seen}:
+                while names := self.sim_growth_names():
+                    seen.update(i for i, button in names.items() if button is None)
+                    todo = {i: button for i, button in names.items() if i in wanted and i not in seen}
+                    if not todo:
+                        break
                     ident, button = next(iter(todo.items()))
                     seen.add(ident)
                     bought = self.sim_level_up(button)

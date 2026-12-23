@@ -11,6 +11,7 @@ from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.event.sim.asset import (
     SIM_ENDLESS_APPLY, SIM_ENDLESS_GO, SIM_ENDLESS_RESULT, SIM_HUB_RUNNING, SIM_SOUL_SKIP,
     SIM_TRIAL_TEAM)
+from module.base.button import ClickButton
 from module.base.lang import set_game_lang
 from module.ocr.ocr import BoxedResult
 from tasks.base.page import page_event_sim
@@ -18,6 +19,7 @@ from tasks.event import page as event_page
 from tasks.event.keywords import GameEvent
 from tasks.event.sim.digits import SIM_DIGITS
 from tasks.event.sim.endless import OCR_SIM_ENDLESS_CARD, OCR_SIM_ENDLESS_SCORE, OCR_SIM_ENDLESS_USED
+from tasks.event.sim.growth import find_level_tag, find_level_up
 from tasks.event.sim.page import OCR_SIM_ATTRS, OCR_SIM_END_SCORE, OCR_SIM_GAINS, SIM_TRAIN_MOOD_AREA
 from tasks.event.sim.reward import (
     OCR_SIM_QUEST, OCR_SIM_QUEST_STATE, OCR_SIM_REWARD_STATE, SIM_QUEST_TABS, parse_quests)
@@ -81,6 +83,36 @@ class TestEnter:
     def test_team_on_bright_ground(self, main: EventSim):
         assert not main.appear(SIM_TRIAL_TEAM)
         assert main.sim_page() == 'trial_team'
+
+
+class TestGrowth:
+    @frame('growth_60001')
+    def test_names(self, main: EventSim):
+        main.sim_load(60001)
+        names = {main.sim.assists[i]['name']['cn']: button for i, button in main.sim_growth_names().items()}
+        # LV.4 is the highest
+        assert {name for name, button in names.items() if button is None} == {'西芙莉雅', '枫糖', '寒悠悠'}
+        # Read as コムキ
+        assert names['小麦穗'] is not None and find_level_tag(main.device.image)
+        assert find_level_up(main.device.image)
+
+    def test_card_of_the_highest_level(self):
+        image = load_image('growth_top_60001')
+        assert find_level_tag(image) and find_level_up(image) is None
+
+    @pytest.mark.parametrize('name', ['memory_60002', 'hub_60001', 'run_60001'])
+    def test_no_card(self, name):
+        assert not find_level_tag(load_image(name)) and find_level_up(load_image(name)) is None
+
+    @frame('growth_60001')
+    def test_many_supporters_are_no_loop(self, main: EventSim, monkeypatch):
+        removed = []
+        monkeypatch.setattr(main.device, 'click', lambda button, **_: None)
+        monkeypatch.setattr(main.device, 'click_record_remove', lambda button: removed.append(str(button)),
+                            raising=False)
+        monkeypatch.setattr(main, 'loop', lambda **_: iter(()))
+        main.sim_level_up(ClickButton((740, 346, 770, 370), name='SIM_GROWTH_PORTRAIT'))
+        assert removed == ['SIM_GROWTH_PORTRAIT']
 
 
 class TestRun:
