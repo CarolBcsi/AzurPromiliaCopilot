@@ -114,6 +114,9 @@ class SimGrowth(SimReward):
                 shown.reset()
                 if closes or opens >= 3:
                     if away.reached():
+                        # The many supporters of a visit are no loop. A card that does not close stays in the record
+                        self.device.click_record_remove(button)
+                        self.device.click_record_remove(SIM_GROWTH_BLANK[0])
                         break
                 elif self.click_interval(button, interval=3):
                     opens += 1
@@ -133,8 +136,6 @@ class SimGrowth(SimReward):
             # The highest level, or too little left
             if shown.reached() and self.click_interval(SIM_GROWTH_BLANK[closes % len(SIM_GROWTH_BLANK)], interval=2):
                 closes += 1
-        # The taps are few on each, the many supporters of a visit are no loop
-        self.device.click_record_remove(button)
         return bought
 
     def sim_growth_names(self):

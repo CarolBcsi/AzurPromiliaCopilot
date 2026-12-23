@@ -11,10 +11,12 @@ from alasio.testing.screenshot import image
 from alasio.testing.screenshot_device import ScreenshotDevice
 
 from assets.base.popup.asset import POPUP_CANCEL
+from module.base.button import ClickButton
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from module.exception import GameNotRunningError, GameStuckError, GuideWaitsError
 from tasks.base.page import Page, page_event_sim
+from tasks.event.keywords import GameEvent
 from tasks.event.page import EVENT_TABS
 from tasks.event.sim import endless, run, sim
 from tasks.event.sim.data import SimData
@@ -104,6 +106,23 @@ class TestEnter:
             with pytest.raises(SimOtherPageError, match='is not'):
                 main.sim_enter()
         assert not clicks
+
+    @pytest.mark.parametrize('there', [True, False])
+    @pytest.mark.parametrize('stage', [False, True])
+    @image('event/sim/jp_sim_tabs.webp')
+    def test_tab_below_the_end_of_the_list(self, main: EventSim, monkeypatch, fast, stage, there):
+        """The tab that was tapped became a banner and is cut off, the list has to be moved again"""
+        clicks = self.enter(main, monkeypatch, 60002)
+        shows = []
+        # sim_enter() shows it once before
+        needed = 1 if stage else 2
+        tab = ClickButton((100, 500, 190, 524), name='EVENT_TAB'), False
+        monkeypatch.setattr(main, 'event_tab_show',
+                            lambda event: shows.append(event.id) or there or len(shows) < needed)
+        monkeypatch.setattr(main, 'event_tab_find', lambda event: tab if len(shows) >= needed else None)
+        opened = main.event_stage_wait(GameEvent.find(60002)) if stage else main.sim_enter()
+        assert not opened
+        assert len(shows) == needed and set(clicks) == ({'EVENT_TAB'} if there else set())
 
     @staticmethod
     def play(main, monkeypatch, events, wrong):

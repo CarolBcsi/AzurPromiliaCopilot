@@ -1,11 +1,13 @@
 """
 The pages of the training sims, JP frames of 2026-12-22. Every page is told by an icon that both clients share.
 """
+import collections
 import os
 
 import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
+from alasio.testing.screenshot_device import ScreenshotDevice
 
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.event.sim.asset import (
@@ -13,6 +15,9 @@ from assets.event.sim.asset import (
     SIM_TRIAL_TEAM)
 from module.base.button import ClickButton
 from module.base.lang import set_game_lang
+from module.config.config import Config
+from module.device.device import Device
+from module.exception import GameTooManyClickError
 from module.ocr.ocr import BoxedResult
 from tasks.base.page import page_event_sim
 from tasks.event import page as event_page
@@ -35,6 +40,38 @@ def load_image(name):
 
 def frame(name):
     return image(f'event/sim/jp_sim_{name}.webp')
+
+
+class GrowthDevice(ScreenshotDevice):
+    """The page of the supporters with the click record of a real device. A tap on a portrait opens its card"""
+    click_record_add = Device.click_record_add
+    click_record_check = Device.click_record_check
+    click_record_clear = Device.click_record_clear
+    click_record_remove = Device.click_record_remove
+
+    def __init__(self, taps, card):
+        self.pages = load_image('memory_60002'), load_image(card)
+        self.click_record = collections.deque(maxlen=30)
+        self.taps, self.opened, self.beside, self.open, self.time = taps, 0, 0, False, 1000.
+        super().__init__(self.pages[0])
+
+    def now(self):
+        return self.time
+
+    def screenshot(self):
+        self.time += 0.5
+        self.set_image(self.pages[self.open])
+        return self.image
+
+    def click(self, button, control_check=True):
+        self.click_record_add(button)
+        self.click_record_check()
+        if str(button) == 'SIM_GROWTH_PORTRAIT':
+            self.open, self.beside = True, 0
+            self.opened += 1
+        else:
+            self.beside += 1
+            self.open = self.beside != self.taps
 
 
 class TestHub:
@@ -104,15 +141,25 @@ class TestGrowth:
     def test_no_card(self, name):
         assert not find_level_tag(load_image(name)) and find_level_up(load_image(name)) is None
 
-    @frame('growth_60001')
-    def test_many_supporters_are_no_loop(self, main: EventSim, monkeypatch):
-        removed = []
-        monkeypatch.setattr(main.device, 'click', lambda button, **_: None)
-        monkeypatch.setattr(main.device, 'click_record_remove', lambda button: removed.append(str(button)),
-                            raising=False)
-        monkeypatch.setattr(main, 'loop', lambda **_: iter(()))
-        main.sim_level_up(ClickButton((740, 346, 770, 370), name='SIM_GROWTH_PORTRAIT'))
-        assert removed == ['SIM_GROWTH_PORTRAIT']
+    @pytest.mark.parametrize('taps', [1, 2, 0])
+    @pytest.mark.parametrize('card', ['growth_60001', 'growth_top_60001'])
+    def test_click_record(self, monkeypatch, card, taps):
+        """
+        Twenty supporters that can not be paid, or are at the highest level. A card closes at that many taps beside it,
+        0 for never
+        """
+        device = GrowthDevice(taps, card)
+        monkeypatch.setattr('alasio.base.timer.time.perf_counter', device.now)
+        main = EventSim(Config('template', task='EventSim'), device=device)
+        monkeypatch.setattr(main, 'sim_growth_money', lambda: 0)
+        portrait = ClickButton((740, 346, 770, 370), name='SIM_GROWTH_PORTRAIT')
+        if taps:
+            for _ in range(20):
+                assert main.sim_level_up(portrait) == 0 and not device.open
+            assert device.opened == 20 and not device.click_record
+        else:
+            with pytest.raises(GameTooManyClickError):
+                main.sim_level_up(portrait)
 
 
 class TestRun:

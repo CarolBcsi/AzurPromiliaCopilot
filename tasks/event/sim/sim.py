@@ -88,12 +88,11 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         self.ui_ensure(page_event)
         # The tabs slide in after the page opens
         self.wait_until_stable(EVENT_TABS.button, timeout=Timer(3, count=6))
-        if EVENT_TABS.insight(self, find=lambda: self.event_tab_find(event)) is None \
-                and EVENT_TABS.insight(self, find=lambda: self.event_tab_find(event), forward=False) is None:
-            logger.info(f'The events page has no {event.cn}')
+        if not self.event_tab_show(event):
             return False
         settled = Timer(1.5, count=3).start()
         shown = Timer(1.5, count=3).start()
+        hidden = Timer(2, count=2)
         asked = Timer(1, count=2)
         names = 0
         for _ in self.loop(timeout=50):
@@ -131,7 +130,13 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             if self.appear(EVENT_CHECK):
                 tab = self.event_tab_find(event)
                 if tab is None:
+                    if hidden.start().reached():
+                        hidden.clear()
+                        shown.reset()
+                        if not self.event_tab_show(event):
+                            return False
                     continue
+                hidden.clear()
                 button, selected = tab
                 if not selected:
                     self.click_interval(button, interval=2)
