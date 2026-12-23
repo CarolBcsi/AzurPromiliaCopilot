@@ -36,8 +36,8 @@ NOT_REACHED = {
     ('_run_options', 'Explore'),
     # Chest gives sweep_minigame_types() its own regions, and comes to no puzzle of the kibo grid
     ('_region_options', 'WorldExplore'), ('_puzzle_grid_mode', 'WorldExplore'), ('_puzzle_grid_order', 'WorldExplore'),
-    # Chest plays the guarded chests with the defaults: all of them, and without CombatSquad
-    ('_mg_combat_squad_enabled', 'WorldExplore'), ('_challenges_only', 'WorldExplore'),
+    # Chest plays all of its guarded chests, ChallengeOnly is for the minigames of WorldExplore
+    ('_challenges_only', 'WorldExplore'),
 }
 
 
