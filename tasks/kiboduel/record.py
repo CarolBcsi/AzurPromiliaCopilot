@@ -70,6 +70,8 @@ class DuelRecord:
         # Name of the side quest the player had tracked before a visit to a duel master, '' for none. None if there is
         # nothing to put back
         self.tracked = data.get('tracked')
+        # Runs that did not find it in the quest log
+        self.missed = int(data.get('missed', 0))
         # Names of the duelists that held the region level up at the last look, for the player
         self.blocked = [str(name) for name in data.get('blocked', [])]
         # Names of the side quests that open the next region level, for the player
@@ -92,7 +94,7 @@ class DuelRecord:
         self.file.save({'losses': {str(k): v for k, v in self.losses.items()},
                         'absences': {str(k): v for k, v in self.absences.items()},
                         'left': {str(k): v for k, v in self.left.items()},
-                        'tracked': self.tracked,
+                        'tracked': self.tracked, 'missed': self.missed,
                         'blocked': self.blocked, 'quests': self.quests, 'power': self.power,
                         'lessons': self.lessons, 'lesson_tries': self.lesson_tries,
                         'lesson_times': self.lesson_times})
@@ -178,7 +180,16 @@ class DuelRecord:
         Args:
             name (str | None): The side quest tracked before a visit changes it, '' for none, None once it is put back
         """
-        self.tracked = name
+        self.tracked, self.missed = name, 0
+        self.save()
+
+    def tracked_missed(self):
+        """
+        A run did not find the quest to put back in the quest log. The second one in a row drops it
+        """
+        self.missed += 1
+        if self.missed >= 2:
+            self.tracked, self.missed = None, 0
         self.save()
 
     def reached(self, stage):

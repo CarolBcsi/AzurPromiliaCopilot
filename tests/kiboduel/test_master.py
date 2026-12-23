@@ -8,7 +8,7 @@ from alasio.base.timer import Timer
 from alasio.testing.screenshot import image
 
 from assets.story.asset import STORY_OPTION
-from module.exception import GameStuckError
+from module.exception import GameStuckError, NeedPlayerError
 from tasks.kiboduel.keywords import DuelArea, DuelStage
 from tasks.kiboduel.kiboduel import KiboDuel
 from tasks.kiboduel.master import MASTER_AFTER_DUEL, gate_quest_names, master_of, master_row, quest_names
@@ -104,7 +104,7 @@ class Visit(KiboDuel):
         if isinstance(self.listed, Exception):
             raise self.listed
         if self.listed:
-            self.tracked = names[0]
+            self.tracked = names if isinstance(names, str) else names[0]
         return self.listed
 
     def world_goto(self, plane, position, threshold=1, height=None):
@@ -255,7 +255,7 @@ class TestVisit:
 
 
 class TestTracked:
-    QUEST = ('米蒂的成人礼',)
+    QUEST = '米蒂的成人礼'
 
     def test_put_back(self):
         record = DuelRecord(FakeFile())
@@ -264,12 +264,13 @@ class TestTracked:
         main.duel_start = lambda: noted.append(DuelRecord(record.file).tracked) or True
         assert main.duel_master(TERARA, record) == (True, 1)
         # Noted in the file for as long as it is changed
-        assert noted == list(self.QUEST) and DuelRecord(record.file).tracked is None
-        assert main.tracks == [TERARA.names, self.QUEST] and main.tracked == self.QUEST[0]
+        assert noted == [self.QUEST] and DuelRecord(record.file).tracked is None
+        assert main.tracks == [TERARA.names, self.QUEST] and main.tracked == self.QUEST
         assert main.calls[-1] == 'main'
 
-    @pytest.mark.parametrize('error', [GameStuckError('stuck'), KeyboardInterrupt()])
-    def test_put_back_after_an_error(self, error):
+    @pytest.mark.parametrize('error', [ValueError('own'), GameStuckError('stuck'), NeedPlayerError('player'),
+                                       KeyboardInterrupt()])
+    def test_after_an_error(self, error):
         record = DuelRecord(FakeFile())
         main = Visit(['talk'])
 
@@ -278,26 +279,51 @@ class TestTracked:
         main.master_tap = tap
         with pytest.raises(type(error)):
             main.duel_master(TERARA, record)
-        assert main.tracked == self.QUEST[0] and record.tracked is None
+        if isinstance(error, ValueError):
+            assert main.tracked == self.QUEST and record.tracked is None
+        else:
+            # The page is left for the scheduler: nothing tapped, noted for the next run
+            assert main.tracks == [TERARA.names] and main.calls == [] and record.tracked == self.QUEST
 
-    def test_put_back_in_the_next_run(self):
-        # The game is gone: noted for the next run
-        record = DuelRecord(FakeFile())
+    def test_first_error_is_raised(self):
         main = Visit(['talk'])
 
         def tap(master, kind):
             main.listed = GameStuckError('gone')
-            raise GameStuckError('stuck')
+            raise ValueError('own')
         main.master_tap = tap
-        with pytest.raises(GameStuckError, match='stuck'):
+        record = DuelRecord(FakeFile())
+        with pytest.raises(ValueError, match='own'):
             main.duel_master(TERARA, record)
+        assert record.tracked == self.QUEST
+
+    def test_scheduler_error_is_raised(self):
+        # At the start of a run: the scheduler has to know
+        record = DuelRecord(FakeFile())
+        record.tracked_set(self.QUEST)
+        main = Visit([], tracked='新芽山谷强者对决·一', listed=NeedPlayerError('player'))
+        with pytest.raises(NeedPlayerError):
+            main.track_end(record, visited=gate_quest_names())
+        assert record.tracked == self.QUEST
+
+    def test_open_note_is_kept(self):
+        # Not put back after the visit before: no visit, the quest noted is not replaced by ours
+        record = DuelRecord(FakeFile())
+        record.tracked_set(self.QUEST)
+        main = Visit(['talk'], tracked='新芽山谷强者对决·一', listed=False)
+        assert main.duel_master(TERARA, record) == (False, 0)
+        assert record.tracked == self.QUEST and main.walks == [] and main.tracks == [self.QUEST]
+        assert not main.track_begin(record, '新芽山谷强者对决·一', TERARA.names) and record.tracked == self.QUEST
+
+    def test_put_back_in_the_next_run(self):
+        record = DuelRecord(FakeFile())
+        record.tracked_set(self.QUEST)
         record = DuelRecord(record.file)
-        assert record.tracked == self.QUEST[0]
         main = Visit([], tracked='新芽山谷强者对决·一')
         main.track_end(record, visited=gate_quest_names())
-        assert main.tracked == self.QUEST[0] and DuelRecord(record.file).tracked is None
+        assert main.tracked == self.QUEST and DuelRecord(record.file).tracked is None
         # Another quest since then is the player's choice
-        record.tracked_set(self.QUEST[0])
+        record.tracked_set(self.QUEST)
         main = Visit([], tracked='宝石之争')
         main.track_end(record, visited=gate_quest_names())
         assert main.tracks == [] and record.tracked is None
@@ -323,10 +349,15 @@ class TestTracked:
 
     def test_quest_done_meanwhile(self):
         record = DuelRecord(FakeFile())
-        record.tracked_set(self.QUEST[0])
-        main = Visit([], tracked='', listed=None)
-        main.track_end(record)
-        assert record.tracked is None
+        record.tracked_set(self.QUEST)
+        # Not in the log: at the end of the visit that proves nothing, and one run may miss a row
+        for visited, noted in (((), self.QUEST), (gate_quest_names(), self.QUEST), (gate_quest_names(), None)):
+            record = DuelRecord(record.file)
+            Visit([], tracked='', listed=None).track_end(record, visited)
+            assert record.tracked == noted
+        # Seen in between: from the start again
+        record.tracked_set(self.QUEST)
+        assert record.missed == 0
 
 
 class TestSkipped:
@@ -539,6 +570,8 @@ class TestLog:
         assert self.journal(monkeypatch, rows, find=('宝石之争',), swipes=swipes) == rows[:10] and not swipes
         lines = self.journal(monkeypatch, rows, find=('传承意志',), pinned=True, swipes=swipes)
         assert '传承意志' in lines and len(swipes) == 2
+        # On the way up, from the end of the list
+        assert '宝石之争' in self.journal(monkeypatch, rows, at=14, find=('宝石之争',))
         swipes.clear()
         assert set(self.journal(monkeypatch, rows, pinned=True, swipes=swipes)) == set(rows)
         whole = len(swipes)

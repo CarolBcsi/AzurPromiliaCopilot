@@ -6,7 +6,8 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
-from tasks.story.side_journal import OCR_JOURNAL_PANEL, SideJournal, closest, quests_listed
+from tasks.story.keywords import Quest
+from tasks.story.side_journal import OCR_JOURNAL_PANEL, SideJournal, is_quest, quests_listed, same_quest
 
 NAMES = ('新芽山谷强者对决', '芽吹の谷の強者対決')
 ROWS = ['米蒂的成人礼', '缘结一会·一', '缘结一会·二', '宝石之争', '新芽山谷强者对决·一', '传承意志']
@@ -44,12 +45,48 @@ class TestPanel:
         assert quests_listed([panel], ('木灵朵与巨树之家',)) and not quests_listed([panel], ('宝石之争',))
 
 
-def test_closest():
-    rows = [(name, index) for index, name in enumerate(ROWS)]
-    assert closest('缘结一会·二', rows) == 2 and closest('缘结一会·一', rows) == 1
-    assert closest('新芽山各强者对决·一', rows) == 4
-    assert closest('缘结一会·三', rows) is None
-    assert closest('木灵朵与巨树之家', rows) is None and closest('宝石之争', []) is None
+@pytest.mark.parametrize('name, text, same', [
+    ('米蒂的成人礼', '米蒂的成人礼', True), ('米蒂的成人礼', '宝石之争', False),
+    # One character misread, short names as well
+    ('宝石之争', '室石之争', True), ('宝石之争', '口宝石之争', True), ('米蒂的成人礼', '米蒂的戌人礼', True),
+    # The parts of a series, a stray character before the name
+    ('缘结一会·一', '缘结一会·二', False), ('缘结一会·一', '口缘结一会二', False),
+    ('缘结一会·二', '口缘结一会二', True),
+    # 一 read as a dash is dropped: any part
+    ('缘结一会·一', '缘结一会—', None), ('缘结一会·二', '缘结一会—', None),
+    ('新芽山谷强者对决·一', '新芽山各强者对决·一', True), ('新芽山谷强者对决·一', '新芽山谷强者对决·五', False),
+    # Newer than the data
+    ('全新的一个任务', '全新的一个任务', True), ('全新的一个任务', '全新的一个仟务', None),
+    ('全新的一个任务', '宝石之争', False),
+])
+def test_same_quest(name, text, same):
+    assert same_quest(name, text) is same
+
+
+def test_same_quest_jp():
+    series = {}
+    for quest in Quest.instances.values():
+        if quest.jp and quest.jp[-1] in '12' and quest.jp[-2] in '・･':
+            series.setdefault(quest.jp[:-1], set()).add(quest.jp)
+    pairs = [sorted(names) for names in series.values() if len(names) == 2]
+    assert pairs
+    for one, two in pairs:
+        assert same_quest(one, one) and same_quest(two, two) and same_quest(one, two) is False
+
+
+def test_panel_line():
+    # The map follows the name, its first character is no numeral of the series
+    assert same_quest('缘结一会·一', '缘结一会一弗利斯城邦', tail=True)
+    assert same_quest('缘结一会·二', '缘结一会一弗利斯城邦', tail=True) is False
+    assert same_quest('木灵朵与巨树之家', '木灵朵与巨树之家家园', tail=True)
+
+
+def test_is_quest():
+    # A series without its number, and one quest in each language
+    assert is_quest(NAMES, '新芽山谷强者对决·三') and is_quest(NAMES, '新芽山谷强者对决·三弗利斯城邦', tail=True)
+    names = Quest.find(next(q.id for q in Quest.instances.values() if q.cn == '缘结一会·二'))
+    names = (names.cn, names.jp)
+    assert is_quest(names, '缘结一会·二') and is_quest(names, '缘结一会·一') is False
 
 
 class Log(SideJournal):
@@ -123,11 +160,14 @@ class TestTrack:
     def test_track(self, monkeypatch, lost):
         main = Log(monkeypatch, tracked=ROWS[0], lost=lost)
         assert main.track(NAMES) is True and main.now_tracked == '新芽山谷强者对决·一'
-        assert main.track((ROWS[0],)) is True and main.now_tracked == ROWS[0]
+        assert main.track(ROWS[0]) is True and main.now_tracked == ROWS[0]
 
     def test_not_in_the_log(self, monkeypatch):
         main = Log(monkeypatch, tracked=ROWS[0], rows=ROWS[:4])
         assert main.track(NAMES) is None and main.taps == 0
+        # A line that may be it: neither tapped nor taken for its absence
+        main = Log(monkeypatch, tracked=ROWS[0], rows=[ROWS[0], '缘结一会—'])
+        assert main.track('缘结一会·二') is False and main.taps == 0
 
     def test_never_another_quest(self, monkeypatch):
         # The row does not take the taps: the button of the quest selected before is left alone

@@ -8,6 +8,7 @@ from assets.kiboduel.asset import (
     DUEL_DEFEAT, DUEL_EDIT, DUEL_FORFEIT_CHECK, DUEL_GUIDE_DRAG, DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE, DUEL_PAUSE,
     DUEL_ROW, DUEL_VICTORY)
 from module.base.lang import game_lang
+from module.exception import SCHEDULER_ERRORS
 from tasks.base.page import page_duel_editor, page_duel_prep
 from tasks.daily.calls import quests_call
 from tasks.kiboduel.duel import CHASE_WAIT, MAP_AREAS, ROW_OPEN
@@ -464,6 +465,11 @@ class KiboDuel(DuelMaster):
             out: page_main
         """
         logger.hr(f'Duel master {master.cn}', level=1)
+        # Of the visit before
+        self.track_end(record)
+        if record.tracked is not None:
+            logger.warning(f'{master.cn}: not visited, the side quest tracked before is still to be put back')
+            return False, 0
         tracked = self.journal_tracked()
         # Another quest with the same row has to be ruled out, too: the whole list
         listed = self.journal_read(() if master.others else master.names)
@@ -487,10 +493,24 @@ class KiboDuel(DuelMaster):
         try:
             if not self.track_begin(record, tracked, master.names):
                 logger.warning(f'{master.cn}: not visited, it was not tracked')
+                self.track_end(record)
                 return False, 0
-            return self.duel_master_visit(master, record)
-        finally:
+            result = self.duel_master_visit(master, record)
+        except SCHEDULER_ERRORS:
+            # The page is what the scheduler looks at and saves: nothing is touched, the next run puts the quest back
+            raise
+        except Exception:
+            self.track_end_after_error(record)
+            raise
+        self.track_end(record)
+        return result
+
+    def track_end_after_error(self, record):
+        try:
             self.track_end(record)
+        except Exception as e:
+            # The first error is the one to raise
+            logger.warning(f'After the error: {e!r}')
 
     def duel_master_visit(self, master, record):
         """
