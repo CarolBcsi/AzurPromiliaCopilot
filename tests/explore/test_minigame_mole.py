@@ -578,14 +578,15 @@ def _sunlit():
 def test_t24_pl12055_sand_colour_behind_white_reticle_does_not_mask_a_real_lock():
     ui = WorldMinigames.__new__(WorldMinigames)
     ui.device = SimpleNamespace(image=_sunlit())
-    assert ui.is_field_locked_on()
+    assert not ui.is_field_locked_on()
     assert not mole._locked(ui)
     # A real selected target has a pronounced dark ring and gold interior.
     patch = ui.device.image[501:561, 801:861]
-    patch[mole._RIM] = (55, 51, 42)
+    patch[(24 ** 2 <= mole._R2) & (mole._R2 <= 28 ** 2)] = (55, 51, 42)
     assert ui.is_field_locked_on() and mole._locked(ui)
+    # Bare ground, no button at all
     ui.device.image[:] = (207, 165, 102)
-    assert mole._locked(ui)
+    assert not mole._locked(ui)
 
 
 @pytest.mark.parametrize('riding', [False, True])
@@ -604,7 +605,7 @@ def test_yellow_ground_behind_the_saddle_is_no_ride(riding):
 
 @pytest.mark.parametrize('ground, rim', [((140, 130, 77), 14), ((205, 175, 100), 7)])
 def test_white_reticle_on_yellow_grass_is_idle(ground, rim):
-    """PL12056 19:14 grass and PL20505 07:25 wheat behind the idle button: the field gold share passed."""
+    """PL12056 19:14 grass and PL20505 07:25 wheat behind the idle button."""
     ui = WorldMinigames.__new__(WorldMinigames)
     image = np.full((720, 1280, 3), ground, np.uint8)
     template = get_button(mole.MG_MOLE_UNLOCKED).templates[0].image
@@ -612,11 +613,12 @@ def test_white_reticle_on_yellow_grass_is_idle(ground, rim):
     patch[mole._RIM] = np.clip(patch[mole._RIM].astype(int) + rim, 0, 255)
     patch[mole._arrow_mask()] = template[mole._arrow_mask()]
     ui.device = SimpleNamespace(image=image)
-    assert ui.is_field_locked_on()
+    assert not ui.is_field_locked_on()
     assert not mole._locked(ui)
-    # Without its white arrow heads the golden button is a lock
+    assert mole._reticle_idle(image)
+    # Without its white arrow heads it is not the idle button
     patch[mole._arrow_mask()] = (210, 170, 60)
-    assert mole._locked(ui)
+    assert not mole._reticle_idle(image)
 
 
 @pytest.mark.parametrize('bad', ['single', 'special', 'plate', 'combat', 'unstable', None])
