@@ -16,7 +16,8 @@ from alasio.logger import logger
 from module import notify
 from module.base.server_day import server_day
 from module.base.frames import save_frame
-from module.base.private import learn_from_plate, mask_result_plates, result_plate
+from module.base.private import (
+    is_login_banner, learn_from_plate, mask_login_banner, mask_private_pages, mask_result_plates)
 from module.config._index.task_entry import TaskEntryGenerated
 from module.config.config_file import ConfigFile
 from module.config.texts import task_name
@@ -55,18 +56,22 @@ PRIVACY_AREAS = (
 IDLE_RETRY = 2
 
 
-def privacy_mask(image, plates=False):
+def privacy_mask(image, plates=False, banner=False):
     """
     Args:
         image (np.ndarray): Screenshot
         plates (bool): True if this is one of the pages after 危机讨伐, whether it is recognised or not
+        banner (bool): True if the login banner may be on it, whether it is recognised or not
 
     Returns:
-        np.ndarray: A copy with the UID and the nickname blacked out
+        np.ndarray: A copy with the UID, the nickname and the phone number blacked out
     """
     image = image.copy()
-    if plates or result_plate(image) is not None:
+    mask_private_pages(image)
+    if plates:
         mask_result_plates(image)
+    if banner:
+        mask_login_banner(image)
     for x1, y1, x2, y2 in PRIVACY_AREAS:
         image[y1:y2, x1:x2] = 0
     return image
@@ -986,8 +991,9 @@ class Scheduler(TaskEntryGenerated):
         logger.warning(f'Saving error: {path}')
         # Before they are masked: the log has to lose the nickname as well. A page may just fade in on another frame
         plates = [learn_from_plate(data['image']) for data in self.device.screenshot_deque]
+        banner = any(is_login_banner(data['image']) for data in self.device.screenshot_deque)
         for data in self.device.screenshot_deque:
-            data['image'] = privacy_mask(data['image'], plates=any(plates))
+            data['image'] = privacy_mask(data['image'], plates=any(plates), banner=banner)
         with ErrorZip(env.PROJECT_ROOT.joinpath(path), error_header(self.config)) as archive:
             archive.add_log(logger._writer.file)
             for file, image in self.device.screenshot_deque_iter():

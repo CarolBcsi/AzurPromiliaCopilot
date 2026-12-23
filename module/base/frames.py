@@ -10,7 +10,7 @@ from pathlib import Path
 
 from alasio.logger import logger
 
-from module.base.private import mask_result_plates, result_plate
+from module.base.private import mask_private_pages
 
 # Blacked out on every kept frame, (x1, y1, x2, y2) at 1280x720
 FRAME_MASKS = (
@@ -88,8 +88,7 @@ def save_frame(image, folder, name, keep=KEEP_FILES):
     """
     from alasio.base.image.imfile import image_save
     image = image.copy()
-    if result_plate(image) is not None:
-        mask_result_plates(image)
+    mask_private_pages(image)
     for x1, y1, x2, y2 in FRAME_MASKS:
         image[y1:y2, x1:x2] = 0
     path = log_folder(folder) / f'{time.strftime("%Y%m%d_%H%M%S")}_{name}.png'

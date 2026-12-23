@@ -1,8 +1,10 @@
 """
-The nickname of the player: blacked out on kept frames and kept out of the log. Players attach both to issues.
+The nickname and the account of the player: blacked out on kept frames and kept out of the log. Players attach both
+to issues.
 
-It is on the pages after a won 危机讨伐, whoever the MVP is, and on the card of the protagonist in 快捷编队. What was
-read there is known until APC ends and is never written anywhere.
+The nickname is on the pages after a won 危机讨伐, whoever the MVP is, and on the card of the protagonist in 快捷编队.
+What was read there is known until APC ends and is never written anywhere. The banner of the login SDK has digits of
+the phone number of the account.
 """
 import re
 from functools import lru_cache
@@ -18,7 +20,14 @@ RESULT_PLATES = (
 )
 # Lower than for a click: a page taken for one of them by mistake loses two plates of its frame, a missed one a name
 PLATE_SIMILARITY = 0.6
+# "<phone number, its middle hidden> 欢迎回来" and the yellow 切换账号, over the first pages of the game after a start
+LOGIN_BANNER = (110, 0, 1170, 124)
+# The yellow button in it, and the white left of the button. From the top edge: it may be on its way in or out
+LOGIN_BANNER_BUTTON = (940, 0, 1110, 124)
+LOGIN_BANNER_WHITE = (720, 0, 900, 124)
 HIDDEN = '***'
+# A phone number as the banner has it, 123****4567
+PHONE = r'(?<!\d)\d{2,4}\*{3,}\d{2,4}(?!\d)'
 # Nicknames read since APC started
 _names = set()
 
@@ -65,6 +74,47 @@ def mask_result_plates(image):
         image[y1:y2, x1:x2] = 0
 
 
+def is_login_banner(image):
+    """
+    Told by its colours: there is no text on it that is there on every start
+
+    Args:
+        image (np.ndarray):
+
+    Returns:
+        bool: If the banner of the login SDK is on the screenshot
+    """
+    if image.shape[:2] != (720, 1280):
+        return False
+    button = crop(image, LOGIN_BANNER_BUTTON, copy=False)
+    yellow = (button[..., 0] > 215) & (button[..., 1] > 195) & (button[..., 2] < 150)
+    white = crop(image, LOGIN_BANNER_WHITE, copy=False).min(axis=2) > 225
+    rows = (yellow.mean(axis=1) > 0.5) & (white.mean(axis=1) > 0.9)
+    return int(rows.sum()) >= 12
+
+
+def mask_login_banner(image):
+    """
+    Args:
+        image (np.ndarray): Changed in place
+    """
+    x1, y1, x2, y2 = LOGIN_BANNER
+    image[y1:y2, x1:x2] = 0
+
+
+def mask_private_pages(image):
+    """
+    Black out what only some pages show: the nickname after 危机讨伐, the phone number on the login banner
+
+    Args:
+        image (np.ndarray): Changed in place
+    """
+    if result_plate(image) is not None:
+        mask_result_plates(image)
+    if is_login_banner(image):
+        mask_login_banner(image)
+
+
 def learn_name(text):
     """
     Args:
@@ -101,8 +151,12 @@ def hide_names(text):
         text (str | bytes): Text for the log, or a log in UTF-8
 
     Returns:
-        str | bytes: Without the nicknames known so far
+        str | bytes: Without the nicknames known so far, and without the phone number of the login banner
     """
+    if isinstance(text, bytes):
+        text = re.sub(PHONE.encode(), HIDDEN.encode(), text)
+    else:
+        text = re.sub(PHONE, HIDDEN, text)
     for name in sorted(_names, key=len, reverse=True):
         pattern = re.escape(name)
         # Latin letters are part of other words too
