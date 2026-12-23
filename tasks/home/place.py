@@ -189,8 +189,8 @@ def place_search(spots, areas, memory, size):
     The spots of a search, those remembered full for `size` left out, in rounds over the areas: in each, from its near
     end until PLACE_RUN full spots in a row, then from its far end the same (the ground by the spawn and the paths is
     built on first, the free ground is further on), then the next area; the next round goes on inwards from both
-    ends. The caller tells how a spot went through the memory before asking for the next one: full (mark, taken) or
-    placed (place), a placement starts the count again.
+    ends. The caller tells how a spot went through the memory before asking for the next one: full (mark, taken,
+    set_aside) or placed (place), a placement starts the count again.
 
     Args:
         spots (list[tuple[float, float]]): In the order to try them, the area of the first one first
@@ -214,7 +214,7 @@ def place_search(spots, areas, memory, size):
             yield spot
             if memory.last == (float(spot[0]), float(spot[1])):
                 run = 0
-            elif memory.is_full(spot, size):
+            elif memory.is_full(spot, size) or spot in memory.red:
                 run += 1
 
     while any(queues.values()):
@@ -237,6 +237,7 @@ class PlaceMemory:
          "fields": [fields the home level allows, 家园扩建等级, fields made],
          "full": {"-59.8,-9.9": [[2, 2]], ...},     # spot -> footprints (short, long) that did not fit there
          "red": [[-15.5, 17.2]],                   # left out for red ground without a tap, see set_aside()
+         "told": "2026-12-23",                      # the game day the player was told that no ground is free
          "searched": ["2026-12-23", 94, 2, 92, 0], # the game day a search ended without a find: that day, `fields`
                                                     # and `waiting` of then
          "placed": [[-26.1, 19.6, 3], ...],         # what APC put down: x, z, the short side of its footprint
@@ -264,6 +265,7 @@ class PlaceMemory:
             self.key = [level.plots, expansion, level.plots - plots] if level is not None else None
         self.full = {k: [tuple(f) for f in v] for k, v in data.get('full', {}).items()}
         self.red = [tuple(s) for s in data.get('red', [])]
+        self.told = data.get('told')
         self.searched = data.get('searched')
         self.placed = [tuple(p) for p in data.get('placed', [])]
         self.last = tuple(data['last']) if data.get('last') else None
@@ -367,6 +369,7 @@ class PlaceMemory:
             'fields': self.key,
             'full': {k: [list(f) for f in v] for k, v in self.full.items()},
             'red': [list(s) for s in self.red],
+            'told': self.told,
             'searched': self.searched,
             'placed': [list(p) for p in self.placed],
             'last': list(self.last) if self.last else None,

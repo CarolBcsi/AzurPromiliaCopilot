@@ -4,6 +4,7 @@ with ground taken by the player near the spawn. The scene is simulated with the 
 HUD in a building area (快捷栏) or outside it, 建造模式 with ✓ lit or 建筑重合, 耕作模式 with the hoe lit or grey.
 """
 import os
+import time
 
 import numpy as np
 import pytest
@@ -501,15 +502,15 @@ class TestPlaceFields:
         memory = main.place_memory
         assert all(memory.is_full(spot, FIELD_SIZE) or spot in memory.red for spot in device.walks)
 
-    def few_spots(self, main, tmp_path, waiting=0, keep=5):
+    def few_spots(self, main, tmp_path, crafted=None, keep=5):
         """A home with every spot known full but `keep` of them"""
         memory = PlaceMemory('alas', folder=str(tmp_path))
         memory.check(main.place_key(2))
         spots = place_spots(place_areas(main.home_expansion()), FIELD_SIZE)
         for spot in spots[keep:]:
             memory.taken(spot)
-        if waiting:
-            memory.waiting, memory.crafted, memory.ready = waiting, [2004], 0
+        if crafted:
+            memory.waiting, memory.crafted, memory.ready = 1, [crafted], time.time() + 7200
         memory.save()
         return spots[:keep]
 
@@ -531,7 +532,7 @@ class TestPlaceFields:
         assert main.build() == 0 and not device.walks and not main.place_memory.red
 
     def test_lost_tap_on_red(self, clock, tmp_path, layout, monkeypatch):
-        # the ghost is red on free ground too and the first tap goes lost: no ground is given up for it
+        # the ghost is red on free ground too and the first tap goes lost: that spot is given up, no other
         device = SimHome(clock, layout['expansion'], red=None, idle=1)
         monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
         main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
@@ -556,16 +557,19 @@ class TestPlaceFields:
         main.home_plan = lambda: ([(tree[0] + 0.6, tree[1])], [(field[0], field[1] - 0.6)])
         assert main.build_spots(FIELD_SIZE) == [s for s in spots if s not in (tree, field)]
 
-    @pytest.mark.parametrize('waiting', [0, 1])
-    def test_no_ground(self, clock, tmp_path, layout, monkeypatch, waiting):
-        # every spot is known full: the player is told once a day, without a trip, a building waiting or not
+    @pytest.mark.parametrize('crafted', [None, 2004, 5001])
+    def test_no_ground(self, clock, tmp_path, layout, monkeypatch, crafted):
+        # every spot is known full: the player is told once a day, without a trip. A small building waits or a large
+        # one is still on the bench, whose spots are others than those of the fields
         device = SimHome(clock, layout['expansion'])
         monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
         warnings = []
         monkeypatch.setattr(scene.logger, 'warning', warnings.append)
         main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
-        self.few_spots(main, tmp_path, waiting=waiting, keep=0)
-        assert main.build() == 0 and main.build() == 0 and not device.walks
+        self.few_spots(main, tmp_path, crafted=crafted, keep=0)
+        assert [main.build() for _ in range(3)] == [0, 0, 0] and not device.walks
+        # the building is not held back until tomorrow
+        assert crafted != 5001 or not main.place_memory.searched
         assert len(warnings) == 1 and 'No free ground in the home for 2 more fields' in warnings[0]
 
     def test_one_tap_lost(self, clock, tmp_path, layout, monkeypatch):
@@ -672,3 +676,16 @@ class TestSearchSpeed:
         new = measure(LAYOUT_DENSE, 1, new=True)
         assert new[0] * 2 < old[0]
         assert new[0] <= 2 * PLACE_RUN + 2
+
+
+@pytest.mark.parametrize('name', ['dense', 'ring'])
+def test_red_ground_search(name, clock, tmp_path, monkeypatch):
+    # red spots set aside count for PLACE_RUN too: 46 walks on the dense homestead without, a run has time for about 4
+    layout = {'dense': LAYOUT_DENSE, 'ring': LAYOUT_RING}[name]
+    device = SimHome(clock, layout['expansion'], taken=layout['taken'], red=True)
+    device.fields = [44, 18]
+    monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+    main = home(device, None, plots=2)
+    main.build_buildings = lambda: 0
+    assert main.build() == 2
+    assert name == 'ring' or len(device.walks) <= 10

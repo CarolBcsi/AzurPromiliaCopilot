@@ -667,6 +667,9 @@ class HomeBuild(HomeScene, HomeBuildingList):
         """
         Every spot was tried and fields are left: tell the player once a day.
         """
+        if self.place_memory.told == server_day():
+            return
+        self.place_memory.told = server_day()
         trees, fields = self.home_plan()
         logger.warning(f'No free ground in the home for {plots} more fields (良田 or 旱田). Known to stand there: '
                        f'{len(trees)} fruit trees, {len(fields)} 良田; buildings and fields take the rest, or it is '
