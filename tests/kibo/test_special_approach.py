@@ -488,3 +488,59 @@ def test_no_name_from_a_plate_beside_a_marker_out_of_the_picture():
     main = Place(around(0, 20))
     main.loop = lambda **kwargs: pytest.fail('a plate is read')
     assert main.special_read_name(SpecialMarker((620, 595), 34, 'down')) == ''
+
+
+def test_only_the_direction_was_known(on_the_minimap):
+    """The same place walked to: it is searched from there, the sides of an empty place are not gone through"""
+    main = on_the_minimap.place = Place(around(0, 74), icon='riding')
+    main.special_around = lambda: pytest.fail('around an empty place')
+    main._special_at = main._special_icon = None
+    main._special_guess = True
+    sign = main.special_approach(around(0, 40)[:2])
+    assert sign is not None and main.metres() <= CATCH_METRES and not main._special_guess
+
+
+def test_a_place_that_was_seen_is_gone_around(on_the_minimap):
+    main = on_the_minimap.place = Place(around(0, 40), there=False)
+    tried = []
+    main.special_around = lambda: tried.append(main.at)
+    main._special_at = main._special_icon = None
+    assert main.special_approach(around(0, 40)[:2]) is None and tried
+
+
+@pytest.mark.parametrize('off, seen, turns', [
+    (0, True, 0), (60, True, 1), (-140, True, 2),
+    # Close by the marker is out, its plate only shows in the picture
+    (60, False, 1), (-60, False, 2), (180, False, 3),
+])
+def test_in_front_before_star_link(on_the_minimap, off, seen, turns):
+    main = on_the_minimap.place = Place(around(0, 10), camera=-off % 360)
+    turned = []
+
+    def aside(turn):
+        turned.append(turn)
+        main.turn(turn)
+
+    def sign(seconds=1.2):
+        marker = main.special_marker()
+        return marker if seen or not marker.side else None
+
+    main.special_look_aside, main.special_sign = aside, sign
+    found = main.special_front()
+    if turns == 3:
+        assert found is None and main.view == -off % 360
+    else:
+        assert found is not None and not found.side
+    assert len(turned) <= turns
+
+
+def test_no_aim_at_a_marker_out_of_reach(monkeypatch):
+    main = Place(around(0, 34))
+    ended = []
+    main.aim_hold = lambda: SimpleNamespace(offset=(0, 0), move=lambda *args, **kwargs: pytest.fail('looked around'))
+    main.aim_check = lambda: None
+    main.aim_cancel = ended.append
+    main.special_target = lambda near=None: None
+    main.is_target_locked = lambda: False
+    main.sign_markers = lambda: [SpecialMarker((1056, 388), 34, 'right')]
+    assert not main.special_aim() and len(ended) == 1
