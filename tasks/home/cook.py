@@ -149,7 +149,8 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         wrong_panel = Timer(4.0, count=6)
         for _ in self.loop(skip_first=False, timeout=20):
             if self.ui_page_appear(page_home_cook) or self.ui_page_appear(page_home_produce):
-                self.panel_opened()
+                # without an id the first pot of the list is open, which one is not told
+                self.panel_opened(HomeBuilding.find(building_id) if building_id else None)
                 return True
             if self.ui_page_appear(page_home_building):
                 wrong_panel.clear()
