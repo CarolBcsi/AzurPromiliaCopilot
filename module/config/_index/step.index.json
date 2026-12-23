@@ -280,6 +280,10 @@
       "zh-CN": "奇波对决：挑战 {} {} Lv.{}",
       "en-US": "Kibo duel: challenge {} {} Lv.{}"
     },
+    "Duel master {}": {
+      "zh-CN": "奇波对决：强者对决任务 {}",
+      "en-US": "Kibo duel: strong duelist quest {}"
+    },
     "Duel leftover": {
       "zh-CN": "奇波对决：处理上次没下完的对局",
       "en-US": "Kibo duel: finish the last game"

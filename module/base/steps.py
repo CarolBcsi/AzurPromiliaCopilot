@@ -92,6 +92,7 @@ STEPS = {
     # kibo duel
     'Duel lessons': ('奇波对决：教学', 'Kibo duel: lessons'),
     'Duel challenge {} {} Lv.{}': ('奇波对决：挑战 {} {} Lv.{}', 'Kibo duel: challenge {} {} Lv.{}'),
+    'Duel master {}': ('奇波对决：强者对决任务 {}', 'Kibo duel: strong duelist quest {}'),
     'Duel leftover': ('奇波对决：处理上次没下完的对局', 'Kibo duel: finish the last game'),
     'Duel talk': ('奇波对决：对话', 'Kibo duel: talk'),
     'Duel team': ('奇波对决：编队', 'Kibo duel: team'),
