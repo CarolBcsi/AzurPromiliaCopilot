@@ -738,7 +738,9 @@ class ApproachWalk:
         begin = time.time()
         off = ROUTE_ROUND[self._approach_steps % len(ROUTE_ROUND)]
         if off is None:
-            jump = True
+            # Over what stops her, but not off an edge: a jump goes that far with its run-out
+            metres = ROUTE_STEP_JUMP * MotionModel.RUN_SPEED + MotionModel.COAST_RUN
+            jump = jump or position.drop(bearing, metres) <= ROUTE_EDGE
         elif off and position.free(bearing + off, ROUTE_SIDE) > 0.8:
             bearing, jump = bearing + off, False
         self._approach_step_from = None if turned else (target.point, target.distance)

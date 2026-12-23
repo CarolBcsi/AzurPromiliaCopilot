@@ -5,6 +5,7 @@ the walk over it in the small world of test_chest_walk.py with the walls of the 
 import json
 import math
 import random
+import time
 
 import numpy as np
 import pytest
@@ -316,6 +317,20 @@ class TestEdges:
         assert position.drop(90) == 1 and position.drop(-90) == 0
         # Known from the mesh only
         assert on_ground(StagePosition(StageRoute.of(3034), 1), 118, 66).drop(0) == 0
+
+    @pytest.mark.parametrize('bearing, over_a_gap, jumps', [(90., False, 0), (-90., False, 1), (90., True, 1)])
+    def test_no_jump_off_an_edge(self, monkeypatch, bearing, over_a_gap, jumps):
+        done = []
+        main = type('Main', (ApproachWalk,), {})()
+        main.joystick = type('Stick', (), {
+            'point': None, 'camera': 0., 'steer': lambda *a, **k: None, 'jump': lambda self: done.append('jump'),
+            'push': lambda self, bearing, seconds, run=False: done.append(bearing)})()
+        main._approach_position = position = StagePosition(StageRoute.of(3003), 2)
+        on_ground(position, *self.drop(position))
+        # Three steps did not move her: over it now
+        main._approach_steps = 3
+        main._approach_step(MarkerPoint((640, 300), 60), bearing, time.time(), over_a_gap)
+        assert done == ['jump'] * jumps + [bearing]
 
     def test_a_step_that_did_not_move_her(self):
         position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)

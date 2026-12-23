@@ -41,6 +41,9 @@ WALK_SETTLED = 14
 # look is as good as two
 WALK_SETTLE_LOOKS = 4
 WALK_SETTLE_SECONDS = 1.2
+# Seconds after a stop from which a frame counts for that: a run takes 0.35 s to end, and the stream is late as well.
+# With looks every 0.3 s two of them could agree while she still runs out
+WALK_SETTLE_LEAST = 0.6
 # Seconds until a frame shows a turn of the view to its end: 1.2 s measured on frames of 12-22, a frame is late as well.
 # 12-23: looks before that turned again and went past the marker
 WALK_TURN_SECONDS = 1.5
@@ -242,8 +245,8 @@ class IndicatorWalk:
         if self.turning is not None and self.turning.current_time() - age < WALK_TURN_SECONDS:
             # A held indicator stands still while the view turns
             return
-        if self.still is not None and self.still.current_time() < age:
-            # A frame from before the stop
+        if self.still is not None and self.still.current_time() - age < WALK_SETTLE_LEAST:
+            # A frame from before the stop, or she runs out on it
             return
         last, self.last = self.last, target.point
         self.settling -= 1

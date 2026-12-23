@@ -332,21 +332,22 @@ class StagePosition:
         way = np.radians(self._view(math.inf) + bearing)
         return float(self._clear(self.x, self.z, self.x + np.sin(way) * metres, self.z + np.cos(way) * metres).mean())
 
-    def drop(self, bearing):
+    def drop(self, bearing, metres=EDGE):
         """
         Args:
             bearing (float): Degrees from the middle of the view
+            metres (float):
 
         Returns:
-            float: Share of the spots with a drop within EDGE metres that way, EDGE_OFF degrees to both sides
+            float: Share of the spots with a drop within so many metres that way, EDGE_OFF degrees to both sides
         """
         if self.route.fall is None:
             return 0.
         found = np.zeros(SPOTS, bool)
         for off in (-EDGE_OFF, 0, EDGE_OFF):
             way = np.radians(self._view(math.inf) + bearing + off)
-            for metres in np.arange(self.route.cell, EDGE, 2 * self.route.cell):
-                i, j, _ = self._cell(self.x + np.sin(way) * metres, self.z + np.cos(way) * metres)
+            for far in np.arange(self.route.cell, metres, 2 * self.route.cell):
+                i, j, _ = self._cell(self.x + np.sin(way) * far, self.z + np.cos(way) * far)
                 found |= self.route.fall[i, j].astype(bool)
         return float(found.mean())
 
