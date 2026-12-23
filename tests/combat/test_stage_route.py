@@ -189,10 +189,10 @@ class SceneWorld(World):
             self.past.append((self.now, self.x, self.y, self.yaw))
 
 
-def walk(monkeypatch, world, dungeon, seconds=100):
+def walk(monkeypatch, world, dungeon, seconds=100, get=False):
     """
     Returns:
-        float | None: Seconds until the wave comes, 10 m from the place
+        float | None: Seconds until the wave comes, 10 m from the place; with `get` the walker
     """
     monkeypatch.setattr('time.perf_counter', lambda: world.now)
     monkeypatch.setattr('time.time', lambda: world.now)
@@ -220,8 +220,8 @@ def walk(monkeypatch, world, dungeon, seconds=100):
         world.run(world.look)
         assert main.approach_walk_step()
         if world.distance <= 10:
-            return world.now - start
-    return None
+            return main if get else world.now - start
+    return main if get else None
 
 
 class TestWalk:
@@ -236,6 +236,21 @@ class TestWalk:
     def test_ways_with_jumps(self, monkeypatch, dungeon, way):
         # Not (3012, 1): over boulders, about half of the walks get there, none of those straight at the marker
         assert walk(monkeypatch, SceneWorld(0, StageRoute.of(dungeon), way, 'projection'), dungeon)
+
+    def test_slow_looks_are_logged(self, monkeypatch):
+        logged = []
+        monkeypatch.setattr(marker_walk.logger, 'warning', logged.append)
+        monkeypatch.setattr(marker_walk.logger, 'attr', lambda name, text: logged.append((name, text)))
+        world = SceneWorld(0, StageRoute.of(DUNGEON), 1, 'projection')
+        assert walk(monkeypatch, world, DUNGEON)
+        assert not [line for line in logged if 'the host is slow' in line]
+        world = SceneWorld(0, StageRoute.of(DUNGEON), 1, 'projection')
+        world.look = 3.
+        main = walk(monkeypatch, world, DUNGEON, seconds=20, get=True)
+        assert [line for line in logged if 'the host is slow' in line]
+        main.approach_walk_end()
+        name, text = logged[-1]
+        assert name == 'ApproachWalk' and text['gap_max'] >= 3 and text['slow']
 
     def test_places_are_counted(self, monkeypatch):
         main = type('Main', (ApproachWalk,), {'combat_dungeon': DUNGEON})()

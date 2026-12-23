@@ -63,6 +63,9 @@ ROUTE_STILL_SECONDS = 3
 ROUTE_STUCK = 5
 # Seconds between two jumps where the way goes over a gap
 ROUTE_JUMP = 1.
+# Seconds between two looks from which the walks of the simulation miss places: logged, so that a slow host can be told
+# from a wrong way
+WALK_GAP_SLOW = 2.
 # Within this many metres the walk goes in short steps of this many seconds
 NEAR = 5
 NEAR_STEP = 0.3
@@ -209,6 +212,9 @@ class ApproachWalk:
     _approach_still = None
     _approach_stuck = 0
     _approach_jumped = 0.
+    # Time of the last look, seconds between the looks of this walk
+    _approach_looked = 0.
+    _approach_gaps = ()
 
     @cached_property
     def _approach_walk(self):
@@ -236,6 +242,8 @@ class ApproachWalk:
         self._approach_aimed = 0.
         self._approach_still = None
         self._approach_stuck = 0
+        self._approach_looked = 0.
+        self._approach_gaps = []
         self._approach_walk.reset()
 
     def is_approach_goal(self):
@@ -255,6 +263,11 @@ class ApproachWalk:
         """
         if self._approach_seen:
             self.joystick.release()
+            if gaps := sorted(self._approach_gaps):
+                logger.attr('ApproachWalk', {
+                    'looks': len(gaps) + 1, 'gap_p50': round(gaps[len(gaps) // 2], 2),
+                    'gap_max': round(gaps[-1], 2), 'slow': sum(gap > WALK_GAP_SLOW for gap in gaps),
+                    'seconds': round(sum(gaps), 1), 'stuck': self._approach_stuck})
             self.approach_walk_reset()
 
     def approach_walk_step(self):
@@ -293,6 +306,13 @@ class ApproachWalk:
                 self._approach_seen = now
             return True
         self._approach_seen = now
+        if self._approach_looked:
+            gap = now - self._approach_looked
+            self._approach_gaps.append(gap)
+            if gap > WALK_GAP_SLOW:
+                logger.warning(f'Look {len(self._approach_gaps) + 1} of the walk {gap:.1f}s after the one before, '
+                               f'the host is slow')
+        self._approach_looked = now
         held = self._approach_walk.is_held(target := MarkerPoint(marker.point, distance))
         logger.attr('Approach', f'({marker.point[0]:.0f}, {marker.point[1]:.0f}), {distance or "?"}m'
                                 f'{" held" if held else ""}')
