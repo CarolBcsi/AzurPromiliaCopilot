@@ -2623,6 +2623,15 @@ class MapControl(MountSnackMixin, NavState):
                     self._nav_record_speed(FlyMotion, controller)
                     if controller.camera is not None:
                         self.map_camera = controller.camera
+                    if end and command.action == 'arrive' and position is not None \
+                            and distance(position, waypoint.position) > fly_threshold:
+                        # Flown past between two looks: that is enough for a via point. The end of the way is where she
+                        # stands, down here and on from there
+                        logger.info(f'GotoFly {waypoint}: passed it, {distance(position, waypoint.position):.1f}m off '
+                                    f'now, land and plan again')
+                        self._nav_count('fly_passed')
+                        self.fly_land(dismount=True)
+                        return ['stuck']
                     if command.action == 'arrive':
                         _mark_fly_landed_height(position)
                         self._nav_count('fly_arrive')
@@ -2849,7 +2858,7 @@ class MapControl(MountSnackMixin, NavState):
                     unknown_rides += 1
                     riding = 0
                     joystick.release()
-                    if not self.mount_set(False) and self.is_mounted():
+                    if not self.ensure_on_foot() and self.is_mounted():
                         self.nav_riding = True
                         controller.motion = motion = MountMotion
                         self._nav_sync_speed_max(motion)

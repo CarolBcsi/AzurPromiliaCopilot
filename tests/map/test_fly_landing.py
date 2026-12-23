@@ -104,7 +104,8 @@ def land(monkeypatch, frame, seed, metres=45.):
         return ['arrive']
 
     nav._goto = walk
-    nav._goto_fly(Waypoint(target, threshold=1.4, speed='walk', height=0.), end=True, climb_s=0.)
+    flyer.result = nav._goto_fly(Waypoint(target, threshold=1.4, speed='walk', height=0.), end=True, climb_s=0.)
+    flyer.walked = bool(stood)
     if not stood:
         flyer.wait(3.)
         stood.append(distance(tuple(flyer.p), target))
@@ -118,6 +119,14 @@ def test_a_flight_comes_down_on_the_target(frame, metres, monkeypatch):
     assert off[15] <= metres, off
     # Off the mount, not on it again after a second tap on an old frame
     assert not any(flyer.mounted for _, flyer in landings)
+
+
+@pytest.mark.parametrize('frame', [1.6, 2.])
+def test_a_target_passed_between_two_looks_is_no_arrival(frame, monkeypatch):
+    # The way between two looks goes by the target: enough for a via point, not for the end of the way
+    for seed in range(60):
+        off, flyer = land(monkeypatch, frame, seed)
+        assert flyer.result != ['arrive'] or flyer.walked or off <= 5., (seed, off)
 
 
 def test_a_flight_to_a_stop_gets_off_before_the_last_metres():
