@@ -123,7 +123,7 @@ def _prepare_stub(stub, monkeypatch):
     for group in (stub.config.AbyssLossesToday, stub.config.AbyssRetriesToday):
         monkeypatch.setattr(type(group), 'update', lambda self: None)
     monkeypatch.setattr(stub.config, 'task_delay', lambda **kwargs: None)
-    monkeypatch.setattr(abyss_module, 'game_day', lambda now=None: '2026-12-05')
+    monkeypatch.setattr(abyss_module, 'server_day', lambda now=None: '2026-12-05')
     stub.config.Abyss.Misses = ''
     stub.config.Abyss.Preset = 1
     stub.config.Abyss.SecondPreset = 2
@@ -562,8 +562,9 @@ class TestMultiModeAndRoomTransition:
         )
         stub.run()
         assert stub.entered_modes == [1]
-        assert stub.fights == [(1, 7, 0)]
-        assert stub.config.AbyssLossesToday.Value == 1
+        # VII lost, then the star retries of V and VI: three fights without a gain end the day
+        assert stub.fights == [(1, 7, 0), (1, 5, 0), (1, 6, 0)]
+        assert stub.config.AbyssLossesToday.Value == 3
 
     def test_run_skips_mode3_during_off_season(self, monkeypatch):
         stub = _prepare_stub(

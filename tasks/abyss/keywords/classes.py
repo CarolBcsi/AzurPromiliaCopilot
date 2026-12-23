@@ -1,17 +1,17 @@
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import ClassVar, List, NamedTuple, Optional, Tuple
+from datetime import datetime
+from typing import List, NamedTuple, Optional, Tuple
 
+from module.base.server_day import SERVER_TZ
 from module.ocr.keyword import Keyword
 
-# Times of the game's tables are server time
-SERVER_TZ = timezone(timedelta(hours=8))
 # 13111 AbbysLevelPass: '13111#<stage>' = that stage passed
 REGEX_PASSED = re.compile(r'(?<!\d)13111#(\d+)')
 
 
 def _server_time(text) -> datetime:
+    """Times of the game's tables are server time"""
     return datetime.strptime(text, '%Y-%m-%d %H:%M:%S').replace(tzinfo=SERVER_TZ)
 
 
@@ -57,7 +57,6 @@ class AbyssMode(Keyword):
     A mode of 日渡尘影: 塑流圜影 (1), 恒溯圜影 (2), 汐变圜影 (3), whose stages change with the rotation (AbyssRotation).
     The system itself opens with system_unlock 1700 (2007#107016, 请继续推进主线任务).
     """
-    instances: ClassVar = {}
 
     # 1: a fixed list of stages, 2: the stages of the current rotation (abbys_mode.type)
     type: int
@@ -116,7 +115,6 @@ class AbyssMode(Keyword):
 @dataclass(repr=False, eq=False)
 class AbyssStage(Keyword):
     """A stage of 日渡尘影, e.g. 塑流圜影Ⅲ: a room per team, its stars and its first-clear reward"""
-    instances: ClassVar = {}
 
     mode: int
     # Place in its mode's (or rotation's) unlock chain, 1 .. 7: the numeral of its name
@@ -185,7 +183,6 @@ class AbyssStage(Keyword):
 @dataclass(repr=False, eq=False)
 class AbyssMilestone(Keyword):
     """A star milestone of a mode or rotation (奖励馈赠), named as the page names it: 获得9颗星星"""
-    instances: ClassVar = {}
 
     # Group of the mode (AbyssMode.milestone_group) or rotation (AbyssRotation.milestone_group)
     group: int
@@ -203,7 +200,6 @@ class AbyssMilestone(Keyword):
 @dataclass(repr=False, eq=False)
 class AbyssRotation(Keyword):
     """A period of 汐变圜影: when it runs (server time), its stages, its star group and its environment buff"""
-    instances: ClassVar = {}
 
     # Server time, e.g. '2026-11-26 04:00:00'
     start: str
@@ -247,7 +243,6 @@ class AbyssRotation(Keyword):
 @dataclass(repr=False, eq=False)
 class AbyssBuff(Keyword):
     """A buff of 日渡尘影: the environment buff of a stage or rotation, or one a team picks (可选buff组)"""
-    instances: ClassVar = {}
 
     # Text on the stage page (关卡准备) and on the choice page (buff选择界面), with the game's <color> tags
     desc: str
@@ -257,7 +252,6 @@ class AbyssBuff(Keyword):
 @dataclass(repr=False, eq=False)
 class AbyssText(Keyword):
     """A text of the 日渡尘影 pages from the game's words table, e.g. 需要通关上一难度才能解锁; {0} is a number"""
-    instances: ClassVar = {}
 
     # Title of the words row, e.g. 'notice_ui_abyys_3'
     key: str

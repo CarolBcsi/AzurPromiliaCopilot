@@ -23,9 +23,24 @@
   "Alas": {
     "group": {
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
-      "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"}
+      "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"},
+      "ErrorHandling": {"file": "alas/alas_model.py", "cls": "ErrorHandling", "task": "Alas"},
+      "TaskTurns": {"file": "alas/alas_model.py", "cls": "TaskTurns", "task": "Alas"}
     },
     "config": {"task": ["Alas"], "group": []}
+  },
+  "Notify": {
+    "group": {
+      "Notify": {"file": "alas/alas_model.py", "cls": "Notify", "task": "Notify"}
+    },
+    "config": {"task": ["Notify"], "group": []}
+  },
+  "DailyReport": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnable", "task": "DailyReport"},
+      "DailyReport": {"file": "alas/alas_model.py", "cls": "DailyReport", "task": "DailyReport"}
+    },
+    "config": {"task": ["DailyReport"], "group": []}
   },
   "DataUpdate": {
     "group": {
@@ -139,10 +154,12 @@
       "KiboFarmRate": {"file": "dashboard/dashboard_model.py", "cls": "KiboFarmRate", "task": "Dashboard"},
       "KiboShinySeen": {"file": "dashboard/dashboard_model.py", "cls": "KiboShinySeen", "task": "Dashboard"},
       "KiboShinyCaught": {"file": "dashboard/dashboard_model.py", "cls": "KiboShinyCaught", "task": "Dashboard"},
+      "KiboCollected": {"file": "dashboard/dashboard_model.py", "cls": "KiboCollected", "task": "Dashboard"},
       "KiboDuelToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelToday", "task": "Dashboard"},
       "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"},
       "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},
       "KiboBoxFill": {"file": "dashboard/dashboard_model.py", "cls": "KiboBoxFill", "task": "Dashboard"},
+      "KiboBoxValuable": {"file": "dashboard/dashboard_model.py", "cls": "KiboBoxValuable", "task": "Dashboard"},
       "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
       "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"},
       "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
@@ -310,7 +327,8 @@
       "HomeTech": {"file": "home/home_model.py", "cls": "HomeTech", "task": "Home"},
       "HomeTotem": {"file": "home/home_model.py", "cls": "HomeTotem", "task": "Home"},
       "HomeForge": {"file": "home/home_model.py", "cls": "HomeForge", "task": "Home"},
-      "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"}
+      "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"},
+      "HomeLoop": {"file": "home/home_model.py", "cls": "HomeLoop", "task": "Home"}
     },
     "config": {"task": ["Home"], "group": []}
   },
@@ -342,12 +360,32 @@
     },
     "config": {"task": ["HomeProduce"], "group": []}
   },
+  "SpecialKibo": {
+    "group": {
+      "SpecialKibo": {"file": "kibo/kibo_model.py", "cls": "SpecialKibo", "task": "SpecialKibo"}
+    },
+    "config": {"task": ["SpecialKibo"], "group": []}
+  },
   "KiboCatch": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboCatch"},
       "KiboCatch": {"file": "kibo/kibo_model.py", "cls": "KiboCatch", "task": "KiboCatch"}
     },
     "config": {"task": ["KiboCatch"], "group": []}
+  },
+  "KiboCollect": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "KiboCollect"},
+      "KiboCollect": {"file": "kibo/kibo_model.py", "cls": "KiboCollect", "task": "KiboCollect"}
+    },
+    "config": {"task": ["KiboCollect"], "group": []}
+  },
+  "KiboRare": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboRare"},
+      "KiboRare": {"file": "kibo/kibo_model.py", "cls": "KiboRare", "task": "KiboRare"}
+    },
+    "config": {"task": ["KiboRare"], "group": []}
   },
   "KiboDuel": {
     "group": {
@@ -410,6 +448,7 @@
       "ShopDusk": {"file": "shop/shop_model.py", "cls": "ShopDusk", "task": "Shop"},
       "ShopStarTrack": {"file": "shop/shop_model.py", "cls": "ShopStarTrack", "task": "Shop"},
       "ShopShiny": {"file": "shop/shop_model.py", "cls": "ShopShiny", "task": "Shop"},
+      "ShopEvent": {"file": "shop/shop_model.py", "cls": "ShopEvent", "task": "Shop"},
       "ShopTickets": {"file": "shop/shop_model.py", "cls": "ShopTickets", "task": "Shop"},
       "ShopShinySpent": {"file": "shop/shop_model.py", "cls": "ShopShinySpent", "task": "Shop"}
     },
@@ -436,6 +475,13 @@
       "StoryQuest": {"file": "story/story_model.py", "cls": "StoryQuest", "task": "StoryQuest"}
     },
     "config": {"task": ["StoryQuest"], "group": []}
+  },
+  "SideQuest": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "SideQuest"},
+      "SideQuest": {"file": "story/story_model.py", "cls": "SideQuest", "task": "SideQuest"}
+    },
+    "config": {"task": ["SideQuest"], "group": []}
   },
   "PresetApply": {
     "group": {
@@ -466,6 +512,10 @@
     "group": {},
     "config": {"task": [], "group": []}
   },
+  "FeedbackPack": {
+    "group": {},
+    "config": {"task": [], "group": []}
+  },
   "CloudLogin": {
     "group": {},
     "config": {"task": [], "group": []}
@@ -478,6 +528,9 @@
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
       "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"},
+      "ErrorHandling": {"file": "alas/alas_model.py", "cls": "ErrorHandling", "task": "Alas"},
+      "TaskTurns": {"file": "alas/alas_model.py", "cls": "TaskTurns", "task": "Alas"},
+      "SpecialKibo": {"file": "kibo/kibo_model.py", "cls": "SpecialKibo", "task": "SpecialKibo"},
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
       "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
       "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
@@ -505,10 +558,12 @@
       "KiboFarmRate": {"file": "dashboard/dashboard_model.py", "cls": "KiboFarmRate", "task": "Dashboard"},
       "KiboShinySeen": {"file": "dashboard/dashboard_model.py", "cls": "KiboShinySeen", "task": "Dashboard"},
       "KiboShinyCaught": {"file": "dashboard/dashboard_model.py", "cls": "KiboShinyCaught", "task": "Dashboard"},
+      "KiboCollected": {"file": "dashboard/dashboard_model.py", "cls": "KiboCollected", "task": "Dashboard"},
       "KiboDuelToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelToday", "task": "Dashboard"},
       "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"},
       "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},
       "KiboBoxFill": {"file": "dashboard/dashboard_model.py", "cls": "KiboBoxFill", "task": "Dashboard"},
+      "KiboBoxValuable": {"file": "dashboard/dashboard_model.py", "cls": "KiboBoxValuable", "task": "Dashboard"},
       "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
       "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"},
       "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
@@ -534,6 +589,6 @@
       "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"},
       "ParticleOverall": {"file": "dashboard/dashboard_model.py", "cls": "ParticleOverall", "task": "Dashboard"}
     },
-    "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
+    "config": {"task": ["Device", "Alas", "SpecialKibo", "Dashboard"], "group": []}
   }
 }

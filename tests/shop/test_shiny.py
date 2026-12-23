@@ -1,14 +1,18 @@
 import os
+from datetime import timedelta
+from types import SimpleNamespace
 
+import pytest
 from alasio.base.image.imfile import image_load
+from alasio.base.timer import getnow
 from alasio.testing.screenshot import image
 
 from assets.freebies.asset import SHOP_DIALOG_CLOSE
 from assets.home.scene.asset import RARE_BUY
 from module.config.config import Config
 from tasks.shop.keywords import ShopGoods
-from tasks.shop.shiny import SHINY_BALANCE, SHINY_DIALOG, SHINY_GRID, SHINY_SHOPS, ShinyShop
-from tasks.shop.ui import match_goods
+from tasks.shop.shiny import SHINY_BALANCE, SHINY_DIALOG, SHINY_GRID, SHINY_SHOPS, ShinyShop, guide_shiny_goods
+from tasks.shop.ui import PriceBarOcr, ShopCard, match_card, match_goods
 from tests.sim import SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -250,3 +254,133 @@ class TestSpeed:
         assert 2030101 in scanned[0] and 2050101 in scanned[0]
         assert not any(gid // 1000 == 204 for gid in scanned[0])
 
+
+
+class TestGuide:
+    """Live 12-21 and 12-22: the coin guide took the permanent 星脉结晶 for the weekly ones and bought neither"""
+    # name, price, period, left as the logs of 12-22 07:25 and the goods data show them
+    CARDS = [
+        ('清莹的星脉结晶*10', 300, 'permanent', 2, 2030106), ('清莹的星脉结晶*10', 100, 'permanent', 21, 2030202),
+        ('清莹的星脉结晶*10', 1000, 'weekly', 40, 2030307), ('清莹的星脉结晶*10', 3000, 'weekly', 0, 2030408),
+        ('纯澈的星脉结晶*10', 6000, 'permanent', 4, 2030308), ('纯澈的星脉结晶*10', 10000, 'weekly', 10, 2030409)]
+
+    def test_goods(self):
+        goods = {g.id for g in guide_shiny_goods()}
+        assert {card[-1] for card in self.CARDS} <= goods
+        # no monthly gear and no permanent goods without a weekly tier
+        assert all(g.period in ('weekly', 'permanent') for g in guide_shiny_goods())
+        assert not {2030302, 2030103} & goods
+
+    def test_trade(self, clock, monkeypatch):
+        main = ShinyShop(Config('template'), device=ShinyMultiGrid(clock))
+        dialogs = []
+
+        def scan(grid, candidates, wanted=None, sections=None):
+            taken = {}
+            cards = {}
+            for name, price, period, left, ident in self.CARDS:
+                keyword = next(g for g in candidates if g.cn == name)
+                goods = match_goods(keyword, candidates, price, period, left, taken)
+                assert goods.id == ident
+                cards[goods] = ShopCard(goods=goods, button=None, left=left, price=price)
+            return cards
+
+        def buy(grid, dialog, card, count, candidates):
+            dialogs.append((card.goods.id, count))
+            # the dialog shows the price of the card tapped, shop_dialog_quantity compares it with the data
+            assert card.price == card.goods.price
+            return count
+
+        monkeypatch.setattr(main, 'shiny_goto', lambda: None)
+        monkeypatch.setattr(main, 'shop_scan', scan)
+        monkeypatch.setattr(main, 'shop_find', lambda grid, goods, candidates, forward: scan(grid, candidates)[goods])
+        monkeypatch.setattr(main, 'shop_buy', buy)
+        monkeypatch.setattr('tasks.shop.shiny.home_coin_guide', lambda config: True)
+        monkeypatch.setattr(PriceBarOcr, 'ocr_single_line', lambda *args, **kwargs: 791000)
+        monkeypatch.setattr(main, '_kibo_planner_shop_hints', lambda: (None, None))
+        week = SimpleNamespace(Value=0, update=lambda: None, add=lambda amount: added.append(amount))
+        added = []
+        monkeypatch.setattr(main, 'config', SimpleNamespace(config_name='template', ShopShinySpent=week))
+        conf = SimpleNamespace(WeeklySpend=1000000, CoinReserve=300000, Filter=())
+        bought = main.shiny_trade(conf)
+        assert {g.id: n for g, n in bought} == {
+            2030106: 2, 2030202: 21, 2030307: 40, 2030308: 4, 2030409: 10}
+        assert len(dialogs) == 5
+        assert added == [2 * 300 + 21 * 100 + 40 * 1000 + 4 * 6000 + 10 * 10000]
+
+
+class TestSoldNamesake:
+    """
+    Live 12-22 12:44: 清莹的星脉结晶*10 for 3000 (2030408) was sold out and showed no price. On the way back to the one
+    for 1000 with 40 left (2030307) it was taken for that one, "left 0", and none was bought.
+    """
+    ON_SALE = [(300, 'permanent', 2), (100, 'permanent', 21), (1000, 'weekly', 40)]
+    SOLD = [(-1, 'weekly', 0)]
+
+    @staticmethod
+    def view(rows):
+        keyword = ShopGoods.find(2030307)
+        taken = {}
+        found = []
+        for price, period, left in rows:
+            goods, others = match_card(keyword, CANDIDATES, price, period, left, taken)
+            found.append(ShopCard(goods=goods, button=None, left=left, price=price, others=others))
+        return found
+
+    def shop(self, clock, monkeypatch, views, start=0):
+        device = ShinyMultiGrid(clock, start_idx=start)
+        main = ShinyShop(Config('template'), device=device)
+
+        def read(grid, candidates, **kwargs):
+            found = self.view(views[device.idx]) if device.idx < len(views) else []
+            return found, [card.goods for card in found]
+
+        monkeypatch.setattr(main, '_read_cards', read)
+        return main
+
+    def test_card(self):
+        goods, others = match_card(ShopGoods.find(2030307), CANDIDATES, -1, 'weekly', 0, {})
+        assert {goods.id, *(g.id for g in others)} == {2030307, 2030408}
+        # The price tells them apart, a goods alone of its name needs none
+        assert match_card(ShopGoods.find(2030307), CANDIDATES, 3000, 'weekly', 0, {})[1] == ()
+        assert match_card(ShopGoods.find(2030102), CANDIDATES, -1, 'weekly', 0, {})[1] == ()
+        # Its equal twin 2030201 is no other goods, the 纯粹忆痕 for another price are
+        goods, others = match_card(ShopGoods.find(2030101), CANDIDATES, -1, 'permanent', 0, {})
+        assert goods.id == 2030101 and {g.id for g in others} == {2030301, 2030401}
+
+    def test_find_goes_past_the_sold_one(self, clock, monkeypatch):
+        main = self.shop(clock, monkeypatch, [self.ON_SALE, self.SOLD], start=1)
+        card = main.shop_find(SHINY_GRID, ShopGoods.find(2030307), CANDIDATES)
+        assert (card.goods.id, card.left, card.price) == (2030307, 40, 1000)
+
+    @pytest.mark.parametrize('views', [[ON_SALE, SOLD], [SOLD, ON_SALE]])
+    def test_scan(self, clock, monkeypatch, views):
+        main = self.shop(clock, monkeypatch, views)
+        wanted = [ShopGoods.find(i) for i in (2030106, 2030202, 2030307, 2030408)]
+        seen = main.shop_scan(SHINY_GRID, CANDIDATES, wanted=wanted)
+        assert {goods.id: card.left for goods, card in seen.items()} == {
+            2030106: 2, 2030202: 21, 2030307: 40, 2030408: 0}
+
+    def test_bought_is_not_read_off_the_sold_one(self, clock, monkeypatch):
+        main = self.shop(clock, monkeypatch, [self.SOLD])
+        card = ShopCard(goods=ShopGoods.find(2030307), button=None, left=40, price=1000)
+        assert main.shop_bought(SHINY_GRID, card, 5, CANDIDATES) == 5
+
+
+class TestReserve:
+    """What gifts and totems leave to 闪亮奇珍: the settings of the task Shop"""
+
+    @staticmethod
+    def reserve(monkeypatch, spent, time):
+        values = {('Shop', 'ShopShiny', 'CoinReserve'): 300000, ('Shop', 'ShopShiny', 'WeeklySpend'): 1000000,
+                  ('Shop', 'ShopShinySpent', 'Value'): spent, ('Shop', 'ShopShinySpent', 'Time'): time}
+        shop = ShinyShop(Config('template'), device=object())
+        monkeypatch.setattr(shop.config, 'cross_get', lambda *key, default=None: values[key])
+        return shop.shop_reserve()
+
+    def test_settings_of_the_player(self, monkeypatch):
+        assert self.reserve(monkeypatch, 584000, getnow()) == 300000 + 416000
+        assert self.reserve(monkeypatch, 1200000, getnow()) == 300000
+
+    def test_spending_of_last_week_is_over(self, monkeypatch):
+        assert self.reserve(monkeypatch, 584000, getnow() - timedelta(days=8)) == 1300000

@@ -213,6 +213,34 @@ class TestStoryRun:
         main.due = main.dungeon = True
         assert main.story_run(later()).end == 'yield' and main.tries == [10203101]
 
+    def test_stop_in_a_dungeon(self, record, monkeypatch):
+        # The player stops in the middle of it: out at once, and the step keeps its one try
+        monkeypatch.setattr(story, 'turn_stopped', lambda config: main.stopped)
+        monkeypatch.setattr(story, 'time_up', lambda deadline: main.stopped)
+
+        def play(main, state):
+            main.dungeon = main.stopped = True
+            return at(10203101)
+
+        main = Story(at(10203028), play)
+        main.stopped = False
+        assert main.story_run(later()).end == 'time'
+        assert main.tries == [10203028] and main.left == 1
+        assert record.parked.tries == 0 and not record.parked.reason
+
+    def test_time_in_a_dungeon(self, record, clock):
+        # The time is over in the middle of it: on for STORY_DUNGEON_GRACE, not for ever
+        steps = [10202103, 10202104]
+
+        def play(main, state):
+            clock.tick(story.STORY_DUNGEON_GRACE * .6)
+            return at(steps[len(main.tries) % 2])
+
+        main = Story(at(10202103), play)
+        main.dungeon = True
+        assert main.story_run(time.time() - 1).end == 'time'
+        assert len(main.tries) == 2 and main.left == 1
+
 
 class TestDungeonHud:
     @image('story/dungeon_mine.webp')

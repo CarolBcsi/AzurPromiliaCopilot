@@ -8,9 +8,11 @@ from alasio.testing.screenshot import image
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.battle_pass.asset import BAG_OPEN, BAG_SOUL_BOX, MENU_GOTO_TEAM, SOUL_CHOICE_CHECK, SOUL_CONFIRM
 from module.config.config import Config
+from module.ocr.keyword import normalize
 from tasks.base.page import page_bag, page_battle_pass, page_team
 from tasks.battle_pass.battle_pass import BattlePass
-from tasks.battle_pass.soul import OCR_BAG_ITEM, OCR_SOUL_DIALOG, SOUL_BOX, soul_pick, team_tags
+from tasks.battle_pass.soul import (
+    OCR_BAG_ITEM, OCR_SOUL_DIALOG, SOUL_BOX, SOUL_OWNED, soul_dialog_name, soul_pick, team_tags)
 from tasks.grow.keywords import Soul
 from tests.sim import SimDevice
 
@@ -228,3 +230,16 @@ class TestFlow:
         finally:
             main.config.BattlePass.SoulChoice = False
             main.config.BattlePass.SoulBox = False
+
+
+class TestJapanese:
+    def test_dialog_name(self):
+        assert soul_dialog_name('是否确认选择灵子猛攻对决？') == '猛攻对决'
+        assert soul_dialog_name('アニマ猛攻対決を選択してよろしいですか？') == '猛攻対決'
+        assert soul_dialog_name('アニマ猛攻対決') is None
+        for soul in SOULS:
+            assert normalize(soul_dialog_name(f'アニマ{soul.jp}を選択してよろしいですか？')) in soul.keywords()
+
+    def test_owned(self):
+        assert SOUL_OWNED.search('已拥有:0').group(1) == '0'
+        assert SOUL_OWNED.search('所持済み：12').group(1) == '12'

@@ -10,6 +10,7 @@ from tasks.kibo_skill.skill import (
     KIBO_SKILL_RING, KiboSkill, parse_survey_exp, resolve_species, skill_task_checked, skill_text_two_lines,
     species_by_name)
 from tasks.kibo_skill.survey import LEVEL_EXP, LEVEL_UNI, SKILL_SPECIES, SKILL_TIERS, TASK_EXP
+from tasks.tool.team import KIBO_NEXT, KIBO_PREV
 from tests.jp_util import jp
 
 
@@ -154,7 +155,7 @@ class TestStage:
     def test_ready(self, main: KiboSkill):
         center, radius = KIBO_SKILL_RING
         assert ring_fill(main.device.image, center, radius) > 0.9
-        # Ellye (slot 3) on the field, 1 and 2 at the side
+        # The protagonist (slot 3) on the field, 1 and 2 at the side
         assert main.team_side_slots() == [1, 2]
 
     @image('kibo_skill/stage_kibo_charging.webp')
@@ -209,6 +210,19 @@ class TestKiboList:
         found = main.skill_kibo_scan()
         assert flips == [1, 2, 3]
         assert found and all(spot[0] == 1 for spot in found.values())
+
+    @image('kibo_skill/kibo_list_house10.webp')
+    def test_the_last_house_has_no_arrow(self, main: KiboSkill, monkeypatch):
+        assert main.team_kibo_arrow(KIBO_NEXT) and main.team_kibo_arrow(KIBO_PREV)
+        x1, y1, x2, y2 = KIBO_NEXT.area
+        main.device.image = main.device.image.copy()
+        main.device.image[y1:y2, x1:x2] = 166
+        assert not main.team_kibo_arrow(KIBO_NEXT)
+        monkeypatch.setattr(main, 'team_kibo_open', lambda slot: True)
+        monkeypatch.setattr(main, 'team_kibo_goto', lambda page: True)
+        monkeypatch.setattr(main, 'team_kibo_page', lambda: 80)
+        monkeypatch.setattr(main, 'team_kibo_flip', lambda arrow, current: pytest.fail('tapped without an arrow'))
+        assert main.skill_kibo_scan()
 
 
 class TestLeave:

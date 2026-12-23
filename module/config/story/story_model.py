@@ -16,3 +16,7 @@ class StoryQuest(a.GroupBase):
     TryAgain: bool = False
     Scenes: LITERAL_StoryQuest_Scenes = 'skip'
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
+
+
+class SideQuest(a.GroupBase):
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30

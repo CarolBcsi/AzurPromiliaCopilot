@@ -5,10 +5,12 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import (
     ADVENTURE_MAP_CHECK,
+    APPEARANCE_CHECK,
     GET_REWARD,
     GUIDE_CARD_CHECK,
     GUIDE_CARD_CLOSE,
     IME_CHECK,
+    ITEM_DETAIL_CLOSE,
     KIBO_EXCHANGE_CHECK,
     KIBO_EXCHANGE_CLOSE,
     POPUP_CANCEL,
@@ -28,7 +30,7 @@ from assets.story.asset import (
 from module.base.base import ModuleBase
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
-from module.base.words import has_word
+from module.base.words import has_word, new_kanji
 from module.ocr.ocr import Ocr
 
 # Sign-in page 来自星海的礼赠: x centres of the day tiles 01..07
@@ -40,6 +42,8 @@ OCR_STORY_SUMMARY = Ocr((560, 440, 1280, 690), name='OCR_STORY_SUMMARY')
 # The right arrow of a guide card, dimmed on its last page
 GUIDE_CARD_NEXT = ClickButton((1105, 295, 1155, 340), name='GUIDE_CARD_NEXT')
 STORY_SUMMARY_SKIP = '跳过剧情'
+# 返回 of the page that shows a new 外观, left of 前往更换
+APPEARANCE_BACK = ClickButton((800, 638, 994, 668), name='APPEARANCE_BACK')
 # Full-screen overlays with "点击空白处继续" / "点击空白处关闭" at bottom-center (e.g. 普罗米利亚奇波乘骑天赋)
 OCR_CLICK_BLANK = Ocr((540, 650, 740, 712), name='OCR_CLICK_BLANK')
 CLICK_BLANK_CONTINUE = ClickButton((560, 660, 720, 700), name='CLICK_BLANK_CONTINUE')
@@ -77,9 +81,10 @@ def is_minigame_reward_header(text: str) -> bool:
     clean = str(text or '').replace(' ', '')
     if not clean or any(bad in clean for bad in _MINIGAME_FORBIDDEN_TOKENS):
         return False
-    if any(tok in clean for tok in _MINIGAME_HEADER_TOKENS):
+    if any(tok in clean for tok in _MINIGAME_HEADER_TOKENS):  # cn-only: holds 報酬条件
         return True
-    return ('s内' in clean.lower() or '秒内' in clean) and any(ch.isdigit() for ch in clean)
+    # 奖动条30s内收: the CN header read together with the line below it, the JP one has an area of its own
+    return ('s内' in clean.lower() or '秒内' in clean) and any(ch.isdigit() for ch in clean)  # cn-only: see above
 
 
 def is_minigame_start_label(text: str) -> bool:
@@ -87,7 +92,9 @@ def is_minigame_start_label(text: str) -> bool:
     clean = str(text or '').replace(' ', '')
     if not clean or len(clean) > 10 or any(bad in clean for bad in _MINIGAME_FORBIDDEN_TOKENS):
         return False
-    return any(tok in clean for tok in ('开始', '开启', '挑战', '開始', '挑戦'))
+    return any(tok in clean for tok in ('开始', '开启', '挑战', '開始', '挑戦'))  # cn-only: 開始 / 挑戦 are the JP ones
+
+
 # 冒险地图 (bigmap exploration detail overlay) & 山谷/城邦秘藏 reward modal:
 # Top-left 冒险地图 badge (ADVENTURE_MAP_CHECK) toggles back to page_bigmap; 山谷/城邦秘藏 has a white X at top-right
 OCR_EXPLORE_SECRET = Ocr((790, 38, 950, 84), name='OCR_EXPLORE_SECRET')
@@ -112,6 +119,32 @@ class PopupHandler(ModuleBase):
             bool: If clicked
         """
         if self.appear_then_click(GET_REWARD, interval=interval):
+            return True
+        return self.handle_appearance(interval=interval)
+
+    def handle_appearance(self, interval=2):
+        """
+        The full page of a new 外观 (skin, weapon, headwear) a reward gave, with 返回 and 前往更换 (12-14, 12-15 and
+        12-16 04:0x: Freebies waited on it after 新露的赠礼 until GameStuckError). 返回, what she wears stays.
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear(APPEARANCE_CHECK) and self.click_interval(APPEARANCE_BACK, interval=interval):
+            logger.info('New appearance on show, back')
+            return True
+        return False
+
+    def handle_item_detail(self, interval=2):
+        """
+        The info card of an item over a list of rewards, opened by a tap that came late (12-22: the second tap on the
+        chest of a stage reached 尤尼 of its 打开宝箱)
+
+        Returns:
+            bool: If closed
+        """
+        if self.appear_then_click(ITEM_DETAIL_CLOSE, interval=interval):
+            logger.info('Info card of an item open, close it')
             return True
         return False
 
@@ -485,7 +518,8 @@ class PopupHandler(ModuleBase):
         self.adventure_map_timer.reset()
         if self.appear(EXPLORE_PANEL_CHECK) or (self.appear(ADVENTURE_MAP_CHECK) and not self.appear(MENU_CLOSE)):
             secret = OCR_EXPLORE_SECRET.ocr_single_line(self.device.image).replace(' ', '')
-            if '秘藏' in secret:
+            # explore_map_group: 山谷秘藏 / 城邦秘藏, JP 谷の秘宝 / 都市の秘蔵品
+            if any(word in new_kanji(secret) for word in ('秘蔵', 'の秘宝')):
                 if self.click_interval(EXPLORE_SECRET_CLOSE, interval=interval):
                     logger.info(f'Explore secret modal ({secret}) open, click close X')
                     return True

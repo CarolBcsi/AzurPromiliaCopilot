@@ -108,11 +108,33 @@ class TestPlan:
 
     def test_waits(self):
         stars = dict(CHAPTERS_1_2, **{'1-4': 2, '3-1': 3})
-        waits = {'3-2': 70, '1-4': 70}
-        assert '3-2' not in [s.code for s in plan_stages(stars, waits, 70)]
-        assert '1-4' not in [s.code for s in plan_stages(stars, waits, 70)]
-        # The team grew: fought again
-        assert [s.code for s in plan_stages(stars, waits, 71)][0] == '3-2'
+        plan = [s.code for s in plan_stages(stars, {'3-2', '1-4'}, 70)]
+        assert '3-2' not in plan and '1-4' not in plan
+        assert plan_stages(stars, set(), 70)[0].code == '3-2'
+
+    def test_waits_end(self, monkeypatch, tmp_path):
+        # At the level cap the level never grows again: gear and the like, or two weeks, open a stage again
+        import numpy as np
+        from alasio.testing.screenshot_device import ScreenshotDevice
+
+        from module.config.config import Config
+        from tasks.combat import tiers
+        config = Config('template', task='MainQuestClear')
+        main = MainQuestClear(config=config, device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        main.__dict__['main_quest_tiers'] = tiers.TierMemory(config, folder=str(tmp_path))
+        state = {'strength': 200, 'day': '2026-12-01'}
+        monkeypatch.setattr(tiers, 'team_strength', lambda config: (state['strength'], 'plan'))
+        monkeypatch.setattr(tiers, 'server_day', lambda: state['day'])
+        main.main_quest_wait(MainQuestStage.find_code('3-2'))
+        main.main_quest_wait(MainQuestStage.find_code('1-4'), 'stalled')
+        assert main.main_quest_waits() == {'3-2', '1-4'}
+        # A stall is no loss: only the day
+        state['day'] = '2026-12-02'
+        assert main.main_quest_waits() == {'3-2'}
+        state['strength'] = 200 + tiers.STRENGTH_STEP
+        assert main.main_quest_waits() == set()
+        state.update(strength=200, day='2026-12-15')
+        assert main.main_quest_waits() == set()
 
     def test_dump(self):
         assert dump_stars({'4-10': 1, '1-2': 3, '4-2': 0}) == '1-2:3;4-2:0;4-10:1'

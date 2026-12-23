@@ -15,6 +15,7 @@ The production panel of 建筑管理: one screen for the cooking pot, the 工作
 import difflib
 import re
 import unicodedata
+from functools import cache
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -24,6 +25,7 @@ from assets.home.produce.asset import PANEL_MIN, PANEL_QUALITY_SWITCH, PRODUCE_L
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.base.number import AMOUNT, scale
+from module.base.words import has_any_word
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Digit, Duration, Ocr
 from module.ui.draggable_list import DragList
@@ -41,6 +43,7 @@ OCR_PANEL_STOCK = Digit((865, 171, 977, 193), name='OCR_PANEL_STOCK')
 OCR_PANEL_MATERIALS = Ocr((845, 255, 1060, 385), name='OCR_PANEL_MATERIALS')
 OCR_PANEL_QUALITY = Ocr((835, 365, 1165, 465), name='OCR_PANEL_QUALITY')
 REGEX_MATERIAL = re.compile(AMOUNT + r'/(\d+)')
+REGEX_MATERIAL_SLASH_LOST = re.compile(AMOUNT.replace(']?', ']') + r'[17](\d+)')
 # The qualities a dish is named with on its card, 1 to 5
 DISH_QUALITIES = ('普通', '优质', '卓越', '完美', '臻品', '普通の', '上質な', '極上の', '逸品の', '至高の')
 # The queue: 空闲中 of the first row at y=395, a working row shows made/total and the time left
@@ -48,6 +51,10 @@ PANEL_QUEUE = ClickButton((150, 370, 345, 645), name='PANEL_QUEUE')
 PANEL_ROWS = 4
 PANEL_ROW_Y = 395
 PANEL_ROW_PITCH = 66
+# A picture of the grid is tapped below this y with this height at least: a row half scrolled out has its picture under
+# the tabs, the tap on it switched the tab (烈豹鞍具, 12-22)
+PANEL_CELL_TOP = 178
+PANEL_CELL_HEIGHT = 16
 # The columns of the recipe grid: the centre of the first, the distance to the next
 PANEL_GRID_COLUMNS = 4
 PANEL_GRID_X0 = 432
@@ -63,17 +70,34 @@ def _plain_kana(text):
     return ''.join(c for c in unicodedata.normalize('NFD', text) if c not in '\u3099\u309a')
 
 
-def parse_material(text):
+@cache
+def recipe_names():
+    """
+    Returns:
+        frozenset[str]: Every recipe name of the panels as normalize() gives it
+    """
+    from tasks.home.keywords import HomeCooking, HomeProduct, HomeSaddleRecipe
+    return frozenset(normalize(name) for cls in (HomeProduct, HomeSaddleRecipe, HomeCooking)
+                     for recipe in cls.all() for name in names_of(recipe.cn))
+
+
+def parse_material(text, needs=()):
     """
     Args:
         text (str): "2850/3", "2.1万/1", "0/2"
+        needs (Iterable[int]): The amounts the recipe may need of one material. With them the slash behind a unit may be
+            read as a digit: "6万/3" came as "6万13" in every read, live 12-23
 
     Returns:
         tuple[int, int] | None: (owned, needed of one product), owned rounded down as shown
     """
-    result = REGEX_MATERIAL.search(text.replace(',', '').replace(' ', ''))
+    text = text.replace(',', '').replace(' ', '')
+    result = REGEX_MATERIAL.search(text)
     if result is None:
-        return None
+        # Nothing but the slash can follow the unit
+        result = REGEX_MATERIAL_SLASH_LOST.fullmatch(text)
+        if result is None or int(result.group(3)) not in needs:
+            return None
     owned = float(result.group(1)) * scale(result.group(2))
     return int(owned), int(result.group(3))
 
@@ -104,13 +128,19 @@ class PanelTabs(Switch):
 
 
 class QueueRowDuration(Duration):
-    """Queue row countdown OCR: treats queued '等待中' rows quietly without logging a warning."""
+    """Queue row countdown OCR: treats queued '等待中' (JP 開始待ち) rows quietly without logging a warning."""
 
     def format_result(self, result):
-        if '等待' in str(result):
+        if has_any_word(result, '等待', '等待中'):
             from datetime import timedelta
             return timedelta(0)
         return super().format_result(result)
+
+
+# Taps on the switch of the ingredient preference before the card is taken as it is
+QUALITY_TAPS = 2
+# The words left of the icon, from its corner: they take the tap, the icon does nothing (12-22, 109 taps on it)
+QUALITY_LABEL = (-86, 2, -31, 16)
 
 
 class ProductionPanel(HomeUI):
@@ -122,9 +152,9 @@ class ProductionPanel(HomeUI):
         """
         for result in OCR_PANEL_QUALITY.detect_and_ocr(self.device.image):
             text = normalize(result.ocr_text)
-            if '高品质食材' in text or '高品質の食材' in text or '高品質食材' in text:
+            if '高品质食材' in text or '高品質の食材' in text or '高品質食材' in text:  # cn-only: JP is named
                 return True
-            if '低品质食材' in text or '低品質の食材' in text or '低品質食材' in text:
+            if '低品质食材' in text or '低品質の食材' in text or '低品質食材' in text:  # cn-only: JP is named
                 return False
         return None
 
@@ -138,13 +168,23 @@ class ProductionPanel(HomeUI):
         Returns:
             bool: If the card shows the preference asked for
         """
+        taps = 0
         for _ in self.loop(skip_first=False, timeout=8):
             current = self.panel_quality_high()
             if current is high:
                 return True
             # only a card read with the other preference is switched, a card fading in is not
-            if current is not None and self.appear_then_click(PANEL_QUALITY_SWITCH, interval=2):
-                continue
+            if current is not None and self.appear(PANEL_QUALITY_SWITCH):
+                if taps >= QUALITY_TAPS:
+                    break
+                x, y = get_button(PANEL_QUALITY_SWITCH).button[:2]
+                dx1, dy1, dx2, dy2 = QUALITY_LABEL
+                label = ClickButton((x + dx1, y + dy1, x + dx2, y + dy2), name='PANEL_QUALITY_LABEL')
+                if self.click_interval(label, interval=2):
+                    taps += 1
+                    # taps without effect on card after card must not add up to GameTooManyClickError
+                    self.device.click_record_remove(label)
+                    continue
         logger.warning(f'Ingredient preference not verified: {"high" if high else "low"}')
         return False
 
@@ -294,7 +334,28 @@ class ProductionPanel(HomeUI):
                 cells.append((normalize(part), button, cx, y1, px1, px2))
         return cells
 
-    def _match_recipe_cell(self, name, cells, grid=True):
+    def _match_recipe_cell(self, name, cells, grid=True, tap=True):
+        """
+        Args:
+            name (str):
+            cells (list): See _panel_recipe_cells()
+            grid (bool):
+            tap (bool): To tap it: one whose picture is under the tabs is not returned, the list has to move first
+
+        Returns:
+            ClickButton | None:
+        """
+        # 水岩卫鞍具 and 火岩卫鞍具 differ by one glyph: a cell that says the one is not a misread of the other
+        own = {normalize(n) for n in names_of(name)}
+        cells = [cell for cell in cells if cell[0] in own or cell[0] not in recipe_names()]
+        button = self._match_recipe_cell_name(name, cells, grid=grid)
+        if button is None or not grid or not tap:
+            return button
+        x1, y1, x2, y2 = button.area
+        y1 = max(y1, PANEL_CELL_TOP)
+        return ClickButton((x1, y1, x2, y2), name=button.name) if y2 - y1 >= PANEL_CELL_HEIGHT else None
+
+    def _match_recipe_cell_name(self, name, cells, grid=True):
         names = names_of(name)
         for target in names:
             found = self._match_recipe_cell_text(name, target, cells, grid=grid)
@@ -387,7 +448,7 @@ class ProductionPanel(HomeUI):
         for _ in self.loop(skip_first=False, timeout=20):
             cells = self._panel_recipe_cells(grid=grid)
             for name in targets:
-                if name not in visible and self._match_recipe_cell(name, cells, grid=grid) is not None:
+                if name not in visible and self._match_recipe_cell(name, cells, grid=grid, tap=False) is not None:
                     visible.add(name)
             if len(visible) == len(targets):
                 break
@@ -528,7 +589,7 @@ class ProductionPanel(HomeUI):
         for result in sorted(OCR_PANEL_MATERIALS.detect_and_ocr(self.device.image), key=lambda r: r.box[0]):
             text = result.ocr_text
             if re.search(r'[万萬KkMm]', text) or not re.search(r'\d', text):
-                counter = parse_material(text)
+                counter = parse_material(text, needs)
             elif '/' not in text and len(re.findall(r'\d', text)) < 2:
                 # Ignore stray single-digit labels (e.g. quantity spinner '1') that cannot be an owned/need ratio
                 continue

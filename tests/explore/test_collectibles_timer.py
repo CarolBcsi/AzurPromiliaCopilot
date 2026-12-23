@@ -6,6 +6,7 @@ import pytest
 from alasio.base.timer import Timer
 
 from module.config.config_file import ConfigFile
+from module.turns import TurnLimit
 from tasks.explore.collectibles import WorldCollectibles
 from tasks.gather import gather
 from tasks.gather.keywords import GatherItem
@@ -17,7 +18,7 @@ def material_farming(tmp_path, monkeypatch):
     wood = next(item for item in GatherItem.instances.values() if item.cn == '软木')
     record = RouteRecord(ConfigFile('timer_test', 'route', folder=str(tmp_path)))
     main = WorldCollectibles.__new__(WorldCollectibles)
-    main.config = SimpleNamespace(config_name='timer_test')
+    main.config = SimpleNamespace(config_name='timer_test', is_template_config=True)
     main.device = object()
     calls = []
 
@@ -30,7 +31,9 @@ def material_farming(tmp_path, monkeypatch):
             assert needs == {wood: 25}
             assert planes[0] == 100000
             assert actual_record is record
-            calls.append(deadline)
+            # The object itself, a number worked out from it would not know of a stop
+            assert isinstance(deadline, TurnLimit)
+            calls.append(time.time() + deadline.limit - deadline.current_time())
             self.gather_amounts[wood] = 25
 
     monkeypatch.setattr(gather, 'Gather', GatherBoundary)

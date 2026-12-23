@@ -1,6 +1,10 @@
+from contextlib import nullcontext
+from types import SimpleNamespace
+
 from alasio.testing.screenshot import image
 
 from tasks.base.page import page_bag
+from tasks.data_update import data_update as module
 from tasks.data_update.data_update import OCR_BAG_CRYSTAL, OCR_BAG_UNI, DataUpdate
 from tasks.planner.stock import parse_uni
 
@@ -36,3 +40,27 @@ class TestDataUpdate:
     @image('base/menu.webp')
     def test_menu_is_not_bag(self, main: DataUpdate):
         assert not main.ui_page_appear(page_bag)
+
+    def test_unreadable_currencies_keep_the_dashboard(self, monkeypatch):
+        written = []
+
+        def digit(value):
+            return SimpleNamespace(ocr_single_line=lambda image: value)
+
+        def read(crystal, uni):
+            monkeypatch.setattr(module, 'OCR_BAG_CRYSTAL', digit(crystal))
+            monkeypatch.setattr(module, 'OCR_BAG_UNI', digit(uni))
+            main = object.__new__(DataUpdate)
+            main.loop = lambda **_: range(3)
+            main.device = SimpleNamespace(image=None)
+            main.config = SimpleNamespace(
+                batch_set=nullcontext,
+                Crystal=SimpleNamespace(set=lambda v: written.append(('crystal', v))),
+                Uni=SimpleNamespace(set=lambda v: written.append(('uni', v))))
+            main.bag_currency_get()
+
+        read(0, 0)
+        assert written == []
+        # Spent to the last one is a number like any other
+        read(0, 500)
+        assert written == [('crystal', 0), ('uni', 500)]

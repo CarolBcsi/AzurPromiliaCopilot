@@ -10,6 +10,7 @@ from alasio.logger import logger
 
 from module.base.button import ClickButton, get_button
 from module.base.number import AMOUNT, scale
+from module.base.private import hide_names
 from module.ocr.models import OCR_MODEL
 
 
@@ -171,7 +172,7 @@ class Ocr:
             if matched is not None:
                 result = keywords[matched.lastgroup].text(self.lang)
         if result != raw:
-            logger.attr(f'{self.name} after_process', f'{raw} -> {result}')
+            logger.attr(f'{self.name} after_process', hide_names(f'{raw} -> {result}'))
         return result
 
     def format_result(self, result):
@@ -182,7 +183,7 @@ class Ocr:
 
     def _log(self, result, start_time):
         logger.attr(name='%s %ss' % (self.name, float2str(time.time() - start_time)),
-                    text=str(result))
+                    text=hide_names(str(result)))
 
     def ocr_single_line(self, image, direct_ocr=False):
         """
@@ -245,6 +246,20 @@ class Ocr:
         results = self.merge_results(results)
         self._log([result.ocr_text for result in results], start_time)
         return results
+
+    def ocr_dialog(self, image):
+        """
+        The text of a dialog, one to three centred lines somewhere in the area. ocr_single_line() squeezes the whole
+        area into one line and misreads it: 是否确认出售选中的货品 came out as 是百 本以性售牌中的集 (12-22).
+
+        Args:
+            image (np.ndarray): Screenshot
+
+        Returns:
+            str: Lines joined from top to bottom
+        """
+        results = sorted(self.detect_and_ocr(image), key=lambda result: (result.box[1], result.box[0]))
+        return ''.join(result.ocr_text for result in results)
 
     def merge_results(self, results):
         """
@@ -373,7 +388,7 @@ class DigitCounter(Ocr):
 
 class Duration(Ocr):
     """
-    A duration, e.g. "18小时5分钟", "05:32", "2天3小时", "01:25:30"
+    A duration, e.g. "18小时5分钟", "05:32", "2天3小时", "01:25:30", on JP "1時間34分", "2日3時間"
     """
 
     def format_result(self, result) -> timedelta:
@@ -384,8 +399,8 @@ class Duration(Ocr):
         res = re.search(r'(\d+):(\d+)', text)
         if res:
             return timedelta(minutes=int(res.group(1)), seconds=int(res.group(2)))
-        days = self._unit(text, r'(\d+)(?:天|d)')
-        hours = self._unit(text, r'(\d+)(?:小时|时|h)')
+        days = self._unit(text, r'(\d+)(?:天|日|d)')
+        hours = self._unit(text, r'(\d+)(?:小时|时|時|h)')
         minutes = self._unit(text, r'(\d+)(?:分钟|分|m)')
         seconds = self._unit(text, r'(\d+)(?:秒|s)')
         if not (days or hours or minutes or seconds):

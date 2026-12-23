@@ -34,8 +34,9 @@ from assets.explore.asset import (
     MG_SUBMAP_RESTART,
 )
 from module.base.button import ClickButton
+from module.base.frames import debug_frames, save_frame
 from module.base.lang import game_lang
-from module.base.words import has_word, is_row, variants
+from module.base.words import has_word, is_row, variants, word_pattern
 from module.ocr.ocr import Ocr
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
@@ -45,6 +46,7 @@ from tasks.base.popup import (
     read_minigame_reward_header,
 )
 from tasks.chest.chest import CHEST_INTERACTIONS
+from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.collectibles import (
     OCR_SCENIC_VIEW,
     SCENIC_INTERACTIONS,
@@ -63,6 +65,7 @@ from tasks.explore.minigames.data import (
 )
 from tasks.explore.minigames.solvers_extra import ExtraMinigameSolversMixin
 from tasks.explore.minigames.stats import MinigameStats
+from tasks.explore.solver_versions import FIGHT_TYPES
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane
 from tasks.map.route.planner import RoutePlan, plan_route
@@ -80,7 +83,7 @@ OCR_MG_DIALOG = Ocr((290, 220, 990, 520), name='OCR_MG_DIALOG')
 MG_CONFIRM_BLANK = ClickButton((580, 610, 700, 660), name='MG_CONFIRM_BLANK')
 SCENIC_VIEW_NEXT = ClickButton((734, 620, 774, 656), name='SCENIC_VIEW_NEXT')
 _PROGRESS_PAIR_RE = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
-_VIEW_IDX_RE = re.compile(r'视角0?([1-9])')
+_VIEW_IDX_RE = re.compile(word_pattern('视角') + r'0?([1-9])')
 
 
 def t21_valid_camera_indices(spec: MinigameSpec) -> list[int]:
@@ -140,7 +143,9 @@ SAFE_TRIGGER_WORDS_JP = (
     '調べる', '開く', '読む', 'インタラクト', '挑戦', '開始', '救出', '撮影', '聖なる宝箱', '木製の宝箱',
 )
 EXIT_CONFIRM_WORDS = ('退出', '放弃', '确认', '确定', '確認', 'やめる', '諦める', '挑戦を終了', '退出する')
-_CHALLENGE_EXIT_RE = re.compile(r'(?:放弃|退出|结束)(?:本次|当前|此次)?(?:挑战|小游戏|玩法)')
+# 是否要放弃当前挑战 / 是否退出当前挑战？, JP 現在の挑戦を諦めますか？ / 現在のチャレンジを終了しますか？
+_CHALLENGE_EXIT_RE = re.compile(r'(?:放弃|退出|结束)(?:本次|当前|此次)?(?:挑战|小游戏|玩法)'
+                                r'|(?:挑[戦戰]|チャレンジ)を?(?:放棄|諦め|終了)')
 
 
 def _is_t31_row(text) -> bool:
@@ -196,7 +201,7 @@ MINIGAME_EASY_TO_HARD_TIERS: tuple[tuple[int, ...], ...] = (
 # Challenge kinds that are won by a fight: the purification camps (3), the guarded chests (12), the scarecrow
 # defence (23), the guards of the rescue (28) and the strongholds (29). A board (13) only where an enemy group stands
 # by it (MonumentSquare.guard_groups)
-MINIGAME_FIGHT_TYPES = (3, 12, 13, 23, 28, 29)
+MINIGAME_FIGHT_TYPES = FIGHT_TYPES
 
 
 def minigame_has_fight(spec: Optional[MinigameSpec]) -> bool:
@@ -213,6 +218,11 @@ def minigame_has_fight(spec: Optional[MinigameSpec]) -> bool:
 
         return bool(MonumentSquare(None, spec).guard_groups())
     return True
+
+
+def minigame_attacks(spec: Optional[MinigameSpec]) -> bool:
+    """A round that cannot be won without striking: a fight, or the moles (24), whose strikes reach what stands by."""
+    return minigame_has_fight(spec) or (spec is not None and spec.type == 24)
 
 
 def team_sweep(func):
@@ -634,22 +644,16 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 break
 
     def _mg_diag(self, spec: MinigameSpec, tag: str) -> None:
-        """Keep the current frame of a failed challenge under the private captures (never committed)."""
+        """
+        Keep the frame of a failed challenge for the developer, log/minigames/<time>_T<type>_pl<id>_<tag>.png, UID
+        masked. Only with APC_DEBUG_FRAMES=1 in the environment, see module/base/frames.py.
+        """
+        if not debug_frames():
+            return
         img = getattr(getattr(self, 'device', None), 'image', None)
         if img is None or not isinstance(getattr(img, 'ndim', None), int):
             return
-        try:
-            from datetime import datetime
-            from pathlib import Path
-
-            from alasio.base.image.imfile import image_save
-
-            folder = Path('/root/apc-captures/mg_fail') / datetime.now().strftime('%Y%m%d')
-            folder.mkdir(parents=True, exist_ok=True)
-            path = folder / f'T{spec.type:02d}_pl{spec.id}_{tag}_{datetime.now():%H%M%S}.png'
-            image_save(str(path), img)
-        except Exception as e:
-            logger.warning(f'WorldMinigames: diag capture failed: {e}')
+        save_frame(img, 'minigames', f'T{spec.type:02d}_pl{spec.id}_{tag}', keep=1000)
 
     def _mg_is_challenge_hud(self) -> bool:
         """True when top-left active challenge HUD (`MG_EXIT` / `MG_CHALLENGE_CHECK`) replaces `MAIN_GOTO_MENU`."""
@@ -685,7 +689,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS):
             return False
         if (not is_minigame_reward_header(reward_hdr)
-                or start_lbl not in ('开始', '开启挑战', '开始挑战', '挑戦開始', '開始')):
+                or start_lbl not in ('开始', '开启挑战', '开始挑战', '挑戦開始', '開始')):  # cn-only: holds the JP ones
             return False
         logger.info('Minigame challenge drawer: confirmed condition and start button')
         self.device.click(MINIGAME_START_BUTTON)
@@ -871,7 +875,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 # Dismiss it with 取消/Cancel if there is one, never with 确认/退出: leaving it open just
                 # cascades into more stuck overlay-close attempts, but confirming it can log the account out.
                 for r in rows:
-                    if str(r.ocr_text or '').replace(' ', '') in ('取消', 'Cancel'):
+                    if str(r.ocr_text or '').replace(' ', '') in (*variants('取消'), 'Cancel'):
                         self.device.click(r.button)
                         self._mg_settle(1.0)
                         break
@@ -1546,7 +1550,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return SKIP
         if self._t17_wait_for_spawned_guardians(wait_s=2.8):
             fight_res = self.field_fight(provoke=False, timeout=100, shiny_action='abort')
-            if fight_res in ('shiny', 'avoid'):
+            if fight_res in FIELD_REFUSED:
                 return SKIP
             if fight_res in ('retreat', 'timeout'):
                 return FAILED
@@ -1588,7 +1592,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if spec.objects_by_spawner(99010, 99016):
             if self.field_special_kibo() is not None:
                 return SKIP
-            self.field_fight(provoke=True, timeout=80, shiny_action='abort')
+            if self.field_fight(provoke=True, timeout=80, shiny_action='abort') in FIELD_REFUSED:
+                return SKIP
             if not self._mg_move_to(spec.plane, entry, threshold=2.2, allow_fly=False, timeout=15.0):
                 return FAILED
         self._aim_at_puzzle_target(SimpleNamespace(position=entry[:2]))
@@ -2626,9 +2631,37 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             41: self.solve_t41_count_cloud,
         }.get(int(ptype))
 
+    # World enemy groups of the challenge played now, () where nobody looked for a special kibo beside them
+    _mg_groups = ()
+
+    def _mg_play(self, spec, solver) -> str:
+        """
+        Run the solver. Before a challenge that strikes: the marker of a special kibo near is reacted to as the player
+        set it, and under strict field_must_leave() looks for one from the mount. That look counts for the wild kibo
+        beside the challenge; its own enemies go by their group from then on, as no mount comes out during a round.
+        """
+        if not minigame_attacks(spec):
+            return solver(spec)
+        special = self.field_special_kibo()
+        if special is not None and not (special[0] == 'marker' and self.field_special_marker()):
+            logger.info(f'WorldMinigames: special kibo {special} by pl={spec.id}, not played')
+            return SKIP
+        if self.field_must_leave():
+            self.field_unproven_log(f'小游戏 {spec.id}', f'Minigame {spec.id}')
+            return SKIP
+        self._mg_groups = tuple(o.expand_id for o in spec.objects_by_spawner(99010, 99012, 99016))
+        try:
+            return solver(spec)
+        finally:
+            self._mg_groups = ()
+
+    def field_must_leave(self, groups=(), boss=None):
+        return super().field_must_leave(groups or (() if boss is not None else self._mg_groups), boss)
+
     def collect_minigame(self, stop) -> str:
         """Dispatch a `RouteStop(kind='minigame')` to its type-specific solver."""
         wind_review = vars(self).pop('_wind_node_review', None)
+        self._mg_tried = None
         self._mg_unfinished_stronghold = None
         if hasattr(self, 'is_stop_blocked_by_energy_door') and self.is_stop_blocked_by_energy_door(stop):
             logger.warning(f'WorldMinigames: {stop} is inside a still-locked energy door, returning FAILED')
@@ -2694,7 +2727,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
                 res = inspect_purification(self, spec, stop)
                 if res is None:
-                    res = solver(spec)
+                    res = self._mg_play(spec, solver)
             elif (spec.type == 9 and spec.id in FIRE_LOOKOUTS and game_lang() == 'cn'
                   and getattr(tgt, 'position', None) == FIRE_LOOKOUTS[spec.id]):
                 res = SKIP
@@ -2729,14 +2762,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     from tasks.explore.minigames.rewards import forget_gold
 
                     if forget_gold(self, spec):
-                        res = solver(spec)
+                        res = self._mg_play(spec, solver)
                     else:
                         from tasks.explore.minigames.altar import _chests_gone
 
                         if _chests_gone(self, spec):
                             res = DONE
             else:
-                res = solver(spec)
+                res = self._mg_play(spec, solver)
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,
             # then a shutter press and automatic return to the world. T29 verifies both
             # objectives and the 0/1 -> 1/1 change at the treasure itself (PL11018).
@@ -2814,7 +2847,34 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if spec.type == 29 and res != DONE:
             self._mg_unfinished_stronghold = spec
         self._mg_stats_record(spec, res)
+        self._mg_tried = stop.target.key
         return res
+
+    def _mg_playable(self, targets) -> list:
+        """
+        The targets without the scarecrow, as long as its defence has not been won once (scarecrow.PLAYED). Nothing is
+        recorded.
+        """
+        from tasks.explore.minigames import scarecrow
+
+        if scarecrow.PLAYED or not any(minigame_spec(t.ref).type == 23 for t in targets):
+            return targets
+        scarecrow.unplayed_log()
+        return [t for t in targets if minigame_spec(t.ref).type != 23]
+
+    def _mg_waiting_log(self, record, planes):
+        """The spots left out of the sweep because their solver keeps losing them, by type"""
+        waiting = {}
+        for plane in planes:
+            pid = MapPlane.find(plane).id
+            for target in minigame_targets(pid) if pid in (100000, 101000) else ():
+                if record.waits_for_solver(target):
+                    waiting.setdefault(f'T{target.spawner:02d}', []).append(target.ref)
+        if waiting:
+            logger.attr('ChallengesWaitForSolver', waiting)
+
+    def route_stop_tried(self, stop):
+        return stop.target is not None and getattr(self, '_mg_tried', None) == stop.target.key
 
     # Combat squad
     # Seconds to run out of a fight before the squad is switched
@@ -2858,11 +2918,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if not fights:
             return
         self._mg_team_combat = True
+        # T23: the birds go for the guarded post, a kibo that taunts turns them on the squad (scarecrow.py)
+        from tasks.tool.team_kibo import TAUNT_KIBO
+        prefer = TAUNT_KIBO if any(minigame_spec(ref).type == 23 for ref in fights) else ()
         logger.info(f'WorldMinigames: {len(fights)} challenges with a fight ahead (pl={fights[:6]}), '
-                    f'switching to the combat squad')
+                    f'switching to the combat squad{", taunting kibo first" if prefer else ""}')
         ok = False
         try:
-            ok = self._mg_team_ready() and self._mg_team_set().team_combat(True)
+            ok = self._mg_team_ready() and self._mg_team_set().team_combat(True, prefer=prefer)
         except (GameTooManyClickError, GameStuckError) as e:
             logger.warning(f'WorldMinigames: {type(e).__name__} while switching the squad')
             self.device.click_record_clear()
@@ -3085,6 +3148,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                                                   else stronghold_route_target(t))
                 targets = [adjusted[t.spawner](t) if t.spawner in adjusted else t for t in targets]
                 targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
+            targets = self._mg_playable(targets)
             if not targets:
                 logger.info(f'WorldMinigames: 0 remaining targets on {MapPlane.find(pid).cn} for types={t_list}')
                 continue
@@ -3215,6 +3279,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if self.mg_stats().resting(ptype, time.time()):
                 logger.warning(f'Explore Challenges T{ptype:02d} failed {self.mg_stats().types[ptype]["failed_today"]} '
                                f'times today without a clear, it rests until the next server day')
+        self._mg_waiting_log(rec, planes)
         changed, self._mg_changed_planes = self._mg_changed_planes, None
         last, self._mg_unfinished_stronghold = self._mg_unfinished_stronghold, None
         if self._mg_exit_unresolved:

@@ -11,12 +11,15 @@ Drives the official cloud game in a local Chromium/Edge browser over CDP with:
 """
 import base64
 import json
+import re
 import threading
 import time
 
 import cv2
 import numpy as np
 
+from alasio.backend.worker.bridge import BackendBridge
+from alasio.base.exception import TaskStop
 from alasio.base.op.rng import random_rectangle_point
 from alasio.base.timer import Timer
 from alasio.device.base import DeviceBase
@@ -27,6 +30,7 @@ from module.base.button import get_button
 from module.device.browser import (
     ChromiumProcess,
     cloud_profile_dir,
+    is_profile_in_use,
     resolve_browser_candidates,
     write_session_meta,
 )
@@ -41,7 +45,9 @@ from module.device.cloud_patch import (
 from module.device.control import TouchBuilder, ensure_int, ensure_time, insert_swipe, point2str
 from module.device.device import StuckAndClickMixin
 from module.device.screenshot import SCREEN_SIZE, limit_in
-from module.exception import GameNotRunningError, RequestHumanTakeover
+from module.exception import (
+    NOTICE_LENGTH, BrowserInUseError, GameMaintenanceError, GameNotRunningError, NeedPlayerError, server_notice,
+    session_terminated)
 
 # HTTP response headers that must be stripped when fulfilling a modified Fetch response body
 _STRIP_RESPONSE_HEADERS = frozenset({
@@ -62,6 +68,31 @@ _NODE_CONFIRM_LABELS = ('确认', '确定', '进入游戏')
 # WebRTC attaches a 2x2 placeholder track before the first real H.264/HEVC keyframe decodes;
 # require at least 320x180 before treating the video stream as live.
 MIN_CLOUD_VIDEO_SIZE = (320, 180)
+# Seconds for node choice and connection once there is no queue, in a queue that stands still, and in a queue at all:
+# leaving the page gives the place in the queue away, after a maintenance the queue may be longer than any patience
+STREAM_WAIT = 180.
+QUEUE_WAIT = 900.
+QUEUE_LIMIT = 3 * 3600.
+_QUEUE_TEXT = re.compile('排队中|正在排队|当前排队|预计等待|预计排队')
+
+
+def is_queueing(st):
+    """
+    Args:
+        st (dict): window.__apcBridge.status()
+
+    Returns:
+        bool: If the page waits for a free machine. Seen without a queue: queueStatus IDLE, then SUCCESS, and no
+            queueMinutes. No queue was met yet, so any of its three signs counts.
+    """
+    if st.get('hasVideo') or st.get('connectionState') in ('connecting', 'connected'):
+        return False
+    minutes = st.get('queueMinutes')
+    if isinstance(minutes, (int, float)) and minutes > 0:
+        return True
+    status = str(st.get('queueStatus') or '').upper()
+    # Not 排队 alone: a lobby may advertise 免排队
+    return 'QUEU' in status or 'WAIT' in status or bool(_QUEUE_TEXT.search(str(st.get('bodyText') or '')))
 
 
 def _parse_touch_commands(commands: list[str]) -> list[tuple]:
@@ -98,6 +129,17 @@ def _parse_touch_commands(commands: list[str]) -> list[tuple]:
                 segments.append(('wait', ms))
     flush()
     return segments
+
+
+def queue_place(st):
+    """
+    Args:
+        st (dict): window.__apcBridge.status()
+
+    Returns:
+        tuple: What the page says of the place in the queue, another one if the queue moved
+    """
+    return st.get('queueStatus'), st.get('queueMinutes'), tuple(re.findall(r'\d+', str(st.get('bodyText') or '')))
 
 
 class CloudWebDevice(StuckAndClickMixin, DeviceBase):
@@ -191,20 +233,29 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                     browser = candidate
                     self._browser_path = bpath
                     break
+                except BrowserInUseError:
+                    # Another browser would meet the same profile
+                    raise
                 except Exception as e:
                     last_err = e
                     logger.warning(f'CloudWeb browser launch failed ({bpath}): {type(e).__name__}: {e}')
                     if idx + 1 < len(candidates):
                         logger.info(f'Retrying CloudWeb with fallback browser: {candidates[idx + 1]}')
-                        continue
-                    raise
             if browser is None:
-                raise last_err if last_err is not None else RuntimeError('Failed to launch CloudWeb browser')
-            cdp = CDPClient(ws_url, connect_timeout=10.0)
+                # No fault of a task: the scheduler tries the restart again later, see module/pause.py
+                raise GameNotRunningError(f'Cloud game browser did not start: {last_err}') from last_err
             self._browser = browser
-            self._cdp = cdp
-            self._setup_cdp_locked(cdp)
-            return cdp
+            try:
+                self._cdp = CDPClient(ws_url, connect_timeout=10.0)
+                self._setup_cdp_locked(self._cdp)
+            except Exception as e:
+                self._close_browser_locked()
+                raise GameNotRunningError(f'Cloud game browser does not answer: {type(e).__name__}: {e}') from e
+            return self._cdp
+
+    def browser_in_use(self) -> bool:
+        """Whether another running APC still uses the browser of this config, see BrowserInUseError"""
+        return is_profile_in_use(self._profile_dir)
 
     def _setup_cdp_locked(self, cdp: CDPClient) -> None:
         cdp.call('Page.enable')
@@ -454,6 +505,18 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         vw, vh = int(st.get('videoWidth') or 0), int(st.get('videoHeight') or 0)
         return bool(st.get('hasVideo')) and vw >= MIN_CLOUD_VIDEO_SIZE[0] and vh >= MIN_CLOUD_VIDEO_SIZE[1]
 
+    def _is_lobby_loaded(self, st) -> bool:
+        """
+        Args:
+            st (dict): window.__apcBridge.status() after the wait for the lobby
+
+        Returns:
+            bool: False on the error page of the browser, or on a page without any text and video
+        """
+        if not isinstance(st, dict) or str(st.get('url') or '').startswith(('chrome-error:', 'about:')):
+            return False
+        return bool(st.get('hasToken') or st.get('hasVideo') or str(st.get('bodyText') or '').strip())
+
     def app_start(self) -> None:
         logger.hr('CloudWeb app start', level=2)
         cdp = self._ensure_browser()
@@ -492,7 +555,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             body = st.get('bodyText', '')
             if st.get('sessionTerminateCode') == 401:
                 self._sync_session_meta(st)
-                raise RequestHumanTakeover('云游戏登录凭证已过期，请在 APC 的「云游戏登录」中重新登录')
+                raise NeedPlayerError('cloud_login', '云游戏登录凭证已过期，请在 APC 的「云游戏登录」中重新登录')
             if st.get('hasVideo') or any(lbl in body for lbl in _LOBBY_START_LABELS):
                 break
             if (
@@ -501,14 +564,18 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 and not self._check_provider_cookie_auth()[0]
             ):
                 self._sync_session_meta(st)
-                raise RequestHumanTakeover('云游戏尚未登录，请在 APC 的「云游戏登录」中完成登录后再启动')
+                raise NeedPlayerError('cloud_login', '云游戏尚未登录，请在 APC 的「云游戏登录」中完成登录后再启动')
 
+        if not self._is_lobby_loaded(st):
+            # No network or a page that is being replaced: that says nothing about the login
+            page = (st.get('url'), str(st.get('bodyText') or '')[:80]) if isinstance(st, dict) else None
+            raise GameNotRunningError(f'CloudWeb lobby did not load: {page}')
         cookie_authed, _ = self._check_provider_cookie_auth()
         if not isinstance(st, dict) or (
             not st.get('hasToken') and not cookie_authed and not st.get('hasVideo')
         ):
             self._sync_session_meta(st)
-            raise RequestHumanTakeover('云游戏尚未登录或登录已过期，请在 APC 的「云游戏登录」中完成登录')
+            raise NeedPlayerError('cloud_login', '云游戏尚未登录或登录已过期，请在 APC 的「云游戏登录」中完成登录')
 
         # Persist user summary metadata and apply quality/fps preferences before launching stream
         meta = self._sync_session_meta(st)
@@ -531,26 +598,35 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         if not st.get('hasVideo'):
             started = self._click_dom_text(_LOBBY_START_LABELS, exact=False)
             if not started:
-                raise GameNotRunningError('CloudWeb lobby start button not found')
+                body = st.get('bodyText') or ''
+                if isinstance(server_notice(body[:NOTICE_LENGTH]), GameMaintenanceError):
+                    raise GameMaintenanceError(f'CloudWeb lobby is closed: {body[:NOTICE_LENGTH]!r}')
+                raise GameNotRunningError(f'CloudWeb lobby start button not found: {body[:NOTICE_LENGTH]!r}')
             logger.info(f'CloudWeb clicked launch button: {started}')
 
         # Wait through node selection / queue / WebRTC negotiation until <video> streams 1280x720
-        stream_deadline = time.monotonic() + 180.0
+        queue_limit = time.monotonic() + QUEUE_LIMIT
+        queue_deadline = time.monotonic() + QUEUE_WAIT
+        place = None
+        stream_deadline = time.monotonic() + STREAM_WAIT
         last_log = 0.0
         connected_since: float | None = None
         recovered_once = False
         while time.monotonic() < stream_deadline:
             time.sleep(1.0)
+            if BackendBridge().scheduler_stopping.is_set():
+                # A queue is long, the stop of the player does not wait for its end
+                raise TaskStop('CloudWeb start given up, the scheduler is stopping')
             self._ensure_bridge()
             st = self._eval('window.__apcBridge.status()')
             if not isinstance(st, dict):
                 continue
             if st.get('sessionTerminateCode') == 401:
                 self._sync_session_meta(st)
-                raise RequestHumanTakeover('云游戏登录凭证已过期，请在 APC 的「云游戏登录」中重新登录')
+                raise NeedPlayerError('cloud_login', '云游戏登录凭证已过期，请在 APC 的「云游戏登录」中重新登录')
             if st.get('sessionTerminated') or st.get('fatalError'):
                 msg = st.get('sessionTerminateMsg') or st.get('fatalError') or 'session terminated'
-                raise GameNotRunningError(f'CloudWeb session terminated: {msg}')
+                raise session_terminated('CloudWeb session terminated', msg)
             body = st.get('bodyText', '')
             if '选择节点' in body or '确认节点' in body:
                 self._click_dom_text(_NODE_CONFIRM_LABELS, exact=True)
@@ -569,6 +645,13 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 self.click_record_clear()
                 return
             now = time.monotonic()
+            if is_queueing(st):
+                if queue_place(st) != place:
+                    place = queue_place(st)
+                    queue_deadline = min(now + QUEUE_WAIT, queue_limit)
+                if now < queue_deadline:
+                    # The time to connect starts when the queue is over
+                    stream_deadline = now + STREAM_WAIT
             if st.get('connectionState') == 'connected':
                 if connected_since is None:
                     connected_since = now
@@ -695,10 +778,10 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             if isinstance(st, dict):
                 if st.get('sessionTerminateCode') == 401:
                     self._sync_session_meta(st)
-                    raise RequestHumanTakeover('云游戏登录凭证已过期或账号在别处登录，请重新登录')
+                    raise NeedPlayerError('cloud_login', '云游戏登录凭证已过期或账号在别处登录，请重新登录')
                 if st.get('sessionTerminated') or st.get('fatalError'):
                     msg = st.get('sessionTerminateMsg') or st.get('fatalError') or 'session terminated'
-                    raise GameNotRunningError(f'CloudWeb session terminated: {msg}')
+                    raise session_terminated('CloudWeb session terminated', msg)
                 vw, vh = int(st.get('videoWidth') or 0), int(st.get('videoHeight') or 0)
                 warming_up = (
                     st.get('isReconnecting')
@@ -777,7 +860,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             logger.warning(f'CloudWeb transient placeholder frame ({width}x{height}), retrying screenshot')
             return False
         logger.critical(f'CloudWeb resolution mismatch: {width}x{height}, expected {SCREEN_SIZE[0]}x{SCREEN_SIZE[1]}')
-        raise RequestHumanTakeover(f'CloudWeb resolution mismatch: {width}x{height}')
+        raise NeedPlayerError('resolution', f'CloudWeb resolution mismatch: {width}x{height}')
 
     def check_screen_black(self, image) -> bool:
         if self._screen_black_checked:

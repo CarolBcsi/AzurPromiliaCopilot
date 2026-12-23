@@ -695,12 +695,16 @@ class TestLiveCalibratedUpgrades:
         main = make_collectibles(dev)
         main.device.screenshot()
         main.interact_row = lambda kw: None
+        faced = []
+        main.world_face_spot = lambda position, step_off, height: faced.append((position, step_off)) or True
         reborn_stop = RouteStop(
             position=(10., 20.),
             kind='kibo_egg',
             target=RouteTarget((10., 20.), 'kibo_egg', 990001, 1501, 100000, reborn='1|252000'),
         )
         assert main.collect_kibo_egg(reborn_stop) == SKIP
+        # Looked for twice more, facing it: its row shows ahead of her only
+        assert faced == [((10., 20.), False), ((10., 20.), True)]
         assert main.collected_counts['kibo_egg'] == 0
         static_stop = RouteStop(
             position=(10., 20.),
@@ -709,6 +713,27 @@ class TestLiveCalibratedUpgrades:
         )
         assert main.collect_kibo_egg(static_stop) == DONE
         assert main.collected_counts['kibo_egg'] == 0
+
+    @pytest.mark.parametrize('splash, result, eggs', [(True, DONE, 1), (False, SKIP, 0)])
+    def test_collect_kibo_egg_counts_the_splash_only(self, clock, splash, result, eggs):
+        class WorldSim(SimDevice):
+            def render(self):
+                return WORLD_DAY
+
+        dev = WorldSim(clock)
+        main = make_collectibles(dev)
+        main.device.screenshot()
+        main.interact_row = lambda kw: None if dev.clicks else ClickButton((786, 352, 882, 378), name='EGG_ROW')
+        # The splash comes 5 s after the tap
+        main.is_in_main = lambda: not (splash and dev.clicks and clock.now - tapped[0] > 5)
+        tapped = []
+        click = dev.click
+        dev.click = lambda button, *a, **kw: (tapped.append(clock.now), click(button, *a, **kw))
+        main.close_overlay_to_main = lambda **kw: True
+        stop = RouteStop(position=(10., 20.), kind='kibo_egg',
+                         target=RouteTarget((10., 20.), 'kibo_egg', 990001, 1501, 100000, reborn='1|252000'))
+        assert main.collect_kibo_egg(stop) == result
+        assert main.collected_counts['kibo_egg'] == eggs and len(tapped) == 1
 
     def test_update_explore_dashboard_syncs_all_four_cards(self, clock, tmp_path):
         class _Card:
@@ -2457,10 +2482,16 @@ class TestLiveCalibratedUpgrades:
         assert wc_p._verify_minimap_icon_cleared(s_2500164) is True
 
 
+def test_puzzle_hint_in_both_languages():
+    from tasks.explore.collectibles import is_puzzle_hint
+    assert is_puzzle_hint('打开奇波轮盘使用技能解谜')
+    assert is_puzzle_hint('キボの謎解きスキル')
+    assert not is_puzzle_hint('调查')
 
 
-
-
-
-
-
+def test_explore_level_badge():
+    from tasks.explore.collectibles import parse_explore_level
+    assert parse_explore_level('探索度lv2') == 2
+    # collection/map/jp_bigmap_100000.webp
+    assert parse_explore_level('探索度Iv9') == 9
+    assert parse_explore_level('探索度') is None

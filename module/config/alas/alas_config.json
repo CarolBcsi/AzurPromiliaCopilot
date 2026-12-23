@@ -104,8 +104,8 @@
       }
     }
   },
-  "card-Alas-Error": {
-    "_info": {"group": "Error", "arg": "_info", "card": "card-Alas-Error"},
+  "card-Alas-ErrorHandling": {
+    "_info": {"group": "ErrorHandling", "arg": "_info", "card": "card-Alas-ErrorHandling"},
     "Error": {
       "HandleError": {
         "task": "Device",
@@ -136,6 +136,33 @@
         "dt": "input-int",
         "value": 1
       }
+    },
+    "ErrorHandling": {
+      "OtherDevice": {
+        "task": "Alas",
+        "group": "ErrorHandling",
+        "arg": "OtherDevice",
+        "dt": "select",
+        "value": "wait",
+        "option": ["wait", "stop"]
+      },
+      "OtherDeviceMinutes": {
+        "task": "Alas",
+        "group": "ErrorHandling",
+        "arg": "OtherDeviceMinutes",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 5,
+        "le": 720
+      },
+      "FirstVisitGuide": {
+        "task": "Alas",
+        "group": "ErrorHandling",
+        "arg": "FirstVisitGuide",
+        "dt": "select",
+        "value": "stop",
+        "option": ["stop", "skip"]
+      }
     }
   },
   "card-Alas-Optimization": {
@@ -162,6 +189,124 @@
         "dt": "select",
         "value": "goto_main",
         "option": ["stay_there", "goto_main", "stop_game"]
+      }
+    }
+  },
+  "card-Alas-TaskTurns": {
+    "_info": {"group": "TaskTurns", "arg": "_info", "card": "card-Alas-TaskTurns"},
+    "TaskTurns": {
+      "ExploreShare": {
+        "task": "Alas",
+        "group": "TaskTurns",
+        "arg": "ExploreShare",
+        "dt": "input-int",
+        "value": 2,
+        "ge": 1,
+        "le": 4
+      }
+    }
+  },
+  "card-Notify-Notify": {
+    "_info": {"group": "Notify", "arg": "_info", "card": "card-Notify-Notify", "tool": "Notify"},
+    "Notify": {
+      "Channel": {
+        "task": "Notify",
+        "group": "Notify",
+        "arg": "Channel",
+        "dt": "select",
+        "value": "onepush",
+        "option": ["onepush", "bark", "serverchan", "pushplus", "wechatwork", "dingtalk", "lark", "telegram", "discord", "ntfy"]
+      },
+      "Key": {
+        "task": "Notify",
+        "group": "Notify",
+        "arg": "Key",
+        "dt": "input",
+        "value": ""
+      },
+      "Target": {
+        "task": "Notify",
+        "group": "Notify",
+        "arg": "Target",
+        "dt": "input",
+        "value": ""
+      },
+      "Language": {
+        "task": "Notify",
+        "group": "Notify",
+        "arg": "Language",
+        "dt": "select",
+        "value": "zh-CN",
+        "option": ["zh-CN", "en-US"]
+      },
+      "Stop": {
+        "task": "Notify",
+        "group": "Notify",
+        "arg": "Stop",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Pause": {
+        "task": "Notify",
+        "group": "Notify",
+        "arg": "Pause",
+        "dt": "checkbox",
+        "value": true
+      },
+      "NeedYou": {
+        "task": "Notify",
+        "group": "Notify",
+        "arg": "NeedYou",
+        "dt": "checkbox",
+        "value": true
+      },
+      "SpecialKibo": {
+        "task": "Notify",
+        "group": "Notify",
+        "arg": "SpecialKibo",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Report": {
+        "task": "Notify",
+        "group": "Notify",
+        "arg": "Report",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-DailyReport-DailyReport": {
+    "_info": {"group": "DailyReport", "arg": "_info", "card": "card-DailyReport-DailyReport", "tool": "DailyReport"},
+    "DailyReport": {
+      "Hour": {
+        "task": "DailyReport",
+        "group": "DailyReport",
+        "arg": "Hour",
+        "dt": "input-int",
+        "value": 22,
+        "ge": 0,
+        "le": 23
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "DailyReport",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnable",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "DailyReport",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnable",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
       }
     }
   },

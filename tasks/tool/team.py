@@ -8,6 +8,7 @@ Everything happens in 快捷编队, the editor of the page 编队:
 """
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
@@ -37,6 +38,8 @@ from assets.team.asset import (
     SQUAD_SHOWN_MARK,
 )
 from module.base.button import ClickButton, get_button
+from module.base.private import learn_name
+from module.base.frames import debug_frames, save_frame
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
 from tasks.combat import squad_record
@@ -47,8 +50,9 @@ from tasks.planner.model import AVATAR
 from tasks.planner.scan import match_non_avatar_kit
 from tasks.tool import team_picker
 from tasks.tool.team_guide import Owned, explain, guide_assign, guide_targets
-from tasks.tool.team_kibo import kibo_assign, species_table
-from tasks.tool.team_plan import SQUAD_SIZE, average_level, combat_squad, plan_squads, strongest_squad
+from tasks.tool.team_kibo import kibo_assign, prefer_kibo
+from tasks.tool.team_plan import (
+    SQUAD_SIZE, average_level, combat_squad, later_squads, plan_squads, strongest_squad)
 
 # The cards of 快捷编队: 10 columns, 2 rows (more rows below when the roster grows)
 CARD_COLS = 10
@@ -71,12 +75,24 @@ LIST_BLANK = ClickButton((880, 340, 920, 380), name='TEAM_LIST_BLANK')
 # The yellow tick of the squad on show sits this far above the middle of its row
 SHOWN_MARK_DY = 49
 
+
+class CardOcr(Ocr):
+    """
+    The card of the protagonist has the nickname of the player: a level is logged here, a name by team_cards_read()
+    once it is known whose it is
+    """
+
+    def _log(self, result, start_time):
+        if re.fullmatch(r'(?i)lv\s*\.?\s*\d+', result.strip()):
+            super()._log(result, start_time)
+
+
 # One OCR box per card, a tight single line: names and "Lv.67" read well that way, the strip of a whole row
 # drops the two-character names
 OCR_TEAM_CELLS = [
     [
-        Ocr((CARD_X0 + c * CARD_DX - 45, CARD_Y[r] + 27, CARD_X0 + c * CARD_DX + 45, CARD_Y[r] + 51),
-            name=f'OCR_TEAM_CELL_{r}_{c}')
+        CardOcr((CARD_X0 + c * CARD_DX - 45, CARD_Y[r] + 27, CARD_X0 + c * CARD_DX + 45, CARD_Y[r] + 51),
+                name=f'OCR_TEAM_CELL_{r}_{c}')
         for c in range(CARD_COLS)
     ]
     for r in range(CARD_ROWS)
@@ -99,8 +115,8 @@ KIBO_ICON_Y = 190
 KIBO_CELL_X0 = 145
 KIBO_CELL_DX = 110
 KIBO_CELL_Y = (412, 520, 630)
-# Houses of 奇波小屋 (game table `game`: PET_BOX_NUM)
-KIBO_PAGE_MAX = 20
+# Houses of 奇波小屋 at most, the last one is told by its missing arrow (20 in 1.0, 80 are announced for 1.1)
+KIBO_PAGE_MAX = 99
 # A turn of the house that does not show a new number is tapped again this many times, waiting this long each
 KIBO_FLIP_TRIES = 3
 KIBO_FLIP_WAIT = 2.0
@@ -108,6 +124,9 @@ KIBO_FLIP_WAIT = 2.0
 KIBO_CARD_CLOSE = ClickButton((60, 230, 110, 270), name='TEAM_KIBO_CARD_CLOSE')
 KIBO_NEXT = ClickButton((1198, 380, 1238, 424), name='TEAM_KIBO_NEXT')
 KIBO_PREV = ClickButton((42, 380, 82, 424), name='TEAM_KIBO_PREV')
+# White px of an arrow, houses 1-20 on 12-21: the brightest px is 255 with an arrow and 166 without
+KIBO_ARROW_WHITE = 240
+KIBO_ARROW_PX = 20
 OCR_KIBO_HOUSE = Ocr((575, 290, 722, 316), name='OCR_KIBO_HOUSE')
 OCR_KIBO_CELLS = [
     [
@@ -301,6 +320,24 @@ def team_planned(config_name: str) -> bool:
     return bool(team_file(config_name).load().get('planned'))
 
 
+def abyss_first_preset(config_name: str) -> int:
+    """The preset of the first of 日渡尘影's two teams (TeamSet.team_two), the active squad then; 0 if not planned"""
+    abyss = (team_file(config_name).load().get('combat') or {}).get('abyss') or {}
+    first = abyss.get('first')
+    return first if first in (1, 2, 3, 4) else 0
+
+
+def later_members(config_name: str) -> List[str]:
+    """
+    Characters to raise for the better squads TeamSet named for later (team file 'later'), the first squad first,
+    [] if it named none.
+    """
+    names = []
+    for entry in team_file(config_name).load().get('later') or []:
+        names += [n for n in entry.get('raise') or [] if n not in names]
+    return names
+
+
 def abyss_second_team(config_name: str, now=None) -> List[str]:
     """
     The second team of 日渡尘影's two (TeamSet.team_two) while 汐变圜影 is open to the account: Abyss entered it
@@ -324,16 +361,39 @@ def abyss_tide_open(config_name: str, rotation: int) -> None:
         f.save(state)
 
 
-def resolve_kibo_name(text: str) -> str:
-    """The kibo species a name label reads as: exact or one wrong character, '' for none (家园中, a blank)."""
-    text = (text or '').strip()
-    if not text or '家园' in text:
-        return ''
-    table = species_table()
-    if text in table:
-        return text
-    near = [n for n in table if len(n) == len(text) and sum(1 for a, b in zip(text, n) if a != b) <= 1]
-    return near[0] if len(near) == 1 else ''
+def character_name(name: str) -> str:
+    """The CN name of a character typed in any language of the client, the roster is read as CN names"""
+    kit = CharacterKit.find_or_none(name)
+    return kit.cn if kit is not None else name
+
+
+def custom_squads(lines: Sequence[Sequence[str]], roster: Dict[str, int], count: int,
+                  exclude: Sequence[str] = ()) -> List[Tuple[str, ...]]:
+    """
+    The lineups the player typed, the squads left open planned from the characters no lineup takes.
+
+    Args:
+        lines: names of each lineup, [] for one left empty
+        roster: owned character name -> level
+        count: how many squads to fill
+        exclude: names the plan never places, a typed lineup may
+    """
+    lines = [[character_name(n) for n in line] for line in lines]
+    typed = {}
+    for index, line in enumerate(lines[:count]):
+        if not line:
+            continue
+        unknown = [n for n in line if n not in roster]
+        if unknown or len(line) != SQUAD_SIZE or len(set(line)) != SQUAD_SIZE:
+            reason = f'{unknown} not among the characters read' if unknown else f'not {SQUAD_SIZE} different names'
+            logger.warning(f'Squad {index + 1} is planned automatically, its lineup {list(line)} has {reason}')
+            continue
+        typed[index] = tuple(line)
+    taken = [n for squad in typed.values() for n in squad]
+    planned = iter(plan_squads(roster, count - len(typed), exclude=[*exclude, *taken]))
+    squads = [typed.get(index) or next(planned, None) for index in range(count)]
+    # Squads are filled by their place in the list, so it ends at the first one that cannot be made
+    return squads[:squads.index(None)] if None in squads else squads
 
 
 def parse_names(text: str) -> List[str]:
@@ -475,18 +535,9 @@ class TeamSet(World):
                 break
 
     def team_keep_frame(self, tag: str):
-        """Keep the editor's frame under the private captures for a later look (never committed)."""
-        from pathlib import Path
-
-        from alasio.base.image.imfile import image_save
-
-        folder = Path('/root/apc-captures/team_probe')
-        # Even checking for this optional directory can fail for a non-root user.
-        try:
-            if folder.is_dir():
-                image_save(str(folder / f'run_{tag}.png'), self.device.image)
-        except OSError as e:
-            logger.debug(f'TeamSet: skipped diagnostic frame {tag}: {e}')
+        """Keep the editor's frame for the developer, log/team, see module/base/frames.py"""
+        if debug_frames():
+            save_frame(self.device.image, 'team', tag)
 
     # Reading
     def team_toggle_names(self, on: bool):
@@ -529,7 +580,12 @@ class TeamSet(World):
                 cells.append((r, c))
                 texts.append(text)
         if names:
-            return [Card(r, c, name) for (r, c), name in zip(cells, resolve_card_names(texts)) if name]
+            known = resolve_card_names(texts)
+            unknown = [text for text, name in zip(texts, known) if name in ('', AVATAR)]
+            if len(unknown) == 1:
+                learn_name(unknown[0])
+            logger.attr('TeamCards', [name or '?' for name in known])
+            return [Card(r, c, name) for (r, c), name in zip(cells, known) if name]
         cards = []
         for (r, c), text in zip(cells, texts):
             digits = ''.join(ch for ch in text if ch.isdigit())
@@ -785,6 +841,11 @@ class TeamSet(World):
         self.team_keep_frame(f'kibo_open_{slot}')
         return False
 
+    def team_kibo_arrow(self, arrow: ClickButton) -> bool:
+        """If the arrow to another house is there: the first house has none to the left, the last none to the right"""
+        x1, y1, x2, y2 = arrow.area
+        return int((self.device.image[y1:y2, x1:x2].min(axis=2) >= KIBO_ARROW_WHITE).sum()) >= KIBO_ARROW_PX
+
     def team_kibo_flip(self, arrow: ClickButton, current: int) -> int:
         """
         One page of the kibo houses, until the house number on show changed. 12-19 a single tap with a fixed wait
@@ -796,7 +857,7 @@ class TeamSet(World):
         """
         for _ in range(KIBO_FLIP_TRIES):
             self.device.click(arrow)
-            # Twenty houses each way are walked through, which is no stuck tap
+            # All houses are walked through each way, which is no stuck tap
             self.device.click_record_clear()
             wait = Timer(KIBO_FLIP_WAIT, count=3).start()
             for _ in self.loop(skip_first=False, timeout=KIBO_FLIP_WAIT + 3):
@@ -881,11 +942,11 @@ class TeamSet(World):
                 break
             houses += 1
             found += self.team_kibo_read_house(page, identify_home, own)
-            if page >= KIBO_PAGE_MAX:
+            if not self.team_kibo_arrow(KIBO_NEXT):
                 break
             after = self.team_kibo_flip(KIBO_NEXT, page)
             if after == page:
-                # The last house has no arrow; an earlier one that does not turn is kept for a look
+                # The arrow is there and the house does not turn: kept for a look
                 self.team_keep_frame(f'kibo_flip_{page}')
                 break
             page = after
@@ -962,7 +1023,7 @@ class TeamSet(World):
         return guide_assign(names, pool, levels, current=current)
 
     def team_kibo_assign(self, names: Sequence[str], taken: Sequence[str] = (),
-                         levels: Optional[Dict[str, int]] = None) -> Dict[str, str]:
+                         levels: Optional[Dict[str, int]] = None, prefer: Sequence[str] = ()) -> Dict[str, str]:
         """
         Pick and put a kibo on each member of the squad open in the editor (TeamSet.KiboMode).
 
@@ -970,6 +1031,7 @@ class TeamSet(World):
             names: members, slot 1 first
             taken: kibo species the other squads hold, one entry per kibo, left out of the choice
             levels: character levels
+            prefer: kibo species given out first when at hand, in this order (a taunt for T23), the rest by the mode
 
         Returns:
             dict[str, str]: member -> kibo species set
@@ -993,7 +1055,13 @@ class TeamSet(World):
             if spot is not None:
                 pool.remove(spot)
         current = squad_current({'names': list(names), 'kibo': [list(k) for k in own]}, pool)
-        wanted = self.team_kibo_choose(names, pool, levels or {}, mode, current)
+        first = prefer_kibo(names, pool, prefer)
+        if prefer:
+            logger.attr('PreferKibo', {m: f'{k.name} Lv{k.level}' for m, k in first.items()} or 'none at hand')
+        used = {k.key for k in first.values()}
+        rest = [n for n in names if n not in first]
+        wanted = self.team_kibo_choose(rest, [k for k in pool if k.key not in used], levels or {}, mode, current)
+        wanted.update(first)
         logger.attr('Kibo', {m: (f'{k.name} Lv{k.level}' if k else None) for m, k in wanted.items()})
         done = {}
         for slot, member in enumerate(names, 1):
@@ -1035,7 +1103,8 @@ class TeamSet(World):
                 self.team_state_save({'combat': {**combat, 'restore': 0}})
 
     # Combat preset
-    def team_combat_fill(self, slot: int, state: dict, exclude: Sequence[str] = ()) -> bool:
+    def team_combat_fill(self, slot: int, state: dict, exclude: Sequence[str] = (),
+                         prefer: Sequence[str] = ()) -> bool:
         """
         Put the strongest trio of the roster in squad `slot`, planned again on every call from the levels on the
         cards, with kibo by the same mark scoring as the growth squads. A squad that already holds the trio is
@@ -1043,6 +1112,8 @@ class TeamSet(World):
 
         Args:
             exclude: Characters kept out besides TeamSet.Exclude (the other team of a stage of two teams)
+            prefer: Kibo species wanted on the squad (team_kibo_assign). A squad set with other ones, or set for
+                a wish that is over, gets its kibo picked again
 
         Returns:
             bool: If the squad holds the trio
@@ -1074,9 +1145,11 @@ class TeamSet(World):
             self.team_quick_close()
             return False
         kibo = combat.get('kibo') if same and sorted(combat.get('names') or []) == sorted(names) else None
+        if kibo and list(prefer) != list(combat.get('prefer') or ()):
+            kibo = None
         changed = not same
         if not kibo and self.config.cross_get('TeamSet', 'TeamSet', 'KiboMode', 'guide') != 'keep':
-            kibo = self.team_kibo_assign(names, taken=kibo_taken(state, slot), levels=roster)
+            kibo = self.team_kibo_assign(names, taken=kibo_taken(state, slot), levels=roster, prefer=prefer)
             changed = True
         if changed:
             if not self.team_confirm():
@@ -1085,11 +1158,11 @@ class TeamSet(World):
             logger.info(f'Squad {slot}: {" · ".join(names)} saved')
         else:
             self.team_quick_close()
-        combat.update(names=list(names), kibo=kibo or {})
+        combat.update(names=list(names), kibo=kibo or {}, prefer=list(prefer))
         state['roster'] = roster
         return True
 
-    def team_combat(self, enable: bool) -> bool:
+    def team_combat(self, enable: bool, prefer: Sequence[str] = ()) -> bool:
         """
         Fight the open-world challenges with the strongest characters: switch to the combat preset, the first
         squad after the growth squads, and later back to the squad that was active before. The squad to go back
@@ -1097,6 +1170,7 @@ class TeamSet(World):
 
         Args:
             enable: True to switch to the combat preset, False to go back
+            prefer: Kibo species wanted on the preset (team_combat_fill)
 
         Returns:
             bool: If the wanted squad is the active one
@@ -1122,7 +1196,7 @@ class TeamSet(World):
         if enable:
             slot = combat_slot(self.config.cross_get('TeamSet', 'TeamSet', 'Squads', 2))
             active = self.team_squad_active()
-            if active and self.team_combat_fill(slot, state):
+            if active and self.team_combat_fill(slot, state, prefer=prefer):
                 # Already on the combat preset: keep the squad remembered from before, if any
                 if active != slot:
                     # What the fights were weighed against until now (tasks/combat/squad_record.py), to put back
@@ -1413,18 +1487,18 @@ class TeamSet(World):
         roster = {('星临者' if k == AVATAR else k): v for k, v in roster.items()}
         logger.info(f'[Roster] {roster}')
         current = {c.slot: ('星临者' if c.name == AVATAR else c.name) for c in cards if c.slot}
-        exclude = parse_names(cfg.Exclude)
-        planned = plan_squads(roster, int(cfg.Squads), exclude=exclude)
+        exclude = [character_name(n) for n in parse_names(cfg.Exclude)]
         if cfg.Mode == 'custom':
             lines = [parse_names(cfg.Squad1), parse_names(cfg.Squad2), parse_names(cfg.Squad3)]
-            for i, line in enumerate(lines[:int(cfg.Squads)]):
-                valid = [n for n in line if n in roster]
-                if len(valid) == SQUAD_SIZE:
-                    if i < len(planned):
-                        planned[i] = tuple(valid)
-                    else:
-                        planned.append(tuple(valid))
+            planned = custom_squads(lines, roster, int(cfg.Squads), exclude=exclude)
+        else:
+            planned = plan_squads(roster, int(cfg.Squads), exclude=exclude)
         logger.attr('Planned', planned)
+        # The plan takes what is strong at the present levels, a better squad that has to be raised first is named
+        later = later_squads(roster, planned, int(cfg.Squads), exclude=exclude) if cfg.Mode == 'auto' else []
+        for names, low in later:
+            logger.info(f'Better once raised: {" · ".join(names)}, to raise: '
+                        f'{", ".join(f"{n} Lv{roster[n]}" for n in low)}')
         logger.attr('Strongest', strongest_squad(roster))
         self.team_quick_close()
         if cfg.DryRun:
@@ -1436,6 +1510,7 @@ class TeamSet(World):
             'roster': roster,
             'before': {'1': [current.get(i, '') for i in (1, 2, 3)]},
             'planned': [list(s) for s in planned],
+            'later': [{'names': list(names), 'raise': list(low)} for names, low in later],
         })
         done = 0
         kibo = {}

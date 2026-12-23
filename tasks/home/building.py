@@ -11,8 +11,10 @@ from alasio.ext import env
 from alasio.logger import logger
 
 from assets.home.produce.asset import BUILDING_COLLECT
+from module.base.server_day import server_day
 from module.base.button import ClickButton
 from module.base.lang import game_lang
+from module.base.words import has_word
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
@@ -23,7 +25,13 @@ from tasks.home.keywords import HomeBuilding
 # Tiles of 建筑管理, tab 生产建筑: 3 columns, dragged ~1.5-1.8 rows per swipe without skipping a row
 BUILDING_LIST = (60, 85, 1040, 660)
 OCR_BUILDING_LIST = Ocr(BUILDING_LIST, name='OCR_BUILDING_LIST')
-BUILDING_LIST_DRAG = DragList('BUILDING_LIST', BUILDING_LIST, drag_vector=(0.65, 0.78))
+# The finger stays off the 一键收取 chest at the bottom left (x 22-160): it swallows a drag, and two of them were
+# taken for the end of the list (12-16 to 12-22: 23 of 44 drags from the left edge moved nothing, one in ten from the
+# middle)
+BUILDING_LIST_DRAG = DragList('BUILDING_LIST', BUILDING_LIST, drag_vector=(0.65, 0.78), drag_area=(175, 85, 950, 660))
+# The ribbon under a tile, 空闲中 or 工作中, from the top left corner of the name: right, down
+TILE_STATE = (60, 105, 125, 150)
+TILE_IDLE = '空闲中'
 
 LIST_COLUMNS = 3
 LIST_COLUMN_DX, LIST_ROW_DY = 289, 255
@@ -164,6 +172,9 @@ class BuildingLayoutRecord:
                 self.absent[int(k)] = int(v)
             except (TypeError, ValueError):
                 continue
+        # Game day and HomeBuilding id -> if its ribbon said 空闲中 that day, of the gathering buildings
+        self.gather_day = str(data.get('gather_day') or '')
+        self.gather_idle = {int(k): bool(v) for k, v in (data.get('gather_idle') or {}).items()}
         self.time = int(data.get('time', 0) or 0)
         self.scan_time = int(data.get('scan_time', 0) or 0)
 
@@ -189,6 +200,32 @@ class BuildingLayoutRecord:
     def mark_present(self, building_id):
         """Clear any cached absence entry when `building_id` is matched on screen (e.g. via pixel sprite)."""
         self.absent.pop(int(building_id), None)
+
+    def gatherers(self):
+        """
+        Returns:
+            list[int]: The gathering buildings of the homestead (mines, 林果园 ...): a kibo works there, without a queue
+        """
+        return sorted({bid for bid in self.slots.values() if (b := HomeBuilding.find_or_none(bid)) is not None
+                       and b.labor_places and not b.queues})
+
+    def note_gatherers(self, states):
+        """
+        Args:
+            states (dict[int, bool]): See idle_gatherers(), of a view any chore read
+        """
+        if not states:
+            return
+        if self.gather_day != server_day():
+            self.gather_day, self.gather_idle = server_day(), {}
+        self.gather_idle.update(states)
+
+    def gatherers_today(self):
+        """
+        Returns:
+            dict[int, bool]: HomeBuilding id -> if it was idle when it was last seen today
+        """
+        return dict(self.gather_idle) if self.gather_day == server_day() else {}
 
     def mark_absent(self, building_ids, now=None):
         """Record specific `building_ids` not found during a complete top-to-bottom sweep."""
@@ -237,6 +274,9 @@ class BuildingLayoutRecord:
         }
         if self.absent:
             data['absent'] = {str(k): v for k, v in sorted(self.absent.items())}
+        if self.gather_idle:
+            data.update(gather_day=self.gather_day,
+                        gather_idle={str(k): v for k, v in sorted(self.gather_idle.items())})
         self.file.save(data)
 
 
@@ -250,6 +290,31 @@ def building_tile(box):
     """
     x1, y1 = box[:2]
     return ClickButton((x1 - 12, y1 + 42, x1 + 178, y1 + 132), name='BUILDING_TILE')
+
+
+def idle_gatherers(ocr_results):
+    """
+    Mines, orchards and the like whose ribbon says 空闲中: they have no queue that could be empty, so nobody works
+    there.
+
+    Args:
+        ocr_results (list[BoxedResult]): OCR_BUILDING_LIST.detect_and_ocr()
+
+    Returns:
+        dict[int, bool]: HomeBuilding id -> if it is idle, of the gathering buildings with name and ribbon in view
+    """
+    out = {}
+    states = [(r.box, has_word(r.ocr_text, TILE_IDLE)) for r in ocr_results
+              if has_word(r.ocr_text, TILE_IDLE) or has_word(r.ocr_text, '工作中')]
+    for result in ocr_results:
+        building = OCR_BUILDING_LIST._match_result(result.ocr_text, [HomeBuilding])
+        if building is None or building.queues or not building.labor_places:
+            continue
+        x, y = result.box[:2]
+        for box, idle in states:
+            if TILE_STATE[0] - 10 <= box[0] - x <= TILE_STATE[2] and TILE_STATE[1] <= box[1] - y <= TILE_STATE[3]:
+                out[building.id] = idle
+    return out
 
 
 def building_slots_from_ocr(ocr_results):
@@ -401,8 +466,14 @@ class HomeBuildingList(HomeUI):
         by_slot = {}
         fallback = {}
 
+        idle = {}
+
         def read():
-            slotted, unslotted = building_slots_from_ocr(OCR_BUILDING_LIST.detect_and_ocr(self.device.image))
+            results = OCR_BUILDING_LIST.detect_and_ocr(self.device.image)
+            states = idle_gatherers(results)
+            idle.update(states)
+            layout.note_gatherers(states)
+            slotted, unslotted = building_slots_from_ocr(results)
             by_slot.update(slotted)
             for building in unslotted:
                 fallback[building.id] = building
@@ -411,16 +482,66 @@ class HomeBuildingList(HomeUI):
 
         BUILDING_LIST_DRAG.insight(self, find=read)
         if by_slot:
-            layout.mark_scanned({slot: b.id for slot, b in by_slot.items()}, max_seen=max(by_slot))
+            known = {slot: ident for slot, ident in layout.slots.items() if HomeBuilding.find_or_none(ident)}
+            end = max(by_slot)
+            if set(known) - set(by_slot):
+                # a drag that did not take ends the scan early (12-22 04:08: 22 of 31 buildings, the last two mines
+                # missing). The list read to the same end twice is that short: buildings after it were taken down
+                logger.info(f'Buildings not in view, read again: {sorted(set(known) - set(by_slot))}')
+                self.building_list_enter()
+                first, by_slot_first = end, dict(by_slot)
+                by_slot.clear()
+                BUILDING_LIST_DRAG.insight(self, find=read)
+                again = max(by_slot, default=0)
+                by_slot.update({slot: b for slot, b in by_slot_first.items() if slot not in by_slot})
+                end = max(first, again)
+                gone = first == again
+            else:
+                gone = True
+            layout.mark_scanned({slot: b.id for slot, b in by_slot.items()}, max_seen=end if gone else 0)
             layout.save()
+            by_slot.update({slot: HomeBuilding.find(ident) for slot, ident in layout.slots.items()
+                            if slot not in by_slot and slot in known})
         slotted_ids = {b.id for b in by_slot.values()}
         buildings = [by_slot[slot] for slot in sorted(by_slot)] + [
             b for bid, b in fallback.items() if bid not in slotted_ids
         ]
         self.building_list_enter()
+        self.building_idle = [HomeBuilding.find(ident) for ident, state in idle.items() if state]
         logger.attr('Buildings', [b.cn for b in buildings])
         return buildings
 
+    def building_gatherers(self):
+        """
+        The ribbons of the gathering buildings today. Only the ones no chore passed yet are looked for, down the list
+        once and no further than the last of them.
+
+        Returns:
+            dict[int, bool]: HomeBuilding id -> if it was idle
+
+        Pages:
+            in: Any
+            out: page_home_building if it had to look, else unchanged
+        """
+        layout = self.building_layout()
+        wanted = set(layout.gatherers())
+        if wanted - set(layout.gatherers_today()) or not wanted:
+            self.building_list_enter()
+            # a bubble of finished goods hides the name of its building
+            self.building_collect()
+
+            def read():
+                layout.note_gatherers(idle_gatherers(OCR_BUILDING_LIST.detect_and_ocr(self.device.image)))
+                return True if wanted and not wanted - set(layout.gatherers_today()) else None
+
+            BUILDING_LIST_DRAG.insight(self, find=read)
+            layout.save()
+        out = layout.gatherers_today()
+        logger.attr('Gatherers', {HomeBuilding.find(k).cn: 'idle' if v else 'works' for k, v in out.items()})
+        return out
+
+    # The gathering buildings the last building_inventory() saw idle
+    building_idle = ()
     _building_layout = None
 
     def building_layout(self):
@@ -506,6 +627,8 @@ class HomeBuildingList(HomeUI):
                 return sprite_hits, []
 
         ocr_results = OCR_BUILDING_LIST.detect_and_ocr(self.device.image)
+        # the daily look at the mines costs nothing when another chore passes them, see HomeLabour.labour_watch()
+        layout.note_gatherers(idle_gatherers(ocr_results))
 
         anchors = []
         raw_names = []

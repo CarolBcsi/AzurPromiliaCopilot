@@ -44,6 +44,10 @@
       "zh-CN": "前往 {}",
       "en-US": "Go to {}"
     },
+    "UI rescue": {
+      "zh-CN": "离开卡住的界面",
+      "en-US": "Leave the page it is stuck on"
+    },
     "UI input number": {
       "zh-CN": "输入数量",
       "en-US": "Enter a number"
@@ -336,6 +340,10 @@
       "zh-CN": "家园：磨坊",
       "en-US": "Homestead: mill"
     },
+    "Home loop plan": {
+      "zh-CN": "家园：循环试算",
+      "en-US": "Homestead: loop dry run"
+    },
     "Home hatch": {
       "zh-CN": "家园：孵化桩",
       "en-US": "Homestead: hatchery"
@@ -447,6 +455,26 @@
     "Shop {}": {
       "zh-CN": "商店：{}",
       "en-US": "Shop: {}"
+    },
+    "Event stage {}": {
+      "zh-CN": "活动关卡：{}",
+      "en-US": "Event stages: {}"
+    },
+    "Event stage enter": {
+      "zh-CN": "活动关卡：进入",
+      "en-US": "Event stages: open the page"
+    },
+    "Event road claim": {
+      "zh-CN": "活动关卡：领取指引之路奖励",
+      "en-US": "Event stages: claim the rewards for stars and clears"
+    },
+    "Event clears: {} wins": {
+      "zh-CN": "活动关卡：补 {} 场通关次数",
+      "en-US": "Event stages: {} more wins for the clears"
+    },
+    "Event shop {}": {
+      "zh-CN": "活动商店：{}",
+      "en-US": "Event shop: {}"
     },
     "Shop 闪亮奇珍": {
       "zh-CN": "商店：闪亮奇珍",
@@ -660,6 +688,14 @@
       "zh-CN": "捕捉奇波",
       "en-US": "Catch kibo"
     },
+    "Special kibo": {
+      "zh-CN": "附近有特殊奇波",
+      "en-US": "Special kibo nearby"
+    },
+    "珍迹奇波": {
+      "zh-CN": "附近有珍迹奇波",
+      "en-US": "Rare 珍迹 kibo nearby"
+    },
     "Kibo spot {}": {
       "zh-CN": "奇波点位：{}",
       "en-US": "Kibo spot: {}"
@@ -667,6 +703,34 @@
     "Kibo farm: {} ({}, family={}, target={})": {
       "zh-CN": "刷奇波：{}（{}，家族 {}，目标 {}）",
       "en-US": "Kibo farm: {} ({}, family {}, target {})"
+    },
+    "Kibo collect: {} / {} caught once, {} below {}, {} stops": {
+      "zh-CN": "奇波收集：已星结 {} / {} 种",
+      "en-US": "Kibo collection: {} / {} species star-linked"
+    },
+    "Kibo stop {} {}": {
+      "zh-CN": "奇波收集点：{}",
+      "en-US": "Kibo stop: {}"
+    },
+    "Codex star-link counts of {} species": {
+      "zh-CN": "读取 {} 种奇波的星结次数",
+      "en-US": "Read the star-link counts of {} species"
+    },
+    "Rare kibo point {} / {}": {
+      "zh-CN": "珍迹奇波：出没地点 {} / {}",
+      "en-US": "Rare kibo: place {} / {}"
+    },
+    "奇波盘点": {
+      "zh-CN": "奇波小屋：盘点",
+      "en-US": "Kibo box: inventory"
+    },
+    "自动放生预览": {
+      "zh-CN": "奇波小屋：放生预览（不放生）",
+      "en-US": "Kibo box: release preview (nothing is released)"
+    },
+    "自动放生": {
+      "zh-CN": "奇波小屋：自动放生",
+      "en-US": "Kibo box: release"
     },
     "Kibo codex read": {
       "zh-CN": "读取奇波图鉴",
@@ -732,6 +796,26 @@
       "zh-CN": "查看任务日志",
       "en-US": "Read the quest journal"
     },
+    "Side quest run": {
+      "zh-CN": "支线任务",
+      "en-US": "Side quests"
+    },
+    "Side quest: {} ({})": {
+      "zh-CN": "支线：{}（{}）",
+      "en-US": "Side quest: {} ({})"
+    },
+    "Side target {}": {
+      "zh-CN": "支线：找目标 {}",
+      "en-US": "Side quest: find {}"
+    },
+    "Quest journal side list": {
+      "zh-CN": "读取支线列表",
+      "en-US": "Scan the side quest journal"
+    },
+    "Track side quest {} ({})": {
+      "zh-CN": "追踪支线：{}（{}）",
+      "en-US": "Track side quest: {} ({})"
+    },
     "Game time set {}:00": {
       "zh-CN": "调整游戏时间到 {}:00",
       "en-US": "Set the game time to {}:00"
@@ -739,6 +823,18 @@
     "Device check": {
       "zh-CN": "设备检查",
       "en-US": "Device check"
+    },
+    "Notify test": {
+      "zh-CN": "发送测试消息",
+      "en-US": "Test message"
+    },
+    "Daily report": {
+      "zh-CN": "今日收获",
+      "en-US": "Daily report"
+    },
+    "Feedback pack": {
+      "zh-CN": "生成反馈包",
+      "en-US": "Feedback pack"
     },
     "Device": {
       "zh-CN": "设备",
@@ -779,6 +875,10 @@
     "变更摘要 / Summary": {
       "zh-CN": "一键方案配置：变更摘要",
       "en-US": "Onboarding preset: summary"
+    },
+    "刷种目标 / Farm": {
+      "zh-CN": "一键方案配置：刷种目标",
+      "en-US": "Onboarding preset: farm target"
     },
     "可选开启 / Opt-in": {
       "zh-CN": "一键方案配置：可选开启",

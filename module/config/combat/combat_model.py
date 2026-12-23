@@ -23,6 +23,7 @@ LITERAL_Dungeon_FallbackStage = t.Literal[
     'DailyDungeon_301', 'DailyDungeon_302', 'DailyDungeon_305', 'DailyDungeon_306', 'DailyDungeon_310',
     'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
 ]
+LITERAL_Dungeon_EventStage = t.Literal['skip', 'bonus', 'all']
 LITERAL_Dungeon_WeeklyWeapon = t.Literal[
     'none', 'DailyDungeon_301', 'DailyDungeon_302', 'DailyDungeon_305', 'DailyDungeon_306', 'DailyDungeon_310',
     'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
@@ -43,8 +44,9 @@ class Dungeon(a.GroupBase):
     ChestMultiplier: LITERAL_Dungeon_ChestMultiplier = 3
     ActiveSlot: LITERAL_Dungeon_ActiveSlot = 1
     Fallback: bool = True
-    FallbackLosses: e.Annotated[int, m.Meta(ge=1, le=10)] = 2
+    FallbackLosses: e.Annotated[int, m.Meta(ge=1, le=10)] = 1
     FallbackStage: LITERAL_Dungeon_FallbackStage = 'next'
+    EventStage: LITERAL_Dungeon_EventStage = 'bonus'
     WeeklyRuns: e.Annotated[int, m.Meta(ge=0, le=20)] = 5
     WeeklyWeapon: LITERAL_Dungeon_WeeklyWeapon = 'DailyDungeon_301'
     WeeklyMaterial: LITERAL_Dungeon_WeeklyMaterial = 'DailyDungeon_102'
@@ -54,7 +56,6 @@ class Dungeon(a.GroupBase):
 class MainQuestClear(a.GroupBase):
     ThreeStars: bool = True
     Stars: str = ''
-    Waits: str = ''
 
 
 class Training(a.GroupBase):
@@ -121,15 +122,16 @@ class SchedulerWeekly(a.Future1weekMixin, a.SchedulerEnable):
     ServerUpdate: LITERAL_DungeonWeekWeapon_ServerUpdate = 'weekday1-04:00'
 
 
-LITERAL_Weekly_Boss = t.Literal['WeeklyBoss_1', 'WeeklyBoss_2', 'WeeklyBoss_3']
+LITERAL_Weekly_Boss = t.Literal['auto', 'WeeklyBoss_1', 'WeeklyBoss_2', 'WeeklyBoss_3']
 
 
 class Weekly(a.GroupBase):
-    Boss: LITERAL_Weekly_Boss = 'WeeklyBoss_1'
-    Difficulty: LITERAL_Dungeon_Difficulty = 'I'
+    Boss: LITERAL_Weekly_Boss = 'auto'
+    Difficulty: LITERAL_Dungeon_Difficulty = 'highest'
 
 
 LITERAL_Crisis_Stage = t.Literal[
+    'auto',
     'CrisisStage_10101', 'CrisisStage_10102', 'CrisisStage_20101', 'CrisisStage_30101',
     'CrisisStage_10201', 'CrisisStage_10202', 'CrisisStage_20201', 'CrisisStage_30201',
     'CrisisStage_10302', 'CrisisStage_10305', 'CrisisStage_10301', 'CrisisStage_10303', 'CrisisStage_10304',
@@ -143,11 +145,14 @@ LITERAL_Crisis_Stage = t.Literal[
     'CrisisStage_10606', 'CrisisStage_10607', 'CrisisStage_10608', 'CrisisStage_10609', 'CrisisStage_10610',
     'CrisisStage_20601', 'CrisisStage_30601',
 ]
+LITERAL_Crisis_KeyUse = t.Literal['auto', 'fixed']
 
 
 class Crisis(a.GroupBase):
-    Stage: LITERAL_Crisis_Stage = 'CrisisStage_10201'
-    Runs: e.Annotated[int, m.Meta(ge=0, le=10)] = 1
+    Stage: LITERAL_Crisis_Stage = 'auto'
+    KeyUse: LITERAL_Crisis_KeyUse = 'auto'
+    DailyRuns: e.Annotated[int, m.Meta(ge=0, le=10)] = 1
+    LowerFirstClears: bool = False
 
 
 class CrisisRunsToday(a.DashboardAmount):
@@ -162,6 +167,7 @@ class Abyss(a.GroupBase):
     Teams: LITERAL_Abyss_Teams = 'auto'
     Preset: LITERAL_Abyss_Preset = 1
     SecondPreset: LITERAL_Abyss_Preset = 2
+    DailyTries: e.Annotated[int, m.Meta(ge=1, le=10)] = 3
     Misses: str = ''
 
 
@@ -194,7 +200,7 @@ class WorldFightToday(a.DashboardAmount):
     ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 
 
-LITERAL_ParticleFarm_ElementMode = t.Literal['auto', 'custom']
+LITERAL_ParticleFarm_ElementMode = t.Literal['auto', 'plan', 'custom']
 LITERAL_ParticleFarm_Elements = t.Literal['earth', 'water', 'fire', 'wind', 'ice', 'thunder', 'wood', 'light', 'dark']
 
 
@@ -203,6 +209,7 @@ class ParticleFarm(a.GroupBase):
     Elements: t.Tuple[LITERAL_ParticleFarm_Elements, ...] = ('fire', 'water', 'wind')
     Target: e.Annotated[int, m.Meta(ge=0, le=20000)] = 0
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
+    Elites: bool = False
     CombatSquad: bool = True
 
 

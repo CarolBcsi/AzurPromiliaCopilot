@@ -24,16 +24,35 @@
         "en-US": "Emulator Settings"
       }
     },
-    "card-Alas-Error": {
+    "card-Alas-ErrorHandling": {
       "i18n": {
-        "zh-CN": "调试设置",
-        "en-US": "Debug Settings"
+        "zh-CN": "出错处理",
+        "en-US": "Error Handling"
       }
     },
     "card-Alas-Optimization": {
       "i18n": {
         "zh-CN": "优化设置",
         "en-US": "Optimization Settings"
+      }
+    },
+    "card-Alas-TaskTurns": {
+      "i18n": {
+        "zh-CN": "任务轮流",
+        "en-US": "Taking Turns"
+      }
+    },
+    "card-Notify-Notify": {
+      "i18n": {
+        "zh-CN": "通知",
+        "en-US": "Notifications"
+      }
+    },
+    "card-DailyReport-DailyReport": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "今日收获",
+        "en-US": "Daily Report"
       }
     },
     "card-RestartGameDisplay-RestartGame": {
@@ -262,6 +281,12 @@
         "en-US": "Order board"
       }
     },
+    "card-Home-HomeLoop": {
+      "i18n": {
+        "zh-CN": "家园循环模式（开发中）",
+        "en-US": "Homestead loop mode (in development)"
+      }
+    },
     "card-HomeCook-HomeCook": {
       "scheduler": true,
       "i18n": {
@@ -359,6 +384,12 @@
         "en-US": "Kibo"
       }
     },
+    "card-SpecialKibo-SpecialKibo": {
+      "i18n": {
+        "zh-CN": "特殊奇波",
+        "en-US": "Special Kibo"
+      }
+    },
     "card-KiboCatch-KiboCatch": {
       "scheduler": true,
       "i18n": {
@@ -370,6 +401,20 @@
       "i18n": {
         "zh-CN": "坐骑自动补粮（零食袋）",
         "en-US": "Mount Auto-Feed (Snack Bag)"
+      }
+    },
+    "card-KiboCollect-KiboCollect": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波收集",
+        "en-US": "Kibo Collection"
+      }
+    },
+    "card-KiboRare-KiboRare": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "珍迹奇波",
+        "en-US": "Rare Kibo (珍迹)"
       }
     },
     "card-KiboDuel-KiboDuel": {
@@ -549,6 +594,12 @@
         "en-US": "闪亮奇珍 (闪亮的硬币)"
       }
     },
+    "card-Shop-ShopEvent": {
+      "i18n": {
+        "zh-CN": "活动商店（流光棱片）",
+        "en-US": "Event Shop (流光棱片)"
+      }
+    },
     "card-SpecialExchange-SpecialExchange": {
       "scheduler": true,
       "i18n": {
@@ -577,6 +628,13 @@
         "zh-CN": "推进主线",
         "en-US": "Main Story"
       }
+    },
+    "card-SideQuest-SideQuest": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "推进支线",
+        "en-US": "Side Quests"
+      }
     }
   },
   "tool": {
@@ -596,6 +654,12 @@
       "i18n": {
         "zh-CN": "设备检查",
         "en-US": "Device check"
+      }
+    },
+    "card-FeedbackPack-FeedbackPack": {
+      "i18n": {
+        "zh-CN": "生成反馈包",
+        "en-US": "Feedback Pack"
       }
     },
     "card-GameSettings-GameSettings": {

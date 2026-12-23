@@ -31,8 +31,9 @@ COMBAT_ICON_DIR = 'assets/combat/icons'
 HOME_ICON_DIR = 'assets/home/icons'
 # Keyword modules written by another generator than this one: tasks/home/keywords/saddle_recipe.py (HomeSaddleRecipe)
 # was made from the tables (products, mount_saddle, mount) by HomeProduce's saddle crafting (9cd82849); the
-# projection has no saddle dataset yet. Their package __init__ keeps importing them.
-KEPT_MODULES = {'home': ('saddle_recipe',)}
+# projection has no saddle dataset yet. tasks/grow/keywords/gear_advice.py comes from dev_tools/gear_extract.py. Their
+# package __init__ keeps importing them.
+KEPT_MODULES = {'home': ('saddle_recipe',), 'grow': ('gear_advice',)}
 TELEPORT_KINDS = {2: 'star_node', 44: 'simple_node', 201: 'tower', 16: 'gate'}
 # Columns of assets/map/<plane>/objects.json, `ref` depends on the category, see OBJECT_REFS
 OBJECT_COLUMNS = ('x', 'z', 'y', 'id', 'spawner', 'region', 'ref')
@@ -136,6 +137,19 @@ class Data:
     def load(self, name):
         with open(os.path.join(self.folder, f'{name}.json'), encoding='utf-8') as f:
             return json.load(f)
+
+    def table(self, name):
+        """
+        A table of the CN client, for a column the projection does not have. The tables lie next to the projection
+
+        Returns:
+            dict: {id: row}
+        """
+        path = os.path.join(os.path.dirname(self.folder), 'CN', 'tables', f'{name}.json')
+        if not os.path.exists(path):
+            raise SystemExit(f'No {path}, the client tables have to lie next to the projection')
+        with open(path, encoding='utf-8') as f:
+            return {_int(row['id']): row for row in json.load(f)['rows']}
 
     @property
     def version(self):
@@ -795,8 +809,11 @@ class Generator:
         order = self.module('home', 'order', ['HomeOrder'])
         for row in sorted(self.data.load('home_orders'), key=lambda r: _int(r['id'])):
             kwargs = self.kw(row, 'HomeOrder', _int(row['id']))
+            # 2004#45|2004#999: the 星识等级 it comes at
             kwargs.update(level=row['level'], faction=row['faction'], needs=self.use(_refs(row['needs'])),
-                          reward=self.use(_refs(row['reward'])))
+                          reward=self.use(_refs(row['reward'])),
+                          player_levels=tuple(_int(part.split('#')[1]) for part in (row['unlock'] or '').split('|')
+                                              if part.startswith('2004#')))
             order.add('HomeOrder', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(order)
         modules += self.gen_home_economy(items, technologies)
@@ -1166,10 +1183,12 @@ class Generator:
 
     def gen_world(self):
         module = self.module('world', 'boss', ['WorldBoss'])
+        enemies = self.data.table('enemy')
         for row in sorted(self.data.load('world_bosses'), key=lambda r: _int(r['id'])):
             ident = _int(row['id'])
             kwargs = self.kw(row, 'WorldBoss', ident)
             chest = row['first_chest']
+            bars = tuple(_int(share) for share in enemies[_int(row['enemy'])]['hpIndex'].split('|') if share)
             kwargs.update(
                 kind=row['kind'], plane_id=row['plane'], region_id=row['region'] or 0, zone_id=row['zone'] or 0,
                 position=_xz(row['position']), landing=_xz(row['landing']['position']) if row['landing'] else (),
@@ -1180,6 +1199,7 @@ class Generator:
                 reborn=row['reborn'] or '', icon=row['icon'] or '',
                 icon_file=self.map_icon(row['icon'], f'WorldBoss_{ident}'),
                 levels=tuple(tuple(lv) for lv in row.get('levels') or ()), catch_hp=row.get('catch_hp') or 0,
+                hp_bars=bars if len(bars) > 1 else (),
                 group_type=row.get('group_type') or 0, battle_radius=row.get('battle_radius') or 0)
             module.add('WorldBoss', kwargs['name'], comment=f'{kwargs["cn"]} / {row["kind"]}', **kwargs)
         self.finish('world', [module])
@@ -1451,6 +1471,9 @@ class Generator:
                           limit=row['limit'] if row['limit'] not in (None, 0) else -1,
                           refresh=(row['refresh_type'] or 0, str(row['refresh_param'] or '')),
                           player_level=level, order=row['order'] or 0, rarity=row.get('rarity') or 0)
+            texts = row.get('unlock_description') or {}
+            if texts.get('zh-CN'):
+                kwargs['unlock'] = (texts['zh-CN'], texts.get('ja-JP') or '')
             goods_module.add('ShopGoods', kwargs['name'], comment=kwargs['cn'], **kwargs)
         for ident in SHOP_PLAN_SHOPS:
             row = shops.get(ident)

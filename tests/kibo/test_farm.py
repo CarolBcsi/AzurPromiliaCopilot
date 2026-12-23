@@ -19,14 +19,15 @@ from tasks.kibo.farm import (
     resolve_farm_spots,
     resolve_species,
     select_next_farm_spot,
-    server_date_key,
     species_family,
 )
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.stock import CardStockRecord
-from tasks.map.route.record import SERVER_TZ
+from module.base.server_day import SERVER_TZ, server_day
 from tasks.world.keywords import WorldBoss
+
+pytestmark = pytest.mark.usefixtures('activity_unread')
 
 
 class TestSpeciesResolution:
@@ -184,6 +185,9 @@ class _FakeDev:
 
 
 class StubFarmKibo(KiboCatch):
+    # No screen to look at, the tests of the marker give what is seen
+    SPECIAL_WATCH = False
+
     def __init__(self, tmp_path, clock_now=None, outcomes=(), wild_results=()):
         super().__init__(
             config=Config('template', task='KiboCatch'),
@@ -279,6 +283,21 @@ class TestKiboFarmLoop:
         assert main.stock.count(1000004) == 17
         assert not main.kibo_no_card
 
+    @pytest.mark.parametrize('reaction, fights', [(True, 2), (False, 1)])
+    def test_special_kibo_after_a_boss(self, tmp_path, monkeypatch, reaction, fights):
+        # Seen after the first kill: caught or gone, the farm goes on; left, no second fight next to it
+        main = StubFarmKibo(tmp_path, outcomes=[BossCatchOutcome(status='died')] * fights
+                            + [BossCatchOutcome(status='caught', throws=1, cards_spent=1)])
+        sights = ['sight', None, None]
+        reacted = []
+        monkeypatch.setattr(main, 'special_after_fight', lambda: sights.pop(0))
+        monkeypatch.setattr(main, 'control_release', lambda: None)
+        monkeypatch.setattr(main, 'handle_special_marker', lambda: reacted.append(1) or reaction)
+        main.kibo_farm('森彩灵蝶', count=1, method='boss_only', boss_reserve=5, max_wait=600,
+                       now_fn=lambda: main.now[0], sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s))
+        assert reacted == [1]
+        assert len(main.boss_calls) == (3 if reaction else 1)
+
     def test_boss_card_reserve_stops_farm_and_triggers_no_card(self, tmp_path):
         main = StubFarmKibo(
             tmp_path,
@@ -319,8 +338,8 @@ class TestKiboFarmLoop:
     def test_boss_daily_record_0400_reset_and_persistence(self, tmp_path):
         before_reset = datetime(2026, 12, 5, 3, 59, 59, tzinfo=SERVER_TZ).timestamp()
         at_reset = datetime(2026, 12, 5, 4, 0, 0, tzinfo=SERVER_TZ).timestamp()
-        assert server_date_key(before_reset) == '2026-12-04'
-        assert server_date_key(at_reset) == '2026-12-05'
+        assert server_day(before_reset) == '2026-12-04'
+        assert server_day(at_reset) == '2026-12-05'
 
         rec = BossDailyRecord.for_config('daily_test', folder=str(tmp_path), now=before_reset)
         for _ in range(BOSS_DAILY_LIMIT):
@@ -545,8 +564,49 @@ class TestPlannerQueueAndModeDispatch:
         })
         q = load_planner_catch_queue(cfg)
         assert len(q) == 2
-        assert q[0] == {'species': '森彩灵蝶', 'method': 'boss_only', 'count': 4, 'family': False, 'boss_id': 1001004}
-        assert q[1] == {'species': '小浮蝶', 'method': 'wild_only', 'count': 6, 'family': True, 'boss_id': 0}
+        assert q[0] == {'species': '森彩灵蝶', 'method': 'boss_only', 'count': 4, 'family': False, 'boss_id': 1001004,
+                        'goal_id': None}
+        assert q[1] == {'species': '小浮蝶', 'method': 'wild_only', 'count': 6, 'family': True, 'boss_id': 0,
+                        'goal_id': None}
+
+    def test_what_was_caught_leaves_the_queue(self, tmp_path, monkeypatch):
+        from tasks.kibo import farm as kf
+        monkeypatch.setattr(kf, 'ConfigFile', lambda name, kind: ConfigFile(name, kind, folder=str(tmp_path)))
+        cfg = type('Cfg', (), {'config_name': 'apc', 'is_template_config': False})()
+        ConfigFile('apc', 'kibo_planner', folder=str(tmp_path)).save({'slots': [1], 'catch_queue': [
+            {'goal_id': 'a', 'species': '森彩灵蝶', 'route_source': 'boss', 'count': 4},
+            {'goal_id': 'b', 'species': '小浮蝶', 'route_source': 'wild', 'count': 2},
+            # Hatched only, from a plan of an older version
+            {'goal_id': 'c', 'species': '小浮蝶', 'route_source': 'egg_only', 'count': 2},
+        ]})
+        assert [(e['goal_id'], e['count']) for e in load_planner_catch_queue(cfg)] == [('a', 4), ('b', 2)]
+        kf.planner_queue_caught(cfg, 'a', 3)
+        kf.planner_queue_caught(cfg, 'b', 2)
+        assert [(e['goal_id'], e['count']) for e in load_planner_catch_queue(cfg)] == [('a', 1)]
+        assert ConfigFile('apc', 'kibo_planner', folder=str(tmp_path)).load()['slots'] == [1]
+
+    def test_one_time_limit_for_the_queue(self, monkeypatch):
+        kibo = KiboCatch(
+            config=Config('template', task='KiboCatch'),
+            device=type('Dev', (), {'image': np.zeros((720, 1280, 3), dtype=np.uint8)})(),
+        )
+        limits, post = [], []
+        monkeypatch.setattr(kibo, 'ui_goto_main', lambda: None)
+        monkeypatch.setattr(kibo, 'map_level_restore', lambda: None)
+
+        def farm(species, **kwargs):
+            limits.append(kibo.kibo_farm_deadline)
+            limits[-1].limit = 0
+            return kwargs['count']
+
+        monkeypatch.setattr(kibo, 'kibo_farm', farm)
+        monkeypatch.setattr(kibo, '_kibo_post_run', lambda caught, need, **kw: post.append((caught, need)))
+        entry = {'species': '小浮蝶', 'method': 'wild_only', 'count': 3, 'family': True, 'boss_id': 0}
+        monkeypatch.setattr('tasks.kibo.kibo.load_planner_catch_queue', lambda config: [entry, entry])
+        kibo.config.KiboCatch.Mode = 'planner'
+        kibo.run()
+        # Time was up after the first: the second is still to do
+        assert len(limits) == 1 and post == [(3, 6)] and kibo.farm_cards_only
 
     def test_run_mode_planner_fallback_and_farm(self, monkeypatch):
         kibo = KiboCatch(
@@ -860,6 +920,19 @@ class TestFarmClocksAndShiny:
         assert kibo.farm_kill_plain(spot) == 'unsure'
         assert attacks == []
         assert {'小浮蝶', '浮蝶', '幻蝶', '森彩灵蝶'} <= set(kibo.farm_plain_names(spot))
+
+    def test_kill_only_species_whose_flash_variant_has_a_name(self, monkeypatch):
+        kibo = KiboCatch(config=Config('template', task='KiboCatch'), device=_FakeDev())
+        attacks = []
+        monkeypatch.setattr(kibo, 'field_attack', lambda taps=3: attacks.append(taps))
+        monkeypatch.setattr(kibo, 'field_tap', lambda button: attacks.append(button))
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: ['p'])
+        monkeypatch.setattr(kibo, 'field_special_kibo', lambda: None)
+        # 小岩蹄: its 闪光 variant has no name of its own, two plain reads mean nothing
+        spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500467), plane=101000,
+                        position=(0., 0.), reborn_seconds=600)
+        assert kibo.farm_kill_plain(spot) == 'unsure'
+        assert attacks == []
 
     def test_stay_at_a_camp_of_several_kibo(self, tmp_path):
         main = StubFarmKibo(tmp_path, wild_results=['caught', 'caught', 'none'])

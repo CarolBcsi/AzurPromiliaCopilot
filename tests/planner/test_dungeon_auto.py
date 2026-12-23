@@ -24,13 +24,15 @@ def stub(monkeypatch):
         monkeypatch.setattr(type(group), 'update', lambda self: None)
     prepare = StubDungeon.dungeon_prepare
 
-    def dungeon_prepare(self, dungeon, reserve, losses=None):
+    def dungeon_prepare(self, dungeon, reserve):
         self._stage = dungeon.name
-        stage, _, cost = prepare(self, dungeon, reserve, losses)
+        stage, _, cost = prepare(self, dungeon, reserve)
         return stage, 3, cost
 
     monkeypatch.setattr(StubDungeon, 'dungeon_prepare', dungeon_prepare)
     monkeypatch.setattr(StubDungeon, 'dungeon_weekly_reserve', lambda self: 0)
+    # Without an event, as in tests/dungeon/conftest.py
+    monkeypatch.setattr(StubDungeon, 'event_stage_open', lambda self, every=False: None)
     # The weekly runs of the battle pass are done this week
     main.config.DungeonWeekWeapon.set(5)
     main.config.DungeonWeekMaterial.set(5)

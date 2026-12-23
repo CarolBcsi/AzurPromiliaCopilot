@@ -6,6 +6,8 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+from alasio.logger import logger
+
 from module.config.redirect import KIBO_PLANNER_SLOT_GROUPS, REDIRECT_GROUPS, REDIRECT_SWITCH
 
 _FORMAT = 'apc-config'
@@ -19,20 +21,62 @@ _GROUPS = {
     'Dungeon', 'StaminaPotion', 'Weekly', 'Crisis', 'Abyss', 'WorldFight',
     'WorldExplore', 'MountFeed', 'Chest', 'Gather', 'Explore', 'Stroll',
     'Grow', 'Planner', *(f'PlannerCharacter{i}' for i in range(1, 5)),
-    'KiboPlanner', *KIBO_PLANNER_SLOT_GROUPS, 'KiboCatch', 'KiboDuel',
+    'KiboPlanner', *KIBO_PLANNER_SLOT_GROUPS, 'KiboCatch', 'KiboCollect', 'KiboRare', 'KiboDuel',
     'Home', 'HomeCollect', 'HomeFarm', 'HomeBuild', 'HomeFeed', 'HomeLabour',
     'HomeForge', 'HomeOrder', 'HomeCook', 'HomeHatch', 'HomeProduce',
-    'Freebies', 'ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny',
-    'SpecialExchange', 'StoryQuest',
+    'Freebies', 'ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'ShopEvent',
+    'SpecialExchange', 'StoryQuest', 'SideQuest',
+    'MainQuestClear', 'WorldTrial', 'ParticleFarm', 'BagBox', 'KiboGrow', 'KiboSkill', 'Affinity',
+    'HomeFruitTree', 'HomeRanch', 'HomeTech', 'HomeTotem', 'HomeMill', 'WorldShop',
+    'DailyReport',
+}
+# What a scheduled task shows and an export leaves out, each with its reason. tests/config/test_portable.py fails for
+# a new card or field that is neither portable, nor listed here, nor a record (a group with a Time)
+_LOCAL_GROUPS = {
+    # Would let a file switch on the release of kibo; its scheduler switch stays local too
+    'KiboBox',
+    # The gift codes typed and what the account got for them
+    'Redeem',
+    # Its one choice opens a box the account gets once a season: nobody's file picks for the player
+    'BattlePass',
+}
+_LOCAL_ARGS = {
+    # Acts on the records of this profile, once
+    ('WorldExplore', 'ResetRegions'), ('Chest', 'ResetRegions'),
+    # No file decides that a 异色 boss is touched
+    ('KiboCatch', 'ShinyBossAction'), ('WorldFight', 'ShinyBossAction'),
+    # What happens to a special kibo, and the cards it may cost, is each player's own choice
+    *(('SpecialKibo', arg) for arg in ('OffColor', 'Flash', 'StarColor', 'Rare', 'RareRate', 'Card', 'CardReserve',
+                                       'Unproven')),
+    # Keeps the kibo that are on the ranch of this account now, once
+    ('HomeRanch', 'KeepCurrent'),
+    # A plan that will spend and sell by itself: only the player switches it on, on this PC
+    ('HomeLoop', 'Mode'),
+    # Where the main story of this account stands, and a switch for one try of its step
+    ('StoryQuest', 'Status'), ('StoryQuest', 'TryAgain'),
+    # Where the messages of this player go; the switches of the events travel
+    ('Notify', 'Channel'), ('Notify', 'Key'), ('Notify', 'Target'),
+}
+# Cards the exports of v0.4.11 and older left out while the switch of their task was in the file. Such a file must
+# not switch the task on: the player set limits there (coin reserves, ...) and would get the defaults without a word
+_LATE_CARDS = {
+    'MainQuestClear': ('MainQuestClear',), 'WorldTrial': ('WorldTrial',), 'ParticleFarm': ('ParticleFarm',),
+    'BagBox': ('BagBox',), 'KiboGrow': ('KiboGrow',), 'KiboSkill': ('KiboSkill',), 'Affinity': ('Affinity',),
+    'HomeMill': ('HomeMill',), 'WorldShop': ('WorldShop',),
+    'Home': ('HomeFruitTree', 'HomeRanch', 'HomeTech', 'HomeTotem'),
 }
 _CONTROLS = {'checkbox', 'select', 'secondary-select', 'filter-order', 'input-int'}
 _GRID = ('WorldExplore', 'WorldExplore', 'PuzzleGridOrder')
-_TOOLS = {'GameSettings', 'TeamSet', 'PresetApply'}
+_TOOLS = {'GameSettings', 'TeamSet', 'PresetApply', 'Notify'}
 _TEAM_NAMES = {'Squad1', 'Squad2', 'Squad3', 'Exclude'}
+_RANCH = ('Home', 'HomeRanch', 'Protected')
+# Free text that names things of the game only, checked name by name. One unknown name keeps the whole card local:
+# half a squad or half a list of protected kibo does something else than the player asked for
+_NAME_FIELDS = {('TeamSet', 'TeamSet', arg) for arg in _TEAM_NAMES} | {_RANCH}
 
 
 @lru_cache(maxsize=1)
-def _schema() -> dict:
+def _declarations() -> dict:
     """Read the generated form declarations, following each field's storage key."""
     declarations = {}
     index = json.loads((_ROOT / '_index/config.index.json').read_text(encoding='utf-8'))
@@ -47,13 +91,23 @@ def _schema() -> dict:
                         continue
                     key = field['task'], field['group'], field['arg']
                     declarations[key] = field
+    return declarations
 
-    # Stroll is both a tool and a scheduled task. Other one-off tools, device
-    # settings, cloud sessions, launch paths and static schedulers stay local.
-    scheduled = {
-        task for (task, group, arg), field in declarations.items()
+
+def _scheduled() -> set:
+    return {
+        task for (task, group, arg), field in _declarations().items()
         if (group, arg, field['dt']) == ('Scheduler', 'Enable', 'enable')
     }
+
+
+@lru_cache(maxsize=1)
+def _schema() -> dict:
+    """The declarations of the portable fields."""
+    declarations = _declarations()
+    # Stroll is both a tool and a scheduled task. Other one-off tools, device
+    # settings, cloud sessions, launch paths and static schedulers stay local.
+    scheduled = _scheduled()
     # Enabling the box organizer can implicitly enable a release policy already
     # present in the destination, even when AutoRelease itself isn't imported.
     scheduled.discard('KiboBox')
@@ -61,14 +115,16 @@ def _schema() -> dict:
     for key, field in declarations.items():
         task, group, arg = key
         if task == group and task in _TOOLS:
+            if (group, arg) in _LOCAL_ARGS:
+                continue
             if field['dt'] in _CONTROLS or (task == 'TeamSet' and arg in _TEAM_NAMES):
                 portable[key] = field
             continue
         if task not in scheduled:
             continue
-        if (group, arg) == ('Scheduler', 'Enable') or key == _GRID:
+        if (group, arg) == ('Scheduler', 'Enable') or key in (_GRID, _RANCH):
             portable[key] = field
-        elif group in _GROUPS and field['dt'] in _CONTROLS and arg not in {'ResetRegions', 'ShinyBossAction'}:
+        elif group in _GROUPS and field['dt'] in _CONTROLS and (group, arg) not in _LOCAL_ARGS:
             portable[key] = field
     return portable
 
@@ -92,6 +148,22 @@ def _team_names(arg, value):
             or (arg != 'Exclude' and len(names) > SQUAD_SIZE)):
         raise ValueError('Invalid team preference')
     return ','.join(names)
+
+
+def _ranch_names(value):
+    """The same entries as tasks.home.ranch.ranch_protected() reads, by the CN name of the species."""
+    from tasks.home.ranch import PROTECT_COUNT, PROTECT_SPLIT
+    from tasks.kibo.keywords import KiboSpecies
+
+    names = []
+    for part in filter(None, (part.strip() for part in PROTECT_SPLIT.split(value))):
+        match = PROTECT_COUNT.match(part)
+        name, count = (match.group(1).strip(), int(match.group(2))) if match else (part, None)
+        species = KiboSpecies.find_or_none(name)
+        if species is None:
+            raise ValueError('Invalid ranch preference')
+        names.append(species.cn if count is None else f'{species.cn} x{count}')
+    return '\n'.join(names)
 
 
 def _upgrade(key, value):
@@ -161,6 +233,8 @@ def _checked(key, field, value):
             return ','.join(elements)
     elif key[0] == 'TeamSet' and key[2] in _TEAM_NAMES and isinstance(value, str):
         return _team_names(key[2], value)
+    elif key == _RANCH and isinstance(value, str):
+        return _ranch_names(value)
     # Only include a trusted, generated key. Values can contain private text.
     raise ValueError(f'Invalid preference {".".join(key)}')
 
@@ -175,7 +249,7 @@ def _key(task, group, arg):
 def export_document(rows: dict[tuple[str, str], dict]) -> dict:
     """Snapshot all portable values, including defaults absent in a sparse DB."""
     settings = {}
-    invalid_team = False
+    local = set()
     legacy = {
         _key(task, group, arg): value
         for (task, group), args in rows.items() if (task, group) in REDIRECT_GROUPS
@@ -183,7 +257,7 @@ def export_document(rows: dict[tuple[str, str], dict]) -> dict:
     }
     for key, field in _schema().items():
         task, group, arg = key
-        if invalid_team and task == 'TeamSet':
+        if (task, group) in local:
             continue
         values = rows.get((task, group), {})
         value = values.get(arg, legacy.get(key, field['value']))
@@ -192,12 +266,14 @@ def export_document(rows: dict[tuple[str, str], dict]) -> dict:
         try:
             value = _checked(key, field, value)
         except ValueError:
-            if task != 'TeamSet' or arg not in _TEAM_NAMES:
+            if key not in _NAME_FIELDS:
                 raise
-            # Keep the whole tool local. A partial custom lineup can cause
+            # Keep the whole card local. A partial custom lineup can cause
             # TeamSet to fall back to a different automatically planned squad.
-            invalid_team = True
-            settings.pop(task, None)
+            local.add((task, group))
+            settings.get(task, {}).pop(group, None)
+            if not settings.get(task, True):
+                del settings[task]
             continue
         settings.setdefault(task, {}).setdefault(group, {})[arg] = value
     return {'format': _FORMAT, 'version': _VERSION, 'settings': settings}
@@ -231,4 +307,12 @@ def import_document(document: dict) -> tuple[dict[tuple[str, str], dict], int]:
                 if arg in target:
                     raise ValueError('Duplicate preference after migration')
                 target[arg] = _checked(key, field, value)
+    for task, cards in _LATE_CARDS.items():
+        if rows.get((task, 'Scheduler'), {}).get('Enable') is not True:
+            continue
+        missing = [group for group in cards if (task, group) not in rows]
+        if missing:
+            logger.warning(f'Import: {task} keeps its present switch, the file has no settings for {missing}')
+            del rows[task, 'Scheduler']
+            skipped += 1
     return rows, skipped

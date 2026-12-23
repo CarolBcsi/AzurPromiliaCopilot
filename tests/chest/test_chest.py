@@ -73,7 +73,8 @@ class TestTargets:
 
     def test_cut_plan(self):
         def leg(count, length):
-            stops = [RouteStop(position=(i, 0), kind='chest', target=object()) for i in range(count)]
+            chest = select_targets(100000, categories=['chest'])[0]
+            stops = [RouteStop(position=(i, 0), kind='chest', target=chest) for i in range(count)]
             return RouteLeg(teleport=ACTIVATED[0], stops=stops, length=length)
         plan = RoutePlan(plane=100000, legs=[leg(1, 500), leg(3, 300), leg(2, 100)], unreachable=[])
         cut = cut_plan(plan, 4)
@@ -324,12 +325,12 @@ class TestWorldChest:
         main.config.task_delay = lambda **kw: delays.append(kw)
         main.config.task_call = lambda name: calls.append(name)
 
-        # 1. Default AllOneTime=True + TimeLimit slice reached with unopened chests left -> 1-min auto-resume
+        # 1. Default AllOneTime=True + TimeLimit slice reached with unopened chests left -> stays due for its next turn
         main.config.Chest.TimeLimit = 0
         main.has_remaining_onetime_chests = lambda rec: True
         main.chest_plane = lambda plane, rec, need, lim: needs.append((plane, need))
         main.run()
-        assert delays[-1] == {'minute': 1}
+        assert set(delays[-1]) == {'target'}, 'still due, the next turn'
 
         # 2. Default AllOneTime=True once all one-time chests are exhausted -> daily reset (never Monday 7-day sleep)
         main.config.Chest.TimeLimit = 30
@@ -431,7 +432,7 @@ class TestWorldChest:
             return r
 
         main.route_run = fake_route_run
-        main.chest_open = lambda stop: 'done'
+        main.chest_open = main._daily_stop = lambda stop: 'done'
         main.chest_plane_guarded = lambda *a, **kw: 0
         main.chest_count = 0
         main.chest_plane(200000, record, need=999999, limit=Timer(600).start())
@@ -465,7 +466,7 @@ class TestWorldChest:
         main.chest_plane = open_some
         main.has_remaining_onetime_chests = lambda rec: True
         main.run()
-        assert delays[-1] == {'minute': 1}
+        assert set(delays[-1]) == {'target'}, 'still due, the next turn'
 
         # 6. When only cooling-down FAILED_RETRY chests remain, retries in <=30 min instead of sleeping to 04:00
         # Use a deterministic mid-day timestamp (12h before 04:00 reset) so running CI at 03:45-03:59 UTC+8 never

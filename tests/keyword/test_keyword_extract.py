@@ -91,6 +91,7 @@ def make_projection(folder):
                         'harvest': [{'id': '400101', 'min': 4}], 'grow_seconds': 900, 'need_water': 60}],
         'home_foods': [],
         'home_orders': [{'id': '1101042', 'name': zh('浮音风铃委托'), 'level': 3, 'faction': 10,
+                         'unlock': '2004#45|2004#999',
                          'needs': [ref('common_item', 400101, 5)], 'reward': [ref('currency', 3, 1)]}],
         # The homestead economy
         'home_production_buildings': [{'id': '10000', 'production_group': 1, 'queues': 4, 'job': 4001,
@@ -157,6 +158,11 @@ def make_projection(folder):
     for name, value in data.items():
         with open(os.path.join(folder, f'{name}.json'), 'w', encoding='utf-8') as f:
             json.dump(value, f, ensure_ascii=False)
+    # The client table next to the projection
+    tables = os.path.join(os.path.dirname(folder), 'CN', 'tables')
+    os.makedirs(tables, exist_ok=True)
+    with open(os.path.join(tables, 'enemy.json'), 'w', encoding='utf-8') as f:
+        json.dump({'rows': [{'id': 400062, 'hpIndex': '4|7'}]}, f)
 
 
 def grow_projection():
@@ -538,6 +544,7 @@ def test_generation_idempotent(tmp_path):
     assert 'first_chest_reward=((' in files['tasks/world/keywords/boss.py']
     assert 'levels=((1, 30), (2, 48))' in files['tasks/world/keywords/boss.py']
     assert 'catch_hp=2100' in files['tasks/world/keywords/boss.py']
+    assert 'hp_bars=(4, 7)' in files['tasks/world/keywords/boss.py']
     assert 'battle_radius=30' in files['tasks/world/keywords/boss.py']
     assert 'fog_hidden=True' in teleport
     # Gather items register their item, so the icon template comes along

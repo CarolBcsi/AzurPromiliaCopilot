@@ -29,7 +29,6 @@ import time
 
 import numpy as np
 
-from alasio.base.image.imfile import image_save
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer, getnow
 from alasio.ext import env
@@ -37,20 +36,23 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.stroll.asset import STROLL_SCAN
+from module.base.frames import save_frame
+from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
+from module.turns import TurnLimit, time_up
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.combat.team import SIDE_PORTRAITS
 from tasks.map.control.state import NavState
 from tasks.map.control.waypoint import GotoController
-from tasks.map.keywords import MapPlane, Teleport
+from tasks.map.keywords import MapMarkerType, MapPlane, Teleport
 from tasks.map.resource.resource import distance
 from tasks.map.route.objects import load_objects
 from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.world.world import World
 from tasks.stroll.census import (
-    CENSUS_MERGE, CENSUS_SNAP, KIBO_KINDS, PROTECTED_KINDS, PROTECTED_M, Census,
-    hours_since_daily_reset, server_date,
+    CENSUS_MERGE, CENSUS_SNAP, KIBO_KINDS, NOTIFY_KINDS, PROTECTED_KINDS, PROTECTED_M, Census,
+    hours_since_daily_reset,
 )
 from tasks.stroll.draw import draw_plan, save_image
 from tasks.stroll.ground import (
@@ -63,9 +65,6 @@ from tasks.stroll.scan import SCAN_BUTTON, is_scan_fired
 STROLL_PLANES = (100000, 101000, 200000)
 # Dashboard record of each map: the swept share of its ground in percent
 STROLL_DASHBOARD = {100000: 'StrollValley', 101000: 'StrollCity', 200000: 'StrollVillage'}
-# "UID:xxxxxxxxxxx" at the bottom left of every page, blacked out in the captures of failed legs (as
-# dev_tools/collect.py does for the golden tests)
-UID_AREA = (100, 694, 240, 720)
 # Results of a leg besides LEG_DONE
 LEG_LOCKED = 'locked'
 # Metres a chest indicator reaches (world_entity_tips: 30 on the ground, 40 in the air)
@@ -364,7 +363,7 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         payload = {
             'version': 1,
             'updated_at': ts,
-            'server_date': server_date(ts),
+            'server_date': server_day(ts),
             'first_wave': {
                 'is_first_wave': bool(self.stroll_is_first_wave(now=ts)),
                 'completed': bool(census.first_wave_done(now=ts)),
@@ -531,8 +530,9 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         """
         census = self.stroll_census
         since = time.time() - KIBO_FRESH
-        # All the icons: a marker is named by the one it matches best, a kibo icon alone would name other markers
-        for marker in self.bigmap_scan(plane):
+        # Compared with all the icons where one of theirs matches: a kibo icon alone would name other markers
+        wanted = [kind for kind in MapMarkerType.instances.values() if kind.id in KIBO_KINDS]
+        for marker in self.bigmap_scan(plane, wanted=wanted):
             kind = KIBO_KINDS.get(marker.kind.id) if marker.kind is not None else None
             if kind is None or marker.position is None:
                 continue
@@ -543,10 +543,10 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
                 shot = ''
                 if self.bigmap_goto(marker.position, prior=self.view) is not None:
                     shot = self.stroll_capture(f'{plane.id}_{x:.0f}_{z:.0f}_{kind}') or ''
-                from module.notify import notify_shiny
-                notify_shiny(
+                from module.notify import notify_special_kibo
+                notify_special_kibo(
                     self.config,
-                    label=KIBO_NAMES[kind],
+                    kind=NOTIFY_KINDS[kind],
                     plane=plane.cn,
                     position=marker.position,
                     action='大地图已标定位置并留存打码截图，40 米内零攻击保护',
@@ -567,11 +567,11 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         self.stroll_kibo_met.add(id(row))
         logger.info(f'Stroll: passing the {KIBO_NAMES[row[0]]} at ({row[1]:.0f}, {row[2]:.0f})')
         shot = self.stroll_capture(f'{self.stroll_plane_id}_{row[1]:.0f}_{row[2]:.0f}_{row[0]}_met') or ''
-        from module.notify import notify_shiny
+        from module.notify import notify_special_kibo
         plane_obj = MapPlane.find(self.stroll_plane_id)
-        notify_shiny(
+        notify_special_kibo(
             self.config,
-            label=KIBO_NAMES[row[0]],
+            kind=NOTIFY_KINDS[row[0]],
             plane=plane_obj.cn if plane_obj is not None else str(self.stroll_plane_id),
             position=(row[1], row[2]),
             action='巡图经过目标附近，已零攻击绕行保护并留存打码截图',
@@ -768,23 +768,11 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         image = self.device.image
         if image is None:
             return ''
-        image = image.copy()
-        x1, y1, x2, y2 = UID_AREA
-        image[y1:y2, x1:x2] = 0
-        file = os.path.join(str(env.PROJECT_ROOT), 'log', 'stroll', f'{time.strftime("%Y%m%d_%H%M%S")}_{name}.png')
-        os.makedirs(os.path.dirname(file), exist_ok=True)
-        image_save(file, image)
-        return file
+        return save_frame(image, 'stroll', name)
 
     """
     A map
     """
-
-    @staticmethod
-    def _deadline_reached(deadline) -> bool:
-        if deadline is None:
-            return False
-        return deadline.reached() if isinstance(deadline, Timer) else time.time() >= deadline
 
     def stroll_map(self, plane, deadline=None, initial_scan=True):
         """
@@ -806,13 +794,13 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         self.stroll_plane_id = plane.id
         try:
             while not progress.is_done(plane.id):
-                if self._deadline_reached(deadline):
+                if time_up(deadline):
                     logger.info(f'Stroll {plane.cn}: deadline reached, stopping cleanly')
                     return False
                 plan = self.stroll_plan(plane, teleports)
                 index = progress.next_leg(plane.id)
                 while index < len(plan.legs):
-                    if self._deadline_reached(deadline):
+                    if time_up(deadline):
                         logger.info(f'Stroll {plane.cn}: deadline reached before leg {index + 1}/{len(plan.legs)}')
                         return False
                     leg = plan.legs[index]
@@ -939,11 +927,15 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         progress.save()
         record = self.world_teleports_load()
         planes = self.stroll_planes()
+        # A sweep has no time limit, only a stop ends it
+        limit = TurnLimit(self.config).start()
         for plane in planes:
             if progress.is_done(plane.id):
                 continue
-            self.stroll_map(plane)
+            done = self.stroll_map(plane, deadline=limit)
             self.world_teleports_save(record)
+            if not done:
+                self.config.task_stop()
         progress.finish()
         progress.save()
         swept_any = any(progress.scans(p.id) or progress.track(p.id) for p in planes)

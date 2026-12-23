@@ -81,7 +81,8 @@ class FakeStroll(Stroll):
         self.captures = []
         return self
 
-    def bigmap_scan(self, plane, kinds=None):
+    def bigmap_scan(self, plane, kinds=None, wanted=None, areas=None):
+        assert {kind.id for kind in wanted} == {92, 97, 99}
         self.scanned.append(plane.id)
         return list(self.markers)
 
@@ -177,7 +178,7 @@ class FakeStroll(Stroll):
 def fake(tmp_path, monkeypatch):
     # The glow of the button after a tap, and no images written by the task
     monkeypatch.setattr(stroll_module, 'is_scan_fired', lambda image: _glow())
-    monkeypatch.setattr(stroll_module, 'image_save', lambda file, image: None)
+    monkeypatch.setattr(stroll_module, 'save_frame', lambda image, folder, name: '')
     monkeypatch.setattr(stroll_module, 'save_image', lambda image, file: None)
     made = []
 

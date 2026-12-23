@@ -38,11 +38,11 @@ class BattlePassLevel(a.DashboardAmount):
 
 
 class CrisisKey(a.DashboardTotal):
-    Value: e.Annotated[int, m.Meta(ge=0, le=10)] = 0
+    Value: e.Annotated[int, m.Meta(ge=0, le=99)] = 0
 
 
 class CrisisKeySurprise(a.DashboardTotal):
-    Value: e.Annotated[int, m.Meta(ge=0, le=5)] = 0
+    Value: e.Annotated[int, m.Meta(ge=0, le=99)] = 0
 
 
 class Crystal(a.DashboardAmount):
@@ -125,6 +125,10 @@ class KiboShinyCaught(a.DashboardAmount):
     pass
 
 
+class KiboCollected(a.DashboardDynamicTotal):
+    pass
+
+
 class KiboDuelToday(a.DashboardAmount):
     ServerUpdate: LITERAL_DailyActivity_ServerUpdate = '04:00'
 
@@ -138,6 +142,10 @@ class KiboCodex(a.DashboardDynamicTotal):
 
 
 class KiboBoxFill(a.DashboardDynamicTotal):
+    pass
+
+
+class KiboBoxValuable(a.DashboardAmount):
     pass
 
 

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import ClassVar, NamedTuple, Tuple
+from typing import NamedTuple, Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -22,7 +22,6 @@ class WeeklyStage(NamedTuple):
 @dataclass(repr=False, eq=False)
 class WeeklyBoss(Keyword):
     """A boss of 往厄残影 (dungeon_weekly group), e.g. 暗焰兽 with difficulties I..IV"""
-    instances: ClassVar = {}
 
     sort: int
     difficulties: Tuple[int, ...]

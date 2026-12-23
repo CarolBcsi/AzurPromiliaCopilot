@@ -15,6 +15,7 @@ from typing import Dict, List, Optional, Tuple
 from module.config.config_file import ConfigFile
 from tasks.combat.keywords import CharacterKit
 from tasks.grow.keywords import ExpItem, Gear, GearQuality, GrowLine, RuneBox, RuneRecipe, Soul, TalentRank
+from tasks.planner.gear import gear_goals, gear_plan, is_carry
 
 EXP = ('exp', 'hero_soul')
 FRUIT = ('exp', 'kibo')
@@ -22,6 +23,14 @@ UNI = ('currency', 2)
 # The parts of a character the plan raises, in the order a player raises them: the level gates the content and the
 # 临阶 ranks, it is the most strength per stamina
 PARTS = ('level', 'soul', 'gear', 'star', 'kibo', 'next')
+# The order of Grow.GearOrder = guide, each a step of one of the PARTS: what gives the most strength for its cost comes
+# first instead of one part to its end (灵子 70 -> 80 is 231 stamina for 4 % ATK, one gold ring +0 -> +8 is 150 stamina
+# for 2.6 times its main stat). star_rank: the 星赐 rank a character is at and its 临阶; gear_*: gear_goals()
+STEPS = ('level', 'star_rank', 'soul_first', 'gear_first', 'star', 'soul', 'gear_carry', 'kibo', 'gear')
+# Steps behind those of every character, also in the custom plan that serves one character after the other
+STEPS_LAST = ('gear',)
+# Level of the step soul_first
+SOUL_FIRST = 60
 # The avatar's name on 详情 is the player's: it is never read into the plan, the avatar is this
 AVATAR = '星临者'
 # The groups of the characters of the custom plan, the first one is served first
@@ -168,6 +177,8 @@ class Targets:
     kibo: bool = True
     # Experience of the levels of the next 星识 cap, ahead of time and after everything else
     next_cap: bool = True
+    # Names of the squad it fights in, itself included, () if it is planned alone: who deals the damage, which set
+    squad: Tuple[str, ...] = ()
 
 
 """
@@ -229,7 +240,7 @@ def bill_level(state, target):
     return [(EXP, exp), (UNI, uni)] if uni > 0 else [(EXP, exp)]
 
 
-def soul_target(soul, cap, player_level):
+def soul_target(soul, cap, player_level, goal=0):
     """
     The highest level a 灵子 reaches at this 星识等级, with the breakthroughs it allows.
 
@@ -237,6 +248,7 @@ def soul_target(soul, cap, player_level):
         soul (Soul):
         cap (int): Its cap now, "6 / 50"
         player_level (int): 星识等级
+        goal (int): No further than this level, 0 for the highest
 
     Returns:
         tuple[int, int]: (level, 尤尼 of the breakthroughs on the way)
@@ -244,28 +256,33 @@ def soul_target(soul, cap, player_level):
     line = soul.line
     step = line.rank_of_cap(cap)
     if step is None:
-        return cap, 0
+        return min(cap, goal or cap), 0
     uni = 0
     for rank in line.ranks:
         if rank.rank < step.rank:
             continue
         # The breakthrough to the next rank: its cost, its 星识等级
-        if not rank.cost or rank.player_level > player_level:
+        if not rank.cost or rank.player_level > player_level or (goal and cap >= goal):
             break
         uni += sum(amount for table, ident, amount in rank.cost if (table, ident) == UNI)
         cap = line.rank_cap(rank.rank + 1)
-    return cap, uni
+    return min(cap, goal or cap), uni
 
 
-def bill_soul(state, player_level):
+def bill_soul(state, player_level, goal=0):
     """
+    Args:
+        state (CharacterState):
+        player_level (int): 星识等级
+        goal (int): Level to stop at, 0 for the highest
+
     Returns:
         list[tuple[tuple, int]]: The experience of the 灵子 to its highest level, the 尤尼 of it and its breakthroughs
     """
     if state.soul is None or not state.soul.soul:
         return []
     soul = Soul.find(state.soul.soul)
-    target, uni = soul_target(soul, state.soul.cap, player_level)
+    target, uni = soul_target(soul, state.soul.cap, player_level, goal)
     exp = soul.line.exp_to(state.soul.level, state.soul.exp, target)
     uni += int(exp * soul.line.gold_per_exp)
     out = []
@@ -289,9 +306,14 @@ def gear_quality_value(piece):
     return 0
 
 
-def bill_gear(state):
+def bill_gear(state, goals=None):
     """
     Costs to upgrade every equipped piece of gear to its max level (Gear.cost).
+
+    Args:
+        state (CharacterState):
+        goals (dict[int, int]): Slot -> level to stop at, a slot that is not in it is left as it is; None for the
+            highest level of every piece
 
     Returns:
         list[tuple[tuple, int]]: (material / 尤尼, amount), summed over all equipped pieces
@@ -305,19 +327,19 @@ def bill_gear(state):
     )
     for piece in pieces:
         gear = Gear.find_or_none(piece.gear)
-        if gear is None:
+        if gear is None or (goals is not None and piece.slot not in goals):
             continue
-        for ref_item, amount in gear.cost(piece.level).items():
+        for ref_item, amount in gear.cost(piece.level, goals and goals[piece.slot]).items():
             if amount > 0:
                 key = item_key(ref_item)
                 totals[key] = totals.get(key, 0) + amount
     return list(totals.items())
 
 
-def bill_star(state, target_level):
+def bill_star(state, target_level, one_rank=False):
     """
     Costs of unslotted 星赐 runes and 临阶 breakthroughs from `state.star.rank` up to the highest rank whose
-    level requirement `rank.level` is at most `target_level`.
+    level requirement `rank.level` is at most `target_level`; `one_rank`: only the rank it is at and the 临阶 out of it.
 
     Returns:
         list[tuple[tuple, int]]: (rune / element particle / boss material / 尤尼, amount)
@@ -363,6 +385,8 @@ def bill_star(state, target_level):
             break
         for mat in rank_step.cost:
             add(mat)
+        if one_rank:
+            break
     return list(totals.items())
 
 
@@ -417,6 +441,48 @@ def character_bill(state, targets, player_level):
     return {part: items for part, items in bill.items() if items}
 
 
+def bill_rest(bill, *done):
+    """
+    Returns:
+        list[tuple[tuple, int]]: What is left of a bill after the parts of it that come first
+    """
+    left = dict(bill)
+    for part in done:
+        for item, amount in part:
+            left[item] = left.get(item, 0) - amount
+    return [(item, amount) for item, amount in left.items() if amount > 0]
+
+
+def character_steps(state, targets, player_level):
+    """
+    character_bill() in the STEPS of the guides. Gear the plan of the character replaces (tasks/planner/gear.py) is not
+    raised to its end, so the sum is at most that of the bill.
+
+    Returns:
+        dict[str, tuple[str, list[tuple[tuple, int]]]]: step of STEPS or 'next' -> (part, what it adds to the steps
+            before it)
+    """
+    bill = character_bill(state, targets, player_level)
+    steps = {'level': ('level', bill.get('level')), 'kibo': ('kibo', bill.get('kibo')),
+             'next': ('next', bill.get('next'))}
+    if 'soul' in bill:
+        first = bill_soul(state, player_level, SOUL_FIRST) if state.soul.level < SOUL_FIRST else []
+        steps['soul_first'] = 'soul', first
+        steps['soul'] = 'soul', bill_rest(bill['soul'], first)
+    if 'star' in bill:
+        rank = bill_star(state, targets.level or level_cap(player_level), one_rank=True)
+        steps['star_rank'] = 'star', rank
+        steps['star'] = 'star', bill_rest(bill['star'], rank)
+    if 'gear' in bill:
+        first, carry, rest = gear_goals(state.gear, gear_plan(state.name, targets.squad, player_level),
+                                        is_carry(state.name, targets.squad))
+        first, carry = bill_gear(state, first), bill_gear(state, dict(first, **carry))
+        steps['gear_first'] = 'gear', first
+        steps['gear_carry'] = 'gear', bill_rest(carry, first)
+        steps['gear'] = 'gear', bill_rest(bill_gear(state, rest), carry)
+    return {step: (part, items) for step, (part, items) in steps.items() if items}
+
+
 """
 The plan
 """
@@ -447,7 +513,44 @@ def order_needs(bills, mode):
             if part == 'next':
                 order = (len(PARTS), rank)
             groups.append((order, owner, part, items))
-    groups.sort(key=lambda g: g[0])
+    return weigh(groups)
+
+
+def order_steps(steps, mode, carries=()):
+    """
+    order_needs() for the steps of the guides.
+
+    Args:
+        steps (list[tuple[str, dict[str, tuple[str, list]]]]): (character, its character_steps()) in the order of the
+            characters
+        mode (str): 'auto': step first, then the characters, 'custom': the character first
+        carries (iterable[str]): Damage dealers, their gear before that of the others in the auto plan
+
+    Returns:
+        list[Need]:
+    """
+    groups = []
+    for rank, (owner, own) in enumerate(steps):
+        for step, (part, items) in own.items():
+            if step == 'next':
+                order = (2, 0, 0, rank)
+            elif mode == 'auto':
+                order = (0, STEPS.index(step), int(part == 'gear' and owner not in carries), rank)
+            else:
+                order = (int(step in STEPS_LAST), rank, STEPS.index(step), 0)
+            groups.append((order, owner, part, items))
+    return weigh(groups)
+
+
+def weigh(groups):
+    """
+    Args:
+        groups (list[tuple[tuple, str, str, list]]): (order, character, part, its items)
+
+    Returns:
+        list[Need]: In their order, each group worth less than the one before it
+    """
+    groups = sorted(groups, key=lambda g: g[0])
     needs = []
     weight = 1.0
     for _, owner, part, items in groups:
@@ -622,7 +725,7 @@ class Plan:
                 star=StarState(rank=star['rank'], slotted=tuple(star.get('slotted', ()))) if star else None,
                 gear=tuple(GearState(**g) for g in gear),
             )))
-        targets = [Targets(**t) for t in data.get('targets', [])]
+        targets = [Targets(**dict(t, squad=tuple(t.get('squad', ())))) for t in data.get('targets', [])]
         needs = [Need(**dict(n, item=key_item(n['item']))) for n in data.get('needs', [])]
         stock = {key_item(k): v for k, v in data.get('stock', {}).items()}
         return cls(time=data.get('time', 0), player_level=data.get('player_level', 0), mode=data.get('mode', 'auto'),
@@ -654,7 +757,7 @@ class Plan:
         self.stock[item] = self.stock.get(item, 0) + amount
 
 
-def plan_needs(states, targets, player_level, mode, stock):
+def plan_needs(states, targets, player_level, mode, stock, order='all'):
     """
     Args:
         states (list[CharacterState]): Planned characters in the order they are served
@@ -662,10 +765,15 @@ def plan_needs(states, targets, player_level, mode, stock):
         player_level (int): 星识等级
         mode (str): 'auto' or 'custom', see order_needs()
         stock (dict[tuple, int]): Items owned above the reserves
+        order (str): Grow.GearOrder, 'guide' for the STEPS of the guides, 'all' for one part to its end after the other
 
     Returns:
         list[Need]: Ordered, weighted and allocated
     """
+    if order == 'guide':
+        steps = [(state.name, character_steps(state, target, player_level)) for state, target in zip(states, targets)]
+        carries = [state.name for state, target in zip(states, targets) if is_carry(state.name, target.squad)]
+        return allocate(order_steps(steps, mode, carries), stock)
     bills = [(state.name, character_bill(state, target, player_level)) for state, target in zip(states, targets)]
     return allocate(order_needs(bills, mode), stock)
 

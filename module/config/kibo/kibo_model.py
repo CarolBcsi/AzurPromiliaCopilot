@@ -93,17 +93,51 @@ class KiboCatch(a.GroupBase):
     ShinyBossAction: LITERAL_KiboCatch_ShinyBossAction = 'abort'
 
 
+LITERAL_KiboCollect_Scope = t.Literal['all', 'explore']
+LITERAL_KiboCollect_MapOrder = t.Literal['lowest', 'valley', 'city']
+
+
+class KiboCollect(a.GroupBase):
+    Scope: LITERAL_KiboCollect_Scope = 'all'
+    Goal: e.Annotated[int, m.Meta(ge=1, le=5)] = 5
+    MapOrder: LITERAL_KiboCollect_MapOrder = 'lowest'
+    Card: LITERAL_KiboCatch_Card = 'cheapest'
+    CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 20
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 30
+
+
+LITERAL_KiboRare_Search = t.Literal['notify', 'search']
+
+
+class KiboRare(a.GroupBase):
+    Search: LITERAL_KiboRare_Search = 'notify'
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 25
+
+
+LITERAL_KiboBox_ReleaseMode = t.Literal['off', 'preview', 'nearly_full', 'always']
+LITERAL_KiboBox_ReleaseGrade = t.Literal['D', 'C', 'B', 'A']
+
+
 class KiboBox(a.GroupBase):
+    BoxPages: e.Annotated[int, m.Meta(ge=1, le=20)] = 3
     AutoLockPrecious: bool = True
-    AutoRelease: bool = False
+    ReleaseMode: LITERAL_KiboBox_ReleaseMode = 'off'
+    ReleaseThreshold: e.Annotated[int, m.Meta(ge=50, le=100)] = 90
+    ReleaseGrade: LITERAL_KiboBox_ReleaseGrade = 'B'
     KeepPurpleGenes: bool = True
-    ReservePerSpecies: e.Annotated[int, m.Meta(ge=1, le=5)] = 1
-    BoxPages: e.Annotated[int, m.Meta(ge=1, le=20)] = 1
-    FullAudit: str = ''
+    ReservePerSpecies: e.Annotated[int, m.Meta(ge=1, le=10)] = 3
+    ReleaseKeepSpecies: str = ''
+    ReleasePerRun: e.Annotated[int, m.Meta(ge=1, le=30)] = 10
+    ReleasePreviewed: str = ''
+    AutoRelease: bool = False
+
+
+LITERAL_KiboDuel_Area = t.Literal['map', 'floris', 'sprout']
 
 
 class KiboDuel(a.GroupBase):
     Challenge: bool = True
+    Area: LITERAL_KiboDuel_Area = 'map'
     DailyTarget: e.Annotated[int, m.Meta(ge=0, le=5)] = 1
     WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=21)] = 3
 
@@ -121,3 +155,20 @@ LITERAL_SchedulerCodex_ServerUpdate = t.Literal['weekday1-04:00']
 
 class SchedulerCodex(a.SchedulerEnable):
     ServerUpdate: LITERAL_SchedulerCodex_ServerUpdate = 'weekday1-04:00'
+
+
+LITERAL_SpecialKibo_OffColor = t.Literal['catch', 'notify', 'wait']
+LITERAL_SpecialKibo_Rare = t.Literal['notify', 'wait', 'weaken']
+LITERAL_SpecialKibo_Card = t.Literal['best', 'purple', 'blue']
+LITERAL_SpecialKibo_Unproven = t.Literal['usual', 'strict']
+
+
+class SpecialKibo(a.GroupBase):
+    OffColor: LITERAL_SpecialKibo_OffColor = 'catch'
+    Flash: LITERAL_SpecialKibo_OffColor = 'catch'
+    StarColor: LITERAL_SpecialKibo_OffColor = 'catch'
+    Rare: LITERAL_SpecialKibo_Rare = 'notify'
+    RareRate: e.Annotated[int, m.Meta(ge=10, le=100)] = 60
+    Card: LITERAL_SpecialKibo_Card = 'best'
+    CardReserve: e.Annotated[int, m.Meta(ge=0, le=999)] = 5
+    Unproven: LITERAL_SpecialKibo_Unproven = 'usual'

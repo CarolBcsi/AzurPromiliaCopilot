@@ -8,7 +8,8 @@ from module.config.config_file import ConfigFile
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.target import KiboSpotLog
 from tasks.map.keywords import Teleport
-from tasks.map.route.record import SERVER_TZ, RouteRecord
+from module.base.server_day import SERVER_TZ
+from tasks.map.route.record import RouteRecord
 
 WOLF_NODE = '狼嚎平原·星脉节点'
 
@@ -290,6 +291,16 @@ class TestKiboCodexOrder:
             json.dumps({'collected': sorted(everything - {keep}), 'time': 1}), encoding='utf-8')
         file = ConfigFile('apc', 'codex', folder=str(tmp_path))
         monkeypatch.setattr(codex_record.CodexRecord, 'for_config', classmethod(lambda cls, config: cls(file)))
+        plans = main.kibo_plans(record_at(tmp_path), need=4)
+        assert plans[0].legs[0].targets[0].ref == keep
+        # The codex has it as well, but it was hatched: never star-linked, its spots still lead
+        (tmp_path / 'apc.codex.json').write_text(
+            json.dumps({'collected': sorted(everything), 'time': 1}), encoding='utf-8')
+        monkeypatch.setattr(codex_record.CodexRecord, 'for_config',
+                            classmethod(lambda cls, config: cls(ConfigFile('apc', 'codex', folder=str(tmp_path)))))
+        assert main.kibo_codex_missing() == set()
+        main.kibo_catch_record().set(keep, 0)
+        assert main.kibo_codex_missing() == {keep}
         plans = main.kibo_plans(record_at(tmp_path), need=4)
         assert plans[0].legs[0].targets[0].ref == keep
 

@@ -810,8 +810,11 @@ class MapControl(MountSnackMixin, NavState):
             self.device.screenshot()
             now = time.time()
             if not self.is_in_main():
-                if self.ui_additional():
-                    continue
+                self.ui_additional()
+                if self.guide_running():
+                    # The guide of the first ride has more steps than there is time, it ends in the saddle
+                    tapped = 0
+                    start = now
                 continue
             if not self.is_mount_available():
                 # Right after a teleport the button shows up a moment later than the HUD
@@ -3593,7 +3596,8 @@ class MapControl(MountSnackMixin, NavState):
                                 # Drop stale pre-flight ground via points and re-plan cleanly from landed spot
                                 waypoints = list(tail)
                         elif fly_res != ['no_fly']:
-                            results = fly_res
+                            # The via points of the ground route are behind her: the caller goes on to the target
+                            results = ['arrive'] * (len(waypoints) - len(tail)) + fly_res
                             waypoints = []
                     elif (
                         here is not None
@@ -3721,6 +3725,11 @@ class MapControl(MountSnackMixin, NavState):
                                 wp_heights = None
                                 break
                             else:
+                                if fly_res != ['no_fly']:
+                                    # Interrupted or lost on the way to waypoint idx, which is next: not back to the
+                                    # first one (12-22 13:22: a chest seen at the landing, then 60 m back to the start)
+                                    results.extend(['arrive'] * idx + fly_res)
+                                    waypoints = []
                                 break
                 if waypoints and wp_heights is not None and len(wp_heights) == len(waypoints):
                     waypoints = [

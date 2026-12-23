@@ -8,6 +8,8 @@ from assets.combat.finish.asset import (
     CHEST_CHECK,
     CHEST_CLAIM,
     CHEST_DECLINE,
+    CRISIS_MVP,
+    CRISIS_MVP_SMALL,
     CRISIS_RESULT_BACK,
     CRISIS_STATISTICS,
     DEFEAT_CHECK,
@@ -20,13 +22,16 @@ from assets.combat.finish.asset import (
 )
 from assets.combat.prepare.asset import COMBAT_SOLO, CRISIS_SOLO, SETUP_START
 from assets.combat.state.asset import (
-    COMBAT_APPROACH, COMBAT_AUTO_OFF, COMBAT_AUTO_ON, COMBAT_CHEST_GOAL, COMBAT_EXIT)
+    COMBAT_APPROACH, COMBAT_AUTO_OFF, COMBAT_AUTO_ON, COMBAT_EXIT)
 from module.base.button import ClickButton
+from module.base.frames import save_frame
 from tasks.base.page import Page
+from tasks.combat.chest_goal import CombatChestGoal
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FieldCombat
 from tasks.combat.stamina import CHEST_MULTI_MAX, CombatStamina
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL
+from tasks.daily.calls import quests_call
 
 # Blank area at the bottom of the crisis MVP and score pages, a tap goes to the next page
 CRISIS_RESULT_NEXT = ClickButton((560, 640, 720, 690), name='CRISIS_RESULT_NEXT')
@@ -35,15 +40,22 @@ FIGHT_TIMEOUT = 20 * 60
 # No damage dealt for this long with the HUD up: an enemy that cannot be reached or hurt,
 # leave the fight instead of waiting for its timer. Leaving costs nothing, like a loss
 FIGHT_STALL = 120
-# Seconds of the dungeon HUD without the auto toggle before the fight is taken by hand: a stage never cleared has
-# no auto battle, the toggle shows from its first win on (live 12-04 01:15-01:20: 银光闪闪 II auto on and won,
-# III without the toggle, nobody attacked and no damage for 120 s). Read from the HUD, any account, any stage
+# Seconds of the dungeon HUD without the auto toggle before the fight is taken by hand (live 12-04 01:15-01:20:
+# 银光闪闪 II auto on and won, III without the toggle, nobody attacked and no damage for 120 s). Read from the HUD, any
+# account, any stage. The toggle seems to need the three stars of the stage, not a clear: 8 wins by hand within its
+# star time had it on the next run, 7 wins over it did not (production logs 12-04 .. 12-22)
 MANUAL_AFTER = 3
+# Native auto battle can stand idle among the enemies until the member is dead, neither its toggle nor another member
+# woke it (JP 12-22, 告灵之章, two recorded fights): the fight is taken by hand after so many seconds without damage.
+# Longer than a boss that cannot be hurt for a while: 33 s in a weekly boss that auto battle won (CN 12-21)
+AUTO_IDLE = 60
+# Auto battle walks to the chest itself, by hand when the goal 打开宝箱 stands so many seconds without the popup
+AUTO_CHEST = 20
 # Seconds without an enemy bar by hand before a turn of the walk spiral looks for the next wave
 MANUAL_SEEK = 6
 
 
-class Combat(FieldCombat, CombatStamina):
+class Combat(FieldCombat, CombatStamina, CombatChestGoal):
     """
     One stage of the commissions, from its catalog (the page with 单人挑战) to its
     catalog again, as many times as wanted and affordable:
@@ -71,16 +83,22 @@ class Combat(FieldCombat, CombatStamina):
     combat_claimed = 0
     # Stamina as last read or computed, None if unknown
     combat_resource = None
-    # The last fight was lost
+    # The last fight ended without a win: lost or stalled, the character is out of the stage
     combat_defeated = False
-    # A stage won by hand is left at its chest goal (打开宝箱), the next run with auto battle opens it
-    combat_leave_at_chest = True
-    # The stage was left at its chest after a win by hand in this call
+    # How the last fight of this call ended, None if there was none:
+    #   'won'      every wave beaten, also when its chest was not reached or was left (combat_claimed tells the claims)
+    #   'lost'     the game says so (the CHALLENGE FAILED page)
+    #   'stalled'  left after combat_stall seconds without damage and without the chest goal: says nothing about the
+    #              strength of the team, an enemy may only have been out of reach
+    combat_result = None
+    # The stage was won by hand and left without its chest in this call
     combat_cleared_by_hand = False
     # Why a fight is taken by hand when its HUD shows no auto toggle
-    combat_manual_reason = 'No auto battle on this stage, it was never cleared: fight by hand'
+    combat_manual_reason = 'No auto battle on this stage: fight by hand'
     # Seconds without damage read before a fight is left as stalled
     combat_stall = FIGHT_STALL
+    # Seconds native auto battle may stand idle before the fight is taken by hand, None to leave it to combat_stall
+    combat_auto_patience = AUTO_IDLE
     # False for stages known to have no auto battle: the fight by hand starts at once, without 3 s looking for the
     # toggle (日渡尘影)
     combat_auto_exists = None
@@ -231,17 +249,21 @@ class Combat(FieldCombat, CombatStamina):
             out: chest popup or BATTLE RESULTS (victory), or the CHALLENGE FAILED page
 
         Returns:
-            bool | str: True on victory, False on defeat, 'cleared' when a stage fought by hand was won and left
-                before its chest: its first clear is done, the next run has auto battle
+            bool | str: True on victory, False on defeat, 'cleared' when a stage fought by hand was won but its
+                chest was not reached, and it was left without it
         """
         logger.hr('Combat execute', level=2)
         self.device.screenshot_interval_set('combat')
         self.combat_approach_reset()
         self.combat_progress_reset()
+        self.combat_chest_reset()
+        self.combat_result = None
         stuck_timer = Timer(10).start()
         fight_timeout = Timer(FIGHT_TIMEOUT).start()
         # None until the HUD tells: True when the stage has no auto battle
         self.combat_manual = None
+        self.combat_auto_idle = False
+        self._auto_waited = 0.
         no_toggle = Timer(MANUAL_AFTER, count=3)
         win = True
         try:
@@ -250,20 +272,14 @@ class Combat(FieldCombat, CombatStamina):
             if self.combat_manual:
                 self.control_end()
         self.device.screenshot_interval_set()
+        if self.combat_result is None:
+            self.combat_result = 'won' if win else 'lost'
+        logger.attr('CombatResult', self.combat_result)
         return win
-
-    def combat_manual_confirm(self):
-        """
-        Fighting by hand again on a stage that was won by hand and left at its chest in this call means a win
-        does not bring the auto toggle on this client (JP 1.0.0 has none on the daily stages): leaving before
-        the chest would repeat the fight for ever, so open the chest by hand from now on.
-        """
-        if self.combat_cleared_by_hand and self.combat_leave_at_chest:
-            logger.warning('Still no auto battle after a win by hand: the chest is opened by hand from now on')
-            self.combat_leave_at_chest = False
 
     def _combat_execute_loop(self, skip_first_screenshot, stuck_timer, fight_timeout, no_toggle):
         win = True
+        auto_chest = Timer(AUTO_CHEST)
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
             end = self.combat_execute_end()
@@ -280,10 +296,27 @@ class Combat(FieldCombat, CombatStamina):
                 if stuck_timer.reached() and not fight_timeout.reached():
                     self.device.stuck_record_clear()
                     stuck_timer.reset()
+                if self.is_combat_chest_goal():
+                    # Won: no stall and no loss from here on, only the chest is left
+                    if not self.combat_manual:
+                        if not auto_chest.start().reached():
+                            continue
+                        logger.info('Auto battle does not open the chest')
+                        self.combat_manual = True
+                        self.combat_manual_reset()
+                    self.control_release()
+                    if self.combat_chest_step() == 'timeout':
+                        logger.warning('The chest was not reached, leave the stage without it')
+                        self.combat_leave()
+                        win = 'cleared'
+                        break
+                    continue
+                auto_chest.clear()
                 stalled = self.combat_progress_update()
                 if stalled > self.combat_stall:
                     logger.warning(f'No damage dealt for {int(stalled)}s, the fight does not progress, leave it')
                     self.combat_leave()
+                    self.combat_result = 'stalled'
                     win = False
                     break
                 if self.combat_manual is None:
@@ -291,7 +324,6 @@ class Combat(FieldCombat, CombatStamina):
                         logger.info(self.combat_manual_reason)
                         self.combat_manual = True
                         self.combat_manual_reset()
-                        self.combat_manual_confirm()
                     elif self.appear(COMBAT_AUTO_ON) or self.appear(COMBAT_AUTO_OFF):
                         self.combat_manual = False
                     else:
@@ -300,17 +332,17 @@ class Combat(FieldCombat, CombatStamina):
                             logger.warning(self.combat_manual_reason)
                             self.combat_manual = True
                             self.combat_manual_reset()
-                            self.combat_manual_confirm()
                 if self.combat_manual:
-                    if self.combat_leave_at_chest and self.appear(COMBAT_CHEST_GOAL):
-                        # 打开宝箱，领取任务奖励: every wave beaten, the stage is cleared (live 12-04: 银光闪闪 III,
-                        # 苍雷之卫 I and 烈炎之佑 II won by hand had auto battle the next run). The chest stands
-                        # somewhere in the arena, leave without it, the next run has auto battle and opens it
-                        logger.info('Stage cleared by hand, leave before the chest')
-                        self.combat_leave()
-                        win = 'cleared'
-                        break
+                    # The toggle is at the same place on and off, the asset of on is the gear beside it
+                    if self.combat_auto_idle and self.is_combat_auto_on():
+                        self.click_interval(COMBAT_AUTO_OFF, interval=3)
                     self.combat_manual_step()
+                    continue
+                if self.is_combat_auto_idle():
+                    logger.warning('Auto battle stands idle among the enemies: turn it off, fight by hand')
+                    self.combat_auto_idle = self.combat_manual = True
+                    self.combat_manual_reset()
+                    self.combat_progress_reset()
                     continue
                 if self.handle_combat_auto():
                     continue
@@ -330,6 +362,9 @@ class Combat(FieldCombat, CombatStamina):
             if self.handle_story_skip():
                 continue
             if self.handle_combat_popup():
+                continue
+            # The card of a reward over the chest popup, a tap on the chest came late
+            if self.handle_item_detail():
                 continue
             # Loading screens and skill cut-ins have no HUD, just wait. A held attack is lifted until the HUD is back
             if self.combat_manual:
@@ -381,8 +416,28 @@ class Combat(FieldCombat, CombatStamina):
     """
 
     combat_manual = None
+    # Taken from native auto battle, its toggle has to stay off
+    combat_auto_idle = False
     _manual_seek = None
     _manual_holds = 0
+
+    # The last time auto battle had nothing to fight
+    _auto_waited = 0.
+
+    def is_combat_auto_idle(self):
+        """
+        Returns:
+            bool: If native auto battle has dealt no damage for combat_auto_patience seconds with enemies in reach. The
+                way to a wave (前往调查, 待机中) does not count
+        """
+        if self.combat_auto_patience is None:
+            return False
+        now = time.time()
+        if self.is_combat_waiting():
+            self._auto_waited = now
+            return False
+        return (now - max(self._progress_time, self._auto_waited) > self.combat_auto_patience
+                and self.is_combat_auto_on())
 
     def combat_manual_reset(self):
         self.field_timers_reset()
@@ -440,51 +495,69 @@ class Combat(FieldCombat, CombatStamina):
             logger.info('Leave the chest, as asked')
             return False
         if self.combat_cost <= 0:
+            if (self.chest_get_multiplier() or 1) > 1 and self.chest_set_multiplier(1) != 1:
+                return self._combat_chest_leave('the multiplier is not set back to 1')
             self.combat_done += 1
             self.combat_claimed += 1
             return True
 
+        # The client keeps the multiplier selected last, one for the chests of every kind, also over a restart
+        # (pageDungeonReward_LastSaveRate in the PlayerPrefs, saved on selecting it). Only a weekly boss is always 1x
         resource = self.combat_resource_get_chest()
         if resource is None:
             resource = self.combat_resource
-        raw_cost = self.chest_get_cost(default=self.combat_cost)
-        base_cost = raw_cost
+        self.combat_resource = resource
+        shown, price = self.chest_look(self.combat_cost, select=self.combat_chest_multiplier > 1)
+        if shown is None:
+            if price is None:
+                return self._combat_chest_leave('neither its price nor its multiplier is read')
+            if price > self.combat_cost:
+                return self._combat_chest_leave(f'it costs {price} in place of {self.combat_cost}, no multiplier read')
+        cost = self.combat_cost
+        if resource is not None and resource < cost:
+            return self._combat_chest_leave(f'not enough to claim it: {resource} < {cost}')
+
         mult = 1
+        if shown is not None:
+            # No more than wanted, planned and there: a won chest is claimed fewer times before it is left
+            target = self.combat_chest_target_multiplier(resource, cost)
+            mult = shown
+            if shown != target:
+                mult = self.chest_set_multiplier(target) or shown
+                if mult <= target:
+                    # The price follows the selector
+                    for _ in self.loop(timeout=2):
+                        price = self.chest_read_price(cost * mult)
+                        if price == cost * mult:
+                            break
+            if mult > target:
+                return self._combat_chest_leave(f'its multiplier stays at {mult}, wanted {target}')
+            if price is not None and price > cost * mult:
+                return self._combat_chest_leave(f'it costs {price} at {mult}x, not {cost * mult}')
 
-        if self.combat_chest_multiplier > 1:
-            current_mult = self.chest_get_multiplier()
-            if current_mult and current_mult > 1:
-                if self.combat_cost > 0 and raw_cost == self.combat_cost * current_mult:
-                    base_cost = self.combat_cost
-                elif self.combat_cost <= 0 and raw_cost % current_mult == 0:
-                    base_cost = raw_cost // current_mult
-            if resource is not None and resource < base_cost:
-                logger.warning(f'Not enough to claim the chest: {resource} < {base_cost}, leave it')
-                self.combat_done += 1
-                self.combat_resource = resource
-                return False
-            target = self.combat_chest_target_multiplier(resource, base_cost)
-            if current_mult is not None:
-                if current_mult == target:
-                    mult = current_mult
-                else:
-                    actual = self.chest_set_multiplier(target)
-                    mult = actual if actual is not None else 1
-
-        total_cost = base_cost * mult
-        logger.attr('ChestCost', total_cost)
+        logger.attr('ChestCost', cost * mult)
         if mult > 1:
             logger.attr('ChestMultiplier', mult)
-        if resource is not None and resource < total_cost:
-            logger.warning(f'Not enough to claim the chest: {resource} < {total_cost}, leave it')
-            self.combat_done += 1
-            self.combat_resource = resource
-            return False
         self.combat_done += mult
         self.combat_claimed += mult
         if resource is not None:
-            self.combat_resource = resource - total_cost
+            self.combat_resource = resource - cost * mult
         return True
+
+    def _combat_chest_leave(self, reason):
+        """
+        A won chest that is not claimed as planned: never for more than that. The popup is kept in log/combat, and no
+        further run of the stage is started for the same answer.
+
+        Returns:
+            bool: False, for _combat_chest_decide()
+        """
+        from module.main import privacy_mask
+        logger.warning(f'Leave the chest: {reason}')
+        save_frame(privacy_mask(self.device.image), 'combat', 'chest_left')
+        self.combat_done += 1
+        self.combat_limit = self.combat_done
+        return False
 
     def _combat_can_again(self):
         """
@@ -509,8 +582,14 @@ class Combat(FieldCombat, CombatStamina):
         logger.hr('Combat finish', level=2)
         claim = None
         again = None
+        answered = reopen = False
+        # What the decision on the chest changes
+        before = self.combat_done, self.combat_claimed, self.combat_resource
         stuck_timer = Timer(10).start()
         for _ in self.loop(skip_first=skip_first_screenshot):
+            if reopen and not self.is_combat_executing():
+                # The stage may end itself on the way back to the chest: no finger is left down on what comes next
+                self.joystick.release()
             # End
             if self.is_combat_ready():
                 logger.info('Combat finished')
@@ -522,7 +601,11 @@ class Combat(FieldCombat, CombatStamina):
                     claim = self._combat_chest_decide()
                 button = CHEST_CLAIM if claim else CHEST_DECLINE
                 if self.appear_then_click(button, interval=3):
+                    answered = True
                     continue
+                continue
+            # The second tap on the chest came late and opened the card of a reward over the popup
+            if self.handle_item_detail():
                 continue
             # BATTLE RESULTS
             if self.appear(RESULT_AGAIN):
@@ -559,8 +642,8 @@ class Combat(FieldCombat, CombatStamina):
             # Crisis: MVP -> score -> result with its own 返回
             if self.appear_then_click(CRISIS_RESULT_BACK, interval=3):
                 continue
-            if self.appear(CRISIS_STATISTICS, interval=3):
-                self.device.click(CRISIS_RESULT_NEXT)
+            if (self.is_crisis_result() and not self.appear(CRISIS_RESULT_BACK)
+                    and self.click_interval(CRISIS_RESULT_NEXT, interval=3)):
                 continue
             # After a claim some stages show the HUD again with a countdown
             # (打开宝箱，领取任务奖励), it can last a minute
@@ -568,10 +651,30 @@ class Combat(FieldCombat, CombatStamina):
                 if stuck_timer.reached():
                     self.device.stuck_record_clear()
                     stuck_timer.reset()
+                # A tap beside the popup closed it before the answer: open the chest again, else the stage ends itself
+                # after five minutes without a claim (JP 12-22). The new popup is decided on anew
+                if claim is not None and not answered:
+                    logger.warning('The chest popup closed without an answer')
+                    self.combat_done, self.combat_claimed, self.combat_resource = before
+                    claim = None
+                    reopen = True
+                    self.combat_chest_reset()
+                if reopen and self.is_combat_chest_goal():
+                    if self.combat_chest_step() == 'timeout':
+                        logger.warning('The chest was not reached again')
+                        reopen = False
                 continue
             if self.handle_reward():
                 continue
         return True
+
+    def is_crisis_result(self):
+        """
+        Returns:
+            bool: If one of the pages after 危机讨伐 is on: MVP, score, result. The button 战斗统计 lets the scenery
+                through and one click may come too early: 12-23 07:27 it was not seen again on the MVP page, stuck
+        """
+        return self.appear(CRISIS_MVP) or self.appear(CRISIS_MVP_SMALL) or self.appear(CRISIS_STATISTICS)
 
     def handle_combat_result(self):
         """
@@ -626,8 +729,7 @@ class Combat(FieldCombat, CombatStamina):
         Runs earn activity and battle pass exp, let their tasks claim it.
         Both calls do nothing when the task is disabled.
         """
-        self.config.task_call('DailyQuest', force_call=False)
-        self.config.task_call('BattlePass', force_call=False)
+        quests_call(self.config)
 
     """
     Main loop
@@ -660,6 +762,7 @@ class Combat(FieldCombat, CombatStamina):
         self.combat_claimed = 0
         self.combat_resource = None
         self.combat_defeated = False
+        self.combat_result = None
         self.combat_cleared_by_hand = False
 
         while 1:
@@ -670,10 +773,18 @@ class Combat(FieldCombat, CombatStamina):
                 break
             result = self.combat_execute()
             if result == 'cleared':
-                # Out of the arena the way of a defeat, then the run again, with auto battle now
+                # Out of the arena the way of a defeat, then the run again, with auto battle if it is there now.
+                # Once: the same chest is as far away the second time
+                again = not self.combat_cleared_by_hand
                 self.combat_cleared_by_hand = True
                 self.combat_defeat_exit()
-                continue
+                if again:
+                    continue
+                logger.warning('Won by hand twice without reaching the chest, no more runs of this stage')
+                # The limits of a loss hold for the caller (losses of the day, a lower difficulty, tomorrow): with
+                # stamina left the task would come back to the same chest every half hour. combat_result says 'won'
+                self.combat_defeated = True
+                break
             if not result:
                 self.combat_defeated = True
                 self.combat_defeat_exit()
@@ -697,7 +808,7 @@ class Combat(FieldCombat, CombatStamina):
             self.device.screenshot()
         in_fight = self.is_combat_executing() or self.is_combat_cutscene()
         after_fight = (self.appear(CHEST_CHECK) or self.appear(RESULT_AGAIN)
-                       or self.appear(CRISIS_STATISTICS) or self.appear(DEFEAT_CHECK))
+                       or self.is_crisis_result() or self.appear(DEFEAT_CHECK))
         if not in_fight and not after_fight:
             return False
 
@@ -714,12 +825,16 @@ class Combat(FieldCombat, CombatStamina):
         self.combat_defeated = False
         if self.appear(CHEST_CHECK):
             # The chest tells its own cost
-            self.combat_cost = self.chest_get_cost(default=0)
+            self.combat_cost = self.chest_single_cost()
         if in_fight or self.appear(DEFEAT_CHECK):
-            if not self.combat_execute():
+            result = self.combat_execute()
+            if result == 'cleared':
+                self.combat_defeat_exit()
+                return True
+            if not result:
                 self.combat_defeated = True
                 self.combat_defeat_exit()
                 return True
-            self.combat_cost = self.chest_get_cost(default=0)
+            self.combat_cost = self.chest_single_cost()
         self.combat_finish()
         return True

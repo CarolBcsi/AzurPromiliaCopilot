@@ -25,5 +25,7 @@ class BattlePass(a.GroupBase):
 
 
 class Redeem(a.GroupBase):
+    PublicCodes: bool = True
     Codes: str = ''
     Record: str = ''
+    RecordChecked: bool = False

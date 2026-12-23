@@ -11,6 +11,7 @@ from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED, SKIP, RouteRun
 from tasks.particle.farm import ParticleFarm, ParticleFarmOver
 from tasks.particle.plan import ParticleGain, target_camp
+from tasks.stroll.census import Census
 
 
 class StubParticleFarm(ParticleFarm):
@@ -30,8 +31,9 @@ class StubParticleFarm(ParticleFarm):
     def particle_read(self):
         return self.reads.pop(0) if self.reads else ({}, {})
 
-    def particle_kibo_scan(self, plane):
-        self.scans.append(plane.id)
+    def particle_kibo_scan(self, plane, areas):
+        self.scans.append((plane.id, len(areas)))
+        return list(areas)
 
     @property
     def particle_file(self):
@@ -175,8 +177,28 @@ class TestRun:
         assert swept == [stub.config.ParticleFarm.TimeLimit * 60]
         assert stub.squads == [True, False]
         assert stub.dashboard_gain == 50
-        # Not full yet: again after the camps are back
-        assert stub.delays == [{'minute': 60, 'server_update': True}]
+        # Not full yet and out of time: still due, the next turn
+        assert [set(delay) for delay in stub.delays] == [{'target'}]
+
+    def test_unreadable_farms_once_a_day(self, stub):
+        # no 元素石炉 in the homestead: nothing tells when it is enough
+        swept = []
+        stub.particle_sweep = lambda deadline: swept.append(dict(stub.particle_weights)) or 'camps'
+        stub.run()
+        assert set(swept[0].values()) == {1.}
+        assert stub.delays == [{'server_update': True}]
+        # the amounts of the last read still tell what is short
+        stub.file.save({'cap': 6000, 'amounts': {str(c): n for c, n in full(6000, **{'702': 1500}).items()}})
+        stub.run()
+        assert {c: w for c, w in swept[1].items() if w} == {702: 0.75}
+        # all of them full then, spent since for all we know
+        stub.file.save({'cap': 6000, 'amounts': {str(c): n for c, n in full(6000).items()}})
+        stub.run()
+        assert set(swept[2].values()) == {1.}
+        # one good read: again after the camps are back
+        stub.reads = [({}, {}), (full(3000), {})]
+        stub.run()
+        assert stub.delays[-1] == {'minute': 60, 'server_update': True}
 
     def test_enough(self, stub):
         stub.particle_amounts = full(5990)
@@ -212,18 +234,50 @@ class TestRun:
         deadline = Timer(600)
         assert stub.particle_sweep(deadline) == 'time'
         assert len(legs) == 3 and deadline.started()
-        # Only the maps of the legs run were looked at, once each while fresh
-        assert stub.scans == list(dict.fromkeys(legs))
+        # Only the maps of the legs run were looked at, around the landing and the stops
+        assert [plane for plane, _ in stub.scans] == legs[:len(stub.scans)]
+        assert stub.scans and all(count >= 2 for _, count in stub.scans)
 
     def test_scan_fresh(self, stub):
-        from tasks.map.keywords import MapPlane
+        fris, valley = MapPlane.find(101000), MapPlane.find(100000)
+        leg = [(0., 0.), (300., 0.)]
+        assert stub.particle_scan_fresh(fris, leg, now=10000)
+        assert not stub.particle_scan_fresh(fris, leg, now=10000 + 1799)
+        # Another leg of the same map: its camps were not looked at, one of them was
+        assert stub.particle_scan_fresh(fris, [(300., 0.), (900., 0.)], now=10000 + 600)
+        assert not stub.particle_scan_fresh(fris, leg[1:], now=10000 + 1799)
+        # Another map, and the first one again when it is time
+        assert stub.particle_scan_fresh(valley, leg, now=10000 + 600)
+        assert stub.particle_scan_fresh(fris, leg, now=10000 + 1800)
+        assert stub.scans == [(101000, 2), (101000, 1), (100000, 2), (101000, 2)]
+
+    def test_scan_keeps_what_the_views_showed(self, stub):
+        # The view of one camp covers its neighbour as well
+        stub.particle_kibo_scan = lambda plane, areas: [(-283., -154., 283., 154.)]
         plane = MapPlane.find(101000)
-        assert stub.particle_scan_fresh(plane, now=10000)
-        assert not stub.particle_scan_fresh(plane, now=10000 + 1799)
-        assert not stub.particle_scan_fresh(MapPlane.find(101000), now=10000 + 600)
-        assert stub.particle_scan_fresh(plane, now=10000 + 1800)
-        assert stub.particle_scan_fresh(MapPlane.find(100000), now=10000 + 1800)
-        assert stub.scans == [101000, 101000, 100000]
+        assert stub.particle_scan_fresh(plane, [(0., 0.)], now=10000)
+        assert not stub.particle_scan_fresh(plane, [(200., 100.)], now=10100)
+        assert stub.particle_scan_fresh(plane, [(250., 100.)], now=10100)
+
+    def test_scan_missed(self, stub, monkeypatch, tmp_path):
+        """What no view showed is looked at again before the next leg there"""
+        monkeypatch.setattr(stub, 'particle_census', lambda: Census(ConfigFile('apc', 'census', folder=str(tmp_path))))
+        near, far = (-50., -50., 50., 50.), (850., -50., 950., 50.)
+        view = (-283., -154., 283., 154.)
+
+        def scan(plane, wanted=None, areas=None):
+            stub.bigmap_scanned, stub.bigmap_missed = [view], [(800., -154., 1366., 154.)]
+            return []
+
+        monkeypatch.setattr(stub, 'bigmap_scan', scan)
+        assert ParticleFarm.particle_kibo_scan(stub, MapPlane.find(101000), [near, far]) == [view, near]
+
+    def test_scan_of_the_version_before(self, stub):
+        # The time of a whole map scan is no look at these camps
+        stub.file.save({'amounts': {'700': 5}, 'scans': {'101000': 10000}})
+        assert stub.particle_scan_fresh(MapPlane.find(101000), [(0., 0.)], now=10001)
+        data = stub.file.load()
+        assert 'scans' not in data and data['amounts'] == {'700': 5}
 
 
 class TestAfterTheFight:

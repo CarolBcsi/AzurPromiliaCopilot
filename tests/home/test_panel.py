@@ -97,8 +97,8 @@ class SimQuality(SimDevice):
 
     def on_click(self, button):
         x, y = button.area.center()
-        # the round icon, the empty place beside it does nothing (12-21 and 12-22: 59 taps there)
-        if self.switch and (x - 975) ** 2 + (y - 373) ** 2 <= 81:
+        # live 12-22: the words turn it over, the round icon (966 to 984) and the empty place beside it do nothing
+        if self.switch and 860 <= x <= 955 and 365 <= y <= 383:
             self.high = not self.high
 
 
@@ -186,6 +186,20 @@ class TestQuantity:
         ocr = QueueRowDuration((0, 0, 10, 10), name='OCR_ROW_TIME')
         assert ocr.format_result('等待中') == timedelta(0)
         assert ocr.format_result('02:19') == timedelta(minutes=2, seconds=19)
+
+    def test_queue_row_duration_jp(self, monkeypatch):
+        from datetime import timedelta
+        from module.ocr import ocr as ocr_module
+        from tasks.home.panel import QueueRowDuration
+
+        warned = []
+        monkeypatch.setattr(ocr_module.logger, 'warning', warned.append)
+        ocr = QueueRowDuration((0, 0, 10, 10), name='OCR_ROW_TIME')
+        # the hours of a JP row were dropped, 1時間34分 was 34 minutes
+        assert ocr.format_result('1時間34分') == timedelta(hours=1, minutes=34)
+        assert ocr.format_result('2日3時間') == timedelta(days=2, hours=3)
+        assert ocr.format_result('1分0秒') == timedelta(minutes=1)
+        assert ocr.format_result('開始待ち') == timedelta(0) and not warned
 
 
 class TestIssue13CookBuildingLookup:
@@ -277,10 +291,10 @@ class TestQualityPreference:
             main = panel(device)
             read = main.panel_quality_high
             assert read() is False
-            # the frames are of the low preference: the text of the other one after a tap on the icon
+            # the frames are of the low preference: the text of the other one after a tap on the words
             monkeypatch.setattr(main, 'panel_quality_high', lambda: True if device.high else read())
             assert main.panel_quality_preference(True) is True
-            assert names(device) == ['PANEL_QUALITY_SWITCH']
+            assert names(device) == ['PANEL_QUALITY_LABEL']
         finally:
             set_game_lang('cn')
 
@@ -292,6 +306,8 @@ class TestQualityPreference:
     def test_switch_without_effect(self, clock):
         device = SimQuality(clock, switch=False)
         assert panel(device).panel_quality_preference(True) is False
+        # card after card without effect must not add up to GameTooManyClickError
+        assert names(device) == ['PANEL_QUALITY_LABEL'] * 2
 
     def test_card_without_preference(self, clock):
         # a product of one quality has no switch

@@ -9,8 +9,9 @@ Goods of one name are told apart by the price read and the period of the limit (
 4000 闪亮的硬币); goods equal in all of it (纯粹忆痕 2030101 and 2030201: 3000, 永久限购 2) are the same to the
 plan, the cards of a view take them in the order of the data.
 """
+import difflib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -34,6 +35,8 @@ LIMIT_PERIODS = {'本日': 'daily', '每日': 'daily', '本周': 'weekly', '每�
 LIMIT_TEXT = '限购'
 LOCK_TEXT = '解锁'
 SOLD_TEXT = '售罄'
+# A lock that names what to do without 解锁 (花会缘结之约4种结局) is told by the text of its goods, read this alike
+LOCK_SIMILAR = 0.7
 # Views of a grid read at most: 闪亮奇珍 is the longest, 111 goods in 20 rows and 5 sections, about 17 views
 SCAN_VIEWS = 24
 # Unlocked, unsold card pictures sit over a light halo (mean >= 157, p95 >= 246); locked/sold dim below 108/203
@@ -51,6 +54,8 @@ _SHOP_JP = (
     ('今期の購入制限', '本期限购'), ('今週残り', '本周限购'), ('週残り', '本周限购'), ('本日残り', '本日限购'),
     ('今日残り', '本日限购'), ('今月残り', '本月限购'), ('購入制限', '限购'), ('無料', '免费'), ('解放', '解锁'),
     ('売り切れ', '售罄'), ('完売', '售罄'), ('売切', '售罄'), ('品切れ', '售罄'),
+    # the shop of an event says it this way
+    ('受取済み', '售罄'), ('已领取', '售罄'),
 )
 
 
@@ -192,6 +197,24 @@ def _det_state(det_results, image, state_area):
     return shop_cn(Ocr(state_area, name='OCR_SHOP_STATE').ocr_single_line(image))
 
 
+def lock_read(state, goods):
+    """
+    Args:
+        state (str): Text over the picture of a card, shop_cn()
+        goods (list[ShopGoods]): What the card may be
+
+    Returns:
+        bool: If it says what unlocks the goods
+    """
+    if LOCK_TEXT in state:
+        return True
+    if SOLD_TEXT in state:
+        return False
+    text = state.replace(' ', '')
+    return any(difflib.SequenceMatcher(None, text, shop_cn(g.unlock_text), autojunk=False).ratio() >= LOCK_SIMILAR
+               for g in goods if g.unlock)
+
+
 @dataclass
 class ShopCard:
     goods: ShopGoods
@@ -201,10 +224,14 @@ class ShopCard:
     left: int
     # The price read, -1 if not read
     price: int
-    # Above the 星识等级 of the account
+    # Not for sale yet: above the 星识等级 of the account, or something is to be done first (ShopGoods.unlock)
     locked: bool = False
+    # Locked, but the player wants it first: the plan keeps the currency for it
+    held: bool = False
     # Scan view index where the card was seen, -1 if unknown
     view: int = -1
+    # Goods of the same name a sold out card may be as well: it shows no price to tell them apart
+    others: tuple = ()
 
     def __str__(self):
         state = 'locked' if self.locked else f'left {self.left}'
@@ -337,7 +364,14 @@ def reading_order(results, tolerance=20):
 
 def match_goods(keyword, candidates, price, period, left, taken):
     """
-    The goods of a card among those of its name.
+    The goods of a card among those of its name, see match_card().
+    """
+    return match_card(keyword, candidates, price, period, left, taken)[0]
+
+
+def match_card(keyword, candidates, price, period, left, taken):
+    """
+    The goods of a card among those of its name, and those it may be as well if it is sold out: 已售罄 hides the price.
 
     Args:
         keyword (ShopGoods): What its name matched
@@ -348,7 +382,7 @@ def match_goods(keyword, candidates, price, period, left, taken):
         taken (dict[tuple, int]): Cards of the view so far by group of equal goods, the next one takes the next
 
     Returns:
-        ShopGoods:
+        tuple[ShopGoods, tuple[ShopGoods, ...]]:
     """
     same = [g for g in candidates if g.cn == keyword.cn] or [keyword]
     # one after the other, each on what the one before left
@@ -366,7 +400,10 @@ def match_goods(keyword, candidates, price, period, left, taken):
     same = tuple(sorted(same, key=lambda g: (g.order, g.id)))
     index = taken.get(same, 0)
     taken[same] = index + 1
-    return same[min(index, len(same) - 1)]
+    goods = same[min(index, len(same) - 1)]
+    if left == 0 and price < 0:
+        return goods, tuple(g for g in same if g != goods and not same_goods(g, goods))
+    return goods, ()
 
 
 class ShopUI(UI):
@@ -440,14 +477,14 @@ class ShopUI(UI):
             state = _det_state(det_results, image, grid.state(box, card))
             if SOLD_TEXT in state:
                 left = 0
-            locked = LOCK_TEXT in state
+            locked = lock_read(state, same or [keyword])
             if not read_unique_price and (len(same) == 1 or locked):
                 price = -1 if locked else same[0].price
             else:
                 price = PriceBarOcr(grid.price(box, card), name='OCR_SHOP_PRICE').ocr_single_line(image)
-            goods = match_goods(keyword, candidates, price, period, left, taken)
+            goods, others = match_card(keyword, candidates, price, period, left, taken)
             cards.append(ShopCard(goods=goods, button=ClickButton(card, name=f'SHOP_CARD_{goods.id}'),
-                                  left=left, price=price, locked=locked))
+                                  left=left, price=price, locked=locked, others=others))
         logger.attr(grid.name, ', '.join(str(c) for c in cards) or 'no card')
         return cards, matched_keywords
 
@@ -542,13 +579,22 @@ class ShopUI(UI):
                 cards, matched_keywords = self._read_cards(
                     grid, candidates, wanted_names=wanted_names, skip_goods=seen, read_unique_price=False)
                 for card in cards:
+                    if card.others:
+                        # sold out, it is one of these: the ones not seen on sale
+                        for goods in (card.goods, *card.others):
+                            if goods not in seen:
+                                seen[goods] = replace(card, goods=goods, view=view_idx)
+                        continue
+                    if card.goods in seen and seen[card.goods].others:
+                        # on sale after all, another one of its name was sold out
+                        del seen[card.goods]
                     # a limit line misread in one view is read in the next (live: 潜能训练补给 left -1, then 5)
                     if card.goods not in seen or (seen[card.goods].left < 0 <= card.left):
                         card.view = view_idx
                         seen[card.goods] = card
                 if last_section is not None:
                     past_wanted = any(section_idx.get(kw.shop, -1) > last_section for kw in matched_keywords)
-            if all(goods in seen for goods in wanted):
+            if all(goods in seen and not seen[goods].others for goods in wanted):
                 logger.info('Every goods that may be bought is seen')
                 break
             if past_wanted:
@@ -585,7 +631,9 @@ class ShopUI(UI):
 
         def find():
             for card in self.shop_cards(grid, candidates, wanted_names=wanted_names, read_unique_price=False):
-                if card.goods == goods or same_goods(card.goods, goods):
+                # a sold out namesake is not the goods looked for (live 12-22: 清莹的星脉结晶*10 for 3000 was sold out,
+                # the one for 1000 with 40 left was given up for it)
+                if not card.others and (card.goods == goods or same_goods(card.goods, goods)):
                     return card
             return None
 
@@ -605,12 +653,15 @@ def same_goods(a, b):
             and a.period == b.period)
 
 
-def shop_offers(cards):
+def shop_offers(cards, buyable=None):
     """
     Args:
         cards (dict[ShopGoods, ShopCard]): shop_scan()
+        buyable (list[ShopGoods] | None): The goods the plan may buy, None for every card
 
     Returns:
-        list[Offer]: The goods on sale to the account, locked ones left out
+        list[Offer]: The goods on sale to the account, locked ones left out unless the currency is kept for them
     """
-    return [Offer(goods=card.goods, left=card.left) for card in cards.values() if not card.locked]
+    return [Offer(goods=card.goods, left=card.goods.limit if card.held and card.left < 0 else card.left)
+            for card in cards.values()
+            if (not card.locked or card.held) and (buyable is None or card.goods in buyable)]

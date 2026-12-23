@@ -1,7 +1,7 @@
 import math
 from dataclasses import dataclass
 from functools import cached_property
-from typing import ClassVar, Optional, Tuple
+from typing import Optional, Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -36,7 +36,6 @@ class MapPlane(Keyword):
     Texture pixels (u, v): u to the right, v down, origin at the top-left corner of the decoded texture,
     for tiled maps of the stitched tiles (tile (row, col) covers u in [col * cell, (col + 1) * cell)).
     """
-    instances: ClassVar = {}
 
     # Scene id (world_city), 100 for 新芽山谷
     scene: int
@@ -142,7 +141,6 @@ class MapPlane(Keyword):
 @dataclass(repr=False, eq=False)
 class MapArea(Keyword):
     """A polygon of world_area, base class of MapRegion, MapZone and MapPlace"""
-    instances: ClassVar = {}
 
     plane_id: int
     # Parent world_area: the plane for a region, the region for a zone or place
@@ -188,7 +186,6 @@ class MapArea(Keyword):
 @dataclass(repr=False, eq=False)
 class MapRegion(MapArea):
     """A region of a map, the area of one 星脉节点, e.g. 狼嚎平原"""
-    instances: ClassVar = {}
 
     # Exploration exp of the region (地区总经验)
     exp: int
@@ -208,7 +205,6 @@ class MapRegion(MapArea):
 @dataclass(repr=False, eq=False)
 class MapZone(MapArea):
     """A level zone inside a region (world-level / encounter zone), e.g. 1-1, 丰饶谷地2-1(45-50)"""
-    instances: ClassVar = {}
 
     # The multiplayer city zone (弗利斯城邦 101005)
     city: bool
@@ -221,7 +217,6 @@ class MapZone(MapArea):
 @dataclass(repr=False, eq=False)
 class MapPlace(MapArea):
     """A named place whose name floats in when entered, e.g. 猎影丘陵"""
-    instances: ClassVar = {}
 
     # MapLabel id of its big-map label, 0 if none
     label_id: int
@@ -238,7 +233,6 @@ class MapPlace(MapArea):
 @dataclass(repr=False, eq=False)
 class MapLabel(Keyword):
     """An area label of the big map (world_borthpos type 3); names repeat (繁卉之冠), use find_all()"""
-    instances: ClassVar = {}
 
     plane_id: int
     # (x, z) metres of the label anchor, the centre of the text on the big map
@@ -266,7 +260,6 @@ class Teleport(Keyword):
     A teleport of the big map (world_filter_mark), cn is the title of its detail panel, e.g. 狼嚎平原·星脉节点.
     Gates (kind 'gate') are the map-edge exits to another map, they have no landing point.
     """
-    instances: ClassVar = {}
 
     # 'star_node' (星脉节点), 'simple_node' (简易节点), 'tower' (日渡塔遗迹) or 'gate' (跨地图传送点)
     kind: str
@@ -322,7 +315,6 @@ class ScenePoint(Keyword):
     (QuestAction.transfer), where a quest's HUD tracker teleports to, where a SceneDoor lands. cn is its name,
     often ''.
     """
-    instances: ClassVar = {}
 
     scene: int
     # Plane of the scene, 0 if the scene has no map (a dungeon)
@@ -348,7 +340,6 @@ class SceneDoor(Keyword):
     without a map); the interaction row's text is `action` (传送).
     Its id is scene * 10_000_000 + object (the object ids are per scene).
     """
-    instances: ClassVar = {}
 
     scene: int
     # Plane and region the object stands on
@@ -398,7 +389,6 @@ class SceneDoor(Keyword):
 @dataclass(repr=False, eq=False)
 class MapMarkerType(Keyword):
     """A marker category of the big map filter (world_filter), e.g. 星脉节点, 野外采集建筑"""
-    instances: ClassVar = {}
 
     # Game paths of the map icons used by the markers of this type
     icons: Tuple[str, ...]
@@ -421,7 +411,6 @@ class WorldInteraction(Keyword):
     A row the world HUD offers next to a thing (world_interact), e.g. 激活星脉节点 31, 特殊兑换 1011, 开启宝箱,
     奇波对决·{0} (the {0} is a name the game fills in). Several ids share a text.
     """
-    instances: ClassVar = {}
 
     # interactAction of the game: what the row does (1 talk, 7 shop, 13 activate ...)
     action: int
@@ -449,7 +438,6 @@ class WorldGate(Keyword):
     putting a buff on whoever is inside, the Suya poison of 迹影崖谷), a weather sphere. cn is the companion's line at
     the wall, '' if none. Positions are world metres.
     """
-    instances: ClassVar = {}
 
     # 'air_wall', 'buff_zone' or 'weather'
     kind: str

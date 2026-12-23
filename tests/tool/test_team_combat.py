@@ -21,9 +21,8 @@ def test_the_combat_squad_is_the_three_highest_levels_damage_dealers_first():
     assert set(squad) == {'涂山小玉', '末音', '星临者'}
     # 星临者 (the avatar, 增幅) after the two damage dealers
     assert squad[-1] == '星临者'
-    # It takes the Lv.70 characters the growth squads split, and the one neither holds
-    growth = plan_squads(ROSTER, 2)
-    assert '星临者' not in {n for s in growth for n in s}
+    # It takes both Lv.70 damage dealers, the growth squads split them
+    assert {s[0] for s in plan_squads(ROSTER, 2)} == {'涂山小玉', '末音'}
 
 
 def test_equal_levels_are_settled_by_what_the_trio_makes_together():
@@ -85,7 +84,7 @@ class FakeTeam:
             self.steps.append('activate')
             return True
 
-        def combat_fill(slot, state):
+        def combat_fill(slot, state, **kw):
             self.steps.append(f'fill{slot}')
             if fill:
                 state.setdefault('combat', {}).update(names=['涂山小玉', '末音', '星临者'], kibo={})

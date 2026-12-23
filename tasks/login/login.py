@@ -1,3 +1,5 @@
+import re
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -5,18 +7,32 @@ from alasio.logger import logger
 from assets.login.asset import (
     LOGIN_AGE_RATING, LOGIN_DOWNLOAD_FAILED, LOGIN_DOWNLOAD_RETRY, LOGIN_START, LOGIN_UPDATE_CHECK,
     LOGIN_UPDATE_CONFIRM)
+from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.button import ClickButton
-from module.exception import GameNotRunningError, RequestHumanTakeover
+from module.base.frames import save_frame
+from module.config.server import is_system_question_package
+from module.exception import (
+    GameMaintenanceError, GameNotRunningError, GameUpdateError, NeedPlayerError, OtherDeviceError, TaskStop,
+    server_notice)
 from module.ocr.ocr import Ocr
+from module.pause import PauseRecord
+from tasks.base.rescue import find_client_check
 from tasks.base.ui import UI
 
 # Progress of a resource update at the bottom of the title artwork:
 # "(91.66%)", "12.88M/s(412.12M/454.82M)", "更新中", then "资源合并中"
-OCR_UPDATE_PROGRESS = Ocr((0, 560, 1280, 720), name='OCR_UPDATE_PROGRESS')
+# Ends above the 「48ms UID:…」 line at y=690..720, the progress text is at y=660..682
+OCR_UPDATE_PROGRESS = Ocr((0, 560, 1280, 688), name='OCR_UPDATE_PROGRESS')
+UPDATE_SHARE = re.compile(r'[(（]\d{1,3}(?:\.\d+)?%[)）]')
 # Centered modal region used by Bilibili Game SDK (B服) and CN channel SDK user-agreement / one-click login cards
 OCR_CHANNEL_SDK = Ocr((180, 70, 1100, 660), name='OCR_CHANNEL_SDK')
 SDK_AGREEMENT_SCROLL_START = (640, 390)
 SDK_AGREEMENT_SCROLL_END = (640, 220)
+
+# A dialog about a new version of the app. How the client words it is not known (it is in none of its tables): confirmed
+# once like any dialog here, when it comes back only the player can install the new version
+NEW_VERSION_WORDS = ('新版本', '最新版本', '版本过低', '版本过旧', '应用商店', '最新バージョン', 'ストア')
+NEW_VERSION_CLICKS = 3
 
 # The start label of the title page, CN then JP
 TITLE_START_WORDS = ('开始旅程', '旅を始める')
@@ -44,6 +60,14 @@ BILI_CLOUD_OUT_OF_TIME_WORDS = ('时长不足', '免费时长已用完', '试玩
 BILI_CLOUD_SAFE_DISMISS_TEXTS = ('知道了', '我知道了', '继续游戏', '进入游戏', '继续试玩', '确定')
 
 
+def is_update_progress(text):
+    """
+    Both steps show their share in brackets whatever the language, 「(58.87%) 资源合并中」 has no speed; the words and
+    the speed are for a frame where the share was not read.
+    """
+    return bool(UPDATE_SHARE.search(text)) or any(word in text for word in ('更新中', '资源合并', 'M/s'))  # cn-only: ok
+
+
 class Login(UI):
     def app_stop(self):
         logger.hr('App stop')
@@ -52,13 +76,32 @@ class Login(UI):
     def app_start(self):
         logger.hr('App start')
         self.device.app_start()
-        self.handle_app_login()
+        self.app_login()
 
     def app_restart(self):
         logger.hr('App restart')
         self.device.app_stop()
         self.device.app_start()
-        self.handle_app_login()
+        self.app_login()
+
+    def app_login(self):
+        """
+        handle_app_login(). A system window nobody answers can be of another app, an installation it offers: the start
+        of the game brings the game in front of it. So the game is started once more, only a question that is there
+        again after that is one of the game and waits for the player.
+
+        Raises:
+            NeedPlayerError: If nobody answers the question after the second start either
+        """
+        try:
+            self.handle_app_login()
+        except NeedPlayerError as e:
+            if e.key != 'system_question':
+                raise
+            logger.warning(f'{e}. Start the game once more, a window of another app is gone then')
+            self.device.app_stop()
+            self.device.app_start()
+            self.handle_app_login()
 
     def update_progress(self):
         """
@@ -67,9 +110,7 @@ class Login(UI):
         """
         texts = [r.ocr_text for r in OCR_UPDATE_PROGRESS.detect_and_ocr(self.device.image)]
         text = ' '.join(texts)
-        if '更新中' in text or '资源合并' in text or 'M/s' in text:
-            return text
-        return ''
+        return text if is_update_progress(text) else ''
 
     def handle_channel_sdk_login(self, rows=None) -> bool:
         """
@@ -91,8 +132,7 @@ class Login(UI):
         if any(bad in joined for bad in SDK_FORBIDDEN_WORDS):
             return False
         if any(rn in joined for rn in SDK_REALNAME_WORDS):
-            logger.critical('Channel SDK requested real-name verification; waiting for user manual completion')
-            raise RequestHumanTakeover
+            raise NeedPlayerError('real_name', 'Channel SDK requested real-name verification')
 
         # 1. User Agreement & Privacy Policy modal (authorized by project rules)
         if ('协议' in joined and ('隐私' in joined or '重新阅读' in joined)) or '隐私政策' in joined:
@@ -160,10 +200,7 @@ class Login(UI):
             misses = getattr(self, '_sdk_unauth_frames', 0) + 1
             self._sdk_unauth_frames = misses
             if misses >= 4:
-                logger.critical(
-                    'Channel SDK requires initial account sign-in; please sign into your Bilibili/channel account once'
-                )
-                raise RequestHumanTakeover
+                raise NeedPlayerError('game_login', 'Channel SDK requires initial account sign-in')
             return False
 
         self._sdk_unauth_frames = 0
@@ -244,14 +281,14 @@ class Login(UI):
         # 1. Free cloud trial duration exhausted -> never purchase paid time or VIP!
         if any(w_out in joined for w_out in BILI_CLOUD_OUT_OF_TIME_WORDS):
             logger.critical('B站云游戏免费试玩时长已用完，APC 绝不自动充值或购买时长，已安全停止')
-            raise RequestHumanTakeover('B站云游戏试玩时长已用完')
+            raise NeedPlayerError('cloud_time', 'B站云游戏试玩时长已用完')
 
         # 2. Bilibili App not logged in on cloud trial gate
         if ('请先登录' in joined or '登录后即可' in joined or '登录哔哩哔哩' in joined) and not any(
             k in joined for k in (*TITLE_START_WORDS, '切换账号', '欢迎回来')
         ):
             logger.critical('哔哩哔哩客户端尚未登录账号，请先在哔哩哔哩 App 中完成登录后再启动')
-            raise RequestHumanTakeover('请先在哔哩哔哩 App 中登录账号')
+            raise NeedPlayerError('bilibili_login', '请先在哔哩哔哩 App 中登录账号')
 
         # 3. Cloud queue / cloud VM allocation progress -> keep stuck detector alive
         if any(qw in joined for qw in BILI_CLOUD_QUEUE_WORDS):
@@ -285,6 +322,54 @@ class Login(UI):
 
         return False
 
+    def check_login_notice(self, text):
+        """
+        Args:
+            text (str): Read off a dialog, or off the middle of the screen
+
+        Raises:
+            GameMaintenanceError: The servers are down, a confirm only leads back to the title page
+            GameUpdateError: The client has to be restarted or updated
+            OtherDeviceError: The account is in use elsewhere, a confirm would log it out there
+            NeedPlayerError: The game reports the client
+        """
+        error = server_notice(text)
+        # A lost connection is retried by the confirm
+        if isinstance(error, (GameMaintenanceError, GameUpdateError, OtherDeviceError, NeedPlayerError)):
+            logger.warning(f'Login refused: {text}')
+            if not isinstance(error, NeedPlayerError):
+                # Those are kept by the scheduler, the text of a ban has the UID
+                save_frame(self.device.image, 'login', 'refused', keep=30)
+            raise error
+
+    def handle_login_dialog(self):
+        """
+        A dialog before the world is about going on: retry the connection, take a notice
+
+        Returns:
+            bool: If confirmed
+
+        Raises:
+            GameMaintenanceError, GameUpdateError, OtherDeviceError, NeedPlayerError: See check_login_notice()
+        """
+        if not self.appear(POPUP_CONFIRM):
+            self._new_version_left = True
+            return False
+        if not self.appear(POPUP_CONFIRM, interval=2):
+            return False
+        text = self.dialog_text()
+        logger.attr('LoginDialog', text)
+        self.check_login_notice(text)
+        if any(word in text for word in NEW_VERSION_WORDS):
+            # A click may not register, the dialog has to come back or stay
+            if self._new_version_asked >= NEW_VERSION_CLICKS or self._new_version_asked and self._new_version_left:
+                raise GameUpdateError(text)
+            self._new_version_asked += 1
+            self._new_version_left = False
+        save_frame(self.device.image, 'login', 'dialog', keep=30)
+        self.device.click(POPUP_CONFIRM)
+        return True
+
     def handle_app_login(self):
         """
         From the launch of the game to the world HUD
@@ -295,17 +380,23 @@ class Login(UI):
 
         Raises:
             GameNotRunningError: If the game died during login
+            GameMaintenanceError: If the servers are down
+            GameUpdateError: If the client has to be restarted or updated
+            OtherDeviceError: If the account logs in on another device meanwhile
         """
         logger.hr('App login')
         app_timer = Timer(8).start()
-        start_timeout = Timer(25).start()
-        start_seen = False
         # How long a live process may stay out of the front before the game counts as lost
         behind = Timer(60)
+        # How long a question of Android over the game waits for the player
+        question = Timer(120)
         sdk_timer = Timer(2.5).start()
         self._sdk_agree_attempts = 0
         self._sdk_unauth_frames = 0
         self._login_start_clicked = False
+        self._new_version_asked = 0
+        self._new_version_left = False
+        middle_text = ''
         # The start label fades in and out on the title page, click the fixed
         # position when the title page itself has been there for a while
         title_timer = Timer(12, count=20)
@@ -343,28 +434,37 @@ class Login(UI):
                 continue
 
             # Watch if game alive (tolerating transient channel SSO SDK overlay windows on B服 / 渠道服)
-            if app_timer.reached():
+            if question.started() or app_timer.reached():
                 if self.device.app_is_running():
-                    start_seen = True
                     behind.clear()
+                    question.clear()
                 elif (
                     hasattr(self.device, 'is_channel_sdk_focused')
                     and self.device.is_channel_sdk_focused()
                     and hasattr(self.device, 'app_process_alive')
                     and self.device.app_process_alive()
                 ):
+                    # The player may need longer to log in than both timers have
+                    behind.clear()
+                    question.clear()
                     logger.info(f'Channel SDK overlay active ({self.device.app_current()}), waiting for SDK login')
+                elif self.handle_system_question(question):
+                    # Nothing is clicked while it is there
+                    behind.clear()
+                    continue
                 elif (
                     hasattr(self.device, 'app_process_alive')
                     and self.device.app_process_alive()
-                    and ((not start_seen and not start_timeout.reached()) or not behind.reached())
+                    and not behind.start().reached()
                 ):
                     # A process that is there but not in front for a moment: the system is busy loading the world,
                     # the window query answers nothing (JP 12-11, load 14), the process list does not lie
-                    behind.start()
+                    question.clear()
                     logger.info('Game process alive, waiting for foreground window')
                 else:
                     logger.error('Game died during launch')
+                    if self._new_version_asked:
+                        raise GameUpdateError('Game closed after its question about a new version')
                     raise GameNotRunningError('Game not running')
                 app_timer.reset()
 
@@ -384,9 +484,19 @@ class Login(UI):
                     logger.info(f'Resource update: {progress}')
                     self.device.stuck_record_clear()
                 update_progress = progress
+                if not progress:
+                    # A dialog with other buttons than the usual ones
+                    # or an announcement that opens: read twice the same
+                    text = self.dialog_text()
+                    if text and text == middle_text:
+                        self.check_login_notice(text)
+                    middle_text = text
 
-            # Title page
-            if self.appear_then_click(LOGIN_START, interval=5):
+            # Title page. A question that came up since the last look must not take the tap
+            if self.appear(LOGIN_START, interval=5):
+                if self.handle_system_question(question):
+                    continue
+                self.device.click(LOGIN_START)
                 self._login_start_clicked = True
                 title_timer.clear()
                 continue
@@ -397,6 +507,8 @@ class Login(UI):
                 not self._login_start_clicked or on_title or self._has_bright_sdk_modal()
             ):
                 sdk_timer.reset()
+                if self.handle_system_question(question):
+                    continue
                 if getattr(self.device, 'is_bilibili_cloud', False) and self.handle_bilibili_cloud_lobby():
                     title_timer.clear()
                     continue
@@ -407,6 +519,8 @@ class Login(UI):
                 if not title_timer.started():
                     title_timer.start()
                 if title_timer.reached():
+                    if self.handle_system_question(question):
+                        continue
                     logger.info('Title page without start label, click start anyway')
                     self.device.click(LOGIN_START)
                     self._login_start_clicked = True
@@ -418,13 +532,42 @@ class Login(UI):
             # Popups after login: rewards of the day, sign-in
             if self.ui_additional():
                 continue
-            # A dialog before the world is about going on: download the update, retry the connection
-            if self.handle_popup_confirm():
+            if self.handle_login_dialog():
                 continue
 
         from tasks.tool.game_settings import ensure_game_settings_calibrated_once
 
         ensure_game_settings_calibrated_once(self)
+        return True
+
+    def handle_system_question(self, timer):
+        """
+        Android asks something in front of the running game, e.g. if it may send notifications. Once that was answered
+        for good the window only flashes up at every start (JP 12-22: taken for a game that died). The answer is the
+        choice of the player, APC does not give it.
+
+        Args:
+            timer (Timer): How long the question waits, started here
+
+        Returns:
+            bool: If there is one
+
+        Raises:
+            NeedPlayerError: If nobody answers it
+        """
+        if not hasattr(self.device, 'app_process_alive') or not hasattr(self.device, 'app_current'):
+            return False
+        package = self.device.app_current()
+        if not is_system_question_package(package) or not self.device.app_process_alive():
+            return False
+        if not timer.started():
+            logger.info(f'{package} asks something in front of the game, wait')
+            timer.start()
+        if timer.reached():
+            save_frame(self.device.image, 'login', 'system_question', keep=30)
+            raise NeedPlayerError('system_question', f'{package} asks something in front of the game, please answer it')
+        # The player may need the time
+        self.device.stuck_record_clear()
         return True
 
     def _has_bright_sdk_modal(self) -> bool:
@@ -452,8 +595,50 @@ class Login(UI):
         # User Agreement / age-rating modal cards render a bright dialog panel in center screen
         return self._has_bright_sdk_modal()
 
+    def check_before_restart(self):
+        """
+        A planned restart may find a dialog no task has looked at yet
+
+        Raises:
+            NeedPlayerError: If the game reports the client in it, there is no restart then
+            OtherDeviceError: If the account logged in on another device and nobody has waited for the player yet
+        """
+        try:
+            if not self.device.app_is_running():
+                return
+            self.device.screenshot()
+            found = find_client_check([], last_image=self.device.image)
+        except TaskStop:
+            raise
+        except Exception as e:
+            if isinstance(e, NeedPlayerError) and e.key in ('client_check', 'account_banned'):
+                raise
+            if isinstance(e, OtherDeviceError) and not self._other_device_waited():
+                raise
+            # Whatever else is wrong with the game, the restart comes next
+            logger.info(f'Screen not looked at before the restart: {type(e).__name__}: {e}')
+            return
+        if found is None:
+            return
+        if isinstance(found[0], OtherDeviceError) and self._other_device_waited():
+            # Not to be found again after the restart
+            self.device.screenshot_deque.clear()
+            return
+        raise found[0]
+
+    def _other_device_waited(self):
+        """
+        Returns:
+            bool: If this restart ends the wait for the player on another device, or the player runs it on its own
+        """
+        if getattr(self.config, 'single_task', False):
+            return True
+        entry = PauseRecord(self.config).get('RestartGame')
+        return entry is not None and entry.reason == 'other_device'
+
     @alasio_task('RestartGame')
     def restart_game(self):
+        self.check_before_restart()
         self.app_restart()
         # A map a crashed run left at a map level of its own goes back (tasks/trial/level.py)
         from tasks.trial.level import map_level_restore_pending

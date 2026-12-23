@@ -551,16 +551,25 @@ APC_RUNTIME_JS = r"""
     if (!w) return false;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (clear) {
-      // Ctrl+A then Backspace clears any focused Windows/Unity text field
+      // Ctrl+A then Backspace clears a focused Windows/Unity text field. The keys need gaps: sent back to back right
+      // after the tap on the field, Ctrl was missed and an "a" stayed in front of the text (12-22, every gift code
+      // refused). The Backspaces after it remove whatever is left
+      await sleep(250);
       sendKey(162, true);
-      tapKey(65);
-      sendKey(162, false);
-      tapKey(8);
       await sleep(40);
+      tapKey(65);
+      await sleep(40);
+      sendKey(162, false);
+      await sleep(40);
+      for (let i = 0; i < 40; i++) {
+        tapKey(8);
+        await sleep(8);
+      }
+      await sleep(80);
     }
     if (text && typeof w.sendMSGToGame === 'function') {
       w.sendMSGToGame(String(text));
-      await sleep(80);
+      await sleep(150);
     }
     tapKey(13);
     await sleep(60);

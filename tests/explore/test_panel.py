@@ -1,6 +1,10 @@
+from unittest.mock import Mock
+
 import numpy as np
+import pytest
 
 from module.config.config_file import ConfigFile
+from module.exception import GameNotRunningError, GameStuckError
 from tasks.explore.panel import (
     RegionExploreStats,
     find_claimable_explore_reward_card,
@@ -210,7 +214,7 @@ class TestWorldFacilities:
         target = facility_targets(100000)[0]
         stop = RouteStop(position=target.position, kind='facility', target=target)
 
-        def _run_case(title: str, action: str, cost_lines: list[str]):
+        def _run_case(title: str, action: str, cost_lines: list[str], row: str = '建造'):
             state = {'in_main': True, 'clicks': []}
 
             class _FakeDev:
@@ -236,7 +240,7 @@ class TestWorldFacilities:
             monkeypatch.setattr(
                 col_mod.OCR_EGG_PROMPT,
                 'detect_and_ocr',
-                lambda img: [SimpleNamespace(ocr_text='建造', button=SimpleNamespace(name='INTERACT_BUILD'))]
+                lambda img: [SimpleNamespace(ocr_text=row, button=SimpleNamespace(name='INTERACT_BUILD'))]
                 if state['in_main']
                 else [],
             )
@@ -264,6 +268,34 @@ class TestWorldFacilities:
         res3, clicks3, cnt3 = _run_case('秘虹晶购买', '购买', [])
         assert res3 == FAILED and cnt3 == 0
         assert col_mod.FACILITY_BUILD_BUTTON.name not in clicks3
+
+        # 4. The JP client: built, short of materials, and its purchase dialog refused
+        res, clicks, cnt = _run_case('効率アップ設備を建設', '建設', ['4.8万/10'], row='建設')
+        assert res == DONE and cnt == 1 and col_mod.FACILITY_BUILD_BUTTON.name in clicks
+        res, clicks, cnt = _run_case('効率アップ設備を建設', '建設', ['5/40'], row='建設')
+        assert res == SKIP and cnt == 0 and col_mod.FACILITY_BUILD_BUTTON.name not in clicks
+        res, clicks, cnt = _run_case('効率アップ設備を建設', '購入', [], row='建設')
+        assert res == FAILED and cnt == 0 and col_mod.FACILITY_BUILD_BUTTON.name not in clicks
+
+    @pytest.mark.parametrize('error,raised', [(GameStuckError, True), (GameNotRunningError, True), (ValueError, False)])
+    def test_a_dead_game_ends_the_audit(self, monkeypatch, error, raised):
+        from tasks.explore import collectibles, reset
+
+        def fail(*args):
+            raise error('x')
+
+        wc = Mock()
+        monkeypatch.setattr(collectibles, 'WorldCollectibles', lambda **kwargs: wc)
+        monkeypatch.setattr(reset, 'audit_plane_explore_panel', lambda ui, plane: ['stats'])
+        monkeypatch.setattr(reset, 'claim_explore_rewards', fail)
+        task = reset.ExploreReset.__new__(reset.ExploreReset)
+        task.config, task.device = None, None
+        if raised:
+            with pytest.raises(error):
+                task._run_online_panel_audit([100000])
+        else:
+            # A reward that could not be claimed is no reason to stop
+            assert task._run_online_panel_audit([100000]) == ['stats']
 
     def test_reconcile_reopens_stale_facilities(self, tmp_path):
         from tasks.map.route.extra import facility_targets
@@ -437,3 +469,17 @@ class TestWorldFacilities:
         # 3. pl=62061 (215.181, -292.502, y=161.462) right outside WorldGate_1001409 (x<=215.0) is clear for flight
         wc_live = col_mod.WorldCollectibles('apc', device=wc.device)
         assert wc_live.nav_flight_clear_of_gates(100000, (293.54, -338.08), (215.181, -292.502)) is True
+
+
+def test_village_map_has_no_panel_and_is_not_clicked():
+    # 12-22 18:03: the clicks at the place of the 探索度 button put up 创建标注 on the map of 夏露露村
+    from unittest.mock import MagicMock
+
+    from tasks.explore.panel import audit_plane_explore_panel, claim_explore_rewards
+
+    wc = MagicMock()
+    assert audit_plane_explore_panel(wc, 200000) == []
+    assert claim_explore_rewards(wc, 200000) == 0
+    wc.bigmap_plane_set.assert_not_called()
+    wc.click_interval.assert_not_called()
+    wc.appear_then_click.assert_not_called()

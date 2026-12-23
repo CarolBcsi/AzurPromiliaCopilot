@@ -34,12 +34,15 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from module.base.button import ClickButton
-from module.base.words import has_word
+from module.base.words import has_any_word, has_word, row_word
+from module.exception import SCHEDULER_ERRORS
 from module.ocr.ocr import Ocr
+from module.turns import TurnLimit, turn_delay, turn_stopped
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
-from tasks.combat.boss_catch import BossCatchMixin, boss_hp_ratio, is_boss_catchable
-from tasks.combat.field import FieldCombat, FieldWorldGuard
+from tasks.combat.boss_catch import BossCatchMixin, boss_bar, is_boss_catchable
+from tasks.combat.field import FIELD_REFUSED, FieldCombat, FieldWorldGuard
 from tasks.combat.team import SIDE_PORTRAITS
+from tasks.home.base import known_player_level
 from tasks.kibo.catch import KiboCatchUI
 from tasks.map.keywords import (
     MapPlane,
@@ -265,7 +268,8 @@ OCULUS_LEVEL_COSTS = {
 # Bigmap right-side 探索度 button (verified on collection/map/bigmap/open.webp & fris_zoom15.webp)
 BIGMAP_EXPLORE_BUTTON = ClickButton((1196, 466, 1248, 518), name='BIGMAP_EXPLORE')
 OCR_BIGMAP_EXPLORE = Ocr((1175, 500, 1278, 535), name='OCR_BIGMAP_EXPLORE')
-_EXPLORE_LV_RE = re.compile(r'(?:lv\.?|等级)\s*(\d+)', re.IGNORECASE)
+# 探索度lv9 on both clients, read as 探索度Iv9 at times
+_EXPLORE_LV_RE = re.compile(r'(?:[li|]v\.?|等级|レベル)\s*(\d+)', re.IGNORECASE)
 
 
 def normalize_categories(categories: Iterable[str]) -> tuple:
@@ -281,6 +285,13 @@ def normalize_categories(categories: Iterable[str]) -> tuple:
         if cat not in out:
             out.append(cat)
     return tuple(out)
+
+
+def is_puzzle_hint(text: str) -> bool:
+    """
+    If the text over the action bar is the hint of a kibo puzzle, 打开奇波轮盘...解谜 (JP キボ / 謎解き).
+    """
+    return has_any_word(text, '奇波', 'キボ', '解谜', '謎解き')
 
 
 def parse_explore_level(text: str) -> Optional[int]:
@@ -2762,7 +2773,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 logger.warning(f'Wumi at {stop}: special/shiny kibo nearby, zero-attack SKIP')
                 return SKIP
             logger.info(f'Wumi at {stop}: clearing aggroed nearby mob suppressing 调查 prompt')
-            self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+            if self.field_fight(timeout=45, provoke=False, shiny_action='abort') == 'unproven':
+                return SKIP
             if hasattr(self, 'ensure_on_foot'):
                 self.ensure_on_foot()
             here_af = getattr(getattr(self, 'minimap', None), 'position', None)
@@ -2972,7 +2984,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     logger.warning(f'Wumi at {stop}: special/shiny kibo nearby at hollow mouth, zero-attack SKIP')
                     return SKIP
                 logger.info(f'Wumi at {stop}: clearing aggroed forest mob at hollow mouth')
-                self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                if self.field_fight(timeout=45, provoke=False, shiny_action='abort') == 'unproven':
+                    return SKIP
                 if hasattr(self, 'ensure_on_foot'):
                     self.ensure_on_foot()
             def _face_wumi_inside_hollow():
@@ -3354,7 +3367,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 is_cam = is_scenic_camera_shutter(self.device.image)
                 if not is_cam:
                     view_txt = OCR_SCENIC_VIEW.ocr_single_line(self.device.image).replace(' ', '')
-                    is_cam = '视角' in view_txt
+                    is_cam = has_word(view_txt, '视角')
                 if is_cam:
                     cam_wait.reset()
                     if shutter_taps < 2 and (shutter_taps == 0 or shutter_interval.reached()):
@@ -3444,13 +3457,23 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         """
         Pick up a wild Kibo Egg (`神秘的蛋？？`, world_interact 30, interactRange=1.0 m).
         Supports both standard `WorldInteraction_30` rows and OCR fallback for `神秘的蛋` / `奇波蛋`.
+
+        Returns:
+            str: DONE if the egg showed, or a placed one was taken before; SKIP if nothing is there or nothing came
+                of the tap; FAILED if the row stayed
         """
         logger.info(f'Collect wild kibo egg at {stop}')
         wait_timer = Timer(2.5, count=3).start()
+        # The splash with the egg comes about 5 s after the tap
+        reward = Timer(10, count=10)
+        retap = Timer(2.5, count=2)
         tapped = 0
-        for _ in self.loop(timeout=10):
+        looks = 0
+        for _ in self.loop(timeout=30):
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
+                if not tapped:
+                    continue
                 self.collected_counts['kibo_egg'] += 1
                 return DONE
             row = self.interact_row(EGG_INTERACTIONS)
@@ -3460,17 +3483,29 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         row = res.button
                         break
             if row is not None:
+                # The row goes away within a second of a tap that took
+                if tapped and not retap.reached():
+                    continue
                 if tapped >= self.COLLECT_TAPS:
                     logger.warning(f'KiboEgg at {stop}: prompt stays after {tapped} taps')
                     return FAILED
                 self.device.click(row)
                 tapped += 1
-                wait_timer.reset()
+                retap.reset()
+                reward.reset()
                 continue
             if tapped:
-                self.collected_counts['kibo_egg'] += 1
-                return DONE
+                if reward.reached():
+                    logger.warning(f'KiboEgg at {stop}: the row is gone, no egg seen, not counted')
+                    return SKIP
+                continue
             if wait_timer.reached():
+                # Four nests of 12-07 to 12-09 were called empty and gave their egg later in the same cycle
+                if looks < 2 and self.world_face_spot(
+                        stop.position, step_off=looks > 0, height=stop.target.height if stop.target else 0.):
+                    looks += 1
+                    wait_timer.reset()
+                    continue
                 # Respawning egg nest (20/51 or 30/47 active per 3-day cycle) not spawned right now:
                 # return SKIP so empty nests are not counted as picked eggs or put on a 70h cooldown.
                 if stop.target is not None and stop.target.reborn:
@@ -3478,7 +3513,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     return SKIP
                 logger.info(f'KiboEgg at {stop}: static egg already collected before')
                 return DONE
-        return DONE
+        return FAILED
 
     def _puzzle_grid_mode(self) -> str:
         """
@@ -3501,7 +3536,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         """True if the 9-slot `奇波解谜网格` overlay is currently open on screen."""
         img = self.device.image if image is None else image
         title = OCR_PUZZLE_GRID_TITLE.ocr_single_line(img).replace(' ', '')
-        return '奇波解谜' in title or '解谜技能' in title
+        return has_any_word(title, '奇波解谜', '解谜技能')
 
     def _open_puzzle_grid(self, hold_s: float = 1.3, retries: int = 2) -> bool:
         """
@@ -3660,7 +3695,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if is_puzzle_button_ready(self.device.image):
             return True
         hint_txt = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
-        return '奇波' in hint_txt or '解谜' in hint_txt
+        return is_puzzle_hint(hint_txt)
 
     def _try_puzzle_grid_slots(self, desc: str, element: str = '', single_shot: bool = False) -> bool:
         """
@@ -3673,6 +3708,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         """
         mode = self._puzzle_grid_mode()
         if mode == 'squad_only' or getattr(self, '_puzzle_grid_empty', False):
+            return False
+        if self._puzzle_cast_refused(desc):
             return False
         had_trigger_before = self.is_in_main() and self._puzzle_trigger_still_present()
         already_open = False
@@ -3993,6 +4030,18 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return True
         return False
 
+    def _puzzle_cast_refused(self, desc: str) -> bool:
+        """
+        A kibo skill for a puzzle hits what stands around it as well.
+
+        Returns:
+            bool: True to cast nothing, enemies that may be special kibo are near and are left alone (field_strict)
+        """
+        if not self.field_strict() or not self._is_puzzle_in_battle() or not self.field_must_leave():
+            return False
+        self.field_unproven_log(f'解谜 {desc} 旁边的敌人', f'Enemies next to puzzle {desc}')
+        return True
+
     def _open_puzzle_reward_chest(self, stop, desc: str, wait_spawn: float = 1.2) -> bool:
         """
         Open any freshly spawned or unsealed puzzle reward chest around `stop` (`CHEST_INTERACTIONS`
@@ -4078,7 +4127,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         logger.warning(f'Puzzle {desc}: special/shiny kibo nearby during chest scan, zero-attack abort')
                         return False
                     logger.info(f'Puzzle {desc}: clearing aggroed mob suppressing Step-2 reward chest prompt')
-                    self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                    if self.field_fight(timeout=45, provoke=False, shiny_action='abort') in FIELD_REFUSED:
+                        return False
                     if hasattr(self, 'ensure_on_foot'):
                         self.ensure_on_foot()
                     self._nudge_goto(
@@ -4105,7 +4155,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             break
                 if not late_casted and elem_late and self.is_in_main():
                     hint_now = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
-                    if is_puzzle_button_ready(self.device.image) or '奇波' in hint_now or '解谜' in hint_now:
+                    if is_puzzle_button_ready(self.device.image) or is_puzzle_hint(hint_now):
                         late_casted = True
                         logger.info(
                             f'Puzzle {desc}: on-foot nudge activated puzzle trigger at {pt}, '
@@ -4227,8 +4277,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             hint_fast = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
             if (
                 not is_puzzle_button_ready(self.device.image)
-                and '奇波' not in hint_fast
-                and '解谜' not in hint_fast
+                and not is_puzzle_hint(hint_fast)
                 and self.interact_row(PUZZLE_INTERACTIONS) is None
             ):
                 logger.info(
@@ -4280,8 +4329,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     return DONE
             if not halo and not saw_hint:
                 hint_txt = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
-                if '奇波' in hint_txt or '解谜' in hint_txt:
+                if is_puzzle_hint(hint_txt):
                     saw_hint = True
+            if (halo or saw_hint) and self._puzzle_cast_refused(desc):
+                return SKIP
             # When the required element is known and mapped on the 9-slot 奇波解谜网格,
             # open the grid and cast the exact element FIRST instead of blindly tapping
             # KIBO_PUZZLE_BUTTON (which summons a wrong-element active Kibo and locks the
@@ -4352,7 +4403,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         logger.warning(f'Puzzle {desc}: special/shiny kibo nearby, skipping with zero attacks')
                         return SKIP
                     logger.info(f'Puzzle {desc}: clearing aggroed nearby mob suppressing puzzle trigger')
-                    self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                    if self.field_fight(timeout=45, provoke=False, shiny_action='abort') in FIELD_REFUSED:
+                        return SKIP
                     if hasattr(self, 'ensure_on_foot'):
                         self.ensure_on_foot()
                     if hasattr(self, '_nudge_goto'):
@@ -4621,7 +4673,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     logger.warning(f'Puzzle {desc}: special/shiny kibo nearby before blind-cast, skipping safely')
                     return SKIP
                 logger.info(f'Puzzle {desc}: clearing aggroed nearby mob before aimed blind-cast')
-                self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                if self.field_fight(timeout=45, provoke=False, shiny_action='abort') in FIELD_REFUSED:
+                    return SKIP
                 if hasattr(self, 'ensure_on_foot'):
                     self.ensure_on_foot()
                 if hasattr(self, 'goto_no_chest_detour'):
@@ -4749,10 +4802,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             build_btn = None
             for res in OCR_EGG_PROMPT.detect_and_ocr(self.device.image):
                 txt = res.ocr_text.replace(' ', '')
-                if txt in ('建造', '修复') or ('建造' in txt and len(txt) <= 8) or ('修复' in txt and len(txt) <= 8):
+                if has_any_word(txt, '建造', '修复') and len(txt) <= 8:
                     build_btn = res.button
                     break
-                if any(k in txt for k in ('管理', '升级', '收取', '派驻', '增效')) and len(txt) <= 8:
+                if has_any_word(txt, '管理', '升级', '收取', '派驻', '派遣', '增效', '効率アップ') and len(txt) <= 8:
                     already_built = True
                 if 'Lv.' in txt or 'Lv' in txt:
                     saw_enemy_tag = True
@@ -4811,7 +4864,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         logger.warning(f'Facility at {stop}: special/shiny kibo nearby, skipping with zero attacks')
                         return SKIP
                     logger.info(f'Facility at {stop}: clearing aggroed nearby mob suppressing 建造 prompt')
-                    self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                    if self.field_fight(timeout=45, provoke=False, shiny_action='abort') == 'unproven':
+                        return SKIP
                     if sign_pos is not None and hasattr(self, 'goto'):
                         from tasks.map.control.waypoint import Waypoint
                         self._nudge_goto(
@@ -4865,7 +4919,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             action_txt = OCR_FACILITY_ACTION.ocr_single_line(self.device.image).replace(' ', '')
 
             # Reject any unexpected dialog mentioning premium currency
-            if any(bad in title_txt or bad in action_txt for bad in ('秘虹晶', '购买', '抽取', '放生')):
+            if has_any_word(f'{title_txt} {action_txt}', '秘虹晶', '购买', '抽取', '放生'):
                 logger.warning(f'Facility at {stop}: unexpected dialog ({title_txt!r} / {action_txt!r}), aborting')
                 self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=0.8)
                 return FAILED
@@ -4875,15 +4929,16 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 insufficient = True
                 break
 
-            if '已建造' in title_txt:
+            # {0}（已建造）, JP {0}（建設済み）
+            if has_any_word(title_txt, '已建造', '建設済み'):
                 logger.info(f'Facility at {stop}: build confirmed ({title_txt!r})')
                 if build_taps == 0:
                     build_taps = 1
                 break
 
             is_facility_card = (
-                ('建造' in title_txt or '增效' in title_txt)
-                and ('建造' in action_txt or '修复' in action_txt)
+                has_any_word(title_txt, '建造', '增效', '効率アップ')
+                and has_any_word(action_txt, '建造', '修复')
             )
             if is_facility_card:
                 if not settled_card:
@@ -4955,7 +5010,6 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         to their exact `GatherItem`s, farms them via `Gather.gather_needs()`, and clears `'skipped'`
         cooldowns on open facilities of `plane` so they can be built immediately.
         """
-        import time as _time
         from tasks.gather.gather import Gather
         from tasks.gather.keywords import GatherItem
 
@@ -4990,7 +5044,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             f'WorldCollectibles: farming missing facility materials '
             f'{ {g.cn: n for g, n in needs.items()} } on planes={gather_planes}'
         )
-        ga.gather_needs(needs, gather_planes or [plane], record, _time.time() + rem_s)
+        ga.gather_needs(needs, gather_planes or [plane], record, TurnLimit(self.config, rem_s).start())
 
         for ft in facility_targets(plane):
             entry = record.entries.get(ft.key)
@@ -5037,6 +5091,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         boss_id = stop.target.ref if stop.target is not None else 0
         boss = WorldBoss.instances.get(int(boss_id)) if boss_id else None
         label = f'{boss.cn} ({boss.id})' if boss is not None else str(stop)
+        if self.field_must_leave(boss=boss):
+            self.field_unproven_log(f'头目 {label}', f'Boss {label}')
+            return SKIP
         want_catch, card_reserve = self._should_catch_explore_boss(boss)
         if want_catch and getattr(self, '_boss_card_unreadable', False):
             return SKIP
@@ -5074,13 +5131,13 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
                         rows = OCR_MG_DIALOG.detect_and_ocr(self.device.image)
                         joined = ' '.join(r.ocr_text for r in rows)
-                        if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS + ('原初之流', '不足')):
+                        if has_any_word(joined, *FORBIDDEN_DIALOG_WORDS, '原初之流', '原初の潮', '不足'):
                             self.close_overlay_to_main(timeout=6.0, settle=0.6)
                             return False
                         if not (hasattr(self, 'appear_then_click') and self.appear_then_click(POPUP_CONFIRM)):
                             for r in rows:
                                 rtxt = str(r.ocr_text or '').replace(' ', '')
-                                if rtxt in ('开启挑战', '开始挑战', '确认', '确定', '挑战'):
+                                if row_word(rtxt, ('开启挑战', '开始挑战', '确认', '确定', '挑战')):
                                     self.device.click(r.button)
                                     break
                         settle_2 = Timer(1.5, count=3).start()
@@ -5318,11 +5375,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     f'WorldBoss {label}: already defeated earlier, claimed {unclaimed} remaining first-kill chest(s)!'
                 )
                 return DONE
-            if int(boss_id or 0) in (1011001, 1011002):
-                logger.info(
-                    f'WorldBoss {label}: not spawned yet (gated by Main Story quest 102030/102035), '
-                    f'skipping without poisoning leg failure streak'
-                )
+            if stop.target is not None and stop.target.appear:
+                logger.info(f'WorldBoss {label}: not there, may still wait for the main story ({stop.target.appear})')
                 return SKIP
         if res not in ('win', 'caught'):
             logger.warning(f'WorldBoss {label}: fight did not complete (result={res!r})')
@@ -5388,7 +5442,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if (
             opened == 0
             and getattr(self.device, 'image', None) is not None
-            and boss_hp_ratio(self.device.image) is not None
+            and boss_bar(self.device.image) is not None
         ):
             logger.warning(f'WorldBoss {label}: boss HP bar still active with 0 chests opened, marking FAILED')
             return FAILED
@@ -5797,6 +5851,32 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         cfg = getattr(getattr(self, 'config', None), 'WorldExplore', None)
         return bool(getattr(cfg, 'AutoCalibrate', True)) if cfg is not None else True
 
+    def story_refresh(self, planes, categories, record):
+        """
+        Read where the main story stands if a boss still open waits for it: only StoryQuest saves it, a player who goes
+        on with the story by hand would never get these bosses.
+
+        Args:
+            planes (Iterable[int]):
+            categories (Iterable[str]):
+            record (RouteRecord):
+
+        Pages:
+            in: Any
+            out: page_main if it was read
+        """
+        if 'boss' not in categories:
+            return
+        waiting = [t.ref for plane in planes for t in (boss_targets(plane) if plane in (100000, 101000) else ())
+                   if t.appear and record.available(t) and self.nav_condition(t.appear) is not True]
+        if not waiting:
+            return
+        from tasks.story.story import StoryQuest
+        logger.info(f'Bosses {waiting} wait for the main story, look how far it is')
+        state = StoryQuest(config=self.config, device=self.device).story_state()
+        logger.attr('MainStory', state)
+        cached_property.pop(self, 'nav_story')
+
     @alasio_task('WorldExplore')
     def run(self):
         from tasks.explore.panel import (
@@ -5821,14 +5901,16 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         mg_mode = self._minigame_mode()
         auto_calibrate = self._auto_calibrate_enabled()
         region_mode, regions, auto_continue = self._region_options()
+        panel_store = ExplorePanelStore.for_config(self.config)
         active_planes = resolve_active_planes(
             planes,
             region_mode=region_mode,
             configured_regions=regions,
             allowed_planes=COLLECTIBLE_PLANES,
+            panel_store=panel_store,
         )
         record = RouteRecord.for_config(self.config.config_name)
-        panel_store = ExplorePanelStore.for_config(self.config)
+        record.player_level = known_player_level(self.config, default=0)
 
         # 1. Apply any user-queued sub-region reset (clears ResetRegions back to () automatically)
         reset_regs = consume_pending_region_reset(self.config, record, task_name='WorldExplore', scope='all')
@@ -5844,9 +5926,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 record.save()
 
         teleports = self.world_teleports_load()
-        limit = Timer(minutes * 60).start()
+        limit = TurnLimit(self.config, minutes * 60).start()
         for cat in ALL_EXPLORE_CATEGORIES:
             self.collected_counts[cat] = 0
+        self.story_refresh(active_planes, categories, record)
 
         try:
             for plane in active_planes:
@@ -5880,7 +5963,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                 reconcile_route_record(record, pre_stats)
                                 record.save()
                                 panel_store = ExplorePanelStore.for_config(self.config)
-                            claim_explore_rewards(self, plane)
+                            if not turn_stopped(self.config):
+                                claim_explore_rewards(self, plane)
+                        except SCHEDULER_ERRORS:
+                            raise
                         except Exception as e:
                             logger.warning(f'WorldCollectibles: pre-route Explore panel sync skipped: {e}')
                         if not self.bigmap_plane_set(plane):
@@ -5923,7 +6009,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 # Closed-loop official 探索度 reconciliation & safe regional reward claim on open-world planes
                 # (runs even if limit.reached() just fired whenever progress was made on this plane, so
                 # explore_panel.json, Dashboard cards, and false-positive checks never lag across 30m slices!)
-                if auto_calibrate and plane in (100000, 101000) and (not limit.reached() or plane_progressed):
+                # Not after a stop: reading and claiming take 2 to 5 min a map, the next turn does it
+                if auto_calibrate and plane in (100000, 101000) and not turn_stopped(self.config) and (
+                        not limit.reached() or plane_progressed):
                     try:
                         stats = audit_plane_explore_panel(self, plane)
                         panel_store = ExplorePanelStore.for_config(self.config)
@@ -5948,10 +6036,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                     region_mode=region_mode,
                                     regions=regions,
                                 )
+                    except SCHEDULER_ERRORS:
+                        raise
                     except Exception as e:
                         logger.warning(f'WorldCollectibles: official Explore panel reconciliation skipped: {e}')
                     try:
-                        claim_explore_rewards(self, plane)
+                        if not turn_stopped(self.config):
+                            claim_explore_rewards(self, plane)
+                    except SCHEDULER_ERRORS:
+                        raise
                     except Exception as e:
                         logger.warning(f'WorldCollectibles: regional explore reward claim skipped: {e}')
                 logger.attr('ExploreProgress', self.explore_progress_summary(plane, record))
@@ -5994,7 +6087,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     self.collected_counts['chest'] += mg_runner.chest_count
                     if getattr(mg_runner, '_mg_exit_unresolved', False) is True:
                         # A timed challenge still owns the screen. Do not start a new
-                        # route or press BACK through an unknown result.
+                        # route or press BACK through an unknown result: a wait, not the
+                        # end of a turn.
                         self.config.task_delay(minute=1)
                         return
 
@@ -6028,10 +6122,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if auto_continue and (limit.reached() or harvested_any) and self.has_remaining_targets(
             record, active_planes, categories, region_mode=region_mode, regions=regions
         ):
-            logger.info('WorldCollectibles: uncollected targets remain, resuming shortly')
-            self.config.task_delay(minute=1)
+            logger.info('WorldCollectibles: uncollected targets remain, go on in the next turn')
+            turn_delay(self.config, more=True)
         else:
-            self.config.task_delay(server_update=True)
+            turn_delay(self.config, more=False)
 
 
 # Alias exposed for scheduler / task wiring

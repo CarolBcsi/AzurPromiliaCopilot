@@ -21,6 +21,8 @@ python -m dev_tools.route_extract grid --data ...         # 路线规划的可�
 python -m module.config.gen                               # 配置选项由关键字生成
 ```
 
+首领各条血量的占比（`enemy.hpIndex`）从 `apc/` 旁边的 `CN/tables/enemy.json` 读取，所以要用完整的仓库目录。
+
 生成器只改有变化的文件，并删除不再引用的图标；表结构变了的话先看 diff 再提交。
 
 `--data` 必须是一次完整生成的投影（数据仓库 `apc/`，或带全部导出参数 `--icons --map-textures --nav-meshes --colliders --quest-graphs --gate-shapes --extra-texts <日服表>` 的一次 `project-current`）：少了哪类导出，生成器就会把对应的图标、模板当作已删除。不由本生成器生成的关键字模块（`tasks/home/keywords/saddle_recipe.py`）列在 `KEPT_MODULES`，包的 `__init__` 继续导入它。
@@ -115,7 +117,7 @@ for leg in plan.legs:                                            # leg.teleport 
 record.save()
 ```
 
-- 刷新规则来自 `spawnerReborn`：采集物 `2` 每天 04:00（UTC+8）刷新，奇波蛋 `1|252000` 拾取后 70 小时，怪物 `6|600` 打完 10 分钟；没有规则的（宝箱、解谜、星律）不再出现。
+- 刷新规则来自 `spawnerReborn`：采集物 `2` 每天 04:00（UTC+8）刷新，奇波蛋 `1|252000` 拾取后 70 小时（1501 / 1502 组的蛋窝按 `world_reborn_group` 每 3 天的 04:00 整组换一批），怪物 `6|600` 打完 10 分钟；没有规则的（宝箱、解谜、星律）不再出现。
 - `plan.stats()` 给出段数、每个目标的步行米数、目标间直线穿水 / 穿不可达的比例；`python -m dev_tools.route_extract stats --data ... --tables <数据仓库>/CN/tables --out <私有目录>` 在贴图上画出路线（图里是游戏贴图，不进仓库）。
 - `WalkGrid.learn(track)` 把实际走过的轨迹标成可走、代价更低，可存成配置目录下的文件；可走网格本身只来自数据。
 

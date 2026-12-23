@@ -45,6 +45,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.labour.asset import LABOUR_ASSIGNED
 from assets.home.ranch.asset import RANCH_CARD
 from module.base.button import ClickButton
+from module.base.server_day import server_day
 from module.base.lang import game_lang
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import DigitCounter, Ocr
@@ -52,7 +53,7 @@ from module.ui.draggable_list import DragList
 from tasks.base.page import page_home_ranch_manage
 from tasks.home.base import HomeUI, home_coin_guide
 from tasks.home.keywords import HomeOrder, HomeRanchDrop
-from tasks.home.labour import BUSY_TAGS, LABOUR_GRID, OCR_LABOUR_DIALOG, LabourTagOcr, labour_day, tile_center
+from tasks.home.labour import LABOUR_GRID, OCR_LABOUR_DIALOG, LabourTagOcr, labour_tag_busy, tile_center
 from tasks.home.needs import needs_load
 from tasks.kibo.keywords import KiboSpecies
 
@@ -66,8 +67,9 @@ SPRITE_SCALES = (0.7,)
 SPRITE_SIMILARITY = 0.7
 SPRITE_MARGIN = 0.03
 SPRITE_FOLDER = 'assets/home/ranch/kibo'
-# Boxes of 奇波小屋 (game PET_BOX_NUM)
+# Boxes of 奇波小屋: 20 in 1.0, 80 are announced for 1.1. After the last one the first comes back
 BOXES = 20
+BOXES_MAX = 99
 # Rows of a box in view at its top; its last rows come into view dragged to the end, bottom aligned
 TOP_ROWS = 5
 BOTTOM_ROWS = 3
@@ -516,7 +518,7 @@ class RanchRecord:
             return False
         if set(self.signature(wants)) != set(self.wants):
             return True
-        return self.day != labour_day() and (free > 0 or swap)
+        return self.day != server_day() and (free > 0 or swap)
 
     def forget(self, species):
         """
@@ -532,13 +534,15 @@ class RanchRecord:
         if self.readonly:
             return
         self.wants = self.signature(wants)
-        self.day = labour_day()
+        self.day = server_day()
         self.file.save({'mine': self.mine, 'wants': self.wants, 'day': self.day})
 
 
 class HomeRanch(HomeUI):
     # Good -> amount wanted, of this run
     ranch_wanted = {}
+    # Boxes counted by ranch_scan()
+    ranch_boxes = BOXES
 
     def ranch_codex(self):
         """
@@ -651,11 +655,11 @@ class HomeRanch(HomeUI):
     def ranch_tile_busy(self, x, top):
         """
         Returns:
-            bool: If the tag under a kibo says it works (派驻中) or is in a squad
+            bool: If the tag under a kibo says it works (派驻中, JP 派遣中) or is in a squad
         """
         ocr = LabourTagOcr((x - 38, top + 64, x + 38, top + 92), name='OCR_RANCH_TAG')
         tag = ocr.ocr_single_line(self.device.image)
-        return tag in BUSY_TAGS or '派驻' in tag or '队' in tag
+        return labour_tag_busy(tag) or any(word in tag for word in ('派驻', '派遣', '队'))  # cn-only: JP 派遣中
 
     def ranch_scan(self, species):
         """
@@ -669,7 +673,8 @@ class HomeRanch(HomeUI):
             out: page_home_ranch_manage, the box it started at
         """
         ranch, free = [], []
-        for box in range(BOXES):
+        first = self.ranch_box()
+        for box in range(BOXES_MAX):
             for view in ('top', 'bottom'):
                 if view == 'bottom':
                     # to the end of the box, its last rows bottom aligned
@@ -680,6 +685,10 @@ class HomeRanch(HomeUI):
                 free += [RanchKibo(s, box, tile, view) for tile, s in idle]
             logger.attr('RanchBox', f'{box + 1}: {len(ranch)} on the ranch, {len(free)} free useful')
             self.ranch_box_next()
+            self.ranch_boxes = box + 1
+            # a name that is not read ends it at the number of 1.0
+            if self.ranch_boxes >= BOXES and self.ranch_box() in (first, ''):
+                break
         return ranch, free
 
     def ranch_goto(self, kibo, box):
@@ -695,7 +704,7 @@ class HomeRanch(HomeUI):
         """
         while box != kibo.box:
             self.ranch_box_next()
-            box = (box + 1) % BOXES
+            box = (box + 1) % self.ranch_boxes
         if kibo.view == 'bottom':
             while RANCH_GRID_DRAG.drag(self):
                 pass
@@ -737,7 +746,7 @@ class HomeRanch(HomeUI):
                 return True
             # a kibo that is somewhere else asks first: never confirmed
             if self.appear(POPUP_CONFIRM):
-                logger.warning(f'Ranch dialog, cancel: {OCR_LABOUR_DIALOG.ocr_single_line(self.device.image)}')
+                logger.warning(f'Ranch dialog, cancel: {OCR_LABOUR_DIALOG.ocr_dialog(self.device.image)}')
                 self.handle_popup_cancel()
                 return False
             if timer.reached():
@@ -786,7 +795,7 @@ class HomeRanch(HomeUI):
         swap = policy == 'any' or (policy == 'mine_only' and bool(record.mine))
         wants = self.ranch_wanted = {} if guide else self.ranch_wants()
         if guide:
-            due = (free > 0 or swap) and record.day != labour_day()
+            due = (free > 0 or swap) and record.day != server_day()
         else:
             due = record.due(wants, free, swap)
         # the kibo to keep are read at once

@@ -9,8 +9,19 @@ Grow:
     # Then the kibo on TeamSet's leveling queue (the guide's pick waiting below the level of the kibo it is to
     # replace), raised from 奇波小屋 to that level with the same fruit rules
     QueueKibo: true
-    # 一键装备 on the team, then each piece of gear raised with its materials and 尤尼
+    # Each piece of gear of the team raised with its materials and 尤尼, after GearEquip
     TeamGear: false
+    # 一键装备 before that. empty: only a member with an empty slot; one_key: every member each run; keep: never.
+    # 一键装备 looks at the numbers of each piece alone, it breaks sets and picks weapons of a foreign element
+    GearEquip:
+      value: empty
+      option: [ empty, one_key, keep ]
+    # guide: weapon, 头饰 and 手饰 of the damage dealer and the 手饰 of the others to +8, the damage dealer's to +12,
+    # then the rest, and pieces the recommended set replaces only to +5 / +8; all: every piece to its end, one after
+    # the other. The Planner counts and farms in the same order
+    GearOrder:
+      value: guide
+      option: [ guide, all ]
     # The 灵子 of the team levelled with 星脉结晶, the cheapest next level first
     TeamSoul: false
     # 一键赐予 of 星赐 on the team (runes: skill levels and stats, for element particles and 尤尼)
@@ -62,6 +73,8 @@ Planner:
       option: [ auto, custom ]
     # The experience of the levels of the next 星识 cap, ahead of time and after everything else
     NextCap: true
+    # The characters 编队配置 (TeamSet) named for a better squad once they are raised, after everyone planned
+    LaterSquad: false
 
 # A character of the custom plan. Character: team1 .. team3 the member of the current team in that slot, avatar the
 # player's own, or a character by name; its option list is set by module/config/gen.py
@@ -207,7 +220,8 @@ PlanCharacter4:
 # Growing the battle kibo KiboPlanner names: spends 尤尼 and growth items, so the task is off until enabled
 KiboGrow:
   args:
-    Evolve: true
+    # Not undone, and the partners of 潜能训练 must be of the same form: the player's decision
+    Evolve: false
     Vein: true
     FactorFruit: true
     Mutation: true
@@ -231,8 +245,9 @@ KiboPlanner:
     MaxLabourGoals:
       value: 4
       range: 0~10
+    # 潜能训练 a goal is billed for: APC never trains, more than 0 makes the shops buy 潜能训练补给 for the player
     DefaultTrainAttempts:
-      value: 1
+      value: 0
       range: 0~100
     DefaultPotentialLevel:
       value: 5

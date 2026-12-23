@@ -130,6 +130,12 @@ class TestHold:
         assert main.map_level_restore()
         assert MapLevelRecord('apc').pending() == {}
 
+    def test_a_level_without_templates_is_not_asked_for_again(self, tmp_path, monkeypatch):
+        main, state = self.make(tmp_path, monkeypatch, level=3)
+        MapLevelRecord('apc').set(100000, 5)
+        assert main.map_level_restore()
+        assert state['level'] == 3 and MapLevelRecord('apc').pending() == {}
+
 
 class _File:
     def __init__(self, path):

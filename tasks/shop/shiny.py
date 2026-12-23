@@ -48,14 +48,39 @@ SHINY_BALANCE = PriceBarOcr((1085, 26, 1182, 50), name='OCR_SHINY_COINS')
 
 
 def guide_shiny_goods():
-    """Recurring character-growth goods and 星语果 first, with existing gacha priority."""
+    """
+    What the coin guide buys: the gacha tickets, the weekly growth goods and 星语果, and the permanent tiers of those
+    items that cost less than the weekly tier it pays for anyway (清莹的星脉结晶*10 for 100 and 300 against 1000, 3000).
+    """
+    growth = [goods for shop in SHINY_SHOPS for goods in shop.goods
+              if goods.shop == Shop_200022.id or goods.shop == Shop_200024.id and '星语果' in goods.cn]
+    weekly = {}
+    for goods in growth:
+        if goods.period == 'weekly':
+            weekly[goods.item[:2]] = max(goods.price, weekly.get(goods.item[:2], 0))
     return [goods for shop in SHINY_SHOPS for goods in shop.goods
-            if goods_class(goods) == GACHA or goods.period == 'weekly' and (
-                goods.shop == Shop_200022.id or goods.shop == Shop_200024.id and '星语果' in goods.cn
-            )]
+            if goods_class(goods) == GACHA or goods in growth and (
+                goods.period == 'weekly'
+                or goods.period == 'permanent' and goods.price < weekly.get(goods.item[:2], 0))]
 
 
 class ShinyShop(ShopClerk):
+    def shop_reserve(self):
+        """
+        What other tasks (gifts, totems) leave to 闪亮奇珍. Its settings and its counter are groups of the task Shop.
+
+        Returns:
+            int: Coins 闪亮奇珍 keeps for itself: its reserve and what is left of its weekly budget
+        """
+        reserve = self.config.cross_get('Shop', 'ShopShiny', 'CoinReserve', default=20000)
+        weekly = self.config.cross_get('Shop', 'ShopShiny', 'WeeklySpend', default=50000)
+        spent_week = self.config.cross_get('Shop', 'ShopShinySpent', 'Value', default=0)
+        # Shop resets its counter when it runs, Home comes before it on Monday: last week's spending is over
+        time = self.config.cross_get('Shop', 'ShopShinySpent', 'Time', default=None)
+        if time is not None and time < self.config.servertime.get_last_update('weekday1-04:00'):
+            spent_week = 0
+        return int(reserve) + max(int(weekly) - int(spent_week), 0)
+
     def shiny_goto(self):
         """
         Pages:
@@ -82,7 +107,7 @@ class ShinyShop(ShopClerk):
         """
         logger.hr('Shop 闪亮奇珍', level=2)
         self.shiny_goto()
-        balance = SHINY_BALANCE.ocr_single_line(self.device.image)
+        balance = self.shop_balance(lambda: SHINY_BALANCE.ocr_single_line(self.device.image))
         if balance < 0:
             logger.warning('闪亮奇珍: balance not read, buy nothing')
             return []
@@ -92,16 +117,17 @@ class ShinyShop(ShopClerk):
         reserve = conf.CoinReserve
         logger.attr('ShinyBudget', f'{budget} of {conf.WeeklySpend} this week, keep {reserve}')
         guide = home_coin_guide(self.config)
-        candidates = guide_shiny_goods() if guide else [g for shop in SHINY_SHOPS for g in shop.goods]
-        schedule = ('gacha', 'stamina', 'runes-weekly', 'materials-weekly', 'exp-weekly') if guide else conf.Filter
+        # the cards are told apart among every goods of the page, the guide only narrows what is bought
+        candidates = [g for shop in SHINY_SHOPS for g in shop.goods]
+        schedule = ('gacha', 'stamina', 'runes', 'materials', 'exp') if guide else conf.Filter
         bought = self.shop_trade(SHINY_GRID, SHINY_DIALOG, candidates, balance, filter_text=schedule,
+                                 buyable=guide_shiny_goods() if guide else None,
                                  sections=tuple(s.id for s in SHINY_SHOPS), reserve=reserve, budget=budget,
                                  record=self.shop_codex, labour=self.shop_labour, expensive=guide)
         capped = spent([(g, n) for g, n in bought if goods_class(g) != GACHA])
         if capped:
             week.add(capped)
         if bought:
-            self.device.screenshot()
-            after = SHINY_BALANCE.ocr_single_line(self.device.image)
+            after = self.shop_balance(lambda: SHINY_BALANCE.ocr_single_line(self.device.image))
             logger.attr('Balance', f'{balance} -> {after}, spent {spent(bought)}, {capped} of the week')
         return bought

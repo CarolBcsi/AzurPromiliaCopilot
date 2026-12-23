@@ -65,6 +65,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.daily.daily_quest import DailyQuest
         DailyQuest(config=self.config, device=self.device).run()
 
+    def DailyReport(self):
+        from tasks.tool.daily_report import DailyReport
+        DailyReport(config=self.config, device=self.device).run()
+
     def DataUpdate(self):
         from tasks.data_update.data_update import DataUpdate
         DataUpdate(config=self.config, device=self.device).run()
@@ -84,6 +88,10 @@ class TaskEntryGenerated(AlasioScheduler):
     def ExploreReset(self):
         from tasks.explore.reset import ExploreReset
         ExploreReset(config=self.config, device=self.device).run()
+
+    def FeedbackPack(self):
+        from tasks.tool.feedback import FeedbackPack
+        FeedbackPack(config=self.config, device=self.device).run()
 
     def Freebies(self):
         from tasks.freebies.freebies import Freebies
@@ -122,8 +130,8 @@ class TaskEntryGenerated(AlasioScheduler):
         HomeProduceTask(config=self.config, device=self.device).run()
 
     def KiboBox(self):
-        from tasks.kibo.box_inspector import KiboBoxInspector
-        KiboBoxInspector(config=self.config, device=self.device).run()
+        from tasks.kibo.box import KiboBox
+        KiboBox(config=self.config, device=self.device).run()
 
     def KiboCatch(self):
         from tasks.kibo.kibo import KiboCatch
@@ -132,6 +140,10 @@ class TaskEntryGenerated(AlasioScheduler):
     def KiboCodex(self):
         from tasks.codex.codex import KiboCodex
         KiboCodex(config=self.config, device=self.device).run()
+
+    def KiboCollect(self):
+        from tasks.kibo.collector import KiboCollect
+        KiboCollect(config=self.config, device=self.device).run()
 
     def KiboDuel(self):
         from tasks.kiboduel.kiboduel import KiboDuel
@@ -145,6 +157,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.kibo_planner.kibo_planner import KiboPlanner
         KiboPlanner(config=self.config, device=self.device).run()
 
+    def KiboRare(self):
+        from tasks.kibo.rare import KiboRare
+        KiboRare(config=self.config, device=self.device).run()
+
     def KiboSkill(self):
         from tasks.kibo_skill.skill import KiboSkill
         KiboSkill(config=self.config, device=self.device).run()
@@ -152,6 +168,10 @@ class TaskEntryGenerated(AlasioScheduler):
     def MainQuestClear(self):
         from tasks.dungeon.main_quest_clear import MainQuestClear
         MainQuestClear(config=self.config, device=self.device).run()
+
+    def Notify(self):
+        from tasks.tool.notify import Notify
+        Notify(config=self.config, device=self.device).run()
 
     def Oculus(self):
         from tasks.oculus.oculus import Oculus
@@ -176,6 +196,10 @@ class TaskEntryGenerated(AlasioScheduler):
     def Shop(self):
         from tasks.shop.shop import Shop
         Shop(config=self.config, device=self.device).run()
+
+    def SideQuest(self):
+        from tasks.story.side_story import SideQuest
+        SideQuest(config=self.config, device=self.device).run()
 
     def SpecialExchange(self):
         from tasks.shop.special import SpecialExchange

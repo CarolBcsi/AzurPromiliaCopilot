@@ -82,7 +82,7 @@ from assets.home.produce.asset import PRODUCE_BUSY, PRODUCE_CHECK, PRODUCE_LOCKE
 from tasks.base.page import page_home_cook, page_home_produce  # noqa: E402
 from tasks.home.home import Home  # noqa: E402
 from tasks.home.keywords import HomeBuilding as Building  # noqa: E402
-from tasks.home.panel import PanelTabs, parse_material  # noqa: E402
+from tasks.home.panel import OCR_PANEL_MATERIALS, PanelTabs, parse_material  # noqa: E402
 
 
 def center(button):
@@ -96,6 +96,26 @@ class TestPanel:
         assert parse_material('2.1万/1') == (21000, 1)
         assert parse_material('0/2') == (0, 2)
         assert parse_material('拥有数量') is None
+
+    def test_parse_material_slash_lost(self):
+        # 风铜锭, 3 风铜矿 and 1 木炭 each: the reads of 12-21 to 12-23
+        for text, owned in (('3万13', 30000), ('4万13', 40000), ('6万13', 60000)):
+            assert parse_material(text, [1, 3]) == (owned, 3)
+        assert parse_material('6万/3', [1, 3]) == (60000, 3)
+        assert parse_material('2.1万/1', [1, 3]) == (21000, 1)
+        # only an amount the recipe takes, and only behind a unit
+        assert parse_material('6万13') is None and parse_material('6万13', [5]) is None
+        assert parse_material('613', [3]) is None
+
+    @image('home/produce_bench_goods.webp')
+    def test_materials_whole_ten_thousands(self, main: Home):
+        # Made up from "2.1万/3" of the frame: without its ".1" the slash comes back as a digit, as on the live cards
+        frame = main.device.image.copy()
+        frame[268:285, 871:884] = main.device.image[268:285, 860:873]
+        frame[268:285, 860:871] = main.device.image[268:285, 852:853]
+        main.device.image = frame
+        assert [r.ocr_text for r in OCR_PANEL_MATERIALS.detect_and_ocr(frame)] == ['2万13']
+        assert main.panel_materials([3]) == [(20000, 3)]
 
     @image('home/produce_furnace_bronze.webp')
     def test_furnace_bronze(self, main: Home):
@@ -183,6 +203,8 @@ class TestPanel:
         assert main.appear(PRODUCE_BUSY)
         assert main.ui_get_current_page() == page_home_produce
         assert main.panel_selected('利牙虎鞍具')
+        # the red 0/2 comes back as 0i2 when it is read on its own
+        assert main.panel_materials([2, 5]) == [(2344, 5), (0, 2)]
 
 
 class TestMaterialKeys:

@@ -76,6 +76,7 @@ REDEEM_INPUT_EMPTY = Asset(
 # Tab 账户 of the settings, selected
 SETTINGS_ACCOUNT_ON = Asset(
     path=_path_, name='SETTINGS_ACCOUNT_ON',
+    search=(300, 625, 1000, 675),
     template=lambda: (
         Template(
             area=(812, 640, 848, 660), color=(118, 117, 116)

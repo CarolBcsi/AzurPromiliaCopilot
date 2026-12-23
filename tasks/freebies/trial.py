@@ -18,6 +18,7 @@ from alasio.logger import logger
 
 from assets.freebies.asset import EVENT_CHECK
 from module.base.button import ClickButton
+from module.base.words import has_any_word, variants
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
 from tasks.base.ui import UI
@@ -273,20 +274,20 @@ def load_hero_trial_catalog(tables_dir: Optional[Union[str, Path]] = None) -> Li
 
 
 def parse_trial_status_text(text: str) -> Optional[str]:
-    """Map Chinese trial UI button / badge text to a canonical `TRIAL_STATUS_*` constant."""
+    """Map the text of a trial button / badge, CN or JP, to a canonical `TRIAL_STATUS_*` constant."""
     t = (text or '').strip()
     if not t:
         return None
-    if '已领取' in t or '已完成' in t or '已通关' in t:
+    if has_any_word(t, '已领取', '已完成', '已通关'):
         return TRIAL_STATUS_CLAIMED
-    if t == '领取' or '领取奖励' in t or '可领取' in t:
+    if t in variants('领取') or has_any_word(t, '领取奖励', '可领取'):
         return TRIAL_STATUS_CLAIMABLE
-    if '进行中' in t or '继续' in t:
+    if has_any_word(t, '进行中', '继续'):
         return TRIAL_STATUS_IN_PROGRESS
-    if any(kw in t for kw in ('前往', '试玩', '试用', '挑战', '开始')):
-        return TRIAL_STATUS_AVAILABLE
-    if '已结束' in t or '过期' in t:
+    if has_any_word(t, '已结束', '过期', '期限切れ'):
         return TRIAL_STATUS_EXPIRED
+    if has_any_word(t, '前往', '试玩', '试用', '挑战', '开始', '挑戦', 'チャレンジ', '開始'):
+        return TRIAL_STATUS_AVAILABLE
     return None
 
 
@@ -531,7 +532,7 @@ class HeroTrialReward(UI):
                 ClickButton((r.center[0] - 30, r.center[1] - 15, r.center[0] + 30, r.center[1] + 15),
                             name=f'TRIAL_CLAIM_{r.center[0]}_{r.center[1]}')
                 for r in results
-                if r.ocr_text.strip() in ('领取', '领取奖励')
+                if r.ocr_text.strip() in variants('领取') + variants('领取奖励')
             ]
             if claim_btns:
                 confirm.clear()

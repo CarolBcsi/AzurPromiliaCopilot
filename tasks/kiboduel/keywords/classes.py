@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import ClassVar, Tuple
+from typing import Tuple
 
 from module.ocr.keyword import Keyword
 
@@ -7,7 +7,6 @@ from module.ocr.keyword import Keyword
 @dataclass(repr=False, eq=False)
 class DuelArea(Keyword):
     """A region level of the kibo duels (kibo_duel_area_level), named 新芽山谷·Ⅱ"""
-    instances: ClassVar = {}
 
     # 1 新芽山谷, 2 弗利斯城邦
     area: int
@@ -18,6 +17,10 @@ class DuelArea(Keyword):
     crystals: int
     # ((type, id, amount), ...) of the level reward
     reward: Tuple[tuple, ...]
+    # Side quest (强者对决) that opens the next level once the duelists of this one are beaten, 0 if none
+    quest: int
+    quest_cn: str
+    quest_jp: str
 
 
 @dataclass(repr=False, eq=False)
@@ -26,7 +29,6 @@ class DuelStage(Keyword):
     A kibo duel against a duelist of the world (kibo_duel row), cn/jp is the duelist's name.
     A duelist has a stage per tier (燎焰: 1001 简单难度 at tier I, 1079 普通难度 at tier VIII).
     """
-    instances: ClassVar = {}
 
     # 'region' (地区挑战, 1001-1100) or 'commission' (挑战委托 chapters, 2001-2090)
     kind: str

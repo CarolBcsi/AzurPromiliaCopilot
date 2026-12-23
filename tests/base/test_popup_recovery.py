@@ -263,6 +263,30 @@ class TestTradeError:
         assert clicks == []
 
 
+class TestAppearance:
+    @staticmethod
+    def check(main, monkeypatch):
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(str(btn)))
+        assert main.handle_reward() is True
+        # The next frame is still the page: no second tap within the interval
+        assert main.handle_reward() is False
+        assert clicks == ['APPEARANCE_BACK']
+
+    # 12-14, 12-15, 12-16 stuck frames after 新露的赠礼: a new 外观 with 返回 / 前往更换
+    @image('freebies/appearance_skin.webp')
+    def test_skin(self, main: UI, monkeypatch):
+        self.check(main, monkeypatch)
+
+    @image('freebies/appearance_weapon.webp')
+    def test_weapon(self, main: UI, monkeypatch):
+        self.check(main, monkeypatch)
+
+    @image('freebies/appearance_headwear.webp')
+    def test_headwear(self, main: UI, monkeypatch):
+        self.check(main, monkeypatch)
+
+
 class TestMenuBlocked:
     def test_world_checked_twice(self, clock, monkeypatch):
         # 12-22 00:01 stuck frame: 家园 of the menu tapped, nothing opened (a fight off screen). The world is
@@ -302,3 +326,13 @@ class TestMenuBlocked:
             main.ui_goto(page_home_order)
         assert checks == [{'check_challenge': True, 'fight': True}] * 2
         assert sum('MENU_GOTO_HOME' in str(b) for b in device.clicks) == 6
+
+    @image('kibo_grow/tip_uni.webp')
+    def test_item_detail_is_closed(self, main: UI):
+        assert main.handle_item_detail()
+        assert main.device.clicks[-1].name == 'ITEM_DETAIL_CLOSE'
+
+    @image('combat/potion_use.webp')
+    def test_item_detail_is_not_the_use_dialog(self, main: UI):
+        # The same X in the dialog of a potion, 0.95 alike
+        assert not main.handle_item_detail()

@@ -166,10 +166,11 @@ def _after(text):
     Returns:
         int: The attack of the chain a heavy attack comes after: 普攻第二段 -> 2, 普攻第四/五段 -> 4, 0 if none
     """
-    found = re.search(r'普攻第([一二三四五六])', text)
+    # Objective.words is the CN line of the table for a JP line too
+    found = re.search(r'普攻第([一二三四五六])', text)  # cn-only: Objective.words
     if found:
         return CN_DIGITS[found.group(1)]
-    if '普攻最后一段' in text:
+    if '普攻最后一段' in text:  # cn-only: Objective.words
         return 5
     return 0
 
@@ -190,7 +191,7 @@ def objective_action(text):
     if has_any_word(text, '传送阵', '继续前进', '前往', '到达', '进入指定位置'):
         return ObjectiveAction('walk')
     if has_word(text, '切换') and has_any_word(text, '星携技', '入场', '留场', '切换至'):
-        found = re.search(r'切换(?:至)?([一-龥]{2,4}?)[，,并]', text)
+        found = re.search(r'切换(?:至)?([一-龥]{2,4}?)[，,并]', text)  # cn-only: Objective.words
         name = found.group(1) if found and found.group(1) not in ('角色',) else None
         return ObjectiveAction('switch', name)
     if has_word(text, '被敌方命中'):
@@ -208,7 +209,8 @@ def objective_action(text):
         return ObjectiveAction('react', 'parry')
     if has_word(text, '星结合击') or has_word(text, '合击') or has_word(text, '架势槽'):
         return ObjectiveAction('kibo')
-    skill_first = bool(re.search(r'^(?:施放|使用|释放)?星鸣技(?:或星决技)?(?:后|获得|，)', text)) and (
+    skill_name = re.search(r'^(?:施放|使用|释放)?星鸣技(?:或星决技)?(?:后|获得|，)', text)  # cn-only: Objective.words
+    skill_first = bool(skill_name) and (
         has_word(text, '重击') or has_word(text, '蓄力') or has_word(text, '长按') or has_word(text, '连按'))
     if has_word(text, '蓄力'):
         return ObjectiveAction('charge', 3 if has_word(text, '普攻第三段') else 0, skill_first=skill_first)
@@ -233,7 +235,7 @@ def objective_action(text):
         return ObjectiveAction('skill')
     if has_any_word(text, '连按', '普攻连段', '普攻最后一段', '完整的'):
         return ObjectiveAction('chain', hold=CHAIN_FULL)
-    found = re.search(r'普攻第([一二三四五六])段', text)
+    found = re.search(r'普攻第([一二三四五六])段', text)  # cn-only: Objective.words
     if found:
         # 获得火印记后，施放普攻第五段，消耗火印记 (忒拉拉): the chain to that attack
         return ObjectiveAction('chain', hold=CN_DIGITS[found.group(1)])
@@ -245,6 +247,8 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
     Mixin of Combat: a fight by hand whose 挑战目标 asks for moves. combat_manual_step does the move of the step on
     screen, the fight of Combat when the step asks for none.
     """
+    # A step done is the progress here: a dummy can be hit for ever by the wrong move
+    combat_combo_progress = False
     objective = None
     _objective_read_at = 0.
     _objective_moves = None

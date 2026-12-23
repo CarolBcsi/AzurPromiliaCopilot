@@ -7,11 +7,14 @@ One run:
    dashboard; the weights and the camps follow from them (tasks/particle/plan.py).
 2. With CombatSquad on, the strongest trio becomes the active squad (TeamSet.team_combat), and goes back at the end.
 3. The route planner orders each map's camps into legs, and the legs of both maps go by weighted particles per
-   second. Before a map's first leg, and every KIBO_RESCAN seconds (across runs), its big map is looked at for
-   special and rare kibo (异色 / 珍迹, the census); legs near them are skipped. The time budget starts with the first
-   leg.
+   second. Before a leg the big map around its way is looked at for special and rare kibo (异色 / 珍迹, the
+   census), again after KIBO_RESCAN seconds (across runs); legs near them are skipped. The time budget starts with
+   the first leg.
 4. At each camp the field fight provokes the camp (its kibo stand still until attacked) and fights it out; camps
    beaten on the way count for their stop. A cleared camp is back in 600 s (RouteRecord, spawnerReborn 6|600).
+   Elites (头目) come first where they are worth more a second: a leg each, up again 60 s after a kill until the kills
+   of the day are used (BossDailyRecord, shared with the kibo farm). The game shows a respawn only after a teleport,
+   the legs in between bring it.
 5. The run ends on the time budget, when the expected amounts reach the targets, when no camp is left, or when the
    team is low. The amounts are read again: the gain of the run goes to the dashboard.
 
@@ -26,37 +29,42 @@ WorldFight (tasks/combat/world_fight.py) is the model: route_run over a RoutePla
 the field fight, a fight on the way near the stop counting for it.
 """
 import math
-import os
 import time
 from contextlib import contextmanager
 
 from alasio.base.exception import GameTooManyClickError
-from alasio.base.image.imfile import image_save
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
-from alasio.ext import env
 from alasio.logger import logger
 
+from module.base.frames import save_frame
 from module.config.config_file import ConfigFile
+from module.turns import TurnLimit, turn_delay, turn_stopped
 from tasks.combat.field import FIELD_RETREAT_HP, FieldCombat, FieldWorldGuard
 from tasks.combat.keywords import CharacterKit
+from tasks.combat.world_fight import elite_boss, elite_options
 from tasks.explore.minigames.camp_defeat import in_corridor
 from tasks.explore.minigames.challenge_plates import PlateGate
 from tasks.home.base import home_coin_guide
-from tasks.map.keywords import MapPlane
+from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, species_family
+from tasks.map.bigmap.scan import areas_meet
+from tasks.map.keywords import MapMarkerType, MapPlane
 from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED, SKIP, World
 from tasks.particle.plan import (
     CURRENCY_PARTICLE, PARTICLE_OPTIONS, PARTICLE_PLANES, PROTECTED_CAMP_M, ParticleGain, camp_elements,
-    element_particles, leg_seconds, leg_value, particle_targets, particle_targets_of, particle_weights,
-    particles_reached, sort_legs, target_camp,
+    element_particles, elite_targets, is_elite, leg_seconds, leg_value, particle_targets, particle_targets_of,
+    particle_weights, particles_reached, sort_legs, target_camp,
 )
 from tasks.particle.ui import ParticleUI
-from tasks.stroll.census import CENSUS_MERGE, KIBO_KINDS, PROTECTED_KINDS, Census
+from tasks.planner.particle import particle_need
+from tasks.stroll.census import CENSUS_MERGE, KIBO_KINDS, NOTIFY_KINDS, PROTECTED_KINDS, Census
 
 # A fight on the way this close to the camp the route goes to is that camp's (aggro range of a camp)
 CAMP_DOMAIN = 20.
+# Seconds after a kill until an elite stands again (spawnerReborn 6|60) and is planned again
+ELITE_RESPAWN = 65
 # Seconds between two looks at the big map for special kibo (as the 全图逛街)
 KIBO_RESCAN = 1800
 # Sightings of special kibo count this long (a 异色 kibo stays up to a day)
@@ -67,8 +75,6 @@ KIBO_NAMES = {'special_kibo': '异色奇波', 'rare_kibo': '珍迹奇波'}
 # Out of a fight before the menus: screenshots in a row without enemy bar, auto battle or combo, and seconds at most
 CLEAR_FRAMES = 3
 LEAVE_SECONDS = 40
-# "UID:xxxxxxxxxxx" at the bottom left, blacked out in the captures (as tasks/stroll/stroll.py)
-UID_AREA = (100, 694, 240, 720)
 
 
 def guide_particle_choices(characters):
@@ -102,6 +108,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     particle_amounts: dict = None
     particle_caps: dict = None
     particle_weights: dict = None
+    # Currency id -> amount the growth plan needs held, None if unknown or not asked for
+    particle_plan_goal: dict = None
     particle_gain: ParticleGain = None
     particle_record: RouteRecord = None
     # The stop the route walks to, and the camp a fight on the way near it beat
@@ -131,6 +139,13 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
 
     @property
     def particle_target(self):
+        """
+        Returns:
+            int | dict[int, int]: The target of the settings, or with ElementMode 'plan' what the growth plan needs in
+                all, per currency id
+        """
+        if self.config.ParticleFarm.ElementMode == 'plan' and self.particle_plan_goal is not None:
+            return self.particle_plan_goal
         return int(self.config.ParticleFarm.Target)
 
     """
@@ -147,7 +162,20 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         """
         amounts, caps = self.particle_read()
         self.particle_amounts, self.particle_caps = amounts, caps
+        self.particle_plan_goal = None
+        if self.config.ParticleFarm.ElementMode == 'plan':
+            need = particle_need(self.config, amounts=amounts) if amounts else None
+            if need is None:
+                logger.info('What the growth plan needs is not known, the target of the settings is used')
+            else:
+                logger.attr('ParticleNeed', {CURRENCY_PARTICLE[c]: n for c, n in need.items()})
+                self.particle_plan_goal = {c: amounts.get(c, 0) + need[c] for c in CURRENCY_PARTICLE if c in need}
         self.particle_weights = particle_weights(amounts, caps, self.particle_target, self.particle_chosen)
+        if not amounts:
+            # What is short is still told by the last read, better than all the same
+            last = particle_weights(*self.particle_last(), self.particle_target, self.particle_chosen)
+            if any(last.values()):
+                self.particle_weights = last
         self.particle_dashboard()
         self.ui_goto_main()
 
@@ -156,7 +184,9 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         if not amounts:
             return
         goals = particle_targets_of(caps, self.particle_target)
-        chosen = [c for c in CURRENCY_PARTICLE if CURRENCY_PARTICLE[c] in self.particle_chosen]
+        chosen = [c for c in CURRENCY_PARTICLE if CURRENCY_PARTICLE[c] in self.particle_chosen and goals[c]]
+        if not chosen:
+            return
         done = sum(min(amounts.get(c, 0), goals[c]) for c in chosen)
         total = sum(goals[c] for c in chosen)
         lowest = min(chosen, key=lambda c: amounts.get(c, 0) / max(goals[c], 1))
@@ -180,10 +210,17 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     def particle_census(self):
         return Census(ConfigFile(self.config, 'census'))
 
-    def particle_kibo_scan(self, plane):
+    def particle_kibo_scan(self, plane, areas):
         """
         Special and rare kibo of the big map into the census (as Stroll.stroll_kibo_scan): each new one is logged
         and sent to the owner, the camps around them are not farmed.
+
+        Args:
+            plane (MapPlane):
+            areas (list[tuple]): (x1, z1, x2, z2) to look at
+
+        Returns:
+            list[tuple]: What was looked at: the views, and those of `areas` with nothing around them missed
 
         Pages:
             in: Any
@@ -191,39 +228,68 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         """
         census = self.particle_census()
         since = time.time() - KIBO_FRESH
-        for marker in self.bigmap_scan(plane):
+        wanted = [kind for kind in MapMarkerType.instances.values() if kind.id in KIBO_KINDS]
+        for marker in self.bigmap_scan(plane, wanted=wanted, areas=areas):
             kind = KIBO_KINDS.get(marker.kind.id) if marker.kind is not None else None
             if kind is None or marker.position is None:
                 continue
             if census.near(plane.id, marker.position, (kind,), CENSUS_MERGE, since=since) is None:
                 x, z = marker.position
                 logger.warning(f'发现{KIBO_NAMES[kind]} at ({x:.0f}, {z:.0f}) on {plane.cn}, never attacked')
-                from module.notify import notify_shiny
-                notify_shiny(self.config, label=KIBO_NAMES[kind], plane=plane.cn, position=marker.position,
+                from module.notify import notify_special_kibo
+                notify_special_kibo(self.config, kind=NOTIFY_KINDS[kind], plane=plane.cn, position=marker.position,
                              action='锄大地已避开它附近的奇波营地，零攻击')
             census.add(plane.id, kind, marker.position)
         census.save()
         self.ui_goto_main()
+        # An area can reach past the last view at the edge of the map: it is looked at if no view of it is missing
+        return list(self.bigmap_scanned) + [
+            area for area in areas if not any(areas_meet(area, missed) for missed in self.bigmap_missed)]
 
-    def particle_scan_fresh(self, plane, now=None):
+    def particle_scan_fresh(self, plane, points, now=None):
         """
-        Scan the big map of a plane for special kibo unless it was scanned in the last KIBO_RESCAN seconds (by this
-        run or the one before): a scan of 弗利斯城邦 is 52 views, ~8 min (live 12-15)
+        Look at the big map around the way of a leg for special kibo unless that was done in the last KIBO_RESCAN
+        seconds (by this run or the one before). Only where she goes: the whole of 弗利斯城邦 took 9 to 15 min (live
+        12-15, 12-22)
+
+        Args:
+            plane (MapPlane):
+            points (list[tuple]): (x, z) of the landing and the stops of a leg, fights on the way as well keep away
+                from what the census has
 
         Returns:
-            bool: If scanned now
+            bool: If looked at now
         """
         now = time.time() if now is None else now
         file = self.particle_file
-        last = ((file.load() if file.exists() else {}).get('scans') or {}).get(str(plane.id), 0)
-        if now - last < KIBO_RESCAN:
-            logger.info(f'{plane.cn}: big map scanned {(now - last) / 60:.0f} min ago, census up to date')
+        looks = ((file.load() if file.exists() else {}).get('looks') or {}).get(str(plane.id)) or []
+        # Rows [x1, z1, x2, z2, time]
+        looks = [row for row in looks if 0 <= now - row[4] < KIBO_RESCAN]
+        areas = [area for area in map(self._particle_area, points) if not self._particle_looked(looks, area)]
+        if not areas:
+            logger.info(f'{plane.cn}: big map around this leg looked at within {KIBO_RESCAN // 60} min')
             return False
-        self.particle_kibo_scan(plane)
+        seen = self.particle_kibo_scan(plane, areas)
         data = file.load() if file.exists() else {}
-        data.setdefault('scans', {})[str(plane.id)] = int(now)
+        # Whole planes of versions before 0.4.15
+        data.pop('scans', None)
+        data.setdefault('looks', {})[str(plane.id)] = looks + [
+            [round(float(value), 1) for value in area] + [int(now)] for area in seen]
         file.save(data)
         return True
+
+    @staticmethod
+    def _particle_area(point):
+        """(x1, z1, x2, z2) around a camp in which a special kibo keeps her away"""
+        x, z = point
+        return x - PROTECTED_CAMP_M, z - PROTECTED_CAMP_M, x + PROTECTED_CAMP_M, z + PROTECTED_CAMP_M
+
+    @staticmethod
+    def _particle_looked(looks, area):
+        """If the corners of an area lie in areas looked at, all of these are larger"""
+        x1, z1, x2, z2 = area
+        return all(any(row[0] - 0.1 <= x <= row[2] + 0.1 and row[1] - 0.1 <= z <= row[3] + 0.1 for row in looks)
+                   for x in (x1, x2) for z in (z1, z2))
 
     def particle_protected(self, plane):
         """
@@ -287,13 +353,18 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             str: field_fight()'s result, 'special' when a special kibo came near
         """
         self.combat_enemies = camp_elements(target_camp(target)) if target is not None else ()
+        # An elite of its own name: its bar is read, one that says 异色 / 星彩 is left
+        boss = {'boss': elite_boss(target), 'shiny_action': 'abort'} if target is not None and is_elite(target) else {}
         try:
             with self.particle_gate(target):
-                return self.field_fight(provoke=provoke)
+                return self.field_fight(provoke=provoke, **boss)
         except ParticleSpecialStop as e:
             logger.warning(f'A special kibo is near {e.args[0]}: the camp is left, nothing pressed')
             self.control_release()
             self.device.screenshot_interval_set()
+            if e.args[0][0] == 'marker' and self.field_special_marker():
+                logger.info('The special kibo is gone, the camp is fought at its next turn')
+                return 'special'
             self.field_kibo_away()
             return 'special'
         finally:
@@ -326,6 +397,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         """
         A camp on the way attacked: fought; near the camp the route goes to, it is that camp
         """
+        if self.field_must_leave():
+            return super().handle_walk_combat()
         stop = self.particle_walking
         here = self.minimap.position
         near = (stop is not None and stop.target is not None and here is not None
@@ -345,6 +418,26 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         estimate = self.particle_gain.estimate(self.particle_amounts or {})
         return bool(estimate) and particles_reached(estimate, self.particle_caps or {}, self.particle_target,
                                                     self.particle_chosen)
+
+    def particle_elite_look(self):
+        """
+        A fight hides the marker of a special kibo: look once more where an elite fell, before the route leads away,
+        and react as the player set it (SpecialKibo).
+
+        Returns:
+            bool: If none is near, or it is caught or gone
+
+        Pages:
+            in: page_main, at the elite
+            out: page_main
+        """
+        if self.special_after_fight() is None:
+            return True
+        self.control_release()
+        if self.handle_special_marker():
+            return True
+        logger.warning('A special kibo stays near this elite, the route goes on without another fight here')
+        return False
 
     def particle_stop(self, stop):
         """
@@ -380,6 +473,12 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         if result == 'win':
             if camp is not None:
                 self.particle_gain.add(camp)
+            if is_elite(target):
+                record = BossDailyRecord.for_config(self.config)
+                boss = elite_boss(target)
+                logger.attr('EliteToday', f'{boss.cn} {record.add(boss.id)}/{BOSS_DAILY_LIMIT}')
+                record.save()
+                self.particle_elite_look()
             logger.attr('ParticleFarmCleared', f'{self.particle_gain.cleared}, about {self.particle_gain.total} '
                                                f'particles')
             return DONE
@@ -408,18 +507,49 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         logger.info(f'{plane.cn}: {len(targets)} camps in {len(plan.legs)} legs')
         return plan
 
+    def particle_elites(self):
+        """
+        Returns:
+            list[WorldBoss]: Elites with kills left today, without those the kibo farm is set to catch
+        """
+        if not self.config.ParticleFarm.Elites:
+            return []
+        wanted = set()
+        if self.config.cross_get('KiboCatch', 'Scheduler', 'Enable', default=False) \
+                and self.config.cross_get('KiboCatch', 'KiboCatch', 'Mode', default='codex') == 'farm':
+            wanted = {s.id for s in species_family(
+                self.config.cross_get('KiboCatch', 'KiboCatch', 'FarmSpecies', default=0),
+                include_family=self.config.cross_get('KiboCatch', 'KiboCatch', 'FarmFamily', default=True))}
+        record = BossDailyRecord.for_config(self.config)
+        return [e for e in elite_options() if e.pet not in wanted and record.remaining(e.id)]
+
+    def particle_elite_legs(self, plane, elites):
+        """
+        Returns:
+            list[RouteLeg]: One for every elite of a plane worth farming
+        """
+        targets = self.particle_record.filter(elite_targets(
+            plane.id, elites, self.particle_weights, protected=self.particle_protected(plane.id)))
+        teleports = self.world_teleports(plane)
+        if not targets or not teleports:
+            return []
+        logger.info(f'{plane.cn}: elites {[elite_boss(t).cn for t in targets]}')
+        return plan_route(targets, teleports, plane=plane, max_leg_stops=1).legs
+
     def particle_legs(self):
         """
         The legs of every map, by weighted particles per second across the maps (弗利斯城邦's camps of three gave ~9.7
         a minute against ~6.7 on 新芽山谷 in the plan of 12-15). Planned with the census as it is, each map's big map
-        is looked at before its first leg (particle_sweep).
+        is looked at around the way of a leg before it (particle_sweep).
 
         Returns:
             list[tuple[MapPlane, RouteLeg]]:
         """
         legs = []
+        elites = self.particle_elites()
         for plane_id in PARTICLE_PLANES:
             plane = MapPlane.find(plane_id)
+            legs += [(plane, leg) for leg in self.particle_elite_legs(plane, elites)]
             plan = self.particle_plan(plane)
             if plan is not None:
                 legs += [(plane, leg) for leg in plan.legs]
@@ -429,8 +559,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     def particle_sweep(self, deadline):
         """
         Farm the camps of every map until the deadline or the targets. The deadline starts with the first leg: the
-        reading, the squad and the first big-map scan are no farming time (live 12-15: 13 min of them took a whole
-        10 min budget).
+        reading, the squad and the first look at the big map are no farming time (live 12-15: 13 min of them took a
+        whole 10 min budget).
 
         Args:
             deadline (Timer): Not started yet
@@ -443,14 +573,28 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             out: page_main
         """
         misses = 0
+        legs = self.particle_legs()
+        # id of a leg -> time.time() from when its elite stands again
+        ready = {}
         try:
-            for plane, leg in self.particle_legs():
-                if deadline.started() and deadline.reached():
+            while legs:
+                # The best leg of now. Only elites that are not back yet: the one that is first, its teleport and walk
+                # take part of the wait
+                now = time.time()
+                index = next((i for i, (_, leg) in enumerate(legs) if ready.get(id(leg), 0) <= now), None)
+                if index is None:
+                    index = min(range(len(legs)), key=lambda i: ready[id(legs[i][1])])
+                    self.particle_wait(ready[id(legs[index][1])] - now, deadline)
+                plane, leg = legs.pop(index)
+                if turn_stopped(self.config) or deadline.started() and deadline.reached():
                     return 'time'
                 if self.particle_enough():
                     return 'enough'
-                # A special kibo may have come since: the map before its first leg and every KIBO_RESCAN seconds
-                self.particle_scan_fresh(plane)
+                # A special kibo may have come since the last look
+                self.particle_scan_fresh(
+                    plane, [leg.teleport.landing] + [stop.position for stop in leg.stops])
+                if turn_stopped(self.config):
+                    return 'time'
                 protected = self.particle_protected(plane.id)
                 if any(math.dist(t.position, p) <= PROTECTED_CAMP_M for t in leg.targets for p in protected):
                     logger.info(f'A special kibo near the leg of {leg.teleport.cn}, it is skipped')
@@ -464,6 +608,9 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
                 self.ui_goto_main()
                 if run.done:
                     misses = 0
+                    if self.particle_elite_left(leg):
+                        ready[id(leg)] = time.time() + ELITE_RESPAWN
+                        legs.insert(index, (plane, leg))
                 elif run.failed:
                     misses += 1
                 if misses >= self.FAILURES_IN_ROW:
@@ -475,6 +622,29 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             logger.info(f'Particle farm over: {e}')
             return 'team'
         return 'camps'
+
+    def particle_elite_left(self, leg):
+        """
+        Returns:
+            bool: If a leg goes to an elite that comes back today
+        """
+        return any(is_elite(t) and BossDailyRecord.for_config(self.config).remaining(elite_boss(t).id)
+                   for t in leg.targets)
+
+    def particle_wait(self, seconds, deadline):
+        """
+        Stand until an elite is back, nothing else is left to do meanwhile
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        wait = Timer(seconds).start()
+        logger.info(f'Only elites are left, the next one is back in {seconds:.0f} s')
+        for _ in self.loop(timeout=seconds + 5):
+            self.device.stuck_record_clear()
+            if wait.reached() or turn_stopped(self.config) or deadline.started() and deadline.reached():
+                break
 
     def particle_leave_combat(self):
         """
@@ -510,17 +680,14 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         image = self.device.image
         if image is None:
             return ''
-        image = image.copy()
-        x1, y1, x2, y2 = UID_AREA
-        image[y1:y2, x1:x2] = 0
-        file = os.path.join(str(env.PROJECT_ROOT), 'log', 'particle', f'{time.strftime("%Y%m%d_%H%M%S")}_{name}.png')
-        os.makedirs(os.path.dirname(file), exist_ok=True)
-        image_save(file, image)
+        file = save_frame(image, 'particle', name)
         logger.info(f'Saved {file}')
         return file
 
     @alasio_task('ParticleFarm')
     def run(self):
+        # The camps that drop particles are all of groupType 0. Under SpecialKibo.Unproven strict each one is fought
+        # only after a mount scan next to it showed no special kibo (field_fight, special_clear_scan)
         self.particle_update()
         before = dict(self.particle_amounts or {})
         if before and particles_reached(before, self.particle_caps, self.particle_target, self.particle_chosen):
@@ -533,17 +700,21 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         self.particle_record = RouteRecord.for_config(self.config.config_name)
         self.particle_gain = ParticleGain()
         # Started by particle_sweep with the first leg
-        deadline = Timer(self.config.ParticleFarm.TimeLimit * 60)
+        deadline = TurnLimit(self.config, self.config.ParticleFarm.TimeLimit * 60)
         teleports = self.world_teleports_load()
-        self.particle_squad(True)
-        ended = self.particle_sweep(deadline)
+        ended = 'time'
+        if not turn_stopped(self.config):
+            self.particle_squad(True)
+            ended = self.particle_sweep(deadline)
         self.particle_record.save()
         self.world_teleports_save(teleports)
         logger.attr('ParticleFarmEnd', f'{ended}, {self.particle_gain.cleared} camps')
         gain = 0
         if self.particle_leave_combat():
             self.particle_squad(False)
-            self.particle_update()
+            if self.particle_gain.cleared or not turn_stopped(self.config):
+                # The reading takes a minute, nothing changed if a stop came before the first camp
+                self.particle_update()
             if before and self.particle_amounts:
                 gain = sum(max(self.particle_amounts.get(c, 0) - before.get(c, 0), 0) for c in CURRENCY_PARTICLE)
                 logger.attr('ParticleGain', {CURRENCY_PARTICLE[c]: self.particle_amounts.get(c, 0) - before.get(c, 0)
@@ -558,5 +729,11 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         if self.particle_amounts and particles_reached(self.particle_amounts, self.particle_caps,
                                                        self.particle_target, self.particle_chosen):
             self.config.task_delay(server_update=True)
+        elif not before and not self.particle_amounts:
+            # Nothing tells when it is enough (no 元素石炉 yet, an unreadable panel): one run a day, not one an hour
+            logger.warning('The particles were not readable before and after the run, next run tomorrow')
+            self.config.task_delay(server_update=True)
+        elif ended == 'time':
+            turn_delay(self.config, more=True)
         else:
             self.config.task_delay(minute=NEXT_RUN_MINUTES, server_update=True)

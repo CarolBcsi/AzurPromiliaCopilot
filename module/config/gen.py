@@ -11,14 +11,15 @@ from alasio.logger import logger
 LANGS = ('zh-CN', 'en-US')
 ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
 # Groups of the shops with the class filter of tasks/shop/planner.py, and the names of the classes
-SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'SpecialExchange', 'WorldShop')
+SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'ShopEvent', 'SpecialExchange',
+                      'WorldShop')
 SHOP_FILTER_I18N = {
     'gacha': ('抽卡券（忆痕）', 'Gacha tickets'),
     'stamina': ('体力药水（原初水滴，仅闪亮奇珍）', 'Stamina potion (原初水滴, Shiny Shop only)'),
     'permanent': ('永久限购（已选类别）', 'Permanent limits (enabled classes)'),
     'runes': ('灵子与星赐', 'Runes and 星赐'),
     'gear': ('装备与装备材料', 'Equipment'),
-    'kibo': ('奇波养成（潜能、源脉、因子、回响）', 'Kibo growth'),
+    'kibo': ('奇波养成（潜能果实、源脉、因子、回响）', 'Kibo growth'),
     'materials': ('灵粹', 'Spirit essences'),
     'exp': ('经验（星脉结晶、星语果）', 'Experience'),
     'cards': ('星结卡', 'Star bond cards'),
@@ -29,6 +30,7 @@ SHOP_FILTER_I18N = {
     'books': ('书籍', 'Books'),
     'currency': ('尤尼', 'Uni'),
     'home': ('家园材料（只买家园缺的：建材、月麻、食材）', 'Homestead materials (only what the homestead lacks)'),
+    'training': ('潜能训练补给（APC 不做潜能训练，自己训练才需要）', 'Potential training supplies (APC never trains)'),
 }
 
 
@@ -45,6 +47,23 @@ def _main_quest_stages():
 def _crisis_stages():
     from tasks.crisis.keywords import CrisisStage
     return sorted(CrisisStage.all(), key=lambda s: (s.difficulty, s.kind != 'regular', s.sort))
+
+
+def event_shop_goods():
+    """
+    Returns:
+        list[ShopGoods]: What the shops of the events sell with a limit and the plan may buy, one per name
+    """
+    from tasks.event.keywords import GameEvent
+    from tasks.shop.keywords import Shop
+    from tasks.shop.planner import goods_class
+    points = {('currency', e.points) for e in GameEvent.instances.values() if e.points}
+    goods = {}
+    for shop in sorted((s for s in Shop.all() if s.currency in points), key=lambda s: s.id):
+        for item in shop.goods:
+            if item.limit > 0 and goods_class(item) != 'never':
+                goods.setdefault(item.cn, item)
+    return list(goods.values())
 
 
 class Generator(IndexGenerator):
@@ -66,8 +85,8 @@ class Generator(IndexGenerator):
         data = deep_set(data, keys='Dungeon.args.WeeklyMainQuest.option',
                         value=['none'] + [stage.code for stage in _main_quest_stages()])
         bosses = sorted(WeeklyBoss.all(), key=lambda b: b.sort)
-        data = deep_set(data, keys='Weekly.args.Boss.option', value=[b.name for b in bosses])
-        groups = {}
+        data = deep_set(data, keys='Weekly.args.Boss.option', value=['auto'] + [b.name for b in bosses])
+        groups = {'CrisisAuto': ['auto']}
         for stage in _crisis_stages():
             groups.setdefault(f'CrisisTier{stage.difficulty}', []).append(stage.name)
         data = deep_set(data, keys='Crisis.args.Stage.option_dict', value=groups)
@@ -86,11 +105,16 @@ class Generator(IndexGenerator):
                 key = {3: 'WeeklyWeapon', 1: 'WeeklyMaterial'}.get(d.tab)
                 if key:
                     data = deep_set(data, keys=['Dungeon', key, lang, 'option_i18n', d.name], value=d.text(lang))
+            data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', 'auto'],
+                            value='自动（按养成规划）' if lang == 'zh-CN' else 'Auto (by the growth plan)')
             for b in WeeklyBoss.all():
                 data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', b.name], value=b.text(lang))
             for stage in _main_quest_stages():
                 data = deep_set(data, keys=['Dungeon', 'WeeklyMainQuest', lang, 'option_i18n', stage.code],
                                 value=f'{stage.code} {stage.text(lang)} (Lv.{stage.level})')
+            auto = '自动（能打赢的最高难度）' if lang == 'zh-CN' else 'Auto (the highest tier the team wins)'
+            for key in ('CrisisAuto', 'auto'):
+                data = deep_set(data, keys=['Crisis', 'Stage', lang, 'option_i18n', key], value=auto)
             surprise = '（惊喜）' if lang == 'zh-CN' else ' (surprise)'
             tier = '难度' if lang == 'zh-CN' else 'Tier '
             for stage in _crisis_stages():
@@ -176,12 +200,15 @@ class Generator(IndexGenerator):
 
     @args_yaml_postprocess('shop')
     def shop_options(cls, data):
-        from tasks.shop.planner import FILTER_DEFAULT, FILTER_OPTIONS, SHINY_FILTER_DEFAULT, WORLD_FILTER_DEFAULT
-        defaults = {'ShopShiny': SHINY_FILTER_DEFAULT, 'WorldShop': WORLD_FILTER_DEFAULT}
+        from tasks.shop.planner import (
+            EVENT_FILTER_DEFAULT, FILTER_DEFAULT, FILTER_OPTIONS, SHINY_FILTER_DEFAULT, WORLD_FILTER_DEFAULT)
+        defaults = {'ShopShiny': SHINY_FILTER_DEFAULT, 'WorldShop': WORLD_FILTER_DEFAULT,
+                    'ShopEvent': EVENT_FILTER_DEFAULT}
         for group in SHOP_FILTER_GROUPS:
             default = defaults.get(group, FILTER_DEFAULT)
             data = deep_set(data, keys=f'{group}.args.Filter.option', value=list(FILTER_OPTIONS))
             data = deep_set(data, keys=f'{group}.args.Filter.value', value=default)
+        data = deep_set(data, keys='ShopEvent.args.First.option', value=[g.cn for g in event_shop_goods()])
         return data
 
     @i18n_json_postprocess('shop')
@@ -190,6 +217,10 @@ class Generator(IndexGenerator):
             for name, texts in SHOP_FILTER_I18N.items():
                 for lang, text in zip(LANGS, texts):
                     data = deep_set(data, keys=[group, 'Filter', lang, 'option_i18n', name], value=text)
+        for goods in event_shop_goods():
+            for lang in LANGS:
+                data = deep_set(data, keys=['ShopEvent', 'First', lang, 'option_i18n', goods.cn],
+                                value=f'{goods.text(lang)} ({goods.price})')
         return data
 
     @args_yaml_postprocess('grow')
@@ -255,6 +286,21 @@ class Generator(IndexGenerator):
                                 value=species.text(lang))
             for species in farm_species_options():
                 data = deep_set(data, keys=['KiboCatch', 'FarmSpecies', lang, 'option_i18n', species.name],
+                                value=species.text(lang))
+        return data
+
+    @args_yaml_postprocess('tool')
+    def tool_options(cls, data):
+        from tasks.kibo.farm import farm_species_options
+        return deep_set(data, keys='PresetApply.args.FarmSpecies.option',
+                        value=['keep'] + [s.name for s in farm_species_options()])
+
+    @i18n_json_postprocess('tool')
+    def tool_i18n(cls, data):
+        from tasks.kibo.farm import farm_species_options
+        for lang in LANGS:
+            for species in farm_species_options():
+                data = deep_set(data, keys=['PresetApply', 'FarmSpecies', lang, 'option_i18n', species.name],
                                 value=species.text(lang))
         return data
 

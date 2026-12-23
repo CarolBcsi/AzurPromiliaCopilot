@@ -7,22 +7,25 @@ gives its reward the first time (MainQuestStage.stars: 完成委托 an item, 未
 the chapters by 星识等级.
 
 Live 12-16 (3-1, team Lv.70, recommended Lv.44): a stage never cleared has no auto battle; won by hand in 15 s and
-left at its chest goal (Combat.combat_leave_at_chest), the card showed three stars and 3-2 unlocked. Its next run had
-auto battle (47 s) and claimed the free chest: stamina 200 -> 201. A star is earned when the stage is won, the chest
-does not matter, so a run for a missing star leaves a chest that is not free: no stamina is ever spent.
+left at its chest goal, the card showed three stars and 3-2 unlocked. Its next run had auto battle (47 s) and claimed
+the free chest: stamina 200 -> 201. Since 12-22 a fight won by hand walks to the chest itself
+(tasks/combat/chest_goal.py). A star is earned when the stage is won, the chest does not matter, so a run for a
+missing star leaves a chest that is not free: no stamina is ever spent.
 
 Decision (like a player):
 - which stage: the next stage to clear first (it unlocks the next one), then cleared stages missing stars, the
   most 秘虹晶 of their missing stars first, then the easiest for the team;
 - the team against the stage: its recommended level (dungeon_entrust.level) against the team level read on 角色
   (GrowTeamLevel, else the squad record); a stage more than LEVEL_MARGIN above the team waits;
-- a lost fight, or a won one that gained no star, puts the stage aside until the team level grew (Waits), and a loss
-  ends the run.
+- a lost fight, or a won one that still misses stars, puts the stage aside until the team is stronger or 14 days are
+  over (tasks/combat/tiers.py; the level alone never grows again at its cap), and a loss ends the run. A stage left
+  as stalled waits for the next day.
 
 Follows SRC tasks/dungeon (stage list -> combat()) and ALAS campaign_run star farming (the stars on the stage cards
 are the state; reading them is the only bookkeeping, MainQuestClear.Stars is a cache that saves the look).
 """
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.combat.prepare.asset import SETUP_CHECK
@@ -33,6 +36,7 @@ from tasks.base.page import page_main, page_main_quest
 from tasks.combat.squad_record import squad_levels
 from tasks.combat.stamina import OCR_CHEST_COST
 from tasks.combat.team import CombatTeam
+from tasks.combat.tiers import TierMemory
 from tasks.dungeon.keywords import MainQuestStage
 from tasks.dungeon.main_quest import MAIN_QUEST_CARD_LIST, MainQuest
 
@@ -67,17 +71,6 @@ def dump_stars(stars):
     return ';'.join(f'{code}:{n}' for code, n in sorted(stars.items(), key=lambda kv: stage_order(kv[0])))
 
 
-def parse_waits(text):
-    """
-    Args:
-        text (str): MainQuestClear.Waits, "3-4:62": stages put aside and the team level then
-
-    Returns:
-        dict[str, int]:
-    """
-    return parse_stars(text)
-
-
 def stage_order(code):
     chapter, _, index = code.partition('-')
     return int(chapter or 0), int(index or 0)
@@ -98,7 +91,7 @@ def plan_stages(stars, waits, team_level, three_stars=True, margin=LEVEL_MARGIN)
 
     Args:
         stars (dict[str, int]): Stars last read on the cards, a stage never seen is missing
-        waits (dict[str, int]): Stages put aside, and the team level when it happened
+        waits (Collection[str]): Codes of the stages put aside (main_quest_waits)
         team_level (int | None): Level of the team, None if never read
         three_stars (bool): Also the cleared stages missing stars
         margin (int): Levels a stage may be above the team
@@ -112,7 +105,7 @@ def plan_stages(stars, waits, team_level, three_stars=True, margin=LEVEL_MARGIN)
         n = stars.get(stage.code)
         if n is not None and n >= len(stage.stars or (0, 0, 0)):
             continue
-        if stage.code in waits and (team_level is None or team_level <= waits[stage.code]):
+        if stage.code in waits:
             continue
         if team_level is not None and stage.level > team_level + margin:
             continue
@@ -130,6 +123,7 @@ class MainQuestClear(MainQuest, CombatTeam):
     # Auto battle of Chp.IV walks long between its waves and the damage counter is not read meanwhile (live 12-17:
     # 4-7 to 4-10 left as stalled after 120 s while auto battle was winning); the stages give 6 minutes
     combat_stall = 300
+    combat_auto_patience = None
 
     def main_quest_team_level(self):
         """
@@ -193,7 +187,6 @@ class MainQuestClear(MainQuest, CombatTeam):
         Remember the stars of the cards on screen
         """
         stars = parse_stars(self.config.MainQuestClear.Stars)
-        waits = parse_waits(self.config.MainQuestClear.Waits)
         changed = False
         for code, card in cards.items():
             stage = MainQuestStage.find_code(code)
@@ -202,8 +195,6 @@ class MainQuestClear(MainQuest, CombatTeam):
             if stars.get(code) != card.stars:
                 stars[code] = card.stars
                 changed = True
-            if card.stars >= len(stage.stars) and waits.pop(code, None) is not None:
-                self.config.MainQuestClear.Waits = dump_stars(waits)
         if changed:
             self.config.MainQuestClear.Stars = dump_stars(stars)
 
@@ -308,15 +299,25 @@ class MainQuestClear(MainQuest, CombatTeam):
         logger.info(f'{stage.code}: {card.stars} -> {stars} stars')
         return stars
 
-    def main_quest_wait(self, stage, team_level):
-        waits = parse_waits(self.config.MainQuestClear.Waits)
-        waits[stage.code] = team_level or 0
-        self.config.MainQuestClear.Waits = dump_stars(waits)
+    @cached_property
+    def main_quest_tiers(self):
+        """
+        Returns:
+            TierMemory: A stage is a key 'main_quest:3-4' with one difficulty: lost while it waits
+        """
+        return TierMemory(self.config)
 
-    def main_quest_unwait(self, stage):
-        waits = parse_waits(self.config.MainQuestClear.Waits)
-        if waits.pop(stage.code, None) is not None:
-            self.config.MainQuestClear.Waits = dump_stars(waits)
+    def main_quest_waits(self):
+        """
+        Returns:
+            set[str]: Codes of the stages put aside: lost or without a new star, and neither is the team stronger since
+                then nor are RETRY_DAYS over
+        """
+        return {code for code in (s.code for s in MainQuestStage.instances.values())
+                if self.main_quest_tiers.cap(f'main_quest:{code}') == 0}
+
+    def main_quest_wait(self, stage, result='lost'):
+        self.main_quest_tiers.lost(f'main_quest:{stage.code}', 1, result)
 
     def main_quest_clear(self):
         """
@@ -340,7 +341,7 @@ class MainQuestClear(MainQuest, CombatTeam):
         first_blocked = False
         while 1:
             stars = parse_stars(conf.Stars)
-            waits = parse_waits(conf.Waits)
+            waits = self.main_quest_waits()
             plan = [s for s in plan_stages(stars, waits, team_level, three_stars=conf.ThreeStars)
                     if s.code not in seen and not (first_blocked and not stars.get(s.code))]
             if not plan:
@@ -358,7 +359,6 @@ class MainQuestClear(MainQuest, CombatTeam):
                 first_blocked = True
                 continue
             if card.stars >= len(stage.stars):
-                self.main_quest_unwait(stage)
                 continue
             result = self.main_quest_fight(stage, card)
             if result == 'error':
@@ -366,16 +366,14 @@ class MainQuestClear(MainQuest, CombatTeam):
             fights += 1
             if result == 'lost':
                 logger.warning(f'Lost {stage.code} (recommended Lv.{stage.level}, team Lv.{team_level}), '
-                               f'it waits until the team grows')
-                self.main_quest_wait(stage, team_level)
+                               f'it waits until the team is stronger')
+                self.main_quest_wait(stage, self.combat_result or 'lost')
                 break
-            if result >= len(stage.stars):
-                self.main_quest_unwait(stage)
-            else:
+            if result < len(stage.stars):
                 # The run fought by hand and the one with auto battle after it missed stars: the same team would not
                 # do better now
-                logger.info(f'{stage.code} has {result} stars, it waits until the team grows')
-                self.main_quest_wait(stage, team_level)
+                logger.info(f'{stage.code} has {result} stars, it waits until the team is stronger')
+                self.main_quest_wait(stage)
         return fights
 
     def main_quest_all_done(self):

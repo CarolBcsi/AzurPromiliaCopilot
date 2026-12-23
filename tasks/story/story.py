@@ -45,14 +45,15 @@ from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_OPTION, STORY_SKIP
 from assets.story.quest.asset import HANDIN_CLOSE, HANDIN_SUBMIT, QUEST_GOTO_TARGET, QUEST_PANEL_GOTO
 from module.base.button import ClickButton
-from module.base.words import variants
-from module.notify import notify_player
+from module.base.words import has_any_word, variants
+from module import notify
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
-from module.turns import other_task_due, turn_delay
+from module.turns import TurnLimit, other_task_due, time_up, turn_delay, turn_stopped
 from tasks.base.page import page_main
 from tasks.combat.boss_catch import boss_hp_ratio
 from tasks.combat.field import FieldCombat, FieldWorldGuard, enemy_bars
+from tasks.daily.calls import quests_call
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.interact import INTERACT_AREA
 from tasks.map.keywords import MapPlane
@@ -142,7 +143,8 @@ LEAVE_DIALOGS = ('确定退出副本？',)
 # A screen with one of these as a button, or that names one of these goods, is a decision of the player: no blind tap
 DECISION_BUTTONS = ('确认', '确定', '领取', '选择', '购买', '兑换', '出售', '分解', '召唤')
 DECISION_WORDS = ('秘虹晶', '放生')
-OCR_DECISION = Ocr((0, 60, 1280, 690), name='OCR_DECISION')
+# The text and the buttons of a dialog in the middle, the button of a page at the lower right
+OCR_DECISION = Ocr((260, 260, 1260, 680), name='OCR_DECISION')
 # The counts under the item cards of the hand-in panel, "0/1"
 OCR_HANDIN_COUNTS = Ocr((830, 560, 1190, 606), name='OCR_HANDIN_COUNTS')
 COUNT = re.compile(r'(\d+)\s*/\s*(\d+)')
@@ -350,6 +352,10 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         in: Any
         out: page_main
     """
+    # QuestType of the quests it does, the colour of their markers: 1 for 星之旅谣
+    quest_type = 1
+    # Seconds a dark screen is a loading screen, a narration on black after them is tapped on. None: always loading
+    story_dark_grace = None
     # Why the step at hand cannot go on, set by the handlers: 'items' (a hand-in without the items), 'fight' (the
     # team had to retreat); '' when nothing stopped it
     story_blocker = ''
@@ -478,6 +484,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         """
         logger.info('Story scene: the world HUD is away')
         idle = Timer(STORY_SCENE_TAP).start()
+        dark = Timer(self.story_dark_grace or 0)
         kept = False
         for _ in self.loop(timeout=STORY_SCENE_TIMEOUT):
             if self.is_story_hud():
@@ -485,18 +492,25 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 return True
             if self.ui_additional():
                 idle.reset()
+                dark.clear()
                 continue
             if self.device.image.mean() < STORY_SCENE_DARK:
                 # a loading screen between two places (the quest moving her out of 弗利斯领主家): it ends by itself
-                idle.reset()
-                continue
+                if not dark.started():
+                    dark.start()
+                if self.story_dark_grace is None or not dark.reached():
+                    idle.reset()
+                    continue
+            else:
+                dark.clear()
             if idle.reached():
                 if not kept:
                     self.story_capture('scene')
                     kept = True
-                    if self.is_decision():
-                        self._scene_timer.clear()
-                        raise StoryScene('choice')
+                # before every tap: the question may come after a few lines
+                if self.is_decision():
+                    self._scene_timer.clear()
+                    raise StoryScene('choice')
                 logger.info('Story scene: tap the line')
                 # one spot tapped on purpose until the timeout, not a click loop
                 self.device.click_record_remove(STORY_SCENE_LINE)
@@ -513,7 +527,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         for result in OCR_DECISION.detect_and_ocr(self.device.image):
             text = normalize(result.ocr_text)
             if any(text == normalize(word) for button in DECISION_BUTTONS for word in variants(button)) \
-                    or any(normalize(word) in text for good in DECISION_WORDS for word in variants(good)):
+                    or has_any_word(result.ocr_text, *DECISION_WORDS):
                 logger.warning(f'Story scene: {result.ocr_text}, a decision of the player')
                 return True
         return False
@@ -566,8 +580,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         area = [(b.area[2], (b.area[1] + b.area[3]) // 2 - STORY_CHOICE_HALF, STORY_CHOICE_RIGHT,
                  (b.area[1] + b.area[3]) // 2 + STORY_CHOICE_HALF) for b in rows]
         texts = [Ocr(a, name='OCR_STORY_CHOICE').ocr_single_line(self.device.image) for a in area]
-        goods = [normalize(word) for good in DECISION_WORDS for word in variants(good)]
-        if any(good in normalize(text) for text in texts for good in goods):
+        if any(has_any_word(text, *DECISION_WORDS) for text in texts):
             logger.warning(f'Story choice: {texts}, left to the player')
             raise StoryScene('choice')
         logger.info(f'Story choice: {texts[0]!r}, the first of {texts}')
@@ -656,7 +669,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             if not self.is_story_hud():
                 self.ui_additional()
                 continue
-            image = tracker_image(self.device.image)
+            image = tracker_image(self.device.image, self.quest_type)
             entries = tracker_entries(image, OCR_TRACKER.detect_and_ocr(image))
             state = None
             # The gold entry of 星之旅谣 first; a story part inside a dungeon may be drawn in another colour
@@ -718,7 +731,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     logger.info(f'Story line {state.text}: on {found[0].cn} already, {[t.name for t in there]} done')
                     candidates = [t for t in candidates if t not in there]
         if len(candidates) > 1:
-            marker = quest_marker(self.device.image)
+            marker = quest_marker(self.device.image, self.quest_type)
             here = self.minimap.update(self.device.image).position if self.minimap.plane else None
             if marker is not None and marker.distance and here is not None:
                 def error(target):
@@ -850,7 +863,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         Returns:
             tuple | None: Area of the quest's name in the HUD tracker, None if it is not there
         """
-        image = tracker_image(self.device.image)
+        image = tracker_image(self.device.image, self.quest_type)
         for entry in tracker_entries(image, OCR_TRACKER.detect_and_ocr(image)):
             read = quest_state(entry)
             if read is not None and read.quest == state.quest and entry.box:
@@ -1004,7 +1017,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 continue
             if self.is_world_combat() or self.is_dungeon_fight():
                 settle.clear()
-                if self.story_fight(state) in ('retreat', 'timeout'):
+                if self.story_fight(state) in ('retreat', 'timeout', 'unproven'):
                     self.story_blocker = 'fight'
                     break
                 acted = True
@@ -1016,7 +1029,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 # Quest enemies that do not come by themselves: provoked, never with a kibo plate in sight or a special
                 # kibo near (the owner's rule, FieldCombat.field_fight)
                 fight = False
-                if self.story_fight(state, provoke=True) in ('retreat', 'timeout'):
+                if self.story_fight(state, provoke=True) in ('retreat', 'timeout', 'unproven'):
                     self.story_blocker = 'fight'
                     break
                 acted = True
@@ -1072,7 +1085,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         Returns:
             bool: If stepped
         """
-        marker = quest_marker(self.device.image)
+        marker = quest_marker(self.device.image, self.quest_type)
         if marker is None or marker.distance is None or marker.distance > STORY_NUDGE_RANGE:
             return False
         logger.info(f'Story: face the target, {marker}')
@@ -1210,7 +1223,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         # The game's marker has the last word: the data's point of a go-to may be where the way starts (live 12-04:
         # 前往庄园 at (157.8, 1093.9), the marker 42 m on, at the manor)
         self.device.screenshot()
-        marker = quest_marker(self.device.image) if self.is_in_main() else None
+        marker = quest_marker(self.device.image, self.quest_type) if self.is_in_main() else None
         if marker is not None and marker.distance > MARKER_FAR and form != 'fight':
             # The step may be done on approach and the next one shows the same line (寻找莉莉 x3): read again, the
             # marker's distance picks the step, whose place the walk then plans to (a marker walk has no way
@@ -1277,7 +1290,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             if new is None or (new.target is not None and not new.same(state)):
                 return
             self.device.screenshot()
-            marker = quest_marker(self.device.image) if self.is_in_main() else None
+            marker = quest_marker(self.device.image, self.quest_type) if self.is_in_main() else None
             if marker is not None and marker.distance and (closest is None or marker.distance < closest - FOLLOW_MOVED):
                 # Closer to it is progress too: a long walk to it outlasts the wait (live 12-04: 97 s across
                 # 弗利斯城 to 小麦穗, 11 m from her when the wait ran out)
@@ -1440,7 +1453,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     logger.info('Story marker walk: a row of the step shows in part')
                     joystick.release()
                     return True
-                marker = quest_marker(self.device.image)
+                marker = quest_marker(self.device.image, self.quest_type)
                 if marker is None:
                     lost += 1
                     if lost >= 3:
@@ -1673,7 +1686,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         main quest.
 
         Args:
-            deadline (float): time.time() to end at
+            deadline (Timer | float): See time_up()
 
         Returns:
             StoryRun:
@@ -1686,6 +1699,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         run = StoryRun()
         tried = None
         entered = False
+        grace = Timer(STORY_DUNGEON_GRACE)
         state = self.story_state()
         if state is None and self.is_story_dungeon():
             # A dungeon without a line to follow: from the world the quest log tells where the story stands
@@ -1712,15 +1726,23 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     (tried is None or state.same(tried)):
                 self.story_park(state, parked, run)
                 break
-            # Not in the middle of a story dungeon, what is played of its part would be lost
-            late = time.time() - deadline
-            if not (self.is_story_dungeon() and late < STORY_DUNGEON_GRACE):
-                if late >= 0:
+            if self.is_story_dungeon() and not turn_stopped(self.config):
+                # Not in the middle of a story dungeon, what is played of its part would be lost
+                if time_up(deadline):
+                    grace.start()
+                if grace.started() and grace.reached():
                     run.end = 'time'
                     break
-                if self.story_yields():
-                    run.end = 'yield'
-                    break
+            elif time_up(deadline):
+                if self.is_story_dungeon():
+                    # Stopped by the player in there, not the fault of the step
+                    parked.tries = max(parked.tries - 1, 0)
+                    parked_save(self.config, parked)
+                run.end = 'time'
+                break
+            elif self.story_yields():
+                run.end = 'yield'
+                break
             if tried is None or state.same(tried) or not parked.tries:
                 # Counted before it starts, a try that ends in a crash counts too. The steps inside a story dungeon
                 # are one record: only what is tried again counts
@@ -1786,17 +1808,18 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             logger.info('Story: another task is due, it goes first')
             self.config.task_delay(minute=STORY_YIELD)
             return
-        deadline = time.time() + self.config.StoryQuest.TimeLimit * 60
+        deadline = TurnLimit(self.config, self.config.StoryQuest.TimeLimit * 60).start()
         run = self.story_run(deadline)
         self.config.StoryQuest.Status = '\n'.join(run.status)
         logger.info(run.status[0])
         logger.info(run.status[1])
         if run.blocked:
             # Parked in this run, told once
-            notify_player(self.config, '主线需要手动完成一步 / main story needs you', '\n'.join(run.status))
+            english = notify.notify_lang(self.config) == 'en-US'
+            notify.send(self.config, 'need_you', 'Main story needs you' if english else '主线需要手动完成一步',
+                        [run.status[english]])
         if run.steps:
-            self.config.task_call('DailyQuest', force_call=False)
-            self.config.task_call('BattlePass', force_call=False)
+            quests_call(self.config)
         if run.end == 'restart':
             # The step has its try counted, a failure of the task it is not
             self.config.task_call('RestartGame')

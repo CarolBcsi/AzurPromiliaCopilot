@@ -10,10 +10,8 @@ from tasks.explore.region_plan import (
     filter_targets_by_regions,
     parse_region_tokens,
     resolve_active_planes,
-    sort_legs_by_region_plan,
     sync_explore_dashboard,
 )
-from tasks.map.keywords import Teleport
 from tasks.map.route.extra import story_object_ids
 from tasks.map.route.planner import RouteLeg, RouteStop
 from tasks.map.route.record import RouteRecord
@@ -125,13 +123,6 @@ def test_smart_auto_and_custom_region_plan_and_leg_ordering(tmp_path):
     assert set(done_100) == {'缘岩山地', '狼嚎平原'}
     assert '倚风林地(64% 剩1项)' in active_focus_text(100000, auto_plan)
 
-    tp = Teleport.find(1000001)
-    stop_j = RouteStop(t_jiying_1.position, 'astraxiom', target=t_jiying_1)
-    leg_jiying = RouteLeg(teleport=tp, stops=[stop_j], length=50.0)
-    leg_yifeng = RouteLeg(teleport=tp, stops=[RouteStop(t_yifeng.position, 'astraxiom', target=t_yifeng)], length=200.0)
-    ordered_legs = sort_legs_by_region_plan([leg_jiying, leg_yifeng], auto_plan, lambda leg: 1000.0 / leg.length)
-    assert ordered_legs[0] is leg_yifeng
-
     # 2. Custom sub-region selection: strictly respects user's order 迹影崖谷 -> 雾叶密林 and excludes 倚风林地
     filtered = filter_targets_by_regions(
         100000, targets, region_mode='custom', configured_regions=('MapRegion_100005', 'MapRegion_100002')
@@ -143,6 +134,33 @@ def test_smart_auto_and_custom_region_plan_and_leg_ordering(tmp_path):
     )
     assert [d.region_cn for d in custom_plan if d.status == 'selected'] == ['迹影崖谷', '雾叶密林']
     assert '倚风林地' in {d.region_cn for d in custom_plan if d.status == 'excluded'}
+
+
+def test_lowest_percentage_first(tmp_path):
+    store = ExplorePanelStore(ConfigFile('lowest', 'explore_panel', folder=str(tmp_path)))
+    planes = (100000, 101000, 200000)
+    # No panel read yet: the order the player gave
+    assert resolve_active_planes(planes, region_mode='lowest', panel_store=store) == [100000, 101000, 200000]
+    percent = {100001: 100, 100002: 71, 100003: 64, 100004: 90, 100005: 64, 101001: 58, 101002: 40, 101003: 77}
+    for plane in (100000, 101000):
+        store.save_plane_stats(plane, [
+            RegionExploreStats(plane=plane, region_id=rid, region_cn='', percent=value)
+            for rid, value in percent.items() if rid // 1000 * 1000 == plane
+        ])
+    assert resolve_active_planes(planes, region_mode='lowest', panel_store=store) == [101000, 100000, 200000]
+    assert resolve_active_planes(planes, region_mode='auto', panel_store=store) == [100000, 101000, 200000]
+    # Only the sub-regions the player chose count
+    chosen = ['MapRegion_100003', 'MapRegion_101003']
+    assert resolve_active_planes(planes, 'lowest', chosen, panel_store=store) == [100000, 101000]
+
+    first = [d for d in build_region_plan(100000, select_targets(100000, categories=['chest']),
+                                                panel_store=store, region_mode='lowest') if d.status == 'selected']
+    assert [d.official_pct for d in first] == sorted(d.official_pct for d in first)
+    assert first[0].official_pct == 64 and '最低优先' in first[0].reason
+    # 融冬湖 has no fixed chest left to plan, 终战之痕 (101004) was not read: after the ones known
+    second = [d.region_id for d in build_region_plan(101000, select_targets(101000, categories=['chest']),
+                                                     panel_store=store, region_mode='lowest') if d.status == 'selected']
+    assert second[:2] == [101001, 101003] and set(second[2:]) <= {101004}
 
 
 def test_sync_explore_dashboard_uses_official_panel_and_live_focus(tmp_path):
@@ -217,7 +235,7 @@ def test_per_subregion_route_isolation_and_recessed_overhang_detection(monkeypat
     from tasks.explore.collectibles import WorldCollectibles
     from tasks.explore.region_plan import build_region_plan, group_targets_by_decisions
     from tasks.map.control.control import MapControl
-    from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
+    from tasks.map.route.planner import RoutePlan
     from tasks.map.route.target import RouteTarget
 
     # 1. Sub-region route planning strictly isolates buckets so #1 never bleeds into #3 across borders

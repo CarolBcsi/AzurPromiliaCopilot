@@ -33,6 +33,15 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Alas -----
     Game: "alas.Game"
     CloudGame: "alas.CloudGame"
+    ErrorHandling: "alas.ErrorHandling"
+    TaskTurns: "alas.TaskTurns"
+
+    # ----- Notify -----
+    Notify: "alas.Notify"
+
+    # ----- DailyReport -----
+    # Scheduler: "alasio.SchedulerEnable"
+    DailyReport: "alas.DailyReport"
 
     # ----- DataUpdate -----
     # Scheduler: "alasio.SchedulerEnableU04"
@@ -125,6 +134,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeTotem: "home.HomeTotem"
     HomeForge: "home.HomeForge"
     HomeOrder: "home.HomeOrder"
+    HomeLoop: "home.HomeLoop"
 
     # ----- HomeCook -----
     # Scheduler: "alasio.SchedulerEnableU04"
@@ -187,9 +197,20 @@ class ConfigGenerated(AlasioConfigBase):
     """
     ========== nav: kibo ==========
     """
+    # ----- SpecialKibo -----
+    SpecialKibo: "kibo.SpecialKibo"
+
     # ----- KiboCatch -----
     # Scheduler: "alasio.SchedulerEnableU04"
     KiboCatch: "kibo.KiboCatch"
+
+    # ----- KiboCollect -----
+    # Scheduler: "alasio.SchedulerU04"
+    KiboCollect: "kibo.KiboCollect"
+
+    # ----- KiboRare -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    KiboRare: "kibo.KiboRare"
 
     # ----- KiboDuel -----
     # Scheduler: "alasio.SchedulerEnableU04"
@@ -260,6 +281,7 @@ class ConfigGenerated(AlasioConfigBase):
     ShopDusk: "shop.ShopDusk"
     ShopStarTrack: "shop.ShopStarTrack"
     ShopShiny: "shop.ShopShiny"
+    ShopEvent: "shop.ShopEvent"
     ShopTickets: "shop.ShopTickets"
     ShopShinySpent: "shop.ShopShinySpent"
 
@@ -278,6 +300,10 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- StoryQuest -----
     # Scheduler: "alasio.SchedulerU04"
     StoryQuest: "story.StoryQuest"
+
+    # ----- SideQuest -----
+    # Scheduler: "alasio.SchedulerU04"
+    SideQuest: "story.SideQuest"
 
     """
     ========== nav: tool ==========
@@ -326,10 +352,12 @@ class ConfigGenerated(AlasioConfigBase):
     KiboFarmRate: "dashboard.KiboFarmRate"
     KiboShinySeen: "dashboard.KiboShinySeen"
     KiboShinyCaught: "dashboard.KiboShinyCaught"
+    KiboCollected: "dashboard.KiboCollected"
     KiboDuelToday: "dashboard.KiboDuelToday"
     KiboDuelWeek: "dashboard.KiboDuelWeek"
     KiboCodex: "dashboard.KiboCodex"
     KiboBoxFill: "dashboard.KiboBoxFill"
+    KiboBoxValuable: "dashboard.KiboBoxValuable"
     KiboShell: "dashboard.KiboShell"
     KiboEggWeek: "dashboard.KiboEggWeek"
     GrowTeamLevel: "dashboard.GrowTeamLevel"

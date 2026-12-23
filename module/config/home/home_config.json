@@ -199,6 +199,13 @@
         "dt": "checkbox",
         "value": true
       },
+      "Balance": {
+        "task": "Home",
+        "group": "HomeLabour",
+        "arg": "Balance",
+        "dt": "checkbox",
+        "value": false
+      },
       "Swap": {
         "task": "Home",
         "group": "HomeLabour",
@@ -338,6 +345,19 @@
         "arg": "Refresh",
         "dt": "checkbox",
         "value": true
+      }
+    }
+  },
+  "card-Home-HomeLoop": {
+    "_info": {"group": "HomeLoop", "arg": "_info", "card": "card-Home-HomeLoop"},
+    "HomeLoop": {
+      "Mode": {
+        "task": "Home",
+        "group": "HomeLoop",
+        "arg": "Mode",
+        "dt": "select",
+        "value": "off",
+        "option": ["off", "dry_run"]
       }
     }
   },

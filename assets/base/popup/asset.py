@@ -23,6 +23,17 @@ ADVENTURE_MAP_CHECK = Asset(
         ),
     )
 )
+# 外观 on show after a reward gave one (返回 / 前往更换): the lines of made-up script under its name, the same in every language
+APPEARANCE_CHECK = Asset(
+    path=_path_, name='APPEARANCE_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(98, 160, 300, 194), color=(49, 56, 61)
+            # source='~appearance_skin.webp'
+        ),
+    )
+)
 # Reward popup: the hint text, click the blank area below to close
 GET_REWARD = Asset(
     path=_path_, name='GET_REWARD',
@@ -36,6 +47,21 @@ GET_REWARD = Asset(
         Template(
             lang='jp', area=(516, 572, 762, 595), color=(81, 89, 91)
             # source='~jp_reward.webp'
+        ),
+    )
+)
+# Arrow in the corner of a speech bubble of a page's guide, shown on the first visit
+GUIDE_BUBBLE_NEXT = Asset(
+    path=_path_, name='GUIDE_BUBBLE_NEXT',
+    search=(0, 0, 1280, 720),
+    template=lambda: (
+        Template(
+            area=(759, 386, 780, 402), color=(227, 232, 234)
+            # source='~jp_event_guide1.webp'
+        ),
+        Template(
+            frame=2, area=(590, 679, 611, 694), color=(211, 216, 218)
+            # source='~jp_event_guide4.webp'
         ),
     )
 )
@@ -76,6 +102,19 @@ GUIDE_CARD_CLOSE = Asset(
         ),
     )
 )
+# The star that ties the bubble of a forced guide (点击 / 长按 ...) to the one place the game takes a touch on
+GUIDE_SPOT = Asset(
+    path=_path_, name='GUIDE_SPOT',
+    search=(0, 0, 1280, 720),
+    similarity=0.92,
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(114, 556, 137, 579), color=(183, 191, 184)
+            # source='~mount_roulette_guide.webp'
+        ),
+    )
+)
 # 确定 of the input box of Android over the game (the number keyboard): a box left open is closed with BACK
 IME_CHECK = Asset(
     path=_path_, name='IME_CHECK',
@@ -87,6 +126,16 @@ IME_CHECK = Asset(
         Template(
             lang='jp', area=(1148, 184, 1205, 214), color=(189, 189, 190)
             # source='~jp_ime_text.webp'
+        ),
+    )
+)
+# The X of the info card of an item, opened by a tap on its icon
+ITEM_DETAIL_CLOSE = Asset(
+    path=_path_, name='ITEM_DETAIL_CLOSE',
+    template=lambda: (
+        Template(
+            area=(1140, 187, 1172, 219), color=(55, 55, 53)
+            # source='~item_detail.webp'
         ),
     )
 )
