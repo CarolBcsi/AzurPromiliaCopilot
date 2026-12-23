@@ -242,7 +242,7 @@ def side(work, monkeypatch, request):
     """One side quest whose steps move on, each a new one"""
     from tasks.story import side_story
     main = side_story.SideQuest(Config('template'), device=SimpleNamespace())
-    main.journal_side_list = lambda: [SimpleNamespace(id=203004, cn='')]
+    main.journal_side_list = lambda: [SimpleNamespace(id=203004, cn='', jp='')]
     main.journal_side_track = lambda quest: True
     main.track_player = lambda names: None
     main.track_end = lambda later=False: None

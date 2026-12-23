@@ -216,6 +216,20 @@ def screens_joined(last, texts):
     return any(pair in pairs for pair in zip(texts, texts[1:]))
 
 
+def name_told(tracked):
+    """
+    Args:
+        tracked (str): Name of the tracked quest as read, '' for none
+
+    Returns:
+        bool: If it can be put back later. Not if it may be more than one quest (·一 read as a dash)
+    """
+    if len(quests_of(normalize(tracked))) > 1:
+        logger.warning(f'Side quest tracked now: {tracked} may be more than one quest, it could not be put back')
+        return False
+    return True
+
+
 class TrackedNote:
     """
     The side quest the player had tracked before a task tracked another one. One note for all tasks: the quest that a
@@ -252,10 +266,9 @@ class TrackedNote:
     def is_ours(self, tracked):
         """
         Returns:
-            bool | None: If a task tracked it, None if the line does not tell
+            bool: If a task tracked it, or may have: a line that never tells must not keep the note open for ever
         """
-        results = [is_quest(names, tracked) for names in self.ours]
-        return True if True in results else None if None in results else False
+        return any(is_quest(names, tracked) is not False for names in self.ours)
 
     def miss(self):
         """The whole quest log was read without the quest"""
@@ -276,6 +289,8 @@ class TrackedNote:
 class SideJournal(UI):
     # If the tracked quest was looked at in this run, see track_player()
     track_looked = False
+    # If a quest done in this run was the player's, see track_finished()
+    track_done = False
     # (text, box) of the lines of the list as read last, and the list on that screen
     journal_rows = ()
     journal_image = None
@@ -398,9 +413,6 @@ class SideJournal(UI):
             name = self.journal_tracked_look()
             if name is not None and name == last:
                 logger.attr('SideTracked', name or 'none')
-                if len(quests_of(normalize(name))) > 1:
-                    logger.warning(f'Quest log: {name} may be more than one quest')
-                    return None
                 return name
             last = name
         logger.warning('Quest log: the tracked side quest was not read')
@@ -469,8 +481,8 @@ class SideJournal(UI):
 
     def track_begin(self, tracked, names):
         """
-        Track the quest of a visit. The player's is noted before, track_end() puts it back. No visit while a note is
-        open.
+        Track the quest of a visit. The player's is noted before, track_end() puts it back. No visit if a note is still
+        open, it is never written over, or if the name read may be more than one quest (·一 read as a dash).
 
         Args:
             tracked (str): journal_tracked()
@@ -489,6 +501,8 @@ class SideJournal(UI):
             return False
         if is_quest(names, tracked) is True:
             return True
+        if not name_told(tracked):
+            return False
         note.add(tracked, names)
         return bool(self.track(names))
 
@@ -513,10 +527,23 @@ class SideJournal(UI):
             return
         self.track_looked = True
         tracked = self.journal_tracked()
-        if tracked is None:
+        if tracked is None or not name_told(tracked):
             logger.warning('The side quest tracked now was not read, it can not be put back after the run')
             return
         note.add(tracked, names)
+
+    def track_finished(self, names):
+        """
+        A quest left the tracker and was not in the whole quest log after it. If it is the player's, that is the first
+        of the two readings that drop the note, track_end() of the same run may be the second.
+
+        Args:
+            names (tuple[str, ...]): Names of the quest
+        """
+        note = self.track_note()
+        if note.name and is_quest(names, note.name) is True:
+            self.track_done = True
+            note.miss()
 
     @contextmanager
     def track_hold(self):
@@ -530,7 +557,7 @@ class SideJournal(UI):
             in: Any
             out: page_main if the tracked quest was changed
         """
-        self.track_looked = False
+        self.track_looked = self.track_done = False
         self.track_end(later=True)
         hold = SimpleNamespace(leave=False)
         try:
@@ -573,7 +600,7 @@ class SideJournal(UI):
             done = self.track_restore(note, later)
             if done:
                 note.clear()
-            elif done is None and later:
+            elif done is None and (later or self.track_done):
                 # Done by the player meanwhile, or a row not seen: two runs have to say so
                 note.miss()
             self.ui_goto_main()
@@ -600,14 +627,9 @@ class SideJournal(UI):
             return False
         if tracked == note.name or note.name and tracked and same_quest(note.name, tracked):
             return True
-        if later and tracked:
-            ours = note.is_ours(tracked)
-            if ours is None:
-                # The player's choice or a quest of a task: looked at again in the next run
-                return False
-            if not ours:
-                logger.info(f'{tracked} is tracked since, it stays')
-                return True
+        if later and tracked and not note.is_ours(tracked):
+            logger.info(f'{tracked} is tracked since, it stays')
+            return True
         if not note.name:
             return self.untrack()
         result = self.track(note.name)

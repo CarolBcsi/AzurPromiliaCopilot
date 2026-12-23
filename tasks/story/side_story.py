@@ -706,6 +706,7 @@ class SideQuest(SideJournal, StoryQuest):
                         logger.info(f'Side quest done: {quest.cn} ({quest.id})')
                         skip_store.clear_tries(quest)
                         run.quests.append(quest.cn)
+                        self.track_finished((quest.cn, quest.jp))
                 left = []
                 candidates = [
                     q for q in accepted

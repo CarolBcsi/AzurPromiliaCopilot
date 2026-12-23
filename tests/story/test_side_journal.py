@@ -6,8 +6,8 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
-from tasks.story.keywords import Quest
 from module.exception import GameStuckError
+from tasks.story.keywords import Quest
 from tasks.story.side_journal import (
     OCR_JOURNAL_PANEL, SideJournal, TrackedNote, is_quest, quests_listed, same_quest)
 
@@ -111,7 +111,9 @@ class Log(SideJournal):
     it and leaves for the big map; taps number `lost` do nothing
     """
 
-    def __init__(self, monkeypatch, tracked='', rows=ROWS, lost=()):
+    def __init__(self, monkeypatch, tracked='', rows=ROWS, lost=(), read=None):
+        # `read`: name -> what the OCR makes of it on the tracked row
+        self.read = read or {}
         self.rows, self.now_tracked, self.lost = list(rows), tracked, lost
         self.opened, self.selected, self.taps, self.now = False, '', 0, 0.
         self.file = FakeFile()
@@ -143,7 +145,7 @@ class Log(SideJournal):
         return self.opened
 
     def journal_tracked_look(self):
-        return self.now_tracked
+        return self.read.get(self.now_tracked, self.now_tracked)
 
     def journal_read(self, find=()):
         self.journal_side()
@@ -210,6 +212,7 @@ class TestTrack:
 
 class TestNote:
     PLAYER, DUEL, SIDE = ROWS[0], (ROWS[4],), (ROWS[3], '宝石争奪戦')
+    DASH = {'新芽山谷强者对决·一': '新芽山谷强者对决—', '缘结一会·一': '缘结一会—', '缘结一会·二': '缘结一会—'}
 
     def left(self, main):
         """The next run of a task"""
@@ -266,10 +269,10 @@ class TestNote:
         main = Log(monkeypatch, tracked=ROWS[2])
         main.track_note().add(self.PLAYER, (ROWS[1], '縁結び・一'))
         assert self.left(main) is None and main.now_tracked == ROWS[2]
-        # A line that does not tell: nothing is changed, the note stays
-        main = Log(monkeypatch, tracked='缘结一会·')
+        # A line that never tells is taken for ours: the note must not stay open for ever
+        main = Log(monkeypatch, tracked=ROWS[1], read=self.DASH)
         main.track_note().add(self.PLAYER, (ROWS[1],))
-        assert self.left(main) == self.PLAYER and main.taps == 0
+        assert self.left(main) is None and main.now_tracked == self.PLAYER
 
     def test_tracked_by_the_game_in_the_run(self, monkeypatch):
         main = Log(monkeypatch, tracked=ROWS[5])
@@ -313,3 +316,43 @@ class TestNote:
         with pytest.raises(GameStuckError):
             self.left(main)
         assert main.track_note().name == self.PLAYER
+
+    @pytest.mark.parametrize('player', [ROWS[0], ''])
+    def test_dash_on_our_quest(self, monkeypatch, player):
+        # The number of the duel quest is not read: tracked and put back all the same, also in a later run
+        main = Log(monkeypatch, tracked=player, read=self.DASH)
+        assert main.track_begin(main.journal_tracked(), NAMES) and main.now_tracked == ROWS[4]
+        main.track_end()
+        assert main.now_tracked == player and main.track_note().name is None
+        main = Log(monkeypatch, tracked=ROWS[4], read=self.DASH)
+        main.track_note().add(player, NAMES)
+        assert self.left(main) is None and main.now_tracked == player
+
+    def test_dash_on_the_players_quest(self, monkeypatch):
+        # Which part it is can not be noted: a visit changes nothing, a run goes on without a note
+        main = Log(monkeypatch, tracked=ROWS[2], read=self.DASH)
+        assert not main.track_begin(main.journal_tracked(), NAMES) and main.taps == 0
+        with main.track_hold():
+            main.track_player(self.SIDE)
+            assert main.track_note().name is None
+
+    def test_finished_by_the_run(self, monkeypatch):
+        # The player's own quest is done in the run: the log without it is read at its end and once more
+        main = Log(monkeypatch, tracked=self.PLAYER)
+        with main.track_hold():
+            main.track_player(self.SIDE)
+            main.rows, main.now_tracked, main.opened = ROWS[1:], '', False
+            main.track_finished(self.SIDE)
+            assert main.track_note().missed == 0
+            main.track_finished((self.PLAYER, ''))
+            assert main.track_note().name == self.PLAYER
+        assert main.track_note().name is None
+
+    def test_finished_was_misread(self, monkeypatch):
+        # It is in the log on the second reading
+        main = Log(monkeypatch, tracked=self.PLAYER)
+        with main.track_hold():
+            main.track_player(self.SIDE)
+            main.track(self.SIDE)
+            main.track_finished((self.PLAYER, ''))
+        assert main.now_tracked == self.PLAYER and main.track_note().name is None

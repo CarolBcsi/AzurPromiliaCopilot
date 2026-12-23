@@ -317,6 +317,12 @@ class TestTracked:
         assert main.duel_master(TERARA, record) == (False, 0)
         assert main.tracks == [] and main.walks == [] and main.track_note().name is None and record.absences == {}
 
+    def test_may_be_two(self):
+        record = DuelRecord(FakeFile())
+        main = Visit(['talk'], tracked='缘结一会—')
+        assert main.duel_master(TERARA, record) == (False, 0)
+        assert main.tracks == [] and main.walks == [] and main.track_note().name is None and main.calls == ['main']
+
     def test_not_taken(self):
         record = DuelRecord(FakeFile())
         main = Visit(['talk'], listed=False)
