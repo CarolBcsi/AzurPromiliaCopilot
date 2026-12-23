@@ -76,6 +76,32 @@ class TestEarly:
         assert not EventSim.sim_early_known(rows)
 
 
+class TestLeave:
+    @pytest.mark.parametrize('ident, text', [
+        (60001, '「花逢ひの縁契りて」から退出しますか?'), (60001, '「花逢ひの縁契りて」から退出しますか？'),
+        (60001, '是否离开「花会缘结之约」'), (60001, '是否离开「花会缘结之约」?'),
+        (60002, '「刃鳴散る!狩猟の祭典」から退出しますか?現在の進捗は自動保存されます。'),
+        (60002, '是否离开「刃鸣！狩猎盛典！」？当前进度将自动保存')])
+    @image('event/sim/jp_sim_leave.webp')
+    def test_leave(self, main: EventSim, ident, text):
+        main.sim_load(ident)
+        assert main.sim_is_leave(text)
+
+    @pytest.mark.parametrize('text', [
+        # Gives the run up
+        '是否放弃当前修习进度，重新开始花会缘结之约？',
+        '現在の修行の進捗を放棄し、「花逢ひの縁契りて」をやり直しますか？',
+        '現在の修行進捗を破棄し、「花逢ひの縁契りて」を最初からやり直しますか？',
+        # Another place, or something more than the question
+        '「花逢ひの縁契りて」から退出しますか?修行の進捗は失われます。', '是否离开「刃鸣！狩猎盛典！」',
+        '狩猟から退出しますか？',
+        '是否离开「花会缘结之约」？需要消耗秘虹晶', '「花逢ひの縁契りて」', '是否离开', ''])
+    @image('event/sim/jp_sim_leave.webp')
+    def test_other_question(self, main: EventSim, text):
+        main.sim_load(60001)
+        assert not main.sim_is_leave(text)
+
+
 class TestEnter:
     """
     The page that opened has to have the name of the event, on both clients. On another one nothing is touched
@@ -90,6 +116,7 @@ class TestEnter:
         monkeypatch.setattr(EVENT_TABS, 'insight', lambda *_, **__: True)
         monkeypatch.setattr(main, 'handle_sim_guide', lambda: False)
         monkeypatch.setattr(main, 'loop', lambda **_: iter(range(200)))
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
         return clicks
 
     @pytest.mark.parametrize('ident', [60001, 60002])
