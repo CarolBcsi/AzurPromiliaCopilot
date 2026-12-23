@@ -144,7 +144,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Cultivate fields** (off by default)
 - Expands the homestead, cultivates fields, and places finished buildings and totems.
-- Uses free ground only. It never moves or puts away what you placed.
+- Uses free ground only. It never moves or puts away what you placed. It looks for about 5 minutes at most, and goes on the next day if it found none.
 
 **Food table, Kibo labour**
 - Refills the table by what the working kibo eat, only with the "Foods to use".
