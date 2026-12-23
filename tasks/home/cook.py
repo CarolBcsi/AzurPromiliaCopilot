@@ -46,9 +46,23 @@ COOK_QUEUE_ICON_SCALE = 0.2
 
 
 def guide_biscuit_target(feed_target, satiety, capacity, stock_floor):
+    """
+    Biscuits to have in the bag and in the pot: two feeds, less what lies on the table. With only what the table missed
+    at the moment the bag was empty at the next feed (live 12-23: 6 cooked at 04:00, none at 04:47, the table at 0 from
+    09:35 to 13:52).
+
+    Args:
+        feed_target (int): See HomeFeed.feed_target()
+        satiety (int): On the table
+        capacity (int): Of the table, 0 if not read
+        stock_floor (int): HomeCook.TargetStock
+
+    Returns:
+        int: 0 if the table alone holds two feeds
+    """
     if capacity <= 0:
         return 0
-    missing = min(feed_target, capacity) - satiety
+    missing = 2 * min(feed_target, capacity) - satiety
     if missing <= 0:
         return 0
     per_biscuit = HomeFood.find(GUIDE_BISCUIT_ITEM).pet_satiety

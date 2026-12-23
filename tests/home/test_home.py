@@ -283,10 +283,15 @@ class TestSatietyRate:
         assert main.feed_target() == 1200
         main.satiety_rate = lambda: 825.
         assert main.feed_target() == 4950
+        assert main.table_hours() is None
+        main.hub_satiety = (1650, 30700)
+        assert main.table_low() and main.table_hours() == 2
+        main.hub_satiety = (4950, 30700)
+        assert not main.table_low() and main.table_hours() == 6
 
 
 class TestChoreDelay:
-    def minutes(self, monkeypatch, finish, hungry, hours=4):
+    def minutes(self, monkeypatch, finish, food, hours=4):
         from types import SimpleNamespace
 
         from alasio.base.timer import getnow
@@ -295,23 +300,82 @@ class TestChoreDelay:
         monkeypatch.setattr(home, 'home_hours', lambda config: hours)
         targets = []
         config = SimpleNamespace(task_delay=lambda target, server_update: targets.append(target))
-        home.chore_delay(config, finish, collect_early=hungry)
+        home.chore_delay(config, finish, food_hours=food)
         return round((targets[0] - getnow()).total_seconds() / 60)
 
     def test_hungry(self, monkeypatch):
         # the first batch is done after 80 min, half of them after 3 h
         finish = [4800, 3 * 3600, 5 * 3600]
-        assert self.minutes(monkeypatch, finish, hungry=False) == 182
-        assert self.minutes(monkeypatch, finish, hungry=True) == 82
+        assert self.minutes(monkeypatch, finish, food=None) == 182
+        assert self.minutes(monkeypatch, finish, food=0) == 82
 
     def test_hungry_and_short_batches(self, monkeypatch):
         # batches of 1-2 min while the table never fills: not a run after each of them
-        assert self.minutes(monkeypatch, [0, 60, 120], hungry=True) == 62
-        assert self.minutes(monkeypatch, [60], hungry=True, hours=1) == 17
+        assert self.minutes(monkeypatch, [0, 60, 120], food=0) == 62
+        assert self.minutes(monkeypatch, [60], food=0, hours=1) == 17
+
+    def test_food_left(self, monkeypatch):
+        # fetched two hours before the table is empty, not before the first batch is done
+        finish = [4800, 3 * 3600, 5 * 3600]
+        assert self.minutes(monkeypatch, finish, food=4) == 122
+        assert self.minutes(monkeypatch, finish, food=3) == 82
+        assert self.minutes(monkeypatch, finish, food=6) == 182
 
     def test_nothing_cooks(self, monkeypatch):
-        assert self.minutes(monkeypatch, [], hungry=True) == 242
+        assert self.minutes(monkeypatch, [], food=0) == 242
 
     def test_never_later(self, monkeypatch):
         finish = [9 * 3600, 10 * 3600]
-        assert self.minutes(monkeypatch, finish, hungry=True) == self.minutes(monkeypatch, finish, hungry=False)
+        assert self.minutes(monkeypatch, finish, food=0) == self.minutes(monkeypatch, finish, food=None)
+
+
+class TestHomeCookFeeds:
+    def run(self, monkeypatch, satiety, fed, enable=True):
+        from types import SimpleNamespace
+
+        from tasks.home import home
+        done = []
+        monkeypatch.setattr(home, 'home_coin_guide', lambda config: True)
+        monkeypatch.setattr(home, 'home_arg', lambda config, group, arg, default: enable)
+        monkeypatch.setattr(home, 'quests_call', lambda config: done.append('quests'))
+        monkeypatch.setattr(home, 'chore_delay', lambda config, finish, food_hours: done.append(food_hours))
+        main = home.HomeCookTask.__new__(home.HomeCookTask)
+        main.config = SimpleNamespace()
+        main.loop_begin = main.home_state = lambda: None
+        main.ui_ensure = main.loop_end = lambda _: None
+        main.cook_guide = lambda: (0, [600])
+        main.feed_target = lambda: 3672
+        main.feed_rate = lambda: 612
+        main.hub_satiety = (satiety, 30700)
+
+        def feed():
+            done.append('feed')
+            main.hub_satiety = (satiety + fed, 30700)
+            return int(fed > 0)
+
+        main.feed = feed
+        home.HomeCookTask.run(main)
+        return done
+
+    def test_empty_table(self, monkeypatch):
+        # live 2026-12-23 11:07: the food was taken out of the pot and the table stayed at 0 until Home at 13:52
+        assert self.run(monkeypatch, 0, 3672) == ['feed', 'quests', 6]
+        # nothing in the bag either
+        assert self.run(monkeypatch, 0, 0) == ['feed', 0]
+
+    def test_full_or_off(self, monkeypatch):
+        assert self.run(monkeypatch, 4896, 0) == [8]
+        assert self.run(monkeypatch, 0, 0, enable=False) == [None]
+
+
+class TestGuideBiscuits:
+    def test_two_feeds(self):
+        from tasks.home.cook import guide_biscuit_target
+        # live 2026-12-23: 04:00 26 were wanted, 6 cooked; at 04:47 none with the bag empty
+        assert guide_biscuit_target(3719, 2445, 30700, 20) == 100
+        assert guide_biscuit_target(3719, 3839, 30700, 20) == 72
+        assert guide_biscuit_target(3672, 0, 30700, 20) == 147
+        # the table holds two feeds, a small table, a table not read
+        assert guide_biscuit_target(3672, 7400, 30700, 20) == 0
+        assert guide_biscuit_target(3672, 500, 1000, 20) == 30
+        assert guide_biscuit_target(3672, 0, 0, 20) == 0
