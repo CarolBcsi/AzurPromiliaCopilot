@@ -109,6 +109,11 @@ class TestDay:
         assert main.delays == ['update']
         assert SideQuestSkipStore(main.config).tries == {}
 
+    def test_no_side_quest(self):
+        main = Runner([], {})
+        main.run()
+        assert main.delays == ['update'] and main.calls == []
+
     def test_unread_tracker_has_a_limit(self):
         main = Runner([ECHO], {ECHO.id: 'retry'})
         for _ in range(SIDE_QUEST_TRIES + 2):
