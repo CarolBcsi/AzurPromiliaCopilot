@@ -340,12 +340,13 @@ class HomeUI(UI):
         if short:
             self.config.task_call('Gather', force_call=False)
 
-    def bug_capture(self, name):
+    def bug_capture(self, name, image=None):
         """
         Keep the screen of something that went wrong, UID and nickname masked: log/bug/<name>_<time>.webp
 
         Args:
             name (str):
+            image (np.ndarray): A screenshot of before, default the current one
         """
         import os
         import time
@@ -355,7 +356,7 @@ class HomeUI(UI):
         folder = os.path.join(str(env.PROJECT_ROOT), 'log', 'bug')
         os.makedirs(folder, exist_ok=True)
         file = os.path.join(folder, f'{name}_{time.strftime("%Y%m%d_%H%M%S")}.webp')
-        image_save(file, privacy_mask(self.device.image))
+        image_save(file, privacy_mask(self.device.image if image is None else image))
         logger.warning(f'Bug capture: {file}')
 
     def record_satiety(self, current, total):

@@ -32,6 +32,11 @@ FRAMES = {name: frame(name) for name in (
 # 耕作模式 with 吸附对齐 on and free ground: the grey hoe of the snap frame lit up like on the first frame
 FRAMES['farm_lit'] = FRAMES['scene_farm_mode_snap'].copy()
 FRAMES['farm_lit'][490:575, 1015:1100] = FRAMES['scene_farm_mode'][490:575, 1015:1100]
+# The golden frame is on the card tapped, 旱田 on the live frames: 良田 88 px to its right
+for name in ('farm_lit', 'scene_farm_mode', 'scene_farm_mode_snap'):
+    good = FRAMES[name].copy()
+    good[612:708, 636:725], good[612:708, 548:637] = FRAMES[name][612:708, 548:637], FRAMES[name][612:708, 636:725]
+    FRAMES[f'{name}_good'] = good
 
 
 def overlap(a, b):
@@ -45,7 +50,7 @@ class SimHome(SimDevice):
     a field on the 2 m grid of 吸附对齐.
     """
 
-    def __init__(self, clock, expansion, taken=(), bar=None, unreachable=(), caps=(44, 20)):
+    def __init__(self, clock, expansion, taken=(), bar=None, unreachable=(), caps=(44, 20), idle=0, missed_cards=0):
         self.areas = place_areas(expansion)
         self.position = SCENE_SPAWN
         self.taken = [tuple(r) for r in taken]
@@ -56,6 +61,9 @@ class SimHome(SimDevice):
         self.snap = False
         self.fields = [0, 0]
         self.caps = caps
+        # taps on the lit hoe that make nothing, taps on a card that do not select it
+        self.idle = idle
+        self.missed_cards = missed_cards
         self.card = 0
         self.placed = []
         self.walks = []
@@ -85,10 +93,11 @@ class SimHome(SimDevice):
         if self.mode == 'build':
             return FRAMES['scene_build_fits' if self.fits(self.building_rect()) else 'scene_build_overlap']
         if self.mode == 'farm':
+            good = '_good' if self.card else ''
             if not self.snap:
-                return FRAMES['scene_farm_mode']
+                return FRAMES[f'scene_farm_mode{good}']
             fits = self.fields[self.card] < self.caps[self.card] and self.fits(self.field_rect())
-            return FRAMES['farm_lit' if fits else 'scene_farm_mode_snap']
+            return FRAMES[('farm_lit' if fits else 'scene_farm_mode_snap') + good]
         return FRAMES['scene_area' if self.in_building_area() else 'scene_spawn']
 
     def on_click(self, button):
@@ -113,12 +122,17 @@ class SimHome(SimDevice):
                 self.snap = True
             elif name == 'FARM_MODE_EXIT':
                 self.mode = 'scene'
+            elif name.startswith('FIELD_CARD') and self.missed_cards:
+                self.missed_cards -= 1
             elif name == 'FIELD_CARD_DRY':
                 self.card = 0
             elif name == 'FIELD_CARD_GOOD':
                 self.card = 1
             elif name == 'FIELD_HOE' and self.fields[self.card] < self.caps[self.card] \
                     and self.fits(self.field_rect()):
+                if self.idle:
+                    self.idle -= 1
+                    return
                 self.taken.append(self.field_rect())
                 self.fields[self.card] += 1
 
@@ -148,6 +162,8 @@ def home(device, memory, level=38, expanded=True, plots=0):
     main.scene_enter = lambda: None
     main.scene_leave = lambda: None
     main.field_step = device.step
+    main.captures = []
+    main.bug_capture = lambda name, image=None: main.captures.append(name)
     main.field_counts = lambda: ((device.fields[0], device.caps[0]), (device.fields[1], device.caps[1]))
     main.build_shortcut_cells = lambda: {c: v[1] for c, v in device.bar.items() if v[1] > 0}
     return main
@@ -392,10 +408,12 @@ class TestPlaceFields:
         assert loaded.full
 
     def test_search_limit(self, clock, tmp_path, layout, monkeypatch):
-        # live 12-23: a spot a minute, 224 of them, and no field fits: the run ends, the next one goes on
+        # live 12-23: a spot a minute, 224 of them, and no field fits: the run ends, the one of the next day goes on
         from tasks.home import scene
         device = SimHome(clock, layout['expansion'], taken=[(-70, -50, 0, 50)])
         folder = str(tmp_path)
+        day = ['2026-12-23']
+        monkeypatch.setattr(scene, 'server_day', lambda: day[0])
         monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=folder))
         walks = []
         for _ in range(2):
@@ -412,10 +430,66 @@ class TestPlaceFields:
             assert main.build() == 0
             assert 240 <= clock.now - start < 330
             walks.append(list(device.walks))
+            # not again today, unless something changes
+            device.walks = []
+            assert main.build() == 0 and not device.walks
+            main.hub_chips['plots'] = 1
+            assert main.place_key(1) != PlaceMemory('alas', folder=folder).searched[1:4]
+            day[0] = '2026-12-24'
         # the first walk of a run is the look at the 快捷栏, the others look for fields
         first, second = walks[0][1:], walks[1][1:]
         assert len(first) == len(second) == 3
         assert not set(first) & set(second)
+
+    def test_walk_past_the_limit(self, clock, tmp_path, layout, monkeypatch):
+        # live 12-23: one walk of 3 min went on past the limit. It ends there, and the spot is not to blame
+        from tasks.home import scene
+        device = SimHome(clock, layout['expansion'], taken=[(-70, -50, 0, 50)])
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+        main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
+        main.build_buildings = lambda: 0
+
+        def walk(plane, spot, threshold=None):
+            device.walks.append(tuple(spot))
+            for _ in range(999):
+                clock.tick(1)
+                if main.is_search_late in main.nav_interrupts() and main.nav_interrupted():
+                    return False
+            return False
+
+        main.is_special_marker = main.is_rare_kibo = lambda: False
+        main.world_goto = walk
+        start = clock.now
+        assert main.build() == 0
+        assert len(device.walks) == 1 and 240 <= clock.now - start < 250
+        assert not main.place_memory.full and main.place_memory.searched
+        # the walks after it are not cut
+        assert not main.is_search_late()
+
+    def test_idle_hoe(self, clock, tmp_path, layout, monkeypatch):
+        # live 12-23: the hoe is lit, 12 taps made nothing at 3 spots
+        from tasks.home import scene
+        device = SimHome(clock, layout['expansion'], taken=layout['taken'], idle=99)
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+        main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
+        main.build_buildings = lambda: 0
+        assert main.build() == 0
+        assert device.idle == 97
+        assert main.captures == ['field_idle_1_before', 'field_idle_2_tapped', 'field_idle_3_after'] * 2
+        assert not main.place_memory.is_full(device.walks[-1], FIELD_SIZE)
+        device.walks = []
+        assert main.build() == 0 and not device.walks
+
+    def test_one_tap_lost(self, clock, tmp_path, layout, monkeypatch):
+        # one tap on the card and one on the hoe go lost: the fields are made all the same
+        from tasks.home import scene
+        device = SimHome(clock, layout['expansion'], taken=layout['taken'], idle=1, missed_cards=1)
+        device.fields = [44, 18]
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+        main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
+        assert main.build() == 2
+        assert device.fields == [44, 20]
+        assert not main.place_memory.searched
 
     def test_level_up(self, clock, tmp_path, layout, monkeypatch):
         # between the level up and the next receipt the hub counts fields the level known does not allow

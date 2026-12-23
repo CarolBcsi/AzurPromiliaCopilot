@@ -1,4 +1,8 @@
+import os
+from types import SimpleNamespace
+
 import pytest
+from alasio.base.image.imfile import image_load
 
 from alasio.testing.screenshot import image
 
@@ -527,3 +531,13 @@ def test_no_flight_in_the_homestead():
     main.minimap = SimpleNamespace(plane=SCENE_PLANE, position=None)
     assert main.nav_fly_allowed() is False
     assert main.nav_fly_allowed(plane=SCENE_PLANE) is False
+
+
+class TestFieldCard:
+    @pytest.mark.parametrize('name', ['scene_farm_mode', 'scene_farm_mode_snap'])
+    def test_selected(self, name):
+        # the golden frame of the card in use, by day and in the evening
+        main = Home.__new__(Home)
+        main.device = SimpleNamespace(image=image_load(os.path.join('collection', 'home', f'{name}.webp')))
+        assert main.field_selected(good=False)
+        assert not main.field_selected(good=True)
