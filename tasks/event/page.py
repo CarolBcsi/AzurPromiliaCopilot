@@ -102,6 +102,22 @@ class EventPage(UI):
             return False
         return True
 
+    def event_tab_gone(self, event):
+        """
+        Looks for a tab that can not be read any more. The next page may open meanwhile, then nothing is known of it.
+
+        Returns:
+            bool: If the events page is there and has no tab of the event
+
+        Pages:
+            in: page_event
+            out: page_event, or the page that was opening
+        """
+        if self.event_tab_show(event):
+            return False
+        self.device.screenshot()
+        return self.appear(EVENT_CHECK)
+
     def event_stage_enter(self, event):
         """
         Returns:
@@ -152,7 +168,7 @@ class EventPage(UI):
                 if tab is None:
                     if hidden.start().reached():
                         hidden.clear()
-                        if not self.event_tab_show(event):
+                        if self.event_tab_gone(event):
                             return False
                     continue
                 hidden.clear()
@@ -161,6 +177,8 @@ class EventPage(UI):
                     self.click_interval(button, interval=2)
                 elif self.appear(EVENT_GOTO_STAGE):
                     self.click_interval(EVENT_GOTO_STAGE, interval=3)
+                continue
+            hidden.clear()
         logger.warning(f'The stages of {event.cn} did not open')
         return False
 

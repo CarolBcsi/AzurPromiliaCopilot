@@ -124,6 +124,22 @@ class TestEnter:
         assert not opened
         assert len(shows) == needed and set(clicks) == ({'EVENT_TAB'} if there else set())
 
+    @image('event/sim/jp_sim_tabs.webp')
+    def test_page_opens_while_the_tab_is_looked_for(self, main: EventSim, monkeypatch, fast):
+        clicks = self.enter(main, monkeypatch, 60002)
+        shows = []
+
+        def show(event):
+            shows.append(event.id)
+            if len(shows) == 2:
+                main.device.set_image(load_image('hub_60002'))
+            return len(shows) < 2
+
+        monkeypatch.setattr(main, 'event_tab_show', show)
+        monkeypatch.setattr(main, 'event_tab_find', lambda event: None)
+        # Not "no tab": the page of the event is there
+        assert main.sim_enter() and len(shows) == 2 and not clicks
+
     @staticmethod
     def play(main, monkeypatch, events, wrong):
         """

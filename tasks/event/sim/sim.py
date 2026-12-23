@@ -110,6 +110,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 continue
             asked.clear()
             if self.appear(SIM_HUB_CHECK):
+                hidden.clear()
                 if self.handle_sim_guide():
                     settled.reset()
                     continue
@@ -131,7 +132,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                     if hidden.start().reached():
                         hidden.clear()
                         shown.reset()
-                        if not self.event_tab_show(event):
+                        if self.event_tab_gone(event):
                             return False
                     continue
                 hidden.clear()
@@ -143,6 +144,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                     self.click_interval(SIM_EVENT_GO, interval=5)
                 continue
             shown.reset()
+            hidden.clear()
         logger.warning(f'The page of {event.cn} did not open')
         return False
 
