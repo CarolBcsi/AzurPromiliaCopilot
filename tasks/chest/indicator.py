@@ -36,17 +36,26 @@ class ChestIndicator:
     # Where the arrow points: 'left', 'right', 'up', 'down', '' if the chest is on screen
     side: str = ''
 
+    def _held(self):
+        (cx, cy), (a, b) = HELD_CENTRE, HELD_AXES
+        return (self.point[0] - cx) / a, (cy - self.point[1]) / b
+
+    @property
+    def held(self):
+        """
+        Returns:
+            bool: If the chest is out of view, with an arrow beside the indicator or not
+        """
+        return math.hypot(*self._held()) >= HELD_FROM
+
     @property
     def bearing(self):
         """
         Returns:
             float: Degrees from the middle of the view to the chest, for the character, positive to the right
         """
-        (cx, cy), (a, b) = HELD_CENTRE, HELD_AXES
-        right, up = (self.point[0] - cx) / a, (cy - self.point[1]) / b
-        if math.hypot(right, up) >= HELD_FROM:
-            # Out of view, with an arrow or not
-            return math.degrees(math.atan2(right, up))
+        if self.held:
+            return math.degrees(math.atan2(*self._held()))
         return view_angle(self.point[0], self.distance)
 
     def __str__(self):
