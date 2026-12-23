@@ -450,3 +450,41 @@ def test_the_button_of_the_own_kibo_is_read_for_a_while(states, put_away_at):
     main.kibo_follower_away = lambda: looks.append('away')
     main.special_follower_away()
     assert looks == [1] * put_away_at + ['away']
+
+
+def test_not_where_it_was_thought_to_be(on_the_minimap):
+    """
+    Live 12-24: on the rim of the minimap, so walked to 40 m in its direction. Nothing there, and from the sides of
+    that place its marker showed 34 m off: star-link was tried from there, at the kibo that stood nearest
+    """
+    main = on_the_minimap.place = Place(around(0, 62))
+    blind = [None] * 3
+    main.special_sign = lambda seconds=1.2: blind.pop() if blind else main.special_marker()
+    main.special_around = main.special_marker
+    main._special_at = main._special_icon = None
+    sign = main.special_approach(around(0, 40)[:2])
+    assert sign is not None and sign.distance <= CATCH_METRES
+    assert main.metres() <= CATCH_METRES
+
+
+@pytest.mark.parametrize('markers, plates, rare, far', [
+    ([34], False, False, True), ([25], False, False, False), ([], False, False, False),
+    # The distance was not read
+    ([0], False, False, False),
+    # One close by among them, or its marker is out and its plate shows
+    ([34, 20], False, False, False), ([34], True, False, False),
+    ([34], False, True, False),
+])
+def test_too_far_for_a_card(monkeypatch, markers, plates, rare, far):
+    main = Place(around(0, 20))
+    main._rare = rare
+    main.sign_markers = lambda: [SpecialMarker((640, 200), metres) for metres in markers]
+    monkeypatch.setattr(special_catch, 'special_plates', lambda image: ['SPECIAL'] * plates)
+    assert main.special_too_far() == far
+
+
+def test_no_name_from_a_plate_beside_a_marker_out_of_the_picture():
+    """12-24: an ordinary 冰灵偶 in the picture, the marker of the 异色兔耳鳐 below it for 「behind her」"""
+    main = Place(around(0, 20))
+    main.loop = lambda **kwargs: pytest.fail('a plate is read')
+    assert main.special_read_name(SpecialMarker((620, 595), 34, 'down')) == ''

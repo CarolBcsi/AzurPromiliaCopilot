@@ -336,7 +336,7 @@ class Catcher(SpecialKiboCatch):
         self.log, self.reports = [], []
         self.name, self.results, self.marker = name, list(results), marker
         self.bars, self.around = [100], []
-        self.near, self.alone = [], True
+        self.near, self.far, self.alone = [], [], True
         # Looks at which a fight hides the marker
         self.hidden = 0
 
@@ -386,6 +386,9 @@ class Catcher(SpecialKiboCatch):
 
     def rare_settled(self, seconds):
         return (self.bars[0] or 0) / 100
+
+    def special_too_far(self):
+        return self.far.pop(0) if self.far else False
 
     def special_near(self):
         return self.near.pop(0) if self.near else False
@@ -456,6 +459,20 @@ class TestReaction:
         assert main.special_run(None) == 'caught'
         # In calm only: out of the fight before each card
         assert main.log == ['throw0', 'away', 'throw0', 'away', 'throw0']
+
+    def test_too_far_off_is_walked_to(self, config):
+        # Live 12-24: 25 s in star-link mode with its marker at 34 m
+        main = Catcher(config, name='异色乐乐蛙', results=['caught'])
+        main.far = [True, True]
+        assert main.special_run() == 'caught'
+        # The way there, then once for each look from too far off, and no throw before the last one
+        assert main.around[:3] == [False] * 3 and main.log.count('throw0') == 1
+
+    def test_never_close_enough(self, config):
+        main = Catcher(config, name='异色乐乐蛙')
+        main.far = [True] * 50
+        assert main.special_run() == 'left'
+        assert 'throw0' not in main.log
 
     @pytest.mark.parametrize('result', ['no_card', 'box_full'])
     def test_left(self, config, result):
