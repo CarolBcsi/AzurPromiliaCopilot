@@ -28,8 +28,9 @@ from tasks.story.journal import JOURNAL_EMPTY, OCR_JOURNAL_EMPTY, QUEST_TAB
 from tasks.story.keywords import Quest
 from tasks.story.marker import tracker_image
 from tasks.story.objective import form_name, step_objectives
+from tasks.story.parking import STEP_TRIES
 from tasks.story.side_quests import SIDE_QUEST_TYPE, get_side_quest_graph
-from tasks.story.story import STORY_STEP_TRIES, StoryQuest, StoryScene
+from tasks.story.story import StoryQuest, StoryScene
 from tasks.story.tracker import (
     OCR_TRACKER,
     QuestState,
@@ -626,7 +627,7 @@ class SideQuest(StoryQuest):
                 run.skipped[quest.cn] = 'unread'
                 return 'skipped'
             key = (state.target.id, text_count(state.text))
-            if tries.get(key, 0) >= STORY_STEP_TRIES or self.story_blocker:
+            if tries.get(key, 0) >= STEP_TRIES or self.story_blocker:
                 reason = self.story_blocker or 'no_progress'
                 self.story_capture(f'side_blocked_{state.target.name}')
                 skip_store.mark_skipped(quest, state.target.id, reason)
@@ -732,7 +733,11 @@ class SideQuest(StoryQuest):
                 raise
             # Put off until tomorrow already: a scene that never ends restarts the game once a day at most
             if outcome == 'skipped' and not self.is_in_main():
-                self.ui_rescue_main()
+                try:
+                    self.ui_rescue_main()
+                except StoryScene:
+                    # A dialogue waits for a decision of the player, only a restart leaves it unanswered
+                    pass
                 if not self.is_in_main():
                     logger.warning(f'SideQuest: world HUD still unavailable after {quest.cn} ({quest.id})')
                     run.end = 'scene'

@@ -320,8 +320,10 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 ## Main Story
 
 **Main Story** (in development, off by default)
-- Advances the main story like a player: follows the quest, talks, fights, hands items in and skips the scenes.
-- Stops at a step it cannot do and tries again next time.
+- Advances the main story in idle time: only when no other task is due, and it gives way after the step at hand.
+- Follows the quest like a player, talks, fights and hands items in. Scenes are skipped by default, or played with the game's AUTO.
+- A step it cannot do (story dungeons, puzzles, lost fights, missing items) is left after a try or two. "Progress" names the step and what to do by hand, and you get a message.
+- Once you have done that step, or tick "Try Again", it goes on.
 - Does not change your team.
 
 **Side Quests** (in development, off by default)

@@ -12,6 +12,7 @@ from module.exception import GameStuckError, OtherDeviceError
 from tasks.story import side_story, story
 from tasks.story.keywords import Quest, QuestTarget
 from tasks.story.marker import quest_marker
+from tasks.story.parking import STEP_TRIES
 from tasks.story.side_story import SIDE_QUEST_TRIES, SideQuest, SideQuestSkipStore, side_quest_state
 from tasks.story.story import StoryQuest, StoryScene
 from tasks.story.tracker import QuestState, TimeWindow, TrackerEntry
@@ -161,6 +162,16 @@ class TestDay:
             main.run()
         assert main.begun == [ECHO.id] and main.calls == ['RestartGame'] and main.delays[1:] == ['update'] * 3
 
+    def test_decision_on_screen(self):
+        # A dialogue with 秘虹晶 in it raises in the rescue too
+        def rescue(timeout=15):
+            raise StoryScene('choice')
+
+        main = Runner([ECHO, WAVES], {ECHO.id: 'scene', WAVES.id: 'scene'})
+        main.ui_rescue_main = rescue
+        main.run()
+        assert len(main.begun) == 1 and main.calls == ['RestartGame'] and main.delays == [side_story.RETRY_MINUTES]
+
     def test_scene_left_without_restart(self):
         main = Runner([ECHO, WAVES], {ECHO.id: 'scene', WAVES.id: 'scene'})
         main.run()
@@ -237,7 +248,7 @@ class TestQuest:
     def test_no_progress(self, monkeypatch):
         tries = []
         main, store, outcome, _ = self.quest(monkeypatch, tries.append)
-        assert outcome == 'skipped' and len(tries) == story.STORY_STEP_TRIES
+        assert outcome == 'skipped' and len(tries) == STEP_TRIES
 
     def test_stuck_on_the_way_back(self, monkeypatch):
         # An error of the way back to the world was swallowed and the next tap went to an unknown page
