@@ -64,6 +64,8 @@ KIBO_START_AREA = (0, 60, 1280, 680)
 # Seconds after a kibo plate was seen in which no fight is started, longer than field_fight() looks for one: a kibo that
 # is out of the picture on one look is still there (live 12-23: 5 looks with 木兜兜, one without, 3 attack presses)
 KIBO_QUIET = 20.
+# Seconds from a lock-on until the view stands, as after a drag (camera_drag.TURN_SECONDS)
+LOCK_SECONDS = 1.2
 # The same in a fight that only the COMBO counter or native auto battle shows, no HP bar: nothing is pressed
 KIBO_QUIET_FIGHT = 5.
 # A run away from a kibo, seconds; after this many runs the fight is left to it ('avoid')
@@ -155,6 +157,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     _field_own = False
     # When a kibo was last seen by field_fight()
     _field_kibo_at = 0.
+    # If the first look after a lock-on is still to come
+    _field_lock_new = False
     # If the lock-on button looked active before field_start() tapped it: sandy ground does too
     _field_gold = False
 
@@ -250,19 +254,45 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         Returns:
             bool: If lock-on is tapped now
         """
+        if locked and self._field_lock_new:
+            self._field_lock_new = False
+            self.field_locked_look()
         if plates or time.time() - self._field_kibo_at < KIBO_QUIET:
             if locked:
                 logger.info(f'A kibo is near {plates}, no fight is started')
                 if not self._field_gold and self.is_field_locked_on():
                     self.field_tap(FIGHT_LOCKON)
             return False
+        if (not locked or self._field_own) and self.field_special_now():
+            self._field_kibo_at = time.time()
+            return False
         if not locked:
             self._field_gold = self.is_field_locked_on()
             self.field_tap(FIGHT_LOCKON)
+            self._field_lock_new = True
+            # The view turns to what was locked: the plate next to the crosshair is not its own yet, and one may come
+            # into the picture. The next picture is from after that, however long reading it takes
+            for _ in self.loop(timeout=Timer(LOCK_SECONDS)):
+                pass
             return True
         if self._field_own:
             self.field_attack()
         return True
+
+    def field_locked_look(self):
+        """
+        The first look after a lock-on. Tasks that attack what stands still keep a record of what it turned to.
+        """
+
+    def field_special_now(self):
+        """
+        The last look before something that does not fight yet is pressed: reading the names took up to seconds, a
+        special kibo may have come since. Tasks of the open world look (FieldWorldGuard).
+
+        Returns:
+            bool: If a special kibo shows on a new screenshot
+        """
+        return False
 
     def field_special_kibo(self):
         """
@@ -967,7 +997,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 self.device.stuck_record_clear()
                 self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=min(duration, 2.5))
                 locked = False
-                engage = Timer(3.5 if provoke else 6, count=2 if provoke else 3).start()
+                engage = Timer(3.5 + LOCK_SECONDS if provoke else 6, count=2 if provoke else 3).start()
                 continue
         finally:
             self._field_starting = False
@@ -1042,6 +1072,13 @@ class FieldWorldGuard:
 
     def field_special_marker(self):
         return self.handle_special_marker()
+
+    def field_special_now(self):
+        self.device.screenshot()
+        if not self.is_special_here():
+            return False
+        logger.warning('A special kibo is near, no fight is started')
+        return True
 
     def field_clear(self):
         return self.special_clear_scan()

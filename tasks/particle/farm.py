@@ -30,6 +30,7 @@ the field fight, a fight on the way near the stop counting for it.
 """
 import math
 import time
+from collections import Counter
 from contextlib import contextmanager
 
 from alasio.base.exception import GameTooManyClickError
@@ -37,9 +38,11 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.frames import save_frame
+from module.base.frames import save_frame, save_sheet
+from module.base.private import PrivateSheet
 from module.config.config_file import ConfigFile
 from module.turns import TurnLimit, turn_delay, turn_stopped
+from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIELD_RETREAT_HP, FieldCombat, FieldWorldGuard
 from tasks.combat.keywords import CharacterKit
 from tasks.combat.world_fight import elite_boss, elite_options
@@ -47,10 +50,11 @@ from tasks.explore.minigames.camp_defeat import in_corridor
 from tasks.explore.minigames.challenge_plates import PlateGate
 from tasks.home.base import home_coin_guide
 from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, species_family
+from tasks.kibo.shiny import unproven_strict
 from tasks.map.bigmap.scan import areas_meet
 from tasks.map.keywords import MapMarkerType, MapPlane
 from tasks.map.route.planner import RoutePlan, plan_route
-from tasks.map.route.record import RouteRecord
+from tasks.map.route.record import RouteRecord, respawn_time
 from tasks.map.world.world import DONE, FAILED, SKIP, World
 from tasks.particle.plan import (
     CURRENCY_PARTICLE, PARTICLE_OPTIONS, PARTICLE_PLANES, PROTECTED_CAMP_M, ParticleGain, camp_elements,
@@ -63,6 +67,19 @@ from tasks.stroll.census import CENSUS_MERGE, KIBO_KINDS, NOTIFY_KINDS, PROTECTE
 
 # A fight on the way this close to the camp the route goes to is that camp's (aggro range of a camp)
 CAMP_DOMAIN = 20.
+# A camp closer than this to where she stands is around her: one look in its direction does not show all of it
+CAMP_AROUND = 8.
+# Metres it may stand higher or lower: beyond, a ledge may hide it
+CAMP_LEVEL = 4.
+# Seconds its place is looked at after the fight next to it
+NEIGHBOUR_SECONDS = 1.5
+# Her place right after a fight: two readings this close to each other, within so many seconds
+PLACE_METRES = 2.
+PLACE_SECONDS = 2
+# False: the look is only compared with what the visit finds (ParticleNeighbourCheck), the route goes there all the
+# same. How far a plate is seen for sure is not known, True once no "nothing there" was followed by a fight or a plate:
+# a visit also ends in 'none' beside kibo whose plates could not be read
+NEIGHBOUR_SKIP = False
 # Seconds after a kill until an elite stands again (spawnerReborn 6|60) and is planned again
 ELITE_RESPAWN = 65
 # Seconds between two looks at the big map for special kibo (as the 全图逛街)
@@ -75,6 +92,8 @@ KIBO_NAMES = {'special_kibo': '异色奇波', 'rare_kibo': '珍迹奇波'}
 # Out of a fight before the menus: screenshots in a row without enemy bar, auto battle or combo, and seconds at most
 CLEAR_FRAMES = 3
 LEAVE_SECONDS = 40
+# Sheets with the plates of a camp kept in log/plates, one per camp fought
+PLATE_SHEETS = 30
 
 
 def guide_particle_choices(characters):
@@ -115,8 +134,18 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     # The stop the route walks to, and the camp a fight on the way near it beat
     particle_walking = None
     particle_beaten_on_way = None
+    # Targets of the leg that is run
+    particle_leg_targets = ()
+    # RouteTarget.key -> what the look at a camp next to one just won gave, until it is visited
+    particle_looked: dict = None
     # The plate gate of the camp being fought (challenge_plates.PlateGate), None elsewhere
     _particle_gate: PlateGate = None
+    # Every plate that was looked at before the fight of that camp was started, None elsewhere, and the looks
+    _particle_sheet: PrivateSheet = None
+    _particle_looks = 0
+    _particle_seen: Counter = None
+    # The first look after a lock-on at that camp, written when the camp is over
+    _particle_locked = None
 
     """
     Settings
@@ -319,6 +348,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         Yields:
             PlateGate | None: None for a target that is no particle camp
         """
+        self._particle_sheet = self._particle_locked = None
         camp = target_camp(target) if target is not None else None
         if camp is None:
             yield None
@@ -326,19 +356,72 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         gate = PlateGate(None, species=camp.species, label=f'ParticleCamp {camp.id} {camp.cn}')
         # The planned camp is the confirmation, there is no objective HUD
         gate.confirmed = True
+        # Every other camp has kibo of another species within reach of a look (12-23, the spawns of all camps)
+        gate.bystanders = not unproven_strict(self.config)
         gate.corridor = lambda plate: in_corridor(self, target, target.position, plate)
         previous, self._particle_gate = self._particle_gate, gate
+        self._particle_sheet, self._particle_looks = PrivateSheet(), 0
+        self._particle_seen = Counter()
         try:
             yield gate
         finally:
             self._particle_gate = previous
 
+    def particle_sheet_add(self, plates):
+        """
+        A cut-out of every plate of a look before the fight is started, with what was read. The names are in the log
+        line of the gate at that time
+        """
+        image = self.device.image
+        self._particle_looks += 1
+        if not plates:
+            return
+        readings = [self._particle_gate.reading(image, plate) for plate in plates]
+        self._particle_seen.update(why or 'read' for _, _, why in readings)
+        now = time.strftime('%H:%M:%S')
+        self._particle_sheet.add(image, [(plate.icon[0] - 15, plate.icon[1]) for plate in plates],
+                                 [f'{now} {species or "? " + why}' for species, _, why in readings])
+
+    def particle_sheet_keep(self, target, write=True):
+        """
+        Once the camp is over: a picture takes seconds to write on a small host (12-23: 1.7-3.5 s), half of the time a
+        fight has to be started in
+
+        Args:
+            target (RouteTarget):
+            write (bool): False for the line in the log alone
+        """
+        sheet, self._particle_sheet = self._particle_sheet, None
+        locked, self._particle_locked = self._particle_locked, None
+        if sheet is None:
+            return
+        file = 'not written' if sheet.cells else 'no plate'
+        if write:
+            name = f'{target.plane}_{target.position[0]:.0f}_{target.position[1]:.0f}'
+            if sheet.cells:
+                file = save_sheet(sheet, 'plates', name, keep=PLATE_SHEETS)
+            if locked is not None:
+                save_frame(locked, 'particle', f'{name}_locked')
+        logger.attr('ParticlePlates', f'{self._particle_looks} looks, {dict(self._particle_seen)}, '
+                                      f'{sheet.left_out} left out, {file}')
+
     def field_kibo_plates(self):
         plates = super().field_kibo_plates()
+        if self._field_starting and self._particle_gate is not None:
+            self.particle_sheet_add(plates)
         if plates and self._particle_gate is not None:
             plates = self._particle_gate.filter(self, plates)
             self._field_own = self._particle_gate.own
         return plates
+
+    def field_locked_look(self):
+        gate = self._particle_gate
+        if gate is not None:
+            name, off = gate.nearest
+            logger.attr('ParticleLock', f'{gate.label}, nearest to the crosshair: {name or "no plate"}, {off:.0f} px, '
+                                        f'surely its own: {self._field_own}')
+            if self._particle_locked is None:
+                self._particle_locked = self.device.image.copy()
 
     def field_special_kibo(self):
         special = super().field_special_kibo()
@@ -440,6 +523,81 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         logger.warning('A special kibo stays near this elite, the route goes on without another fight here')
         return False
 
+    def particle_neighbours(self, target):
+        """
+        A fight draws in the kibo of a camp next to it (12-23 20:49: 36 s at a camp 19 m from the one just won, nobody
+        there). One look at the place of each from where she stands: with nothing there it rests until it respawns
+        (NEIGHBOUR_SKIP), with a plate or an enemy, or if the look does not tell, the route goes there.
+
+        Args:
+            target (RouteTarget): The camp just won
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        for other in self.particle_leg_targets:
+            if other.key == target.key or is_elite(other) or not other.reborn.startswith('6|') \
+                    or not self.particle_record.available(other) \
+                    or math.dist(other.position, target.position) > CAMP_DOMAIN:
+                continue
+            found = self.particle_neighbour_look(other)
+            go = 'go' if found else 'skip' if NEIGHBOUR_SKIP else 'would skip'
+            logger.attr('ParticleNeighbour', f'{target_camp(other).cn} at {other.position}: '
+                                             f'{found or "nothing there"}, {go}')
+            self.particle_looked = {**(self.particle_looked or {}), other.key: go}
+            if not found and NEIGHBOUR_SKIP:
+                now = time.time()
+                self.particle_record.skipped(other, now=now, cooldown=respawn_time(other.reborn, now, other.kind) - now)
+
+    def particle_place(self):
+        """
+        Returns:
+            tuple[float, float]: Where she stands, read twice: right after a fight one reading may be metres off
+                (12-23 20:48:59: 19.8 m and 14 m to the same camp in one second). None if it is not sure
+        """
+        timer = Timer(PLACE_SECONDS, count=3).start()
+        last = None
+        for _ in self.loop(skip_first=False):
+            here = self.minimap.update(self.device.image).position
+            if here is not None and last is not None and math.dist(here, last) <= PLACE_METRES:
+                return here
+            last = here
+            if timer.reached():
+                return None
+
+    def particle_neighbour_look(self, other):
+        """
+        Returns:
+            str: What is seen there or why the look does not tell, '' if nothing is there
+        """
+        here = self.particle_place()
+        if here is None:
+            return 'her place is not known'
+        height = self.nav_height_here(here)
+        if height is None:
+            return 'her height is not known'
+        metres = math.dist(here, other.position)
+        if not CAMP_AROUND <= metres <= CAMP_DOMAIN or abs(other.height - height) > CAMP_LEVEL:
+            return f'not in sight, {metres:.0f} m, {other.height - height:+.0f} m up'
+        bearing = math.degrees(math.atan2(other.position[0] - here[0], other.position[1] - here[1]))
+        if not self.camera_set(bearing, threshold=8):
+            return 'the view did not turn'
+        turned = self.minimap.position
+        if turned is None or math.dist(turned, here) > PLACE_METRES:
+            return 'her place changed with the turn'
+        timer = Timer(NEIGHBOUR_SECONDS, count=3).start()
+        self._field_starting = True
+        try:
+            for _ in self.loop(skip_first=False):
+                plates, bars = self.field_kibo_plates(), enemy_bars(self.device.image)
+                if plates or bars:
+                    return f'{len(plates)} plates, {len(bars)} enemies'
+                if timer.reached():
+                    return ''
+        finally:
+            self._field_starting = False
+
     def particle_stop(self, stop):
         """
         Route handler at a camp: provoke it and fight it out.
@@ -460,6 +618,12 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         if not self.particle_team_ok():
             raise ParticleFarmOver('team low')
         result = self.particle_camp_fight(target, provoke=True)
+        # Nothing is written while the team is low and enemies may still be near
+        self.particle_sheet_keep(target, write=result != 'retreat')
+        looked = (self.particle_looked or {}).pop(target.key, None)
+        if looked:
+            logger.attr('ParticleNeighbourCheck', f'the look said {looked}, the visit {result}, '
+                                                  f'plates {dict(self._particle_seen or {})}')
         if result == 'special':
             # Rests SKIPPED_RETRY: the special kibo may have moved on by then
             return SKIP
@@ -482,6 +646,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
                 self.particle_elite_look()
             logger.attr('ParticleFarmCleared', f'{self.particle_gain.cleared}, about {self.particle_gain.total} '
                                                f'particles')
+            if camp is not None:
+                self.particle_neighbours(target)
             return DONE
         if result == 'retreat':
             self.particle_record.failed(target, reached=True)
@@ -603,6 +769,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
                 if not deadline.started():
                     logger.info(f'Farming starts, {deadline.limit / 60:.0f} min')
                     deadline.start()
+                self.particle_leg_targets, self.particle_looked = leg.targets, {}
                 run = self.route_run(RoutePlan(plane=plane.id, legs=[leg], unreachable=[]),
                                      self.particle_stop, record=self.particle_record, deadline=deadline,
                                      enough=self.particle_enough)
