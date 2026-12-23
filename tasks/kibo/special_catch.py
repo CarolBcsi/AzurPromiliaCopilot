@@ -119,6 +119,8 @@ TRAVEL_METRES = 30.
 FOLLOWER_SECONDS = 2
 # The same for the place on the minimap
 MINIMAP_SECONDS = 2
+# The HUD after a throw
+HUD_SECONDS = 3
 REST_HP = 0.5
 HEALED_HP = 0.9
 # Seconds without the marker after a catch: it was the special one
@@ -335,6 +337,8 @@ class SpecialKiboCatch(KiboCatch):
     # What was done since when, special_step()
     _special_steps = ()
     _special_since = 0.
+    # If the view was lifted: a marker in the picture says no more if it is above or below her
+    _special_lifted = False
     _special_word = None
     # On the way out of a fight; the Timer of the whole catch, None for a 珍迹 kibo
     _special_flees = False
@@ -456,6 +460,7 @@ class SpecialKiboCatch(KiboCatch):
 
     def special_steps_clear(self, seen):
         self._special_steps, self._special_since = (), time.time()
+        self._special_lifted = False
         self.special_step(seen)
 
     def special_marker(self, seconds=1.2):
@@ -546,7 +551,8 @@ class SpecialKiboCatch(KiboCatch):
         result = self.minimap.update(self.device.image)
         if self.minimap.position is None:
             self.special_step('place looked for')
-            for _ in self.loop(timeout=MINIMAP_SECONDS):
+            # A new picture: the same one twice confirms nothing
+            for _ in self.loop(timeout=MINIMAP_SECONDS, skip_first=False):
                 result = self.minimap.update(self.device.image)
                 if self.minimap.position is not None:
                     break
@@ -688,7 +694,7 @@ class SpecialKiboCatch(KiboCatch):
         if place is not None and sign.distance and distance(here, place) <= sign.distance:
             # The marker counts the height, the map does not
             height = math.sqrt(sign.distance ** 2 - distance(here, place) ** 2)
-            if height >= HEIGHT_METRES:
+            if height >= HEIGHT_METRES and (steep or sign.side or not self._special_lifted):
                 above = (steep or sign.side) == 'up' or (not steep and sign.point[1] < CROSSHAIR[1])
                 self._special_height = height if above else -height
         if steep and place is None:
@@ -826,6 +832,7 @@ class SpecialKiboCatch(KiboCatch):
             if marker.side == 'up' and lifts < LIFTS:
                 # An aim before may have left the view low: it is above the picture, not above her
                 lifts += 1
+                self._special_lifted = True
                 self.special_step('view lifted')
                 self.special_lift_view()
                 continue
@@ -995,6 +1002,7 @@ class SpecialKiboCatch(KiboCatch):
                     if aside is not None and aside.side == 'up' and rises < AIM_RISES:
                         # The view is too low for it, and a way up looks like one to the side in part
                         rises += 1
+                        self._special_lifted = True
                         self.special_step('aim lifted')
                         rise, turn = AIM_RISE, turn / 2
                     if rise or turn and turns < APPROACH_TURNS:
@@ -1057,10 +1065,13 @@ class SpecialKiboCatch(KiboCatch):
         return thrown
 
     def _level_camera_pitch(self):
-        if not self._special_only:
-            super()._level_camera_pitch()
         # A fixed drag down: after an aim that went up a little, she looked at the ground and the kibo was out of the
-        # picture (live JP 12-23). It is not needed: the next aim begins where this one ended
+        # picture (live JP 12-23). Only if a bright sky hides the HUD
+        if self._special_only:
+            for _ in self.loop(timeout=HUD_SECONDS, skip_first=False):
+                if self.is_in_main() or self.is_in_starlink():
+                    return
+        super()._level_camera_pitch()
 
     def starlink_aim(self, *args, **kwargs):
         if self._special_only:

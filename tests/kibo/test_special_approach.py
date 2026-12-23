@@ -188,6 +188,19 @@ def test_the_view_is_low(on_the_minimap):
     assert main.low < 350 and main.metres() <= CATCH_METRES + 1 and len(main.walks) == 1
 
 
+def test_no_height_by_a_lifted_view(on_the_minimap):
+    """Above her, but below the crosshair once the view is lifted"""
+    main = on_the_minimap.place = Place(around(30, 14, 10), camera=30., icon='always')
+    main._special_at = main.kibo[:2]
+    main.special_on_minimap()
+    marker = SpecialMarker((640, 460), 17)
+    main.special_locate(marker)
+    assert main._special_height < 0
+    main._special_lifted = True
+    main.special_locate(marker)
+    assert main._special_height == 0
+
+
 @pytest.mark.parametrize('icon, metres', [('', 14), ('riding', 80)])
 def test_her_place_is_not_known_yet(on_the_minimap, icon, metres):
     """Live JP 12-23: "no way closer" at 14 m after star-link mode, and left with its figure on the minimap"""

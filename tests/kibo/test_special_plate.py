@@ -216,11 +216,17 @@ class TestAim:
         drags = []
         monkeypatch.setattr(KiboCatchUI, '_level_camera_pitch', lambda ui: drags.append(1))
         main = Aimer([(HERE, True)])
+        main.is_in_starlink = lambda: False
+        main.is_in_main = lambda: True
         main._level_camera_pitch()
         assert not drags
+        # A bright sky hides the HUD
+        main.is_in_main = lambda: False
+        main._level_camera_pitch()
+        assert len(drags) == 1
         main._special_only = False
         main._level_camera_pitch()
-        assert drags
+        assert len(drags) == 2
 
     def test_waits_on_the_lock(self):
         # Leaves hide the sign in turns: the finger stays where it is
