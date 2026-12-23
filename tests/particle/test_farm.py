@@ -235,7 +235,7 @@ class TestNeighbours:
         stub.particle_gain = ParticleGain()
         stub.results = ['none']
         stub.particle_stop(SimpleNamespace(target=other))
-        assert lines['ParticleNeighbourCheck'] == 'the look said would skip, the visit none'
+        assert lines['ParticleNeighbourCheck'] == 'the look said would skip, the visit none, plates {}'
 
 
 class TestRun:
