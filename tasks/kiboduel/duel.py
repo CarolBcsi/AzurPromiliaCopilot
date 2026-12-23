@@ -21,9 +21,12 @@ from assets.kiboduel.asset import (
     DUEL_VICTORY, DUEL_VICTORY_EXIT, LESSON_CHEST, LESSON_CLEAR, LESSON_ELEMENT, LESSON_ENTRY, LESSON_RESONANCE,
     LESSON_ROLE, LESSON_TAB)
 from module.base.button import ClickButton, get_button
+from module.base.frames import save_frame
+from module.base.words import has_word
 from module.device.control import insert_swipe
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
+from tasks.base.guide import read_guide
 from tasks.base.page import page_duel_center, page_training
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
@@ -150,6 +153,14 @@ GUIDE_ARROW_OFFSET = 20
 # y of the round icons of the kibo on the field while a card replaces one (the field full)
 GUIDE_REPLACE_Y = 555
 GUIDE_INTERVAL = 1.2
+# The clock of a duel, on 选择首发奇波 the countdown: it stands still while the guide of a lesson waits for a step. Two
+# frames of a standing clock match with 0.999 and more, dimmed or not, those of two seconds with 0.92 at most
+DUEL_CLOCK = (600, 20, 680, 56)
+CLOCK_SAME = 0.99
+# Seconds on a standing clock without a step made until a lesson is given up, and the steps that count there: a lesson
+# has 12 at most, one that is answered again and again does not go on
+LESSON_HELD = 60
+LESSON_STEPS = 20
 
 
 # The duel lessons in their order, and where the CLEAR badge of one cleared sits right of the left of its name (px)
@@ -230,6 +241,20 @@ def levels_filled(levels):
     known = sorted(level for level in levels if level)
     middle = known[len(known) // 2] if known else 0
     return [level or middle for level in levels]
+
+
+def clock_still(before, now):
+    """
+    Args:
+        before (np.ndarray): DUEL_CLOCK of a frame
+        now (np.ndarray): Of a later one
+
+    Returns:
+        bool: If the clock shows the same second
+    """
+    if cv2.absdiff(before, now).mean() < 1:
+        return True
+    return float(cv2.matchTemplate(before, now, cv2.TM_CCOEFF_NORMED)[0][0]) >= CLOCK_SAME
 
 
 def first_level_area(index):
@@ -659,7 +684,8 @@ class KiboDuelUI(WorldInteract):
                 any other
 
         Returns:
-            str: 'victory', 'defeat', or '' if the duel did not end in time
+            str: 'victory', 'defeat', '' if the duel did not end in time, or 'held' if the guide of a lesson waits for
+                a step that is not known
 
         Pages:
             in: DUEL_FIRST, or the duel
@@ -676,6 +702,7 @@ class KiboDuelUI(WorldInteract):
         summon = Timer(1.2)
         last = None
         first_reads = []
+        self.lesson_clock = None
         for _ in self.loop(timeout=timeout):
             result = self.duel_result()
             if result:
@@ -685,11 +712,13 @@ class KiboDuelUI(WorldInteract):
                 # The guide holds the duel (its clock stops) for minutes at the beginning
                 self.device.stuck_record_clear()
                 self.device.click_record_clear()
-                if self.duel_guide():
-                    last = None
-                    continue
                 # A guide card of the lesson's rule (天候, JP 12-18), paged to 关闭
-                if self.handle_guide_card():
+                step = self.duel_guide() or self.handle_guide_card()
+                if self.lesson_held(step):
+                    file = save_frame(self.device.image, 'duel', 'lesson_held')
+                    logger.warning(f'Duel lesson: nothing goes on for {LESSON_HELD} s, give it up: {file}')
+                    return 'held'
+                if step:
                     last = None
                     continue
             if self.appear(DUEL_FIRST):
@@ -1100,6 +1129,9 @@ class KiboDuelUI(WorldInteract):
             self.duel_press(((x1 + x2) // 2, GUIDE_REPLACE_Y))
             self.guide_timer.reset()
             return True
+        if self.duel_guide_touch():
+            self.guide_timer.reset()
+            return True
         if self.appear(DUEL_GUIDE_DRAG):
             arrows = self.match_multi(DUEL_GUIDE_ARROW, search=None)
             reserve = self.duel_reserve()
@@ -1114,9 +1146,73 @@ class KiboDuelUI(WorldInteract):
             return True
         return False
 
+    def is_duel_guide(self):
+        """
+        Returns:
+            bool: If the guide of a duel lesson waits for a step
+        """
+        return (self.appear(DUEL_GUIDE_DRAG) or self.appear(DUEL_GUIDE_NEXT) or self.appear(DUEL_GUIDE_REPLACE)
+                or read_guide(self.device.image) is not None)
+
+    def duel_guide_touch(self):
+        """
+        A forced touch without a template: the bubble with the star says what to press, the star points at it.
+        点击替换奇波 (CN 12-24 06:53, the lesson waited there until the game was gone: only JP had a template).
+        Everything a lesson asks for belongs to its trial duel, nothing is spent. The frame is kept, for a template.
+
+        Returns:
+            bool: If the button was pressed
+
+        Pages:
+            in: a duel lesson, the first pick or the duel
+        """
+        guide = read_guide(self.device.image)
+        if guide is None or not guide[0]:
+            return False
+        text, (x1, y1, x2, y2) = guide
+        point = ((x1 + x2) // 2, (y1 + y2) // 2)
+        if has_word(text, '替换奇波'):
+            # The star points at the ring round the icon
+            point = (point[0], GUIDE_REPLACE_Y)
+        logger.info(f'Duel guide: {text} -> {point}')
+        save_frame(self.device.image, 'duel', 'lesson_guide')
+        self.duel_press(point)
+        return True
+
     @cached_property
     def guide_timer(self):
         return Timer(GUIDE_INTERVAL)
+
+    # The clock of the lesson as it was when it last moved, None before the first look; steps made since
+    lesson_clock = None
+    lesson_steps = 0
+
+    @cached_property
+    def lesson_timer(self):
+        return Timer(LESSON_HELD, count=10)
+
+    def lesson_held(self, step):
+        """
+        Args:
+            step (bool): If a step of the guide was made on this screenshot
+
+        Returns:
+            bool: If the lesson does not go on: its clock stands and no step is made. Also a picture that stands still
+
+        Pages:
+            in: a duel lesson
+        """
+        clock = cv2.cvtColor(crop(self.device.image, DUEL_CLOCK), cv2.COLOR_RGB2GRAY)
+        if self.lesson_clock is None or not clock_still(self.lesson_clock, clock):
+            self.lesson_clock = clock
+            self.lesson_steps = 0
+            self.lesson_timer.reset()
+            return False
+        if step and self.lesson_steps < LESSON_STEPS:
+            self.lesson_steps += 1
+            self.lesson_timer.reset()
+            return False
+        return self.lesson_timer.reached()
 
     """
     Duel lessons (入门训练 > 奇波对决训练)
