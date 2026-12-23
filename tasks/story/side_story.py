@@ -30,7 +30,7 @@ from tasks.story.marker import tracker_image
 from tasks.story.objective import form_name, step_objectives
 from tasks.story.parking import STEP_TRIES
 from tasks.story.side_quests import SIDE_QUEST_TYPE, get_side_quest_graph
-from tasks.story.story import STORY_YIELD, StoryQuest, StoryScene
+from tasks.story.story import StoryQuest, StoryScene
 from tasks.story.tracker import (
     OCR_TRACKER,
     QuestState,
@@ -586,8 +586,8 @@ class SideQuest(StoryQuest):
         Track and advance one side quest until it finishes, hits a blocker, or reaches the deadline.
 
         Returns:
-            str: 'skipped' for a blocker, 'restart' for one whose screen only a restart leaves, 'retry' if the quest is
-                not on the tracker (any more: it is done, or cannot be read), 'time' at the deadline.
+            str: 'skipped' for a blocker, 'retry' if the quest is not on the tracker (any more: it is done, or cannot be
+                read), 'time' at the deadline.
         """
         logger.hr(f'Side quest: {quest.cn} ({quest.id})', level=1)
         try:
@@ -617,7 +617,8 @@ class SideQuest(StoryQuest):
             return 'retry'
 
         while True:
-            if time_up(deadline):
+            if time_up(deadline) and not self.story_blocker:
+                # A step that is blocked is noted first: a scene can outlast the time
                 return 'time'
             if state.target is None:
                 logger.warning(f'Side quest step not in data: {state}')
@@ -631,8 +632,7 @@ class SideQuest(StoryQuest):
                 self.story_capture(f'side_blocked_{state.target.name}')
                 skip_store.mark_skipped(quest, state.target.id, reason)
                 run.skipped[quest.cn] = f'{state.target.cn}:{reason}'
-                # Nothing leaves a screen that waits for a decision without answering it, but a restart
-                return 'restart' if reason == 'choice' and not self.is_story_hud() else 'skipped'
+                return 'skipped'
 
             tries[key] = tries.get(key, 0) + 1
             self.story_retry = tries[key] > 1
@@ -731,9 +731,17 @@ class SideQuest(StoryQuest):
             except GameNotRunningError:
                 skip_store.take_back_try(quest)
                 raise
-            if outcome == 'restart':
-                run.end = 'restart'
-                return run
+            # Put off until tomorrow already: a scene that never ends restarts the game once a day at most
+            if outcome == 'skipped' and not self.is_in_main():
+                try:
+                    self.ui_rescue_main()
+                except StoryScene:
+                    # A dialogue waits for a decision of the player, only a restart leaves it unanswered
+                    pass
+                if not self.is_in_main():
+                    logger.warning(f'SideQuest: world HUD still unavailable after {quest.cn} ({quest.id})')
+                    run.end = 'scene'
+                    break
             if outcome == 'time':
                 skip_store.clear_tries(quest)
                 run.end = 'time'
@@ -744,7 +752,7 @@ class SideQuest(StoryQuest):
         else:
             run.end = 'time'
 
-        if self.story_indoors is not None and self.world_locate(timeout=2) is None:
+        if run.end != 'scene' and self.story_indoors is not None and self.world_locate(timeout=2) is None:
             plane = self.story_indoors
             run.indoors = plane.cn
             logger.warning(f'SideQuest: character left indoors in {plane.cn} ({plane.id}), '
@@ -757,15 +765,13 @@ class SideQuest(StoryQuest):
     def run(self):
         deadline = TurnLimit(self.config, self.config.SideQuest.TimeLimit * 60).start()
         run = self.side_run(deadline)
+        if run.end == 'scene' and not self.is_in_main():
+            self.config.task_call('RestartGame')
+        else:
+            self.ui_goto_main()
         if run.steps:
             quests_call(self.config)
-        if run.end == 'restart':
-            # The quest is put off already, a failure of the task it is not
-            self.config.task_call('RestartGame')
-            self.config.task_delay(minute=STORY_YIELD)
-            return
-        self.ui_goto_main()
-        if run.end == 'retry':
+        if run.end in ('retry', 'scene'):
             self.config.task_delay(minute=RETRY_MINUTES)
         else:
             turn_delay(self.config, more=run.end == 'time')

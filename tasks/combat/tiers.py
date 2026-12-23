@@ -1,7 +1,8 @@
 """
 Difficulties that were lost, so that a fight the team cannot win is not tried again every day (日常委托, 往厄残影,
 危机讨伐), and the limits of every loop that fights. config/<config>.tiers.json:
-{"tiers": {key: {"won": highest one won, "lost": {tier: row}, "reached": row}},
+{"tiers": {key: {"won": highest one won, "open": highest one open, "open_level": 星识等级 then,
+"lost": {tier: row}, "reached": row}},
 "fights": {group: {"day", "calls", "unpaid"}}}.
 
 - lost (the enemy won): a tier never won before is given up after one loss, one that was won after two in a row; it and
@@ -11,6 +12,7 @@ Difficulties that were lost, so that a fight the team cannot win is not tried ag
 A win at the difficulty forgets its losses.
 - cleared: tiers whose every stage has its first clear, with the number of stages: it never changes back, only more
   stages of a new game version open it again.
+- open: the highest tier the page showed without a lock. The one above opens with a win.
 - reached: where the limit of fights ended a run, before the losses told which tier the team wins. The next days go on
   from there, also with a difficulty the player chose, until the team is stronger or RETRY_DAYS.
 """
@@ -154,6 +156,51 @@ class TierMemory:
             entry['won'] = tier
             self.save()
 
+    def mark_open(self, key, tier, level=0):
+        """
+        The highest tier the page shows without a lock, the last look counts, but one that was won is open
+
+        Args:
+            key (str):
+            tier (int):
+            level (int): 星识等级 at the look, 0 if not known
+        """
+        entry = self.entry(key)
+        tier = max(tier, entry['won'])
+        if (tier, level) != (entry.get('open'), entry.get('open_level')):
+            entry.update(open=tier, open_level=level)
+            self.save()
+
+    def opened(self, key, level=0, unlocks=None):
+        """
+        Args:
+            key (str):
+            level (int): 星识等级 now
+            unlocks (dict[int, int]): Tier -> 星识等级 it needs
+
+        Returns:
+            int | None: The highest tier open as far as the clears go (星识等级 may still lock it), None if the page
+                was never looked at, or not since 星识等级 passed what the next tier needs: the lock seen may only
+                have waited for that
+        """
+        entry = self.tiers.get(key, {})
+        tier = entry.get('open')
+        if tier is None:
+            return None
+        above = [need for d, need in (unlocks or {}).items() if d > tier]
+        if above and entry.get('open_level', 0) < min(above) <= level:
+            return None
+        return tier
+
+    def clear_opens(self, key):
+        """
+        Returns:
+            bool: If a win at the highest open tier can open the next one. Not where that one was won and the page
+                still shows the next one locked: it waits for something else
+        """
+        entry = self.tiers.get(key, {})
+        return entry.get('open', 0) > entry.get('won', 0)
+
     def cleared(self, key, tier, stages):
         """
         Args:
@@ -182,6 +229,8 @@ class TierMemory:
         if tier >= entry.get('reached', {'tier': tier + 1})['tier']:
             del entry['reached']
         entry['won'] = max(entry['won'], tier)
+        if 'open' in entry:
+            entry['open'] = max(entry['open'], tier + 1)
         self.save()
 
     def result(self, key, tier, main):

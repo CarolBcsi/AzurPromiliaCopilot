@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from alasio.base.timer import Timer
 from alasio.testing.screenshot import image
 
 from module.base.lang import set_game_lang
@@ -13,7 +14,7 @@ from tasks.story.keywords import Quest, QuestTarget
 from tasks.story.marker import quest_marker
 from tasks.story.parking import STEP_TRIES
 from tasks.story.side_story import SIDE_QUEST_TRIES, SideQuest, SideQuestSkipStore, side_quest_state
-from tasks.story.story import STORY_YIELD, StoryQuest, StoryScene
+from tasks.story.story import StoryQuest, StoryScene
 from tasks.story.tracker import QuestState, TimeWindow, TrackerEntry
 from tests.sim import SimDevice
 
@@ -34,6 +35,17 @@ def jp():
     set_game_lang('cn')
 
 
+class Deadline(Timer):
+    """A time limit that is up when the test says so"""
+    up = False
+
+    def __init__(self):
+        super().__init__(60)
+
+    def reached(self):
+        return self.up
+
+
 class Runner(SideQuest):
     """A journal and quests of a test. `outcomes`: quest id -> outcomes of side_run_quest, an exception is raised"""
 
@@ -41,6 +53,9 @@ class Runner(SideQuest):
         super().__init__(Config('template'), device=SimpleNamespace())
         self.journal, self.outcomes, self.begun = list(journal), outcomes, []
         self.delays, self.calls = [], []
+        # Whether the world HUD shows, and whether the rescue brings it back
+        self.hud, self.rescued, self.rescues = True, True, 0
+        self.config.task_call = lambda task, force_call=True: self.calls.append(task)
         self.config.task_delay = lambda minute=None, server_update=None, target=None: self.delays.append(
             minute or ('update' if server_update else 'now'))
 
@@ -49,6 +64,14 @@ class Runner(SideQuest):
 
     def ui_goto_main(self):
         pass
+
+    def is_in_main(self):
+        return self.hud
+
+    def ui_rescue_main(self, timeout=15):
+        self.rescues += 1
+        self.hud = self.rescued
+        return self.hud
 
     def side_run_quest(self, quest, deadline, skip_store, run):
         self.begun.append(quest.id)
@@ -59,6 +82,10 @@ class Runner(SideQuest):
         if outcome == 'finished':
             self.journal.remove(quest)
             return 'retry'
+        if outcome == 'scene':
+            self.hud = False
+            skip_store.mark_skipped(quest, 0, 'scene')
+            return 'skipped'
         if outcome == 'advanced':
             run.steps += 1
             skip_store.clear_tries(quest)
@@ -124,13 +151,31 @@ class TestDay:
             main.run()
         assert len(main.begun) == SIDE_QUEST_TRIES + 2 and set(main.delays) == {'now'}
 
-    def test_decision_on_screen(self):
-        # Only a restart leaves it without an answer: no other quest is begun on it, the task has not failed
-        main = Runner([ECHO, WAVES], {ECHO.id: 'restart', WAVES.id: 'restart'})
-        called = []
-        main.config.task_call = called.append
+    def test_scene_restarts_once(self):
+        # PR #67: the HUD stays away after a skipped quest. The quest is off for today, the restart comes once
+        main = Runner([ECHO], {ECHO.id: 'scene'})
+        main.rescued = False
         main.run()
-        assert len(main.begun) == 1 and called == ['RestartGame'] and main.delays == [STORY_YIELD]
+        assert main.calls == ['RestartGame'] and main.delays == [side_story.RETRY_MINUTES]
+        main.hud = True
+        for _ in range(3):
+            main.run()
+        assert main.begun == [ECHO.id] and main.calls == ['RestartGame'] and main.delays[1:] == ['update'] * 3
+
+    def test_decision_on_screen(self):
+        # A dialogue with 秘虹晶 in it raises in the rescue too
+        def rescue(timeout=15):
+            raise StoryScene('choice')
+
+        main = Runner([ECHO, WAVES], {ECHO.id: 'scene', WAVES.id: 'scene'})
+        main.ui_rescue_main = rescue
+        main.run()
+        assert len(main.begun) == 1 and main.calls == ['RestartGame'] and main.delays == [side_story.RETRY_MINUTES]
+
+    def test_scene_left_without_restart(self):
+        main = Runner([ECHO, WAVES], {ECHO.id: 'scene', WAVES.id: 'scene'})
+        main.run()
+        assert len(main.begun) == 2 and main.rescues == 2 and main.calls == [] and main.delays == ['update']
 
     def test_new_day(self):
         config = Config('template')
@@ -158,7 +203,7 @@ class TestDay:
 
 @pytest.mark.usefixtures('project')
 class TestQuest:
-    def quest(self, monkeypatch, step, hud=True):
+    def quest(self, monkeypatch, step, deadline=None):
         """A run of 导电回声 at 将能源装置送给电锯螳"""
         main = SideQuest(Config('template'), device=SimpleNamespace(click_record_clear=lambda: None))
         target = QuestTarget.find(20300408)
@@ -169,9 +214,8 @@ class TestQuest:
         main.story_capture = main.captures.append
         main.story_step = lambda state: step(main)
         main.ui_goto_main = lambda: None
-        main.is_story_hud = lambda: hud
         store, run = SideQuestSkipStore(main.config), side_story.SideQuestRun()
-        return main, store, main.side_run_quest(ECHO, None, store, run), run
+        return main, store, main.side_run_quest(ECHO, deadline, store, run), run
 
     def test_items_missing(self, monkeypatch):
         def step(main):
@@ -186,9 +230,20 @@ class TestQuest:
 
         main, store, outcome, _ = self.quest(monkeypatch, step)
         assert outcome == 'skipped' and store.skipped[str(ECHO.id)]['reason'] == 'choice'
-        # Still on the screen
-        main, store, outcome, _ = self.quest(monkeypatch, step, hud=False)
-        assert outcome == 'restart' and store.is_skipped(ECHO.id)
+
+    def test_scene_that_outlasts_the_time(self, monkeypatch):
+        # The step is noted as skipped, else the quest is first again after every restart
+        def step(main):
+            deadline.up = True
+            main.story_blocker = 'scene'
+
+        deadline = Deadline()
+        main, store, outcome, _ = self.quest(monkeypatch, step, deadline=deadline)
+        assert outcome == 'skipped' and store.skipped[str(ECHO.id)]['reason'] == 'scene'
+        # Without a blocker it goes on in the next turn
+        deadline.up = True
+        main, store, outcome, _ = self.quest(monkeypatch, step, deadline=deadline)
+        assert outcome == 'time'
 
     def test_no_progress(self, monkeypatch):
         tries = []
