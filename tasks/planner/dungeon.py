@@ -3,6 +3,7 @@ Dungeon.Stage = auto: the daily commissions farm what the growth plan lacks (tas
 asks dungeon_auto_next() for the stage and its claims, runs them, and counts its claims into the plan with
 dungeon_auto_claimed() so the next pick of the day knows what came in; the Planner reads the account again the next day.
 """
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from tasks.dungeon.keywords import DailyDungeon
@@ -17,6 +18,21 @@ AUTO_IDLE = 'DailyDungeon_101'
 
 class DungeonPlanner:
     dungeon_auto_difficulty = None
+
+    @cached_property
+    def dungeon_auto_skip(self):
+        """
+        Returns:
+            set[tuple[DailyDungeon, int]]: Difficulties to fight that the page never opened in this run
+        """
+        return set()
+
+    def dungeon_clear_opens(self, stage):
+        """
+        Returns:
+            bool: If a clear of the highest open difficulty of a stage can open the next one
+        """
+        return self.dungeon_tiers.clear_opens(f'dungeon:{stage.id}')
 
     def dungeon_open(self, stage):
         """
@@ -40,7 +56,8 @@ class DungeonPlanner:
             logger.warning('No growth plan yet (task Planner), farm the stage of no plan')
             return DailyDungeon.find(AUTO_IDLE), 0
         sources = daily_sources(plan.player_level, self.config.Dungeon.Difficulty, cap=self.dungeon_tier_cap,
-                                top=self.dungeon_open)
+                                top=self.dungeon_open, way=self.dungeon_clear_opens)
+        sources = [source for source in sources if (source.stage, source.fight) not in self.dungeon_auto_skip]
         found = farm_next(sources, plan.needs, stamina=10 ** 6)
         if found is None:
             self.dungeon_auto_difficulty = None

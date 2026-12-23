@@ -33,7 +33,8 @@ def plan_sources(config, player_level):
     from tasks.planner.farm import STAMINA_DAY, fight_difficulty
     difficulty = config.cross_get('Dungeon', 'Dungeon', 'Difficulty', 'highest')
     tiers = TierMemory(config)
-    daily = daily_sources(player_level, difficulty, top=lambda stage: tiers.opened(f'dungeon:{stage.id}'))
+    daily = daily_sources(player_level, difficulty, top=lambda stage: tiers.opened(f'dungeon:{stage.id}'),
+                          way=lambda stage: tiers.clear_opens(f'dungeon:{stage.id}'))
     weekly = []
     if config.cross_get('Weekly', 'Scheduler', 'Enable', False):
         boss = boss_planned(config)

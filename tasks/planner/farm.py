@@ -120,13 +120,14 @@ def locked_sources(stage, player_level, difficulty, cap, level):
     return out
 
 
-def daily_sources(player_level, difficulty='highest', cap=None, top=None):
+def daily_sources(player_level, difficulty='highest', cap=None, top=None, way=None):
     """
     Args:
         player_level (int): 星识等级
         difficulty (str): Dungeon.Difficulty
         cap (callable): DailyDungeon -> cap of fight_difficulty(), None for no limit
         top (callable): DailyDungeon -> top of fight_difficulty(), None if nothing is known of the catalog
+        way (callable): DailyDungeon -> if a clear of its highest open difficulty can open the next one
 
     Returns:
         list[Source]: Every stage of 日常委托 at the difficulty it would be fought (plus the highest unlocked lower
@@ -141,7 +142,8 @@ def daily_sources(player_level, difficulty='highest', cap=None, top=None):
         level = fight_difficulty(stage, player_level, difficulty, stage_cap, top(stage) if top else None)
         if level is None:
             continue
-        locked += locked_sources(stage, player_level, difficulty, stage_cap, level)
+        if way is None or way(stage):
+            locked += locked_sources(stage, player_level, difficulty, stage_cap, level)
         top_src = source_of(stage, level)
         out.append(top_src)
         covered = {item for item, amt in top_src.drops if amt > 0}
@@ -189,7 +191,7 @@ def closed_text(item, player_level):
         return ''
     d, source = min(found, key=lambda row: (row[0], row[1].stage.sort))
     needed = unlock_player_level(source.stage.stage(d).unlock)
-    return f'{source.text} ({f"星识等级 {needed}" if needed > player_level else "above the difficulty chosen"})'
+    return f'{source.text} ({f"星识等级 {needed}" if needed > player_level else "not open"})'
 
 
 def prices(sources):

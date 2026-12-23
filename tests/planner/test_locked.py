@@ -104,7 +104,11 @@ class TestMemory:
         assert tiers.opened('dungeon:201') == 3
         tiers.won('dungeon:201', 1)
         assert tiers.opened('dungeon:201') == 3
+        assert tiers.clear_opens('dungeon:201')
+        # II won and III still locked: another clear of II does not open it. I read as the highest is a misread
         tiers.mark_open('dungeon:201', 2)
+        assert tiers.opened('dungeon:201') == 2 and not tiers.clear_opens('dungeon:201')
+        tiers.mark_open('dungeon:201', 1)
         assert tiers.opened('dungeon:201') == 2
 
 
@@ -118,13 +122,16 @@ class Catalog(Dungeon):
         self.page = page
         self.fought = []
         self.stamina = 240
+        # The bar stands still, and a clear opens the next difficulty
+        self.stands = self.opens = True
 
     def dungeon_stage_set(self, dungeon, skip_first_screenshot=True):
         self.stage = dungeon
         return True
 
     def difficulty_wait(self, get_bar, timeout=6):
-        return None, self.page.get(self.stage.id, 1)
+        self.difficulty_stood = self.stands
+        return None, self.page.get(self.stage.id, 1) if self.stands else 1
 
     def difficulty_set(self, bar, difficulty, lower=0, skip_first_screenshot=True):
         return difficulty
@@ -141,8 +148,12 @@ class Catalog(Dungeon):
         self.combat_defeated = False
         self.combat_result = 'won'
         # A clear opens the next difficulty
-        self.page[self.stage.id] = max(self.page.get(self.stage.id, 1), difficulty + 1)
+        if self.opens:
+            self.page[self.stage.id] = max(self.page.get(self.stage.id, 1), difficulty + 1)
         return 1
+
+    def dungeon_week_counter(self, stage):
+        return None
 
     def potion_run(self, need):
         return 0
@@ -192,11 +203,27 @@ class TestRun:
         assert (stage, runs, main.dungeon_auto_difficulty) == (ANVIL, 1, 'II')
 
     def test_page_that_never_opens(self, catalog, monkeypatch):
-        # Whatever the memory says, a locked difficulty is asked once only
-        main, _ = catalog({201: 2}, [need(SPIKE_3)])
+        # Whatever the memory says, a locked difficulty is asked twice at most and the day goes on without it
+        main, _ = catalog({201: 2}, [need(SPIKE_3)], stamina=30)
         monkeypatch.setattr(main, 'dungeon_open', lambda stage: None)
-        assert main.dungeon_auto_run(reserve=0) == 'lost'
-        assert main.fought == []
+        assert main.dungeon_auto_run(reserve=0) != 'lost'
+        assert main.fought == [('银光闪闪', 1)]
+
+    def test_clear_that_opens_nothing(self, catalog):
+        # II cleared and III still locked: II is not cleared again for it, the stamina goes on
+        main, _ = catalog({201: 2}, [need(SPIKE_3)], stamina=60)
+        main.opens = False
+        assert main.dungeon_auto_run(reserve=0) != 'lost'
+        assert main.fought == [('无惧之战砧', 2), ('银光闪闪', 1)]
+
+    def test_bar_that_moves(self, catalog):
+        # The bar never stood still: nothing is known of its locks, VI open is not remembered as I
+        main, _ = catalog({102: 6}, [need(SPIKE_3)])
+        main.dungeon_tiers.mark_open('dungeon:102', 6)
+        main.stands = False
+        main.stage = DailyDungeon.find(102)
+        main.dungeon_difficulty_top(main.stage, 'highest')
+        assert main.dungeon_tiers.opened('dungeon:102') == 6
 
 
 def test_item_keyword():

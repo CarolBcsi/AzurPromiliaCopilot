@@ -253,7 +253,8 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
                 0 is the first slot, capped to the unlocked ones
         """
         bar, unlocked = self.difficulty_wait(lambda: self.dungeon_difficulty_bar(dungeon))
-        self.dungeon_tiers.mark_open(f'dungeon:{dungeon.id}', dungeon.difficulties[unlocked - 1])
+        if self.difficulty_stood:
+            self.dungeon_tiers.mark_open(f'dungeon:{dungeon.id}', dungeon.difficulties[unlocked - 1])
         if difficulty == 'highest':
             index = unlocked - 1
         else:
@@ -671,8 +672,8 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
             if result == 'locked':
                 # The page is known now, the plan does not ask for that difficulty again
                 if (stage, target) in locked:
-                    logger.error(f'{stage.cn} {target} is asked again but locked, stop for today')
-                    return 'lost'
+                    logger.warning(f'{stage.cn} {target} is asked again but locked, left out in this run')
+                    self.dungeon_auto_skip.add((stage, DIFFICULTY_NAMES.index(target) + 1))
                 locked.add((stage, target))
                 stage, runs = self.dungeon_auto_next()
                 continue

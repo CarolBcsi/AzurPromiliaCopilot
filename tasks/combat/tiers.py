@@ -157,9 +157,10 @@ class TierMemory:
 
     def mark_open(self, key, tier):
         """
-        The highest tier the page shows without a lock, the last look counts
+        The highest tier the page shows without a lock, the last look counts, but one that was won is open
         """
         entry = self.entry(key)
+        tier = max(tier, entry['won'])
         if tier != entry.get('open'):
             entry['open'] = tier
             self.save()
@@ -171,6 +172,15 @@ class TierMemory:
                 was never looked at
         """
         return self.tiers.get(key, {}).get('open')
+
+    def clear_opens(self, key):
+        """
+        Returns:
+            bool: If a win at the highest open tier can open the next one. Not where that one was won and the page
+                still shows the next one locked: it waits for something else
+        """
+        entry = self.tiers.get(key, {})
+        return entry.get('open', 0) > entry.get('won', 0)
 
     def cleared(self, key, tier, stages):
         """
