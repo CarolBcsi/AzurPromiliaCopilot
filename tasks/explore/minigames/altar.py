@@ -869,7 +869,7 @@ def _rotary(ui, spec, pos, before, goals=(), path=T14_PILLAR_HAMILTONIAN):
         # Either the controls leave and come back, or (PL10210 10:47 wave 7b) they stay while the layer
         # turns: its glyph changed between frames 5849097238 and 5849098167 with the rows in place. Give the
         # turn 1.2 s, then read the parent's counter before the next layer.
-        absent = 0
+        absent, away, gone = 0, False, Timer(.6, count=1)
         turned = Timer(1.2).start()
         # 12:43 (wave 9) PL10203: the 21st turn ran out of this window while two counter reads (up to
         # 1.5 s each) were taken; give the turn and its reads eight seconds.
@@ -879,14 +879,16 @@ def _rotary(ui, spec, pos, before, goals=(), path=T14_PILLAR_HAMILTONIAN):
             labels = {r.ocr_text.strip() for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)}
             if not labels.intersection(RINGS):
                 absent += 1
-                if absent >= 2 and _count(ui, wait=1.5, goals=goals) == before + 1:
+                away = away or gone.start().reached()
+                if away and _count(ui, wait=1.5, goals=goals) == before + 1:
                     return DONE
-            elif labels.issuperset(RINGS) and (absent >= 2 or turned.reached()):
-                if absent < 2 and _count(ui, wait=1.5, goals=goals) == before + 1:
+            elif labels.issuperset(RINGS) and (away or turned.reached()):
+                if not away and _count(ui, wait=1.5, goals=goals) == before + 1:
                     return DONE
                 break
             else:
                 absent = 0
+                gone.clear()
         else:
             # 14:37 / 14:40 (wave 11): after the 21st turn on 10203 and the 7th on 10210 the ring controls
             # left and never came back while the objective stayed 0/1. The pillar has locked at its answer;

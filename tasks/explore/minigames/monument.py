@@ -330,6 +330,7 @@ class MonumentSquare:
                                    - (fix.camera + GotoController.CONE_OFFSET), min(320, round((gap - 1.5) * 650)))
                         self.ui._mg_settle(.6)
                         steps_in += 1
+                        misses.clear()
                     previous = last_camera = None
                     continue
                 if shifted and (not fix.local or fix.plane != self.spec.plane
@@ -365,6 +366,7 @@ class MonumentSquare:
                     self.ui.joystick.camera_turn(last_drag)
                     self.ui._mg_settle(0.8)
                     corrections += 1
+                    misses.clear()
                     previous = last_camera = None
                     continue
                 if last_camera is not None and abs(angle_diff(last_camera, fix.camera)) > 7:

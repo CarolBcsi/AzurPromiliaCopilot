@@ -10,6 +10,7 @@ Drives the official cloud game in a local Chromium/Edge browser over CDP with:
 - Persistent browser profile under `config/cloud_profile/<config_name>/` for long-lived login credentials.
 """
 import base64
+import collections
 import json
 import re
 import threading
@@ -72,12 +73,14 @@ MIN_CLOUD_VIDEO_SIZE = (320, 180)
 # Seconds after which the last decoded frame is no longer taken for what the game shows. A stream that stands still
 # is looked at through the <video> element then, as the page shows it
 RAW_FRAME_AGE = 1.0
-# Answers of grabRaw() that pass by themselves. Any other one RAW_FRAME_TRIES times in a row and this browser is not
-# asked again: a frame that is fetched and cannot be used costs more than the PNG alone
+# Answers of grabRaw() that pass by themselves. Any other one for RAW_FRAME_REFUSED seconds and RAW_FRAME_TRIES looks
+# in a row and this browser is not asked again: a frame that is fetched and cannot be used costs more than the PNG
+# alone. The seconds are for a page that is being replaced, it answers with errors
 RAW_FRAME_PASSING = (
     'no bridge', 'no video', 'no track', 'another track', 'the track is muted', 'the track ended', 'no frame yet',
     'no new frame', 'the size changes')
 RAW_FRAME_TRIES = 3
+RAW_FRAME_REFUSED = 10.
 # Seconds for node choice and connection once there is no queue, in a queue that stands still, and in a queue at all:
 # leaving the page gives the place in the queue away, after a maintenance the queue may be longer than any patience
 STREAM_WAIT = 180.
@@ -165,7 +168,6 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
 
     def __init__(self, config):
         super().__init__(config)
-        import collections
         self.detect_record = set()
         self.click_record = collections.deque(maxlen=30)
         self.stuck_timer = Timer(60, count=60).start()
@@ -190,10 +192,14 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         self._screenshot_interval = Timer(0.1)
         # What was logged about the frames of this browser, each once
         self._frame_notes: set[str] = set()
-        # Refusals in a row that do not pass by themselves
-        self._raw_refused = 0
-        # time.time() when the page got the frame of the last screenshot, or when it was asked for its PNG
+        # Runs while the raw frame is refused for a reason that does not pass by itself, and what came of it
+        self._raw_refused = Timer(RAW_FRAME_REFUSED, count=RAW_FRAME_TRIES - 1)
+        self._raw_over = False
+        # time.time() when the page got the frame of the last capture, or when it was asked for its PNG
         self._frame_time = 0.
+        # (image, time) of the last captures: a fight by hand captures in a thread, which is ahead of the screenshot
+        self._frame_times = collections.deque(maxlen=4)
+        self._image_time = 0.
         self._screenshot_mime = 'image/png'
         self._screenshot_quality = 1.0
         self.serial = f'cloud_web:{config.config_name or "apc"}'
@@ -262,7 +268,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 raise GameNotRunningError(f'Cloud game browser did not start: {last_err}') from last_err
             self._browser = browser
             self._frame_notes = set()
-            self._raw_refused = 0
+            self._raw_refused.clear()
+            self._raw_over = False
             try:
                 self._cdp = CDPClient(ws_url, connect_timeout=10.0)
                 self._setup_cdp_locked(self._cdp)
@@ -765,7 +772,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
 
     @property
     def frame_time(self) -> float | None:
-        return self._frame_time or None
+        return self._image_time or None
 
     def _frame_note(self, text: str, warn: bool = False) -> None:
         if text not in self._frame_notes:
@@ -788,7 +795,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         Returns:
             np.ndarray | None: RGB image, None if the page has no such frame: the <video> element is looked at then
         """
-        if self._raw_refused >= RAW_FRAME_TRIES:
+        if self._raw_over:
             return None
         cdp = self._cdp
         before = time.time()
@@ -808,11 +815,13 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             # The first frame of a stream is late, that is no news
             self._frame_note(f'CloudWeb frame through PNG: {e}', warn=str(e) != 'no frame yet')
             if str(e) not in RAW_FRAME_PASSING:
-                self._raw_refused += 1
-                if self._raw_refused >= RAW_FRAME_TRIES:
+                if self._raw_refused.start().reached():
+                    self._raw_over = True
                     self._frame_note('CloudWeb frames only through PNG until the browser is started again', warn=True)
+                    # Nobody reads the frames any more, the page need not copy them
+                    self._eval('window.__apcBridge ? window.__apcBridge.endRaw() : null')
             return None
-        self._raw_refused = 0
+        self._raw_refused.clear()
         # The page runs on the clock of this computer, but nothing relies on it: the page looked between the two
         age = meta['age'] / 1000
         self._frame_time = limit_in(meta['at'] / 1000, before - age, after - age)
@@ -822,6 +831,11 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         return image
 
     def screenshot_method(self) -> np.ndarray:
+        image = self._capture()
+        self._frame_times.append((image, self._frame_time))
+        return image
+
+    def _capture(self) -> np.ndarray:
         """
         Capture one 1280x720 RGB frame of the game video (zero web overlays): from the decoder, or as a PNG of
         `#WelinkGameVideo` where that is not possible.
@@ -897,7 +911,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 break
 
         self.image = image
-        self._image_time = self._frame_time
+        self._image_time = next((t for frame, t in list(self._frame_times) if frame is image), self._frame_time)
         self._on_new_screenshot()
         self.screenshot_deque_append(image)
         self.backend_send_preview()

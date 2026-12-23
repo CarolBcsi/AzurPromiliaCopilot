@@ -2,11 +2,14 @@
 The raw frame of the cloud game: page header + planes -> RGB, and when the PNG of the page takes over
 """
 import base64
+import collections
 import json
 from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
+
+from alasio.base.timer import Timer
 
 from module.device import cloud_web
 from module.device.cloud_cdp import CDPClient, CDPClosedError, CDPError
@@ -87,7 +90,9 @@ def device(monkeypatch):
     dev = CloudWebDevice.__new__(CloudWebDevice)
     dev._browser = MagicMock(is_alive=lambda: True)
     dev._cdp = MagicMock(is_connected=True)
-    dev._frame_notes, dev._frame_time, dev._raw_refused = set(), 0., 0
+    dev._frame_notes, dev._frame_time, dev._raw_over = set(), 0., False
+    dev._raw_refused = Timer(cloud_web.RAW_FRAME_REFUSED, count=cloud_web.RAW_FRAME_TRIES - 1)
+    dev._frame_times = collections.deque(maxlen=4)
     dev._screenshot_mime, dev._screenshot_quality = 'image/png', 1.0
     import cv2
     png = base64.b64encode(cv2.imencode('.png', np.full((720, 1280, 3), 77, np.uint8))[1].tobytes()).decode()
@@ -105,13 +110,28 @@ class TestScreenshot:
         for _ in range(3):
             image = device.screenshot_method()
         assert image.shape == (720, 1280, 3) and image[0, 0, 0] > 250 and image[0, 0, 2] < 5
-        assert device.frame_time == pytest.approx(4999.88)
+        assert device._frame_time == pytest.approx(4999.88)
         assert device.log == [('info', 'CloudWeb frames from the decoder: I420 1280x720 bt709 limited')]
 
     def test_a_clock_of_the_page_that_is_wrong_does_not_count(self, device):
         device._cdp.evaluate_blob.return_value = page_frame(at=1., age=50)
         device.screenshot_method()
-        assert device.frame_time == pytest.approx(4999.95)
+        assert device._frame_time == pytest.approx(4999.95)
+
+    def test_the_time_belongs_to_the_picture_not_to_the_last_capture(self, device, monkeypatch):
+        # A fight by hand: the thread has captured two more when the look gets its picture
+        first = [page_frame(at=4999000. + n * 100, age=1000. - n * 100) for n in range(3)]
+        device._cdp.evaluate_blob.side_effect = first
+        images = [CloudWebDevice.screenshot_method(device) for _ in range(3)]
+        for name in ('stuck_record_check', '_on_new_screenshot', 'backend_send_preview'):
+            monkeypatch.setattr(device, name, lambda: None, raising=False)
+        monkeypatch.setattr(device, 'screenshot_deque_append', lambda image: None, raising=False)
+        device._screenshot_interval = MagicMock()
+        device._screen_size_checked = device._screen_black_checked = True
+        for n in (0, 2):
+            device.screenshot_method = lambda n=n: images[n]
+            device.screenshot()
+            assert device.frame_time == pytest.approx(4999. + n * .1)
 
     @pytest.mark.parametrize('w, h', [(1920, 1080), (854, 480)])
     def test_other_tiers(self, device, w, h):
@@ -125,14 +145,21 @@ class TestScreenshot:
         device._cdp.evaluate_blob.side_effect = [answer] * 2
         assert device.screenshot_method()[0, 0, 0] == 77
         device.screenshot_method()
-        assert device.frame_time == 5000.
+        assert device._frame_time == 5000.
         assert [row[0] for row in device.log] == [level]
 
     def test_a_kind_that_is_never_converted_is_not_fetched_for_ever(self, device):
         device._cdp.evaluate_blob.return_value = page_frame(matrix=None)
+        asked, png = [], device._eval
+        device._eval = lambda expr, **kw: asked.append('endRaw' in expr) or png(expr, **kw)
+        # A page that is being replaced answers with errors for some seconds
         for _ in range(10):
             assert device.screenshot_method()[0, 0, 0] == 77
-        assert device._cdp.evaluate_blob.call_count == cloud_web.RAW_FRAME_TRIES
+        assert device._cdp.evaluate_blob.call_count == 10 and not any(asked)
+        device._raw_refused.set(cloud_web.RAW_FRAME_REFUSED + 1, count=10)
+        for _ in range(10):
+            assert device.screenshot_method()[0, 0, 0] == 77
+        assert device._cdp.evaluate_blob.call_count == 11 and sum(asked) == 1
         assert [row[0] for row in device.log] == ['warning'] * 2
 
     def test_what_passes_is_asked_again(self, device):

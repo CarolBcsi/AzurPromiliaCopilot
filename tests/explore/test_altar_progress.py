@@ -261,6 +261,7 @@ def test_10194_twin_rotary_rows_try_the_unconfirmed_child(monkeypatch):
     ui.field_fight.assert_not_called()
 
 
+@pytest.mark.usefixtures('slow_looks')
 def test_10194_rotary_checks_parent_progress_after_a_turn(monkeypatch):
     spec = minigame_spec(10194)
     child = child_playable_spec(spec, 10217)

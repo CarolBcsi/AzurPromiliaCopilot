@@ -903,6 +903,7 @@ APC_RUNTIME_JS = r"""
     releaseAll,
     grabFrame,
     grabRaw,
+    endRaw: () => closeTap(''),
     sendKey,
     tapKey,
     imeOpen,

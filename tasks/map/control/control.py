@@ -1927,7 +1927,7 @@ class MapControl(MountSnackMixin, NavState):
         # before the drop zone; predictive drop-land below handles exact vertical arrival directly.
         controller = GotoController(fly_wp, end=False, camera=self.map_camera, motion=FlyMotion)
         joystick = self.joystick
-        combat = dict(hp=0., hurt=0, quiet=0.)
+        combat = dict(hp=0., hurt=None, quiet=0.)
         climbs = 0
         max_climbs = 4 if (climb_need_m >= 12.0 or true_flyer) else 2
         climbed_s = init_climb
@@ -2781,7 +2781,7 @@ class MapControl(MountSnackMixin, NavState):
             controller.down = True
             controller.down_time = time.time()
             controller.run = joystick.run
-        combat = dict(hp=0., hurt=0, quiet=0.)
+        combat = dict(hp=0., hurt=None, quiet=0.)
         dismounted = Timer(0.6, count=1)
         riding = Timer(0.6, count=1)
         unknown_rides = 0
@@ -3086,11 +3086,11 @@ class MapControl(MountSnackMixin, NavState):
 
     def _walk_combat(self, state, now):
         """
-        A fight during the walk: 自动战斗中, or HP going down twice in a row. The fight is handed to
+        A fight during the walk: 自动战斗中, or HP that went down for HURT_SECONDS. The fight is handed to
         handle_walk_combat(), which fights or flees.
 
         Args:
-            state (dict): 'hp' highest HP of the walk, 'hurt' frames in a row with less, 'quiet' no check before
+            state (dict): 'hp' highest HP of the walk, 'hurt' time since it is less or None, 'quiet' no check before
 
         Returns:
             bool: True to end the walk with 'combat'
@@ -3098,16 +3098,20 @@ class MapControl(MountSnackMixin, NavState):
         hp = self.hp_ratio()
         if hp > state['hp']:
             state['hp'] = hp
-        state['hurt'] = state['hurt'] + 1 if hp < state['hp'] - self.HURT_DROP else 0
+        if hp >= state['hp'] - self.HURT_DROP:
+            state['hurt'] = None
+        elif state['hurt'] is None:
+            state['hurt'] = now
         if now < state['quiet']:
             return False
-        if state['hurt'] < 2 and not self.is_field_combat():
+        hurt = state['hurt'] is not None and now - state['hurt'] >= self.HURT_SECONDS
+        if not hurt and not self.is_field_combat():
             return False
         self._nav_count('combat')
         if self.handle_walk_combat():
             # Walk on, ask again only if HP keeps going down
             state['hp'] = hp
-            state['hurt'] = 0
+            state['hurt'] = None
             state['quiet'] = now + 3.
             return False
         return True
