@@ -19,7 +19,7 @@ from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
 from tasks.kibo.plate import guard_levels, guard_plates
 from tasks.kibo.shiny import PROOF_ORDINARY, enemy_proof, unproven_strict
-from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active
+from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active, lock_star
 from tasks.stroll.census import special_kibo_near
 
 # The skill cluster, the same on the world HUD and the dungeon HUD
@@ -48,6 +48,8 @@ SWITCH_INTERVAL = 25
 FIELD_END = 5
 # Seconds to wait at the start for something to fight before looking around
 FIELD_ENGAGE = 8
+# The same after field_look_on(): a look, lock-on, and the attacks of two looks
+FIELD_ENGAGE_LOOK = 7
 # The owner's rule for every fight in the open world: a 异色 / 星彩 / 闪光 kibo, a 珍迹 kibo, any kibo with a marker
 # of its own (特殊奇波) is never attacked ("这种你绝对不能打他"). So nothing starts a fight here: attacks only answer
 # enemies that fight (an HP bar, the COMBO counter, native auto battle), and a kibo name plate around the character
@@ -60,7 +62,7 @@ KIBO_GUARD_MINIMAP = (0, 0, 245, 205)
 KIBO_PLATE_PERSIST_PX = 160
 # Before a fight is started (field_fight(provoke=True)) the 「Lv.」 of a plate is looked for all over the screen,
 # between the buttons too: lock-on takes a kibo from there as well
-KIBO_START_AREA = (0, 60, 1280, 680)
+KIBO_START_AREA = (0, 20, 1280, 680)
 # Seconds after a kibo plate was seen in which no fight is started, longer than field_fight() looks for one: a kibo that
 # is out of the picture on one look is still there (live 12-23: 5 looks with 木兜兜, one without, 3 attack presses)
 KIBO_QUIET = 20.
@@ -157,10 +159,19 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     _field_own = False
     # When a kibo was last seen by field_fight()
     _field_kibo_at = 0.
+    # The same for a special kibo alone
+    _field_special_at = 0.
     # If the first look after a lock-on is still to come
     _field_lock_new = False
     # If the lock-on button looked active before field_start() tapped it: sandy ground does too
     _field_gold = False
+    # If the lock is one of before field_start(): the view did not turn to what is locked
+    _field_lock_kept = False
+    # If nothing comes of waiting any longer in this place: nothing is locked on, or a kibo that was not read is near
+    _field_idle = False
+    # Turns and walks to what was seen, by field_look_on(), before a fight that is to be started is given up. 0: the
+    # walk around of WALK_SPIRAL
+    FIELD_LOOKS = 0
 
     def field_timers_reset(self):
         """
@@ -258,22 +269,35 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self._field_lock_new = False
             self.field_locked_look()
         if plates or time.time() - self._field_kibo_at < KIBO_QUIET:
+            self._field_idle = True
             if locked:
                 logger.info(f'A kibo is near {plates}, no fight is started')
                 if not self._field_gold and self.is_field_locked_on():
                     self.field_tap(FIGHT_LOCKON)
             return False
         if (not locked or self._field_own) and self.field_special_now():
-            self._field_kibo_at = time.time()
+            self._field_kibo_at = self._field_special_at = time.time()
             return False
         if not locked:
-            self._field_gold = self.is_field_locked_on()
-            self.field_tap(FIGHT_LOCKON)
             self._field_lock_new = True
-            # The view turns to what was locked: the plate next to the crosshair is not its own yet, and one may come
-            # into the picture. The next picture is from after that, however long reading it takes
-            for _ in self.loop(timeout=Timer(LOCK_SECONDS)):
-                pass
+            self._field_gold = False
+            self._field_lock_kept = lock_star(self.device.image) is not None
+            if self._field_lock_kept:
+                # Still on from before: a tap would let go (12-24 00:32: on, off and on again in one visit)
+                return True
+            for _ in range(2):
+                gold = self.is_field_locked_on()
+                self.field_tap(FIGHT_LOCKON)
+                # The view turns to what was locked: the plate next to the crosshair is not its own yet, and one may
+                # come into the picture. The next picture is from after that, however long reading it takes
+                for _ in self.loop(timeout=Timer(LOCK_SECONDS)):
+                    pass
+                on = self.is_field_locked_on()
+                if on or not gold:
+                    break
+                # It was on, with its star out of the picture: that tap let go
+            self._field_gold = gold and on
+            self._field_idle = not on
             return True
         if self._field_own:
             self.field_attack()
@@ -283,6 +307,19 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         """
         The first look after a lock-on. Tasks that attack what stands still keep a record of what it turned to.
         """
+
+    def field_look_on(self):
+        """
+        What stands still was not attacked from here. Tasks with FIELD_LOOKS turn or walk to what they saw.
+
+        Returns:
+            bool: False if there is nothing more to look for
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        return False
 
     def field_special_now(self):
         """
@@ -632,7 +669,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self.field_leave_combat()
             logger.attr('FieldFight', 'unproven')
             return 'unproven'
-        self.device.screenshot_interval_set('combat')
+        # A look at what stands still takes over a second as it is
+        self.device.screenshot_interval_set('combat' if not (provoke and self.FIELD_LOOKS) else None)
         self.field_timers_reset()
         fought = False
         locked = False
@@ -640,6 +678,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         idle = Timer(FIELD_END, count=3)
         engage = Timer(FIELD_ENGAGE, count=6).start()
         holds = 0
+        looks_on = 0
+        self._field_idle = False
         aways = 0
         boss_seen = boss_name_reads = 0
         boss_since = 0.
@@ -692,7 +732,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
 
                 special = self.field_special_kibo()
                 if special is not None:
-                    self._field_kibo_at = time.time()
+                    self._field_kibo_at = self._field_special_at = time.time()
                 if special is not None and special[0] == 'marker':
                     # Its marker is on screen: no attack from here on, star-link as the player set it, then the fight
                     # goes on without it, or is left to it
@@ -824,6 +864,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         boss_lock_hold.start()
                     boss_locked = not boss_lock_hold.reached()
                 if primary_active or boss_locked:
+                    if not fought and self.FIELD_LOOKS:
+                        self.device.screenshot_interval_set('combat')
                     fought = True
                     idle.clear()
                     if plates and not kibo:
@@ -983,9 +1025,20 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 # Nothing fights yet: wait a moment, then look around, an outward spiral like the commission walk. A
                 # creature that does not fight is never attacked to start one, except enemies the caller knows of
                 # (provoke)
-                if not engage.reached():
+                look_on = provoke and self.FIELD_LOOKS
+                if not engage.reached() and not (look_on and self._field_idle):
                     if provoke and not boss_unknown:
                         locked = self.field_start(near, locked)
+                    continue
+                if look_on:
+                    looks_on += 1
+                    if looks_on > self.FIELD_LOOKS or not self.field_look_on():
+                        logger.info('Nothing to fight here')
+                        result = 'none'
+                        break
+                    self.device.stuck_record_clear()
+                    locked = self._field_idle = False
+                    engage = Timer(FIELD_ENGAGE_LOOK, count=3).start()
                     continue
                 max_holds = 2 if provoke else len(WALK_SPIRAL) // 2
                 if holds >= max_holds:
