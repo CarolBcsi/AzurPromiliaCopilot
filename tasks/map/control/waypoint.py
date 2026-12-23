@@ -330,8 +330,10 @@ class GotoController:
         # Seconds between two frames, learnt, and the last two of them
         self.interval = 0.4
         self.gaps = [0., 0.]
-        # Timed pushes in a row that did not get closer, and if the gap that comes has one in it
+        # Timed pushes: when the character stands after the last one, how many in a row did not get closer, and if the
+        # gap that comes has one in it
         self.push = push
+        self.push_rest = 0.
         self.push_fails = 0
         self.pushed = False
         if before is not None:
@@ -672,6 +674,9 @@ class GotoController:
             if not moved:
                 return Command('arrive')
             return Command('wait')
+        if now < self.push_rest:
+            # No picture of its end yet
+            return Command('wait')
         if self.settling:
             # Released before the target, wait until the character stands, then go on. One that goes on away
             # from the target did not take the release: steer it again (bench 12-03 07:28: a mount ran on 78 m
@@ -815,8 +820,9 @@ class GotoController:
         """
         motion, run = self.motion, self.waypoint.speed == 'run'
         speed, coast = (motion.RUN_SPEED, motion.COAST_RUN) if run else (motion.WALK_SPEED, motion.COAST_WALK)
-        if getattr(motion, 'ADAPTIVE_SPEED', False) and self.speed_est is not None:
-            speed = self.speed_est
+        if self.speed_est is not None:
+            # A mount has its own speed. On foot only a faster one counts: she rides, and the walk does not know it yet
+            speed = self.speed_est if getattr(motion, 'ADAPTIVE_SPEED', False) else max(speed, self.speed_est)
             coast = max(coast, 0.28 * speed)
         if speed * self.pace <= 1.5 * self.threshold:
             # Seen inside of it in any case
@@ -834,7 +840,9 @@ class GotoController:
         if seconds < self.PUSH_MIN:
             return self._release(age)
         command = self._steer(target_bearing, run, now, age=age)
-        self._history(now + age + motion.INPUT_LAG + seconds, None)
+        end = now + age + motion.INPUT_LAG + seconds
+        self._history(end, None)
+        self.push_rest = end + self.PUSH_REST
         self.down = False
         self.steer_bearing = None
         self.pushed = True
