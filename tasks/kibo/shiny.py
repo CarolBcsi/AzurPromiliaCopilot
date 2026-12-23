@@ -195,11 +195,12 @@ def plate_species(image, plate, names):
     if found is None:
         return 0
     line, width, off = found
-    if abs(off) > NAME_OFF:
-        return 0
     text = Ocr((0, 0, line.shape[1], line.shape[0]), name='OCR_PLATE_SPECIES').ocr_single_line(line).strip()
     species = name_of(text, names, names)
-    if species is None or abs(width - len(text) * NAME_GLYPH) > NAME_WIDE:
+    if species is None:
+        return 0
+    if abs(off) > NAME_OFF or abs(width - len(text) * NAME_GLYPH) > NAME_WIDE:
+        logger.info(f'Plate {text}: {width:.0f} wide, {off:+.0f} off the middle, something may stand before the name')
         return 0
     return species
 
