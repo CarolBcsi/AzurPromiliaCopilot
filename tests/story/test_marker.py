@@ -62,7 +62,8 @@ class TestMarker:
         assert marker.distance == 10
         assert marker.point == pytest.approx((273, 294), abs=4)
         assert marker.side == '', 'on screen, not held at an edge'
-        assert -33 < marker.bearing < -27
+        # 10 m off, she stands before the camera: 30 degrees for the camera, 45 for her
+        assert -48 < marker.bearing < -42
 
 
 def test_held_ellipse():

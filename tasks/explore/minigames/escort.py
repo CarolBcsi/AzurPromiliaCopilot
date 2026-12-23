@@ -17,7 +17,7 @@ from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
-from tasks.chest.indicator import SCREEN_CENTRE_X, ChestIndicator, chest_indicators, indicator_position
+from tasks.chest.indicator import SCREEN_CENTRE_X, chest_indicators, indicator_position
 from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.explore.minigames.dulu import _lane_clearance, drive_dulu, escort_hud, pen_flank, pen_gaps, short_rear
@@ -620,17 +620,15 @@ def _delivery_lid(image, icon):
 
 
 def _delivery_ray_matches(marker, here, camera, target):
-    """The chest is between the camera and the player. Reversing the view also swaps left and right."""
-    x, y = marker.point
-    reverse = camera + GotoController.CONE_OFFSET + 180.
+    """The chest is between the camera and the player, its marker held at the bottom of the view."""
+    view = camera + GotoController.CONE_OFFSET
     direction = bearing(here, target)
-    skew = angle_diff(reverse, direction)
+    skew = angle_diff(view + 180., direction)
     # The left marker is much farther from centre at 228° than the
     # right marker at 260°. Keep each side within its observed sector.
-    if (x - SCREEN_CENTRE_X) * skew <= 0 or not -29. <= skew <= 15.:
+    if (marker.point[0] - SCREEN_CENTRE_X) * skew <= 0 or not -29. <= skew <= 15.:
         return False
-    mirrored = ChestIndicator((2 * SCREEN_CENTRE_X - x, y), marker.distance, marker.side)
-    projected = indicator_position(mirrored, here, reverse)
+    projected = indicator_position(marker, here, view)
     return (projected is not None and abs(angle_diff(bearing(here, projected), direction)) <= 15.
             and math.dist(projected, target[:2]) <= .6)
 

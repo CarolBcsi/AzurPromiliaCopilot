@@ -21,7 +21,8 @@ from alasio.ext import env
 
 from module.base.imread import imread
 from module.ocr.ocr import Digit
-from tasks.map.resource.const import CAMERA_FOCAL, MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, MINIMAP_RADIUS
+from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, MINIMAP_RADIUS
+from tasks.map.resource.resource import view_angle
 from tasks.story.keywords import QuestType
 
 # Where the HUD draws its own buttons: the minimap, the icons of the quest tracker (the marker may pass over the
@@ -105,7 +106,7 @@ class QuestMarker:
         if self.held:
             right, up = self._held()
             return math.degrees(math.atan2(right, up))
-        return math.degrees(math.atan2(self.point[0] - SCREEN_CENTRE_X, CAMERA_FOCAL))
+        return view_angle(self.point[0], self.distance)
 
     def __str__(self):
         side = f', {self.side}' if self.side else ''
