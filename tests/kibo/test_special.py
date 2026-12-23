@@ -360,6 +360,9 @@ class Catcher(SpecialKiboCatch):
     def special_sign(self, seconds=1.2):
         return self.marker
 
+    def signs(self):
+        return [self.marker] if self.marker is not None else []
+
     def special_step_back(self):
         self.log.append('back')
 
@@ -459,6 +462,23 @@ class TestReaction:
         assert main.special_run(None) == 'caught'
         # In calm only: out of the fight before each card
         assert main.log == ['throw0', 'away', 'throw0', 'away', 'throw0']
+
+    @pytest.mark.parametrize('second, result', [('异色乐乐蛙', 'caught'), ('', 'left')])
+    def test_kind_not_read_with_mixed_settings(self, config, monkeypatch, second, result):
+        monkeypatch.setattr(type(config.SpecialKibo), 'Flash', 'notify', raising=False)
+        main = Catcher(config, name='', results=['caught'])
+        approach = main.special_approach
+
+        def other_side(position=None, around=False):
+            main.name = second if around else main.name
+            return approach(position, around)
+
+        actions = []
+        main.special_approach = other_side
+        main.special_report = lambda status, kind, action, plane=None: actions.append(action[0])
+        assert main.special_run() == result and main.around[:2] == [False, True]
+        # Not as if the player had chosen it for this kind
+        assert ('看不清' in actions[0]) == (not second)
 
     def test_too_far_off_is_walked_to(self, config):
         # Live 12-24: 25 s in star-link mode with its marker at 34 m

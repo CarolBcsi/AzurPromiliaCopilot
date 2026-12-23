@@ -727,10 +727,15 @@ class SpecialKiboCatch(KiboCatch):
             SpecialMarker | SpecialPlate | None: Its sign, None if there is none in front and to both sides
         """
         sign = self.special_sign()
+        last = 0.
         for _ in range(FRONT_TURNS):
             turn = marker_turn(sign) if sign is not None and sign.side else 0.
             if not turn:
                 break
+            if turn * last < 0:
+                # Turned past it: a marker at the edge tells the side only
+                turn = math.copysign(min(abs(turn), abs(last) / 2), turn)
+            last = turn
             self.special_look_aside(turn)
             sign = self.special_sign()
         if sign is not None:
@@ -993,6 +998,16 @@ class SpecialKiboCatch(KiboCatch):
                 return name
         return ''
 
+    def special_name_here(self):
+        """
+        Returns:
+            str: Its name, only if its sign is in the picture now and close: else the plate nearest to where it was is
+                that of an ordinary kibo, and a plain name reads as 闪光. '' if not
+        """
+        self.special_sign()
+        sign = next((s for s in self.signs() if not s.side and not self.special_far(s)), None)
+        return self.special_read_name(sign) if sign is not None else ''
+
     _special_plate = None
 
     """
@@ -1073,7 +1088,9 @@ class SpecialKiboCatch(KiboCatch):
                         continue
                     own = False
                     # Its marker at the edge tells the side, else on the way it was seen last. Nothing is thrown there
-                    aside = next((marker for marker in self.sign_markers() if marker.side), None)
+                    # The nearest of several, one with an unread distance may be near
+                    aside = min((marker for marker in self.sign_markers() if marker.side),
+                                key=lambda marker: marker.distance or CATCH_REACH, default=None)
                     if aside is not None and self.special_far(aside):
                         logger.info(f'The special kibo is {aside.distance} m off, no throw')
                         break
@@ -1777,7 +1794,11 @@ class SpecialKiboCatch(KiboCatch):
                               else 'it is still near, no way to it, not caught')
                 self.special_report('left', '', action)
                 return 'left'
-            self.special_name = self.special_read_name(marker)
+            self.special_name = self.special_name_here()
+            if not self.special_name and len(every) > 1:
+                # The player chose by the kind: one more look, from another side
+                marker = self.special_approach(around=True) or marker
+                self.special_name = self.special_name_here()
             kind = special_kind(self.special_name)
             self.special_shot = self.special_frame(kind.lower() or 'unread') or self.special_shot
             logger.attr('SpecialKibo', f'{kind or "?"} {self.special_name!r}')
@@ -1785,7 +1806,9 @@ class SpecialKiboCatch(KiboCatch):
             if reaction == 'wait':
                 self.special_wait(kind)
             if reaction != 'catch':
-                self.special_report('seen', kind, ('只提醒，没有攻击', 'only told you, not attacked'))
+                self.special_report('seen', kind, ('只提醒，没有攻击', 'only told you, not attacked') if kind else (
+                    '看不清是异色、闪光还是星彩，所以只提醒，没有攻击',
+                    'its kind could not be read, so only told you, not attacked'))
                 return 'left'
             self.special_report('seen', kind, ('正在用星结卡抓，绝不攻击', 'catching it with cards, never attacked'))
             result = self.special_catch(marker, kind)

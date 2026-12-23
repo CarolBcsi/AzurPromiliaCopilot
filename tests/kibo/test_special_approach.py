@@ -544,3 +544,40 @@ def test_no_aim_at_a_marker_out_of_reach(monkeypatch):
     main.is_target_locked = lambda: False
     main.sign_markers = lambda: [SpecialMarker((1056, 388), 34, 'right')]
     assert not main.special_aim() and len(ended) == 1
+
+
+@pytest.mark.parametrize('signs, read', [
+    ([], False), ([SpecialMarker((640, 200), 34)], False), ([SpecialMarker((1056, 388), 12, 'right')], False),
+    ([SpecialMarker((640, 200), 12)], True), ([SpecialMarker((300, 200), 34), SpecialMarker((640, 200), 12)], True),
+])
+def test_a_name_only_beside_a_sign_seen_now(signs, read):
+    """An ordinary plate is in the picture each time, its plain name would tell 闪光"""
+    main = Place(around(0, 10))
+    main.signs = lambda: signs
+    asked = []
+    main.special_read_name = lambda marker=None: asked.append(marker) or '冰灵偶'
+    assert main.special_name_here() == ('冰灵偶' if read else '')
+    assert asked == ([signs[-1]] if read else [])
+
+
+def test_front_does_not_swing():
+    # At the edge a marker tells the side only: 70 to the right, then less back
+    main = Place(around(0, 10))
+    turned = []
+    seen = iter([SpecialMarker((1056, 388), 12, 'right'), SpecialMarker((224, 388), 12, 'left'),
+                 SpecialMarker((224, 388), 12, 'left')])
+    main.special_look_aside = turned.append
+    main.special_sign = lambda seconds=1.2: next(seen, SpecialMarker((640, 200), 12))
+    assert not main.special_front().side
+    assert turned[0] > 0 and 0 > turned[1] >= -turned[0] / 2 and turned[2] < 0
+
+
+@pytest.mark.parametrize('metres, looks', [((34, 12), True), ((34, 0), True), ((34, 30), False)])
+def test_the_nearest_marker_at_the_edge_counts(metres, looks):
+    main = Place(around(0, 12))
+    moved = []
+    hold = SimpleNamespace(offset=(0, 0), move=lambda *args, **kwargs: moved.append(args))
+    main.aim_hold, main.aim_check, main.aim_cancel = lambda: hold, lambda: None, lambda hold: None
+    main.special_target, main.is_target_locked = lambda near=None: None, lambda: False
+    main.sign_markers = lambda: [SpecialMarker((1056, 388), m, 'right') for m in metres]
+    assert not main.special_aim() and bool(moved) == looks
