@@ -192,6 +192,7 @@ class TestPanel:
         assert main.panel_selected('闪耀的星结卡')
         main.device.screenshot = lambda: main.device.image
         main.device.drag = lambda *args, **kwargs: None
+        main.device.click_record_pop = lambda button: None
         assert main.panel_card([15, 2, 2]) == (22, [(1611, 15), (0, 2), (0, 2)])
         names = ['普通的星结卡', '奇特的星结卡', '精美的星结卡', '珍贵的星结卡', '出众的星结卡', '闪耀的星结卡']
         assert main.panel_visible_recipes(names + ['无瑕的星结卡'], tab=1, tabs=3, grid=False) == set(names)
