@@ -212,6 +212,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Open-World Gathering** (off by default)
 - Gathers what you choose, by default building materials and wild kibo eggs. What your orders lack is a choice too.
+- The best route goes first; it can also follow the order of your list.
 
 **Activate Teleports** (off by default)
 - Walks to teleports that are not active yet and activates them.
