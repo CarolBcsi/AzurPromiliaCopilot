@@ -32,7 +32,7 @@ from tasks.base.guide import read_guide
 from tasks.event.keywords import GameEvent
 from tasks.event.record import event_record_set, event_records, event_window
 from tasks.event.sim.data import SimData
-from tasks.event.sim.endless import SimEndless
+from tasks.event.sim.endless import SIM_ENDLESS_CLOSE, SimEndless
 from tasks.event.sim.growth import SimGrowth
 from tasks.event.sim.run import SimRun
 from tasks.event.sim.start import SIM_HUB_START, SimStart
@@ -68,6 +68,8 @@ SIM_QUEST_NEEDED = re.compile(r'^解锁活动「(?P<event>.+)」需要完成任�
 # Runs for the missions that ask for a number of trainings or a score, after all endings were reached. Five runs are
 # enough for the numbers, a score that these do not reach is out of reach
 SIM_MORE_RUNS = 3
+# Seconds without a guide until they count as through, the longest pause between two steps was 5.6
+SIM_GUIDE_QUIET = 8
 # Times a run falls back to the page of the sim before it counts as stuck
 SIM_OPENED = 3
 
@@ -150,8 +152,12 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             if self.appear(SIM_HUB_CHECK):
                 hidden.clear()
                 # The forced guide of the first visit starts the first run, see sim_start()
-                if self.handle_guide_bubble() or settled.reached() and not self.sim_first_run() \
-                        and self.handle_sim_guide():
+                if self.handle_guide_bubble():
+                    settled.reset()
+                    continue
+                if settled.reached() and not self.sim_first_run() and self.handle_sim_guide():
+                    if self.sim_read_endings():
+                        self.sim_hub_guides()
                     settled.reset()
                     continue
                 if settled.reached():
@@ -211,6 +217,33 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             if others >= SIM_TITLE_LOOKS:
                 break
         return False
+
+    def sim_hub_guides(self):
+        """
+        After a run guides show 益友 and 试炼, and lock the page of the sim until they are through. Every step is in the
+        data and opens a page or talks. The pages they lead to are closed, 试炼 has two on top of each other.
+
+        Raises:
+            GuideWaitsError: If a guide is not in the data
+            GameStuckError: If they do not end
+
+        Pages:
+            in: page of the sim, with an ending
+            out: page of the sim
+        """
+        quiet = Timer(SIM_GUIDE_QUIET, count=6).start()
+        for _ in self.loop(timeout=180):
+            if self.handle_sim_guide():
+                quiet.reset()
+                continue
+            if not quiet.reached():
+                continue
+            if self.appear(SIM_HUB_CHECK):
+                return
+            # Not twice: the page of the sim has its X in the same place
+            if self.click_interval(SIM_ENDLESS_CLOSE, interval=SIM_GUIDE_QUIET):
+                quiet.reset()
+        raise GameStuckError('The guides on the page of the sim do not end')
 
     def sim_first_run(self):
         """
@@ -516,6 +549,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 continue
             opened = 0
             self.sim_record_set(end=0, best=max(self.sim_score, record.get('best', 0)))
+            self.sim_hub_guides()
 
     def sim_events(self):
         """
