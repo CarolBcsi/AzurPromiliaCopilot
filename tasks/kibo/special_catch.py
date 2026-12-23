@@ -999,6 +999,21 @@ class SpecialKiboCatch(KiboCatch):
             return self.special_aim(min_rate=kwargs.get('min_rate', 0.))
         return super().starlink_aim(*args, **kwargs)
 
+    def special_throw_log(self):
+        """
+        What the way it is caught is judged by, before every star-link: a line and a frame. The rate and what became of
+        the card are in KiboThrows.
+        """
+        here, limit = self.minimap.position, self._special_limit
+        logger.attr('SpecialThrow', ', '.join([
+            'fight' if self.is_special_hidden() else 'calm',
+            f'HP {self.hp_ratio():.0%}' if self.is_hp_bar() else 'HP unread',
+            f'own kibo {self.follower_state() or "unread"}',
+            f'{self.special_metres():.0f} m, height {self._special_height:+.0f}',
+            f'she {"unknown" if here is None else f"({here[0]:.0f}, {here[1]:.0f})"}',
+            '' if limit is None else f'{limit.current_time():.0f} s of {limit.limit:.0f}']))
+        self.special_frame('star')
+
     def special_throw(self, throws=SHINY_THROWS, min_rate=0.):
         """
         Star-link at what is in the middle of the screen. Its own auto battle and kibo do not hit it.
@@ -1007,6 +1022,7 @@ class SpecialKiboCatch(KiboCatch):
             str: catch()
         """
         self.kibo_follower_away()
+        self.special_throw_log()
         extra = {}
         if self._special_only:
             # Its own aim. Not locked on to: that would take whatever stands nearest

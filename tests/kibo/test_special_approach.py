@@ -382,3 +382,21 @@ def test_place_by_distances():
     assert place_by_distances([((0., 0.), 20), ((0., 9.), 15), ((0.5, 18.), 14)]) is None
     # It walked away between them
     assert place_by_distances([looks[0], looks[1], (places[2], 60)]) is None
+
+
+@pytest.mark.parametrize('hidden, limit', [(False, True), (True, False)])
+def test_what_is_written_before_a_throw(monkeypatch, hidden, limit):
+    main = Place(around(90, 8))
+    main._special_at = main.kibo[:2]
+    main.is_special_hidden = lambda: hidden
+    main.is_hp_bar, main.hp_ratio, main.follower_state = lambda: True, lambda: .64, lambda: ''
+    main._special_limit = special_catch.Timer(900).start() if limit else None
+    lines, frames = [], []
+    monkeypatch.setattr(special_catch.logger, 'attr', lambda name, text: lines.append((name, text)))
+    main.special_frame = frames.append
+    main.special_hands_on = lambda: None
+    main.catch = lambda **kwargs: 'none'
+    assert main.special_throw(throws=1) == 'none' and frames == ['star']
+    name, text = lines[0]
+    assert name == 'SpecialThrow' and text.startswith('fight' if hidden else 'calm')
+    assert 'HP 64%, own kibo unread, 8 m' in text and ('of 900' in text) == limit
