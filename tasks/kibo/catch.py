@@ -28,6 +28,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.page.asset import MAIN_GOTO_MENU
 from assets.kibo.card.asset import CARD_BIG, CARD_SMALL
 from assets.kibo.catch.asset import (
     CATCH_NOTICE, GET_PET_CHECK, GET_PET_CLOSE, LOCK_BONUS, STARLINK_CHECK, STARLINK_ENTER, STARLINK_EXIT,
@@ -158,10 +159,24 @@ class AimHold:
         self.builder.send()
         self.device.stuck_record_clear()
 
-    def down(self):
+    def down(self, on=None, off=None):
+        """
+        Args:
+            on: The throw button. In the browser client the page looks for it in the video once more right before the
+                touch; over ADB and in the native Bilibili client the last screenshot has to do
+            off: Of the world HUD: the page takes the finger up when it shows
+
+        Returns:
+            bool: False if nothing was pressed
+        """
+        self.point = self.origin
+        if on is not None and hasattr(self.device, 'touch_down_on'):
+            down = self.device.touch_down_on(*self.origin, on, off=off, contact=self.builder.contact)
+            self.device.stuck_record_clear()
+            return down
         self.builder.down(*self.origin).commit().wait(30)
         self._send()
-        self.point = self.origin
+        return True
 
     def settle(self):
         # A finger that moves right after it went down
@@ -895,7 +910,11 @@ class KiboCatchUI(UI):
             origin = ((x1 + x2) // 2, (y1 + y2) // 2)
         hold = AimHold(self.device, origin)
         logger.info(f'Star-link aim from {origin}, at most {(time.time() - shot) * 1000:.0f} ms after the frame')
-        hold.down()
+        if not hold.down(on=STARLINK_CHECK, off=MAIN_GOTO_MENU):
+            self.device.screenshot()
+            self.aim_knocked = self.aim_hud() == 'world'
+            logger.warning('The throw button is gone from the video, no press')
+            return None
         self._aim_down_timer = Timer(AIM_DOWN_SECONDS).start()
         self._aim_locked = False
         try:
