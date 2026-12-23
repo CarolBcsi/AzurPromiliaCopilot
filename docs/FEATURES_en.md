@@ -12,7 +12,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 - APC never spends 秘虹晶 (premium currency), never pulls gacha and never buys stamina with premium currency.
 - It never attacks a kibo it has recognized as off-color, flash or star-color, it only throws star-link cards at one. It does not attack a rare kibo (珍迹) either, unless you choose "Weaken, then catch". For enemies it cannot tell apart, see [Special Kibo](#special-kibo).
-- It never releases a kibo, unless you switch releasing on under Kibo Box Organizer.
+- It never releases a kibo.
 - It never uses the 幻彩 star-link card.
 - APC blacks out your UID, your nickname and the phone number of the login in every screenshot it keeps, and removes phone numbers from the log. The names of the team stay readable in shots of a running minigame, your nickname may be among them: have a look before you share one.
 
@@ -94,6 +94,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Missing endings first, then missions and rewards, and one go at the endless trial with a high score. Between runs it upgrades the supporters with the items of the event.
 - You can pick one of the two events, all endings only or a certain ending, and limit the time of a turn. The game keeps a run that is not finished, the next turn goes on with it.
 - An event that asks for a part of the story first waits, and the daily report says so. With "Unlock Events Early" on, APC opens it with the game's 提前体验, which changes the order of the story.
+- An event that then wants a quest of its own (such as 开幕，狩猎盛典！) has it played, its story skipped (can be turned off).
 - If the page that opens is not the one of the event, nothing on it is clicked, you get a message and the next try is tomorrow.
 
 **Stamina Potions**
@@ -144,7 +145,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Cultivate fields** (off by default)
 - Expands the homestead, cultivates fields, and places finished buildings and totems.
-- Uses free ground only. It never moves or puts away what you placed.
+- Uses free ground only. It never moves or puts away what you placed. It looks for about 5 minutes at most, and goes on the next day if it found none.
 
 **Food table, Kibo labour**
 - Refills the table by what the working kibo eat, only with the "Foods to use".
@@ -263,8 +264,8 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Kibo Box Organizer** (off by default)
 - Looks through every box once a week and lists the 20 kibo most worth keeping in the log: why, and in which box, row and column.
 - Locks kibo worth keeping: special ones, crowns, gold factors, high grades in the recommended stats, and training partners for the kibo you use. It never unlocks any.
-- "Auto Release" is off by default. You can preview only, release when nearly full or release every run, and set the highest grade, how many of a species stay and the most per run. After a change of settings the first run only lists.
-- Kibo that are locked, special, valuable, in use, still planned or not read clearly are never released, whatever the settings.
+- "Auto Release" is not available yet, for now it only lists: the kibo that could go by your highest grade, how many of a species stay and the most per run.
+- Kibo that are locked, special, valuable, in use, still planned or not read clearly are never on that list.
 
 **Kibo Codex**
 - Reads the codex every week. Hatching, catching and the shops use it to fill gaps.
@@ -331,6 +332,8 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Advances the 长路余音 side quests you have accepted, first those it can finish by itself, then by reward.
 - Hands in what a quest asks for when it is in the bag. Missing items and steps it cannot do (photos, kibo duels, story dungeons) leave a screenshot and are tried again the next day.
 - A quest without progress in 3 tries waits for the next day too.
+- Afterwards it tracks the side quest you had tracked before.
+- Does the quests of the 活动任务 tab first (not yet tried in the game, can be turned off); 「星冕杯」 大赛 is left to you, with one reminder.
 - World Trials are handled by their own task.
 
 ## Tools

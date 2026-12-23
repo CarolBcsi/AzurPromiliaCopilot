@@ -72,6 +72,18 @@ QUEST_PANEL_GOTO = Asset(
         ),
     )
 )
+# Tab 活动任务 of the quest log selected: the icon in the dark pill, the same in each language. Not selected it is the
+# round icon at x 893, whichever tab is
+QUEST_TAB_EVENT = Asset(
+    path=_path_, name='QUEST_TAB_EVENT',
+    button=(875, 632, 911, 668),
+    template=lambda: (
+        Template(
+            area=(742, 635, 773, 666), color=(107, 106, 105)
+            # source='~quest_event.webp'
+        ),
+    )
+)
 # Tab 星之旅谣 of the quest log selected, its label in the dark pill. Not selected it is the round icon at x 398
 QUEST_TAB_MAIN = Asset(
     path=_path_, name='QUEST_TAB_MAIN',
@@ -99,6 +111,29 @@ QUEST_TAB_SIDE = Asset(
         Template(
             lang='jp', area=(664, 636, 760, 662), color=(115, 114, 113)
             # source='~jp_quest_side.webp'
+        ),
+    )
+)
+# The yellow pin over tab 长路余音 while it is selected: a quest of the tab is tracked
+QUEST_TAB_SIDE_TRACKED = Asset(
+    path=_path_, name='QUEST_TAB_SIDE_TRACKED',
+    search=(676, 585, 713, 626),
+    template=lambda: (
+        Template(
+            area=(686, 595, 703, 616), color=(238, 213, 143)
+            # source='~q_log1_01.webp'
+        ),
+    )
+)
+# The pin of the tracked quest in its selected row on tab 长路余音, a quest not tracked shows a diamond there
+QUEST_TRACKED_ROW = Asset(
+    path=_path_, name='QUEST_TRACKED_ROW',
+    search=(44, 84, 84, 572),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(54, 97, 70, 118), color=(188, 189, 193)
+            # source='~q_log1_01.webp'
         ),
     )
 )

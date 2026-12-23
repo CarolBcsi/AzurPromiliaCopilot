@@ -17,9 +17,11 @@ from tasks.kibo.special import (
     FLASH, OFF_COLOR, RARE, STAR_COLOR, SpecialSight, special_kind, special_reaction, species_cut)
 from tasks.kibo.special_catch import SpecialKiboCatch
 from tasks.kibo.special_plate import SpecialPlate
+from tasks.map.keywords import Teleport
 from tasks.map.world.world import World
 
 MARKER = SpecialMarker((640, 300), 20)
+NODE = Teleport.find(100101)
 # A world_enemy_group whose enemies can be special kibo
 OPEN_GROUP, SAFE_GROUP = 23110, 105
 
@@ -34,6 +36,7 @@ class Device:
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     monkeypatch.setattr(special, '_LEFT', [])
+    monkeypatch.setattr(special, '_FOLLOWER_DUE', [])
 
 
 @pytest.fixture
@@ -221,6 +224,105 @@ class TestScan:
         assert not main.special_clear_scan()
 
 
+class TestFollower:
+    @pytest.fixture
+    def main(self, world, monkeypatch, clock):
+        from tasks.map.bigmap.bigmap import BigMap
+        from tasks.map.control.state import NavState
+        monkeypatch.setattr(time, 'time', lambda: 1_800_000_000. + clock.now)
+        world.shown, world.sets, world.looks, world.hidden = [], [], [], []
+        world.is_in_main = lambda: True
+        world.is_special_hidden = lambda: world.looks.append(1) or bool(world.hidden and world.hidden.pop(0))
+        world.loop = lambda **kwargs: (clock.tick(0.5) for _ in range(int(kwargs['timeout'] * 2)))
+        monkeypatch.setattr(special, 'minimap_special', lambda image: None)
+        monkeypatch.setattr(special, 'special_plates', lambda image: [])
+        monkeypatch.setattr(NavState, 'follower_set', lambda self, out: self.sets.append(out) or True)
+        monkeypatch.setattr(BigMap, 'teleport', lambda self, teleport: True)
+        world.follower_state = lambda: 'away'
+
+        def map_init(plane, position):
+            world.__dict__['minimap'] = SimpleNamespace(plane=int(getattr(plane, 'id', plane)), position=position)
+
+        world.map_init = map_init
+        return world
+
+    def test_calm(self, main):
+        assert main.follower_set(True) and main.sets == [True]
+        assert 2 <= len(main.looks) <= 3
+
+    def test_put_away_at_any_time(self, main):
+        main.shown, main.hidden = [MARKER], [True] * 9
+        assert main.follower_set(False) and main.sets == [False] and not main.looks
+
+    @pytest.mark.parametrize('sign', ['fight', 'later', 'marker', 'icon', 'plate', 'left', 'census'])
+    def test_stays_away(self, main, monkeypatch, sign):
+        if sign in ('fight', 'later'):
+            main.hidden = [sign == 'fight', True]
+        elif sign == 'marker':
+            main.shown = [MARKER]
+        elif sign == 'icon':
+            monkeypatch.setattr(special, 'minimap_special', lambda image: MARKER)
+        elif sign == 'plate':
+            monkeypatch.setattr(special, 'special_plates', lambda image: [MARKER])
+        elif sign == 'left':
+            special.special_left_add(100000, (120., 100.))
+        else:
+            monkeypatch.setattr('tasks.stroll.census.special_kibo_near', lambda *args, **kwargs: ('rare_kibo', 1, 1, 1))
+        assert not main.follower_set(True) and main.sets == []
+
+    def test_after_the_next_teleport(self, main):
+        main.shown = [MARKER]
+        assert not main.follower_set(True)
+        assert main.teleport(NODE) and main.sets == []
+        main.shown = []
+        assert main.teleport(NODE) and main.sets == [True]
+        assert main.teleport(NODE) and main.sets == [True]
+
+    def test_the_place_of_the_landing_counts(self, main, monkeypatch):
+        # Left where the teleport starts, not where it lands
+        special.special_left_add(100000, (110., 100.))
+        assert not main.follower_set(True)
+        assert main.teleport(NODE) and main.sets == [True]
+        # The other way round
+        main.follower_later()
+        special.special_left_add(NODE.arrival_plane.id, NODE.landing)
+        assert main.teleport(NODE) and main.sets == [True]
+
+    def test_out_already_beside_it(self, main):
+        main.shown = [MARKER]
+        main.follower_state = lambda: 'out'
+        assert not main.follower_set(True) and main.sets == [False]
+        assert special._FOLLOWER_DUE
+
+    @pytest.mark.parametrize('due', [True, False])
+    def test_a_hunt_takes_over_what_is_due(self, config, due):
+        from tasks.kibo.kibo import KiboCatch
+        hunt = KiboCatch(config, device=Device())
+        hunt.follower_state = lambda: 'away'
+        if due:
+            hunt.follower_later()
+        hunt.kibo_follower_away()
+        assert hunt.kibo_follower_was_out is due and not special._FOLLOWER_DUE
+
+    def test_the_marker_a_fight_hides(self, main):
+        # It shows again some seconds after the fight
+        main._special_fight_at = time.time()
+        main.is_special_here = lambda: time.time() - main._special_fight_at > 4
+        assert not main.follower_set(True) and main.sets == []
+
+    @pytest.mark.parametrize('over, sets', [(True, [True]), (False, [])])
+    def test_end_of_a_catch(self, config, over, sets):
+        # Live 12-23: called out beside a 星彩松野鹿 that was not caught, it hit something
+        catcher = SpecialKiboCatch(config, device=Device())
+        catcher.kibo_card_stock = lambda: SimpleNamespace(save=lambda: None)
+        catcher.is_in_main = lambda: True
+        done = []
+        catcher.follower_set = done.append
+        catcher.kibo_follower_was_out, catcher._special_over = True, over
+        catcher.special_end()
+        assert done == sets and bool(special._FOLLOWER_DUE) != over
+
+
 class Catcher(SpecialKiboCatch):
     """Everything of the device replaced, the hits and throws written down"""
 
@@ -260,6 +362,10 @@ class Catcher(SpecialKiboCatch):
 
     def special_step_back(self):
         self.log.append('back')
+
+    def special_withdraw(self):
+        self.log.append('away')
+        return True
 
     def special_marker(self, seconds=1.2):
         return self.marker
@@ -341,9 +447,15 @@ class TestReaction:
             main.hidden = 2 if result == 'missed' else 0
             return result
 
-        main.special_throw = fights
+        def calm():
+            main.log.append('away')
+            main.marker, main.hidden = MARKER, 0
+            return True
+
+        main.special_throw, main.special_withdraw = fights, calm
         assert main.special_run(None) == 'caught'
-        assert main.log == ['throw0', 'back', 'throw0', 'back', 'throw0']
+        # In calm only: out of the fight before each card
+        assert main.log == ['throw0', 'away', 'throw0', 'away', 'throw0']
 
     @pytest.mark.parametrize('result', ['no_card', 'box_full'])
     def test_left(self, config, result):
@@ -362,14 +474,51 @@ class TestReaction:
         assert main.special_run(None) == 'left' and main.results == ['caught']
         assert main.log == ['throw0'] * 6
 
+    def test_most_cards(self, config):
+        config.SpecialKibo.CatchCards = 4
+        main = Catcher(config, '星彩小浮蝶', ['missed'] * 9)
+        assert main.special_run(None) == 'left' and len(main.results) == 5
+        assert main.reports[-1] == ('left', STAR_COLOR)
+
+    def test_what_counts_as_a_card(self, config):
+        # One that missed comes back; knocked out after a card flew is no closed way
+        config.SpecialKibo.CatchCards = 3
+        main = Catcher(config, '星彩小浮蝶', ['missed'] * 9 + ['caught'])
+        throw = main.special_throw
+
+        def refunded(**kwargs):
+            result = throw(**kwargs)
+            main.throws_log = [{'result': 'miss_refunded'}]
+            main.knocked_out += 1
+            return result
+
+        main.special_throw = refunded
+        assert main.special_run(None) == 'caught'
+
+    def test_too_low_and_nothing_heals(self, config):
+        main = Catcher(config, '星彩小浮蝶', ['missed'] * 9)
+        main.hp_ratio = lambda: .2
+        assert main.special_run(None) == 'left' and main.log == ['away']
+
+    def test_no_throw_while_it_fights(self, config):
+        main = Catcher(config, '星彩小浮蝶', ['missed'] * 9)
+        main.is_special_hidden = lambda: True
+        main.special_withdraw = lambda: main.log.append('away')
+        assert main.special_run(None) == 'left' and set(main.log) == {'away'}
+
+    @pytest.mark.parametrize('name', ['显影松野厕', '松野', '星彩', '松野鹿松野'])
+    def test_no_kind_from_a_misread_name(self, name):
+        # Live 12-23: a 星彩松野鹿 was called 闪光
+        assert special_kind(name) in ('', STAR_COLOR if '星彩' in name else '')
+        assert special_kind('松野鹿') == FLASH
+
     def test_card_unreadable_in_a_fight(self, config):
         # HP low between two looks at the card: away first, never a hit back
         main = Catcher(config, '异色小浮蝶', ['card_unreadable', 'card_unreadable', 'caught'])
         ratios = [1., .1, 1., 1.]
         main.hp_ratio = lambda: ratios.pop(0) if ratios else 1.
-        main.special_escape = lambda: main.log.append('escape')
         assert main.special_run(None) == 'caught'
-        assert main.log == ['throw0', 'escape', 'throw0', 'throw0']
+        assert main.log == ['throw0', 'away', 'throw0', 'throw0']
 
     def test_never_hit_whatever_happens(self, config, clock):
         main = Catcher(config, '星彩小浮蝶', ['none', 'none', 'refused', 'missed'] * 50)
@@ -382,7 +531,7 @@ class TestReaction:
         main.special_throw = slow
         assert main.special_run(None) == 'left'
         # Its marker is there: tried until the time is over, from another side when nothing is locked twice
-        assert main.log.count('throw0') >= special_catch.SPECIAL_SECONDS // 15
+        assert main.log.count('throw0') >= config.SpecialKibo.CatchMinutes * 60 // 20
         assert not any(entry.startswith('hit') for entry in main.log)
         assert main.around[1:5] == [False, True, False, False]
         # Nor is anything hit back on its walks
