@@ -46,6 +46,7 @@ OCR_PANEL_STOCK = Digit((865, 171, 977, 193), name='OCR_PANEL_STOCK')
 OCR_PANEL_MATERIALS = Ocr((845, 255, 1060, 385), name='OCR_PANEL_MATERIALS')
 OCR_PANEL_QUALITY = Ocr((835, 365, 1165, 465), name='OCR_PANEL_QUALITY')
 REGEX_MATERIAL = re.compile(AMOUNT + r'/(\d+)')
+REGEX_MATERIAL_SLASH_LOST = re.compile(AMOUNT.replace(']?', ']') + r'[17](\d+)')
 # The qualities a dish is named with on its card, 1 to 5
 DISH_QUALITIES = ('普通', '优质', '卓越', '完美', '臻品', '普通の', '上質な', '極上の', '逸品の', '至高の')
 # The queue: 空闲中 of the first row at y=395, a working row shows made/total and the time left
@@ -92,17 +93,23 @@ def recipe_names():
                      for recipe in cls.all() for name in names_of(recipe.cn))
 
 
-def parse_material(text):
+def parse_material(text, needs=()):
     """
     Args:
         text (str): "2850/3", "2.1万/1", "0/2"
+        needs (Iterable[int]): The amounts the recipe may need of one material. With them the slash behind a unit may be
+            read as a digit: "6万/3" came as "6万13" in every read, live 12-23
 
     Returns:
         tuple[int, int] | None: (owned, needed of one product), owned rounded down as shown
     """
-    result = REGEX_MATERIAL.search(text.replace(',', '').replace(' ', ''))
+    text = text.replace(',', '').replace(' ', '')
+    result = REGEX_MATERIAL.search(text)
     if result is None:
-        return None
+        # Nothing but the slash can follow the unit
+        result = REGEX_MATERIAL_SLASH_LOST.fullmatch(text)
+        if result is None or int(result.group(3)) not in needs:
+            return None
     owned = float(result.group(1)) * scale(result.group(2))
     return int(owned), int(result.group(3))
 
@@ -752,7 +759,7 @@ class ProductionPanel(HomeUI):
         for result in sorted(OCR_PANEL_MATERIALS.detect_and_ocr(self.device.image), key=lambda r: r.box[0]):
             text = result.ocr_text
             if re.search(r'[万萬KkMm]', text) or not re.search(r'\d', text):
-                counter = parse_material(text)
+                counter = parse_material(text, needs)
             elif '/' not in text and len(re.findall(r'\d', text)) < 2:
                 # Ignore stray single-digit labels (e.g. quantity spinner '1') that cannot be an owned/need ratio
                 continue
