@@ -81,6 +81,8 @@ class Master:
     # Story ids of the talk before the duel and of the one after it
     first: Tuple[int, ...] = ()
     last: Tuple[int, ...] = ()
+    # No duelists at the level it opens (Ⅹ): the duel map stays where it is, only the quest log tells if it is done
+    final: bool = False
 
     def __str__(self):
         return f'Master({self.cn}, duel {self.stage})'
@@ -173,7 +175,7 @@ def master_of(gate):
         Master | None: None if the quest is not a talk, one duel and a talk at one place outdoors
     """
     from tasks.map.route.walk import load_walk
-    from tasks.kiboduel.keywords import DuelArea
+    from tasks.kiboduel.keywords import DuelArea, DuelStage
     from tasks.story.keywords import Quest, QuestTarget
     from tasks.story.objective import form_name, step_objectives
     quest = Quest.find(gate.quest)
@@ -207,7 +209,9 @@ def master_of(gate):
     return Master(quest=quest.id, cn=quest.cn, stage=stages.pop(), plane=plane, position=(x, z), height=y,
                   talk=tuple(dict.fromkeys(talk)), duel=tuple(dict.fromkeys(duel)), names=quest_names(quest),
                   others=tuple(name for other in sorted(others) for name in quest_names(Quest.find(other))),
-                  first=first, last=last)
+                  first=first, last=last,
+                  final=not any(s.kind == 'region' and (s.area, s.tier) == (gate.area, gate.level + 1)
+                                for s in DuelStage.instances.values()))
 
 
 def master_row(rows, master):
@@ -370,7 +374,7 @@ class DuelMaster(KiboDuelUI, World):
         if self.handle_reward() or self.handle_guide_card() \
                 or self.appear_then_click(DUEL_VICTORY_EXIT, interval=3) \
                 or self.appear_then_click(DUEL_EXIT, interval=3) \
-                or dialogue or self.appear(STORY_SKIP_QUESTION) or self.appear(GET_REWARD) \
+                or self.appear(STORY_SKIP_QUESTION) or self.appear(GET_REWARD) \
                 or self.appear(GUIDE_CARD_CHECK) or self.device.image.mean() < MASTER_DARK:
             unknown.clear()
             return True

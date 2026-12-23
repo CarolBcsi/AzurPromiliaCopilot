@@ -143,7 +143,7 @@ def undone(config, row, lang, current=True, folder=None, now=None):
     if quests:
         names = text(lang, '、', ', ').join(quests)
         # Why APC does not play it, of the last one left
-        left = max((duel.get('left') or {}).values(), default=None)
+        left = max((v for v in (duel.get('left') or {}).values() if v[1] in DUEL_LEFT), default=None)
         why = DUEL_LEFT.get(left[1]) if left else None
         out.append(text(lang, f'奇波对决：完成支线任务「{names}」后开放下一地区等级{f"（{why[0]}）" if why else ""}',
                         f'Kibo duel: the next region level opens with the side quest {names}'
