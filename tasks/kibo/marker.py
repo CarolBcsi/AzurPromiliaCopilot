@@ -338,6 +338,11 @@ def minimap_special(image):
     return best
 
 
+# Above the picture and this many px from its middle a kibo is ahead, about 15 degrees: one at (633, 127), 23 m off and
+# higher up, was turned to again and again and never walked to (live 12-23)
+UP_AHEAD = 107
+
+
 def marker_turn(marker):
     """
     Degrees to turn the camera so that a kibo off screen comes ahead. The ellipse keeps the direction of the camera's
@@ -353,7 +358,7 @@ def marker_turn(marker):
     if marker.side == 'down' and abs(dx) < 60:
         # Behind the character
         return 120.
-    if marker.side in ('up', 'down') and abs(dx) < 30:
+    if marker.side == 'up' and abs(dx) < UP_AHEAD or marker.side == 'down' and abs(dx) < 30:
         return 0.
     return math.copysign(min(max(math.degrees(math.atan2(abs(dx), abs(dy))), 20.), 70.), dx)
 

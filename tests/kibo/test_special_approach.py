@@ -12,7 +12,7 @@ import pytest
 from module.config.config import Config
 from tasks.kibo import special_catch
 from tasks.kibo.marker import MINIMAP_RIM, ORBIT, MinimapSpecial, SpecialMarker, marker_side
-from tasks.kibo.special_catch import CATCH_METRES, SpecialKiboCatch, way_left
+from tasks.kibo.special_catch import CATCH_METRES, SpecialKiboCatch, place_by_distances, way_left
 from tasks.map.resource.resource import angle_diff, bearing, distance
 
 FOCAL = 623.5
@@ -189,6 +189,7 @@ def test_no_way_up_is_told(on_the_minimap, clock):
         return False
 
     main.special_gone = gone
+    main.config.SpecialKibo.CatchMinutes = 7
     assert main.special_run() == 'left'
     # Tried again until the time was over
     assert len(looks) == 3
@@ -215,6 +216,43 @@ def test_not_gone_with_its_figure_on_the_minimap(on_the_minimap):
     assert not main.special_gone()
 
 
+def test_not_gone_while_its_plate_is_behind_her():
+    # Live 12-23 17:34: no marker so close, its plate behind her. It was reported gone and followed her
+    main = Place(around(180, 4), camera=0.)
+    main.special_quiet = lambda seconds: abs(angle_diff(bearing(main.at, main.kibo[:2]), main.view)) > 50
+    assert not main.special_gone()
+    main.there, main.special_quiet = False, lambda seconds: True
+    assert main.special_gone()
+
+
+def test_withdraw_until_calm():
+    main = Place(around(90, 4))
+    main._special_at = main.kibo[:2]
+    main.special_calm = lambda limit: main.metres() > 30
+    main.special_tired = lambda: False
+    assert main.special_withdraw() and len(main.walks) == 1
+    # It follows in every direction
+    main.special_calm = lambda limit: False
+    assert not main.special_withdraw() and len(main.walks) == 4
+
+
+@pytest.mark.parametrize('sides, slot, healed', [([.4, .9], 3, False), ([.4, None], None, True)])
+def test_rest(sides, slot, healed):
+    main = Place(around(90, 40))
+    log = []
+    main._special_at = main.kibo[:2]
+    main.special_tired = lambda: True
+    main.team_side_hp, main.team_side_slots = lambda: sides, lambda: [1, 3]
+    main.team_active_set = lambda chosen: log.append(chosen) or True
+    node = SimpleNamespace(kind='star_node', cn='', position=(0., 0.), landing=(5., 5.), arrival_plane=101000)
+    main.world_teleports = lambda plane: [node]
+    main.teleport = lambda chosen: log.append('teleport') or True
+    main.map_init = lambda plane, position: None
+    main.is_hp_bar = lambda: False
+    main.special_rest()
+    assert log == (['teleport'] if healed else [slot])
+
+
 def test_minimap_figure():
     # Live 12-23 17:11, from about (656, 1105)
     icon = MinimapSpecial((178.5, 151.0), .91)
@@ -231,3 +269,15 @@ def test_way_left():
     assert way_left((0, 0), 20, (0, 3), 17, 0.) is None
     assert way_left((0, 0), 20, (20, 0), 28, 0.) is None
     assert way_left((0, 0), 20, (0, 15), 30, 0.) is None
+
+
+def test_place_by_distances():
+    # 10 m east and 8 m north of the first place, 15 m up, whole metres
+    kibo, places = (10., 8.), [(0., 0.), (0., 9.), (9., 9.)]
+    looks = [(p, round(math.hypot(distance(p, kibo), 15))) for p in places]
+    assert distance(place_by_distances(looks), kibo) < 2.5
+    # Two places, or three in one line
+    assert place_by_distances(looks[:2]) is None
+    assert place_by_distances([((0., 0.), 20), ((0., 9.), 15), ((0.5, 18.), 14)]) is None
+    # It walked away between them
+    assert place_by_distances([looks[0], looks[1], (places[2], 60)]) is None

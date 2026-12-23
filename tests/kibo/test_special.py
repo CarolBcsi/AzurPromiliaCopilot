@@ -261,6 +261,10 @@ class Catcher(SpecialKiboCatch):
     def special_step_back(self):
         self.log.append('back')
 
+    def special_withdraw(self):
+        self.log.append('away')
+        return True
+
     def special_marker(self, seconds=1.2):
         return self.marker
 
@@ -341,9 +345,14 @@ class TestReaction:
             main.hidden = 2 if result == 'missed' else 0
             return result
 
-        main.special_throw = fights
+        def calm():
+            main.log.append('away')
+            main.marker, main.hidden = MARKER, 0
+
+        main.special_throw, main.special_withdraw = fights, calm
         assert main.special_run(None) == 'caught'
-        assert main.log == ['throw0', 'back', 'throw0', 'back', 'throw0']
+        # In calm only: out of the fight before each card
+        assert main.log == ['throw0', 'away', 'throw0', 'away', 'throw0']
 
     @pytest.mark.parametrize('result', ['no_card', 'box_full'])
     def test_left(self, config, result):
@@ -362,14 +371,25 @@ class TestReaction:
         assert main.special_run(None) == 'left' and main.results == ['caught']
         assert main.log == ['throw0'] * 6
 
+    def test_most_cards(self, config):
+        config.SpecialKibo.CatchCards = 4
+        main = Catcher(config, '星彩小浮蝶', ['missed'] * 9)
+        assert main.special_run(None) == 'left' and len(main.results) == 5
+        assert main.reports[-1] == ('left', STAR_COLOR)
+
+    @pytest.mark.parametrize('name', ['显影松野厕', '松野', '星彩', '松野鹿松野'])
+    def test_no_kind_from_a_misread_name(self, name):
+        # Live 12-23: a 星彩松野鹿 was called 闪光
+        assert special_kind(name) in ('', STAR_COLOR if '星彩' in name else '')
+        assert special_kind('松野鹿') == FLASH
+
     def test_card_unreadable_in_a_fight(self, config):
         # HP low between two looks at the card: away first, never a hit back
         main = Catcher(config, '异色小浮蝶', ['card_unreadable', 'card_unreadable', 'caught'])
         ratios = [1., .1, 1., 1.]
         main.hp_ratio = lambda: ratios.pop(0) if ratios else 1.
-        main.special_escape = lambda: main.log.append('escape')
         assert main.special_run(None) == 'caught'
-        assert main.log == ['throw0', 'escape', 'throw0', 'throw0']
+        assert main.log == ['throw0', 'away', 'throw0', 'throw0']
 
     def test_never_hit_whatever_happens(self, config, clock):
         main = Catcher(config, '星彩小浮蝶', ['none', 'none', 'refused', 'missed'] * 50)
@@ -382,7 +402,7 @@ class TestReaction:
         main.special_throw = slow
         assert main.special_run(None) == 'left'
         # Its marker is there: tried until the time is over, from another side when nothing is locked twice
-        assert main.log.count('throw0') >= special_catch.SPECIAL_SECONDS // 15
+        assert main.log.count('throw0') >= config.SpecialKibo.CatchMinutes * 60 // 20
         assert not any(entry.startswith('hit') for entry in main.log)
         assert main.around[1:5] == [False, True, False, False]
         # Nor is anything hit back on its walks

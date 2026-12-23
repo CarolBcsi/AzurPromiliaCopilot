@@ -136,9 +136,18 @@ def special_kind(name, marker=True):
     if has_any_word(name or '', '异色'):
         return OFF_COLOR
     if marker:
-        # With the marker and without a tag in its name: 闪光
-        return FLASH if name else ''
+        # With the marker and without a tag in its name: 闪光. Read clean, 「显影松野厕」 was a 星彩松野鹿 (live 12-23)
+        return FLASH if is_species_name(name) else ''
     return RARE if is_rare_name(name) else ''
+
+
+def is_species_name(name):
+    """
+    Returns:
+        bool: If it is the plain name of a species and nothing else, CN or JP
+    """
+    from tasks.kibo.keywords import KiboSpecies
+    return bool(name) and any(name in (species.cn, species.jp) for species in KiboSpecies.instances.values())
 
 
 def is_rare_name(name):
