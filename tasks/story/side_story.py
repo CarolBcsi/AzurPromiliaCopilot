@@ -26,7 +26,7 @@ from tasks.daily.calls import quests_call
 from tasks.story.game_time import PX_PER_HOUR, TIMELINE_X, TIMELINE_Y, hours_ahead, window_hour
 from tasks.story.journal import JOURNAL_EMPTY, OCR_JOURNAL_EMPTY, QUEST_TAB
 from tasks.story.keywords import Quest
-from tasks.story.marker import tracker_image
+from tasks.story.marker import quest_marker, tracker_image
 from tasks.story.objective import form_name, step_objectives
 from tasks.story.parking import STEP_TRIES
 from tasks.story.side_journal import SideJournal
@@ -48,6 +48,8 @@ EXCLUDED_SIDE_QUESTS = frozenset({400201, 400202, 400203, 400204, 400205, 400206
 # stuck on it. Without a limit it came back every RETRY_MINUTES all day, first in the order each time
 SIDE_QUEST_TRIES = 3
 RETRY_MINUTES = 30
+# Metres to the marker of a fight that count as in it: the enemies of a quest come by themselves
+SIDE_FIGHT_NEAR = 20
 # config/<config name>.side_story.json: quests skipped today and their tries (reset at 04:00 server day)
 SIDE_STORY_FILE = 'side_story'
 # Red minus blue of 长路余音 blue quest names on HUD tracker (~ -124)
@@ -626,6 +628,22 @@ class SideQuest(SideJournal, StoryQuest):
             return True
         return done
 
+    def side_fight_near(self, state, tries):
+        """
+        Args:
+            state (QuestState):
+            tries (dict): Tries of the steps of this run, see side_run_quest()
+
+        Returns:
+            bool: If the step before ended in a fight of the quest, its enemies around her (live 12-23: the time was up,
+                the quest log was tapped 12 times while the boars of 宝石之争 attacked). Not one tried already
+        """
+        if (state.target is None or (state.target.id, text_count(state.text)) in tries
+                or self.story_form(state) != 'fight'):
+            return False
+        marker = quest_marker(self.device.image, self.quest_type)
+        return marker is not None and 0 < marker.distance <= SIDE_FIGHT_NEAR
+
     def side_run_quest(self, quest, deadline, skip_store, run):
         """
         Track and advance one side quest until it finishes, hits a blocker, or reaches the deadline.
@@ -663,9 +681,9 @@ class SideQuest(SideJournal, StoryQuest):
 
         while True:
             if time_up(deadline) and not self.story_blocker and (
-                    turn_stopped(self.config) or not self.is_story_dungeon()):
+                    turn_stopped(self.config) or not (self.is_story_dungeon() or self.side_fight_near(state, tries))):
                 # A step that is blocked is noted first: a scene can outlast the time. A story dungeon is played to its
-                # end, what is done of it would be lost
+                # end, what is done of it would be lost, and so is a fight she stands in: no menu opens in there
                 return 'time'
             if state.target is None:
                 logger.warning(f'Side quest step not in data: {state}')
@@ -695,7 +713,9 @@ class SideQuest(SideJournal, StoryQuest):
                 self.story_capture(f'side_ui_{state.target.name}')
                 # An error here is for the scheduler: it restarts the game, the try of the quest is counted
                 self.ui_goto_main()
-                self.story_blocker = 'ui_error'
+                new = self.story_state()
+                if new is None or new.same(state):
+                    self.story_blocker = 'ui_error'
             if self.story_blocker:
                 continue
             new = self.story_state()
