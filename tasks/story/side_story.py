@@ -663,7 +663,7 @@ class SideQuest(SideJournal, StoryQuest):
 
         while True:
             if time_up(deadline) and not self.story_blocker and (
-                    not self.is_story_dungeon() or turn_stopped(self.config)):
+                    turn_stopped(self.config) or not self.is_story_dungeon()):
                 # A step that is blocked is noted first: a scene can outlast the time. A story dungeon is played to its
                 # end, what is done of it would be lost
                 return 'time'
