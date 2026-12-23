@@ -114,6 +114,8 @@ class HeroRow:
         self.at, self.reads, self.left = 3, 0, left
         self.pages, self.played = [], []
         self.battle_reads = 0
+        # Drags the game does not take, by their number
+        self.drags, self.lost = 0, ()
         monkeypatch.setattr(main, 'training_hero_cards', self.cards)
         monkeypatch.setattr(main, 'training_cards', self.battle)
         monkeypatch.setattr(training.HERO_CARD_LIST, 'drag', self.drag)
@@ -146,6 +148,9 @@ class HeroRow:
 
     def drag(self, main, forward=True):
         at = self.at
+        self.drags += 1
+        if self.drags - 1 in self.lost:
+            return False
         self.at = min(max(at + (1 if forward else -1), 0), len(self.VIEWS) - 1)
         return self.at != at
 
@@ -175,7 +180,7 @@ class TestNothingOpen:
         main.config.Training.Fails, main.config.Training.Done = waiting, ''
         main.run()
         # to the end of the row and back, every place once
-        assert row.reads <= 10 and row.battle_reads == 1 and row.played == []
+        assert row.reads <= 12 and row.battle_reads == 1 and row.played == []
         assert row.pages == [1, 2]
         day, done = training.parse_done(main.config.Training.Done, today[0])
         assert day == '2026-12-23' and len(done) == 4 + 20
@@ -227,6 +232,16 @@ class TestNothingOpen:
         row.reads = 0
         main.run()
         assert row.reads == 0
+
+    @image('training/hero_tab.webp')
+    def test_a_lost_drag_is_no_end_of_the_row(self, main: Training, monkeypatch):
+        wanted = [TrainingLesson.find(lesson_id(cn)) for cn in ('源千代', '寒悠悠')]
+        for start in range(len(HeroRow.VIEWS)):
+            for lost in range(8):
+                row = HeroRow(main, monkeypatch)
+                row.at, row.lost = start, (lost,)
+                seen, _ = main.training_hero_scan(wanted)
+                assert all(lesson in seen for lesson in wanted), (start, lost)
 
     def test_done(self):
         assert training.parse_done('2026-12-20:201;x;203', '2026-12-23') == ('2026-12-20', {201, 203})
