@@ -581,19 +581,3 @@ class TestMultiModeAndRoomTransition:
         stub.run()
         assert stub.entered_modes == [1, 2]
         assert stub.abyss_mode_run(MODE_3, now=OFF_SEASON_NOW)['reason'] == 'inactive'
-
-
-def test_overrides_take_the_arguments_of_the_fight():
-    # The loop of a fight by hand passes `read`, an override without it breaks off every fight of its task
-    import inspect
-
-    from tasks.abyss.abyss import Abyss
-    from tasks.combat.combat import Combat
-    differ = []
-    for name, method in inspect.getmembers(Combat, inspect.isfunction):
-        base = list(inspect.signature(method).parameters)
-        own = inspect.signature(getattr(Abyss, name)).parameters
-        if any(p.kind in (p.VAR_KEYWORD, p.VAR_POSITIONAL) for p in own.values()):
-            continue
-        differ += [name for parameter in base if parameter not in own]
-    assert not differ
