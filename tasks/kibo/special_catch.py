@@ -367,6 +367,7 @@ class SpecialKiboCatch(KiboCatch):
             return marker
         for _ in range(3):
             self.joystick.camera_turn(90)
+            self.joystick.camera_rest()
             marker = self.special_marker(seconds=0.8)
             if marker is not None:
                 return marker
@@ -401,6 +402,7 @@ class SpecialKiboCatch(KiboCatch):
                                                        high=marker.side == 'up')
                 return
             self.joystick.camera_turn(turn)
+            self.joystick.camera_rest()
 
     def special_sign(self, seconds=1.2):
         """
@@ -533,12 +535,14 @@ class SpecialKiboCatch(KiboCatch):
             if turn and turns < 4:
                 turns += 1
                 self.joystick.camera_turn(turn)
+                self.joystick.camera_rest()
                 continue
             turns = 0
             bearing, metres, camera = self.special_locate(marker)
             here = self.minimap.position
             if camera is None:
                 self.joystick.camera_turn(30)
+                self.joystick.camera_rest()
                 continue
             self.special_place = special_where(marker.distance, bearing, high=marker.side == 'up')
             if metres <= CATCH_METRES or (blocked and metres <= CATCH_REACH):
