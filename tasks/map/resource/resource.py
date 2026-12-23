@@ -216,11 +216,12 @@ def view_angle(x, metres=0., focal=CAMERA_FOCAL):
 
     Returns:
         float: Degrees it is to the right of the middle of the view, for the character: she stands CAMERA_BACK metres
-            before the camera
+            before the camera. Nearer than that at most twice the camera's angle: with a wall behind her the camera
+            may be closer, and a turn by too much swings from side to side
     """
     angle = math.atan2(x - 640, focal)
     if metres:
-        angle += math.asin(min(max(CAMERA_BACK * math.sin(angle) / metres, -1.), 1.))
+        angle += math.asin(min(max(CAMERA_BACK * math.sin(angle) / max(metres, CAMERA_BACK), -1.), 1.))
     return math.degrees(angle)
 
 
