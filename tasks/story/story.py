@@ -36,11 +36,13 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD
 from assets.story.quest.asset import HANDIN_CLOSE, HANDIN_SUBMIT, QUEST_GOTO_TARGET, QUEST_PANEL_GOTO
 from module.base.button import ClickButton
+from module.base.words import variants
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from module.turns import TurnLimit, time_up
 from tasks.base.page import page_main
 from tasks.combat.field import FieldCombat, FieldWorldGuard
+from tasks.daily.calls import quests_call
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.interact import INTERACT_AREA
 from tasks.map.keywords import MapPlane
@@ -117,6 +119,10 @@ OCR_POPUP_TEXT = Ocr((300, 316, 1000, 404), name='OCR_POPUP_TEXT')
 # 是否传送至目标附近？, and 当前并未身处「弗利斯领主家」，是否传送至附近? of the quest panel's 前往 away from
 # the target's map (live 12-04)
 QUEST_DIALOGS = ('是否传送至目标附近', '是否传送至附近')
+# A screen with one of these as a button, or that names one of these goods, is a decision of the player: no blind tap
+DECISION_BUTTONS = ('确认', '确定', '领取', '选择', '购买', '兑换', '出售', '分解', '召唤')
+DECISION_WORDS = ('秘虹晶', '放生')
+OCR_DECISION = Ocr((0, 60, 1280, 690), name='OCR_DECISION')
 # The counts under the item cards of the hand-in panel, "0/1"
 OCR_HANDIN_COUNTS = Ocr((830, 560, 1190, 606), name='OCR_HANDIN_COUNTS')
 COUNT = re.compile(r'(\d+)\s*/\s*(\d+)')
@@ -271,7 +277,10 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         in: Any
         out: page_main
     """
+    # QuestType of the quests it does, the colour of their markers: 1 for 星之旅谣
     quest_type = 1
+    # Seconds a dark screen is a loading screen, a narration on black after them is tapped on. None: always loading
+    story_dark_grace = None
     # Why the step at hand cannot go on, set by the handlers: 'items' (a hand-in without the items), 'fight' (the
     # team had to retreat); '' when nothing stopped it
     story_blocker = ''
@@ -348,10 +357,11 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             bool: True once the world HUD is back
 
         Raises:
-            StoryScene: If it is not back within STORY_SCENE_TIMEOUT
+            StoryScene: If it is not back within STORY_SCENE_TIMEOUT, or the screen wants a decision
         """
         logger.info('Story scene: the world HUD is away')
         idle = Timer(STORY_SCENE_TAP).start()
+        dark = Timer(self.story_dark_grace or 0)
         kept = False
         for _ in self.loop(timeout=STORY_SCENE_TIMEOUT):
             if self.is_in_main():
@@ -359,22 +369,45 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 return True
             if self.ui_additional():
                 idle.reset()
+                dark.clear()
                 continue
             if self.device.image.mean() < STORY_SCENE_DARK:
                 # a loading screen between two places (the quest moving her out of 弗利斯领主家): it ends by itself
-                idle.reset()
-                continue
+                if not dark.started():
+                    dark.start()
+                if self.story_dark_grace is None or not dark.reached():
+                    idle.reset()
+                    continue
+            else:
+                dark.clear()
             if idle.reached():
                 if not kept:
                     self.story_capture('scene')
                     kept = True
+                # before every tap: the question may come after a few lines
+                if self.is_decision():
+                    self._scene_timer.clear()
+                    raise StoryScene('choice')
                 logger.info('Story scene: tap the line')
                 # one spot tapped on purpose until the timeout, not a click loop
                 self.device.click_record_remove(STORY_SCENE_LINE)
                 self.device.click(STORY_SCENE_LINE)
                 idle.reset()
         logger.warning('Story scene: the world HUD did not come back')
-        raise StoryScene('handle_story_scene')
+        raise StoryScene('scene')
+
+    def is_decision(self):
+        """
+        Returns:
+            bool: If the screen has a button to confirm, choose, buy or give something away: never tapped blindly
+        """
+        for result in OCR_DECISION.detect_and_ocr(self.device.image):
+            text = normalize(result.ocr_text)
+            if any(text == normalize(word) for button in DECISION_BUTTONS for word in variants(button)) \
+                    or any(normalize(word) in text for good in DECISION_WORDS for word in variants(good)):
+                logger.warning(f'Story scene: {result.ocr_text}, a decision of the player')
+                return True
+        return False
 
     def world_interrupts(self):
         # Checked on every frame of a walk, before the HUD
@@ -1375,8 +1408,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         run = self.story_run(deadline)
         self.ui_goto_main()
         if run.steps:
-            self.config.task_call('DailyQuest')
-            self.config.task_call('BattlePass')
+            quests_call(self.config)
         if run.end == 'time':
             # More to do: go on after the other tasks had their turn
             self.config.task_delay(minute=30)
