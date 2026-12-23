@@ -189,6 +189,7 @@ class TestReport:
 
     def test_events(self, account):
         account.config.get_all_tasks = lambda: []
+        account.set(NOON, DailyActivity=100)
         account.done(NOON)
         end = int((NOON + timedelta(days=9)).timestamp())
         goods = next(g for g in ShopGoods.instances.values() if g.cn == '青华幼狐的回响' and g.unlock_text)
