@@ -185,7 +185,7 @@ def generate(folder):
         name_key = spawner_names.get(r['worldSpawnerId'], '')
         module.add('DuelQuestStage', f'DuelQuestStage_{r["id"]}', **dict(
             id=r['id'], name=f'DuelQuestStage_{r["id"]}', cn=spawner_text.get(name_key, ''), en='',
-            jp=spawner_text_jp.get(name_key, ''),
+            jp=spawner_text_jp.get(name_key, ''), recommend_level=r['recommendLevel'],
         ))
     for r in sorted(duel, key=lambda r: r['id']):
         name_key = spawner_names.get(r['worldSpawnerId'], '')
