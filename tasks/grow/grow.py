@@ -715,7 +715,8 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         self.character_enter()
         for row in self.roster_team_rows():
             changes = len(self.spending.changes)
-            self.star_raise(row, self.config.Grow.UniReserve, rank_up=self.config.Grow.TeamRankUp)
+            self.star_raise(row, self.config.Grow.UniReserve, rank_up=self.config.Grow.TeamRankUp,
+                            boss=self.config.Grow.RankUpBoss)
             if len(self.spending.changes) > changes:
                 self.raised.add(row)
 

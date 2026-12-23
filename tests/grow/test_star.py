@@ -122,7 +122,7 @@ def planned(stock, *characters, targets=()):
 
 
 def raised(clock, monkeypatch, names, reserve=100000, rank=1, plan=None, on=True, ranks=12, detail=(80, LAN, 8000),
-           state=True, **kwargs):
+           state=True, boss=True, **kwargs):
     main = Grow(Config('template'), device=StarSim(clock, names, rank=rank, **kwargs))
     main.saved = []
     level, name, hp = detail
@@ -135,7 +135,7 @@ def raised(clock, monkeypatch, names, reserve=100000, rank=1, plan=None, on=True
     # The frames are those of I -> II, 4,000 尤尼, for every rank
     up = main.star_rank_up
     monkeypatch.setattr(main, 'star_rank_up', lambda row, reserve, r, uni: up(row, reserve, 1, 4000))
-    gained = main.star_raise(1, reserve, rank_up=on, ranks=ranks)
+    gained = main.star_raise(1, reserve, rank_up=on, boss=boss, ranks=ranks)
     return gained, main, [c.name for c in main.device.clicks]
 
 
@@ -188,6 +188,12 @@ class TestRaise:
         ranks, main, _ = raised(clock, monkeypatch, frames, rank=6, plan=plan)
         assert ranks == 1 and main.saved == [plan]
         assert plan.stock[ECHO] == 0 and plan.characters[0].star == StarState(rank=7, slotted=(False,) * 5)
+        # Not without its own setting
+        assert Config('template').Grow.RankUpBoss is False
+        ranks, _, clicks = raised(clock, monkeypatch, frames, rank=6, plan=planned({ECHO: 1}, (LAN, 6)), boss=False)
+        assert (ranks, clicks) == (0, [])
+        # V takes none
+        assert raised(clock, monkeypatch, frames, rank=5, plan=planned({}, (LAN, 5)), boss=False)[0] == 1
         # None owned, or not known: nothing is pressed
         for plan in (planned({}, (LAN, 6)), None):
             ranks, _, clicks = raised(clock, monkeypatch, frames, rank=6, plan=plan)

@@ -148,6 +148,16 @@
         ]
       }
     },
+    "RankUpBoss": {
+      "zh-CN": {
+        "name": "临阶可用首领材料",
+        "help": "关闭时「队伍临阶」最高升到 VI 阶，不花往厄残影的首领材料。打开后 VI 阶以后也会继续临阶，每阶花 1 到 8 个"
+      },
+      "en-US": {
+        "name": "临阶 with Boss Materials",
+        "help": "Off: Team 临阶 stops at rank VI and spends no boss material of 往厄残影. On: it goes on after rank VI, 1 to 8 of them for each rank"
+      }
+    },
     "TargetLevel": {
       "zh-CN": {
         "name": "目标等级",

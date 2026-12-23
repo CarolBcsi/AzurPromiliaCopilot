@@ -29,6 +29,8 @@ Grow:
     # With TeamStar: 临阶 once the five runes of the rank are in, and on with the next rank. Not undone, 尤尼 and from VI
     # on a boss material of 往厄残影
     TeamRankUp: false
+    # The ranks that take a boss material too (VI to VII and on)
+    RankUpBoss: false
     # Level the team is raised to, 0: automatic (highest member, recommended level of the configured stages)
     TargetLevel:
       value: 0
