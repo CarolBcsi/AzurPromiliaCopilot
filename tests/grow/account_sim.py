@@ -113,6 +113,9 @@ class GrowSim(SimDevice):
         # Taps on the roster the game does not take: {2} is the second one
         self.roster_lost = set()
         self.roster_taps = 0
+        # Seconds the tabs show the character before after a tap on the roster, and the one they show
+        self.follow = 0.
+        self.tab_row, self.tab_at = 0, 0.
         # Everything given away, in its order
         self.spent = []
         super().__init__(clock)
@@ -122,8 +125,20 @@ class GrowSim(SimDevice):
     """
 
     @property
+    def open_row(self):
+        """Roster row of the character the tab shows, on the pages opened from it the one it showed then"""
+        if self.page == 'character' and self.clock.now >= self.tab_at:
+            self.tab_row = self.row
+        return self.tab_row
+
+    def right_one(self, what):
+        """Something is given on the page of the character the roster marks"""
+        if self.queued is None and self.open_row != self.row:
+            self.wrong.append(f'{what}: row {self.row} marked, the page is of row {self.open_row}')
+
+    @property
     def who(self) -> Who:
-        return self.account.who[self.row]
+        return self.account.who[self.open_row]
 
     @property
     def shown(self) -> Who:
@@ -146,6 +161,8 @@ class GrowSim(SimDevice):
             self.page = page
             for key, value in state.items():
                 setattr(self, key, value)
+        # The page opened is of the character the tab shows now
+        _ = self.open_row
         self.moving_until = self.clock.now + seconds
         self.turn = self.moving_until, arrive
 
@@ -188,7 +205,8 @@ class GrowSim(SimDevice):
         amount = sum(ExpItem.find(i).exp * n for i, n in given.items())
         for ident, n in given.items():
             self.account.exp_items[ident] -= n
-        whose = 'queue' if self.queued is not None else self.row
+        self.right_one(self.page)
+        whose = 'queue' if self.queued is not None else self.open_row
         self.spent.append(f'{self.page} {whose} Lv{level} {exp}: ' + ', '.join(
             f'{i} x{n}' for i, n in sorted(given.items())))
         level, exp, _ = line.level_after(level, exp, amount, cap)
@@ -243,6 +261,7 @@ class GrowSim(SimDevice):
                 return
             if row < len(self.account.who):
                 self.texts_row = self.row if self.clock.now >= self.texts_at else self.texts_row
+                self.tab_row, self.tab_at = self.open_row, self.clock.now + self.follow
                 self.row, self.texts_at = row, self.clock.now + TEXTS
         elif name in ('DETAIL_TAB', 'EQUIP_TAB', 'STAR_TAB') and page == 'character':
             self.go('character', tab=name[:-4].lower())
@@ -257,8 +276,9 @@ class GrowSim(SimDevice):
         elif page == 'character' and self.tab == 'star' and name == 'STAR_ONE_KEY' and self.who.runes:
             self.go('star_confirm')
         elif page == 'star_confirm' and name == 'STAR_CONFIRM':
+            self.right_one('runes')
             self.account.uni -= self.who.runes
-            self.spent.append(f'runes {self.row}: {self.who.runes}')
+            self.spent.append(f'runes {self.open_row}: {self.who.runes}')
             self.who.runes = 0
             self.go('star_result')
         elif page == 'star_confirm' and name == 'STAR_CANCEL':
@@ -275,6 +295,7 @@ class GrowSim(SimDevice):
             self.go('replace')
         elif page == 'enhance' and name == 'GEAR_ENHANCE_CONFIRM':
             items, cost = self.level_items()
+            self.right_one('gear')
             if self.account.uni < cost or any(self.account.bag.get(key, 0) < n for key, n in items):
                 self.wrong.append(f'强化 without the materials: {self.piece}')
                 return
@@ -282,7 +303,7 @@ class GrowSim(SimDevice):
             for key, n in items:
                 self.account.bag[key] -= n
             self.piece[1] += 1
-            piece = f'gear {self.row}/{self.slot}'
+            piece = f'gear {self.open_row}/{self.slot}'
             if self.spent and self.spent[-1].startswith(f'{piece} +'):
                 self.spent[-1] = f'{self.spent[-1].partition(" -> ")[0]} -> +{self.piece[1]}'
             else:

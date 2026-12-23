@@ -250,6 +250,8 @@ class PlannerScan(GrowGear):
             in: page_character (the target character already selected)
             out: page_character
         """
+        # Of this character only, also where the page does not open
+        self.soul_worn = None
         if not self._character_tab(EQUIP_TAB_ON, EQUIP_TAB):
             return None, ()
         for _ in self.loop(timeout=10):
@@ -275,7 +277,6 @@ class PlannerScan(GrowGear):
             if (now[0][0] or not now[1]) and stable.reached():
                 break
         soul = None
-        self.soul_worn = None
         if now and now[1] and now[0][0]:
             soul_level, cap, soul_exp, _ = now[0]
             keyword = self.soul_replace_name()

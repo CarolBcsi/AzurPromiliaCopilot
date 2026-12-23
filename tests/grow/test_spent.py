@@ -67,7 +67,10 @@ SOME = ['morning', *(f'random {seed}' for seed in range(0, SEEDS, 5))]
     {'no_ring': True},
     # A tap in the middle of ten is not taken: the rest one by one
     {'lost': {4}},
-], ids=['blur', 'no ring', 'lost tap'])
+    # The tab shows the pieces of the member before for a while after the ring moved (review of 12-23: 1.6 s was enough
+    # to raise the piece of another one)
+    {'follow': 1.3}, {'follow': 1.6}, {'follow': 2.0},
+], ids=['blur', 'no ring', 'lost tap', 'tab 1.3 s late', 'tab 1.6 s late', 'tab 2 s late'])
 def test_same_on_a_bad_screen(clock, monkeypatch, expected, name, screen):
     result, _ = spent_of(clock, monkeypatch, accounts()[name](), **screen)
     for key, value in expected[name].items():
@@ -79,7 +82,7 @@ def test_faster(clock, monkeypatch):
     start = clock.now
     _, sim = spent_of(clock, monkeypatch, morning())
     assert clock.now - start < 450
-    assert sim.reads < 600
+    assert sim.reads < 660
 
 
 def test_last_level_is_in_the_log(clock, monkeypatch):
@@ -128,3 +131,12 @@ def test_daily_level_up_of_another_character(clock, monkeypatch):
     monkeypatch.setattr(main, 'character_pick', lambda row: setattr(sim, 'row', 6))
     main.grow_daily_hero(56)
     assert sim.spent == []
+
+
+@pytest.mark.parametrize('name', SOME)
+def test_tab_far_behind(clock, monkeypatch, name):
+    # 4 s late, later than any wait: a piece or a 灵子 may stay where it is, none of another member is raised
+    main, sim = grow_on(clock, monkeypatch, accounts()[name]())
+    sim.follow = 4.
+    grow_run(main)
+    assert [wrong for wrong in sim.wrong if wrong.startswith(('gear', 'soul'))] == []

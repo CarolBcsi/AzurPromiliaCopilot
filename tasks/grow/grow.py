@@ -5,7 +5,6 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from tasks.base.page import page_character
 from tasks.daily.activity import ActivityUI
 from tasks.daily.keywords import ActivityQuest_3, ActivityQuest_4, ActivityQuest_5
 from tasks.grow.character import ROSTER_VISIBLE, UNI_PER_EXP, Stats
@@ -130,6 +129,17 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
             seen.soul = read, soul
         return seen.soul
 
+    def soul_expected(self, row):
+        """
+        Returns:
+            tuple | None: What 装备替换 has to show before the 灵子 of a team member is levelled, as member_soul().
+                None if another member has the same one: the page cannot tell them apart
+        """
+        own = self.member_soul(row)
+        if any(other != row and seen.soul == own for other, seen in self.seen.items()):
+            return None
+        return own
+
     def plan_fn(self, line, goal, reserve, uni_reserve=None, keep_small=0):
         """
         Args:
@@ -251,8 +261,8 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
             if member.level >= goal:
                 continue
             logger.info(f'Character {member.index}: Lv{member.level} -> Lv{goal}')
+            self.character_show(member.index)
             self.character_enter()
-            self.character_pick(member.index)
             self.member(member.index).level = None
             before, after = self.character_level_up(self.plan_fn(
                 line, goal, self.config.Grow.CrystalReserve, self.config.Grow.UniReserve, keep_small=self.daily_keep),
@@ -337,8 +347,8 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
             return False
         pick = min(candidates, key=lambda m: (m.exp_to_next, m.index))
         logger.info(f'Character {pick.index}: Lv{pick.level} -> Lv{pick.level + 1}, {pick.exp_to_next} exp')
+        self.character_show(pick.index)
         self.character_enter()
-        self.character_pick(pick.index)
         self.member(pick.index).level = None
         plan_fn = self.plan_fn(line, pick.level + 1, self.config.Grow.CrystalReserve, self.config.Grow.UniReserve)
 
@@ -376,8 +386,9 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
                                 self.config.Grow.UniReserve)(panel)
 
         row = min(need, key=lambda r: (need[r], r))
+        expected = self.soul_expected(row)
         self.member(row).soul = None
-        before, after = self.soul_level_up(row, fn)
+        before, after = self.soul_level_up(row, fn, expected=expected)
         return after > before
 
     def grow_queue_kibo(self, player_level) -> bool:
@@ -492,9 +503,12 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
             in: page_character
             out: page_character
         """
-        self.ui_ensure(page_character)
-        self.character_pick(row)
-        self.gear_worn[row] = self.equip_peek()[1]
+        self.character_show(row)
+        gear = self.equip_peek()[1]
+        if self.soul_worn is None and not gear:
+            # 装备替换 did not open: nothing is known, not that nothing is worn
+            return
+        self.gear_worn[row] = gear
         self.member(row).soul = self.soul_worn
 
     def grow_gear_read(self, rows):
@@ -513,7 +527,7 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
                 continue
             if row not in self.gear_worn:
                 self.gear_worn_read(row)
-            out[row] = name, self.gear_worn[row]
+            out[row] = name, self.gear_worn.get(row, ())
         return out
 
     def grow_gear_plan(self, rows, player_level):
@@ -556,6 +570,23 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
                           for step, own in enumerate(goals) if own.get(piece.slot, 0) > piece.level]
         return [entry for _, entry in sorted(order, key=lambda o: o[0])]
 
+    def gear_same(self, row, piece, level, levels):
+        """
+        Args:
+            row (int): Roster row of another team member
+            piece (GearState):
+            level (int): Its level now
+            levels (dict[tuple[int, int], int]): (roster row, Gear.slot) -> level of the pieces this run raised
+
+        Returns:
+            bool: If that member wears the same piece at the same level, or it is not known what: 装备替换 cannot tell
+                then whose piece it shows
+        """
+        for own in self.gear_worn.get(row, ()):
+            if own.slot == piece.slot:
+                return not own.gear or own.gear == piece.gear and levels.get((row, own.slot), own.level) == level
+        return True
+
     def grow_gear_guide(self, rows, player_level):
         """
         GearOrder guide: raise the pieces in the order of grow_gear_plan(). What a piece is short of is not spent on
@@ -580,8 +611,9 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
                             f'{[item_text(item) for item in kept]}')
                 stopped.add(key)
                 continue
+            twin = any(self.gear_same(other, piece, level, levels) for other in rows if other != row)
             gained = self.gear_enhance(row, GEAR_SLOT_IDS.index(piece.slot), self.config.Grow.UniReserve,
-                                       goal=goal, gear=gear)
+                                       goal=goal, gear=gear, level=level, twin=twin)
             levels[key] = level + gained
             if gained:
                 self.raised.add(row)
@@ -655,6 +687,7 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         budget = stock_exp(available)
         priority = sorted(hp, key=lambda row: (hp[row], row)) if hp else None
         targets = level_targets(members, budget, priority=priority)
+        expected = {member.index: self.soul_expected(member.index) for member in members}
         logger.attr('SoulTargets', {souls[m.index].cn: f'{m.level} -> {targets[m.index]}' for m in members})
         if any(targets[m.index] < m.cap for m in uncapped):
             # the crystals above the reserves take them part of the way
@@ -667,7 +700,7 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
             self.member(member.index).soul = None
             before, after = self.soul_level_up(member.index, self.plan_fn(
                 member.line, goal, self.config.Grow.CrystalReserve, self.config.Grow.UniReserve,
-                keep_small=self.daily_keep))
+                keep_small=self.daily_keep), expected=expected[member.index])
             if after > before:
                 leveled = True
                 self.raised.add(member.index)

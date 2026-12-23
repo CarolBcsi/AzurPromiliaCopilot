@@ -96,18 +96,21 @@ class GrowGear(GrowSoul):
     # What a confirm of the tab 星赐 showed on the frame before, pressed once two frames agree
     star_confirm_read = None
 
-    def gear_tab_enter(self, row, settle=True):
+    def gear_tab_enter(self, row, fast=False):
         """
         Args:
             row (int): Roster row of the character
-            settle (bool): Wait until its pieces are there, for what looks at them
+            fast (bool): Without the wait for its pieces, the caller compares the one it opens
 
         Pages:
             in: Any
             out: page_character, tab 装备 of that character
         """
-        self.ui_ensure(page_character)
-        self.character_pick(row)
+        if fast:
+            self.ui_ensure(page_character)
+            self.character_pick(row)
+        else:
+            self.character_show(row)
         for _ in self.loop(timeout=20):
             if self.appear(EQUIP_TAB_ON):
                 break
@@ -115,7 +118,7 @@ class GrowGear(GrowSoul):
                 self.device.click(EQUIP_TAB)
                 self.interval_reset(EQUIP_TAB, interval=3)
         # The pieces fade in with the tab
-        if settle:
+        if not fast:
             self.wait_until_stable(GEAR_ONE_KEY)
 
     def gear_slot_is_empty(self, slot):
@@ -234,25 +237,91 @@ class GrowGear(GrowSoul):
             if settle.reached():
                 break
 
-    def gear_enhance_enter(self, row, slot):
+    def gear_piece_shown(self, gear, level):
+        """
+        Compare the piece on 装备替换 with the one that is meant, before anything is spent on it: the pieces of a tab
+        follow the ring of the roster late, a tap on a slot before that opens the piece of the member before.
+
+        Args:
+            gear (Gear):
+            level (int): Its level
+
+        Returns:
+            bool: If it is that piece at that level
+
+        Pages:
+            in: 装备替换
+        """
+        shown = '', 0
+        for _ in self.loop(timeout=3):
+            if not self.appear(SOUL_REPLACE_CHECK):
+                continue
+            shown = self.gear_title_read()
+            if shown == (gear.cn, level):
+                return True
+        logger.warning(f'装备替换 shows {shown[0]} +{shown[1]}, not {gear.cn} +{level}')
+        return False
+
+    def gear_enhance_open(self, row, slot, gear, level, twin=False):
+        """
+        gear_enhance_enter() of the piece that is meant: compared on 装备替换, once more after the full wait for the
+        character if it is another one.
+
+        Args:
+            row (int): Roster row of the character
+            slot (int): 0 to 4, left to right on the tab 装备
+            gear (Gear): The piece, None if not known: only the full wait then
+            level (int): Its level
+            twin (bool): If another member has the same piece at the same level, which the page cannot tell apart
+
+        Returns:
+            bool: If the page 装备强化 of that piece is open
+
+        Pages:
+            in: Any
+            out: 装备强化 of the piece if True, page_character else
+        """
+        if gear is None or level is None:
+            if self.gear_enhance_enter(row, slot):
+                return True
+            logger.info('No gear in this slot')
+            return False
+        for fast in ((False,) if twin else (True, False)):
+            if self.gear_enhance_enter(row, slot, gear, level, fast=fast):
+                return True
+            # The next try is the full wait, also with the ring on that row already
+            self.character_shown = None
+            self.gear_leave()
+        logger.warning(f'{gear.cn} +{level} of character {row} not found, nothing is spent on it')
+        return False
+
+    def gear_enhance_enter(self, row, slot, gear=None, level=0, fast=False):
         """
         Args:
             row (int): Roster row of the character
             slot (int): 0 to 4, left to right on the tab 装备
+            gear (Gear): The piece that has to be there, None if not known
+            level (int): Its level
+            fast (bool): As gear_tab_enter()
 
         Returns:
-            bool: If the page 装备强化 of that piece is open, False if the slot is empty
+            bool: If the page 装备强化 of that piece is open, False if the slot is empty or has another one
 
         Pages:
             in: Any
-            out: 装备强化 of the piece
+            out: 装备强化 of the piece, 装备替换 of another one
         """
-        self.gear_tab_enter(row, settle=False)
+        self.gear_tab_enter(row, fast=fast)
         button = GEAR_SLOTS[slot]
+        compared = gear is None
         for _ in self.loop(timeout=30):
             if self.appear(GEAR_ENHANCE_CHECK):
                 break
             if self.appear(SOUL_REPLACE_CHECK):
+                if not compared:
+                    if not self.gear_piece_shown(gear, level):
+                        return False
+                    compared = True
                 if self.appear_then_click(SOUL_ENHANCE, interval=3):
                     continue
                 continue
@@ -383,7 +452,7 @@ class GrowGear(GrowSoul):
             return []
         return [((table, ident), amount) for table, ident, amount in gear.levels[level] if (table, ident) != UNI]
 
-    def gear_enhance(self, row, slot, uni_reserve, max_levels=15, goal=None, gear=None):
+    def gear_enhance(self, row, slot, uni_reserve, max_levels=15, goal=None, gear=None, level=None, twin=False):
         """
         Raise one piece of gear a level at a time while the materials are there and 尤尼 stays above the reserve.
 
@@ -394,7 +463,9 @@ class GrowGear(GrowSoul):
             max_levels (int): At most this many levels
             goal (int): Level to stop at, None for the highest
             gear (Gear): The piece, if known: an item a piece before it was short of (gear_items_short) is then not
-                spent on it, and what this one is short of is added there
+                spent on it, and what this one is short of is added there. Compared with the page before
+            level (int): Its level, for the comparison
+            twin (bool): As gear_enhance_open()
 
         Returns:
             int: Levels gained
@@ -404,8 +475,7 @@ class GrowGear(GrowSoul):
             out: page_character, tab 装备
         """
         logger.hr(f'Gear enhance: character {row}, slot {slot + 1}', level=3)
-        if not self.gear_enhance_enter(row, slot):
-            logger.info('No gear in this slot')
+        if not self.gear_enhance_open(row, slot, gear, level, twin=twin):
             return 0
         self.device.screenshot()
         start = level = OCR_GEAR_LEVEL.ocr_single_line(self.device.image)
@@ -552,8 +622,7 @@ class GrowGear(GrowSoul):
             in: Any
             out: page_character, tab 星赐 of the character
         """
-        self.character_enter()
-        self.character_pick(row)
+        self.character_show(row)
         for _ in self.loop(timeout=20):
             if self.appear(STAR_TAB_ON):
                 break

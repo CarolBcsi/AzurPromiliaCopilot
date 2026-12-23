@@ -79,8 +79,8 @@ class GrowKibo(GrowCharacter):
             out: 奇波喂食 of that kibo
         """
         logger.info(f'Kibo of character {row}')
+        self.character_show(row)
         self.character_enter()
-        self.character_pick(row)
         for _ in self.loop(timeout=30):
             if self.appear(FEED_CHECK):
                 break

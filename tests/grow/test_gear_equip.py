@@ -7,6 +7,7 @@ from alasio.testing.screenshot import image
 from assets.grow.gear.asset import GEAR_ONE_KEY
 from assets.grow.soul.asset import SOUL_REPLACE_BACK
 from module.config.config import Config
+from module.base.lang import set_game_lang
 from module.ocr.ocr import Ocr
 from tasks.grow.gear import GEAR_MATERIALS, GEAR_SLOT_IDS, GEAR_SLOTS, gear_slots_unseen
 from tasks.grow.grow import Grow
@@ -118,8 +119,9 @@ class TestGearOrder:
         monkeypatch.setattr(main, 'grow_gear_read', lambda rows: worn)
         opened = []
 
-        def enhance(row, slot, uni_reserve, max_levels=15, goal=None, gear=None):
-            level = before = levels[row, slot]
+        def enhance(row, slot, uni_reserve, max_levels=15, goal=None, gear=None, level=None, twin=False):
+            assert level == levels[row, slot]
+            before = level
             stop, cells = dict(short).get((row, slot), (99, ()))
             while level < goal:
                 items = main.gear_level_items(gear, level)
@@ -213,3 +215,35 @@ class TestMaterialCount:
         monkeypatch.setattr(main.device, 'screenshot', lambda: None)
         monkeypatch.setattr(Ocr, 'ocr_single_line', lambda self, image: next(texts))
         assert main.gear_material_read(GEAR_MATERIALS[0], 2) == ('82/2', 82, True)
+
+
+class TestPieceShown:
+    """装备替换 is compared with the piece meant before 强化: the tab may still show the member before"""
+
+    @pytest.fixture(autouse=True)
+    def lang(self):
+        yield
+        set_game_lang('cn')
+
+    @pytest.mark.parametrize('replace, ident, level', [
+        ('grow/gear_replace.webp', 1250211, 0), ('planner/gear_replace_short.webp', 1370311, 1),
+        ('planner/jp_replace_tab_HAND.webp', 1371611, 0),
+    ])
+    def test_title(self, clock, monkeypatch, replace, ident, level):
+        set_game_lang('jp' if '/jp_' in replace else 'cn')
+        main, _ = grow(clock, monkeypatch, FULL, replace)
+        main.device.page = 'replace'
+        main.device.screenshot()
+        assert main.gear_piece_shown(Gear.find(ident), level)
+        # Another level, another piece
+        assert not main.gear_piece_shown(Gear.find(ident), level + 1)
+        assert not main.gear_piece_shown(Gear.find(1120111), level)
+
+    def test_other_piece(self, clock, monkeypatch):
+        # Neither with the fast entry nor after the full wait: 强化 is never opened
+        main, _ = grow(clock, monkeypatch, FULL, 'grow/gear_replace.webp')
+        entries = []
+        monkeypatch.setattr(main, 'gear_tab_enter', lambda row, fast=False: entries.append(fast))
+        assert main.gear_enhance(1, 4, 0, goal=8, gear=Gear.find(1120111), level=0) == 0
+        assert entries == [True, False]
+        assert 'SOUL_ENHANCE' not in [str(click) for click in main.device.clicks]

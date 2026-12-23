@@ -265,6 +265,7 @@ class GrowCharacter(UI):
             in: page_character, tab 详情
         """
         self.device.click(roster_button(row))
+        self.character_shown = None
         # The detail of the new character slides in: wait for two equal reads
         last, now = None, (0, 0, 0)
         stable = Timer(0.5, count=2).start()
@@ -295,10 +296,36 @@ class GrowCharacter(UI):
         logger.attr(f'Character {row}', f'Lv{now[0]} {now[1]}/{now[2]}')
         return now
 
+    # Roster row whose character is known to be on the tabs too, see character_show()
+    character_shown = None
+
+    def character_show(self, row):
+        """
+        Select a character and wait for its texts on 详情: what the other tabs show has followed by then. For
+        everything that reads a character or spends on it without a look at what is open.
+
+        Args:
+            row (int): Roster row from the top, 0 to ROSTER_VISIBLE - 1
+
+        Pages:
+            in: Any
+            out: page_character, the character selected
+        """
+        self.ui_ensure(page_character)
+        if self.character_shown == row and roster_selected(self.device.image) == row:
+            return
+        self.character_enter()
+        self.character_select(row)
+        if roster_selected(self.device.image) not in (None, row):
+            # What comes next would go to another character
+            raise GameStuckError(f'Roster row {row} cannot be selected')
+        self.character_shown = row
+
     def character_pick(self, row):
         """
-        Select a character without reading it, on the tab that is open: its portrait gets the ring. For what reads
-        nothing of the tab 详情; three members of the same level look the same there anyway.
+        Select a character without reading it, on the tab that is open: its portrait gets the ring. What the tab shows
+        follows a moment later, how long is not known: only for what is compared with the piece expected before
+        anything is spent (gear_enhance(), soul_level_up()), character_show() for all else.
 
         Args:
             row (int): Roster row from the top, 0 to ROSTER_VISIBLE - 1
@@ -308,7 +335,6 @@ class GrowCharacter(UI):
             out: page_character, the character selected
         """
         clicked = False
-        # What the tab shows follows the ring
         settle = Timer(1.2, count=2)
         for _ in self.loop(timeout=8):
             # The white of other pages can look like a ring
@@ -326,12 +352,9 @@ class GrowCharacter(UI):
             settle.clear()
             if self.click_interval(roster_button(row), interval=2.5):
                 clicked = True
+                self.character_shown = None
         logger.info('No ring on the roster, read the character')
-        self.character_enter()
-        self.character_select(row)
-        if roster_selected(self.device.image) not in (None, row):
-            # What comes next would go to another character
-            raise GameStuckError(f'Roster row {row} cannot be selected')
+        self.character_show(row)
 
     def character_stats_read(self):
         """
