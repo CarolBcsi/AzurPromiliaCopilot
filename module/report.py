@@ -166,6 +166,12 @@ def undone(config, row, lang, current=True, folder=None, now=None):
                         f'{f" ({why[1]})" if why else ""}'))
     out += _side_quests(_side_file(config, 'side_story', folder), row['day'], lang)
     out += _events(config, _side_file(config, 'events', folder).get('events') or {}, row['day'], lang, now)
+    unproven = (_side_file(config, 'tiers', folder).get('unproven') or {}).get('crisis') or {}
+    if unproven.get('day') == row['day'] and unproven.get('stages'):
+        names = '、'.join(f'「{name}」' for name in unproven['stages'])
+        out.append(text(lang, f'危机讨伐：自动选关跳过了{names}，几处敌人之间的路还没有实战走通过，想打请手动指定关卡',
+                        f'Crisis: auto left out {names}, no fight has walked the way between the waves yet. '
+                        f'Choose the stage by hand to try it'))
     out += _stations(_side_file(config, 'home_loop', folder), row['day'], lang)
     return out
 

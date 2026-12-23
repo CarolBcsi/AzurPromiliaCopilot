@@ -209,6 +209,15 @@ class TestReport:
         self._file(account, 'events', {'version': 1, 'events': records})
         assert '没有落下的' in self._report(account)[1]
 
+    def test_crisis_stages_left_out(self, account):
+        account.config.get_all_tasks = lambda: []
+        account.done(NOON)
+        for day, told in (('2026-12-22', True), ('2026-12-21', False)):
+            with open(f'{account.folder}/{account.config.config_name}.tiers.json', 'w', encoding='utf-8') as f:
+                json.dump({'unproven': {'crisis': {'day': day, 'stages': ['外围清扫', '机会难得']}}}, f)
+            content = self._report(account)[1]
+            assert ('危机讨伐：自动选关跳过了「外围清扫」、「机会难得」' in content) is told
+
     def test_stations_of_the_homestead(self, account):
         account.config.get_all_tasks = lambda: []
         account.done(NOON)

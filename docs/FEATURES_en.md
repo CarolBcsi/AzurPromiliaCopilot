@@ -102,7 +102,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Weekly Remnant, Crisis**
 - Weekly Remnant claims its 3 rewards a week, with the boss chosen by the growth plan.
-- Crisis plays the highest tier the team wins, stages not cleared yet first. Turn on "First Clears of Lower Tiers" to do those of the lower tiers too.
+- Crisis plays the highest tier the team wins, stages not cleared yet first. In 10 stages the way between the waves is not proven yet (such as 外围清扫): auto leaves them out and the daily report says so, choose one by hand to try it. Turn on "First Clears of Lower Tiers" to do those of the lower tiers too.
 - Crisis uses up its keys within the week by default. To save keys, set "Use of the Keys" to fixed runs.
 
 **Main Quest Clears, Training**
