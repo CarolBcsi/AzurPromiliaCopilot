@@ -243,7 +243,7 @@ def _floor_under(ui, spec, places):
                 if aside > UNDER_ASIDE or chest.distance <= max(aside, UNDER_LEAST):
                     continue
                 up = math.sqrt(chest.distance ** 2 - aside ** 2)
-                floors = [float(mesh.height(t, here)) for t in mesh.candidates(here, radius=5.)]
+                floors = [float(mesh.height(t, here)) for t in mesh.candidates(here, radius=UNDER_ASIDE)]
                 floor = min((h for h in floors if h < y - UNDER_LEAST and abs(y - h - up) <= UNDER_OFF),
                             key=lambda h: abs(y - h - up), default=floor)
         if floor != last:
