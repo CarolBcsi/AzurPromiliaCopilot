@@ -43,11 +43,15 @@ def bag_covers(config):
     What BagBox may use of the bag for the runes a plan lacks, see allocate().
 
     Returns:
-        tuple[bool, bool]: (select boxes, 星赐合成)
+        tuple[bool, bool, str]: (select boxes, 星赐合成, what keeps the rest in the bag, for the log)
     """
-    on = config.cross_get('BagBox', 'Scheduler', 'Enable', False) and config.cross_get(
-        'BagBox', 'BagBox', 'Select', 'never') == 'plan'
-    return bool(on), bool(on and config.cross_get('BagBox', 'BagBox', 'RuneCraft', True))
+    if not config.cross_get('BagBox', 'Scheduler', 'Enable', False):
+        return False, False, 'BagBox leaves them, the task is off'
+    if config.cross_get('BagBox', 'BagBox', 'Select', 'never') != 'plan':
+        return False, False, 'BagBox leaves them, see its setting Select'
+    if not config.cross_get('BagBox', 'BagBox', 'RuneCraft', True):
+        return True, False, 'BagBox does not make it, see its setting RuneCraft'
+    return True, True, 'BagBox makes only a rune the bag shows'
 
 
 def plan_sources(config, player_level):
@@ -220,7 +224,7 @@ class Planner(PlannerStock, PlannerScan):
             stock.update({item: n for item, n in old.stock.items() if item[0] == 'pet_egg'})
         for currency, amount in (particle_amounts(self.config) or {}).items():
             stock['currency', currency] = amount
-        boxes, craft = bag_covers(self.config)
+        boxes, craft, kept = bag_covers(self.config)
         needs = plan_needs(states, targets, player_level, self.config.Planner.Mode, stock,
                            order=self.config.cross_get('Grow', 'Grow', 'GearOrder', 'guide'), boxes=boxes, craft=craft)
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
@@ -241,7 +245,7 @@ class Planner(PlannerStock, PlannerScan):
         missing = unfarmable(plan, daily + [s for s, _ in weekly])
         if missing:
             logger.info(f'No stage of the stamina gives: {missing}')
-        for line in locked_lines(plan, daily + [s for s, _ in weekly]) + held_lines(plan, boxes):
+        for line in locked_lines(plan, daily + [s for s, _ in weekly]) + held_lines(plan, boxes, kept):
             logger.info(line)
         logger.attr('PlanShort', {item_text(item): n for item, n in plan.shortfall().items()})
 

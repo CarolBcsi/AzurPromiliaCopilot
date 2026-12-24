@@ -268,6 +268,21 @@ def kibo_wants(kplan, select_eggs=()):
     return wants
 
 
+def picks_without_crafts(choices, plain):
+    """
+    Args:
+        choices (list[Choice]): Of serve() with runes made
+        plain (list[Choice]): Of serve() with none made
+
+    Returns:
+        list[Choice]: The boxes opened either way. Not those opened only for what a rune is made of, nor those opened in
+            place of making one
+    """
+    same = {(choice.box, choice.item): choice for choice in plain}
+    return [min(choice, same[choice.box, choice.item], key=lambda c: c.count) for choice in choices
+            if (choice.box, choice.item) in same]
+
+
 def star_boxes_left(boxes):
     """
     Args:
