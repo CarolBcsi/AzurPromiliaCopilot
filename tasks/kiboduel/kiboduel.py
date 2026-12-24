@@ -282,9 +282,21 @@ class KiboDuel(DuelMaster):
         One who goes from point to point (莱拉伊, 蒂莫, 巴纳比, 奥利弗): wait at one of them until he comes by, the way
         between two of them may take longer than his round (莱拉伊 12-23).
         """
-        for position, height in walker_points(stage, self.nav_walk(stage.plane)):
+        points = walker_points(stage, self.nav_walk(stage.plane))
+        again = []
+        for position, height in points:
             if self.duel_search_over(stage):
                 return False
+            if self.duel_visit(stage, position, height, timeout=walker_round(stage)):
+                return True
+            if self.duel_seen or self.duel_row_seen:
+                again.append((position, height))
+        # Where his row was seen he comes by again: 巴纳比 was gone after one tap at the first point and not at the
+        # second in 90 s, 3 min of the search were left (CN 12-24)
+        for position, height in again:
+            if self.duel_search_over(stage):
+                return False
+            logger.info(f'Duelist {stage.cn}: back to the point where his row was seen')
             if self.duel_visit(stage, position, height, timeout=walker_round(stage)):
                 return True
         return False
