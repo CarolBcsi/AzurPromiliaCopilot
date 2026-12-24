@@ -106,10 +106,10 @@ def test_summary_card(clock):
     main.device.screenshot()
     assert main.story_skip_timer.reached()
     assert main.ui_additional()
-    assert [str(c) for c in main.device.clicks] == ['OCR_跳过剧情']
+    assert [str(c) for c in main.device.clicks] == ['STORY_SUMMARY_SKIP']
     x1, y1, x2, y2 = main.device.clicks[-1].button
     assert 742 <= x1 and x2 <= 1101 and 551 <= y1 and y2 <= 598
-    assert main.device.records_removed == ['STORY_SKIP', 'OCR_跳过剧情']
+    assert main.device.records_removed == ['STORY_SKIP']
 
 
 class TestMarkerAfterAWalk:
