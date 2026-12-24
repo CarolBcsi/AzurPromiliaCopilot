@@ -73,7 +73,7 @@ def test_closed_chests_are_opened_before_the_tower_goes(site):
     assert clear(ui, spec) and ui.collected == 1
 
 
-@pytest.mark.parametrize('case', ['stuck', 'no_look', 'ticked', 'no_tick', 'gold', 'gold_round', 'jp'])
+@pytest.mark.parametrize('case', ['stuck', 'no_look', 'ticked', 'no_tick', 'gold', 'gold_round', 'no_places', 'jp'])
 def test_a_tower_stays(site, monkeypatch, case):
     ui, spec = site
     if case in ('stuck', 'no_look'):
@@ -85,6 +85,9 @@ def test_a_tower_stays(site, monkeypatch, case):
         ui._active_route_record = _record(ui.folder, 10224, gold=True)
     elif case == 'gold_round':
         dem.remember_stack(ui, spec, 11, opened=3)
+    elif case == 'no_places':
+        # The story one has no chests in the data
+        spec = minigame_spec(62071)
     else:
         monkeypatch.setattr(dem, 'game_lang', lambda: 'jp')
     assert not clear(ui, spec) and ui.tower
@@ -106,7 +109,7 @@ def _row(text, y=364):
     return SimpleNamespace(ocr_text=text, center=(808, y), score=1., button=text)
 
 
-@pytest.mark.parametrize('case', ['ok', 'chest', 'single', 'unknown_dialog', 'titled_dialog', 'stays'])
+@pytest.mark.parametrize('case', ['ok', 'chest', 'chests', 'single', 'unknown_dialog', 'titled_dialog', 'stays'])
 def test_demolish_taps_the_sole_row_twice_read_and_needs_the_build_row_back(monkeypatch, case):
     ui = MagicMock()
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
@@ -120,14 +123,15 @@ def test_demolish_taps_the_sole_row_twice_read_and_needs_the_build_row_back(monk
 
     def rows(_):
         if not ui.device.click.called:
-            return [_row(dem.DEMOLISH)] + ([_row('宝箱', 412)] if case == 'chest' else [])
+            chest = {'chest': '宝箱', 'chests': '2宝箱'}.get(case)
+            return [_row(dem.DEMOLISH)] + ([_row(chest, 412)] if chest else [])
         return [_row(dem.DEMOLISH if case == 'stays' else dem.BUILD)]
 
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', rows)
     title = '拆除祖赞卡之梯' if case == 'titled_dialog' else '重置进度'
     monkeypatch.setattr(OCR_MG_DIALOG, 'detect_and_ocr', lambda _: [SimpleNamespace(ocr_text=title, center=(640, 250))])
     assert dem.demolish(ui, minigame_spec(10224)) is (case in ('ok', 'titled_dialog'))
-    if case in ('chest', 'single'):
+    if case in ('chest', 'chests', 'single'):
         ui.device.click.assert_not_called()
     else:
         ui.device.click.assert_called_once_with(dem.DEMOLISH)
