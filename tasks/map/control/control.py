@@ -3579,7 +3579,7 @@ class MapControl(MountSnackMixin, NavState):
                 # ground routes already evaluated whole-route & hybrid fly-to-entrance in goto()).
                 if end and _can_try_fly(here) and self._should_fly_shortcut(
                         here, waypoint.position, path, walk=walk, height=waypoint.height,
-                        allow_narrow_lip=waypoint.precise and waypoint.fly_lip):
+                        allow_narrow_lip=waypoint.fly_lip):
                     fly_tried_at = here
                     fly_attempts += 1
                     logger.info(f'Goto {waypoint}: flying shortcut ({distance(here, waypoint.position):.0f}m air)')
@@ -4252,7 +4252,7 @@ class MapControl(MountSnackMixin, NavState):
                         self.mount_set(False)
                 # Skip pre-mounting a ground mount when entering a low-ceiling pocket or about to fly straight off
                 skip_ground_mount = low_pocket and self._path_length(waypoints) <= 22.0
-                if waypoints and waypoints[0].precise and waypoints[0].fly_lip and self.nav_fly_allowed():
+                if waypoints and waypoints[0].fly_lip and self.nav_fly_allowed():
                     skip_ground_mount = True
                 if len(waypoints) == 1 and self.nav_fly_allowed() and self.nav_fly_has_stamina is False:
                     here = self.minimap.position
@@ -4295,7 +4295,10 @@ class MapControl(MountSnackMixin, NavState):
                         door_th = self._doorway_via_threshold(prev_wp_pt, waypoint.position, waypoint.height)
                         if door_th is not None:
                             waypoint = replace(waypoint, threshold=door_th)
-                    if self.nav_riding and (end or link) and not self._nav_dismounting:
+                    # A lip is flown to from here, riding or not. 10 m before it lies another layer, often the foot of
+                    # its cliff
+                    to_lip = waypoint.fly_lip and self.nav_fly_allowed()
+                    if self.nav_riding and (end or link) and not self._nav_dismounting and not to_lip:
                         self._ride_to_dismount(waypoint)
                     elif link and self.nav_riding:
                         self.mount_set(False)
