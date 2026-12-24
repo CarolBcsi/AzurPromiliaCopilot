@@ -23,9 +23,11 @@ import math
 import os
 from functools import lru_cache
 
+import cv2
 import numpy as np
 from alasio.ext import env
 
+from tasks.combat.skyline import Skyline
 from tasks.kibo.kibo import FOCAL_PX as FOCAL
 from tasks.map.control.waypoint import MotionModel
 from tasks.story.marker import HELD_AXES
@@ -58,11 +60,22 @@ PITCH, PITCH_OFF = 4., 1.
 CAMERA_BACK = 6.
 RISE_OFF = 6.
 RISE_GROUND = 0.6
+# The same on a steep side above a drop: cells round it, how much of the difference in height there, metres at most
+ROUGH_CELLS, ROUGH_SHARE, ROUGH_MOST = 5, 0.5, 2.
 RISE_METRES = 8
 # Looks in a row on which hardly a spot has the marker that high: the camera looks another way than thought (a target
 # locked on turns it), the degrees are taken from the marker then
 RISE_LOOKS = 4
 RISE_LEAST = 0.05
+# Share of the view that is not as the scene is there (tasks/combat/skyline.py). 17 pictures of 12-24: 0.3 to 2 % where
+# she was, 4 to 8 % for the best place of those where she was not. More than SKY_MOST at every place of that distance
+# tells nothing. How much more than at the best place makes a spot count a third, and the least one counts: one picture
+# alone does not move her, the next one has to agree
+SKY_MOST, SKY_OFF, SKY_LEAST = 0.03, 0.01, 0.05
+# Seconds between two, and metres she went or degrees the view turned: what a picture has wrong the same one has again
+SKY_EVERY, SKY_MOVED, SKY_TURNED = 0.7, 1.5, 15.
+# Metres round the spots she may be instead, and degrees the camera looks down more or less there than at the spots
+SKY_REACH, SKY_PITCH = 30., 2.
 # Degrees a second the view turns after her when she runs to its side (12-23, 30 pairs of looks of two dungeon fights:
 # -9 to 0, it hardly does)
 FOLLOW, FOLLOW_OFF = -4., 5.
@@ -128,6 +141,25 @@ class StageRoute:
                            for k in range(len(self.places))]
         for dist in self.dist:
             dist[dist >= NO_WAY / 10] = np.inf
+        # What the sky looks like from the ways beside a drop
+        file = os.path.join(env.PROJECT_ROOT, FOLDER, f'{scene}_sky.npz')
+        self.skyline = Skyline(file) if os.path.exists(file) else None
+        self.rough = [self._rough(dist, height) for dist, height in zip(self.dist, self.height, strict=True)]
+
+    def _rough(self, dist, height):
+        """
+        Returns:
+            np.ndarray: Metres the height of each cell is off: on the steep side of a root it is another one a step on.
+                Without the sky the height is the best that tells her place, it counts in full
+        """
+        out = np.full(dist.shape, RISE_GROUND)
+        if self.fall is not None and self.skyline is not None:
+            ground, around = np.isfinite(dist), np.ones((ROUGH_CELLS, ROUGH_CELLS), np.uint8)
+            highest = cv2.dilate(np.where(ground, height, -1e4).astype(np.float32), around)
+            lowest = cv2.erode(np.where(ground, height, 1e4).astype(np.float32), around)
+            side = ground & (cv2.dilate((ground & (self.fall > 0)).astype(np.uint8), around) > 0)
+            out[side] = (RISE_GROUND + ROUGH_SHARE * (highest - lowest)[side]).clip(RISE_GROUND, ROUGH_MOST)
+        return out
 
     @classmethod
     def of(cls, dungeon):
@@ -185,6 +217,7 @@ class StagePosition:
         self.by = way if by is None else by
         self.dist = route.dist[self.by]
         self.height = route.height[self.by]
+        self.rough = route.rough[self.by]
         self.goal = route.places[way]
         self.random = np.random.default_rng(seed)
         # Metres on the marker from the ground furthest away
@@ -208,6 +241,8 @@ class StagePosition:
         # When the last frame was taken, and until when the inputs are in it for each spot
         self.at = 0. if like is None else like.at
         self.until = self.at - self.late
+        # When the sky was looked at, and what the place and the camera were then
+        self.sky_at, self.sky_from = 0., None
         # The last distance and what each spot had then: she that comes no nearer runs against something, and the spots
         # that do not are where she is
         self.last = 0
@@ -298,7 +333,7 @@ class StagePosition:
         self.before = None
         self.until = self.at - self.late
         self.aimed = False
-        self.track = []
+        self.track, self.sky_from = [], None
         self.last = 0
         return True
 
@@ -648,7 +683,8 @@ class StagePosition:
                 off = (off + 180) % 360 - 180
                 weight = weight * (0.1 + np.exp(-0.5 * (off / BEARING_OFF) ** 2))
             if bearing is not None and rise is not None and distance >= RISE_METRES:
-                off = (self._rise(bearing) - rise) / math.hypot(RISE_OFF, FOCAL * RISE_GROUND / distance)
+                i, j, _ = self._cell(self.x, self.z)
+                off = (self._rise(bearing) - rise) / np.hypot(RISE_OFF, FOCAL * self.rough[i, j] / distance)
                 fits = np.exp(-0.5 * off ** 2)
                 self.pitch_off = self.pitch_off + 1 if (weight * fits).sum() < RISE_LEAST * weight.sum() else 0
                 if self.pitch_off < RISE_LOOKS:
@@ -675,6 +711,118 @@ class StagePosition:
             self.aimed = True
         self.track.append((float(self.x.mean()), float(self.z.mean())))
         return True
+
+    def looks_up(self):
+        """
+        Returns:
+            bool: If the sky of this frame tells more: round a way beside a drop, and not the same picture again
+        """
+        line = self.route.skyline
+        if line is None or not self.aimed or self.at - self.sky_at < SKY_EVERY:
+            return False
+        if self.sky_from is not None:
+            x, z, camera = self.sky_from
+            now = self._mean(np.radians(self.camera))
+            still = None not in (now, camera) and abs((now - camera + 180) % 360 - 180) < SKY_TURNED
+            if still and math.hypot(self.x.mean() - x, self.z.mean() - z) < SKY_MOVED:
+                return False
+        return bool(line.known(self.x, self.z).mean() > 0.5)
+
+    def look_up(self, view, distance, marker=None):
+        """
+        After look() of the same frame: the marker tells how far she is, the sky from which side she comes
+
+        Args:
+            view (tuple | None): sky_view() of the frame
+            distance (int): Metres on the marker, 0 if unread
+            marker (tuple | None): Where it stands in the view, None while it is held at the edge
+
+        Returns:
+            float | None: Share of the view that is wrong for the best place, None if that tells nothing
+        """
+        self.sky_at = self.at
+        if view is None:
+            return None
+        found = self._look_up(view, distance, marker)
+        self.sky_from = self.x.mean(), self.z.mean(), self._mean(np.radians(self.camera))
+        return found
+
+    def _look_up(self, view, distance, marker):
+        misfit = self.route.skyline.misfit
+        least = SKY_MOST
+        i, j, _ = self._cell(self.x, self.z)
+        camera, pitch = self.camera, self.pitch
+        if marker is not None and distance:
+            # All places of that distance: she may be where no spot is
+            i, j, x, z, metres = self._ring(distance)
+            if not len(x):
+                return None
+            view_camera, view_pitch = self._camera(x, z, self.height[i, j], marker)
+            wrong = misfit(view, x, z, self.height[i, j], view_camera, view_pitch)
+            off = (view_pitch - np.median(self.pitch)) / SKY_PITCH
+            wrong = np.where(np.isfinite(wrong) & (np.abs(off) < 3), wrong, np.inf)
+            least = wrong.min()
+            if least > SKY_MOST:
+                return None
+            weight = np.exp(-(wrong - least) / SKY_OFF
+                            - 0.5 * ((metres - distance) / DISTANCE_STANDING) ** 2 - 0.5 * off ** 2)
+            pick = self.random.choice(len(x), SCATTER, p=weight / weight.sum())
+            self.x[:SCATTER], self.z[:SCATTER] = x[pick], z[pick]
+            self.before[:SCATTER] = distance
+            i, j, _ = self._cell(self.x, self.z)
+            camera, pitch = self._camera(self.x, self.z, self.height[i, j], marker)
+            self.camera[:SCATTER] = camera[:SCATTER]
+        wrong = misfit(view, self.x, self.z, self.height[i, j], camera, pitch)
+        known = np.isfinite(wrong)
+        if known.mean() < 0.5 or wrong[known].min() > SKY_MOST:
+            return None
+        least = min(least, wrong[known].min())
+        weight = np.exp(-(np.where(known, wrong, np.median(wrong[known])) - least) / SKY_OFF) + SKY_LEAST
+        self._pick(self.random.choice(SPOTS, SPOTS, p=weight / weight.sum()))
+        x = self.x + self.random.normal(0, 0.2, SPOTS)
+        z = self.z + self.random.normal(0, 0.2, SPOTS)
+        free = self._joined(self.x, self.z, x, z)
+        self.x, self.z = np.where(free, x, self.x), np.where(free, z, self.z)
+        self.was = np.stack([self.x, self.z])
+        if self.track:
+            # She came the same way to there
+            by_x, by_z = float(self.x.mean()) - self.track[-1][0], float(self.z.mean()) - self.track[-1][1]
+            self.track = [(was_x + by_x, was_z + by_z) for was_x, was_z in self.track]
+        return float(least)
+
+    def _ring(self, distance):
+        """
+        Returns:
+            tuple: Rows, columns, x, z and metres to the marker of the ground that is so far from it, not too far from
+                the spots
+        """
+        i, j = np.nonzero(np.isfinite(self.dist))
+        x = self.route.origin[0] + (j + 0.5) * self.route.cell
+        z = self.route.origin[2] + (i + 0.5) * self.route.cell
+        near = np.hypot(x - np.median(self.x), z - np.median(self.z)) < SKY_REACH
+        i, j, x, z = i[near], j[near], x[near], z[near]
+        metres = self.metres(x, z)
+        near = np.abs(metres - distance) < 1.5 * DISTANCE_STANDING
+        return i[near], j[near], x[near], z[near], metres[near]
+
+    def _camera(self, x, z, height, marker):
+        """
+        Args:
+            x, z, height (np.ndarray): Places she may stand at
+            marker (tuple): Where the marker stands in the view
+
+        Returns:
+            tuple[np.ndarray, np.ndarray]: Degrees the camera looks to and down from there
+        """
+        bearing = math.atan((marker[0] - 640) / FOCAL)
+        way, down = np.arctan2(self.goal[0] - x, self.goal[2] - z) - bearing, math.radians(PITCH)
+        for _ in range(3):
+            behind = CAMERA_BACK * np.cos(down)
+            across, along = self.goal[0] - x + np.sin(way) * behind, self.goal[2] - z + np.cos(way) * behind
+            way = np.arctan2(across, along) - bearing
+            up = self.goal[1] - height - CAMERA_BACK * np.sin(down)
+            down = math.atan((360 - marker[1]) / FOCAL * math.cos(bearing)) - np.arctan2(up, np.hypot(across, along))
+        return np.degrees(way), np.degrees(down)
 
     def to_go(self):
         """

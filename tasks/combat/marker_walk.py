@@ -21,6 +21,7 @@ from alasio.logger import logger
 from assets.combat.objective.asset import INTERACT_DUNGEON_ROW
 from tasks.combat.indicator_walk import (
     WALK_NEAR, WALK_TURN_MIN, WALK_TURN_SECONDS, IndicatorWalk, frame_age, view_bearing)
+from tasks.combat.skyline import sky_view
 from tasks.combat.stage_route import StagePosition, StageRoute
 from tasks.map.control.waypoint import MotionModel
 from tasks.story.marker import (
@@ -577,6 +578,9 @@ class ApproachWalk:
                 return self._approach_leave_way()
             walk.unsettle()
             return True
+        if position.looks_up():
+            position.look_up(sky_view(self.device.image, target.point), target.distance,
+                             None if rise is None else target.point)
         if target.distance and target.distance <= WALK_NEAR:
             return False
         if held and not (turning and running):
