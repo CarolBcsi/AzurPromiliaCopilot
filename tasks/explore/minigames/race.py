@@ -180,6 +180,10 @@ class Course:
                    tuple((x, z, y + RING_UP) for x, z, y in map(spec.object_world_pos, spec.objects_by_tag('acc'))))
 
 
+# Metres off her track up to which a seed counts as passed: 2.4 are its size, the rest is the reading
+BY_THE_SEED = 3.
+
+
 class Pickups:
     """
     Which seeds the counter of the HUD stands for. Every seed can be taken at any time and the counter only says how
@@ -193,21 +197,56 @@ class Pickups:
         self.order = list(range(len(course.seeds)))
         # The seed of every count, and how many of them were read twice
         self.counted, self.sure = [], 0
+        # (time, place) of the last looks, the time of the last reading, and the seconds after which seeds were counted
+        self.track, self.low, self.late = [], 0., []
 
     @property
     def taken(self):
         return set(self.counted[:self.sure])
 
-    def seen(self, score, before, here):
-        """A reading, each time one is made: the seeds of a higher one are those she came by since the last look"""
+    def ridden(self, here, now, joined=True):
+        """
+        Every look with a place.
+
+        Args:
+            joined: Whether she came here from the place before, not after a jump of the reading
+        """
+        self.track = [(t, p) for t, p in self.track if now - t < 4.] if joined else []
+        self.track.append((now, here))
+
+    def _passed(self, seed, now):
+        """
+        Returns:
+            tuple: To sort the seeds a higher reading can stand for. First those she came by since the last lower
+                reading, as much earlier as the counter was late so far; then the last one she came by before that; then
+                the nearest one
+        """
+        late = sorted(self.late)[len(self.late) // 2] if self.late else 0.
+        legs = list(zip(self.track, self.track[1:])) or [(self.track[-1], self.track[-1])]
+        metres = [_beside(a, b, seed) for (_, a), (_, b) in legs]
+        since = [m for m, ((t0, _), (t1, _)) in zip(metres, legs) if t1 > self.low - late and t0 <= now - late]
+        if since and min(since) <= BY_THE_SEED:
+            return 0, min(since)
+        before = [now - t1 for m, (_, (t1, _)) in zip(metres, legs) if m <= BY_THE_SEED]
+        return (1, min(before)) if before else (2, metres[-1])
+
+    def seen(self, score, now):
+        """A reading, each time one is made"""
         if score is None:
             return
         # One misread as higher is gone with the next reading
         self.counted = self.counted[:max(score, self.sure)]
         if score > len(self.counted):
             left = [i for i in self.order if i not in self.counted]
-            left.sort(key=lambda i: _beside(before, here, self.course.seeds[i]))
-            self.counted += left[:score - len(self.counted)]
+            if self.track:
+                left.sort(key=lambda i: self._passed(self.course.seeds[i], now))
+            new = left[:score - len(self.counted)]
+            self.counted += new
+            by = [t for t, p in self.track if math.dist(p, self.course.seeds[new[0]][:2]) <= BY_THE_SEED]
+            if len(new) == 1 and by:
+                self.late = [*self.late, max(0., (self.low + now) / 2 - by[0])][-9:]
+                logger.info(f'T02: seed {new[0] + 1} counted {now - by[0]:.1f}s after she was there')
+        self.low = now
 
     def confirmed(self, score):
         """The same reading twice"""
@@ -823,7 +862,6 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     pickups = Pickups(course)
     # Seeds by their number in the course: `index` and `confirmed` count along the order they are ridden to
     order = pickups.order
-    at = None
     flanked = set()
     missed = Timer(1.3)
     # Seed -> returns for it. PL10039 gave up at 14/15 after one return with 76 s left.
@@ -878,7 +916,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     continue
                 lost.clear()
                 here = fix.position
-                before, at = at if at is not None and fix.local else here, here
+                pickups.ridden(here, elapsed, fix.local)
                 ui.device.stuck_record_clear()
                 if not fix.local:
                     previous = None
@@ -893,7 +931,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     score = _score(ui, len(course.seeds))
                     stable = score is not None and score == last_score
                     last_score = score
-                    pickups.seen(score, before, here)
+                    pickups.seen(score, elapsed)
                     if stable:
                         pickups.confirmed(score)
                     if stable and score == len(course.seeds):
@@ -902,7 +940,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     if waited <= 3.5 and (not stable or waited < 1.3):
                         continue
                     if (waited <= 3.5 and order[index] in retried and score == index
-                            and _late_finish(course, here, score, fix)):
+                            and _late_finish(pickups.course, here, score, fix)):
                         # At 03:58:50 the HUD was still 14/15 after 1.6 s.
                         # When the player stopped by the penultimate orb three
                         # finish indicators appeared. Wait up to 3.5 s for an
@@ -944,7 +982,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 if active and (boost or braking is not None or pair_seen is not None
                                or confirmed < index or distance <= 6 or (index == 0 and first_at_start)):
                     score = _score(ui, len(course.seeds))
-                    pickups.seen(score, before, here)
+                    pickups.seen(score, elapsed)
                     # PL10048: 0/8 became 2/8 between two frames. The first
                     # seed was 9.1m behind, so a retry at the old waypoint
                     # ran back into a rock. Do not extrapolate to the finish.
