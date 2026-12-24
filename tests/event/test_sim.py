@@ -1,12 +1,14 @@
 """
 The training sims without a screen: the rules from the tables, the policy, which run comes next.
 """
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 
 from dev_tools.event_sim_bench import bench
 from tasks.event.keywords import GameEvent
+from tasks.event.sim import data as d
 from tasks.event.sim.data import SimData
 from tasks.event.sim.page import parse_gain
 from tasks.event.sim.policy import RunState, SimPolicy, Weights
@@ -83,6 +85,20 @@ class TestPolicy:
         # Not a rested one
         state.stamina = 80
         assert policy.rest_worth(state) < policy.train_worth(state, gains, policy.fail_odds(58))
+
+    def test_maximum_of_the_page(self, sim):
+        """CN 2026-12-24: 117 of 130 stamina counted as 17 too many, a rest and food took points away"""
+        policy = SimPolicy(sim)
+        state = RunState(sim, day=3, stamina=117, attrs=dict.fromkeys(sim.attrs, 100), end=sorted(sim.ends)[1])
+        price = policy.stamina_price(state)
+        assert price > 0 and state.stamina_max == 100
+        assert policy.kind_worth(state, d.STAMINA_ADD, [[30]]) == 0
+        state.stamina_max = 130
+        assert policy.kind_worth(state, d.STAMINA_ADD, [[30]]) == pytest.approx(13 * price)
+        state.stamina = 90
+        assert policy.kind_worth(state, d.STAMINA_ADD, [[30]]) == pytest.approx(30 * price)
+        # What is known without the page
+        assert replace(state, stamina=50).stamina_max == 130 and RunState(sim).stamina_max == sim.stamina_max
 
     def test_status_of_outings(self):
         # JP 2026-12-23: with 明察秋毫, +10 % from outings, an option of 75 points gave 82
