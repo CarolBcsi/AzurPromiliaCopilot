@@ -426,12 +426,16 @@ def test_to_what_was_seen(monkeypatch, target, steps):
     ui._particle_target = 100. - ago, x, size
     assert ui.field_look_on()
     assert done == steps
+    # Not after a turn to something she saw
+    assert ui._field_turned is (steps == [('turn', 120)])
 
 
 def test_no_more_turns_where_nothing_is(monkeypatch):
     ui, done = _look_on(monkeypatch)
     assert [ui.field_look_on() for _ in range(4)] == [True, True, False, False]
     assert done == [('turn', 120)] * 2
+    # What shows up now with nothing but an HP bar is not hit
+    assert ui._field_turned
     ui._field_own = True
     assert ui.field_look_on() and len(done) == 2
 

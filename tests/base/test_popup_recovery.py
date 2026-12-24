@@ -338,6 +338,46 @@ class TestMenuBlocked:
         assert checks == [{'check_challenge': True, 'fight': True}] * 2
         assert sum('MENU_GOTO_HOME' in str(b) for b in device.clicks) == 6
 
+    def test_a_fight_nowhere_to_be_seen(self, clock, monkeypatch):
+        # 12-24 18:25: 家园 refused after a camp was won, the world as in peace. The game was restarted; now she
+        # teleports away and the page opens
+        from alasio.base.image.imfile import image_load
+        from module.config.config import Config
+        from tasks.base.page import page_home
+        from tasks.combat.leave import FieldLeave
+        from tests.home.test_sale import collection
+        from tests.sim import SimDevice
+
+        class Menu(SimDevice):
+            def __init__(self, clock):
+                self.frames = {'menu': image_load(collection('base/menu_entry_blocked.webp')),
+                               'main': image_load(collection('combat/field_fight_off_screen.webp'))}
+                self.state, self.fight = 'menu', True
+                super().__init__(clock)
+
+            def render(self):
+                return self.frames[self.state]
+
+            def on_click(self, button):
+                if button.name == 'MENU_CLOSE':
+                    self.state = 'main'
+                elif button.name == 'MAIN_GOTO_MENU':
+                    self.state = 'menu'
+
+        steps = []
+        monkeypatch.setattr(FieldLeave, 'field_look_behind', lambda self: steps.append('turn'))
+        monkeypatch.setattr(FieldLeave, 'field_go_away',
+                            lambda self: steps.append('teleport') or setattr(self.device, 'fight', False) or True)
+        device = Menu(clock)
+        main = UI(Config('template'), device=device)
+        appear = main.ui_page_appear
+        opened = lambda: not device.fight and device.state == 'menu' and 'MENU_GOTO_HOME' in str(device.clicks[-1])
+        monkeypatch.setattr(main, 'ui_page_appear', lambda page, interval=0: (
+            opened() if page is page_home else appear(page, interval=interval)))
+        main.ui_goto(page_home)
+        assert steps == ['teleport']
+        assert sum('MENU_GOTO_HOME' in str(b) for b in device.clicks) == 3
+
     @image('kibo_grow/tip_uni.webp')
     def test_item_detail_is_closed(self, main: UI):
         assert main.handle_item_detail()

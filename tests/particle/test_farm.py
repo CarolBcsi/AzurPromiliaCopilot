@@ -152,6 +152,67 @@ class TestStop:
         assert stub.particle_stop(stops[1]) == SKIP
 
 
+class TestLeft:
+    """A camp left because of an enemy that only a turn of the view showed (field_fight() 'left')"""
+
+    @pytest.fixture
+    def left(self, stub, tmp_path):
+        stub.stops = stops_of(stub, tmp_path)
+        stub.particle_gain = ParticleGain()
+        stub.results, stub.away, stub.steps = ['left'], True, []
+        stub.particle_capture = lambda name: stub.steps.append(name)
+        stub.field_go_away = lambda: stub.steps.append('teleport') or stub.away
+        return stub
+
+    def test_at_the_camp(self, left):
+        # Neither won nor a failure of the camp. The frame is kept before the teleport
+        assert left.particle_stop(left.stops[0]) == SKIP
+        assert left.steps == ['left', 'teleport']
+        assert left.particle_gain.cleared == 0
+
+    @pytest.mark.parametrize('hook', ['handle_walk_combat', 'handle_world_combat'])
+    def test_on_the_way(self, left, hook):
+        left.particle_walking = left.stops[0]
+        left.minimap.position = left.stops[0].target.position
+        # The walk ends, she stands elsewhere now
+        assert getattr(left, hook)() is False
+        assert left.steps == ['left', 'teleport']
+        assert left.handle_world_stuck(left.stops[0]) == SKIP
+        # Stuck for another reason later is a failure as before
+        assert left.handle_world_stuck(left.stops[1]) == FAILED
+        left.results = ['retreat']
+        assert getattr(left, hook)() is False
+        assert left.handle_world_stuck(left.stops[0]) == FAILED
+
+    def test_no_way_out(self, left):
+        # The next walk would meet it again, in front of her
+        left.away = False
+        with pytest.raises(ParticleFarmOver):
+            left.particle_stop(left.stops[0])
+        left.results = ['left']
+        with pytest.raises(ParticleFarmOver):
+            left.handle_world_combat()
+
+    def test_the_route_rests_it(self, left, monkeypatch):
+        # Through the route itself: skipped, no failure day, and the camp is back in the plan after the rest
+        stop = left.stops[0]
+        record = left.particle_record
+        leg = SimpleNamespace(teleport=SimpleNamespace(cn='x', landing=(0., 0.), arrival_plane=100000), stops=[stop])
+        left.teleport = lambda teleport: True
+        left.map_init = lambda *args, **kwargs: None
+        left.on_route_stop_begin = lambda *args, **kwargs: True
+        left.route_start = lambda teleport, stop, trapped=False: (teleport, None)
+        left.route_walk = lambda via, stop: 'combat' if left.handle_world_combat() is False else 'arrive'
+        left.route_walk_log = lambda *args: None
+        run = RouteRun()
+        left.route_leg(leg, left.particle_stop, record, None, run)
+        assert (run.done, run.failed, run.skipped) == (0, 0, 1)
+        entry = record.entries[stop.target.key]
+        assert entry['status'] == 'skipped' and not entry.get('days') and not entry.get('fails')
+        assert not record.available(stop.target)
+        assert record.available(stop.target, now=time.time() + 3601)
+
+
 class TestNeighbours:
     @pytest.fixture
     def pair(self, stub, tmp_path, monkeypatch):

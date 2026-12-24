@@ -214,6 +214,10 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     _particle_turns = 0
     # field_look_on(): the seconds of the visit are the limit
     FIELD_LOOKS = 1000
+    # A camp stands around her, and the squad goes back right after the last one
+    FIELD_LOOK_ROUND = True
+    # A fight on the way was left by a teleport, the camp of that walk was not reached
+    _particle_left = False
     # The first look before the fight, if a kibo of the camp was seen, the last look with a sure one, looks in a row to
     # something locked on without a plate, walks in a row to that and the last one, turns before the lock-on
     _particle_since = 0.
@@ -714,6 +718,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             return False
         self._particle_turns += 1
         logger.info('Camp: nothing seen here, turn')
+        self._field_turned = True
         self.particle_turn(TURN_AROUND)
         return True
 
@@ -793,14 +798,17 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         field_fight() with the camp's plate gate and elements
 
         Returns:
-            str: field_fight()'s result, 'special' when a special kibo came near
+            str: field_fight()'s result, 'special' when a special kibo came near, 'left' after a teleport away
         """
         self.combat_enemies = camp_elements(target_camp(target)) if target is not None else ()
         # An elite of its own name: its bar is read, one that says 异色 / 星彩 is left
         boss = {'boss': elite_boss(target), 'shiny_action': 'abort'} if target is not None and is_elite(target) else {}
         try:
             with self.particle_gate(target):
-                return self.field_fight(provoke=provoke, **boss)
+                result = self.field_fight(provoke=provoke, **boss)
+            if result == 'left':
+                self.particle_go_away()
+            return result
         except ParticleSpecialStop as e:
             logger.warning(f'A special kibo is near {e.args[0]}: the camp is left, nothing pressed')
             self.control_release()
@@ -812,6 +820,17 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             return 'special'
         finally:
             self.combat_enemies = ()
+
+    def particle_go_away(self):
+        """
+        Away from an enemy that is not hit (field_fight() 'left')
+
+        Raises:
+            ParticleFarmOver: If no teleport works, the next walk would meet it again
+        """
+        self.particle_capture('left')
+        if not self.field_go_away():
+            raise ParticleFarmOver('no way out of a fight')
 
     def particle_team_ok(self):
         """
@@ -851,7 +870,20 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         if result == 'win' and stop is not None and stop.target is not None and here is not None:
             if math.dist(here, stop.target.position) <= CAMP_DOMAIN:
                 self.particle_beaten_on_way = stop.target
+        self._particle_left = result == 'left'
         return result in ('win', 'none', 'avoid', 'shiny', 'special')
+
+    def handle_world_combat(self):
+        result = self.field_fight()
+        self._particle_left = result == 'left'
+        if self._particle_left:
+            self.particle_go_away()
+        return result in ('win', 'none', 'avoid', 'shiny')
+
+    def handle_world_stuck(self, stop):
+        left, self._particle_left = self._particle_left, False
+        # Not reached because she went away from a fight on the way: no failure of the camp, it rests SKIPPED_RETRY
+        return SKIP if left else super().handle_world_stuck(stop)
 
     def particle_enough(self):
         """
@@ -1018,8 +1050,11 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             result = 'win'
         self.particle_beaten_on_way = None
         logger.attr('ParticleCamp', result)
+        if result == 'left':
+            # Not won and no failure of the camp: rests SKIPPED_RETRY
+            return SKIP
         if result != 'win':
-            # Evidence of camps found empty, left or fled from (live 12-15: 4 of 13 stops 'none')
+            # Evidence of camps found empty or fled from (live 12-15: 4 of 13 stops 'none')
             self.particle_capture(f'{target.plane}_{target.position[0]:.0f}_{target.position[1]:.0f}_{result}')
         if result == 'win':
             if camp is not None:

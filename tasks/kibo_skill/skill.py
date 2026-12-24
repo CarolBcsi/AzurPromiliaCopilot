@@ -356,8 +356,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
     def skill_team_goto(self):
         """
         page_team, out of a fight of the field first: 编队 does not open in one (12-23 08:00, right after KiboCatch,
-        the task then waited until the next day). The enemies may be behind the camera, so one more look for a fight
-        or a challenge follows if 编队 is refused.
+        the task then waited until the next day). team_goto() looks for enemies behind the camera if it is refused.
 
         Returns:
             bool:
@@ -366,10 +365,8 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             in: any
             out: page_team, page_main if refused
         """
-        for behind_camera in (False, True):
-            if self.team_land() and self.field_leave_combat(check_challenge=behind_camera, fight=True) \
-                    and self.team_goto():
-                return True
+        if self.team_land() and self.field_leave_combat(fight=True) and self.team_goto():
+            return True
         self.skill_team_refused = True
         return False
 

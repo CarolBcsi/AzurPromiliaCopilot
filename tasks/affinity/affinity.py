@@ -512,16 +512,19 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
     Roster
     """
 
-    def affinity_leave_combat(self):
+    def affinity_leave_combat(self, refused=False):
         """
         Menus refuse what a fight of the field behind them forbids (战斗中无法赠送礼物, 12-18 JP live): out of it first.
+
+        Args:
+            refused (bool): The game said so, the fight is there whatever the screen shows
 
         Pages:
             in: Any
             out: page_main
         """
         self.ui_ensure(page_main)
-        return self.field_leave_combat()
+        return self.ui_leave_combat() if refused else self.field_leave_combat()
 
     def affinity_pass(self, record, retry=True):
         """
@@ -575,7 +578,7 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
                         logger.warning('No gifts in combat, out of the fight')
                         if not retry:
                             return out
-                        self.affinity_leave_combat()
+                        self.affinity_leave_combat(refused=True)
                         again = self.affinity_pass(record, retry=False)
                         for hero_id, row in again.items():
                             out.setdefault(hero_id, {}).update(row)

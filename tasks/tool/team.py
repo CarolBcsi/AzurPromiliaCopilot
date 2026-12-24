@@ -495,11 +495,15 @@ class TeamSet(World):
             return False
         return True
 
-    def team_goto(self) -> bool:
+    def team_goto(self, leave=True) -> bool:
         """
         page_team, giving up after TEAM_OPEN_TRIES taps on 编队 that do not open it. Live 12-16 02:03 and 02:05:
         after a game restart inside the T28 rescue PL20398 (挑战目标 and its fight still on), MENU_GOTO_TEAM was
         tapped 11 times until GameTooManyClickError and two challenges failed before they were reached.
+
+        Args:
+            leave (bool): Out of the fight and once more if 编队 is refused (战斗中不可调整编队). On 12-24 18:25 the
+                squad of the particle camps stayed in for 22 minutes
 
         Returns:
             bool: If on page_team, False with the world HUD back on when 编队 is refused
@@ -525,7 +529,7 @@ class TeamSet(World):
         self.team_keep_frame('combat_refused')
         self.device.click_record_clear()
         self.ui_goto_main()
-        return False
+        return leave and self.ui_leave_combat() and self.team_goto(leave=False)
 
     def team_settle(self, seconds: float = 1.0):
         """Wait on fresh screenshots, a tap needs a moment to show."""

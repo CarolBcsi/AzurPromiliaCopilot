@@ -282,6 +282,76 @@ class TestKiboFight:
         kinds = [kind for kind, *_ in main.inputs]
         assert ('tap', 'FIGHT_LOCKON') in main.inputs and 'attack' in kinds
 
+    @staticmethod
+    def round_look(clock, behind=None, back_after=None):
+        """
+        Six pictures of a fight, then nothing of it: its enemies are in the view after turn `behind` only, or come
+        back by themselves after `back_after` seconds
+        """
+        elite, calm = frame('combat/field_elite'), frame('combat/field_fight_off_screen')
+        left, turns, calm_since = [6], [], []
+
+        def next_frame():
+            left[0] -= 1
+            if left[0] >= 0:
+                return elite
+            calm_since[:] = calm_since or [clock.now]
+            if back_after is not None and len(calm_since) == 1 and clock.now - calm_since[0] >= back_after:
+                calm_since.append(clock.now)
+                left[0] = 6
+                return elite
+            return calm
+
+        def turn():
+            turns.append(len(main.inputs))
+            if len(turns) == behind:
+                left[0] = 1000
+
+        main = field(clock, next_frame)
+        main.FIELD_LOOK_ROUND, main.field_look_behind = True, turn
+        return main, turns
+
+    @pytest.mark.parametrize('behind', [None, 1, 2])
+    def test_the_view_is_turned_before_a_fight_is_won(self, clock, behind):
+        # 12-24 12:58 and 18:24: a camp was won and the game still in the fight, its enemies out of the picture. One
+        # that only the turn shows has no more than its HP bar and is not hit
+        main, turns = self.round_look(clock, behind)
+        assert main.config.cross_get('SpecialKibo', 'SpecialKibo', 'Unproven') != 'strict'
+        assert main.field_fight(timeout=120) == ('left' if behind else 'win')
+        assert len(turns) == (behind or 2)
+        # Nothing is pressed from the first turn on
+        assert turns[0] == len(main.inputs) and not main._control_held
+
+    def test_what_comes_back_by_itself_is_fought(self, clock):
+        main, turns = self.round_look(clock, back_after=3.)
+        assert main.field_fight(timeout=120) == 'win'
+        assert len(turns) == 2
+
+    @pytest.mark.parametrize('own', [False, True])
+    def test_a_turn_before_the_fight(self, clock, own):
+        # Nothing in sight at the camp, a turn, and an enemy with an HP bar and no plate. It is fought only if the
+        # plate of a kibo of the camp was read after the turn and attacked
+        elite, calm = frame('combat/field_elite'), frame('combat/field_after')
+        looks, fight = [], [elite] * 6 + [calm] * 3
+        main = field(clock, lambda: fight.pop() if looks and fight else calm)
+
+        def look_on():
+            looks.append(1)
+            main._field_turned = True
+            return True
+
+        main.FIELD_LOOKS, main.field_look_on = 1000, look_on
+        main.field_start = lambda plates, locked: setattr(main, '_field_turned', main._field_turned and not own)
+        assert main.field_fight(timeout=60, provoke=True) == ('win' if own else 'left')
+        assert looks
+        assert any(kind in ('attack', 'hold-attack') for kind, *_ in main.inputs) is own
+
+    def test_no_turn_where_the_task_does_not_ask_for_it(self, clock):
+        frames = iter([frame('combat/field_elite')] * 6)
+        main = field(clock, lambda: next(frames, frame('combat/field_after')))
+        main.field_look_behind = lambda: pytest.fail('turned')
+        assert main.field_fight(timeout=120) == 'win'
+
     def test_hold_released_on_kibo_plate(self, clock):
         # A held attack is lifted immediately on the first frame a kibo plate appears, before any run away
         elite = frame('combat/field_elite')
