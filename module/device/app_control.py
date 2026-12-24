@@ -19,6 +19,8 @@ from module.exception import NeedPlayerError
 
 # package: server_id across Official, Bilibili (B服), and all registered Android channels
 VALID_PACKAGE = all_valid_packages()
+# In the output of `dumpsys window`, the windows in front now come after the last one of these
+DISPLAY_CONTENTS = 'WINDOW MANAGER DISPLAY CONTENTS'
 
 
 class AppControl(Connection):
@@ -159,7 +161,10 @@ class AppControl(Connection):
         Returns:
             str: Package name of the focused app, or '' if unknown
         """
-        output = self.adb_shell('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"')
+        output = self.adb_shell(f'dumpsys window | grep -E "{DISPLAY_CONTENTS}|mCurrentFocus|mFocusedApp"')
+        # For two hours after an app froze, the windows of that moment are printed first (LAST ANR). JP 12-25: the game
+        # was closed, its frozen window was taken for the one in front
+        output = output.rpartition(DISPLAY_CONTENTS)[2]
         res = re.search(r'mCurrentFocus=Window\{\S+ \S+ ([\w.]+)/', output)
         if res:
             return res.group(1)
