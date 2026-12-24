@@ -1,3 +1,5 @@
+import time
+
 import numpy as np
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
@@ -8,7 +10,7 @@ from tasks.base.page import page_home, page_home_building, page_home_cook, page_
 from tasks.home.building import (
     BUILDING_LIST, BUILDING_LIST_DRAG, BuildingLayoutRecord, OCR_BUILDING_LIST, building_icon, building_slots_from_ocr,
 )
-from tasks.home.home import Home
+from tasks.home.home import Home, HomeCookTask
 from tasks.home.keywords import HomeBuilding
 from tests.sim import SimDevice
 
@@ -132,6 +134,80 @@ class TestGoto:
             monkeypatch.setattr(main, 'ui_get_current_page', lambda page=page: page)
             main.building_list_open()
             assert BUILDING_LIST_DRAG.offset == offset, page
+
+
+    def test_scan_shows_every_tile(self, clock):
+        # A tile is 178 px from its NO.x to its ribbon, the list goes up to 24 px further than the finger (live
+        # 2026-12-23): whole in the view before the drag or in the one after it
+        height = BUILDING_LIST[3] - BUILDING_LIST[1]
+        ways = [p1[1] - p2[1] for p1, p2 in (BUILDING_LIST_DRAG.drag_points() for _ in range(300))]
+        assert max(ways) + 24 <= height - 178
+        # Not shorter than that takes
+        assert min(ways) > 256 * 1.2
+        # Nothing is read on the way to a place: longer ones
+        BUILDING_LIST_DRAG.offset = None
+        assert min(p1[1] - p2[1] for p1, p2 in (BUILDING_LIST_DRAG.drag_points(far=True) for _ in range(300))) > 370
+
+
+class ShortList(LongList):
+    ROWS = [('building_collected', 147, 2), ('building_mine_idle', 179, 2)]
+
+
+class TestCookingBuildingMissing:
+    """Issue #75: a home with a 料理铺 and no 烹饪锅 was read from top to end twice at every run"""
+    def cook(self, clock, tmp_path):
+        main = HomeCookTask(Config('template'), device=ShortList(clock))
+        main._building_layout = BuildingLayoutRecord.for_config('missing_test', folder=str(tmp_path))
+        BUILDING_LIST_DRAG.offset = 0
+        return main
+
+    def test_looked_for_once(self, clock, tmp_path, monkeypatch):
+        lines = []
+        monkeypatch.setattr('tasks.home.cook.logger.warning', lines.append)
+        main = self.cook(clock, tmp_path)
+        layout = main._building_layout
+        kitchen = HomeBuilding.find('料理铺').id
+        assert not main.cook_open(kitchen)
+        assert len(main.device.drags) > 2
+        assert list(layout.absent) == [kitchen] and not lines
+        # It holds for the next run, which reads it from the file
+        main._building_layout = layout = BuildingLayoutRecord.for_config('missing_test', folder=str(tmp_path))
+        main.device.drags.clear()
+        assert not main.cook_open(kitchen)
+        assert not main.device.drags
+        # The one that is there is still found
+        assert main.cook_find_tile(HomeBuilding.find('烹饪锅').id) is not None
+        # Any chore that reads a building never seen: looked for again
+        layout.update_slots({max(layout.slots): kitchen - 1})
+        assert main.cook_is_absent(kitchen)
+        layout.update_slots({max(layout.slots) + 1: 13013})
+        assert not main.cook_is_absent(kitchen)
+
+    def test_list_not_read_to_its_end(self, clock, tmp_path, monkeypatch):
+        main = self.cook(clock, tmp_path)
+        layout = main._building_layout
+        layout.update_slots({3: 13013})
+        monkeypatch.setattr(BUILDING_LIST_DRAG, 'insight', lambda _, find: find())
+        for end, absent in ((2, []), (3, [10001])):
+            monkeypatch.setattr(main, 'building_view_scan', lambda **_: ([], [(end, (171, 147))]))
+            assert main.cook_find_tile(10001) is None
+            assert list(layout.absent) == absent
+
+    def test_how_long(self, clock, tmp_path):
+        main = self.cook(clock, tmp_path)
+        layout = main._building_layout
+        layout.update_slots({1: 13013, 2: 13013})
+        for hours, all_read, some_unread in ((1, True, True), (7, True, False), (25, False, False)):
+            layout.absent = {10001: int(time.time()) - hours * 3600}
+            layout.slots = {1: 13013, 2: 13013}
+            assert main.cook_is_absent(10001) is all_read
+            # The pot may be the building whose name was not read
+            layout.slots = {2: 13013}
+            assert main.cook_is_absent(10001) is some_unread
+        # HomeBuild placed something
+        layout.absent = {10001: int(time.time())}
+        layout.invalidate()
+        assert not main.cook_is_absent(10001)
 
 
 class TestBuildingList:

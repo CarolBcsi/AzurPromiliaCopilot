@@ -310,16 +310,21 @@ class ProductionPanel(HomeUI):
     def panel_finish_times(self):
         """
         Returns:
-            list[int]: Seconds until each working row of the queue is done, the idle rows left out
+            list[int]: Seconds until each row in use is done, the idle rows left out. 0 for a row done since the queue
+                was emptied: its goods are not in stock yet and it is not free, so it is no idle row
 
         Pages:
             in: page_home_produce, finished goods taken
         """
         idle = [b.area[1] for b in self.match_multi(COOK_IDLE, search=PANEL_QUEUE.area)]
+        done = [b.area[1] for b in self.panel_finished_rows()]
         out = []
         for row in range(PANEL_ROWS):
             y = PANEL_ROW_Y + PANEL_ROW_PITCH * row
             if any(abs(y - i) < 15 for i in idle):
+                continue
+            if any(abs(y - i) < PANEL_ROW_PITCH // 2 for i in done):
+                out.append(0)
                 continue
             left = QueueRowDuration((236, y + 10, 330, y + 32), name='OCR_ROW_TIME').ocr_single_line(self.device.image)
             # the rows go one after the other: one that waits is done after the one before it
