@@ -378,7 +378,7 @@ class TestBagStock:
                 return {rune_b: 12}
             return {}
 
-        def fake_drag(_main, p1, p2, slow=False):
+        def fake_drag(_main, p1, p2, slow=False, far=False):
             moved = drags.pop(0)
             page[0] += moved is not None
             return moved

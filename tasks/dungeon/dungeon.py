@@ -45,7 +45,8 @@ DIFFICULTY_PITCH = 55.6
 DIFFICULTY_Y = 235
 # Stage names on the capsule cards, the card list scrolls horizontally
 OCR_DUNGEON_CARDS = (40, 385, 710, 525)
-DUNGEON_CARD_LIST = DragList('DUNGEON_CARD_LIST', area=(40, 160, 710, 560), direction='right')
+# A card is 134 px wide: less than 536 px a drag, so each is whole in one of two views in a row
+DUNGEON_CARD_LIST = DragList('DUNGEON_CARD_LIST', area=(40, 160, 710, 560), direction='right', drag_vector=(0.65, 0.74))
 # Detail panel on the right of the catalog
 OCR_DUNGEON_TITLE = (930, 150, 1140, 198)
 
@@ -176,6 +177,9 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
         dragged = False
         # Stages on screen before the last drag: the same after it is the end of the list
         before = None
+        # The cards slide in one after the other when a tab opens: no drag before two looks show the same ones (live
+        # 2026-12-24: 林间幻梦 not in yet, a drag on and one back)
+        seen = None
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
             if normalize(self.dungeon_title()) in dungeon.keywords():
                 logger.info(f'Stage selected: {dungeon.cn}')
@@ -188,6 +192,9 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
                 self.click_interval(cards[dungeon].button, interval=2)
                 continue
             if cards:
+                if not dragged and set(cards) != seen:
+                    seen = set(cards)
+                    continue
                 if before is not None and set(cards) == before:
                     break
                 before = set(cards)

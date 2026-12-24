@@ -343,6 +343,9 @@ class TestQuantity:
         ocr = QueueRowDuration((0, 0, 10, 10), name='OCR_ROW_TIME')
         assert ocr.format_result('等待中') == timedelta(0)
         assert ocr.format_result('02:19') == timedelta(minutes=2, seconds=19)
+        # the last second is no row that waits (live 2026-12-25: 2, 1, then 60 s)
+        assert ocr.format_result('0秒') == ocr.format_result('00秒') == timedelta(seconds=1)
+        assert ocr.format_result('10秒') == timedelta(seconds=10)
 
     def test_queue_row_duration_jp(self, monkeypatch):
         from datetime import timedelta
