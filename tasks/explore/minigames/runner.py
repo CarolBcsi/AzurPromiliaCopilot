@@ -3084,6 +3084,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     return photo_route_target(t)
 
                 targets = [photo_stop(t) for t in targets]
+            if 2 in t_list:
+                from tasks.explore.minigames.race_finish import finish_stop
+
+                targets = [finish_stop(rec, t) for t in targets]
             gates = self.nav_gates_closed(pid)
             targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
             if (any(t in t_list for t in (2, 3, 9, 12, 13, 14, 16, 26, 28, 29, 31))

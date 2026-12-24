@@ -196,12 +196,16 @@ def test_t02_timeout_cannot_open_rewards(clock):
 
 
 @pytest.mark.usefixtures('slow_looks')
-def test_t02_partial_finish_cannot_claim_gold(monkeypatch, clock):
-    ui = _ui()
+@pytest.mark.parametrize('seconds, gold', [(28., True), (29.5, False), (36., False)])
+def test_t02_only_a_time_well_under_the_limit_is_gold(monkeypatch, clock, seconds, gold):
+    from tasks.explore.minigames import race_finish
+
+    ui, claim = _ui(), MagicMock(return_value=FAILED)
     ui._mg_is_challenge_hud.side_effect = [True, True, False, False]
-    monkeypatch.setattr(race, '_race', lambda *args: clock.tick(36) or True)
+    monkeypatch.setattr(race, '_race', lambda *args: clock.tick(seconds) or True)
+    monkeypatch.setattr(race_finish, 'claim_finish', claim)
     assert race.mount_race(ui, minigame_spec(10053)) == FAILED
-    ui._mg_claim_all_rewards.assert_called_once()
+    claim.assert_called_once_with(ui, minigame_spec(10053), gold)
 
 
 @pytest.mark.parametrize('safe, dashes', [(False, 0), (True, 1)])

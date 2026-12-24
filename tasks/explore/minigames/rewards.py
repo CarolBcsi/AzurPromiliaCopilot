@@ -5,13 +5,10 @@ import math
 import time
 from typing import TYPE_CHECKING
 
-import cv2
-import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from assets.explore.asset import MG_RACE_CRYSTAL
 from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
@@ -23,49 +20,6 @@ if TYPE_CHECKING:
     from tasks.explore.minigames.runner import WorldMinigames
 
 OCR_RACE_CRYSTALS = Ocr((612, 407, 668, 433), name='OCR_RACE_CRYSTALS')
-
-
-def _known_race_drops(spec):
-    # In the CN course tables the 60011xx drop gives 15 crystals and
-    # 60012xx gives 10. Only these three complete sets have been checked.
-    return (spec.type == 2 and game_lang() == 'cn' and spec.scores == (1, 2, 3)
-            and spec.reward in ('6001301|6001201|6001101', '6001302|6001202|6001102', '6001303|6001203|6001103'))
-
-
-def _race_reward_tier(ui, spec, positions):
-    """Resolve an ambiguous opening on a course with known three-tier drops."""
-    from tasks.explore.minigames.data import minigame_spec
-
-    # PL12039 uses the same three drop IDs and amounts as PL10048.
-    herd = (spec.type == 26 and spec.id == 12039 and spec.plane == 100000 and game_lang() == 'cn'
-            and spec.reward == '6001301|6001201|6001101' and spec.scores == (1, 2, 3)
-            and spec == minigame_spec(12039))
-    if not (herd or _known_race_drops(spec)) or not ui.appear(MG_RACE_CRYSTAL):
-        return None
-    previous = None
-    for _ in ui.loop(skip_first=True, timeout=Timer(2., count=2)):
-        image = ui.device.image
-        if (getattr(image, 'shape', None) != (720, 1280, 3) or ui.appear(POPUP_CONFIRM)
-                or not ui.is_in_main() or ui.is_field_combat() or ui._mg_is_challenge_hud()
-                or not ui.appear(MG_RACE_CRYSTAL)):
-            return None
-        fix = ui.minimap.update(image, rotation=False)
-        if (not fix.local or fix.plane != spec.plane or fix.position is None
-                or fix.similarity < .68 or fix.inlier < .42
-                or min(math.dist(fix.position, p[:2]) for p in positions) > 1.8):
-            return None
-        amount = OCR_RACE_CRYSTALS.ocr_single_line(image).strip()
-        if amount not in ('10', '15'):
-            return None
-        view = image[337:435, 596:685]
-        if previous:
-            if amount != previous[0] or math.dist(previous[1], fix.position) > .35:
-                return None
-            # A repeated frame re-encoded as JPEG can change a few pixels.
-            if np.count_nonzero(cv2.absdiff(view, previous[2]).max(axis=2) > 20) >= 80:
-                return 'chest_2' if amount == '15' else 'chest_1'
-        previous = amount, fix.position, view.copy()
-    return None
 
 
 def _cluster_size(ui, positions, here):
@@ -202,29 +156,6 @@ def _face_isolated_chest(ui, pos, others):
     return False
 
 
-def _face_race_chest(ui, spec, tag, pos):
-    """
-    PL12081 11:38:55 and PL10077 12:14:43-15:02: standing 0-1.4 m from a race chest with the character
-    facing away showed no row, and the gold and two iron chests were left. Step to the side furthest
-    from the other two tiers and take a short step at the chest, which turns the character to it.
-    Race chests stand 1.6-2.6 m apart: a second row opens the neighbour too, all three are counted.
-    """
-    others = [spec.object_world_pos(obj)[:2] for obj in spec.objects_by_tag('chest_2', 'chest_1', 'chest_0')]
-    others = [other for other in others if math.dist(other, pos[:2]) > .1]
-    if len(others) != 2 or not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
-        return False
-    ring = [(pos[0] + 1.4 * math.cos(i * math.pi / 12), pos[1] + 1.4 * math.sin(i * math.pi / 12), pos[2])
-            for i in range(24)]
-    side = max(ring, key=lambda p: min(math.dist(p[:2], other) for other in others))
-    if not ui._mg_move_to(spec.plane, side, threshold=.4, allow_fly=False, speed='walk', timeout=8.):
-        return False
-    logger.info(f'T02 pl={spec.id}: facing {tag} from {side[:2]}')
-    ui._mg_face_nearby(pos)
-    if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
-        return False
-    return ui.interact_until_gone(CHEST_INTERACTIONS, wait=3., settle=.6)
-
-
 def music_chest_side(spec, tag):
     """Keep the other two lids outside interaction range. PL62072 hides the silver row at 0m."""
     tags = ('chest_0', 'chest_1', 'chest_2')
@@ -336,8 +267,7 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
         if tag == 'chest_2' and spec.id == 12039 and _herd_lid(ui, spec, pos, others):
             ui.chest_count += 1
             return True
-        if (tag == 'chest_2' and (spec.type == 18 or (spec.id == 10048 and game_lang() == 'cn'))
-                and _face_isolated_chest(ui, pos, others)):
+        if tag == 'chest_2' and spec.type == 18 and _face_isolated_chest(ui, pos, others):
             ui.chest_count += 1
             return True
         return False
@@ -352,8 +282,7 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
         cleared = _collect_cluster(ui, quantity, here)
         return cleared and (tag != 'chest_2' or quantity == 3)
     if (not ui.interact_until_gone(CHEST_INTERACTIONS, wait=4.0, settle=0.6)
-            and not (tag == 'chest_2' and spec.type == 18 and _face_isolated_chest(ui, pos, others))
-            and not (spec.type == 2 and _face_race_chest(ui, spec, tag, pos))):
+            and not (tag == 'chest_2' and spec.type == 18 and _face_isolated_chest(ui, pos, others))):
         if spec.type == 18 and tag in ('chest_0', 'chest_1') and math.dist(here, pos[:2]) < .65:
             from tasks.chest.indicator import chest_indicators
 
@@ -555,17 +484,8 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
             break
         # A single interact_until_gone() can clear two rows in succession. A partial
         # group cannot identify gold, but three verified chests account for every tier.
-        # On PL10048 the player stood on the second-tier iron lid but actually
-        # opened the gold one. A stale award must never count again.
-        prior = ui.chest_count
-        verify = _known_race_drops(spec) and not ui.appear(MG_RACE_CRYSTAL)
         if open_reward(ui, spec, tag, cluster=tuple(positions.values())):
-            tier = _race_reward_tier(ui, spec, positions.values()) if verify and ui.chest_count == prior + 1 else None
-            if tier == 'chest_2':
-                ui._mg_race_gold = spec.id
-            if tier and tier != tag:
-                logger.info(f'T02 pl={spec.id}: reward confirmed {tier} while standing by {tag}')
-            opened.append(tier or tag)
+            opened.append(tag)
         elif not opened:
             empty += _nothing_there(ui, positions[tag])
         if ui.chest_count - before >= 3:
