@@ -22,6 +22,10 @@ FEET = 2.75
 CRATE = 563.6, 473., 5., 210.
 # The canopy south-east of it, x, z, radius and height: with the button held for 6 s the mount stayed under it
 ROOF = (-51.5, -375.5, 2., 107.6)
+# 12061, 12-25 07:25:08-26:10: the ornament of stone under seed 4. She got under what juts out of it, 7 m under the seed
+# and 5.5 m aside, was held up there and pushed against its foot, to the end of the round. How far the foot and what
+# juts out reach from the seed, and their height under it, metres
+STATUE = 5., 9., 7., 3.
 
 
 def trunk_width(height):
@@ -49,7 +53,8 @@ class Mount:
 
     def __init__(self, clock, pl, *, seed=0, look=.28, think=.17, slow=.05, delay=.29, ease=1., pickup=3.2, upright=1.6,
                  noise=.3, rings=2.2, misread=.02, lasting=.5, floor=3., trunk=False, skip=(), wall=None, roof=None,
-                 blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0., plain=None, stray=0.):
+                 blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0., plain=None, stray=0.,
+                 wings=0., statue=None, begun=0, place=None):
         self.clock, self.framed = clock, clock.now
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.random = random.Random(seed)
@@ -69,6 +74,11 @@ class Mount:
         self.wall = wall or (CRATE if pl == 20039 else None)
         # Of the looks with the marker on the lower edge: the stars of a chest cover it
         self.hide = hide
+        # Of the looks near the seed: her wings are behind the marker or over it (12-24 and 12-25: 26 to 44 of 100 looks
+        # within 8 m had no marker with its range)
+        self.wings = wings
+        # The seed that stands over a STATUE, counted from 1
+        self.statue = statue
         # Where the minimap finds her only by a search of the whole map, every fourth look, unconfirmed: x, z, radius
         self.plain = plain
         # Of a look: the minimap takes a place 50 m on that looks the same for hers, until it is told otherwise
@@ -78,7 +88,8 @@ class Mount:
         # A stick held from the countdown on does nothing until it is pressed again (20134)
         self.held = held
         # She starts this much higher than believed
-        self.pos = list(self.course.start)
+        self.pos = list(place or self.course.start)
+        self.believed = self.pos[2] if place else None
         self.pos[2] += lift
         # Direction she flies or looks, up or down, and speed along it
         self.yaw, self.pitch, self.speed = self.random.uniform(0, 360), 0., 0.
@@ -92,10 +103,11 @@ class Mount:
         # The view, and the turns of it under way: (from when, degrees)
         self.yawed, self.turns = self.random.uniform(0, 360), []
         self.camera = self.view - 3.
-        self.speeds = []
+        self.speeds, self.stood = [], None
         # Any seed at any time: the counter shows how many, the marker the first one left. Those of `skip`, counted
         # from 1, are passed too far aside once
-        self.got = []
+        self.got = list(range(begun))
+        self.begun = begun
         self.skip = {i - 1 for i in skip}
         self.inside = set()
         self.frame = 0
@@ -117,8 +129,11 @@ class Mount:
         monkeypatch.setattr(race_pilot, 'read_speed', self.hud_speed)
         monkeypatch.setattr(race_pilot, 'read_markers', self.markers)
         monkeypatch.setattr(race_pilot, 'fly_pulse', self.pulse)
+        if hasattr(race_pilot, 'Scene'):
+            monkeypatch.setattr(race_pilot.Scene, 'still', self.still)
         timer = Timer(self.course.limit).start()
-        return race_pilot.Pilot(self.ui, self.course, timer, self).run(), timer.current_time()
+        pilot = race_pilot.Pilot(self.ui, self.course, timer, self, index=self.begun, height=self.believed)
+        return pilot.run(), timer.current_time()
 
     @property
     def count(self):
@@ -219,6 +234,8 @@ class Mount:
                     self.pos[2] = min(self.pos[2], self.roof[3])
             if self.trunk:
                 self._beside_trunk(before, dt)
+            if self.statue:
+                self._beside_statue(before)
             if self.floor is not None:
                 self.pos[2] = max(self.pos[2], self._ground() - self.floor)
             self._collect()
@@ -266,6 +283,29 @@ class Mount:
         along = math.copysign(SLIDE, math.sin(push)) if abs(math.sin(push)) > abs(math.cos(push)) else 0.
         self.pos = [before[0] + along * dt, middle + math.copysign(max(off, trunk_width(y)), before[1] - middle), y]
         self.velocity = [0., 0.]
+
+    def _beside_statue(self, before):
+        """Something round that is wider at its top: nobody gets through it, nor up through what juts out"""
+        seed = self.course.seeds[self.statue - 1]
+        foot, wide, low, top = STATUE
+        off, was = math.dist(self.pos[:2], seed[:2]), math.dist(before[:2], seed[:2])
+        low, top = seed[2] - low, seed[2] - top
+        if off >= wide or self.pos[2] >= top or off >= foot and self.pos[2] <= low:
+            return
+        if before[2] >= top:
+            self.pos[2] = top
+        elif was >= wide or was >= foot and off < foot:
+            # Against it
+            self.pos[:2] = before[:2]
+            self.velocity = [0., 0.]
+            off = was
+        if foot <= off < wide and before[2] <= low:
+            self.pos[2] = min(self.pos[2], low)
+
+    def still(self, image, now):
+        """If the picture is the one of the last look, but for her wings"""
+        last, self.stood = self.stood, (*self.pos, self.view)
+        return last is not None and math.dist(last[:3], self.pos) < .1 and abs(turn(last[3] - self.view)) < .5
 
     def loop(self, **kwargs):
         self.framed = self.clock.now
@@ -351,6 +391,9 @@ class Mount:
         if radius > 1. or depth < 0:
             x, y = cx + (x - cx) / radius, cy + (y - cy) / radius
         if y > cy + .6 * b and (radius > 1. or depth < 0) and self.misreads('hidden', lambda: True, self.hide):
+            return []
+        near = math.dist(self.pos[:2], seed[:2])
+        if near < 25. and self.misreads('wings', lambda: True, self.wings * (1. if near < 8. else .5)):
             return []
         x, y = int(x), int(y)
         # From her feet, cut to whole metres

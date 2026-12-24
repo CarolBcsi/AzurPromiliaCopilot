@@ -159,6 +159,14 @@ class Motion:
             height, time = height + speed * math.sin(math.radians(pitch)) * step, time + step
         return x, z, height, yaw, pitch, speed
 
+    def acting(self, time):
+        """The inputs in effect then: the angle of the stick on the screen or None, and the flight button"""
+        return next((stick, button) for begun, stick, button in reversed(self.inputs) if begun <= time)
+
+    def stand(self):
+        """The picture says that she does not move, whatever the inputs are"""
+        self.speed = 0.
+
     def fix(self, here, now, view):
         """
         A place read off the minimap (None: none), and the yaw of the view then
