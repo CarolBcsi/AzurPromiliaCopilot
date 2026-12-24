@@ -2,127 +2,150 @@
   "Stamina": {
     "_info": {
       "zh-CN": {"name": "体力", "help": ""},
-      "en-US": {"name": "Stamina", "help": ""}
+      "en-US": {"name": "Stamina", "help": ""},
+      "ja-JP": {"name": "原初の潮（スタミナ）", "help": ""}
     },
     "Value": {
       "zh-CN": {"name": "体力", "help": ""},
-      "en-US": {"name": "Stamina", "help": ""}
+      "en-US": {"name": "Stamina", "help": ""},
+      "ja-JP": {"name": "原初の潮（スタミナ）", "help": ""}
     }
   },
   "DailyActivity": {
     "_info": {
       "zh-CN": {"name": "日活跃", "help": ""},
-      "en-US": {"name": "Daily Activity", "help": ""}
+      "en-US": {"name": "Daily Activity", "help": ""},
+      "ja-JP": {"name": "デイリー活躍度", "help": ""}
     },
     "Value": {
       "zh-CN": {"name": "日活跃", "help": ""},
-      "en-US": {"name": "Daily Activity", "help": ""}
+      "en-US": {"name": "Daily Activity", "help": ""},
+      "ja-JP": {"name": "デイリー活躍度", "help": ""}
     }
   },
   "WeeklyActivity": {
     "_info": {
       "zh-CN": {"name": "周活跃", "help": ""},
-      "en-US": {"name": "Weekly Activity", "help": ""}
+      "en-US": {"name": "Weekly Activity", "help": ""},
+      "ja-JP": {"name": "ウィークリー活躍度", "help": ""}
     },
     "Value": {
       "zh-CN": {"name": "周活跃", "help": ""},
-      "en-US": {"name": "Weekly Activity", "help": ""}
+      "en-US": {"name": "Weekly Activity", "help": ""},
+      "ja-JP": {"name": "ウィークリー活躍度", "help": ""}
     }
   },
   "WeeklyRemnant": {
     "_info": {
       "zh-CN": {"name": "往厄残影次数", "help": ""},
-      "en-US": {"name": "Remnant Claims", "help": ""}
+      "en-US": {"name": "Remnant Claims", "help": ""},
+      "ja-JP": {"name": "災厄の残影 残り回数", "help": ""}
     },
     "Value": {
       "zh-CN": {"name": "往厄残影次数", "help": ""},
-      "en-US": {"name": "Remnant Claims", "help": ""}
+      "en-US": {"name": "Remnant Claims", "help": ""},
+      "ja-JP": {"name": "災厄の残影 残り回数", "help": ""}
     }
   },
   "BattlePassLevel": {
     "_info": {
       "zh-CN": {"name": "游记等级", "help": ""},
-      "en-US": {"name": "Battle Pass Level", "help": ""}
+      "en-US": {"name": "Battle Pass Level", "help": ""},
+      "ja-JP": {"name": "プロミリア漫遊記 Lv", "help": ""}
     }
   },
   "CrisisKey": {
     "_info": {
       "zh-CN": {"name": "晶钥石", "help": ""},
-      "en-US": {"name": "Crisis Keys", "help": ""}
+      "en-US": {"name": "Crisis Keys", "help": ""},
+      "ja-JP": {"name": "晶鍵石", "help": ""}
     },
     "Value": {
       "zh-CN": {"name": "晶钥石", "help": ""},
-      "en-US": {"name": "Crisis Keys", "help": ""}
+      "en-US": {"name": "Crisis Keys", "help": ""},
+      "ja-JP": {"name": "晶鍵石", "help": ""}
     }
   },
   "CrisisKeySurprise": {
     "_info": {
       "zh-CN": {"name": "异辉晶钥石", "help": ""},
-      "en-US": {"name": "Surprise Crisis Keys", "help": ""}
+      "en-US": {"name": "Surprise Crisis Keys", "help": ""},
+      "ja-JP": {"name": "異彩の晶鍵石", "help": ""}
     },
     "Value": {
       "zh-CN": {"name": "异辉晶钥石", "help": ""},
-      "en-US": {"name": "Surprise Crisis Keys", "help": ""}
+      "en-US": {"name": "Surprise Crisis Keys", "help": ""},
+      "ja-JP": {"name": "異彩の晶鍵石", "help": ""}
     }
   },
   "Crystal": {
     "_info": {
       "zh-CN": {"name": "秘虹晶", "help": ""},
-      "en-US": {"name": "Crystals", "help": ""}
+      "en-US": {"name": "Crystals", "help": ""},
+      "ja-JP": {"name": "秘虹晶", "help": ""}
     }
   },
   "Uni": {
     "_info": {
       "zh-CN": {"name": "尤尼", "help": ""},
-      "en-US": {"name": "Uni", "help": ""}
+      "en-US": {"name": "Uni", "help": ""},
+      "ja-JP": {"name": "ユニ", "help": ""}
     }
   },
   "Potion": {
     "_info": {
       "zh-CN": {"name": "原初水滴", "help": ""},
-      "en-US": {"name": "Stamina Potions", "help": ""}
+      "en-US": {"name": "Stamina Potions", "help": ""},
+      "ja-JP": {"name": "原初の雫", "help": ""}
     }
   },
   "PotionExpiring": {
     "_info": {
       "zh-CN": {"name": "凝萃原初水滴", "help": ""},
-      "en-US": {"name": "Expiring Potions", "help": ""}
+      "en-US": {"name": "Expiring Potions", "help": ""},
+      "ja-JP": {"name": "凝結した原初の雫（期限付き）", "help": ""}
     }
   },
   "HomeCoin": {
     "_info": {
       "zh-CN": {"name": "家园币", "help": ""},
-      "en-US": {"name": "Home coins", "help": ""}
+      "en-US": {"name": "Home coins", "help": ""},
+      "ja-JP": {"name": "輝くコイン（農園通貨）", "help": ""}
     }
   },
   "HomeSatiety": {
     "_info": {
       "zh-CN": {"name": "奇波饱腹值", "help": ""},
-      "en-US": {"name": "Kibo satiety", "help": ""}
+      "en-US": {"name": "Kibo satiety", "help": ""},
+      "ja-JP": {"name": "キボ満腹度", "help": ""}
     }
   },
   "HomeWheat": {
     "_info": {
       "zh-CN": {"name": "金麦", "help": ""},
-      "en-US": {"name": "Golden wheat", "help": ""}
+      "en-US": {"name": "Golden wheat", "help": ""},
+      "ja-JP": {"name": "金麦", "help": ""}
     }
   },
   "HomeEgg": {
     "_info": {
       "zh-CN": {"name": "待孵化奇波蛋", "help": ""},
-      "en-US": {"name": "Eggs to hatch", "help": ""}
+      "en-US": {"name": "Eggs to hatch", "help": ""},
+      "ja-JP": {"name": "未孵化のキボのタマゴ", "help": ""}
     }
   },
   "HomeHatching": {
     "_info": {
       "zh-CN": {"name": "孵化位", "help": ""},
-      "en-US": {"name": "Hatchery slots in use", "help": ""}
+      "en-US": {"name": "Hatchery slots in use", "help": ""},
+      "ja-JP": {"name": "孵化枠", "help": ""}
     }
   },
   "HomeLevel": {
     "_info": {
       "zh-CN": {"name": "家园等级", "help": ""},
-      "en-US": {"name": "Home level", "help": ""}
+      "en-US": {"name": "Home level", "help": ""},
+      "ja-JP": {"name": "農園レベル", "help": ""}
     }
   },
   "HomePlots": {
@@ -134,6 +157,10 @@
       "en-US": {
         "name": "Plots placed",
         "help": "Plots placed in the homestead / plots the home level allows; the others are placed in the homestead editor"
+      },
+      "ja-JP": {
+        "name": "開墾済み畑",
+        "help": "農園に配置済みの畑 / 農園レベル上限。未開墾分は農園編集で配置できます。"
       }
     }
   },
@@ -146,6 +173,10 @@
       "en-US": {
         "name": "Working kibo",
         "help": "Kibo in labour management / places the home level allows"
+      },
+      "ja-JP": {
+        "name": "労働中のキボ",
+        "help": "農園で労働中のキボ数 / 農園レベル上限。"
       }
     }
   },
@@ -158,6 +189,10 @@
       "en-US": {
         "name": "Seeds bought today",
         "help": "闪亮的硬币 spent on seeds at 栗栗花小铺 today, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日の種購入額",
+        "help": "本日リリカの購買店で種購入に使った輝くコイン（04:00 リセット）。"
       }
     }
   },
@@ -170,6 +205,10 @@
       "en-US": {
         "name": "Forged this week",
         "help": "Pieces forged at the 锻造铺 this week, resets Monday 04:00"
+      },
+      "ja-JP": {
+        "name": "今週の鍛造装備数",
+        "help": "今週武器工房で鍛造した装備数（月曜 04:00 リセット）。"
       }
     }
   },
@@ -182,6 +221,10 @@
       "en-US": {
         "name": "Orders this week",
         "help": "Orders submitted at the order board this week; the weekly activity asks 5 and the battle pass 8. Resets Monday 04:00"
+      },
+      "ja-JP": {
+        "name": "今週のオーダー提出数",
+        "help": "今週オーダーボードで提出した件数（週活躍は5件・漫遊記は8件必要、月曜 04:00 リセット）。"
       }
     }
   },
@@ -194,6 +237,10 @@
       "en-US": {
         "name": "Kibo Caught Today",
         "help": "Kibo caught today, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日のスターリンク数",
+        "help": "本日スターリンクしたキボの数（04:00 リセット）。"
       }
     }
   },
@@ -206,6 +253,10 @@
       "en-US": {
         "name": "Kibo Caught This Week",
         "help": "Kibo caught this week, resets on Monday 04:00"
+      },
+      "ja-JP": {
+        "name": "今週のスターリンク数",
+        "help": "今週スターリンクしたキボの数（月曜 04:00 リセット）。"
       }
     }
   },
@@ -218,6 +269,10 @@
       "en-US": {
         "name": "Kibo Farm per Hour",
         "help": "Kibo caught per hour in the last farm run"
+      },
+      "ja-JP": {
+        "name": "キボ周回 時給（匹/時）",
+        "help": "前回の指定周回モードにおける1時間あたりのスターリンク数。"
       }
     }
   },
@@ -230,6 +285,10 @@
       "en-US": {
         "name": "Special Kibo Met",
         "help": "Special (shiny / starcolor) kibo the farm met, all time"
+      },
+      "ja-JP": {
+        "name": "遭遇した色違いキボ累計",
+        "help": "キボ周回で遭遇した色違い（異彩）・閃光・星彩キボの累計数。"
       }
     }
   },
@@ -242,6 +301,10 @@
       "en-US": {
         "name": "Special Kibo Caught",
         "help": "Special (shiny / starcolor) kibo caught by the farm or hatched, all time"
+      },
+      "ja-JP": {
+        "name": "捕獲した色違いキボ累計",
+        "help": "キボ周回のスターリンクまたは孵化で獲得した色違い（異彩）・閃光・星彩キボの累計数。"
       }
     }
   },
@@ -254,19 +317,25 @@
       "en-US": {
         "name": "Species Star-linked",
         "help": "Species star-linked at least once, of all Kibo Collection goes for"
+      },
+      "ja-JP": {
+        "name": "スターリンク済みキボ種",
+        "help": "1回以上スターリンク済みのキボ種数 / キボ収集の対象全種数。"
       }
     }
   },
   "KiboDuelToday": {
     "_info": {
       "zh-CN": {"name": "今日奇波对决", "help": ""},
-      "en-US": {"name": "Duels today", "help": ""}
+      "en-US": {"name": "Duels today", "help": ""},
+      "ja-JP": {"name": "本日のキボファイト", "help": ""}
     }
   },
   "KiboDuelWeek": {
     "_info": {
       "zh-CN": {"name": "本周奇波对决", "help": ""},
-      "en-US": {"name": "Duels this week", "help": ""}
+      "en-US": {"name": "Duels this week", "help": ""},
+      "ja-JP": {"name": "今週のキボファイト", "help": ""}
     }
   },
   "KiboCodex": {
@@ -278,6 +347,10 @@
       "en-US": {
         "name": "Kibo Codex",
         "help": "Kibo in the codex (星临图志) of all its cards, read every week and updated when a new kibo hatches"
+      },
+      "ja-JP": {
+        "name": "キボ図鑑",
+        "help": "キボ図鑑（星臨図誌）に登録済みのキボ数 / 全体。週1回および新キボ孵化時に更新されます。"
       }
     }
   },
@@ -290,6 +363,10 @@
       "en-US": {
         "name": "Kibo Box",
         "help": "Kibo in the kibo boxes (奇波小屋) of all slots (20 boxes of 30), counted by the Kibo Box task; when full, catching and hatching stop; auto release is off by default"
+      },
+      "ja-JP": {
+        "name": "キボ小屋",
+        "help": "キボ小屋（20軒×30枠）の収容数 / 全枠数。満杯時はスターリンクと孵化が停止します（自動放生は既定OFF）。"
       }
     }
   },
@@ -302,6 +379,10 @@
       "en-US": {
         "name": "Valuable Kibo",
         "help": "Kibo the box check finds worth keeping (special, high combat grades, training partners); the log lists the best 20 and where they are"
+      },
+      "ja-JP": {
+        "name": "高価値キボ数",
+        "help": "キボ小屋点検で保護対象と判定されたキボ数（特殊個体・高評価・特訓パートナー候補。上位20体と位置をログに記載）。"
       }
     }
   },
@@ -314,6 +395,10 @@
       "en-US": {
         "name": "Fine Shells",
         "help": "Shells of 夏露露村, traded for kibo eggs at 特殊兑换"
+      },
+      "ja-JP": {
+        "name": "精巧な貝殻",
+        "help": "シャルル村の貝殻。特殊交換でキボのタマゴ等と交換できます。"
       }
     }
   },
@@ -326,6 +411,10 @@
       "en-US": {
         "name": "Eggs This Week",
         "help": "Kibo eggs bought at 特殊兑换 this week, resets on Monday 04:00"
+      },
+      "ja-JP": {
+        "name": "今週交換したキボのタマゴ",
+        "help": "今週、特殊交換で入手したキボのタマゴの数（月曜 04:00 リセット）。"
       }
     }
   },
@@ -338,6 +427,10 @@
       "en-US": {
         "name": "Team Level",
         "help": "Lowest character level of the current team / the level Growth raises it to"
+      },
+      "ja-JP": {
+        "name": "編成レベル",
+        "help": "現在編成内の最低キャラレベル / 育成目標レベル。"
       }
     }
   },
@@ -350,6 +443,10 @@
       "en-US": {
         "name": "星脉结晶 Exp",
         "help": "Experience in all the 星脉结晶 in the bag"
+      },
+      "ja-JP": {
+        "name": "星脈結晶 経験値",
+        "help": "バッグ内の全星脈結晶の合計経験値。"
       }
     }
   },
@@ -362,6 +459,10 @@
       "en-US": {
         "name": "Stroll · 新芽山谷",
         "help": "Share of the ground of 新芽山谷 the Full-map Stroll has swept; ground under fog or out of reach counts in the total."
+      },
+      "ja-JP": {
+        "name": "巡回・芽吹の谷",
+        "help": "全マップ巡回で踏破済みの芽吹の谷カバー率（霧・未到達域も含む全体比）。"
       }
     }
   },
@@ -374,6 +475,10 @@
       "en-US": {
         "name": "Stroll · 弗利斯城邦",
         "help": "Share of the ground of 弗利斯城邦 the Full-map Stroll has swept; ground under fog or out of reach counts in the total."
+      },
+      "ja-JP": {
+        "name": "巡回・都市国家フリス",
+        "help": "全マップ巡回で踏破済みの都市国家フリスカバー率（霧・未到達域も含む全体比）。"
       }
     }
   },
@@ -386,6 +491,10 @@
       "en-US": {
         "name": "Stroll · 夏露露村",
         "help": "Share of the ground of 夏露露村 the Full-map Stroll has swept; ground under fog or out of reach counts in the total."
+      },
+      "ja-JP": {
+        "name": "巡回・シャルル村",
+        "help": "全マップ巡回で踏破済みのシャルル村カバー率（霧・未到達域も含む全体比）。"
       }
     }
   },
@@ -398,6 +507,10 @@
       "en-US": {
         "name": "Stroll · Special Kibo",
         "help": "Special kibo (异色 / 特殊奇波) and rare kibo (珍迹奇波) the current Full-map Stroll saw on the big map; their positions are in the log. The stroll never attacks them: a fight next to one is left, riding on."
+      },
+      "ja-JP": {
+        "name": "巡回・色違い（異彩）キボ",
+        "help": "今回の全マップ巡回で発見した色違い（異彩）・珍種キボの数（座標はログに記載、攻撃せず回避）。"
       }
     }
   },
@@ -410,15 +523,21 @@
       "en-US": {
         "name": "Explore · Smart Overview",
         "help": "Overall open-world exploration & field chest completion and active sub-region focus"
+      },
+      "ja-JP": {
+        "name": "探索・総合進捗",
+        "help": "全マップの探索項目と一度きり宝箱の全体進捗、および現在の優先エリアと残り項目数。"
       }
     },
     "Value": {
       "zh-CN": {"name": "已完成", "help": ""},
-      "en-US": {"name": "Done", "help": ""}
+      "en-US": {"name": "Done", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "总计", "help": ""},
-      "en-US": {"name": "Total", "help": ""}
+      "en-US": {"name": "Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreChest": {
@@ -430,6 +549,10 @@
       "en-US": {
         "name": "Explore · Field Chests",
         "help": "One-time open-world field chests opened across all maps"
+      },
+      "ja-JP": {
+        "name": "探索・フィールド宝箱",
+        "help": "芽吹の谷・都市国家フリス・シャルル村の一度きり宝箱の累計開封進捗。"
       }
     }
   },
@@ -442,6 +565,10 @@
       "en-US": {
         "name": "Explore · Facilities",
         "help": "World exploration facilities built across all 9 sub-regions"
+      },
+      "ja-JP": {
+        "name": "探索・効率アップ設備",
+        "help": "2大マップ全9サブエリアの効率アップ設備建設進捗。"
       }
     }
   },
@@ -454,6 +581,10 @@
       "en-US": {
         "name": "Explore · World Bosses",
         "help": "Open-world boss challenges cleared across all sub-regions"
+      },
+      "ja-JP": {
+        "name": "探索・エリート挑戦",
+        "help": "各サブエリアのエリート挑戦（強敵挑戦）クリア進捗。"
       }
     }
   },
@@ -466,6 +597,10 @@
       "en-US": {
         "name": "Explore · Astraxiom",
         "help": "Total Astraxioms collected across Newbud Valley and Fris City"
+      },
+      "ja-JP": {
+        "name": "探索・星の律動",
+        "help": "芽吹の谷と都市国家フリスで回収済みの星の律動累計数。"
       }
     }
   },
@@ -478,6 +613,10 @@
       "en-US": {
         "name": "Explore · Wumi",
         "help": "Total Wumi discovered across open-world regions"
+      },
+      "ja-JP": {
+        "name": "探索・ウミィ",
+        "help": "芽吹の谷・都市国家フリス・シャルル村で発見済みのウミィ累計数。"
       }
     }
   },
@@ -490,6 +629,10 @@
       "en-US": {
         "name": "Explore · Scenic Points",
         "help": "Scenic photo points discovered across open-world regions"
+      },
+      "ja-JP": {
+        "name": "探索・撮影スポット",
+        "help": "全マップの撮影スポット達成進捗。"
       }
     }
   },
@@ -502,6 +645,10 @@
       "en-US": {
         "name": "Explore · Map Puzzles",
         "help": "Open-world Kibo & Spirit puzzles solved across all regions"
+      },
+      "ja-JP": {
+        "name": "探索・キボの謎解き",
+        "help": "全マップのキボの謎解き・アウラ謎解き・生灵（生き物）謎解き累計クリア進捗。"
       }
     }
   },
@@ -514,6 +661,10 @@
       "en-US": {
         "name": "Explore · Challenges",
         "help": "Open-world Exploration Challenges and 3-star minigames completed across all regions"
+      },
+      "ja-JP": {
+        "name": "探索・探索チャレンジ",
+        "help": "全マップの探索チャレンジ・★3ミニゲーム累計進捗。"
       }
     }
   },
@@ -526,6 +677,10 @@
       "en-US": {
         "name": "Kibo Plan Overall",
         "help": "Overall readiness and shortfall summary for the Kibo capture & growth plan"
+      },
+      "ja-JP": {
+        "name": "キボ計画・総合",
+        "help": "キボ捕獲・育成計画の全体素材達成率と不足分の概要。"
       }
     }
   },
@@ -538,15 +693,21 @@
       "en-US": {
         "name": "Kibo Goal 1",
         "help": "Priority 1 Kibo goal progress and count/level"
+      },
+      "ja-JP": {
+        "name": "キボ目標 1",
+        "help": "第1優先キボ目標の進捗と数値。"
       }
     },
     "Value": {
       "zh-CN": {"name": "当前", "help": ""},
-      "en-US": {"name": "Current", "help": ""}
+      "en-US": {"name": "Current", "help": ""},
+      "ja-JP": {"name": "現在", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "目标", "help": ""},
-      "en-US": {"name": "Target", "help": ""}
+      "en-US": {"name": "Target", "help": ""},
+      "ja-JP": {"name": "目標", "help": ""}
     }
   },
   "KiboPlanGoal2": {
@@ -558,15 +719,21 @@
       "en-US": {
         "name": "Kibo Goal 2",
         "help": "Priority 2 Kibo goal progress and count/level"
+      },
+      "ja-JP": {
+        "name": "キボ目標 2",
+        "help": "第2優先キボ目標の進捗と数値。"
       }
     },
     "Value": {
       "zh-CN": {"name": "当前", "help": ""},
-      "en-US": {"name": "Current", "help": ""}
+      "en-US": {"name": "Current", "help": ""},
+      "ja-JP": {"name": "現在", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "目标", "help": ""},
-      "en-US": {"name": "Target", "help": ""}
+      "en-US": {"name": "Target", "help": ""},
+      "ja-JP": {"name": "目標", "help": ""}
     }
   },
   "KiboPlanGoal3": {
@@ -578,15 +745,21 @@
       "en-US": {
         "name": "Kibo Goal 3",
         "help": "Priority 3 Kibo goal progress and count/level"
+      },
+      "ja-JP": {
+        "name": "キボ目標 3",
+        "help": "第3優先キボ目標の進捗と数値。"
       }
     },
     "Value": {
       "zh-CN": {"name": "当前", "help": ""},
-      "en-US": {"name": "Current", "help": ""}
+      "en-US": {"name": "Current", "help": ""},
+      "ja-JP": {"name": "現在", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "目标", "help": ""},
-      "en-US": {"name": "Target", "help": ""}
+      "en-US": {"name": "Target", "help": ""},
+      "ja-JP": {"name": "目標", "help": ""}
     }
   },
   "KiboPlanCards": {
@@ -598,15 +771,21 @@
       "en-US": {
         "name": "Starlink Card Floor",
         "help": "Required starlink card floor including CardReserve for KiboPlanner"
+      },
+      "ja-JP": {
+        "name": "ステラカード在庫ライン",
+        "help": "キボ捕獲計画に必要なステラカードの在庫数と最低維持ライン。"
       }
     },
     "Value": {
       "zh-CN": {"name": "现有可用", "help": ""},
-      "en-US": {"name": "Available", "help": ""}
+      "en-US": {"name": "Available", "help": ""},
+      "ja-JP": {"name": "利用可能", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "目标水位", "help": ""},
-      "en-US": {"name": "Floor", "help": ""}
+      "en-US": {"name": "Floor", "help": ""},
+      "ja-JP": {"name": "目標下限", "help": ""}
     }
   },
   "KiboPlanAction": {
@@ -618,15 +797,21 @@
       "en-US": {
         "name": "Next Kibo Action",
         "help": "Highest-priority shortfall or catching action in KiboPlanner"
+      },
+      "ja-JP": {
+        "name": "キボ次のアクション",
+        "help": "現在最も優先して対応すべきキボ素材不足や捕獲行動。"
       }
     },
     "Value": {
       "zh-CN": {"name": "已完成目标", "help": ""},
-      "en-US": {"name": "Done goals", "help": ""}
+      "en-US": {"name": "Done goals", "help": ""},
+      "ja-JP": {"name": "達成目標", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "总目标数", "help": ""},
-      "en-US": {"name": "Total goals", "help": ""}
+      "en-US": {"name": "Total goals", "help": ""},
+      "ja-JP": {"name": "目標総数", "help": ""}
     }
   },
   "ParticleOverall": {
@@ -638,15 +823,21 @@
       "en-US": {
         "name": "Element particles",
         "help": "Progress of the chosen particles to their targets, the scarcest one, and all nine held against their targets"
+      },
+      "ja-JP": {
+        "name": "元素の微粒子",
+        "help": "対象元素の目標達成度・最不足元素・全9種の合計所持数。"
       }
     },
     "Value": {
       "zh-CN": {"name": "持有", "help": ""},
-      "en-US": {"name": "Held", "help": ""}
+      "en-US": {"name": "Held", "help": ""},
+      "ja-JP": {"name": "所持", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "目标", "help": ""},
-      "en-US": {"name": "Target", "help": ""}
+      "en-US": {"name": "Target", "help": ""},
+      "ja-JP": {"name": "目標", "help": ""}
     }
   }
 }
