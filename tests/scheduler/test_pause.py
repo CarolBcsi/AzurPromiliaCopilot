@@ -294,9 +294,21 @@ class TestRestart:
         scheduler.errors['RestartGame'] = [CloudChannelError('None of 25 Bilibili cloud machines could log in')] * 4
         for _ in range(4):
             scheduler._run_task('RestartGame')
-        assert scheduler.waits == [10, 30, 60, 60]
+        assert scheduler.waits == [10, 30, 60, 120]
         assert scheduler.paused == [('RestartGame', 'cloud_channel')]
         assert scheduler._run_task('RestartGame') is True
+
+    def test_no_cloud_machine_logs_in_for_half_a_day(self, scheduler):
+        """Something is broken: APC stops and says so, it does not use up cloud machines for days"""
+        scheduler.errors['RestartGame'] = [CloudChannelError('None of 25 Bilibili cloud machines could log in')] * 2
+        scheduler._run_task('RestartGame')
+        entry = scheduler.pause_record.get('RestartGame')
+        entry.last -= timedelta(hours=pause.RESTART_GIVE_UP, minutes=1)
+        scheduler.pause_record.save({'RestartGame': entry})
+        with pytest.raises(SchedulerError) as e:
+            scheduler._run_task('RestartGame')
+        assert e.value.__cause__.key == 'cloud_channel_stop'
+        assert scheduler.pause_record.load() == {}
 
     def test_browser_in_use(self, scheduler):
         """Another APC plays: wait for it however long it takes, then go on"""
@@ -421,6 +433,7 @@ class TestRestart:
         ([GameMaintenanceError('维护'), GameNotRunningError('')], 55, 24),
         ([GameMaintenanceError('维护'), GameUpdateError('')], 55, None),
         ([GameStuckError(''), GameNotRunningError('')], 35, 12),
+        ([CloudChannelError('')], 10, 12),
     ])
     def test_alternating_reasons(self, scheduler, errors, starts, give_up):
         count, hours = self.outage(scheduler, errors, hours=30 if give_up else 24)

@@ -1873,13 +1873,26 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 logger.info(f'第 {attempt} 台云端机器可以登录，进入游戏')
                 logger.info(f'Cloud machine {attempt}/{max_attempts} logs in: {self._cloud_sso_facts()}')
                 return
+            if self._terminated_reason:
+                error = session_terminated('Haima session terminated during the login', self._terminated_reason)
+                if type(error) is not GameNotRunningError:
+                    # The player on another device, a maintenance, a report of the client: no matter of the machine
+                    self._close_session(reason='START_FAILED')
+                    raise error
             last_reason = reason
             going_on = attempt < max_attempts
+            if self._terminated_reason:
+                what, english = '断开了', 'was closed by the platform'
+            elif self._cloud_sdk_bind_count >= 2:
+                what, english = '没有回应登录', 'did not answer the login'
+            else:
+                what, english = '登录不了', 'can not log in, this is common'
             # Nothing is wrong on this side: no warning, players took it for an error and stopped APC (issue #71)
             if going_on:
-                logger.info(f'第 {attempt} 台云端机器登录不了，正在换下一台（最多试 {max_attempts} 台）。'
-                            f'这在 B 站云游戏里很常见，不是出错，APC 会自己继续，不用停止')
-            logger.info(f'Cloud machine {attempt}/{max_attempts} can not log in, this is common'
+                common = '这在 B 站云游戏里很常见，不是出错，' if what == '登录不了' else ''
+                logger.info(f'第 {attempt} 台云端机器{what}，正在换下一台（最多试 {max_attempts} 台）。'
+                            f'{common}APC 会自己继续，不用停止')
+            logger.info(f'Cloud machine {attempt}/{max_attempts} {english}'
                         f'{", trying the next one" if going_on else ""}: {self._cloud_sso_facts()}, reason={reason}')
             self._close_session(reason='SSO_CHANNEL_UNHEALTHY')
             if going_on:
@@ -2009,7 +2022,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             self._access_thread = threading.Thread(target=self._access_ws_loop, name='BiliAccessWS', daemon=True)
             self._access_thread.start()
 
-            logger.info(f'Bilibili Cloud cid={self._cid} waiting for Haima stream URL (queue)...')
+            logger.info('Bilibili Cloud waiting for Haima stream URL (queue)...')
             deadline = time.monotonic() + QUEUE_WAIT_TIMEOUT
             while not self._stream_ready_event.is_set():
                 if self._terminated_reason:
@@ -2041,10 +2054,8 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 )
 
             self._stream_live_ts = time.monotonic()
-            logger.info(
-                f'Bilibili Cloud stream live: cid={self._cid}, '
-                f'raw={self._rtmp.raw_size[0]}x{self._rtmp.raw_size[1]} -> {SCREEN_SIZE[0]}x{SCREEN_SIZE[1]}'
-            )
+            width, height = self._rtmp.raw_size
+            logger.info(f'Bilibili Cloud stream live: raw={width}x{height} -> {SCREEN_SIZE[0]}x{SCREEN_SIZE[1]}')
             self.stuck_record_clear()
             self.click_record_clear()
         except Exception:
@@ -2188,10 +2199,11 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                                 f'from {self._side_of(env.get("from"))} to {self._side_of(env.get("to"))}, '
                                 f'fields {" ".join(sorted(map(str, env)))}')
                     continue
-                if env.get('status') and env['status'] not in seen_status:
+                status = str(env.get('status') or '')[:60]
+                if status and status not in seen_status:
                     # Never answered by APC: the name says if the platform wants something
-                    seen_status.add(env['status'])
-                    logger.info(f'Bilibili Cloud access status {str(env["status"])[:60]}')
+                    seen_status.add(status)
+                    logger.info(f'Bilibili Cloud access status {status}')
                 payload_raw = env.get('payload')
                 if not payload_raw:
                     continue

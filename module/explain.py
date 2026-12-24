@@ -231,12 +231,22 @@ EXPLAIN = _table({
     ),
     'cloud_channel': (
         ('B 站云游戏暂时登录不了', 'Bilibili cloud gaming can not log in for now'),
-        ('连续换了很多台云端机器，每一台都没有回应登录；这种机器在 B 站云游戏里很常见，多半不是你的设置有问题',
-         'Many cloud machines were tried and none of them answered the login; such machines are common in Bilibili '
+        ('连续换了很多台云端机器，没有一台能登录；登录不了的机器在 B 站云游戏里很常见，多半不是你的设置有问题',
+         'Many cloud machines were tried and none of them could log in; machines that can not are common in Bilibili '
          'cloud gaming, it is most likely not a matter of your settings'),
-        ('不用处理，APC 过一会儿自己再试。几个小时都不行的话，用手机哔哩哔哩 App 打开云游戏看能不能进。' + FEEDBACK[0],
-         'Nothing to do, APC tries again later. If it does not work for hours, see if the cloud game opens in the '
-         'Bilibili app on your phone. ' + FEEDBACK[1]),
+        ('不用处理，APC 过一会儿自己再试。想用手机看看云游戏能不能进，请先停止 APC，否则它会把手机挤下线。'
+         + FEEDBACK[0],
+         'Nothing to do, APC tries again later. To see if the cloud game opens on your phone, stop APC first, or it '
+         'takes the session back. ' + FEEDBACK[1]),
+    ),
+    'cloud_channel_stop': (
+        ('B 站云游戏一直登录不了', 'Bilibili cloud gaming still can not log in'),
+        ('试了十几个小时，换了很多台云端机器，没有一台能登录，APC 停了下来',
+         'For more than ten hours none of many cloud machines could log in, APC stopped'),
+        ('用手机哔哩哔哩 App 打开云游戏，看能不能进：能进就更新 APC 再启动，手机上也进不去就过一阵再启动。'
+         + FEEDBACK[0],
+         'Open the cloud game in the Bilibili app on your phone. If it works there, update APC and start it again; if '
+         'not, start APC later. ' + FEEDBACK[1]),
     ),
     # A task
     'stuck': (

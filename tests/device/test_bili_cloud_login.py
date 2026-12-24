@@ -10,7 +10,7 @@ import pytest
 
 import module.device.bili_cloud as bili
 from module.device.bili_cloud import BilibiliCloudDevice
-from module.exception import CloudChannelError
+from module.exception import CloudChannelError, GameMaintenanceError, OtherDeviceError
 from module.explain import explain
 from module.pause import reason_of
 
@@ -86,21 +86,42 @@ class TestGivenUp:
 
 class TestStart:
     @pytest.fixture
-    def start(self, device, monkeypatch):
-        """app_start() on machines that log in or not, and the pauses between them"""
+    def closed(self):
+        """Reasons of the closed sessions"""
+        return []
+
+    @pytest.fixture
+    def start(self, device, monkeypatch, closed):
+        """
+        app_start() on machines that log in (True) or not (False), bind twice without an answer (2) or are ended by
+        the platform (its message), and the pauses between them
+        """
         pauses = []
+
+        def next_machine(*args):
+            device._terminated_reason = ''
+            device._reset_cloud_sso_state()
 
         def run(*healthy):
             machines = iter(healthy)
+
+            def wait_for_login():
+                machine = next(machines)
+                if isinstance(machine, str):
+                    device._terminated_reason = machine
+                    return False, f'terminated: {machine}'
+                device._cloud_sdk_bind_count = 2 if machine == 2 else 1
+                return (True, 'confirmed') if machine is True else (False, 'dead')
+
             monkeypatch.setattr(bili, 'load_bili_token', lambda name: {'mid': '1', 'access_token': TOKEN})
             monkeypatch.setattr(bili, 'sync_bili_session_meta', lambda *args, **kwargs: {})
             monkeypatch.setattr(bili.BiliCloudApiClient, 'get_balance', lambda api: {})
             device.app_is_running = lambda: False
             device.stuck_record_clear = device.click_record_clear = lambda: None
-            device._app_start_once = lambda *args: None
-            device._close_session = lambda reason='': None
+            device._app_start_once = next_machine
+            device._close_session = lambda reason='': closed.append(reason)
             device._sleep_interruptible = pauses.append
-            device._wait_for_cloud_sso = lambda: (True, 'confirmed') if next(machines) else (False, 'dead')
+            device._wait_for_cloud_sso = wait_for_login
             device.app_start()
             return pauses
 
@@ -132,6 +153,28 @@ class TestStart:
         reason = explain(e.value)
         assert 'B 站云游戏' in reason.title() and '不用处理' in reason.step()
         assert 'Bilibili' in reason.title('en-US') and 'Nothing to do' in reason.step('en-US')
+
+    @pytest.mark.parametrize('message,error', [
+        ('您的账号已在其他设备上登录', OtherDeviceError),
+        ('服务器维护中', GameMaintenanceError),
+    ])
+    def test_not_a_matter_of_the_machine(self, start, closed, lines, message, error):
+        """The player on the phone: the next machine would throw them out again"""
+        with pytest.raises(error):
+            start(False, message, True)
+        assert closed == ['SSO_CHANNEL_UNHEALTHY', 'START_FAILED']
+        assert not any('第 2 台' in text for _, text in lines)
+
+    @pytest.mark.parametrize('machine,chinese,english', [
+        ('access ws closed', '断开了', 'was closed by the platform'),
+        (2, '没有回应登录', 'did not answer the login'),
+    ])
+    def test_rare_cases_are_not_called_common(self, start, lines, machine, chinese, english):
+        assert len(start(machine, True)) == 1
+        told = next(text for _, text in lines if '第 1 台' in text)
+        assert chinese in told and '自己继续' in told and '很常见' not in told
+        technical = next(text for _, text in lines if text.startswith('Cloud machine 1/25'))
+        assert english in technical and 'common' not in technical
 
 
 class FakeWS:
@@ -195,6 +238,13 @@ class TestFacts:
         facts = device._cloud_sso_facts()
         assert 'binds=1' in facts and 'bind>bind2=-' in facts and 'token>answer=-' in facts
         assert 'rsa_key ack from=other' in facts and 'init>token=0.0' in facts
+
+    def test_a_status_of_another_form(self, device, lines):
+        """It is only named in the log, the messages after it still count"""
+        self.talk(device, BIND, BIND, {'status': {'code': 1}}, {'status': {'code': 1}}, game('1', 'init'),
+                  game('2', 'initLogin'), game('3', 'login'))
+        assert device._cloud_sso_confirmed
+        assert len([text for _, text in lines if 'access status' in text and 'code' in text]) == 1
 
     def test_nothing_private_in_the_log(self, device, lines):
         self.talk(device, BIND, {'status': 'MSG_SOMETHING_NEW', 'uid': '445566'}, {'status': 'MSG_SOMETHING_NEW'},

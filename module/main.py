@@ -22,9 +22,9 @@ from module.config.config_file import ConfigFile
 from module.config.texts import task_name
 from module.error_zip import ErrorZip, error_header
 from module.exception import (
-    BrowserInUseError, EmulatorNotRunningError, FieldCombatBlockedError, GameBugError, GameNotRunningError,
-    GamePageUnknownError, GameStuckError, GameTooManyClickError, GuideWaitsError, NeedPlayerError,
-    OtherDeviceError, RequestHumanTakeover, ScriptError, TaskStop)
+    BrowserInUseError, CloudChannelError, EmulatorNotRunningError, FieldCombatBlockedError, GameBugError,
+    GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError, GuideWaitsError,
+    NeedPlayerError, OtherDeviceError, RequestHumanTakeover, ScriptError, TaskStop)
 from module.explain import LANGS, explain
 from module.history import DayHistory
 from module.pause import (
@@ -708,6 +708,8 @@ class Scheduler(TaskEntryGenerated):
             self.pause_record.clear(task)
             if isinstance(error, GuideWaitsError):
                 raise SchedulerError from NeedPlayerError('guide_stop', str(error))
+            if isinstance(error, CloudChannelError):
+                raise SchedulerError from NeedPlayerError('cloud_channel_stop', str(error))
             raise SchedulerError
         if not entry.is_active():
             return

@@ -36,7 +36,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - If a system window (such as the question about notifications) is in front of the game at its start, APC waits up to 2 minutes for your answer, then restarts the game once. If the window is there again, it waits another 2 minutes, then stops and tells you. It never answers for you.
 - During game maintenance APC waits and goes on by itself afterwards. When the game asks for an update it is restarted. If a new version has to be installed, you are told, and APC goes on once it is there.
 - In the queue of the web cloud game APC waits as long as the queue moves, at most 3 hours.
-- If a cloud machine of Bilibili cloud gaming does not log in, APC takes the next one (common, usually a few are needed, at most 25). If none works, you are told and APC tries again later.
+- If a cloud machine of Bilibili cloud gaming does not log in, APC takes the next one (common, usually a few are needed, at most 25). If none works, you are told and APC tries again later; it stops after half a day without a login.
 - If the game reports abnormal behaviour of the client or a ban, APC stops at once and tells you. It does not restart or try again, nor start by itself after a restart of the computer or container. Look at your account before you start it again.
 - If you open the game on your phone, APC does not throw you out at once: by default it logs in again after 30 minutes and tells you when. It can also stop until you start it. If the computer restarts or APC is updated during the wait, it logs in at once.
 - APC only stops when several tasks fail in a row or when it needs you, and then says why and what to do. If a newer version is out, it tells you to update first.
