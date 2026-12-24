@@ -32,7 +32,6 @@ from tasks.base.popup import (
 )
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.map.control.control import MountMotion
-from tasks.map.control.joystick import RADIUS_RUN
 from tasks.map.control.waypoint import FlyMotion, GotoController, Waypoint
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
@@ -992,9 +991,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     continue
                 if command.action == 'steer':
                     stick.camera = command.camera
-                    # Full push: the speeds of the race were measured with it, 40 px on a race mount not yet
-                    stick.steer(command.bearing if aim is None else aim, run=command.run,
-                                radius=RADIUS_RUN if command.run else None)
+                    stick.steer(command.bearing if aim is None else aim, run=command.run)
                     # PL20018 is 432 m in 40 seconds. Save the mount sprint for straight
                     # approaches and retain the standard terrain, food and cooldown checks.
                     if (course.kind == 0 and command.run and travel is not None
