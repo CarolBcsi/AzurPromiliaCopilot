@@ -33,7 +33,7 @@ from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit
 from tasks.explore.minigames.race import _active, _score
 from tasks.explore.minigames.race_ascent import OCR_SEED_METRES
-from tasks.explore.minigames.race_motion import CRUISE, DELAY, Motion, best_inputs, wrap
+from tasks.explore.minigames.race_motion import CRUISE, DELAY, UPRIGHT, Motion, best_inputs, wrap
 from tasks.map.control.joystick import CONTACT_ACTION, FLY_DOWN_BUTTON, FLY_UP_BUTTON
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.const import CAMERA_FOCAL
@@ -44,11 +44,16 @@ MARKER_SEARCH = (0, 60, 1280, 640)
 # 27 attempts: y=132 at the top, 600 at the bottom centre, 552 at x=894, x=225 and x=1047 at the sides.
 MARKER_EDGE = (640, 366, 418, 234)
 FOCAL = CAMERA_FOCAL
-MARKER_YAW = range(-15, 16, 3)
+MARKER_YAW = np.arange(-15, 16, 3)
+# The lower side of that ellipse
+MARKER_UNDER = (300, 490, 980, 615)
 # The flight camera: pitch down, degrees, and distance behind the rider, metres
 CAMERA_PITCH = 7.5
 CAMERA_BACK = 6.
-# A seed registers within this distance of the rider, in metres
+# The printed range is to the rider's feet, so far under the height she passes the seeds at: over 473 looks the range
+# fits the row of the marker in 99 % with it, in 88 % without
+FEET = 2.75
+# Passed this near, metres aside, a seed should have counted
 PICKUP = 2.
 # The mount's speed on the HUD in cm/s: 805-926, 1409 after a ring
 OCR_SPEED = Digit((538, 514, 600, 540), name='OCR_T02_SPEED')
@@ -61,12 +66,20 @@ class Marker:
     metres: int | None
 
     @property
+    def place(self):
+        """In half axes of the edge ellipse from its centre"""
+        cx, cy, a, b = MARKER_EDGE
+        return (self.x - cx) / a, (self.y - cy) / b
+
+    @property
+    def radius(self):
+        return math.hypot(*self.place)
+
+    @property
     def edge(self):
         """Normalised position on the edge ellipse, None while the seed is in view"""
-        cx, cy, a, b = MARKER_EDGE
-        u, v = (self.x - cx) / a, (self.y - cy) / b
-        radius = math.hypot(u, v)
-        return (u / radius, v / radius) if radius >= .95 else None
+        u, v = self.place
+        return (u / self.radius, v / self.radius) if self.radius >= .95 else None
 
     @property
     def bottom(self):
@@ -85,17 +98,26 @@ def read_markers(image, ranged=True):
     """Every blue seed marker on screen, with the distance printed under it if `ranged`."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return []
-    hits = get_button(MG_RACE_SEED).match_multi(image, similarity=.85, search=MARKER_SEARCH)
+    button = get_button(MG_RACE_SEED)
     markers = []
-    for hit in hits[:3]:
-        x1, y1, x2, y2 = hit.area
-        x, y = (x1 + x2) // 2, (y1 + y2) // 2
-        metres = None
-        label = image[y + 11:y + 28, x - 20:x + 20]
-        if ranged and label.shape == (17, 40, 3):
-            metres = _read_range(label)
-        markers.append(Marker(x, y, metres))
+    for hit in button.match_multi(image, similarity=.85, search=MARKER_SEARCH)[:3]:
+        markers.append(_marker(image, hit, ranged))
+    if not markers and ranged:
+        # The stars of a chest under the rider cover the marker: nine looks of 12-24 matched .57 to .84 there
+        for hit in button.match_multi(image, similarity=.57, search=MARKER_UNDER):
+            place = _marker(image, hit, False)
+            if place.bottom and place.radius <= 1.03:
+                marker = _marker(image, hit, True)
+                if marker.metres is not None:
+                    return [marker]
     return markers
+
+
+def _marker(image, hit, ranged):
+    x1, y1, x2, y2 = hit.area
+    x, y = (x1 + x2) // 2, (y1 + y2) // 2
+    label = image[y + 11:y + 28, x - 20:x + 20]
+    return Marker(x, y, _read_range(label) if ranged and label.shape == (17, 40, 3) else None)
 
 
 _RANGES = {}
@@ -133,205 +155,134 @@ def read_speed(image):
     return _SPEEDS[key]
 
 
-def marker_rise(marker, forward):
-    """
-    Height of the seed over the rider from the marker's screen row, metres, or None on the edge.
-
-    Fitted on marker readings just after pickups on seven courses, where the rider is at the
-    last seed's height (2026-12-15, 34 readings, residual 16-23 px): the camera looks 7.5 degrees
-    down from 6 m behind the rider, at the rider's height.
-    """
-    if marker.edge is not None:
-        return None
-    angle = math.atan((marker.y - 360) / FOCAL) + math.radians(CAMERA_PITCH)
-    return -(forward + CAMERA_BACK) * math.tan(angle)
-
-
-def vertical_gap(metres, planar):
-    """
-    Bounds of the unsigned vertical gap from a printed range and a planar distance, metres. The range is cut to whole
-    metres: over 1,300 looks of 12-22 to 12-24 it was up to 1 m under the planar distance, and as good as never over it
-    by more than the height explains.
-    """
-    low = metres ** 2 - (planar + .8) ** 2
-    high = (metres + 1.) ** 2 - max(0., planar - .8) ** 2
-    if high < 0.:
-        return None
-    return math.sqrt(max(0., low)), math.sqrt(high)
-
-
 class Altitude:
     """
-    Height of the rider. The model of the flight carries it on (Motion), a seed taken bounds it, and the marker
-    corrects it: its row gives the side and a first value, its range bounds the gap.
+    Height of the rider: how likely every height of a ladder is that moves with her. The model of the flight (Motion)
+    carries it on, a seed taken narrows it, and a look at the marker weighs every height by where the marker is drawn
+    from there and by its range. A marker that fits over and under the seed keeps both heights until one fits better.
+
+    Up to 12-24 it was one number: the marker's row corrected it, the range set it to the nearer one of two heights, and
+    rules decided which side a seed out of the view was on, and when a jump was believed. 20017 12-24 19:24:52-25:09
+    flew 17 m over a seed with it, 20134 changed the side on every look.
     """
 
-    # A seed counts within about this many metres above and below it
-    TAKEN = 2.5
+    # The ladder, metres
+    STEP = .25
+    SPAN = 60.
+    # A seed counts within this many metres above and below her, the count shows some tenths of a second later
+    TAKEN = 1.6
+    LATE = .8
+    # How well a look fits: the marker's place in half axes of MARKER_EDGE, its range in metres with .5 m of the fix,
+    # and what is left to a height that does not fit, for a misread
+    PLACE = .1
+    RANGE = .7
+    MISREAD = .05
+    # Every height stays this likely, those near her more
+    REST = 1e-4
+    NEAR = 15.
+    # Looks closer together than this see the same picture, seconds
+    FRESH = .3
 
     def __init__(self, height):
+        self.steps = np.arange(-self.SPAN, self.SPAN + self.STEP / 2, self.STEP)
+        self.heights = height + self.steps
+        self.chance = np.zeros(len(self.steps))
         self.height = float(height)
-        # Its variance, m²
-        self.var = 1.
-        self.anchored = self.height
-        # Estimate before the last seed taken
+        # Metres the model moved her since the start, the ladder before the last seed taken, and when a marker was read
+        self.moved = 0.
         self.before = None
-        # Seed, unsigned gap and height at the last range reading
-        self.ranged = None
-        # A reading that jumped the estimate further than the buttons fly, waiting for a second
-        self.jumped = None
+        self.looked = -math.inf
+        self._weigh(np.exp(-.5 * self.steps ** 2), fresh=True)
 
-    # Largest correction one reading makes at once, metres; a larger one needs a second reading within
-    # JUMP_AGREE of it. Dead reckoning already moves the estimate with the buttons between readings.
-    JUMP = 12.
-    JUMP_AGREE = 5.
-    JUMP_READS = 3
-    # Seconds between the first and the last of those, for a side guessed and for one seen
-    JUMP_TIME = .9
-    JUMP_SEEN = .4
+    def _weigh(self, fit, fresh=False):
+        chance = fit if fresh else self.chance * fit
+        chance = chance / chance.max()
+        top = self.heights[chance.argmax()]
+        self.chance = chance + self.REST * np.exp(-np.abs(self.heights - top) / self.NEAR)
+        near = np.abs(self.heights - top) <= 1.5
+        self.height = float(np.average(self.heights[near], weights=self.chance[near]))
 
     def move(self, change, seconds):
         """What the model says for the time since the last picture"""
+        self.heights = self.heights + change
         self.height += change
-        self.var = min(25., self.var + .1 * seconds + (.15 * change) ** 2)
+        self.moved += change
+        sigma = math.sqrt(.6 * seconds + (.25 * change) ** 2) / self.STEP
+        if sigma > .2:
+            reach = np.arange(-math.ceil(3. * sigma), math.ceil(3. * sigma) + 1)
+            kernel = np.exp(-.5 * (reach / sigma) ** 2)
+            self.chance = np.convolve(self.chance, kernel / kernel.sum(), 'same')
 
     def anchor(self, height):
         """A seed taken: she is at its height, or nearly"""
-        self.before = self.height
+        self.before = self.heights, self.chance, self.moved
         self._take(height)
 
     def _take(self, height):
-        self.height = self.anchored = min(max(self.height, height - self.TAKEN), height + self.TAKEN)
-        self.var = min(self.var, 1.)
-        self.ranged = self.jumped = None
+        heights = height + self.steps
+        self.chance = np.interp(heights, self.heights, self.chance) + .01
+        self.heights = heights
+        self._weigh(np.exp(-.5 * (np.maximum(0., np.abs(self.steps) - self.TAKEN) / self.LATE) ** 2))
 
     def correct(self, height):
         """The last seed taken was another one, at this height"""
         if self.before is None:
             return
-        since = self.height - self.anchored
-        self.height = self.before
+        self.heights, self.chance, moved = self.before
         self._take(height)
-        self.height += since
+        self.heights = self.heights + self.moved - moved
+        self.height += self.moved - moved
 
-    def measure(self, seed, planar, marker, forward, now):
+    def missed(self, heights, height):
+        """She went through a seed at this height, on the ladder as it was then, and it did not count"""
+        self._weigh(np.where(np.abs(heights - height) <= self.TAKEN, .1, 1.))
+
+    def under(self, height):
+        """Something stands in her way that ends at this height"""
+        self._weigh(np.where(self.heights < height, 1., 1e-5))
+
+    def measure(self, marker, here, seed, camera, now):
         """
-        Correct the estimate with a marker reading.
-
         Args:
-            seed: (x, z, y)
-            planar: Planar distance to the seed, metres
-            marker (Marker):
-            forward: Planar distance to the seed along the camera's view, metres
+            marker (Marker): Of this seed
+            here: Place of the rider (x, z)
+            seed: (x, z, height)
+            camera: Yaw of the view, degrees
             now (float): Seconds
-
-        Returns:
-            float: Correction applied, metres
         """
-        if marker is None:
-            return 0.
-        target = seed[2]
-        before = self.height
-        # PL20118 18:36:10-13: past the seed, behind the camera, its marker sat on the bottom edge,
-        # then on the top edge 2 s later, with ranges of 23 and 29 m. Only a seed in front of the
-        # camera gives its side by the row or the edge. Behind it, the range alone bounds the gap.
-        ahead = forward + CAMERA_BACK >= 4.
-        forward = max(0., forward)
-        rise = marker_rise(marker, forward) if ahead else None
-        side = None
-        if rise is not None:
-            # The error of the row's reading grows with the depth
-            sigma = .4 + (forward + CAMERA_BACK) * 20. / FOCAL
-            gain = self.var / (self.var + sigma ** 2)
-            self.height += gain * (target - rise - self.height)
-            self.var *= 1. - gain
-            if abs(rise) > max(1., 1.5 * sigma):
-                side = 1 if rise > 0 else -1
-        elif ahead and marker.bottom:
-            side = -1
-        elif ahead and marker.top:
-            side = 1
-        bounds = vertical_gap(marker.metres, planar) if marker.metres is not None else None
-        seen = side is not None
-        if bounds is not None:
-            low, high = bounds
-            if ahead and (marker.top or marker.bottom):
-                # Out of the view above or below: not level with the rider
-                low = min(high, max(low, 1.))
-            under = (target - high, target - low)
-            over = (target + low, target + high)
-            if side is None:
-                side = self._trend(seed, (low + high) / 2)
-            if side is None:
-                interval = min((under, over), key=lambda b: _outside(self.height, b))
-            else:
-                interval = under if side > 0 else over
-            self.height = min(max(self.height, interval[0]), interval[1])
-            self.ranged = seed, (low + high) / 2, self.height
-        elif side is not None and (target - self.height) * side < 0:
-            # The seed is on the other side of the estimate: at least level with it
-            self.height = target
-        # PL20134 23:24:44-25:26 (run 28, orb 3 at 224.6 m): each reading put the rider on the other side
-        # of the orb, 197 <-> 245 m, 40-50 m jumps between frames the buttons cannot fly (4.5 m/s). Keep
-        # the dead-reckoned height through such a jump until a second reading lands on the same side.
-        # A side seen on screen twice is no guess: 20118 12-22 18:20:37, the seed at the bottom edge with 20 m, then
-        # with 30 m, was refused as two different jumps while the probe went on climbing away from it.
-        if abs(self.height - before) > self.JUMP:
-            reads, wait, since = self.JUMP_READS, self.JUMP_TIME, now
-            if self.jumped is not None and abs(self.height - self.jumped[0]) <= self.JUMP_AGREE:
-                agree, since = self.jumped[1] + 1, self.jumped[2]
-            elif self.jumped is not None and seen and (self.height - target) * (self.jumped[0] - target) > 0:
-                agree, since = self.jumped[1] + 1, self.jumped[2]
-                reads, wait = 2, self.JUMP_SEEN
-            else:
-                agree = 1
-            if agree < reads or now - since < wait:
-                self.jumped, self.height = (self.height, agree, since), before
-                return 0.
-            self.jumped = None
-        else:
-            self.jumped = None
-        return self.height - before
+        rise = seed[2] - self.heights
+        u, v = marker_place(here, seed, rise[:, None], camera + self._YAW)
+        off = np.hypot(u - marker.place[0], v - marker.place[1])
+        fit = np.exp(-.5 * (off / self.PLACE) ** 2) @ self._YAW_CHANCE + self.MISREAD
+        if marker.metres is not None:
+            distance = np.hypot(math.dist(here, seed[:2]), rise + FEET)
+            fit = fit * (np.exp(-.5 * ((distance - marker.metres - .5) / self.RANGE) ** 2) + self.MISREAD)
+        self._weigh(fit ** min(1., (now - self.looked) / self.FRESH))
+        self.looked = now
 
-    def _trend(self, seed, gap):
-        """
-        PL20118 20:13:22-27: behind the camera, a dive took the range from 23 to 47 m: the seed was above.
-        The side whose gap, moved by the dead-reckoned height change since the last range, matches the
-        new range best, when that move is clear.
+    # The view may read some degrees off
+    _YAW = np.arange(-15., 16., 5.)
+    _YAW_CHANCE = np.exp(-.5 * (_YAW / 6.) ** 2) / np.exp(-.5 * (_YAW / 6.) ** 2).sum()
 
-        Returns:
-            int | None: 1 if the seed is above the rider, -1 below
-        """
-        if self.ranged is None or self.ranged[0] != seed:
-            return None
-        _, last, height = self.ranged
-        moved = self.height - height
-        if abs(moved) < 2.:
-            return None
-        # Signed gap, seed minus rider, under each hypothesis for the last reading
-        above = abs(abs(last - moved) - gap)
-        below = abs(abs(-last - moved) - gap)
-        if abs(above - below) < 1.5:
-            return None
-        return 1 if above < below else -1
 
 def marker_place(here, seed, rise, camera):
     """
     Where the marker of a seed `rise` metres over the rider is drawn, in half axes of MARKER_EDGE from its centre.
-    Out of the view it sits on that ring, a seed behind the camera on its true side. Over 126 frames of eight recorded
-    rounds the middle error is 0.09.
+    Out of the view it sits on that ring, a seed behind the camera on its true side. Over 176 frames of the ten rounds
+    of 12-24 the middle error is .04, nine of ten are under .17. `rise` and `camera` may be arrays.
     """
-    yaw, pitch = math.radians(camera), math.radians(CAMERA_PITCH)
+    yaw, pitch = np.radians(camera), math.radians(CAMERA_PITCH)
     dx, dz = seed[0] - here[0], seed[1] - here[1]
-    forward = dx * math.sin(yaw) + dz * math.cos(yaw) + CAMERA_BACK
-    side = dx * math.cos(yaw) - dz * math.sin(yaw)
+    forward = dx * np.sin(yaw) + dz * np.cos(yaw) + CAMERA_BACK
+    side = dx * np.cos(yaw) - dz * np.sin(yaw)
     depth = forward * math.cos(pitch) - rise * math.sin(pitch)
     up = forward * math.sin(pitch) + rise * math.cos(pitch)
     cx, cy, a, b = MARKER_EDGE
-    scale = FOCAL / max(abs(depth), .3)
+    scale = FOCAL / np.maximum(np.abs(depth), .3)
     u, v = (640 + scale * side - cx) / a, (360 - scale * up - cy) / b
-    radius = math.hypot(u, v)
-    return (u / radius, v / radius) if radius and (depth <= 0 or radius > 1.) else (u, v)
+    radius = np.hypot(u, v)
+    onto = np.where((depth <= 0) | (radius > 1.), np.maximum(radius, 1e-6), 1.)
+    return u / onto, v / onto
 
 
 def marker_error(marker, here, seed, camera):
@@ -341,13 +292,11 @@ def marker_error(marker, here, seed, camera):
     changes sides within a few degrees.
     """
     planar = math.dist(here, seed[:2])
-    rises = {math.sqrt(max(0., (marker.metres + part) ** 2 - planar ** 2)) for part in (0., .5, 1.)}
-    cx, cy, a, b = MARKER_EDGE
-    seen = (marker.x - cx) / a, (marker.y - cy) / b
-    error = min(math.dist(marker_place(here, seed, rise, camera + off), seen)
-                for rise in rises | {-rise for rise in rises} for off in MARKER_YAW)
+    gap = np.sqrt(np.maximum(0., (marker.metres + np.array((0., .5, 1.))) ** 2 - planar ** 2))
+    u, v = marker_place(here, seed, np.concatenate((gap, -gap))[:, None] - FEET, camera + MARKER_YAW)
+    error = np.hypot(u - marker.place[0], v - marker.place[1]).min()
     # A range shorter than the planar distance is not that seed's either
-    return error + .15 * max(0., planar - marker.metres - 1.)
+    return float(error) + .15 * max(0., planar - marker.metres - 1.)
 
 
 def _line_distance(point, a, b):
@@ -358,17 +307,17 @@ def _line_distance(point, a, b):
     return math.dist(point, (a[0] + t * dx, a[1] + t * dz))
 
 
+def flat(place):
+    """A place with its height as it counts for a seed"""
+    return place[0], place[1], UPRIGHT * place[2]
+
+
 def closest(a, b, point):
     """Distance of a place from the way between two others, metres"""
     way, off = [q - p for p, q in zip(a, b)], [q - p for p, q in zip(a, point)]
     length = sum(w * w for w in way)
     t = 0. if not length else max(0., min(1., sum(w * o for w, o in zip(way, off)) / length))
     return math.dist(point, [p + t * w for p, w in zip(a, way)])
-
-
-def _outside(value, bounds):
-    low, high = bounds
-    return max(0., low - value, value - high)
 
 
 class CameraFilter:
@@ -426,7 +375,7 @@ class Pilot:
     # Planar distance and height tolerance at a seed, metres
     LEVEL = .8
     # Seconds without planar motion while steering before pressing the stick again, then climbing
-    STALL = 1.2
+    STALL = .9
     # Seconds without a place on the minimap flown by the model, then she stands still, and until that is reported
     BLIND = 1.2
     LOST = 3.
@@ -458,6 +407,9 @@ class Pilot:
     # obstacle the grid does not know (a tree, a rock)
     ESCAPE_CLIMB = 15.
     ESCAPE_HEIGHT = 5.
+    # She moves again so far from where she stalled, and is past the obstacle there, metres
+    FREE = 1.5
+    OVER = 6.
     # The other side of the seed is only tried with less than this to its height, metres
     NEAR_GAP = 6.
 
@@ -479,11 +431,10 @@ class Pilot:
         self.previous = None
         self.pending = None
         self.pending_since = self.lower_since = 0.
-        # (seed, when) she went through by the estimate, the counter does not show it yet
+        # (seed, when, heights) she went through by the estimate, the counter does not show it yet
         self.passed = None
         # When the speed was read last
         self.clocked = -math.inf
-        self.misses = 0
         self.stall = None
         self.stalls = 0
         # Planned way round an obstacle to the seed (x, z, height)
@@ -567,26 +518,25 @@ class Pilot:
         if score is None or score <= self.count or score > self.total:
             self.pending = None
             return False
-        if score != self.count + 1:
+        # Very likely the next one. If it was not, the marker tells (_other_seed)
+        took = self.left[:score - self.count]
+        jump = len(took) > 1
+        if jump or score == self.total:
+            # The last one ends the round here, so it is read twice too, or the HUD goes
             if score != self.pending:
                 self.pending, self.pending_since = score, now
                 return False
-            if now - self.pending_since < self.JUMP_TIME:
+            if jump and now - self.pending_since < self.JUMP_TIME:
                 return False
-            took = self.left[:score - self.count]
             if self.previous is not None and math.dist(self.previous[1], self.seeds[took[-1]][:2]) > self.JUMP_NEAR:
                 # Read twice, yet nowhere near the seed it would have just taken
                 self.pending = None
                 return False
-        else:
-            # Very likely the next one. If it was not, the marker tells (_other_seed)
-            took = [self.index]
         self.pending = None
         self.taken += took
         self.shown = []
         self.altitude.anchor(self.seeds[took[-1]][2])
         self.passed = None
-        self.misses = 0
         self.stalls = 0
         self.escapes = []
         self.escape = None
@@ -639,7 +589,7 @@ class Pilot:
                     f'{", ".join(str(k + 1) for k in later) or "none"}')
         self.shown = []
         self.pressed = self.stall = self.passed = None
-        self.misses = self.stalls = 0
+        self.stalls = 0
         self.detour, self.escape, self.escapes = [], None, []
 
     def _counter_due(self, planar):
@@ -831,8 +781,6 @@ class Pilot:
     PULSE = .25
     # Metres over the top of an obstacle
     CLEAR = 1.5
-    # Metres over or under a seed it is tried next, when it was passed without a count
-    SEARCH = (0., 0., 2.5, -2.5, 5., -5., 0.)
     # Seconds until the counter shows a seed
     COUNTED = .8
 
@@ -849,20 +797,18 @@ class Pilot:
         if self.detour:
             return [(*p, self.REACH) for p in (*self.detour, self.seeds[self.index])][:3]
         left = self.left[:4]
-        if len(left) > 1 and (self.passed is not None and self.passed[0] == self.index
-                              or closest((*here, self.altitude.height), place, self.seeds[left[0]]) <= self.REACH):
+        off = closest(flat((*here, self.altitude.height)), flat(place), flat(self.seeds[left[0]]))
+        if len(left) > 1 and (self.passed is not None and self.passed[0] == self.index or off <= self.REACH):
             # Through it already, only the counter does not show it yet
             left = left[1:]
         route, start = [], here
-        aside = self.SEARCH[min(self.misses, len(self.SEARCH) - 1)]
         for i in left:
             seed = self.seeds[i]
             route += self._over(start, seed, self.altitude.height if start is here else -math.inf)
             for ring in self.loose.get(i, ()):
                 if start is not here or math.dist(here, seed[:2]) > math.dist(ring[:2], seed[:2]) + 1.:
                     route.append((*ring, self.THROUGH))
-            height = seed[2] + (aside if i == self.index else 0.)
-            route.append((*seed[:2], height, self.THROUGH if i in self.ringed else self.REACH))
+            route.append((*seed, self.THROUGH if i in self.ringed else self.REACH))
             start = seed
         return route[:3]
 
@@ -874,17 +820,22 @@ class Pilot:
                 return [down] if height >= obstacle.top + .5 else [up, down]
         return []
 
-    def _fly(self, here, seed, now):
-        """The inputs that bring her through this seed and the next ones soonest, tried out on the model of the mount"""
+    def _stalled(self, here, now):
+        """The stick is pushed, but she has been at the same place for STALL seconds"""
         if self.stick.point is None:
             self.stall = None
         elif self.stall is None or math.dist(self.stall[1], here) > 1.:
             self.stall = now, here
-        elif now - self.stall[0] > self.STALL:
+        return self.stall is not None and now - self.stall[0] > self.STALL
+
+    def _fly(self, here, seed, now):
+        """The inputs that bring her through this seed and the next ones soonest, tried out on the model of the mount"""
+        if self._stalled(here, now):
             obstacle = next((o for o in self.course.obstacles if o.between(here, seed)), None)
             if obstacle is not None and self.altitude.height > obstacle.top - 6.:
                 # Against it, so she is lower than believed
-                self.altitude.height, self.altitude.var, self.stall = obstacle.top - 6., 9., None
+                self.altitude.under(obstacle.top - 3.)
+                self.stall = None
                 return 'against'
             self._escape(here, seed, seed[2] - self.altitude.height, now)
             return 'stall'
@@ -913,10 +864,13 @@ class Pilot:
 
     def _get_free(self, here, seed, now):
         """On the way out of an obstacle: beside the way to the seed, and well past its height, no matter how far"""
+        if (self.escape is None or not self.escape[1]) and self._stalled(here, now):
+            self._escape(here, seed, seed[2] - self.altitude.height, now)
         rise = self._escape_rise(here, seed, seed[2] - self.altitude.height, now)
         aside = self.escape[2] if self.escape is not None and now < self.escape[0] else 0.
         self._push(bearing(here, self._waypoint(here, seed)) + aside)
-        self._set_vertical(0 if abs(rise) <= self.LEVEL or not self.ui.is_flying() else 1 if rise > 0 else -1)
+        self._lift(0 if abs(rise) <= self.LEVEL or not self.ui.is_flying() else 1 if rise > 0 else -1,
+                   self.altitude.height + rise)
         return 'free'
 
     def _waypoint(self, here, seed):
@@ -967,16 +921,18 @@ class Pilot:
         self.stall = None
         self._let_go()
         if not self.escapes:
-            # A cycle: press again and a step aside (about 5 s), then straight up well over the obstacle,
-            # the seed's side vertically, decided before the first move changes the estimate, the other
-            # side and aside, and the walk grid's way round last. PL10117 12-20 12:24-27: 150 s against
-            # a tree or rock 35 m before orb 4 that the grid does not have; the mount flies, height
-            # clears it. PL12061 21:31:16: 12 m under orb 4, the other vertical side dove 8 m more.
+            # A cycle: up over it, the seed's side vertically, decided before the first move changes the estimate, the
+            # other side and aside, and the walk grid's way round last. PL10117 12-20 12:24-27: 150 s against a tree
+            # or rock 35 m before orb 4 that the grid does not have; the mount flies, height clears it. 20039 12-24
+            # 19:20:02: a crate on a crane, 4 s of pressing again and a step aside before the climb did nothing.
+            # PL12061 21:31:16: 12 m under orb 4, the other vertical side dove 8 m more.
             towards = 1 if rise >= 0 else -1
-            self.escapes = [(0, 0.), (0, 70.), (1, 0., self.ESCAPE_CLIMB), (towards, 0.), (-towards, 0.),
-                            (0, -70.), 'detour']
+            self.escapes = [(1, 0., self.ESCAPE_CLIMB), (0, 70.), (towards, 0.), (-towards, 0.), (0, -70.), 'detour']
             if abs(rise) >= self.NEAR_GAP:
                 self.escapes.remove((-towards, 0.))
+            if not self.count and len(self.trail) < 3:
+                # Never moved: the stick held from the countdown on does nothing until it is pressed again
+                self.escapes.insert(0, (0, 0.))
             if not self.ui.is_flying():
                 # On the ground: no climbing, the grid's way round once pressing again failed
                 self.escapes = [(0, 0.), 'detour', (0, 70.), (0, -70.)]
@@ -1008,8 +964,8 @@ class Pilot:
 
     def _escape_rise(self, here, seed, rise, now):
         """
-        Vertical input while getting free: the escape's own, then hold the new height until 6 m
-        closer to the seed than where it stalled, past the obstacle, or 6 m from the seed.
+        Vertical input while getting free: the escape's own until she moves on (over it) or is far enough, then hold
+        the new height for OVER metres, past the obstacle, or until near the seed.
         """
         if self.escape is None:
             return rise
@@ -1020,13 +976,12 @@ class Pilot:
             # No planar stall while on the way up or down, nor right after
             self.stall = None
             gap = target - self.altitude.height
-            if gap * vertical > .5:
+            if gap * vertical > .5 and math.dist(here, origin) < self.FREE:
                 return gap
             # There: hold it from here on
             until = now
             self.escape = (now, vertical, self.escape[2], origin, target)
-        planar = math.dist(here, seed[:2])
-        if vertical and now < until + 5. and planar > min(6., math.dist(origin, seed[:2]) - 6.):
+        if vertical and now < until + 5. and math.dist(here, origin) < self.OVER and math.dist(here, seed[:2]) > 4.:
             return 0.
         self.escape = None
         return rise
@@ -1077,11 +1032,14 @@ class Pilot:
                 # The HUD goes when the last seed registers. Anything else is a failure. PL20041,
                 # 07:35:53: the HUD check missed twice over bright water while the clock showed 00:40.
                 self._release()
+                if not inactive.started():
+                    ui._mg_race_over = now
                 if inactive.start().reached():
                     # The last two seeds can go in one frame gap, the counter never read in between
                     return self.count >= total - 2 and self._near_last()
                 continue
             inactive.clear()
+            ui._mg_race_over = None
             # A flight course cannot be finished on the ground: the mount landed or ran out of stamina.
             # Take off again rather than leave the round, it counts once the clock ends.
             if self.course.kind != 1 or ui.is_flying():
@@ -1149,9 +1107,8 @@ class Pilot:
                     # Steer by the marker: the view's yaw it shows beats the cone's
                     camera = self.camera.camera = seen
                     self.motion.view = (camera + GotoController.CONE_OFFSET) % 360
-                # Along the camera's view, negative behind the rider
-                forward = planar * math.cos(math.radians(angle_diff(bearing(here, seed), camera)))
-                self.altitude.measure(seed, planar, marker, forward, now)
+                if marker is not None:
+                    self.altitude.measure(marker, here, seed, camera, now)
             self._ceiling(here, marker, now)
             turned = self._turn_view(here, seed, camera, now)
             free = self.escape is not None or not ui.is_flying()
@@ -1159,26 +1116,25 @@ class Pilot:
             rise = seed[2] - self.altitude.height
             logger.info(f'T02 pilot {self.count}/{total} dt={dt:.2f} P={here} h={planar:.1f}m '
                         f'y={self.altitude.height:.1f} rise={rise:+.1f} '
-                        f'M={None if marker is None else (marker.x, marker.y, marker.metres)} {mode} v={self.vertical}')
+                        f'M={None if marker is None else (marker.x, marker.y, marker.metres)} C={camera:.0f} {mode} '
+                        f'v={self.vertical}')
         return False
 
     def _pass(self, before, here, now):
         """
         Through the seed by the estimate, since the last picture, but no count: the estimate is wrong. The counter
-        takes some time to change.
+        takes some time to change, within .2 s on 130 seeds of 12-24.
         """
         seed = self.seeds[self.index]
         if self.passed is None:
-            if closest(before, (*here, self.altitude.height), seed) <= PICKUP:
-                self.passed = self.index, now
+            if closest(flat(before), flat((*here, self.altitude.height)), flat(seed)) <= PICKUP:
+                self.passed = self.index, now, self.altitude.heights
             return
-        if now - self.passed[1] < self.COUNTED:
+        if now - self.passed[1] < self.COUNTED or self.pending is not None:
             return
+        self.altitude.missed(self.passed[2], seed[2])
         self.passed = None
-        self.misses += 1
         logger.info(f'T02: no count at seed {self.index + 1}, passed at {here}, {self.altitude.height:.1f}m')
-        # Lower or higher than believed: the markers may tell from here on
-        self.altitude.var = max(self.altitude.var, 9.)
 
     def _near_last(self):
         if self.previous is None:

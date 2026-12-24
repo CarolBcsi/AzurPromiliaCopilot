@@ -132,7 +132,10 @@ class Obstacle:
 # 10041: a trunk over the water, 1.2 m behind seed 6. Pressed against it at (-61..-50, -368) the mount came up 1 m in
 # 2 s, and eight rounds of 12-15 to 12-24 lost 16-49 s there. From (-55.5, -370.3), +-1.5 m, five of them went up freely
 # and passed at 108.5 m and higher. Further south-east, at (-52, -375), a canopy ends the climb at 107.6 m.
-OBSTACLES = {10041: (Obstacle((-66., -366.9), (-44., -366.9), 110., ((-55.5, -370.3), (-56., -363.))),)}
+# 20039: a crate on a crane over the water between seeds 8 and 9. 12-24 19:20:01-10 the mount stood at (569, 471..475)
+# until it was over 209 m, 12 s of a round of 42.
+OBSTACLES = {10041: (Obstacle((-66., -366.9), (-44., -366.9), 110., ((-55.5, -370.3), (-56., -363.))),),
+             20039: (Obstacle((565.8, 466.), (565.8, 480.), 211., ((571., 471.5), (560.5, 473.))),)}
 
 
 # The place of a ring is its foot, the seed in it stands this much higher (130 of the 163 rings of 19 courses)
@@ -342,7 +345,7 @@ def _intercept(previous, here, target, interval):
     return (direct + max(-20., min(20., angle_diff(aim, direct)))) % 360.
 
 
-def _medal(image, button):
+def _medal(image, button, search=None):
     """
     A drawer medal, also with the green tick of a tier already won. PL10041 05:41:39-42:14 (silver and
     bronze won): the tick over the silver chest's lower right corner took the full template to .79, its
@@ -351,7 +354,7 @@ def _medal(image, button):
     """
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return False
-    x1, y1, x2, y2 = get_button(button).search
+    x1, y1, x2, y2 = search or get_button(button).search
     area = image[y1:y2, x1:x2]
     for template in get_button(button).templates:
         tpl = getattr(template, 'image', None)
@@ -374,14 +377,10 @@ def _drawer(ui, course):
     if ((ui.appear(MG_DRAWER_GOLD) or _medal(ui.device.image, MG_DRAWER_GOLD))
             and (ui.appear(MG_DRAWER_SILVER) or _medal(ui.device.image, MG_DRAWER_SILVER))):
         return True
-    # PL10077 and PL12061: five paragraphs of flight instructions
-    # move both medals down 124px. The Start button stays in place.
-    # Search the original icon templates without moving their saved buttons.
-    image = ui.device.image
-    if course.kind != 1 or getattr(image, 'shape', None) != (720, 1280, 3):
-        return False
-    return all(any(t.match(image, similarity=.88, search=area) for t in get_button(icon).templates)
-               for icon, area in ((MG_DRAWER_GOLD, (804, 427, 859, 478)), (MG_DRAWER_SILVER, (804, 459, 859, 510))))
+    # 10077 and 12061: five paragraphs of flight instructions move both medals down 124 px, the start button stays in
+    # place. 10077 12-24 19:52: with the ticks of two stars the whole medals did not match there, 35 s before the drawer
+    return (course.kind == 1 and _medal(ui.device.image, MG_DRAWER_GOLD, (804, 427, 859, 478))
+            and _medal(ui.device.image, MG_DRAWER_SILVER, (804, 459, 859, 510)))
 
 
 def _recross(stick, ui, course, index, approach, timer):
@@ -1053,7 +1052,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
 
 def mount_race(ui, spec: MinigameSpec) -> str:
     from tasks.explore.minigames.race_finish import (
-        claim_finish, pending_finish, remember_finish, resume_finish, wait_finish,
+        claim_finish, land_at_finish, pending_finish, remember_finish, resume_finish, wait_finish,
     )
 
     course = Course.from_spec(spec)
@@ -1076,6 +1075,7 @@ def mount_race(ui, spec: MinigameSpec) -> str:
         return FAILED
     logger.info(f'T02 pl={spec.id}: {len(course.seeds)} seeds, gold {course.gold}s, course limit {course.limit}s')
     ui._mg_active_race = course
+    passed, ui._mg_race_over = False, None
     try:
         left = _wait_clock(ui, spec, course)
         if left is None:
@@ -1084,9 +1084,10 @@ def mount_race(ui, spec: MinigameSpec) -> str:
         # exploration panel below one star (a T05 chick course at 5/19, 2026-12-15).
         timer = Timer(left).start()
         passed = _race(ui, course, timer)
-        finish_time = timer.current_time()
+        # The pilot waits for a second look without the HUD of the race, the clock stopped at the first
+        finish_time = ui._mg_race_over or timer.current_time()
     finally:
-        if ui.is_in_main():
+        if ui.is_in_main() and not (passed and ui.is_flying()):
             ui._mg_dismount()
     if not passed:
         return FAILED
@@ -1097,5 +1098,6 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     gold = finish_time <= course.gold
     logger.info(f'T02 pl={spec.id}: finished in {finish_time:.1f}s, gold {course.gold}s')
     remember_finish(ui, spec, gold)
+    land_at_finish(ui, spec, course.seeds[-1][2])
     ui._mg_dismount()
     return claim_finish(ui, spec, gold)

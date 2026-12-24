@@ -4,6 +4,7 @@ T02 pilot: every course flown in a simulator with the flight that was measured i
 The pilot sees what the device shows: a noisy place and cone, the seed counter, the speed, and the blue marker with its
 range cut to whole metres, on the edge of the view when the seed is out of it.
 """
+import itertools
 import math
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -15,7 +16,7 @@ from alasio.base.timer import Timer
 from tasks.explore.minigames import race, race_motion, race_pilot
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.race_motion import Motion, best_inputs, wrap
-from tasks.explore.minigames.race_pilot import Altitude, Marker, Pilot, vertical_gap
+from tasks.explore.minigames.race_pilot import Altitude, Marker, Pilot
 from tests.explore.race_sim import Mount
 
 ALL_COURSES = [10053, 12081, 10048, 10077, 10039, 10041, 10107, 10117, 12061, 20017, 20018, 20039, 20040,
@@ -55,6 +56,7 @@ VARIANTS = {
     'blind': dict(blind=.15), 'no_rings': dict(rings=0.), 'camera_low': dict(pitch=5.), 'camera_high': dict(pitch=11.),
     'starts_higher': dict(lift=9., floor=30.), 'starts_lower': dict(lift=-9., floor=30.),
     'cone_off': dict(cone=25.), 'cone_flips': dict(flip=(10, 11, 40)), 'held_stick': dict(held=True),
+    'covered': dict(hide=2.), 'high_seeds': dict(upright=2.5), 'flat_seeds': dict(upright=1.2),
 }
 
 
@@ -62,6 +64,16 @@ VARIANTS = {
 @pytest.mark.parametrize('pl', [10041, 10117, 20118, 20134])
 def test_another_host_mount_or_camera_is_flown_as_well(fly, pl, variant):
     assert fly(pl, **VARIANTS[variant])[1]
+
+
+@pytest.mark.parametrize('blink', [False, True])
+def test_a_look_without_the_hud_does_not_stop_the_clock(clock, monkeypatch, blink):
+    # The HUD is hard to read over bright water, the round ends later by its counter
+    mount, looks = Mount(clock, 20042, seed=20042, misread=0.), itertools.count(1)
+    monkeypatch.setattr(race_pilot, '_active', lambda ui: not (blink and next(looks) == 30))
+    monkeypatch.setattr(race_pilot, '_clock_running', lambda ui: False)
+    won, seconds = mount.fly(monkeypatch)
+    assert won and seconds > 20. and mount.ui._mg_race_over is None
 
 
 # Recorded 12-24 17:20: (seconds, x, z) of the pictures, the inputs (seconds, angle off the view), the view, the speed
@@ -278,11 +290,9 @@ def test_a_seed_just_flown_through_is_not_turned_back_to(clock):
     pilot.altitude.height = seed[2]
     pilot._pass((*before, seed[2]), (seed[0], seed[1] + 1.), 1.)
     assert pilot._route((seed[0], seed[1] + 3.), (seed[0], seed[1] + 6., seed[2]))[0][:3] == after
-    # No count for a while: she did not get it. The second time it is looked for higher
+    # No count for a while: she did not get it
     pilot._pass((seed[0], seed[1] + 3., seed[2]), (seed[0], seed[1] + 9.), 1.9)
     assert pilot._route((seed[0], seed[1] + 9.), (seed[0], seed[1] + 9., seed[2]))[0][:3] == seed
-    pilot.misses = 2
-    assert pilot._route((seed[0], seed[1] + 9.), (seed[0], seed[1] + 9., seed[2]))[0][2] == seed[2] + 2.5
 
 
 def test_the_height_of_a_wrong_pickup_is_taken_back():
@@ -290,25 +300,24 @@ def test_the_height_of_a_wrong_pickup_is_taken_back():
     altitude.move(8., 1.)
     # Taken for the seed at 130 m, it was one at 109
     altitude.anchor(130.)
-    assert altitude.height == 127.5
+    assert 127. < altitude.height < 129.
     altitude.move(-3., 1.)
     altitude.correct(109.)
-    assert altitude.height == 105.
+    assert altitude.height == pytest.approx(105., abs=1.)
 
 
-def test_range_bounds_the_vertical_gap():
-    # PL10107: 30 m range at 24.7 m planar on the starting line, the second seed 16 m higher
-    low, high = vertical_gap(30, 24.7)
-    assert low <= 16.1 <= high and high - low < 4.5
-    # Planar further than the range: no reading
-    assert vertical_gap(5, 9.) is None
+def look(altitude, marker, planar, seed, now):
+    """A look at a seed so many metres in front of the rider"""
+    altitude.measure(Marker(*marker), (seed[0], seed[1] - planar), seed, 0., now)
 
 
 def test_marker_on_the_bottom_edge_puts_the_seed_under_the_rider():
     # PL10107, 01:38:44: 9 m on the bottom edge 1.6 m from the seed, estimated level with it
     altitude = Altitude(157.3)
-    altitude.measure((-114.9, 649.4, 157.3), 1.6, Marker(631, 600, 9), 1.6, 0.)
-    assert altitude.height >= 157.3 + 7.
+    for now in (0., .3, .6, .9):
+        look(altitude, (631, 600, 9), 1.6, (-114.9, 649.4, 157.3), now)
+    # Her feet are 9 m over it, the height she passes seeds at 2.75 m more
+    assert altitude.height == pytest.approx(157.3 + 12., abs=1.)
 
 
 @pytest.mark.parametrize('planar,rise,row', [
@@ -316,45 +325,59 @@ def test_marker_on_the_bottom_edge_puts_the_seed_under_the_rider():
     (27.7, -16.5, 553), (34.2, -16.5, 513), (16., -5.9, 452), (12.7, -6., 471), (20.3, 3.4, 191),
     (11.8, -.3, 277), (24.9, 0., 299),
 ])
-def test_marker_row_gives_the_side_and_size_of_the_gap(planar, rise, row):
-    measured = race_pilot.marker_rise(Marker(640, row, None), planar)
-    assert abs(measured - rise) <= 1.5 + .1 * planar
+def test_the_row_of_the_marker_shows_the_height_of_the_seed(planar, rise, row):
+    _, v = race_pilot.marker_place((0., 0.), (0., planar), rise, 0.)
+    assert race_pilot.MARKER_EDGE[1] + v * race_pilot.MARKER_EDGE[3] == pytest.approx(row, abs=26.)
 
 
 def test_range_corrects_an_underestimated_climb():
     altitude = Altitude(141.3)
     altitude.move(4., 1.)
     # Truly 8 m up, 8 m under a seed 16 m above the start at 10 m planar
-    altitude.measure((0., 10., 157.3), 10., Marker(640, 160, 13), 10., 1.)
-    assert altitude.height > 147.
+    for now in (1., 1.3):
+        look(altitude, (640, 160, 14), 10., (0., 10., 157.3), now)
+    assert 147. < altitude.height < 151.
 
 
-def test_altitude_holds_through_a_jump_until_three_readings_agree():
+def test_one_wrong_look_does_not_move_the_rider():
     # PL20134 23:24:44-25:26: readings put the rider 197 <-> 245 m around orb 3 at 224.6 m, frame to frame
     seed = (0., 0., 224.6)
     altitude = Altitude(245.)
-    # A 25 m range 4 m out with the marker on the top edge: 24.7 m under the orb, a 45 m jump
-    top = Marker(640, 132, 25)
-    assert altitude.measure(seed, 4., top, 4., 0.) == 0. and altitude.height == 245.
-    # Three looks at .12 s see the same wrong picture
-    assert altitude.measure(seed, 4., top, 4., .12) == 0. and altitude.measure(seed, 4., top, 4., .24) == 0.
-    assert altitude.height == 245.
-    # An agreeing reading a second after the first is taken
-    altitude.measure(seed, 4., top, 4., 1.)
-    assert altitude.height < 205.
-    # Small corrections pass at once
-    altitude.measure(seed, 4., Marker(640, 132, 22), 4., 1.1)
-    assert altitude.height == pytest.approx(224.6 - (22 ** 2 - 16) ** .5, abs=1.5)
+    under, top = (640, 600, 18), (640, 132, 25)
+    look(altitude, under, 4., seed, 0.)
+    for n in range(1, 9):
+        look(altitude, top if n % 3 == 0 else under, 4., seed, .12 * n)
+        assert altitude.height == pytest.approx(245., abs=1.5)
+    # A second of it is no misread
+    for n in range(9, 20):
+        look(altitude, top, 4., seed, .12 * n)
+    assert altitude.height == pytest.approx(224.6 - 22., abs=1.5)
 
 
-def test_a_side_seen_twice_corrects_the_height_although_it_still_moves():
+def test_a_seed_out_of_the_view_corrects_the_height_although_it_still_moves():
     # 20118, 12-22 18:20:37-39: the seed 20 m, then 30 m under the rider, believed 8 m under it. Both were refused
-    seed = (0., 0., 240.7)
-    altitude = Altitude(232.7)
-    assert altitude.measure(seed, 6.4, Marker(425, 566, 20), 6.4, 0.) == 0.
-    altitude.move(8., .8)
-    altitude.measure(seed, 6.1, Marker(544, 594, 30), 6.1, .8)
-    assert altitude.height == pytest.approx(240.7 + 29.4, abs=1.)
+    seed, here, camera = (0., 0., 240.7), (0., -6.4), 120.
+    altitude, height = Altitude(232.7), 260.
+    for n in range(7):
+        # Behind the camera on the left, drawn on the lower edge
+        u, v = race_pilot.marker_place(here, seed, seed[2] - height, camera)
+        cx, cy, a, b = race_pilot.MARKER_EDGE
+        marker = Marker(int(cx + a * u), int(cy + b * v), int(math.hypot(6.4, height - 2.75 - seed[2])))
+        assert marker.bottom and marker.x < 600
+        altitude.measure(marker, here, seed, camera, .2 * n)
+        altitude.move(1.8, .2)
+        height += 1.8
+    assert altitude.height == pytest.approx(height, abs=1.)
+
+
+def test_a_seed_passed_without_a_count_was_higher_or_lower():
+    altitude = Altitude(150.)
+    altitude.missed(altitude.heights, 150.)
+    assert abs(altitude.height - 150.) > 1.4
+    # Against something 160 m high she is under its edge
+    altitude = Altitude(161.)
+    altitude.under(157.)
+    assert 154. < altitude.height < 157.
 
 
 @pytest.mark.parametrize('failure', ['combat', 'popup', 'no_hud'])
@@ -399,8 +422,8 @@ def test_pilot_flies_on_through_one_frame_off_the_world_hud(clock, monkeypatch):
 
 
 def test_pilot_climbs_over_an_obstacle_before_the_grid_way_round(clock):
-    # PL10117 12-20 12:24-27: 150 s against a tree or rock the walk grid does not have. Press again and
-    # step aside (about 5 s), then straight up 15 m over the higher of rider and seed; the grid's way
+    # PL10117 12-20 12:24-27: 150 s against a tree or rock the walk grid does not have. 20039 12-24 19:20:02: 4 s of
+    # pressing again and a step aside. Straight up 15 m over the higher of rider and seed, then aside; the grid's way
     # round comes last.
     from tasks.map.route.walk import load_walk
 
@@ -411,16 +434,17 @@ def test_pilot_climbs_over_an_obstacle_before_the_grid_way_round(clock):
     seed = mount.course.seeds[2]
     here = (219.15, -441.86)
     pilot._escape(here, seed, 0., 10.)
-    assert pilot.escape is None and not pilot.detour
-    pilot._escape(here, seed, 0., 13.)
-    assert pilot.escape[1:3] == (0, 70.)
-    pilot._escape(here, seed, 0., 16.)
     assert pilot.escape[1] == 1 and pilot.escape[4] == pytest.approx(max(pilot.altitude.height, seed[2]) + 15.)
-    assert not pilot.detour
+    pilot._escape(here, seed, 0., 16.)
+    assert pilot.escape[1:3] == (0, 70.) and not pilot.detour
     # The way round after the vertical and side steps
     for t in range(4):
         pilot._escape(here, seed, 0., 20. + 3 * t)
     assert pilot.detour and all(point[2] == seed[2] for point in pilot.detour)
+    # Never moved from the start: the stick is pressed again first (20134)
+    pilot = Pilot(mount.ui, mount.course, Timer(50.).start(), mount)
+    pilot._escape(here, seed, 0., 10.)
+    assert pilot.escape is None and not pilot.detour
 
 
 def test_pilot_counter_rejects_a_far_jump_and_takes_a_steady_lower_count(clock):
@@ -441,6 +465,14 @@ def test_pilot_counter_rejects_a_far_jump_and_takes_a_steady_lower_count(clock):
     assert not any(pilot._count(0, 7. + i) for i in range(5)) and pilot.index == 2
 
 
+def test_the_last_seed_is_read_twice(clock):
+    # One misread of it ended the flight, the race ran on
+    pilot = pilot_of(20040, 14)
+    pilot.previous = (0., pilot.seeds[13][:2])
+    assert not pilot._count(15, 1.) and not pilot._count(14, 1.1) and not pilot._count(15, 1.5)
+    assert pilot._count(15, 1.6) and pilot.count == pilot.total
+
+
 def test_a_camera_reading_far_off_needs_a_second():
     camera = race_pilot.CameraFilter()
     camera.update(10., 0.)
@@ -459,4 +491,4 @@ def test_a_roof_over_the_rider_is_left_the_way_it_came(clock):
     assert not pilot.detour
     for i in range(6):
         pilot._ceiling((346.7, 684.5), Marker(645, 132, 24), 16. + i)
-    assert pilot.detour == [(346.7, 696.5, 150.)]
+    assert pilot.detour == [(346.7, 696.5, pytest.approx(150.))]

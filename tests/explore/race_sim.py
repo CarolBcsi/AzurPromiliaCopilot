@@ -16,6 +16,10 @@ from tasks.explore.minigames.race_pilot import Marker
 TRUNK = (-66., -44., -366.9), ((101.9, .9), (102.6, 1.2), (103.4, 2.9), (104.5, 3.3), (107., 3.3), (108.9, 2.4),
                                 (109.8, 0.))
 SLIDE = 1.3
+# The range under a marker is measured from so far under the height the camera looks from, metres
+FEET = 2.75
+# 20039, between seeds 8 and 9: a crate on a crane, x, z, radius and top
+CRATE = 563.6, 473., 5., 210.
 # The canopy south-east of it, x, z, radius and height: with the button held for 6 s the mount stayed under it
 ROOF = (-51.5, -375.5, 2., 107.6)
 
@@ -43,23 +47,28 @@ class Mount:
     RING = 1.5
     RING_TIME = 6.
 
-    def __init__(self, clock, pl, *, seed=0, look=.28, think=.17, slow=.05, delay=.29, ease=1., pickup=3.2, noise=.3,
-                 rings=2.2, misread=.02, lasting=.5, floor=3., trunk=False, skip=(), wall=None, roof=None, blind=0.,
-                 pace=1., lift=0., pitch=None, cone=0., flip=(), held=False):
+    def __init__(self, clock, pl, *, seed=0, look=.28, think=.17, slow=.05, delay=.29, ease=1., pickup=3.2, upright=1.6,
+                 noise=.3, rings=2.2, misread=.02, lasting=.5, floor=3., trunk=False, skip=(), wall=None, roof=None,
+                 blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0.):
         self.clock, self.framed = clock, clock.now
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.random = random.Random(seed)
         # Seconds from frame to frame, `slow` of them take twice as long, and until the pilot acts on it
         self.look, self.think, self.slow = look, think, slow
         self.pace, self.tilt = pace, pitch or race_pilot.CAMERA_PITCH
-        self.delay, self.ease, self.pickup, self.noise = delay, self.EASE * ease, pickup, noise
+        self.delay, self.ease, self.noise = delay, self.EASE * ease, noise
+        # How near a seed counts, metres aside, and above or below
+        self.pickup, self.upright = pickup, upright
         # Of a look: a wrong cone or counter, and no place at all, each for `lasting` seconds
         self.misread, self.blind, self.lasting, self.wrong = misread, blind, lasting, {}
         # How near a ring speeds her up, metres
         self.ring = rings
         # Ground so far under the course, the trunk of 10041, something round to fly over (x, z, radius, top) and
         # something she does not get up through (x, z, radius, height)
-        self.floor, self.trunk, self.wall, self.roof = floor, trunk, wall, roof or (ROOF if trunk else None)
+        self.floor, self.trunk, self.roof = floor, trunk, roof or (ROOF if trunk else None)
+        self.wall = wall or (CRATE if pl == 20039 else None)
+        # Of the looks with the marker on the lower edge: the stars of a chest cover it
+        self.hide = hide
         # The cone reads up to this far off the view and drifts, and the other way round on some frames, from to
         self.cone, self.cone_error, self.flip = cone, 0., flip
         # A stick held from the countdown on does nothing until it is pressed again (20134)
@@ -211,19 +220,22 @@ class Mount:
             self._collect()
 
     def _ground(self):
-        """Height of the course where it is nearest"""
+        """Height of the course where it is nearest, the lowest of legs over each other (20134, seeds 12 to 14)"""
         x, z, _ = self.pos
-        best = math.inf, 0.
+        near = []
         places = [self.course.start, *self.course.seeds]
         for a, b in zip(places, places[1:]):
             dx, dz = b[0] - a[0], b[1] - a[1]
             t = max(0., min(1., ((x - a[0]) * dx + (z - a[1]) * dz) / max(1e-6, dx * dx + dz * dz)))
-            best = min(best, (math.dist((x, z), (a[0] + t * dx, a[1] + t * dz)), a[2] + t * (b[2] - a[2])))
-        return best[1]
+            near.append((math.dist((x, z), (a[0] + t * dx, a[1] + t * dz)), min(a[2], b[2]) if dx * dx + dz * dz < 1.
+                         else a[2] + t * (b[2] - a[2])))
+        closest = min(near)[0]
+        return min(height for off, height in near if off <= closest + 8.)
 
     def _collect(self):
         inside = {i for i, s in enumerate(self.course.seeds)
-                  if i not in self.got and math.dist(self.pos, s) <= self.pickup}
+                  if i not in self.got and math.dist(self.pos[:2], s[:2]) <= self.pickup
+                  and abs(self.pos[2] - s[2]) <= self.upright}
         for i in inside - self.inside:
             if i in self.skip:
                 self.skip.discard(i)
@@ -317,9 +329,12 @@ class Mount:
         radius = math.hypot((x - cx) / a, (y - cy) / b)
         if radius > 1. or depth < 0:
             x, y = cx + (x - cx) / radius, cy + (y - cy) / radius
+        if y > cy + .6 * b and (radius > 1. or depth < 0) and self.misreads('hidden', lambda: True, self.hide):
+            return []
         x, y = int(x), int(y)
-        # Cut to whole metres
-        return [Marker(x, y, int(math.dist(self.pos, seed)) if ranged else None)]
+        # From her feet, cut to whole metres
+        feet = *self.pos[:2], self.pos[2] - FEET
+        return [Marker(x, y, int(math.dist(feet, seed)) if ranged else None)]
 
     def score(self, image):
         total = len(self.course.seeds)
