@@ -232,8 +232,8 @@ def _events(config, records, day, lang, now):
         if (sim.get('left') or '') >= day:
             name = GameEvent.find(int(ident)).cn
             if sim.get('left_at'):
-                out.append(text(lang, f'{name}：两次停在同一个页面，这天没有继续打，第二天接着打',
-                                f'{name}: got stuck on the same page twice, the run goes on the next day'))
+                out.append(text(lang, f'{name}：反复卡住，这天没有继续打，第二天接着打',
+                                f'{name}: got stuck again and again, goes on the next day'))
             else:
                 out.append(text(lang, f'{name}：打开的页面不是这个活动，这天没有打，第二天再试',
                                 f'{name}: the page that opened was not the one of this event, tried again the '

@@ -9,7 +9,8 @@ What a sim is comes from assets/event/sim/<id>.json, a new one needs its data an
 Config record of an event (tasks/event/record.py), field `sim`: {"end": 202, "best": 9818, "tried": 9818, "more": 0}:
 the ending the run in progress is for, the best final score seen, the one the endless trial was last fought with, and
 runs played after the last ending. "left": "2026-12-23" is the game day the event was left out on: its page had another
-name, or it got stuck on "left_at": "run" twice. "stuck": {"2026-12-23": ["run"]} are the pages of the stops of a day.
+name, or it got stuck too often, the last time on "left_at": "run". "stuck": {"2026-12-23": [["run", 2]]} are the stops
+of a game day: page and day of the run.
 """
 import re
 from difflib import SequenceMatcher
@@ -76,6 +77,8 @@ SIM_GUIDE_QUIET = 8
 SIM_GUIDE_PAGES = 4
 # Times a run falls back to the page of the sim before it counts as stuck
 SIM_OPENED = 3
+# Stops of a game day after which the sim is left out, wherever they were
+SIM_STOPS = 3
 # Pages of a run whose X asks to leave it, the one of the trainings leads to the first
 SIM_LEAVE_PAGES = ('run', 'trial', 'train')
 
@@ -627,9 +630,9 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
 
     def sim_stuck_again(self, error):
         """
-        After a stop the game is restarted and the run goes on. The second one on the same page of a day would only
-        repeat: the sim is left out until the reset, and the run left without another restart where its page has a way
-        out. The game keeps it.
+        After a stop the game is restarted and the run goes on. The second one on the same page of the same day of the
+        run would only repeat, and the third one of a game day is enough in any case: the sim is left out until the
+        reset, and the run left without another restart where its page has a way out. The game keeps it.
 
         Args:
             error (GameStuckError | GameTooManyClickError):
@@ -638,11 +641,13 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             bool: If the run was left, the error is to be raised otherwise
         """
         day = server_day()
-        pages = self.sim_record().get('stuck', {}).get(day, [])
-        self.sim_record_set(stuck={day: [*pages, self.sim_at]})
-        if self.sim_at not in pages:
+        stops = self.sim_record().get('stuck', {}).get(day, [])
+        # The same before and after a restart: the day is known from the page of the sim until the run page is read
+        stop = [self.sim_at, self.state.day if self.sim_day_read else self.sim_day_next]
+        self.sim_record_set(stuck={day: [*stops, stop]})
+        if stop not in stops and len(stops) + 1 < SIM_STOPS:
             return False
-        self.sim_leave_out(f'Stuck on the page "{self.sim_at}" for the second time today: {error}', at=self.sim_at)
+        self.sim_leave_out(f'Stuck again, page and day of the run: {[*stops, stop]}: {error}', at=self.sim_at)
         if self.sim_at not in SIM_LEAVE_PAGES:
             return False
         self.device.stuck_record_clear()
@@ -656,7 +661,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
 
         Args:
             error (SimOtherPageError | str):
-            at (str): Page of the run it got stuck on, '' if the page of the sim had another name
+            at (str): Page it got stuck on, '' if the page of the sim had another name
         """
         from module.main import privacy_mask
         from module.notify import notify_lang, send, text
@@ -666,9 +671,9 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         file = save_frame(privacy_mask(self.device.image), 'event', 'sim_stuck' if at else 'sim_other_page', keep=10)
         lang = notify_lang(self.config)
         if at:
-            why = text(lang, '今天两次停在这个活动的同一个页面。打到一半的进度游戏会保留，明天接着打；其他任务照常',
-                       'It got stuck on the same page of this event twice today. The game keeps a run in progress, it '
-                       'goes on tomorrow. The other tasks go on')
+            why = text(lang, '今天在这个活动里反复卡住。打到一半的进度游戏会保留，明天接着打；其他任务照常',
+                       'It got stuck in this event again and again today. The game keeps a run in progress, it goes on '
+                       'tomorrow. The other tasks go on')
         else:
             why = text(lang, '打开的页面不是这个活动，或者读不出活动名。没有点击页面上的任何内容，明天再试',
                        'The page that opened is not the one of this event, or its name was not readable. Nothing on '

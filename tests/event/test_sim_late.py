@@ -316,13 +316,13 @@ class TestLate:
 
 
 class TestStop:
-    """The second stop on the same page of a day"""
+    """The second stop on the same page of the same day of a run, or the third one of a game day"""
     def prepare(self, main, monkeypatch, stops):
         """
         Args:
             main (EventSim):
             monkeypatch:
-            stops (dict): Event id -> the page and the error of its run, None if it is played
+            stops (dict): Event id -> page, day of the run and error of its stop, None if it is played
 
         Returns:
             tuple[list, dict]: What was done, the records
@@ -335,7 +335,7 @@ class TestStop:
             done.append(('play', main.sim.id))
             if stop is None:
                 return True
-            main.sim_at, error = stop
+            main.sim_at, main.sim_day_next, error = stop
             raise error
 
         monkeypatch.setattr(main, 'sim_events', lambda: [60001, 60002])
@@ -355,7 +355,7 @@ class TestStop:
     @image('event/sim/sim_run_60001.webp')
     @pytest.mark.parametrize('error', [GameStuckError, GameTooManyClickError])
     def test_second(self, main: EventSim, monkeypatch, error):
-        stops = {60001: ('run', error('Wait too long'))}
+        stops = {60001: ('run', 2, error('Wait too long'))}
         done, records = self.prepare(main, monkeypatch, stops)
         records['60001'] = {'sim': {'end': 105}}
         # The first one restarts the game
@@ -377,19 +377,44 @@ class TestStop:
             main.run()
 
     @image('event/sim/sim_run_60001.webp')
-    def test_another_page(self, main: EventSim, monkeypatch):
-        stops = {60001: ('run', GameStuckError(''))}
+    @pytest.mark.parametrize('second', [('train', 2), ('text', 2), ('run', 5)])
+    def test_third(self, main: EventSim, monkeypatch, second):
+        """Another page, or the same one on another day of the run, is no repeat. The third stop is enough anyway"""
+        stops = {}
         done, records = self.prepare(main, monkeypatch, stops)
-        for name in ('run', 'train', 'outing'):
-            stops[60001] = name, GameStuckError('')
+        for name, day in (('run', 2), second):
+            stops[60001] = name, day, GameStuckError('')
             with pytest.raises(GameStuckError):
                 main.run()
-        assert 'left' not in records['60001']['sim'] and 'leave' not in done
+            assert 'left' not in records['60001']['sim']
+        stops[60001] = 'trial', 7, GameStuckError('')
+        done.clear()
+        main.run()
+        assert done[:3] == [('play', 60001), 'need_you', 'leave'] and done[-2:] == ['main', False]
+        assert records['60001']['sim']['left'] == sim.server_day()
+
+    @image('event/sim/sim_run_60001.webp')
+    def test_same_day_after_a_restart(self, main: EventSim, monkeypatch):
+        """Before the run page is read the day is the next one, not the one of the page before"""
+        _, records = self.prepare(main, monkeypatch, {})
+        monkeypatch.setattr(main, 'sim_leave_out', lambda *_, **__: None)
+        main.sim_load(60001)
+        main.sim_at = 'outing'
+        # Day 2 was read and is over; then a new start that knows day 3 from the page of the event
+        main.state.day, main.sim_day_next = 1, 2
+        assert not main.sim_stuck_again(GameStuckError(''))
+        main.sim_load(60001)
+        main.sim_at, main.sim_day_next = 'run', 2
+        assert not main.sim_stuck_again(GameStuckError(''))
+        # Read meanwhile
+        main.state.day, main.sim_day_read, main.sim_day_next = 2, True, 3
+        assert main.sim_stuck_again(GameStuckError(''))
+        assert records['60001']['sim']['stuck'] == {sim.server_day(): [['outing', 2], ['run', 2], ['run', 2]]}
 
     @image('event/sim/sim_run_60001.webp')
     def test_no_way_out(self, main: EventSim, monkeypatch):
         """The X of the outing map ends the outing: one more restart, then the sim is left out"""
-        done, _ = self.prepare(main, monkeypatch, {60001: ('outing', GameStuckError(''))})
+        done, _ = self.prepare(main, monkeypatch, {60001: ('outing', 2, GameStuckError(''))})
         for _ in range(2):
             with pytest.raises(GameStuckError):
                 main.run()
@@ -401,7 +426,7 @@ class TestStop:
     @image('event/sim/sim_run_60001.webp')
     def test_guide(self, main: EventSim, monkeypatch):
         """A guide for the player is no stop of this kind"""
-        _, records = self.prepare(main, monkeypatch, {60001: ('run', GuideWaitsError(''))})
+        _, records = self.prepare(main, monkeypatch, {60001: ('run', 2, GuideWaitsError(''))})
         for _ in range(3):
             with pytest.raises(GuideWaitsError):
                 main.run()
