@@ -1,4 +1,5 @@
 import os
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -487,3 +488,57 @@ class TestNotRead:
         state = main.planner_current(70, 0, '末音', 4000, 60)
         assert (state.gear, state.soul) == ((), None)
         assert main.unread == {'末音'}
+
+    ROSTER = ('源千代', '末音', '莉莉', '涂山小玉', '兰香子')
+
+    @pytest.fixture
+    def tried(self, main, monkeypatch):
+        """The roster ROSTER, all of them Lv60 in the plan before but 兰香子. Names whose page `opens` do, as {name}"""
+        tried, shown = SimpleNamespace(gear=[], star=[], opens=set(), old={}), []
+        tried.old = {name: CharacterState(name=name, level=60, exp=0, row=5, star=StarState(rank=3, slotted=()),
+                                          gear=(GearState(slot=1, gear=1469011, level=12),))
+                     for name in self.ROSTER[:4]}
+
+        def detail(row):
+            shown.append(self.ROSTER[row])
+            return 70, 0, self.ROSTER[row], 4000, 60
+
+        def equip():
+            tried.gear.append(shown[-1])
+            return (None, ()) if shown[-1] in tried.opens else (None, None)
+        monkeypatch.setattr('tasks.planner.scan.plan_load',
+                            lambda config: SimpleNamespace(characters=list(tried.old.values())))
+        monkeypatch.setattr(main, 'character_detail', detail)
+        monkeypatch.setattr(main, 'star_peek', lambda: tried.star.append(shown[-1]))
+        monkeypatch.setattr(main, 'equip_peek', equip)
+        return tried
+
+    def test_stops_after_three_in_a_row(self, main, tried):
+        names = {}
+        states = [main.planner_find_character(name, names)[0] for name in self.ROSTER]
+        assert tried.gear == ['源千代', '末音', '莉莉']
+        # Not looked for, as in the plan before, and no row of the roster of that day
+        assert states[3] == replace(tried.old['涂山小玉'], row=-1)
+        # Not in the plan before: looked for, all but the page that does not open is read
+        assert (states[4].level, states[4].gear) == (70, ()) and tried.star[-1] == '兰香子'
+        assert main.unread == set(self.ROSTER)
+
+    def test_team_after_the_stop(self, main, tried):
+        # By its row: it has to be selected to know who it is
+        states = [main.planner_character(row) for row in range(4)]
+        assert len(tried.gear) == 3 and len(tried.star) == 4
+        assert [state.level for state in states] == [70] * 4
+        assert states[3].gear == tried.old['涂山小玉'].gear and states[3].star == tried.old['涂山小玉'].star
+
+    def test_one_that_opens_counts_from_the_start(self, main, tried):
+        tried.opens = {'莉莉'}
+        for row in range(5):
+            main.planner_character(row)
+        assert tried.gear == list(self.ROSTER)
+        assert main.unread == set(self.ROSTER) - {'莉莉'}
+
+    @pytest.mark.parametrize('scrolled', [False, True])
+    def test_roster_stays_as_it_is_after_the_stop(self, main, tried, scrolled):
+        # The caller still has to scroll back for the next one that is looked for
+        main.unread_row = 3
+        assert main.planner_find_character('末音', {}, reset_scroll=scrolled)[1] == scrolled
