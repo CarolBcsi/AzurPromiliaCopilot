@@ -8,8 +8,8 @@ EventSim: the training sims of an event, 花会缘结之约 (60001) and 刃鸣�
 What a sim is comes from assets/event/sim/<id>.json, a new one needs its data and the templates of its skin.
 Config record of an event (tasks/event/record.py), field `sim`: {"end": 202, "best": 9818, "tried": 9818, "more": 0}:
 the ending the run in progress is for, the best final score seen, the one the endless trial was last fought with, and
-runs played after the last ending. "left": "2026-12-23" is the game day the event was left out on, its page had another
-name.
+runs played after the last ending. "left": "2026-12-23" is the game day the event was left out on: its page had another
+name, or it got stuck on "left_at": "run" twice. "stuck": {"2026-12-23": ["run"]} are the pages of the stops of a day.
 """
 import re
 from difflib import SequenceMatcher
@@ -25,7 +25,7 @@ from assets.freebies.asset import EVENT_CHECK
 from module.base.button import ClickButton
 from module.base.frames import save_frame
 from module.base.server_day import server_day
-from module.exception import GameStuckError
+from module.exception import GameStuckError, GameTooManyClickError, GuideWaitsError
 from module.ocr.ocr import Ocr
 from module.turns import TurnLimit, turn_delay
 from tasks.base.guide import read_guide
@@ -43,6 +43,8 @@ from tasks.explore.region_plan import ExplorePanelStore
 SIM_EVENT_GO = ClickButton((990, 614, 1060, 622), name='SIM_EVENT_GO')
 # Name of the event on its own page, beside the icon
 OCR_SIM_TITLE = Ocr((70, 18, 330, 60), name='OCR_SIM_TITLE')
+# 第3天 / 3日目 on the button of a run in progress. JP reads as 3H, the number is what counts
+OCR_SIM_HUB_DAY = Ocr((900, 304, 996, 338), name='OCR_SIM_HUB_DAY')
 # Times another name is read before it counts
 SIM_TITLE_LOOKS = 3
 # 提前体验: what it says on the left, 取消 and 确认
@@ -74,6 +76,8 @@ SIM_GUIDE_QUIET = 8
 SIM_GUIDE_PAGES = 4
 # Times a run falls back to the page of the sim before it counts as stuck
 SIM_OPENED = 3
+# Pages of a run whose X asks to leave it, the one of the trainings leads to the first
+SIM_LEAVE_PAGES = ('run', 'trial', 'train')
 
 
 class SimOtherPageError(Exception):
@@ -400,7 +404,8 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         Raises:
             GameStuckError: If the run does not open. It stays in progress and is tried again
         """
-        logger.info('A run is in progress, go on with it')
+        self.sim_day_next = self.sim_read_hub_day()
+        logger.info(f'A run is in progress, go on with it. Days before today: {self.sim_day_next}')
         for _ in self.loop(timeout=50):
             if self.sim_page() not in ('', 'hub'):
                 return
@@ -410,6 +415,17 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 self.sim_question()
                 self.handle_popup_cancel()
         raise GameStuckError('The run in progress does not open')
+
+    def sim_read_hub_day(self):
+        """
+        Returns:
+            int | None: Days of the run in progress before today
+
+        Pages:
+            in: page of the sim with a run in progress
+        """
+        m = re.search(r'\d{1,2}', OCR_SIM_HUB_DAY.ocr_single_line(self.device.image))
+        return int(m[0]) - 1 if m and 1 <= int(m[0]) <= sum(self.sim.days) else None
 
     def sim_run_over(self):
         """
@@ -447,7 +463,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         Leaves the run, which the game keeps.
 
         Pages:
-            in: run page, or the day of a trial
+            in: run page, the day of a trial or the trainings
             out: page of the sim
         """
         logger.info('Leave the run, it goes on in the next turn')
@@ -463,7 +479,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             page = self.sim_page()
             if page == 'hub':
                 return
-            if page in ('run', 'trial'):
+            if page in SIM_LEAVE_PAGES:
                 self.appear_then_click(MENU_CLOSE, interval=5)
 
     """
@@ -565,7 +581,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                     logger.warning('This direction is not open yet, look again tomorrow')
                     return True
                 self.sim_load(self.sim.id)
-                self.state.end = end
+                self.state.end, self.sim_day_next = end, 0
             result = self.sim_run(until=limit)
             if result != 'hub':
                 self.sim_leave()
@@ -602,29 +618,60 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
     def sim_left_out(self, ident):
         """
         Returns:
-            bool: If the page of the event had another name today
+            bool: If the event is left out for the rest of the day
         """
         return event_records(self.config).get(str(ident), {}).get('sim', {}).get('left') == server_day()
 
-    def sim_leave_out(self, error):
+    def sim_stuck_again(self, error):
+        """
+        After a stop the game is restarted and the run goes on. The second one on the same page of a day would only
+        repeat: the sim is left out until the reset, and the run left without another restart where its page has a way
+        out. The game keeps it.
+
+        Args:
+            error (GameStuckError | GameTooManyClickError):
+
+        Returns:
+            bool: If the run was left, the error is to be raised otherwise
+        """
+        day = server_day()
+        pages = self.sim_record().get('stuck', {}).get(day, [])
+        self.sim_record_set(stuck={day: [*pages, self.sim_at]})
+        if self.sim_at not in pages:
+            return False
+        self.sim_leave_out(f'Stuck on the page "{self.sim_at}" for the second time today: {error}', at=self.sim_at)
+        if self.sim_at not in SIM_LEAVE_PAGES:
+            return False
+        self.device.stuck_record_clear()
+        self.device.click_record_clear()
+        self.sim_leave()
+        return True
+
+    def sim_leave_out(self, error, at=''):
         """
         Leaves the sim that is loaded out until the reset and tells the player.
 
         Args:
-            error (SimOtherPageError):
+            error (SimOtherPageError | str):
+            at (str): Page of the run it got stuck on, '' if the page of the sim had another name
         """
         from module.main import privacy_mask
         from module.notify import notify_lang, send, text
         event = GameEvent.find(self.sim.id)
         logger.error(f'{error}. It is left out for today')
-        self.sim_record_set(left=server_day())
-        file = save_frame(privacy_mask(self.device.image), 'event', 'sim_other_page', keep=10)
+        self.sim_record_set(left=server_day(), left_at=at)
+        file = save_frame(privacy_mask(self.device.image), 'event', 'sim_stuck' if at else 'sim_other_page', keep=10)
         lang = notify_lang(self.config)
+        if at:
+            why = text(lang, '今天两次停在养成的同一个页面。这一局的进度游戏会保留，明天接着打；其他任务照常进行',
+                       'It got stuck on the same page of a run twice today. The game keeps the run, it goes on '
+                       'tomorrow. The other tasks go on')
+        else:
+            why = text(lang, '打开的页面不是这个活动，或者读不出活动名。没有点击页面上的任何内容，明天再试',
+                       'The page that opened is not the one of this event, or its name was not readable. Nothing on '
+                       'it was clicked, the next try is tomorrow')
         send(self.config, 'need_you', text(lang, f'今天不打{event.cn}', f'{event.cn} is left out today'), [
-            text(lang, '打开的页面不是这个活动，或者读不出活动名。没有点击页面上的任何内容，明天再试',
-                 'The page that opened is not the one of this event, or its name was not readable. Nothing on it was '
-                 'clicked, the next try is tomorrow'),
-            text(lang, f'截图：{file}', f'Screenshot: {file}') if file else ''])
+            why, text(lang, f'截图：{file}', f'Screenshot: {file}') if file else ''])
 
     def sim_quest_tell(self, quest):
         """
@@ -661,7 +708,9 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 continue
             self.sim_load(ident)
             try:
-                opened = self.sim_open(limit)
+                if not self.sim_open(limit):
+                    continue
+                played = self.sim_play(limit, extra=extra)
             except SimOtherPageError as e:
                 # Only this one is left out. The way to the other, or to the main screen, begins with the X of the page
                 self.sim_leave_out(e)
@@ -671,9 +720,15 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 self.sim_quest_tell(str(e))
                 lost.add(ident)
                 continue
-            if not opened:
+            except GuideWaitsError:
+                # The player has to answer it, the scheduler tells them
+                raise
+            except (GameStuckError, GameTooManyClickError) as e:
+                if not self.sim_stuck_again(e):
+                    raise
+                lost.add(ident)
                 continue
-            if not self.sim_play(limit, extra=extra):
+            if not played:
                 more = True
                 break
             if self.sim_lost:
