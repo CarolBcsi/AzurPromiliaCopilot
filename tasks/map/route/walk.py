@@ -13,6 +13,7 @@ playable area is replaced by an A* path on the grid, simplified to a few via poi
 Walked tracks can teach the grid where the character really went (`learn()`), e.g. from the positions the
 minimap tracker logs; the learned cells are stored apart from the generated asset (`learned()`, in a ConfigFile).
 """
+import copy
 import heapq
 import json
 import math
@@ -62,6 +63,15 @@ OBSTACLE_DETOUR_M = 20.
 # plan() takes the grid's own way over a mesh way with detours only when it is under this share of its length: mesh
 # ways arrived 45 / 46 and grid ways 7 / 9 on the 12-04 bench (雾叶密林 from 灰石遗迹: 367 m against 717 m, 0.51)
 GRID_OVER_DETOUR = 0.6
+# The ground of an open-world boss's fight (WorldBoss.battle_radius). Who walks into it can start the fight, and an
+# unseen wall then stands on its edge: 14 of the 21 stuck spots within 3 m of an edge were at most 0.6 m off it (12-09
+# to 12-24), and 炎鬃霸主 Lv.70 took a chest's walk from 31% to 5% HP. Walks go round it this many metres off, unless
+# that is more than ARENA_DETOUR times the way plus ARENA_DETOUR_M
+ARENA_MARGIN = 5.
+ARENA_DETOUR = 2.
+ARENA_DETOUR_M = 60.
+# An end this deep in it is a way to the boss itself
+ARENA_MIN_M = 8.
 # Via points closer than this to the one before are left out where the line past them is not blocked and costs at
 # most VIA_MIN_M more: the walk steers by straight segments, a few metres of zigzag along a wall do not help it
 VIA_MIN_M = 4.
@@ -127,6 +137,8 @@ class WalkGrid:
         self._mesh_obstacles = None
         # The navigation mesh of the plane (navmesh.py), False if it has none
         self._mesh = None
+        # Triangles of the mesh no way goes over, see _without()
+        self._closed = frozenset()
 
     @classmethod
     def from_files(cls, folder, plane):
@@ -320,6 +332,80 @@ class WalkGrid:
 
     def plan(self, a, b, radius=0., heights=None):
         """
+        The way from a to b (way()), round the fights of open-world bosses on it where there is one.
+
+        Returns:
+            WalkPath:
+        """
+        found = self.way(a, b, radius=radius, heights=heights)
+        arenas = self.arenas_on(a, found.points)
+        if not arenas:
+            return found
+        around = self._without(arenas).way(a, b, radius=radius, heights=heights)
+        # Not a way the mesh does not confirm for one it does
+        if not around.ok or (around.status == 'grid' and found.status == 'mesh'):
+            return found
+        if self.length(a, around.points) > self.length(a, found.points) * ARENA_DETOUR + ARENA_DETOUR_M:
+            return found
+        return found if self.arenas_on(a, around.points) else around
+
+    def arenas_on(self, a, points, margin=ARENA_MARGIN):
+        """
+        Args:
+            a: (x, z) start
+            points: Points of a way, ending at its end
+            margin (float): Metres round the fight that count as in it
+
+        Returns:
+            list[tuple]: (x, z, radius) of the boss fights the way goes into. An end inside one makes it smaller: she
+                gets no nearer to the boss than there
+        """
+        from tasks.map.route.extra import boss_arenas
+        out = []
+        for x, z, radius in boss_arenas(self.plane) if points else ():
+            boss = (x, z)
+            radius = min(radius + margin, math.dist(a[:2], boss) - 1., math.dist(points[-1][:2], boss) - 1.)
+            if radius < ARENA_MIN_M:
+                continue
+            here = a
+            for point in points:
+                dx, dz = point[0] - here[0], point[1] - here[1]
+                span = dx * dx + dz * dz
+                t = ((x - here[0]) * dx + (z - here[1]) * dz) / span if span else 0.
+                t = min(max(t, 0.), 1.)
+                # Half the diagonal of a cell: the way along a circle of cells is that much inside it
+                if math.dist((here[0] + dx * t, here[1] + dz * t), boss) < radius - self.cell * 0.75:
+                    out.append((x, z, radius))
+                    break
+                here = point
+        return out
+
+    def _without(self, circles):
+        """
+        Args:
+            circles: (x, z, radius)
+
+        Returns:
+            WalkGrid: This one with the circles closed, on the grid and on the mesh
+        """
+        out = copy.copy(self)
+        out.classes = self.classes.copy()
+        out._cost = None
+        closed = set()
+        centres = self.mesh.centres if self.mesh is not None else None
+        for x, z, radius in circles:
+            j, i = np.ogrid[:self.height, :self.width]
+            cx = self.origin[0] + (i + 0.5) * self.cell - x
+            cz = self.origin[1] - (j + 0.5) * self.cell - z
+            out.classes[(cx * cx + cz * cz <= radius * radius) & (out.classes != BLOCKED)] = OBSTACLE
+            if centres is not None:
+                near = np.hypot(centres[:, 0] - x, centres[:, 1] - z) <= radius
+                closed.update(np.nonzero(near)[0].tolist())
+        out._closed = frozenset(closed)
+        return out
+
+    def way(self, a, b, radius=0., heights=None):
+        """
         The way from a to b as a WalkPath: the straight line if it is good, else the mesh's way to the triangles
         within `radius` of b (the caller's arrival range, 2D metres; heights (y of a, y of b) keep the ends to their
         layers), else the walk grid's A*. A plan that found nothing has no points, never the line to b.
@@ -391,7 +477,7 @@ class WalkGrid:
                     s = self.snap(cell)
                     if not self.labels[s[1], s[0]] and obs_mask[s[1], s[0]]:
                         return NavRoute([], 'no_route', 'obstacles')
-            blocked = set()
+            blocked = set(self._closed)
             detour = None
             for _ in range(rounds):
                 found = mesh.route(a, b, frozenset(blocked), radius=radius, heights=heights)
