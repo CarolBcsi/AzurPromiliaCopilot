@@ -127,7 +127,7 @@ class Place(SpecialKiboCatch):
     def nav_height_here(self, position):
         return self.up
 
-    def nav_walk(self):
+    def nav_walk(self, plane=None):
         return self.ground
 
     # Layers of the ground, see Ground
@@ -167,8 +167,21 @@ class Ground:
     def candidates(self, point, radius=0.):
         return range(len(self.heights))
 
+    def contains(self, triangle, point):
+        return True
+
     def height(self, triangle, point):
         return self.heights[triangle]
+
+
+class Island(Ground):
+    """The last of these heights is that of a round island only"""
+    def __init__(self, middle, radius, *heights):
+        super().__init__(*heights)
+        self.middle, self.radius = middle, radius
+
+    def contains(self, triangle, point):
+        return triangle < len(self.heights) - 1 or distance(point, self.middle) <= self.radius
 
 
 @pytest.fixture(autouse=True)
@@ -502,6 +515,34 @@ def test_on_a_floating_island(on_the_minimap, icon):
     assert main.special_approach() is not None and main.metres() <= CATCH_METRES + 1
     # A teleport brings the own kibo out
     assert ways[0] == (204., True) and away[-1] == 204
+
+
+@pytest.mark.parametrize('teleport', [True, False])
+def test_a_way_onto_a_small_island_ends_on_it(on_the_minimap, teleport):
+    """As far off as usual it gets off over the edge. A teleport brings the own kibo out: away before she is close"""
+    main = on_the_minimap.place = Place(around(45, 20, 204))
+    main.reach, main.nav_height_set = 250, lambda height, position: None
+    main.ground = Island(main.kibo[:2], 11., 0., 204.)
+    done, goto = [], main.world_goto
+    main.kibo_follower_away = lambda: done.append('away')
+    main.world_position = lambda toward: (SimpleNamespace(id=main.minimap.plane), main.at)
+    main.world_start = lambda *args, height, radius: done.append((height, radius)) or SimpleNamespace(
+        kind='teleport' if teleport else 'walk')
+    main.world_goto = lambda *args, **kwargs: done.append((kwargs['threshold'], kwargs['allow_teleport'])) or goto(
+        *args, **kwargs)
+    assert main.special_approach() is not None
+    way = next(k for k, entry in enumerate(done) if entry[0] == 204.)
+    near = done[way][1]
+    assert near < 11. and done[way + 1:way + 2 + teleport] == ['away'] * teleport + [(near, False)]
+
+
+@pytest.mark.parametrize('ground, metres, room', [
+    (Ground(0.), 30., 30.), (Ground(0., 204.), 30., 30.), (Island((0., 0.), 60., 0., 204.), 50., 50.),
+    (Island((0., 0.), 11., 0., 204.), 30., 10.5), (Island((0., 0.), 3., 0., 204.), 30., 2.5),
+    # A step she jumps down
+    (Island((0., 0.), 11., 190., 204.), 30., 30.)])
+def test_how_far_from_it_a_flight_may_end(ground, metres, room):
+    assert special_catch.layer_room(ground, (0., 0.), ground.heights[-1], metres) == room
 
 
 def test_out_of_reach_is_left_after_one_look(on_the_minimap):

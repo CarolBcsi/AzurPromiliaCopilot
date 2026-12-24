@@ -83,6 +83,11 @@ HEIGHT_METRES = 6.
 LAYER_FIT = 8.
 LAYER_RADIUS = 5.
 REACH_RADIUS = 15.
+# Ground this much below a kibo is another layer for a flight to it, and the least metres from it a flight ends at.
+# Flown on the mesh of the floating island of 12-24, to 14 places all over it: 5 of 126 ended in the valley, all to two
+# places at its edge; 9 with 4 m, 11 with 10 m everywhere
+LAYER_DEEP = 20.
+LAYER_NEAR = 2.5
 # As a share of the way on the map: from this height on a kibo at the lower edge is below her. Behind her and higher up
 # by that much its marker is at the upper edge
 BELOW_SHARE = 0.75
@@ -300,6 +305,33 @@ def kibo_layer(here, there, around, up, known=None):
         return (layer, hers, False) if told else (None, None, False)
     floats = bool(here and around) and all(abs(a + up - b) > CATCH_REACH for a in here for b in around)
     return None, None, floats
+
+
+def layer_room(mesh, place, height, metres):
+    """
+    A flight gets off as soon as it is near enough, over whatever is below: with 30 m, flown on the mesh, 11 of 18 to
+    the kibo of 12-24 ended in the valley 200 m under the edge of its island.
+
+    Args:
+        mesh (NavMesh): Of the plane
+        place (tuple[float, float]): Where the way goes
+        height (float): Of the ground there
+        metres (float): Near enough
+
+    Returns:
+        float: At most metres, less if there is deep ground within that, LAYER_NEAR at least
+    """
+    room = LAYER_NEAR
+    while room < metres:
+        ring = min(room + 2., metres)
+        for turn in range(0, 360, 15):
+            point = (place[0] + ring * math.sin(math.radians(turn)), place[1] + ring * math.cos(math.radians(turn)))
+            ground = [y for t in mesh.candidates(point, radius=0.5) if mesh.contains(t, point)
+                      and (y := float(mesh.height(t, point))) <= height + LAYER_DEEP]
+            if ground and max(ground) < height - LAYER_DEEP:
+                return room
+        room = ring
+    return metres
 
 
 def rare_height(plane, position):
@@ -703,8 +735,10 @@ class SpecialKiboCatch(KiboCatch):
         sight = None
         self.SPECIAL_WATCH = self._special_checking = True
         try:
-            arrived = self.kibo_goto(plane, place, threshold=CHECK_METRES, height=row.get('y'))
-            if not arrived and row.get('y') is not None and self.minimap.plane != plane:
+            near, teleport = self.special_layer_start(plane, place, row.get('y'), CHECK_METRES)
+            arrived = self.kibo_goto(plane, place, threshold=near, height=row.get('y'), allow_teleport=teleport)
+            here = self.minimap.position if self.minimap.plane == plane else None
+            if not arrived and row.get('y') is not None and (here is None or distance(here, place) > CHECK_METRES):
                 # No way to that layer: from another one of this map it may show
                 self.kibo_goto(plane, place, threshold=CHECK_METRES)
         except SpecialSeen as e:
@@ -1045,6 +1079,33 @@ class SpecialKiboCatch(KiboCatch):
             self.nav_height_set(hers, here)
         return layer, floats
 
+    def special_layer_start(self, plane, place, height, metres, teleport=True):
+        """
+        The start of a way to the ground a special kibo stands on. If it ends close to the kibo, the teleport is made
+        here: it brings out the own kibo, which is put away before the way goes on.
+
+        Args:
+            plane (int): Its map
+            place (tuple[float, float]):
+            height (float | None): Of that ground, None if not known
+            metres (float): Near enough for this way
+            teleport (bool): If it may start with one
+
+        Returns:
+            tuple[float, bool]: `threshold` and `allow_teleport` for the way
+        """
+        mesh = getattr(self.nav_walk(plane), 'mesh', None) if height is not None else None
+        near = metres if mesh is None else layer_room(mesh, place, height, metres)
+        if near >= metres or not teleport:
+            return near, teleport
+        logger.info(f'Special kibo: deep ground round its place, the way ends within {near:.0f} m')
+        here = self.world_position(toward=(plane, place))
+        start = self.world_start(plane, place, here[1] if here is not None and here[0].id == plane else None,
+                                 radius=near, height=height)
+        if start is not None and start.kind == 'teleport':
+            self.special_follower_away()
+        return near, start is None
+
     def special_front(self):
         """
         Turn until its sign is in the picture: in star-link mode a look takes 3 s and more, and shows less (12-24: twice
@@ -1305,8 +1366,10 @@ class SpecialKiboCatch(KiboCatch):
                     # On another layer of the map: flown to once, or by a teleport, which brings out the own kibo
                     layered = True
                     self.special_step(f'to its layer {self._special_height:+.0f} m')
-                    self.world_goto(self.minimap.plane, self._special_at, threshold=TRAVEL_METRES,
-                                    height=self._special_y, allow_teleport=not self._rare)
+                    near, teleport = self.special_layer_start(
+                        self.minimap.plane, self._special_at, self._special_y, TRAVEL_METRES, teleport=not self._rare)
+                    self.world_goto(self.minimap.plane, self._special_at, threshold=near, height=self._special_y,
+                                    allow_teleport=teleport)
                     self._special_seen = []
                     self.ensure_on_foot()
                     self.special_follower_away()

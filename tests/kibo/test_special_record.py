@@ -196,6 +196,18 @@ class TestBack:
         assert main.special_back(write(file)) == ('left' if kept else 'gone')
         assert len(SpecialPlaces(file).places) == kept and not main.ran
 
+    @pytest.mark.parametrize('off, ways', [(10., 1), (80., 2)])
+    def test_no_way_to_its_layer(self, file, main, off, ways):
+        """On its map or not: once more to that place, on whatever ground"""
+        def goto(plane, place, height=None, **kwargs):
+            main.ways.append(height)
+            main.minimap.plane, main.minimap.position = VALLEY, (SPOT[0] + off, SPOT[1])
+
+        main.kibo_goto, main.special_check = goto, lambda sight: None
+        main.special_layer_start = lambda plane, place, height, metres: (metres, True)
+        main.special_back({**write(file), 'y': 304.})
+        assert main.ways == [304., None][:ways]
+
     def test_an_error_on_the_way_is_a_try(self, file, main):
         def goto(plane, place, **kwargs):
             raise GameStuckError('Wait too long')
