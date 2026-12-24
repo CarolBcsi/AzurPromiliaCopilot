@@ -723,7 +723,9 @@ class KiboGrow(GrowKibo):
         if self.config.KiboGrow.Mutation and box:
             _, _, score = self.feed_kibo_read()
             self.ui_ensure(page_kibo)
-            if self.kibo_house_goto(box) and self.box_select(species, score):
+            if not self.kibo_house_goto(box):
+                log.add(f'因子突变：奇波小屋没有翻到 {box} 号，这次没做')
+            elif self.box_select(species, score):
                 self.mutate(target, species, factors, log)
         for line in log.actions:
             logger.info(f'[{log.kibo}] {line}')
