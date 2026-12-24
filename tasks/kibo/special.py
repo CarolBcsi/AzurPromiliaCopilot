@@ -33,9 +33,10 @@ from tasks.map.control.state import is_riding
 # frame, two in a row count
 LOOK_INTERVAL = 1.
 LOOK_CONFIRM = 2
-# A fight hides the marker, the word SPECIAL above the HP bar tells it then (tasks/kibo/special_plate.py). Without a
-# bar in sight the whole screen is looked at for it, at most every so many seconds
-PLATE_INTERVAL = 3.
+# A fight hides the marker, the word SPECIAL above the HP bar tells it then (tasks/kibo/special_plate.py). The whole
+# screen is looked at for it too, at most every so many seconds: above the bars alone it was read on 47 of 63 pictures
+# of a fight that show it, the bar of a special kibo is missed as often as any other (12-23)
+PLATE_INTERVAL = 2.
 # A special kibo that was left (the player's setting, no card, out of reach): its marker is not followed again within
 # this many metres for this many seconds
 LEFT_METRES = 50.
@@ -443,8 +444,9 @@ class SpecialWatch:
         from tasks.combat.enemy import enemy_bars
         image = self.device.image
         bars = enemy_bars(image)
-        if bars:
-            return special_fight_plates(image, bars)
+        plates = special_fight_plates(image, bars) if bars else []
+        if plates:
+            return plates
         now = time.time()
         if not self._special_hits and now - self._special_plate_time < PLATE_INTERVAL:
             return []

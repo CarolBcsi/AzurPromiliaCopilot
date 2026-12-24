@@ -27,9 +27,11 @@ GLOW_END = (34, 24)
 GLOW_REACH = 33
 # Share of both ends that has to be coloured: 0.21-0.83 on the plates seen
 GLOW_SHARE = 0.18
-GLOW_CANDIDATES = 3
-# Where a plate can be, without the HUD
-PLATE_AREA = (200, 90, 1080, 600)
+GLOW_CANDIDATES = 4
+# Where a plate can be, without the HUD. Of 83 pictures of a fight that show the word (12-23) it was read on 66: it was
+# not looked for near the top and the left edge (10), and the glow beside the skill buttons took the places (4). With
+# both it is read on 80, the last three are under a flash or another icon
+PLATE_AREA = (170, 30, 1110, 600)
 # px read around the glow, and how much larger
 READ_REACH = (75, 32)
 READ_SCALE = 3
@@ -44,8 +46,8 @@ NAME_DOWN = (0.35, 0.8)
 # px around the word to read it alone, and around the last place to find its glow again
 WORD_REACH = (60, 16)
 TRACK_REACH = (170, 110)
-# Skill buttons glow in the same colours
-HUD_AREA = (880, 340, 1280, 720)
+# Skill buttons glow in the same colours, also left of them
+HUD_AREAS = ((880, 340, 1280, 720), (750, 500, 880, 720))
 # Around the HP bar of an enemy: the word is above its level, px left and right of the bar's middle, above its top
 BAR_SIDES = 95
 BAR_ABOVE = 62
@@ -121,8 +123,8 @@ def glow_candidates(image, area=PLATE_AREA, share=GLOW_SHARE):
         left, right = cv2.boxFilter(teal, -1, size), cv2.boxFilter(purple, -1, size)
         part = best[:, reach:-reach]
         np.maximum(part, np.minimum(left[:, :-2 * reach], right[:, 2 * reach:]), out=part)
-    hx, hy = max(HUD_AREA[0] - x1, 0), max(HUD_AREA[1] - y1, 0)
-    best[hy:max(HUD_AREA[3] - y1, 0), hx:max(HUD_AREA[2] - x1, 0)] = 0
+    for hx1, hy1, hx2, hy2 in HUD_AREAS:
+        best[max(hy1 - y1, 0):max(hy2 - y1, 0), max(hx1 - x1, 0):max(hx2 - x1, 0)] = 0
     points = []
     while len(points) < GLOW_CANDIDATES:
         _, value, _, (x, y) = cv2.minMaxLoc(best)

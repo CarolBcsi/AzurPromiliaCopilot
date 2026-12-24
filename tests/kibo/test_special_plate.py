@@ -20,7 +20,8 @@ from tasks.kibo.plate import KiboPlate
 from tasks.kibo.special import special_kind
 from tasks.kibo.special_catch import AIM_LOOK, SpecialKiboCatch
 from tasks.kibo.special_plate import (
-    SpecialPlate, is_special_word, name_below, read_special, special_fight_plates, special_plate_name, special_plates)
+    SpecialPlate, glow_candidates, is_special_word, name_below, read_special, special_fight_plates, special_plate_name,
+    special_plates)
 
 
 def load(name):
@@ -55,6 +56,25 @@ class TestPlate:
     @pytest.mark.parametrize('name', PLAIN)
     def test_plain(self, name):
         assert special_plates(load(name)) == []
+
+    @staticmethod
+    def glow(image, x, y):
+        """The glow of a word 67 px wide, without letters"""
+        image[y - 8:y + 8, x - 32:x - 8] = 30, 200, 170
+        image[y - 8:y + 8, x + 8:x + 32] = 200, 70, 230
+
+    def test_beside_the_skill_buttons(self):
+        """12-23: their glow took every place of the search"""
+        image = np.zeros((720, 1280, 3), np.uint8)
+        for x, y in ((790, 520), (790, 545), (790, 570), (840, 595), (920, 400), (960, 560)):
+            self.glow(image, x, y)
+        assert glow_candidates(image) == []
+
+    @pytest.mark.parametrize('point', [(360, 290), (720, 560), (500, 49), (957, 82), (210, 204)])
+    def test_everywhere_else(self, point):
+        image = np.zeros((720, 1280, 3), np.uint8)
+        self.glow(image, *point)
+        assert glow_candidates(image)[0] == pytest.approx(point, abs=8)
 
     def test_distance(self):
         assert SpecialPlate((640, 300), 36).distance == 10
