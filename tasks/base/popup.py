@@ -53,9 +53,7 @@ STORY_REMIND_WAIT = 5
 # A spot of the duel map right of the list of duelists (9 rows reach y 657): a tap there closes a panel of the map (JP
 # 12-18). Under the row with 一键放生 of a kibo's showcase (y 616-657), which can come up over the panel at that moment
 DUEL_MAP_BLANK = ClickButton((300, 668, 330, 694), name='DUEL_MAP_BLANK')
-# Tries to close a panel over the duel map, 3 s apart. The return arrow the page graph taps at, the back key and the
-# free map are three buttons in turn, which click_record_check() never takes for a stuck screen: after these tries the
-# arrow is tapped alone, and the game is restarted
+# Tries in a row to close a panel over the duel map, 3 s apart, then it is left to the guard against repeated clicks
 DUEL_PANEL_TRIES = 6
 # 返回 of the page that shows a new 外观, left of 前往更换
 APPEARANCE_BACK = ClickButton((800, 638, 994, 668), name='APPEARANCE_BACK')
@@ -493,7 +491,9 @@ class PopupHandler(ModuleBase):
         if self.duel_panel_tries % 2:
             self.device.click(DUEL_MAP_BLANK)
         else:
-            self.device.key_back()
+            # Under the name of the tap: with the return arrow of the page graph the two would be three buttons in turn,
+            # which click_record_check() never takes for a stuck screen
+            self.device.key_back(name=str(DUEL_MAP_BLANK))
         self.duel_panel_tries += 1
         return True
 

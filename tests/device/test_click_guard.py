@@ -842,11 +842,13 @@ class TestKiboDuel:
         main.duel_map_leave()
         assert left == [1] and len(main.device.keys) >= 6
 
-    @pytest.mark.parametrize('way', ['ui_goto', 'leave', 'claim'])
-    def test_panel_that_nothing_closes(self, clock, monkeypatch, way):
+    @pytest.mark.parametrize('way, flicker', [
+        ('ui_goto', 0), ('leave', 0), ('claim', 0), ('ui_goto', 7), ('ui_goto', 10), ('ui_goto', 14)])
+    def test_panel_that_nothing_closes(self, clock, monkeypatch, way, flicker):
         """
         The page graph taps at the covered return arrow, handle_duel_panel() presses the back key and taps the free map:
-        three buttons in turn, which the record alone would never take for a stuck screen
+        three buttons in turn, which the record would never take for a stuck screen. `flicker`: every so many seconds
+        the title is missing for one look, which starts the tries anew
         """
         from tasks.base.page import page_duel_center
         from tasks.kiboduel.kiboduel import KiboDuel
@@ -858,6 +860,8 @@ class TestKiboDuel:
 
         def screenshot():
             assert clock.now - now < 300, f'no end: {collections.Counter(names(main) + main.device.keys)}'
+            missing = flicker and int(clock.now - now) % flicker == flicker - 1
+            (main.screen.discard if missing else main.screen.add)('DUEL_MAP_CHECK')
             return GuardDevice.screenshot(main.device)
 
         monkeypatch.setattr(main.device, 'screenshot', screenshot)
