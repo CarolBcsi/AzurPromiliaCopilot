@@ -302,15 +302,23 @@ def test_a_claim_kept_for_a_day_is_still_opened(monkeypatch):
 
 
 @pytest.mark.usefixtures('slow_looks')
-@pytest.mark.parametrize('flight, kept', [(['arrive'], None), ([], 'gold')])
-def test_only_a_flight_that_landed_at_the_finish_knows_its_floor(monkeypatch, flight, kept):
-    spec = minigame_spec(20042)
+@pytest.mark.parametrize('seconds, before, kept', [
+    (75., 2, None),  # 10077, 12-25: two stars again, no chest is due
+    (75., 1, 'cleared'), (55., 2, 'gold'), (60.5, 2, 'close'), (75., None, 'cleared')])
+def test_only_a_race_without_a_new_star_drops_the_claim_at_once(monkeypatch, seconds, before, kept):
+    spec = minigame_spec(10077)
     ui = Finish(monkeypatch, spec, closed=()).ui
-    ui.is_flying.return_value = True
-    ui._goto_fly.return_value = flight
-    landed = race_finish.land_at_finish(ui, spec, 200.)
-    race_finish.remember_finish(ui, spec, 'gold')
-    assert race_finish.claim_finish(ui, spec, 'gold', landed=landed) == FAILED
+    ui._mg_stars_before = before
+    monkeypatch.setattr(race, '_start', lambda *a: True)
+    monkeypatch.setattr(race, '_wait_clock', lambda *a: 200.)
+
+    def fly(ui, course, timer):
+        ui._mg_race_over = seconds
+        return True
+
+    monkeypatch.setattr(race, '_race', fly)
+    monkeypatch.setattr(race_finish, 'wait_finish', lambda *a: True)
+    assert race.mount_race(ui, spec) == FAILED
     assert race_finish.pending_finish(ui, spec) == kept
 
 
