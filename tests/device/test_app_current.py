@@ -73,8 +73,10 @@ class TestFrozenOnce:
         assert app.app_current() == '' and not app.app_is_running()
 
 
-def test_no_heading():
-    app = device(WINDOWS + focus(PLAYER))
+@pytest.mark.parametrize('output', [WINDOWS + focus(PLAYER), WINDOWS + focus(PLAYER) + DISPLAYS])
+def test_no_snapshot_in_any_order(output):
+    # Without the heading, or with the focus before the only one: nothing is cut off
+    app = device(output)
     assert app.app_current() == GAME and app.app_is_running()
 
 
