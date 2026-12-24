@@ -246,7 +246,8 @@ def _floor_under(ui, spec, places):
                 floors = [float(mesh.height(t, here)) for t in mesh.candidates(here, radius=UNDER_ASIDE)]
                 floor = min((h for h in floors if h < y - UNDER_LEAST and abs(y - h - up) <= UNDER_OFF),
                             key=lambda h: abs(y - h - up), default=floor)
-        if floor != last:
+        # Her place moves by some 10 cm between two looks, so on a slope does the height of the floor: 20042, 06:41:32
+        if (floor is None) != (last is None) or floor is not None and abs(floor - last) > UNDER_OFF:
             last = floor
             seen.reset()
         elif seen.start().reached():
