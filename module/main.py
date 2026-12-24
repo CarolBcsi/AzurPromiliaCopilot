@@ -1,6 +1,6 @@
 import os
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from alasio.backend.worker.bridge import BackendBridge
 from alasio.base.scheduler import scheduler as upstream
@@ -19,7 +19,8 @@ from module.base.frames import save_frame
 from module.base.private import is_login_banner, learn_from_plate, privacy_mask
 from module.config._index.task_entry import TaskEntryGenerated
 from module.config.config_file import ConfigFile
-from module.config.texts import task_name
+from module.config.portable import BUYING
+from module.config.texts import setting_name, task_name
 from module.error_zip import ErrorZip, error_header
 from module.exception import (
     BrowserInUseError, CloudChannelError, EmulatorNotRunningError, FieldCombatBlockedError, GameBugError,
@@ -40,6 +41,10 @@ IDLE_RETRY = 2
 GUIDE_LOOK_MINUTES = 2
 # Stops only the player ends, keys of module.explain.EXPLAIN, see Scheduler._mark_stop()
 STOP_MARKS = ('client_check', 'account_banned', 'other_device_stop')
+# NextRun of a task in a new config
+NEVER_RUN = datetime(2020, 1, 1, tzinfo=timezone.utc)
+# A shop APC does not buy in is named this long before its event ends
+EVENT_SHOP_CLOSING = timedelta(days=3)
 
 
 class _RestartCalled(Exception):
@@ -507,6 +512,7 @@ class Scheduler(TaskEntryGenerated):
                     'need_you', explain('event_shop_plan'), extra=('、'.join(goods),)))
             if task == 'Shop':
                 self._tell_event_shop_locked()
+            self._tell_event_shop_closing()
             if task == 'Home' and (names := self._unstaffed()):
                 self.history.tell('mine_unstaffed', lambda: self._send_explained(
                     'need_you', explain('mine_unstaffed'), extra=('、'.join(names),)))
@@ -537,6 +543,52 @@ class Scheduler(TaskEntryGenerated):
             if goods and self._send_explained('need_you', explain('event_shop_locked'), extra=tuple(
                     f'{g.cn}: {g.unlock_text}' for g in goods)):
                 event_record_set(self.config, event, shop_told=[*told, *(g.id for g in goods)])
+
+    def _tell_event_shop_closing(self):
+        """
+        Say once that the shop of an event closes within days while APC does not buy there: its currency ends with it
+        """
+        if all(self.config.cross_get('Shop', group, 'Enable') for group in ('Scheduler', 'ShopEvent')):
+            return
+        from tasks.event.keywords import GameEvent
+        from tasks.event.record import event_record_set, event_records, event_window
+        for ident, record in event_records(self.config).items():
+            event = GameEvent.find_or_none(int(ident))
+            # `tab`: the event is there for this account, its stages were played for the points
+            if event is None or not event.points or not record.get('tab') or record.get('shop_closing'):
+                continue
+            _, end = event_window(self.config, event.id)
+            if end is None or not timedelta() < end - getnow() < EVENT_SHOP_CLOSING:
+                continue
+            lang = notify.notify_lang(self.config)
+            until = notify.text(lang, '活动结束：', 'The event ends: ') + f'{end.astimezone():%m-%d %H:%M}'
+            if self._send_explained('need_you', explain('event_shop_closing'), title=f'{event.text(lang)}: ',
+                                    extra=(until,)):
+                event_record_set(self.config, event.id, shop_closing=True)
+
+    def _tell_shop_off(self):
+        """
+        Whoever had the tasks of BUYING running is told that they stopped to buy, at the first start after the update:
+        later a switch that is off is the player's own doing
+        """
+        file = ConfigFile(self.config, 'shop_off')
+        if file.exists():
+            return
+        file.save({'checked': server_day()})
+        off = [(task, group, arg) for task, group, arg in BUYING
+               if self.config.cross_get(task, group, arg) is False
+               and self.config.cross_get(task, 'Scheduler', 'NextRun') > NEVER_RUN]
+        if not off:
+            return
+
+        def names(lang):
+            return notify.text(lang, '、', ', ').join(
+                task_name(task, lang) if group == 'Scheduler' else
+                f'{task_name(task, lang)} - {setting_name(group, arg, lang)}' for task, group, arg in off)
+
+        reason = explain('shop_off')
+        logger.warning(f'{reason.title()}。{reason.cause()}。{reason.step()}：{names("zh-CN")}')
+        self._send_explained('need_you', reason, extra=(names(notify.notify_lang(self.config)),))
 
     def _unstaffed(self):
         """
@@ -973,6 +1025,7 @@ class Scheduler(TaskEntryGenerated):
         self._started_by_player()
         self._pause_ended_by_update()
         self._collect_settings_changed()
+        self._tell_shop_off()
         try:
             return super()._task_loop()
         except SchedulerError as e:

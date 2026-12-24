@@ -3,6 +3,8 @@ Shop: the exchanges of the 商城 and 闪亮奇珍, every day after the reset (A
 RewardShop.run_frequent): 资源交换 (危机讨伐, 日渡尘影), 星轨兑换 (星辉重聚, 星轨回归), 闪亮奇珍,
 and the shop of a running event (tasks/event/shop.py). What each buys is
 tasks/shop/planner.py: gacha tickets first, then the goods with a limit by value class, eggs last; never 秘虹晶.
+回归的星轨 of 星辉重聚 buy tickets without a limit, 10 each: which kind is up to the player, so they are kept unless
+ShopStarTrack.ReturnGoods names other goods.
 特殊兑换 is a task of its own, the 村长 is in the world (tasks/shop/special.py).
 """
 from alasio.base.scheduler.task_entry import alasio_task
@@ -34,7 +36,12 @@ class Shop(MallShop, ShinyShop, EventShop):
         if conf.ShopDusk.Enable:
             bought += self.mall_trade(Shop_504, conf.ShopDusk)
         if conf.ShopStarTrack.Enable:
-            bought += self.mall_trade(Shop_401, conf.ShopStarTrack)
+            named = conf.ShopStarTrack.ReturnGoods
+            if named:
+                bought += self.mall_trade(Shop_401, conf.ShopStarTrack, filter_text=named, keep=None,
+                                          kibo_wants=None, egg_priority=None)
+            else:
+                logger.info(f'{Shop_401.cn}: the currency is kept for tickets, ShopStarTrack.ReturnGoods is empty')
             bought += self.mall_trade(Shop_402, conf.ShopStarTrack)
         if conf.ShopShiny.Enable:
             bought += self.shiny_trade(conf.ShopShiny)

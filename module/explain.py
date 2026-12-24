@@ -320,6 +320,21 @@ EXPLAIN = _table({
         ('想换顺序或不买，今天在「商店 → 活动商店」里改',
          'To change the order or keep the points, use Shops > Event Shop today'),
     ),
+    'shop_off': (
+        ('自动买东西现在默认关闭，已经停了', 'Buying is off by default now and has stopped'),
+        ('花掉的货币拿不回来，所以要不要自动买由你决定；每周、每月限购的东西这段时间不会买',
+         'What is spent cannot be got back, so it is your choice; goods with a weekly or monthly limit are not bought '
+         'meanwhile'),
+        ('想继续自动买，先看一遍「商店」页里的购买类别，再打开下面这些开关',
+         'To go on buying, look at the classes on the page Shops, then turn on the switches named below'),
+    ),
+    'event_shop_closing': (
+        ('活动商店快关了，APC 不会替你买', 'An event shop closes soon and APC does not buy there'),
+        ('自动买活动商店是关着的，活动结束后剩下的活动货币就没用了',
+         'Buying from the event shop is off, and what is left of the currency is worth nothing after the event'),
+        ('进游戏看看还剩多少，自己换掉；或者在「商店」页打开「商店」和「活动商店」',
+         'Look in the game what is left and trade it, or turn on Shops and the event shop on the page Shops'),
+    ),
     'event_shop_locked': (
         ('活动商店里你点名先买的商品还没解锁', 'Goods you want first from the event shop are locked'),
         ('APC 为它留着活动货币，解锁后自动购买；活动只剩两天时不再留',

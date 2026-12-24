@@ -10,7 +10,8 @@ from alasio.base.timer import getnow
 
 from module.exception import GameMaintenanceError, GameNotRunningError, GameStuckError, GuideWaitsError, NeedPlayerError
 from module.explain import LANGS, explain
-from module.main import Scheduler
+from module.config.portable import BUYING
+from module.main import NEVER_RUN, Scheduler
 from module.pause import PauseEntry
 from tests.scheduler import test_pause
 from tests.scheduler.test_pause import TaskScheduler, stuck
@@ -237,11 +238,60 @@ class TestHistory:
         assert sent[0][2][-1] == '青华幼狐的回响: 花会缘结之约4种结局'
         assert records['10001']['shop_told'] == [1001513]
 
+    def test_an_event_shop_that_closes_is_told_once_while_it_is_off(self, monkeypatch, scheduler, sent):
+        records = {'10001': {'tab': True, 'end': int((getnow() + timedelta(days=4)).timestamp())}, '99': {'tab': True}}
+        monkeypatch.setattr('tasks.event.record.event_records', lambda config: records)
+        monkeypatch.setattr('tasks.event.record.event_record_set',
+                            lambda config, event, **values: records[str(event)].update(values))
+        monkeypatch.setattr(scheduler.history, 'task_done', lambda *args: {'level': {}})
+        switches = {}
+        monkeypatch.setattr(scheduler.config, 'cross_get', lambda task, group, arg, default=None: switches.get(
+            group, default), raising=False)
+        scheduler._history_done('Dungeon', True, None)
+        assert sent == []
+        records['10001']['end'] = int((getnow() + timedelta(days=2)).timestamp())
+        # APC buys there: nothing to say
+        switches.update(Scheduler=True, ShopEvent=True)
+        scheduler._history_done('Dungeon', True, None)
+        assert sent == []
+        switches.update(Scheduler=False)
+        for _ in range(2):
+            scheduler._history_done('Dungeon', True, None)
+        (event, title, lines), = sent
+        assert event == 'need_you' and title.startswith('祖灵战歌: ') and lines[-1].startswith('活动结束：')
+        assert records['10001']['shop_closing'] is True
+
+    def test_buying_that_went_off_with_the_update_is_told_once(self, monkeypatch, scheduler, sent):
+        ran = getnow() - timedelta(hours=8)
+        values = {('Shop', 'Scheduler', 'Enable'): False, ('Shop', 'Scheduler', 'NextRun'): ran,
+                  ('SpecialExchange', 'Scheduler', 'Enable'): True, ('SpecialExchange', 'Scheduler', 'NextRun'): ran,
+                  ('Affinity', 'Affinity', 'Buy'): False, ('Affinity', 'Scheduler', 'NextRun'): ran,
+                  # the homestead never ran
+                  ('Home', 'HomeTotem', 'Buy'): False, ('Home', 'Scheduler', 'NextRun'): NEVER_RUN}
+        monkeypatch.setattr(scheduler.config, 'cross_get', lambda *key, default=None: values.get(key, default),
+                            raising=False)
+        for _ in range(2):
+            scheduler._tell_shop_off()
+        (event, title, lines), = sent
+        assert event == 'need_you' and '默认关闭' in title and lines[-1] == '商店、角色好感 - 购买礼物'
+
+    def test_a_new_config_is_not_told_later_that_buying_is_off(self, monkeypatch, scheduler, sent):
+        values = {(task, group, arg): False for task, group, arg in BUYING}
+        values.update({(task, 'Scheduler', 'NextRun'): NEVER_RUN for task, _, _ in BUYING})
+        monkeypatch.setattr(scheduler.config, 'cross_get', lambda *key, default=None: values.get(key, default),
+                            raising=False)
+        scheduler._tell_shop_off()
+        # Switched on and off again by the player
+        values['Shop', 'Scheduler', 'NextRun'] = getnow()
+        scheduler._tell_shop_off()
+        assert sent == []
+
     def test_an_empty_mine_is_told_once_a_day(self, monkeypatch, scheduler, sent):
         from module.base.server_day import server_day
         data = {'unstaffed': ['空铁矿场', '林果园'], 'watched': server_day()}
         monkeypatch.setattr('module.main.ConfigFile', lambda config, name: SimpleNamespace(
             exists=lambda: name == 'labour', load=lambda: data))
+        monkeypatch.setattr(scheduler, '_tell_event_shop_closing', lambda: None)
         monkeypatch.setattr(scheduler.history, 'task_done', lambda *args: {'level': {}})
         scheduler._history_done('Gather', True, None)
         assert sent == []

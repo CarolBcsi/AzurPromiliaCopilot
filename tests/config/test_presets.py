@@ -41,7 +41,7 @@ class TestPresetDefinitions:
 
     def test_exact_task_memberships(self):
         assert set(CASUAL_TASKS) == {
-            'DataUpdate', 'Freebies', 'DailyQuest', 'BattlePass', 'Shop',
+            'DataUpdate', 'Freebies', 'DailyQuest', 'BattlePass',
             'Home', 'HomeCook', 'HomeMill', 'HomeHatch', 'HomeProduce', 'Dungeon', 'Weekly', 'Crisis',
             'Planner', 'KiboPlanner', 'BagBox', 'Affinity', 'KiboCodex', 'KiboDuel', 'KiboCatch', 'KiboRare',
             'Chest', 'MainQuestClear', 'Oculus', 'Training',
@@ -69,8 +69,12 @@ class TestApplyPreset:
         with open('module/config/_index/task.index.json', encoding='utf-8') as f:
             task_index = json.load(f)
         cfg = Config('template', task='Dungeon')
-        for task in ('Dungeon', 'Weekly', 'Crisis', 'HomeProduce', 'SpecialExchange'):
+        for task in ('Dungeon', 'Weekly', 'Crisis', 'HomeProduce'):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True, task
+        # What the shops spend cannot be got back (issue #72): off in a new config, and no preset switches them on
+        for task in ('Shop', 'SpecialExchange', 'WorldShop'):
+            assert cfg.cross_get(task, 'Scheduler', 'Enable') is False, task
+            assert task in FORBIDDEN_TASKS
         enabled = {
             task for task, ref in task_index.items()
             if 'Scheduler' in ref['group'] and cfg.cross_get(task, 'Scheduler', 'Enable') is True
@@ -162,14 +166,14 @@ class TestApplyPreset:
         cfg.cross_set('Alas', 'Game', 'PackageName', 'com.manjuu.promilia')
         cfg.cross_set('BattlePass', 'BattlePass', 'SoulChoice', False)
         cfg.cross_set('Shop', 'ShopShiny', 'WeeklySpend', 12345)
-        cfg.cross_set('SpecialExchange', 'Scheduler', 'Enable', False)
+        cfg.cross_set('Shop', 'Scheduler', 'Enable', True)
 
         for preset_name in PRESETS:
             diff = apply_preset(cfg, preset_name)
             for key in diff:
                 assert not key.startswith('Device.')
                 assert not key.startswith('Alas.')
-                assert not key.startswith('SpecialExchange.')
+                assert not key.startswith(('Shop.', 'SpecialExchange.', 'WorldShop.'))
                 assert 'OnePush' not in key
                 assert 'Serial' not in key
                 assert 'SoulChoice' not in key
@@ -180,6 +184,7 @@ class TestApplyPreset:
         assert cfg.cross_get('Alas', 'Game', 'PackageName') == 'com.manjuu.promilia'
         assert cfg.cross_get('BattlePass', 'BattlePass', 'SoulChoice') is False
         assert cfg.cross_get('Shop', 'ShopShiny', 'WeeklySpend') == 12345
+        assert cfg.cross_get('Shop', 'Scheduler', 'Enable') is True
         assert cfg.cross_get('SpecialExchange', 'Scheduler', 'Enable') is False
 
     def test_unknown_preset_raises(self):
@@ -191,7 +196,9 @@ class TestApplyPreset:
         ('Device', 'Emulator', 'Serial', '127.0.0.1:5555'),
         ('Device', 'Error', 'OnePushConfig', 'x'),
         ('Alas', 'Game', 'PackageName', 'com.manjuu.promilia'),
+        ('Shop', 'Scheduler', 'Enable', True),
         ('SpecialExchange', 'Scheduler', 'Enable', True),
+        ('WorldShop', 'Scheduler', 'Enable', True),
         ('Shop', 'ShopShiny', 'WeeklySpend', 999999),
         ('BattlePass', 'BattlePass', 'SoulChoice', True),
         ('Dungeon', 'Dungeon', 'ApiToken', 'secret'),

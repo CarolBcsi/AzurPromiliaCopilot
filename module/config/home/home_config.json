@@ -270,7 +270,7 @@
         "group": "HomeTotem",
         "arg": "Buy",
         "dt": "checkbox",
-        "value": true
+        "value": false
       },
       "Upgrade": {
         "task": "Home",

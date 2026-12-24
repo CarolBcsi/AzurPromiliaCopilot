@@ -10,7 +10,8 @@ panel at the side for the card tapped (name, quantity, 消耗 [shell] price, 全
 
 精致的贝壳 come from exploring 夏露露村, a finite stock: the plan (tasks/shop/planner.py) buys by value class alone,
 gacha tickets would come first, then 星赐 boxes, equipment, 回响, 灵粹, eggs (codex-missing species, then labour)
-last; never below SpecialExchange.ShellReserve.
+last; never below SpecialExchange.ShellReserve. The 320 for the 回响 of the next week stay in the purse before 灵粹,
+星语果 and what comes after them (KeepNext).
 """
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
@@ -127,7 +128,7 @@ class SpecialExchangeUI(ShopClerk, WorldInteract, World):
         if shells >= 0:
             bought = self.shop_trade(SPECIAL_GRID, SPECIAL_PANEL, Shop_130100.goods, shells, filter_text=conf.Filter,
                                      steady=False, reserve=conf.ShellReserve, record=self.shop_codex,
-                                     labour=self.shop_labour)
+                                     labour=self.shop_labour, keep=Shop_130100.goods if conf.KeepNext else None)
             after = self.shop_balance(self.special_shells)
             logger.attr('Balance', f'{shells} -> {after}, spent {spent(bought)}')
             eggs = sum(n for goods, n in bought if goods_class(goods) == 'eggs')

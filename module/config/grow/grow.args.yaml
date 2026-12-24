@@ -419,7 +419,8 @@ KiboPlannerSlot5:
 # rewards claimed; gifts bought at 闪亮奇珍 - 礼物 with 闪亮的硬币, the cheapest affinity first
 Affinity:
   args:
-    Buy: true
+    # Off: spends 闪亮的硬币 that cannot be got back (issue #72)
+    Buy: false
     # 闪亮的硬币 spent on gifts a week at most: 80000 buys the four cheap gifts (1000 each, 20 a week of each)
     WeeklySpend:
       value: 80000

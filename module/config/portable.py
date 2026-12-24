@@ -67,6 +67,11 @@ _LATE_CARDS = {
     'HomeMill': ('HomeMill',), 'WorldShop': ('WorldShop',),
     'Home': ('HomeFruitTree', 'HomeRanch', 'HomeTech', 'HomeTotem'),
 }
+# Switches of what buys by itself, on by default up to v0.4.19 (issue #72). An export has the defaults too, so
+# there they are no choice of the player and stay as they are here. Only younger exports have the setting of _SINCE_OFF
+BUYING = (('Shop', 'Scheduler', 'Enable'), ('SpecialExchange', 'Scheduler', 'Enable'), ('Affinity', 'Affinity', 'Buy'),
+          ('Home', 'HomeTotem', 'Buy'))
+_SINCE_OFF = ('Shop', 'ShopStarTrack', 'ReturnGoods')
 _CONTROLS = {'checkbox', 'select', 'secondary-select', 'filter-order', 'input-int'}
 _GRID = ('WorldExplore', 'WorldExplore', 'PuzzleGridOrder')
 _TOOLS = {'GameSettings', 'TeamSet', 'PresetApply', 'Notify'}
@@ -336,4 +341,11 @@ def import_document(document: dict) -> tuple[dict[tuple[str, str], dict], int]:
             logger.warning(f'Import: {task} keeps its present switch, the file has no settings for {missing}')
             del rows[task, 'Scheduler']
             skipped += 1
+    if _SINCE_OFF[2] not in rows.get(_SINCE_OFF[:2], {}):
+        for task, group, arg in BUYING:
+            if rows.get((task, group), {}).get(arg) is True:
+                logger.warning(f'Import: {task}.{group}.{arg} stays as it is, it was on by default in the file')
+                del rows[task, group][arg]
+                skipped += 1
+        rows = {key: args for key, args in rows.items() if args}
     return rows, skipped

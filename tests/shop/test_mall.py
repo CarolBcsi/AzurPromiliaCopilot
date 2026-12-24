@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,7 +10,7 @@ from assets.freebies.asset import SHOP_DIALOG_CLOSE
 from module.config.config import Config
 from tasks.shop.keywords import Shop_401, Shop_402, Shop_502, ShopGoods
 from tasks.shop.mall import MALL_BALANCE, MALL_DIALOG, MALL_GRID, MALL_SUB_TAB, MALL_TAB, MallShop
-from tasks.shop.planner import plan_purchase
+from tasks.shop.planner import CRISIS_FILTER_DEFAULT, plan_purchase
 from tasks.shop.ui import parse_limit, parse_price, shop_offers
 from tests.sim import SimDevice
 
@@ -99,11 +100,72 @@ class TestGrid:
     def test_plan(self, main: MallShop):
         cards = {c.goods: c for c in main.shop_cards(MALL_GRID, Shop_502.goods)}
         plan = plan_purchase(shop_offers(cards), balance=692)
-        # the monthly 灵粹, the best first; never 尤尼 without a limit, no 潜能训练补给 (APC never trains)
+        # the monthly 灵粹, the best first; never 尤尼 without a limit, 潜能训练补给 only with their class
         assert plan[0] == (ShopGoods.find(502009), 5)
         assert ShopGoods.find(502015) not in dict(plan)
         assert ShopGoods.find(502014) not in dict(plan)
         assert sum(g.price * n for g, n in plan) <= 692
+
+
+class TestShops:
+    """What Shop.shop_run() asks of each exchange"""
+
+    def run(self, monkeypatch, balance, **settings):
+        from tasks.shop.shop import Shop
+        config = Config('template', task='Shop')
+        config.override(**settings)
+        config.__dict__['ShopTickets'] = SimpleNamespace(update=lambda: None, add=lambda n: None)
+        main = Shop(config, device=object())
+        asked = {}
+        monkeypatch.setattr(main, 'mall_goto', lambda shop: asked.setdefault(shop.id, None))
+        monkeypatch.setattr(main, 'shop_balance', lambda read: balance)
+        monkeypatch.setattr(main, 'shop_trade', lambda grid, dialog, candidates, balance, **kwargs: asked.update(
+            {candidates[0].shop: kwargs}) or [])
+        for name in ('shiny_trade', 'event_shop_trade', 'ui_goto'):
+            monkeypatch.setattr(main, name, lambda *args: [])
+        main.shop_run()
+        return asked
+
+    def test_star_return_is_kept(self, monkeypatch):
+        asked = self.run(monkeypatch, 50)
+        assert list(asked) == [502, 504, 402]
+        assert all(kwargs['keep'] for kwargs in asked.values())
+        assert asked[502]['filter_text'][:2] == ('gacha', 'training')
+
+    def test_star_return_buys_the_goods_named(self, monkeypatch):
+        asked = self.run(monkeypatch, 50, ShopStarTrack_ReturnGoods=('永耀之星辰·煌',),
+                         ShopStarTrack_KeepNext=False, ShopDusk_Enable=False)
+        assert list(asked) == [502, 401, 402]
+        assert asked[401]['filter_text'] == ('永耀之星辰·煌',) and asked[401]['keep'] is None
+        # no wish of KiboPlanner takes 回归的星轨 either
+        assert asked[401]['kibo_wants'] is None and asked[402]['keep'] is None
+
+
+class TestKeepNext:
+    @staticmethod
+    def trade(monkeypatch, balance, cards):
+        main = MallShop(Config('template'), device=object())
+        scans = []
+        monkeypatch.setattr(main, 'shop_scan', lambda *args, **kwargs: scans.append(1) or cards)
+        monkeypatch.setattr(main, 'shop_find', lambda grid, goods, *args, **kwargs: cards[goods])
+        monkeypatch.setattr(main, 'shop_buy', lambda grid, dialog, card, count, candidates: count)
+        bought = main.shop_trade(MALL_GRID, MALL_DIALOG, Shop_502.goods, balance, filter_text=CRISIS_FILTER_DEFAULT,
+                                 keep=Shop_502.goods, kibo_wants=None, egg_priority=None)
+        return {g.id: n for g, n in bought}, len(scans)
+
+    def test_locked_goods_need_no_reserve(self, monkeypatch):
+        from module.base.button import ClickButton
+        from tasks.shop.ui import ShopCard
+        cards = {g: ShopCard(g, ClickButton((0, 0, 1, 1)), 0 if g.id in (502015, 502016) else g.limit, g.price)
+                 for g in Shop_502.goods}
+        assert self.trade(monkeypatch, 211, cards) == ({502010: 2, 502012: 1, 502013: 4}, 1)
+        # 星识 30: the second supply opens at 40, only the 12 for the first one stay
+        for goods, card in cards.items():
+            card.locked = goods.player_level > 30
+        assert self.trade(monkeypatch, 211, cards)[0] == {502009: 1, 502010: 1, 502011: 1, 502013: 2}
+
+    def test_no_scan_for_what_is_kept(self, monkeypatch):
+        assert self.trade(monkeypatch, 11, {}) == ({}, 0)
 
 
 class TestDialog:

@@ -1115,11 +1115,11 @@
     "DefaultTrainAttempts": {
       "zh-CN": {
         "name": "购买潜能训练补给（训练次数）",
-        "help": "APC 不做潜能训练（会消耗陪练奇波），默认 0 不买补给。自己手动训练时填每只战斗奇波打算训练的次数，商店按缺口购买潜能训练补给"
+        "help": "APC 不做潜能训练（会消耗陪练奇波）。危机讨伐每周限购的潜能训练补给，商店按它的「购买类别」买；默认 0，此外不多买。自己手动训练时填每只战斗奇波打算训练的次数，各个商店都按缺口购买"
       },
       "en-US": {
         "name": "Buy training supplies (trainings)",
-        "help": "APC never trains potential (a training consumes the partner kibo): 0, the default, buys no 潜能训练补给. If you train by hand, set the trainings planned per combat kibo and the shops buy the supplies still missing"
+        "help": "APC never trains potential (a training consumes the partner kibo). The weekly 潜能训练补给 of 危机讨伐 are bought by the classes of that shop; 0, the default, buys none beyond them. If you train by hand, set the trainings planned per combat kibo and every shop buys the supplies still missing"
       }
     },
     "DefaultPotentialLevel": {
@@ -6257,11 +6257,11 @@
     "Buy": {
       "zh-CN": {
         "name": "购买礼物",
-        "help": "在闪亮奇珍-礼物用闪亮的硬币买角色喜欢的礼物，每点好感最便宜的先买（1000 硬币的礼物），只买还没满级的已有角色喜欢的。不花秘虹晶。"
+        "help": "默认关闭，花掉的闪亮的硬币拿不回来；关着时只送背包里已有的礼物。打开后在闪亮奇珍-礼物用闪亮的硬币买角色喜欢的礼物，每点好感最便宜的先买（1000 硬币的礼物），只买还没满级的已有角色喜欢的。不花秘虹晶。"
       },
       "en-US": {
         "name": "Buy gifts",
-        "help": "Buys the gifts the characters like at Shiny Treasures - Gifts with Shiny Coins, the least coins per affinity point first (the 1000-coin gifts), only for owned characters below level 10. Never spends premium currency."
+        "help": "Off by default, Shiny Coins that are spent cannot be got back; only the gifts in the bag are given then. On, it buys the gifts the characters like at Shiny Treasures - Gifts with Shiny Coins, the least coins per affinity point first (the 1000-coin gifts), only for owned characters below level 10. Never spends premium currency."
       }
     },
     "WeeklySpend": {
