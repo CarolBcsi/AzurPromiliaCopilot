@@ -251,6 +251,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Species marked "(not in the wild)" in the options come only from eggs, evolution or events.
 - "Targeted Species / Boss Farm" keeps catching one species and its evolution line (e.g. 森彩灵蝶). Wild ones are only caught with cards, never attacked. Bosses have to be weakened first.
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
+- With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - "Card Reserve" of each card is kept. Catching stops when cards run short or the kibo box is full.
 - From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
 

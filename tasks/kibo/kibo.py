@@ -149,7 +149,10 @@ class KiboCatch(
     kibo_map_levels = None
     # The plate kibo_look() turned to, None if none
     kibo_sighted_plate = None
-    _kibo_card_min_by_plane = None
+    # Level of the kibo in front by its plate and the tables, 0 if not known, see kibo_beatable()
+    kibo_level = 0
+    # {(plane, species id): the slot a catch of it ended with}, 'cheapest' starts there the next time
+    _kibo_card_min = None
     # Kibo met on the way: 'catch' stops the walk and catches, 'observe' only writes them in the log, '' off.
     # kibo_hunt() turns it to 'catch' while it runs, the farm modes walk to their own targets
     kibo_on_way = ''
@@ -718,21 +721,24 @@ class KiboCatch(
         logger.attr('KiboLevel', f'plate {level or "?"}, tables {table or "?"} of '
                                  f'{sorted({camp.levels[:3] for camp in camps})} at map level {map_level or "?"}, '
                                  f'team {self.kibo_team or "?"}')
-        if not self.kibo_team:
-            return True
+
+        def believed(number):
+            return number if number and number >= table - LEVEL_UNSURE else table
 
         def fits(number):
             return any(abs(number - k) <= LEVEL_NEAR for k in known)
+        self.kibo_level = believed(level)
+        if not self.kibo_team:
+            return True
         limit = self.kibo_team + LEVEL_MARGIN
         if level > limit >= table and not fits(level):
             again = self.kibo_level_again(self.kibo_sighted['bearing'], plate, level, sure=fits)
             logger.warning(f'A plate of level {level} where the tables have {table or "nothing"}, read again: '
                            f'{again or "not the same"}')
-            level = again
-        found = level if level and level >= table - LEVEL_UNSURE else table
-        if found > limit:
-            logger.warning(f'Kibo of level {found} here (tables {table or "?"}), too strong for a team of level '
-                           f'{self.kibo_team}, leaving it')
+            self.kibo_level = believed(again)
+        if self.kibo_level > limit:
+            logger.warning(f'Kibo of level {self.kibo_level} here (tables {table or "?"}), too strong for a team of '
+                           f'level {self.kibo_team}, leaving it')
             return False
         return True
 
@@ -763,15 +769,17 @@ class KiboCatch(
         caught = 0
         self.kibo_seen = False
         plateless = kibo is not None and kibo.id in PLATELESS_SPECIES
-        min_by_plane = self._kibo_card_min_by_plane if isinstance(self._kibo_card_min_by_plane, dict) else {}
-        min_idx = min_by_plane.get(plane, 0) if (plane == 101000 and self.config.KiboCatch.Card == 'cheapest') else 0
+        cheapest = self.config.KiboCatch.Card == 'cheapest'
+        # One met on the way may be any species: remembered for this spot only
+        kind = (plane, kibo.id) if kibo is not None else None
+        min_idx = (self._kibo_card_min or {}).get(kind, 0) if cheapest else 0
 
-        def _remember_plane_card():
+        def _remember_card():
             nonlocal min_idx
-            if plane == 101000 and self.config.KiboCatch.Card == 'cheapest':
-                min_idx = max(min_idx, int(getattr(self, 'last_card_min_index', 0) or 0))
-                if isinstance(self._kibo_card_min_by_plane, dict):
-                    self._kibo_card_min_by_plane[plane] = min_idx
+            if cheapest:
+                min_idx = max(min_idx, self.last_card_min_index)
+                if kind is not None and self._kibo_card_min is not None:
+                    self._kibo_card_min[kind] = min_idx
 
         sighted = refused = False
         self.knocked_out = 0
@@ -788,7 +796,7 @@ class KiboCatch(
                         if has_aggro:
                             aggro_swept = True
                         result = self._kibo_catch_plateless(min_idx=min_idx)
-                        _remember_plane_card()
+                        _remember_card()
                     else:
                         break
                 else:
@@ -801,10 +809,9 @@ class KiboCatch(
                             self.field_tap(FIGHT_LOCKON)
                         extra['sweep'] = wild_fly_sweep
                         extra['use_plates'] = False
-                    result = self.catch(
-                        card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve, **extra
-                    )
-                    _remember_plane_card()
+                    result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve,
+                                        level=self.kibo_level, **extra)
+                    _remember_card()
                 if result == 'caught':
                     caught += 1
                     self.kibo_caught_add(spot)
@@ -868,7 +875,7 @@ class KiboCatch(
         self.kibo_box_full = False
         self.kibo_record = record
         self.kibo_follower_was_out = None
-        self._kibo_card_min_by_plane = {}
+        self._kibo_card_min = {}
         on_way = self.kibo_on_way
         self.kibo_on_way = on_way or 'catch'
         try:

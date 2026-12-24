@@ -343,7 +343,7 @@ class TestKiboCodexOrder:
             return catch_results.pop(0)
 
         main.catch = _fake_catch
-        main._kibo_card_min_by_plane = {}
+        main._kibo_card_min = {}
         spot_500368 = RouteTarget(
             position=(-13.4, 1176.7), kind='kibo', object_id=101, spawner=51, plane=101000, ref=500368
         )
@@ -353,7 +353,7 @@ class TestKiboCodexOrder:
         assert len(catch_calls) == 2
         assert catch_calls[0]['sweep'] is wild_fly_sweep and catch_calls[0]['use_plates'] is False
         assert catch_calls[1]['card_min_index'] == 4
-        assert main._kibo_card_min_by_plane[101000] == 4
+        assert main._kibo_card_min == {(101000, 500368): 4}
 
         # 2. `kibo_approach` aligns camera to the UPDATED bearing after multi-step runs (`303 -> 286` deg)
         cam_targets = []
