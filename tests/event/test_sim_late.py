@@ -174,7 +174,7 @@ class TestLate:
     @image('event/sim/sim_train_60002.webp')
     def test_level(self, main: EventSim, monkeypatch):
         main.sim_load(60002)
-        monkeypatch.setattr(main, 'sim_read_level', lambda *_: None)
+        monkeypatch.setattr(main, 'sim_read_level', lambda *_, **__: None)
         index = main.sim_training_chosen()
         assert main.sim_read_training() is None
         assert main.sim_read_training(late=True).level == 1
