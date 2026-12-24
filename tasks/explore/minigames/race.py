@@ -104,6 +104,38 @@ def _verify_short_start(image):
 
 
 @dataclass(frozen=True)
+class Obstacle:
+    """
+    Something across the way that no grid has, and a flyer only gets over: from `a` to `b` (x, z), up to `top`. The
+    climb is free at `places`, one on each side of it.
+    """
+    a: tuple
+    b: tuple
+    top: float
+    places: tuple
+
+    def side(self, point):
+        """Which side of it a point is on, 1 or -1"""
+        (ax, az), (bx, bz) = self.a, self.b
+        return 1 if (bx - ax) * (point[1] - az) - (bz - az) * (point[0] - ax) > 0 else -1
+
+    def between(self, here, target):
+        """If it is across the straight way"""
+        way = Obstacle(tuple(here[:2]), tuple(target[:2]), 0., ())
+        return self.side(here) != self.side(target) and way.side(self.a) != way.side(self.b)
+
+    def place(self, here):
+        """Where to climb over it from here"""
+        return next(p for p in self.places if self.side(p) == self.side(here))
+
+
+# 10041: a trunk over the water, 1.2 m behind seed 6. Pressed against it at (-61..-50, -368) the mount came up 1 m in
+# 2 s, and eight rounds of 12-15 to 12-24 lost 16-49 s there. From (-55.5, -370.3), +-1.5 m, five of them went up freely
+# and passed at 108.5 m and higher. Further south-east, at (-52, -375), a canopy ends the climb at 107.6 m.
+OBSTACLES = {10041: (Obstacle((-66., -366.9), (-44., -366.9), 110., ((-55.5, -370.3), (-56., -363.))),)}
+
+
+@dataclass(frozen=True)
 class Course:
     entrance: tuple
     start: tuple
@@ -112,6 +144,7 @@ class Course:
     gold: int
     limit: int
     boosts: frozenset[int] = frozenset()
+    obstacles: tuple[Obstacle, ...] = ()
 
     @classmethod
     def from_spec(cls, spec: MinigameSpec):
@@ -133,7 +166,7 @@ class Course:
         pads = [spec.object_world_pos(o) for o in spec.objects_by_tag('acc')] if kind == 2 else []
         boosts = frozenset(i for i, seed in enumerate(seeds) if any(math.dist(seed, p) <= 2.4 for p in pads))
         return cls(spec.object_world_pos(entrances[0]), spec.object_world_pos(starts[0]),
-                   seeds, kind, gold, limit, boosts)
+                   seeds, kind, gold, limit, boosts, OBSTACLES.get(spec.id, ()))
 
 
 def crossed(previous, here, target, radius=2.4, *, max_span=12.):

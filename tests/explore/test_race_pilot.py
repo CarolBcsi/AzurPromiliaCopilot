@@ -8,6 +8,7 @@ import math
 import random
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from alasio.base.timer import Timer
 
@@ -20,13 +21,27 @@ ALL_COURSES = [10053, 12081, 10048, 10077, 10039, 10041, 10107, 10117, 12061, 20
                20041, 20117, 20042, 20116, 20118, 20134]
 
 
+# 10041, between seeds 6 and 7: a trunk across the way, from x to x at z, its half width by height. Out of the places of
+# five recorded rounds (12-18 to 12-24). Pushed against it the mount stands still, or goes along it at SLIDE m/s with
+# the push more than 45 degrees off it, and it rises only as far as it comes out, at SLIDE m/s too
+TRUNK = (-66., -44., -366.9), ((101.9, .9), (102.6, 1.2), (103.4, 2.9), (104.5, 3.3), (107., 3.3), (108.9, 2.4),
+                                (109.8, 0.))
+SLIDE = 1.3
+# The canopy south-east of it, x, z, radius and height: with the button held for 6 s the mount stayed under it
+ROOF = (-51.5, -375.5, 2., 107.6)
+
+
+def trunk_width(height):
+    return float(np.interp(height, *zip(*TRUNK[1])))
+
+
 class Rider:
     """A flying mount: speed and turn rate limits, lagging inputs, rates the pilot does not know."""
 
     def __init__(self, clock, pl, *, climb=4.5, dive=4.5, run=11., walk=4., turn=110., lag=.15,
                  frames=(.4,), pickup=1.6, seed=0, miss_first=False, eye=0., pitch=7.5, noise=.3,
                  misread=0., held=False, wall=None, flip=None, glide=0., wide=None, cone=0., swing=0., lasting=0.,
-                 skip=(), floor=None):
+                 skip=(), floor=None, trunk=False, coast=0., cruise=None):
         self.clock = clock
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.climb, self.dive, self.run_speed, self.walk_speed = climb, dive, run, walk
@@ -60,6 +75,14 @@ class Rider:
         self.onward = None
         # The ground, this far under the seed nearest to the rider
         self.floor = floor
+        # The fallen trunk of 10041 (TRUNK)
+        self.trunk = trunk
+        # A climb goes on after the button is let go, slowing down by this many m/s per second (0: stops at once).
+        # 10041 12-24 14:17, 14:21 and 15:45, 20116 14:06, 10053 12-21: 9-14 m in 1.5-2 s out of 8-11 m/s
+        self.coast, self.rising = coast, 0.
+        # A flying mount has one speed, whatever the push, m/s, and a higher one for 6 s after the ring at a seed
+        # (the HUD in 20017, 12061 and 20118, 12-16 to 12-20: 8.1-9.3 with any push, 14.1 after a ring)
+        self.cruise, self.ringed, self.flown = cruise, -math.inf, 0.
         self.miss_first = miss_first
         self.inside = set()
         self.frame = 0
@@ -144,6 +167,7 @@ class Rider:
         dt = seconds / steps
         seeds = self.course.seeds
         for _ in range(steps):
+            self.flown += dt
             if self.turning:
                 part = math.copysign(min(abs(self.turning), 126. / self.swing * dt), self.turning)
                 self.view, self.turning = (self.view + part) % 360, self.turning - part
@@ -161,19 +185,29 @@ class Rider:
                 angle, target = command
                 heading = math.atan2(vx, vz) if speed > .3 else math.radians(angle)
                 error = (math.radians(angle) - heading + math.pi) % (2 * math.pi) - math.pi
-                rate = self.turn * (2. if target <= self.walk_speed else 1.)
+                rate = self.turn * (2. if target <= self.walk_speed and self.cruise is None else 1.)
                 if self.wide is not None and abs((angle - self.view + 180.) % 360 - 180.) > 30.:
                     rate = self.wide
                 limit = math.radians(rate) * dt
                 heading += max(-limit, min(limit, error))
+                if self.cruise is not None:
+                    target = self.cruise[self.flown - self.ringed < 6.]
                 speed += max(-9. * dt, min(6. * dt, target - speed))
             self.velocity = [speed * math.sin(heading), speed * math.cos(heading)]
+            before = tuple(self.pos)
             x, z = self.pos[0] + self.velocity[0] * dt, self.pos[1] + self.velocity[1] * dt
             if self.wall is not None and math.dist((x, z), self.wall[:2]) < self.wall[2] and self.pos[2] < self.wall[3]:
                 self.velocity = [0., 0.]
             else:
                 self.pos[0], self.pos[1] = x, z
-            self.pos[2] += (self.climb if lift > 0 else -self.dive if lift < 0 else 0.) * dt
+            rate = self.climb if lift > 0 else -self.dive if lift < 0 else 0.
+            if self.coast:
+                pull = (3. if lift else 1.) * self.coast * dt
+                rate = self.rising + max(-pull, min(pull, rate - self.rising))
+            self.rising = rate
+            self.pos[2] += rate * dt
+            if self.trunk:
+                self._beside_trunk(before, command, dt)
             if self.floor is not None:
                 ground = min(seeds, key=lambda s: math.dist(s[:2], self.pos[:2]))[2] - self.floor
                 self.pos[2] = max(self.pos[2], ground)
@@ -186,7 +220,29 @@ class Rider:
                     self.miss_first = False
                 else:
                     self.got.add(i)
+                    self.ringed = self.flown
             self.inside = inside
+
+    def _beside_trunk(self, before, command, dt):
+        """The trunk stops the rider or lets it go along, and it rises only as far as it comes out from below"""
+        (west, east, middle), _ = TRUNK
+        x, z, y = self.pos
+        if math.dist((x, z), ROOF[:2]) < ROOF[2] and before[2] <= ROOF[3]:
+            y = self.pos[2] = min(y, ROOF[3])
+        off = abs(z - middle)
+        if not west < x < east or off >= trunk_width(y):
+            return
+        off, height = abs(before[1] - middle), before[2]
+        if y > height:
+            # Out a little, then up as far as there is room
+            off += SLIDE * dt
+            while y > height and trunk_width(y) > off:
+                y = max(height, y - .005)
+        push = math.radians(command[0]) if command is not None else 0.
+        along = math.copysign(SLIDE, math.sin(push)) if abs(math.sin(push)) > abs(math.cos(push)) else 0.
+        self.pos = [before[0] + along * dt, middle + math.copysign(max(off, trunk_width(y)), before[1] - middle), y]
+        self.velocity = [0., 0.]
+        self.rising = (y - before[2]) / dt
 
     def loop(self, **kwargs):
         while self.frame < 6000:
@@ -341,6 +397,54 @@ def test_the_seed_shown_is_known_within_seconds(fly):
     rider, result, elapsed = fly(10041, skip=(14,), seed=1, **LIVE)
     clean = fly(10041, seed=1, **LIVE)[2]
     assert result and elapsed < clean + 12.
+
+
+# A flying mount as recorded: one speed with any push and a higher one after a ring, and a climb that goes on
+FLIGHT = dict(LIVE, climb=10., dive=10., coast=5.5, cruise=(8.5, 14.))
+
+
+def leg(monkeypatch, fly, number, **kwargs):
+    """The seconds from the count before a seed to its own"""
+    counts, booked = {}, Pilot._count
+
+    def count(self, score, now):
+        taken = booked(self, score, now)
+        if taken:
+            counts[self.count] = now
+        return taken
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Pilot, '_count', count)
+        rider, result, _ = fly(10041, trunk=True, **kwargs)
+    return result, counts[number] - counts[number - 1]
+
+
+def test_the_trunk_of_10041_is_flown_over(fly, monkeypatch):
+    # Rounds with it before 12-24: 16 to 49 s from seed 6 to seed 7. The pilot without the planned way took 19 s here in
+    # the median of 20 rounds and lost 8 of them, with it 8 s and none
+    rounds = [leg(monkeypatch, fly, 7, seed=seed, **FLIGHT) for seed in range(8)]
+    assert all(result for result, _ in rounds)
+    assert sorted(seconds for _, seconds in rounds)[4] < 10.
+
+
+def test_only_the_leg_over_the_trunk_has_something_across():
+    course = race.Course.from_spec(minigame_spec(10041))
+    trunk, = course.obstacles
+    legs = [i for i, (a, b) in enumerate(zip(course.seeds, course.seeds[1:]), 2) if trunk.between(a, b)]
+    assert legs == [7]
+    seed, after = course.seeds[5], course.seeds[6]
+    assert trunk.place(seed) == (-55.5, -370.3) and math.dist(trunk.place(seed), seed[:2]) < 3.
+    assert trunk.side(trunk.place(after)) == trunk.side(after)
+    # Round its end nothing is across
+    assert not trunk.between((-70., -372.), (-70., -360.))
+
+
+def test_a_way_over_that_does_not_come_off_is_given_up(fly, monkeypatch):
+    # A canopy over the place to climb: after OVER_TIME the escapes take it, as before
+    monkeypatch.setitem(globals(), 'ROOF', (-55.5, -370.3, 6., 105.))
+    for seed in range(1, 4):
+        rider, result, _ = fly(10041, trunk=True, seed=seed, **FLIGHT)
+        assert result
 
 
 def at_seed(index):

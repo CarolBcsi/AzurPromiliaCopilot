@@ -566,6 +566,16 @@ class Pilot:
     SHOWN_WINDOW = 1.5
     # Seconds until a pulse of a flight button shows in the picture
     PULSE_SEEN = .4
+    # A climb goes on after the button is let go, slowing down by this much, m/s per second (10041 and 20116 12-24,
+    # 10053 12-21: 9-14 m in 1.5-2 s out of 8-11 m/s)
+    COAST = 5.5
+    # So long after that the height still rises, seconds: no second press before
+    RISES = 1.
+    # Seconds for a planned way over an obstacle before it is given up, and for the escapes until it is tried again
+    OVER_TIME = 9.
+    OVER_AGAIN = 20.
+    # Seconds of travel within which a mount stands once the stick is let go
+    GLIDE = .6
     # Frames in a row off the world HUD before leaving the round
     AWAY = 3
     # How far past the seed's height a vertical escape goes, metres; ESCAPE_CLIMB for the climb over an
@@ -634,6 +644,12 @@ class Pilot:
         self.lower, self.lowered = 0, None
         # Frames since the counter was read
         self.unread = 0
+        # Since when on a planned way over an obstacle, the last heights on it, until when it is not tried again, and
+        # when the climb was high enough
+        self.climbing = None
+        self.heights = []
+        self.blocked = -math.inf
+        self.let_go = -math.inf
         # Where it flew, a place every 2 m, and (since when, where, range, button) of a height that does not change
         self.trail = []
         self.pressed = None
@@ -923,6 +939,60 @@ class Pilot:
                 self.detour = [back]
                 self.trail = []
 
+    def _over(self, here, seed, camera, now):
+        """
+        One look of a planned way over an obstacle: up at the place where the climb is free, on over it, down at the
+        seed. A flight button is let go in time for the height the mount still goes on.
+
+        Returns:
+            tuple[str, int] | None: What it does and the flight button, None if there is nothing (more) to get over
+        """
+        if now < self.blocked or not self.ui.is_flying():
+            return None
+        obstacle = next((o for o in self.course.obstacles if o.between(here, seed)), None)
+        if self.climbing is None:
+            if obstacle is None:
+                return None
+            self.climbing, self.heights = now, []
+            self.detour, self.escape, self.stall = [], None, None
+        height = self.altitude.height
+        self.heights = [h for h in self.heights if now - h[0] <= .7] + [(now, height)]
+        since, before = self.heights[0]
+        rate = (height - before) / (now - since) if now - since >= .2 else 0.
+        ends = height + math.copysign(rate ** 2 / (2 * self.COAST), rate)
+        late = now - self.climbing > self.OVER_TIME
+        if late or obstacle is None and ends <= seed[2] + 2.:
+            logger.info(f'T02: {"over" if obstacle is None else "not over"} what is before seed {self.index + 1} '
+                        f'at {here}, {height:.1f}m, {now - self.climbing:.1f}s')
+            self.climbing = None
+            if late:
+                self.blocked = now + self.OVER_AGAIN
+            return None
+        if obstacle is not None and ends >= obstacle.top:
+            self.let_go = now
+        if obstacle is not None and now - self.let_go <= self.RISES:
+            self._steer(bearing(here, seed), run=True)
+            return 'over', 0
+        # Up at the place, down at the seed. Any push is full speed, so let go in time to stand there
+        goal = seed if obstacle is None else obstacle.place(here)
+        if math.dist(here, goal[:2]) > 1.5 + self.GLIDE * math.hypot(*self.velocity):
+            self._steer(bearing(here, goal), run=obstacle is None)
+        else:
+            self.stick.release()
+        return ('down', -1) if obstacle is None else ('rise', 1)
+
+    def _stop_before(self, here, seed):
+        """Something right behind this seed: the place to stand at, where the climb over it is free, else None"""
+        after = self.after
+        if after is None or self.detour:
+            return None
+        for obstacle in self.course.obstacles:
+            place = obstacle.place(seed)
+            if (obstacle.between(seed, after) and obstacle.side(here) == obstacle.side(seed)
+                    and math.dist(place, seed[:2]) < PICKUP + 1.):
+                return place
+        return None
+
     def _leave_orbit(self, planar, now, speed=None):
         """
         PL12061 12:51:01-12:52:13: round orb 1 at 6-12 m for 70 s, every view turn onto it followed
@@ -1085,6 +1155,14 @@ class Pilot:
     def _steer_planar(self, here, seed, rise, now):
         planar = math.dist(here, seed[:2])
         speed = math.hypot(*self.velocity)
+        place = self._stop_before(here, seed)
+        if place is not None and 1.5 < math.dist(here, place) < self.RUN_DISTANCE + self.GLIDE * speed:
+            self.stall = None
+            if math.dist(here, place) <= 1.5 + self.GLIDE * speed:
+                self.stick.release()
+            else:
+                self._steer(bearing(here, place), run=False)
+            return 'stop'
         aim = bearing(here, self._waypoint(here, seed))
         error = angle_diff(aim, math.degrees(math.atan2(*self.velocity)) % 360) if speed > 1.5 else 0.
         if planar <= self.LEVEL + .4:
@@ -1472,7 +1550,11 @@ class Pilot:
             rise = seed[2] - self.altitude.height
             steer = self._escape_rise(here, seed, rise, now)
             escaping = self.escape is not None and now < self.escape[0] and bool(self.escape[1])
-            if not escaping and self._probe(seed, planar, marker, now, here, camera):
+            over = self._over(here, seed, camera, now)
+            if over is not None:
+                mode, vertical = over
+                self._set_vertical(vertical)
+            elif not escaping and self._probe(seed, planar, marker, now, here, camera):
                 mode = 'probe'
             elif FOLLOW and self.course.kind == 1 and ui.is_flying():
                 mode = self._follow(here, seed, camera, steer, now)
@@ -1483,7 +1565,7 @@ class Pilot:
             else:
                 turned = self._turn_view(here, seed, camera, now)
                 mode = self._steer_planar(here, seed, rise, now) + ('+view' if turned else '')
-            if mode != 'probe':
+            if mode != 'probe' and over is None:
                 self._steer_vertical(steer, hold=escaping, near=planar < self.NEAR)
             logger.info(f'T02 pilot {self.count}/{total} dt={dt:.2f} P={here} h={planar:.1f}m '
                         f'y={self.altitude.height:.1f} rise={rise:+.1f} '
