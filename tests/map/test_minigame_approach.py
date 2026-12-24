@@ -103,6 +103,7 @@ class TestMinigameRoute:
         main._should_skip_via = lambda *_a: False
         main._doorway_via_threshold = lambda *_a: None
         main.device.screenshot_interval_set = lambda *_a: None
+        main.device.stuck_record_clear = lambda: None
         calls = []
 
         def capture(wp, end):
@@ -137,6 +138,7 @@ class TestMinigameRoute:
         main._should_skip_via = lambda *_a: False
         main._doorway_via_threshold = lambda *_a: None
         main.device.screenshot_interval_set = lambda *_a: None
+        main.device.stuck_record_clear = lambda: None
         events = []
 
         def mount_set(ride):
