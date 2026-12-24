@@ -9,6 +9,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE
 from assets.training.asset import TRAINING_CHECK
 
@@ -28,6 +29,7 @@ from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.guide import read_guide
 from tasks.base.page import page_duel_center, page_training
+from tasks.base.rescue import read_dialog
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kiboduel.plan import is_row_of, on_plane, tier_of
@@ -458,8 +460,39 @@ class KiboDuelUI(WorldInteract):
                 continue
         return True
 
+    def duel_editor_leave(self):
+        """
+        Leave the deck editor without saving, whatever was changed in it. A tap on an own card of the prep page opens
+        it, and 保存修改 is where 阵容编辑 was: a deck with a kibo less was saved that way in a test (12-24).
+
+        Returns:
+            bool: If the prep page shows
+
+        Pages:
+            in: the duel team editor
+            out: the duel prep page
+        """
+        for _ in self.loop(timeout=20):
+            if self.appear(POPUP_CONFIRM):
+                # 退出将不会保存已做出的修改，是否继续？ / 変更が保存されません。終了しますか？
+                text = read_dialog(self.device.image)
+                if not any(word in text for word in ('不会保存', '保存されません')):  # cn-only: both listed
+                    logger.warning(f'Unknown question of the deck editor: {text}, '
+                                   f"{save_frame(self.device.image, 'duel', 'editor_question')}")
+                    return False
+                self.handle_popup_confirm()
+                continue
+            if self.appear(DUEL_EDIT):
+                return True
+            if self.appear(DUEL_EDITOR_SAVE) and self.appear_then_click(MENU_BACK, interval=3):
+                continue
+        logger.warning('The deck editor was not left')
+        return False
+
     def duel_start(self):
         """
+        The deck editor is only used, and saved, if it was opened here for a deck that is short of kibo.
+
         Returns:
             bool: If the duel started
 
@@ -469,12 +502,18 @@ class KiboDuelUI(WorldInteract):
         """
         logger.hr('Duel start', level=2)
         self.duel_prep = []
-        filled = False
+        opened = filled = False
         for _ in self.loop(timeout=60):
             if self.appear(DUEL_PAUSE) or self.appear(DUEL_FIRST):
                 return True
             if self.appear(DUEL_EDITOR_SAVE):
+                if not opened:
+                    logger.warning('The deck editor is open and nothing is missing here: left without saving')
+                    if not self.duel_editor_leave():
+                        return False
+                    continue
                 if filled or not self.duel_team_fill():
+                    self.duel_editor_leave()
                     return False
                 filled = True
                 continue
@@ -487,6 +526,7 @@ class KiboDuelUI(WorldInteract):
                 continue
             if self.appear(DUEL_TEAM_SHORT):
                 if self.appear_then_click(DUEL_EDIT, interval=5):
+                    opened = True
                     continue
         logger.warning('Duel did not start')
         return False

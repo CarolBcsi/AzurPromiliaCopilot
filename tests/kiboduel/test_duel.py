@@ -5,10 +5,11 @@ import pytest
 from alasio.base.timer import Timer
 from alasio.testing.screenshot import image
 
+from assets.base.page.asset import MENU_BACK
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kiboduel.asset import (
-    DUEL_AUTO_LOCKED, DUEL_CHECK, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FORFEIT_CHECK,
-    DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT)
+    DUEL_AUTO_LOCKED, DUEL_CHECK, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FIRST,
+    DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT)
 from module.exception import GameStuckError
 from tasks.base.page import page_duel_editor, page_duel_prep, page_duel_result, page_main
 from tasks.kiboduel.keywords import DuelStage
@@ -132,6 +133,89 @@ class TestDuelEditor:
     def test_full(self, main: KiboDuel):
         assert main.appear(DUEL_EDITOR_SAVE)
         assert main.match_multi(DUEL_SLOT_EMPTY, search=None) == []
+
+
+class Editor(KiboDuel):
+    """
+    The prep page and the deck editor: `short` kibo are missing in the saved deck, `changed` is an unsaved change,
+    `question` what the game asks about it on the way out
+    """
+    SHOWN = {'prep': {DUEL_EDIT, DUEL_START}, 'editor': {DUEL_EDITOR_SAVE, MENU_BACK}, 'question': {POPUP_CONFIRM},
+             'duel': {DUEL_FIRST}}
+
+    def __init__(self, page, short=0, changed=False, question='退出将不会保存已做出的修改,是否继续?', box=9):
+        self.page, self.short, self.changed, self.question, self.box = page, short, changed, question, box
+        self.device = SimpleNamespace(image=self)
+        self.taps, self.saved = [], 0
+
+    def loop(self, timeout=None, **kwargs):
+        yield from range(30)
+
+    def appear(self, button, **kwargs):
+        if self.page == 'prep' and self.short:
+            return button in (DUEL_EDIT, DUEL_TEAM_SHORT)
+        return button in self.SHOWN[self.page]
+
+    def appear_then_click(self, button, **kwargs):
+        if not self.appear(button):
+            return False
+        self.taps.append(button.name)
+        if button is MENU_BACK:
+            self.page = 'question' if self.changed and self.question else 'prep'
+        elif button is POPUP_CONFIRM:
+            self.page, self.changed = 'prep', False
+        else:
+            self.page = {DUEL_EDIT: 'editor', DUEL_START: 'duel'}[button]
+        return True
+
+    def duel_prep_levels(self):
+        return []
+
+    def duel_team_fill(self):
+        assert self.page == 'editor'
+        if self.box < self.short:
+            self.changed = True
+            return False
+        self.page, self.short, self.saved = 'prep', 0, self.saved + 1
+        return True
+
+
+class TestEditorLeft:
+    @pytest.fixture(autouse=True)
+    def dialog(self, monkeypatch):
+        monkeypatch.setattr('tasks.kiboduel.duel.read_dialog', lambda image: image.question)
+        monkeypatch.setattr('tasks.kiboduel.duel.save_frame', lambda *args, **kwargs: 'frame')
+
+    def test_opened_by_a_tap(self):
+        # Nobody here opened it: what was changed in it is not saved
+        for changed in (False, True):
+            main = Editor('editor', changed=changed)
+            assert main.duel_start() and not main.saved
+            assert main.taps == ['MENU_BACK', *['POPUP_CONFIRM'] * changed, 'DUEL_START']
+
+    def test_short(self):
+        main = Editor('prep', short=1)
+        assert main.duel_start() and main.saved == 1
+        assert main.taps == ['DUEL_EDIT', 'DUEL_START']
+        # Open and short: left first, opened again for the place that is empty in the saved deck
+        main = Editor('editor', short=1, changed=True)
+        assert main.duel_start() and main.saved == 1
+        assert main.taps == ['MENU_BACK', 'POPUP_CONFIRM', 'DUEL_EDIT', 'DUEL_START']
+
+    def test_box_empty(self):
+        main = Editor('prep', short=3, box=1)
+        assert not main.duel_start() and not main.saved
+        assert main.page == 'prep' and main.taps == ['DUEL_EDIT', 'MENU_BACK', 'POPUP_CONFIRM']
+
+    def test_other_question(self):
+        # 是否保存 would save with the same button
+        main = Editor('editor', changed=True, question='是否保存修改?')
+        assert not main.duel_start() and main.page == 'question' and main.taps == ['MENU_BACK']
+        assert Editor('editor', changed=True, question='変更が保存されません。終了しますか?').duel_editor_leave()
+
+    @image('kiboduel/editor_full.webp')
+    def test_arrow(self, main: KiboDuel):
+        assert main.appear(MENU_BACK) and not main.appear(POPUP_CONFIRM)
 
 
 class TestDuelBattle:
