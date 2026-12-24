@@ -917,6 +917,9 @@ class TeamSet(World):
                 # The squad's own kibo are lit and dimmed in its list: told by the slots it fills, at their level
                 species = team_picker.identify_own(windows[(r, c)], levels.get((r, c), 0), own, names,
                                                    texts[(r, c)])
+                if species:
+                    # the match is the one of the search that did not tell it
+                    matches[(r, c)] = 0.0
             out.append(Owned(house, r, c, names.get(species, ''), levels.get((r, c), 0), home=busy == 'home'))
         if out:
             line = team_picker.house_line({

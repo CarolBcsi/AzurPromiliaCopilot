@@ -233,11 +233,14 @@ def identify_own(window: np.ndarray, level: int, own: Sequence[Tuple[str, int]],
 def house_line(cells: Dict[Tuple[int, int], Tuple[str, int, bool, float]]) -> str:
     """
     One house for the log, its three rows from left to right: the species and level of each place, `-` for an empty
-    one, `?` for a kibo that was not told, 家 for one at work in the homestead. A kibo being ridden has level 0, no
-    level is read of it. A poor match is added, a wrong species would be there.
+    one (those at the end of a row are left out), `?` for a kibo that was not told, 家 for one at work in the
+    homestead. Level 0: being ridden, or the level was not read. The match of the sprite is added behind every `?`
+    (a good one there means two species too close to each other) and behind a species that matched poorly, a wrong one
+    would be there.
 
     Args:
-        cells: (row, col) -> name, level, at work in the homestead, match of the sprite (0 if it was not looked at)
+        cells: (row, col) -> name, level, at work in the homestead, match of the sprite (0 if the species does not
+            come from it: not looked at, or told by the slots of the squad)
 
     >>> house_line({(0, 0): ('蓬尾狐', 80, False, 0.83), (0, 2): ('', 31, False, 0.54), (1, 0): ('', 0, True, 0.0)})
     '蓬尾狐80 - ?31~0.54 | 家 | -'
@@ -252,7 +255,7 @@ def house_line(cells: Dict[Tuple[int, int], Tuple[str, int, bool, float]]) -> st
                 continue
             name, level, home, match = cells[(row, col)]
             place = f'家{name}' if home else f'{name or "?"}{level}'
-            places.append(f'{place}~{match:.2f}' if 0 < match < SPRITE_NOTE else place)
+            places.append(f'{place}~{match:.2f}' if match and (not name or match < SPRITE_NOTE) else place)
         rows.append(' '.join(places))
     return ' | '.join(rows)
 
