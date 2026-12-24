@@ -43,6 +43,7 @@ from module.base.private import PrivateSheet
 from module.config.config_file import ConfigFile
 from module.turns import TurnLimit, turn_delay, turn_stopped
 from tasks.chest.indicator import SCREEN_CENTRE_X
+from tasks.combat.boss_count import BossCountMixin
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIELD_RETREAT_HP, KIBO_QUIET, FieldCombat, FieldWorldGuard
 from tasks.combat.keywords import CharacterKit
@@ -214,7 +215,7 @@ class ParticleSpecialStop(Exception):
     pass
 
 
-class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
+class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, ParticleUI):
     # Camp kibo start their fight within a few metres, a walk blocked closer than 12 m fights from there
     STOP_THRESHOLD = 3.
     STOP_BLOCKED = 12.
@@ -1470,9 +1471,14 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
                 # take part of the wait
                 now = time.time()
                 index = next((i for i, (_, leg) in enumerate(legs) if ready.get(id(leg), 0) <= now), None)
+                left = None
                 if index is None:
                     index = min(range(len(legs)), key=lambda i: ready[id(legs[i][1])])
-                    self.particle_wait(ready[id(legs[index][1])] - now, deadline)
+                    leg = legs[index][1]
+                    # The look at its count goes into the wait
+                    left = self.particle_elite_today(leg)
+                    if left:
+                        self.particle_wait(max(ready[id(leg)] - time.time(), 0), deadline)
                 plane, leg = legs.pop(index)
                 if turn_stopped(self.config) or deadline.started() and deadline.reached():
                     return 'time'
@@ -1486,6 +1492,10 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
                 protected = self.particle_protected(plane.id)
                 if any(math.dist(t.position, p) <= PROTECTED_CAMP_M for t in leg.targets for p in protected):
                     logger.info(f'A special kibo near the leg of {leg.teleport.cn}, it is skipped')
+                    continue
+                if left is None:
+                    left = self.particle_elite_today(leg)
+                if not left:
                     continue
                 if not deadline.started():
                     logger.info(f'Farming starts, {deadline.limit / 60:.0f} min')
@@ -1511,6 +1521,23 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             logger.info(f'Particle farm over: {e}')
             return 'team'
         return 'camps'
+
+    def particle_elite_today(self, leg):
+        """
+        Ask the game before a leg to an elite if it can still be fought today.
+
+        Returns:
+            bool: False if the elite of the leg has no fight left, True for a leg to camps
+
+        Pages:
+            in: Any
+            out: page_main if the game was asked
+        """
+        elites = [elite_boss(t) for t in leg.targets if is_elite(t)]
+        if not elites:
+            return True
+        record = BossDailyRecord.for_config(self.config)
+        return any([self.boss_left_today(elite, record) for elite in elites])
 
     def particle_elite_left(self, leg):
         """

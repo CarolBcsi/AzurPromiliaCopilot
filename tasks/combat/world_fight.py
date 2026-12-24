@@ -17,6 +17,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from tasks.combat.boss_catch import BossCatchMixin, is_boss_catchable
+from tasks.combat.boss_count import BossCountMixin
 from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
 from tasks.daily.calls import quests_call
@@ -69,7 +70,7 @@ def elite_elements(target):
     return boss.element if boss is not None else ()
 
 
-class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI, KiboCatchUI):
+class WorldFight(BossCatchMixin, BossCountMixin, FieldWorldGuard, FieldCombat, World, ActivityUI, KiboCatchUI):
     # Elites start their fight within 3 m, a walk blocked closer than 12 m fights from there
     STOP_THRESHOLD = 3.
     STOP_BLOCKED = 12.
@@ -173,6 +174,29 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
                 plans.append(plan)
         logger.info(f'World fight plans: {[(p.plane, p.legs[:3]) for p in plans]}')
         return plans
+
+    def world_fight_legs_today(self, plan):
+        """
+        The legs of a map one by one. Right before each the game is asked how often its elites can still be fought
+        today: without those that have no fight left it is planned again, or left out.
+
+        Args:
+            plan (RoutePlan):
+
+        Yields:
+            RouteLeg:
+
+        Pages:
+            in: Any
+            out: page_main if the game was asked
+        """
+        for leg in plan.legs:
+            clears = self.world_fight_clears()
+            left = [t for t in leg.targets if self.boss_left_today(elite_boss(t), clears)]
+            if len(left) == len(leg.targets):
+                yield leg
+            elif left:
+                yield from plan_route(left, self.world_teleports(plan.plane), plane=plan.plane).legs
 
     def route_walk(self, via, stop, threshold=None, height=None):
         self.world_fight_walking = stop
@@ -324,7 +348,7 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
         misses = 0
         try:
             for plan in self.world_fight_plans(record):
-                for leg in plan.legs:
+                for leg in self.world_fight_legs_today(plan):
                     run = self.route_run(RoutePlan(plane=plan.plane, legs=[leg], unreachable=[]),
                                          self.world_fight_stop, record=record)
                     # A teleport in the fog of an unexplored area leaves the big map lost there, the next teleport

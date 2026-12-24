@@ -167,6 +167,13 @@ class BossDailyRecord:
         self.counts[bid] = self.counts.get(bid, 0) + max(int(delta), 0)
         return self.counts[bid]
 
+    def set_left(self, boss_id, left, now=None):
+        """
+        The number of the game: `left` of BOSS_DAILY_LIMIT fights are left today
+        """
+        self._sync_day(now=now)
+        self.counts[int(boss_id)] = max(BOSS_DAILY_LIMIT - int(left), 0)
+
     def save(self):
         if self.readonly:
             return
@@ -1707,6 +1714,11 @@ class KiboFarmMixin(WalkLimitMixin):
                 self.kibo_farm_next = now_ts + wait
                 logger.info(f'Next spot {spot.detail} is ready in {wait:.0f}s, the run ends here')
                 break
+            # In the wait for its respawn, not after it
+            if spot.kind == 'boss' and spot.boss is not None \
+                    and not self.boss_left_today(spot.boss, boss_daily, now=now_ts):
+                blocked.add(spot.key)
+                continue
             if wait > 0:
                 logger.info(f'Waiting {wait:.0f}s for {spot.detail}')
                 target_ts = now_ts + wait
