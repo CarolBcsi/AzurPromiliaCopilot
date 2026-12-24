@@ -495,6 +495,8 @@ class _Camp:
         monkeypatch.setattr(farm.logger, 'attr', lambda name, text: self.lines.update({name: str(text)}))
         monkeypatch.setattr(FieldCombat, 'field_attack', lambda ui, taps=3: self.done.append('attack'))
         ui.field_tap = lambda button: self.done.append('lock')
+        ui.particle_turn = lambda degree: self.done.append(f'turn {degree:.0f}')
+        ui.joystick_hold = lambda dx, dy, duration: self.done.append(f'walk {duration}')
         ui.is_field_locked_on, ui.field_special_now, ui.loop = lambda: True, lambda: False, lambda timeout: ()
 
     def looks(self, count=4):
@@ -562,3 +564,95 @@ def test_a_line_of_every_visit(monkeypatch):
     camp.ui.particle_stop(SimpleNamespace(target=CAMP))
     line = camp.lines['ParticleVisit']
     assert ', none, ' in line and line.endswith("s, 3 attacks to start it, 0 turns, looks {'its own': 4}")
+
+
+def test_a_star_without_a_plate_is_not_waited_for(monkeypatch):
+    """12-24, 菇噜噜 at (866, 1110): 26 and 16 looks at a 重岩蹄 far off, 57 s each"""
+    camp = _Camp(monkeypatch, {}, STAR)
+    with camp.ui.particle_gate(CAMP):
+        camp.looks(1)
+        assert not camp.ui._field_idle
+        camp.looks(1)
+        assert camp.ui._field_idle and camp.ui._particle_why == {'locked on, no plate': 2}
+    assert not camp.done
+
+
+def test_a_star_without_a_plate_is_followed_twice(monkeypatch):
+    ui, done = _look_on(monkeypatch)
+    for _ in range(3):
+        ui._particle_target = 99., 640, 0.
+        assert ui.field_look_on()
+    assert done == [('walk', 0, 1.4)] * 2 + [('turn', 120)]
+
+
+@pytest.mark.parametrize('own_ago, seen, star_ago, quiet_ago, seconds, over', [
+    (None, False, None, 99, farm.EMPTY_SECONDS - 1, False), (None, False, None, 99, farm.EMPTY_SECONDS, True),
+    # The looks after a walk to a star (12-24 03:02, 雾球蛙, won: its first plate after 25 s)
+    (None, False, 3, 99, farm.EMPTY_SECONDS + 1, False), (None, False, 7, 99, farm.EMPTY_SECONDS + 1, True),
+    (None, True, None, 99, farm.EMPTY_SECONDS, False), (None, True, None, 99, farm.SEEN_OWN_SECONDS, True),
+    # Its plate flickers: one look without it
+    (2, True, None, 99, farm.SEEN_OWN_SECONDS + 1, False), (9, True, None, 99, farm.SEEN_OWN_SECONDS + 1, True),
+    (0, True, None, 99, farm.VIEW_OWN_SECONDS, True),
+    # 12-24 08:55, 小黑小白: left while its plate was read, before the quiet after another look was over
+    (0, True, None, 12, farm.VIEW_OWN_SECONDS + 1, False), (0, True, None, 26, farm.VIEW_OWN_SECONDS + 1, True),
+    (0, True, None, 1, farm.MOST_SECONDS, True)])
+def test_the_seconds_of_a_camp_without_a_fight(monkeypatch, own_ago, seen, star_ago, quiet_ago, seconds, over):
+    ui, done = _look_on(monkeypatch)
+    ui._particle_since, ui._particle_seen_own, ui._field_own = 100. - seconds, seen, own_ago == 0
+    ui._particle_own_at = 100. - own_ago if own_ago is not None else 0.
+    ui._particle_star_at = 100. - star_ago if star_ago is not None else 0.
+    ui._field_kibo_at = 100. - quiet_ago
+    assert ui.particle_time_over() is over and ui.field_look_on() is not over
+
+
+def test_a_plate_that_flickers_does_not_let_go_of_the_lock(monkeypatch):
+    """12-24 08:58, 菇噜噜: read, two looks 'place', read again from the same place"""
+    seen = {OVER: READ_OWN}
+    camp = _Camp(monkeypatch, seen, STAR)
+    locked = False
+    with camp.ui.particle_gate(CAMP):
+        camp.ui._field_starting = True
+        for reading in (READ_OWN, READ_OWN, (0, '火花雀', 'place'), (0, '火花雀', 'place'), READ_OWN):
+            seen[OVER] = reading
+            camp.ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+            before = len(camp.done)
+            plates = camp.ui.field_kibo_plates()
+            camp.ui._field_kibo_at = 0.
+            locked = camp.ui.field_start([], locked)
+            assert not camp.ui._field_idle and (reading == READ_OWN or len(camp.done) == before), plates
+    assert camp.done.count('attack') == 2 and 'lock' not in camp.done
+
+
+def test_its_own_kibo_is_turned_to_while_nothing_may_be_attacked(monkeypatch):
+    ui, done = _look_on(monkeypatch)
+    ui._field_own, ui._particle_target = True, (100., 1043, 1.5)
+    assert ui.field_look_on() and done == [('turn', 33), ('walk', 0, .8)]
+    monkeypatch.setattr(farm, 'lock_star', lambda image: STAR)
+    ui._particle_target = 100., 1043, 1.5
+    assert ui.field_look_on() and len(done) == 2
+
+
+def test_a_kibo_of_the_camp_aside_is_faced_before_the_lock_on(monkeypatch):
+    camp = _Camp(monkeypatch, {BESIDE: READ_OWN}, None)
+    with camp.ui.particle_gate(CAMP):
+        camp.looks(1)
+        assert camp.done == ['turn 23', 'walk 1.4'] and not camp.ui._field_lock_new
+        camp.looks(2)
+    # Not for ever, and nothing is hit before the look after the lock-on
+    assert camp.done.count('turn 23') == farm.LOCK_FACES and 'lock' in camp.done and 'attack' not in camp.done
+
+
+def test_a_kibo_that_is_not_sure_is_not_faced_before_the_lock_on(monkeypatch):
+    camp = _Camp(monkeypatch, {BESIDE: READ_OWN, OVER: (0, '火花雀', 'place')}, None)
+    with camp.ui.particle_gate(CAMP):
+        camp.looks(1)
+    assert not any(step.startswith(('turn', 'attack')) for step in camp.done)
+
+
+def test_closer_after_attacks_that_started_nothing(monkeypatch):
+    """12-24 08:58, 菇噜噜: three bursts at it and no fight"""
+    camp = _Camp(monkeypatch, {OVER: READ_OWN}, STAR)
+    with camp.ui.particle_gate(CAMP):
+        camp.looks(4)
+        assert camp.ui._particle_missed is not None
+    assert [step for step in camp.done if step != 'lock'] == ['attack', 'attack', 'walk 0.8', 'attack', 'walk 0.8']

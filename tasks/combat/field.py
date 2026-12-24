@@ -278,6 +278,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if (not locked or self._field_own) and self.field_special_now():
             self._field_kibo_at = self._field_special_at = time.time()
             return False
+        if not locked and self.field_lock_face():
+            return False
         if not locked:
             self._field_lock_new = True
             self._field_gold = False
@@ -307,6 +309,15 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         """
         The first look after a lock-on. Tasks that attack what stands still keep a record of what it turned to.
         """
+
+    def field_lock_face(self):
+        """
+        Before a lock-on, which takes what stands in front of her, whatever that is.
+
+        Returns:
+            bool: If she turned or walked to an enemy she saw, for another look first
+        """
+        return False
 
     def field_look_on(self):
         """
@@ -1029,6 +1040,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if not engage.reached() and not (look_on and self._field_idle):
                     if provoke and not boss_unknown:
                         locked = self.field_start(near, locked)
+                    continue
+                if look_on and bars:
+                    # A bar on its first look: the next one tells if an enemy fights
                     continue
                 if look_on:
                     looks_on += 1
