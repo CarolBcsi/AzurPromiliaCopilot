@@ -98,6 +98,9 @@ def clear_tower(ui, spec, base):
     if not tower and not chest:
         return False
     places = [spec.object_world_pos(o) for o in spec.objects_by_tag(*TIERS)]
+    if not places:
+        # Where its chests stand is not known (62071)
+        return False
     if chest or not chests_checked(ui, spec) or closed_chests(ui, places):
         logger.info(f'T16 pl={spec.id}: a standing tower left its chests, opening them')
         collect_result(ui, spec, gold=False)
@@ -129,7 +132,8 @@ def demolish(ui, spec):
             return False
         rows = _rows(ui)
         texts = _texts(rows)
-        if '宝箱' in texts or BUILD in texts:
+        # The chest row is read with its count in front too, 2宝箱
+        if any('宝箱' in t for t in texts) or BUILD in texts:
             return False
         actions = [r for r in rows if _texts([r])[0] == DEMOLISH]
         if len(actions) != 1 or getattr(actions[0], 'score', 1.) < .9:
