@@ -378,7 +378,8 @@ class SimPage:
         Returns:
             int | None: 境界 the next trial recommends
         """
-        m = re.search(r'(\d)\D?$', OCR_SIM_TRIAL_RANK.ocr_single_line(self.device.image))
+        # Only behind its words: a supporter talks over the line, にた多近つわ83 was read there
+        m = re.search(r'(?:境界|等[级級]|レ[ベペ]ル)\D?(\d)\D?$', OCR_SIM_TRIAL_RANK.ocr_single_line(self.device.image))
         return int(m[1]) if m else None
 
     def sim_read_days(self):

@@ -43,8 +43,8 @@ from tasks.explore.region_plan import ExplorePanelStore
 SIM_EVENT_GO = ClickButton((990, 614, 1060, 622), name='SIM_EVENT_GO')
 # Name of the event on its own page, beside the icon
 OCR_SIM_TITLE = Ocr((70, 18, 330, 60), name='OCR_SIM_TITLE')
-# 第3天 / 3日目 on the button of a run in progress. JP reads as 3H, the number is what counts
-OCR_SIM_HUB_DAY = Ocr((900, 304, 996, 338), name='OCR_SIM_HUB_DAY')
+# 第3天 / 3日目 on the button of a run in progress, 50 px lower for 刃鸣 on JP
+OCR_SIM_HUB_DAY = Ocr((900, 300, 996, 396), name='OCR_SIM_HUB_DAY')
 # Times another name is read before it counts
 SIM_TITLE_LOOKS = 3
 # 提前体验: what it says on the left, 取消 and 确认
@@ -424,8 +424,11 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         Pages:
             in: page of the sim with a run in progress
         """
-        m = re.search(r'\d{1,2}', OCR_SIM_HUB_DAY.ocr_single_line(self.device.image))
-        return int(m[0]) - 1 if m and 1 <= int(m[0]) <= sum(self.sim.days) else None
+        for row in OCR_SIM_HUB_DAY.detect_and_ocr(self.device.image):
+            m = re.match(r'第?(\d{1,2})[天日]', row.ocr_text)
+            if m and 1 <= int(m[1]) <= sum(self.sim.days):
+                return int(m[1]) - 1
+        return None
 
     def sim_run_over(self):
         """
@@ -663,9 +666,9 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         file = save_frame(privacy_mask(self.device.image), 'event', 'sim_stuck' if at else 'sim_other_page', keep=10)
         lang = notify_lang(self.config)
         if at:
-            why = text(lang, '今天两次停在养成的同一个页面。这一局的进度游戏会保留，明天接着打；其他任务照常进行',
-                       'It got stuck on the same page of a run twice today. The game keeps the run, it goes on '
-                       'tomorrow. The other tasks go on')
+            why = text(lang, '今天两次停在这个活动的同一个页面。打到一半的进度游戏会保留，明天接着打；其他任务照常',
+                       'It got stuck on the same page of this event twice today. The game keeps a run in progress, it '
+                       'goes on tomorrow. The other tasks go on')
         else:
             why = text(lang, '打开的页面不是这个活动，或者读不出活动名。没有点击页面上的任何内容，明天再试',
                        'The page that opened is not the one of this event, or its name was not readable. Nothing on '

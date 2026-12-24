@@ -12,9 +12,10 @@ from alasio.base.timer import Timer
 from alasio.testing.screenshot import image
 from alasio.testing.screenshot_device import ScreenshotDevice
 
+from assets.event.sim.asset import SIM_TEXT_NEXT
 from module.config.config import Config
 from module.exception import GameStuckError, GameTooManyClickError, GuideWaitsError
-from tasks.event.sim import data, run, sim
+from tasks.event.sim import data, page, run, sim
 from tasks.event.sim.data import SimData
 from tasks.event.sim.page import SIM_OPTIONS_AREA
 from tasks.event.sim.shop import picture_same
@@ -68,6 +69,17 @@ class TestDays:
         assert main.sim_read_hub_day() == before
 
     @image('event/sim/sim_run_60001.webp')
+    @pytest.mark.parametrize('rows, before', [
+        (['旅立ち', '5日目'], 4), (['旅立ち', '12日目'], 11), (['4日目', '0'], 3), (['1日日', '0'], 0),
+        (['第2天', '園'], 1),
+        (['旅立ち'], None), (['0'], None), (['25日目'], None), ([], None)])
+    def test_words_of_the_event_page(self, main: EventSim, monkeypatch, rows, before):
+        monkeypatch.setattr(sim.OCR_SIM_HUB_DAY, 'detect_and_ocr', lambda *_: [
+            SimpleNamespace(ocr_text=row) for row in rows])
+        main.sim_load(60002)
+        assert main.sim_read_hub_day() == before
+
+    @image('event/sim/sim_run_60001.webp')
     @pytest.mark.parametrize('rank, left, known, day', [
         # What the page says goes first
         (1, 3, None, 0), (1, 1, 0, 2), (3, 4, 9, 3),
@@ -79,7 +91,28 @@ class TestDays:
     def test_find(self, main: EventSim, rank, left, known, day):
         main.sim_load(60002)
         main.sim_day_next = known
+        if known not in (None, day):
+            # Against what is known it has to be read twice
+            assert main.sim_find_day(rank, left) is None
         assert main.sim_find_day(rank, left) == day
+
+    @image('event/sim/sim_run_60001.webp')
+    def test_read_wrong_once(self, main: EventSim):
+        main.sim_load(60002)
+        main.sim_day_next = 11
+        assert main.sim_find_day(3, 1) is None
+        assert main.sim_find_day(6, 1) == 11
+
+    @image('event/sim/sim_run_60001.webp')
+    @pytest.mark.parametrize('text, rank', [
+        ('·下次出征推荐:猎人等级5', 5), ('下次考核推荐:修行境界1', 1), ('次の試験の推奨:修行境界3', 3),
+        ('・次の出征の推奨:ハンターレペル6', 6), ('次の出征の推奨：ハンターレベル5。', 5),
+        # A supporter talks over it
+        ('にた多近つわ83', None), ('「仙狐さまの修行する姿、とても', None), ('', None)])
+    def test_rank(self, main: EventSim, monkeypatch, text, rank):
+        monkeypatch.setattr(page.OCR_SIM_TRIAL_RANK, 'ocr_single_line', lambda *_: text)
+        main.sim_load(60002)
+        assert main.sim_read_trial_rank() == rank
 
     @image('event/sim/sim_run_60001.webp')
     @pytest.mark.parametrize('rank, left, known, day', [
@@ -223,12 +256,47 @@ class TestLate:
         main.sim_late = Timer(0)
         main.sim_on_text()
         assert clicks == ['SIM_OPTION_0']
+        # The next text begins anew
+        assert not main.sim_late.started()
         # Nothing to tap either: the text goes on
+        main.sim_late = Timer(0)
         monkeypatch.setattr(main, 'sim_last_option', lambda: [])
         main.sim_option_timer.clear()
         main.sim_on_text()
         assert clicks == ['SIM_OPTION_0', 'SIM_TEXT_NEXT']
 
+
+    @image('event/sim/jp_sim_options_60002.webp')
+    def test_options_without_their_lines(self, main: EventSim, monkeypatch):
+        """The way out comes before the click limit, on a fast and on a slow device"""
+        for look in (0.45, 1, 2):
+            main.sim_load(60002)
+            now, record = [1000.], []
+            monkeypatch.setattr('alasio.base.timer.time.perf_counter', lambda: now[0])
+            clicks_of(main, monkeypatch)
+            monkeypatch.setattr(main.device, 'click', lambda button, *_, **__: record.append(button.name))
+            monkeypatch.setattr(main.device, 'click_record_remove', lambda button: record.remove(button.name),
+                                raising=False)
+            monkeypatch.setattr(main, 'sim_read_options', lambda: [])
+            monkeypatch.setattr(main, 'sim_options_ready', lambda: False)
+            main.sim_text_timer.reset()
+            while 'SIM_OPTION_0' not in record:
+                now[0] += look
+                main.sim_on_text()
+                assert record.count('SIM_TEXT_NEXT') < 5 and now[0] < 1020
+            main.interval_clear(SIM_TEXT_NEXT)
+
+    @image('event/sim/sim_outing_60002.webp')
+    def test_card_of_the_last_pin(self, main: EventSim, monkeypatch):
+        """It is still up on the look after the tap on start"""
+        main.sim_load(60002)
+        clicks = clicks_of(main, monkeypatch)
+        event = next(iter(main.sim.events))
+        main.sim_pin = main.sim_goal_pin = SimpleNamespace(event=event)
+        main.sim_pins = []
+        monkeypatch.setattr(main, 'sim_read_event', lambda: event)
+        main.sim_on_card()
+        assert clicks == ['SIM_CARD_START']
 
     @pytest.mark.parametrize('ident', SimData.all_ids())
     def test_no_option_goes_beyond_the_run(self, ident):
@@ -312,8 +380,8 @@ class TestStop:
     def test_another_page(self, main: EventSim, monkeypatch):
         stops = {60001: ('run', GameStuckError(''))}
         done, records = self.prepare(main, monkeypatch, stops)
-        for page in ('run', 'train', 'outing'):
-            stops[60001] = page, GameStuckError('')
+        for name in ('run', 'train', 'outing'):
+            stops[60001] = name, GameStuckError('')
             with pytest.raises(GameStuckError):
                 main.run()
         assert 'left' not in records['60001']['sim'] and 'leave' not in done

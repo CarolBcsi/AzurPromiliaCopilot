@@ -94,6 +94,8 @@ class SimRun(SimShop, EventPage):
         self.sim_attrs_read = None
         # Day the next run page shows, None if it is not known
         self.sim_day_next = None
+        # Another day than that one, read once
+        self.sim_day_other = None
         self.sim_levels = {}
         # What was not readable on this page for SIM_LATE
         self.sim_late = Timer(SIM_LATE, count=6)
@@ -216,7 +218,11 @@ class SimRun(SimShop, EventPage):
         if left is not None and known in fits:
             return known
         if left is not None and rank is not None and len(fits) == 1:
-            return fits[0]
+            if known is None or fits[0] == self.sim_day_other:
+                return fits[0]
+            # Against what is known it has to be read twice
+            self.sim_day_other = fits[0]
+            return None
         if not self.sim_is_late('The day'):
             return None
         if known is None:
@@ -283,7 +289,7 @@ class SimRun(SimShop, EventPage):
             day = self.sim_find_day(self.sim_read_trial_rank(), self.sim_read_days())
             if day is None:
                 return False
-            state.day, self.sim_day_next = day, day + 1
+            state.day, self.sim_day_next, self.sim_day_other = day, day + 1, None
             if self.sim.has_money:
                 state.debt = self.sim_read_debt()
             state.status = dict.fromkeys(self.sim_read_status())
@@ -484,8 +490,9 @@ class SimRun(SimShop, EventPage):
                 return
             event = pin.event
         if pin is not None and pin is self.sim_goal_pin and event is not None:
-            best = max(self.policy.event_worth(self.state, p.event) for p in self.sim_pins
-                       if p.event not in (None, UNKNOWN))
+            # Its own pin is gone after the tap on start
+            best = max((self.policy.event_worth(self.state, p.event) for p in self.sim_pins
+                        if p.event not in (None, UNKNOWN)), default=float('-inf'))
             if self.policy.event_worth(self.state, event) >= best:
                 if self.click_interval(SIM_CARD_START, interval=3):
                     self.sim_event = event
@@ -508,15 +515,15 @@ class SimRun(SimShop, EventPage):
             # Twice, and not again while the one taken fades
             if not ready or not self.sim_option_timer.reached():
                 return
-        elif not self.sim_text_timer.reached():
+        elif not self.sim_late.start().reached() and not self.sim_text_timer.reached():
             # The text is still written, a tap below it shows all of it and does nothing to the options
             if self.click_interval(SIM_TEXT_NEXT, interval=0.6):
+                # SIM_LATE ends it before the click limit
+                self.device.click_record_remove(SIM_TEXT_NEXT)
                 self.sim_text_tapped.reset()
             return
         options = self.sim_read_options()
-        if options:
-            self.sim_late.clear()
-        elif self.sim_is_late('The options'):
+        if not options and self.sim_is_late('The options'):
             options = self.sim_last_option()
             if not options:
                 self.click_interval(SIM_TEXT_NEXT, interval=3)
@@ -527,6 +534,7 @@ class SimRun(SimShop, EventPage):
         if self.click_interval(self.sim_pick_option(event, options).button, interval=2.5):
             self.sim_text_timer.reset()
             self.sim_option_timer.reset()
+            self.sim_late.clear()
 
     def sim_pick_option(self, event, options):
         """
