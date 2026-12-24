@@ -649,6 +649,8 @@ class Pilot:
         self.climbing = None
         self.heights = []
         self.blocked = -math.inf
+        # Since when and where she does not get on over it
+        self.stands = None
         self.let_go = -math.inf
         # Where it flew, a place every 2 m, and (since when, where, range, button) of a height that does not change
         self.trail = []
@@ -939,7 +941,7 @@ class Pilot:
                 self.detour = [back]
                 self.trail = []
 
-    def _over(self, here, seed, camera, now):
+    def _over(self, here, seed, now):
         """
         One look of a planned way over an obstacle: up at the place where the climb is free, on over it, down at the
         seed. A flight button is let go in time for the height the mount still goes on.
@@ -947,7 +949,7 @@ class Pilot:
         Returns:
             tuple[str, int] | None: What it does and the flight button, None if there is nothing (more) to get over
         """
-        if now < self.blocked or not self.ui.is_flying():
+        if not self.course.obstacles or now < self.blocked or not self.ui.is_flying():
             return None
         obstacle = next((o for o in self.course.obstacles if o.between(here, seed)), None)
         if self.climbing is None:
@@ -970,6 +972,14 @@ class Pilot:
             return None
         if obstacle is not None and ends >= obstacle.top:
             self.let_go = now
+        if obstacle is None or now - self.let_go > self.RISES:
+            self.stands = None
+        elif self.stands is None or math.dist(self.stands[1], here) > 1.:
+            self.stands = now, here
+        elif now - self.stands[0] > self.RISES:
+            # Against it, so she is lower than believed: the button counts for the height while it holds her down
+            self.altitude.height = min(height, obstacle.top - 6.)
+            self.heights, self.let_go, self.stands = [], -math.inf, None
         if obstacle is not None and now - self.let_go <= self.RISES:
             self._steer(bearing(here, seed), run=True)
             return 'over', 0
@@ -1550,7 +1560,7 @@ class Pilot:
             rise = seed[2] - self.altitude.height
             steer = self._escape_rise(here, seed, rise, now)
             escaping = self.escape is not None and now < self.escape[0] and bool(self.escape[1])
-            over = self._over(here, seed, camera, now)
+            over = self._over(here, seed, now)
             if over is not None:
                 mode, vertical = over
                 self._set_vertical(vertical)

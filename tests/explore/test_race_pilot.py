@@ -427,6 +427,12 @@ def test_the_trunk_of_10041_is_flown_over(fly, monkeypatch):
     assert sorted(seconds for _, seconds in rounds)[4] < 10.
 
 
+def test_standing_against_the_trunk_means_lower_than_believed(fly, monkeypatch):
+    # Let go at 110.3 m by the button, at 109.5 m in truth: she stood there to the end of OVER_TIME, 40 s for the leg
+    result, seconds = leg(monkeypatch, fly, 7, seed=127, **FLIGHT)
+    assert result and seconds < 20.
+
+
 def test_only_the_leg_over_the_trunk_has_something_across():
     course = race.Course.from_spec(minigame_spec(10041))
     trunk, = course.obstacles
