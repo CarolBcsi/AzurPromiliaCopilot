@@ -351,6 +351,20 @@
         }
       }
     },
+    "SelectEgg": {
+      "zh-CN": {
+        "name": "恒光之蛋·自选也按规划开",
+        "help": "只在自选礼盒设为「按规划」时有效。开启（和以前一样）：选奇波规划里排在最前的蛋，每种一个；关闭：这种礼盒一直留着，由你自己选。选好的蛋不能换"
+      },
+      "en-US": {
+        "name": "Open 恒光之蛋·自选 by Plan Too",
+        "help": "Only with Select Boxes on By plan. On, as before: picks the eggs the kibo plan ranks highest, one of each. Off: this box stays closed for you to pick from. A picked egg cannot be exchanged"
+      },
+      "ja-JP": {
+        "name": "「恒光のタマゴ・選択」もプランで開封",
+        "help": "「選択ボックスの開封方針」が「プラン準拠で開封」のときだけ有効です。オン（これまでどおり）：キボプランで優先度の高いタマゴを1種類につき1個選びます。オフ：このボックスは開けずに残すので、自分で選べます。選んだタマゴは交換できません。"
+      }
+    },
     "NextTeam": {
       "zh-CN": {
         "name": "也算下一队",

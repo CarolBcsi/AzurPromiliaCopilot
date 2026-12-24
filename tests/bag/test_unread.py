@@ -21,6 +21,7 @@ from tests.sim import SimDevice
 HIGH = GiftBox.find(1520003)  # 高级星赐启辉礼盒: one 辉 rune of 14
 ESSENCE = GiftBox.find(1520013)  # 清光灵粹礼盒: 灵粹, what gear is raised with
 ECHO = GiftBox.find(2300000)  # 曦光回响礼盒
+EGGS = GiftBox.find(1600050)  # 恒光之蛋·自选
 RUNE = 'common_item', 1532011
 KIBO_ITEM = tuple(ECHO.contents[0][:2])
 GEAR = (GearState(slot=1, gear=1372111, level=0),)
@@ -149,6 +150,18 @@ class TestUnread:
         main.bag_full = False
         assert self.opened(main.select_plan(self.plan(), self.BOXES)[0]) == {HIGH: {'末音'}}
         assert len(main.lines) == 1 and main.held == [(HELD_BAG, '')]
+
+    @pytest.mark.parametrize('on, eggs', [(None, 2), (True, 2), (False, 0)])
+    def test_eggs_left_to_the_player(self, main, monkeypatch, on, eggs):
+        # None is the setting as it comes: by the plan, as before there was one
+        kibo = kibo_model.kibo_plan_load(None)
+        kibo.egg_priority = {50001002: 9.0, 50001010: 5.0, 50001009: 1.0}
+        if on is not None:
+            main.config.BagBox.SelectEgg = on
+        choices, _ = main.select_plan(self.plan(), {**self.BOXES, EGGS: 2})
+        assert [c.item[1] for c in choices if c.box == EGGS] == [50001002, 50001010][:eggs]
+        # All else is opened as it was
+        assert set(self.opened(choices)) - {EGGS} == set(self.BOXES)
 
     def test_no_look_without_a_box(self, main):
         main.select_plan(self.plan(), {HIGH: 1})

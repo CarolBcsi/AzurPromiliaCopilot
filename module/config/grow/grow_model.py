@@ -37,6 +37,7 @@ LITERAL_BagBox_Select = t.Literal['plan', 'never']
 class BagBox(a.GroupBase):
     Random: bool = True
     Select: LITERAL_BagBox_Select = 'never'
+    SelectEgg: bool = True
     NextTeam: bool = True
     RuneCraft: bool = True
 
