@@ -482,6 +482,8 @@ class SpecialWatch:
         special_left_add(sight.plane, place, rows=_ONCE)
         if not plate and not often:
             self.special_once, self._special_once_at = sight, time.time()
+            # Only the newer one is kept: a confirmed one that was left stays here, nobody takes it
+            self.special_sight = None
 
     def special_look_now(self):
         """

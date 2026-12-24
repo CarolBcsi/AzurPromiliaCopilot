@@ -184,6 +184,20 @@ class TestSeenOnce:
         main._special_time = 0
         assert main.special_look_now() and main.handle_special_marker()
 
+    def test_an_old_sight_is_not_taken_for_it(self, world, monkeypatch):
+        """One that was left is confirmed again and handled by nobody, then another one shows for one look"""
+        checked = []
+        monkeypatch.setattr(SpecialKiboCatch, 'special_check', lambda self, sight: checked.append(sight))
+        special.special_left_add(100000, (100., 100.))
+        world._special_armed = True
+        assert not world.is_special_marker() and not world.is_special_marker() and world.special_sight.left
+        world.minimap.position = (100., 600.)
+        world._special_time = 0
+        assert not world.is_special_marker()
+        world.shown = []
+        assert world.is_special_marker() and world.handle_special_marker()
+        assert [sight.here for sight in checked] == [(100., 600.)]
+
     def test_misreads_come_to_an_end(self, world, monkeypatch):
         """Something that looks like the marker for one look, every 60 m"""
         checked = []
