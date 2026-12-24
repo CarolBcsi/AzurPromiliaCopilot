@@ -50,9 +50,15 @@ class StubWorldFight(WorldFight):
         self.panels = {}
         self.looks = []
 
-    def boss_count_read(self, boss):
+    def boss_count_look(self, boss, prior=None):
         self.looks.append(boss.id)
         return self.panels.get(boss.id)
+
+    def bigmap_detail_close(self):
+        pass
+
+    def bigmap_plane_set(self, plane):
+        return True
 
     def activity_tab_set(self, tab):
         pass
@@ -139,28 +145,27 @@ class TestWorldFightRoute:
         assert len(refs) == 9 and 9002 not in refs
 
     def test_elites_without_fights_left(self, stub, tmp_path, monkeypatch):
-        # The game is asked right before each leg: an elite with 0 left is not walked to, its neighbour still is
+        # Asked at the teleport of each leg: an elite with 0 left is not walked to, its neighbour still is
         record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         legs = [[elite_boss(t).id for t in leg.targets] for leg in stub.world_fight_plans(record)[0].legs]
         pair = next(leg for leg in legs if len(leg) == 2)
         alone = next(leg[0] for leg in legs if len(leg) == 1)
         stub.panels = {pair[0]: 0, alone: 0, pair[1]: 2}
-        order = []
+        fought = []
 
         def route_run(plan, handler, record=None):
-            fought = [elite_boss(t).id for leg in plan.legs for t in leg.targets]
-            order.append((fought, len(stub.looks)))
             run = RouteRun()
-            run.done = len(fought)
+            for leg in plan.legs:
+                stub.bigmap_on_teleport(leg.teleport)
+                fought.append([elite_boss(t).id for t in leg.targets])
+                run.done += len(leg.targets)
             return run
 
         monkeypatch.setattr(stub, 'route_run', route_run)
         stub.world_fight_hunt(99, record=record)
-        assert [fought for fought, _ in order] == [
-            left for leg in legs if (left := [i for i in leg if stub.panels.get(i) != 0])]
-        # Each elite looked at once, those of the later legs not yet
-        assert stub.looks == [i for leg in legs for i in leg]
-        assert order[0][1] < len(stub.looks)
+        assert fought == [left for leg in legs if (left := [i for i in leg if stub.panels.get(i) != 0])]
+        # Each looked at once, the neighbour not again when its leg is planned anew
+        assert sorted(stub.looks) == sorted(i for leg in legs for i in leg)
         assert stub.clears.remaining(alone) == 0 and stub.clears.remaining(pair[1]) == 2
 
     def test_stop(self, stub, tmp_path):

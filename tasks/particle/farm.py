@@ -43,7 +43,7 @@ from module.base.private import PrivateSheet
 from module.config.config_file import ConfigFile
 from module.turns import TurnLimit, turn_delay, turn_stopped
 from tasks.chest.indicator import SCREEN_CENTRE_X
-from tasks.combat.boss_count import BossCountMixin
+from tasks.combat.boss_count import BossCountMixin, BossUsedUp
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIELD_RETREAT_HP, KIBO_QUIET, FieldCombat, FieldWorldGuard
 from tasks.combat.keywords import CharacterKit
@@ -208,6 +208,14 @@ def is_plate_named(text, why):
 
 class ParticleFarmOver(Exception):
     pass
+
+
+def particle_leg_elites(leg):
+    """
+    Returns:
+        list[WorldBoss]: The elites a leg goes to, [] for a leg to camps
+    """
+    return [elite_boss(t) for t in leg.targets if is_elite(t)]
 
 
 class ParticleSpecialStop(Exception):
@@ -1471,14 +1479,9 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
                 # take part of the wait
                 now = time.time()
                 index = next((i for i, (_, leg) in enumerate(legs) if ready.get(id(leg), 0) <= now), None)
-                left = None
                 if index is None:
                     index = min(range(len(legs)), key=lambda i: ready[id(legs[i][1])])
-                    leg = legs[index][1]
-                    # The look at its count goes into the wait
-                    left = self.particle_elite_today(leg)
-                    if left:
-                        self.particle_wait(max(ready[id(leg)] - time.time(), 0), deadline)
+                    self.particle_wait(ready[id(legs[index][1])] - now, deadline)
                 plane, leg = legs.pop(index)
                 if turn_stopped(self.config) or deadline.started() and deadline.reached():
                     return 'time'
@@ -1493,17 +1496,19 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
                 if any(math.dist(t.position, p) <= PROTECTED_CAMP_M for t in leg.targets for p in protected):
                     logger.info(f'A special kibo near the leg of {leg.teleport.cn}, it is skipped')
                     continue
-                if left is None:
-                    left = self.particle_elite_today(leg)
-                if not left:
-                    continue
                 if not deadline.started():
                     logger.info(f'Farming starts, {deadline.limit / 60:.0f} min')
                     deadline.start()
                 self.particle_leg_targets, self.particle_looked = leg.targets, {}
-                run = self.route_run(RoutePlan(plane=plane.id, legs=[leg], unreachable=[]),
-                                     self.particle_stop, record=self.particle_record, deadline=deadline,
-                                     enough=self.particle_enough)
+                try:
+                    # In the opening of the big map for its teleport: how often the elite can still be fought today
+                    with self.boss_count_on_way(particle_leg_elites(leg),
+                                                lambda: BossDailyRecord.for_config(self.config)):
+                        run = self.route_run(RoutePlan(plane=plane.id, legs=[leg], unreachable=[]),
+                                             self.particle_stop, record=self.particle_record, deadline=deadline,
+                                             enough=self.particle_enough)
+                except BossUsedUp:
+                    continue
                 self.ui_goto_main()
                 if run.done:
                     misses = 0
@@ -1522,30 +1527,25 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             return 'team'
         return 'camps'
 
-    def particle_elite_today(self, leg):
-        """
-        Ask the game before a leg to an elite if it can still be fought today.
-
-        Returns:
-            bool: False if the elite of the leg has no fight left, True for a leg to camps
-
-        Pages:
-            in: Any
-            out: page_main if the game was asked
-        """
-        elites = [elite_boss(t) for t in leg.targets if is_elite(t)]
-        if not elites:
-            return True
-        record = BossDailyRecord.for_config(self.config)
-        return any([self.boss_left_today(elite, record) for elite in elites])
-
     def particle_elite_left(self, leg):
         """
+        After a kill. When our own count says it was the last one of the day, the game is asked.
+
         Returns:
             bool: If a leg goes to an elite that comes back today
+
+        Pages:
+            in: page_main
+            out: page_main
         """
-        return any(is_elite(t) and BossDailyRecord.for_config(self.config).remaining(elite_boss(t).id)
-                   for t in leg.targets)
+        record = BossDailyRecord.for_config(self.config)
+        for elite in particle_leg_elites(leg):
+            if record.remaining(elite.id):
+                return True
+            self.boss_count_forget(elite)
+            if self.boss_left_today(elite, record):
+                return True
+        return False
 
     def particle_wait(self, seconds, deadline):
         """

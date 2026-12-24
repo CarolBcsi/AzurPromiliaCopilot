@@ -27,6 +27,7 @@ from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.plate import KiboPlate
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import BOSS_EXCLUSION_METRES
+from tasks.map.keywords import Teleport
 from module.base.server_day import SERVER_TZ, server_day
 from tasks.world.keywords import WorldBoss
 
@@ -384,32 +385,44 @@ class TestKiboFarmLoop:
         assert record.count(1001004, now=now) == 5 and record.is_exhausted(1001004, now=now)
         assert record.remaining(1001005, now=now) == 3
 
-    @pytest.mark.parametrize('panels, fights', [
-        # Three fought by hand before: two for the farm, its own count tells the end without one more look
-        ([2, 1], 2),
-        # One more by hand in between
-        ([3, 1], 2),
-        # None left from the start: not walked to
-        ([0], 0),
+    @staticmethod
+    def farm(main, **kwargs):
+        return main.kibo_farm(
+            '森彩灵蝶', count=9, method='boss_only', boss_reserve=5, now_fn=lambda: main.now[0],
+            sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s), **kwargs)
+
+    @pytest.mark.parametrize('panels, fights, looks', [
+        # The first look falls into the wait after the first kill: two fought by hand, two are left. The own kills
+        # count down, at 0 the game is asked once more
+        ([2, 0], 3, [1, 3]),
+        # One more by hand in between: the farm finds out at its 0
+        ([4, 1, 0], 6, [1, 5, 6]),
         # Not readable: the own count, no second look
-        ([None], BOSS_DAILY_LIMIT),
+        ([None], BOSS_DAILY_LIMIT, [1]),
     ])
-    def test_the_game_says_how_many_are_left(self, tmp_path, panels, fights):
+    def test_one_look_and_the_own_kills(self, tmp_path, panels, fights, looks):
         main = StubFarmKibo(tmp_path, clock_now=1_800_000_000.,
                             outcomes=[BossCatchOutcome(status='caught', throws=1, cards_spent=1)] * 9)
         main.panels = list(panels)
-        wait = []
-
-        def sleep(seconds):
-            wait.append(seconds)
-            main.now[0] += seconds
-
-        assert main.kibo_farm('森彩灵蝶', count=9, method='boss_only', boss_reserve=5, now_fn=lambda: main.now[0],
-                              sleep_fn=sleep) == fights
-        assert len(main.boss_calls) == fights and len(main.gotos) == fights
-        # One look before each visit
-        assert [fought for _, fought, _ in main.looks] == list(range(len(panels)))
+        assert self.farm(main) == fights
+        assert [fought for _, fought, _ in main.looks] == looks
         assert main.boss_daily.is_exhausted(1001004, now=main.now[0])
+
+    def test_nobody_there_asks_the_game(self, tmp_path):
+        # Beaten by hand five times: found out in the wait after the first empty visit, not after one more
+        main = StubFarmKibo(tmp_path, clock_now=1_800_000_000., outcomes=[BossCatchOutcome(status='none')] * 9)
+        main.panels = [0]
+        assert self.farm(main) == 0
+        assert len(main.boss_calls) == 1 and len(main.looks) == 1
+
+    def test_the_teleport_finds_nothing_left(self, tmp_path):
+        main = StubFarmKibo(tmp_path, clock_now=1_800_000_000.)
+        node = next(t for t in Teleport.instances.values() if t.plane_id == WorldBoss.instances[1001004].plane_id)
+        main.boss_count_look = lambda boss, prior=None: 0
+        main.bigmap_detail_close = lambda: None
+        main.farm_goto_spot = lambda spot: main.bigmap_on_teleport(node) or pytest.fail('the way goes on')
+        assert self.farm(main) == 0
+        assert not main.boss_calls and main.boss_daily.is_exhausted(1001004, now=main.now[0])
 
     def test_the_look_goes_into_the_wait(self, tmp_path):
         main = StubFarmKibo(tmp_path, clock_now=1_800_000_000.,
@@ -420,12 +433,12 @@ class TestKiboFarmLoop:
 
         def look(boss):
             main.now[0] += 14.
-            return 5 - len(fights)
+            main.looks.append(boss.id)
+            return 1 if len(fights) == 1 else 0
 
         main.boss_count_read = look
-        main.kibo_farm('森彩灵蝶', count=2, method='boss_only', boss_reserve=5, now_fn=lambda: main.now[0],
-                       sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s))
-        assert fights[1] - fights[0] == pytest.approx(60.)
+        assert self.farm(main) == 2
+        assert fights[1] - fights[0] == pytest.approx(60.) and len(main.looks) == 2
 
     def test_boss_daily_limit_switches_seamlessly_to_wild_spots(self, tmp_path):
         main = StubFarmKibo(

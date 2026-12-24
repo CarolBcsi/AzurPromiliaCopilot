@@ -167,37 +167,38 @@ def test_sweep_goes_from_elite_to_elite(main, monkeypatch, camps):
         assert len(waits) <= 2 and len(order) == 3 * BOSS_DAILY_LIMIT
 
 
-@pytest.mark.parametrize('left', [0, 2])
-def test_the_game_says_how_often_an_elite_can_be_fought(main, monkeypatch, left):
+@pytest.mark.parametrize('left, own', [(0, 0), (2, 0), (2, 4)])
+def test_the_game_says_how_often_an_elite_can_be_fought(main, monkeypatch, left, own):
     clock = FakeClock(1_800_000_000.)
     monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: clock.now))
     monkeypatch.setattr(main, 'particle_plan', lambda plane: None)
     monkeypatch.setattr(main, 'particle_wait', lambda seconds, deadline: clock.tick(seconds))
-    visits, starts = [], []
+    main.bigmap_detail_close = lambda: None
+    elites = [RAY, SIGNY, 1011008]
+    for elite in elites:
+        kills(elite, own)
+    visits, on_way, alone = [], [], []
 
-    def look(boss):
-        # The panel takes its time: 14 s in the wait for the elite, not after it
-        clock.tick(14.)
-        main.looks.append(boss.id)
-        return max(left - visits.count(boss.id), 0)
+    def panel(looks, boss):
+        looks.append(boss.id)
+        return left - visits.count(boss.id)
 
     def route_run(plan, handler, record=None, deadline=None, enough=None):
+        main.bigmap_on_teleport(plan.legs[0].teleport)
         boss, run = elite_boss(plan.legs[0].targets[0]), RouteRun()
-        starts.append(clock.now)
         visits.append(boss.id)
         kills(boss.id, 1)
         run.done = 1
         return run
 
-    main.boss_count_read = look
+    main.boss_count_look = lambda boss, prior=None: panel(on_way, boss)
+    main.boss_count_read = lambda boss: panel(alone, boss)
     monkeypatch.setattr(main, 'route_run', route_run)
     assert main.particle_sweep(Timer(100000)) == 'camps'
-    assert sorted(visits) == sorted([RAY, SIGNY, 1011008] * left)
-    # One look before each visit; the kills of this program tell when nothing is left, without one more
-    assert sorted(main.looks) == sorted([RAY, SIGNY, 1011008] * max(left, 1))
-    if left:
-        first = visits.index(visits[-1])
-        assert starts[-1] - starts[first] == pytest.approx(farm.ELITE_RESPAWN, abs=1.)
+    assert sorted(visits) == sorted(elites * left)
+    # One look at the first teleport to each, the own kills count down, one more when they say it was the last
+    assert sorted(on_way) == sorted(elites)
+    assert sorted(alone) == (sorted(elites) if left else [])
 
 
 @pytest.mark.parametrize(('need', 'delay', 'swept'), [

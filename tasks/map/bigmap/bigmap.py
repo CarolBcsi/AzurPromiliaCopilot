@@ -1129,6 +1129,23 @@ class BigMap(UI):
                 continue
         return False
 
+    def bigmap_on_teleport(self, teleport):
+        """
+        The big map is open on the map of a teleport, its node is looked for next. For the tasks: what they want to read
+        on this map costs no opening of its own here.
+
+        Args:
+            teleport (Teleport):
+
+        Returns:
+            BigmapView | None: Where the map looks now if it was moved, None if it is as it opened
+
+        Pages:
+            in: page_bigmap
+            out: page_bigmap
+        """
+        return None
+
     def _teleport_state(self, teleport, centre=None):
         """
         Select a teleport on the big map and read its detail.
@@ -1154,7 +1171,9 @@ class BigMap(UI):
             self.bigmap_scale = None
             self.bigmap_plane_set(teleport.plane)
 
-        prior = self.bigmap_view_at(teleport.plane, centre) if centre is not None else None
+        prior = self.bigmap_on_teleport(teleport)
+        if prior is None and centre is not None:
+            prior = self.bigmap_view_at(teleport.plane, centre)
         selected = self._teleport_select(teleport, prior=prior)
         if selected is None:
             logger.warning(f'Teleport {teleport.cn}: the big map is not localised')

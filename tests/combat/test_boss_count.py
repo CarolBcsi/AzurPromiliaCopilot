@@ -10,9 +10,10 @@ from module.base.server_day import SERVER_TZ
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.combat import boss_count
-from tasks.combat.boss_count import BossCountMixin
-from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord
+from tasks.combat.boss_count import BOSS_DAILY_LIMIT, BossCountMixin, BossUsedUp
+from tasks.kibo.farm import BossDailyRecord
 from tasks.map.bigmap.bigmap import BigMap
+from tasks.map.keywords import Teleport
 from tasks.world.keywords import WorldBoss
 from tests.sim import SimDevice
 
@@ -58,7 +59,15 @@ class MapDevice(SimDevice):
         self.opened = True
 
 
-class Map(BossCountMixin, BigMap):
+class Travel(BigMap):
+    walks = 0
+
+    def route_walk(self, via, stop, threshold=None, height=None):
+        self.walks += 1
+        return 'arrive'
+
+
+class Map(BossCountMixin, Travel):
     plane_set = True
     point = (640., 360.)
 
@@ -67,15 +76,21 @@ class Map(BossCountMixin, BigMap):
         self.calls = []
 
     def bigmap_plane_set(self, plane):
-        self.calls.append(('plane', plane))
+        self.calls.append(('plane', getattr(plane, 'id', plane)))
         return self.plane_set
 
-    def bigmap_goto(self, position, **kwargs):
-        self.calls.append(('goto', position))
+    def bigmap_goto(self, position, prior=None, allow_zoom_out=True, **kwargs):
+        assert not allow_zoom_out
+        self.calls.append(('goto', position, prior and prior.centre))
         return self.point
+
+    def bigmap_detail_close(self):
+        self.calls.append(('close',))
+        self.device.opened = False
 
     def ui_goto_main(self):
         self.calls.append(('main',))
+        self.device.opened = False
 
 
 @pytest.fixture(autouse=True)
@@ -84,6 +99,25 @@ def kept(monkeypatch):
     monkeypatch.setattr(boss_count, 'save_frame', lambda image, folder, name: frames.append(name) or 'frame.png')
     monkeypatch.setattr(boss_count, 'PANEL_WAIT', 1.)
     return frames
+
+
+@pytest.fixture
+def record(tmp_path):
+    return BossDailyRecord(ConfigFile('apc', 'boss_daily', folder=str(tmp_path)), now=NOON)
+
+
+def asked(*reads):
+    """The panels say `reads`, one after the other; `looks` are the bosses looked at"""
+    main = Map(frame('boss_panel'))
+    main.looks = []
+    reads = list(reads)
+
+    def look(boss, prior=None):
+        main.looks.append((boss.id, prior and prior.centre))
+        return reads.pop(0)
+
+    main.boss_count_look = look
+    return main
 
 
 class TestPanel:
@@ -95,27 +129,27 @@ class TestPanel:
     def test_number(self, image, left):
         main = Map(image)
         main.device.set_image(image)
-        assert main.boss_count_panel(BIRD) == left
-
-    def test_panel_of_something_else(self):
-        main = Map(frame('boss_panel'))
-        main.device.set_image(main.device.panel)
-        # Another boss: a marker over the icon, or the map moved
-        assert main.boss_count_panel(BUTTERFLY) is None
-        assert main.boss_count_panel(BOAR) is None
+        assert main.boss_count_number() == left
 
     @pytest.mark.parametrize('name', ['detail', 'detail_cross', 'detail_locked', 'detail_emulator', 'mark', 'open'])
     def test_other_panels(self, name):
         main = Map(frame(name))
         main.device.set_image(main.device.panel)
-        assert main.boss_count_panel(BIRD) is None
+        assert main.boss_count_number() is None
+
+    @pytest.mark.parametrize('boss, left', [(BIRD, 5), (BUTTERFLY, None), (BOAR, None)])
+    def test_panel_of_another_boss(self, boss, left):
+        # A marker over the icon, or the map moved
+        main = Map(frame('boss_panel'))
+        main.device.opened = True
+        assert main.boss_count_panel(boss) == left
 
 
 class TestLook:
     def test_one_tap_on_the_icon(self, kept):
         main = Map(frame('boss_panel'))
         assert main.boss_count_read(BIRD) == 5
-        assert main.calls == [('plane', BIRD.plane_id), ('goto', BIRD.position), ('main',)]
+        assert main.calls == [('plane', BIRD.plane_id), ('goto', BIRD.position, None), ('main',)]
         # The icon and nothing else: no 传送, no 追踪
         assert [str(b) for b in main.device.clicks] == ['BIGMAP_BOSS']
         assert 'BIGMAP_BOSS' in main.device.records_removed
@@ -139,58 +173,141 @@ class TestLook:
     def test_a_number_seen_once_does_not_count(self, monkeypatch):
         main = Map(frame('boss_panel'))
         reads = [None, 0, 5, None, 5, 5]
-        monkeypatch.setattr(main, 'boss_count_panel', lambda boss: reads.pop(0))
+        monkeypatch.setattr(main, 'boss_count_number', lambda: reads.pop(0))
         assert main.boss_count_read(BIRD) == 5
         assert not reads
 
 
 class TestOwnCount:
-    @pytest.fixture
-    def record(self, tmp_path):
-        return BossDailyRecord(ConfigFile('apc', 'boss_daily', folder=str(tmp_path)), now=NOON)
-
-    @staticmethod
-    def asked(*reads):
-        main = Map(frame('boss_panel'))
-        main.looks = []
-        reads = list(reads)
-        main.boss_count_read = lambda boss: main.looks.append(boss.id) or reads.pop(0)
-        return main
-
-    @pytest.mark.parametrize('own, read', [(0, 0), (0, 3), (2, 5), (2, 3), (4, 0)])
+    @pytest.mark.parametrize('own, read', [(0, 0), (0, 3), (0, 5), (2, 4), (2, 3), (4, 0), (5, 1)])
     def test_the_game_wins(self, tmp_path, record, own, read):
         record.add(BIRD.id, own, now=NOON)
-        assert self.asked(read).boss_left_today(BIRD, record, now=NOON) == read
+        assert asked(read).boss_left_today(BIRD, record, now=NOON) == read
         assert record.remaining(BIRD.id, now=NOON) == read
         if own != BOSS_DAILY_LIMIT - read:
             saved = BossDailyRecord(ConfigFile('apc', 'boss_daily', folder=str(tmp_path)), now=NOON)
             assert saved.remaining(BIRD.id, now=NOON) == read
 
+    def test_one_look_in_a_run(self, record):
+        main = asked(4, 0)
+        assert main.boss_left_today(BIRD, record, now=NOON) == 4
+        for left in (3, 2, 1, 0):
+            record.add(BIRD.id, now=NOON)
+            assert main.boss_left_today(BIRD, record, now=NOON) == left
+        assert len(main.looks) == 1
+        # Our own kills say it is used up: the game has the last word
+        main.boss_count_forget(BIRD)
+        assert main.boss_left_today(BIRD, record, now=NOON) == 0
+        assert len(main.looks) == 2
+        assert not BossCountMixin._boss_count_known
+
+    @pytest.mark.parametrize('first, kills, second', [(None, 1, 5), (5, 5, 5), (3, 3, 3), (3, 1, 4)])
+    def test_a_number_that_does_not_go_down(self, record, first, kills, second):
+        # Beaten since, and the panel says the same: our own count stays, the farm still ends after its fights
+        main = asked(*[n for n in (first, second) if n is not None])
+        if first is not None:
+            assert main.boss_left_today(BIRD, record, now=NOON) == first
+        own = (first or BOSS_DAILY_LIMIT) - kills
+        record.add(BIRD.id, kills, now=NOON)
+        main.boss_count_forget(BIRD)
+        assert main.boss_left_today(BIRD, record, now=NOON) == own
+        assert record.remaining(BIRD.id, now=NOON) == own
+        # Not asked again in this run
+        main.boss_count_forget(BIRD)
+        assert main.boss_left_today(BIRD, record, now=NOON) == own
+
     def test_not_readable(self, record):
         record.add(BIRD.id, 2, now=NOON)
-        main = self.asked(None, 1)
+        main = asked(None, 1)
         assert main.boss_left_today(BIRD, record, now=NOON) == 3
         # Not once more in this run, another boss is still looked at
+        main.boss_count_forget(BIRD)
         assert main.boss_left_today(BIRD, record, now=NOON) == 3
         assert main.boss_left_today(BUTTERFLY, record, now=NOON) == 1
-        assert main.looks == [BIRD.id, BUTTERFLY.id]
+        assert [boss for boss, _ in main.looks] == [BIRD.id, BUTTERFLY.id]
         assert record.counts == {BIRD.id: 2, BUTTERFLY.id: 4}
-        assert not BossCountMixin._boss_count_unread
-
-    def test_nothing_left_needs_no_look(self, record):
-        record.add(BIRD.id, BOSS_DAILY_LIMIT, now=NOON)
-        main = self.asked()
-        assert main.boss_left_today(BIRD, record, now=NOON) == 0
-        assert not main.looks
 
     def test_the_day_of_the_look(self, record):
         # Read at 03:59, saved after 04:00: the 0 of yesterday says nothing about today
-        assert self.asked(0).boss_left_today(BIRD, record, now=RESET - 60) == 0
+        assert asked(0).boss_left_today(BIRD, record, now=RESET - 60) == 0
         assert record.remaining(BIRD.id, now=RESET + 1) == BOSS_DAILY_LIMIT
 
     def test_a_clock_that_is_ahead(self, record):
         # 04:00 on this computer, the game may still show the count of yesterday
-        main = self.asked(0)
+        main = asked(0)
         assert main.boss_left_today(BIRD, record, now=RESET + 60) == BOSS_DAILY_LIMIT
         assert not main.looks
         assert main.boss_left_today(BIRD, record, now=RESET + 660) == 0
+
+
+class TestOnTheWay:
+    """In the opening of the big map for the teleport"""
+    NODE = next(t for t in Teleport.instances.values() if t.plane_id == BIRD.plane_id and t.landing)
+    ELSEWHERE = next(t for t in Teleport.instances.values() if t.plane_id not in (BIRD.plane_id, 0) and t.landing)
+
+    def way(self, main, record, *bosses):
+        return main.boss_count_on_way(bosses, lambda: record, now_fn=lambda: NOON)
+
+    def test_no_opening_of_its_own(self, record, monkeypatch):
+        # Through the real teleport: one opening, the panel is closed, the node is looked for from the boss on
+        main = Map(frame('boss_panel'))
+        monkeypatch.setattr(main, 'bigmap_zoom_changed', lambda: False)
+        nodes = []
+        monkeypatch.setattr(main, '_teleport_select', lambda teleport, prior=None: nodes.append(prior))
+        with self.way(main, record, BIRD):
+            main._teleport_state(self.NODE)
+        assert main.calls == [('plane', BIRD.plane_id), ('goto', BIRD.position, None), ('close',)]
+        assert nodes[0].centre == pytest.approx(BIRD.position, abs=1.)
+        # Known now, the next teleport is one as always
+        with self.way(main, record, BIRD):
+            main._teleport_state(self.NODE)
+        assert main.calls[3:] == [('plane', BIRD.plane_id)] and nodes[1] is None
+
+    def test_nothing_left_ends_the_way(self, record):
+        main = asked(0)
+        with pytest.raises(BossUsedUp), self.way(main, record, BIRD):
+            main.bigmap_on_teleport(self.NODE)
+        assert main.calls[-1] == ('main',) and record.remaining(BIRD.id, now=NOON) == 0
+        # The way is over, no teleport after it is one to look on
+        assert main.bigmap_on_teleport(self.NODE) is None and len(main.looks) == 1
+
+    def test_not_readable(self, record):
+        # The map may look anywhere: opened anew, and the teleport goes on as without a look
+        main = asked(None)
+        with self.way(main, record, BIRD):
+            assert main.bigmap_on_teleport(self.NODE) is None
+        assert main.calls == [('main',), ('plane', BIRD.plane_id)]
+
+    def test_two_on_one_leg(self, record):
+        main = asked(3, 0)
+        with pytest.raises(BossUsedUp), self.way(main, record, BIRD, BUTTERFLY):
+            main.bigmap_on_teleport(self.NODE)
+        (first, start), (second, onward) = main.looks
+        assert (first, start, second) == (BIRD.id, None, BUTTERFLY.id)
+        assert onward == pytest.approx(BIRD.position, abs=1.)
+        assert [record.remaining(b.id, now=NOON) for b in (BIRD, BUTTERFLY)] == [3, 0]
+
+    def test_only_the_teleport_of_the_way(self, record):
+        main = asked()
+        # Another map
+        with self.way(main, record, BIRD):
+            assert main.bigmap_on_teleport(self.ELSEWHERE) is None
+        # On foot, then a teleport out of a fight or to a special kibo
+        with self.way(main, record, BIRD):
+            assert main.route_walk([], None) == 'arrive'
+            assert main.bigmap_on_teleport(self.NODE) is None
+        # No way at all
+        assert main.bigmap_on_teleport(self.NODE) is None
+        assert not main.looks and main.walks == 1
+
+
+def test_every_task_looks_on_its_way():
+    from tasks.combat.field import FieldWorldGuard
+    from tasks.combat.world_fight import WorldFight
+    from tasks.kibo.kibo import KiboCatch
+    from tasks.map.world.world import World
+    from tasks.particle.farm import ParticleFarm
+    for task in (KiboCatch, WorldFight, ParticleFarm):
+        order = task.__mro__
+        assert order.index(BossCountMixin) < order.index(FieldWorldGuard) < order.index(World)
+        assert task.bigmap_on_teleport is BossCountMixin.bigmap_on_teleport
