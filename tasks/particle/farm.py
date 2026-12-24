@@ -116,8 +116,8 @@ SEEN_SECONDS = 8
 FACE_DEGREES = 12
 # Size of a plate up to which she walks, and how long
 WALK_FAR = ((1.35, 1.4), (2., .8))
-# Looks in a row that lock on something without a plate, or read a plate as no sure one, before she moves on: from the
-# same place the next look says the same (12-24: 26 and 16 looks at a 重岩蹄 34 m off)
+# Looks in a row that lock on something without a plate before she moves on: from the same place the next look says the
+# same (12-24: 26 and 16 looks at a 重岩蹄 34 m off). A plate that is not sure is read on another look
 SAME_LOOKS = 2
 # Walks in a row to something locked on without a plate. In the two rounds of 12-24 the first showed a kibo to fight
 # 6 times of 14, the second 3 of 7, a third or later one never (5): its plate is hidden by a tree or the ground, or
@@ -125,10 +125,15 @@ SAME_LOOKS = 2
 STAR_WALKS = 2
 # Turns to a kibo of the camp before the lock-on, a visit
 LOCK_FACES = 2
-# Seconds after which a camp without a fight is left: nothing of its kibo seen, one seen, one in view now
-EMPTY_SECONDS = 22
+# Seconds from the first look after which a camp without a fight is left: nothing of its kibo seen, one seen, one read
+# in the last SEEN_SECONDS. After a walk to a star its looks are waited for, and with its kibo in view the end of
+# KIBO_QUIET and the attack after it, up to the last one
+EMPTY_SECONDS = 25
 SEEN_OWN_SECONDS = 40
 VIEW_OWN_SECONDS = 55
+STAR_LOOK_SECONDS = 6
+QUIET_OVER_SECONDS = 5
+MOST_SECONDS = 75
 # Bursts of attacks after which she steps up to what is locked on: they did not start a fight from there
 MISSED_BURSTS = 2
 STEP_SECONDS = .8
@@ -202,11 +207,13 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     _particle_target = None
     _particle_turns = 0
     # field_look_on(): the seconds of the visit are the limit
-    FIELD_LOOKS = 20
-    # When the camp began, if one of its kibo was seen, looks in a row that told the same, walks in a row to something
-    # without a plate, turns and walks before the lock-on
+    FIELD_LOOKS = 1000
+    # The first look before the fight, if a kibo of the camp was seen, the last look with a sure one, looks in a row to
+    # something locked on without a plate, walks in a row to that and the last one, turns before the lock-on
     _particle_since = 0.
     _particle_seen_own = False
+    _particle_own_at = 0.
+    _particle_star_at = 0.
     _particle_same = 0
     _particle_star_walks = 0
     _particle_faces = 0
@@ -418,7 +425,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             PlateGate | None: None for a target that is no particle camp
         """
         self._particle_sheet = self._particle_locked = self._particle_missed = None
-        self._particle_since, self._particle_seen_own = time.time(), False
+        self._particle_since = self._particle_own_at = self._particle_star_at = 0.
+        self._particle_seen_own = False
         self._particle_same = self._particle_star_walks = self._particle_faces = 0
         self._particle_own = self._particle_target = None
         self._particle_unsure, self._particle_unsure_most = (), 0
@@ -515,7 +523,11 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         if special is not None:
             self._particle_why['a special name'] += 1
             raise ParticleSpecialStop(('name', special))
+        now = time.time()
+        self._particle_since = self._particle_since or now
         self._field_own = self.particle_own_look(seen, star)
+        if self._field_own:
+            self._particle_own_at = now
         self.particle_unsure_look(seen, unsure)
         self.particle_target_look(seen, star)
         why = self.particle_why(seen, unsure, star)
@@ -523,7 +535,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         if seen:
             self._particle_star_walks = 0
             self._particle_seen_own |= any(name in gate.names for name, _ in names)
-        self._particle_same = self._particle_same + 1 if why in ('locked on, no plate', 'a plate not read') else 0
+        self._particle_same = self._particle_same + 1 if why == 'locked on, no plate' else 0
         if self._particle_same >= SAME_LOOKS or self.particle_time_over():
             self._field_idle = True
         if gate.locked and not self._field_own and gate.locked not in gate.names.values():
@@ -554,8 +566,15 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         """
         if not self._particle_since:
             return False
-        limit = VIEW_OWN_SECONDS if self._field_own else SEEN_OWN_SECONDS if self._particle_seen_own else EMPTY_SECONDS
-        return time.time() - self._particle_since >= limit
+        now, end = time.time(), self._particle_since + EMPTY_SECONDS
+        if self._particle_own_at and now - self._particle_own_at <= SEEN_SECONDS:
+            # Its plate flickers, one look without it says nothing
+            end = max(self._particle_since + VIEW_OWN_SECONDS, self._field_kibo_at + KIBO_QUIET + QUIET_OVER_SECONDS)
+        elif self._particle_seen_own:
+            end = self._particle_since + SEEN_OWN_SECONDS
+        if self._particle_star_at:
+            end = max(end, self._particle_star_at + STAR_LOOK_SECONDS)
+        return now >= min(end, self._particle_since + MOST_SECONDS)
 
     def field_attack(self, taps=3):
         if not self._field_starting:
@@ -649,7 +668,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             return False
         self._particle_same = 0
         if self._field_own:
-            logger.info('Its own kibo is locked on, attack on')
+            if not self.particle_face():
+                logger.info('Its own kibo is next to her or locked on, attack on')
             return True
         if lock_star(self.device.image) is not None or not self._field_gold and self.is_field_locked_on():
             # The view stays on what is locked, and the next lock-on is to take what stands in front of her then
@@ -664,6 +684,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
                 and not (unseen and self._particle_star_walks >= STAR_WALKS):
             self._particle_star_walks += unseen
             self.particle_go(*target[1:])
+            if unseen:
+                self._particle_star_at = time.time()
             return True
         if self._particle_turns >= TURNS_AROUND:
             return False
@@ -677,14 +699,24 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         With a kibo of the camp in the picture, but aside, the lock-on took another one (12-24 08:46: a kibo
         without a plate, and she walked away from the camp after it)
         """
-        gate, target = self._particle_gate, self._particle_target
-        if (gate is None or not gate.own or target is None or self._particle_faces >= LOCK_FACES
-                or lock_star(self.device.image) is not None):
+        if self._particle_gate is None or not self._particle_gate.own or self._particle_faces >= LOCK_FACES:
+            return False
+        if not self.particle_face():
+            return False
+        self._particle_faces += 1
+        return True
+
+    def particle_face(self):
+        """
+        Returns:
+            bool: If she turned to the kibo of the camp of this look, which stands aside with nothing locked on
+        """
+        target = self._particle_target
+        if target is None or not target[2] or lock_star(self.device.image) is not None:
             return False
         _, x, size = target
         if abs(math.degrees(math.atan((x - SCREEN_CENTRE_X) / FOCAL_PX))) < FACE_DEGREES:
             return False
-        self._particle_faces += 1
         self._particle_target = None
         self.particle_go(x, size)
         return True

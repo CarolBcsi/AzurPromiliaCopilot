@@ -1028,6 +1028,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if provoke and not boss_unknown:
                         locked = self.field_start(near, locked)
                     continue
+                if look_on and bars:
+                    # A bar on its first look: the next one tells if an enemy fights
+                    continue
                 if look_on:
                     looks_on += 1
                     if looks_on > self.FIELD_LOOKS or not self.field_look_on():
