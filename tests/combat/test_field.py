@@ -322,6 +322,26 @@ class TestKiboFight:
         # Nothing is pressed from the first turn on
         assert turns[0] == len(main.inputs) and not main._control_held
 
+    def test_auto_battle_is_taken_over(self, clock):
+        # Native auto battle would go on hitting it: a short push of the joystick and nothing else
+        main, turns = self.round_look(clock, 1)
+        main.is_auto_fighting = lambda: bool(turns)
+        assert main.field_fight(timeout=120) == 'left'
+        assert [kind for kind, *_ in main.inputs[turns[0]:]] == ['hold']
+
+    @pytest.mark.parametrize('behind', [None, 1])
+    def test_the_menu_after_it(self, clock, behind):
+        # A menu is refused right after a camp that was won or left, and an enemy is in the picture now
+        main, turns = self.round_look(clock, behind)
+        assert main.field_fight(timeout=120) == ('left' if behind else 'win')
+        pressed, away = len(main.inputs), []
+        main.device.frame = frame('combat/field_elite')
+        main.FIELD_CAN_LEAVE, main.field_place_known = True, lambda: True
+        main.field_go_away = lambda: away.append(1) or True
+        main.field_fight = lambda **kwargs: pytest.fail('fought')
+        assert main.field_leave_combat(check_challenge=True, fight=True) is True
+        assert away == [1] and len(main.inputs) == pressed
+
     def test_what_comes_back_by_itself_is_fought(self, clock):
         main, turns = self.round_look(clock, back_after=3.)
         assert main.field_fight(timeout=120) == 'win'

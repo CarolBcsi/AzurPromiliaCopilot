@@ -566,7 +566,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             check_challenge (bool): After a blocked menu entry: an active world challenge counts as a fight too, and
                 the fight is over only after FIELD_LEAVE_CLEAR seconds without any sign (enemies that chase come
                 back on screen within them). If there was none at all the game knows better than the screen: a
-                teleport away (FIELD_CAN_LEAVE). Under field_strict, or where she stands is not known, at once
+                teleport away (FIELD_CAN_LEAVE). Under field_strict, where she stands is not known, or after a turn
+                of the view (_field_turned), at once
             fight (bool): Fight what fights first (field_fight, nothing started, special kibo never attacked, nothing
                 at all under field_strict), run back only if that does not end it. Every retreat-only
                 try in production failed (12-20 04:04, 12-22 00:01 and 01:34): the enemies chased, or the runs led back
@@ -584,9 +585,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         from module.base.button import get_button
         from tasks.combat import enemy
         can_leave = check_challenge and self.FIELD_CAN_LEAVE
-        if can_leave and (self.field_strict() or not self.field_place_known()):
+        if can_leave and (self.field_strict() or not self.field_place_known() or self._field_turned):
             # A fight hides the marker of a special kibo, so no scan proves anything in this one, and without a place
-            # the census of the big map cannot be asked either: nothing is hit back
+            # the census of the big map cannot be asked either: nothing is hit back. Nor is what the turns at the end
+            # of the fight before may have shown, field_fight() would start without knowing of them
             logger.info('In a fight, and nothing is hit back here: away')
             return self.field_go_away()
         retreats = 0
@@ -915,6 +917,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     boss_locked = not boss_lock_hold.reached()
                 if primary_active and self._field_turned and (boss is None or bar is None):
                     self.control_release()
+                    if auto:
+                        # Native auto battle hits it, a push of the joystick takes over from it
+                        self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
                     logger.attr('FieldLeft', f'an enemy that only a turn of the view showed, {len(bars)} HP bars and '
                                              f'nothing that says what it is, {"after" if fought else "before"} the '
                                              f'fight: not attacked')
@@ -1219,6 +1224,7 @@ class FieldWorldGuard:
             logger.info(f'Out of the fight: teleport to {teleport.cn}, {metres:.0f} m away')
             if self.teleport(teleport):
                 self.map_init(teleport.arrival_plane, teleport.landing)
+                self._field_turned = False
                 return True
         self.ui_goto_main()
         logger.warning('No teleport out of the fight')

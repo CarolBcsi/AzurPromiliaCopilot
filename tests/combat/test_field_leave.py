@@ -276,6 +276,13 @@ class TestGoAway:
         assert main.field_go_away() is False
         assert main.went == ['next', 'far', 'main'] and not main.placed
 
+    def test_the_turn_is_forgotten_at_another_landing(self, main):
+        main._field_turned = True
+        assert main.field_go_away() is True and not main._field_turned
+        # Still at the same place: what the turn showed is not hit
+        main._field_turned, main.locked = True, {'next', 'far'}
+        assert main.field_go_away() is False and main._field_turned
+
     def test_unknown_position(self, main):
         main.world_position = lambda toward=None: None
         assert main.field_go_away() is False
