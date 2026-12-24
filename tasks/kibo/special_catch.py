@@ -342,6 +342,8 @@ class SpecialSeen(Exception):
 class SpecialKiboCatch(KiboCatch):
     # No look for the marker on its own walks
     SPECIAL_WATCH = False
+    # The one walk with it, special_check()
+    _special_checking = False
     kibo_on_way = ''
 
     special_name = ''
@@ -598,14 +600,14 @@ class SpecialKiboCatch(KiboCatch):
                 break
             before = far
             logger.info(f'Special kibo: not seen from here, on to ({place[0]:.0f}, {place[1]:.0f}), {far:.0f} m')
-            self.SPECIAL_WATCH = True
+            self.SPECIAL_WATCH = self._special_checking = True
             try:
                 self.kibo_goto(self.minimap.plane, place, threshold=CHECK_METRES, allow_teleport=False)
             except SpecialSeen as e:
                 again = e.args[0]
                 break
             finally:
-                self.SPECIAL_WATCH = False
+                self.SPECIAL_WATCH = self._special_checking = False
             if self.special_once is not None:
                 # For one look once more: nearer, or ahead now
                 place, self.special_once = self.special_once.about or place, None
@@ -646,15 +648,17 @@ class SpecialKiboCatch(KiboCatch):
         return self.special_sight_of(marker)
 
     def handle_special_marker(self):
-        """The walk of special_check() ends as soon as the marker is confirmed, there is no other watch in here"""
-        raise SpecialSeen(self.special_sight)
+        if self._special_checking:
+            # The walk of special_check() ends as soon as the marker is confirmed
+            raise SpecialSeen(self.special_sight)
+        return super().handle_special_marker()
 
     def is_special_once(self):
-        # Seen for one look on that walk: special_check() goes on to it, the walk does not stop
-        return False
+        # Seen for one look on the walk of special_check(): that goes on to it, the walk does not stop
+        return not self._special_checking and super().is_special_once()
 
     def is_rare_kibo(self):
-        return False
+        return not self._special_checking and super().is_rare_kibo()
 
     def special_look_aside(self, turn):
         """

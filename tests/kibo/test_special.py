@@ -168,6 +168,22 @@ class TestSeenOnce:
         (_, x, _, _), = special._ONCE
         assert x > 180
 
+    def test_the_search_for_a_rare_kibo_reacts_as_any_task(self, config, monkeypatch):
+        """KiboRare is a SpecialKiboCatch, its own walks are watched like those of the others"""
+        from tasks.kibo.rare import KiboRare
+        main = KiboRare(config, device=Device())
+        main.__dict__['minimap'], shown = tracker(), [self.FAR]
+        monkeypatch.setattr(special, 'special_markers', lambda image: list(shown))
+        monkeypatch.setattr(SpecialKiboCatch, 'special_check', lambda self, sight: None)
+        monkeypatch.setattr(SpecialKiboCatch, 'special_run', lambda self, sight: 'caught')
+        main._special_armed = True
+        assert not main.is_special_marker()
+        shown.clear()
+        assert main.is_special_marker() and main.handle_special_marker()
+        shown.append(MARKER)
+        main._special_time = 0
+        assert main.special_look_now() and main.handle_special_marker()
+
     def test_misreads_come_to_an_end(self, world, monkeypatch):
         """Something that looks like the marker for one look, every 60 m"""
         checked = []
