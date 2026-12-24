@@ -94,6 +94,14 @@ def arrow_side(image, point):
     return 'right' if mx > 0 else 'left'
 
 
+def _metres(number):
+    """
+    Two chests side by side have their numbers on top of each other: 22m and 23m read 223 (20042, 12-25). No indicator
+    shows from 100 m on.
+    """
+    return int(str(number)[:2]) if number > 99 else number
+
+
 def chest_indicators(main):
     """
     Args:
@@ -109,7 +117,7 @@ def chest_indicators(main):
         dx1, dy1, dx2, dy2 = DISTANCE_OFFSET
         area = (int(point[0] + dx1), int(point[1] + dy1), int(point[0] + dx2), int(point[1] + dy2))
         distance = Digit(area, name='OCR_CHEST_DISTANCE').ocr_single_line(main.device.image)
-        out.append(ChestIndicator(point=point, distance=distance, side=arrow_side(main.device.image, point)))
+        out.append(ChestIndicator(point=point, distance=_metres(distance), side=arrow_side(main.device.image, point)))
     out.sort(key=lambda i: i.distance if i.distance else 999)
     return out
 
