@@ -8,7 +8,6 @@ from typing import NamedTuple
 
 import cv2
 import numpy as np
-from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
@@ -48,7 +47,7 @@ from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.drawer import note_stars
-from tasks.explore.minigames.look_time import EXIT_AGAIN
+from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.map.world.world import FAILED
 
 # The speaker name moves above or below the choice area as the dialogue advances.
@@ -1309,7 +1308,7 @@ def _finish(ui, spec, score, taps, bronze, gold):
     lower = None
     stars = world = 0
     exited = False
-    again = Timer(EXIT_AGAIN)
+    again = SinceTouch(ui.device, EXIT_AGAIN)
     for _ in ui.loop(skip_first=False, timeout=17.):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD):
             return FAILED

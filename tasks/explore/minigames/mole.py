@@ -40,7 +40,7 @@ from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
 from tasks.kibo.plate import kibo_plates
-from tasks.explore.minigames.look_time import EXIT_AGAIN
+from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.explore.minigames.mole_sight import question_left, screen_angle, visible_moles
 from tasks.explore.minigames.mole_stance import (
     REACH, STOP_MAX, STOP_SHORT, run_and_strike, run_pulse, stance_for, stance_key, strike_tap)
@@ -278,7 +278,7 @@ def _after_complete(ui, spec, stars):
 
     ui._mg_stars = stars
     frames = Timer(1., count=1)
-    again = Timer(EXIT_AGAIN).start()
+    again = SinceTouch(ui.device, EXIT_AGAIN).start()
     for _ in ui.loop(skip_first=False, timeout=10.):
         if ui.appear(POPUP_CONFIRM):
             return FAILED
@@ -357,7 +357,7 @@ def _wait_result(ui, spec):
     next_sample = 0.
     clock = previous = None
     exited = getattr(ui, '_mole_exit_sent', None) == spec.id
-    again = Timer(EXIT_AGAIN).start()
+    again = SinceTouch(ui.device, EXIT_AGAIN).start()
     sent_at = None
     stars = 0
     for _ in ui.loop(skip_first=False, timeout=8. if exited else limit + 14.):

@@ -16,7 +16,7 @@ from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
-from tasks.explore.minigames.look_time import EXIT_AGAIN, older_by
+from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch, older_by
 from tasks.map.world.world import FAILED
 
 
@@ -276,7 +276,7 @@ def _finish_stack(ui, spec, total):
 
     previous = None
     exited = False
-    again = Timer(EXIT_AGAIN)
+    again = SinceTouch(ui.device, EXIT_AGAIN)
     gold = False
     score_seen = 0
     for _ in ui.loop(skip_first=False, timeout=20.):

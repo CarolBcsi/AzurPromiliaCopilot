@@ -8,7 +8,7 @@ from alasio.logger import logger
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.race_result.asset import MG_RACE_CLEARED, MG_RACE_FAILED, MG_RACE_RESULT_EXIT
 from module.base.lang import game_lang
-from tasks.explore.minigames.look_time import EXIT_AGAIN
+from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 
 
 # Seconds the world has to show without a sign of the race
@@ -37,7 +37,8 @@ def wait_race_result(ui, spec, course):
     clear_views = set()
     last_view = None
     sent = None
-    clicked = clear_since = 0.
+    clear_since = 0.
+    again = SinceTouch(ui.device, EXIT_AGAIN)
     for _ in ui.loop(skip_first=False, timeout=Timer(limit + 15., count=3)):
         now = time.monotonic()
         if getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
@@ -50,15 +51,14 @@ def wait_race_result(ui, spec, course):
         if heading or exit_visible:
             clear_views.clear()
             previous = None
-            if (not (heading and exit_visible) or (sent is not None and now - clicked < EXIT_AGAIN) or ui.is_in_main()
-                    or _active(ui)):
+            if (not (heading and exit_visible) or not again.reached() or ui.is_in_main() or _active(ui)):
                 last_view = None
                 continue
             view = ui.device.image[160:540:4, 320:960:4].tobytes()
             if last_view is not None and last_view != view:
                 logger.info(f'T02 pl={spec.id}: verified race failure, leaving the result')
                 ui.device.click(MG_RACE_RESULT_EXIT)
-                clicked = now
+                again.reset()
                 sent = now if sent is None else sent
             last_view = view
             continue

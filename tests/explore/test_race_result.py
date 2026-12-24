@@ -44,6 +44,7 @@ def _session(monkeypatch, frames, initial='race'):
     ui.appear.side_effect = appear
     ui.loop.side_effect = loop
     monkeypatch.setattr(race_result, 'time', SimpleNamespace(monotonic=lambda: ui.elapsed))
+    monkeypatch.setattr('time.perf_counter', lambda: 100. + ui.elapsed)
     monkeypatch.setattr(race_result, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(race.OCR_RACE_CLOCK, 'ocr_single_line', lambda _: (
         '00:%02d' % (45 - int(ui.elapsed)) if ui.frame in ('race', 'masked_clock') else ''))

@@ -14,7 +14,7 @@ from assets.explore.asset import (
 )
 from module.base.button import ClickButton
 from tasks.explore.minigames.drawer import note_stars
-from tasks.explore.minigames.look_time import EXIT_AGAIN
+from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.map.world.world import FAILED
 
 
@@ -247,7 +247,7 @@ def _result(ui, spec, elapsed, gold_limit):
     # Require the lit rightmost star twice. An early exit forfeits that observation.
     seen = 0
     exited = False
-    again = Timer(EXIT_AGAIN)
+    again = SinceTouch(ui.device, EXIT_AGAIN)
     animation = Timer(3.2)
     for _ in ui.loop(skip_first=False, timeout=14.):
         if ui.appear(POPUP_CONFIRM):
@@ -311,7 +311,7 @@ def play_board(ui, spec, roi):
         if budget.reached():
             return FAILED
         _click(ui, board, pair[0])
-        again = Timer(CARD_AGAIN).start()
+        again = SinceTouch(ui.device, CARD_AGAIN).start()
         for _ in ui.loop(skip_first=False, timeout=3.5):
             if ui.is_in_main() or ui.appear(POPUP_CONFIRM):
                 return FAILED

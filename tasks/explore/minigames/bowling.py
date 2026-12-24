@@ -20,7 +20,7 @@ from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.bowling_opening import SWEEP
 from tasks.explore.minigames.data import best_bowling_angles
-from tasks.explore.minigames.look_time import EXIT_AGAIN
+from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
@@ -430,7 +430,7 @@ def _leave_bowling(ui, spec=None):
 
         return leave_20009(ui, spec)
     opened = confirmed = False
-    again = Timer(EXIT_AGAIN)
+    again = SinceTouch(ui.device, EXIT_AGAIN)
     seen = 0
     for _ in ui.loop(skip_first=False, timeout=(12., 2)):
         if ui.is_in_main():

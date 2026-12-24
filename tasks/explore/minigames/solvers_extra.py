@@ -26,7 +26,7 @@ from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.data import MinigameObject, MinigameSpec, load_minigames
 from tasks.explore.minigames.drawer import note_stars
-from tasks.explore.minigames.look_time import EXIT_AGAIN
+from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.map.world.world import FAILED, SKIP
 
 # Interior of the board frame, excluding the clock and the reset control. Card centres are measured.
@@ -498,7 +498,7 @@ class ExtraMinigameSolversMixin:
 
         previous = None
         completion = None
-        again = Timer(EXIT_AGAIN)
+        again = SinceTouch(self.device, EXIT_AGAIN)
         for _ in self.loop(skip_first=False, timeout=18.0):
             if self.is_in_main():
                 # Claim unlocked lower tiers, but do not let an iron chest picked
