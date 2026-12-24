@@ -15,6 +15,7 @@ The production panel of 建筑管理: one screen for the cooking pot, the 工作
 import difflib
 import re
 import unicodedata
+from datetime import timedelta
 from functools import cache
 
 import numpy as np
@@ -142,12 +143,16 @@ class PanelTabs(Switch):
 
 
 class QueueRowDuration(Duration):
-    """Queue row countdown OCR: treats queued '等待中' (JP 開始待ち) rows quietly without logging a warning."""
+    """
+    Queue row countdown OCR: treats queued '等待中' (JP 開始待ち) rows quietly without logging a warning.
+    '0秒', the last second of a row, is 1 s: 0 is a row that waits.
+    """
 
     def format_result(self, result):
         if has_any_word(result, '等待', '等待中'):
-            from datetime import timedelta
             return timedelta(0)
+        if re.fullmatch(r'0+秒', result.strip()):
+            return timedelta(seconds=1)
         return super().format_result(result)
 
 

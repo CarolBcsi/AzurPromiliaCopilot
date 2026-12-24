@@ -186,10 +186,11 @@ class TestCookingBuildingMissing:
     def test_list_not_read_to_its_end(self, clock, tmp_path, monkeypatch):
         main = self.cook(clock, tmp_path)
         layout = main._building_layout
-        layout.update_slots({3: 13013})
+        layout.update_slots({31: 13013})
         monkeypatch.setattr(BUILDING_LIST_DRAG, 'insight', lambda _, find: find())
-        for end, absent in ((2, []), (3, [10001])):
-            monkeypatch.setattr(main, 'building_view_scan', lambda **_: ([], [(end, (171, 147))]))
+        # 30: a bubble on NO.31 hides its label (JP, live 2026-12-25)
+        for end, absent in ((0, []), (22, []), (30, [10001])):
+            monkeypatch.setattr(main, 'building_view_scan', lambda **_: ([], [(end, (171, 147))] if end else []))
             assert main.cook_find_tile(10001) is None
             assert list(layout.absent) == absent
 

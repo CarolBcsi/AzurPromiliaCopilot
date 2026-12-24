@@ -30,7 +30,8 @@ OCR_BUILDING_LIST = Ocr(BUILDING_LIST, name='OCR_BUILDING_LIST')
 # middle)
 # A tile is 178 px high, NO.x to ribbon: it is whole in one of two views in a row only if the list moves less than the
 # other 397 px of the view. The list goes up to 24 px further than the finger, mostly 40 px less (351 drags, live
-# 2026-12-23 and 24). On the way to a known place nothing is read: longer drags, fewer of them
+# 2026-12-23 and 24; JP 12-25: 66 px once, NO.x and name are whole even then). On the way to a known place nothing
+# is read: longer drags, fewer of them
 BUILDING_LIST_DRAG = DragList('BUILDING_LIST', BUILDING_LIST, drag_vector=(0.58, 0.62), drag_area=(175, 85, 950, 660),
                               far_vector=(0.65, 0.78))
 # The ribbon under a tile, 空闲中 or 工作中, from the top left corner of the name: right, down

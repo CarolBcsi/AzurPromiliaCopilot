@@ -168,7 +168,8 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
                 missing = ' or '.join(building.cn for building in targets)
                 if building_id is None:
                     logger.warning(f'No {missing} in the building list')
-                elif end < max(layout.slots, default=1):
+                elif not end or max(layout.slots, default=0) > end + LIST_COLUMNS:
+                    # Bubbles can hide each NO.x of the last row (JP 2026-12-25: NO.31, a mine), not of two rows
                     logger.warning(f'No {missing} down to NO.{end}, the building list goes on after it')
                 else:
                     # The player may do with the other one
