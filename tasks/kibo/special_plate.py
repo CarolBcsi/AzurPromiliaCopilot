@@ -8,11 +8,13 @@ The same letters in the CN and JP client, they are no text of the language. The 
 are read there: 7 px high at 10 m, a template of them is not told apart from grass.
 """
 import math
+import threading
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 
 import cv2
 import numpy as np
+from alasio.logger import logger
 
 from module.ocr.ocr import Ocr
 
@@ -224,6 +226,56 @@ def special_plates(image, area=PLATE_AREA):
         if plate is not None and all(math.dist(plate.point, other.point) > plate.width for other in plates):
             plates.append(plate)
     return plates
+
+
+class PlateSearch:
+    """
+    special_plates() in a thread of its own, one at a time: reading the places of a picture takes up to seconds on a
+    small host, and nobody dodges meanwhile. OpenCV and the OCR run without the GIL.
+
+        search = PlateSearch()
+        search.start(image, shown)
+        ...
+        plates, shown = search.take()
+    """
+
+    def __init__(self):
+        self.thread = None
+        self.result = None
+
+    def start(self, image, shown):
+        """
+        Args:
+            image: Screenshot, RGB
+            shown (float): time.time() of it
+
+        Returns:
+            bool: False while the last search runs
+        """
+        if self.thread is not None:
+            return False
+        self.thread = threading.Thread(target=self._run, args=(image.copy(), shown), name='PlateSearch', daemon=True)
+        self.thread.start()
+        return True
+
+    def _run(self, image, shown):
+        plates = []
+        try:
+            plates = special_plates(image)
+        except Exception as e:
+            logger.warning(f'The search for the word SPECIAL failed: {e!r}')
+        self.result = plates, shown
+
+    def take(self):
+        """
+        Returns:
+            tuple[list[SpecialPlate], float]: What was found and when that picture was taken, once for each search.
+                ([], 0.) if there is nothing new
+        """
+        if self.thread is None or self.thread.is_alive():
+            return [], 0.
+        result, self.thread, self.result = self.result, None, None
+        return result or ([], 0.)
 
 
 def special_fight_plates(image, bars=None):
