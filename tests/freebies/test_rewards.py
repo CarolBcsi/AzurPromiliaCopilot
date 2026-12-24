@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from alasio.base.image.imfile import image_load
+from alasio.base.image.imfile import crop, image_load
 from alasio.testing.screenshot import image
 
 from assets.freebies.asset import (
@@ -13,7 +13,7 @@ from module.ocr.ocr import Ocr
 from tasks.base.page import page_codex, page_event, page_journey, page_menu, page_shop
 from tasks.freebies.event import EVENT_CONTENT, EVENT_TAB_LIST
 from tasks.freebies.freebies import Freebies
-from tasks.freebies.shop import FREE_CLAIM_TEXT, SHOP_DIALOG_CONFIRM
+from tasks.freebies.shop import FREE_CLAIM_TEXT, SHOP_DIALOG_CONFIRM, SHOP_PACK_TRIES
 from tests.sim import GuardDevice
 
 FRAMES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'collection', 'freebies')
@@ -362,56 +362,87 @@ class PackShop(GuardDevice):
     Attributes:
         free (list[str]): Packs that still say 免费领取 on their card
         broken (set[str]): Those whose dialog never does
-        late (float): Seconds until the button of a dialog can be read
+        kept (set[str]): Those the game does not give, the button of their dialog cannot be read after the claim
+        show, late (float): Seconds from the tap on a card until its dialog is there, from then until its button reads
     """
     DIALOGS = {'每日惊喜盒子': 'shop_dialog_daily_box', 'Lv.20见闻凭证': 'shop_dialog_free_pack'}
 
-    def __init__(self, clock, broken=(), late=0.):
+    def __init__(self, clock, broken=(), kept=(), show=0., late=0.):
         self.frames = {name: image_load(os.path.join(FRAMES, f'{name}.webp')) for name in (
             'shop_free_pack', 'shop_free_pack_claimed', 'shop_daily_free', 'shop_dialog_confirming',
             *self.DIALOGS.values())}
         self.free = list(self.DIALOGS)
-        self.broken, self.late = set(broken), late
-        self.open, self.open_at = None, 0.
+        self.broken, self.kept, self.show, self.late = set(broken), kept, show, late
+        self.open, self.open_at, self.confirmed = None, 0., False
         self.opened = []
         super().__init__(clock)
 
     def render(self):
-        if self.open is not None:
-            read = self.open not in self.broken and self.clock.now >= self.open_at + self.late
+        if self.dialog:
+            read = self.open not in self.broken and not self.confirmed and self.clock.now >= self.open_at + self.late
             return self.frames[self.DIALOGS[self.open] if read else 'shop_dialog_confirming']
         image = self.frames['shop_free_pack' if 'Lv.20见闻凭证' in self.free else 'shop_free_pack_claimed'].copy()
         if '每日惊喜盒子' in self.free:
             image[140:290, 430:800] = self.frames['shop_daily_free'][140:290, 430:800]
         return image
 
+    @property
+    def dialog(self):
+        return self.open is not None and self.clock.now >= self.open_at
+
     def on_click(self, button):
-        if button.name == 'SHOP_FREE_PACK':
-            self.open, self.open_at = list(self.DIALOGS)[button.area[0] > 800], self.clock.now
+        if button.name == 'SHOP_FREE_PACK' and self.open is None:
+            self.open, self.open_at = list(self.DIALOGS)[button.area[0] > 800], self.clock.now + self.show
+            self.confirmed = False
             self.opened.append(self.open)
-        elif button.name == 'SHOP_DIALOG_CLOSE':
+        elif button.name == 'SHOP_DIALOG_CLOSE' and self.dialog:
             self.open = None
-        elif button.name == 'SHOP_DIALOG_CONFIRM':
+        elif button.name == 'SHOP_DIALOG_CONFIRM' and self.dialog:
+            if self.open in self.kept:
+                self.confirmed = True
+                return
             self.free.remove(self.open)
             self.open = None
 
 
 class TestShopClaim:
-    @pytest.mark.parametrize('broken, late, claimed', [
-        ((), 0., 2),
-        # The dialog fades in: not closed for a button that cannot be read yet
-        ((), 1.5, 2),
+    @pytest.fixture(autouse=True)
+    def read_once(self, monkeypatch):
+        """A few frames shown for minutes: the same crop is read once"""
+        texts, read = {}, Ocr.ocr_single_line
+
+        def ocr_single_line(ocr, img, direct_ocr=False):
+            key = ocr.name, crop(img, ocr.area).tobytes()
+            if key not in texts:
+                texts[key] = read(ocr, img)
+            return texts[key]
+
+        monkeypatch.setattr(Ocr, 'ocr_single_line', ocr_single_line)
+
+    @pytest.mark.parametrize('broken', [
         # Closed without 免费领取: no claim (issue #75), not opened again, the others are still claimed
-        (('每日惊喜盒子',), 0., 1),
-        (('Lv.20见闻凭证',), 0., 1),
-        (('每日惊喜盒子', 'Lv.20见闻凭证'), 0., 0),
-    ], ids=['free', 'late', 'first broken', 'second broken', 'both broken'])
-    def test_claim_free(self, clock, broken, late, claimed):
-        device = PackShop(clock, broken, late)
-        assert Freebies(Config('template'), device=device).shop_claim_free() == claimed
+        (), ('每日惊喜盒子',), ('Lv.20见闻凭证',), ('每日惊喜盒子', 'Lv.20见闻凭证'),
+    ], ids=['none', 'first', 'second', 'both'])
+    def test_not_free(self, clock, broken):
+        device = PackShop(clock, broken)
+        assert Freebies(Config('template'), device=device).shop_claim_free() == 2 - len(broken)
         assert sorted(device.opened) == sorted(device.DIALOGS)
         assert sorted(device.free) == sorted(broken)
         assert [str(click) for click in device.clicks].count('SHOP_DIALOG_CLOSE') == len(broken)
+
+    @pytest.mark.parametrize('show, late', [(0., 1.5), (2.6, 0.3), (2.9, 0.3), (2.9, 1.5), (5., 1.)])
+    def test_dialog_fades_in(self, clock, show, late):
+        # Not closed for a button that cannot be read yet, also when it took the dialog 3 s to come
+        device = PackShop(clock, show=show, late=late)
+        assert Freebies(Config('template'), device=device).shop_claim_free() == 2
+        assert device.free == [] and 'SHOP_DIALOG_CLOSE' not in map(str, device.clicks)
+
+    def test_claimed_but_not_given(self, clock):
+        # Open, confirm, close in turn: the click guard does not see it
+        device = PackShop(clock, kept=['每日惊喜盒子'])
+        Freebies(Config('template'), device=device).shop_claim_free()
+        assert device.opened.count('每日惊喜盒子') == SHOP_PACK_TRIES
+        assert device.free == ['每日惊喜盒子']
 
     def test_skipped_is_named(self, clock, monkeypatch):
         lines = []
