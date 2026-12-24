@@ -429,13 +429,14 @@ class TestPartialBag:
 
     def test_full(self, monkeypatch):
         plan, delay = self.run(monkeypatch, Plan(stock={self.RUNE: 4}), True)
-        assert plan.stock == {UNI: 500, self.FRUIT: 3, ('currency', 705): 9} and not plan.partial
+        assert plan.stock == {UNI: 500, self.FRUIT: 3, ('currency', 705): 9} and not plan.partial and plan.stock_full
         assert delay == {'server_update': True}
 
     def test_partial_keeps_the_last_full_one(self, monkeypatch):
         old = Plan(stock={self.RUNE: 4, self.FRUIT: 5, UNI: 900})
         plan, delay = self.run(monkeypatch, old, False)
         assert plan.stock == {self.RUNE: 4, self.FRUIT: 5, UNI: 500, ('currency', 705): 9} and plan.partial
+        assert not plan.stock_full
         assert delay == {'minute': PARTIAL_RETRY, 'server_update': True}
         # The second in a row: the stock is still the one of the full read, the next scan is the one of the next day
         plan, delay = self.run(monkeypatch, plan, False)
@@ -444,9 +445,30 @@ class TestPartialBag:
     def test_unread_character(self, monkeypatch):
         # Its gear is the one of the plan before: read again soon, once
         plan, delay = self.run(monkeypatch, Plan(stock={}), True, unread=['末音'])
-        assert plan.partial and delay == {'minute': PARTIAL_RETRY, 'server_update': True}
+        assert plan.partial and plan.stock_full and delay == {'minute': PARTIAL_RETRY, 'server_update': True}
         plan, delay = self.run(monkeypatch, plan, True, unread=['末音'])
         assert plan.partial and delay == {'server_update': True}
+
+    def test_eggs_of_a_select_box_stay(self, monkeypatch):
+        # BagBox counts the egg it took, the scan of the bag does not see eggs
+        egg = ('pet_egg', 50001001)
+        plan, _ = self.run(monkeypatch, Plan(stock={egg: 1, self.RUNE: 4}), True)
+        assert plan.stock[egg] == 1 and self.RUNE not in plan.stock
+
+    def test_plan_of_an_older_version(self):
+        for partial in (True, False):
+            data = Plan(partial=partial).to_json()
+            del data['stock_full']
+            assert Plan.from_json(data).stock_full is not partial
+
+    def test_count_not_read(self, clock, monkeypatch):
+        # Seen in the bag without its count: that is not one the bag lacks
+        main = Planner(Config('template'), device=SimDevice(clock))
+        items = [Item.find(1533002), Item.find(1532011)]
+        monkeypatch.setattr(planner_stock.BAG_LIST, 'drag', lambda main: False)
+        for seen, full in (({items[0]: 0, items[1]: 2}, False), ({items[1]: 2}, True)):
+            monkeypatch.setattr(main, 'bag_counts', lambda targets: {k: n for k, n in seen.items() if k in targets})
+            assert main.bag_scan(items) == ({items[1]: 2}, full)
 
     def test_partial_without_an_earlier_one(self, monkeypatch):
         plan, _ = self.run(monkeypatch, None, False)
@@ -486,7 +508,8 @@ class TestNotRead:
 
     def test_no_plan_before(self, main):
         state = main.planner_current(70, 0, '末音', 4000, 60)
-        assert (state.gear, state.soul) == ((), None)
+        # Not known, which is not "wears nothing"
+        assert state.gear_unread == 5 and state.soul is None
         assert main.unread == {'末音'}
 
     ROSTER = ('源千代', '末音', '莉莉', '涂山小玉', '兰香子')
@@ -520,7 +543,7 @@ class TestNotRead:
         # Not looked for, as in the plan before, and no row of the roster of that day
         assert states[3] == replace(tried.old['涂山小玉'], row=-1)
         # Not in the plan before: looked for, all but the page that does not open is read
-        assert (states[4].level, states[4].gear) == (70, ()) and tried.star[-1] == '兰香子'
+        assert (states[4].level, states[4].gear_unread) == (70, 5) and tried.star[-1] == '兰香子'
         assert main.unread == set(self.ROSTER)
 
     def test_team_after_the_stop(self, main, tried):
@@ -536,6 +559,13 @@ class TestNotRead:
             main.planner_character(row)
         assert tried.gear == list(self.ROSTER)
         assert main.unread == set(self.ROSTER) - {'莉莉'}
+
+    def test_one_piece_not_read(self, main, tried, monkeypatch):
+        # Tab 武器 did not open: the weapon of the plan before, the rest as read
+        top = GearState(slot=2, gear=1465911, level=4)
+        monkeypatch.setattr(main, 'equip_peek', lambda: (None, (GearState(slot=1, gear=0), top)))
+        assert main.planner_character(0).gear == (GearState(slot=1, gear=1469011, level=12), top)
+        assert main.planner_character(4).gear_unread == 1
 
     @pytest.mark.parametrize('scrolled', [False, True])
     def test_roster_stays_as_it_is_after_the_stop(self, main, tried, scrolled):

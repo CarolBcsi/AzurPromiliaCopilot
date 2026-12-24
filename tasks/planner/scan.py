@@ -341,7 +341,8 @@ class PlannerScan(GrowGear):
     def planner_current(self, level, exp, name, hp, kibo, row=-1):
         """
         Read 星赐, 灵子 and 装备 on the currently selected character and build its CharacterState. Where 装备替换 does
-        not open they are taken from the plan before: without gear and 灵子 it would ask for nothing for them.
+        not open they are taken from the plan before: without gear and 灵子 it would ask for nothing for them. What the
+        plan before does not have either is in the list as not known, see CharacterState.gear_unread.
         """
         star = self.star_peek()
         soul = gear = None
@@ -355,10 +356,14 @@ class PlannerScan(GrowGear):
             old = self.planner_before(name)
             if old is None:
                 logger.warning(f'Gear and 灵子 of {name} not read, planned without them')
-                gear = ()
+                gear = tuple(GearState(slot=slot, gear=0) for slot, _ in REPLACE_TAB_LABELS[1:])
             else:
                 logger.warning(f'Gear and 灵子 of {name} not read, planned as in the plan before')
                 star, soul, gear = star or old.star, old.soul, old.gear
+        elif any(not piece.gear for piece in gear):
+            old = self.planner_before(name)
+            known = {piece.slot: piece for piece in old.gear} if old is not None else {}
+            gear = tuple(piece if piece.gear else known.get(piece.slot, piece) for piece in gear)
         state = CharacterState(name=name, level=level, exp=exp, kibo=kibo, soul=soul, star=star, gear=gear,
                                hp=hp, row=row)
         logger.attr('PlannerCharacter', state)

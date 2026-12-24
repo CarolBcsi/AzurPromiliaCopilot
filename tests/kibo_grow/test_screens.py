@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -5,11 +7,12 @@ from assets.kibo_grow.asset import (
     EVOLVE_CHECK, FACTOR_DETAIL, FACTOR_FRUIT, FACTOR_FULL, FACTOR_NEW, ITEM_TIP, MUTATION_APPLY, MUTATION_BUTTON,
     MUTATION_KEEP, MUTATION_REPLACE, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL, VEIN_STAGE, VEIN_TAB_ON)
 from module.config.config import Config
+from tasks.kibo_grow import grow
 from tasks.kibo_grow.grow import (
     OCR_BOX_INDEX, OCR_BOX_NAME, OCR_MUTATION_CHARGES, OCR_MUTATION_FACTOR, OCR_MUTATION_NEW, OCR_MUTATION_OLD,
     OCR_POPUP_TEXT, OCR_TIP_COUNT, OCR_TIP_NAME, KiboGrow, cjk, leading_number)
 from tasks.kibo_grow.plan import MutationStop, dna_by_name, species_by_name
-from tests.sim import SimDevice
+from tests.sim import SimDevice, shows
 
 
 class TestFeed:
@@ -35,6 +38,46 @@ class TestFeed:
         assert main.appear(FACTOR_DETAIL) and main.appear(FACTOR_FULL)
         assert [d.cn for d in main.factors_parse()] == [
             '开朗·优良', '斗士·普通', '敏锐·普通', '顽强·普通', '茁壮·优良', '执著·优良', '洞察力·优良', '灵巧·优良']
+
+    @image('kibo_grow/factors_3.webp')
+    def test_factor_not_known(self, main: KiboGrow, monkeypatch):
+        # A name nobody knows is no free slot
+        monkeypatch.setattr(grow, 'dna_by_name', lambda text: None if '坚毅' in text else dna_by_name(text))
+        assert main.factors_parse() is None
+
+    def test_factors_not_read(self, clock, monkeypatch):
+        # 因子详情 never opens. Before, that was a kibo without factors: it got a fruit and its 因子突变 rolled
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        shows(main, {'FEED_CHECK'})
+        assert main.factors_read() is None
+        assert {str(click) for click in main.device.clicks} == {'FACTOR_LIST'}
+
+        spent = []
+        bat = species_by_name('小夜蝠')
+        target = SimpleNamespace(goal=SimpleNamespace(owner='末音'), final=bat)
+        for name, value in (('kibo_enter', 5), ('feed_kibo_read', (bat, 80, 6367)), ('vein_grow', 0),
+                            ('tab_set', None), ('box_goto', None), ('box_select', True), ('ui_ensure', None)):
+            monkeypatch.setattr(main, name, lambda *args, value=value, **kwargs: value)
+        monkeypatch.setattr(grow, 'target_of', lambda targets, species: target)
+        monkeypatch.setattr(main, 'factor_fruit_feed', lambda target, factors, log: spent.append('fruit') or factors)
+        monkeypatch.setattr(main, 'mutate', lambda *args: spent.append('mutation'))
+        monkeypatch.setattr(grow, 'evolve_next', lambda *args: None)
+        log = main.grow_one(0, [target])
+        assert spent == [] and any('因子没读到' in line for line in log.actions)
+        monkeypatch.setattr(main, 'factors_read', lambda: [])
+        main.grow_one(0, [target])
+        assert spent == ['fruit', 'mutation']
+
+    def test_factors_read_twice(self, clock, monkeypatch):
+        # The cards fade in one after the other
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        reads = iter([None, ['a'], ['a', 'b']])
+        dna = SimpleNamespace(cn='b')
+        shown = {'FACTOR_DETAIL'}
+        shows(main, shown)
+        monkeypatch.setattr(main, 'click_interval', lambda button, **kwargs: shown.clear())
+        monkeypatch.setattr(main, 'factors_parse', lambda: next(reads, [dna, dna]))
+        assert main.factors_read() == [dna, dna]
 
     @image('kibo_grow/fruit_card.webp')
     def test_fruit_card(self, main: KiboGrow):

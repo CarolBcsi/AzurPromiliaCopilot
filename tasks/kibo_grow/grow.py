@@ -165,11 +165,11 @@ class KiboGrow(GrowKibo):
     def factors_parse(self):
         """
         Returns:
-            list[KiboDna]: The factors of 因子详情 on the current screenshot
+            list[KiboDna] | None: The factors of 因子详情 on the current screenshot, None if one of them is not known
         """
         titles = self.match_multi(FACTOR_DETAIL, search=None)
         if not titles:
-            return []
+            return None
         title = (titles[0].area[1] + titles[0].area[3]) // 2
         image = self.device.image
         out = []
@@ -179,34 +179,48 @@ class KiboGrow(GrowKibo):
                 break
             for x in FACTOR_COLUMNS:
                 ocr = Ocr((x, y - 11, x + 192, y + 11), name='OCR_FACTOR_NAME')
-                dna = dna_by_name(cjk(ocr.ocr_single_line(image)))
+                text = cjk(ocr.ocr_single_line(image))
+                dna = dna_by_name(text)
+                if dna is None and text.strip('·'):
+                    # A card with a name on it, not a free slot
+                    logger.info(f'Factor not known: {text}')
+                    return None
                 if dna is not None and dna not in out:
                     out.append(dna)
         return out
 
     def factors_read(self):
         """
-        Factors of the kibo, from 因子详情.
+        Factors of the kibo, from 因子详情, read twice the same.
 
         Returns:
-            list[KiboDna]:
+            list[KiboDna] | None: None if they were not read. That is not a kibo without factors: a fruit fed or a
+                mutation rolled for one it has already cannot be undone
 
         Pages:
             in: 奇波喂食, tab 果实
             out: 奇波喂食, tab 果实
         """
-        factors = []
+        factors, last = None, None
+        stable = Timer(0.6, count=2).start()
         for _ in self.loop(timeout=15):
             if self.appear(FACTOR_DETAIL):
-                factors = self.factors_parse()
-                break
+                now = self.factors_parse()
+                if now is None or now != last:
+                    last = now
+                    stable.reset()
+                    continue
+                if stable.reached():
+                    factors = now
+                    break
+                continue
             if self.appear(FEED_CHECK):
                 self.click_interval(FACTOR_LIST, interval=3)
         for _ in self.loop(timeout=15):
             if not self.appear(FACTOR_DETAIL):
                 break
             self.click_interval(FACTOR_DETAIL_CLOSE, interval=2)
-        logger.attr('Factors', [d.cn for d in factors])
+        logger.attr('Factors', [d.cn for d in factors] if factors is not None else 'not read')
         return factors
 
     def screen_settle(self, seconds=1.0):
@@ -735,7 +749,10 @@ class KiboGrow(GrowKibo):
         log = GrowLog(kibo=f'{target.goal.owner}:{species.cn}')
         logger.hr(f'{target.goal.owner}: {species.cn} Lv{level} -> {target.final.cn}', level=2)
         factors = self.factors_read()
-        if self.config.KiboGrow.FactorFruit:
+        if factors is None and (self.config.KiboGrow.FactorFruit or self.config.KiboGrow.Mutation):
+            logger.warning('The factors of the kibo were not read, no 因子果实 is fed and no 因子突变 is rolled')
+            log.add('因子没读到，本次不喂因子果实、不做因子突变')
+        if self.config.KiboGrow.FactorFruit and factors is not None:
             factors = self.factor_fruit_feed(target, factors, log)
         if self.config.KiboGrow.Vein:
             self.vein_grow(target, species, log)
@@ -748,7 +765,7 @@ class KiboGrow(GrowKibo):
             nxt = evolve_next(species, target, level)
             if nxt is not None:
                 log.add(f'可进化 {species.cn} -> {nxt.cn}，未开启进化（先练完潜能再进化）')
-        if self.config.KiboGrow.Mutation and box:
+        if self.config.KiboGrow.Mutation and box and factors is not None:
             _, _, score = self.feed_kibo_read()
             self.ui_ensure(page_kibo)
             self.box_goto(box)
