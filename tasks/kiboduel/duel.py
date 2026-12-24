@@ -9,6 +9,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
+from assets.base.popup.asset import GET_REWARD
 from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE
 from assets.training.asset import TRAINING_CHECK
 
@@ -988,6 +989,9 @@ class KiboDuelUI(WorldInteract):
                 continue
             if back.reached():
                 self.duel_map_deselect()
+                # Bounded by the timeout, as in duel_map_panel_close()
+                self.device.click_record_remove('KEY_BACK')
+                self.device.click_record_remove(DUEL_MAP_BLANK)
                 back.reset()
         self.ui_goto_main()
 
@@ -1020,6 +1024,7 @@ class KiboDuelUI(WorldInteract):
                 continue
             if self.appear(DUEL_REGION_CHECK):
                 opened = True
+                self.claims_forget(DUEL_REGION_CLAIM, pages=(GET_REWARD, GET_PET_CLOSE))
                 if self.appear_then_click(DUEL_REGION_CLAIM, interval=3):
                     claimed += 1
                     settled.reset()

@@ -7,6 +7,7 @@ from module.base.words import has_word, variants
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_event
+from tasks.base.popup import CLAIMS_MAX
 from tasks.freebies.notice import red_dots
 from tasks.freebies.survey import SurveyReward
 
@@ -73,7 +74,11 @@ class EventReward(SurveyReward):
                 continue
             buttons = self.event_claim_buttons()
             if buttons:
+                if claimed >= CLAIMS_MAX:
+                    logger.warning(f'{buttons[0]} still there after {claimed} claims, leave it')
+                    break
                 confirm.clear()
+                self.claims_forget(buttons[0])
                 if self.click_interval(buttons[0], interval=3):
                     claimed += 1
                 continue
