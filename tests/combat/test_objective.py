@@ -96,6 +96,7 @@ class TestObjectiveWords:
             '敌人攻击时，在恰当的时机进行防御，触发完美招架 0/1': ('react', 'parry'),
             '攻击角斗蜥，削弱架势槽至第2个合击点，再次触发星结合击 0/1': ('kibo', None),
             '普攻第四/五段后，长按攻击键施放重击第三型 0/1': ('heavy', 4),
+            '连按攻击键触发持续攻击，期间长按攻击键，施放派生重击 0/1': ('heavy', 4),
             '施放普攻第三段后，长按攻击键，蓄力段数达到三段后施放 0/1': ('charge', 3),
             '连按攻击键，直至施放完普攻最后一段 0/1': ('chain', None),
         }
@@ -159,7 +160,7 @@ class TestObjectiveWords:
 
     def test_two_moves_in_one_step(self):
         action = objective_action('施放派生重击后，施放强化星鸣技 0/1')
-        assert (action.move, action.skill_first, action.skill_after) == ('heavy', False, True)
+        assert (action.move, action.arg, action.skill_first, action.skill_after) == ('heavy', 4, False, True)
         # The effect of the skills is what makes the charge a direct one
         action = objective_action('施放星鸣技、星决技后，立即长按攻击键，直接施放三段蓄力重击 0/1')
         assert (action.move, action.skill_first) == ('charge', True)
@@ -169,6 +170,9 @@ class TestObjectiveWords:
         assert (action.move, action.skill_first) == ('special', False)
         action = objective_action('施放炎晶甲的奇波特技与忒拉拉的星鸣技，获得2枚火印记 0/2')
         assert (action.move, action.skill_first) == ('special', True)
+
+        # A JP line that misses the table is read by its words
+        assert objective_action('キボ特殊スキルを発動し、刻印を1つ獲得する').move == 'special'
 
     def test_every_row_is_found(self):
         from module.base.lang import set_game_lang

@@ -175,6 +175,9 @@ def _after(text):
         return CN_DIGITS[found.group(1)]
     if '普攻最后一段' in text:  # cn-only: Objective.words
         return 5
+    if '派生重击' in text:  # cn-only: Objective.words
+        # 连按攻击键触发持续攻击，期间长按攻击键，施放派生重击 (芃芃, 芃式截拳: 在普攻第四段过程中长按攻击键)
+        return 4
     return 0
 
 
