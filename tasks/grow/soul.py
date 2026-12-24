@@ -24,6 +24,8 @@ OCR_SOUL_CAP_LOCK = Ocr((950, 500, 1220, 545), name='OCR_SOUL_CAP_LOCK')
 OCR_REPLACE_NAME = Ocr((960, 122, 1220, 162), name='OCR_REPLACE_NAME')
 OCR_REPLACE_LEVEL = Ocr((930, 236, 1040, 266), name='OCR_REPLACE_LEVEL')
 OCR_REPLACE_EXP = DigitCounter((1195, 247, 1250, 268), name='OCR_REPLACE_EXP')
+# Seconds the page has to close after the tap on its back arrow. It stood for 2.2 s on a busy host (JP 12-24, load 36)
+REPLACE_LEFT = 5
 
 
 def parse_level_cap(text):
@@ -251,12 +253,33 @@ class GrowSoul(GrowCharacter):
             if settle.reached():
                 break
 
+    def handle_replace_back(self, left):
+        """
+        Back from 装备强化 or 装备替换. The tap on 装备替换 is the last one, a second one goes through to the character
+        page and leaves that for the menu: it is made only after REPLACE_LEFT seconds without the character page.
+
+        Args:
+            left (Timer): Of the loop that calls, started with the tap on 装备替换
+
+        Returns:
+            bool: If tapped
+        """
+        if not left.reached():
+            return False
+        last = self.appear(SOUL_REPLACE_CHECK)
+        if not self.appear_then_click(SOUL_REPLACE_BACK, interval=2):
+            return False
+        if last:
+            left.reset()
+        return True
+
     def soul_leave(self):
         """
         Pages:
             in: level-up page of the 灵子 or 装备替换
             out: page_character
         """
+        left = Timer(REPLACE_LEFT, count=5)
         for _ in self.loop(timeout=30):
             if self.appear(CHARACTER_CHECK):
                 break
@@ -269,7 +292,7 @@ class GrowSoul(GrowCharacter):
                 continue
             if self.appear_then_click(SOUL_CLOSE, interval=2):
                 continue
-            if self.appear_then_click(SOUL_REPLACE_BACK, interval=2):
+            if self.handle_replace_back(left):
                 continue
 
     def soul_stock(self, row):
