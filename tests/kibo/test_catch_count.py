@@ -74,6 +74,11 @@ class PackStub(_StubCatchUI):
     # No number on the panel
     ([(None, 40.), (None, 40.)], 1, ['caught', 'hit_failed'], 1),
     ([(None, 40.), (None, 43.)], 1, ['hit_failed', 'caught'], 1),
+    # A low rate that stays: no proof (code-b 12-25: 4 catches booked for five throws at 20 %)
+    ([(5, 20.), (5, 20.), (5, 20.)], 1, ['hit_failed', 'hit_failed', 'caught'], 6),
+    ([(None, 3.3), (None, 3.3)], 1, ['hit_failed', 'caught'], 1),
+    # The number tells at any rate
+    ([(1, 20.), (2, 20.)], 1, ['caught', 'hit_failed'], 2),
     # Another species under the crosshair (live 12-20 12:51), the rate of the throw decides
     ([(1, 95.9), (3, 30.)], 1, ['caught', 'hit_failed'], 2),
     ([(1, 30.), (3, 95.9)], 1, ['hit_failed', 'caught'], 4),

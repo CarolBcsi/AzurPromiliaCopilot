@@ -1310,6 +1310,8 @@ class KiboFarmMixin(WalkLimitMixin):
         self.joystick.camera_rest()
         self.camera_set(bearing, threshold=10)
         self.device.screenshot()
+        # One left on the way here is another one, and nobody took it
+        self.special_sight = None
         self.special_look_now()
         self.control_release()
         if self.special_sight is None:

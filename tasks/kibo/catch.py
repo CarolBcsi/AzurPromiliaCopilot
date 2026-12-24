@@ -153,6 +153,9 @@ START_CARDS = ((43, 'blue', True), (26, 'blue', False))
 # A kibo that broke free locks at a better rate with the same card, 1.03 to 1.2 of it (37 pairs of throws of 12-07 to
 # 12-25); the same rate or less is the next kibo
 RATE_RISE = 1.02
+# Below this rate, percent, one that did not rise is no proof of a catch: 3.3 % twice in a row of throws that all broke
+# free (12-09), 0.7 % twice (12-15)
+RATE_TELLS = 30.
 
 
 class AimHold:
@@ -1547,13 +1550,15 @@ class KiboCatchUI(UI):
             same_card (bool): If the same kind of card is selected
 
         Returns:
-            bool | None: None if this lock does not tell, another species mostly
+            bool | None: None if this lock does not tell: another species, or a rate too low to go by
         """
         before = row['panel']
         if None not in (before, panel) and min(before, panel) < LIMIT:
             return {before: False, before + 1: True}.get(panel)
         if same_card and row['rate'] > 0 and rate > 0:
-            return rate <= row['rate'] * RATE_RISE
+            if rate > row['rate'] * RATE_RISE:
+                return False
+            return True if row['rate'] >= RATE_TELLS else None
         return None
 
     @staticmethod
