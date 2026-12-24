@@ -48,6 +48,7 @@ OCR_STORY_SUMMARY = Ocr((560, 440, 1280, 690), name='OCR_STORY_SUMMARY')
 # The right arrow of a guide card, dimmed on its last page
 GUIDE_CARD_NEXT = ClickButton((1105, 295, 1155, 340), name='GUIDE_CARD_NEXT')
 STORY_SUMMARY_SKIP = '跳过剧情'
+STORY_SUMMARY_TAP = 'STORY_SUMMARY_SKIP'
 # Seconds the tick on 本次登录不再提示 may take to show, then the question is confirmed as it is
 STORY_REMIND_WAIT = 5
 # A spot of the duel map right of the list of duelists (9 rows reach y 657): a tap there closes a panel of the map (JP
@@ -120,7 +121,8 @@ EXPLORE_SECRET_CLOSE = ClickButton((1222, 24, 1254, 56), name='EXPLORE_SECRET_CL
 OCR_PUZZLE_GRID = Ocr((500, 88, 780, 130), name='OCR_PUZZLE_GRID')
 PUZZLE_GRID_CLOSE = ClickButton((1100, 160, 1180, 220), name='PUZZLE_GRID_CLOSE')
 # 奇波解谜网格 -> 编辑网格 editor screen ('EXCHANGE' / '从左侧列表内选择奇波替换'): closes via top-right circular X
-PUZZLE_GRID_EDITOR_CLOSE = ClickButton((1224, 6, 1264, 46), name='PUZZLE_GRID_EDITOR_CLOSE')
+# The place of KIBO_EXCHANGE_CLOSE where the X itself is not recognised: the same button for the interval and the record
+PUZZLE_GRID_EDITOR_CLOSE = ClickButton((1224, 6, 1264, 46), name='KIBO_EXCHANGE_CLOSE')
 # 坐骑轮盘 overlay (opened by long-pressing MOUNT_BUTTON): empty upper-right scenery away from all HUD icons
 MOUNT_ROULETTE_DISMISS = ClickButton((880, 160, 960, 220), name='MOUNT_ROULETTE_DISMISS')
 
@@ -386,6 +388,8 @@ class PopupHandler(ModuleBase):
             if self.appear_then_click(STORY_SKIP, interval=interval):
                 logger.info('Story skip')
                 self.story_skip_timer.reset()
+                # The synopsis of the chapter before went, a scene of several has one for each
+                self.device.click_record_remove(STORY_SUMMARY_TAP)
                 return True
             return False
         # Chapters with a synopsis (isSkip=2 in the story table, 575 of 3209 stories) answer SKIP with
@@ -397,13 +401,12 @@ class PopupHandler(ModuleBase):
             self.story_summary_timer.reset()
             for result in OCR_STORY_SUMMARY.matched_ocr(self.device.image, STORY_SUMMARY_SKIP):
                 logger.info('Story skip: 剧情梗概')
-                self.device.click(result.button)
+                # One name however the label is read, a card that stays is counted
+                self.device.click(ClickButton(result.box, name=STORY_SUMMARY_TAP))
                 self.story_skip_timer.reset()
-                # A chapter skipped is progress: a scene of several chapters repeats SKIP and 跳过剧情 (live 12-04,
-                # 到达领主宅 took four, GameTooManyClickError between the two buttons); the callers' timeouts end
-                # a skip that does not take
+                # The card proves that SKIP took: a scene of several chapters repeats SKIP and 跳过剧情 (live 12-04,
+                # 到达领主宅 took four, GameTooManyClickError between the two buttons)
                 self.device.click_record_remove(STORY_SKIP)
-                self.device.click_record_remove(result.button)
                 return True
         return False
 

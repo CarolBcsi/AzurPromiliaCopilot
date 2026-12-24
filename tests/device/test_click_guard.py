@@ -2,11 +2,13 @@
 Rows of clicks that are made on purpose, against the click record of a real device.
 
 click_record_check() looks at the last 15 clicks: 12 of one button, or 6 of each of two, are a stuck screen and the
-game is restarted. Each loop here clicks the same buttons again and again because each click did what it was for, so it
-has to take them out of the record at that moment. The other half of a test is the screen that does not answer: the
-record still has to notice that one, or the loop has to give up by itself.
+game is restarted, so are 30 clicks on two buttons in whatever turn. Each loop here clicks the same buttons again and
+again because each click did what it was for, so it has to take them out of the record at that moment. The other half
+of a test is the screen that does not answer: the record still has to notice that one, or the loop has to give up by
+itself.
 """
 import collections
+import itertools
 from types import SimpleNamespace
 
 import numpy as np
@@ -16,6 +18,7 @@ from alasio.base.timer import Timer
 from module.base.button import ClickButton, get_button
 from module.config.config import Config
 from module.exception import GameTooManyClickError
+from module.ocr.ocr import BoxedResult
 from tests.sim import GuardDevice, SimList, shows
 
 # More than any guard allows
@@ -59,6 +62,21 @@ class TestDevice:
         device.click(one('A'))
         with pytest.raises(GameTooManyClickError):
             device.click(one('B'))
+
+    def test_two_buttons_at_different_paces(self, clock):
+        # 10 and 5 of the last 15, for ever
+        device = GuardDevice(clock)
+        with pytest.raises(GameTooManyClickError):
+            for _ in range(MANY):
+                for name in 'AAB':
+                    device.click(one(name))
+        assert len(device.clicks) == 29
+
+    def test_two_buttons_and_now_and_then_another(self, clock):
+        device = GuardDevice(clock)
+        for _ in range(MANY):
+            for name in 'AABAABAABC':
+                device.click(one(name))
 
     def test_burst_is_one(self, clock):
         device = GuardDevice(clock)
@@ -306,6 +324,46 @@ class TestTalks:
             for _ in range(200):
                 ui.handle_story_skip()
                 clock.tick(0.5)
+
+    def test_synopsis_of_each_chapter(self, ui, clock, monkeypatch):
+        self.card(monkeypatch)
+        follows = {'STORY_SKIP': {'STORY_SUMMARY_CHECK'}, 'STORY_SUMMARY_SKIP': {'STORY_SKIP', 'STORY_AUTO'}}
+
+        def click(button):
+            ui.screen.clear()
+            ui.screen.update(follows[button.name])
+
+        ui.device.on_click = click
+        ui.screen.update({'STORY_SKIP', 'STORY_AUTO'})
+        while len(ui.device.clicks) < 2 * MANY:
+            ui.handle_story_skip()
+            clock.tick(0.5)
+        assert names(ui) == ['STORY_SKIP', 'STORY_SUMMARY_SKIP'] * MANY
+
+    def test_synopsis_that_stays(self, ui, clock, monkeypatch):
+        # ui_goto() has no end of its own: 251 taps in 5 minutes without the record
+        from tasks.base.page import page_main
+        self.card(monkeypatch)
+        ui.screen.add('STORY_SUMMARY_CHECK')
+        ui.device.screenshot_cost = 1.
+        start = clock.now
+        screenshot = ui.device.screenshot
+
+        def look():
+            assert clock.now - start < 300, 'no end'
+            return screenshot()
+
+        monkeypatch.setattr(ui.device, 'screenshot', look)
+        with pytest.raises(GameTooManyClickError, match='STORY_SUMMARY_SKIP'):
+            ui.ui_goto(page_main)
+
+    @staticmethod
+    def card(monkeypatch):
+        # Its label is not read alike each time
+        import tasks.base.popup as module
+        reads = itertools.cycle(['跳过剧情', '》跳过剧情', '跳过剧情>'])
+        monkeypatch.setattr(module, 'OCR_STORY_SUMMARY', SimpleNamespace(
+            matched_ocr=lambda image, word: [BoxedResult((742, 551, 1101, 598), next(reads), 0.9)]))
 
     def test_guide_cards(self, ui, clock):
         # Five pages each
@@ -872,6 +930,29 @@ class TestKiboDuel:
                 main.duel_map_leave()
             else:
                 main.duel_region_claim()
+
+
+    @pytest.mark.parametrize('cost', [1.3, 2.])
+    def test_showcase_that_stays(self, clock, monkeypatch, cost):
+        """
+        Its X, seen or tapped where it should be, and the covered return arrow every 4 s: neither six of each nor
+        twelve of one in fifteen
+        """
+        from tasks.base.page import page_duel_center
+        from tasks.kiboduel.kiboduel import KiboDuel
+        main = make(KiboDuel, clock, 'KiboDuel')
+        main.screen |= {'DUEL_MAP_CHECK', 'MENU_BACK', 'KIBO_EXCHANGE_CHECK', 'KIBO_EXCHANGE_CLOSE'}
+        main.device.screenshot_cost = cost
+        start = clock.now
+        screenshot = main.device.screenshot
+
+        def look():
+            assert clock.now - start < 300, f'no end: {collections.Counter(names(main))}'
+            return screenshot()
+
+        monkeypatch.setattr(main.device, 'screenshot', look)
+        with pytest.raises(GameTooManyClickError):
+            main.ui_goto(page_duel_center)
 
 
 class TestSimHunts:
