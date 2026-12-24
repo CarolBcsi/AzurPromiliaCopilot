@@ -1284,9 +1284,10 @@ class KiboFarmMixin(WalkLimitMixin):
 
     def farm_special_spot(self, name, bearing):
         """
-        A plate at a spot of the farm names a special kibo. What happens is up to the player's SpecialKibo settings, as
-        on every walk: the choice for its kind, the cards, how many and how many stay, and an aim that throws at
-        nothing beside it. Up to 0.4.25 the farm threw up to 30 of its own cheapest cards, whatever the choice was.
+        A plate at a spot of the farm or the hunt names a special kibo. What happens is up to the player's SpecialKibo
+        settings, as on every walk: the choice for its kind, the cards, how many and how many stay, and an aim that
+        throws at nothing beside it. Up to 0.4.25 the farm threw up to 30 of its own cheapest cards, whatever the choice
+        was, and the hunt those of its own up to 0.4.28.
 
         Args:
             name (str): As read off the plate
