@@ -3134,6 +3134,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                    and (not panel_only or minigame_spec(t.ref).counts_for_exploration)]
             if eff_regions is not None or eff_mode is not None:
                 raw = filter_targets_by_regions(pid, raw, region_mode=eff_mode, configured_regions=eff_regions)
+            if 2 in t_list:
+                from tasks.explore.minigames.race_finish import choose_finish_look
+
+                choose_finish_look(rec, raw)
             targets = rec.filter(raw)
             if 8 in t_list:
                 from tasks.explore.minigames.tiles import tile_route_target

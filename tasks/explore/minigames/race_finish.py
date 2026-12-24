@@ -111,6 +111,7 @@ def forget_finish(ui, spec):
         return
     del entry['rewards']['race']
     entry['rewards'].pop('race_days', None)
+    entry.setdefault('finish', {'day': 0})['look'] = 'done'
     record.save()
 
 
@@ -130,9 +131,9 @@ def finish_stop(record, target):
     The stop of a finished race is at its chests, not at the sign: 669 m apart on 10107, 299 m on 20042.
 
     Returns:
-        RouteTarget: With the key of the sign, `target` itself without anything to claim
+        RouteTarget: With the key of the sign, `target` itself without anything to claim or to look for
     """
-    if target.spawner != 2 or not record.race_finish(target):
+    if target.spawner != 2 or not (record.race_finish(target) or record.finish_look_due(target)):
         return target
     spec = minigame_spec(target.ref)
     chests = spec.objects_by_tag('chest_2')
@@ -421,3 +422,52 @@ def claim_finish(ui, spec, state, new=True):
     by_chests = min(2 if state == 'cleared' else 3, (ui._mg_stars_before or 0) + opened)
     ui._mg_stars = 3 if state == 'gold' else max(ui._mg_stars or 0, by_chests)
     return DONE if ui._mg_stars == 3 else FAILED
+
+
+def choose_finish_look(record, targets):
+    """
+    Until 0.4.27 the claim of finish chests on a platform over her was dropped, and the record does not tell which: one
+    won race a day gets one look at its finish, the one with the nearest way from another stop of this run.
+
+    Args:
+        targets: All challenges of the plane that may be played
+    """
+    places = {}
+    for target in targets:
+        if target.spawner != 2 or not record.entries.get(target.key, {}).get('stars'):
+            continue
+        spec = minigame_spec(target.ref)
+        chests = spec.objects_by_tag('chest_2')
+        if len(chests) == 1 and not _one_floor(spec, spec.object_world_pos(chests[0])):
+            places[target] = spec.object_world_pos(chests[0])[:2]
+    others = [t.position for t in record.filter(targets)] if places else []
+    chosen = record.look_at_finish(sorted(places, key=lambda t: min(
+        (math.dist(places[t], o) for o in others), default=math.inf)))
+    if chosen is not None:
+        logger.info(f'T02 pl={chosen.ref}: won earlier, its finish is on a platform: one look for chests left there')
+
+
+def look_due(ui, spec):
+    record, entry = _entry(ui, spec)
+    return entry is not None and record.finish_look_due(spec.to_route_target())
+
+
+def look_at_finish(ui, spec):
+    """
+    The look of choose_finish_look(). Chests that are left get a claim, like those of a race just won.
+
+    Returns:
+        str: DONE with three stars, else FAILED: it can be raced again. FAILED with chests left as well
+    """
+    record, entry = _entry(ui, spec)
+    target, stars = spec.to_route_target(), entry['stars']
+    logger.info(f'T02 pl={spec.id}: won with {stars} stars earlier, looking for chests left at the finish')
+    record.finish_looked(target)
+    entry.update(status=FAILED, until=0)
+    remember_finish(ui, spec, 'gold' if stars == 3 else 'cleared')
+    claim_finish(ui, spec, 'cleared', new=False)
+    ui._mg_stars, ui._mg_stars_before = None, stars
+    if stars < 3 or record.race_finish(target):
+        return FAILED
+    ui._mg_stars = 3
+    return DONE
