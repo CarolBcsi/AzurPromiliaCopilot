@@ -115,7 +115,7 @@ class TestMinigameRoute:
         assert calls == [(lip, True, True), (via, False, True), (end, True, True)]
         assert main.route_walk([], RouteStop(end, 'goto')) == 'arrive'
         assert calls[-1] == (end, True, False)
-        # The lip of an ordinary stop is a landing too: got off in passing she stood 4.8 m behind it, twice (12-24 11:36)
+        # The lip of an ordinary stop is a landing too: she got off in passing, 4.8 m behind it, twice (12-24 11:36)
         main._last_fly_lip_target = (lip, 349.7)
         main.minimap.position = (235.8, 813.8)
         assert main.route_walk([lip, via], RouteStop(end, 'goto')) == 'arrive'

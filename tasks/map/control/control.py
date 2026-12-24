@@ -3617,7 +3617,8 @@ class MapControl(MountSnackMixin, NavState):
                 link = kind in self.LINK_HOLD
                 prev_link = k > 0 and getattr(via[k - 1], 'kind', None) in self.LINK_HOLD
                 next_pt = via[k + 1] if k + 1 < len(via) else waypoint.position
-                if self.nav_riding and k >= ride_on:
+                # The points of a round are chosen one by one, it goes to each (test_t04_mounted_orbit)
+                if self.nav_riding and k >= ride_on and not waypoint.precise:
                     ride_on = self._ride_via_next([*via, waypoint.position], k)
                     if ride_on > k:
                         here_pos = self.minimap.position

@@ -1117,7 +1117,8 @@ class TestRoadDecayAndRobustness:
             walker = Walker(main, (660.33, 76.59))
             main.minimap.position, main.nav_riding = (660.33, 76.59), riding
             main.nav_plan = plan_of(lambda a, b: [*way[1:-1], tuple(b)])
-            assert main.goto(Waypoint(way[-1])) == ['arrive']
+            # Inside goto() she gets off this near to the end
+            assert main._goto_around(Waypoint(way[-1]), end=False) == ['arrive']
             assert (walker.visited == visited) is riding, walker.visited
         main.nav_riding = False
 
