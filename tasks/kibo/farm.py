@@ -976,7 +976,8 @@ class KiboFarmMixin(WalkLimitMixin):
     # The last walk was given up near its spot: nothing found there says little about the spot
     farm_near_only = False
     _boss_daily = None
-    _farm_card_min_by_plane = None
+    # {(plane, species id): the slot a catch of it ended with}, 'cheapest' starts there the next time
+    _farm_card_min = None
     # TurnLimit, the farm starts no new spot once it is reached, None for no limit
     kibo_farm_deadline = None
     # time.time() when the next spot of the last run is ready, None if the run did not end for a respawn
@@ -1206,14 +1207,15 @@ class KiboFarmMixin(WalkLimitMixin):
         from tasks.combat.field import FIGHT_LOCKON
         from tasks.kibo.catch import wild_fly_sweep
         from tasks.kibo.kibo import KIBO_FAR_Y
-        from tasks.kibo.plate import guard_plates, has_label
+        from tasks.kibo.plate import guard_plates, has_label, plate_level
         from tasks.kibo.shiny import is_shiny_name, plate_name
 
         self.kibo_follower_away()
-        min_by_plane = self._farm_card_min_by_plane if isinstance(self._farm_card_min_by_plane, dict) else {}
+        kind = (spot.plane, spot.species.id if spot.species is not None else 0)
+        card_min = (self._farm_card_min or {}).get(kind, 0)
         extra = {}
-        if card == 'cheapest' and min_by_plane.get(spot.plane, 0) > 0:
-            extra['card_min_index'] = min_by_plane[spot.plane]
+        if card == 'cheapest' and card_min > 0:
+            extra['card_min_index'] = card_min
 
         self.farm_target_shiny = ''
         throws = max_throws
@@ -1248,6 +1250,8 @@ class KiboFarmMixin(WalkLimitMixin):
                     # A white / green card locks a camp butterfly at 29-41 %, two hits of 37 / 41 % broke free (live
                     # 12-20); a blue one at 97-100 %
                     throw_card = FLYING_CARD
+            elif card == 'cheapest' and not card_min and plate is not None:
+                extra['level'] = plate_level(self.device.image, plate)
             far = plate_y < KIBO_FAR_Y and not flying
             steps = self.kibo_approach(bearing, far=far, plate_y=plate_y)
             if self.kibo_sighted is not None:
@@ -1279,9 +1283,8 @@ class KiboFarmMixin(WalkLimitMixin):
                              **extra)
         else:
             return 'none'
-        if card == 'cheapest' and isinstance(self._farm_card_min_by_plane, dict):
-            self._farm_card_min_by_plane[spot.plane] = max(
-                min_by_plane.get(spot.plane, 0), int(getattr(self, 'last_card_min_index', 0) or 0))
+        if card == 'cheapest' and self._farm_card_min is not None:
+            self._farm_card_min[kind] = max(card_min, self.last_card_min_index)
         if res == 'caught':
             name = getattr(self, 'caught_name', '') or ''
             if is_shiny_name(name) or self.farm_target_shiny:
@@ -1582,7 +1585,7 @@ class KiboFarmMixin(WalkLimitMixin):
         self.kibo_no_card = False
         self.kibo_boss_no_card = False
         self.kibo_box_full = False
-        self._farm_card_min_by_plane = {}
+        self._farm_card_min = {}
         state = self.kibo_farm_state()
         stats = self._farm_stats = FarmStats(start=now_fn())
 

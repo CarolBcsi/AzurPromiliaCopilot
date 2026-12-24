@@ -245,7 +245,9 @@ class TestSweep:
         ]
         assert KiboCatchUI.card_choose(slots, card='cheapest', reserve=5, min_index=1).index == 1
         assert KiboCatchUI.card_choose(slots, card='cheapest', reserve=5, min_index=2).index == 2
-        assert KiboCatchUI.card_choose(slots, card='cheapest', reserve=5, min_index=3) is None
+        # Nothing stronger there: the strongest of them, not the cheapest again
+        assert KiboCatchUI.card_choose(slots, card='cheapest', reserve=5, min_index=3).index == 2
+        assert KiboCatchUI.card_choose(slots, card='cheapest', reserve=29, min_index=3).index == 1
 
         # Bright solid-white sky in RATE_AREA must NOT trigger is_target_locked()
         sky = np.full((720, 1280, 3), 255, dtype=np.uint8)
