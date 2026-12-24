@@ -173,6 +173,7 @@ class TestRun:
         assert not main.sim_update_state() and main.sim_update_state()
         state = main.state
         assert (state.day, state.actions, state.stamina, state.mood) == (0, 3, 100, 2)
+        assert state.stamina_max == 100
         assert state.attrs == {101: 60, 102: 60, 103: 80, 104: 60}
         # The attribute with the points of the start is what the run is for
         assert state.end == 103
@@ -185,6 +186,8 @@ class TestRun:
         assert not main.sim_update_state() and main.sim_update_state()
         state = main.state
         assert (state.day, state.actions, state.stamina, state.mood) == (0, 3, 130, 2)
+        # Of an account with cultivation, the tables say 100
+        assert state.stamina_max == 130 and main.sim.stamina_max == 100
         assert state.attrs == {201: 80, 202: 100, 203: 80, 204: 80}
         assert (state.money, state.debt, state.end) == (10000, 20000, 202)
 

@@ -182,6 +182,9 @@ class SimShop(SimPage):
                 logger.info(f'Hunt {number} is not open')
                 self.sim_hunts_shut.add(pick)
                 self.sim_hunt_tries = 0
+                # Given up, the next one has its own tries
+                self.device.click_record_remove('SIM_HUNT')
+                self.device.click_record_remove(SIM_HUNT_BUY)
 
     def sim_sells_for_coins(self, page, target, text=False):
         """

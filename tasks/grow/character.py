@@ -658,6 +658,10 @@ class GrowCharacter(UI):
             last = panel
             panel = self.level_panel_read()
             self.spending.add(f'{what}', last.level, panel.level, given, given_uni(given))
+            if (panel.level, panel.exp) != (last.level, last.exp):
+                # Taken, and the crystals are out of the record already
+                self.device.click_record_remove(LEVEL_CONFIRM)
+                self.device.click_record_remove(POPUP_BLANK)
         self.level_panel_close()
         logger.attr('CharacterLevel', f'{before} -> {panel.level}')
         return before, panel.level

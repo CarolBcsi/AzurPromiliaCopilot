@@ -894,6 +894,9 @@ def _rotary(ui, spec, pos, before, goals=(), path=T14_PILLAR_HAMILTONIAN):
             # left and never came back while the objective stayed 0/1. The pillar has locked at its answer;
             # the objective waits for the other pillar.
             return 'locked' if absent >= 3 else FAILED
+        if hasattr(ui.device, 'click_record_clear'):
+            # The turn is seen, the path has up to 63 of them with one layer three times out of four
+            ui.device.click_record_clear()
     return 'exhausted'
 
 

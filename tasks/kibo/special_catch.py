@@ -28,6 +28,7 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from assets.kibo.catch.asset import STARLINK_ENTER
 from module.device.control import TouchBuilder
 from module.exception import RequestHumanTakeover
 from module.ocr.ocr import Ocr
@@ -1811,6 +1812,8 @@ class SpecialKiboCatch(KiboCatch):
                     self.rare_weaken()
                 elif result == 'refused' or self._rare and self.is_special_hidden():
                     self.special_step_back()
+                    # From another place, until the time for it is up: a restart would lose it
+                    self.device.click_record_remove(STARLINK_ENTER)
                 # Nothing locked twice in a row: something is between. Knocked out says nothing about that
                 unlocked = unlocked + 1 if result == 'none' and not self.knocked_out else 0
                 around = unlocked >= 2 or result == 'none' and self._special_covered

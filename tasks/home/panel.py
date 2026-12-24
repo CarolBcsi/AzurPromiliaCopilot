@@ -293,6 +293,9 @@ class ProductionPanel(HomeUI):
         for _ in self.loop(skip_first=False, timeout=25):
             rows = self.panel_finished_rows()
             if rows:
+                if taken >= 2 * PANEL_ROWS and self.interval_is_reached(rows[0], interval=2):
+                    logger.warning(f'Finished goods still there after {taken} taps, leave them')
+                    break
                 empty.clear()
                 if self.click_interval(rows[0], interval=2):
                     logger.info(f'Take finished goods at {rows[0].area}')
@@ -685,6 +688,8 @@ class ProductionPanel(HomeUI):
                 if ends >= 2:
                     break
                 forward = not forward
+        # Looked through to both ends: a list too short to scroll keeps a drag of each, for every recipe not found
+        self.device.click_record_remove(f'{PANEL_RECIPES.name}_DRAG')
         logger.warning(f'Recipe {name} not found')
         return False
 

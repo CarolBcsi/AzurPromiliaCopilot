@@ -42,6 +42,13 @@ def activity_unread(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def click_record_of_screenshots(monkeypatch):
+    """The device of a screenshot test has no click record: nothing to take out of it, see tests.sim.GuardDevice"""
+    from alasio.testing.screenshot_device import ScreenshotDevice
+    monkeypatch.setattr(ScreenshotDevice, 'click_record_remove', lambda self, button: 0, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def drag_list_speed(monkeypatch):
     """What a test taught DragList about its device is not for the next one"""
     from alasio.base.timer import Timer
