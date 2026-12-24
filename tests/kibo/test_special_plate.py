@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from module.config.config import Config
+from tasks.base.ui import UI
 from tasks.combat.enemy import enemy_bars
 from tasks.kibo import catch, shiny, special_catch
 from tasks.kibo.catch import AIM_CANCEL, KiboCatchUI
@@ -274,6 +275,9 @@ class Walker(SpecialKiboCatch):
         return self.signs.pop(0) if len(self.signs) > 1 else self.signs[0]
 
     def special_search(self):
+        return None
+
+    def nav_walk(self):
         return None
 
     def special_frame(self, what):
@@ -560,11 +564,11 @@ def test_star_link_mode_that_opens_late(monkeypatch, star, closed):
     """Live 12-25: after catch() had given up on it, two minutes among four enemies, then stuck"""
     main = Aimer([(None, False)])
     tapped = []
-    main._special_star = star
-    main.is_in_starlink = lambda interval=0: True
+    main._catching = star
+    main.is_in_starlink, main.is_in_main = lambda interval=0: True, lambda: False
+    main.appear = lambda *args, **kwargs: False
     main.device.click = lambda button: tapped.append(button)
-    above = next(cls for cls in SpecialKiboCatch.__mro__[1:] if 'ui_additional' in vars(cls))
-    monkeypatch.setattr(above, 'ui_additional', lambda self: False)
+    monkeypatch.setattr(UI, 'ui_additional', lambda self: False)
     assert main.ui_additional() is closed and len(tapped) == closed
     # The way of one tap is waited for
     assert not main.ui_additional() and len(tapped) == closed
