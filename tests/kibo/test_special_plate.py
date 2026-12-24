@@ -265,6 +265,9 @@ class Walker(SpecialKiboCatch):
         self.__dict__['minimap'] = minimap
         self.__dict__['joystick'] = SimpleNamespace(camera_turn=self.turns.append, camera_rest=lambda: None)
 
+    def is_in_main(self):
+        return True
+
     def special_sign(self, seconds=1.2):
         return self.signs.pop(0) if len(self.signs) > 1 else self.signs[0]
 
