@@ -119,7 +119,9 @@ class TestRiding:
         assert len(special_markers(draw(load_screenshot('base/world_day.webp'), (600, 300)))) == 1
 
     @pytest.mark.parametrize('similarity, metres, seen', [
-        (.74, 81, True), (.74, 0, True), (.92, 81, True), (.92, 0, False), (.92, 8, False), (.95, 81, False)])
+        (.74, 81, True), (.74, 0, True), (.74, 8, True), (.92, 81, True), (.92, 0, False), (.95, 81, False),
+        # Another thing at the edge of the similarity: a small one is never that near
+        (.85, 8, False), (.85, 0, True)])
     def test_a_doubtful_one_is_not_dropped(self, monkeypatch, similarity, metres, seen):
         """0.88 here. Less similar than it should be, the metres below it have to tell the same"""
         monkeypatch.setattr(marker_module, 'MARKER_SIMILARITY', similarity)

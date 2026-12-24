@@ -5,7 +5,7 @@ game was started again at 23:19, and nothing knew of it. It still stood there at
 import pytest
 
 from module.config.config import Config
-from module.exception import GameStuckError
+from module.exception import GameStuckError, RequestHumanTakeover
 from tasks.kibo import special
 from tasks.kibo.marker import SpecialMarker
 from tasks.kibo.special import SpecialSight
@@ -156,6 +156,15 @@ class TestBack:
         # One that was left a while ago is tried again
         assert not special.is_special_left(VALLEY, SPOT)
 
+    @pytest.mark.parametrize('result', ['left', 'caught'])
+    def test_the_limits_of_the_player_count_once(self, file, main, result):
+        """The walks of the same task see it again: as many cards once more, if it was not left"""
+        main.special_check = lambda sight: self.SIGHT
+        main.special_run = lambda sight, counted=False: setattr(main, '_special_at', (800., -128.)) or result
+        assert main.special_back(write(file)) == result
+        for place in (SPOT, (800., -128.)):
+            assert special.is_special_left(VALLEY, place) == (result == 'left')
+
     @pytest.mark.parametrize('there, kept', [(False, True), (True, False)])
     def test_not_seen(self, file, main, there, kept):
         def check(sight):
@@ -206,6 +215,12 @@ class TestRun:
 
     def test_no_card_is_no_better_the_next_time(self, file, config):
         assert self.run(file, config, results=['no_card']).special_run() == 'left'
+        assert SpecialPlaces(file).places == []
+
+    def test_the_player_takes_over(self, file, config):
+        config.SpecialKibo.StarColor = 'wait'
+        with pytest.raises(RequestHumanTakeover):
+            self.run(file, config).special_run()
         assert SpecialPlaces(file).places == []
 
     def test_gone_from_its_known_place(self, file, config):

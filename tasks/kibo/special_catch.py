@@ -47,8 +47,8 @@ from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, plate_scale
 from tasks.kibo.rare_record import RareRecord
 from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, plate_name, plate_width
 from tasks.kibo.special import (
-    FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, special_kind, special_left_forget,
-    special_reaction, special_where, species_cut)
+    FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, special_kind, special_left_add,
+    special_left_forget, special_reaction, special_where, species_cut)
 from tasks.kibo.special_plate import (
     WORD_REACH, read_special, special_fight_plates, special_plate_name, special_plates, track_special)
 from tasks.kibo.special_record import SpecialPlaces
@@ -674,7 +674,12 @@ class SpecialKiboCatch(KiboCatch):
                 return 'gone'
         if sight is None:
             return 'left'
-        return self.special_run(sight, counted=True)
+        result = self.special_run(sight, counted=True)
+        if result not in ('caught', 'gone'):
+            # The walks of this task leave it alone now, as one they saw first: the player's limits are for one try
+            for known in (place, None if self._special_guess else self._special_at):
+                special_left_add(plane, known)
+        return result
 
     def special_check_look(self):
         """
@@ -2220,6 +2225,8 @@ class SpecialKiboCatch(KiboCatch):
             logger.attr('SpecialKibo', f'{kind or "?"} {self.special_name!r}')
             reaction = special_reaction(self.config, kind)
             if reaction == 'wait':
+                # The player takes over from here
+                self._special_again = False
                 self.special_wait(kind)
             if reaction != 'catch':
                 # Unread it may be one to catch: from another side, another time

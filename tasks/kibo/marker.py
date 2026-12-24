@@ -56,8 +56,10 @@ MARKER_SIMILARITY = 0.74
 # then, "seen on one look only" was the full one that went small as she got on the mount
 FAR_FIRST_SCALE = 0.40
 FAR_SCALES = (0.38, 0.39, 0.40, 0.41)
-# A doubtful one is not dropped, it is looked at twice like every one (LOOK_CONFIRM, special_once): so much less similar
-# with this many metres read below it, or similar enough and its metres unread
+# A doubtful one is not dropped, it is looked at twice like every one (LOOK_CONFIRM, special_once). The metres below it
+# count: from this many on it may be so much less similar, with fewer it has to be so much more, for a digit that was
+# lost: none is small so near. Unread they tell nothing. In 400 frames from the mount nothing else was above 0.733, one
+# marker of a 珍迹 kibo at 56 m had 0.79; a picture of a race had 0.740 with 「2m」
 FAR_DOUBT = 0.06
 FAR_METRES = 30
 # Centre and half axes of the ellipse that holds the markers, px. Measured on the recordings to 1 px
@@ -244,7 +246,7 @@ def _markers(image, icon, first, similarity):
             dx1, dy1, dx2, dy2 = DISTANCE_AREA
             text = (int(point[0] + dx1), int(point[1] + dy1), int(point[0] + dx2), int(point[1] + dy2))
             distance = Digit(text, name='OCR_SPECIAL_DISTANCE').ocr_single_line(image)
-            if score < similarity and distance < FAR_METRES:
+            if far and score < similarity + FAR_DOUBT * (0 if not distance else -1 if distance >= FAR_METRES else 1):
                 continue
             found.append(SpecialMarker(point=point, distance=distance, side=marker_side(point),
                                        similarity=score))
