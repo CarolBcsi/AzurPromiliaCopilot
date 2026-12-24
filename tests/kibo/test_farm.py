@@ -24,6 +24,7 @@ from tasks.kibo.farm import (
 )
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.keywords import KiboSource, KiboSpecies
+from tasks.kibo.plate import KiboPlate
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import BOSS_EXCLUSION_METRES
 from module.base.server_day import SERVER_TZ, server_day
@@ -1015,3 +1016,27 @@ class TestFarmClocksAndShiny:
         monkeypatch.setattr(kibo, 'field_special_kibo', lambda: ('special_kibo', 1., 2., 0))
         assert kibo.farm_kill_plain(spot) == 'unsure'
         assert attacks == []
+
+
+@pytest.mark.parametrize('name, missing, done', [
+    # Never caught: a card, its respawn as a special one is worth less than the codex
+    ('小浮蝶', {500043}, 'caught'),
+    ('小浮蝶', set(), 'killed'),
+    # With the icon, no name read
+    (None, {500043}, 'killed')])
+def test_hunt_catches_what_the_codex_lacks(monkeypatch, name, missing, done):
+    task = KiboCatch(config=Config('template', task='KiboCatch'),
+                     device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+    spot = FarmSpot(key='fight:1', kind='fight', species=KiboSpecies.find('小浮蝶'), plane=100000, position=(0., 0.))
+
+    def look():
+        task.kibo_sighted = {'plate_y': 300, 'bearing': 10}
+        task.kibo_sighted_plate = KiboPlate(icon=(640, 300), similarity=.8, level=name is not None, name=name)
+        return 10.
+
+    for attr, value in (('farm_special_look', lambda plane: None), ('kibo_follower_away', lambda: None),
+                        ('kibo_look', look), ('kibo_approach', lambda bearing, **kw: 0),
+                        ('kibo_codex_missing', lambda: missing), ('farm_kill_plain', lambda spot: 'killed'),
+                        ('farm_wild_spot', lambda spot, **kw: 'caught')):
+        monkeypatch.setattr(task, attr, value)
+    assert task.farm_hunt_spot(spot) == done

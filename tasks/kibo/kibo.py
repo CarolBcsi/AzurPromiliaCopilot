@@ -38,7 +38,7 @@ from tasks.kibo.farm import (
 from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import guard_plates, has_label, kibo_plates_fast, plate_level
-from tasks.kibo.shiny import catch_plates
+from tasks.kibo.shiny import catch_plates, is_shiny_name
 from tasks.kibo.special import RARE_SPECIES
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import (
@@ -460,13 +460,24 @@ class KiboCatch(
             plates (list[KiboPlate]): Of catch_plates()
 
         Returns:
-            list[KiboPlate]: Those of species the codex lacks, all if there are none. A species never caught has no
-                icon, but not every plate without one is new: a dim icon is missed too
+            list[KiboPlate]: The special ones, else those of species the codex lacks, else all. A species never caught
+                has no icon, but not every plate without one is new: a dim icon is missed too
         """
-        if len(plates) < 2 or not any(p.name for p in plates):
+        if len(plates) < 2:
             return plates
-        lacking = {getattr(KiboSpecies.instances[k], game_lang()) for k in self.kibo_codex_missing()}
-        return [p for p in plates if p.name in lacking] or plates
+        special = [p for p in plates if is_shiny_name(p.name or '')]
+        return special or [p for p in plates if self.kibo_is_new(p)] or plates
+
+    def kibo_is_new(self, plate):
+        """
+        Args:
+            plate (KiboPlate): Of catch_plates(), only one without the icon has a name
+
+        Returns:
+            bool: If the codex lacks its species
+        """
+        return bool(plate.name) and any(
+            plate.name == getattr(KiboSpecies.instances[k], game_lang()) for k in self.kibo_codex_missing())
 
     def kibo_look(self, wanted=None):
         """

@@ -15,6 +15,7 @@ class Look(Walker):
     kibo_look = kibo.KiboCatch.kibo_look
     kibo_lock_off = kibo.KiboCatch.kibo_lock_off
     kibo_plates_new = kibo.KiboCatch.kibo_plates_new
+    kibo_is_new = kibo.KiboCatch.kibo_is_new
 
     def is_field_locked_on(self, image=None):
         return False
@@ -95,9 +96,12 @@ def test_missing_species_first(monkeypatch):
     middle = KiboPlate(icon=(640, 200), similarity=.9)
     new = KiboPlate(icon=(900, 210), similarity=.8, level=True, name='河狸仔')
     known_one = KiboPlate(icon=(960, 210), similarity=.8, level=True, name='松野鹿')
-    for plates, first in (([middle, new], new), ([middle, known_one], middle), ([known_one, new], new)):
+    special = KiboPlate(icon=(1000, 210), similarity=.8, level=True, name='异色松野鹿')
+    for plates, first in (([middle, new], new), ([middle, known_one], middle), ([known_one, new], new),
+                          ([middle, new, special], special)):
         monkeypatch.setattr(kibo, 'catch_plates', lambda image, plates=plates: plates)
         assert ui.kibo_look() is not None and ui.kibo_sighted_plate is first
+    monkeypatch.setattr(kibo, 'catch_plates', lambda image: [known_one, new])
     ui.kibo_look(wanted=lambda plate: plate is not new)
     assert ui.kibo_sighted_plate is known_one
 

@@ -83,9 +83,10 @@ NAME_GAP = 14
 # Plates of 12-23 and 12-24: 菇噜噜 read as 碧咖咖 -13.9 and 10.5, a part of a name behind grass 7.7
 NAME_FIT = -20.
 NAME_SURE = 8.
-# The latter for a catch, a wrong one costs a look: a true name behind grass has 3.5, the bars of bosses and enemies and
-# words of the scene have 1.1 at most
+# The same for a catch, where a wrong one costs a look: a true name behind grass has 3.3, words of the scene and menus
+# up to 2.9 (3,459 frames). Below NAME_SURE the fit has to be better, the true ones have -14 at least
 NAME_SURE_CATCH = 3.
+NAME_FIT_CATCH = -16.
 # How much less likely than the text read character by character it may be. A species that is not known is read well: on
 # 271 plates of 12-19 to 12-24 with their own species left out, the name most like it was 10 and more behind the text.
 # Of the right names 17 are farther off
@@ -321,8 +322,8 @@ def plate_kibo(image, plate):
     plate_reading() is sure of: a word of a special one before the name does not matter, a card is all it gets. NOT for
     anything that attacks.
 
-    On 132 plates by their 「Lv.」 of 700 kept frames (12-20 to 12-24) 78 had a proven icon, 19 got a name, all of them
-    kibo, one washed out under a wrong name, and none of the bars of bosses and enemies did.
+    On 132 plates by their 「Lv.」 of 700 kept frames (12-20 to 12-24) 78 had a proven icon, 18 got a name, all of them
+    kibo, and none of the bars of bosses and enemies did.
 
     Args:
         image: Screenshot, RGB
@@ -340,7 +341,7 @@ def plate_kibo(image, plate):
         return getattr(species, game_lang()) if species is not None and species.catchable else ''
     names = _kibo_names(game_lang())
     text, name, fit, _, before = OcrPlateSpecies(line[0], plate.scale).ocr_among(image, names)
-    if fit < NAME_FIT or before < NAME_SURE_CATCH:
+    if before < NAME_SURE_CATCH or fit < (NAME_FIT if before >= NAME_SURE else NAME_FIT_CATCH):
         return ''
     # With a word of a special kibo before it it is none of the names
     return name if name not in names or KiboSpecies.instances[names[name]].catchable else ''

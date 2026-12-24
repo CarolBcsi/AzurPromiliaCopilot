@@ -1450,8 +1450,9 @@ class KiboFarmMixin(WalkLimitMixin):
         plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
         flying = spot.species is not None and spot.species.id in FLYING_SPECIES
         self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y and not flying, plate_y=plate_y)
-        result = self.farm_kill_plain(spot)
-        if result == 'killed':
+        # One the codex lacks is worth more than its respawn
+        new = self.kibo_sighted_plate is not None and self.kibo_is_new(self.kibo_sighted_plate)
+        if not new and self.farm_kill_plain(spot) == 'killed':
             return 'killed'
         return self.farm_wild_spot(spot, card=card, reserve=reserve, max_throws=max_throws)
 
