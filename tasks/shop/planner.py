@@ -9,9 +9,12 @@ What to buy in the shops that sell for a soft currency, using ALAS-style filter 
    Shops like 闪亮奇珍 default to ``gacha > permanent > ...`` so permanent one-time items clear before recurring
    growth materials; finite-currency shops like 特殊兑换 keep pure value-class ordering.
 3. Eggs: species the codex lacks, then species with a strong labour score, random eggs last (tasks/codex/plan.py).
+4. 灵粹, experience, cards and 尤尼 only fill up (FILLER_CLASSES): with `keep`, what the next stock of the goods ranked
+   before them costs stays in the purse, e.g. 1650 游离的星轨 for the tickets and 煌 of the next month (NextStock).
 Never: a price in 秘虹晶, stamina (原初水滴) outside 闪亮奇珍's free home-coin offer, goods without a limit (currency
 waits for the next limited goods), vehicles, 幻彩的星结卡 (APC never throws it), quest items (家园扩建许可: HomeBuild).
-Not in the default filter: kibo evolution items, affection gifts, home buildings, lore books, 尤尼.
+Not in the default filter: kibo evolution items, affection gifts, home buildings, lore books, 尤尼, and 潜能训练补给
+outside of 危机讨伐, which sells it by the week.
 Homestead materials of the world NPC shops (building materials, 月麻, cooking ingredients, fruits) are the class
 `home`: bought only up to a need the caller passes in `caps` (tasks/shop/world.py, the homestead needs file).
 Within one item the cheapest tier first; a recurring periodic tier at twice the price of the item's cheapest tier or
@@ -34,6 +37,8 @@ STAMINA = 'stamina'
 CLASS_OPTIONS = ('gacha', 'stamina', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution',
                  'gifts', 'buildings', 'books', 'currency', 'home', 'training')
 FILTER_DEFAULT = 'gacha > runes > gear > kibo > materials > exp > cards > eggs'
+# 危机讨伐 sells 潜能训练补给 by the week, 500 for 92 钥晶片: what is not bought is lost. All else there has a month
+CRISIS_FILTER_DEFAULT = 'gacha > training > runes > gear > kibo > materials > exp > cards > eggs'
 SHINY_FILTER_DEFAULT = 'gacha > stamina > permanent > runes > gear > kibo > materials > exp > eggs > cards'
 FILTER_OPTIONS = ('gacha', 'stamina', 'permanent', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
                   'evolution', 'gifts', 'buildings', 'books', 'currency', 'home', 'training')
@@ -43,6 +48,8 @@ FILTER_OPTIONS = ('gacha', 'stamina', 'permanent', 'runes', 'gear', 'kibo', 'mat
 WORLD_FILTER_DEFAULT = 'gacha > runes > kibo > materials > home > exp > cards'
 # The shop of an event (tasks/event/shop.py) costs twice what an event gives. 尤尼 is cheap there, 150000 for 240
 EVENT_FILTER_DEFAULT = 'gacha > runes > gear > currency > kibo > materials > exp > cards'
+# Common goods that take what is left over, plan_purchase() keeps the next stock of the better ones for them
+FILLER_CLASSES = frozenset({'materials', 'exp', 'cards', 'currency'})
 PERIODIC_PERIODS = ('daily', 'weekly', 'monthly')
 PERIOD_TOKENS = ('daily', 'weekly', 'monthly', 'permanent', 'periodic')
 # Unicode > and - variants normalized like alasio.base.filter
@@ -56,8 +63,8 @@ ITEM_TYPE_CLASS = {
     424: 'runes',  # 星赐 永耀之星辰
     605: 'gear',  # 装备材料 织造图谱
     320: 'kibo', 321: 'kibo', 322: 'kibo', 330: 'kibo', 503: 'kibo',  # potential fruit, 源脉, factor, 回响
-    # 潜能训练补给: APC never trains (a training releases the partner), in no default filter: bought when the player
-    # adds the class or gives KiboPlanner a number of trainings
+    # 潜能训练补给: APC never trains (a training releases the partner), the player does. Weekly in 危机讨伐, so it is in
+    # the default there; elsewhere with the class in the filter or a number of trainings in KiboPlanner
     411: 'training',
     401: 'materials',  # 灵粹
     400: 'exp', 402: 'exp',  # 星脉结晶, 星语果
@@ -234,6 +241,8 @@ class ShopFilter:
             else:
                 self.rules.append(('name', token, None))
 
+        # Goods named in front of every class are the player's own choice: before the tickets too
+        self.front = next((i for i, (kind, _, _) in enumerate(self.rules) if kind not in NAMED_RULES), len(self.rules))
         # Bare period tokens like 'permanent' scope to explicitly enabled classes when any non-gacha class is listed
         self.allowed_classes = set(explicit_classes) if explicit_classes else None
         class_order = []
@@ -282,6 +291,20 @@ class ShopFilter:
     def matches(self, goods, cls=None):
         return self.match_slot(goods, cls=cls) is not None
 
+    def rank(self, goods):
+        """
+        Returns:
+            tuple[int, int] | None: The place of goods in the order to buy: those named in front, the gacha tickets,
+                the slots of the filter. None if excluded
+        """
+        cls = goods_class(goods)
+        slot = self.match_slot(goods, cls)
+        if slot is not None and slot < self.front:
+            return -1, slot
+        if cls == GACHA:
+            return 0, 0
+        return None if slot is None else (1, slot)
+
 
 def _want_weight(goods, kibo_wants):
     if not kibo_wants or not goods.item:
@@ -317,6 +340,56 @@ def cheapest_tiers(goods_list):
     return out
 
 
+def is_expensive(goods, cheapest):
+    """
+    Args:
+        goods (ShopGoods):
+        cheapest (dict[tuple, int]): cheapest_tiers()
+
+    Returns:
+        bool: A recurring tier that costs EXPENSIVE_TIER times the cheapest one of its item. Tickets are never expensive
+    """
+    return (goods.period != 'permanent' and goods_class(goods) != GACHA
+            and goods.price >= EXPENSIVE_TIER * cheapest[tuple(goods.item[:2])] > 0)
+
+
+class NextStock:
+    """
+    What the next refresh of a shop sells that is worth more than its fillers. Its price stays in the purse when the
+    first filler of the filter, or anything after it, is bought: 游离的星轨 spent on 灵粹 are missing for the tickets of
+    the next month. Nothing is earned until then for certain, so all of it is kept.
+    """
+
+    def __init__(self, goods_list, filter_text=FILTER_DEFAULT, expensive=False):
+        """
+        Args:
+            goods_list (list[ShopGoods] | None): Every goods of the shop the account can buy, None to keep nothing
+            filter_text (str | tuple[str, ...]): plan_purchase()
+            expensive (bool): plan_purchase()
+        """
+        self.filter = ShopFilter(filter_text)
+        goods_list = [g for g in goods_list or () if g.limit > 0]
+        # Goods the player named in front are no fillers and nothing is kept for them
+        ranks = {g: rank for g in goods_list if (rank := self.filter.rank(g)) is not None and rank[0] >= 0}
+        # Place of the first filler, None if the filter has none
+        self.first = min((rank for g, rank in ranks.items() if goods_class(g) in FILLER_CLASSES), default=None)
+        cheapest = cheapest_tiers(goods_list)
+        self.goods = [] if self.first is None else [
+            g for g, rank in ranks.items() if rank < self.first and g.period in PERIODIC_PERIODS
+            and (expensive or not is_expensive(g, cheapest))]
+        self.cost = sum(g.price * g.limit for g in self.goods)
+
+    def kept(self, rank):
+        """
+        Args:
+            rank (tuple[int, int] | None): ShopFilter.rank() of the goods to buy, None if they are not in the filter
+
+        Returns:
+            int: The currency that stays in the purse
+        """
+        return self.cost if self.first is not None and (rank is None or rank >= self.first) else 0
+
+
 @dataclass
 class Offer:
     """A good on screen and what is left to buy of it this period"""
@@ -326,7 +399,7 @@ class Offer:
 
 def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, level=999, reserve=0, budget=None,
                   expensive=False, record=None, labour=LABOUR_PRIORITY, kibo_wants=None, egg_priority=None,
-                  caps=None, worth=None, save=False):
+                  caps=None, worth=None, save=False, keep=None):
     """
     Args:
         offers (list[Offer]): Goods in the shop and the purchases left
@@ -349,6 +422,8 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
             of it): items of one cap, e.g. 星脉结晶 of 500 and 2000 experience under the experience short
         save (bool): Stop at the first goods the balance does not cover and save for them, instead of spending the
             rest on what comes later: for a currency that ends before everything can be bought
+        keep (list[ShopGoods] | None): Every goods of the shop the account can buy: the first filler and what comes
+            after it leave the price of their NextStock in the purse. None to spend all of it
 
     Returns:
         list[tuple[ShopGoods, int]]: (goods, how many) in the order to buy
@@ -365,8 +440,6 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         (i for i, (kind, arg1, _) in enumerate(sf.rules) if kind in ('class', 'class_period') and arg1 == 'kibo'),
         None,
     )
-    # Goods named in front of every class are the player's own choice: before the tickets too
-    front = next((i for i, (kind, _, _) in enumerate(sf.rules) if kind not in NAMED_RULES), len(sf.rules))
     # (sort key, goods, purchases at most)
     candidates = []
     for offer in offers:
@@ -378,7 +451,7 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
                 worth is None or tuple(goods.item[:2]) not in worth):
             continue
         slot = sf.match_slot(goods, cls)
-        if slot is not None and slot < front:
+        if slot is not None and slot < sf.front:
             candidates.append(((-1, slot, -goods.rarity, goods.price, goods.order, goods.id), goods, offer.left))
             continue
         if cls == GACHA:
@@ -396,8 +469,7 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
                 slot = kibo_slot
             else:
                 slot = len(sf.rules)
-        min_price = cheapest[tuple(goods.item[:2])]
-        if not expensive and goods.period != 'permanent' and goods.price >= EXPENSIVE_TIER * min_price > 0:
+        if not expensive and is_expensive(goods, cheapest):
             continue
         # Respect the ShopFilter slot order (so `permanent` and explicit overrides stay intact);
         # within the same slot, KiboPlanner-wanted items bubble ahead of generic items.
@@ -426,6 +498,7 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         candidates.append((key + tail, goods, offer.left))
     candidates.sort(key=lambda c: c[0])
     money = balance - reserve
+    stock = NextStock(keep, filter_text, expensive)
     spend = budget
     wants = dict(caps) if caps else {}
     worth = worth or {}
@@ -433,7 +506,8 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
     for key, goods, cap in candidates:
         price = goods.price
         gacha = key[0] == 0
-        afford = money // price if price > 0 else cap
+        purse = max(money - stock.kept(key[:2]), 0)
+        afford = purse // price if price > 0 else cap
         if not gacha and spend is not None:
             afford = min(afford, spend // price if price > 0 else cap)
         count = min(cap, afford)

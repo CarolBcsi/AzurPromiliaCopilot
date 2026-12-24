@@ -8,6 +8,10 @@ import typing_extensions as e
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m module.config.gen ```
 
+class SchedulerShop(a.SchedulerU04):
+    Enable: bool = False
+
+
 LITERAL_ShopCrisis_Filter = t.Literal[
     'gacha', 'stamina', 'permanent', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution', 'gifts',
     'buildings', 'books', 'currency', 'home', 'training',
@@ -17,8 +21,9 @@ LITERAL_ShopCrisis_Filter = t.Literal[
 class ShopCrisis(a.GroupBase):
     Enable: bool = True
     Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = (
-        'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
+        'gacha', 'training', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
     )
+    KeepNext: bool = True
 
 
 class ShopDusk(a.GroupBase):
@@ -26,13 +31,21 @@ class ShopDusk(a.GroupBase):
     Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = (
         'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
     )
+    KeepNext: bool = True
+
+
+LITERAL_ShopStarTrack_ReturnGoods = t.Literal[
+    '厨房的秘密', '羽夜的思念', '充能时间', '碧空之下', '唤灵', '一梦千约', '月下秘仪', '新生', '修行中', '彻底清理！', '永耀之星辰·煌', '织造图谱',
+]
 
 
 class ShopStarTrack(a.GroupBase):
     Enable: bool = True
+    ReturnGoods: t.Tuple[LITERAL_ShopStarTrack_ReturnGoods, ...] = ()
     Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = (
         'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
     )
+    KeepNext: bool = True
 
 
 class ShopShiny(a.GroupBase):
@@ -71,7 +84,8 @@ class ShopShinySpent(a.DashboardAmount):
     ServerUpdate: LITERAL_ShopTickets_ServerUpdate = 'weekday1-04:00'
 
 
-class SchedulerSpecialExchange(a.SchedulerEnable):
+class SchedulerSpecialExchange(a.Scheduler):
+    Enable: bool = False
     ServerUpdate: LITERAL_ShopTickets_ServerUpdate = 'weekday1-04:00'
 
 
@@ -79,6 +93,7 @@ class SpecialExchange(a.GroupBase):
     Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = (
         'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
     )
+    KeepNext: bool = True
     ShellReserve: e.Annotated[int, m.Meta(ge=0, le=99999)] = 0
 
 

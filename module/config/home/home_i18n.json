@@ -1033,21 +1033,21 @@
     "_info": {
       "zh-CN": {
         "name": "图腾柱",
-        "help": "在闪亮奇珍购买 10 座图腾柱（每座 5000 闪亮的硬币，买下即全队生效），由家园建造摆放。升级图腾需要打开「升级图腾」：只升当前养成队伍属性和活力的图腾，按每枚硬币的属性收益排序，保留硬币储备。"
+        "help": "打开「购买图腾柱」后，在闪亮奇珍购买 10 座图腾柱（每座 5000 闪亮的硬币，买下即全队生效）。已有的由家园建造摆放。升级图腾需要打开「升级图腾」：只升当前养成队伍属性和活力的图腾，按每枚硬币的属性收益排序，保留硬币储备。"
       },
       "en-US": {
         "name": "Totems",
-        "help": "Buy the 10 totems at Shiny Treasures (5000 coins each, the whole team gets their stat at once); Homestead build places them. Upgrading spends coins, turn on Upgrade: only the totems of the elements of the team Planner raises and the HP one, the best stat per coin first, keeping a coin reserve."
+        "help": "With \"Buy totems\" on, buys the 10 totems at Shiny Treasures (5000 coins each, the whole team gets their stat at once). Homestead build places the ones you own. Upgrading spends coins, turn on Upgrade: only the totems of the elements of the team Planner raises and the HP one, the best stat per coin first, keeping a coin reserve."
       }
     },
     "Buy": {
       "zh-CN": {
         "name": "购买图腾柱",
-        "help": "保留闪亮奇珍的硬币储备和本周预算"
+        "help": "默认关闭，花掉的闪亮的硬币拿不回来。每座 5000，10 座共 5 万，只买一次；买完至少留下闪亮奇珍的硬币储备，自动在闪亮奇珍购物时也留下它本周剩余的预算"
       },
       "en-US": {
         "name": "Buy totems",
-        "help": "Keeps the coin reserve and the weekly budget of Shiny Treasures"
+        "help": "Off by default, Shiny Coins that are spent cannot be got back. 5000 each, 50000 for the ten, bought once. The coin reserve of Shiny Treasures stays and, while APC buys there, the rest of its weekly budget"
       }
     },
     "Upgrade": {
@@ -1063,11 +1063,11 @@
     "CoinReserve": {
       "zh-CN": {
         "name": "升级保留硬币",
-        "help": "升级后至少保留的闪亮的硬币，另加闪亮奇珍的储备和本周预算"
+        "help": "升级后至少保留的闪亮的硬币，另加闪亮奇珍的硬币储备；自动在闪亮奇珍购物时，再加它本周剩余的预算"
       },
       "en-US": {
         "name": "Coins kept",
-        "help": "Coins that stay after an upgrade, on top of the reserve and weekly budget of Shiny Treasures"
+        "help": "Coins that stay after an upgrade, on top of the reserve of Shiny Treasures and, while APC buys there, the rest of its weekly budget"
       }
     },
     "MaxCost": {

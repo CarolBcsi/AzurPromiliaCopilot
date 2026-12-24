@@ -376,12 +376,13 @@ class TestReserve:
     """What gifts and totems leave to 闪亮奇珍: the settings of the task Shop"""
 
     @staticmethod
-    def reserve(monkeypatch, spent, time):
-        values = {('Shop', 'ShopShiny', 'CoinReserve'): 300000, ('Shop', 'ShopShiny', 'WeeklySpend'): 1000000,
+    def reserve(monkeypatch, spent, time, shop=True, shiny=True):
+        values = {('Shop', 'Scheduler', 'Enable'): shop, ('Shop', 'ShopShiny', 'Enable'): shiny,
+                  ('Shop', 'ShopShiny', 'CoinReserve'): 300000, ('Shop', 'ShopShiny', 'WeeklySpend'): 1000000,
                   ('Shop', 'ShopShinySpent', 'Value'): spent, ('Shop', 'ShopShinySpent', 'Time'): time}
-        shop = ShinyShop(Config('template'), device=object())
-        monkeypatch.setattr(shop.config, 'cross_get', lambda *key, default=None: values[key])
-        return shop.shop_reserve()
+        main = ShinyShop(Config('template'), device=object())
+        monkeypatch.setattr(main.config, 'cross_get', lambda *key, default=None: values[key])
+        return main.shop_reserve()
 
     def test_settings_of_the_player(self, monkeypatch):
         assert self.reserve(monkeypatch, 584000, getnow()) == 300000 + 416000
@@ -389,3 +390,7 @@ class TestReserve:
 
     def test_spending_of_last_week_is_over(self, monkeypatch):
         assert self.reserve(monkeypatch, 584000, getnow() - timedelta(days=8)) == 1300000
+
+    def test_no_budget_for_a_shop_that_does_not_buy(self, monkeypatch):
+        assert self.reserve(monkeypatch, 0, getnow(), shop=False) == 300000
+        assert self.reserve(monkeypatch, 0, getnow(), shiny=False) == 300000

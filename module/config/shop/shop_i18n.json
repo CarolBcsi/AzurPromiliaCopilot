@@ -3,11 +3,31 @@
     "_info": {
       "zh-CN": {
         "name": "商店",
-        "help": "每天 04:00 后去商城的资源交换（危机讨伐、日渡尘影）、星轨兑换（星辉重聚、星轨回归）、家园中枢的闪亮奇珍和限时活动的商店购物：抽卡券总是最先；再按购买类别顺序兑换限购商品（价值类别优先于刷新周期，同类或启用 permanent 时永久限购先于周期限购）。追忆观测只卖秘虹晶，从不打开"
+        "help": "默认关闭，打开前先看一遍各个商店的购买类别：花掉的货币拿不回来。打开后每天 04:00 后去商城的资源交换（危机讨伐、日渡尘影）、星轨兑换（星辉重聚、星轨回归）、家园中枢的闪亮奇珍和限时活动的商店购物：抽卡券总是最先；再按购买类别顺序兑换限购商品（价值类别优先于刷新周期，同类或启用 permanent 时永久限购先于周期限购）。追忆观测只卖秘虹晶，从不打开"
       },
       "en-US": {
         "name": "Shops",
-        "help": "Every day after 04:00: the exchanges of the 商城 (危机讨伐, 日渡尘影, 星辉重聚, 星轨回归), 闪亮奇珍 of the home hub and the shop of a running event. Gacha tickets first, then goods with a purchase limit in filter order (value class before refresh period; permanent limits before periodic ones within a class or via permanent). 追忆观测 sells for premium currency only and is never opened"
+        "help": "Off by default: look at the classes of each shop before you turn it on, what is spent cannot be got back. Every day after 04:00: the exchanges of the 商城 (危机讨伐, 日渡尘影, 星辉重聚, 星轨回归), 闪亮奇珍 of the home hub and the shop of a running event. Gacha tickets first, then goods with a purchase limit in filter order (value class before refresh period; permanent limits before periodic ones within a class or via permanent). 追忆观测 sells for premium currency only and is never opened"
+      }
+    }
+  },
+  "SchedulerShop": {
+    "Enable": {
+      "zh-CN": {
+        "name": "启用该功能",
+        "help": "默认关闭。打开后 APC 会自动买东西，花掉的货币拿不回来，先看一遍下面的购买类别再打开",
+        "option_i18n": {
+          "true": "已启用",
+          "false": "已关闭"
+        }
+      },
+      "en-US": {
+        "name": "Enable Task",
+        "help": "Off by default. When it is on, APC buys by itself. What it spends cannot be got back, so look at the classes to buy before you turn it on",
+        "option_i18n": {
+          "true": "ENABLED",
+          "false": "DISABLED"
+        }
       }
     }
   },
@@ -47,7 +67,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（APC 不做潜能训练，自己训练才需要）"
+          "training": "潜能训练补给（危机讨伐每周限购，留给你自己做潜能训练）"
         }
       },
       "en-US": {
@@ -70,8 +90,18 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (APC never trains)"
+          "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
+      }
+    },
+    "KeepNext": {
+      "zh-CN": {
+        "name": "为下一期留够货币",
+        "help": "买灵粹、经验、星结卡、尤尼这些普通商品（以及排在它们后面的类别）之前，先留够下次刷新时买排在前面的限购商品要花的钥晶片。默认顺序下是下周的潜能训练补给，92 个。关闭则全部花完"
+      },
+      "en-US": {
+        "name": "Keep enough for the next stock",
+        "help": "Before 灵粹, experience, star bond cards or 尤尼 (and the classes after them) are bought, the 钥晶片 for the limited goods in front of them stay for the next refresh. In the default order that is the 潜能训练补给 of next week, 92. Off: all of it is spent"
       }
     }
   },
@@ -111,7 +141,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（APC 不做潜能训练，自己训练才需要）"
+          "training": "潜能训练补给（危机讨伐每周限购，留给你自己做潜能训练）"
         }
       },
       "en-US": {
@@ -134,8 +164,18 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (APC never trains)"
+          "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
+      }
+    },
+    "KeepNext": {
+      "zh-CN": {
+        "name": "为下一期留够货币",
+        "help": "买灵粹、经验、星结卡、尤尼这些普通商品（以及排在它们后面的类别）之前，先留够下次刷新时买排在前面的限购商品要花的晦影星沙。默认顺序下是下个月的 3 个永耀之星辰·煌和 2 个恒光之蛋·自选，660。关闭则全部花完"
+      },
+      "en-US": {
+        "name": "Keep enough for the next stock",
+        "help": "Before 灵粹, experience, star bond cards or 尤尼 (and the classes after them) are bought, the 晦影星沙 for the limited goods in front of them stay for the next refresh. In the default order those are the 3 永耀之星辰·煌 and 2 恒光之蛋·自选 of next month, 660. Off: all of it is spent"
       }
     }
   },
@@ -143,20 +183,58 @@
     "_info": {
       "zh-CN": {
         "name": "星轨兑换（星轨）",
-        "help": "商城 > 星轨兑换：星辉重聚用回归的星轨，星轨回归用游离的星轨；追忆观测（秘虹晶）从不购买"
+        "help": "商城 > 星轨兑换：星辉重聚用回归的星轨，默认不花；星轨回归用游离的星轨；追忆观测（秘虹晶）从不购买"
       },
       "en-US": {
         "name": "星轨兑换 (星轨)",
-        "help": "Mall > 星轨兑换: 星辉重聚 for 回归的星轨, 星轨回归 for 游离的星轨; 追忆观测 (premium) never"
+        "help": "Mall > 星轨兑换: 星辉重聚 for 回归的星轨, which are kept by default; 星轨回归 for 游离的星轨; 追忆观测 (premium) never"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
       "en-US": {"name": "Enable", "help": ""}
     },
+    "ReturnGoods": {
+      "zh-CN": {
+        "name": "星辉重聚要买的商品",
+        "help": "用回归的星轨购买，按顺序。默认留空：回归的星轨一个都不花，留给你自己换忆痕（10 个换一张，不限购，三种忆痕换哪种只有你知道，APC 不替你选）",
+        "option_i18n": {
+          "厨房的秘密": "厨房的秘密（240，每月 2 个）",
+          "羽夜的思念": "羽夜的思念（240，每月 2 个）",
+          "充能时间": "充能时间（240，每月 2 个）",
+          "碧空之下": "碧空之下（240，每月 2 个）",
+          "唤灵": "唤灵（240，每月 2 个）",
+          "一梦千约": "一梦千约（240，每月 2 个）",
+          "月下秘仪": "月下秘仪（240，每月 2 个）",
+          "新生": "新生（240，每月 2 个）",
+          "修行中": "修行中（240，每月 2 个）",
+          "彻底清理！": "彻底清理！（240，每月 2 个）",
+          "永耀之星辰·煌": "永耀之星辰·煌（7，每月 6 个）",
+          "织造图谱": "织造图谱（90，每月 5 个）"
+        }
+      },
+      "en-US": {
+        "name": "Goods to buy at 星辉重聚",
+        "help": "Bought for 回归的星轨, in order. Empty by default: none are spent, they stay for the tickets you choose yourself (10 each, without a limit; APC does not pick one of the three kinds for you)",
+        "option_i18n": {
+          "厨房的秘密": "厨房的秘密 (240 each, 2 a month)",
+          "羽夜的思念": "羽夜的思念 (240 each, 2 a month)",
+          "充能时间": "充能时间 (240 each, 2 a month)",
+          "碧空之下": "碧空之下 (240 each, 2 a month)",
+          "唤灵": "唤灵 (240 each, 2 a month)",
+          "一梦千约": "一梦千约 (240 each, 2 a month)",
+          "月下秘仪": "月下秘仪 (240 each, 2 a month)",
+          "新生": "新生 (240 each, 2 a month)",
+          "修行中": "修行中 (240 each, 2 a month)",
+          "彻底清理！": "彻底清理！ (240 each, 2 a month)",
+          "永耀之星辰·煌": "永耀之星辰·煌 (7 each, 6 a month)",
+          "织造图谱": "织造图谱 (90 each, 5 a month)"
+        }
+      }
+    },
     "Filter": {
       "zh-CN": {
-        "name": "购买类别",
+        "name": "星轨回归的购买类别",
         "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
         "option_i18n": {
           "gacha": "抽卡券（忆痕）",
@@ -175,11 +253,11 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（APC 不做潜能训练，自己训练才需要）"
+          "training": "潜能训练补给（危机讨伐每周限购，留给你自己做潜能训练）"
         }
       },
       "en-US": {
-        "name": "Classes to buy",
+        "name": "Classes to buy at 星轨回归",
         "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
         "option_i18n": {
           "gacha": "Gacha tickets",
@@ -198,8 +276,18 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (APC never trains)"
+          "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
+      }
+    },
+    "KeepNext": {
+      "zh-CN": {
+        "name": "为下一期留够货币（星轨回归）",
+        "help": "买灵粹、经验、星结卡、尤尼这些普通商品（以及排在它们后面的类别）之前，先留够下次刷新时买排在前面的限购商品要花的游离的星轨。默认顺序下是下个月的 15 张忆痕和 3 个永耀之星辰·煌，1650。关闭则全部花完"
+      },
+      "en-US": {
+        "name": "Keep enough for the next stock (星轨回归)",
+        "help": "Before 灵粹, experience, star bond cards or 尤尼 (and the classes after them) are bought, the 游离的星轨 for the limited goods in front of them stay for the next refresh. In the default order those are the 15 tickets and 3 永耀之星辰·煌 of next month, 1650. Off: all of it is spent"
       }
     }
   },
@@ -239,7 +327,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（APC 不做潜能训练，自己训练才需要）"
+          "training": "潜能训练补给（危机讨伐每周限购，留给你自己做潜能训练）"
         }
       },
       "en-US": {
@@ -262,7 +350,7 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (APC never trains)"
+          "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
       }
     },
@@ -427,7 +515,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（APC 不做潜能训练，自己训练才需要）"
+          "training": "潜能训练补给（危机讨伐每周限购，留给你自己做潜能训练）"
         }
       },
       "en-US": {
@@ -450,7 +538,7 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (APC never trains)"
+          "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
       }
     }
@@ -467,15 +555,35 @@
       "en-US": {"name": "闪亮奇珍 spent this week", "help": ""}
     }
   },
+  "SchedulerSpecialExchange": {
+    "Enable": {
+      "zh-CN": {
+        "name": "启用该功能",
+        "help": "默认关闭。打开后 APC 会自动买东西，花掉的货币拿不回来，先看一遍下面的购买类别再打开",
+        "option_i18n": {
+          "true": "已启用",
+          "false": "已关闭"
+        }
+      },
+      "en-US": {
+        "name": "Enable Task",
+        "help": "Off by default. When it is on, APC buys by itself. What it spends cannot be got back, so look at the classes to buy before you turn it on",
+        "option_i18n": {
+          "true": "ENABLED",
+          "false": "DISABLED"
+        }
+      }
+    }
+  },
   "SpecialExchange": {
     "_info": {
       "zh-CN": {
         "name": "特殊兑换",
-        "help": "每周一去夏露露村找村长，用精致的贝壳兑换：先换抽卡券，再按价值换限购商品（星赐礼盒、装备、回响、灵粹……），图鉴缺少的奇波蛋其次，最后是家园工种评分高的蛋。贝壳只能靠探索夏露露村获得，所以只看价值，不分周期"
+        "help": "默认关闭，打开前先看一遍购买类别：花掉的贝壳拿不回来。打开后每周一去夏露露村找村长，用精致的贝壳兑换：先换抽卡券，再按价值换限购商品（星赐礼盒、装备、回响、灵粹……），图鉴缺少的奇波蛋其次，最后是家园工种评分高的蛋。贝壳只能靠探索夏露露村获得，所以只看价值，不分周期"
       },
       "en-US": {
         "name": "Special Exchange",
-        "help": "Every Monday, visit the village chief of 夏露露村 and trade 精致的贝壳: gacha tickets first, then goods with a limit by value (星赐 boxes, equipment, 回响, 灵粹 ...), eggs of species the codex lacks after them, labour eggs last. Shells come from exploring 夏露露村 only, so value alone decides"
+        "help": "Off by default: look at the classes before you turn it on, shells that are spent cannot be got back. Every Monday, visit the village chief of 夏露露村 and trade 精致的贝壳: gacha tickets first, then goods with a limit by value (星赐 boxes, equipment, 回响, 灵粹 ...), eggs of species the codex lacks after them, labour eggs last. Shells come from exploring 夏露露村 only, so value alone decides"
       }
     },
     "Filter": {
@@ -499,7 +607,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（APC 不做潜能训练，自己训练才需要）"
+          "training": "潜能训练补给（危机讨伐每周限购，留给你自己做潜能训练）"
         }
       },
       "en-US": {
@@ -522,8 +630,18 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (APC never trains)"
+          "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
+      }
+    },
+    "KeepNext": {
+      "zh-CN": {
+        "name": "为下一期留够货币",
+        "help": "买灵粹、经验、星结卡、尤尼这些普通商品（以及排在它们后面的类别，默认是奇波蛋）之前，先留够下次刷新时买排在前面的限购商品要花的贝壳。默认顺序下是下周的 32 个回响，320。关闭则全部花完"
+      },
+      "en-US": {
+        "name": "Keep enough for the next stock",
+        "help": "Before 灵粹, experience, star bond cards or 尤尼 (and the classes after them, by default the kibo eggs) are bought, the shells for the limited goods in front of them stay for the next refresh. In the default order those are the 32 回响 of next week, 320. Off: all of it is spent"
       }
     },
     "ShellReserve": {
@@ -569,7 +687,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（APC 不做潜能训练，自己训练才需要）"
+          "training": "潜能训练补给（危机讨伐每周限购，留给你自己做潜能训练）"
         }
       },
       "en-US": {
@@ -592,7 +710,7 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (APC never trains)"
+          "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
       }
     },

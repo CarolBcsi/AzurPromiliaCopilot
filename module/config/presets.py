@@ -21,7 +21,6 @@ CASUAL_TASKS: Tuple[str, ...] = (
     'Freebies',
     'DailyQuest',
     'BattlePass',
-    'Shop',
     'Home',
     'HomeCook',
     'HomeMill',
@@ -76,7 +75,9 @@ FORBIDDEN_TASKS = frozenset({
     'DailyReport',
     'FeedbackPack',
     'ExploreReset',
+    'Shop',
     'SpecialExchange',
+    'WorldShop',
     'Redeem',
 })
 
@@ -94,6 +95,7 @@ FORBIDDEN_GROUPS = frozenset({
     'ShopShiny',
     'ShopEvent',
     'SpecialExchange',
+    'WorldShop',
     'Redeem',
     'PresetApply',
     'Notify',
@@ -120,7 +122,7 @@ FORBIDDEN_ARG_FRAGMENTS: Tuple[str, ...] = (
     'weeklyspend',
     'coinreserve',
     'dailyspend',
-    'buyseeds',
+    'buy',
     'shellreserve',
     'packagename',
     'browserpath',
@@ -144,6 +146,8 @@ class PresetSpec:
 GROW_HINT = ('养成默认关闭：不开它，默认任务通常也能拿满每日 100 点活跃。'
              '开启后每天各升一次角色 / 灵子 / 奇波等级（各 20 点），会消耗经验材料与尤尼，'
              '需要时在「养成与规划 → 养成」开启。')
+# Nor the shops: what they spend cannot be got back, so only the player switches them on (issue #72)
+SHOP_HINT = '方案不会打开商店：自动买东西默认关闭，想要的话先看一遍「商店」里的购买类别，再自己打开。'
 
 # The catch card of the presets without the farm: the codex gaps and the weekly 星结20只, in short runs
 CODEX_CATCH = (
@@ -166,8 +170,8 @@ PRESETS: Dict[str, PresetSpec] = {
     'casual': PresetSpec(
         key='casual',
         name='佛系清日常',
-        description='自动清理每日与每周基础日常：领福利、清日常与游记、逛商店、家园收菜做饭孵蛋与生产订单材料、清体力委托、周本、危机讨伐、奇波对决、每天星结几只野生奇波（凑满游记周常星结20只），'
-                    '每天开一轮刷新的野外宝箱（周常开启10个野外随机宝箱），轻松省心。' + GROW_HINT,
+        description='自动清理每日与每周基础日常：领福利、清日常与游记、家园收菜做饭孵蛋与生产订单材料、清体力委托、周本、危机讨伐、奇波对决、每天星结几只野生奇波（凑满游记周常星结20只），'
+                    '每天开一轮刷新的野外宝箱（周常开启10个野外随机宝箱），轻松省心。' + GROW_HINT + SHOP_HINT,
         enable_tasks=CASUAL_TASKS,
         disable_tasks=FULL_AUTO_EXTRA_TASKS + SHINY_HUNTER_EXTRA_TASKS + FIELD_BOSS_TASKS,
         options=(
@@ -179,7 +183,7 @@ PRESETS: Dict[str, PresetSpec] = {
         key='full_auto',
         name='全自动长草',
         description='在佛系清日常的基础上开启大世界探索、激活传送点、全部野外宝箱与自动采集，'
-                    '适合长时间托管持续囤积资源。' + GROW_HINT,
+                    '适合长时间托管持续囤积资源。' + GROW_HINT + SHOP_HINT,
         enable_tasks=FULL_AUTO_TASKS,
         disable_tasks=SHINY_HUNTER_EXTRA_TASKS + FIELD_BOSS_TASKS,
         options=(
@@ -195,7 +199,7 @@ PRESETS: Dict[str, PresetSpec] = {
                     '需要足够的星结卡，用到只剩保留数量就停，家园做出新卡再继续。'
                     '刷种时认不准是不是特殊奇波的野外奇波和营地只用卡、不攻击，被打就跑开；'
                     '路线上的首领要先打残才能抓，打不打由「奇波系统 → 特殊奇波」决定。'
-                    '同时开启全图逛街，野外头目保持你自己的设置。' + GROW_HINT,
+                    '同时开启全图逛街，野外头目保持你自己的设置。' + GROW_HINT + SHOP_HINT,
         enable_tasks=SHINY_HUNTER_TASKS,
         disable_tasks=(),
         options=(

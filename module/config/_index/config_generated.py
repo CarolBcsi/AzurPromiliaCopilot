@@ -280,7 +280,7 @@ class ConfigGenerated(AlasioConfigBase):
     ========== nav: shop ==========
     """
     # ----- Shop -----
-    # Scheduler: "alasio.SchedulerEnableU04"
+    # Scheduler: "shop.SchedulerShop"
     ShopCrisis: "shop.ShopCrisis"
     ShopDusk: "shop.ShopDusk"
     ShopStarTrack: "shop.ShopStarTrack"
@@ -294,7 +294,7 @@ class ConfigGenerated(AlasioConfigBase):
     SpecialExchange: "shop.SpecialExchange"
 
     # ----- WorldShop -----
-    # Scheduler: "alasio.SchedulerU04"
+    # Scheduler: "shop.SchedulerShop"
     WorldShop: "shop.WorldShop"
     WorldShopSpent: "shop.WorldShopSpent"
 

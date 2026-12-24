@@ -15,7 +15,7 @@ from alasio.logger import logger
 
 from module.base.base import ModuleBase
 from module.config.config import Config
-from module.config.presets import GROW_HINT, KEEP_SPECIES, PRESETS, apply_preset, preset_farms
+from module.config.presets import GROW_HINT, KEEP_SPECIES, PRESETS, SHOP_HINT, apply_preset, preset_farms
 from module.config.texts import option_name, setting_name, task_name
 
 def _format_change(key: str, entry: Dict[str, Any]) -> str:
@@ -112,6 +112,7 @@ def apply_and_log_preset(config: Any, profile: str, dry_run: bool = False,
 
     logger.hr('可选开启 / Opt-in', level=2)
     logger.info(GROW_HINT)
+    logger.info(SHOP_HINT)
 
     logger.hr('安全边界 / Safety', level=2)
     logger.info('未改动设备连接、云游戏账号凭证、推送通知、兑换码或任何消耗货币/抽卡/自选礼盒相关设置。')
