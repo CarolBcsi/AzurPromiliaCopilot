@@ -514,6 +514,8 @@ class TestNotRead:
         assert main.unread == {'末音': '装备'}
 
     ROSTER = ('源千代', '末音', '莉莉', '涂山小玉', '兰香子')
+    # The avatar, met on the way
+    MYSELF = 70, 0, AVATAR, 4000, 60
 
     @pytest.fixture
     def tried(self, main, monkeypatch):
@@ -535,6 +537,7 @@ class TestNotRead:
         monkeypatch.setattr(main, 'character_detail', detail)
         monkeypatch.setattr(main, 'star_peek', lambda: tried.star.append(shown[-1]))
         monkeypatch.setattr(main, 'equip_peek', equip)
+        main.avatars.add(self.MYSELF)
         return tried
 
     def test_stops_after_three_in_a_row(self, main, tried):
@@ -602,7 +605,7 @@ class TestNotRead:
 
     def look(self, main, name):
         """The next run looks for it"""
-        for attr in ('unread', 'unsure', 'absent', 'avatars'):
+        for attr in ('unread', 'unsure', 'absent'):
             main.__dict__.pop(attr, None)
         return main.planner_find_character(name, {})[0]
 
@@ -617,7 +620,7 @@ class TestNotRead:
         assert main.is_absent('涂山小玉') and not main.unread
         three.absent = main.absent
         del three.old['涂山小玉']
-        main.avatars.update([(70, 0, 1), (60, 0, 1)])
+        main.avatars.clear()
         assert main.planner_find_character('涂山小玉', {})[0] is None and not main.unread
 
     def test_looks_in_a_row(self, main, three):
@@ -626,12 +629,35 @@ class TestNotRead:
         assert self.look(main, '末音').level == 70
         assert main.absent == {'涂山小玉': 2}
 
-    def test_two_avatars(self, main, three):
-        # A name that is not read is the avatar's. With two of them one is another character, maybe this one
+    # A name that is not read is the avatar's. With two of them one is another character, maybe this one; with none the
+    # name of the avatar was taken for that of a character
+    @pytest.mark.parametrize('avatars', [(), (MYSELF, (70, 0, AVATAR, 3000, 50))])
+    def test_not_one_avatar(self, main, three, avatars):
         three.absent = {'涂山小玉': 2}
-        main.avatars.update([(70, 0, AVATAR, 4000, 60), (70, 0, AVATAR, 3000, 50)])
+        main.avatars.clear()
+        main.avatars.update(avatars)
         assert main.planner_find_character('涂山小玉', {})[0].level == 60
         assert main.absent == {'涂山小玉': 2} and main.unread == {'涂山小玉': ''}
+
+    # Her portrait is tapped, 详情 still shows the one before: she looks like nobody that is there
+    @pytest.mark.parametrize('views, absent', [
+        ((('末音', '莉莉', '兰香子'), ('莉莉', '兰香子', '卡塔露')), 3),
+        ((('末音', '莉莉', '莉莉'), ('莉莉', '兰香子', '卡塔露')), 2),
+        # The first of the view shows the last of the one before, which is still in sight
+        ((('末音', '莉莉', '兰香子'), ('兰香子', '兰香子', '卡塔露')), 2)])
+    def test_tap_not_taken(self, main, tried, monkeypatch, views, absent):
+        tried.absent = {'涂山小玉': 2}
+        left, now = list(views), []
+
+        def drag(main):
+            now[:] = left.pop(0) if left else ()
+            return bool(now)
+        monkeypatch.setattr(planner_scan.ROSTER_LIST, 'drag', drag)
+        monkeypatch.setattr(planner_scan, 'find_roster_ys', lambda image: list(range(len(now))))
+        monkeypatch.setattr(main, 'character_enter', lambda: None)
+        monkeypatch.setattr(main, 'character_detail_at', lambda y: (70, 0, now[y], 4000, 60))
+        main.planner_find_character('涂山小玉', dict.fromkeys(range(planner_scan.ROSTER_VISIBLE), '源千代'))
+        assert main.absent == {'涂山小玉': absent}
 
     def test_avatars_are_told_apart(self, clock, monkeypatch):
         main = Planner(Config('template'), device=SimDevice(clock))

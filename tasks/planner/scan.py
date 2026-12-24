@@ -171,8 +171,8 @@ class PlannerScan(GrowGear):
     def avatars(self):
         """
         Returns:
-            set[tuple]: What 详情 showed of everyone taken for the avatar. More than one: the name of another character
-                was not read, a name of nobody is the avatar's
+            set[tuple]: What 详情 showed of everyone taken for the avatar, a name of nobody is the avatar's. More than
+                one: the name of another character was not read. None: the avatar was taken for another character
         """
         return set()
 
@@ -677,7 +677,7 @@ class PlannerScan(GrowGear):
         Returns:
             tuple[CharacterState | None, bool, bool]: (state, roster_was_scrolled) of planner_find_character(), the
                 state None if it was not found, and if that means that the account does not have it: every character
-                was read, and no more than one of them as the avatar
+                was read, exactly one of them as the avatar
         """
         if name in names.values():
             if reset_scroll:
@@ -697,7 +697,7 @@ class PlannerScan(GrowGear):
             if not level:
                 # The end of the roster if another one still has the ring, else a character that was not read
                 end = roster_selected(self.device.image) not in (None, row)
-                return None, False, end and len(self.avatars) <= 1
+                return None, False, end and len(self.avatars) == 1
             names[row] = known
             if known == name:
                 return self.planner_current(level, exp, known, hp, kibo, row=row), False, True
@@ -707,6 +707,7 @@ class PlannerScan(GrowGear):
         for _ in self.loop(timeout=45):
             if not ROSTER_LIST.drag(self):
                 break
+            shown = set()
             for y in find_roster_ys(self.device.image):
                 level, exp, known, hp, kibo = self.character_detail_at(y)
                 if not level:
@@ -714,9 +715,12 @@ class PlannerScan(GrowGear):
                     continue
                 if known == name:
                     return self.planner_current(level, exp, known, hp, kibo, row=-1), True, True
+                # Twice in one view: a tap was not taken, that was the character before
+                sure = sure and known not in shown
+                shown.add(known)
         else:
             sure = False
-        return None, True, sure and len(self.avatars) <= 1
+        return None, True, sure and len(self.avatars) == 1
 
 
 """

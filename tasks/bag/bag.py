@@ -893,7 +893,8 @@ class BagBox(Planner):
                 # Who of the next team was not on the roster
                 plan.absent = self.absent
                 plan_save(self.config, plan)
-        if conf.Select == 'plan':
+        # Also once they are not opened by the plan any more: the line of the last time would stay
+        if conf.Select == 'plan' or self.config.SelectBoxHeld.Eta:
             self.select_dashboard()
         logger.hr('Bag plan', level=2)
         opens, makes = describe(choices, crafts)

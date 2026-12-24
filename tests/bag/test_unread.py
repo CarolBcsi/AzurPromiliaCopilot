@@ -157,8 +157,9 @@ class TestUnread:
 class TestRun:
     """The line of the dashboard after a run"""
 
-    def run(self, monkeypatch, plan, select='plan', boxes=((HIGH, 1),)):
+    def run(self, monkeypatch, plan, select='plan', boxes=((HIGH, 1),), line=''):
         main, saved = BagBox(Config('template'), device=SimDevice()), []
+        main.config.SelectBoxHeld.Eta = line
         main.config.BagBox.Select = select
         main.config.BagBox.NextTeam = False
         monkeypatch.setattr(main, 'box_scan', lambda: dict(boxes))
@@ -190,6 +191,8 @@ class TestRun:
         assert self.run(monkeypatch, None, boxes=())[0].Eta == '-'
         # The player keeps them closed
         assert self.run(monkeypatch, None, select='never')[0].Eta == ''
+        # The line of the last time goes
+        assert self.run(monkeypatch, None, select='never', line='末音 武器没读到')[0].Eta == '-'
 
 
 def test_line_in_the_language_of_the_game(monkeypatch):
