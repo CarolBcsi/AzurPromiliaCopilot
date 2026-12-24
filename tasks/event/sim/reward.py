@@ -14,6 +14,7 @@ from assets.event.sim.asset import SIM_BACK, SIM_HUB_CHECK, SIM_SOUL_SKIP
 from module.base.button import ClickButton
 from module.base.frames import save_frame
 from module.base.words import has_any_word, variants
+from module.exception import GameStuckError
 from module.ocr.ocr import Ocr
 from tasks.event.sim.page import SimPage
 
@@ -86,6 +87,27 @@ class SimReward(SimPage):
         """
         m = re.search(r'(\d)\s*/\s*\d', OCR_SIM_ENDINGS.ocr_single_line(self.device.image))
         return int(m[1]) if m else None
+
+    def sim_count_endings(self):
+        """
+        A number read while the page comes in can be another one, and an ending would be played twice.
+
+        Returns:
+            int: Endings reached so far, the same on two screenshots in a row
+
+        Raises:
+            GameStuckError: If it is not readable, no run is chosen without it
+
+        Pages:
+            in: page of the sim
+        """
+        last = None
+        for _ in self.loop(timeout=5):
+            count = self.sim_read_endings()
+            if count is not None and count == last and count <= len(self.sim.ends):
+                return count
+            last = count
+        raise GameStuckError('The number of endings is not readable')
 
     def handle_sim_reward(self):
         """

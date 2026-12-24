@@ -72,6 +72,33 @@ class TestSaleCN:
         assert main.appear(SALE_REPORT_CLOSE) is True
         assert main.is_in_sale() is False
 
+    @image('home/sale_report.webp')
+    def test_settlement_report_shifted_close_x(self, main: Home, monkeypatch):
+        # 出货结算 (shipment settlement) carries the same round X at (1147, 42, 1175, 70),
+        # 58 px left and 10 px above the daily 财报 X at (1205, 52, 1233, 80).
+        img = main.device.image.copy()
+        close_patch = img[47:85, 1200:1238].copy()
+        img[47:85, 1200:1238] = img[47:85, 1100:1138]
+        img[37:75, 1142:1180] = close_patch
+        main.device.set_image(img)
+
+        assert main.appear(SALE_REPORT_CLOSE) is True
+        clicked = []
+        monkeypatch.setattr(main.device, 'click', lambda button: clicked.append((str(button), tuple(button.button))))
+        assert main.handle_sale_report() is True
+        assert len(clicked) == 1
+        assert clicked[0][0] == 'SALE_REPORT_CLOSE'
+        x1, y1, x2, y2 = clicked[0][1]
+        assert abs((x1 + x2) / 2 - 1161) <= 3 and abs((y1 + y2) / 2 - 56) <= 3
+
+        # Left open after Home: ui_get_current_page() must also close it via SALE_REPORT_CLOSE
+        clicked.clear()
+        main.interval_clear(SALE_REPORT_CLOSE)
+        frames = iter([img, image_load(collection('home/hub.webp'))])
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.set_image(next(frames)) or main.device.image)
+        assert main.ui_get_current_page(skip_first_screenshot=False) == page_home
+        assert [name for name, _ in clicked] == ['SALE_REPORT_CLOSE']
+
     @image('home/sale_report_left_open.webp')
     def test_report_left_open_is_closed_from_any_page(self, main: Home, monkeypatch):
         # 12-21 05:00 stuck frame: Home took the page before the report came over it and left it open, HomeCook's

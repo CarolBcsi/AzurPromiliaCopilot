@@ -207,6 +207,52 @@ class TestCookWheatNeedAndPlayerLevel:
         assert cook.cook() == 100
         assert batches == [100]
 
+    def test_cook_respects_per_recipe_limit_50(self, tmp_path, monkeypatch):
+        from types import SimpleNamespace
+        from alasio.ext.path import PathStr
+        from tasks.home.cook import HomeCook, cook_batch_limit
+        from tasks.home.keywords import HomeCooking
+
+        biscuit = HomeCooking.find(1051)  # 小份波波饼: products.numberLimit = 100
+        stew = HomeCooking.find(1010)     # 暖洋洋炖菜: products.numberLimit = 50
+        sandwich = HomeCooking.find(1018)  # 金麦腿扒千层: products.numberLimit = 50
+        assert cook_batch_limit(biscuit) == 100
+        assert cook_batch_limit(stew, quality=2) == 50
+        assert cook_batch_limit(sandwich, quality=2) == 50
+
+        # Regular cook() with a 50-capped dish splits 71 across two rows: [50, 21]
+        monkeypatch.setattr('module.config.config_file.env.PROJECT_ROOT', PathStr(str(tmp_path)))
+        (tmp_path / 'config').mkdir()
+        cfg = SimpleNamespace(
+            is_template_config=False,
+            config_name='cook_limit50',
+            HomeCook=SimpleNamespace(Recipe='HomeCooking_1010', TargetStock=71, MaterialReserve=0),
+            HomeWheat=SimpleNamespace(set=lambda v: None),
+        )
+        batches = []
+        cook = HomeCook.__new__(HomeCook)
+        cook.config = cfg
+        cook.ui_ensure = lambda page: None
+        cook.cook_open = lambda building=None: True
+        cook.panel_collect = lambda: 0
+        cook.cook_select = lambda name: True
+        cook.panel_card = lambda needs: (0, [(1138, 2), (439, 4), (277, 2), (142, 2)])
+        cook.panel_idle_rows = lambda: 4
+        cook.cook_target = lambda recipe: 71
+        cook.panel_set_quantity = lambda qty: (batches.append(qty), qty <= 50)[1]
+        cook.panel_start = lambda retry=True: True
+        assert cook.cook() == 71
+        assert batches == [50, 21]
+
+        # Guide cooking of 暖洋洋炖菜 / 金麦腿扒千层 caps at 50 instead of typing 71/100 and failing
+        batches.clear()
+        cook.device = SimpleNamespace(image=None)
+        cook.panel_is_locked = lambda: False
+        cook.panel_quality_preference = lambda high: True
+        monkeypatch.setattr('tasks.home.cook.OCR_PANEL_NAME.ocr_single_line', lambda img: '优质暖洋洋炖菜')
+        assert cook.cook_guide_batch(stew) == 50
+        assert batches == [50]
+
     def test_farm_buy_seeds_filters_by_player_level(self, tmp_path, monkeypatch):
         from types import SimpleNamespace
         from alasio.ext.path import PathStr

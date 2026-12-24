@@ -108,8 +108,8 @@ class SimStart(SimReward):
         found = set()
         # The pictures come in after the page
         for _ in self.loop(timeout=10):
-            found = self.sim_memories_shown()
-            if len(found) >= count:
+            last, found = found, self.sim_memories_shown()
+            if len(found) >= count and found == last:
                 break
         else:
             logger.warning(f'Read {len(found)} of {count} endings')

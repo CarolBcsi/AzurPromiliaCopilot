@@ -15,7 +15,7 @@ from tasks.base.page import page_home_building, page_home_cook, page_home_produc
 from tasks.home.base import GUIDE_GOLD_LEVEL, home_arg, known_player_level
 from tasks.home.building import BUILDING_LIST_DRAG, LIST_COLUMNS, HomeBuildingList
 from tasks.home.feed import HomeFeed, food_icons
-from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood
+from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeProduct
 from tasks.home.needs import needs_save
 from tasks.home.panel import (
     OCR_PANEL_NAME, PANEL_ROW_PITCH, PANEL_ROW_Y, PANEL_ROWS, PanelTabs, ProductionPanel,
@@ -32,7 +32,7 @@ COOK_TAB_ALL = 1
 COOK_TABS_NO_RECENT = 4
 COOK_TAB_ALL_NO_RECENT = 0
 OCR_COOK_TABS = Ocr((350, 115, 820, 175), name='OCR_COOK_TABS')
-# Per-row batch ceiling enforced by the cooking pot input box (typing >100 clamps to 100 with MAX greyed out)
+# Fallback per-row ceiling when HomeProduct.limit is unavailable (小份波波饼 allows 100; most dishes clamp at 50)
 COOK_BATCH_MAX = 100
 # Items of 金麦 in all qualities, the material shown on the dashboard
 WHEAT_ITEMS = (400101, 400102, 400103, 400104, 400105)
@@ -43,6 +43,25 @@ GUIDE_BISCUIT_ITEM = 9002901
 GUIDE_GOLD_DISHES = (1018, 1010)  # 金麦腿扒千层, 暖洋洋炖菜
 # Queue sprites are smaller than the ones on the food table.
 COOK_QUEUE_ICON_SCALE = 0.2
+
+
+def cook_batch_limit(recipe, quality=1):
+    """
+    Per-row batch ceiling of a cooking recipe from `HomeProduct.limit` (`products.numberLimit`).
+    小份波波饼 allows 100 per row while the other 48 dishes (including 暖洋洋炖菜 / 金麦腿扒千层) clamp at 50.
+
+    Args:
+        recipe (HomeCooking):
+        quality (int): Dish quality 1..5 (defaults to 1)
+
+    Returns:
+        int:
+    """
+    product_id = next((pid for q, pid, _ in recipe.variants if q == quality), 0)
+    if not product_id and recipe.variants:
+        product_id = recipe.variants[0][1]
+    product = HomeProduct.find_or_none(product_id) if product_id else None
+    return product.limit if product is not None and product.limit > 0 else COOK_BATCH_MAX
 
 
 def guide_biscuit_target(feed_target, satiety, capacity, stock_floor):
@@ -263,7 +282,7 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             logger.info(f'Skip guide cooking: {recipe.cn} at quality {quality}')
             return 0
         reserve = self.config.HomeCook.MaterialReserve
-        batch = min([COOK_BATCH_MAX] + [(owned - reserve) // need for owned, need in materials])
+        batch = min([cook_batch_limit(recipe, quality)] + [(owned - reserve) // need for owned, need in materials])
         if not high:
             batch = min(batch, target - stock)
             self.config.HomeWheat.set(materials[0][0])
@@ -396,8 +415,9 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
                 logger.info(f'Materials {materials} are not enough above the reserve {conf.MaterialReserve}')
             else:
                 rows_left = idle
+                batch_limit = cook_batch_limit(recipe)
                 while remaining > 0 and rows_left > 0:
-                    batch = min(remaining, COOK_BATCH_MAX)
+                    batch = min(remaining, batch_limit)
                     if not self.panel_set_quantity(batch):
                         break
                     logger.info(f'Start cooking {batch}')

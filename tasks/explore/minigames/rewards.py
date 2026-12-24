@@ -454,10 +454,11 @@ def remember_gold(ui, spec, *, finished=False):
 
 def forget_gold(ui, spec):
     """
-    A resumed T14 reward visit that opened nothing, on a flag recorded before the parent's 获取 finish (an older
-    order wrote it there; 12-16 12:09 PL12062 was then abandoned and reset): the challenge never finished, so the
-    flag is dropped and the altar replays. A flag written after the finish (rewards.finished) stays: its tier
-    chests are still at the reward site and a reload resumes there. True if the flag was dropped.
+    A reward visit that opened nothing, on a flag of a round that was no win. T14: recorded before the parent's
+    获取 finish (an older order wrote it there; 12-16 12:09 PL12062 was then abandoned and reset). The others: nothing
+    stands at the site (_nothing_there). The flag is dropped and the challenge is played. A flag written after the
+    finish of an altar (rewards.finished) stays: its tier chests are still at the reward site and a reload resumes
+    there. True if the flag was dropped.
     """
     record = getattr(ui, '_active_route_record', None)
     if not isinstance(record, RouteRecord):
@@ -466,7 +467,7 @@ def forget_gold(ui, spec):
     # A flag with chests already opened (12-16 17:15 PL12062: 2/3, gold chest still to find) was finished too.
     if rewards.get('finished') or rewards.get('opened', 0) or rewards.pop('gold', None) is None:
         return False
-    logger.info(f'T{spec.type:02d} pl={spec.id}: earned flag from before the 获取 finish and no reward, replaying')
+    logger.info(f'T{spec.type:02d} pl={spec.id}: no reward at the site, the round recorded as three stars was none')
     record.save()
     return True
 
@@ -481,9 +482,13 @@ def collect_result(ui, spec, *, gold, verified=True):
     if gold:
         remember_gold(ui, spec)
     before = ui.chest_count
+    ui._mg_nothing_there = None
     reward = ui._mg_claim_all_rewards(spec, require_chest=True)
     opened = ui.chest_count - before
     if opened <= 0:
+        # An altar decides by its own finish mark (WorldMinigames.collect_minigame)
+        if ui._mg_nothing_there == spec.id and spec.type != 14:
+            forget_gold(ui, spec)
         return FAILED
     key = spec.to_route_target().key
     entry = record.entries.setdefault(key, {'status': 'skipped', 'time': int(time.time()), 'until': 0})
@@ -498,6 +503,18 @@ def collect_result(ui, spec, *, gold, verified=True):
             progress['opened'] = total
             logger.info(f'T{spec.type:02d} pl={spec.id}: {total}/3 confirmed reward chests across visits')
     return FAILED
+
+
+def _nothing_there(ui, pos):
+    """If she stands where a reward chest would be, and the HUD shows no closed chest near either"""
+    from tasks.chest.indicator import chest_indicators
+
+    if getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    return (fix.position is not None and fix.similarity >= .68 and fix.inlier >= .42
+            and math.dist(fix.position, pos[:2]) <= .6 and ui.is_in_main() and not ui.is_field_combat()
+            and all(i.distance > 8 for i in chest_indicators(ui)))
 
 
 def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
@@ -531,6 +548,7 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
         if not ui._mg_move_to(spec.plane, positions['chest_2'], threshold=3.0, allow_fly=False, timeout=16.0):
             return FAILED
     opened = []
+    empty = 0
     before = ui.chest_count
     for tag in tags:
         if not ui.is_in_main() or ui.is_field_combat():
@@ -548,8 +566,15 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
             if tier and tier != tag:
                 logger.info(f'T02 pl={spec.id}: reward confirmed {tier} while standing by {tag}')
             opened.append(tier or tag)
+        elif not opened:
+            empty += _nothing_there(ui, positions[tag])
         if ui.chest_count - before >= 3:
             break
     total = ui.chest_count - before
+    if not total and empty >= 2:
+        # 20202 12-21 21:14: 8/10 barrels, then she rolled out of the area with the third roll, which loses the round.
+        # She stood 0.3 and 0.4 m from two of the chest places, no chest. The kept gold sent production there again and
+        # again, and the challenge was never played.
+        ui._mg_nothing_there = spec.id
     logger.info(f'T{spec.type:02d} pl={spec.id}: {total} chests opened from {opened}')
     return DONE if 'chest_2' in opened or total == 3 else FAILED

@@ -2775,6 +2775,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
                         if _chests_gone(self, spec):
                             res = DONE
+                elif res != DONE and not has_pending_gold(self, spec):
+                    res = self._mg_play(spec, solver)
             else:
                 res = self._mg_play(spec, solver)
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,

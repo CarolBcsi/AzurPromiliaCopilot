@@ -49,9 +49,10 @@ SALE_MAX_MODE = Asset(
         ),
     )
 )
-# The close X of the daily 财报 (market report) that covers 货品出售 on its first open of a game day
+# The close X of the daily 财报 (market report) and 出货结算 (shipment settlement) that cover 货品出售 on its first open of a game day
 SALE_REPORT_CLOSE = Asset(
     path=_path_, name='SALE_REPORT_CLOSE',
+    search=(1127, 22, 1253, 100),
     button=(1200, 47, 1238, 85),
     template=lambda: (
         Template(
