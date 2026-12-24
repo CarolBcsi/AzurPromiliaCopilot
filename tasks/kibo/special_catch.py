@@ -40,16 +40,19 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.marker import (
-    MARKER_RANGE, marker_bearing, marker_over_crosshair, marker_turn, minimap_special, rare_markers, special_markers)
+    MARKER_RANGE, MARKER_RANGE_RIDE, marker_bearing, marker_over_crosshair, marker_turn, minimap_special,
+    rare_markers, special_markers)
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, plate_scale
 from tasks.kibo.rare_record import RareRecord
 from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, plate_name, plate_width
 from tasks.kibo.special import (
-    FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, is_rare_name, special_kind, special_reaction, special_where,
-    species_cut)
+    FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, special_kind, special_left_forget,
+    special_reaction, special_where, species_cut)
 from tasks.kibo.special_plate import (
     WORD_REACH, read_special, special_fight_plates, special_plate_name, special_plates, track_special)
+from tasks.kibo.special_record import SpecialPlaces
 from tasks.map.control.camera_drag import TURN_SECONDS
+from tasks.map.control.state import is_riding
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.resource.resource import angle_diff, distance
 from tasks.story.marker import star_world
@@ -74,6 +77,9 @@ STEEP_TURNS = 2
 # the map (way_left), and metres of height from which it stands on another level
 WAY_METRES = 5.
 HEIGHT_METRES = 6.
+# As a share of the way on the map: from this height on a kibo at the lower edge is below her. Behind her and higher up by
+# that much its marker is at the upper edge
+BELOW_SHARE = 0.75
 # Above or below the picture the marker tells no direction to walk in: degrees from the camera's and metres of the
 # walks for looks from three places, and how many looks before the last one count
 CROSS_TURNS = (0, 90, 180)
@@ -342,8 +348,14 @@ class SpecialSeen(Exception):
 class SpecialKiboCatch(KiboCatch):
     # No look for the marker on its own walks
     SPECIAL_WATCH = False
-    # The one walk with it, special_check()
+    # The walks with it, special_check() and special_back()
     _special_checking = False
+    # This is the way back
+    _special_went_back = True
+    # special_check() was where it was seen and saw nothing
+    _special_not_there = False
+    # Another task is to try it again if this one does not get it
+    _special_again = True
     kibo_on_way = ''
 
     special_name = ''
@@ -584,6 +596,7 @@ class SpecialKiboCatch(KiboCatch):
         place, again = sight.about, None
         # Only a message: its marker again is enough, she does not go near
         ways = CHECK_WAYS if self.special_reactions() != {'notify'} else 0
+        self._special_not_there = False
         before = far = math.inf
         for way in range(ways + 1):
             if self.is_special_hidden():
@@ -613,11 +626,54 @@ class SpecialKiboCatch(KiboCatch):
                 place, self.special_once = self.special_once.about or place, None
                 before = math.inf
         self.ensure_on_foot()
+        self._special_not_there = again is None and far <= CHECK_METRES
         if again is not None:
             logger.warning(f'Special kibo: seen again, {again.marker or "on the minimap"}, at {again.position}')
         else:
             logger.warning(f'Special kibo: not seen again from the mount, {why}, the task goes on')
         return again
+
+    def special_back(self, row):
+        """
+        Back to a special kibo that an earlier run saw and did not get, on any map.
+
+        Args:
+            row (dict): Its place, of SpecialPlaces
+
+        Returns:
+            str: As special_run()
+
+        Pages:
+            in: Any
+            out: page_main, on foot
+        """
+        logger.hr('Special kibo, back to it', level=1)
+        plane, place = row['plane'], (row['x'], row['z'])
+        places = SpecialPlaces.for_config(self.config)
+        # Before the way: one that ends in an error is a try too
+        for known in places.near(plane, place):
+            places.count(known)
+        places.save()
+        special_left_forget(plane, place)
+        sight = None
+        self.SPECIAL_WATCH = self._special_checking = True
+        try:
+            self.kibo_goto(plane, place, threshold=CHECK_METRES)
+        except SpecialSeen as e:
+            sight = e.args[0]
+        finally:
+            self.SPECIAL_WATCH = self._special_checking = False
+        if sight is None and self.minimap.plane == plane:
+            sight = self.special_check(SpecialSight(
+                marker=None, plane=plane, here=self.minimap.position, camera=None, on_minimap=place))
+            if sight is None and self._special_not_there:
+                logger.warning(f'Special kibo: not at its place any more, {place}')
+                places.remove(plane, place)
+                places.save()
+                return 'gone'
+        if sight is None:
+            return 'left'
+        return self.special_run(sight, counted=True)
 
     def special_check_look(self):
         """
@@ -637,6 +693,9 @@ class SpecialKiboCatch(KiboCatch):
         if marker is None:
             icon = minimap_special(self.device.image)
             return None if icon is None else self.special_sight_of(icon, on_minimap=True)
+        sight = self.special_sight_of(marker)
+        if sight.on_minimap is not None and not sight.on_rim:
+            return sight
         for _ in range(3):
             turn = marker_turn(marker) if marker.side else 0.
             if not turn:
@@ -808,6 +867,29 @@ class SpecialKiboCatch(KiboCatch):
             if signs:
                 return min(signs, key=lambda sign: bool(sign.side))
         return None
+
+    def special_below(self, marker):
+        """
+        A marker at the lower edge is behind her, or below. Its distance counts the height too, the map does not: the
+        minimap shows on the mount how far it is there, else it is as far as the marker shows at most.
+
+        Args:
+            marker (SpecialMarker | SpecialPlate):
+
+        Returns:
+            float: Metres it is below her, 0 if it may be behind her
+        """
+        if self._rare or marker.side != 'down' or not marker.distance:
+            return 0.
+        image, here = self.device.image, self.minimap.position
+        icon = minimap_special(image)
+        place = star_world(self.minimap, icon) if icon is not None and not icon.on_rim else None
+        if place is not None and here is not None:
+            way = distance(here, place)
+        else:
+            way = MARKER_RANGE_RIDE if is_riding(image) else MARKER_RANGE
+        height = math.sqrt(max(marker.distance ** 2 - way ** 2, 0.))
+        return height if height > max(BELOW_SHARE * way, HEIGHT_METRES) else 0.
 
     def special_there(self, metres, bearing, high):
         """
@@ -997,7 +1079,7 @@ class SpecialKiboCatch(KiboCatch):
             if sign is not None and not self.special_far(sign):
                 return sign
         nearest = math.inf
-        blocked = turns = lifts = 0
+        blocked = turns = lifts = sinks = 0
         last = 0.
         behind = False
         sides = set()
@@ -1010,6 +1092,10 @@ class SpecialKiboCatch(KiboCatch):
         for _ in range(APPROACH_STEPS + APPROACH_TURNS + LIFTS + 2 + len(CROSS_TURNS) * (STEEP_TURNS + 1)):
             if self._special_limit is not None and self._special_limit.reached():
                 return None
+            if not self.is_in_main():
+                for _ in self.loop(timeout=self.NAV_COVERED * 2):
+                    if self.is_in_main() or self.nav_uncover():
+                        break
             marker = self.special_sign()
             if marker is None and self.special_metres() <= CLOSE_METRES:
                 # So close the marker is gone, its plate is off screen or behind something
@@ -1066,6 +1152,16 @@ class SpecialKiboCatch(KiboCatch):
                 continue
             turn = marker_turn(marker) if marker.side else 0.
             steep = marker.side if marker.side in ('up', 'down') else ''
+            below = self.special_below(marker)
+            if below:
+                # Not behind her: live 12-24 she turned round 140 m above it and never went down
+                self.special_step(f'{below:.0f} m below')
+                if self.is_flying() and sinks < LIFTS:
+                    sinks += 1
+                    self.nav_flying = True
+                    self.fly_land(dismount=True, quick=True, drop_height=below)
+                    continue
+                marker, turn = replace(marker, side=''), 0.
             if abs(turn) > 90:
                 if behind:
                     # Down there again after the turn round: it is not behind her but far below
@@ -1990,12 +2086,48 @@ class SpecialKiboCatch(KiboCatch):
         """
         return {special_reaction(self.config, kind) for kind in ('OffColor', 'Flash', 'StarColor')}
 
-    def special_run(self, sight=None):
+    def special_place_keep(self, plane, place, counted=False):
+        """
+        Write down where it is, before anything can go wrong.
+
+        Args:
+            plane (int):
+            place (tuple[float, float] | None): World (x, z)
+            counted (bool): If this is no new try
+        """
+        places = SpecialPlaces.for_config(self.config)
+        row = places.add(plane, place)
+        if row is not None and not counted:
+            places.count(row)
+        places.save()
+
+    def special_place_end(self, plane, place):
+        """
+        After a try: its place as it is known now, or none.
+
+        Args:
+            plane (int): Where it was seen
+            place (tuple[float, float] | None): And where on it
+        """
+        places = SpecialPlaces.for_config(self.config)
+        found = self._special_at if self.minimap.plane == plane and not self._special_guess else None
+        rows = []
+        for known in (place, found):
+            if known is not None:
+                rows += places.near(plane, known)
+                places.remove(plane, known)
+        if rows and not self._special_over and self._special_again:
+            row = places.add(plane, found or place)
+            row.update({name: max(old[name] for old in rows) for name in ('tries', 'tried')})
+        places.save()
+
+    def special_run(self, sight=None, counted=False):
         """
         React to a special kibo near.
 
         Args:
             sight (SpecialSight | None): What the walk or the fight saw
+            counted (bool): If the try is written down already (special_back)
 
         Returns:
             str: 'caught', 'gone' if it is not here any more, 'left'
@@ -2032,7 +2164,11 @@ class SpecialKiboCatch(KiboCatch):
             return 'left'
         if every == {'wait'}:
             self.special_wait('')
-        self._special_over = False
+        self._special_over, self._special_again = False, 'catch' in every
+        plane = self.minimap.plane
+        place = (sight.about if sight is not None else None) or self.minimap.position
+        if self._special_again:
+            self.special_place_keep(plane, place, counted=counted)
         try:
             self._special_limit = Timer(self.config.SpecialKibo.CatchMinutes * 60).start()
             self._special_guess = sight is not None and sight.on_rim
@@ -2055,6 +2191,8 @@ class SpecialKiboCatch(KiboCatch):
                 else:
                     gone = self.special_gone()
                     if gone:
+                        # Looked for where it stood, or only somewhere near
+                        self._special_again = self._special_at is None or self._special_guess
                         break
                     logger.info('Special kibo: still here, once more')
                 marker = self.special_approach()
@@ -2081,6 +2219,8 @@ class SpecialKiboCatch(KiboCatch):
             if reaction == 'wait':
                 self.special_wait(kind)
             if reaction != 'catch':
+                # Unread it may be one to catch: from another side, another time
+                self._special_again = not kind
                 self.special_report('seen', kind, ('只提醒，没有攻击', 'only told you, not attacked') if kind else (
                     '看不清是异色、闪光还是星彩，所以只提醒，没有攻击',
                     'its kind could not be read, so only told you, not attacked'))
@@ -2090,8 +2230,11 @@ class SpecialKiboCatch(KiboCatch):
                 '名字看不清，按特殊奇波处理：正在用星结卡抓，绝不攻击',
                 'its name could not be read, taken as a special one: catching it with cards, never attacked'))
             result = self.special_catch(marker, kind)
+            # What the player set ended it, that is the same at the next try
+            self._special_again = result not in ('limit', 'no_card', 'box_full')
             return self.special_result(result, kind)
         finally:
+            self.special_place_end(plane, place)
             self.special_end()
 
     def rare_run(self, position, counted=False):

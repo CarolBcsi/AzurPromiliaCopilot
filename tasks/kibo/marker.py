@@ -8,7 +8,7 @@ Known from the owner (「就和宝箱、蛋之类的一样」, picture confirmed
 06:38-07:59, where one flew 36 m above the 森彩灵蝶 boss and nobody noticed: 306 frames over nine visits.
 
 - Range: 35 m on the map (world_area_unit_define 100, a circle of 35 m), however high. In the recordings it went out at
-  50-51 m, 36 of them height
+  50-51 m, 36 of them height. On the mount 100 m [players' guides; 81 and 85 m seen], smaller beyond the 35
 - In a fight with a boss it is hidden, and back about 5 s after the fight: nothing is proven by its absence then
 - It stays for hours and over a restart of the game
 
@@ -27,6 +27,7 @@ from alasio.logger import logger
 
 from module.base.imread import imread
 from module.ocr.ocr import Digit
+from tasks.map.control.state import is_riding
 from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, MINIMAP_RADIUS
 from tasks.map.resource.resource import view_angle
 
@@ -50,6 +51,13 @@ MIDDLE_SIMILARITY = 0.60
 # 0.712 at most on 2480 recorded frames of all tasks without a marker; with one 0.815 at least on the 326 recorded,
 # 0.788 on 2500 drawn. Nearer to the plain side: a false alarm costs a look (two in a row count), a miss the kibo
 MARKER_SIMILARITY = 0.74
+# Riding, she sees the kibo beyond MARKER_RANGE too, up to 100 m, and the figure of such a one is drawn at 0.80 of its
+# size: all 16 of 12-23 and 12-24 (36-188 m, on the ellipse or not), none of 100 on foot. Not one was recognised until
+# then, "seen on one look only" was the full one that went small as she got on the mount
+FAR_FIRST_SCALE = 0.40
+FAR_SCALES = (0.38, 0.39, 0.40, 0.41)
+# Metres that have to stand below a small one
+FAR_METRES = 30
 # Centre and half axes of the ellipse that holds the markers, px. Measured on the recordings to 1 px
 ORBIT_CENTRE = (640, 360)
 ORBIT = (413, 232)
@@ -79,8 +87,9 @@ RARE_FIRST_SIMILARITY = 0.45
 RARE_SIMILARITY = 0.82
 RARE_LOCK_SHARE = 0.42
 RARE_LOCK_SIMILARITY = 0.78
-# Metres on the map within which the marker shows
+# Metres on the map within which the marker shows, on foot and on the mount
 MARKER_RANGE = 35.
+MARKER_RANGE_RIDE = 100.
 
 
 @dataclass
@@ -221,17 +230,26 @@ def _markers(image, icon, first, similarity):
     x1, y1, x2, y2 = SEARCH_AREA
     area = image[y1:y2, x1:x2]
     found = []
-    for corner in _candidates(area, FIRST_SCALES, FIRST_SHRINK, FIRST_CANDIDATES, first, icon):
-        if _best(area, corner, (MIDDLE_SCALE,), margin=6, icon=icon)[0] < MIDDLE_SIMILARITY:
-            continue
-        score, (x, y) = _best(area, corner, MARKER_SCALES, margin=6, icon=icon)
-        point = (x1 + x, y1 + y)
-        if score < similarity or any(math.dist(point, other.point) < 20 for other in found):
-            continue
-        dx1, dy1, dx2, dy2 = DISTANCE_AREA
-        text = (int(point[0] + dx1), int(point[1] + dy1), int(point[0] + dx2), int(point[1] + dy2))
-        distance = Digit(text, name='OCR_SPECIAL_DISTANCE').ocr_single_line(image)
-        found.append(SpecialMarker(point=point, distance=distance, side=marker_side(point), similarity=score))
+
+    def look(first_scales, middle, scales, far):
+        for corner in _candidates(area, first_scales, FIRST_SHRINK, FIRST_CANDIDATES, first, icon):
+            if _best(area, corner, (middle,), margin=6, icon=icon)[0] < MIDDLE_SIMILARITY:
+                continue
+            score, (x, y) = _best(area, corner, scales, margin=6, icon=icon)
+            point = (x1 + x, y1 + y)
+            if score < similarity or any(math.dist(point, other.point) < 20 for other in found):
+                continue
+            dx1, dy1, dx2, dy2 = DISTANCE_AREA
+            text = (int(point[0] + dx1), int(point[1] + dy1), int(point[0] + dx2), int(point[1] + dy2))
+            distance = Digit(text, name='OCR_SPECIAL_DISTANCE').ocr_single_line(image)
+            if far and distance < FAR_METRES:
+                continue
+            found.append(SpecialMarker(point=point, distance=distance, side=marker_side(point),
+                                       similarity=score))
+
+    look(FIRST_SCALES, MIDDLE_SCALE, MARKER_SCALES, far=False)
+    if is_riding(image):
+        look((FAR_FIRST_SCALE,), FAR_FIRST_SCALE, FAR_SCALES, far=True)
     found.sort(key=lambda marker: -marker.similarity)
     return found
 
@@ -359,7 +377,7 @@ def marker_turn(marker):
     if marker.side == 'down' and abs(dx) < 60:
         # Behind the character
         return 120.
-    if marker.side == 'up' and abs(dx) < UP_AHEAD or marker.side == 'down' and abs(dx) < 30:
+    if marker.side == 'up' and abs(dx) < UP_AHEAD:
         return 0.
     return math.copysign(min(max(math.degrees(math.atan2(abs(dx), abs(dy))), 20.), 70.), dx)
 

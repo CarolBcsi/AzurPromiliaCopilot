@@ -116,6 +116,12 @@ class MapControl(MountSnackMixin, NavState):
     # The touch sinks as short as it says, the looks took longer and hid a height estimated too low. Hovering, a second
     # more costs no distance
     FLY_SINK_MORE = 1.
+    # Metres a flight may rise beyond one and a half times what its way needs, over obstacles nobody knows. With three or
+    # four climbs 9 of 30 flights of December arrived, none with the fourth. A climb of less than FLY_OVER_LEAST is none
+    FLY_OVER_MAX = 50.
+    FLY_OVER_LEAST = 5.
+    # From higher than this she sinks on the mount before she gets off, where a flight ends without its target
+    FLY_DROP_MAX = 20.
     # Metres a flyer needs to turn round before its way back is straight
     FLY_TURN_BACK = 8.
     # From this many seconds after the release on she must be seen standing (she does after 0.65)
@@ -125,7 +131,10 @@ class MapControl(MountSnackMixin, NavState):
     CAMERA_LAND_TIME = 3.
     DISMOUNT_DISTANCE = 10.
     # Seconds to wait for the mount to show up or to go away, and for the button to show at all
-    MOUNT_TIMEOUT = 5.
+    MOUNT_TIMEOUT = 8.
+    # and before a second tap: the picture of a busy computer comes seconds later (live 12-24: 5 to 8 s), the first tap
+    # had worked then and the second put her in the saddle again
+    MOUNT_TAP_AGAIN = 4.
     MOUNT_ABSENT = 1.5
     # The HUD refused to ride here (nav soak: 5 of 13 tries, all next to where a walk got stuck or a gatherable):
     # no new try this close
@@ -322,6 +331,10 @@ class MapControl(MountSnackMixin, NavState):
     nav_fly_land_time = 0.
     # Put the follower kibo away when stuck twice at one spot (nav_follower_away: it is away now, by the walk)
     NAV_FOLLOWER_AWAY = True
+    # Seconds a page may cover the world on a walk
+    NAV_COVERED = 4.
+    # Runs while one does, None on the world HUD
+    _nav_covered = None
     nav_follower_away = False
     _nav_dismounting = False
 
@@ -345,6 +358,29 @@ class MapControl(MountSnackMixin, NavState):
         start = time.time()
         self.device.screenshot()
         return self.device.frame_time or (start + time.time()) / 2
+
+    def nav_uncover(self):
+        """
+        The HUD is covered: popups are closed here. A page of the game that stays, opened by a tap that came late (live
+        12-24: 角色 for a minute, then the task ended as stuck), is left after NAV_COVERED seconds.
+
+        Returns:
+            bool: If a page was left
+
+        Pages:
+            in: Any
+        """
+        if self.ui_additional():
+            self._nav_covered = None
+        elif self._nav_covered is None:
+            self._nav_covered = Timer(self.NAV_COVERED, count=2).start()
+        elif self._nav_covered.reached() and self.is_known_screen():
+            logger.warning('A page covers the world, leave it')
+            self._nav_count('page_left')
+            self.ui_goto_main()
+            self._nav_covered = None
+            return True
+        return False
 
     """
     Walk grid: detours, obstacles, learning
@@ -903,7 +939,7 @@ class MapControl(MountSnackMixin, NavState):
                 if ride:
                     self.nav_mount_refused = None
                 return True
-            if tapped < 2 and now - start >= tapped * 2.5:
+            if tapped < 2 and now - start >= tapped * self.MOUNT_TAP_AGAIN:
                 self.joystick.tap(MOUNT_BUTTON)
                 tapped += 1
         logger.warning(f'Mount set {ride}: no change on the HUD')
@@ -2187,6 +2223,8 @@ class MapControl(MountSnackMixin, NavState):
         # she gets off the higher. 110 flights of 12-20 to 12-23: 14 m more in one of ten
         climb_hidden_s = 0.
         descended_s = 0.
+        # What looked like obstacles in the way was a late picture (live 12-24): 140 m up for a target on the ground
+        ceiling_m = climb_need_m * 1.5 + self.FLY_OVER_MAX
         climbing = False
         descending = False
         resting = False
@@ -2204,6 +2242,22 @@ class MapControl(MountSnackMixin, NavState):
         # without one, circled till the time was up for example
         near_since = None
         landing = 'none'
+
+        def _risen():
+            """Metres above the start, the most it can be"""
+            return (climbed_s + climb_hidden_s) * climb_rate - descended_s * descent_rate
+
+        def _get_off(position):
+            """Off the flyer where the flight ends without its target. From high up she sinks first"""
+            floor = start_y
+            if start_y is not None and position is not None and mesh_g is not None:
+                floor = max((float(mesh_g.height(tr, position)) for tr in mesh_g.candidates(position, radius=2.0)),
+                            default=start_y)
+            above = _risen() + (0. if start_y is None else start_y - floor)
+            if above > self.FLY_DROP_MAX:
+                self.fly_land(dismount=True, quick=True, drop_height=above)
+            else:
+                self.fly_land(dismount=True)
 
         def _landing_log(off):
             logger.info(f"Flight landing: {'ledge' if target_has_drop else 'open ground'}, {landing}, "
@@ -2241,11 +2295,14 @@ class MapControl(MountSnackMixin, NavState):
                     joystick.fly_vertical_release()
                     climbing = False
                     descending = False
-                    self.ui_additional()
+                    if self.nav_uncover():
+                        controller.last_position = prev_fly_remain = last_target_bearing = None
+                        controller.last_time = controller.best_time = steer_since = prev_t = time.time()
                     continue
+                self._nav_covered = None
                 interrupt = self.nav_interrupted()
                 if interrupt:
-                    self.fly_land(dismount=True)
+                    _get_off(self.minimap.position)
                     return [interrupt]
                 if self._walk_combat(combat, now):
                     self.fly_land(dismount=True)
@@ -2747,7 +2804,7 @@ class MapControl(MountSnackMixin, NavState):
                     steer_run = not (target_has_drop and slow_mode and remain <= slow_drop_radius)
                     joystick.steer(command.bearing, run=steer_run)
                     # Concurrent diagonal climb while flying forward (uses independent CONTACT_ACTION finger)
-                    if not resting and climbed_s < climb_budget_s:
+                    if not resting and climbed_s < climb_budget_s and _risen() < ceiling_m:
                         can_climb = (stam is None
                                      or (climbing and stam >= self.FLY_STAMINA_CLIMB_MIN)
                                      or (not climbing and stam >= self.FLY_STAMINA_RESUME))
@@ -2760,7 +2817,7 @@ class MapControl(MountSnackMixin, NavState):
                         elif not can_climb and climbing:
                             joystick.fly_vertical_release()
                             climbing = False
-                    elif climbing and (resting or climbed_s >= climb_budget_s):
+                    elif climbing:
                         joystick.fly_vertical_release()
                         climbing = False
                     # Concurrent diagonal descent on final approach when high above target ground
@@ -2857,7 +2914,7 @@ class MapControl(MountSnackMixin, NavState):
                         self._nav_record_speed(FlyMotion, controller)
                         if controller.camera is not None:
                             self.map_camera = controller.camera
-                        self.fly_land(dismount=True)
+                        _get_off(position)
                         return ['stuck']
                     no_forward_gain = (
                         climb_need_m <= 6.0
@@ -2873,7 +2930,7 @@ class MapControl(MountSnackMixin, NavState):
                         self._nav_record_speed(FlyMotion, controller)
                         if controller.camera is not None:
                             self.map_camera = controller.camera
-                        self.fly_land(dismount=True)
+                        _get_off(position)
                         # Physically step clear of canopy/overhang so any retry takes off in open sky
                         clear_b = (bearing(position, fly_wp.position) + 150.) % 360.
                         joystick.camera = controller.camera or self.map_camera or 0.
@@ -2892,7 +2949,7 @@ class MapControl(MountSnackMixin, NavState):
                             if floor_ys:
                                 self.nav_height_set(min(floor_ys), landed_pt)
                         return ['stuck']
-                    if climbs < max_climbs:
+                    if climbs < max_climbs and ceiling_m - _risen() >= self.FLY_OVER_LEAST:
                         climbs += 1
                         last_stall_pos = position
                         last_stall_remain = remain_now
@@ -2925,6 +2982,7 @@ class MapControl(MountSnackMixin, NavState):
                             pulse = 3.8
                         else:
                             pulse = 2.8 if (climb_need_m >= 12.0 or true_flyer) else 1.8
+                        pulse = min(pulse, (ceiling_m - _risen()) / climb_rate)
                         self._fly_climb_pulse(pulse)
                         climbed_s += pulse
                         climb_budget_s = max(climb_budget_s, climbed_s + 3.5)
@@ -2948,7 +3006,7 @@ class MapControl(MountSnackMixin, NavState):
                     self._nav_record_speed(FlyMotion, controller)
                     if controller.camera is not None:
                         self.map_camera = controller.camera
-                    self.fly_land(dismount=True)
+                    _get_off(position)
                     return ['stuck']
 
                 if command.is_end:
@@ -2965,12 +3023,14 @@ class MapControl(MountSnackMixin, NavState):
                         logger.info(f'GotoFly {waypoint}: passed it, {distance(position, waypoint.position):.1f}m off '
                                     f'now, land and plan again')
                         self._nav_count('fly_passed')
-                        self.fly_land(dismount=True)
+                        _get_off(position)
                         return ['stuck']
                     if command.action == 'arrive':
                         _mark_fly_landed_height(position)
                         self._nav_count('fly_arrive')
-                    self.fly_land(dismount=end or command.action != 'arrive')
+                        self.fly_land(dismount=end)
+                    else:
+                        _get_off(position)
                     return [command.action]
         finally:
             if end and near_since is not None and landing == 'none':
@@ -3186,9 +3246,14 @@ class MapControl(MountSnackMixin, NavState):
             # The minimap only shows on the world HUD
             if not self.is_in_main():
                 joystick.release()
-                if self.ui_additional():
-                    continue
+                if self.nav_uncover():
+                    # Its seconds are none of standing still
+                    controller = GotoController(waypoint, end=end, camera=controller.camera, motion=controller.motion,
+                                                before=controller, push=controller.push)
+                    self.nav_walk_before = controller
+                    prev_fix = reckon = None
                 continue
+            self._nav_covered = None
             interrupt = self.nav_interrupted()
             if interrupt:
                 joystick.release()
