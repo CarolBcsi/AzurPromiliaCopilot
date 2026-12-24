@@ -214,3 +214,18 @@ class TestFrameTime:
         monkeypatch.setattr(control.time, 'time', lambda: 5000.)
         walk = SimpleNamespace(device=SimpleNamespace(screenshot=lambda: None, frame_time=taken))
         assert control.MapControl.map_screenshot(walk) == expected
+
+
+@pytest.mark.parametrize('seen,late', [(4999.9, False), (4998.5, False), (4997.6, True), (0., False)])
+def test_a_click_on_an_old_picture_is_told(device, monkeypatch, seen, late):
+    device._image_time = seen
+    monkeypatch.setattr(CloudWebDevice, 'touch', property(lambda self: MagicMock()))
+    monkeypatch.setattr(device, 'handle_control_check', lambda button: None, raising=False)
+    monkeypatch.setattr(cloud_web, 'get_button', lambda button: button)
+    button = MagicMock(button=(10, 10, 20, 20))
+    device.click(button)
+    assert any('seen 2.4s ago' in str(text) for _, text in device.log) == late
+    # A series is not judged by the picture before it
+    device.log.clear()
+    device.click(button, control_check=False)
+    assert not any('Late click' in str(text) for _, text in device.log)

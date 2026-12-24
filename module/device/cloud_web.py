@@ -73,6 +73,9 @@ MIN_CLOUD_VIDEO_SIZE = (320, 180)
 # Seconds after which the last decoded frame is no longer taken for what the game shows. A stream that stands still
 # is looked at through the <video> element then, as the page shows it
 RAW_FRAME_AGE = 1.0
+# A click on a picture older than this many seconds is told in the log: a picture is 0.1 s old when it is given, at
+# most 1.1 s (live 12-24, 3,748 of them), the rest is what the task took to read it
+CLICK_LATE = 2.0
 # Answers of grabRaw() that pass by themselves. Any other one for RAW_FRAME_REFUSED seconds and RAW_FRAME_TRIES looks
 # in a row and this browser is not asked again: a frame that is fetched and cannot be used costs more than the PNG
 # alone. The seconds are for a page that is being replaced, it answers with errors
@@ -1056,6 +1059,9 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         x, y = random_rectangle_point(button.button)
         x, y = ensure_int(x, y)
         logger.info('Click %s @ %s' % (point2str(x, y), button))
+        # The taps of multi_click() are not judged by the picture before them
+        if control_check and self.frame_time and time.time() - self.frame_time > CLICK_LATE:
+            logger.info(f'Late click: {button} was seen {time.time() - self.frame_time:.1f}s ago')
         builder = self.touch
         builder.down(x, y).commit().wait(50).up().commit()
         builder.send()
