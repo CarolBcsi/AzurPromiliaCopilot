@@ -1,11 +1,19 @@
+from types import SimpleNamespace
+
+import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import POPUP_CANCEL
-from assets.home.hatch.asset import HATCH_CARD_SHORT, HATCH_COLLECT, HATCH_EGG, HATCH_START, SHOWCASE_CLOSE
+from assets.home.hatch.asset import (
+    HATCH_CANCEL, HATCH_CARD_SHORT, HATCH_COLLECT, HATCH_EGG, HATCH_START, SHOWCASE_CLOSE)
 from module.base.button import get_button
+from module.config.config import Config
 from tasks.base.page import page_home_building, page_home_cook, page_home_hatch
-from tasks.home.hatch import OCR_HATCH_NAME
+from tasks.home.hatch import (
+    BADGE_COLORS, HATCHERY, NEST_COLUMNS, NEST_ORIGIN, NEST_PITCH, OCR_EGG_TITLE, OCR_HATCH_NAME, nest_place)
 from tasks.home.home import HomeHatchTask
+from tests.sim import SimDevice
 
 
 def center(button):
@@ -30,7 +38,6 @@ class TestBuildingList:
         x, y = center(tile)
         assert abs(x - 541) < 8 and abs(y - 237) < 8
         assert '待收取' in state
-
 
     @image('home/hatch_building_idle.webp')
     def test_idle(self, main: HomeHatchTask):
@@ -115,3 +122,161 @@ class TestPopup:
         x1, y1, x2, y2 = get_button(SHOWCASE_CLOSE).button
         assert y1 > 660 and x1 > 500
         assert not main.ui_page_appear(page_home_hatch)
+
+
+class EggGrid(SimDevice):
+    """
+    The egg grid of a hatchery, put together from frames. The eggs: 'pale' ones, which look different once selected,
+    and 'dark' ones, which do not; `busy` is in the queue of another hatchery, which only its card tells. A started egg
+    goes to the front of the grid.
+    """
+    BUTTON = (860, 590, 1150, 630)
+    TITLES = {'pale': '普通的恩赞奇波蛋', 'dark': '曦光之蛋'}
+
+    def __init__(self, clock, eggs):
+        frame = image_load('collection/home/hatch_unstaffed_free_egg.webp')
+        self.look = {('pale', False): self.cell(frame, 0).copy(), ('pale', True): self.cell(frame, 3).copy(),
+                     ('dark', False): self.cell(frame, 7).copy(), ('dark', True): self.cell(frame, 7).copy(),
+                     None: self.cell(frame, 8).copy()}
+        x1, y1, x2, y2 = self.BUTTON
+        self.button = {'free': frame[y1:y2, x1:x2].copy(),
+                       'busy': image_load('collection/home/hatch_unstaffed.webp')[y1:y2, x1:x2].copy()}
+        self.frame = frame
+        self.eggs = [list(egg) for egg in eggs]
+        self.selected = 0
+        self.taps = []
+        self.started = []
+        super().__init__(clock)
+
+    @staticmethod
+    def cell(image, place):
+        x = round(NEST_ORIGIN[0] + NEST_PITCH[0] * (place % NEST_COLUMNS))
+        y = NEST_ORIGIN[1] + NEST_PITCH[1] * (place // NEST_COLUMNS)
+        return image[y - 62:y + 28, x - 2:x + 80]
+
+    def render(self):
+        image = self.frame.copy()
+        for place in range(15):
+            egg = self.eggs[place] if place < len(self.eggs) else None
+            cell = self.cell(image, place)
+            cell[:] = self.look[(egg[0], place == self.selected)] if egg else self.look[None]
+            if egg and egg[1] == 'own':
+                # the pill 队列中
+                cell[52:61, 18:62] = BADGE_COLORS[1]
+        x1, y1, x2, y2 = self.BUTTON
+        image[y1:y2, x1:x2] = self.button['free' if self.eggs[self.selected][1] == 'free' else 'busy']
+        return image
+
+    def on_click(self, button):
+        x, y = center(button)
+        self.selected = round((x - 402) / NEST_PITCH[0]) + NEST_COLUMNS * round((y - 166) / NEST_PITCH[1])
+        self.taps.append(self.eggs[self.selected][2])
+
+    def start(self):
+        """hatch_start() of the selected egg"""
+        kind, state, name = self.eggs.pop(self.selected)
+        assert state == 'free'
+        self.started.append(name)
+        self.eggs.insert(0, [kind, 'own', name])
+        self.selected = 0
+        return True
+
+
+class TestIncubate:
+    @staticmethod
+    def incubate(clock, monkeypatch, eggs):
+        main = HomeHatchTask.__new__(HomeHatchTask)
+        main.config = Config('template', task='HomeHatch')
+        main.interval_timer = {}
+        main.device = device = EggGrid(clock, eggs)
+        main.hatch_idle_rows = lambda: 4 - len(device.started)
+        main.hatch_start = device.start
+        # the title of the card follows the tap two looks later
+        shown = []
+
+        def title(image):
+            shown.append(device.TITLES[device.eggs[device.selected][0]])
+            return shown[-3] if len(shown) > 2 else shown[0]
+
+        monkeypatch.setattr(OCR_EGG_TITLE, 'ocr_single_line', title)
+        return main.hatch_incubate(), device
+
+    def test_busy_eggs_are_tapped_once(self, clock, monkeypatch):
+        # five in the queues of other hatcheries, three free ones behind them (production 12-25: 13 taps of 2.5 s on
+        # five eggs, the grid moves on with every start)
+        eggs = [('pale', 'busy', f'busy{i}') for i in range(5)] + [('pale', 'free', f'free{i}') for i in range(3)]
+        started, device = self.incubate(clock, monkeypatch, eggs)
+        assert started == 3 and device.started == ['free0', 'free1', 'free2']
+        assert sorted(tap for tap in device.taps if 'busy' in tap) == [f'busy{i}' for i in range(5)]
+
+    def test_egg_without_the_look(self, clock, monkeypatch):
+        # production 12-22: the title was still the one of the egg before, a free egg was taken for one in a slot
+        eggs = [('dark', 'busy', 'busy'), ('dark', 'free', 'free'), ('pale', 'free', 'pale')]
+        started, device = self.incubate(clock, monkeypatch, eggs)
+        assert started == 2 and sorted(device.started) == ['free', 'pale']
+
+    def test_none_left(self, clock, monkeypatch):
+        started, device = self.incubate(clock, monkeypatch, [('pale', 'busy', 'a'), ('dark', 'busy', 'b')])
+        assert started == 0 and sorted(set(device.taps)) == ['a', 'b']
+
+
+class TestCard:
+    @image('home/hatch_unstaffed.webp')
+    def test_egg_of_another_hatchery(self, main: HomeHatchTask):
+        # nothing in the grid tells it from a free egg, its card does
+        assert main.appear(HATCH_CANCEL)
+        assert not main.appear(HATCH_START)
+
+    @image('home/hatch_unstaffed_free_egg.webp')
+    def test_free(self, main: HomeHatchTask):
+        assert main.appear(HATCH_START)
+        assert not main.appear(HATCH_CANCEL)
+        assert [nest_place(nest.area) for nest in main.hatch_free_eggs()] == list(range(8))
+
+
+class TestViews:
+    """The hatcheries by their places in the building list, NO.11, 18 and 20 of 31 buildings as on 12-25"""
+
+    @staticmethod
+    def views(known, standing=(11, 18, 20), complete=True):
+        """
+        Args:
+            known (list[int]): Hatcheries of the layout, which ends at NO.31
+            standing (tuple[int]): Hatcheries of the homestead
+
+        Returns:
+            tuple[list, set[int]]: Where the list went, the hatcheries seen
+        """
+        main = HomeHatchTask.__new__(HomeHatchTask)
+        main.device = SimDevice()
+        layout = SimpleNamespace(slots=dict.fromkeys(range(1, 32), 0), is_complete=lambda: complete,
+                                 slots_of=lambda ident: known if ident == HATCHERY.id else [])
+        went, seen = [], set()
+        main.building_layout = lambda: layout
+        main.building_list_open = lambda: None
+        main.building_list_enter = lambda: went.append('top')
+        main.building_row = lambda slot: went.append(slot) or True
+        main.building_scroll = lambda down: went.append('down') or went.count('down') < 3
+        for _ in main.hatch_views(seen):
+            if isinstance(went[-1], int):
+                # its row and the one after it are in view
+                row = (went[-1] - 1) // 3
+                seen.update(slot for slot in standing if row <= (slot - 1) // 3 <= row + 1)
+        return went, seen
+
+    def test_known_places(self):
+        # it took 10 drags and as many readings of the whole view, 45 s
+        assert self.views([11, 18, 20]) == ([11, 18, 32], {11, 18, 20})
+
+    @pytest.mark.parametrize('new', [32, 34])
+    def test_new_hatchery(self, new):
+        # built after the list was read: it has the next number, in the last row or in a new one
+        went, seen = self.views([11, 18, 20], standing=(11, 18, 20, new))
+        assert went == [11, 18, 32] and new in seen
+
+    def test_whole_list(self):
+        whole = ['top', 'down', 'down', 'down']
+        assert self.views([])[0] == whole
+        assert self.views([11, 18, 20], complete=False)[0] == whole
+        # something else stands at NO.11 now
+        assert self.views([11, 18, 20], standing=(18, 20))[0] == [11, 18, 32, *whole]

@@ -124,13 +124,13 @@ class TestFarm:
     @image('home/seed_empty.webp')
     def test_seed_empty(self, main: Home):
         assert main.appear(SEED_SLOT_EMPTY)
-        assert main.get_seed_stock(main.find_seed(WHEAT)) == 448
+        assert main.get_seed_stock(main.seed_stack(WHEAT)) == 448
         assert not main.appear(SEED_DEPOSIT)
 
     @image('home/seed_queued.webp')
     def test_seed_queued(self, main: Home):
         assert not main.appear(SEED_SLOT_EMPTY)
-        assert main.get_seed_stock(main.find_seed(WHEAT)) == 432
+        assert main.get_seed_stock(main.seed_stack(WHEAT)) == 432
 
     @image('home/seed_quantity.webp')
     def test_seed_quantity(self, main: Home):

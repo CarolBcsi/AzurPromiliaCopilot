@@ -11,9 +11,10 @@ its start when the page opens; it holds more slots than it shows, the slots afte
 stack are empty.
 """
 import numpy as np
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.button import ClickButton
+from module.base.base import match_image
 from tasks.home.base import HomeUI
 from tasks.item.icon import SCALE_HOME_STRIP, ItemIcon, item_find
 
@@ -103,13 +104,40 @@ class HomeStrip(HomeUI):
         x = stack_center(button)
         return x + offset[0], offset[1], x + offset[2], offset[3]
 
+    def strip_settle(self, strip, timeout=5):
+        """
+        Wait until the strip stands still after a drag.
+
+        Returns:
+            bool: If it was seen in motion
+        """
+        image = self.image_crop(strip)
+        moving = False
+        # The picture of a cloud game may come late, longer than a strip in motion looks the same
+        rest, still = Timer(0.3, count=1).start(), Timer(0.8, count=3).start()
+        for _ in self.loop(timeout=timeout, skip_first=False):
+            now = self.image_crop(strip)
+            if not match_image(now, image):
+                image, moving = now, True
+                rest.reset()
+                continue
+            if (rest if moving else still).reached():
+                break
+        else:
+            logger.warning('The strip does not come to rest')
+        return moving
+
     def strip_drag(self, strip, forward=True):
         """
         Drag a strip by six cells. A drag holds before releasing, so the strip does not fling.
 
-        Not a DragList (module/ui/draggable_list.py): every search of the seeds and the food rewinds the strip
-        first, and a DragList tells its end after 3 s of drags that do not move it. A strip does not snap, a drag of
-        six cells moves it unless it is at its end, so here the first drag that does not move it is the end.
+        One of five drags that left the strip where it was had never reached it (16 of 81 in the logs of 12-21 to
+        12-25): the picture did not change for a moment, while a strip dragged beyond its end gives way and comes
+        back, which takes a second. Such a drag is repeated, slower, else its place would be taken for the end and the
+        stacks behind it for missing.
+
+        Not a DragList (module/ui/draggable_list.py): a DragList tells its end after 3 s of drags that do not move it.
+        A strip does not snap, a drag of six cells moves it unless it is at its end.
 
         Args:
             strip (tuple): (x1, y1, x2, y2) of the strip
@@ -121,19 +149,21 @@ class HomeStrip(HomeUI):
         x1, y1, x2, y2 = strip
         y = (y1 + y2) // 2
         right, left = (x2 - 150, y), (x1 + 150, y)
+        start, end, name = (right, left, 'STRIP_FORWARD') if forward else (left, right, 'STRIP_BACK')
         before = self.image_crop(strip)
-        if forward:
-            self.device.drag(right, left, name='STRIP_FORWARD')
-        else:
-            self.device.drag(left, right, name='STRIP_BACK')
-        self.wait_until_stable(ClickButton(strip, name='STRIP'))
-        diff = float(np.abs(before.astype(int) - self.image_crop(strip).astype(int)).mean())
-        moved = diff > 5
-        logger.attr('StripMoved', f'{moved} (diff {diff:.1f})')
-        if moved and hasattr(self.device, 'click_record_remove'):
-            # As in DragList.drag(): forty stacks are six drags there and six back
-            self.device.click_record_remove('STRIP_FORWARD' if forward else 'STRIP_BACK')
-        return moved
+        for slow in (False, True, True):
+            self.device.drag(start, end, name=name, slow=slow)
+            seen = self.strip_settle(strip)
+            diff = float(np.abs(before.astype(int) - self.image_crop(strip).astype(int)).mean())
+            moved = diff > 5
+            logger.attr('StripMoved', f'{moved} (diff {diff:.1f}{"" if seen else ", nothing seen"})')
+            if moved and hasattr(self.device, 'click_record_remove'):
+                # As in DragList.drag(): forty stacks are six drags there and six back
+                self.device.click_record_remove(name)
+            if moved or seen:
+                return moved
+        logger.warning('The strip does not follow the drags')
+        return False
 
     def strip_rewind(self, strip):
         """
@@ -147,35 +177,27 @@ class HomeStrip(HomeUI):
             self.device.click_record_remove('STRIP_FORWARD')
             self.device.click_record_remove('STRIP_BACK')
 
-    def strip_search(self, strip, find, last):
+    def strip_seek(self, strip, view, wanted, order):
         """
-        Look for something in a strip, in the view at its start and, when every slot there
-        is filled, in the views after it.
+        Bring a stack into view, by the shorter way. Where the strip stands is read off the stacks in view each time
+        and never counted: a drag can get lost, and a stack that is used up moves the ones after it.
 
         Args:
             strip (tuple): (x1, y1, x2, y2) of the strip
-            find (callable): Looks at the current screenshot, returns what it found or None
-            last (Digit): Count of the last whole slot of the start view, 0 when the slot is empty
+            view (callable): () -> dict, the stacks in view -> their buttons
+            wanted: The stack to look for, a key of view()
+            order (list): The stacks of the strip from left to right, as they were seen before
 
         Returns:
-            What find() returned, None if it is in no view. The strip stays at the view it was found in.
-
-        Pages:
-            in: the page of the strip, the strip at its start or dragged by an earlier search
+            ClickButton | None: The stack, None if it is not where it should be
         """
-        if self.strip_scrolled:
-            self.strip_rewind(strip)
-        result = find()
-        if result is not None:
-            return result
-        if not last.ocr_single_line(self.device.image):
-            # the stacks end before the last slot, every stack is in view
-            return None
-        for _ in range(10):
-            if not self.strip_drag(strip, forward=True):
+        for _ in range(8):
+            stacks = view()
+            if wanted in stacks:
+                return stacks[wanted]
+            seen = [order.index(stack) for stack in stacks if stack in order]
+            if wanted not in order or not seen or min(seen) < order.index(wanted) < max(seen):
                 break
-            self.strip_scrolled = True
-            result = find()
-            if result is not None:
-                return result
+            if not self.strip_drag(strip, forward=order.index(wanted) > max(seen)):
+                break
         return None
