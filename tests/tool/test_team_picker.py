@@ -132,3 +132,38 @@ def test_the_slot_being_edited_glows_and_still_shows_its_kibo():
     assert P.slot_shows(image, 1, '影蝠')
     assert not P.slot_shows(image, 1, '星云伊欧')
     assert P.slot_shows(image, 3, '暗夜守望者')
+
+
+def test_the_log_names_every_place_of_a_house():
+    line = P.house_line({
+        (0, 0): ('蓬尾狐', 80, False, 0.83), (0, 2): ('', 31, False, 0.54), (0, 3): ('乌尔', 0, False, 0.82),
+        (1, 0): ('', 0, True, 0.0), (1, 1): ('夜蝠', 0, True, 0.7), (1, 2): ('', 12, False, 0.81),
+        (1, 3): ('影蝠', 80, False, 0.0),
+    })
+    # an empty place, one not told with its poor match, one being ridden (no level), two at work, one that fits two
+    # species well, one told by the slots of the squad, an empty row
+    assert line == '蓬尾狐80 - ?31~0.54 乌尔0 | 家 家夜蝠~0.70 ?12~0.81 影蝠80 | -'
+
+
+def test_a_house_is_logged_once_without_another_look(monkeypatch):
+    import tasks.tool.team as team_module
+    image = frame('kibo_picker_home')
+    tool = team_module.TeamSet.__new__(team_module.TeamSet)
+    tool.device = type('Device', (), {'image': image})()
+    # 显示名字 cannot be switched off here: no levels
+    tool.team_toggle_names = lambda on: False
+    monkeypatch.setattr(P, 'identify', lambda window, text, names: (0, 0.5))
+    lines = []
+    monkeypatch.setattr(team_module.logger, 'info', lines.append)
+    found = tool.team_kibo_read_house(7, identify_home=False)
+    houses = [text for text in lines if text.startswith('[KiboHouse 7] ')]
+    assert len(found) == 30 and len(houses) == 1
+    places = houses[0].split('] ', 1)[1].replace(' | ', ' ').split(' ')
+    assert len(places) == 30
+    assert places.count('家') == sum(k.home for k in found) > 0
+    assert places.count('?0~0.50') == sum(not k.home for k in found) > 0
+    # told by the slots of the squad: not with the match of the search that failed
+    monkeypatch.setattr(P, 'identify_own', lambda *args: next(iter(P.fighters())))
+    lines.clear()
+    tool.team_kibo_read_house(7, identify_home=False, own=[('影蝠', 80)])
+    assert '~' not in next(text for text in lines if text.startswith('[KiboHouse 7] '))
