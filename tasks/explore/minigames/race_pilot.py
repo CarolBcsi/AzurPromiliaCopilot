@@ -204,6 +204,13 @@ class Altitude:
         self.chance = chance + self.REST * np.exp(-np.abs(self.heights - top) / self.NEAR)
         near = np.abs(self.heights - top) <= 1.5
         self.height = float(np.average(self.heights[near], weights=self.chance[near]))
+        rungs = round((self.height - self.heights[len(self.steps) // 2]) / self.STEP)
+        if abs(rungs) * self.STEP > self.SPAN / 4:
+            # The ladder goes with the model, whether she does or not. Under a canopy the button was pressed again and
+            # again, and after 60 m the height she was held at was not on it any more (simulated, 10041)
+            heights = self.heights + rungs * self.STEP
+            self.chance = np.interp(heights, self.heights, self.chance, left=self.chance[0], right=self.chance[-1])
+            self.heights = heights
 
     def move(self, change, seconds):
         """What the model says for the time since the last picture, or something held her where she was"""
@@ -239,9 +246,10 @@ class Altitude:
         self.heights = self.heights + self.moved - moved
         self.height += self.moved - moved
 
-    def missed(self, heights, height):
-        """She went through a seed at this height, on the ladder as it was then, and it did not count"""
-        self._weigh(np.where(np.abs(heights - height) <= self.TAKEN, .1, 1.))
+    def missed(self, moved, height):
+        """She went through a seed at this height, when the model had moved her so far, and it did not count"""
+        then = self.heights - (self.moved - moved)
+        self._weigh(np.where(np.abs(then - height) <= self.TAKEN, .1, 1.))
 
     def under(self, height):
         """Something stands in her way that ends at this height"""
@@ -449,7 +457,7 @@ class Pilot:
         # When her place was known last, and when the minimap knew it without the model
         self.seen = self.sure = -math.inf
         self.pending_since = self.lower_since = 0.
-        # (seed, when, heights) she went through by the estimate, the counter does not show it yet
+        # (seed, when, metres moved in height) she went through by the estimate, the counter does not show it yet
         self.passed = None
         # When the speed was read last
         self.clocked = -math.inf
@@ -1198,7 +1206,7 @@ class Pilot:
         seed = self.seeds[self.index]
         if self.passed is None:
             if closest(flat(before), flat((*here, self.altitude.height)), flat(seed)) <= PICKUP:
-                self.passed = self.index, now, self.altitude.heights
+                self.passed = self.index, now, self.altitude.moved
             return
         if now - self.passed[1] < self.COUNTED or self.pending is not None:
             return

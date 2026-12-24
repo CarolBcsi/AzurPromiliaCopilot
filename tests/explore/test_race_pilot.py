@@ -386,6 +386,19 @@ def test_pressed_against_a_wall_she_does_not_rise():
     assert abs(altitude.height - height) < 4.
 
 
+def test_held_under_a_canopy_for_long_her_height_can_still_be_found():
+    # Simulated, 10041: pressed up again and again, the marker held her where she was, but the ladder went up with the
+    # model. After 60 m her height was not on it any more
+    seed, here, camera = (0., 0., 101.6), (0., -13.6), 0.
+    altitude = Altitude(105.)
+    u, v = race_pilot.marker_place(here, seed, seed[2] - 105., camera)
+    cx, cy, a, b = race_pilot.MARKER_EDGE
+    for n in range(100):
+        altitude.move(.9, .3)
+        altitude.measure(Marker(int(cx + a * u), int(cy + b * v), 13), here, seed, camera, .3 * n)
+    assert altitude.height == pytest.approx(105., abs=1.5)
+
+
 def test_one_wrong_look_does_not_move_the_rider():
     # PL20134 23:24:44-25:26: readings put the rider 197 <-> 245 m around orb 3 at 224.6 m, frame to frame
     seed = (0., 0., 224.6)
@@ -419,7 +432,7 @@ def test_a_seed_out_of_the_view_corrects_the_height_although_it_still_moves():
 
 def test_a_seed_passed_without_a_count_was_higher_or_lower():
     altitude = Altitude(150.)
-    altitude.missed(altitude.heights, 150.)
+    altitude.missed(altitude.moved, 150.)
     assert abs(altitude.height - 150.) > 1.4
     # Against something 160 m high she is under its edge
     altitude = Altitude(161.)
