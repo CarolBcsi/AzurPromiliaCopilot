@@ -43,6 +43,9 @@ def test_unread_gear_keeps_its_uni():
     assert unread_uni(plan) == gear_uni_most() >= 50000
     plan.characters[0].gear = (read,)
     assert unread_uni(plan) == 0
+    # In no plan at all, and one of the plan before
+    plan.unread = ['team row 3', '末音']
+    assert unread_uni(plan) == 5 * gear_uni_most()
 
 
 def test_classes():

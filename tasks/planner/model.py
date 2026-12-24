@@ -683,6 +683,9 @@ class Plan:
     # False: the bag was not read to its end. `stock` is the one of the last full read then, but for the 尤尼 and the
     # particles, and an item that is not in it may be in the bag
     stock_full: bool = True
+    # Who was not read in this run: gear and 灵子 of the plan before, or not in the plan at all. Good enough to farm by,
+    # not for what cannot be undone: how old they are is not known
+    unread: List[str] = field(default_factory=list)
 
     def rows(self):
         """
@@ -719,6 +722,7 @@ class Plan:
             'stock': {key_text(item): amount for item, amount in self.stock.items()},
             'partial': self.partial,
             'stock_full': self.stock_full,
+            'unread': list(self.unread),
         }
 
     @classmethod
@@ -748,7 +752,8 @@ class Plan:
                    characters=characters, targets=targets, needs=needs, stock=stock,
                    partial=data.get('partial', False),
                    # A plan of before 0.4.23 does not say why it is partial
-                   stock_full=data.get('stock_full', not data.get('partial', False)))
+                   stock_full=data.get('stock_full', not data.get('partial', False)),
+                   unread=list(data.get('unread', ())))
 
     def target_level(self, index):
         """

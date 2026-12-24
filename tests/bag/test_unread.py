@@ -98,7 +98,8 @@ class TestUnread:
         assert opened[ESSENCE] == {'莉莉', '源千代', '兰香子'} and opened[ECHO] == {'kibo'}
         assert len(main.lines) == 1 and '莉莉' in main.lines[0]
 
-    @pytest.mark.parametrize('plan', [dict(state=member('末音', gear=UNREAD)), dict(stock_full=False)])
+    # Gear of the plan before counts as not read: how old it is, nobody knows
+    @pytest.mark.parametrize('plan', [dict(unread=['末音']), dict(unread=['team row 2']), dict(stock_full=False)])
     def test_the_plan_itself(self, main, plan):
         assert main.select_plan(self.plan(**plan), self.BOXES) == ([], {})
         assert len(main.lines) == 1
@@ -114,6 +115,14 @@ class TestUnread:
         opened = self.opened(main.select_plan(self.plan(), self.BOXES)[0])
         assert len(main.looked) == 1 and KIBO_ITEM[1] in main.looked[0] and RUNE[1] not in main.looked[0]
         assert ECHO not in opened and ESSENCE in opened
+
+    def test_second_run_on_the_same_plan(self, main):
+        # 7 萦光的灵粹 in the bag that the plan does not know. The first run opened boxes and counted what they gave
+        item = tuple(ESSENCE.contents[1][:2])
+        plan = self.plan(stock={item: 8})
+        main.bag = {item[1]: 15}
+        main.select_plan(plan, self.BOXES)
+        assert item[1] in main.looked[0]
 
     def test_look_not_finished(self, main):
         main.bag_full = False
