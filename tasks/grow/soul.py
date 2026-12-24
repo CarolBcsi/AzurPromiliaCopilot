@@ -27,6 +27,10 @@ OCR_REPLACE_LEVEL = Ocr((930, 236, 1040, 266), name='OCR_REPLACE_LEVEL')
 OCR_REPLACE_EXP = DigitCounter((1195, 247, 1250, 268), name='OCR_REPLACE_EXP')
 # Seconds the page has to close after the tap on its back arrow. It stood for 2.2 s on a busy host (JP 12-24, load 36)
 REPLACE_LEFT = 5
+# Seconds until a slot of the tab 装备 is tapped again, and until 装备替换 is given up. The page takes 1.1 s in the
+# median of 423 logged openings, 3 to 12 s on a busy host (JP 12-25, 7 recordings). A tap in between did not start the
+# loading again there. 5 taps at most: a page that opens for nobody in the team stays below the click guard's 12
+REPLACE_OPEN, REPLACE_LIMIT = 9, 40
 
 
 def parse_level_cap(text):
@@ -54,6 +58,9 @@ class GrowSoul(GrowCharacter):
             row (int): Roster row of the character
             fast (bool): Without the wait for the character, the caller compares the 灵子 on the page
 
+        Returns:
+            bool: As soul_replace_open()
+
         Pages:
             in: Any
             out: 装备替换
@@ -64,19 +71,46 @@ class GrowSoul(GrowCharacter):
             self.character_pick(row)
         else:
             self.character_show(row)
-        for _ in self.loop(timeout=20):
+        return self.soul_replace_open()
+
+    def soul_replace_open(self):
+        """
+        Returns:
+            bool: If 装备替换 opened
+
+        Pages:
+            in: page_character, the character selected
+            out: 装备替换, its 灵子 selected
+        """
+        self.interval_clear(SOUL_SLOT, interval=REPLACE_OPEN)
+        equip = Timer(5)
+        for _ in self.loop(timeout=REPLACE_LIMIT):
             if self.appear(SOUL_REPLACE_CHECK):
-                break
+                return True
             if self.appear(EQUIP_TAB_ON):
-                if self.get_interval_timer(SOUL_SLOT, interval=3).reached():
-                    self.device.click(SOUL_SLOT)
-                    self.interval_reset(SOUL_SLOT, interval=3)
+                self.handle_slot_open(SOUL_SLOT)
                 continue
             if self.appear(CHARACTER_CHECK):
-                if self.get_interval_timer(EQUIP_TAB, interval=3).reached():
+                if equip.reached():
                     self.device.click(EQUIP_TAB)
-                    self.interval_reset(EQUIP_TAB, interval=3)
+                    equip.reset()
                 continue
+        logger.warning(f'装备替换 did not open in {REPLACE_LIMIT} s')
+        return False
+
+    def handle_slot_open(self, button):
+        """
+        Args:
+            button (ClickButton): Slot of the tab 装备, its interval cleared before the loop that waits for 装备替换
+
+        Returns:
+            bool: If tapped
+        """
+        if not self.get_interval_timer(button, interval=REPLACE_OPEN).reached():
+            return False
+        self.device.click(button)
+        self.interval_reset(button, interval=REPLACE_OPEN)
+        return True
 
     def soul_replace_read(self):
         """
@@ -338,8 +372,7 @@ class GrowSoul(GrowCharacter):
             out: 装备替换 if True, page_character else
         """
         if expected is None:
-            self.soul_replace_enter(row)
-            return True
+            return self.soul_replace_enter(row)
         for fast in (True, False):
             self.soul_replace_enter(row, fast=fast)
             for _ in self.loop(timeout=3):
