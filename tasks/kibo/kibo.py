@@ -38,8 +38,8 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import has_label, kibo_plates_fast, plate_level
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import (
-    KIBO_PLANES, LEVEL_MARGIN, PLATELESS_SPECIES, SPOT_SECONDS, KiboSpotLog, has_camp, kibo_camps, kibo_spots,
-    near_camps, spot_prior, spot_seconds, target_species)
+    KIBO_PLANES, LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_SECONDS, KiboSpotLog, has_camp, kibo_camps,
+    kibo_spots, near_camps, spot_prior, spot_seconds, target_species)
 from tasks.map.keywords import Teleport
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import angle_diff
@@ -71,9 +71,13 @@ KIBO_FACE_SECONDS = 0.15
 KIBO_FAR_Y = 250
 # Focal length of the camera in px: screen x -> bearing
 FOCAL_PX = CAMERA_FOCAL
-# A plate level this near one the tables have for a camp there was read right (76 plates of 12-20/21: those read right
-# were within 2 of a camp there, four lost a digit or had a wrong one)
+# A plate level this near the one the tables have for a camp there was read right (76 plates of 12-20/21: those read
+# right were within 2 of a camp there, four lost a digit or had a wrong one)
 LEVEL_NEAR = 2
+# Views for another reading of a plate, degrees from the bearing of the kibo, and how far from its place there the
+# plate may be, px
+LEVEL_VIEWS = (10, -10)
+LEVEL_SAME_PLATE = 150
 # Hours before the next try when the run's time is up or the kibo near the teleports ran out
 RETRY_HOURS = 4
 # FarmSpecies as it comes, see module/config/kibo/kibo.args.yaml
@@ -330,14 +334,17 @@ class KiboCatch(
 
     def route_walk(self, via, stop, threshold=None, height=None):
         """
-        A walk to a camp whose kibo came at her has arrived: what is to be caught is here
+        A walk to a camp whose kibo came at her has arrived: what is to be caught is here. With little HP left it is
+        a walk that failed, the next one starts at a landing
         """
         # Not for the walks of the farm, farm_goto_spot() sees to them
         if stop.target is None or stop.target is not self._farm_target_spot:
             return super().route_walk(via, stop, threshold=threshold, height=height)
         self._farm_boss_engaged = False
         result = super().route_walk(via, stop, threshold=threshold, height=height)
-        return 'arrive' if result == 'combat' and self._farm_boss_engaged else result
+        if result == 'combat' and self._farm_boss_engaged and self.hp_ratio() >= self.FLEE_HP:
+            return 'arrive'
+        return result
 
     @property
     def _kibo_way_state(self):
@@ -593,10 +600,46 @@ class KiboCatch(
         return RouteTarget(position=(round(here[0], 1), round(here[1], 1)), kind='kibo', object_id=0, spawner=0,
                            plane=plane)
 
+    def kibo_level_again(self, bearing, plate, seen, sure):
+        """
+        Read the level of a kibo on two more views: a wrong digit comes from what is behind the plate. The look round
+        turned on after the frame with the plate, so the view is set first.
+
+        Args:
+            bearing (float): World bearing of the kibo
+            plate (KiboPlate): As it was seen, for its height on the screen
+            seen (int): The level read there
+            sure (callable): level -> bool, a level that needs no second reading
+
+        Returns:
+            int: The level read twice, or a sure one, 0 if every view gave another one or none
+        """
+        read = [seen]
+        for turn in LEVEL_VIEWS:
+            self.camera_set((bearing + turn) % 360, threshold=5)
+            image = self.device.screenshot()
+            camera = self.minimap.update(image).camera
+            if camera is None:
+                continue
+            place = (CROSSHAIR[0] + FOCAL_PX * math.tan(math.radians(angle_diff(bearing, camera))), plate.body[1])
+            plates = [p for p in kibo_plates_fast(image)
+                      if has_label(image, p) and math.dist(p.body, place) <= LEVEL_SAME_PLATE]
+            if not plates:
+                continue
+            level = plate_level(image, min(plates, key=lambda p: math.dist(p.body, place)))
+            if level and (level in read or sure(level)):
+                return level
+            read.append(level)
+        return 0
+
     def kibo_beatable(self, spot, plate=None):
         """
-        If a kibo is not too strong for the team: by the level on its plate, else by the level the tables have for the
-        camps around. A level no camp there has at any map level is a misread one and does not decide.
+        If a kibo is not too strong for the team, by the level on its plate and the one the tables have for the camps
+        around. Either may be wrong: a digit is lost or misread now and then, the tables may be behind the game.
+
+        - A plate near the level of a camp there, or up to LEVEL_UNSURE below: the plate decides.
+        - Farther below: a lost digit, the tables decide.
+        - Farther above and too strong for the team: read again, twice the same number decides.
 
         Args:
             spot (RouteTarget | None): Where she stands
@@ -606,20 +649,30 @@ class KiboCatch(
             bool: True also when the team's level is not known
         """
         camps = near_camps(spot) if spot is not None else []
-        known = {level for camp in camps for level in camp.levels if level}
-        level = plate_level(self.device.image, plate) if plate is not None else 0
-        read = level if level and (not known or min(abs(level - k) for k in known) <= LEVEL_NEAR) else 0
         map_level = (self.kibo_map_levels or {}).get(getattr(spot, 'plane', 0), 0)
+        # At the level of the map, at every one APC can read where it is not known
+        known = {camp.level(m) for camp in camps for m in ([map_level] if map_level else MAP_LEVEL_BUTTON)}
         table = max((camp.level(map_level) for camp in camps), default=0)
+        level = plate_level(self.device.image, plate) if plate is not None else 0
         # Both of them at every camp, to see how good the tables are
-        levels = sorted({camp.levels[:3] for camp in camps})
-        logger.attr('KiboLevel', f'plate {level or "?"}, camps {levels} at map level {map_level or "?"}, '
+        logger.attr('KiboLevel', f'plate {level or "?"}, tables {table or "?"} of '
+                                 f'{sorted({camp.levels[:3] for camp in camps})} at map level {map_level or "?"}, '
                                  f'team {self.kibo_team or "?"}')
         if not self.kibo_team:
             return True
-        found = read or table
-        if found > self.kibo_team + LEVEL_MARGIN:
-            logger.warning(f'Kibo of level {found} here, too strong for a team of level {self.kibo_team}, leaving it')
+
+        def fits(number):
+            return any(abs(number - k) <= LEVEL_NEAR for k in known)
+        limit = self.kibo_team + LEVEL_MARGIN
+        if level > limit >= table and not fits(level):
+            again = self.kibo_level_again(self.kibo_sighted['bearing'], plate, level, sure=fits)
+            logger.warning(f'A plate of level {level} where the tables have {table or "nothing"}, read again: '
+                           f'{again or "not the same"}')
+            level = again
+        found = level if level and level >= table - LEVEL_UNSURE else table
+        if found > limit:
+            logger.warning(f'Kibo of level {found} here (tables {table or "?"}), too strong for a team of level '
+                           f'{self.kibo_team}, leaving it')
             return False
         return True
 
@@ -660,7 +713,7 @@ class KiboCatch(
                 if isinstance(self._kibo_card_min_by_plane, dict):
                     self._kibo_card_min_by_plane[plane] = min_idx
 
-        sighted = False
+        sighted = refused = False
         self.knocked_out = 0
         try:
             aggro_swept = False
@@ -717,13 +770,16 @@ class KiboCatch(
                     self.kibo_seen_add(spot)
                 if result == 'refused':
                     # Star-link does not open here, e.g. in a fight
+                    refused = True
                     break
                 if self.knocked_out >= KNOCK_OUTS:
                     logger.warning(f'Knocked out {self.knocked_out} times in a row, on to the next spot')
                     break
         finally:
-            if self.kibo_log is not None and spot is not None:
-                self.kibo_log.visit(spot, sighted or caught > 0 or self.kibo_seen)
+            found = sighted or caught > 0 or self.kibo_seen
+            # Enemies next to the camp kept her from looking: that says nothing about its kibo
+            if self.kibo_log is not None and spot is not None and (found or not (refused or self.knocked_out)):
+                self.kibo_log.visit(spot, found)
                 self.kibo_log.save()
         return caught
 

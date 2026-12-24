@@ -195,6 +195,8 @@ class TestLevels:
         groups = {s.key: by_key[s.key].level(1) > 25 + LEVEL_MARGIN for s in spots if s.item_id == 1}
         late = [groups[s.key] for s in spots if s.key in groups]
         assert any(late) and not all(late) and late == sorted(late)
+        # Species without a plate that could say so are not among them
+        assert not any(s.ref in PLATELESS_SPECIES for s in spots if groups.get(s.key))
 
     def test_unknown_team_low_levels_first(self):
         teleports = landing_teleports(100000)

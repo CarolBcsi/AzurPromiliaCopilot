@@ -267,8 +267,8 @@ def kibo_spots(plane, teleports, species=None, radius=KIBO_RADIUS, far=0., log=N
 
     Returns:
         list[RouteTarget]: Spots near the landing points: those with a species of `missing`, then the most kibo for
-            the time. Camps above the team by LEVEL_MARGIN come last, those far above it are left out; without a
-            known team the low levels come first
+            the time. Camps above the team by LEVEL_MARGIN come last, but not of species without a plate to read; those
+            far above it are left out. Without a known team the low levels come first
     """
     camps = {}
     for camp in kibo_camps(plane, species=species):
@@ -291,6 +291,9 @@ def kibo_spots(plane, teleports, species=None, radius=KIBO_RADIUS, far=0., log=N
             continue
         level = max(camp.level(map_level) for camp in members)
         late = level > team + LEVEL_MARGIN if team else level // 10
+        if team and late and spot.ref in PLATELESS_SPECIES:
+            # No plate that could say it is weaker than the tables have it
+            continue
         value = log.value(spot, now=now) if log is not None else spot_prior(spot)
         spots.append(((late, spot.ref not in missing, -value / spot_seconds(metres), spot.object_id), spot))
     return [spot for _, spot in sorted(spots, key=lambda row: row[0])]

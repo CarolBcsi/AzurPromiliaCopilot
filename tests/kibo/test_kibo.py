@@ -1,5 +1,6 @@
 import math
 from datetime import datetime
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -518,16 +519,62 @@ class TestKiboLevels:
             return main.kibo_beatable(camp.target, plate if levels else None)
         # By the tables, no plate in sight
         assert beatable(level) and beatable(level - LEVEL_MARGIN) and not beatable(level - LEVEL_MARGIN - 1)
-        # The map is one level higher than assumed: the plate says so, whatever the tables have
-        assert not beatable(level, camp.level(2))
         # The tables are a little too high: the plate says it can be done
         assert beatable(level - LEVEL_MARGIN - 1, level - 2)
-        # A level no camp there has at any map level was misread (lost digit), the tables decide
-        assert not beatable(level - LEVEL_MARGIN - 1, 2) and beatable(level, 99 if level < 90 else 9)
+        # Far below the tables: a lost digit, they decide
+        assert not beatable(level - LEVEL_MARGIN - 1, 2)
         # Not readable
         assert beatable(level, 0) and not beatable(level - LEVEL_MARGIN - 1, 0)
         # The team was never read: as before, nothing is ruled out
         assert beatable(None, camp.level(3))
+        # The level of the map was not read, the tables count with the lowest: the plate says it is a higher one
+        main.kibo_map_levels = {}
+        assert beatable(level, level) and not beatable(level, camp.level(2))
+
+    def test_too_high_plate_read_again(self, monkeypatch):
+        # A level the tables do not know there: a wrong digit costs a second look, a camp that is really stronger than
+        # the tables say no defeat
+        main = StubKibo()
+        camp = self.camp()
+        read, seen, views = [], [], []
+        plate = plate_at(300, 300)
+        main.kibo_sighted = {'bearing': 70, 'plate_y': 300}
+        main.device.screenshot = lambda: main.device.image
+        # The look round has turned on by a whole step since the frame with the plate
+        view = [160.]
+        monkeypatch.setattr(main, 'camera_set', lambda target, threshold: views.append(target - 70) or
+                            view.__setitem__(0, target + 3))
+        monkeypatch.setattr(main.minimap, 'update', lambda image: SimpleNamespace(camera=view[0]))
+        monkeypatch.setattr(kibo_module, 'plate_level', lambda image, p: seen.append(p) or read.pop(0))
+        monkeypatch.setattr(kibo_module, 'has_label', lambda image, p: True)
+        # Another kibo 25 degrees to the right of it
+        around = [95, 70]
+        monkeypatch.setattr(kibo_module, 'kibo_plates_fast', lambda image: [
+            plate_at(640 + int(kibo_module.FOCAL_PX * math.tan(math.radians(b - view[0]))), 310) for b in around])
+        main.kibo_map_levels, main.kibo_team = {100000: 1}, camp.level(1)
+        high = 99
+
+        def beatable(*levels):
+            read[:] = levels
+            views.clear()
+            view[0] = 160.
+            return main.kibo_beatable(camp.target, plate)
+        # The same number again: too strong. The plate is looked for at the bearing of the kibo, not the next one's
+        assert not beatable(high, high) and views == [10] and 300 < seen[-1].icon[0] < 640
+        assert not beatable(high, 0, high) and views == [10, -10]
+        # Another number each time, nothing readable, no plate any more: the tables decide
+        assert beatable(high, 88, 77) and beatable(high, 0, 0)
+        # The level the tables have there on the second frame is taken as it is
+        assert beatable(high, camp.level(1)) and views == [10]
+        # The map is one level higher by now than it was read: the second look at the plate shows it
+        assert not beatable(camp.level(2), camp.level(2)) and views == [10]
+        around.clear()
+        assert beatable(high) and views == [10, -10]
+        # Not needed where the tables have it too strong already, or the team can take that level
+        main.kibo_team = camp.level(1) - LEVEL_MARGIN - 1
+        assert not beatable(high) and views == []
+        main.kibo_team = high
+        assert beatable(high) and views == []
 
     def test_too_strong_spot_left_without_star_link(self, tmp_path):
         main = StubKibo(results=['caught'] * 3)
@@ -580,6 +627,18 @@ class TestKiboLevels:
 
 
 class TestKiboComingAtHer:
+    def test_no_empty_visit_where_she_could_not_look(self, tmp_path):
+        # An enemy next to the camp: star-link does not open. The spot is not written down as one without kibo
+        for results, visits in ((['refused'], 0), ([], 1)):
+            # Nothing in sight, then the sweep for what comes at her
+            main = StubKibo(results=results, sights=[None, 0.], sight_default=None)
+            main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+            main.kibo_need, main.kibo_record = 1, record_at(tmp_path)
+            main._kibo_spot_has_aggro_bar = lambda: bool(main.results)
+            spot = RouteTarget(position=(9999., 50.), kind='kibo', object_id=len(results), spawner=0, plane=100000)
+            assert main.kibo_stop(RouteStop(position=spot.position, kind='kibo', target=spot)) == 'failed'
+            assert main.kibo_log.spots.get(spot.key, {}).get('visits', 0) == visits
+
     def test_no_fight_at_the_target_camp(self, monkeypatch):
         # FieldWorldGuard fights what attacks her on a walk; at the camp of the route the attacker is the kibo to catch
         main = StubKibo()
@@ -599,7 +658,13 @@ class TestKiboComingAtHer:
                             lambda self, *args, **kwargs: 'arrive' if self.handle_world_combat() else 'combat')
         monkeypatch.setattr(kibo_module.FieldCombat, 'handle_world_combat', lambda self: False)
         main.minimap.position = (100., 65.)
+        hp = [.9]
+        monkeypatch.setattr(main, 'hp_ratio', lambda: hp[0])
         assert KiboCatch.route_walk(main, [], stop) == 'arrive'
+        # With little HP left the next walk starts at a landing
+        hp[0] = .3
+        assert KiboCatch.route_walk(main, [], stop) == 'combat'
+        hp[0] = .9
         main.minimap.position = (100., 90.)
         assert KiboCatch.route_walk(main, [], stop) == 'combat'
         # A stop of another kind is none
