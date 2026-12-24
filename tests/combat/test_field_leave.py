@@ -163,6 +163,14 @@ class TestNowhereToBeSeen:
         assert main.field_leave_combat(check_challenge=True, fight=True) is True
         assert main.runs and main.teleports == 1
 
+    def test_strict_hits_nothing_back(self, clock, signs):
+        # The fight hides the marker of a special kibo: a scan that sees none proves nothing here
+        main = signs(LeaveWorld(clock, [True] * 50))
+        main.field_strict = lambda boss=None: True
+        main.field_clear = lambda: pytest.fail('scanned')
+        assert main.field_leave_combat(check_challenge=True, fight=True) is True
+        assert (main.fights, main.turns, main.teleports) == ([], 0, 1)
+
     def test_no_refusal_no_teleport(self, clock, signs):
         main = signs(LeaveWorld(clock))
         assert main.field_leave_combat() is True

@@ -562,7 +562,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             check_challenge (bool): After a blocked menu entry: an active world challenge counts as a fight too, and
                 the fight is over only after FIELD_LEAVE_CLEAR seconds without any sign (enemies that chase come
                 back on screen within them). If there was none at all the game knows better than the screen: a look
-                all around, then a teleport away (FIELD_CAN_LEAVE)
+                all around, then a teleport away (FIELD_CAN_LEAVE). Under field_strict the teleport at once
             fight (bool): Fight what fights first (field_fight, nothing started, special kibo never attacked, nothing
                 at all under field_strict), run back only if that does not end it. Every retreat-only
                 try in production failed (12-20 04:04, 12-22 00:01 and 01:34): the enemies chased, or the runs led back
@@ -579,13 +579,17 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
         from module.base.button import get_button
         from tasks.combat import enemy
+        can_leave = check_challenge and self.FIELD_CAN_LEAVE
+        if can_leave and self.field_strict():
+            # A fight hides the marker of a special kibo, so no scan proves anything in this one: nothing is hit back
+            logger.info('In a fight, and what may be a special kibo is not attacked: away from here')
+            return self.field_go_away()
         retreats = 0
         clear = Timer(1.5, count=clear_frames - 1)
         away = 1
         fought = not fight or self.field_must_leave()
         timeout = Timer(seconds).start()
         quiet = Timer(FIELD_LEAVE_CLEAR, count=clear_frames)
-        can_leave = check_challenge and self.FIELD_CAN_LEAVE
         seen, turns = False, 0
         for _ in self.loop(skip_first=False):
             if timeout.reached():
