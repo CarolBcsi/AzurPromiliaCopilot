@@ -1050,9 +1050,13 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     return False
 
 
+# Seconds the clock here can be off the one of the game. Closer to the limit the number of finish chests tells the stars
+CLOCK_OFF = 1.
+
+
 def mount_race(ui, spec: MinigameSpec) -> str:
     from tasks.explore.minigames.race_finish import (
-        claim_finish, land_at_finish, pending_finish, remember_finish, resume_finish, wait_finish,
+        claim_finish, land_at_finish, pending_finish, remember_finish, wait_finish,
     )
 
     course = Course.from_spec(spec)
@@ -1060,7 +1064,8 @@ def mount_race(ui, spec: MinigameSpec) -> str:
         return SKIP
     pending = pending_finish(ui, spec)
     if pending:
-        return resume_finish(ui, spec, pending)
+        logger.info(f'T02 pl={spec.id}: race finished earlier ({pending}), claiming the finish chests')
+        return claim_finish(ui, spec, gold=pending == 'gold')
     ui._mg_sign_climbed = None
     started = _start(ui, spec, course)
     if not started and _sign_fight(ui, spec):
@@ -1095,9 +1100,8 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     # Exiting an unfinished race and walking to a random nearby chest is never a completion.
     if not wait_finish(ui, spec):
         return FAILED
-    gold = finish_time <= course.gold
+    gold = finish_time <= course.gold - CLOCK_OFF
     logger.info(f'T02 pl={spec.id}: finished in {finish_time:.1f}s, gold {course.gold}s')
     remember_finish(ui, spec, gold)
     land_at_finish(ui, spec, course.seeds[-1][2])
-    ui._mg_dismount()
     return claim_finish(ui, spec, gold)

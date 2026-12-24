@@ -221,7 +221,7 @@ def test_t02_clicks_challenge_start_drawer_and_never_enters_goto_on_unclosed_mod
     from contextlib import nullcontext
     from types import SimpleNamespace
     from tasks.base import popup as popup_mod
-    from tasks.explore.minigames import race
+    from tasks.explore.minigames import race, race_finish
     from tasks.explore.minigames.data import minigame_spec
     from tasks.map.world.world import DONE, FAILED
 
@@ -248,7 +248,7 @@ def test_t02_clicks_challenge_start_drawer_and_never_enters_goto_on_unclosed_mod
     wm.camera_set = lambda *_a, **_kw: None
     wm.mount_set = lambda val: clicked.append(f'mount_{val}') or True
     wm._mg_safe_exit = lambda: clicked.append('safe_exit') or True
-    wm._mg_claim_all_rewards = lambda _sp, require_chest=True: DONE
+    monkeypatch.setattr(race_finish, 'claim_finish', lambda ui, spec, gold: DONE if gold else FAILED)
     wm.collectible_flight_enabled = lambda _p: False
     wm.goto_no_chest_detour = lambda _wp: True
     points = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('point')]
