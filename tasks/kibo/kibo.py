@@ -305,11 +305,11 @@ class KiboCatch(
             self.ui_goto_main()
             yield
 
-    def kibo_caught_add(self, spot):
-        self.kibo_caught += 1
+    def kibo_caught_add(self, spot, times=1):
+        self.kibo_caught += times
         with self.config.batch_set():
-            self.config.KiboCaughtToday.add()
-            self.config.KiboCaughtWeek.add()
+            self.config.KiboCaughtToday.add(times)
+            self.config.KiboCaughtWeek.add(times)
         if self.kibo_log is not None and spot is not None:
             self.kibo_log.add(spot)
             self.kibo_log.save()
@@ -813,8 +813,8 @@ class KiboCatch(
                                         level=self.kibo_level, **extra)
                     _remember_card()
                 if result == 'caught':
-                    caught += 1
-                    self.kibo_caught_add(spot)
+                    caught += self.caught_times
+                    self.kibo_caught_add(spot, self.caught_times)
                     if self.kibo_caught >= self.kibo_need:
                         # The route stops here, the stop is not counted by route_run
                         if not on_way and spot is not None:

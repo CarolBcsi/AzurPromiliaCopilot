@@ -268,9 +268,9 @@ class KiboCollectMixin:
             logger.info(f'[KiboCollect] {stop.detail}: {result} {self.caught_kibo if result == "caught" else ""} '
                         f'{time.time() - before:.0f}s')
             if result == 'caught':
-                caught += 1
+                caught += self.caught_times
                 full = 0
-                self.kibo_caught_add(stop.target)
+                self.kibo_caught_add(stop.target, self.caught_times)
                 if caught >= STOP_CATCHES:
                     break
                 continue

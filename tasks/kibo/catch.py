@@ -39,6 +39,7 @@ from module.base.words import has_any_word
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.ui import UI
+from tasks.combat.enemy import enemy_bars
 from tasks.kibo.card import FAMILIES
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import guard_plates
@@ -148,6 +149,10 @@ MAX_WILD_CARD_UPGRADES = 4
 #   Lv.43-45: 普隆 0.6 / 0.7 / 40-46 / 54-62
 # Below that greens read 100 % as well as 20 %, there the climb from the cheapest one stays
 START_CARDS = ((43, 'blue', True), (26, 'blue', False))
+
+# A kibo that broke free locks at a better rate with the same card, 1.03 to 1.2 of it (37 pairs of throws of 12-07 to
+# 12-25); the same rate or less is the next kibo
+RATE_RISE = 1.02
 
 
 class AimHold:
@@ -459,12 +464,16 @@ def while_catching(catch):
 
 
 class KiboCatchUI(UI):
+    # If the kibo locked after a hit may be the next one, the one that was hit caught. False where only one is thrown at
+    CATCH_PACK = True
     # Species of the last kibo caught, None if unknown
     caught_kibo: 'KiboSpecies | None' = None
     # The name the showcase or the notice of the last catch read, '' if none (a special kibo: 异色.../星彩...)
     caught_name = ''
     # If it was the notice: that has the species only, 黑白无安 for a 星彩 one (live 12-25)
     caught_notice = False
+    # Kibo the last catch() that ended 'caught' got: in a pack the next one stands under the crosshair at once
+    caught_times = 1
     # If the last catch() locked on a kibo, caught or not
     kibo_seen = False
     # If catch() runs: only then star-link mode is meant to be open
@@ -493,7 +502,8 @@ class KiboCatchUI(UI):
     aim_offset = (0, 0)
     # What the hunt knew of the kibo before star-link (plate y on the world HUD, approach steps), for the throw log
     kibo_sighted = None
-    # The throws of the last catch(): dict(plate, offset, rate, result 'hit' / 'miss')
+    # The throws of the last catch(): dict(how, plate, offset, rate, panel: catches of the species before it, result
+    # 'caught' / 'likely': used its card up and nothing told more / 'hit_failed' / 'miss_refunded' / 'unknown')
     throws_log = []
     _card_stock = None
     _catch_record = None
@@ -1335,6 +1345,7 @@ class KiboCatchUI(UI):
         min_rate=0.,
         adsorb=False,
         goal=None,
+        quick=False,
     ):
         """
         Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
@@ -1354,6 +1365,9 @@ class KiboCatchUI(UI):
                 `self.aim_low_rate = True` so the caller can step up to a stronger non-boss card
             goal (int): If the lock panel shows this many star-link catches of the species or more, cancel without
                 throwing and set `self.aim_full = True`; None to throw at any species
+            quick (bool): No sweep, unless an HP bar is in sight. After a hit: a kibo that broke free fights her, and
+                star-link mode does not open again in a fight. Without one the sweep ended with nothing in 31 of 54
+                cases, 36 s after the hit; the look round of the world HUD finds the next kibo by its plate
 
         Returns:
             bool: If thrown at a kibo
@@ -1385,6 +1399,8 @@ class KiboCatchUI(UI):
                 self.aim_how = 'assist'
             elif use_plates and self.aim_plate(hold, offset=offset) and self.aim_lock_still(hold):
                 self.aim_how = 'plate'
+            elif quick and not enemy_bars(self.device.image):
+                logger.info('Nothing under the crosshair and no HP bar in sight after the hit, no sweep')
             elif self.aim_find(hold, sweep, **({'move_wait': move_wait} if move_wait else {})):
                 found_offset = hold.offset
                 if not use_plates or offset == (0, 0):
@@ -1507,12 +1523,88 @@ class KiboCatchUI(UI):
             dx, dy = bx1 - 55, by1 - 444
             area = (max(0, 110 + dx), max(0, 382 + dy), min(1280, 350 + dx), min(720, 410 + dy))
             name = Ocr(area, name='OCR_CATCH_NOTICE_NAME').ocr_single_line(self.device.image)
-            self.caught_name, self.caught_notice = name, bool(name)
+            if not name:
+                # The name is drawn a moment after the notice
+                return True
+            self.caught_name, self.caught_notice = name, True
             self.caught_kibo = KiboSpecies.find_ocr(name)
             if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
             logger.attr('KiboCaught', self.caught_kibo)
         return True
+
+    @staticmethod
+    def is_hit_caught(row, panel, rate, same_card):
+        """
+        If a card that was used up caught its kibo, told by the next lock. The game tells it only after star-link mode
+        is closed, and in a pack the next kibo is thrown at before that: 94 cards used up from 12-07 to 12-25 were 24
+        catches in the books, their rates add up to 60.
+
+        Args:
+            row (dict): The throw, of throws_log
+            panel (int | None): Star-link catches of the species locked now, None if not shown
+            rate (float): Of this lock, 0 if not read
+            same_card (bool): If the same kind of card is selected
+
+        Returns:
+            bool | None: None if this lock does not tell, another species mostly
+        """
+        before = row['panel']
+        if None not in (before, panel) and min(before, panel) < LIMIT:
+            return {before: False, before + 1: True}.get(panel)
+        if same_card and row['rate'] > 0 and rate > 0:
+            return rate <= row['rate'] * RATE_RISE
+        return None
+
+    @staticmethod
+    def _hit_close(row, caught):
+        """
+        Args:
+            row (dict): A throw that used its card up
+            caught (bool | None): None if nothing told it: 'likely' if it was thrown at 50 % or more
+        """
+        if caught is None:
+            row['result'] = 'likely' if row['rate'] >= 50 else 'hit_failed'
+        else:
+            row['result'] = 'caught' if caught else 'hit_failed'
+        logger.info(f'Star-link hit at {row["rate"]}%, {row["panel"]}/{LIMIT} before: {row["result"]}')
+
+    def _throws_with(self, *results):
+        return [row for row in self.throws_log if row['result'] in results]
+
+    def _catches_close(self, open_hit):
+        """
+        Star-link mode is closed and something was caught. The notice in sight is the one of the first catch, the others
+        follow seconds later.
+
+        Args:
+            open_hit (dict | None): The last throw, if nothing told what became of the kibo
+        """
+        if not self._throws_with('caught'):
+            used = self._throws_with('hit_failed', 'unknown') or self.throws_log
+            (self._throws_with('likely') or used[-1:])[0]['result'] = 'caught'
+        if open_hit is not None and open_hit['result'] != 'caught':
+            self._hit_close(open_hit, None)
+        self.caught_times = max(len(self._throws_with('caught', 'likely')), 1)
+
+    def _catch_record_add(self):
+        """
+        Write the sure catches of the last catch() down for the species of the first one, the only name that is read.
+        One too few is set right by the lock panel of the next one, for one too many nobody goes there again.
+        """
+        record = self.kibo_catch_record()
+        rows = self._throws_with('caught', 'likely')
+        count = rows[0]['panel'] if rows and rows[0]['result'] == 'caught' else None
+        if count is None:
+            record.caught(self.caught_kibo)
+        else:
+            for row in self._throws_with('caught'):
+                # Another number is another species, its own is set right at its next lock
+                count += int(row['panel'] == count)
+            record.set(self.caught_kibo, count)
+        record.save()
+        self.kibo_codex_add(self.caught_kibo)
+        logger.attr('KiboProgress', f'{self.caught_kibo} {record.count(self.caught_kibo)}/{LIMIT}')
 
     def is_kibo_box_full_toast(self):
         """
@@ -1568,7 +1660,7 @@ class KiboCatchUI(UI):
                 many already. None for a farm target or a special kibo, any number is wanted
 
         Returns:
-            str: 'caught';
+            str: 'caught', also if a throw after it was not: `caught_times` tells how many;
                 'escaped' if `stop_on_escape=True` and a hit card broke free;
                 'none' if no kibo came under the crosshair;
                 'low_rate' if the rate is below `min_rate`, nothing was thrown;
@@ -1589,6 +1681,7 @@ class KiboCatchUI(UI):
         self.caught_notice = False
         self.kibo_seen = False
         self.throws_log = []
+        self.caught_times = 1
         result = None
         knocked = False
         thrown = 0
@@ -1597,8 +1690,8 @@ class KiboCatchUI(UI):
         self._card_counts = self._card_slots = None
         card_count = None
         thrown_card = None
-        # Catches of the species before this one, from the lock panel
-        progress = None
+        # The last throw, while it used its card up and nothing told what became of the kibo; and its card
+        open_hit = hit_slot = None
         card_min_index = max(0, int(card_min_index or 0))
         card_slot_index = card_min_index
         card_can_upgrade = (not boss and card == 'cheapest' and step_up)
@@ -1631,17 +1724,24 @@ class KiboCatchUI(UI):
         # A last throw that hit can end on the StarLink banner and the catch notice after the card column read
         # "not caught" (live 12-20: 浮蝶 counted missed, its notice on the HUD 3 s later)
         late_timer = Timer(4, count=8)
-        # The notice is drawn line by line, its name first, a moment after the HUD is back (live 12-25). 6 of 12 catches
+        # The notice is drawn line by line, its name last, up to 3 s after the HUD is back (live 12-25). 6 of 12 catches
         # of 12-22 to 12-24 ended without a name and were not counted for their species
-        name_timer = Timer(3, count=5)
+        name_timer = Timer(5, count=8)
         opened = False
         for _ in self.loop(skip_first=skip_first_screenshot):
             self.starlink_look()
+            if result not in (None, 'caught') and self._throws_with('caught'):
+                # One of the throws before was a catch, whatever ended it. A lack of cards shows again at the next one
+                result = 'caught'
             if result is not None and self.is_in_main():
-                if result == 'caught' and self.caught_kibo is None and not self.handle_catch_notice():
-                    name_timer.start()
-                    if not name_timer.reached():
-                        continue
+                if result == 'caught' and self.caught_kibo is None:
+                    name = self.caught_name
+                    self.handle_catch_notice()
+                    if self.caught_kibo is None and (not name or name != self.caught_name):
+                        # An unknown name counts once it is read twice the same
+                        name_timer.start()
+                        if not name_timer.reached():
+                            continue
                 if result == 'missed' and thrown:
                     if self.handle_catch_notice() or self.appear(STARLINK_SUCCESS):
                         # The StarLink banner of the world HUD too (live 12-21: 14 of 18 catches read as missed)
@@ -1769,14 +1869,17 @@ class KiboCatchUI(UI):
                     miss_timer.clear()
                     result = 'caught'
                     continue
-                logger.info('Star-link not caught')
+                logger.info('Star-link not caught, or not yet told')
                 if self.throws_log and count is not None and card_count is not None:
                     self.throws_log[-1]['result'] = {card_count: 'miss_refunded', card_count - 1: 'hit_failed'}.get(
                         count, 'unknown')
+                    if self.CATCH_PACK and not boss and self.throws_log[-1]['result'] == 'hit_failed':
+                        open_hit, hit_slot = self.throws_log[-1], card_slot_index
                 if count is not None:
                     card_count = count
                     if thrown_card is not None:
                         self.kibo_card_stock().set_card(thrown_card, count)
+                        stock_synced = True
                     if count <= reserve:
                         # Do not throw into the reserve on the next attempt; re-select (e.g. purple -> gold) or stop
                         card_checked = False
@@ -1858,9 +1961,15 @@ class KiboCatchUI(UI):
                 aim_kwargs['min_rate'] = WILD_MIN_RATE
             if min_rate > 0:
                 aim_kwargs['min_rate'] = min_rate
+            if open_hit is not None:
+                aim_kwargs['quick'] = True
             aimed = self.starlink_aim(**aim_kwargs)
             # Of this throw only: the next lock may be another species
             progress = self.aim_progress
+            if open_hit is not None and (aimed or self.aim_full or self.aim_low_rate):
+                self._hit_close(open_hit, self.is_hit_caught(
+                    open_hit, progress, self.aim_rate, same_card=card_slot_index == hit_slot))
+                open_hit = None
             if not aimed:
                 if self.aim_full:
                     self.kibo_seen = True
@@ -1883,11 +1992,11 @@ class KiboCatchUI(UI):
             self.kibo_seen = True
             throw_timer.reset()
             settle_timer.reset()
-            wait_settle = False
+            wait_settle = stock_synced = False
             plate = self.aim_last[0] if self.aim_last else None
             self.throws_log.append({'how': self.aim_how, 'rate': self.aim_rate, 'plate': plate,
                                     'offset': offset if plate else None, 'sighted': self.kibo_sighted,
-                                    'count': card_count, 'result': 'unknown'})
+                                    'count': card_count, 'panel': progress, 'result': 'unknown'})
             logger.info(f'Star-link throw {thrown}: plate {plate}, offset {offset if plate else "-"}')
 
         self.knocked_out = self.knocked_out + 1 if knocked and result != 'caught' else 0
@@ -1900,22 +2009,20 @@ class KiboCatchUI(UI):
         self.last_card_min_index = card_min_index
         if high_pitch and not pitch_leveled and self.is_in_main():
             self._level_camera_pitch()
+        if self._throws_with('caught'):
+            result = 'caught'
         if result == 'caught' and self.throws_log:
-            self.throws_log[-1]['result'] = 'caught'
+            if self.throws_log[-1]['result'] == 'unknown' and not knocked:
+                # Star-link mode closed by itself
+                open_hit = self.throws_log[-1]
+            self._catches_close(open_hit)
         if thrown_card is not None:
             stock = self.kibo_card_stock()
             if result == 'caught' and not stock_synced:
                 stock.consume(thrown_card, 1)
             stock.save()
         if result == 'caught' and self.caught_kibo is not None:
-            record = self.kibo_catch_record()
-            if progress is None:
-                record.caught(self.caught_kibo)
-            else:
-                record.set(self.caught_kibo, progress + 1)
-            record.save()
-            self.kibo_codex_add(self.caught_kibo)
-            logger.attr('KiboProgress', f'{self.caught_kibo} {record.count(self.caught_kibo)}/{LIMIT}')
+            self._catch_record_add()
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')
         return result
