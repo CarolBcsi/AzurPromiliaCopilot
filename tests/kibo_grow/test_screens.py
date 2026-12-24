@@ -57,7 +57,7 @@ class TestFeed:
         bat = species_by_name('小夜蝠')
         target = SimpleNamespace(goal=SimpleNamespace(owner='末音'), final=bat)
         for name, value in (('kibo_enter', 5), ('feed_kibo_read', (bat, 80, 6367)), ('vein_grow', 0),
-                            ('tab_set', None), ('box_goto', None), ('box_select', True), ('ui_ensure', None)):
+                            ('tab_set', None), ('kibo_house_goto', True), ('box_select', True), ('ui_ensure', None)):
             monkeypatch.setattr(main, name, lambda *args, value=value, **kwargs: value)
         monkeypatch.setattr(grow, 'target_of', lambda targets, species: target)
         monkeypatch.setattr(main, 'factor_fruit_feed', lambda target, factors, log: spent.append('fruit') or factors)
