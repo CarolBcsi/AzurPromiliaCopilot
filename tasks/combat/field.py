@@ -89,12 +89,11 @@ FIELD_RETREAT_RUN = 5
 FIELD_LEAVE_CLEAR = 3
 FIELD_LEAVE_FIGHT = 90
 # A fight can go on with nothing of it on screen (12-24 12:59 and 18:25: 编队 and 家园 refused after a camp was won, the
-# whole HUD as in peace). Turns that show the rest of the world, degrees each, seconds of looking after one, and seconds
-# without a sign before the first one of a fight that seems over
+# whole HUD as in peace). Turns that show the rest of the world after FIELD_END, degrees each, and seconds of looking
+# after one
 FIELD_LOOK_TURNS = 2
 FIELD_LOOK_DEGREES = 120
-FIELD_LOOK_SECONDS = 1.5
-FIELD_LOOK_AFTER = 1
+FIELD_LOOK_SECONDS = 1
 # Metres from here to the landing of the teleport that ends such a fight, and teleports to try. Enemies turn back 20 m
 # from their group
 FIELD_AWAY_METRES = 50
@@ -187,6 +186,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     # If the task can turn the view and teleport (FieldWorldGuard), and if it looks around before a fight counts as won
     FIELD_CAN_LEAVE = False
     FIELD_LOOK_ROUND = False
+    # The view was turned with nothing in sight. An enemy that shows up then has no more than its HP bar, it may be a
+    # special kibo: it is not hit, whatever SpecialKibo.Unproven says (the owner's rule, 12-24). Until the plate of an
+    # enemy of this task was read and attacked
+    _field_turned = False
 
     def field_timers_reset(self):
         """
@@ -317,6 +320,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self._field_idle = not on
             return True
         if self._field_own:
+            self._field_turned = False
             self.field_attack()
         return True
 
@@ -561,9 +565,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             clear_frames (int): Screenshots without a fight that end it
             check_challenge (bool): After a blocked menu entry: an active world challenge counts as a fight too, and
                 the fight is over only after FIELD_LEAVE_CLEAR seconds without any sign (enemies that chase come
-                back on screen within them). If there was none at all the game knows better than the screen: a look
-                all around, then a teleport away (FIELD_CAN_LEAVE). Under field_strict, or where she stands is not
-                known, the teleport at once
+                back on screen within them). If there was none at all the game knows better than the screen: a
+                teleport away (FIELD_CAN_LEAVE). Under field_strict, or where she stands is not known, at once
             fight (bool): Fight what fights first (field_fight, nothing started, special kibo never attacked, nothing
                 at all under field_strict), run back only if that does not end it. Every retreat-only
                 try in production failed (12-20 04:04, 12-22 00:01 and 01:34): the enemies chased, or the runs led back
@@ -592,7 +595,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         fought = not fight or self.field_must_leave()
         timeout = Timer(seconds).start()
         quiet = Timer(FIELD_LEAVE_CLEAR, count=clear_frames)
-        seen, turns = False, 0
+        seen = False
         for _ in self.loop(skip_first=False):
             if timeout.reached():
                 logger.warning(f'Still in a fight after {seconds} s')
@@ -620,13 +623,15 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 self.control_release()
                 result = self.field_fight(timeout=FIELD_LEAVE_FIGHT, provoke=False, shiny_action='abort')
                 logger.info(f'Fought back before the menu: {result}')
+                if result == 'left':
+                    return self.field_go_away()
                 clear.clear()
-                quiet = Timer(FIELD_LEAVE_CLEAR, count=clear_frames)
+                quiet.clear()
                 timeout.reset()
                 continue
             if fighting or challenge:
                 clear.clear()
-                quiet = Timer(FIELD_LEAVE_CLEAR, count=clear_frames)
+                quiet.clear()
                 self.control_release()
                 # Away from the battle field (20 m around the enemy group) and never back into it: back from an enemy
                 # on screen, forward from a challenge whose enemies are behind the camera, then the same way turned
@@ -646,12 +651,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if quiet.start().reached():
                     if seen or not can_leave:
                         return True
-                    if turns >= FIELD_LOOK_TURNS:
-                        logger.warning('The menu is shut by a fight that is nowhere to be seen, away from here')
-                        return self.field_go_away()
-                    turns += 1
-                    self.field_look_behind()
-                    quiet = Timer(FIELD_LOOK_SECONDS, count=2)
+                    # No look around: what a turn would show is not hit
+                    logger.warning('The menu is shut by a fight that is nowhere to be seen, away from here')
+                    return self.field_go_away()
             elif clear.start().reached():
                 return True
         return False
@@ -696,7 +698,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 'shiny' special/shiny boss encountered and aborted safely,
                 'shiny_starlink' special/shiny boss encountered with `shiny_action == 'starlink_only'`,
                 'catch_ready' boss HP reached `<= catch_hp`, 'timeout',
-                'unproven' left without a hit, the enemies may be special kibo (field_must_leave)
+                'unproven' left without a hit, the enemies may be special kibo (field_must_leave),
+                'left' the fight goes on with an enemy that only a turn of the view showed (_field_turned), nothing
+                pressed since, the caller goes away from it
 
         Pages:
             in: page_main
@@ -729,8 +733,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         boss_confirmed_normal = 0
         boss_shiny_hits = 0
         boss_name_checked_at = 0.
-        # Turns of the view since the last sign of the fight
+        # Turns of the view after the last sign of the fight
         turns = 0
+        self._field_turned = False
         # Bars and plates of the last frame: one alone counts from its second frame, a red effect may look like a
         # bar, the flash of a skill like the icon of a plate
         bars_shown = Timer(FIELD_CONFIRM, count=1)
@@ -908,12 +913,19 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if not boss_lock_hold.started():
                         boss_lock_hold.start()
                     boss_locked = not boss_lock_hold.reached()
+                if primary_active and self._field_turned and (boss is None or bar is None):
+                    self.control_release()
+                    logger.attr('FieldLeft', f'an enemy that only a turn of the view showed, {len(bars)} HP bars and '
+                                             f'nothing that says what it is, {"after" if fought else "before"} the '
+                                             f'fight: not attacked')
+                    result = 'left'
+                    break
                 if primary_active or boss_locked:
                     if not fought and self.FIELD_LOOKS:
                         self.device.screenshot_interval_set('combat')
                     fought = True
+                    self._field_turned = False
                     idle.clear()
-                    turns = 0
                     if plates and not kibo:
                         # A plate on this frame only: nothing pressed until the next frame tells
                         self.control_release()
@@ -1063,14 +1075,16 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             # Re-lock camera once in case an agile boss (e.g. 幻域兽·阿玛尔蒂亚) leaped behind us
                             self.field_tap(FIGHT_LOCKON)
                         idle.start()
-                    if self.FIELD_LOOK_ROUND and boss is None:
+                    if self.FIELD_LOOK_ROUND and boss is None and idle.reached():
                         if bars:
                             # On its first look, the next one tells if an enemy fights there
                             continue
-                        if turns < FIELD_LOOK_TURNS and idle.current_time() >= FIELD_LOOK_AFTER:
-                            # What fights may be out of the picture, the wait is long enough to look for it
+                        if turns < FIELD_LOOK_TURNS:
+                            # What fights may be out of the picture. What comes back by itself did so by now
                             turns += 1
+                            self._field_turned = True
                             self.field_look_behind()
+                            idle = Timer(FIELD_LOOK_SECONDS, count=2).start()
                             continue
                     if idle.reached():
                         logger.info('Nothing left on screen, the fight is over')

@@ -261,7 +261,7 @@ class UI(RescueHandler):
     def ui_leave_combat(self):
         """
         The game refused a page because of a fight (战斗中不可调整编队, 交战状态下无法进行该操作). That is the proof of
-        it, the screen may show nothing. A task that fights in the open world fights back, looks all around, else
+        it, the screen may show nothing. A task that fights in the open world fights back what is in front of her, else
         teleports away; any other task hits nothing and teleports away at once.
 
         Returns:

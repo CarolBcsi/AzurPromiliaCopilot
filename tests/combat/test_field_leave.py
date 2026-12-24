@@ -10,7 +10,7 @@ from alasio.testing.screenshot import image
 
 from module.config.config import Config
 from tasks.combat import enemy as enemy_module
-from tasks.combat.field import FIELD_AWAY_METRES, FIELD_LEAVE_CLEAR, FIELD_LOOK_TURNS, FieldCombat
+from tasks.combat.field import FIELD_AWAY_METRES, FIELD_LEAVE_CLEAR, FieldCombat
 from tasks.combat.leave import FieldLeave
 from tasks.map.keywords import MapPlane
 from tasks.map.world.world import World
@@ -118,21 +118,18 @@ class TestFieldLeave:
 
 
 class LeaveWorld(Leave):
-    """The same with a map: what fights is in the view after turn `behind` (None: nowhere)"""
+    """The same with a map"""
     FIELD_CAN_LEAVE = True
 
-    def __init__(self, clock, signs=(), behind=None, **kwargs):
+    def __init__(self, clock, signs=(), **kwargs):
         super().__init__(clock, signs, **kwargs)
-        self.behind = behind
-        self.turns = self.teleports = 0
+        self.teleports = 0
 
     def field_place_known(self):
         return True
 
     def field_look_behind(self):
-        self.turns += 1
-        if self.turns == self.behind:
-            self.signs = [True] * 50
+        pytest.fail('turned: what a turn shows is not hit')
 
     def field_go_away(self):
         self.teleports += 1
@@ -146,20 +143,19 @@ class TestNowhereToBeSeen:
         main = signs(LeaveWorld(clock))
         start = clock.now
         assert main.field_leave_combat(check_challenge=True, fight=True) is True
-        assert (main.turns, main.teleports) == (FIELD_LOOK_TURNS, 1)
-        assert main.fights == main.runs == []
-        assert clock.now - start < 15
+        assert main.teleports == 1 and main.fights == main.runs == []
+        assert clock.now - start < 6
 
-    @pytest.mark.parametrize('behind', [1, 2])
-    def test_fights_what_is_behind_her(self, clock, signs, behind):
-        main = signs(LeaveWorld(clock, behind=behind))
+    def test_a_fight_left_on_the_way_to_a_menu(self, clock, signs):
+        # Fought back, and then only a turn of the view showed another enemy
+        main = signs(LeaveWorld(clock, [True] * 50, fight_result='left', fight_ends=False))
         assert main.field_leave_combat(check_challenge=True, fight=True) is True
-        assert (len(main.fights), main.turns, main.teleports) == (1, behind, 0)
+        assert (len(main.fights), main.runs, main.teleports) == (1, [], 1)
 
     def test_a_fight_that_was_seen_ends_as_before(self, clock, signs):
         main = signs(LeaveWorld(clock, [True] * 50))
         assert main.field_leave_combat(check_challenge=True, fight=True) is True
-        assert (len(main.fights), main.turns, main.teleports) == (1, 0, 0)
+        assert (len(main.fights), main.teleports) == (1, 0)
 
     def test_enemies_that_chase(self, clock, signs):
         # 12-22 01:34: 40 s of runs, then a restart
@@ -173,27 +169,19 @@ class TestNowhereToBeSeen:
         main.field_strict = lambda boss=None: True
         main.field_clear = lambda: pytest.fail('scanned')
         assert main.field_leave_combat(check_challenge=True, fight=True) is True
-        assert (main.fights, main.turns, main.teleports) == ([], 0, 1)
+        assert (main.fights, main.teleports) == ([], 1)
 
     def test_unknown_place_hits_nothing_back(self, clock, signs):
         # Without a place nobody can ask the census of the big map if a special kibo stands here
         main = signs(LeaveWorld(clock, [True] * 50))
         main.field_place_known = lambda: False
         assert main.field_leave_combat(check_challenge=True, fight=True) is True
-        assert (main.fights, main.turns, main.teleports) == ([], 0, 1)
-
-    def test_out_of_it_takes_as_long_after_a_turn(self, clock, signs):
-        main = signs(LeaveWorld(clock, behind=1))
-        ended = []
-        fight = main.field_fight
-        main.field_fight = lambda **kwargs: (fight(**kwargs), ended.append(clock.now))[0]
-        assert main.field_leave_combat(check_challenge=True, fight=True) is True
-        assert clock.now - ended[0] >= FIELD_LEAVE_CLEAR
+        assert (main.fights, main.teleports) == ([], 1)
 
     def test_no_refusal_no_teleport(self, clock, signs):
         main = signs(LeaveWorld(clock))
         assert main.field_leave_combat() is True
-        assert main.turns == main.teleports == 0
+        assert main.teleports == 0
         main = signs(LeaveWorld(clock, [True] * 400, fight_ends=False))
         assert main.field_leave_combat() is False
         assert main.teleports == 0
@@ -218,6 +206,15 @@ class TestFieldLeaveTask:
         main.field_go_away = lambda: went.append('teleport') or True
         assert main.field_leave_combat(check_challenge=True, fight=True) is True
         assert went == ['teleport']
+
+    def test_place_known(self, clock):
+        main = FieldLeave(Config('template'), device=SimDevice(clock))
+        assert not main.field_place_known()
+        main.minimap.set_plane(100000)
+        assert not main.field_place_known()
+        main.minimap.set_plane(100000, position=(-409., -123.))
+        main.minimap.position = (-409., -123.)
+        assert main.field_place_known()
 
     def test_the_task_knows_where_she_is_afterwards(self, clock, monkeypatch):
         plane = MapPlane.find(100000)
