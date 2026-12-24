@@ -26,17 +26,21 @@ from module.base.words import has_any_word
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.marker import (
     SpecialMarker, is_minimap_plain, marker_bearing, marker_turn, minimap_special, special_markers)
-from tasks.kibo.special_plate import SpecialPlate, special_fight_plates, special_plates
+from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.map.control.state import is_riding
 
 # Seconds between two looks on the frames of a walk or a fight (~50 ms each); a hit is looked at again on the next
 # frame, two in a row count
 LOOK_INTERVAL = 1.
 LOOK_CONFIRM = 2
-# A fight hides the marker, the word SPECIAL above the HP bar tells it then (tasks/kibo/special_plate.py). The whole
-# screen is looked at for it too, at most every so many seconds: above the bars alone it was read on 47 of 63 pictures
-# of a fight that show it, the bar of a special kibo is missed as often as any other (12-23)
-PLATE_INTERVAL = 2.
+# A fight hides the marker, the word SPECIAL above the HP bar tells it then (tasks/kibo/special_plate.py). Without a
+# bar in sight the whole screen is looked at for it, at most every so many seconds
+PLATE_INTERVAL = 3.
+# With one too, in a thread (PlateSearch): above the bars alone it was read on 47 of 63 pictures of a fight that show
+# it, the bar of a special kibo is missed as often as any other (12-23). Seconds between two searches, and how old the
+# picture of a result may be
+SEARCH_INTERVAL = 2.
+SEARCH_OLD = 6.
 # A special kibo that was left (the player's setting, no card, out of reach): its marker is not followed again within
 # this many metres for this many seconds
 LEFT_METRES = 50.
@@ -311,6 +315,8 @@ class SpecialWatch:
     _special_last = None
     _special_time = 0.
     _special_plate_time = 0.
+    # The PlateSearch of a fight
+    _special_search = None
     # The first of these hits, (SpecialSight, screenshot)
     _special_first = None
     # The SpecialSight that was confirmed
@@ -439,7 +445,8 @@ class SpecialWatch:
     def _special_plate_look(self):
         """
         Returns:
-            list[SpecialPlate]: Plates with the word SPECIAL, in a fight and close by no marker shows
+            list[SpecialPlate]: Plates with the word SPECIAL, in a fight and close by no marker shows. Beside the bars
+                of a fight they come from a picture up to SEARCH_OLD s ago, a look at this one has to confirm them
         """
         from tasks.combat.enemy import enemy_bars
         image = self.device.image
@@ -447,11 +454,37 @@ class SpecialWatch:
         plates = special_fight_plates(image, bars) if bars else []
         if plates:
             return plates
-        now = time.time()
-        if not self._special_hits and now - self._special_plate_time < PLATE_INTERVAL:
+        now, since = time.time(), self._special_plate_time
+        if self._special_hits:
+            self._special_plate_time = now
+            return special_plates(image)
+        if bars:
+            return self._special_plate_search(now)
+        if now - since < PLATE_INTERVAL:
             return []
         self._special_plate_time = now
         return special_plates(image)
+
+    def _special_plate_search(self, now):
+        """
+        The whole screen beside the bars of a fight. The fight goes on while it is searched
+
+        Args:
+            now (float): time.time()
+
+        Returns:
+            list[SpecialPlate]: Of the last search, none of a picture from before the end of the last fight
+        """
+        if self._special_search is None:
+            self._special_search = PlateSearch()
+        plates, shown = self._special_search.take()
+        if plates and (now - shown > SEARCH_OLD or shown <= self._special_fight_at):
+            logger.info(f'SPECIAL was read on a picture {now - shown:.1f} s old, not of this fight: {plates}')
+            plates = []
+        if not plates and now - self._special_plate_time >= SEARCH_INTERVAL \
+                and self._special_search.start(self.device.image, now):
+            self._special_plate_time = now
+        return plates
 
     def special_look(self, interval=LOOK_INTERVAL, fight=False):
         """
@@ -618,9 +651,16 @@ class SpecialWatch:
         """
         sight = self.special_look(fight=True)
         if sight is None and self._special_hits:
+            self.special_seen_first()
             self.device.screenshot()
             sight = self.special_look(interval=0., fight=True)
         return sight
+
+    def special_seen_first(self):
+        """
+        A sign of a special kibo on one look of a fight, before the next one tells if it is one. Overridden where
+        something is attacked
+        """
 
     def special_after_fight(self, timeout=20.):
         """

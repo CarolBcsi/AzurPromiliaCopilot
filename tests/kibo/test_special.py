@@ -2,6 +2,7 @@
 The reaction to a special kibo nearby: the marker on two frames, what the walk and the fights do then, the player's
 choice per kind, and that nothing but a plain 珍迹 kibo is ever hit.
 """
+import threading
 import time
 from types import SimpleNamespace
 
@@ -11,12 +12,12 @@ import pytest
 from module.config.config import Config
 from module.exception import RequestHumanTakeover
 from tasks.combat.field import FieldCombat, FieldWorldGuard
-from tasks.kibo import special, special_catch
+from tasks.kibo import special, special_catch, special_plate
 from tasks.kibo.marker import SpecialMarker
 from tasks.kibo.special import (
     FLASH, OFF_COLOR, RARE, STAR_COLOR, SpecialSight, special_kind, special_reaction, species_cut)
 from tasks.kibo.special_catch import SpecialKiboCatch
-from tasks.kibo.special_plate import SpecialPlate
+from tasks.kibo.special_plate import PlateSearch, SpecialPlate
 from tasks.map.keywords import Teleport
 from tasks.map.world.world import World
 
@@ -360,19 +361,48 @@ class TestPlateInAFight:
         world._special_time = 0
         assert world.special_look_now().position == pytest.approx((100., 110.))
 
-    def test_the_whole_screen_beside_a_bar(self, world, monkeypatch):
-        """The bar of the special kibo is not recognized, that of another enemy is"""
-        world.shown, looks = [], []
-        monkeypatch.setattr(special, 'special_plates', lambda image: looks.append(1) or [SpecialPlate((640, 300), 36)])
+    @pytest.fixture
+    def beside(self, world, monkeypatch):
+        """The bar of the special kibo is not recognized, that of another enemy is. `found` holds the search back"""
+        world.shown, world.searched, world.found = [], [], threading.Event()
+
+        def search(image):
+            world.searched.append(threading.current_thread().name)
+            world.found.wait(5)
+            return [SpecialPlate((640, 300), 36)]
+
+        monkeypatch.setattr(special_plate, 'special_plates', search)
+        monkeypatch.setattr(special, 'special_plates', search)
         monkeypatch.setattr(special, 'special_fight_plates', lambda image, bars: [])
         monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: ['bar'])
-        world.special_look(interval=0., fight=True)
-        assert world._special_hits == 1 and len(looks) == 1
-        # Then not on every look, unless there is something to confirm
-        world._special_hits = 0
-        assert world._special_plate_look() == [] and len(looks) == 1
-        world._special_plate_time -= special.PLATE_INTERVAL
-        assert world._special_plate_look() and len(looks) == 2
+        return world
+
+    def test_the_fight_goes_on_while_the_screen_is_searched(self, beside):
+        # Not waited for, and one at a time
+        assert beside.special_look(interval=0., fight=True) is None and not beside._special_hits
+        beside._special_plate_time -= special.SEARCH_INTERVAL
+        assert beside._special_plate_look() == [] and beside.searched == ['PlateSearch']
+        beside.found.set()
+        beside._special_search.thread.join(5)
+        # The hit of the thread is confirmed on the next picture, by a look of its own
+        assert beside.special_look_now().position == pytest.approx((100., 110.))
+        assert beside.searched == ['PlateSearch', threading.current_thread().name]
+
+    @pytest.mark.parametrize('shown, fight_over', [(-special.SEARCH_OLD - 1., 0.), (-1., -.5)])
+    def test_a_picture_of_before_does_not_count(self, beside, shown, fight_over):
+        now = time.time()
+        beside._special_search, beside._special_plate_time = PlateSearch(), now
+        beside._special_fight_at = now + fight_over
+        beside._special_search.start(beside.device.image, now + shown)
+        beside.found.set()
+        beside._special_search.thread.join(5)
+        assert beside._special_plate_look() == [] and beside._special_search.thread is None
+
+    def test_a_search_that_fails(self, beside, monkeypatch):
+        monkeypatch.setattr(special_plate, 'special_plates', lambda image: 1 / 0)
+        beside._special_plate_look()
+        beside._special_search.thread.join(5)
+        assert beside._special_plate_look() == []
 
 
 class Fighter(FieldWorldGuard, FieldCombat, World):
@@ -398,6 +428,20 @@ class Fighter(FieldWorldGuard, FieldCombat, World):
 
 
 class TestFight:
+    def test_nothing_is_hit_until_the_second_look_is_over(self, config, monkeypatch):
+        """The second look misses the sign: no fight is started for a while all the same"""
+        main, done = Fighter(config, device=Device()), []
+        main.__dict__['minimap'] = tracker()
+        shown = [[MARKER], []]
+        monkeypatch.setattr(special, 'special_markers', lambda image: done.append('look') or shown.pop(0))
+        monkeypatch.setattr(special, 'minimap_special', lambda image: None)
+        monkeypatch.setattr(main, '_special_plate_look', lambda: [])
+        monkeypatch.setattr(main, 'control_release', lambda: done.append('release'))
+        monkeypatch.setattr('tasks.combat.field.special_kibo_near', lambda *args, **kwargs: None)
+        before = time.time()
+        assert main.field_special_kibo() is None
+        assert done == ['look', 'release', 'look'] and main._field_kibo_at >= before
+
     @pytest.mark.parametrize('gone, result', [(False, 'avoid'), (True, 'win')])
     def test_no_attack(self, config, monkeypatch, gone, result):
         main = Fighter(config, device=Device())
