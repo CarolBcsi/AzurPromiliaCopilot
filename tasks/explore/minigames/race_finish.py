@@ -37,6 +37,8 @@ UNDER_ASIDE, UNDER_LEAST, UNDER_OFF, OVER_HEAD = 8., 5., 4., 25.
 FLOOR_R, HEIGHT_OFF = 5., 3.
 # Days on which a claim is looked at without a chest in sight before it is dropped
 LOOK_DAYS = 3
+# Seconds the indicator of an opened chest may still stand there
+FADES = 4.
 # Tries before what is left waits for another visit
 CHEST_TRIES = 7
 
@@ -192,6 +194,24 @@ def _closed_chests(ui, places):
     return None
 
 
+def _closed_after(ui, places, before):
+    """
+    20039, 12-25 06:05: the indicator of the chest she had just opened stood there for 3 s more, until its things had
+    fallen. It was taken for another one, 40 s of walking round it followed and the chest did not count.
+
+    Args:
+        before: How many were closed before one was opened
+
+    Returns:
+        list[tuple] | None: See _closed_chests()
+    """
+    fades = Timer(FADES, count=3).start()
+    left = _closed_chests(ui, places)
+    while left is not None and len(left) >= before and not fades.reached():
+        left = _closed_chests(ui, places)
+    return left
+
+
 def _floor_under(ui, spec, places):
     """
     20042, 12-25 05:36: the flight to the finish came down at the foot of the tower its platform stands on. The chests
@@ -315,8 +335,8 @@ def open_finish_chests(ui, spec):
             _walk_to_chest(ui, spec, places, i, walks[i])
             walks[i] += 1
         stays = not ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., taps=4, retap=1.2, settle=.6)
-        if not stays:
-            left = _closed_chests(ui, places)
+        left = _closed_chests(ui, places) if stays else _closed_after(ui, places, len(closed))
+        if left is not None or not stays:
             opened += 1 if left is None else max(0, len(closed) - len(left))
             closed = left
     return opened, closed == []

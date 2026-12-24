@@ -87,6 +87,8 @@ class Finish:
         self.here, self.facing, self.camera, self.walks = (x + start[0], z + start[1]), 180., 40., []
         # Closed chests of other challenges, and looks until their distance can be read
         self.foreign, self.unreadable = [], 0
+        # Looks for which the indicator of an opened chest stays, and those still there: [place, looks]
+        self.fades, self.fading = 0, []
         # Metres she stands under the chests, and whether the flight up to them arrives
         self.under, self.flies, self.flights = 0., True, []
         self.high = spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
@@ -132,15 +134,17 @@ class Finish:
     def open(self, *args, **kwargs):
         taken = [tag for tag in self.rows() if tag not in self.stuck]
         self.closed = [tag for tag in self.closed if tag not in taken]
+        self.fading += [[self.places[tag], self.fades] for tag in taken]
         return bool(taken)
 
     def indicators(self, _):
         view = self.camera + GotoController.CONE_OFFSET
         self.unreadable -= 1
+        self.fading = [[place, looks - 1] for place, looks in self.fading if looks > 0]
         return [SimpleNamespace(distance=0 if place in self.foreign and self.unreadable >= 0
                                 else int(math.hypot(math.dist(self.here, place), self.under)), held=self.under > 5.,
                                 bearing=0. if self.under > 5. else angle_diff(bearing(self.here, place), view))
-                for place in [*(self.places[tag] for tag in self.closed), *self.foreign]]
+                for place in [*(self.places[tag] for tag in self.closed), *(f[0] for f in self.fading), *self.foreign]]
 
 
 @pytest.mark.usefixtures('slow_looks')
@@ -207,6 +211,17 @@ def test_a_far_chest_with_an_unreadable_distance_is_not_at_the_finish(monkeypatc
     finish.foreign, finish.unreadable = [(finish.here[0] + 40., finish.here[1])], looks
     race_finish.claim_finish(finish.ui, spec, 'cleared')
     assert finish.ui.chest_count == 2
+
+
+@pytest.mark.usefixtures('slow_looks')
+@pytest.mark.parametrize('closed', [('chest_2',), race_finish.TIERS])
+def test_the_indicator_of_an_opened_chest_that_stays_a_while_is_none(monkeypatch, closed):
+    # 20039, 12-25 06:05:09: it stood there for 3 s, and she walked round it for 40 s
+    spec = minigame_spec(20039)
+    finish = Finish(monkeypatch, spec, closed=closed)
+    finish.fades = 8
+    assert race_finish.open_finish_chests(finish.ui, spec) == (len(closed), True)
+    assert not finish.closed and len(finish.walks) <= len(closed)
 
 
 @pytest.mark.usefixtures('slow_looks')
