@@ -24,13 +24,24 @@ want from it: the choice is final. So here:
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
+from module.base.lang import game_lang
+from module.base.words import variants
 from tasks.bag.keywords import GiftBox
+from tasks.combat.keywords import CharacterKit
 from tasks.grow.keywords import RuneBox, RuneRecipe
 from tasks.item.keywords import Item
-from tasks.planner.model import item_text
+from tasks.planner.model import TEAM_ROW, item_text
 
 # Content tables of select boxes whose choice the plans never ask for: left for the player
 CHOICE_TABLES = ('common_item', 'pet_egg')
+# What keeps select boxes closed, for the dashboard: in the language of the game, as the names and words in it. Short, a
+# card of the Overview has room for 4 to 10 characters: that it was not read is in the name of the card
+HELD_BAG, HELD_PLAN = 'bag', 'plan'
+HELD_TEXT = {
+    'cn': {'member': '队员 {}', HELD_BAG: '背包', HELD_PLAN: '今天的规划'},
+    # ヘッドアクセサリー in the game
+    'jp': {'member': 'メンバー {}', HELD_BAG: 'バッグ', HELD_PLAN: '今日の計画', '头饰': '頭飾り'},
+}
 
 
 @dataclass
@@ -266,6 +277,34 @@ def star_boxes_left(boxes):
         dict[GiftBox, int]: Those without the 星赐启辉礼盒 and 首领星赐秘礼
     """
     return {box: n for box, n in boxes.items() if RuneBox.find_or_none(box.id) is None}
+
+
+def held_text(held):
+    """
+    Args:
+        held (list[tuple[str, str]]): Who was not read (CharacterKit cn, HELD_BAG, HELD_PLAN, TEAM_ROW and its number)
+            and the CN words of what it was, as in Plan.unread
+
+    Returns:
+        str: The first of them in one line, '末音 武器 +2', '-' for none
+    """
+    if not held:
+        return '-'
+    lang = game_lang()
+    texts = HELD_TEXT[lang]
+    who, what = held[0]
+    if who in (HELD_BAG, HELD_PLAN):
+        line = texts[who]
+    else:
+        kit = CharacterKit.find_or_none(who)
+        if who.startswith(TEAM_ROW):
+            who = texts['member'].format(who[len(TEAM_ROW):])
+        elif kit is not None:
+            who = kit.text(lang)
+        # variants() are the CN word and, if it is another one, that of JP
+        words = [texts.get(word) or (variants(word)[:2][-1] if lang == 'jp' else word) for word in what.split()]
+        line = ' '.join([who] + words)
+    return f'{line} +{len(held) - 1}' if len(held) > 1 else line
 
 
 def open_all(boxes):

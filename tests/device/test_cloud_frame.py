@@ -111,7 +111,8 @@ class TestScreenshot:
             image = device.screenshot_method()
         assert image.shape == (720, 1280, 3) and image[0, 0, 0] > 250 and image[0, 0, 2] < 5
         assert device._frame_time == pytest.approx(4999.88)
-        assert device.log == [('info', 'CloudWeb frames from the decoder: I420 1280x720 bt709 limited')]
+        assert device.log == [('info', 'CloudWeb frames from the decoder: I420 1280x720 bt709 limited, '
+                                       'how late they are is not told')]
 
     def test_a_clock_of_the_page_that_is_wrong_does_not_count(self, device):
         device._cdp.evaluate_blob.return_value = page_frame(at=1., age=50)
@@ -177,7 +178,8 @@ class TestScreenshot:
 
 
 # The script of the page in node, with a decoder that gives a frame each time the test asks. Of each frame: its place on
-# the clock of the sender (90 kHz, wraps at 32 bit) and when it comes, in ms
+# the clock of the sender (90 kHz, wraps at 32 bit) and when it comes, in ms. 'mute': the track gives nothing for a
+# moment, the page is asked and closes its tap
 LATE_PAGE = r"""
 const fs = require('fs');
 const frames = JSON.parse(process.argv[3]);
@@ -201,7 +203,8 @@ performance.now = () => clock;
 class Frame {
   constructor(sent) {
     Object.assign(this, { format: 'I420', visibleRect: { width: 640, height: 360 }, colorSpace: {} });
-    if (sent !== null) this.metadata = () => ({ rtpTimestamp: (4294900000 + sent * 90) % 4294967296 });
+    if (sent === 'throws') this.metadata = () => { throw new Error('closed'); };
+    else if (sent !== null) this.metadata = () => ({ rtpTimestamp: (4294900000 + sent * 90) % 4294967296 });
   }
   allocationSize() { return 8; }
   async copyTo() { return [{ offset: 0, stride: 640 }]; }
@@ -216,6 +219,12 @@ eval(fs.readFileSync(process.argv[2], 'utf8'));
 (async () => {
   const late = [];
   for (const [sent, comes] of frames) {
+    if (sent === 'mute') {
+      track.muted = true;
+      late.push(await __apcBridge.grabRaw(1000));
+      track.muted = false;
+      continue;
+    }
     clock = comes;
     const asked = __apcBridge.grabRaw(1000);
     await new Promise((r) => setImmediate(r));
@@ -237,8 +246,14 @@ class TestLatePicture:
     @pytest.mark.parametrize('frames, late', [
         # The second is the quickest one. The clock of the sender wraps between the second and the third
         ([(0, 100), (500, 560), (1000, 1100), (2000, 5060), (7000, 7060)], [0, 0, 40, 3000, 0]),
+        # A tap opened again goes on with the clock of its track
+        ([(0, 100), ('mute', 0), (1000, 4100)], [0, 'the track is muted', 3000]),
+        # Two clocks that drift apart by 50 ppm, an hour later
+        ([(0, 100), (3600000, 3600280)], [0, 0]),
+        # Another sender on the same track, its clock begins anywhere
+        ([(9000000, 100), (9000040, 140), (0, 180), (40, 1220)], [0, 0, 0, 1000]),
         # A browser that does not tell
-        ([(None, 100), (None, 5000)], [None, None])])
+        ([(None, 100), (None, 5000)], [None, None]), ([('throws', 100)], [None])])
     def test_the_page(self, tmp_path, frames, late):
         import shutil
         import subprocess
@@ -251,9 +266,10 @@ class TestLatePicture:
         out = subprocess.run(['node', str(tmp_path / 'page.js'), str(tmp_path / 'runtime.js'), json.dumps(frames)],
                              capture_output=True, text=True, timeout=60)
         assert out.returncode == 0 and out.stdout, out.stderr
-        assert json.loads(out.stdout) == [pytest.approx(ms) if ms is not None else None for ms in late]
+        assert json.loads(out.stdout) == [pytest.approx(ms, abs=1) if isinstance(ms, int) else ms for ms in late]
 
-    def test_told_once(self, device):
+    def test_told_once(self, device, monkeypatch):
+        monkeypatch.setattr(cloud_web.logger, 'attr', lambda name, text: None)
         device._frame_notes.add('CloudWeb frames from the decoder: I420 1280x720 bt709 limited')
         for late in (0., 900., 1600., 4200., 1000., 500., 900.):
             device._cdp.evaluate_blob.return_value = page_frame(late=late)
@@ -262,6 +278,17 @@ class TestLatePicture:
             ('warning', 'CloudWeb picture 1.6s late'),
             ('info', 'CloudWeb picture in time again after 0s, 4.2s late at most')]
         assert device.picture_late == pytest.approx(.9)
+
+    def test_the_number_now_and_then(self, device, monkeypatch):
+        # A stream whose number says nothing would not be seen in the log otherwise
+        now, told = [5000.], []
+        monkeypatch.setattr(cloud_web.time, 'time', lambda: now[0])
+        monkeypatch.setattr(cloud_web.logger, 'attr', lambda name, text: told.append((name, text)))
+        for _ in range(130):
+            device._cdp.evaluate_blob.return_value = page_frame(late=40.)
+            device.screenshot_method()
+            now[0] += 10
+        assert told == [('PictureLate', '0.04s')] * 3
 
     def test_not_told_by_the_browser(self, device):
         device._cdp.evaluate_blob.return_value = page_frame()
