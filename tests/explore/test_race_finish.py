@@ -141,10 +141,12 @@ class Finish:
         view = self.camera + GotoController.CONE_OFFSET
         self.unreadable -= 1
         self.fading = [[place, looks - 1] for place, looks in self.fading if looks > 0]
+        # An indicator shows within 30 m on the ground (stroll.py)
         return [SimpleNamespace(distance=0 if place in self.foreign and self.unreadable >= 0
                                 else int(math.hypot(math.dist(self.here, place), self.under)), held=self.under > 5.,
                                 bearing=0. if self.under > 5. else angle_diff(bearing(self.here, place), view))
-                for place in [*(self.places[tag] for tag in self.closed), *(f[0] for f in self.fading), *self.foreign]]
+                for place in [*(self.places[tag] for tag in self.closed), *(f[0] for f in self.fading), *self.foreign]
+                if place in self.foreign or math.hypot(math.dist(self.here, place), self.under) <= 30.]
 
 
 @pytest.mark.usefixtures('slow_looks')
@@ -267,7 +269,7 @@ def test_finished_race_with_chests_left_is_claimed_without_racing(monkeypatch):
 
 
 @pytest.mark.usefixtures('slow_looks')
-@pytest.mark.parametrize('pl, floor', [(20042, 206.), (10107, 101.), (20134, 235.)])
+@pytest.mark.parametrize('pl, floor', [(20042, 206.), (10117, 201.), (20134, 235.)])
 @pytest.mark.parametrize('flies', [True, False])
 def test_chests_on_a_platform_over_her_are_not_gone(monkeypatch, pl, floor, flies):
     # 20042, 12-25 05:36: at the foot of the tower, the chests 24 m over her, "none left" and the finish forgotten
@@ -291,6 +293,17 @@ def test_chests_on_a_platform_over_her_are_not_gone(monkeypatch, pl, floor, flie
 
 
 @pytest.mark.usefixtures('slow_looks')
+@pytest.mark.parametrize('pl, floor', [(10107, 101.), (12061, 106.)])
+def test_chests_too_far_over_her_for_an_indicator_are_kept(monkeypatch, pl, floor):
+    spec = minigame_spec(pl)
+    finish = Finish(monkeypatch, spec)
+    finish.under = finish.high[2] - floor
+    race_finish.remember_finish(finish.ui, spec, 'gold')
+    assert race_finish.claim_finish(finish.ui, spec, 'gold') == FAILED
+    assert not finish.flights and race_finish.pending_finish(finish.ui, spec) == 'gold'
+
+
+@pytest.mark.usefixtures('slow_looks')
 def test_a_chest_far_off_is_not_over_her(monkeypatch):
     # None is left at the finish, and one of the world stands 60 m away: no flight for it
     spec = minigame_spec(20042)
@@ -299,7 +312,7 @@ def test_a_chest_far_off_is_not_over_her(monkeypatch):
     finish.foreign = [(x + 60., z)]
     race_finish.remember_finish(finish.ui, spec, 'gold')
     assert race_finish.claim_finish(finish.ui, spec, 'gold') == FAILED
-    assert not finish.flights and race_finish.pending_finish(finish.ui, spec) is None
+    assert not finish.flights and race_finish.pending_finish(finish.ui, spec) == 'gold'
 
 
 def test_the_stop_of_a_finished_race_is_at_its_chests(monkeypatch):
