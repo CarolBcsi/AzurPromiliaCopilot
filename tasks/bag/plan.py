@@ -365,19 +365,13 @@ def plan_stock(stock) -> Dict[tuple, int]:
     return {item: n for item, n in stock.items() if not (item[0] == 'common_item' and item[1] in GiftBox.instances)}
 
 
-def plan_gained(plan, item, amount):
-    """Count what is in the bag now in a plan: in its stock, and no longer short"""
-    plan.close(item, amount)
-    plan.stock[item] = plan.stock.get(item, 0) + amount
-
-
 def plan_opened(plan, choice: Choice):
     """Count opened boxes in a plan: the boxes gone, the items there"""
     key = ('common_item', choice.box.id)
     if key in plan.stock:
         plan.stock[key] = max(plan.stock[key] - choice.count, 0)
     if choice.item is not None:
-        plan_gained(plan, choice.item, choice.amount)
+        plan.take(choice.item, choice.amount)
 
 
 def plan_crafted(plan, item, count):
@@ -388,7 +382,7 @@ def plan_crafted(plan, item, count):
     for table, ident, amount in recipe.materials:
         key = (table, ident)
         plan.stock[key] = max(plan.stock.get(key, 0) - amount * count, 0)
-    plan_gained(plan, item, count)
+    plan.take(item, count)
 
 
 def stock_boxes(stock) -> Dict[GiftBox, int]:

@@ -10,11 +10,14 @@ from alasio.testing.screenshot import image
 from assets.grow.gear.asset import (
     STAR_ONE_KEY, STAR_RANK_UP, STAR_RANK_UP_CANCEL, STAR_RANK_UP_CHECK, STAR_RESULT, STAR_REWARD_READY)
 from module.config.config import Config
+from tasks.combat.keywords import CharacterKit
+from tasks.dungeon.keywords import DailyDungeon
 from tasks.grow import star
 from tasks.grow.gear import OCR_RANK_UP_RANK
 from tasks.base.page import page_star_rank_up, page_star_result
 from tasks.grow.grow import Grow
 from tasks.grow.star import kept_text, rank_blocked, rank_kept, rank_materials, rank_uni
+from tasks.planner.farm import source_of
 from tasks.planner.model import AVATAR, UNI, CharacterState, Plan, StarState, Targets
 from tasks.planner.scan import OCR_CHAR_NAME
 from tests.sim import SimDevice
@@ -480,6 +483,11 @@ class TestOneKey:
 class TestMaterial:
     def test_costs(self):
         assert rank_uni(LAN, 1) == 4000 and rank_materials(LAN, 1) == {}
+        # What a 临阶 takes is not counted from claims of Dungeon, which nobody read in the bag: no 日常委托 gives it
+        taken = {item for kit in CharacterKit.all() for rank in range(1, 13) for item in rank_materials(kit.cn, rank)}
+        farmed = {item for stage in DailyDungeon.all() for difficulty in stage.difficulties
+                  for item, _ in source_of(stage, difficulty).drops}
+        assert len(taken) == 3 and len(farmed) > 30 and not taken & farmed
         assert rank_materials(LAN, 6) == {ECHO: 1} and rank_materials(LAN, 7) == {ECHO: 2}
         assert ECHO != DREAM and rank_materials('nobody', 6) == {}
 
