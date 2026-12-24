@@ -9,13 +9,13 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
-from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE
 from assets.training.asset import TRAINING_CHECK
 
 from assets.kiboduel.asset import (
     DUEL_AREA_FLORIS, DUEL_AREA_FLORIS_GOTO, DUEL_AREA_SPROUT, DUEL_AREA_SPROUT_GOTO, DUEL_AREA_VILLAGE,
-    DUEL_AREA_VILLAGE_GOTO, DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FIRST,
+    DUEL_AREA_VILLAGE_GOTO, DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_GIVE_UP, DUEL_EDITOR_SAVE, DUEL_EXIT,
+    DUEL_FIRST,
     DUEL_GOTO_MAP, DUEL_GUIDE_ARROW, DUEL_GUIDE_DRAG, DUEL_GUIDE_FIRST, DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE,
     DUEL_MAP_CHECK, DUEL_MAP_GUIDE_DESELECT, DUEL_MAP_WON, DUEL_PAUSE, DUEL_REGION_CHECK, DUEL_REGION_CLAIM,
     DUEL_REGION_DOT, DUEL_RESERVE, DUEL_RETRY, DUEL_ROW, DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT,
@@ -41,6 +41,12 @@ BOX_COLUMNS = (80, 177, 273, 370)
 BOX_ROW_TOP = 118
 BOX_ROW_PITCH = 129
 BOX_ROWS = 4
+
+# What the editor asks on the way out with a change in it: 是否保存和应用当前设置？ / 現在の設定を保存して適用しますか？
+DECK_QUESTION = ('保存和应用', '保存して適用')
+# Seconds a dialog with another text shows there before it is taken for one nobody knows
+QUESTION_UNKNOWN = 2
+
 
 def box_cell(x, y):
     """
@@ -453,6 +459,9 @@ class KiboDuelUI(WorldInteract):
             for _ in self.loop(timeout=3):
                 if len(self.match_multi(DUEL_SLOT_EMPTY, search=None)) < len(slots):
                     break
+        else:
+            logger.warning('The duel team was not filled in time')
+            return False
         for _ in self.loop(timeout=30):
             if self.appear(DUEL_EDIT):
                 break
@@ -464,6 +473,8 @@ class KiboDuelUI(WorldInteract):
         """
         Leave the deck editor without saving, whatever was changed in it. A tap on an own card of the prep page opens
         it, and 保存修改 is where 阵容编辑 was: a deck with a kibo less was saved that way in a test (12-24).
+        A changed deck asks 是否保存和应用当前设置？: 放弃 left, 保存修改 right (JP 12-24, 諦める kept the deck as it
+        was). One without a change closes at once.
 
         Returns:
             bool: If the prep page shows
@@ -472,16 +483,20 @@ class KiboDuelUI(WorldInteract):
             in: the duel team editor
             out: the duel prep page
         """
+        # The question fades in and out, one look at half of its text tells nothing
+        unknown = Timer(QUESTION_UNKNOWN, count=4)
         for _ in self.loop(timeout=20):
-            if self.appear(POPUP_CONFIRM):
-                # 退出将不会保存已做出的修改，是否继续？ / 変更が保存されません。終了しますか？
+            if self.appear(DUEL_EDITOR_GIVE_UP):
                 text = read_dialog(self.device.image)
-                if not any(word in text for word in ('不会保存', '保存されません')):  # cn-only: both listed
+                if any(word in text for word in DECK_QUESTION):  # cn-only: both listed
+                    unknown.clear()
+                    self.appear_then_click(DUEL_EDITOR_GIVE_UP, interval=3)
+                elif unknown.start().reached():
                     logger.warning(f'Unknown question of the deck editor: {text}, '
                                    f"{save_frame(self.device.image, 'duel', 'editor_question')}")
                     return False
-                self.handle_popup_confirm()
                 continue
+            unknown.clear()
             if self.appear(DUEL_EDIT):
                 return True
             if self.appear(DUEL_EDITOR_SAVE) and self.appear_then_click(MENU_BACK, interval=3):
@@ -507,12 +522,13 @@ class KiboDuelUI(WorldInteract):
             if self.appear(DUEL_PAUSE) or self.appear(DUEL_FIRST):
                 return True
             if self.appear(DUEL_EDITOR_SAVE):
-                if not opened:
+                if not opened or filled:
+                    # Opened by nobody here, or again after the deck was saved
                     logger.warning('The deck editor is open and nothing is missing here: left without saving')
                     if not self.duel_editor_leave():
                         return False
                     continue
-                if filled or not self.duel_team_fill():
+                if not self.duel_team_fill():
                     self.duel_editor_leave()
                     return False
                 filled = True
