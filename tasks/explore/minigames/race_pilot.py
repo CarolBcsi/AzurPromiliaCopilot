@@ -1005,7 +1005,8 @@ class Pilot:
             tuple | None: Where the minimap finds her, once two searches agree, near where she was last
         """
         found = getattr(self.ui.minimap, 'pending', None)
-        if not isinstance(found, tuple) or self.motion.place is None:
+        if not isinstance(found, tuple) or self.motion.place is None or self.found and found is self.found[0]:
+            # The one of the last look stays there while the minimap is not to be seen
             return None
         agrees = self.found is not None and now - self.found[1] <= self.LOST and math.dist(found, self.found[0]) <= 4.
         self.found = found, now

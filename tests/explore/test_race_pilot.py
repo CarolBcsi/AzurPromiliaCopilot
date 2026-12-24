@@ -216,8 +216,10 @@ def test_a_place_found_far_from_the_last_one_is_not_hers(clock):
     for now, found, here in ((1.1, (-511.6, 468.5), None), (2.2, (-511.6, 468.4), (-511.6, 468.4)),
                              (3.3, (-300., 200.), None), (4.4, (-300., 201.), None), (5.5, (-511., 468.), None),
                              (9.9, (-511., 468.), None), (10.5, (-511., 468.), (-511., 468.))):
-        pilot.ui.minimap.pending = found
+        pilot.ui.minimap.pending = tuple(list(found))
         assert pilot._found_again(now) == here
+        # The same find again: the minimap was hidden, nothing was searched
+        assert pilot._found_again(now + .5) is None
 
 
 def test_the_trunk_of_10041_is_flown_over(fly, monkeypatch):
