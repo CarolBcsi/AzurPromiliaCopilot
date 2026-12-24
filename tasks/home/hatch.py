@@ -721,8 +721,9 @@ class HomeHatch(HomeBuildingList):
             if not self.hatch_start():
                 break
             started += 1
-            # A started egg goes to the front of the grid, the ones before it one place on (65 eggs tapped a second
-            # time in the logs of 12-20 to 12-25 all were where this puts them)
+            # A started egg goes to the front of the grid, the ones before it one place on. Read from the logs of 12-20
+            # to 12-25, not from pictures: 65 eggs tapped again were where this puts them, one was not, after an egg
+            # that was never tapped had been taken for a busy one
             place = nest_place(option[1].nest)
             busy = {egg + 1 if egg < place else egg for egg in busy}
         return started
@@ -776,8 +777,9 @@ class HomeHatch(HomeBuildingList):
 
     def hatch_views(self, seen):
         """
-        Go through the views of the building list that show a hatchery: straight to the places the layout knows, the
-        whole list if they are not known or one of them holds no hatchery any more.
+        Go through the views of the building list that show a hatchery: straight to the places the layout knows, then
+        the end of the list, where a new building stands. The whole list if no place is known or one of them holds no
+        hatchery any more.
 
         Args:
             seen (set[int]): Numbers of the hatcheries seen so far, the caller adds the ones of each view
@@ -793,7 +795,9 @@ class HomeHatch(HomeBuildingList):
         slots = layout.slots_of(HATCHERY.id)
         if slots and layout.is_complete():
             self.building_list_open()
-            for slot in slots:
+            # The layout learns of a new building only from the next full reading, which a full labour pool never asks
+            # for: without a look at the end a hatchery built since then would stay empty
+            for slot in [*slots, max(layout.slots) + 1]:
                 if slot in seen:
                     continue
                 if not self.building_row(slot):

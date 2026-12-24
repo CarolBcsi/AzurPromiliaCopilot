@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
@@ -234,35 +235,48 @@ class TestCard:
 
 
 class TestViews:
-    """The hatcheries by their places in the building list, NO.11, 18 and 20 as on 12-25"""
+    """The hatcheries by their places in the building list, NO.11, 18 and 20 of 31 buildings as on 12-25"""
 
     @staticmethod
-    def views(monkeypatch, slots, complete=True, lost=()):
+    def views(known, standing=(11, 18, 20), complete=True):
+        """
+        Args:
+            known (list[int]): Hatcheries of the layout, which ends at NO.31
+            standing (tuple[int]): Hatcheries of the homestead
+
+        Returns:
+            tuple[list, set[int]]: Where the list went, the hatcheries seen
+        """
         main = HomeHatchTask.__new__(HomeHatchTask)
         main.device = SimDevice()
-        layout = SimpleNamespace(slots_of=lambda ident: slots if ident == HATCHERY.id else [],
-                                 is_complete=lambda: complete)
+        layout = SimpleNamespace(slots=dict.fromkeys(range(1, 32), 0), is_complete=lambda: complete,
+                                 slots_of=lambda ident: known if ident == HATCHERY.id else [])
+        went, seen = [], set()
         main.building_layout = lambda: layout
         main.building_list_open = lambda: None
         main.building_list_enter = lambda: went.append('top')
         main.building_row = lambda slot: went.append(slot) or True
         main.building_scroll = lambda down: went.append('down') or went.count('down') < 3
-        went, seen = [], set()
         for _ in main.hatch_views(seen):
-            if went[-1] == 11 and 11 not in lost:
-                seen.add(11)
-            elif went[-1] == 18:
-                # two rows are in view
-                seen.update({18, 20})
-        return went
+            if isinstance(went[-1], int):
+                # its row and the one after it are in view
+                row = (went[-1] - 1) // 3
+                seen.update(slot for slot in standing if row <= (slot - 1) // 3 <= row + 1)
+        return went, seen
 
-    def test_known_places(self, monkeypatch):
+    def test_known_places(self):
         # it took 10 drags and as many readings of the whole view, 45 s
-        assert self.views(monkeypatch, [11, 18, 20]) == [11, 18]
+        assert self.views([11, 18, 20]) == ([11, 18, 32], {11, 18, 20})
 
-    def test_whole_list(self, monkeypatch):
+    @pytest.mark.parametrize('new', [32, 34])
+    def test_new_hatchery(self, new):
+        # built after the list was read: it has the next number, in the last row or in a new one
+        went, seen = self.views([11, 18, 20], standing=(11, 18, 20, new))
+        assert went == [11, 18, 32] and new in seen
+
+    def test_whole_list(self):
         whole = ['top', 'down', 'down', 'down']
-        assert self.views(monkeypatch, []) == whole
-        assert self.views(monkeypatch, [11, 18], complete=False) == whole
-        # something else stands there now
-        assert self.views(monkeypatch, [11, 18, 20], lost={11}) == [11, 18, *whole]
+        assert self.views([])[0] == whole
+        assert self.views([11, 18, 20], complete=False)[0] == whole
+        # something else stands at NO.11 now
+        assert self.views([11, 18, 20], standing=(18, 20))[0] == [11, 18, 32, *whole]

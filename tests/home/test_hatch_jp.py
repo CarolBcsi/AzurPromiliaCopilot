@@ -34,7 +34,7 @@ class TestHatchJP:
 
     @image('home/jp_hatch_slotted.webp')
     def test_golden_eggs_are_free(self, main: HomeHatchTask):
-        # the bottom of a golden egg has the orange of the 待機列に pill: those eggs never came up (JP, and two on CN)
+        # the bottom of a golden egg has the orange of the 待機列に pill: those eggs never came up
         assert [nest_place(nest.area) for nest in main.hatch_free_eggs()] == list(range(3, 25))
 
     @image('home/jp_hatch_nokibo.webp')
