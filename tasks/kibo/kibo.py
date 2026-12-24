@@ -34,7 +34,7 @@ from tasks.home.cards import needs_card_crafting
 from tasks.kibo.catch import CROSSHAIR, KNOCK_OUTS, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
 from tasks.kibo.farm import (
-    KiboFarmMixin, farm_rotation, is_farmable, load_planner_catch_queue, planner_queue_caught)
+    KiboFarmMixin, farm_nowhere, farm_rotation, is_farmable, load_planner_catch_queue, planner_queue_caught)
 from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import guard_plates, has_label, kibo_plates_fast, plate_level
@@ -189,6 +189,9 @@ class KiboCatch(
             logger.warning(f'{species[0].cn} has no camp in the open world, there is nothing to catch in this mode. '
                            + ('It has a boss: choose 定点刷种 and 刷种目标奇波' if is_farmable(species[0], False)
                               else 'Please choose another 奇波种类'))
+            if not is_farmable(species[0], False):
+                from tasks.kibo_planner.catalog import origin_log
+                logger.warning(origin_log(species[0]))
         return species
 
     def kibo_codex_missing(self):
@@ -919,14 +922,17 @@ class KiboCatch(
             logger.info(f'Kibo farm: {state.caught_today} caught today, FarmCount reached')
             self.config.task_delay(server_update=True)
             return
+        species = self.config.KiboCatch.FarmSpecies
+        if self.config.KiboCatch.FarmRotation:
+            species = farm_rotation(species)
+        if farm_nowhere(species, include_family=self.config.KiboCatch.FarmFamily):
+            self.config.task_delay(server_update=True)
+            return
         self.kibo_caught = 0
         self.kibo_follower_was_out = None
         self.kibo_farm_deadline = TurnLimit(self.config, self.config.KiboCatch.TimeLimit * 60).start()
         self.farm_cards_only = True
         self.ui_goto_main()
-        species = self.config.KiboCatch.FarmSpecies
-        if self.config.KiboCatch.FarmRotation:
-            species = farm_rotation(species)
         caught = self.kibo_farm(
             species,
             count=need,

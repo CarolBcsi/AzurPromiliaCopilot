@@ -9,8 +9,12 @@ from alasio.ext.env import set_project_root
 from alasio.logger import logger
 
 LANGS = ('zh-CN', 'en-US')
-# Behind the name of a kibo that is an option but has neither a camp nor a boss in the open world
-NO_CAMP_I18N = {'zh-CN': '（野外抓不到）', 'en-US': ' (not in the wild)'}
+# Behind the name of a kibo that is an option but has neither a camp nor a boss in the open world: where it comes from
+NO_CAMP_I18N = {
+    'egg': {'zh-CN': '（野外抓不到，由蛋孵化）', 'en-US': ' (not in the wild, from an egg)'},
+    'evolve': {'zh-CN': '（野外抓不到，由{}进化）', 'en-US': ' (not in the wild, evolves from {})'},
+    '': {'zh-CN': '（野外抓不到）', 'en-US': ' (not in the wild)'},
+}
 ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
 # Groups of the shops with the class filter of tasks/shop/planner.py, and the names of the classes
 SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'ShopEvent', 'SpecialExchange',
@@ -35,6 +39,14 @@ SHOP_FILTER_I18N = {
     'training': ('潜能训练补给（危机讨伐每周限购，留给你自己做潜能训练）',
                  'Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)'),
 }
+
+
+def _species_i18n(species, lang, farmable):
+    from tasks.kibo_planner.catalog import species_origin
+    if farmable:
+        return species.text(lang)
+    kind, before, _ = species_origin(species)
+    return species.text(lang) + NO_CAMP_I18N[kind][lang].format(before.text(lang) if before else '')
 
 
 def _daily_dungeons():
@@ -304,11 +316,10 @@ class Generator(IndexGenerator):
         for lang in LANGS:
             for species in species_options():
                 data = deep_set(data, keys=['KiboCatch', 'Species', lang, 'option_i18n', species.name],
-                                value=species.text(lang) + (
-                                    '' if is_farmable(species, include_family=False) else NO_CAMP_I18N[lang]))
+                                value=_species_i18n(species, lang, is_farmable(species, include_family=False)))
             for species in farm_species_options():
                 data = deep_set(data, keys=['KiboCatch', 'FarmSpecies', lang, 'option_i18n', species.name],
-                                value=species.text(lang) + ('' if is_farmable(species) else NO_CAMP_I18N[lang]))
+                                value=_species_i18n(species, lang, is_farmable(species)))
         return data
 
     @args_yaml_postprocess('tool')
@@ -323,7 +334,7 @@ class Generator(IndexGenerator):
         for lang in LANGS:
             for species in farm_species_options():
                 data = deep_set(data, keys=['PresetApply', 'FarmSpecies', lang, 'option_i18n', species.name],
-                                value=species.text(lang) + ('' if is_farmable(species) else NO_CAMP_I18N[lang]))
+                                value=_species_i18n(species, lang, is_farmable(species)))
         return data
 
 

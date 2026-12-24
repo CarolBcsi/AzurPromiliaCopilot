@@ -530,6 +530,40 @@ def species_routes(
     return routes
 
 
+def species_origin(species) -> Tuple[str, Optional[KiboSpecies], Tuple[str, ...]]:
+    """
+    Where a species comes from that cannot be caught in the open world.
+
+    Args:
+        species (KiboSpecies): without a camp and a boss of its own
+
+    Returns:
+        'egg', None and the CN names of the shops with such an egg; 'evolve' and the species it evolves from;
+        '' if the data does not tell
+    """
+    from tasks.shop.keywords import Shop
+    eggs = [r for r in species_routes(species.id, include_family=False)
+            if r['kind'] in ('egg', 'egg_wild', 'egg_shop', 'select_egg')]
+    if eggs:
+        shops = dict.fromkeys(Shop.instances[r['shop_id']].cn for r in eggs if r.get('shop_id') in Shop.instances)
+        return 'egg', None, tuple(shops)
+    before = KiboSpecies.instances.get(species.evo_from)
+    return ('evolve', before, ()) if before is not None else ('', None, ())
+
+
+def origin_log(species) -> str:
+    """
+    Returns:
+        For the log, next to what cannot be done with the species
+    """
+    kind, before, shops = species_origin(species)
+    if kind == 'egg':
+        return f'{species.cn} hatches from an egg' + (f' of {" / ".join(shops)}' if shops else '')
+    if kind == 'evolve':
+        return f'{species.cn} evolves from {before.cn}'
+    return f'The game data has no source of {species.cn}'
+
+
 def has_obtainable_route(species_id: int) -> bool:
     return bool(species_routes(species_id, include_family=True))
 

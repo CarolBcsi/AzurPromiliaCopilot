@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 import pytest
+from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.config.config import Config
 from module.config.config_file import ConfigFile
@@ -830,6 +831,31 @@ class TestFarmClocksAndShiny:
         tomorrow = datetime(2026, 12, 6, 4, 0, 1, tzinfo=SERVER_TZ).timestamp()
         fresh = FarmState(file, now=tomorrow)
         assert fresh.ready == {} and fresh.caught_today == 0
+
+    def test_species_without_a_place(self, monkeypatch):
+        from tasks.kibo.farm import farm_nowhere
+        from tasks.kibo_planner.catalog import origin_log, species_origin
+        wolf, fast = KiboSpecies.find('小雪狼'), KiboSpecies.find('冰速狼')
+        assert farm_nowhere(wolf) and farm_nowhere([wolf, fast])
+        # 汐灵偶 itself stands nowhere, those it evolves from do
+        spirit = KiboSpecies.find('汐灵偶')
+        assert farm_nowhere(spirit, include_family=False) and not farm_nowhere(spirit)
+        assert not farm_nowhere([wolf, '小浮蝶'])
+        # What the player is told
+        assert species_origin(wolf) == ('egg', None, ('特殊兑换',))
+        assert species_origin(fast) == ('evolve', wolf, ())
+        assert species_origin(KiboSpecies.find('土灵仔')) == ('', None, ())
+        assert '小雪狼' in origin_log(fast) and '特殊兑换' in origin_log(wolf)
+        # Not tried again every ten minutes: the next day
+        task = KiboCatch(config=Config('template', task='KiboCatch'),
+                         device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        delays = []
+        monkeypatch.setattr(task.config, 'task_delay', lambda **kwargs: delays.append(kwargs))
+        monkeypatch.setattr(task, 'ui_goto_main', lambda: pytest.fail('nothing to go for'))
+        monkeypatch.setattr(task.config.KiboCatch, 'FarmSpecies', wolf.name)
+        monkeypatch.setattr(task.config.KiboCatch, 'FarmRotation', False)
+        task.kibo_farm_run()
+        assert delays == [{'server_update': True}]
 
     def test_camp_that_is_back_at_four(self, tmp_path):
         from tasks.kibo.farm import FarmState

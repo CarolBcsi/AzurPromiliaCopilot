@@ -619,11 +619,13 @@ class TestKiboLevels:
         monkeypatch.setattr(kibo_module.logger, 'warning', said.append)
         main.config.KiboCatch.Species = 'KiboSpecies_500069'
         assert [s.cn for s in main.kibo_species()] == ['导电螳']
-        assert len(said) == 1 and '导电螳' in said[0] and '奇波种类' in said[0]
+        assert len(said) == 2 and '导电螳' in said[0] and '奇波种类' in said[0]
+        # And where it does come from
+        assert '导电螳 hatches from an egg' in said[1]
         # Its boss is the only place of 森彩灵蝶
         main.config.KiboCatch.Species = 'KiboSpecies_500185'
         main.kibo_species()
-        assert len(said) == 2 and '定点刷种' in said[1]
+        assert len(said) == 3 and '定点刷种' in said[2]
 
 
 class TestKiboComingAtHer:

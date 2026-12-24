@@ -257,6 +257,25 @@ def is_farmable(spec, include_family=True):
     return any(sp.id in pets or camp_fights(KiboSource.instances.get(sp.id)) for sp in family)
 
 
+def farm_nowhere(spec, include_family=True):
+    """
+    Args:
+        spec: What farm_rotation() gives, or one species
+
+    Returns:
+        bool: If there is no place at all to farm any of them; the log says why, and where they come from
+    """
+    specs = [kibo for kibo in map(resolve_species, spec if isinstance(spec, (list, tuple)) else [spec]) if kibo]
+    if not specs or any(is_farmable(kibo, include_family=include_family) for kibo in specs):
+        return False
+    from tasks.kibo_planner.catalog import origin_log
+    logger.warning('No camp and no boss in the open world: the ones that stand there belong to quests or live in a '
+                   'town and cannot be caught. Please choose another 刷种目标奇波')
+    for kibo in specs:
+        logger.warning(origin_log(kibo))
+    return True
+
+
 def species_family(spec, include_family=True):
     """
     Resolve catchable `KiboSpecies` for `spec`, expanding its full `petGroup` evolution family
@@ -1550,10 +1569,8 @@ class KiboFarmMixin(WalkLimitMixin):
         )
         if not spots_list:
             logger.warning(f'No reachable farm spots found for {species_spec!r} (method={method})')
-            specs = species_spec if isinstance(species_spec, (list, tuple)) else [species_spec]
-            if not boss_id and not any(is_farmable(spec, include_family=family) for spec in specs):
-                logger.warning('It has no camp and no boss in the open world: the ones that stand there belong to '
-                               'quests or live in a town and cannot be caught. Please choose another 刷种目标奇波')
+            if not boss_id:
+                farm_nowhere(species_spec, include_family=family)
             return 0
         logger.info(f'Farm spots ({len(spots_list)}): {[s.detail for s in spots_list[:8]]}')
 
