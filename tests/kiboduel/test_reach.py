@@ -119,6 +119,14 @@ class TestReach:
         main = Seeker()
         assert not main.duel_reach(LELAI)
         assert [p for p, _ in main.walks] == list(LELAI.positions)
+        # Only there: not at a point not reached after it, nor for the row of the duelist before
+        main = Seeker(talks=['lost'], closed=LELAI.positions[1:])
+        assert not main.duel_reach(LELAI)
+        assert [p for p, _ in main.walks] == [*LELAI.positions, LELAI.positions[0]]
+        main = Seeker(closed=LELAI.positions)
+        main.duel_row_seen = main.duel_seen = True
+        assert not main.duel_reach(LELAI)
+        assert [p for p, _ in main.walks] == list(LELAI.positions)
 
     def test_walker_out_of_reach(self):
         main = Seeker(closed=LELAI.positions)
@@ -173,6 +181,8 @@ class TestRowName:
         ('奇波对决·拉', ''), ('奇波对决·牙', ''), ('奇波对决', ''), ('', ''),
         ('キボファイト・ティラ', '媞菈'), ('キボファイト・アン', '安安'), ('キボファイト・アンビ', '安比'),
         ('キボファイト・バーナピー', '巴纳比'),
+        # Those of the quests are somebody else
+        ('奇波对决·忒拉拉', ''), ('キボファイト・テララ', ''), ('キボファイト・ルルカ', ''),
     ])
     def test_row(self, text, cn):
         names = {stage.cn for stage in DuelStage.instances.values() if is_row_of(text, stage)}

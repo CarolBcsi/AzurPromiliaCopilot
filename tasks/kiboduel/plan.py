@@ -13,7 +13,7 @@ import math
 import re
 
 from module.ocr.keyword import normalize
-from tasks.kiboduel.keywords import DuelArea, DuelStage
+from tasks.kiboduel.keywords import DuelArea, DuelQuestStage, DuelStage
 
 # Metres a second of a duelist who walks from point to point, and the seconds he stands at each at most
 WALKER_SPEED = 1.
@@ -46,7 +46,7 @@ def near_name(text, stages):
 
     Args:
         text (str): A duelist name as read
-        stages (iterable[DuelStage]): Those it may be
+        stages (iterable[DuelStage | DuelQuestStage]): Those it may be
 
     Returns:
         str: The CN name of the duelist it is: exactly, the only one with one character off, or the longest name in
@@ -70,9 +70,10 @@ def is_row_of(text, stage):
         stage (DuelStage):
 
     Returns:
-        bool: If it is his, of all duelists of the game
+        bool: If it is his, of all duelists of the game, those of the quests too (テララ is not ティラ)
     """
-    return near_name(ROW_HEAD.sub('', normalize(text)), DuelStage.instances.values()) == stage.cn
+    everyone = [*DuelStage.instances.values(), *DuelQuestStage.instances.values()]
+    return near_name(ROW_HEAD.sub('', normalize(text)), everyone) == stage.cn
 
 
 def stage_of(name, tier):

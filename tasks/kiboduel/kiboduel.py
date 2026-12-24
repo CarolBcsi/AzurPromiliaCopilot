@@ -124,6 +124,8 @@ class KiboDuel(DuelMaster):
     duel_target = None
     duel_seen = False
     duel_seen_at = None
+    # If his row showed at the last place visited, on the way there or while standing there
+    duel_spotted = False
     duel_other = Timer(1)
     # Started at the first spot reached
     duel_search = Timer(SEARCH_SECONDS)
@@ -221,12 +223,16 @@ class KiboDuel(DuelMaster):
         Returns:
             bool | None: If the prep page is open, None if the place was not reached
         """
-        if not self.duel_walk(stage, position, height, threshold):
+        self.duel_spotted = self.duel_row_seen = False
+        walked = self.duel_walk(stage, position, height, threshold)
+        self.duel_spotted = self.duel_seen
+        if not walked:
             return None
         if not self.duel_search.started():
             self.duel_search.start()
         if self.duel_talk(stage, timeout=timeout, gait=stage.gait, limit=self.duel_search_left()):
             return True
+        self.duel_spotted = self.duel_seen or self.duel_row_seen
         # Seen while standing there and gone: he walked away, to one of his other places
         if self.duel_seen_at is None or self.duel_row_seen:
             return False
@@ -289,7 +295,7 @@ class KiboDuel(DuelMaster):
                 return False
             if self.duel_visit(stage, position, height, timeout=walker_round(stage)):
                 return True
-            if self.duel_seen or self.duel_row_seen:
+            if self.duel_spotted:
                 again.append((position, height))
         # Where his row was seen he comes by again: 巴纳比 was gone after one tap at the first point and not at the
         # second in 90 s, 3 min of the search were left (CN 12-24)

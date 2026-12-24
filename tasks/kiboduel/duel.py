@@ -363,7 +363,7 @@ class KiboDuelUI(WorldInteract):
                 if not gait:
                     wait.reset()
         if self.duel_row_seen:
-            logger.warning(f"The duelist went away: {save_frame(self.device.image, 'duel', 'row_lost', keep=20)}")
+            logger.warning(f"The duelist went away: {save_frame(self.device.image, 'duel', 'row_lost')}")
         else:
             logger.warning('No duelist to talk to here')
         return False
