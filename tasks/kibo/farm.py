@@ -982,6 +982,8 @@ class KiboFarmMixin(WalkLimitMixin):
     kibo_farm_next = None
     # The run in progress, and the special kibo name of the target being caught ('' for a plain one)
     _farm_stats = None
+    # KiboSpecies ids whose plate was in sight where a lock showed all catches done, passed over for this run
+    _farm_full = frozenset()
     # time.time() of the last teleport, which makes the client show every respawn around the landing
     _farm_synced_at = 0.
     # time.time() of the last look at the big map for special kibo markers (shiny hunt)
@@ -1261,11 +1263,9 @@ class KiboFarmMixin(WalkLimitMixin):
             if res == 'no_card' and throw_card != card:
                 logger.info(f'No {throw_card} card above the reserve, the {card} one')
                 res = self.catch(card=card, reserve=reserve, throws=throws, **extra)
-            if res == 'full' and seen is not None and self.aim_progress is not None:
-                # The next look passes it over
-                record = self.kibo_catch_record()
-                if record.set(seen, self.aim_progress):
-                    record.save()
+            if res == 'full' and seen is not None:
+                # The next look passes it over. Not written down: the lock may have been on the kibo beside it
+                self._farm_full |= {seen.id}
         elif self._kibo_spot_has_aggro_bar() or (spot.species is not None and spot.species.id in PLATELESS_SPECIES):
             self.kibo_sighted = None
             if self._kibo_spot_has_aggro_bar():

@@ -29,6 +29,9 @@ class PackStub(_StubCatchUI):
         self.count = 25
         self.quick = []
 
+    def loop(self, skip_first=True):
+        yield from range(100)
+
     def starlink_card_set(self, **kwargs):
         slot = super().starlink_card_set(**kwargs)
         slot.count = self.count
@@ -71,8 +74,9 @@ class PackStub(_StubCatchUI):
     # All five were done before: by the rate, which rises for one that broke free
     ([(5, 85.5), (5, 85.5)], 2, ['caught', 'likely'], 6),
     ([(5, 76.), (5, 91.2)], 1, ['hit_failed', 'caught'], 6),
-    # No number on the panel
-    ([(None, 40.), (None, 40.)], 1, ['caught', 'hit_failed'], 1),
+    # No number on the panel: the first catch of a species gives it one, so the same picture again is no catch
+    ([(None, 40.), (None, 40.)], 1, ['hit_failed', 'caught'], 1),
+    ([(None, 30.), (None, 30.), (1, 20.)], 1, ['hit_failed', 'hit_failed', 'caught'], 1),
     ([(None, 40.), (None, 43.)], 1, ['hit_failed', 'caught'], 1),
     # A low rate that stays: no proof (code-b 12-25: 4 catches booked for five throws at 20 %)
     ([(5, 20.), (5, 20.), (5, 20.)], 1, ['hit_failed', 'hit_failed', 'caught'], 6),
@@ -80,10 +84,15 @@ class PackStub(_StubCatchUI):
     # The number tells at any rate
     ([(1, 20.), (2, 20.)], 1, ['caught', 'hit_failed'], 2),
     # Another species under the crosshair (live 12-20 12:51), the rate of the throw decides
-    ([(1, 95.9), (3, 30.)], 1, ['caught', 'hit_failed'], 2),
-    ([(1, 30.), (3, 95.9)], 1, ['hit_failed', 'caught'], 4),
-    # The one notice is that of the first of the two
-    ([(1, 95.9), (3, 95.9)], 2, ['caught', 'likely'], 2),
+    # The name may be that of either: no number of a lock is written down for it
+    ([(1, 95.9), (3, 30.)], 1, ['caught', 'hit_failed'], 1),
+    ([(1, 30.), (3, 95.9)], 1, ['hit_failed', 'caught'], 1),
+    ([(1, 95.9), (3, 95.9)], 2, ['caught', 'likely'], 1),
+    # Live 12-25 07:38 to 07:41: 普隆 with 5/5, then 磐甲兽, never caught and without a number. It was written as 5 of 5
+    ([(5, 0.), (5, 73.8), (None, 53.8), (None, 62.4), (None, 72.4)], 2,
+     ['hit_failed', 'caught', 'hit_failed', 'hit_failed', 'likely'], 1),
+    ([(None, 72.4), (5, 40.)], 1, ['caught', 'hit_failed'], 1),
+    ([(5, 40.), (None, 40.)], 1, ['hit_failed', 'caught'], 1),
     # The name may be that of the first or of the second: one more of it, whatever it had
     ([(1, 95.9), (3, 40.), (4, 40.)], 2, ['likely', 'caught', 'hit_failed'], 1),
 ])
@@ -91,6 +100,17 @@ def test_the_next_lock_tells_what_became_of_a_hit(locks, times, results, count):
     ui = PackStub(locks)
     assert ui.run() == ('caught', times, results)
     assert ui.caught_kibo == PULONG and ui._record.count(PULONG) == count
+
+
+@pytest.mark.parametrize('panel, before, after', [
+    # A number that was not read makes no species complete, nobody would go there again
+    (None, None, 1), (None, 3, 4), (None, 4, 4), (4, 4, 5), (4, None, 5),
+])
+def test_only_a_number_that_was_read_completes_a_species(panel, before, after):
+    ui = PackStub([(panel, 61.5)])
+    if before is not None:
+        ui._record.counts[PULONG.id] = before
+    assert ui.run()[0] == 'caught' and ui._record.count(PULONG) == after
 
 
 def test_nothing_caught_stays_nothing():

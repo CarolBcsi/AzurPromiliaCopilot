@@ -1545,7 +1545,8 @@ class KiboCatchUI(UI):
 
         Args:
             row (dict): The throw, of throws_log
-            panel (int | None): Star-link catches of the species locked now, None if not shown
+            panel (int | None): Star-link catches of the species locked now. None if not shown: a species never caught
+                has no number at all (live 12-25 07:39, 磐甲兽 beside 普隆 with 5/5)
             rate (float): Of this lock, 0 if not read
             same_card (bool): If the same kind of card is selected
 
@@ -1553,12 +1554,16 @@ class KiboCatchUI(UI):
             bool | None: None if this lock does not tell: another species, or a rate too low to go by
         """
         before = row['panel']
-        if None not in (before, panel) and min(before, panel) < LIMIT:
+        if (before is None) != (panel is None):
+            # Another species
+            return None
+        if before is not None and min(before, panel) < LIMIT:
             return {before: False, before + 1: True}.get(panel)
         if same_card and row['rate'] > 0 and rate > 0:
             if rate > row['rate'] * RATE_RISE:
                 return False
-            return True if row['rate'] >= RATE_TELLS else None
+            # Without a number on both sides it may be two species: caught, the first one would have a number now
+            return True if before is not None and row['rate'] >= RATE_TELLS else None
         return None
 
     @staticmethod
@@ -1592,16 +1597,29 @@ class KiboCatchUI(UI):
             self._hit_close(open_hit, None)
         self.caught_times = max(len(self._throws_with('caught', 'likely')), 1)
 
+    def _is_one_species(self):
+        """
+        Returns:
+            bool: If the numbers of all cards that hit fit one species: each shown, and the same as before or one more
+        """
+        panels = [row['panel'] for row in self.throws_log if row['result'] != 'miss_refunded']
+        return None not in panels and all(b - a in (0, 1) for a, b in zip(panels, panels[1:]))
+
     def _catch_record_add(self):
         """
         Write the sure catches of the last catch() down for the species of the first one, the only name that is read.
         One too few is set right by the lock panel of the next one, for one too many nobody goes there again.
+
+        The number of a lock counts for that name only if all cards that hit were thrown at one species. Else it is one
+        more than before, and never the last one: that needs a number that was read. Live 12-25 07:41, a first 磐甲兽
+        was written down as 5 of 5, the number of the 普隆 beside it.
         """
         record = self.kibo_catch_record()
         rows = self._throws_with('caught', 'likely')
-        count = rows[0]['panel'] if rows and rows[0]['result'] == 'caught' else None
+        count = rows[0]['panel'] if rows and rows[0]['result'] == 'caught' and self._is_one_species() else None
         if count is None:
-            record.caught(self.caught_kibo)
+            if (record.count(self.caught_kibo) or 0) + 1 < LIMIT:
+                record.caught(self.caught_kibo)
         else:
             for row in self._throws_with('caught'):
                 # Another number is another species, its own is set right at its next lock

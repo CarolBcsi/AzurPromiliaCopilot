@@ -177,6 +177,10 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
         self.kibo_collect(
             (first | more) - set(blocked), goal=config.Goal, card=config.Card, reserve=config.CardReserve,
             planes=collect_planes(config.MapOrder, self.kibo_catch_record().count, config.Area))
+        if self._farm_full:
+            # Their own number, from their codex pages
+            self.codex_stars_read(self._farm_full, limit=Timer(120).start())
+            self._catch_record = None
         self.collect_report(species, config.Goal)
         self.ui_goto_main()
         self.collect_schedule()
