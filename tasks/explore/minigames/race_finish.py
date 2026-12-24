@@ -13,6 +13,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.race_result.asset import MG_RACE_CLEARED, MG_RACE_RESULT_EXIT
+from tasks.map.control.waypoint import Waypoint
 from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED
 
@@ -87,6 +88,23 @@ def pending_finish(ui, spec):
         return None
     state = entry.get('rewards', {}).get('race')
     return state if state in ('gold', 'cleared') else None
+
+
+def land_at_finish(ui, spec, height):
+    """
+    Fly on to the finish chests and get off there. 20042, 10107 and 10117 on 12-24: let go in the air at the last seed
+    she fell past the platform the chests stand on, 12 to 23 m further on, down to 200 m under them.
+
+    Args:
+        height: Of the last seed, metres: hers now
+    """
+    chests = spec.objects_by_tag('chest_2')
+    if len(chests) != 1 or not ui.is_flying():
+        return
+    x, z, y = spec.object_world_pos(chests[0])
+    ui.nav_height_set(height, ui.minimap.position)
+    result = ui._goto_fly(Waypoint((x, z), threshold=2., height=y, precise=True), climb_s=0, end=True)
+    logger.info(f'T02 pl={spec.id}: flight to the finish chests at {(x, z, y)}: {result}')
 
 
 def claim_finish(ui, spec, gold):

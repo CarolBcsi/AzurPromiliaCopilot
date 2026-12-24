@@ -237,3 +237,25 @@ def test_race_chest_retry_stops_on_a_popup():
     assert not rewards._face_race_chest(ui, spec, 'chest_1', pos)
     ui._mg_move_to.assert_not_called()
 
+
+
+@pytest.mark.parametrize('pl, flying', [(20042, True), (10107, True), (10053, False)])
+def test_a_flyer_gets_off_at_the_finish_chests(monkeypatch, pl, flying):
+    # 12-24: let go at the last seed of 20042, 10107 and 10117, she fell past the platform with the chests
+    spec = minigame_spec(pl)
+    ui = _claiming_ui(3)
+    ui.is_flying.return_value = flying
+    ui.is_in_main.return_value = True
+    calls = MagicMock()
+    ui._goto_fly, ui._mg_dismount = calls.fly, calls.dismount
+    calls.fly.return_value = ['arrive']
+    monkeypatch.setattr(race, '_start', lambda *a: True)
+    monkeypatch.setattr(race, '_wait_clock', lambda *a: 60.)
+    monkeypatch.setattr(race, '_race', lambda *a: True)
+    monkeypatch.setattr(race_finish, 'wait_finish', lambda *a: True)
+    assert race.mount_race(ui, spec) == DONE
+    assert [c[0] for c in calls.mock_calls][-2 if flying else -1:] == (['fly', 'dismount'] if flying else ['dismount'])
+    if flying:
+        waypoint = calls.fly.call_args.args[0]
+        assert (*waypoint.position, waypoint.height) == spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
+        assert ui.nav_height_set.call_args.args[0] == race.Course.from_spec(spec).seeds[-1][2]

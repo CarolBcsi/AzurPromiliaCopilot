@@ -30,6 +30,10 @@ LIFT = 68.
 VIEW_DELAY = .2
 VIEW_EASE = .125
 
+# A seed counts up to 3.2 m aside, but only 1.6 m above or below (570 passes of 12-15 to 12-24): a height counts so many
+# times in the distance to it
+UPRIGHT = 2.
+
 STEP = .08
 HORIZON = 4.8
 # Seconds the stick is let go first, and the degrees it is pushed beside the way to the seed for OFFSET_TIME
@@ -161,7 +165,7 @@ class Motion:
             float: Change of the height since the last one, metres
         """
         begin = self.time
-        if begin is None or now - begin > 2.:
+        if begin is None:
             self.time, self.place, self.view, self.speed = now, here or self.place, view, 0.
             return 0.
         state = self.carry((*self.place, 0., self.yaw, self.pitch, self.speed), begin, now)
@@ -270,7 +274,7 @@ def best_inputs(state, cruise, targets, walls=()):
         for a, length, (ux, uz), top in walls:
             along, aside = (x - a[0]) * ux + (z - a[1]) * uz, (x - a[0]) * uz - (z - a[1]) * ux
             hit |= (index < last) & (along > 0) & (along < length) & (y < top) & (np.abs(aside) < WALL)
-        near = np.sqrt((goal[:, 0] - x) ** 2 + (goal[:, 1] - z) ** 2 + (goal[:, 2] - y) ** 2) <= goal[:, 3]
+        near = np.hypot(np.hypot(goal[:, 0] - x, goal[:, 1] - z), UPRIGHT * (goal[:, 2] - y)) <= goal[:, 3]
         near &= index < last
         index = index + near
         done = np.where(near & (index == last), time, done)

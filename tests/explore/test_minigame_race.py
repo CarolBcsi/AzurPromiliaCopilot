@@ -1112,6 +1112,14 @@ def test_t02_drawer_medals_with_the_tick_of_a_won_tier():
     only_silver[331 - 20:331 + 40, 790:880] = crop[331 - 20 - 270:331 + 40 - 270]
     assert not race._medal(only_silver, MG_DRAWER_GOLD)
     assert not race._medal(np.full((720, 1280, 3), 235, np.uint8), MG_DRAWER_SILVER)
+    # 10077 12-24 19:52: five paragraphs over them
+    image = np.full((720, 1280, 3), 235, np.uint8)
+    image[411:561, 790:880] = crop
+    ui = _ui()
+    ui.device.image = image
+    ui.appear.side_effect = lambda button: button == race.MG_DRAWER_START
+    assert race._drawer(ui, race.Course.from_spec(minigame_spec(10077)))
+    assert not race._drawer(ui, race.Course.from_spec(minigame_spec(10039)))
 
 
 def test_t02_sign_over_a_lower_layer_is_climbed_to():
