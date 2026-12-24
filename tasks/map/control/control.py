@@ -159,6 +159,9 @@ class MapControl(MountSnackMixin, NavState):
     MINIMAP_FREEZE_DIFF = 0.35
     SKIP_VIA_MAX = 8.0
     SKIP_VIA_LAT = 6.0
+    # A ride may have run past several points that stand close: metres of the way looked at, and metres beside it
+    RIDE_VIA_AHEAD = 25.
+    RIDE_VIA_LAT = 4.
     # Save the learned walk grid after this many metres walked, fixes closer than TRACK_STEP to the last one kept
     # are not part of the track
     LEARN_SAVE_METRES = 200.
@@ -3089,6 +3092,40 @@ class MapControl(MountSnackMixin, NavState):
             return False
         return self._chord_clear_on_layer(here, next_pt)
 
+    def _ride_via_next(self, points, k):
+        """
+        Where a ride goes on that ran past points[k]. Between one look and the next she rides 6 m, where the way has a
+        point every 1 to 4 m the ones after it lie behind her too: she turned back to each of them, six brakes in 20 s
+        (12-24 11:06 at 终战之痕).
+
+        Args:
+            points (list): The via points and the waypoint itself last
+            k (int): The point that is next by the plan
+
+        Returns:
+            int: Index of the point to go to, `k` if she is not past it
+        """
+        here = self.minimap.position
+        if here is None:
+            return k
+        found, ahead = k, 0.
+        for j in range(k, len(points) - 1):
+            a, b = points[j], points[j + 1]
+            if any(getattr(p, 'kind', None) in self.LINK_HOLD for p in points[max(j - 1, 0):j + 1]):
+                # A jump or drop is taken where it is, and gone on from its landing
+                break
+            seg = distance(a, b)
+            if seg > 1e-6:
+                along = ((here[0] - a[0]) * (b[0] - a[0]) + (here[1] - a[1]) * (b[1] - a[1])) / seg
+                part = min(max(along / seg, 0.), 1.)
+                beside = distance(here, (a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part))
+                if along > 0 and beside <= self.RIDE_VIA_LAT and self._chord_clear_on_layer(here, tuple(b)[:2]):
+                    found = j + 1
+            ahead += seg
+            if ahead > self.RIDE_VIA_AHEAD:
+                break
+        return found
+
     def _goto(self, waypoint: Waypoint, end=True, motion=MotionModel):
         """
         Point to point walk.
@@ -3572,6 +3609,7 @@ class MapControl(MountSnackMixin, NavState):
             # The point it walks to when it stops
             target = waypoint.position
             crossed_landing = None
+            ride_on = 0
             for k, point in enumerate(via):
                 # A LinkPoint is a tuple with a kind, keep it
                 target = point if isinstance(point, tuple) else tuple(point)
@@ -3579,6 +3617,15 @@ class MapControl(MountSnackMixin, NavState):
                 link = kind in self.LINK_HOLD
                 prev_link = k > 0 and getattr(via[k - 1], 'kind', None) in self.LINK_HOLD
                 next_pt = via[k + 1] if k + 1 < len(via) else waypoint.position
+                if self.nav_riding and k >= ride_on:
+                    ride_on = self._ride_via_next([*via, waypoint.position], k)
+                    if ride_on > k:
+                        here_pos = self.minimap.position
+                        logger.info(f'Rode past {ride_on - k} via from ({target[0]:.1f}, {target[1]:.1f}) on '
+                                    f'at ({here_pos[0]:.1f}, {here_pos[1]:.1f})')
+                        self._nav_count('ride_past_via')
+                if k < ride_on:
+                    continue
                 if not link and (not prev_link or k == crossed_landing) and self._should_skip_via(target, next_pt):
                     here_pos = self.minimap.position
                     logger.info(f'Skip passed via ({target[0]:.1f}, {target[1]:.1f}) '

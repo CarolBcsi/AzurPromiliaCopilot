@@ -1076,6 +1076,39 @@ class TestRoadDecayAndRobustness:
         assert main.nav_stats.get('minimap_freeze') == 1
 
     @image('map/minimap/landing_wolf_icons.webp')
+    def test_a_ride_goes_on_ahead_of_the_points_it_ran_past(self, main: MapControl):
+        from tasks.map.route.navmesh import LinkPoint
+        # 12-24 11:06 at 终战之痕: six brakes in 20 s, back to each of them
+        way = [(652.4, 77.5), (656.9, 75.9), (657.8, 75.7), (658.1, 75.4), (658.6, 75.5), (659.7, 74.7), (663.7, 74.),
+               (668., 74.)]
+        main.minimap.position = (660.33, 76.59)
+        assert main._ride_via_next(way, 1) == 6
+        # Not past the point yet, too far beside the way, no fix, a drop on the way
+        main.minimap.position = (655., 76.4)
+        assert main._ride_via_next(way, 1) == 1
+        main.minimap.position = (660.33, 82.)
+        assert main._ride_via_next(way, 1) == 1
+        main.minimap.position = None
+        assert main._ride_via_next(way, 1) == 1
+        main.minimap.position = (660.33, 76.59)
+        way[3] = LinkPoint(658.1, 75.4, 'drop', 0.)
+        assert main._ride_via_next(way, 1) == 3
+        # A wall between: to the last one she sees
+        way[3] = (658.1, 75.4)
+        main._chord_clear_on_layer = lambda a, b: b[0] < 659.
+        assert main._ride_via_next(way, 1) == 4
+
+        # Walked to: only what is ahead. On foot every point as before
+        del main._chord_clear_on_layer
+        for riding, visited in ((True, [(663.7, 74.), (668., 74.)]), (False, None)):
+            walker = Walker(main, (660.33, 76.59))
+            main.minimap.position, main.nav_riding = (660.33, 76.59), riding
+            main.nav_plan = plan_of(lambda a, b: [*way[1:-1], tuple(b)])
+            assert main.goto(Waypoint(way[-1])) == ['arrive']
+            assert (walker.visited == visited) is riding, walker.visited
+        main.nav_riding = False
+
+    @image('map/minimap/landing_wolf_icons.webp')
     def test_skip_passed_via_without_yoyo_and_keeps_links(self, main: MapControl):
         from tasks.map.route.navmesh import LinkPoint
 
