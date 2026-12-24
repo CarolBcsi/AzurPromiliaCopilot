@@ -2138,6 +2138,16 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             self._rsa_key_acked = True
             self._send_cloud_login_token()
 
+    def _access_ended(self, ws: _HaimaWS, reason: str) -> None:
+        """
+        The connection of the session is gone. The one of the last cloud machine may still be closing while the next
+        machine starts: that says nothing about the new session.
+        """
+        if self._stop_event.is_set() or ws is not self._access_ws:
+            return
+        self._terminated_reason = self._terminated_reason or reason
+        self._stream_ready_event.set()
+
     def _access_ws_loop(self) -> None:
         ws = self._access_ws
         if ws is None:
@@ -2153,17 +2163,13 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     ws.send_ping()
                 except Exception as e:
                     logger.warning(f'Haima Access WS ping failed: {e}')
-                    if not self._stop_event.is_set():
-                        self._terminated_reason = self._terminated_reason or f'Access WebSocket ping failed: {e}'
-                        self._stream_ready_event.set()
+                    self._access_ended(ws, f'Access WebSocket ping failed: {e}')
                     break
                 last_ping = now
             self._flush_cloud_sdk_timers()
             msg = ws.recv_text(timeout=0.5 if self._pending_cloud_login else 2.0)
             if msg is None:
-                if not self._stop_event.is_set():
-                    self._terminated_reason = self._terminated_reason or 'Access WebSocket closed by server'
-                    self._stream_ready_event.set()
+                self._access_ended(ws, 'Access WebSocket closed by server')
                 break
             if not msg:
                 self._flush_cloud_sdk_timers()

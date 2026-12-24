@@ -204,3 +204,23 @@ class TestFacts:
         assert text.count('MSG_SOMETHING_NEW') == 1
         for private in (CID, TOKEN, '445566', device._cloud_aes_key):
             assert private not in text
+
+
+@pytest.mark.parametrize('old', [True, False])
+def test_the_last_connection_does_not_end_the_next_session(device, lines, old):
+    import threading
+    device._stop_event = threading.Event()
+    device._stream_ready_event = threading.Event()
+    ws = FakeWS(device, [])
+
+    def closed(timeout=2.0):
+        if old:
+            # closed by the change of the machine, whose new connection is there already
+            device._access_ws = FakeWS(device, [])
+        return None
+
+    ws.recv_text = closed
+    device._access_ws = ws
+    device._access_ws_loop()
+    assert bool(device._terminated_reason) is not old
+    assert device._stream_ready_event.is_set() is not old
