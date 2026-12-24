@@ -592,15 +592,15 @@
     "_info": {
       "zh-CN": {
         "name": "探索 · 星律",
-        "help": "新芽山谷与弗利斯城邦累计已收割星律数量（供奉星律神龛与提升探索度）"
+        "help": "新芽山谷与弗利斯城邦累计已收集的星律数量，计入探索度；交到星脉节点（织补星律）可以领取星律等级奖励"
       },
       "en-US": {
         "name": "Explore · Astraxiom",
-        "help": "Total Astraxioms collected across Newbud Valley and Fris City"
+        "help": "Total Astraxioms collected across Newbud Valley and Fris City. They count for the Exploration %; submitted at a star vein node (织补星律) they pay the Astraxiom level rewards"
       },
       "ja-JP": {
         "name": "探索・星の律動",
-        "help": "芽吹の谷と都市国家フリスで回収した星の律動の累計（星脈ノードに納めて探索度を上げるのに使います）。"
+        "help": "芽吹の谷と都市国家フリスで回収した星の律動の累計です。探索度に数えられ、星脈ノードに納める（星の律動を繕う）と、星の律動のレベル報酬を受け取れます。"
       }
     }
   },
