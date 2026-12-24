@@ -169,8 +169,9 @@ class TestWalk:
         main.joystick.steer(0)
         main.combat_chest_step()
         assert main.joystick.moves[1:] == [('release',)]
-        main.combat_chest_step()
-        main.combat_chest_step()
+        for _ in range(2):
+            clock.sleep(0.7)
+            main.combat_chest_step()
         assert main.joystick.moves[2:] == [('turn', -45)]
 
     def test_further_away_twice(self, clock, monkeypatch):
@@ -181,6 +182,7 @@ class TestWalk:
         main.joystick.steer(0)
         moves = []
         for _ in range(5):
+            clock.sleep(0.7)
             assert main.combat_chest_step() == 'walk'
             moves.append(main.joystick.moves[-1][0])
         # Stands, waits until the view stands still, turns to the chest
@@ -207,7 +209,7 @@ class TestWalk:
         assert not main.is_combat_chest_goal()
 
     def test_near(self):
-        # JP: "4m", drawn over the kibo button, 22 degrees to the right: the view turns first
+        # JP: "4m", drawn over the kibo button, 31 degrees to the right: the view turns first
         from module.base.lang import set_game_lang
         set_game_lang('jp')
         try:
@@ -220,7 +222,7 @@ class TestWalk:
             assert main.is_combat_chest_goal()
             assert main.combat_chest_step() == 'walk'
             kind, degree = main.joystick.moves[-1]
-            assert kind == 'turn' and 10 < degree < 25
+            assert kind == 'turn' and 25 < degree < 35
         finally:
             set_game_lang('cn')
 
