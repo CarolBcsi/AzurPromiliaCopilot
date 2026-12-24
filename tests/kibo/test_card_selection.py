@@ -151,14 +151,14 @@ def test_codex_stops_without_visiting_the_next_spot_and_only_real_shortage_queue
         ui.config.task_delay.assert_called_once_with(minute=kibo.RETRY_HOURS * 60, server_update=True)
 
 
-@pytest.mark.parametrize('kind', ['boss', 'wild'])
+@pytest.mark.parametrize('kind', ['boss', 'fight'])
 def test_unreadable_aborts_the_whole_planner_queue_without_switching_spots(kind, tmp_path, monkeypatch):
     ui = StubFarmKibo(tmp_path, outcomes=[BossCatchOutcome('card_unreadable')], wild_results=['card_unreadable'])
     ui.config.KiboCatch.Mode = 'planner'
     entry = dict(species='森彩灵蝶', count=2, family=True, method='auto', boss_id=0)
     monkeypatch.setattr(kibo, 'load_planner_catch_queue', lambda _: [entry, entry])
     boss = WorldBoss.find('WorldBoss_1001004')
-    spots = [FarmSpot('wild', 'wild', None, 100000, (0., 0.))]
+    spots = [FarmSpot('camp', 'fight', None, 100000, (0., 0.))]
     if kind == 'boss':
         spots.insert(0, FarmSpot('boss', 'boss', None, 100000, (0., 0.), boss=boss))
     resolved = Mock(return_value=spots)
@@ -167,7 +167,7 @@ def test_unreadable_aborts_the_whole_planner_queue_without_switching_spots(kind,
     monkeypatch.setattr(ui.config, 'task_delay', Mock())
     ui.run()
     assert resolved.call_count == 1 and ui.kibo_card_unreadable and not ui.kibo_no_card
-    assert len(ui.boss_calls) == int(kind == 'boss') and len(ui.wild_calls) == int(kind == 'wild')
+    assert len(ui.boss_calls) == int(kind == 'boss') and len(ui.wild_calls) == int(kind == 'fight')
     ui.config.task_call.assert_not_called()
     ui.config.task_delay.assert_called_once_with(minute=kibo.RETRY_HOURS * 60, server_update=True)
 

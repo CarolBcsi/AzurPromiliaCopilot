@@ -3,7 +3,7 @@ Star-link collection (补图鉴 / 补五只): every species once for the panel �
 for the 星识经验. A job with an end, unlike the farm of tasks/kibo/farm.py.
 
 What is wanted is a number of star-link catches per species (KiboCatchRecord), owning a kibo says nothing about it. The
-camps and wild placements of all wanted species are put together into stops: evolution lines share their camps, so one
+camps of all wanted species are put together into stops: evolution lines share their camps, so one
 stop may serve several species. The next stop is the one with the most wanted species per second of travel and look:
 
 - species never caught first; as long as one of them has a stop, only they decide the way;
@@ -23,21 +23,21 @@ from module.config.config_file import ConfigFile
 from module.turns import time_up
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.kibo.farm import (
-    BOSS_EXCLUSION_METRES, FIGHT_REBORN_SECONDS, FarmSpot, FarmState, PLATELESS_SPECIES, REFILL_SECONDS,
-    UNCATCHABLE_STORY_FIGHT_GROUPS, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
+    FarmSpot, FarmState, REFILL_SECONDS, _camp_height, _camp_heights, _region_id, log_plan,
+    select_next_farm_spot)
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.progress import LIMIT
 from tasks.kibo.special import RARE_SPECIES
-from tasks.kibo.target import SPOT_LINK
+from tasks.kibo.target import PLATELESS_SPECIES, SPOT_LINK, camp_fights, camp_reborn
 from tasks.kibo.walk_limit import DETOUR
 from tasks.map.keywords import Teleport
 from tasks.map.route.target import RouteTarget
 from tasks.world.keywords import WorldBoss
 
-# Share of the placements with a kibo when the player comes by (live 12-17..12-21): 2 of 7 camps nobody had touched,
-# 21 % of the wild spots; the random events of enemy_random were not counted, taken as the rarest
-OCCUPANCY = {'enemy_fixed': 0.3, 'wild': 0.2}
+# Share of the camps with a kibo when the player comes by (live 12-17..12-21): 2 of 7 camps nobody had touched; the
+# random events of enemy_random were not counted, taken as the rarest
+OCCUPANCY = {'enemy_fixed': 0.3}
 OCCUPANCY_OTHER = 0.1
 # Seconds of a look round
 LOOK_SECONDS = 10.
@@ -89,17 +89,9 @@ def _placements(species, planes):
     Returns:
         dict: (plane, x, z) -> (kind, set of all species standing there), of the placements of the wanted species
     """
-    bosses = [(b.plane_id, tuple(b.position[:2])) for b in WorldBoss.all()]
     out = {}
     for src in KiboSource.instances.values():
-        rows = [(w[0], w[1], w[2], 'wild') for w in src.wild]
-        for f in src.fights:
-            if (len(f) >= 4 and f[3] == 'boss') or (len(f) >= 5 and f[4] in UNCATCHABLE_STORY_FIGHT_GROUPS):
-                continue
-            if any(p == f[0] and math.dist(f[1:3], pos) <= BOSS_EXCLUSION_METRES for p, pos in bosses):
-                continue
-            rows.append((f[0], f[1], f[2], f[3] if len(f) >= 4 else 'enemy_fixed'))
-        for plane, x, z, kind in rows:
+        for plane, x, z, kind in (f[:4] for f in camp_fights(src)):
             if plane in planes:
                 out.setdefault((plane, x, z), (kind, set()))[1].add(src.id)
     return {k: v for k, v in out.items() if v[1] & species}
@@ -146,16 +138,15 @@ def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None):
             continue
         near = sorted(landings[g['plane']], key=lambda t: math.dist(t.landing[:2], pos))[:LANDINGS_PER_SPOT]
         first = max(g['wants'], key=lambda s: (s in species, g['wants'][s]))
-        kind = 'wild' if g['kind'] == 'wild' else 'fight'
         out.append(CollectStop(
-            key=f'{kind}:{g["plane"]}:{pos[0]:.0f},{pos[1]:.0f}',
-            kind=kind,
+            key=f'fight:{g["plane"]}:{pos[0]:.0f},{pos[1]:.0f}',
+            kind='fight',
             species=KiboSpecies.instances[first],
             plane=g['plane'],
             position=pos,
-            reborn_seconds=FIGHT_REBORN_SECONDS,
-            target=RouteTarget(position=pos, kind='kibo' if kind == 'wild' else 'fight', object_id=0, spawner=0,
-                               plane=g['plane'], region=region, item_id=len(points), ref=first,
+            reborn_seconds=camp_reborn(g['plane'], pos),
+            target=RouteTarget(position=pos, kind='fight', object_id=0, spawner=0, plane=g['plane'],
+                               region=region, item_id=len(points), ref=first,
                                height=_camp_height(heights, g['plane'], pos)),
             teleport=near[0],
             metres=round(math.dist(near[0].landing[:2], pos) * DETOUR, 1),
@@ -207,7 +198,7 @@ def collect_blockers(species, stops):
             out[ident] = 'rare'
         elif any(is_boss_catchable(b) and b.pet == ident for b in WorldBoss.all()):
             out[ident] = 'boss'
-        elif src is not None and any(p[0] in HUNT_PLANES for p in tuple(src.wild) + tuple(src.fights)):
+        elif src is not None and any(f[0] in HUNT_PLANES for f in src.fights):
             out[ident] = 'locked'
         else:
             out[ident] = 'evolution'
@@ -424,8 +415,9 @@ class KiboCollectMixin:
             if not near_only:
                 state.learn(stop, result != 'none', refill=REFILL_SECONDS)
             missed = state.missed[stop.key] = state.missed.get(stop.key, 0) + 1 if result == 'missed' else 0
-            state.ready[stop.key] = time.time() + (
-                REFILL_SECONDS if result == 'caught' else MISSED_RETRY if missed == 1 else EMPTY_RETRY)
+            now = time.time()
+            state.ready[stop.key] = max(now + REFILL_SECONDS, stop.back(now)) if result == 'caught' else now + (
+                MISSED_RETRY if missed == 1 else EMPTY_RETRY)
             if near_only:
                 state.walk_given_up(stop)
             if missed >= MISSED_VISITS:
@@ -457,7 +449,8 @@ class KiboCollectMixin:
             bool: False if the plate names a species that has its goal; an unreadable name may be a wanted one
         """
         from tasks.kibo.shiny import is_shiny_name, plate_name
-        name = plate_name(self.device.image, plate)
+        # Without the icon its name was read when it was found
+        name = plate.name or plate_name(self.device.image, plate)
         if is_shiny_name(name):
             return True
         kibo = KiboSpecies.find_ocr(name) if name else None

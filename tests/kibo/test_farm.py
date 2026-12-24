@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 import pytest
+from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.config.config import Config
 from module.config.config_file import ConfigFile
@@ -10,10 +11,10 @@ from tasks.combat.boss_catch import BossCatchOutcome
 from tasks.kibo.farm import (
     BOSS_ABSENT_RETRY,
     BOSS_DAILY_LIMIT,
-    BOSS_EXCLUSION_METRES,
     BossDailyRecord,
     FarmSpot,
     farm_species_options,
+    is_farmable,
     load_planner_catch_queue,
     parse_reborn_seconds,
     resolve_farm_spots,
@@ -22,8 +23,10 @@ from tasks.kibo.farm import (
     species_family,
 )
 from tasks.kibo.kibo import FARM_MAX_WAIT, KiboCatch
-from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.keywords import KiboSource, KiboSpecies
+from tasks.kibo.plate import KiboPlate
 from tasks.kibo.stock import CardStockRecord
+from tasks.kibo.target import BOSS_EXCLUSION_METRES
 from module.base.server_day import SERVER_TZ, server_day
 from tasks.world.keywords import WorldBoss
 
@@ -62,6 +65,11 @@ class TestSpeciesResolution:
         assert butterfly in options
         # Catchable WorldBosses appear near the top
         assert options.index(butterfly) < 10
+        # The figures of a species are no place to farm it, but the options of before stay (issue #74)
+        assert KiboSpecies.find('河狸仔') in options and not is_farmable('河狸仔')
+        assert is_farmable('森彩灵蝶', include_family=False) and is_farmable('菜鸡')
+        # Its own kind has no camp, its family has
+        assert is_farmable('汐灵偶') and not is_farmable('汐灵偶', include_family=False)
         # Generated config default is the keyword name and resolves to 500185
         cfg = Config('template', task='KiboCatch')
         assert cfg.KiboCatch.FarmSpecies == 'KiboSpecies_500185'
@@ -78,8 +86,9 @@ class TestResolveFarmSpots:
         assert b.reborn_seconds == 60
 
         wild_spots = resolve_farm_spots('森彩灵蝶', include_family=True, method='wild_only')
-        assert wild_spots and all(s.kind in ('wild', 'fight') for s in wild_spots)
-        assert any(s.species.id == 500043 for s in wild_spots)  # 小浮蝶 wild spawns
+        # Camps only: the figures of a species in the scenes are no kibo to catch (issue #74)
+        assert wild_spots and all(s.kind == 'fight' for s in wild_spots)
+        assert any(s.species.id == 500043 for s in wild_spots)
 
         auto_spots = resolve_farm_spots('森彩灵蝶', include_family=True, method='auto')
         assert auto_spots[0].kind == 'boss'
@@ -97,6 +106,8 @@ class TestResolveFarmSpots:
                 if boss.plane_id == spot.plane:
                     dist = math.hypot(spot.position[0] - boss.position[0], spot.position[1] - boss.position[1])
                     assert dist > BOSS_EXCLUSION_METRES
+        # The data keeps the reason: the fights of a quest are not in it, the ones of the bosses are left out here
+        assert {f[3] for f in KiboSource.instances[500185].fights} == {'boss'}
         # Legitimate sibling fight spots (小浮蝶/浮蝶/幻蝶) are preserved
         assert {s.species.id for s in fight_spots} >= {500043, 500044, 500045}
 
@@ -131,14 +142,14 @@ class TestResolveFarmSpots:
         sp_wild = KiboSpecies.find(500044)
         boss = FarmSpot(key='boss:1001004', kind='boss', species=sp_boss, plane=100000,
                         position=(-301.5, 167.3), reborn_seconds=60, metres=276.0)
-        w_other_plane = FarmSpot(key='w:200000', kind='wild', species=sp_wild, plane=200000,
+        w_other_plane = FarmSpot(key='w:200000', kind='fight', species=sp_wild, plane=200000,
                                  position=(-3.6, 52.0), reborn_seconds=300, metres=129.0)
-        w_same_far = FarmSpot(key='w:100000:far', kind='wild', species=sp_wild, plane=100000,
+        w_same_far = FarmSpot(key='w:100000:far', kind='fight', species=sp_wild, plane=100000,
                               position=(-199.8, -345.1), reborn_seconds=300, metres=155.0)
-        w_same_near = FarmSpot(key='w:100000:near', kind='wild', species=sp_wild, plane=100000,
+        w_same_near = FarmSpot(key='w:100000:near', kind='fight', species=sp_wild, plane=100000,
                                position=(-113.3, -747.5), reborn_seconds=300, metres=175.0)
 
-        # Unblocked boss with wait <= 65s finishes cleanly instead of thrashing away to wild spots
+        # Unblocked boss with wait <= 65s finishes cleanly instead of thrashing away to camps
         spot, wait = select_next_farm_spot(
             [boss, w_other_plane, w_same_near],
             cooldowns={'boss:1001004': 160.0},
@@ -148,7 +159,7 @@ class TestResolveFarmSpots:
         )
         assert spot is boss and wait == pytest.approx(60.0)
 
-        # Boss with wait > 65s yields to ready wild spots on the current plane
+        # Boss with wait > 65s yields to ready camps on the current plane
         spot, wait = select_next_farm_spot(
             [boss, w_other_plane, w_same_far, w_same_near],
             cooldowns={'boss:1001004': 200.0},
@@ -752,10 +763,9 @@ class TestPlannerQueueAndModeDispatch:
         assert kibo.farm_wild_spot(spot) == 'refused'
         assert fight_called == []
 
-    def test_fight_spots_prioritized_before_wild_and_colocated_merged(self):
+    def test_colocated_camps_merged(self):
         auto_spots = resolve_farm_spots('森彩灵蝶', include_family=True, method='auto')
         fight_spots = [s for s in auto_spots if s.kind == 'fight']
-        wild_spots = [s for s in auto_spots if s.kind == 'wild']
         # Co-located multi-species butterfly camps (e.g. (-352.6, 58.4), (-652.7, -44.1)) are merged
         for i, a in enumerate(fight_spots):
             for b in fight_spots[i + 1:]:
@@ -764,11 +774,6 @@ class TestPlannerQueueAndModeDispatch:
         # Multi-spawn triple camp (-652.7, -44.1) has merged item_id >= 3
         triple = [s for s in fight_spots if abs(s.position[0] - (-652.7)) < 5 and abs(s.position[1] - (-44.1)) < 5]
         assert len(triple) == 1 and triple[0].target.item_id >= 3
-        # Deterministic fight camp beats probabilistic wild habitat on the same plane
-        picked, wait = select_next_farm_spot(
-            wild_spots[:2] + fight_spots[:2], cooldowns={}, now=100.0, current_plane=100000
-        )
-        assert picked.kind == 'fight' and wait == 0.0
 
     def test_butterflies_by_plate_plateless_by_sweep_and_tight_at_spot(self, monkeypatch):
         from tasks.kibo.farm import PLATELESS_SPECIES
@@ -793,7 +798,7 @@ class TestPlannerQueueAndModeDispatch:
             reborn_seconds=600,
             detail='Fight 小浮蝶/幻蝶 (2)',
         )
-        # Tight 6m tolerance for wild/fight spots (14m is NOT at-spot, unlike 18m for boss)
+        # Tight 6m tolerance for camps (14m is NOT at-spot, unlike 18m for boss)
         kibo.minimap.plane = 100000
         kibo.minimap.position = (-352.6, 72.4)  # 14.0m away
         assert kibo.farm_is_at_spot(butterfly) is False
@@ -815,8 +820,8 @@ class TestPlannerQueueAndModeDispatch:
 
         # A species without plate icons: one sweep
         plateless = FarmSpot(
-            key='wild:500368:x', kind='wild', species=KiboSpecies.find(500368), plane=100000,
-            position=(0., 0.), reborn_seconds=300, detail='Wild 小音浮',
+            key='fight:500368:x', kind='fight', species=KiboSpecies.find(500368), plane=100000,
+            position=(0., 0.), reborn_seconds=600, detail='Fight 小音浮',
         )
         assert kibo.farm_wild_spot(plateless) == 'caught'
         assert len(catch_calls) == 1 and catch_calls[0]['use_plates'] is False
@@ -864,6 +869,62 @@ class TestFarmClocksAndShiny:
         tomorrow = datetime(2026, 12, 6, 4, 0, 1, tzinfo=SERVER_TZ).timestamp()
         fresh = FarmState(file, now=tomorrow)
         assert fresh.ready == {} and fresh.caught_today == 0
+
+    def test_species_without_a_place(self, monkeypatch):
+        from tasks.kibo.farm import farm_nowhere
+        from tasks.kibo_planner.catalog import origin_log, species_origin
+        wolf, fast = KiboSpecies.find('小雪狼'), KiboSpecies.find('冰速狼')
+        assert farm_nowhere(wolf) and farm_nowhere([wolf, fast])
+        # 汐灵偶 itself stands nowhere, those it evolves from do
+        spirit = KiboSpecies.find('汐灵偶')
+        assert farm_nowhere(spirit, include_family=False) and not farm_nowhere(spirit)
+        assert not farm_nowhere([wolf, '小浮蝶'])
+        # What the player is told
+        assert species_origin(wolf) == ('egg', None, ('特殊兑换',))
+        assert species_origin(fast) == ('evolve', wolf, ())
+        assert species_origin(KiboSpecies.find('土灵仔')) == ('', None, ())
+        assert '小雪狼' in origin_log(fast) and '特殊兑换' in origin_log(wolf)
+        # Not tried again every ten minutes: the next day
+        task = KiboCatch(config=Config('template', task='KiboCatch'),
+                         device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        delays = []
+        monkeypatch.setattr(task.config, 'task_delay', lambda **kwargs: delays.append(kwargs))
+        monkeypatch.setattr(task, 'ui_goto_main', lambda: pytest.fail('nothing to go for'))
+        monkeypatch.setattr(task.config.KiboCatch, 'FarmSpecies', wolf.name)
+        monkeypatch.setattr(task.config.KiboCatch, 'FarmRotation', False)
+        task.kibo_farm_run()
+        assert delays == [{'server_update': True}]
+
+    def test_camp_that_is_back_at_four(self, tmp_path):
+        from tasks.kibo.farm import FarmState
+        from tasks.kibo.target import REBORN_DAY
+        rare, plain = (FarmSpot(key=k, kind='fight', species=None, plane=100000, position=(0., 0.), reborn_seconds=s)
+                       for k, s in (('fight:rare', REBORN_DAY), ('fight:plain', 600)))
+        now = datetime(2026, 12, 5, 12, 0, 0, tzinfo=SERVER_TZ).timestamp()
+        four = datetime(2026, 12, 6, 4, 0, 0, tzinfo=SERVER_TZ).timestamp()
+        assert rare.back(now) == four and plain.back(now) == now + 600
+        # Caught at 3:55, it is back five minutes later
+        assert rare.back(four - 300) == four
+        state = FarmState(ConfigFile('apc', 'kibo_farm', folder=str(tmp_path)), now=now)
+        # Empty: looked at once more before 04:00, not every ten minutes
+        state.camp_absent(rare, now)
+        assert state.ready[rare.key] == now + 600
+        state.camp_absent(rare, now + 700)
+        assert state.ready[rare.key] == four
+        for t in (now, now + 700):
+            state.camp_absent(plain, t)
+            assert state.ready[plain.key] == t + 600
+
+    def test_reborn_of_the_spots(self):
+        from tasks.kibo.target import REBORN_DAY
+        spots = {name: resolve_farm_spots(KiboSpecies.find(name)) for name in ('星云伊欧', '绒心布里尼', '加杜')}
+        # 珍迹: 5|1|4, back at 04:00
+        for name in ('星云伊欧', '绒心布里尼'):
+            assert [s.reborn_seconds for s in spots[name]] == [REBORN_DAY]
+            assert spots[name][0].target.reborn == '5|1|4'
+        # One of its camps has no rule, the others 6|600
+        assert sorted({s.reborn_seconds for s in spots['加杜']}) == [600, REBORN_DAY]
+        assert sum(s.reborn_seconds == REBORN_DAY for s in spots['加杜']) == 1
 
     def test_shiny_names_cn_jp(self):
         from tasks.kibo.shiny import is_shiny_name
@@ -992,3 +1053,27 @@ class TestFarmClocksAndShiny:
         monkeypatch.setattr(kibo, 'field_special_kibo', lambda: ('special_kibo', 1., 2., 0))
         assert kibo.farm_kill_plain(spot) == 'unsure'
         assert attacks == []
+
+
+@pytest.mark.parametrize('name, missing, done', [
+    # Never caught: a card, its respawn as a special one is worth less than the codex
+    ('小浮蝶', {500043}, 'caught'),
+    ('小浮蝶', set(), 'killed'),
+    # With the icon, no name read
+    (None, {500043}, 'killed')])
+def test_hunt_catches_what_the_codex_lacks(monkeypatch, name, missing, done):
+    task = KiboCatch(config=Config('template', task='KiboCatch'),
+                     device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+    spot = FarmSpot(key='fight:1', kind='fight', species=KiboSpecies.find('小浮蝶'), plane=100000, position=(0., 0.))
+
+    def look():
+        task.kibo_sighted = {'plate_y': 300, 'bearing': 10}
+        task.kibo_sighted_plate = KiboPlate(icon=(640, 300), similarity=.8, level=name is not None, name=name)
+        return 10.
+
+    for attr, value in (('farm_special_look', lambda plane: None), ('kibo_follower_away', lambda: None),
+                        ('kibo_look', look), ('kibo_approach', lambda bearing, **kw: 0),
+                        ('kibo_codex_missing', lambda: missing), ('farm_kill_plain', lambda spot: 'killed'),
+                        ('farm_wild_spot', lambda spot, **kw: 'caught')):
+        monkeypatch.setattr(task, attr, value)
+    assert task.farm_hunt_spot(spot) == done

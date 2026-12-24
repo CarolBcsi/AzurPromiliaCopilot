@@ -1321,9 +1321,11 @@ class Generator:
             kwargs.update(
                 codex=row['codex'], codex_suffix=row['codex_suffix'] or '', rarity=row['rarity'] or 0,
                 catchable=row['catchable'],
-                wild=tuple((w['plane'], _round(w['position'][0]), _round(w['position'][1])) for w in row['wild']),
-                fights=tuple((f['plane'], _round(f['position'][0]), _round(f['position'][1]), f['kind'], f['group'])
-                             for f in row['fights']),
+                # Without the ones that wait for a quest (off): story fights, nothing of them can be caught. The wild
+                # placements of the projection are left out, figures of the scene without an enemy group
+                fights=tuple((f['plane'], _round(f['position'][0]), _round(f['position'][1]), f['kind'], f['group'],
+                              tuple(dict(f['levels']).get(d, 0) for d in range(1, 8)))
+                             for f in row['fights'] if not f['off']),
                 bosses=tuple(row['bosses']), eggs=tuple(e['egg'] for e in row['eggs'] if e['egg'] in eggs),
                 egg_shops=tuple((e['egg'], s['good'], s['shop']) for e in row['eggs'] for s in e['shops']),
                 egg_wild=tuple((e['egg'], w['plane'], _round(w['position'][0]), _round(w['position'][1]))
