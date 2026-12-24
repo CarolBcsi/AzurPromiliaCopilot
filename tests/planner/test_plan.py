@@ -3,9 +3,11 @@ The growth plan from fixtures of the account (the team of 2026-12-04: 涂山小�
 星识等级 30) and of the stages, without a device.
 """
 import json
+from types import SimpleNamespace
 
 import pytest
 
+from module.config.config import Config
 from tasks.dungeon.keywords import DailyDungeon
 from tasks.grow.keywords import Gear, GearQuality, GrowLine, RuneBox, RuneRecipe, Soul, TalentRank, TalentRune
 from tasks.planner.farm import (
@@ -16,7 +18,8 @@ from tasks.planner.model import (
     auto_order, bill_gear, bill_level, bill_star, character_bill, character_steps, item_amount, item_key,
     level_cap, next_level_cap,
     order_needs, plan_needs, soul_target)
-from tasks.planner.report import dashboard_values
+from tasks.planner.planner import bag_covers
+from tasks.planner.report import dashboard_values, held_lines
 from tasks.planner.stock import stock_scan_items
 from tasks.weekly.keywords import WeeklyBoss
 
@@ -145,6 +148,72 @@ class TestBill:
         allocate(needs2, {('common_item', wolf_low.item): 4})
         assert needs2[0].short == 1
         assert needs2[1].short == 0
+
+    # 12-25: 铁鬃统御·辉 for two characters, 6 高级首领星赐秘礼 and 6 铁鬃统御·烁 in the bag, none of the rune itself
+    @pytest.mark.parametrize('boxes, craft, owned, short', [
+        (True, True, {}, [0, 0]),
+        (False, False, {}, [1, 1]),
+        # 星赐合成 is reached from the rune in the bag: one the bag does not show is not made
+        (False, True, {}, [1, 1]),
+        # One is there, the other one is made
+        (False, True, {'铁鬃统御·辉': 1}, [0, 0]),
+        (False, False, {'铁鬃统御·辉': 1}, [0, 1]),
+    ])
+    def test_cover_only_as_used(self, boxes, craft, owned, short):
+        needs, stock = self.boar(owned)
+        allocate(needs, stock, boxes, craft)
+        assert [n.short for n in needs] == short
+
+    def boar(self, owned):
+        stock = {('common_item', TalentRune.find('铁鬃统御·烁').item): 6,
+                 ('common_item', RuneBox.find('高级首领星赐秘礼').id): 6}
+        stock.update({('common_item', TalentRune.find(name).item): n for name, n in owned.items()})
+        item = ('common_item', TalentRune.find('铁鬃统御·辉').item)
+        return [Need(item=item, amount=1, owner=owner, part='star') for owner in ('兰香子', AVATAR)], stock
+
+    def test_held_lines(self):
+        needs, stock = self.boar({})
+        allocate(needs, stock, False, False)
+        plan = Plan(needs=needs, stock=stock)
+        assert held_lines(plan, False) == [
+            '铁鬃统御·辉: 2 could come from the bag, 高级首领星赐秘礼 (1 for one, 6 owned) or 铁鬃统御·烁 '
+            '(6 for one, 6 owned). BagBox leaves them, see its setting Select']
+        # One box and too few smaller runes: promised to one character only
+        stock[('common_item', RuneBox.find('高级首领星赐秘礼').id)] = 1
+        stock[('common_item', TalentRune.find('铁鬃统御·烁').item)] = 5
+        allocate(needs, stock, False, False)
+        assert held_lines(plan, False) == [
+            '铁鬃统御·辉: 1 could come from the bag, 高级首领星赐秘礼 (1 for one, 1 owned). BagBox leaves them, '
+            'see its setting Select']
+        # Nothing of it there, or all covered
+        allocate(needs, {}, False, False)
+        assert held_lines(Plan(needs=needs, stock={}), False) == []
+        needs, stock = self.boar({})
+        allocate(needs, stock)
+        assert held_lines(Plan(needs=needs, stock=stock), True) == []
+
+    def test_held_lines_craft_off(self):
+        needs, stock = self.boar({})
+        del stock[('common_item', RuneBox.find('高级首领星赐秘礼').id)]
+        allocate(needs, stock, True, False)
+        line, = held_lines(Plan(needs=needs, stock=stock), True)
+        assert line.startswith('铁鬃统御·辉: 1 could come from the bag, 铁鬃统御·烁 (6 for one, 6 owned). BagBox does')
+
+    @pytest.mark.parametrize('enable, select, craft, covers', [
+        (True, 'plan', True, (True, True)), (True, 'plan', False, (True, False)),
+        (True, 'never', True, (False, False)), (False, 'plan', True, (False, False))])
+    def test_bag_covers(self, enable, select, craft, covers):
+        values = {('Scheduler', 'Enable'): enable, ('BagBox', 'Select'): select, ('BagBox', 'RuneCraft'): craft}
+        config = SimpleNamespace(cross_get=lambda task, group, arg, default=None: (
+            values.get((group, arg), default) if task == 'BagBox' else default))
+        assert bag_covers(config) == covers
+
+    def test_bag_covers_default(self):
+        # The names above are those of the config, and as it comes no select box is opened
+        config = Config('template')
+        assert [config.cross_get('BagBox', *key) for key in (
+            ('Scheduler', 'Enable'), ('BagBox', 'Select'), ('BagBox', 'RuneCraft'))] == [True, 'never', True]
+        assert bag_covers(config) == (False, False)
 
     def test_items(self):
         assert item_key(('common_item', 400002, 4)) == EXP

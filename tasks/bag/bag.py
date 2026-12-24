@@ -28,8 +28,8 @@ from tasks.grow.keywords import RuneRecipe
 from tasks.item.icon import SCALE_BAG, ItemIcon
 from tasks.bag.keywords import GiftBox
 from tasks.bag.plan import (
-    HELD_BAG, HELD_PLAN, Want, describe, held_text, kibo_wants, open_all, plan_crafted, plan_opened, plan_stock,
-    plan_wants, serve, star_boxes_left)
+    HELD_BAG, HELD_PLAN, Want, describe, egg_boxes_left, held_text, kibo_wants, open_all, plan_crafted, plan_opened,
+    plan_stock, plan_wants, serve, star_boxes_left)
 from tasks.base.page import page_bag
 from tasks.item.keywords import Item
 from tasks.planner.model import AVATAR, Targets, character_bill, item_text, plan_load, plan_save
@@ -408,6 +408,8 @@ class BagBox(Planner):
             self.held.extend(plan.unread.items())
             logger.warning(f'The Planner could not read all of {plan.unread}, select boxes are kept until it has')
             return [], {}
+        if not conf.SelectEgg:
+            select = egg_boxes_left(select)
         craft = conf.RuneCraft
         unread = [state.name for state, target in zip(plan.characters, plan.targets)
                   if target.star and state.star is None]

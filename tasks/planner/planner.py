@@ -11,7 +11,7 @@ from tasks.planner.model import (
     AVATAR, PLANNER_SLOTS, UNI, Plan, Targets, auto_order, character_bill, item_text, level_text, plan_load, plan_needs,
     plan_save, stock_text)
 from tasks.planner.particle import particle_amounts
-from tasks.planner.report import dashboard_values, locked_lines, plan_lines, unfarmable
+from tasks.planner.report import dashboard_values, held_lines, locked_lines, plan_lines, unfarmable
 from tasks.planner.scan import ROSTER_LIST, PlannerScan
 from tasks.planner.stock import PlannerStock, kibo_scan_items, stock_needs_boxes, stock_scan_items
 from tasks.weekly.boss import boss_planned
@@ -36,6 +36,18 @@ def stock_partial(stock, old):
         return stock
     logger.warning('Only a part of the bag was read, the plan goes on with the items of the last full read')
     return old.stock | {UNI: stock.get(UNI, 0)}
+
+
+def bag_covers(config):
+    """
+    What BagBox may use of the bag for the runes a plan lacks, see allocate().
+
+    Returns:
+        tuple[bool, bool]: (select boxes, 星赐合成)
+    """
+    on = config.cross_get('BagBox', 'Scheduler', 'Enable', False) and config.cross_get(
+        'BagBox', 'BagBox', 'Select', 'never') == 'plan'
+    return bool(on), bool(on and config.cross_get('BagBox', 'BagBox', 'RuneCraft', True))
 
 
 def plan_sources(config, player_level):
@@ -208,8 +220,9 @@ class Planner(PlannerStock, PlannerScan):
             stock.update({item: n for item, n in old.stock.items() if item[0] == 'pet_egg'})
         for currency, amount in (particle_amounts(self.config) or {}).items():
             stock['currency', currency] = amount
+        boxes, craft = bag_covers(self.config)
         needs = plan_needs(states, targets, player_level, self.config.Planner.Mode, stock,
-                           order=self.config.cross_get('Grow', 'Grow', 'GearOrder', 'guide'))
+                           order=self.config.cross_get('Grow', 'Grow', 'GearOrder', 'guide'), boxes=boxes, craft=craft)
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
                     characters=states, targets=targets, needs=needs, stock=stock,
                     partial=not full or bool(self.unread), stock_full=full,
@@ -228,7 +241,7 @@ class Planner(PlannerStock, PlannerScan):
         missing = unfarmable(plan, daily + [s for s, _ in weekly])
         if missing:
             logger.info(f'No stage of the stamina gives: {missing}')
-        for line in locked_lines(plan, daily + [s for s, _ in weekly]):
+        for line in locked_lines(plan, daily + [s for s, _ in weekly]) + held_lines(plan, boxes):
             logger.info(line)
         logger.attr('PlanShort', {item_text(item): n for item, n in plan.shortfall().items()})
 

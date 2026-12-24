@@ -279,6 +279,17 @@ def star_boxes_left(boxes):
     return {box: n for box, n in boxes.items() if RuneBox.find_or_none(box.id) is None}
 
 
+def egg_boxes_left(boxes):
+    """
+    Args:
+        boxes (dict[GiftBox, int]): Select boxes -> count
+
+    Returns:
+        dict[GiftBox, int]: Those without the ones that offer an egg, 恒光之蛋·自选
+    """
+    return {box: n for box, n in boxes.items() if not any(table == 'pet_egg' for table, *_ in box.contents)}
+
+
 def held_text(held):
     """
     Args:
