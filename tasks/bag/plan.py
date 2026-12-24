@@ -34,11 +34,13 @@ from tasks.planner.model import TEAM_ROW, item_text
 
 # Content tables of select boxes whose choice the plans never ask for: left for the player
 CHOICE_TABLES = ('common_item', 'pet_egg')
-# What keeps select boxes closed, for the dashboard: in the language of the game, as the names and words in it
+# What keeps select boxes closed, for the dashboard: in the language of the game, as the names and words in it. Short, a
+# card of the Overview has room for 4 to 10 characters: that it was not read is in the name of the card
 HELD_BAG, HELD_PLAN = 'bag', 'plan'
 HELD_TEXT = {
-    'cn': {'unread': '{}没读到', 'member': '队员 {} ', HELD_BAG: '背包没读完', HELD_PLAN: '今天还没有养成规划'},
-    'jp': {'unread': '{} 未読取', 'member': 'メンバー {}', HELD_BAG: 'バッグ 未読取', HELD_PLAN: '今日の育成計画なし'},
+    'cn': {'member': '队员 {}', HELD_BAG: '背包', HELD_PLAN: '今天的规划'},
+    # ヘッドアクセサリー in the game
+    'jp': {'member': 'メンバー {}', HELD_BAG: 'バッグ', HELD_PLAN: '今日の計画', '头饰': '頭飾り'},
 }
 
 
@@ -284,7 +286,7 @@ def held_text(held):
             and the CN words of what it was, as in Plan.unread
 
     Returns:
-        str: The first of them in one line, '末音 武器没读到 +2', '-' for none
+        str: The first of them in one line, '末音 武器 +2', '-' for none
     """
     if not held:
         return '-'
@@ -300,8 +302,8 @@ def held_text(held):
         elif kit is not None:
             who = kit.text(lang)
         # variants() are the CN word and, if it is another one, that of JP
-        words = [variants(word)[:2][-1] if lang == 'jp' else word for word in what.split()]
-        line = texts['unread'].format(' '.join([who] + words))
+        words = [texts.get(word) or (variants(word)[:2][-1] if lang == 'jp' else word) for word in what.split()]
+        line = ' '.join([who] + words)
     return f'{line} +{len(held) - 1}' if len(held) > 1 else line
 
 

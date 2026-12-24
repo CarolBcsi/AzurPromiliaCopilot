@@ -1453,6 +1453,22 @@
         "i18ngroup": "DashboardPlanner",
         "dt": "input",
         "value": ""
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "SelectBoxHeld",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "SelectBoxHeld",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
       }
     },
     "ParticleOverall": {

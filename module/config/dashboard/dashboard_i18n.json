@@ -817,17 +817,27 @@
   "SelectBoxHeld": {
     "_info": {
       "zh-CN": {
-        "name": "自选礼盒",
-        "help": "哪个角色的哪件装备没读到，自选礼盒就先留着不开；“-”表示都读到了。“自选礼盒”设为按规划时才更新，百分比是已读到的份额"
+        "name": "自选礼盒没读到",
+        "help": "哪个角色的哪件装备没读到，自选礼盒就先留着不开；“-”表示都读到了，“+1”表示还有一项。“自选礼盒”设为按规划时才更新，百分比是已读到的份额。总览放不下时，“开礼盒”页显示得更长，日志里有全部"
       },
       "en-US": {
-        "name": "Select boxes",
-        "help": "Who or which piece of gear was not read: select boxes are kept closed for it. '-' if nothing is missing. Only updated while select boxes are opened by the plan; the percentage is the share already read"
+        "name": "Boxes: not read",
+        "help": "Who or which piece of gear was not read: select boxes are kept closed for it. '-' if nothing is missing, '+1' for one more. Only updated while select boxes are opened by the plan; the percentage is the share already read. The gift box page has more room for the line than the Overview, the log has all of it"
       },
       "ja-JP": {
-        "name": "選択ボックス",
-        "help": "読み取れなかったキャラや装備。読み取れるまで選択ボックスは開けずに残します。「-」は未読取なし。開封方針が「プラン準拠で開封」のときだけ更新され、％は読み取り済みの割合です。"
+        "name": "選択ボックス未読取",
+        "help": "読み取れなかったキャラや装備。読み取れるまで選択ボックスは開けずに残します。「-」は未読取なし、「+1」はほかに1件。開封方針が「プラン準拠で開封」のときだけ更新され、％は読み取り済みの割合です。概要に収まらないときは「ギフトボックス開封」のページのほうが長く表示され、ログには全件が出ます。"
       }
+    },
+    "Value": {
+      "zh-CN": {"name": "已读到", "help": ""},
+      "en-US": {"name": "Read", "help": ""},
+      "ja-JP": {"name": "読取済み", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "需要读到", "help": ""},
+      "en-US": {"name": "To be read", "help": ""},
+      "ja-JP": {"name": "読取対象", "help": ""}
     }
   },
   "ParticleOverall": {

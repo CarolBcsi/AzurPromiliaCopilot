@@ -365,10 +365,18 @@ KiboPlanAction:
       value: 0
       range: x>=0
 
-# What keeps 自选礼包 closed (BagBox.Select plan): who or which piece was not read, and the share that was
+# What keeps 自选礼包 closed (BagBox.Select plan): who or which piece was not read. Value / Total: how much was read of
+# what had to be, the characters and the bag
 SelectBoxHeld:
   parent: DashboardPlanner
   dashboard_color: "#d9a066"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
 
 # 元素微粒: the share of the targets of the chosen particles filled, the lowest one, all particles held / their targets
 ParticleOverall:

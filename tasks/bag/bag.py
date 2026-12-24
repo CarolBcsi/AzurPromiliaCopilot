@@ -317,8 +317,11 @@ class BagBox(Planner):
         SelectBoxHeld: what keeps select boxes closed, its progress is the share that was read
         """
         record = self.config.SelectBoxHeld
+        read = max(self.to_read - len(self.held), 0)
         with self.config.batch_set():
-            record.Progress = percent(max(self.to_read - len(self.held), 0), self.to_read)
+            record.Progress = percent(read, self.to_read)
+            record.Value = read
+            record.Total = self.to_read
             record.Eta = held_text(self.held)
             record.Time = getnow()
 

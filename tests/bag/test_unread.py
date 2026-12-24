@@ -114,15 +114,16 @@ class TestUnread:
 
     # Gear of the plan before counts as not read: how old it is, nobody knows
     @pytest.mark.parametrize('plan, line, share', [
-        (dict(unread={'末音': '武器'}), '末音 武器没读到', 50),
-        (dict(unread={'team row 2': ''}), '队员 2 没读到', 66),
-        (dict(stock_full=False), '背包没读完', 50),
-        (dict(unread={'末音': '武器 手饰', '莉莉': ''}), '末音 武器 手饰没读到 +1', 33)])
+        (dict(unread={'末音': '武器'}), '末音 武器', 50),
+        (dict(unread={'team row 2': ''}), '队员 2', 66),
+        (dict(stock_full=False), '背包', 50),
+        (dict(unread={'末音': '武器 手饰', '莉莉': ''}), '末音 武器 手饰 +1', 33)])
     def test_the_plan_itself(self, main, plan, line, share):
         assert main.select_plan(self.plan(**plan), self.BOXES) == ([], {})
         assert len(main.lines) == 1
         main.select_dashboard()
-        assert (main.config.SelectBoxHeld.Eta, main.config.SelectBoxHeld.Progress) == (line, share)
+        held = main.config.SelectBoxHeld
+        assert (held.Eta, held.Progress) == (line, share) and held.Value == held.Total - len(main.held)
 
     def test_star_in_the_plan(self, main):
         opened = self.opened(main.select_plan(self.plan(state=member('末音', star=None)), self.BOXES)[0])
@@ -177,7 +178,7 @@ class TestRun:
         plan = Plan(time=now, player_level=60, characters=[member('末音')], targets=[Targets()],
                     unread={'末音': '武器'})
         held, saved = self.run(monkeypatch, plan)
-        assert held.Eta == '末音 武器没读到' and saved[0].absent == {'米蒂': DAYS[:1]}
+        assert held.Eta == '末音 武器' and saved[0].absent == {'米蒂': DAYS[:1]}
         # The next day all of it is read
         plan.unread = {}
         held, _ = self.run(monkeypatch, plan)
@@ -185,21 +186,22 @@ class TestRun:
 
     def test_no_plan(self, monkeypatch):
         held, saved = self.run(monkeypatch, None)
-        assert (held.Eta, held.Progress) == ('今天还没有养成规划', 0) and not saved
+        assert (held.Eta, held.Progress) == ('今天的规划', 0) and not saved
 
     def test_nothing_to_say(self, monkeypatch):
         assert self.run(monkeypatch, None, boxes=())[0].Eta == '-'
         # The player keeps them closed
         assert self.run(monkeypatch, None, select='never')[0].Eta == ''
         # The line of the last time goes
-        assert self.run(monkeypatch, None, select='never', line='末音 武器没读到')[0].Eta == '-'
+        assert self.run(monkeypatch, None, select='never', line='末音 武器')[0].Eta == '-'
 
 
 def test_line_in_the_language_of_the_game(monkeypatch):
     monkeypatch.setattr(plan_module, 'game_lang', lambda: 'jp')
     # The words of the JP client, the CN one where they are the same
-    assert held_text([('末音', '上装 武器')]) == 'モーレン トップス 武器 未読取'
-    assert held_text([('team row 1', ''), (HELD_BAG, '')]) == 'メンバー 1 未読取 +1'
+    assert held_text([('末音', '上装 武器')]) == 'モーレン トップス 武器'
+    assert held_text([('末音', '头饰')]) == 'モーレン 頭飾り'
+    assert held_text([('team row 1', ''), (HELD_BAG, '')]) == 'メンバー 1 +1'
 
 
 def test_plan_file():
