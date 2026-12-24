@@ -10,6 +10,8 @@ the tables do not say was read off runs of 2026-12-22 (JP), with the numbers at 
 """
 from dataclasses import dataclass, field, replace
 
+import numpy as np
+
 from tasks.event.sim import data as d
 
 # Share of the actions left that will be a training, the others a rest
@@ -20,9 +22,10 @@ TRAIN_STAMINA = 22
 OUTING_WORTH = 30
 # Part of the price of stamina and money in a run for the first ending, which asks for no attribute
 NO_GOAL = 0.7
-# Failing starts below this stamina after the training and grows with every point below it, faster near 0.
-# Read: 100 -> 82 none, 63 -> 43 1 %, 60 -> 40 6 %, 45 -> 27 22 %, 45 -> 25 24 %, 40 -> 20 33 %, 20 -> 0 100 %
-FAIL_FROM = 45
+# Odds of failing by the stamina after the training, as the training pages of both sims show them (JP 12-22 and 12-23,
+# CN 12-24). The task reads them off the page, only event_sim_bench.py needs them
+FAIL_ODDS = {2: 1.0, 7: 0.92, 10: 0.84, 11: 0.78, 14: 0.66, 17: 0.48, 18: 0.48, 20: 0.33, 25: 0.25, 28: 0.21, 30: 0.17,
+             34: 0.12, 37: 0.09, 40: 0.06, 43: 0.01, 45: 0.0}
 # Kinds of goods with one of each a day, 菜肴 and 甜品
 FOOD = (3, 4)
 
@@ -48,7 +51,9 @@ class Weights:
 
 # Found for each sim on its own, a new one starts from the defaults
 WEIGHTS = {
-    60002: Weights(stamina=0.64, later=0.18, money=0.45),
+    # Stamina had a price of 0.64, found with odds of failing that were too low for a tired one: 57 % with 10 left, the
+    # pages show about 84 %. With 1.08 simulated runs end with more points and reach their ending as often
+    60002: Weights(stamina=1.08, later=0.18, money=0.45),
 }
 
 
@@ -510,8 +515,7 @@ class SimPolicy:
         Returns:
             float:
         """
-        below = min(max(FAIL_FROM - left, 0), FAIL_FROM)
-        return min(below * 0.011 + (below / FAIL_FROM) ** 4 * 0.505, 1.0)
+        return float(np.interp(left, list(FAIL_ODDS), list(FAIL_ODDS.values())))
 
     def train_worth(self, state, gains, fail, supports=0, stamina=TRAIN_STAMINA, option=None, money=0):
         """
