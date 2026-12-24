@@ -2,6 +2,7 @@
 import time
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from module.config.config_file import ConfigFile
@@ -767,6 +768,46 @@ def test_t14_stale_gold_flag_without_the_finish_mark_is_dropped_and_replayed(tmp
     assert ui.collect_minigame(stop) == FAILED
     assert replayed == [10200]
     assert not has_pending_gold(ui, spec)
+
+
+@pytest.mark.parametrize('case,played', [('bare', True), ('indicator', False), ('beside', False), ('opened', False)])
+def test_a_round_kept_as_three_stars_without_a_chest_at_the_site_is_played_again(tmp_path, monkeypatch, case, played):
+    # 20202 12-21 21:14: 8/10 barrels, the third roll left the area. No chest stood there, and the kept gold sent
+    # production back to the empty site on every visit (12-24 02:28), the challenge was never played again
+    from tasks.chest import indicator
+    from tasks.explore.minigames.rewards import has_pending_gold, remember_gold
+    from tasks.map.route.planner import RouteStop
+
+    spec = minigame_spec(20202)
+    target = spec.to_route_target()
+    ui = scored_board(spec)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui._active_route_record = rec = record(tmp_path)
+    remember_gold(ui, spec)
+    if case == 'opened':
+        rec.entries[target.key]['rewards']['opened'] = 2
+    # The recorded places of 12-24 02:28
+    stands = iter([(27.57, 519.49), (25.95, 521.12), (27.57, 524.33), (28.39, 525.21)])
+
+    def go(_pid, pos, **kw):
+        ui.minimap.position = next(stands)
+        if case == 'beside':
+            ui.minimap.position = pos[0] + 1.1, pos[1]
+        return True
+
+    ui._mg_move_to = go
+    ui.interact_until_gone = lambda *a, **k: False
+    chests = [indicator.ChestIndicator((640, 400), 2)] if case == 'indicator' else []
+    monkeypatch.setattr(indicator, 'chest_indicators', lambda ui: chests)
+    ui.mg_rest_enabled = False
+    ui.field_special_kibo = lambda: None
+    ui._mg_stats_record = lambda *a: None
+    rounds = []
+    ui.solver_for_type = lambda _: lambda s: rounds.append(s.id) or FAILED
+    ui.is_stop_blocked_by_energy_door = lambda stop: False
+    assert ui.collect_minigame(RouteStop(position=target.position, kind='minigame', target=target)) == FAILED
+    assert rounds == [20202] * played
+    assert has_pending_gold(ui, spec) != played
 
 
 @pytest.mark.parametrize('pl', [10106, 20011, 10039, 10107])
