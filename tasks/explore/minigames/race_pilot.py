@@ -36,7 +36,7 @@ from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit
 from tasks.explore.minigames.race import _active, _score
 from tasks.explore.minigames.race_ascent import OCR_SEED_METRES
-from tasks.map.control.joystick import CONTACT_ACTION, FLY_DOWN_BUTTON, FLY_UP_BUTTON
+from tasks.map.control.joystick import CONTACT_ACTION, FLY_DOWN_BUTTON, FLY_UP_BUTTON, RADIUS_RUN
 from tasks.map.control.waypoint import FlyMotion, GotoController
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import angle_diff, bearing
@@ -860,6 +860,9 @@ class Pilot:
             off = angle_diff(aim, camera)
             if abs(off) > self.BANK:
                 aim = (camera + math.copysign(self.BANK, off)) % 360
+        if radius is None and run:
+            # Full push: the speeds of the pilot were measured with it, 40 px on a race mount not yet
+            radius = RADIUS_RUN
         if radius is None:
             self.stick.steer(aim, run=run)
         else:

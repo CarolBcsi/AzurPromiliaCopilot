@@ -402,9 +402,14 @@ class TestGettingOff:
         monkeypatch.setattr(control.time, 'time', lambda: clock[0])
         nav.nav_flying = nav._flying = nav._mounted = True
         nav.nav_fly_has_stamina = stamina
-        nav.minimap.update = lambda *_a, **_kw: type('Fix', (), {'position': (
-            (flies_on * (ended[0] if ended else clock[0]), 0.) if len(touched) >= from_touch else (0., 0.)),
-            'local': seen, 'camera': 3.})()
+
+        def update(*_a, **_kw):
+            # Where she is counts from the last look, as in the tracker
+            nav.minimap.position = (flies_on * (ended[0] if ended else clock[0]), 0.) \
+                if len(touched) >= from_touch else (0., 0.)
+            return type('Fix', (), {'position': nav.minimap.position, 'local': seen, 'camera': 3.})()
+
+        nav.minimap.update = update
         nav.minimap.position = (0., 0.)
 
         def look():

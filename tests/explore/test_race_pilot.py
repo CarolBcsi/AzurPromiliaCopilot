@@ -80,7 +80,7 @@ class Rider:
         self.held = False
         speed = self.run_speed if run else self.walk_speed
         if radius is not None:
-            speed = self.walk_speed * radius / 40.
+            speed = self.run_speed if radius >= 85 else self.walk_speed * radius / 40.
         # The stick is pushed at a screen angle from the joystick's camera; the game turns it with its own.
         # PL20116: a flying mount does not turn back against the view, it flies on.
         screen = (angle - self.camera + 180.) % 360 - 180.
