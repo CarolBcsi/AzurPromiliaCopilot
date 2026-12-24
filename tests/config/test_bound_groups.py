@@ -255,6 +255,7 @@ def test_the_login_calibrates_as_the_player_set_it(saved, monkeypatch, tmp_path,
     done = []
     monkeypatch.setattr(game_settings.GameSettings, 'calibrate_in_game_settings',
                         lambda self, return_to_main, **options: done.append(options) or {'a': True})
+    monkeypatch.setattr(game_settings.GameSettings, 'ui_goto_main', lambda self: None)
     device = SimpleNamespace(is_cloud_web=False, serial='s', package='p', stuck_record_add=None, swipe=None)
     config = Config(saved(('GameSettings', 'GameSettings', settings)), task='RestartGame')
     game_settings.ensure_game_settings_calibrated_once(SimpleNamespace(config=config, device=device))
