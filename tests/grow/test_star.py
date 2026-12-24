@@ -376,6 +376,7 @@ class TestState:
 
 
 GIVE, ASK, GIVEN = 'grow/star_tab.webp', 'grow/star_confirm.webp', 'grow/star_result.webp'
+DARK = 'the confirm, its button not known'
 
 
 def info_lines(monkeypatch):
@@ -409,6 +410,41 @@ class TestOneKey:
         main = Grow(Config('template'), device=StarSim(clock, [GIVE, ASK, FULL]))
         main.device.screenshot()
         assert main.star_one_key(1, 879000) is None and main.spending.uni == 0
+
+    @pytest.mark.parametrize('dim, look', [(0.5, 'similarity 1.00, color off by'), (0, 'similarity 0.')])
+    def test_button_unknown(self, clock, monkeypatch, dim, look):
+        # 12-25: the confirm of 15000 尤尼 stood 40 s without its button, nothing was pressed and no picture kept
+        main, kept, lines = self.asked(clock, monkeypatch, [GIVE, DARK, FULL], dim)
+        begin = clock.now
+        assert main.star_one_key(1, 100000) == 0 and main.spending.uni == 0
+        assert [b.name for b in main.device.clicks] == ['STAR_ONE_KEY', 'STAR_CANCEL']
+        assert kept == [('bug', 'star_confirm')] and clock.now - begin < 20
+        assert len(lines) == 1 and look in lines[0] and 'Cost 2000 尤尼, owned 879618' in lines[0]
+
+    def test_button_late(self, clock, monkeypatch):
+        main, kept, _ = self.asked(clock, monkeypatch, [GIVE, (DARK, 4), ASK, GIVEN, FULL], 0.5)
+        assert main.star_one_key(1, 100000) == 2000 and not kept
+
+    def test_button_after_cancel(self, clock, monkeypatch):
+        # Once it is decided to leave, a button that comes up is not pressed
+        main, kept, _ = self.asked(clock, monkeypatch, [GIVE, (DARK, 10), ASK, FULL], 0.5)
+        monkeypatch.setitem(StarSim.LEAVE, ASK, 'STAR_CANCEL')
+        monkeypatch.delitem(StarSim.LEAVE, DARK)
+        assert main.star_one_key(1, 100000) == 0 and len(kept) == 1
+        assert [b.name for b in main.device.clicks][1:] == ['STAR_CANCEL'] * (len(main.device.clicks) - 1)
+
+    def asked(self, clock, monkeypatch, names, dim):
+        main = Grow(Config('template'), device=StarSim(clock, names))
+        # The confirm with its button darker, or without a text on it
+        dark = frame(ASK).copy()
+        dark[598:640, 955:1168] = dark[598:640, 955:1168] * dim
+        main.device.frames[DARK] = dark
+        monkeypatch.setitem(StarSim.LEAVE, DARK, 'STAR_CANCEL')
+        kept, lines = [], []
+        monkeypatch.setattr('tasks.grow.gear.save_frame', lambda image, *args: kept.append(args) or 'kept.png')
+        monkeypatch.setattr(star.logger, 'warning', lines.append)
+        main.device.screenshot()
+        return main, kept, lines
 
     def test_rune_named(self, clock, monkeypatch):
         # 兰香子 at III with 轰鸣雷霆·烁 not owned: the four others are given, one of them twice, then it is named
