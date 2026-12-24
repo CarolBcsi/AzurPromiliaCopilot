@@ -100,11 +100,17 @@ class SpecialSight:
     def position(self):
         """
         Returns:
-            tuple[float, float] | None: Where the kibo is, world (x, z): the distance along the bearing of the marker.
-                None if the position is unknown or the marker points off screen
+            tuple[float, float] | None: Where the kibo is, world (x, z): by the minimap, which shows it on the mount
+                whatever its height is, else the distance along the bearing of the marker. None if the position is
+                unknown or the marker points off screen
         """
-        if self.marker is None:
+        if self.marker is None or self.on_minimap is not None and not self.on_rim:
             return self.on_minimap
+        if self.on_minimap is not None and self.here is not None:
+            # On the rim its direction, how far the marker tells
+            farther = max(self.marker.distance / max(math.dist(self.here, self.on_minimap), 1.), 1.)
+            return (self.here[0] + (self.on_minimap[0] - self.here[0]) * farther,
+                    self.here[1] + (self.on_minimap[1] - self.here[1]) * farther)
         if self.here is None or self.camera is None or not self.marker.distance or self.marker.side:
             return None
         bearing = math.radians(marker_bearing(self.marker, self.camera))
@@ -247,6 +253,11 @@ def is_special_left(plane, position, now=None, rows=None):
         row[0] == plane and math.dist(row[1:3], position) <= LEFT_METRES for row in rows)
 
 
+def special_left_forget(plane, position):
+    """One that was left near this position is tried again"""
+    _LEFT[:] = [row for row in _LEFT if row[0] != plane or math.dist(row[1:3], position) > LEFT_METRES]
+
+
 class SpecialWatch:
     """
     Mixin of World: the look for the marker, and the reaction.
@@ -269,6 +280,8 @@ class SpecialWatch:
     _special_once_at = 0.
     # (time, plane, position) of the last mount scan without a marker
     _special_clear = None
+    # Looked for a place to go back to, once per task object
+    _special_went_back = False
     # When the last fight ended, time.time(): the marker is hidden for FIGHT_HIDES more
     _special_fight_at = 0.
 
@@ -354,6 +367,7 @@ class SpecialWatch:
 
     def teleport(self, teleport):
         from tasks.map.keywords import Teleport
+        self.special_go_back()
         arrived = super().teleport(teleport)
         if arrived and _FOLLOWER_DUE:
             # The place of the landing is looked up, the caller sets it only after this
@@ -451,10 +465,13 @@ class SpecialWatch:
         from tasks.story.marker import star_world
         plane, here = self.minimap.plane, self.minimap.position
         camera = getattr(getattr(self.minimap, 'result', None), 'camera', None)
+        icon = marker if on_minimap else None
+        if isinstance(marker, SpecialMarker):
+            icon = minimap_special(self.device.image)
+        place = star_world(self.minimap, icon) if icon is not None else None
         sight = SpecialSight(marker=None if on_minimap else marker, plane=plane, here=here,
                              camera=camera if camera is not None else self.map_camera,
-                             on_minimap=star_world(self.minimap, marker) if on_minimap else None,
-                             on_rim=on_minimap and marker.on_rim)
+                             on_minimap=place, on_rim=place is not None and icon.on_rim)
         # Its own place counts too: from the mount it shows beyond LEFT_METRES
         sight.left = is_special_left(plane, here) or is_special_left(plane, sight.position)
         return sight
@@ -617,6 +634,28 @@ class SpecialWatch:
         # Caught or not, its mark on the census stays for two days
         special_left_add(self.minimap.plane, position)
         return result in ('caught', 'gone')
+
+    def special_go_back(self):
+        """
+        Before the first teleport of a task, whatever it does in the world: back to a special kibo that a run before
+        saw and did not get, if the player wants it caught (SpecialPlaces). A failed task and a restart of the game do
+        not end that, a few tries do.
+
+        Pages:
+            in: Any
+            out: page_main if it went, Any
+        """
+        if self._special_went_back or not self.SPECIAL_WATCH:
+            return
+        self._special_went_back = True
+        if 'catch' not in {special_reaction(self.config, kind) for kind in (OFF_COLOR, FLASH, STAR_COLOR)}:
+            return
+        from tasks.kibo.special_record import SpecialPlaces
+        row = SpecialPlaces.for_config(self.config).due()
+        if row is None:
+            return
+        logger.warning(f'还有一只特殊奇波没抓到，先回去找它 / A special kibo is not caught yet, back to it: {row}')
+        self._special_react(lambda catcher: catcher.special_back(row))
 
     def _special_react(self, run):
         """

@@ -11,13 +11,13 @@ from assets.grow.gear.asset import (
     GEAR_ENHANCE_CHECK, GEAR_ENHANCE_CONFIRM, GEAR_ONE_KEY, GEAR_QUICK_ON,
     STAR_CANCEL, STAR_CONFIRM, STAR_CONFIRM_CHECK, STAR_ONE_KEY, STAR_RANK_UP, STAR_RANK_UP_CANCEL,
     STAR_RANK_UP_CHECK, STAR_RANK_UP_CONFIRM, STAR_RESULT, STAR_REWARD_READY, STAR_TAB_ON)
-from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_REPLACE_BACK, SOUL_REPLACE_CHECK
+from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_REPLACE_CHECK
 from assets.planner.asset import REPLACE_EQUIP, REPLACE_UNEQUIP
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_character
 from tasks.grow.character import OCR_UNI, POPUP_BLANK
-from tasks.grow.soul import EQUIP_TAB, GrowSoul
+from tasks.grow.soul import EQUIP_TAB, REPLACE_LEFT, REPLACE_LIMIT, REPLACE_OPEN, GrowSoul
 from tasks.planner.model import UNI, item_text
 from tasks.planner.stock import OcrBagUni
 
@@ -160,11 +160,10 @@ class GrowGear(GrowSoul):
         button = GEAR_SLOTS[slot]
         empty = False
         stable = Timer(1, count=3)
-        for _ in self.loop(timeout=12):
+        self.interval_clear(button, interval=REPLACE_OPEN)
+        for _ in self.loop(timeout=REPLACE_LIMIT):
             if self.appear(EQUIP_TAB_ON):
-                if self.get_interval_timer(button, interval=3).reached():
-                    self.device.click(button)
-                    self.interval_reset(button, interval=3)
+                self.handle_slot_open(button)
                 continue
             if not self.appear(SOUL_REPLACE_CHECK):
                 continue
@@ -338,7 +337,8 @@ class GrowGear(GrowSoul):
         self.gear_tab_enter(row, fast=fast)
         button = GEAR_SLOTS[slot]
         compared = gear is None
-        for _ in self.loop(timeout=30):
+        self.interval_clear(button, interval=REPLACE_OPEN)
+        for _ in self.loop(timeout=REPLACE_LIMIT):
             if self.appear(GEAR_ENHANCE_CHECK):
                 break
             if self.appear(SOUL_REPLACE_CHECK):
@@ -349,9 +349,7 @@ class GrowGear(GrowSoul):
                 if self.appear_then_click(SOUL_ENHANCE, interval=3):
                     continue
                 continue
-            if self.appear(EQUIP_TAB_ON) and self.get_interval_timer(button, interval=3).reached():
-                self.device.click(button)
-                self.interval_reset(button, interval=3)
+            if self.appear(EQUIP_TAB_ON) and self.handle_slot_open(button):
                 continue
         else:
             return False
@@ -575,15 +573,18 @@ class GrowGear(GrowSoul):
             if tap:
                 logger.warning(f'The tap for +{level + 1} did nothing, once more')
             self.device.click(GEAR_ENHANCE_CONFIRM)
-            if self.gear_level_bought(level, uni, cost, highest):
+            bought = self.gear_level_bought(level, uni, cost, highest)
+            if not bought:
+                self.wait_until_stable(GEAR_NUMBERS)
+                image = self.device.image
+                if (self.appear(GEAR_ENHANCE_CHECK) and self.appear(GEAR_ENHANCE_CONFIRM)
+                        and OCR_GEAR_LEVEL.ocr_single_line(image) == level
+                        and OCR_GEAR_COST.ocr_single_line(image) == cost and OCR_UNI.ocr_single_line(image) == uni):
+                    continue
+                bought = self.gear_level_bought(level, uni, cost, highest)
+            if bought:
                 self.device.click_record_remove(GEAR_ENHANCE_CONFIRM)
-                return True
-            self.wait_until_stable(GEAR_NUMBERS)
-            image = self.device.image
-            if not (self.appear(GEAR_ENHANCE_CHECK) and self.appear(GEAR_ENHANCE_CONFIRM)
-                    and OCR_GEAR_LEVEL.ocr_single_line(image) == level
-                    and OCR_GEAR_COST.ocr_single_line(image) == cost and OCR_UNI.ocr_single_line(image) == uni):
-                return self.gear_level_bought(level, uni, cost, highest)
+            return bought
         return False
 
     def gear_level_bought(self, level, uni, cost, highest):
@@ -641,12 +642,13 @@ class GrowGear(GrowSoul):
             in: 装备强化 or 装备替换
             out: page_character
         """
+        left = Timer(REPLACE_LEFT, count=5)
         for _ in self.loop(timeout=30):
             if self.appear(CHARACTER_CHECK):
                 break
             if self.handle_level_up_popup():
                 continue
-            if self.appear_then_click(SOUL_REPLACE_BACK, interval=2):
+            if self.handle_replace_back(left):
                 continue
 
     def handle_star_confirm(self, uni_reserve):

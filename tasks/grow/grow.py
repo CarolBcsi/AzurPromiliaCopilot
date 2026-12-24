@@ -505,7 +505,7 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         """
         self.character_show(row)
         gear = self.equip_peek()[1]
-        if self.soul_worn is None and not gear:
+        if gear is None:
             # 装备替换 did not open: nothing is known, not that nothing is worn
             return
         self.gear_worn[row] = gear
@@ -514,7 +514,8 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
     def grow_gear_read(self, rows):
         """
         Returns:
-            dict[int, tuple[str, tuple[GearState, ...]]]: Roster row -> (name, the pieces it wears)
+            dict[int, tuple[str, tuple[GearState, ...] | None]]: Roster row -> (name, the pieces it wears, None if they
+                could not be read)
 
         Pages:
             in: Any
@@ -527,7 +528,7 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
                 continue
             if row not in self.gear_worn:
                 self.gear_worn_read(row)
-            out[row] = name, self.gear_worn.get(row, ())
+            out[row] = name, self.gear_worn.get(row)
         return out
 
     def grow_gear_plan(self, rows, player_level):
@@ -552,6 +553,9 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         carries = [row for row, (name, _) in members.items() if is_carry(name, squad)]
         order = []
         for row, (name, gear) in members.items():
+            if gear is None:
+                logger.warning(f'Gear of {name} not read, it stays as it is in this run')
+                continue
             plan = gear_plan(name, squad, player_level)
             goals = gear_goals(gear, plan, row in carries)
             missing = [piece.cn for piece in plan.missing(gear)] if plan is not None else []

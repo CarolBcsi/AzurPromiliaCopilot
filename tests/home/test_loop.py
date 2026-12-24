@@ -114,6 +114,13 @@ class TestStations:
         state.note_rows(SMELTER, [], 4, now=T + 2000)
         assert state.stations[SMELTER].until == T + 1500
 
+    def test_finished_row(self, state):
+        state.note_started(SMELTER, 303005, 100, 10, now=T)
+        # done at once, its goods are still in the row: no pace of the kibo, and the row is not free
+        state.note_rows(SMELTER, [0], 4, now=T + 10)
+        station = state.stations[SMELTER]
+        assert (station.speed, station.until, station.free) == (1, T + 10, 3)
+
     def test_speed_of_the_kibo(self, state):
         state.note_started(SMELTER, 303005, 100, 10, now=T)
         state.note_rows(SMELTER, [400], 4, now=T)

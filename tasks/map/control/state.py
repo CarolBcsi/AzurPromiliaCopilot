@@ -74,6 +74,21 @@ def _icon_colored_pixels(image, area):
     )
 
 
+def is_riding(image):
+    """
+    Args:
+        image (np.ndarray): World HUD, RGB 1280x720
+
+    Returns:
+        bool: The saddle of the mount button is yellow, 234-431 px, on foot it is white with 0-26 px
+
+    Only the saddle is read. A light wooden floor or sand round the button counted 232-915 px in MOUNT_AREA with her
+    on foot (弗利斯 12-24): "she rides", and the tap to get off put her in the saddle.
+    """
+    yellow = _count(image, SADDLE_AREA, lambda r, g, b: (r > 220) & (g > 180) & (b < 170) & (r - b > 60))
+    return yellow >= 100
+
+
 class NavState(UI):
     # The walk hands over to handle_walk_combat() when HP dropped this much since the walk started
     HURT_DROP = 0.04
@@ -87,14 +102,9 @@ class NavState(UI):
     def is_mounted(self):
         """
         Returns:
-            bool: If riding: the saddle of the mount button is yellow, 234-431 px, on foot it is white with 0-26 px
-
-        Only the saddle is read. A light wooden floor or sand round the button counted 232-915 px in MOUNT_AREA with
-        her on foot (弗利斯 12-24): "she rides", and the tap to get off put her in the saddle.
+            bool: If riding
         """
-        yellow = _count(self.device.image, SADDLE_AREA,
-                        lambda r, g, b: (r > 220) & (g > 180) & (b < 170) & (r - b > 60))
-        return yellow >= 100
+        return is_riding(self.device.image)
 
     def is_mount_available(self):
         """

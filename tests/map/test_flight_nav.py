@@ -1,4 +1,6 @@
 """Unit tests for universal flying mount HUD detection, controls, adaptive speed, and routing."""
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -1545,3 +1547,118 @@ def test_over_the_fight_of_a_boss_where_no_way_goes_round(monkeypatch):
     # Who has no flyer that stays up goes on foot
     nav.nav_fly_has_stamina, nav.nav_fly_speed = True, 3.8
     assert not nav._should_fly_shortcut(here, stop, through, walk=walk)
+
+
+class TestOverObstacles:
+    """
+    Live 12-24 23:12: a target on the ground 40 m off, the pictures came 5 s late, each look the same as before counted
+    as an obstacle, and four climbs brought her 140 m up. She got off there.
+    """
+
+    def fly(self, monkeypatch, ceiling=None, need=0., page=()):
+        import tasks.map.control.control as ctrl_mod
+
+        clock = [800.0]
+        monkeypatch.setattr(ctrl_mod.time, 'time', lambda: clock[0])
+        # The Timer of nav_uncover() counts the same seconds
+        monkeypatch.setattr(ctrl_mod.time, 'perf_counter', lambda: clock[0])
+        nav = _DummyNav()
+        if ceiling is not None:
+            nav.FLY_OVER_MAX = ceiling
+        nav.minimap.plane, nav.minimap.position, nav.map_camera = 100000, (0., 0.), 0.
+        nav.nav_fly_has_stamina = False
+        nav.nav_interrupted = lambda: None
+        nav._walk_combat = lambda *_a: False
+        nav.is_flying = lambda: True
+        nav.mount_dash_ready = lambda: False
+        nav.nav_walk = lambda plane=None: None
+        nav.nav_flight_profile = lambda plane, s, e, h: (100., 100. + need, 100. + need)
+        nav.nav_height_set = lambda h, pos=None: None
+        state = SimpleNamespace(up=0., most=0., holding=False, north=0., lands=[], pages=0)
+
+        def rise(seconds):
+            state.up += seconds * 4.45
+            state.most = max(state.most, state.up)
+
+        def takeoff(climb_s=1., heading=None):
+            rise(climb_s)
+            return True
+
+        def pulse(seconds):
+            clock[0] += seconds
+            rise(seconds)
+
+        def land(dismount=True, quick=False, drop_height=None, **_):
+            state.lands.append(drop_height)
+            return True
+
+        def bank(bearing, seconds, run=True, **_):
+            # She does move on while no picture tells it
+            clock[0] += seconds
+            state.north += 5.
+
+        def shot():
+            clock[0] += .8
+            if state.holding:
+                rise(.8)
+            return clock[0]
+
+        def update(image, now=None, rotation=False):
+            nav.minimap.position = (0., state.north)
+            return SimpleNamespace(position=nav.minimap.position, local=True, camera=0.)
+
+        nav.fly_takeoff, nav._fly_climb_pulse, nav.fly_land = takeoff, pulse, land
+        nav.map_screenshot, nav.minimap.update = shot, update
+        nav.joystick = SimpleNamespace(
+            camera=0., steer=lambda *_a, **_kw: None, dash=lambda: None, hold=bank, release=lambda after=0.: None,
+            rest=lambda: None, fly_vertical_release=lambda: setattr(state, 'holding', False),
+            fly_up_hold=lambda on=True: setattr(state, 'holding', True), fly_down_hold=lambda *_a: None)
+        if page:
+            nav.is_in_main = lambda: not page[0] <= clock[0] - 800. < page[1] or bool(state.pages)
+            nav.is_known_screen = lambda: True
+            nav.ui_goto_main = lambda: setattr(state, 'pages', state.pages + 1)
+        state.result = nav._goto_fly(Waypoint((0., 80.), threshold=3., height=100. + need), end=True)
+        state.seconds, state.stats = clock[0] - 800., nav.nav_stats
+        return state
+
+    @pytest.mark.parametrize('need', [0., 20.])
+    def test_a_limit_on_the_height(self, monkeypatch, need):
+        free = self.fly(monkeypatch, ceiling=1000., need=need)
+        kept = self.fly(monkeypatch, need=need)
+        assert free.result == kept.result == ['stuck']
+        # What the test is about happens without the limit
+        assert free.most > 95
+        # The need counts with its margin of 3.5 m, one look at 0.8 s is 3.6 m
+        assert kept.most <= (need + 3.5) * 1.5 + 50 + 4
+        assert kept.stats['fly_climb_recover'] >= 2
+
+    def test_down_first_then_off(self, monkeypatch):
+        state = self.fly(monkeypatch)
+        assert state.lands == [pytest.approx(state.up, abs=5)] and state.up > 20
+
+    def test_a_page_over_the_world_is_left(self, monkeypatch):
+        # 角色, opened by a tap that came late: a minute of nothing, then the task ended as stuck
+        state = self.fly(monkeypatch, page=(3., 1000.))
+        assert state.pages == 1 and state.stats['page_left'] == 1 and state.seconds < 90
+
+
+class TestLatePicture:
+    @pytest.mark.parametrize('lag, taps', [(1.5, 1), (3.5, 1), (30., 2)])
+    @pytest.mark.parametrize('ride', [True, False])
+    def test_mount_set(self, monkeypatch, ride, lag, taps):
+        """The first tap worked, its picture came late, and the second put her in the saddle again (live 12-24)"""
+        import tasks.map.control.control as ctrl_mod
+        clock = [800.0]
+        monkeypatch.setattr(ctrl_mod.time, 'time', lambda: clock[0])
+        nav = _DummyNav()
+        tapped = []
+        nav.device.screenshot = lambda: clock.__setitem__(0, clock[0] + .5)
+        nav.joystick = SimpleNamespace(release=lambda: None, tap=lambda button: tapped.append(clock[0]))
+        nav.guide_running = lambda: False
+        nav._nav_should_feed_mount = lambda: False
+        nav.is_fly_up_locked = lambda: False
+        nav._nav_sync_speed_max = lambda motion: None
+        nav.is_mounted = lambda: ride if tapped and clock[0] - tapped[0] >= lag else not ride
+        assert MapControl.mount_set(nav, ride) is (taps == 1) and len(tapped) == taps
+        # As soon as it shows, or given up
+        assert clock[0] - 800. <= min(lag + 1.5, nav.MOUNT_TIMEOUT + 1)

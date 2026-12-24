@@ -75,8 +75,8 @@ def _primary_card_info(species_id: int, routes: Tuple[KiboRoute, ...], count: in
     if count <= 0:
         return 'basic', 0
     if not routes:
-        tier = catalog.card_tier_for(species_id, 'wild')
-        per_catch = catalog.expected_cards_per_catch(species_id, 'wild', tier)
+        tier = catalog.card_tier_for(species_id)
+        per_catch = catalog.expected_cards_per_catch(species_id, tier=tier)
         return tier, per_catch * count
 
     first_kind = routes[0].kind

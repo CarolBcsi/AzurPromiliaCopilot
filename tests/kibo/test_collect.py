@@ -8,9 +8,10 @@ from module.config.config_file import ConfigFile
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collect import (
     EMPTY_RETRY, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops, collect_value)
-from tasks.kibo.farm import REFILL_SECONDS, WALK_RETRY, FarmState
+from tasks.kibo.farm import WALK_RETRY, FarmState
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
+from tasks.kibo.target import FIGHT_REBORN_SECONDS
 
 FRIS = 101000
 # 丰饶谷地: 小岩蹄 / 重岩蹄 share camps; 环影猴 is a world boss only
@@ -19,7 +20,8 @@ SMALL, HEAVY, BOSS_ONLY = 500467, 500468, 500131
 
 def stop(key, wants, position=(0., 0.), metres=60., plane=FRIS, occupancy=0.3):
     return CollectStop(key=key, kind='fight', species=KiboSpecies.instances[next(iter(wants))], plane=plane,
-                       position=position, metres=metres, detail=key, wants=wants, occupancy=occupancy)
+                       position=position, metres=metres, detail=key, wants=wants, occupancy=occupancy,
+                       reborn_seconds=FIGHT_REBORN_SECONDS)
 
 
 class TestStops:
@@ -133,20 +135,44 @@ class TestRun:
             run.kibo_collect({SMALL, HEAVY}, planes=(FRIS,))
             assert run.visited == order
 
-    def test_visit_before_the_refill_teaches_nothing(self):
-        state, camp = FarmState(now=0.), stop('a', {SMALL: 1.})
-        state.learn(camp, True, refill=REFILL_SECONDS, now=20000.)
-        state.learn(camp, False, refill=REFILL_SECONDS, now=20000. + 2700)
+    def test_visit_before_the_camp_is_back_teaches_nothing(self):
+        state, camp, back = FarmState(now=0.), stop('a', {SMALL: 1.}), FIGHT_REBORN_SECONDS
+        state.learn(camp, True, refill=back, now=20000.)
+        state.learn(camp, False, refill=back, now=20000. + back / 2)
         assert state.learned == {'a': [1, 1]}
-        state.learn(camp, False, refill=REFILL_SECONDS, now=20000. + 2700 + REFILL_SECONDS)
+        state.learn(camp, False, refill=back, now=20000. + back)
         assert state.learned == {'a': [2, 1]}
 
     def test_often_visited_is_learnt_too(self):
-        """The three hours run from the last visit that counted, not from the last one"""
-        state, camp = FarmState(now=0.), stop('a', {SMALL: 1.})
+        """The time runs from the last visit that counted, not from the last one"""
+        state, camp, back = FarmState(now=0.), stop('a', {SMALL: 1.}), FIGHT_REBORN_SECONDS
         for k in range(14):
-            state.learn(camp, False, refill=REFILL_SECONDS, now=20000. + k * 2700)
+            state.learn(camp, False, refill=back, now=20000. + k * back / 4)
         assert state.learned == {'a': [4, 0]}
+
+    def test_empty_looks_of_an_old_version(self, tmp_path):
+        file = ConfigFile('t', 'kibo_collect', folder=str(tmp_path))
+        file.save({'learned': {'a': [3, 0], 'b': [4, 1]}})
+        state = FarmState(file)
+        assert state.learned == {'b': [1, 1]}
+        state.learn(stop('a', {SMALL: 1.}), False)
+        state.save()
+        assert FarmState(file).learned == {'a': [1, 0], 'b': [1, 1]}
+
+    def test_camp_is_back_after_a_teleport(self, tmp_path, stops):
+        """Ten minutes after the catch, but the client shows the kibo only after a teleport later than that"""
+        run, state = _Run(tmp_path, {}), FarmState()
+        now = time.time()
+        for stop_ in stops:
+            state.wait_respawn(stop_, stop_.back(now - 700))
+        ready = lambda: run.collect_ready(stops, (FRIS,), state, {SMALL, HEAVY}, set())
+        run._farm_synced_at = now - 300
+        assert not ready()
+        run._farm_synced_at = now - 50
+        assert ready() == stops
+        # A new run: other tasks moved her in between
+        run._farm_synced_at = 0.
+        assert ready() == stops
 
     def test_unreachable_for_the_day(self, tmp_path, stops):
         run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY]})

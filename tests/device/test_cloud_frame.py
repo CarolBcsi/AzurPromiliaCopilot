@@ -216,6 +216,48 @@ class TestFrameTime:
         assert control.MapControl.map_screenshot(walk) == expected
 
 
+class TestAnOldX:
+    """
+    The X of a page stands over the icon 角色 of the world: a tap on one that is gone opens that page (live 12-24)
+    """
+
+    @pytest.fixture
+    def click(self, device, monkeypatch):
+        sent = []
+        monkeypatch.setattr(CloudWebDevice, 'touch', property(lambda self: MagicMock(send=lambda: sent.append(1))))
+        monkeypatch.setattr(device, 'handle_control_check', lambda button: None, raising=False)
+        monkeypatch.setattr(cloud_web, 'get_button', lambda button: button)
+
+        def run(name, seen, pictures):
+            """`pictures`: if the button shows on the old picture, and on the new ones"""
+            looks = []
+            device._image_time = seen
+            device.image = pictures[0]
+            monkeypatch.setattr(device, 'screenshot', lambda: looks.append(1) or setattr(device, 'image', pictures[1]),
+                                raising=False)
+            button = MagicMock(button=(1200, 30, 1230, 60), match=lambda image: image == 'black',
+                               match_template_white=lambda image: image == 'white')
+            button.__str__ = lambda self: name
+            sent.clear()
+            device.click(button)
+            return len(sent), len(looks)
+
+        return run
+
+    @pytest.mark.parametrize('name', ['MENU_CLOSE', 'MENU_BACK'])
+    @pytest.mark.parametrize('kind', ['black', 'white'])
+    def test_gone(self, click, name, kind):
+        assert click(name, 4997., [kind, 'world']) == (0, 1)
+        # Still there: it is tapped
+        assert click(name, 4997., [kind, kind]) == (1, 1)
+
+    def test_not_looked_at_again(self, click):
+        # Seen just now, another button, and one that was found in another way
+        assert click('MENU_CLOSE', 4999., ['black', 'world']) == (1, 0)
+        assert click('BIGMAP_TELEPORT', 4997., ['black', 'world']) == (1, 0)
+        assert click('MENU_CLOSE', 4997., ['dark on white', 'world']) == (1, 0)
+
+
 @pytest.mark.parametrize('seen,late', [(4999.9, False), (4998.5, False), (4997.6, True), (0., False)])
 def test_a_click_on_an_old_picture_is_told(device, monkeypatch, seen, late):
     device._image_time = seen

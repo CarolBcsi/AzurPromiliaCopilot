@@ -147,7 +147,7 @@ class HeroRow:
             card.cleared = lesson.cn != '闪避反制'
         return out
 
-    def drag(self, main, p1, p2, slow=False):
+    def drag(self, main, p1, p2, slow=False, far=False):
         at = self.at
         self.drags += 1
         if self.drags - 1 in self.lost:

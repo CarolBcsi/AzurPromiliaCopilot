@@ -351,7 +351,10 @@ def world_projection(folder):
                                          'region_id': 100004},
                           'wild': [{'plane': 100000, 'position': [-74.88, -510.39, 119.2]}],
                           'fights': [{'plane': 100000, 'position': [-260.04, -560.0, 100.0], 'kind': 'enemy_fixed',
-                                      'group': 3282}],
+                                      'group': 3282, 'off': False, 'levels': [[1, 8], [2, 46], [7, 90]]},
+                                     # Waits for a quest
+                                     {'plane': 100000, 'position': [10.0, 20.0, 100.0], 'kind': 'enemy_fixed',
+                                      'group': 476, 'off': True, 'levels': []}],
                           'bosses': [], 'eggs': [{'egg': 20004001, 'shops': [{'good': 30001, 'shop': 130100}],
                                                   'wild': []}],
                           'shops': [], 'habitat': [10063], 'refresh': {'daily': '0#996762|1#1000'}}],
@@ -573,8 +576,9 @@ def test_generation_idempotent(tmp_path):
     assert 'StarlinkCardKind_10' not in card
     # Where species come from, the homestead's areas
     source = files['tasks/kibo/keywords/source.py']
-    assert 'wild=((100000, -74.9, -510.4),)' in source
-    assert "fights=((100000, -260, -560, 'enemy_fixed', 3282),)" in source
+    # Without the fight that waits for a quest and the figures of the scene; the levels by map level
+    assert ' wild=' not in source and '476' not in source
+    assert "fights=((100000, -260, -560, 'enemy_fixed', 3282, (8, 46, 0, 0, 0, 0, 90)),)" in source
     assert 'eggs=(20004001,)' in source and 'egg_shops=((20004001, 30001, 130100),)' in source
     assert 'hint_plane=100000' in source and 'hint_region=100004' in source
     block = files['tasks/home/keywords/block.py']

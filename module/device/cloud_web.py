@@ -76,6 +76,9 @@ RAW_FRAME_AGE = 1.0
 # A click on a picture older than this many seconds is told in the log: a picture is 0.1 s old when it is given, at
 # most 1.1 s (live 12-24, 3,748 of them), the rest is what the task took to read it
 CLICK_LATE = 2.0
+# The X and the return arrow of the pages lie over the icon 角色 of the world HUD, a late tap on one that is gone opens
+# that page (live 12-24, a walk stood under it for a minute)
+CLOSE_OVER_HUD = ('MENU_CLOSE', 'MENU_BACK')
 # Answers of grabRaw() that pass by themselves. Any other one for RAW_FRAME_REFUSED seconds and RAW_FRAME_TRIES looks
 # in a row and this browser is not asked again: a frame that is fetched and cannot be used costs more than the PNG
 # alone. The seconds are for a page that is being replaced, it answers with errors
@@ -1054,17 +1057,37 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
 
     def click(self, button, control_check=True) -> None:
         button = get_button(button)
+        # The taps of multi_click() are not judged by the picture before them
+        late = time.time() - self.frame_time if control_check and self.frame_time else 0.
+        if late > CLICK_LATE and str(button) in CLOSE_OVER_HUD and self._close_gone(button):
+            logger.info(f'No click: {button} was seen {late:.1f}s ago and is gone')
+            return
         if control_check:
             self.handle_control_check(button)
         x, y = random_rectangle_point(button.button)
         x, y = ensure_int(x, y)
         logger.info('Click %s @ %s' % (point2str(x, y), button))
-        # The taps of multi_click() are not judged by the picture before them
-        if control_check and self.frame_time and time.time() - self.frame_time > CLICK_LATE:
-            logger.info(f'Late click: {button} was seen {time.time() - self.frame_time:.1f}s ago')
+        if late > CLICK_LATE:
+            logger.info(f'Late click: {button} was seen {late:.1f}s ago')
         builder = self.touch
         builder.down(x, y).commit().wait(50).up().commit()
         builder.send()
+
+    def _close_gone(self, button) -> bool:
+        """
+        Look again at an X or a return arrow seen a while ago.
+
+        Returns:
+            bool: If the new picture does not show it any more. False too if the old one does not: the caller found it
+                in another way, e.g. dark on white
+        """
+        def shown():
+            return bool(button.match(self.image)) or bool(button.match_template_white(self.image))
+
+        if not shown():
+            return False
+        self.screenshot()
+        return not shown()
 
     def multi_click(self, button, n, interval=(0.1, 0.2)) -> None:
         button = get_button(button)

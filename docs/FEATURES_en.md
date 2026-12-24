@@ -128,7 +128,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Element Particle Sweep** (off by default)
 - Defeats camps of wild kibo for element particles, the scarcest element first. It can also farm only what the growth plan still lacks, or the elements and target amount you choose.
-- Turn on "Elites as well" to fight elites too (off by default): up to six times a day each, one gives about as much as six camps.
+- Turn on "Elites as well" to fight elites too (off by default): up to five times a day each, one gives about as much as six camps.
 - Leaves camps alone where the big map marks a special kibo nearby. If the icon of one shows on the way, the settings under [Special Kibo](#special-kibo) decide.
 - By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
 
@@ -228,10 +228,11 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 ### Special Kibo
 
-- When an off-color, flash or star-color kibo is within 35 m, the game shows a coloured kibo icon with its distance. Every open-world task watches for it while walking and fighting, and stops attacking when it shows.
+- When an off-color, flash or star-color kibo is within 35 m (100 m on the mount, with a smaller icon), the game shows a coloured kibo icon with its distance. Every open-world task watches for it while walking and fighting, and stops attacking when it shows.
 - For each of the three you choose "Catch it" (default), "Only notify" or "Stop and wait for me". "Catch it" walks there, throws star-link cards only, never attacks, then goes on with the task.
 - Close by and in a fight the icon gives way to the word SPECIAL above the kibo. APC knows both, and throws only while it sees one of them above the crosshair, so that no good card goes to an ordinary kibo next to it. It keeps trying while the kibo is there, by default for up to 15 minutes and 15 cards (both can be changed), or down to the cards you keep.
-- You can set which cards to use and how many of each to keep. The 幻彩 card is never used. One that flies too high to reach is only reported to you, with distance and direction.
+- The place of one that was not caught is kept, also after a failed task or a restart of the game: the next task that teleports goes back to it first. Up to 3 tries within a day, at least 10 minutes apart. It ends when the kibo is caught or not seen at its place any more, or when your card limits stopped the catch. Two were still there after a restart and were caught 34 and 70 minutes after they were seen; how long they stay at most is not known.
+- You can set which cards to use and how many of each to keep. The 幻彩 card is never used. It flies or teleports to one on another level, such as a floating island. One that flies too high to reach is reported to you with distance and direction, and tried only once more.
 - During a boss fight the game hides the icon, and it shows again afterwards. When farming a boss, APC waits a few seconds after each one, looks again, and deals with a special kibo first.
 - For rare kibo (珍迹) the default is "Only notify". "Weaken, then catch" looks at the success rate first and throws at once if it is high enough; only if not, it hits the kibo lightly. It can die this way, and then it is gone.
 - A flash kibo most likely shows its plain name, so the name does not give it away. "Enemies that cannot be told apart" decides what to do, for every fight in the open world.
@@ -242,6 +243,9 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Kibo Catching**
 - By default it fills codex gaps: species you lack come first, and those you own but are known never to have star-linked (the exploration panel counts only star-linked ones). 20 a week, spread over the days.
+- Goes only to camps where kibo can really be caught. Camps far above your team's level are left out, and the level on the name plate is checked before a card is thrown.
+- Also sees species you have never caught (their name plate has no card icon, they are known by name), and goes for the ones missing from your codex first.
+- Species marked "(not in the wild)" in the options come only from eggs, evolution or events.
 - "Targeted Species / Boss Farm" keeps catching one species and its evolution line (e.g. 森彩灵蝶). Wild ones are only caught with cards, never attacked. Bosses have to be weakened first.
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
 - "Card Reserve" of each card is kept. Catching stops when cards run short or the kibo box is full.

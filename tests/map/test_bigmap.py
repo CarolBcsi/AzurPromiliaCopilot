@@ -611,7 +611,32 @@ class Outdoors(Indoors):
             self.opened = True
 
 
+class Slow(Outdoors):
+    """The picture of a busy computer comes seconds later (live 12-24: 8.1 s, then given up after 8.6 s)"""
+
+    def __init__(self, clock, seconds):
+        self.seconds, self.tapped = seconds, 0.
+        super().__init__(clock)
+
+    def render(self):
+        return self.bigmap if self.tapped and self.clock.now - self.tapped >= self.seconds else self.frame
+
+    def on_click(self, button):
+        self.tapped = self.tapped or self.clock.now
+
+
 class TestOutdoors:
+    @pytest.mark.parametrize('seconds, most', [(1.6, 1), (8.1, 3), (10., 3)])
+    def test_bigmap_opens_late(self, clock, seconds, most):
+        from module.config.config import Config
+        device = Slow(clock, seconds)
+        main = BigMap(Config('template'), device=device)
+        main.bigmap_scale = 0.3
+        main.bigmap_open()
+        assert main.ui_current == page_bigmap and len(device.clicks) == most
+        # Not waited for any longer than it takes
+        assert clock.now - device.tapped < seconds + 1.5
+
     def test_bigmap_opens(self, clock):
         from module.config.config import Config
         device = Outdoors(clock)

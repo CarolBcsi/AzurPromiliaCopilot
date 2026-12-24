@@ -8,8 +8,9 @@ from alasio.testing.screenshot import image
 from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import FieldCombat
 from tasks.kibo.catch import KiboCatchUI
-from tasks.kibo.plate import KiboPlate, guard_plates, has_bar, kibo_level_plates, kibo_plates
-from tasks.kibo.shiny import plate_name
+from tasks.kibo import shiny
+from tasks.kibo.plate import KiboPlate, guard_plates, has_bar, kibo_level_plates, kibo_plates, plate_level
+from tasks.kibo.shiny import catch_plates, plate_name
 
 
 def load(file):
@@ -123,6 +124,31 @@ class TestNeverCaught:
         assert len(plates) == 2 and near(plates[0], 374, 328, 8) and near(plates[1], 976, 260, 8)
         assert all(plate.level for plate in plates)
         assert plate_name(main.device.image, plates[0]) == '木兜兜'
+
+    @image('kibo/plate_never_caught.webp')
+    def test_caught_by_name(self, main: KiboCatchUI):
+        # A catch goes for them, by their name; the level is read next to where the icon would be
+        plates = catch_plates(main.device.image)
+        assert len(plates) == 2 and {plate.name for plate in plates} <= {'木兜兜', '林蓬蓬'}
+        assert all(plate_level(main.device.image, plate) in range(50, 70) for plate in plates)
+
+    @pytest.mark.parametrize('name, plates', [
+        ('木兜兜', 1), ('异色木兜兜', 1), ('异色', 1), ('', 0), ('兜', 0), ('巡逻士兵', 0)])
+    def test_what_has_no_kibo_name(self, monkeypatch, name, plates):
+        # An enemy, a word of the scene, an unreadable name: not walked to
+        monkeypatch.setattr(shiny, 'kibo_plates_fast', lambda image, area: [])
+        monkeypatch.setattr(shiny, 'guard_levels', lambda image, area, known: [level(600, 300)])
+        monkeypatch.setattr(shiny, 'plate_icon', lambda image, plate: False)
+        monkeypatch.setattr(shiny, '_name_line', lambda image, plate: 'icon')
+        monkeypatch.setattr(shiny, 'plate_name', lambda image, plate: name)
+        assert [plate.name for plate in catch_plates(None)] == [name] * plates
+
+    def test_icon_the_template_missed(self, monkeypatch):
+        # Dim or large: caught before, so not one of those without the icon
+        monkeypatch.setattr(shiny, 'kibo_plates_fast', lambda image, area: [])
+        monkeypatch.setattr(shiny, 'guard_levels', lambda image, area, known: [level(600, 300)])
+        monkeypatch.setattr(shiny, 'plate_icon', lambda image, plate: True)
+        assert [plate.level for plate in catch_plates(None)] == [False]
 
     @image('kibo/plate_never_caught.webp')
     def test_no_fight_next_to_them(self, main: FieldCombat):

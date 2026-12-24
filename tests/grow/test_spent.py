@@ -192,6 +192,8 @@ class TestGearTaps:
     def test_slow_server(self, clock, monkeypatch, uni, delay):
         gained, sim = self.enhance(clock, monkeypatch, uni, 7, delay=delay)
         assert (gained, sim.enhance_taps) == (2, 2)
+        # Bought levels are out of the click record, also those that took the second wait
+        assert sim.records_removed.count('GEAR_ENHANCE_CONFIRM') == 2
 
     def test_taps_that_do_nothing_end(self, clock, monkeypatch):
         gained, sim = self.enhance(clock, monkeypatch, 900_000, 9, lost={2, 3})
