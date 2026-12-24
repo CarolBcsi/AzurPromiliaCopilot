@@ -208,16 +208,18 @@ def turn_gives_way(config):
     """
     if turn_stopped(config):
         return True
-    if config.single_task:
+    # First of all, it takes in what the player changed in the GUI
+    if not config.task_switched():
         return False
     turn = getattr(config, 'turn', None)
     if turn is None or not turn.is_kept():
-        return config.task_switched()
-    pending, _ = config.get_task_schedule()
+        return True
+    pending = [t.TaskName for t in config.get_task_schedule()[0]]
+    if turn.task not in pending:
+        logger.info(f'{turn.task} was switched off or put off')
+        return True
     open_ended = open_ended_tasks(config, TurnRecord(config).load())
-    ordinary = [t.TaskName for t in pending if t.TaskName not in open_ended]
-    if not ordinary:
-        return False
+    ordinary = [name for name in pending if name not in open_ended]
     near = config.servertime.get_next_update(RESET) - getnow() < timedelta(minutes=RESET_NEAR_MINUTES)
     urgent = ordinary if near else [name for name in ordinary if name in URGENT]
     if urgent:

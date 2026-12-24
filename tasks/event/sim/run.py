@@ -93,6 +93,8 @@ class SimRun(SimShop, EventPage):
         self.policy = SimPolicy(self.sim)
         self.state = RunState(self.sim)
         self.sim_attrs_read = None
+        # Of this event, see sim_claim()
+        self.sim_claimed = False
         # Day the next run page shows, None if it is not known
         self.sim_day_next = None
         # Another day than that one, read once

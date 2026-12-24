@@ -204,7 +204,14 @@ class TestGivesWay:
         config.servertime = SimpleNamespace(
             get_next_update=lambda _: getnow() + timedelta(hours=config.hours),
             get_last_update=ServerTime(8).get_last_update)
-        config.task_switched = lambda: config.get_task_schedule()[0][0].TaskName != config.task
+        config.changed = None
+
+        def task_switched():
+            if config.changed is not None:
+                config.due, config.changed = config.changed, None
+            return not config.single_task and config.get_task_schedule()[0][0].TaskName != config.task
+
+        config.task_switched = task_switched
         return config
 
     def test_first_half_hour(self, config, clock):
@@ -220,6 +227,15 @@ class TestGivesWay:
     def test_urgent(self, config, task):
         config.due = ['HomeProduce', task, 'EventSim']
         assert turn_gives_way(config)
+
+    @pytest.mark.parametrize('due, leaves', [
+        (['Dungeon', 'EventSim'], True), (['HomeProduce', 'EventSim'], False), (['HomeProduce'], True),
+        (['WorldExplore'], True), (['EventSim'], False)])
+    def test_changed_by_the_player(self, config, due, leaves):
+        """Only task_switched() reads the settings again: a task started by hand, EventSim switched off"""
+        config.due = ['EventSim']
+        config.changed = due
+        assert turn_gives_way(config) is leaves
 
     def test_near_the_reset(self, config):
         config.hours = 0.5

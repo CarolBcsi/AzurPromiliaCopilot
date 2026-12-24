@@ -404,16 +404,16 @@ class TestEnter:
         done, records = self.play(main, monkeypatch, [60001, 60002], 0)
         monkeypatch.setattr(main, 'sim_play', lambda limit, extra: play(limit, extra)
                             if main.sim.id == 60001 else done.append(('play', 60002)) or False)
-        monkeypatch.setattr(main, 'sim_claim', lambda: [])
-        counts = []
+        proof, counts = [], []
+        monkeypatch.setattr(main, 'sim_claim', lambda: setattr(main, 'sim_claimed', not proof or proof.pop()) or [])
         monkeypatch.setattr(main, 'sim_read_endings', lambda: counts.pop() if counts else 5)
         monkeypatch.setattr(main, 'sim_read_memories', lambda count: set(main.sim.ends))
         monkeypatch.setattr(main, 'sim_endless', lambda missions: False)
         monkeypatch.setattr(main, 'appear', lambda *_, **__: False)
         main.config.EventSim.Goal = 'rewards'
         # Not without proof: something was not read as claimed, or the endings were another number the first time
-        for main.sim_claimed, first in ((False, 5), (True, 4)):
-            counts[:] = [first]
+        for sure, first in ((False, 5), (True, 4)):
+            proof[:], counts[:] = [sure], [first]
             done.clear()
             main.run()
             assert ('enter', 60001) in done and 'done' not in records.get('60001', {}).get('sim', {})
@@ -456,6 +456,24 @@ class TestClaim:
         main.sim_claim_places()
         # The one for the first ending says 受け取る here, that is none that is known to be over
         assert [(b.area[0] + b.area[2]) // 2 for b in clicks] == [*taps, 610]
+
+    @pytest.mark.parametrize('hub, texts, taps', [
+        # CN 花会 at 5/5
+        (False, ['出', '已完成', '已完成'], 1), (False, [], 0), (False, ['出', 'D'], 0),
+        # The page of the sim, or covered by something: 缘起 is at one of the places
+        (True, ['已完成', '已完成'], 0)])
+    @image('event/sim/jp_sim_hub_60001.webp')
+    def test_only_on_the_panel(self, main: EventSim, monkeypatch, fast, hub, texts, taps):
+        clicks = []
+        monkeypatch.setattr(reward, 'save_frame', lambda *_, **__: '')
+        monkeypatch.setattr(reward, 'OCR_SIM_REWARD_STATE', SimpleNamespace(detect_and_ocr=lambda image: [
+            SimpleNamespace(ocr_text=text, center=(x, 507)) for text, x in zip(texts, (978, 872, 766))]))
+        monkeypatch.setattr(main, 'appear', lambda *_, **__: hub)
+        monkeypatch.setattr(main, 'handle_sim_reward', lambda: False)
+        monkeypatch.setattr(main, 'loop', lambda **_: iter(range(200)))
+        monkeypatch.setattr(main.device, 'click', lambda button, **_: clicks.append(button))
+        main.sim_claim_places()
+        assert len(clicks) == taps and all(b.area[0] == 964 for b in clicks)
 
     @pytest.mark.parametrize('goal, tabs, selected, marks, sure', [
         ('rewards', [['已领取'] * 5, ['已领取'] * 5], True, (), True),

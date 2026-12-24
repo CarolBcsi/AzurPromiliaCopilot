@@ -195,6 +195,11 @@ class SimReward(SimPage):
         """
         rows = OCR_SIM_REWARD_STATE.detect_and_ocr(self.device.image)
         save_frame(self.device.image, 'event', 'sim_reward')
+        # At these places the page of the sim has the way to a run
+        if self.appear(SIM_HUB_CHECK) or not any(
+                has_any_word(r.ocr_text, '进行中', '已完成', '已领取', '领取') for r in rows):
+            logger.warning(f'Not the page of the rewards: {[r.ocr_text for r in rows]}')
+            return
         for place in (*SIM_REWARD_PLACES, SIM_REWARD_FIRST):
             x, y = (place.area[0] + place.area[2]) // 2, (place.area[1] + place.area[3]) // 2
             text = ''.join(r.ocr_text for r in rows if abs(r.center[0] - x) < 45 and abs(r.center[1] - y) < 16)
