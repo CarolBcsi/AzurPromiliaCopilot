@@ -48,6 +48,8 @@ OVERPUSH_MAX = 150.
 WALL = 1.
 WALL_COST = 6.
 WAIT_COST = .2
+# Slower than this she stands, m/s
+STILL = 1.
 # A height this near is good, metres
 LEVEL = .7
 
@@ -225,7 +227,8 @@ def best_inputs(state, cruise, targets, walls=()):
     Args:
         state: (x, z, height, yaw, pitch, speed) when the inputs take effect
         cruise: Speed she flies at, m/s
-        targets: The next places to pass (x, z, height, how near), up to three
+        targets: The next places to pass (x, z, height, how near, how many times a height counts if it is not UPRIGHT),
+            up to three
         walls: What is across the way: (x, z) of its two ends, and its top
 
     Returns:
@@ -236,7 +239,7 @@ def best_inputs(state, cruise, targets, walls=()):
                                zip(*((r, o, u) for u in UPWARDS for r, o in SIDEWAYS)))
     n = len(release)
     x, z, y, yaw, pitch, speed = (np.full(n, v, float) for v in state)
-    points = np.array(targets, float)
+    points = np.array([(*t, UPRIGHT)[:5] for t in targets], float)
     last = len(points)
     index = np.zeros(n, int)
     done = np.full(n, np.inf)
@@ -274,7 +277,7 @@ def best_inputs(state, cruise, targets, walls=()):
         for a, length, (ux, uz), top in walls:
             along, aside = (x - a[0]) * ux + (z - a[1]) * uz, (x - a[0]) * uz - (z - a[1]) * ux
             hit |= (index < last) & (along > 0) & (along < length) & (y < top) & (np.abs(aside) < WALL)
-        near = np.hypot(np.hypot(goal[:, 0] - x, goal[:, 1] - z), UPRIGHT * (goal[:, 2] - y)) <= goal[:, 3]
+        near = np.hypot(np.hypot(goal[:, 0] - x, goal[:, 1] - z), goal[:, 4] * (goal[:, 2] - y)) <= goal[:, 3]
         near &= index < last
         index = index + near
         done = np.where(near & (index == last), time, done)
@@ -292,5 +295,9 @@ def best_inputs(state, cruise, targets, walls=()):
         way = np.where(index <= i, onward, way)
     cost = np.where(index < last, HORIZON + left, done) + WALL_COST * hit
     # Of equal ones the plainest, they stand first. A wait has to be worth it, or it is put off again on every look
-    k = int(np.argmin(cost + 1e-3 * np.arange(n) + WAIT_COST * (release > 0)))
+    wait = np.full(n, WAIT_COST)
+    if state[5] < STILL:
+        # She stands already and no button is due: on the next look everything is as it is now, and so on for ever
+        wait[first[1] == 0] = np.inf
+    k = int(np.argmin(cost + 1e-3 * np.arange(n) + np.where(release > 0, wait, 0.)))
     return None if release[k] > 0 else float(first[0][k]) % 360., int(first[1][k]), float(cost[k])

@@ -205,6 +205,12 @@ class Altitude:
         near = np.abs(self.heights - top) <= 1.5
         self.height = float(np.average(self.heights[near], weights=self.chance[near]))
 
+    @property
+    def spread(self):
+        """How far off the height is, metres: of the heights within 4 m of it"""
+        near = np.abs(self.heights - self.height) <= 4.
+        return math.sqrt(np.average((self.heights[near] - self.height) ** 2, weights=self.chance[near]))
+
     def move(self, change, seconds):
         """What the model says for the time since the last picture, or something held her where she was"""
         still = np.interp(self.heights + change, self.heights, self.chance, left=0., right=0.)
@@ -313,9 +319,9 @@ def _line_distance(point, a, b):
     return math.dist(point, (a[0] + t * dx, a[1] + t * dz))
 
 
-def flat(place):
+def flat(place, upright=UPRIGHT):
     """A place with its height as it counts for a seed"""
-    return place[0], place[1], UPRIGHT * place[2]
+    return place[0], place[1], upright * place[2]
 
 
 def closest(a, b, point):
@@ -783,6 +789,8 @@ class Pilot:
 
     # A seed counts from this near for the plan, metres: .4 m of the fix and .5 m of the height are kept off 3 m
     REACH = 2.4
+    # Above or below it counts within ROOM metres, less this many times what her height is unsure by, but at least CLOSE
+    ROOM, UNSURE, CLOSE = 1.6, 0., .4
     # And a ring, which gives the speed
     THROUGH = 1.7
     # Metres of a way round for a ring that stands on the way to a seed
@@ -807,7 +815,8 @@ class Pilot:
         if self.detour:
             return [(*p, self.REACH) for p in (*self.detour, self.seeds[self.index])][:3]
         left = self.left[:4]
-        off = closest(flat((*here, self.altitude.height)), flat(place), flat(self.seeds[left[0]]))
+        upright = self._upright()
+        off = closest(*(flat(p, upright) for p in ((*here, self.altitude.height), place, self.seeds[left[0]])))
         if len(left) > 1 and (self.passed is not None and self.passed[0] == self.index or off <= self.REACH):
             # Through it already, only the counter does not show it yet
             left = left[1:]
@@ -818,9 +827,15 @@ class Pilot:
             for ring in self.loose.get(i, ()):
                 if start is not here or math.dist(here, seed[:2]) > math.dist(ring[:2], seed[:2]) + 1.:
                     route.append((*ring, self.THROUGH))
-            route.append((*seed, self.THROUGH if i in self.ringed else self.REACH))
+            near = self.THROUGH if i in self.ringed else self.REACH
+            route.append((*seed, near, upright if i == self.left[0] else UPRIGHT))
             start = seed
         return route[:3]
+
+    def _upright(self):
+        """How many times a height counts on the way to the next seed: a height that is not sure has to be met nearer"""
+        room = self.ROOM - self.UNSURE * self.altitude.spread
+        return self.REACH / max(self.CLOSE, min(self.REACH / UPRIGHT, room))
 
     def _over(self, start, seed, height):
         """The way over what stands between two places: up where the climb is free, down on the other side"""
