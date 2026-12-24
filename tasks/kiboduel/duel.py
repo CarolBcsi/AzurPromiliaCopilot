@@ -46,6 +46,9 @@ BOX_ROWS = 4
 DECK_QUESTION = ('保存和应用', '保存して適用')
 # Seconds a dialog with another text shows there before it is taken for one nobody knows
 QUESTION_UNKNOWN = 2
+# Seconds the prep page may still say that kibo are missing after the deck was saved. In production 开始对决 was tapped
+# 1.2-1.6 s after the save
+DECK_STILL_SHORT = 5
 
 
 def box_cell(x, y):
@@ -506,7 +509,8 @@ class KiboDuelUI(WorldInteract):
 
     def duel_start(self):
         """
-        The deck editor is only used, and saved, if it was opened here for a deck that is short of kibo.
+        The deck editor is only used, and saved, if it was opened here for a deck that is short of kibo, and once: a
+        deck that is short after that too is no duel.
 
         Returns:
             bool: If the duel started
@@ -518,6 +522,7 @@ class KiboDuelUI(WorldInteract):
         logger.hr('Duel start', level=2)
         self.duel_prep = []
         opened = filled = False
+        short = Timer(DECK_STILL_SHORT, count=6)
         for _ in self.loop(timeout=60):
             if self.appear(DUEL_PAUSE) or self.appear(DUEL_FIRST):
                 return True
@@ -541,6 +546,11 @@ class KiboDuelUI(WorldInteract):
                 self.duel_prep = self.duel_prep_levels()
                 continue
             if self.appear(DUEL_TEAM_SHORT):
+                if filled:
+                    if short.start().reached():
+                        logger.warning('The deck is still short of kibo after it was saved')
+                        return False
+                    continue
                 if self.appear_then_click(DUEL_EDIT, interval=5):
                     opened = True
                     continue
