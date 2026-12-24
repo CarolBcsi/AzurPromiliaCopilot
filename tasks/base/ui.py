@@ -261,7 +261,8 @@ class UI(RescueHandler):
     def ui_leave_combat(self):
         """
         The game refused a page because of a fight (战斗中不可调整编队, 交战状态下无法进行该操作). That is the proof of
-        it, the screen may show nothing: fight what fights, look all around, else teleport away.
+        it, the screen may show nothing. A task that fights in the open world fights back, looks all around, else
+        teleports away; any other task hits nothing and teleports away at once.
 
         Returns:
             bool: If the page is worth another try
@@ -276,7 +277,14 @@ class UI(RescueHandler):
         if not isinstance(self, FieldWorldGuard):
             from tasks.combat.leave import FieldLeave
             combat = FieldLeave(self.config, self.device)
-        return combat.field_leave_combat(check_challenge=True, fight=True)
+            # The same tracker and stick: this task knows where she stands after the teleport
+            for name in ('minimap', 'joystick'):
+                if name in vars(self):
+                    vars(combat)[name] = vars(self)[name]
+        left = combat.field_leave_combat(check_challenge=True, fight=True)
+        if combat is not self and 'minimap' in vars(self):
+            self.map_camera = None
+        return left
 
     def ui_ensure(self, destination, skip_first_screenshot=True):
         """

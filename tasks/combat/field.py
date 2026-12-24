@@ -562,7 +562,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             check_challenge (bool): After a blocked menu entry: an active world challenge counts as a fight too, and
                 the fight is over only after FIELD_LEAVE_CLEAR seconds without any sign (enemies that chase come
                 back on screen within them). If there was none at all the game knows better than the screen: a look
-                all around, then a teleport away (FIELD_CAN_LEAVE). Under field_strict the teleport at once
+                all around, then a teleport away (FIELD_CAN_LEAVE). Under field_strict, or where she stands is not
+                known, the teleport at once
             fight (bool): Fight what fights first (field_fight, nothing started, special kibo never attacked, nothing
                 at all under field_strict), run back only if that does not end it. Every retreat-only
                 try in production failed (12-20 04:04, 12-22 00:01 and 01:34): the enemies chased, or the runs led back
@@ -580,9 +581,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         from module.base.button import get_button
         from tasks.combat import enemy
         can_leave = check_challenge and self.FIELD_CAN_LEAVE
-        if can_leave and self.field_strict():
-            # A fight hides the marker of a special kibo, so no scan proves anything in this one: nothing is hit back
-            logger.info('In a fight, and what may be a special kibo is not attacked: away from here')
+        if can_leave and (self.field_strict() or not self.field_place_known()):
+            # A fight hides the marker of a special kibo, so no scan proves anything in this one, and without a place
+            # the census of the big map cannot be asked either: nothing is hit back
+            logger.info('In a fight, and nothing is hit back here: away')
             return self.field_go_away()
         retreats = 0
         clear = Timer(1.5, count=clear_frames - 1)
@@ -619,12 +621,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 result = self.field_fight(timeout=FIELD_LEAVE_FIGHT, provoke=False, shiny_action='abort')
                 logger.info(f'Fought back before the menu: {result}')
                 clear.clear()
-                quiet.clear()
+                quiet = Timer(FIELD_LEAVE_CLEAR, count=clear_frames)
                 timeout.reset()
                 continue
             if fighting or challenge:
                 clear.clear()
-                quiet.clear()
+                quiet = Timer(FIELD_LEAVE_CLEAR, count=clear_frames)
                 self.control_release()
                 # Away from the battle field (20 m around the enemy group) and never back into it: back from an enemy
                 # on screen, forward from a challenge whose enemies are behind the camera, then the same way turned
@@ -1160,6 +1162,13 @@ class FieldWorldGuard:
     """
     FIELD_CAN_LEAVE = True
 
+    def field_place_known(self):
+        """
+        Returns:
+            bool: If the census of the big map can be asked here, field_special_kibo() knows of none without a place
+        """
+        return bool(self.minimap.plane) and self.minimap.position is not None
+
     def field_look_behind(self):
         """
         Turn the view by FIELD_LOOK_DEGREES and wait until it stands
@@ -1167,7 +1176,8 @@ class FieldWorldGuard:
         self.joystick.camera_turn(FIELD_LOOK_DEGREES)
         # Where it points is read anew by the walk
         self.map_camera = None
-        for _ in self.loop(timeout=Timer(TURN_SECONDS)):
+        # A slow stream may still show the view before the turn on the first frame
+        for _ in self.loop(timeout=Timer(TURN_SECONDS, count=2)):
             pass
 
     def field_go_away(self):
@@ -1188,7 +1198,9 @@ class FieldWorldGuard:
             return False
         plane, position = found
         away = [(math.dist(teleport.landing[:2], position), teleport) for teleport in self.world_teleports(plane)]
-        away = sorted((row for row in away if row[0] >= FIELD_AWAY_METRES), key=lambda row: row[0])
+        # One that worked before first, any other may be locked
+        away = sorted((row for row in away if row[0] >= FIELD_AWAY_METRES),
+                      key=lambda row: (row[1] not in self.teleports_activated, row[0]))
         for metres, teleport in away[:FIELD_AWAY_TRIES]:
             logger.info(f'Out of the fight: teleport to {teleport.cn}, {metres:.0f} m away')
             if self.teleport(teleport):

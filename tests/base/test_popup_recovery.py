@@ -375,7 +375,7 @@ class TestMenuBlocked:
         monkeypatch.setattr(main, 'ui_page_appear', lambda page, interval=0: (
             opened() if page is page_home else appear(page, interval=interval)))
         main.ui_goto(page_home)
-        assert steps == ['turn', 'turn', 'teleport']
+        assert steps == ['teleport']
         assert sum('MENU_GOTO_HOME' in str(b) for b in device.clicks) == 3
 
     @image('kibo_grow/tip_uni.webp')

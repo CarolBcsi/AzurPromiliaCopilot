@@ -3,7 +3,7 @@ FieldCombat.field_leave_combat after a menu entry that stayed shut (交战状态
 production failed: 12-20 04:04 (a camp challenge, back/right/forward/left led back to it), 12-22 00:01 (three quiet
 frames after one run, the enemies came back off screen) and 12-22 01:34 (40 s of runs, the enemies chased).
 """
-from types import SimpleNamespace
+from collections import namedtuple
 
 import pytest
 from alasio.testing.screenshot import image
@@ -13,6 +13,7 @@ from tasks.combat import enemy as enemy_module
 from tasks.combat.field import FIELD_AWAY_METRES, FIELD_LEAVE_CLEAR, FIELD_LOOK_TURNS, FieldCombat
 from tasks.combat.leave import FieldLeave
 from tasks.map.keywords import MapPlane
+from tasks.map.world.world import World
 from tests.sim import SimDevice
 
 
@@ -125,6 +126,9 @@ class LeaveWorld(Leave):
         self.behind = behind
         self.turns = self.teleports = 0
 
+    def field_place_known(self):
+        return True
+
     def field_look_behind(self):
         self.turns += 1
         if self.turns == self.behind:
@@ -171,6 +175,21 @@ class TestNowhereToBeSeen:
         assert main.field_leave_combat(check_challenge=True, fight=True) is True
         assert (main.fights, main.turns, main.teleports) == ([], 0, 1)
 
+    def test_unknown_place_hits_nothing_back(self, clock, signs):
+        # Without a place nobody can ask the census of the big map if a special kibo stands here
+        main = signs(LeaveWorld(clock, [True] * 50))
+        main.field_place_known = lambda: False
+        assert main.field_leave_combat(check_challenge=True, fight=True) is True
+        assert (main.fights, main.turns, main.teleports) == ([], 0, 1)
+
+    def test_out_of_it_takes_as_long_after_a_turn(self, clock, signs):
+        main = signs(LeaveWorld(clock, behind=1))
+        ended = []
+        fight = main.field_fight
+        main.field_fight = lambda **kwargs: (fight(**kwargs), ended.append(clock.now))[0]
+        assert main.field_leave_combat(check_challenge=True, fight=True) is True
+        assert clock.now - ended[0] >= FIELD_LEAVE_CLEAR
+
     def test_no_refusal_no_teleport(self, clock, signs):
         main = signs(LeaveWorld(clock))
         assert main.field_leave_combat() is True
@@ -178,6 +197,50 @@ class TestNowhereToBeSeen:
         main = signs(LeaveWorld(clock, [True] * 400, fight_ends=False))
         assert main.field_leave_combat() is False
         assert main.teleports == 0
+
+
+class TestFieldLeaveTask:
+    """FieldLeave, for the tasks that have no part in the fight"""
+
+    @pytest.mark.parametrize('place', [False, True])
+    def test_never_fights(self, clock, monkeypatch, place):
+        # A new tracker has no place, so a special kibo the big map knows here would not be asked for
+        went = []
+        monkeypatch.setattr(enemy_module, 'enemy_bars', lambda image: [1])
+        main = FieldLeave(Config('template'), device=SimDevice(clock))
+        main.is_in_main = lambda interval=0: True
+        main.appear = lambda button, **kwargs: False
+        assert main.config.cross_get('SpecialKibo', 'SpecialKibo', 'Unproven') != 'strict'
+        if place:
+            main.minimap.set_plane(100000, position=(-409., -123.))
+        for name in ('field_fight', 'field_look_behind', 'field_retreat', 'joystick_hold', 'field_tap'):
+            setattr(main, name, lambda *args, name=name, **kwargs: pytest.fail(name))
+        main.field_go_away = lambda: went.append('teleport') or True
+        assert main.field_leave_combat(check_challenge=True, fight=True) is True
+        assert went == ['teleport']
+
+    def test_the_task_knows_where_she_is_afterwards(self, clock, monkeypatch):
+        plane = MapPlane.find(100000)
+        task = World(Config('template'), device=SimDevice(clock))
+        task.minimap.set_plane(plane, position=(-409., -123.))
+        task.map_camera = 90.
+        monkeypatch.setattr(FieldLeave, 'field_go_away',
+                            lambda self: self.map_init(plane, position=(500., 600.)) or True)
+        assert task.ui_leave_combat() is True
+        spy = []
+        monkeypatch.setattr(type(task.minimap), 'set_plane', lambda self, *args, **kwargs: spy.append(self))
+        task.ui_leave_combat()
+        assert spy == [task.minimap] and task.map_camera is None
+
+    def test_a_task_without_a_map(self, clock, monkeypatch):
+        from tasks.base.ui import UI
+        monkeypatch.setattr(FieldLeave, 'field_go_away', lambda self: True)
+        main = UI(Config('template'), device=SimDevice(clock))
+        assert main.ui_leave_combat() is True
+        assert 'minimap' not in vars(main) and 'map_camera' not in vars(main)
+
+
+Landing = namedtuple('Landing', 'cn landing arrival_plane')
 
 
 class TestGoAway:
@@ -190,7 +253,7 @@ class TestGoAway:
         main.world_teleports_load = lambda: None
         main.world_position = lambda toward=None: (plane, (-409., -123.))
         main.world_teleports = lambda plane=None: [
-            SimpleNamespace(cn=cn, landing=(-409. + metres, -123.), arrival_plane=plane)
+            Landing(cn, (-409. + metres, -123.), 100000)
             for cn, metres in landings.items()]
         main.teleport = lambda teleport: main.went.append(teleport.cn) or teleport.cn not in main.locked
         main.map_init = lambda plane, position: main.placed.append(position)
@@ -205,6 +268,11 @@ class TestGoAway:
         main.locked = {'next'}
         assert main.field_go_away() is True
         assert main.went == ['next', 'far']
+
+    def test_one_that_worked_before_goes_first(self, main):
+        main.teleports_activated.add(next(t for t in main.world_teleports() if t.cn == 'far'))
+        assert main.field_go_away() is True
+        assert main.went == ['far']
 
     def test_refused(self, main):
         main.locked = {'next', 'far'}
