@@ -4263,8 +4263,9 @@ class MapControl(MountSnackMixin, NavState):
                 crossed_landing = None
                 for index, waypoint in enumerate(waypoints):
                     # The open-air lip is a landing, followed by a walk under the roof. Passing end=False
-                    # would keep the mount airborne over the next ground waypoints (T17, 300.2, 797.4).
-                    end = index == len(waypoints) - 1 or (waypoint.precise and waypoint.fly_lip)
+                    # would keep the mount airborne over the next ground waypoints (T17, 300.2, 797.4), and she got
+                    # off in passing, 4.8 m behind the lip of a chest (12-24 11:35 and 11:36)
+                    end = index == len(waypoints) - 1 or waypoint.fly_lip
                     kind = getattr(waypoint.position, 'kind', None)
                     link = kind in self.LINK_HOLD and not end
                     prev_link = (index > 0
