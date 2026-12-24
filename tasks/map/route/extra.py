@@ -270,6 +270,19 @@ def boss_meta(plane, boss_id: int) -> Optional[dict]:
     return None
 
 
+@lru_cache(maxsize=None)
+def boss_arenas(plane: int) -> tuple:
+    """
+    Args:
+        plane (int): Plane id
+
+    Returns:
+        tuple: (x, z, battle_radius) of the fight of each open-world boss on `plane`
+    """
+    rows = load_explore_extra().get('bosses', {}).get(str(plane), ())
+    return tuple((float(row[0]), float(row[1]), float(row[7])) for row in rows)
+
+
 def boss_chest_targets(plane) -> list[RouteTarget]:
     """
     First-kill Golden Chests (`spawner=50103`, `boss_first_chest_drop.json`) spawned at each

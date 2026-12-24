@@ -14,6 +14,7 @@ from alasio.base.timer import Timer
 from tasks.explore.minigames import race, race_pilot
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.race_pilot import Altitude, Marker, Pilot, vertical_gap
+from tasks.map.resource.resource import bearing
 
 ALL_COURSES = [10053, 12081, 10048, 10077, 10039, 10041, 10107, 10117, 12061, 20017, 20018, 20039, 20040,
                20041, 20117, 20042, 20116, 20118, 20134]
@@ -24,7 +25,8 @@ class Rider:
 
     def __init__(self, clock, pl, *, climb=4.5, dive=4.5, run=11., walk=4., turn=110., lag=.15,
                  frames=(.4,), pickup=1.6, seed=0, miss_first=False, eye=0., pitch=7.5, noise=.3,
-                 misread=0., held=False, wall=None, flip=None, glide=0., wide=None, cone=0., swing=0., lasting=0.):
+                 misread=0., held=False, wall=None, flip=None, glide=0., wide=None, cone=0., swing=0., lasting=0.,
+                 skip=(), floor=None):
         self.clock = clock
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.climb, self.dive, self.run_speed, self.walk_speed = climb, dive, run, walk
@@ -50,9 +52,16 @@ class Rider:
         self.lasting, self.wrong = lasting, {}
         self.pos = list(self.course.start)
         self.velocity = [0., 0.]
-        self.count = 0
+        # The seeds taken: any of the course at any time, the counter shows how many, the marker the first one left.
+        # Those of `skip`, counted from 1, are passed too far aside once, and the mount goes on to the next one before
+        # it comes round (10041 12-24 15:45:45, 20118 12-22 18:19:55)
+        self.got = set()
+        self.skip = {i - 1 for i in skip}
+        self.onward = None
+        # The ground, this far under the seed nearest to the rider
+        self.floor = floor
         self.miss_first = miss_first
-        self.inside = False
+        self.inside = set()
         self.frame = 0
         # The game's camera yaw. `camera` is the joystick's own idea of it, set by the pilot.
         self.view = self.random.uniform(0, 360)
@@ -72,6 +81,14 @@ class Rider:
             _mg_is_challenge_hud=lambda: self.count < len(self.course.seeds),
             loop=self.loop,
         )
+
+    @property
+    def count(self):
+        return len(self.got)
+
+    @property
+    def shown(self):
+        return next(i for i in range(len(self.course.seeds)) if i not in self.got)
 
     # Joystick
     def steer(self, angle, run=False, radius=None):
@@ -130,6 +147,11 @@ class Rider:
             if self.turning:
                 part = math.copysign(min(abs(self.turning), 126. / self.swing * dt), self.turning)
                 self.view, self.turning = (self.view + part) % 360, self.turning - part
+            if self.onward in self.got:
+                self.onward = None
+            if self.onward is not None:
+                command, height = (bearing(self.pos, seeds[self.onward]), self.run_speed), seeds[self.onward][2]
+                lift = 0 if abs(height - self.pos[2]) < .3 else math.copysign(1, height - self.pos[2])
             vx, vz = self.velocity
             speed = math.hypot(vx, vz)
             if command is None:
@@ -152,15 +174,19 @@ class Rider:
             else:
                 self.pos[0], self.pos[1] = x, z
             self.pos[2] += (self.climb if lift > 0 else -self.dive if lift < 0 else 0.) * dt
-            if self.count >= len(seeds):
-                continue
-            near = math.dist(self.pos, seeds[self.count]) <= self.pickup
-            if near and not self.inside:
-                if self.miss_first:
+            if self.floor is not None:
+                ground = min(seeds, key=lambda s: math.dist(s[:2], self.pos[:2]))[2] - self.floor
+                self.pos[2] = max(self.pos[2], ground)
+            inside = {i for i, s in enumerate(seeds) if i not in self.got and math.dist(self.pos, s) <= self.pickup}
+            for i in inside - self.inside:
+                if i in self.skip:
+                    self.skip.discard(i)
+                    self.onward = i + 1 if i + 1 < len(seeds) else None
+                elif self.miss_first:
                     self.miss_first = False
                 else:
-                    self.count += 1
-            self.inside = near
+                    self.got.add(i)
+            self.inside = inside
 
     def loop(self, **kwargs):
         while self.frame < 6000:
@@ -204,25 +230,25 @@ class Rider:
         """The flight camera 6 m behind the rider at its height, 7.5 degrees down, along the camera yaw."""
         if self.count >= len(self.course.seeds):
             return []
-        seed = self.course.seeds[self.count]
+        seed = self.course.seeds[self.shown]
         yaw = math.radians(self.view)
         eye = self.pos[0] - 6. * math.sin(yaw), self.pos[1] - 6. * math.cos(yaw), self.pos[2] + self.eye
         dx, dz, dy = (s - e for s, e in zip(seed, eye))
         forward = dx * math.sin(yaw) + dz * math.cos(yaw)
         side = dx * math.cos(yaw) - dz * math.sin(yaw)
-        # Pinhole through the pitched camera. Behind it the projection is mirrored, as the game's
-        # marker is: PL20118 put a seed behind the camera on the bottom edge, then on the top edge.
+        # Pinhole through the pitched camera
         pitch = math.radians(self.pitch)
         depth = forward * math.cos(pitch) - dy * math.sin(pitch)
         if abs(depth) < .3:
             depth = .3 if depth >= 0 else -.3
         up = forward * math.sin(pitch) + dy * math.cos(pitch)
-        x = 640 + 623.5 * side / depth
-        y = 360 - 623.5 * up / depth + self.random.uniform(-15, 15)
-        # Out of the view: on the edge ellipse towards the seed
+        x = 640 + 623.5 * side / abs(depth)
+        y = 360 - 623.5 * up / abs(depth) + self.random.uniform(-15, 15)
+        # Out of the view: on the edge ellipse towards the seed, behind the camera on its true side (157 degrees to the
+        # left of the view it was drawn at (235, 418), 10041 12-24 15:45:47-46:22)
         cx, cy, a, b = race_pilot.MARKER_EDGE
         radius = math.hypot((x - cx) / a, (y - cy) / b)
-        if radius > 1.:
+        if radius > 1. or depth < 0:
             x, y = cx + (x - cx) / radius, cy + (y - cy) / radius
         x, y = int(x), int(y)
         return [Marker(x, y, round(math.dist(self.pos, seed)) if ranged else None)]
@@ -293,6 +319,82 @@ def test_low_camera_on_the_tightest_course(fly):
     rounds = [fly(20017, seed=1000 + seed, eye=-.5, pitch=9.5, noise=.6, run=12.5) for seed in range(20)]
     assert sum(result for _, result, _ in rounds) >= 13
     assert min(rider.count for rider, _, _ in rounds) >= 10
+
+
+LIVE = dict(frames=(.25,), run=12., swing=1.1, pickup=3., floor=1.5)
+
+
+@pytest.mark.parametrize('pl', ALL_COURSES)
+def test_a_seed_left_behind_is_flown_to_again(fly, pl):
+    # 10041 12-24 15:45:46: 14/16 with seed 14 still there, the pilot stood at seed 15, taken long ago, to the end.
+    # 20118 12-15 12:16 and 12-22 18:19 the same with seeds 1 and 2. Taking the counter for the number of the last seed
+    # won 4 of 58 rounds of four courses with one seed left behind, the marker's place 268 of 269 of all 19
+    seeds = range(pl % 3 + 1, len(minigame_spec(pl).objects_by_tag('point')) + 1, 3)
+    rounds = [fly(pl, skip=(i,), seed=i, **LIVE) for i in seeds]
+    lost = [i for i, (_, result, _) in zip(seeds, rounds) if not result]
+    # The limit of 20018 is 60 s, a round without a mistake takes 50
+    assert len(lost) <= 1, lost
+
+
+def test_the_seed_shown_is_known_within_seconds(fly):
+    # 36 s of 120 went at seed 15 of 10041
+    rider, result, elapsed = fly(10041, skip=(14,), seed=1, **LIVE)
+    clean = fly(10041, seed=1, **LIVE)[2]
+    assert result and elapsed < clean + 12.
+
+
+def at_seed(index):
+    return Pilot(SimpleNamespace(), race.Course.from_spec(minigame_spec(10041)), Timer(120).start(), None, index=index)
+
+
+# Recorded in 10041 12-24 15:45:47-46:22: (seconds, place, marker), the view at 258 degrees
+BESIDE_15 = [(46.5, (-141.7, -267.6), (229, 401, 10)), (46.8, (-142.5, -267.7), (235, 419, 11)),
+             (47.1, (-142.6, -267.7), (235, 418, 11))]
+
+
+def test_the_marker_of_a_seed_passed_by_sends_the_pilot_back(clock):
+    pilot = at_seed(14)
+    pilot.altitude.anchor(102.2)
+    for t, here, marker in BESIDE_15:
+        assert pilot.index == 14
+        pilot.previous = t, here
+        assert pilot._other_seed([Marker(*marker)], here, 258., t)
+    assert pilot.index == 13 and pilot.count == 14 and pilot.left == [13, 15]
+
+
+@pytest.mark.parametrize('index,here,camera,marker', [
+    # Other places of that round and of 10041 14:21, 12061 and 10107 on 12-19, with the seed flown to shown
+    (7, (-55.4, -357.4), 346., (574, 231, 21)), (12, (-111.8, -287.3), 309., (851, 243, 12)),
+    (6, (-51.3, -371.4), 208., (1039, 433, 16)), (6, (-58.2, -355.5), 97., (641, 600, 20)),
+    (6, (-53.9, -372.7), 10., (555, 595, 23)), (6, (-52.0, -374.9), 86., (237, 423, 19)),
+])
+def test_the_marker_of_the_seed_flown_to_is_its_own(clock, index, here, camera, marker):
+    pilot = at_seed(index)
+    for t in (.3, .6, .9, 1.2, 1.5):
+        assert not pilot._other_seed([Marker(*marker)], here, camera, t)
+    assert pilot.index == index
+
+
+def test_the_height_of_a_wrong_pickup_is_taken_back():
+    altitude = Altitude(100.)
+    altitude.anchor(100.)
+    altitude.move(1, 2.)
+    rates = altitude.climb, altitude.dive
+    # Taken for the seed at 130 m, it was one at 109
+    altitude.anchor(130.)
+    assert altitude.climb > rates[0]
+    altitude.move(-1, 1.)
+    altitude.correct(109.)
+    assert (altitude.climb, altitude.dive) == rates and altitude.anchored == 109.
+    assert altitude.height == 109. - rates[1]
+
+
+@pytest.mark.parametrize('pl,skipped', [(10041, 14), (10077, 3), (20118, 1), (20116, 4), (20042, 5)])
+def test_probing_up_and_down_beside_another_seed_comes_to_an_end(fly, monkeypatch, pl, skipped):
+    # The second line: the marker's place did not show it
+    monkeypatch.setattr(Pilot, '_other_seed', lambda *a: False)
+    rider, result, elapsed = fly(pl, skip=(skipped,), seed=skipped, **LIVE)
+    assert rider.count > skipped
 
 
 @pytest.mark.parametrize('pl', [20134, 10107, 12081])
@@ -494,11 +596,11 @@ def test_pilot_slows_before_a_seed_only_where_the_course_turns_hard(clock):
     rider = Rider(clock, 10053)
     pilot = Pilot(rider.ui, rider.course, Timer(50.).start(), rider)
     seeds = rider.course.seeds
-    pilot.index, pilot.previous = 3, (0., seeds[2][:2])
+    pilot.taken, pilot.previous = [0, 1, 2], (0., seeds[2][:2])
     assert pilot._next_turn_margin(seeds[3], 9.) > 2.
-    pilot.index, pilot.previous = 7, (0., seeds[6][:2])
+    pilot.taken, pilot.previous = list(range(7)), (0., seeds[6][:2])
     assert pilot._next_turn_margin(seeds[7], 9.) == 0.
-    pilot.index = len(seeds) - 1
+    pilot.taken = list(range(len(seeds) - 1))
     assert pilot._next_turn_margin(seeds[-1], 9.) == 0.
 
 
@@ -524,7 +626,7 @@ def test_pilot_climbs_over_an_obstacle_before_the_grid_way_round(clock):
     rider.ui.nav_walk = load_walk
     rider.ui.minimap.plane = 100000
     pilot = Pilot(rider.ui, rider.course, Timer(50.).start(), rider)
-    pilot.index = 2
+    pilot.taken = list(range(2))
     seed = rider.course.seeds[2]
     here = (219.15, -441.86)
     pilot._escape(here, seed, 0., 10.)

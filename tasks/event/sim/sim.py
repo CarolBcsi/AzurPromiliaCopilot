@@ -35,6 +35,7 @@ from tasks.event.record import event_record_set, event_records, event_window
 from tasks.event.sim.data import SimData
 from tasks.event.sim.endless import SIM_ENDLESS_CLOSE, SimEndless
 from tasks.event.sim.growth import SimGrowth
+from tasks.event.sim.reward import SIM_HUB_QUEST, SIM_HUB_REWARD
 from tasks.event.sim.run import SimRun
 from tasks.event.sim.start import SIM_HUB_START, SimStart
 from tasks.explore.region_plan import ExplorePanelStore
@@ -542,7 +543,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             if count is not None:
                 break
         # Locked before the first ending
-        if count:
+        if count and any(self.sim_mark_stays(button) for button in (SIM_HUB_REWARD, SIM_HUB_QUEST)):
             self.sim_claim()
 
     def sim_play(self, limit, extra=True):
@@ -579,6 +580,10 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 done = self.sim_read_memories(count)
                 end = self.sim_next_end(done, missions, record.get('more', 0), extra)
                 if end is None:
+                    goal = self.config.EventSim.Goal
+                    if (extra or self.sim_next_end(done, missions, record.get('more', 0)) is None) \
+                            and self.sim_claimed and self.sim_read_endings() == count:
+                        self.sim_record_set(done=[server_day(), goal])
                     return True
                 if count:
                     self.sim_grow(end)
@@ -627,6 +632,16 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             bool: If the event is left out for the rest of the day
         """
         return event_records(self.config).get(str(ident), {}).get('sim', {}).get('left') == server_day()
+
+    def sim_done_today(self, ident):
+        """
+        A turn ends whenever another task is due, and to open an event and read its rewards takes a minute.
+
+        Returns:
+            bool: If an earlier turn of the day found nothing left to play or to claim in the event, for this goal
+        """
+        record = event_records(self.config).get(str(ident), {}).get('sim', {})
+        return record.get('done') == [server_day(), self.config.EventSim.Goal]
 
     def sim_stuck_again(self, error):
         """
@@ -713,6 +728,10 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         lost = {ident for ident in events if self.sim_left_out(ident)}
         for ident, extra in turns:
             if ident in lost:
+                continue
+            if self.sim_done_today(ident):
+                logger.info(f'{GameEvent.find(ident).cn}: an earlier turn found nothing left to play or to claim, '
+                            f'the next look is after the reset')
                 continue
             self.sim_load(ident)
             try:

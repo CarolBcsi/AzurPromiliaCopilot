@@ -300,7 +300,7 @@ class TestRun:
     def test_day_ends_turn(self, main: EventSim, monkeypatch):
         main.sim_load(60002)
         asked = []
-        monkeypatch.setattr(main.config, 'task_switched', lambda: asked.append(1) or True)
+        monkeypatch.setattr('tasks.event.sim.run.turn_gives_way', lambda config: asked.append(1) or True)
         assert main.sim_day_ends_turn() and not main.sim_day_ends_turn() and len(asked) == 1
         main.sim_reset_day()
         assert main.sim_day_ends_turn()
