@@ -310,6 +310,7 @@ def test_t18_both_the_gold_percentage_and_reward_are_required(monkeypatch, perce
 
 def test_t18_no_completion_without_the_result_screen():
     wm = ExtraMinigameSolversMixin()
+    wm.device = SimpleNamespace()
     wm.loop = lambda **kw: range(4)
     wm.is_in_main = lambda: True
     wm._mg_claim_all_rewards = MagicMock(return_value='done')

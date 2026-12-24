@@ -14,6 +14,7 @@ from assets.explore.asset import (
 )
 from module.base.button import ClickButton
 from tasks.explore.minigames.drawer import note_stars
+from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.map.world.world import FAILED
 
 
@@ -201,6 +202,10 @@ def read_board(image, width, height, disabled, roi, amounts=None):
     return LinkBoard(labels.reshape(height, width).tolist(), centers, radius, features, holes, inner[1])
 
 
+# Seconds until a card that did not answer is touched again
+CARD_AGAIN = 1.2
+
+
 def _plan_pairs(grid):
     """Keep the original two-bend plan when complete. Retry different tie orders before any tap."""
     from tasks.explore.minigames.solvers_extra import solve_lianliankan_board
@@ -242,6 +247,7 @@ def _result(ui, spec, elapsed, gold_limit):
     # Require the lit rightmost star twice. An early exit forfeits that observation.
     seen = 0
     exited = False
+    again = SinceTouch(ui.device, EXIT_AGAIN)
     animation = Timer(3.2)
     for _ in ui.loop(skip_first=False, timeout=14.):
         if ui.appear(POPUP_CONFIRM):
@@ -249,6 +255,9 @@ def _result(ui, spec, elapsed, gold_limit):
         if ui.is_in_main():
             return _finish(ui, spec, elapsed, gold_limit, three=seen >= 2)
         if exited:
+            if again.reached() and ui.appear(MG_LINK_RESULT_HEADER) and ui.appear(MG_LINK_RESULT_EXIT):
+                ui.device.click(MG_LINK_RESULT_EXIT)
+                again.reset()
             continue
         if not ui.appear(MG_LINK_RESULT_HEADER) or not ui.appear(MG_LINK_RESULT_EXIT):
             seen = 0
@@ -259,6 +268,7 @@ def _result(ui, spec, elapsed, gold_limit):
         if seen >= 2 or (seen == 0 and animation.reached()):
             ui.device.click(MG_LINK_RESULT_EXIT)
             exited = True
+            again.reset()
     return FAILED
 
 
@@ -301,13 +311,19 @@ def play_board(ui, spec, roi):
         if budget.reached():
             return FAILED
         _click(ui, board, pair[0])
+        again = SinceTouch(ui.device, CARD_AGAIN).start()
         for _ in ui.loop(skip_first=False, timeout=3.5):
             if ui.is_in_main() or ui.appear(POPUP_CONFIRM):
                 return FAILED
             if board.matches(ui.device.image, selected=pair[0]):
                 _click(ui, board, pair[1])
                 elapsed = budget.current_time()
+                again.reset()
                 break
+            if again.reached() and board.matches(ui.device.image):
+                # No card is green: the touch was lost, a second one cannot take the choice back
+                _click(ui, board, pair[0])
+                again.reset()
         else:
             logger.warning(f'T35 pl={spec.id}: selection at {pair[0]} not confirmed')
             return FAILED
@@ -331,6 +347,10 @@ def play_board(ui, spec, roi):
                     board.grid[r][c] = 0
                 logger.info(f'T35 pl={spec.id}: pair {index + 1} cleared {pair}')
                 break
+            if again.reached() and board.matches(ui.device.image, selected=pair[0]):
+                _click(ui, board, pair[1])
+                elapsed = budget.current_time()
+                again.reset()
         else:
             logger.warning(f'T35 pl={spec.id}: pair {pair} did not clear')
             return FAILED

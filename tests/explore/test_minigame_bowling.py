@@ -261,7 +261,8 @@ def test_t19_no_reward_search_without_confirmed_threshold_or_gold(monkeypatch, c
     readings = iter(counts)
     monkeypatch.setattr(bowling.OCR_BARRELS, 'ocr_single_line', lambda _: (next(readings), 0, 10))
     monkeypatch.setattr(bowling, '_gold_marker', lambda *args: False)
-    assert bowling.finish_bowling(ui, minigame_spec(12036), 10, 0) == ('done' if rewarded else FAILED)
+    ended = SimpleNamespace(reached=lambda: True)
+    assert bowling.finish_bowling(ui, minigame_spec(12036), 10, 0, ended) == ('done' if rewarded else FAILED)
     assert ui._mg_claim_all_rewards.called == rewarded
 
 
@@ -620,15 +621,18 @@ def test_t19_20202_three_declared_waves_cannot_create_extra_rolls_or_gold(monkey
     # A lower tier opens its own chests but can never report gold
     collect = Mock(side_effect=lambda ui, spec, gold: 'done' if gold else FAILED)
     monkeypatch.setattr(rewards, 'collect_result', collect)
+    # The frames follow each other at once, a real round shows its end for 12 s
+    monkeypatch.setattr(bowling, 'ROUND_ENDS', 0.)
     assert bowling._play_turns(ui, spec, bowling.bowling_lanes(spec)) == ('done' if bad == 'late_gold' else FAILED)
     assert len(attempts) == {'same_roll': 1, 'score_regressed': 2, 'wrong_total': 0}.get(bad, 3)
     assert [remaining for _, remaining, _ in attempts] == [3, 2, 1][:len(attempts)]
     if bad == 'late_gold':
         collect.assert_called_once_with(ui, spec, gold=True)
-    elif bad in ('none', 'one_gold', 'score_regressed'):
+    elif bad in ('none', 'one_gold'):
         # 5 of 10 knocked: the first two chests
         collect.assert_called_once_with(ui, spec, gold=False)
     else:
+        # score_regressed: the world came back before the third roll, that round is lost
         collect.assert_not_called()
 
 

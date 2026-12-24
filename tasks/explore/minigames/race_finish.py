@@ -30,10 +30,15 @@ TIERS = ('chest_2', 'chest_1', 'chest_0')
 CHEST_OFF = 2.5
 # So close to one its indicator shows 0 m, as an unreadable one does
 UNDERFOOT = 1.2
+# Metres beside the chests and least metres under them for her to be below their platform, how much the metres of the
+# indicator may differ from the mesh, and degrees from the top of the view its place on the rim may be
+UNDER_ASIDE, UNDER_LEAST, UNDER_OFF, OVER_HEAD = 8., 5., 4., 25.
 # Metres round the chests in which she can stand and see none, and those a floor may be off their height
 FLOOR_R, HEIGHT_OFF = 5., 3.
 # Days on which a claim is looked at without a chest in sight before it is dropped
 LOOK_DAYS = 3
+# Seconds the indicator of an opened chest may still stand there
+FADES = 4.
 # Tries before what is left waits for another visit
 CHEST_TRIES = 7
 
@@ -189,6 +194,114 @@ def _closed_chests(ui, places):
     return None
 
 
+def _closed_after(ui, places, before):
+    """
+    20039, 12-25 06:05: the indicator of the chest she had just opened stood there for 3 s more, until its things had
+    fallen. It was taken for another one, 40 s of walking round it followed and the chest did not count.
+
+    Args:
+        before: How many were closed before one was opened
+
+    Returns:
+        list[tuple] | None: See _closed_chests()
+    """
+    fades = Timer(FADES, count=3).start()
+    left = _closed_chests(ui, places)
+    while left is not None and len(left) >= before and not fades.reached():
+        left = _closed_chests(ui, places)
+    return left
+
+
+def _floor_under(ui, spec, places):
+    """
+    20042, 12-25 05:36: the flight to the finish came down at the foot of the tower its platform stands on. The chests
+    were 24 m over her head, no indicator was at the finish and they were given up as opened. An indicator tells the
+    metres in space, the mesh the floors under the platform.
+
+    Args:
+        places: Where the finish chests stand
+
+    Returns:
+        tuple | None: (x, z, height) of the floor she stands on if that is one below the chests
+    """
+    mesh = getattr(load_walk(spec.plane), 'mesh', None)
+    if mesh is None:
+        return None
+    seen = Timer(.6, count=2)
+    last = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(4., count=6)):
+        fix = ui.minimap.update(ui.device.image, rotation=False) if ui.is_in_main() else None
+        if not fix or fix.position is None:
+            seen.clear()
+            continue
+        here, floor = tuple(fix.position[:2]), None
+        # What is ahead on her floor is in the view, one held at the top of it is over her
+        over = [c for c in chest_indicators(ui) if c.held and abs(c.bearing) <= OVER_HEAD]
+        for chest in over:
+            for x, z, y in places:
+                aside = math.dist(here, (x, z))
+                if aside > UNDER_ASIDE or chest.distance <= max(aside, UNDER_LEAST):
+                    continue
+                up = math.sqrt(chest.distance ** 2 - aside ** 2)
+                floors = [float(mesh.height(t, here)) for t in mesh.candidates(here, radius=UNDER_ASIDE)]
+                floor = min((h for h in floors if h < y - UNDER_LEAST and abs(y - h - up) <= UNDER_OFF),
+                            key=lambda h: abs(y - h - up), default=floor)
+        if floor != last:
+            last = floor
+            seen.reset()
+        elif seen.start().reached():
+            return None if floor is None else (*here, floor)
+    return None
+
+
+def _open_sky(spec, here, floor):
+    """
+    Returns:
+        tuple | None: The nearest place on her floor, (x, z), over which nothing is on the mesh
+    """
+    walk = load_walk(spec.plane)
+    ways = []
+    for metres in (10., 15., 20., 26.):
+        for a in range(0, 360, 30):
+            to = here[0] + metres * math.sin(math.radians(a)), here[1] + metres * math.cos(math.radians(a))
+            heights = [float(walk.mesh.height(t, to)) for t in walk.mesh.candidates(to, radius=6.)]
+            level = [h for h in heights if abs(h - floor) <= 6.]
+            if not level or max(heights) > max(level) + 1.:
+                continue
+            plan = walk.plan(here, to, radius=1., heights=(floor, level[0]))
+            if plan.ok:
+                ways.append((sum(math.dist(p[:2], q[:2]) for p, q in zip([here, *plan.points], plan.points)), to))
+        if ways:
+            return min(ways)[1]
+    return None
+
+
+def _up_to_chests(ui, spec, places, below):
+    """
+    From a floor below the platform of the chests: out from under it, then a flight that climbs all of it first.
+
+    Args:
+        below: _floor_under()
+
+    Returns:
+        bool: If she is at the chests
+    """
+    x, z, y = places[0]
+    here, floor = below[:2], below[2]
+    logger.info(f'T02 pl={spec.id}: {y - floor:.0f} m below the finish chests, up to them')
+    ui.nav_height_set(floor, here)
+    aside = _open_sky(spec, here, floor)
+    if aside is not None:
+        ui._mg_move_to(spec.plane, (*aside, floor), threshold=2., allow_fly=False, timeout=30.)
+    result = ui._goto_fly(Waypoint((x, z), threshold=2., height=y, precise=True), end=True)
+    logger.info(f'T02 pl={spec.id}: flight up to the finish chests: {result}')
+    ui._mg_dismount()
+    if result != ['arrive'] or _floor_under(ui, spec, places) is not None:
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    return fix.position is not None and math.dist(fix.position[:2], (x, z)) <= UNDER_ASIDE
+
+
 def _walk_to_chest(ui, spec, places, i, walk):
     """Straight to it, she looks at it then. After that from the side away from the others, and from the other side"""
     x, z, y = places[i]
@@ -222,8 +335,8 @@ def open_finish_chests(ui, spec):
             _walk_to_chest(ui, spec, places, i, walks[i])
             walks[i] += 1
         stays = not ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., taps=4, retap=1.2, settle=.6)
-        if not stays:
-            left = _closed_chests(ui, places)
+        left = _closed_chests(ui, places) if stays else _closed_after(ui, places, len(closed))
+        if left is not None or not stays:
             opened += 1 if left is None else max(0, len(closed) - len(left))
             closed = left
     return opened, closed == []
@@ -287,6 +400,11 @@ def claim_finish(ui, spec, state, new=True):
                           timeout=60.):
         return FAILED
     ui._mg_dismount()
+    places = [spec.object_world_pos(o) for o in spec.objects_by_tag(*TIERS)]
+    below = _floor_under(ui, spec, places)
+    if below is not None and not _up_to_chests(ui, spec, places, below):
+        logger.warning(f'T02 pl={spec.id}: the finish chests are still above her, left for another visit')
+        return FAILED
     opened, empty = open_finish_chests(ui, spec)
     ui.chest_count += opened
     logger.info(f'T02 pl={spec.id}: {opened} finish chests opened, {"none" if empty else "some"} left')
