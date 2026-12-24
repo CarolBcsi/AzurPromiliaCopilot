@@ -7,7 +7,7 @@ import pytest
 
 CONFIG = Path(__file__).resolve().parents[2] / 'module/config'
 FILES = sorted(CONFIG.glob('*/*_i18n.json'))
-LANGS = ('zh-CN', 'en-US')
+LANGS = ('zh-CN', 'en-US', 'ja-JP')
 # The same in every language: numbers, codes with a number (1-10), roman numerals of the difficulties
 SAME_IN_ALL = re.compile(r'[\d\-.:]+|[IVX]+')
 

@@ -94,7 +94,7 @@
       "i18n": {
         "zh-CN": "每日活跃",
         "en-US": "Daily Activity",
-        "ja-JP": "デイリー任務・活躍"
+        "ja-JP": "デイリークエスト・活躍度"
       }
     },
     "card-BattlePass-BattlePass": {
@@ -118,7 +118,7 @@
       "i18n": {
         "zh-CN": "兑换码",
         "en-US": "Gift Codes",
-        "ja-JP": "ギフトコード"
+        "ja-JP": "引き換えコード"
       }
     },
     "card-EventSim-EventSim": {
@@ -158,7 +158,7 @@
       "i18n": {
         "zh-CN": "主线委托通关",
         "en-US": "Main Quest Clears",
-        "ja-JP": "メインクエスト攻略"
+        "ja-JP": "メインストーリー依頼の攻略"
       }
     },
     "card-Training-Training": {
@@ -206,14 +206,14 @@
       "i18n": {
         "zh-CN": "野外头目",
         "en-US": "Field Elites",
-        "ja-JP": "フィールドボス（野外頭目）"
+        "ja-JP": "フィールドボス"
       }
     },
     "card-WorldFight-MountFeed": {
       "i18n": {
         "zh-CN": "坐骑自动补粮（零食袋）",
         "en-US": "Mount Auto-Feed (Snack Bag)",
-        "ja-JP": "騎乗ペット自動給餌（おやつ袋）"
+        "ja-JP": "マウントの自動給餌（おやつ袋）"
       }
     },
     "card-ParticleFarm-ParticleFarm": {
@@ -235,7 +235,7 @@
       "i18n": {
         "zh-CN": "坐骑自动补粮（零食袋）",
         "en-US": "Mount Auto-Feed (Snack Bag)",
-        "ja-JP": "騎乗ペット自動給餌（おやつ袋）"
+        "ja-JP": "マウントの自動給餌（おやつ袋）"
       }
     }
   },
@@ -259,7 +259,7 @@
       "i18n": {
         "zh-CN": "一键收取",
         "en-US": "Collect",
-        "ja-JP": "一括回収"
+        "ja-JP": "一括受け取り"
       }
     },
     "card-Home-HomeFarm": {
@@ -315,7 +315,7 @@
       "i18n": {
         "zh-CN": "图腾柱",
         "en-US": "Totems",
-        "ja-JP": "トーテムポール"
+        "ja-JP": "トーテム"
       }
     },
     "card-Home-HomeForge": {
@@ -392,7 +392,7 @@
       "i18n": {
         "zh-CN": "坐骑自动补粮（零食袋）",
         "en-US": "Mount Auto-Feed (Snack Bag)",
-        "ja-JP": "騎乗ペット自動給餌（おやつ袋）"
+        "ja-JP": "マウントの自動給餌（おやつ袋）"
       }
     },
     "card-WorldExplore-ExploreRegionOverview": {
@@ -407,7 +407,7 @@
       "i18n": {
         "zh-CN": "织补星律",
         "en-US": "Astraxiom Offering",
-        "ja-JP": "星律奉納"
+        "ja-JP": "星の律動を繕う"
       }
     },
     "card-ExploreReset-ExploreReset": {
@@ -454,7 +454,7 @@
       "i18n": {
         "zh-CN": "特殊奇波",
         "en-US": "Special Kibo",
-        "ja-JP": "特殊キボ保護・捕獲"
+        "ja-JP": "特殊キボ"
       }
     },
     "card-KiboCatch-KiboCatch": {
@@ -469,7 +469,7 @@
       "i18n": {
         "zh-CN": "坐骑自动补粮（零食袋）",
         "en-US": "Mount Auto-Feed (Snack Bag)",
-        "ja-JP": "騎乗ペット自動給餌（おやつ袋）"
+        "ja-JP": "マウントの自動給餌（おやつ袋）"
       }
     },
     "card-KiboCollect-KiboCollect": {
@@ -485,7 +485,7 @@
       "i18n": {
         "zh-CN": "珍迹奇波",
         "en-US": "Rare Kibo (珍迹)",
-        "ja-JP": "珍種キボ（珍迹奇波）"
+        "ja-JP": "珍種のキボ"
       }
     },
     "card-KiboDuel-KiboDuel": {
@@ -696,7 +696,7 @@
       "i18n": {
         "zh-CN": "活动商店（流光棱片）",
         "en-US": "Event Shop (流光棱片)",
-        "ja-JP": "イベントショップ（流光のプリズム）"
+        "ja-JP": "イベントショップ（流光の欠片）"
       }
     },
     "card-SpecialExchange-SpecialExchange": {
@@ -712,7 +712,7 @@
       "i18n": {
         "zh-CN": "大世界商店",
         "en-US": "World Shops",
-        "ja-JP": "大世界商店"
+        "ja-JP": "フィールドのショップ"
       }
     }
   },
@@ -781,14 +781,14 @@
       "i18n": {
         "zh-CN": "编队配置",
         "en-US": "Team Setup",
-        "ja-JP": "パーティ編成"
+        "ja-JP": "チーム編成"
       }
     },
     "card-CloudLogin-CloudLogin": {
       "i18n": {
         "zh-CN": "云游戏登录（桌面窗口）",
         "en-US": "Cloud Login (Desktop Window)",
-        "ja-JP": "クラウドゲームログイン（デスクトップ窓）"
+        "ja-JP": "クラウドゲームのログイン（デスクトップウィンドウ）"
       }
     },
     "card-Stroll-Stroll": {

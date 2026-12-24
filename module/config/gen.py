@@ -40,24 +40,24 @@ QUEUE_JA_FALLBACK = {
 SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'ShopEvent', 'SpecialExchange',
                       'WorldShop')
 SHOP_FILTER_I18N = {
-    'gacha': ('抽卡券（忆痕）', 'Gacha tickets', 'ガチャ券（無垢な痕跡・煌めく痕跡）'),
+    'gacha': ('抽卡券（忆痕）', 'Gacha tickets', 'ガチャ券（無垢な痕跡など）'),
     'stamina': ('体力药水（原初水滴，仅闪亮奇珍）', 'Stamina potion (原初水滴, Shiny Shop only)',
-                'スタミナ回復薬（原初の雫・煌めく珍品のみ）'),
-    'permanent': ('永久限购（已选类别）', 'Permanent limits (enabled classes)', '永久限定（選択済みカテゴリ）'),
+                'スタミナ回復薬（原初の雫、煌めく珍品のみ）'),
+    'permanent': ('永久限购（已选类别）', 'Permanent limits (enabled classes)', '買い切り商品（選択済みカテゴリ）'),
     'runes': ('灵子与星赐', 'Runes and 星赐', 'アニマ・星祝'),
     'gear': ('装备与装备材料', 'Equipment', '装備・装備素材'),
-    'kibo': ('奇波养成（潜能果实、源脉、因子、回响）', 'Kibo growth', 'キボ育成（潜在能力果実・源脈・因子・共鳴）'),
+    'kibo': ('奇波养成（潜能果实、源脉、因子、回响）', 'Kibo growth', 'キボ育成（潜在能力の果実・源脈・因子・共鳴）'),
     'materials': ('灵粹', 'Spirit essences', '霊精'),
     'exp': ('经验（星脉结晶、星语果）', 'Experience', '経験値（星脈結晶・星満の果実）'),
     'cards': ('星结卡', 'Star bond cards', 'ステラカード'),
-    'eggs': ('奇波蛋（图鉴缺少的优先）', 'Kibo eggs (codex gaps first)', 'キボのタマゴ（図鑑未所持を優先）'),
+    'eggs': ('奇波蛋（图鉴缺少的优先）', 'Kibo eggs (codex gaps first)', 'キボのタマゴ（図鑑にないものを優先）'),
     'evolution': ('奇波进化道具', 'Kibo evolution items', 'キボ進化アイテム'),
-    'gifts': ('好感礼物', 'Affection gifts', '好感度ギフト'),
-    'buildings': ('家园建筑（图腾）', 'Home buildings', '農園建築（トーテム）'),
+    'gifts': ('好感礼物', 'Affection gifts', '好感度プレゼント'),
+    'buildings': ('家园建筑（图腾）', 'Home buildings', '農園の建築（トーテム）'),
     'books': ('书籍', 'Books', '書籍'),
     'currency': ('尤尼', 'Uni', 'ユニ'),
     'home': ('家园材料（只买家园缺的：建材、月麻、食材）', 'Homestead materials (only what the homestead lacks)',
-             '農園素材（農園の不足分のみ：建材・月光麻・食材）'),
+             '農園素材（農園に足りない分のみ：建材・月光麻・食材）'),
     'training': ('潜能训练补给（危机讨伐每周限购，留给你自己做潜能训练）',
                  'Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)',
                  '潜在能力訓練の補給（危機討伐で週間限定・ご自身の訓練用）'),
@@ -153,7 +153,7 @@ class Generator(IndexGenerator):
             'en-US': 'Auto (the highest tier the team wins)',
             'ja-JP': '自動（勝てる最高難易度）',
         }
-        surprise_map = {'zh-CN': '（惊喜）', 'en-US': ' (surprise)', 'ja-JP': '（サプライズ）'}
+        surprise_map = {'zh-CN': '（惊喜）', 'en-US': ' (surprise)', 'ja-JP': '（緊急）'}
         tier_map = {'zh-CN': '难度', 'en-US': 'Tier ', 'ja-JP': '難易度 '}
         for lang in LANGS:
             data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', 'auto'], value=auto_plan[lang])
@@ -248,7 +248,7 @@ class Generator(IndexGenerator):
         from tasks.gather.keywords import GatherCategory
         from tasks.map.keywords import MapPlane
         special = {
-            OPTION_NEEDS: ('订单所需', 'What the orders need', 'オーダー必要素材（不足原料）'),
+            OPTION_NEEDS: ('订单所需', 'What the orders need', 'オーダー必要素材'),
             OPTION_EGG: ('野外的奇波蛋', 'Wild kibo eggs', 'フィールドのキボのタマゴ'),
         }
         all_suffix = {'zh-CN': '（全部）', 'en-US': ' (all)', 'ja-JP': '（すべて）'}
