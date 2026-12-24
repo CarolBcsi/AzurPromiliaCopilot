@@ -1,12 +1,13 @@
 from types import SimpleNamespace
 
+import cv2
 import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import POPUP_CANCEL
 from assets.home.hatch.asset import (
-    HATCH_CANCEL, HATCH_CARD_SHORT, HATCH_COLLECT, HATCH_EGG, HATCH_START, SHOWCASE_CLOSE)
+    HATCH_CANCEL, HATCH_CARD_SHORT, HATCH_COLLECT, HATCH_EGG, HATCH_START, HATCH_TILE, SHOWCASE_CLOSE)
 from module.base.button import get_button
 from module.config.config import Config
 from tasks.base.page import page_home_building, page_home_cook, page_home_hatch
@@ -38,6 +39,25 @@ class TestBuildingList:
         x, y = center(tile)
         assert abs(x - 541) < 8 and abs(y - 237) < 8
         assert '待收取' in state
+
+    @image('home/hatch_building_end.webp')
+    def test_egg_moves(self, main: HomeHatchTask):
+        # the egg on the nest is animated: 0.66 at its lowest in 68 looks, and here a bubble hides the name
+        x1, y1, x2, y2 = main.match_multi(HATCH_TILE, search='full')[0].area
+        nest = main.device.image[y1:y2, x1:x2]
+        for height in (45, 42):
+            frame = main.device.image.copy()
+            frame[y1:y2, x1:x2] = nest[:1]
+            frame[y2 - height:y2, x1:x2] = cv2.resize(nest, (x2 - x1, height), interpolation=cv2.INTER_AREA)
+            main.device.image = frame
+            assert not main.match_multi(HATCH_TILE, search='full')
+            assert [state for _, state in main.hatch_tiles()] == ['待收取']
+
+    @pytest.mark.parametrize('frame', ['building_mine_idle', 'building_collected'])
+    def test_no_hatchery(self, frame):
+        main = HomeHatchTask.__new__(HomeHatchTask)
+        main.device = SimpleNamespace(image=image_load(f'collection/home/{frame}.webp'))
+        assert main.hatch_tiles() == []
 
     @image('home/hatch_building_idle.webp')
     def test_idle(self, main: HomeHatchTask):
@@ -238,30 +258,45 @@ class TestViews:
     """The hatcheries by their places in the building list, NO.11, 18 and 20 of 31 buildings as on 12-25"""
 
     @staticmethod
-    def views(known, standing=(11, 18, 20), complete=True):
+    def views(known, standing=(11, 18, 20), end=31, complete=True, outdated=False, misread=None, lost=None):
         """
         Args:
             known (list[int]): Hatcheries of the layout, which ends at NO.31
             standing (tuple[int]): Hatcheries of the homestead
+            end (int): Last NO.x of the homestead
+            misread (dict[int, int]): NO.x -> what its label is read as
+            lost (int): The place of the list is not known any more on the way to this NO.x
 
         Returns:
             tuple[list, set[int]]: Where the list went, the hatcheries seen
         """
         main = HomeHatchTask.__new__(HomeHatchTask)
         main.device = SimDevice()
-        layout = SimpleNamespace(slots=dict.fromkeys(range(1, 32), 0), is_complete=lambda: complete,
-                                 slots_of=lambda ident: known if ident == HATCHERY.id else [])
+        layout = SimpleNamespace(slots={no: HATCHERY.id if no in known else 0 for no in range(1, 32)},
+                                 is_complete=lambda: complete, outdated=outdated)
+        layout.slots_of = lambda ident: [no for no, building in layout.slots.items() if building == ident]
         went, seen = [], set()
+
+        def inventory():
+            went.append('inventory')
+            layout.slots = {no: HATCHERY.id if no in standing else 0 for no in range(1, end + 1)}
+            layout.outdated = False
+
         main.building_layout = lambda: layout
+        main.building_inventory = inventory
         main.building_list_open = lambda: None
         main.building_list_enter = lambda: went.append('top')
-        main.building_row = lambda slot: went.append(slot) or True
+        main.building_row = lambda slot: slot != lost and (went.append(slot) or True)
         main.building_scroll = lambda down: went.append('down') or went.count('down') < 3
         for _ in main.hatch_views(seen):
             if isinstance(went[-1], int):
-                # its row and the one after it are in view
-                row = (went[-1] - 1) // 3
-                seen.update(slot for slot in standing if row <= (slot - 1) // 3 <= row + 1)
+                # its row and the one after it are in view, at the end of the list the last two
+                row = min((went[-1] - 1) // 3, (end - 1) // 3 - 1)
+                numbers = [no for no in range(1, end + 1) if row <= (no - 1) // 3 <= row + 1]
+                main.hatch_list_labels = [
+                    ((misread or {}).get(no, no), (171 + 289 * ((no - 1) % 3), 200 + 255 * ((no - 1) // 3 - row)))
+                    for no in numbers]
+                seen.update(no for no in standing if no in numbers)
         return went, seen
 
     def test_known_places(self):
@@ -270,9 +305,36 @@ class TestViews:
 
     @pytest.mark.parametrize('new', [32, 34])
     def test_new_hatchery(self, new):
-        # built after the list was read: it has the next number, in the last row or in a new one
-        went, seen = self.views([11, 18, 20], standing=(11, 18, 20, new))
-        assert went == [11, 18, 32] and new in seen
+        # the player built it after the list was read: it has the next number, in the last row or in a new one
+        went, seen = self.views([11, 18, 20], standing=(11, 18, 20, new), end=32)
+        assert went == [11, 18, 32] and (new in seen) == (new == 32)
+
+    def test_several_new_buildings(self):
+        # NO.39 is below the row of NO.32 and the one after it
+        went, seen = self.views([11, 18, 20], standing=(11, 18, 20, 39), end=39)
+        assert went == [11, 18, 32, 'inventory', 39] and seen == {11, 18, 20, 39}
+
+    def test_placed_by_the_script(self):
+        # HomeBuild placed a hatchery and it got the number of a building taken back: nothing at the end tells of it
+        went, seen = self.views([11, 18, 20], standing=(5, 11, 18, 20))
+        assert 5 not in seen
+        went, seen = self.views([11, 18, 20], standing=(5, 11, 18, 20), outdated=True)
+        assert went == ['inventory', 5, 11, 18, 32] and seen == {5, 11, 18, 20}
+
+    def test_taken_back(self):
+        # one row less may be labels under bubbles, two rows are not
+        assert 'inventory' not in self.views([11, 18, 20], end=28)[0]
+        went, seen = self.views([11, 18, 20], end=27)
+        assert went.count('inventory') == 1 and seen == {11, 18, 20}
+
+    def test_misread_label(self):
+        # NO.31 read as NO.37 or NO.33: no other label agrees with it
+        for number in (33, 37):
+            assert self.views([11, 18, 20], misread={31: number})[0] == [11, 18, 32]
+
+    def test_end_not_shown(self):
+        # the way to the end got lost, the labels are the ones of the row before
+        assert self.views([11, 18, 20], lost=32)[0] == [11, 18]
 
     def test_whole_list(self):
         whole = ['top', 'down', 'down', 'down']

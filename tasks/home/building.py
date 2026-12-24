@@ -190,6 +190,8 @@ class BuildingLayoutRecord:
         self.gather_idle = {int(k): bool(v) for k, v in (data.get('gather_idle') or {}).items()}
         self.time = int(data.get('time', 0) or 0)
         self.scan_time = int(data.get('scan_time', 0) or 0)
+        # A building was placed since building_inventory() read the names of the whole list
+        self.outdated = bool(data.get('outdated', False))
 
     @classmethod
     def for_config(cls, config, folder=None):
@@ -297,6 +299,7 @@ class BuildingLayoutRecord:
 
     def invalidate(self):
         self.scan_time = 0
+        self.outdated = True
         self.absent.clear()
 
     def save(self):
@@ -307,6 +310,8 @@ class BuildingLayoutRecord:
             'scan_time': self.scan_time,
             'slots': {str(k): v for k, v in sorted(self.slots.items())},
         }
+        if self.outdated:
+            data['outdated'] = True
         if self.absent:
             data['absent'] = {str(k): v for k, v in sorted(self.absent.items())}
         if self.gather_idle:
@@ -667,6 +672,7 @@ class HomeBuildingList(HomeUI):
                     if slot not in by_slot and self.building_row(slot):
                         read()
             layout.mark_scanned({slot: b.id for slot, b in by_slot.items()}, max_seen=end if gone else 0)
+            layout.outdated = False
             layout.save()
             by_slot.update({slot: HomeBuilding.find(ident) for slot, ident in layout.slots.items()
                             if slot not in by_slot and slot in known})

@@ -45,6 +45,9 @@ LIST_COLUMN_DX, LIST_ROW_DY = 289, 255
 LABEL_NUMBER = re.compile(r'^N[OU0]\.?(\d+)$')
 # The queue rows of a hatchery, its fingerprint
 OCR_HATCH_QUEUE = Ocr((150, 370, 345, 645), name='OCR_HATCH_QUEUE')
+# The egg on the nest of a tile moves: 0.66 to 1.0 in 68 looks, no other place of the list above 0.52. With the 0.85 of
+# a template a hatchery was not seen in 4 of 10 runs, 12-23 to 12-25: a bubble hid its name at that moment
+HATCH_TILE_SIMILARITY = 0.62
 # Rank of an egg whose label cannot be read: after every egg that can
 UNKNOWN_EGG = (9,)
 # The pill over the nest of an egg in the queue of a hatchery: green 孵化中 (the one hatching, a hatchery hatches
@@ -123,6 +126,8 @@ class HomeHatch(HomeBuildingList):
     hatch_cards_out = False
     hatch_collect_blocked = False
     hatch_eggs_out = False
+    # The NO.x labels of the view hatch_tiles() read last
+    hatch_list_labels = ()
     # The codex record of this run: which species the account lacks (tasks/codex)
     _hatch_codex = None
     # Work types by need, from the labour file of HomeLabour (tasks/codex/plan.labour_order)
@@ -212,7 +217,7 @@ class HomeHatch(HomeBuildingList):
             in: page_home_building
         """
         tiles = [ClickButton(result.area, name='HATCH_TILE')
-                 for result in self.match_multi(HATCH_TILE, search=BUILDING_LIST)]
+                 for result in self.match_multi(HATCH_TILE, similarity=HATCH_TILE_SIMILARITY, search=BUILDING_LIST)]
         target = normalize(HATCHERY.cn)
         names = self.building_names()
         # the NO.x labels of the view, for a hatchery whose own label is hidden
@@ -262,7 +267,7 @@ class HomeHatch(HomeBuildingList):
         # where the label of this tile would start
         x, y = x1 - 52, y1 - 86
         best = None
-        for number, (lx, ly) in getattr(self, 'hatch_list_labels', []):
+        for number, (lx, ly) in self.hatch_list_labels:
             col = round((x - lx) / LIST_COLUMN_DX)
             row = round((y - ly) / LIST_ROW_DY)
             column = (number - 1) % LIST_COLUMNS + col
@@ -775,35 +780,58 @@ class HomeHatch(HomeBuildingList):
         self.ui_goto(page_home_building)
         return taken, eggs, busy, queue
 
+    def hatch_list_end(self):
+        """
+        Returns:
+            int: The last NO.x of the view hatch_tiles() read, 0 if none is sure: another one of the view has to agree
+                with it on where the list stands (12-23: NO.13 read as NU.15)
+        """
+        def agree(label, other):
+            (no, (x, y)), (other_no, (other_x, other_y)) = label, other
+            columns = (no - 1) % LIST_COLUMNS - (other_no - 1) % LIST_COLUMNS
+            rows = (no - 1) // LIST_COLUMNS - (other_no - 1) // LIST_COLUMNS
+            return (no != other_no and abs(x - other_x - columns * LIST_COLUMN_DX) <= 45
+                    and abs(y - other_y - rows * LIST_ROW_DY) <= 45)
+
+        labels = self.hatch_list_labels
+        return max((label[0] for label in labels if any(agree(label, other) for other in labels)), default=0)
+
     def hatch_views(self, seen):
         """
         Go through the views of the building list that show a hatchery: straight to the places the layout knows, then
         the end of the list, where a new building stands. The whole list if no place is known or one of them holds no
-        hatchery any more.
+        hatchery any more, and before that if the layout may lack one.
 
         Args:
             seen (set[int]): Numbers of the hatcheries seen so far, the caller adds the ones of each view
 
         Yields:
-            None: Once a view
+            None: Once a view, the caller reads it with hatch_tiles()
 
         Pages:
             in: Any
             out: page_home_building
         """
         layout = self.building_layout()
+        if layout.outdated:
+            # It may have the number of one that was taken back, the end of the list does not show it then
+            logger.info('A building was placed since the list was read, read it again')
+            self.building_inventory()
         slots = layout.slots_of(HATCHERY.id)
         if slots and layout.is_complete():
             self.building_list_open()
-            # The layout learns of a new building only from the next full reading, which a full labour pool never asks
-            # for: without a look at the end a hatchery built since then would stay empty
-            for slot in [*slots, max(layout.slots) + 1]:
-                if slot in seen:
-                    continue
-                if not self.building_row(slot):
-                    break
-                self.device.screenshot()
-                yield
+            last = max(layout.slots)
+            # The layout learns of a building the player placed only from the next full reading, which a full labour
+            # pool never asks for: without a look at the end a hatchery built since then would stay empty
+            shown = yield from self.hatch_rows([*slots, last + 1], seen)
+            end = self.hatch_list_end() if shown else 0
+            logger.attr('BuildingListEnd', f'NO.{end}, NO.{last} known')
+            # Bubbles can hide each NO.x of the last row, not of two rows, see cook_find_tile()
+            if end > last + 1 or 0 < end < last - LIST_COLUMNS:
+                logger.info('More than one building was placed or taken back, read the list again')
+                self.building_inventory()
+                slots = layout.slots_of(HATCHERY.id)
+                yield from self.hatch_rows(slots, seen)
             if seen.issuperset(slots):
                 return
             logger.info(f'Hatcheries {sorted(set(slots) - seen)} are not where they were, read the whole list')
@@ -812,6 +840,27 @@ class HomeHatch(HomeBuildingList):
             yield
             if not self.building_scroll(down=True):
                 break
+
+    def hatch_rows(self, slots, seen):
+        """
+        Args:
+            slots (list[int]): Places of the building list to show, the ones in `seen` by then are left out
+            seen (set[int]): See hatch_views()
+
+        Yields:
+            None: Once a view
+
+        Returns:
+            bool: If each of them was shown, False if the place of the list got lost
+        """
+        for slot in slots:
+            if slot in seen:
+                continue
+            if not self.building_row(slot):
+                return False
+            self.device.screenshot()
+            yield
+        return True
 
     def hatch(self):
         """
