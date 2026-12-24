@@ -192,7 +192,8 @@ def is_plate_named(text, why):
         bool: If there is a name on it, or the picture ends where it would be
     """
     return why in ('special', 'place', 'edge') or why == 'text' and any(
-        '\u3040' <= char <= '\u9fff' and char not in NO_NAME for char in text)
+        '\u3040' <= char <= '\u9fff' and char not in NO_NAME  # cn-only: strokes of a level tag, no word of the game
+        for char in text)
 
 
 class ParticleFarmOver(Exception):
