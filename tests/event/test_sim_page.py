@@ -4,6 +4,7 @@ The pages of the training sims, JP frames of 2026-12-22. Every page is told by a
 import collections
 import os
 
+import numpy as np
 import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
@@ -25,7 +26,8 @@ from tasks.event.keywords import GameEvent
 from tasks.event.sim.digits import SIM_DIGITS
 from tasks.event.sim.endless import OCR_SIM_ENDLESS_CARD, OCR_SIM_ENDLESS_SCORE, OCR_SIM_ENDLESS_USED
 from tasks.event.sim.growth import find_level_tag, find_level_up
-from tasks.event.sim.page import OCR_SIM_ATTRS, OCR_SIM_END_SCORE, OCR_SIM_GAINS, SIM_TRAIN_MOOD_AREA
+from tasks.event.sim.page import (
+    OCR_SIM_ATTRS, OCR_SIM_END_SCORE, OCR_SIM_GAINS, SIM_LEVEL_LOST_Y, SIM_LEVEL_Y, SIM_TRAIN_MOOD_AREA, SIM_TRAIN_X)
 from tasks.event.sim.reward import (
     OCR_SIM_QUEST, OCR_SIM_QUEST_STATE, OCR_SIM_REWARD_STATE, SIM_QUEST_TABS, parse_quests)
 from tasks.event.sim.sim import OCR_SIM_TITLE, EventSim
@@ -355,6 +357,26 @@ class TestRun:
         attrs = {201: 241, 202: 231, 203: 121, 204: 154}
         assert main.sim_attrs_odd({**attrs, 201: 235}) and main.sim_attrs_odd(attrs)
         assert not main.sim_attrs_odd(attrs)
+
+
+class TestFail:
+    """修行失敗率 of the chosen training: 花会 took every rate below 50 % for none, both took the others for 100 %"""
+    @pytest.mark.parametrize('place, ident, low, high, level', [
+        (0, 60001, 0.48, 0., 1), (1, 60001, 0., 0.55, 2), (2, 60001, 0., 0.93, 4), (3, 60002, 0., 0.95, 1),
+        (4, 60002, 0.48, 0., 1), (5, 60001, 0., 0., 3)])
+    def test_rate(self, place, ident, low, high, level):
+        frame = np.zeros((720, 1280, 3), np.uint8)
+        x = SIM_TRAIN_X[0]
+        frame[440:660, x - 40:x + 125] = load_image('fail')[:, place * 165:(place + 1) * 165]
+        main = EventSim(Config('template', task='EventSim'), device=ScreenshotDevice(frame))
+        main.sim_load(ident)
+        if high:
+            assert main.sim_read_level(x, SIM_LEVEL_Y) is None
+            assert main.sim_read_fail_high(x) == high
+            assert main.sim_read_level(x, SIM_LEVEL_LOST_Y, sure=True) == level
+        else:
+            assert main.sim_read_level(x, SIM_LEVEL_Y) == level
+            assert main.sim_read_fail(x) == low
 
 
 class TestStart:
