@@ -21,7 +21,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.base.words import has_any_word
-from tasks.kibo.marker import SpecialMarker, marker_bearing, minimap_special, special_markers
+from tasks.kibo.marker import SpecialMarker, marker_bearing, marker_turn, minimap_special, special_markers
 from tasks.kibo.special_plate import SpecialPlate, special_fight_plates, special_plates
 
 # Seconds between two looks on the frames of a walk or a fight (~50 ms each); a hit is looked at again on the next
@@ -42,6 +42,9 @@ SAME_MARKER = 160
 ONCE_SECONDS = 300
 # Farther than this from where she saw it she was taken elsewhere, metres
 ONCE_METRES = 150.
+# So many looks from the mount in LEFT_SECONDS that found nothing: the next ones are only written down. Something else
+# looks like the marker then (none did in 22 h of logs up to 12-24)
+ONCE_CHECKS = 3
 # A fight hides the marker, it comes back about 5 s after it (recordings of 12-20): seconds without a sign of a fight
 # before its absence tells anything
 FIGHT_HIDES = 6.
@@ -74,6 +77,8 @@ RARE_SPECIES = frozenset({500220, 500313})
 _LEFT = []
 # The same of the signs seen for one look only
 _ONCE = []
+# When a look from the mount for one of these found nothing, time.time()
+_ONCE_EMPTY = []
 
 
 @dataclass
@@ -103,6 +108,19 @@ class SpecialSight:
         if self.here is None or self.camera is None or not self.marker.distance or self.marker.side:
             return None
         bearing = math.radians(marker_bearing(self.marker, self.camera))
+        return (self.here[0] + self.marker.distance * math.sin(bearing),
+                self.here[1] + self.marker.distance * math.cos(bearing))
+
+    @property
+    def about(self):
+        """
+        Returns:
+            tuple[float, float] | None: `position`, for a marker at the edge of the screen its distance to that side
+        """
+        if self.position is not None or self.marker is None or not self.marker.distance \
+                or self.here is None or self.camera is None:
+            return self.position
+        bearing = math.radians(self.camera + marker_turn(self.marker))
         return (self.here[0] + self.marker.distance * math.sin(bearing),
                 self.here[1] + self.marker.distance * math.cos(bearing))
 
@@ -416,6 +434,7 @@ class SpecialWatch:
             return None
         self._special_hits, self._special_last, self._special_first = 0, None, None
         self._special_clear = self.special_once = None
+        _ONCE_EMPTY.clear()
         self.special_sight = sight = self.special_sight_of(marker, on_minimap=small is not None)
         logger.warning(f'附近有特殊奇波 / Special kibo near: {marker} on {sight.plane} from {sight.here}')
         return sight
@@ -432,11 +451,13 @@ class SpecialWatch:
         from tasks.story.marker import star_world
         plane, here = self.minimap.plane, self.minimap.position
         camera = getattr(getattr(self.minimap, 'result', None), 'camera', None)
-        return SpecialSight(marker=None if on_minimap else marker, plane=plane, here=here,
-                            camera=camera if camera is not None else self.map_camera,
-                            left=is_special_left(plane, here),
-                            on_minimap=star_world(self.minimap, marker) if on_minimap else None,
-                            on_rim=on_minimap and marker.on_rim)
+        sight = SpecialSight(marker=None if on_minimap else marker, plane=plane, here=here,
+                             camera=camera if camera is not None else self.map_camera,
+                             on_minimap=star_world(self.minimap, marker) if on_minimap else None,
+                             on_rim=on_minimap and marker.on_rim)
+        # Its own place counts too: from the mount it shows beyond LEFT_METRES
+        sight.left = is_special_left(plane, here) or is_special_left(plane, sight.position)
+        return sight
 
     def _special_seen_once(self):
         """
@@ -445,10 +466,13 @@ class SpecialWatch:
         """
         from tasks.combat.boss_catch import mask_and_save_boss_screenshot
         sight, image = self._special_first
-        place = sight.position or sight.here
+        place = sight.about or sight.here
         known = sight.left or is_special_left(sight.plane, place, rows=_ONCE)
         plate = isinstance(sight.marker, SpecialPlate)
+        _ONCE_EMPTY[:] = [at for at in _ONCE_EMPTY if time.time() - at < LEFT_SECONDS]
+        often = len(_ONCE_EMPTY) >= ONCE_CHECKS
         then = ('已经看过这里 / looked at before' if known else '不是标志 / a plate, not followed' if plate else
+                f'前 {ONCE_CHECKS} 次都没再看到 / the last {ONCE_CHECKS} looks found nothing' if often else
                 '稍后上坐骑再看一次 / looked at again from the mount')
         logger.warning(f'特殊奇波的标志只看到一眼，先不算 / Special kibo seen on one look only, gone on the next: '
                        f'{sight.marker or "minimap"} on {sight.plane} from {sight.here}, about {place}; {then}')
@@ -456,7 +480,7 @@ class SpecialWatch:
             return
         mask_and_save_boss_screenshot(image, prefix='special_once')
         special_left_add(sight.plane, place, rows=_ONCE)
-        if not plate:
+        if not plate and not often:
             self.special_once, self._special_once_at = sight, time.time()
 
     def special_look_now(self):
@@ -500,6 +524,10 @@ class SpecialWatch:
             if sight is not None:
                 return sight
             if quiet.reached() and not self._special_hits:
+                once, here = self.special_once, self.minimap.position
+                if once is not None and None not in (once.about, here) and math.dist(once.about, here) <= CLEAR_METRES:
+                    logger.info('Special kibo seen on one look only: not here, looked at after the fight')
+                    self.special_once = None
                 return None
         logger.info('No look for a special kibo, the fight goes on')
         return None
@@ -627,7 +655,11 @@ class SpecialWatch:
         if sight is None and once is not None:
             sight = self._special_react(lambda catcher: catcher.special_check(once))
             if sight is None:
+                _ONCE_EMPTY.append(time.time())
                 return True
+            _ONCE_EMPTY.clear()
+            if sight.left:
+                return False
         result = self._special_react(lambda catcher: catcher.special_run(sight))
         if result in ('caught', 'gone'):
             return True
@@ -665,7 +697,7 @@ class SpecialWatch:
                 if self.is_special_hidden():
                     break
                 frames += 1
-                seen = seen or self.special_look(interval=0., fight=True) or self.special_once
+                seen = seen or self.special_look(interval=0., fight=True) or self.is_special_once()
             if seen or quiet.reached() and frames >= CLEAR_FRAMES:
                 break
         self.ensure_on_foot()

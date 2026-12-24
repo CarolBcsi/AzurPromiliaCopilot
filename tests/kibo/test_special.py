@@ -39,6 +39,7 @@ def clean(monkeypatch):
     monkeypatch.setattr(special, '_LEFT', [])
     monkeypatch.setattr(special, '_FOLLOWER_DUE', [])
     monkeypatch.setattr(special, '_ONCE', [])
+    monkeypatch.setattr(special, '_ONCE_EMPTY', [])
     monkeypatch.setattr('tasks.combat.boss_catch.mask_and_save_boss_screenshot',
                         lambda image, prefix='': PICTURES.append(prefix))
     PICTURES.clear()
@@ -159,6 +160,39 @@ class TestSeenOnce:
         seen.shown = []
         assert not seen.is_special_marker() and PICTURES == ['special_once']
 
+    def test_the_place_of_one_at_the_edge(self, world):
+        world._special_armed = True
+        for shown in ([SpecialMarker((1053, 360), 115, side='right')], []):
+            world.shown = shown
+            world.is_special_marker()
+        (_, x, _, _), = special._ONCE
+        assert x > 180
+
+    def test_misreads_come_to_an_end(self, world, monkeypatch):
+        """Something that looks like the marker for one look, every 60 m"""
+        checked = []
+        monkeypatch.setattr(SpecialKiboCatch, 'special_check', lambda self, sight: checked.append(sight))
+        world._special_armed = True
+        for step in range(10):
+            world.minimap.position = (100., 100. + 60 * step)
+            world._special_time = 0
+            world.shown = [MARKER]
+            assert not world.is_special_marker()
+            world.shown = []
+            if world.is_special_marker():
+                assert world.handle_special_marker()
+        assert len(checked) == special.ONCE_CHECKS and len(PICTURES) == 10
+        # A real one counts again
+        world.shown = [MARKER]
+        world._special_time = 0
+        assert not world.is_special_marker() and world.is_special_marker() and not special._ONCE_EMPTY
+
+    def test_one_that_was_left_is_known_by_its_place(self, world):
+        """From the mount it shows from beyond LEFT_METRES"""
+        special.special_left_add(100000, (100., 195.))
+        assert world.special_sight_of(SpecialMarker((640, 300), 95)).left
+        assert not world.special_sight_of(SpecialMarker((640, 300), 20)).left
+
     def test_confirmed_on_the_way(self, seen):
         assert seen.is_special_marker()
         seen.shown = [MARKER]
@@ -237,7 +271,47 @@ class TestCheck:
 
     def test_no_way_ends(self, config, monkeypatch):
         main = self.main(config, monkeypatch, [])
-        assert main.special_check(self.SIGHT) is None and len(main.went) == special_catch.CHECK_ROUNDS
+        assert main.special_check(self.SIGHT) is None and len(main.went) == 1
+
+    def test_slow_way(self, config, monkeypatch):
+        main = self.main(config, monkeypatch, [], walks=[12, 12, 12, 12])
+        assert main.special_check(self.SIGHT) is None and len(main.went) == special_catch.CHECK_WAYS
+
+    def test_a_fight_ends_it(self, config, monkeypatch):
+        main = self.main(config, monkeypatch, [], walks=[30, 30])
+        fights = [False, False, True]
+        monkeypatch.setattr(main, 'is_special_hidden', lambda: fights.pop(0))
+        assert main.special_check(self.SIGHT) is None and len(main.went) == 1
+
+    def test_only_a_message_stays_away(self, config, monkeypatch):
+        config.SpecialKibo.OffColor = config.SpecialKibo.Flash = config.SpecialKibo.StarColor = 'notify'
+        main = self.main(config, monkeypatch, [], walks=[30, 30])
+        assert main.special_check(self.SIGHT) is None and not main.went
+
+    @pytest.mark.parametrize('first', [
+        SpecialMarker((640, 300), 115), SpecialMarker((1053, 360), 115, side='right')])
+    def test_once_more_for_one_look_on_the_ride(self, config, monkeypatch, first):
+        """The real watch on the walk: a second flicker did not let any later walk see the steady marker"""
+        main = self.main(config, monkeypatch, [])
+        flicker = SpecialMarker((640, 300), 100)
+        frames = [[], [], [flicker], *[[]] * 6, [flicker], [flicker], [flicker]]
+        monkeypatch.setattr(special, 'special_markers', lambda image: frames.pop(0) if frames else [])
+        walks = []
+
+        def world_goto(plane, position, **kwargs):
+            walks.append(position)
+            main.minimap.position = (100., main.minimap.position[1] + 15)
+            main._special_armed = True
+            for _ in range(8):
+                main._special_time = 0
+                if main.is_special_marker():
+                    main.handle_special_marker()
+            main._special_armed = False
+
+        monkeypatch.setattr(main, 'world_goto', world_goto)
+        special.special_left_add(100000, SpecialSight(first, 100000, (100., 100.), 0.).about, rows=special._ONCE)
+        assert main.special_check(SpecialSight(first, 100000, (100., 100.), 0.)).marker is flicker
+        assert len(walks) == 2
 
     def test_at_the_edge_the_side_is_the_way(self, config, monkeypatch):
         main = self.main(config, monkeypatch, [], walks=[0, 0, 0])

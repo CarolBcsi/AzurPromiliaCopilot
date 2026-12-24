@@ -133,7 +133,9 @@ TRAVEL_METRES = 30.
 # One seen for one look only: nothing from this close to its place on the mount, where the marker shows beyond 100 m,
 # and it is not there
 CHECK_METRES = 50.
-CHECK_ROUNDS = 3
+# Walks at most, each after the first only if the one before brought her this much nearer
+CHECK_WAYS = 3
+CHECK_NEARER = 10.
 # Its button is looked at so long until it can be read
 FOLLOWER_SECONDS = 2
 # The same for the place on the minimap
@@ -577,36 +579,42 @@ class SpecialKiboCatch(KiboCatch):
         """
         logger.hr('Special kibo, seen once', level=2)
         self._special_icon = None
-        place = sight.position
-        if place is None and None not in (sight.here, sight.camera) and sight.marker and sight.marker.distance:
-            # At the edge it tells the side only
-            angle = math.radians(sight.camera + marker_turn(sight.marker))
-            place = (sight.here[0] + sight.marker.distance * math.sin(angle),
-                     sight.here[1] + sight.marker.distance * math.cos(angle))
-        far = math.inf
-        for _ in range(CHECK_ROUNDS):
+        place, again = sight.about, None
+        # Only a message: its marker again is enough, she does not go near
+        ways = CHECK_WAYS if self.special_reactions() != {'notify'} else 0
+        before = far = math.inf
+        for way in range(ways + 1):
+            if self.is_special_hidden():
+                why = 'a fight hides it'
+                break
             again = self.special_check_look()
             here = self.minimap.position
             far = distance(here, place) if None not in (here, place) else math.inf
-            if again is not None or far <= CHECK_METRES or far == math.inf:
+            why = f'{far:.0f} m from its place' if far < math.inf else 'its place is not known'
+            if again is not None or far <= CHECK_METRES or far == math.inf or way == ways:
                 break
+            if before - far < CHECK_NEARER:
+                why += ', no way closer'
+                break
+            before = far
             logger.info(f'Special kibo: not seen from here, on to ({place[0]:.0f}, {place[1]:.0f}), {far:.0f} m')
             self.SPECIAL_WATCH = True
             try:
-                self.world_goto(self.minimap.plane, place, threshold=CHECK_METRES, allow_teleport=False)
+                self.kibo_goto(self.minimap.plane, place, threshold=CHECK_METRES, allow_teleport=False)
             except SpecialSeen as e:
                 again = e.args[0]
+                break
             finally:
                 self.SPECIAL_WATCH = False
-            if again is not None:
-                break
+            if self.special_once is not None:
+                # For one look once more: nearer, or ahead now
+                place, self.special_once = self.special_once.about or place, None
+                before = math.inf
         self.ensure_on_foot()
         if again is not None:
             logger.warning(f'Special kibo: seen again, {again.marker or "on the minimap"}, at {again.position}')
         else:
-            logger.warning('Special kibo: not seen again from the mount, ' + (
-                f'{far:.0f} m from its place' if far < math.inf else 'its place is not known')
-                + (', no way closer' if CHECK_METRES < far < math.inf else '') + ', the task goes on')
+            logger.warning(f'Special kibo: not seen again from the mount, {why}, the task goes on')
         return again
 
     def special_check_look(self):
@@ -640,6 +648,10 @@ class SpecialKiboCatch(KiboCatch):
     def handle_special_marker(self):
         """The walk of special_check() ends as soon as the marker is confirmed, there is no other watch in here"""
         raise SpecialSeen(self.special_sight)
+
+    def is_special_once(self):
+        # Seen for one look on that walk: special_check() goes on to it, the walk does not stop
+        return False
 
     def is_rare_kibo(self):
         return False
@@ -1967,6 +1979,13 @@ class SpecialKiboCatch(KiboCatch):
         self.special_report('seen', kind, ('APC 已停下，等你上线处理', 'stopped, waiting for you'))
         raise RequestHumanTakeover('附近有特殊奇波，按设置停下等玩家处理 / Special kibo near, stopped for the player')
 
+    def special_reactions(self):
+        """
+        Returns:
+            set[str]: What the player chose for the three kinds with a marker
+        """
+        return {special_reaction(self.config, kind) for kind in ('OffColor', 'Flash', 'StarColor')}
+
     def special_run(self, sight=None):
         """
         React to a special kibo near.
@@ -1999,7 +2018,7 @@ class SpecialKiboCatch(KiboCatch):
         self.special_name = ''
         self.special_place = None
         self.special_shot = self.special_frame('marker')
-        every = {special_reaction(self.config, kind) for kind in ('OffColor', 'Flash', 'StarColor')}
+        every = self.special_reactions()
         if every == {'notify'}:
             self.special_face()
             zh, en = self.special_place or ('', '')
