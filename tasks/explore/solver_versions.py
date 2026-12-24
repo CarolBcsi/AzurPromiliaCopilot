@@ -11,7 +11,8 @@ that can win a spot it lost before; shared code (approach, start row, squad) rai
 # 12-24: a seed left behind is flown to again, any seed can be taken first (2). The flight as measured (2)
 # 12-24: the height by where the marker is drawn, on to the chests in the air (2)
 # 12-24: a seed left behind is ridden to again on ground and water as well (2)
-SOLVER_VERSION = {2: 5, 14: 2, 16: 2, 23: 2, 24: 2, 26: 2}
+# 12-24: every roll by the barrels on the screen, released at a time (19)
+SOLVER_VERSION = {2: 5, 14: 2, 16: 2, 19: 2, 23: 2, 24: 2, 26: 2}
 # Types with a fight: a higher 星识等级 is worth another try
 FIGHT_TYPES = (3, 12, 13, 23, 28, 29)
 
