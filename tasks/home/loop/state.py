@@ -30,6 +30,8 @@ FLOW_WINDOW = 2 * 86400
 FLOW_MIN = 6 * 3600
 # A technology adds a tenth to a batch
 EXTRA_MOST = 1.1
+# The pace of the crafts is of the batches of the last day, once they were noted this long
+CRAFTS_WINDOW, CRAFTS_MIN = 86400, 12 * 3600
 # Visits kept, for the gaps between them
 VISITS = 60
 # Two reads this close belong to one visit
@@ -122,6 +124,9 @@ class HomeState:
         # HomeBuilding id -> [unix seconds since, cause, key of what lacks], places without a queue that stand still:
         # the gathering buildings without a kibo, the hatcheries without an egg or a card
         self.empty = data.get('empty') or {}
+        # Batches started in the last day: (unix seconds it begins, ends, satiety its pieces cost), noted since
+        self.crafts = [tuple(v) for v in data.get('crafts') or []]
+        self.crafts_since = int(data.get('crafts_since') or 0)
         # Unix seconds of the last visits, each at its last note
         self.visits = deque(data.get('visits') or [], maxlen=VISITS)
         # key -> (amount that came in by itself, hours since the read before), of the reads of this visit, not kept
@@ -142,6 +147,7 @@ class HomeState:
             'day_plan': self.day_plan, 'credit': self.credit, 'credit_time': self.credit_time,
             'locked': self.locked, 'seeds_day': self.seeds_day, 'table_max': self.table_max,
             'empty': self.empty, 'visits': list(self.visits),
+            'crafts': [list(v) for v in self.crafts], 'crafts_since': self.crafts_since,
             'costs': {k: list(v) for k, v in sorted(self.costs.items())},
         })
 
@@ -193,12 +199,38 @@ class HomeState:
         visits = list(self.visits)
         return [(b - a) / 3600 for a, b in zip(visits, visits[1:])]
 
+    def crafted(self, start, end):
+        """
+        A kibo pays the satiety of a craft piece by piece: a batch costs as much of it as was made.
+
+        Args:
+            start (float): Unix seconds
+            end (float):
+
+        Returns:
+            float: Satiety of the pieces made between the two, of the batches noted here
+        """
+        return sum(cost * max(min(done, end) - max(begin, start), 0) / max(done - begin, 1)
+                   for begin, done, cost in self.crafts)
+
+    def crafts_pace(self, now):
+        """
+        Returns:
+            float | None: Satiety an hour of the batches begun in the last day, None if not noted long enough
+        """
+        watched = now - self.crafts_since if self.crafts_since else 0
+        if watched < CRAFTS_MIN:
+            return None
+        watched = min(watched, CRAFTS_WINDOW)
+        return sum(cost for begin, _, cost in self.crafts if begin > now - watched) * 3600 / watched
+
     """
     Notes
     """
 
     def note_visit(self, now=None):
         now = _now(now)
+        self.crafts_since = self.crafts_since or now
         if self.visits and now - self.visits[-1] < VISIT_GAP:
             self.visits[-1] = now
         else:
@@ -272,7 +304,12 @@ class HomeState:
         station = self.stations.setdefault(building, Station())
         if station.until <= now:
             station.queue.clear()
-        station.until = max(station.until, now) + int(amount * seconds * station.speed)
+        begin = max(station.until, now)
+        station.until = begin + int(amount * seconds * station.speed)
+        recipe = HomeProduct.find_or_none(product)
+        self.crafts = [craft for craft in self.crafts if craft[1] > now - CRAFTS_WINDOW]
+        if recipe is not None and recipe.satiety:
+            self.crafts.append((begin, station.until, amount * recipe.satiety))
         station.queue.append((product, amount))
         station.time = now
         key = output_key(product)
