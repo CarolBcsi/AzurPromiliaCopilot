@@ -90,8 +90,6 @@ def is_minigame_reward_header(text: str) -> bool:
         return False
     if any(tok in clean for tok in _MINIGAME_HEADER_TOKENS):  # cn-only: holds 報酬条件
         return True
-    if _MINIGAME_REWARD_OCR_RE.search(clean):  # cn-only: JP drawer uses 報酬条件 / MG_DRAWER_HEADER_JP
-        return True
     # 奖动条30s内收: the CN header read together with the line below it, the JP one has an area of its own
     return ('s内' in clean.lower() or '秒内' in clean) and any(ch.isdigit() for ch in clean)  # cn-only: see above
 
@@ -495,7 +493,13 @@ class PopupHandler(ModuleBase):
         # Suppressed while WorldMinigames is actively clicking MINIGAME_START_BUTTON to enter a challenge.
         if can_check_mg and not getattr(self, '_mg_entering_challenge', False):
             reward_hdr = read_minigame_reward_header(img)
-            if is_minigame_reward_header(reward_hdr):
+            # Closing an accidental drawer via X is safe even when OCR misreads 励 as 团/国
+            # (keep is_minigame_reward_header strict for challenge entry in runner.py).
+            header_ok = is_minigame_reward_header(reward_hdr) or (
+                bool(_MINIGAME_REWARD_OCR_RE.search(reward_hdr))  # cn-only: JP uses 報酬条件 / MG_DRAWER_HEADER_JP
+                and not any(bad in reward_hdr for bad in _MINIGAME_FORBIDDEN_TOKENS)
+            )
+            if header_ok:
                 start_lbl = OCR_MINIGAME_START.ocr_single_line(img).replace(' ', '')
                 if is_minigame_start_label(start_lbl) or ('s内' in reward_hdr.lower() and not start_lbl):
                     if self.click_interval(MINIGAME_INTRO_CLOSE, interval=interval):
