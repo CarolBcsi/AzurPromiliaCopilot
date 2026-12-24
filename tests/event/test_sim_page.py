@@ -378,6 +378,20 @@ class TestFail:
             assert main.sim_read_level(x, SIM_LEVEL_Y) == level
             assert main.sim_read_fail(x) == low
 
+    def test_bubble_not_seen(self, monkeypatch):
+        """CN 2026-12-24: it fades in, while the level is up there at once. That was a rate of 0"""
+        frame = np.zeros((720, 1280, 3), np.uint8)
+        x = SIM_TRAIN_X[0]
+        frame[440:660, x - 40:x + 125] = load_image('fail')[:, 2 * 165:3 * 165]
+        main = EventSim(Config('template', task='EventSim'), device=ScreenshotDevice(frame))
+        main.sim_load(60001)
+        monkeypatch.setattr(main, 'sim_training_chosen', lambda: 0)
+        training = main.sim_read_training(late=True)
+        assert (training.level, training.fail) == (4, 0.93)
+        frame[:SIM_LEVEL_LOST_Y[0]] //= 4
+        training = main.sim_read_training(late=True)
+        assert (training.level, training.fail) == (4, 1.)
+
 
 class TestStart:
     @frame('memory_60002')

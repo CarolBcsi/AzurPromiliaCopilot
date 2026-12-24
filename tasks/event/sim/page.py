@@ -478,7 +478,7 @@ class SimPage:
         Args:
             x (int): Center of the training
             rows (tuple[int, int]): Top and bottom of the line
-            sure (bool): If the level has to be in this line
+            sure (bool): Try OCR as well when the shapes show no LV
 
         Returns:
             int | None:
@@ -543,10 +543,14 @@ class SimPage:
         level = self.sim_read_level(x, SIM_LEVEL_Y)
         if level is None:
             fail = self.sim_read_fail_high(x)
-            level = self.sim_read_level(x, SIM_LEVEL_LOST_Y, sure=fail > 0)
+            level = self.sim_read_level(x, SIM_LEVEL_LOST_Y, sure=True)
             if level is None and not late:
                 return None
-            level = level or self.sim_levels.get(index, 1)
+            if level is None:
+                level = self.sim_levels.get(index, 1)
+            elif not fail:
+                # It is up there from 50 % on only, so a bubble that is not seen is not a rate of 0
+                fail = 1.0
         gains = {attr: self.sim_read_gain(ocr) for attr, ocr in zip(self.sim.attrs, self.sim_layout(OCR_SIM_GAINS))}
         if not any(gains.values()) and not late:
             return None
