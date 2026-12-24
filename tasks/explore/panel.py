@@ -753,6 +753,10 @@ def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
                 if wc.click_interval(card, interval=1.8):
                     logger.info(f'ExploreReward: claiming {plane_obj.cn} tier via {card.name}')
                     claimed += 1
+                    # `max_claims` bounds them: the next tier moves to the same card, with one tap to close between
+                    if hasattr(wc.device, 'click_record_remove'):
+                        wc.device.click_record_remove(card)
+                        wc.device.click_record_remove(EXPLORE_REWARD_BLANK_TAP)
                     settle_timer.reset()
                 continue
             if claimed and wc.click_interval(EXPLORE_REWARD_BLANK_TAP, interval=1.5):

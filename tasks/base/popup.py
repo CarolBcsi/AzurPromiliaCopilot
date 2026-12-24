@@ -38,6 +38,9 @@ from module.ocr.ocr import Ocr
 
 # Sign-in page 来自星海的礼赠: x centres of the day tiles 01..07
 SIGNIN_TILE_X = (347, 444, 541, 639, 736, 833, 931)
+# Rewards claimed in one loop at most. claims_forget() empties the click record, it no longer ends a loop without a
+# timeout where the page of a reward comes each time and the claim stays
+CLAIMS_MAX = 40
 # The X of 星愿家私
 PREMIUM_SHOP_CLOSE = ClickButton((1220, 20, 1255, 55), name='PREMIUM_SHOP_CLOSE')
 # 剧情梗概, the synopsis card of a chapter: where its button 跳过剧情 is looked for, and its label
@@ -128,6 +131,26 @@ class PopupHandler(ModuleBase):
         if self.appear_then_click(GET_REWARD, interval=interval):
             return True
         return self.handle_appearance(interval=interval)
+
+    def claims_forget(self, button, pages=(GET_REWARD,)):
+        """
+        Six rewards claimed one after the other are no clicks repeated on a stuck screen, the click record would take
+        them for two buttons in turn. To be called before the next claim: a page of a reward that was closed after the
+        last one proves that one. A claim that brings nothing stays in the record, and so does a page that does not
+        close. The loop needs an end of its own, a timeout or CLAIMS_MAX.
+
+        Args:
+            button (Asset | ClickButton): What is claimed with
+            pages (tuple[Asset | ClickButton]): What the pages of a reward are closed with
+        """
+        record = [str(name) for name in getattr(self.device, 'click_record', ())]
+        claim, closed = str(get_button(button)), [str(get_button(page)) for page in pages]
+        if claim not in record or not any(name in closed for name in record[record.index(claim):]):
+            return
+        if any(self.appear(page) for page in pages if hasattr(page, 'templates')):
+            return
+        for name in (claim, *closed):
+            self.device.click_record_remove(name)
 
     def handle_duel_level_up(self, interval=2):
         """
@@ -346,6 +369,9 @@ class PopupHandler(ModuleBase):
                     return False
             if self.appear_then_click(POPUP_CONFIRM, interval=interval):
                 logger.info('Story skip: confirm')
+                # The question proves that SKIP took: six talks in a row are not two buttons in turn. A question that
+                # stays is still counted
+                self.device.click_record_remove(STORY_SKIP)
                 return True
             return False
         if self.appear(STORY_SKIP) and (self.appear(STORY_AUTO) or self.appear(STORY_HIDE)):
@@ -390,6 +416,8 @@ class PopupHandler(ModuleBase):
             return False
         if self.appear_then_click(GUIDE_CARD_CLOSE, interval=interval):
             logger.info('Guide card: close')
+            # Its last page is reached, the next card starts over
+            self.device.click_record_remove(GUIDE_CARD_NEXT)
             return True
         if self.click_interval(GUIDE_CARD_NEXT, interval=interval):
             logger.info('Guide card: next page')

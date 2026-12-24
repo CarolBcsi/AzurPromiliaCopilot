@@ -305,6 +305,7 @@ class Training(TrainingFight):
             if self.handle_reward():
                 continue
             if self.training_chest_ready():
+                self.claims_forget(TRAINING_CHEST)
                 if self.click_interval(TRAINING_CHEST, interval=3):
                     claimed += 1
                 continue

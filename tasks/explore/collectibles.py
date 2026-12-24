@@ -3606,6 +3606,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             self.device.click(PUZZLE_GRID_CLOSE)
             if hasattr(self.device, 'key_back'):
                 self.device.key_back()
+            if hasattr(self.device, 'click_record_remove'):
+                # The timeout ends it, before the record would
+                self.device.click_record_remove(PUZZLE_GRID_CLOSE)
+                self.device.click_record_remove('KEY_BACK')
             close_interval.reset()
         return self.is_in_main()
 

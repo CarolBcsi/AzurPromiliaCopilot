@@ -79,6 +79,7 @@ class AchievementReward(UI):
                 buttons = OCR_ACHIEVEMENT_REWARD.matched_ocr(self.device.image, ACHIEVEMENT_CLAIM_TEXTS)
                 buttons = [b for b in buttons if b.ocr_text in ACHIEVEMENT_CLAIM_TEXTS]
                 if buttons:
+                    self.claims_forget(buttons[0].button)
                     if self.click_interval(buttons[0].button, interval=3):
                         logger.info('Achievement milestone claim')
                     continue

@@ -893,5 +893,7 @@ class HomeBuildingList(HomeUI):
             tile = sweep(True)
         layout.save()
         if tile is None:
+            # The end of the list was seen twice, which is no stuck screen for the next building that is not there
+            self.device.click_record_remove(f'{BUILDING_LIST_DRAG.name}_DRAG')
             logger.info(f'No tile of {building.cn} in the building list')
         return tile
