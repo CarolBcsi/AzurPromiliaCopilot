@@ -182,6 +182,9 @@ class Altitude:
     NEAR = 15.
     # Looks closer together than this see the same picture, seconds
     FRESH = .3
+    # How often something holds her up where the model has her climb. 12061, 12-25 05:39:34: pressed against a tower for
+    # 3 s, believed 32 m higher, and she stopped climbing under the seed
+    HELD = .1
 
     def __init__(self, height):
         self.steps = np.arange(-self.SPAN, self.SPAN + self.STEP / 2, self.STEP)
@@ -203,7 +206,8 @@ class Altitude:
         self.height = float(np.average(self.heights[near], weights=self.chance[near]))
 
     def move(self, change, seconds):
-        """What the model says for the time since the last picture"""
+        """What the model says for the time since the last picture, or something held her where she was"""
+        still = np.interp(self.heights + change, self.heights, self.chance, left=0., right=0.)
         self.heights = self.heights + change
         self.height += change
         self.moved += change
@@ -212,6 +216,8 @@ class Altitude:
             reach = np.arange(-math.ceil(3. * sigma), math.ceil(3. * sigma) + 1)
             kernel = np.exp(-.5 * (reach / sigma) ** 2)
             self.chance = np.convolve(self.chance, kernel / kernel.sum(), 'same')
+        if abs(change) > self.STEP:
+            self.chance = (1. - self.HELD) * self.chance + self.HELD * still
 
     def anchor(self, height):
         """A seed taken: she is at its height, or nearly"""
@@ -379,6 +385,8 @@ class Pilot:
     # Seconds without a place on the minimap flown by the model, then she stands still, and until that is reported
     BLIND = 1.2
     LOST = 3.
+    # Metres from her last place a place the minimap finds twice but does not confirm may be
+    FOUND_NEAR = 12.
     # Read the counter, and the marker's range, on every frame this close to the seed, planar metres
     COUNT_NEAR = 10.
     RANGE_NEAR = 25.
@@ -430,6 +438,8 @@ class Pilot:
         self.vertical = 0
         self.previous = None
         self.pending = None
+        # (place, when) the minimap found her last without confirming it
+        self.found = None
         self.pending_since = self.lower_since = 0.
         # (seed, when, heights) she went through by the estimate, the counter does not show it yet
         self.passed = None
@@ -986,6 +996,21 @@ class Pilot:
         self.escape = None
         return rise
 
+    def _found_again(self, now):
+        """
+        12061, 12-25 05:39:41: over a plain roof every search of the whole map found her within 1 m of the same place,
+        none was confirmed. She held still there for 35 s, the seed 32 m over her head.
+
+        Returns:
+            tuple | None: Where the minimap finds her, once two searches agree, near where she was last
+        """
+        found = getattr(self.ui.minimap, 'pending', None)
+        if not isinstance(found, tuple) or self.motion.place is None:
+            return None
+        agrees = self.found is not None and now - self.found[1] <= self.LOST and math.dist(found, self.found[0]) <= 4.
+        self.found = found, now
+        return tuple(found[:2]) if agrees and math.dist(found, self.motion.place) <= self.FOUND_NEAR else None
+
     def run(self):
         """
         Returns:
@@ -1054,7 +1079,9 @@ class Pilot:
                 continue
             fix = ui.minimap.update(ui.device.image, rotation=False)
             valid = (fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42)
-            planar = math.dist(fix.position, self.seeds[self.index][:2]) if valid else None
+            place = tuple(fix.position[:2]) if valid else self._found_again(now)
+            valid = place is not None
+            planar = math.dist(place, self.seeds[self.index][:2]) if valid else None
             if self._counter_due(planar) and self._count(_score(ui, total), now):
                 logger.info(f'T02: HUD {self.count}/{total} in {now:.1f}s, height {self.altitude.height:.1f}m')
                 if self.count >= total:
@@ -1083,7 +1110,7 @@ class Pilot:
             ui.device.stuck_record_clear()
             before = None if self.motion.place is None else (*self.motion.place, self.altitude.height)
             span = 0. if self.motion.time is None else now - self.motion.time
-            change = self.motion.fix(fix.position if valid else None, now, (camera + GotoController.CONE_OFFSET) % 360)
+            change = self.motion.fix(place, now, (camera + GotoController.CONE_OFFSET) % 360)
             self.altitude.move(change, span)
             here = self.motion.place
             self._read_speed(here, now)

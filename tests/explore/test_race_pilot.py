@@ -201,6 +201,25 @@ def leg(monkeypatch, fly, number, **kwargs):
     return won, counts[number] - counts[number - 1]
 
 
+@pytest.mark.parametrize('pl, seed', [(12061, 6), (20118, 5), (10077, 8), (20042, 10)])
+def test_a_place_found_but_never_confirmed_does_not_stop_her(fly, pl, seed):
+    # 12061, 12-25 05:39:41: 35 s without a move under seed 6, to the end of the round
+    x, z, _ = race.Course.from_spec(minigame_spec(pl)).seeds[seed - 1]
+    assert fly(pl, plain=(x, z, 9.))[1]
+
+
+def test_a_place_found_far_from_the_last_one_is_not_hers(clock):
+    pilot = pilot_of(12061, 5)
+    pilot.ui.minimap = SimpleNamespace(pending=None)
+    pilot.motion.place = -513.1, 468.4
+    assert pilot._found_again(1.) is None
+    for now, found, here in ((1.1, (-511.6, 468.5), None), (2.2, (-511.6, 468.4), (-511.6, 468.4)),
+                             (3.3, (-300., 200.), None), (4.4, (-300., 201.), None), (5.5, (-511., 468.), None),
+                             (9.9, (-511., 468.), None), (10.5, (-511., 468.), (-511., 468.))):
+        pilot.ui.minimap.pending = found
+        assert pilot._found_again(now) == here
+
+
 def test_the_trunk_of_10041_is_flown_over(fly, monkeypatch):
     # Rounds before 12-24: 16 to 49 s from seed 6 to seed 7, 6.4 s with the first planned way over it
     rounds = [leg(monkeypatch, fly, 7, seed=seed) for seed in range(6)]
@@ -337,6 +356,18 @@ def test_range_corrects_an_underestimated_climb():
     for now in (1., 1.3):
         look(altitude, (640, 160, 14), 10., (0., 10., 157.3), now)
     assert 147. < altitude.height < 151.
+
+
+def test_pressed_against_a_wall_she_does_not_rise():
+    # 12061, 12-25 05:39:34-40: ranges of 46 to 38 m, the model climbed on and had her 4 m under a seed 37 m up
+    seed = -507.7, 468.4, 200.7
+    altitude, height = Altitude(168.), 163.5
+    for k, (x, z, metres) in enumerate((
+            (-484.3, 456.4, 46), (-486.9, 457.3, 45), (-489.9, 458.6, 44), (-492.5, 459.4, 43), (-496., 461.9, 41),
+            (-501.3, 463.7, 39), (-507.2, 465.9, 38))):
+        altitude.move(3.4, .35)
+        altitude.measure(Marker(640, 132, metres), (x, z), seed, 292., .35 * k)
+    assert abs(altitude.height - height) < 4.
 
 
 def test_one_wrong_look_does_not_move_the_rider():
