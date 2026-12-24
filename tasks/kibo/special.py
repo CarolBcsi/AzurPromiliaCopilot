@@ -317,7 +317,7 @@ class SpecialWatch:
     _special_went_back = False
     # When the last fight ended, time.time(): the marker is hidden for FIGHT_HIDES more
     _special_fight_at = 0.
-    # When a look saw a fight, and the looks from the mount without any sign: (time, plane, (x, z))
+    # When a look from the mount saw a fight, and those without any sign: (time, plane, (x, z))
     _special_hidden_at = 0.
     _special_looks = ()
 
@@ -501,6 +501,8 @@ class SpecialWatch:
         Pages:
             in: page_main
         """
+        if not is_riding(self.device.image):
+            return
         if self.is_special_hidden():
             self._special_hidden_at = now
             return
@@ -508,8 +510,7 @@ class SpecialWatch:
         if (now - max(self._special_hidden_at, self._special_fight_at) < FIGHT_HIDES
                 or looks and now - looks[-1][0] < LOOK_APART
                 or not tracker.plane or tracker.position is None or now - tracker.position_time > LOOK_PLACE
-                or not self.is_in_main() or not is_riding(self.device.image)
-                or not is_minimap_plain(self.device.image)):
+                or not self.is_in_main() or not is_minimap_plain(self.device.image)):
             return
         self._special_looks = (*(look for look in looks if now - look[0] <= CLEAR_SECONDS),
                                (now, tracker.plane, tuple(tracker.position)))

@@ -1151,7 +1151,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         result = self.particle_camp_fight(target, provoke=True)
         logger.attr('ParticleVisit', f'{camp.cn if camp else target.ref}, {result}, {time.time() - start:.0f}s, '
                                      f'{self._particle_attacks} attacks to start it, {self._particle_turns} turns, '
-                                     f'nothing special near: {self._particle_clear}, '
+                                     f'nothing special near: {self._particle_clear} by {len(self._special_looks)} looks, '
                                      f'looks {dict(self._particle_why or {})}')
         # Nothing is written while the team is low and enemies may still be near
         self.particle_sheet_keep(target, write=result != 'retreat')
