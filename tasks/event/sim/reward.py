@@ -5,12 +5,14 @@ What the endings and missions of a training sim pay: 灵子奖励 with a reward 
 import re
 from dataclasses import dataclass
 
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from assets.event.sim.asset import SIM_BACK, SIM_HUB_CHECK, SIM_SOUL_SKIP
 from module.base.button import ClickButton
+from module.base.frames import save_frame
 from module.base.words import has_any_word, variants
 from module.ocr.ocr import Ocr
 from tasks.event.sim.page import SimPage
@@ -26,7 +28,11 @@ OCR_SIM_QUEST_STATE = Ocr((1130, 110, 1240, 660), name='OCR_SIM_QUEST_STATE')
 OCR_SIM_QUEST = Ocr((516, 110, 930, 660), name='OCR_SIM_QUEST')
 SIM_QUESTS = ClickButton((500, 110, 1240, 660), name='SIM_QUESTS')
 OCR_SIM_REWARD_STATE = Ocr((520, 490, 1012, 556), name='OCR_SIM_REWARD_STATE')
+SIM_REWARDS = ClickButton((520, 380, 1030, 556), name='SIM_REWARDS')
 SIM_REWARD_CLOSE = ClickButton((1084, 237, 1100, 253), name='SIM_REWARD_CLOSE')
+# The button of the reward for the first ending, the states of those for two, three and all of them
+SIM_REWARD_FIRST = ClickButton((596, 532, 624, 546), name='SIM_REWARD_FIRST')
+SIM_REWARD_PLACES = tuple(ClickButton((x - 14, 500, x + 14, 514), name='SIM_REWARD_PLACE') for x in (766, 872, 978))
 
 
 @dataclass
@@ -70,6 +76,9 @@ def parse_quests(texts, states):
 
 
 class SimReward(SimPage):
+    # If the last sim_claim() is sure that nothing is left to claim
+    sim_claimed = False
+
     def sim_read_endings(self):
         """
         Returns:
@@ -99,6 +108,31 @@ class SimReward(SimPage):
                 continue
             return
         logger.warning(f'{button} did not open')
+
+    def sim_marked(self, button):
+        """
+        Args:
+            button (ClickButton): SIM_HUB_REWARD or SIM_HUB_QUEST
+
+        Returns:
+            bool: If it has the red mark, so there is something to claim behind it
+        """
+        left, up, right, _ = button.area
+        mark = self.device.image[up - 20:up, right - 2:right + 20].astype(np.int16)
+        return bool((mark[..., 0] - mark[..., 1:].max(axis=2) > 90).mean() > 0.08)
+
+    def sim_mark_stays(self, button):
+        """
+        Returns:
+            bool: If the red mark is still there a moment after the page of the sim is back
+        """
+        gone = Timer(0.5, count=2)
+        for _ in self.loop(timeout=2):
+            if not self.appear(SIM_HUB_CHECK) or self.sim_marked(button):
+                gone.clear()
+            elif gone.start().reached():
+                return False
+        return True
 
     def sim_hub_back(self, close=None):
         """
@@ -150,9 +184,41 @@ class SimReward(SimPage):
                 break
         return rows
 
+    def sim_claim_places(self):
+        """
+        One tap where the reward of an ending is, if its state is none that is known. CN 花会 2026-12-24: the one for
+        all endings read 出, never 领取, and its 灵子 stayed.
+
+        Pages:
+            in: rewards of the endings
+            out: the same
+        """
+        rows = OCR_SIM_REWARD_STATE.detect_and_ocr(self.device.image)
+        save_frame(self.device.image, 'event', 'sim_reward')
+        # At these places the page of the sim has the way to a run
+        if self.appear(SIM_HUB_CHECK) or not any(
+                has_any_word(r.ocr_text, '进行中', '已完成', '已领取', '领取') for r in rows):
+            logger.warning(f'Not the page of the rewards: {[r.ocr_text for r in rows]}')
+            return
+        for place in (*SIM_REWARD_PLACES, SIM_REWARD_FIRST):
+            x, y = (place.area[0] + place.area[2]) // 2, (place.area[1] + place.area[3]) // 2
+            text = ''.join(r.ocr_text for r in rows if abs(r.center[0] - x) < 45 and abs(r.center[1] - y) < 16)
+            # The place of the first one is empty once it is claimed
+            if has_any_word(text, '进行中', '已完成', '已领取') or not text and place is SIM_REWARD_FIRST:
+                continue
+            logger.info(f'The state of a reward reads {text!r}, claim it by its place')
+            self.device.click(place)
+            quiet = Timer(2.5, count=4).start()
+            for _ in self.loop(timeout=20):
+                if self.handle_sim_reward():
+                    quiet.reset()
+                elif quiet.reached():
+                    break
+
     def sim_claim(self):
         """
-        Claims everything.
+        Claims everything. sim_claimed tells afterwards if it is sure that nothing is left to claim now or later: no red
+        mark, and every mission was read as claimed. For another goal than the rewards those in progress may stay.
 
         Returns:
             list[SimQuest]: Missions that are left
@@ -165,11 +231,19 @@ class SimReward(SimPage):
         self.sim_hub_open(SIM_HUB_REWARD)
         self.sim_claim_rows(OCR_SIM_REWARD_STATE)
         self.sim_hub_back(SIM_REWARD_CLOSE)
+        if self.sim_mark_stays(SIM_HUB_REWARD):
+            self.sim_hub_open(SIM_HUB_REWARD)
+            self.wait_until_stable(SIM_REWARDS, timeout=Timer(3, count=5))
+            self.sim_claim_places()
+            self.sim_hub_back(SIM_REWARD_CLOSE)
         self.sim_hub_open(SIM_HUB_QUEST)
-        left = []
+        known = ['已领取'] if self.config.EventSim.Goal == 'rewards' else ['已领取', '进行中']
+        left, sure = [], True
         for tab in SIM_QUEST_TABS:
+            selected = False
             for _ in self.loop(timeout=10):
-                if self.sim_tab_selected(tab):
+                selected = self.sim_tab_selected(tab)
+                if selected:
                     break
                 self.click_interval(tab, interval=2)
             self.wait_until_stable(SIM_QUESTS, timeout=Timer(3, count=5))
@@ -177,7 +251,13 @@ class SimReward(SimPage):
             # The rows move up when one is claimed
             self.wait_until_stable(SIM_QUESTS, timeout=Timer(3, count=5))
             states = OCR_SIM_QUEST_STATE.detect_and_ocr(self.device.image)
+            sure = sure and selected and bool(states) and all(has_any_word(r.ocr_text, *known) for r in states)
             left += parse_quests(OCR_SIM_QUEST.detect_and_ocr(self.device.image), states)
         self.sim_hub_back()
+        marks = [button.name for button in (SIM_HUB_REWARD, SIM_HUB_QUEST) if self.sim_mark_stays(button)]
+        if marks:
+            file = save_frame(self.device.image, 'event', 'sim_mark')
+            logger.warning(f'Something is still to be claimed: {marks}, {file}')
+        self.sim_claimed = sure and not marks
         logger.attr('SimQuests', [f'{q.have}/{q.need} {q.text}' for q in left])
         return left

@@ -239,7 +239,9 @@ class MapControl(MountSnackMixin, NavState):
     # Consecutive refused takeoffs where mount button was available before disabling flight for this session
     # (gracefully handles players with no flying mount equipped without spamming triple-jump)
     FLY_MAX_SESSION_FAILS = 3
-    # Overhead (s) of takeoff + landing when comparing aerial ETA vs ground ETA
+    # Overhead (s) of takeoff + landing over that of a walk when comparing aerial ETA vs ground ETA. Measured from the
+    # start to the stop, 12-21 to 12-24: 224 flights took 10.6 s + distance / 9.0 m/s, 36 ways on the ground (mounting,
+    # the last metres) 8.0 s + length / 4.65 m/s
     FLY_TAKEOFF_OVERHEAD_S = 3.5
     # Fly across water crossings at least this long rather than slow swimming
     FLY_WATER_MIN = 15.
@@ -247,6 +249,9 @@ class MapControl(MountSnackMixin, NavState):
     FLY_CRUISE_SPEED_DEFAULT = 4.2
     # Reference effective ground speed (m/s) for ETA comparisons (foot + dash)
     GROUND_SPEED_DEFAULT = 5.5
+    # The effective speed on a mount as a share of its measured one: it slows down at the turns of the way. With 0.85
+    # the way of 8.5 m/s mounts counted as 7.2 m/s, they made 4.65 (see above), and 5.8 since the shorter push of 12-24
+    GROUND_SPEED_MOUNT = 0.65
     # Maximum direct aerial hop distance (m): 400m default, 1000m for stamina-free true flying mounts
     FLY_MAX_DIST = 400.
     FLY_MAX_DIST_TRUE = 1000.
@@ -956,7 +961,7 @@ class MapControl(MountSnackMixin, NavState):
         return self.nav_fly_speed if self.nav_fly_speed is not None else self.FLY_CRUISE_SPEED_DEFAULT
 
     def _nav_effective_ground_speed(self):
-        mount_v = (self.nav_mount_speed or 0.) * 0.85
+        mount_v = (self.nav_mount_speed or 0.) * self.GROUND_SPEED_MOUNT
         return max(self.GROUND_SPEED_DEFAULT, mount_v)
 
     def _nav_mount_distance(self):
@@ -1260,6 +1265,9 @@ class MapControl(MountSnackMixin, NavState):
                 water_len += walk.line(prev, pt).water
             prev = pt
         if water_len >= self.FLY_WATER_MIN:
+            return True
+        if walk is not None and self.nav_fly_has_stamina is False and walk.arenas_on(here, points, margin=0.):
+            # No way round the fight of a boss: over it. None of 262 flights over one ended in it (12-08 to 12-24)
             return True
         climb_need = self.nav_flight_climb_need(plane, here, target, target_y=height)
         # First-flight session probe: before we have measured the player's air mount, probe once on an
@@ -3486,11 +3494,17 @@ class MapControl(MountSnackMixin, NavState):
             return False
         return True
 
-    def _goto_around(self, waypoint, end, land=False):
+    def _goto_around(self, waypoint, end, land=False, mount=False):
         """
         Walk to a waypoint through the via points of the walk grid, go around what a stuck walk ran into.
         A stuck ride gets off and goes on foot first; a stuck walk steps back, marks the ground ahead (more of it
         when stuck at the same place again) and goes around on the grid.
+
+        Args:
+            waypoint (Waypoint):
+            end (bool): If she stands still there
+            land (bool): If a flight ends there although the walk goes on, see goto()
+            mount (bool): To mount for the way there, once it is sure that she does not fly
 
         Returns:
             list[str]: The result of the waypoint, see _goto()
@@ -3575,9 +3589,11 @@ class MapControl(MountSnackMixin, NavState):
                     self._nav_count('unreachable')
                     return ['unreachable']
                 path = plan.points
-                # ETA-based aerial shortcut over long cliff/water detours (only on terminal waypoints; multi-waypoint
-                # ground routes already evaluated whole-route & hybrid fly-to-entrance in goto()).
-                if end and _can_try_fly(here) and self._should_fly_shortcut(
+                # ETA-based aerial shortcut over long cliff/water detours. Not to a via point: goto() has judged the
+                # route with them as a whole. The run to the stop before its last metres (land) goes to the end of the
+                # route all the same. With `end` alone 88 of 182 flights planned to such a stop were walked (12-10 to
+                # 12-24; chest 9302010: 300 m and 60 s on foot for 139 m)
+                if (end or land) and _can_try_fly(here) and self._should_fly_shortcut(
                         here, waypoint.position, path, walk=walk, height=waypoint.height,
                         allow_narrow_lip=waypoint.fly_lip):
                     fly_tried_at = here
@@ -3590,6 +3606,11 @@ class MapControl(MountSnackMixin, NavState):
                     if fly_res == ['stuck']:
                         # Re-plan from our new landed position instead of walking back along the stale pre-flight path
                         continue
+                if mount:
+                    mount = False
+                    if self.nav_mount_allowed() and WalkGrid.length(here, path) >= self._nav_mount_distance():
+                        self.mount_set(True)
+                        motion = MountMotion if self.nav_riding else MotionModel
             # The caller owns an explicit drop. A local plan to the rim can itself include that
             # drop and a turn back to the rim on the lower layer (T13 PL10166). Stop at takeoff.
             if path and waypoint.precise and getattr(waypoint.position, 'kind', None) == 'drop':
@@ -4254,9 +4275,12 @@ class MapControl(MountSnackMixin, NavState):
                 skip_ground_mount = low_pocket and self._path_length(waypoints) <= 22.0
                 if waypoints and waypoints[0].fly_lip and self.nav_fly_allowed():
                     skip_ground_mount = True
-                if len(waypoints) == 1 and self.nav_fly_allowed() and self.nav_fly_has_stamina is False:
+                mount_later = False
+                if waypoints and all(wp.position == waypoints[0].position for wp in waypoints) \
+                        and self.nav_fly_allowed() and self.nav_fly_has_stamina is False:
                     here = self.minimap.position
                     if here is not None and 28. <= distance(here, waypoints[0].position) <= self._fly_max_dist():
+                        mount_later = len(waypoints) > 1 and not skip_ground_mount
                         skip_ground_mount = True
                 if waypoints and not skip_ground_mount \
                         and self._path_length(waypoints) >= self._nav_mount_distance() and self.nav_mount_allowed():
@@ -4305,7 +4329,7 @@ class MapControl(MountSnackMixin, NavState):
                     # A run to the stop before the last metres on foot to the same stop: a flight there gets off. Still
                     # flying at the 'arrival' it went on for 2 s, up to 30 m, before mount_set() took her down
                     land = not end and all(wp.position == waypoint.position for wp in waypoints[index + 1:])
-                    result = (self._goto_around(waypoint, end=link, land=True) if land
+                    result = (self._goto_around(waypoint, end=link, land=True, mount=mount_later) if land
                               else self._goto_around(waypoint, end=end or link))
                     if result == ['arrive'] and waypoint.height is not None:
                         # She stands at the height of where she arrived

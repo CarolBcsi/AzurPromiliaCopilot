@@ -424,19 +424,23 @@ def cost_matrix(starts, ends, walk=None, roads=None, reach=None, start_idx=None,
 def route_points(walk, roads, a, b, detours=True):
     """
     The way from a to b: over the roads when that is cheaper than walking straight (OFFROAD times the cost of
-    the line on the walk grid), else the line, or the A* detour of the walk grid around lakes and cliffs.
+    the line on the walk grid), else the line, or the A* detour of the walk grid around lakes and cliffs. A road through
+    the fight of a boss is left for a way that goes round it.
 
     Returns:
         RoadRoute: Points ending at b, the metres on and off the roads
     """
     a = (float(a[0]), float(a[1]))
     b = (float(b[0]), float(b[1]))
-    if roads is not None:
-        road = roads.route(walk, a, b)
-        if road is not None and road.cost < OFFROAD * float(walk_costs(walk, [a], [b])[0]):
-            return road
+    road = roads.route(walk, a, b) if roads is not None else None
+    if road is not None and road.cost >= OFFROAD * float(walk_costs(walk, [a], [b])[0]):
+        road = None
+    if road is not None and (walk is None or not detours or not walk.arenas_on(a, road.points)):
+        return road
     if walk is not None and detours:
         found = walk.plan(a, b)
+        if road is not None and (not found.ok or walk.arenas_on(a, found.points)):
+            return road
         # No way known: no points, the leg leaves the target unresolved instead of walking the line blind
         points = found.points if found.ok else []
     else:

@@ -67,6 +67,14 @@ def test_an_overload_dealer_takes_overload_of_its_element():
     assert best == '森彩灵蝶'
 
 
+def test_overload_damage_goes_by_the_mark_that_is_spent():
+    light = '全队光属性超限伤害'
+    # 涂山小玉 (wind) spends light marks too, 末音 thunder and wind, 源千代 does no overload damage
+    assert light in kibo_fit('驮驮龙', '涂山小玉', make_squad(WIND)).reasons
+    assert light not in kibo_fit('驮驮龙', '末音', make_squad(THUNDER)).reasons
+    assert light not in kibo_fit('驮驮龙', '源千代', make_squad(DARK)).reasons
+
+
 def test_a_missing_mark_counts_for_the_squad():
     squad = make_squad(THUNDER)
     # nobody makes 雷印记 for 末音: a thunder-mark kibo beats a same-tier one without
@@ -97,6 +105,29 @@ def test_assignment_prefers_fitting_kibo_of_high_level_and_never_one_twice():
     # without it the partner-only crit goes to the damage dealer
     got = guide_assign(DARK, owned[1:], {'源千代': 80, '兰香子': 80, '星临者': 80})
     assert got['源千代'].name == '怯影之翼'
+
+
+def test_buffs_for_two_elements_any_damage_and_the_enemy_hit():
+    # 阿玛尔蒂亚: both elements of the allies, and damage of any element
+    assert stats('自身每次造成伤害，使水与光属性友方造成的伤害提高0.7%，至多提高7%，持续5秒。') == [
+        ('dmg', 'team', 6), ('dmg', 'team', 8)]
+    # 洛伊莱: the enemy is named before the comma
+    assert stats('被自身奇波特技命中的敌方，受到的光属性伤害提高1.4%，至多可叠加10层，持续24秒。') == [
+        ('vuln', 'enemy', 8)]
+    # 驮驮龙: overload damage of one element, of use to an overload dealer of that element only
+    assert [(e.stat, e.scope, e.element, e.size) for e in parse_effects('友方全体造成的光超限伤害提高22%。')] == [
+        ('overdmg', 'team', 8, 1.1)]
+    # the crit rate of overload hits, beside the crit damage of the others
+    assert stats('施放奇波特技后友方全体造成的暴击伤害与超限会心率提高6.5%，持续15秒。') == [
+        ('critdmg', 'team', 0), ('overcrit', 'team', 0)]
+    # 乌尔·狼神降临: no 造成的 in it
+    assert stats('提高自身及搭档的冰属性伤害。') == [('dmg', 'partner', 5)]
+    # 蒜鸟: the enemy and the allies in one sentence
+    assert stats('接触烟雾的敌方受到的伤害提高，接触烟雾的友方架势破坏效率提高。') == [
+        ('vuln', 'enemy', 0), ('break', 'team', 0)]
+    # crit damage is no damage buff, and what helps the kibo itself stays with it
+    assert stats('友方全体造成的暴击伤害提高22%。') == [('critdmg', 'team', 0)]
+    assert stats('自身对暗属性敌方造成的伤害提高14%。') == [('dmg', 'self', 0)]
 
 
 def test_what_a_trait_takes_away_or_scales_with_is_no_buff():

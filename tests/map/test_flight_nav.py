@@ -1070,7 +1070,7 @@ def test_wumi_300078_under_floating_sky_island_propagates_ground_layer_and_block
     flown = []
     walked = []
     nav._goto_fly = lambda wp, end=True, climb_s=None: (flown.append(wp), ['arrive'])[1]
-    nav._goto_around = lambda wp, end=True, land=False: (walked.append((wp, end)), ['arrive'])[1]
+    nav._goto_around = lambda wp, end=True, land=False, mount=False: (walked.append((wp, end)), ['arrive'])[1]
 
     wps = [
         Waypoint((281.2, -321.9)),
@@ -1466,3 +1466,82 @@ def test_goto_fly_breaks_a_wide_orbit_around_a_flat_target(monkeypatch):
     # One loop is enough: land on the far side at ~12 m instead of circling until the timeout.
     assert landings and landings[0] in fixes[6:10]
     assert idx[0] <= 11
+
+
+# Chest 9302010 of 12-24 14:32: a flight of 17 s in the plan, then 300 m and 60 s round the hill on foot
+MISSED_FROM, MISSED_STOP, MISSED_HEIGHT = (207.6, 821.8), (72.8, 796.1), 246.394
+
+
+def flyer_at(position, plane=101000):
+    nav = _DummyNav()
+    nav.minimap.plane, nav.minimap.position = plane, position
+    nav.nav_fly_has_stamina, nav.nav_fly_speed = False, 8.9
+    nav.nav_learn = lambda: None
+    nav._nav_blocked = nav._nav_blocked_saved = {}
+    nav._nav_count = lambda *_a: None
+    nav.nav_gates_closed = lambda _plane: []
+    nav.joystick = type('Stick', (), {'__enter__': lambda self: self, '__exit__': lambda self, *_a: None})()
+    flown, walked = [], []
+
+    def fly(waypoint, end):
+        flown.append((waypoint.position, end))
+        nav.minimap.position = waypoint.position
+        return ['arrive']
+
+    def walk(waypoint, end, motion=None):
+        walked.append((waypoint.position, nav.nav_riding))
+        nav.minimap.position = waypoint.position
+        return ['arrive']
+
+    def mount_set(on):
+        nav.events.append(('mount_set', on))
+        nav.nav_riding = on
+        return True
+
+    nav._goto_fly, nav._goto, nav.mount_set = fly, walk, mount_set
+    return nav, flown, walked
+
+
+def test_a_planned_flight_to_a_stop_is_flown():
+    nav, flown, walked = flyer_at(MISSED_FROM)
+    stop = [Waypoint(MISSED_STOP, threshold=4., height=MISSED_HEIGHT),
+            Waypoint(MISSED_STOP, threshold=1.4, speed='walk', height=MISSED_HEIGHT)]
+    assert nav.goto(*stop) == ['arrive', 'arrive']
+    # From where she stood: not on a mount first, and off the flyer before the last metres
+    assert flown == [(MISSED_STOP, True)]
+    assert walked == [(MISSED_STOP, False)] and ('mount_set', True) not in nav.events
+
+
+def test_a_via_point_of_a_ground_route_starts_no_flight():
+    # goto() has judged the route as a whole
+    nav, flown, walked = flyer_at(MISSED_FROM)
+    assert nav._goto_around(Waypoint(MISSED_STOP), end=False) == ['arrive']
+    assert not flown and walked[-1][0] == MISSED_STOP
+
+
+def test_no_flight_after_all_goes_on_the_mount():
+    nav, flown, walked = flyer_at(MISSED_FROM)
+    nav._should_fly_shortcut = lambda *_a, **_kw: False
+    stop = [Waypoint(MISSED_STOP, threshold=4., height=MISSED_HEIGHT),
+            Waypoint(MISSED_STOP, threshold=1.4, speed='walk', height=MISSED_HEIGHT)]
+    assert nav.goto(*stop) == ['arrive', 'arrive']
+    assert not flown and nav.events[0] == ('mount_set', True)
+    assert len(walked) > 5 and all(riding for _, riding in walked[:-1]) and walked[-1] == (MISSED_STOP, False)
+
+
+def test_over_the_fight_of_a_boss_where_no_way_goes_round(monkeypatch):
+    # Past 角斗蜥 (92.3, -477.7), 25 m: for the time alone 61 m are walked
+    here, stop = (62., -478.), (123., -478.)
+    nav, _, _ = flyer_at(here, plane=100000)
+    walk = nav.nav_walk(100000)
+    nav.nav_flight_climb_need = lambda *_a, **_kw: 0.
+    nav._nav_target_has_roof = lambda *_a, **_kw: False
+    through, round_it = [stop], [(62., -440.), (123., -440.), stop]
+    assert nav._should_fly_shortcut(here, stop, through, walk=walk)
+    assert walk.arenas_on(here, through) and not walk.arenas_on(here, round_it, margin=0.)
+    monkeypatch.setattr(type(walk), 'arenas_on', lambda *_a, **_kw: [])
+    assert not nav._should_fly_shortcut(here, stop, through, walk=walk)
+    monkeypatch.undo()
+    # Who has no flyer that stays up goes on foot
+    nav.nav_fly_has_stamina, nav.nav_fly_speed = True, 3.8
+    assert not nav._should_fly_shortcut(here, stop, through, walk=walk)
