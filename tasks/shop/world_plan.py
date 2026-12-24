@@ -113,6 +113,8 @@ def unread_uni(plan):
             can be
     """
     pieces = sum(state.gear_unread for state, target in zip(plan.characters, plan.targets) if target.gear)
+    # Who is not in the plan at all: five pieces
+    pieces += 5 * len(set(plan.unread) - {state.name for state in plan.characters})
     return pieces * gear_uni_most() if pieces else 0
 
 
