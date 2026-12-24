@@ -17,7 +17,7 @@ from module.base.button import ClickButton
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_character
 from tasks.grow.character import OCR_UNI, POPUP_BLANK
-from tasks.grow.soul import EQUIP_TAB, REPLACE_LEFT, GrowSoul
+from tasks.grow.soul import EQUIP_TAB, REPLACE_LEFT, REPLACE_LIMIT, REPLACE_OPEN, GrowSoul
 from tasks.planner.model import UNI, item_text
 from tasks.planner.stock import OcrBagUni
 
@@ -160,11 +160,10 @@ class GrowGear(GrowSoul):
         button = GEAR_SLOTS[slot]
         empty = False
         stable = Timer(1, count=3)
-        for _ in self.loop(timeout=12):
+        self.interval_clear(button, interval=REPLACE_OPEN)
+        for _ in self.loop(timeout=REPLACE_LIMIT):
             if self.appear(EQUIP_TAB_ON):
-                if self.get_interval_timer(button, interval=3).reached():
-                    self.device.click(button)
-                    self.interval_reset(button, interval=3)
+                self.handle_slot_open(button)
                 continue
             if not self.appear(SOUL_REPLACE_CHECK):
                 continue
@@ -338,7 +337,8 @@ class GrowGear(GrowSoul):
         self.gear_tab_enter(row, fast=fast)
         button = GEAR_SLOTS[slot]
         compared = gear is None
-        for _ in self.loop(timeout=30):
+        self.interval_clear(button, interval=REPLACE_OPEN)
+        for _ in self.loop(timeout=REPLACE_LIMIT):
             if self.appear(GEAR_ENHANCE_CHECK):
                 break
             if self.appear(SOUL_REPLACE_CHECK):
@@ -349,9 +349,7 @@ class GrowGear(GrowSoul):
                 if self.appear_then_click(SOUL_ENHANCE, interval=3):
                     continue
                 continue
-            if self.appear(EQUIP_TAB_ON) and self.get_interval_timer(button, interval=3).reached():
-                self.device.click(button)
-                self.interval_reset(button, interval=3)
+            if self.appear(EQUIP_TAB_ON) and self.handle_slot_open(button):
                 continue
         else:
             return False

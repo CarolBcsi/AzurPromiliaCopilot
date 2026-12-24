@@ -1007,11 +1007,11 @@
     "TimeLimit": {
       "zh-CN": {
         "name": "每次运行时长（分钟）",
-        "help": "每次出门抓多久，到时就让其他任务用设备，轮到时接着抓。所有点位都看过一遍后，3 小时后再来（等奇波刷新）"
+        "help": "每次出门抓多久，到时就让其他任务用设备，轮到时接着抓。所有点位都看过一遍后，45 分钟后再来（等奇波刷新）"
       },
       "en-US": {
         "name": "Minutes per Run",
-        "help": "How long one run lasts; then the other tasks have the device until it is its turn again. Once every stop was looked at it waits 3 hours for the kibo to come back"
+        "help": "How long one run lasts; then the other tasks have the device until it is its turn again. Once every stop was looked at it waits 45 minutes for the kibo to come back"
       }
     }
   },

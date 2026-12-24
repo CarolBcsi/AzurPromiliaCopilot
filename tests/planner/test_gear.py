@@ -47,6 +47,8 @@ class TestGearPlan:
         worn = [GearState(slot=s, gear=p.id) for s, p in plan.pieces.items() if s in (1, 3)]
         assert [p.slot for p in plan.missing(worn)] == [2, 4, 5]
         assert len(plan.missing(())) == 5
+        # A slot that was not read is not one that lacks its piece
+        assert [p.slot for p in plan.missing([GearState(slot=1, gear=0)])] == [2, 3, 4, 5]
         assert GearPlan().missing(()) == []
 
 

@@ -132,6 +132,10 @@ SAME_APART = 1.
 # 6 times of 14, the second 3 of 7, a third or later one never (5): its plate is hidden by a tree or the ground, or
 # it is far off
 STAR_WALKS = 2
+# True: with nothing special here (particle_clear_look) what is locked on without a plate is attacked too, STAR_WALKS
+# times. The ride there would be the only proof. Until that was seen to hold live (12-25) the line ParticleUnread and
+# the picture <camp>_unread tell where it would have been done
+ATTACK_UNREAD = False
 # Turns to a kibo of the camp before the lock-on, a visit
 LOCK_FACES = 2
 # A camp without a fight is left so many seconds and looks after the last thing that brought one nearer: one of its kibo
@@ -236,8 +240,10 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     # locked on
     _particle_clear = False
     _particle_aim = None
-    # If what is locked on is attacked without its plate
+    # If what is locked on is attacked without its plate, and the first look of this camp that would have attacked it
+    # (ATTACK_UNREAD)
     _particle_blind = False
+    _particle_unread = None
     _particle_same = 0
     _particle_same_at = 0.
     _particle_cleared_at = 0.
@@ -453,7 +459,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         self._particle_sheet = self._particle_locked = self._particle_missed = None
         self._particle_since, self._particle_step, self._particle_own_read = 0., (0., 0), (0., 0)
         self._particle_clear = self._particle_blind = False
-        self._particle_aim = None
+        self._particle_aim = self._particle_unread = None
         self._particle_same = self._particle_star_walks = self._particle_faces = 0
         self._particle_same_at = self._particle_cleared_at = 0.
         self._particle_own = self._particle_target = None
@@ -520,6 +526,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         sheet, self._particle_sheet = self._particle_sheet, None
         locked, self._particle_locked = self._particle_locked, None
         missed, self._particle_missed = self._particle_missed, None
+        unread, self._particle_unread = self._particle_unread, None
         if sheet is None:
             return
         file = 'not written' if sheet.cells else 'no plate'
@@ -531,6 +538,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
                 save_frame(locked, 'particle', f'{name}_locked')
             if missed is not None:
                 save_frame(missed, 'particle', f'{name}_missed')
+            if unread is not None:
+                save_frame(unread, 'particle', f'{name}_unread')
         logger.attr('ParticlePlates', f'{self._particle_looks} looks, {dict(self._particle_seen)}, '
                                       f'{sheet.left_out} left out, {file}')
 
@@ -722,8 +731,9 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     def particle_clear_own(self, seen, star):
         """
         particle_own_look() with nothing special here: any kibo of the camp that is read is attacked, wherever the star
-        is. With none in the picture it is what is locked on, if one was read a moment ago, or after SAME_LOOKS looks at
-        it. Not after a turn of the view (_field_turned).
+        is. With none in the picture it is the one locked on that was read a moment ago. With ATTACK_UNREAD it is
+        whatever is locked on, if a kibo of the camp was read a moment ago, or after SAME_LOOKS looks at it, but not
+        after a turn of the view (_field_turned).
         """
         gate, image = self._particle_gate, self.device.image
         if star is not None and gate.locked in gate.names.values():
@@ -742,9 +752,17 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             return True
         if self._field_lock_kept or self._field_turned:
             return False
-        self._particle_blind = self._particle_star_walks < STAR_WALKS and (
+        unread = self._particle_star_walks < STAR_WALKS and (
             self._particle_own_read[1] > 0 and self.is_particle_recent(*self._particle_own_read)
             or self.is_particle_same())
+        if unread and self._particle_unread is None:
+            self._particle_unread = image.copy()
+            shown = [look[0] for look in self._special_looks]
+            logger.attr('ParticleUnread', f'{gate.label}, locked on without a plate: {star}, '
+                                          f'{"attacked" if ATTACK_UNREAD else "not attacked"}, nothing special on '
+                                          f'{len(shown)} looks from the mount within '
+                                          f'{max(shown, default=0.) - min(shown, default=0.):.0f}s')
+        self._particle_blind = unread and ATTACK_UNREAD
         return self._particle_blind
 
     def particle_unsure_look(self, seen, unsure):

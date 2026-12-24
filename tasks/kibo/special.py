@@ -17,6 +17,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -61,12 +62,14 @@ CLEAR_SECONDS = 90
 CLEAR_METRES = 30.
 # The looks of the way here prove the same without a stop (is_special_seen_clear). Closer than about 12 m the marker is
 # out, and a kibo that near may stand behind a tree with its plate: every place within COVER_METRES of her has to have
-# been between LOOK_BLIND and LOOK_REACH on COVER_LOOKS looks of the last CLEAR_SECONDS. Only looks from the mount: the
+# been between LOOK_BLIND and LOOK_REACH on COVER_LOOKS looks of the last CLEAR_SECONDS, COVER_SECONDS from the first to
+# the last: a stream that stands still shows one picture for seconds. Only looks from the mount: the
 # marker reaches farther there (seen from 61 to 188 m, 12-23 10:46, on 25 pictures of 25 from the first on). A fight
 # hides it, sometimes with nothing of the fight in the picture (12-23 17:36, chased by three), but not the figure on the
 # minimap
 COVER_METRES = 20.
 COVER_LOOKS = 3
+COVER_SECONDS = 2.
 LOOK_BLIND = 14.
 LOOK_REACH = 60.
 # Two pictures closer in time may show the same moment, seconds. Her place is that of the picture before, and the mount
@@ -320,9 +323,12 @@ class SpecialWatch:
     _special_went_back = False
     # When the last fight ended, time.time(): the marker is hidden for FIGHT_HIDES more
     _special_fight_at = 0.
-    # When a look from the mount saw a fight, and those without any sign: (time, plane, (x, z), metres it may be off)
+    # When a look saw a sign, when one from the mount saw a fight, and those without any sign: (time of the picture,
+    # plane, (x, z), metres it may be off), and some pixels of the last picture
+    _special_sign_at = 0.
     _special_hidden_at = 0.
     _special_looks = ()
+    _special_look_pixels = None
 
     """
     The own follower kibo: it fights what is near, a special kibo too (live 12-23, called out beside a 星彩松野鹿)
@@ -479,7 +485,7 @@ class SpecialWatch:
             self._special_hits, self._special_last, self._special_first = 0, None, None
             return None
         # Whatever it is, the looks before did not see it
-        self._special_looks = ()
+        self._special_sign_at, self._special_looks = now, ()
         marker = markers[0]
         last = self._special_last
         same = last is not None and any(math.dist(last.point, m.point) <= SAME_MARKER for m in markers)
@@ -509,27 +515,32 @@ class SpecialWatch:
         if self.is_special_hidden():
             self._special_hidden_at = now
             return
-        looks, tracker = self._special_looks, self.minimap
+        looks, tracker, image = self._special_looks, self.minimap, self.device.image
+        pixels, before = image[::24, ::24], self._special_look_pixels
+        self._special_look_pixels = pixels.copy()
+        shown = self.device.frame_time or now
         if (now - max(self._special_hidden_at, self._special_fight_at) < FIGHT_HIDES
-                or looks and now - looks[-1][0] < LOOK_APART
+                or looks and shown - looks[-1][0] < LOOK_APART or before is not None and np.array_equal(pixels, before)
                 or not tracker.plane or tracker.position is None or (age := now - tracker.position_time) > LOOK_PLACE
-                or not self.is_in_main() or not is_minimap_plain(self.device.image)):
+                or not self.is_in_main() or not is_minimap_plain(image)):
             return
         self._special_looks = (*(look for look in looks if now - look[0] <= CLEAR_SECONDS),
-                               (now, tracker.plane, tuple(tracker.position), age * LOOK_SPEED))
+                               (shown, tracker.plane, tuple(tracker.position), age * LOOK_SPEED))
 
     def is_special_seen_clear(self):
         """
         If the looks of the way here prove that no 异色 / 闪光 / 星彩 kibo is within COVER_METRES: none of them saw a
-        sign, and each place was far enough and near enough for the marker on several. No proof for a boss, nor for what
-        comes later: is_special_here() is asked on a new picture before anything is attacked.
+        sign, and each place was far enough and near enough for the marker on several. After a sign there is no proof
+        for CLEAR_SECONDS. None for a boss either, nor for what comes later: is_special_here() is asked on a new picture
+        before anything is attacked.
 
         Returns:
             bool:
         """
         plane, here, now = self.minimap.plane, self.minimap.position, time.time()
         if (not self.SPECIAL_WATCH or game_lang() not in LOOK_CLIENTS or self._special_hits or not plane or here is None
-                or now - max(self._special_hidden_at, self._special_fight_at) < FIGHT_HIDES):
+                or now - max(self._special_hidden_at, self._special_fight_at) < FIGHT_HIDES
+                or now - self._special_sign_at < CLEAR_SECONDS):
             return False
         looks = [look for look in self._special_looks if look[1] == plane and now - look[0] <= CLEAR_SECONDS]
         if len(looks) < COVER_LOOKS:
@@ -537,10 +548,12 @@ class SpecialWatch:
         rare = RARE_SPOTS.get(plane)
         if rare is not None and any(math.dist((x, z), here) <= RARE_AROUND for x, _, z in rare[3]):
             return False
-        return all(
-            sum(LOOK_BLIND + off < math.dist(place, spot) < LOOK_REACH - off for _, _, place, off in looks)
-            >= COVER_LOOKS
-            for spot in circle_places(here, COVER_METRES))
+        for spot in circle_places(here, COVER_METRES):
+            seen = [at for at, _, place, off in looks
+                    if LOOK_BLIND + off < math.dist(place, spot) < LOOK_REACH - off]
+            if len(seen) < COVER_LOOKS or max(seen) - min(seen) < COVER_SECONDS:
+                return False
+        return True
 
     def special_sight_of(self, marker, on_minimap=False):
         """

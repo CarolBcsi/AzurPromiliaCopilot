@@ -39,6 +39,7 @@ from module.base.words import has_any_word, has_word, row_word
 from module.exception import SCHEDULER_ERRORS
 from module.ocr.ocr import Ocr
 from module.turns import TurnLimit, turn_delay, turn_stopped
+from tasks.base.popup import PUZZLE_GRID_EDITOR_CLOSE
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
 from tasks.combat.boss_catch import BossCatchMixin, boss_bar, is_boss_catchable
 from tasks.combat.field import FIELD_REFUSED, FieldCombat, FieldWorldGuard
@@ -449,7 +450,6 @@ def is_puzzle_button_ready(image, threshold: int = 160, quadrant_min: int = 20) 
 PUZZLE_GRID_DEFAULT_ELEMENTS = ('火', '风', '地', '木', '冰', '水', '雷', '光', '暗')
 PUZZLE_GRID_EDIT_BUTTON = ClickButton((500, 585, 780, 635), name='PUZZLE_GRID_EDIT')
 PUZZLE_GRID_AUTO_EQUIP_BUTTON = ClickButton((860, 600, 1100, 642), name='PUZZLE_GRID_AUTO_EQUIP')
-PUZZLE_GRID_EDITOR_CLOSE = ClickButton((1224, 6, 1264, 46), name='PUZZLE_GRID_EDITOR_CLOSE')
 OCR_PUZZLE_GRID_EDITOR = Ocr((690, 95, 960, 135), name='OCR_PUZZLE_GRID_EDITOR')
 OCR_PUZZLE_GRID_TUTORIAL = Ocr((500, 595, 760, 645), name='OCR_PUZZLE_GRID_TUTORIAL')
 

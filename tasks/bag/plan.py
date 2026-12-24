@@ -14,6 +14,10 @@ want from it: the choice is final. So here:
   then from a box; nothing is opened for an item the bag holds or can make from spare runes. A box no plan wants
   anything of stays closed: 旅伴邀约 (a character), the gear 自选箱, the 特别记忆礼盒 of BattlePass, and the rune
   boxes beyond the plans keep their value for later characters.
+- "Not read" is not "needs nothing" and not "has none", a box cannot be closed again. All select boxes wait while the
+  Planner lacks the gear of a character or the end of the bag, the rune boxes while it lacks a 星赐. Behind a member of
+  the next team that was not read nothing is opened, and what the Planner did not look for in the bag is looked for
+  before a box is opened for it.
 - No box of the client grows with the account (the contents are fixed rows of giftBagReward and the drop table, no
   level scaling), so nothing is kept back for that.
 """
@@ -21,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 from tasks.bag.keywords import GiftBox
-from tasks.grow.keywords import RuneRecipe
+from tasks.grow.keywords import RuneBox, RuneRecipe
 from tasks.item.keywords import Item
 from tasks.planner.model import item_text
 
@@ -251,6 +255,17 @@ def kibo_wants(kplan, select_eggs=()):
         if egg in eggs and bonus > 0:
             wants.append(Want(item=('pet_egg', egg), amount=1, owner='kibo egg'))
     return wants
+
+
+def star_boxes_left(boxes):
+    """
+    Args:
+        boxes (dict[GiftBox, int]): Select boxes -> count
+
+    Returns:
+        dict[GiftBox, int]: Those without the 星赐启辉礼盒 and 首领星赐秘礼
+    """
+    return {box: n for box, n in boxes.items() if RuneBox.find_or_none(box.id) is None}
 
 
 def open_all(boxes):

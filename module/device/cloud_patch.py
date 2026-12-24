@@ -302,8 +302,16 @@ APC_RUNTIME_JS = r"""
     return inst;
   }
 
+  function videoTrack(v) {
+    return v && v.srcObject && v.srcObject.getVideoTracks ? v.srcObject.getVideoTracks()[0] || null : null;
+  }
+
+  // The track of the connection that was given up last
+  let oldTrack = null;
+
   function recoverStream() {
     const v = findVideoEl();
+    oldTrack = videoTrack(v);
     if (v && v.tagName === 'VIDEO') {
       try {
         v.muted = true;
@@ -732,7 +740,7 @@ APC_RUNTIME_JS = r"""
     if (typeof MediaStreamTrackProcessor !== 'function') return 'no MediaStreamTrackProcessor';
     const v = findVideoEl();
     if (!videoMetrics(v).ready) return 'no video';
-    const track = v.srcObject && v.srcObject.getVideoTracks ? v.srcObject.getVideoTracks()[0] : null;
+    const track = videoTrack(v);
     if (!track) return 'no track';
     if (tap && tap.track !== track) closeTap('another track');
     if (track.readyState !== 'live' || track.muted) {
@@ -841,6 +849,7 @@ APC_RUNTIME_JS = r"""
       } catch {}
     }
     const m = videoMetrics(v);
+    const track = videoTrack(v);
     const w = window.__apcWlcg || null;
     const ps = window.__apcPlayStore?.getState?.() || null;
     const ts = window.__apcTermStore?.getState?.() || null;
@@ -867,6 +876,8 @@ APC_RUNTIME_JS = r"""
       readyState: m.readyState,
       videoPaused: m.paused,
       hasSrcObject: m.hasSrc,
+      trackLive: !!track && track.readyState === 'live' && !track.muted,
+      trackNew: !!track && track !== oldTrack,
       visibilityState: document.visibilityState || '',
       rtcType: w && w.configs ? w.configs.rtcType : null,
       codecType: w && w.sdkData ? String(w.sdkData.codecType || '') : null,

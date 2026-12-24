@@ -263,7 +263,8 @@ class PlateGate:
         Args:
             star (tuple[int, int]): lock_star() if it is known
             tags (bool): If a plate that is not read is looked at once more by the names on the whole screen, three OCR
-                passes of 1.7 s in all (12-25). It never becomes a sure one by that, it only does not pause
+                passes of 1.7 s in all (12-25). It never becomes a sure one by that. It pauses if that is another name,
+                and does not if it is one of the group; without it the corridor alone decides
 
         Returns:
             list[KiboPlate]: The plates of other kibo among `plates`, all of them before the objective is confirmed

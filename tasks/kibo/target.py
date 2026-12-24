@@ -37,20 +37,28 @@ SPOT_LINK = 20.
 BOSS_EXCLUSION_METRES = 25.
 # A kibo in sight belongs to a camp within this many metres (12-20: a plate of a camp 33 m away)
 NEAR_CAMPS = 45.
+# Camps of birds and 摩空球 that hang more than AIR_METRES over any ground the navigation mesh has below them,
+# 19 to 113 m: out of reach of a card. Every other camp is less than 10 m up. No species has only these
+AIR_METRES = 15.
+AIR_CAMPS = frozenset({
+    (100000, 494.2, 72.3), (100000, 364, -11.2), (100000, 303.5, -9),
+    (101000, -140.4, -22.2), (101000, -212.4, -69.4), (101000, 244.3, 547.4),
+})
 # Seconds of a teleport and of the look around at a spot, metres a second on the way, to rank spots by their time
 TELEPORT_SECONDS = 20.
 SPOT_SECONDS = 60.
 WAY_SPEED = 6.
-# Hours before a kibo stands again where one was caught. Production 12-07..16: after a catch the 菜鸡 / 加杜 spots of
-# 缘岩山地 stayed empty through the next 04:00 and were full again 24-32 h later
-RESPAWN_HOURS = 24
 # Seconds until a camp is back (`spawnerReborn` 6|600), and one with another rule: 5|1|4 comes back at 04:00, one
-# without a rule (加杜 4500136, the only one) most likely not on the same day
+# without a rule (加杜 4500136, the only one) most likely not on the same day. Live 12-21: all 9 times the farm came
+# back to a camp 17 min to 18 h after a catch there, a kibo is on the kept frames
 FIGHT_REBORN_SECONDS = 600
 REBORN_DAY = 86400
 REBORN_DAILY = '5|1|4'
-# Chance of a kibo at a camp never visited (production 12-02..24: one in sight on 72 of 188 visits within 15 m of a
-# camp), and at a spot with a catch or only a lock in the old log that has no visits written
+# Version of the look for plates. Until 0.4.20 (1) a kibo often stood in sight and was not seen: at 11 of 16 camps
+# booked empty on 12-21 one of its own kibo is on the frames. The empty looks of an older version do not count
+LOOK = 2
+# Chance of a kibo at a camp never visited (production 12-02..24, with the look of version 1: one in sight on 72 of 188
+# visits within 15 m of a camp), and at a spot with a catch or only a lock in the old log that has no visits written
 SPOT_PRIOR = 0.38
 SPOT_PRIOR_KNOWN = 0.6
 SPOT_PRIOR_SEEN = 0.45
@@ -125,11 +133,12 @@ def camp_fights(source):
         source (KiboSource | None):
 
     Returns:
-        list[tuple]: Of its fights the camps: no boss, none next to a world boss
+        list[tuple]: Of its fights the camps: no boss, none next to a world boss, none high in the air
     """
     if source is None:
         return []
-    return [f for f in source.fights if f[3] != 'boss' and not near_world_boss(f[0], f[1:3])]
+    return [f for f in source.fights
+            if f[3] != 'boss' and tuple(f[:3]) not in AIR_CAMPS and not near_world_boss(f[0], f[1:3])]
 
 
 @dataclass(frozen=True)
@@ -369,6 +378,14 @@ def spot_prior(spot):
     return 1 - (1 - SPOT_PRIOR) ** min(max(spot.item_id, 1), SPOT_CAMPS)
 
 
+def only_found(visits, found):
+    """
+    Returns:
+        list[int]: [visits, visits that found a kibo] of an older look (LOOK) without its empty ones
+    """
+    return [min(visits, found)] * 2
+
+
 class KiboSpotLog:
     """
     Where kibo were found: config/<config name>.kibo.json, spot key -> visits, visits with a kibo there (sighted),
@@ -385,7 +402,11 @@ class KiboSpotLog:
             file (ConfigFile):
         """
         self.file = file
-        self.spots = file.load().get('spots', {})
+        data = file.load()
+        self.spots = data.get('spots', {})
+        if data.get('look', 1) != LOOK:
+            for entry in self.spots.values():
+                entry.update(zip(('visits', 'sighted'), only_found(entry.get('visits', 0), entry.get('sighted', 0))))
 
     @classmethod
     def for_config(cls, config):
@@ -442,8 +463,8 @@ class KiboSpotLog:
         """
         Returns:
             float: The chance of a kibo at a spot now: kibo were there on this share of the visits (an empty spot
-                drops after a few visits, one that has kibo on most days stays first), far lower for RESPAWN_HOURS
-                after a catch there
+                drops after a few visits, one that has kibo on most days stays first), far lower after a catch
+                there until the camp is back
         """
         now = time.time() if now is None else now
         entry = self.spots.get(spot.key)
@@ -456,9 +477,9 @@ class KiboSpotLog:
             value = (SPOT_PRIOR_KNOWN if entry.get('caught') else SPOT_PRIOR_SEEN if entry.get('seen')
                      else spot_prior(spot))
         caught_time = entry.get('caught_time', 0)
-        if caught_time and now - caught_time < RESPAWN_HOURS * 3600:
+        if now - caught_time < REBORN_DAY and now - caught_time < camp_reborn(spot.plane, spot.position):
             value *= .25
         return value
 
     def save(self):
-        self.file.save({'spots': dict(sorted(self.spots.items()))})
+        self.file.save({'look': LOOK, 'spots': dict(sorted(self.spots.items()))})

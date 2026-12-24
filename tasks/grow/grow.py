@@ -495,6 +495,14 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         """
         return {}
 
+    @cached_property
+    def gear_failed(self):
+        """
+        Returns:
+            list[int]: Roster rows whose 装备替换 did not open, since one did
+        """
+        return []
+
     def gear_worn_read(self, row):
         """
         Read what a team member wears, its 灵子 is on the same page.
@@ -505,16 +513,19 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         """
         self.character_show(row)
         gear = self.equip_peek()[1]
-        if self.soul_worn is None and not gear:
+        if gear is None:
             # 装备替换 did not open: nothing is known, not that nothing is worn
+            self.gear_failed.append(row)
             return
+        self.gear_failed.clear()
         self.gear_worn[row] = gear
         self.member(row).soul = self.soul_worn
 
     def grow_gear_read(self, rows):
         """
         Returns:
-            dict[int, tuple[str, tuple[GearState, ...]]]: Roster row -> (name, the pieces it wears)
+            dict[int, tuple[str, tuple[GearState, ...] | None]]: Roster row -> (name, the pieces it wears, None if they
+                could not be read)
 
         Pages:
             in: Any
@@ -525,9 +536,10 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
             name = self.member(row).name or self.member_look(row).name
             if name is None:
                 continue
-            if row not in self.gear_worn:
+            # A second try, but not where the page opens for nobody: that takes REPLACE_LIMIT seconds each
+            if row not in self.gear_worn and not (row in self.gear_failed and len(self.gear_failed) >= 2):
                 self.gear_worn_read(row)
-            out[row] = name, self.gear_worn.get(row, ())
+            out[row] = name, self.gear_worn.get(row)
         return out
 
     def grow_gear_plan(self, rows, player_level):
@@ -552,6 +564,9 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         carries = [row for row, (name, _) in members.items() if is_carry(name, squad)]
         order = []
         for row, (name, gear) in members.items():
+            if gear is None:
+                logger.warning(f'Gear of {name} not read, it stays as it is in this run')
+                continue
             plan = gear_plan(name, squad, player_level)
             goals = gear_goals(gear, plan, row in carries)
             missing = [piece.cn for piece in plan.missing(gear)] if plan is not None else []

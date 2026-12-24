@@ -738,6 +738,7 @@ def test_the_word_special_on_the_screen_proves_nothing(monkeypatch, names):
 
 def test_what_is_locked_on_without_a_plate(monkeypatch):
     """12-24, 菇噜噜 at (866, 1110): she lands in a fir tree, its leaves cover the plate of the kibo next to her"""
+    monkeypatch.setattr(farm, 'ATTACK_UNREAD', True)
     camp = _Camp(monkeypatch, {}, STAR, clear=True)
     with camp.ui.particle_gate(CAMP):
         for shown, done in ((50., []), (50.6, []), (51., ['attack', 'walk 1.4']), (52., ['attack', 'walk 1.4'] * 2),
@@ -771,3 +772,26 @@ def test_no_names_on_the_whole_screen_before_a_fight(monkeypatch):
     with camp.ui.particle_gate(CAMP):
         camp.looks(2)
     challenge_plates.read_labels.assert_not_called()
+
+
+@pytest.mark.parametrize('seen', [{}, {OVER: READ_OWN}])
+def test_what_is_locked_on_without_a_plate_is_written_down(monkeypatch, seen):
+    """Switched off until the ride alone was seen to be proof enough: a line and a picture, no attack"""
+    camp = _Camp(monkeypatch, {OVER: READ_OTHER} if not seen else seen, STAR, clear=True)
+    camp.ui._special_looks = [(at, 100000, (0., 0.), 0.) for at in (10., 12., 15.)]
+    monkeypatch.setattr(farm, 'save_sheet', lambda *args, **kwargs: '')
+    saved = []
+    monkeypatch.setattr(farm, 'save_frame', lambda image, folder, name: saved.append(name))
+    with camp.ui.particle_gate(CAMP):
+        camp.looks(2 if seen else 0)
+        before = camp.done.count('attack')
+        # Its plate is gone, and the star is on something far from the kibo that was read
+        camp.ui.raw, camp.ui._field_lock_kept = [], False
+        monkeypatch.setattr(farm, 'lock_star', lambda image: (1000, 600))
+        for shown in (50., 51., 52.):
+            camp.ui.device.frame_time = shown
+            camp.looks(1, locked=True)
+    assert camp.done.count('attack') == before and camp.ui._field_idle
+    assert camp.lines['ParticleUnread'].endswith('not attacked, nothing special on 3 looks from the mount within 5s')
+    camp.ui.particle_sheet_keep(CAMP)
+    assert '100000_10_20_unread' in saved

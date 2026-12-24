@@ -3,16 +3,22 @@ MapControl.goto around what the walk grid does not know, and riding long walks, 
 replaced by a straight move that stops in front of walls.
 """
 import math
+from types import SimpleNamespace
 
 import numpy as np
+from alasio.base.image.imfile import image_load
+from alasio.ext import env
 from alasio.testing.screenshot import image
 
+from module.base.button import get_button
+from module.config.config import Config
 from module.config.config_file import ConfigFile
 
 from tasks.map.control.control import MapControl, MountMotion
 from tasks.map.control.state import MOUNT_AREA
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.route.walk import WalkPath
+from tests.sim import SimDevice
 
 
 def plan_of(points):
@@ -1220,3 +1226,51 @@ class TestUnknownRide:
         assert main.nav_stats['unknown_ride'] == 1
         # On foot from there on, it is looked at once and not again
         assert not main.nav_riding
+
+
+class TestPageOverTheWalk:
+    """
+    Live 12-24 23:13: the X of a page was tapped 2 s after its picture, the page was gone and the tap opened 角色 from
+    the HUD. The walk looked for its minimap for a minute, then the task ended as stuck
+    """
+
+    class World(SimDevice):
+        page = None
+
+        def render(self):
+            return image_load(f'{env.PROJECT_ROOT}/collection/{self.page or "map/minimap/landing_wolf_icons"}.webp')
+
+        def on_click(self, button):
+            if button.name == 'MENU_CLOSE':
+                self.page = None
+
+    def test_on_foot(self, monkeypatch, clock):
+        import time
+        monkeypatch.setattr(time, 'time', clock.perf_counter)
+        main = MapControl(Config('template'), device=self.World(clock))
+        steps, start = [], clock.now
+
+        def update(image, now=None, rotation=True):
+            steps.append(1)
+            if len(steps) == 5:
+                main.device.page = 'grow/character_member'
+            return SimpleNamespace(position=(0., min(4. * len(steps), 60.)), local=True, camera=None, rotation=None)
+
+        def look():
+            assert clock.now - start < 60, 'the device takes the game for stuck here'
+            main.device.screenshot()
+            return clock.now
+
+        stick = SimpleNamespace(camera=0., is_down=False, held=0)
+        stick.steer = lambda bearing, run=False: setattr(stick, 'is_down', True)
+        stick.release = lambda: setattr(stick, 'is_down', False)
+        stick.jump = stick.dash = lambda: None
+        main.__dict__.update(minimap=FakeTracker((0., 0.)), joystick=stick, map_screenshot=look)
+        main.minimap.update = update
+        main.device.stuck_record_clear = main.device.click_record_clear = lambda: None
+        main.nav_height_track = lambda position: None
+        # The bar is masked on the frame
+        main.hp_ratio = lambda: 1.
+        assert main._goto(Waypoint((0., 60.)), end=True) == ['arrive']
+        assert [get_button(b).name for b in main.device.clicks] == ['MENU_CLOSE']
+        assert main.nav_stats['page_left'] == 1

@@ -111,6 +111,20 @@ class TestChoice:
             main.config.BattlePass.SoulBox = False
 
 
+    def test_close_with_a_member_not_read(self, clock):
+        # Two tags of three: the third could be the one who needs another 灵子, the pick cannot be undone
+        main = BattlePass(Config('template'), device=SoulPage(clock))
+        main.config.BattlePass.SoulChoice = True
+        main.team_professions = Counter({3: 1, 4: 1})
+        try:
+            assert not main.battle_pass_claim_all()
+            assert [str(c) for c in main.device.clicks] == ['SOUL_CHOICE_CLOSE']
+            assert main.config.BattlePass.SoulBox
+        finally:
+            main.config.BattlePass.SoulChoice = False
+            main.config.BattlePass.SoulBox = False
+
+
 class TeamPage(SimDevice):
     def render(self):
         return frame('base/team')
