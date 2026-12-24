@@ -50,6 +50,9 @@ GEAR_SLOT_FILLED = 0.08
 STAR_TAB = ClickButton((235, 660, 315, 686), name='STAR_TAB')
 # 装备强化: the current level of "02 » 03", the materials, the 尤尼 of 强化
 OCR_GEAR_LEVEL = Digit((988, 128, 1036, 166), name='OCR_GEAR_LEVEL')
+# That level and the first stats below it. They move until the page takes the next tap on 强化, the button itself is
+# still long before: see gear_level_bought()
+GEAR_NUMBERS = ClickButton((985, 125, 1235, 300), name='GEAR_NUMBERS')
 GEAR_MATERIALS = tuple((x1 + 4, 557, x2 - 4, 579) for x1, x2 in ((860, 947), (955, 1042), (1050, 1137), (1145, 1232)))
 # The line in the colour of the item's quality runs over the top rows of the cell: the gold one of 幻彩的灵粹 counted as
 # red text (12-23: 23/1 was short, 霜雪万年 stayed at +12). Red pixels of a count: 18 to 54, none in a white one
@@ -64,6 +67,8 @@ STAR_COST_GAP = 15
 OCR_STAR_OWNED = OcrBagUni((1160, 24, 1252, 52), name='OCR_STAR_OWNED')
 # From here on the pill of the 尤尼 owned is abbreviated and says only how many there are at least: '1m' for 1,254,560
 UNI_ABBREVIATED = 1_000_000
+# Taps on 强化 for one level: the second one only after a page that says the first did nothing, see gear_level_buy()
+GEAR_TAPS = 2
 # 临阶预览: the rank and the next one ("Lv.1 >> Lv.2"), the 尤尼 on its button, the 尤尼 owned
 OCR_RANK_UP_RANK = OcrRankUp((780, 305, 945, 333), name='OCR_RANK_UP_RANK')
 OCR_RANK_UP_COST = Digit((904, 521, 956, 544), name='OCR_RANK_UP_COST')
@@ -525,12 +530,10 @@ class GrowGear(GrowSoul):
                 if cost and uni - cost < uni_reserve:
                     self.gear_items_short.add(UNI)
                 break
-            self.device.click(GEAR_ENHANCE_CONFIRM)
             highest = level + 1 >= gear.max_level if gear is not None else None
-            if not self.gear_level_bought(level, uni, cost, highest):
-                logger.warning('No 尤尼 spent on the tap, stop')
+            if not self.gear_level_buy(level, uni, cost, highest):
+                logger.warning(f'+{level + 1} not bought, stop')
                 break
-            self.device.click_record_remove(GEAR_ENHANCE_CONFIRM)
             level += 1
             spent += cost
             for item, amount in step:
@@ -541,8 +544,8 @@ class GrowGear(GrowSoul):
                 break
             if goal is not None and level >= goal:
                 break
-            # The next level's materials fade in; at the highest level there is no 强化 any more
-            self.wait_until_stable(GEAR_ENHANCE_CONFIRM)
+            # A tap before the numbers are still is lost; at the highest level there is no 强化 any more
+            self.wait_until_stable(GEAR_NUMBERS)
             if not self.appear(GEAR_ENHANCE_CONFIRM):
                 logger.info(f'Highest level +{level}')
                 break
@@ -553,13 +556,47 @@ class GrowGear(GrowSoul):
         self.gear_leave()
         return level - start
 
+    def gear_level_buy(self, level, uni, cost, highest):
+        """
+        Tap 强化 for one level. A tap the game did not take is made again, but only on a page that says after the full
+        wait that nothing was bought: the same level, cost and 尤尼, and 强化 there and still. On any other page the
+        level is on its way, it gets the wait once more and no tap.
+
+        Args:
+            As gear_level_bought()
+
+        Returns:
+            bool: If the level was bought
+
+        Pages:
+            in: 装备强化
+        """
+        for tap in range(GEAR_TAPS):
+            if tap:
+                logger.warning(f'The tap for +{level + 1} did nothing, once more')
+            self.device.click(GEAR_ENHANCE_CONFIRM)
+            if self.gear_level_bought(level, uni, cost, highest):
+                self.device.click_record_remove(GEAR_ENHANCE_CONFIRM)
+                return True
+            self.wait_until_stable(GEAR_NUMBERS)
+            image = self.device.image
+            if not (self.appear(GEAR_ENHANCE_CHECK) and self.appear(GEAR_ENHANCE_CONFIRM)
+                    and OCR_GEAR_LEVEL.ocr_single_line(image) == level
+                    and OCR_GEAR_COST.ocr_single_line(image) == cost and OCR_UNI.ocr_single_line(image) == uni):
+                return self.gear_level_bought(level, uni, cost, highest)
+        return False
+
     def gear_level_bought(self, level, uni, cost, highest):
         """
-        Wait for the level after a tap on 强化. It turns ~2 s after the tap, after a flash. The 尤尼 owned drop by the
-        cost of the button: that is the level bought, also at the last level where the page shows the highest level
-        alone (no 强化, the level read fails there: three rarity-2 pieces were read as stuck at +6 at their +7). At
-        1,000,000 尤尼 and more the pill shows an abbreviated '1m', there the level read counts, and for the last level
-        that 强化 is gone (12-23: a ring at its +12 counted as not bought).
+        Wait until the level has turned after a tap on 强化. The 尤尼 owned drop by the cost of the button half a second
+        after the tap: that is the level bought. Then a flash, the level turns after 2 s, the stats below it fade in
+        until 2.5 s (JP 12-24, 30 frames a second; up to 3.4 s on a busy host), and a tap before that is lost: the
+        next one waits for GEAR_NUMBERS. In the logs of 12-02 to 12-23 the 5 taps made 1.6 to 2.1 s after the last one
+        were lost, the 97 made after 2.9 s or more bought (issue #75: every piece stopped at +1).
+        The highest level is shown alone (no 强化, the level read fails there: three rarity-2 pieces were read as stuck
+        at +6 at their +7), nothing is tapped after it. At 1,000,000 尤尼 and more the pill shows an abbreviated '1m',
+        there the level read counts, and for the last level that 强化 is gone (12-23: a ring at its +12 counted as not
+        bought).
 
         Args:
             level (int): Level before the tap
@@ -571,15 +608,20 @@ class GrowGear(GrowSoul):
             bool: If the level was bought
         """
         gone = Timer(1.5, count=3)
+        # Where the level is misread the page has turned this long after the 尤尼 dropped
+        turned = Timer(3, count=5)
         for _ in self.loop(timeout=8):
             if self.handle_level_up_popup():
                 continue
             if not self.appear(GEAR_ENHANCE_CHECK):
                 continue
-            if uni < UNI_ABBREVIATED:
-                if OCR_UNI.ocr_single_line(self.device.image) == uni - cost:
+            if not turned.started() and 0 < cost and uni < UNI_ABBREVIATED \
+                    and OCR_UNI.ocr_single_line(self.device.image) == uni - cost:
+                if highest:
                     return True
-                continue
+                turned.start()
+            if turned.started() and turned.reached():
+                return True
             if highest is not False:
                 if self.appear(GEAR_ENHANCE_CONFIRM):
                     gone.clear()
@@ -589,9 +631,9 @@ class GrowGear(GrowSoul):
                     return True
                 if highest:
                     continue
-            if OCR_GEAR_LEVEL.ocr_single_line(self.device.image) > level:
+            if OCR_GEAR_LEVEL.ocr_single_line(self.device.image) == level + 1:
                 return True
-        return False
+        return turned.started()
 
     def gear_leave(self):
         """
