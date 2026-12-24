@@ -76,8 +76,11 @@ AT_WILD_SPOT_METRES = 6.0
 # 森彩灵蝶 gone after the fifth)
 BOSS_DAILY_LIMIT = 5
 # A boss with clears left that is not seen: seconds until the next look, longer from look to look. The look may have
-# missed it (live 12-21: nobody at 07:55, there at 08:00), the player may have beaten it, or the story is not there yet
-BOSS_ABSENT_RETRY = (180, 600, 1800, 5400, 14400)
+# missed it (live 12-21: nobody at 07:55, there at 08:00), the player may have beaten it, or the story is not there yet.
+# One or two looks that missed it do not end the run of a farm for this boss alone (kibo.py FARM_MAX_WAIT)
+BOSS_ABSENT_RETRY = (60, 120, 600, 1800, 5400, 14400)
+# Results of a boss visit that say it stands there
+BOSS_SEEN = ('caught', 'died', 'escaped', 'missed', 'refused', 'shiny', 'box_full', 'card_unreadable')
 # Chance of a kibo at a spot on its first visit after the 04:00 refresh (everything is up then, the odds of a special
 # one are 5x: petDailyRefreshProb), and at a boss with clears left
 FIRST_SWEEP_CHANCE = {'fight': 0.9, 'wild': 0.4}
@@ -1757,6 +1760,8 @@ class KiboFarmMixin(WalkLimitMixin):
                 safe = self.farm_marker(self.special_after_fight())
                 status = outcome.status
                 stats.visit(spot, status)
+                if status in BOSS_SEEN:
+                    state.absent.pop(spot.key, None)
                 if status in ('caught', 'died'):
                     boss_failures = 0
                     state.boss_cleared(spot, now_ts)

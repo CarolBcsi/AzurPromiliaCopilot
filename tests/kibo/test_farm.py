@@ -21,7 +21,7 @@ from tasks.kibo.farm import (
     select_next_farm_spot,
     species_family,
 )
-from tasks.kibo.kibo import KiboCatch
+from tasks.kibo.kibo import FARM_MAX_WAIT, KiboCatch
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.stock import CardStockRecord
 from module.base.server_day import SERVER_TZ, server_day
@@ -426,6 +426,24 @@ class TestKiboFarmLoop:
         assert caught == 2
         assert main.reloads == ['boss:1001004', 'boss:1001004']
         assert len(main.boss_calls) == 3
+
+    def test_a_missed_look_does_not_stop_a_farm_of_one_boss(self, tmp_path):
+        # Two looks in a row miss it: the same run goes on, minutes later. A boss that was seen starts the pauses anew
+        main = StubFarmKibo(tmp_path, outcomes=[
+            BossCatchOutcome(status='none'), BossCatchOutcome(status='none'), BossCatchOutcome(status='escaped'),
+            BossCatchOutcome(status='none'), BossCatchOutcome(status='caught', throws=1, cards_spent=1)])
+        main.field_retreat = lambda: None
+        start = main.now[0]
+        caught = main.kibo_farm(
+            '森彩灵蝶',
+            count=1,
+            method='boss_only',
+            max_wait=FARM_MAX_WAIT,
+            now_fn=lambda: main.now[0],
+            sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s),
+        )
+        assert caught == 1 and main.kibo_farm_next is None
+        assert max(BOSS_ABSENT_RETRY[:2]) <= FARM_MAX_WAIT and main.now[0] - start < 300
 
     def test_boss_not_seen_is_looked_for_again(self, tmp_path):
         # Not there many times in a row: longer and longer pauses, but its clears are not used up. Then it is there
