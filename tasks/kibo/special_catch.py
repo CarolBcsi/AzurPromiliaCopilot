@@ -2555,9 +2555,9 @@ class SpecialKiboCatch(KiboCatch):
                 self._rare = False
                 return self.special_run()
             if result == 'caught' and self.caught_kibo is None and plane in RARE_SPOTS:
-                # Its notice was not read (12-22), the lock panel had the number
+                # Its notice was not read (12-22). The number of the last lock may be of a kibo beside it
                 record = self.kibo_catch_record()
-                record.set(RARE_SPOTS[plane][0], (self.aim_progress or 0) + 1)
+                record.caught(RARE_SPOTS[plane][0])
                 record.save()
             if result == 'caught' and self.caught_kibo is not None and self.caught_kibo.id == self.rare_species:
                 self.rare_record.row(plane)['state'] = 'done'
