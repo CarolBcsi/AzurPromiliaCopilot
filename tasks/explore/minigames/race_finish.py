@@ -160,7 +160,7 @@ def land_at_finish(ui, spec, height):
     logger.info(f'T02 pl={spec.id}: flight to the finish chests at {(x, z, y)}: {result}')
 
 
-def _closed_chests(ui, places):
+def closed_chests(ui, places):
     """
     The HUD shows every closed chest nearby: 1 to 3 at each finish of 12-24 until they were opened, none after
 
@@ -204,12 +204,12 @@ def _closed_after(ui, places, before):
         before: How many were closed before one was opened
 
     Returns:
-        list[tuple] | None: See _closed_chests()
+        list[tuple] | None: See closed_chests()
     """
     fades = Timer(FADES, count=3).start()
-    left = _closed_chests(ui, places)
+    left = closed_chests(ui, places)
     while left is not None and len(left) >= before and not fades.reached():
-        left = _closed_chests(ui, places)
+        left = closed_chests(ui, places)
     return left
 
 
@@ -327,7 +327,7 @@ def open_finish_chests(ui, spec):
         tuple[int, bool]: How many were opened, and if none is left
     """
     places = [spec.object_world_pos(o) for o in spec.objects_by_tag(*TIERS)]
-    closed, opened, walks = _closed_chests(ui, places), 0, [0] * len(places)
+    closed, opened, walks = closed_chests(ui, places), 0, [0] * len(places)
     stays = False
     for _ in range(CHEST_TRIES):
         if not closed or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
@@ -337,7 +337,7 @@ def open_finish_chests(ui, spec):
             _walk_to_chest(ui, spec, places, i, walks[i])
             walks[i] += 1
         stays = not ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., taps=4, retap=1.2, settle=.6)
-        left = _closed_chests(ui, places) if stays else _closed_after(ui, places, len(closed))
+        left = closed_chests(ui, places) if stays else _closed_after(ui, places, len(closed))
         if left is not None or not stays:
             opened += 1 if left is None else max(0, len(closed) - len(left))
             closed = left
