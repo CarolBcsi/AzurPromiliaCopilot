@@ -1,13 +1,22 @@
+import os
+
+import pytest
+
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.freebies.asset import (
     CODEX_LEVEL_UP, CODEX_REWARD, MENU_GOTO_CODEX, MENU_GOTO_JOURNEY, MENU_GOTO_SHOP, SHOP_CHECK, SHOP_DAY_CLAIM,
     SHOP_DIALOG_CLOSE, SHOP_FREE_CLAIM, SHOP_GOTO_FEATURED, SHOP_GOTO_GIFT, SHOP_TAB_FEATURED_ON, SHOP_TAB_GIFT_ON)
-from tasks.base.page import page_codex, page_event, page_journey, page_menu, page_shop
+from module.config.config import Config
 from module.ocr.ocr import Ocr
+from tasks.base.page import page_codex, page_event, page_journey, page_menu, page_shop
 from tasks.freebies.event import EVENT_CONTENT, EVENT_TAB_LIST
 from tasks.freebies.freebies import Freebies
 from tasks.freebies.shop import FREE_CLAIM_TEXT, SHOP_DIALOG_CONFIRM
+from tests.sim import SimDevice
+
+FRAMES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'collection', 'freebies')
 
 
 def shop_sub_tab(main):
@@ -271,14 +280,14 @@ class TestShop:
         # Dialog of Lv.20见闻凭证: "购买后获得以下道具", confirmed by 免费领取
         assert main.appear(SHOP_DIALOG_CLOSE)
         assert not main.appear(SHOP_CHECK)
-        assert main.handle_shop_dialog()
+        assert main.handle_shop_dialog() == 'claim'
         assert str(main.device.clicks[-1]) == 'SHOP_DIALOG_CONFIRM'
 
     @image('freebies/shop_dialog_daily_box.webp')
     def test_dialog_daily_box(self, main: Freebies):
         # Dialog of 每日惊喜盒子 with a quantity selector at 1, confirmed by 免费领取, quantity untouched
         assert main.appear(SHOP_DIALOG_CLOSE)
-        assert main.handle_shop_dialog()
+        assert main.handle_shop_dialog() == 'claim'
         assert [str(c) for c in main.device.clicks] == ['SHOP_DIALOG_CONFIRM']
 
     @image('freebies/shop_day_claimable.webp')
@@ -329,7 +338,7 @@ class TestShopClaimed:
         assert not main.device.clicks
         # Without a confirm before, a dialog that does not read 免费领取 is closed
         main.interval_clear(SHOP_DIALOG_CONFIRM, interval=6)
-        assert main.handle_shop_dialog()
+        assert main.handle_shop_dialog() == 'close'
         assert str(main.device.clicks[-1]) == 'SHOP_DIALOG_CLOSE'
 
     @image('freebies/shop_free_pack_claimed.webp')
@@ -344,3 +353,39 @@ class TestShopClaimed:
         assert main.ui_get_current_page() == page_shop
         assert main.shop_free_packs() == []
         assert not main.appear(SHOP_DAY_CLAIM)
+
+
+class PackShop(SimDevice):
+    """启程补给 with one free pack. `dialogs`: the frames its button opens, one tap after the other"""
+
+    def __init__(self, clock, dialogs, left):
+        self.dialogs = list(dialogs)
+        # The page behind a dialog that was closed
+        self.left = left
+        self.frame = 'shop_free_pack'
+        super().__init__(clock)
+
+    def render(self):
+        return image_load(os.path.join(FRAMES, f'{self.frame}.webp'))
+
+    def on_click(self, button):
+        name = str(button)
+        if name == 'SHOP_FREE_PACK':
+            self.frame = self.dialogs.pop(0)
+        elif name == 'SHOP_DIALOG_CLOSE':
+            self.frame = self.left
+        elif name == 'SHOP_DIALOG_CONFIRM':
+            self.frame = 'shop_free_pack_claimed'
+
+
+class TestShopCount:
+    @pytest.mark.parametrize('dialogs, left, claimed', [
+        (['shop_dialog_free_pack'], 'shop_free_pack', 1),
+        # A dialog without 免费领取 is closed, that is no claim (issue #75)
+        (['shop_dialog_confirming'], 'shop_free_pack_claimed', 0),
+        # Read badly once: closed, opened again and claimed
+        (['shop_dialog_confirming', 'shop_dialog_free_pack'], 'shop_free_pack', 1),
+    ], ids=['free', 'not free', 'not read at first'])
+    def test_closed_is_not_claimed(self, clock, dialogs, left, claimed):
+        main = Freebies(Config('template'), device=PackShop(clock, dialogs, left))
+        assert main.shop_claim_free() == claimed

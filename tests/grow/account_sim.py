@@ -5,8 +5,9 @@ GrowSim is the game as Grow sees it, one level above the pixels: it knows the ac
 and answers "is this asset in sight" and "what does this area say". The task runs on it unchanged from its first page
 to its last, so a faster way through the pages is compared by the account it leaves behind (tests/grow/test_spent.py).
 
-A click takes effect after a moment, the texts of a character a moment after its portrait is marked, 装备强化 turns to
-the next level 2 s after the tap: like on 2026-12-23 (production log 05:21-05:37).
+A click takes effect after a moment, the texts of a character a moment after its portrait is marked: like on
+2026-12-23 (production log 05:21-05:37). On 装备强化 the 尤尼 and the materials drop at once, the level turns after a
+flash and the stats fade in. Until then 强化 looks as if it took the next tap, which it does not (issue #75).
 """
 import copy
 import random
@@ -24,7 +25,7 @@ from tasks.daily.keywords import ActivityQuest_3, ActivityQuest_4, ActivityQuest
 from tasks.grow import character, gear, grow
 from tasks.grow.cells import Cell
 from tasks.grow.character import ROSTER_PITCH, ROSTER_Y, UNI_PER_EXP
-from tasks.grow.gear import GEAR_MATERIALS, GEAR_SLOT_IDS
+from tasks.grow.gear import GEAR_MATERIALS, GEAR_NUMBERS, GEAR_SLOT_IDS
 from tasks.grow.keywords import ExpItem, Gear, GearQuality, GrowLine, Soul
 from tasks.planner.model import UNI
 from tasks.planner.scan import REPLACE_TAB_ASSETS, REPLACE_TAB_LABELS
@@ -33,8 +34,11 @@ from tests.sim import SimDevice
 # Seconds a text read takes (05:21-05:37: 1,515 reads in 341 s) and a screenshot with the matches of its frame
 OCR_COST = 0.2
 SCREENSHOT_COST = 0.3
-# Seconds after a click until the next page is there, the texts of another character, the next level of a piece
-PAGE, TEXTS, ENHANCE = 0.8, 1.2, 2.0
+# Seconds after a click until the next page is there, the texts of another character
+PAGE, TEXTS = 0.8, 1.2
+# Seconds after a tap on 强化 until the 尤尼 and the cells of the materials show it, until the level does, and until the
+# stats below it stand and the page takes the next tap (JP 12-24, a recording of +7 to +8)
+ENHANCE_PAID, ENHANCE_TURNED, ENHANCE = 0.45, 1.95, 2.55
 
 
 @dataclass
@@ -86,7 +90,7 @@ class Account:
 
 
 class GrowSim(SimDevice):
-    screenshot_cost = SCREENSHOT_COST
+    screenshot_cost, ocr_cost = SCREENSHOT_COST, OCR_COST
 
     def __init__(self, clock, account):
         self.account = account
@@ -110,6 +114,14 @@ class GrowSim(SimDevice):
         # Taps on items in one go, and which of them the game does not take: {3} is the third of every series
         self.lost = set()
         self.series, self.tapped_at = 0, 0.
+        # The flash after a tap on 强化: when it was, 尤尼 and level before it. The taps made in it
+        self.enhanced = (-9., 0, 0)
+        self.flash_taps = 0
+        # Taps on 强化 the game does not take for another reason: {3} is the third one
+        self.enhance_lost = set()
+        # Seconds the server takes for its answer
+        self.enhance_delay = 0.
+        self.enhance_taps = 0
         # Taps on the roster the game does not take: {2} is the second one
         self.roster_lost = set()
         self.roster_taps = 0
@@ -169,6 +181,12 @@ class GrowSim(SimDevice):
     @property
     def piece(self):
         return self.who.gear.get(self.slot)
+
+    @property
+    def piece_level(self):
+        """Level 装备强化 shows of the piece, during the flash still the one before"""
+        at, _, level = self.enhanced
+        return level if self.clock.now < at + self.enhance_delay + ENHANCE_TURNED else self.piece[1]
 
     def level_items(self):
         """Items of the next level of the piece open on 装备强化, without the 尤尼, and the 尤尼"""
@@ -239,14 +257,20 @@ class GrowSim(SimDevice):
 
     def read_cost(self, n):
         self.reads += n
-        self.clock.tick(OCR_COST * n)
+        self.clock.tick(self.ocr_cost * n)
 
     """
     Clicks
     """
 
     def render(self):
-        return np.zeros((720, 1280, 3), dtype=np.uint8)
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        since = self.clock.now - self.enhanced[0] - self.enhance_delay
+        if ENHANCE_TURNED <= since < ENHANCE:
+            # The stats of the next level fade in, 强化 below them is still all the time
+            x1, y1, x2, y2 = GEAR_NUMBERS.area
+            image[y1:y2, x1:x2] = 1 + int(since * 99) % 250
+        return image
 
     def on_click(self, button):
         self.settle()
@@ -294,11 +318,18 @@ class GrowSim(SimDevice):
         elif page == 'enhance' and name == 'SOUL_REPLACE_BACK':
             self.go('replace')
         elif page == 'enhance' and name == 'GEAR_ENHANCE_CONFIRM':
+            if self.clock.now < self.enhanced[0] + self.enhance_delay + ENHANCE:
+                self.flash_taps += 1
+                return
+            self.enhance_taps += 1
+            if self.enhance_taps in self.enhance_lost:
+                return
             items, cost = self.level_items()
             self.right_one('gear')
             if self.account.uni < cost or any(self.account.bag.get(key, 0) < n for key, n in items):
                 self.wrong.append(f'强化 without the materials: {self.piece}')
                 return
+            self.enhanced = self.clock.now, self.account.uni, self.piece[1]
             self.account.uni -= cost
             for key, n in items:
                 self.account.bag[key] -= n
@@ -308,7 +339,6 @@ class GrowSim(SimDevice):
                 self.spent[-1] = f'{self.spent[-1].partition(" -> ")[0]} -> +{self.piece[1]}'
             else:
                 self.spent.append(f'{piece} +{self.piece[1] - 1} -> +{self.piece[1]}')
-            self.go('enhance', seconds=ENHANCE)
         elif page == 'soul' and name == 'SOUL_ADD':
             self.go('picker')
         elif page == 'soul' and name == 'SOUL_CLOSE':
@@ -370,7 +400,7 @@ class GrowSim(SimDevice):
             label = next(label for asset, label in REPLACE_TAB_ASSETS if get_button(asset).name == name)
             return page == 'replace' and dict(REPLACE_TAB_LABELS)[self.slot] == label
         if name == 'GEAR_ENHANCE_CONFIRM':
-            return page == 'enhance' and self.piece[1] < Gear.find(self.piece[0]).max_level
+            return page == 'enhance' and self.piece_level < Gear.find(self.piece[0]).max_level
         return {
             'CHARACTER_CHECK': page == 'character',
             'DETAIL_TAB_ON': page == 'character' and tab == 'detail',
@@ -409,7 +439,8 @@ class GrowSim(SimDevice):
         }.get(name, False)
 
     def uni_text(self):
-        uni = self.account.uni
+        at, before, _ = self.enhanced
+        uni = before if self.clock.now < at + self.enhance_delay + ENHANCE_PAID else self.account.uni
         return str(uni) if uni < 1_000_000 else f'{uni // 1_000_000}m'
 
     def text(self, name, area):
@@ -446,7 +477,8 @@ class GrowSim(SimDevice):
         if page == 'enhance':
             top = self.piece[1] >= Gear.find(self.piece[0]).max_level
             if name == 'OCR_GEAR_LEVEL':
-                return '' if top else f'{self.piece[1]:02d}'
+                level = self.piece_level
+                return '' if level >= Gear.find(self.piece[0]).max_level else f'{level:02d}'
             if name == 'OCR_GEAR_COST':
                 return '' if top else str(self.level_items()[1])
             if name == 'OCR_GEAR_MATERIAL':
@@ -497,7 +529,8 @@ def grow_on(clock, monkeypatch, account):
         [ClickButton((0, 0, 9, 9))] if sim.visible(self.asset.name) else []))
     monkeypatch.setattr(Ocr, 'ocr_single_line', ocr_single_line)
     monkeypatch.setattr(Ocr, 'detect_and_ocr', lambda self, image, direct_ocr=False: [])
-    monkeypatch.setattr(base_module, 'match_image', lambda a, b, similarity=0.85: not sim.moving)
+    monkeypatch.setattr(base_module, 'match_image', lambda a, b, similarity=0.85: (
+        not sim.moving and np.array_equal(a, b)))
     monkeypatch.setattr(gear, 'gear_slots_unseen', lambda image: [
         i for i, slot in enumerate(GEAR_SLOT_IDS) if slot not in sim.who.gear])
 
