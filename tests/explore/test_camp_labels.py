@@ -21,7 +21,7 @@ TRACKER = ('炭矿场', 150, 248, 200, 273), ('的请求', 150, 329, 200, 353)
 def camp(monkeypatch):
     monkeypatch.setattr(roster, 'game_lang', lambda: 'cn')
     shown = {}
-    monkeypatch.setattr(labels, '_boxes', lambda image: list(shown[image[0, 0, 0]]))
+    monkeypatch.setattr(labels, '_boxes', lambda image, area=None: list(shown[image[0, 0, 0]]))
     count = iter(range(1, 250))
 
     def screenshot(*boxes):

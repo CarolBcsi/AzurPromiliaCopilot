@@ -41,7 +41,7 @@ def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species=
     ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), frame_time=None)
     ui.raw = list(plates)
     ui.special = special
-    monkeypatch.setattr(challenge_plates, 'read_labels', Mock(side_effect=lambda image: list(labels)))
+    monkeypatch.setattr(challenge_plates, 'read_labels', Mock(side_effect=lambda image, area=None: list(labels)))
     monkeypatch.setattr(challenge_plates, 'plate_reading',
                         lambda image, plate, names: (dict(species).get(plate.icon, 0), '', ''))
     monkeypatch.setattr(FieldCombat, 'field_kibo_plates', lambda self: list(self.raw))
@@ -213,7 +213,7 @@ def test_a_plate_without_a_tag_in_a_challenge(monkeypatch):
     monkeypatch.setattr(challenge_plates, 'plate_reading', lambda image, plate, names: (500518, '', ''))
     ui.device.image = ui.device.image.copy()
     assert gate.filter(ui, [OWN[1]]) == [] and not gate.own
-    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image: [OTHER[0]])
+    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image, area=None: [OTHER[0]])
     ui.device.image = ui.device.image.copy()
     assert gate.filter(ui, [OTHER[1]]) == [OTHER[1]] and not gate.own
 
