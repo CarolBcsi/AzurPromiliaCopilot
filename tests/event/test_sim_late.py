@@ -102,6 +102,9 @@ class TestDays:
         main.sim_day_next = 11
         assert main.sim_find_day(3, 1) is None
         assert main.sim_find_day(6, 1) == 11
+        # Another day on every look
+        main.sim_day_other, main.sim_late = None, Timer(0)
+        assert main.sim_find_day(3, 1) == 11
 
     @image('event/sim/sim_run_60001.webp')
     @pytest.mark.parametrize('text, rank', [

@@ -220,9 +220,9 @@ class SimRun(SimShop, EventPage):
         if left is not None and rank is not None and len(fits) == 1:
             if known is None or fits[0] == self.sim_day_other:
                 return fits[0]
-            # Against what is known it has to be read twice
+            # Against what is known it has to be read twice, a page that says something else each time is not readable
             self.sim_day_other = fits[0]
-            return None
+            return known if self.sim_is_late('The day') else None
         if not self.sim_is_late('The day'):
             return None
         if known is None:
