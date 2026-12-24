@@ -171,14 +171,16 @@ class TestFrameGrabber:
 
     def test_waits_for_the_recovery(self):
         # A capture that hangs, reconnects and goes on is no error of the fight (#80): it takes the time of a hanging
-        # screencap and of the whole second try, or that of the stream of the cloud game coming back
+        # screencap and of the whole second try, or that of the stream of the cloud game coming back. Closing the stream
+        # of a hanging one takes up to 5 s more
         import inspect
         import time as _time
-        from module.device.connection import RETRY_TRIES
+        from module.device.connection import RETRY_TRIES, retry_sleep
         from module.device.screenshot import SCREENCAP_TIMEOUT
         from tasks.combat.controller import GRAB_LIMIT, GRAB_STOP, FrameGrabber
         assert inspect.signature(FrameGrabber.next).parameters['timeout'].default == GRAB_LIMIT
-        assert GRAB_LIMIT > SCREENCAP_TIMEOUT * RETRY_TRIES + 20
+        waits = sum(retry_sleep(trial) for trial in range(RETRY_TRIES))
+        assert GRAB_LIMIT > (SCREENCAP_TIMEOUT + 5) * RETRY_TRIES + waits + 20
         assert GRAB_STOP > SCREENCAP_TIMEOUT
         calls = []
 

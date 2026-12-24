@@ -361,9 +361,10 @@ def parse_wave(text):
     return int(res.group(1)), int(res.group(2))
 
 
-# The capture reconnects by itself and gives a frame or raises its own error: five tries of adb take up to a minute, the
-# stream of the cloud game half of one. The fight waits for that, with 5 s it ended on every hanging screencap (#80)
-GRAB_LIMIT = 90.
+# The capture reconnects by itself and gives a frame or raises its own error. Five hanging tries of adb take up to 85 s,
+# closing the stream of each and the new connections included, the stream of the cloud game half a minute. The fight
+# waits for that, with 5 s it ended on every hanging screencap (#80)
+GRAB_LIMIT = 120.
 # Seconds the end of the fight waits for a capture under way, two at a time would both reconnect
 GRAB_STOP = 15.
 
