@@ -43,9 +43,10 @@ class _Walk(SpecialWatch):
         self.look(*CAMP)
 
 
-def test_the_way_to_a_camp_shows_that_nothing_special_is_there(monkeypatch):
+@pytest.mark.parametrize('metres', [98., 60.])
+def test_the_way_to_a_camp_shows_that_nothing_special_is_there(monkeypatch, metres):
     walk = _Walk(monkeypatch)
-    walk.way(98.)
+    walk.way(metres)
     assert walk.is_special_seen_clear()
     # Not where she did not look, and not for ever
     walk.minimap.position = CAMP[0] - 40., CAMP[1]
@@ -64,8 +65,8 @@ def test_the_way_to_a_camp_shows_that_nothing_special_is_there(monkeypatch):
     dict(metres=20.),
     # Every look at the same place, or two pictures of one moment
     dict(step=2., seconds=.1, metres=20.),
-    # Her place is not that of the look
-    dict(read=3.)])
+    # Her place was read too long ago, or she flew on for .8 s since: nothing nearer than 24 m counts
+    dict(read=3.), dict(read=.8, metres=60.)])
 def test_too_little_was_seen(monkeypatch, change):
     walk = _Walk(monkeypatch)
     walk.riding, walk.plain = change.pop('riding', True), change.pop('plain', True)
@@ -108,8 +109,8 @@ def test_nothing_is_proven_where_a_rare_kibo_may_stand(monkeypatch):
     walk = _Walk(monkeypatch)
     walk.way(98.)
     x, _, z = RARE_SPOTS[PLANE][3][0]
-    walk._special_looks = [(at, plane, (x + place[0] - CAMP[0], z + place[1] - CAMP[1]))
-                           for at, plane, place in walk._special_looks]
+    walk._special_looks = [(at, plane, (x + place[0] - CAMP[0], z + place[1] - CAMP[1]), off)
+                           for at, plane, place, off in walk._special_looks]
     walk.minimap.position = x, z
     assert not walk.is_special_seen_clear()
     monkeypatch.setattr(special, 'RARE_SPOTS', {})

@@ -69,9 +69,12 @@ COVER_METRES = 20.
 COVER_LOOKS = 3
 LOOK_BLIND = 14.
 LOOK_REACH = 60.
-# Two pictures closer in time may show the same moment, and a place read longer ago is not that of the look, seconds
+# Two pictures closer in time may show the same moment, seconds. Her place is that of the picture before, and the mount
+# flies on at so many metres a second (12-25 00:08, 128 m in 10.6 s): so much less counts as seen. Read longer ago it is
+# none
 LOOK_APART = .5
 LOOK_PLACE = 1.
+LOOK_SPEED = 12.
 # Clients on which the marker was seen and recognised: on no other one its absence proves anything
 LOOK_CLIENTS = ('cn',)
 # A 珍迹 kibo has a marker of its own, no look is kept for that. It only stands at its places (RARE_SPOTS): nothing is
@@ -317,7 +320,7 @@ class SpecialWatch:
     _special_went_back = False
     # When the last fight ended, time.time(): the marker is hidden for FIGHT_HIDES more
     _special_fight_at = 0.
-    # When a look from the mount saw a fight, and those without any sign: (time, plane, (x, z))
+    # When a look from the mount saw a fight, and those without any sign: (time, plane, (x, z), metres it may be off)
     _special_hidden_at = 0.
     _special_looks = ()
 
@@ -509,11 +512,11 @@ class SpecialWatch:
         looks, tracker = self._special_looks, self.minimap
         if (now - max(self._special_hidden_at, self._special_fight_at) < FIGHT_HIDES
                 or looks and now - looks[-1][0] < LOOK_APART
-                or not tracker.plane or tracker.position is None or now - tracker.position_time > LOOK_PLACE
+                or not tracker.plane or tracker.position is None or (age := now - tracker.position_time) > LOOK_PLACE
                 or not self.is_in_main() or not is_minimap_plain(self.device.image)):
             return
         self._special_looks = (*(look for look in looks if now - look[0] <= CLEAR_SECONDS),
-                               (now, tracker.plane, tuple(tracker.position)))
+                               (now, tracker.plane, tuple(tracker.position), age * LOOK_SPEED))
 
     def is_special_seen_clear(self):
         """
@@ -535,7 +538,8 @@ class SpecialWatch:
         if rare is not None and any(math.dist((x, z), here) <= RARE_AROUND for x, _, z in rare[3]):
             return False
         return all(
-            sum(LOOK_BLIND < math.dist(place, spot) < LOOK_REACH for _, _, place in looks) >= COVER_LOOKS
+            sum(LOOK_BLIND + off < math.dist(place, spot) < LOOK_REACH - off for _, _, place, off in looks)
+            >= COVER_LOOKS
             for spot in circle_places(here, COVER_METRES))
 
     def special_sight_of(self, marker, on_minimap=False):

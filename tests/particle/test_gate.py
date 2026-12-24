@@ -590,7 +590,7 @@ def test_a_line_of_every_visit(monkeypatch):
     camp.ui.particle_stop(SimpleNamespace(target=CAMP))
     line = camp.lines['ParticleVisit']
     assert ', none, ' in line and line.endswith(
-        "s, 3 attacks to start it, 0 turns, nothing special near: False by 0 looks, looks {'its own': 4}")
+        "s, 3 attacks to start it, 0 turns, nothing special near: False (0 from the mount), looks {'its own': 4}")
 
 
 def test_a_star_without_a_plate_is_not_waited_for(monkeypatch):
