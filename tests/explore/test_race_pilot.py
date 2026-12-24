@@ -66,6 +66,20 @@ def test_another_host_mount_or_camera_is_flown_as_well(fly, pl, variant):
     assert fly(pl, **VARIANTS[variant])[1]
 
 
+@pytest.mark.parametrize('pl', [10041, 10117, 12061, 20017, 20042, 20134])
+def test_over_a_roof_that_looks_the_same_all_round_the_model_tells_where_she_is(fly, pl):
+    # 12061 12-25: 45 s at a standstill 12 m over orb 6 at 06:58, 10 s at 06:37. Up to then 18 of 152 rounds were won
+    # here with 25 m of such a roof
+    seeds = race.Course.from_spec(minigame_spec(pl)).seeds
+    assert fly(pl, plain=(*seeds[len(seeds) // 2][:2], 20.), look=.37, think=.34)[1]
+
+
+@pytest.mark.parametrize('pl', [10041, 10117, 12061, 20017, 20042, 20134])
+def test_a_place_no_mount_can_have_reached_is_not_hers(fly, pl):
+    # 12061 12-25 06:38:32: 52 m on within .8 s, for 3.5 s
+    assert fly(pl, stray=.03, look=.37, think=.34)[1]
+
+
 @pytest.mark.parametrize('blink', [False, True])
 def test_a_look_without_the_hud_does_not_stop_the_clock(clock, monkeypatch, blink):
     # The HUD is hard to read over bright water, the round ends later by its counter
@@ -434,7 +448,7 @@ def test_pilot_stays_in_the_round_until_the_clock_ends(clock, monkeypatch, failu
     ui = mount.ui
     ui.fly_takeoff = MagicMock(return_value=False)
     place = SimpleNamespace(position=None if failure == 'lost' else (1, 2), camera=3, local=False, similarity=.9,
-                            inlier=.8)
+                            inlier=.8, near=False)
     if failure == 'landed':
         ui.is_flying = lambda: mount.frame < 3
         # On the ground the stick moves nothing

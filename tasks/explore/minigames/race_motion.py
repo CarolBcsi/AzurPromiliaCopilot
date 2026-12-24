@@ -227,8 +227,7 @@ def best_inputs(state, cruise, targets, walls=()):
     Args:
         state: (x, z, height, yaw, pitch, speed) when the inputs take effect
         cruise: Speed she flies at, m/s
-        targets: The next places to pass (x, z, height, how near, how many times a height counts if it is not UPRIGHT),
-            up to three
+        targets: The next places to pass (x, z, height, how near), up to three
         walls: What is across the way: (x, z) of its two ends, and its top
 
     Returns:
@@ -239,7 +238,7 @@ def best_inputs(state, cruise, targets, walls=()):
                                zip(*((r, o, u) for u in UPWARDS for r, o in SIDEWAYS)))
     n = len(release)
     x, z, y, yaw, pitch, speed = (np.full(n, v, float) for v in state)
-    points = np.array([(*t, UPRIGHT)[:5] for t in targets], float)
+    points = np.array(targets, float)
     last = len(points)
     index = np.zeros(n, int)
     done = np.full(n, np.inf)
@@ -277,7 +276,7 @@ def best_inputs(state, cruise, targets, walls=()):
         for a, length, (ux, uz), top in walls:
             along, aside = (x - a[0]) * ux + (z - a[1]) * uz, (x - a[0]) * uz - (z - a[1]) * ux
             hit |= (index < last) & (along > 0) & (along < length) & (y < top) & (np.abs(aside) < WALL)
-        near = np.hypot(np.hypot(goal[:, 0] - x, goal[:, 1] - z), goal[:, 4] * (goal[:, 2] - y)) <= goal[:, 3]
+        near = np.hypot(np.hypot(goal[:, 0] - x, goal[:, 1] - z), UPRIGHT * (goal[:, 2] - y)) <= goal[:, 3]
         near &= index < last
         index = index + near
         done = np.where(near & (index == last), time, done)
