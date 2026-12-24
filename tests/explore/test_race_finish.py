@@ -16,7 +16,7 @@ from tests.explore.race_sim import Mount
 
 class Record(RouteRecord):
     def __init__(self):
-        self.entries = {}
+        self.entries, self.player_level = {}, 0
         self.saved = 0
 
     def save(self, now=None):
