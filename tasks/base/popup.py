@@ -446,8 +446,13 @@ class PopupHandler(ModuleBase):
         Returns:
             bool: If tried to close one
         """
-        if not self.appear(DUEL_MAP_CHECK) or self.is_duel_map_free():
+        if not self.appear(DUEL_MAP_CHECK):
             self.duel_panel_tries = 0
+            return False
+        if self.is_duel_map_free():
+            self.duel_panel_tries = 0
+            # While the free map fades out its arrow and emblem go before its title: no key into the next page
+            self.interval_reset(DUEL_MAP_BLANK, interval=interval)
             return False
         if not self.interval_is_reached(DUEL_MAP_BLANK, interval=interval):
             return False

@@ -984,6 +984,8 @@ class KiboDuelUI(WorldInteract):
                 break
             if self.is_duel_map_free():
                 self.click_interval(MENU_BACK, interval=3)
+                # No key into the next page while the map fades out
+                back.reset()
                 continue
             if back.reached():
                 self.duel_map_deselect()

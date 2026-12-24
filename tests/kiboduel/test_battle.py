@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 from alasio.base.image.imfile import image_load
@@ -9,6 +10,7 @@ from alasio.testing.screenshot import image
 from assets.kiboduel.asset import (
     DUEL_CENTER_CHECK, DUEL_CHECK, DUEL_DEFEAT, DUEL_FIRST, DUEL_GOTO_MAP, DUEL_MAP_CHECK,
     DUEL_PAUSE, DUEL_RETRY, DUEL_VICTORY, DUEL_VICTORY_EXIT)
+from module.base.button import get_button
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.base.page import page_duel_center, page_duel_map, page_duel_victory, page_main
@@ -320,6 +322,10 @@ def frame(file):
     return image_load(collection(file))
 
 
+def names(device):
+    return [get_button(b).name for b in device.clicks]
+
+
 class TestDuelRegion:
     @image('kiboduel/map_village_closed.webp')
     def test_map_closed(self, main: KiboDuel):
@@ -384,7 +390,34 @@ class TestDuelRegion:
         main = KiboDuel(Config('template'), device=device)
         main.ui_goto(page_duel_center)
         assert device.state == 'center'
-        assert [str(b) for b in device.clicks].count('MENU_BACK') <= 3
+        assert 1 <= names(device).count('MENU_BACK') <= 3
+
+    @pytest.mark.parametrize('seconds', [0.5, 1.])
+    @pytest.mark.parametrize('leave', [True, False])
+    def test_free_map_fades_out(self, clock, leave, seconds):
+        """The emblem on a bright map is gone before the title is: that is no panel"""
+        class Fade(SimDevice):
+            screenshot_cost = 0.1
+            left = None
+            here, there = frame('kiboduel/map_sprout_done.webp'), frame('kiboduel/center.webp')
+
+            def render(self):
+                part = 0. if self.left is None else min((self.clock.now - self.left) / seconds, 1.)
+                return cv2.addWeighted(self.here, 1 - part, self.there, part, 0)
+
+            def on_click(self, button):
+                if self.left is None and button.name == 'MENU_BACK':
+                    self.left = self.clock.now
+
+        device = Fade(clock)
+        main = KiboDuel(Config('template'), device=device)
+        if leave:
+            main.ui_goto_main = lambda: None
+            main.duel_map_leave()
+        else:
+            main.ui_goto(page_duel_center)
+        assert device.left is not None and device.keys == []
+        assert names(device) == ['MENU_BACK']
 
     @pytest.mark.parametrize('file', ['region_claim', 'map_tier1', 'jp_duel_map'])
     def test_left_open(self, file):
@@ -400,7 +433,7 @@ class TestDuelRegion:
             assert main.handle_duel_panel()
         finally:
             set_game_lang('cn')
-        assert device.keys == ['BACK'] and [str(b) for b in device.clicks] == ['DUEL_MAP_BLANK']
+        assert device.keys == ['BACK'] and names(device) == ['DUEL_MAP_BLANK']
 
     @pytest.mark.parametrize('file', ['map_village_closed', 'map_floris', 'map_sprout_done', 'center'])
     def test_nothing_open(self, file):
