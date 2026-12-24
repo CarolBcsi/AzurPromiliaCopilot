@@ -24,13 +24,13 @@ from module.base.button import ClickButton, get_button
 from module.base.frames import save_frame
 from module.base.words import has_any_word, has_word
 from module.device.control import insert_swipe
-from module.ocr.keyword import names_of, normalize
+from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.guide import read_guide
 from tasks.base.page import page_duel_center, page_training
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kiboduel.plan import on_plane, tier_of
+from tasks.kiboduel.plan import is_row_of, on_plane, tier_of
 from tasks.map.interact import WorldInteract
 
 # Kibo box of the team editor: 4 columns of cards, the level "Lv.N" at the top of each card
@@ -303,9 +303,8 @@ class KiboDuelUI(WorldInteract):
         """
         areas = [duel_row_area(icon.area) for icon in self.match_multi(DUEL_ROW, search=None)]
         if name is not None and areas:
-            names = [n for n in names_of(name.cn) if n]
             texts = OCR_DUEL_ROW.ocr_multi_lines([crop(self.device.image, text, copy=False) for text, _ in areas])
-            areas = [area for area, (text, _) in zip(areas, texts) if any(n in normalize(text) for n in names)]
+            areas = [area for area, (text, _) in zip(areas, texts) if is_row_of(text, name)]
         return [ClickButton(button, name='DUEL_ROW') for _, button in areas]
 
     def duel_talk(self, name=None, timeout=30, gait='', limit=TALK_LIMIT):
@@ -363,7 +362,10 @@ class KiboDuelUI(WorldInteract):
                 logger.info(f'Duel interaction: {name.cn if name is not None else rows[0]}')
                 if not gait:
                     wait.reset()
-        logger.warning('The duelist went away' if self.duel_row_seen else 'No duelist to talk to here')
+        if self.duel_row_seen:
+            logger.warning(f"The duelist went away: {save_frame(self.device.image, 'duel', 'row_lost')}")
+        else:
+            logger.warning('No duelist to talk to here')
         return False
 
     def duel_box_candidates(self):
