@@ -106,6 +106,21 @@ def test_a_sign_seen_once_beside_the_plate_is_searched_for(main, monkeypatch):
     assert ran == [('run', None)]
 
 
+def test_a_sight_of_the_walk_is_not_the_one_of_the_plate(main, monkeypatch):
+    # One that was left on the way, nobody takes it: the new one is tried all the same
+    ran = []
+
+    class Catcher:
+        def special_run(self, sight):
+            ran.append(sight)
+            return 'caught'
+
+    monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '异色普隆')
+    monkeypatch.setattr(main, '_special_react', lambda run: run(Catcher()))
+    main.special_sight = SimpleNamespace(left=True)
+    assert main.farm_wild_spot(camp()) == 'missed' and ran == [None]
+
+
 def test_a_plain_one_is_the_farm_s(main, monkeypatch):
     monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '普隆')
     monkeypatch.setattr(main, '_special_react', Mock(side_effect=AssertionError('No special kibo here')))
