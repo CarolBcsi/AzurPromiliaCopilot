@@ -48,8 +48,10 @@ def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species=
     monkeypatch.setattr(FieldWorldGuard, 'field_special_kibo', lambda self: self.special)
     monkeypatch.setattr(farm, 'in_corridor', lambda ui, target, guard, plate: corridor)
     # The looks of the way: tests/kibo/test_special_seen.py
-    ui.clear = clear
-    monkeypatch.setattr(ParticleFarm, 'is_special_seen_clear', lambda self: self.clear)
+    ui.clear, ui.ago = clear, 0.
+    ui.__dict__['minimap'] = SimpleNamespace(plane=100000, position=(10., 20.))
+    monkeypatch.setattr(ParticleFarm, 'special_seen_since',
+                        lambda self: farm.time.time() - self.ago if self.clear else 0.)
     return ui
 
 
@@ -388,7 +390,7 @@ def test_a_name_with_a_special_word_ends_the_camp(monkeypatch):
         assert ui.field_kibo_plates() == ui.raw
 
 
-def _fight(monkeypatch, looks, clear=True, own=True, sign=0., **kw):
+def _fight(monkeypatch, looks, clear=True, own=True, sign=0., ago=0., walked=0., name='', **kw):
     """
     field_kibo_plates() inside a fight that began after a look at the camp
 
@@ -397,11 +399,16 @@ def _fight(monkeypatch, looks, clear=True, own=True, sign=0., **kw):
         clear (bool): If the ride showed that nothing special is near
         own (bool): If the look before the fight read a kibo of the camp
         sign (float): When a sign of a special kibo was seen, the look before the fight is at 100
+        ago (float): Seconds before that look the oldest one of the ride that the proof needs was taken
+        walked (float): Metres she goes in the fight
+        name (str): What plate_name() reads
 
     Returns:
         tuple[ParticleFarm, list[bool]]: And if each look stopped the fight
     """
     ui = _ui(monkeypatch, clear=clear, corridor=False, **kw)
+    ui.ago = ago
+    monkeypatch.setattr(farm, 'plate_name', lambda image, plate: name)
     now, reading = [100.], [(OWN_ID, '火花雀', '') if own else (0, '', 'text')]
     monkeypatch.setattr(challenge_plates, 'plate_reading', lambda image, plate, names: reading[0])
     monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: now[0], strftime=lambda form: ''))
@@ -412,6 +419,7 @@ def _fight(monkeypatch, looks, clear=True, own=True, sign=0., **kw):
         ui.field_kibo_plates()
         ui._field_starting = False
         ui._special_sign_at = sign
+        ui.minimap.position = 10. + walked, 20.
         for read, seconds in looks:
             now[0] += seconds
             reading[0] = read
@@ -455,6 +463,24 @@ def test_a_special_name_ends_the_calm_of_a_fight(monkeypatch):
 def test_the_proof_of_the_ride_wears_off_in_a_fight(monkeypatch):
     _, results = _fight(monkeypatch, [(BAR, 80.), (BAR, 9.), (BAR, 2.)])
     assert results == [False, False, True]
+
+
+def test_the_looks_of_the_ride_count_not_the_last_one_at_the_camp(monkeypatch):
+    _, results = _fight(monkeypatch, [(BAR, 30.), (BAR, 19.), (BAR, 2.)], ago=40.)
+    assert results == [False, False, True]
+
+
+@pytest.mark.parametrize('walked, stops', [(9., False), (11., True)])
+def test_the_proof_holds_where_it_was_made(monkeypatch, walked, stops):
+    assert _fight(monkeypatch, [(BAR, 1.)], walked=walked)[1] == [stops]
+
+
+@pytest.mark.parametrize('why, name, stops', [
+    # 12-23 17:42:47, a 星彩 beside the fight: its icon was not proven, nothing was read
+    ('icon', '星彩松', True), ('size', '乐乐蛙乐乐', True), ('size', '', False), ('icon', 'A', False),
+    ('icon', '一一', False), ('colour', '星彩松', False)])
+def test_a_plate_that_was_given_up_is_read_once_more(monkeypatch, why, name, stops):
+    assert _fight(monkeypatch, [((0, '', why), 1.)], name=name)[1] == [stops]
 
 
 def test_a_kibo_of_the_camp_read_in_the_fight_counts(monkeypatch):
@@ -546,6 +572,14 @@ def test_no_more_turns_where_nothing_is(monkeypatch):
 ])
 def test_what_is_walked_to(monkeypatch, seen, star, x):
     ui, _ = _start(monkeypatch, [(seen, star, 1.)])
+    assert (ui._particle_target and ui._particle_target[1]) == x
+
+
+@pytest.mark.parametrize('before, x', [
+    # The lock-on turned the view since the plate was seen, or it is on the same one as before
+    (None, None), ((640, 200), None), ((790, 470), BESIDE[0])])
+def test_a_plate_of_before_the_view_turned_is_not_walked_to(monkeypatch, before, x):
+    ui, _ = _start(monkeypatch, [({BESIDE: 0}, before, 1.), ({}, (795, 474), 1.)])
     assert (ui._particle_target and ui._particle_target[1]) == x
 
 

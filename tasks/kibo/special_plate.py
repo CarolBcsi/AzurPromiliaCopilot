@@ -236,7 +236,7 @@ class PlateSearch:
         search = PlateSearch()
         search.start(image, shown)
         ...
-        plates, shown = search.take()
+        plates, shown, image = search.take()
     """
 
     def __init__(self):
@@ -264,18 +264,18 @@ class PlateSearch:
             plates = special_plates(image)
         except Exception as e:
             logger.warning(f'The search for the word SPECIAL failed: {e!r}')
-        self.result = plates, shown
+        self.result = plates, shown, image
 
     def take(self):
         """
         Returns:
-            tuple[list[SpecialPlate], float]: What was found and when that picture was taken, once for each search.
-                ([], 0.) if there is nothing new
+            tuple[list[SpecialPlate], float, np.ndarray | None]: What was found, when that picture was taken, and the
+                picture, once for each search. ([], 0., None) if there is nothing new
         """
         if self.thread is None or self.thread.is_alive():
-            return [], 0.
+            return [], 0., None
         result, self.thread, self.result = self.result, None, None
-        return result or ([], 0.)
+        return result or ([], 0., None)
 
 
 def special_fight_plates(image, bars=None):
