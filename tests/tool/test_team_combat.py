@@ -200,9 +200,19 @@ def test_team_page_opens_on_a_tap_that_works():
 def test_a_refused_team_page_gives_up_after_a_few_taps_without_an_error():
     # Live 12-16 02:03: 11 taps on MENU_GOTO_TEAM inside a running T28 rescue, then GameTooManyClickError
     screen = MenuScreen(opens=0)
+    screen.ui.ui_leave_combat = lambda: False
     assert not screen.ui.team_goto()
     assert screen.taps == TeamSet.TEAM_OPEN_TRIES
     assert screen.steps[-3:] == ['combat_refused', 'clear', 'main']
+
+
+@pytest.mark.parametrize('opens, on', [(TeamSet.TEAM_OPEN_TRIES + 1, True), (0, False)])
+def test_out_of_the_fight_and_once_more(opens, on):
+    """12-24 18:25, after the last particle camp: 战斗中不可调整编队, and the squad was not switched back"""
+    screen = MenuScreen(opens=opens)
+    screen.ui.ui_leave_combat = lambda: screen.steps.append('leave') or True
+    assert screen.ui.team_goto() is on
+    assert screen.steps.count('leave') == 1 and screen.steps.count('menu') == 2
 
 
 def test_team_combat_stops_when_the_team_page_is_refused(tmp_path, monkeypatch):

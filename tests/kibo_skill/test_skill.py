@@ -256,17 +256,15 @@ class TestRefused:
         """12-23 08:00:47: 编队 refused right after KiboCatch, 战斗中不可调整编队"""
         main = KiboSkill(Config('template', task='KiboSkill'), device=ScreenshotDevice(BLACK))
         main.steps, main.delays = [], []
-        # Looks for a fight until it is over; None: it never is
-        main.fight = 1
+        # If a fight goes on; None: it never ends
+        main.fight = 0
         record = SkillRecord(ConfigFile('apc', 'kiboskill', folder=str(tmp_path)))
         monkeypatch.setattr(SkillRecord, 'for_config', classmethod(lambda cls, name: record))
         monkeypatch.setattr(main, 'team_land', lambda: main.steps.append('land') or True)
 
         def leave(seconds=40, clear_frames=3, *, check_challenge=False, fight=False):
-            assert fight
-            main.steps.append('challenge' if check_challenge else 'leave')
-            if check_challenge and main.fight:
-                main.fight = 0
+            assert fight and not check_challenge
+            main.steps.append('leave')
             return True
 
         def goto():
@@ -282,14 +280,8 @@ class TestRefused:
         return main
 
     def test_out_of_the_fight_first(self, field):
-        field.fight = 0
         assert field.skill_team_goto()
         assert field.steps == ['land', 'leave', 'team']
-        assert not field.skill_team_refused
-
-    def test_enemies_behind_the_camera(self, field):
-        assert field.skill_team_goto()
-        assert field.steps == ['land', 'leave', 'team', 'land', 'challenge', 'team']
         assert not field.skill_team_refused
 
     def test_comes_back_three_times_a_day(self, field):

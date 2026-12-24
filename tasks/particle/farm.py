@@ -214,6 +214,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     _particle_turns = 0
     # field_look_on(): the seconds of the visit are the limit
     FIELD_LOOKS = 1000
+    # A camp stands around her, and the squad goes back right after the last one
+    FIELD_LOOK_ROUND = True
     # The first look before the fight, if a kibo of the camp was seen, the last look with a sure one, looks in a row to
     # something locked on without a plate, walks in a row to that and the last one, turns before the lock-on
     _particle_since = 0.

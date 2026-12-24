@@ -19,6 +19,7 @@ from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
 from tasks.kibo.plate import guard_levels, guard_plates
 from tasks.kibo.shiny import PROOF_ORDINARY, enemy_proof, unproven_strict
+from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active, lock_star
 from tasks.stroll.census import special_kibo_near
 
@@ -87,6 +88,17 @@ FIELD_RETREAT_RUN = 5
 # headings of the runs (joystick dx, dy: +dy is back, away from what the camera looks at)
 FIELD_LEAVE_CLEAR = 3
 FIELD_LEAVE_FIGHT = 90
+# A fight can go on with nothing of it on screen (12-24 12:59 and 18:25: 编队 and 家园 refused after a camp was won, the
+# whole HUD as in peace). Turns that show the rest of the world, degrees each, seconds of looking after one, and seconds
+# without a sign before the first one of a fight that seems over
+FIELD_LOOK_TURNS = 2
+FIELD_LOOK_DEGREES = 120
+FIELD_LOOK_SECONDS = 1.5
+FIELD_LOOK_AFTER = 1
+# Metres from here to the landing of the teleport that ends such a fight, and teleports to try. Enemies turn back 20 m
+# from their group
+FIELD_AWAY_METRES = 50
+FIELD_AWAY_TRIES = 2
 FIELD_LEAVE_HEADINGS = ((0, 1), (0, 1), (0.7, 0.7), (0.7, 0.7), (-0.7, 0.7), (-0.7, 0.7))
 # Switch to another member below this HP
 FIELD_SWITCH_HP = 0.45
@@ -172,6 +184,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     # Turns and walks to what was seen, by field_look_on(), before a fight that is to be started is given up. 0: the
     # walk around of WALK_SPIRAL
     FIELD_LOOKS = 0
+    # If the task can turn the view and teleport (FieldWorldGuard), and if it looks around before a fight counts as won
+    FIELD_CAN_LEAVE = False
+    FIELD_LOOK_ROUND = False
 
     def field_timers_reset(self):
         """
@@ -546,7 +561,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             clear_frames (int): Screenshots without a fight that end it
             check_challenge (bool): After a blocked menu entry: an active world challenge counts as a fight too, and
                 the fight is over only after FIELD_LEAVE_CLEAR seconds without any sign (enemies that chase come
-                back on screen within them)
+                back on screen within them). If there was none at all the game knows better than the screen: a look
+                all around, then a teleport away (FIELD_CAN_LEAVE)
             fight (bool): Fight what fights first (field_fight, nothing started, special kibo never attacked, nothing
                 at all under field_strict), run back only if that does not end it. Every retreat-only
                 try in production failed (12-20 04:04, 12-22 00:01 and 01:34): the enemies chased, or the runs led back
@@ -569,10 +585,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         fought = not fight or self.field_must_leave()
         timeout = Timer(seconds).start()
         quiet = Timer(FIELD_LEAVE_CLEAR, count=clear_frames)
+        can_leave = check_challenge and self.FIELD_CAN_LEAVE
+        seen, turns = False, 0
         for _ in self.loop(skip_first=False):
             if timeout.reached():
                 logger.warning(f'Still in a fight after {seconds} s')
-                return False
+                return can_leave and self.field_go_away()
             if self.appear(DEFEAT_CHECK) and self.appear(DEFEAT_REVIVE):
                 self.handle_world_revive()
                 self.ui_goto_main()
@@ -590,6 +608,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             challenge = (check_challenge and self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75)
                          and get_button(MG_SUBMAP_RESTART).match_template(
                              self.device.image, search=(16, 282, 140, 372), similarity=0.70))
+            seen = bool(seen or fighting or challenge)
             if fighting and not fought:
                 fought = True
                 self.control_release()
@@ -619,7 +638,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 continue
             if check_challenge:
                 if quiet.start().reached():
-                    return True
+                    if seen or not can_leave:
+                        return True
+                    if turns >= FIELD_LOOK_TURNS:
+                        logger.warning('The menu is shut by a fight that is nowhere to be seen, away from here')
+                        return self.field_go_away()
+                    turns += 1
+                    self.field_look_behind()
+                    quiet = Timer(FIELD_LOOK_SECONDS, count=2)
             elif clear.start().reached():
                 return True
         return False
@@ -697,6 +723,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         boss_confirmed_normal = 0
         boss_shiny_hits = 0
         boss_name_checked_at = 0.
+        # Turns of the view since the last sign of the fight
+        turns = 0
         # Bars and plates of the last frame: one alone counts from its second frame, a red effect may look like a
         # bar, the flash of a skill like the icon of a plate
         bars_shown = Timer(FIELD_CONFIRM, count=1)
@@ -879,6 +907,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         self.device.screenshot_interval_set('combat')
                     fought = True
                     idle.clear()
+                    turns = 0
                     if plates and not kibo:
                         # A plate on this frame only: nothing pressed until the next frame tells
                         self.control_release()
@@ -1028,6 +1057,15 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             # Re-lock camera once in case an agile boss (e.g. 幻域兽·阿玛尔蒂亚) leaped behind us
                             self.field_tap(FIGHT_LOCKON)
                         idle.start()
+                    if self.FIELD_LOOK_ROUND and boss is None:
+                        if bars:
+                            # On its first look, the next one tells if an enemy fights there
+                            continue
+                        if turns < FIELD_LOOK_TURNS and idle.current_time() >= FIELD_LOOK_AFTER:
+                            # What fights may be out of the picture, the wait is long enough to look for it
+                            turns += 1
+                            self.field_look_behind()
+                            continue
                     if idle.reached():
                         logger.info('Nothing left on screen, the fight is over')
                         result = 'win'
@@ -1116,6 +1154,45 @@ class FieldWorldGuard:
     Mixin of the open-world tasks that fight (FieldCombat with World, before FieldCombat in the bases): a special kibo
     the census of the big map saw near the minimap position counts as near, nothing is pressed there.
     """
+    FIELD_CAN_LEAVE = True
+
+    def field_look_behind(self):
+        """
+        Turn the view by FIELD_LOOK_DEGREES and wait until it stands
+        """
+        self.joystick.camera_turn(FIELD_LOOK_DEGREES)
+        # Where it points is read anew by the walk
+        self.map_camera = None
+        for _ in self.loop(timeout=Timer(TURN_SECONDS)):
+            pass
+
+    def field_go_away(self):
+        """
+        Teleport out of a fight. The big map opens in one, and its teleport works (12-21 22:54, 17 s after 编队 was
+        refused). A world challenge that runs is given up by it.
+
+        Returns:
+            bool: If she stands at another landing
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        self.world_teleports_load()
+        found = self.world_position()
+        if found is None:
+            return False
+        plane, position = found
+        away = [(math.dist(teleport.landing[:2], position), teleport) for teleport in self.world_teleports(plane)]
+        away = sorted((row for row in away if row[0] >= FIELD_AWAY_METRES), key=lambda row: row[0])
+        for metres, teleport in away[:FIELD_AWAY_TRIES]:
+            logger.info(f'Out of the fight: teleport to {teleport.cn}, {metres:.0f} m away')
+            if self.teleport(teleport):
+                self.map_init(teleport.arrival_plane, teleport.landing)
+                return True
+        self.ui_goto_main()
+        logger.warning('No teleport out of the fight')
+        return False
 
     def field_special_kibo(self):
         """

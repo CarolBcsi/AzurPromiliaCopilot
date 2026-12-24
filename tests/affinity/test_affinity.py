@@ -292,7 +292,8 @@ class TestCombatToast:
             calls['visit'] += 1
             raise mod.AffinityInCombat
 
-        def leave():
+        def leave(refused=False):
+            assert refused
             calls['leave'] += 1
 
         monkeypatch.setattr(main, 'character_enter', lambda: None, raising=False)

@@ -9,7 +9,7 @@ from assets.map.control.asset import MOUNT_ROULETTE_CHECK
 from module.base.button import get_button
 from module.exception import FieldCombatBlockedError, GameNotRunningError, GameStuckError
 from module.ocr.ocr import Ocr
-from tasks.base.page import Page, page_commission, page_home, page_main, page_menu
+from tasks.base.page import Page, page_commission, page_home, page_main, page_menu, page_team
 from tasks.base.rescue import RescueHandler
 
 
@@ -200,7 +200,7 @@ class UI(RescueHandler):
                 if page.parent is None or page.check_button is None:
                     continue
                 if self.ui_page_appear(page, interval=4):
-                    if page is page_menu and page.parent in (page_home, page_commission):
+                    if page is page_menu and page.parent in (page_home, page_commission, page_team):
                         menu_attempts += 1
                         # Field combat can block these entries while the menu itself still opens.
                         # After two unanswered taps, check the world before retrying; once more if the entry stays
@@ -209,12 +209,9 @@ class UI(RescueHandler):
                             Page.clear_connection()
                             raise FieldCombatBlockedError(f'Menu entry still blocked on the way to {destination}')
                         if menu_attempts in (3, 6):
-                            from tasks.combat.field import FieldCombat
-
                             logger.warning(f'Menu entry {page.parent} did not open, checking field combat')
                             self.ui_goto(page_main)
-                            combat = self if isinstance(self, FieldCombat) else FieldCombat(self.config, self.device)
-                            if not combat.field_leave_combat(check_challenge=True, fight=True):
+                            if not self.ui_leave_combat():
                                 Page.clear_connection()
                                 raise FieldCombatBlockedError(f'Field combat blocked navigation to {destination}')
                             # Nested navigation (including a revive) resets the shared page graph.
@@ -260,6 +257,26 @@ class UI(RescueHandler):
 
         # Reset connection
         Page.clear_connection()
+
+    def ui_leave_combat(self):
+        """
+        The game refused a page because of a fight (战斗中不可调整编队, 交战状态下无法进行该操作). That is the proof of
+        it, the screen may show nothing: fight what fights, look all around, else teleport away.
+
+        Returns:
+            bool: If the page is worth another try
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        from tasks.combat.field import FieldWorldGuard
+
+        combat = self
+        if not isinstance(self, FieldWorldGuard):
+            from tasks.combat.leave import FieldLeave
+            combat = FieldLeave(self.config, self.device)
+        return combat.field_leave_combat(check_challenge=True, fight=True)
 
     def ui_ensure(self, destination, skip_first_screenshot=True):
         """
