@@ -37,11 +37,11 @@ AVATAR = '星临者'
 PLANNER_SLOTS = ('PlannerCharacter1', 'PlannerCharacter2', 'PlannerCharacter3', 'PlannerCharacter4')
 # Options of their Character besides the characters by name: nobody, the members of the current team, the avatar
 SLOT_I18N = {
-    'none': ('不规划', 'Not planned'),
-    'team1': ('当前编队第 1 位', 'Current team, slot 1'),
-    'team2': ('当前编队第 2 位', 'Current team, slot 2'),
-    'team3': ('当前编队第 3 位', 'Current team, slot 3'),
-    'avatar': ('星临者（主角）', 'Avatar (星临者)'),
+    'none': ('不规划', 'Not planned', '計画しない'),
+    'team1': ('当前编队第 1 位', 'Current team, slot 1', '現在編成 1番目'),
+    'team2': ('当前编队第 2 位', 'Current team, slot 2', '現在編成 2番目'),
+    'team3': ('当前编队第 3 位', 'Current team, slot 3', '現在編成 3番目'),
+    'avatar': ('星临者（主角）', 'Avatar (星临者)', '星臨者（主人公）'),
 }
 
 

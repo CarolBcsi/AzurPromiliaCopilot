@@ -8,6 +8,10 @@
       "en-US": {
         "name": "Kibo Catching",
         "help": "Star-link wild kibo for quests/codex, or farm a target species / WorldBoss continuously (with catch_hp weakening and shiny-boss abort guard); never buys cards or releases kibo"
+      },
+      "ja-JP": {
+        "name": "キボ捕獲（スターリンク）",
+        "help": "フィールドの野生キボをスターリンク捕獲、または指定キボ／フィールドボスを連続周回します（HPを削って紫／金ステラカードで捕獲。色違い・星彩・珍種ボス遭遇時は即時撤退保護）。ステラカードの購入やキボ放生は行いません。"
       }
     },
     "Mode": {
@@ -28,6 +32,15 @@
           "farm": "Targeted Species / Boss Farm",
           "planner": "Follow Kibo Growth Plan"
         }
+      },
+      "ja-JP": {
+        "name": "実行モード",
+        "help": "図鑑埋め＝日次／週次目標に沿って野生・未登録キボを捕獲。指定周回＝特定のキボ／ボス（モルフォーレ60秒湧きなど）を連続周回。プランナー連携＝キボプランナーの捕獲キューに従います（未設定時は図鑑埋めへフォールバック）。",
+        "option_i18n": {
+          "codex": "図鑑埋め（日／週目標に沿って未登録キボ捕獲）",
+          "farm": "指定周回（特定キボ／ボスを連続捕獲）",
+          "planner": "プランナー連携（キボプランナーのキューに従う）"
+        }
       }
     },
     "DailyTarget": {
@@ -38,6 +51,10 @@
       "en-US": {
         "name": "Daily Target",
         "help": "Kibo to catch every day, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "1日のスターリンク目標数",
+        "help": "毎日最低この匹数をスターリンクします（04:00 リセット）。"
       }
     },
     "WeeklyTarget": {
@@ -48,6 +65,10 @@
       "en-US": {
         "name": "Weekly Target",
         "help": "Kibo to catch every week, resets on Monday 04:00. 20 by default: the battle pass weekly \"Star-link 20 kibo\" (the weekly quest of 10 is part of it). Spread over the days left in the week (about 3 on a Monday), each run as long as Minutes per Run"
+      },
+      "ja-JP": {
+        "name": "1週間のスターリンク目標数",
+        "help": "毎週最低この匹数をスターリンクします（月曜 04:00 リセット、既定は 20：バトルパスの週間「星結び 20 匹」（週間任務の 10 匹を含む））。不足分は1回の実行で補います。"
       }
     },
     "TimeLimit": {
@@ -58,6 +79,10 @@
       "en-US": {
         "name": "Minutes per Run",
         "help": "How long one run lasts; then the device goes back to the other tasks. The codex hunt comes back 4 hours later (spots where kibo were found before first), the farm mode when its next spot respawns"
+      },
+      "ja-JP": {
+        "name": "1回の実行時間上限（分）",
+        "help": "1回の実行上限時間（分）。時間到達時は他タスクへデバイスを譲り、図鑑埋めは4時間後、指定周回は次の湧き時間に再開します。"
       }
     },
     "CodexHunt": {
@@ -68,6 +93,10 @@
       "en-US": {
         "name": "Raise the map level for the codex",
         "help": "Codex mode: while the codex lacks, or you never star-linked, a species 新芽山谷 only has from map level II on and that has a camp there (星鳐, 晶晶萤), the hunt puts 新芽山谷 at II and back to its level afterwards, also after an error. Wild enemies there are Lv.35-70. Needs 群星的试炼·一 done"
+      },
+      "ja-JP": {
+        "name": "図鑑埋めのためにマップレベルを一時変更",
+        "help": "図鑑埋めモード時、芽吹の谷のマップレベルII以上でしか出現せず、拠点で捕獲できる未登録／未スターリンクのキボ（メテオール、スピークル）が残っていれば、キボ捕獲時に芽吹の谷を一時的にレベルIIへ上げ、終了時（エラー時含む）に元のレベルへ戻します。レベルIIのフィールド敵はLv.35〜70。「群星の試練・一」のクリアが必要です。"
       }
     },
     "Species": {
@@ -404,6 +433,173 @@
           "KiboSpecies_500932": "耶罗达",
           "KiboSpecies_500933": "黄羽阿尔比"
         }
+      },
+      "ja-JP": {
+        "name": "対象キボ種",
+        "help": "指定したキボのみスターリンクします。「指定なし」はワープ地点付近の任意キボを対象にします。",
+        "option_i18n": {
+          "any": "指定なし（ワープ付近の任意キボ）",
+          "KiboSpecies_500001": "シュネルフ",
+          "KiboSpecies_500002": "レイニィ",
+          "KiboSpecies_500003": "レインエル",
+          "KiboSpecies_500004": "タイダレスト（フィールドでは捕獲できず、レインエルから進化）",
+          "KiboSpecies_500005": "フィフィ",
+          "KiboSpecies_500006": "ファイエル",
+          "KiboSpecies_500007": "イグネスト",
+          "KiboSpecies_500020": "モフンガ（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500021": "イースガル（フィールドでは捕獲できず、モフンガから進化）",
+          "KiboSpecies_500022": "フィンヴォルフ（フィールドでは捕獲できず、イースガルから進化）",
+          "KiboSpecies_500023": "キャベッコ",
+          "KiboSpecies_500024": "キャバード",
+          "KiboSpecies_500025": "ボアラーガ",
+          "KiboSpecies_500035": "カメレウス",
+          "KiboSpecies_500037": "フラーメ",
+          "KiboSpecies_500038": "イグニープ",
+          "KiboSpecies_500039": "ブレイオス（フィールドでは捕獲できず、イグニープから進化）",
+          "KiboSpecies_500040": "アイロ",
+          "KiboSpecies_500041": "トリマンダ",
+          "KiboSpecies_500043": "ハルウ",
+          "KiboSpecies_500044": "ハルシィ",
+          "KiboSpecies_500045": "ハルシヨン",
+          "KiboSpecies_500046": "ツーモ",
+          "KiboSpecies_500047": "ツリィフ",
+          "KiboSpecies_500048": "ツルネフィ（フィールドでは捕獲できず、ツリィフから進化）",
+          "KiboSpecies_500051": "ロッコロ",
+          "KiboSpecies_500052": "センザロ",
+          "KiboSpecies_500053": "グランザロス",
+          "KiboSpecies_500057": "チョノコ",
+          "KiboSpecies_500058": "サラマンド",
+          "KiboSpecies_500064": "ホークル",
+          "KiboSpecies_500065": "スカイホーク",
+          "KiboSpecies_500066": "ピョンルー",
+          "KiboSpecies_500067": "フライリー",
+          "KiboSpecies_500068": "メテオール",
+          "KiboSpecies_500069": "エレキリー（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500070": "エレキカッター（フィールドでは捕獲できず、エレキリーから進化）",
+          "KiboSpecies_500082": "ライカウモ",
+          "KiboSpecies_500083": "グラゴ",
+          "KiboSpecies_500084": "アルマロ",
+          "KiboSpecies_500085": "マグマロス（フィールドでは捕獲できず、アルマロから進化）",
+          "KiboSpecies_500092": "スウィーガ",
+          "KiboSpecies_500093": "メロウミー",
+          "KiboSpecies_500095": "ドロゲコ",
+          "KiboSpecies_500096": "フォローグ",
+          "KiboSpecies_500097": "シードロ",
+          "KiboSpecies_500098": "シーロック",
+          "KiboSpecies_500110": "ラズリン（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500114": "アイシィ",
+          "KiboSpecies_500115": "アイシエル",
+          "KiboSpecies_500117": "キラミィ",
+          "KiboSpecies_500118": "スターミィ",
+          "KiboSpecies_500120": "ハーチャ",
+          "KiboSpecies_500123": "フーモ",
+          "KiboSpecies_500124": "フリィフ",
+          "KiboSpecies_500126": "ウィンディ",
+          "KiboSpecies_500127": "ウィンデル",
+          "KiboSpecies_500129": "ホーミィ",
+          "KiboSpecies_500130": "ワオッキー",
+          "KiboSpecies_500132": "ドゥル",
+          "KiboSpecies_500133": "ガドリ",
+          "KiboSpecies_500134": "ガヤック",
+          "KiboSpecies_500135": "ブロン",
+          "KiboSpecies_500137": "ブローモル",
+          "KiboSpecies_500138": "ルビッツ",
+          "KiboSpecies_500139": "ルビートル",
+          "KiboSpecies_500140": "クリムゾル",
+          "KiboSpecies_500147": "ウッディ",
+          "KiboSpecies_500148": "ウッデル",
+          "KiboSpecies_500149": "バインデスト（フィールドでは捕獲できず、ウッデルから進化）",
+          "KiboSpecies_500156": "ピーチィ",
+          "KiboSpecies_500157": "メルッポ",
+          "KiboSpecies_500158": "スカーレック",
+          "KiboSpecies_500164": "リーモ",
+          "KiboSpecies_500165": "ルリィフ",
+          "KiboSpecies_500166": "ルルネフィ",
+          "KiboSpecies_500173": "サンディ",
+          "KiboSpecies_500174": "サンデル",
+          "KiboSpecies_500175": "ヴォルテスト",
+          "KiboSpecies_500179": "チーキィ",
+          "KiboSpecies_500180": "ニャバット",
+          "KiboSpecies_500181": "チェシャバット",
+          "KiboSpecies_500182": "ディディ（フィールドでは捕獲不可）",
+          "KiboSpecies_500186": "ブルーダ",
+          "KiboSpecies_500187": "ブルーシィグナ",
+          "KiboSpecies_500206": "トランゴ",
+          "KiboSpecies_500207": "キノカ",
+          "KiboSpecies_500208": "ブラウディ",
+          "KiboSpecies_500209": "ファウンディ",
+          "KiboSpecies_500211": "フィドロ",
+          "KiboSpecies_500212": "フィーロック",
+          "KiboSpecies_500213": "グルル",
+          "KiboSpecies_500214": "モーニャ",
+          "KiboSpecies_500215": "メラリード",
+          "KiboSpecies_500216": "レオバーンド",
+          "KiboSpecies_500220": "ネビュリオン",
+          "KiboSpecies_500244": "モーモ（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500247": "フラウ",
+          "KiboSpecies_500248": "ボールモウ",
+          "KiboSpecies_500249": "フルーフォウス",
+          "KiboSpecies_500254": "チーコ",
+          "KiboSpecies_500255": "ティーガ",
+          "KiboSpecies_500256": "ガルティガー",
+          "KiboSpecies_500258": "リーフォ",
+          "KiboSpecies_500261": "ビリバー（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500293": "ボマーク",
+          "KiboSpecies_500294": "レイジャーク",
+          "KiboSpecies_500295": "メイルジャーク",
+          "KiboSpecies_500304": "クック",
+          "KiboSpecies_500305": "クックル",
+          "KiboSpecies_500306": "クックルク",
+          "KiboSpecies_500313": "モフリーネ",
+          "KiboSpecies_500353": "シュラーク",
+          "KiboSpecies_500354": "ニャアホ",
+          "KiboSpecies_500355": "ニィトール",
+          "KiboSpecies_500357": "ポポティ",
+          "KiboSpecies_500358": "ホワッポ",
+          "KiboSpecies_500365": "ピカリン",
+          "KiboSpecies_500366": "フィアール",
+          "KiboSpecies_500367": "スピークル",
+          "KiboSpecies_500368": "ピアッド",
+          "KiboSpecies_500369": "フログーレ",
+          "KiboSpecies_500370": "フログレーミ",
+          "KiboSpecies_500371": "モーキュン",
+          "KiboSpecies_500399": "クロディーメ",
+          "KiboSpecies_500419": "グレイニー",
+          "KiboSpecies_500420": "グレナード",
+          "KiboSpecies_500421": "グレイターグ",
+          "KiboSpecies_500467": "ポニーロ",
+          "KiboSpecies_500468": "ヘヴィーロ",
+          "KiboSpecies_500469": "スキャーク",
+          "KiboSpecies_500470": "オータミット",
+          "KiboSpecies_500516": "ウッダ",
+          "KiboSpecies_500517": "リンディ",
+          "KiboSpecies_500518": "フォーリー",
+          "KiboSpecies_500557": "小黒小白",
+          "KiboSpecies_500558": "黒白無安",
+          "KiboSpecies_500562": "オータミット（フィールドでは捕獲不可）",
+          "KiboSpecies_500573": "バッティ",
+          "KiboSpecies_500574": "ニィバット",
+          "KiboSpecies_500575": "シェディーバ",
+          "KiboSpecies_500576": "ライドン",
+          "KiboSpecies_500599": "メーフィ",
+          "KiboSpecies_500600": "メーフォン",
+          "KiboSpecies_500601": "メーウルフ",
+          "KiboSpecies_500605": "ツイーチ",
+          "KiboSpecies_500606": "ホーミーロウ",
+          "KiboSpecies_500713": "サピッツ",
+          "KiboSpecies_500714": "サピーラス",
+          "KiboSpecies_500715": "コボルターグ",
+          "KiboSpecies_500812": "チョフコ",
+          "KiboSpecies_500813": "フィアラーガ",
+          "KiboSpecies_500817": "カラベッコ",
+          "KiboSpecies_500818": "カラバード",
+          "KiboSpecies_500819": "ララティ",
+          "KiboSpecies_500820": "ララッポ",
+          "KiboSpecies_500896": "蒜絨",
+          "KiboSpecies_500897": "蒜鳥",
+          "KiboSpecies_500932": "イエローダ",
+          "KiboSpecies_500933": "イエローアルビ"
+        }
       }
     },
     "Card": {
@@ -430,6 +626,18 @@
           "purple": "Purple (闪耀, 卓然)",
           "gold": "Gold (鎏光, 无瑕)"
         }
+      },
+      "ja-JP": {
+        "name": "使用するステラカード",
+        "help": "最安優先＝保留数を上回る中で最も安価なカードを使用。色指定＝その色のカードのみ（低ランク優先）使用します。",
+        "option_i18n": {
+          "cheapest": "最安カード優先",
+          "white": "白（普通のステラカード）",
+          "green": "緑（特殊・精緻のステラカード）",
+          "blue": "青（希少・上質のステラカード）",
+          "purple": "紫（閃耀・奇跡のステラカード）",
+          "gold": "金（流光・無垢のステラカード）"
+        }
       }
     },
     "CardReserve": {
@@ -440,6 +648,10 @@
       "en-US": {
         "name": "Card Reserve",
         "help": "Keep at least this many of each card, e.g. for hatching"
+      },
+      "ja-JP": {
+        "name": "カード保留枚数",
+        "help": "孵化用途などのため、各ステラカードを最低この枚数残します。"
       }
     },
     "FarmSpecies": {
@@ -788,6 +1000,179 @@
           "KiboSpecies_500174": "雷灵偶",
           "KiboSpecies_500175": "电灵偶"
         }
+      },
+      "ja-JP": {
+        "name": "指定周回の対象キボ",
+        "help": "「実行モード」で「指定周回」を選んだときのみ有効です。指定周回の対象キボを選択・検索します（日本語名またはIDで検索可能、例：モルフォーレ、ハルウ、500185）。",
+        "option_i18n": {
+          "KiboSpecies_500537": "セレーシャ",
+          "KiboSpecies_500364": "アマルテイア",
+          "KiboSpecies_500042": "ギガンシャウラ",
+          "KiboSpecies_500185": "モルフォーレ",
+          "KiboSpecies_500360": "ナイトフォール",
+          "KiboSpecies_500212": "フィーロック",
+          "KiboSpecies_500933": "イエローアルビ",
+          "KiboSpecies_500187": "ブルーシィグナ",
+          "KiboSpecies_500256": "ガルティガー",
+          "KiboSpecies_500231": "キングラーガ",
+          "KiboSpecies_500814": "フレイムラーガ",
+          "KiboSpecies_500295": "メイルジャーク",
+          "KiboSpecies_500082": "ライカウモ",
+          "KiboSpecies_500209": "ファウンディ",
+          "KiboSpecies_500131": "グルマンク",
+          "KiboSpecies_500370": "フログレーミ",
+          "KiboSpecies_500816": "ニートミット",
+          "KiboSpecies_500053": "グランザロス",
+          "KiboSpecies_500140": "クリムゾル",
+          "KiboSpecies_500715": "コボルターグ",
+          "KiboSpecies_500068": "メテオール",
+          "KiboSpecies_500601": "メーウルフ",
+          "KiboSpecies_500024": "キャバード",
+          "KiboSpecies_500367": "スピークル",
+          "KiboSpecies_500820": "ララッポ",
+          "KiboSpecies_500213": "グルル",
+          "KiboSpecies_500220": "ネビュリオン",
+          "KiboSpecies_500313": "モフリーネ",
+          "KiboSpecies_500069": "エレキリー（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500070": "エレキカッター（フィールドでは捕獲できず、エレキリーから進化）",
+          "KiboSpecies_500304": "クック",
+          "KiboSpecies_500305": "クックル",
+          "KiboSpecies_500306": "クックルク",
+          "KiboSpecies_500110": "ラズリン（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500258": "リーフォ",
+          "KiboSpecies_500244": "モーモ（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500261": "ビリバー（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500399": "クロディーメ",
+          "KiboSpecies_500214": "モーニャ",
+          "KiboSpecies_500215": "メラリード",
+          "KiboSpecies_500216": "レオバーンド",
+          "KiboSpecies_500211": "フィドロ",
+          "KiboSpecies_500097": "シードロ",
+          "KiboSpecies_500098": "シーロック",
+          "KiboSpecies_500932": "イエローダ",
+          "KiboSpecies_500186": "ブルーダ",
+          "KiboSpecies_500419": "グレイニー",
+          "KiboSpecies_500420": "グレナード",
+          "KiboSpecies_500421": "グレイターグ",
+          "KiboSpecies_500254": "チーコ",
+          "KiboSpecies_500255": "ティーガ",
+          "KiboSpecies_500025": "ボアラーガ",
+          "KiboSpecies_500057": "チョノコ",
+          "KiboSpecies_500812": "チョフコ",
+          "KiboSpecies_500813": "フィアラーガ",
+          "KiboSpecies_500516": "ウッダ",
+          "KiboSpecies_500517": "リンディ",
+          "KiboSpecies_500518": "フォーリー",
+          "KiboSpecies_500293": "ボマーク",
+          "KiboSpecies_500294": "レイジャーク",
+          "KiboSpecies_500040": "アイロ",
+          "KiboSpecies_500041": "トリマンダ",
+          "KiboSpecies_500576": "ライドン",
+          "KiboSpecies_500043": "ハルウ",
+          "KiboSpecies_500044": "ハルシィ",
+          "KiboSpecies_500045": "ハルシヨン",
+          "KiboSpecies_500573": "バッティ",
+          "KiboSpecies_500574": "ニィバット",
+          "KiboSpecies_500575": "シェディーバ",
+          "KiboSpecies_500064": "ホークル",
+          "KiboSpecies_500065": "スカイホーク",
+          "KiboSpecies_500353": "シュラーク",
+          "KiboSpecies_500207": "キノカ",
+          "KiboSpecies_500208": "ブラウディ",
+          "KiboSpecies_500129": "ホーミィ",
+          "KiboSpecies_500130": "ワオッキー",
+          "KiboSpecies_500368": "ピアッド",
+          "KiboSpecies_500369": "フログーレ",
+          "KiboSpecies_500467": "ポニーロ",
+          "KiboSpecies_500468": "ヘヴィーロ",
+          "KiboSpecies_500357": "ポポティ",
+          "KiboSpecies_500358": "ホワッポ",
+          "KiboSpecies_500037": "フラーメ",
+          "KiboSpecies_500038": "イグニープ",
+          "KiboSpecies_500039": "ブレイオス",
+          "KiboSpecies_500020": "モフンガ（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500021": "イースガル（フィールドでは捕獲できず、モフンガから進化）",
+          "KiboSpecies_500022": "フィンヴォルフ（フィールドでは捕獲できず、イースガルから進化）",
+          "KiboSpecies_500469": "スキャーク",
+          "KiboSpecies_500470": "オータミット",
+          "KiboSpecies_500058": "サラマンド",
+          "KiboSpecies_500605": "ツイーチ",
+          "KiboSpecies_500606": "ホーミーロウ",
+          "KiboSpecies_500247": "フラウ",
+          "KiboSpecies_500248": "ボールモウ",
+          "KiboSpecies_500249": "フルーフォウス",
+          "KiboSpecies_500135": "ブロン",
+          "KiboSpecies_500137": "ブローモル",
+          "KiboSpecies_500083": "グラゴ",
+          "KiboSpecies_500084": "アルマロ",
+          "KiboSpecies_500085": "マグマロス",
+          "KiboSpecies_500051": "ロッコロ",
+          "KiboSpecies_500052": "センザロ",
+          "KiboSpecies_500138": "ルビッツ",
+          "KiboSpecies_500139": "ルビートル",
+          "KiboSpecies_500713": "サピッツ",
+          "KiboSpecies_500714": "サピーラス",
+          "KiboSpecies_500066": "ピョンルー",
+          "KiboSpecies_500067": "フライリー",
+          "KiboSpecies_500117": "キラミィ",
+          "KiboSpecies_500118": "スターミィ",
+          "KiboSpecies_500354": "ニャアホ",
+          "KiboSpecies_500355": "ニィトール",
+          "KiboSpecies_500179": "チーキィ",
+          "KiboSpecies_500180": "ニャバット",
+          "KiboSpecies_500181": "チェシャバット",
+          "KiboSpecies_500557": "小黒小白",
+          "KiboSpecies_500558": "黒白無安",
+          "KiboSpecies_500599": "メーフィ",
+          "KiboSpecies_500600": "メーフォン",
+          "KiboSpecies_500023": "キャベッコ",
+          "KiboSpecies_500817": "カラベッコ",
+          "KiboSpecies_500818": "カラバード",
+          "KiboSpecies_500896": "蒜絨",
+          "KiboSpecies_500897": "蒜鳥",
+          "KiboSpecies_500093": "メロウミー",
+          "KiboSpecies_500156": "ピーチィ",
+          "KiboSpecies_500157": "メルッポ",
+          "KiboSpecies_500158": "スカーレック",
+          "KiboSpecies_500001": "シュネルフ",
+          "KiboSpecies_500092": "スウィーガ",
+          "KiboSpecies_500133": "ガドリ",
+          "KiboSpecies_500134": "ガヤック",
+          "KiboSpecies_500206": "トランゴ",
+          "KiboSpecies_500365": "ピカリン",
+          "KiboSpecies_500366": "フィアール",
+          "KiboSpecies_500095": "ドロゲコ",
+          "KiboSpecies_500096": "フォローグ",
+          "KiboSpecies_500819": "ララティ",
+          "KiboSpecies_500371": "モーキュン",
+          "KiboSpecies_500120": "ハーチャ",
+          "KiboSpecies_500035": "カメレウス",
+          "KiboSpecies_500123": "フーモ",
+          "KiboSpecies_500124": "フリィフ",
+          "KiboSpecies_500046": "ツーモ",
+          "KiboSpecies_500047": "ツリィフ",
+          "KiboSpecies_500048": "ツルネフィ",
+          "KiboSpecies_500164": "リーモ",
+          "KiboSpecies_500165": "ルリィフ",
+          "KiboSpecies_500166": "ルルネフィ",
+          "KiboSpecies_500132": "ドゥル",
+          "KiboSpecies_500005": "フィフィ",
+          "KiboSpecies_500006": "ファイエル",
+          "KiboSpecies_500007": "イグネスト",
+          "KiboSpecies_500126": "ウィンディ",
+          "KiboSpecies_500127": "ウィンデル",
+          "KiboSpecies_500147": "ウッディ",
+          "KiboSpecies_500148": "ウッデル",
+          "KiboSpecies_500149": "バインデスト",
+          "KiboSpecies_500114": "アイシィ",
+          "KiboSpecies_500115": "アイシエル",
+          "KiboSpecies_500002": "レイニィ",
+          "KiboSpecies_500003": "レインエル",
+          "KiboSpecies_500004": "タイダレスト",
+          "KiboSpecies_500173": "サンディ",
+          "KiboSpecies_500174": "サンデル",
+          "KiboSpecies_500175": "ヴォルテスト"
+        }
       }
     },
     "FarmFamily": {
@@ -798,6 +1183,10 @@
       "en-US": {
         "name": "Include Evolution Family",
         "help": "Expand target into its full evolution family (petGroup); disable to catch only the exact species"
+      },
+      "ja-JP": {
+        "name": "同進化系統を含める",
+        "help": "ON にすると対象キボの進化系統全体（petGroup）を自動で捕獲対象に含めます。OFF で指定種のみ捕獲します。"
       }
     },
     "FarmAction": {
@@ -816,6 +1205,14 @@
           "catch": "Catch all",
           "hunt": "Shiny hunt"
         }
+      },
+      "ja-JP": {
+        "name": "指定周回時の行動",
+        "help": "すべて捕獲＝遭遇した対象キボをすべてステラカードで捕獲（収集・因子厳選向け）。色違い厳選＝2フレーム連続で通常個体と確認できた蝶系（ハルウ・ハルシィ・ハルシヨン・モルフォーレ）のみ通常攻撃で倒して再湧きさせ、色違い・閃光・星彩および判別不能個体や他種は一切攻撃せずカードで捕獲します。",
+        "option_i18n": {
+          "catch": "すべて捕獲（収集・因子厳選）",
+          "hunt": "色違い厳選（通常個体を倒して再湧き・色違いは捕獲のみ）"
+        }
       }
     },
     "FarmRotation": {
@@ -826,6 +1223,10 @@
       "en-US": {
         "name": "Route Rotation",
         "help": "Farm the families players farm on one route together: the butterflies (森彩灵蝶) and the bat cave next to them (怯影之翼), one side while the other respawns"
+      },
+      "ja-JP": {
+        "name": "同一ルート交代周回",
+        "help": "同じルートで周回されるキボ（モルフォーレと隣接する洞窟のナイトフォールなど）を、片方のリポップ待ち中にもう片方へ回って効率よく周回します。"
       }
     },
     "FarmMethod": {
@@ -846,6 +1247,15 @@
           "boss_only": "Boss Only (60s respawn loop)",
           "wild_only": "Wild & Camps Only"
         }
+      },
+      "ja-JP": {
+        "name": "周回ソース",
+        "help": "自動＝ボス・野生湧き・拠点から最短待ち時間で循環。ボスのみ＝フィールドボス（モルフォーレ60秒循環など）に特化。野生のみ＝野生湧きと拠点のみ周回します。",
+        "option_i18n": {
+          "auto": "自動（ボス＋野生湧き併用）",
+          "boss_only": "ボスのみ（60秒リポップ周回など）",
+          "wild_only": "野生・拠点のみ"
+        }
       }
     },
     "FarmCount": {
@@ -856,6 +1266,10 @@
       "en-US": {
         "name": "Farm Catches a Day",
         "help": "Kibo the farm mode catches a day, then it waits for the 04:00 reset; each run lasts TimeLimit minutes and the next one starts when the next spot respawns"
+      },
+      "ja-JP": {
+        "name": "1回の周回目標匹数",
+        "help": "1回の指定周回タスクでスターリンクする最大匹数です。"
       }
     },
     "BossCardReserve": {
@@ -866,6 +1280,10 @@
       "en-US": {
         "name": "Boss Card Reserve",
         "help": "Minimum purple/gold boss cards to keep before stopping and queuing HomeProduce"
+      },
+      "ja-JP": {
+        "name": "紫／金ボスカード保留数",
+        "help": "フィールドボス捕獲時に最低残す紫／金ステラカード（閃耀・奇跡・流光・無垢）の枚数。下回ると停止し、農園の自動製作を予約します。"
       }
     },
     "ShinyBossAction": {
@@ -884,6 +1302,14 @@
           "abort": "Abort Combat (Zero-attack retreat + alert)",
           "starlink_only": "Never attack, only throw star-link cards"
         }
+      },
+      "ja-JP": {
+        "name": "色違い・特殊ボス遭遇時の保護動作",
+        "help": "色違い（異彩）・星彩・珍種などの特殊ボスに遭遇した際の保護ルール：デフォルトは「即時戦闘中止・撤退」（無攻撃保護＋UIDマスク付きスクショ保存）。",
+        "option_i18n": {
+          "abort": "即時戦闘中止・撤退（無攻撃保護＋通知）",
+          "starlink_only": "HP調整してスターリンクのみ試行（撃破しない）"
+        }
       }
     }
   },
@@ -896,6 +1322,10 @@
       "en-US": {
         "name": "Kibo Collection",
         "help": "Star-links every species once (星结奇波 of the exploration panel), then up to five of each (the first five pay 星识经验). Owning a kibo does not count, only star-link catches do. Goes to the stops with the most species never caught for the least travel, and catches the unfinished ones standing there too. No card is thrown at a species that is done; special kibo (shiny, starcolor) are caught with cards only and never attacked. 珍迹 kibo are left to the settings of Special Kibo. A job with an end: once done it stays home and only looks now and then for new species and newly opened regions; what is left and why is in the log. To farm one species over and over use Kibo Catching. Never buys cards or releases kibo"
+      },
+      "ja-JP": {
+        "name": "キボ収集",
+        "help": "すべての野生キボ種を1回以上スターリンクし（探索度の「星結キボ」埋め）、さらに星識経験値が得られる最大5匹まで順次収集する完了型タスクです。未スターリンク種が多く近い地点から巡回し、色違い・星彩等の特殊キボは一切攻撃せずカードのみで捕獲します（完了後は新規種や新エリア解放のみ定期確認。カード購入・放生なし）。"
       }
     },
     "Scope": {
@@ -914,6 +1344,14 @@
           "all": "All catchable species",
           "explore": "Only those the exploration panel counts"
         }
+      },
+      "ja-JP": {
+        "name": "収集範囲",
+        "help": "全種＝フィールドでスターリンク可能なすべてのキボ。探索度対象のみ＝探索度パネルの「星結キボ」に計上される種のみ捕獲します。",
+        "option_i18n": {
+          "all": "スターリンク可能な全キボ",
+          "explore": "探索度パネル対象のキボのみ"
+        }
       }
     },
     "Goal": {
@@ -924,6 +1362,10 @@
       "en-US": {
         "name": "Catches per Species",
         "help": "Star-link catches wanted of each species. The first pays 100 星识经验, the second to fifth 50 each, later ones nothing. No trip is made for a second one while a species is left that was never caught. 1 is enough for the exploration panel and costs the fewest cards"
+      },
+      "ja-JP": {
+        "name": "1種あたりの目標スターリンク数",
+        "help": "各種何匹までスターリンクするか（1匹目は星識経験値100、2〜5匹目は各50、以降は0。全種の1匹目が揃うまで2匹目目的の移動はしません。探索度埋めだけなら 1 が最もカードを節約できます）。"
       }
     },
     "Area": {
@@ -946,6 +1388,16 @@
           "village": "夏露露村 only",
           "city": "弗利斯城邦 only"
         }
+      },
+      "ja-JP": {
+        "name": "捕獲するマップ",
+        "help": "選択したマップでのみキボを捕獲します。1つのマップを選ぶと、他のマップにしか生息しないキボは捕獲しに行かず、残っているキボをログに明記します。",
+        "option_i18n": {
+          "all": "すべてのマップ",
+          "valley": "芽吹の谷のみ",
+          "village": "シャルル村のみ",
+          "city": "都市国家フリスのみ"
+        }
       }
     },
     "MapOrder": {
@@ -965,6 +1417,15 @@
           "lowest": "Lowest progress first",
           "valley": "新芽山谷 first",
           "city": "弗利斯城邦 first"
+        }
+      },
+      "ja-JP": {
+        "name": "マップ優先順",
+        "help": "先に収集するマップを選択します。「達成率が低いマップ優先」は芽吹の谷と都市国家フリスのうち星結キボ達成率が低い方から回ります。",
+        "option_i18n": {
+          "lowest": "達成率が低いマップを優先",
+          "valley": "芽吹の谷を優先",
+          "city": "都市国家フリスを優先"
         }
       }
     },
@@ -992,6 +1453,18 @@
           "purple": "Purple (闪耀, 卓然)",
           "gold": "Gold (鎏光, 无瑕)"
         }
+      },
+      "ja-JP": {
+        "name": "使用するステラカード",
+        "help": "最安カード優先＝安価なカードから始め、捕獲率が低すぎる場合は自動で1段階上のカードへ切り替えます。",
+        "option_i18n": {
+          "cheapest": "最安カード優先",
+          "white": "白（普通のステラカード）",
+          "green": "緑（特殊・精緻なステラカード）",
+          "blue": "青（希少・上質なステラカード）",
+          "purple": "紫（閃耀・奇跡のステラカード）",
+          "gold": "金（流光・無垢なステラカード）"
+        }
       }
     },
     "CardReserve": {
@@ -1002,6 +1475,10 @@
       "en-US": {
         "name": "Card Reserve",
         "help": "Cards of each kind left alone, for farming, the weekly quest and yourself. Separate from the reserve of Kibo Catching"
+      },
+      "ja-JP": {
+        "name": "ステラカード保留枚数",
+        "help": "各種ステラカードを最低この枚数残します（「キボ捕獲」側の保留枚数とは独立して管理）。"
       }
     },
     "TimeLimit": {
@@ -1012,6 +1489,10 @@
       "en-US": {
         "name": "Minutes per Run",
         "help": "How long one run lasts; then the other tasks have the device until it is its turn again. Once every stop was looked at it waits 45 minutes for the kibo to come back"
+      },
+      "ja-JP": {
+        "name": "1回の実行時間上限（分）",
+        "help": "1回の巡回時間上限（分）。全地点を一巡した後は再湧き待ちのため45分後に再開します。"
       }
     }
   },
@@ -1024,6 +1505,10 @@
       "en-US": {
         "name": "Rare Kibo (珍迹)",
         "help": "Looks every day whether the big map tells of a 珍迹 kibo: 星云伊欧 in 新芽山谷, 绒心布里尼 in 弗利斯城邦, new on Mondays and Thursdays at 4:00, two star-links of each a week. It stands at one of a few fixed places and shows on the map only from close by, so the places are visited one by one. What happens once it is found is set in Special Kibo"
+      },
+      "ja-JP": {
+        "name": "珍種キボ（珍迹奇波）",
+        "help": "毎日全体マップで「珍種キボ」（芽吹の谷のネビュリオン、都市国家フリスのモフリーネ。月曜・木曜 04:00 更新、各週最大2匹まで）の出現通知を確認します。固定候補地点のいずれかに潜んでおり近づくまで位置が出ないため順番に捜索し、発見後は「特殊キボ」の設定に従って処理します。"
       }
     },
     "Search": {
@@ -1042,6 +1527,14 @@
           "notify": "Tell me",
           "search": "Look for it"
         }
+      },
+      "ja-JP": {
+        "name": "出現時の動作",
+        "help": "通知のみ＝通知を送って手動捜索に任せます。探しに行く＝ワープに近い候補地点から順番に捜索し、その週の2匹を捕獲済みなら終了します。",
+        "option_i18n": {
+          "notify": "通知のみ",
+          "search": "候補地点を探しに行く"
+        }
       }
     },
     "TimeLimit": {
@@ -1052,6 +1545,10 @@
       "en-US": {
         "name": "Minutes per Run",
         "help": "The longest one run looks for it, the places left are looked at in the next one"
+      },
+      "ja-JP": {
+        "name": "1回の捜索時間上限（分）",
+        "help": "1回の実行で捜索する最大時間（分）。未確認の候補地点は次回続きから確認します。"
       }
     }
   },
@@ -1064,6 +1561,10 @@
       "en-US": {
         "name": "Kibo Box Organizer",
         "help": "Counts every kibo box (20 boxes of 30 slots) each day and looks through each box once a week: reads the six grades and factors of every kibo, lists the 20 most worth keeping in the log with the reason and the place (box, row, column), and locks them. Kibo whose score did not change are not read again, only the first round is slow. Kibo Catching switches this task on when it meets \"kibo box full\". Releasing is not available yet, only a list of what could go."
+      },
+      "ja-JP": {
+        "name": "キボ小屋整理",
+        "help": "毎日すべてのキボ小屋（20 個・各 30 枠）を集計し、週に一度すべての小屋を点検します：各キボの6項目評価と因子を読み取り、最も残す価値のある20匹と理由・位置（何番目の小屋の何行目・何列目）をログに書き出してロックします。評価が変わらないキボは再読込せず、初回のみ時間がかかります。星結びで「キボ小屋がいっぱい」に遭遇すると本タスクを自動で有効化します。放生機能はまだ開放されておらず、名簿を出すだけです。"
       }
     },
     "BoxPages": {
@@ -1074,6 +1575,10 @@
       "en-US": {
         "name": "Boxes per Run",
         "help": "Boxes looked through in one run at most, the longest unseen first, each once a week. 3 covers all 20 in about a week. When the boxes are full, all of them are looked through in one run."
+      },
+      "ja-JP": {
+        "name": "巡回ボックス数",
+        "help": "毎日ボックス 01 から順に希少キボを確認するボックス数です（集計は常にすべてのボックスを対象にします）。"
       }
     },
     "AutoLockPrecious": {
@@ -1084,6 +1589,10 @@
       "en-US": {
         "name": "Lock Kibo Worth Keeping",
         "help": "Locks kibo worth keeping, so the quick release of the game passes them: shiny, starlight, rare, gold or rainbow crown, gold factor, three or more SSS; an SS in a stat recommended for the species, or two S with a good factor; training partners with a grade of A or better that beats the kibo of that species you use. APC never unlocks one; unlock a partner yourself to train with it."
+      },
+      "ja-JP": {
+        "name": "希少キボの自動ロック",
+        "help": "未ロックの色違い（異彩）・星彩・珍種・王冠・金因子・最大資質キボを自動でロック保護します（ロック解除はしません）。"
       }
     },
     "ReleaseMode": {
@@ -1114,6 +1623,20 @@
           "nearly_full": "When nearly full",
           "always": "Every run"
         }
+      },
+      "ja-JP": {
+        "name": "自動放生モード",
+        "help": [
+          "放生機能はまだ開放されていません：どの項目を選んでもAPCはキボを一切放生しません。「プレビューのみ」は放生対象と、それ以外を残す理由をログに出すだけです。「満杯間近で放生」と「毎回放生」は初回実行時（または下のいずれかの設定を変更した直後）も名簿を出すだけで、その後はゲーム内で名簿のキボを選択し、放生確認画面を名簿と照合してからキャンセルし、結果をログに記録します。",
+          "名簿には絶対に入らないもの：ロック済み、色違い（異彩）／閃光／星彩／珍種、金または虹の王冠・金因子、点検で価値ありと判定、キャラクター同行中／編成中／農園労働中、Lv20以上、キボプランナーや編成設定でまだ使う種類（進化系統全体）、名前・評価・因子を読み切れなかったもの、2回の読取が不一致のもの。",
+          "ゲーム内で自分で放生するとキボ徽章が得られ、源脈に投入した素材の一部が返還されます。1匹あたりの量はゲームデータに書かれておらず、ゲームの表示に従います。放生したキボは取り戻せません。"
+        ],
+        "option_i18n": {
+          "off": "放生しない",
+          "preview": "プレビューのみ（放生しない）",
+          "nearly_full": "満杯間近のときのみ放生",
+          "always": "毎回放生する"
+        }
       }
     },
     "ReleaseThreshold": {
@@ -1124,6 +1647,10 @@
       "en-US": {
         "name": "Nearly Full (%)",
         "help": "\"When nearly full\" releases only from this share of taken slots."
+      },
+      "ja-JP": {
+        "name": "満杯間近の基準（%）",
+        "help": "「満杯間近のときのみ放生」選択時、収容率がこの割合以上のときだけ放生します。"
       }
     },
     "ReleaseGrade": {
@@ -1146,6 +1673,16 @@
           "B": "Grade B",
           "A": "Grade A"
         }
+      },
+      "ja-JP": {
+        "name": "放生対象の最高評価ランク",
+        "help": "6項目の中に1つでもこのランクより上の評価があるキボは放生せず残します。",
+        "option_i18n": {
+          "D": "ランク D 以下",
+          "C": "ランク C 以下",
+          "B": "ランク B 以下",
+          "A": "ランク A 以下"
+        }
       }
     },
     "KeepPurpleGenes": {
@@ -1156,6 +1693,10 @@
       "en-US": {
         "name": "Keep Purple Factors",
         "help": "A kibo with a purple factor stays, even if it also has a negative one (it is only kept, not locked for this)."
+      },
+      "ja-JP": {
+        "name": "紫因子持ちをすべて保護",
+        "help": "紫ランクの因子を持つキボをすべて保護し、放生しません。"
       }
     },
     "ReservePerSpecies": {
@@ -1166,6 +1707,10 @@
       "en-US": {
         "name": "Keep per Species",
         "help": "At least this many of each species stay, the ones with the better grades."
+      },
+      "ja-JP": {
+        "name": "種別ごとの最低保留数",
+        "help": "各キボ種につき総合資質・因子スコア上位から最低この匹数を残します。"
       }
     },
     "ReleaseKeepSpecies": {
@@ -1176,6 +1721,10 @@
       "en-US": {
         "name": "Species Never Released",
         "help": "One kibo name a line; none of these species is ever released. If a name is not recognised, nothing is released in that run."
+      },
+      "ja-JP": {
+        "name": "絶対に放生しないキボ種",
+        "help": "1行に1つキボ名を記入すると、その種は1匹も放生しません（認識できない名前が含まれる場合は安全のためその回の放生自体を中止します）。"
       }
     },
     "ReleasePerRun": {
@@ -1186,6 +1735,10 @@
       "en-US": {
         "name": "Releases per Run",
         "help": "At most this many are released in one run, the lowest grades first."
+      },
+      "ja-JP": {
+        "name": "1回あたりの最大放生数",
+        "help": "1回の実行で放生する最大匹数です（評価の低い個体から優先）。"
       }
     }
   },
@@ -1198,6 +1751,10 @@
       "en-US": {
         "name": "Kibo Duel",
         "help": "Challenges the kibo duelists of the regions to win: the easiest first by recommended level; a first win gives kibo exp, items and region duel exp, and a higher region level unlocks its level reward (with 秘虹晶). Some region levels only open after a side quest (强者对决); the log and the daily report name it. The highest level kibo goes first, a free place on the field is filled at once. A duelist lost to twice with the same deck is skipped until the deck is stronger or a week has passed. When no duelist is left to beat, takes part in duels for the activity and battle-pass duel quests at 燎焰 and gives them up at once (a given up duel counts). A duel team short of 8 kibo is filled with the highest level kibo of the box, only the duel team changes. Costs no stamina and no items"
+      },
+      "ja-JP": {
+        "name": "キボファイト",
+        "help": "活躍度およびプロミリア漫遊記（バトルパス）の対決ミッション用にキボファイトへ参加します：芽吹の谷の対戦相手「燎焰（対決NPC）」へ移動し、開始直後にリタイアします（リタイアでも参加扱い）。編成が8体未満ならキボ小屋の高レベル個体で補完します。原初の潮・アイテム消費なし。"
       }
     },
     "Challenge": {
@@ -1208,6 +1765,10 @@
       "en-US": {
         "name": "Challenge duelists",
         "help": "On: first duels the region duelists not beaten yet to win, then gives duels up for the daily / weekly counts. The side quests that open the next region level are played, too: such a quest is tracked for the visit and the side quest you had tracked is put back after it; the duel quests' dialogues are skipped, their answers included. Off: only gives duels up for the counts"
+      },
+      "ja-JP": {
+        "name": "地域の未勝利対戦者に挑戦する",
+        "help": "ON：未勝利の地域対戦者への挑戦を先に行い、足りない日次／週次回数はリタイアで補います。次の地域レベルを開放する強敵対決のクエストにも挑戦します：その間は対象クエストを一時的に追跡し、終了後に元の追跡クエストへ戻します。クエスト内の会話（選択肢の回答を含む）はスキップします。OFF：回数消化のリタイアのみ行います。"
       }
     },
     "Area": {
@@ -1228,6 +1789,15 @@
           "floris": "弗利斯城邦 (Floris)",
           "sprout": "新芽山谷 with 夏露露村 (Sprout Valley)"
         }
+      },
+      "ja-JP": {
+        "name": "優先して挑戦する地域",
+        "help": "「ゲーム画面に従う」は対決マップを開いた時の地域から開始します。地域を指定した場合はそこを優先し、未勝利相手がいなくなったら他地域へ移ります。",
+        "option_i18n": {
+          "map": "ゲーム画面に従う",
+          "floris": "都市国家フリス",
+          "sprout": "芽吹の谷（シャルル村を含む）"
+        }
       }
     },
     "DailyTarget": {
@@ -1238,6 +1808,10 @@
       "en-US": {
         "name": "Duels a day",
         "help": "The daily activity quest 参与1次任意模式的奇波对决 needs 1"
+      },
+      "ja-JP": {
+        "name": "1日の対決回数",
+        "help": "デイリー任務「任意モードのキボファイトに1回参加」は 1 回必要です。"
       }
     },
     "WeeklyTarget": {
@@ -1248,6 +1822,10 @@
       "en-US": {
         "name": "Duels a week",
         "help": "The weekly activity quest and the battle-pass weekly task 参与3次任意模式的奇波对决 need 3. Normally one duel a day, more on a day when the days left in the week would not be enough"
+      },
+      "ja-JP": {
+        "name": "1週間の対決回数",
+        "help": "ウィークリー任務およびプロミリア漫遊記週次ミッションは 3 回必要です。通常は1日1回、週の残り日数が少ない場合は当日まとめて消化します。"
       }
     }
   },
@@ -1260,6 +1838,10 @@
       "en-US": {
         "name": "Kibo skill survey",
         "help": "Clears the 星临图志 survey tasks 'cast the kibo's active battle skill 3/10/15/25/50 times' of each kibo (10 survey exp each, the survey levels pay 尤尼 and 源脉果), then claims 调查奖励. Casts in the daily commission 银光闪闪 I: every kibo is charged when the stage starts, each member casts once and the door leaves it, the chest is never claimed, no stamina is spent and the abyss is not touched. The cheapest tasks go first (the first one is 3 casts for 10 exp). The kibo go on the empty preset chosen below, active only during the casts; the squad active before is made active again at the end. A kibo can be on several presets at once, your squads do not change"
+      },
+      "ja-JP": {
+        "name": "キボスキル調査",
+        "help": "キボ図鑑（星臨図誌）の各キボ調査課題「アクティブ戦闘スキルを累計 3/10/15/25/50 回発動」（各調査EXP 10、調査レベル報酬でユニ・源脈の実）を達成して報酬を受け取ります。デイリー依頼「銀の輝き I」に入場して各キボのスキルを1回ずつ撃ち、宝箱を開けずに退出するためスタミナを一切消費しません。下の空き編成枠を一時使用し、終了後に元の出撃編成へ戻します。"
       }
     },
     "Preset": {
@@ -1286,6 +1868,18 @@
           "9": "Squad 9",
           "10": "Squad 10"
         }
+      },
+      "ja-JP": {
+        "name": "使用する空きプリセット編成",
+        "help": "スキル発動用キボを載せる空き編成枠を選んでください（1〜4番は通常・編成ツール用のため5〜10番から選択。空枠には高レベルキャラ3人が自動配置されます）。",
+        "option_i18n": {
+          "5": "第5部隊",
+          "6": "第6部隊",
+          "7": "第7部隊",
+          "8": "第8部隊",
+          "9": "第9部隊",
+          "10": "第10部隊"
+        }
       }
     },
     "TimeLimit": {
@@ -1296,6 +1890,10 @@
       "en-US": {
         "name": "Minutes a day",
         "help": "Time a day for the casts, the codex reads and the kibo changes; one stage visit is about 30-50 s for 3 casts"
+      },
+      "ja-JP": {
+        "name": "1日の実行時間上限（分）",
+        "help": "1日にスキル発動・図鑑確認・キボ入替へ使う最大時間（分、1回の入場は約30〜50秒で3回発動）。"
       }
     }
   },
@@ -1308,6 +1906,10 @@
       "en-US": {
         "name": "Kibo Codex",
         "help": "Scans the in-game Kibo Codex (星临图志) weekly and records collected species for Codex-gap catching, boss catching decisions, and shop egg prioritization."
+      },
+      "ja-JP": {
+        "name": "キボ図鑑",
+        "help": "週1回キボ図鑑（星临图志）を巡回し、収集済み種をダッシュボードとローカルキャッシュへ記録します（図鑑埋め捕獲・ボス捕獲判定・ショップ卵購入優先度に使用）。"
       }
     }
   },
@@ -1320,6 +1922,10 @@
       "en-US": {
         "name": "Special Kibo",
         "help": "When an off-color, flash or star-color kibo is near, the game shows a coloured kibo icon with its distance. In every open world task APC stops attacking as soon as it sees it, does what you choose here, then goes on with the task. These three are caught with star-link cards only and never attacked. During a boss fight the game hides the icon, it shows again afterwards"
+      },
+      "ja-JP": {
+        "name": "特殊キボ保護・捕獲",
+        "help": "近くに色違い（異色）／閃光／星彩キボがいると画面に虹色キボアイコンと距離が表示されます。APC はすべてのフィールドタスクで検知次第ただちに攻撃を止め、この設定に従って行動した後に元のタスクへ戻ります（これら3種はステラカードのみで捕獲し、絶対に攻撃しません）。"
       }
     },
     "OffColor": {
@@ -1339,6 +1945,15 @@
           "catch": "Catch it",
           "notify": "Only notify",
           "wait": "Stop and wait for me"
+        }
+      },
+      "ja-JP": {
+        "name": "色違い（異色）キボ",
+        "help": "自動捕獲＝近づいてステラカードを投げ捕獲＋通知（カードを消費します。高空で届かない場合は距離と方向のみ通知）。通知のみ＝通知してタスク継続。停止して待機＝通知してAPCを停止しログインを待ちます。",
+        "option_i18n": {
+          "catch": "自動捕獲",
+          "notify": "通知のみ",
+          "wait": "停止して待機"
         }
       }
     },
@@ -1360,6 +1975,15 @@
           "notify": "Only notify",
           "wait": "Stop and wait for me"
         }
+      },
+      "ja-JP": {
+        "name": "閃光キボ",
+        "help": "選択肢は上と同じです。閃光キボは通常個体と同じ名前のまま出現するため、特殊キボアイコンの有無と名前から判別します。",
+        "option_i18n": {
+          "catch": "自動捕獲",
+          "notify": "通知のみ",
+          "wait": "停止して待機"
+        }
       }
     },
     "StarColor": {
@@ -1379,6 +2003,15 @@
           "catch": "Catch it",
           "notify": "Only notify",
           "wait": "Stop and wait for me"
+        }
+      },
+      "ja-JP": {
+        "name": "星彩キボ",
+        "help": "選択肢は上と同じです。",
+        "option_i18n": {
+          "catch": "自動捕獲",
+          "notify": "通知のみ",
+          "wait": "停止して待機"
         }
       }
     },
@@ -1400,6 +2033,15 @@
           "wait": "Stop and wait for me",
           "weaken": "Weaken, then catch"
         }
+      },
+      "ja-JP": {
+        "name": "珍種キボ（珍迹奇波）",
+        "help": "ネビュリオンとモフリーネ（各マップ最大1体、月・木曜更新、週各2体まで）。「少し削ってから捕獲」は捕獲率が十分ならそのまま投げ、低い場合のみ軽く削ってから投げます（※削りで倒してしまうリスクがあります。色違い／閃光／星彩を兼ねる個体は絶対に攻撃せずカードのみで捕獲します）。",
+        "option_i18n": {
+          "notify": "通知のみ",
+          "wait": "停止して待機",
+          "weaken": "少し削ってから捕獲"
+        }
       }
     },
     "RareRate": {
@@ -1410,6 +2052,10 @@
       "en-US": {
         "name": "Rare kibo: throw at once from this rate (%)",
         "help": "Used by \"Weaken, then catch\" only. At this success rate or more it is not hit but caught at once. Enter 100 to weaken it nearly every time"
+      },
+      "ja-JP": {
+        "name": "珍種キボ：攻撃せず即投擲する捕獲率（%）",
+        "help": "「少し削ってから捕獲」選択時のみ有効。捕獲率がこの値以上なら攻撃せず即カードを投げます（毎回削りたい場合は 100）。"
       }
     },
     "Card": {
@@ -1430,6 +2076,15 @@
           "purple": "Purple at most",
           "blue": "Blue at most"
         }
+      },
+      "ja-JP": {
+        "name": "使用するステラカード",
+        "help": "最上位優先＝金 → 紫 → 青の順で使用します。幻彩のステラカードは絶対に使用しません。",
+        "option_i18n": {
+          "best": "最上位優先（金 → 紫 → 青）",
+          "purple": "紫カードまで使用",
+          "blue": "青カードまで使用"
+        }
       }
     },
     "CardReserve": {
@@ -1440,6 +2095,10 @@
       "en-US": {
         "name": "Cards of each kind to keep",
         "help": "At this number APC stops throwing and only notifies"
+      },
+      "ja-JP": {
+        "name": "各ステラカードの保留枚数",
+        "help": "所持数がこの枚数に達したら自動捕獲せず通知のみに切り替えます。"
       }
     },
     "CatchCards": {
@@ -1450,6 +2109,10 @@
       "en-US": {
         "name": "Most cards for one kibo",
         "help": "Every card raises the rate of the next one, also after flying away and coming back. At this number APC stops throwing and only notifies"
+      },
+      "ja-JP": {
+        "name": "1匹あたりのステラカード上限枚数",
+        "help": "1枚投げるごとに次へ進むほど成功率が上がり、遠くへ逃げて戻ってきても加算は継続します。この枚数に達しても捕まらない場合は投げるのをやめ、通知のみ行います。"
       }
     },
     "CatchMinutes": {
@@ -1460,6 +2123,10 @@
       "en-US": {
         "name": "Most minutes for one kibo",
         "help": "When it fights, APC flies away and comes back for the next card once it is calm, which takes time. After this many minutes the task goes on, and you are told where the kibo still is"
+      },
+      "ja-JP": {
+        "name": "1匹あたりの捕獲制限時間（分）",
+        "help": "戦闘になったときAPCは一度遠くへ離れ、落ち着いてから戻って次のカードを投げるため時間がかかります。この時間になっても捕まらない場合は元のタスクを続け、そのキボがまだどこにいるかを通知します。"
       }
     },
     "Unproven": {
@@ -1477,6 +2144,14 @@
         "option_i18n": {
           "usual": "Fight as usual (tiny risk)",
           "strict": "Strict (skips many fights)"
+        }
+      },
+      "ja-JP": {
+        "name": "閃光と判別できない通常名エネミーの扱い",
+        "help": "閃光キボは通常名のまま表示されることが多く、名前だけでは判別できません。「通常通り戦闘」＝名前・ネームプレート・マップマーカーに異常がなければ戦闘します（あるキボがちょうどその閃光である確率：04:00更新で約0.06%〜0.09%、再出現で約0.01%〜0.02%）。「厳格保護」＝攻撃するのは次の2種のみ：ゲームデータ上、特殊キボが出現しない敵。または、戦闘前に近くでマウントに騎乗して確認し、特殊キボアイコンが出なかった敵（リスクを大きく下げますが絶対の保証ではありません）。それ以外には一切手を出さず、攻撃されたら離脱します。ボスはアイコンを見ず、ゲームデータのみで判断します。代償：「フィールドボス」は一日中スキップ、「元素の微粒子周回（フィールド討伐）」は拠点ごとに約20秒余分にかかる、メインストーリーはフィールド戦闘に遭遇すると停止、敵に守られた宝箱・謎解き・ミニゲームはスキップ、フィールドボス24体は討伐しない、敵を振り切れないときはゲーム再起動が数回増える。スキップ時はログにこの設定によるものと明記します。「元素の微粒子周回（フィールド討伐）」の拠点のそばに別種の通常キボが立っている場合：「通常通り戦闘」は画面内の全キボの名前を読み、照準に最も近いのが拠点のキボだと確認してから戦闘を開始し、「厳格保護」は戦闘を開始しません。まだ対応できないもの：離脱の途中でゲーム標準のオートバトルが近くの敵を攻撃してしまうことがあります。こちらから攻撃するミニゲーム（スーニヤの侵蝕浄化・宝箱防衛・キボ救出・キボ群落・地のアウラの妨害阻止など）は、現地で先に同じ確認をしてから開始し、アイコンが見えたら戦いません。「キボ捕獲」の指定周回のフィールド地点と拠点はこの設定を見ず、常にステラカードのみを使います。ルート上のボスは弱らせてから捕まえる必要があり、この設定に従います。",
+        "option_i18n": {
+          "usual": "通常通り戦闘（ごく僅かなリスクあり）",
+          "strict": "厳格保護（多くのフィールド戦闘をスキップ）"
         }
       }
     }

@@ -8,6 +8,10 @@
       "en-US": {
         "name": "Freebies",
         "help": "Claims the rewards that cost nothing: mail attachments, the daily sign-in, the journey record, events, the kibo codex, the achievement point milestones and the free packs of the shop. Only claims, never buys or exchanges anything. The monthly card reward and the sign-in page that pop up at login are handled during any task"
+      },
+      "ja-JP": {
+        "name": "無料報酬",
+        "help": "無償で受け取れる報酬を一括回収します：メール添付・デイリーサインイン・星旅の記録・イベント・キボ図鑑（星临图志）・実績ポイント報酬・ショップの無料パック。受け取りのみ行い、購入や交換は一切行いません。ログイン時の月パス／サインイン画面は任意タスク実行中に自動処理されます。"
       }
     },
     "Mail": {
@@ -18,6 +22,10 @@
       "en-US": {
         "name": "Claim Mail",
         "help": "Claim the attachments of all mails, mails are never deleted"
+      },
+      "ja-JP": {
+        "name": "メール受取",
+        "help": "すべてのメール添付を一括で受け取ります。メール自体は削除しません。"
       }
     },
     "Pami": {
@@ -28,6 +36,10 @@
       "en-US": {
         "name": "Pami Post Shiny Sighting Check",
         "help": "Checks Pami Post (交游来信) for active shiny/starlight/rare kibo sighting letters and sends an immediate OnePush mobile alert."
+      },
+      "ja-JP": {
+        "name": "パミー郵便局 色違い目撃レター確認",
+        "help": "「パミー郵便局 → 交游来信（交流レター）」の目撃レターを確認し、色違い（異彩）・星彩・珍種キボの出現情報を検知した際に OnePush で即時通知します。"
       }
     },
     "SignIn": {
@@ -38,6 +50,10 @@
       "en-US": {
         "name": "Daily Sign-in",
         "help": "Claim today's reward of the sign-in event 来自星海的礼赠 (Gifts from the Sea of Stars)"
+      },
+      "ja-JP": {
+        "name": "デイリーサインイン",
+        "help": "サインインイベント「来自星海的礼赠（ログインボーナス）」の当日報酬を受け取ります。"
       }
     },
     "Journey": {
@@ -48,6 +64,10 @@
       "en-US": {
         "name": "Journey record",
         "help": "Claim the finished tasks of every tab of the journey record 星之旅录 and the 50-260 points track chests (leaves the 300-point 5-star 灵子 selector box for you)"
+      },
+      "ja-JP": {
+        "name": "星旅の記録",
+        "help": "星旅の記録の各タブで完了したミッションと 50〜260 ポイント宝箱を受け取ります（300 ポイントの★5 アニマ選択箱は消費せず残します）。"
       }
     },
     "Event": {
@@ -58,6 +78,10 @@
       "en-US": {
         "name": "Event rewards",
         "help": "Open the events with a red dot on the events page and claim every 领取 button, e.g. event tasks and login calendars, and the daily progress rewards reached in 奇波侦查队 (kibo survey). Never clicks 前往 (go to)"
+      },
+      "ja-JP": {
+        "name": "イベント報酬",
+        "help": "イベント画面で赤点のあるイベントを開き、「受取」ボタンのある報酬（育成ミッション・ログインカレンダー・「奇波侦查队（キボ調査イベント）」の日次進捗など）を回収します。「移動」ボタンは押しません。"
       }
     },
     "Codex": {
@@ -68,6 +92,10 @@
       "en-US": {
         "name": "Kibo codex survey rewards",
         "help": "Claim the survey rewards of the kibo codex 星临图志 (kibo survey level ups)"
+      },
+      "ja-JP": {
+        "name": "キボ図鑑（星临图志）調査報酬",
+        "help": "キボ図鑑（星临图志）の調査報酬（キボ調査レベルアップ報酬）を受け取ります。"
       }
     },
     "Achievement": {
@@ -78,6 +106,10 @@
       "en-US": {
         "name": "Achievement rewards",
         "help": "When the achievement points reach the next milestone (every 100 points), claim its reward (秘虹晶 and 尤尼) on the 成就 page. Points come in by themselves as you play"
+      },
+      "ja-JP": {
+        "name": "実績報酬",
+        "help": "実績ポイントが次の段階（100ポイント毎）に達している場合、実績画面で報酬（秘虹晶・ユニ）を受け取ります。"
       }
     },
     "Shop": {
@@ -88,6 +120,10 @@
       "en-US": {
         "name": "Free shop packs",
         "help": "Claim the packs marked 免费领取 (free) in the shop tabs 新星优荐 and 甄选星品, and the daily 可领取 reward of packs already bought. Never clicks a price"
+      },
+      "ja-JP": {
+        "name": "ショップ無料パック",
+        "help": "ショップの「新星优荐（おすすめパック）」「甄选星品（厳選パック）」で無料表示のパック、および購入済みパックの日次受取報酬のみ回収します。価格表示ボタンは一切押しません。"
       }
     }
   },
@@ -100,6 +136,10 @@
       "en-US": {
         "name": "Daily Activity",
         "help": "Claims finished quests and activity chests of the daily and weekly activity pages, and records the activity points"
+      },
+      "ja-JP": {
+        "name": "デイリー任務・活躍",
+        "help": "デイリー任務およびウィークリー任務の達成済み項目と活躍度宝箱を受け取り、活躍度を記録します。"
       }
     }
   },
@@ -112,6 +152,10 @@
       "en-US": {
         "name": "Battle Pass",
         "help": "Claims the experience of the battle pass tasks and the level rewards, and records the level. Never buys anything"
+      },
+      "ja-JP": {
+        "name": "プロミリア漫遊記（バトルパス）",
+        "help": "プロミリア漫遊記（バトルパス）のミッション経験値とレベル報酬を一括回収し、現在レベルを記録します。購入操作は一切行いません。"
       }
     },
     "SoulChoice": {
@@ -122,6 +166,10 @@
       "en-US": {
         "name": "Choose the battle pass 灵子",
         "help": "The 进阶 reward of battle pass level 30, 特别记忆礼盒, lets you pick one 5-star 灵子: the team's professions are read on 编队 and the 灵子 of the profession most members have is taken. Turned off, the box stays in the bag for you to choose"
+      },
+      "ja-JP": {
+        "name": "プロミリア漫遊記アニマの自動選択",
+        "help": "レベル30の上級報酬「特别记忆礼盒（★5 アニマ選択ボックス）」を編成の最多職業に合わせて自動選択します。OFF（推奨）のままにしておくとバッグに残り、手動で選べます。"
       }
     }
   },
@@ -134,6 +182,10 @@
       "en-US": {
         "name": "Gift Codes",
         "help": "Enters gift codes in the game's 设置 > 账户 > 兑换码 (Settings > Account > Redeem code): the ones you type below and the public ones that ship with APC. The rewards arrive by mail and are claimed right after by Freebies when it is enabled. APC never fetches codes from the internet"
+      },
+      "ja-JP": {
+        "name": "ギフトコード",
+        "help": "ゲーム内の 設定 > アカウント > 交換コード に下記コードを入力します。報酬はメールに届き、「無料報酬」が有効なら続けて回収されます。APC が外部からコードを自動取得することはありません。"
       }
     },
     "PublicCodes": {
@@ -144,6 +196,10 @@
       "en-US": {
         "name": "Public Codes",
         "help": "Redeem the codes published for everyone that are still valid (the list comes with APC updates, chosen by server). Each code is submitted once and its result goes into the record"
+      },
+      "ja-JP": {
+        "name": "公開ギフトコードの自動交換",
+        "help": "公式・正規チャンネルで公開され有効期限内のギフトコード（APC更新同梱リスト、サーバー別に選択）を各1回だけ自動送信し、結果を交換履歴に記録します。"
       }
     },
     "Codes": {
@@ -154,6 +210,10 @@
       "en-US": {
         "name": "Codes",
         "help": "One per line, case-sensitive. Codes already in the record are never submitted again"
+      },
+      "ja-JP": {
+        "name": "コード一覧",
+        "help": "1行につき1件、大文字・小文字を区別します。すでに履歴にあるコードは再送信しません。"
       }
     },
     "Record": {
@@ -164,6 +224,10 @@
       "en-US": {
         "name": "Record",
         "help": "Written by APC: one line per submitted code with the answer of the game and the date, e.g. 兑换成功 (redeemed), 兑换码无效 (invalid), 兑换码已被使用 (already used). Delete a line to have the code tried again"
+      },
+      "ja-JP": {
+        "name": "交換履歴",
+        "help": "APC が自動記録します：送信済みコードごとに結果と日付を1行で記載。行を削除すると次回再試行します。"
       }
     }
   },
@@ -176,6 +240,10 @@
       "en-US": {
         "name": "Event Training Sims",
         "help": "Plays the events 花会缘结之约 (Blossom Meet) and 刃鸣！狩猎盛典！ (Hunting Festival): training, rest, outings and their choices, the trials, the shops inside a run, then the rewards of the event missions, run after run until the goal is reached. A run in progress goes on. A run takes 30 to 60 minutes and may be left in between. No premium currency is spent and the event shop is not touched."
+      },
+      "ja-JP": {
+        "name": "育成イベント",
+        "help": "イベント「花逢ひの縁契りて」と「刃鳴散る！狩猟の祭典」を自動プレイします：修行・休息・遊歴と選択肢を選び、試験に挑み、局内ショップで買い物をし、期間限定ミッションの報酬を受け取り、目標達成まで1局ずつ続けます。進行中の局は続きから再開します。1局約30〜60分で、途中で止めて次回続きから遊べます。秘虹晶は消費せず、イベントショップには触れません。"
       }
     },
     "Event": {
@@ -195,6 +263,15 @@
           "all": "All",
           "60001": "花会缘结之约",
           "60002": "刃鸣！狩猎盛典！"
+        }
+      },
+      "ja-JP": {
+        "name": "イベント",
+        "help": "プレイするイベントを選択します。「すべて」は各イベントのエンディングを先に埋めてから、残ったミッションのためにより多く周回します。",
+        "option_i18n": {
+          "all": "すべて",
+          "60001": "花逢ひの縁契りて",
+          "60002": "刃鳴散る！狩猟の祭典"
         }
       }
     },
@@ -224,6 +301,19 @@
           "ending_4": "Fourth ending (破阵 / 纳刀入鞘)",
           "ending_5": "Fifth ending (根除 / 万物为剑)"
         }
+      },
+      "ja-JP": {
+        "name": "目標",
+        "help": "すべての報酬：期間限定ミッションの報酬をすべて受け取るまで続けます（5つのエンディングを含む）。すべてのエンディング：未達成のエンディングだけを補います。指定エンディング：そのエンディングを達成するまで続けます。括弧内は「花逢ひの縁契りて」と「刃鳴散る！狩猟の祭典」のエンディング名です。目標はどの局をプレイするかだけを決め、達成済みのミッションとエンディング報酬はどの目標でも受け取ります。無限試練は「すべての報酬」のときだけ挑みます。",
+        "option_i18n": {
+          "rewards": "すべての報酬",
+          "endings": "すべてのエンディング",
+          "ending_1": "1番目のエンディング（敵の退治 / 抜刀）",
+          "ending_2": "2番目のエンディング（狐拳 / 銃剣連携）",
+          "ending_3": "3番目のエンディング（縁解き / アリーナチャンピオン）",
+          "ending_4": "4番目のエンディング（陣破り / 納刀）",
+          "ending_5": "5番目のエンディング（根絶 / 万物を剣とする）"
+        }
       }
     },
     "TimeLimit": {
@@ -234,6 +324,10 @@
       "en-US": {
         "name": "Time Limit",
         "help": "Minutes one turn may take. The day of the run is finished, then other tasks have their turn and the run goes on later."
+      },
+      "ja-JP": {
+        "name": "制限時間",
+        "help": "1回の実行でプレイできる最大時間（分）。時間になるとその日の局を終えてから他のタスクに譲り、後で続きをプレイします。"
       }
     },
     "EarlyUnlock": {
@@ -244,6 +338,10 @@
       "en-US": {
         "name": "Unlock Events Early",
         "help": "If an event asks for a part of the story first, open it early with 提前体验. Note that this changes the order of the story. It is only confirmed if the map of the event (弗利斯城邦) is already open and an exploration task has read its progress."
+      },
+      "ja-JP": {
+        "name": "イベントを早期解放",
+        "help": "イベントがストーリーの特定区間のクリアを要求する場合、「先行体験」で先に開放します。注意：ストーリーの順序が変わります。イベント所在地マップ（都市国家フリス）が開放済みで、探索タスクがその探索度を読み取っている場合のみ確認します。"
       }
     },
     "OpeningQuest": {
@@ -254,6 +352,10 @@
       "en-US": {
         "name": "Play the Opening Quest",
         "help": "If an event first wants a quest of its own (such as 开幕，狩猎盛典！), go there from the page of the event and finish it. The story of the quest is skipped. Only that question is confirmed, one that names any cost is cancelled. If this is off or the quest can not be done, you are told to finish it. It does not open an event before the story got there: that is Unlock Events Early above, a setting of its own that is off by default."
+      },
+      "ja-JP": {
+        "name": "イベントの開始クエストを自動で行う",
+        "help": "イベントが専用のクエスト（例：「開幕、狩猟の祭典！」）のクリアを要求する場合、イベント画面から直接移動して完了します。クエスト内のストーリーはスキップします。この種の確認のみ承認し、消費を伴う案内はキャンセルします。OFFまたは実行できない場合はご自身で完了するよう通知します。ストーリー未到達のイベントはこれでは早期解放されません。それは上記の別設定「イベントを早期解放」（既定OFF）です。"
       }
     }
   }
