@@ -15,13 +15,14 @@ A file has for every way k (from place k to place k + 1, k = 0 the way to the fi
 - `dist<k>`: uint16, metres of the way left to the place, in 0.1 m; 65535 where there is no way
 - `height<k>`: int16, height of the ground there above `origin`, in cm
 and `origin` (x, y, z of the corner of cell 0, 0; row = z, column = x), `cell` (metres), `places` (n, 3), `known` (n,):
-if there is a way from the place before, and with colliders `fall`: the cells beside the ground she falls from. The game
+if there is a way from the place before, and with colliders `fall`: the cells beside the ground she falls from. Those
+with a way are the steep side of the ground above them. The game
 puts her back near the start of the stage then, so every way has the ground from the first place on.
 
 Run (needs the client's resources, the decoded tables, and for the colliders UnityPy, see docs/DATA.md; the environment
 of AzurPromiliaData with PYTHONPATH=<site-packages of APC> has all):
     python -m dev_tools.combat_route_extract --data /path/AzurPromiliaData --tables <tables> \
-        --index <index.sqlite3> --res <.res> [--apk base.apk] [--check]
+        --index <index.sqlite3> --res <.res> [--apk base.apk] [--scene 620] [--check]
 """
 import argparse
 import heapq
@@ -42,8 +43,8 @@ CELL = 0.5
 # Metres kept round the places, metres of a way kept past its start
 MARGIN = 40
 BEYOND = 40
-# Metres round two places the colliders are read in
-COLLIDER_MARGIN = np.array([25., 20., 25.])
+# Metres over and under the places the colliders are read in
+COLLIDER_MARGIN = 20.
 # Two grounds of a cell this far apart are two layers
 LAYER = 0.5
 # What the character gets over between two pieces of the mesh: metres of a gap, up, down
@@ -60,6 +61,10 @@ NARROW = [3., 2.4, 1.9, 1.5, 1.2]
 # beside it on. A cell of it costs less than WALL_FURTHER of tasks/combat/stage_route.py
 EDGE = [4., 4., 3.7, 3.4, 3.1, 2.8, 2.5, 2.2, 2., 1.8, 1.6, 1.4, 1.3, 1.2]
 DROP = 4.
+# Metres a surface is off the ground she stands on, more is a steep side. How much of the way a cell of it back up is,
+# less than WALL_FURTHER of tasks/combat/stage_route.py
+SIDE = 0.3
+SIDE_BACK = 2.5
 # Colliders: degrees from which a face is a wall, metres above the ground the body takes, the headroom
 STEEP = 52
 BODY = (0.75, 1.75)
@@ -242,40 +247,76 @@ def collider_ground(triangles, origin, shape):
     return ground, walls, covers
 
 
-def drops(reached, walls, covers, origin, shape):
+def drops(reached, ground, walls, covers, origin, shape):
     """
     Args:
         reached (iterable): (row, column, height) of the ground she gets to
+        ground, walls, covers: collider_ground()
 
     Returns:
-        np.ndarray: Cells up to 2 m beside that ground she falls from
+        np.ndarray: Cells up to 2 m beside that ground without any, she falls there
+        dict: (row, column) -> height of the steep sides that go down to them. 12-24, 620: a root 3 m high ends in a
+            side of 1 m, then nothing. She stood on that side and fell
     """
     fall, landed = np.zeros(shape, bool), np.zeros(shape, bool)
-    seen = {(i, j) for i, j, _ in reached}
-    edge = [(i, j, h, 0) for i, j, h in reached]
+    # Heights of the sides, and of all she stands on
+    side, stands = {}, defaultdict(list)
+    for i, j, h in reached:
+        stands[i, j].append(h)
+    seen = set(stands)
+    # Height of the ground she comes from, cells without any since
+    edge = [(i, j, h, h, 0) for i, j, h in reached]
     near = set()
-    for i, j, h, steps in edge:
+    for i, j, h, top, steps in edge:
         for k, m in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
-            if (k, m) in seen or (k, m, round(h)) in near or steps == 4 \
-                    or not (0 <= k < shape[0] and 0 <= m < shape[1]):
+            key = k, m, round(top * 2), steps > 0
+            if (k, m) in seen or key in near or steps == 4 or not (0 <= k < shape[0] and 0 <= m < shape[1]):
                 continue
-            near.add((k, m, round(h)))
-            low, heights = int((h + BODY[0] - origin[1]) / 0.25), covers.get((k, m), ())
-            if any(-DROP <= other - h < HEADROOM[1] for other in heights):
-                # An edge of the ground above it is not one of the ground that goes on there
-                landed[k, m] = True
+            near.add(key)
+            low = int((h + BODY[0] - origin[1]) / 0.25)
+            lands = [other for other in covers.get((k, m), ()) if top - DROP <= other < h + HEADROOM[1]]
+            if lands:
+                on = max(lands)
+                if not steps and on < h and not any(abs(on - other) < SIDE for other in ground.get((k, m), ())):
+                    side.setdefault((k, m), on)
+                    edge.append((k, m, on, top, 0))
+                else:
+                    # An edge of the ground above it is not one of the ground that goes on there
+                    landed[k, m] = True
+                    stands[k, m].append(on)
                 continue
             if any((m, y, k) in walls for y in range(low, low + 4)):
                 continue
             fall[k, m] = True
-            edge.append((k, m, h, steps + 1))
+            edge.append((k, m, h, top, steps + 1))
     fall &= ~landed
-    # Not a crack she steps over: only where a square of a metre is free
-    wide = fall[:-1, :-1] & fall[1:, :-1] & fall[:-1, 1:] & fall[1:, 1:]
-    fall[:] = False
+    # Not a crack she steps over: only where a square of a metre is free, the side of it does not hold her either
+    free, wide = fall.copy(), np.zeros(shape, bool)
+    for cell in side:
+        free[cell], fall[cell] = True, False
+    square = free[:-1, :-1] & free[1:, :-1] & free[:-1, 1:] & free[1:, 1:]
     for di, dj in ((0, 0), (1, 0), (0, 1), (1, 1)):
-        fall[di:shape[0] - 1 + di, dj:shape[1] - 1 + dj] |= wide
-    return fall
+        wide[di:shape[0] - 1 + di, dj:shape[1] - 1 + dj] |= square
+    fall &= wide
+    # Off a side she goes to the lowest beside it: nothing, ground, or a side further down, so from the lowest up
+    for (i, j), h in sorted(side.items(), key=lambda cell: cell[1]):
+        lowest, falls = h, False
+        for cell in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+            if not (0 <= cell[0] < shape[0] and 0 <= cell[1] < shape[1]):
+                continue
+            if cell in side:
+                beside = side[cell]
+            elif fall[cell]:
+                beside = -math.inf
+            else:
+                beside = min(stands.get(cell, ()), default=math.inf)
+            if beside < lowest:
+                lowest, falls = beside, bool(fall[cell])
+        fall[i, j] = falls
+    sides = {cell: h for cell, h in side.items() if fall[cell]}
+    for cell in sides:
+        fall[cell] = False
+    return fall, sides
 
 
 def raster(vertices, triangles, origin, shape):
@@ -415,17 +456,22 @@ def scene_route(places, vertices, triangles, colliders):
     shape = int((top[2] - origin[2]) / CELL), int((top[0] - origin[0]) / CELL)
     mesh = raster(vertices, triangles, origin, shape)
     arrays = {'origin': origin.astype(np.float32), 'cell': np.float32(CELL), 'places': points.astype(np.float32)}
-    known = []
+    known, solid, steep = [], None, set()
     for k, place in enumerate(places):
         ground, walls, covers = mesh, None, None
         for source in ('mesh', 'colliders'):
             if source == 'colliders':
-                before = points[:k + 1]
-                low, high = before.min(axis=0) - COLLIDER_MARGIN, before.max(axis=0) + COLLIDER_MARGIN
-                ground, walls, covers = collider_ground(colliders(low, high), origin, shape)
+                if solid is None:
+                    # All of the map: where none are read it looks like nothing to stand on
+                    low, high = origin.copy(), top.copy()
+                    low[1], high[1] = points[:, 1].min() - COLLIDER_MARGIN, points[:, 1].max() + COLLIDER_MARGIN
+                    solid = collider_ground(colliders(low, high), origin, shape)
+                ground, walls, covers = solid
             best = ways(ground, nearest(ground, origin, place), walls, origin[1], covers=covers)
             if walls:
-                fall = drops(list(best), walls, covers, origin, shape)
+                fall, sides = drops(list(best), ground, walls, covers, origin, shape)
+                for cell in sides:
+                    fall[cell] = True
                 arrays['fall'] = arrays.get('fall', False) | fall
                 best = ways(ground, nearest(ground, origin, place), walls, origin[1], fall, covers)
             begin = [best.get(nearest(ground, origin, before)) for before in places[:k]]
@@ -446,6 +492,15 @@ def scene_route(places, vertices, triangles, colliders):
                 least[i, j] = rank
                 dist[i, j] = round(cost * 10)
                 height[i, j] = round((h - origin[1]) * 100)
+        if walls:
+            # Ground too, from the top down: she can stand there, and the marker shows how high
+            for (i, j), h in sorted(sides.items(), key=lambda cell: -cell[1]):
+                up = min((dist[cell] for cell in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1))
+                          if 0 <= cell[0] < shape[0] and 0 <= cell[1] < shape[1]
+                          and height[cell] / 100 + origin[1] >= h), default=NO_WAY)
+                if dist[i, j] == NO_WAY and up < NO_WAY:
+                    dist[i, j], height[i, j] = up + SIDE_BACK * 10, round((h - origin[1]) * 100)
+                    steep.add((i, j))
         if None in begin[:-1] and start is not None:
             # No way from the first places on this ground: to the place before
             missing = (dist == NO_WAY) & (arrays[f'dist{k - 1}'] < NO_WAY)
@@ -456,7 +511,10 @@ def scene_route(places, vertices, triangles, colliders):
         print(f'  way {k}: {length if k else "to the first place"}')
     if 'fall' in arrays:
         # Beside the ground of one way, on the ground of another: she lands there
-        arrays['fall'] = arrays['fall'] & np.all([arrays[f'dist{k}'] == NO_WAY for k in range(len(places))], axis=0)
+        on = np.any([arrays[f'dist{k}'] < NO_WAY for k in range(len(places))], axis=0)
+        for cell in steep:
+            on[cell] = False
+        arrays['fall'] = arrays['fall'] & ~on
     arrays['known'] = np.array(known)
     return arrays
 
@@ -483,10 +541,13 @@ def main():
     parser.add_argument('--index', required=True)
     parser.add_argument('--res', required=True)
     parser.add_argument('--apk')
+    parser.add_argument('--scene', type=int, action='append', help='only this scene, the files of the others stay')
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     tables = Tables(args.tables)
     scenes = scene_objects(tables)
+    if missing := set(args.scene or ()) - set(scenes):
+        parser.error(f'no scene {sorted(missing)}, there are {sorted(scenes)}')
     art = {r['id']: r['artScene'] for r in tables.rows('world_city')}
     index, files = {}, {}
     for dungeon, scene in sorted(match_scenes(tables, scenes).items()):
@@ -495,7 +556,7 @@ def main():
             # One place: she stands in it when the fight begins
             continue
         index[str(dungeon)] = scene
-        if scene not in files:
+        if scene not in files and (not args.scene or scene in args.scene):
             print(f'{scene} {art[scene]}, {len(places)} places')
             colliders = partial(load_colliders, args, art[scene])
             files[scene] = npz(scene_route(places, *load_mesh(args, art[scene]), colliders))

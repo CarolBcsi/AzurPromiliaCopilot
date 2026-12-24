@@ -91,12 +91,9 @@ ROUTE_ON_SECONDS = 600
 # Seconds between two jumps where the way goes over a gap
 ROUTE_JUMP = 1.
 # Towards a drop, on that share of the spots, and round a corner she goes in steps: a look can take 4 s (12-23), 17 m of
-# a run. Seconds of a step, the longest that this share of the spots has ground for, that many degrees to both sides.
-# The next step waits for a frame that much younger than the last one
+# a run. Seconds of a step. The next one waits for a frame that much younger than the last one
 ROUTE_EDGE = 0.15
 ROUTE_STEPS = (1.2, 0.8, 0.4)
-ROUTE_STEP_FREE = 0.97
-ROUTE_STEP_OFF = 7
 # Metres and pixels the marker is off at most if a step did not move her, and the degrees off the way of the steps after
 # such a one, None is a jump
 ROUTE_STOOD, ROUTE_STOOD_PIXELS = 0, 6
@@ -648,7 +645,7 @@ class ApproachWalk:
             heading = (bearing or 0.) - turn
         logger.attr('Way', f'{position}, {heading:.0f} deg')
         walk.turned = 0
-        if not run or position.drop(heading) > ROUTE_EDGE:
+        if not run or position.drop(heading, now=now) > ROUTE_EDGE:
             self._approach_step(target, heading, frame, jump, straight=run, turned=bool(turn))
             return True
         self._approach_steer(heading, True)
@@ -735,7 +732,6 @@ class ApproachWalk:
         if frame < self._approach_stepped + ROUTE_STEP_SEEN:
             return
         joystick.camera = 0.
-        begin = time.time()
         off = ROUTE_ROUND[self._approach_steps % len(ROUTE_ROUND)]
         if off is None:
             # Over what stops her, but not off an edge: a jump goes that far with its run-out
@@ -744,19 +740,16 @@ class ApproachWalk:
         elif off and position.free(bearing + off, ROUTE_SIDE) > 0.8:
             bearing, jump = bearing + off, False
         self._approach_step_from = None if turned else (target.point, target.distance)
+        # She stands until the step is chosen, that takes a moment
         if jump:
+            begin = time.time()
             joystick.steer(bearing, run=True)
             joystick.jump()
             position.jump(bearing)
             seconds = ROUTE_STEP_JUMP
         else:
-            seconds = ROUTE_STEPS[-1]
-            for longer in ROUTE_STEPS[:-1] if straight else ():
-                metres = longer * MotionModel.RUN_SPEED + MotionModel.COAST_RUN
-                if min(position.free(bearing + off, metres)
-                       for off in (-ROUTE_STEP_OFF, 0, ROUTE_STEP_OFF)) > ROUTE_STEP_FREE:
-                    seconds = longer
-                    break
+            bearing, seconds = position.step(bearing, ROUTE_STEPS if straight else ROUTE_STEPS[-1:])
+            begin = time.time()
         joystick.push(bearing, seconds, run=True)
         self._approach_stepped = time.time()
         position.steer(begin, bearing, MotionModel.RUN_SPEED)
