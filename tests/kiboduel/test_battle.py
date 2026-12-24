@@ -340,6 +340,20 @@ class TestDuelRegion:
         assert main.appear(DUEL_REGION_CHECK)
         assert main.appear(DUEL_REGION_CLAIM)
 
+    def test_panel_jp(self):
+        """エリアレベル with its grey 未達成: the pictures without text are those of CN"""
+        from assets.kiboduel.asset import DUEL_REGION_CHECK, DUEL_REGION_CLAIM
+        set_game_lang('jp')
+        try:
+            device = SimDevice()
+            device.set_image(frame('kiboduel/jp_region_level.webp'))
+            main = KiboDuel(Config('template'), device=device)
+            assert main.appear(DUEL_MAP_CHECK) and main.appear(DUEL_REGION_CHECK)
+            assert not main.appear(DUEL_REGION_CLAIM)
+            assert not main.is_duel_map_free()
+        finally:
+            set_game_lang('cn')
+
     @pytest.mark.parametrize('back_key', [True, False])
     @pytest.mark.parametrize('claims, reward_after', [(0, 0), (1, 0.35), (1, 2), (1, 6), (2, 0.35)])
     def test_claim_waits(self, clock, claims, reward_after, back_key):

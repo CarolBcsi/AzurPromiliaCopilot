@@ -1008,7 +1008,6 @@ class KiboDuelUI(WorldInteract):
         claimed = 0
         opened = False
         taps = 0
-        # A dot tapped opens the panel in a moment
         opening = Timer(10).start()
         # The list of the reward comes up a moment after the tap, the showcase of its kibo up to 3 s after that list.
         # The panel stays under them
@@ -1037,7 +1036,8 @@ class KiboDuelUI(WorldInteract):
                 continue
             settled.reset()
             if self.appear(DUEL_MAP_CHECK):
-                if taps < 3 and self.appear_then_click(DUEL_REGION_DOT, interval=3):
+                # The first opening took over 2.5 s on JP (12-25), a second tap would land on an emblem of the panel
+                if taps < 3 and self.appear_then_click(DUEL_REGION_DOT, interval=5):
                     taps += 1
                     opening.reset()
                     continue

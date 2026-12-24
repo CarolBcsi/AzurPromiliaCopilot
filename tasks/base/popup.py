@@ -441,7 +441,7 @@ class PopupHandler(ModuleBase):
         """
         A panel left open over the duel map (地区等级, the duelist selected) covers the return arrow of the map, and the
         page graph would tap at the covered arrow until GameTooManyClickError (12-24, 27 taps). The back key and a tap
-        on the free map in turn: JP 1.0.0 ignores the back key on this map.
+        on the free map in turn: JP 1.0.0 ignores the back key on this map, the tap closed 地区等级 there (12-25).
 
         Returns:
             bool: If tried to close one
