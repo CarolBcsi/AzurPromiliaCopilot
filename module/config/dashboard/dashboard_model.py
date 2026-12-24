@@ -247,6 +247,10 @@ class KiboPlanAction(a.DashboardPlanner):
     Total: a.T_INT_GE0 = 0
 
 
+class SelectBoxHeld(a.DashboardPlanner):
+    pass
+
+
 class ParticleOverall(a.DashboardPlanner):
     Value: a.T_INT_GE0 = 0
     Total: a.T_INT_GE0 = 0

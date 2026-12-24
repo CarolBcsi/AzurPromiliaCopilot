@@ -213,7 +213,7 @@ class Planner(PlannerStock, PlannerScan):
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
                     characters=states, targets=targets, needs=needs, stock=stock,
                     partial=not full or bool(self.unread), stock_full=full,
-                    unread=sorted(self.unread | self.unsure))
+                    unread={**self.unsure, **self.unread}, absent=self.absent)
         plan_save(self.config, plan)
 
         daily, weekly, stamina = plan_sources(self.config, player_level)

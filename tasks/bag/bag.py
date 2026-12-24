@@ -9,7 +9,8 @@ import time
 
 import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
-from alasio.base.timer import Timer
+from alasio.base.timer import Timer, getnow
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.bag.asset import (
@@ -27,11 +28,14 @@ from tasks.grow.keywords import RuneRecipe
 from tasks.item.icon import SCALE_BAG, ItemIcon
 from tasks.bag.keywords import GiftBox
 from tasks.bag.plan import (
-    Want, describe, kibo_wants, open_all, plan_crafted, plan_opened, plan_stock, plan_wants, serve, star_boxes_left)
+    HELD_BAG, HELD_PLAN, Want, describe, held_text, kibo_wants, open_all, plan_crafted, plan_opened, plan_stock,
+    plan_wants, serve, star_boxes_left)
 from tasks.base.page import page_bag
 from tasks.item.keywords import Item
 from tasks.planner.model import AVATAR, Targets, character_bill, item_text, plan_load, plan_save
 from tasks.planner.planner import Planner
+from tasks.planner.report import percent
+from tasks.planner.scan import unread_pieces
 from tasks.planner.stock import (
     BAG_GRID, BAG_LIST, BAG_SUB_TAB, OCR_BAG_DETAIL_TITLE, is_cell_visible, stock_scan_items)
 
@@ -202,6 +206,9 @@ def box_of(title, candidates=None):
 
 
 class BagBox(Planner):
+    # What had to be read for the select boxes: the bag, and each character that is counted here
+    to_read = 1
+
     def cell_read(self, cell):
         """
         Tap a cell until it is the selected one and read the box it holds.
@@ -296,6 +303,25 @@ class BagBox(Planner):
     The wants
     """
 
+    @cached_property
+    def held(self):
+        """
+        Returns:
+            list[tuple[str, str]]: What was not read and keeps select boxes closed: who and which words of it, see
+                plan.held_text()
+        """
+        return []
+
+    def select_dashboard(self):
+        """
+        SelectBoxHeld: what keeps select boxes closed, its progress is the share that was read
+        """
+        record = self.config.SelectBoxHeld
+        with self.config.batch_set():
+            record.Progress = percent(max(self.to_read - len(self.held), 0), self.to_read)
+            record.Eta = held_text(self.held)
+            record.Time = getnow()
+
     def next_team_wants(self, plan):
         """
         The runes and materials the squads TeamSet planned lack, for the members the Planner does not raise: their
@@ -325,8 +351,12 @@ class BagBox(Planner):
         wants = []
         star = True
         for name in names:
+            self.to_read += 1
             state, scrolled = self.planner_find_character(name, rows, reset_scroll=scrolled)
+            if state is None and self.is_absent(name):
+                continue
             if state is None:
+                self.held.append((name, ''))
                 logger.warning(f'{name} of the next team was not read, no select box is opened for what ranks after it')
                 return wants, False
             # What they can take now: the ranks and gear of their own level, not the account's cap. The 星赐 comes after
@@ -338,9 +368,11 @@ class BagBox(Planner):
                 for item, amount in items:
                     wants.append(Want(item=item, amount=amount, owner=f'{state.name} {part} (next team)'))
             if state.gear_unread:
+                self.held.append((name, unread_pieces(state.gear)))
                 logger.warning(f'The gear of {name} was not read, no select box is opened for what ranks after it')
                 return wants, False
             if star and state.star is None:
+                self.held.append((name, '星赐'))
                 logger.warning(f'The 星赐 of {name} was not read, no 星赐 box is opened for the members after it')
                 star = False
         return wants, True
@@ -363,17 +395,21 @@ class BagBox(Planner):
         from tasks.kibo_planner.catalog import selectable_egg_ids
         from tasks.kibo_planner.model import kibo_plan_load
         conf = self.config.BagBox
+        self.to_read += len({state.name for state in plan.characters} | set(plan.unread))
         if not plan.stock_full:
+            self.held.append((HELD_BAG, ''))
             logger.warning('The Planner could not read the whole bag, select boxes are kept: what they would give may '
                            'be in it')
             return [], {}
         if plan.unread:
+            self.held.extend(plan.unread.items())
             logger.warning(f'The Planner could not read all of {plan.unread}, select boxes are kept until it has')
             return [], {}
         craft = conf.RuneCraft
         unread = [state.name for state, target in zip(plan.characters, plan.targets)
                   if target.star and state.star is None]
         if unread:
+            self.held.extend((name, '星赐') for name in unread)
             logger.warning(f'The Planner could not read the 星赐 of {unread}, no 星赐 box is opened until it has')
             select, craft = star_boxes_left(select), False
         stock = plan_stock(plan.stock)
@@ -394,6 +430,7 @@ class BagBox(Planner):
                 if self.stock_look(stock, team, more):
                     served = serve(team + more, stock, select, craft=craft)
                 else:
+                    self.held.append((HELD_BAG, ''))
                     logger.warning('The bag was not read to its end, select boxes are opened for the current team only')
                     served = picked, crafts, {}
         return served[:2]
@@ -848,10 +885,17 @@ class BagBox(Planner):
         if conf.Select == 'plan' and select:
             if plan is None or time.time() - plan.time > PLAN_MAX_AGE:
                 logger.warning('No growth plan of today, select boxes are kept until the Planner has run')
+                self.held.append((HELD_PLAN, ''))
                 plan = None
             else:
                 picked, crafts = self.select_plan(plan, select)
                 choices += picked
+                # Who of the next team was not on the roster
+                plan.absent = self.absent
+                plan_save(self.config, plan)
+        # Also once they are not opened by the plan any more: the line of the last time would stay
+        if conf.Select == 'plan' or self.config.SelectBoxHeld.Eta:
+            self.select_dashboard()
         logger.hr('Bag plan', level=2)
         opens, makes = describe(choices, crafts)
         logger.attr('BoxOpen', opens or 'nothing')
