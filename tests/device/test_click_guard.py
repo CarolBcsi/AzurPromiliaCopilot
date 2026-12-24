@@ -2,11 +2,13 @@
 Rows of clicks that are made on purpose, against the click record of a real device.
 
 click_record_check() looks at the last 15 clicks: 12 of one button, or 6 of each of two, are a stuck screen and the
-game is restarted. Each loop here clicks the same buttons again and again because each click did what it was for, so it
-has to take them out of the record at that moment. The other half of a test is the screen that does not answer: the
-record still has to notice that one, or the loop has to give up by itself.
+game is restarted, so are 30 clicks on two buttons in whatever turn. Each loop here clicks the same buttons again and
+again because each click did what it was for, so it has to take them out of the record at that moment. The other half
+of a test is the screen that does not answer: the record still has to notice that one, or the loop has to give up by
+itself.
 """
 import collections
+import itertools
 from types import SimpleNamespace
 
 import numpy as np
@@ -16,6 +18,7 @@ from alasio.base.timer import Timer
 from module.base.button import ClickButton, get_button
 from module.config.config import Config
 from module.exception import GameTooManyClickError
+from module.ocr.ocr import BoxedResult
 from tests.sim import GuardDevice, SimList, shows
 
 # More than any guard allows
@@ -59,6 +62,21 @@ class TestDevice:
         device.click(one('A'))
         with pytest.raises(GameTooManyClickError):
             device.click(one('B'))
+
+    def test_two_buttons_at_different_paces(self, clock):
+        # 10 and 5 of the last 15, for ever
+        device = GuardDevice(clock)
+        with pytest.raises(GameTooManyClickError):
+            for _ in range(MANY):
+                for name in 'AAB':
+                    device.click(one(name))
+        assert len(device.clicks) == 29
+
+    def test_two_buttons_and_now_and_then_another(self, clock):
+        device = GuardDevice(clock)
+        for _ in range(MANY):
+            for name in 'AABAABAABC':
+                device.click(one(name))
 
     def test_burst_is_one(self, clock):
         device = GuardDevice(clock)
@@ -307,6 +325,50 @@ class TestTalks:
                 ui.handle_story_skip()
                 clock.tick(0.5)
 
+    def test_synopsis_of_each_chapter(self, ui, clock, monkeypatch):
+        self.card(monkeypatch)
+        follows = {'STORY_SKIP': {'STORY_SUMMARY_CHECK'}, 'STORY_SUMMARY_SKIP': {'STORY_SKIP', 'STORY_AUTO'}}
+
+        def click(button):
+            ui.screen.clear()
+            ui.screen.update(follows[button.name])
+
+        ui.device.on_click = click
+        ui.screen.update({'STORY_SKIP', 'STORY_AUTO'})
+        while len(ui.device.clicks) < 2 * MANY:
+            ui.handle_story_skip()
+            clock.tick(0.5)
+        assert names(ui) == ['STORY_SKIP', 'STORY_SUMMARY_SKIP'] * MANY
+
+    @pytest.mark.parametrize('behind', [False, True])
+    def test_synopsis_that_stays(self, ui, clock, monkeypatch, behind):
+        # ui_goto() has no end of its own: 251 taps in 5 minutes without the record. SKIP `behind` the card is seen
+        # now and then, it is no proof that the card went
+        from tasks.base.page import page_main
+        self.card(monkeypatch)
+        ui.screen.add('STORY_SUMMARY_CHECK')
+        ui.device.screenshot_cost = 1.
+        start = clock.now
+        screenshot = ui.device.screenshot
+
+        def look():
+            assert clock.now - start < 300, 'no end'
+            if behind:
+                (ui.screen.difference_update if int(clock.now) % 3 else ui.screen.update)({'STORY_SKIP', 'STORY_AUTO'})
+            return screenshot()
+
+        monkeypatch.setattr(ui.device, 'screenshot', look)
+        with pytest.raises(GameTooManyClickError, match='STORY_SUMMARY_SKIP'):
+            ui.ui_goto(page_main)
+
+    @staticmethod
+    def card(monkeypatch):
+        # Its label is not read alike each time
+        import tasks.base.popup as module
+        reads = itertools.cycle(['跳过剧情', '》跳过剧情', '跳过剧情>'])
+        monkeypatch.setattr(module, 'OCR_STORY_SUMMARY', SimpleNamespace(
+            matched_ocr=lambda image, word: [BoxedResult((742, 551, 1101, 598), next(reads), 0.9)]))
+
     def test_guide_cards(self, ui, clock):
         # Five pages each
         for _ in range(4):
@@ -323,52 +385,51 @@ class TestTalks:
 class TestHouses:
     """奇波小屋 is turned a house at a time, up to 80 of them"""
 
-    @pytest.mark.parametrize('start, to', [(1, 20), (20, 1)])
-    def test_growth(self, clock, monkeypatch, start, to):
-        from tasks.kibo_grow import grow as module
-        main = make(module.KiboGrow, clock, 'KiboGrow')
-        state = {'house': start}
-        main.device.on_click = lambda button: state.update(
-            house=state['house'] + (1 if button.name == str(module.BOX_NEXT) else -1))
-        monkeypatch.setattr(main, 'box_index', lambda: state['house'])
-        main.box_goto(to)
-        assert state['house'] == to and len(main.device.clicks) == 19
-
-    def test_growth_number_misread(self, clock, monkeypatch):
-        # The first look reads 12 for 1: one step of the record, not the way to house 15
-        from tasks.kibo_grow import grow as module
-        main = make(module.KiboGrow, clock, 'KiboGrow')
-        state = {'house': 1}
-        main.device.on_click = lambda button: state.update(
-            house=state['house'] + (1 if button.name == str(module.BOX_NEXT) else -1))
-        looks = [12]
-        monkeypatch.setattr(main, 'box_index', lambda: looks.pop() if looks else state['house'])
-        main.box_goto(15)
-        assert state['house'] == 15
-
-    def test_growth_arrow_dead(self, clock, monkeypatch):
-        from tasks.kibo_grow import grow as module
-        main = make(module.KiboGrow, clock, 'KiboGrow')
-        monkeypatch.setattr(main, 'box_index', lambda: 3)
-        with pytest.raises(GameTooManyClickError):
-            main.box_goto(20)
-
-    def test_queue(self, clock, monkeypatch):
+    @pytest.fixture
+    def grow(self, clock, monkeypatch):
+        """On house 1. `lag`: seconds a turn takes to show, the arrow is dead at `last`"""
         from tasks.grow.grow import Grow
-        from tasks.kibo_grow import grow as module
+        from tasks.kibo.box_inspector import KiboBoxInspector
         main = make(Grow, clock, 'Grow')
-        state = {'house': 1}
+        main.house, main.lag, main.last, turns = 1, 0., 80, []
 
         def click(button):
-            if button.name == str(module.BOX_NEXT):
-                state['house'] += 1
+            if button.name in ('KIBO_BOX_NEXT', 'KIBO_BOX_PREV'):
+                turns.append((clock.now + main.lag, 1 if button.name == 'KIBO_BOX_NEXT' else -1))
+
+        def index(_):
+            while turns and turns[0][0] <= clock.now:
+                main.house = min(main.house + turns.pop(0)[1], main.last)
+            return main.house
 
         main.device.on_click = click
+        monkeypatch.setattr(KiboBoxInspector, 'box_index', index)
+        monkeypatch.setattr(KiboBoxInspector, 'box_slots_still', lambda self: [])
         monkeypatch.setattr(main, 'ui_ensure', lambda page: None)
-        monkeypatch.setattr(module.OCR_BOX_INDEX, 'ocr_single_line', lambda image: str(state['house']))
+        return main
+
+    @pytest.mark.parametrize('lag', [0., 2.5, 4.])
+    @pytest.mark.parametrize('start, to', [(1, 20), (20, 1)])
+    def test_growth(self, grow, clock, start, to, lag):
+        from tasks.kibo.box_inspector import KiboBoxInspector
+        grow.house, grow.lag = start, lag
+        assert grow.kibo_house_goto(to) and len(grow.device.clicks) == 19
+        # No turn is on its way any more
+        clock.tick(60)
+        assert KiboBoxInspector.box_index(grow) == to
+
+    def test_growth_arrow_dead(self, grow):
+        grow.last = 3
+        assert not grow.kibo_house_goto(20)
+        assert len(grow.device.clicks) == 4
+
+    @pytest.mark.parametrize('lag', [0., 2.5])
+    def test_queue(self, grow, monkeypatch, lag):
+        from tasks.kibo_grow import grow as module
+        grow.lag = lag
         monkeypatch.setattr(module.OCR_BOX_NAME, 'ocr_single_line', lambda image: '')
-        assert not main.kibo_queue_enter({'kibo': '乐乐蛙', 'house': 18, 'row': 0, 'col': 0})
-        assert state['house'] == 18
+        assert not grow.kibo_queue_enter({'kibo': '乐乐蛙', 'house': 18, 'row': 0, 'col': 0})
+        assert grow.house == 18 and names(grow)[17:] == ['BOX_QUEUE_乐乐蛙'] * len(names(grow)[17:])
 
     def test_lock(self, clock, monkeypatch):
         from tasks.kibo import box_inspector as module
@@ -872,6 +933,29 @@ class TestKiboDuel:
                 main.duel_map_leave()
             else:
                 main.duel_region_claim()
+
+
+    @pytest.mark.parametrize('cost', [1.3, 2.])
+    def test_showcase_that_stays(self, clock, monkeypatch, cost):
+        """
+        Its X, seen or tapped where it should be, and the covered return arrow every 4 s: neither six of each nor
+        twelve of one in fifteen
+        """
+        from tasks.base.page import page_duel_center
+        from tasks.kiboduel.kiboduel import KiboDuel
+        main = make(KiboDuel, clock, 'KiboDuel')
+        main.screen |= {'DUEL_MAP_CHECK', 'MENU_BACK', 'KIBO_EXCHANGE_CHECK', 'KIBO_EXCHANGE_CLOSE'}
+        main.device.screenshot_cost = cost
+        start = clock.now
+        screenshot = main.device.screenshot
+
+        def look():
+            assert clock.now - start < 300, f'no end: {collections.Counter(names(main))}'
+            return screenshot()
+
+        monkeypatch.setattr(main.device, 'screenshot', look)
+        with pytest.raises(GameTooManyClickError):
+            main.ui_goto(page_duel_center)
 
 
 class TestSimHunts:

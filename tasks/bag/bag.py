@@ -27,13 +27,13 @@ from tasks.grow.keywords import RuneRecipe
 from tasks.item.icon import SCALE_BAG, ItemIcon
 from tasks.bag.keywords import GiftBox
 from tasks.bag.plan import (
-    Want, describe, kibo_wants, open_all, plan_crafted, plan_opened, plan_stock, plan_wants, serve)
+    Want, describe, kibo_wants, open_all, plan_crafted, plan_opened, plan_stock, plan_wants, serve, star_boxes_left)
 from tasks.base.page import page_bag
 from tasks.item.keywords import Item
 from tasks.planner.model import AVATAR, Targets, character_bill, item_text, plan_load, plan_save
 from tasks.planner.planner import Planner
 from tasks.planner.stock import (
-    BAG_GRID, BAG_LIST, BAG_SUB_TAB, OCR_BAG_DETAIL_TITLE, is_cell_visible)
+    BAG_GRID, BAG_LIST, BAG_SUB_TAB, OCR_BAG_DETAIL_TITLE, is_cell_visible, stock_scan_items)
 
 # The 道具 grid: 8 columns of cells 88 x 98 px every 99.4 px, rows every 110.7 px from wherever the list was dragged
 # to; the viewport is y=128..666
@@ -296,13 +296,14 @@ class BagBox(Planner):
     The wants
     """
 
-    def next_team_wants(self, plan, boxes):
+    def next_team_wants(self, plan):
         """
         The runes and materials the squads TeamSet planned lack, for the members the Planner does not raise: their
         state is read from 角色 like the Planner does, their bill is the 星赐 ranks and gear their level allows.
 
         Returns:
-            list[Want]:
+            tuple[list[Want], bool]: In their order, and if they are all: False if a member was not read. What it needs
+                ranks before what comes after it, so the wants end there and nothing ranked lower may be served
 
         Pages:
             out: page_character, or untouched if there is no one to read
@@ -315,24 +316,119 @@ class BagBox(Planner):
                 if name not in known and name not in names:
                     names.append(name)
         if not names:
-            return []
+            return [], True
         logger.hr('Next team', level=2)
         logger.attr('NextTeam', [n for n in names if n != AVATAR])
         self.character_enter()
         rows = {}
         scrolled = False
         wants = []
+        star = True
         for name in names:
             state, scrolled = self.planner_find_character(name, rows, reset_scroll=scrolled)
             if state is None:
-                continue
-            # What they can take now: the ranks and gear of their own level, not the account's cap
-            targets = Targets(level=max(state.level, 1), soul=False, kibo=False, next_cap=False)
+                logger.warning(f'{name} of the next team was not read, no select box is opened for what ranks after it')
+                return wants, False
+            # What they can take now: the ranks and gear of their own level, not the account's cap. The 星赐 comes after
+            # the gear, and after the 星赐 of those before
+            star = star and not state.gear_unread
+            targets = Targets(level=max(state.level, 1), soul=False, kibo=False, next_cap=False, star=star)
             bill = character_bill(state, targets, plan.player_level)
             for part, items in bill.items():
                 for item, amount in items:
                     wants.append(Want(item=item, amount=amount, owner=f'{state.name} {part} (next team)'))
-        return wants
+            if state.gear_unread:
+                logger.warning(f'The gear of {name} was not read, no select box is opened for what ranks after it')
+                return wants, False
+            if star and state.star is None:
+                logger.warning(f'The 星赐 of {name} was not read, no 星赐 box is opened for the members after it')
+                star = False
+        return wants, True
+
+    def select_plan(self, plan, select):
+        """
+        What the select boxes become by the plans.
+
+        Args:
+            plan (Plan): The growth plan
+            select (dict[GiftBox, int]): Select boxes in the bag
+
+        Returns:
+            tuple[list[Choice], dict[tuple, int]]: Boxes to open, runes to make (item -> count)
+
+        Pages:
+            in: page_bag
+            out: Any
+        """
+        from tasks.kibo_planner.catalog import selectable_egg_ids
+        from tasks.kibo_planner.model import kibo_plan_load
+        conf = self.config.BagBox
+        if not plan.stock_full:
+            logger.warning('The Planner could not read the whole bag, select boxes are kept: what they would give may '
+                           'be in it')
+            return [], {}
+        if plan.unread:
+            logger.warning(f'The Planner could not read all of {plan.unread}, select boxes are kept until it has')
+            return [], {}
+        craft = conf.RuneCraft
+        unread = [state.name for state, target in zip(plan.characters, plan.targets)
+                  if target.star and state.star is None]
+        if unread:
+            logger.warning(f'The Planner could not read the 星赐 of {unread}, no 星赐 box is opened until it has')
+            select, craft = star_boxes_left(select), False
+        stock = plan_stock(plan.stock)
+        team = plan_wants(plan)
+        served = picked, crafts, _ = serve(team, stock, select, craft=craft)
+        more, known = [], True
+        if conf.NextTeam and any(n > sum(c.count for c in picked if c.box == b) for b, n in select.items()):
+            more, known = self.next_team_wants(plan)
+        if known:
+            kibo_plan = kibo_plan_load(self.config)
+            if time.time() - kibo_plan.time <= PLAN_MAX_AGE:
+                more += kibo_wants(kibo_plan, selectable_egg_ids())
+            else:
+                logger.info('No kibo plan of today, no select box is opened for the kibo')
+        if more:
+            served = serve(team + more, stock, select, craft=craft)
+            if served[:2] != (picked, crafts):
+                if self.stock_look(stock, team, more):
+                    served = serve(team + more, stock, select, craft=craft)
+                else:
+                    logger.warning('The bag was not read to its end, select boxes are opened for the current team only')
+                    served = picked, crafts, {}
+        return served[:2]
+
+    def stock_look(self, stock, team, more):
+        """
+        Look in the bag for what the Planner did not look for, the items of `more` it has no reason to know. An item
+        missing in its stock is one the bag lacks only if it was looked for, and what is there may be from a box only.
+
+        Args:
+            stock (dict[tuple, int]): plan_stock(), gets the counts of the bag
+            team (list[Want]): The wants of the plan, looked for by the Planner
+            more (list[Want]): The wants beyond it
+
+        Returns:
+            bool: If the bag was read to its end
+
+        Pages:
+            in: Any
+            out: page_bag, if there is something to look for
+        """
+        looked, wanted = ({item.id: item for item in stock_scan_items([{'': [(w.item, w.amount) for w in wants]}])}
+                          for wants in (team, more))
+        items = [item for ident, item in wanted.items() if ident not in looked]
+        if not items:
+            return True
+        logger.info(f'Not looked for by the Planner: {[item.cn for item in items]}')
+        self.ui_ensure(page_bag)
+        BAG_SUB_TAB.set('material', main=self)
+        BAG_LIST.drag_to_start(self)
+        self.wait_until_stable(BAG_GRID)
+        found, full = self.bag_scan(items)
+        logger.attr('BagCounts', {item.cn: n for item, n in found.items()})
+        stock.update({('common_item', item.id): found.get(item, 0) for item in items})
+        return full
 
     """
     Open
@@ -754,19 +850,7 @@ class BagBox(Planner):
                 logger.warning('No growth plan of today, select boxes are kept until the Planner has run')
                 plan = None
             else:
-                from tasks.kibo_planner.catalog import selectable_egg_ids
-                from tasks.kibo_planner.model import kibo_plan_load
-                stock = plan_stock(plan.stock)
-                wants = plan_wants(plan)
-                picked, crafts, rest = serve(wants, stock, select, craft=conf.RuneCraft)
-                if conf.NextTeam and any(n > sum(c.count for c in picked if c.box == b) for b, n in select.items()):
-                    wants += self.next_team_wants(plan, select)
-                kibo_plan = kibo_plan_load(self.config)
-                if time.time() - kibo_plan.time <= PLAN_MAX_AGE:
-                    wants += kibo_wants(kibo_plan, selectable_egg_ids())
-                else:
-                    logger.info('No kibo plan of today, no select box is opened for the kibo')
-                picked, crafts, rest = serve(wants, stock, select, craft=conf.RuneCraft)
+                picked, crafts = self.select_plan(plan, select)
                 choices += picked
         logger.hr('Bag plan', level=2)
         opens, makes = describe(choices, crafts)

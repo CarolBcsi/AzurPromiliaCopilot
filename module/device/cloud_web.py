@@ -76,6 +76,8 @@ RAW_FRAME_AGE = 1.0
 # A click on a picture older than this many seconds is told in the log: a picture is 0.1 s old when it is given, at
 # most 1.1 s (live 12-24, 3,748 of them), the rest is what the task took to read it
 CLICK_LATE = 2.0
+# The picture is told late in the log from this many seconds on, and in time again below the second number
+PICTURE_LATE = (1.5, 0.7)
 # The X and the return arrow of the pages lie over the icon 角色 of the world HUD, a late tap on one that is gone opens
 # that page (live 12-24, a walk stood under it for a minute)
 CLOSE_OVER_HUD = ('MENU_CLOSE', 'MENU_BACK')
@@ -92,6 +94,11 @@ RAW_FRAME_REFUSED = 10.
 STREAM_WAIT = 180.
 QUEUE_WAIT = 900.
 QUEUE_LIMIT = 3 * 3600.
+# Seconds a new connection of a running game has to bring its first picture. Live 12-24, three of them: 2 to 5 s, no
+# video at all in between, and the look then took the game for closed. The old track, if it goes on, is as good after
+# RECOVER_KEPT
+RECOVER_WAIT = 20.
+RECOVER_KEPT = 5.
 _QUEUE_TEXT = re.compile('排队中|正在排队|当前排队|预计等待|预计排队')
 
 
@@ -171,6 +178,10 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
     is_cloud_web = True
     package = 'cloud.manjuu.promilia'
     orientation = 0
+    # Seconds the last picture was behind the game, time.time() since when it is late, and the most since then
+    picture_late = 0.
+    _late_since = 0.
+    _late_most = 0.
 
     def __init__(self, config):
         super().__init__(config)
@@ -785,6 +796,28 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             self._frame_notes.add(text)
             (logger.warning if warn else logger.info)(text)
 
+    def _late_note(self, late: float | None) -> None:
+        """
+        Tell in the log when the picture begins to run behind the game and when it has caught up: 12-24 23:18 a walk ran
+        on for seconds after the stick was let go, and three taps on the big map showed nothing while it was open.
+
+        Args:
+            late: Milliseconds behind the quickest frame of the connection, None if the browser does not tell
+        """
+        if late is None:
+            return
+        late /= 1000
+        self.picture_late = late
+        if not self._late_since and late >= PICTURE_LATE[0]:
+            self._late_since, self._late_most = time.time(), late
+            logger.warning(f'CloudWeb picture {late:.1f}s late')
+        elif self._late_since:
+            self._late_most = max(self._late_most, late)
+            if late < PICTURE_LATE[1]:
+                logger.info(f'CloudWeb picture in time again after {time.time() - self._late_since:.0f}s, '
+                            f'{self._late_most:.1f}s late at most')
+                self._late_since = 0.
+
     @staticmethod
     def _to_screen_size(image: np.ndarray) -> np.ndarray:
         """Normalize the 16:9 tiers of the stream (e.g. 854x480 / 1600x900 / 1920x1080) to 1280x720"""
@@ -831,6 +864,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         # The page runs on the clock of this computer, but nothing relies on it: the page looked between the two
         age = meta['age'] / 1000
         self._frame_time = limit_in(meta['at'] / 1000, before - age, after - age)
+        self._late_note(meta.get('late'))
         self._frame_note(
             f'CloudWeb frames from the decoder: {meta["format"]} {meta["w"]}x{meta["h"]} {meta["matrix"]} '
             f'{"full" if meta["full"] else "limited"}')
@@ -1043,17 +1077,41 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 pass
 
     def recover_input_stream(self) -> str:
-        """Attempt in-place Welink DataChannel/WebRTC reconnect when game stream stops responding to touch."""
+        """
+        Attempt in-place Welink DataChannel/WebRTC reconnect when game stream stops responding to touch. Comes back
+        with the first picture of the new connection, or after RECOVER_WAIT seconds without one.
+        """
         if self._cdp is None or not self._cdp.is_connected:
             return 'disconnected'
+        logger.attr('PictureLate', f'{self.picture_late:.1f}s')
         try:
             self._eval('window.__apcBridge && window.__apcBridge.releaseAll()', timeout=3.0)
             res = self._eval('window.__apcBridge ? window.__apcBridge.recoverStream() : "no_bridge"', timeout=5.0)
             logger.info(f'CloudWeb recover_input_stream: {res}')
+            if res == 'reconnected':
+                self._recover_wait()
             return str(res)
         except Exception as e:
             logger.warning(f'CloudWeb recover_input_stream failed: {e}')
             return 'error'
+
+    def _recover_wait(self) -> bool:
+        """
+        Returns:
+            bool: If the new connection shows a picture. Until then the video has the last one of the old connection
+                or none, neither says anything about the game.
+        """
+        start = time.monotonic()
+        while (waited := time.monotonic() - start) < RECOVER_WAIT:
+            st = self._eval('window.__apcBridge.status()', timeout=5.0) or {}
+            if st.get('hasVideo') and st.get('trackLive') and (st.get('trackNew') or waited >= RECOVER_KEPT):
+                logger.info(f'CloudWeb picture is back after {waited:.1f}s')
+                return True
+            if st.get('sessionTerminated') or st.get('fatalError'):
+                break
+            time.sleep(0.2)
+        logger.warning(f'CloudWeb no picture {waited:.0f}s after the new connection')
+        return False
 
     def click(self, button, control_check=True) -> None:
         button = get_button(button)

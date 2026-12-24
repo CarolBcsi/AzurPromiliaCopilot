@@ -8,6 +8,10 @@
       "en-US": {
         "name": "Daily Commissions",
         "help": "Spend stamina on a daily commission stage, fought with the in-game auto battle"
+      },
+      "ja-JP": {
+        "name": "デイリー依頼",
+        "help": "原初の潮（スタミナ）を消費してデイリー依頼を周回し、ゲーム内オート戦闘でクリア後に宝箱を受け取ります。"
       }
     },
     "Stage": {
@@ -64,6 +68,33 @@
           "DailyDungeon_308": "武备获取 - 日月之捍",
           "DailyDungeon_309": "武备获取 - 急炽之御"
         }
+      },
+      "ja-JP": {
+        "name": "ステージ",
+        "help": "3つのタブ（基本素材／ボス挑戦／装備獲得）から周回先を選択します。「自動」では育成プランナーで最も不足している素材のステージ（キャラ経験値不足なら結晶抽出など）を自動選択し、不足がなければ銀の輝きを周回します。",
+        "option_i18n": {
+          "auto": "自動（育成プラン準拠）",
+          "DailyDungeon_101": "基本素材 - 銀の輝き",
+          "DailyDungeon_102": "基本素材 - 結晶抽出",
+          "DailyDungeon_103": "基本素材 - 千錘百錬",
+          "DailyDungeon_201": "ボス挑戦 - 恐れなき戦場",
+          "DailyDungeon_203": "ボス挑戦 - 穏やかな雷鳴",
+          "DailyDungeon_205": "ボス挑戦 - 森に舞う幻夢",
+          "DailyDungeon_202": "ボス挑戦 - 凋落の挽歌",
+          "DailyDungeon_204": "ボス挑戦 - 深巣の悪夢",
+          "DailyDungeon_206": "ボス挑戦 - 貪食の深淵",
+          "DailyDungeon_207": "ボス挑戦 - 灼熱の領域",
+          "DailyDungeon_301": "装備獲得 - 蒼雷の防護",
+          "DailyDungeon_302": "装備獲得 - 烈炎の加護",
+          "DailyDungeon_305": "装備獲得 - 常青の庇護",
+          "DailyDungeon_306": "装備獲得 - 急流の守護",
+          "DailyDungeon_310": "装備獲得 - 丘陵の境界",
+          "DailyDungeon_303": "装備獲得 - 大気の抱擁",
+          "DailyDungeon_304": "装備獲得 - 厚岩の重盾",
+          "DailyDungeon_307": "装備獲得 - 厳寒の防壁",
+          "DailyDungeon_308": "装備獲得 - 陽月の防衛",
+          "DailyDungeon_309": "装備獲得 - 急熾の障壁"
+        }
       }
     },
     "Difficulty": {
@@ -92,6 +123,19 @@
           "V": "V",
           "VI": "VI"
         }
+      },
+      "ja-JP": {
+        "name": "難易度",
+        "help": "編成が負ける場合は低い難易度を選んでください。未解放の難易度を指定した場合は、解放済みの最高難易度に自動フォールバックします。",
+        "option_i18n": {
+          "highest": "解放済みの最高難易度",
+          "I": "難易度 I",
+          "II": "難易度 II",
+          "III": "難易度 III",
+          "IV": "難易度 IV",
+          "V": "難易度 V",
+          "VI": "難易度 VI"
+        }
       }
     },
     "StaminaReserve": {
@@ -102,6 +146,10 @@
       "en-US": {
         "name": "Keep Stamina",
         "help": "Never spend stamina below this"
+      },
+      "ja-JP": {
+        "name": "保留する原初の潮（スタミナ）",
+        "help": "原初の潮がこの数値を下回るまで消費しません。"
       }
     },
     "MaxRuns": {
@@ -112,6 +160,10 @@
       "en-US": {
         "name": "Max Runs per Day",
         "help": "0 for no limit, spend all stamina"
+      },
+      "ja-JP": {
+        "name": "1日の最大周回回数",
+        "help": "0 で無制限（原初の潮を使い切るまで周回）。"
       }
     },
     "ChestMultiplier": {
@@ -131,6 +183,15 @@
           "1": "1x (single claim)",
           "2": "Up to 2x",
           "3": "Up to 3x"
+        }
+      },
+      "ja-JP": {
+        "name": "宝箱の消費倍率",
+        "help": "デイリー依頼の宝箱を開ける際の最大倍率（残り原初の潮と回数上限に応じて自動調整）。週次カウント対象ミッションでは漏れ防止のため自動で 1 倍になります。",
+        "option_i18n": {
+          "1": "1倍（通常受取）",
+          "2": "最大 2 倍",
+          "3": "最大 3 倍"
         }
       }
     },
@@ -154,6 +215,16 @@
           "2": "Team Slot 2",
           "3": "Team Slot 3"
         }
+      },
+      "ja-JP": {
+        "name": "先頭出撃キャラ",
+        "help": "依頼はフィールド上で場に出ているキャラから開始します。入場前に指定スロットのキャラへ切り替えます。",
+        "option_i18n": {
+          "0": "切り替えない",
+          "1": "編成スロット 1",
+          "2": "編成スロット 2",
+          "3": "編成スロット 3"
+        }
       }
     },
     "Fallback": {
@@ -164,6 +235,10 @@
       "en-US": {
         "name": "Lower the Difficulty After Losses",
         "help": "After this many lost fights on one difficulty, use the next lower unlocked one; when the lowest one fails as often, switch to the stage below, and wait for tomorrow when that fails too"
+      },
+      "ja-JP": {
+        "name": "敗北時に難易度を下げる",
+        "help": "同じ難易度で下の回数だけ敗北すると、当日は1段階下の解放済み難易度へ切り替えます。最低難易度でも敗北が続く場合は下の代替ステージへ切り替え、それも敗北したら翌日まで待機します。"
       }
     },
     "FallbackLosses": {
@@ -174,6 +249,10 @@
       "en-US": {
         "name": "Losses Before Lowering",
         "help": "A difficulty won before takes at least two losses in a row; with the option above off, one lost fight waits for tomorrow"
+      },
+      "ja-JP": {
+        "name": "難易度を下げるまでの敗北回数",
+        "help": "「敗北時に難易度を下げる」が OFF の場合は、1回敗北した時点で翌日まで待機します。"
       }
     },
     "FallbackStage": {
@@ -232,6 +311,34 @@
           "DailyDungeon_308": "武备获取 - 日月之捍",
           "DailyDungeon_309": "武备获取 - 急炽之御"
         }
+      },
+      "ja-JP": {
+        "name": "敗北時の代替ステージ",
+        "help": "選択ステージの全難易度で敗北した際、当日切り替える代替ステージです（「敗北時に難易度を下げる」ON 時のみ有効）。",
+        "option_i18n": {
+          "next": "同じタブの次のステージ",
+          "none": "ステージを変えない",
+          "DailyDungeon_101": "基本素材 - 銀の輝き",
+          "DailyDungeon_102": "基本素材 - 結晶抽出",
+          "DailyDungeon_103": "基本素材 - 千錘百錬",
+          "DailyDungeon_201": "ボス挑戦 - 恐れなき戦場",
+          "DailyDungeon_203": "ボス挑戦 - 穏やかな雷鳴",
+          "DailyDungeon_205": "ボス挑戦 - 森に舞う幻夢",
+          "DailyDungeon_202": "ボス挑戦 - 凋落の挽歌",
+          "DailyDungeon_204": "ボス挑戦 - 深巣の悪夢",
+          "DailyDungeon_206": "ボス挑戦 - 貪食の深淵",
+          "DailyDungeon_207": "ボス挑戦 - 灼熱の領域",
+          "DailyDungeon_301": "装備獲得 - 蒼雷の防護",
+          "DailyDungeon_302": "装備獲得 - 烈炎の加護",
+          "DailyDungeon_305": "装備獲得 - 常青の庇護",
+          "DailyDungeon_306": "装備獲得 - 急流の守護",
+          "DailyDungeon_310": "装備獲得 - 丘陵の境界",
+          "DailyDungeon_303": "装備獲得 - 大気の抱擁",
+          "DailyDungeon_304": "装備獲得 - 厚岩の重盾",
+          "DailyDungeon_307": "装備獲得 - 厳寒の防壁",
+          "DailyDungeon_308": "装備獲得 - 陽月の防衛",
+          "DailyDungeon_309": "装備獲得 - 急熾の障壁"
+        }
       }
     },
     "EventStage": {
@@ -252,6 +359,15 @@
           "bonus": "Only the daily bonus claims",
           "all": "After the bonus claims, all stamina but the weekly runs"
         }
+      },
+      "ja-JP": {
+        "name": "期間限定イベントステージ",
+        "help": "「祖霊の戦歌」などのイベントステージ：まず新規解放ステージをクリア（初回報酬はスタミナ消費なし）し、次に毎日のボーナス報酬分（6回・計180スタミナ、各1倍）を週次・通常デイリー依頼より優先して消化します。",
+        "option_i18n": {
+          "skip": "周回しない",
+          "bonus": "毎日のボーナス報酬分のみ消化",
+          "all": "ボーナス消化後も週次ミッション以外のスタミナをすべてイベントに使う"
+        }
       }
     },
     "WeeklyRuns": {
@@ -262,6 +378,10 @@
       "en-US": {
         "name": "Weekly Runs per Tab",
         "help": "Battle pass weekly tasks \"complete 5 daily commissions - 武备获取 / 基础材料\": from Monday 04:00 the stages below get this many runs each before the stage above, runs of the stage above count for its own tab. 0 to turn off. Not run once the battle pass is at its last level (70)"
+      },
+      "ja-JP": {
+        "name": "各タブの週間優先周回数",
+        "help": "プロミリア漫遊記（バトルパス）週次ミッション「デイリー依頼・装備獲得／基本素材を各5回クリア」向け：毎週月曜 04:00 以降、下の指定ステージを先にこの回数だけ周回してから通常ステージへ移ります（0 で無効）。"
       }
     },
     "WeeklyWeapon": {
@@ -298,6 +418,23 @@
           "DailyDungeon_308": "日月之捍",
           "DailyDungeon_309": "急炽之御"
         }
+      },
+      "ja-JP": {
+        "name": "週間・装備獲得ステージ",
+        "help": "週次ミッション用に周回する装備獲得ステージ（解放済み最高難易度で実行）。",
+        "option_i18n": {
+          "none": "周回しない",
+          "DailyDungeon_301": "蒼雷の防護",
+          "DailyDungeon_302": "烈炎の加護",
+          "DailyDungeon_305": "常青の庇護",
+          "DailyDungeon_306": "急流の守護",
+          "DailyDungeon_310": "丘陵の境界",
+          "DailyDungeon_303": "大気の抱擁",
+          "DailyDungeon_304": "厚岩の重盾",
+          "DailyDungeon_307": "厳寒の防壁",
+          "DailyDungeon_308": "陽月の防衛",
+          "DailyDungeon_309": "急熾の障壁"
+        }
       }
     },
     "WeeklyMaterial": {
@@ -319,6 +456,16 @@
           "DailyDungeon_101": "银光闪闪",
           "DailyDungeon_102": "结晶萃取",
           "DailyDungeon_103": "千锤百炼"
+        }
+      },
+      "ja-JP": {
+        "name": "週間・基本素材ステージ",
+        "help": "通常ステージが基本素材以外の場合に、週次ミッション用として周回する基本素材ステージ。",
+        "option_i18n": {
+          "none": "周回しない",
+          "DailyDungeon_101": "銀の輝き",
+          "DailyDungeon_102": "結晶抽出",
+          "DailyDungeon_103": "千錘百錬"
         }
       }
     },
@@ -400,6 +547,45 @@
           "4-9": "4-9 合众心 (Lv.58)",
           "4-10": "4-10 除狂厄 (Lv.60)"
         }
+      },
+      "ja-JP": {
+        "name": "週間・メインストーリー依頼ステージ",
+        "help": "プロミリア漫遊記（バトルパス）週次ミッション「メインストーリー依頼を5回クリア」向け：クリア済みステージを上の回数だけ周回します（報酬受取に原初の潮 30 消費。未クリアは手動用に残します）。",
+        "option_i18n": {
+          "none": "周回しない",
+          "1-1": "1-1 故郷を離れて (Lv.10)",
+          "1-2": "1-2 生きる道を求めて (Lv.15)",
+          "1-3": "1-3 万里を越えて (Lv.20)",
+          "1-4": "1-4 未知の谷 (Lv.22)",
+          "1-5": "1-5 民の繁栄 (Lv.24)",
+          "1-6": "1-6 災厄降臨 (Lv.26)",
+          "1-7": "1-7 百朔の迷い (Lv.28)",
+          "1-8": "1-8 星の導き (Lv.30)",
+          "2-1": "2-1 天地混沌 (Lv.30)",
+          "2-2": "2-2 七霊誕生 (Lv.32)",
+          "2-3": "2-3 世界創成 (Lv.34)",
+          "2-4": "2-4 万霊の黎明 (Lv.36)",
+          "2-5": "2-5 災厄の包囲 (Lv.38)",
+          "2-6": "2-6 死闘と生存 (Lv.40)",
+          "2-7": "2-7 受け継がれた誓い (Lv.42)",
+          "3-1": "3-1 銀河の旅路 (Lv.44)",
+          "3-2": "3-2 瞳のさきへ (Lv.45)",
+          "3-3": "3-3 果てなき橋 (Lv.46)",
+          "3-4": "3-4 未知の前路 (Lv.47)",
+          "3-5": "3-5 永遠の残響 (Lv.48)",
+          "3-6": "3-6 加護への祈り (Lv.49)",
+          "3-7": "3-7 大狼の守護 (Lv.50)",
+          "4-1": "4-1 新天地を守れ (Lv.50)",
+          "4-2": "4-2 身命を賭して (Lv.51)",
+          "4-3": "4-3 狂霊の封印 (Lv.52)",
+          "4-4": "4-4 輪廻の世 (Lv.53)",
+          "4-5": "4-5 再会 (Lv.54)",
+          "4-6": "4-6 殺意の覚醒 (Lv.55)",
+          "4-7": "4-7 生命の消滅 (Lv.56)",
+          "4-8": "4-8 異種族同盟 (Lv.57)",
+          "4-9": "4-9 心をひとつに (Lv.58)",
+          "4-10": "4-10 災厄の討滅 (Lv.60)"
+        }
       }
     }
   },
@@ -412,6 +598,10 @@
       "en-US": {
         "name": "Main Quest Clears",
         "help": "Clears the main quest commission stages not cleared yet and the stars still missing: the first chest of a stage is free and each star pays once (the third one 50-60 crystals). Starts with the earliest stage not cleared; a stage far above the team level waits, and a stage lost or won without a new star waits until the team level grows. Spends no stamina"
+      },
+      "ja-JP": {
+        "name": "メインクエスト攻略",
+        "help": "未クリアのメイン委託ステージと未取得の星を攻略：ステージ初回報酬は原初の潮を消費せず、各星の初回報酬は1回のみ獲得（第3星は50〜60秘虹晶）。最古の未クリアステージから開始し、推奨レベルより大幅に低いステージは保留、敗北または新星未取得のステージはチームレベル上昇まで待機。原初の潮は消費しません"
       }
     },
     "ThreeStars": {
@@ -422,6 +612,10 @@
       "en-US": {
         "name": "Missing stars",
         "help": "Also fight cleared stages again for the stars they miss (the chest is left, no stamina)"
+      },
+      "ja-JP": {
+        "name": "未取得スターの回収",
+        "help": "クリア済みで★3未達成のステージにも再挑戦して星を埋めます（宝箱は開けず、スタミナは消費しません）。"
       }
     }
   },
@@ -434,6 +628,10 @@
       "en-US": {
         "name": "Training",
         "help": "Plays the Training lessons of Commissions (for now the 5 combat lessons): does what each step's goal line asks (switch, skills, dodge or parry, walk to the teleport circle) and claims the star chests of the tab (crystals). Trial teams, nothing spent; a lesson that gets stuck is skipped and left for a later version"
+      },
+      "ja-JP": {
+        "name": "入門訓練",
+        "help": "依頼メニューの入門訓練（現在は戦闘訓練5課）を攻略します。各ステップの目標に従ってキャラ切替・スキル・回避／パリィ・転送陣移動を行い、星宝箱（秘虹晶）を受け取ります。お試し編成を使用するため消費は一切なく、詰まった課はスキップします。"
       }
     }
   },
@@ -446,6 +644,10 @@
       "en-US": {
         "name": "Trial of the Stars",
         "help": "Plays 群星的试炼 (side quests at 星识 25 / 50 / 60 / 70 / 75) once your level allows, which unlocks higher map levels. Finishing a trial raises the map level by itself; the map is then put at the level set below. The trial's side quest is tracked meanwhile, and the one you had tracked is put back afterwards. Trials cost no stamina"
+      },
+      "ja-JP": {
+        "name": "群星の試練",
+        "help": "星識レベルが条件を満たすと「群星の試練」（旅路の余韻のクエスト、・一 Lv25、・二 Lv50、・三 Lv60、・四 Lv70、・五 Lv75）に挑戦し、マップレベル上限を解放します。クリア後、ゲームが自動でマップレベルを1段階上げるので、下の設定に従って戻します。挑戦中は試練のクエストを一時的に追跡し、終了後に元の追跡クエストへ戻します。試練はスタミナを消費しません。"
       }
     },
     "Level100000": {
@@ -476,6 +678,20 @@
           "VI": "VI (Lv.74-100)",
           "VII": "VII (Lv.79-100)"
         }
+      },
+      "ja-JP": {
+        "name": "芽吹の谷 マップレベル",
+        "help": "試練クリア後に芽吹の谷を設定するマップレベルです。高いほど敵やボスが強くなり、キボ資質やドロップが向上し、II以上でキボが12種増えます（IV以上への切替は未対応のため必要時はゲーム内マップで選択してください）。",
+        "option_i18n": {
+          "before": "試練前のレベルを維持",
+          "I": "I 初の星遡（敵 Lv.1-50）",
+          "II": "II 啓の星泉（敵 Lv.35-70）",
+          "III": "III 躍の星湧（敵 Lv.50-80）",
+          "IV": "IV 瑩の星洄（敵 Lv.60-90）",
+          "V": "V 霊の星流（敵 Lv.68-98）",
+          "VI": "VI 幽の星洋（敵 Lv.74-100）",
+          "VII": "VII 恒の星淵（敵 Lv.79-100）"
+        }
       }
     },
     "Level101000": {
@@ -504,6 +720,19 @@
           "VI": "VI (Lv.82-100)",
           "VII": "VII (Lv.86-100)"
         }
+      },
+      "ja-JP": {
+        "name": "都市国家フリス マップレベル",
+        "help": "試練クリア後に都市国家フリスを設定するマップレベルです（最低は II。IV以上への切替は未対応のため必要時はゲーム内マップで選択してください）。",
+        "option_i18n": {
+          "before": "試練前のレベルを維持",
+          "II": "II 啓の星泉（敵 Lv.45-70）",
+          "III": "III 躍の星湧（敵 Lv.60-80）",
+          "IV": "IV 瑩の星洄（敵 Lv.70-90）",
+          "V": "V 霊の星流（敵 Lv.78-98）",
+          "VI": "VI 幽の星洋（敵 Lv.82-100）",
+          "VII": "VII 恒の星淵（敵 Lv.86-100）"
+        }
       }
     }
   },
@@ -516,6 +745,10 @@
       "en-US": {
         "name": "Stamina Potions",
         "help": "原初水滴 and the expiring 凝萃原初水滴 restore 60 stamina each. They are used when Daily Commissions runs"
+      },
+      "ja-JP": {
+        "name": "原初の雫（スタミナ回復薬）",
+        "help": "原初の雫および期限付きの凝結した原初の雫（各・原初の潮 60 回復）をデイリー依頼の実行時に使用します。"
       }
     },
     "Expiring": {
@@ -542,6 +775,18 @@
           "before_expire": "Before they expire",
           "when_short": "When out of stamina"
         }
+      },
+      "ja-JP": {
+        "name": "期限付き回復薬（凝結した原初の雫）",
+        "help": [
+          "期限切れ前に使用：残り時間が下の時間未満になった場合のみ使用（原初の潮や1日の使用上限に関わらず優先消費）",
+          "スタミナ不足時に使用：次の周回に原初の潮が足りない場合、原初の雫より優先して使用（期限間近も自動使用）"
+        ],
+        "option_i18n": {
+          "do_not_use": "使用しない",
+          "before_expire": "期限切れ前に使用",
+          "when_short": "スタミナ不足時に使用"
+        }
       }
     },
     "ExpireHours": {
@@ -552,6 +797,10 @@
       "en-US": {
         "name": "Hours Left to Count as Expiring",
         "help": "Expiring potions are used when their time left is below this many hours"
+      },
+      "ja-JP": {
+        "name": "期限切れ間近とみなす残り時間（時間）",
+        "help": "期限付き回復薬の残り時間がこの時間未満になると自動使用します。"
       }
     },
     "Normal": {
@@ -570,6 +819,14 @@
           "do_not_use": "Do not use",
           "when_short": "When out of stamina"
         }
+      },
+      "ja-JP": {
+        "name": "常設回復薬（原初の雫）",
+        "help": "スタミナ不足時に使用：次の周回に原初の潮が足りない場合に使用します（1回あたり最大 300 まで補充）。",
+        "option_i18n": {
+          "do_not_use": "使用しない",
+          "when_short": "スタミナ不足時に使用"
+        }
       }
     },
     "NormalReserve": {
@@ -580,6 +837,10 @@
       "en-US": {
         "name": "原初水滴 to Keep",
         "help": "Never use 原初水滴 below this number"
+      },
+      "ja-JP": {
+        "name": "原初の雫の最低保留数",
+        "help": "原初の雫がこの個数を下回るまで使用しません。"
       }
     },
     "DailyLimit": {
@@ -590,6 +851,10 @@
       "en-US": {
         "name": "Potions per Day",
         "help": "Both kinds together, 0 for no limit, resets at 04:00. Potions about to expire are used anyway"
+      },
+      "ja-JP": {
+        "name": "1日の最大使用個数",
+        "help": "2種類の回復薬の合計上限（0 で無制限、04:00 リセット）。期限間近の凝結した原初の雫はこの制限を受けません。"
       }
     }
   },
@@ -602,6 +867,10 @@
       "en-US": {
         "name": "Potions Used Today",
         "help": "Stamina potions used today, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日の回復薬使用数",
+        "help": "本日使用した原初の雫／凝結した原初の雫の個数（04:00 リセット）。"
       }
     }
   },
@@ -614,6 +883,10 @@
       "en-US": {
         "name": "Runs Today",
         "help": "Chests claimed today, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日の周回回数",
+        "help": "本日宝箱を受け取った回数（04:00 リセット）。"
       }
     }
   },
@@ -626,6 +899,10 @@
       "en-US": {
         "name": "Losses Today",
         "help": "Daily commission fights lost today, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日の敗北回数",
+        "help": "本日のデイリー依頼での敗北回数（04:00 リセット）。"
       }
     }
   },
@@ -638,6 +915,10 @@
       "en-US": {
         "name": "Weekly Runs Lost Today",
         "help": "Weekly commission fights lost today, one loss waits for tomorrow, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日の週次依頼敗北",
+        "help": "本日の週次依頼での敗北回数。1回敗北すると翌日まで待機します（04:00 リセット）。"
       }
     }
   },
@@ -650,6 +931,10 @@
       "en-US": {
         "name": "武备获取 This Week",
         "help": "Daily commissions of 武备获取 done this week, resets on Monday 04:00"
+      },
+      "ja-JP": {
+        "name": "今週の装備獲得回数",
+        "help": "今週クリアした装備獲得依頼の回数（月曜 04:00 リセット）。"
       }
     }
   },
@@ -662,6 +947,10 @@
       "en-US": {
         "name": "Main Quests This Week",
         "help": "Main quests done this week, resets on Monday 04:00"
+      },
+      "ja-JP": {
+        "name": "今週のメイン依頼回数",
+        "help": "今週クリアしたメインストーリー依頼の回数（月曜 04:00 リセット）。"
       }
     }
   },
@@ -674,6 +963,10 @@
       "en-US": {
         "name": "基础材料 This Week",
         "help": "Daily commissions of 基础材料 done this week, resets on Monday 04:00"
+      },
+      "ja-JP": {
+        "name": "今週の基本素材回数",
+        "help": "今週クリアした基本素材依頼の回数（月曜 04:00 リセット）。"
       }
     }
   },
@@ -686,6 +979,10 @@
       "en-US": {
         "name": "Weekly Remnant",
         "help": "3 reward claims per week, 40 stamina each, then waits for Monday 04:00"
+      },
+      "ja-JP": {
+        "name": "災厄の残影（週ボス）",
+        "help": "週3回の報酬受取（1回につき原初の潮 40 消費）を消化します。回数を使い切ると翌週月曜 04:00 まで待機します。"
       }
     },
     "Boss": {
@@ -707,6 +1004,16 @@
           "WeeklyBoss_1": "暗焰兽",
           "WeeklyBoss_2": "双翼之舞",
           "WeeklyBoss_3": "灾陨者"
+        }
+      },
+      "ja-JP": {
+        "name": "対象ボス",
+        "help": "解放済みのボスを選択してください（未解放のボスを選ぶと失敗します）。",
+        "option_i18n": {
+          "auto": "自動（育成プラン準拠）",
+          "WeeklyBoss_1": "シャドウブレイズ",
+          "WeeklyBoss_2": "双翼の舞",
+          "WeeklyBoss_3": "ルダリス"
         }
       }
     },
@@ -736,6 +1043,19 @@
           "V": "V",
           "VI": "VI"
         }
+      },
+      "ja-JP": {
+        "name": "難易度",
+        "help": "編成が負ける場合は低い難易度を選んでください。難易度 II 以降はゲーム内オート戦闘が使えない場合があります。",
+        "option_i18n": {
+          "highest": "解放済みの最高難易度",
+          "I": "難易度 I",
+          "II": "難易度 II",
+          "III": "難易度 III",
+          "IV": "難易度 IV",
+          "V": "難易度 V",
+          "VI": "難易度 VI"
+        }
       }
     }
   },
@@ -748,6 +1068,10 @@
       "en-US": {
         "name": "Crisis",
         "help": "Run the crisis stages of 星协集会 with 晶钥石 and 异辉晶钥石"
+      },
+      "ja-JP": {
+        "name": "危機討伐",
+        "help": "星协集会（イベント・挑戦メニュー）の危機討伐で晶鍵石を消費してステージを周回します（1日1回実行）。"
       }
     },
     "Stage": {
@@ -870,6 +1194,66 @@
           "CrisisStage_20601": "拿它们热身 (surprise)",
           "CrisisStage_30601": "已确认目标 (surprise)"
         }
+      },
+      "ja-JP": {
+        "name": "ステージ",
+        "help": "通常ステージは晶鍵石、サプライズステージは異彩の晶鍵石を消費します（サプライズステージは期間限定開放中のみ選択可能）。",
+        "option_i18n": {
+          "CrisisAuto": "自動（勝てる最高難易度）",
+          "CrisisTier1": "難易度 I",
+          "CrisisTier2": "難易度 II",
+          "CrisisTier3": "難易度 III",
+          "CrisisTier4": "難易度 IV",
+          "CrisisTier5": "難易度 V",
+          "CrisisTier6": "難易度 VI",
+          "auto": "自動（勝てる最高難易度）",
+          "CrisisStage_10101": "うるさすぎる",
+          "CrisisStage_10102": "危険な輸送ルート",
+          "CrisisStage_20101": "桟橋の大ピンチ！（サプライズ）",
+          "CrisisStage_30101": "緊急の懸賞（サプライズ）",
+          "CrisisStage_10201": "薬草畑を守って",
+          "CrisisStage_10202": "遮断された道",
+          "CrisisStage_20201": "ピカピカ光る（サプライズ）",
+          "CrisisStage_30201": "まずは蝶の群れを追い払おう（サプライズ）",
+          "CrisisStage_10302": "ついでに手伝いを",
+          "CrisisStage_10305": "うっかり迷い込んで",
+          "CrisisStage_10301": "幻惑の舞",
+          "CrisisStage_10303": "ラーガの王座争い",
+          "CrisisStage_10304": "絶好のチャンス",
+          "CrisisStage_20301": "ゴロゴロ響く（サプライズ）",
+          "CrisisStage_30301": "風と舞う（サプライズ）",
+          "CrisisStage_10402": "ハンマーが！！！",
+          "CrisisStage_10405": "行ってみたいな",
+          "CrisisStage_10401": "新人の初仕事",
+          "CrisisStage_10403": "軽く脅すだけでいい",
+          "CrisisStage_10404": "好機を掴め",
+          "CrisisStage_20401": "ぶたさん、ぶつからないで（サプライズ）",
+          "CrisisStage_30401": "光が集まっている（サプライズ）",
+          "CrisisStage_10501": "まともな獲物",
+          "CrisisStage_10502": "偵察",
+          "CrisisStage_10503": "……何匹か残してくれない？",
+          "CrisisStage_10504": "訓練の邪魔",
+          "CrisisStage_10505": "勝手に走り回るな",
+          "CrisisStage_10506": "せっかくの機会",
+          "CrisisStage_10507": "光が眩しすぎる",
+          "CrisisStage_10508": "本の記載によれば",
+          "CrisisStage_10509": "ちょっと笑っただけで",
+          "CrisisStage_10510": "静かに処理する",
+          "CrisisStage_20501": "実はこっちから手を出した（サプライズ）",
+          "CrisisStage_30501": "ハンマーが！！！（サプライズ）",
+          "CrisisStage_10601": "遺跡周辺の掃討",
+          "CrisisStage_10602": "ついでに香草を",
+          "CrisisStage_10603": "蝶で肩慣らし",
+          "CrisisStage_10604": "熱すぎる、でも食べたい",
+          "CrisisStage_10605": "海草を拾うつもりだったのに",
+          "CrisisStage_10606": "あとで恨むなよ！",
+          "CrisisStage_10607": "シャドウブレイズの悪影響",
+          "CrisisStage_10608": "せっかくの陽気が台無し",
+          "CrisisStage_10609": "なんどでも立ち上がる",
+          "CrisisStage_10610": "あまり驚かせるな",
+          "CrisisStage_20601": "こいつらで準備運動だ（サプライズ）",
+          "CrisisStage_30601": "目標確認完了（サプライズ）"
+        }
       }
     },
     "KeyUse": {
@@ -888,6 +1272,14 @@
           "auto": "Auto (all within the week)",
           "fixed": "Fixed runs"
         }
+      },
+      "ja-JP": {
+        "name": "晶鍵石の使い方",
+        "help": "自動：手持ちの晶鍵石を今週中に使い切ります（毎日のデイリー任務用に最低1個は翌日に残します）。温存したい場合は「固定回数」を選び、下の1日回数のみ消化します。",
+        "option_i18n": {
+          "auto": "自動（今週中に使い切る）",
+          "fixed": "固定回数"
+        }
       }
     },
     "DailyRuns": {
@@ -898,6 +1290,10 @@
       "en-US": {
         "name": "Runs per Day",
         "help": "Used when the keys are set to fixed runs, 0 to spend all keys"
+      },
+      "ja-JP": {
+        "name": "1日の周回回数",
+        "help": "晶鍵石の使い方が「固定回数」のときに有効（0 で所持分をすべて消費）。"
       }
     },
     "LowerFirstClears": {
@@ -908,6 +1304,10 @@
       "en-US": {
         "name": "First Clears of Lower Tiers",
         "help": "Once the highest tier the team wins has no new stage left, play the stages of lower tiers not cleared yet before repeating it. The stars of a stage are paid once, but each clear costs one 晶钥石 and the chest of a lower tier holds weaker gear. Off: only the highest tier the team wins"
+      },
+      "ja-JP": {
+        "name": "低難易度の初回クリア回収",
+        "help": "ON にすると、勝てる最高難易度の未クリアがなくなった後、低難易度の未クリアステージを先に回収します（星報酬は初回のみ、クリアごとに晶鍵石1個消費・装備品質は低下）。OFF では勝てる最高難易度のみ周回します。"
       }
     }
   },
@@ -920,6 +1320,10 @@
       "en-US": {
         "name": "Runs Today",
         "help": "Rewards claimed today, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日の危機討伐回数",
+        "help": "本日報酬を受け取った回数（04:00 リセット）。"
       }
     }
   },
@@ -932,6 +1336,10 @@
       "en-US": {
         "name": "Sunset Echoes (日渡尘影)",
         "help": "Clear the stages of 塑流圜影, 恒溯圜影 and 汐变圜影 in 日渡尘影 (星协集会) one after another. 日渡尘影 has no auto battle, not even on a cleared stage, so APC fights by hand, with a perfect dodge at an enemy's red wind-up ring and the kibo's joint attack (星结合击) when its button shows; a lost stage is tried again the next day and the other stages go on; the progress saved in its lost room is given up and it starts again at its first room. Stages short of three stars are fought again from the lowest up, as long as they gain. A stage that gained nothing twice in a row (lost, or won again without a new star) waits until the weakest member of the team gains a level, or for two days. Claims the first-clear rewards and the star milestones (奖励馈赠). 恒溯圜影 and 汐变圜影 take two teams with no member in common. 日渡尘影 costs no stamina, never spends 秘虹晶 or buys attempts"
+      },
+      "ja-JP": {
+        "name": "天道の余塵",
+        "help": "星协集会（イベント・挑戦メニュー）の天道の余塵で創流の円環を順次攻略します。ゲーム内オート戦闘がないため APC が手動操作で戦闘し、敗北時は翌日まで待機します。未★3の最低ステージへ1日1回再挑戦し、初回報酬・星数報酬を回収します（原初の潮・秘虹晶消費なし。2編成が必要な悠久の円環・潮汐の円環は未対応）。"
       }
     },
     "Teams": {
@@ -949,6 +1357,14 @@
         "option_i18n": {
           "auto": "Auto",
           "preset": "Presets"
+        }
+      },
+      "ja-JP": {
+        "name": "2部隊編成方式",
+        "help": "創流の円環は1部隊、恒遡・汐変の円環はキャラ重複なしの2部隊が必要です。「自動」では第1部隊に現在の出撃編成（読み取りのみ）を使い、第2部隊にパーティ編成ツールの戦闘予備枠で第1部隊以外の最強3人を自動編成します（育成編成は変更しません）。「プリセット編成」では下の2枠を空欄時のみ適用します。",
+        "option_i18n": {
+          "auto": "自動",
+          "preset": "プリセット編成"
         }
       }
     },
@@ -972,6 +1388,16 @@
           "3": "03",
           "4": "04"
         }
+      },
+      "ja-JP": {
+        "name": "プリセット編成",
+        "help": "ステージの編成が空の場合に、このプリセット編成から自動で適用します（設定済み編成やプリセット自体は変更しません）。",
+        "option_i18n": {
+          "1": "プリセット 01",
+          "2": "プリセット 02",
+          "3": "プリセット 03",
+          "4": "プリセット 04"
+        }
       }
     },
     "SecondPreset": {
@@ -994,6 +1420,16 @@
           "3": "03",
           "4": "04"
         }
+      },
+      "ja-JP": {
+        "name": "第2部隊プリセット編成",
+        "help": "2編成が必要な悠久の円環・潮汐の円環ステージで使用する第2部隊のプリセット編成です。",
+        "option_i18n": {
+          "1": "プリセット 01",
+          "2": "プリセット 02",
+          "3": "プリセット 03",
+          "4": "プリセット 04"
+        }
       }
     },
     "DailyTries": {
@@ -1004,6 +1440,10 @@
       "en-US": {
         "name": "Tries Without a Gain",
         "help": "日渡尘影 waits for the next day after this many fights without a gain (lost, or won again without a new star). Fights that gain do not count. A fight of two teams takes up to 10 minutes"
+      },
+      "ja-JP": {
+        "name": "1日の無進展試行上限",
+        "help": "1日のうちに成果のない戦闘（敗北、または再挑戦で新しい星が増えなかった戦闘）がこの回数に達したら翌日まで待機します（進展があった戦闘はカウント外）。"
       }
     }
   },
@@ -1016,11 +1456,16 @@
       "en-US": {
         "name": "塑流圜影 Stars",
         "help": "Stars earned in 塑流圜影, 21 in all"
+      },
+      "ja-JP": {
+        "name": "創流の円環 獲得スター数",
+        "help": "創流の円環で獲得したスター数（全 21 個）。"
       }
     },
     "Value": {
       "zh-CN": {"name": "星数", "help": ""},
-      "en-US": {"name": "Stars", "help": ""}
+      "en-US": {"name": "Stars", "help": ""},
+      "ja-JP": {"name": "スター数", "help": ""}
     }
   },
   "AbyssRetriesToday": {
@@ -1032,6 +1477,10 @@
       "en-US": {
         "name": "日渡尘影 Star Retries Today",
         "help": "Stages fought again today without a new star, counted in Tries Without a Gain, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日の天道の余塵スター再挑戦回数",
+        "help": "本日スター補完のため再挑戦した回数（1日1回、04:00 リセット）。"
       }
     }
   },
@@ -1044,6 +1493,10 @@
       "en-US": {
         "name": "日渡尘影 Lost Today",
         "help": "日渡尘影 fights lost today, counted in Tries Without a Gain, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日の天道の余塵敗北回数",
+        "help": "本日の天道の余塵での敗北回数。1回敗北すると翌日まで待機します（04:00 リセット）。"
       }
     }
   },
@@ -1056,6 +1509,10 @@
       "en-US": {
         "name": "Field Elites",
         "help": "Beat elites (头目) of the open world for the daily and weekly quests \"defeat or star-link 1 / 3 elites or special kibo\" and the battle pass one: the activity page tells how many are still needed (a 危机讨伐 boss counts too), the elites nearest to activated teleports go first; no fight when the whole team is low, no revive items"
+      },
+      "ja-JP": {
+        "name": "フィールドボス（野外頭目）",
+        "help": "フィールドボスを討伐し、デイリー・ウィークリー任務「ボスまたは特異体キボを1体／3体、倒すかスターリンクする」およびプロミリア漫遊記ミッションを達成します。解放済みワープ地点から近い対象を優先し、全員低HP時は戦闘せず蘇生アイテムも使いません。"
       }
     },
     "Count": {
@@ -1066,6 +1523,10 @@
       "en-US": {
         "name": "Extra Elites a Day",
         "help": "The task beats as many elites as the quests \"defeat or star-link 1 / 3 elites or special kibo\" still need (a 危机讨伐 boss counts too); this is how many more a day, for their drops. 0 for only what the quests need"
+      },
+      "ja-JP": {
+        "name": "1日の追加討伐数",
+        "help": "活躍度ミッションで必要な討伐数（危機討伐のボスも含む）に加え、ドロップ目的で追加討伐する数。0 でミッション必要分のみ実行します。"
       }
     },
     "CatchBoss": {
@@ -1076,6 +1537,10 @@
       "en-US": {
         "name": "Weaken and Catch Boss",
         "help": "Opt-in: weaken catchable elites/bosses down to catch_hp, stop attacking, and enter Star-link mode to catch them; immediately aborts combat on shiny/special spawns"
+      },
+      "ja-JP": {
+        "name": "HPを削ってスターリンク捕獲",
+        "help": "ON にすると、捕獲可能なフィールドボスのHPを捕獲ラインまで削って攻撃を止め、スターリンク捕獲を試みます（ミッション進捗にも加算）。色違い（異彩）・星彩・珍種ボス遭遇時は即時撤退します。"
       }
     },
     "CatchCard": {
@@ -1098,6 +1563,16 @@
           "gold": "Gold (鎏光, 无瑕)",
           "cheapest": "Cheapest"
         }
+      },
+      "ja-JP": {
+        "name": "捕獲用ステラカード",
+        "help": "ボス捕獲に使用するステラカードのランク。「ボス推奨」は紫（閃耀／奇跡）を優先し、不足時は金（流光／無垢）を使用します（幻彩のステラカードは絶対に使用しません）。",
+        "option_i18n": {
+          "boss": "ボス推奨（紫 → 金の順）",
+          "purple": "紫のみ（閃耀・奇跡のステラカード）",
+          "gold": "金のみ（流光・無垢のステラカード）",
+          "cheapest": "最安カード優先"
+        }
       }
     },
     "CardReserve": {
@@ -1108,6 +1583,10 @@
       "en-US": {
         "name": "Card Reserve",
         "help": "Keep at least this many of each card; stop catching and queue HomeProduce when reached"
+      },
+      "ja-JP": {
+        "name": "ステラカード保留数",
+        "help": "各ステラカードを最低この枚数残します。保留ラインに達すると捕獲を止め、農園の自動製作を予約します。"
       }
     },
     "MaxThrows": {
@@ -1118,6 +1597,10 @@
       "en-US": {
         "name": "Max Throws per Boss",
         "help": "Maximum card throws per boss encounter before giving up"
+      },
+      "ja-JP": {
+        "name": "1体あたりの最大投擲回数",
+        "help": "捕獲ライン到達後、1体のボスに対してステラカードを投げる最大回数です。"
       }
     },
     "ShinyBossAction": {
@@ -1136,6 +1619,14 @@
           "abort": "Stop and retreat",
           "starlink_only": "Never attack, only throw star-link cards"
         }
+      },
+      "ja-JP": {
+        "name": "色違い・特殊ボス遭遇時の保護動作",
+        "help": "色違い（異彩）・星彩・珍種などの特殊ボス出現時の安全ポリシー：デフォルトは「即時戦闘中止・撤退」（一切攻撃せず撤退＋スクショ保存）。",
+        "option_i18n": {
+          "abort": "即時戦闘中止・撤退（無攻撃保護＋通知）",
+          "starlink_only": "攻撃せず、ステラカードのみ投げる"
+        }
       }
     }
   },
@@ -1148,6 +1639,10 @@
       "en-US": {
         "name": "Elites Today",
         "help": "Elites beaten in the open world today, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日のボス討伐数",
+        "help": "本日フィールドで討伐したフィールドボスの数（04:00 リセット）。"
       }
     }
   },
@@ -1160,6 +1655,10 @@
       "en-US": {
         "name": "Element Particle Sweep",
         "help": "Defeat ordinary wild kibo camps on 新芽山谷 and 弗利斯城邦 along a route for the element particles they drop: the particles you hold and their caps are read first, camps of the scarcest elements go first, a cleared camp is visited again after 10 minutes. Camps near 异色 / 星彩 / 珍迹 kibo are left alone, no star-link cards are thrown, nothing is spent"
+      },
+      "ja-JP": {
+        "name": "元素の微粒子周回（フィールド討伐）",
+        "help": "芽吹の谷と都市国家フリスの通常野生キボ拠点を巡回して元素の微粒子を集めます。不足している元素を優先し、討伐済み拠点は10分後に再訪します。色違い（異彩）・星彩・珍種キボ付近の拠点は回避し、ステラカードや通貨は消費しません。"
       }
     },
     "ElementMode": {
@@ -1179,6 +1678,15 @@
           "auto": "Auto (scarcest first)",
           "plan": "Growth plan",
           "custom": "Custom"
+        }
+      },
+      "ja-JP": {
+        "name": "周回する元素の選択方式",
+        "help": "自動：全9元素から目標まで最も不足している元素を優先周回。カスタム：下で選択した元素のみ周回します。",
+        "option_i18n": {
+          "auto": "自動（最不足元素を優先）",
+          "plan": "育成プラン準拠",
+          "custom": "カスタム選択"
         }
       }
     },
@@ -1212,6 +1720,21 @@
           "light": "Light particles",
           "dark": "Dark particles"
         }
+      },
+      "ja-JP": {
+        "name": "カスタム対象元素",
+        "help": "「周回する元素の選択方式」がカスタム選択のときに有効です（光・闇元素の微粒子はドロップ率が低めです）。",
+        "option_i18n": {
+          "earth": "地元素の微粒子",
+          "water": "水元素の微粒子",
+          "fire": "火元素の微粒子",
+          "wind": "風元素の微粒子",
+          "ice": "氷元素の微粒子",
+          "thunder": "雷元素の微粒子",
+          "wood": "木元素の微粒子",
+          "light": "光元素の微粒子",
+          "dark": "闇元素の微粒子"
+        }
       }
     },
     "Target": {
@@ -1222,6 +1745,10 @@
       "en-US": {
         "name": "Target amount",
         "help": "Each particle is farmed up to this amount, 0 for its hold limit (6000, +1000 per 元素星楔)"
+      },
+      "ja-JP": {
+        "name": "目標所持数",
+        "help": "各元素の微粒子がこの数に達したら周回を終了します。0 で所持上限まで周回（基本 6000、元素星楔（元素の微粒子上限アップ設備）1基ごとに +1000）。"
       }
     },
     "TimeLimit": {
@@ -1232,6 +1759,10 @@
       "en-US": {
         "name": "Time per run (minutes)",
         "help": "A run stops after this long; if the targets are not reached it goes on in turn with the other long tasks"
+      },
+      "ja-JP": {
+        "name": "1回の制限時間（分）",
+        "help": "1回の実行上限時間（分）。目標未達の場合は1時間後に再実行します。"
       }
     },
     "Elites": {
@@ -1242,6 +1773,10 @@
       "en-US": {
         "name": "Elites as well",
         "help": "An elite of the open world can be beaten five times a day and drops about as many particles as six camps. The kills of the day are shared with kibo farming and the daily elite quests; elites that kibo farming is set to catch are left out. An elite whose plate says 异色 or 星彩 is left at once, but a 闪光 one has the plate of an ordinary one and cannot be told yet, so this is off by default"
+      },
+      "ja-JP": {
+        "name": "フィールドボスも討伐する",
+        "help": "フィールドボスは1体あたり1日最大5回討伐でき、1回で通常拠点約6個分の微粒子を落とします。1日の討伐回数はキボ周回・デイリーのボス討伐と共通で、キボ周回の対象になっているボスは討伐しません。ネームプレートに異彩・星彩があれば即離脱しますが、閃光ボスは通常ボスと同じネームプレートで現状判別できないため、既定ではOFFです。"
       }
     },
     "CombatSquad": {
@@ -1252,6 +1787,10 @@
       "en-US": {
         "name": "Use the combat squad",
         "help": "Switch to the strongest trio (the combat squad of the team tool) at the start and back to your squad at the end"
+      },
+      "ja-JP": {
+        "name": "最強戦闘編成へ切替",
+        "help": "開始時にパーティ編成ツールの最強3人編成へ切り替え、終了時に元の編成へ戻します。"
       }
     }
   },
@@ -1264,6 +1803,10 @@
       "en-US": {
         "name": "Particles today",
         "help": "Particles gained today by the sweep, read before and after each run"
+      },
+      "ja-JP": {
+        "name": "本日の獲得微粒子数",
+        "help": "本日の巡回前後での元素の微粒子増加量の合計。"
       }
     }
   }

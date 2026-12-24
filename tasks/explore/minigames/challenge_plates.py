@@ -199,7 +199,7 @@ class PlateGate:
                 return False
         return True
 
-    def _read(self, image, plates, close, star=None):
+    def _read(self, image, plates, close, star=None, tags=True):
         others = []
         species = [self.species(image, plate) for plate in plates]
         own = [plate for plate, kibo in zip(plates, species) if kibo in self.names.values()]
@@ -211,10 +211,10 @@ class PlateGate:
             if self.reading(image, plate)[2] == 'special':
                 others.append(plate)
                 continue
-            tags = self._tags(image, plate)
-            if any(not self.resolves(label.name) for label in tags):
+            named = self._tags(image, plate) if tags else []
+            if any(not self.resolves(label.name) for label in named):
                 others.append(plate)
-            elif not tags and self.corridor is not None and not self.corridor(plate):
+            elif not named and self.corridor is not None and not self.corridor(plate):
                 # T12 bouts: a plate without a readable tag must lie in the camp's spawn corridor
                 others.append(plate)
         # Whatever is let through above, only plates that were read are surely no special kibo
@@ -258,10 +258,13 @@ class PlateGate:
             return PAUSE if self.frames else STOP
         return PAUSE
 
-    def filter(self, ui, plates, star=None):
+    def filter(self, ui, plates, star=None, tags=True):
         """
         Args:
             star (tuple[int, int]): lock_star() if it is known
+            tags (bool): If a plate that is not read is looked at once more by the names on the whole screen, three OCR
+                passes of 1.7 s in all (12-25). It never becomes a sure one by that. It pauses if that is another name,
+                and does not if it is one of the group; without it the corridor alone decides
 
         Returns:
             list[KiboPlate]: The plates of other kibo among `plates`, all of them before the objective is confirmed
@@ -269,7 +272,7 @@ class PlateGate:
         self.own, self.sure, self.locked, self.nearest = False, False, 0, ('', 0.)
         if not plates or not self.confirmed:
             return plates
-        return self._read(ui.device.image, plates, False, star=star)[1]
+        return self._read(ui.device.image, plates, False, star=star, tags=tags)[1]
 
     def close(self, image):
         """If a close plate on `image` may be another kibo's."""

@@ -113,7 +113,7 @@ class Planner(PlannerStock, PlannerScan):
                 row = team[index]
                 if row in names and names[row] in seen:
                     continue
-                state = self.planner_character(row)
+                state = self.planner_team_member(row)
             else:
                 name = AVATAR if option == 'avatar' else CharacterKit.find(option).cn
                 if name in seen:
@@ -203,13 +203,17 @@ class Planner(PlannerStock, PlannerScan):
         old = plan_load(self.config)
         if not full:
             stock = stock_partial(stock, old)
+        elif old is not None:
+            # Eggs BagBox took from a select box: the scan does not see eggs, without them the next box gives the same
+            stock.update({item: n for item, n in old.stock.items() if item[0] == 'pet_egg'})
         for currency, amount in (particle_amounts(self.config) or {}).items():
             stock['currency', currency] = amount
         needs = plan_needs(states, targets, player_level, self.config.Planner.Mode, stock,
                            order=self.config.cross_get('Grow', 'Grow', 'GearOrder', 'guide'))
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
                     characters=states, targets=targets, needs=needs, stock=stock,
-                    partial=not full or bool(self.unread))
+                    partial=not full or bool(self.unread), stock_full=full,
+                    unread=sorted(self.unread | self.unsure))
         plan_save(self.config, plan)
 
         daily, weekly, stamina = plan_sources(self.config, player_level)

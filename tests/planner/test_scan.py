@@ -1,4 +1,5 @@
 import os
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -428,13 +429,14 @@ class TestPartialBag:
 
     def test_full(self, monkeypatch):
         plan, delay = self.run(monkeypatch, Plan(stock={self.RUNE: 4}), True)
-        assert plan.stock == {UNI: 500, self.FRUIT: 3, ('currency', 705): 9} and not plan.partial
+        assert plan.stock == {UNI: 500, self.FRUIT: 3, ('currency', 705): 9} and not plan.partial and plan.stock_full
         assert delay == {'server_update': True}
 
     def test_partial_keeps_the_last_full_one(self, monkeypatch):
         old = Plan(stock={self.RUNE: 4, self.FRUIT: 5, UNI: 900})
         plan, delay = self.run(monkeypatch, old, False)
         assert plan.stock == {self.RUNE: 4, self.FRUIT: 5, UNI: 500, ('currency', 705): 9} and plan.partial
+        assert not plan.stock_full
         assert delay == {'minute': PARTIAL_RETRY, 'server_update': True}
         # The second in a row: the stock is still the one of the full read, the next scan is the one of the next day
         plan, delay = self.run(monkeypatch, plan, False)
@@ -443,9 +445,31 @@ class TestPartialBag:
     def test_unread_character(self, monkeypatch):
         # Its gear is the one of the plan before: read again soon, once
         plan, delay = self.run(monkeypatch, Plan(stock={}), True, unread=['末音'])
-        assert plan.partial and delay == {'minute': PARTIAL_RETRY, 'server_update': True}
+        assert plan.partial and plan.stock_full and delay == {'minute': PARTIAL_RETRY, 'server_update': True}
+        assert plan.unread == ['末音']
         plan, delay = self.run(monkeypatch, plan, True, unread=['末音'])
         assert plan.partial and delay == {'server_update': True}
+
+    def test_eggs_of_a_select_box_stay(self, monkeypatch):
+        # BagBox counts the egg it took, the scan of the bag does not see eggs
+        egg = ('pet_egg', 50001001)
+        plan, _ = self.run(monkeypatch, Plan(stock={egg: 1, self.RUNE: 4}), True)
+        assert plan.stock[egg] == 1 and self.RUNE not in plan.stock
+
+    def test_plan_of_an_older_version(self):
+        for partial in (True, False):
+            data = Plan(partial=partial).to_json()
+            del data['stock_full']
+            assert Plan.from_json(data).stock_full is not partial
+
+    def test_count_not_read(self, clock, monkeypatch):
+        # Seen in the bag without its count: that is not one the bag lacks
+        main = Planner(Config('template'), device=SimDevice(clock))
+        items = [Item.find(1533002), Item.find(1532011)]
+        monkeypatch.setattr(planner_stock.BAG_LIST, 'drag', lambda main: False)
+        for seen, full in (({items[0]: 0, items[1]: 2}, False), ({items[1]: 2}, True)):
+            monkeypatch.setattr(main, 'bag_counts', lambda targets: {k: n for k, n in seen.items() if k in targets})
+            assert main.bag_scan(items) == ({items[1]: 2}, full)
 
     def test_partial_without_an_earlier_one(self, monkeypatch):
         plan, _ = self.run(monkeypatch, None, False)
@@ -485,5 +509,97 @@ class TestNotRead:
 
     def test_no_plan_before(self, main):
         state = main.planner_current(70, 0, '末音', 4000, 60)
-        assert (state.gear, state.soul) == ((), None)
+        # Not known, which is not "wears nothing"
+        assert state.gear_unread == 5 and state.soul is None
         assert main.unread == {'末音'}
+
+    ROSTER = ('源千代', '末音', '莉莉', '涂山小玉', '兰香子')
+
+    @pytest.fixture
+    def tried(self, main, monkeypatch):
+        """The roster ROSTER, all of them Lv60 in the plan before but 兰香子. Names whose page `opens` do, as {name}"""
+        tried, shown = SimpleNamespace(gear=[], star=[], opens=set(), old={}), []
+        tried.old = {name: CharacterState(name=name, level=60, exp=0, row=5, star=StarState(rank=3, slotted=()),
+                                          gear=(GearState(slot=1, gear=1469011, level=12),))
+                     for name in self.ROSTER[:4]}
+
+        def detail(row):
+            shown.append(self.ROSTER[row])
+            return 70, 0, self.ROSTER[row], 4000, 60
+
+        def equip():
+            tried.gear.append(shown[-1])
+            return (None, ()) if shown[-1] in tried.opens else (None, None)
+        monkeypatch.setattr('tasks.planner.scan.plan_load',
+                            lambda config: SimpleNamespace(characters=list(tried.old.values())))
+        monkeypatch.setattr(main, 'character_detail', detail)
+        monkeypatch.setattr(main, 'star_peek', lambda: tried.star.append(shown[-1]))
+        monkeypatch.setattr(main, 'equip_peek', equip)
+        return tried
+
+    def test_stops_after_three_in_a_row(self, main, tried):
+        names = {}
+        states = [main.planner_find_character(name, names)[0] for name in self.ROSTER]
+        assert tried.gear == ['源千代', '末音', '莉莉']
+        # Not looked for, as in the plan before, and no row of the roster of that day
+        assert states[3] == replace(tried.old['涂山小玉'], row=-1)
+        # Not in the plan before: looked for, all but the page that does not open is read
+        assert (states[4].level, states[4].gear_unread) == (70, 5) and tried.star[-1] == '兰香子'
+        assert main.unread == set(self.ROSTER)
+
+    def test_team_after_the_stop(self, main, tried):
+        # By its row: it has to be selected to know who it is
+        states = [main.planner_character(row) for row in range(4)]
+        assert len(tried.gear) == 3 and len(tried.star) == 4
+        assert [state.level for state in states] == [70] * 4
+        assert states[3].gear == tried.old['涂山小玉'].gear and states[3].star == tried.old['涂山小玉'].star
+
+    def test_one_that_opens_counts_from_the_start(self, main, tried):
+        tried.opens = {'莉莉'}
+        for row in range(5):
+            main.planner_character(row)
+        assert tried.gear == list(self.ROSTER)
+        assert main.unread == set(self.ROSTER) - {'莉莉'}
+
+    def test_plan_of_an_older_version(self, main, tried):
+        # There a character that was not read is one without gear and 灵子
+        tried.old['源千代'].gear = ()
+        assert main.planner_character(0).gear_unread == 5
+
+    def test_team_member_not_read(self, main, tried, monkeypatch):
+        # Not even its name: the plan goes on without it, but it has to say so
+        monkeypatch.setattr(main, 'roster_team_rows', lambda: [0, 1])
+        monkeypatch.setattr(main, 'character_enter', lambda: None)
+        tried.opens = set(self.ROSTER)
+        detail = main.character_detail
+        monkeypatch.setattr(main, 'character_detail', lambda row: detail(row) if row else (0, 0, '', 0, 0))
+        assert [state.name for state in main.planner_team()] == ['末音']
+        assert main.unread == {'team row 1'}
+
+    @pytest.mark.parametrize('ring, unread', [(2, set()), (3, {'米蒂'}), (None, {'米蒂'})])
+    def test_not_on_the_roster(self, main, tried, monkeypatch, ring, unread):
+        # Three characters. The ring stays on the last one: the account does not have her, nobody waits for her. On the
+        # row that was tapped, or not to be told: there is a character that was not read
+        detail = main.character_detail
+        monkeypatch.setattr(main, 'character_detail', lambda row: detail(row) if row < 3 else (0, 0, '', 0, 0))
+        monkeypatch.setattr(planner_scan, 'roster_selected', lambda image: ring)
+        assert main.planner_find_character('米蒂', {}) == (None, False)
+        assert main.unread == unread
+        # One of the plan before is there for sure
+        assert main.planner_find_character('涂山小玉', {})[0].gear == tried.old['涂山小玉'].gear
+        assert main.unread == unread | {'涂山小玉'}
+
+    def test_one_piece_not_read(self, main, tried, monkeypatch):
+        # Tab 武器 did not open: the weapon of the plan before, the rest as read
+        top = GearState(slot=2, gear=1465911, level=4)
+        monkeypatch.setattr(main, 'equip_peek', lambda: (None, (GearState(slot=1, gear=0), top)))
+        assert main.planner_character(0).gear == (GearState(slot=1, gear=1469011, level=12), top)
+        assert main.planner_character(4).gear_unread == 1
+        # Not a reason to run again: the game data may not have the piece
+        assert main.unsure == {'源千代', '兰香子'} and not main.unread
+
+    @pytest.mark.parametrize('scrolled', [False, True])
+    def test_roster_stays_as_it_is_after_the_stop(self, main, tried, scrolled):
+        # The caller still has to scroll back for the next one that is looked for
+        main.unread_row = 3
+        assert main.planner_find_character('末音', {}, reset_scroll=scrolled)[1] == scrolled

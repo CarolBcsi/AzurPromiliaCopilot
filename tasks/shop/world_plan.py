@@ -3,7 +3,8 @@ What the NPC shops of the world buy for 尤尼 in a day, and in which shops (tas
 
 尤尼 is also what growth spends (levels, 灵子, gear, stars), so the shops spend only what the growth does not need
 soon: Grow.UniReserve, plus the 尤尼 of every part of the growth plan whose materials the stamina brings in within
-UNI_DAYS days (the Planner's plan and farm days), plus WorldShop.UniReserve.
+UNI_DAYS days (the Planner's plan and farm days), plus WorldShop.UniReserve. A piece of gear the Planner could not read
+counts with the most a piece can cost, not with nothing.
 
 The goods follow the shop plan (tasks/shop/planner.py) with WorldShop.Filter; materials are bought only for a need:
 - `home`, the building materials, 月麻 / 云棉, meat, leather, sugar, fruits of the shops: what the homestead lacks,
@@ -17,9 +18,10 @@ with something planned are visited. At each shop the plan is made again from the
 read, keeping back what the plan gives to the shops not visited yet.
 """
 import math
+from functools import lru_cache
 
-from tasks.grow.keywords import ExpItem
-from tasks.planner.model import EXP, FRUIT, UNI
+from tasks.grow.keywords import ExpItem, Gear
+from tasks.planner.model import EXP, FRUIT, UNI, item_key
 from tasks.shop.planner import Offer, plan_purchase
 
 # Days of growth whose 尤尼 is kept
@@ -90,6 +92,30 @@ def plan_week_uni(plan, days, horizon=UNI_DAYS):
         closes[key] = max(closes.get(key, 0.), day)
     return sum(need.amount for need in plan.needs
                if need.item == UNI and closes.get((need.owner, need.part), 0.) <= horizon)
+
+
+@lru_cache(maxsize=1)
+def gear_uni_most():
+    """
+    Returns:
+        int: 尤尼 of the most expensive piece of gear from +0 to its highest level
+    """
+    return max(sum(n for ref, n in gear.cost(0, None).items() if item_key(ref) == UNI) for gear in Gear.all())
+
+
+def unread_uni(plan):
+    """
+    Args:
+        plan (Plan):
+
+    Returns:
+        int: 尤尼 kept for gear the Planner could not read: what it needs is in no part of the plan, so the most it
+            can be
+    """
+    pieces = sum(state.gear_unread for state, target in zip(plan.characters, plan.targets) if target.gear)
+    # Who is not in the plan at all: five pieces
+    pieces += 5 * len(set(plan.unread) - {state.name for state in plan.characters})
+    return pieces * gear_uni_most() if pieces else 0
 
 
 def exp_caps(exp_short, fruit_short):

@@ -37,7 +37,7 @@ from tasks.shop.keywords import (
     Shop_1000, Shop_1110, Shop_1120, Shop_1211, Shop_1212, Shop_1221, Shop_1222, Shop_130200)
 from tasks.shop.special import SPECIAL_GRID, SPECIAL_PANEL
 from tasks.shop.ui import PriceBarOcr
-from tasks.shop.world_plan import exp_caps, held_back, plan_shorts, plan_week_uni, world_plan
+from tasks.shop.world_plan import exp_caps, held_back, plan_shorts, plan_week_uni, unread_uni, world_plan
 
 
 @dataclass(frozen=True, eq=False)
@@ -268,6 +268,10 @@ class WorldShop(WorldShopUI):
             week = plan_week_uni(plan, days)
             logger.attr('PlanUniWeek', week)
             reserve += week
+            unread = unread_uni(plan)
+            if unread:
+                logger.warning(f'The Planner could not read all gear, {unread} 尤尼 are kept for it')
+            reserve += unread
             level = plan.player_level or level
         exp, fruit = plan_shorts(plan)
         try:

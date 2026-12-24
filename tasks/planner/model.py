@@ -37,11 +37,11 @@ AVATAR = '星临者'
 PLANNER_SLOTS = ('PlannerCharacter1', 'PlannerCharacter2', 'PlannerCharacter3', 'PlannerCharacter4')
 # Options of their Character besides the characters by name: nobody, the members of the current team, the avatar
 SLOT_I18N = {
-    'none': ('不规划', 'Not planned'),
-    'team1': ('当前编队第 1 位', 'Current team, slot 1'),
-    'team2': ('当前编队第 2 位', 'Current team, slot 2'),
-    'team3': ('当前编队第 3 位', 'Current team, slot 3'),
-    'avatar': ('星临者（主角）', 'Avatar (星临者)'),
+    'none': ('不规划', 'Not planned', '計画しない'),
+    'team1': ('当前编队第 1 位', 'Current team, slot 1', '現在編成 1番目'),
+    'team2': ('当前编队第 2 位', 'Current team, slot 2', '現在編成 2番目'),
+    'team3': ('当前编队第 3 位', 'Current team, slot 3', '現在編成 3番目'),
+    'avatar': ('星临者（主角）', 'Avatar (星临者)', '星臨者（主人公）'),
 }
 
 
@@ -137,7 +137,7 @@ class StarState:
 class GearState:
     """One equipped piece of gear on a character"""
     slot: int
-    # Gear keyword id, 0 if empty or unreadable
+    # Gear keyword id, 0 if it was not read what is in the slot. A slot read as empty has no GearState at all
     gear: int
     level: int = 0
     # GearQuality id (1 新手 .. 5 传奇), 0 if unread
@@ -160,6 +160,15 @@ class CharacterState:
     hp: int = 0
     # Roster row where it was read, -1 if not in sight
     row: int = -1
+
+    @property
+    def gear_unread(self):
+        """
+        Returns:
+            int: Slots of which it is not known what is in them. What they need is not in any bill: that is not a bill
+                of 0, and nothing that cannot be undone is given to what comes after this character
+        """
+        return sum(not piece.gear for piece in self.gear)
 
 
 @dataclass
@@ -669,8 +678,14 @@ class Plan:
     targets: List[Targets] = field(default_factory=list)
     needs: List[Need] = field(default_factory=list)
     stock: Dict[tuple, int] = field(default_factory=dict)
-    # The bag was not read to its end: `stock` is the one of the last full read, but for the 尤尼 and the particles
+    # The bag was not read to its end or a character not at all: the Planner runs again soon
     partial: bool = False
+    # False: the bag was not read to its end. `stock` is the one of the last full read then, but for the 尤尼 and the
+    # particles, and an item that is not in it may be in the bag
+    stock_full: bool = True
+    # Who was not read in this run: gear and 灵子 of the plan before, or not in the plan at all. Good enough to farm by,
+    # not for what cannot be undone: how old they are is not known
+    unread: List[str] = field(default_factory=list)
 
     def rows(self):
         """
@@ -706,6 +721,8 @@ class Plan:
             'needs': [dict(asdict(n), item=key_text(n.item)) for n in self.needs],
             'stock': {key_text(item): amount for item, amount in self.stock.items()},
             'partial': self.partial,
+            'stock_full': self.stock_full,
+            'unread': list(self.unread),
         }
 
     @classmethod
@@ -733,7 +750,10 @@ class Plan:
         stock = {key_item(k): v for k, v in data.get('stock', {}).items()}
         return cls(time=data.get('time', 0), player_level=data.get('player_level', 0), mode=data.get('mode', 'auto'),
                    characters=characters, targets=targets, needs=needs, stock=stock,
-                   partial=data.get('partial', False))
+                   partial=data.get('partial', False),
+                   # A plan of before 0.4.23 does not say why it is partial
+                   stock_full=data.get('stock_full', not data.get('partial', False)),
+                   unread=list(data.get('unread', ())))
 
     def target_level(self, index):
         """
