@@ -394,6 +394,42 @@ class TestEnter:
         assert ('enter', wrong) in done
 
 
+    @image('event/sim/jp_sim_hub_60001.webp')
+    def test_nothing_left_is_not_opened_again(self, main: EventSim, monkeypatch):
+        """CN 2026-12-24: each turn read the rewards of 花会 again for a minute before it went on with 刃鸣"""
+        play = main.sim_play
+        watch(main, monkeypatch)
+        main.sim_lost = False
+        done, records = self.play(main, monkeypatch, [60001, 60002], 0)
+        monkeypatch.setattr(main, 'sim_play', lambda limit, extra: play(limit, extra)
+                            if main.sim.id == 60001 else done.append(('play', 60002)) or False)
+        missions = []
+        monkeypatch.setattr(main, 'sim_claim', lambda: missions)
+        monkeypatch.setattr(main, 'sim_read_endings', lambda: 5)
+        monkeypatch.setattr(main, 'sim_read_memories', lambda count: set(main.sim.ends))
+        monkeypatch.setattr(main, 'sim_endless', lambda missions: False)
+        monkeypatch.setattr(main, 'appear', lambda *_, **__: False)
+        main.config.EventSim.Goal = 'rewards'
+        # A mission that no run can bring closer any more: the endless trial may still do it later that day
+        missions.append(SimpleNamespace(text='', value=0, total=1))
+        monkeypatch.setattr(main, 'sim_next_end', lambda *_, **__: None)
+        main.run()
+        assert ('enter', 60001) in done and 'done' not in records.get('60001', {}).get('sim', {})
+        missions.clear()
+        done.clear()
+        main.run()
+        assert ('enter', 60001) in done and records['60001']['sim']['done'] == [sim.server_day(), 'rewards']
+        done.clear()
+        main.run()
+        assert ('enter', 60001) not in done and ('play', 60002) in done
+        # Another goal, another day
+        main.config.EventSim.Goal = 'endings'
+        assert not main.sim_done_today(60001)
+        main.config.EventSim.Goal = 'rewards'
+        monkeypatch.setattr(sim, 'server_day', lambda: '2030-01-01')
+        assert not main.sim_done_today(60001)
+
+
 @pytest.mark.parametrize('ident, x, y, radius', [(60001, 948, 574, 16), (60002, 946, 604, 18)])
 def test_enter_tap_is_off_the_give_up_button(ident, x, y, radius):
     left, up, right, low = SIM_EVENT_GO.area
