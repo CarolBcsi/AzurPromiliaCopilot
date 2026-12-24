@@ -15,10 +15,12 @@ from tasks.chest.indicator import ChestIndicator
 from tasks.combat import marker_walk, stage_route
 from tasks.combat.indicator_walk import frame_age
 from tasks.combat.marker_walk import ApproachWalk, DistanceReader, MarkerPoint
+from tasks.combat.skyline import ACROSS, ROWS, scene_part
 from tasks.combat.stage_route import COAST, SPOTS, StagePosition, StageRoute
 from tasks.crisis.keywords import CrisisStage
 from tasks.map.control.waypoint import MotionModel
 from tests.combat.test_chest_walk import World, WorldStick
+from tests.combat.test_skyline import filled
 
 # 前段勘路 (V) and 被阻截的路线 (II), the same scene
 DUNGEON = 3034
@@ -264,6 +266,16 @@ class TestEdges:
         for _ in range(3):
             assert position.look(65, 0., rise=high)
         assert (position.z < 78).mean() > 0.9
+
+    def test_height_of_a_steep_side(self):
+        """12-24: 2 m under the top of the root, on its side, the marker stood 18 pixels higher than the map says"""
+        position = StagePosition(StageRoute.of(3003), 2)
+        # The side of the root, its top, the meadow before it
+        rough = [position.rough[position._cell(np.array([x]), np.array([z]))[:2]][0]
+                 for x, z in ((286.2, 72.2), (293, 72), (285, 95))]
+        assert rough[0] > 1.2 and rough[1:] == [stage_route.RISE_GROUND] * 2
+        # Only where the sky tells her place
+        assert all((rough == stage_route.RISE_GROUND).all() for rough in StageRoute.of(3012).rough)
 
     def test_camera_that_looks_another_way(self):
         # A target locked on: no spot has the marker that high, a few looks later all have
@@ -619,6 +631,7 @@ class SceneWorld(World):
     def __init__(self, seed, route, way, reading, follow=-4.):
         super().__init__(seed, 10, reading)
         self.fallen = 0
+        self.image = None
         self.follow = follow
         self.dice = random.Random(seed + 77)
         # Seconds of an input and a frame through the stream, when the frame on hand was taken
@@ -649,6 +662,23 @@ class SceneWorld(World):
                 self.below = float(ground.height[i[0], j[0]]) + off + self.above - self.position.goal[1]
                 break
         return super().project(x, y, yaw)
+
+    def sky(self, marker):
+        """Where the sky shows on the frame, a metre off here and there and with leaves over the edge of the scene"""
+        at = self.now - self.late
+        _, x, y, yaw = next((p for p in reversed(self.past) if p[0] <= at), self.past[0])
+        i, j, _ = self.position._cell(np.array([x]), np.array([y]))
+        x, y = x + self.dice.uniform(-1, 1), y + self.dice.uniform(-1, 1)
+        try:
+            scene = filled(self.position.route, x, y, self.position.height[i[0], j[0]], yaw % 360, self.pitch,
+                           ACROSS, ROWS)
+        except AssertionError:
+            return None
+        leaves = np.random.default_rng(int(yaw % 360) // 4).integers(-3, 5, scene.shape[1]).clip(0)
+        for column, rows in enumerate(leaves):
+            for _ in range(rows):
+                scene[:-1, column] |= scene[1:, column]
+        return ~scene, scene_part(marker)
 
     def next_look(self):
         look = self.dice.choice(self.LOOKS)
@@ -756,6 +786,7 @@ def walk(monkeypatch, world, dungeon, seconds=100, get=False):
         return ChestIndicator((indicator.point[0], indicator.point[1] - 3), distance)
 
     monkeypatch.setattr(marker_walk, 'dungeon_marker', marker)
+    monkeypatch.setattr(marker_walk, 'sky_view', lambda image, marker: world.sky(marker))
 
     class Main(ApproachWalk):
         device = world
