@@ -318,27 +318,49 @@ class TestEdges:
         position = on_ground(StagePosition(StageRoute.of(3003), 2), 288.5, z)
         assert position.drop(-90) == 1
 
-    @pytest.mark.parametrize('down, below, falls', [
-        # A side of a metre and nothing after it, ground after it, a step she stands on and nothing after it
-        (1., None, True), (1., -3., False), (0.3, None, False)])
-    def test_side_that_ends_in_nothing(self, down, below, falls):
-        reached = [(i, j, 0.) for i in range(10) for j in range(10)]
-        covers = {(i, j): [0.] for i, j, _ in reached}
-        for i in range(10):
-            covers[i, 10], covers[i, 11] = [-down], [-2 * down]
-            if below is not None:
-                covers.update({(i, j): [below] for j in range(12, 20)})
-        fall = drops(reached, set(), covers, np.zeros(3), (10, 20))
-        assert fall[:, 10:12].all() == falls and fall[:, 10:12].any() == falls
+    @pytest.mark.parametrize('heights, falls', [
+        # The surfaces beside ground 0 m up, one cell after the other, S: she stands on it. Then nothing
+        ('-1 -2', [10, 11]),
+        # The first cell is only a little down the side
+        ('-0.2 -1.2 -2.2', [10, 11, 12]),
+        # A wide side, down past what counts as a drop
+        ('-0.7 -1.4 -2.1 -2.8 -3.5', [10, 11, 12, 13, 14]), ('-2 -3.5 -5S -5S', [10, 11, 12, 13]),
+        # Ground after it, a step and nothing after it
+        ('-1 -2 -3S -3S -3S -3S -3S', []), ('-0.3S -0.6S', [])])
+    def test_side_that_ends_in_nothing(self, heights, falls):
+        fall = self.drops([heights] * 10)
+        assert np.flatnonzero(fall.all(axis=0))[:len(falls)].tolist() == falls
+        assert (fall.any(axis=0) == fall.all(axis=0)).all()
+        assert not falls or fall[:, falls[-1] + 1].all() or '-5S' in heights
+        # What she stands on is none
+        assert falls or not fall[:, :10 + len(heights.split())].any()
+
+    def test_side_of_uneven_steps(self):
+        # One row further up its side than the others
+        fall = self.drops(['-1 -2'] * 5 + ['-0.3 -1.3'] + ['-1 -2'] * 4)
+        assert fall[:, 10:14].all()
 
     def test_side_down_to_the_ground_beside_a_drop(self):
         # 637, a rock of 2 m: its side ends on the ground she walks on, further along in nothing
-        reached = [(i, j, 0.) for i in range(10) for j in range(10)]
-        reached += [(i, j, -2.) for i in range(5) for j in range(11, 20)]
-        covers = {(i, j): [h] for i, j, h in reached}
-        covers.update({(i, 10): [-1.] for i in range(10)})
-        fall = drops(reached, set(), covers, np.zeros(3), (10, 20))
-        assert not fall[:5].any() and fall[5:, 10].all() and fall[5:, 11:13].all()
+        fall = self.drops(['-1' + ' -2S' * 9] * 5 + ['-1'] * 5)
+        assert not fall[:5].any() and fall[5:, 10:13].all()
+
+    def test_ground_far_down_is_a_drop(self):
+        # 5 m down, beside a side that ends 3 m above it: still too far for the ground next to it
+        fall = self.drops(['-5S -5S -5S -5S'] * 5 + ['-2 -5S -5S -5S'] * 5)
+        assert fall[:5, 10:12].all() and fall[5:, 10:12].all()
+
+    @staticmethod
+    def drops(rows):
+        """Ground 0 m up in the first ten columns, the surfaces of each row after it"""
+        reached = [(i, j, 0.) for i in range(len(rows)) for j in range(10)]
+        covers, ground = {(i, j): [h] for i, j, h in reached}, {(i, j): [h] for i, j, h in reached}
+        for i, row in enumerate(rows):
+            for j, height in enumerate(row.split(), 10):
+                covers[i, j] = [float(height.strip('S'))]
+                if height.endswith('S'):
+                    ground[i, j] = covers[i, j]
+        return drops(reached, ground, set(), covers, np.array([0., -20., 0.]), (len(rows), 24))
 
     def test_drop_ahead(self):
         position = StagePosition(StageRoute.of(3003), 2)

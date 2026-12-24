@@ -60,8 +60,8 @@ NARROW = [3., 2.4, 1.9, 1.5, 1.2]
 # beside it on. A cell of it costs less than WALL_FURTHER of tasks/combat/stage_route.py
 EDGE = [4., 4., 3.7, 3.4, 3.1, 2.8, 2.5, 2.2, 2., 1.8, 1.6, 1.4, 1.3, 1.2]
 DROP = 4.
-# Metres down from a cell to the next on a side she does not stand on
-SIDE = 0.4
+# Metres a surface is off the ground she stands on, more is a steep side
+SIDE = 0.3
 # Colliders: degrees from which a face is a wall, metres above the ground the body takes, the headroom
 STEEP = 52
 BODY = (0.75, 1.75)
@@ -244,57 +244,70 @@ def collider_ground(triangles, origin, shape):
     return ground, walls, covers
 
 
-def drops(reached, walls, covers, origin, shape):
+def drops(reached, ground, walls, covers, origin, shape):
     """
     Args:
         reached (iterable): (row, column, height) of the ground she gets to
+        ground, walls, covers: collider_ground()
 
     Returns:
         np.ndarray: Cells up to 2 m beside that ground she falls from, and the steep sides she slides down to them.
             12-24, 620: a root 3 m high ends in a side of 1 m, then nothing. She stood on that side and fell
     """
     fall, landed = np.zeros(shape, bool), np.zeros(shape, bool)
-    # Heights of the sides
-    side = {}
-    seen = defaultdict(list)
+    # Heights of the sides, and of all she stands on
+    side, stands = {}, defaultdict(list)
     for i, j, h in reached:
-        seen[i, j].append(h)
-    # Cells without ground so far, cells down a side
-    edge = [(i, j, h, 0, 0) for i, j, h in reached]
+        stands[i, j].append(h)
+    seen = set(stands)
+    # Height of the ground she comes from, cells without any since
+    edge = [(i, j, h, h, 0) for i, j, h in reached]
     near = set()
-    for i, j, h, steps, slid in edge:
+    for i, j, h, top, steps in edge:
         for k, m in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
-            if (k, m) in seen or (k, m, round(h)) in near or steps == 4 \
-                    or not (0 <= k < shape[0] and 0 <= m < shape[1]):
+            key = k, m, round(top * 2), steps > 0
+            if (k, m) in seen or key in near or steps == 4 or not (0 <= k < shape[0] and 0 <= m < shape[1]):
                 continue
-            near.add((k, m, round(h)))
-            low, heights = int((h + BODY[0] - origin[1]) / 0.25), covers.get((k, m), ())
-            lands = [other for other in heights if -DROP <= other - h < HEADROOM[1]]
+            near.add(key)
+            low = int((h + BODY[0] - origin[1]) / 0.25)
+            lands = [other for other in covers.get((k, m), ()) if top - DROP <= other < h + HEADROOM[1]]
             if lands:
-                if not steps and slid < 4 and h - max(lands) >= SIDE:
-                    side.setdefault((k, m), max(lands))
-                    edge.append((k, m, max(lands), 0, slid + 1))
+                on = max(lands)
+                if not steps and on < h and not any(abs(on - other) < SIDE for other in ground.get((k, m), ())):
+                    side.setdefault((k, m), on)
+                    edge.append((k, m, on, top, 0))
                 else:
                     # An edge of the ground above it is not one of the ground that goes on there
                     landed[k, m] = True
+                    stands[k, m].append(on)
                 continue
             if any((m, y, k) in walls for y in range(low, low + 4)):
                 continue
             fall[k, m] = True
-            edge.append((k, m, h, steps + 1, slid))
+            edge.append((k, m, h, top, steps + 1))
     fall &= ~landed
+    for cell in side:
+        fall[cell] = False
     # Not a crack she steps over: only where a square of a metre is free
     wide = fall[:-1, :-1] & fall[1:, :-1] & fall[:-1, 1:] & fall[1:, 1:]
     fall[:] = False
     for di, dj in ((0, 0), (1, 0), (0, 1), (1, 1)):
         fall[di:shape[0] - 1 + di, dj:shape[1] - 1 + dj] |= wide
-    # From the lowest up: a side goes on to what is beside it further down, ground if there is any
+    # Off a side she goes to the lowest beside it: nothing, ground, or a side further down, so from the lowest up
     for (i, j), h in sorted(side.items(), key=lambda cell: cell[1]):
-        beside = [(k, m) for k, m in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1))
-                  if 0 <= k < shape[0] and 0 <= m < shape[1]]
-        ground = any((landed[cell] and cell not in side) or any(-DROP <= other - h < 0 for other in seen.get(cell, ()))
-                     for cell in beside)
-        fall[i, j] = not ground and any(fall[cell] and side.get(cell, -math.inf) < h for cell in beside)
+        lowest, falls = h, False
+        for cell in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+            if not (0 <= cell[0] < shape[0] and 0 <= cell[1] < shape[1]):
+                continue
+            if cell in side:
+                beside = side[cell]
+            elif fall[cell]:
+                beside = -math.inf
+            else:
+                beside = min(stands.get(cell, ()), default=math.inf)
+            if beside < lowest:
+                lowest, falls = beside, bool(fall[cell])
+        fall[i, j] = falls
     return fall
 
 
@@ -445,7 +458,7 @@ def scene_route(places, vertices, triangles, colliders):
                 ground, walls, covers = collider_ground(colliders(low, high), origin, shape)
             best = ways(ground, nearest(ground, origin, place), walls, origin[1], covers=covers)
             if walls:
-                fall = drops(list(best), walls, covers, origin, shape)
+                fall = drops(list(best), ground, walls, covers, origin, shape)
                 arrays['fall'] = arrays.get('fall', False) | fall
                 best = ways(ground, nearest(ground, origin, place), walls, origin[1], fall, covers)
             begin = [best.get(nearest(ground, origin, before)) for before in places[:k]]
@@ -508,6 +521,8 @@ def main():
     args = parser.parse_args()
     tables = Tables(args.tables)
     scenes = scene_objects(tables)
+    if missing := set(args.scene or ()) - set(scenes):
+        parser.error(f'no scene {sorted(missing)}, there are {sorted(scenes)}')
     art = {r['id']: r['artScene'] for r in tables.rows('world_city')}
     index, files = {}, {}
     for dungeon, scene in sorted(match_scenes(tables, scenes).items()):
