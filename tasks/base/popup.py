@@ -1,3 +1,5 @@
+import re
+
 from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
@@ -68,6 +70,8 @@ MINIGAME_INTRO_CLOSE = ClickButton((1218, 18, 1258, 56), name='MINIGAME_INTRO_CL
 _MINIGAME_FORBIDDEN_TOKENS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力',
                               '購入', '課金', 'お別れ', '解散', '削除', 'ステラカード', 'スタミナ')
 _MINIGAME_HEADER_TOKENS = ('奖励条件', '奖动条', '奖励条', '挑战条件', '达成条件', '挑战目标', '報酬条件')
+# OCR on the bright translucent drawer often misreads 励 as 团/国/助 (e.g. 奖团条件, 奖国条件)
+_MINIGAME_REWARD_OCR_RE = re.compile(r'奖.条件')  # cn-only: JP drawer uses 報酬条件 / MG_DRAWER_HEADER_JP
 
 
 def read_minigame_reward_header(img) -> str:
@@ -85,6 +89,8 @@ def is_minigame_reward_header(text: str) -> bool:
     if not clean or any(bad in clean for bad in _MINIGAME_FORBIDDEN_TOKENS):
         return False
     if any(tok in clean for tok in _MINIGAME_HEADER_TOKENS):  # cn-only: holds 報酬条件
+        return True
+    if _MINIGAME_REWARD_OCR_RE.search(clean):  # cn-only: JP drawer uses 報酬条件 / MG_DRAWER_HEADER_JP
         return True
     # 奖动条30s内收: the CN header read together with the line below it, the JP one has an area of its own
     return ('s内' in clean.lower() or '秒内' in clean) and any(ch.isdigit() for ch in clean)  # cn-only: see above

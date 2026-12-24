@@ -83,6 +83,45 @@ class TestEvent:
         assert main.event_claim_buttons() == []
         assert [title for title, _ in main.event_tabs()] == ['星临旅记']
 
+    def test_event_claim_all_seven_tabs_do_not_trip_click_guard(self, monkeypatch):
+        import collections
+        from module.base.button import ClickButton
+        from module.device.device import StuckAndClickMixin
+        from tasks.freebies import event as event_mod
+
+        guard = StuckAndClickMixin()
+        guard.click_record = collections.deque(maxlen=30)
+
+        ui = Freebies.__new__(Freebies)
+        ui.device = guard
+        tabs = [(f'活动{i}', ClickButton((60, 100, 215, 130), name='EVENT_TAB')) for i in range(7)]
+        idx = {'i': 0}
+
+        monkeypatch.setattr(ui, 'ui_ensure', lambda page: None)
+        monkeypatch.setattr(ui, 'wait_until_stable', lambda *a, **kw: None)
+        monkeypatch.setattr(
+            event_mod.EVENT_TAB_LIST,
+            'insight',
+            lambda self_, find: tabs[idx['i']] if idx['i'] < len(tabs) else None,
+        )
+
+        def open_tab(title, button):
+            idx['i'] += 1
+            guard.click_record_add(str(button))
+            guard.click_record_check()
+
+        def claim_tab():
+            guard.click_record_add(f'{event_mod.EVENT_CONTENT.name}_DRAG')
+            guard.click_record_check()
+            return 0
+
+        monkeypatch.setattr(ui, 'event_tab_open', open_tab)
+        monkeypatch.setattr(ui, 'event_claim_tab', claim_tab)
+
+        assert ui.event_claim_all() == 0
+        assert idx['i'] == 7
+        assert list(guard.click_record) == []
+
 
 class TestJourney:
     @image('freebies/journey_claimable.webp')

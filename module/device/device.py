@@ -228,8 +228,8 @@ class StuckAndClickMixin:
         Raises:
             GameTooManyClickError:
         """
-        first15 = itertools.islice(self.click_record, 0, 15)
-        count = collections.Counter(first15).most_common(2)
+        recent15 = itertools.islice(reversed(self.click_record), 0, 15)
+        count = collections.Counter(recent15).most_common(2)
         if not count:
             return
         if count[0][1] >= 12:

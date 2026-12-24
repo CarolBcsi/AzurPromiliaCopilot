@@ -172,7 +172,7 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         """
         if getattr(self, 'device', None) is None:
             return True
-        if building_id is None and self.ui_page_appear(page_home_cook):
+        if building_id is None and self.device.has_cached_screenshot() and self.ui_page_appear(page_home_cook):
             return True
         self.building_list_open()
         self.building_collect()

@@ -1199,6 +1199,9 @@ class BigMap(UI):
             if not self._teleport_confirm(max_clicks=4):
                 self.ui_goto_main()
                 return False
+        if hasattr(self.device, 'click_record_remove'):
+            self.device.click_record_remove('BIGMAP_TELEPORT_NODE')
+            self.device.click_record_remove(BIGMAP_TELEPORT)
         self.view = None
         logger.info(f'Teleport arrived: {teleport.cn}, landing {teleport.landing} on {teleport.arrival_plane.cn}')
         return True

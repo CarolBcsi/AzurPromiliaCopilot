@@ -105,3 +105,41 @@ class TestTraining:
         assert main.ui_get_current_page() == page_training
         assert main.appear(TRAINING_BACK)
         assert page_training.links[page_commission] == TRAINING_BACK
+
+
+class TestClickRecordCheck:
+    def test_checks_most_recent_15_clicks_not_oldest(self):
+        import collections
+        import pytest
+        from module.device.device import StuckAndClickMixin
+        from module.exception import GameTooManyClickError
+
+        device = StuckAndClickMixin()
+        device.click_record = collections.deque(maxlen=30)
+        # 15 normal clicks followed by 12 stuck clicks must fail on the 12th stuck click
+        for i in range(15):
+            device.click_record_add(f'OK_{i}')
+            device.click_record_check()
+        for _ in range(11):
+            device.click_record_add('STUCK_BTN')
+            device.click_record_check()
+        with pytest.raises(GameTooManyClickError):
+            device.click_record_add('STUCK_BTN')
+            device.click_record_check()
+
+    def test_old_alternating_clicks_do_not_trigger_delayed_crash(self):
+        import collections
+        from module.device.device import StuckAndClickMixin
+
+        device = StuckAndClickMixin()
+        device.click_record = collections.deque(maxlen=30)
+        # Historical 6-pair alternating block followed by 4+ unrelated clicks sits in
+        # the oldest 15 slots ([0..14]), not in the most recent 15 slots: subsequent
+        # clicks on another page must not fire a delayed GameTooManyClickError.
+        for _ in range(6):
+            device.click_record.append('EVENT_TAB')
+            device.click_record.append('EVENT_CONTENT_DRAG')
+        device.click_record.extend(['MENU_CLOSE', 'MENU_GOTO_CODEX', 'MENU_CLOSE', 'MENU_GOTO_SHOP'])
+        for i in range(18):
+            device.click_record_add(f'SHOP_{i}')
+            device.click_record_check()

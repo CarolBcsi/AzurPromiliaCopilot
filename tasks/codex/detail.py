@@ -75,7 +75,7 @@ class KiboCodexDetailUI(KiboCodexUI):
             in: any
             out: the detail page of `entry`
         """
-        if self.ui_page_appear(page_codex):
+        if self.device.has_cached_screenshot() and self.ui_page_appear(page_codex):
             self.codex_detail_close()
         else:
             self.ui_ensure(page_codex)

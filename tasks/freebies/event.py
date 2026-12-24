@@ -170,5 +170,10 @@ class EventReward(SurveyReward):
             # Events whose rewards are not 领取 buttons
             if has_word(title, '侦查'):
                 claimed += self.survey_claim()
+            # Each distinct event tab opens with EVENT_TAB and drags EVENT_CONTENT_DRAG;
+            # 6+ active tabs would otherwise trip the 2-button alternating click guard.
+            if hasattr(self.device, 'click_record_remove'):
+                self.device.click_record_remove('EVENT_TAB')
+                self.device.click_record_remove(f'{EVENT_CONTENT.name}_DRAG')
         logger.attr('EventClaimed', claimed)
         return claimed

@@ -890,3 +890,35 @@ class TestClassifyTeleportIcon:
         main.bigmap_goto((0., 400.), drags=1, zoom_out=SIMPLE_NODE_ZOOM_OUT)
         assert device.zooms == [SIMPLE_NODE_ZOOM_OUT]
         assert SIMPLE_NODE_ZOOM_OUT > 33
+
+
+def test_consecutive_successful_teleports_do_not_trip_click_guard(monkeypatch):
+    import collections
+    from assets.map.bigmap.asset import BIGMAP_TELEPORT
+    from module.base.button import get_button
+    from module.device.device import StuckAndClickMixin
+
+    guard = StuckAndClickMixin()
+    guard.click_record = collections.deque(maxlen=30)
+
+    ui = BigMap.__new__(BigMap)
+    ui.device = guard
+    ui.view = None
+
+    def fake_state(teleport):
+        guard.click_record_add('BIGMAP_TELEPORT_NODE')
+        guard.click_record_check()
+        return True
+
+    def fake_confirm(max_clicks=3):
+        guard.click_record_add(get_button(BIGMAP_TELEPORT))
+        guard.click_record_check()
+        return True
+
+    monkeypatch.setattr(ui, '_teleport_state', fake_state)
+    monkeypatch.setattr(ui, '_teleport_confirm', fake_confirm)
+
+    wolf = Teleport.find(1000001)
+    for _ in range(8):
+        assert ui.teleport(wolf) is True
+    assert list(guard.click_record) == []
