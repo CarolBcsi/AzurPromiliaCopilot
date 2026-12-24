@@ -131,6 +131,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Turn on "Elites as well" to fight elites too (off by default): up to five times a day each, one gives about as much as six camps.
 - Leaves camps alone where the big map marks a special kibo nearby. If the icon of one shows on the way, the settings under [Special Kibo](#special-kibo) decide.
 - If the icon of a special kibo never showed on the way to a camp, the fight starts as soon as one kibo of the camp is recognised, even if other name plates there cannot be read. If the way showed too little (a short walk, or right after a fight), it only attacks kibo whose plate reads as an ordinary one.
+- In a fight started that way, the levels above the enemies and the lights of skills no longer make her stop. Only a plate with a name that cannot be read does. Once the icon, the word SPECIAL or the name of a special kibo is seen, the stricter rules hold for the rest of that camp.
 - Moves on after 15 seconds at a camp without progress. On a slow computer it looks at a minimum number of pictures first.
 - By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
 
@@ -293,6 +294,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Open Boxes**
 - Opens all random and fixed boxes.
 - Select boxes stay closed by default, because the choice is final. Set to "By plan", they are opened for what you lack. Boxes that offer a character or gear are never opened.
+- When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Boxes: not read" on the Overview and on the page of the task names who and which piece.
 
 **Growth** (off by default, spends experience items and 尤尼)
 - Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team that lag behind.

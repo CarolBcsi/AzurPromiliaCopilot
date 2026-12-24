@@ -50,6 +50,8 @@ def test_the_way_to_a_camp_shows_that_nothing_special_is_there(monkeypatch, metr
     walk = _Walk(monkeypatch)
     walk.way(metres)
     assert walk.is_special_seen_clear()
+    # The oldest look it needs, not this one: the last ones were too near for the marker
+    assert special.COVER_SECONDS <= walk.now - walk.special_seen_since() < 10.
     # Not where she did not look, and not for ever
     walk.minimap.position = CAMP[0] - 40., CAMP[1]
     assert not walk.is_special_seen_clear()

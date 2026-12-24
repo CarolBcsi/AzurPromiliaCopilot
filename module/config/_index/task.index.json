@@ -183,6 +183,7 @@
       "KiboPlanGoal3": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal3", "task": "Dashboard"},
       "KiboPlanCards": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanCards", "task": "Dashboard"},
       "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"},
+      "SelectBoxHeld": {"file": "dashboard/dashboard_model.py", "cls": "SelectBoxHeld", "task": "Dashboard"},
       "ParticleOverall": {"file": "dashboard/dashboard_model.py", "cls": "ParticleOverall", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
@@ -594,6 +595,7 @@
       "KiboPlanGoal3": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal3", "task": "Dashboard"},
       "KiboPlanCards": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanCards", "task": "Dashboard"},
       "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"},
+      "SelectBoxHeld": {"file": "dashboard/dashboard_model.py", "cls": "SelectBoxHeld", "task": "Dashboard"},
       "ParticleOverall": {"file": "dashboard/dashboard_model.py", "cls": "ParticleOverall", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "SpecialKibo", "Dashboard"], "group": []}

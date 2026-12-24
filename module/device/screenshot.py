@@ -1,3 +1,4 @@
+import itertools
 import struct
 import time
 
@@ -8,11 +9,21 @@ from alasio.base.image.color import rgb565_to_rgb888
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.device.connection import Connection
+from module.device.connection import Connection, retry
 from module.exception import NeedPlayerError
 
 # The resolution every asset of APC is made on
 SCREEN_SIZE = (1280, 720)
+# Seconds a screencap may take. One now and then hangs for good and a new connection cures it (MuMu 12: 27 times in 3
+# hours, #80). The first try gives up after SCREENCAP_SLOW times the slowest one of late, SCREENCAP_FIRST at least:
+# 0.2 s are usual. The tries after it have the whole time, a device that is slow for a moment is no failure
+SCREENCAP_TIMEOUT = 10.
+SCREENCAP_FIRST = 3.
+SCREENCAP_SLOW = 10
+# Seconds without a picture until a character that walks is stopped, the same way: this many times the slowest one of
+# late, SCREENCAP_BLIND at least
+SCREENCAP_BLIND = 1.5
+SCREENCAP_BLIND_SLOW = 3
 
 
 class ScreenshotFormatError(Exception):
@@ -79,18 +90,54 @@ class Screenshot(Connection):
     _screenshot_interval = Timer(0.1)
     _last_save_time = {}
 
+    # Seconds of the slowest screencap of late, it fades by a fiftieth with every quicker one. 0 before the first one
+    _screencap_cost = 0.
+    # The raw pixels of this device cannot be read, its png can
+    _screencap_png = False
+
+    @retry
+    def _screencap_try(self, cmd, limits):
+        """
+        Args:
+            cmd (str):
+            limits (Iterator[float]): Seconds, one for each try
+
+        Returns:
+            bytes:
+        """
+        start = time.perf_counter()
+        blind = max(self._screencap_cost * SCREENCAP_BLIND_SLOW, SCREENCAP_BLIND)
+        data = self.adb_exec_out_once(cmd, timeout=next(limits), patience=blind)
+        self._screencap_cost = max(time.perf_counter() - start, self._screencap_cost * 0.98)
+        return data
+
+    def screencap(self, cmd):
+        """
+        Args:
+            cmd (str): 'screencap' or 'screencap -p'
+
+        Returns:
+            bytes:
+        """
+        first = SCREENCAP_TIMEOUT
+        if self._screencap_cost:
+            first = min(max(self._screencap_cost * SCREENCAP_SLOW, SCREENCAP_FIRST), SCREENCAP_TIMEOUT)
+        return self._screencap_try(cmd, itertools.chain([first], itertools.repeat(SCREENCAP_TIMEOUT)))
+
     def screenshot_adb(self):
-        data = self.adb_exec_out('screencap', timeout=10)
+        # Not by another screenshot_method: during a fight that is the thread's, which calls this one
+        if self._screencap_png:
+            return self.screenshot_adb_png()
+        data = self.screencap('screencap')
         try:
             return decode_screencap_raw(data)
         except ScreenshotFormatError as e:
             logger.warning(f'{e}, fallback to png')
-            self.screenshot_method = self.screenshot_adb_png
+            self._screencap_png = True
             return self.screenshot_adb_png()
 
     def screenshot_adb_png(self):
-        data = self.adb_exec_out('screencap -p', timeout=10)
-        return decode_png(data)
+        return decode_png(self.screencap('screencap -p'))
 
     @property
     def screenshot_method(self):

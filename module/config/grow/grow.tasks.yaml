@@ -34,7 +34,8 @@ BagBox:
     Scheduler: SchedulerEnableU04
     BagBox:
   displays:
-    - [ BagBox, Scheduler ]
+    # A card of the Overview cuts the line off, here is more room
+    - [ BagBox, Scheduler, { task: Dashboard, group: SelectBoxHeld } ]
 
 KiboGrow:
   groups:

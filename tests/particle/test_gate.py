@@ -48,8 +48,10 @@ def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species=
     monkeypatch.setattr(FieldWorldGuard, 'field_special_kibo', lambda self: self.special)
     monkeypatch.setattr(farm, 'in_corridor', lambda ui, target, guard, plate: corridor)
     # The looks of the way: tests/kibo/test_special_seen.py
-    ui.clear = clear
-    monkeypatch.setattr(ParticleFarm, 'is_special_seen_clear', lambda self: self.clear)
+    ui.clear, ui.ago = clear, 0.
+    ui.__dict__['minimap'] = SimpleNamespace(plane=100000, position=(10., 20.))
+    monkeypatch.setattr(ParticleFarm, 'special_seen_since',
+                        lambda self: farm.time.time() - self.ago if self.clear else 0.)
     return ui
 
 
@@ -388,6 +390,152 @@ def test_a_name_with_a_special_word_ends_the_camp(monkeypatch):
         assert ui.field_kibo_plates() == ui.raw
 
 
+def _fight(monkeypatch, looks, clear=True, own=True, sign=0., ago=0., walked=0., name='', **kw):
+    """
+    field_kibo_plates() inside a fight that began after a look at the camp
+
+    Args:
+        looks (list): (what plate_reading() says of the one plate, seconds since the look before)
+        clear (bool): If the ride showed that nothing special is near
+        own (bool): If the look before the fight read a kibo of the camp
+        sign (float): When a sign of a special kibo was seen, the look before the fight is at 100
+        ago (float): Seconds before that look the oldest one of the ride that the proof needs was taken
+        walked (float): Metres she goes in the fight
+        name (str): What plate_name() reads
+
+    Returns:
+        tuple[ParticleFarm, list[bool]]: And if each look stopped the fight
+    """
+    ui = _ui(monkeypatch, clear=clear, corridor=False, **kw)
+    ui.ago = ago
+    monkeypatch.setattr(farm, 'plate_name', lambda image, plate: name)
+    now, reading = [100.], [(OWN_ID, '火花雀', '') if own else (0, '', 'text')]
+    monkeypatch.setattr(challenge_plates, 'plate_reading', lambda image, plate, names: reading[0])
+    monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: now[0], strftime=lambda form: ''))
+    monkeypatch.setattr(farm, 'lock_star', lambda image: STAR)
+    ui.raw, results = [KiboPlate(OVER, 1., level=True)], []
+    with ui.particle_gate(CAMP):
+        ui._field_starting = True
+        ui.field_kibo_plates()
+        ui._field_starting = False
+        ui._special_sign_at = sign
+        ui.minimap.position = 10. + walked, 20.
+        for read, seconds in looks:
+            now[0] += seconds
+            reading[0] = read
+            ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+            results.append(ui.field_kibo_plates() == ui.raw)
+    return ui, results
+
+
+BAR = (0, '', 'colour')
+
+
+@pytest.mark.parametrize('read, stops', [
+    # The level of an enemy over its HP bar, and a light like the icon
+    (BAR, False), ((0, '', 'icon'), False), ((0, '', 'size'), False), ((0, '', 'no name'), False),
+    ((0, '', 'text'), False), ((0, '一', 'text'), False), ((0, '10', 'text'), False), ((0, '一二', 'text'), False),
+    # A name, something before the name, a special one, and one that ends at the edge of the picture
+    ((0, '小白', 'text'), True), ((0, '来', 'text'), True), ((0, 'ウル', 'text'), True),
+    ((0, '小黑小白', 'place'), True), ((0, '星彩火花雀', 'special'), True), ((0, '', 'special'), True),
+    ((0, '', 'edge'), True),
+    # Surely ordinary ones, of the camp and of another species
+    ((OWN_ID, '火花雀', ''), False), ((OTHER_ID, '森浮浮', ''), False)])
+def test_only_a_name_stops_a_fight(monkeypatch, read, stops):
+    ui, results = _fight(monkeypatch, [(read, 1.)])
+    assert results == [stops]
+    assert ui._particle_pauses == stops and ui._particle_passed == (not stops and not read[0])
+
+
+@pytest.mark.parametrize('kw', [
+    # The ride proved nothing, no kibo of the camp was read, a sign was seen since
+    {'clear': False}, {'own': False}, {'sign': 100.5}, {'unproven': 'strict'}])
+def test_every_plate_stops_a_fight_without_the_proof(monkeypatch, kw):
+    ui, results = _fight(monkeypatch, [(BAR, 1.), (BAR, 1.)], **kw)
+    assert results == [True, True] and ui._particle_pauses == 2 and not ui._particle_passed
+
+
+def test_a_special_name_ends_the_calm_of_a_fight(monkeypatch):
+    _, results = _fight(monkeypatch, [(BAR, 1.), ((0, '', 'special'), 1.), (BAR, 1.), (BAR, 30.)])
+    assert results == [False, True, True, True]
+
+
+def test_the_proof_of_the_ride_wears_off_in_a_fight(monkeypatch):
+    _, results = _fight(monkeypatch, [(BAR, 80.), (BAR, 9.), (BAR, 2.)])
+    assert results == [False, False, True]
+
+
+def test_the_looks_of_the_ride_count_not_the_last_one_at_the_camp(monkeypatch):
+    _, results = _fight(monkeypatch, [(BAR, 30.), (BAR, 19.), (BAR, 2.)], ago=40.)
+    assert results == [False, False, True]
+
+
+@pytest.mark.parametrize('walked, stops', [(9., False), (11., True)])
+def test_the_proof_holds_where_it_was_made(monkeypatch, walked, stops):
+    assert _fight(monkeypatch, [(BAR, 1.)], walked=walked)[1] == [stops]
+
+
+@pytest.mark.parametrize('why, name, stops', [
+    # 12-23 17:42:47, a 星彩 beside the fight: its icon was not proven, nothing was read
+    ('icon', '星彩松', True), ('size', '乐乐蛙乐乐', True), ('size', '', False), ('icon', 'A', False),
+    ('icon', '一一', False), ('colour', '星彩松', False)])
+def test_a_plate_that_was_given_up_is_read_once_more(monkeypatch, why, name, stops):
+    assert _fight(monkeypatch, [((0, '', why), 1.)], name=name)[1] == [stops]
+
+
+def test_a_special_name_of_the_second_reading_ends_the_calm(monkeypatch):
+    lines = []
+    monkeypatch.setattr(farm.logger, 'attr', lambda name, text: lines.append((name, text)))
+    ui, results = _fight(monkeypatch, [(BAR, 1.), ((0, '', 'icon'), 1.), (BAR, 1.), (BAR, 1.)], name='星彩松')
+    assert results == [False, True, True, True] and ui._particle_second == 1 and ui._particle_pauses == 3
+    assert [text for name, text in lines if name == 'ParticleCalm'] == ['over: the name of a special kibo']
+
+
+def test_the_second_reading_stops_at_the_first_name(monkeypatch):
+    ui, _ = _fight(monkeypatch, [])
+    read = []
+    monkeypatch.setattr(challenge_plates, 'plate_reading', lambda image, plate, names: (0, '', 'size'))
+    monkeypatch.setattr(farm, 'plate_name', lambda image, plate: read.append(plate) or '小白')
+    monkeypatch.setattr(ui, 'particle_calm_over', lambda: '')
+    plates = [KiboPlate(place, 1., level=True) for place in ((300, 200), (500, 200), (700, 200))]
+    with ui.particle_gate(CAMP):
+        # She keeps away from all of them, the others may be a special one
+        assert ui.particle_fight_plates(plates) == plates and read == plates[:1]
+
+
+def test_a_name_beside_a_plate_that_is_not_read(monkeypatch):
+    ui, _ = _fight(monkeypatch, [])
+    plates = [KiboPlate(place, 1., level=True) for place in ((300, 200), (500, 200))]
+    monkeypatch.setattr(challenge_plates, 'plate_reading',
+                        lambda image, plate, names: (0, '小白', 'text') if plate is plates[0] else BAR)
+    monkeypatch.setattr(ui, 'particle_calm_over', lambda: '')
+    with ui.particle_gate(CAMP):
+        assert ui.particle_fight_plates(plates) == plates
+
+
+def test_a_kibo_of_the_camp_read_in_the_fight_counts(monkeypatch):
+    _, results = _fight(monkeypatch, [(BAR, 1.), ((OWN_ID, '火花雀', ''), 1.), (BAR, 1.)], own=False)
+    assert results == [True, False, False]
+
+
+@pytest.mark.parametrize('clear, did', [(True, 'passed'), (False, 'paused')])
+def test_two_pictures_of_a_fight(monkeypatch, clear, did):
+    files = []
+    monkeypatch.setattr(farm, 'save_sheet', lambda *args, **kwargs: '')
+    monkeypatch.setattr(farm, 'save_frame', lambda image, folder, name, keep=200: files.append((folder, name, keep)))
+    ui, _ = _fight(monkeypatch, [(BAR, 1.), (BAR, 1.), (BAR, 10.), (BAR, 20.)], clear=clear)
+    # Nothing is written while she fights
+    assert not files
+    ui.particle_sheet_keep(CAMP)
+    kept = [row for row in files if row[0] == 'particle_fight']
+    assert [name[-8:] for _, name, _ in kept] == [f'{did}_0', f'{did}_1'] and {keep for _, _, keep in kept} == {40}
+    # One with a name on it is no question
+    files.clear()
+    ui, _ = _fight(monkeypatch, [((0, '小白', 'text'), 1.)], clear=clear)
+    ui.particle_sheet_keep(CAMP)
+    assert not [row for row in files if row[0] == 'particle_fight']
+
+
 @pytest.mark.parametrize('unproven', ['usual', 'strict'])
 def test_the_kibo_of_a_camp_next_to_it(monkeypatch, unproven):
     """12-24: a 雾粘蛙 of the camp 24.7 m away stood in that of 雾球蛙 and was left"""
@@ -443,13 +591,25 @@ def test_no_more_turns_where_nothing_is(monkeypatch):
     assert ui.field_look_on() and len(done) == 2
 
 
-@pytest.mark.parametrize('seen, x', [
+@pytest.mark.parametrize('seen, star, x', [
     # Its own, then one that is not read, then what is locked on; not a kibo of another species
-    ({BESIDE: OWN_ID, OVER: 0}, BESIDE[0]), ({BESIDE: 0, OVER: OTHER_ID}, BESIDE[0]), ({}, STAR[0]),
-    ({OVER: OTHER_ID}, None),
+    ({BESIDE: OWN_ID, OVER: 0}, STAR, BESIDE[0]), ({BESIDE: 0, OVER: OTHER_ID}, STAR, BESIDE[0]),
+    ({OVER: OTHER_ID}, STAR, None),
+    # 12-25 03:12, 嘻哈蝠 at (607, -90): walked to and won
+    ({}, (640, 295), 640),
+    # 12-24 17:59 to 12-25 04:09, 菇噜噜 at (854, 1082) and (866, 1110): what is locked on stands below the slope
+    ({}, (795, 474), None), ({}, (640, farm.STAR_LOW), None),
 ])
-def test_what_is_walked_to(monkeypatch, seen, x):
-    ui, _ = _start(monkeypatch, [(seen, STAR, 1.)])
+def test_what_is_walked_to(monkeypatch, seen, star, x):
+    ui, _ = _start(monkeypatch, [(seen, star, 1.)])
+    assert (ui._particle_target and ui._particle_target[1]) == x
+
+
+@pytest.mark.parametrize('before, x', [
+    # The lock-on turned the view since the plate was seen, or it is on the same one as before
+    (None, None), ((640, 200), None), ((790, 470), BESIDE[0])])
+def test_a_plate_of_before_the_view_turned_is_not_walked_to(monkeypatch, before, x):
+    ui, _ = _start(monkeypatch, [({BESIDE: 0}, before, 1.), ({}, (795, 474), 1.)])
     assert (ui._particle_target and ui._particle_target[1]) == x
 
 
@@ -590,7 +750,8 @@ def test_a_line_of_every_visit(monkeypatch):
     camp.ui.particle_stop(SimpleNamespace(target=CAMP))
     line = camp.lines['ParticleVisit']
     assert ', none, ' in line and line.endswith(
-        "s, 3 attacks to start it, 0 turns, nothing special near: False (0 from the mount), looks {'its own': 4}")
+        "s, 3 attacks to start it, 0 turns, nothing special near: False (0 from the mount), "
+        "0 pauses in the fight, 0 of them by a second reading, 0 passed, looks {'its own': 4}")
 
 
 def test_a_star_without_a_plate_is_not_waited_for(monkeypatch):
