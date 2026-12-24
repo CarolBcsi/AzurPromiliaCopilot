@@ -39,11 +39,12 @@ ELEMENTS = '火风地木冰水雷光暗'
 
 # What one effect is worth to a damage dealer that profits from it, by stat
 DAMAGE_WEIGHT = {
-    'atk': 3.0, 'dmg': 3.0, 'vuln': 3.0, 'crit': 3.0, 'critdmg': 2.5, 'overload': 3.5, 'break': 1.0,
+    'atk': 3.0, 'dmg': 3.0, 'vuln': 3.0, 'crit': 3.0, 'critdmg': 2.5, 'overload': 3.5, 'overdmg': 3.5,
+    'overcrit': 3.0, 'break': 1.0,
     'energy': 1.5, 'def': 0.3, 'heal': 0.3, 'shield': 0.3, 'taunt': 0.0,
 }
 # A direct-damage dealer does not use 超限强度, an overload dealer's overload hits do not crit
-OVERLOAD_ONLY = {'overload'}
+OVERLOAD_ONLY = {'overload', 'overdmg', 'overcrit'}
 CRIT_ONLY = {'crit', 'critdmg'}
 # What sustain is worth to the squad, once (a second healer adds little)
 SUSTAIN_WEIGHT = {'heal': 2.0, 'shield': 1.2, 'def': 0.6, 'taunt': 0.4}
@@ -57,7 +58,10 @@ ELEMENT_MATCH_DPS, ELEMENT_MATCH_SELF = 1.5, 0.5
 RARITY_WEIGHT = 0.8
 EVOLUTION_WEIGHT = 0.7
 # A usual buff of each kind, %: a bigger one counts more (up to 1.5 times), a smaller one less (down to 0.4)
-USUAL_SIZE = {'atk': 15.0, 'dmg': 15.0, 'vuln': 10.0, 'crit': 10.0, 'critdmg': 20.0, 'overload': 15.0}
+USUAL_SIZE = {
+    'atk': 15.0, 'dmg': 15.0, 'vuln': 10.0, 'crit': 10.0, 'critdmg': 20.0, 'overload': 15.0, 'overdmg': 20.0,
+    'overcrit': 10.0,
+}
 # A buff lasting this many seconds or less (after each 奇波特技) counts 0.7
 SHORT_BUFF = 8.0
 # The level rule of swap_allowed: a kibo at most this many levels below may still replace a kibo when its fit is
@@ -76,7 +80,8 @@ LEVEL_FLOOR = 0.25
 
 @dataclass(frozen=True)
 class Effect:
-    # atk dmg vuln crit critdmg overload break energy heal shield def taunt mark
+    # atk dmg vuln crit critdmg overload (超限强度) overdmg (超限伤害) overcrit (超限会心率)
+    # break energy heal shield def taunt mark
     stat: str
     # partner (the character carrying it), team, enemy (a debuff: profits whoever hits with that element), self
     scope: str
@@ -168,7 +173,8 @@ def parse_effects(text: str, values: Sequence[str] = ()) -> List[Effect]:
     plain = NO_BUFF_RE.sub('', SCALING_RE.sub('', plain))
     out: List[Effect] = []
     scope = 'self'
-    for clause in re.split(r'[。；\n]|，(?=并|随后|同时|之后|且)', plain):
+    # a clause ends where the next one names its own target too (敌方受到的伤害提高，接触烟雾的友方架势破坏效率提高)
+    for clause in re.split(r'[。；\n]|，(?=并|随后|同时|之后|且)|(?<=提高)，(?=[^，。；]{0,8}(?:友方|搭档))', plain):
         if not clause.strip():
             continue
         scope, gates = _clause_scope(clause, scope)
@@ -182,7 +188,8 @@ def parse_effects(text: str, values: Sequence[str] = ()) -> List[Effect]:
             add('mark', 'team' if scope in ('self', 'enemy') else scope, 0, mark=mark)
         if '提高' in clause or '增加' in clause:
             # 造成的暗属性伤害, or of any element: 造成的伤害
-            dmg = re.search(rf'造成的(?:([{ELEMENTS}])(?:与([{ELEMENTS}]))?属性?)?伤害', clause)
+            dmg = re.search(rf'造成的(?:([{ELEMENTS}])(?:与([{ELEMENTS}]))?属性?)?伤害'
+                            rf'|(?<=提高自身及搭档的)([{ELEMENTS}])属性伤害', clause)
             vuln = re.search(rf'受到的([{ELEMENTS}])(?:与([{ELEMENTS}]))?属性伤害', clause)
             if vuln and scope == 'enemy':
                 for ch in filter(None, vuln.groups()):
@@ -193,11 +200,13 @@ def parse_effects(text: str, values: Sequence[str] = ()) -> List[Effect]:
                 add('overload', keyword='超限强度')
             hit = re.search(rf'造成的([{ELEMENTS}])超限伤害', clause)
             if hit and scope != 'enemy':
-                add('overload', element=CHAR_ELEMENT[hit.group(1)], keyword='超限伤害')
+                add('overdmg', element=CHAR_ELEMENT[hit.group(1)], keyword='超限伤害')
             if '暴击伤害' in clause:
                 add('critdmg', keyword='暴击伤害')
             if '暴击率' in clause:
                 add('crit', keyword='暴击率')
+            if '超限会心率' in clause:
+                add('overcrit', keyword='超限会心率')
             atk = re.search(r'攻击力|攻击提高|攻击与', clause)
             if atk:
                 add('atk', keyword=atk.group(0))
@@ -338,11 +347,17 @@ def _benefit(effect: Effect, member: Member, carrier: Member) -> float:
         return 0.0
     if effect.scope == 'self':
         return 0.0
-    if effect.element and effect.element != member.element:
-        return 0.0
     if effect.stat in OVERLOAD_ONLY and not member.overload:
         return 0.0
     weight = DAMAGE_WEIGHT.get(effect.stat, 0.0) * effect.size
+    if effect.stat == 'overdmg':
+        # overload damage has the element of the mark it spends (该印记对应属性的超限伤害): 涂山小玉 is wind and spends
+        # wind and light, light overload damage raises half of hers
+        if ELEMENT_MARK.get(effect.element) not in member.spends:
+            return 0.0
+        weight /= len(member.spends)
+    elif effect.element and effect.element != member.element:
+        return 0.0
     if effect.stat in CRIT_ONLY and member.overload:
         weight *= 0.3
     return weight if member.damage else weight * SUPPORT_SHARE
@@ -411,7 +426,8 @@ def _reason(e: Effect) -> str:
     who = {'partner': '搭档', 'team': '全队', 'enemy': '敌方'}.get(e.scope, '')
     element = ELEMENT_CHAR.get(e.element, '')
     what = {'atk': '攻击', 'dmg': '伤害', 'vuln': '易伤', 'crit': '暴击率', 'critdmg': '暴击伤害',
-            'overload': '超限强度', 'break': '破架势', 'energy': '能量'}.get(e.stat, e.stat)
+            'overload': '超限强度', 'overdmg': '超限伤害', 'overcrit': '超限会心率',
+            'break': '破架势', 'energy': '能量'}.get(e.stat, e.stat)
     if e.stat == 'vuln':
         return f'敌方{element}属性易伤'
     return f'{who}{element and element + "属性"}{what}'
