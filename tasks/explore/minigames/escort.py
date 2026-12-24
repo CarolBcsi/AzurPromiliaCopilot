@@ -1321,7 +1321,7 @@ def _real_minimap(ui):
 def _herd_wait_out(ui, spec, duration):
     """Stand still until the clock ends the round, then open whatever chests it gave."""
     logger.info(f'T26 pl={spec.id}: plan broke, idle until the round ends')
-    over = 0
+    over = Timer(1.5, count=2)
     for _ in ui.loop(skip_first=False, timeout=Timer(duration + 15.)):
         # Live 19:31:18 20113: a minute without input raised GameStuckError and the
         # wave restarted the game mid-round. Standing still is the plan here.
@@ -1329,13 +1329,12 @@ def _herd_wait_out(ui, spec, duration):
         if hasattr(device, 'stuck_record_clear'):
             device.stuck_record_clear()
         if ui.is_in_main() and not escort_hud(ui):
-            over += 1
-            if over >= 3:
+            if over.start().reached():
                 logger.info(f'T26 pl={spec.id}: round over, claiming its rewards')
                 _herd_rewards(ui, spec, False)
                 return FAILED
         else:
-            over = 0
+            over.clear()
     logger.warning(f'T26 pl={spec.id}: round still running after {duration + 15.:.0f}s')
     return FAILED
 

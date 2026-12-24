@@ -102,6 +102,9 @@ BOSS_HP_NOISE = 0.05
 BOSS_UNREAD_SECONDS = 10
 # Re-check top boss name OCR every N seconds while a boss HP bar is active (plus frames 1-2)
 BOSS_NAME_OCR_INTERVAL = 1.5
+# What a second look confirms (a bar, the name of a boss, its HP to catch) is at least this many seconds old: an effect
+# lasts longer than a quick look
+FIELD_CONFIRM = 0.6
 
 
 def ring_fill(image, center, radius, threshold=190):
@@ -560,7 +563,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
         from module.base.button import get_button
         from tasks.combat import enemy
-        clear = retreats = 0
+        retreats = 0
+        clear = Timer(1.5, count=clear_frames - 1)
         away = 1
         fought = not fight or self.field_must_leave()
         timeout = Timer(seconds).start()
@@ -572,13 +576,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             if self.appear(DEFEAT_CHECK) and self.appear(DEFEAT_REVIVE):
                 self.handle_world_revive()
                 self.ui_goto_main()
-                clear = 0
+                clear.clear()
                 quiet.clear()
                 continue
             if not self.is_in_main():
                 if self.ui_additional():
                     continue
-                clear = 0
+                clear.clear()
                 quiet.clear()
                 continue
             fighting = enemy.enemy_bars(self.device.image) or self.is_auto_fighting() or self.is_combo()
@@ -591,12 +595,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 self.control_release()
                 result = self.field_fight(timeout=FIELD_LEAVE_FIGHT, provoke=False, shiny_action='abort')
                 logger.info(f'Fought back before the menu: {result}')
-                clear = 0
+                clear.clear()
                 quiet.clear()
                 timeout.reset()
                 continue
             if fighting or challenge:
-                clear = 0
+                clear.clear()
                 quiet.clear()
                 self.control_release()
                 # Away from the battle field (20 m around the enemy group) and never back into it: back from an enemy
@@ -613,11 +617,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                                        duration=FIELD_RETREAT_RUN)
                 retreats += 1
                 continue
-            clear += 1
             if check_challenge:
                 if quiet.start().reached():
                     return True
-            elif clear >= clear_frames:
+            elif clear.start().reached():
                 return True
         return False
 
@@ -689,13 +692,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         looks_on = 0
         self._field_idle = False
         aways = 0
-        boss_seen = 0
+        boss_seen = boss_name_reads = 0
+        boss_since = 0.
         boss_confirmed_normal = 0
         boss_shiny_hits = 0
         boss_name_checked_at = 0.
         # Bars and plates of the last frame: one alone counts from its second frame, a red effect may look like a
         # bar, the flash of a skill like the icon of a plate
-        last_bars = []
+        bars_shown = Timer(FIELD_CONFIRM, count=1)
         last_plates = []
         result = 'timeout'
         # Native auto battle fights without a click, the stuck detector must not count it as stuck
@@ -712,7 +716,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         # A boss to catch whose HP is not readable is not hit
         boss_was_read = False
         boss_unread = Timer(BOSS_UNREAD_SECONDS, count=5)
-        catch_looks = 0
+        catch_shown = Timer(FIELD_CONFIRM, count=1)
         low_hp_streak = 0
         last_ctrl_switch_at = 0.
         self._urgent_null_tries = 0
@@ -750,7 +754,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         break
                     locked = False
                     self._manual_locked = False
-                    last_bars, last_plates = [], []
+                    bars_shown.clear()
+                    last_plates = []
                     continue
                 if special is not None:
                     # Nothing pressed near a special kibo, not even the lock: away, then look again
@@ -764,19 +769,25 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     self.field_kibo_away()
                     locked = False
                     self._manual_locked = False
-                    last_bars, last_plates = [], []
+                    bars_shown.clear()
+                    last_plates = []
                     continue
 
                 # Its HP on its last bar: 1.0 while there is one more below the bar shown
                 bar = boss_bar(self.device.image)
                 boss_hp = bar.last if bar is not None else None
                 if bar is not None:
+                    now = time.time()
+                    if not boss_seen:
+                        boss_since = now
                     boss_seen += 1
                     boss_was_read = boss_was_read or boss_hp is not None
-                    now = time.time()
                     if boss_confirmed_normal < 2 and (
-                        boss_seen <= 2 or boss_shiny_hits > 0 or now - boss_name_checked_at >= BOSS_NAME_OCR_INTERVAL
+                        boss_seen == 1 or boss_shiny_hits > 0
+                        or now - boss_name_checked_at >= (
+                            FIELD_CONFIRM if boss_name_reads < 2 else BOSS_NAME_OCR_INTERVAL)
                     ):
+                        boss_name_reads += 1
                         boss_name_checked_at = now
                         boss_name = boss_name_ocr(self.device.image)
                         if boss_name_is_special(boss_name, boss=boss):
@@ -801,8 +812,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             boss_confirmed_normal += 1
                     if catch_hp > 0 and boss_hp is not None and 0.0 < boss_hp <= catch_hp:
                         self.control_release()
-                        catch_looks += 1
-                        if catch_looks < 2:
+                        if not catch_shown.start().reached():
                             # An effect over its dots or its bar shows on one look
                             continue
                         if self.is_auto_fighting():
@@ -811,10 +821,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         logger.info(f'Boss HP {boss_hp:.1%} <= catch_hp {catch_hp:.1%}, ready for Star-link')
                         result = 'catch_ready'
                         break
-                    catch_looks = 0
+                    catch_shown.clear()
                 else:
-                    boss_seen = 0
-                    catch_looks = 0
+                    boss_seen = boss_name_reads = 0
+                    catch_shown.clear()
 
                 bars = enemy_bars(self.device.image)
                 # Dedicated WorldBoss arenas already enforce 40m census (`field_special_kibo`) and shiny-name OCR;
@@ -826,7 +836,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 plates = near if boss is None else []
                 auto = self.is_auto_fighting()
                 combo = self.is_combo()
-                seen, last_bars = bars and last_bars, bars
+                if not bars:
+                    bars_shown.clear()
+                seen = bool(bars) and bars_shown.start().reached()
                 kibo = bool(
                     plates
                     and last_plates
@@ -839,7 +851,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 last_plates = plates
                 if combo:
                     combo_ever_seen = True
-                boss_active = bar is not None and boss_seen >= 2
+                boss_active = bar is not None and boss_seen >= 2 and now - boss_since >= FIELD_CONFIRM
                 eff_final_hp = boss_hp
                 boss_unknown = catch_hp > 0 and boss_hp is None and (bar is not None or boss_was_read)
                 if catch_hp > 0 and eff_final_hp:
@@ -883,7 +895,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         self.field_kibo_away(plates)
                         locked = False
                         self._manual_locked = False
-                        last_bars, last_plates = [], []
+                        bars_shown.clear()
+                        last_plates = []
                         continue
                     retreat_hp = 0.08 if boss is not None else FIELD_RETREAT_HP
                     hp = self.hp_ratio() if self.is_hp_bar() else None

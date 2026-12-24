@@ -1,5 +1,6 @@
 """Unit tests for all 27 open-world minigame solver types and the T07/14/16/18/24/35/41 engines."""
 import numpy as np
+import pytest
 
 from tasks.explore.minigames import solvers_extra as mg33
 from tasks.explore.minigames.data import load_minigames, minigame_specs
@@ -215,6 +216,7 @@ def test_t06_wind_chime_runs_on_foot_up_hillside_and_rejects_unopened_chest(monk
     assert wm.chest_count == 1
 
 
+@pytest.mark.usefixtures('slow_looks')
 def test_t02_clicks_challenge_start_drawer_and_never_enters_goto_on_unclosed_modal(monkeypatch):
     from contextlib import nullcontext
     from types import SimpleNamespace
@@ -757,7 +759,7 @@ def test_t31_shell_game_checks_the_tracked_crate_without_opening_the_abandon_dia
     wm._t31_try_crate = lambda sp, pos: opened.append(pos) or False
     assert wm.solve_t31_hidden_wumi_photo(spec) == 'failed'
     assert opened == [ordered_crates(spec)[1]]
-    assert intervals == [(0.1,), ()]
+    assert intervals == [(.3,), ()]
     wm._t31_slot = None
     assert wm.solve_t31_hidden_wumi_photo(spec) == 'failed'
     assert len(opened) == 1

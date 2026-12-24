@@ -19,6 +19,10 @@ def frame(name):
     return cv2.cvtColor(data, cv2.COLOR_BGR2RGB)
 
 
+def frame_of(path):
+    return cv2.cvtColor(cv2.imread(path), cv2.COLOR_BGR2RGB)
+
+
 def with_row(name='combat/manual_cleared', source='chest/row'):
     """The cleared frame with the interaction row 宝箱 of the world HUD on it, the same icon and place"""
     out, row = frame(name).copy(), frame(source)
@@ -169,8 +173,9 @@ class TestWalk:
         main.joystick.steer(0)
         main.combat_chest_step()
         assert main.joystick.moves[1:] == [('release',)]
-        main.combat_chest_step()
-        main.combat_chest_step()
+        for _ in range(2):
+            clock.sleep(0.7)
+            main.combat_chest_step()
         assert main.joystick.moves[2:] == [('turn', -45)]
 
     def test_further_away_twice(self, clock, monkeypatch):
@@ -181,6 +186,7 @@ class TestWalk:
         main.joystick.steer(0)
         moves = []
         for _ in range(5):
+            clock.sleep(0.7)
             assert main.combat_chest_step() == 'walk'
             moves.append(main.joystick.moves[-1][0])
         # Stands, waits until the view stands still, turns to the chest
@@ -207,7 +213,7 @@ class TestWalk:
         assert not main.is_combat_chest_goal()
 
     def test_near(self):
-        # JP: "4m", drawn over the kibo button, 22 degrees to the right: the view turns first
+        # JP: "4m", drawn over the kibo button, 31 degrees to the right: the view turns first
         from module.base.lang import set_game_lang
         set_game_lang('jp')
         try:
@@ -220,7 +226,7 @@ class TestWalk:
             assert main.is_combat_chest_goal()
             assert main.combat_chest_step() == 'walk'
             kind, degree = main.joystick.moves[-1]
-            assert kind == 'turn' and 10 < degree < 25
+            assert kind == 'turn' and 25 < degree < 35
         finally:
             set_game_lang('cn')
 
@@ -596,6 +602,58 @@ class TestClosedPopup:
         assert not main.appear(CRISIS_STATISTICS)
         assert main.combat_finish()
         assert clicks == ['CRISIS_RESULT_NEXT'] * 3
+
+    @staticmethod
+    def back(monkeypatch, clock, screens):
+        """The result page of 危机讨伐, (seconds since its 返回, screen), the page of the stage after the last one"""
+        main = fighter(frame('crisis/result'))
+        seen = {'clicks': [], 'kept': [], 'since': None, 'stuck': 0.}
+
+        def screenshot():
+            clock.tick(0.5)
+            if seen['since'] is None:
+                return
+            seen['stuck'] = max(seen['stuck'], clock.now - seen['clear'])
+            passed = clock.now - seen['since']
+            main.device.set_image(next((screen for until, screen in screens if passed < until), screens[-1][1]))
+
+        def click(button, **kwargs):
+            seen['clicks'].append(button.name)
+            seen['clear'] = clock.now
+            if button.name == 'CRISIS_RESULT_BACK':
+                seen['since'] = clock.now
+        main.device.screenshot, main.device.click = screenshot, click
+        main.device.stuck_record_clear = lambda: seen.update(clear=clock.now)
+        monkeypatch.setattr('tasks.combat.combat.save_frame', lambda *args, **kwargs: seen['kept'].append(args[2]))
+        monkeypatch.setattr('tasks.base.rescue.save_frame', lambda *args, **kwargs: '')
+        monkeypatch.setattr(main, '_rescue_blank', lambda: False)
+        end = screens[-1][0]
+        monkeypatch.setattr(main, 'is_combat_ready', lambda: seen['since'] is not None
+                            and clock.now - seen['since'] >= end)
+        return main, seen
+
+    def test_long_loading_after_the_result(self, monkeypatch, clock):
+        # Loading for 100 s: the end of any wait, 60 s, is not reached, nothing is tapped
+        loading = np.full((720, 1280, 3), 240, np.uint8)
+        logo = frame_of('assets/base/page/LOADING_HOUSE.webp')
+        loading[592:648, 556:724] = logo
+        main, seen = self.back(monkeypatch, clock, [(100, loading)])
+        assert main.combat_finish()
+        assert seen['clicks'] == ['CRISIS_RESULT_BACK'] and not seen['kept'] and seen['stuck'] < 5
+
+    def test_the_game_stays_in_the_world(self, monkeypatch, clock):
+        # The page of the stage does not come back: no wait for it until the game is restarted
+        main, seen = self.back(monkeypatch, clock, [(100, frame('base/world_day'))])
+        assert main.combat_finish()
+        assert clock.now - seen['since'] < 15 and seen['clicks'] == ['CRISIS_RESULT_BACK']
+
+    def test_unknown_screen_after_the_result(self, monkeypatch, clock):
+        # Kept on a frame once, then what closes it is looked for, before the 60 s are over
+        main, seen = self.back(monkeypatch, clock, [(55, np.full((720, 1280, 3), 90, np.uint8))])
+        looked = []
+        monkeypatch.setattr(main, '_rescue_click', lambda: looked.append(clock.now - seen['since']) or '')
+        assert main.combat_finish()
+        assert seen['kept'] == ['return_unknown'] and 34 < looked[0] < 40
 
     def test_toggle_is_left_alone(self):
         main = fighter(frame('combat/hud_auto_off'))

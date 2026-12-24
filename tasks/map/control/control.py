@@ -118,6 +118,9 @@ class MapControl(MountSnackMixin, NavState):
     FLY_SINK_MORE = 1.
     # Metres a flyer needs to turn round before its way back is straight
     FLY_TURN_BACK = 8.
+    # Off in 0.4.18: with the stick held at its edge for some 3 s the game flies on by itself after the release (live
+    # 12-24, 3 of 4 landings), a flyer lands with the stick as before until that is ended first
+    FLY_STANDS = False
     # From this many seconds after the release on she must be seen standing (she does after 0.65)
     FLY_SINK_STANDS = 0.8
     # Seconds after a landing the game still turns the camera behind her. In 363 walks after a landing (12-04 to 12-22)
@@ -336,7 +339,7 @@ class MapControl(MountSnackMixin, NavState):
         """
         start = time.time()
         self.device.screenshot()
-        return (start + time.time()) / 2
+        return self.device.frame_time or (start + time.time()) / 2
 
     """
     Walk grid: detours, obstacles, learning
@@ -1572,7 +1575,7 @@ class MapControl(MountSnackMixin, NavState):
         """Hold `FLY_UP` for up to `seconds`, stopping early if stamina dips below `FLY_STAMINA_CLIMB_MIN`."""
         end_t = time.time() + max(seconds, 0.)
         check_stam = self.nav_fly_has_stamina is not False
-        no_stam_streak = 0
+        no_stamina = Timer(1.5, count=2)
         self.joystick.fly_up_hold(True)
         try:
             while time.time() < end_t:
@@ -1588,14 +1591,13 @@ class MapControl(MountSnackMixin, NavState):
                 if check_stam:
                     stam = self.flight_stamina()
                     if stam is None:
-                        no_stam_streak += 1
-                        if no_stam_streak >= 3:
-                            logger.info('Fly climb: 3 airborne frames with no stamina bar -> stamina-free true flyer')
+                        if no_stamina.start().reached():
+                            logger.info('Fly climb: no stamina bar in the air -> stamina-free true flyer')
                             self.nav_fly_has_stamina = False
                             self._nav_mount_profile_save()
                             check_stam = False
                     else:
-                        no_stam_streak = 0
+                        no_stamina.clear()
                         if stam < self.FLY_STAMINA_CLIMB_MIN:
                             logger.info(f'Fly climb stopped early at stamina {stam:.2f}')
                             break
@@ -1654,7 +1656,7 @@ class MapControl(MountSnackMixin, NavState):
             bool: If the mount hangs still in the air without the stick: a flyer without a stamina bar does, a glider
                 never, and not one that was seen flying on
         """
-        return self.nav_fly_hovers and self.nav_fly_has_stamina is False
+        return self.FLY_STANDS and self.nav_fly_hovers and self.nav_fly_has_stamina is False
 
     def _fly_hover(self, limit=math.inf):
         """
@@ -1665,7 +1667,8 @@ class MapControl(MountSnackMixin, NavState):
 
         Returns:
             tuple[tuple[float, float] | None, float | None]: Where it hovers, None if it does not come to rest, is lost
-                or no flyer any more; and the bearing of the view, None if the last two looks do not agree on it
+                or no flyer any more; and the bearing of the view, None if the two looks its speed is from, 0.25 s
+                apart or more, do not agree on it: from one quick look to the next a turning view agrees as well
         """
         joystick = self.joystick
         # For the log, should she fly on
@@ -1676,7 +1679,7 @@ class MapControl(MountSnackMixin, NavState):
         released = start = time.time()
         last = None
         again = False
-        speeds, cones = [], []
+        speeds = []
         while True:
             now = self.map_screenshot()
             if not self.is_flying() or self.nav_interrupted():
@@ -1684,9 +1687,8 @@ class MapControl(MountSnackMixin, NavState):
             result = self.minimap.update(self.device.image, now=now, rotation=False)
             if result.position is not None and result.local:
                 self.device.stuck_record_clear()
-                cones = [*cones[-1:], result.camera]
                 if last is None:
-                    last = (now, result.position)
+                    last = (now, result.position, result.camera)
                 elif now - last[0] >= 0.25:
                     speed = distance(last[1], result.position) / (now - last[0])
                     speeds.append(f'{now - released:.1f}s {speed:.1f}')
@@ -1694,8 +1696,8 @@ class MapControl(MountSnackMixin, NavState):
                         if again:
                             logger.info(f'Fly hover: stands after the second touch, m/s by time: {", ".join(speeds)}')
                         view = None
-                        if None not in cones and abs(angle_diff(*cones)) <= 15.:
-                            view = (cones[-1] + GotoController.CONE_OFFSET) % 360.
+                        if None not in (last[2], result.camera) and abs(angle_diff(last[2], result.camera)) <= 15.:
+                            view = (result.camera + GotoController.CONE_OFFSET) % 360.
                         return result.position, view
                     if not again and speed > 3. and last[0] - start > 0.8:
                         logger.info(f"Fly hover: flies on after the release ({held}), stick now "
@@ -1704,7 +1706,7 @@ class MapControl(MountSnackMixin, NavState):
                         joystick.rest()
                         again = True
                         start = time.time()
-                    last = (now, result.position)
+                    last = (now, result.position, result.camera)
             if now - start > self.FLY_HOVER_TIMEOUT:
                 if last is not None:
                     logger.info(f'Fly hover: the mount flies on without the stick ({held}), '
@@ -2168,7 +2170,7 @@ class MapControl(MountSnackMixin, NavState):
         # before the drop zone; predictive drop-land below handles exact vertical arrival directly.
         controller = GotoController(fly_wp, end=False, camera=self.map_camera, motion=FlyMotion)
         joystick = self.joystick
-        combat = dict(hp=0., hurt=0, quiet=0.)
+        combat = dict(hp=0., hurt=None, quiet=0.)
         climbs = 0
         max_climbs = 4 if (climb_need_m >= 12.0 or true_flyer) else 2
         climbed_s = init_climb
@@ -2180,8 +2182,9 @@ class MapControl(MountSnackMixin, NavState):
         descending = False
         resting = False
         dashed = 0.
-        landed_frames = 0
-        no_stam_streak = 0
+        # One look later is soon now, an effect over the HUD lasts longer
+        landed = Timer(0.6, count=1)
+        no_stamina = Timer(1.5, count=2)
         best_fly_remain = math.inf
         orbit_sweep = 0.
         wide_sweep = 0.
@@ -2241,27 +2244,25 @@ class MapControl(MountSnackMixin, NavState):
 
                 flying_now = self.is_flying()
                 if not flying_now:
-                    landed_frames += 1
-                    if landed_frames >= 2:
+                    if landed.start().reached():
                         logger.info('GotoFly: touched down out of flight')
                         self.nav_flying = False
                         self.nav_riding = self.is_mounted()
                         self._nav_sync_speed_max(MountMotion if self.nav_riding else MotionModel)
                         return ['stuck']
                 else:
-                    landed_frames = 0
+                    landed.clear()
                     self._nav_observe_mount_satiety()
 
                 stam = self.flight_stamina() if (flying_now and not true_flyer) else None
                 if flying_now and not true_flyer:
                     if stam is None:
-                        no_stam_streak += 1
-                        if no_stam_streak >= 3:
-                            logger.info('GotoFly: 3 airborne frames with no stamina bar -> stamina-free true flyer')
+                        if no_stamina.start().reached():
+                            logger.info('GotoFly: no stamina bar in the air -> stamina-free true flyer')
                             self.nav_fly_has_stamina = False
                             true_flyer = True
                     else:
-                        no_stam_streak = 0
+                        no_stamina.clear()
                 if climbing:
                     # Cap per-frame credited climb dt so a CloudWeb stream stall never fakes +9m of altitude
                     climbed_s += min(dt, tuning['climb_dt_cap'])
@@ -3115,9 +3116,10 @@ class MapControl(MountSnackMixin, NavState):
             controller.down = True
             controller.down_time = time.time()
             controller.run = joystick.run
-        combat = dict(hp=0., hurt=0, quiet=0.)
-        dismounted = 0
-        riding = unknown_rides = 0
+        combat = dict(hp=0., hurt=None, quiet=0.)
+        dismounted = Timer(0.6, count=1)
+        riding = Timer(0.6, count=1)
+        unknown_rides = 0
         reckon = None
         reckon_relocate = self.RECKON_RELOCATE
         # Where the last fix of the reckoning put her, RELOCATE_STILL
@@ -3155,14 +3157,9 @@ class MapControl(MountSnackMixin, NavState):
             if self.nav_riding:
                 # The game takes a ground mount away in water: swim on with the speeds on foot.
                 # Flying mounts hover cleanly over water, so check both is_mounted() and is_flying().
-                if self.nav_flying:
-                    if not self.is_flying() and not self.is_mounted():
-                        dismounted += 1
-                    else:
-                        dismounted = 0
-                else:
-                    dismounted = dismounted + 1 if not self.is_mounted() else 0
-                if dismounted >= 2:
+                if self.is_mounted() or self.nav_flying and self.is_flying():
+                    dismounted.clear()
+                elif dismounted.start().reached():
                     logger.info('Got off the mount without a tap: water')
                     self.nav_riding = False
                     self.nav_flying = False
@@ -3171,12 +3168,13 @@ class MapControl(MountSnackMixin, NavState):
             elif unknown_rides < self.UNKNOWN_RIDES_MAX:
                 # The walk was planned on foot. A tap on the mount button that the game took late leaves her riding
                 # without it: twice the speed, and the mount turns in circles round the target
-                riding = riding + 1 if self.is_mounted() else 0
-                if riding >= 2:
+                if not self.is_mounted():
+                    riding.clear()
+                elif riding.start().reached():
                     logger.warning(f'Goto {waypoint}: she rides, the walk is on foot, get off')
                     self._nav_count('unknown_ride')
                     unknown_rides += 1
-                    riding = 0
+                    riding.clear()
                     joystick.release()
                     if not self.ensure_on_foot() and self.is_mounted():
                         self.nav_riding = True
@@ -3423,11 +3421,11 @@ class MapControl(MountSnackMixin, NavState):
 
     def _walk_combat(self, state, now):
         """
-        A fight during the walk: 自动战斗中, or HP going down twice in a row. The fight is handed to
+        A fight during the walk: 自动战斗中, or HP that went down for HURT_SECONDS. The fight is handed to
         handle_walk_combat(), which fights or flees.
 
         Args:
-            state (dict): 'hp' highest HP of the walk, 'hurt' frames in a row with less, 'quiet' no check before
+            state (dict): 'hp' highest HP of the walk, 'hurt' time since it is less or None, 'quiet' no check before
 
         Returns:
             bool: True to end the walk with 'combat'
@@ -3435,16 +3433,20 @@ class MapControl(MountSnackMixin, NavState):
         hp = self.hp_ratio()
         if hp > state['hp']:
             state['hp'] = hp
-        state['hurt'] = state['hurt'] + 1 if hp < state['hp'] - self.HURT_DROP else 0
+        if hp >= state['hp'] - self.HURT_DROP:
+            state['hurt'] = None
+        elif state['hurt'] is None:
+            state['hurt'] = now
         if now < state['quiet']:
             return False
-        if state['hurt'] < 2 and not self.is_field_combat():
+        hurt = state['hurt'] is not None and now - state['hurt'] >= self.HURT_SECONDS
+        if not hurt and not self.is_field_combat():
             return False
         self._nav_count('combat')
         if self.handle_walk_combat():
             # Walk on, ask again only if HP keeps going down
             state['hp'] = hp
-            state['hurt'] = 0
+            state['hurt'] = None
             state['quiet'] = now + 3.
             return False
         return True

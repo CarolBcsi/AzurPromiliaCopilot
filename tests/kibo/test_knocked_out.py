@@ -17,6 +17,7 @@ from tests.kibo.test_special import MARKER, Catcher
 
 class Screen:
     """Star-link mode shows for so many screenshots after it opened, then she is hit"""
+    frame_time = None
     image = None
 
     def __init__(self, looks):
