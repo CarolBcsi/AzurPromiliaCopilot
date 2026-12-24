@@ -35,6 +35,7 @@ from tasks.event.record import event_record_set, event_records, event_window
 from tasks.event.sim.data import SimData
 from tasks.event.sim.endless import SIM_ENDLESS_CLOSE, SimEndless
 from tasks.event.sim.growth import SimGrowth
+from tasks.event.sim.reward import SIM_HUB_QUEST, SIM_HUB_REWARD
 from tasks.event.sim.run import SimRun
 from tasks.event.sim.start import SIM_HUB_START, SimStart
 from tasks.explore.region_plan import ExplorePanelStore
@@ -542,7 +543,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             if count is not None:
                 break
         # Locked before the first ending
-        if count:
+        if count and any(self.sim_mark_stays(button) for button in (SIM_HUB_REWARD, SIM_HUB_QUEST)):
             self.sim_claim()
 
     def sim_play(self, limit, extra=True):
@@ -581,7 +582,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 if end is None:
                     goal = self.config.EventSim.Goal
                     if (extra or self.sim_next_end(done, missions, record.get('more', 0)) is None) \
-                            and not (goal == 'rewards' and missions):
+                            and self.sim_claimed and self.sim_read_endings() == count:
                         self.sim_record_set(done=[server_day(), goal])
                     return True
                 if count:
@@ -726,7 +727,11 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         turns += [(ident, True) for ident in events]
         lost = {ident for ident in events if self.sim_left_out(ident)}
         for ident, extra in turns:
-            if ident in lost or self.sim_done_today(ident):
+            if ident in lost:
+                continue
+            if self.sim_done_today(ident):
+                logger.info(f'{GameEvent.find(ident).cn}: an earlier turn found nothing left to play or to claim, '
+                            f'the next look is after the reset')
                 continue
             self.sim_load(ident)
             try:

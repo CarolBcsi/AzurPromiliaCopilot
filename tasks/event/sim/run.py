@@ -27,6 +27,7 @@ from assets.event.sim.asset import (
 from module.base.button import ClickButton
 from module.base.words import has_any_word
 from module.exception import GameNotRunningError, GameStuckError, GuideWaitsError, server_notice
+from module.turns import turn_gives_way
 from tasks.base.guide import GUIDE_LEFT_WORDS, GUIDE_SPOT_TRIES, GUIDE_SPOT_WAIT, read_guide
 from tasks.base.page import Page, page_event_sim
 from tasks.event.page import EventPage
@@ -779,15 +780,16 @@ class SimRun(SimShop, EventPage):
 
     def sim_day_ends_turn(self):
         """
-        The start of a day is where a run is left for the ordinary tasks, they come before this one.
+        The start of a day is where a run is left for the ordinary tasks. To leave and to come back takes over a minute,
+        so most of them wait until the turn had its 30 minutes, see turn_gives_way().
 
         Returns:
-            bool: If one of them is due, looked up once a day
+            bool: If the run is left now, looked up once a day
         """
         if self.sim_day_asked:
             return False
         self.sim_day_asked = True
-        return self.config.task_switched()
+        return turn_gives_way(self.config)
 
     def sim_run(self, until=None):
         """

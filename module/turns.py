@@ -9,7 +9,9 @@ Here they come after every ordinary task and share the time that is left:
 - a run is a slice, it ends at the time limit of the task and then calls `turn_delay()`;
 - the next slice goes to the task that had the least time today for its share, on a tie in the order of OPEN_ENDED;
 - StoryQuest only runs when none of the others is due, whatever time they had;
-- WorldExplore gets twice the time of another one by default (setting TaskTurns.ExploreShare).
+- WorldExplore gets twice the time of another one by default (setting TaskTurns.ExploreShare);
+- one that can leave before its limit asks `turn_gives_way()`: an ordinary task that is due waits until the slice had
+  its 30 minutes, except for the few that cannot wait.
 
 The time each task had today is measured by the scheduler, config/<config name>.turns.json.
 
@@ -36,6 +38,10 @@ LAST = 'StoryQuest'
 RESET = '04:00'
 # A running task is not interrupted by another open-ended one before this many minutes, see Config.task_switched()
 SLICE_MINUTES = 30
+# Ordinary tasks that do not wait for the rest of these minutes: stamina that is full gets lost, a restart and the
+# report have the time the player chose. Near the reset none waits, what it claims may be gone after it
+URGENT = ('RestartDevice', 'RestartGame', 'DailyReport', 'Dungeon')
+RESET_NEAR_MINUTES = 60
 # A slice shorter than this that wants another one at once found nothing to do
 SHORT_SLICE_SECONDS = 60
 SHORT_SLICE_DELAY = 5
@@ -187,6 +193,38 @@ def sort_turns(config, tasks, turn=None):
 
     ordinary = [t for t in tasks if t.TaskName not in names]
     return ordinary + sorted((t for t in tasks if t.TaskName in names), key=key)
+
+
+def turn_gives_way(config):
+    """
+    For an open-ended task that can leave before its time limit, but pays minutes for leaving and coming back: EventSim
+    between two days of a run. The tasks that only end at their limit do not ask.
+
+    Args:
+        config (Config):
+
+    Returns:
+        bool: If the task should leave for one that is due. In the first SLICE_MINUTES only for one that cannot wait
+    """
+    if turn_stopped(config):
+        return True
+    if config.single_task:
+        return False
+    turn = getattr(config, 'turn', None)
+    if turn is None or not turn.is_kept():
+        return config.task_switched()
+    pending, _ = config.get_task_schedule()
+    open_ended = open_ended_tasks(config, TurnRecord(config).load())
+    ordinary = [t.TaskName for t in pending if t.TaskName not in open_ended]
+    if not ordinary:
+        return False
+    near = config.servertime.get_next_update(RESET) - getnow() < timedelta(minutes=RESET_NEAR_MINUTES)
+    urgent = ordinary if near else [name for name in ordinary if name in URGENT]
+    if urgent:
+        logger.info(f'{turn.task} leaves for {urgent[0]}, which cannot wait')
+        return True
+    logger.info(f'{turn.task} goes on for its {SLICE_MINUTES} minutes, waiting: {ordinary}')
+    return False
 
 
 def turn_delay(config, more):

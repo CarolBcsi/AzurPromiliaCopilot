@@ -9,7 +9,8 @@ from alasio.base.timer import getnow
 from module import turns
 from module.config.config import Config
 from module.main import Scheduler
-from module.turns import OPEN_ENDED, SLICE_MINUTES, Turn, TurnRecord, other_task_due, sort_turns, turn_delay
+from module.turns import (
+    OPEN_ENDED, SLICE_MINUTES, Turn, TurnRecord, other_task_due, sort_turns, turn_delay, turn_gives_way)
 
 
 class FakeConfig:
@@ -191,6 +192,53 @@ class TestHelpers:
         assert other_task_due(config) == 'Dungeon'
         config.single_task = True
         assert other_task_due(config) == ''
+
+
+class TestGivesWay:
+    """CN 2026-12-24: EventSim left its run after one day for HomeProduce, 2.5 of 5.5 minutes went into the way"""
+    @pytest.fixture
+    def config(self, clock, monkeypatch):
+        config = FakeConfig()
+        config.task, config.turn = 'EventSim', Turn('EventSim')
+        config.hours = 5
+        config.servertime = SimpleNamespace(
+            get_next_update=lambda _: getnow() + timedelta(hours=config.hours),
+            get_last_update=ServerTime(8).get_last_update)
+        config.task_switched = lambda: config.get_task_schedule()[0][0].TaskName != config.task
+        return config
+
+    def test_first_half_hour(self, config, clock):
+        config.due = ['HomeProduce', 'EventSim', 'WorldExplore']
+        assert not turn_gives_way(config)
+        clock.tick(SLICE_MINUTES * 60)
+        assert turn_gives_way(config)
+        # Nobody waits
+        config.due = ['EventSim']
+        assert not turn_gives_way(config)
+
+    @pytest.mark.parametrize('task', turns.URGENT)
+    def test_urgent(self, config, task):
+        config.due = ['HomeProduce', task, 'EventSim']
+        assert turn_gives_way(config)
+
+    def test_near_the_reset(self, config):
+        config.hours = 0.5
+        config.due = ['DailyQuest', 'EventSim']
+        assert turn_gives_way(config)
+        # Another open-ended task has no hurry then either
+        config.due = ['EventSim', 'WorldExplore']
+        assert not turn_gives_way(config)
+
+    def test_stop_and_single_task(self, config, monkeypatch):
+        config.due = ['Dungeon', 'EventSim']
+        config.single_task = True
+        assert not turn_gives_way(config)
+        monkeypatch.setattr(Turn, 'stop_requested', lambda self: True)
+        assert turn_gives_way(config)
+
+
+def test_urgent_tasks_exist():
+    assert set(turns.URGENT) <= {task for task, _ in Config('template').mod.iter_task_scheduler_group()}
 
 
 class TestScheduler:
