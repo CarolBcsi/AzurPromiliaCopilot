@@ -6,6 +6,21 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/home/hatch'
 
+# Hatchery, 取消孵化 on the egg card: the egg is in a slot, of this hatchery or another one. Never pressed
+HATCH_CANCEL = Asset(
+    path=_path_, name='HATCH_CANCEL',
+    search=(1020, 592, 1146, 626),
+    template=lambda: (
+        Template(
+            area=(1045, 600, 1077, 618), color=(127, 129, 130)
+            # source='~hatch18_eggs.webp'
+        ),
+        Template(
+            lang='jp', area=(1053, 600, 1133, 619), color=(96, 98, 100)
+            # source='~jp_hatch_slotted.webp'
+        ),
+    )
+)
 # Hatchery, the title 选择使用的星结卡 of the card chooser
 HATCH_CARDS_CHECK = Asset(
     path=_path_, name='HATCH_CARDS_CHECK',
