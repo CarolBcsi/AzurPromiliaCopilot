@@ -15,6 +15,7 @@ from types import ModuleType, SimpleNamespace
 
 import msgspec
 import pytest
+from alasio.config.alasio.group_proxy import GroupProxy
 from alasio.config.table.config import AlasioConfigTable, ConfigRow
 
 from module import notify
@@ -260,3 +261,64 @@ def test_the_login_calibrates_as_the_player_set_it(saved, monkeypatch, tmp_path,
     config = Config(saved(('GameSettings', 'GameSettings', settings)), task='RestartGame')
     game_settings.ensure_game_settings_calibrated_once(SimpleNamespace(config=config, device=device))
     assert done == calls
+
+
+def test_kibocatch_keeps_farm_settings_after_get_task_schedule(saved):
+    """sort_turns() calls cross_get('KiboCatch', 'KiboCatch', 'Mode') during get_task_schedule()."""
+    name = saved(
+        ('KiboCatch', 'Scheduler', {'Enable': True}),
+        ('KiboCatch', 'KiboCatch', {
+            'Mode': 'farm',
+            'FarmAction': 'hunt',
+            'FarmMethod': 'boss_only',
+            'ShinyBossAction': 'starlink_only',
+        }),
+        ('Stroll', 'Scheduler', {'Enable': True}),
+    )
+    config = Config(name)
+    config.release()
+    config.get_task_schedule()
+    assert ('KiboCatch', 'KiboCatch') in config._dict_group
+    config.task = 'KiboCatch'
+    config.init_task()
+    assert type(config.Scheduler) is GroupProxy
+    assert type(config.KiboCatch) is GroupProxy
+    assert config.KiboCatch.Mode == 'farm'
+    assert config.KiboCatch.FarmAction == 'hunt'
+    assert config.KiboCatch.FarmMethod == 'boss_only'
+    assert config.KiboCatch.ShinyBossAction == 'starlink_only'
+
+
+def test_init_task_binds_cached_group_and_preserves_cross_set(saved):
+    name = saved(('ExploreReset', 'ExploreReset', {'Action': 'reset_offline'}))
+    config = Config(name)
+    config.release()
+    config.config_cache()
+    config.task = 'ExploreReset'
+    assert config.cross_get('ExploreReset', 'ExploreReset', 'Action') == 'reset_offline'
+    config.init_task()
+    assert type(config.ExploreReset) is GroupProxy
+    assert config.ExploreReset.Action == 'reset_offline'
+
+    config.release()
+    config.config_cache()
+    config.task = 'KiboCatch'
+    config.cross_set('KiboCatch', 'KiboCatch', 'Mode', 'farm')
+    config.init_task()
+    assert type(config.KiboCatch) is GroupProxy
+    assert config.KiboCatch.Mode == 'farm'
+
+
+def test_init_task_replaces_unbound_fallback_struct(saved):
+    name = saved(('KiboCatch', 'KiboCatch', {'Mode': 'farm'}))
+    config = Config(name)
+    config.release()
+    config.config_cache()
+    config.task = 'KiboCatch'
+    # Accessing an unbound group before init_task() stores a plain default Struct on self.__dict__.
+    assert config.KiboCatch.Mode == 'codex'
+    assert type(config.__dict__['KiboCatch']) is not GroupProxy
+    assert config.cross_get('KiboCatch', 'KiboCatch', 'Mode') == 'farm'
+    config.init_task()
+    assert type(config.KiboCatch) is GroupProxy
+    assert config.KiboCatch.Mode == 'farm'
