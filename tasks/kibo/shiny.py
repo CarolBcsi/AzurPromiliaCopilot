@@ -315,7 +315,7 @@ class ShinyRecord:
     """
     config/<config>.kibo_shiny.json: every special kibo the farm met or an egg held, newest last.
     Rows: {'time', 'status' ('seen' | 'caught' | 'left' | 'hatched'), 'name', 'plane', 'position', 'screenshot'},
-    and 'species' (KiboSpecies id) of a caught one if known
+    'species' (KiboSpecies id) of a caught one if known, and 'unread' for a name that could not be read
     """
 
     def __init__(self, file, readonly=False):
@@ -328,7 +328,7 @@ class ShinyRecord:
     def for_config(cls, config):
         return cls(ConfigFile(config, 'kibo_shiny'), readonly=bool(getattr(config, 'is_template_config', False)))
 
-    def add(self, status, name, plane=0, position=None, screenshot='', now=None, species=0):
+    def add(self, status, name, plane=0, position=None, screenshot='', now=None, species=0, unread=False):
         row = {
             'time': int(time.time() if now is None else now),
             'status': status,
@@ -339,10 +339,28 @@ class ShinyRecord:
         }
         if species:
             row['species'] = int(species)
+        if unread:
+            row['unread'] = True
         self.rows.append(row)
         self.rows = self.rows[-SHINY_RECORD_LIMIT:]
         logger.warning(f'[KiboShiny] {status}: {name} at {plane} {row["position"]}')
         return row
+
+    def name_seen(self, name, since, species=0):
+        """
+        The sightings since a time whose name could not be read get the one the catch told.
+
+        Args:
+            name (str): As in add()
+            since (float): Unix time
+            species (int): KiboSpecies id, 0 if unknown
+        """
+        for row in self.rows:
+            if row.get('status') == 'seen' and row.get('time', 0) >= int(since) and row.get('unread'):
+                row['name'] = name
+                del row['unread']
+                if species:
+                    row['species'] = int(species)
 
     def count(self, status, since=0):
         return sum(1 for r in self.rows if r.get('status') == status and r.get('time', 0) >= since)

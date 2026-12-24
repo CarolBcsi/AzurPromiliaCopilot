@@ -510,6 +510,23 @@ class TestProvoke:
         assert len(seen) == looks and time.time() - start < 5 * (looks + 1)
         assert all(kind == 'tap' for kind, *_ in main.inputs)
 
+    def test_a_bar_on_its_first_look(self, clock, monkeypatch):
+        # A fight starts on the look that would have ended the visit
+        import tasks.combat.field as field_module
+        main, looks, real = field(clock, no_kibo()), [], field_module.enemy_bars
+        bar = real(frame('combat/field_elite'))[:1]
+        assert bar
+
+        def bars(image):
+            looks.append(1)
+            main._field_idle = True
+            return bar if len(looks) >= 3 else []
+
+        monkeypatch.setattr(field_module, 'enemy_bars', bars)
+        main.FIELD_LOOKS = 100
+        main.field_look_on = lambda: len(looks) < 3
+        assert main.field_fight(timeout=5, provoke=True) != 'none'
+
     def test_kibo_seen_by_the_fight_before(self, clock):
         main = field(clock, frame('combat/team_s1_start'))
         main.field_fight(timeout=1, provoke=True)

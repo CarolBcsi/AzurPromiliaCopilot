@@ -93,6 +93,9 @@ OCR_RATE = OcrRate((560, 296, 670, 348), name='OCR_STARLINK_RATE')
 OCR_GET_PET_NAME = Ocr((125, 64, 265, 98), name='OCR_GET_PET_NAME')
 # Level and name on the notice of a catch, e.g. Lv.9 嘟噜
 OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
+# Seconds before the star-link button is clicked once more. The mode took up to 1.9 s to open, and of three times with
+# two clicks 1.5 to 1.9 s apart it was closed twice (12-22 to 12-24)
+ENTER_SECONDS = 3.
 # Top-center system flyTip / toast band (covers standard flyTip y=100..145 and stacked notices down to y=260)
 OCR_STARLINK_TOAST_AREA = (320, 95, 960, 260)
 BOX_FULL_KEYWORDS = ('奇波小屋已满', '整理奇波小屋', '小屋已满', '奇波小屋容量已满')
@@ -541,10 +544,10 @@ class KiboCatchUI(UI):
         """
         return lock_progress(self.device.image)
 
-    def handle_starlink_enter(self, interval=1.5):
+    def handle_starlink_enter(self, interval=ENTER_SECONDS):
         """
         Click the star-link button of the world HUD. It is the picture of the selected card,
-        clicked by its place.
+        clicked by its place. A second click while the mode opens closes it again.
 
         Returns:
             bool: If clicked
@@ -1338,7 +1341,8 @@ class KiboCatchUI(UI):
             return False
         if self.caught_kibo is None:
             name = OCR_GET_PET_NAME.ocr_single_line(self.device.image)
-            self.caught_name = name
+            # The badge of a new species stands behind it
+            self.caught_name = name.strip().removesuffix('NEW').strip()
             self.caught_kibo = KiboSpecies.find_ocr(name)
             if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
@@ -1466,6 +1470,7 @@ class KiboCatchUI(UI):
         # button is tapped every 3 s
         refuse_timer = Timer(8, count=3)
         toast_timer = Timer(1, count=1)
+        toast_read = False
         # After a hit the star-link plays 6 s or more with the rate gone for a while, a kibo caught before
         # ends on the StarLink banner without a showcase; after a miss the plain crosshair stays
         miss_timer = Timer(8, count=16)
@@ -1524,11 +1529,16 @@ class KiboCatchUI(UI):
                         break
                     continue
                 if refuse_timer.started():
-                    if not toast_timer.started() or toast_timer.reached():
+                    if not toast_read and (not toast_timer.started() or toast_timer.reached()):
                         if self.is_kibo_box_full_toast():
                             result = 'box_full'
                             break
                         toast_timer.reset()
+                        if not refuse_timer.reached():
+                            # That took up to a second: the mode may be open, a click needs a new picture
+                            toast_read = True
+                            continue
+                    toast_read = False
                     if refuse_timer.reached():
                         if self.is_kibo_box_full_toast():
                             result = 'box_full'
