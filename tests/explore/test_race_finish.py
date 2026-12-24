@@ -87,6 +87,9 @@ class Finish:
         self.here, self.facing, self.camera, self.walks = (x + start[0], z + start[1]), 180., 40., []
         # Closed chests of other challenges, and looks until their distance can be read
         self.foreign, self.unreadable = [], 0
+        # Metres she stands under the chests, and whether the flight up to them arrives
+        self.under, self.flies, self.flights = 0., True, []
+        self.high = spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
         ui = self.ui = MagicMock()
         ui.chest_count = ui._mg_stars_before = 0
         ui._mg_stars = None
@@ -97,6 +100,7 @@ class Finish:
         ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
             position=self.here, camera=self.camera, local=True, similarity=.95, inlier=.8)
         ui._mg_move_to.side_effect = self.walk
+        ui._goto_fly.side_effect = self.fly
         ui._mg_face_nearby.side_effect = self.face
         ui.interact_row.side_effect = lambda _: self.rows()[0] if self.rows() else None
         ui.interact_until_gone.side_effect = self.open
@@ -111,12 +115,18 @@ class Finish:
             self.here = tuple(a + part * (b - a) for a, b in zip(self.here, target))
         return True
 
+    def fly(self, waypoint, end):
+        self.flights.append((self.here, waypoint))
+        if self.flies:
+            self.here, self.under = tuple(waypoint.position), 0.
+        return ['arrive']
+
     def face(self, place):
         if .2 <= math.dist(self.here, place[:2]) <= 1.6:
             self.facing = bearing(self.here, place[:2])
 
     def rows(self):
-        return [tag for tag in self.closed if math.dist(self.here, self.places[tag]) <= 2.4
+        return [tag for tag in self.closed if math.hypot(math.dist(self.here, self.places[tag]), self.under) <= 2.4
                 and abs(angle_diff(bearing(self.here, self.places[tag]), self.facing)) <= 80.]
 
     def open(self, *args, **kwargs):
@@ -128,8 +138,8 @@ class Finish:
         view = self.camera + GotoController.CONE_OFFSET
         self.unreadable -= 1
         return [SimpleNamespace(distance=0 if place in self.foreign and self.unreadable >= 0
-                                else int(math.dist(self.here, place)), held=False,
-                                bearing=angle_diff(bearing(self.here, place), view))
+                                else int(math.hypot(math.dist(self.here, place), self.under)), held=self.under > 5.,
+                                bearing=0. if self.under > 5. else angle_diff(bearing(self.here, place), view))
                 for place in [*(self.places[tag] for tag in self.closed), *self.foreign]]
 
 
@@ -239,6 +249,42 @@ def test_finished_race_with_chests_left_is_claimed_without_racing(monkeypatch):
     started.assert_not_called()
     assert finish.walks[0] == spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
     assert race_finish.pending_finish(finish.ui, spec) is None
+
+
+@pytest.mark.usefixtures('slow_looks')
+@pytest.mark.parametrize('pl, floor', [(20042, 206.), (10107, 101.), (20134, 235.)])
+@pytest.mark.parametrize('flies', [True, False])
+def test_chests_on_a_platform_over_her_are_not_gone(monkeypatch, pl, floor, flies):
+    # 20042, 12-25 05:36: at the foot of the tower, the chests 24 m over her, "none left" and the finish forgotten
+    spec = minigame_spec(pl)
+    finish = Finish(monkeypatch, spec)
+    finish.under, finish.flies = finish.high[2] - floor, flies
+    race_finish.remember_finish(finish.ui, spec, 'gold')
+    result = race_finish.claim_finish(finish.ui, spec, 'gold')
+    (start, up), = finish.flights
+    assert up.height == finish.high[2] and up.precise
+    # She knows her floor, and is out from under the platform before she takes off
+    height, _ = finish.ui.nav_height_set.call_args.args
+    assert abs(height - floor) < 1.6
+    assert math.dist(start, finish.high[:2]) > 6.
+    if flies:
+        assert result == DONE and finish.ui.chest_count == 3
+        assert race_finish.pending_finish(finish.ui, spec) is None
+    else:
+        assert result == FAILED and not finish.ui.chest_count
+        assert race_finish.pending_finish(finish.ui, spec) == 'gold'
+
+
+@pytest.mark.usefixtures('slow_looks')
+def test_a_chest_far_off_is_not_over_her(monkeypatch):
+    # None is left at the finish, and one of the world stands 60 m away: no flight for it
+    spec = minigame_spec(20042)
+    finish = Finish(monkeypatch, spec, closed=())
+    x, z, _ = finish.high
+    finish.foreign = [(x + 60., z)]
+    race_finish.remember_finish(finish.ui, spec, 'gold')
+    assert race_finish.claim_finish(finish.ui, spec, 'gold') == FAILED
+    assert not finish.flights and race_finish.pending_finish(finish.ui, spec) is None
 
 
 def test_the_stop_of_a_finished_race_is_at_its_chests(monkeypatch):
