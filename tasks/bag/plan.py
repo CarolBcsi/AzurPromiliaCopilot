@@ -119,6 +119,8 @@ class Ledger:
         self.opens: Dict[tuple, list] = {}
         # Item -> runes made, in the order they are made (materials first)
         self.crafts: Dict[tuple, int] = {}
+        # (box, item) -> boxes that may be opened for it, None for no limit but those owned
+        self.most: Optional[Dict[tuple, int]] = None
 
     def copy(self):
         new = Ledger.__new__(Ledger)
@@ -128,6 +130,7 @@ class Ledger:
         new.offers = self.offers
         new.opens = {k: list(v[:2]) + [list(v[2])] for k, v in self.opens.items()}
         new.crafts = dict(self.crafts)
+        new.most = self.most
         return new
 
     def update(self, other):
@@ -142,10 +145,12 @@ class Ledger:
     def from_boxes(self, item, amount, owner):
         got = 0
         for box, each in self.offers.get(item, ()):
-            have = self.boxes.get(box, 0)
-            if have <= 0:
+            have = most = self.boxes.get(box, 0)
+            if self.most is not None:
+                most = min(have, self.most.get((box, item), 0) - self.opens.get((box, item), [0])[0])
+            if most <= 0:
                 continue
-            count = min(have, -(-(amount - got) // each))
+            count = min(most, -(-(amount - got) // each))
             self.boxes[box] = have - count
             gained = count * each
             row = self.opens.setdefault((box, item), [0, 0, []])
@@ -197,6 +202,8 @@ def serve(wants, stock, boxes, craft=True):
     """
     Serve the wants in their order: everyone from the bag first, then what is still short by making it from spare
     runes, then from select boxes (and making it from runes the boxes give when no box gives it).
+    A want that no box may be opened for opens none for the others either: where it keeps the smaller runes that one
+    before it would be made of, that one stays short.
 
     Args:
         wants (list[Want]): In the order they are served
@@ -216,6 +223,9 @@ def serve(wants, stock, boxes, craft=True):
     for index, want in enumerate(wants):
         if short[index] > 0:
             short[index] -= ledger.take(want.item, short[index], want.owner, boxes=False, craft=craft)
+    if not all(want.boxes for want in wants):
+        alone, _, _ = serve([want for want in wants if want.boxes], stock, boxes, craft=craft)
+        ledger.most = {(choice.box, choice.item): choice.count for choice in alone}
     for index, want in enumerate(wants):
         if short[index] > 0 and want.boxes:
             short[index] -= ledger.take(want.item, short[index], want.owner, boxes=True, craft=craft)

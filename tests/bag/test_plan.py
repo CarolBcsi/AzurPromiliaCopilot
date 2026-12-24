@@ -1,6 +1,11 @@
+from random import Random
+
+import pytest
+
 from tasks.bag.keywords import GiftBox
 from tasks.bag.plan import (
     Want, kibo_wants, open_all, plan_crafted, plan_opened, plan_stock, serve, stock_boxes)
+from tasks.grow.keywords import RuneRecipe
 from tasks.kibo_planner.model import KiboBillRow, KiboGoal, KiboPlan
 from tasks.planner.model import Need, Plan, allocate
 
@@ -139,10 +144,37 @@ def test_want_without_boxes():
     stock = {rune(1532001): 1, rune(1531001): 13}
     assert serve([want], stock, {HIGH: 5}) == ([], {rune(1532001): 1}, {})
     assert serve([want], {rune(1532001): 1}, {HIGH: 5}) == ([], {}, {rune(1532001): 1})
-    # The smaller ones it needs itself are not used up for one before it
+    # The smaller ones it needs itself are not used up for one before it. That one is not taken from a box in place of
+    # it: without the want after it no box would be opened
     before, after = Want(rune(1532001), 2, 'A star'), Want(rune(1531001), 13, 'B star', boxes=False)
+    assert serve([before], stock, {HIGH: 5}) == ([], {rune(1532001): 1}, {})
+    assert serve([before, after], stock, {HIGH: 5}) == ([], {}, {rune(1532001): 1})
+    # A box that is opened anyway stays
+    before.amount = 4
+    alone, _, _ = serve([before], stock, {HIGH: 5})
     choices, crafts, rest = serve([before, after], stock, {HIGH: 5})
-    assert [(c.item, c.count) for c in choices] == [(rune(1532001), 1)] and not crafts and not rest
+    assert choices == alone and [(c.item, c.count) for c in choices] == [(rune(1532001), 1)]
+    assert not crafts and rest == {rune(1532001): 2}
+
+
+@pytest.mark.parametrize('craft', [True, False])
+def test_want_without_boxes_opens_none(craft):
+    # Whatever the bag and the wants are: with the wants no box may be opened for, no more boxes than without them
+    random, some = Random(1), 0
+    recipes = sorted(RuneRecipe.instances)
+    select = [box for box in GiftBox.instances.values() if box.kind == 'select']
+    for _ in range(500):
+        pool = [ident for one in random.sample(recipes, 3)
+                for ident in (one, *(small for _, small, _ in RuneRecipe.find(one).materials))]
+        stock = {rune(ident): random.randrange(12) for ident in pool}
+        boxes = {box: random.randrange(5) for box in select}
+        wants = [Want(rune(random.choice(pool)), random.randint(1, 6), str(n), boxes=random.random() < 0.6)
+                 for n in range(8)]
+        opened = {(c.box, c.item): c.count for c in serve(wants, stock, boxes, craft)[0]}
+        alone = {(c.box, c.item): c.count for c in serve([w for w in wants if w.boxes], stock, boxes, craft)[0]}
+        assert all(count <= alone.get(key, 0) for key, count in opened.items())
+        some += bool(opened)
+    assert some > 100
 
 
 def test_no_craft_takes_boxes():

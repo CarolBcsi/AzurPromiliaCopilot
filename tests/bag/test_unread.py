@@ -155,6 +155,25 @@ class TestUnread:
         main.select_plan(plan, self.BOXES)
         assert set(plan.missed) == {'莉莉'}
 
+    @pytest.mark.parametrize('unread', [dict(star=None), dict(gear=UNREAD), None])
+    @pytest.mark.parametrize('day', [1, 3])
+    def test_no_box_in_place_of_a_rune(self, main, monkeypatch, unread, day):
+        # 末音 lacks one rune, the 6 smaller ones for it are there. 兰香子 after 莉莉, who was not read, needs one of
+        # them: no box is opened for 末音 because of that, 莉莉 may need it
+        boss = GiftBox.find('高级首领星赐秘礼')
+        main.members['莉莉'] = member('莉莉', **unread) if unread is not None else None
+        main.bag = {SMALL[1]: 6}
+        monkeypatch.setattr(B, 'server_day', lambda: DAYS[2])
+        bill = B.character_bill
+        monkeypatch.setattr(B, 'character_bill', lambda state, targets, level: (
+            {'star': [(SMALL, 1)]} if state.name == '兰香子' and needs else bill(state, targets, level)))
+        plan = self.plan(stock={BOAR: 1, SMALL: 6})
+        plan.needs[:] = [Need(item=BOAR, amount=2, owner='末音', part='star')]
+        for needs in (True, False):
+            plan.missed = {'莉莉': DAYS[:day - 1]}
+            choices, crafts = main.select_plan(plan, {boss: 5})
+            assert not choices and crafts == ({BOAR: 1} if day == 3 and not needs else {})
+
     def test_not_found_for_three_days(self, main, monkeypatch):
         # Not on the roster, but not every character of it was read: that is no look for `absent`
         main.members['莉莉'] = None
