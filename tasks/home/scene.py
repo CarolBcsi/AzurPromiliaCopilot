@@ -778,6 +778,9 @@ class HomeBuild(HomeScene, HomeBuildingList):
             memory.searched = [server_day(), *memory.key, memory.waiting]
         if memory.home_full and (placed or made):
             memory.room()
+        elif fields:
+            # looked and not told that it is full: the buildings that wait are tried again
+            memory.home_full = None
         if self.home_full:
             memory.full_home()
             logger.warning(f'The home is full: its fields, buildings and decorations share one limit of the game. '

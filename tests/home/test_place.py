@@ -563,6 +563,24 @@ class TestPlaceFields:
         main.hub_chips['plots'] = 1
         assert run() == (1, 1) and main.place_memory.home_full is None
 
+    def test_no_answer(self, clock, tmp_path, layout, monkeypatch):
+        # a home that was full and gives no answer to the next look: a building that waits is not held back for good
+        device = SimHome(clock, layout['expansion'], taken=layout['taken'], idle=99)
+        day = ['2026-12-28']
+        monkeypatch.setattr(scene, 'server_day', lambda: day[0])
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+        main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
+        looks = []
+        main.build_buildings = lambda: looks.append(day[0]) or 0
+        main.building_list_enter = main.building_collect = lambda: None
+        memory = PlaceMemory('alas', folder=str(tmp_path))
+        memory.waiting, memory.crafted, memory.home_full = 1, [2004], '2026-01-01'
+        memory.save(main.place_key(2))
+        assert main.build() == 0 and device.idle == 97 and not looks
+        assert main.place_memory.home_full is None
+        day[0] = '2026-12-29'
+        assert main.build() == 0 and looks == ['2026-12-29']
+
     def test_red_ground(self, clock, tmp_path, layout, monkeypatch):
         # live 12-23: the hoe is lit on red ground and makes nothing: a tap at two spots tells, the search goes on
         device = SimHome(clock, layout['expansion'], taken=layout['taken'], red=True)
