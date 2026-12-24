@@ -54,9 +54,6 @@ def test_the_numbers_are_the_same():
     """The day of the server begins at 04:00 in China, 05:00 in Japan"""
     wrong = {}
     for key, zh, ja in setting_texts():
-        # 22 labels of the dashboard are still the name of the code in zh-CN
-        if key.startswith('ExploreRegion') and key.split('.')[1] in ('Value', 'Total'):
-            continue
         lost = numbers(zh.replace('04:00', '05:00')) - numbers(ja) - NUMBER_ELSEWHERE.get(key, set())
         if lost:
             wrong[key] = sorted(lost)
