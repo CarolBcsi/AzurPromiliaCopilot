@@ -16,8 +16,10 @@ want from it: the choice is final. So here:
   boxes beyond the plans keep their value for later characters.
 - "Not read" is not "needs nothing" and not "has none", a box cannot be closed again. All select boxes wait while the
   Planner lacks the gear of a character or the end of the bag, the rune boxes while it lacks a 星赐. Behind a member of
-  the next team that was not read nothing is opened, and what the Planner did not look for in the bag is looked for
-  before a box is opened for it.
+  the next team that was not read nothing is opened, for ABSENT_DAYS server days at most, and what the Planner did not
+  look for in the bag is looked for before a box is opened for it.
+- The Planner counts a rune as there once it is, not when a box or smaller runes could give it: what is opened or made
+  here is counted into its plan, all else stays short and is farmed.
 - No box of the client grows with the account (the contents are fixed rows of giftBagReward and the drop table, no
   level scaling), so nothing is kept back for that.
 """
@@ -350,24 +352,30 @@ def plan_stock(stock) -> Dict[tuple, int]:
     return {item: n for item, n in stock.items() if not (item[0] == 'common_item' and item[1] in GiftBox.instances)}
 
 
-def plan_opened(stock, choice: Choice):
-    """Count opened boxes in a plan's stock: the boxes gone, the items there"""
+def plan_gained(plan, item, amount):
+    """Count what is in the bag now in a plan: in its stock, and no longer short"""
+    plan.close(item, amount)
+    plan.stock[item] = plan.stock.get(item, 0) + amount
+
+
+def plan_opened(plan, choice: Choice):
+    """Count opened boxes in a plan: the boxes gone, the items there"""
     key = ('common_item', choice.box.id)
-    if key in stock:
-        stock[key] = max(stock[key] - choice.count, 0)
+    if key in plan.stock:
+        plan.stock[key] = max(plan.stock[key] - choice.count, 0)
     if choice.item is not None:
-        stock[choice.item] = stock.get(choice.item, 0) + choice.amount
+        plan_gained(plan, choice.item, choice.amount)
 
 
-def plan_crafted(stock, item, count):
-    """Count made runes in a plan's stock: the materials gone, the runes there"""
+def plan_crafted(plan, item, count):
+    """Count made runes in a plan: the materials gone, the runes there"""
     recipe = RuneRecipe.find_or_none(item[1])
     if recipe is None:
         return
     for table, ident, amount in recipe.materials:
         key = (table, ident)
-        stock[key] = max(stock.get(key, 0) - amount * count, 0)
-    stock[item] = stock.get(item, 0) + count
+        plan.stock[key] = max(plan.stock.get(key, 0) - amount * count, 0)
+    plan_gained(plan, item, count)
 
 
 def stock_boxes(stock) -> Dict[GiftBox, int]:

@@ -2,6 +2,7 @@ from tasks.bag.keywords import GiftBox
 from tasks.bag.plan import (
     Want, kibo_wants, open_all, plan_crafted, plan_opened, plan_stock, serve, stock_boxes)
 from tasks.kibo_planner.model import KiboBillRow, KiboGoal, KiboPlan
+from tasks.planner.model import Need, Plan, allocate
 
 HIGH = GiftBox.find(1520003)  # 高级星赐启辉礼盒: one 辉 rune of 14
 SPECIAL = GiftBox.find(1520004)  # 特级星赐启辉礼盒: one 耀 rune
@@ -117,15 +118,19 @@ def test_kibo_wants():
         (ECHO, rune(2200011), 2), (FRUIT, rune(fruit), 1), (EGGS, ('pet_egg', 50001001), 1)]
 
 
-def test_plan_stock_updates():
+def test_plan_updates():
     stock = {('common_item', 1520003): 25, rune(1531004): 37, ('currency', 2): 100}
     assert stock_boxes(stock) == {HIGH: 25}
     assert ('common_item', 1520003) not in plan_stock(stock)
     choices, _, _ = serve([Want(rune(1532011), 2, 'A')], plan_stock(stock), stock_boxes(stock))
-    plan_opened(stock, choices[0])
+    needs = [Need(item=rune(n), amount=amount, owner='A', part='star') for n, amount in ((1532011, 3), (1532004, 2))]
+    plan = Plan(needs=allocate(needs, stock), stock=stock)
+    plan_opened(plan, choices[0])
     assert stock[('common_item', 1520003)] == 23 and stock[rune(1532011)] == 2
-    plan_crafted(stock, rune(1532004), 6)
+    plan_crafted(plan, rune(1532004), 6)
     assert stock[rune(1531004)] == 1 and stock[rune(1532004)] == 6
+    # What is there now is no longer short
+    assert plan.shortfall() == {rune(1532011): 1}
 
 
 def test_no_craft_takes_boxes():

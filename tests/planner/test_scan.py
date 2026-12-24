@@ -15,7 +15,8 @@ from tasks.grow.keywords import ExpItem, TalentRune
 from tasks.item.icon import ItemIcon, SCALE_BAG
 from tasks.item.keywords import Item
 from tasks.planner import planner as planner_task
-from tasks.planner.model import AVATAR, UNI, CharacterState, GearState, Plan, SoulState, StarState, Targets
+from tasks.planner.model import (
+    AVATAR, UNI, CharacterState, GearState, Need, Plan, SoulState, StarState, Targets, allocate)
 from tasks.planner.planner import PARTIAL_RETRY, Planner
 from tasks.planner.scan import (
     OCR_CHAR_NAME, find_roster_ys, parse_gear_title, parse_star_state, star_key)
@@ -430,7 +431,9 @@ class TestPartialBag:
         return Plan.from_json(saved[0].to_json()), delays[-1]
 
     def test_full(self, monkeypatch):
-        plan, delay = self.run(monkeypatch, Plan(stock={self.RUNE: 4}), True)
+        plan, delay = self.run(monkeypatch, Plan(stock={self.RUNE: 4}, missed={'莉莉': ['2026-12-24']}), True)
+        # Whom BagBox could not read, not up to the Planner
+        assert plan.missed == {'莉莉': ['2026-12-24']}
         assert plan.stock == {UNI: 500, self.FRUIT: 3, ('currency', 705): 9} and not plan.partial and plan.stock_full
         assert delay == {'server_update': True}
 
@@ -451,6 +454,23 @@ class TestPartialBag:
         assert plan.unread == {'末音': '装备'}
         plan, delay = self.run(monkeypatch, plan, True, unread=['末音'])
         assert plan.partial and delay == {'server_update': True}
+
+    @pytest.mark.parametrize('bag_box', [True, False])
+    def test_rune_in_another_form(self, monkeypatch, bag_box):
+        # Short, whatever the bag could make of it. BagBox says itself why it left it there, if it runs
+        rune, small = ('common_item', 1532020), ('common_item', 1531015)
+        need, lines, cross_get = Need(item=rune, amount=1, owner='末音', part='star'), [], Config.cross_get
+        monkeypatch.setattr(planner_task, 'plan_needs', lambda states, targets, level, mode, stock, order: (
+            allocate([need], stock)))
+        monkeypatch.setattr(Config, 'cross_get', lambda self, *keys, default=None: (
+            bag_box if keys[:3] == ('BagBox', 'Scheduler', 'Enable') else cross_get(self, *keys)))
+        monkeypatch.setattr(planner_task.logger, 'info', lines.append)
+        plan, _ = self.run(monkeypatch, Plan(stock={small: 6}), False)
+        assert plan.shortfall() == {rune: 1}
+        said = [str(line) for line in lines if 'could come' in str(line)]
+        assert said == ([] if bag_box else [
+            '铁鬃统御·辉: 1 could come from the bag, 铁鬃统御·烁 (6 for one, 6 owned). '
+            'BagBox leaves them, the task is off'])
 
     def test_eggs_of_a_select_box_stay(self, monkeypatch):
         # BagBox counts the egg it took, the scan of the bag does not see eggs
