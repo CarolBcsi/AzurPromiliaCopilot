@@ -198,6 +198,8 @@ class Scheduler(TaskEntryGenerated):
         instead: the scheduler then picks the restart.
         """
         self._waiting = True
+        # The game may be closed for the wait: that it is gone afterwards is not the fault of the next task (12-25)
+        self._restarted = False
         try:
             return super()._wait_future(task, future)
         except _RestartCalled as e:
