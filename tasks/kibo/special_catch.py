@@ -130,6 +130,10 @@ WITHDRAW_METRES = 40.
 WITHDRAW_TURNS = (0, 90, -90)
 # A long way back ends so far from it, out of reach of the own kibo
 TRAVEL_METRES = 30.
+# One seen for one look only: nothing from this close to its place on the mount, where the marker shows beyond 100 m,
+# and it is not there
+CHECK_METRES = 50.
+CHECK_ROUNDS = 3
 # Its button is looked at so long until it can be read
 FOLLOWER_SECONDS = 2
 # The same for the place on the minimap
@@ -327,6 +331,10 @@ def rare_plates(image):
     named = [(plate, plate_name(image, plate)) for plate in guard_plates(image) if has_label(image, plate)]
     return [RareSign(plate.icon, plate.body, name, width=rare_name_width(image, plate), scale=plate.scale)
             for plate, name in named if is_rare_part(name)]
+
+
+class SpecialSeen(Exception):
+    """Ends the walk of special_check(), with the SpecialSight"""
 
 
 class SpecialKiboCatch(KiboCatch):
@@ -551,6 +559,90 @@ class SpecialKiboCatch(KiboCatch):
             self.special_on_minimap()
         self.ensure_on_foot()
         return marker
+
+    def special_check(self, sight):
+        """
+        A sign seen for one look only: look from the mount here, then on the way to its place, until it shows again or
+        CHECK_METRES from there nothing does.
+
+        Args:
+            sight (SpecialSight): What was seen
+
+        Returns:
+            SpecialSight | None: Seen again, None if not
+
+        Pages:
+            in: page_main
+            out: page_main, on foot
+        """
+        logger.hr('Special kibo, seen once', level=2)
+        self._special_icon = None
+        place = sight.position
+        if place is None and None not in (sight.here, sight.camera) and sight.marker and sight.marker.distance:
+            # At the edge it tells the side only
+            angle = math.radians(sight.camera + marker_turn(sight.marker))
+            place = (sight.here[0] + sight.marker.distance * math.sin(angle),
+                     sight.here[1] + sight.marker.distance * math.cos(angle))
+        far = math.inf
+        for _ in range(CHECK_ROUNDS):
+            again = self.special_check_look()
+            here = self.minimap.position
+            far = distance(here, place) if None not in (here, place) else math.inf
+            if again is not None or far <= CHECK_METRES or far == math.inf:
+                break
+            logger.info(f'Special kibo: not seen from here, on to ({place[0]:.0f}, {place[1]:.0f}), {far:.0f} m')
+            self.SPECIAL_WATCH = True
+            try:
+                self.world_goto(self.minimap.plane, place, threshold=CHECK_METRES, allow_teleport=False)
+            except SpecialSeen as e:
+                again = e.args[0]
+            finally:
+                self.SPECIAL_WATCH = False
+            if again is not None:
+                break
+        self.ensure_on_foot()
+        if again is not None:
+            logger.warning(f'Special kibo: seen again, {again.marker or "on the minimap"}, at {again.position}')
+        else:
+            logger.warning('Special kibo: not seen again from the mount, ' + (
+                f'{far:.0f} m from its place' if far < math.inf else 'its place is not known')
+                + (', no way closer' if CHECK_METRES < far < math.inf else '') + ', the task goes on')
+        return again
+
+    def special_check_look(self):
+        """
+        Returns:
+            SpecialSight | None: Its marker, turned to, or its figure on the minimap, within a moment on the mount. On
+                foot, where the mount does not come, the marker reaches 35 m
+
+        Pages:
+            in: page_main
+            out: page_main, on the mount
+        """
+        if self.is_special_hidden():
+            return None
+        self.special_ride_ready()
+        marker = self.special_marker(seconds=FIGHT_HIDES)
+        self.special_here()
+        if marker is None:
+            icon = minimap_special(self.device.image)
+            return None if icon is None else self.special_sight_of(icon, on_minimap=True)
+        for _ in range(3):
+            turn = marker_turn(marker) if marker.side else 0.
+            if not turn:
+                break
+            # At the edge it tells the side only, ahead its place
+            self.special_look_aside(turn)
+            marker = self.special_marker() or marker
+            self.special_here()
+        return self.special_sight_of(marker)
+
+    def handle_special_marker(self):
+        """The walk of special_check() ends as soon as the marker is confirmed, there is no other watch in here"""
+        raise SpecialSeen(self.special_sight)
+
+    def is_rare_kibo(self):
+        return False
 
     def special_look_aside(self, turn):
         """

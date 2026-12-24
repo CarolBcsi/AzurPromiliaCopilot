@@ -21,6 +21,7 @@ from tasks.map.keywords import Teleport
 from tasks.map.world.world import World
 
 MARKER = SpecialMarker((640, 300), 20)
+PICTURES = []
 NODE = Teleport.find(100101)
 # A world_enemy_group whose enemies can be special kibo
 OPEN_GROUP, SAFE_GROUP = 23110, 105
@@ -37,6 +38,10 @@ class Device:
 def clean(monkeypatch):
     monkeypatch.setattr(special, '_LEFT', [])
     monkeypatch.setattr(special, '_FOLLOWER_DUE', [])
+    monkeypatch.setattr(special, '_ONCE', [])
+    monkeypatch.setattr('tasks.combat.boss_catch.mask_and_save_boss_screenshot',
+                        lambda image, prefix='': PICTURES.append(prefix))
+    PICTURES.clear()
 
 
 @pytest.fixture
@@ -117,6 +122,127 @@ class TestLook:
             assert not world.is_special_marker() and not world.is_special_marker()
             # No look is no proof either
             assert not world.special_clear_scan()
+
+
+class TestSeenOnce:
+    """12-24 08:03: the marker twice for one look each, 115 m off, and she rode past"""
+    FAR = SpecialMarker((640, 300), 115)
+
+    @pytest.fixture
+    def seen(self, world):
+        world._special_armed = True
+        world.shown = [self.FAR]
+        assert not world.is_special_marker()
+        world.shown = []
+        return world
+
+    def test_kept(self, seen):
+        assert not seen.is_special_here()
+        assert seen.is_special_marker() and PICTURES == ['special_once']
+        assert seen.special_once.position == pytest.approx((100., 215.))
+        # No fight is started near it until then
+        assert seen.is_special_here()
+
+    @pytest.mark.parametrize('again, result', [(None, True), (SpecialSight(MARKER, 100000, (100., 180.), 0.), False)])
+    def test_looked_at_again(self, seen, monkeypatch, again, result):
+        checked, ran = [], []
+        monkeypatch.setattr(SpecialKiboCatch, 'special_check', lambda self, sight: checked.append(sight) or again)
+        monkeypatch.setattr(SpecialKiboCatch, 'special_run', lambda self, sight: ran.append(sight) or 'left')
+        assert seen.is_special_marker()
+        assert seen.handle_special_marker() is result
+        assert len(checked) == 1 and ran == ([again] if again else [])
+        assert not seen.is_special_marker() and not seen.is_special_here() or again
+        # The same place once more: no second trip, no second picture
+        seen._special_time = 0
+        seen.shown = [self.FAR]
+        assert not seen.is_special_marker()
+        seen.shown = []
+        assert not seen.is_special_marker() and PICTURES == ['special_once']
+
+    def test_confirmed_on_the_way(self, seen):
+        assert seen.is_special_marker()
+        seen.shown = [MARKER]
+        assert not seen.special_look(interval=0.) and seen.special_look(interval=0.)
+        assert seen.special_once is None
+
+    @pytest.mark.parametrize('position, plane, age', [
+        ((100., 300.), 100000, 0), ((100., 100.), 101000, 0), ((100., 100.), 100000, 400)])
+    def test_taken_elsewhere(self, seen, position, plane, age):
+        assert seen.is_special_marker()
+        seen.minimap.position, seen.minimap.plane = position, plane
+        seen._special_once_at -= age
+        assert not seen.is_special_marker() and seen.special_once is None
+
+    def test_not_in_a_timed_challenge_or_in_the_air(self, seen):
+        assert seen.is_special_marker()
+        with seen.special_watch_off():
+            assert not seen.is_special_marker()
+        seen.nav_flying = True
+        assert not seen.is_special_marker()
+        seen.nav_flying = False
+        assert seen.is_special_marker()
+
+    def test_a_plate_is_only_written_down(self, world, monkeypatch):
+        plates = [SpecialPlate((640, 300), 36)]
+        world.shown = []
+        monkeypatch.setattr(world, '_special_plate_look', lambda: plates)
+        assert world.special_look(fight=True) is None
+        plates.clear()
+        assert world.special_look(fight=True) is None
+        assert PICTURES == ['special_once'] and world.special_once is None
+
+
+class TestCheck:
+    """SpecialKiboCatch.special_check"""
+
+    def main(self, config, monkeypatch, looks, walks=()):
+        main = Catcher(config)
+        looks, walks = list(looks), list(walks)
+        main.went = []
+        monkeypatch.setattr(main, 'special_marker', lambda seconds=1.2: looks.pop(0) if looks else None)
+        monkeypatch.setattr(main, 'special_here', lambda: None)
+        monkeypatch.setattr(main, 'ensure_on_foot', lambda: True)
+        monkeypatch.setattr(special_catch, 'minimap_special', lambda image: None)
+
+        def world_goto(plane, position, **kwargs):
+            assert main.SPECIAL_WATCH and not kwargs['allow_teleport']
+            main.went.append(position)
+            step = walks.pop(0) if walks else 0
+            if step == 'seen':
+                main.special_sight = SpecialSight(MARKER, 100000, (100., 150.), 0.)
+                main.handle_special_marker()
+            main.minimap.position = (100., main.minimap.position[1] + step)
+
+        monkeypatch.setattr(main, 'world_goto', world_goto)
+        return main
+
+    SIGHT = SpecialSight(SpecialMarker((640, 300), 115), 100000, (100., 100.), 0.)
+
+    def test_seen_from_here(self, config, monkeypatch):
+        main = self.main(config, monkeypatch, [MARKER])
+        assert main.special_check(self.SIGHT).position == pytest.approx((100., 120.)) and not main.went
+
+    def test_edge_is_turned_to(self, config, monkeypatch):
+        main = self.main(config, monkeypatch, [SpecialMarker((1040, 360), 90, side='right'), MARKER])
+        assert main.special_check(self.SIGHT).marker is MARKER
+
+    def test_far_one_is_gone_to(self, config, monkeypatch):
+        main = self.main(config, monkeypatch, [None, None], walks=[70])
+        assert main.special_check(self.SIGHT) is None
+        assert main.went == [pytest.approx((100., 215.))] and not main.SPECIAL_WATCH
+
+    def test_seen_on_the_ride(self, config, monkeypatch):
+        main = self.main(config, monkeypatch, [None], walks=['seen'])
+        assert main.special_check(self.SIGHT).position == pytest.approx((100., 170.)) and not main.SPECIAL_WATCH
+
+    def test_no_way_ends(self, config, monkeypatch):
+        main = self.main(config, monkeypatch, [])
+        assert main.special_check(self.SIGHT) is None and len(main.went) == special_catch.CHECK_ROUNDS
+
+    def test_at_the_edge_the_side_is_the_way(self, config, monkeypatch):
+        main = self.main(config, monkeypatch, [], walks=[0, 0, 0])
+        main.special_check(SpecialSight(SpecialMarker((1053, 360), 115, side='right'), 100000, (100., 100.), 0.))
+        assert main.went[0][0] > 180
 
 
 class TestPlateInAFight:
