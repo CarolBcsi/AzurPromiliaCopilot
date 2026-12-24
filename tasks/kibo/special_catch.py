@@ -416,6 +416,8 @@ class SpecialSeen(Exception):
 class SpecialKiboCatch(KiboCatch):
     # No look for the marker on its own walks
     SPECIAL_WATCH = False
+    # A lock after a hit is the same kibo again
+    CATCH_PACK = False
     # The walks with it, special_check() and special_back()
     _special_checking = False
     # This is the way back

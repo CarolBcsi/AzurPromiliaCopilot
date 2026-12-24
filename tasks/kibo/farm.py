@@ -1845,9 +1845,9 @@ class KiboFarmMixin(WalkLimitMixin):
                     state.wait_kibo(spot, now_ts)
                     state.cleared[spot.key] = now_ts
                 elif res == 'caught':
-                    stats.caught += 1
+                    stats.caught += self.caught_times
                     wild_failures = 0
-                    self.kibo_caught_add(spot.target)
+                    self.kibo_caught_add(spot.target, self.caught_times)
                     # A camp of several kibo: stay for the next one, the visit after the last finds it empty
                     state.wait_kibo(spot, now_ts)
                     state.cleared[spot.key] = now_ts

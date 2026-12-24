@@ -80,7 +80,7 @@ class _Run(KiboCatch):
         self.walk_given_up = 'no nearer' if spot.key in self.unreachable else ''
         return not self.walk_given_up
 
-    def kibo_caught_add(self, spot):
+    def kibo_caught_add(self, spot, times=1):
         pass
 
     def farm_wild_spot(self, spot, goal=None, **kwargs):
