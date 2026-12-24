@@ -65,6 +65,9 @@ AUTO_CALIBRATE_MAX_ATTEMPTS = 2
 # One more whenever the rows are looked for in another way: what an older APC did not find is looked for again.
 # 2: until 0.4.19 the row 小地图锁定模式 was never found on CN, its template was cut while the row was still sliding in
 SETTINGS_SEARCH = 2
+# Days until a setting the client does not have is looked for again without an update of either: a cloud client does not
+# tell its version. The look takes about 20 s
+SETTINGS_MISSING_DAYS = 7
 
 
 def settings_state_file(config_name: str, folder: str | None = None) -> ConfigFile:
@@ -302,9 +305,9 @@ class GameSettings(UI):
                     row_bounds=(my1, my2),
                 )
             else:
-                logger.warning('GameSettings: this client has no row 小地图锁定模式 on the 其他 tab, it is not looked '
-                               'for again until the game or APC is updated. Walking needs it, please check by hand: '
-                               '设置 > 其他 > 小地图锁定模式 = 锁定方向')
+                logger.warning('GameSettings: this client has no row 小地图锁定模式 on the 其他 tab. '
+                               f'Next look after an update or in {SETTINGS_MISSING_DAYS} days. '
+                               'Walking needs it, please check it by hand: 设置 > 其他 > 小地图锁定模式 = 锁定方向')
                 results['minimap_lock_dir'] = None
         return results
 
@@ -443,7 +446,10 @@ def ensure_game_settings_calibrated_once(ui_task: UI) -> bool:
             return False
         if done is not None and done['options'] == options:
             # 'client' is there if the client did not have one of the settings
-            if 'client' not in done or done['client'] == settings_client(dev):
+            if 'client' not in done:
+                return False
+            recent = time.time() - done.get('time', 0) < SETTINGS_MISSING_DAYS * 86400
+            if recent and done['client'] == settings_client(dev):
                 return False
         if fp in (data.get('attempts') or {}) and \
                 attempts_of(data, fp, settings_client(dev)) >= AUTO_CALIBRATE_MAX_ATTEMPTS:

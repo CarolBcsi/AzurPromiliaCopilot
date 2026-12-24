@@ -275,6 +275,16 @@ class TestLogins:
         login.version, login.minimap = version, None
         assert login.run(5) == 1
 
+    @pytest.mark.parametrize('version', ['1.0.1', None])
+    def test_looked_for_again_after_some_days(self, login, version, monkeypatch):
+        # A cloud client gets a new row without a word about its version
+        login.version, login.minimap = version, None
+        assert login.run(2) == 1
+        now = gs_mod.time.time()
+        for days, opened in ((6, 0), (8, 1), (9, 0), (16, 1)):
+            monkeypatch.setattr(gs_mod, 'time', SimpleNamespace(time=lambda days=days: now + days * 86400))
+            assert login.run(2) == opened, days
+
     def test_update_of_the_game(self, login):
         login.minimap = None
         assert login.run(2) == 1
