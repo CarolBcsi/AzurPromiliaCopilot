@@ -78,6 +78,8 @@ RAW_FRAME_AGE = 1.0
 CLICK_LATE = 2.0
 # The picture is told late in the log from this many seconds on, and in time again below the second number
 PICTURE_LATE = (1.5, 0.7)
+# Seconds between two lines with the number while nothing happens
+PICTURE_LATE_LOG = 600.
 # The X and the return arrow of the pages lie over the icon 角色 of the world HUD, a late tap on one that is gone opens
 # that page (live 12-24, a walk stood under it for a minute)
 CLOSE_OVER_HUD = ('MENU_CLOSE', 'MENU_BACK')
@@ -182,6 +184,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
     picture_late = 0.
     _late_since = 0.
     _late_most = 0.
+    _late_told = 0.
 
     def __init__(self, config):
         super().__init__(config)
@@ -808,6 +811,9 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             return
         late /= 1000
         self.picture_late = late
+        if time.time() - self._late_told >= PICTURE_LATE_LOG:
+            self._late_told = time.time()
+            logger.attr('PictureLate', f'{late:.2f}s')
         if not self._late_since and late >= PICTURE_LATE[0]:
             self._late_since, self._late_most = time.time(), late
             logger.warning(f'CloudWeb picture {late:.1f}s late')
@@ -867,7 +873,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         self._late_note(meta.get('late'))
         self._frame_note(
             f'CloudWeb frames from the decoder: {meta["format"]} {meta["w"]}x{meta["h"]} {meta["matrix"]} '
-            f'{"full" if meta["full"] else "limited"}')
+            f'{"full" if meta["full"] else "limited"}'
+            f'{"" if "late" in meta else ", how late they are is not told"}')
         return image
 
     def screenshot_method(self) -> np.ndarray:
