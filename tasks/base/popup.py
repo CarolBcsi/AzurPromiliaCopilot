@@ -1,8 +1,10 @@
+import re
+
 from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from assets.base.page.asset import MENU_CLOSE
+from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from assets.base.popup.asset import (
     ADVENTURE_MAP_CHECK,
     APPEARANCE_CHECK,
@@ -23,8 +25,8 @@ from assets.base.popup.asset import (
 from assets.explore.asset import EXPLORE_PANEL_CHECK, MG_DRAWER_HEADER_JP
 from assets.freebies.asset import SIGNIN_CHECK
 from assets.kiboduel.asset import (
-    DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_GUIDE_DRAG, DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE, DUEL_LEVEL_UP,
-    DUEL_PAUSE, DUEL_REGION_CHECK)
+    DUEL_AREA_FLORIS, DUEL_AREA_SPROUT, DUEL_AREA_VILLAGE, DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_GUIDE_DRAG,
+    DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE, DUEL_LEVEL_UP, DUEL_MAP_CHECK, DUEL_PAUSE)
 from assets.map.control.asset import MOUNT_ROULETTE_CHECK, SNACK_BAG_CHECK, SNACK_BAG_CLOSE
 from assets.story.asset import (
     STORY_AUTO, STORY_HIDE, STORY_REMIND_OFF, STORY_SKIP, STORY_SKIP_QUESTION, STORY_SUMMARY_CHECK)
@@ -36,6 +38,9 @@ from module.ocr.ocr import Ocr
 
 # Sign-in page 来自星海的礼赠: x centres of the day tiles 01..07
 SIGNIN_TILE_X = (347, 444, 541, 639, 736, 833, 931)
+# Rewards claimed in one loop at most. claims_forget() empties the click record, it no longer ends a loop without a
+# timeout where the page of a reward comes each time and the claim stays
+CLAIMS_MAX = 40
 # The X of 星愿家私
 PREMIUM_SHOP_CLOSE = ClickButton((1220, 20, 1255, 55), name='PREMIUM_SHOP_CLOSE')
 # 剧情梗概, the synopsis card of a chapter: where its button 跳过剧情 is looked for, and its label
@@ -43,8 +48,14 @@ OCR_STORY_SUMMARY = Ocr((560, 440, 1280, 690), name='OCR_STORY_SUMMARY')
 # The right arrow of a guide card, dimmed on its last page
 GUIDE_CARD_NEXT = ClickButton((1105, 295, 1155, 340), name='GUIDE_CARD_NEXT')
 STORY_SUMMARY_SKIP = '跳过剧情'
+STORY_SUMMARY_TAP = 'STORY_SUMMARY_SKIP'
 # Seconds the tick on 本次登录不再提示 may take to show, then the question is confirmed as it is
 STORY_REMIND_WAIT = 5
+# A spot of the duel map right of the list of duelists (9 rows reach y 657): a tap there closes a panel of the map (JP
+# 12-18). Under the row with 一键放生 of a kibo's showcase (y 616-657), which can come up over the panel at that moment
+DUEL_MAP_BLANK = ClickButton((300, 668, 330, 694), name='DUEL_MAP_BLANK')
+# Tries in a row to close a panel over the duel map, 3 s apart, then it is left to the guard against repeated clicks
+DUEL_PANEL_TRIES = 6
 # 返回 of the page that shows a new 外观, left of 前往更换
 APPEARANCE_BACK = ClickButton((800, 638, 994, 668), name='APPEARANCE_BACK')
 # Full-screen overlays with "点击空白处继续" / "点击空白处关闭" at bottom-center (e.g. 普罗米利亚奇波乘骑天赋)
@@ -68,6 +79,8 @@ MINIGAME_INTRO_CLOSE = ClickButton((1218, 18, 1258, 56), name='MINIGAME_INTRO_CL
 _MINIGAME_FORBIDDEN_TOKENS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力',
                               '購入', '課金', 'お別れ', '解散', '削除', 'ステラカード', 'スタミナ')
 _MINIGAME_HEADER_TOKENS = ('奖励条件', '奖动条', '奖励条', '挑战条件', '达成条件', '挑战目标', '報酬条件')
+# OCR on the bright translucent drawer often misreads 励 as 团/国/助 (e.g. 奖团条件, 奖国条件)
+_MINIGAME_REWARD_OCR_RE = re.compile(r'奖.条件')  # cn-only: JP drawer uses 報酬条件 / MG_DRAWER_HEADER_JP
 
 
 def read_minigame_reward_header(img) -> str:
@@ -108,12 +121,16 @@ EXPLORE_SECRET_CLOSE = ClickButton((1222, 24, 1254, 56), name='EXPLORE_SECRET_CL
 OCR_PUZZLE_GRID = Ocr((500, 88, 780, 130), name='OCR_PUZZLE_GRID')
 PUZZLE_GRID_CLOSE = ClickButton((1100, 160, 1180, 220), name='PUZZLE_GRID_CLOSE')
 # 奇波解谜网格 -> 编辑网格 editor screen ('EXCHANGE' / '从左侧列表内选择奇波替换'): closes via top-right circular X
-PUZZLE_GRID_EDITOR_CLOSE = ClickButton((1224, 6, 1264, 46), name='PUZZLE_GRID_EDITOR_CLOSE')
+# The place of KIBO_EXCHANGE_CLOSE where the X itself is not recognised: the same button for the interval and the record
+PUZZLE_GRID_EDITOR_CLOSE = ClickButton((1224, 6, 1264, 46), name='KIBO_EXCHANGE_CLOSE')
 # 坐骑轮盘 overlay (opened by long-pressing MOUNT_BUTTON): empty upper-right scenery away from all HUD icons
 MOUNT_ROULETTE_DISMISS = ClickButton((880, 160, 960, 220), name='MOUNT_ROULETTE_DISMISS')
 
 
 class PopupHandler(ModuleBase):
+    # Tries in a row to close the panel over the duel map
+    duel_panel_tries = 0
+
     def handle_reward(self, interval=2):
         """
         The "获得" popup that lists obtained items, closed by clicking the blank area below
@@ -124,6 +141,26 @@ class PopupHandler(ModuleBase):
         if self.appear_then_click(GET_REWARD, interval=interval):
             return True
         return self.handle_appearance(interval=interval)
+
+    def claims_forget(self, button, pages=(GET_REWARD,)):
+        """
+        Six rewards claimed one after the other are no clicks repeated on a stuck screen, the click record would take
+        them for two buttons in turn. To be called before the next claim: a page of a reward that was closed after the
+        last one proves that one. A claim that brings nothing stays in the record, and so does a page that does not
+        close. The loop needs an end of its own, a timeout or CLAIMS_MAX.
+
+        Args:
+            button (Asset | ClickButton): What is claimed with
+            pages (tuple[Asset | ClickButton]): What the pages of a reward are closed with
+        """
+        record = [str(name) for name in getattr(self.device, 'click_record', ())]
+        claim, closed = str(get_button(button)), [str(get_button(page)) for page in pages]
+        if claim not in record or not any(name in closed for name in record[record.index(claim):]):
+            return
+        if any(self.appear(page) for page in pages if hasattr(page, 'templates')):
+            return
+        for name in (claim, *closed):
+            self.device.click_record_remove(name)
 
     def handle_duel_level_up(self, interval=2):
         """
@@ -342,12 +379,19 @@ class PopupHandler(ModuleBase):
                     return False
             if self.appear_then_click(POPUP_CONFIRM, interval=interval):
                 logger.info('Story skip: confirm')
+                # The question proves that SKIP took: six talks in a row are not two buttons in turn. A question that
+                # stays is still counted
+                self.device.click_record_remove(STORY_SKIP)
                 return True
             return False
         if self.appear(STORY_SKIP) and (self.appear(STORY_AUTO) or self.appear(STORY_HIDE)):
+            card = self.appear(STORY_SUMMARY_CHECK)
             if self.appear_then_click(STORY_SKIP, interval=interval):
                 logger.info('Story skip')
                 self.story_skip_timer.reset()
+                # The synopsis of the chapter before went, a scene of several has one for each
+                if not card:
+                    self.device.click_record_remove(STORY_SUMMARY_TAP)
                 return True
             return False
         # Chapters with a synopsis (isSkip=2 in the story table, 575 of 3209 stories) answer SKIP with
@@ -359,13 +403,12 @@ class PopupHandler(ModuleBase):
             self.story_summary_timer.reset()
             for result in OCR_STORY_SUMMARY.matched_ocr(self.device.image, STORY_SUMMARY_SKIP):
                 logger.info('Story skip: 剧情梗概')
-                self.device.click(result.button)
+                # One name however the label is read, a card that stays is counted
+                self.device.click(ClickButton(result.box, name=STORY_SUMMARY_TAP))
                 self.story_skip_timer.reset()
-                # A chapter skipped is progress: a scene of several chapters repeats SKIP and 跳过剧情 (live 12-04,
-                # 到达领主宅 took four, GameTooManyClickError between the two buttons); the callers' timeouts end
-                # a skip that does not take
+                # The card proves that SKIP took: a scene of several chapters repeats SKIP and 跳过剧情 (live 12-04,
+                # 到达领主宅 took four, GameTooManyClickError between the two buttons)
                 self.device.click_record_remove(STORY_SKIP)
-                self.device.click_record_remove(result.button)
                 return True
         return False
 
@@ -386,6 +429,8 @@ class PopupHandler(ModuleBase):
             return False
         if self.appear_then_click(GUIDE_CARD_CLOSE, interval=interval):
             logger.info('Guide card: close')
+            # Its last page is reached, the next card starts over
+            self.device.click_record_remove(GUIDE_CARD_NEXT)
             return True
         if self.click_interval(GUIDE_CARD_NEXT, interval=interval):
             logger.info('Guide card: next page')
@@ -416,19 +461,46 @@ class PopupHandler(ModuleBase):
             return True
         return False
 
-    def handle_duel_region(self, interval=3):
+    def is_duel_map_free(self):
         """
-        The panel 地区等级 left open over the duel map: MENU_BACK seems to show on it but does nothing, the back key
-        closes it.
+        Returns:
+            bool: If no panel lies over the right side of the duel map. The return arrow is white and not seen on a
+                bright map, the emblem of the area at the bottom right is
+
+        Pages:
+            in: page_duel_map
+        """
+        return any(self.appear(b) for b in (MENU_BACK, DUEL_AREA_SPROUT, DUEL_AREA_VILLAGE, DUEL_AREA_FLORIS))
+
+    def handle_duel_panel(self, interval=3):
+        """
+        A panel left open over the duel map (地区等级, the duelist selected) covers the return arrow of the map, and the
+        page graph would tap at the covered arrow until GameTooManyClickError (12-24, 27 taps). The back key and a tap
+        on the free map in turn: JP 1.0.0 ignores the back key on this map, the tap closed 地区等级 there (12-25).
 
         Returns:
-            bool: If closed
+            bool: If tried to close one
         """
-        if self.appear(DUEL_REGION_CHECK, interval=interval):
-            logger.info('Duel region panel left open: close it')
-            self.device.key_back()
-            return True
-        return False
+        if not self.appear(DUEL_MAP_CHECK):
+            self.duel_panel_tries = 0
+            return False
+        if self.is_duel_map_free():
+            self.duel_panel_tries = 0
+            # While the free map fades out its arrow and emblem go before its title: no key into the next page
+            self.interval_reset(DUEL_MAP_BLANK, interval=interval)
+            return False
+        if self.duel_panel_tries >= DUEL_PANEL_TRIES or not self.interval_is_reached(DUEL_MAP_BLANK, interval=interval):
+            return False
+        self.interval_reset(DUEL_MAP_BLANK, interval=interval)
+        logger.info('A panel is left open over the duel map: close it')
+        if self.duel_panel_tries % 2:
+            self.device.click(DUEL_MAP_BLANK)
+        else:
+            # Under the name of the tap: with the return arrow of the page graph the two would be three buttons in turn,
+            # which click_record_check() never takes for a stuck screen
+            self.device.key_back(name=str(DUEL_MAP_BLANK))
+        self.duel_panel_tries += 1
+        return True
 
     @cached_property
     def click_blank_timer(self):
@@ -489,7 +561,13 @@ class PopupHandler(ModuleBase):
         # Suppressed while WorldMinigames is actively clicking MINIGAME_START_BUTTON to enter a challenge.
         if can_check_mg and not getattr(self, '_mg_entering_challenge', False):
             reward_hdr = read_minigame_reward_header(img)
-            if is_minigame_reward_header(reward_hdr):
+            # Closing an accidental drawer via X is safe even when OCR misreads 励 as 团/国
+            # (keep is_minigame_reward_header strict for challenge entry in runner.py).
+            header_ok = is_minigame_reward_header(reward_hdr) or (
+                bool(_MINIGAME_REWARD_OCR_RE.search(reward_hdr))  # cn-only: JP uses 報酬条件 / MG_DRAWER_HEADER_JP
+                and not any(bad in reward_hdr for bad in _MINIGAME_FORBIDDEN_TOKENS)
+            )
+            if header_ok:
                 start_lbl = OCR_MINIGAME_START.ocr_single_line(img).replace(' ', '')
                 if is_minigame_start_label(start_lbl) or ('s内' in reward_hdr.lower() and not start_lbl):
                     if self.click_interval(MINIGAME_INTRO_CLOSE, interval=interval):

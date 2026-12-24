@@ -285,6 +285,11 @@ class SoulChoice(UI):
             logger.info('灵子 choice: off, or the team not read in this run')
             self.soul_choice_close()
             return False
+        if sum(self.team_professions.values()) < TEAM_SIZE:
+            # One whose tag was not read would count as one who needs none of them
+            logger.warning('灵子 choice: not every member of the team was read, the box is kept')
+            self.soul_choice_close()
+            return False
         # 已拥有 of each card shows when it is selected
         owned = []
         for index, soul in enumerate(souls):

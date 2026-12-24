@@ -76,6 +76,13 @@ RAW_FRAME_AGE = 1.0
 # A click on a picture older than this many seconds is told in the log: a picture is 0.1 s old when it is given, at
 # most 1.1 s (live 12-24, 3,748 of them), the rest is what the task took to read it
 CLICK_LATE = 2.0
+# The picture is told late in the log from this many seconds on, and in time again below the second number
+PICTURE_LATE = (1.5, 0.7)
+# Seconds between two lines with the number while nothing happens
+PICTURE_LATE_LOG = 600.
+# The X and the return arrow of the pages lie over the icon 角色 of the world HUD, a late tap on one that is gone opens
+# that page (live 12-24, a walk stood under it for a minute)
+CLOSE_OVER_HUD = ('MENU_CLOSE', 'MENU_BACK')
 # Answers of grabRaw() that pass by themselves. Any other one for RAW_FRAME_REFUSED seconds and RAW_FRAME_TRIES looks
 # in a row and this browser is not asked again: a frame that is fetched and cannot be used costs more than the PNG
 # alone. The seconds are for a page that is being replaced, it answers with errors
@@ -89,6 +96,11 @@ RAW_FRAME_REFUSED = 10.
 STREAM_WAIT = 180.
 QUEUE_WAIT = 900.
 QUEUE_LIMIT = 3 * 3600.
+# Seconds a new connection of a running game has to bring its first picture. Live 12-24, three of them: 2 to 5 s, no
+# video at all in between, and the look then took the game for closed. The old track, if it goes on, is as good after
+# RECOVER_KEPT
+RECOVER_WAIT = 20.
+RECOVER_KEPT = 5.
 _QUEUE_TEXT = re.compile('排队中|正在排队|当前排队|预计等待|预计排队')
 
 
@@ -168,6 +180,11 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
     is_cloud_web = True
     package = 'cloud.manjuu.promilia'
     orientation = 0
+    # Seconds the last picture was behind the game, time.time() since when it is late, and the most since then
+    picture_late = 0.
+    _late_since = 0.
+    _late_most = 0.
+    _late_told = 0.
 
     def __init__(self, config):
         super().__init__(config)
@@ -782,6 +799,31 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             self._frame_notes.add(text)
             (logger.warning if warn else logger.info)(text)
 
+    def _late_note(self, late: float | None) -> None:
+        """
+        Tell in the log when the picture begins to run behind the game and when it has caught up: 12-24 23:18 a walk ran
+        on for seconds after the stick was let go, and three taps on the big map showed nothing while it was open.
+
+        Args:
+            late: Milliseconds behind the quickest frame of the connection, None if the browser does not tell
+        """
+        if late is None:
+            return
+        late /= 1000
+        self.picture_late = late
+        if time.time() - self._late_told >= PICTURE_LATE_LOG:
+            self._late_told = time.time()
+            logger.attr('PictureLate', f'{late:.2f}s')
+        if not self._late_since and late >= PICTURE_LATE[0]:
+            self._late_since, self._late_most = time.time(), late
+            logger.warning(f'CloudWeb picture {late:.1f}s late')
+        elif self._late_since:
+            self._late_most = max(self._late_most, late)
+            if late < PICTURE_LATE[1]:
+                logger.info(f'CloudWeb picture in time again after {time.time() - self._late_since:.0f}s, '
+                            f'{self._late_most:.1f}s late at most')
+                self._late_since = 0.
+
     @staticmethod
     def _to_screen_size(image: np.ndarray) -> np.ndarray:
         """Normalize the 16:9 tiers of the stream (e.g. 854x480 / 1600x900 / 1920x1080) to 1280x720"""
@@ -828,9 +870,11 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         # The page runs on the clock of this computer, but nothing relies on it: the page looked between the two
         age = meta['age'] / 1000
         self._frame_time = limit_in(meta['at'] / 1000, before - age, after - age)
+        self._late_note(meta.get('late'))
         self._frame_note(
             f'CloudWeb frames from the decoder: {meta["format"]} {meta["w"]}x{meta["h"]} {meta["matrix"]} '
-            f'{"full" if meta["full"] else "limited"}')
+            f'{"full" if meta["full"] else "limited"}'
+            f'{"" if "late" in meta else ", how late they are is not told"}')
         return image
 
     def screenshot_method(self) -> np.ndarray:
@@ -1040,31 +1084,75 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 pass
 
     def recover_input_stream(self) -> str:
-        """Attempt in-place Welink DataChannel/WebRTC reconnect when game stream stops responding to touch."""
+        """
+        Attempt in-place Welink DataChannel/WebRTC reconnect when game stream stops responding to touch. Comes back
+        with the first picture of the new connection, or after RECOVER_WAIT seconds without one.
+        """
         if self._cdp is None or not self._cdp.is_connected:
             return 'disconnected'
+        logger.attr('PictureLate', f'{self.picture_late:.1f}s')
         try:
             self._eval('window.__apcBridge && window.__apcBridge.releaseAll()', timeout=3.0)
             res = self._eval('window.__apcBridge ? window.__apcBridge.recoverStream() : "no_bridge"', timeout=5.0)
             logger.info(f'CloudWeb recover_input_stream: {res}')
+            if res == 'reconnected':
+                self._recover_wait()
             return str(res)
         except Exception as e:
             logger.warning(f'CloudWeb recover_input_stream failed: {e}')
             return 'error'
 
+    def _recover_wait(self) -> bool:
+        """
+        Returns:
+            bool: If the new connection shows a picture. Until then the video has the last one of the old connection
+                or none, neither says anything about the game.
+        """
+        start = time.monotonic()
+        while (waited := time.monotonic() - start) < RECOVER_WAIT:
+            st = self._eval('window.__apcBridge.status()', timeout=5.0) or {}
+            if st.get('hasVideo') and st.get('trackLive') and (st.get('trackNew') or waited >= RECOVER_KEPT):
+                logger.info(f'CloudWeb picture is back after {waited:.1f}s')
+                return True
+            if st.get('sessionTerminated') or st.get('fatalError'):
+                break
+            time.sleep(0.2)
+        logger.warning(f'CloudWeb no picture {waited:.0f}s after the new connection')
+        return False
+
     def click(self, button, control_check=True) -> None:
         button = get_button(button)
+        # The taps of multi_click() are not judged by the picture before them
+        late = time.time() - self.frame_time if control_check and self.frame_time else 0.
+        if late > CLICK_LATE and str(button) in CLOSE_OVER_HUD and self._close_gone(button):
+            logger.info(f'No click: {button} was seen {late:.1f}s ago and is gone')
+            return
         if control_check:
             self.handle_control_check(button)
         x, y = random_rectangle_point(button.button)
         x, y = ensure_int(x, y)
         logger.info('Click %s @ %s' % (point2str(x, y), button))
-        # The taps of multi_click() are not judged by the picture before them
-        if control_check and self.frame_time and time.time() - self.frame_time > CLICK_LATE:
-            logger.info(f'Late click: {button} was seen {time.time() - self.frame_time:.1f}s ago')
+        if late > CLICK_LATE:
+            logger.info(f'Late click: {button} was seen {late:.1f}s ago')
         builder = self.touch
         builder.down(x, y).commit().wait(50).up().commit()
         builder.send()
+
+    def _close_gone(self, button) -> bool:
+        """
+        Look again at an X or a return arrow seen a while ago.
+
+        Returns:
+            bool: If the new picture does not show it any more. False too if the old one does not: the caller found it
+                in another way, e.g. dark on white
+        """
+        def shown():
+            return bool(button.match(self.image)) or bool(button.match_template_white(self.image))
+
+        if not shown():
+            return False
+        self.screenshot()
+        return not shown()
 
     def multi_click(self, button, n, interval=(0.1, 0.2)) -> None:
         button = get_button(button)

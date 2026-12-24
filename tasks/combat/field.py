@@ -8,6 +8,7 @@ from module.base.button import ClickButton
 from tasks.combat.boss_catch import (
     STAGE2_MARGIN,
     boss_bar,
+    boss_name_fits,
     boss_name_is_special,
     boss_name_says_special,
     boss_name_ocr,
@@ -190,6 +191,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     # special kibo: it is not hit, whatever SpecialKibo.Unproven says (the owner's rule, 12-24). Until the plate of an
     # enemy of this task was read and attacked
     _field_turned = False
+    # The HP bar of a boss in the last field_fight(): if it was shown, and the names read off it
+    _field_boss_shown = False
+    _field_boss_names = ()
 
     def field_timers_reset(self):
         """
@@ -667,6 +671,35 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         logger.info('Retreat')
         self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=FIELD_RETREAT_RUN)
 
+    def field_boss_met(self, boss):
+        """
+        A fight that is won near the spot of a boss is not always one with it.
+
+        Args:
+            boss (WorldBoss):
+
+        Returns:
+            bool: If the last field_fight() was with `boss`: its HP bar was shown and has no other name
+        """
+        fits = [boss_name_fits(name, boss) for name in self._field_boss_names]
+        if True in fits:
+            return True
+        return self._field_boss_shown and False not in fits
+
+    def field_boss_result(self, result, boss):
+        """
+        Args:
+            result (str): What field_fight() returned at the spot of `boss`
+            boss (WorldBoss):
+
+        Returns:
+            str: 'none' for a win over something else, the boss is not there then
+        """
+        if result == 'win' and not self.field_boss_met(boss):
+            logger.info(f'A fight was won, but not with {boss.cn}: its HP bar was not shown')
+            return 'none'
+        return result
+
     def field_fight(
         self,
         timeout=240,
@@ -730,6 +763,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         looks_on = 0
         self._field_idle = False
         aways = 0
+        self._field_boss_shown, self._field_boss_names = False, []
         boss_seen = boss_name_reads = 0
         boss_since = 0.
         boss_confirmed_normal = 0
@@ -849,6 +883,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                                 break
                             continue
                         elif boss_name:
+                            self._field_boss_names.append(boss_name)
                             boss_shiny_hits = 0
                             boss_confirmed_normal += 1
                     if catch_hp > 0 and boss_hp is not None and 0.0 < boss_hp <= catch_hp:
@@ -893,6 +928,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if combo:
                     combo_ever_seen = True
                 boss_active = bar is not None and boss_seen >= 2 and now - boss_since >= FIELD_CONFIRM
+                self._field_boss_shown = self._field_boss_shown or boss_active
                 eff_final_hp = boss_hp
                 boss_unknown = catch_hp > 0 and boss_hp is None and (bar is not None or boss_was_read)
                 if catch_hp > 0 and eff_final_hp:
@@ -1252,6 +1288,11 @@ class FieldWorldGuard:
 
     def field_special_marker(self):
         return self.handle_special_marker()
+
+    def special_seen_first(self):
+        # The second look may miss it, nothing is hit until it is over and no fight is started for a while
+        self.control_release()
+        self._field_kibo_at = time.time()
 
     def field_special_now(self):
         self.device.screenshot()

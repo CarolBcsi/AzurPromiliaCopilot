@@ -51,6 +51,7 @@ python -m module.config.gen                               # 配置选项由关�
 | `tasks/world/keywords` | `WorldBoss` | 大世界首领 7、头目 18、幻域兽 2：位置、落点、怪物组、可捕捉的奇波、出现条件、首通宝箱奖励（`world_filter_mark` type 11 / 96、`world_enemy_group`、`boss_first_chest_drop`） |
 | `tasks/gather/keywords` | `GatherCategory`、`GatherItem`、`CollectionBuilding` | 采集物页签 5 个、采集物 48 种（道具、产出它的 spawner、各地图节点数）、野外采集建筑 36 座（`world_collecting`、`home_collection_world`） |
 | `tasks/kibo/keywords` | `KiboSpecies`、`KiboEgg`、`KiboLabour` | 奇波 258 种（属性、阶别、可否捕捉、栖息地点、劳作工种与评分、野外摆放数）、奇波蛋 94 种（孵化时间、能确定时孵出的奇波）、工种 9 个（`pet`、`pet_home_talent`、`pet_egg`、`home_labor_type`） |
+| `tasks/kibo/keywords` | `KiboSource` | 图鉴 216 种奇波从哪来：`fights` 战斗（营地 `enemy_fixed` / 随机事件 `enemy_random` / 头目 `boss`：地图、位置、怪物组、七档地图难度下的最高等级）、`bosses` 大世界首领、`egg_shops` / `egg_wild` 奇波蛋。野外能抓的地方只有营地和首领，规则见下 |
 | `assets/map/<plane>/objects.json` | — | 地图上全部静态摆放物（约 9000 个 / 张），按分类（`stone` `ore` … `chest` `astraxiom` `challenge` `kibo_puzzle` `wumi` `enemy_fixed` `boss` `kibo` `kibo_egg` `star_node` `collection_building` …）列出 `[x, z, y, id, spawner, region, ref]`；`ref` 的含义写在文件头（怪物组 / 奇波 / 奇波蛋 / 标记点）；文件头还有刷新规则 `reborn`（spawner → `spawnerReborn`）和出现条件 `appear`（物件 → `appearCond`） |
 | `assets/map/<plane>/walk.{png,json}` | `nav_meshes` | 路线规划用的可走网格，2 m 一格：不可达 / 陆地 / 水 / 道路 / 贴近障碍，由 `dev_tools/route_extract.py` 从游戏为场景烘焙的导航网格（角色半径 0.5 m、坡度 50°、台阶 0.45 m）生成：网格按 0.5 m 栅格化，上下两层（桥和桥下的河、悬崖顶和崖下的地面），相邻地面高差超过 1 m 且没有一层接得上的是悬崖；一格一半以上没有地面为不可达，离不可达 1.25 m 以内为「贴近障碍」（代价 3，绕得开就绕），网格的水与道路标签（tag 1 / 4）为水和道路；边界和空气墙 SDF、离已知点 120 m 以外仍为不可达。没有导航网格的地图仍用 4 m 的贴图网格（水的颜色模型、物件位置和高度）。终点在不可达格（矿在石头上、果树）时从 6 m 内最近的可走格起算，也不在网格上相连的小岛上找路 |
 | `assets/map/<plane>/navmesh.npz` | `nav_meshes` | 可玩区域内的导航网格三角形（x、z）、标签、连接与图块交界处的通道，以及玩家在网格各连通块之间的连接（`player_*`：台阶 ≤ 0.6 m、跳上 ≤ 1.5 m、跳过 ≤ 2.5 m 的缺口、跳下 ≤ 6 m（单向），两端边界相对且中间没有更高的地面；上限为估计值，未实测），由 `route_extract.py grid` 一并生成；路径经过这些连接时，起跳点是带 `kind`（step / jump / gap / drop）与 `height` 的 `LinkPoint`，下一个点是落点；`tasks/map/route/navmesh.py` 在三角形上做 A*，再用漏斗算法拉直（贴墙的通道端点内收 0.6 m）。`WalkGrid.path()` 先问网格：两端在同一连通块、不穿过网格里网格不知道的障碍（灌木、矿、卡住过的格子；穿过时去掉那几个三角形再问，最多 6 次）、长度不超过直线的 1.5 倍或 +10 m 时用它，否则用格子 A* |
@@ -101,6 +102,16 @@ ore = GatherItem.find('风铜矿')                     # 产出它的节点：ob
 - `rotation`（`mapRotation`）是世界顺时针转入贴图的角度：家园 90°（东在贴图下方），夏露露村 180°；用场景物件叠在贴图上核对过。
 - 贴图本身不在 APC 仓库里：切块、总览、SDF 遮罩和图标在数据仓库 `apc/map_textures/`（无损 WebP，`map_textures.json` 记录资源路径、尺寸、所属地图和行列），定位用的特征图由 `dev_tools/map_extract.py` 生成。
 - 区域多边形会重叠（等级区跨区域），`at()` 取包含该点的最小多边形；区域多边形没盖到的地方，`MapRegion.at()` 用该点所在等级区或地点的上级区域。
+
+### 大世界：奇波在哪能抓
+
+唯一的规则在 `tasks/kibo/target.py` 的 `camp_fights()`，刷种、收集、星结、图鉴计划都用它：
+
+- **能抓的是营地**：`KiboSource.fights` 里有怪物组的战斗，去掉头目本身和头目 25 米内的。头目另走 `WorldBoss`。离地 15 米以上的 6 处（鸟和摩空球，19 到 113 米）也去掉，卡扔不到：`target.AIR_CAMPS`，测试拿导航网格核对；没有哪种奇波因此没地方可去。其余悬空的营地都在 10 米内，照常去。
+- **场景里的奇波摆放（`objects.json` 的 `kibo` 分类，854 个）不是**：没有怪物组，是夏露露村的居民或等任务的角色（752 个 `initStatus` 为 1）。12-02 到 12-24 的日志：105 次到了附近没有营地的摆放点，一次奇波都没见到；抓到的 30 只，38 米内都有营地。所以 `KiboSource` 里没有它们，小游戏仍把 `kibo` 分类当障碍物用。
+- **`initStatus`**（场景表 `worldmap_<场景>`）：1 表示一开始关着，任务走到才打开；投影里是 `off`。生成 `fights` 时去掉这些战斗（目前是怪物组 476、523 共 4 处，森彩灵蝶和怯影之翼的剧情战），游戏更新后自动跟着变。
+- **营地等级**（`fights` 最后一项）：地图难度 I 到 VII 时这个怪物组的最高等级，0 是该地图没有这一档（弗利斯城邦从 II 开始）。来自 `enemy_pack.levelAreaParameter` 选出的等级区和 `world_difficulty_obj_level`。和 12-20/21 实机的 76 个名牌比：读对的都和表一致。选点用它，动手前以名牌上的等级为准（`kibo_beatable()`）。
+- **营地刷新**（`spawnerReborn`）：抓完 10 分钟后回来（`6|600`），要传送一次才看得到；三处例外见 `target.reborn_seconds()`。12-21 的保留画面：抓过后 17 分钟到 18 小时回去 9 次，9 次都有奇波；第一次到营地 36 次，30 次看得到本营地的奇波（名字、等级和方向核对过，另有 1 次分不清是不是旁边营地的）。0.4.20 及以前只认得出其中 19 次，所以旧记录里的「没有奇波」不算数（`target.LOOK`）。样本只有雾叶密林一带的蝴蝶和蝙蝠；17 分钟以内没有实机数据，10 分钟来自表格。相反的旧记录：12-07 到 12-16 缘岩山地的菜鸡、加杜抓过后，到第二天 04:00 之后去看仍是空的，24 到 32 小时后才又见到；那时用的是旧的识别，可能是看漏。
 
 ### 大世界：路线
 

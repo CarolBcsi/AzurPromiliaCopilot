@@ -199,7 +199,9 @@ class SimReward(SimPage):
             if ready:
                 confirm.clear()
                 x, y = ready[0].center
-                if self.click_interval(ClickButton((x - 25, y - 8, x + 25, y + 8), name='SIM_CLAIM'), interval=3):
+                button = ClickButton((x - 25, y - 8, x + 25, y + 8), name='SIM_CLAIM')
+                self.claims_forget(button)
+                if self.click_interval(button, interval=3):
                     logger.info('Claim a reward of the training sim')
                 continue
             if rows and confirm.start().reached():

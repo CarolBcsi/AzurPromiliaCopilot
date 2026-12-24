@@ -120,6 +120,8 @@ KIBO_PAGE_MAX = 99
 # A turn of the house that does not show a new number is tapped again this many times, waiting this long each
 KIBO_FLIP_TRIES = 3
 KIBO_FLIP_WAIT = 2.0
+# Times a member is put in the same slot of 快捷编队 before that is given up
+TEAM_SLOT_TRIES = 4
 # Scenery on the left, nothing to tap there
 KIBO_CARD_CLOSE = ClickButton((60, 230, 110, 270), name='TEAM_KIBO_CARD_CLOSE')
 KIBO_NEXT = ClickButton((1198, 380, 1238, 424), name='TEAM_KIBO_NEXT')
@@ -792,6 +794,7 @@ class TeamSet(World):
         Pages:
             in: 快捷编队
         """
+        tries = {}
         for round_ in range(max_rounds):
             self.device.screenshot()
             cards = self.team_cards_read(names=True)
@@ -809,6 +812,10 @@ class TeamSet(World):
             want = names[i - 1]
             if want not in by_name:
                 logger.warning(f'{want} is not on the cards, skipped')
+                return False
+            tries[i] = tries.get(i, 0) + 1
+            if tries[i] > TEAM_SLOT_TRIES:
+                logger.warning(f'Slot {i} does not show {want} after {TEAM_SLOT_TRIES} tries')
                 return False
             logger.info(f'Slot {i}: {want} (round {round_ + 1})')
             self.device.click(ClickButton((SLOT_X[i - 1] - 50, SLOT_Y - 55, SLOT_X[i - 1] + 50, SLOT_Y + 55),

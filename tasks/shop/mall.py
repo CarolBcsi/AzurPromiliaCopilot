@@ -178,13 +178,14 @@ class MallShop(ShopClerk):
         """
         return MALL_BALANCE[shop].ocr_single_line(self.device.image)
 
-    def mall_trade(self, shop, conf):
+    def mall_trade(self, shop, conf, **plan_kwargs):
         """
         Buy what the plan asks for in one shop of the 商城.
 
         Args:
             shop (Shop):
-            conf: The config group of the shop, Filter
+            conf: The config group of the shop, Filter and KeepNext
+            **plan_kwargs: plan_purchase(), instead of what the group says
 
         Returns:
             list[tuple[ShopGoods, int]]: Bought
@@ -199,8 +200,9 @@ class MallShop(ShopClerk):
         if balance < 0:
             logger.warning(f'{shop.cn}: balance not read, buy nothing')
             return []
-        bought = self.shop_trade(MALL_GRID, MALL_DIALOG, shop.goods, balance, filter_text=conf.Filter,
-                                 record=self.shop_codex, labour=self.shop_labour)
+        plan_kwargs = {'filter_text': conf.Filter, 'keep': shop.goods if conf.KeepNext else None, **plan_kwargs}
+        bought = self.shop_trade(MALL_GRID, MALL_DIALOG, shop.goods, balance,
+                                 record=self.shop_codex, labour=self.shop_labour, **plan_kwargs)
         if bought:
             after = self.shop_balance(lambda: self.mall_balance(shop))
             logger.attr('Balance', f'{balance} -> {after}, spent {spent(bought)}')

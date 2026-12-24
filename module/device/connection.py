@@ -244,25 +244,48 @@ class Connection(DeviceBase):
         result = self.adb.shell(cmd, timeout=timeout)
         return result.stdout.decode('utf-8', errors='replace')
 
-    @retry
-    def adb_exec_out(self, cmd, timeout=20):
+    def adb_exec_out_once(self, cmd, timeout=20, patience=None):
         """
-        Run a command and get its raw output, the bytes are never touched by a pty
+        Run a command and get its raw output, the bytes are never touched by a pty. One try
 
         Args:
             cmd (str):
             timeout (int | float):
+            patience (int | float): Seconds after which on_blind() is called once, the output is waited for all the same
 
         Returns:
             bytes:
         """
+        def receive(stream):
+            if patience is None or patience >= timeout:
+                return stream.recv_until_close(timeout=timeout)
+            try:
+                return stream.recv_until_close(timeout=patience)
+            except AdbStreamTimeout:
+                # What came so far stays in the stream
+                self.on_blind()
+                return stream.recv_until_close(timeout=timeout - patience)
+
         try:
             with self.adb.open_stream(f'exec:{cmd}') as stream:
-                return stream.recv_until_close(timeout=timeout)
+                return receive(stream)
         except AdbStreamClosed:
             # exec service is missing on very old devices
             with self.adb.open_stream(f'shell:{cmd}') as stream:
-                return stream.recv_until_close(timeout=timeout)
+                return receive(stream)
+
+    def on_blind(self):
+        """
+        The picture of the game is late, nobody sees what is going on
+        """
+        pass
+
+    @retry
+    def adb_exec_out(self, cmd, timeout=20):
+        """
+        adb_exec_out_once() that reconnects and tries again
+        """
+        return self.adb_exec_out_once(cmd, timeout=timeout)
 
     def adb_shell_stream(self, cmd):
         """

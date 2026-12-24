@@ -22,6 +22,7 @@ How it goes on the Android client (CN 1.0.1, 1280x720, found live on 2026-12-02)
 import re
 import time
 from dataclasses import dataclass
+from functools import wraps
 
 import cv2
 import numpy as np
@@ -40,7 +41,7 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.base.ui import UI
 from tasks.kibo.card import FAMILIES
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.plate import kibo_plates
+from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, lock_progress
 
 # Where the throw button is held, the centre of its glyph; riding a mount it is at (1023, 526). The attack button of the
@@ -434,13 +435,32 @@ class _CardSelectionUnconfirmed(Exception):
     """The column disappeared or the selected card could not be verified."""
 
 
+def while_catching(catch):
+    """
+    Star-link mode is meant to be open while this method of KiboCatchUI runs, see KiboCatchUI.ui_additional()
+    """
+    @wraps(catch)
+    def wrapper(self, *args, **kwargs):
+        self._catching = True
+        try:
+            return catch(self, *args, **kwargs)
+        finally:
+            self._catching = False
+
+    return wrapper
+
+
 class KiboCatchUI(UI):
     # Species of the last kibo caught, None if unknown
     caught_kibo: 'KiboSpecies | None' = None
     # The name the showcase or the notice of the last catch read, '' if none (a special kibo: 异色.../星彩...)
     caught_name = ''
+    # If it was the notice: that has the species only, 黑白无安 for a 星彩 one (live 12-25)
+    caught_notice = False
     # If the last catch() locked on a kibo, caught or not
     kibo_seen = False
+    # If catch() runs: only then star-link mode is meant to be open
+    _catching = False
     # The plate icon and the offset of the last plate aim, None if the throw was not aimed by a plate
     aim_last = None
     # px from the crosshair to the aimed point at the last look, the way the finger moves at the release
@@ -502,6 +522,14 @@ class KiboCatchUI(UI):
     """
     Star-link mode
     """
+
+    def ui_additional(self):
+        # On pictures that come late star-link mode opens after catch() has given up on it, and no walk goes on in it.
+        # Live 12-25 she stood in it for two minutes among four enemies, down to 4 % HP, and the task ended as stuck
+        if not self._catching and self.is_starlink_open() and self.handle_starlink_exit(interval=4):
+            logger.info('Star-link mode is open late, closed')
+            return True
+        return super().ui_additional()
 
     def is_in_starlink(self, interval=0):
         """
@@ -764,6 +792,7 @@ class KiboCatchUI(UI):
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=False)
 
         for _ in self.loop(skip_first=skip_first_screenshot):
+            self.starlink_look()
             if timeout.reached():
                 logger.warning('Star-link card cannot be selected')
                 raise _CardSelectionUnconfirmed
@@ -859,6 +888,11 @@ class KiboCatchUI(UI):
     """
     Aim and throw
     """
+
+    def starlink_look(self):
+        """
+        For every frame while a kibo is caught. Nothing to do for a small one, see BossCatchMixin
+        """
 
     def is_starlink_open(self):
         """
@@ -962,6 +996,7 @@ class KiboCatchUI(UI):
             AimStopped: See aim_check()
         """
         self.device.screenshot()
+        self.starlink_look()
         self.aim_check()
 
     def aim_stop(self, hold, stopped):
@@ -1127,7 +1162,8 @@ class KiboCatchUI(UI):
         on = 0
         for _ in range(steps):
             self.aim_screenshot()
-            plates = kibo_plates(self.device.image)
+            # With the icon or, of a species never caught, without. No enemy with an HP bar
+            plates = guard_plates(self.device.image)
             if not plates:
                 logger.info('No kibo plate')
                 return False
@@ -1372,7 +1408,7 @@ class KiboCatchUI(UI):
             dx, dy = bx1 - 55, by1 - 444
             area = (max(0, 110 + dx), max(0, 382 + dy), min(1280, 350 + dx), min(720, 410 + dy))
             name = Ocr(area, name='OCR_CATCH_NOTICE_NAME').ocr_single_line(self.device.image)
-            self.caught_name = name
+            self.caught_name, self.caught_notice = name, bool(name)
             self.caught_kibo = KiboSpecies.find_ocr(name)
             if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
@@ -1396,6 +1432,7 @@ class KiboCatchUI(UI):
             return True
         return False
 
+    @while_catching
     def catch(
         self,
         card='cheapest',
@@ -1446,6 +1483,7 @@ class KiboCatchUI(UI):
         logger.hr('Kibo catch', level=2)
         self.caught_kibo = None
         self.caught_name = ''
+        self.caught_notice = False
         self.kibo_seen = False
         self.throws_log = []
         result = None
@@ -1488,16 +1526,24 @@ class KiboCatchUI(UI):
         # A last throw that hit can end on the StarLink banner and the catch notice after the card column read
         # "not caught" (live 12-20: 浮蝶 counted missed, its notice on the HUD 3 s later)
         late_timer = Timer(4, count=8)
+        # The notice is drawn line by line, its name first, a moment after the HUD is back (live 12-25). 6 of 12 catches
+        # of 12-22 to 12-24 ended without a name and were not counted for their species
+        name_timer = Timer(3, count=5)
         opened = False
         for _ in self.loop(skip_first=skip_first_screenshot):
+            self.starlink_look()
             if result is not None and self.is_in_main():
-                if result == 'caught' and self.caught_kibo is None:
-                    self.handle_catch_notice()
+                if result == 'caught' and self.caught_kibo is None and not self.handle_catch_notice():
+                    name_timer.start()
+                    if not name_timer.reached():
+                        continue
                 if result == 'missed' and thrown:
                     if self.handle_catch_notice() or self.appear(STARLINK_SUCCESS):
                         # The StarLink banner of the world HUD too (live 12-21: 14 of 18 catches read as missed)
                         logger.info('Star-link catch notice after the throws ended')
                         result = 'caught'
+                        if self.caught_kibo is None:
+                            continue
                         break
                     late_timer.start()
                     if not late_timer.reached():

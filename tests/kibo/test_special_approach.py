@@ -12,7 +12,8 @@ import pytest
 from module.config.config import Config
 from tasks.kibo import special_catch
 from tasks.kibo.marker import MINIMAP_RIM, ORBIT, MinimapSpecial, SpecialMarker, marker_side
-from tasks.kibo.special_catch import CATCH_METRES, LOST_LOOKS, SpecialKiboCatch, place_by_distances, way_left
+from tasks.kibo.special_catch import (
+    CATCH_METRES, LOST_LOOKS, SpecialKiboCatch, kibo_layer, place_by_distances, way_left)
 from tasks.map.resource.resource import angle_diff, bearing, distance
 
 FOCAL = 623.5
@@ -41,7 +42,9 @@ class Place(SpecialKiboCatch):
         if hidden:
             self.minimap.position = None
         self.__dict__['joystick'] = SimpleNamespace(camera_turn=self.turn, camera_rest=lambda: None)
-        self.walks, self.reports = [], []
+        self.walks, self.reports, self.turns, self.sunk = [], [], [], []
+        # Metres the marker shows, and if she is in the air
+        self.reach, self.flying = 35, False
 
     def cone(self, image, **kwargs):
         self.cones += 1
@@ -50,13 +53,14 @@ class Place(SpecialKiboCatch):
                                camera=(self.view + 180 * (self.cones in self.flipped)) % 360)
 
     def turn(self, degree):
+        self.turns.append(degree)
         self.view = (self.view + degree) % 360
 
     def metres(self):
         return math.hypot(distance(self.at, self.kibo[:2]), self.kibo[2] - self.up)
 
     def special_marker(self, seconds=1.2):
-        if not self.there or self.metres() > 35:
+        if not self.there or self.metres() > self.reach:
             return None
         off = angle_diff(bearing(self.at, self.kibo[:2]), self.view)
         flat = max(distance(self.at, self.kibo[:2]), .1)
@@ -96,6 +100,13 @@ class Place(SpecialKiboCatch):
         self.riding = ride
         return True
 
+    def is_flying(self):
+        return self.flying
+
+    def fly_land(self, dismount=False, quick=False, drop_height=None):
+        self.sunk.append(round(drop_height))
+        self.up, self.flying = self.up - drop_height, False
+
     def camera_set(self, target, threshold=15, trials=5):
         self.view = self.map_camera = target
 
@@ -107,13 +118,20 @@ class Place(SpecialKiboCatch):
         return ['arrive']
 
     def world_goto(self, plane, position, threshold=None, height=None, allow_teleport=True):
-        # Its level is only reached by one who asks for it there
-        near = distance(position, self.kibo[:2]) <= 8 and height is not None and abs(height - self.kibo[2]) <= 8
+        # Its level is only reached by one who asks for it there, a layer of the ground is everywhere
+        near = height is not None and abs(height - self.kibo[2]) <= 8 and (
+            self.ground is not None or distance(position, self.kibo[:2]) <= 8)
         self.walk(position, height=self.kibo[2] if near and self.way_up else self.up)
         return near
 
     def nav_height_here(self, position):
         return self.up
+
+    def nav_walk(self, plane=None):
+        return self.ground
+
+    # Layers of the ground, see Ground
+    ground = None
 
     def walk(self, position, height):
         self.walks.append(position)
@@ -137,6 +155,33 @@ class Place(SpecialKiboCatch):
 
     def kibo_follower_away(self):
         pass
+
+
+class Ground:
+    """A walk grid whose mesh has these heights everywhere"""
+    vertex_y = ()
+
+    def __init__(self, *heights):
+        self.mesh, self.heights = self, heights
+
+    def candidates(self, point, radius=0.):
+        return range(len(self.heights))
+
+    def contains(self, triangle, point):
+        return True
+
+    def height(self, triangle, point):
+        return self.heights[triangle]
+
+
+class Island(Ground):
+    """The last of these heights is that of a round island only"""
+    def __init__(self, middle, radius, *heights):
+        super().__init__(*heights)
+        self.middle, self.radius = middle, radius
+
+    def contains(self, triangle, point):
+        return triangle < len(self.heights) - 1 or distance(point, self.middle) <= self.radius
 
 
 @pytest.fixture(autouse=True)
@@ -221,6 +266,38 @@ def test_on_another_level(on_the_minimap, degrees, height, icon):
     assert main.metres() <= CATCH_METRES + 1
 
 
+@pytest.mark.parametrize('metres, side, icon, riding, below', [
+    (142, 'down', 15, True, 141), (142, 'down', None, True, 101), (142, 'down', None, False, 138),
+    # Behind her, on about her level
+    (30, 'down', 30, False, 0), (30, 'down', None, False, 0), (81, 'down', None, True, 0), (40, 'down', 30, False, 26),
+    (142, 'right', 15, True, 0), (142, 'up', 15, True, 0), (0, 'down', 15, True, 0)])
+def test_below_or_behind(on_the_minimap, monkeypatch, metres, side, icon, riding, below):
+    """Live 12-24: 142 m at the lower edge, straight below her, and she turned round"""
+    main = on_the_minimap.place = Place(around(0, icon or 0), icon='always' if icon is not None else '')
+    monkeypatch.setattr(special_catch, 'is_riding', lambda image: riding)
+    assert main.special_below(SpecialMarker((640, 592), metres, side)) == pytest.approx(below, abs=1)
+
+
+@pytest.mark.parametrize('icon', ['always', ''])
+def test_from_the_air_down_to_it(on_the_minimap, icon):
+    main = on_the_minimap.place = Place(around(20, 10), camera=30., icon=icon)
+    main.reach, main.flying, main.up = 200, True, 120.
+    assert main.special_approach() is not None
+    assert main.metres() <= CATCH_METRES + 1
+    # Down first, and never turned round for it
+    assert main.sunk and not any(abs(turn) > 90 for turn in main.turns)
+
+
+def test_a_page_over_the_world_is_left(on_the_minimap):
+    main = on_the_minimap.place = Place(around(30, 14), camera=30.)
+    pages = [False] * 3
+    left = []
+    main.is_in_main = lambda: not pages
+    main.loop = lambda **kwargs: range(5)
+    main.nav_uncover = lambda: left.append(pages.pop()) or not pages
+    assert main.special_approach() is not None and len(left) == 3
+
+
 def test_no_way_up_is_told(on_the_minimap, clock):
     main = on_the_minimap.place = Place(around(45, 20, 30), icon='always', way_up=False)
     looks = []
@@ -237,6 +314,15 @@ def test_no_way_up_is_told(on_the_minimap, clock):
     assert len(looks) == 3
     status, text = main.reports[-1]
     assert status == 'left' and text.startswith('它还在') and '高 ' in text and '走不过去' in text
+
+
+def test_unsure_does_not_take_the_whole_time():
+    main = Place(around(45, 20), there=False)
+    looks = []
+    main.special_gone = lambda: looks.append(1)
+    assert main.special_run() == 'left' and len(looks) == LOST_LOOKS
+    # Not told that it is still there, and its place is kept
+    assert main.reports == [('left', '标记出现过，走过去没有找到')] and main._special_again
 
 
 def test_gone_is_told():
@@ -380,6 +466,126 @@ def test_back_after_a_withdraw(mount):
     # There it can be told
     main.there = False
     assert main.special_gone()
+
+
+@pytest.mark.parametrize('mount', [True, False])
+@pytest.mark.parametrize('there', [True, False])
+def test_gone_is_told_from_off_its_place(there, mount):
+    """
+    Live 12-25: a floor off, close by the marker is out and the plate behind something, all four looks around told
+    nothing. "Gone", and the marker 18 s later on the way to the next camp
+    """
+    main = Place(around(90, 8, 7), there=there)
+    main.mount_set = lambda ride: mount
+    main._special_at = main.kibo[:2]
+    marker = main.special_marker
+    main.special_marker = lambda seconds=1.2: marker() if main.metres() > 12 else None
+    main.special_quiet = lambda seconds: main.special_marker() is None
+    assert main.special_gone() is not there
+    assert distance(main.at, main.kibo[:2]) >= special_catch.CLOSE_METRES
+
+
+@pytest.mark.parametrize('here, there, up, known, layer', [
+    # 12-24 20:44: on the valley floor, the kibo on the floating island above it
+    ([101.4, 304.6], [101.5, 304.9], 205, None, (304.9, 101.4, False)),
+    ([101.4, 304.6], [101.5, 304.9], -203, None, (101.5, 304.6, False)),
+    # On her own layer, whichever that is
+    ([101.4, 304.6], [101.5, 304.9], 0, None, (None, None, False)),
+    ([101.4, 304.6], [101.5, 304.9], 0, 303., (304.9, 304.6, False)),
+    # After a fall the height the walk knows is an old one
+    ([101.4, 304.6], [101.5, 304.9], 205, 304.6, (304.9, 101.4, False)),
+    # In the air: from no ground a card reaches it
+    ([199.1], [198.9, 200.2], 44, None, (None, None, True)), ([199.1], [198.9, 200.2], 19, None, (None, None, False)),
+    # Its place is off the mesh, or hers
+    ([199.1], [], 44, None, (None, None, False)), ([], [198.9], 44, None, (None, None, False))])
+def test_the_ground_it_stands_on(here, there, up, known, layer):
+    assert kibo_layer(here, there, there, up, known=known) == layer
+
+
+@pytest.mark.parametrize('icon', ['', 'always'])
+def test_on_a_floating_island(on_the_minimap, icon):
+    """Live 12-24: five minutes on the valley floor below it"""
+    main = on_the_minimap.place = Place(around(45, 20, 204), icon=icon)
+    main.reach, main.ground, main.nav_height_set = 250, Ground(0., 204.), lambda height, position: None
+    ways, goto = [], main.world_goto
+    main.world_goto = lambda *args, **kwargs: ways.append((kwargs['height'], kwargs['allow_teleport'])) or goto(
+        *args, **kwargs)
+    away = []
+    main.kibo_follower_away = lambda: away.append(main.up)
+    assert main.special_approach() is not None and main.metres() <= CATCH_METRES + 1
+    # A teleport brings the own kibo out
+    assert ways[0] == (204., True) and away[-1] == 204
+
+
+@pytest.mark.parametrize('teleport', [True, False])
+def test_a_way_onto_a_small_island_ends_on_it(on_the_minimap, teleport):
+    """As far off as usual it gets off over the edge. A teleport brings the own kibo out: away before she is close"""
+    main = on_the_minimap.place = Place(around(45, 20, 204))
+    main.reach, main.nav_height_set = 250, lambda height, position: None
+    main.ground = Island(main.kibo[:2], 11., 0., 204.)
+    done, goto = [], main.world_goto
+    main.kibo_follower_away = lambda: done.append('away')
+    main.world_position = lambda toward: (SimpleNamespace(id=main.minimap.plane), main.at)
+    main.world_start = lambda *args, height, radius: done.append((height, radius)) or SimpleNamespace(
+        kind='teleport' if teleport else 'walk')
+    main.world_goto = lambda *args, **kwargs: done.append((kwargs['threshold'], kwargs['allow_teleport'])) or goto(
+        *args, **kwargs)
+    assert main.special_approach() is not None
+    way = next(k for k, entry in enumerate(done) if entry[0] == 204.)
+    near = done[way][1]
+    assert near < 11. and done[way + 1:way + 2 + teleport] == ['away'] * teleport + [(near, False)]
+
+
+@pytest.mark.parametrize('ground, metres, room', [
+    (Ground(0.), 30., 30.), (Ground(0., 204.), 30., 30.), (Island((0., 0.), 60., 0., 204.), 50., 50.),
+    (Island((0., 0.), 11., 0., 204.), 30., 10.5), (Island((0., 0.), 3., 0., 204.), 30., 2.5),
+    # A step she jumps down
+    (Island((0., 0.), 11., 190., 204.), 30., 30.)])
+def test_how_far_from_it_a_flight_may_end(ground, metres, room):
+    assert special_catch.layer_room(ground, (0., 0.), ground.heights[-1], metres) == room
+
+
+def test_out_of_reach_is_left_after_one_look(on_the_minimap):
+    main = on_the_minimap.place = Place(around(45, 10, 44), icon='always', way_up=False)
+    main.reach, main.ground = 100, Ground(0.)
+    looks = []
+    main.special_gone = lambda: looks.append(1) or False
+    assert main.special_run() == 'left' and main._special_floats and len(looks) == 1
+    assert '走不过去' in main.reports[-1][1]
+
+
+def test_out_of_reach_is_told_from_two_places():
+    main = Place(around(0, 0))
+    told = []
+    for x, floats in ((0, True), (3, True), (6, True), (7, True), (8, False), (20, True)):
+        main.special_out_of_reach((x, 0.), floats)
+        told.append(main._special_floats)
+    assert told == [False, False, True, True, False, False]
+
+
+def test_not_told_gone_without_a_position():
+    main = Place(around(90, 8), there=False)
+    main._special_at = main.kibo[:2]
+    main.special_quiet = lambda seconds: True
+
+    def lost(*waypoints):
+        main.minimap.position = None
+
+    main.goto = lost
+    assert main.special_gone() is None
+
+
+def test_not_told_gone_without_a_way_off_or_in_a_fight():
+    main = Place(around(90, 8), there=False)
+    main._special_at = main.kibo[:2]
+    main.special_quiet = lambda seconds: True
+    goto, tried = main.goto, []
+    main.goto = lambda *waypoints: tried.append(1)
+    assert main.special_gone() is None and len(tried) == 3
+    # The fight begins on the way off
+    main.goto = goto
+    main.is_special_hidden = lambda: distance(main.at, main.kibo[:2]) > 10
+    assert not main.special_gone()
 
 
 def test_one_limit_for_all(on_the_minimap, clock):
@@ -550,13 +756,17 @@ def test_no_aim_at_a_marker_out_of_reach(monkeypatch):
     ([], False), ([SpecialMarker((640, 200), 34)], False), ([SpecialMarker((1056, 388), 12, 'right')], False),
     ([SpecialMarker((640, 200), 12)], True), ([SpecialMarker((300, 200), 34), SpecialMarker((640, 200), 12)], True),
 ])
-def test_a_name_only_beside_a_sign_seen_now(signs, read):
-    """An ordinary plate is in the picture each time, its plain name would tell 闪光"""
+@pytest.mark.parametrize('name, told', [('冰灵偶', ''), ('小黑小白', ''), ('星彩冰灵偶', '星彩冰灵偶'), ('', '')])
+def test_a_name_only_beside_a_sign_seen_now(signs, read, name, told):
+    """
+    An ordinary plate is in the picture each time. A plain name beside the marker is that of a neighbour (live 12-25,
+    17 m off it), a 闪光 one has the word above its plain name
+    """
     main = Place(around(0, 10))
     main.signs = lambda: signs
     asked = []
-    main.special_read_name = lambda marker=None: asked.append(marker) or '冰灵偶'
-    assert main.special_name_here() == ('冰灵偶' if read else '')
+    main.special_read_name = lambda marker=None: asked.append(marker) or name
+    assert main.special_name_here() == (told if read else '')
     assert asked == ([signs[-1]] if read else [])
 
 

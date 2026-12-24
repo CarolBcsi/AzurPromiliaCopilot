@@ -136,9 +136,9 @@ class StarlinkCardKind(Keyword):
 class KiboSource(Keyword):
     """
     Where a codex species can be obtained (kibo_sources of the projection), named after the species; the id is the
-    KiboSpecies id. Positions are world (x, z) metres. The server refreshes which species stand at the wild
-    placements every day (refresh), so a placement is where it lives by the data, not a promise for today. The
-    game's tables have no day / night or weather condition for any source.
+    KiboSpecies id. Positions are world (x, z) metres. In the open world that is a fight or a world boss, nothing else:
+    the kibo figures of a scene (category 'kibo' of objects.json) have no enemy group, they wait for a quest or live in
+    a town (docs/DATA.md). The game's tables have no day / night or weather condition for any source.
     """
 
     # Codex number and suffix (NO.12A)
@@ -146,9 +146,8 @@ class KiboSource(Keyword):
     codex_suffix: str
     rarity: int
     catchable: bool
-    # ((plane, x, z), ...) the scene's kibo spawners of the species
-    wild: Tuple[tuple, ...] = ()
-    # ((plane, x, z, kind, world_enemy_group), ...) the fights it is in (kind enemy_fixed, enemy_random, elite ...)
+    # ((plane, x, z, kind, world_enemy_group, levels), ...) the fights it is in (kind enemy_fixed, enemy_random, boss)
+    # but those a quest turns on; the highest level there at the map levels I to VII, 0 where the map has none
     fights: Tuple[tuple, ...] = ()
     # WorldBoss ids
     bosses: Tuple[int, ...] = ()

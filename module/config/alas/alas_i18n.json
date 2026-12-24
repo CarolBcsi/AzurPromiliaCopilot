@@ -8,6 +8,10 @@
       "en-US": {
         "name": "Game Settings",
         "help": "Choose how APC connects to the game: Android emulator (ADB) or official Cloud Game in browser (no emulator or ADB needed)"
+      },
+      "ja-JP": {
+        "name": "ゲーム設定",
+        "help": "実行方法を選びます：Android エミュレータ（ADB）、または公式の Web 版《云·蓝色星原》（エミュレータも ADB も不要）。なお、この画面の説明にある「05:00」は日本時間で、ゲームの日付が変わる時刻です（サーバー時間では 04:00。ログには 04:00 と出ることがあります）。"
       }
     },
     "Platform": {
@@ -25,6 +29,14 @@
         "option_i18n": {
           "android": "Android Emulator / Phone (ADB)",
           "cloud_web": "Cloud Game (Web Browser)"
+        }
+      },
+      "ja-JP": {
+        "name": "実行プラットフォーム",
+        "help": "Android エミュレータ／スマホ（ADB）か、公式の Web 版《云·蓝色星原》かを選びます。Web 版では ADB の設定は不要で、下のクラウドゲームのログインを済ませるだけで使えます。",
+        "option_i18n": {
+          "android": "Android エミュレータ / 端末（ADB）",
+          "cloud_web": "云·蓝色星原（Webクラウド版）"
         }
       }
     },
@@ -52,6 +64,18 @@
           "com.Yostar.AzurpromiliaJP": "JP Official (Yostar)",
           "custom": "Custom Package"
         }
+      },
+      "ja-JP": {
+        "name": "サーバー / クライアントパッケージ名",
+        "help": "Android のサーバーを選びます（Android のときだけ有効）。「自動検出」がおすすめです：中国公式、B站版、B站アプリのクラウド試遊、日本版を自動で見分けます。同じエミュレータに複数のクライアントを入れている場合は、ここで直接指定してください。",
+        "option_i18n": {
+          "auto": "自動検出（中国公式 / B站 / 日本版）",
+          "com.manjuu.promilia": "中国公式（Manjuu / TapTap）",
+          "com.manjuu.promilia.bilibili": "B站版（Bilibili クライアント）",
+          "cn_bilibili_cloud": "B站クラウド版（Bilibili アプリ試遊）",
+          "com.Yostar.AzurpromiliaJP": "日本版（Yostar）",
+          "custom": "カスタムパッケージ名"
+        }
       }
     },
     "CustomPackage": {
@@ -62,6 +86,10 @@
       "en-US": {
         "name": "Custom Package",
         "help": "Used only when Server / Package is set to Custom Package. Enter the exact Android package name."
+      },
+      "ja-JP": {
+        "name": "カスタムパッケージ名",
+        "help": "上の「サーバー / クライアントパッケージ名」で「カスタムパッケージ名」を選んだ場合のみ有効。Android の完全パッケージ名を入力します。"
       }
     }
   },
@@ -74,6 +102,10 @@
       "en-US": {
         "name": "Cloud Game Settings",
         "help": "Used when Platform is set to Cloud Game. Supports Manjuu Official Web Cloud Game, Bilibili Cloud Game native protocol (no Android, emulator, or browser required; QR scan login via Bilibili App), and custom WebRTC cloud game URLs"
+      },
+      "ja-JP": {
+        "name": "クラウドゲーム設定",
+        "help": "実行プラットフォームがクラウドゲームのときに有効です。Manjuu 公式の Web クラウド、B站クラウドのネイティブプロトコル（Android・エミュレータ・ブラウザは不要で、B站アプリで QR コードを読み取ってログイン）、カスタムの Web クラウド URL に対応します。認証情報はこのパソコンの設定フォルダに保存します。"
       }
     },
     "Provider": {
@@ -94,6 +126,15 @@
           "bilibili": "Bilibili Cloud Game (Native Protocol, No Emulator)",
           "custom": "Custom Web Cloud URL"
         }
+      },
+      "ja-JP": {
+        "name": "クラウドゲーム提供元",
+        "help": "クラウドゲームの入口を選びます。公式アカウントは「Manjuu 公式」（Manjuu アカウントでログイン）、B站版は「B站クラウド（ネイティブプロトコル）」を選んでください（エミュレータ・Android・ブラウザのインストールは不要で、スマホの B站アプリで QR コードを読み取るだけでログインできます）。",
+        "option_i18n": {
+          "official": "Manjuu 公式《云·蓝色星原》（Webクラウド）",
+          "bilibili": "B站クラウド（ネイティブプロトコル・エミュレータ不要）",
+          "custom": "カスタム Web クラウド URL"
+        }
       }
     },
     "CustomUrl": {
@@ -104,6 +145,10 @@
       "en-US": {
         "name": "Custom Cloud Game URL",
         "help": "Required when Web Cloud Provider is set to Custom: an https:// web cloud game address."
+      },
+      "ja-JP": {
+        "name": "カスタムクラウド URL",
+        "help": "提供元で「カスタム Web クラウド URL」を選んだ場合に必須です。https:// で始まる URL を入力します。"
       }
     },
     "BrowserPath": {
@@ -114,6 +159,10 @@
       "en-US": {
         "name": "Browser Path",
         "help": "Use auto to detect an installed Edge / Chrome / Chromium on this computer, or enter the full path to the browser executable"
+      },
+      "ja-JP": {
+        "name": "ブラウザ実行ファイルパス",
+        "help": "auto でローカルの Edge / Chrome / Chromium を自動検出します。手動で実行ファイルのフルパスを指定することも可能です。"
       }
     },
     "Headless": {
@@ -124,6 +173,10 @@
       "en-US": {
         "name": "Headless Mode",
         "help": "Run the browser silently in the background without opening a desktop window (live preview stays available in Overview). Turn off to show the 1280x720 window"
+      },
+      "ja-JP": {
+        "name": "バックグラウンド（ヘッドレス）実行",
+        "help": "ON にするとデスクトップウィンドウを開かず裏で実行します（概要画面でリアルタイム表示可能）。OFF にすると 1280×720 のブラウザウィンドウを表示します。"
       }
     },
     "Quality": {
@@ -146,6 +199,16 @@
           "hd": "HD (5Mbps)",
           "sd": "SD (3Mbps)"
         }
+      },
+      "ja-JP": {
+        "name": "映像画質",
+        "help": "画質が高いほど、画像認識と文字認識が正確になります。Blu-ray（12Mbps）にはアカウントに「畅玩卡（プレイパス）」が必要で、持っていないときは自動で UHD（7Mbps）に下がります。",
+        "option_i18n": {
+          "raw": "Blu-ray（12Mbps）",
+          "uhd": "UHD（7Mbps）",
+          "hd": "HD（5Mbps）",
+          "sd": "SD（3Mbps）"
+        }
       }
     },
     "Fps": {
@@ -164,6 +227,14 @@
           "30": "30 FPS",
           "60": "60 FPS"
         }
+      },
+      "ja-JP": {
+        "name": "フレームレート",
+        "help": "通常の周回は 30 FPS で通信量と CPU 負荷を節約できます。高頻度戦闘や探索では 60 FPS も選択可能です。",
+        "option_i18n": {
+          "30": "30 FPS（省負荷）",
+          "60": "60 FPS（滑らか）"
+        }
       }
     },
     "IdleExit": {
@@ -174,6 +245,10 @@
       "en-US": {
         "name": "Exit Cloud Session When Idle",
         "help": "Cleanly exit the cloud game session and close the browser while waiting for the next scheduled task, avoiding wasted cloud minutes and idle disconnects"
+      },
+      "ja-JP": {
+        "name": "待機時にクラウドセッションを自動終了",
+        "help": "すべてのタスクが終わると、クラウドゲームのセッションを自動で正しく終了し、バックグラウンドのブラウザも閉じます。待機中にプレイ時間を無駄に使ったり、切断されたりするのを防ぎます。次のタスクの時間になると自動でつなぎ直します。"
       }
     }
   },
@@ -186,6 +261,10 @@
       "en-US": {
         "name": "Taking Turns",
         "help": "World exploration, gathering, chests, particles, the full-map stroll and kibo farming have no fixed end. Once every other task is done they take turns with the time that is left, one slice at a time (the time limit of each task), the one with the least time today first. The main story comes last, it runs when none of them has anything to do"
+      },
+      "ja-JP": {
+        "name": "タスク交代実行",
+        "help": "フィールド探索、フィールド採集、フィールド宝箱、元素の微粒子周回、全マップ巡回、キボ周回には決まった終わりがありません。ほかのタスクがすべて終わると、残りの時間をこれらのタスクが順番に使います。1回ごとの長さは各タスクの制限時間で、本日の使用時間が最も少ないものから始めます。メインストーリー進行は最後で、これらのどれにもやることがないときだけ実行します。"
       }
     },
     "ExploreShare": {
@@ -196,6 +275,10 @@
       "en-US": {
         "name": "Share of World Exploration",
         "help": "How many times the time of each other task goes to world exploration. No effect if only one of these tasks is enabled"
+      },
+      "ja-JP": {
+        "name": "フィールド探索の時間配分倍率",
+        "help": "フィールド探索が使える時間を、ほかの各タスクの何倍にするかです。これらのタスクを1つしか有効にしていないときは影響しません。"
       }
     }
   },
@@ -208,6 +291,10 @@
       "en-US": {
         "name": "Error Handling",
         "help": "With \"Enable Exception Handling\" on, a task that fails is retried once after a restart of the game. If it keeps failing, only that task is paused (30 minutes, 2 hours, then until 04:00) and the others go on. Tasks that spend currency (Shop, Special Exchange, World Shop, Affinity) are not retried, they are paused until 04:00 at once. Running a paused task by hand ends its pause. During game maintenance, or when the cloud game browser does not start or is in use by another APC, APC waits and tries again by itself. With it off, APC stops at the first error"
+      },
+      "ja-JP": {
+        "name": "エラー処理",
+        "help": "「例外処理を有効化」が ON のとき：タスクでエラーが起きると、ゲームを再起動してもう一度試します。続けてエラーになると、そのタスクだけを一時停止し（30分、2時間、その後は翌日の 05:00 まで）、ほかのタスクは普段どおり続けます。通貨を使うタスク（ショップ、特殊交換、フィールドのショップ、キャラ好感度）は再試行せず、すぐに 05:00 まで停止します。一時停止中にそのタスクを手動で実行すると、すぐに解除されます。ゲームのメンテナンス中、クラウドゲームのブラウザが起動できないとき、別の APC が使っているときは、待ちながら自動で再試行し、元に戻ると続きを実行します。OFF のときは、最初のエラーで停止します。"
       }
     },
     "OtherDevice": {
@@ -226,6 +313,14 @@
           "wait": "Log in again later",
           "stop": "Stop until I start it"
         }
+      },
+      "ja-JP": {
+        "name": "別端末でログインされた時の動作",
+        "help": "スマホでゲームを開くと、こちらはログアウトされます。「しばらく待って再ログイン」：APC は奪い返さず、下の分数が過ぎてから再ログインします。そのときスマホ側がログアウトされます。「停止して手動再開を待つ」：ご自身で起動するまで APC は停止します。パソコンや Docker を再起動しても自動では始まりません。",
+        "option_i18n": {
+          "wait": "しばらく待って再ログイン",
+          "stop": "停止して手動再開を待つ"
+        }
       }
     },
     "OtherDeviceMinutes": {
@@ -236,6 +331,10 @@
       "en-US": {
         "name": "Minutes Before Logging In Again",
         "help": "Only for \"Log in again later\", 5 to 720 minutes. To have it back at once, stop and start APC"
+      },
+      "ja-JP": {
+        "name": "再ログインまでの待機時間（分）",
+        "help": "「しばらく待って再ログイン」のときだけ有効で、5〜720分です。すぐに戻したいときは、APC を停止してからもう一度起動してください。"
       }
     },
     "FirstVisitGuide": {
@@ -254,6 +353,14 @@
           "stop": "Stop and tell me",
           "skip": "Use the game's own skip after 3 minutes"
         }
+      },
+      "ja-JP": {
+        "name": "初回チュートリアルで消費を伴う時の動作",
+        "help": "ある機能を初めて開くと、ゲームが強制的にガイドを始めます。開く・選ぶだけの手順は APC が最後まで進めます。観測（ガチャ）・製作・購入・売却・オーダー提出・戦闘開始・マルチモードへの参加を求める手順は、ここの設定に従います。「スキップ」：3分待つとゲームが「ガイドをスキップ」を出すので、APC はそれだけを押し、ガイドが指すボタンは押しません。スキップしたガイドはもう出ません。スキップのボタンが出なかったときは、停止して通知します。",
+        "option_i18n": {
+          "stop": "停止して通知する",
+          "skip": "3分後にゲーム標準のスキップを使う"
+        }
       }
     }
   },
@@ -266,6 +373,10 @@
       "en-US": {
         "name": "Data Update",
         "help": "Once a day, read what the overview dashboard shows: crystals and Uni in the bag, stamina, weekly remnant claims and crisis keys"
+      },
+      "ja-JP": {
+        "name": "データ更新",
+        "help": "1日1回、概要ダッシュボードの数値を読み取ります：バッグの秘虹晶とユニ、原初の潮、災厄の残影の残り回数、危機討伐の晶鍵石。"
       }
     }
   },
@@ -278,6 +389,10 @@
       "en-US": {
         "name": "Notifications",
         "help": "Messages to your phone when something goes wrong or a day is done. Nothing is sent until you choose a channel. The start button sends a test message"
+      },
+      "ja-JP": {
+        "name": "通知設定",
+        "help": "問題が起きたときや成果があったときに、スマホにメッセージを送ります。通知方式を選んでいなければ何も送りません。入力した後に起動ボタンを押すと、テスト通知を1件送ります。"
       }
     },
     "Channel": {
@@ -312,6 +427,22 @@
           "discord": "Discord channel",
           "ntfy": "ntfy app (Android / iOS)"
         }
+      },
+      "ja-JP": {
+        "name": "通知方式",
+        "help": "お使いの通知方式を選び、下のキーを入力してください。一覧にないもの（メール、WeCom アプリ、Gotify など）は一番上を選び、「デバッグ設定」に OnePush の書き方で入力します。",
+        "option_i18n": {
+          "onepush": "通知しない（またはデバッグ設定の OnePush 設定を使用）",
+          "bark": "Bark（iPhone）",
+          "serverchan": "ServerChan（WeChat）",
+          "pushplus": "PushPlus（WeChat）",
+          "wechatwork": "WeCom グループ Bot",
+          "dingtalk": "DingTalk グループ Bot",
+          "lark": "Lark / Feishu グループ Bot",
+          "telegram": "Telegram Bot",
+          "discord": "Discord チャンネル（Webhook）",
+          "ntfy": "ntfy（Android / iOS）"
+        }
       }
     },
     "Key": {
@@ -322,6 +453,10 @@
       "en-US": {
         "name": "Key",
         "help": "Bark: device key. ServerChan: SendKey. PushPlus: token. WeCom: the part after key= in the address. DingTalk: access_token. Lark and Discord: the whole webhook address. Telegram: bot token. ntfy: topic. Kept on this computer only, never in logs, exports or the feedback pack"
+      },
+      "ja-JP": {
+        "name": "キー / Webhook URL",
+        "help": "Bark はデバイスキー、ServerChan は SendKey、PushPlus は token、WeCom は URL の key= の後ろの部分、DingTalk は access_token、Lark と Discord は Webhook の URL 全体、Telegram は Bot のトークン、ntfy はトピック名を入力します。このパソコンにだけ保存し、ログ・エクスポートしたファイル・フィードバックパックには書きません。"
       }
     },
     "Target": {
@@ -332,6 +467,10 @@
       "en-US": {
         "name": "Extra",
         "help": "Empty for most channels. Telegram needs your chat id. Optional: the signing secret of DingTalk, the keyword of Lark, the address of your own Bark or ntfy server"
+      },
+      "ja-JP": {
+        "name": "追加パラメータ",
+        "help": "ほとんどの方式では空欄のままで構いません。Telegram では必須です：ご自身の chat id を入力してください。任意：DingTalk の署名シークレット、Lark のキーワード、自分で用意した Bark または ntfy サーバーの URL。"
       }
     },
     "Language": {
@@ -350,6 +489,14 @@
           "zh-CN": "Simplified Chinese",
           "en-US": "English"
         }
+      },
+      "ja-JP": {
+        "name": "通知メッセージ言語",
+        "help": "プッシュ通知および日次レポートの言語を選択します。",
+        "option_i18n": {
+          "zh-CN": "簡体字中国語",
+          "en-US": "英語"
+        }
       }
     },
     "Stop": {
@@ -360,6 +507,10 @@
       "en-US": {
         "name": "APC Stopped",
         "help": "When APC stops because it can not go on, with the cause and what to do, e.g. an expired cloud login or no emulator"
+      },
+      "ja-JP": {
+        "name": "APC 停止時の通知",
+        "help": "APC が自分で解決できない問題で停止したとき、原因と対処法をお知らせします。例：クラウドゲームのログイン期限切れ、エミュレータが見つからない。"
       }
     },
     "Pause": {
@@ -370,6 +521,10 @@
       "en-US": {
         "name": "Task Paused / Maintenance",
         "help": "When a task keeps failing and is paused (the others go on), and when the game can not be entered, e.g. for maintenance, and is back"
+      },
+      "ja-JP": {
+        "name": "タスク一時停止 / メンテナンス通知",
+        "help": "あるタスクが続けて失敗して一時停止したとき（ほかのタスクは普段どおり続けます）と、メンテナンスや切断でゲームに入れないとき、元に戻ったときにお知らせします。"
       }
     },
     "NeedYou": {
@@ -380,6 +535,10 @@
       "en-US": {
         "name": "Needs You",
         "help": "APC goes on, but there is something only you can do, e.g. a full kibo box. At most once a day for the same thing"
+      },
+      "ja-JP": {
+        "name": "手動対応が必要な時の通知",
+        "help": "APC は普段どおり動いていますが、ご自身にしかできないことがあるときにお知らせします。例：キボ小屋がいっぱい。同じ内容は1日に最大1件です。"
       }
     },
     "SpecialKibo": {
@@ -390,6 +549,10 @@
       "en-US": {
         "name": "Special Kibo",
         "help": "At once when one is found, with the map and the place, and again with the result"
+      },
+      "ja-JP": {
+        "name": "異彩・星彩・珍種のキボの通知",
+        "help": "見つけたらすぐに、マップと位置を付けて1件送ります。捕獲した後、または離れた後に、結果をもう1件送ります。"
       }
     },
     "Report": {
@@ -400,6 +563,10 @@
       "en-US": {
         "name": "Daily Report",
         "help": "One message a day: what was done, earned and spent, what was not finished and why. The hour is set on the card Daily Report below"
+      },
+      "ja-JP": {
+        "name": "日次レポート送信",
+        "help": "毎日1件、本日の収穫をお知らせします：何が終わったか、収支、終わらなかったこととその理由。時刻は下の「本日の収穫（日次レポート）」で設定します。"
       }
     }
   },
@@ -412,6 +579,10 @@
       "en-US": {
         "name": "Daily Report",
         "help": "Writes the day into the log at the chosen hour: activity points, fights, balance, what was not finished and why. The start button shows today so far. To get it on your phone, choose a channel under Notifications and keep Daily Report on"
+      },
+      "ja-JP": {
+        "name": "本日の収穫（日次レポート）",
+        "help": "毎日決まった時刻に、その日の収穫をログに書きます：デイリーとウィークリーの活躍度、周回した回数、収支、終わらなかったこととその理由。起動ボタンを押すと、今日のここまでの分をすぐに見られます。スマホに送るには、「通知設定」で通知方式を選び、「日次レポート送信」を ON にしてください。"
       }
     },
     "Hour": {
@@ -422,6 +593,10 @@
       "en-US": {
         "name": "Hour",
         "help": "By the clock of this computer, 0 to 23. In the first 8 hours after the daily reset the report is about the day before; a running task is finished first"
+      },
+      "ja-JP": {
+        "name": "集計時刻（時）",
+        "help": "このパソコンの時刻で、0〜23時です。朝（日付が変わってから8時間以内）を選ぶと、レポートは前日の分になります。その時刻にタスクが実行中なら、終わるのを待ちます。"
       }
     }
   }

@@ -62,10 +62,10 @@ class GearPlan:
             gear (iterable[GearState]): What the character wears
 
         Returns:
-            list[Gear]: Pieces of the plan it does not wear, by slot
+            list[Gear]: Pieces of the plan it does not wear, by slot, those of a slot that was not read left out
         """
         worn = {piece.slot: piece.gear for piece in gear}
-        return [piece for slot, piece in sorted(self.pieces.items()) if worn.get(slot) != piece.id]
+        return [piece for slot, piece in sorted(self.pieces.items()) if worn.get(slot) not in (0, piece.id)]
 
     def text(self):
         gear_set = GearSet.instances.get(self.set)

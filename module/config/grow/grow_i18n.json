@@ -8,6 +8,10 @@
       "en-US": {
         "name": "Growth",
         "help": "Does the daily 提升1次角色等级 / 灵子等级 / 奇波等级 and raises the weakest members of the current team (usually the avatar) to the highest level in the team or the recommended level of the stages you run. Uses only the experience items already in the bag, keeping the amounts below; never spends 秘虹晶, never buys, decomposes or releases anything"
+      },
+      "ja-JP": {
+        "name": "キャラ・キボ育成",
+        "help": "デイリークエスト「キャラクターを1回レベルアップする」「アニマを1回レベルアップする」「キボを1回レベルアップする」を達成し、現在の編成でレベルの低いメンバー（多くは主人公）を、チームで最も高いレベルまたは挑戦中のステージの推奨レベルまで上げます。バッグにある経験値アイテムだけを使い、下の数だけ残します。秘虹晶は使わず、購入も分解もお別れも一切しません。"
       }
     },
     "DailyQuest": {
@@ -18,6 +22,10 @@
       "en-US": {
         "name": "Daily Level-ups",
         "help": "One level-up each of a character, a 灵子 and a kibo every day, for the three daily activity quests (20 points each). Team members and their kibo and 灵子 first, with as few items as possible"
+      },
+      "ja-JP": {
+        "name": "毎日のレベルアップクエスト",
+        "help": "毎日、キャラ・アニマ・キボをそれぞれ1回レベルアップし、3つのデイリークエスト（各20活躍度）を達成します。チームのメンバーと、そのキボ・アニマを先に選び、できるだけ少ない経験値アイテムで行います。"
       }
     },
     "TeamLevel": {
@@ -28,6 +36,10 @@
       "en-US": {
         "name": "Level the Team",
         "help": "Levels the characters of the current team, the lowest first, up to the target level or until the experience items are down to the amounts kept"
+      },
+      "ja-JP": {
+        "name": "編成キャラのレベル強化",
+        "help": "最もレベルの低いメンバーから順に、現在の編成のキャラを目標レベルまで上げます。経験値アイテムが保留数まで減ったら止まります。"
       }
     },
     "TeamKibo": {
@@ -38,6 +50,10 @@
       "en-US": {
         "name": "Level the Team Kibo",
         "help": "Levels the kibo of the current team members with 星语果 up to the highest of them, the lowest first, until the 星语果 are down to the amounts kept"
+      },
+      "ja-JP": {
+        "name": "編成キボのレベル強化",
+        "help": "星満の果実を使い、現在の編成のメンバーが連れているキボを、その中で最も高いレベルまで上げます。最もレベルの低いキボから始め、星満の果実が保留数まで減ったら止まります。"
       }
     },
     "QueueKibo": {
@@ -48,6 +64,10 @@
       "en-US": {
         "name": "Level queued kibo",
         "help": "The kibo Team Setup picked by the guides that is still below the level of the kibo its character carries (the queue is kibo_targets in config/<name>.team.json) is fed 星语果 straight from 奇波小屋 after the team's kibo, with the same reserve, up to that level; the next \"Kibo only\" run then swaps it in."
+      },
+      "ja-JP": {
+        "name": "順番待ちのキボをレベルアップ",
+        "help": "チーム編成ツールが攻略に沿って選んだものの、まだキャラが今連れているキボよりレベルが低いキボ（リストは config/<設定名>.team.json の kibo_targets）に、チームのキボの後、キボ小屋から直接星満の果実を与え、同じ保留数を守って、今連れているキボのレベルまで上げます。レベルが足りると、次に「キボのみ変更」を実行したときに入れ替わります。"
       }
     },
     "TeamGear": {
@@ -58,6 +78,10 @@
       "en-US": {
         "name": "Team Gear",
         "help": "Raises each piece of the current team members a level at a time with its materials and 尤尼, keeping the 尤尼 set below; whether pieces are swapped first is set by 一键装备"
+      },
+      "ja-JP": {
+        "name": "チームの装備を強化",
+        "help": "強化素材とユニを使い、現在の編成のメンバーの装備を1段階ずつ強化します。ユニは下の保留数を残します。その前に装備を付け替えるかどうかは「一括装備」で決まります。"
       }
     },
     "GearEquip": {
@@ -83,6 +107,18 @@
           "empty": "Empty slot",
           "one_key": "Every run",
           "keep": "Keep the gear"
+        }
+      },
+      "ja-JP": {
+        "name": "一括装備",
+        "help": [
+          "チームの装備を強化する前に、ゲームの「一括装備」を押すかどうかです。一括装備は1つずつの数値しか比べないため、セットを崩したり、ほかの属性の武器に替えたりします。",
+          "空き枠がある時のみ：装備していない部位があるメンバーにだけ使います（そのメンバーのほかの部位も同時に選び直されます）。毎回：育成のたびにチーム全員に使います。現在の装備を維持：一切使いません。"
+        ],
+        "option_i18n": {
+          "empty": "空き枠がある時のみ",
+          "one_key": "毎回使用する",
+          "keep": "現在の装備を維持"
         }
       }
     },
@@ -110,6 +146,18 @@
           "guide": "Like the guides",
           "all": "Piece by piece"
         }
+      },
+      "ja-JP": {
+        "name": "装備の強化順序",
+        "help": [
+          "チームの装備を強化する順番です。育成プランナーとデイリー依頼も同じ順番で素材を準備します。",
+          "攻略推奨順：まずアタッカーの武器・ヘッドアクセサリー・腕飾りと、支援役の腕飾りを +8 まで、次にアタッカーの3部位を +12 まで、最後にほかの部位を強化します。推奨セットに入れ替わる予定の装備は +5 まで（武器・ヘッドアクセサリー・腕飾りは +8 まで）しか強化しません。前の装備に足りない素材を、後ろの装備に使うことはありません。",
+          "部位ごとに最大まで：メンバーと部位の順に、1つずつ強化できるだけ強化します。"
+        ],
+        "option_i18n": {
+          "guide": "攻略推奨順",
+          "all": "部位ごとに最大まで強化"
+        }
       }
     },
     "TeamSoul": {
@@ -120,6 +168,10 @@
       "en-US": {
         "name": "Team 灵子",
         "help": "Levels the 灵子 of the team members with 星脉结晶, the cheapest levels first; once characters are at their cap the crystals have no other use"
+      },
+      "ja-JP": {
+        "name": "編成アニマのレベル強化",
+        "help": "星脈結晶で、編成のメンバーが装備しているアニマを、最も安く済むレベルから順に強化します。キャラのレベルが上限に達すると、星脈結晶はここでしか使えません。"
       }
     },
     "TeamStar": {
@@ -130,6 +182,10 @@
       "en-US": {
         "name": "Team 星赐",
         "help": "Gives the team members every 星赐 rune they can take (skill levels and stats), for element particles and 尤尼. 临阶 rewards that are ready are claimed as well"
+      },
+      "ja-JP": {
+        "name": "編成メンバーの星祝授与",
+        "help": "編成メンバーに授与可能な星祝（スキルレベル・ステータス強化）を一括授与します（元素の微粒子・ユニを消費）。受取可能な昇臨報酬もあわせて受け取ります。"
       }
     },
     "TeamRankUp": {
@@ -146,6 +202,13 @@
           "Needs \"Team 星赐\" on as well. A member with all five runes of its rank given and a high enough level rises to the next 临阶 rank, the reward of the rank is claimed and the runes of the next rank follow.",
           "This cannot be undone. Each rank costs 4,000 to 50,000 尤尼 and, from rank VI on, 1 to 8 boss materials of 往厄残影. The 尤尼 you keep in reserve stay, and boss materials are kept first for characters earlier in the growth plan. The whole cost of a rank is written to the log beforehand"
         ]
+      },
+      "ja-JP": {
+        "name": "編成メンバーの昇臨",
+        "help": [
+          "「編成メンバーの星祝授与」も同時に ON にする必要があります。メンバーの今のランクの5つの星祝がすべて授与済みで、キャラのレベルも足りているときに昇臨し、昇臨の報酬を受け取ってから、次のランクの星祝を授与します。",
+          "昇臨は取り消せません：1回に4,000〜50,000ユニを使い、ランクVI からはさらに災厄の残影のボス素材が1〜8個必要です。ユニは必ず設定した数を残します。ボス素材は、育成プランで先に並ぶキャラの分を先に残します。各ランクで使うものは、事前にすべてログに書きます。"
+        ]
       }
     },
     "RankUpBoss": {
@@ -156,6 +219,10 @@
       "en-US": {
         "name": "临阶 with Boss Materials",
         "help": "Off: Team 临阶 stops at rank VI and spends no boss material of 往厄残影. On: it goes on after rank VI, 1 to 8 of them for each rank"
+      },
+      "ja-JP": {
+        "name": "昇臨でボス素材を使用",
+        "help": "OFF のとき、「編成メンバーの昇臨」はランクVI までで止まり、災厄の残影のボス素材を使いません。ON にするとランクVI 以降も昇臨を続け、1ランクごとに1〜8個使います。"
       }
     },
     "TargetLevel": {
@@ -166,6 +233,10 @@
       "en-US": {
         "name": "Target Level",
         "help": "Level the team is raised to. 0 = automatic: the highest level in the team or the recommended level of the stages you run, whichever is higher, within the level cap"
+      },
+      "ja-JP": {
+        "name": "目標レベル",
+        "help": "チームを上げる目標レベルです。0 = 自動：チームで最も高いレベルと、挑戦中のステージの推奨レベルのうち高いほう（レベル上限まで）。"
       }
     },
     "CrystalReserve": {
@@ -176,6 +247,10 @@
       "en-US": {
         "name": "星脉结晶 to Keep",
         "help": "Keep at least this many of each 星脉结晶 (experience for characters and 灵子)"
+      },
+      "ja-JP": {
+        "name": "星脈結晶の保留数",
+        "help": "各種の星脈結晶（キャラとアニマの経験値アイテム）を最低この数だけ残します。"
       }
     },
     "FruitReserve": {
@@ -186,6 +261,10 @@
       "en-US": {
         "name": "星语果 to Keep",
         "help": "Keep at least this many of each 星语果 (kibo experience)"
+      },
+      "ja-JP": {
+        "name": "星満の果実の保留数",
+        "help": "各種の星満の果実（キボの経験値アイテム）を最低この数だけ残します。"
       }
     },
     "UniReserve": {
@@ -196,6 +275,10 @@
       "en-US": {
         "name": "尤尼 to Keep",
         "help": "When a level-up costs 尤尼, keep at least this much"
+      },
+      "ja-JP": {
+        "name": "ユニの保留数",
+        "help": "強化でユニを消費する際、最低この数量を残します。"
       }
     },
     "DungeonInterval": {
@@ -206,6 +289,10 @@
       "en-US": {
         "name": "Grow after commissions, hours",
         "help": "A daily commission run calls Grow only for drops the last Grow was short of (星脉结晶, 灵粹 or gear, 尤尼), at most once in this many hours; 0: after every such run. Grow's run after the server update stays"
+      },
+      "ja-JP": {
+        "name": "デイリー依頼後の育成間隔（時間）",
+        "help": "デイリー依頼で、前回の育成で足りなかった素材（星脈結晶、霊精または装備、ユニ）が手に入ったときだけ、ついでに育成を行います。この時間の間に最大1回です。0 で毎回行います。日付が変わった後の育成はいつもどおり行います。"
       }
     }
   },
@@ -218,6 +305,10 @@
       "en-US": {
         "name": "Open Boxes",
         "help": "Opens the boxes in the bag every day: random and fixed boxes all at once; select boxes (星赐启辉礼盒, 首领星赐秘礼, 清光灵粹礼盒, 曦光回响礼盒, 恒光之蛋·自选, 源金果) only by the growth plan: what the current team lacks is picked, then the next team, then the kibo plan. Nothing is opened for what the bag already has or what spare runes can make. Select boxes no plan needs stay closed (character invitations and gear select boxes are never opened). Runs after the growth plan"
+      },
+      "ja-JP": {
+        "name": "ギフトボックス開封",
+        "help": "バッグの中のボックスを毎日開けます：ランダムと固定のボックスはすべてそのまま開けます。選択ボックス（星祝ボックス、ボス星祝の秘礼、清光の霊精ボックス、暁光の共鳴ボックス、恒光のタマゴ・選択、源金の実）は育成プランに従ってだけ開けます：現在の編成に足りないものを先に選び、次に2番目のチーム、キボプランの順です。バッグにすでにあるものや、余った星祝から合成できるもののためには開けません。プランに必要のない選択ボックスはずっと残します（旅仲間の誘いと装備の選択ボックスは絶対に開けません）。育成プランナーの後に実行します。"
       }
     },
     "Random": {
@@ -228,6 +319,10 @@
       "en-US": {
         "name": "Open Random / Fixed Boxes",
         "help": "Random boxes, fixed boxes and the unopened memories: open all of them"
+      },
+      "ja-JP": {
+        "name": "ランダム／固定ボックスを開封",
+        "help": "ランダムボックス・固定ボックス・未開封の記憶をすべて開封します。"
       }
     },
     "Select": {
@@ -246,6 +341,14 @@
           "plan": "By plan",
           "never": "Never"
         }
+      },
+      "ja-JP": {
+        "name": "選択ボックスの開封方針",
+        "help": "プラン準拠：足りないもの1つにつき1個開け、それを選びます。開封しない：すべて残します。",
+        "option_i18n": {
+          "plan": "プラン準拠で開封",
+          "never": "開封しない"
+        }
       }
     },
     "NextTeam": {
@@ -256,6 +359,10 @@
       "en-US": {
         "name": "Include the Next Team",
         "help": "The members of the other squads planned by Team Setup that the growth plan does not raise come after the current team (their 星赐 and gear are read)"
+      },
+      "ja-JP": {
+        "name": "次のチームの分も含める",
+        "help": "チーム編成ツールが計画したほかのチームのうち、育成プランで育てていないキャラを、現在の編成の後に加えます（そのキャラの星祝と装備も読み取ります）。"
       }
     },
     "RuneCraft": {
@@ -266,6 +373,10 @@
       "en-US": {
         "name": "星赐 Synthesis",
         "help": "Make the runes the plans lack from lower runes nobody needs, before opening a box for them"
+      },
+      "ja-JP": {
+        "name": "星祝の合成",
+        "help": "だれも必要としない低いランクの星祝から、プランに足りない星祝を合成します。ボックスを開けるより先に行います。"
       }
     }
   },
@@ -278,6 +389,10 @@
       "en-US": {
         "name": "Growth Plan",
         "help": "Reads the characters you raise (level, 灵子, gear, 星赐, kibo) and the materials, 星赐 boxes and 尤尼 in the bag every day, and counts from the game data what they still need for their targets and how many days of daily commissions that takes. With the daily commission stage on Auto the stamina goes to what is missing most. Only reads, spends nothing"
+      },
+      "ja-JP": {
+        "name": "育成プランナー",
+        "help": "育てるキャラ（レベル・アニマ・装備・星祝・キボ）と、バッグの経験値・星祝ボックス・ユニを毎日読み取り、ゲームデータから、目標まであとどれだけ足りないか、デイリー依頼で何日かかるかを計算します。デイリー依頼が「自動」のとき、原初の潮は最も足りない素材に使われます。読み取るだけで、何も消費しません。"
       }
     },
     "Mode": {
@@ -296,6 +411,14 @@
           "auto": "Auto (current team)",
           "custom": "Custom"
         }
+      },
+      "ja-JP": {
+        "name": "計画方式",
+        "help": "自動：現在の編成のキャラを、アカウントの星識レベルで上げられる上限まで、最も弱いキャラから順に計画します。カスタム：下で設定したキャラと目標を、順番どおりに計画します。",
+        "option_i18n": {
+          "auto": "自動（現在編成）",
+          "custom": "カスタム"
+        }
       }
     },
     "NextCap": {
@@ -306,6 +429,10 @@
       "en-US": {
         "name": "Prepare the Next Cap",
         "help": "Once the targets are met, keep collecting the experience for the levels of the next 星识 cap (e.g. Lv61-70), after everything else"
+      },
+      "ja-JP": {
+        "name": "次のレベル上限分を先行準備",
+        "help": "目標をすべて達成した後、次の星識レベルの上限（例：Lv.61〜70）に必要な経験値も続けて準備します。順番はすべての目標の後です。"
       }
     },
     "LaterSquad": {
@@ -316,6 +443,10 @@
       "en-US": {
         "name": "Plan the better squad",
         "help": "Team Setup builds squads for the present levels and only names, in the log, the characters a better squad would need raised. With this on, the plan gathers materials for them after everyone else. Growth levels only the members of the current squad, so the materials are used once they join it"
+      },
+      "ja-JP": {
+        "name": "より強くなるチームも計画に含める",
+        "help": "チーム編成ツールは現在のレベルで編成し、育てるとより強くなるチームについては、育てるキャラをログに書くだけです。ON にすると、育成プランナーがそれらのキャラを、計画済みのキャラの後に並べて一緒に素材を準備します。育成タスクが強化するのは現在の編成のメンバーだけなので、それらのキャラが素材を使うのは編成に入ってからです。"
       }
     }
   },
@@ -328,6 +459,10 @@
       "en-US": {
         "name": "Custom Character 1",
         "help": "Character 1 of the custom plan, a lower number is raised first"
+      },
+      "ja-JP": {
+        "name": "カスタムキャラ 1",
+        "help": "計画方式が「カスタム」のときの1番目のキャラです。番号の小さい順に育てます。"
       }
     },
     "Character": {
@@ -396,6 +531,39 @@
           "CharacterKit_199003": "诺诺",
           "CharacterKit_199008": "枫糖"
         }
+      },
+      "ja-JP": {
+        "name": "対象キャラクター",
+        "help": "編成の中の位置、星臨者（主人公）、または名前で選んだキャラです。",
+        "option_i18n": {
+          "none": "計画しない",
+          "team1": "現在編成 1番目",
+          "team2": "現在編成 2番目",
+          "team3": "現在編成 3番目",
+          "avatar": "星臨者（主人公）",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "ポンポン",
+          "CharacterKit_101008": "ペイペイ",
+          "CharacterKit_101010": "塗山小玉",
+          "CharacterKit_101014": "蘭香子",
+          "CharacterKit_102001": "リリィ",
+          "CharacterKit_103002": "ルビーナ",
+          "CharacterKit_104001": "源千代",
+          "CharacterKit_107001": "シンフォーリア",
+          "CharacterKit_107002": "メーツァ",
+          "CharacterKit_107003": "アビィ",
+          "CharacterKit_108001": "テララ",
+          "CharacterKit_108002": "ルルカ",
+          "CharacterKit_108003": "ミィティ",
+          "CharacterKit_108005": "カタル",
+          "CharacterKit_109001": "モーレン",
+          "CharacterKit_109002": "シャル",
+          "CharacterKit_111001": "ファランタ",
+          "CharacterKit_112001": "キャスベル",
+          "CharacterKit_112002": "アニス",
+          "CharacterKit_199003": "ノノ",
+          "CharacterKit_199008": "メイプル"
+        }
       }
     },
     "Level": {
@@ -406,6 +574,10 @@
       "en-US": {
         "name": "Target Level",
         "help": "0 for the cap your 星识等级 allows"
+      },
+      "ja-JP": {
+        "name": "目標レベル",
+        "help": "0 は、アカウントの星識レベルで上げられる上限という意味です。"
       }
     },
     "Soul": {
@@ -416,6 +588,10 @@
       "en-US": {
         "name": "灵子",
         "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
+      },
+      "ja-JP": {
+        "name": "アニマ育成を含める",
+        "help": "連れているアニマを、星識レベルで上げられる上限まで強化します（突破を含む）。"
       }
     },
     "Gear": {
@@ -426,6 +602,10 @@
       "en-US": {
         "name": "Gear",
         "help": "Materials and 尤尼 to raise each equipped piece of gear to its max level"
+      },
+      "ja-JP": {
+        "name": "装備強化を含める",
+        "help": "装備中の各装備を最大まで強化するのに必要な素材とユニです。"
       }
     },
     "Star": {
@@ -436,6 +616,10 @@
       "en-US": {
         "name": "星赐",
         "help": "Unslotted 星赐 runes and 临阶 breakthroughs unlocked up to the target level"
+      },
+      "ja-JP": {
+        "name": "星祝・昇臨を含める",
+        "help": "目標レベルまでの各ランクの、まだ授与していない星祝と、昇臨に必要な素材です。"
       }
     },
     "Kibo": {
@@ -446,6 +630,10 @@
       "en-US": {
         "name": "Kibo",
         "help": "Raise the carried kibo to its level cap"
+      },
+      "ja-JP": {
+        "name": "同行キボ育成を含める",
+        "help": "連れているキボをレベル上限まで上げます。"
       }
     }
   },
@@ -458,6 +646,10 @@
       "en-US": {
         "name": "Custom Character 2",
         "help": "Character 2 of the custom plan, a lower number is raised first"
+      },
+      "ja-JP": {
+        "name": "カスタムキャラ 2",
+        "help": "計画方式が「カスタム」のときの2番目のキャラです。番号の小さい順に育てます。"
       }
     },
     "Character": {
@@ -526,6 +718,39 @@
           "CharacterKit_199003": "诺诺",
           "CharacterKit_199008": "枫糖"
         }
+      },
+      "ja-JP": {
+        "name": "対象キャラクター",
+        "help": "編成の中の位置、星臨者（主人公）、または名前で選んだキャラです。",
+        "option_i18n": {
+          "none": "計画しない",
+          "team1": "現在編成 1番目",
+          "team2": "現在編成 2番目",
+          "team3": "現在編成 3番目",
+          "avatar": "星臨者（主人公）",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "ポンポン",
+          "CharacterKit_101008": "ペイペイ",
+          "CharacterKit_101010": "塗山小玉",
+          "CharacterKit_101014": "蘭香子",
+          "CharacterKit_102001": "リリィ",
+          "CharacterKit_103002": "ルビーナ",
+          "CharacterKit_104001": "源千代",
+          "CharacterKit_107001": "シンフォーリア",
+          "CharacterKit_107002": "メーツァ",
+          "CharacterKit_107003": "アビィ",
+          "CharacterKit_108001": "テララ",
+          "CharacterKit_108002": "ルルカ",
+          "CharacterKit_108003": "ミィティ",
+          "CharacterKit_108005": "カタル",
+          "CharacterKit_109001": "モーレン",
+          "CharacterKit_109002": "シャル",
+          "CharacterKit_111001": "ファランタ",
+          "CharacterKit_112001": "キャスベル",
+          "CharacterKit_112002": "アニス",
+          "CharacterKit_199003": "ノノ",
+          "CharacterKit_199008": "メイプル"
+        }
       }
     },
     "Level": {
@@ -536,6 +761,10 @@
       "en-US": {
         "name": "Target Level",
         "help": "0 for the cap your 星识等级 allows"
+      },
+      "ja-JP": {
+        "name": "目標レベル",
+        "help": "0 は、アカウントの星識レベルで上げられる上限という意味です。"
       }
     },
     "Soul": {
@@ -546,6 +775,10 @@
       "en-US": {
         "name": "灵子",
         "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
+      },
+      "ja-JP": {
+        "name": "アニマ育成を含める",
+        "help": "連れているアニマを、星識レベルで上げられる上限まで強化します（突破を含む）。"
       }
     },
     "Gear": {
@@ -556,6 +789,10 @@
       "en-US": {
         "name": "Gear",
         "help": "Materials and 尤尼 to raise each equipped piece of gear to its max level"
+      },
+      "ja-JP": {
+        "name": "装備強化を含める",
+        "help": "装備中の各装備を最大まで強化するのに必要な素材とユニです。"
       }
     },
     "Star": {
@@ -566,6 +803,10 @@
       "en-US": {
         "name": "星赐",
         "help": "Unslotted 星赐 runes and 临阶 breakthroughs unlocked up to the target level"
+      },
+      "ja-JP": {
+        "name": "星祝・昇臨を含める",
+        "help": "目標レベルまでの各ランクの、まだ授与していない星祝と、昇臨に必要な素材です。"
       }
     },
     "Kibo": {
@@ -576,6 +817,10 @@
       "en-US": {
         "name": "Kibo",
         "help": "Raise the carried kibo to its level cap"
+      },
+      "ja-JP": {
+        "name": "同行キボ育成を含める",
+        "help": "連れているキボをレベル上限まで上げます。"
       }
     }
   },
@@ -588,6 +833,10 @@
       "en-US": {
         "name": "Custom Character 3",
         "help": "Character 3 of the custom plan, a lower number is raised first"
+      },
+      "ja-JP": {
+        "name": "カスタムキャラ 3",
+        "help": "計画方式が「カスタム」のときの3番目のキャラです。番号の小さい順に育てます。"
       }
     },
     "Character": {
@@ -656,6 +905,39 @@
           "CharacterKit_199003": "诺诺",
           "CharacterKit_199008": "枫糖"
         }
+      },
+      "ja-JP": {
+        "name": "対象キャラクター",
+        "help": "編成の中の位置、星臨者（主人公）、または名前で選んだキャラです。",
+        "option_i18n": {
+          "none": "計画しない",
+          "team1": "現在編成 1番目",
+          "team2": "現在編成 2番目",
+          "team3": "現在編成 3番目",
+          "avatar": "星臨者（主人公）",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "ポンポン",
+          "CharacterKit_101008": "ペイペイ",
+          "CharacterKit_101010": "塗山小玉",
+          "CharacterKit_101014": "蘭香子",
+          "CharacterKit_102001": "リリィ",
+          "CharacterKit_103002": "ルビーナ",
+          "CharacterKit_104001": "源千代",
+          "CharacterKit_107001": "シンフォーリア",
+          "CharacterKit_107002": "メーツァ",
+          "CharacterKit_107003": "アビィ",
+          "CharacterKit_108001": "テララ",
+          "CharacterKit_108002": "ルルカ",
+          "CharacterKit_108003": "ミィティ",
+          "CharacterKit_108005": "カタル",
+          "CharacterKit_109001": "モーレン",
+          "CharacterKit_109002": "シャル",
+          "CharacterKit_111001": "ファランタ",
+          "CharacterKit_112001": "キャスベル",
+          "CharacterKit_112002": "アニス",
+          "CharacterKit_199003": "ノノ",
+          "CharacterKit_199008": "メイプル"
+        }
       }
     },
     "Level": {
@@ -666,6 +948,10 @@
       "en-US": {
         "name": "Target Level",
         "help": "0 for the cap your 星识等级 allows"
+      },
+      "ja-JP": {
+        "name": "目標レベル",
+        "help": "0 は、アカウントの星識レベルで上げられる上限という意味です。"
       }
     },
     "Soul": {
@@ -676,6 +962,10 @@
       "en-US": {
         "name": "灵子",
         "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
+      },
+      "ja-JP": {
+        "name": "アニマ育成を含める",
+        "help": "連れているアニマを、星識レベルで上げられる上限まで強化します（突破を含む）。"
       }
     },
     "Gear": {
@@ -686,6 +976,10 @@
       "en-US": {
         "name": "Gear",
         "help": "Materials and 尤尼 to raise each equipped piece of gear to its max level"
+      },
+      "ja-JP": {
+        "name": "装備強化を含める",
+        "help": "装備中の各装備を最大まで強化するのに必要な素材とユニです。"
       }
     },
     "Star": {
@@ -696,6 +990,10 @@
       "en-US": {
         "name": "星赐",
         "help": "Unslotted 星赐 runes and 临阶 breakthroughs unlocked up to the target level"
+      },
+      "ja-JP": {
+        "name": "星祝・昇臨を含める",
+        "help": "目標レベルまでの各ランクの、まだ授与していない星祝と、昇臨に必要な素材です。"
       }
     },
     "Kibo": {
@@ -706,6 +1004,10 @@
       "en-US": {
         "name": "Kibo",
         "help": "Raise the carried kibo to its level cap"
+      },
+      "ja-JP": {
+        "name": "同行キボ育成を含める",
+        "help": "連れているキボをレベル上限まで上げます。"
       }
     }
   },
@@ -718,6 +1020,10 @@
       "en-US": {
         "name": "Custom Character 4",
         "help": "Character 4 of the custom plan, a lower number is raised first"
+      },
+      "ja-JP": {
+        "name": "カスタムキャラ 4",
+        "help": "計画方式が「カスタム」のときの4番目のキャラです。番号の小さい順に育てます。"
       }
     },
     "Character": {
@@ -786,6 +1092,39 @@
           "CharacterKit_199003": "诺诺",
           "CharacterKit_199008": "枫糖"
         }
+      },
+      "ja-JP": {
+        "name": "対象キャラクター",
+        "help": "編成の中の位置、星臨者（主人公）、または名前で選んだキャラです。",
+        "option_i18n": {
+          "none": "計画しない",
+          "team1": "現在編成 1番目",
+          "team2": "現在編成 2番目",
+          "team3": "現在編成 3番目",
+          "avatar": "星臨者（主人公）",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "ポンポン",
+          "CharacterKit_101008": "ペイペイ",
+          "CharacterKit_101010": "塗山小玉",
+          "CharacterKit_101014": "蘭香子",
+          "CharacterKit_102001": "リリィ",
+          "CharacterKit_103002": "ルビーナ",
+          "CharacterKit_104001": "源千代",
+          "CharacterKit_107001": "シンフォーリア",
+          "CharacterKit_107002": "メーツァ",
+          "CharacterKit_107003": "アビィ",
+          "CharacterKit_108001": "テララ",
+          "CharacterKit_108002": "ルルカ",
+          "CharacterKit_108003": "ミィティ",
+          "CharacterKit_108005": "カタル",
+          "CharacterKit_109001": "モーレン",
+          "CharacterKit_109002": "シャル",
+          "CharacterKit_111001": "ファランタ",
+          "CharacterKit_112001": "キャスベル",
+          "CharacterKit_112002": "アニス",
+          "CharacterKit_199003": "ノノ",
+          "CharacterKit_199008": "メイプル"
+        }
       }
     },
     "Level": {
@@ -796,6 +1135,10 @@
       "en-US": {
         "name": "Target Level",
         "help": "0 for the cap your 星识等级 allows"
+      },
+      "ja-JP": {
+        "name": "目標レベル",
+        "help": "0 は、アカウントの星識レベルで上げられる上限という意味です。"
       }
     },
     "Soul": {
@@ -806,6 +1149,10 @@
       "en-US": {
         "name": "灵子",
         "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
+      },
+      "ja-JP": {
+        "name": "アニマ育成を含める",
+        "help": "連れているアニマを、星識レベルで上げられる上限まで強化します（突破を含む）。"
       }
     },
     "Gear": {
@@ -816,6 +1163,10 @@
       "en-US": {
         "name": "Gear",
         "help": "Materials and 尤尼 to raise each equipped piece of gear to its max level"
+      },
+      "ja-JP": {
+        "name": "装備強化を含める",
+        "help": "装備中の各装備を最大まで強化するのに必要な素材とユニです。"
       }
     },
     "Star": {
@@ -826,6 +1177,10 @@
       "en-US": {
         "name": "星赐",
         "help": "Unslotted 星赐 runes and 临阶 breakthroughs unlocked up to the target level"
+      },
+      "ja-JP": {
+        "name": "星祝・昇臨を含める",
+        "help": "目標レベルまでの各ランクの、まだ授与していない星祝と、昇臨に必要な素材です。"
       }
     },
     "Kibo": {
@@ -836,6 +1191,10 @@
       "en-US": {
         "name": "Kibo",
         "help": "Raise the carried kibo to its level cap"
+      },
+      "ja-JP": {
+        "name": "同行キボ育成を含める",
+        "help": "連れているキボをレベル上限まで上げます。"
       }
     }
   },
@@ -848,6 +1207,10 @@
       "en-US": {
         "name": "Growth Plan",
         "help": "Share of the plan already there (weighed by the stamina to farm it) and the days left"
+      },
+      "ja-JP": {
+        "name": "育成計画進捗",
+        "help": "すべての目標の準備ができた割合（集めるのに必要な原初の潮で換算）と、あと何日かかるか。"
       }
     }
   },
@@ -860,15 +1223,21 @@
       "en-US": {
         "name": "Character EXP",
         "help": "星脉结晶: owned / needed by the plan, and the days left"
+      },
+      "ja-JP": {
+        "name": "キャラ経験値",
+        "help": "星脈結晶の所持数 / 計画必要数と残り日数。"
       }
     },
     "Value": {
       "zh-CN": {"name": "已有", "help": ""},
-      "en-US": {"name": "Owned", "help": ""}
+      "en-US": {"name": "Owned", "help": ""},
+      "ja-JP": {"name": "所持", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "需要", "help": ""},
-      "en-US": {"name": "Needed", "help": ""}
+      "en-US": {"name": "Needed", "help": ""},
+      "ja-JP": {"name": "必要", "help": ""}
     }
   },
   "PlanUni": {
@@ -880,15 +1249,21 @@
       "en-US": {
         "name": "Uni",
         "help": "Owned above the reserve / needed by the plan"
+      },
+      "ja-JP": {
+        "name": "ユニ",
+        "help": "所持数（保留分除く） / 計画必要数。"
       }
     },
     "Value": {
       "zh-CN": {"name": "已有", "help": ""},
-      "en-US": {"name": "Owned", "help": ""}
+      "en-US": {"name": "Owned", "help": ""},
+      "ja-JP": {"name": "所持", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "需要", "help": ""},
-      "en-US": {"name": "Needed", "help": ""}
+      "en-US": {"name": "Needed", "help": ""},
+      "ja-JP": {"name": "必要", "help": ""}
     }
   },
   "PlanFruit": {
@@ -900,15 +1275,21 @@
       "en-US": {
         "name": "Kibo EXP",
         "help": "星语果: owned / needed by the plan, no daily commission drops it"
+      },
+      "ja-JP": {
+        "name": "キボ経験値",
+        "help": "星満の果実の所持数 / 計画必要数（デイリー依頼ではドロップしません）。"
       }
     },
     "Value": {
       "zh-CN": {"name": "已有", "help": ""},
-      "en-US": {"name": "Owned", "help": ""}
+      "en-US": {"name": "Owned", "help": ""},
+      "ja-JP": {"name": "所持", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "需要", "help": ""},
-      "en-US": {"name": "Needed", "help": ""}
+      "en-US": {"name": "Needed", "help": ""},
+      "ja-JP": {"name": "必要", "help": ""}
     }
   },
   "PlanCharacter1": {
@@ -920,15 +1301,21 @@
       "en-US": {
         "name": "Planned Character 1",
         "help": "Progress to the targets, the name and the days left; the numbers are level / target level"
+      },
+      "ja-JP": {
+        "name": "計画キャラ 1",
+        "help": "目標進捗・キャラ名・残り日数（現在 Lv / 目標 Lv）。"
       }
     },
     "Value": {
       "zh-CN": {"name": "当前等级", "help": ""},
-      "en-US": {"name": "Level", "help": ""}
+      "en-US": {"name": "Level", "help": ""},
+      "ja-JP": {"name": "現在 Lv", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "目标等级", "help": ""},
-      "en-US": {"name": "Target level", "help": ""}
+      "en-US": {"name": "Target level", "help": ""},
+      "ja-JP": {"name": "目標 Lv", "help": ""}
     }
   },
   "PlanCharacter2": {
@@ -940,15 +1327,21 @@
       "en-US": {
         "name": "Planned Character 2",
         "help": "Progress to the targets, the name and the days left; the numbers are level / target level"
+      },
+      "ja-JP": {
+        "name": "計画キャラ 2",
+        "help": "目標進捗・キャラ名・残り日数（現在 Lv / 目標 Lv）。"
       }
     },
     "Value": {
       "zh-CN": {"name": "当前等级", "help": ""},
-      "en-US": {"name": "Level", "help": ""}
+      "en-US": {"name": "Level", "help": ""},
+      "ja-JP": {"name": "現在 Lv", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "目标等级", "help": ""},
-      "en-US": {"name": "Target level", "help": ""}
+      "en-US": {"name": "Target level", "help": ""},
+      "ja-JP": {"name": "目標 Lv", "help": ""}
     }
   },
   "PlanCharacter3": {
@@ -960,15 +1353,21 @@
       "en-US": {
         "name": "Planned Character 3",
         "help": "Progress to the targets, the name and the days left; the numbers are level / target level"
+      },
+      "ja-JP": {
+        "name": "計画キャラ 3",
+        "help": "目標進捗・キャラ名・残り日数（現在 Lv / 目標 Lv）。"
       }
     },
     "Value": {
       "zh-CN": {"name": "当前等级", "help": ""},
-      "en-US": {"name": "Level", "help": ""}
+      "en-US": {"name": "Level", "help": ""},
+      "ja-JP": {"name": "現在 Lv", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "目标等级", "help": ""},
-      "en-US": {"name": "Target level", "help": ""}
+      "en-US": {"name": "Target level", "help": ""},
+      "ja-JP": {"name": "目標 Lv", "help": ""}
     }
   },
   "PlanCharacter4": {
@@ -980,15 +1379,21 @@
       "en-US": {
         "name": "Planned Character 4",
         "help": "Progress to the targets, the name and the days left; the numbers are level / target level"
+      },
+      "ja-JP": {
+        "name": "計画キャラ 4",
+        "help": "目標進捗・キャラ名・残り日数（現在 Lv / 目標 Lv）。"
       }
     },
     "Value": {
       "zh-CN": {"name": "当前等级", "help": ""},
-      "en-US": {"name": "Level", "help": ""}
+      "en-US": {"name": "Level", "help": ""},
+      "ja-JP": {"name": "現在 Lv", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "目标等级", "help": ""},
-      "en-US": {"name": "Target level", "help": ""}
+      "en-US": {"name": "Target level", "help": ""},
+      "ja-JP": {"name": "目標 Lv", "help": ""}
     }
   },
   "KiboGrow": {
@@ -1000,6 +1405,10 @@
       "en-US": {
         "name": "Kibo growth",
         "help": "Grows the battle kibo of the active squad as the Kibo Planner plans: factor fruits, 源脉 (star soul), factor mutation, evolution if turned on. Spends 尤尼 and growth items, so it is off by default. Levels are left to Grow; potential training releases its partner kibo and is never done."
+      },
+      "ja-JP": {
+        "name": "キボ育成実行",
+        "help": "「キボプランナー」の計画に従い、ゲーム内で、現在出撃中のチームのキボに因子の実を与え、源脈へのエネルギー注入と因子変異を行います。進化は選択式です。ユニと育成アイテムを消費するため、既定では OFF です。レベルは「キャラ・キボ育成」の編成キボの設定が担当します。潜在能力訓練は、お手伝いキボとお別れすることになるため、絶対に行いません。"
       }
     },
     "Evolve": {
@@ -1010,6 +1419,10 @@
       "en-US": {
         "name": "Evolve",
         "help": "Evolve towards the final form in the plan once the level allows, after factor fruits and 源脉. It cannot be undone and potential training needs partners of the same form: best turned on once the potential is trained. Off: the log only says who could evolve"
+      },
+      "ja-JP": {
+        "name": "進化",
+        "help": "計画にある最終形態まで進化させます。レベルが足りたときだけ、因子の実と源脈の後に行います。進化は元に戻せず、潜在能力訓練には同じ形態のお手伝いキボが必要なため、潜在能力を先に訓練し終えてから ON にすることをおすすめします。OFF のときは、進化できることをログに書くだけです。"
       }
     },
     "Vein": {
@@ -1020,6 +1433,10 @@
       "en-US": {
         "name": "源脉 (star soul)",
         "help": "Infuse 源脉 nodes up to the plan, stopping before 尤尼 would fall below the reserve."
+      },
+      "ja-JP": {
+        "name": "源脈",
+        "help": "計画の段階まで、源脈へのエネルギー注入と源脈変異を行います。ユニが保留数に足りなくなると止まります。"
       }
     },
     "FactorFruit": {
@@ -1030,6 +1447,10 @@
       "en-US": {
         "name": "Factor fruits",
         "help": "Feed only factors the plan asks for or the game recommends, into a free slot, when the kibo has no equal or better factor of that kind. Never replaces a factor."
+      },
+      "ja-JP": {
+        "name": "因子の実",
+        "help": "計画にある因子、またはゲームが推奨する因子だけを与えます。キボに空き枠があり、同じ種類でより良い因子がないときだけ与え、すでにある因子は入れ替えません。"
       }
     },
     "Mutation": {
@@ -1040,6 +1461,10 @@
       "en-US": {
         "name": "Factor mutation",
         "help": "Use the kibo's mutation charges; stops once the target factor is there or the run's limit is used."
+      },
+      "ja-JP": {
+        "name": "因子変異",
+        "help": "キボの変異回数を使い、目標の因子が出るか、1回の上限を使い切ると止まります。"
       }
     },
     "UniReserve": {
@@ -1050,6 +1475,10 @@
       "en-US": {
         "name": "尤尼 kept",
         "help": "源脉 never takes 尤尼 below this."
+      },
+      "ja-JP": {
+        "name": "ユニの最低保留数",
+        "help": "源脈の強化で、ユニがこの数より少なくなるまで使うことはありません。"
       }
     },
     "MutationBudget": {
@@ -1060,6 +1489,10 @@
       "en-US": {
         "name": "Mutations per run",
         "help": "At most this many mutations per kibo in one run."
+      },
+      "ja-JP": {
+        "name": "1回の変異回数の上限",
+        "help": "キボ1体につき、1回の実行で行う変異の最大回数です。"
       }
     }
   },
@@ -1072,6 +1505,10 @@
       "en-US": {
         "name": "Kibo Plan",
         "help": "Offline synthesis of team combat kibos, codex gaps, and homestead labour gaps (or 5 custom slots) into a unified bill, card floors, shop wants, and egg priorities. Read-only offline calculation; never releases kibos or runs sparring sacrifice"
+      },
+      "ja-JP": {
+        "name": "キボプランナー",
+        "help": "現在の編成の戦闘キボ、図鑑の不足、農園の作業の不足（またはカスタムの5枠の目標）をオフラインでまとめ、必要な素材の一覧、ステラカードの最低在庫、ショップで買うもののリスト、キボのタマゴの優先度を作ります。ローカルのデータを読んで計画のファイルを書くだけで、デバイスの操作もキボのお別れも、お手伝いによるキボの消費も行いません。"
       }
     },
     "Mode": {
@@ -1090,6 +1527,14 @@
           "auto": "Auto (3 pillars)",
           "custom": "Custom (5 slots)"
         }
+      },
+      "ja-JP": {
+        "name": "計画方式",
+        "help": "自動：3本の柱（チームの戦闘キボ ＞ 図鑑にないキボ ＞ 農園に足りない作業）。カスタム：下の5枠の順番に計画します。",
+        "option_i18n": {
+          "auto": "自動（3本柱）",
+          "custom": "カスタム（5枠指定）"
+        }
       }
     },
     "MaxCodexGoals": {
@@ -1100,6 +1545,10 @@
       "en-US": {
         "name": "Max Codex Goals",
         "help": "Maximum missing codex species pulled into auto plan"
+      },
+      "ja-JP": {
+        "name": "図鑑枠の上限数",
+        "help": "自動モードで、近いうちに捕獲するリストに入れる、図鑑にないキボの最大数です。"
       }
     },
     "MaxLabourGoals": {
@@ -1110,16 +1559,24 @@
       "en-US": {
         "name": "Max Labour Goals",
         "help": "Maximum weak homestead work types pulled into auto plan"
+      },
+      "ja-JP": {
+        "name": "労働枠の上限数",
+        "help": "自動モードで捕獲リストに入れる、農園の作業で不足している職種の最大数です。"
       }
     },
     "DefaultTrainAttempts": {
       "zh-CN": {
         "name": "购买潜能训练补给（训练次数）",
-        "help": "APC 不做潜能训练（会消耗陪练奇波），默认 0 不买补给。自己手动训练时填每只战斗奇波打算训练的次数，商店按缺口购买潜能训练补给"
+        "help": "APC 不做潜能训练（会消耗陪练奇波）。危机讨伐每周限购的潜能训练补给，商店按它的「购买类别」买；默认 0，此外不多买。自己手动训练时填每只战斗奇波打算训练的次数，各个商店都按缺口购买"
       },
       "en-US": {
         "name": "Buy training supplies (trainings)",
-        "help": "APC never trains potential (a training consumes the partner kibo): 0, the default, buys no 潜能训练补给. If you train by hand, set the trainings planned per combat kibo and the shops buy the supplies still missing"
+        "help": "APC never trains potential (a training consumes the partner kibo). The weekly 潜能训练补给 of 危机讨伐 are bought by the classes of that shop; 0, the default, buys none beyond them. If you train by hand, set the trainings planned per combat kibo and every shop buys the supplies still missing"
+      },
+      "ja-JP": {
+        "name": "潜在能力訓練の補給を購入（訓練回数）",
+        "help": "APC は潜在能力訓練を行いません（お手伝いキボを消費するため）。危機討伐で毎週数量限定の潜在能力訓練の補給は、ショップの「購入カテゴリ」に従って購入します。既定は0で、それ以上は購入しません。ご自身で訓練するときは、戦闘キボ1体につき予定している訓練回数を入力すると、各ショップで足りない分を購入します。"
       }
     },
     "DefaultPotentialLevel": {
@@ -1130,6 +1587,10 @@
       "en-US": {
         "name": "Default Potential Level",
         "help": "Target potential fruit budget level per auto combat build"
+      },
+      "ja-JP": {
+        "name": "デフォルト潜在能力目標レベル",
+        "help": "自動モードで、戦闘キボ1体につき、推奨属性に合わせて必要数に入れる潜在能力の果実の目標レベルです。"
       }
     }
   },
@@ -1142,6 +1603,10 @@
       "en-US": {
         "name": "Custom Kibo 1",
         "help": "Goal slot 1 when KiboPlanner Mode is custom"
+      },
+      "ja-JP": {
+        "name": "カスタムキボ 1",
+        "help": "計画方式が「カスタム」のときの1番目のキボの目標です。"
       }
     },
     "Species": {
@@ -1574,6 +2039,221 @@
           "KiboSpecies_500174": "雷灵偶",
           "KiboSpecies_500175": "电灵偶"
         }
+      },
+      "ja-JP": {
+        "name": "対象キボ種",
+        "help": "目標とするキボの種類を選択します。",
+        "option_i18n": {
+          "_none": "なし",
+          "KiboSpecies_500220": "ネビュリオン",
+          "KiboSpecies_500313": "モフリーネ",
+          "KiboSpecies_500537": "セレーシャ",
+          "KiboSpecies_500364": "アマルテイア",
+          "KiboSpecies_500042": "ギガンシャウラ",
+          "KiboSpecies_500185": "モルフォーレ",
+          "KiboSpecies_500360": "ナイトフォール",
+          "KiboSpecies_500069": "エレキリー",
+          "KiboSpecies_500070": "エレキカッター",
+          "KiboSpecies_500079": "スノボウ",
+          "KiboSpecies_500080": "スノウミー",
+          "KiboSpecies_500081": "シャルビット",
+          "KiboSpecies_500609": "青華の幼狐",
+          "KiboSpecies_500610": "綺華の霊狐",
+          "KiboSpecies_500611": "夢華の九尾",
+          "KiboSpecies_500054": "グリファ",
+          "KiboSpecies_500055": "グリフォン",
+          "KiboSpecies_500056": "ウィングリフ",
+          "KiboSpecies_500304": "クック",
+          "KiboSpecies_500305": "クックル",
+          "KiboSpecies_500306": "クックルク",
+          "KiboSpecies_500026": "アズドラーン",
+          "KiboSpecies_500110": "ラズリン",
+          "KiboSpecies_500111": "ラザドゥーナ",
+          "KiboSpecies_500764": "ドラフィ",
+          "KiboSpecies_500765": "ドラフォルグ",
+          "KiboSpecies_500766": "ドラグブレイズ",
+          "KiboSpecies_500544": "ハイディ",
+          "KiboSpecies_500258": "リーフォ",
+          "KiboSpecies_500259": "フラテール",
+          "KiboSpecies_500260": "クローネック",
+          "KiboSpecies_500244": "モーモ",
+          "KiboSpecies_500245": "フレイモ",
+          "KiboSpecies_500246": "タウリック",
+          "KiboSpecies_500261": "ビリバー",
+          "KiboSpecies_500262": "ウェイバー",
+          "KiboSpecies_500263": "マスティーバ",
+          "KiboSpecies_500399": "クロディーメ",
+          "KiboSpecies_500214": "モーニャ",
+          "KiboSpecies_500215": "メラリード",
+          "KiboSpecies_500216": "レオバーンド",
+          "KiboSpecies_500211": "フィドロ",
+          "KiboSpecies_500212": "フィーロック",
+          "KiboSpecies_500097": "シードロ",
+          "KiboSpecies_500098": "シーロック",
+          "KiboSpecies_500932": "イエローダ",
+          "KiboSpecies_500933": "イエローアルビ",
+          "KiboSpecies_500186": "ブルーダ",
+          "KiboSpecies_500187": "ブルーシィグナ",
+          "KiboSpecies_500419": "グレイニー",
+          "KiboSpecies_500420": "グレナード",
+          "KiboSpecies_500421": "グレイターグ",
+          "KiboSpecies_500254": "チーコ",
+          "KiboSpecies_500255": "ティーガ",
+          "KiboSpecies_500256": "ガルティガー",
+          "KiboSpecies_500025": "ボアラーガ",
+          "KiboSpecies_500057": "チョノコ",
+          "KiboSpecies_500231": "キングラーガ",
+          "KiboSpecies_500812": "チョフコ",
+          "KiboSpecies_500813": "フィアラーガ",
+          "KiboSpecies_500814": "フレイムラーガ",
+          "KiboSpecies_500516": "ウッダ",
+          "KiboSpecies_500517": "リンディ",
+          "KiboSpecies_500518": "フォーリー",
+          "KiboSpecies_500293": "ボマーク",
+          "KiboSpecies_500294": "レイジャーク",
+          "KiboSpecies_500295": "メイルジャーク",
+          "KiboSpecies_500319": "笑般若",
+          "KiboSpecies_500320": "憤怨坊",
+          "KiboSpecies_500321": "獄鬼面",
+          "KiboSpecies_500040": "アイロ",
+          "KiboSpecies_500041": "トリマンダ",
+          "KiboSpecies_500082": "ライカウモ",
+          "KiboSpecies_500576": "ライドン",
+          "KiboSpecies_500078": "ペガサスノヴァ",
+          "KiboSpecies_500167": "ラファウ",
+          "KiboSpecies_500168": "ラディーバ",
+          "KiboSpecies_500043": "ハルウ",
+          "KiboSpecies_500044": "ハルシィ",
+          "KiboSpecies_500045": "ハルシヨン",
+          "KiboSpecies_500573": "バッティ",
+          "KiboSpecies_500574": "ニィバット",
+          "KiboSpecies_500575": "シェディーバ",
+          "KiboSpecies_500752": "カエア",
+          "KiboSpecies_500490": "アザレイ",
+          "KiboSpecies_500064": "ホークル",
+          "KiboSpecies_500065": "スカイホーク",
+          "KiboSpecies_500353": "シュラーク",
+          "KiboSpecies_500207": "キノカ",
+          "KiboSpecies_500208": "ブラウディ",
+          "KiboSpecies_500209": "ファウンディ",
+          "KiboSpecies_500129": "ホーミィ",
+          "KiboSpecies_500130": "ワオッキー",
+          "KiboSpecies_500131": "グルマンク",
+          "KiboSpecies_500368": "ピアッド",
+          "KiboSpecies_500369": "フログーレ",
+          "KiboSpecies_500370": "フログレーミ",
+          "KiboSpecies_500467": "ポニーロ",
+          "KiboSpecies_500468": "ヘヴィーロ",
+          "KiboSpecies_500357": "ポポティ",
+          "KiboSpecies_500358": "ホワッポ",
+          "KiboSpecies_500037": "フラーメ",
+          "KiboSpecies_500038": "イグニープ",
+          "KiboSpecies_500039": "ブレイオス",
+          "KiboSpecies_500020": "モフンガ",
+          "KiboSpecies_500021": "イースガル",
+          "KiboSpecies_500022": "フィンヴォルフ",
+          "KiboSpecies_500469": "スキャーク",
+          "KiboSpecies_500470": "オータミット",
+          "KiboSpecies_500058": "サラマンド",
+          "KiboSpecies_500605": "ツイーチ",
+          "KiboSpecies_500606": "ホーミーロウ",
+          "KiboSpecies_500815": "フィアーク",
+          "KiboSpecies_500816": "ニートミット",
+          "KiboSpecies_500247": "フラウ",
+          "KiboSpecies_500248": "ボールモウ",
+          "KiboSpecies_500249": "フルーフォウス",
+          "KiboSpecies_500135": "ブロン",
+          "KiboSpecies_500137": "ブローモル",
+          "KiboSpecies_500083": "グラゴ",
+          "KiboSpecies_500084": "アルマロ",
+          "KiboSpecies_500085": "マグマロス",
+          "KiboSpecies_500051": "ロッコロ",
+          "KiboSpecies_500052": "センザロ",
+          "KiboSpecies_500053": "グランザロス",
+          "KiboSpecies_500138": "ルビッツ",
+          "KiboSpecies_500139": "ルビートル",
+          "KiboSpecies_500140": "クリムゾル",
+          "KiboSpecies_500713": "サピッツ",
+          "KiboSpecies_500714": "サピーラス",
+          "KiboSpecies_500715": "コボルターグ",
+          "KiboSpecies_500066": "ピョンルー",
+          "KiboSpecies_500067": "フライリー",
+          "KiboSpecies_500068": "メテオール",
+          "KiboSpecies_500117": "キラミィ",
+          "KiboSpecies_500118": "スターミィ",
+          "KiboSpecies_500354": "ニャアホ",
+          "KiboSpecies_500355": "ニィトール",
+          "KiboSpecies_500179": "チーキィ",
+          "KiboSpecies_500180": "ニャバット",
+          "KiboSpecies_500181": "チェシャバット",
+          "KiboSpecies_500557": "小黒小白",
+          "KiboSpecies_500558": "黒白無安",
+          "KiboSpecies_500599": "メーフィ",
+          "KiboSpecies_500600": "メーフォン",
+          "KiboSpecies_500601": "メーウルフ",
+          "KiboSpecies_500751": "レイドス",
+          "KiboSpecies_500753": "滅びゆく光のスターミィ",
+          "KiboSpecies_500750": "大白大黒",
+          "KiboSpecies_500023": "キャベッコ",
+          "KiboSpecies_500024": "キャバード",
+          "KiboSpecies_500817": "カラベッコ",
+          "KiboSpecies_500818": "カラバード",
+          "KiboSpecies_500896": "蒜絨",
+          "KiboSpecies_500897": "蒜鳥",
+          "KiboSpecies_500093": "メロウミー",
+          "KiboSpecies_500156": "ピーチィ",
+          "KiboSpecies_500157": "メルッポ",
+          "KiboSpecies_500158": "スカーレック",
+          "KiboSpecies_500001": "シュネルフ",
+          "KiboSpecies_500092": "スウィーガ",
+          "KiboSpecies_500133": "ガドリ",
+          "KiboSpecies_500134": "ガヤック",
+          "KiboSpecies_500206": "トランゴ",
+          "KiboSpecies_500365": "ピカリン",
+          "KiboSpecies_500366": "フィアール",
+          "KiboSpecies_500367": "スピークル",
+          "KiboSpecies_500095": "ドロゲコ",
+          "KiboSpecies_500096": "フォローグ",
+          "KiboSpecies_500819": "ララティ",
+          "KiboSpecies_500820": "ララッポ",
+          "KiboSpecies_500371": "モーキュン",
+          "KiboSpecies_500602": "ミミック",
+          "KiboSpecies_500747": "フラミー",
+          "KiboSpecies_500297": "キャベッコ",
+          "KiboSpecies_500298": "キャバード",
+          "KiboSpecies_500120": "ハーチャ",
+          "KiboSpecies_500035": "カメレウス",
+          "KiboSpecies_500123": "フーモ",
+          "KiboSpecies_500124": "フリィフ",
+          "KiboSpecies_500125": "フルネフィ",
+          "KiboSpecies_500046": "ツーモ",
+          "KiboSpecies_500047": "ツリィフ",
+          "KiboSpecies_500048": "ツルネフィ",
+          "KiboSpecies_500164": "リーモ",
+          "KiboSpecies_500165": "ルリィフ",
+          "KiboSpecies_500166": "ルルネフィ",
+          "KiboSpecies_500748": "糖啾",
+          "KiboSpecies_500132": "ドゥル",
+          "KiboSpecies_500213": "グルル",
+          "KiboSpecies_500005": "フィフィ",
+          "KiboSpecies_500006": "ファイエル",
+          "KiboSpecies_500007": "イグネスト",
+          "KiboSpecies_500126": "ウィンディ",
+          "KiboSpecies_500127": "ウィンデル",
+          "KiboSpecies_500128": "テンペスト",
+          "KiboSpecies_500147": "ウッディ",
+          "KiboSpecies_500148": "ウッデル",
+          "KiboSpecies_500149": "バインデスト",
+          "KiboSpecies_500114": "アイシィ",
+          "KiboSpecies_500115": "アイシエル",
+          "KiboSpecies_500116": "フローゼスト",
+          "KiboSpecies_500002": "レイニィ",
+          "KiboSpecies_500003": "レインエル",
+          "KiboSpecies_500004": "タイダレスト",
+          "KiboSpecies_500173": "サンディ",
+          "KiboSpecies_500174": "サンデル",
+          "KiboSpecies_500175": "ヴォルテスト"
+        }
       }
     },
     "GoalKind": {
@@ -1596,6 +2276,16 @@
           "labour_build": "Labour Build",
           "factor_farm": "Factor Farm"
         }
+      },
+      "ja-JP": {
+        "name": "目標タイプ",
+        "help": "図鑑埋め／戦闘育成／農園労働補充／因子周回（例：モルフォーレ周回）から選択します。",
+        "option_i18n": {
+          "codex": "図鑑埋め",
+          "combat_build": "戦闘育成",
+          "labour_build": "農園労働補充",
+          "factor_farm": "因子周回"
+        }
       }
     },
     "TargetCount": {
@@ -1606,6 +2296,10 @@
       "en-US": {
         "name": "Target Count",
         "help": "Target catch/build count"
+      },
+      "ja-JP": {
+        "name": "目標数",
+        "help": "入手または周回する予定の目標数です。"
       }
     },
     "TargetLevel": {
@@ -1616,6 +2310,10 @@
       "en-US": {
         "name": "Target Level",
         "help": "0 = account star-level cap"
+      },
+      "ja-JP": {
+        "name": "目標レベル",
+        "help": "0 = 自動でアカウントの星識レベルの上限に合わせます。"
       }
     },
     "TargetStarSoul": {
@@ -1626,6 +2324,10 @@
       "en-US": {
         "name": "Target StarSoul Nodes",
         "help": "Combat build only; 21 = full track"
+      },
+      "ja-JP": {
+        "name": "目標星魂ノード数",
+        "help": "「戦闘育成」のときだけ有効です。21 = すべてのノードを解放。"
       }
     },
     "TrainAttempts": {
@@ -1636,6 +2338,10 @@
       "en-US": {
         "name": "Train Supply Attempts",
         "help": "Budgets 1760000 training supply only; no sparring/release"
+      },
+      "ja-JP": {
+        "name": "訓練の補給の予算（回数）",
+        "help": "潜在能力訓練の補給（ID 1760000）の必要数を計算するだけで、自動で訓練したりお別れしたりすることはありません。"
       }
     },
     "TargetPotential": {
@@ -1646,6 +2352,10 @@
       "en-US": {
         "name": "Target Potential Level",
         "help": "Budgets potential fruits along recommended attributes"
+      },
+      "ja-JP": {
+        "name": "潜在能力の果実の目標レベル",
+        "help": "このキボの推奨属性に合わせて、潜在能力の果実の必要数を計算します。"
       }
     },
     "TargetDna": {
@@ -2128,6 +2838,246 @@
           "KiboDna_531096": "节能模式 (-42)",
           "KiboDna_531124": "虚张声势 (-42)"
         }
+      },
+      "ja-JP": {
+        "name": "目標因子フィルタ",
+        "help": "目標の因子を優先順に選びます（編集画面で名前または番号で検索できます。評価の高い順に並んでいます）。",
+        "option_i18n": {
+          "KiboDna_533801": "冒険家 (+639)",
+          "KiboDna_533802": "悪戯っ子 (+639)",
+          "KiboDna_533803": "元気いっぱい (+639)",
+          "KiboDna_533804": "挑戦者魂 (+639)",
+          "KiboDna_533805": "影響力 (+639)",
+          "KiboDna_533806": "千里眼 (+639)",
+          "KiboDna_533807": "第六感 (+639)",
+          "KiboDna_533808": "カリスマ (+639)",
+          "KiboDna_533809": "迅速果断 (+639)",
+          "KiboDna_533810": "奇想天外 (+639)",
+          "KiboDna_533811": "大物食い (+639)",
+          "KiboDna_533812": "ワイルド (+639)",
+          "KiboDna_533813": "ラッキースター (+639)",
+          "KiboDna_533814": "冷静沈着 (+639)",
+          "KiboDna_533815": "抜け目ない (+639)",
+          "KiboDna_533816": "電光石火 (+639)",
+          "KiboDna_533817": "頭脳明晰 (+639)",
+          "KiboDna_533818": "力持ち (+639)",
+          "KiboDna_533819": "精神集中 (+639)",
+          "KiboDna_533820": "百戦錬磨 (+639)",
+          "KiboDna_533821": "全能 (+639)",
+          "KiboDna_533823": "焦燥 (+639)",
+          "KiboDna_533824": "幸運 (+639)",
+          "KiboDna_533825": "非凡 (+639)",
+          "KiboDna_532040": "勇敢・卓越 (+512)",
+          "KiboDna_532043": "闘志・卓越 (+512)",
+          "KiboDna_532046": "愉快・卓越 (+512)",
+          "KiboDna_532049": "胆力・卓越 (+512)",
+          "KiboDna_532052": "猛烈・卓越 (+512)",
+          "KiboDna_532055": "集中・卓越 (+512)",
+          "KiboDna_532058": "手際・卓越 (+512)",
+          "KiboDna_532061": "行動派・卓越 (+512)",
+          "KiboDna_532064": "堅実・卓越 (+512)",
+          "KiboDna_532067": "無私・卓越 (+512)",
+          "KiboDna_532070": "質素・卓越 (+512)",
+          "KiboDna_532073": "快活・卓越 (+512)",
+          "KiboDna_532076": "協調・卓越 (+512)",
+          "KiboDna_532079": "悠然・卓越 (+512)",
+          "KiboDna_532082": "明朗・卓越 (+512)",
+          "KiboDna_532085": "応援上手・卓越 (+512)",
+          "KiboDna_532088": "慈愛・卓越 (+512)",
+          "KiboDna_532091": "理性・卓越 (+512)",
+          "KiboDna_532094": "粘り強い・卓越 (+512)",
+          "KiboDna_532097": "不撓・卓越 (+512)",
+          "KiboDna_532100": "忍耐・卓越 (+512)",
+          "KiboDna_532103": "博愛・卓越 (+512)",
+          "KiboDna_533003": "機敏・卓越 (+512)",
+          "KiboDna_533006": "剛胆・卓越 (+512)",
+          "KiboDna_533009": "冷静・卓越 (+512)",
+          "KiboDna_533012": "勝気・卓越 (+512)",
+          "KiboDna_533015": "貫禄・卓越 (+512)",
+          "KiboDna_533018": "勤勉・卓越 (+512)",
+          "KiboDna_533021": "誠実・卓越 (+512)",
+          "KiboDna_533024": "孤高・卓越 (+512)",
+          "KiboDna_533027": "慎重・卓越 (+512)",
+          "KiboDna_533030": "興奮・卓越 (+512)",
+          "KiboDna_533033": "軽妙・卓越 (+512)",
+          "KiboDna_533036": "猛者・卓越 (+512)",
+          "KiboDna_533039": "陽気・卓越 (+512)",
+          "KiboDna_533042": "器用・卓越 (+512)",
+          "KiboDna_533045": "情熱・卓越 (+512)",
+          "KiboDna_533048": "柔和・卓越 (+512)",
+          "KiboDna_533051": "泰然・卓越 (+512)",
+          "KiboDna_533054": "武勇・卓越 (+512)",
+          "KiboDna_533057": "不屈・卓越 (+512)",
+          "KiboDna_533060": "壮健・卓越 (+512)",
+          "KiboDna_533063": "素朴・卓越 (+512)",
+          "KiboDna_533066": "頑強・卓越 (+512)",
+          "KiboDna_533069": "執着・卓越 (+512)",
+          "KiboDna_533072": "円満・卓越 (+512)",
+          "KiboDna_533075": "友好・卓越 (+512)",
+          "KiboDna_533078": "鋭敏・卓越 (+512)",
+          "KiboDna_533081": "強気・卓越 (+512)",
+          "KiboDna_533084": "温厚・卓越 (+512)",
+          "KiboDna_533087": "強壮・卓越 (+512)",
+          "KiboDna_533090": "気楽・卓越 (+512)",
+          "KiboDna_533093": "頑固・卓越 (+512)",
+          "KiboDna_533096": "好戦・卓越 (+512)",
+          "KiboDna_533099": "洞察・卓越 (+512)",
+          "KiboDna_533102": "真摯・卓越 (+512)",
+          "KiboDna_536001": "星灯りの引力 (+512)",
+          "KiboDna_536002": "享楽主義 (+512)",
+          "KiboDna_536003": "曲者 (+512)",
+          "KiboDna_536004": "勇往邁進 (+512)",
+          "KiboDna_536005": "あざとかわいい (+512)",
+          "KiboDna_536006": "強運 (+512)",
+          "KiboDna_536007": "暴風の化身 (+512)",
+          "KiboDna_536008": "溶けない氷 (+512)",
+          "KiboDna_536009": "天の導き (+512)",
+          "KiboDna_536010": "自然の友 (+512)",
+          "KiboDna_536011": "光輝 (+512)",
+          "KiboDna_536012": "大地の慈愛 (+512)",
+          "KiboDna_536013": "冬の訪れ (+512)",
+          "KiboDna_536014": "雪の子 (+512)",
+          "KiboDna_536015": "武人の誉れ (+512)",
+          "KiboDna_536016": "雷鳴の遣い (+512)",
+          "KiboDna_536017": "自由奔放 (+512)",
+          "KiboDna_536018": "純粋無垢 (+512)",
+          "KiboDna_536019": "虎視眈々 (+512)",
+          "KiboDna_536020": "烈日 (+512)",
+          "KiboDna_536021": "氷炎の融合 (+512)",
+          "KiboDna_536022": "月華 (+512)",
+          "KiboDna_536023": "完璧主義 (+512)",
+          "KiboDna_536024": "オーバーヒート (+512)",
+          "KiboDna_536025": "荒れ狂う雷雨 (+512)",
+          "KiboDna_536026": "破竹の勢い (+512)",
+          "KiboDna_536027": "剛力無双 (+512)",
+          "KiboDna_536028": "鋼の魂 (+512)",
+          "KiboDna_536029": "威光 (+512)",
+          "KiboDna_536031": "超伝導体 (+512)",
+          "KiboDna_532039": "勇敢・優良 (+384)",
+          "KiboDna_532042": "闘志・優良 (+384)",
+          "KiboDna_532045": "愉快・優良 (+384)",
+          "KiboDna_532048": "胆力・優良 (+384)",
+          "KiboDna_532051": "猛烈・優良 (+384)",
+          "KiboDna_532054": "集中・優良 (+384)",
+          "KiboDna_532057": "手際・優良 (+384)",
+          "KiboDna_532060": "行動派・優良 (+384)",
+          "KiboDna_532063": "堅実・優良 (+384)",
+          "KiboDna_532066": "無私・優良 (+384)",
+          "KiboDna_532069": "質素・優良 (+384)",
+          "KiboDna_532072": "快活・優良 (+384)",
+          "KiboDna_532075": "協調・優良 (+384)",
+          "KiboDna_532078": "悠然・優良 (+384)",
+          "KiboDna_532081": "明朗・優良 (+384)",
+          "KiboDna_532084": "応援上手・優良 (+384)",
+          "KiboDna_532087": "慈愛・優良 (+384)",
+          "KiboDna_532090": "理性・優良 (+384)",
+          "KiboDna_532093": "粘り強い・優良 (+384)",
+          "KiboDna_532096": "不撓・優良 (+384)",
+          "KiboDna_532099": "忍耐・優良 (+384)",
+          "KiboDna_532102": "博愛・優良 (+384)",
+          "KiboDna_533002": "機敏・優良 (+384)",
+          "KiboDna_533005": "剛胆・優良 (+384)",
+          "KiboDna_533008": "冷静・優良 (+384)",
+          "KiboDna_533011": "勝気・優良 (+384)",
+          "KiboDna_533014": "貫禄・優良 (+384)",
+          "KiboDna_533017": "勤勉・優良 (+384)",
+          "KiboDna_533020": "誠実・優良 (+384)",
+          "KiboDna_533023": "孤高・優良 (+384)",
+          "KiboDna_533026": "慎重・優良 (+384)",
+          "KiboDna_533029": "興奮・優良 (+384)",
+          "KiboDna_533032": "軽妙・優良 (+384)",
+          "KiboDna_533035": "猛者・優良 (+384)",
+          "KiboDna_533038": "陽気・優良 (+384)",
+          "KiboDna_533041": "器用・優良 (+384)",
+          "KiboDna_533044": "情熱・優良 (+384)",
+          "KiboDna_533047": "柔和・優良 (+384)",
+          "KiboDna_533050": "泰然・優良 (+384)",
+          "KiboDna_533053": "武勇・優良 (+384)",
+          "KiboDna_533056": "不屈・優良 (+384)",
+          "KiboDna_533059": "壮健・優良 (+384)",
+          "KiboDna_533062": "素朴・優良 (+384)",
+          "KiboDna_533065": "頑強・優良 (+384)",
+          "KiboDna_533068": "執着・優良 (+384)",
+          "KiboDna_533071": "円満・優良 (+384)",
+          "KiboDna_533074": "友好・優良 (+384)",
+          "KiboDna_533077": "鋭敏・優良 (+384)",
+          "KiboDna_533080": "強気・優良 (+384)",
+          "KiboDna_533083": "温厚・優良 (+384)",
+          "KiboDna_533086": "強壮・優良 (+384)",
+          "KiboDna_533089": "気楽・優良 (+384)",
+          "KiboDna_533092": "頑固・優良 (+384)",
+          "KiboDna_533095": "好戦・優良 (+384)",
+          "KiboDna_533098": "洞察・優良 (+384)",
+          "KiboDna_533101": "真摯・優良 (+384)",
+          "KiboDna_532038": "勇敢・普通 (+257)",
+          "KiboDna_532041": "闘志・普通 (+257)",
+          "KiboDna_532044": "愉快・普通 (+257)",
+          "KiboDna_532047": "胆力・普通 (+257)",
+          "KiboDna_532050": "猛烈・普通 (+257)",
+          "KiboDna_532053": "集中・普通 (+257)",
+          "KiboDna_532056": "手際・普通 (+257)",
+          "KiboDna_532059": "行動派・普通 (+257)",
+          "KiboDna_532062": "堅実・普通 (+257)",
+          "KiboDna_532065": "無私・普通 (+257)",
+          "KiboDna_532068": "質素・普通 (+257)",
+          "KiboDna_532071": "快活・普通 (+257)",
+          "KiboDna_532074": "協調・普通 (+257)",
+          "KiboDna_532077": "悠然・普通 (+257)",
+          "KiboDna_532080": "明朗・普通 (+257)",
+          "KiboDna_532083": "応援上手・普通 (+257)",
+          "KiboDna_532086": "慈愛・普通 (+257)",
+          "KiboDna_532089": "理性・普通 (+257)",
+          "KiboDna_532092": "粘り強い・普通 (+257)",
+          "KiboDna_532095": "不撓・普通 (+257)",
+          "KiboDna_532098": "忍耐・普通 (+257)",
+          "KiboDna_532101": "博愛・普通 (+257)",
+          "KiboDna_533001": "機敏・普通 (+257)",
+          "KiboDna_533004": "剛胆・普通 (+257)",
+          "KiboDna_533007": "冷静・普通 (+257)",
+          "KiboDna_533010": "勝気・普通 (+257)",
+          "KiboDna_533013": "貫禄・普通 (+257)",
+          "KiboDna_533016": "勤勉・普通 (+257)",
+          "KiboDna_533019": "誠実・普通 (+257)",
+          "KiboDna_533022": "孤高・普通 (+257)",
+          "KiboDna_533025": "慎重・普通 (+257)",
+          "KiboDna_533028": "興奮・普通 (+257)",
+          "KiboDna_533031": "軽妙・普通 (+257)",
+          "KiboDna_533034": "猛者・普通 (+257)",
+          "KiboDna_533037": "陽気・普通 (+257)",
+          "KiboDna_533040": "器用・普通 (+257)",
+          "KiboDna_533043": "情熱・普通 (+257)",
+          "KiboDna_533046": "柔和・普通 (+257)",
+          "KiboDna_533049": "泰然・普通 (+257)",
+          "KiboDna_533052": "武勇・普通 (+257)",
+          "KiboDna_533055": "不屈・普通 (+257)",
+          "KiboDna_533058": "壮健・普通 (+257)",
+          "KiboDna_533061": "素朴・普通 (+257)",
+          "KiboDna_533064": "頑強・普通 (+257)",
+          "KiboDna_533067": "執着・普通 (+257)",
+          "KiboDna_533070": "円満・普通 (+257)",
+          "KiboDna_533073": "友好・普通 (+257)",
+          "KiboDna_533076": "鋭敏・普通 (+257)",
+          "KiboDna_533079": "強気・普通 (+257)",
+          "KiboDna_533082": "温厚・普通 (+257)",
+          "KiboDna_533085": "強壮・普通 (+257)",
+          "KiboDna_533088": "気楽・普通 (+257)",
+          "KiboDna_533091": "頑固・普通 (+257)",
+          "KiboDna_533094": "好戦・普通 (+257)",
+          "KiboDna_533097": "洞察・普通 (+257)",
+          "KiboDna_533100": "真摯・普通 (+257)",
+          "KiboDna_531053": "無鉄砲 (-26) #531053",
+          "KiboDna_531054": "衝動的 (-26) #531054",
+          "KiboDna_531067": "空回り (-26)",
+          "KiboDna_531123": "恐怖 (-26)",
+          "KiboDna_531159": "無鉄砲 (-26) #531159",
+          "KiboDna_531160": "衝動的 (-26) #531160",
+          "KiboDna_531019": "精神衰弱 (-42)",
+          "KiboDna_531035": "平和主義 (-42)",
+          "KiboDna_531068": "後遺症 (-42)",
+          "KiboDna_531069": "脱力 (-42)",
+          "KiboDna_531096": "省エネ (-42)",
+          "KiboDna_531124": "虚勢 (-42)"
+        }
       }
     },
     "RouteSource": {
@@ -2151,6 +3101,17 @@
           "wild_only": "Wild Only",
           "egg_only": "Egg Only",
           "all": "All Routes"
+        }
+      },
+      "ja-JP": {
+        "name": "入手方法の制限",
+        "help": "最も良い方法を自動で選ぶか、フィールドボスのみ／野生のみ／孵化のみに限定します。",
+        "option_i18n": {
+          "auto": "自動",
+          "boss_only": "フィールドボスのみ",
+          "wild_only": "野生湧きのみ",
+          "egg_only": "キボのタマゴ孵化のみ",
+          "all": "全経路"
         }
       }
     }
@@ -2164,6 +3125,10 @@
       "en-US": {
         "name": "Custom Kibo 2",
         "help": "Goal slot 2 when KiboPlanner Mode is custom"
+      },
+      "ja-JP": {
+        "name": "カスタムキボ 2",
+        "help": "計画方式が「カスタム」のときの2番目のキボの目標です。"
       }
     },
     "Species": {
@@ -2596,6 +3561,221 @@
           "KiboSpecies_500174": "雷灵偶",
           "KiboSpecies_500175": "电灵偶"
         }
+      },
+      "ja-JP": {
+        "name": "対象キボ種",
+        "help": "目標とするキボの種類を選択します。",
+        "option_i18n": {
+          "_none": "なし",
+          "KiboSpecies_500220": "ネビュリオン",
+          "KiboSpecies_500313": "モフリーネ",
+          "KiboSpecies_500537": "セレーシャ",
+          "KiboSpecies_500364": "アマルテイア",
+          "KiboSpecies_500042": "ギガンシャウラ",
+          "KiboSpecies_500185": "モルフォーレ",
+          "KiboSpecies_500360": "ナイトフォール",
+          "KiboSpecies_500069": "エレキリー",
+          "KiboSpecies_500070": "エレキカッター",
+          "KiboSpecies_500079": "スノボウ",
+          "KiboSpecies_500080": "スノウミー",
+          "KiboSpecies_500081": "シャルビット",
+          "KiboSpecies_500609": "青華の幼狐",
+          "KiboSpecies_500610": "綺華の霊狐",
+          "KiboSpecies_500611": "夢華の九尾",
+          "KiboSpecies_500054": "グリファ",
+          "KiboSpecies_500055": "グリフォン",
+          "KiboSpecies_500056": "ウィングリフ",
+          "KiboSpecies_500304": "クック",
+          "KiboSpecies_500305": "クックル",
+          "KiboSpecies_500306": "クックルク",
+          "KiboSpecies_500026": "アズドラーン",
+          "KiboSpecies_500110": "ラズリン",
+          "KiboSpecies_500111": "ラザドゥーナ",
+          "KiboSpecies_500764": "ドラフィ",
+          "KiboSpecies_500765": "ドラフォルグ",
+          "KiboSpecies_500766": "ドラグブレイズ",
+          "KiboSpecies_500544": "ハイディ",
+          "KiboSpecies_500258": "リーフォ",
+          "KiboSpecies_500259": "フラテール",
+          "KiboSpecies_500260": "クローネック",
+          "KiboSpecies_500244": "モーモ",
+          "KiboSpecies_500245": "フレイモ",
+          "KiboSpecies_500246": "タウリック",
+          "KiboSpecies_500261": "ビリバー",
+          "KiboSpecies_500262": "ウェイバー",
+          "KiboSpecies_500263": "マスティーバ",
+          "KiboSpecies_500399": "クロディーメ",
+          "KiboSpecies_500214": "モーニャ",
+          "KiboSpecies_500215": "メラリード",
+          "KiboSpecies_500216": "レオバーンド",
+          "KiboSpecies_500211": "フィドロ",
+          "KiboSpecies_500212": "フィーロック",
+          "KiboSpecies_500097": "シードロ",
+          "KiboSpecies_500098": "シーロック",
+          "KiboSpecies_500932": "イエローダ",
+          "KiboSpecies_500933": "イエローアルビ",
+          "KiboSpecies_500186": "ブルーダ",
+          "KiboSpecies_500187": "ブルーシィグナ",
+          "KiboSpecies_500419": "グレイニー",
+          "KiboSpecies_500420": "グレナード",
+          "KiboSpecies_500421": "グレイターグ",
+          "KiboSpecies_500254": "チーコ",
+          "KiboSpecies_500255": "ティーガ",
+          "KiboSpecies_500256": "ガルティガー",
+          "KiboSpecies_500025": "ボアラーガ",
+          "KiboSpecies_500057": "チョノコ",
+          "KiboSpecies_500231": "キングラーガ",
+          "KiboSpecies_500812": "チョフコ",
+          "KiboSpecies_500813": "フィアラーガ",
+          "KiboSpecies_500814": "フレイムラーガ",
+          "KiboSpecies_500516": "ウッダ",
+          "KiboSpecies_500517": "リンディ",
+          "KiboSpecies_500518": "フォーリー",
+          "KiboSpecies_500293": "ボマーク",
+          "KiboSpecies_500294": "レイジャーク",
+          "KiboSpecies_500295": "メイルジャーク",
+          "KiboSpecies_500319": "笑般若",
+          "KiboSpecies_500320": "憤怨坊",
+          "KiboSpecies_500321": "獄鬼面",
+          "KiboSpecies_500040": "アイロ",
+          "KiboSpecies_500041": "トリマンダ",
+          "KiboSpecies_500082": "ライカウモ",
+          "KiboSpecies_500576": "ライドン",
+          "KiboSpecies_500078": "ペガサスノヴァ",
+          "KiboSpecies_500167": "ラファウ",
+          "KiboSpecies_500168": "ラディーバ",
+          "KiboSpecies_500043": "ハルウ",
+          "KiboSpecies_500044": "ハルシィ",
+          "KiboSpecies_500045": "ハルシヨン",
+          "KiboSpecies_500573": "バッティ",
+          "KiboSpecies_500574": "ニィバット",
+          "KiboSpecies_500575": "シェディーバ",
+          "KiboSpecies_500752": "カエア",
+          "KiboSpecies_500490": "アザレイ",
+          "KiboSpecies_500064": "ホークル",
+          "KiboSpecies_500065": "スカイホーク",
+          "KiboSpecies_500353": "シュラーク",
+          "KiboSpecies_500207": "キノカ",
+          "KiboSpecies_500208": "ブラウディ",
+          "KiboSpecies_500209": "ファウンディ",
+          "KiboSpecies_500129": "ホーミィ",
+          "KiboSpecies_500130": "ワオッキー",
+          "KiboSpecies_500131": "グルマンク",
+          "KiboSpecies_500368": "ピアッド",
+          "KiboSpecies_500369": "フログーレ",
+          "KiboSpecies_500370": "フログレーミ",
+          "KiboSpecies_500467": "ポニーロ",
+          "KiboSpecies_500468": "ヘヴィーロ",
+          "KiboSpecies_500357": "ポポティ",
+          "KiboSpecies_500358": "ホワッポ",
+          "KiboSpecies_500037": "フラーメ",
+          "KiboSpecies_500038": "イグニープ",
+          "KiboSpecies_500039": "ブレイオス",
+          "KiboSpecies_500020": "モフンガ",
+          "KiboSpecies_500021": "イースガル",
+          "KiboSpecies_500022": "フィンヴォルフ",
+          "KiboSpecies_500469": "スキャーク",
+          "KiboSpecies_500470": "オータミット",
+          "KiboSpecies_500058": "サラマンド",
+          "KiboSpecies_500605": "ツイーチ",
+          "KiboSpecies_500606": "ホーミーロウ",
+          "KiboSpecies_500815": "フィアーク",
+          "KiboSpecies_500816": "ニートミット",
+          "KiboSpecies_500247": "フラウ",
+          "KiboSpecies_500248": "ボールモウ",
+          "KiboSpecies_500249": "フルーフォウス",
+          "KiboSpecies_500135": "ブロン",
+          "KiboSpecies_500137": "ブローモル",
+          "KiboSpecies_500083": "グラゴ",
+          "KiboSpecies_500084": "アルマロ",
+          "KiboSpecies_500085": "マグマロス",
+          "KiboSpecies_500051": "ロッコロ",
+          "KiboSpecies_500052": "センザロ",
+          "KiboSpecies_500053": "グランザロス",
+          "KiboSpecies_500138": "ルビッツ",
+          "KiboSpecies_500139": "ルビートル",
+          "KiboSpecies_500140": "クリムゾル",
+          "KiboSpecies_500713": "サピッツ",
+          "KiboSpecies_500714": "サピーラス",
+          "KiboSpecies_500715": "コボルターグ",
+          "KiboSpecies_500066": "ピョンルー",
+          "KiboSpecies_500067": "フライリー",
+          "KiboSpecies_500068": "メテオール",
+          "KiboSpecies_500117": "キラミィ",
+          "KiboSpecies_500118": "スターミィ",
+          "KiboSpecies_500354": "ニャアホ",
+          "KiboSpecies_500355": "ニィトール",
+          "KiboSpecies_500179": "チーキィ",
+          "KiboSpecies_500180": "ニャバット",
+          "KiboSpecies_500181": "チェシャバット",
+          "KiboSpecies_500557": "小黒小白",
+          "KiboSpecies_500558": "黒白無安",
+          "KiboSpecies_500599": "メーフィ",
+          "KiboSpecies_500600": "メーフォン",
+          "KiboSpecies_500601": "メーウルフ",
+          "KiboSpecies_500751": "レイドス",
+          "KiboSpecies_500753": "滅びゆく光のスターミィ",
+          "KiboSpecies_500750": "大白大黒",
+          "KiboSpecies_500023": "キャベッコ",
+          "KiboSpecies_500024": "キャバード",
+          "KiboSpecies_500817": "カラベッコ",
+          "KiboSpecies_500818": "カラバード",
+          "KiboSpecies_500896": "蒜絨",
+          "KiboSpecies_500897": "蒜鳥",
+          "KiboSpecies_500093": "メロウミー",
+          "KiboSpecies_500156": "ピーチィ",
+          "KiboSpecies_500157": "メルッポ",
+          "KiboSpecies_500158": "スカーレック",
+          "KiboSpecies_500001": "シュネルフ",
+          "KiboSpecies_500092": "スウィーガ",
+          "KiboSpecies_500133": "ガドリ",
+          "KiboSpecies_500134": "ガヤック",
+          "KiboSpecies_500206": "トランゴ",
+          "KiboSpecies_500365": "ピカリン",
+          "KiboSpecies_500366": "フィアール",
+          "KiboSpecies_500367": "スピークル",
+          "KiboSpecies_500095": "ドロゲコ",
+          "KiboSpecies_500096": "フォローグ",
+          "KiboSpecies_500819": "ララティ",
+          "KiboSpecies_500820": "ララッポ",
+          "KiboSpecies_500371": "モーキュン",
+          "KiboSpecies_500602": "ミミック",
+          "KiboSpecies_500747": "フラミー",
+          "KiboSpecies_500297": "キャベッコ",
+          "KiboSpecies_500298": "キャバード",
+          "KiboSpecies_500120": "ハーチャ",
+          "KiboSpecies_500035": "カメレウス",
+          "KiboSpecies_500123": "フーモ",
+          "KiboSpecies_500124": "フリィフ",
+          "KiboSpecies_500125": "フルネフィ",
+          "KiboSpecies_500046": "ツーモ",
+          "KiboSpecies_500047": "ツリィフ",
+          "KiboSpecies_500048": "ツルネフィ",
+          "KiboSpecies_500164": "リーモ",
+          "KiboSpecies_500165": "ルリィフ",
+          "KiboSpecies_500166": "ルルネフィ",
+          "KiboSpecies_500748": "糖啾",
+          "KiboSpecies_500132": "ドゥル",
+          "KiboSpecies_500213": "グルル",
+          "KiboSpecies_500005": "フィフィ",
+          "KiboSpecies_500006": "ファイエル",
+          "KiboSpecies_500007": "イグネスト",
+          "KiboSpecies_500126": "ウィンディ",
+          "KiboSpecies_500127": "ウィンデル",
+          "KiboSpecies_500128": "テンペスト",
+          "KiboSpecies_500147": "ウッディ",
+          "KiboSpecies_500148": "ウッデル",
+          "KiboSpecies_500149": "バインデスト",
+          "KiboSpecies_500114": "アイシィ",
+          "KiboSpecies_500115": "アイシエル",
+          "KiboSpecies_500116": "フローゼスト",
+          "KiboSpecies_500002": "レイニィ",
+          "KiboSpecies_500003": "レインエル",
+          "KiboSpecies_500004": "タイダレスト",
+          "KiboSpecies_500173": "サンディ",
+          "KiboSpecies_500174": "サンデル",
+          "KiboSpecies_500175": "ヴォルテスト"
+        }
       }
     },
     "GoalKind": {
@@ -2618,6 +3798,16 @@
           "labour_build": "Labour Build",
           "factor_farm": "Factor Farm"
         }
+      },
+      "ja-JP": {
+        "name": "目標タイプ",
+        "help": "図鑑埋め／戦闘育成／農園労働補充／因子周回（例：モルフォーレ周回）から選択します。",
+        "option_i18n": {
+          "codex": "図鑑埋め",
+          "combat_build": "戦闘育成",
+          "labour_build": "農園労働補充",
+          "factor_farm": "因子周回"
+        }
       }
     },
     "TargetCount": {
@@ -2628,6 +3818,10 @@
       "en-US": {
         "name": "Target Count",
         "help": "Target catch/build count"
+      },
+      "ja-JP": {
+        "name": "目標数",
+        "help": "入手または周回する予定の目標数です。"
       }
     },
     "TargetLevel": {
@@ -2638,6 +3832,10 @@
       "en-US": {
         "name": "Target Level",
         "help": "0 = account star-level cap"
+      },
+      "ja-JP": {
+        "name": "目標レベル",
+        "help": "0 = 自動でアカウントの星識レベルの上限に合わせます。"
       }
     },
     "TargetStarSoul": {
@@ -2648,6 +3846,10 @@
       "en-US": {
         "name": "Target StarSoul Nodes",
         "help": "Combat build only; 21 = full track"
+      },
+      "ja-JP": {
+        "name": "目標星魂ノード数",
+        "help": "「戦闘育成」のときだけ有効です。21 = すべてのノードを解放。"
       }
     },
     "TrainAttempts": {
@@ -2658,6 +3860,10 @@
       "en-US": {
         "name": "Train Supply Attempts",
         "help": "Budgets 1760000 training supply only; no sparring/release"
+      },
+      "ja-JP": {
+        "name": "訓練の補給の予算（回数）",
+        "help": "潜在能力訓練の補給（ID 1760000）の必要数を計算するだけで、自動で訓練したりお別れしたりすることはありません。"
       }
     },
     "TargetPotential": {
@@ -2668,6 +3874,10 @@
       "en-US": {
         "name": "Target Potential Level",
         "help": "Budgets potential fruits along recommended attributes"
+      },
+      "ja-JP": {
+        "name": "潜在能力の果実の目標レベル",
+        "help": "このキボの推奨属性に合わせて、潜在能力の果実の必要数を計算します。"
       }
     },
     "TargetDna": {
@@ -3150,6 +4360,246 @@
           "KiboDna_531096": "节能模式 (-42)",
           "KiboDna_531124": "虚张声势 (-42)"
         }
+      },
+      "ja-JP": {
+        "name": "目標因子フィルタ",
+        "help": "目標の因子を優先順に選びます（編集画面で名前または番号で検索できます。評価の高い順に並んでいます）。",
+        "option_i18n": {
+          "KiboDna_533801": "冒険家 (+639)",
+          "KiboDna_533802": "悪戯っ子 (+639)",
+          "KiboDna_533803": "元気いっぱい (+639)",
+          "KiboDna_533804": "挑戦者魂 (+639)",
+          "KiboDna_533805": "影響力 (+639)",
+          "KiboDna_533806": "千里眼 (+639)",
+          "KiboDna_533807": "第六感 (+639)",
+          "KiboDna_533808": "カリスマ (+639)",
+          "KiboDna_533809": "迅速果断 (+639)",
+          "KiboDna_533810": "奇想天外 (+639)",
+          "KiboDna_533811": "大物食い (+639)",
+          "KiboDna_533812": "ワイルド (+639)",
+          "KiboDna_533813": "ラッキースター (+639)",
+          "KiboDna_533814": "冷静沈着 (+639)",
+          "KiboDna_533815": "抜け目ない (+639)",
+          "KiboDna_533816": "電光石火 (+639)",
+          "KiboDna_533817": "頭脳明晰 (+639)",
+          "KiboDna_533818": "力持ち (+639)",
+          "KiboDna_533819": "精神集中 (+639)",
+          "KiboDna_533820": "百戦錬磨 (+639)",
+          "KiboDna_533821": "全能 (+639)",
+          "KiboDna_533823": "焦燥 (+639)",
+          "KiboDna_533824": "幸運 (+639)",
+          "KiboDna_533825": "非凡 (+639)",
+          "KiboDna_532040": "勇敢・卓越 (+512)",
+          "KiboDna_532043": "闘志・卓越 (+512)",
+          "KiboDna_532046": "愉快・卓越 (+512)",
+          "KiboDna_532049": "胆力・卓越 (+512)",
+          "KiboDna_532052": "猛烈・卓越 (+512)",
+          "KiboDna_532055": "集中・卓越 (+512)",
+          "KiboDna_532058": "手際・卓越 (+512)",
+          "KiboDna_532061": "行動派・卓越 (+512)",
+          "KiboDna_532064": "堅実・卓越 (+512)",
+          "KiboDna_532067": "無私・卓越 (+512)",
+          "KiboDna_532070": "質素・卓越 (+512)",
+          "KiboDna_532073": "快活・卓越 (+512)",
+          "KiboDna_532076": "協調・卓越 (+512)",
+          "KiboDna_532079": "悠然・卓越 (+512)",
+          "KiboDna_532082": "明朗・卓越 (+512)",
+          "KiboDna_532085": "応援上手・卓越 (+512)",
+          "KiboDna_532088": "慈愛・卓越 (+512)",
+          "KiboDna_532091": "理性・卓越 (+512)",
+          "KiboDna_532094": "粘り強い・卓越 (+512)",
+          "KiboDna_532097": "不撓・卓越 (+512)",
+          "KiboDna_532100": "忍耐・卓越 (+512)",
+          "KiboDna_532103": "博愛・卓越 (+512)",
+          "KiboDna_533003": "機敏・卓越 (+512)",
+          "KiboDna_533006": "剛胆・卓越 (+512)",
+          "KiboDna_533009": "冷静・卓越 (+512)",
+          "KiboDna_533012": "勝気・卓越 (+512)",
+          "KiboDna_533015": "貫禄・卓越 (+512)",
+          "KiboDna_533018": "勤勉・卓越 (+512)",
+          "KiboDna_533021": "誠実・卓越 (+512)",
+          "KiboDna_533024": "孤高・卓越 (+512)",
+          "KiboDna_533027": "慎重・卓越 (+512)",
+          "KiboDna_533030": "興奮・卓越 (+512)",
+          "KiboDna_533033": "軽妙・卓越 (+512)",
+          "KiboDna_533036": "猛者・卓越 (+512)",
+          "KiboDna_533039": "陽気・卓越 (+512)",
+          "KiboDna_533042": "器用・卓越 (+512)",
+          "KiboDna_533045": "情熱・卓越 (+512)",
+          "KiboDna_533048": "柔和・卓越 (+512)",
+          "KiboDna_533051": "泰然・卓越 (+512)",
+          "KiboDna_533054": "武勇・卓越 (+512)",
+          "KiboDna_533057": "不屈・卓越 (+512)",
+          "KiboDna_533060": "壮健・卓越 (+512)",
+          "KiboDna_533063": "素朴・卓越 (+512)",
+          "KiboDna_533066": "頑強・卓越 (+512)",
+          "KiboDna_533069": "執着・卓越 (+512)",
+          "KiboDna_533072": "円満・卓越 (+512)",
+          "KiboDna_533075": "友好・卓越 (+512)",
+          "KiboDna_533078": "鋭敏・卓越 (+512)",
+          "KiboDna_533081": "強気・卓越 (+512)",
+          "KiboDna_533084": "温厚・卓越 (+512)",
+          "KiboDna_533087": "強壮・卓越 (+512)",
+          "KiboDna_533090": "気楽・卓越 (+512)",
+          "KiboDna_533093": "頑固・卓越 (+512)",
+          "KiboDna_533096": "好戦・卓越 (+512)",
+          "KiboDna_533099": "洞察・卓越 (+512)",
+          "KiboDna_533102": "真摯・卓越 (+512)",
+          "KiboDna_536001": "星灯りの引力 (+512)",
+          "KiboDna_536002": "享楽主義 (+512)",
+          "KiboDna_536003": "曲者 (+512)",
+          "KiboDna_536004": "勇往邁進 (+512)",
+          "KiboDna_536005": "あざとかわいい (+512)",
+          "KiboDna_536006": "強運 (+512)",
+          "KiboDna_536007": "暴風の化身 (+512)",
+          "KiboDna_536008": "溶けない氷 (+512)",
+          "KiboDna_536009": "天の導き (+512)",
+          "KiboDna_536010": "自然の友 (+512)",
+          "KiboDna_536011": "光輝 (+512)",
+          "KiboDna_536012": "大地の慈愛 (+512)",
+          "KiboDna_536013": "冬の訪れ (+512)",
+          "KiboDna_536014": "雪の子 (+512)",
+          "KiboDna_536015": "武人の誉れ (+512)",
+          "KiboDna_536016": "雷鳴の遣い (+512)",
+          "KiboDna_536017": "自由奔放 (+512)",
+          "KiboDna_536018": "純粋無垢 (+512)",
+          "KiboDna_536019": "虎視眈々 (+512)",
+          "KiboDna_536020": "烈日 (+512)",
+          "KiboDna_536021": "氷炎の融合 (+512)",
+          "KiboDna_536022": "月華 (+512)",
+          "KiboDna_536023": "完璧主義 (+512)",
+          "KiboDna_536024": "オーバーヒート (+512)",
+          "KiboDna_536025": "荒れ狂う雷雨 (+512)",
+          "KiboDna_536026": "破竹の勢い (+512)",
+          "KiboDna_536027": "剛力無双 (+512)",
+          "KiboDna_536028": "鋼の魂 (+512)",
+          "KiboDna_536029": "威光 (+512)",
+          "KiboDna_536031": "超伝導体 (+512)",
+          "KiboDna_532039": "勇敢・優良 (+384)",
+          "KiboDna_532042": "闘志・優良 (+384)",
+          "KiboDna_532045": "愉快・優良 (+384)",
+          "KiboDna_532048": "胆力・優良 (+384)",
+          "KiboDna_532051": "猛烈・優良 (+384)",
+          "KiboDna_532054": "集中・優良 (+384)",
+          "KiboDna_532057": "手際・優良 (+384)",
+          "KiboDna_532060": "行動派・優良 (+384)",
+          "KiboDna_532063": "堅実・優良 (+384)",
+          "KiboDna_532066": "無私・優良 (+384)",
+          "KiboDna_532069": "質素・優良 (+384)",
+          "KiboDna_532072": "快活・優良 (+384)",
+          "KiboDna_532075": "協調・優良 (+384)",
+          "KiboDna_532078": "悠然・優良 (+384)",
+          "KiboDna_532081": "明朗・優良 (+384)",
+          "KiboDna_532084": "応援上手・優良 (+384)",
+          "KiboDna_532087": "慈愛・優良 (+384)",
+          "KiboDna_532090": "理性・優良 (+384)",
+          "KiboDna_532093": "粘り強い・優良 (+384)",
+          "KiboDna_532096": "不撓・優良 (+384)",
+          "KiboDna_532099": "忍耐・優良 (+384)",
+          "KiboDna_532102": "博愛・優良 (+384)",
+          "KiboDna_533002": "機敏・優良 (+384)",
+          "KiboDna_533005": "剛胆・優良 (+384)",
+          "KiboDna_533008": "冷静・優良 (+384)",
+          "KiboDna_533011": "勝気・優良 (+384)",
+          "KiboDna_533014": "貫禄・優良 (+384)",
+          "KiboDna_533017": "勤勉・優良 (+384)",
+          "KiboDna_533020": "誠実・優良 (+384)",
+          "KiboDna_533023": "孤高・優良 (+384)",
+          "KiboDna_533026": "慎重・優良 (+384)",
+          "KiboDna_533029": "興奮・優良 (+384)",
+          "KiboDna_533032": "軽妙・優良 (+384)",
+          "KiboDna_533035": "猛者・優良 (+384)",
+          "KiboDna_533038": "陽気・優良 (+384)",
+          "KiboDna_533041": "器用・優良 (+384)",
+          "KiboDna_533044": "情熱・優良 (+384)",
+          "KiboDna_533047": "柔和・優良 (+384)",
+          "KiboDna_533050": "泰然・優良 (+384)",
+          "KiboDna_533053": "武勇・優良 (+384)",
+          "KiboDna_533056": "不屈・優良 (+384)",
+          "KiboDna_533059": "壮健・優良 (+384)",
+          "KiboDna_533062": "素朴・優良 (+384)",
+          "KiboDna_533065": "頑強・優良 (+384)",
+          "KiboDna_533068": "執着・優良 (+384)",
+          "KiboDna_533071": "円満・優良 (+384)",
+          "KiboDna_533074": "友好・優良 (+384)",
+          "KiboDna_533077": "鋭敏・優良 (+384)",
+          "KiboDna_533080": "強気・優良 (+384)",
+          "KiboDna_533083": "温厚・優良 (+384)",
+          "KiboDna_533086": "強壮・優良 (+384)",
+          "KiboDna_533089": "気楽・優良 (+384)",
+          "KiboDna_533092": "頑固・優良 (+384)",
+          "KiboDna_533095": "好戦・優良 (+384)",
+          "KiboDna_533098": "洞察・優良 (+384)",
+          "KiboDna_533101": "真摯・優良 (+384)",
+          "KiboDna_532038": "勇敢・普通 (+257)",
+          "KiboDna_532041": "闘志・普通 (+257)",
+          "KiboDna_532044": "愉快・普通 (+257)",
+          "KiboDna_532047": "胆力・普通 (+257)",
+          "KiboDna_532050": "猛烈・普通 (+257)",
+          "KiboDna_532053": "集中・普通 (+257)",
+          "KiboDna_532056": "手際・普通 (+257)",
+          "KiboDna_532059": "行動派・普通 (+257)",
+          "KiboDna_532062": "堅実・普通 (+257)",
+          "KiboDna_532065": "無私・普通 (+257)",
+          "KiboDna_532068": "質素・普通 (+257)",
+          "KiboDna_532071": "快活・普通 (+257)",
+          "KiboDna_532074": "協調・普通 (+257)",
+          "KiboDna_532077": "悠然・普通 (+257)",
+          "KiboDna_532080": "明朗・普通 (+257)",
+          "KiboDna_532083": "応援上手・普通 (+257)",
+          "KiboDna_532086": "慈愛・普通 (+257)",
+          "KiboDna_532089": "理性・普通 (+257)",
+          "KiboDna_532092": "粘り強い・普通 (+257)",
+          "KiboDna_532095": "不撓・普通 (+257)",
+          "KiboDna_532098": "忍耐・普通 (+257)",
+          "KiboDna_532101": "博愛・普通 (+257)",
+          "KiboDna_533001": "機敏・普通 (+257)",
+          "KiboDna_533004": "剛胆・普通 (+257)",
+          "KiboDna_533007": "冷静・普通 (+257)",
+          "KiboDna_533010": "勝気・普通 (+257)",
+          "KiboDna_533013": "貫禄・普通 (+257)",
+          "KiboDna_533016": "勤勉・普通 (+257)",
+          "KiboDna_533019": "誠実・普通 (+257)",
+          "KiboDna_533022": "孤高・普通 (+257)",
+          "KiboDna_533025": "慎重・普通 (+257)",
+          "KiboDna_533028": "興奮・普通 (+257)",
+          "KiboDna_533031": "軽妙・普通 (+257)",
+          "KiboDna_533034": "猛者・普通 (+257)",
+          "KiboDna_533037": "陽気・普通 (+257)",
+          "KiboDna_533040": "器用・普通 (+257)",
+          "KiboDna_533043": "情熱・普通 (+257)",
+          "KiboDna_533046": "柔和・普通 (+257)",
+          "KiboDna_533049": "泰然・普通 (+257)",
+          "KiboDna_533052": "武勇・普通 (+257)",
+          "KiboDna_533055": "不屈・普通 (+257)",
+          "KiboDna_533058": "壮健・普通 (+257)",
+          "KiboDna_533061": "素朴・普通 (+257)",
+          "KiboDna_533064": "頑強・普通 (+257)",
+          "KiboDna_533067": "執着・普通 (+257)",
+          "KiboDna_533070": "円満・普通 (+257)",
+          "KiboDna_533073": "友好・普通 (+257)",
+          "KiboDna_533076": "鋭敏・普通 (+257)",
+          "KiboDna_533079": "強気・普通 (+257)",
+          "KiboDna_533082": "温厚・普通 (+257)",
+          "KiboDna_533085": "強壮・普通 (+257)",
+          "KiboDna_533088": "気楽・普通 (+257)",
+          "KiboDna_533091": "頑固・普通 (+257)",
+          "KiboDna_533094": "好戦・普通 (+257)",
+          "KiboDna_533097": "洞察・普通 (+257)",
+          "KiboDna_533100": "真摯・普通 (+257)",
+          "KiboDna_531053": "無鉄砲 (-26) #531053",
+          "KiboDna_531054": "衝動的 (-26) #531054",
+          "KiboDna_531067": "空回り (-26)",
+          "KiboDna_531123": "恐怖 (-26)",
+          "KiboDna_531159": "無鉄砲 (-26) #531159",
+          "KiboDna_531160": "衝動的 (-26) #531160",
+          "KiboDna_531019": "精神衰弱 (-42)",
+          "KiboDna_531035": "平和主義 (-42)",
+          "KiboDna_531068": "後遺症 (-42)",
+          "KiboDna_531069": "脱力 (-42)",
+          "KiboDna_531096": "省エネ (-42)",
+          "KiboDna_531124": "虚勢 (-42)"
+        }
       }
     },
     "RouteSource": {
@@ -3173,6 +4623,17 @@
           "wild_only": "Wild Only",
           "egg_only": "Egg Only",
           "all": "All Routes"
+        }
+      },
+      "ja-JP": {
+        "name": "入手方法の制限",
+        "help": "最も良い方法を自動で選ぶか、フィールドボスのみ／野生のみ／孵化のみに限定します。",
+        "option_i18n": {
+          "auto": "自動",
+          "boss_only": "フィールドボスのみ",
+          "wild_only": "野生湧きのみ",
+          "egg_only": "キボのタマゴ孵化のみ",
+          "all": "全経路"
         }
       }
     }
@@ -3186,6 +4647,10 @@
       "en-US": {
         "name": "Custom Kibo 3",
         "help": "Goal slot 3 when KiboPlanner Mode is custom"
+      },
+      "ja-JP": {
+        "name": "カスタムキボ 3",
+        "help": "計画方式が「カスタム」のときの3番目のキボの目標です。"
       }
     },
     "Species": {
@@ -3618,6 +5083,221 @@
           "KiboSpecies_500174": "雷灵偶",
           "KiboSpecies_500175": "电灵偶"
         }
+      },
+      "ja-JP": {
+        "name": "対象キボ種",
+        "help": "目標とするキボの種類を選択します。",
+        "option_i18n": {
+          "_none": "なし",
+          "KiboSpecies_500220": "ネビュリオン",
+          "KiboSpecies_500313": "モフリーネ",
+          "KiboSpecies_500537": "セレーシャ",
+          "KiboSpecies_500364": "アマルテイア",
+          "KiboSpecies_500042": "ギガンシャウラ",
+          "KiboSpecies_500185": "モルフォーレ",
+          "KiboSpecies_500360": "ナイトフォール",
+          "KiboSpecies_500069": "エレキリー",
+          "KiboSpecies_500070": "エレキカッター",
+          "KiboSpecies_500079": "スノボウ",
+          "KiboSpecies_500080": "スノウミー",
+          "KiboSpecies_500081": "シャルビット",
+          "KiboSpecies_500609": "青華の幼狐",
+          "KiboSpecies_500610": "綺華の霊狐",
+          "KiboSpecies_500611": "夢華の九尾",
+          "KiboSpecies_500054": "グリファ",
+          "KiboSpecies_500055": "グリフォン",
+          "KiboSpecies_500056": "ウィングリフ",
+          "KiboSpecies_500304": "クック",
+          "KiboSpecies_500305": "クックル",
+          "KiboSpecies_500306": "クックルク",
+          "KiboSpecies_500026": "アズドラーン",
+          "KiboSpecies_500110": "ラズリン",
+          "KiboSpecies_500111": "ラザドゥーナ",
+          "KiboSpecies_500764": "ドラフィ",
+          "KiboSpecies_500765": "ドラフォルグ",
+          "KiboSpecies_500766": "ドラグブレイズ",
+          "KiboSpecies_500544": "ハイディ",
+          "KiboSpecies_500258": "リーフォ",
+          "KiboSpecies_500259": "フラテール",
+          "KiboSpecies_500260": "クローネック",
+          "KiboSpecies_500244": "モーモ",
+          "KiboSpecies_500245": "フレイモ",
+          "KiboSpecies_500246": "タウリック",
+          "KiboSpecies_500261": "ビリバー",
+          "KiboSpecies_500262": "ウェイバー",
+          "KiboSpecies_500263": "マスティーバ",
+          "KiboSpecies_500399": "クロディーメ",
+          "KiboSpecies_500214": "モーニャ",
+          "KiboSpecies_500215": "メラリード",
+          "KiboSpecies_500216": "レオバーンド",
+          "KiboSpecies_500211": "フィドロ",
+          "KiboSpecies_500212": "フィーロック",
+          "KiboSpecies_500097": "シードロ",
+          "KiboSpecies_500098": "シーロック",
+          "KiboSpecies_500932": "イエローダ",
+          "KiboSpecies_500933": "イエローアルビ",
+          "KiboSpecies_500186": "ブルーダ",
+          "KiboSpecies_500187": "ブルーシィグナ",
+          "KiboSpecies_500419": "グレイニー",
+          "KiboSpecies_500420": "グレナード",
+          "KiboSpecies_500421": "グレイターグ",
+          "KiboSpecies_500254": "チーコ",
+          "KiboSpecies_500255": "ティーガ",
+          "KiboSpecies_500256": "ガルティガー",
+          "KiboSpecies_500025": "ボアラーガ",
+          "KiboSpecies_500057": "チョノコ",
+          "KiboSpecies_500231": "キングラーガ",
+          "KiboSpecies_500812": "チョフコ",
+          "KiboSpecies_500813": "フィアラーガ",
+          "KiboSpecies_500814": "フレイムラーガ",
+          "KiboSpecies_500516": "ウッダ",
+          "KiboSpecies_500517": "リンディ",
+          "KiboSpecies_500518": "フォーリー",
+          "KiboSpecies_500293": "ボマーク",
+          "KiboSpecies_500294": "レイジャーク",
+          "KiboSpecies_500295": "メイルジャーク",
+          "KiboSpecies_500319": "笑般若",
+          "KiboSpecies_500320": "憤怨坊",
+          "KiboSpecies_500321": "獄鬼面",
+          "KiboSpecies_500040": "アイロ",
+          "KiboSpecies_500041": "トリマンダ",
+          "KiboSpecies_500082": "ライカウモ",
+          "KiboSpecies_500576": "ライドン",
+          "KiboSpecies_500078": "ペガサスノヴァ",
+          "KiboSpecies_500167": "ラファウ",
+          "KiboSpecies_500168": "ラディーバ",
+          "KiboSpecies_500043": "ハルウ",
+          "KiboSpecies_500044": "ハルシィ",
+          "KiboSpecies_500045": "ハルシヨン",
+          "KiboSpecies_500573": "バッティ",
+          "KiboSpecies_500574": "ニィバット",
+          "KiboSpecies_500575": "シェディーバ",
+          "KiboSpecies_500752": "カエア",
+          "KiboSpecies_500490": "アザレイ",
+          "KiboSpecies_500064": "ホークル",
+          "KiboSpecies_500065": "スカイホーク",
+          "KiboSpecies_500353": "シュラーク",
+          "KiboSpecies_500207": "キノカ",
+          "KiboSpecies_500208": "ブラウディ",
+          "KiboSpecies_500209": "ファウンディ",
+          "KiboSpecies_500129": "ホーミィ",
+          "KiboSpecies_500130": "ワオッキー",
+          "KiboSpecies_500131": "グルマンク",
+          "KiboSpecies_500368": "ピアッド",
+          "KiboSpecies_500369": "フログーレ",
+          "KiboSpecies_500370": "フログレーミ",
+          "KiboSpecies_500467": "ポニーロ",
+          "KiboSpecies_500468": "ヘヴィーロ",
+          "KiboSpecies_500357": "ポポティ",
+          "KiboSpecies_500358": "ホワッポ",
+          "KiboSpecies_500037": "フラーメ",
+          "KiboSpecies_500038": "イグニープ",
+          "KiboSpecies_500039": "ブレイオス",
+          "KiboSpecies_500020": "モフンガ",
+          "KiboSpecies_500021": "イースガル",
+          "KiboSpecies_500022": "フィンヴォルフ",
+          "KiboSpecies_500469": "スキャーク",
+          "KiboSpecies_500470": "オータミット",
+          "KiboSpecies_500058": "サラマンド",
+          "KiboSpecies_500605": "ツイーチ",
+          "KiboSpecies_500606": "ホーミーロウ",
+          "KiboSpecies_500815": "フィアーク",
+          "KiboSpecies_500816": "ニートミット",
+          "KiboSpecies_500247": "フラウ",
+          "KiboSpecies_500248": "ボールモウ",
+          "KiboSpecies_500249": "フルーフォウス",
+          "KiboSpecies_500135": "ブロン",
+          "KiboSpecies_500137": "ブローモル",
+          "KiboSpecies_500083": "グラゴ",
+          "KiboSpecies_500084": "アルマロ",
+          "KiboSpecies_500085": "マグマロス",
+          "KiboSpecies_500051": "ロッコロ",
+          "KiboSpecies_500052": "センザロ",
+          "KiboSpecies_500053": "グランザロス",
+          "KiboSpecies_500138": "ルビッツ",
+          "KiboSpecies_500139": "ルビートル",
+          "KiboSpecies_500140": "クリムゾル",
+          "KiboSpecies_500713": "サピッツ",
+          "KiboSpecies_500714": "サピーラス",
+          "KiboSpecies_500715": "コボルターグ",
+          "KiboSpecies_500066": "ピョンルー",
+          "KiboSpecies_500067": "フライリー",
+          "KiboSpecies_500068": "メテオール",
+          "KiboSpecies_500117": "キラミィ",
+          "KiboSpecies_500118": "スターミィ",
+          "KiboSpecies_500354": "ニャアホ",
+          "KiboSpecies_500355": "ニィトール",
+          "KiboSpecies_500179": "チーキィ",
+          "KiboSpecies_500180": "ニャバット",
+          "KiboSpecies_500181": "チェシャバット",
+          "KiboSpecies_500557": "小黒小白",
+          "KiboSpecies_500558": "黒白無安",
+          "KiboSpecies_500599": "メーフィ",
+          "KiboSpecies_500600": "メーフォン",
+          "KiboSpecies_500601": "メーウルフ",
+          "KiboSpecies_500751": "レイドス",
+          "KiboSpecies_500753": "滅びゆく光のスターミィ",
+          "KiboSpecies_500750": "大白大黒",
+          "KiboSpecies_500023": "キャベッコ",
+          "KiboSpecies_500024": "キャバード",
+          "KiboSpecies_500817": "カラベッコ",
+          "KiboSpecies_500818": "カラバード",
+          "KiboSpecies_500896": "蒜絨",
+          "KiboSpecies_500897": "蒜鳥",
+          "KiboSpecies_500093": "メロウミー",
+          "KiboSpecies_500156": "ピーチィ",
+          "KiboSpecies_500157": "メルッポ",
+          "KiboSpecies_500158": "スカーレック",
+          "KiboSpecies_500001": "シュネルフ",
+          "KiboSpecies_500092": "スウィーガ",
+          "KiboSpecies_500133": "ガドリ",
+          "KiboSpecies_500134": "ガヤック",
+          "KiboSpecies_500206": "トランゴ",
+          "KiboSpecies_500365": "ピカリン",
+          "KiboSpecies_500366": "フィアール",
+          "KiboSpecies_500367": "スピークル",
+          "KiboSpecies_500095": "ドロゲコ",
+          "KiboSpecies_500096": "フォローグ",
+          "KiboSpecies_500819": "ララティ",
+          "KiboSpecies_500820": "ララッポ",
+          "KiboSpecies_500371": "モーキュン",
+          "KiboSpecies_500602": "ミミック",
+          "KiboSpecies_500747": "フラミー",
+          "KiboSpecies_500297": "キャベッコ",
+          "KiboSpecies_500298": "キャバード",
+          "KiboSpecies_500120": "ハーチャ",
+          "KiboSpecies_500035": "カメレウス",
+          "KiboSpecies_500123": "フーモ",
+          "KiboSpecies_500124": "フリィフ",
+          "KiboSpecies_500125": "フルネフィ",
+          "KiboSpecies_500046": "ツーモ",
+          "KiboSpecies_500047": "ツリィフ",
+          "KiboSpecies_500048": "ツルネフィ",
+          "KiboSpecies_500164": "リーモ",
+          "KiboSpecies_500165": "ルリィフ",
+          "KiboSpecies_500166": "ルルネフィ",
+          "KiboSpecies_500748": "糖啾",
+          "KiboSpecies_500132": "ドゥル",
+          "KiboSpecies_500213": "グルル",
+          "KiboSpecies_500005": "フィフィ",
+          "KiboSpecies_500006": "ファイエル",
+          "KiboSpecies_500007": "イグネスト",
+          "KiboSpecies_500126": "ウィンディ",
+          "KiboSpecies_500127": "ウィンデル",
+          "KiboSpecies_500128": "テンペスト",
+          "KiboSpecies_500147": "ウッディ",
+          "KiboSpecies_500148": "ウッデル",
+          "KiboSpecies_500149": "バインデスト",
+          "KiboSpecies_500114": "アイシィ",
+          "KiboSpecies_500115": "アイシエル",
+          "KiboSpecies_500116": "フローゼスト",
+          "KiboSpecies_500002": "レイニィ",
+          "KiboSpecies_500003": "レインエル",
+          "KiboSpecies_500004": "タイダレスト",
+          "KiboSpecies_500173": "サンディ",
+          "KiboSpecies_500174": "サンデル",
+          "KiboSpecies_500175": "ヴォルテスト"
+        }
       }
     },
     "GoalKind": {
@@ -3640,6 +5320,16 @@
           "labour_build": "Labour Build",
           "factor_farm": "Factor Farm"
         }
+      },
+      "ja-JP": {
+        "name": "目標タイプ",
+        "help": "図鑑埋め／戦闘育成／農園労働補充／因子周回（例：モルフォーレ周回）から選択します。",
+        "option_i18n": {
+          "codex": "図鑑埋め",
+          "combat_build": "戦闘育成",
+          "labour_build": "農園労働補充",
+          "factor_farm": "因子周回"
+        }
       }
     },
     "TargetCount": {
@@ -3650,6 +5340,10 @@
       "en-US": {
         "name": "Target Count",
         "help": "Target catch/build count"
+      },
+      "ja-JP": {
+        "name": "目標数",
+        "help": "入手または周回する予定の目標数です。"
       }
     },
     "TargetLevel": {
@@ -3660,6 +5354,10 @@
       "en-US": {
         "name": "Target Level",
         "help": "0 = account star-level cap"
+      },
+      "ja-JP": {
+        "name": "目標レベル",
+        "help": "0 = 自動でアカウントの星識レベルの上限に合わせます。"
       }
     },
     "TargetStarSoul": {
@@ -3670,6 +5368,10 @@
       "en-US": {
         "name": "Target StarSoul Nodes",
         "help": "Combat build only; 21 = full track"
+      },
+      "ja-JP": {
+        "name": "目標星魂ノード数",
+        "help": "「戦闘育成」のときだけ有効です。21 = すべてのノードを解放。"
       }
     },
     "TrainAttempts": {
@@ -3680,6 +5382,10 @@
       "en-US": {
         "name": "Train Supply Attempts",
         "help": "Budgets 1760000 training supply only; no sparring/release"
+      },
+      "ja-JP": {
+        "name": "訓練の補給の予算（回数）",
+        "help": "潜在能力訓練の補給（ID 1760000）の必要数を計算するだけで、自動で訓練したりお別れしたりすることはありません。"
       }
     },
     "TargetPotential": {
@@ -3690,6 +5396,10 @@
       "en-US": {
         "name": "Target Potential Level",
         "help": "Budgets potential fruits along recommended attributes"
+      },
+      "ja-JP": {
+        "name": "潜在能力の果実の目標レベル",
+        "help": "このキボの推奨属性に合わせて、潜在能力の果実の必要数を計算します。"
       }
     },
     "TargetDna": {
@@ -4172,6 +5882,246 @@
           "KiboDna_531096": "节能模式 (-42)",
           "KiboDna_531124": "虚张声势 (-42)"
         }
+      },
+      "ja-JP": {
+        "name": "目標因子フィルタ",
+        "help": "目標の因子を優先順に選びます（編集画面で名前または番号で検索できます。評価の高い順に並んでいます）。",
+        "option_i18n": {
+          "KiboDna_533801": "冒険家 (+639)",
+          "KiboDna_533802": "悪戯っ子 (+639)",
+          "KiboDna_533803": "元気いっぱい (+639)",
+          "KiboDna_533804": "挑戦者魂 (+639)",
+          "KiboDna_533805": "影響力 (+639)",
+          "KiboDna_533806": "千里眼 (+639)",
+          "KiboDna_533807": "第六感 (+639)",
+          "KiboDna_533808": "カリスマ (+639)",
+          "KiboDna_533809": "迅速果断 (+639)",
+          "KiboDna_533810": "奇想天外 (+639)",
+          "KiboDna_533811": "大物食い (+639)",
+          "KiboDna_533812": "ワイルド (+639)",
+          "KiboDna_533813": "ラッキースター (+639)",
+          "KiboDna_533814": "冷静沈着 (+639)",
+          "KiboDna_533815": "抜け目ない (+639)",
+          "KiboDna_533816": "電光石火 (+639)",
+          "KiboDna_533817": "頭脳明晰 (+639)",
+          "KiboDna_533818": "力持ち (+639)",
+          "KiboDna_533819": "精神集中 (+639)",
+          "KiboDna_533820": "百戦錬磨 (+639)",
+          "KiboDna_533821": "全能 (+639)",
+          "KiboDna_533823": "焦燥 (+639)",
+          "KiboDna_533824": "幸運 (+639)",
+          "KiboDna_533825": "非凡 (+639)",
+          "KiboDna_532040": "勇敢・卓越 (+512)",
+          "KiboDna_532043": "闘志・卓越 (+512)",
+          "KiboDna_532046": "愉快・卓越 (+512)",
+          "KiboDna_532049": "胆力・卓越 (+512)",
+          "KiboDna_532052": "猛烈・卓越 (+512)",
+          "KiboDna_532055": "集中・卓越 (+512)",
+          "KiboDna_532058": "手際・卓越 (+512)",
+          "KiboDna_532061": "行動派・卓越 (+512)",
+          "KiboDna_532064": "堅実・卓越 (+512)",
+          "KiboDna_532067": "無私・卓越 (+512)",
+          "KiboDna_532070": "質素・卓越 (+512)",
+          "KiboDna_532073": "快活・卓越 (+512)",
+          "KiboDna_532076": "協調・卓越 (+512)",
+          "KiboDna_532079": "悠然・卓越 (+512)",
+          "KiboDna_532082": "明朗・卓越 (+512)",
+          "KiboDna_532085": "応援上手・卓越 (+512)",
+          "KiboDna_532088": "慈愛・卓越 (+512)",
+          "KiboDna_532091": "理性・卓越 (+512)",
+          "KiboDna_532094": "粘り強い・卓越 (+512)",
+          "KiboDna_532097": "不撓・卓越 (+512)",
+          "KiboDna_532100": "忍耐・卓越 (+512)",
+          "KiboDna_532103": "博愛・卓越 (+512)",
+          "KiboDna_533003": "機敏・卓越 (+512)",
+          "KiboDna_533006": "剛胆・卓越 (+512)",
+          "KiboDna_533009": "冷静・卓越 (+512)",
+          "KiboDna_533012": "勝気・卓越 (+512)",
+          "KiboDna_533015": "貫禄・卓越 (+512)",
+          "KiboDna_533018": "勤勉・卓越 (+512)",
+          "KiboDna_533021": "誠実・卓越 (+512)",
+          "KiboDna_533024": "孤高・卓越 (+512)",
+          "KiboDna_533027": "慎重・卓越 (+512)",
+          "KiboDna_533030": "興奮・卓越 (+512)",
+          "KiboDna_533033": "軽妙・卓越 (+512)",
+          "KiboDna_533036": "猛者・卓越 (+512)",
+          "KiboDna_533039": "陽気・卓越 (+512)",
+          "KiboDna_533042": "器用・卓越 (+512)",
+          "KiboDna_533045": "情熱・卓越 (+512)",
+          "KiboDna_533048": "柔和・卓越 (+512)",
+          "KiboDna_533051": "泰然・卓越 (+512)",
+          "KiboDna_533054": "武勇・卓越 (+512)",
+          "KiboDna_533057": "不屈・卓越 (+512)",
+          "KiboDna_533060": "壮健・卓越 (+512)",
+          "KiboDna_533063": "素朴・卓越 (+512)",
+          "KiboDna_533066": "頑強・卓越 (+512)",
+          "KiboDna_533069": "執着・卓越 (+512)",
+          "KiboDna_533072": "円満・卓越 (+512)",
+          "KiboDna_533075": "友好・卓越 (+512)",
+          "KiboDna_533078": "鋭敏・卓越 (+512)",
+          "KiboDna_533081": "強気・卓越 (+512)",
+          "KiboDna_533084": "温厚・卓越 (+512)",
+          "KiboDna_533087": "強壮・卓越 (+512)",
+          "KiboDna_533090": "気楽・卓越 (+512)",
+          "KiboDna_533093": "頑固・卓越 (+512)",
+          "KiboDna_533096": "好戦・卓越 (+512)",
+          "KiboDna_533099": "洞察・卓越 (+512)",
+          "KiboDna_533102": "真摯・卓越 (+512)",
+          "KiboDna_536001": "星灯りの引力 (+512)",
+          "KiboDna_536002": "享楽主義 (+512)",
+          "KiboDna_536003": "曲者 (+512)",
+          "KiboDna_536004": "勇往邁進 (+512)",
+          "KiboDna_536005": "あざとかわいい (+512)",
+          "KiboDna_536006": "強運 (+512)",
+          "KiboDna_536007": "暴風の化身 (+512)",
+          "KiboDna_536008": "溶けない氷 (+512)",
+          "KiboDna_536009": "天の導き (+512)",
+          "KiboDna_536010": "自然の友 (+512)",
+          "KiboDna_536011": "光輝 (+512)",
+          "KiboDna_536012": "大地の慈愛 (+512)",
+          "KiboDna_536013": "冬の訪れ (+512)",
+          "KiboDna_536014": "雪の子 (+512)",
+          "KiboDna_536015": "武人の誉れ (+512)",
+          "KiboDna_536016": "雷鳴の遣い (+512)",
+          "KiboDna_536017": "自由奔放 (+512)",
+          "KiboDna_536018": "純粋無垢 (+512)",
+          "KiboDna_536019": "虎視眈々 (+512)",
+          "KiboDna_536020": "烈日 (+512)",
+          "KiboDna_536021": "氷炎の融合 (+512)",
+          "KiboDna_536022": "月華 (+512)",
+          "KiboDna_536023": "完璧主義 (+512)",
+          "KiboDna_536024": "オーバーヒート (+512)",
+          "KiboDna_536025": "荒れ狂う雷雨 (+512)",
+          "KiboDna_536026": "破竹の勢い (+512)",
+          "KiboDna_536027": "剛力無双 (+512)",
+          "KiboDna_536028": "鋼の魂 (+512)",
+          "KiboDna_536029": "威光 (+512)",
+          "KiboDna_536031": "超伝導体 (+512)",
+          "KiboDna_532039": "勇敢・優良 (+384)",
+          "KiboDna_532042": "闘志・優良 (+384)",
+          "KiboDna_532045": "愉快・優良 (+384)",
+          "KiboDna_532048": "胆力・優良 (+384)",
+          "KiboDna_532051": "猛烈・優良 (+384)",
+          "KiboDna_532054": "集中・優良 (+384)",
+          "KiboDna_532057": "手際・優良 (+384)",
+          "KiboDna_532060": "行動派・優良 (+384)",
+          "KiboDna_532063": "堅実・優良 (+384)",
+          "KiboDna_532066": "無私・優良 (+384)",
+          "KiboDna_532069": "質素・優良 (+384)",
+          "KiboDna_532072": "快活・優良 (+384)",
+          "KiboDna_532075": "協調・優良 (+384)",
+          "KiboDna_532078": "悠然・優良 (+384)",
+          "KiboDna_532081": "明朗・優良 (+384)",
+          "KiboDna_532084": "応援上手・優良 (+384)",
+          "KiboDna_532087": "慈愛・優良 (+384)",
+          "KiboDna_532090": "理性・優良 (+384)",
+          "KiboDna_532093": "粘り強い・優良 (+384)",
+          "KiboDna_532096": "不撓・優良 (+384)",
+          "KiboDna_532099": "忍耐・優良 (+384)",
+          "KiboDna_532102": "博愛・優良 (+384)",
+          "KiboDna_533002": "機敏・優良 (+384)",
+          "KiboDna_533005": "剛胆・優良 (+384)",
+          "KiboDna_533008": "冷静・優良 (+384)",
+          "KiboDna_533011": "勝気・優良 (+384)",
+          "KiboDna_533014": "貫禄・優良 (+384)",
+          "KiboDna_533017": "勤勉・優良 (+384)",
+          "KiboDna_533020": "誠実・優良 (+384)",
+          "KiboDna_533023": "孤高・優良 (+384)",
+          "KiboDna_533026": "慎重・優良 (+384)",
+          "KiboDna_533029": "興奮・優良 (+384)",
+          "KiboDna_533032": "軽妙・優良 (+384)",
+          "KiboDna_533035": "猛者・優良 (+384)",
+          "KiboDna_533038": "陽気・優良 (+384)",
+          "KiboDna_533041": "器用・優良 (+384)",
+          "KiboDna_533044": "情熱・優良 (+384)",
+          "KiboDna_533047": "柔和・優良 (+384)",
+          "KiboDna_533050": "泰然・優良 (+384)",
+          "KiboDna_533053": "武勇・優良 (+384)",
+          "KiboDna_533056": "不屈・優良 (+384)",
+          "KiboDna_533059": "壮健・優良 (+384)",
+          "KiboDna_533062": "素朴・優良 (+384)",
+          "KiboDna_533065": "頑強・優良 (+384)",
+          "KiboDna_533068": "執着・優良 (+384)",
+          "KiboDna_533071": "円満・優良 (+384)",
+          "KiboDna_533074": "友好・優良 (+384)",
+          "KiboDna_533077": "鋭敏・優良 (+384)",
+          "KiboDna_533080": "強気・優良 (+384)",
+          "KiboDna_533083": "温厚・優良 (+384)",
+          "KiboDna_533086": "強壮・優良 (+384)",
+          "KiboDna_533089": "気楽・優良 (+384)",
+          "KiboDna_533092": "頑固・優良 (+384)",
+          "KiboDna_533095": "好戦・優良 (+384)",
+          "KiboDna_533098": "洞察・優良 (+384)",
+          "KiboDna_533101": "真摯・優良 (+384)",
+          "KiboDna_532038": "勇敢・普通 (+257)",
+          "KiboDna_532041": "闘志・普通 (+257)",
+          "KiboDna_532044": "愉快・普通 (+257)",
+          "KiboDna_532047": "胆力・普通 (+257)",
+          "KiboDna_532050": "猛烈・普通 (+257)",
+          "KiboDna_532053": "集中・普通 (+257)",
+          "KiboDna_532056": "手際・普通 (+257)",
+          "KiboDna_532059": "行動派・普通 (+257)",
+          "KiboDna_532062": "堅実・普通 (+257)",
+          "KiboDna_532065": "無私・普通 (+257)",
+          "KiboDna_532068": "質素・普通 (+257)",
+          "KiboDna_532071": "快活・普通 (+257)",
+          "KiboDna_532074": "協調・普通 (+257)",
+          "KiboDna_532077": "悠然・普通 (+257)",
+          "KiboDna_532080": "明朗・普通 (+257)",
+          "KiboDna_532083": "応援上手・普通 (+257)",
+          "KiboDna_532086": "慈愛・普通 (+257)",
+          "KiboDna_532089": "理性・普通 (+257)",
+          "KiboDna_532092": "粘り強い・普通 (+257)",
+          "KiboDna_532095": "不撓・普通 (+257)",
+          "KiboDna_532098": "忍耐・普通 (+257)",
+          "KiboDna_532101": "博愛・普通 (+257)",
+          "KiboDna_533001": "機敏・普通 (+257)",
+          "KiboDna_533004": "剛胆・普通 (+257)",
+          "KiboDna_533007": "冷静・普通 (+257)",
+          "KiboDna_533010": "勝気・普通 (+257)",
+          "KiboDna_533013": "貫禄・普通 (+257)",
+          "KiboDna_533016": "勤勉・普通 (+257)",
+          "KiboDna_533019": "誠実・普通 (+257)",
+          "KiboDna_533022": "孤高・普通 (+257)",
+          "KiboDna_533025": "慎重・普通 (+257)",
+          "KiboDna_533028": "興奮・普通 (+257)",
+          "KiboDna_533031": "軽妙・普通 (+257)",
+          "KiboDna_533034": "猛者・普通 (+257)",
+          "KiboDna_533037": "陽気・普通 (+257)",
+          "KiboDna_533040": "器用・普通 (+257)",
+          "KiboDna_533043": "情熱・普通 (+257)",
+          "KiboDna_533046": "柔和・普通 (+257)",
+          "KiboDna_533049": "泰然・普通 (+257)",
+          "KiboDna_533052": "武勇・普通 (+257)",
+          "KiboDna_533055": "不屈・普通 (+257)",
+          "KiboDna_533058": "壮健・普通 (+257)",
+          "KiboDna_533061": "素朴・普通 (+257)",
+          "KiboDna_533064": "頑強・普通 (+257)",
+          "KiboDna_533067": "執着・普通 (+257)",
+          "KiboDna_533070": "円満・普通 (+257)",
+          "KiboDna_533073": "友好・普通 (+257)",
+          "KiboDna_533076": "鋭敏・普通 (+257)",
+          "KiboDna_533079": "強気・普通 (+257)",
+          "KiboDna_533082": "温厚・普通 (+257)",
+          "KiboDna_533085": "強壮・普通 (+257)",
+          "KiboDna_533088": "気楽・普通 (+257)",
+          "KiboDna_533091": "頑固・普通 (+257)",
+          "KiboDna_533094": "好戦・普通 (+257)",
+          "KiboDna_533097": "洞察・普通 (+257)",
+          "KiboDna_533100": "真摯・普通 (+257)",
+          "KiboDna_531053": "無鉄砲 (-26) #531053",
+          "KiboDna_531054": "衝動的 (-26) #531054",
+          "KiboDna_531067": "空回り (-26)",
+          "KiboDna_531123": "恐怖 (-26)",
+          "KiboDna_531159": "無鉄砲 (-26) #531159",
+          "KiboDna_531160": "衝動的 (-26) #531160",
+          "KiboDna_531019": "精神衰弱 (-42)",
+          "KiboDna_531035": "平和主義 (-42)",
+          "KiboDna_531068": "後遺症 (-42)",
+          "KiboDna_531069": "脱力 (-42)",
+          "KiboDna_531096": "省エネ (-42)",
+          "KiboDna_531124": "虚勢 (-42)"
+        }
       }
     },
     "RouteSource": {
@@ -4195,6 +6145,17 @@
           "wild_only": "Wild Only",
           "egg_only": "Egg Only",
           "all": "All Routes"
+        }
+      },
+      "ja-JP": {
+        "name": "入手方法の制限",
+        "help": "最も良い方法を自動で選ぶか、フィールドボスのみ／野生のみ／孵化のみに限定します。",
+        "option_i18n": {
+          "auto": "自動",
+          "boss_only": "フィールドボスのみ",
+          "wild_only": "野生湧きのみ",
+          "egg_only": "キボのタマゴ孵化のみ",
+          "all": "全経路"
         }
       }
     }
@@ -4208,6 +6169,10 @@
       "en-US": {
         "name": "Custom Kibo 4",
         "help": "Goal slot 4 when KiboPlanner Mode is custom"
+      },
+      "ja-JP": {
+        "name": "カスタムキボ 4",
+        "help": "計画方式が「カスタム」のときの4番目のキボの目標です。"
       }
     },
     "Species": {
@@ -4640,6 +6605,221 @@
           "KiboSpecies_500174": "雷灵偶",
           "KiboSpecies_500175": "电灵偶"
         }
+      },
+      "ja-JP": {
+        "name": "対象キボ種",
+        "help": "目標とするキボの種類を選択します。",
+        "option_i18n": {
+          "_none": "なし",
+          "KiboSpecies_500220": "ネビュリオン",
+          "KiboSpecies_500313": "モフリーネ",
+          "KiboSpecies_500537": "セレーシャ",
+          "KiboSpecies_500364": "アマルテイア",
+          "KiboSpecies_500042": "ギガンシャウラ",
+          "KiboSpecies_500185": "モルフォーレ",
+          "KiboSpecies_500360": "ナイトフォール",
+          "KiboSpecies_500069": "エレキリー",
+          "KiboSpecies_500070": "エレキカッター",
+          "KiboSpecies_500079": "スノボウ",
+          "KiboSpecies_500080": "スノウミー",
+          "KiboSpecies_500081": "シャルビット",
+          "KiboSpecies_500609": "青華の幼狐",
+          "KiboSpecies_500610": "綺華の霊狐",
+          "KiboSpecies_500611": "夢華の九尾",
+          "KiboSpecies_500054": "グリファ",
+          "KiboSpecies_500055": "グリフォン",
+          "KiboSpecies_500056": "ウィングリフ",
+          "KiboSpecies_500304": "クック",
+          "KiboSpecies_500305": "クックル",
+          "KiboSpecies_500306": "クックルク",
+          "KiboSpecies_500026": "アズドラーン",
+          "KiboSpecies_500110": "ラズリン",
+          "KiboSpecies_500111": "ラザドゥーナ",
+          "KiboSpecies_500764": "ドラフィ",
+          "KiboSpecies_500765": "ドラフォルグ",
+          "KiboSpecies_500766": "ドラグブレイズ",
+          "KiboSpecies_500544": "ハイディ",
+          "KiboSpecies_500258": "リーフォ",
+          "KiboSpecies_500259": "フラテール",
+          "KiboSpecies_500260": "クローネック",
+          "KiboSpecies_500244": "モーモ",
+          "KiboSpecies_500245": "フレイモ",
+          "KiboSpecies_500246": "タウリック",
+          "KiboSpecies_500261": "ビリバー",
+          "KiboSpecies_500262": "ウェイバー",
+          "KiboSpecies_500263": "マスティーバ",
+          "KiboSpecies_500399": "クロディーメ",
+          "KiboSpecies_500214": "モーニャ",
+          "KiboSpecies_500215": "メラリード",
+          "KiboSpecies_500216": "レオバーンド",
+          "KiboSpecies_500211": "フィドロ",
+          "KiboSpecies_500212": "フィーロック",
+          "KiboSpecies_500097": "シードロ",
+          "KiboSpecies_500098": "シーロック",
+          "KiboSpecies_500932": "イエローダ",
+          "KiboSpecies_500933": "イエローアルビ",
+          "KiboSpecies_500186": "ブルーダ",
+          "KiboSpecies_500187": "ブルーシィグナ",
+          "KiboSpecies_500419": "グレイニー",
+          "KiboSpecies_500420": "グレナード",
+          "KiboSpecies_500421": "グレイターグ",
+          "KiboSpecies_500254": "チーコ",
+          "KiboSpecies_500255": "ティーガ",
+          "KiboSpecies_500256": "ガルティガー",
+          "KiboSpecies_500025": "ボアラーガ",
+          "KiboSpecies_500057": "チョノコ",
+          "KiboSpecies_500231": "キングラーガ",
+          "KiboSpecies_500812": "チョフコ",
+          "KiboSpecies_500813": "フィアラーガ",
+          "KiboSpecies_500814": "フレイムラーガ",
+          "KiboSpecies_500516": "ウッダ",
+          "KiboSpecies_500517": "リンディ",
+          "KiboSpecies_500518": "フォーリー",
+          "KiboSpecies_500293": "ボマーク",
+          "KiboSpecies_500294": "レイジャーク",
+          "KiboSpecies_500295": "メイルジャーク",
+          "KiboSpecies_500319": "笑般若",
+          "KiboSpecies_500320": "憤怨坊",
+          "KiboSpecies_500321": "獄鬼面",
+          "KiboSpecies_500040": "アイロ",
+          "KiboSpecies_500041": "トリマンダ",
+          "KiboSpecies_500082": "ライカウモ",
+          "KiboSpecies_500576": "ライドン",
+          "KiboSpecies_500078": "ペガサスノヴァ",
+          "KiboSpecies_500167": "ラファウ",
+          "KiboSpecies_500168": "ラディーバ",
+          "KiboSpecies_500043": "ハルウ",
+          "KiboSpecies_500044": "ハルシィ",
+          "KiboSpecies_500045": "ハルシヨン",
+          "KiboSpecies_500573": "バッティ",
+          "KiboSpecies_500574": "ニィバット",
+          "KiboSpecies_500575": "シェディーバ",
+          "KiboSpecies_500752": "カエア",
+          "KiboSpecies_500490": "アザレイ",
+          "KiboSpecies_500064": "ホークル",
+          "KiboSpecies_500065": "スカイホーク",
+          "KiboSpecies_500353": "シュラーク",
+          "KiboSpecies_500207": "キノカ",
+          "KiboSpecies_500208": "ブラウディ",
+          "KiboSpecies_500209": "ファウンディ",
+          "KiboSpecies_500129": "ホーミィ",
+          "KiboSpecies_500130": "ワオッキー",
+          "KiboSpecies_500131": "グルマンク",
+          "KiboSpecies_500368": "ピアッド",
+          "KiboSpecies_500369": "フログーレ",
+          "KiboSpecies_500370": "フログレーミ",
+          "KiboSpecies_500467": "ポニーロ",
+          "KiboSpecies_500468": "ヘヴィーロ",
+          "KiboSpecies_500357": "ポポティ",
+          "KiboSpecies_500358": "ホワッポ",
+          "KiboSpecies_500037": "フラーメ",
+          "KiboSpecies_500038": "イグニープ",
+          "KiboSpecies_500039": "ブレイオス",
+          "KiboSpecies_500020": "モフンガ",
+          "KiboSpecies_500021": "イースガル",
+          "KiboSpecies_500022": "フィンヴォルフ",
+          "KiboSpecies_500469": "スキャーク",
+          "KiboSpecies_500470": "オータミット",
+          "KiboSpecies_500058": "サラマンド",
+          "KiboSpecies_500605": "ツイーチ",
+          "KiboSpecies_500606": "ホーミーロウ",
+          "KiboSpecies_500815": "フィアーク",
+          "KiboSpecies_500816": "ニートミット",
+          "KiboSpecies_500247": "フラウ",
+          "KiboSpecies_500248": "ボールモウ",
+          "KiboSpecies_500249": "フルーフォウス",
+          "KiboSpecies_500135": "ブロン",
+          "KiboSpecies_500137": "ブローモル",
+          "KiboSpecies_500083": "グラゴ",
+          "KiboSpecies_500084": "アルマロ",
+          "KiboSpecies_500085": "マグマロス",
+          "KiboSpecies_500051": "ロッコロ",
+          "KiboSpecies_500052": "センザロ",
+          "KiboSpecies_500053": "グランザロス",
+          "KiboSpecies_500138": "ルビッツ",
+          "KiboSpecies_500139": "ルビートル",
+          "KiboSpecies_500140": "クリムゾル",
+          "KiboSpecies_500713": "サピッツ",
+          "KiboSpecies_500714": "サピーラス",
+          "KiboSpecies_500715": "コボルターグ",
+          "KiboSpecies_500066": "ピョンルー",
+          "KiboSpecies_500067": "フライリー",
+          "KiboSpecies_500068": "メテオール",
+          "KiboSpecies_500117": "キラミィ",
+          "KiboSpecies_500118": "スターミィ",
+          "KiboSpecies_500354": "ニャアホ",
+          "KiboSpecies_500355": "ニィトール",
+          "KiboSpecies_500179": "チーキィ",
+          "KiboSpecies_500180": "ニャバット",
+          "KiboSpecies_500181": "チェシャバット",
+          "KiboSpecies_500557": "小黒小白",
+          "KiboSpecies_500558": "黒白無安",
+          "KiboSpecies_500599": "メーフィ",
+          "KiboSpecies_500600": "メーフォン",
+          "KiboSpecies_500601": "メーウルフ",
+          "KiboSpecies_500751": "レイドス",
+          "KiboSpecies_500753": "滅びゆく光のスターミィ",
+          "KiboSpecies_500750": "大白大黒",
+          "KiboSpecies_500023": "キャベッコ",
+          "KiboSpecies_500024": "キャバード",
+          "KiboSpecies_500817": "カラベッコ",
+          "KiboSpecies_500818": "カラバード",
+          "KiboSpecies_500896": "蒜絨",
+          "KiboSpecies_500897": "蒜鳥",
+          "KiboSpecies_500093": "メロウミー",
+          "KiboSpecies_500156": "ピーチィ",
+          "KiboSpecies_500157": "メルッポ",
+          "KiboSpecies_500158": "スカーレック",
+          "KiboSpecies_500001": "シュネルフ",
+          "KiboSpecies_500092": "スウィーガ",
+          "KiboSpecies_500133": "ガドリ",
+          "KiboSpecies_500134": "ガヤック",
+          "KiboSpecies_500206": "トランゴ",
+          "KiboSpecies_500365": "ピカリン",
+          "KiboSpecies_500366": "フィアール",
+          "KiboSpecies_500367": "スピークル",
+          "KiboSpecies_500095": "ドロゲコ",
+          "KiboSpecies_500096": "フォローグ",
+          "KiboSpecies_500819": "ララティ",
+          "KiboSpecies_500820": "ララッポ",
+          "KiboSpecies_500371": "モーキュン",
+          "KiboSpecies_500602": "ミミック",
+          "KiboSpecies_500747": "フラミー",
+          "KiboSpecies_500297": "キャベッコ",
+          "KiboSpecies_500298": "キャバード",
+          "KiboSpecies_500120": "ハーチャ",
+          "KiboSpecies_500035": "カメレウス",
+          "KiboSpecies_500123": "フーモ",
+          "KiboSpecies_500124": "フリィフ",
+          "KiboSpecies_500125": "フルネフィ",
+          "KiboSpecies_500046": "ツーモ",
+          "KiboSpecies_500047": "ツリィフ",
+          "KiboSpecies_500048": "ツルネフィ",
+          "KiboSpecies_500164": "リーモ",
+          "KiboSpecies_500165": "ルリィフ",
+          "KiboSpecies_500166": "ルルネフィ",
+          "KiboSpecies_500748": "糖啾",
+          "KiboSpecies_500132": "ドゥル",
+          "KiboSpecies_500213": "グルル",
+          "KiboSpecies_500005": "フィフィ",
+          "KiboSpecies_500006": "ファイエル",
+          "KiboSpecies_500007": "イグネスト",
+          "KiboSpecies_500126": "ウィンディ",
+          "KiboSpecies_500127": "ウィンデル",
+          "KiboSpecies_500128": "テンペスト",
+          "KiboSpecies_500147": "ウッディ",
+          "KiboSpecies_500148": "ウッデル",
+          "KiboSpecies_500149": "バインデスト",
+          "KiboSpecies_500114": "アイシィ",
+          "KiboSpecies_500115": "アイシエル",
+          "KiboSpecies_500116": "フローゼスト",
+          "KiboSpecies_500002": "レイニィ",
+          "KiboSpecies_500003": "レインエル",
+          "KiboSpecies_500004": "タイダレスト",
+          "KiboSpecies_500173": "サンディ",
+          "KiboSpecies_500174": "サンデル",
+          "KiboSpecies_500175": "ヴォルテスト"
+        }
       }
     },
     "GoalKind": {
@@ -4662,6 +6842,16 @@
           "labour_build": "Labour Build",
           "factor_farm": "Factor Farm"
         }
+      },
+      "ja-JP": {
+        "name": "目標タイプ",
+        "help": "図鑑埋め／戦闘育成／農園労働補充／因子周回（例：モルフォーレ周回）から選択します。",
+        "option_i18n": {
+          "codex": "図鑑埋め",
+          "combat_build": "戦闘育成",
+          "labour_build": "農園労働補充",
+          "factor_farm": "因子周回"
+        }
       }
     },
     "TargetCount": {
@@ -4672,6 +6862,10 @@
       "en-US": {
         "name": "Target Count",
         "help": "Target catch/build count"
+      },
+      "ja-JP": {
+        "name": "目標数",
+        "help": "入手または周回する予定の目標数です。"
       }
     },
     "TargetLevel": {
@@ -4682,6 +6876,10 @@
       "en-US": {
         "name": "Target Level",
         "help": "0 = account star-level cap"
+      },
+      "ja-JP": {
+        "name": "目標レベル",
+        "help": "0 = 自動でアカウントの星識レベルの上限に合わせます。"
       }
     },
     "TargetStarSoul": {
@@ -4692,6 +6890,10 @@
       "en-US": {
         "name": "Target StarSoul Nodes",
         "help": "Combat build only; 21 = full track"
+      },
+      "ja-JP": {
+        "name": "目標星魂ノード数",
+        "help": "「戦闘育成」のときだけ有効です。21 = すべてのノードを解放。"
       }
     },
     "TrainAttempts": {
@@ -4702,6 +6904,10 @@
       "en-US": {
         "name": "Train Supply Attempts",
         "help": "Budgets 1760000 training supply only; no sparring/release"
+      },
+      "ja-JP": {
+        "name": "訓練の補給の予算（回数）",
+        "help": "潜在能力訓練の補給（ID 1760000）の必要数を計算するだけで、自動で訓練したりお別れしたりすることはありません。"
       }
     },
     "TargetPotential": {
@@ -4712,6 +6918,10 @@
       "en-US": {
         "name": "Target Potential Level",
         "help": "Budgets potential fruits along recommended attributes"
+      },
+      "ja-JP": {
+        "name": "潜在能力の果実の目標レベル",
+        "help": "このキボの推奨属性に合わせて、潜在能力の果実の必要数を計算します。"
       }
     },
     "TargetDna": {
@@ -5194,6 +7404,246 @@
           "KiboDna_531096": "节能模式 (-42)",
           "KiboDna_531124": "虚张声势 (-42)"
         }
+      },
+      "ja-JP": {
+        "name": "目標因子フィルタ",
+        "help": "目標の因子を優先順に選びます（編集画面で名前または番号で検索できます。評価の高い順に並んでいます）。",
+        "option_i18n": {
+          "KiboDna_533801": "冒険家 (+639)",
+          "KiboDna_533802": "悪戯っ子 (+639)",
+          "KiboDna_533803": "元気いっぱい (+639)",
+          "KiboDna_533804": "挑戦者魂 (+639)",
+          "KiboDna_533805": "影響力 (+639)",
+          "KiboDna_533806": "千里眼 (+639)",
+          "KiboDna_533807": "第六感 (+639)",
+          "KiboDna_533808": "カリスマ (+639)",
+          "KiboDna_533809": "迅速果断 (+639)",
+          "KiboDna_533810": "奇想天外 (+639)",
+          "KiboDna_533811": "大物食い (+639)",
+          "KiboDna_533812": "ワイルド (+639)",
+          "KiboDna_533813": "ラッキースター (+639)",
+          "KiboDna_533814": "冷静沈着 (+639)",
+          "KiboDna_533815": "抜け目ない (+639)",
+          "KiboDna_533816": "電光石火 (+639)",
+          "KiboDna_533817": "頭脳明晰 (+639)",
+          "KiboDna_533818": "力持ち (+639)",
+          "KiboDna_533819": "精神集中 (+639)",
+          "KiboDna_533820": "百戦錬磨 (+639)",
+          "KiboDna_533821": "全能 (+639)",
+          "KiboDna_533823": "焦燥 (+639)",
+          "KiboDna_533824": "幸運 (+639)",
+          "KiboDna_533825": "非凡 (+639)",
+          "KiboDna_532040": "勇敢・卓越 (+512)",
+          "KiboDna_532043": "闘志・卓越 (+512)",
+          "KiboDna_532046": "愉快・卓越 (+512)",
+          "KiboDna_532049": "胆力・卓越 (+512)",
+          "KiboDna_532052": "猛烈・卓越 (+512)",
+          "KiboDna_532055": "集中・卓越 (+512)",
+          "KiboDna_532058": "手際・卓越 (+512)",
+          "KiboDna_532061": "行動派・卓越 (+512)",
+          "KiboDna_532064": "堅実・卓越 (+512)",
+          "KiboDna_532067": "無私・卓越 (+512)",
+          "KiboDna_532070": "質素・卓越 (+512)",
+          "KiboDna_532073": "快活・卓越 (+512)",
+          "KiboDna_532076": "協調・卓越 (+512)",
+          "KiboDna_532079": "悠然・卓越 (+512)",
+          "KiboDna_532082": "明朗・卓越 (+512)",
+          "KiboDna_532085": "応援上手・卓越 (+512)",
+          "KiboDna_532088": "慈愛・卓越 (+512)",
+          "KiboDna_532091": "理性・卓越 (+512)",
+          "KiboDna_532094": "粘り強い・卓越 (+512)",
+          "KiboDna_532097": "不撓・卓越 (+512)",
+          "KiboDna_532100": "忍耐・卓越 (+512)",
+          "KiboDna_532103": "博愛・卓越 (+512)",
+          "KiboDna_533003": "機敏・卓越 (+512)",
+          "KiboDna_533006": "剛胆・卓越 (+512)",
+          "KiboDna_533009": "冷静・卓越 (+512)",
+          "KiboDna_533012": "勝気・卓越 (+512)",
+          "KiboDna_533015": "貫禄・卓越 (+512)",
+          "KiboDna_533018": "勤勉・卓越 (+512)",
+          "KiboDna_533021": "誠実・卓越 (+512)",
+          "KiboDna_533024": "孤高・卓越 (+512)",
+          "KiboDna_533027": "慎重・卓越 (+512)",
+          "KiboDna_533030": "興奮・卓越 (+512)",
+          "KiboDna_533033": "軽妙・卓越 (+512)",
+          "KiboDna_533036": "猛者・卓越 (+512)",
+          "KiboDna_533039": "陽気・卓越 (+512)",
+          "KiboDna_533042": "器用・卓越 (+512)",
+          "KiboDna_533045": "情熱・卓越 (+512)",
+          "KiboDna_533048": "柔和・卓越 (+512)",
+          "KiboDna_533051": "泰然・卓越 (+512)",
+          "KiboDna_533054": "武勇・卓越 (+512)",
+          "KiboDna_533057": "不屈・卓越 (+512)",
+          "KiboDna_533060": "壮健・卓越 (+512)",
+          "KiboDna_533063": "素朴・卓越 (+512)",
+          "KiboDna_533066": "頑強・卓越 (+512)",
+          "KiboDna_533069": "執着・卓越 (+512)",
+          "KiboDna_533072": "円満・卓越 (+512)",
+          "KiboDna_533075": "友好・卓越 (+512)",
+          "KiboDna_533078": "鋭敏・卓越 (+512)",
+          "KiboDna_533081": "強気・卓越 (+512)",
+          "KiboDna_533084": "温厚・卓越 (+512)",
+          "KiboDna_533087": "強壮・卓越 (+512)",
+          "KiboDna_533090": "気楽・卓越 (+512)",
+          "KiboDna_533093": "頑固・卓越 (+512)",
+          "KiboDna_533096": "好戦・卓越 (+512)",
+          "KiboDna_533099": "洞察・卓越 (+512)",
+          "KiboDna_533102": "真摯・卓越 (+512)",
+          "KiboDna_536001": "星灯りの引力 (+512)",
+          "KiboDna_536002": "享楽主義 (+512)",
+          "KiboDna_536003": "曲者 (+512)",
+          "KiboDna_536004": "勇往邁進 (+512)",
+          "KiboDna_536005": "あざとかわいい (+512)",
+          "KiboDna_536006": "強運 (+512)",
+          "KiboDna_536007": "暴風の化身 (+512)",
+          "KiboDna_536008": "溶けない氷 (+512)",
+          "KiboDna_536009": "天の導き (+512)",
+          "KiboDna_536010": "自然の友 (+512)",
+          "KiboDna_536011": "光輝 (+512)",
+          "KiboDna_536012": "大地の慈愛 (+512)",
+          "KiboDna_536013": "冬の訪れ (+512)",
+          "KiboDna_536014": "雪の子 (+512)",
+          "KiboDna_536015": "武人の誉れ (+512)",
+          "KiboDna_536016": "雷鳴の遣い (+512)",
+          "KiboDna_536017": "自由奔放 (+512)",
+          "KiboDna_536018": "純粋無垢 (+512)",
+          "KiboDna_536019": "虎視眈々 (+512)",
+          "KiboDna_536020": "烈日 (+512)",
+          "KiboDna_536021": "氷炎の融合 (+512)",
+          "KiboDna_536022": "月華 (+512)",
+          "KiboDna_536023": "完璧主義 (+512)",
+          "KiboDna_536024": "オーバーヒート (+512)",
+          "KiboDna_536025": "荒れ狂う雷雨 (+512)",
+          "KiboDna_536026": "破竹の勢い (+512)",
+          "KiboDna_536027": "剛力無双 (+512)",
+          "KiboDna_536028": "鋼の魂 (+512)",
+          "KiboDna_536029": "威光 (+512)",
+          "KiboDna_536031": "超伝導体 (+512)",
+          "KiboDna_532039": "勇敢・優良 (+384)",
+          "KiboDna_532042": "闘志・優良 (+384)",
+          "KiboDna_532045": "愉快・優良 (+384)",
+          "KiboDna_532048": "胆力・優良 (+384)",
+          "KiboDna_532051": "猛烈・優良 (+384)",
+          "KiboDna_532054": "集中・優良 (+384)",
+          "KiboDna_532057": "手際・優良 (+384)",
+          "KiboDna_532060": "行動派・優良 (+384)",
+          "KiboDna_532063": "堅実・優良 (+384)",
+          "KiboDna_532066": "無私・優良 (+384)",
+          "KiboDna_532069": "質素・優良 (+384)",
+          "KiboDna_532072": "快活・優良 (+384)",
+          "KiboDna_532075": "協調・優良 (+384)",
+          "KiboDna_532078": "悠然・優良 (+384)",
+          "KiboDna_532081": "明朗・優良 (+384)",
+          "KiboDna_532084": "応援上手・優良 (+384)",
+          "KiboDna_532087": "慈愛・優良 (+384)",
+          "KiboDna_532090": "理性・優良 (+384)",
+          "KiboDna_532093": "粘り強い・優良 (+384)",
+          "KiboDna_532096": "不撓・優良 (+384)",
+          "KiboDna_532099": "忍耐・優良 (+384)",
+          "KiboDna_532102": "博愛・優良 (+384)",
+          "KiboDna_533002": "機敏・優良 (+384)",
+          "KiboDna_533005": "剛胆・優良 (+384)",
+          "KiboDna_533008": "冷静・優良 (+384)",
+          "KiboDna_533011": "勝気・優良 (+384)",
+          "KiboDna_533014": "貫禄・優良 (+384)",
+          "KiboDna_533017": "勤勉・優良 (+384)",
+          "KiboDna_533020": "誠実・優良 (+384)",
+          "KiboDna_533023": "孤高・優良 (+384)",
+          "KiboDna_533026": "慎重・優良 (+384)",
+          "KiboDna_533029": "興奮・優良 (+384)",
+          "KiboDna_533032": "軽妙・優良 (+384)",
+          "KiboDna_533035": "猛者・優良 (+384)",
+          "KiboDna_533038": "陽気・優良 (+384)",
+          "KiboDna_533041": "器用・優良 (+384)",
+          "KiboDna_533044": "情熱・優良 (+384)",
+          "KiboDna_533047": "柔和・優良 (+384)",
+          "KiboDna_533050": "泰然・優良 (+384)",
+          "KiboDna_533053": "武勇・優良 (+384)",
+          "KiboDna_533056": "不屈・優良 (+384)",
+          "KiboDna_533059": "壮健・優良 (+384)",
+          "KiboDna_533062": "素朴・優良 (+384)",
+          "KiboDna_533065": "頑強・優良 (+384)",
+          "KiboDna_533068": "執着・優良 (+384)",
+          "KiboDna_533071": "円満・優良 (+384)",
+          "KiboDna_533074": "友好・優良 (+384)",
+          "KiboDna_533077": "鋭敏・優良 (+384)",
+          "KiboDna_533080": "強気・優良 (+384)",
+          "KiboDna_533083": "温厚・優良 (+384)",
+          "KiboDna_533086": "強壮・優良 (+384)",
+          "KiboDna_533089": "気楽・優良 (+384)",
+          "KiboDna_533092": "頑固・優良 (+384)",
+          "KiboDna_533095": "好戦・優良 (+384)",
+          "KiboDna_533098": "洞察・優良 (+384)",
+          "KiboDna_533101": "真摯・優良 (+384)",
+          "KiboDna_532038": "勇敢・普通 (+257)",
+          "KiboDna_532041": "闘志・普通 (+257)",
+          "KiboDna_532044": "愉快・普通 (+257)",
+          "KiboDna_532047": "胆力・普通 (+257)",
+          "KiboDna_532050": "猛烈・普通 (+257)",
+          "KiboDna_532053": "集中・普通 (+257)",
+          "KiboDna_532056": "手際・普通 (+257)",
+          "KiboDna_532059": "行動派・普通 (+257)",
+          "KiboDna_532062": "堅実・普通 (+257)",
+          "KiboDna_532065": "無私・普通 (+257)",
+          "KiboDna_532068": "質素・普通 (+257)",
+          "KiboDna_532071": "快活・普通 (+257)",
+          "KiboDna_532074": "協調・普通 (+257)",
+          "KiboDna_532077": "悠然・普通 (+257)",
+          "KiboDna_532080": "明朗・普通 (+257)",
+          "KiboDna_532083": "応援上手・普通 (+257)",
+          "KiboDna_532086": "慈愛・普通 (+257)",
+          "KiboDna_532089": "理性・普通 (+257)",
+          "KiboDna_532092": "粘り強い・普通 (+257)",
+          "KiboDna_532095": "不撓・普通 (+257)",
+          "KiboDna_532098": "忍耐・普通 (+257)",
+          "KiboDna_532101": "博愛・普通 (+257)",
+          "KiboDna_533001": "機敏・普通 (+257)",
+          "KiboDna_533004": "剛胆・普通 (+257)",
+          "KiboDna_533007": "冷静・普通 (+257)",
+          "KiboDna_533010": "勝気・普通 (+257)",
+          "KiboDna_533013": "貫禄・普通 (+257)",
+          "KiboDna_533016": "勤勉・普通 (+257)",
+          "KiboDna_533019": "誠実・普通 (+257)",
+          "KiboDna_533022": "孤高・普通 (+257)",
+          "KiboDna_533025": "慎重・普通 (+257)",
+          "KiboDna_533028": "興奮・普通 (+257)",
+          "KiboDna_533031": "軽妙・普通 (+257)",
+          "KiboDna_533034": "猛者・普通 (+257)",
+          "KiboDna_533037": "陽気・普通 (+257)",
+          "KiboDna_533040": "器用・普通 (+257)",
+          "KiboDna_533043": "情熱・普通 (+257)",
+          "KiboDna_533046": "柔和・普通 (+257)",
+          "KiboDna_533049": "泰然・普通 (+257)",
+          "KiboDna_533052": "武勇・普通 (+257)",
+          "KiboDna_533055": "不屈・普通 (+257)",
+          "KiboDna_533058": "壮健・普通 (+257)",
+          "KiboDna_533061": "素朴・普通 (+257)",
+          "KiboDna_533064": "頑強・普通 (+257)",
+          "KiboDna_533067": "執着・普通 (+257)",
+          "KiboDna_533070": "円満・普通 (+257)",
+          "KiboDna_533073": "友好・普通 (+257)",
+          "KiboDna_533076": "鋭敏・普通 (+257)",
+          "KiboDna_533079": "強気・普通 (+257)",
+          "KiboDna_533082": "温厚・普通 (+257)",
+          "KiboDna_533085": "強壮・普通 (+257)",
+          "KiboDna_533088": "気楽・普通 (+257)",
+          "KiboDna_533091": "頑固・普通 (+257)",
+          "KiboDna_533094": "好戦・普通 (+257)",
+          "KiboDna_533097": "洞察・普通 (+257)",
+          "KiboDna_533100": "真摯・普通 (+257)",
+          "KiboDna_531053": "無鉄砲 (-26) #531053",
+          "KiboDna_531054": "衝動的 (-26) #531054",
+          "KiboDna_531067": "空回り (-26)",
+          "KiboDna_531123": "恐怖 (-26)",
+          "KiboDna_531159": "無鉄砲 (-26) #531159",
+          "KiboDna_531160": "衝動的 (-26) #531160",
+          "KiboDna_531019": "精神衰弱 (-42)",
+          "KiboDna_531035": "平和主義 (-42)",
+          "KiboDna_531068": "後遺症 (-42)",
+          "KiboDna_531069": "脱力 (-42)",
+          "KiboDna_531096": "省エネ (-42)",
+          "KiboDna_531124": "虚勢 (-42)"
+        }
       }
     },
     "RouteSource": {
@@ -5217,6 +7667,17 @@
           "wild_only": "Wild Only",
           "egg_only": "Egg Only",
           "all": "All Routes"
+        }
+      },
+      "ja-JP": {
+        "name": "入手方法の制限",
+        "help": "最も良い方法を自動で選ぶか、フィールドボスのみ／野生のみ／孵化のみに限定します。",
+        "option_i18n": {
+          "auto": "自動",
+          "boss_only": "フィールドボスのみ",
+          "wild_only": "野生湧きのみ",
+          "egg_only": "キボのタマゴ孵化のみ",
+          "all": "全経路"
         }
       }
     }
@@ -5230,6 +7691,10 @@
       "en-US": {
         "name": "Custom Kibo 5",
         "help": "Goal slot 5 when KiboPlanner Mode is custom"
+      },
+      "ja-JP": {
+        "name": "カスタムキボ 5",
+        "help": "計画方式が「カスタム」のときの5番目のキボの目標です。"
       }
     },
     "Species": {
@@ -5662,6 +8127,221 @@
           "KiboSpecies_500174": "雷灵偶",
           "KiboSpecies_500175": "电灵偶"
         }
+      },
+      "ja-JP": {
+        "name": "対象キボ種",
+        "help": "目標とするキボの種類を選択します。",
+        "option_i18n": {
+          "_none": "なし",
+          "KiboSpecies_500220": "ネビュリオン",
+          "KiboSpecies_500313": "モフリーネ",
+          "KiboSpecies_500537": "セレーシャ",
+          "KiboSpecies_500364": "アマルテイア",
+          "KiboSpecies_500042": "ギガンシャウラ",
+          "KiboSpecies_500185": "モルフォーレ",
+          "KiboSpecies_500360": "ナイトフォール",
+          "KiboSpecies_500069": "エレキリー",
+          "KiboSpecies_500070": "エレキカッター",
+          "KiboSpecies_500079": "スノボウ",
+          "KiboSpecies_500080": "スノウミー",
+          "KiboSpecies_500081": "シャルビット",
+          "KiboSpecies_500609": "青華の幼狐",
+          "KiboSpecies_500610": "綺華の霊狐",
+          "KiboSpecies_500611": "夢華の九尾",
+          "KiboSpecies_500054": "グリファ",
+          "KiboSpecies_500055": "グリフォン",
+          "KiboSpecies_500056": "ウィングリフ",
+          "KiboSpecies_500304": "クック",
+          "KiboSpecies_500305": "クックル",
+          "KiboSpecies_500306": "クックルク",
+          "KiboSpecies_500026": "アズドラーン",
+          "KiboSpecies_500110": "ラズリン",
+          "KiboSpecies_500111": "ラザドゥーナ",
+          "KiboSpecies_500764": "ドラフィ",
+          "KiboSpecies_500765": "ドラフォルグ",
+          "KiboSpecies_500766": "ドラグブレイズ",
+          "KiboSpecies_500544": "ハイディ",
+          "KiboSpecies_500258": "リーフォ",
+          "KiboSpecies_500259": "フラテール",
+          "KiboSpecies_500260": "クローネック",
+          "KiboSpecies_500244": "モーモ",
+          "KiboSpecies_500245": "フレイモ",
+          "KiboSpecies_500246": "タウリック",
+          "KiboSpecies_500261": "ビリバー",
+          "KiboSpecies_500262": "ウェイバー",
+          "KiboSpecies_500263": "マスティーバ",
+          "KiboSpecies_500399": "クロディーメ",
+          "KiboSpecies_500214": "モーニャ",
+          "KiboSpecies_500215": "メラリード",
+          "KiboSpecies_500216": "レオバーンド",
+          "KiboSpecies_500211": "フィドロ",
+          "KiboSpecies_500212": "フィーロック",
+          "KiboSpecies_500097": "シードロ",
+          "KiboSpecies_500098": "シーロック",
+          "KiboSpecies_500932": "イエローダ",
+          "KiboSpecies_500933": "イエローアルビ",
+          "KiboSpecies_500186": "ブルーダ",
+          "KiboSpecies_500187": "ブルーシィグナ",
+          "KiboSpecies_500419": "グレイニー",
+          "KiboSpecies_500420": "グレナード",
+          "KiboSpecies_500421": "グレイターグ",
+          "KiboSpecies_500254": "チーコ",
+          "KiboSpecies_500255": "ティーガ",
+          "KiboSpecies_500256": "ガルティガー",
+          "KiboSpecies_500025": "ボアラーガ",
+          "KiboSpecies_500057": "チョノコ",
+          "KiboSpecies_500231": "キングラーガ",
+          "KiboSpecies_500812": "チョフコ",
+          "KiboSpecies_500813": "フィアラーガ",
+          "KiboSpecies_500814": "フレイムラーガ",
+          "KiboSpecies_500516": "ウッダ",
+          "KiboSpecies_500517": "リンディ",
+          "KiboSpecies_500518": "フォーリー",
+          "KiboSpecies_500293": "ボマーク",
+          "KiboSpecies_500294": "レイジャーク",
+          "KiboSpecies_500295": "メイルジャーク",
+          "KiboSpecies_500319": "笑般若",
+          "KiboSpecies_500320": "憤怨坊",
+          "KiboSpecies_500321": "獄鬼面",
+          "KiboSpecies_500040": "アイロ",
+          "KiboSpecies_500041": "トリマンダ",
+          "KiboSpecies_500082": "ライカウモ",
+          "KiboSpecies_500576": "ライドン",
+          "KiboSpecies_500078": "ペガサスノヴァ",
+          "KiboSpecies_500167": "ラファウ",
+          "KiboSpecies_500168": "ラディーバ",
+          "KiboSpecies_500043": "ハルウ",
+          "KiboSpecies_500044": "ハルシィ",
+          "KiboSpecies_500045": "ハルシヨン",
+          "KiboSpecies_500573": "バッティ",
+          "KiboSpecies_500574": "ニィバット",
+          "KiboSpecies_500575": "シェディーバ",
+          "KiboSpecies_500752": "カエア",
+          "KiboSpecies_500490": "アザレイ",
+          "KiboSpecies_500064": "ホークル",
+          "KiboSpecies_500065": "スカイホーク",
+          "KiboSpecies_500353": "シュラーク",
+          "KiboSpecies_500207": "キノカ",
+          "KiboSpecies_500208": "ブラウディ",
+          "KiboSpecies_500209": "ファウンディ",
+          "KiboSpecies_500129": "ホーミィ",
+          "KiboSpecies_500130": "ワオッキー",
+          "KiboSpecies_500131": "グルマンク",
+          "KiboSpecies_500368": "ピアッド",
+          "KiboSpecies_500369": "フログーレ",
+          "KiboSpecies_500370": "フログレーミ",
+          "KiboSpecies_500467": "ポニーロ",
+          "KiboSpecies_500468": "ヘヴィーロ",
+          "KiboSpecies_500357": "ポポティ",
+          "KiboSpecies_500358": "ホワッポ",
+          "KiboSpecies_500037": "フラーメ",
+          "KiboSpecies_500038": "イグニープ",
+          "KiboSpecies_500039": "ブレイオス",
+          "KiboSpecies_500020": "モフンガ",
+          "KiboSpecies_500021": "イースガル",
+          "KiboSpecies_500022": "フィンヴォルフ",
+          "KiboSpecies_500469": "スキャーク",
+          "KiboSpecies_500470": "オータミット",
+          "KiboSpecies_500058": "サラマンド",
+          "KiboSpecies_500605": "ツイーチ",
+          "KiboSpecies_500606": "ホーミーロウ",
+          "KiboSpecies_500815": "フィアーク",
+          "KiboSpecies_500816": "ニートミット",
+          "KiboSpecies_500247": "フラウ",
+          "KiboSpecies_500248": "ボールモウ",
+          "KiboSpecies_500249": "フルーフォウス",
+          "KiboSpecies_500135": "ブロン",
+          "KiboSpecies_500137": "ブローモル",
+          "KiboSpecies_500083": "グラゴ",
+          "KiboSpecies_500084": "アルマロ",
+          "KiboSpecies_500085": "マグマロス",
+          "KiboSpecies_500051": "ロッコロ",
+          "KiboSpecies_500052": "センザロ",
+          "KiboSpecies_500053": "グランザロス",
+          "KiboSpecies_500138": "ルビッツ",
+          "KiboSpecies_500139": "ルビートル",
+          "KiboSpecies_500140": "クリムゾル",
+          "KiboSpecies_500713": "サピッツ",
+          "KiboSpecies_500714": "サピーラス",
+          "KiboSpecies_500715": "コボルターグ",
+          "KiboSpecies_500066": "ピョンルー",
+          "KiboSpecies_500067": "フライリー",
+          "KiboSpecies_500068": "メテオール",
+          "KiboSpecies_500117": "キラミィ",
+          "KiboSpecies_500118": "スターミィ",
+          "KiboSpecies_500354": "ニャアホ",
+          "KiboSpecies_500355": "ニィトール",
+          "KiboSpecies_500179": "チーキィ",
+          "KiboSpecies_500180": "ニャバット",
+          "KiboSpecies_500181": "チェシャバット",
+          "KiboSpecies_500557": "小黒小白",
+          "KiboSpecies_500558": "黒白無安",
+          "KiboSpecies_500599": "メーフィ",
+          "KiboSpecies_500600": "メーフォン",
+          "KiboSpecies_500601": "メーウルフ",
+          "KiboSpecies_500751": "レイドス",
+          "KiboSpecies_500753": "滅びゆく光のスターミィ",
+          "KiboSpecies_500750": "大白大黒",
+          "KiboSpecies_500023": "キャベッコ",
+          "KiboSpecies_500024": "キャバード",
+          "KiboSpecies_500817": "カラベッコ",
+          "KiboSpecies_500818": "カラバード",
+          "KiboSpecies_500896": "蒜絨",
+          "KiboSpecies_500897": "蒜鳥",
+          "KiboSpecies_500093": "メロウミー",
+          "KiboSpecies_500156": "ピーチィ",
+          "KiboSpecies_500157": "メルッポ",
+          "KiboSpecies_500158": "スカーレック",
+          "KiboSpecies_500001": "シュネルフ",
+          "KiboSpecies_500092": "スウィーガ",
+          "KiboSpecies_500133": "ガドリ",
+          "KiboSpecies_500134": "ガヤック",
+          "KiboSpecies_500206": "トランゴ",
+          "KiboSpecies_500365": "ピカリン",
+          "KiboSpecies_500366": "フィアール",
+          "KiboSpecies_500367": "スピークル",
+          "KiboSpecies_500095": "ドロゲコ",
+          "KiboSpecies_500096": "フォローグ",
+          "KiboSpecies_500819": "ララティ",
+          "KiboSpecies_500820": "ララッポ",
+          "KiboSpecies_500371": "モーキュン",
+          "KiboSpecies_500602": "ミミック",
+          "KiboSpecies_500747": "フラミー",
+          "KiboSpecies_500297": "キャベッコ",
+          "KiboSpecies_500298": "キャバード",
+          "KiboSpecies_500120": "ハーチャ",
+          "KiboSpecies_500035": "カメレウス",
+          "KiboSpecies_500123": "フーモ",
+          "KiboSpecies_500124": "フリィフ",
+          "KiboSpecies_500125": "フルネフィ",
+          "KiboSpecies_500046": "ツーモ",
+          "KiboSpecies_500047": "ツリィフ",
+          "KiboSpecies_500048": "ツルネフィ",
+          "KiboSpecies_500164": "リーモ",
+          "KiboSpecies_500165": "ルリィフ",
+          "KiboSpecies_500166": "ルルネフィ",
+          "KiboSpecies_500748": "糖啾",
+          "KiboSpecies_500132": "ドゥル",
+          "KiboSpecies_500213": "グルル",
+          "KiboSpecies_500005": "フィフィ",
+          "KiboSpecies_500006": "ファイエル",
+          "KiboSpecies_500007": "イグネスト",
+          "KiboSpecies_500126": "ウィンディ",
+          "KiboSpecies_500127": "ウィンデル",
+          "KiboSpecies_500128": "テンペスト",
+          "KiboSpecies_500147": "ウッディ",
+          "KiboSpecies_500148": "ウッデル",
+          "KiboSpecies_500149": "バインデスト",
+          "KiboSpecies_500114": "アイシィ",
+          "KiboSpecies_500115": "アイシエル",
+          "KiboSpecies_500116": "フローゼスト",
+          "KiboSpecies_500002": "レイニィ",
+          "KiboSpecies_500003": "レインエル",
+          "KiboSpecies_500004": "タイダレスト",
+          "KiboSpecies_500173": "サンディ",
+          "KiboSpecies_500174": "サンデル",
+          "KiboSpecies_500175": "ヴォルテスト"
+        }
       }
     },
     "GoalKind": {
@@ -5684,6 +8364,16 @@
           "labour_build": "Labour Build",
           "factor_farm": "Factor Farm"
         }
+      },
+      "ja-JP": {
+        "name": "目標タイプ",
+        "help": "図鑑埋め／戦闘育成／農園労働補充／因子周回（例：モルフォーレ周回）から選択します。",
+        "option_i18n": {
+          "codex": "図鑑埋め",
+          "combat_build": "戦闘育成",
+          "labour_build": "農園労働補充",
+          "factor_farm": "因子周回"
+        }
       }
     },
     "TargetCount": {
@@ -5694,6 +8384,10 @@
       "en-US": {
         "name": "Target Count",
         "help": "Target catch/build count"
+      },
+      "ja-JP": {
+        "name": "目標数",
+        "help": "入手または周回する予定の目標数です。"
       }
     },
     "TargetLevel": {
@@ -5704,6 +8398,10 @@
       "en-US": {
         "name": "Target Level",
         "help": "0 = account star-level cap"
+      },
+      "ja-JP": {
+        "name": "目標レベル",
+        "help": "0 = 自動でアカウントの星識レベルの上限に合わせます。"
       }
     },
     "TargetStarSoul": {
@@ -5714,6 +8412,10 @@
       "en-US": {
         "name": "Target StarSoul Nodes",
         "help": "Combat build only; 21 = full track"
+      },
+      "ja-JP": {
+        "name": "目標星魂ノード数",
+        "help": "「戦闘育成」のときだけ有効です。21 = すべてのノードを解放。"
       }
     },
     "TrainAttempts": {
@@ -5724,6 +8426,10 @@
       "en-US": {
         "name": "Train Supply Attempts",
         "help": "Budgets 1760000 training supply only; no sparring/release"
+      },
+      "ja-JP": {
+        "name": "訓練の補給の予算（回数）",
+        "help": "潜在能力訓練の補給（ID 1760000）の必要数を計算するだけで、自動で訓練したりお別れしたりすることはありません。"
       }
     },
     "TargetPotential": {
@@ -5734,6 +8440,10 @@
       "en-US": {
         "name": "Target Potential Level",
         "help": "Budgets potential fruits along recommended attributes"
+      },
+      "ja-JP": {
+        "name": "潜在能力の果実の目標レベル",
+        "help": "このキボの推奨属性に合わせて、潜在能力の果実の必要数を計算します。"
       }
     },
     "TargetDna": {
@@ -6216,6 +8926,246 @@
           "KiboDna_531096": "节能模式 (-42)",
           "KiboDna_531124": "虚张声势 (-42)"
         }
+      },
+      "ja-JP": {
+        "name": "目標因子フィルタ",
+        "help": "目標の因子を優先順に選びます（編集画面で名前または番号で検索できます。評価の高い順に並んでいます）。",
+        "option_i18n": {
+          "KiboDna_533801": "冒険家 (+639)",
+          "KiboDna_533802": "悪戯っ子 (+639)",
+          "KiboDna_533803": "元気いっぱい (+639)",
+          "KiboDna_533804": "挑戦者魂 (+639)",
+          "KiboDna_533805": "影響力 (+639)",
+          "KiboDna_533806": "千里眼 (+639)",
+          "KiboDna_533807": "第六感 (+639)",
+          "KiboDna_533808": "カリスマ (+639)",
+          "KiboDna_533809": "迅速果断 (+639)",
+          "KiboDna_533810": "奇想天外 (+639)",
+          "KiboDna_533811": "大物食い (+639)",
+          "KiboDna_533812": "ワイルド (+639)",
+          "KiboDna_533813": "ラッキースター (+639)",
+          "KiboDna_533814": "冷静沈着 (+639)",
+          "KiboDna_533815": "抜け目ない (+639)",
+          "KiboDna_533816": "電光石火 (+639)",
+          "KiboDna_533817": "頭脳明晰 (+639)",
+          "KiboDna_533818": "力持ち (+639)",
+          "KiboDna_533819": "精神集中 (+639)",
+          "KiboDna_533820": "百戦錬磨 (+639)",
+          "KiboDna_533821": "全能 (+639)",
+          "KiboDna_533823": "焦燥 (+639)",
+          "KiboDna_533824": "幸運 (+639)",
+          "KiboDna_533825": "非凡 (+639)",
+          "KiboDna_532040": "勇敢・卓越 (+512)",
+          "KiboDna_532043": "闘志・卓越 (+512)",
+          "KiboDna_532046": "愉快・卓越 (+512)",
+          "KiboDna_532049": "胆力・卓越 (+512)",
+          "KiboDna_532052": "猛烈・卓越 (+512)",
+          "KiboDna_532055": "集中・卓越 (+512)",
+          "KiboDna_532058": "手際・卓越 (+512)",
+          "KiboDna_532061": "行動派・卓越 (+512)",
+          "KiboDna_532064": "堅実・卓越 (+512)",
+          "KiboDna_532067": "無私・卓越 (+512)",
+          "KiboDna_532070": "質素・卓越 (+512)",
+          "KiboDna_532073": "快活・卓越 (+512)",
+          "KiboDna_532076": "協調・卓越 (+512)",
+          "KiboDna_532079": "悠然・卓越 (+512)",
+          "KiboDna_532082": "明朗・卓越 (+512)",
+          "KiboDna_532085": "応援上手・卓越 (+512)",
+          "KiboDna_532088": "慈愛・卓越 (+512)",
+          "KiboDna_532091": "理性・卓越 (+512)",
+          "KiboDna_532094": "粘り強い・卓越 (+512)",
+          "KiboDna_532097": "不撓・卓越 (+512)",
+          "KiboDna_532100": "忍耐・卓越 (+512)",
+          "KiboDna_532103": "博愛・卓越 (+512)",
+          "KiboDna_533003": "機敏・卓越 (+512)",
+          "KiboDna_533006": "剛胆・卓越 (+512)",
+          "KiboDna_533009": "冷静・卓越 (+512)",
+          "KiboDna_533012": "勝気・卓越 (+512)",
+          "KiboDna_533015": "貫禄・卓越 (+512)",
+          "KiboDna_533018": "勤勉・卓越 (+512)",
+          "KiboDna_533021": "誠実・卓越 (+512)",
+          "KiboDna_533024": "孤高・卓越 (+512)",
+          "KiboDna_533027": "慎重・卓越 (+512)",
+          "KiboDna_533030": "興奮・卓越 (+512)",
+          "KiboDna_533033": "軽妙・卓越 (+512)",
+          "KiboDna_533036": "猛者・卓越 (+512)",
+          "KiboDna_533039": "陽気・卓越 (+512)",
+          "KiboDna_533042": "器用・卓越 (+512)",
+          "KiboDna_533045": "情熱・卓越 (+512)",
+          "KiboDna_533048": "柔和・卓越 (+512)",
+          "KiboDna_533051": "泰然・卓越 (+512)",
+          "KiboDna_533054": "武勇・卓越 (+512)",
+          "KiboDna_533057": "不屈・卓越 (+512)",
+          "KiboDna_533060": "壮健・卓越 (+512)",
+          "KiboDna_533063": "素朴・卓越 (+512)",
+          "KiboDna_533066": "頑強・卓越 (+512)",
+          "KiboDna_533069": "執着・卓越 (+512)",
+          "KiboDna_533072": "円満・卓越 (+512)",
+          "KiboDna_533075": "友好・卓越 (+512)",
+          "KiboDna_533078": "鋭敏・卓越 (+512)",
+          "KiboDna_533081": "強気・卓越 (+512)",
+          "KiboDna_533084": "温厚・卓越 (+512)",
+          "KiboDna_533087": "強壮・卓越 (+512)",
+          "KiboDna_533090": "気楽・卓越 (+512)",
+          "KiboDna_533093": "頑固・卓越 (+512)",
+          "KiboDna_533096": "好戦・卓越 (+512)",
+          "KiboDna_533099": "洞察・卓越 (+512)",
+          "KiboDna_533102": "真摯・卓越 (+512)",
+          "KiboDna_536001": "星灯りの引力 (+512)",
+          "KiboDna_536002": "享楽主義 (+512)",
+          "KiboDna_536003": "曲者 (+512)",
+          "KiboDna_536004": "勇往邁進 (+512)",
+          "KiboDna_536005": "あざとかわいい (+512)",
+          "KiboDna_536006": "強運 (+512)",
+          "KiboDna_536007": "暴風の化身 (+512)",
+          "KiboDna_536008": "溶けない氷 (+512)",
+          "KiboDna_536009": "天の導き (+512)",
+          "KiboDna_536010": "自然の友 (+512)",
+          "KiboDna_536011": "光輝 (+512)",
+          "KiboDna_536012": "大地の慈愛 (+512)",
+          "KiboDna_536013": "冬の訪れ (+512)",
+          "KiboDna_536014": "雪の子 (+512)",
+          "KiboDna_536015": "武人の誉れ (+512)",
+          "KiboDna_536016": "雷鳴の遣い (+512)",
+          "KiboDna_536017": "自由奔放 (+512)",
+          "KiboDna_536018": "純粋無垢 (+512)",
+          "KiboDna_536019": "虎視眈々 (+512)",
+          "KiboDna_536020": "烈日 (+512)",
+          "KiboDna_536021": "氷炎の融合 (+512)",
+          "KiboDna_536022": "月華 (+512)",
+          "KiboDna_536023": "完璧主義 (+512)",
+          "KiboDna_536024": "オーバーヒート (+512)",
+          "KiboDna_536025": "荒れ狂う雷雨 (+512)",
+          "KiboDna_536026": "破竹の勢い (+512)",
+          "KiboDna_536027": "剛力無双 (+512)",
+          "KiboDna_536028": "鋼の魂 (+512)",
+          "KiboDna_536029": "威光 (+512)",
+          "KiboDna_536031": "超伝導体 (+512)",
+          "KiboDna_532039": "勇敢・優良 (+384)",
+          "KiboDna_532042": "闘志・優良 (+384)",
+          "KiboDna_532045": "愉快・優良 (+384)",
+          "KiboDna_532048": "胆力・優良 (+384)",
+          "KiboDna_532051": "猛烈・優良 (+384)",
+          "KiboDna_532054": "集中・優良 (+384)",
+          "KiboDna_532057": "手際・優良 (+384)",
+          "KiboDna_532060": "行動派・優良 (+384)",
+          "KiboDna_532063": "堅実・優良 (+384)",
+          "KiboDna_532066": "無私・優良 (+384)",
+          "KiboDna_532069": "質素・優良 (+384)",
+          "KiboDna_532072": "快活・優良 (+384)",
+          "KiboDna_532075": "協調・優良 (+384)",
+          "KiboDna_532078": "悠然・優良 (+384)",
+          "KiboDna_532081": "明朗・優良 (+384)",
+          "KiboDna_532084": "応援上手・優良 (+384)",
+          "KiboDna_532087": "慈愛・優良 (+384)",
+          "KiboDna_532090": "理性・優良 (+384)",
+          "KiboDna_532093": "粘り強い・優良 (+384)",
+          "KiboDna_532096": "不撓・優良 (+384)",
+          "KiboDna_532099": "忍耐・優良 (+384)",
+          "KiboDna_532102": "博愛・優良 (+384)",
+          "KiboDna_533002": "機敏・優良 (+384)",
+          "KiboDna_533005": "剛胆・優良 (+384)",
+          "KiboDna_533008": "冷静・優良 (+384)",
+          "KiboDna_533011": "勝気・優良 (+384)",
+          "KiboDna_533014": "貫禄・優良 (+384)",
+          "KiboDna_533017": "勤勉・優良 (+384)",
+          "KiboDna_533020": "誠実・優良 (+384)",
+          "KiboDna_533023": "孤高・優良 (+384)",
+          "KiboDna_533026": "慎重・優良 (+384)",
+          "KiboDna_533029": "興奮・優良 (+384)",
+          "KiboDna_533032": "軽妙・優良 (+384)",
+          "KiboDna_533035": "猛者・優良 (+384)",
+          "KiboDna_533038": "陽気・優良 (+384)",
+          "KiboDna_533041": "器用・優良 (+384)",
+          "KiboDna_533044": "情熱・優良 (+384)",
+          "KiboDna_533047": "柔和・優良 (+384)",
+          "KiboDna_533050": "泰然・優良 (+384)",
+          "KiboDna_533053": "武勇・優良 (+384)",
+          "KiboDna_533056": "不屈・優良 (+384)",
+          "KiboDna_533059": "壮健・優良 (+384)",
+          "KiboDna_533062": "素朴・優良 (+384)",
+          "KiboDna_533065": "頑強・優良 (+384)",
+          "KiboDna_533068": "執着・優良 (+384)",
+          "KiboDna_533071": "円満・優良 (+384)",
+          "KiboDna_533074": "友好・優良 (+384)",
+          "KiboDna_533077": "鋭敏・優良 (+384)",
+          "KiboDna_533080": "強気・優良 (+384)",
+          "KiboDna_533083": "温厚・優良 (+384)",
+          "KiboDna_533086": "強壮・優良 (+384)",
+          "KiboDna_533089": "気楽・優良 (+384)",
+          "KiboDna_533092": "頑固・優良 (+384)",
+          "KiboDna_533095": "好戦・優良 (+384)",
+          "KiboDna_533098": "洞察・優良 (+384)",
+          "KiboDna_533101": "真摯・優良 (+384)",
+          "KiboDna_532038": "勇敢・普通 (+257)",
+          "KiboDna_532041": "闘志・普通 (+257)",
+          "KiboDna_532044": "愉快・普通 (+257)",
+          "KiboDna_532047": "胆力・普通 (+257)",
+          "KiboDna_532050": "猛烈・普通 (+257)",
+          "KiboDna_532053": "集中・普通 (+257)",
+          "KiboDna_532056": "手際・普通 (+257)",
+          "KiboDna_532059": "行動派・普通 (+257)",
+          "KiboDna_532062": "堅実・普通 (+257)",
+          "KiboDna_532065": "無私・普通 (+257)",
+          "KiboDna_532068": "質素・普通 (+257)",
+          "KiboDna_532071": "快活・普通 (+257)",
+          "KiboDna_532074": "協調・普通 (+257)",
+          "KiboDna_532077": "悠然・普通 (+257)",
+          "KiboDna_532080": "明朗・普通 (+257)",
+          "KiboDna_532083": "応援上手・普通 (+257)",
+          "KiboDna_532086": "慈愛・普通 (+257)",
+          "KiboDna_532089": "理性・普通 (+257)",
+          "KiboDna_532092": "粘り強い・普通 (+257)",
+          "KiboDna_532095": "不撓・普通 (+257)",
+          "KiboDna_532098": "忍耐・普通 (+257)",
+          "KiboDna_532101": "博愛・普通 (+257)",
+          "KiboDna_533001": "機敏・普通 (+257)",
+          "KiboDna_533004": "剛胆・普通 (+257)",
+          "KiboDna_533007": "冷静・普通 (+257)",
+          "KiboDna_533010": "勝気・普通 (+257)",
+          "KiboDna_533013": "貫禄・普通 (+257)",
+          "KiboDna_533016": "勤勉・普通 (+257)",
+          "KiboDna_533019": "誠実・普通 (+257)",
+          "KiboDna_533022": "孤高・普通 (+257)",
+          "KiboDna_533025": "慎重・普通 (+257)",
+          "KiboDna_533028": "興奮・普通 (+257)",
+          "KiboDna_533031": "軽妙・普通 (+257)",
+          "KiboDna_533034": "猛者・普通 (+257)",
+          "KiboDna_533037": "陽気・普通 (+257)",
+          "KiboDna_533040": "器用・普通 (+257)",
+          "KiboDna_533043": "情熱・普通 (+257)",
+          "KiboDna_533046": "柔和・普通 (+257)",
+          "KiboDna_533049": "泰然・普通 (+257)",
+          "KiboDna_533052": "武勇・普通 (+257)",
+          "KiboDna_533055": "不屈・普通 (+257)",
+          "KiboDna_533058": "壮健・普通 (+257)",
+          "KiboDna_533061": "素朴・普通 (+257)",
+          "KiboDna_533064": "頑強・普通 (+257)",
+          "KiboDna_533067": "執着・普通 (+257)",
+          "KiboDna_533070": "円満・普通 (+257)",
+          "KiboDna_533073": "友好・普通 (+257)",
+          "KiboDna_533076": "鋭敏・普通 (+257)",
+          "KiboDna_533079": "強気・普通 (+257)",
+          "KiboDna_533082": "温厚・普通 (+257)",
+          "KiboDna_533085": "強壮・普通 (+257)",
+          "KiboDna_533088": "気楽・普通 (+257)",
+          "KiboDna_533091": "頑固・普通 (+257)",
+          "KiboDna_533094": "好戦・普通 (+257)",
+          "KiboDna_533097": "洞察・普通 (+257)",
+          "KiboDna_533100": "真摯・普通 (+257)",
+          "KiboDna_531053": "無鉄砲 (-26) #531053",
+          "KiboDna_531054": "衝動的 (-26) #531054",
+          "KiboDna_531067": "空回り (-26)",
+          "KiboDna_531123": "恐怖 (-26)",
+          "KiboDna_531159": "無鉄砲 (-26) #531159",
+          "KiboDna_531160": "衝動的 (-26) #531160",
+          "KiboDna_531019": "精神衰弱 (-42)",
+          "KiboDna_531035": "平和主義 (-42)",
+          "KiboDna_531068": "後遺症 (-42)",
+          "KiboDna_531069": "脱力 (-42)",
+          "KiboDna_531096": "省エネ (-42)",
+          "KiboDna_531124": "虚勢 (-42)"
+        }
       }
     },
     "RouteSource": {
@@ -6240,6 +9190,17 @@
           "egg_only": "Egg Only",
           "all": "All Routes"
         }
+      },
+      "ja-JP": {
+        "name": "入手方法の制限",
+        "help": "最も良い方法を自動で選ぶか、フィールドボスのみ／野生のみ／孵化のみに限定します。",
+        "option_i18n": {
+          "auto": "自動",
+          "boss_only": "フィールドボスのみ",
+          "wild_only": "野生湧きのみ",
+          "egg_only": "キボのタマゴ孵化のみ",
+          "all": "全経路"
+        }
       }
     }
   },
@@ -6252,16 +9213,24 @@
       "en-US": {
         "name": "Character Affinity",
         "help": "Gives the gifts of the bag every day to the characters who like them (10 a character a day): the current team first, then the lowest affinity (the cheapest next reward). Claims the affinity level rewards (Uni, crystals). A gift is never given to a character who does not like it."
+      },
+      "ja-JP": {
+        "name": "キャラ好感度",
+        "help": "毎日、バッグにあるプレゼントを、それを好きなキャラに贈ります（1人1日10個）：現在のチームを優先し、ほかのキャラは好感度の低い順です（次のレベルの報酬が最も安く手に入るため）。好感度レベルの報酬（ユニ・星脈結晶）は自動で受け取ります。好きではないプレゼントは贈らず、好きなキャラのために残します。"
       }
     },
     "Buy": {
       "zh-CN": {
         "name": "购买礼物",
-        "help": "在闪亮奇珍-礼物用闪亮的硬币买角色喜欢的礼物，每点好感最便宜的先买（1000 硬币的礼物），只买还没满级的已有角色喜欢的。不花秘虹晶。"
+        "help": "默认关闭，花掉的闪亮的硬币拿不回来；关着时只送背包里已有的礼物。打开后在闪亮奇珍-礼物用闪亮的硬币买角色喜欢的礼物，每点好感最便宜的先买（1000 硬币的礼物），只买还没满级的已有角色喜欢的。不花秘虹晶。"
       },
       "en-US": {
         "name": "Buy gifts",
-        "help": "Buys the gifts the characters like at Shiny Treasures - Gifts with Shiny Coins, the least coins per affinity point first (the 1000-coin gifts), only for owned characters below level 10. Never spends premium currency."
+        "help": "Off by default, Shiny Coins that are spent cannot be got back; only the gifts in the bag are given then. On, it buys the gifts the characters like at Shiny Treasures - Gifts with Shiny Coins, the least coins per affinity point first (the 1000-coin gifts), only for owned characters below level 10. Never spends premium currency."
+      },
+      "ja-JP": {
+        "name": "プレゼントを購入する",
+        "help": "既定では OFF です。使った輝くコインは戻りません。OFF のときは、バッグにあるプレゼントだけを贈ります。ON にすると、煌めく珍品の「プレゼント」で、輝くコインを使って、キャラが好きなプレゼントを購入します。好感度1あたりの値段が最も安いもの（1000コインのプレゼント）から買い、好感度レベルが最大でない所持キャラが好きなものだけを買います。秘虹晶は使いません。"
       }
     },
     "WeeklySpend": {
@@ -6272,16 +9241,24 @@
       "en-US": {
         "name": "Weekly gift budget",
         "help": "Shiny Coins spent on gifts a week at most. 80000 buys 20 of each of the four 1000-coin gifts."
+      },
+      "ja-JP": {
+        "name": "1週間のプレゼント予算",
+        "help": "1週間にプレゼントに使う輝くコインの上限です。80000 = 1000コインのプレゼント4種類を各20個。"
       }
     },
     "CoinReserve": {
       "zh-CN": {
         "name": "保留硬币",
-        "help": "买礼物后至少保留的闪亮的硬币，另外还保留闪亮奇珍自己的保留量和本周剩余预算。"
+        "help": "买礼物后至少保留的闪亮的硬币，另外还留下闪亮奇珍的硬币储备；自动在闪亮奇珍购物时，也留下它本周剩余的预算。"
       },
       "en-US": {
         "name": "Coin reserve",
-        "help": "Shiny Coins kept after buying gifts, on top of what Shiny Treasures keeps (its reserve and the rest of its weekly budget)."
+        "help": "Shiny Coins kept after buying gifts, on top of the reserve of Shiny Treasures and, while APC buys there, the rest of its weekly budget."
+      },
+      "ja-JP": {
+        "name": "保留コイン数",
+        "help": "プレゼントを買った後に最低残す輝くコインの数です。これとは別に、煌めく珍品のコイン保留数も残します。煌めく珍品での自動購入が有効なときは、その週の残り予算も残します。"
       }
     }
   },
@@ -6294,6 +9271,10 @@
       "en-US": {
         "name": "Gift coins this week",
         "help": "Shiny Coins spent on gifts this week"
+      },
+      "ja-JP": {
+        "name": "今週のプレゼント購入額",
+        "help": "今週、プレゼントの購入に使った輝くコインの数。"
       }
     }
   }

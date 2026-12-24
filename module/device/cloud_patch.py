@@ -302,8 +302,16 @@ APC_RUNTIME_JS = r"""
     return inst;
   }
 
+  function videoTrack(v) {
+    return v && v.srcObject && v.srcObject.getVideoTracks ? v.srcObject.getVideoTracks()[0] || null : null;
+  }
+
+  // The track of the connection that was given up last
+  let oldTrack = null;
+
   function recoverStream() {
     const v = findVideoEl();
+    oldTrack = videoTrack(v);
     if (v && v.tagName === 'VIDEO') {
       try {
         v.muted = true;
@@ -693,8 +701,35 @@ APC_RUNTIME_JS = r"""
     if (t) t.reader.cancel().catch(() => {});
   }
 
+  // By track, a tap that is opened again goes on where the last one was
+  const clocks = new WeakMap();
+
+  // Milliseconds a frame came later than the quickest one of its track, by the clock of the sender in it (90 kHz, 32
+  // bit) against ours: the network, the buffer and the decoder. undefined if the browser does not tell it. A
+  // connection that is late from its first frame on reads 0, it is that much at least
+  function lateBy(track, f) {
+    let rtp;
+    try {
+      rtp = f.metadata().rtpTimestamp;
+    } catch {}
+    if (rtp === undefined) return undefined;
+    const now = performance.now();
+    let c = clocks.get(track);
+    const step = c ? ((rtp - c.rtp) | 0) / 90 : 0;
+    // A minute apart between two frames: another sender with a clock of its own
+    if (!c || Math.abs(step - (now - c.now)) > 60000) clocks.set(track, c = { sent: 0, quickest: now, now });
+    else c.sent += step;
+    const way = now - c.sent;
+    // No two clocks run alike, 0.1 ms a second is not taken for a late picture
+    c.quickest = Math.min(c.quickest + (now - c.now) / 10000, way);
+    c.rtp = rtp;
+    c.now = now;
+    return way - c.quickest;
+  }
+
   async function copyFrame(t, f) {
     const at = Date.now();
+    const late = lateBy(t.track, f);
     // I420 lies in memory, a copy is nothing. Other frames come from a graphics card and are fetched back less often
     if (f.format !== 'I420' && t.held && at - t.held.at < 50) return;
     const { width: w, height: h } = f.visibleRect;
@@ -704,7 +739,8 @@ APC_RUNTIME_JS = r"""
     const layout = (await f.copyTo(buf)).map((p) => [p.offset, p.stride]);
     const { primaries, matrix, fullRange } = f.colorSpace;
     t.spare = t.held && t.held.buf;
-    const meta = { format: f.format, w, h, bytes, layout, primaries, matrix, full: !!fullRange, turn: f.rotation || 0 };
+    const colour = { primaries, matrix, full: !!fullRange };
+    const meta = { format: f.format, w, h, bytes, layout, ...colour, turn: f.rotation || 0, late };
     t.held = { at, buf, meta };
   }
 
@@ -732,7 +768,7 @@ APC_RUNTIME_JS = r"""
     if (typeof MediaStreamTrackProcessor !== 'function') return 'no MediaStreamTrackProcessor';
     const v = findVideoEl();
     if (!videoMetrics(v).ready) return 'no video';
-    const track = v.srcObject && v.srcObject.getVideoTracks ? v.srcObject.getVideoTracks()[0] : null;
+    const track = videoTrack(v);
     if (!track) return 'no track';
     if (tap && tap.track !== track) closeTap('another track');
     if (track.readyState !== 'live' || track.muted) {
@@ -841,6 +877,7 @@ APC_RUNTIME_JS = r"""
       } catch {}
     }
     const m = videoMetrics(v);
+    const track = videoTrack(v);
     const w = window.__apcWlcg || null;
     const ps = window.__apcPlayStore?.getState?.() || null;
     const ts = window.__apcTermStore?.getState?.() || null;
@@ -867,6 +904,8 @@ APC_RUNTIME_JS = r"""
       readyState: m.readyState,
       videoPaused: m.paused,
       hasSrcObject: m.hasSrc,
+      trackLive: !!track && track.readyState === 'live' && !track.muted,
+      trackNew: !!track && track !== oldTrack,
       visibilityState: document.visibilityState || '',
       rtcType: w && w.configs ? w.configs.rtcType : null,
       codecType: w && w.sdkData ? String(w.sdkData.codecType || '') : null,

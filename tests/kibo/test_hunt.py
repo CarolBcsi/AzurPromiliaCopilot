@@ -13,8 +13,8 @@ def teleport(ident, x, z, kind='simple_node', region=1, plane=100000):
     return SimpleNamespace(id=ident, kind=kind, landing=(x, z), arrival_plane_id=plane, region_id=region)
 
 
-def source(ident, name, wild=(), fights=(), bosses=(), egg_shops=(), egg_wild=(), hint_region=0, catchable=True):
-    return SimpleNamespace(id=ident, cn=name, wild=tuple(wild), fights=tuple(fights), bosses=tuple(bosses),
+def source(ident, name, fights=(), bosses=(), egg_shops=(), egg_wild=(), hint_region=0, catchable=True):
+    return SimpleNamespace(id=ident, cn=name, fights=tuple(fights), bosses=tuple(bosses),
                            egg_shops=tuple(egg_shops), egg_wild=tuple(egg_wild), catchable=catchable,
                            hint_region=hint_region, hint_plane=100000 if hint_region else 0, hint=f'hint {name}')
 
@@ -44,24 +44,24 @@ def test_spots_and_fog():
 
 def test_plan_order_and_sources():
     sources = [
-        source(10, '近', wild=[(100000, 50, 0), (100000, 60, 0)]),
-        source(11, '远', wild=[(100000, 300, 0)], fights=[(100000, 990, 0, 'enemy_fixed', 7)]),
-        source(12, '雾里', wild=[(100000, 520, 520)]),
+        source(10, '近', fights=[(100000, 50, 0, 'enemy_fixed', 5), (100000, 60, 0, 'enemy_fixed', 6)]),
+        source(11, '远', fights=[(100000, 990, 0, 'enemy_fixed', 7)]),
+        source(12, '雾里', fights=[(100000, 520, 520, 'enemy_fixed', 8)]),
         source(13, '蛋', egg_shops=[(2000, 30001, 130100)]),
         source(14, '提示', hint_region=100004),
         source(15, '无'),
-        source(16, '已有', wild=[(100000, 5, 0)]),
+        source(16, '已有', fights=[(100000, 5, 0, 'enemy_fixed', 9)]),
         source(17, '首领', bosses=[9]),
     ]
     bosses = {9: SimpleNamespace(cn='铁鬃霸主', plane_id=100000, position=(1100, 0, 5), landing=(1080, 0))}
     planner = HuntPlanner(sources, TELEPORTS, locked=[3], region_of=region_of, walker=straight, bosses=bosses)
     plan = planner.plan(collected=[16])
     kinds = [(t.species, t.kind) for t in plan]
-    # walkable first by minutes: 近 55 m from 1, 首领 80 m from 2, 远's fight 10 m from 2 before its wild spot 300 m
-    assert kinds[:4] == [(11, 'fight'), (10, 'wild'), (17, 'boss'), (11, 'wild')]
+    # walkable first by minutes: 远 10 m from 2, 近 55 m from 1, 首领 80 m from 2
+    assert kinds[:3] == [(11, 'fight'), (10, 'fight'), (17, 'boss')]
     # then the shop egg, 雾里 in the fogged region (its star node locked), the hint, nothing
-    assert kinds[4:] == [(13, 'egg_shop'), (12, 'locked'), (14, 'hint'), (15, 'none')]
-    assert plan[5].detail == 'regions 100000/2'
+    assert kinds[3:] == [(13, 'egg_shop'), (12, 'locked'), (14, 'hint'), (15, 'none')]
+    assert plan[4].detail == 'regions 100000/2'
     near = plan[1]
     assert (near.teleport, near.metres, near.position) == (1, 55, (55.0, 0.0)) and near.minutes == round(55 / 94, 1)
     assert 'enemy_fixed' in plan[0].detail and '2 placements' in near.detail
@@ -75,9 +75,11 @@ def test_plan_from_keywords():
     plan = hunt_plan(collected=(), walker=straight)
     species = {t.species for t in plan}
     assert len(KiboSource.instances) == 216 and species == set(KiboSource.instances)
-    walkable = [t for t in plan if t.kind in ('wild', 'fight', 'boss', 'egg_wild')]
+    walkable = [t for t in plan if t.kind in ('fight', 'boss', 'egg_wild')]
     assert walkable and walkable == sorted(walkable, key=lambda t: t.minutes)
     assert all(t.plane in (100000, 200000, 101000) and t.teleport for t in walkable)
+    # A species that only stands about as a figure is not sent for: 河狸仔 comes from an egg of a shop (issue #74)
+    assert {t.kind for t in plan if t.species == 500261} == {'egg_shop'}
 
 
 def test_hatching_eggs():
@@ -89,31 +91,17 @@ def test_hatching_eggs():
     assert 'shop 130100' in plan[0].detail and plan[1].detail == 'eggs 3001, 3002'
 
 
-def test_hunt_spots():
-    from tasks.kibo.hunt import hunt_spots
-    from tasks.kibo.keywords import KiboSource
-    from tasks.map.keywords import Teleport
-    spots = hunt_spots(collected=(), plane=100000)
-    assert spots and all(s.kind == 'kibo' and s.plane == 100000 and s.ref in KiboSource.instances for s in spots)
-    landings = [t for t in Teleport.instances.values()
-                if t.kind != 'gate' and t.landing and t.arrival_plane_id == 100000]
-
-    def near(spot):
-        return min(math.dist(spot.position, t.landing[:2]) for t in landings)
-    assert [near(s) for s in spots] == sorted(near(s) for s in spots)
-    assert hunt_spots(collected=set(KiboSource.instances), plane=100000) == []
-
-
 def test_missing_species():
     from tasks.kibo.hunt import missing_species
     from tasks.kibo.keywords import KiboSource, KiboSpecies
+    from tasks.kibo.target import camp_fights
 
     class Record:
         def __init__(self, known, collected):
             self.known, self.collected = known, set(collected)
     # never read: nothing, KiboCatch falls back to any species
     assert missing_species(Record(False, ())) == []
-    wild = sorted(s.id for s in KiboSource.instances.values() if s.catchable and s.wild)
+    wild = sorted(s.id for s in KiboSource.instances.values() if s.catchable and camp_fights(s))
     every = missing_species(Record(True, ()))
     assert [k.id for k in every] == wild and all(isinstance(k, KiboSpecies) for k in every)
     assert missing_species(Record(True, wild[:5])) == every[5:]
@@ -122,6 +110,6 @@ def test_missing_species():
     catches = SimpleNamespace(count=counts.get)
     assert missing_species(Record(True, wild[:5]), catches) == [every[0]] + every[5:]
     assert missing_species(Record(False, ()), catches) == []
-    # a species without a wild placement is never asked for
-    assert all(KiboSource.instances[k.id].wild for k in every)
+    # a species without a camp is never asked for
+    assert not {500261, 500069, 500020} & {k.id for k in every}
 

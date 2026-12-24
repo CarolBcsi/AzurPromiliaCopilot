@@ -38,8 +38,9 @@ from module.base.words import has_any_word, variants
 from module.config.config_file import ConfigFile
 from module.ocr.models import OCR_MODEL
 from module.ocr.ocr import Ocr
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.ordinary import ORDINARY_GROUPS
-from tasks.kibo.plate import plate_icon, plate_scale
+from tasks.kibo.plate import PLATE_AREA, guard_levels, has_label, kibo_plates_fast, plate_icon, plate_scale
 
 # CN words of the special variants, has_any_word() matches their JP words too
 SHINY_WORDS = ('异色', '闪光', '星彩', '珍迹')
@@ -82,6 +83,10 @@ NAME_GAP = 14
 # Plates of 12-23 and 12-24: 菇噜噜 read as 碧咖咖 -13.9 and 10.5, a part of a name behind grass 7.7
 NAME_FIT = -20.
 NAME_SURE = 8.
+# The same for a catch, where a wrong one costs a look: a true name behind grass has 3.3, words of the scene and menus
+# up to 2.9 (3,459 frames). Below NAME_SURE the fit has to be better, 48 of 49 true ones have -14 at least
+NAME_SURE_CATCH = 3.
+NAME_FIT_CATCH = -16.
 # How much less likely than the text read character by character it may be. A species that is not known is read well: on
 # 271 plates of 12-19 to 12-24 with their own species left out, the name most like it was 10 and more behind the text.
 # Of the right names 17 are farther off
@@ -309,6 +314,80 @@ def is_kibo_name(name):
     the scene that looks like a level. Which kibo it is matters less, a single glyph is misread now and then.
     """
     return len(_clean(name)) >= 2
+
+
+def plate_kibo(image, plate):
+    """
+    The name of the kibo a plate without the icon belongs to, for a catch. More is taken for a kibo here than
+    plate_reading() is sure of: a word of a special one before the name does not matter, a card is all it gets. NOT for
+    anything that attacks.
+
+    On 132 plates by their 「Lv.」 of 700 kept frames (12-20 to 12-24) 78 had a proven icon, 18 got a name, all of them
+    kibo, and none of the bars of bosses and enemies did.
+
+    Args:
+        image: Screenshot, RGB
+        plate (KiboPlate): Of guard_levels()
+
+    Returns:
+        str: '' if it names none that can be caught: an enemy, a word of the scene, nothing readable
+    """
+    line = _name_line(image, plate)
+    if isinstance(line, str):
+        name = plate_name(image, plate)
+        if is_shiny_name(name):
+            return name
+        species = KiboSpecies.find_ocr(name) if is_kibo_name(name) else None
+        return getattr(species, game_lang()) if species is not None and species.catchable else ''
+    names = _kibo_names(game_lang())
+    text, name, fit, _, before = OcrPlateSpecies(line[0], plate.scale).ocr_among(image, names)
+    if before < NAME_SURE_CATCH or fit < (NAME_FIT if before >= NAME_SURE else NAME_FIT_CATCH):
+        return ''
+    # With a word of a special kibo before it it is none of the names
+    return name if name not in names or KiboSpecies.instances[names[name]].catchable else ''
+
+
+@lru_cache(maxsize=None)
+def _kibo_names(lang):
+    """
+    Args:
+        lang (str): game_lang()
+
+    Returns:
+        dict[str, int]: {name: species id}, of a name with several the one to be caught
+    """
+    names = {}
+    for species in sorted(KiboSpecies.instances.values(), key=lambda s: (not s.catchable, s.id)):
+        name = getattr(species, lang, '')
+        if name:
+            names.setdefault(name, species.id)
+    return names
+
+
+def catch_plates(image, area=PLATE_AREA):
+    """
+    The plates a catch may go for: those with the icon, and those of a species that was never caught, which has none.
+    An enemy has a 「Lv.」 too, so the latter only by their name.
+
+    Args:
+        image: Screenshot, RGB
+        area (tuple): (x1, y1, x2, y2) to look in
+
+    Returns:
+        list[KiboPlate]: `level` only for those without the icon, with their `name`
+    """
+    plates = [plate for plate in kibo_plates_fast(image, area=area) if has_label(image, plate)]
+    for plate in guard_levels(image, area=area, known=plates):
+        if plate_icon(image, plate):
+            # In bad light, or larger than a far one
+            plates.append(replace(plate, level=False))
+            continue
+        name = plate_kibo(image, plate)
+        if name:
+            plates.append(replace(plate, name=name))
+        else:
+            logger.info(f'No kibo by its name: {plate}')
+    return plates
 
 
 class ShinyRecord:

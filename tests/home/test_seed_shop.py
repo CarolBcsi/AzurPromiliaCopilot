@@ -354,7 +354,7 @@ class TestSeedTrip:
         monkeypatch.setattr(module.OCR_SHOP_COINS, 'ocr_single_line', lambda _: 1)
         monkeypatch.setattr(module.OCR_PACK_LIMIT_TEXT, 'ocr_single_line', limit)
         monkeypatch.setattr(module.OCR_SHOP_BALANCE, 'ocr_single_line', lambda _: (coins, False))
-        monkeypatch.setattr(module.SHOP_LIST, 'drag', lambda main, forward=True: device.drag_grid(forward))
+        monkeypatch.setattr(module.SHOP_LIST, 'drag', lambda main, forward=True, far=False: device.drag_grid(forward))
         shop = module.HomeSeedShop(Config('template'), device=device)
         monkeypatch.setattr(shop.config.servertime.__class__, 'get_next_update',
                             lambda server, update: server.now() + timedelta(hours=5))

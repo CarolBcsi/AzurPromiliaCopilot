@@ -15,6 +15,7 @@ The body of the kibo is below the icon, a little to the left (PLATE_BODY, measur
 night). A plate near the camera is larger, up to twice.
 """
 import math
+import re
 from dataclasses import dataclass
 
 import cv2
@@ -24,6 +25,7 @@ from alasio.base.image.color import rgb2luma
 
 from assets.kibo.plate.asset import KIBO_PLATE_ICON, KIBO_PLATE_LEVEL
 from module.base.button import get_button
+from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
 
 
@@ -308,6 +310,28 @@ def plate_scale(image, plate):
     sizes = [level.scale for level in kibo_level_plates(image, area=area)
              if math.dist(level.icon, plate.icon) <= 6 * level.scale]
     return sizes[0] if sizes else 0.
+
+
+# The number of the 「Lv.N」 from the icon of a plate of normal size: px to its left and right end, half its height
+LEVEL_TEXT = (50, 9, 9)
+
+
+def plate_level(image, plate):
+    """
+    Args:
+        image: Screenshot, RGB
+        plate (KiboPlate): On it
+
+    Returns:
+        int: The level on it, 0 if not readable. A digit may be lost or wrong (4 of 76 plates of 12-20/21), compare it
+            with what can be there
+    """
+    x, y = plate.icon
+    left, near, half = (int(round(d * plate.scale)) for d in LEVEL_TEXT)
+    text = Ocr((max(x - left, 0), max(y - half, 0), max(x - near, 1), y + half),
+               name='OCR_PLATE_LEVEL').ocr_single_line(image)
+    found = re.findall(r'\d{1,3}', text)
+    return int(found[-1]) if found else 0
 
 
 def plate_over(image, plate, point):

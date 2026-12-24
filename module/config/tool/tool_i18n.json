@@ -8,6 +8,10 @@
       "en-US": {
         "name": "Device check",
         "help": "Checks the device APC runs on: the connection, resolution and DPI (1280x720 landscape required, 240 or 320 DPI recommended on emulators), the game, screenshot speed, and whether APC recognizes the current game screen. It only looks, never taps the game."
+      },
+      "ja-JP": {
+        "name": "デバイス診断",
+        "help": "APC が使うデバイスを確認します：接続、解像度と DPI（1280×720 の横画面が必要。エミュレータは 240 または 320 DPI を推奨）、ゲーム、スクリーンショットの速さ、そして APC がゲームの今の画面を認識できるか。見るだけで、タップもゲームの操作もしません。結果は下のログに書き、問題があれば直し方も説明します。"
       }
     }
   },
@@ -20,6 +24,10 @@
       "en-US": {
         "name": "Feedback Pack",
         "help": "Start it when something went wrong: packs the version, your changed settings, the latest errors and the log of today into one zip under log/feedback, and gives the link of a partly filled issue form. UID, keys and logins are removed, nothing is uploaded"
+      },
+      "ja-JP": {
+        "name": "フィードバックパック生成",
+        "help": "問題が起きたときに起動してください：バージョン、変更した設定、最近のエラー記録、本日のログを1つの zip にまとめて log/feedback フォルダに保存し、一部を記入済みの報告リンクを表示します。UID・キー・ログイン情報は取り除き、何もアップロードしません。"
       }
     }
   },
@@ -32,6 +40,10 @@
       "en-US": {
         "name": "Game Settings Calibration",
         "help": "Opens in-game Settings and calibrates graphics & gameplay options for reliable recognition: Graphics Quality = Performance, Adaptive Graphics = Off (skipped automatically on Web Cloud Game), Field Boss Intro = Off, and Minimap Lock Mode = Lock Direction, then returns to the main HUD. With Auto-Calibrate on First Login enabled, each new device/emulator is checked once automatically."
+      },
+      "ja-JP": {
+        "name": "ゲーム設定一括キャリブレーション",
+        "help": "ゲーム内の「設定」を自動で開き、グラフィックと戦闘／マップの項目を、APC が最も安定して認識できる設定に合わせます：画質＝パフォーマンス、適応画質＝OFF（Web クラウドゲームにグラフィックのタブがないときは自動で飛ばします）、フィールドボスの登場演出＝OFF、ミニマップの固定モード＝方向固定。終わるとメイン画面に戻ります。「初回ログイン時に自動キャリブレーション」を ON にすると、新しいエミュレータや端末で初めてフィールドに入ったときに1回だけ自動で確認し、その後は余分な時間がかかりません。"
       }
     },
     "AutoCalibrate": {
@@ -42,6 +54,10 @@
       "en-US": {
         "name": "Auto-Calibrate on First Login",
         "help": "Automatically calibrate graphics and minimap settings once per device/emulator right after Login reaches the world HUD, and again after an option below was changed."
+      },
+      "ja-JP": {
+        "name": "初回ログイン時に自動キャリブレーション",
+        "help": "新しい端末やエミュレータごとに、APC で初めてログインしてフィールドに入ったとき、画質とミニマップの設定を1回だけ自動で合わせます。調整済みのデバイスでは、下の項目を変更しない限り、設定画面をもう一度開くことはありません。"
       }
     },
     "DisableBossIntro": {
@@ -52,6 +68,10 @@
       "en-US": {
         "name": "Disable Field Boss Intro Cutscene",
         "help": "Set Field Boss Intro Cutscene to Off under Settings -> Other so boss camera intros do not interrupt combat targeting."
+      },
+      "ja-JP": {
+        "name": "フィールドボス登場演出を OFF",
+        "help": "「設定 → その他」でフィールドボスの登場演出を OFF にし、戦闘開始時の演出でスキルの流れとターゲットのロックが途切れるのを防ぎます。"
       }
     },
     "LockMinimapDirection": {
@@ -62,6 +82,10 @@
       "en-US": {
         "name": "Lock Minimap Direction (North-Up)",
         "help": "Set Minimap Lock Mode to Lock Direction under Settings -> Other for accurate open-world navigation and camera cone tracking."
+      },
+      "ja-JP": {
+        "name": "ミニマップ方向固定（北上固定）",
+        "help": "「設定 → その他」でミニマップを方向固定にし、フィールド移動と視点認識を安定させます。"
       }
     },
     "HideDamageNumbers": {
@@ -72,6 +96,10 @@
       "en-US": {
         "name": "Hide Damage Numbers (Optional)",
         "help": "Also set Damage Numbers to Off under Settings -> Graphics to reduce combat HUD clutter. Disabled by default."
+      },
+      "ja-JP": {
+        "name": "ダメージ数値表示を OFF（任意）",
+        "help": "ON にすると、「設定 → グラフィック」でダメージの数字も非表示にし、戦闘画面を見やすくします。これまでの表示を変えないように、既定では OFF です。"
       }
     }
   },
@@ -84,6 +112,10 @@
       "en-US": {
         "name": "Cloud Login (Desktop Window)",
         "help": "Opens a visible browser window to the official Cloud Game page, saves persistent login credentials once signed in, and closes automatically. For remote or headless setups, use the Cloud Game page in the sidebar."
+      },
+      "ja-JP": {
+        "name": "クラウドゲームのログイン（デスクトップウィンドウ）",
+        "help": "このパソコンでブラウザのウィンドウを開き、公式クラウド版《云·蓝色星原》にログインします。ログインすると認証情報を自動で保存してウィンドウを閉じます。リモート環境やデスクトップのない環境では、左メニューの「クラウドゲーム」画面からログインしてください。"
       }
     }
   },
@@ -96,6 +128,10 @@
       "en-US": {
         "name": "Team Setup",
         "help": "Builds battle squads from the characters you own and the game data: one main damage dealer per squad, partners that make the marks it spends, a healer and a team buff, plus the kibo that suits each member best (or only the kibo, the characters left alone, or the kibo backup put back). No character names are hard-coded, so a new character is picked up on the next run. Works only inside the Team page and saves with Confirm; the game refuses squad changes in flight, so it lands and dismounts first; never releases kibo or touches gacha or premium currency. The roster and the squad it found are written to config/<name>.team.json."
+      },
+      "ja-JP": {
+        "name": "チーム編成",
+        "help": "所持しているキャラとゲームデータから、戦闘チームを自動で編成します：各チームにメインアタッカーを1人置き、必要な刻印を付ける味方・回復役・全体バフ役を組み合わせ、攻略に沿って各メンバーに最も合うキボも付けます（キャラは変えずにキボだけを変更したり、前回キボを変更する前のバックアップに戻したりすることもできます）。キャラ名は固定していないため、新しいキャラが増えたらもう一度実行するだけです。操作するのは「チーム編成」の画面だけで、編成を確定したときだけ保存されます。飛行中はゲームが編成の変更を許可しないため、先に自動で着地してマウントから降ります。キボのお別れ、ガチャ、有償通貨の操作は絶対に行いません。実行時にキャラの一覧と現在のチーム1を config/<設定名>.team.json に記録するので、それを見て手動で元に戻せます。"
       }
     },
     "Action": {
@@ -116,6 +152,15 @@
           "kibo": "Kibo only",
           "restore": "Restore the last kibo backup"
         }
+      },
+      "ja-JP": {
+        "name": "実行内容",
+        "help": "チーム編成：キャラとデータからチームを計画し、キボも付けます。キボのみ変更：すべてのチームのキャラはそのままで、下の「キボの選び方」に従って各メンバーのキボだけを選び直します（主力の出撃チームが先に選び、後のチームが前のチームのキボを取ることはありません）。バックアップ復元：前回キボを変更する前に記録した各チームのキボに戻します。キボを変更する前には毎回、各チームの現在のキボを config/<設定名>.team_backup.json に記録します。",
+        "option_i18n": {
+          "plan": "チーム編成（キャラ＋キボ）",
+          "kibo": "キボのみ変更",
+          "restore": "前回バックアップしたキボを復元"
+        }
       }
     },
     "Mode": {
@@ -134,6 +179,14 @@
           "auto": "Auto",
           "custom": "Custom"
         }
+      },
+      "ja-JP": {
+        "name": "編成モード",
+        "help": "自動：毎回、現在のキャラとデータから計画し直します。カスタム：下に入力したリストを使い、間違っている行や空欄のチームは自動で計画します。",
+        "option_i18n": {
+          "auto": "自動編成",
+          "custom": "カスタム指定"
+        }
       }
     },
     "Squads": {
@@ -144,6 +197,10 @@
       "en-US": {
         "name": "Squads to fill",
         "help": "Squads are built one after another from the strongest damage dealer on, each from characters the earlier ones did not take. Strength counts the present levels only, not 灵子 or gear. A squad that would be better once raised is only named in the log, with the characters to raise"
+      },
+      "ja-JP": {
+        "name": "編成するチーム数",
+        "help": "現在最も強いメインアタッカーから順に、チームごとに違うキャラで編成します。強さは現在のレベルだけで計算し、アニマと装備は見ません。育てるとより強くなるチームはログに書くだけで、育てるキャラも一緒に書きます。"
       }
     },
     "Squad1": {
@@ -154,6 +211,10 @@
       "en-US": {
         "name": "Squad 1 lineup",
         "help": "For Custom mode, names separated by commas."
+      },
+      "ja-JP": {
+        "name": "チーム1のメンバー",
+        "help": "カスタムモードで使います。キャラの名前をカンマで区切って3人入力してください（例：塗山小玉,メーツァ,メイプル）。日本語名でも中国語名でも認識します。"
       }
     },
     "Squad2": {
@@ -164,6 +225,10 @@
       "en-US": {
         "name": "Squad 2 lineup",
         "help": "Same."
+      },
+      "ja-JP": {
+        "name": "チーム2のメンバー",
+        "help": "上と同じです。"
       }
     },
     "Squad3": {
@@ -174,6 +239,10 @@
       "en-US": {
         "name": "Squad 3 lineup",
         "help": "Same."
+      },
+      "ja-JP": {
+        "name": "チーム3のメンバー",
+        "help": "上と同じです。"
       }
     },
     "Exclude": {
@@ -184,6 +253,10 @@
       "en-US": {
         "name": "Never place",
         "help": "Characters the plan never uses, separated by commas."
+      },
+      "ja-JP": {
+        "name": "編成に入れないキャラ",
+        "help": "自動計画ではここに書いたキャラを使いません（カンマ区切り、日本語名で入力できます）。育てずに残しておきたいキャラなどに使ってください。"
       }
     },
     "KiboMode": {
@@ -204,6 +277,15 @@
           "mark": "Missing marks only",
           "keep": "Keep"
         }
+      },
+      "ja-JP": {
+        "name": "キボの選び方",
+        "help": "攻略最適：ゲームデータから各キボの特殊スキルと固定特性（だれに何を加えるか、どの属性か、どの刻印を補うか）を読み取り、キャラごとに最も合うものを選びます。メインアタッカーには自分の属性のダメージや攻撃力を上げるキボを選び、直接ダメージ型には会心、EX型にはEX強度、支援役にはメインアタッカーに足りない刻印・全体バフ・敵の被ダメージ増加のキボを選びます。同じ属性のもの、ランクの高いもの、進化済みのものほど優先し、キャラよりレベルがかなり低いキボは評価を下げ、同じ種類ならレベルの高いものから使います。不足刻印の補完のみ：チームに足りない元素の刻印だけを見ます（以前の方式）。変更しない：キボはそのままです。",
+        "option_i18n": {
+          "guide": "攻略最適（役割・特性に合わせて選出）",
+          "mark": "不足刻印の補完のみ",
+          "keep": "キボを変更しない"
+        }
       }
     },
     "KiboHome": {
@@ -221,6 +303,14 @@
         "option_i18n": {
           "skip": "Skip",
           "use": "Use"
+        }
+      },
+      "ja-JP": {
+        "name": "農園で作業中のキボ",
+        "help": "除外する：農園で作業中（「農園内」と表示）のキボはチームに入れません。候補に含める：作業中のキボも候補に入れ、最も合うときは編成します。",
+        "option_i18n": {
+          "skip": "除外する",
+          "use": "候補に含める"
         }
       }
     },
@@ -242,6 +332,15 @@
           "lagging": "Lagging first",
           "keep": "Keep"
         }
+      },
+      "ja-JP": {
+        "name": "出撃するチーム",
+        "help": "編成の後にどのチームを出撃させるかです。デイリー依頼やフィールドなどの戦闘はすべてこのチームで行います。チーム1：自動計画のときは現在最も強いチーム、カスタムのときはリストの1番目のチームです。低レベル優先：計画したチームのうち平均レベルが最も低いチームを出撃させ、育成で強くします。戦闘もこの弱いチームで行うことになります（もう一度実行すると選び直します）。変更しない：ゲーム内で現在出撃中のチームのままにします。",
+        "option_i18n": {
+          "squad1": "チーム1",
+          "lagging": "低レベル優先",
+          "keep": "変更しない"
+        }
       }
     },
     "DryRun": {
@@ -252,6 +351,10 @@
       "en-US": {
         "name": "Preview only",
         "help": "Read the roster and log the squads that would be set without pressing Confirm."
+      },
+      "ja-JP": {
+        "name": "プレビューのみ（保存しない）",
+        "help": "キャラを読み取り、編成する予定のチームをログに書くだけで、編成を確定するボタンは押しません。"
       }
     }
   },
@@ -264,12 +367,16 @@
       "en-US": {
         "name": "One-Click Presets",
         "help": "Apply a curated task schedule in one click to toggle daily, homestead, and open-world routines in seconds. Never modifies device connections, cloud credentials, notifications, gift codes, or any currency, gacha, or selector box spending settings. Every change is listed in the log below."
+      },
+      "ja-JP": {
+        "name": "ワンクリックプリセット",
+        "help": "おすすめの内容に合わせて、デイリー・農園・フィールドのタスクをワンクリックで ON／OFF します。よく使う設定が30秒で終わります。デバイスの接続、クラウドゲームのアカウント、通知、引き換えコードと、通貨の消費・ガチャ・選択ボックスに関わる設定は絶対に変更しません。具体的な変更内容は下のログに書きます。"
       }
     },
     "Profile": {
       "zh-CN": {
         "name": "推荐方案",
-        "help": "佛系清日常：清理每日与每周基础日常、福利、商店、家园收菜做饭孵蛋与生产订单材料、体力委托、周本、危机讨伐与奇波对决，野外宝箱只开每日刷新的（周常开启10个野外随机宝箱）；全自动长草：在此基础上开启激活传送点、大世界探索收集、全部野外宝箱与自动采集；通宵刷闪与刷奇波：再把星结奇波切到定点刷种，整晚反复抓下面选的奇波（异色也用星结卡抓，绝不攻击），需要足够的星结卡，刷野外奇波时只用卡、不攻击（路线上的首领按「特殊奇波」设置），另外开启全图逛街（野外头目保持你自己的设置）。前两个方案会把星结奇波切回图鉴补漏。养成不在任何方案里：不开它通常也能拿满每日 100 点活跃，它会消耗经验材料与尤尼，需要时在「养成与规划 → 养成」手动开启。",
+        "help": "佛系清日常：清理每日与每周基础日常、福利、家园收菜做饭孵蛋与生产订单材料、体力委托、周本、危机讨伐与奇波对决，野外宝箱只开每日刷新的（周常开启10个野外随机宝箱）；全自动长草：在此基础上开启激活传送点、大世界探索收集、全部野外宝箱与自动采集；通宵刷闪与刷奇波：再把星结奇波切到定点刷种，整晚反复抓下面选的奇波（异色也用星结卡抓，绝不攻击），需要足够的星结卡，刷野外奇波时只用卡、不攻击（路线上的首领按「特殊奇波」设置），另外开启全图逛街（野外头目保持你自己的设置）。前两个方案会把星结奇波切回图鉴补漏。养成不在任何方案里：不开它通常也能拿满每日 100 点活跃，它会消耗经验材料与尤尼，需要时在「养成与规划 → 养成」手动开启。商店也不在任何方案里：花掉的货币拿不回来，先看一遍「商店」里的购买类别，再自己打开。",
         "option_i18n": {
           "casual": "佛系清日常",
           "full_auto": "全自动长草",
@@ -278,11 +385,20 @@
       },
       "en-US": {
         "name": "Preset Profile",
-        "help": "Casual Dailies: core daily/weekly routines, freebies, shops, homestead chores and order goods, commissions, weekly boss, crisis and Kibo Duel, plus the daily respawning field chests (the weekly \"open 10 random field chests\"); Full-Auto Farming: adds teleport activation, open-world collection, every field chest and gathering; Overnight Shiny Hunter: switches Kibo Catching to the farm mode, which catches the kibo chosen below all night (shinies by star-link too, never attacked) and needs plenty of star-link cards, attacks no wild kibo while farming (the boss of the route follows the Special Kibo setting), and adds Full-map Stroll (Field Elites stays as you set it). The first two put Kibo Catching back to the codex gaps. Growth is in no preset: the 100 daily activity points are usually reached without it and it spends experience items and Uni, switch it on under Growth & Planning > Growth when you want it.",
+        "help": "Casual Dailies: core daily/weekly routines, freebies, homestead chores and order goods, commissions, weekly boss, crisis and Kibo Duel, plus the daily respawning field chests (the weekly \"open 10 random field chests\"); Full-Auto Farming: adds teleport activation, open-world collection, every field chest and gathering; Overnight Shiny Hunter: switches Kibo Catching to the farm mode, which catches the kibo chosen below all night (shinies by star-link too, never attacked) and needs plenty of star-link cards, attacks no wild kibo while farming (the boss of the route follows the Special Kibo setting), and adds Full-map Stroll (Field Elites stays as you set it). The first two put Kibo Catching back to the codex gaps. Growth is in no preset: the 100 daily activity points are usually reached without it and it spends experience items and Uni, switch it on under Growth & Planning > Growth when you want it. Nor are the shops: what they spend cannot be got back, look at the classes on the page Shops and turn them on yourself.",
         "option_i18n": {
           "casual": "Casual Dailies",
           "full_auto": "Full-Auto Farming",
           "shiny_hunter": "Overnight Shiny Hunter"
+        }
+      },
+      "ja-JP": {
+        "name": "プリセット種別",
+        "help": "気軽な日常：毎日・毎週の基本の日課、無料報酬、農園の収穫・料理・孵化・オーダー素材の生産、原初の潮を使う依頼、週ボス、危機討伐、キボファイトを行い、フィールド宝箱は毎日更新のものだけを開けます（ウィークリーの「フィールドのランダム宝箱を10個開ける」）。フルオート放置：上に加えて、ワープポイント解放、フィールド探索収集、すべてのフィールド宝箱、自動採集を ON にします。夜間の厳選・キボ周回：さらに「キボ捕獲」を指定周回に切り替え、下で選んだキボを一晩中繰り返し捕獲します（異彩もステラカードで捕獲し、絶対に攻撃しません）。十分な数のステラカードが必要です。フィールドのキボにはカードだけを使い、攻撃しません（ルート上のボスは「特殊キボ」の設定に従います）。あわせて全マップ巡回も ON にします（フィールドボスはご自身の設定のままです）。前の2つのプランは「キボ捕獲」を図鑑埋めに戻します。育成はどのプランにも入っていません：ON にしなくても、普通は毎日の活躍度100に届きます。育成は経験値素材とユニを使うため、必要なときは「育成・計画 → キャラ・キボ育成」をご自身で ON にしてください。ショップもどのプランにも入っていません：使った通貨は戻らないため、先に「ショップ」の購入カテゴリを確認してから、ご自身で ON にしてください。",
+        "option_i18n": {
+          "casual": "気軽な日常",
+          "full_auto": "フルオート放置",
+          "shiny_hunter": "夜間の厳選・キボ周回（異彩・輝く個体）"
         }
       }
     },
@@ -320,15 +436,15 @@
           "KiboSpecies_500213": "菇噜噜",
           "KiboSpecies_500220": "星云伊欧",
           "KiboSpecies_500313": "绒心布里尼",
-          "KiboSpecies_500069": "导电螳",
-          "KiboSpecies_500070": "电锯螳",
+          "KiboSpecies_500069": "导电螳（野外抓不到，由蛋孵化）",
+          "KiboSpecies_500070": "电锯螳（野外抓不到，由导电螳进化）",
           "KiboSpecies_500304": "库库",
           "KiboSpecies_500305": "库库尔",
           "KiboSpecies_500306": "库库尔克",
-          "KiboSpecies_500110": "宝蓝雏龙",
+          "KiboSpecies_500110": "宝蓝雏龙（野外抓不到，由蛋孵化）",
           "KiboSpecies_500258": "小芽狐",
-          "KiboSpecies_500244": "焰哞哞",
-          "KiboSpecies_500261": "河狸仔",
+          "KiboSpecies_500244": "焰哞哞（野外抓不到，由蛋孵化）",
+          "KiboSpecies_500261": "河狸仔（野外抓不到，由蛋孵化）",
           "KiboSpecies_500399": "浮云",
           "KiboSpecies_500214": "燃喵",
           "KiboSpecies_500215": "炎豹",
@@ -377,9 +493,9 @@
           "KiboSpecies_500037": "焰羊羊",
           "KiboSpecies_500038": "尾火羊",
           "KiboSpecies_500039": "炎灼角羊",
-          "KiboSpecies_500020": "小雪狼",
-          "KiboSpecies_500021": "冰速狼",
-          "KiboSpecies_500022": "霜刃狼",
+          "KiboSpecies_500020": "小雪狼（野外抓不到，由蛋孵化）",
+          "KiboSpecies_500021": "冰速狼（野外抓不到，由小雪狼进化）",
+          "KiboSpecies_500022": "霜刃狼（野外抓不到，由冰速狼进化）",
           "KiboSpecies_500469": "跳跳稻草人",
           "KiboSpecies_500470": "秋日守望者",
           "KiboSpecies_500058": "焰翎龙",
@@ -494,15 +610,15 @@
           "KiboSpecies_500213": "菇噜噜",
           "KiboSpecies_500220": "星云伊欧",
           "KiboSpecies_500313": "绒心布里尼",
-          "KiboSpecies_500069": "导电螳",
-          "KiboSpecies_500070": "电锯螳",
+          "KiboSpecies_500069": "导电螳 (not in the wild, from an egg)",
+          "KiboSpecies_500070": "电锯螳 (not in the wild, evolves from 导电螳)",
           "KiboSpecies_500304": "库库",
           "KiboSpecies_500305": "库库尔",
           "KiboSpecies_500306": "库库尔克",
-          "KiboSpecies_500110": "宝蓝雏龙",
+          "KiboSpecies_500110": "宝蓝雏龙 (not in the wild, from an egg)",
           "KiboSpecies_500258": "小芽狐",
-          "KiboSpecies_500244": "焰哞哞",
-          "KiboSpecies_500261": "河狸仔",
+          "KiboSpecies_500244": "焰哞哞 (not in the wild, from an egg)",
+          "KiboSpecies_500261": "河狸仔 (not in the wild, from an egg)",
           "KiboSpecies_500399": "浮云",
           "KiboSpecies_500214": "燃喵",
           "KiboSpecies_500215": "炎豹",
@@ -551,9 +667,9 @@
           "KiboSpecies_500037": "焰羊羊",
           "KiboSpecies_500038": "尾火羊",
           "KiboSpecies_500039": "炎灼角羊",
-          "KiboSpecies_500020": "小雪狼",
-          "KiboSpecies_500021": "冰速狼",
-          "KiboSpecies_500022": "霜刃狼",
+          "KiboSpecies_500020": "小雪狼 (not in the wild, from an egg)",
+          "KiboSpecies_500021": "冰速狼 (not in the wild, evolves from 小雪狼)",
+          "KiboSpecies_500022": "霜刃狼 (not in the wild, evolves from 冰速狼)",
           "KiboSpecies_500469": "跳跳稻草人",
           "KiboSpecies_500470": "秋日守望者",
           "KiboSpecies_500058": "焰翎龙",
@@ -634,6 +750,180 @@
           "KiboSpecies_500174": "雷灵偶",
           "KiboSpecies_500175": "电灵偶"
         }
+      },
+      "ja-JP": {
+        "name": "指定周回の対象キボ",
+        "help": "「夜間の厳選・キボ周回」のときだけ使います：一晩中どのキボを周回するかです（名前または番号で検索できます）。「変更しない」では、「キボ → キボ捕獲」で選択済みのキボをそのまま使います。",
+        "option_i18n": {
+          "keep": "変更しない（キボ捕獲の設定を維持）",
+          "KiboSpecies_500537": "セレーシャ",
+          "KiboSpecies_500364": "アマルテイア",
+          "KiboSpecies_500042": "ギガンシャウラ",
+          "KiboSpecies_500185": "モルフォーレ",
+          "KiboSpecies_500360": "ナイトフォール",
+          "KiboSpecies_500212": "フィーロック",
+          "KiboSpecies_500933": "イエローアルビ",
+          "KiboSpecies_500187": "ブルーシィグナ",
+          "KiboSpecies_500256": "ガルティガー",
+          "KiboSpecies_500231": "キングラーガ",
+          "KiboSpecies_500814": "フレイムラーガ",
+          "KiboSpecies_500295": "メイルジャーク",
+          "KiboSpecies_500082": "ライカウモ",
+          "KiboSpecies_500209": "ファウンディ",
+          "KiboSpecies_500131": "グルマンク",
+          "KiboSpecies_500370": "フログレーミ",
+          "KiboSpecies_500816": "ニートミット",
+          "KiboSpecies_500053": "グランザロス",
+          "KiboSpecies_500140": "クリムゾル",
+          "KiboSpecies_500715": "コボルターグ",
+          "KiboSpecies_500068": "メテオール",
+          "KiboSpecies_500601": "メーウルフ",
+          "KiboSpecies_500024": "キャバード",
+          "KiboSpecies_500367": "スピークル",
+          "KiboSpecies_500820": "ララッポ",
+          "KiboSpecies_500213": "グルル",
+          "KiboSpecies_500220": "ネビュリオン",
+          "KiboSpecies_500313": "モフリーネ",
+          "KiboSpecies_500069": "エレキリー（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500070": "エレキカッター（フィールドでは捕獲できず、エレキリーから進化）",
+          "KiboSpecies_500304": "クック",
+          "KiboSpecies_500305": "クックル",
+          "KiboSpecies_500306": "クックルク",
+          "KiboSpecies_500110": "ラズリン（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500258": "リーフォ",
+          "KiboSpecies_500244": "モーモ（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500261": "ビリバー（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500399": "クロディーメ",
+          "KiboSpecies_500214": "モーニャ",
+          "KiboSpecies_500215": "メラリード",
+          "KiboSpecies_500216": "レオバーンド",
+          "KiboSpecies_500211": "フィドロ",
+          "KiboSpecies_500097": "シードロ",
+          "KiboSpecies_500098": "シーロック",
+          "KiboSpecies_500932": "イエローダ",
+          "KiboSpecies_500186": "ブルーダ",
+          "KiboSpecies_500419": "グレイニー",
+          "KiboSpecies_500420": "グレナード",
+          "KiboSpecies_500421": "グレイターグ",
+          "KiboSpecies_500254": "チーコ",
+          "KiboSpecies_500255": "ティーガ",
+          "KiboSpecies_500025": "ボアラーガ",
+          "KiboSpecies_500057": "チョノコ",
+          "KiboSpecies_500812": "チョフコ",
+          "KiboSpecies_500813": "フィアラーガ",
+          "KiboSpecies_500516": "ウッダ",
+          "KiboSpecies_500517": "リンディ",
+          "KiboSpecies_500518": "フォーリー",
+          "KiboSpecies_500293": "ボマーク",
+          "KiboSpecies_500294": "レイジャーク",
+          "KiboSpecies_500040": "アイロ",
+          "KiboSpecies_500041": "トリマンダ",
+          "KiboSpecies_500576": "ライドン",
+          "KiboSpecies_500043": "ハルウ",
+          "KiboSpecies_500044": "ハルシィ",
+          "KiboSpecies_500045": "ハルシヨン",
+          "KiboSpecies_500573": "バッティ",
+          "KiboSpecies_500574": "ニィバット",
+          "KiboSpecies_500575": "シェディーバ",
+          "KiboSpecies_500064": "ホークル",
+          "KiboSpecies_500065": "スカイホーク",
+          "KiboSpecies_500353": "シュラーク",
+          "KiboSpecies_500207": "キノカ",
+          "KiboSpecies_500208": "ブラウディ",
+          "KiboSpecies_500129": "ホーミィ",
+          "KiboSpecies_500130": "ワオッキー",
+          "KiboSpecies_500368": "ピアッド",
+          "KiboSpecies_500369": "フログーレ",
+          "KiboSpecies_500467": "ポニーロ",
+          "KiboSpecies_500468": "ヘヴィーロ",
+          "KiboSpecies_500357": "ポポティ",
+          "KiboSpecies_500358": "ホワッポ",
+          "KiboSpecies_500037": "フラーメ",
+          "KiboSpecies_500038": "イグニープ",
+          "KiboSpecies_500039": "ブレイオス",
+          "KiboSpecies_500020": "モフンガ（フィールドでは捕獲できず、タマゴから孵化）",
+          "KiboSpecies_500021": "イースガル（フィールドでは捕獲できず、モフンガから進化）",
+          "KiboSpecies_500022": "フィンヴォルフ（フィールドでは捕獲できず、イースガルから進化）",
+          "KiboSpecies_500469": "スキャーク",
+          "KiboSpecies_500470": "オータミット",
+          "KiboSpecies_500058": "サラマンド",
+          "KiboSpecies_500605": "ツイーチ",
+          "KiboSpecies_500606": "ホーミーロウ",
+          "KiboSpecies_500247": "フラウ",
+          "KiboSpecies_500248": "ボールモウ",
+          "KiboSpecies_500249": "フルーフォウス",
+          "KiboSpecies_500135": "ブロン",
+          "KiboSpecies_500137": "ブローモル",
+          "KiboSpecies_500083": "グラゴ",
+          "KiboSpecies_500084": "アルマロ",
+          "KiboSpecies_500085": "マグマロス",
+          "KiboSpecies_500051": "ロッコロ",
+          "KiboSpecies_500052": "センザロ",
+          "KiboSpecies_500138": "ルビッツ",
+          "KiboSpecies_500139": "ルビートル",
+          "KiboSpecies_500713": "サピッツ",
+          "KiboSpecies_500714": "サピーラス",
+          "KiboSpecies_500066": "ピョンルー",
+          "KiboSpecies_500067": "フライリー",
+          "KiboSpecies_500117": "キラミィ",
+          "KiboSpecies_500118": "スターミィ",
+          "KiboSpecies_500354": "ニャアホ",
+          "KiboSpecies_500355": "ニィトール",
+          "KiboSpecies_500179": "チーキィ",
+          "KiboSpecies_500180": "ニャバット",
+          "KiboSpecies_500181": "チェシャバット",
+          "KiboSpecies_500557": "小黒小白",
+          "KiboSpecies_500558": "黒白無安",
+          "KiboSpecies_500599": "メーフィ",
+          "KiboSpecies_500600": "メーフォン",
+          "KiboSpecies_500023": "キャベッコ",
+          "KiboSpecies_500817": "カラベッコ",
+          "KiboSpecies_500818": "カラバード",
+          "KiboSpecies_500896": "蒜絨",
+          "KiboSpecies_500897": "蒜鳥",
+          "KiboSpecies_500093": "メロウミー",
+          "KiboSpecies_500156": "ピーチィ",
+          "KiboSpecies_500157": "メルッポ",
+          "KiboSpecies_500158": "スカーレック",
+          "KiboSpecies_500001": "シュネルフ",
+          "KiboSpecies_500092": "スウィーガ",
+          "KiboSpecies_500133": "ガドリ",
+          "KiboSpecies_500134": "ガヤック",
+          "KiboSpecies_500206": "トランゴ",
+          "KiboSpecies_500365": "ピカリン",
+          "KiboSpecies_500366": "フィアール",
+          "KiboSpecies_500095": "ドロゲコ",
+          "KiboSpecies_500096": "フォローグ",
+          "KiboSpecies_500819": "ララティ",
+          "KiboSpecies_500371": "モーキュン",
+          "KiboSpecies_500120": "ハーチャ",
+          "KiboSpecies_500035": "カメレウス",
+          "KiboSpecies_500123": "フーモ",
+          "KiboSpecies_500124": "フリィフ",
+          "KiboSpecies_500046": "ツーモ",
+          "KiboSpecies_500047": "ツリィフ",
+          "KiboSpecies_500048": "ツルネフィ",
+          "KiboSpecies_500164": "リーモ",
+          "KiboSpecies_500165": "ルリィフ",
+          "KiboSpecies_500166": "ルルネフィ",
+          "KiboSpecies_500132": "ドゥル",
+          "KiboSpecies_500005": "フィフィ",
+          "KiboSpecies_500006": "ファイエル",
+          "KiboSpecies_500007": "イグネスト",
+          "KiboSpecies_500126": "ウィンディ",
+          "KiboSpecies_500127": "ウィンデル",
+          "KiboSpecies_500147": "ウッディ",
+          "KiboSpecies_500148": "ウッデル",
+          "KiboSpecies_500149": "バインデスト",
+          "KiboSpecies_500114": "アイシィ",
+          "KiboSpecies_500115": "アイシエル",
+          "KiboSpecies_500002": "レイニィ",
+          "KiboSpecies_500003": "レインエル",
+          "KiboSpecies_500004": "タイダレスト",
+          "KiboSpecies_500173": "サンディ",
+          "KiboSpecies_500174": "サンデル",
+          "KiboSpecies_500175": "ヴォルテスト"
+        }
       }
     },
     "DryRun": {
@@ -644,6 +934,10 @@
       "en-US": {
         "name": "Preview Only (Dry Run)",
         "help": "List the exact toggles and options that would change in the log below without modifying your current config."
+      },
+      "ja-JP": {
+        "name": "プレビューのみ（書き込まない）",
+        "help": "ON にすると、変更する予定のスイッチと項目を下のログに書くだけで、現在の設定は実際には変更しません。"
       }
     }
   },
@@ -656,6 +950,10 @@
       "en-US": {
         "name": "Full-map Stroll",
         "help": "Once switched on, walks every map you can reach: riding along parallel lanes and using 集中 (scan, 100 m radius) on the way, so the scan circle passes over all the ground you can get to, then switches itself off. Interrupted, the next run carries on where it stopped. Regions still under fog (their 星脉节点 not activated) and places no teleport reaches are listed in the log. Fights only when attacked; no gathering, chests or quests on the way. Special kibo (异色) and rare kibo (珍迹) are never attacked: the big map is checked for them when each map starts and every 30 minutes after that, each one found is logged with a capture (UID masked), and a fight within 40 m of one is left by riding on."
+      },
+      "ja-JP": {
+        "name": "全マップ巡回（散歩）",
+        "help": "ON にすると、行けるマップをすべて一通り回ります：マウントに乗って平行なルートを進みながら「集中」（スキャン半径100m）を使い、マップ上で行けるすべての地面をスキャンし、回り終えると自動で OFF になります。途中で止まっても、次回は止まった場所から続けます。霧の中のエリア（星脈ノードが未解放）と、ワープポイントから行けない場所はログに書きます。途中で戦うのは攻撃されたときだけで、採集も宝箱もクエストも行いません。異彩のキボと珍種のキボは絶対に攻撃しません：各マップの開始時とその後30分ごとに大きなマップで探し、見つけたらログに書いてスクリーンショットを残します（UID は隠します）。それらから40m以内で戦闘が起きても、マウントに乗って離れるだけです。"
       }
     },
     "Maps": {
@@ -678,6 +976,16 @@
           "MapPlane_101000": "弗利斯城邦",
           "MapPlane_200000": "夏露露村"
         }
+      },
+      "ja-JP": {
+        "name": "巡回マップ",
+        "help": "どのマップを回るかです。都市国家フリスには星識レベル25が必要です。",
+        "option_i18n": {
+          "all": "到達可能な全マップ",
+          "MapPlane_100000": "芽吹の谷",
+          "MapPlane_101000": "都市国家フリス",
+          "MapPlane_200000": "シャルル村"
+        }
       }
     },
     "Radius": {
@@ -688,6 +996,10 @@
       "en-US": {
         "name": "Scan Radius",
         "help": "Metres. The radius of the scan circle, 集中 reaches 100 m; a smaller one walks denser lanes and takes longer."
+      },
+      "ja-JP": {
+        "name": "スキャン半径（m）",
+        "help": "メートル単位のスキャン半径です。「集中」は100mまで届きます。小さくするとルートが細かくなり、時間が長くかかります。"
       }
     },
     "Scan": {
@@ -698,6 +1010,10 @@
       "en-US": {
         "name": "Use 集中",
         "help": "Use 集中 every 30 m on the way to scan nearby gatherables and objects; coverage counts the scans. Off: coverage counts the path walked."
+      },
+      "ja-JP": {
+        "name": "「集中（スキャン）」を使用",
+        "help": "30m進むごとに「集中」を1回使い、近くの採集物や調べられるものをスキャンします。回り終えた範囲はスキャンした範囲で計算します。OFF にすると、通ったルートだけで計算します。"
       }
     },
     "Census": {
@@ -708,6 +1024,10 @@
       "en-US": {
         "name": "Record Chests",
         "help": "Note where field chests are when their marker shows on the way (none is opened), for the field chest task."
+      },
+      "ja-JP": {
+        "name": "フィールド宝箱を記録",
+        "help": "途中でフィールド宝箱のマーカーを見つけたら、その位置を記録します（開けには行きません）。フィールド宝箱タスクで使います。"
       }
     },
     "RadarRefresh": {
@@ -718,6 +1038,10 @@
       "en-US": {
         "name": "Swap Party to Refresh Scan CD",
         "help": "Safely rotate active party member out of combat and away from shiny kibos to reset the 100 m scan cooldown during sweeps."
+      },
+      "ja-JP": {
+        "name": "キャラ切替でスキャンのクールタイムを短縮",
+        "help": "騎乗して回っている間、戦闘中ではなく異彩のキボからも十分に離れているときに、定期的にメンバーを切り替えて100mの「集中」のクールタイムを回復させ、異彩や輝くキボを見つけやすくします。"
       }
     }
   }

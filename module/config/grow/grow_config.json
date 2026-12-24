@@ -793,6 +793,51 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
+    },
+    "SelectBoxHeld": {
+      "_info": {"group": "SelectBoxHeld", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#d9a066"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "SelectBoxHeld",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "SelectBoxHeld",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "SelectBoxHeld",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "SelectBoxHeld",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "SelectBoxHeld",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
     }
   },
   "card-KiboGrow-KiboGrow": {
@@ -1357,7 +1402,7 @@
         "group": "Affinity",
         "arg": "Buy",
         "dt": "checkbox",
-        "value": true
+        "value": false
       },
       "WeeklySpend": {
         "task": "Affinity",

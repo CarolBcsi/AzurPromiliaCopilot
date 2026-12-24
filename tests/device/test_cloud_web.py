@@ -387,3 +387,119 @@ class TestQueue:
         finally:
             stopping.clear()
         assert self.waited < 35
+
+
+# The script of the page in node: the connection that is given up ends its track, the next one brings its own
+RECOVER_PAGE = r"""
+const fs = require('fs');
+const el = () => ({ style: {}, appendChild() {}, addEventListener() {}, click() {} });
+const track = () => ({ readyState: 'live', muted: false });
+const stream = (t) => ({ getVideoTracks: () => [t] });
+const old = track();
+const video = Object.assign(el(), {
+  tagName: 'VIDEO', videoWidth: 1280, videoHeight: 720, readyState: 4, srcObject: stream(old),
+  getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), play: async () => {},
+});
+global.window = global;
+global.location = { href: '', hostname: '' };
+global.localStorage = { getItem: () => null, setItem() {} };
+global.addEventListener = () => {};
+global.document = {
+  head: el(), body: { ...el(), innerText: '' }, documentElement: el(), cookie: '', visibilityState: 'visible',
+  getElementById: (id) => (id === 'WelinkGameVideo' ? video : null),
+  querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, createElement: el,
+};
+eval(fs.readFileSync(process.argv[2], 'utf8'));
+window.__apcWlcg = { configs: { rtcType: 1 }, reconnectServer() {} };
+const seen = [];
+const look = () => { const s = __apcBridge.status(); seen.push([s.hasVideo, s.trackLive, s.trackNew]); };
+look();
+seen.push(__apcBridge.recoverStream());
+look();
+old.readyState = 'ended';
+look();
+Object.assign(video, { srcObject: stream(track()), videoWidth: 0, videoHeight: 0, readyState: 0 });
+look();
+Object.assign(video, { videoWidth: 1280, videoHeight: 720, readyState: 4 });
+look();
+console.log(JSON.stringify(seen));
+process.exit(0);
+"""
+
+
+class TestRecover:
+    """
+    Live 12-24 23:19: the page was looked at 5 s after the new connection, before its first picture. The game was
+    taken for closed, started again, and the farm paused for half an hour.
+    """
+    # Of the page: old connection, its track ended with the last picture on, the new one without and with a picture
+    OLD = {'hasVideo': True, 'trackLive': True, 'trackNew': False}
+    ENDED = {'hasVideo': True, 'trackLive': False, 'trackNew': False}
+    COMING = {'hasVideo': False, 'trackLive': True, 'trackNew': True}
+    THERE = {'hasVideo': True, 'trackLive': True, 'trackNew': True}
+
+    def recover(self, monkeypatch, *states):
+        """
+        Args:
+            states: (seconds since the new connection, state from then on)
+
+        Returns:
+            tuple[bool, float]: If the game counts as running after it, and the seconds it took
+        """
+        from module.device import cloud_web
+        clock = FakeClock()
+        monkeypatch.setattr(cloud_web.time, 'monotonic', clock.monotonic)
+        monkeypatch.setattr(cloud_web.time, 'sleep', clock.sleep)
+        start = clock.now
+
+        def evaluate(expr, **_):
+            if 'recoverStream' in expr:
+                return 'reconnected'
+            if 'status' in expr:
+                state = [s for at, s in states if clock.now - start >= at][-1]
+                return {'videoWidth': 1280 * state['hasVideo'], 'videoHeight': 720 * state['hasVideo'], **state}
+
+        device = cloud_web.CloudWebDevice.__new__(cloud_web.CloudWebDevice)
+        device._browser = MagicMock(is_alive=lambda: True)
+        device._cdp = MagicMock(is_connected=True)
+        device._eval = evaluate
+        assert device.recover_input_stream() == 'reconnected'
+        return device.app_is_running(), clock.now - start
+
+    def test_the_first_picture_is_waited_for(self, monkeypatch):
+        running, seconds = self.recover(
+            monkeypatch, (0, self.OLD), (1, self.ENDED), (1.5, self.COMING), (6, self.THERE))
+        assert running and seconds == pytest.approx(6, abs=.3)
+
+    def test_the_last_picture_of_the_old_connection_does_not_count(self, monkeypatch):
+        assert self.recover(monkeypatch, (0, self.ENDED), (9, self.THERE))[1] >= 9
+
+    def test_a_connection_that_goes_on(self, monkeypatch):
+        running, seconds = self.recover(monkeypatch, (0, self.OLD))
+        assert running and seconds < 6
+
+    def test_no_picture_for_good(self, monkeypatch):
+        running, seconds = self.recover(monkeypatch, (0, self.ENDED), (1, self.COMING))
+        assert not running and 15 < seconds < 25
+
+    def test_a_session_that_ended_is_not_waited_for(self, monkeypatch):
+        running, seconds = self.recover(monkeypatch, (0, {**self.ENDED, 'sessionTerminated': True}))
+        assert not running and seconds < 1
+
+    def test_the_page_tells_the_connections_apart(self, tmp_path):
+        import json
+        import shutil
+        import subprocess
+
+        from module.device.cloud_patch import APC_RUNTIME_JS
+        if shutil.which('node') is None:
+            pytest.skip('node is not installed')
+        (tmp_path / 'runtime.js').write_text(APC_RUNTIME_JS)
+        (tmp_path / 'page.js').write_text(RECOVER_PAGE)
+        out = subprocess.run(['node', str(tmp_path / 'page.js'), str(tmp_path / 'runtime.js')],
+                             capture_output=True, text=True, timeout=60)
+        assert out.returncode == 0 and out.stdout, out.stderr
+        states = [[s[k] for k in ('hasVideo', 'trackLive', 'trackNew')]
+                  for s in (self.OLD, self.ENDED, self.COMING, self.THERE)]
+        # Before the first recovery each track is a new one
+        assert json.loads(out.stdout) == [states[3], 'reconnected', *states]

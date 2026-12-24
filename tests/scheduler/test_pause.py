@@ -208,6 +208,19 @@ class TestPause:
             scheduler._run_task('Dungeon')
             assert scheduler.pause_record.get('Dungeon').failures == failures
 
+    def test_game_closed_for_the_wait_is_no_failure_of_the_next_task(self, scheduler, monkeypatch):
+        """12-25 02:26: started, closed until 微粒据点 was due, and that counted as its 4th failure in a row"""
+        monkeypatch.setattr(AlasioScheduler, '_wait_future', lambda self, task, future: True)
+        scheduler._run_task('RestartGame')
+        scheduler._wait_future('Shop', getnow())
+        scheduler.errors['Shop'] = [GameNotRunningError('Cloud game is not running') for _ in range(2)]
+        scheduler._run_task('Shop')
+        assert scheduler.pause_record.load() == {}
+        # Started again and gone at once: that is counted
+        scheduler._run_task('RestartGame')
+        scheduler._run_task('Shop')
+        assert scheduler.pause_record.get('Shop').failures == 1
+
     def test_nothing_works(self, scheduler):
         for task in ('Dungeon', 'Gather', 'Chest'):
             scheduler.errors[task] = stuck(2)

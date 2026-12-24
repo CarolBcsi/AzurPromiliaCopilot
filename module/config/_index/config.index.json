@@ -53,11 +53,12 @@
     "i18n": [
       "alasio/alasio_i18n.json",
       "alasio/store_i18n.json",
+      "dashboard/dashboard_i18n.json",
       "grow/grow_i18n.json"
     ],
     "config": {
       "task": ["Grow", "Planner", "BagBox", "KiboGrow", "KiboPlanner", "Affinity"],
-      "group": []
+      "group": [["Dashboard", "SelectBoxHeld"]]
     }
   },
   "home": {

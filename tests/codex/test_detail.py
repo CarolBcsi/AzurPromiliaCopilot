@@ -51,3 +51,21 @@ class TestJP:
     def test_bar(self, main: KiboCodexDetailUI):
         assert main.codex_star_count() == 2
         assert main.codex_strip()[order('NO.1')] == 172
+
+
+def test_codex_detail_open_without_cached_screenshot(monkeypatch):
+    """Cold start (device.image is None) must call ui_ensure instead of crashing in ui_page_appear."""
+    from types import SimpleNamespace
+    from tasks.base.page import page_codex
+
+    ui = KiboCodexDetailUI.__new__(KiboCodexDetailUI)
+    ui.device = SimpleNamespace(image=None, has_cached_screenshot=lambda: False)
+    ensured = []
+    monkeypatch.setattr(ui, 'ui_page_appear', lambda page: pytest.fail('must not match against None image'))
+    monkeypatch.setattr(ui, 'ui_ensure', lambda page: ensured.append(page))
+    monkeypatch.setattr(ui, 'wait_until_stable', lambda *a, **kw: None)
+    monkeypatch.setattr(ui, 'codex_label', lambda idx: None)
+    monkeypatch.setattr(ui, 'ui_goto', lambda page: None)
+
+    assert ui.codex_detail_open(CodexEntry.find_label('NO.1')) is False
+    assert ensured == [page_codex]

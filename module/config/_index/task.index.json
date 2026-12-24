@@ -183,6 +183,7 @@
       "KiboPlanGoal3": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal3", "task": "Dashboard"},
       "KiboPlanCards": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanCards", "task": "Dashboard"},
       "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"},
+      "SelectBoxHeld": {"file": "dashboard/dashboard_model.py", "cls": "SelectBoxHeld", "task": "Dashboard"},
       "ParticleOverall": {"file": "dashboard/dashboard_model.py", "cls": "ParticleOverall", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
@@ -450,7 +451,7 @@
   },
   "Shop": {
     "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Shop"},
+      "Scheduler": {"file": "shop/shop_model.py", "cls": "SchedulerShop", "task": "Shop"},
       "ShopCrisis": {"file": "shop/shop_model.py", "cls": "ShopCrisis", "task": "Shop"},
       "ShopDusk": {"file": "shop/shop_model.py", "cls": "ShopDusk", "task": "Shop"},
       "ShopStarTrack": {"file": "shop/shop_model.py", "cls": "ShopStarTrack", "task": "Shop"},
@@ -470,7 +471,7 @@
   },
   "WorldShop": {
     "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldShop"},
+      "Scheduler": {"file": "shop/shop_model.py", "cls": "SchedulerShop", "task": "WorldShop"},
       "WorldShop": {"file": "shop/shop_model.py", "cls": "WorldShop", "task": "WorldShop"},
       "WorldShopSpent": {"file": "shop/shop_model.py", "cls": "WorldShopSpent", "task": "WorldShop"}
     },
@@ -594,6 +595,7 @@
       "KiboPlanGoal3": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal3", "task": "Dashboard"},
       "KiboPlanCards": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanCards", "task": "Dashboard"},
       "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"},
+      "SelectBoxHeld": {"file": "dashboard/dashboard_model.py", "cls": "SelectBoxHeld", "task": "Dashboard"},
       "ParticleOverall": {"file": "dashboard/dashboard_model.py", "cls": "ParticleOverall", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "SpecialKibo", "Dashboard"], "group": []}

@@ -22,6 +22,7 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.map.bigmap.asset import (
     BIGMAP_DETAIL_CHECK,
@@ -35,6 +36,7 @@ from assets.map.bigmap.asset import (
     BIGMAP_TRACK,
     BIGMAP_UNTRACK,
     BIGMAP_ZOOM_KNOB,
+    WORLDMAP_BACK,
     WORLDMAP_CHECK,
 )
 from module.base.button import ClickButton, get_button
@@ -42,6 +44,7 @@ from module.exception import ScriptError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import (
+    BIGMAP_PANEL_CLOSE,
     MAIN_GOTO_BIGMAP,
     Page,
     page_bigmap,
@@ -75,6 +78,9 @@ SIMPLE_NODE_ZOOM_OUT = 40
 # Taps on the minimap, BIGMAP_OPEN_INTERVAL s apart, before the big map counts as not available here
 BIGMAP_OPEN_TAPS = 3
 BIGMAP_OPEN_INTERVAL = 2.5
+# Seconds after the last one. The map opened 1.6 s after the first tap, in 11 of 3,156 after more than 7 s and 10.0 s at
+# most (December): given up after 8.6 s the stream was started again, which ended the game (live 12-24)
+BIGMAP_OPEN_LAST = 6.
 # Screen px around the point of a view predicted under the fog where the icon of a teleport is looked for
 PREDICTED_ICON_RADIUS = 100
 # Title of the detail panel, left aligned after the marker icon, wide enough for the longest name
@@ -335,6 +341,7 @@ class BigMap(UI):
         # A tap on the minimap opens the big map, except where it does nothing (inside a building): a few taps, not
         # until GameTooManyClickError
         taps = 0
+        last = Timer(BIGMAP_OPEN_LAST)
         unknown_timer = Timer(4.0, count=6)
         self.interval_clear(MAIN_GOTO_BIGMAP, interval=BIGMAP_OPEN_INTERVAL)
         for _ in self.loop():
@@ -369,11 +376,14 @@ class BigMap(UI):
             if not self.interval_is_reached(MAIN_GOTO_BIGMAP, interval=BIGMAP_OPEN_INTERVAL):
                 continue
             if taps >= BIGMAP_OPEN_TAPS:
+                if not last.reached():
+                    continue
                 self.device.click_record_remove(MAIN_GOTO_BIGMAP)
                 logger.warning(f'Bigmap does not open from here after {taps} taps')
                 raise BigmapUnavailable(f'The big map does not open from here after {taps} taps')
             self.device.click(MAIN_GOTO_BIGMAP)
             self.interval_reset(MAIN_GOTO_BIGMAP, interval=BIGMAP_OPEN_INTERVAL)
+            last.reset()
             taps += 1
         self.device.click_record_remove(MAIN_GOTO_BIGMAP)
         self.ui_current = page_bigmap
@@ -515,6 +525,8 @@ class BigMap(UI):
         if entry is None:
             logger.warning(f'{plane.cn} is not on the world map')
             self.ui_goto(page_bigmap)
+            # The same for every node of that map
+            self._map_clicks_forget(BIGMAP_GOTO_WORLD, WORLDMAP_BACK)
             return False
 
         unknown = 0
@@ -922,6 +934,14 @@ class BigMap(UI):
             return False
         return None
 
+    def _map_clicks_forget(self, *buttons):
+        """
+        Clicks that did what they were for are not repeated on a stuck screen: out of the click record
+        """
+        if hasattr(self.device, 'click_record_remove'):
+            for button in buttons:
+                self.device.click_record_remove(button)
+
     def bigmap_detail_close(self):
         """
         Pages:
@@ -999,6 +1019,8 @@ class BigMap(UI):
                     continue
                 if clicked >= trials:
                     logger.warning(f'Cannot select {teleport.cn}')
+                    # Given up, the next node or the second look at this one has its own trials
+                    self._map_clicks_forget('BIGMAP_TELEPORT_NODE', BIGMAP_PANEL_CLOSE)
                     return False
                 # Simple nodes (MarkerType 44, zoom=(33, 100)) vanish at 15% zoom: allow 16 drags across a full
                 # 2 km plane and keep any fallback zoom at 40% so activated simple nodes stay visible.
@@ -1156,6 +1178,8 @@ class BigMap(UI):
             self.teleport_locked.add(teleport)
             self.teleports_activated.discard(teleport)
             self.bigmap_detail_close()
+            # Its page told what was asked: a new account has a row of locked nodes, one after the other
+            self._map_clicks_forget('BIGMAP_TELEPORT_NODE', BIGMAP_PANEL_CLOSE)
             return False
         self.teleport_locked.discard(teleport)
         self.teleports_activated.add(teleport)
@@ -1199,6 +1223,7 @@ class BigMap(UI):
             if not self._teleport_confirm(max_clicks=4):
                 self.ui_goto_main()
                 return False
+        self._map_clicks_forget('BIGMAP_TELEPORT_NODE', BIGMAP_TELEPORT)
         self.view = None
         logger.info(f'Teleport arrived: {teleport.cn}, landing {teleport.landing} on {teleport.arrival_plane.cn}')
         return True
@@ -1226,6 +1251,9 @@ class BigMap(UI):
         state = self._teleport_state(teleport, centre=centre)
         logger.attr('TeleportActivated', f'{teleport.cn}: {state}')
         self.ui_goto_main()
+        if state is not None:
+            # A list of nodes is checked without a step between them
+            self._map_clicks_forget('BIGMAP_TELEPORT_NODE', BIGMAP_PANEL_CLOSE, MENU_CLOSE)
         return state
 
     def _teleport_select_tracked(self, teleport):

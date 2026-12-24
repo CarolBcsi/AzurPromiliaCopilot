@@ -128,8 +128,11 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Element Particle Sweep** (off by default)
 - Defeats camps of wild kibo for element particles, the scarcest element first. It can also farm only what the growth plan still lacks, or the elements and target amount you choose.
-- Turn on "Elites as well" to fight elites too (off by default): up to six times a day each, one gives about as much as six camps.
+- Turn on "Elites as well" to fight elites too (off by default): up to five times a day each, one gives about as much as six camps.
 - Leaves camps alone where the big map marks a special kibo nearby. If the icon of one shows on the way, the settings under [Special Kibo](#special-kibo) decide.
+- If the icon of a special kibo never showed on the way to a camp, the fight starts as soon as one kibo of the camp is recognised, even if other name plates there cannot be read. If the way showed too little (a short walk, or right after a fight), it only attacks kibo whose plate reads as an ordinary one.
+- In a fight started that way, the levels above the enemies and the lights of skills no longer make her stop. Only a plate with a name that cannot be read does. Once the icon, the word SPECIAL or the name of a special kibo is seen, the stricter rules hold for the rest of that camp.
+- Moves on after 15 seconds at a camp without progress. On a slow computer it looks at a minimum number of pictures first.
 - By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
 
 ## Homestead
@@ -162,7 +165,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Insights, Totems, Forge**
 - Spends insight points every day.
-- Buys the 10 totems at 5000 闪亮的硬币 each. "Upgrade totems" is off by default and also needs "Cultivate fields".
+- "Buy totems" is off by default. On, it buys the 10 totems at 5000 闪亮的硬币 each. "Upgrade totems" is off by default too and also needs "Cultivate fields".
 - Forges 5 pieces of gear a week for the battle pass.
 
 **Order board, Make order goods**
@@ -228,10 +231,11 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 ### Special Kibo
 
-- When an off-color, flash or star-color kibo is within 35 m, the game shows a coloured kibo icon with its distance. Every open-world task watches for it while walking and fighting, and stops attacking when it shows.
+- When an off-color, flash or star-color kibo is within 35 m (100 m on the mount, with a smaller icon), the game shows a coloured kibo icon with its distance. Every open-world task watches for it while walking and fighting, and stops attacking when it shows.
 - For each of the three you choose "Catch it" (default), "Only notify" or "Stop and wait for me". "Catch it" walks there, throws star-link cards only, never attacks, then goes on with the task.
 - Close by and in a fight the icon gives way to the word SPECIAL above the kibo. APC knows both, and throws only while it sees one of them above the crosshair, so that no good card goes to an ordinary kibo next to it. It keeps trying while the kibo is there, by default for up to 15 minutes and 15 cards (both can be changed), or down to the cards you keep.
-- You can set which cards to use and how many of each to keep. The 幻彩 card is never used. One that flies too high to reach is only reported to you, with distance and direction.
+- The place of one that was not caught is kept, also after a failed task or a restart of the game: the next task that teleports goes back to it first. Up to 3 tries within a day, at least 10 minutes apart. It ends when the kibo is caught or not seen at its place any more, or when your card limits stopped the catch. Two were still there after a restart and were caught 34 and 70 minutes after they were seen; how long they stay at most is not known.
+- You can set which cards to use and how many of each to keep. The 幻彩 card is never used. It flies or teleports to one on another level, such as a floating island. One that flies too high to reach is reported to you with distance and direction, and tried only once more.
 - During a boss fight the game hides the icon, and it shows again afterwards. When farming a boss, APC waits a few seconds after each one, looks again, and deals with a special kibo first.
 - For rare kibo (珍迹) the default is "Only notify". "Weaken, then catch" looks at the success rate first and throws at once if it is high enough; only if not, it hits the kibo lightly. It can die this way, and then it is gone.
 - A flash kibo most likely shows its plain name, so the name does not give it away. "Enemies that cannot be told apart" decides what to do, for every fight in the open world.
@@ -242,6 +246,9 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Kibo Catching**
 - By default it fills codex gaps: species you lack come first, and those you own but are known never to have star-linked (the exploration panel counts only star-linked ones). 20 a week, spread over the days.
+- Goes only to camps where kibo can really be caught. Camps far above your team's level are left out, and the level on the name plate is checked before a card is thrown.
+- Also sees species you have never caught (their name plate has no card icon, they are known by name), and goes for the ones missing from your codex first.
+- Species marked "(not in the wild)" in the options come only from eggs, evolution or events.
 - "Targeted Species / Boss Farm" keeps catching one species and its evolution line (e.g. 森彩灵蝶). Wild ones are only caught with cards, never attacked. Bosses have to be weakened first.
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
 - "Card Reserve" of each card is kept. Catching stops when cards run short or the kibo box is full.
@@ -287,6 +294,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Open Boxes**
 - Opens all random and fixed boxes.
 - Select boxes stay closed by default, because the choice is final. Set to "By plan", they are opened for what you lack. Boxes that offer a character or gear are never opened.
+- When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Boxes: not read" on the Overview and on the page of the task names who and which piece.
 
 **Growth** (off by default, spends experience items and 尤尼)
 - Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team that lag behind.
@@ -304,18 +312,22 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Character Affinity**
 - Claims affinity rewards and gives gifts to the characters who like them.
-- Buys missing gifts with 闪亮的硬币, at most 80,000 a week and keeping 100,000. Switch "Buy gifts" off to spend nothing.
+- "Buy gifts" is off by default. On, it buys missing gifts with 闪亮的硬币, at most 80,000 a week and keeping 100,000.
 
 ## Shops
 
-**Shops**
+What is spent cannot be got back, so buying is off by default: look at the classes to buy, then turn it on.
+
+**Shops** (off by default)
 - Visits 危机讨伐, 日渡尘影, 星轨兑换 and 闪亮奇珍 every day, each with its own switch and classes to buy.
-- Gacha tickets first, then goods with a purchase limit in the order you set.
+- Gacha tickets first, then goods with a purchase limit in the order you set. The weekly 潜能训练补给 of 危机讨伐 come before the monthly 灵粹.
+- 回归的星轨 are not spent by default, they stay for the tickets you choose. Name other goods under "Goods to buy at 星辉重聚" to have APC buy them.
+- Before common goods (灵粹, experience, star bond cards) are bought, enough for the better goods of the next refresh stays: 1,650 游离的星轨, 660 晦影星沙, 92 钥晶片, 320 shells. Each shop has a switch for it.
 - 闪亮奇珍 spends at most 50,000 闪亮的硬币 a week by default (tickets not counted) and keeps 20,000. The weekly 原初水滴 is bought here with coins.
 - The event shop (星光商店) spends the event's 流光棱片 in the order you set, and you can name goods it should buy before all others. On the first day it only lists what it will buy, so you can still change the order. It saves for the next goods it cannot pay yet, except in the last two days. If it cannot read how many of some goods are left, it buys nothing that comes after them that day. It does not wait for locked goods, unless you put them first: then it keeps the 流光棱片 and tells you once what unlocks them.
 - Never buys goods without a limit, vehicles or the 幻彩 star-link card.
 
-**Special Exchange**
+**Special Exchange** (off by default)
 - Trades 精致的贝壳 (shells) for limited goods every week. "Shells to keep" sets a reserve.
 
 **World Shops** (off by default)
@@ -343,7 +355,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 Press Start and they run once.
 
-- **One-Click Presets**: Casual Dailies, Full-Auto Farming and Overnight Shiny Hunter. "Preview Only" lists what would change. Accounts, notifications and spending settings are never touched, and Growth is not switched on.
+- **One-Click Presets**: Casual Dailies, Full-Auto Farming and Overnight Shiny Hunter. "Preview Only" lists what would change. Accounts, notifications and spending settings are never touched, and neither Growth nor the shops are switched on.
 - **Team Setup**: builds the two strongest squads at your characters' present levels and picks a kibo for each member. Squad 1 fights by default ("Active squad"). If raising someone would make a better squad, the log only tells you whom. You can enter your own lineup, change the kibo only, preview, or restore the last kibo. Kibo at work in the homestead are left there by default.
 - **Game Settings Calibration**: sets graphics, minimap and so on the way APC needs them. Runs by itself at the first login on a new device.
 - **Device check**: checks connection, resolution and screenshot speed, and tells you what to change.

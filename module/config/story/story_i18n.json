@@ -8,6 +8,10 @@
       "en-US": {
         "name": "Main Story",
         "help": "Advances the main story 星之旅谣 in idle time: it runs only when no other task is due, and gives way after the current step once one is. It can: walk to the tracked target, talk, follow a character, fight ordinary fights, set the game clock, hand in the items a quest asks for. Dialogues and cutscenes are skipped by default, set Scenes below to play them. Not possible or not reliable: story dungeons, puzzles and mini-games, fights your team loses, steps whose items are missing, decisions that are yours. It then stops at that step and says so below; do the step by hand and it goes on by itself from the next day. No premium currency, no stamina purchases, no team changes."
+      },
+      "ja-JP": {
+        "name": "メインストーリー進行",
+        "help": "空いた時間にメインストーリー「星の旅歌」を進めます：ほかにやることがないときだけ実行し、タスクの時間になったら、今の手順を終えてから譲ります。できること：クエストの追跡に従った目標への移動、会話、ついていく、普通の戦闘、ゲーム内の時刻の調整、バッグにあるクエストアイテムの提出。会話とムービーは既定でスキップします。見たい場合は、下で自動再生に変えてください。できないこと、または保証できないこと：ストーリーダンジョン、謎解きとミニゲーム、勝てない戦闘、アイテムが足りない手順、ご自身の判断が必要な場面。これらに当たるとその手順で止まり、下に内容を書きます。手動で終わらせると、翌日から自動で続けます。秘虹晶は使わず、スタミナも買わず、編成も変えません。"
       }
     },
     "Status": {
@@ -18,6 +22,10 @@
       "en-US": {
         "name": "Progress",
         "help": "Where the main story stood after the last run; a step you have to do by hand is named here."
+      },
+      "ja-JP": {
+        "name": "進捗",
+        "help": "前回実行後にメインストーリーがどこで止まったかを表示します。手動で行う必要がある手順はここに書かれます。"
       }
     },
     "TryAgain": {
@@ -28,6 +36,10 @@
       "en-US": {
         "name": "Try Again",
         "help": "Try the step it stopped at once more on the next run, for example with a stronger team or the items ready. Tick it and run the task; it unticks itself."
+      },
+      "ja-JP": {
+        "name": "再試行",
+        "help": "停止したステップを次回実行時にもう一度試します（例：編成が強くなった、アイテムが揃った）。チェックを付けて本タスクを1回実行すると、チェックは自動で外れます。"
       }
     },
     "Scenes": {
@@ -46,6 +58,14 @@
           "skip": "Skip",
           "auto": "Play with AUTO"
         }
+      },
+      "ja-JP": {
+        "name": "ストーリー",
+        "help": "スキップ：会話とカットシーンをすべてスキップします。自動再生：ゲーム標準のAUTOで再生し、ストーリーを最後まで見られますが、時間はかなり長くなります。会話で回答を選ぶときは、どちらでも第1選択肢を選び、ログに記録します。",
+        "option_i18n": {
+          "skip": "ストーリーをスキップ",
+          "auto": "自動再生"
+        }
       }
     },
     "TimeLimit": {
@@ -56,6 +76,10 @@
       "en-US": {
         "name": "Time Limit",
         "help": "Minutes one run may take at most, it ends after the step at hand. If nothing else is due it goes on a few minutes later."
+      },
+      "ja-JP": {
+        "name": "制限時間（分）",
+        "help": "1回の実行でストーリー進行に使える最大時間（分）。手元の1ステップを終えた時点で終了します。他にやるべきタスクがなければ数分後に続きを進めます。"
       }
     }
   },
@@ -68,6 +92,10 @@
       "en-US": {
         "name": "Side Quests",
         "help": "Advances the 长路余音 side quests you have accepted, first those it can finish by itself, then by reward. Dialogues are skipped, and items a quest asks for are handed in when they are in the bag. Steps it cannot do (photos, kibo duels, story dungeons) leave a screenshot and are tried again after 04:00 the next day. Each quest is tracked while it is worked on, and the one you had tracked is put back afterwards. World Trials are handled by their own task."
+      },
+      "ja-JP": {
+        "name": "サブクエスト進行",
+        "help": "受注済みのサブクエスト「旅路の余韻」を進めます。自動で終えられるものを先に、次に報酬を見て選びます。会話はスキップし、クエストで渡すアイテムはバッグにあれば渡します。撮影・キボファイト・ストーリーダンジョンなど、できない手順はスクリーンショットを1枚残して飛ばし、翌日の 05:00 以降にもう一度試します。進めている間は各サブクエストを一時的に追跡し、終わったら元のクエストの追跡に戻します。群星の試練は専用のタスクで処理します。"
       }
     },
     "EventQuest": {
@@ -78,6 +106,10 @@
       "en-US": {
         "name": "Event Quests First",
         "help": "Does the quests of the quest log's 活动任务 tab before the side quests and skips their story. 「星冕杯」 大赛 (ranked duels against other players) is left to you, with one reminder. The quests that open a training sim are not in the log, see Event Training Sims for them."
+      },
+      "ja-JP": {
+        "name": "イベントクエストを先に行う",
+        "help": "クエスト画面の「イベントクエスト」のページにあるクエストを先に進めます。ストーリーはスキップします。「星冠杯」大会（ほかのプレイヤーとのランク戦）はご自身に任せ、1回だけお知らせします。育成イベントの開始クエストはクエスト画面にはなく、「育成イベント」で設定します。"
       }
     },
     "TimeLimit": {
@@ -88,6 +120,10 @@
       "en-US": {
         "name": "Time Limit",
         "help": "Minutes one turn may take. Then other tasks have their turn and the side quests go on later."
+      },
+      "ja-JP": {
+        "name": "制限時間",
+        "help": "1回の実行で行える最大時間（分）。時間になると他のタスクに順番を譲り、後で続きを行います。"
       }
     }
   }

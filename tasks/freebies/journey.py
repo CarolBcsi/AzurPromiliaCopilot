@@ -6,6 +6,7 @@ from assets.freebies.asset import JOURNEY_CHECK
 from module.base.button import ClickButton
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import page_journey
+from tasks.base.popup import CLAIMS_MAX
 from tasks.base.ui import UI
 from tasks.freebies.notice import red_dots
 
@@ -146,8 +147,12 @@ class JourneyReward(UI):
                 continue
             button = self.journey_claimable_row() or self.journey_claimable_chest()
             if button is not None:
+                if claimed >= CLAIMS_MAX:
+                    logger.warning(f'{button} still there after {claimed} claims, leave it')
+                    break
                 confirm.clear()
                 if self.get_interval_timer(button, interval=2).reached():
+                    self.claims_forget(button)
                     logger.info(f'Journey claim {button}')
                     self.device.click(button)
                     self.interval_reset(button, interval=2)

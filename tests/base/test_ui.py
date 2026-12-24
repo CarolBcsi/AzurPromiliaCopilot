@@ -1,10 +1,16 @@
+import os
+
+import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from module.base.button import get_button
+from module.config.config import Config
 from tasks.base.page import page_main, page_menu
-from tasks.base.ui import UI
+from tasks.base.ui import CLOSE_AGAIN, UI
 from tasks.login.login import Login
+from tests.sim import SimDevice
 
 
 class TestPage:
@@ -105,3 +111,73 @@ class TestTraining:
         assert main.ui_get_current_page() == page_training
         assert main.appear(TRAINING_BACK)
         assert page_training.links[page_commission] == TRAINING_BACK
+
+
+class TestClickRecordCheck:
+    def test_checks_most_recent_15_clicks_not_oldest(self):
+        import collections
+        import pytest
+        from module.device.device import StuckAndClickMixin
+        from module.exception import GameTooManyClickError
+
+        device = StuckAndClickMixin()
+        device.click_record = collections.deque(maxlen=30)
+        # 15 normal clicks followed by 12 stuck clicks must fail on the 12th stuck click
+        for i in range(15):
+            device.click_record_add(f'OK_{i}')
+            device.click_record_check()
+        for _ in range(11):
+            device.click_record_add('STUCK_BTN')
+            device.click_record_check()
+        with pytest.raises(GameTooManyClickError):
+            device.click_record_add('STUCK_BTN')
+            device.click_record_check()
+
+    def test_old_alternating_clicks_do_not_trigger_delayed_crash(self):
+        import collections
+        from module.device.device import StuckAndClickMixin
+
+        device = StuckAndClickMixin()
+        device.click_record = collections.deque(maxlen=30)
+        # Historical 6-pair alternating block followed by 4+ unrelated clicks sits in
+        # the oldest 15 slots ([0..14]), not in the most recent 15 slots: subsequent
+        # clicks on another page must not fire a delayed GameTooManyClickError.
+        for _ in range(6):
+            device.click_record.append('EVENT_TAB')
+            device.click_record.append('EVENT_CONTENT_DRAG')
+        device.click_record.extend(['MENU_CLOSE', 'MENU_GOTO_CODEX', 'MENU_CLOSE', 'MENU_GOTO_SHOP'])
+        for i in range(18):
+            device.click_record_add(f'SHOP_{i}')
+            device.click_record_check()
+
+
+class Closing(SimDevice):
+    """The menu over the world: its X takes `seconds`, 角色 opens where the X was. The first `lost` taps do nothing"""
+
+    def __init__(self, clock, seconds, lost=0):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        self.menu, self.world = (image_load(os.path.join(root, 'collection', 'base', name))
+                                 for name in ('menu.webp', 'world_day.webp'))
+        self.seconds, self.lost, self.tapped = seconds, lost, 0.
+        super().__init__(clock)
+
+    def render(self):
+        return self.world if self.tapped and self.clock.now - self.tapped >= self.seconds else self.menu
+
+    def on_click(self, button):
+        self.lost -= 1
+        if self.lost < 0:
+            self.tapped = self.tapped or self.clock.now
+
+
+class TestClose:
+    @pytest.mark.parametrize('seconds, lost, taps', [(.9, 0, 1), (5.6, 0, 1), (.9, 1, 2)])
+    def test_no_second_tap_on_a_late_picture(self, clock, seconds, lost, taps):
+        """Live 12-24: the world came 5.6 s after the tap, the second one after 4.8 s opened 角色"""
+        device = Closing(clock, seconds, lost)
+        start = clock.now
+        main = UI(Config('template'), device=device)
+        main.ui_goto(page_main)
+        assert [button.name for button in device.clicks] == ['MENU_CLOSE'] * taps
+        # An upper limit, no wait: on as soon as the world shows
+        assert clock.now - start < seconds + 2 + lost * (CLOSE_AGAIN + 1)

@@ -1,8 +1,9 @@
 from module.config.config_file import ConfigFile
 from tasks.codex.record import CodexRecord
-from tasks.shop.keywords import Shop, ShopGoods
+from tasks.shop.keywords import Shop, Shop_401, ShopGoods
 from tasks.shop.planner import (
-    FILTER_DEFAULT, Offer, SHINY_FILTER_DEFAULT, filter_wanted, goods_class, parse_filter, plan_purchase
+    CRISIS_FILTER_DEFAULT, FILTER_DEFAULT, NextStock, Offer, SHINY_FILTER_DEFAULT, filter_wanted, goods_class,
+    parse_filter, plan_purchase
 )
 
 SHINY = (200022, 200023, 200024, 200025, 200026)
@@ -204,9 +205,9 @@ class TestSpecialExchange:
 
 class TestAllShops:
     def test_crisis_month(self):
-        # 500 钥晶片: the 灵粹 first, eggs last, no 潜能训练补给 (APC never trains)
-        plan = plan_purchase(offers(502), balance=500, level=25)
-        assert [(g.id, n) for g, n in plan] == [(502009, 4), (502012, 2)]
+        # 500 钥晶片: the weekly 潜能训练补给 first, then the monthly 灵粹, eggs last
+        plan = plan_purchase(offers(502), balance=500, level=25, filter_text=CRISIS_FILTER_DEFAULT)
+        assert [(g.id, n) for g, n in plan] == [(502015, 1), (502009, 4), (502013, 4)]
         assert all(goods_class(g) != 'eggs' for g, _ in plan)
         assert spent(plan) <= 500
         # locked above 星识 25: 无瑕的星结卡 (45), 冰鳞之蛋 (30), the second 潜能 good (40)
@@ -232,6 +233,85 @@ class TestAllShops:
         assert [g.id for g, _ in plan[3:]] == [40204, 40205, 40206, 40207, 40208]
 
 
+def keep_plan(shop, balance, filter_text=FILTER_DEFAULT):
+    return plan_purchase(offers(shop), balance, filter_text=filter_text, keep=Shop.find(shop).goods)
+
+
+class TestNextStock:
+    def test_cost_of_the_defaults(self):
+        # The numbers in the help of KeepNext
+        cost = {shop: NextStock(Shop.find(shop).goods, text).cost for shop, text in (
+            (402, FILTER_DEFAULT), (502, CRISIS_FILTER_DEFAULT), (504, FILTER_DEFAULT), (130100, FILTER_DEFAULT))}
+        assert cost == {402: 15 * 90 + 3 * 100, 502: 12 + 4 * 20, 504: 3 * 100 + 2 * 180, 130100: 4 * 8 * 10}
+
+    def test_better_goods_are_not_held_back(self):
+        # 1400 游离的星轨: the 15 tickets of the month; the 50 left are for the next month, not for 灵粹
+        assert names(keep_plan(402, 1400)) == [('璀璨忆痕', 5), ('析光忆痕', 5), ('纯粹忆痕', 5)]
+        assert dict(names(plan_purchase(offers(402), 1400)))['幻彩的灵粹'] == 1
+
+    def test_fillers_take_what_is_over(self):
+        # Everything better bought this month: 1650 stay
+        goods = Shop.find(402).goods
+        sold = [Offer(goods=g, left=0 if goods_class(g) in ('gacha', 'runes') else g.limit) for g in goods]
+        assert plan_purchase(sold, 1650, keep=goods) == []
+        assert names(plan_purchase(sold, 1749, keep=goods)) == [
+            ('幻彩的灵粹', 1), ('萦光的灵粹', 2), ('纯澈的星脉结晶', 4)]
+
+    def test_dusk_of_the_report(self):
+        # Issue #72: 394 晦影星沙, all but 10 of them went into 星脉结晶
+        o = [Offer(goods=g, left=g.limit if goods_class(g) == 'exp' else 0) for g in Shop.find(504).goods]
+        assert names(plan_purchase(o, 394)) == [('纯澈的星脉结晶', 32)]
+        assert plan_purchase(o, 394, keep=Shop.find(504).goods) == []
+
+    def test_crisis_of_the_report(self):
+        # Issue #72: 1274 钥晶片
+        plan = keep_plan(502, 1274, filter_text=CRISIS_FILTER_DEFAULT)
+        assert names(plan) == [('潜能训练补给*100', 1), ('潜能训练补给*100', 4), ('幻彩的灵粹', 8), ('萦光的灵粹', 2),
+                               ('涌动的灵粹', 1), ('普通的灵粹', 2)]
+        assert 0 <= 1274 - spent(plan) - 92 < 2
+        # Week by week with the 120 of five chests of 24: the supplies every week, and still 灵粹 of what is over
+        balance, supplies, rest = 0, 0, 0
+        for _ in range(13):
+            plan = keep_plan(502, balance + 120, filter_text=CRISIS_FILTER_DEFAULT)
+            balance += 120 - spent(plan)
+            supplies += sum(n for g, n in plan if goods_class(g) == 'training')
+            rest += sum(g.price * n for g, n in plan if goods_class(g) == 'materials')
+        assert supplies == 13 * 5 and rest >= 13 * 120 - 13 * 92 - 120
+
+    def test_what_comes_after_a_filler_keeps_too(self):
+        # 特殊兑换: eggs come after 灵粹, they do not take the 320 for the 回响 of the next week
+        o = [Offer(goods=g, left=0 if goods_class(g) in ('runes', 'gear', 'kibo') else g.limit)
+             for g in Shop.find(130100).goods]
+        goods = Shop.find(130100).goods
+        assert plan_purchase(o, 320, keep=goods) == []
+        assert spent(plan_purchase(o, 320)) == 320
+        # In front of the fillers they are what the shells are kept for
+        assert NextStock(goods, 'kibo > eggs > materials').cost == 320 + 600
+        assert spent(plan_purchase(o, 320, filter_text='kibo > eggs > materials', keep=goods)) == 300
+
+    def test_filter_without_fillers_or_with_one_in_front(self):
+        assert NextStock(Shop.find(504).goods, 'runes > kibo').cost == 0
+        # The player's order: nothing but the tickets comes before 灵粹 then
+        assert NextStock(Shop.find(402).goods, 'materials > runes').cost == 1350
+        # Goods named in front of every class are the player's own choice
+        plan = keep_plan(402, 100, filter_text='幻彩的灵粹 > gacha > materials')
+        assert names(plan) == [('幻彩的灵粹', 2)]
+        assert NextStock(None).cost == 0
+
+
+class TestStarReturn:
+    def test_options_name_goods_of_the_shop(self):
+        from module.config.gen import star_return_goods
+        goods = star_return_goods()
+        assert len(goods) == 12 and all(g.limit > 0 for g in goods)
+        for g in goods:
+            offers_401 = [Offer(goods=x, left=x.limit) for x in Shop_401.goods]
+            assert [x for x, _ in plan_purchase(offers_401, 240, filter_text=(g.cn,))] == [g]
+
+    def test_nothing_without_a_name(self):
+        assert filter_wanted(Shop_401.goods, ()) == []
+
+
 class TestKiboPlannerShopHooks:
     def test_kibo_wants_enables_needed_evo_item_and_preserves_gacha_first(self):
         from tasks.shop.planner import SHINY_FILTER_DEFAULT, filter_wanted
@@ -251,7 +331,7 @@ class TestKiboPlannerShopHooks:
         # In 502 with tight balance (500): kibo_wants={1760000: 1000} buys 1760000 cleanly without breaking bans
         plan502 = plan_purchase(offers(502), balance=500, level=25, kibo_wants={1760000: 1000})
         assert plan502[0][0].item[1] == 1760000
-        # APC never trains: without a wish or the class in the filter the supplies are not bought
+        # Without a wish or the class in the filter the supplies are not bought
         assert not any(g.item[1] == 1760000 for g, _ in plan_purchase(offers(502), balance=99999, level=25))
         by_class = plan_purchase(offers(502), balance=99999, level=25, filter_text='kibo > training')
         assert any(g.item[1] == 1760000 for g, _ in by_class)

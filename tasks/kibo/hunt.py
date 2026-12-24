@@ -15,19 +15,17 @@ Nothing of an account is in the data or in this module.
     species = missing_species(CodexRecord.for_config(name))    # KiboSpecies to catch, [] if never read
 
 Kinds of source, in the order the plan lists them after the walkable ones:
-- wild: a spot of the species' kibo spawners; fight: a spot of the fights it is in (caught after the fight, if
-  catchable); boss: a world boss of the species; egg_wild: a wild egg that hatches it. Each is walked to from the
-  nearest usable landing: a landing teleport not found locked, on a map of HUNT_PLANES, whose region is not fogged
-  (a region whose 星脉节点 is locked shows fog: the minimap gives no position there). Spots in a fogged region are
-  left out.
+- fight: a camp of the species or its boss; boss: a world boss of the species; egg_wild: a wild egg that hatches it.
+  Each is walked to from the nearest usable landing: a landing teleport not found locked, on a map of HUNT_PLANES,
+  whose region is not fogged (a region whose 星脉节点 is locked shows fog: the minimap gives no position there). Spots
+  in a fogged region are left out.
 - egg_shop: a shop egg that hatches it, for the codex track to buy (no walk); egg: an egg that can hatch it (EggHatch,
   from the egg's description), sold nowhere in the data.
 - locked: placements on a hunted map, but none with a usable landing out of the fog (detail: the maps and regions;
   activating their 星脉节点 opens them); elsewhere: placements only on other maps (dungeons, interiors).
 - hint: no placement in the data, the codex's hint names a region.
 - none: nothing in the data.
-The tables have no day / night or weather condition for any source. The species at a wild spawner change with the
-server's daily refresh (04:00): a wild spot is where it lives by the data, KiboSource.refresh has the raw odds.
+The tables have no day / night or weather condition for any source.
 """
 import math
 from dataclasses import dataclass
@@ -42,7 +40,7 @@ SPOT_M = 30.
 # Spots of a source walked to per species (the nearest to a landing in a straight line), and landings tried per spot
 SPOTS_PER_SOURCE = 2
 LANDINGS_PER_SPOT = 2
-WALK_KINDS = ('wild', 'fight', 'boss', 'egg_wild')
+WALK_KINDS = ('fight', 'boss', 'egg_wild')
 OTHER_KINDS = ('egg_shop', 'egg', 'locked', 'hint', 'elsewhere', 'none')
 
 
@@ -198,9 +196,6 @@ class HuntPlanner:
             list[HuntTarget]: the best target of each kind of source of a species
         """
         out = []
-        found = self.nearest(species, 'wild', species.wild, 'kibo spawners')
-        if found:
-            out.append(found)
         if species.catchable and species.fights:
             kinds = sorted({f[3] for f in species.fights})
             found = self.nearest(species, 'fight', [f[:3] for f in species.fights], '/'.join(kinds))
@@ -231,7 +226,7 @@ class HuntPlanner:
             else:
                 out.append(HuntTarget(species.id, species.cn, 'egg', detail='eggs ' + ', '.join(map(str, eggs[:4]))))
         if not any(t.kind in WALK_KINDS for t in out):
-            places = [p[:3] for p in species.wild + species.fights] + [w[1:] for w in species.egg_wild]
+            places = [f[:3] for f in species.fights] + [w[1:] for w in species.egg_wild]
             for ident in species.bosses:
                 boss = self.bosses.get(ident)
                 if boss is not None:
@@ -327,8 +322,8 @@ def shop_eggs():
 
 def missing_species(record, catches=None):
     """
-    The species a user's codex lacks that can be caught in the wild: catchable, with a wild placement on some map
-    (KiboSource.wild), not in the codex. For KiboCatch, kibo_spots(plane, teleports, species=missing_species(record)).
+    The species a user's codex lacks that can be caught in the wild: catchable, with a camp on some map
+    (target.camp_fights), not in the codex.
     With `catches` also those the user has, hatched or evolved, that are known to be never star-linked: 星结奇波 of
     探索度 counts a species from its first star-link on, owning it is not enough.
 
@@ -340,10 +335,11 @@ def missing_species(record, catches=None):
         list[KiboSpecies]: by id, [] when the codex was never read
     """
     from tasks.kibo.keywords import KiboSource, KiboSpecies
+    from tasks.kibo.target import camp_fights
     if not record.known:
         return []
     return [KiboSpecies.instances[s.id] for s in sorted(KiboSource.instances.values(), key=lambda s: s.id)
-            if s.catchable and s.wild and s.id in KiboSpecies.instances
+            if s.catchable and s.id in KiboSpecies.instances and camp_fights(s)
             and (s.id not in record.collected or (catches is not None and catches.count(s.id) == 0))]
 
 
@@ -365,31 +361,3 @@ def missing_bosses(record):
         boss for boss in sorted(WorldBoss.all(), key=lambda b: b.id)
         if is_boss_catchable(boss) and boss.pet not in record.collected
     ]
-
-
-def hunt_spots(collected, locked=(), plane=HUNT_PLANES[0]):
-    """
-    The wild spots of the species a user's codex lacks on one map, as RouteTargets like target.kibo_spots() builds
-    them (the middle of the placements, the key of the first): out of the fog, on a map with a usable landing, the
-    nearest to a landing first.
-
-    Args:
-        collected (iterable[int]): KiboSpecies ids of the user's codex
-        locked (iterable[Teleport | int]): teleports found locked
-        plane (int):
-
-    Returns:
-        list[RouteTarget]:
-    """
-    from tasks.kibo.keywords import KiboSource
-    from tasks.kibo.target import group_spots, landing_distance, spot_target, wild_placements
-    from tasks.map.keywords import Teleport
-    collected = set(collected)
-    missing = [k.id for k in KiboSource.instances.values() if k.id not in collected and k.catchable]
-    teleports = list(Teleport.instances.values())
-    landings = usable_landings(teleports, locked, (plane,)).get(plane, [])
-    if not landings or not missing:
-        return []
-    fog = fogged_regions(teleports, locked)
-    found = [spot_target(group) for group in group_spots(wild_placements(plane, species=missing))]
-    return sorted((s for s in found if s.region not in fog), key=lambda s: landing_distance(s, landings))

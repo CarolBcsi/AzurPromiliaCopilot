@@ -1,6 +1,6 @@
 Shop:
   groups:
-    Scheduler: SchedulerEnableU04
+    Scheduler: SchedulerShop
     ShopCrisis:
     ShopDusk:
     ShopStarTrack:
@@ -25,7 +25,7 @@ SpecialExchange:
 
 WorldShop:
   groups:
-    Scheduler: SchedulerU04
+    Scheduler: SchedulerShop
     WorldShop:
     WorldShopSpent:
   displays:

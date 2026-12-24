@@ -113,8 +113,8 @@ SETTINGS_MINIMAP_LOCK_DIR = Asset(
     button=(860, 476, 1160, 512),
     template=lambda: (
         Template(
-            area=(956, 484, 1029, 506), color=(213, 217, 219)
-            # source='~settings_other_bottom.webp'
+            area=(964, 155, 1039, 177), color=(208, 213, 214)
+            # source='~settings_other_list.webp'
         ),
         Template(
             lang='jp', area=(962, 251, 1041, 277), color=(215, 220, 223)
@@ -129,8 +129,8 @@ SETTINGS_MINIMAP_LOCK_LABEL = Asset(
     match=Template.match_template_luma,
     template=lambda: (
         Template(
-            area=(102, 484, 243, 509), color=(174, 178, 177)
-            # source='~settings_other_bottom.webp'
+            area=(88, 155, 232, 180), color=(173, 183, 188)
+            # source='~settings_other_list.webp'
         ),
         Template(
             lang='jp', area=(86, 250, 254, 279), color=(173, 186, 191)

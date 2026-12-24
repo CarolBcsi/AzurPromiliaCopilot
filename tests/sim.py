@@ -20,11 +20,14 @@ screen with `render()` from a state that the clicks and drags of the module unde
 The `clock` fixture (tests/conftest.py) makes time fake: each screenshot moves it on by `screenshot_cost`,
 `time.sleep()` moves it on by what was asked, so Timers run out without waiting.
 """
+import collections
+
 import numpy as np
 
 from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.base.button import get_button
+from module.device.device import StuckAndClickMixin
 
 
 class FakeClock:
@@ -119,6 +122,63 @@ class SimDevice(ScreenshotDevice):
     def on_key_back(self):
         """The BACK key of Android changes the state"""
         pass
+
+
+class GuardDevice(SimDevice):
+    """
+    A SimDevice with the click record of a real device: what the game would be restarted for raises
+    GameTooManyClickError here. The frame may be black, see shows() for a module that sees by name.
+    """
+    click_record_add = StuckAndClickMixin.click_record_add
+    click_record_check = StuckAndClickMixin.click_record_check
+    click_record_clear = StuckAndClickMixin.click_record_clear
+    click_record_pop = StuckAndClickMixin.click_record_pop
+
+    def __init__(self, clock=None):
+        self.click_record = collections.deque(maxlen=30)
+        super().__init__(clock)
+
+    def click_record_remove(self, button):
+        super().click_record_remove(button)
+        return StuckAndClickMixin.click_record_remove(self, button)
+
+    def guard(self, name):
+        self.click_record_add(name)
+        self.click_record_check()
+
+    def click(self, button, control_check=True):
+        if control_check:
+            self.guard(get_button(button))
+        super().click(button)
+
+    def multi_click(self, button, n, interval=(0.1, 0.2)):
+        self.guard(get_button(button))
+        for _ in range(n):
+            super().click(button)
+
+    def drag(self, p1, p2, point_random=(-10, -10, 10, 10), name='DRAG', slow=False):
+        self.guard(name)
+        super().drag(p1, p2, name=name, slow=slow)
+
+    def key_back(self, name='KEY_BACK'):
+        self.guard(name)
+        super().key_back(name)
+
+
+def shows(main, screen):
+    """
+    Args:
+        main (ModuleBase): Its appear() answers from `screen` from now on, with the intervals of the real one
+        screen (set[str]): Names of the buttons on the screen, the test changes it
+    """
+    def appear(button, interval=0, similarity=None):
+        if interval and not main.get_interval_timer(button, interval=interval, renew=True).reached():
+            return False
+        found = str(get_button(button)) in screen
+        if found and interval:
+            main.get_interval_timer(button, interval=interval).reset()
+        return found
+    main.appear = appear
 
 
 class SimList(SimDevice):

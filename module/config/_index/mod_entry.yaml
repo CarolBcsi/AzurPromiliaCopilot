@@ -23,6 +23,7 @@ Mod:
   gui_language:
   - zh-CN
   - en-US
+  - ja-JP
 # What the scheduler of the mod runs
 Scheduler:
   # Folders scanned for task entry functions, relative to the mod root

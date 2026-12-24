@@ -124,6 +124,30 @@ class TestMainPageAndRecovery:
         assert main.handle_click_blank() is True
         assert clicks == ['MINIGAME_INTRO_CLOSE']
 
+    @pytest.mark.parametrize('hdr', ['奖团条件', '奖国条件'])
+    @image('base/world_day.webp')
+    def test_handle_click_blank_dismisses_ocr_misread_reward_header(self, main: UI, monkeypatch, hdr):
+        # Bright translucent drawer on 奇波好伙伴 causes OCR to misread 励 as 团/国 (2026-12-24 live)
+        # Keep is_minigame_reward_header strict (for runner.py challenge entry) while handle_click_blank
+        # safely dismisses the drawer via top-right X when paired with 开始.
+        assert not popup_mod.is_minigame_reward_header(hdr)
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
+        monkeypatch.setattr(popup_mod.OCR_CLICK_BLANK, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(popup_mod.OCR_EGG_OBTAINED_TITLE, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(popup_mod.OCR_MINIGAME_START, 'ocr_single_line', lambda img: '开始')
+
+        # Forbidden token must still be blocked
+        monkeypatch.setattr(popup_mod.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda img: '奖励购买条件')
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is False
+        assert clicks == []
+
+        monkeypatch.setattr(popup_mod.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda img: hdr)
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is True
+        assert clicks == ['MINIGAME_INTRO_CLOSE']
+
     @image('base/world_day.webp')
     def test_handle_click_blank_dismisses_ocr_misread_mount_race_drawer_and_respects_active_enter(
         self, main: UI, monkeypatch

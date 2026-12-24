@@ -12,6 +12,7 @@ from tasks.base.page import page_kibo
 from tasks.grow.cells import Cell
 from tasks.grow.character import POPUP_BLANK, GrowCharacter, Panel
 from tasks.grow.keywords import ExpItem
+from tasks.kibo.box_inspector import KiboBoxInspector
 
 # The kibo of the selected character on 角色, above its badge; opens 编队 of that kibo
 KIBO_SPRITE = ClickButton((150, 520, 210, 570), name='KIBO_SPRITE')
@@ -113,6 +114,17 @@ class GrowKibo(GrowCharacter):
                 continue
         self.wait_until_stable(FEED_BUTTON)
 
+    def kibo_house_goto(self, house: int) -> bool:
+        """
+        Turn 奇波小屋 to a house. A second tap 2 s after the first turned one house too far on a slow device, after the
+        number was read already: KiboBoxInspector waits for each turn and for the kibo of the house.
+
+        Pages:
+            in: page_kibo
+            out: page_kibo, on that house if True
+        """
+        return KiboBoxInspector(self.config, device=self.device).box_goto(house)
+
     def kibo_queue_enter(self, row: dict) -> bool:
         """
         Open 奇波喂食 of a kibo of TeamSet's leveling queue straight from its box: turn 奇波小屋 to its house, tap
@@ -129,21 +141,15 @@ class GrowKibo(GrowCharacter):
             in: Any
             out: 奇波喂食 of the kibo if True, page_kibo else
         """
-        from tasks.kibo_grow.grow import BOX_COLUMNS, BOX_NEXT, BOX_PREV, BOX_ROWS, OCR_BOX_INDEX, OCR_BOX_NAME, \
-            OCR_FEED_NAME, cjk, leading_number
+        from tasks.kibo_grow.grow import BOX_COLUMNS, BOX_ROWS, OCR_BOX_NAME, OCR_FEED_NAME, cjk
         from tasks.kibo_grow.plan import species_by_name
         name, house = row.get('kibo') or '', int(row.get('house') or 0)
         index = int(row.get('row') or 0) * 10 + int(row.get('col') or 0)
         if not name or not house or index >= len(BOX_ROWS) * len(BOX_COLUMNS):
             return False
         self.ui_ensure(page_kibo)
-        for _ in self.loop(timeout=40):
-            now = leading_number(OCR_BOX_INDEX.ocr_single_line(self.device.image))
-            if now == house:
-                break
-            if not now:
-                continue
-            self.click_interval(BOX_NEXT if now < house else BOX_PREV, interval=2)
+        if not self.kibo_house_goto(house):
+            return False
         x, y = BOX_COLUMNS[index % len(BOX_COLUMNS)], BOX_ROWS[index // len(BOX_COLUMNS)] - 40
         cell = ClickButton((x - 30, y - 30, x + 30, y + 30), name=f'BOX_QUEUE_{name}')
         def read(ocr):
@@ -306,6 +312,10 @@ class GrowKibo(GrowCharacter):
             panel, _ = self.kibo_read()
             after = panel.level
             self.spending.add(what, last.level, after, given)
+            if (panel.level, panel.exp) != (last.level, last.exp):
+                # Fed: several kibo in a row are the same two buttons, the fruits are out of the record already
+                self.device.click_record_remove(FEED_BUTTON)
+                self.device.click_record_remove(FEED_CONFIRM)
             if not self.wants_more(plan_fn, panel, last.cells, given):
                 break
         logger.attr('KiboLevel', f'{before} -> {after}')

@@ -8,6 +8,10 @@
       "en-US": {
         "name": "Homestead",
         "help": "One trip to the homestead hub: collect, farm, cook, feed and submit orders. Each chore has its own switch."
+      },
+      "ja-JP": {
+        "name": "農園",
+        "help": "農園本部を1回開き、受け取り・畑作業・調理・給餌・オーダー提出を順番に行います。各作業は個別に ON/OFF できます。"
       }
     },
     "RunInterval": {
@@ -18,6 +22,10 @@
       "en-US": {
         "name": "Run interval (hours)",
         "help": "How often to visit the homestead. It also runs after the 04:00 reset. A seed takes 15 minutes to grow."
+      },
+      "ja-JP": {
+        "name": "実行間隔（時間）",
+        "help": "農園を訪れる間隔（時間）。毎日 05:00 リセット後にも1回実行されます。種1つの育成時間は 15 分です。"
       }
     },
     "CoinGuide": {
@@ -28,6 +36,10 @@
       "en-US": {
         "name": "Homestead coin guide",
         "help": "Farm, mill and cook for gold dishes. Daily seed purchases respect the coin reserve and spending cap."
+      },
+      "ja-JP": {
+        "name": "農園コイン金策モード",
+        "help": "金品質の料理に必要な量に合わせて、栽培・製粉・生産を計画します。毎日の種の購入は、輝くコインの残高と購入上限の範囲内で行います。"
       }
     },
     "SellBoosted": {
@@ -38,6 +50,10 @@
       "en-US": {
         "name": "Sell boosted finished goods",
         "help": "In the coin guide, sell boosted gold dishes and handicrafts once their price, quantity and weekly allowance are verified."
+      },
+      "ja-JP": {
+        "name": "高騰中の完成品を売却",
+        "help": "農園コイン金策モードのとき、単価・数量・今週の売却枠を確認できた、値上がり中の金品質の料理と工芸品を売却します。"
       }
     },
     "SellSurplus": {
@@ -48,6 +64,10 @@
       "en-US": {
         "name": "Sell the goods only for sale",
         "help": "Sell the 耀目 crops (耀目的金麦, 耀目的红茄...) at 货品出售: the game says they cannot be eaten and sell high, no recipe, order or quest takes them. Sold at the boosted price when there is one, without the coin guide; name, quantity, unit price and the weekly allowance are checked before confirming."
+      },
+      "ja-JP": {
+        "name": "売るしか使い道のないアイテムを売却",
+        "help": "「商品の売却」で「輝く金麦」「輝く潤いトマト」などの変異した作物を売ります（ゲーム内の説明では「食用不可だが高く売れる」もので、料理・オーダー・クエストのどれにも使いません）。値上がり中はその単価で売ります。農園コイン金策モードでなくても使えます。品名・数量・単価・今週の売却枠を確認してから確定します。"
       }
     }
   },
@@ -60,11 +80,16 @@
       "en-US": {
         "name": "Collect",
         "help": "Tap the collect baskets of the hub to take the output of buildings, ranch and gathering."
+      },
+      "ja-JP": {
+        "name": "一括受け取り",
+        "help": "農園本部の受け取り用のかごをタップし、生産施設・牧場・農園採集の産出物を受け取ります。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     }
   },
   "HomeFarm": {
@@ -76,11 +101,16 @@
       "en-US": {
         "name": "Farm",
         "help": "Collect the harvest chest and fill the free slots of the seed queue: the crops the orders need, then enough to keep every plot growing until the next run."
+      },
+      "ja-JP": {
+        "name": "畑小屋",
+        "help": "収穫物を受け取り、オーダーの必要量と、次の実行までに植えられる畑の数に合わせて、種の予約の空きに種を入れ、畑で常に作物が育つようにします。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "Filler": {
       "zh-CN": {
@@ -102,6 +132,16 @@
           "fast": "Fast crops first",
           "none": "Only crops the orders need"
         }
+      },
+      "ja-JP": {
+        "name": "補充する作物",
+        "help": "オーダーに必要な作物のほかに、どの種で畑を埋めるかを選びます。「収益優先」は金麦（★5の高収益＋ポポクッキーの循環）、クモノワタ／月光麻（布地の収益が高く、鍛造・ステラカード・オーダーにも使用）、早く育つ作物の順に植えます。",
+        "option_i18n": {
+          "economy": "収益優先（金麦 → クモノワタ／月光麻 → 短時間）",
+          "slow": "長時間作物を優先",
+          "fast": "短時間作物を優先",
+          "none": "オーダーに必要な作物のみ植える"
+        }
       }
     },
     "SeedReserve": {
@@ -112,6 +152,10 @@
       "en-US": {
         "name": "Seeds to keep",
         "help": "Keep at least this many of every seed, they are not planted"
+      },
+      "ja-JP": {
+        "name": "種の最低保留数",
+        "help": "各種の種を最低この数だけ残し、植えません。"
       }
     },
     "BuySeeds": {
@@ -122,6 +166,10 @@
       "en-US": {
         "name": "Buy seeds",
         "help": "When the seeds in stock cannot fill the plots, buy them at 栗栗花小铺 in the homestead with 闪亮的硬币: only what the plan plants, within the daily limits, after checking the price is in 闪亮的硬币"
+      },
+      "ja-JP": {
+        "name": "種を購入する",
+        "help": "種が足りず畑を埋められないとき、農園のリリカの購買店で、輝くコインを使って種を購入します。植える予定の種だけを1日の購入制限の範囲内で、価格が輝くコインであることを確認してから購入します。"
       }
     },
     "CoinReserve": {
@@ -132,6 +180,10 @@
       "en-US": {
         "name": "Coins to keep",
         "help": "Seeds are never bought below this many 闪亮的硬币"
+      },
+      "ja-JP": {
+        "name": "保留コイン数",
+        "help": "種を購入した後も、輝くコインを最低この数だけ残します。"
       }
     },
     "DailySpend": {
@@ -142,6 +194,10 @@
       "en-US": {
         "name": "Seed spending a day",
         "help": "At most this many 闪亮的硬币 on seeds a day (resets at 04:00)"
+      },
+      "ja-JP": {
+        "name": "1日の種購入上限",
+        "help": "1日（05:00 リセット）に種の購入へ使う輝くコインの上限です。"
       }
     },
     "BuyDailyPacks": {
@@ -152,6 +208,10 @@
       "en-US": {
         "name": "Buy out the daily seed packs",
         "help": "The daily seed packs of 栗栗花小铺 are purchase-limited and a pack not bought by 04:00 is lost. On: every day buy every pack the player level unlocks to its limit (about 8300 闪亮的硬币 with all unlocked), above the daily seed spending, still keeping the coin reserve."
+      },
+      "ja-JP": {
+        "name": "日替わりの種パックをすべて購入",
+        "help": "リリカの購買店の日替わりの種パックは購入数に制限があり、05:00 を過ぎると買わなかった分はなくなります。ON にすると、星識レベルで解放済みの種パックを毎日すべて上限まで購入します（全解放で約8300の輝くコイン）。この分は「1日の種購入上限」に含まれませんが、輝くコインの保留数は守ります。"
       }
     }
   },
@@ -164,11 +224,16 @@
       "en-US": {
         "name": "Fruit trees",
         "help": "Buy the one-time fruit-tree seeds of 栗栗花小铺 (源脉, 星语 and 因子 trees, a permanent limit of 1 each) and plant them on 良田; the farm-hut kibo water and harvest them. A seed is bought once the level unlocks it, the coins stay above the farm coin reserve plus a day of seed spending, and a 良田 can take it: cheapest first, then the scarcest fruit (源脉 > 因子 > 星语). 星语 and 源脉 take one 良田, 因子 a 2x2 block of four."
+      },
+      "ja-JP": {
+        "name": "果樹",
+        "help": "リリカの購買店で1回だけ買える果樹の種（源脈・星満・因子の果樹、各1個限り）を購入して沃土に植え、畑小屋のキボが水やりと収穫をします。レベルが足りていて、購入後も「畑小屋」のコイン保留数と1日分の種代が残り、沃土に置ける場合だけ購入します。安いものから買い、同じ価格なら実の希少な順（源脈の実 ＞ 因子の実 ＞ 星満の果実）です。星満と源脈の果樹は沃土1枠ずつ、因子の果樹は2×2の4枠を使います。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "ClearCrop": {
       "zh-CN": {
@@ -188,6 +253,15 @@
           "ripe": "Ripe crops",
           "growing": "Growing crops too"
         }
+      },
+      "ja-JP": {
+        "name": "沃土に空きがない時の作物撤去",
+        "help": "果樹はまず空いている沃土に植えます。空きがないとき：「撤去しない」は空くのを待つだけです。「成熟済みの作物」は沃土にある成熟済みの普通の作物を取り除きます（既定）。「育成中の作物も含める」は、成熟済みの作物がないとき、残り時間が最も長い（植えたばかりで損失が最も小さい）普通の作物を取り除きます。取り除いた作物と種は戻りません。果樹1本につき取り除くのは最大1枠です。果樹と、名前や時間を読み取れない作物は絶対に取り除きません。",
+        "option_i18n": {
+          "never": "撤去しない",
+          "ripe": "成熟済みの作物",
+          "growing": "育成中の作物も含める"
+        }
       }
     }
   },
@@ -195,16 +269,21 @@
     "_info": {
       "zh-CN": {
         "name": "开垦田地",
-        "help": "家园中枢显示未开垦或工作台做好了建筑时，进入家园，在游戏数据的可建造区域里从出生点由近到远逐处试放：建筑放在虚影亮起 ✓ 的地方，旱田和良田按家园等级允许的数量开垦（不消耗材料），一块挨一块排列。放不下的位置记下来，下次跳过；家园中枢的数字变了（手动拆了田、家园升级、扩建）再重新试。只用空地，不移动、不收纳家园里已有的任何东西。（默认关闭：等这个版本在实机上整轮跑过再默认开启。）"
+        "help": "家园中枢显示未开垦或工作台做好了建筑时，进入家园，在游戏数据的可建造区域里从出生点由近到远逐处试放：建筑放在虚影亮起 ✓ 的地方，旱田和良田按家园等级允许的数量开垦（不消耗材料），一块挨一块排列。放不下的位置记下来，下次跳过；家园中枢的数字变了（手动拆了田、家园升级、扩建）再重新试。田、建筑和装饰共用一个摆放总数，满了游戏就不让再放：APC 在日志里写明并停下，3 天后或家园中枢的数字变了再看一次；收回一些装饰就能腾出位置。只用空地，不移动、不收纳家园里已有的任何东西。（默认关闭：等这个版本在实机上整轮跑过再默认开启。）"
       },
       "en-US": {
         "name": "Cultivate fields",
-        "help": "When the hub shows 未开垦 or the 工作台 has crafted buildings, go into the homestead and try spot by spot over the building areas of the game data, nearest to the spawn first: a building goes where its ghost lights ✓, the 旱田 and 良田 the home level allows are cultivated (it costs nothing), next to each other. Spots found full are remembered and skipped, and tried again when the counts of the hub change (a field removed by hand, a new home level, an expansion). Only free ground is used, nothing in the homestead is moved or stored. (Off by default until this version has run a full round live.)"
+        "help": "When the hub shows 未开垦 or the 工作台 has crafted buildings, go into the homestead and try spot by spot over the building areas of the game data, nearest to the spawn first: a building goes where its ghost lights ✓, the 旱田 and 良田 the home level allows are cultivated (it costs nothing), next to each other. Spots found full are remembered and skipped, and tried again when the counts of the hub change (a field removed by hand, a new home level, an expansion). Fields, buildings and decorations share one limit of the game: once it is reached APC says so in the log and stops, and looks again after 3 days or when the counts of the hub change; take some decorations back to make room. Only free ground is used, nothing in the homestead is moved or stored. (Off by default until this version has run a full round live.)"
+      },
+      "ja-JP": {
+        "name": "畑の開墾・建築配置",
+        "help": "農園本部に未開墾の畑が表示されているとき、または作業台で建築が完成しているとき、農園に入り、ゲームデータの建設可能な範囲を入口から近い順に1か所ずつ試します：建築は ✓ が出た場所に置き、畑と沃土は農園レベルで許可された数まで隙間なく並べて開墾します（素材は消費しません）。置けなかった場所は記録して次回は飛ばし、農園本部の数が変わったとき（手動で畑を撤去した、農園レベルが上がった、拡張した）にもう一度試します。畑・建築・装飾は設置数の上限が共通で、上限に達するとそれ以上は置けません：その場合はログに書いて中断し、3日後、または農園本部の数が変わったときにもう一度確かめます。装飾などを回収すれば空きができます。空き地だけを使い、農園にあるものは一切移動も収納もしません。（既定では OFF：このバージョンが実機で最後まで動くことを確認できたら、既定を ON にします。）"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     }
   },
   "HomeCook": {
@@ -216,6 +295,10 @@
       "en-US": {
         "name": "Cooking pot",
         "help": "Collect finished food, and cook a new batch while the stock is below the target."
+      },
+      "ja-JP": {
+        "name": "調理鍋",
+        "help": "完成した料理を受け取り、在庫が目標より少なければ素材を使って新しく調理します。"
       }
     },
     "Recipe": {
@@ -318,6 +401,56 @@
           "HomeCooking_1062": "蜂蜜松饼",
           "HomeCooking_1063": "金麦奶早餐"
         }
+      },
+      "ja-JP": {
+        "name": "レシピ",
+        "help": "調理する料理を選択します。",
+        "option_i18n": {
+          "HomeCooking_1001": "金麦パン",
+          "HomeCooking_1002": "コーンクラッカー",
+          "HomeCooking_1003": "弾けるどっきりコーン",
+          "HomeCooking_1004": "若鳥のブリトー",
+          "HomeCooking_1005": "がっつり炭火炙り肉",
+          "HomeCooking_1006": "卵くるくる巻き",
+          "HomeCooking_1007": "クリーミーポテト",
+          "HomeCooking_1008": "潤いトマトジュース",
+          "HomeCooking_1009": "トマトミートボール",
+          "HomeCooking_1010": "ポカポカポトフ",
+          "HomeCooking_1011": "トマトと肉のシチュー",
+          "HomeCooking_1012": "シンゲツイモの煮込み",
+          "HomeCooking_1013": "ウルフリット",
+          "HomeCooking_1014": "シャルル流串焼き",
+          "HomeCooking_1015": "蜜漬けピクルス",
+          "HomeCooking_1016": "濃厚トマトパスタ",
+          "HomeCooking_1017": "紅あまコンソメスープ",
+          "HomeCooking_1018": "金麦とハムのサンド",
+          "HomeCooking_1019": "たっぷり卵トースト",
+          "HomeCooking_1020": "さっぱりリーフサラダ",
+          "HomeCooking_1021": "ウィンドフィールパイ",
+          "HomeCooking_1022": "ハーベストグリル",
+          "HomeCooking_1023": "カボチャ霊のケーキ",
+          "HomeCooking_1024": "クロディキャンディ",
+          "HomeCooking_1025": "ハニーハーベスト",
+          "HomeCooking_1026": "うっとりカボチャパン",
+          "HomeCooking_1027": "二色のペペアメ",
+          "HomeCooking_1034": "友愛団子",
+          "HomeCooking_1035": "幸運の蒸しパン",
+          "HomeCooking_1037": "ルルカの特製料理",
+          "HomeCooking_1038": "星臨者の野菜肉団子",
+          "HomeCooking_1039": "蜜焼き潤いトマト",
+          "HomeCooking_1041": "ホロホロ肉煮込み",
+          "HomeCooking_1043": "ペペパイ",
+          "HomeCooking_1044": "真珠ポテトピュレ",
+          "HomeCooking_1045": "俊足焼き",
+          "HomeCooking_1046": "蜜がけシンゲツイモ",
+          "HomeCooking_1048": "超激辛エイプル",
+          "HomeCooking_1049": "豊作の悦び",
+          "HomeCooking_1051": "ポポクッキー（小）",
+          "HomeCooking_1054": "宵越しの金麦",
+          "HomeCooking_1055": "潤いトマトのオムレツ",
+          "HomeCooking_1062": "ハチミツパンケーキ",
+          "HomeCooking_1063": "金麦ミルクの朝食"
+        }
       }
     },
     "TargetStock": {
@@ -328,6 +461,10 @@
       "en-US": {
         "name": "Least stock",
         "help": "Cook at least this many; more when two runs of feeding need more"
+      },
+      "ja-JP": {
+        "name": "最低在庫数",
+        "help": "料理を最低この数まで作ります。次の実行までの給餌にそれ以上必要なときは、必要な分だけ調理します。"
       }
     },
     "MaterialReserve": {
@@ -338,6 +475,10 @@
       "en-US": {
         "name": "Materials to keep",
         "help": "Never let the material go below this, e.g. to keep some for orders"
+      },
+      "ja-JP": {
+        "name": "素材の最低保留数",
+        "help": "素材がこの数より少なくならないようにします（オーダーなどに使う分）。"
       }
     }
   },
@@ -350,11 +491,16 @@
       "en-US": {
         "name": "Food table",
         "help": "Put whole stacks of the allowed food on the table while satiety is below the target."
+      },
+      "ja-JP": {
+        "name": "キボの食堂",
+        "help": "満腹度が目標より低いとき、使用を許可した食べ物をまとめてキボの食堂に置きます。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "TargetSatiety": {
       "zh-CN": {
@@ -364,6 +510,10 @@
       "en-US": {
         "name": "Least satiety",
         "help": "Fill the table to at least this; more when the working kibo eat more until the next run"
+      },
+      "ja-JP": {
+        "name": "最低満腹度",
+        "help": "キボの食堂の満腹度を最低この値まで補充します。作業中のキボが次の実行までにそれ以上食べるときは、必要な分だけ補充します。"
       }
     },
     "Foods": {
@@ -884,6 +1034,265 @@
           "HomeFood_9007504": "完美金麦奶早餐 (+54)",
           "HomeFood_9007505": "臻品金麦奶早餐 (+67)"
         }
+      },
+      "ja-JP": {
+        "name": "使用する料理・食材",
+        "help": "選んだ順に使い、毎回まとめて置きます。同じ名前でも品質ごとに分けて選べます。選んでいない食べ物は食堂に置きません。生の食材はオーダーでも必要になることがあるため、既定ではポポクッキー（小）（すべての品質）だけを使います。",
+        "option_i18n": {
+          "HomeFood_306000": "エイプル (+1)",
+          "HomeFood_306001": "ムーンベリー (+1)",
+          "HomeFood_306002": "ユースベリー (+1)",
+          "HomeFood_306003": "リッチモモ (+1)",
+          "HomeFood_306004": "チシキ (+1)",
+          "HomeFood_306006": "マダラキノコ (+1)",
+          "HomeFood_306012": "タカ豆 (+1)",
+          "HomeFood_307000": "マンドラゴン (+2)",
+          "HomeFood_307001": "シーリリィ (+2)",
+          "HomeFood_307002": "フラムール (+2)",
+          "HomeFood_307003": "アエルータ (+2)",
+          "HomeFood_307004": "フロストカヤ (+2)",
+          "HomeFood_307005": "スタンシア (+2)",
+          "HomeFood_307006": "ネコヒゲ草 (+2)",
+          "HomeFood_307007": "アルブタケ (+2)",
+          "HomeFood_307008": "ダロマグラス (+2)",
+          "HomeFood_307009": "強力なマンドラゴン (+4)",
+          "HomeFood_307010": "強力なシーリリィ (+4)",
+          "HomeFood_307011": "強力なフラムール (+4)",
+          "HomeFood_307012": "強力なアエルータ (+4)",
+          "HomeFood_307013": "強力なフロストカヤ (+4)",
+          "HomeFood_307014": "強力なスタンシア (+4)",
+          "HomeFood_307015": "強力なネコヒゲ草 (+4)",
+          "HomeFood_307016": "強力なアルブタケ (+4)",
+          "HomeFood_307017": "強力なダロマグラス (+4)",
+          "HomeFood_602001": "ミッシュルーム (+1)",
+          "HomeFood_602002": "赤チシキ (+1)",
+          "HomeFood_602003": "アウラルベリー (+1)",
+          "HomeFood_9000101": "普通の金麦パン (+34)",
+          "HomeFood_9000102": "上質な金麦パン (+53)",
+          "HomeFood_9000103": "極上の金麦パン (+68)",
+          "HomeFood_9000104": "逸品の金麦パン (+87)",
+          "HomeFood_9000105": "至高の金麦パン (+100)",
+          "HomeFood_9000201": "普通のコーンクラッカー (+23)",
+          "HomeFood_9000202": "上質なコーンクラッカー (+30)",
+          "HomeFood_9000203": "極上のコーンクラッカー (+38)",
+          "HomeFood_9000204": "逸品のコーンクラッカー (+49)",
+          "HomeFood_9000205": "至高のコーンクラッカー (+60)",
+          "HomeFood_9000301": "普通の弾けるどっきりコーン (+15)",
+          "HomeFood_9000302": "上質な弾けるどっきりコーン (+19)",
+          "HomeFood_9000303": "極上の弾けるどっきりコーン (+23)",
+          "HomeFood_9000304": "逸品の弾けるどっきりコーン (+30)",
+          "HomeFood_9000305": "至高の弾けるどっきりコーン (+38)",
+          "HomeFood_9000401": "普通の若鳥のブリトー (+14)",
+          "HomeFood_9000402": "上質な若鳥のブリトー (+16)",
+          "HomeFood_9000403": "極上の若鳥のブリトー (+19)",
+          "HomeFood_9000404": "逸品の若鳥のブリトー (+24)",
+          "HomeFood_9000405": "至高の若鳥のブリトー (+29)",
+          "HomeFood_9000601": "普通のがっつり炭火炙り肉 (+17)",
+          "HomeFood_9000602": "上質ながっつり炭火炙り肉 (+19)",
+          "HomeFood_9000603": "極上のがっつり炭火炙り肉 (+22)",
+          "HomeFood_9000604": "逸品のがっつり炭火炙り肉 (+27)",
+          "HomeFood_9000605": "至高のがっつり炭火炙り肉 (+32)",
+          "HomeFood_9000701": "普通の卵くるくる巻き (+35)",
+          "HomeFood_9000702": "上質な卵くるくる巻き (+54)",
+          "HomeFood_9000703": "極上の卵くるくる巻き (+69)",
+          "HomeFood_9000704": "逸品の卵くるくる巻き (+88)",
+          "HomeFood_9000705": "至高の卵くるくる巻き (+100)",
+          "HomeFood_9001001": "普通のクリーミーポテト (+92)",
+          "HomeFood_9001002": "上質なクリーミーポテト (+100)",
+          "HomeFood_9001003": "極上のクリーミーポテト (+100)",
+          "HomeFood_9001004": "逸品のクリーミーポテト (+100)",
+          "HomeFood_9001005": "至高のクリーミーポテト (+100)",
+          "HomeFood_9001101": "普通の潤いトマトジュース (+100)",
+          "HomeFood_9001102": "上質な潤いトマトジュース (+100)",
+          "HomeFood_9001103": "極上の潤いトマトジュース (+100)",
+          "HomeFood_9001104": "逸品の潤いトマトジュース (+100)",
+          "HomeFood_9001105": "至高の潤いトマトジュース (+100)",
+          "HomeFood_9001201": "普通のトマトミートボール (+100)",
+          "HomeFood_9001202": "上質なトマトミートボール (+100)",
+          "HomeFood_9001203": "極上のトマトミートボール (+100)",
+          "HomeFood_9001204": "逸品のトマトミートボール (+100)",
+          "HomeFood_9001205": "至高のトマトミートボール (+100)",
+          "HomeFood_9001401": "普通のポカポカポトフ (+100)",
+          "HomeFood_9001402": "上質なポカポカポトフ (+100)",
+          "HomeFood_9001403": "極上のポカポカポトフ (+100)",
+          "HomeFood_9001404": "逸品のポカポカポトフ (+100)",
+          "HomeFood_9001405": "至高のポカポカポトフ (+100)",
+          "HomeFood_9001501": "普通のトマトと肉のシチュー (+97)",
+          "HomeFood_9001502": "上質なトマトと肉のシチュー (+100)",
+          "HomeFood_9001503": "極上のトマトと肉のシチュー (+100)",
+          "HomeFood_9001504": "逸品のトマトと肉のシチュー (+100)",
+          "HomeFood_9001505": "至高のトマトと肉のシチュー (+100)",
+          "HomeFood_9001601": "普通のシンゲツイモの煮込み (+97)",
+          "HomeFood_9001602": "上質なシンゲツイモの煮込み (+100)",
+          "HomeFood_9001603": "極上のシンゲツイモの煮込み (+100)",
+          "HomeFood_9001604": "逸品のシンゲツイモの煮込み (+100)",
+          "HomeFood_9001605": "至高のシンゲツイモの煮込み (+100)",
+          "HomeFood_9001701": "普通のウルフリット (+88)",
+          "HomeFood_9001702": "上質なウルフリット (+100)",
+          "HomeFood_9001703": "極上のウルフリット (+100)",
+          "HomeFood_9001704": "逸品のウルフリット (+100)",
+          "HomeFood_9001705": "至高のウルフリット (+100)",
+          "HomeFood_9001801": "普通のシャルル流串焼き (+75)",
+          "HomeFood_9001802": "上質なシャルル流串焼き (+86)",
+          "HomeFood_9001803": "極上のシャルル流串焼き (+100)",
+          "HomeFood_9001804": "逸品のシャルル流串焼き (+100)",
+          "HomeFood_9001805": "至高のシャルル流串焼き (+100)",
+          "HomeFood_9002101": "普通の蜜漬けピクルス (+24)",
+          "HomeFood_9002102": "上質な蜜漬けピクルス (+27)",
+          "HomeFood_9002103": "極上の蜜漬けピクルス (+35)",
+          "HomeFood_9002104": "逸品の蜜漬けピクルス (+46)",
+          "HomeFood_9002105": "至高の蜜漬けピクルス (+57)",
+          "HomeFood_9002401": "普通の濃厚トマトパスタ (+100)",
+          "HomeFood_9002402": "上質な濃厚トマトパスタ (+100)",
+          "HomeFood_9002403": "極上の濃厚トマトパスタ (+100)",
+          "HomeFood_9002404": "逸品の濃厚トマトパスタ (+100)",
+          "HomeFood_9002405": "至高の濃厚トマトパスタ (+100)",
+          "HomeFood_9002501": "普通の紅あまコンソメスープ (+22)",
+          "HomeFood_9002502": "上質な紅あまコンソメスープ (+25)",
+          "HomeFood_9002503": "極上の紅あまコンソメスープ (+30)",
+          "HomeFood_9002504": "逸品の紅あまコンソメスープ (+37)",
+          "HomeFood_9002505": "至高の紅あまコンソメスープ (+45)",
+          "HomeFood_9002601": "普通の金麦とハムのサンド (+100)",
+          "HomeFood_9002602": "上質な金麦とハムのサンド (+100)",
+          "HomeFood_9002603": "極上の金麦とハムのサンド (+100)",
+          "HomeFood_9002604": "逸品の金麦とハムのサンド (+100)",
+          "HomeFood_9002605": "至高の金麦とハムのサンド (+100)",
+          "HomeFood_9002701": "普通のたっぷり卵トースト (+76)",
+          "HomeFood_9002702": "上質なたっぷり卵トースト (+94)",
+          "HomeFood_9002703": "極上のたっぷり卵トースト (+100)",
+          "HomeFood_9002704": "逸品のたっぷり卵トースト (+100)",
+          "HomeFood_9002705": "至高のたっぷり卵トースト (+100)",
+          "HomeFood_9002901": "普通のポポクッキー（小） (+50)",
+          "HomeFood_9002902": "上質なポポクッキー（小） (+75)",
+          "HomeFood_9002903": "極上のポポクッキー（小） (+100)",
+          "HomeFood_9002904": "逸品のポポクッキー（小） (+100)",
+          "HomeFood_9002905": "至高のポポクッキー（小） (+100)",
+          "HomeFood_9003001": "普通のさっぱりリーフサラダ (+31)",
+          "HomeFood_9003002": "上質なさっぱりリーフサラダ (+39)",
+          "HomeFood_9003003": "極上のさっぱりリーフサラダ (+46)",
+          "HomeFood_9003004": "逸品のさっぱりリーフサラダ (+61)",
+          "HomeFood_9003005": "至高のさっぱりリーフサラダ (+76)",
+          "HomeFood_9003101": "普通のウィンドフィールパイ (+94)",
+          "HomeFood_9003102": "上質なウィンドフィールパイ (+100)",
+          "HomeFood_9003103": "極上のウィンドフィールパイ (+100)",
+          "HomeFood_9003104": "逸品のウィンドフィールパイ (+100)",
+          "HomeFood_9003105": "至高のウィンドフィールパイ (+100)",
+          "HomeFood_9003201": "普通のハーベストグリル (+100)",
+          "HomeFood_9003202": "上質なハーベストグリル (+100)",
+          "HomeFood_9003203": "極上のハーベストグリル (+100)",
+          "HomeFood_9003204": "逸品のハーベストグリル (+100)",
+          "HomeFood_9003205": "至高のハーベストグリル (+100)",
+          "HomeFood_9003301": "普通のカボチャ霊のケーキ (+75)",
+          "HomeFood_9003302": "上質なカボチャ霊のケーキ (+95)",
+          "HomeFood_9003303": "極上のカボチャ霊のケーキ (+100)",
+          "HomeFood_9003304": "逸品のカボチャ霊のケーキ (+100)",
+          "HomeFood_9003305": "至高のカボチャ霊のケーキ (+100)",
+          "HomeFood_9003401": "普通のクロディキャンディ (+41)",
+          "HomeFood_9003402": "上質なクロディキャンディ (+49)",
+          "HomeFood_9003403": "極上のクロディキャンディ (+61)",
+          "HomeFood_9003404": "逸品のクロディキャンディ (+81)",
+          "HomeFood_9003405": "至高のクロディキャンディ (+100)",
+          "HomeFood_9003501": "普通のハニーハーベスト (+75)",
+          "HomeFood_9003502": "上質なハニーハーベスト (+100)",
+          "HomeFood_9003503": "極上のハニーハーベスト (+100)",
+          "HomeFood_9003504": "逸品のハニーハーベスト (+100)",
+          "HomeFood_9003505": "至高のハニーハーベスト (+100)",
+          "HomeFood_9003601": "普通のうっとりカボチャパン (+92)",
+          "HomeFood_9003602": "上質なうっとりカボチャパン (+100)",
+          "HomeFood_9003603": "極上のうっとりカボチャパン (+100)",
+          "HomeFood_9003604": "逸品のうっとりカボチャパン (+100)",
+          "HomeFood_9003605": "至高のうっとりカボチャパン (+100)",
+          "HomeFood_9003901": "普通の二色のペペアメ (+96)",
+          "HomeFood_9003902": "上質な二色のペペアメ (+100)",
+          "HomeFood_9003903": "極上の二色のペペアメ (+100)",
+          "HomeFood_9003904": "逸品の二色のペペアメ (+100)",
+          "HomeFood_9003905": "至高の二色のペペアメ (+100)",
+          "HomeFood_9004001": "ルルカの真心薬膳（改） (+4)",
+          "HomeFood_9004101": "普通のルルカの特製料理 (+13)",
+          "HomeFood_9004102": "上質なルルカの特製料理 (+14)",
+          "HomeFood_9004103": "極上のルルカの特製料理 (+17)",
+          "HomeFood_9004104": "逸品のルルカの特製料理 (+20)",
+          "HomeFood_9004105": "至高のルルカの特製料理 (+24)",
+          "HomeFood_9004201": "普通の星臨者の野菜肉団子 (+23)",
+          "HomeFood_9004202": "上質な星臨者の野菜肉団子 (+27)",
+          "HomeFood_9004203": "極上の星臨者の野菜肉団子 (+34)",
+          "HomeFood_9004204": "逸品の星臨者の野菜肉団子 (+45)",
+          "HomeFood_9004205": "至高の星臨者の野菜肉団子 (+57)",
+          "HomeFood_9004301": "普通の蜜焼き潤いトマト (+21)",
+          "HomeFood_9004302": "上質な蜜焼き潤いトマト (+25)",
+          "HomeFood_9004303": "極上の蜜焼き潤いトマト (+31)",
+          "HomeFood_9004304": "逸品の蜜焼き潤いトマト (+41)",
+          "HomeFood_9004305": "至高の蜜焼き潤いトマト (+51)",
+          "HomeFood_9004501": "金紅のスウィーティ (+10)",
+          "HomeFood_9004601": "普通のホロホロ肉煮込み (+77)",
+          "HomeFood_9004602": "上質なホロホロ肉煮込み (+89)",
+          "HomeFood_9004603": "極上のホロホロ肉煮込み (+100)",
+          "HomeFood_9004604": "逸品のホロホロ肉煮込み (+100)",
+          "HomeFood_9004605": "至高のホロホロ肉煮込み (+100)",
+          "HomeFood_9004801": "スイフトスフレ (+9)",
+          "HomeFood_9004901": "普通のペペパイ (+80)",
+          "HomeFood_9004902": "上質なペペパイ (+100)",
+          "HomeFood_9004903": "極上のペペパイ (+100)",
+          "HomeFood_9004904": "逸品のペペパイ (+100)",
+          "HomeFood_9004905": "至高のペペパイ (+100)",
+          "HomeFood_9005101": "普通の真珠ポテトピュレ (+100)",
+          "HomeFood_9005102": "上質な真珠ポテトピュレ (+100)",
+          "HomeFood_9005103": "極上の真珠ポテトピュレ (+100)",
+          "HomeFood_9005104": "逸品の真珠ポテトピュレ (+100)",
+          "HomeFood_9005105": "至高の真珠ポテトピュレ (+100)",
+          "HomeFood_9005301": "普通の俊足焼き (+75)",
+          "HomeFood_9005302": "上質な俊足焼き (+86)",
+          "HomeFood_9005303": "極上の俊足焼き (+100)",
+          "HomeFood_9005304": "逸品の俊足焼き (+100)",
+          "HomeFood_9005305": "至高の俊足焼き (+100)",
+          "HomeFood_9005501": "普通の蜜がけシンゲツイモ (+21)",
+          "HomeFood_9005502": "上質な蜜がけシンゲツイモ (+26)",
+          "HomeFood_9005503": "極上の蜜がけシンゲツイモ (+31)",
+          "HomeFood_9005504": "逸品の蜜がけシンゲツイモ (+41)",
+          "HomeFood_9005505": "至高の蜜がけシンゲツイモ (+51)",
+          "HomeFood_9005601": "スリーフラワーデュー (+30)",
+          "HomeFood_9005701": "普通の宵越しの金麦 (+40)",
+          "HomeFood_9005702": "上質な宵越しの金麦 (+49)",
+          "HomeFood_9005703": "極上の宵越しの金麦 (+62)",
+          "HomeFood_9005704": "逸品の宵越しの金麦 (+82)",
+          "HomeFood_9005705": "至高の宵越しの金麦 (+100)",
+          "HomeFood_9005801": "普通の超激辛エイプル (+85)",
+          "HomeFood_9005802": "上質な超激辛エイプル (+99)",
+          "HomeFood_9005803": "極上の超激辛エイプル (+100)",
+          "HomeFood_9005804": "逸品の超激辛エイプル (+100)",
+          "HomeFood_9005805": "至高の超激辛エイプル (+100)",
+          "HomeFood_9006001": "普通の豊作の悦び (+75)",
+          "HomeFood_9006002": "上質な豊作の悦び (+93)",
+          "HomeFood_9006003": "極上の豊作の悦び (+100)",
+          "HomeFood_9006004": "逸品の豊作の悦び (+100)",
+          "HomeFood_9006005": "至高の豊作の悦び (+100)",
+          "HomeFood_9006201": "ジュージュー塩焼き肉 (+32)",
+          "HomeFood_9006301": "普通の友愛団子 (+6)",
+          "HomeFood_9006302": "上質な友愛団子 (+9)",
+          "HomeFood_9006303": "極上の友愛団子 (+11)",
+          "HomeFood_9006304": "逸品の友愛団子 (+14)",
+          "HomeFood_9006305": "至高の友愛団子 (+16)",
+          "HomeFood_9006401": "普通の幸運の蒸しパン (+79)",
+          "HomeFood_9006402": "上質な幸運の蒸しパン (+100)",
+          "HomeFood_9006403": "極上の幸運の蒸しパン (+100)",
+          "HomeFood_9006404": "逸品の幸運の蒸しパン (+100)",
+          "HomeFood_9006405": "至高の幸運の蒸しパン (+100)",
+          "HomeFood_9006701": "普通の潤いトマトのオムレツ (+80)",
+          "HomeFood_9006702": "上質な潤いトマトのオムレツ (+95)",
+          "HomeFood_9006703": "極上の潤いトマトのオムレツ (+100)",
+          "HomeFood_9006704": "逸品の潤いトマトのオムレツ (+100)",
+          "HomeFood_9006705": "至高の潤いトマトのオムレツ (+100)",
+          "HomeFood_9007401": "普通のハチミツパンケーキ (+32)",
+          "HomeFood_9007402": "上質なハチミツパンケーキ (+47)",
+          "HomeFood_9007403": "極上のハチミツパンケーキ (+60)",
+          "HomeFood_9007404": "逸品のハチミツパンケーキ (+75)",
+          "HomeFood_9007405": "至高のハチミツパンケーキ (+88)",
+          "HomeFood_9007501": "普通の金麦ミルクの朝食 (+28)",
+          "HomeFood_9007502": "上質な金麦ミルクの朝食 (+35)",
+          "HomeFood_9007503": "極上の金麦ミルクの朝食 (+42)",
+          "HomeFood_9007504": "逸品の金麦ミルクの朝食 (+54)",
+          "HomeFood_9007505": "至高の金麦ミルクの朝食 (+67)"
+        }
       }
     }
   },
@@ -896,6 +1305,10 @@
       "en-US": {
         "name": "Hatchery",
         "help": "Open every hatchery in the building management and take the kibo that have hatched; new kibo go into the kibo codex."
+      },
+      "ja-JP": {
+        "name": "孵化ポスト",
+        "help": "建築管理から各孵化ポストを開き、孵化完了したキボを受け取ります。新規キボはキボ図鑑へ登録されます。"
       }
     },
     "Incubate": {
@@ -906,6 +1319,10 @@
       "en-US": {
         "name": "Start new eggs",
         "help": "A hatchery hatches one egg at a time (about 3 h 20 min), the others wait in its 4 rows; every homestead run fills the rows again. Eggs of species the codex lacks first, then species with high homestead labour scores, random eggs last. Each egg takes the cheapest white, green or blue star bond card (the card does not change the kibo); the default card of the game is left as it is"
+      },
+      "ja-JP": {
+        "name": "新しいタマゴをセット",
+        "help": "孵化ポストは一度に1個ずつ孵化し（約3時間20分）、残りは4つの孵化枠で順番を待ちます。農園の実行のたびに孵化枠を埋めます。図鑑にないキボのタマゴ、農園の職種評価が高いキボのタマゴ、ランダムなタマゴの順に孵化します。タマゴ1個につき、白・緑・青のうち最も安いステラカードを1枚使います（カードの種類は生まれるキボに影響しません）。ゲーム内の既定のステラカードは変更しません。"
       }
     },
     "CardReserve": {
@@ -916,6 +1333,10 @@
       "en-US": {
         "name": "Cards to keep",
         "help": "Leave at least this many of each star bond card after hatching, for catching kibo"
+      },
+      "ja-JP": {
+        "name": "ステラカードの最低保留数",
+        "help": "孵化の後、各ステラカードを最低この枚数残します（「キボ捕獲」で使う分）。"
       }
     }
   },
@@ -928,11 +1349,16 @@
       "en-US": {
         "name": "Kibo labour",
         "help": "When the labour pool has free places, add the free kibo with the best score of the work type the buildings are short of; the game sends it to such a building by itself. Kibo of riding or battle squads and on the ranch are never taken, none is taken out of the pool."
+      },
+      "ja-JP": {
+        "name": "労働管理",
+        "help": "労働管理に空きがあるとき、施設に足りない職種の評価が最も高い待機中のキボを加えます。キボは自分で対応する施設へ向かいます。騎乗チーム・戦闘チーム・放牧中のキボは選びません。すでに作業中のキボを外すこともありません。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "Balance": {
       "zh-CN": {
@@ -942,6 +1368,10 @@
       "en-US": {
         "name": "Balance the work types",
         "help": "With the pool full while a work type has fewer kibo than places (空铁矿场 without a worker), the last kibo of a type with more than its places makes way for a free one of the type that is short. A kibo needed for another of its types stays; riding and battle squads and the ranch are never touched."
+      },
+      "ja-JP": {
+        "name": "職種のバランス調整",
+        "help": "作業枠が満員でも、ある職種のキボが持ち場の数より少ないとき（例：空鉄採鉱場にキボがいない）、余っている職種の最後のキボを、足りない職種の待機中のキボと入れ替えます。外す予定のキボがほかの職種で必要な場合は残します。騎乗チーム・戦闘チーム・放牧中のキボは選びません。"
       }
     },
     "Swap": {
@@ -952,6 +1382,10 @@
       "en-US": {
         "name": "Swap in better kibo (trial)",
         "help": "With the pool full, once a day put a free kibo in for a weaker one of its work type. Still being checked: the filtered list is not always sorted by the score of the type and kibo with several types were swapped back and forth, off by default"
+      },
+      "ja-JP": {
+        "name": "より評価の高いキボへ入れ替え（試験機能）",
+        "help": "作業枠が満員のとき、1日1回、同じ職種の後ろのほうのキボを、より評価の高い待機中のキボと入れ替えます。まだ検証中です：絞り込みリストが必ずしもその職種の評価順に並ばず、複数の職種を持つキボが何度も入れ替わることがあるため、既定では OFF です。"
       }
     }
   },
@@ -964,11 +1398,16 @@
       "en-US": {
         "name": "Ranch",
         "help": "Fill the free ranch places with idle kibo that make the ranch goods the orders, the growth plan and the homestead are short of (worn parts, element essence, star fluid ...). Kibo in the labour pool or a squad are never taken. Whether a kibo already on a full ranch may make way is up to Replace kibo on the ranch; the kibo in Kept kibo are never taken off under any setting."
+      },
+      "ja-JP": {
+        "name": "キボ牧場",
+        "help": "牧場に空きがあるとき、オーダー・育成プラン・農園で不足している牧場の産出物（摩耗したパーツ、元素の塊、星の霊液など）を産出する待機中のキボを入れます。派遣中と編成中のキボは選びません。満員のときに今いるキボを外してよいかは「牧場のキボの入れ替え」で決まります。「保護するキボ」のキボは、どの設定でも外しません。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "Replace": {
       "zh-CN": {
@@ -990,6 +1429,16 @@
           "mine_only": "Only kibo APC put there",
           "any": "Any kibo on the ranch (except kept ones)"
         }
+      },
+      "ja-JP": {
+        "name": "牧場のキボの入れ替え",
+        "help": "牧場が満員のとき、産出物がもう必要ないキボのうち、どれを必要なキボに入れ替えてよいかを選びます。自動：通常は APC が入れたキボだけを入れ替え、農園コイン金策モードでは空き枠だけを使い、どのキボも外しません（これまでと同じ）。",
+        "option_i18n": {
+          "auto": "自動（通常は APC が入れたキボのみ、金策モードは空き枠のみ）",
+          "empty_only": "空き枠のみ使用し、どのキボも外さない",
+          "mine_only": "APC が入れたキボのみ入れ替える",
+          "any": "牧場のどのキボも入れ替えてよい（保護するキボを除く）"
+        }
       }
     },
     "KeepCurrent": {
@@ -1000,6 +1449,10 @@
       "en-US": {
         "name": "Keep the kibo on the ranch now (one-shot)",
         "help": "When ticked, the next run writes the kibo on the ranch now (how many of each species) into Kept kibo, never taken off under any setting afterwards, then unticks itself. It only reads the ranch."
+      },
+      "ja-JP": {
+        "name": "今の牧場のキボを保護する（1回のみ）",
+        "help": "ON にすると、次の実行で今牧場にいるキボ（種類ごとの数）を「保護するキボ」に記録し、以後はどの設定でも外さないようにします。記録が終わると自動で OFF に戻ります。読み取るだけで、牧場は変更しません。"
       }
     },
     "Protected": {
@@ -1010,6 +1463,10 @@
       "en-US": {
         "name": "Kept kibo",
         "help": "These kibo are never taken off under any setting. One species a line: \"加多利\" keeps every 加多利 on the ranch, \"加多利 x2\" keeps two of them (APC tells kibo apart by species only, not which one, so a count is kept). Type them in or let the one-shot option above write them; empty it to keep none."
+      },
+      "ja-JP": {
+        "name": "保護するキボ",
+        "help": "ここに書いたキボは、どの設定でも牧場から外しません。1行に1種類です。「ガドリ」は牧場のすべてのガドリを、「ガドリ x2」は2体を残します（APC は同じ種類の中でどの個体かを見分けられないため、数で指定します）。手で書くことも、上の1回のみの設定で自動的に記録することもできます。空にすると保護を解除します。"
       }
     }
   },
@@ -1022,32 +1479,45 @@
       "en-US": {
         "name": "Homestead insights",
         "help": "Once a day: spend 心得 points on the nodes that can be learnt; when the points do not reach, the nodes that open recipes and buildings and raise the yield of the farm, the ranch and production go first. The points have no other use."
+      },
+      "ja-JP": {
+        "name": "農園の心得",
+        "help": "1日1回、心得ポイントがある時に習得可能なノードを解放します。ポイントが足りない場合はレシピ・施設解放や農場・牧場・生産効率が上がるノードを優先します（心得ポイントは他に用途がありません）。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     }
   },
   "HomeTotem": {
     "_info": {
       "zh-CN": {
         "name": "图腾柱",
-        "help": "在闪亮奇珍购买 10 座图腾柱（每座 5000 闪亮的硬币，买下即全队生效），由家园建造摆放。升级图腾需要打开「升级图腾」：只升当前养成队伍属性和活力的图腾，按每枚硬币的属性收益排序，保留硬币储备。"
+        "help": "打开「购买图腾柱」后，在闪亮奇珍购买 10 座图腾柱（每座 5000 闪亮的硬币，买下即全队生效）。已有的由家园建造摆放。升级图腾需要打开「升级图腾」：只升当前养成队伍属性和活力的图腾，按每枚硬币的属性收益排序，保留硬币储备。"
       },
       "en-US": {
         "name": "Totems",
-        "help": "Buy the 10 totems at Shiny Treasures (5000 coins each, the whole team gets their stat at once); Homestead build places them. Upgrading spends coins, turn on Upgrade: only the totems of the elements of the team Planner raises and the HP one, the best stat per coin first, keeping a coin reserve."
+        "help": "With \"Buy totems\" on, buys the 10 totems at Shiny Treasures (5000 coins each, the whole team gets their stat at once). Homestead build places the ones you own. Upgrading spends coins, turn on Upgrade: only the totems of the elements of the team Planner raises and the HP one, the best stat per coin first, keeping a coin reserve."
+      },
+      "ja-JP": {
+        "name": "トーテム",
+        "help": "「トーテムを購入」を ON にすると、煌めく珍品でトーテムを10基購入します（1基5000の輝くコイン。購入した時点で全員に効果があります）。所持しているトーテムは「畑の開墾・建築配置」が農園に置きます。強化するには「トーテムを強化」を ON にしてください：現在育成中のチームの属性のトーテムと生命のトーテムだけを、コイン1枚あたりの効果が高い順に、コインの保留数を守って強化します。"
       }
     },
     "Buy": {
       "zh-CN": {
         "name": "购买图腾柱",
-        "help": "保留闪亮奇珍的硬币储备和本周预算"
+        "help": "默认关闭，花掉的闪亮的硬币拿不回来。每座 5000，10 座共 5 万，只买一次；买完至少留下闪亮奇珍的硬币储备，自动在闪亮奇珍购物时也留下它本周剩余的预算"
       },
       "en-US": {
         "name": "Buy totems",
-        "help": "Keeps the coin reserve and the weekly budget of Shiny Treasures"
+        "help": "Off by default, Shiny Coins that are spent cannot be got back. 5000 each, 50000 for the ten, bought once. The coin reserve of Shiny Treasures stays and, while APC buys there, the rest of its weekly budget"
+      },
+      "ja-JP": {
+        "name": "トーテムを購入",
+        "help": "既定では OFF です。使った輝くコインは戻りません。1基5000、10基で5万で、購入は一度きりです。購入後も最低限、煌めく珍品のコイン保留数を残し、煌めく珍品での自動購入が有効なときは、その週の残り予算も残します。"
       }
     },
     "Upgrade": {
@@ -1058,16 +1528,24 @@
       "en-US": {
         "name": "Upgrade totems",
         "help": "Needs Homestead build on (a totem is upgraded once placed)"
+      },
+      "ja-JP": {
+        "name": "トーテムを強化",
+        "help": "「畑の開墾・建築配置」を有効にする必要があります（トーテムは農園に置いてからでないと強化できません）。"
       }
     },
     "CoinReserve": {
       "zh-CN": {
         "name": "升级保留硬币",
-        "help": "升级后至少保留的闪亮的硬币，另加闪亮奇珍的储备和本周预算"
+        "help": "升级后至少保留的闪亮的硬币，另加闪亮奇珍的硬币储备；自动在闪亮奇珍购物时，再加它本周剩余的预算"
       },
       "en-US": {
         "name": "Coins kept",
-        "help": "Coins that stay after an upgrade, on top of the reserve and weekly budget of Shiny Treasures"
+        "help": "Coins that stay after an upgrade, on top of the reserve of Shiny Treasures and, while APC buys there, the rest of its weekly budget"
+      },
+      "ja-JP": {
+        "name": "強化後の保留コイン数",
+        "help": "強化後に最低残す輝くコインの数です。これに煌めく珍品のコイン保留数を加え、煌めく珍品での自動購入が有効なときは、さらにその週の残り予算を加えます。"
       }
     },
     "MaxCost": {
@@ -1078,6 +1556,10 @@
       "en-US": {
         "name": "Most coins a level",
         "help": "Levels that cost more are left (levels 3-8 cost 160k-200k, from 9 on 1.4M and more)"
+      },
+      "ja-JP": {
+        "name": "1段階あたりの最大強化費用",
+        "help": "この金額を超える段階には強化しません（Lv.3〜8 は16万〜20万、Lv.9 以降は140万以上）。"
       }
     }
   },
@@ -1090,11 +1572,16 @@
       "en-US": {
         "name": "Forge",
         "help": "Forge equipment at the 锻造铺 every week for the battle pass task 在家园中打造5件装备. It uses the materials in stock; missing 青铜锭, 月麻布 and the like are made by Make order goods (when it is on), raw materials go to gathering. No kibo is stationed, the pieces are of the lowest quality."
+      },
+      "ja-JP": {
+        "name": "武器工房",
+        "help": "毎週、武器工房で装備を作り、漫遊記の週間クエスト「農園で装備を5個製作する」を達成します。在庫の素材を使い、足りない青銅のインゴットや月光麻の布地などは「オーダー素材の生産」（有効にする必要があります）が、鉱石などの原料は採集が補います。キボは派遣せず、最も低い品質の装備だけを作ります。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "WeeklyTarget": {
       "zh-CN": {
@@ -1104,6 +1591,10 @@
       "en-US": {
         "name": "Pieces a week",
         "help": "Forge this many pieces a week (resets Monday 04:00)"
+      },
+      "ja-JP": {
+        "name": "週間鍛造数",
+        "help": "毎週（月曜 05:00 リセット）この数の装備を作ります。"
       }
     }
   },
@@ -1116,6 +1607,10 @@
       "en-US": {
         "name": "Mill",
         "help": "Collect the ground flour and grind crops into the flours and powders the dishes need (金麦面粉, 狼椒粉, 红茄酱, 玉米粉, 新月薯泥, 派派粉) and 尘石 into 盐; back when the queue is done."
+      },
+      "ja-JP": {
+        "name": "製粉所",
+        "help": "できあがった粉を受け取り、作物を料理用の粉や調味料（金麦粉、レッチルフの粉、潤いトマトソース、コーンミール、イモペースト、ペペパウダー）にし、片塵石から塩を作ります。製粉の予約が終わる頃にまた来ます。"
       }
     },
     "TargetStock": {
@@ -1126,6 +1621,10 @@
       "en-US": {
         "name": "Flour stock",
         "help": "Grind every flour (each quality) and 盐 up to this many; more when the dish of the cooking pot needs it"
+      },
+      "ja-JP": {
+        "name": "粉ごとの目標在庫数",
+        "help": "各種の粉（品質ごと）と塩を最低この数まで作ります。調理鍋で選んだ料理に粉や塩が必要なときは、必要な分だけ作ります。"
       }
     },
     "CropReserve": {
@@ -1136,6 +1635,10 @@
       "en-US": {
         "name": "Crops kept",
         "help": "Keep at least this many of every crop (each quality); crops the farm or other tasks are short of are never ground"
+      },
+      "ja-JP": {
+        "name": "作物の最低保留数",
+        "help": "各作物（品質ごと）を最低この数だけ残します。畑やほかのタスクで足りない作物は一切使いません。"
       }
     },
     "Filler": {
@@ -1146,6 +1649,10 @@
       "en-US": {
         "name": "Grind spare crops",
         "help": "Once the stock is reached, grind the crops above the reserve too (a flour sells for 1.5 times its crops), so the mill never idles"
+      },
+      "ja-JP": {
+        "name": "余った作物も粉にする",
+        "help": "在庫が目標に達した後、保留数を超えて余っている作物も粉にして（粉の売却額は作物の1.5倍）、製粉所を休ませません。"
       }
     }
   },
@@ -1158,6 +1665,10 @@
       "en-US": {
         "name": "Make order goods",
         "help": "Read what the orders of the board miss and make it in the production buildings from the materials in stock; later runs take the goods and submit the orders. The raw materials short go to the needs of the farm, the world shops and gathering; ranch goods (磨损部件 ...) come from the ranch. Processed goods in stock (尘石砖, 软木板 ...) are used for the orders too, leave this off if you keep them for buildings."
+      },
+      "ja-JP": {
+        "name": "オーダー素材の生産",
+        "help": "オーダーボードで足りない素材を読み取り、建築管理の生産施設で在庫の素材から作ります。できあがった素材は、その後の実行で受け取ってオーダーを提出します。足りない原料は必要なものとして記録し、畑・フィールドのショップ・採集で補います。牧場の産出物（摩耗したパーツなど）は牧場に頼ります。在庫の加工品（片塵石のブロック、軟らかい木板など）もオーダーに使うため、建築の強化用に残したいときは有効にしないでください。"
       }
     },
     "Orders": {
@@ -1178,6 +1689,15 @@
           "middle": "Intermediate orders",
           "normal": "Common orders"
         }
+      },
+      "ja-JP": {
+        "name": "生産対象のオーダーランク",
+        "help": "ここで選んだランクのオーダーの素材だけを作ります。最も早く提出できるオーダーから作り（週ごとの取引所のクエストは件数で数えるため）、早さが同じならここの順番に従います。上級オーダーほど報酬が多くなります。",
+        "option_i18n": {
+          "high": "上級オーダー",
+          "middle": "中級オーダー",
+          "normal": "通常オーダー"
+        }
       }
     },
     "MaterialReserve": {
@@ -1188,6 +1708,10 @@
       "en-US": {
         "name": "Materials to keep",
         "help": "Keep at least this many of every raw material (ores, wood, element particles ...), it is not used for orders; processed goods such as 木炭 or 尘石砖 are not kept"
+      },
+      "ja-JP": {
+        "name": "原料の最低保留数",
+        "help": "鉱石・木材・元素の微粒子などの原料を各種最低この数だけ残し、オーダーには使いません。木炭や片塵石のブロックなどの加工品は残しません。"
       }
     },
     "CraftSaddles": {
@@ -1198,6 +1722,10 @@
       "en-US": {
         "name": "Craft mount saddles",
         "help": "After order, forging, and building reserves, automatically craft missing mount saddles at 工作台 / 工作室 (prioritizing owned flying mounts, then other flying and amphibious/ground mounts), remembering owned and locked recipes."
+      },
+      "ja-JP": {
+        "name": "マウント用サドルの自動製作",
+        "help": "オーダーと毎週の鍛造に使う分を除いて素材が余っているとき、まだ持っていないマウント用サドルを作業台／工作工房で自動で作ります（所持しているキボの飛行マウントを優先し、次にほかの飛行・水上・陸上のマウント）。作成済みのものと未解放のレシピは自動で記録します。"
       }
     },
     "CraftCards": {
@@ -1208,6 +1736,10 @@
       "en-US": {
         "name": "Craft star bond cards",
         "help": "After fulfilling orders, forging, and building reservations, craft missing star bond cards at 共鸣石台 and expand upstream intermediates (细碎的星结之辉, 月麻布, 青铜锭 ...)."
+      },
+      "ja-JP": {
+        "name": "ステラカードを必要に応じて製作",
+        "help": "オーダーと毎週の鍛造に使う分を除いて素材が余っているとき、共鳴の石台で各ランクのステラカードを補充し、必要な中間素材（砕けた星輝鉱、月光麻の布地、青銅のインゴットなど）も自動で生産します。オーダー・鍛造・建築用に残した素材は絶対に使いません。"
       }
     },
     "BasicCard": {
@@ -1232,6 +1764,17 @@
           "HomeProduct_501003": "精美的星结卡",
           "none": "Disabled"
         }
+      },
+      "ja-JP": {
+        "name": "白／緑ステラカード（孵化・通常捕獲）",
+        "help": "孵化とランクの低いキボの捕獲に使う白／緑のステラカードのレシピです。自動では、解放済みで最もランクの高い白／緑のカードを選びます。",
+        "option_i18n": {
+          "auto": "自動（コスパ推奨）",
+          "HomeProduct_501001": "普通のステラカード",
+          "HomeProduct_501002": "特殊なステラカード",
+          "HomeProduct_501003": "精緻なステラカード",
+          "none": "製作しない"
+        }
       }
     },
     "BasicCardTarget": {
@@ -1242,6 +1785,10 @@
       "en-US": {
         "name": "Basic card target stock",
         "help": "Minimum white/green card stock to maintain; 0 disables crafting this tier."
+      },
+      "ja-JP": {
+        "name": "白/緑カード目標在庫",
+        "help": "このランクのカードを最低この枚数に保ちます。目標より少なくなると製作します。0 で補充しません。"
       }
     },
     "BlueCard": {
@@ -1264,6 +1811,16 @@
           "HomeProduct_501005": "出众的星结卡",
           "none": "Disabled"
         }
+      },
+      "ja-JP": {
+        "name": "青ステラカード（日常捕獲）",
+        "help": "中級のキボの捕獲と孵化に使う青いステラカードのレシピです。砕けた星輝鉱・月光麻の布地・青銅のインゴットを消費します（鍛造とオーダー用に残した分は使いません）。",
+        "option_i18n": {
+          "auto": "自動（コスパ推奨）",
+          "HomeProduct_501004": "希少なステラカード",
+          "HomeProduct_501005": "上質なステラカード",
+          "none": "製作しない"
+        }
       }
     },
     "BlueCardTarget": {
@@ -1274,6 +1831,10 @@
       "en-US": {
         "name": "Blue card target stock",
         "help": "Minimum blue card stock to maintain; 0 disables crafting this tier."
+      },
+      "ja-JP": {
+        "name": "青カード目標在庫",
+        "help": "青いステラカードを最低この枚数に保ちます。0 で補充しません。"
       }
     },
     "BossCard": {
@@ -1300,6 +1861,18 @@
           "HomeProduct_501009": "无瑕的星结卡",
           "none": "Disabled"
         }
+      },
+      "ja-JP": {
+        "name": "紫／金ステラカード（ボス捕獲）",
+        "help": "フィールドボスや希少なキボの捕獲に使う紫／金のステラカードのレシピです。必要な心得や、上級の紡績・溶解の施設が未解放のときは自動でスキップします。",
+        "option_i18n": {
+          "auto": "自動（コスパ推奨）",
+          "HomeProduct_501006": "閃耀のステラカード",
+          "HomeProduct_501007": "奇跡のステラカード",
+          "HomeProduct_501008": "流光のステラカード",
+          "HomeProduct_501009": "無垢なステラカード",
+          "none": "製作しない"
+        }
       }
     },
     "BossCardTarget": {
@@ -1310,6 +1883,10 @@
       "en-US": {
         "name": "Boss card target stock",
         "help": "Minimum purple/gold card stock to maintain; 0 disables crafting this tier."
+      },
+      "ja-JP": {
+        "name": "紫/金カード目標在庫",
+        "help": "紫／金のステラカードを最低この枚数に保ちます。0 で補充しません。"
       }
     }
   },
@@ -1322,11 +1899,16 @@
       "en-US": {
         "name": "Order board",
         "help": "Submit the orders whose materials are there, from the top of the board to its end. The weekly quests ask 5 (weekly activity) and 8 (battle pass) orders: Make order goods works for the few orders done soonest, and the orders that can not be done within a week are replaced with the free refreshes. No premium currency."
+      },
+      "ja-JP": {
+        "name": "オーダーボード",
+        "help": "素材がそろっているオーダーを、ボードの上から下まで見て提出します。取引所の週ごとのクエストには5件（ウィークリー活躍度）と8件（漫遊記）が必要です：「オーダー素材の生産」が最も早く提出できるオーダーの素材から作り、1週間以内に終わらないオーダーは無料の更新回数で入れ替えます。秘虹晶は使いません。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "MaxSubmit": {
       "zh-CN": {
@@ -1336,6 +1918,10 @@
       "en-US": {
         "name": "Max orders per run",
         "help": "At most this many orders per run, 0 to skip"
+      },
+      "ja-JP": {
+        "name": "1回あたりの最大提出数",
+        "help": "1回に提出するオーダーの最大数です。0 で提出しません。"
       }
     },
     "Refresh": {
@@ -1346,6 +1932,10 @@
       "en-US": {
         "name": "Refresh hopeless orders",
         "help": "Spend the free refreshes of the board (总刷新次数) on the orders that can not be done within a week (ranch goods nobody makes, a building the homestead can not have), the worst first; no premium currency. A full board of 15 gets no new orders"
+      },
+      "ja-JP": {
+        "name": "終わらないオーダーを入れ替える",
+        "help": "ボードの無料の更新回数（合計更新回数）を使い、1週間以内に終わらないオーダー（牧場の産出物が足りない、まだ建てられない施設が必要など）を難しいものから入れ替えます。秘虹晶は使いません。ボードが15件で埋まっていると、新しいオーダーは来ません。"
       }
     }
   },
@@ -1358,6 +1948,10 @@
       "en-US": {
         "name": "Homestead loop mode (in development)",
         "help": "A new mode that keeps the homestead running by itself: it takes stock of food, seeds, kibo, queues and orders first, works out how long each building runs and what it will lack, and plans from that. For now it only calculates and does nothing for you."
+      },
+      "ja-JP": {
+        "name": "農園ループモード（開発中）",
+        "help": "農園が自分で動き続けることを目指す新しいモードです：毎回まず食べ物・種・キボ・生産の予約・オーダーを確認し、各施設が何時まで動くか、何が最初に足りなくなるかを計算して、重要なものから手配します。現在できるのは試算だけで、操作はまだ行いません。"
       }
     },
     "Mode": {
@@ -1375,6 +1969,14 @@
         "option_i18n": {
           "off": "Off",
           "dry_run": "Dry run"
+        }
+      },
+      "ja-JP": {
+        "name": "動作モード",
+        "help": "試算：農園タスクが終わるたびに、各施設が何時まで動くか、何が最初に足りなくなるかをログに書き、1日の停止時間を集計します。タップも消費もせず、今の農園タスクと農園コイン金策モードも変更しません。",
+        "option_i18n": {
+          "off": "オフ",
+          "dry_run": "試算のみ（ログ出力）"
         }
       }
     }

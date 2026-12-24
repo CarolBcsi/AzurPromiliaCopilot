@@ -75,11 +75,16 @@ FIELD_STEPS = {'right': (370, 520), 'left': (230, 520), 'down': (300, 590), 'up'
 FIELD_STEP_SECONDS = 0.45
 # The character digs a field for about 2 s
 FIELD_DIG_SECONDS = 1.8
-# Taps in a row on a lit hoe that make no field, after which none is made that day: the cause is not the ground. One is
-# lost now and then (12-04: 5 at one spot, then 4 fields in 7 at the next), all 12 were on 2026-12-23
+# The message of the game over the farm mode, about a second after a tap that makes nothing, for a few seconds
+OCR_FIELD_MESSAGE = Ocr((280, 107, 1000, 140), name='OCR_FIELD_MESSAGE')
+# 当前摆放数量已达上限，请收回部分建筑后再试: fields, buildings and decorations of the home share one limit. The hoe is
+# lit and the ghost red on any ground then, below the limit of the soil card too (live 12-23 to 12-25, 42 of 44 良田)
+HOME_FULL = '摆放数量已达上限'
+# Taps in a row on a lit hoe that make no field and show no message, after which none is made that day: the cause is not
+# the ground. One is lost now and then (12-04: 5 at one spot, then 4 fields in 7 at the next)
 FIELD_IDLE = 2
-# The near half of the ghost of a field, at the feet of the character: red where something stands. The hoe is lit on red
-# ground too, and makes nothing (live 12-23 19:36, 2 taps of 2; red on 35 to 52 % of the area, 0 on free ground)
+# The near half of the ghost of a field, at the feet of the character: red where something stands or the home is full
+# (red on 35 to 52 % of the area, 0 on free ground)
 FIELD_GHOST = (555, 482, 695, 518)
 FIELD_GHOST_RED = 0.15
 # Spots where a tap on red ground made nothing, after which red ground is not tapped again in that run
@@ -346,6 +351,8 @@ class HomeScene(World, HomeUI):
 
     # Taps in a row on a lit hoe that made no field, see FIELD_IDLE
     field_idle = 0
+    # The game said that nothing more can be put down in the home, see HOME_FULL
+    home_full = False
     # The spot the fields start from, and the spots where a tap on red ground made nothing, None once one made a field
     # there. Learned in each run: no picture of 良田 on free ground shows yet that its ghost is never red there, see
     # field_ground_capture()
@@ -355,6 +362,28 @@ class HomeScene(World, HomeUI):
     field_tapped = False
     field_left_out = False
     field_ground_kept = frozenset()
+
+    def is_field_over(self):
+        """
+        Returns:
+            bool: If the hoe makes no field on any ground today
+        """
+        return self.home_full or self.field_idle >= FIELD_IDLE
+
+    def field_message(self, images):
+        """
+        Args:
+            images (list[np.ndarray]): Screenshots after a tap that made nothing
+
+        Returns:
+            str: What the game said, '' if nothing
+        """
+        for image in images:
+            text = OCR_FIELD_MESSAGE.ocr_single_line(image)
+            if text:
+                logger.info(f'The game says: {text}')
+                return text
+        return ''
 
     def is_field_red(self):
         """
@@ -444,7 +473,7 @@ class HomeScene(World, HomeUI):
 
         Returns:
             bool | None: If a field was made, None if the farm mode ended (the character left the area). A lit hoe that
-                made nothing counts in `field_idle`
+                made nothing sets `home_full` by the message of the game, else it counts in `field_idle`
         """
         # the character slides a moment after a step: the hoe tells the ground where it stops
         lit = None
@@ -465,13 +494,11 @@ class HomeScene(World, HomeUI):
         index = 1 if good else 0
         before = self.field_counts()[index][0]
         # one button for every field of the rows
-        ground, shown = self.device.image, None
+        ground, shown = self.device.image, []
         self.device.click_record_remove(FIELD_HOE)
         self.device.click(FIELD_HOE)
         # the character digs for about 2 s, the soil card counts the field
         dig = Timer(FIELD_DIG_SECONDS, count=3).start()
-        # a message of the game shows about then
-        message = Timer(1).start()
         for _ in self.loop(skip_first=False, timeout=6):
             if not self.appear(FARM_MODE_EXIT):
                 return None
@@ -482,8 +509,10 @@ class HomeScene(World, HomeUI):
                 if good:
                     self.field_ground_capture(ground, 'field_made_on_red' if red else 'field_made_on_free')
                 return True
-            if shown is None and message.reached():
-                shown = self.device.image
+            shown.append(self.device.image)
+        if has_word(self.field_message(shown), HOME_FULL):
+            self.home_full = True
+            return False
         if red and self.field_red_spots is not None:
             logger.info('Nothing made on red ground: something stands there')
             self.field_red_spots |= {self.field_spot}
@@ -492,8 +521,7 @@ class HomeScene(World, HomeUI):
         self.field_idle += 1
         logger.warning(f'The hoe was lit and made nothing, {self.field_idle} in a row')
         self.bug_capture('field_idle_1_before', image=ground)
-        self.bug_capture('field_idle_2_tapped', image=shown)
-        self.bug_capture('field_idle_3_after')
+        self.bug_capture('field_idle_2_after')
         return False
 
     def field_row(self, good, count, direction, first=False):
@@ -512,7 +540,7 @@ class HomeScene(World, HomeUI):
             if result is None:
                 return made, False
             made += int(result)
-        while made < count and misses < 3 and self.field_idle < FIELD_IDLE:
+        while made < count and misses < 3 and not self.is_field_over():
             self.field_step(direction)
             result = self.field_cultivate(good)
             if result is None:
@@ -550,7 +578,7 @@ class HomeScene(World, HomeUI):
         rows = [('right', True), ('down', False), ('left', False), ('down', False)]
         index = 0
         stale = 0
-        while made < count and stale < 2 and self.field_idle < FIELD_IDLE:
+        while made < count and stale < 2 and not self.is_field_over():
             direction, first = rows[index % len(rows)]
             want = 1 if direction == 'down' else width
             result, on = self.field_row(good, min(want, count - made), direction, first=start and first and index == 0)
@@ -710,6 +738,9 @@ class HomeBuild(HomeScene, HomeBuildingList):
             logger.info('The homestead level rose, the next run places what it allows')
             return 0
         memory.check(self.place_key(plots))
+        if memory.is_home_full():
+            logger.info(f'The home is full, the next look is on {memory.home_full}')
+            return 0
         if memory.searched == [server_day(), *memory.key, memory.waiting]:
             logger.info('Looked for free ground today already, nothing changed')
             return 0
@@ -718,6 +749,10 @@ class HomeBuild(HomeScene, HomeBuildingList):
             logger.info(f'{memory.waiting} buildings wait, every spot is full for them')
             buildings = False
         fields = plots > 0 and bool(self.build_spots(FIELD_SIZE))
+        if fields and memory.home_full:
+            # one tap on the hoe tells if there is room again, a building looks for ground for minutes: the next run
+            # places it
+            buildings = False
         placed = made = 0
         if buildings:
             # what the benches made goes to the 快捷栏 once collected
@@ -729,9 +764,10 @@ class HomeBuild(HomeScene, HomeBuildingList):
             self.search_limit = Timer(SEARCH_MINUTES * 60).start()
             self.search_over = False
             self.field_idle = 0
+            self.home_full = False
             self.field_red_spots = self.field_ground_kept = frozenset()
             # In guide mode a field-only visit should leave stored buildings in the shortcut bar.
-            if buildings or not home_coin_guide(self.config):
+            if buildings or not (memory.home_full or home_coin_guide(self.config)):
                 placed = self.build_buildings()
             if fields:
                 made = self.build_fields(plots)
@@ -740,7 +776,17 @@ class HomeBuild(HomeScene, HomeBuildingList):
         if self.search_over and not placed and not made:
             # a search that finds something goes on in the next run
             memory.searched = [server_day(), *memory.key, memory.waiting]
-        if plots > made and not self.build_spots(FIELD_SIZE):
+        if memory.home_full and (placed or made):
+            memory.room()
+        elif fields:
+            # looked and not told that it is full: the buildings that wait are tried again
+            memory.home_full = None
+        if self.home_full:
+            memory.full_home()
+            logger.warning(f'The home is full: its fields, buildings and decorations share one limit of the game. '
+                           f'{plots - made} more fields are allowed, take buildings or decorations back to have them '
+                           f'made. The next look is on {memory.home_full}')
+        elif plots > made and not self.build_spots(FIELD_SIZE):
             self.build_no_ground(plots - made)
             if not memory.waiting or not self.build_spots(
                     footprint_high(memory.sizes()), skip=footprint_low(memory.sizes())):
@@ -1034,7 +1080,7 @@ class HomeBuild(HomeScene, HomeBuildingList):
             idle = self.field_idle
             self.field_spot, self.field_tapped, self.field_left_out = spot, False, False
             for kind, placed, cap in ((True, good, good_cap), (False, dry, dry_cap)):
-                if self.field_idle >= FIELD_IDLE:
+                if self.is_field_over():
                     break
                 if made + here < count and placed < cap and self.appear(FARM_MODE_EXIT):
                     # 良田 first (also supports permanent fruit trees), then 旱田 go on from the end of its rows
@@ -1050,10 +1096,15 @@ class HomeBuild(HomeScene, HomeBuildingList):
                 memory.place(spot, FIELD_SIZE)
             elif self.field_left_out and not self.field_tapped:
                 memory.set_aside(spot)
-            elif self.field_idle == idle:
+            elif self.field_idle == idle and not self.home_full:
                 memory.taken(spot)
+            if self.home_full:
+                # the hoe is lit here: the tap of the next look
+                memory.last = spot
             memory.save()
             self.farm_mode_exit()
+            if self.home_full:
+                break
             if self.field_idle >= FIELD_IDLE:
                 logger.warning('The hoe makes no field today, no spot is to blame')
                 self.search_over = True

@@ -511,6 +511,42 @@ class TestCatchCardConsumption:
         assert ui._stock.counts[1000083] == 24
         assert ui._stock.saved == 1
 
+    def test_star_link_mode_is_its_own_while_it_runs(self, monkeypatch):
+        import tasks.kibo.catch as catch_mod
+        monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)
+        ui = _StubCatchUI(progress=5)
+        running, exit_ = [], ui.handle_starlink_exit
+        ui.handle_starlink_exit = lambda: running.append(ui._catching) or exit_()
+        assert ui.catch(card='blue', reserve=5, throws=3, goal=5) == 'full'
+        assert running and all(running) and not ui._catching
+
+        def stuck(**kwargs):
+            raise GameTooManyClickError('test')
+
+        ui.in_starlink, ui.starlink_aim = True, stuck
+        with pytest.raises(GameTooManyClickError):
+            ui.catch(card='blue', reserve=5, throws=3)
+        assert not ui._catching
+
+    @pytest.mark.parametrize('looks, counted', [(0, 1), (2, 1), (200, 0)])
+    def test_the_notice_comes_after_the_hud(self, monkeypatch, looks, counted):
+        """Live 12-25: on the first picture of the HUD the line it is told by was not drawn yet, no name"""
+        import tasks.kibo.catch as catch_mod
+        monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)
+        species = KiboSpecies.find('嘟噜')
+        ui = _StubCatchUI(notice_species=species)
+        notice, seen = ui.handle_catch_notice, []
+
+        def late():
+            if ui.in_starlink:
+                return False
+            seen.append(1)
+            return len(seen) > looks and notice()
+
+        ui.handle_catch_notice = late
+        assert ui.catch(card='blue', reserve=5, throws=3) == 'caught'
+        assert ui._record.counts.get(species.id, 0) == counted and len(seen) < 20
+
     def test_goal_keeps_the_card(self, monkeypatch):
         import tasks.kibo.catch as catch_mod
         monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)

@@ -21,6 +21,22 @@ def squad_save(config, levels, now=None):
         ConfigFile(config, 'squad').save({'levels': levels, 'time': int(time.time() if now is None else now)})
 
 
+def team_level(config):
+    """
+    Args:
+        config (Config):
+
+    Returns:
+        int | None: Level of the weakest character of the team as Grow read it on 角色 (GrowTeamLevel), else as
+            squad_levels() has it, None if neither is known
+    """
+    config.GrowTeamLevel.update()
+    if config.GrowTeamLevel.Value:
+        return int(config.GrowTeamLevel.Value)
+    levels = squad_levels(config)
+    return min(levels) if levels else None
+
+
 def squad_levels(config, now=None):
     """
     Returns:

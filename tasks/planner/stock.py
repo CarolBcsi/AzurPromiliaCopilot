@@ -203,7 +203,8 @@ class PlannerStock(UI):
 
         Returns:
             tuple[dict[Item, int], bool]: The counts, and if the scan is a full one: False if it was given up before
-                the end of the list, an item without a count is then not known to be missing
+                the end of the list, an item without a count is then not known to be missing, or if the count of an
+                item that is there was not read
 
         Pages:
             in: page_bag
@@ -216,14 +217,18 @@ class PlannerStock(UI):
             remaining = [item for item in targets if not counts.get(item)]
             for item, n in self.bag_counts(remaining).items():
                 counts[item] = max(counts.get(item, 0), n)
-            if len(counts) >= len(targets):
+            if all(counts.get(item) for item in targets):
                 break
             if not BAG_LIST.drag(self):
                 break
         else:
             logger.warning(f'The bag did not end within {BAG_VIEWS} views, items may be missing')
             return counts, False
-        return counts, True
+        # The bag shows no item it has none of
+        unread = [item.cn for item, count in counts.items() if not count]
+        if unread:
+            logger.warning(f'In the bag, but the count was not read: {unread}')
+        return {item: count for item, count in counts.items() if count}, not unread
 
     def bag_box_read(self, button):
         """
