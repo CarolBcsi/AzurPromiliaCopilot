@@ -36,7 +36,7 @@ def test_three_lost_tries_wait_for_the_solver(record, monkeypatch):
     assert record.waits_for_solver(race) and not record.available(race, now=NOON + 30 * DAY)
     assert record.filter([race], now=NOON + 30 * DAY) == []
     # Its solver changed: three more tries, counted anew
-    monkeypatch.setitem(solver_versions.SOLVER_VERSION, 2, 2)
+    monkeypatch.setitem(solver_versions.SOLVER_VERSION, 2, solver_versions.solver_version(2) + 1)
     assert record.available(race, now=NOON + 30 * DAY) and not record.waits_for_solver(race)
     lose(record, race, SOLVER_TRIES - 1)
     assert not record.waits_for_solver(race)
@@ -84,7 +84,7 @@ def test_an_unreachable_challenge_is_back_with_a_new_solver(record, monkeypatch)
             record.failed(target, now=NOON + n * DAY)
         assert record.entries[target.key]['status'] == 'unreachable'
         assert not record.available(target, now=NOON + 3 * DAY)
-    monkeypatch.setitem(solver_versions.SOLVER_VERSION, 2, 2)
+    monkeypatch.setitem(solver_versions.SOLVER_VERSION, 2, solver_versions.solver_version(2) + 1)
     assert record.available(race, now=NOON + 3 * DAY) and not record.available(chest, now=NOON + 3 * DAY)
 
 
