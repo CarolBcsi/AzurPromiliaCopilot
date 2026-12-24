@@ -385,11 +385,13 @@ class PopupHandler(ModuleBase):
                 return True
             return False
         if self.appear(STORY_SKIP) and (self.appear(STORY_AUTO) or self.appear(STORY_HIDE)):
+            card = self.appear(STORY_SUMMARY_CHECK)
             if self.appear_then_click(STORY_SKIP, interval=interval):
                 logger.info('Story skip')
                 self.story_skip_timer.reset()
                 # The synopsis of the chapter before went, a scene of several has one for each
-                self.device.click_record_remove(STORY_SUMMARY_TAP)
+                if not card:
+                    self.device.click_record_remove(STORY_SUMMARY_TAP)
                 return True
             return False
         # Chapters with a synopsis (isSkip=2 in the story table, 575 of 3209 stories) answer SKIP with

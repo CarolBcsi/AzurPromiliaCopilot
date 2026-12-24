@@ -340,8 +340,10 @@ class TestTalks:
             clock.tick(0.5)
         assert names(ui) == ['STORY_SKIP', 'STORY_SUMMARY_SKIP'] * MANY
 
-    def test_synopsis_that_stays(self, ui, clock, monkeypatch):
-        # ui_goto() has no end of its own: 251 taps in 5 minutes without the record
+    @pytest.mark.parametrize('behind', [False, True])
+    def test_synopsis_that_stays(self, ui, clock, monkeypatch, behind):
+        # ui_goto() has no end of its own: 251 taps in 5 minutes without the record. SKIP `behind` the card is seen
+        # now and then, it is no proof that the card went
         from tasks.base.page import page_main
         self.card(monkeypatch)
         ui.screen.add('STORY_SUMMARY_CHECK')
@@ -351,6 +353,8 @@ class TestTalks:
 
         def look():
             assert clock.now - start < 300, 'no end'
+            if behind:
+                (ui.screen.difference_update if int(clock.now) % 3 else ui.screen.update)({'STORY_SKIP', 'STORY_AUTO'})
             return screenshot()
 
         monkeypatch.setattr(ui.device, 'screenshot', look)
