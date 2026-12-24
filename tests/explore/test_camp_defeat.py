@@ -203,7 +203,7 @@ def test_plates_without_a_tag_count_only_in_the_spawn_corridor(monkeypatch):
     gate = challenge_plates.PlateGate(spec)
     gate.confirmed = True
     gate.corridor = lambda plate: plate is ahead
-    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image: [])
+    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image, area=None: [])
     assert gate.filter(ui, [ahead, aside]) == [aside]
 
 
