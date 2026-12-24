@@ -31,6 +31,7 @@ def main(stub, monkeypatch, tmp_path):  # noqa: F811
     stub.config.ParticleFarm.Elements = ('water',)
     stub.particle_record = RouteRecord(ConfigFile('elites', 'route', folder=str(tmp_path)))
     stub.particle_gain = ParticleGain()
+    stub.field_boss_met = lambda boss: True
     return stub
 
 
@@ -89,6 +90,19 @@ def test_a_kill_counts_for_the_day(main):
     assert asked == [(RAY, 'abort')]
     assert BossDailyRecord.for_config(None).count(RAY) == 1
     assert main.particle_gain.particles == {701: 30.}
+
+
+def test_a_win_over_something_else_is_no_kill(main):
+    # A camp kibo near the spot of an elite that is not there
+    target = elite_targets(100000, main.particle_elites(), WATER)[0]
+    asked = []
+    main.field_fight = lambda provoke=False, boss=None, shiny_action=None: 'win'
+    main.field_boss_met = lambda boss: bool(asked.append(boss.id))
+    main.special_after_fight = lambda: pytest.fail('no fight with an elite')
+    assert main.particle_stop(SimpleNamespace(target=target)) == SKIP
+    assert asked == [RAY]
+    assert BossDailyRecord.for_config(None).count(RAY) == 0
+    assert main.particle_gain.cleared == 0
 
 
 @pytest.mark.parametrize('sight', [None, 'marker'])

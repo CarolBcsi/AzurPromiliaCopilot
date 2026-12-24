@@ -41,7 +41,7 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.base.ui import UI
 from tasks.kibo.card import FAMILIES
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.plate import kibo_plates
+from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, lock_progress
 
 # Where the throw button is held, the centre of its glyph; riding a mount it is at (1023, 526). The attack button of the
@@ -792,6 +792,7 @@ class KiboCatchUI(UI):
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=False)
 
         for _ in self.loop(skip_first=skip_first_screenshot):
+            self.starlink_look()
             if timeout.reached():
                 logger.warning('Star-link card cannot be selected')
                 raise _CardSelectionUnconfirmed
@@ -887,6 +888,11 @@ class KiboCatchUI(UI):
     """
     Aim and throw
     """
+
+    def starlink_look(self):
+        """
+        For every frame while a kibo is caught. Nothing to do for a small one, see BossCatchMixin
+        """
 
     def is_starlink_open(self):
         """
@@ -990,6 +996,7 @@ class KiboCatchUI(UI):
             AimStopped: See aim_check()
         """
         self.device.screenshot()
+        self.starlink_look()
         self.aim_check()
 
     def aim_stop(self, hold, stopped):
@@ -1155,7 +1162,8 @@ class KiboCatchUI(UI):
         on = 0
         for _ in range(steps):
             self.aim_screenshot()
-            plates = kibo_plates(self.device.image)
+            # With the icon or, of a species never caught, without. No enemy with an HP bar
+            plates = guard_plates(self.device.image)
             if not plates:
                 logger.info('No kibo plate')
                 return False
@@ -1523,6 +1531,7 @@ class KiboCatchUI(UI):
         name_timer = Timer(3, count=5)
         opened = False
         for _ in self.loop(skip_first=skip_first_screenshot):
+            self.starlink_look()
             if result is not None and self.is_in_main():
                 if result == 'caught' and self.caught_kibo is None and not self.handle_catch_notice():
                     name_timer.start()

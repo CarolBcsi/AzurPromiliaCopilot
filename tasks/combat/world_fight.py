@@ -141,6 +141,14 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
                 self.team_active_set(best[1])
         return True
 
+    def world_fight_clears(self):
+        """
+        Returns:
+            BossDailyRecord: Clears of each elite today
+        """
+        from tasks.kibo.farm import BossDailyRecord
+        return BossDailyRecord.for_config(self.config)
+
     def world_fight_plans(self, record):
         """
         Returns:
@@ -151,9 +159,11 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
             return len(leg.targets) / seconds
 
         plans = []
+        clears = self.world_fight_clears()
         for plane in WORLD_FIGHT_PLANES:
             teleports = self.world_teleports(plane)
-            elites = [b.name for b in elite_options() if b.plane_id == plane and not self.field_must_leave(boss=b)]
+            elites = [b.name for b in elite_options()
+                      if b.plane_id == plane and clears.remaining(b.id) and not self.field_must_leave(boss=b)]
             targets = record.filter(select_targets(plane, bosses=elites))
             if not targets or not teleports:
                 continue
@@ -188,7 +198,7 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
             self.combat_enemies = ()
         here = self.minimap.position
         if result == 'win' and stop is not None and stop.target is not None and here is not None:
-            if math.dist(here, stop.target.position) <= ELITE_DOMAIN:
+            if math.dist(here, stop.target.position) <= ELITE_DOMAIN and self.field_boss_met(elite_boss(stop.target)):
                 self.world_fight_beaten_on_way = stop.target
         # Away from a kibo next to the fight, the walk goes on
         return result in ('win', 'none', 'avoid', 'shiny')
@@ -201,6 +211,16 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
             self.world_fight_follower_was_out = self.follower_due_take() or state == 'out'
         if state == 'out':
             self.follower_set(False)
+
+    def world_fight_won(self, boss):
+        """
+        An elite was beaten or caught: for the quests, and for its clears of the day (shared with the farms)
+        """
+        self.world_fight_wins += 1
+        self.config.WorldFightToday.add()
+        record = self.world_fight_clears()
+        record.add(boss.id)
+        record.save()
 
     def world_fight_stop(self, stop):
         """
@@ -233,8 +253,7 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
             self.world_fight_beaten_on_way = None
             logger.attr('WorldFightCatch', outcome.status)
             if outcome.status in ('caught', 'died'):
-                self.world_fight_wins += 1
-                self.config.WorldFightToday.add()
+                self.world_fight_won(boss)
                 if self.world_fight_wins >= self.world_fight_need:
                     self.world_fight_record.done(elite)
                     raise WorldFightOver(f'{outcome.status} {self.world_fight_wins}')
@@ -264,14 +283,14 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
             self.combat_enemies = ()
             self._field_fight_boss = None
             self._field_fight_shiny_action = 'abort'
+        result = self.field_boss_result(result, boss)
         if result == 'none' and self.world_fight_beaten_on_way is elite:
             logger.info('Nothing here, the fight on the way was the elite')
             result = 'win'
         self.world_fight_beaten_on_way = None
         logger.attr('WorldFightResult', result)
         if result == 'win':
-            self.world_fight_wins += 1
-            self.config.WorldFightToday.add()
+            self.world_fight_won(boss)
             if self.world_fight_wins >= self.world_fight_need:
                 # The route stops here, the stop is not counted by route_run
                 self.world_fight_record.done(elite)

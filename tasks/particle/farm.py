@@ -868,7 +868,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         result = self.particle_camp_fight(stop.target if near else None, provoke=False)
         here = self.minimap.position
         if result == 'win' and stop is not None and stop.target is not None and here is not None:
-            if math.dist(here, stop.target.position) <= CAMP_DOMAIN:
+            if (math.dist(here, stop.target.position) <= CAMP_DOMAIN
+                    and (not is_elite(stop.target) or self.field_boss_met(elite_boss(stop.target)))):
                 self.particle_beaten_on_way = stop.target
         self._particle_left = result == 'left'
         return result in ('win', 'none', 'avoid', 'shiny', 'special')
@@ -1045,6 +1046,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         if result == 'special':
             # Rests SKIPPED_RETRY: the special kibo may have moved on by then
             return SKIP
+        if is_elite(target):
+            result = self.field_boss_result(result, elite_boss(target))
         if result == 'none' and self.particle_beaten_on_way is target:
             logger.info('Nothing here, the fight on the way was the camp')
             result = 'win'

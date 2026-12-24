@@ -7,6 +7,7 @@ from tasks.combat.field import FieldCombat
 from tasks.combat.world_fight import WorldFight, WorldFightOver, elite_options
 from tasks.daily.activity import QuestRow
 from tasks.daily.keywords import ActivityQuest
+from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord
 from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED, World
 from module.config.config_file import ConfigFile
@@ -40,6 +41,9 @@ class StubWorldFight(WorldFight):
         self.results = list(results)
         self.fights = []
         self.provokes = []
+        # If the bar of the elite was shown in a fight that is won
+        self.met = True
+        self.clears = BossDailyRecord(None, readonly=True)
         self.delays = []
         self.teleport_locked = set()
 
@@ -51,6 +55,12 @@ class StubWorldFight(WorldFight):
 
     def world_fight_team_ok(self):
         return True
+
+    def world_fight_clears(self):
+        return self.clears
+
+    def field_boss_met(self, boss):
+        return self.met
 
     def field_fight(self, timeout=240, skip_first_screenshot=True, provoke=False):
         result = self.results.pop(0) if self.results else 'none'
@@ -116,6 +126,10 @@ class TestWorldFightRoute:
         # The ten elites of 新芽山谷, at their spawners
         assert len(targets) == 10
         assert all(t.reborn == '6|60' for t in targets)
+        # One without clears left today is not there
+        stub.clears.add(1001017, BOSS_DAILY_LIMIT)
+        refs = {t.ref for leg in stub.world_fight_plans(record)[0].legs for t in leg.targets}
+        assert len(refs) == 9 and 9002 not in refs
 
     def test_stop(self, stub, tmp_path):
         record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
@@ -133,8 +147,26 @@ class TestWorldFightRoute:
             stub.world_fight_stop(stops[2])
         assert stub.world_fight_wins == 2
         assert stub.config.WorldFightToday.Value == 2
+        # The clears of the day are shared with the farms
+        assert sum(stub.clears.counts.values()) == 2
         # At its spot an elite is provoked (field_fight's own kibo guard still applies)
         assert stub.provokes == [True, True, True]
+
+    def test_win_over_something_else(self, stub, tmp_path):
+        # A camp near the elite, which is not there: at its spot and on the way to it
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        stops = [s for leg in stub.world_fight_plans(record)[0].legs for s in leg.stops if s.target is not None]
+        stub.world_fight_record = record
+        stub.world_fight_need = 1
+        stub.world_fight_wins = 0
+        stub.met = False
+        stub.results = ['win', 'win', 'none']
+        assert stub.world_fight_stop(stops[0]) == FAILED
+        stub.world_fight_walking = stops[1]
+        stub.minimap.position = stops[1].target.position
+        assert stub.handle_walk_combat()
+        assert stub.world_fight_stop(stops[1]) == FAILED
+        assert stub.world_fight_wins == 0 and not stub.clears.counts
 
     def test_stop_retreat(self, stub, tmp_path):
         record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))

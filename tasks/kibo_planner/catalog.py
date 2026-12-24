@@ -27,6 +27,7 @@ from tasks.kibo.keywords import (
     KiboTrainCost,
     StarlinkCardKind,
 )
+from tasks.kibo.target import camp_fights
 from tasks.planner.model import FRUIT, UNI, item_amount, item_key
 from tasks.shop.keywords import ShopGoods
 from tasks.world.keywords import WorldBoss
@@ -287,7 +288,7 @@ def potential_fruit_cost(
     return totals
 
 
-def card_tier_for(species_id: int, route_kind: str = 'wild') -> str:
+def card_tier_for(species_id: int, route_kind: str = 'fight') -> str:
     """
     Pick HomeProduce card tier (`'basic'`, `'blue'`, `'boss'`) for catching `species_id`.
     """
@@ -311,7 +312,7 @@ def _representative_card(tier: str) -> Optional[StarlinkCardKind]:
     return CARDS[0] if CARDS else None
 
 
-def expected_cards_per_catch(species_id: int, route_kind: str = 'wild', tier: Optional[str] = None) -> int:
+def expected_cards_per_catch(species_id: int, route_kind: str = 'fight', tier: Optional[str] = None) -> int:
     """
     Conservative expected throws per catch from `StarlinkCardKind.power`,
     `KiboSpecies.catch_hp`, `catch_modulus`, and `boss_up_rate`.
@@ -413,7 +414,7 @@ def species_routes(
     Enumerate structured obtain routes for `species_id` (and optionally its pre-evolutions).
 
     Route dict fields:
-        kind: 'boss' | 'wild' | 'fight' | 'egg_wild' | 'egg_shop' | 'select_egg'
+        kind: 'boss' | 'fight' (a camp) | 'egg_wild' | 'egg_shop' | 'select_egg'
         species_id: species obtained directly by that route
         plane_id: map plane id (0 for shop)
         position: (x, z) if spatial
@@ -471,9 +472,7 @@ def species_routes(
                         'reborn_seconds': parse_boss_reborn_seconds(boss.reborn),
                     }
                 )
-            for plane, x, z in src.wild:
-                add_route({'kind': 'wild', 'species_id': sid, 'plane_id': plane, 'position': (x, z)})
-            for plane, x, z, fight_kind, _group in src.fights:
+            for plane, x, z, fight_kind, *_ in camp_fights(src):
                 add_route(
                     {
                         'kind': 'fight',
@@ -524,11 +523,45 @@ def species_routes(
     if route_source == 'boss_only':
         routes = [r for r in routes if r['kind'] == 'boss']
     elif route_source == 'wild_only':
-        routes = [r for r in routes if r['kind'] in ('wild', 'fight', 'egg_wild')]
+        routes = [r for r in routes if r['kind'] in ('fight', 'egg_wild')]
     elif route_source == 'egg_only':
         routes = [r for r in routes if r['kind'] in ('egg', 'egg_wild', 'egg_shop', 'select_egg')]
 
     return routes
+
+
+def species_origin(species) -> Tuple[str, Optional[KiboSpecies], Tuple[str, ...]]:
+    """
+    Where a species comes from that cannot be caught in the open world.
+
+    Args:
+        species (KiboSpecies): without a camp and a boss of its own
+
+    Returns:
+        'egg', None and the CN names of the shops with such an egg; 'evolve' and the species it evolves from;
+        '' if the data does not tell
+    """
+    from tasks.shop.keywords import Shop
+    eggs = [r for r in species_routes(species.id, include_family=False)
+            if r['kind'] in ('egg', 'egg_wild', 'egg_shop', 'select_egg')]
+    if eggs:
+        shops = dict.fromkeys(Shop.instances[r['shop_id']].cn for r in eggs if r.get('shop_id') in Shop.instances)
+        return 'egg', None, tuple(shops)
+    before = KiboSpecies.instances.get(species.evo_from)
+    return ('evolve', before, ()) if before is not None else ('', None, ())
+
+
+def origin_log(species) -> str:
+    """
+    Returns:
+        For the log, next to what cannot be done with the species
+    """
+    kind, before, shops = species_origin(species)
+    if kind == 'egg':
+        return f'{species.cn} hatches from an egg' + (f' of {" / ".join(shops)}' if shops else '')
+    if kind == 'evolve':
+        return f'{species.cn} evolves from {before.cn}'
+    return f'The game data has no source of {species.cn}'
 
 
 def has_obtainable_route(species_id: int) -> bool:
@@ -560,12 +593,12 @@ def best_labour_candidates(
         hi = work.score[1] if len(work.score) >= 2 else lo
         size = sp.size or 9
         has_unlocked = any(r['unlocked'] for r in routes)
-        has_wild_or_boss = any(r['kind'] in ('wild', 'boss') for r in routes)
+        has_camp_or_boss = any(r['kind'] in ('fight', 'boss') for r in routes)
         # Small high-floor species beat oversized sluggish ones
         adjusted = lo - 5 * max(0, size - 1)
         rank_key = (
             1 if has_unlocked else 0,
-            1 if has_wild_or_boss else 0,
+            1 if has_camp_or_boss else 0,
             adjusted,
             lo,
             -size,
