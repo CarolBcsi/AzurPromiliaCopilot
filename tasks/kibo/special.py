@@ -20,9 +20,13 @@ from dataclasses import dataclass
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from module.base.lang import game_lang
 from module.base.words import has_any_word
-from tasks.kibo.marker import SpecialMarker, marker_bearing, marker_turn, minimap_special, special_markers
+from tasks.kibo.keywords.rare_spot import RARE_SPOTS
+from tasks.kibo.marker import (
+    SpecialMarker, is_minimap_plain, marker_bearing, marker_turn, minimap_special, special_markers)
 from tasks.kibo.special_plate import SpecialPlate, special_fight_plates, special_plates
+from tasks.map.control.state import is_riding
 
 # Seconds between two looks on the frames of a walk or a fight (~50 ms each); a hit is looked at again on the next
 # frame, two in a row count
@@ -55,6 +59,24 @@ CLEAR_WATCH = 4.
 CLEAR_FRAMES = 5
 CLEAR_SECONDS = 90
 CLEAR_METRES = 30.
+# The looks of the way here prove the same without a stop (is_special_seen_clear). Closer than about 12 m the marker is
+# out, and a kibo that near may stand behind a tree with its plate: every place within COVER_METRES of her has to have
+# been between LOOK_BLIND and LOOK_REACH on COVER_LOOKS looks of the last CLEAR_SECONDS. Only looks from the mount: the
+# marker reaches farther there (seen from 61 to 188 m, 12-23 10:46, on 25 pictures of 25 from the first on). A fight
+# hides it, sometimes with nothing of the fight in the picture (12-23 17:36, chased by three), but not the figure on the
+# minimap
+COVER_METRES = 20.
+COVER_LOOKS = 3
+LOOK_BLIND = 14.
+LOOK_REACH = 60.
+# Two pictures closer in time may show the same moment, and a place read longer ago is not that of the look, seconds
+LOOK_APART = .5
+LOOK_PLACE = 1.
+# Clients on which the marker was seen and recognised: on no other one its absence proves anything
+LOOK_CLIENTS = ('cn',)
+# A 珍迹 kibo has a marker of its own, no look is kept for that. It only stands at its places (RARE_SPOTS): nothing is
+# proven this close to one, metres
+RARE_AROUND = 50.
 
 # A 珍迹 kibo of the census (its mark on the big map, tasks/stroll/census.py) this close to a walk is gone to, metres,
 # if it was seen since this many seconds, looked up every so often
@@ -258,6 +280,17 @@ def special_left_forget(plane, position):
     _LEFT[:] = [row for row in _LEFT if row[0] != plane or math.dist(row[1:3], position) > LEFT_METRES]
 
 
+def circle_places(middle, radius, step=5.):
+    """
+    Returns:
+        list[tuple[float, float]]: Places that fill a circle on the map, (x, z)
+    """
+    rings = [radius * (n + 1) / math.ceil(radius / step) for n in range(math.ceil(radius / step))]
+    return [tuple(middle)] + [
+        (middle[0] + ring * math.sin(math.radians(turn)), middle[1] + ring * math.cos(math.radians(turn)))
+        for ring in rings for turn in range(0, 360, 30)]
+
+
 class SpecialWatch:
     """
     Mixin of World: the look for the marker, and the reaction.
@@ -284,6 +317,9 @@ class SpecialWatch:
     _special_went_back = False
     # When the last fight ended, time.time(): the marker is hidden for FIGHT_HIDES more
     _special_fight_at = 0.
+    # When a look saw a fight, and the looks from the mount without any sign: (time, plane, (x, z))
+    _special_hidden_at = 0.
+    _special_looks = ()
 
     """
     The own follower kibo: it fights what is near, a special kibo too (live 12-23, called out beside a 星彩松野鹿)
@@ -435,8 +471,12 @@ class SpecialWatch:
         if not markers:
             if self._special_hits:
                 self._special_seen_once()
+            else:
+                self._special_look_keep(now)
             self._special_hits, self._special_last, self._special_first = 0, None, None
             return None
+        # Whatever it is, the looks before did not see it
+        self._special_looks = ()
         marker = markers[0]
         last = self._special_last
         same = last is not None and any(math.dist(last.point, m.point) <= SAME_MARKER for m in markers)
@@ -452,6 +492,50 @@ class SpecialWatch:
         self.special_sight = sight = self.special_sight_of(marker, on_minimap=small is not None)
         logger.warning(f'附近有特殊奇波 / Special kibo near: {marker} on {sight.plane} from {sight.here}')
         return sight
+
+    def _special_look_keep(self, now):
+        """
+        Keep a look from the mount without any sign of a special kibo, unless a fight hides the marker or her place is
+        not known
+
+        Pages:
+            in: page_main
+        """
+        if self.is_special_hidden():
+            self._special_hidden_at = now
+            return
+        looks, tracker = self._special_looks, self.minimap
+        if (now - max(self._special_hidden_at, self._special_fight_at) < FIGHT_HIDES
+                or looks and now - looks[-1][0] < LOOK_APART
+                or not tracker.plane or tracker.position is None or now - tracker.position_time > LOOK_PLACE
+                or not self.is_in_main() or not is_riding(self.device.image)
+                or not is_minimap_plain(self.device.image)):
+            return
+        self._special_looks = (*(look for look in looks if now - look[0] <= CLEAR_SECONDS),
+                               (now, tracker.plane, tuple(tracker.position)))
+
+    def is_special_seen_clear(self):
+        """
+        If the looks of the way here prove that no 异色 / 闪光 / 星彩 kibo is within COVER_METRES: none of them saw a
+        sign, and each place was far enough and near enough for the marker on several. No proof for a boss, nor for what
+        comes later: is_special_here() is asked on a new picture before anything is attacked.
+
+        Returns:
+            bool:
+        """
+        plane, here, now = self.minimap.plane, self.minimap.position, time.time()
+        if (not self.SPECIAL_WATCH or game_lang() not in LOOK_CLIENTS or self._special_hits or not plane or here is None
+                or now - max(self._special_hidden_at, self._special_fight_at) < FIGHT_HIDES):
+            return False
+        looks = [look for look in self._special_looks if look[1] == plane and now - look[0] <= CLEAR_SECONDS]
+        if len(looks) < COVER_LOOKS:
+            return False
+        rare = RARE_SPOTS.get(plane)
+        if rare is not None and any(math.dist((x, z), here) <= RARE_AROUND for x, _, z in rare[3]):
+            return False
+        return all(
+            sum(LOOK_BLIND < math.dist(place, spot) < LOOK_REACH for _, _, place in looks) >= COVER_LOOKS
+            for spot in circle_places(here, COVER_METRES))
 
     def special_sight_of(self, marker, on_minimap=False):
         """

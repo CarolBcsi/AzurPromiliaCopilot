@@ -75,6 +75,9 @@ DISTANCE_AREA = (-27, 15, 29, 34)
 # the kibo was near, so its absence there tells nothing
 MINIMAP_SCALES = (0.275, 0.29, 0.305)
 MINIMAP_SIMILARITY = 0.80
+# On the mount it is always there, in a fight too, which hides the marker on the screen. Every second a yellow ring runs
+# over it: 26 of the 53 pictures of 12-23 with one are read, 45 are at least this similar. Without one 8 of 110 are
+MINIMAP_DOUBT = 0.6
 # Pixels from the player: a kibo farther than the minimap shows stands here (58.7 for one at about 65 m, live 12-23)
 MINIMAP_RIM = 55.
 MINIMAP_FIRST_SCALES = (0.29,)
@@ -359,6 +362,19 @@ def minimap_special(image):
     best = MinimapSpecial((x0 + x, y0 + y), score)
     logger.info(f'Special kibo on the minimap: {best}')
     return best
+
+
+def is_minimap_plain(image):
+    """
+    Args:
+        image (np.ndarray): World HUD, on the mount, RGB 1280x720
+
+    Returns:
+        bool: If nothing on the minimap looks like the figure, not even under the ring that runs over it
+    """
+    (cx, cy), r = MINIMAP_CENTER, MINIMAP_RADIUS + 6
+    window = _blur(image[max(cy - r, 0):cy + r, max(cx - r, 0):cx + r])
+    return all(float(_match(window, *_colour_template(scale)).max()) < MINIMAP_DOUBT for scale in MINIMAP_SCALES)
 
 
 # Above the picture and this many px from its middle a kibo is ahead, about 15 degrees: one at (633, 127), 23 m off and
