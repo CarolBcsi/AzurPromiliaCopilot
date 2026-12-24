@@ -95,8 +95,15 @@ AHEAD_JUMP = 1.5
 # Metres to a drop that is near, degrees to both sides of the way it counts
 EDGE = 10.
 EDGE_OFF = 25
+# Degrees beside the way a step may go to keep off an edge. Not back: between two drops, on the stairs of 637, she would
+# go up and down
+AROUND = 0, 15, -15, 30, -30, 45, -45, 60, -60
+# Seconds from a step to the next, and those a fall costs: the way from the start of the stage again
+AFTER_STEP, AFTER_FALL = 1.2, 40.
 # Metres a spot may have moved if she stood
 STOOD = 0.8
+# Degrees a step goes to another side than asked
+STEP_OFF = 8
 # Metres back she goes after a stall
 BACK = 3.
 # Spots that are put somewhere else at each look, within that many metres
@@ -113,7 +120,8 @@ class StageRoute:
             self.cell = float(data['cell'])
             self.places = data['places'].astype(float)
             self.known = data['known'].tolist()
-            # Cells she falls from, None where only the mesh is known
+            # Cells she falls from, those with a way are the steep side of the ground down to them. None where only the
+            # mesh is known
             self.fall = data['fall'] if 'fall' in data else None
             self.dist = [data[f'dist{k}'].astype(np.float32) / 10 for k in range(len(self.places))]
             self.height = [data[f'height{k}'].astype(np.float32) / 100 + self.origin[1]
@@ -332,24 +340,78 @@ class StagePosition:
         way = np.radians(self._view(math.inf) + bearing)
         return float(self._clear(self.x, self.z, self.x + np.sin(way) * metres, self.z + np.cos(way) * metres).mean())
 
-    def drop(self, bearing, metres=EDGE):
+    def drop(self, bearing, metres=EDGE, now=None):
+        """
+        Args:
+            bearing (float): Degrees from the middle of the view
+            metres (float):
+            now (float | None): As for heading(). On the run she is 5 m on from where the frame shows her
+
+        Returns:
+            float: Share of the spots with a drop within so many metres that way, EDGE_OFF degrees to both sides
+        """
+        return float(self._falls(bearing, metres, EDGE_OFF, now).mean())
+
+    def _falls(self, bearing, metres, off, now=None):
+        """
+        Returns:
+            np.ndarray: If a straight line leads each spot down an edge, `off` degrees to both sides too
+        """
+        found = np.zeros(SPOTS, bool)
+        if self.route.fall is None:
+            return found
+        x, z, view = self.x, self.z, self._view(math.inf)
+        if now is not None:
+            x, z, _ = self._moved(np.maximum(self.until, now))
+        i, j, _ = self._cell(x, z)
+        # On the side of the ground already: not the side again, but what comes after it
+        side, height = self.route.fall[i, j].astype(bool), self.height[i, j]
+        for degrees in (-off, 0, off):
+            way = np.radians(view + bearing + degrees)
+            last, stopped = height, np.zeros(SPOTS, bool)
+            for far in np.arange(self.route.cell, metres, self.route.cell):
+                i, j, _ = self._cell(x + np.sin(way) * far, z + np.cos(way) * far)
+                ground, fall = np.isfinite(self.dist[i, j]), self.route.fall[i, j].astype(bool)
+                # The side of a ground over her is a wall
+                stopped |= fall & ground & (self.height[i, j] > last + LEDGE)
+                found |= fall & ~stopped & ~(side & ground)
+                last = np.where(ground & ~fall, self.height[i, j], last)
+        return found
+
+    def risk(self, bearing, metres):
         """
         Args:
             bearing (float): Degrees from the middle of the view
             metres (float):
 
         Returns:
-            float: Share of the spots with a drop within so many metres that way, EDGE_OFF degrees to both sides
+            float: Share of the spots a step that way and that far leads off an edge
         """
-        if self.route.fall is None:
-            return 0.
-        found = np.zeros(SPOTS, bool)
-        for off in (-EDGE_OFF, 0, EDGE_OFF):
-            way = np.radians(self._view(math.inf) + bearing + off)
-            for far in np.arange(self.route.cell, metres, 2 * self.route.cell):
-                i, j, _ = self._cell(self.x + np.sin(way) * far, self.z + np.cos(way) * far)
-                found |= self.route.fall[i, j].astype(bool)
-        return float(found.mean())
+        # Not those that were just put somewhere
+        return float(self._falls(bearing, metres + self.route.cell, STEP_OFF)[SCATTER:].mean())
+
+    def step(self, bearing, steps):
+        """
+        Args:
+            bearing (float): Degrees from the middle of the view the way goes on
+            steps (tuple): Seconds of the steps to choose from, the shortest is the last
+
+        Returns:
+            tuple[float, float]: Degrees and seconds of the step that takes the least time for each metre on the way, a
+                fall is AFTER_FALL seconds
+        """
+        least = None
+        for seconds in steps:
+            metres = seconds * MotionModel.RUN_SPEED + MotionModel.COAST_RUN
+            for off in AROUND:
+                risk = self.risk(bearing + off, metres)
+                # What is in the way of a short step shows on the next look
+                free = 1 if seconds == steps[-1] else self.free(bearing + off, metres)
+                on = max(metres * math.cos(math.radians(off)) * free, 0.1)
+                cost = (AFTER_STEP + seconds + risk * AFTER_FALL) / on
+                if least is None or cost < least[0]:
+                    least = cost, bearing + off, seconds
+        return least[1:]
 
     def stood(self):
         """

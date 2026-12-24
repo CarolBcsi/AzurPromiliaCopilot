@@ -166,11 +166,15 @@ class TestEdges:
         assert math.hypot(np.median(position.x) - x, np.median(position.z) - z) < 12
 
     def drop(self, position):
-        """A spot of the ground with a drop 3 m to its east, ground 8 m to its west and no drop within 10 m there"""
-        fall, (rows, columns) = position.route.fall, np.nonzero(np.isfinite(position.dist))
+        """A spot of the ground with a drop 3 m to its east, level ground 10 m to its west and no drop there"""
+        ground = np.isfinite(position.dist)
+        fall, (rows, columns) = position.route.fall, np.nonzero(ground)
         for i, j in zip(rows.tolist(), columns.tolist()):
-            if (fall[i, j + 4:j + 7].any() and j >= 20 and not fall[max(i - 10, 0):i + 11, j - 20:j + 1].any()
-                    and np.isfinite(position.dist[i, j - 16:j + 1]).all()):
+            west = i, slice(j - 20, j + 1)
+            if (i >= 2 and j >= 20 and (fall & ~ground)[i - 2:i + 3, j + 6:j + 8].sum() == 10 and ground[west].all()
+                    and not fall[max(i - 10, 0):i + 11, j - 20:j + 1].any()
+                    and np.abs(np.diff(position.height[west])).max() < 0.3
+                    and np.abs(np.diff(position.dist[west])).max() < 2):
                 origin = position.route.origin
                 return origin[0] + (j + 0.5) * 0.5, origin[2] + (i + 0.5) * 0.5
         raise AssertionError
@@ -179,6 +183,17 @@ class TestEdges:
         position = StagePosition(StageRoute.of(3003), 2)
         on_ground(position, *self.drop(position))
         assert position.free(90, 4) < 0.1 and position.free(-90, 4) > 0.9
+
+    def test_drop_ahead_of_where_she_is_by_now(self):
+        """The frame is a second old: on the run she is 6 m on, a drop 9 m off in the frame is near"""
+        position = StagePosition(StageRoute.of(3003), 2)
+        x, z = self.drop(position)
+        on_ground(position, x - 6, z)
+        position.late[:], position.speed[:], position.follow[:] = 0.4, 1., 0.
+        position.until = position.at - position.late
+        position.steer(position.at - 1, 90, MotionModel.RUN_SPEED)
+        assert position.drop(90, 5) < 0.1
+        assert position.drop(90, 5, now=position.at + 1) > 0.9
 
     def test_back_the_way_she_came(self):
         position = StagePosition(StageRoute.of(3003), 2)
@@ -345,6 +360,12 @@ class TestEdges:
         fall = self.drops(['-1' + ' -2S' * 9] * 5 + ['-1'] * 5)
         assert not fall[:5].any() and fall[5:, 10:13].all()
 
+    def test_crack(self):
+        # Half a metre of nothing is stepped over, unless its other side is steep
+        ground = ' 0R 0R 0R 0R 0R 0R'
+        assert not self.drops(['?' + ground] * 10)[:, 10].any()
+        assert self.drops(['? -1' + ground] * 10)[:, 10].all()
+
     def test_ground_far_down_is_a_drop(self):
         # 5 m down, beside a side that ends 3 m above it: still too far for the ground next to it
         fall = self.drops(['-5S -5S -5S -5S'] * 5 + ['-2 -5S -5S -5S'] * 5)
@@ -352,15 +373,24 @@ class TestEdges:
 
     @staticmethod
     def drops(rows):
-        """Ground 0 m up in the first ten columns, the surfaces of each row after it"""
+        """Ground 0 m up in the first ten columns, the surfaces of each row after it. S: she can stand on it, R: she
+        gets to it as well, ? is none"""
         reached = [(i, j, 0.) for i in range(len(rows)) for j in range(10)]
         covers, ground = {(i, j): [h] for i, j, h in reached}, {(i, j): [h] for i, j, h in reached}
         for i, row in enumerate(rows):
             for j, height in enumerate(row.split(), 10):
-                covers[i, j] = [float(height.strip('S'))]
-                if height.endswith('S'):
+                if height == '?':
+                    continue
+                covers[i, j] = [float(height.strip('SR'))]
+                if height[-1] in 'SR':
                     ground[i, j] = covers[i, j]
-        return drops(reached, ground, set(), covers, np.array([0., -20., 0.]), (len(rows), 24))
+                if height[-1] == 'R':
+                    reached.append((i, j, covers[i, j][0]))
+        fall, sides = drops(reached, ground, set(), covers, np.array([0., -20., 0.]), (len(rows), 24))
+        assert all(not fall[cell] for cell in sides)
+        for cell in sides:
+            fall[cell] = True
+        return fall
 
     def test_drop_ahead(self):
         position = StagePosition(StageRoute.of(3003), 2)
@@ -381,7 +411,9 @@ class TestEdges:
         # Three steps did not move her: over it now
         main._approach_steps = 3
         main._approach_step(MarkerPoint((640, 300), 60), bearing, time.time(), over_a_gap)
-        assert done == ['jump'] * jumps + [bearing]
+        # The step that is no jump goes to a side where the ground goes on
+        assert done[:-1] == ['jump'] * jumps and (done[-1] == bearing) == bool(jumps)
+        assert jumps or position.risk(done[-1], 3) < 0.05
 
     def test_a_step_that_did_not_move_her(self):
         position = on_ground(StagePosition(StageRoute.of(3003), 2), 281, 105)
@@ -640,7 +672,7 @@ class SceneWorld(World):
         if self.fall is None:
             return False
         i, j, _ = self.position._cell(np.array([x]), np.array([y]))
-        return bool(self.fall[i[0], j[0]])
+        return bool(self.fall[i[0], j[0]]) and not any(math.isfinite(g.dist[i[0], j[0]]) for g in self.grounds)
 
     def put_back(self):
         self.x, self.y = self.back
