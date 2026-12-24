@@ -372,8 +372,8 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         rows = self.panel_idle_rows()
         logger.attr('MillRows', f'{rows} free, working {finish}')
         if not rows:
-            # back when the queue is done to fill it again
-            self.mill_more = True
+            # back when the queue is done to fill it again. All rows done and not taken: no use in coming back at once
+            self.mill_more = any(finish)
             return finish
         guide = home_coin_guide(self.config)
         recipes = mill_recipes()

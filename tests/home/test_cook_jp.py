@@ -1,8 +1,11 @@
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
+from alasio.testing.screenshot_device import ScreenshotDevice
 
 from assets.home.cook.asset import COOK_CHECK, COOK_START
 from module.base.lang import set_game_lang
+from module.config.config import Config
 from tasks.home.home import HomeCookTask
 from tasks.home.panel import parse_material
 
@@ -40,6 +43,14 @@ class TestCookJP:
         # the second row waits for the first
         assert main.panel_finish_times() == [6, 66]
         assert main.panel_finished_rows() == []
+
+    def test_finished_row(self):
+        # the first row is done, the label of the asset over its 残り時間
+        frame = image_load('collection/home/jp_cook_queue.webp').copy()
+        frame[403:430, 223:272] = image_load('assets/home/cook/COOK_FINISHED.jp.webp')
+        main = HomeCookTask(Config('template'), device=ScreenshotDevice(frame))
+        assert len(main.panel_finished_rows()) == 1
+        assert main.panel_finish_times() == [0, 60]
 
     def test_counter_with_k(self):
         assert parse_material('4.1K/24') == (4100, 24)

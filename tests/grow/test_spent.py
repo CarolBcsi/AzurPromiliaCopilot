@@ -12,7 +12,9 @@ import os
 
 import pytest
 
+from tasks.grow.gear import GEAR_SLOT_IDS
 from tasks.grow.grow import Seen
+from tasks.grow.keywords import Gear
 from tests.grow.account_sim import grow_on, grow_run, morning, random_account
 
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spent.json')
@@ -85,7 +87,8 @@ def test_faster(clock, monkeypatch):
     start = clock.now
     _, sim = spent_of(clock, monkeypatch, morning())
     assert clock.now - start < 450
-    assert sim.reads < 660
+    # 150 of them are the level of a piece during the flash after a tap on 强化
+    assert sim.reads < 810
 
 
 def test_last_level_is_in_the_log(clock, monkeypatch):
@@ -144,3 +147,54 @@ def test_tab_far_behind(clock, monkeypatch, name):
     sim.follow = 3.
     grow_run(main)
     assert [wrong for wrong in sim.wrong if wrong.startswith(('gear', 'soul'))] == []
+
+
+class TestGearTaps:
+    """Taps on 强化 of one piece, with what its levels cost and more"""
+
+    @staticmethod
+    def enhance(clock, monkeypatch, uni, goal, level=5, lost=(), delay=0., host=(0.3, 0.2)):
+        account = morning()
+        row, slot, (ident, _, quality) = next(
+            (row, slot, piece) for row, who in enumerate(account.who) for slot, piece in who.gear.items()
+            if Gear.find(piece[0]).max_level >= 12)
+        gear = Gear.find(ident)
+        account.who[row].gear[slot] = [ident, level, quality]
+        account.uni = uni
+        account.bag = {(table, item): 9999 for step in gear.levels[level:] for table, item, _ in step}
+        main, sim = grow_on(clock, monkeypatch, account)
+        sim.enhance_lost, sim.enhance_delay = set(lost), delay
+        sim.screenshot_cost, sim.ocr_cost = host
+        gained = main.gear_enhance(row, GEAR_SLOT_IDS.index(slot), 0, goal=goal, gear=gear, level=level)
+        paid = sum(step[-1][2] for step in gear.levels[level:level + gained])
+        assert sim.wrong == [] and account.uni == uni - paid
+        assert account.who[row].gear[slot][1] == level + gained
+        return gained, sim
+
+    @pytest.mark.parametrize('uni', [900_000, 5_000_000], ids=['exact', 'abbreviated'])
+    @pytest.mark.parametrize('level, goal', [(0, 1), (0, 5), (5, 12)])
+    @pytest.mark.parametrize('host', [(0.1, 0.03), (0.15, 0.05), (0.3, 0.05), (0.3, 0.2), (0.6, 0.4)])
+    def test_no_tap_into_the_flash(self, clock, monkeypatch, uni, level, goal, host):
+        # Issue #75: the 尤尼 drop at once, the next tap fell into the flash, nine of nine pieces stopped at +1.
+        # On a fast host one made as soon as the level had turned was lost too, the stats still faded in
+        gained, sim = self.enhance(clock, monkeypatch, uni, goal, level, host=host)
+        assert (gained, sim.enhance_taps, sim.flash_taps) == (goal - level, goal - level, 0)
+
+    @pytest.mark.parametrize('uni', [900_000, 5_000_000], ids=['exact', 'abbreviated'])
+    @pytest.mark.parametrize('lost', [{1}, {2}, {1, 3}])
+    def test_a_lost_tap_is_made_again(self, clock, monkeypatch, uni, lost):
+        gained, sim = self.enhance(clock, monkeypatch, uni, 7, lost=lost)
+        # Never a level more than decided on
+        assert (gained, sim.enhance_taps) == (2, 2 + len(lost))
+
+    @pytest.mark.parametrize('uni', [900_000, 5_000_000], ids=['exact', 'abbreviated'])
+    @pytest.mark.parametrize('delay', [3, 5, 7, 7.7, 9])
+    def test_slow_server(self, clock, monkeypatch, uni, delay):
+        gained, sim = self.enhance(clock, monkeypatch, uni, 7, delay=delay)
+        assert (gained, sim.enhance_taps) == (2, 2)
+        # Bought levels are out of the click record, also those that took the second wait
+        assert sim.records_removed.count('GEAR_ENHANCE_CONFIRM') == 2
+
+    def test_taps_that_do_nothing_end(self, clock, monkeypatch):
+        gained, sim = self.enhance(clock, monkeypatch, 900_000, 9, lost={2, 3})
+        assert (gained, sim.enhance_taps) == (1, 3)

@@ -299,8 +299,9 @@ class HomeState:
             station.queue.clear()
         elif len(seconds) == 1:
             left = seconds[0]
-            if len(station.queue) == 1 and station.until > now:
-                # one batch, just started or at work: the time it shows tells the pace of the kibo
+            if left and len(station.queue) == 1 and station.until > now:
+                # one batch, just started or at work: the time it shows tells the pace of the kibo, a finished one
+                # shows none
                 station.speed = round(min(max(station.speed * left / (station.until - now), 0.1), 2.), 3)
             station.until = now + left
         else:

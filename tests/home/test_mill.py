@@ -155,6 +155,16 @@ class TestCard:
         assert main.panel_materials([3]) == [(9055, 3)]
         assert card_quality(OCR_PANEL_NAME.ocr_single_line(main.device.image)) == 1
 
+    def test_full_queue(self, monkeypatch):
+        main = HomeMill(Config('template'), device=ScreenshotDevice(frame('mill_card_corn')))
+        monkeypatch.setattr(main, 'mill_open', lambda: True)
+        monkeypatch.setattr(main, 'panel_idle_rows', lambda: 0)
+        # Back when the queue is done, not at once for finished rows the game does not give
+        for finish, more in (([0, 30, 90, 150], True), ([0, 0, 0, 0], False)):
+            monkeypatch.setattr(main, 'panel_finish_times', lambda: finish)
+            assert main.mill() == finish
+            assert main.mill_more is more
+
     def test_guide_goes_by_the_name_of_the_card(self, monkeypatch):
         # the switch does not turn over: 优先低品质食材 stays, the name says the crop is plain
         main = HomeMill(Config('template'), device=ScreenshotDevice(frame('mill_card_corn')))

@@ -13,7 +13,7 @@ from module.base.words import has_word
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import page_home_building, page_home_cook, page_home_produce
 from tasks.home.base import GUIDE_GOLD_LEVEL, home_arg, known_player_level
-from tasks.home.building import BUILDING_LIST_DRAG, LIST_COLUMNS, HomeBuildingList
+from tasks.home.building import BUILDING_LIST_DRAG, LAYOUT_RESCAN_TTL, LIST_COLUMNS, HomeBuildingList
 from tasks.home.feed import HomeFeed, food_icons
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeProduct
 from tasks.home.needs import needs_save
@@ -25,6 +25,9 @@ from tasks.item.keywords import Item
 # Cooking buildings in 建筑管理: 烹饪锅 (10001) and upgraded 料理铺 (2027, same 5-tab ProductionPanel)
 COOKING_POT_ID = 10001
 KITCHEN_ID = 2027
+# Seconds after which a cooking building the homestead lacks is looked for again. A new one is found before that if
+# HomeBuild places it or a chore reads a NO.x never seen
+COOK_ABSENT_TTL = 24 * 3600
 
 # The tabs of the pot: 近期 全部 恢复 战斗 生存, every recipe is in 全部
 COOK_TABS = 5
@@ -151,17 +154,38 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             find=lambda: _pick(self.building_view_scan(targets=targets, layout=layout)[0]),
         )
         if tile is None:
+            end = 0
+
+            def read():
+                nonlocal end
+                found, anchors = self.building_view_scan(targets=targets, layout=layout, ocr_fallback=True)
+                end = max([end] + [number for number, _ in anchors])
+                return _pick(found)
+
             self.building_list_enter()
-            tile = BUILDING_LIST_DRAG.insight(
-                self,
-                find=lambda: _pick(
-                    self.building_view_scan(targets=targets, layout=layout, ocr_fallback=True)[0]
-                ),
-            )
+            tile = BUILDING_LIST_DRAG.insight(self, find=read)
+            if tile is None:
+                missing = ' or '.join(building.cn for building in targets)
+                if building_id is None:
+                    logger.warning(f'No {missing} in the building list')
+                elif not end or max(layout.slots, default=0) > end + LIST_COLUMNS:
+                    # Bubbles can hide each NO.x of the last row (JP 2026-12-25: NO.31, a mine), not of two rows
+                    logger.warning(f'No {missing} down to NO.{end}, the building list goes on after it')
+                else:
+                    # The player may do with the other one
+                    logger.info(f'The homestead has no {missing}')
+                    layout.mark_absent([building_id])
         layout.save()
-        if tile is None:
-            logger.warning('No 烹饪锅 or 料理铺 in the building list')
         return tile
+
+    def cook_is_absent(self, building_id):
+        """
+        Returns:
+            bool: If the homestead lacks the cooking building, by the last look at the whole list. That holds for
+                COOK_ABSENT_TTL, or LAYOUT_RESCAN_TTL if it left names unread
+        """
+        layout = self.building_layout()
+        return layout.marked_absent(building_id, ttl=COOK_ABSENT_TTL if layout.is_complete() else LAYOUT_RESCAN_TTL)
 
     def cook_open(self, building_id=None) -> bool:
         """
@@ -174,6 +198,8 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             return True
         if building_id is None and self.device.has_cached_screenshot() and self.ui_page_appear(page_home_cook):
             return True
+        if building_id is not None and self.cook_is_absent(building_id):
+            return False
         self.building_list_open()
         self.building_collect()
         tile = self.cook_find_tile() if building_id is None else self.cook_find_tile(building_id)
@@ -320,7 +346,8 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             self.panel_collect()
             kitchen_queued = self.cook_guide_queued_biscuits()
             kitchen_finish = self.panel_finish_times()
-        if feed and target > kitchen_queued:
+        # Without a pot the kitchen stays open
+        if feed and target > kitchen_queued and not self.cook_is_absent(COOKING_POT_ID):
             in_kitchen = False
             if self.cook_open(COOKING_POT_ID):
                 self.panel_collect()
