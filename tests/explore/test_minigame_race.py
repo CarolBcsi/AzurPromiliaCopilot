@@ -206,7 +206,7 @@ def test_t02_only_a_time_well_under_the_limit_is_gold(monkeypatch, clock, second
     monkeypatch.setattr(race, '_race', lambda *args: clock.tick(seconds) or True)
     monkeypatch.setattr(race_finish, 'claim_finish', claim)
     assert race.mount_race(ui, minigame_spec(10053)) == FAILED
-    claim.assert_called_once_with(ui, minigame_spec(10053), state)
+    claim.assert_called_once_with(ui, minigame_spec(10053), state, new=True)
 
 
 @pytest.mark.parametrize('safe, dashes', [(False, 0), (True, 1)])
