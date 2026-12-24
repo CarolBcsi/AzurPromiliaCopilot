@@ -1093,6 +1093,23 @@ def _face_guagua(ui: WorldMinigames, spec: MinigameSpec, npc) -> bool:
     return False
 
 
+def _straight_to(ui, npc, metres=15.) -> bool:
+    """
+    The last metres on foot without the nav mesh. 12-22 21:58:14 20111: landed 10.08 m from Guagua on a piece of the
+    mesh that is cut off by a prop, the route was refused and the round never started; 3 h earlier she walked it.
+    """
+    from tasks.map.control.waypoint import MotionModel, Waypoint
+
+    here = ui.minimap.position
+    if here is None or math.dist(here, npc[:2]) > metres or not ui.is_in_main():
+        return False
+    logger.info(f'T26: straight to Guagua, {math.dist(here, npc[:2]):.1f} m')
+    ui._goto(Waypoint(tuple(npc[:2]), threshold=2.6, speed='run', timeout=8., precise=True), end=True,
+             motion=MotionModel)
+    here = ui.minimap.position
+    return here is not None and math.dist(here, npc[:2]) <= 6.
+
+
 def _talk_round(ui: WorldMinigames, spec: MinigameSpec, npc) -> bool:
     """
     Walk round Guagua until 对话 is offered (prompt.open_prompt).
@@ -1238,13 +1255,23 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         # Live 12-19 21:46:47-47:03 12040: the walk back from the step out stopped 0.6 m off the arrival and the
         # Guagua approach (0.18-0.4 m) refused. The tick before is only logged: the entries that need the exact
         # arrival pose (12040's Guagua approach, the 20111 / 20112 stops) read it in place, never walk for it.
-        log_marker_tick(ui, spec, 'before', back=True, walk=spec.id not in (12040, 20111, 20112))
-    approach = pen_flank(ui, spec)
-    entered = None
-    if spec.id == 12040 and game_lang() == 'cn' and ui._has_nav_context():
-        from tasks.explore.minigames.dulu_guagua import approach_guagua
+        # With HERD_PLAN nobody walks for it: the tick of a won round is looked at on its own (runner, 12-24).
+        log_marker_tick(ui, spec, 'before', back=True, walk=not HERD_PLAN and spec.id not in (12040, 20111, 20112))
+    driver = approach = entered = None
+    if HERD_PLAN:
+        from tasks.explore.minigames.dulu_herd import prepare, walk_to
 
-        entered = approach_guagua(ui, spec, approach)
+        # Some seconds of planning, before the clock runs
+        driver = prepare(ui, spec, points['trigger'], animals)
+        ui._mg_dismount()
+        if walk_to(ui, spec, driver, points['npc']):
+            entered = _talk_round(ui, spec, points['npc']) or None
+    else:
+        approach = pen_flank(ui, spec)
+        if spec.id == 12040 and game_lang() == 'cn' and ui._has_nav_context():
+            from tasks.explore.minigames.dulu_guagua import approach_guagua
+
+            entered = approach_guagua(ui, spec, approach)
     if entered is False:
         # Runs 24-36 (12-19/20) lost 12040 to this measured approach alone. The row is offered wherever Guagua is in
         # reach: go round to it before giving the visit up.
@@ -1255,9 +1282,10 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         if approach:
             if not ui._mg_sprint_batch(spec.plane, approach, timeout=14.):
                 return FAILED
-        elif not ui._mg_move_to(spec.plane, points['npc'], threshold=2.6, allow_fly=False, timeout=15.0):
+        elif (not ui._mg_move_to(spec.plane, points['npc'], threshold=2.6, allow_fly=False, timeout=15.0)
+                and not _straight_to(ui, points['npc'])):
             return FAILED
-        if spec.id in (20111, 20112) and game_lang() == 'cn':
+        if spec.id in (20111, 20112) and game_lang() == 'cn' and not HERD_PLAN:
             from tasks.explore.minigames.dulu_fris_entry import fris_dialogue
 
             entered = fris_dialogue(ui, spec)
@@ -1291,7 +1319,7 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
             image = getattr(getattr(ui, 'device', None), 'image', None)
             if ui.appear(MG_HERD_SCORE_PANEL) and not _start_banner(image):
                 break
-    result = _herd_round(ui, spec, points, animals, params, total)
+    result = _herd_round(ui, spec, points, animals, params, total, driver)
     if result == FAILED and _round_running(ui):
         # Live 18:30 (10104, T05): a round left to run out its clock counted on the
         # 探索度 panel (201 -> 202) even below 1★. Never abandon a running round.
@@ -1339,7 +1367,7 @@ def _herd_wait_out(ui, spec, duration):
     return FAILED
 
 
-def _herd_round(ui, spec, points, animals, params, total):
+def _herd_round(ui, spec, points, animals, params, total, driver=None):
     here = ui.minimap.position
     if (here is not None and getattr(ui.minimap, 'plane', None) == spec.plane
             and math.dist(here, points['npc'][:2]) <= 6.):
@@ -1348,12 +1376,11 @@ def _herd_round(ui, spec, points, animals, params, total):
         # approach was lost after 13 s. The player stood still beside Guagua.
         ui.minimap.reckon(here, 6.)
     pen = points['trigger']
-    props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
     if HERD_PLAN:
-        from tasks.explore.minigames.dulu_herd import HerdRound, pen_rails
+        from tasks.explore.minigames.dulu_herd import HerdRound, prepare
 
         duration = float(params['gameDuration'])
-        play = HerdRound(ui, spec, pen, animals, props, duration, rails=pen_rails(spec, pen))
+        play = HerdRound(ui, spec, pen, animals, duration, driver or prepare(ui, spec, pen, animals))
         if not play.play():
             return FAILED
         elapsed = duration - play.left
@@ -1363,6 +1390,7 @@ def _herd_round(ui, spec, points, animals, params, total):
         if not ui.is_in_main() and not ui._mg_safe_exit():
             return FAILED
         return _herd_rewards(ui, spec, elapsed <= float(params['tier3']), won=True)
+    props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
     obstacles = props + [a[:2] for a in animals]
     # Railed pens (20004): the ways in through the rails and the wagon (dulu.pen_gaps)
     gaps = pen_gaps(spec, pen, ui.nav_walk(spec.plane)) if ui._has_nav_context() else []

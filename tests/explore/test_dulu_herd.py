@@ -1,49 +1,35 @@
-"""The herder of 嘟噜回巢: how a Dulu flees, which marker is which Dulu, and rounds played to their end in a model of
-the game (fleeing, marker and cone errors measured on our recordings)."""
+"""The herder of 嘟噜回巢: the ground round a pen, which marker is which Dulu, and rounds played to their end in a
+model of the game (dulu_game)."""
+import copy
 import math
-import random
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from tasks.explore.minigames import dulu, dulu_herd, escort
-from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.camera_track import CameraTrack
-from tasks.explore.minigames.dulu_herd import (Dulu, HerdRound, Marker, RoundOver, clock_left, follow, landmark_camera,
-                                               place)
-from tasks.explore.minigames.dulu_plan import FLEE_AT, FLEE_TO, PEN_RADIUS, flight, plan_step
-from tasks.map.control.waypoint import GotoController
+from tasks.explore.minigames.data import minigame_spec, minigame_specs
+from tasks.explore.minigames.dulu_field import Ground
+from tasks.explore.minigames.dulu_herd import (
+    Dulu,
+    Feet,
+    HerdRound,
+    Marker,
+    clock_left,
+    follow,
+    landmark_camera,
+    posts,
+    towards,
+    walk_to,
+)
+from tasks.explore.minigames.dulu_pens import PENS
+from tasks.explore.minigames.dulu_plan import Driver
+from tasks.map.route.walk import load_walk
+from tasks.map.world.world import FAILED
+from tests.explore.dulu_game import Errors, Game, parts
 
 ROUNDS = [s for s in minigame_specs() if s.type == 26]
-
-
-def _parts(spec):
-    pen = spec.object_world_pos(spec.objects_by_tag('trigger')[0])
-    animals = [spec.object_world_pos(o) for o in spec.objects_by_tag('qibo')]
-    props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
-    return pen, animals, props
-
-
-def test_a_dulu_ends_eight_and_a_half_metres_ahead_and_keeps_still_beyond():
-    moved, near = flight((0, 0), [(0, 6.), (0, -4.)], (0, 9.), (0, 14.))
-    assert FLEE_TO <= math.dist(moved[0], (0, 6.)) <= FLEE_TO + .6
-    assert tuple(moved[1]) == (0, 9.)
-    assert near[0] < PEN_RADIUS and near[1] == pytest.approx(5.)
-
-
-def test_the_plan_pushes_when_in_line_and_never_walks_into_the_flight_zone_from_the_side():
-    end, after, near = plan_step((0, 0), (0, 9.), (0, 15.))
-    assert abs(end[0]) <= end[1] / 1.7 and math.dist(after, (0, 15.)) < 6.
-    # Between the Dulu and the pen: go round it, it must not run away from the pen
-    end, after, near = plan_step((0, 9.), (0, 0.), (0, 14.))
-    assert math.dist(after, (0, 14.)) <= 14.5
-
-
-def test_a_forbidden_run_is_replaced_by_the_next_best_one():
-    first = plan_step((0, 0), (0, 9.), (0, 15.))[0]
-    other = plan_step((0, 0), (0, 9.), (0, 15.), lambda end, before, after: math.dist(end, first) > 2.)[0]
-    assert math.dist(other, first) > 2.
-    assert plan_step((0, 0), (0, 9.), (0, 15.), lambda *a: False) is None
 
 
 @pytest.mark.parametrize('text, seconds', [
@@ -62,7 +48,47 @@ def test_markers_of_a_recorded_look_find_their_dulu():
     assert {id(d) for d in shown} == {id(herd[1]), id(herd[2])}
     assert math.dist(herd[1].position, (613.5, 156.8)) < 3.
     assert math.dist(herd[2].position, (626., 176.5)) < 2.
-    assert abs(math.dist(herd[0].position, (628., 181.)) - 20.) < .1
+    # The game cuts 20.x off to 20
+    assert math.dist(herd[0].position, (628., 181.)) == pytest.approx(20.5)
+
+
+@pytest.mark.parametrize('x, y, metres, up, degrees', [
+    # 20111, 12-24 15:36, of Dulu nobody had come near yet
+    (273, 470, 33, .5, -150.6), (225, 380, 35, .4, -109.1), (224, 350, 30, -.1, -79.8), (235, 304, 40, -.2, -46.),
+    (278, 255, 31, .5, -29.9), (1040, 296, 34, .4, 47.2), (1051, 326, 27, .6, 71.9), (1054, 378, 32, .2, 107.3),
+    (1030, 438, 41, .5, 141.5),
+])
+def test_a_marker_on_the_rim_tells_the_direction(x, y, metres, up, degrees):
+    marker = Marker(x, y, metres, 'left' if x < 640 else 'right')
+    assert abs(marker.offset(up) - degrees) < 7.
+    # And with the direction known, how far the camera looks down
+    a = math.radians(degrees)
+    if abs(math.cos(a)) > .5:
+        assert marker.pitch(up, metres * math.cos(a), metres * math.sin(a)) == pytest.approx(dulu_herd.PITCH, abs=.07)
+
+
+def test_a_marker_on_the_rim_does_not_change_its_dulu_with_another_one():
+    # Both 20 m off, one behind her on the right, one ahead on the right. By the distance alone either could be either
+    behind, ahead = towards((0., 0.), 140., 20.5), towards((0., 0.), 60., 20.5)
+    herd = [Dulu(behind), Dulu(ahead)]
+
+    def rim(degrees):
+        a = math.radians(degrees)
+        ring = math.atan2(math.sin(a), dulu_herd.PITCH * math.cos(a))
+        return Marker(638 + 416 * math.sin(ring), 364 - 234 * math.cos(ring), 20, 'right')
+
+    follow(herd, [rim(60.), rim(140.)], (0., 0.), 4.)
+    assert math.dist(herd[0].position, behind) < 1. and math.dist(herd[1].position, ahead) < 1.
+    assert not any(d.missed for d in herd)
+
+
+def test_markers_are_given_out_for_the_least_metres_of_all():
+    # The first one's nearest marker is the only one the second can have
+    assert dulu_herd.give_out([[1., 2.], [1.5, 30.]], 2) == [1, 0]
+    assert dulu_herd.give_out([[1.], [2.]], 1) == [0, None]
+    # A marker far from all is still the one of the Dulu without any (it ran on unseen)
+    assert dulu_herd.give_out([[40.]], 1) == [0]
+    assert dulu_herd.give_out([[3.], [40.]], 0) == [None, None]
 
 
 def view(here, places, camera=0.):
@@ -93,6 +119,22 @@ def test_a_read_while_the_camera_turns_does_not_stay():
     assert abs(track.read() - 103.) < 1.
 
 
+@pytest.mark.parametrize('look', [.3, .8])
+def test_a_cone_read_backwards_for_six_seconds_loses(look):
+    # 20115, 12-19: 211, then 25-28 for 6 s at rest. The history is in seconds, faster looks do not shorten it
+    track = CameraTrack()
+    for k in range(int(8 / look)):
+        track.cone(211., k * look)
+    for k in range(int(5.9 / look)):
+        track.cone(26., 8. + k * look)
+        if k * look < 2.:
+            assert track.read() == pytest.approx(211.)
+    # What was read longer ago than that is gone
+    for k in range(int(8 / look)):
+        track.cone(26., 14. + k * look)
+    assert track.read() == pytest.approx(26.) and 14. - track.samples[0][2] < 10.
+
+
 def test_the_way_two_runs_went_outweighs_a_steady_misread():
     track = CameraTrack()
     for _ in range(4):
@@ -105,233 +147,258 @@ def test_the_way_two_runs_went_outweighs_a_steady_misread():
     assert not track.settled and track.read() == 30.
 
 
-def test_a_run_shows_the_camera(monkeypatch):
-    game = Game(minigame_spec(20113), 1, monkeypatch)
-    pen, animals, props = _parts(game.spec)
-    play = HerdRound(game, game.spec, pen, animals, props, game.duration)
-    # 20111, 12-22 18:25:20: aimed at 66 with 65 taken for the camera, went to 101
-    play.expected = (837.7, 1298.9), (839.5, 1299.7), 66. - 65.
-    play.check_run((839.4, 1298.8), 101.)
-    assert play.track.read() == pytest.approx(100. - GotoController.CONE_OFFSET)
+# ---- the ground and the plan ----
+def test_every_pen_is_open_on_one_side_and_reached_from_every_dulu():
+    assert set(PENS) == {s.id for s in ROUNDS}
+    for spec in ROUNDS:
+        pen, animals = parts(spec)
+        _, radius, rails = PENS[spec.id]
+        ground = Ground(pen, rails, None)
+        way = ground.at(ground.to_pen(radius), [a[:2] for a in animals])
+        assert all(w < 60 for w in way), (spec.id, way)
+        # A fence, not a hole in the ground: some way in is a detour
+        straight = [math.dist(a[:2], pen[:2]) for a in animals]
+        assert all(w > s - radius - 1. for w, s in zip(way, straight)), (spec.id, way, straight)
 
 
-class Game:
-    """Dulu that flee like the recorded ones, markers and cone with their errors."""
-
-    def __init__(self, spec, seed, monkeypatch, flips=.05, unseen=.06):
-        self.spec, self.rng = spec, random.Random(seed)
-        self.pen, animals, _ = _parts(spec)
-        self.dulu = [tuple(a[:2]) for a in animals]
-        self.total = len(self.dulu)
-        self.here = tuple(spec.object_world_pos(spec.objects_by_tag('npc')[0])[:2])
-        self.view = self.rng.uniform(0, 360)
-        self.now, self.duration = 0., float(spec.parsed_params()['gameDuration'])
-        self.flips, self.unseen = flips, unseen
-        self.map_camera = None
-        self.device = SimpleNamespace(image=None)
-        self.minimap = SimpleNamespace(update=self.fix)
-        self.steps = []
-        self.before, self.turned, self.facing = self.view, -9., None
-        game = self
-
-        class Clock:
-            def __init__(self, limit, count=0):
-                self.limit, self.since = limit, None
-
-            def start(self):
-                if self.since is None:
-                    self.since = game.now
-                return self
-
-            def clear(self):
-                self.since = None
-
-            def reached(self):
-                return game.now - self.since >= self.limit
-
-        monkeypatch.setattr(dulu_herd, 'Timer', Clock)
-        monkeypatch.setattr(dulu_herd, 'read_markers', lambda image: self.markers())
-        monkeypatch.setattr(dulu, 'escort_hud', lambda ui: self.left > 0 and bool(self.dulu))
-        monkeypatch.setattr(dulu, '_step', lambda ui, here, end, hop=False: self.stick(end))
-        monkeypatch.setattr(escort, '_herd_count', lambda ui, total: total - len(self.dulu))
-        monkeypatch.setattr(dulu_herd, 'OCR_HERD_CLOCK', SimpleNamespace(
-            ocr_single_line=lambda image: f'{int(self.left) // 60:02d}:{int(self.left) % 60:02d}:00'))
-
-    @property
-    def left(self):
-        return max(0., self.duration - self.now)
-
-    def loop(self, **kwargs):
-        for _ in range(12):
-            self.now += .35
-            yield
-
-    def appear(self, *args):
-        return False
-
-    def is_in_main(self):
-        return True
-
-    def _has_nav_context(self):
-        return False
-
-    def fix(self, *args, **kwargs):
-        # The minimap follows a drag late
-        view = self.before if self.now < self.turned + 1.1 else self.view
-        cone = view + self.rng.gauss(0, 3) + (self.rng.uniform(40, 180) if self.rng.random() < self.flips else 0)
-        return SimpleNamespace(position=self.here, camera=cone % 360, similarity=.97, local=True,
-                               rotation=self.facing)
-
-    def camera_set(self, target, **kwargs):
-        self.before, self.turned = self.view, self.now
-        self.view = (target - GotoController.CONE_OFFSET + self.rng.gauss(0, 6)) % 360
-        self.now += .7
-
-    def _mg_sprint_batch(self, plane, batch, timeout):
-        for point, _ in batch:
-            self.run(point[:2])
-        self.view = self.rng.uniform(0, 360)
-        return True
-
-    def markers(self):
-        read = []
-        for d in self.dulu:
-            if self.rng.random() < self.unseen:
-                continue
-            r = math.dist(self.here, d)
-            rel = math.radians(math.degrees(math.atan2(d[0] - self.here[0], d[1] - self.here[1])) - self.view + 4)
-            ahead, side = r * math.cos(rel) + 5.25, r * math.sin(rel)
-            if ahead > .5 and abs(side / ahead * 600) < 405:
-                read.append(Marker(640 + side / ahead * 600 + self.rng.gauss(0, 6), 360, round(r)))
-            else:
-                read.append(Marker(1055 if side > 0 else 225, 360, round(r), 'right' if side > 0 else 'left'))
-        return read
-
-    def stick(self, end):
-        """The run goes where the stick points seen from the real camera, not from the one we believe in."""
-        off = math.radians(self.view + GotoController.CONE_OFFSET - self.map_camera)
-        x, z = end[0] - self.here[0], end[1] - self.here[1]
-        self.run((self.here[0] + x * math.cos(off) + z * math.sin(off),
-                  self.here[1] - x * math.sin(off) + z * math.cos(off)))
-
-    def run(self, end):
-        self.steps.append((self.here, end))
-        length = math.dist(self.here, end)
-        heading = math.atan2(end[0] - self.here[0], end[1] - self.here[1]) + self.rng.gauss(0, .05)
-        length = max(.3, length * self.rng.gauss(1, .07))
-        at, gone = list(self.here), 0.
-        dulu_at = [list(d) for d in self.dulu]
-        bends = [self.rng.gauss(0, .17) for _ in dulu_at]
-        inside = set()
-        for _ in range(int((length / 4.25 + 1.8) / .05)):
-            s = min(4.25 * .05, length - gone)
-            gone += s
-            at[0] += math.sin(heading) * s
-            at[1] += math.cos(heading) * s
-            for i, d in enumerate(dulu_at):
-                r = math.dist(at, d)
-                if r < FLEE_AT or (r < FLEE_TO and length > gone):
-                    way = math.atan2(d[0] - at[0], d[1] - at[1]) + bends[i]
-                    d[0] += math.sin(way) * 5.5 * .05
-                    d[1] += math.cos(way) * 5.5 * .05
-                if math.dist(d, self.pen[:2]) < 2.:
-                    inside.add(i)
-        self.here, self.facing = tuple(at), math.degrees(heading) % 360
-        self.dulu = [tuple(d) for i, d in enumerate(dulu_at) if i not in inside]
-        self.now += length / 4.25 + .9
-
-    def play(self):
-        pen, animals, props = _parts(self.spec)
-        self.round = HerdRound(self, self.spec, pen, animals, props, self.duration)
-        return self.round.play()
+def test_what_stands_round_a_pen_is_no_ground_and_leaves_a_way_in():
+    for spec in ROUNDS:
+        pen, animals = parts(spec)
+        _, radius, rails = PENS[spec.id]
+        near = posts(spec, pen)
+        ground = Ground(pen, [*rails, *near], None)
+        assert not ground.is_free([(pen[0] + x, pen[1] + z) for x, z, *_ in near]).any(), spec.id
+        assert max(ground.at(ground.to_pen(radius), [a[:2] for a in animals])) < 60., spec.id
+    # 12-24 15:36: she ran against this ore twice and against Guagua in the opening
+    pen, _ = parts(minigame_spec(20111))
+    places = [(x, z) for x, z, *_ in posts(minigame_spec(20111), pen)]
+    for at in ((-16.7, 18.), (.1, -5.3)):
+        assert min(math.dist(at, p) for p in places) < .5
 
 
-@pytest.mark.parametrize('spec', ROUNDS, ids=lambda s: str(s.id))
-def test_every_round_brings_the_dulu_in(monkeypatch, spec):
-    won = 0
-    for seed in range(2):
-        game = Game(spec, seed, monkeypatch)
-        result = game.play()
-        assert result == (not game.dulu)
-        won += result
-    assert won >= 1
+def test_the_same_ground_blocked_twice_keeps_its_first_walls():
+    pen, _ = parts(minigame_spec(20113))
+    ground = Ground(pen, PENS[20113][2], None)
+    before = ground.free.copy()
+    Ground(pen, PENS[20113][2], None)
+    assert (ground.free == before).all()
 
 
-def test_a_dulu_out_of_sight_does_not_end_the_round(monkeypatch):
-    # Every second marker unread: the round goes on until the clock is out or all are in
-    game = Game(minigame_spec(20113), 1, monkeypatch, unseen=.5)
-    result = game.play()
-    assert result or game.left <= 0
+@pytest.fixture(scope='module')
+def driver():
+    """12040's plan on a flat ground, some seconds of work"""
+    patch = pytest.MonkeyPatch()
+    spec = minigame_spec(12040)
+    game = Game(spec, 0, patch)
+    patch.undo()
+    return game.driver
 
 
-def test_the_clock_running_out_is_no_win(monkeypatch):
-    # 20113, 12-21 22:20: the HUD left at 2/3 with the clock at 00:00 and was logged as 3/3
-    game = Game(minigame_spec(20113), 1, monkeypatch)
-    pen, animals, props = _parts(game.spec)
-    play = HerdRound(game, game.spec, pen, animals, props, game.duration)
-    play.herd = [Dulu(pen[:2])]
-    play.count, play.left = 2, 2.
-    assert play.result('hud') is False
-    play.left = 40.
-    assert play.result('hud') is True
-    play.herd = [Dulu((pen[0] + 20., pen[1]))]
-    assert play.result('hud') is False
+def again(driver):
+    """For a round of its own: a driver keeps what it blocked and worked out on the way"""
+    drive = copy.copy(driver.drive)
+    drive.ground = copy.copy(drive.ground)
+    return Driver(drive)
 
 
-def test_a_blocked_run_is_jumped_once_then_avoided(monkeypatch):
-    game = Game(minigame_spec(20113), 1, monkeypatch)
-    pen, animals, props = _parts(game.spec)
-    play = HerdRound(game, game.spec, pen, animals, props, game.duration)
-    play.expected = (0., 0.), (0., 6.), 0.
-    play.check_run((0., .5))
-    assert play.hopped == 'next' and not play.walls
-    play.hopped, play.expected = 'done', ((0., 0.), (0., 6.), 0.)
-    play.check_run((0., .5))
-    assert len(play.walls) == 1
-    assert not play.allowed((0., .5))((0., 6.), (0., 20.), (0., 20.))
-    assert play.allowed((0., .5))((0., -6.), (0., 20.), (0., 20.))
-    # Next to it the first blocked run counts
-    play.expected = (0., .5), (6., .5), 0.
-    play.check_run((.3, .5))
-    assert len(play.walls) == 2 and play.hopped is None
+def played(monkeypatch, driver, seed, **kwargs):
+    game = Game(minigame_spec(12040), seed, monkeypatch, driver=again(driver), **kwargs)
+    return game, game.play()
 
 
-def test_place_is_the_inverse_of_the_view():
-    x, z = place(Marker(640, 360, 10), (0., 0.), 4.)
-    assert math.dist((x, z), (0., 10.)) < .01
+# A faster screenshot: more looks, and one lost marker is lost for more of them
+FAST = dict(period=.3, again=.65, slow=.04)
 
 
-def test_dialog_ends_the_round(monkeypatch):
-    game = Game(minigame_spec(20113), 1, monkeypatch)
-    game.appear = lambda *a: True
-    pen, animals, props = _parts(game.spec)
-    play = HerdRound(game, game.spec, pen, animals, props, game.duration)
-    with pytest.raises(RoundOver):
-        play.look()
-    assert game.play() is False
+@pytest.mark.parametrize('errors', [{}, FAST], ids=['look .65 s', 'look .3 s'])
+def test_rounds_with_the_measured_errors_are_won(monkeypatch, driver, errors):
+    # 19 and 20 of 20 on the ground of 12040, 12-23: a single round can be lost
+    wins = 0
+    for seed in range(6):
+        game, won = played(monkeypatch, driver, seed, errors=Errors(**errors))
+        assert not won or not game.birds and game.now < game.duration
+        # Played to its end, the stick is up then
+        assert won or game.now >= game.duration - 1. or not game.birds
+        assert game.orders[-1][1] is None if game.orders else game.stick is None
+        wins += won
+    assert wins >= 5
 
 
-@pytest.mark.parametrize('brought', [True, False])
-def test_the_solver_plays_the_round_and_claims_what_it_won(monkeypatch, brought):
-    spec = minigame_spec(20113)
-    game = Game(spec, 0, monkeypatch, unseen=.06 if brought else 1.)
-    game.minimap.position = None
-    claimed = []
-    monkeypatch.setattr(escort, '_herd_rewards', lambda ui, s, tier, won: claimed.append((tier, won)) or 'done')
-    points = {o.tag: spec.object_world_pos(o) for o in spec.objects if o.tag}
-    result = escort._herd_round(game, spec, points, _parts(spec)[1], spec.parsed_params(), 3)
-    if brought:
-        assert result == 'done' and claimed[0][1] is True and game._mg_stars >= 1
-    else:
-        assert result == escort.FAILED and not claimed and game.left <= 0
+@pytest.mark.parametrize('turn', [.7, 1.4])
+def test_a_round_with_a_camera_speed_not_learnt_yet(monkeypatch, driver, turn):
+    # Nothing is measured while she runs, the view is read after every turn
+    game, won = played(monkeypatch, driver, 1, errors=Errors(turn=turn, turn_weak=0.))
+    assert won
 
 
-@pytest.mark.parametrize('centre, arrow, side', [
-    ((229, 330), '', 'left'), ((1032, 300), '', 'right'), ((561, 132), '', ''), ((866, 162), 'up', 'right'),
-    ((640, 566), '', 'right'), ((500, 300), 'left', ''),
-])
-def test_a_marker_at_the_rim_has_no_place(monkeypatch, centre, arrow, side):
-    monkeypatch.setattr(dulu, 'marker_centres', lambda image: [centre])
-    monkeypatch.setattr(dulu, '_range', lambda image, x, y: 20)
-    monkeypatch.setattr(dulu_herd, 'arrow_side', lambda image, point: arrow)
-    assert [m.side for m in dulu_herd.read_markers(None)] == [side]
+@pytest.mark.parametrize('period', [.3, .8])
+@pytest.mark.parametrize('gap, over', [(1.1, False), (3.5, True)])
+def test_a_panel_hidden_for_a_moment_does_not_end_the_round(monkeypatch, driver, period, gap, over):
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver), errors=Errors(period=period, slow=0.))
+    hud = dulu.escort_hud
+    monkeypatch.setattr(dulu, 'escort_hud', lambda ui: hud(ui) and not 12. < game.now < 12. + gap)
+    game.play()
+    assert (game.now < 17.) is over
+
+
+def test_a_dulu_without_its_marker_is_never_pushed(monkeypatch, driver):
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver),
+                errors=Errors(unseen=1., unseen_rim=1., again=1., ghost=0.))
+    pushed = []
+    decide = game.driver.decide
+
+    def watched(here, dulu, others, now, push=True):
+        out = decide(here, dulu, others, now, push)
+        pushed.append((out[1], game.round.target.missed))
+        return out
+
+    monkeypatch.setattr(game.driver, 'decide', watched)
+    steered = []
+    monkeypatch.setattr(game.joystick, 'steer', lambda heading, run=False: (
+        steered.append(game.round.target.missed if pushed[-1][0] else 0), game.steer(heading, run)))
+    assert not game.play()
+    # The round is played to its clock, and a push stops UNSEEN seconds after the last look with the marker
+    assert game.now >= game.duration
+    assert max(steered) <= dulu_herd.UNSEEN
+    assert any(push for push, _ in pushed)
+
+
+def test_a_ride_on_the_way_does_not_slow_the_herder_down(monkeypatch, driver):
+    # On a mount the stick is pushed 40 px, on foot that is a walk
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver))
+    game.nav_riding = game.nav_flying = True
+    monkeypatch.setattr(game, 'appear', lambda button, **kwargs: game.now > 5.)
+    game.play()
+    assert not game.nav_riding and not game.nav_flying
+
+
+def test_a_dialog_ends_the_round_with_the_stick_up(monkeypatch, driver):
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver))
+    monkeypatch.setattr(game, 'appear', lambda button, **kwargs: game.now > 20.)
+    assert not game.play()
+    assert game.now < 23. and (game.orders[-1][1] if game.orders else game.stick) is None
+
+
+@pytest.mark.parametrize('left, metres, won', [(40., 4., True), (40., 25., False), (3., 4., False)])
+def test_a_round_whose_hud_left_is_won_only_with_time_and_the_last_dulu_at_the_pen(monkeypatch, driver, left, metres,
+                                                                                  won):
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver))
+    pen, animals = parts(game.spec)
+    played_round = HerdRound(game, game.spec, pen, animals, game.duration, game.driver)
+    played_round.left = left
+    played_round.herd = [Dulu((pen[0] + metres, pen[1]))]
+    assert played_round.result('hud') is won
+    assert not played_round.result('clock') and played_round.result('won')
+
+
+# ---- what is in her way ----
+def test_she_jumps_where_she_is_held_up_and_goes_round_what_stays():
+    jumps, blocked = [], []
+    feet = Feet(SimpleNamespace(joystick=SimpleNamespace(jump=lambda: jumps.append(1))),
+                lambda point, radius: blocked.append((point, radius)))
+    # She gets on
+    for k in range(10):
+        feet.run((0., k * 1.2), 0., k * .4)
+    assert not jumps and not blocked
+    at = 0., 9 * 1.2
+    for k in range(10, 32):
+        feet.run(at, 0., k * .4)
+    # Once a step, then an obstacle ahead, larger as long as she stays there
+    assert len(jumps) == 1
+    sizes = [r for _, r in blocked]
+    assert sizes[:3] == [.6, 1.2, 2.4] and max(sizes) == 2.4
+    assert all(p[1] > at[1] for p, _ in blocked)
+    # Standing on purpose is no hold-up
+    feet.stood()
+    feet.run(at, 0., 99.)
+    assert len(jumps) == 1
+
+
+def test_no_obstacle_closes_the_way_into_the_pen(driver):
+    herder = again(driver)
+    pen, radius = herder.ground.centre, herder.drive.radius
+    animals = [a[:2] for a in parts(minigame_spec(12040))[1]]
+    for degrees in range(0, 360, 10):
+        herder.block(towards(pen, degrees, radius + 2.4), 2.4)
+    assert herder.ground.is_free([towards(pen, d, radius) for d in range(0, 360, 10)]).any()
+    ground = driver.ground
+    assert max(ground.at(ground.to_pen(radius), animals)) < 60.
+
+
+def test_a_step_is_jumped_up(monkeypatch, driver):
+    # The pier of 20111, 12-24: 25 s and 12 s lost at its edge. Here a step lies between her and every Dulu
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver), errors=Errors(posts=0, steps=0))
+    ahead = min((b.home for b in game.birds), key=lambda p: math.dist(p, game.here))
+    a = math.atan2(ahead[0] - game.here[0], ahead[1] - game.here[1])
+    game.edges = [(game.here[0] + 3 * math.sin(a), game.here[1] + 3 * math.cos(a), math.sin(a), math.cos(a), 40.)]
+    jumps, jump = [], game.joystick.jump
+    monkeypatch.setattr(game.joystick, 'jump', lambda: (jumps.append(game.now), jump()))
+    assert game.play()
+    assert jumps
+
+
+# ---- the way to Guagua ----
+@pytest.mark.parametrize('walked, talked, asked', [(True, True, 0), (True, False, 1), (False, True, 1)])
+def test_the_round_starts_from_the_walk_or_from_the_ways_known_before(monkeypatch, walked, talked, asked):
+    calls = []
+    ui = SimpleNamespace(
+        _mg_dismount=lambda: calls.append('foot'), _mg_move_to=lambda *a, **k: calls.append('route') or True,
+        _mg_trigger_prompt=lambda *a, **k: calls.append('prompt') or 'row')
+    monkeypatch.setattr(escort, '_real_minimap', lambda ui: False)
+    monkeypatch.setattr(dulu_herd, 'prepare', lambda *a: calls.append('plan') or 'driver')
+    monkeypatch.setattr(dulu_herd, 'walk_to', lambda ui, spec, driver, to: calls.append('walk') or walked)
+    monkeypatch.setattr(escort, '_talk_round', lambda *a: calls.append('talk') or talked)
+    monkeypatch.setattr(escort, '_start_herd', lambda *a: calls.append('start') and False)
+    assert escort.dulu_herding(ui, minigame_spec(20111)) == FAILED
+    # The plan and the walk before the clock runs, on foot
+    assert calls[:3] == ['plan', 'foot', 'walk'] and calls[-1] == 'start'
+    assert calls.count('prompt') == calls.count('route') == asked
+
+
+@pytest.mark.parametrize('plid, mesh', [(12040, False), (20111, True), (20112, True), (20114, False)])
+def test_the_way_from_the_tent_to_guagua(monkeypatch, plid, mesh):
+    # 12040, 12-24: the steps along the fence left their lane and the round was not started. The tents of 20111 and
+    # 20112 stand on a pier and on a ledge the mesh leaves out
+    spec = minigame_spec(plid)
+    pen, _ = parts(spec)
+    _, radius, rails = PENS[plid]
+    ground = Ground(pen, [*rails, *posts(spec, pen)], load_walk(spec.plane).mesh if mesh else None)
+    npc = spec.object_world_pos(spec.objects_by_tag('npc')[0])
+    if mesh:
+        x, z = ground.x + pen[0] - npc[0], ground.z + pen[1] - npc[1]
+        way = ground.spread(np.where(np.hypot(x, z) < 1.9, 0., np.inf))
+        assert not np.isfinite(ground.at(way, [spec.pos[:2]])[0])
+    game = Game(spec, 3, monkeypatch, driver=Driver(SimpleNamespace(ground=ground, radius=radius)))
+    game.here = game.ground.nearest(spec.pos[:2])
+    assert walk_to(game, spec, game.driver, npc)
+    assert math.dist(game.here, npc[:2]) < 3.5 and game.now < 20.
+    assert game.orders[-1][1] is None
+
+
+def test_no_way_to_guagua_ends_with_the_stick_up(monkeypatch):
+    spec = minigame_spec(12040)
+    pen, _ = parts(spec)
+    ground = Ground(pen, PENS[12040][2], None)
+    game = Game(spec, 0, monkeypatch, driver=Driver(SimpleNamespace(ground=ground, radius=2.)))
+    game.here = spec.pos[:2]
+    # Nothing moves her
+    monkeypatch.setattr(game, 'move', lambda place, heading, metres: place)
+    assert not walk_to(game, spec, game.driver, spec.object_world_pos(spec.objects_by_tag('npc')[0]), timeout=9.)
+    assert game.now < 12. and game.orders[-1][1] is None
+
+
+@pytest.mark.parametrize('metres, reached, ok', [(10.1, True, True), (10.1, False, False), (22., True, False)])
+def test_the_last_metres_to_guagua_without_a_route(metres, reached, ok):
+    # 12-22 21:58:14 20111: 10.08 m off on a piece of the mesh that is cut off
+    npc = 100., 200., 5.
+    ui = SimpleNamespace(minimap=SimpleNamespace(position=(npc[0] + metres, npc[1])), is_in_main=lambda: True)
+    walks = []
+
+    def goto(waypoint, end, motion):
+        walks.append(waypoint)
+        if reached:
+            ui.minimap.position = npc[0] + 2., npc[1]
+
+    ui._goto = goto
+    assert escort._straight_to(ui, npc) is ok
+    assert len(walks) == (metres < 15)
