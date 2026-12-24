@@ -16,7 +16,6 @@ from tasks.item.keywords import Item
 from tasks.kibo_planner import model as kibo_model
 from tasks.kibo_planner.model import KiboBillRow, KiboGoal, KiboPlan
 from tasks.planner.model import CharacterState, GearState, Need, Plan, StarState, Targets
-from tasks.planner.scan import ABSENT_LOOKS
 from tests.sim import SimDevice
 
 HIGH = GiftBox.find(1520003)  # 高级星赐启辉礼盒: one 辉 rune of 14
@@ -27,6 +26,7 @@ KIBO_ITEM = tuple(ECHO.contents[0][:2])
 GEAR = (GearState(slot=1, gear=1372111, level=0),)
 UNREAD = tuple(GearState(slot=slot, gear=0) for slot in range(1, 6))
 STAR = StarState(rank=7, slotted=(False,) * 5)
+DAYS = ['2026-12-23', '2026-12-24', '2026-12-25']
 
 
 def member(name, gear=GEAR, star=STAR):
@@ -99,7 +99,7 @@ class TestUnread:
     def test_member_of_another_account(self, main):
         # TeamSet planned with a character this account does not have: nothing waits for it
         main.members['莉莉'] = None
-        main.absent['莉莉'] = ABSENT_LOOKS
+        main.absent['莉莉'] = DAYS
         opened = self.opened(main.select_plan(self.plan(), self.BOXES)[0])
         assert opened[ESSENCE] == {'源千代', '兰香子'} and opened[ECHO] == {'kibo'}
         assert not main.lines and not main.held
@@ -168,7 +168,7 @@ class TestRun:
         monkeypatch.setattr(main.config, 'task_delay', lambda **kwargs: None)
         monkeypatch.setattr(B, 'plan_load', lambda config: plan)
         monkeypatch.setattr(B, 'plan_save', lambda config, plan: saved.append(plan))
-        main.absent['米蒂'] = 1
+        main.absent['米蒂'] = DAYS[:1]
         BagBox.run.__wrapped__(main) if hasattr(BagBox.run, '__wrapped__') else main.run()
         return main.config.SelectBoxHeld, saved
 
@@ -177,7 +177,7 @@ class TestRun:
         plan = Plan(time=now, player_level=60, characters=[member('末音')], targets=[Targets()],
                     unread={'末音': '武器'})
         held, saved = self.run(monkeypatch, plan)
-        assert held.Eta == '末音 武器没读到' and saved[0].absent == {'米蒂': 1}
+        assert held.Eta == '末音 武器没读到' and saved[0].absent == {'米蒂': DAYS[:1]}
         # The next day all of it is read
         plan.unread = {}
         held, _ = self.run(monkeypatch, plan)
@@ -203,11 +203,14 @@ def test_line_in_the_language_of_the_game(monkeypatch):
 
 
 def test_plan_file():
-    plan = Plan(unread={'末音': '武器', 'team row 2': ''}, absent={'米蒂': 2})
+    plan = Plan(unread={'末音': '武器', 'team row 2': ''}, absent={'米蒂': DAYS[:2]})
     again = Plan.from_json(plan.to_json())
     assert again.unread == plan.unread and again.absent == plan.absent
     # 0.4.23 has a list of the names
     assert Plan.from_json({'unread': ['末音']}).unread == {'末音': ''} and Plan.from_json({'time': 1}).unread == {}
+    # A file without the days: nothing was looked for yet, a bare number is no three looks
+    for data in ({'time': 1}, {'time': 1, 'absent': {'米蒂': 3}}):
+        assert Plan.from_json(data).absent == {} and Plan.from_json(data).time == 1
 
 
 def test_items_have_keywords():

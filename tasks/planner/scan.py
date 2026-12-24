@@ -37,6 +37,7 @@ from assets.planner.asset import (
     REPLACE_UNEQUIP,
 )
 from module.base.button import ClickButton, get_button
+from module.base.server_day import server_day
 from module.ocr.ocr import Ocr, to_halfwidth
 from module.ui.draggable_list import DragList
 from tasks.combat.keywords import CharacterKit
@@ -53,9 +54,9 @@ from tasks.planner.model import AVATAR, TEAM_ROW, CharacterState, GearState, Sou
 OCR_NAME_REPLACE = (('梵', '芃'), ('凡', '芃'))
 # Characters in a row whose 装备替换 does not open, until it is not tried any more in this run
 UNREAD_STOP = 3
-# Looks through the whole roster without a character, until the account is taken not to have it. One is not enough: it
-# stays in the plan until then, and select boxes stay closed for it
-ABSENT_LOOKS = 3
+# Server days with a look through the whole roster without a character, until the account is taken not to have it. It
+# stays in the plan until then, and select boxes stay closed for it: opened for those after it they cannot be closed
+ABSENT_DAYS = 3
 
 
 def match_non_avatar_kit(text: str):
@@ -432,7 +433,7 @@ class PlannerScan(GrowGear):
     def absent(self):
         """
         Returns:
-            dict[str, int]: Plan.absent, with the looks of this run
+            dict[str, list[str]]: Plan.absent, with the looks of this run
         """
         old = plan_load(self.config)
         return dict(old.absent) if old is not None else {}
@@ -440,9 +441,9 @@ class PlannerScan(GrowGear):
     def is_absent(self, name):
         """
         Returns:
-            bool: If the account does not have this character, after ABSENT_LOOKS looks
+            bool: If the account does not have this character, after looks on ABSENT_DAYS days
         """
-        return self.absent.get(name, 0) >= ABSENT_LOOKS
+        return len(self.absent.get(name, ())) >= ABSENT_DAYS
 
     def planner_character(self, row):
         """
@@ -633,7 +634,7 @@ class PlannerScan(GrowGear):
         it is selected. After unread_stop it is not looked for if the plan before has it.
 
         A character that is not found is taken from the plan before, but not for good: that plan may be one of another
-        account. After ABSENT_LOOKS looks through the whole roster without it, it is out.
+        account. After looks through the whole roster on ABSENT_DAYS server days without it, it is out.
 
         Returns:
             tuple[CharacterState | None, bool]: (state, roster_was_scrolled), the state None if the account does not
@@ -647,12 +648,13 @@ class PlannerScan(GrowGear):
         if state is not None:
             return state, scrolled
         logger.warning(f'{name} not found on the roster' + ('' if sure else ', not every character was read'))
-        if sure:
-            # One a run, however often it is looked for
-            old = plan_load(self.config)
-            self.absent[name] = 1 + (old.absent.get(name, 0) if old is not None else 0)
+        if sure and not self.is_absent(name):
+            # One a day, however often it is looked for: a bad evening is not three looks
+            days = self.absent.setdefault(name, [])
+            if server_day() not in days:
+                days.append(server_day())
         if self.is_absent(name):
-            logger.info(f'{name} not on the roster {self.absent[name]} times, the account does not have them')
+            logger.info(f'{name} not on the roster on {self.absent[name]}, the account does not have them')
             return None, scrolled
         state = self.planner_not_read(name)
         if state is None and not sure:

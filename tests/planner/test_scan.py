@@ -8,6 +8,7 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from module.base.button import ClickButton, get_button
+from module.base.server_day import server_day
 from module.config.config import Config
 from module.ocr.ocr import Digit, Ocr
 from tasks.grow.keywords import ExpItem, TalentRune
@@ -25,6 +26,7 @@ from tasks.planner.stock import (
     parse_uni, resolve_rune_box)
 from tests.sim import SimDevice
 
+DAYS = ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23']
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -591,9 +593,9 @@ class TestNotRead:
         # One of the plan before stays in it
         assert main.planner_find_character('涂山小玉', {})[0].gear == tried.old['涂山小玉'].gear
         assert set(main.unread) == unread | {'涂山小玉'}
-        # Counted for a look that read everyone, once in a run
+        # Counted for a look that read everyone, once a day
         main.planner_find_character('米蒂', {})
-        assert main.absent == ({'米蒂': 1, '涂山小玉': 1} if ring == 2 else {})
+        assert main.absent == ({name: [server_day()] for name in ('米蒂', '涂山小玉')} if ring == 2 else {})
 
     @pytest.fixture
     def three(self, main, tried, monkeypatch):
@@ -603,41 +605,44 @@ class TestNotRead:
         monkeypatch.setattr(planner_scan, 'roster_selected', lambda image: 2)
         return tried
 
-    def look(self, main, name):
-        """The next run looks for it"""
+    def look(self, main, tried, monkeypatch, name, day):
+        """A run of the server day `day` looks for it, after the plan of the last run was saved"""
+        monkeypatch.setattr(planner_scan, 'server_day', lambda: day)
+        tried.absent = Plan.from_json(Plan(absent=main.absent).to_json()).absent
         for attr in ('unread', 'unsure', 'absent'):
             main.__dict__.pop(attr, None)
         return main.planner_find_character(name, {})[0]
 
-    def test_not_of_this_account(self, main, three):
+    def test_not_of_this_account(self, main, three, monkeypatch):
         # The config was used with another account before: its character leaves the plan, not at the first look
-        for looks in (1, 2):
-            assert self.look(main, '涂山小玉').level == 60
-            assert main.absent == {'涂山小玉': looks} and main.unread == {'涂山小玉': ''}
-            three.absent = main.absent
-        assert self.look(main, '涂山小玉') is None
+        for days in (1, 2):
+            # The Planner runs again after 30 minutes: the same day, no second look
+            for _ in range(2):
+                assert self.look(main, three, monkeypatch, '涂山小玉', DAYS[days - 1]).level == 60
+                assert main.absent == {'涂山小玉': DAYS[:days]} and main.unread == {'涂山小玉': ''}
+        assert self.look(main, three, monkeypatch, '涂山小玉', DAYS[2]) is None
         # Nothing waits for it any more, also when a later look does not reach the end
         assert main.is_absent('涂山小玉') and not main.unread
-        three.absent = main.absent
         del three.old['涂山小玉']
         main.avatars.clear()
-        assert main.planner_find_character('涂山小玉', {})[0] is None and not main.unread
+        assert self.look(main, three, monkeypatch, '涂山小玉', DAYS[3]) is None
+        assert not main.unread and main.absent == {'涂山小玉': DAYS[:3]}
 
-    def test_looks_in_a_row(self, main, three):
+    def test_found_again(self, main, three, monkeypatch):
         # On the roster again: the count starts from nothing
-        three.absent = {'末音': 2, '涂山小玉': 2}
-        assert self.look(main, '末音').level == 70
-        assert main.absent == {'涂山小玉': 2}
+        main.absent.update({'末音': DAYS[:2], '涂山小玉': DAYS[:2]})
+        assert self.look(main, three, monkeypatch, '末音', DAYS[2]).level == 70
+        assert main.absent == {'涂山小玉': DAYS[:2]}
 
     # A name that is not read is the avatar's. With two of them one is another character, maybe this one; with none the
     # name of the avatar was taken for that of a character
     @pytest.mark.parametrize('avatars', [(), (MYSELF, (70, 0, AVATAR, 3000, 50))])
     def test_not_one_avatar(self, main, three, avatars):
-        three.absent = {'涂山小玉': 2}
+        three.absent = {'涂山小玉': DAYS[:2]}
         main.avatars.clear()
         main.avatars.update(avatars)
         assert main.planner_find_character('涂山小玉', {})[0].level == 60
-        assert main.absent == {'涂山小玉': 2} and main.unread == {'涂山小玉': ''}
+        assert main.absent == {'涂山小玉': DAYS[:2]} and main.unread == {'涂山小玉': ''}
 
     # Her portrait is tapped, 详情 still shows the one before: she looks like nobody that is there
     @pytest.mark.parametrize('views, absent', [
@@ -646,7 +651,7 @@ class TestNotRead:
         # The first of the view shows the last of the one before, which is still in sight
         ((('末音', '莉莉', '兰香子'), ('兰香子', '兰香子', '卡塔露')), 2)])
     def test_tap_not_taken(self, main, tried, monkeypatch, views, absent):
-        tried.absent = {'涂山小玉': 2}
+        tried.absent = {'涂山小玉': DAYS[:2]}
         left, now = list(views), []
 
         def drag(main):
@@ -657,7 +662,7 @@ class TestNotRead:
         monkeypatch.setattr(main, 'character_enter', lambda: None)
         monkeypatch.setattr(main, 'character_detail_at', lambda y: (70, 0, now[y], 4000, 60))
         main.planner_find_character('涂山小玉', dict.fromkeys(range(planner_scan.ROSTER_VISIBLE), '源千代'))
-        assert main.absent == {'涂山小玉': absent}
+        assert len(main.absent['涂山小玉']) == absent
 
     def test_avatars_are_told_apart(self, clock, monkeypatch):
         main = Planner(Config('template'), device=SimDevice(clock))

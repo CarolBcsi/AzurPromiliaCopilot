@@ -689,8 +689,9 @@ class Plan:
     # not for what cannot be undone: how old they are is not known. Name -> the words of what it is, '武器 手饰', '' for
     # all of them
     unread: Dict[str, str] = field(default_factory=dict)
-    # Name -> looks in a row through the whole roster that did not find them, see scan.ABSENT_LOOKS
-    absent: Dict[str, int] = field(default_factory=dict)
+    # Name -> server days with a look through the whole roster that did not find them, none since that did. See
+    # scan.ABSENT_DAYS
+    absent: Dict[str, List[str]] = field(default_factory=dict)
 
     def rows(self):
         """
@@ -762,7 +763,8 @@ class Plan:
                    stock_full=data.get('stock_full', not data.get('partial', False)),
                    # A list of the names in 0.4.23
                    unread=dict(unread) if isinstance(unread, dict) else dict.fromkeys(unread, ''),
-                   absent=dict(data.get('absent', {})))
+                   # Only days count: a number does not say when the looks were
+                   absent={name: days for name, days in data.get('absent', {}).items() if isinstance(days, list)})
 
     def target_level(self, index):
         """
