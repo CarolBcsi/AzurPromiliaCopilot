@@ -1664,7 +1664,8 @@ class MapControl(MountSnackMixin, NavState):
 
         Returns:
             tuple[tuple[float, float] | None, float | None]: Where it hovers, None if it does not come to rest, is lost
-                or no flyer any more; and the bearing of the view, None if the last two looks do not agree on it
+                or no flyer any more; and the bearing of the view, None if the two looks its speed is from, 0.25 s
+                apart or more, do not agree on it: from one quick look to the next a turning view agrees as well
         """
         joystick = self.joystick
         # For the log, should she fly on
@@ -1675,7 +1676,7 @@ class MapControl(MountSnackMixin, NavState):
         released = start = time.time()
         last = None
         again = False
-        speeds, cones = [], []
+        speeds = []
         while True:
             now = self.map_screenshot()
             if not self.is_flying() or self.nav_interrupted():
@@ -1683,9 +1684,8 @@ class MapControl(MountSnackMixin, NavState):
             result = self.minimap.update(self.device.image, now=now, rotation=False)
             if result.position is not None and result.local:
                 self.device.stuck_record_clear()
-                cones = [*cones[-1:], result.camera]
                 if last is None:
-                    last = (now, result.position)
+                    last = (now, result.position, result.camera)
                 elif now - last[0] >= 0.25:
                     speed = distance(last[1], result.position) / (now - last[0])
                     speeds.append(f'{now - released:.1f}s {speed:.1f}')
@@ -1693,8 +1693,8 @@ class MapControl(MountSnackMixin, NavState):
                         if again:
                             logger.info(f'Fly hover: stands after the second touch, m/s by time: {", ".join(speeds)}')
                         view = None
-                        if None not in cones and abs(angle_diff(*cones)) <= 15.:
-                            view = (cones[-1] + GotoController.CONE_OFFSET) % 360.
+                        if None not in (last[2], result.camera) and abs(angle_diff(last[2], result.camera)) <= 15.:
+                            view = (result.camera + GotoController.CONE_OFFSET) % 360.
                         return result.position, view
                     if not again and speed > 3. and last[0] - start > 0.8:
                         logger.info(f"Fly hover: flies on after the release ({held}), stick now "
@@ -1703,7 +1703,7 @@ class MapControl(MountSnackMixin, NavState):
                         joystick.rest()
                         again = True
                         start = time.time()
-                    last = (now, result.position)
+                    last = (now, result.position, result.camera)
             if now - start > self.FLY_HOVER_TIMEOUT:
                 if last is not None:
                     logger.info(f'Fly hover: the mount flies on without the stick ({held}), '

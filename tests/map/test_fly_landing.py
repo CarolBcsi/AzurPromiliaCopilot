@@ -369,6 +369,27 @@ def test_closing_in_follows_a_view_that_turns(turn, monkeypatch):
     assert sum(metres <= 4. for metres in off) >= 16, off
 
 
+@pytest.mark.parametrize('look_s', [0.06, 0.3])
+@pytest.mark.parametrize('turn_speed,known', [(0., True), (90., False)])
+def test_a_view_that_turns_is_not_read_as_steady(turn_speed, known, look_s, monkeypatch):
+    # From one look of 60 ms to the next it turns by 5 degrees only
+    nav, clock = _DummyNav(), [0.]
+    monkeypatch.setattr(control.time, 'time', lambda: clock[0])
+    nav._flying = nav._mounted = True
+    nav.nav_interrupted = lambda: None
+    nav.joystick = type('Stick', (), {'release': lambda self: None})()
+    nav.minimap.update = lambda *_a, **_kw: type('Fix', (), {
+        'position': (0., 0.), 'local': True, 'camera': 40. + turn_speed * clock[0]})()
+
+    def look():
+        clock[0] += look_s
+        return clock[0]
+
+    nav.map_screenshot = look
+    position, view = nav._fly_hover()
+    assert position == (0., 0.) and (view is not None) == known
+
+
 class TestGettingOff:
     """What fly_land() touches, on a mount that hovers, one that never does, and when she is off it already"""
 
