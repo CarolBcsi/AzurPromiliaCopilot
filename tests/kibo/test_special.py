@@ -603,7 +603,7 @@ class Catcher(SpecialKiboCatch):
     def special_marker(self, seconds=1.2):
         return self.marker
 
-    def special_read_name(self, marker=None):
+    def special_name_here(self, sign=None):
         return self.name
 
     def special_end(self):

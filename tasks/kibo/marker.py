@@ -58,8 +58,8 @@ FAR_FIRST_SCALE = 0.40
 FAR_SCALES = (0.38, 0.39, 0.40, 0.41)
 # A doubtful one is not dropped, it is looked at twice like every one (LOOK_CONFIRM, special_once). The metres below it
 # count: from this many on it may be so much less similar, with fewer it has to be so much more, for a digit that was
-# lost: none is small so near. Unread they tell nothing. In 400 frames from the mount nothing else was above 0.733, one
-# marker of a 珍迹 kibo at 56 m had 0.79; a picture of a race had 0.740 with 「2m」
+# lost: of 56 real ones on 1927 frames from the mount one was small that near (23 m). Unread they tell nothing. What was
+# none on these frames: 0.740 at most with metres, 「2m」 in a race, 0.733 without
 FAR_DOUBT = 0.06
 FAR_METRES = 30
 # Centre and half axes of the ellipse that holds the markers, px. Measured on the recordings to 1 px

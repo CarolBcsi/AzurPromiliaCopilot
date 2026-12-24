@@ -13,8 +13,10 @@ from module.config.config import Config
 from tasks.combat.enemy import enemy_bars
 from tasks.kibo import catch, shiny, special_catch
 from tasks.kibo.catch import AIM_CANCEL, KiboCatchUI
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.marker import SpecialMarker, marker_over_crosshair, special_markers
 from tasks.kibo.plate import KiboPlate
+from tasks.kibo.special import special_kind
 from tasks.kibo.special_catch import AIM_LOOK, SpecialKiboCatch
 from tasks.kibo.special_plate import (
     SpecialPlate, is_special_word, name_below, read_special, special_fight_plates, special_plate_name, special_plates)
@@ -519,6 +521,53 @@ class TestUnreadName:
         assert kept in seen['name'] and seen['name'] == last['name']
         assert bool(seen.get('unread')) == (not caught)
         assert ('名字看不清' in told[1]['action']) == (not caught)
+
+    @pytest.mark.parametrize('plate, kind, caught, notice, label', [
+        # Live 12-25: the plate at the throw said 星彩黑白无安, the notice of the catch only 黑白无安
+        ('星彩黑白无安', '', '黑白无安', True, '星彩奇波 星彩黑白无安'),
+        ('', '', '黑白无安', True, '特殊奇波 黑白无安'), ('', '', '辣鸡', False, '闪光奇波 辣鸡'),
+        ('辣鸡', 'Flash', '辣鸡', True, '闪光奇波 辣鸡'), ('', 'Flash', '星彩棕木鹿', False, '星彩奇波 星彩棕木鹿')])
+    def test_what_tells_the_kind_of_a_catch(self, record, told, plate, kind, caught, notice, label):
+        main = Aimer([(None, False)])
+        main.__dict__['minimap'] = SimpleNamespace(plane=101000, position=(243.9, 184.4))
+        main.special_steps_clear('test')
+        main.special_name, main.caught_name, main.caught_notice = plate, caught, notice
+        main.caught_kibo = shiny_species(caught)
+        assert main.special_result('caught', kind or special_kind(plate)) == 'caught'
+        assert record.rows[-1]['name'] == label
+
+    @pytest.mark.parametrize('known, name', [('', '辣鸡'), ('星彩椒鸡', '星彩椒鸡')])
+    def test_the_name_at_the_throw(self, known, name):
+        """It has none in a fight, live 12-25 it was written on the picture of the first throw"""
+        image = load('kibo/special_name_calm')
+        plate = special_plates(image)[0]
+        main = Aimer([((640, 366), True)])
+        main.device.image, main._special_word, main.special_name = image, plate, known
+        main.special_name_thrown()
+        assert main.special_name == known
+        main.special_target = lambda near=None: setattr(main, '_special_word', plate) or ((640, 366), 'marker')
+        assert main.special_aim()
+        main.special_name_thrown()
+        assert main.special_name == name and main._special_thrown is None
+
+
+def shiny_species(name):
+    return next(species for species in KiboSpecies.instances.values() if species.cn in name)
+
+
+@pytest.mark.parametrize('star, closed', [(False, True), (True, False)])
+def test_star_link_mode_that_opens_late(monkeypatch, star, closed):
+    """Live 12-25: after catch() had given up on it, two minutes among four enemies, then stuck"""
+    main = Aimer([(None, False)])
+    tapped = []
+    main._special_star = star
+    main.is_in_starlink = lambda interval=0: True
+    main.device.click = lambda button: tapped.append(button)
+    above = next(cls for cls in SpecialKiboCatch.__mro__[1:] if 'ui_additional' in vars(cls))
+    monkeypatch.setattr(above, 'ui_additional', lambda self: False)
+    assert main.ui_additional() is closed and len(tapped) == closed
+    # The way of one tap is waited for
+    assert not main.ui_additional() and len(tapped) == closed
 
 
 @pytest.mark.parametrize('x', [660, 688, 693, 697, 720])

@@ -45,7 +45,7 @@ from tasks.kibo.marker import (
     rare_markers, special_markers)
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, plate_scale
 from tasks.kibo.rare_record import RareRecord
-from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, plate_name, plate_width
+from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, is_shiny_name, plate_name, plate_width
 from tasks.kibo.special import (
     FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, special_kind, special_left_add,
     special_left_forget, special_reaction, special_where, species_cut)
@@ -153,6 +153,8 @@ REST_HP = 0.5
 HEALED_HP = 0.9
 # Seconds without the marker after a catch: it was the special one
 GONE_SECONDS = 2.5
+# That it is gone is told from this far off its place, metres: close by the marker is out by itself
+GONE_METRES = 22.
 # Card colours thrown, best first, by SpecialKibo.Card
 CARD_ORDER = {
     'best': ('gold', 'purple', 'blue'),
@@ -382,6 +384,8 @@ class SpecialKiboCatch(KiboCatch):
     # If the view was lifted, by the aim or on the way
     _special_lifted = False
     _special_word = None
+    # In catch(), star-link mode is meant to be open
+    _special_star = False
     # If only its glow was followed on the last look
     _special_tracked = False
     # If the last aim ended on a lock that could not be told to be its own
@@ -560,8 +564,11 @@ class SpecialKiboCatch(KiboCatch):
     def special_ride_ready(self):
         return not self._rare and not self.is_field_combat() and self.mount_set(True)
 
-    def special_ride(self):
+    def special_ride(self, seconds=4):
         """
+        Args:
+            seconds (float): For its marker
+
         Returns:
             SpecialMarker | None: Its marker while she rides, else _special_icon is set if its figure is on the minimap
 
@@ -569,7 +576,7 @@ class SpecialKiboCatch(KiboCatch):
             in: page_main, on the mount
             out: page_main, on foot
         """
-        marker = self.special_marker(seconds=4)
+        marker = self.special_marker(seconds=seconds)
         if marker is None:
             # Its figure on the minimap goes out with the ride
             self.special_here()
@@ -1257,9 +1264,10 @@ class SpecialKiboCatch(KiboCatch):
 
         Returns:
             str: Its name, below the word SPECIAL where that shows: the plate of another kibo may be nearer or in front
-                of it (12-24: 摩空球 told, a 辣鸡 caught). Beside a marker only if that is in the picture now and close:
-                else the plate nearest to where it was is that of an ordinary kibo, and a plain name reads as 闪光.
-                '' if not
+                of it (12-24: 摩空球 told, a 辣鸡 caught). Beside a marker only if that is in the picture now and close,
+                and with a tag: a 闪光 one has the plain name of its species, but the word above it as the others
+                (12-22 乐乐蛙), so a plain name without the word is that of an ordinary kibo near (12-25: 小黑小白 for
+                a 星彩黑白无安 17 m off). '' if not
         """
         name = species_cut(getattr(sign, 'name', ''))
         if special_kind(name):
@@ -1278,9 +1286,25 @@ class SpecialKiboCatch(KiboCatch):
         if word:
             return ''
         sign = next((s for s in self.signs() if not s.side and not self.special_far(s)), None)
-        return self.special_read_name(sign) if sign is not None else ''
+        name = self.special_read_name(sign) if sign is not None else ''
+        return name if is_shiny_name(name) else ''
+
+    def special_name_thrown(self):
+        """
+        A name that could not be read before is read where the card flew: its plate was in the middle of the picture
+        then, the word above it just read. After the star-link, reading would keep that from being watched.
+        """
+        thrown, self._special_thrown = self._special_thrown, None
+        if thrown is None or self.special_name:
+            return
+        name = species_cut(special_plate_name(*thrown))
+        if special_kind(name):
+            logger.attr('SpecialKibo', f'{special_kind(name)} {name!r}, read at the throw')
+            self.special_name = name
 
     _special_plate = None
+    # Picture and plate of the last throw
+    _special_thrown = None
 
     """
     Catch
@@ -1514,6 +1538,8 @@ class SpecialKiboCatch(KiboCatch):
         finally:
             if thrown:
                 hold.release_moving(steps=SPECIAL_RELEASE_STEPS)
+                if self._special_word is not None:
+                    self._special_thrown = self.device.image, self._special_word
                 self.special_frame('throw')
             elif stopped is not None:
                 self.aim_stop(hold, stopped)
@@ -1590,19 +1616,36 @@ class SpecialKiboCatch(KiboCatch):
             extra = {'sweep': wild_fly_sweep, 'use_plates': False}
         self.special_hands_on()
         group = self.config.SpecialKibo
-        return self.catch(card=CARD_ORDER[group.Card], reserve=group.CardReserve, throws=throws, min_rate=min_rate,
-                          **extra)
+        self._special_star = True
+        try:
+            return self.catch(card=CARD_ORDER[group.Card], reserve=group.CardReserve, throws=throws,
+                              min_rate=min_rate, **extra)
+        finally:
+            self._special_star = False
+
+    def ui_additional(self):
+        # Star-link mode opened after catch() had given up on it: no walk goes on in it. Live 12-25 she stood in it for
+        # two minutes among four enemies, down to 4 % HP, and the task ended as stuck
+        if not self._special_star and self.handle_starlink_exit(interval=4):
+            logger.info('Special kibo: star-link mode is open late, closed')
+            return True
+        return super().ui_additional()
 
     def special_gone(self):
         """
         Returns:
-            bool: If neither its marker, its plate nor its figure on the minimap shows, as long as no fight may hide it.
-                All around: within about 10 m the marker is gone and its plate is only seen by who looks at it. One
-                that stood behind her was reported gone and followed her (live 12-23)
+            bool | None: If neither its marker, its plate nor its figure on the minimap shows, as long as no fight may
+                hide it. None if that can not be told.
+                Within about 10 m the marker is out and its plate is only seen by who looks at it, with nothing in
+                between: one that stood behind her was reported gone and followed her (live 12-23), another one after
+                looks to all four sides (12-25: its marker showed 18 s later, on the way to the next camp). So where
+                its place is known the last look is from GONE_METRES off it
         """
         if self._special_at is not None and self.special_metres() > MARKER_RANGE - CATCH_METRES:
             # Too far from where it stood to tell
             return False
+        if self._special_at is not None and not self._rare:
+            return self.special_quiet(GONE_SECONDS) and self.special_gone_from_off()
         if not self.special_quiet(FIGHT_HIDES + GONE_SECONDS):
             return False
         for _ in range(3):
@@ -1610,6 +1653,50 @@ class SpecialKiboCatch(KiboCatch):
             if not self.special_quiet(GONE_SECONDS):
                 return False
         return True
+
+    def special_gone_from_off(self):
+        """
+        The look from GONE_METRES off its place, where the marker shows in every direction, through walls and floors:
+        on the mount, or on foot where that does not come.
+
+        Returns:
+            bool | None: If nothing shows. False if a fight may hide it, None without a way off its place
+
+        Pages:
+            in: page_main
+            out: page_main, on foot
+        """
+        for turn in WITHDRAW_TURNS:
+            self.special_walk_off(GONE_METRES, turn)
+            if self.special_metres() >= CLOSE_METRES:
+                break
+        else:
+            logger.info('Special kibo: no way off its place, that it is gone is not proven')
+            return None
+        if self.is_special_hidden():
+            return False
+        seconds = FIGHT_HIDES + GONE_SECONDS
+        if not self.special_ride_ready():
+            return self.special_quiet(seconds)
+        self._special_icon = None
+        marker = self.special_ride(seconds=seconds)
+        return marker is None and self._special_icon is None and not self.is_special_hidden()
+
+    def special_walk_off(self, metres, turn=0):
+        """
+        Away from its place, which has to be known as hers has.
+
+        Args:
+            metres (float): From here
+            turn (float): Degrees off the direction straight away from it
+        """
+        here, kibo = self.minimap.position, self._special_at
+        if here is None:
+            return
+        angle = math.atan2(here[0] - kibo[0], here[1] - kibo[1]) + math.radians(turn)
+        self.goto(Waypoint((here[0] + metres * math.sin(angle), here[1] + metres * math.cos(angle)),
+                           threshold=metres / 5, blocked_threshold=metres * 3 / 8, timeout=metres * 5 / 8))
+        self.ensure_on_foot()
 
     def special_quiet(self, seconds):
         """
@@ -1660,16 +1747,11 @@ class SpecialKiboCatch(KiboCatch):
 
     def _special_withdraw(self):
         for turn in WITHDRAW_TURNS:
-            here, kibo = self.minimap.position, self._special_at
-            if here is None or kibo is None:
+            if self.minimap.position is None or self._special_at is None:
                 self.field_kibo_away()
                 self.field_retreat()
             else:
-                angle = math.atan2(here[0] - kibo[0], here[1] - kibo[1]) + math.radians(turn)
-                self.goto(Waypoint((here[0] + WITHDRAW_METRES * math.sin(angle),
-                                    here[1] + WITHDRAW_METRES * math.cos(angle)),
-                                   threshold=8., blocked_threshold=15., timeout=25))
-                self.ensure_on_foot()
+                self.special_walk_off(WITHDRAW_METRES, turn)
             if self.special_calm(limit=CALM_SECONDS * 3):
                 self.special_rest()
                 return True
@@ -1777,6 +1859,7 @@ class SpecialKiboCatch(KiboCatch):
                 result = self.special_throw(throws=SPECIAL_THROWS if self._rare else 1, min_rate=self.rare_min_rate())
                 logger.attr('SpecialCatch', f'{result}, {self.throws_log}')
                 self.special_step(f'star-link {result}')
+                self.special_name_thrown()
                 # One that missed comes back
                 cards += sum(row.get('result') != 'miss_refunded' for row in self.throws_log)
                 if not self._rare and self.throws_log:
@@ -1795,10 +1878,8 @@ class SpecialKiboCatch(KiboCatch):
                     # Only what stood under its sign was thrown at. Another species, or an unread one: the marker is
                     # looked for as long as a fight may hide it
                     self.special_frame('caught')
-                    species = self.caught_kibo
-                    names = (species.cn, species.jp) if species is not None else ()
-                    same = any(name and name in self.special_name for name in names)
-                    if self.special_sign(seconds=2. if same else FIGHT_HIDES + GONE_SECONDS) is None:
+                    if self.special_sign(
+                            seconds=2. if self.is_special_caught() else FIGHT_HIDES + GONE_SECONDS) is None:
                         return 'caught'
                     logger.warning('A special kibo is still here: another one, or another kibo was caught')
                 elif result == 'no_card':
@@ -1841,6 +1922,14 @@ class SpecialKiboCatch(KiboCatch):
     """
     珍迹
     """
+
+    def is_special_caught(self):
+        """
+        Returns:
+            bool: If the species caught is the one of the name on its plate
+        """
+        species = self.caught_kibo
+        return species is not None and any(name and name in self.special_name for name in (species.cn, species.jp))
 
     def special_near(self):
         """
@@ -2155,7 +2244,7 @@ class SpecialKiboCatch(KiboCatch):
         else:
             seen = f'seen by its {type(sight.marker).__name__}'
         self.special_steps_clear(seen)
-        self._special_plate = None
+        self._special_plate = self._special_thrown = None
         self._special_at = self._special_seen = self._special_icon = None
         self._special_height = 0.
         self._special_side = 0
@@ -2183,7 +2272,7 @@ class SpecialKiboCatch(KiboCatch):
             self.special_follower_away()
             marker = self.special_approach(sight.position if sight is not None else None)
             gone = rested = False
-            fights = 0
+            fights = unsure = 0
             while marker is None:
                 if self._special_limit.reached():
                     break
@@ -2202,11 +2291,14 @@ class SpecialKiboCatch(KiboCatch):
                         # Looked for where it stood, or only somewhere near
                         self._special_again = self._special_at is None or self._special_guess
                         break
+                    unsure += gone is None
+                    if unsure >= LOST_LOOKS:
+                        break
                     logger.info('Special kibo: still here, once more')
                 marker = self.special_approach()
             if marker is None:
                 zh, en = self.special_place or ('', '')
-                if gone:
+                if gone is not False:
                     action = '标记出现过，走过去没有找到', 'its marker showed, not found there'
                 else:
                     action = (f'它还在，在{zh}，走不过去，没有抓到' if zh else '它还在附近，走不过去，没有抓到',
@@ -2242,7 +2334,7 @@ class SpecialKiboCatch(KiboCatch):
             result = self.special_catch(marker, kind)
             # What the player set ended it, that is the same at the next try
             self._special_again = result not in ('limit', 'no_card', 'box_full')
-            return self.special_result(result, kind)
+            return self.special_result(result, kind or special_kind(self.special_name))
         finally:
             self.special_place_end(plane, place)
             self.special_end()
@@ -2260,7 +2352,7 @@ class SpecialKiboCatch(KiboCatch):
         """
         logger.hr('珍迹奇波', level=1)
         self.special_steps_clear('珍迹 known near' if position is not None else '珍迹 seen by its marker or plate')
-        self._special_plate = None
+        self._special_plate = self._special_thrown = None
         self._special_at = None
         self._special_guess = False
         self._special_side = 0
@@ -2339,10 +2431,15 @@ class SpecialKiboCatch(KiboCatch):
         if result not in ('caught', 'gone') and self.special_place:
             (zh, en), place = actions[result], self.special_place
             actions[result] = f'{zh}（{place[0]}）', f'{en} ({place[1]})'
-        if result == 'caught' and self.caught_name:
+        if result == 'caught' and self.caught_notice:
+            # Only the species, without the tag: 黑白无安 for a 星彩 one (live 12-25). That is no 闪光
+            if not self.is_special_caught():
+                self.special_name = self.caught_name
+        elif result == 'caught' and self.caught_name:
             # Its showcase tells the kind, 「星彩棕木鹿」; the plate of one that fights has no name
             self.special_name = self.caught_name
-            kind = kind or special_kind(self.caught_name)
+            if is_shiny_name(self.caught_name) or not kind:
+                kind = special_kind(self.caught_name)
         elif result == 'caught' and not self.special_name:
             actions[result] = '已用星结卡抓到，名字看不清', 'caught with a star-link card, its name could not be read'
         self.special_report('caught' if result == 'caught' else 'left', kind, actions[result])
