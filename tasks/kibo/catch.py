@@ -766,6 +766,7 @@ class KiboCatchUI(UI):
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=False)
 
         for _ in self.loop(skip_first=skip_first_screenshot):
+            self.starlink_look()
             if timeout.reached():
                 logger.warning('Star-link card cannot be selected')
                 raise _CardSelectionUnconfirmed
@@ -861,6 +862,11 @@ class KiboCatchUI(UI):
     """
     Aim and throw
     """
+
+    def starlink_look(self):
+        """
+        For every frame while a kibo is caught. Nothing to do for a small one, see BossCatchMixin
+        """
 
     def is_starlink_open(self):
         """
@@ -964,6 +970,7 @@ class KiboCatchUI(UI):
             AimStopped: See aim_check()
         """
         self.device.screenshot()
+        self.starlink_look()
         self.aim_check()
 
     def aim_stop(self, hold, stopped):
@@ -1496,6 +1503,7 @@ class KiboCatchUI(UI):
         name_timer = Timer(3, count=5)
         opened = False
         for _ in self.loop(skip_first=skip_first_screenshot):
+            self.starlink_look()
             if result is not None and self.is_in_main():
                 if result == 'caught' and self.caught_kibo is None and not self.handle_catch_notice():
                     name_timer.start()
