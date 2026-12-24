@@ -97,7 +97,8 @@ class Map(BossCountMixin, Travel):
 def kept(monkeypatch):
     frames = []
     monkeypatch.setattr(boss_count, 'save_frame', lambda image, folder, name: frames.append(name) or 'frame.png')
-    monkeypatch.setattr(boss_count, 'PANEL_WAIT', 1.)
+    # Seconds and pictures: on a busy computer one read alone takes longer
+    monkeypatch.setattr(boss_count, 'PANEL_WAIT', (1., 12))
     return frames
 
 

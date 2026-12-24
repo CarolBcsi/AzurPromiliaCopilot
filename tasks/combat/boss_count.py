@@ -251,10 +251,10 @@ class BossCountMixin:
         finally:
             self._boss_count_way = None
 
-    def route_walk(self, *args, **kwargs):
+    def route_walk(self, via, stop, threshold=None, height=None):
         # The teleport of the way is over. One out of a fight or to a special kibo is not for looking around
         self._boss_count_way = None
-        return super().route_walk(*args, **kwargs)
+        return super().route_walk(via, stop, threshold=threshold, height=height)
 
     def bigmap_on_teleport(self, teleport):
         way, self._boss_count_way = self._boss_count_way, None
