@@ -37,6 +37,13 @@ SPOT_LINK = 20.
 BOSS_EXCLUSION_METRES = 25.
 # A kibo in sight belongs to a camp within this many metres (12-20: a plate of a camp 33 m away)
 NEAR_CAMPS = 45.
+# Camps of birds and 摩空球 that hang more than AIR_METRES over any ground the navigation mesh has below them,
+# 19 to 113 m: out of reach of a card. Every other camp is less than 10 m up. No species has only these
+AIR_METRES = 15.
+AIR_CAMPS = frozenset({
+    (100000, 494.2, 72.3), (100000, 364, -11.2), (100000, 303.5, -9),
+    (101000, -140.4, -22.2), (101000, -212.4, -69.4), (101000, 244.3, 547.4),
+})
 # Seconds of a teleport and of the look around at a spot, metres a second on the way, to rank spots by their time
 TELEPORT_SECONDS = 20.
 SPOT_SECONDS = 60.
@@ -125,11 +132,12 @@ def camp_fights(source):
         source (KiboSource | None):
 
     Returns:
-        list[tuple]: Of its fights the camps: no boss, none next to a world boss
+        list[tuple]: Of its fights the camps: no boss, none next to a world boss, none high in the air
     """
     if source is None:
         return []
-    return [f for f in source.fights if f[3] != 'boss' and not near_world_boss(f[0], f[1:3])]
+    return [f for f in source.fights
+            if f[3] != 'boss' and tuple(f[:3]) not in AIR_CAMPS and not near_world_boss(f[0], f[1:3])]
 
 
 @dataclass(frozen=True)

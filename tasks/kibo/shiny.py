@@ -84,7 +84,7 @@ NAME_GAP = 14
 NAME_FIT = -20.
 NAME_SURE = 8.
 # The same for a catch, where a wrong one costs a look: a true name behind grass has 3.3, words of the scene and menus
-# up to 2.9 (3,459 frames). Below NAME_SURE the fit has to be better, the true ones have -14 at least
+# up to 2.9 (3,459 frames). Below NAME_SURE the fit has to be better, 48 of 49 true ones have -14 at least
 NAME_SURE_CATCH = 3.
 NAME_FIT_CATCH = -16.
 # How much less likely than the text read character by character it may be. A species that is not known is read well: on
