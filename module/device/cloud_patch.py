@@ -701,8 +701,21 @@ APC_RUNTIME_JS = r"""
     if (t) t.reader.cancel().catch(() => {});
   }
 
+  // Milliseconds a frame came later than the quickest one of its track, by the clock of the sender in it (90 kHz, 32
+  // bit) against ours: the network, the buffer and the decoder. undefined if the browser does not tell it
+  function lateBy(t, f) {
+    const rtp = f.metadata ? f.metadata().rtpTimestamp : undefined;
+    if (rtp === undefined) return undefined;
+    t.sent = t.rtp === undefined ? 0 : t.sent + ((rtp - t.rtp) | 0) / 90;
+    t.rtp = rtp;
+    const way = performance.now() - t.sent;
+    t.quickest = t.quickest === undefined ? way : Math.min(t.quickest, way);
+    return way - t.quickest;
+  }
+
   async function copyFrame(t, f) {
     const at = Date.now();
+    const late = lateBy(t, f);
     // I420 lies in memory, a copy is nothing. Other frames come from a graphics card and are fetched back less often
     if (f.format !== 'I420' && t.held && at - t.held.at < 50) return;
     const { width: w, height: h } = f.visibleRect;
@@ -712,7 +725,8 @@ APC_RUNTIME_JS = r"""
     const layout = (await f.copyTo(buf)).map((p) => [p.offset, p.stride]);
     const { primaries, matrix, fullRange } = f.colorSpace;
     t.spare = t.held && t.held.buf;
-    const meta = { format: f.format, w, h, bytes, layout, primaries, matrix, full: !!fullRange, turn: f.rotation || 0 };
+    const colour = { primaries, matrix, full: !!fullRange };
+    const meta = { format: f.format, w, h, bytes, layout, ...colour, turn: f.rotation || 0, late };
     t.held = { at, buf, meta };
   }
 
