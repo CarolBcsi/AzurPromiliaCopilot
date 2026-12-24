@@ -229,6 +229,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.training.training import Training
         Training(config=self.config, device=self.device).run()
 
+    def UnreachableReset(self):
+        from tasks.map.route.unreachable_skip import UnreachableReset
+        UnreachableReset(config=self.config, device=self.device).run()
+
     def Weekly(self):
         from tasks.weekly.weekly import Weekly
         Weekly(config=self.config, device=self.device).run()

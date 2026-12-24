@@ -89,6 +89,11 @@
     "en-US": "Exploration Calibration & Reset",
     "ja-JP": "探索照合・エリアリセット"
   },
+  "UnreachableReset": {
+    "zh-CN": "UnreachableReset",
+    "en-US": "UnreachableReset",
+    "ja-JP": "到達地点記録の解除"
+  },
   "Chest": {
     "zh-CN": "野外宝箱",
     "en-US": "Field Chests",

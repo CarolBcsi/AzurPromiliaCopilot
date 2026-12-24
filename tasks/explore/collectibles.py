@@ -5925,7 +5925,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             allowed_planes=COLLECTIBLE_PLANES,
             panel_store=panel_store,
         )
-        record = RouteRecord.for_config(self.config.config_name)
+        record = RouteRecord.for_config(self.config)
         record.player_level = known_player_level(self.config, default=0)
 
         # 1. Apply any user-queued sub-region reset (clears ResetRegions back to () automatically)

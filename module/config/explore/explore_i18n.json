@@ -1511,6 +1511,80 @@
       }
     }
   },
+  "UnreachableSkip": {
+    "_info": {
+      "zh-CN": {
+        "name": "跳过到达不能地点",
+        "help": "同一地点连续失败达到设定次数后，记录该地点，并在自动重试时间之前不走进路线、不加入计划（从一开始就跳过）。记录写给玩家看：最寄传送点、地区、方向、距离、坐标、种类、名称、失败原因、失败次数、最后失败时间；不会只记坐标。不记录 UID 和昵称，不保存截图。默认关闭：关闭时不记录也不跳过，路线与原来相同。经过自动重试时间后会自己再试一次；想立刻解除时运行「解除到达地点记录」工具。"
+      },
+      "en-US": {
+        "name": "Skip Unreachable Places",
+        "help": "When the same place fails the set number of times in a row, APC records it and leaves it out of routes and plans (skipped from the start) until the retry time passes. The record is written for the player: nearest teleport, region, direction, distance, coordinates, kind, name, failure reason, fail count and last failure time; never coordinates alone. UID and nickname are not recorded and no screenshot is saved. Off by default: while off nothing is recorded or skipped and the routes stay as they were. A skipped place is tried again by itself after the retry time; run the Unreachable Reset tool to release the records right away."
+      },
+      "ja-JP": {
+        "name": "到達不能地点をスキップ",
+        "help": "同じ場所で連続して失敗が設定回数に達すると、その場所を記録し、自動再試行までの間はルートにも計画にも入れず、最初から行かないようにします。記録はプレイヤーに分かる形（最寄りテレポート・地域・方向・距離・座標・種類・名前・失敗理由・失敗回数・最後に失敗した時刻）で保存し、座標だけの記録にはしません。UID とニックネームは記録せず、スクリーンショットも保存しません。既定では OFF：OFF の間は何も記録せず、スキップもしないので、動きは今までと同じです。自動再試行の時刻を過ぎると自動で再試行します。すぐに解除したいときは「到達地点記録の解除」ツールを実行してください。"
+      }
+    },
+    "Enable": {
+      "zh-CN": {
+        "name": "启用到达不能地点跳过",
+        "help": "默认关闭：关闭时不记录失败地点，也不跳过，路线与原来相同。开启后，连续失败达到次数的地点会被记录并从路线中跳过。不改变消费设置、战斗轮转和采集次数。"
+      },
+      "en-US": {
+        "name": "Enable unreachable place skip",
+        "help": "Off by default: while off no failing place is recorded and nothing is skipped, the routes stay as before. When on, places that fail the set number of times in a row are recorded and skipped from the routes. Spending settings, combat rotation and gather counts are not changed."
+      },
+      "ja-JP": {
+        "name": "到達不能地点スキップを有効にする",
+        "help": "既定では OFF：OFF の間は失敗した場所を記録せず、スキップもしないので、ルートは今までと同じです。ON にすると、設定回数続けて失敗した場所を記録し、ルートからスキップします。消費設定・戦闘ローテーション・採集回数は変えません。"
+      }
+    },
+    "FailThreshold": {
+      "zh-CN": {
+        "name": "跳过前的连续失败次数",
+        "help": "同一地点连续失败达到这个次数后开始跳过。默认 3 次。成功一次后失败次数清零并删除记录。"
+      },
+      "en-US": {
+        "name": "Failures in a row before skipping",
+        "help": "A place is skipped after this many failures in a row. Default: 3. One success clears the count and drops the record."
+      },
+      "ja-JP": {
+        "name": "スキップするまでの連続失敗回数",
+        "help": "同じ場所でこの回数続けて失敗すると、スキップの対象になります。既定は 3 回です。1 回成功すると失敗回数は消え、記録も削除されます。"
+      }
+    },
+    "RetryHours": {
+      "zh-CN": {
+        "name": "自动重试间隔（小时）",
+        "help": "跳过的地点经过这个时间后自动再试一次。默认 24 小时。"
+      },
+      "en-US": {
+        "name": "Retry after (hours)",
+        "help": "A skipped place is tried again by itself after this many hours. Default: 24."
+      },
+      "ja-JP": {
+        "name": "自動再試行までの時間（時間）",
+        "help": "スキップした場所に、この時間が過ぎると自動でもう一度行きます。既定は 24 時間です。"
+      }
+    }
+  },
+  "UnreachableReset": {
+    "_info": {
+      "zh-CN": {
+        "name": "解除到达地点记录",
+        "help": "点击「启动」立即删除所有已记录的到达不能地点，让这些地点重新成为路线的对象。平时不需要运行，因为经过自动重试时间后会自动再试。"
+      },
+      "en-US": {
+        "name": "Release Unreachable Point Records",
+        "help": "Click Start to delete every recorded unreachable place at once, so the routes visit them again. Usually not needed: a skipped place is tried again by itself after its retry time."
+      },
+      "ja-JP": {
+        "name": "到達地点記録の解除",
+        "help": "「起動」を押すと、記録済みの到達不能地点をすべてすぐに削除し、その場所をもう一度ルートの対象に戻します。通常は不要です。自動再試行の時刻が来れば自動で再試行します。"
+      }
+    }
+  },
   "Oculus": {
     "_info": {
       "zh-CN": {

@@ -2217,12 +2217,13 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                 self.particle_neighbours(target)
             return DONE
         if result == 'retreat':
-            self.particle_record.failed(target, reached=True)
+            self.particle_record.failed(target, reached=True, reason='retreat')
             raise ParticleFarmOver('retreat')
         if result == 'none':
             # Respawning, or beaten by another task: rests SKIPPED_RETRY, no failure day
             return SKIP
         # 'avoid' / 'shiny': a kibo stayed next to it, 'timeout'
+        self.route_stop_reason = 'protected_shiny' if result == 'shiny' else str(result or 'attack_miss')
         return FAILED
 
     def particle_told(self, target, result, seconds, fell=False):
@@ -2522,7 +2523,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         weights = {CURRENCY_PARTICLE[c]: round(w, 2) for c, w in self.particle_weights.items()}
         logger.attr('ParticleWeights', weights)
 
-        self.particle_record = RouteRecord.for_config(self.config.config_name)
+        self.particle_record = RouteRecord.for_config(self.config)
         self.particle_gain = ParticleGain()
         self.particle_ends = Counter()
         # Started by particle_sweep with the first leg

@@ -460,7 +460,7 @@ class Gather(World, GatherInteract):
             return
         self.gather_amounts = {}
         self.gather_unreachable = set()
-        record = RouteRecord.for_config(self.config.config_name)
+        record = RouteRecord.for_config(self.config)
         teleports = self.world_teleports_load()
         deadline = TurnLimit(self.config, self.config.Gather.TimeLimit * 60).start()
         if home:

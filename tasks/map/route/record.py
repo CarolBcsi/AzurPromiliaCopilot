@@ -34,6 +34,7 @@ from alasio.logger import logger
 
 from module.base.server_day import RESET_HOUR, SERVER_TZ
 from module.config.config_file import ConfigFile
+from module.unreachable import UNREACHABLE_KINDS, UnreachableStore, target_name
 from tasks.explore.solver_versions import FIGHT_TYPES, solver_version
 
 # Server cycle of the 1501/1502 wild nests. 12/17 before 04:00 was the 12/16 game day. Seen on CN only, JP is assumed
@@ -143,12 +144,16 @@ def respawn_time(rule, taken, kind=''):
 
 
 class RouteRecord:
-    def __init__(self, file):
+    def __init__(self, file, config=None):
         """
         Args:
             file (ConfigFile): config/<config name>.route.json
+            config (Config | None): The running config: enables the unreachable-point record when
+                WorldExplore.UnreachableSkip is on. None (a config name) keeps the routes as they were
         """
         self.file = file
+        # Player-readable record of places that keep failing, see module/unreachable.py
+        self.skip = UnreachableStore.for_config(config) if config is not None else None
         # target key -> {'status': 'done' | 'failed' | 'unreachable', 'time': unix time, 'until': unix time or None,
         # 'stars': most stars of a scored challenge, 'counted': day the tent of one without stars had its tick,
         # 'look': server day its tent is looked at, 'looked': day of the last look, 'unticked': looks without a tick,
@@ -172,9 +177,10 @@ class RouteRecord:
     def for_config(cls, config):
         """
         Args:
-            config (Config | str): The config or its name
+            config (Config | str): The config or its name. A config enables the unreachable-point
+                record when WorldExplore.UnreachableSkip is on; a name keeps the routes as they were
         """
-        return cls(ConfigFile(config, 'route'))
+        return cls(ConfigFile(config, 'route'), None if isinstance(config, str) else config)
 
     def __len__(self):
         return len(self.entries)
@@ -187,6 +193,8 @@ class RouteRecord:
             stars: Stars of a scored challenge won below 3, kept so the 3 star phase comes back to it
         """
         now = time.time() if now is None else now
+        if self.skip is not None:
+            self.skip.record_success(target.key)
         until = respawn_time(target.reborn, now, target.kind)
         taken = self.entries.get(target.key, {}).get('taken', 0) + 1
         seen = self._spot_days(target, now, 1)
@@ -522,12 +530,15 @@ class RouteRecord:
                     f'{NOBODY_SECONDS // 86400} days')
         return int(now + NOBODY_SECONDS)
 
-    def failed(self, target, now=None, reached=False, tried=False):
+    def failed(self, target, now=None, reached=False, tried=False, reason=None):
         """
         The target could not be reached, or was not there or could not be used on arrival (reached=True)
 
         Args:
             tried (bool): The solver of a challenge played it and lost, not only a visit that ended before
+            reason (str | None): Failure reason for the player-readable unreachable-point record
+                (module/unreachable.py REASON_JA: 'unreachable', 'stuck', 'timeout', 'lost', 'combat',
+                'arrive_failed', 'attack_miss', 'not_found', 'catch_failed', 'retreat', 'protected_shiny' ...)
         """
         now = time.time() if now is None else now
         entry = self.entries.get(target.key, {})
@@ -578,6 +589,21 @@ class RouteRecord:
         if daily_chest and out['status'] != 'unreachable':
             out['until'] = min(out['until'], int(next_daily_reset(now)))
         self.entries[target.key] = out
+        self._skip_failure(target, reason, now)
+
+    def _skip_failure(self, target, reason, now):
+        """
+        Add the failure to the player-readable unreachable-point record (WorldExplore.UnreachableSkip).
+        Does nothing while the switch is off, for a kind the feature does not keep, or for plain targets
+        """
+        if self.skip is None or not self.skip.enabled:
+            return
+        kind = getattr(target, 'kind', '')
+        key = getattr(target, 'key', '')
+        if kind not in UNREACHABLE_KINDS or not key:
+            return
+        self.skip.record_failure(key, getattr(target, 'plane', 0), getattr(target, 'position', None), kind,
+                                 target_name(target), reason, now=now)
 
     def _stays_done(self, target):
         """A won challenge that was visited once more, for its tent or for more stars: that takes nothing away"""
@@ -689,8 +715,11 @@ class RouteRecord:
         Returns:
             bool: True if the target is not in the record or has respawned; an unreachable one again once the game
                 data of its plane or the solver of the challenge changed; a challenge its solver keeps losing only
-                once that changed
+                once that changed; a place the unreachable-point record still skips not until its retry time
         """
+        now = time.time() if now is None else now
+        if self.skip is not None and self.skip.blocked(target.key, now):
+            return False
         entry = self.entries.get(target.key)
         if entry is None:
             return True
@@ -770,3 +799,5 @@ class RouteRecord:
     def save(self, now=None):
         self.prune(now)
         self.file.save({'targets': dict(sorted(self.entries.items()))})
+        if self.skip is not None:
+            self.skip.save()

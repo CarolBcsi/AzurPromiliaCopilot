@@ -362,6 +362,28 @@ def species_family(spec, include_family=True):
     return tuple(out)
 
 
+def farm_skip_key(spot):
+    """
+    Returns:
+        str: Key of a farm spot in the player-readable unreachable-point record (module/unreachable.py)
+    """
+    return f'kibo:{spot.key}'
+
+
+def farm_species_name(spot):
+    """
+    Returns:
+        str: Name of the farmed species for the player, '' if unknown
+    """
+    species = getattr(spot, 'species', None)
+    if species is None:
+        return ''
+    try:
+        return str(species.text('ja-JP') or getattr(species, 'cn', '') or '')
+    except Exception:
+        return str(getattr(species, 'cn', '') or '')
+
+
 @dataclass
 class FarmSpot:
     """One catchable spawn spot for targeted species farming."""
@@ -2782,7 +2804,14 @@ class KiboFarmMixin(WalkLimitMixin):
         self._farm_uncovers = ()
 
         has_wild = any(s.kind != 'boss' for s in spots_list)
+        # Player-readable unreachable-point record (WorldExplore.UnreachableSkip): off by default, nothing changes
+        skip_store = None
+        if not getattr(self.config, 'is_template_config', False):
+            from module.unreachable import UnreachableStore
+            skip_store = UnreachableStore.for_config(self.config)
         blocked = set(state.unreachable)
+        if skip_store is not None and skip_store.enabled:
+            blocked |= {s.key for s in spots_list if skip_store.blocked(farm_skip_key(s), now=now_fn())}
         now_ts = now_fn()
         boss_daily = self.kibo_boss_daily(now=now_ts)
 
@@ -2928,6 +2957,10 @@ class KiboFarmMixin(WalkLimitMixin):
                     state.walk_given_up(spot, now_fn())
                     blocked |= state.unreachable
                     state.save()
+                    if skip_store is not None and skip_store.enabled:
+                        skip_store.record_failure(farm_skip_key(spot), spot.plane, spot.position, 'kibo',
+                                                  farm_species_name(spot), 'unreachable', now=now_fn())
+                        skip_store.save()
                 stats.visit(spot, 'unreachable')
                 if spot.kind == 'boss':
                     boss_failures += 1
