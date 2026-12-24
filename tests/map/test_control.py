@@ -4,11 +4,13 @@ replaced by a straight move that stops in front of walls.
 """
 import math
 
+import numpy as np
 from alasio.testing.screenshot import image
 
 from module.config.config_file import ConfigFile
 
 from tasks.map.control.control import MapControl, MountMotion
+from tasks.map.control.state import MOUNT_AREA
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.route.walk import WalkPath
 
@@ -215,6 +217,18 @@ class TestMount:
 class TestState:
     @image('map/control/hud_on_foot.webp')
     def test_on_foot(self, main: MapControl):
+        assert not main.is_mounted()
+        assert main.is_mount_available()
+
+    @image('map/control/hud_on_foot.webp')
+    def test_on_foot_over_a_light_floor(self, main: MapControl):
+        # 弗利斯 12-24 11:26: the wooden stage round the button counted 915 yellow px, the white saddle none
+        x1, y1, x2, y2 = MOUNT_AREA
+        y, x = np.mgrid[y1:y2, x1:x2]
+        floor = np.hypot(x - 68, y - 566) > 26
+        main.device.image = main.device.image.copy()
+        main.device.image[y1:y2, x1:x2][floor] = (240, 205, 160)
+        assert floor.sum() >= 900
         assert not main.is_mounted()
         assert main.is_mount_available()
 
@@ -948,7 +962,6 @@ class TestRoadDecayAndRobustness:
     def test_lock_hijack_unlock(self, main: MapControl, clock):
         import glob
         import time as _t
-        import numpy as np
         assert main.is_locked_on(main.device.image) is True
         for path in ('collection/combat/manual_weapon_combo.webp', 'collection/map/control/hud_on_foot.webp'):
             if glob.glob(path):
