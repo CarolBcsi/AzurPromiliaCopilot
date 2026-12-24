@@ -130,6 +130,8 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Defeats camps of wild kibo for element particles, the scarcest element first. It can also farm only what the growth plan still lacks, or the elements and target amount you choose.
 - Turn on "Elites as well" to fight elites too (off by default): up to five times a day each, one gives about as much as six camps.
 - Leaves camps alone where the big map marks a special kibo nearby. If the icon of one shows on the way, the settings under [Special Kibo](#special-kibo) decide.
+- If the icon of a special kibo never showed on the way to a camp, the fight starts as soon as one kibo of the camp is recognised, even if other name plates there cannot be read. If the way showed too little (a short walk, or right after a fight), it only attacks kibo whose plate reads as an ordinary one.
+- Moves on after 15 seconds at a camp without progress. On a slow computer it looks at a minimum number of pictures first.
 - By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
 
 ## Homestead
