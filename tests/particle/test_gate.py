@@ -535,13 +535,17 @@ def test_no_more_turns_where_nothing_is(monkeypatch):
     assert ui.field_look_on() and len(done) == 2
 
 
-@pytest.mark.parametrize('seen, x', [
+@pytest.mark.parametrize('seen, star, x', [
     # Its own, then one that is not read, then what is locked on; not a kibo of another species
-    ({BESIDE: OWN_ID, OVER: 0}, BESIDE[0]), ({BESIDE: 0, OVER: OTHER_ID}, BESIDE[0]), ({}, STAR[0]),
-    ({OVER: OTHER_ID}, None),
+    ({BESIDE: OWN_ID, OVER: 0}, STAR, BESIDE[0]), ({BESIDE: 0, OVER: OTHER_ID}, STAR, BESIDE[0]),
+    ({OVER: OTHER_ID}, STAR, None),
+    # 12-25 03:12, 嘻哈蝠 at (607, -90): walked to and won
+    ({}, (640, 295), 640),
+    # 12-24 17:59 to 12-25 04:09, 菇噜噜 at (854, 1082) and (866, 1110): what is locked on stands below the slope
+    ({}, (795, 474), None), ({}, (640, farm.STAR_LOW), None),
 ])
-def test_what_is_walked_to(monkeypatch, seen, x):
-    ui, _ = _start(monkeypatch, [(seen, STAR, 1.)])
+def test_what_is_walked_to(monkeypatch, seen, star, x):
+    ui, _ = _start(monkeypatch, [(seen, star, 1.)])
     assert (ui._particle_target and ui._particle_target[1]) == x
 
 

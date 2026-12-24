@@ -133,6 +133,10 @@ SAME_APART = 1.
 # 6 times of 14, the second 3 of 7, a third or later one never (5): its plate is hidden by a tree or the ground, or
 # it is far off
 STAR_WALKS = 2
+# Nor to one whose star is this low in the picture: a kibo so near would show its plate, this one stands below the
+# ground she sees, down a slope or behind a rock. After none of 32 such walks the visit was won, after 17 of 39 to a
+# higher one it was, the lowest of these at 295 (12-24, 12-25)
+STAR_LOW = 330
 # True: with nothing special here (particle_clear_look) what is locked on without a plate is attacked too, STAR_WALKS
 # times. The ride there would be the only proof. Until that was seen to hold live (12-25) the line ParticleUnread and
 # the picture <camp>_unread tell where it would have been done
@@ -899,7 +903,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
 
     def particle_target_look(self, seen, star):
         """
-        What to turn and walk to: a kibo of a camp, else one that was not read, else what is locked on
+        What to turn and walk to: a kibo of a camp, else one that was not read, else what is locked on, if it is not
+        below the ground she sees (STAR_LOW)
         """
         gate, image = self._particle_gate, self.device.image
         middle = SCREEN_CENTRE_X
@@ -908,7 +913,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         if plates:
             plate = min(plates, key=lambda p: abs(p.icon[0] - middle))
             self._particle_target = time.time(), plate.icon[0], plate_scale(image, plate) or plate.scale
-        elif star is not None and not seen:
+        elif star is not None and not seen and star[1] < STAR_LOW:
             self._particle_target = time.time(), star[0], 0.
 
     def field_look_on(self):
