@@ -1,10 +1,11 @@
 import datetime
 
-from tasks.planner.model import EXP, FRUIT, UNI, Need, Plan
+from tasks.planner.model import EXP, FRUIT, UNI, CharacterState, GearState, Need, Plan, Targets
 from tasks.shop.keywords import ShopGoods
 from tasks.shop.planner import WORLD_FILTER_DEFAULT, goods_class
 from tasks.shop.world import WORLD_NPCS
-from tasks.shop.world_plan import exp_caps, goods_left, held_back, plan_week_uni, world_plan
+from tasks.shop.world_plan import (
+    exp_caps, gear_uni_most, goods_left, held_back, plan_week_uni, unread_uni, world_plan)
 
 NOON = datetime.datetime(2026, 12, 16, 12, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=8)))
 
@@ -31,6 +32,17 @@ def npc(name):
 
 def names(plan):
     return {n.name: sorted((g.cn, c) for g, c in got) for n, got in plan.items()}
+
+
+def test_unread_gear_keeps_its_uni():
+    # Gear the Planner could not read is in no need of the plan: its 尤尼 is kept, not spent
+    read, unread = GearState(slot=1, gear=1469011, level=12), GearState(slot=2, gear=0)
+    plan = Plan(characters=[CharacterState(name='末音', level=70, exp=0, gear=(read, unread)),
+                            CharacterState(name='莉莉', level=70, exp=0, gear=(unread, unread))],
+                targets=[Targets(), Targets(gear=False)])
+    assert unread_uni(plan) == gear_uni_most() >= 50000
+    plan.characters[0].gear = (read,)
+    assert unread_uni(plan) == 0
 
 
 def test_classes():
