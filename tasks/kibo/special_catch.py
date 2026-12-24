@@ -78,8 +78,8 @@ STEEP_TURNS = 2
 # the map (way_left), and metres of height from which it stands on another level
 WAY_METRES = 5.
 HEIGHT_METRES = 6.
-# How well two layers of the ground have to fit the height its marker tells, metres. Off the ground it is looked for in
-# this radius, and out of reach if no ground there is as near as a star-link reaches
+# How well two layers of the ground have to fit the height its marker tells, metres. The radius round its place in which
+# they are looked for, and the one in which some ground is near enough to throw from, if there is any
 LAYER_FIT = 8.
 LAYER_RADIUS = 5.
 REACH_RADIUS = 15.
@@ -403,9 +403,11 @@ class SpecialKiboCatch(KiboCatch):
     _special_icon = None
     _special_seen = ()
     _special_height = 0.
-    # Height of the ground it stands on, None if not told, and if it is out of reach above all ground there
+    # Height of the ground it stands on, None if not told. If it is out of reach above all ground there, and where she
+    # stood when that was told first
     _special_y = None
     _special_floats = False
+    _special_floats_from = None
     _special_seen_saved = False
     # Where it was seen last, world (x, z); the sides it was tried from (special_around), and the first of them
     _special_at = None
@@ -998,15 +1000,24 @@ class SpecialKiboCatch(KiboCatch):
             if layer is not None:
                 # About straight above or below her on another layer of the map: where on it is told there
                 self._special_at, self._special_guess = here, True
-                self._special_height, self._special_y, self._special_floats = up, layer, False
+                self._special_height, self._special_y = up, layer
         elif place is None and icon is None and sign.distance:
             place = (here[0] + sign.distance * math.sin(math.radians(bearing)),
                      here[1] + sign.distance * math.cos(math.radians(bearing)))
         if place is not None:
             self._special_at, self._special_guess = place, False
             if sign.distance:
-                self._special_y, self._special_floats = self.special_layer(here, place, self._special_height)
+                self._special_y, floats = self.special_layer(here, place, self._special_height)
+                self.special_out_of_reach(here, floats)
         return bearing, metres, camera
+
+    def special_out_of_reach(self, here, floats):
+        """
+        Its height comes from its distance and its place, and the place may be wrong: told from two places only.
+        """
+        first = self._special_floats_from if floats else None
+        self._special_floats = first is not None and (self._special_floats or distance(first, here) >= WAY_METRES)
+        self._special_floats_from = (first or here) if floats else None
 
     def special_layer(self, here, place, up, radius=LAYER_RADIUS):
         """
@@ -1027,10 +1038,10 @@ class SpecialKiboCatch(KiboCatch):
         def layers(point, radius):
             return [float(mesh.height(t, point)) for t in mesh.candidates(point, radius=radius)]
 
+        known = self.nav_height_here(here)
         layer, hers, floats = kibo_layer(
-            layers(here, LAYER_RADIUS / 2), layers(place, radius), layers(place, REACH_RADIUS), up,
-            self.nav_height_here(here))
-        if hers is not None:
+            layers(here, LAYER_RADIUS / 2), layers(place, radius), layers(place, REACH_RADIUS), up, known=known)
+        if hers is not None and abs(up) > TRAVEL_METRES and (known is None or abs(hers - known) > LAYER_FIT):
             self.nav_height_set(hers, here)
         return layer, floats
 
@@ -2325,7 +2336,8 @@ class SpecialKiboCatch(KiboCatch):
         self._special_plate = self._special_thrown = None
         self._special_at = self._special_seen = self._special_icon = None
         self._special_height = 0.
-        self._special_y, self._special_floats = None, False
+        self._special_y = self._special_floats_from = None
+        self._special_floats = False
         self._special_side = 0
         self.special_name = ''
         self.special_place = None
@@ -2432,8 +2444,8 @@ class SpecialKiboCatch(KiboCatch):
         logger.hr('珍迹奇波', level=1)
         self.special_steps_clear('珍迹 known near' if position is not None else '珍迹 seen by its marker or plate')
         self._special_plate = self._special_thrown = None
-        self._special_at = None
-        self._special_guess = False
+        self._special_at = self._special_y = self._special_floats_from = None
+        self._special_floats = self._special_guess = False
         self._special_side = 0
         plane = self.minimap.plane
         if plane in RARE_SPOTS:

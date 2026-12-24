@@ -513,6 +513,15 @@ def test_out_of_reach_is_left_after_one_look(on_the_minimap):
     assert '走不过去' in main.reports[-1][1]
 
 
+def test_out_of_reach_is_told_from_two_places():
+    main = Place(around(0, 0))
+    told = []
+    for x, floats in ((0, True), (3, True), (6, True), (7, True), (8, False), (20, True)):
+        main.special_out_of_reach((x, 0.), floats)
+        told.append(main._special_floats)
+    assert told == [False, False, True, True, False, False]
+
+
 def test_not_told_gone_without_a_position():
     main = Place(around(90, 8), there=False)
     main._special_at = main.kibo[:2]
