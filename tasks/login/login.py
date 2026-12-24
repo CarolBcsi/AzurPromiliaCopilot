@@ -492,6 +492,8 @@ class Login(UI):
                 if progress and progress != update_progress:
                     logger.info(f'Resource update: {progress}')
                     self.device.stuck_record_clear()
+                    # The retry took, a bad line may need many of them
+                    self.device.click_record_remove(LOGIN_DOWNLOAD_RETRY)
                 update_progress = progress
                 if not progress:
                     # A dialog with other buttons than the usual ones

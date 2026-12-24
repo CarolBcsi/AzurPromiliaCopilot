@@ -130,6 +130,9 @@ class HomeStrip(HomeUI):
         diff = float(np.abs(before.astype(int) - self.image_crop(strip).astype(int)).mean())
         moved = diff > 5
         logger.attr('StripMoved', f'{moved} (diff {diff:.1f})')
+        if moved and hasattr(self.device, 'click_record_remove'):
+            # As in DragList.drag(): forty stacks are six drags there and six back
+            self.device.click_record_remove('STRIP_FORWARD' if forward else 'STRIP_BACK')
         return moved
 
     def strip_rewind(self, strip):

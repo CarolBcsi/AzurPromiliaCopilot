@@ -54,6 +54,8 @@ MAP_LEVELS = {
         7: (86, 100, 400206),
     },
 }
+# Taps on 启用 that may do nothing before the level is given up
+LEVEL_TAPS = 5
 # Kibo species a map has from a level on (world_difficulty_city addPet): 新芽山谷 from II, the same 12 at every level
 MAP_LEVEL_SPECIES = {
     (100000, 2): (500004, 500048, 500116, 500068, 500039, 500128, 500149, 500370, 500367, 500085, 500355, 500209),
@@ -208,6 +210,7 @@ class MapLevel(BigMap):
         if self.map_level_get(plane, skip_first_screenshot=skip_first_screenshot) == level:
             return True
         logger.info(f'Map level set: {plane} -> {level_name(level)}')
+        taps = 0
         for _ in self.loop(timeout=40):
             # End
             if self.appear(BIGMAP_GOTO_WORLD) and self.map_level_button() == level:
@@ -218,7 +221,13 @@ class MapLevel(BigMap):
             if self.is_level_page():
                 selected = self.map_level_selected()
                 if selected == level:
+                    if taps >= LEVEL_TAPS and self.appear(LEVEL_ENABLE) \
+                            and self.interval_is_reached(LEVEL_ENABLE, interval=3):
+                        # One takes. 13 did nothing in the 40 s of 12-22, the task goes on without the level then
+                        logger.info(f'The level is not taken after {taps} taps')
+                        break
                     if self.appear_then_click(LEVEL_ENABLE, interval=3):
+                        taps += 1
                         continue
                     if self.appear(LEVEL_CURRENT):
                         # The map is at it already: the big map was read before it showed the new level

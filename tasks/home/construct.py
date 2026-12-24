@@ -221,6 +221,8 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
                                                   find=lambda: self.construct_cards(caps).get(building_id))
                     if found is not None:
                         break
+                # Both ends were seen, see panel_select()
+                self.device.click_record_remove(f'{PANEL_RECIPES.name}_DRAG')
             if found is None:
                 continue
             owned, card = found

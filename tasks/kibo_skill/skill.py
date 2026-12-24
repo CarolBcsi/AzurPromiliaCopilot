@@ -460,6 +460,8 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             if fill > 0.9:
                 self.click_interval(KIBO_SKILL, interval=1.5)
                 tapped = True
+        # Three visits without a cast end the run, their taps are no reason to restart the game before that
+        self.device.click_record_remove(KIBO_SKILL)
         return False
 
     def skill_stage_leave(self):

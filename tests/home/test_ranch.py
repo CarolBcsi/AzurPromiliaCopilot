@@ -325,11 +325,11 @@ class TestTap:
         device.on_click = lambda button: state.update(used=state['used'] + 1)
         assert home.ranch_tap(kibo('苗鸡'), 1) is True
         assert [str(b) for b in device.clicks] == ['RANCH_IN']
-        assert device.records_removed == ['RANCH_IN']
+        assert device.records_removed == ['RANCH_IN', 'RANCH_GRID_DRAG']
         # a tap that changed nothing stays in the record
         device.on_click = lambda button: None
         assert home.ranch_tap(kibo('苗鸡'), 1) is False
-        assert device.records_removed == ['RANCH_IN']
+        assert device.records_removed == ['RANCH_IN', 'RANCH_GRID_DRAG']
 
 
 @pytest.mark.parametrize('boxes, readable, seen', [(20, True, 20), (80, True, 80), (20, False, 20)])
