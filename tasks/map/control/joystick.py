@@ -20,7 +20,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.device.control import TouchBuilder, is_touch_down
+from module.device.control import CONTACT_JOYSTICK, TouchBuilder, is_touch_down
 from tasks.map.control.camera_drag import TURN_SECONDS, CameraDrag
 
 # Idle knob of the joystick, bottom left of the world HUD
@@ -32,8 +32,8 @@ RADIUS_WALK = 40
 # never). A lift, a slide back or a touch in the middle does not end it, a new push of RADIUS_RUN does. A mount goes as
 # fast at 40 px (8.7 and 8.9 m/s), so it is never pushed further
 RADIUS_RUN = 85
-# Contacts: 0 is used by clicks, the joystick, camera/taps and held flight-vertical action have their own
-CONTACT_JOYSTICK = 1
+# Contacts: 0 is used by clicks, the joystick (CONTACT_JOYSTICK), camera/taps and held flight-vertical action have
+# their own
 CONTACT_CAMERA = 2
 CONTACT_ACTION = 3
 # Buttons of the world HUD, matched with the client's icons (12-04): the jump is tex_icon_skill_jump, a running figure
@@ -109,8 +109,8 @@ class Joystick:
         self.fly_vertical_release()
         self.release()
 
-    # Where the two fingers are, None for one that is up. The device lifts them by itself with a new connection:
-    # the loop that wants one down puts it down again
+    # Where the two fingers are, None for one that is up. The device lifts them by itself when its connection was new
+    # or no picture came: the loop that wants one down puts it down again
 
     @property
     def point(self):

@@ -6,15 +6,15 @@ import threading
 from types import SimpleNamespace
 
 import pytest
-from alasio.adb.protocol.const import AdbConnectionTimeout, AdbStreamClosed
+from alasio.adb.protocol.const import AdbConnectionTimeout, AdbStreamClosed, AdbStreamTimeout
 
-from module.device import control
-from module.device.control import TouchBuilder, is_touch_down
+from module.device import control, screenshot
+from module.device.control import CONTACT_JOYSTICK, TouchBuilder, is_touch_down
 from module.device.device import Device
 from tasks.combat.combat import Combat
 from tasks.combat.controller import CONTACT_ATTACK
 from tasks.map.control import joystick as joystick_module
-from tasks.map.control.joystick import CONTACT_JOYSTICK, FLY_DOWN_BUTTON, FLY_UP_BUTTON, Joystick
+from tasks.map.control.joystick import FLY_DOWN_BUTTON, FLY_UP_BUTTON, Joystick
 
 
 class Stream:
@@ -264,3 +264,109 @@ def test_hold_goes_on(device, phone, monkeypatch):
     device.screenshot = look
     Joystick(device).hold(0., 5.)
     assert len(held) == 10 and all(held) and phone.connects == 1 and not phone.held()
+
+
+class TestBlind:
+    """A picture that does not come while she walks"""
+
+    @pytest.fixture
+    def looks(self, device, phone, monkeypatch):
+        """Seconds of the next screencaps, 0.2 after them"""
+        costs, limits = [], []
+
+        class Screencap:
+            def __enter__(self):
+                self.left = costs.pop(0) if costs else 0.2
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def recv_until_close(self, timeout):
+                limits.append(round(timeout, 2))
+                phone.sleep(min(self.left, timeout))
+                self.left -= timeout
+                if self.left > 0:
+                    raise AdbStreamTimeout('Timeout when receiving stream until close')
+                return b'picture'
+
+        touch = phone.open_stream
+        phone.open_stream = lambda service: Screencap() if 'screencap' in service else touch(service)
+        device.screenshot = lambda: device.screencap('screencap')
+        monkeypatch.setattr(screenshot, 'time', control.time)
+        monkeypatch.setattr(joystick_module, 'Timer', lambda limit: Clock(phone, limit))
+        return SimpleNamespace(costs=costs, limits=limits)
+
+    def test_stops_and_goes_on(self, device, phone, looks):
+        down = []
+        run = phone.sleep
+
+        def sleep(seconds):
+            run(seconds)
+            down.append((round(phone.now, 1), CONTACT_JOYSTICK in phone.down))
+        control.time.sleep = phone.sleep = sleep
+        device.screenshot()
+        looks.costs[:] = [0.2, 99.]
+        start = phone.now
+        Joystick(device).hold(0., 8.)
+        held = [at - start for at, is_down in down if is_down]
+        # Let go 1.5 s after the last look, the whole hang is 3 s, then the new connection and on
+        assert not [at for at in held if 2.0 < at < 3.2] and max(held) > 6
+        assert phone.connects == 1 and not phone.held()
+
+    def test_usual_looks_do_not_stop_her(self, device, phone, looks):
+        looks.costs[:] = [0.8, 0.5, 1.0, 1.4, 0.8, 1.2]
+        Joystick(device).hold(0., 5.)
+        assert sum(entry.startswith('d 1') for entry in phone.log) == 1
+
+    def test_slow_device(self, device, phone, looks):
+        looks.costs[:] = [0.9] * 5 + [2.5, 0.9]
+        device.screenshot()
+        Joystick(device).hold(0., 7.)
+        assert sum(entry.startswith('d 1') for entry in phone.log) == 1
+
+    def test_dead_connection(self, device, phone, looks):
+        # The lift does not get through: the screenshot goes on waiting, its own new connection lifts the finger
+        stick = Joystick(device)
+        stick.steer(0.)
+        device.screenshot()
+
+        def refuse(stream):
+            phone.on_send = None
+            raise AdbConnectionTimeout('Timeout when sendto stream')
+        phone.on_send = refuse
+        looks.costs[:] = [99.]
+        assert device.screenshot() == b'picture'
+        assert phone.connects == 1 and not phone.held() and not stick.is_down
+
+    def test_no_touch_program(self, device, phone, looks):
+        # It did not start again, nothing can be lifted before the next touch
+        stick = Joystick(device)
+        stick.steer(0.)
+        phone.refuse_start = True
+        device.adb_reconnect()
+        phone.refuse_start = False
+        looks.costs[:] = [2.5]
+        assert device.screenshot() == b'picture'
+        stick.release()
+        assert not phone.held() and not stick.is_down
+
+    def test_only_the_stick(self, device, phone, looks):
+        # A finger that aims a star-link card throws it when it is lifted
+        aim = TouchBuilder(device, contact=3)
+        aim.down(1100, 600).commit().send()
+        device.screenshot()
+        looks.costs[:] = [2.5]
+        device.screenshot()
+        assert list(phone.held()) == [3]
+
+
+class Clock:
+    def __init__(self, phone, limit):
+        self.phone, self.end = phone, phone.now + limit
+
+    def start(self):
+        return self
+
+    def reached(self):
+        return self.phone.now >= self.end

@@ -20,7 +20,7 @@ def device(monkeypatch):
     main = Screenshot.__new__(Screenshot)
     main.costs, main.limits, main.reconnects, main.now = [], [], 0, 0.
 
-    def once(cmd, timeout):
+    def once(cmd, timeout, patience):
         main.limits.append(timeout)
         cost = main.costs.pop(0) if main.costs else 0.2
         main.now += min(cost, timeout)

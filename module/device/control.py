@@ -16,6 +16,8 @@ from module.exception import NeedPlayerError
 
 MAATOUCH_LOCAL = 'bin/MaaTouch/maatouch'
 MAATOUCH_REMOTE = '/data/local/tmp/maatouch'
+# The finger on the joystick (tasks/map/control/joystick.py), the one that makes her walk
+CONTACT_JOYSTICK = 1
 # Where a finger the touch program has lost is put down once more to lift it. No button is there
 TOUCH_LIFT_POINT = (640, 2)
 # Android key codes
@@ -335,6 +337,18 @@ class Control(Connection):
             except ADB_RETRY_ERRORS + (AdbStreamClosed, OSError) as e:
                 # The next touch tries again
                 logger.warning(f'Fingers {lost} may still be down: {type(e).__name__}: {e}')
+
+    def on_blind(self):
+        if CONTACT_JOYSTICK in self.touch_contacts and self._maatouch_stream is not None:
+            logger.warning('No picture, the joystick is let go')
+            commands = TouchBuilder(self, contact=CONTACT_JOYSTICK).up().commit().commands
+            try:
+                with self.touch_lock:
+                    self.adb.sendto_stream(self._maatouch_stream, ''.join(commands).encode())
+                    self._touch_track(commands)
+            except ADB_RETRY_ERRORS + (AdbStreamClosed, OSError) as e:
+                # No new connection from here, the screenshot under way makes its own and that lifts the finger
+                logger.warning(f'The joystick is still pushed: {type(e).__name__}: {e}')
 
     def maatouch_release(self):
         stream = self._maatouch_stream
