@@ -797,6 +797,7 @@ class TestShop:
         watch(main, monkeypatch)
         done = []
         monkeypatch.setattr(main.device, 'drag', lambda *_, **__: done.append(1), raising=False)
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
         found = main.sim_shop_scan(None, slots)
         assert len(found) == 6 and len(done) == drags
 
@@ -806,6 +807,7 @@ class TestShop:
     @image('event/sim/jp_sim_market_60002.webp')
     def test_purchases_in_a_row(self, main: EventSim, monkeypatch, fast):
         clicks = watch(main, monkeypatch)
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
         goods = main.sim_read_goods()[:2]
         assert [main.sim.goods[g.ident]['cost'] for g in goods] == [400, 400]
         main.state.money = 5000
