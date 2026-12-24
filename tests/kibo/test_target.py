@@ -5,10 +5,10 @@ import pytest
 from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.target import (
-    BOSS_EXCLUSION_METRES, KIBO_PLANES, KIBO_RADIUS, LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, REBORN_DAY,
-    SPOT_LINK, SPOT_PRIOR, KiboSpotLog, camp_fights, figure_species, group_spots, has_camp, kibo_camps, kibo_spots,
-    landing_distance, landing_teleports, near_camps, near_world_boss, reborn_seconds, species_options, spot_prior,
-    spot_target, target_species)
+    AIR_CAMPS, AIR_METRES, BOSS_EXCLUSION_METRES, FIGHT_REBORN_SECONDS, KIBO_PLANES, KIBO_RADIUS, LEVEL_MARGIN,
+    LEVEL_UNSURE, PLATELESS_SPECIES, REBORN_DAY, SPOT_LINK, SPOT_PRIOR, SPOT_PRIOR_KNOWN, KiboSpotLog, camp_fights,
+    figure_species, group_spots, has_camp, kibo_camps, kibo_spots, landing_distance, landing_teleports, near_camps,
+    near_world_boss, reborn_seconds, species_options, spot_prior, spot_target, target_species)
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import plan_route
 from tasks.map.route.target import RouteTarget, select_targets
@@ -52,6 +52,27 @@ class TestCamps:
         x, z = boar.position[:2]
         assert near_world_boss(boar.plane_id, (x + BOSS_EXCLUSION_METRES - 1, z))
         assert not near_world_boss(boar.plane_id, (x + 200, z)) and not near_world_boss(101000, (9999., 9999.))
+
+    def test_air_camps(self):
+        # A new version of the game may move them: the list is what the navigation mesh says
+        from tasks.map.route.navmesh import load_navmesh
+        high = set()
+        for plane in KIBO_PLANES:
+            mesh = load_navmesh(plane)
+            for row in {(*f[:3], f[4]) for source in KiboSource.instances.values() for f in source.fights
+                        if f[0] == plane and f[3] != 'boss'}:
+                place, group = row[1:3], row[3]
+                camp = next(t for t in select_targets(plane, categories=['enemy_fixed', 'enemy_random'])
+                            if t.position == place and t.ref == group)
+                ground = [float(mesh.height(t, place)) for t in mesh.candidates(place, radius=2.)]
+                under = max((y for y in ground if y <= camp.height + 2.5), default=camp.height)
+                if camp.height - under > AIR_METRES:
+                    high.add(row[:3])
+        assert high == set(AIR_CAMPS)
+        # Nobody loses the last place of a species
+        for source in KiboSource.instances.values():
+            fights = [f for f in source.fights if f[3] != 'boss' and not near_world_boss(f[0], f[1:3])]
+            assert bool(fights) == bool(camp_fights(source))
 
     def test_rare_kibo_only_by_name(self):
         # 珍迹 stand at one of many places, KiboRare looks there
@@ -243,7 +264,6 @@ class TestSpotValue:
         assert spot_prior(one) == pytest.approx(SPOT_PRIOR) and SPOT_PRIOR < spot_prior(two) < 1
 
     def test_visits(self, tmp_path):
-        from tasks.kibo.target import RESPAWN_HOURS
         spots = [s for s in kibo_spots(100000, landing_teleports(100000)) if s.item_id == 1]
         empty, full, fresh = spots[0], spots[1], spots[2]
         log = visit_log(tmp_path)
@@ -253,7 +273,24 @@ class TestSpotValue:
             log.visit(full, sighted=True, now=100)
         # Three empty looks drop a spot under one never visited, kibo on every look keep it first
         assert log.value(empty) < SPOT_PRIOR < log.value(full)
-        # A catch empties the spot for a day
+        # A catch empties the spot until the camp is back
         log.add(full, now=1000)
-        assert log.value(full, now=1000 + 3600) < SPOT_PRIOR
-        assert log.value(full, now=1000 + RESPAWN_HOURS * 3600 + 1) > SPOT_PRIOR
+        assert log.value(full, now=1000 + FIGHT_REBORN_SECONDS - 1) < SPOT_PRIOR
+        assert log.value(full, now=1000 + FIGHT_REBORN_SECONDS + 1) > SPOT_PRIOR
+
+    def test_empty_looks_of_an_old_version(self, tmp_path):
+        spots = [s for s in kibo_spots(100000, landing_teleports(100000)) if s.item_id == 1]
+        empty, half, caught = spots[:3]
+        file = visit_log(tmp_path).file
+        file.save({'spots': {
+            empty.key: {'caught': 0, 'seen': 0, 'position': [0, 0], 'visits': 4, 'visit_time': 5},
+            half.key: {'caught': 1, 'seen': 2, 'position': [0, 0], 'visits': 4, 'sighted': 2, 'visit_time': 5},
+            caught.key: {'caught': 1, 'seen': 1, 'position': [0, 0]}}})
+        log = visit_log(tmp_path)
+        assert log.value(empty) == pytest.approx(SPOT_PRIOR)
+        assert log.value(half) == pytest.approx(2.5 / 3.5)
+        assert log.value(caught) == SPOT_PRIOR_KNOWN
+        # Once only: what the new look finds empty counts
+        log.visit(empty, sighted=False, now=100)
+        log.save()
+        assert visit_log(tmp_path).value(empty) == pytest.approx(.5 / 2.5)

@@ -25,8 +25,9 @@ from tasks.map.route.extra import regional_explore_kibos
 VALLEY, VILLAGE, CITY = 100000, 200000, 101000
 # KiboCollect.Area
 AREAS = {'all': HUNT_PLANES, 'valley': (VALLEY,), 'village': (VILLAGE,), 'city': (CITY,)}
-# Minutes until the next run when every stop was looked at, the kibo need that long to come back
-NEXT_RUN = 180
+# Minutes until the next run when every stop was looked at: the camps are back by then, and the empty ones are looked
+# at again (EMPTY_RETRY)
+NEXT_RUN = 45
 # Why a species is not to be had now, for the log
 BLOCKERS = {
     'boss': '只有世界首领 / world boss only',

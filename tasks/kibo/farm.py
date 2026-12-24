@@ -25,8 +25,8 @@ from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, us
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.special import LEFT_SECONDS
 from tasks.kibo.target import (
-    FIGHT_REBORN_SECONDS, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights, camp_reborn,
-    figure_species, near_world_boss)
+    FIGHT_REBORN_SECONDS, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights, camp_reborn,
+    figure_species, near_world_boss, only_found)
 from tasks.kibo.walk_limit import DETOUR, ON_FOOT, TELEPORT_SECONDS, WalkLimitMixin
 from tasks.map.keywords import MapPlane, MapRegion, Teleport
 from tasks.map.route.record import next_daily_reset
@@ -99,8 +99,6 @@ NEAR_METRES = 20.
 # a few other spots
 WALK_TRIES = 2
 WALK_RETRY = 300
-# A camp fills up again within 27 min to 3 h
-REFILL_SECONDS = 10800
 # Seconds a respawned spot may wait for others coming due, so that one teleport shows them all
 RELOAD_PATIENCE = 90
 # Shiny hunt: seconds of basic attacks at a plain kibo before it is left to star-link, and between two attacks
@@ -823,6 +821,8 @@ class FarmState:
         self.caught_today = int(data.get('caught_today') or 0)
         # Learned over the days: spot key -> [visits that could find a kibo, visits that found one]
         self.learned = {k: [int(v[0]), int(v[1])] for k, v in (data.get('learned') or {}).items()}
+        if data.get('look', 1) != LOOK:
+            self.learned = {k: only_found(*v) for k, v in self.learned.items() if v[1]}
         self.ways = {k: float(v) for k, v in (data.get('ways') or {}).items()}
         # spot key -> time.time() of the last visit that counted, for the refill of the camps
         self.looked = {k: float(v) for k, v in (data.get('looked') or {}).items() if float(v) > now - 86400}
@@ -858,7 +858,7 @@ class FarmState:
         """
         Args:
             refill (float): A visit within so many seconds of the last one that counted does not count, the camp
-                may not be full again. The farm goes by the respawn clock of its spots, there each one counts
+                may not be back. The farm goes by the respawn clock of its spots, there each one counts
         """
         now = time.time() if now is None else now
         if now - self.looked.get(spot.key, 0.) < refill:
@@ -951,6 +951,7 @@ class FarmState:
         if self.file is None:
             return
         self.file.save({
+            'look': LOOK,
             'date': self.date,
             'ready': {k: round(v, 1) for k, v in self.ready.items()},
             'resync': self.resync,
