@@ -240,7 +240,13 @@ class TestClaims:
                     main.screen.add('DUEL_REGION_CLAIM')
 
         main.device.on_click = click
-        main.device.on_key_back = lambda: main.screen.discard('DUEL_REGION_CHECK')
+
+        def back():
+            # The return arrow of the map shows again once the panel is closed
+            main.screen.discard('DUEL_REGION_CHECK')
+            main.screen.add('MENU_BACK')
+
+        main.device.on_key_back = back
         assert main.duel_region_claim() == 12
 
 
@@ -835,6 +841,33 @@ class TestKiboDuel:
         monkeypatch.setattr(main, 'ui_goto_main', lambda: left.append(1))
         main.duel_map_leave()
         assert left == [1] and len(main.device.keys) >= 6
+
+    @pytest.mark.parametrize('way', ['ui_goto', 'leave', 'claim'])
+    def test_panel_that_nothing_closes(self, clock, monkeypatch, way):
+        """
+        The page graph taps at the covered return arrow, handle_duel_panel() presses the back key and taps the free map:
+        three buttons in turn, which the record alone would never take for a stuck screen
+        """
+        from tasks.base.page import page_duel_center
+        from tasks.kiboduel.kiboduel import KiboDuel
+        main = make(KiboDuel, clock, 'KiboDuel')
+        main.screen |= {'DUEL_MAP_CHECK', 'DUEL_REGION_CHECK'}
+        # Minutes go by until the guard steps in
+        main.device.screenshot_cost = 1.
+        now = clock.now
+
+        def screenshot():
+            assert clock.now - now < 300, f'no end: {collections.Counter(names(main) + main.device.keys)}'
+            return GuardDevice.screenshot(main.device)
+
+        monkeypatch.setattr(main.device, 'screenshot', screenshot)
+        with pytest.raises(GameTooManyClickError):
+            if way == 'ui_goto':
+                main.ui_goto(page_duel_center)
+            elif way == 'leave':
+                main.duel_map_leave()
+            else:
+                main.duel_region_claim()
 
 
 class TestSimHunts:

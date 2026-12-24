@@ -22,7 +22,7 @@ from tasks.kiboduel.kiboduel import KiboDuel
 from tasks.kiboduel.plan import choose_stage, stage_of
 from tasks.kiboduel.record import DuelRecord
 from tests.home.test_sale import collection
-from tests.sim import SimDevice
+from tests.sim import GuardDevice, SimDevice
 
 
 class FakeFile:
@@ -256,7 +256,7 @@ def test_choose_stage():
     assert choose_stage([(name, True) for name, _ in rows], 1, record, now=0) is None
 
 
-class RegionDevice(SimDevice):
+class RegionDevice(GuardDevice):
     """
     The duel map with the panel 地区等级, drawn with real frames: 领取 brings the list of the reward `reward_after`
     seconds later, closing it brings the kibo after 2.6 s, the panel lies open under both. Times of the owner's log
