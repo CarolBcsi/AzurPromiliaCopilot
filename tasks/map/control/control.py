@@ -261,7 +261,7 @@ class MapControl(MountSnackMixin, NavState):
 
     @cached_property
     def joystick(self) -> Joystick:
-        return Joystick(self.device)
+        return Joystick(self.device, mounted=lambda: self.nav_flying or self.nav_riding)
 
     def _camera_seen(self, camera, now, position=None):
         """
@@ -1776,8 +1776,8 @@ class MapControl(MountSnackMixin, NavState):
 
     def _fly_stands(self, delay_s=0.):
         """
-        Let go of the stick, touch it a second time and look whether she stands: after a long straight flight she once
-        flew on at 9 m/s without the stick (12-23 22:24:38)
+        Let go of the stick and look whether she stands. If she flies on, the push that ends it (Joystick.rest) and one
+        more look
 
         Args:
             delay_s (float): Seconds the stick stays down before
@@ -1787,11 +1787,11 @@ class MapControl(MountSnackMixin, NavState):
                 of them once two were seen flying on. True as well if she is off the mount already
         """
         self.joystick.release(delay_s)
-        self.joystick.rest()
         start = time.time()
         first = None
+        again = False
         said = 'not seen where she is'
-        while time.time() - start < self.FLY_SINK_STANDS + 3.:
+        while time.time() - start < self.FLY_SINK_STANDS + 1.5:
             now = self.map_screenshot()
             if not self.is_flying():
                 return True
@@ -1802,12 +1802,16 @@ class MapControl(MountSnackMixin, NavState):
                 first = (now, fix.position)
             elif now - first[0] >= 0.25:
                 speed = distance(first[1], fix.position) / (now - first[0])
-                said = f'{speed:.1f} m/s {now - start:.1f}s after the release and the second touch'
+                said = f'{speed:.1f} m/s {now - start:.1f}s after the {"second touch" if again else "release"}'
                 if speed <= 3.:
                     logger.info(f'Fly land: stands, {said}')
                     return True
-                self.nav_fly_ran_on += 1
-                break
+                if again:
+                    self.nav_fly_ran_on += 1
+                    break
+                logger.info(f'Fly land: {said}, she flies on, push to the side')
+                self.joystick.rest()
+                again, first, start = True, None, time.time()
         self.nav_fly_hovers = False
         logger.info(f'Fly land: {said}, land with the stick (seen flying on: {self.nav_fly_ran_on})')
         return False

@@ -82,6 +82,25 @@ def test_steer_down_move_release():
     assert device.stuck_cleared >= 3
 
 
+def test_a_mount_is_never_pushed_to_the_run_radius():
+    # Held there for 3 s it goes on by itself after the finger is up (12-24, 12 of 12), at the walk radius never, as fast
+    device, state = FakeDevice(), {'mounted': False}
+    joystick = Joystick(device, mounted=lambda: state['mounted'])
+    joystick.steer(0., run=True)
+    assert commands(device.sent[-1])[-1][2:] == angle_to_point(0, RADIUS_RUN)
+    # Mounted on the way: the next look pulls the finger back
+    state['mounted'] = True
+    joystick.steer(0., run=True)
+    assert commands(device.sent[-1])[-1][2:] == angle_to_point(0, RADIUS_WALK)
+    joystick.release()
+    joystick.steer(90., run=True)
+    assert commands(device.sent[-1])[-1][2:] == angle_to_point(90, RADIUS_WALK)
+    # What ends a ride that goes on by itself is a new push out, off the top
+    joystick.rest()
+    touch = commands(device.sent[-1])
+    assert touch[-2][2:] == angle_to_point(90, RADIUS_RUN) and touch[-1][0] == 'u' and not joystick.is_down
+
+
 def test_context_releases():
     device = FakeDevice()
     try:
