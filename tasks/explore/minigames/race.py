@@ -1109,5 +1109,5 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     remember_finish(ui, spec, state)
     params = spec.parsed_params()
     ui._mg_stars = sum(finish_time <= float(params[t]) - CLOCK_OFF for t in ('tier1', 'tier2', 'tier3'))
-    land_at_finish(ui, spec, course.seeds[-1][2])
-    return claim_finish(ui, spec, state)
+    landed = land_at_finish(ui, spec, course.seeds[-1][2])
+    return claim_finish(ui, spec, state, landed=landed)

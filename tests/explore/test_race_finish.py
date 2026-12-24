@@ -260,11 +260,58 @@ def test_the_stop_of_a_finished_race_is_at_its_chests(monkeypatch):
 
 @pytest.mark.usefixtures('slow_looks')
 def test_finish_with_nothing_left_races_again_next_time(monkeypatch):
-    spec = minigame_spec(12081)
+    # One floor only: she stands where the chests would
+    spec = minigame_spec(20116)
     finish = Finish(monkeypatch, spec, closed=())
     race_finish.remember_finish(finish.ui, spec, 'gold')
     assert race.mount_race(finish.ui, spec) == FAILED
     assert race_finish.pending_finish(finish.ui, spec) is None
+
+
+@pytest.mark.usefixtures('slow_looks')
+@pytest.mark.parametrize('pl', [12081, 10077, 10107, 10117, 12061, 20017, 20042, 20134])
+def test_a_claim_with_more_than_one_floor_is_kept_for_some_days(monkeypatch, pl):
+    # 20042, 12-25: the chests stood on the platform 24 m over her, and their claim was taken out of the record
+    spec = minigame_spec(pl)
+    finish, today = Finish(monkeypatch, spec, closed=()), 1766600000.
+    monkeypatch.setattr(race_finish.time, 'time', lambda: today)
+    race_finish.remember_finish(finish.ui, spec, 'gold')
+    for day in range(race_finish.LOOK_DAYS):
+        for visit in range(2 if day < race_finish.LOOK_DAYS - 1 else 1):
+            assert race_finish.pending_finish(finish.ui, spec) == 'gold'
+            assert race.mount_race(finish.ui, spec) == FAILED
+        # A failed visit writes the entry anew
+        finish.ui._active_route_record.failed(spec.to_route_target(), now=today, reached=True)
+        today += 86400.
+    assert race_finish.pending_finish(finish.ui, spec) is None
+    # The next race starts with a new count
+    race_finish.remember_finish(finish.ui, spec, 'gold')
+    entry = finish.ui._active_route_record.entries[spec.to_route_target().key]
+    assert entry['rewards'] == {'race': 'gold'}
+
+
+@pytest.mark.usefixtures('slow_looks')
+def test_a_claim_kept_for_a_day_is_still_opened(monkeypatch):
+    spec = minigame_spec(20042)
+    finish = Finish(monkeypatch, spec, closed=())
+    race_finish.remember_finish(finish.ui, spec, 'gold')
+    assert race.mount_race(finish.ui, spec) == FAILED
+    finish.closed = list(race_finish.TIERS)
+    assert race.mount_race(finish.ui, spec) == DONE
+    assert not finish.closed and race_finish.pending_finish(finish.ui, spec) is None
+
+
+@pytest.mark.usefixtures('slow_looks')
+@pytest.mark.parametrize('flight, kept', [(['arrive'], None), ([], 'gold')])
+def test_only_a_flight_that_landed_at_the_finish_knows_its_floor(monkeypatch, flight, kept):
+    spec = minigame_spec(20042)
+    ui = Finish(monkeypatch, spec, closed=()).ui
+    ui.is_flying.return_value = True
+    ui._goto_fly.return_value = flight
+    landed = race_finish.land_at_finish(ui, spec, 200.)
+    race_finish.remember_finish(ui, spec, 'gold')
+    assert race_finish.claim_finish(ui, spec, 'gold', landed=landed) == FAILED
+    assert race_finish.pending_finish(ui, spec) == kept
 
 
 def test_done_entry_or_no_record_has_nothing_pending(monkeypatch):

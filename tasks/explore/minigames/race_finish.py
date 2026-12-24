@@ -19,7 +19,8 @@ from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.chest.indicator import chest_indicators
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.control.waypoint import GotoController, Waypoint
-from tasks.map.route.record import RouteRecord
+from tasks.map.route.record import RouteRecord, server_day
+from tasks.map.route.walk import load_walk
 from tasks.map.world.world import DONE, FAILED
 
 # The finish chests, one of each star. They stand 1.6 to 2.6 m apart
@@ -29,6 +30,10 @@ TIERS = ('chest_2', 'chest_1', 'chest_0')
 CHEST_OFF = 2.5
 # So close to one its indicator shows 0 m, as an unreadable one does
 UNDERFOOT = 1.2
+# Metres round the chests in which she can stand and see none, and those a floor may be off their height
+FLOOR_R, HEIGHT_OFF = 5., 3.
+# Days on which a claim is looked at without a chest in sight before it is dropped
+LOOK_DAYS = 3
 # Tries before what is left waits for another visit
 CHEST_TRIES = 7
 
@@ -91,6 +96,7 @@ def remember_finish(ui, spec, state):
     if entry is None or entry.get('status') == DONE:
         return
     entry.setdefault('rewards', {})['race'] = state
+    entry['rewards'].pop('race_days', None)
     ui._active_route_record.save()
 
 
@@ -99,6 +105,7 @@ def forget_finish(ui, spec):
     if entry is None or 'race' not in entry.get('rewards', {}):
         return
     del entry['rewards']['race']
+    entry['rewards'].pop('race_days', None)
     record.save()
 
 
@@ -137,14 +144,18 @@ def land_at_finish(ui, spec, height):
 
     Args:
         height: Of the last seed, metres: hers now
+
+    Returns:
+        bool: If she landed there
     """
     chests = spec.objects_by_tag('chest_2')
     if len(chests) != 1 or not ui.is_flying():
-        return
+        return False
     x, z, y = spec.object_world_pos(chests[0])
     ui.nav_height_set(height, ui.minimap.position)
     result = ui._goto_fly(Waypoint((x, z), threshold=2., height=y, precise=True), climb_s=0, end=True)
     logger.info(f'T02 pl={spec.id}: flight to the finish chests at {(x, z, y)}: {result}')
+    return result == ['arrive']
 
 
 def _closed_chests(ui, places):
@@ -222,12 +233,51 @@ def open_finish_chests(ui, spec):
     return opened, closed == []
 
 
-def claim_finish(ui, spec, state):
+def _one_floor(spec, place):
     """
-    Open the finish chests, one for each star that was not won before.
+    20042, 12-25 05:36: the flight to the finish came down at the foot of the tower its platform stands on. The chests
+    were 24 m over her head, none was seen at the finish, and the claim was taken out of the record.
+
+    Args:
+        place: Of the chests, (x, z, height)
+
+    Returns:
+        bool: If she can only stand at their height there, the mesh has no other floor under or over them
+    """
+    mesh = getattr(load_walk(spec.plane), 'mesh', None)
+    if mesh is None:
+        return False
+    floors = [float(mesh.height(t, place[:2])) for t in mesh.candidates(place[:2], radius=FLOOR_R)]
+    return bool(floors) and all(abs(floor - place[2]) <= HEIGHT_OFF for floor in floors)
+
+
+def _keep_claim(ui, spec):
+    """
+    No chest in sight, and she may stand on another floor than theirs: the claim stays for LOOK_DAYS days. After that
+    they are taken to be opened by hand, a claim keeps the race from being ridden again.
+
+    Returns:
+        bool: If it stays
+    """
+    record, entry = _entry(ui, spec)
+    if entry is None or 'race' not in entry.get('rewards', {}):
+        return False
+    days = sorted({*entry['rewards'].get('race_days', []), server_day(time.time())})
+    entry['rewards']['race_days'] = days
+    record.save()
+    logger.info(f'T02 pl={spec.id}: no finish chest in sight, but there is more than one floor here. '
+                f'Day {len(days)} of {LOOK_DAYS}')
+    return len(days) < LOOK_DAYS
+
+
+def claim_finish(ui, spec, state, landed=False):
+    """
+    Open the finish chests, one for each star that was not won before. The claim stays in the record until the chests
+    were opened, or none stands there with her at their height.
 
     Args:
         state: See remember_finish()
+        landed: If she flew on from the last seed and landed there, her height is known then
 
     Returns:
         str: DONE, or FAILED below three stars, without a chest opened or with one left for another visit
@@ -245,6 +295,8 @@ def claim_finish(ui, spec, state):
     ui.chest_count += opened
     logger.info(f'T02 pl={spec.id}: {opened} finish chests opened, {"none" if empty else "some"} left')
     if not empty:
+        return FAILED
+    if not (opened or landed or _one_floor(spec, spec.object_world_pos(chests[0]))) and _keep_claim(ui, spec):
         return FAILED
     # Opened chests do not come back. A lower tier can still be raced again for gold.
     forget_finish(ui, spec)
