@@ -38,7 +38,7 @@ def cn(monkeypatch):
 def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species=(), unproven='usual'):
     ui = ParticleFarm.__new__(ParticleFarm)
     ui.config = SimpleNamespace(SpecialKibo=SimpleNamespace(Unproven=unproven))
-    ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
+    ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), frame_time=None)
     ui.raw = list(plates)
     ui.special = special
     monkeypatch.setattr(challenge_plates, 'read_labels', Mock(side_effect=lambda image: list(labels)))
@@ -333,6 +333,24 @@ def test_a_plate_that_is_read_after_all(monkeypatch, looks, lifted):
     assert (ui._field_kibo_at == 0.) == lifted
 
 
+@pytest.mark.parametrize('apart, needed', [(0., None), (.1, 6), (.3, 3), (.5, 2), (2., 2)])
+def test_quick_pictures_of_one_moment_do_not_lift_the_quiet(monkeypatch, apart, needed):
+    """The looks that read the plate are half a second apart from the first to the last, however many there are"""
+    for count in range(1, 9):
+        later = [({OVER: OWN_ID}, STAR, apart + 1e-6 if apart else 0.)] * (count - 1)
+        ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.), ({OVER: OWN_ID}, STAR, 1.)] + later,
+                       clock=1., corridor=False)
+        assert (ui._field_kibo_at == 0.) == (needed is not None and count >= needed), count
+
+
+def test_the_second_look_is_measured_from_the_first_that_reads(monkeypatch):
+    """One with a plate less starts anew: the look after it is a first one again"""
+    looks = [({OVER: 0, BESIDE: OWN_ID}, 1.), ({OVER: OWN_ID, BESIDE: OWN_ID}, 1.), ({OVER: OWN_ID}, 1.),
+             ({OVER: OWN_ID, BESIDE: OWN_ID}, 1.), ({OVER: OWN_ID, BESIDE: OWN_ID}, .3)]
+    ui, _ = _start(monkeypatch, [(seen, STAR, seconds) for seen, seconds in looks], clock=1., corridor=False)
+    assert ui._field_kibo_at == 1.
+
+
 def test_a_plate_that_went_behind_another_one(monkeypatch):
     """Two plates next to each other, one not read: with one left, the other may stand behind it"""
     near = OVER[0] + 60, OVER[1]
@@ -570,11 +588,21 @@ def test_a_star_without_a_plate_is_not_waited_for(monkeypatch):
     """12-24, 菇噜噜 at (866, 1110): 26 and 16 looks at a 重岩蹄 far off, 57 s each"""
     camp = _Camp(monkeypatch, {}, STAR)
     with camp.ui.particle_gate(CAMP):
-        camp.looks(1)
-        assert not camp.ui._field_idle
-        camp.looks(1)
-        assert camp.ui._field_idle and camp.ui._particle_why == {'locked on, no plate': 2}
+        # The time of the picture counts, not that of the look: quick ones show the same moment
+        for shown, idle in ((50., False), (50., False), (50.3, False), (50.9, False), (51., True)):
+            camp.ui.device.frame_time = shown
+            camp.looks(1)
+            assert camp.ui._field_idle is idle, shown
+        assert camp.ui._particle_why == {'locked on, no plate': 5}
     assert not camp.done
+
+
+def test_a_plate_between_two_looks_without_one(monkeypatch):
+    """12-24 08:58:28.7 to 31.2: not read for 1.7 s, then read from the same place"""
+    looks = [({}, STAR, 1.), ({}, STAR, .6), ({OVER: OWN_ID}, STAR, .6), ({}, STAR, .6), ({}, STAR, .6)]
+    for count in range(1, len(looks) + 1):
+        ui, _ = _start(monkeypatch, looks[:count], corridor=False)
+        assert not ui._field_idle, count
 
 
 def test_a_star_without_a_plate_is_followed_twice(monkeypatch):

@@ -109,9 +109,11 @@ CAMPS_AROUND = 30.
 # plate flickers, and that of a big one is above the picture from close by
 OWN_SECONDS = 5
 OWN_STAR_PX = 250
-# A plate that was not read is read after all: px to a side its next one is off at most, and looks that have to read it
+# A plate that was not read is read after all: px to a side its next one is off at most, looks that have to read it, and
+# seconds from the first to the last of them: two quick pictures show the same moment
 UNSURE_PX = 100
 UNSURE_LOOKS = 2
+UNSURE_APART = .5
 # What was seen this many seconds ago is turned and walked to
 SEEN_SECONDS = 8
 # Degrees off the middle of the picture from which on the view is turned
@@ -119,8 +121,10 @@ FACE_DEGREES = 12
 # Size of a plate up to which she walks, and how long
 WALK_FAR = ((1.35, 1.4), (2., .8))
 # Looks in a row that lock on something without a plate before she moves on: from the same place the next look says the
-# same (12-24: 26 and 16 looks at a 重岩蹄 34 m off). A plate that is not sure is read on another look
+# same (12-24: 26 and 16 looks at a 重岩蹄 34 m off). A plate that is not sure is read on another look. That was
+# measured with looks 1 to 3 s apart: at least so many seconds are from the first to the last
 SAME_LOOKS = 2
+SAME_APART = 1.
 # Walks in a row to something locked on without a plate. In the two rounds of 12-24 the first showed a kibo to fight
 # 6 times of 14, the second 3 of 7, a third or later one never (5): its plate is hidden by a tree or the ground, or
 # it is far off
@@ -217,6 +221,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     _particle_own_at = 0.
     _particle_star_at = 0.
     _particle_same = 0
+    _particle_same_at = 0.
+    _particle_cleared_at = 0.
     _particle_star_walks = 0
     _particle_faces = 0
     # The look after bursts of attacks that did not start a fight, written when the camp is over
@@ -430,6 +436,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         self._particle_since = self._particle_own_at = self._particle_star_at = 0.
         self._particle_seen_own = False
         self._particle_same = self._particle_star_walks = self._particle_faces = 0
+        self._particle_same_at = self._particle_cleared_at = 0.
         self._particle_own = self._particle_target = None
         self._particle_unsure, self._particle_unsure_most = (), 0
         self._particle_quiet_before = self._field_kibo_at
@@ -537,13 +544,24 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         if seen:
             self._particle_star_walks = 0
             self._particle_seen_own |= any(name in gate.names for name, _ in names)
+        shown = self.particle_shown_at()
         self._particle_same = self._particle_same + 1 if why == 'locked on, no plate' else 0
-        if self._particle_same >= SAME_LOOKS or self.particle_time_over():
+        if self._particle_same == 1:
+            self._particle_same_at = shown
+        if self._particle_same >= SAME_LOOKS and shown - self._particle_same_at >= SAME_APART \
+                or self.particle_time_over():
             self._field_idle = True
         if gate.locked and not self._field_own and gate.locked not in gate.names.values():
             # A kibo of no camp is locked on, nothing comes of waiting beside it
             self._field_idle = True
         return unsure
+
+    def particle_shown_at(self):
+        """
+        Returns:
+            float: When the picture came from the game, now if the device does not know it
+        """
+        return self.device.frame_time or time.time()
 
     def particle_why(self, seen, unsure, star):
         """
@@ -639,8 +657,11 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
                 self._particle_cleared = 0
                 return
             read.remove(near)
+        shown = self.particle_shown_at()
         self._particle_cleared += 1
-        if self._particle_cleared >= UNSURE_LOOKS:
+        if self._particle_cleared == 1:
+            self._particle_cleared_at = shown
+        if self._particle_cleared >= UNSURE_LOOKS and shown - self._particle_cleared_at >= UNSURE_APART:
             logger.info('The plates that were not read are read now')
             self._particle_unsure, self._particle_unsure_most, self._particle_cleared = (), 0, 0
             # Not that of a special kibo, nor one from before this camp
@@ -898,7 +919,7 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         last = None
         for _ in self.loop(skip_first=False):
             here = self.minimap.update(self.device.image).position
-            now = self.device.frame_time or time.time()
+            now = self.particle_shown_at()
             if here is None:
                 last = None
             elif last is None:
