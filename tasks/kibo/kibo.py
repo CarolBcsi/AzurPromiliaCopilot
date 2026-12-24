@@ -18,8 +18,10 @@ from contextlib import contextmanager
 from datetime import datetime
 
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from module.base.lang import game_lang
 from module.base.server_day import server_date
 from module.turns import TurnLimit, time_up
 from tasks.codex.record import CodexRecord
@@ -35,7 +37,8 @@ from tasks.kibo.farm import (
     KiboFarmMixin, farm_rotation, is_farmable, load_planner_catch_queue, planner_queue_caught)
 from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.plate import has_label, kibo_plates_fast, plate_level
+from tasks.kibo.plate import guard_plates, has_label, kibo_plates_fast, plate_level
+from tasks.kibo.shiny import catch_plates
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import (
     KIBO_PLANES, LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_SECONDS, KiboSpotLog, has_camp, kibo_camps,
@@ -60,6 +63,9 @@ SPOT_TRIES = 4
 KIBO_VIEW = 82
 KIBO_LOOK_STEP = 72
 KIBO_LOOKS = 7
+# Taps on the lock button until the view is free, and seconds each has to show
+LOCK_OFF_TAPS = 3
+LOCK_OFF_SECONDS = 2
 # Steps towards a kibo before star-link, each a run of ~2.5 m while its plate is high on the screen (far), then a
 # short walk that turns the character to it
 KIBO_APPROACH_STEPS = 4
@@ -421,6 +427,39 @@ class KiboCatch(
         logger.info(f'[KiboWay] try: {result}')
         return True
 
+    def kibo_lock_off(self):
+        """
+        Let go of a locked enemy: the view holds on to it, a look round saw seven times the same (live 12-23).
+
+        Returns:
+            bool: If nothing is locked any more
+        """
+        for _ in range(LOCK_OFF_TAPS):
+            if not self.is_field_locked_on():
+                return True
+            self.field_tap(FIGHT_LOCKON)
+            timer = Timer(LOCK_OFF_SECONDS).start()
+            while self.is_field_locked_on(self.device.screenshot()) and not timer.reached():
+                pass
+        if self.is_field_locked_on():
+            logger.warning('The lock on an enemy stays, the look round may not turn')
+            return False
+        return True
+
+    def kibo_plates_new(self, plates):
+        """
+        Args:
+            plates (list[KiboPlate]): Of catch_plates()
+
+        Returns:
+            list[KiboPlate]: Those of species the codex lacks, all if there are none. A species never caught has no
+                icon, but not every plate without one is new: a dim icon is missed too
+        """
+        if len(plates) < 2 or not any(p.name for p in plates):
+            return plates
+        lacking = {getattr(KiboSpecies.instances[k], game_lang()) for k in self.kibo_codex_missing()}
+        return [p for p in plates if p.name in lacking] or plates
+
     def kibo_look(self, wanted=None):
         """
         Turn the camera round in steps until the name plate of a kibo shows on the world HUD.
@@ -434,6 +473,7 @@ class KiboCatch(
         Pages:
             in: page_main
         """
+        self.kibo_lock_off()
         # The first step is not measured yet, a bit less
         turned, last, ask = 0, None, KIBO_LOOK_STEP - 4
         for k in range(KIBO_LOOKS):
@@ -452,16 +492,17 @@ class KiboCatch(
                 # kibo_approach() faces the kibo anyway
                 self.joystick.camera_turn(ask)
             # Without the 「Lv.N」 box a match is a leaf edge or a glow (live 12-20: 0.74 on a dark leaf at a camp)
-            plates = [p for p in kibo_plates_fast(self.device.image) if has_label(self.device.image, p)]
+            plates = catch_plates(self.device.image)
             if wanted is not None:
                 plates = [p for p in plates if wanted(p)]
             if not plates or camera is None:
                 if not more:
                     break
                 continue
-            plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
+            plate = min(self.kibo_plates_new(plates), key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
             bearing = (camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
-            logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}')
+            logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}'
+                        + (f', {plate.name} by its name' if plate.level else ''))
             self.kibo_sighted = {'plate_y': plate.icon[1], 'bearing': round(bearing)}
             self.kibo_sighted_plate = plate
             return bearing
@@ -520,7 +561,7 @@ class KiboCatch(
             result = self.minimap.update(self.device.screenshot())
             if self._kibo_spot_has_aggro_bar():
                 break
-            plates = kibo_plates_fast(self.device.image)
+            plates = guard_plates(self.device.image)
             if plates and result.camera is not None:
                 plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
                 bearing = (result.camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
@@ -622,7 +663,7 @@ class KiboCatch(
             if camera is None:
                 continue
             place = (CROSSHAIR[0] + FOCAL_PX * math.tan(math.radians(angle_diff(bearing, camera))), plate.body[1])
-            plates = [p for p in kibo_plates_fast(image)
+            plates = [p for p in guard_plates(image)
                       if has_label(image, p) and math.dist(p.body, place) <= LEVEL_SAME_PLATE]
             if not plates:
                 continue

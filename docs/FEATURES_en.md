@@ -243,6 +243,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Kibo Catching**
 - By default it fills codex gaps: species you lack come first, and those you own but are known never to have star-linked (the exploration panel counts only star-linked ones). 20 a week, spread over the days.
 - Goes only to camps where kibo can really be caught. Camps far above your team's level are left out, and the level on the name plate is checked before a card is thrown.
+- Also sees species you have never caught (their name plate has no card icon, they are known by name), and goes for the ones missing from your codex first.
 - Species marked "(not in the wild)" in the options come only from eggs, evolution or events.
 - "Targeted Species / Boss Farm" keeps catching one species and its evolution line (e.g. 森彩灵蝶). Wild ones are only caught with cards, never attacked. Bosses have to be weakened first.
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.

@@ -382,13 +382,13 @@ class TestKiboCodexOrder:
 
         app.joystick = _FakeJoy()
         import tasks.kibo.kibo as kibo_mod
-        orig_plates = kibo_mod.kibo_plates_fast
+        orig_plates = kibo_mod.guard_plates
         try:
             # Plate shifted left (`x=452 < 640`, `icon_y=360 >= KIBO_FAR_Y=320` so loop exits after 1 run)
-            kibo_mod.kibo_plates_fast = lambda img: [SimpleNamespace(body=(452, 398), icon=(465, 360))]
+            kibo_mod.guard_plates = lambda img: [SimpleNamespace(body=(452, 398), icon=(465, 360))]
             steps = app.kibo_approach(303.0, far=True)
         finally:
-            kibo_mod.kibo_plates_fast = orig_plates
+            kibo_mod.guard_plates = orig_plates
         assert steps == 1
         assert cam_targets[0] == 303
         assert cam_targets[-1] != 303 and 280 <= cam_targets[-1] <= 290
@@ -545,11 +545,11 @@ class TestKiboLevels:
         monkeypatch.setattr(main, 'camera_set', lambda target, threshold: views.append(target - 70) or
                             view.__setitem__(0, target + 3))
         monkeypatch.setattr(main.minimap, 'update', lambda image: SimpleNamespace(camera=view[0]))
-        monkeypatch.setattr(kibo_module, 'plate_level', lambda image, p: seen.append(p) or read.pop(0))
         monkeypatch.setattr(kibo_module, 'has_label', lambda image, p: True)
+        monkeypatch.setattr(kibo_module, 'plate_level', lambda image, p: seen.append(p) or read.pop(0))
         # Another kibo 25 degrees to the right of it
         around = [95, 70]
-        monkeypatch.setattr(kibo_module, 'kibo_plates_fast', lambda image: [
+        monkeypatch.setattr(kibo_module, 'guard_plates', lambda image: [
             plate_at(640 + int(kibo_module.FOCAL_PX * math.tan(math.radians(b - view[0]))), 310) for b in around])
         main.kibo_map_levels, main.kibo_team = {100000: 1}, camp.level(1)
         high = 99

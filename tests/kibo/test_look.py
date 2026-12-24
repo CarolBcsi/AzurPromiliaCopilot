@@ -13,6 +13,14 @@ from tests.map.camera_view import View, Walker, known
 
 class Look(Walker):
     kibo_look = kibo.KiboCatch.kibo_look
+    kibo_lock_off = kibo.KiboCatch.kibo_lock_off
+    kibo_plates_new = kibo.KiboCatch.kibo_plates_new
+
+    def is_field_locked_on(self, image=None):
+        return False
+
+    def kibo_codex_missing(self):
+        return {500261}
 
     def update(self, image, now=None):
         self.camera = image
@@ -45,8 +53,7 @@ def look(monkeypatch):
             return []
 
         view.screenshot = screenshot
-        monkeypatch.setattr(kibo, 'kibo_plates_fast', plates)
-        monkeypatch.setattr(kibo, 'has_label', lambda image, plate: True)
+        monkeypatch.setattr(kibo, 'catch_plates', plates)
         start = view.now
         found = Look(view).kibo_look()
         return found, view.now - start, view.shots
@@ -77,3 +84,41 @@ def test_seconds(look):
 def test_view_that_does_not_turn(look):
     found, _, shots = look(None, held=True)
     assert found is None and len(shots) == kibo.KIBO_LOOKS
+
+
+def test_missing_species_first(monkeypatch):
+    """One the codex lacks before one in the middle of the view; a known one whose icon is dim is no reason to turn"""
+    view = View(monkeypatch, bearing=30., seed=1, noise=1., held=False, per_px=.35)
+    view.joystick.camera_drag = known()
+    view.screenshot = lambda: view.cone()
+    ui = Look(view)
+    middle = KiboPlate(icon=(640, 200), similarity=.9)
+    new = KiboPlate(icon=(900, 210), similarity=.8, level=True, name='河狸仔')
+    known_one = KiboPlate(icon=(960, 210), similarity=.8, level=True, name='松野鹿')
+    for plates, first in (([middle, new], new), ([middle, known_one], middle), ([known_one, new], new)):
+        monkeypatch.setattr(kibo, 'catch_plates', lambda image, plates=plates: plates)
+        assert ui.kibo_look() is not None and ui.kibo_sighted_plate is first
+    ui.kibo_look(wanted=lambda plate: plate is not new)
+    assert ui.kibo_sighted_plate is known_one
+
+
+class Locked:
+    kibo_lock_off = kibo.KiboCatch.kibo_lock_off
+
+    def __init__(self, taps):
+        self.left, self.tapped = taps, 0
+        self.device = SimpleNamespace(screenshot=lambda: None)
+
+    def is_field_locked_on(self, image=None):
+        return self.tapped < self.left
+
+    def field_tap(self, button):
+        self.tapped += 1
+
+
+def test_lock_off_before_the_look(monkeypatch):
+    monkeypatch.setattr(kibo, 'LOCK_OFF_SECONDS', .01)
+    for taps, free in ((0, True), (1, True), (9, False)):
+        task = Locked(taps)
+        assert task.kibo_lock_off() is free
+        assert task.tapped == min(taps, kibo.LOCK_OFF_TAPS)

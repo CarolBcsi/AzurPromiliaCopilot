@@ -1161,7 +1161,7 @@ class KiboFarmMixin(WalkLimitMixin):
         from tasks.combat.field import FIGHT_LOCKON
         from tasks.kibo.catch import wild_fly_sweep
         from tasks.kibo.kibo import KIBO_FAR_Y
-        from tasks.kibo.plate import has_label, kibo_plates
+        from tasks.kibo.plate import guard_plates, has_label
         from tasks.kibo.shiny import is_shiny_name, plate_name
 
         self.kibo_follower_away()
@@ -1207,7 +1207,7 @@ class KiboFarmMixin(WalkLimitMixin):
             steps = self.kibo_approach(bearing, far=far, plate_y=plate_y)
             if self.kibo_sighted is not None:
                 self.kibo_sighted['runs'] = steps
-            if flying and not [p for p in kibo_plates(self.device.screenshot()) if has_label(self.device.image, p)]:
+            if flying and not [p for p in guard_plates(self.device.screenshot()) if has_label(self.device.image, p)]:
                 # It flew on while the character turned: once more where it is now
                 bearing = self.kibo_look(**look)
                 if bearing is None:

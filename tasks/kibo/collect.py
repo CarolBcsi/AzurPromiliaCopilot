@@ -448,7 +448,8 @@ class KiboCollectMixin:
             bool: False if the plate names a species that has its goal; an unreadable name may be a wanted one
         """
         from tasks.kibo.shiny import is_shiny_name, plate_name
-        name = plate_name(self.device.image, plate)
+        # Without the icon its name was read when it was found
+        name = plate.name or plate_name(self.device.image, plate)
         if is_shiny_name(name):
             return True
         kibo = KiboSpecies.find_ocr(name) if name else None

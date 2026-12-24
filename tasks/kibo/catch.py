@@ -40,7 +40,7 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.base.ui import UI
 from tasks.kibo.card import FAMILIES
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.plate import kibo_plates
+from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, lock_progress
 
 # Where the throw button is held, the centre of its glyph; riding a mount it is at (1023, 526). The attack button of the
@@ -1127,7 +1127,8 @@ class KiboCatchUI(UI):
         on = 0
         for _ in range(steps):
             self.aim_screenshot()
-            plates = kibo_plates(self.device.image)
+            # With the icon or, of a species never caught, without. No enemy with an HP bar
+            plates = guard_plates(self.device.image)
             if not plates:
                 logger.info('No kibo plate')
                 return False
