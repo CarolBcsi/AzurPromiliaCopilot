@@ -208,6 +208,8 @@ class HomeTech(HomeUI):
             # the panel shows the node learnt, the button gone; the points went down
             if self.tech_points() < points:
                 learnt = True
+                # An account with many 心得点 learns a dozen nodes in a row
+                self.device.click_record_remove(TECH_LEARN)
                 break
             if timer.reached():
                 break
@@ -267,6 +269,7 @@ class HomeTech(HomeUI):
                         places.append(place)
                     tech = self.tech_open(button)
                     if tech is None:
+                        self.tech_node_done(button)
                         continue
                     seen.setdefault(tech, (tab, TECH_DRAG.offset, button))
                     if learn and self.tech_learn_node(tech):

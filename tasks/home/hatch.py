@@ -323,6 +323,9 @@ class HomeHatch(HomeBuildingList):
                 taken += 1
                 attempts = 0
                 logger.info(f'Took kibo {taken}')
+                # Two hatcheries with four eggs each are the same two buttons eight times
+                for button in (HATCH_COLLECT, HATCH_READY, SHOWCASE_CLOSE):
+                    self.device.click_record_remove(button)
             if attempts:
                 # The ready count can flicker under the toast. Only a showcase confirms collection.
                 text = OCR_HATCH_TOAST.ocr_single_line(self.device.image).replace(' ', '')

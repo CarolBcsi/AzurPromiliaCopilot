@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 from typing import Iterable
 
@@ -25,7 +26,7 @@ from assets.settings.asset import (
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.config.config_file import ConfigFile
-from module.exception import GameNotRunningError, RequestHumanTakeover, TaskStop
+from module.exception import EmulatorNotRunningError, GameNotRunningError, RequestHumanTakeover, TaskStop
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_menu, page_settings
@@ -61,6 +62,14 @@ def option_words(cn: str, jp: str) -> tuple[str, ...]:
 
 # The automatic run after login tries a device this many times, then leaves it to the manual tool.
 AUTO_CALIBRATE_MAX_ATTEMPTS = 2
+# One more whenever the rows are looked for in another way: what an older APC did not find is looked for again.
+# 2: until 0.4.19 the row 小地图锁定模式 was never found on CN, its template was cut while the row was still sliding in
+SETTINGS_SEARCH = 2
+# Days until what did not work out is tried again without an update of either: a cloud client does not tell its version.
+# A look takes about 20 s
+SETTINGS_RETRY_DAYS = 7
+# The game or the device is gone, or the player is asked for: that is no matter of the settings
+NOT_THE_SETTINGS = (EmulatorNotRunningError, GameNotRunningError, RequestHumanTakeover, TaskStop)
 
 
 def settings_state_file(config_name: str, folder: str | None = None) -> ConfigFile:
@@ -76,6 +85,20 @@ def device_settings_fingerprint(config, device) -> str:
     )
     pkg = str(getattr(device, 'package', '') or 'auto')
     return f'{platform}:{serial}:{pkg}'
+
+
+def settings_client(device) -> str:
+    """
+    Returns:
+        str: What a calibration that did not work out is remembered for, `<version of the game>/<SETTINGS_SEARCH>`:
+            an update of the game or of APC gets another try. A cloud client does not tell its version.
+    """
+    version = ''
+    if not getattr(device, 'is_cloud_web', False):
+        output = device.adb_shell(f'dumpsys package {device.package} | grep versionName')
+        res = re.search(r'versionName=(\S+)', output)
+        version = res.group(1) if res else ''
+    return f'{version}/{SETTINGS_SEARCH}'
 
 
 class GameSettings(UI):
@@ -200,10 +223,19 @@ class GameSettings(UI):
         return ok
 
     def _calibrate_graphics_tab(self, hide_damage: bool = False) -> dict[str, bool]:
+        """
+        Returns:
+            dict[str, bool]: Setting -> if it is as wanted, False too if the tab is not reached. Empty on a client
+                without the tab
+        """
         results: dict[str, bool] = {}
-        if not (self.appear(SETTINGS_GRAPHICS_ON) or self.appear(SETTINGS_GOTO_GRAPHICS)):
+        # Elsewhere the tab is always there, a frame without it is a page that still fades in
+        if self._is_cloud_web and not (self.appear(SETTINGS_GRAPHICS_ON) or self.appear(SETTINGS_GOTO_GRAPHICS)):
             logger.info('GameSettings: 图像 tab absent (CloudWeb stream), skipping graphics preset')
             return results
+        results['graphics_performance'] = results['adaptive_graphics_off'] = False
+        if hide_damage:
+            results['damage_numbers_off'] = False
         if not self._select_tab(SETTINGS_GRAPHICS_ON, SETTINGS_GOTO_GRAPHICS, '图像'):
             return results
         results['graphics_performance'] = self._ensure_dropdown_option(
@@ -252,8 +284,19 @@ class GameSettings(UI):
             self.click_interval(off_btn, interval=1.3)
         return self._appear_on_row(SETTINGS_BOSS_INTRO_OFF, ly1, ly2, x1=970, x2=1090)
 
-    def _calibrate_other_tab(self, disable_boss_intro: bool = True, lock_minimap: bool = True) -> dict[str, bool]:
-        results: dict[str, bool] = {}
+    def _calibrate_other_tab(
+        self, disable_boss_intro: bool = True, lock_minimap: bool = True,
+    ) -> dict[str, bool | None]:
+        """
+        Returns:
+            dict[str, bool | None]: Setting -> if it is as wanted, None if its row was not found, False too if the tab
+                is not reached
+        """
+        results: dict[str, bool | None] = {}
+        if disable_boss_intro:
+            results['boss_intro_off'] = False
+        if lock_minimap:
+            results['minimap_lock_dir'] = False
         if not self._select_tab(SETTINGS_OTHER_ON, SETTINGS_GOTO_OTHER, '其他'):
             return results
         if disable_boss_intro:
@@ -261,9 +304,9 @@ class GameSettings(UI):
         if lock_minimap:
             found = OTHER_SETTINGS_LIST.insight(
                 self,
-                find=lambda: True if self.appear(SETTINGS_MINIMAP_LOCK_LABEL, similarity=0.76) else None,
+                find=lambda: True if self.appear(SETTINGS_MINIMAP_LOCK_LABEL) else None,
             )
-            if found and self.appear(SETTINGS_MINIMAP_LOCK_LABEL, similarity=0.76):
+            if found:
                 m_area = get_button(SETTINGS_MINIMAP_LOCK_LABEL).area
                 my1, my2 = int(m_area[1]), int(m_area[3])
                 dd_btn = ClickButton(
@@ -278,8 +321,10 @@ class GameSettings(UI):
                     row_bounds=(my1, my2),
                 )
             else:
-                logger.warning('GameSettings: 小地图锁定模式 row not found on 其他 tab')
-                results['minimap_lock_dir'] = False
+                logger.warning('GameSettings: the row 小地图锁定模式 was not found on the 其他 tab. '
+                               f'Next look after an update or in {SETTINGS_RETRY_DAYS} days. '
+                               'Walking needs it, please check it by hand: 设置 > 其他 > 小地图锁定模式 = 锁定方向')
+                results['minimap_lock_dir'] = None
         return results
 
     def calibrate_in_game_settings(
@@ -288,7 +333,7 @@ class GameSettings(UI):
         disable_boss_intro: bool = True,
         lock_minimap: bool = True,
         return_to_main: bool = True,
-    ) -> dict[str, bool]:
+    ) -> dict[str, bool | None]:
         """Open `page_settings`, calibrate graphics & gameplay options, and return to `page_main`."""
         logger.hr('Calibrate game settings', level=2)
         if not self.appear(SETTINGS_CHECK):
@@ -301,31 +346,26 @@ class GameSettings(UI):
                 return {}
             self.ui_ensure(page_settings)
 
-        results: dict[str, bool] = {}
+        results: dict[str, bool | None] = {}
         results.update(self._calibrate_graphics_tab(hide_damage=hide_damage))
         results.update(self._calibrate_other_tab(disable_boss_intro=disable_boss_intro, lock_minimap=lock_minimap))
 
-        if return_to_main:
-            self.ui_goto_main()
-
-        if results:
-            fp = device_settings_fingerprint(self.config, self.device)
+        # Written down before the way back, which can fail as well
+        options = calibration_options(hide_damage, disable_boss_intro, lock_minimap)
+        if False in results.values():
+            count_attempt(self.config, self.device, options)
+        else:
             st_file = settings_state_file(self.config.config_name)
             data = st_file.load()
-            if all(results.values()):
-                calibrated = dict(data.get('calibrated', {}))
-                calibrated[fp] = {
-                    'time': int(time.time()), 'results': results,
-                    'options': calibration_options(hide_damage, disable_boss_intro, lock_minimap),
-                }
-                data['calibrated'] = calibrated
-            else:
-                # A row that cannot be found (e.g. a stream without that option) must not cost a full
-                # settings walk at every login: count the attempt, the automatic run gives up after a few.
-                attempts = dict(data.get('attempts', {}))
-                attempts[fp] = int(attempts.get(fp, 0)) + 1
-                data['attempts'] = attempts
+            done = {'time': int(time.time()), 'results': results, 'options': options}
+            if None in results.values():
+                done['client'] = settings_client(self.device)
+            fp = device_settings_fingerprint(self.config, self.device)
+            data['calibrated'] = {**(data.get('calibrated') or {}), fp: done}
             st_file.save(data)
+
+        if return_to_main:
+            self.ui_goto_main()
         return results
 
     @alasio_task('GameSettings')
@@ -368,6 +408,42 @@ def calibration_options(hide_damage: bool, disable_boss_intro: bool, lock_minima
     }
 
 
+def is_same_try(record, device, options: dict[str, bool]) -> bool:
+    """
+    Args:
+        record: What settings_state_file() has on something that did not work out. Until 0.4.19 a mere number, nearly
+            all of them for the row that could not be found
+        device:
+        options: calibration_options()
+
+    Returns:
+        bool: If a try now would be the same one again: same game, same search, same choices, less than
+            SETTINGS_RETRY_DAYS later
+    """
+    return (
+        isinstance(record, dict) and record.get('options') == options
+        and time.time() - record.get('time', 0) < SETTINGS_RETRY_DAYS * 86400
+        and record.get('client') == settings_client(device)
+    )
+
+
+def count_attempt(config, device, options: dict[str, bool]) -> None:
+    """
+    A calibration that does not work out must not cost a walk through the settings at every login: the automatic run
+    gives up after AUTO_CALIBRATE_MAX_ATTEMPTS
+    """
+    fp = device_settings_fingerprint(config, device)
+    st_file = settings_state_file(config.config_name)
+    data = st_file.load()
+    attempts = dict(data.get('attempts') or {})
+    count = attempts[fp]['count'] if is_same_try(attempts.get(fp), device, options) else 0
+    attempts[fp] = {
+        'time': int(time.time()), 'client': settings_client(device), 'options': options, 'count': count + 1,
+    }
+    data['attempts'] = attempts
+    st_file.save(data)
+
+
 def ensure_game_settings_calibrated_once(ui_task: UI) -> bool:
     """
     Lightweight one-time per-device settings check invoked right after `Login` enters `page_main`.
@@ -398,26 +474,35 @@ def ensure_game_settings_calibrated_once(ui_task: UI) -> bool:
             settings_state_file(cfg.config_name).save(data)
             return False
         if done is not None and done['options'] == options:
-            return False
-        if int((data.get('attempts') or {}).get(fp, 0)) >= AUTO_CALIBRATE_MAX_ATTEMPTS:
+            # 'client' is there if one of the settings was not found
+            if 'client' not in done or is_same_try(done, dev, options):
+                return False
+        tried = (data.get('attempts') or {}).get(fp)
+        if is_same_try(tried, dev, options) and tried['count'] >= AUTO_CALIBRATE_MAX_ATTEMPTS:
             return False
 
         gs = GameSettings(config=cfg, device=dev)
-        res = gs.calibrate_in_game_settings(
-            hide_damage=hide_damage,
-            disable_boss_intro=disable_boss_intro,
-            lock_minimap=lock_minimap,
-            return_to_main=True,
-        )
+        try:
+            res = gs.calibrate_in_game_settings(
+                hide_damage=hide_damage,
+                disable_boss_intro=disable_boss_intro,
+                lock_minimap=lock_minimap,
+                return_to_main=False,
+            )
+        except NOT_THE_SETTINGS:
+            raise
+        except Exception:
+            count_attempt(cfg, dev, options)
+            raise
+        gs.ui_goto_main()
         return bool(res)
-    except (GameNotRunningError, RequestHumanTakeover, TaskStop):
-        # The game is gone, or the player is asked for: that is no matter of the settings
+    except NOT_THE_SETTINGS:
         raise
     except Exception as e:
         logger.warning(f'Auto game settings calibration skipped: {e}')
         try:
             ui_task.ui_goto_main()
-        except (GameNotRunningError, RequestHumanTakeover, TaskStop):
+        except NOT_THE_SETTINGS:
             raise
         except Exception:
             pass

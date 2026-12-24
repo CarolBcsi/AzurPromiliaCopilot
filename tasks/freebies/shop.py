@@ -157,10 +157,11 @@ class ShopReward(UI):
         reads exactly 免费领取, the quantity stays at what the dialog opens with. Anything else is closed.
 
         Returns:
-            bool: If clicked
+            str | None: 'claim' if the free claim was confirmed, 'close' if another dialog was closed, None if nothing
+                was clicked
         """
         if not self.appear(SHOP_DIALOG_CLOSE):
-            return False
+            return None
         text = OCR_SHOP_DIALOG_CONFIRM.ocr_single_line(self.device.image)
         timer = self.get_interval_timer(SHOP_DIALOG_CONFIRM, interval=6)
         if text in FREE_CLAIM_TEXTS:
@@ -168,15 +169,15 @@ class ShopReward(UI):
                 logger.info('Shop dialog confirm 免费领取')
                 self.device.click(SHOP_DIALOG_CONFIRM)
                 timer.reset()
-                return True
-            return False
+                return 'claim'
+            return None
         if not timer.reached():
             # Just confirmed: the button shows a press ripple over its text until the dialog closes
-            return False
+            return None
         if self.appear_then_click(SHOP_DIALOG_CLOSE, interval=3):
             logger.warning(f'Shop dialog is not a free claim ({text!r}), closed')
-            return True
-        return False
+            return 'close'
+        return None
 
     def shop_claim_free(self):
         """
@@ -198,8 +199,9 @@ class ShopReward(UI):
             if self.handle_reward():
                 confirm.clear()
                 continue
-            if self.handle_shop_dialog():
-                claimed += 1
+            handled = self.handle_shop_dialog()
+            if handled:
+                claimed += handled == 'claim'
                 confirm.clear()
                 continue
             if self.appear(SHOP_DIALOG_CLOSE):

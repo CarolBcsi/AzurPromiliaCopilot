@@ -1,15 +1,17 @@
 """
 The training sims without a screen: the rules from the tables, the policy, which run comes next.
 """
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 
 from dev_tools.event_sim_bench import bench
 from tasks.event.keywords import GameEvent
+from tasks.event.sim import data as d
 from tasks.event.sim.data import SimData
 from tasks.event.sim.page import parse_gain
-from tasks.event.sim.policy import RunState, SimPolicy
+from tasks.event.sim.policy import RunState, SimPolicy, Weights
 from tasks.event.sim.reward import SimQuest
 from tasks.event.sim.sim import SIM_MORE_RUNS, EventSim
 from tasks.event.sim.start import SimHelper
@@ -65,6 +67,38 @@ class TestPolicy:
         gains = {attr: 30}
         assert policy.rest_worth(fresh) < policy.train_worth(fresh, gains, 0)
         assert policy.rest_worth(tired) > policy.train_worth(tired, gains, policy.fail_odds(0))
+
+    @pytest.mark.parametrize('left, odds', [(-4, 1), (0, 1), (10, 0.84), (18, 0.48), (20, 0.33), (37, 0.09), (45, 0),
+                                            (108, 0)])
+    def test_odds_of_failing(self, left, odds):
+        # Read off the pages, CN 2026-12-24 day 12 of 刃鸣: 81 to 88 % with 10 left
+        assert SimPolicy.fail_odds(left) == pytest.approx(odds)
+
+    def test_a_tired_training_waits_for_a_rest(self):
+        """刃鸣 with a day to go: by the old price the training that fails two times of three was worth more"""
+        sim = SimData.load(60002)
+        state = RunState(sim, day=10, actions=3, stamina=36, attrs=dict.fromkeys(sim.attrs, 700), end=205, money=20000)
+        policy, old = SimPolicy(sim), SimPolicy(sim, Weights(stamina=0.64, later=0.18, money=0.45))
+        gains, fail = {201: 50, 202: 8}, policy.fail_odds(14)
+        assert policy.rest_worth(state) > policy.train_worth(state, gains, fail)
+        assert old.rest_worth(state) < old.train_worth(state, gains, fail)
+        # Not a rested one
+        state.stamina = 80
+        assert policy.rest_worth(state) < policy.train_worth(state, gains, policy.fail_odds(58))
+
+    def test_maximum_of_the_page(self, sim):
+        """CN 2026-12-24: 117 of 130 stamina counted as 17 too many, a rest and food took points away"""
+        policy = SimPolicy(sim)
+        state = RunState(sim, day=3, stamina=117, attrs=dict.fromkeys(sim.attrs, 100), end=sorted(sim.ends)[1])
+        price = policy.stamina_price(state)
+        assert price > 0 and state.stamina_max == 100
+        assert policy.kind_worth(state, d.STAMINA_ADD, [[30]]) == 0
+        state.stamina_max = 130
+        assert policy.kind_worth(state, d.STAMINA_ADD, [[30]]) == pytest.approx(13 * price)
+        state.stamina = 90
+        assert policy.kind_worth(state, d.STAMINA_ADD, [[30]]) == pytest.approx(30 * price)
+        # What is known without the page
+        assert replace(state, stamina=50).stamina_max == 130 and RunState(sim).stamina_max == sim.stamina_max
 
     def test_status_of_outings(self):
         # JP 2026-12-23: with 明察秋毫, +10 % from outings, an option of 75 points gave 82

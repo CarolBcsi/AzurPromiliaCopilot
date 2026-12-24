@@ -352,9 +352,18 @@ class SimPage:
     """
 
     def sim_read_stamina(self, ocr=OCR_SIM_STAMINA):
-        m = re.search(r'(?<![\d?|])(\d{1,3})/1\d\d', SIM_DIGITS.read(self.device.image, ocr.area)) \
-            or re.search(r'(\d{1,3})\s*/\s*1\d\d', ocr.ocr_single_line(self.device.image))
-        return int(m[1]) if m else None
+        """
+        The maximum beside it is kept in the state.
+
+        Returns:
+            int | None: Stamina
+        """
+        m = re.search(r'(?<![\d?|])(\d{1,3})/(1\d\d)(?!\d)', SIM_DIGITS.read(self.device.image, ocr.area)) \
+            or re.search(r'(\d{1,3})\s*/\s*(1\d\d)(?!\d)', ocr.ocr_single_line(self.device.image))
+        if not m or int(m[1]) > int(m[2]):
+            return None
+        self.state.stamina_max = int(m[2])
+        return int(m[1])
 
     def sim_attr_near(self, attr, value):
         """

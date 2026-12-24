@@ -137,12 +137,18 @@ class GrowKibo(GrowCharacter):
         if not name or not house or index >= len(BOX_ROWS) * len(BOX_COLUMNS):
             return False
         self.ui_ensure(page_kibo)
+        last = None
         for _ in self.loop(timeout=40):
             now = leading_number(OCR_BOX_INDEX.ocr_single_line(self.device.image))
             if now == house:
                 break
             if not now:
                 continue
+            if last is not None and abs(now - house) < abs(last - house):
+                # A house nearer is a turn that took, as in KiboGrow.box_goto()
+                self.device.click_record_remove(BOX_NEXT)
+                self.device.click_record_remove(BOX_PREV)
+            last = now
             self.click_interval(BOX_NEXT if now < house else BOX_PREV, interval=2)
         x, y = BOX_COLUMNS[index % len(BOX_COLUMNS)], BOX_ROWS[index // len(BOX_COLUMNS)] - 40
         cell = ClickButton((x - 30, y - 30, x + 30, y + 30), name=f'BOX_QUEUE_{name}')
@@ -306,6 +312,10 @@ class GrowKibo(GrowCharacter):
             panel, _ = self.kibo_read()
             after = panel.level
             self.spending.add(what, last.level, after, given)
+            if (panel.level, panel.exp) != (last.level, last.exp):
+                # Fed: several kibo in a row are the same two buttons, the fruits are out of the record already
+                self.device.click_record_remove(FEED_BUTTON)
+                self.device.click_record_remove(FEED_CONFIRM)
             if not self.wants_more(plan_fn, panel, last.cells, given):
                 break
         logger.attr('KiboLevel', f'{before} -> {after}')

@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.settings.asset import (
@@ -19,10 +20,13 @@ from assets.settings.asset import (
 )
 from module.base.button import get_button
 from module.base.lang import set_game_lang
+from module.config.config import Config
 from module.device.device import StuckAndClickMixin
+from module.exception import EmulatorNotRunningError, GameNotRunningError, GameStuckError
 from tasks.base.ui import UI
 from tasks.tool import game_settings as gs_mod
 from tasks.tool.game_settings import GameSettings, device_settings_fingerprint, ensure_game_settings_calibrated_once
+from tests.sim import SimDevice
 
 
 class TestSettingsTemplates:
@@ -41,11 +45,63 @@ class TestSettingsTemplates:
         assert main.appear(SETTINGS_BOSS_INTRO_LABEL) is True
         assert main.appear(SETTINGS_BOSS_INTRO_OFF) is True
 
-    @image('settings/settings_other_bottom.webp')
+    @image('settings/settings_other_list.webp')
     def test_other_tab_scrolled_templates(self, main: UI):
         assert main.appear(SETTINGS_OTHER_ON) is True
         assert main.appear(SETTINGS_MINIMAP_LOCK_LABEL) is True
         assert main.appear(SETTINGS_MINIMAP_LOCK_DIR) is True
+
+    @image('settings/settings_other_bottom.webp')
+    def test_row_that_slides_in(self, main: UI):
+        # The last row of the view is still on its way, smaller and to the right: the templates cut from it never
+        # matched the row once it stood still (issue #75)
+        assert main.appear(SETTINGS_OTHER_ON) is True
+        assert main.appear(SETTINGS_MINIMAP_LOCK_LABEL) is False
+
+
+class OtherTab(SimDevice):
+    """The 其他 tab of the settings, a drag shows the next view of its list"""
+    is_cloud_web = True
+
+    def __init__(self, clock, *frames):
+        self.views = [image_load(f'collection/settings/{frame}.webp') for frame in frames]
+        self.index = 0
+        super().__init__(clock)
+
+    def render(self):
+        return self.views[self.index]
+
+    def on_drag(self, p1, p2):
+        step = 1 if p2[1] < p1[1] else -1
+        self.index = min(max(self.index + step, 0), len(self.views) - 1)
+
+
+class TestMinimapRow:
+    """小地图锁定模式 in the list of the 其他 tab, issue #75"""
+
+    @staticmethod
+    def calibrate(clock, *frames):
+        device = OtherTab(clock, *frames)
+        device.screenshot()
+        main = GameSettings(Config('template'), device=device)
+        return main._calibrate_other_tab(), device
+
+    def test_found(self, clock):
+        results, device = self.calibrate(clock, 'settings_other_top', 'settings_other_bottom', 'settings_other_list')
+        assert results == {'boss_intro_off': True, 'minimap_lock_dir': True}
+        assert device.index == 2
+
+    def test_found_jp(self, clock):
+        set_game_lang('jp')
+        try:
+            results, _ = self.calibrate(clock, 'jp_other_top_off', 'jp_other_bottom')
+        finally:
+            set_game_lang('cn')
+        assert results == {'boss_intro_off': True, 'minimap_lock_dir': True}
+
+    def test_client_without_it(self, clock):
+        results, _ = self.calibrate(clock, 'settings_other_top')
+        assert results == {'boss_intro_off': True, 'minimap_lock_dir': None}
 
 
 def test_game_settings_dropdown_calibration_and_cloud_skip(monkeypatch):
@@ -91,8 +147,12 @@ def test_game_settings_dropdown_calibration_and_cloud_skip(monkeypatch):
     assert 'SETTINGS_QUALITY_DROPDOWN' in clicked
     assert 'OPT_PERF' in clicked
 
-    # CloudWeb: 图像 tab absent -> skips cleanly without error
+    # A device has the 图像 tab, not to see it means that it was not done
     gs.appear = lambda *_a, **_kw: False
+    assert gs._calibrate_graphics_tab(hide_damage=False) == {
+        'graphics_performance': False, 'adaptive_graphics_off': False}
+    # CloudWeb: 图像 tab absent -> skips cleanly without error
+    gs.device.is_cloud_web = True
     assert gs._calibrate_graphics_tab(hide_damage=False) == {}
 
 
@@ -121,6 +181,7 @@ def test_auto_calibrate_runs_once_per_device_fingerprint(monkeypatch, tmp_path):
         return {'minimap_lock_dir': True}
 
     monkeypatch.setattr(GameSettings, 'calibrate_in_game_settings', _fake_calibrate)
+    monkeypatch.setattr(GameSettings, 'ui_goto_main', lambda _self: None)
 
     settings = {'AutoCalibrate': True}
     ui = SimpleNamespace(
@@ -164,38 +225,160 @@ def test_calibration_writes_down_its_options(monkeypatch, tmp_path):
     assert done['options'] == {'HideDamageNumbers': True, 'DisableBossIntro': True, 'LockMinimapDirection': True}
 
 
-def test_auto_calibrate_gives_up_after_repeated_partial_results(monkeypatch, tmp_path):
-    """A row the stream never shows must not cost a settings walk at every login."""
-    orig_state_file = gs_mod.settings_state_file
-    monkeypatch.setattr(gs_mod, 'settings_state_file', lambda name: orig_state_file(name, folder=str(tmp_path)))
-    calls = []
+class TestLogins:
+    """How often the automatic calibration opens the settings"""
 
-    def _partial(self, **_kw):
-        calls.append(1)
-        fp = device_settings_fingerprint(self.config, self.device)
-        st_file = gs_mod.settings_state_file(self.config.config_name)
-        data = st_file.load()
-        attempts = dict(data.get('attempts', {}))
-        attempts[fp] = int(attempts.get(fp, 0)) + 1
-        data['attempts'] = attempts
-        st_file.save(data)
-        return {'boss_intro_off': True, 'minimap_lock_dir': False}
+    @pytest.fixture
+    def login(self, monkeypatch, tmp_path):
+        """
+        Returns:
+            SimpleNamespace: `run(n)` logs in n times and returns how often the settings were opened; `minimap` is what
+                becomes of the row 小地图锁定模式, `version` the game client, None for a cloud client, `card` what the
+                player chose, `gear` if the settings are unlocked, `tabs` those that can be reached, `error` what is
+                raised at `error_at`
+        """
+        orig_state_file = gs_mod.settings_state_file
+        monkeypatch.setattr(gs_mod, 'settings_state_file', lambda name: orig_state_file(name, folder=str(tmp_path)))
+        sim = SimpleNamespace(minimap=True, version='1.0.1', opened=0, card={'AutoCalibrate': True}, gear=True,
+                              tabs=('图像', '其他'), error=GameStuckError('Unknown ui page'), error_at='')
 
-    monkeypatch.setattr(GameSettings, 'calibrate_in_game_settings', _partial)
-    ui = SimpleNamespace(
-        config=card({'AutoCalibrate': True}),
-        device=SimpleNamespace(
-            is_cloud_web=True,
-            serial='cloud',
-            package='com.manjuu.promilia',
-            stuck_record_add=lambda _b: None,
-            swipe=lambda *_a, **_kw: None,
-        ),
-        ui_goto_main=lambda: None,
-    )
-    for _ in range(5):
-        ensure_game_settings_calibrated_once(ui)
-    assert len(calls) == gs_mod.AUTO_CALIBRATE_MAX_ATTEMPTS
+        def at(where):
+            if sim.error_at == where:
+                raise sim.error
+
+        def ui_ensure(self, page):
+            sim.opened += page is gs_mod.page_menu
+            if page is gs_mod.page_settings:
+                at('way in')
+
+        def appear(self, asset, **_kw):
+            if asset is gs_mod.MENU_GOTO_SETTINGS:
+                return sim.gear
+            if asset in (gs_mod.SETTINGS_GRAPHICS_ON, gs_mod.SETTINGS_GOTO_GRAPHICS):
+                return sim.version is not None
+            return asset is not gs_mod.SETTINGS_CHECK
+
+        def row(self, _asset, _button, _words, label, row_bounds=None):
+            return sim.minimap if label == 'MinimapLockMode' else True
+
+        monkeypatch.setattr(GameSettings, 'ui_ensure', ui_ensure)
+        monkeypatch.setattr(GameSettings, 'appear', appear)
+        monkeypatch.setattr(GameSettings, 'ui_goto_main', lambda _self: at('way back'))
+        monkeypatch.setattr(GameSettings, '_select_tab', lambda _self, _on, _goto, label: label in sim.tabs)
+        monkeypatch.setattr(GameSettings, '_ensure_dropdown_option', row)
+        monkeypatch.setattr(GameSettings, '_ensure_boss_intro_off', lambda _self: True)
+        monkeypatch.setattr(gs_mod.OTHER_SETTINGS_LIST, 'insight', lambda _main, find: sim.minimap is not None)
+
+        def run(times):
+            before = sim.opened
+            for _ in range(times):
+                ensure_game_settings_calibrated_once(SimpleNamespace(
+                    config=card(sim.card),
+                    device=SimpleNamespace(
+                        is_cloud_web=sim.version is None,
+                        serial='127.0.0.1:16384',
+                        package='com.manjuu.promilia',
+                        adb_shell=lambda _cmd: f'    versionName={sim.version}\n',
+                        stuck_record_add=lambda _b: None,
+                        swipe=lambda *_a, **_kw: None,
+                    ),
+                    ui_goto_main=lambda: None,
+                ))
+            return sim.opened - before
+
+        sim.run = run
+        sim.file = lambda: gs_mod.settings_state_file('apc')
+        return sim
+
+    def test_done(self, login):
+        assert login.run(3) == 1
+        # Nothing to look for again after an update of the game
+        login.version = '1.0.2'
+        assert login.run(2) == 0
+
+    @pytest.mark.parametrize('version', ['1.0.1', None])
+    def test_client_without_the_row(self, login, version):
+        login.version, login.minimap = version, None
+        assert login.run(5) == 1
+
+    @pytest.mark.parametrize('version', ['1.0.1', None])
+    def test_looked_for_again_after_some_days(self, login, version, monkeypatch):
+        # A cloud client gets a new row without a word about its version
+        login.version, login.minimap = version, None
+        assert login.run(2) == 1
+        now = gs_mod.time.time()
+        for days, opened in ((6, 0), (8, 1), (9, 0), (16, 1)):
+            monkeypatch.setattr(gs_mod, 'time', SimpleNamespace(time=lambda days=days: now + days * 86400))
+            assert login.run(2) == opened, days
+
+    def test_update_of_the_game(self, login):
+        login.minimap = None
+        assert login.run(2) == 1
+        login.version, login.minimap = '1.0.2', True
+        assert login.run(3) == 1
+
+    def test_update_of_apc(self, login, monkeypatch):
+        login.minimap = None
+        assert login.run(2) == 1
+        monkeypatch.setattr(gs_mod, 'SETTINGS_SEARCH', gs_mod.SETTINGS_SEARCH + 1)
+        assert login.run(2) == 1
+
+    def test_setting_that_can_not_be_changed(self, login):
+        login.minimap = False
+        assert login.run(5) == gs_mod.AUTO_CALIBRATE_MAX_ATTEMPTS
+
+    def test_given_up_by_an_older_version(self, login):
+        # Up to 0.4.19 every CN device ended like this
+        login.file().save({'attempts': {'android:127.0.0.1:16384:com.manjuu.promilia': 2}})
+        assert login.run(3) == 1
+        assert login.file().load()['calibrated']
+
+    @pytest.mark.parametrize('tabs', [(), ('图像',), ('其他',)])
+    def test_tab_that_is_not_reached(self, login, tabs):
+        # What was not looked at is not done, and not walked to at every login
+        login.tabs = tabs
+        assert login.run(5) == gs_mod.AUTO_CALIBRATE_MAX_ATTEMPTS
+        assert not login.file().load().get('calibrated')
+
+    def test_stuck_on_the_way_in(self, login):
+        login.error_at = 'way in'
+        assert login.run(5) == gs_mod.AUTO_CALIBRATE_MAX_ATTEMPTS
+
+    @pytest.mark.parametrize('minimap, opened', [(True, 1), (None, 1), (False, gs_mod.AUTO_CALIBRATE_MAX_ATTEMPTS)])
+    def test_stuck_on_the_way_back(self, login, minimap, opened):
+        login.error_at, login.minimap = 'way back', minimap
+        assert login.run(5) == opened
+
+    @pytest.mark.parametrize('error', [EmulatorNotRunningError, GameNotRunningError])
+    def test_game_that_is_gone_is_no_attempt(self, login, error):
+        login.error_at, login.error = 'way in', error('gone')
+        for _ in range(3):
+            with pytest.raises(error):
+                login.run(1)
+        assert not login.file().load().get('attempts')
+        login.error_at = ''
+        assert login.run(3) == 1
+
+    def test_settings_not_unlocked_yet(self, login):
+        login.gear = False
+        assert login.run(3) == 3
+        login.gear = True
+        assert login.run(3) == 1
+
+    def test_nothing_wanted_on_a_cloud_client(self, login):
+        login.version = None
+        login.card.update({'DisableBossIntro': False, 'LockMinimapDirection': False})
+        assert login.run(4) == 1
+
+    def test_given_up_until_something_else_is_chosen_or_some_days_later(self, login, monkeypatch):
+        login.minimap = False
+        assert login.run(4) == gs_mod.AUTO_CALIBRATE_MAX_ATTEMPTS
+        login.card['HideDamageNumbers'] = True
+        assert login.run(4) == gs_mod.AUTO_CALIBRATE_MAX_ATTEMPTS
+        now = gs_mod.time.time()
+        for days, opened in ((6, 0), (8, 2), (9, 0)):
+            monkeypatch.setattr(gs_mod, 'time', SimpleNamespace(time=lambda days=days: now + days * 86400))
+            assert login.run(3) == opened, days
 
 
 def test_stuck_mixin_logs_near_miss_watched_template_hint(monkeypatch):

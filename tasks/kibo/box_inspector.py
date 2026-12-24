@@ -634,6 +634,8 @@ class KiboBoxInspector(UI):
         for _ in self.loop(timeout=5):
             if kibo_inspector_is_locked(self.device.image):
                 logger.info('KiboBox: locked precious kibo')
+                # The first look at a full box may lock dozens
+                self.device.click_record_remove(KIBO_LOCK_BUTTON)
                 return True
             if self.click_interval(KIBO_LOCK_BUTTON, interval=1.2):
                 continue

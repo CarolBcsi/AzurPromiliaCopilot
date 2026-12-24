@@ -247,6 +247,8 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
                 continue
             if self.appear_then_click(MAIN_RESULT_AGAIN, interval=3):
                 continue
+        # The next fight is on: six runs in a row are six times 领取 and 再次挑战 with nothing between them
+        self.device.click_record_clear()
         return True
 
     """
