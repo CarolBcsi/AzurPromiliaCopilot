@@ -264,8 +264,9 @@ def test_the_login_calibrates_as_the_player_set_it(saved, monkeypatch, tmp_path,
 
 
 def test_kibocatch_keeps_farm_settings_after_get_task_schedule(saved):
-    """sort_turns() calls cross_get('KiboCatch', 'KiboCatch', 'Mode') during get_task_schedule()."""
+    """sort_turns() calls cross_get() on both KiboCatch.KiboCatch and global Alas.TaskTurns."""
     name = saved(
+        ('Alas', 'TaskTurns', {'ExploreShare': 4}),
         ('KiboCatch', 'Scheduler', {'Enable': True}),
         ('KiboCatch', 'KiboCatch', {
             'Mode': 'farm',
@@ -279,14 +280,17 @@ def test_kibocatch_keeps_farm_settings_after_get_task_schedule(saved):
     config.release()
     config.get_task_schedule()
     assert ('KiboCatch', 'KiboCatch') in config._dict_group
+    assert ('Alas', 'TaskTurns') in config._dict_group
     config.task = 'KiboCatch'
     config.init_task()
     assert type(config.Scheduler) is GroupProxy
     assert type(config.KiboCatch) is GroupProxy
+    assert type(config.TaskTurns) is GroupProxy
     assert config.KiboCatch.Mode == 'farm'
     assert config.KiboCatch.FarmAction == 'hunt'
     assert config.KiboCatch.FarmMethod == 'boss_only'
     assert config.KiboCatch.ShinyBossAction == 'starlink_only'
+    assert config.TaskTurns.ExploreShare == 4
 
 
 def test_init_task_binds_cached_group_and_preserves_cross_set(saved):
