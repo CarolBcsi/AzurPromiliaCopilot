@@ -8,6 +8,10 @@
       "en-US": {
         "name": "Shops",
         "help": "Off by default: look at the classes of each shop before you turn it on, what is spent cannot be got back. Every day after 04:00: the exchanges of the 商城 (危机讨伐, 日渡尘影, 星辉重聚, 星轨回归), 闪亮奇珍 of the home hub and the shop of a running event. Gacha tickets first, then goods with a purchase limit in filter order (value class before refresh period; permanent limits before periodic ones within a class or via permanent). 追忆观测 sells for premium currency only and is never opened"
+      },
+      "ja-JP": {
+        "name": "ショップ",
+        "help": "既定OFF。ONにする前に各ショップの購入カテゴリを確認してください：消費した通貨は戻りません。ONにすると毎日 04:00 以降にショップの資源交換（危機討伐・天道の余塵）、星軌交換（星輝の再会・星軌の帰還）、農園本部の煌めく珍品、期間限定イベントのショップで買い物をします：ガチャ券は常に最優先、その後は購入カテゴリ順に購入上限付き商品を交換します（価値カテゴリは更新周期より優先、同一カテゴリ内または permanent 有効時は永久限定が周期限定より優先）。追憶観測は秘虹晶専用で一切開きません。"
       }
     }
   },
@@ -28,6 +32,14 @@
           "true": "ENABLED",
           "false": "DISABLED"
         }
+      },
+      "ja-JP": {
+        "name": "この機能を有効にする",
+        "help": "既定OFF。ONにするとAPCが自動で買い物をし、消費した通貨は戻りません。ONにする前に下の購入カテゴリを確認してください。",
+        "option_i18n": {
+          "true": "有効",
+          "false": "無効"
+        }
       }
     }
   },
@@ -40,11 +52,16 @@
       "en-US": {
         "name": "危机讨伐 (钥晶片)",
         "help": "Mall > 资源交换 > 危机讨伐, for 钥晶片"
+      },
+      "ja-JP": {
+        "name": "危機討伐（晶鍵石の欠片）",
+        "help": "ショップ > 資源交換 > 危機討伐 で晶鍵石の欠片を使って交換します。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "Filter": {
       "zh-CN": {
@@ -92,6 +109,29 @@
           "home": "Homestead materials (only what the homestead lacks)",
           "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
+      },
+      "ja-JP": {
+        "name": "購入カテゴリ",
+        "help": "選択した順番で購入上限付きの商品を交換します（ガチャ券が最優先）。一覧にないカテゴリは購入しません。秘虹晶は一切消費せず、スタミナ・乗り物・幻彩のステラカード・無制限商品も購入しません。",
+        "option_i18n": {
+          "gacha": "ガチャ券（無垢な痕跡・煌めく痕跡）",
+          "stamina": "スタミナ回復薬（原初の雫・煌めく珍品のみ）",
+          "permanent": "永久限定（選択済みカテゴリ）",
+          "runes": "アニマ・星祝",
+          "gear": "装備・装備素材",
+          "kibo": "キボ育成（潜在能力果実・源脈・因子・共鳴）",
+          "materials": "霊精",
+          "exp": "経験値（星脈結晶・星満の果実）",
+          "cards": "ステラカード",
+          "eggs": "キボのタマゴ（図鑑未所持を優先）",
+          "evolution": "キボ進化アイテム",
+          "gifts": "好感度ギフト",
+          "buildings": "農園建築（トーテム）",
+          "books": "書籍",
+          "currency": "ユニ",
+          "home": "農園素材（農園の不足分のみ：建材・月光麻・食材）",
+          "training": "潜在能力訓練の補給（危機討伐で週間限定・ご自身の訓練用）"
+        }
       }
     },
     "KeepNext": {
@@ -102,6 +142,10 @@
       "en-US": {
         "name": "Keep enough for the next stock",
         "help": "Before 灵粹, experience, star bond cards or 尤尼 (and the classes after them) are bought, the 钥晶片 for the limited goods in front of them stay for the next refresh. In the default order that is the 潜能训练补给 of next week, 92. Off: all of it is spent"
+      },
+      "ja-JP": {
+        "name": "次回の入荷分を残す",
+        "help": "霊精・経験値・ステラカード・ユニなどの通常商品（およびその後に並ぶカテゴリ）を買う前に、次回更新で先頭の購入上限付き商品を買うための晶鍵石を残します。既定の順序では来週の潜在能力訓練の補給92個分です。OFFならすべて使い切ります。"
       }
     }
   },
@@ -114,11 +158,16 @@
       "en-US": {
         "name": "日渡尘影 (晦影星沙)",
         "help": "Mall > 资源交换 > 日渡尘影, for 晦影星沙"
+      },
+      "ja-JP": {
+        "name": "天道の余塵（晦冥の星砂）",
+        "help": "ショップ > 資源交換 > 天道の余塵 で晦冥の星砂を使って交換します。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "Filter": {
       "zh-CN": {
@@ -166,6 +215,29 @@
           "home": "Homestead materials (only what the homestead lacks)",
           "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
+      },
+      "ja-JP": {
+        "name": "購入カテゴリ",
+        "help": "選択した順番で購入上限付きの商品を交換します（ガチャ券が最優先）。一覧にないカテゴリは購入しません。秘虹晶は一切消費せず、スタミナ・乗り物・幻彩のステラカード・無制限商品も購入しません。",
+        "option_i18n": {
+          "gacha": "ガチャ券（無垢な痕跡・煌めく痕跡）",
+          "stamina": "スタミナ回復薬（原初の雫・煌めく珍品のみ）",
+          "permanent": "永久限定（選択済みカテゴリ）",
+          "runes": "アニマ・星祝",
+          "gear": "装備・装備素材",
+          "kibo": "キボ育成（潜在能力果実・源脈・因子・共鳴）",
+          "materials": "霊精",
+          "exp": "経験値（星脈結晶・星満の果実）",
+          "cards": "ステラカード",
+          "eggs": "キボのタマゴ（図鑑未所持を優先）",
+          "evolution": "キボ進化アイテム",
+          "gifts": "好感度ギフト",
+          "buildings": "農園建築（トーテム）",
+          "books": "書籍",
+          "currency": "ユニ",
+          "home": "農園素材（農園の不足分のみ：建材・月光麻・食材）",
+          "training": "潜在能力訓練の補給（危機討伐で週間限定・ご自身の訓練用）"
+        }
       }
     },
     "KeepNext": {
@@ -176,6 +248,10 @@
       "en-US": {
         "name": "Keep enough for the next stock",
         "help": "Before 灵粹, experience, star bond cards or 尤尼 (and the classes after them) are bought, the 晦影星沙 for the limited goods in front of them stay for the next refresh. In the default order those are the 3 永耀之星辰·煌 and 2 恒光之蛋·自选 of next month, 660. Off: all of it is spent"
+      },
+      "ja-JP": {
+        "name": "次回の入荷分を残す",
+        "help": "霊精・経験値・ステラカード・ユニなどの通常商品（およびその後に並ぶカテゴリ）を買う前に、次回更新で先頭の購入上限付き商品を買うための晦冥の星砂を残します。既定の順序では来月の「永耀の星辰・煌」3個と「恒光のタマゴ・選択」2個分、660です。OFFならすべて使い切ります。"
       }
     }
   },
@@ -188,11 +264,16 @@
       "en-US": {
         "name": "星轨兑换 (星轨)",
         "help": "Mall > 星轨兑换: 星辉重聚 for 回归的星轨, which are kept by default; 星轨回归 for 游离的星轨; 追忆观测 (premium) never"
+      },
+      "ja-JP": {
+        "name": "星軌交換（星の軌跡）",
+        "help": "ショップ > 星軌交換：星輝の再会は回帰する星の軌跡を使い、既定では消費しません。星軌の帰還は遊離する星の軌跡を使います。追憶観測（秘虹晶）は購入しません。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "ReturnGoods": {
       "zh-CN": {
@@ -229,6 +310,24 @@
           "彻底清理！": "彻底清理！ (240 each, 2 a month)",
           "永耀之星辰·煌": "永耀之星辰·煌 (7 each, 6 a month)",
           "织造图谱": "织造图谱 (90 each, 5 a month)"
+        }
+      },
+      "ja-JP": {
+        "name": "星輝の再会で買う商品",
+        "help": "回帰する星の軌跡で購入します（順番通り）。既定は空欄：回帰する星の軌跡を1つも消費せず、ご自身で痕跡を交換できるよう残します（10個で1枚、購入上限なし。3種の痕跡のどれを選ぶかはご自身のみが分かることで、APCは選びません）。",
+        "option_i18n": {
+          "厨房的秘密": "キッチンの秘密（240、毎月 2 個）",
+          "羽夜的思念": "夜に羽ばたく想い（240、毎月 2 個）",
+          "充能时间": "エネルギー補給（240、毎月 2 個）",
+          "碧空之下": "碧き空の下で（240、毎月 2 個）",
+          "唤灵": "霊の呼び声（240、毎月 2 個）",
+          "一梦千约": "千朔の夢（240、毎月 2 個）",
+          "月下秘仪": "月下の秘儀（240、毎月 2 個）",
+          "新生": "新生（240、毎月 2 個）",
+          "修行中": "修行中（240、毎月 2 個）",
+          "彻底清理！": "徹底掃除！（240、毎月 2 個）",
+          "永耀之星辰·煌": "永耀の星辰・煌（7、毎月 6 個）",
+          "织造图谱": "織物のレシピ（90、毎月 5 個）"
         }
       }
     },
@@ -278,6 +377,29 @@
           "home": "Homestead materials (only what the homestead lacks)",
           "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
+      },
+      "ja-JP": {
+        "name": "星軌の帰還の購入カテゴリ",
+        "help": "選択した順番で購入上限付きの商品を交換します（ガチャ券が最優先）。一覧にないカテゴリは購入しません。秘虹晶は一切消費せず、スタミナ・乗り物・幻彩のステラカード・無制限商品も購入しません。",
+        "option_i18n": {
+          "gacha": "ガチャ券（無垢な痕跡・煌めく痕跡）",
+          "stamina": "スタミナ回復薬（原初の雫・煌めく珍品のみ）",
+          "permanent": "永久限定（選択済みカテゴリ）",
+          "runes": "アニマ・星祝",
+          "gear": "装備・装備素材",
+          "kibo": "キボ育成（潜在能力果実・源脈・因子・共鳴）",
+          "materials": "霊精",
+          "exp": "経験値（星脈結晶・星満の果実）",
+          "cards": "ステラカード",
+          "eggs": "キボのタマゴ（図鑑未所持を優先）",
+          "evolution": "キボ進化アイテム",
+          "gifts": "好感度ギフト",
+          "buildings": "農園建築（トーテム）",
+          "books": "書籍",
+          "currency": "ユニ",
+          "home": "農園素材（農園の不足分のみ：建材・月光麻・食材）",
+          "training": "潜在能力訓練の補給（危機討伐で週間限定・ご自身の訓練用）"
+        }
       }
     },
     "KeepNext": {
@@ -288,6 +410,10 @@
       "en-US": {
         "name": "Keep enough for the next stock (星轨回归)",
         "help": "Before 灵粹, experience, star bond cards or 尤尼 (and the classes after them) are bought, the 游离的星轨 for the limited goods in front of them stay for the next refresh. In the default order those are the 15 tickets and 3 永耀之星辰·煌 of next month, 1650. Off: all of it is spent"
+      },
+      "ja-JP": {
+        "name": "次回の入荷分を残す（星軌の帰還）",
+        "help": "霊精・経験値・ステラカード・ユニなどの通常商品（およびその後に並ぶカテゴリ）を買う前に、次回更新で先頭の購入上限付き商品を買うための遊離する星の軌跡を残します。既定の順序では来月の痕跡15枚と「永耀の星辰・煌」3個分、1650です。OFFならすべて使い切ります。"
       }
     }
   },
@@ -300,11 +426,16 @@
       "en-US": {
         "name": "闪亮奇珍 (闪亮的硬币)",
         "help": "闪亮奇珍 of the home hub, for 闪亮的硬币; the 纯粹忆痕 of 角色养成 are bought as soon as they unlock"
+      },
+      "ja-JP": {
+        "name": "煌めく珍品（輝くコイン）",
+        "help": "農園本部の煌めく珍品で輝くコインを使って購入します。キャラクター育成タブの無垢な痕跡（ガチャ券）は解放され次第購入します。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "Filter": {
       "zh-CN": {
@@ -352,6 +483,29 @@
           "home": "Homestead materials (only what the homestead lacks)",
           "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
+      },
+      "ja-JP": {
+        "name": "購入カテゴリ",
+        "help": "選択した順番で購入上限付きの商品を交換します（ガチャ券が最優先）。一覧にないカテゴリは購入しません。秘虹晶は一切消費せず、スタミナ・乗り物・幻彩のステラカード・無制限商品も購入しません。",
+        "option_i18n": {
+          "gacha": "ガチャ券（無垢な痕跡・煌めく痕跡）",
+          "stamina": "スタミナ回復薬（原初の雫・煌めく珍品のみ）",
+          "permanent": "永久限定（選択済みカテゴリ）",
+          "runes": "アニマ・星祝",
+          "gear": "装備・装備素材",
+          "kibo": "キボ育成（潜在能力果実・源脈・因子・共鳴）",
+          "materials": "霊精",
+          "exp": "経験値（星脈結晶・星満の果実）",
+          "cards": "ステラカード",
+          "eggs": "キボのタマゴ（図鑑未所持を優先）",
+          "evolution": "キボ進化アイテム",
+          "gifts": "好感度ギフト",
+          "buildings": "農園建築（トーテム）",
+          "books": "書籍",
+          "currency": "ユニ",
+          "home": "農園素材（農園の不足分のみ：建材・月光麻・食材）",
+          "training": "潜在能力訓練の補給（危機討伐で週間限定・ご自身の訓練用）"
+        }
       }
     },
     "WeeklySpend": {
@@ -362,6 +516,10 @@
       "en-US": {
         "name": "Weekly spend",
         "help": "At most this many 闪亮的硬币 a week on goods other than gacha tickets; tickets do not count"
+      },
+      "ja-JP": {
+        "name": "週間消費上限",
+        "help": "ガチャ券以外の商品に1週間で消費する輝くコインの上限（ガチャ券は上限計算に含みません）。"
       }
     },
     "CoinReserve": {
@@ -372,6 +530,10 @@
       "en-US": {
         "name": "Coins to keep",
         "help": "Always keep this many 闪亮的硬币 for the homestead (seeds), gacha tickets included"
+      },
+      "ja-JP": {
+        "name": "保留コイン数",
+        "help": "農園（種代）用に最低この数の輝くコインを残します（ガチャ券購入時も下回りません）。"
       }
     }
   },
@@ -384,11 +546,16 @@
       "en-US": {
         "name": "Event Shop (流光棱片)",
         "help": "星光商店 of 祖灵战歌, for the 流光棱片 its stages give; it closes with the event. An event gives about half of what everything costs, so the order below decides. The first visit only lists what it will buy and the next day buys, unless the event ends within two days"
+      },
+      "ja-JP": {
+        "name": "イベントショップ（流光のプリズム）",
+        "help": "「祖霊の戦歌」などのイベント交換所で開催期間中に流光のプリズムを交換します。入手可能な通貨は全商品の約半分のため下の優先順で交換し、初回訪問時は購入予定リストの出力のみ行って翌日から購入します（残り2日以内の場合は即時購入、既定OFF）。"
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
+      "en-US": {"name": "Enable", "help": ""},
+      "ja-JP": {"name": "有効化", "help": ""}
     },
     "First": {
       "zh-CN": {
@@ -492,6 +659,57 @@
           "曦光回响礼盒": "曦光回响礼盒 (140)",
           "尤尼*2500": "尤尼*2500 (4)"
         }
+      },
+      "ja-JP": {
+        "name": "最優先で交換する商品",
+        "help": "ガチャ券や下のカテゴリよりも先に交換したい商品を順番に指定します。通貨不足や未解放でも終了2日前までは後続商品を買わずに貯めます（括弧内は単価、空欄なら下のカテゴリ順のみに従います）。",
+        "option_i18n": {
+          "纯粹忆痕": "無垢な痕跡 (120)",
+          "琉璃卷云": "琉璃の巻雲 (200)",
+          "翠华响": "翠華の響き (200)",
+          "云啸风吟": "風吟の大刀 (200)",
+          "星云同声": "星雲の共鳴 (200)",
+          "心之回响": "心の共鳴 (200)",
+          "织造图谱": "織物のレシピ (220)",
+          "源金果": "源金の実 (1000)",
+          "今日风平浪静": "凪いだ一日 (1000)",
+          "青华幼狐": "青華の幼狐 (800)",
+          "青华幼狐的回响": "青華の幼狐の共鳴 (400)",
+          "永耀之星辰·煌": "永耀の星辰・煌 (120)",
+          "传奇星赐启辉礼盒": "伝説の星祝ボックス (60)",
+          "特级星赐启辉礼盒": "星祝ボックス・特級 (20)",
+          "高级星赐启辉礼盒": "星祝ボックス・上級 (10)",
+          "高级首领星赐秘礼": "ボス星祝の秘礼・上級 (10)",
+          "中级首领星赐秘礼": "ボス星祝の秘礼・中級 (8)",
+          "波力果": "波動の果実 (300)",
+          "命灯笼": "命のランタン (300)",
+          "鳞壳果": "鱗殻の果実 (300)",
+          "尖尖果": "とんがりの実 (300)",
+          "刺球果": "とんがり玉の実 (300)",
+          "灵晶果": "霊晶の実 (300)",
+          "无瑕的星结卡": "無垢なステラカード (60)",
+          "鎏光的星结卡": "流光のステラカード (20)",
+          "幻彩的灵粹": "幻彩の霊精 (50)",
+          "萦光的灵粹": "燐光の霊精 (20)",
+          "完美的源脉果": "特上の源脈の果実 (20)",
+          "饱满的源脉果": "大粒の源脈の果実 (16)",
+          "纯粹的星脉结晶": "純粋な星脈結晶 (16)",
+          "纯澈的星脉结晶": "清澄な星脈結晶 (6)",
+          "涌动的灵粹": "湧動の霊精 (10)",
+          "凝聚的灵粹": "結晶の霊精 (6)",
+          "普通的灵粹": "普通の霊精 (1)",
+          "成熟的源脉果": "熟した源脈の実 (12)",
+          "青涩的源脉果": "未熟な源脈の実 (10)",
+          "甘甜星语果": "完熟の星満の果実 (20)",
+          "清甜星语果": "爽やかな星満の果実 (6)",
+          "散月之华": "散月の華 (200)",
+          "彼岸之影": "彼岸花の影 (200)",
+          "暗华缭乱": "暗華繚乱 (200)",
+          "勇者的锐意": "勇者の決意 (200)",
+          "勇者的篇章": "勇者の物語 (200)",
+          "曦光回响礼盒": "暁光の共鳴ボックス (140)",
+          "尤尼*2500": "2500ユニ (4)"
+        }
       }
     },
     "Filter": {
@@ -540,19 +758,44 @@
           "home": "Homestead materials (only what the homestead lacks)",
           "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
+      },
+      "ja-JP": {
+        "name": "購入カテゴリ",
+        "help": "選択した順番で購入上限付きの商品を交換します（ガチャ券が先頭、終了2日前までは次の商品のために貯蓄）。一覧にないカテゴリ・幻彩のステラカード・無制限商品は購入せず、秘虹晶も一切消費しません。",
+        "option_i18n": {
+          "gacha": "ガチャ券（無垢な痕跡・煌めく痕跡）",
+          "stamina": "スタミナ回復薬（原初の雫・煌めく珍品のみ）",
+          "permanent": "永久限定（選択済みカテゴリ）",
+          "runes": "アニマ・星祝",
+          "gear": "装備・装備素材",
+          "kibo": "キボ育成（潜在能力果実・源脈・因子・共鳴）",
+          "materials": "霊精",
+          "exp": "経験値（星脈結晶・星満の果実）",
+          "cards": "ステラカード",
+          "eggs": "キボのタマゴ（図鑑未所持を優先）",
+          "evolution": "キボ進化アイテム",
+          "gifts": "好感度ギフト",
+          "buildings": "農園建築（トーテム）",
+          "books": "書籍",
+          "currency": "ユニ",
+          "home": "農園素材（農園の不足分のみ：建材・月光麻・食材）",
+          "training": "潜在能力訓練の補給（危機討伐で週間限定・ご自身の訓練用）"
+        }
       }
     }
   },
   "ShopTickets": {
     "_info": {
       "zh-CN": {"name": "本周换到的抽卡券", "help": ""},
-      "en-US": {"name": "Gacha tickets this week", "help": ""}
+      "en-US": {"name": "Gacha tickets this week", "help": ""},
+      "ja-JP": {"name": "今週交換したガチャ券", "help": ""}
     }
   },
   "ShopShinySpent": {
     "_info": {
       "zh-CN": {"name": "闪亮奇珍本周花费", "help": ""},
-      "en-US": {"name": "闪亮奇珍 spent this week", "help": ""}
+      "en-US": {"name": "闪亮奇珍 spent this week", "help": ""},
+      "ja-JP": {"name": "煌めく珍品の今週消費額", "help": ""}
     }
   },
   "SchedulerSpecialExchange": {
@@ -572,6 +815,14 @@
           "true": "ENABLED",
           "false": "DISABLED"
         }
+      },
+      "ja-JP": {
+        "name": "この機能を有効にする",
+        "help": "既定OFF。ONにするとAPCが自動で買い物をし、消費した通貨は戻りません。ONにする前に下の購入カテゴリを確認してください。",
+        "option_i18n": {
+          "true": "有効",
+          "false": "無効"
+        }
       }
     }
   },
@@ -584,6 +835,10 @@
       "en-US": {
         "name": "Special Exchange",
         "help": "Off by default: look at the classes before you turn it on, shells that are spent cannot be got back. Every Monday, visit the village chief of 夏露露村 and trade 精致的贝壳: gacha tickets first, then goods with a limit by value (星赐 boxes, equipment, 回响, 灵粹 ...), eggs of species the codex lacks after them, labour eggs last. Shells come from exploring 夏露露村 only, so value alone decides"
+      },
+      "ja-JP": {
+        "name": "特殊交換",
+        "help": "既定OFF。ONにする前に購入カテゴリを確認してください：消費した貝殻は戻りません。ONにすると毎週月曜にシャルル村の村長のところで精巧な貝殻を交換します：ガチャ券を先に、次に価値順で購入上限付き商品（星祝ボックス・装備・共鳴・霊精……）、その次に図鑑未所持のキボのタマゴ、最後に農園労働スコアの高いタマゴ。貝殻はシャルル村の探索でしか手に入らないため、価値だけで判断し周期は分けません。"
       }
     },
     "Filter": {
@@ -632,6 +887,29 @@
           "home": "Homestead materials (only what the homestead lacks)",
           "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
+      },
+      "ja-JP": {
+        "name": "購入カテゴリ",
+        "help": "選択した順番で購入上限付きの商品を交換します（ガチャ券が最優先）。一覧にないカテゴリは購入しません。秘虹晶は一切消費せず、スタミナ・乗り物・幻彩のステラカード・無制限商品も購入しません。",
+        "option_i18n": {
+          "gacha": "ガチャ券（無垢な痕跡・煌めく痕跡）",
+          "stamina": "スタミナ回復薬（原初の雫・煌めく珍品のみ）",
+          "permanent": "永久限定（選択済みカテゴリ）",
+          "runes": "アニマ・星祝",
+          "gear": "装備・装備素材",
+          "kibo": "キボ育成（潜在能力果実・源脈・因子・共鳴）",
+          "materials": "霊精",
+          "exp": "経験値（星脈結晶・星満の果実）",
+          "cards": "ステラカード",
+          "eggs": "キボのタマゴ（図鑑未所持を優先）",
+          "evolution": "キボ進化アイテム",
+          "gifts": "好感度ギフト",
+          "buildings": "農園建築（トーテム）",
+          "books": "書籍",
+          "currency": "ユニ",
+          "home": "農園素材（農園の不足分のみ：建材・月光麻・食材）",
+          "training": "潜在能力訓練の補給（危機討伐で週間限定・ご自身の訓練用）"
+        }
       }
     },
     "KeepNext": {
@@ -642,6 +920,10 @@
       "en-US": {
         "name": "Keep enough for the next stock",
         "help": "Before 灵粹, experience, star bond cards or 尤尼 (and the classes after them, by default the kibo eggs) are bought, the shells for the limited goods in front of them stay for the next refresh. In the default order those are the 32 回响 of next week, 320. Off: all of it is spent"
+      },
+      "ja-JP": {
+        "name": "次回の入荷分を残す",
+        "help": "霊精・経験値・ステラカード・ユニなどの通常商品（およびその後に並ぶカテゴリ、既定ではキボのタマゴ）を買う前に、次回更新で先頭の購入上限付き商品を買うための貝殻を残します。既定の順序では来週の「共鳴」32個分、320です。OFFならすべて使い切ります。"
       }
     },
     "ShellReserve": {
@@ -652,6 +934,10 @@
       "en-US": {
         "name": "Shells to keep",
         "help": "Leave at least this many 精致的贝壳 after trading"
+      },
+      "ja-JP": {
+        "name": "貝殻の保留数",
+        "help": "交換後に最低この個数の精巧な貝殻を残します。"
       }
     }
   },
@@ -664,6 +950,10 @@
       "en-US": {
         "name": "World Shops",
         "help": "Every day, visit the town shops and the travelling merchant (缇缇) of 新芽山谷 and 弗利斯, the fruit stall of 夏露露村 and the 伊冬 bookshop, and buy their daily / weekly / permanent limited goods for 尤尼: 星赐 boxes, kibo growth (源脉果, 回响), 灵粹, the building materials and 月麻 the homestead lacks (月麻布 for the forge), the experience the growth plan lacks, star bond cards. 尤尼 is also spent by growth: the growth reserve and the 尤尼 the growth plan spends within 7 days are kept, and only shops with something to buy are visited"
+      },
+      "ja-JP": {
+        "name": "大世界商店",
+        "help": "毎日、芽吹の谷とフリスの街の店と行商人（ティティ）、シャルル村の果物屋とフリスのイ冬書店を訪問し、ユニで日次/週次/永久限定商品を購入：星賜箱、キボ成長（源脈果、回響）、霊粹、農園が不足する建材と月麻（鍛冶用の月麻布）、育成プランが不足する経験値、星結カード。ユニは育成でも消費するため、育成予備分と育成プラン7日分のユニを残し、購入対象がある店のみ訪問"
       }
     },
     "Filter": {
@@ -712,6 +1002,29 @@
           "home": "Homestead materials (only what the homestead lacks)",
           "training": "Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)"
         }
+      },
+      "ja-JP": {
+        "name": "購入カテゴリ",
+        "help": "選択した順で購入上限付きの商品をユニで購入します（農園素材と経験値は不足分のみ、秘虹晶や無制限商品は購入しません。1個30000ユニの紫装飾品や書籍は既定では除外されており、必要な場合は「装備」「書籍」を追加してください）。",
+        "option_i18n": {
+          "gacha": "ガチャ券（無垢な痕跡・煌めく痕跡）",
+          "stamina": "スタミナ回復薬（原初の雫・煌めく珍品のみ）",
+          "permanent": "永久限定（選択済みカテゴリ）",
+          "runes": "アニマ・星祝",
+          "gear": "装備・装備素材",
+          "kibo": "キボ育成（潜在能力果実・源脈・因子・共鳴）",
+          "materials": "霊精",
+          "exp": "経験値（星脈結晶・星満の果実）",
+          "cards": "ステラカード",
+          "eggs": "キボのタマゴ（図鑑未所持を優先）",
+          "evolution": "キボ進化アイテム",
+          "gifts": "好感度ギフト",
+          "buildings": "農園建築（トーテム）",
+          "books": "書籍",
+          "currency": "ユニ",
+          "home": "農園素材（農園の不足分のみ：建材・月光麻・食材）",
+          "training": "潜在能力訓練の補給（危機討伐で週間限定・ご自身の訓練用）"
+        }
       }
     },
     "UniReserve": {
@@ -722,13 +1035,18 @@
       "en-US": {
         "name": "Extra 尤尼 kept",
         "help": "尤尼 kept on top of the growth reserve and the 尤尼 the growth plan spends within 7 days"
+      },
+      "ja-JP": {
+        "name": "追加で保留するユニ",
+        "help": "育成の保留ユニおよび育成計画7日分の必要ユニに加えて、さらに使わず残すユニの量です。"
       }
     }
   },
   "WorldShopSpent": {
     "_info": {
       "zh-CN": {"name": "大世界商店今日花费", "help": ""},
-      "en-US": {"name": "World shops spent today", "help": ""}
+      "en-US": {"name": "World shops spent today", "help": ""},
+      "ja-JP": {"name": "大世界商店本日支出", "help": ""}
     }
   }
 }

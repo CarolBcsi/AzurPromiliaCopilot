@@ -367,13 +367,12 @@ class BagBox(Planner):
             logger.warning('The Planner could not read the whole bag, select boxes are kept: what they would give may '
                            'be in it')
             return [], {}
-        planned = list(zip(plan.characters, plan.targets))
-        unread = [state.name for state, target in planned if target.gear and state.gear_unread]
-        if unread:
-            logger.warning(f'The Planner could not read the gear of {unread}, select boxes are kept until it has')
+        if plan.unread:
+            logger.warning(f'The Planner could not read all of {plan.unread}, select boxes are kept until it has')
             return [], {}
         craft = conf.RuneCraft
-        unread = [state.name for state, target in planned if target.star and state.star is None]
+        unread = [state.name for state, target in zip(plan.characters, plan.targets)
+                  if target.star and state.star is None]
         if unread:
             logger.warning(f'The Planner could not read the 星赐 of {unread}, no 星赐 box is opened until it has')
             select, craft = star_boxes_left(select), False
@@ -402,10 +401,10 @@ class BagBox(Planner):
     def stock_look(self, stock, team, more):
         """
         Look in the bag for what the Planner did not look for, the items of `more` it has no reason to know. An item
-        missing in its stock is one the bag lacks only if it was looked for.
+        missing in its stock is one the bag lacks only if it was looked for, and what is there may be from a box only.
 
         Args:
-            stock (dict[tuple, int]): plan_stock(), what is found is added
+            stock (dict[tuple, int]): plan_stock(), gets the counts of the bag
             team (list[Want]): The wants of the plan, looked for by the Planner
             more (list[Want]): The wants beyond it
 
@@ -418,8 +417,7 @@ class BagBox(Planner):
         """
         looked, wanted = ({item.id: item for item in stock_scan_items([{'': [(w.item, w.amount) for w in wants]}])}
                           for wants in (team, more))
-        items = [item for ident, item in wanted.items()
-                 if ident not in looked and stock.get(('common_item', ident), 0) <= 0]
+        items = [item for ident, item in wanted.items() if ident not in looked]
         if not items:
             return True
         logger.info(f'Not looked for by the Planner: {[item.cn for item in items]}')
@@ -429,7 +427,7 @@ class BagBox(Planner):
         self.wait_until_stable(BAG_GRID)
         found, full = self.bag_scan(items)
         logger.attr('BagCounts', {item.cn: n for item, n in found.items()})
-        stock.update({('common_item', item.id): n for item, n in found.items()})
+        stock.update({('common_item', item.id): found.get(item, 0) for item in items})
         return full
 
     """

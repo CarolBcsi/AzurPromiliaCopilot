@@ -113,7 +113,7 @@ class Planner(PlannerStock, PlannerScan):
                 row = team[index]
                 if row in names and names[row] in seen:
                     continue
-                state = self.planner_character(row)
+                state = self.planner_team_member(row)
             else:
                 name = AVATAR if option == 'avatar' else CharacterKit.find(option).cn
                 if name in seen:
@@ -212,7 +212,8 @@ class Planner(PlannerStock, PlannerScan):
                            order=self.config.cross_get('Grow', 'Grow', 'GearOrder', 'guide'))
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
                     characters=states, targets=targets, needs=needs, stock=stock,
-                    partial=not full or bool(self.unread), stock_full=full)
+                    partial=not full or bool(self.unread), stock_full=full,
+                    unread=sorted(self.unread | self.unsure))
         plan_save(self.config, plan)
 
         daily, weekly, stamina = plan_sources(self.config, player_level)

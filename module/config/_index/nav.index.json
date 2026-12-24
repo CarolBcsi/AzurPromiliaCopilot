@@ -3,70 +3,81 @@
     "_info": {
       "i18n": {
         "zh-CN": "APC 设置",
-        "en-US": "APC Settings"
+        "en-US": "APC Settings",
+        "ja-JP": "APC 設定"
       }
     },
     "card-Alas-Game": {
       "i18n": {
         "zh-CN": "游戏设置",
-        "en-US": "Game Settings"
+        "en-US": "Game Settings",
+        "ja-JP": "ゲーム設定"
       }
     },
     "card-Alas-CloudGame": {
       "i18n": {
         "zh-CN": "云游戏设置",
-        "en-US": "Cloud Game Settings"
+        "en-US": "Cloud Game Settings",
+        "ja-JP": "クラウドゲーム設定"
       }
     },
     "card-Alas-Emulator": {
       "i18n": {
         "zh-CN": "模拟器设置",
-        "en-US": "Emulator Settings"
+        "en-US": "Emulator Settings",
+        "ja-JP": "エミュレーター設定"
       }
     },
     "card-Alas-ErrorHandling": {
       "i18n": {
         "zh-CN": "出错处理",
-        "en-US": "Error Handling"
+        "en-US": "Error Handling",
+        "ja-JP": "エラー処理"
       }
     },
     "card-Alas-Optimization": {
       "i18n": {
         "zh-CN": "优化设置",
-        "en-US": "Optimization Settings"
+        "en-US": "Optimization Settings",
+        "ja-JP": "最適化設定"
       }
     },
     "card-Alas-TaskTurns": {
       "i18n": {
         "zh-CN": "任务轮流",
-        "en-US": "Taking Turns"
+        "en-US": "Taking Turns",
+        "ja-JP": "タスク交代実行"
       }
     },
     "card-Notify-Notify": {
       "i18n": {
         "zh-CN": "通知",
-        "en-US": "Notifications"
+        "en-US": "Notifications",
+        "ja-JP": "通知設定"
       }
     },
     "card-DailyReport-DailyReport": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "今日收获",
-        "en-US": "Daily Report"
+        "en-US": "Daily Report",
+        "ja-JP": "本日の収穫（日次レポート）"
       }
     },
     "card-RestartGameDisplay-RestartGame": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "重启游戏",
-        "en-US": "Restart Game"
+        "en-US": "Restart Game",
+        "ja-JP": "ゲームを再起動"
       }
     },
     "card-DataUpdate-DataUpdate": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "数据更新",
-        "en-US": "Data Update"
+        "en-US": "Data Update",
+        "ja-JP": "データ更新"
       }
     }
   },
@@ -74,42 +85,48 @@
     "_info": {
       "i18n": {
         "zh-CN": "日常与福利",
-        "en-US": "Daily & Rewards"
+        "en-US": "Daily & Rewards",
+        "ja-JP": "デイリー・報酬"
       }
     },
     "card-DailyQuest-DailyQuest": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "每日活跃",
-        "en-US": "Daily Activity"
+        "en-US": "Daily Activity",
+        "ja-JP": "デイリー任務・活躍"
       }
     },
     "card-BattlePass-BattlePass": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "普罗米利亚游记",
-        "en-US": "Battle Pass"
+        "en-US": "Battle Pass",
+        "ja-JP": "プロミリア漫遊記（バトルパス）"
       }
     },
     "card-Freebies-Freebies": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "免费福利",
-        "en-US": "Freebies"
+        "en-US": "Freebies",
+        "ja-JP": "無料報酬"
       }
     },
     "card-Redeem-Redeem": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "兑换码",
-        "en-US": "Gift Codes"
+        "en-US": "Gift Codes",
+        "ja-JP": "ギフトコード"
       }
     },
     "card-EventSim-EventSim": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "养成活动",
-        "en-US": "Event Training Sims"
+        "en-US": "Event Training Sims",
+        "ja-JP": "育成イベント"
       }
     }
   },
@@ -117,94 +134,108 @@
     "_info": {
       "i18n": {
         "zh-CN": "委托与挑战",
-        "en-US": "Commissions & Challenges"
+        "en-US": "Commissions & Challenges",
+        "ja-JP": "依頼・挑戦"
       }
     },
     "card-Dungeon-Dungeon": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "日常委托",
-        "en-US": "Daily Commissions"
+        "en-US": "Daily Commissions",
+        "ja-JP": "デイリー依頼"
       }
     },
     "card-Dungeon-StaminaPotion": {
       "i18n": {
         "zh-CN": "体力药",
-        "en-US": "Stamina Potions"
+        "en-US": "Stamina Potions",
+        "ja-JP": "原初の雫（スタミナ回復薬）"
       }
     },
     "card-MainQuestClear-MainQuestClear": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "主线委托通关",
-        "en-US": "Main Quest Clears"
+        "en-US": "Main Quest Clears",
+        "ja-JP": "メインクエスト攻略"
       }
     },
     "card-Training-Training": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "入门训练",
-        "en-US": "Training"
+        "en-US": "Training",
+        "ja-JP": "入門訓練"
       }
     },
     "card-WorldTrial-WorldTrial": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "群星的试炼",
-        "en-US": "Trial of the Stars"
+        "en-US": "Trial of the Stars",
+        "ja-JP": "群星の試練"
       }
     },
     "card-Weekly-Weekly": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "往厄残影",
-        "en-US": "Weekly Remnant"
+        "en-US": "Weekly Remnant",
+        "ja-JP": "災厄の残影（週ボス）"
       }
     },
     "card-Crisis-Crisis": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "危机讨伐",
-        "en-US": "Crisis"
+        "en-US": "Crisis",
+        "ja-JP": "危機討伐"
       }
     },
     "card-Abyss-Abyss": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "日渡尘影",
-        "en-US": "Sunset Echoes (日渡尘影)"
+        "en-US": "Sunset Echoes (日渡尘影)",
+        "ja-JP": "天道の余塵"
       }
     },
     "card-WorldFight-WorldFight": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "野外头目",
-        "en-US": "Field Elites"
+        "en-US": "Field Elites",
+        "ja-JP": "フィールドボス（野外頭目）"
       }
     },
     "card-WorldFight-MountFeed": {
       "i18n": {
         "zh-CN": "坐骑自动补粮（零食袋）",
-        "en-US": "Mount Auto-Feed (Snack Bag)"
+        "en-US": "Mount Auto-Feed (Snack Bag)",
+        "ja-JP": "騎乗ペット自動給餌（おやつ袋）"
       }
     },
     "card-ParticleFarm-ParticleFarm": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "锄大地刷元素微粒",
-        "en-US": "Element Particle Sweep"
+        "en-US": "Element Particle Sweep",
+        "ja-JP": "元素の微粒子周回（フィールド討伐）"
       }
     },
     "card-ParticleFarm-ParticleOverall": {
       "i18n": {
         "zh-CN": "元素微粒",
-        "en-US": "Element particles"
+        "en-US": "Element particles",
+        "ja-JP": "元素の微粒子"
       }
     },
     "card-ParticleFarm-MountFeed": {
       "i18n": {
         "zh-CN": "坐骑自动补粮（零食袋）",
-        "en-US": "Mount Auto-Feed (Snack Bag)"
+        "en-US": "Mount Auto-Feed (Snack Bag)",
+        "ja-JP": "騎乗ペット自動給餌（おやつ袋）"
       }
     }
   },
@@ -212,114 +243,132 @@
     "_info": {
       "i18n": {
         "zh-CN": "家园经营",
-        "en-US": "Homestead"
+        "en-US": "Homestead",
+        "ja-JP": "農園経営"
       }
     },
     "card-Home-Home": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "家园",
-        "en-US": "Homestead"
+        "en-US": "Homestead",
+        "ja-JP": "農園"
       }
     },
     "card-Home-HomeCollect": {
       "i18n": {
         "zh-CN": "一键收取",
-        "en-US": "Collect"
+        "en-US": "Collect",
+        "ja-JP": "一括回収"
       }
     },
     "card-Home-HomeFarm": {
       "i18n": {
         "zh-CN": "耕作小屋",
-        "en-US": "Farm"
+        "en-US": "Farm",
+        "ja-JP": "畑小屋"
       }
     },
     "card-Home-HomeFruitTree": {
       "i18n": {
         "zh-CN": "果树",
-        "en-US": "Fruit trees"
+        "en-US": "Fruit trees",
+        "ja-JP": "果樹"
       }
     },
     "card-Home-HomeBuild": {
       "i18n": {
         "zh-CN": "开垦田地",
-        "en-US": "Cultivate fields"
+        "en-US": "Cultivate fields",
+        "ja-JP": "畑の開墾・建築配置"
       }
     },
     "card-Home-HomeFeed": {
       "i18n": {
         "zh-CN": "奇波餐桌",
-        "en-US": "Food table"
+        "en-US": "Food table",
+        "ja-JP": "キボの食堂"
       }
     },
     "card-Home-HomeLabour": {
       "i18n": {
         "zh-CN": "劳作管理",
-        "en-US": "Kibo labour"
+        "en-US": "Kibo labour",
+        "ja-JP": "労働管理"
       }
     },
     "card-Home-HomeRanch": {
       "i18n": {
         "zh-CN": "奇波牧场",
-        "en-US": "Ranch"
+        "en-US": "Ranch",
+        "ja-JP": "キボ牧場"
       }
     },
     "card-Home-HomeTech": {
       "i18n": {
         "zh-CN": "家园心得",
-        "en-US": "Homestead insights"
+        "en-US": "Homestead insights",
+        "ja-JP": "農園の心得"
       }
     },
     "card-Home-HomeTotem": {
       "i18n": {
         "zh-CN": "图腾柱",
-        "en-US": "Totems"
+        "en-US": "Totems",
+        "ja-JP": "トーテムポール"
       }
     },
     "card-Home-HomeForge": {
       "i18n": {
         "zh-CN": "锻造铺",
-        "en-US": "Forge"
+        "en-US": "Forge",
+        "ja-JP": "武器工房"
       }
     },
     "card-Home-HomeOrder": {
       "i18n": {
         "zh-CN": "订单看板",
-        "en-US": "Order board"
+        "en-US": "Order board",
+        "ja-JP": "オーダーボード"
       }
     },
     "card-Home-HomeLoop": {
       "i18n": {
         "zh-CN": "家园循环模式（开发中）",
-        "en-US": "Homestead loop mode (in development)"
+        "en-US": "Homestead loop mode (in development)",
+        "ja-JP": "農園ループモード（開発中）"
       }
     },
     "card-HomeCook-HomeCook": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "烹饪锅",
-        "en-US": "Cooking pot"
+        "en-US": "Cooking pot",
+        "ja-JP": "調理鍋"
       }
     },
     "card-HomeHatch-HomeHatch": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "孵化桩",
-        "en-US": "Hatchery"
+        "en-US": "Hatchery",
+        "ja-JP": "孵化ポスト"
       }
     },
     "card-HomeMill-HomeMill": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "磨坊",
-        "en-US": "Mill"
+        "en-US": "Mill",
+        "ja-JP": "製粉所"
       }
     },
     "card-HomeProduce-HomeProduce": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "生产订单材料",
-        "en-US": "Make order goods"
+        "en-US": "Make order goods",
+        "ja-JP": "オーダー素材の生産"
       }
     }
   },
@@ -327,60 +376,69 @@
     "_info": {
       "i18n": {
         "zh-CN": "大世界探索",
-        "en-US": "Open World"
+        "en-US": "Open World",
+        "ja-JP": "フィールド探索"
       }
     },
     "card-WorldExplore-WorldExplore": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "大世界探索收集",
-        "en-US": "Open-World Collectibles"
+        "en-US": "Open-World Collectibles",
+        "ja-JP": "フィールド探索収集"
       }
     },
     "card-WorldExplore-MountFeed": {
       "i18n": {
         "zh-CN": "坐骑自动补粮（零食袋）",
-        "en-US": "Mount Auto-Feed (Snack Bag)"
+        "en-US": "Mount Auto-Feed (Snack Bag)",
+        "ja-JP": "騎乗ペット自動給餌（おやつ袋）"
       }
     },
     "card-WorldExplore-ExploreRegionOverview": {
       "i18n": {
         "zh-CN": "分区域探索进度",
-        "en-US": "Per-Region Exploration Progress"
+        "en-US": "Per-Region Exploration Progress",
+        "ja-JP": "エリア別探索進捗"
       }
     },
     "card-Oculus-Oculus": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "织补星律",
-        "en-US": "Astraxiom Offering"
+        "en-US": "Astraxiom Offering",
+        "ja-JP": "星律奉納"
       }
     },
     "card-ExploreReset-ExploreReset": {
       "i18n": {
         "zh-CN": "探索校对与地区重置",
-        "en-US": "Exploration Calibration & Region Reset"
+        "en-US": "Exploration Calibration & Region Reset",
+        "ja-JP": "探索照合・エリアリセット"
       }
     },
     "card-Chest-Chest": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "野外宝箱",
-        "en-US": "Field Chests"
+        "en-US": "Field Chests",
+        "ja-JP": "フィールド宝箱"
       }
     },
     "card-Gather-Gather": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "大地图采集",
-        "en-US": "Open-World Gathering"
+        "en-US": "Open-World Gathering",
+        "ja-JP": "フィールド採集"
       }
     },
     "card-Explore-Explore": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "激活传送点",
-        "en-US": "Activate Teleports"
+        "en-US": "Activate Teleports",
+        "ja-JP": "ワープポイント解放"
       }
     }
   },
@@ -388,68 +446,78 @@
     "_info": {
       "i18n": {
         "zh-CN": "奇波系统",
-        "en-US": "Kibo"
+        "en-US": "Kibo",
+        "ja-JP": "キボ"
       }
     },
     "card-SpecialKibo-SpecialKibo": {
       "i18n": {
         "zh-CN": "特殊奇波",
-        "en-US": "Special Kibo"
+        "en-US": "Special Kibo",
+        "ja-JP": "特殊キボ保護・捕獲"
       }
     },
     "card-KiboCatch-KiboCatch": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "星结奇波",
-        "en-US": "Kibo Catching"
+        "en-US": "Kibo Catching",
+        "ja-JP": "キボ捕獲（スターリンク）"
       }
     },
     "card-KiboCatch-MountFeed": {
       "i18n": {
         "zh-CN": "坐骑自动补粮（零食袋）",
-        "en-US": "Mount Auto-Feed (Snack Bag)"
+        "en-US": "Mount Auto-Feed (Snack Bag)",
+        "ja-JP": "騎乗ペット自動給餌（おやつ袋）"
       }
     },
     "card-KiboCollect-KiboCollect": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "奇波收集",
-        "en-US": "Kibo Collection"
+        "en-US": "Kibo Collection",
+        "ja-JP": "キボ収集"
       }
     },
     "card-KiboRare-KiboRare": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "珍迹奇波",
-        "en-US": "Rare Kibo (珍迹)"
+        "en-US": "Rare Kibo (珍迹)",
+        "ja-JP": "珍種キボ（珍迹奇波）"
       }
     },
     "card-KiboDuel-KiboDuel": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "奇波对决",
-        "en-US": "Kibo Duel"
+        "en-US": "Kibo Duel",
+        "ja-JP": "キボファイト"
       }
     },
     "card-KiboBox-KiboBox": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "奇波小屋整理",
-        "en-US": "Kibo Box Organizer"
+        "en-US": "Kibo Box Organizer",
+        "ja-JP": "キボ小屋整理"
       }
     },
     "card-KiboCodex-KiboCodexInfo": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "奇波图鉴",
-        "en-US": "Kibo Codex"
+        "en-US": "Kibo Codex",
+        "ja-JP": "キボ図鑑"
       }
     },
     "card-KiboSkill-KiboSkill": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "奇波技能调查",
-        "en-US": "Kibo skill survey"
+        "en-US": "Kibo skill survey",
+        "ja-JP": "キボスキル調査"
       }
     }
   },
@@ -457,109 +525,126 @@
     "_info": {
       "i18n": {
         "zh-CN": "养成与规划",
-        "en-US": "Growth & Planning"
+        "en-US": "Growth & Planning",
+        "ja-JP": "育成・計画"
       }
     },
     "card-Grow-Grow": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "养成",
-        "en-US": "Growth"
+        "en-US": "Growth",
+        "ja-JP": "キャラ・キボ育成"
       }
     },
     "card-Planner-Planner": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "养成规划",
-        "en-US": "Growth Plan"
+        "en-US": "Growth Plan",
+        "ja-JP": "育成プランナー"
       }
     },
     "card-Planner-PlanCharacter1": {
       "i18n": {
         "zh-CN": "规划角色 1",
-        "en-US": "Planned Character 1"
+        "en-US": "Planned Character 1",
+        "ja-JP": "計画キャラ 1"
       }
     },
     "card-Planner-PlannerCharacter1": {
       "i18n": {
         "zh-CN": "自定义角色 1",
-        "en-US": "Custom Character 1"
+        "en-US": "Custom Character 1",
+        "ja-JP": "カスタムキャラ 1"
       }
     },
     "card-Planner-PlannerCharacter2": {
       "i18n": {
         "zh-CN": "自定义角色 2",
-        "en-US": "Custom Character 2"
+        "en-US": "Custom Character 2",
+        "ja-JP": "カスタムキャラ 2"
       }
     },
     "card-Planner-PlannerCharacter3": {
       "i18n": {
         "zh-CN": "自定义角色 3",
-        "en-US": "Custom Character 3"
+        "en-US": "Custom Character 3",
+        "ja-JP": "カスタムキャラ 3"
       }
     },
     "card-Planner-PlannerCharacter4": {
       "i18n": {
         "zh-CN": "自定义角色 4",
-        "en-US": "Custom Character 4"
+        "en-US": "Custom Character 4",
+        "ja-JP": "カスタムキャラ 4"
       }
     },
     "card-BagBox-BagBox": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "开礼盒",
-        "en-US": "Open Boxes"
+        "en-US": "Open Boxes",
+        "ja-JP": "ギフトボックス開封"
       }
     },
     "card-KiboGrow-KiboGrow": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "奇波养成执行",
-        "en-US": "Kibo growth"
+        "en-US": "Kibo growth",
+        "ja-JP": "キボ育成実行"
       }
     },
     "card-KiboPlanner-KiboPlanner": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "奇波规划",
-        "en-US": "Kibo Plan"
+        "en-US": "Kibo Plan",
+        "ja-JP": "キボプランナー"
       }
     },
     "card-KiboPlanner-KiboPlannerSlot1": {
       "i18n": {
         "zh-CN": "自定义奇波 1",
-        "en-US": "Custom Kibo 1"
+        "en-US": "Custom Kibo 1",
+        "ja-JP": "カスタムキボ 1"
       }
     },
     "card-KiboPlanner-KiboPlannerSlot2": {
       "i18n": {
         "zh-CN": "自定义奇波 2",
-        "en-US": "Custom Kibo 2"
+        "en-US": "Custom Kibo 2",
+        "ja-JP": "カスタムキボ 2"
       }
     },
     "card-KiboPlanner-KiboPlannerSlot3": {
       "i18n": {
         "zh-CN": "自定义奇波 3",
-        "en-US": "Custom Kibo 3"
+        "en-US": "Custom Kibo 3",
+        "ja-JP": "カスタムキボ 3"
       }
     },
     "card-KiboPlanner-KiboPlannerSlot4": {
       "i18n": {
         "zh-CN": "自定义奇波 4",
-        "en-US": "Custom Kibo 4"
+        "en-US": "Custom Kibo 4",
+        "ja-JP": "カスタムキボ 4"
       }
     },
     "card-KiboPlanner-KiboPlannerSlot5": {
       "i18n": {
         "zh-CN": "自定义奇波 5",
-        "en-US": "Custom Kibo 5"
+        "en-US": "Custom Kibo 5",
+        "ja-JP": "カスタムキボ 5"
       }
     },
     "card-Affinity-Affinity": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "角色好感",
-        "en-US": "Character Affinity"
+        "en-US": "Character Affinity",
+        "ja-JP": "キャラ好感度"
       }
     }
   },
@@ -567,58 +652,67 @@
     "_info": {
       "i18n": {
         "zh-CN": "商店兑换",
-        "en-US": "Shops"
+        "en-US": "Shops",
+        "ja-JP": "ショップ"
       }
     },
     "card-Shop-Shop": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "商店",
-        "en-US": "Shops"
+        "en-US": "Shops",
+        "ja-JP": "ショップ"
       }
     },
     "card-Shop-ShopCrisis": {
       "i18n": {
         "zh-CN": "危机讨伐（钥晶片）",
-        "en-US": "危机讨伐 (钥晶片)"
+        "en-US": "危机讨伐 (钥晶片)",
+        "ja-JP": "危機討伐（晶鍵石の欠片）"
       }
     },
     "card-Shop-ShopDusk": {
       "i18n": {
         "zh-CN": "日渡尘影（晦影星沙）",
-        "en-US": "日渡尘影 (晦影星沙)"
+        "en-US": "日渡尘影 (晦影星沙)",
+        "ja-JP": "天道の余塵（晦冥の星砂）"
       }
     },
     "card-Shop-ShopStarTrack": {
       "i18n": {
         "zh-CN": "星轨兑换（星轨）",
-        "en-US": "星轨兑换 (星轨)"
+        "en-US": "星轨兑换 (星轨)",
+        "ja-JP": "星軌交換（星の軌跡）"
       }
     },
     "card-Shop-ShopShiny": {
       "i18n": {
         "zh-CN": "闪亮奇珍（闪亮的硬币）",
-        "en-US": "闪亮奇珍 (闪亮的硬币)"
+        "en-US": "闪亮奇珍 (闪亮的硬币)",
+        "ja-JP": "煌めく珍品（輝くコイン）"
       }
     },
     "card-Shop-ShopEvent": {
       "i18n": {
         "zh-CN": "活动商店（流光棱片）",
-        "en-US": "Event Shop (流光棱片)"
+        "en-US": "Event Shop (流光棱片)",
+        "ja-JP": "イベントショップ（流光のプリズム）"
       }
     },
     "card-SpecialExchange-SpecialExchange": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "特殊兑换",
-        "en-US": "Special Exchange"
+        "en-US": "Special Exchange",
+        "ja-JP": "特殊交換"
       }
     },
     "card-WorldShop-WorldShop": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "大世界商店",
-        "en-US": "World Shops"
+        "en-US": "World Shops",
+        "ja-JP": "大世界商店"
       }
     }
   },
@@ -626,21 +720,24 @@
     "_info": {
       "i18n": {
         "zh-CN": "主线剧情",
-        "en-US": "Main Story"
+        "en-US": "Main Story",
+        "ja-JP": "ストーリー"
       }
     },
     "card-StoryQuest-StoryQuest": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "推进主线",
-        "en-US": "Main Story"
+        "en-US": "Main Story",
+        "ja-JP": "メインストーリー進行"
       }
     },
     "card-SideQuest-SideQuest": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "推进支线",
-        "en-US": "Side Quests"
+        "en-US": "Side Quests",
+        "ja-JP": "サブクエスト進行"
       }
     }
   },
@@ -648,50 +745,58 @@
     "_info": {
       "i18n": {
         "zh-CN": "实用工具",
-        "en-US": "Tools"
+        "en-US": "Tools",
+        "ja-JP": "ツール"
       }
     },
     "card-PresetApply-PresetApply": {
       "i18n": {
         "zh-CN": "一键方案配置",
-        "en-US": "One-Click Presets"
+        "en-US": "One-Click Presets",
+        "ja-JP": "ワンクリックプリセット"
       }
     },
     "card-DeviceCheck-DeviceCheck": {
       "i18n": {
         "zh-CN": "设备检查",
-        "en-US": "Device check"
+        "en-US": "Device check",
+        "ja-JP": "デバイス診断"
       }
     },
     "card-FeedbackPack-FeedbackPack": {
       "i18n": {
         "zh-CN": "生成反馈包",
-        "en-US": "Feedback Pack"
+        "en-US": "Feedback Pack",
+        "ja-JP": "フィードバックパック生成"
       }
     },
     "card-GameSettings-GameSettings": {
       "i18n": {
         "zh-CN": "游戏设置一键校准",
-        "en-US": "Game Settings Calibration"
+        "en-US": "Game Settings Calibration",
+        "ja-JP": "ゲーム設定一括キャリブレーション"
       }
     },
     "card-TeamSet-TeamSet": {
       "i18n": {
         "zh-CN": "编队配置",
-        "en-US": "Team Setup"
+        "en-US": "Team Setup",
+        "ja-JP": "パーティ編成"
       }
     },
     "card-CloudLogin-CloudLogin": {
       "i18n": {
         "zh-CN": "云游戏登录（桌面窗口）",
-        "en-US": "Cloud Login (Desktop Window)"
+        "en-US": "Cloud Login (Desktop Window)",
+        "ja-JP": "クラウドゲームログイン（デスクトップ窓）"
       }
     },
     "card-Stroll-Stroll": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "全图逛街",
-        "en-US": "Full-map Stroll"
+        "en-US": "Full-map Stroll",
+        "ja-JP": "全マップ巡回（散歩）"
       }
     }
   }

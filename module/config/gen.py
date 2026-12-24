@@ -1,43 +1,66 @@
 import os
 import sys
+from functools import cached_property
 
 from alasio.config.entry.mod_entry import ModEntry
 from alasio.config_dev.gen_index import IndexGenerator
 from alasio.config_dev.parse.base import args_yaml_postprocess, i18n_json_postprocess
-from alasio.ext.deep import deep_set
+from alasio.ext.deep import deep_get, deep_set
 from alasio.ext.env import set_project_root
 from alasio.logger import logger
 
-LANGS = ('zh-CN', 'en-US')
+LANGS = ('zh-CN', 'en-US', 'ja-JP')
 # Behind the name of a kibo that is an option but has neither a camp nor a boss in the open world: where it comes from
 NO_CAMP_I18N = {
-    'egg': {'zh-CN': '（野外抓不到，由蛋孵化）', 'en-US': ' (not in the wild, from an egg)'},
-    'evolve': {'zh-CN': '（野外抓不到，由{}进化）', 'en-US': ' (not in the wild, evolves from {})'},
-    '': {'zh-CN': '（野外抓不到）', 'en-US': ' (not in the wild)'},
+    'egg': {'zh-CN': '（野外抓不到，由蛋孵化）', 'en-US': ' (not in the wild, from an egg)',
+            'ja-JP': '（フィールドでは捕獲できず、タマゴから孵化）'},
+    'evolve': {'zh-CN': '（野外抓不到，由{}进化）', 'en-US': ' (not in the wild, evolves from {})',
+               'ja-JP': '（フィールドでは捕獲できず、{}から進化）'},
+    '': {'zh-CN': '（野外抓不到）', 'en-US': ' (not in the wild)', 'ja-JP': '（フィールドでは捕獲不可）'},
 }
 ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
+NAV_JA_I18N = {
+    'alas': 'APC 設定',
+    'reward': 'デイリー・報酬',
+    'combat': '依頼・挑戦',
+    'home': '農園経営',
+    'explore': 'フィールド探索',
+    'kibo': 'キボ',
+    'grow': '育成・計画',
+    'shop': 'ショップ',
+    'story': 'ストーリー',
+    'tool': 'ツール',
+}
+QUEUE_JA_FALLBACK = {
+    'RestartDevice': 'デバイスを再起動',
+    'RestartGame': 'ゲームを再起動',
+    'KiboCodex': 'キボ図鑑',
+}
 # Groups of the shops with the class filter of tasks/shop/planner.py, and the names of the classes
 SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'ShopEvent', 'SpecialExchange',
                       'WorldShop')
 SHOP_FILTER_I18N = {
-    'gacha': ('抽卡券（忆痕）', 'Gacha tickets'),
-    'stamina': ('体力药水（原初水滴，仅闪亮奇珍）', 'Stamina potion (原初水滴, Shiny Shop only)'),
-    'permanent': ('永久限购（已选类别）', 'Permanent limits (enabled classes)'),
-    'runes': ('灵子与星赐', 'Runes and 星赐'),
-    'gear': ('装备与装备材料', 'Equipment'),
-    'kibo': ('奇波养成（潜能果实、源脉、因子、回响）', 'Kibo growth'),
-    'materials': ('灵粹', 'Spirit essences'),
-    'exp': ('经验（星脉结晶、星语果）', 'Experience'),
-    'cards': ('星结卡', 'Star bond cards'),
-    'eggs': ('奇波蛋（图鉴缺少的优先）', 'Kibo eggs (codex gaps first)'),
-    'evolution': ('奇波进化道具', 'Kibo evolution items'),
-    'gifts': ('好感礼物', 'Affection gifts'),
-    'buildings': ('家园建筑（图腾）', 'Home buildings'),
-    'books': ('书籍', 'Books'),
-    'currency': ('尤尼', 'Uni'),
-    'home': ('家园材料（只买家园缺的：建材、月麻、食材）', 'Homestead materials (only what the homestead lacks)'),
+    'gacha': ('抽卡券（忆痕）', 'Gacha tickets', 'ガチャ券（無垢な痕跡・煌めく痕跡）'),
+    'stamina': ('体力药水（原初水滴，仅闪亮奇珍）', 'Stamina potion (原初水滴, Shiny Shop only)',
+                'スタミナ回復薬（原初の雫・煌めく珍品のみ）'),
+    'permanent': ('永久限购（已选类别）', 'Permanent limits (enabled classes)', '永久限定（選択済みカテゴリ）'),
+    'runes': ('灵子与星赐', 'Runes and 星赐', 'アニマ・星祝'),
+    'gear': ('装备与装备材料', 'Equipment', '装備・装備素材'),
+    'kibo': ('奇波养成（潜能果实、源脉、因子、回响）', 'Kibo growth', 'キボ育成（潜在能力果実・源脈・因子・共鳴）'),
+    'materials': ('灵粹', 'Spirit essences', '霊精'),
+    'exp': ('经验（星脉结晶、星语果）', 'Experience', '経験値（星脈結晶・星満の果実）'),
+    'cards': ('星结卡', 'Star bond cards', 'ステラカード'),
+    'eggs': ('奇波蛋（图鉴缺少的优先）', 'Kibo eggs (codex gaps first)', 'キボのタマゴ（図鑑未所持を優先）'),
+    'evolution': ('奇波进化道具', 'Kibo evolution items', 'キボ進化アイテム'),
+    'gifts': ('好感礼物', 'Affection gifts', '好感度ギフト'),
+    'buildings': ('家园建筑（图腾）', 'Home buildings', '農園建築（トーテム）'),
+    'books': ('书籍', 'Books', '書籍'),
+    'currency': ('尤尼', 'Uni', 'ユニ'),
+    'home': ('家园材料（只买家园缺的：建材、月麻、食材）', 'Homestead materials (only what the homestead lacks)',
+             '農園素材（農園の不足分のみ：建材・月光麻・食材）'),
     'training': ('潜能训练补给（危机讨伐每周限购，留给你自己做潜能训练）',
-                 'Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)'),
+                 'Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)',
+                 '潜在能力訓練の補給（危機討伐で週間限定・ご自身の訓練用）'),
 }
 
 
@@ -120,9 +143,20 @@ class Generator(IndexGenerator):
     @i18n_json_postprocess('combat')
     def combat_i18n(cls, data):
         from tasks.weekly.keywords import WeeklyBoss
+        auto_plan = {
+            'zh-CN': '自动（按养成规划）',
+            'en-US': 'Auto (by the growth plan)',
+            'ja-JP': '自動（育成プラン準拠）',
+        }
+        auto_crisis = {
+            'zh-CN': '自动（能打赢的最高难度）',
+            'en-US': 'Auto (the highest tier the team wins)',
+            'ja-JP': '自動（勝てる最高難易度）',
+        }
+        surprise_map = {'zh-CN': '（惊喜）', 'en-US': ' (surprise)', 'ja-JP': '（サプライズ）'}
+        tier_map = {'zh-CN': '难度', 'en-US': 'Tier ', 'ja-JP': '難易度 '}
         for lang in LANGS:
-            data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', 'auto'],
-                            value='自动（按养成规划）' if lang == 'zh-CN' else 'Auto (by the growth plan)')
+            data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', 'auto'], value=auto_plan[lang])
             for d in _daily_dungeons():
                 label = f'{d.tab_keyword.text(lang)} - {d.text(lang)}'
                 data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', d.name], value=label)
@@ -130,18 +164,17 @@ class Generator(IndexGenerator):
                 key = {3: 'WeeklyWeapon', 1: 'WeeklyMaterial'}.get(d.tab)
                 if key:
                     data = deep_set(data, keys=['Dungeon', key, lang, 'option_i18n', d.name], value=d.text(lang))
-            data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', 'auto'],
-                            value='自动（按养成规划）' if lang == 'zh-CN' else 'Auto (by the growth plan)')
+            data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', 'auto'], value=auto_plan[lang])
             for b in WeeklyBoss.all():
                 data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', b.name], value=b.text(lang))
             for stage in _main_quest_stages():
                 data = deep_set(data, keys=['Dungeon', 'WeeklyMainQuest', lang, 'option_i18n', stage.code],
                                 value=f'{stage.code} {stage.text(lang)} (Lv.{stage.level})')
-            auto = '自动（能打赢的最高难度）' if lang == 'zh-CN' else 'Auto (the highest tier the team wins)'
+            auto = auto_crisis[lang]
             for key in ('CrisisAuto', 'auto'):
                 data = deep_set(data, keys=['Crisis', 'Stage', lang, 'option_i18n', key], value=auto)
-            surprise = '（惊喜）' if lang == 'zh-CN' else ' (surprise)'
-            tier = '难度' if lang == 'zh-CN' else 'Tier '
+            surprise = surprise_map[lang]
+            tier = tier_map[lang]
             for stage in _crisis_stages():
                 label = stage.text(lang).strip()
                 if stage.kind != 'regular':
@@ -171,7 +204,17 @@ class Generator(IndexGenerator):
         from tasks.home.cards import CARD_TIERS, tier_recipes
         from tasks.home.cook import cook_recipes
         from tasks.home.feed import food_options
-        for lang in ('zh-CN', 'en-US'):
+        auto_map = {
+            'zh-CN': '自动（推荐性价比）',
+            'en-US': 'Auto (recommended)',
+            'ja-JP': '自動（コスパ推奨）',
+        }
+        none_map = {
+            'zh-CN': '不制作',
+            'en-US': 'Disabled',
+            'ja-JP': '製作しない',
+        }
+        for lang in LANGS:
             # en is empty in the current client, text() falls back to Chinese
             for recipe in cook_recipes():
                 data = deep_set(data, keys=['HomeCook', 'Recipe', lang, 'option_i18n', recipe.name],
@@ -180,8 +223,8 @@ class Generator(IndexGenerator):
                 # the name carries the quality: 普通小份波波饼, 优质小份波波饼 ...
                 data = deep_set(data, keys=['HomeFeed', 'Foods', lang, 'option_i18n', food.name],
                                 value=f'{food.text(lang)} (+{food.pet_satiety})')
-            auto_text = '自动（推荐性价比）' if lang == 'zh-CN' else 'Auto (recommended)'
-            none_text = '不制作' if lang == 'zh-CN' else 'Disabled'
+            auto_text = auto_map[lang]
+            none_text = none_map[lang]
             for tier, key in zip(CARD_TIERS, ('BasicCard', 'BlueCard', 'BossCard')):
                 data = deep_set(data, keys=['HomeProduce', key, lang, 'option_i18n', 'auto'], value=auto_text)
                 for recipe in tier_recipes(tier):
@@ -204,18 +247,28 @@ class Generator(IndexGenerator):
         from tasks.gather.gather import CATEGORY_EN, GATHER_PLANES, OPTION_EGG, OPTION_NEEDS, gather_options
         from tasks.gather.keywords import GatherCategory
         from tasks.map.keywords import MapPlane
-        special = {OPTION_NEEDS: ('订单所需', 'What the orders need'), OPTION_EGG: ('野外的奇波蛋', 'Wild kibo eggs')}
-        for lang in LANGS:
+        special = {
+            OPTION_NEEDS: ('订单所需', 'What the orders need', 'オーダー必要素材（不足原料）'),
+            OPTION_EGG: ('野外的奇波蛋', 'Wild kibo eggs', 'フィールドのキボのタマゴ'),
+        }
+        all_suffix = {'zh-CN': '（全部）', 'en-US': ' (all)', 'ja-JP': '（すべて）'}
+        for lang_idx, lang in enumerate(LANGS):
             for name, texts in special.items():
                 data = deep_set(data, keys=['Gather', 'Targets', lang, 'option_i18n', name],
-                                value=texts[0] if lang == 'zh-CN' else texts[1])
+                                value=texts[lang_idx])
             for keyword in gather_options():
                 if isinstance(keyword, GatherCategory):
-                    name = keyword.cn if lang == 'zh-CN' else CATEGORY_EN.get(keyword.id, keyword.cn)
-                    label = f'{name}（全部）' if lang == 'zh-CN' else f'{name} (all)'
+                    if lang == 'en-US':
+                        name = CATEGORY_EN.get(keyword.id, keyword.cn)
+                    else:
+                        name = keyword.text(lang)
+                    label = f'{name}{all_suffix[lang]}'
                 else:
                     category = keyword.category_keyword
-                    group = category.cn if lang == 'zh-CN' else CATEGORY_EN.get(category.id, category.cn)
+                    if lang == 'en-US':
+                        group = CATEGORY_EN.get(category.id, category.cn)
+                    else:
+                        group = category.text(lang)
                     label = f'{keyword.text(lang)} - {group}'
                 data = deep_set(data, keys=['Gather', 'Targets', lang, 'option_i18n', keyword.name], value=label)
             for plane in GATHER_PLANES:
@@ -250,8 +303,11 @@ class Generator(IndexGenerator):
                                 value=f'{goods.text(lang)} ({goods.price})')
         for goods in star_return_goods():
             for lang in LANGS:
-                text = f'（{goods.price}，每月 {goods.limit} 个）' if lang == 'zh-CN' \
-                    else f' ({goods.price} each, {goods.limit} a month)'
+                text = {
+                    'zh-CN': f'（{goods.price}，每月 {goods.limit} 个）',
+                    'en-US': f' ({goods.price} each, {goods.limit} a month)',
+                    'ja-JP': f'（{goods.price}、毎月 {goods.limit} 個）',
+                }[lang]
                 data = deep_set(data, keys=['ShopStarTrack', 'ReturnGoods', lang, 'option_i18n', goods.cn],
                                 value=f'{goods.text(lang)}{text}')
         return data
@@ -282,7 +338,7 @@ class Generator(IndexGenerator):
         from tasks.planner.model import PLANNER_SLOTS, SLOT_I18N, character_options
         for group in PLANNER_SLOTS:
             for name in character_options():
-                for lang, text in zip(LANGS, SLOT_I18N.get(name, ('', ''))):
+                for lang, text in zip(LANGS, SLOT_I18N.get(name, ('', '', ''))):
                     if name not in SLOT_I18N:
                         text = CharacterKit.find(name).text(lang)
                     data = deep_set(data, keys=[group, 'Character', lang, 'option_i18n', name], value=text)
@@ -290,7 +346,7 @@ class Generator(IndexGenerator):
         dna_labels = {lang: slot_dna_i18n(lang) for lang in LANGS}
         for group in KIBO_PLANNER_SLOTS:
             for name in species:
-                for lang, text in zip(LANGS, KIBO_SLOT_I18N.get(name, ('', ''))):
+                for lang, text in zip(LANGS, KIBO_SLOT_I18N.get(name, ('', '', ''))):
                     if name not in KIBO_SLOT_I18N:
                         text = KiboSpecies.find(name).text(lang)
                     data = deep_set(data, keys=[group, 'Species', lang, 'option_i18n', name], value=text)
@@ -336,6 +392,32 @@ class Generator(IndexGenerator):
                 data = deep_set(data, keys=['PresetApply', 'FarmSpecies', lang, 'option_i18n', species.name],
                                 value=_species_i18n(species, lang, is_farmable(species)))
         return data
+
+    @cached_property
+    def nav_index_data(self):
+        out = super().nav_index_data
+        for nav_name, ja_title in NAV_JA_I18N.items():
+            if nav_name not in out:
+                continue
+            current = deep_get(out, [nav_name, '_info', 'i18n', 'ja-JP'], default='')
+            if current in ('', nav_name):
+                deep_set(out, [nav_name, '_info', 'i18n', 'ja-JP'], ja_title)
+        return out
+
+    @cached_property
+    def queue_index_data(self):
+        out = super().queue_index_data
+        for task_name, langs in out.items():
+            current = langs.get('ja-JP', '')
+            if current not in ('', task_name):
+                continue
+            group_i18n = self.dict_group_name_i18n.get(task_name, {})
+            ja_name = group_i18n.get('ja-JP', '')
+            if ja_name in ('', task_name):
+                ja_name = QUEUE_JA_FALLBACK.get(task_name, '')
+            if ja_name:
+                langs['ja-JP'] = ja_name
+        return out
 
 
 def check_alasio():

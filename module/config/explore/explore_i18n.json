@@ -8,6 +8,10 @@
       "en-US": {
         "name": "Open-World Collectibles",
         "help": "Harvest open-world Astraxiom, Wumi, readable books, scenic points, facilities, world bosses, puzzles, field chests, and all 27 Exploration Challenge minigames using 3D flight, live official Exploration Progress calibration, and per-region tracking."
+      },
+      "ja-JP": {
+        "name": "フィールド探索収集",
+        "help": "3D飛行マウントと多層経路探索で、星の律動・ウミィ・文献書籍・撮影スポット・効率アップ設備・エリート挑戦・キボの謎解き・フィールド宝箱・全27種の探索チャレンジ／★3ミニゲームを自動収集します。ゲーム内の公式探索度と照合して未回収項目を補完し、完了済みエリアをスキップします。"
       }
     },
     "Categories": {
@@ -42,6 +46,22 @@
           "chest": "Field Chests",
           "minigame": "Exploration Challenges & Minigames"
         }
+      },
+      "ja-JP": {
+        "name": "収集カテゴリ",
+        "help": "順番に収集するフィールド探索項目を選択します（効率アップ設備建設・エリート挑戦を含む）。",
+        "option_i18n": {
+          "astraxiom": "星の律動",
+          "wumi": "ウミィ",
+          "readable": "文献・書籍",
+          "scenic": "撮影スポット",
+          "facility": "効率アップ設備建設",
+          "boss": "エリート挑戦（フィールドボス）",
+          "puzzle": "キボの謎解き（マップギミック）",
+          "kibo_egg": "フィールドのキボのタマゴ",
+          "chest": "フィールド宝箱",
+          "minigame": "探索チャレンジ・ミニゲーム"
+        }
       }
     },
     "BossAction": {
@@ -62,6 +82,15 @@
           "catch_all": "Always catch catchable bosses",
           "kill_only": "Defeat only (no Star-link cards)"
         }
+      },
+      "ja-JP": {
+        "name": "エリート挑戦の方針（捕獲可能ボス）",
+        "help": "フィールドの強敵27体のうち26体はスターリンク捕獲が可能です。捕獲成功でもエリート挑戦クリア・初回金宝箱ドロップ・図鑑登録が同時に進みます。推奨は「未登録ボスを自動スターリンク」（図鑑登録済みは撃破してカード節約、カード不足やキボ小屋満杯時は自動で撃破に切替、放生・幻彩カード消費なし）。",
+        "option_i18n": {
+          "catch_missing": "未登録ボスを自動スターリンク（推奨）",
+          "catch_all": "捕獲可能ボスを常にスターリンク",
+          "kill_only": "撃破のみ（ステラカードを消費しない）"
+        }
       }
     },
     "BossCardReserve": {
@@ -72,6 +101,10 @@
       "en-US": {
         "name": "Boss Card Reserve",
         "help": "Minimum purple/gold Star-link cards to keep in reserve when catching world bosses."
+      },
+      "ja-JP": {
+        "name": "ボス用ステラカード保留数",
+        "help": "エリート挑戦でボスを自動スターリンクする際に最低残す紫／金ステラカード枚数。下回ると自動で撃破へ切り替わります（幻彩のステラカードは使用しません）。"
       }
     },
     "PuzzleGrid": {
@@ -92,6 +125,15 @@
           "use_existing": "Use existing 9-slot puzzle grid",
           "squad_only": "Combat squad only"
         }
+      },
+      "ja-JP": {
+        "name": "謎解きキボグリッド設定",
+        "help": "フィールドの謎解きは全9属性を使い、戦闘編成とは独立しています。「自動一括編成」推奨：初回謎解き前にキボ謎解きグリッドで一括編成を実行し、必要属性スロットを直接発動します。",
+        "option_i18n": {
+          "auto_setup": "9枠グリッドを自動一括編成（推奨）",
+          "use_existing": "既存の9枠グリッドをそのまま使用",
+          "squad_only": "現在の戦闘編成キボのみ使用"
+        }
       }
     },
     "PuzzleGridOrder": {
@@ -102,6 +144,10 @@
       "en-US": {
         "name": "Puzzle Grid Slot Element Order",
         "help": "Comma-separated element order for puzzle grid slots 1..9 (defaults to in-game One-Click Equip order: 火,风,地,木,冰,水,雷,光,暗). Customize this if you manually arranged your grid."
+      },
+      "ja-JP": {
+        "name": "9枠スロットの属性順",
+        "help": "キボ謎解きグリッド1〜9番スロットの属性順（カンマ区切り）。内部照合キーのため簡体字表記のまま「火,风,地,木,冰,水,雷,光,暗」（ゲーム内一括編成順）で指定してください。手動で並び替えた場合のみ実配置に合わせて変更します。"
       }
     },
     "IncludeChests": {
@@ -112,6 +158,10 @@
       "en-US": {
         "name": "Include All Field Chests",
         "help": "Enabled by default: include all unopened one-time and guarded field chests in the 3D aerial route without any weekly limit."
+      },
+      "ja-JP": {
+        "name": "道中の全フィールド宝箱を併せて開封",
+        "help": "デフォルト ON：週間上限なしで、未回収の一度きり宝箱（鎮守・封印宝箱含む）もすべて3D飛行ルートに組み込みます。"
       }
     },
     "MinigameMode": {
@@ -132,6 +182,15 @@
           "always": "Run every pass alongside collectibles",
           "off": "Disabled"
         }
+      },
+      "ja-JP": {
+        "name": "探索チャレンジ・ミニゲーム進行方針",
+        "help": "推奨「基礎探索完了後に易→難で自動進行」：まず星の律動・ウミィ・撮影スポット・謎解き・設備・宝箱を片付けた後、全27種の探索チャレンジと★3ミニゲームを易しい順に攻略します。",
+        "option_i18n": {
+          "after_pure": "基礎探索完了後に易→難で自動進行（推奨）",
+          "always": "毎巡回で基礎探索と同時進行",
+          "off": "探索チャレンジ・ミニゲームを行わない"
+        }
       }
     },
     "ChallengeOnly": {
@@ -142,6 +201,10 @@
       "en-US": {
         "name": "Limit Minigames to Regional Challenges",
         "help": "During the minigame phase, skip bonus activities outside the regional challenge count. Unverified three-star rewards remain eligible. Other exploration categories and region selections stay unchanged."
+      },
+      "ja-JP": {
+        "name": "ミニゲームは探索チャレンジ対象のみ",
+        "help": "ミニゲーム段階でエリアの「探索チャレンジ」カウント対象の地点のみ実行し、カウント外のボーナス活動をスキップします（未確認の★3報酬は引き続き確認）。"
       }
     },
     "CombatSquad": {
@@ -152,6 +215,10 @@
       "en-US": {
         "name": "Strongest Squad for Combat Challenges",
         "help": "Before strongholds, guarded chests, purification camps, scarecrow defence, rescue guards and guarded monument boards, put the three highest-level characters (re-chosen from the current levels every time, kibo matched to their mark needs) in the preset after the TeamSet growth squads (squad 3 by default) and make it active; the previously active squad comes back when the challenge pass ends. At most one switch in and one back per pass, the growth squads are left as they are."
+      },
+      "ja-JP": {
+        "name": "戦闘系チャレンジで最強編成を使用",
+        "help": "拠点・鎮守宝箱・浄化・防衛系などの戦闘チャレンジ開始前に、最高レベル3キャラを予備プリセット（デフォルト第3部隊）へ編成して切り替え、終了後に元の編成へ戻します。育成編成は変更しません。"
       }
     },
     "RegionMode": {
@@ -171,6 +238,15 @@
           "auto": "Smart Auto (prioritize incomplete regions)",
           "lowest": "Lowest First (least explored region first)",
           "custom": "Custom Sub-Regions Only (follow region order below)"
+        }
+      },
+      "ja-JP": {
+        "name": "エリア巡回モード",
+        "help": "推奨「スマート自動」：ゲーム内公式探索度と記録を照合し、100%完了済みエリアをスキップして残り項目が少ないエリアから優先攻略します。「指定サブエリア」では下の選択順を厳密に実行します。",
+        "option_i18n": {
+          "auto": "スマート自動（残り少ない未完了エリアを優先）",
+          "lowest": "探索度が最も低いエリアを優先",
+          "custom": "指定サブエリアのみ（下の並び順で厳密実行）"
         }
       }
     },
@@ -206,6 +282,22 @@
           "MapRegion_101004": "Fris City · 终战之痕",
           "MapPlane_200000": "Charlulu Village"
         }
+      },
+      "ja-JP": {
+        "name": "探索サブエリア範囲と順序",
+        "help": "巡回するサブエリアを選択・並び替えます（「指定サブエリア」時はこの順序、「スマート自動」時は対象範囲として使用）。",
+        "option_i18n": {
+          "MapRegion_100001": "芽吹の谷・風導の森",
+          "MapRegion_100002": "芽吹の谷・霧隠れの森",
+          "MapRegion_100003": "芽吹の谷・鷹の連峰",
+          "MapRegion_100004": "芽吹の谷・遠吠え平原",
+          "MapRegion_100005": "芽吹の谷・影蝕の崖",
+          "MapRegion_101001": "都市国家フリス・ハーベストバレー",
+          "MapRegion_101002": "都市国家フリス・メルトレイク",
+          "MapRegion_101003": "都市国家フリス・迷跡の森",
+          "MapRegion_101004": "都市国家フリス・戦禍の痕",
+          "MapPlane_200000": "シャルル村"
+        }
       }
     },
     "Planes": {
@@ -226,6 +318,15 @@
           "MapPlane_101000": "弗利斯城邦",
           "MapPlane_200000": "夏露露村"
         }
+      },
+      "ja-JP": {
+        "name": "対象マップ",
+        "help": "探索収集を行うマップと順序を選択します。",
+        "option_i18n": {
+          "MapPlane_100000": "芽吹の谷",
+          "MapPlane_101000": "都市国家フリス",
+          "MapPlane_200000": "シャルル村"
+        }
       }
     },
     "AutoCalibrate": {
@@ -236,6 +337,10 @@
       "en-US": {
         "name": "Auto-Calibrate Against In-Game Progress",
         "help": "Enabled by default: cross-checks each sub-region's official in-game Exploration Progress panel against local scan records, automatically reopening and rescanning any category or chest gap that is < 100% in-game."
+      },
+      "ja-JP": {
+        "name": "ゲーム内探索度による自動照合・補完",
+        "help": "デフォルト ON：各サブエリアのゲーム内公式探索度パネルとローカル記録を照合し、100%未満の不足カテゴリや取りこぼしがあれば自動で再スキャン対象に戻します。"
       }
     },
     "ResetRegions": {
@@ -270,6 +375,22 @@
           "MapRegion_101004": "Fris City · 终战之痕",
           "MapPlane_200000": "Charlulu Village"
         }
+      },
+      "ja-JP": {
+        "name": "次回開始時に指定エリアをリセット",
+        "help": "再スキャンしたいサブエリアを追加すると、次回実行開始時にローカル記録をリセットし、適用後にこの欄を自動クリアします。",
+        "option_i18n": {
+          "MapRegion_100001": "芽吹の谷・風導の森",
+          "MapRegion_100002": "芽吹の谷・霧隠れの森",
+          "MapRegion_100003": "芽吹の谷・鷹の連峰",
+          "MapRegion_100004": "芽吹の谷・遠吠え平原",
+          "MapRegion_100005": "芽吹の谷・影蝕の崖",
+          "MapRegion_101001": "都市国家フリス・ハーベストバレー",
+          "MapRegion_101002": "都市国家フリス・メルトレイク",
+          "MapRegion_101003": "都市国家フリス・迷跡の森",
+          "MapRegion_101004": "都市国家フリス・戦禍の痕",
+          "MapPlane_200000": "シャルル村"
+        }
       }
     },
     "AutoContinue": {
@@ -280,6 +401,10 @@
       "en-US": {
         "name": "Auto-Continue Until Complete",
         "help": "Enabled by default: automatically resume after yielding a time slice whenever uncollected targets remain in the selected regions."
+      },
+      "ja-JP": {
+        "name": "未回収が残る場合は自動で継続",
+        "help": "デフォルト ON：1回の制限時間に達して他タスクへ譲った後も、選択範囲に未回収項目が残っていれば自動で再開して完了まで進めます。"
       }
     },
     "TimeLimit": {
@@ -290,6 +415,10 @@
       "en-US": {
         "name": "Time Limit",
         "help": "Minutes one run may take at most."
+      },
+      "ja-JP": {
+        "name": "1回の制限時間（分）",
+        "help": "1回の実行で探索に使う最大時間（分）。"
       }
     }
   },
@@ -302,6 +431,10 @@
       "en-US": {
         "name": "Mount Auto-Feed (Snack Bag)",
         "help": "Mount speed drops to 80% below 30% satiety, and to 50% with sprint/double-jump disabled below 10% satiety. When enabled, APC automatically opens Mount Roulette -> Snack Bag -> One-Click Fill whenever mount satiety falls below the threshold (shared across all open-world riding tasks)."
+      },
+      "ja-JP": {
+        "name": "騎乗ペット自動給餌（おやつ袋）",
+        "help": "マウントの満腹度が30%未満で移動速度80%、10%未満で速度50%＆ダッシュ・二段ジャンプ不可になります。ON にすると満腹度低下時に「マウントホイール → おやつ袋」を自動で開いて一括補充します（全フィールド騎乗タスク共通設定）。"
       }
     },
     "Enable": {
@@ -312,6 +445,10 @@
       "en-US": {
         "name": "Put Food into Mount Snack Bag",
         "help": "Enabled by default: automatically restock the Mount Snack Bag when satiety runs low. Disable to never put food in the Snack Bag (also suppresses futile mount sprint taps below 10% satiety)."
+      },
+      "ja-JP": {
+        "name": "おやつ袋へ自動で料理を補充",
+        "help": "デフォルト ON：満腹度不足時に自動でおやつ袋を補充します。OFF にすると給餌を行わず、10%未満時の無駄なダッシュ連打も抑制します。"
       }
     },
     "SatietyThreshold": {
@@ -322,6 +459,10 @@
       "en-US": {
         "name": "Replenish Satiety Threshold (%)",
         "help": "Restock the Mount Snack Bag when HUD satiety drops below this percentage. Default 30% aligns with the game's 30% full-speed floor and built-in 31% auto-eat trigger."
+      },
+      "ja-JP": {
+        "name": "給餌を発動する満腹度しきい値（%）",
+        "help": "マウントの満腹度がこの割合を下回ったときにおやつ袋を確認・補充します（デフォルト 30%：ゲーム内のフル速度維持ラインおよび31%自動摂食ラインに一致）。"
       }
     },
     "SkipIfOnlyRaw": {
@@ -332,6 +473,10 @@
       "en-US": {
         "name": "Skip Raw Ingredients When Out of Dishes",
         "help": "Enabled by default: if all cooked dishes are exhausted and only raw gathering ingredients (satiety <10) remain, skip filling to preserve raw materials until HomeCook produces fresh dishes."
+      },
+      "ja-JP": {
+        "name": "料理在庫切れ時は野生素材を入れない",
+        "help": "デフォルト ON：バッグに完成料理がなく満腹度回復量の低い（10未満）野生素材や希少食材しか残っていない場合、補充をスキップして調理鍋の完成を待ちます。"
       }
     }
   },
@@ -344,15 +489,21 @@
       "en-US": {
         "name": "Currently Scanning Region",
         "help": "Live indicator of the active sub-region, current target category, and remaining items in that sub-region"
+      },
+      "ja-JP": {
+        "name": "現在スキャン中の地域",
+        "help": "現在スキャン中のサブエリア・対象カテゴリ・残り件数をリアルタイム表示します。"
       }
     },
     "Value": {
       "zh-CN": {"name": "ExploreCurrentScan.Value", "help": ""},
-      "en-US": {"name": "ExploreCurrentScan.Value", "help": ""}
+      "en-US": {"name": "ExploreCurrentScan.Value", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "ExploreCurrentScan.Total", "help": ""},
-      "en-US": {"name": "ExploreCurrentScan.Total", "help": ""}
+      "en-US": {"name": "ExploreCurrentScan.Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreRegionOverview": {
@@ -364,6 +515,10 @@
       "en-US": {
         "name": "Per-Region Exploration Progress",
         "help": "Live per-region breakdown across all 10 open-world regions showing official in-game Exploration %, category ratios, field chest counts, and active scanning / discrepancy badges."
+      },
+      "ja-JP": {
+        "name": "エリア別探索進捗",
+        "help": "芽吹の谷（5エリア）・都市国家フリス（4エリア）・シャルル村の公式探索度と項目別達成状況をリアルタイム表示します。"
       }
     }
   },
@@ -376,15 +531,21 @@
       "en-US": {
         "name": "Valley · 倚风林地",
         "help": "Newbud Valley · 倚风林地 official Exploration % and category progress"
+      },
+      "ja-JP": {
+        "name": "芽吹の谷・風導の森",
+        "help": "芽吹の谷・風導の森の公式探索度と項目別収集内訳。"
       }
     },
     "Value": {
       "zh-CN": {"name": "ExploreRegion100001.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion100001.Value", "help": ""}
+      "en-US": {"name": "ExploreRegion100001.Value", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "ExploreRegion100001.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion100001.Total", "help": ""}
+      "en-US": {"name": "ExploreRegion100001.Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreRegion100002": {
@@ -396,15 +557,21 @@
       "en-US": {
         "name": "Valley · 雾叶密林",
         "help": "Newbud Valley · 雾叶密林 official Exploration % and category progress"
+      },
+      "ja-JP": {
+        "name": "芽吹の谷・霧隠れの森",
+        "help": "芽吹の谷・霧隠れの森の公式探索度と項目別収集内訳。"
       }
     },
     "Value": {
       "zh-CN": {"name": "ExploreRegion100002.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion100002.Value", "help": ""}
+      "en-US": {"name": "ExploreRegion100002.Value", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "ExploreRegion100002.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion100002.Total", "help": ""}
+      "en-US": {"name": "ExploreRegion100002.Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreRegion100003": {
@@ -416,15 +583,21 @@
       "en-US": {
         "name": "Valley · 缘岩山地",
         "help": "Newbud Valley · 缘岩山地 official Exploration % and category progress"
+      },
+      "ja-JP": {
+        "name": "芽吹の谷・鷹の連峰",
+        "help": "芽吹の谷・鷹の連峰の公式探索度と項目別収集内訳。"
       }
     },
     "Value": {
       "zh-CN": {"name": "ExploreRegion100003.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion100003.Value", "help": ""}
+      "en-US": {"name": "ExploreRegion100003.Value", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "ExploreRegion100003.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion100003.Total", "help": ""}
+      "en-US": {"name": "ExploreRegion100003.Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreRegion100004": {
@@ -436,15 +609,21 @@
       "en-US": {
         "name": "Valley · 狼嚎平原",
         "help": "Newbud Valley · 狼嚎平原 official Exploration % and category progress"
+      },
+      "ja-JP": {
+        "name": "芽吹の谷・遠吠え平原",
+        "help": "芽吹の谷・遠吠え平原の公式探索度と項目別収集内訳。"
       }
     },
     "Value": {
       "zh-CN": {"name": "ExploreRegion100004.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion100004.Value", "help": ""}
+      "en-US": {"name": "ExploreRegion100004.Value", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "ExploreRegion100004.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion100004.Total", "help": ""}
+      "en-US": {"name": "ExploreRegion100004.Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreRegion100005": {
@@ -456,15 +635,21 @@
       "en-US": {
         "name": "Valley · 迹影崖谷",
         "help": "Newbud Valley · 迹影崖谷 official Exploration % and category progress"
+      },
+      "ja-JP": {
+        "name": "芽吹の谷・影蝕の崖",
+        "help": "芽吹の谷・影蝕の崖の公式探索度と項目別収集内訳。"
       }
     },
     "Value": {
       "zh-CN": {"name": "ExploreRegion100005.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion100005.Value", "help": ""}
+      "en-US": {"name": "ExploreRegion100005.Value", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "ExploreRegion100005.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion100005.Total", "help": ""}
+      "en-US": {"name": "ExploreRegion100005.Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreRegion101001": {
@@ -476,15 +661,21 @@
       "en-US": {
         "name": "Fris · 丰饶谷地",
         "help": "Fris City · 丰饶谷地 official Exploration % and category progress"
+      },
+      "ja-JP": {
+        "name": "都市国家フリス・ハーベストバレー",
+        "help": "都市国家フリス・ハーベストバレーの公式探索度と項目別収集内訳。"
       }
     },
     "Value": {
       "zh-CN": {"name": "ExploreRegion101001.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion101001.Value", "help": ""}
+      "en-US": {"name": "ExploreRegion101001.Value", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "ExploreRegion101001.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion101001.Total", "help": ""}
+      "en-US": {"name": "ExploreRegion101001.Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreRegion101002": {
@@ -496,15 +687,21 @@
       "en-US": {
         "name": "Fris · 融冬湖",
         "help": "Fris City · 融冬湖 official Exploration % and category progress"
+      },
+      "ja-JP": {
+        "name": "都市国家フリス・メルトレイク",
+        "help": "都市国家フリス・メルトレイクの公式探索度と項目別収集内訳。"
       }
     },
     "Value": {
       "zh-CN": {"name": "ExploreRegion101002.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion101002.Value", "help": ""}
+      "en-US": {"name": "ExploreRegion101002.Value", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "ExploreRegion101002.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion101002.Total", "help": ""}
+      "en-US": {"name": "ExploreRegion101002.Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreRegion101003": {
@@ -516,15 +713,21 @@
       "en-US": {
         "name": "Fris · 迷迹森林",
         "help": "Fris City · 迷迹森林 official Exploration % and category progress"
+      },
+      "ja-JP": {
+        "name": "都市国家フリス・迷跡の森",
+        "help": "都市国家フリス・迷跡の森の公式探索度と項目別収集内訳。"
       }
     },
     "Value": {
       "zh-CN": {"name": "ExploreRegion101003.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion101003.Value", "help": ""}
+      "en-US": {"name": "ExploreRegion101003.Value", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "ExploreRegion101003.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion101003.Total", "help": ""}
+      "en-US": {"name": "ExploreRegion101003.Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreRegion101004": {
@@ -536,15 +739,21 @@
       "en-US": {
         "name": "Fris · 终战之痕",
         "help": "Fris City · 终战之痕 official Exploration % and category progress"
+      },
+      "ja-JP": {
+        "name": "都市国家フリス・戦禍の痕",
+        "help": "都市国家フリス・戦禍の痕の公式探索度と項目別収集内訳。"
       }
     },
     "Value": {
       "zh-CN": {"name": "ExploreRegion101004.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion101004.Value", "help": ""}
+      "en-US": {"name": "ExploreRegion101004.Value", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "ExploreRegion101004.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion101004.Total", "help": ""}
+      "en-US": {"name": "ExploreRegion101004.Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreRegion200000": {
@@ -556,15 +765,21 @@
       "en-US": {
         "name": "Charlulu Village",
         "help": "Charlulu Village scenic point, facilities, and field chest progress"
+      },
+      "ja-JP": {
+        "name": "シャルル村",
+        "help": "シャルル村の撮影スポット・効率アップ設備・フィールド宝箱の進捗。"
       }
     },
     "Value": {
       "zh-CN": {"name": "ExploreRegion200000.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion200000.Value", "help": ""}
+      "en-US": {"name": "ExploreRegion200000.Value", "help": ""},
+      "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
       "zh-CN": {"name": "ExploreRegion200000.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion200000.Total", "help": ""}
+      "en-US": {"name": "ExploreRegion200000.Total", "help": ""},
+      "ja-JP": {"name": "合計", "help": ""}
     }
   },
   "ExploreReset": {
@@ -576,6 +791,10 @@
       "en-US": {
         "name": "Exploration Calibration & Region Reset",
         "help": "Click Start to audit the live in-game Exploration Progress panel across sub-regions, automatically detect false-positive / missed targets, reset selected regions, and refresh all regional & Overview metrics."
+      },
+      "ja-JP": {
+        "name": "探索照合・エリアリセット",
+        "help": "ゲーム内「探索度」画面とローカルスキャン記録を照合し、漏れ・誤判定があるエリアのスキャン進捗をリセットしてダッシュボードを更新します。"
       }
     },
     "Action": {
@@ -595,6 +814,15 @@
           "calibrate_and_reset": "Audit in-game Exploration panel & reset selected regions/scope (Recommended)",
           "calibrate_only": "Audit in-game Exploration panel & auto-reopen discrepancies only",
           "reset_offline": "Reset selected regional records offline (no game launch)"
+        }
+      },
+      "ja-JP": {
+        "name": "実行動作",
+        "help": "オンライン照合はゲーム内マップを開いて各エリアの公式探索度を読み取り、達成済みの秘蔵報酬も回収します。オフラインリセットはゲームを起動せずローカル記録のみ即座にリセットします。",
+        "option_i18n": {
+          "calibrate_and_reset": "オンラインで公式探索度を照合し、選択範囲をリセット（推奨）",
+          "calibrate_only": "オンラインで公式探索度を照合し、不足項目のみ自動再開放",
+          "reset_offline": "オフラインで選択エリア記録を即時リセット（ゲーム起動なし）"
         }
       }
     },
@@ -630,6 +858,22 @@
           "MapRegion_101004": "Fris City · 终战之痕",
           "MapPlane_200000": "Charlulu Village"
         }
+      },
+      "ja-JP": {
+        "name": "リセット対象のサブエリア",
+        "help": "空欄にすると全マップの全サブエリアが対象になります。特定エリアのみ選択した場合は該当エリアだけリセットします。",
+        "option_i18n": {
+          "MapRegion_100001": "芽吹の谷・風導の森",
+          "MapRegion_100002": "芽吹の谷・霧隠れの森",
+          "MapRegion_100003": "芽吹の谷・鷹の連峰",
+          "MapRegion_100004": "芽吹の谷・遠吠え平原",
+          "MapRegion_100005": "芽吹の谷・影蝕の崖",
+          "MapRegion_101001": "都市国家フリス・ハーベストバレー",
+          "MapRegion_101002": "都市国家フリス・メルトレイク",
+          "MapRegion_101003": "都市国家フリス・迷跡の森",
+          "MapRegion_101004": "都市国家フリス・戦禍の痕",
+          "MapPlane_200000": "シャルル村"
+        }
       }
     },
     "Scope": {
@@ -656,6 +900,18 @@
           "minigame": "Exploration Challenges & Minigames Only",
           "failed": "Clear Failed Cooldowns & Unreachable Flags Only"
         }
+      },
+      "ja-JP": {
+        "name": "リセット対象のカテゴリ範囲",
+        "help": "「スマート補完のみ」は公式探索度100%未満で差分があるカテゴリのみ再開放します。取りこぼしが疑われる場合は宝箱のみ・全量再スキャンも選択可能です。",
+        "option_i18n": {
+          "mismatch_only": "スマート補完のみ（公式探索度と不一致の不足項目だけ再開放）",
+          "all": "全量再スキャン（収集物・謎解き・宝箱・チャレンジをすべてリセット）",
+          "pure": "基礎収集項目のみ（星の律動・ウミィ・書籍・撮影・設備・謎解き）",
+          "chest": "フィールド宝箱のみ（鎮守・封印宝箱含む）",
+          "minigame": "探索チャレンジ・ミニゲームのみ",
+          "failed": "失敗クールダウン・到達不可フラグのみクリア"
+        }
       }
     }
   },
@@ -668,6 +924,10 @@
       "en-US": {
         "name": "Field Chests",
         "help": "Sweep all open-world one-time chests, guarded/sealed chests, boss first-clear golden chests, and daily respawning silver chests via 3D flight and multi-layer navigation."
+      },
+      "ja-JP": {
+        "name": "フィールド宝箱",
+        "help": "フィールドの一度きり宝箱・封印宝箱・初回金宝箱・毎日リポップ銀宝箱を巡回開封します（開封済みの一度きり宝箱は自動記録）。"
       }
     },
     "DailyOnly": {
@@ -678,6 +938,10 @@
       "en-US": {
         "name": "Daily Respawns Only",
         "help": "Check daily spawn locations in selected regions even at 100% exploration or after the weekly goal. Skip one-time, guarded, boss and roadside chests. Only some locations spawn a chest each day. Wait for 04:00 UTC+8 after the sweep. This overrides both settings below and limits Field Chests resets to daily spots. If scheduled for next week, run once now to start the daily schedule."
+      },
+      "ja-JP": {
+        "name": "毎日リポップ宝箱のみ巡回",
+        "help": "選択エリア内の毎日リポップ候補地点のみを巡回します（全3マップ候補97地点から毎日04:00 UTC+8リセット時に51個がランダム抽選で出現。未湧きの空地点は当日再訪せずスキップします）。探索度100%や週間目標達成後も動作し、一度きり宝箱・鎮守宝箱・ボス初回金箱・道中の他宝箱への寄り道はすべてスキップします。巡回完了後は翌04:00まで待機します（下の「全開封」「週間目標」より優先され、地域リセットも毎日地点のみ対象）。"
       }
     },
     "AllOneTime": {
@@ -688,6 +952,10 @@
       "en-US": {
         "name": "Open All Field Chests",
         "help": "Enabled by default: do not stop at 10 per week — sweep all unopened one-time chests, guarded chests, missed boss golden chests, and daily respawning silver chests across selected maps until exhausted."
+      },
+      "ja-JP": {
+        "name": "フィールド宝箱をすべて開封",
+        "help": "デフォルトON：週10個で止めず、選択マップ内の未回収の一度きり宝箱・鎮守宝箱・ボス初回金箱・毎日リポップ宝箱を順次すべて回収します（時間上限に達しても未回収があれば自動再開）。OFFにすると下の「週間開封数」達成で停止します。"
       }
     },
     "WeeklyTarget": {
@@ -698,6 +966,10 @@
       "en-US": {
         "name": "Chests per Week",
         "help": "Only applies when Open All Field Chests is off: pause until Monday 04:00 once this many chests are opened (weekly quest needs 10; 0 means unlimited)."
+      },
+      "ja-JP": {
+        "name": "週間開封目標数",
+        "help": "「フィールド宝箱をすべて開封」がOFFのときのみ有効：指定個数を開封すると翌週月曜04:00まで休眠します（週間活躍ミッションは10個、0は無制限）。"
       }
     },
     "RegionMode": {
@@ -717,6 +989,15 @@
           "auto": "Smart Auto (prioritize nearly-cleared regions)",
           "lowest": "Lowest First (least explored region first)",
           "custom": "Custom Sub-Regions Only (follow region order below)"
+        }
+      },
+      "ja-JP": {
+        "name": "エリア巡回モード",
+        "help": "スマート自動は残り地点が少ないエリアを優先します。「指定サブエリア」では下のエリア順で厳密に巡回します。毎日リポップ地点は一度きり宝箱の進捗とは独立して管理されます。",
+        "option_i18n": {
+          "auto": "スマート自動（完了済みエリアをスキップし残り少エリア優先）",
+          "lowest": "探索度が最も低いエリアを優先",
+          "custom": "指定サブエリアのみ（下の並び順で巡回）"
         }
       }
     },
@@ -752,6 +1033,22 @@
           "MapRegion_101004": "Fris City · 终战之痕",
           "MapPlane_200000": "Charlulu Village"
         }
+      },
+      "ja-JP": {
+        "name": "対象サブエリアと順序",
+        "help": "宝箱を巡回するサブエリアの選択と順序を指定します（「指定サブエリア」時はこの順序、「スマート自動」時は対象範囲として使用）。",
+        "option_i18n": {
+          "MapRegion_100001": "芽吹の谷・風導の森",
+          "MapRegion_100002": "芽吹の谷・霧隠れの森",
+          "MapRegion_100003": "芽吹の谷・鷹の連峰",
+          "MapRegion_100004": "芽吹の谷・遠吠え平原",
+          "MapRegion_100005": "芽吹の谷・影蝕の崖",
+          "MapRegion_101001": "都市国家フリス・ハーベストバレー",
+          "MapRegion_101002": "都市国家フリス・メルトレイク",
+          "MapRegion_101003": "都市国家フリス・迷跡の森",
+          "MapRegion_101004": "都市国家フリス・戦禍の痕",
+          "MapPlane_200000": "シャルル村"
+        }
       }
     },
     "ResetRegions": {
@@ -786,6 +1083,22 @@
           "MapRegion_101004": "Fris City · 终战之痕",
           "MapPlane_200000": "Charlulu Village"
         }
+      },
+      "ja-JP": {
+        "name": "次回実行時に指定エリアの記録をリセット",
+        "help": "再チェックしたいサブエリアを追加すると、次回実行時に該当エリアの開封記録をリセットして自動クリアします（「毎日リポップ宝箱のみ」ON時は毎日地点の記録のみリセット）。",
+        "option_i18n": {
+          "MapRegion_100001": "芽吹の谷・風導の森",
+          "MapRegion_100002": "芽吹の谷・霧隠れの森",
+          "MapRegion_100003": "芽吹の谷・鷹の連峰",
+          "MapRegion_100004": "芽吹の谷・遠吠え平原",
+          "MapRegion_100005": "芽吹の谷・影蝕の崖",
+          "MapRegion_101001": "都市国家フリス・ハーベストバレー",
+          "MapRegion_101002": "都市国家フリス・メルトレイク",
+          "MapRegion_101003": "都市国家フリス・迷跡の森",
+          "MapRegion_101004": "都市国家フリス・戦禍の痕",
+          "MapPlane_200000": "シャルル村"
+        }
       }
     },
     "Planes": {
@@ -806,6 +1119,15 @@
           "MapPlane_101000": "弗利斯城邦",
           "MapPlane_200000": "夏露露村"
         }
+      },
+      "ja-JP": {
+        "name": "対象マップ",
+        "help": "宝箱を巡回するマップと順序を選択します（都市国家フリスは星識レベル25で解放）。",
+        "option_i18n": {
+          "MapPlane_100000": "芽吹の谷",
+          "MapPlane_101000": "都市国家フリス",
+          "MapPlane_200000": "シャルル村"
+        }
       }
     },
     "TimeLimit": {
@@ -816,6 +1138,10 @@
       "en-US": {
         "name": "Time Limit",
         "help": "Minutes per run. Daily sweeps resume while daily spots remain. Full sweeps resume while one-time chests remain."
+      },
+      "ja-JP": {
+        "name": "1回の時間上限（分）",
+        "help": "1回の巡回の上限時間（分）。毎日リポップモードで未確認地点が残っている場合や、全開封モードで未回収宝箱が残っている場合は自動で再開します。"
       }
     }
   },
@@ -828,6 +1154,10 @@
       "en-US": {
         "name": "Open-World Gathering",
         "help": "After the 04:00 respawn, teleport near the nodes and gather the chosen plants, ores and wood along a route, for home orders and production. Nodes already taken today are skipped."
+      },
+      "ja-JP": {
+        "name": "フィールド採集",
+        "help": "毎日 04:00 リセット後にワープ地点付近を巡回し、選択した植物・鉱石・木材を採集します（農園注文・生産用）。当日採集済みの地点はスキップします。"
       }
     },
     "Targets": {
@@ -952,6 +1282,67 @@
           "GatherItem_5023": "硬木 - Building materials",
           "GatherItem_5025": "坚岩 - Building materials"
         }
+      },
+      "ja-JP": {
+        "name": "採集対象",
+        "help": "採集する素材を選択します（カテゴリを選ぶとその分類すべてが対象）。「オーダー必要素材」は農園オーダー生産で不足している原料、「フィールドのキボのタマゴ」はマップ上のキボのタマゴを拾います。並び順は「採集順序」で「採集物リストの順」を選んだときのみ有効です。",
+        "option_i18n": {
+          "GatherNeeds": "オーダー必要素材（不足原料）",
+          "GatherEgg": "フィールドのキボのタマゴ",
+          "GatherCategory_1": "ベリー（すべて）",
+          "GatherCategory_2": "薬材（すべて）",
+          "GatherCategory_3": "草花（すべて）",
+          "GatherCategory_4": "食材（すべて）",
+          "GatherCategory_5": "建材（すべて）",
+          "GatherItem_1001": "エイプル - ベリー",
+          "GatherItem_1002": "ムーンベリー - ベリー",
+          "GatherItem_1003": "ユースベリー - ベリー",
+          "GatherItem_1004": "リッチモモ - ベリー",
+          "GatherItem_1005": "チシキ - ベリー",
+          "GatherItem_1006": "マダラキノコ - ベリー",
+          "GatherItem_1007": "ミッシュルーム - ベリー",
+          "GatherItem_1008": "赤チシキ - ベリー",
+          "GatherItem_1009": "アウラルベリー - ベリー",
+          "GatherItem_2001": "マンドラゴン - 薬材",
+          "GatherItem_2002": "シーリリィ - 薬材",
+          "GatherItem_2003": "フラムール - 薬材",
+          "GatherItem_2004": "アエルータ - 薬材",
+          "GatherItem_2005": "フロストカヤ - 薬材",
+          "GatherItem_2006": "スタンシア - 薬材",
+          "GatherItem_2007": "ネコヒゲ草 - 薬材",
+          "GatherItem_2008": "アルブタケ - 薬材",
+          "GatherItem_2009": "ダロマグラス - 薬材",
+          "GatherItem_3001": "カドゥリア - 草花",
+          "GatherItem_3002": "ウィンディール - 草花",
+          "GatherItem_3003": "スウィフティー - 草花",
+          "GatherItem_3004": "ゴールドロップ - 草花",
+          "GatherItem_4001": "普通の金麦 - 食材",
+          "GatherItem_4002": "普通のまんぷくコーン - 食材",
+          "GatherItem_4003": "普通の紅あまダイコン - 食材",
+          "GatherItem_4004": "普通のシンゲツイモ - 食材",
+          "GatherItem_4005": "普通のレッチルフ - 食材",
+          "GatherItem_4006": "普通の潤いトマト - 食材",
+          "GatherItem_4007": "普通のあまキャベツ - 食材",
+          "GatherItem_4008": "普通のタカ豆 - 食材",
+          "GatherItem_4009": "普通のキンサカボチャ - 食材",
+          "GatherItem_4010": "普通のスイミツカ - 食材",
+          "GatherItem_4011": "普通のペペ - 食材",
+          "GatherItem_5001": "星輝鉱 - 建材",
+          "GatherItem_5002": "軟らかい木 - 建材",
+          "GatherItem_5003": "片塵石 - 建材",
+          "GatherItem_5004": "繊維 - 建材",
+          "GatherItem_5006": "風銅鉱 - 建材",
+          "GatherItem_5007": "閃錫鉱 - 建材",
+          "GatherItem_5009": "月光麻 - 建材",
+          "GatherItem_5011": "焔光の原石 - 建材",
+          "GatherItem_5012": "クモノワタ - 建材",
+          "GatherItem_5013": "閃硝鉱 - 建材",
+          "GatherItem_5014": "蒼火黄鉱 - 建材",
+          "GatherItem_5017": "鏡鉄鉱 - 建材",
+          "GatherItem_5018": "空鉄鉱 - 建材",
+          "GatherItem_5023": "硬い木 - 建材",
+          "GatherItem_5025": "堅岩石 - 建材"
+        }
       }
     },
     "Order": {
@@ -969,6 +1360,14 @@
         "option_i18n": {
           "efficient": "Best route first",
           "listed": "In the order of my list"
+        }
+      },
+      "ja-JP": {
+        "name": "採集順序",
+        "help": "「効率優先」は1分あたりの収穫量が最も多いルートから回ります。「採集物リストの順」はリストの前の項目を採り終えてから次へ進むため、移動距離が増えます。",
+        "option_i18n": {
+          "efficient": "効率優先",
+          "listed": "採集物リストの順"
         }
       }
     },
@@ -988,6 +1387,14 @@
           "MapPlane_100000": "新芽山谷",
           "MapPlane_101000": "弗利斯城邦"
         }
+      },
+      "ja-JP": {
+        "name": "対象マップ",
+        "help": "採集を行うマップを選択します（都市国家フリスは星識レベル25で解放）。",
+        "option_i18n": {
+          "MapPlane_100000": "芽吹の谷",
+          "MapPlane_101000": "都市国家フリス"
+        }
       }
     },
     "TimeLimit": {
@@ -998,6 +1405,10 @@
       "en-US": {
         "name": "Time limit (minutes)",
         "help": "How long one run may take; the nodes left wait for the next run."
+      },
+      "ja-JP": {
+        "name": "制限時間（分）",
+        "help": "1回の採集上限時間（分）。時間到達時は残り地点を次回へ回します。"
       }
     },
     "EggTimeLimit": {
@@ -1008,6 +1419,10 @@
       "en-US": {
         "name": "Egg time limit (minutes)",
         "help": "How long one run may spend on wild kibo eggs, within the time limit. The eggs of all chosen maps share one order, the routes with the most eggs per minute first. The nests are filled anew every 3 days at 04:00."
+      },
+      "ja-JP": {
+        "name": "キボのタマゴ採集上限（分）",
+        "help": "フィールドのキボのタマゴ回収に使う最大時間（分、全体の制限時間内）。回収したタマゴは約70時間後に再出現します。"
       }
     }
   },
@@ -1020,6 +1435,10 @@
       "en-US": {
         "name": "Activate Teleports",
         "help": "Walk from the activated teleports to the 星脉节点 and 简易节点 not activated yet and activate them, so open-world exploration, field chests, gathering and kibo catching reach further."
+      },
+      "ja-JP": {
+        "name": "ワープポイント解放",
+        "help": "解放済みワープ地点から未解放の星脈ノード・簡易ノードへ向かい解放します。ストーリーやクエストは進めず、イベント発生時はスキップします。"
       }
     },
     "Planes": {
@@ -1038,6 +1457,14 @@
           "MapPlane_100000": "新芽山谷",
           "MapPlane_101000": "弗利斯城邦"
         }
+      },
+      "ja-JP": {
+        "name": "対象マップ",
+        "help": "星脈ノード・簡易ノードを解放するマップと順序を選択します（都市国家フリスは星識レベル25で解放）。",
+        "option_i18n": {
+          "MapPlane_100000": "芽吹の谷",
+          "MapPlane_101000": "都市国家フリス"
+        }
       }
     },
     "TimeLimit": {
@@ -1048,6 +1475,10 @@
       "en-US": {
         "name": "Time Limit",
         "help": "Minutes one run may take at most."
+      },
+      "ja-JP": {
+        "name": "制限時間（分）",
+        "help": "1回の実行上限時間（分）。"
       }
     }
   },
@@ -1060,6 +1491,10 @@
       "en-US": {
         "name": "Astraxiom Offering",
         "help": "Submits the Astraxiom picked up in the world at a star vein node of their region and collects the level rewards (10 levels in Sprout Valley, 7 in Fris, 25 crystals and coins each). Goes only when the exploration panel shows more Astraxiom than at the last offering; spends nothing but the Astraxiom"
+      },
+      "ja-JP": {
+        "name": "星律奉納",
+        "help": "拾得した星律を各地域の星脈ノードに奉納し、星律レベル報酬を獲得（芽吹の谷10段階、フリス城邦7段階、各段階25秘虹晶とユニ）。探索パネルの星律が前回奉納時より増えている場合のみ実行。星律以外は消費しません"
       }
     }
   }

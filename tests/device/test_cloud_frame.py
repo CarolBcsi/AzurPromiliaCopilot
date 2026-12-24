@@ -176,6 +176,99 @@ class TestScreenshot:
             device.screenshot_method()
 
 
+# The script of the page in node, with a decoder that gives a frame each time the test asks. Of each frame: its place on
+# the clock of the sender (90 kHz, wraps at 32 bit) and when it comes, in ms
+LATE_PAGE = r"""
+const fs = require('fs');
+const frames = JSON.parse(process.argv[3]);
+let clock = 0, next;
+const el = () => ({ style: {}, appendChild() {}, addEventListener() {}, click() {} });
+const track = { readyState: 'live', muted: false };
+const video = Object.assign(el(), {
+  tagName: 'VIDEO', videoWidth: 640, videoHeight: 360, readyState: 4, srcObject: { getVideoTracks: () => [track] },
+  getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 360 }),
+});
+global.window = global;
+global.location = { href: '', hostname: '' };
+global.localStorage = { getItem: () => null, setItem() {} };
+global.addEventListener = () => {};
+global.document = {
+  head: el(), body: el(), documentElement: el(), cookie: '', visibilityState: 'visible',
+  getElementById: (id) => (id === 'WelinkGameVideo' ? video : null),
+  querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, createElement: el,
+};
+performance.now = () => clock;
+class Frame {
+  constructor(sent) {
+    Object.assign(this, { format: 'I420', visibleRect: { width: 640, height: 360 }, colorSpace: {} });
+    if (sent !== null) this.metadata = () => ({ rtpTimestamp: (4294900000 + sent * 90) % 4294967296 });
+  }
+  allocationSize() { return 8; }
+  async copyTo() { return [{ offset: 0, stride: 640 }]; }
+  close() {}
+}
+global.MediaStreamTrackProcessor = class {
+  constructor() {
+    this.readable = { getReader: () => ({ cancel: async () => {}, read: () => new Promise((r) => { next = r; }) }) };
+  }
+};
+eval(fs.readFileSync(process.argv[2], 'utf8'));
+(async () => {
+  const late = [];
+  for (const [sent, comes] of frames) {
+    clock = comes;
+    const asked = __apcBridge.grabRaw(1000);
+    await new Promise((r) => setImmediate(r));
+    next({ value: new Frame(sent), done: false });
+    await new Promise((r) => setTimeout(r, 15));
+    await asked;
+    const blob = await __apcBridge.grabRaw(1000);
+    late.push(JSON.parse((await blob.text()).split('\n')[0]).late ?? null);
+  }
+  console.log(JSON.stringify(late));
+  process.exit(0);
+})();
+"""
+
+
+class TestLatePicture:
+    """12-24 23:18: walks went on for seconds after the stick was let go, the picture was that far behind"""
+
+    @pytest.mark.parametrize('frames, late', [
+        # The second is the quickest one. The clock of the sender wraps between the second and the third
+        ([(0, 100), (500, 560), (1000, 1100), (2000, 5060), (7000, 7060)], [0, 0, 40, 3000, 0]),
+        # A browser that does not tell
+        ([(None, 100), (None, 5000)], [None, None])])
+    def test_the_page(self, tmp_path, frames, late):
+        import shutil
+        import subprocess
+
+        from module.device.cloud_patch import APC_RUNTIME_JS
+        if shutil.which('node') is None:
+            pytest.skip('node is not installed')
+        (tmp_path / 'runtime.js').write_text(APC_RUNTIME_JS)
+        (tmp_path / 'page.js').write_text(LATE_PAGE)
+        out = subprocess.run(['node', str(tmp_path / 'page.js'), str(tmp_path / 'runtime.js'), json.dumps(frames)],
+                             capture_output=True, text=True, timeout=60)
+        assert out.returncode == 0 and out.stdout, out.stderr
+        assert json.loads(out.stdout) == [pytest.approx(ms) if ms is not None else None for ms in late]
+
+    def test_told_once(self, device):
+        device._frame_notes.add('CloudWeb frames from the decoder: I420 1280x720 bt709 limited')
+        for late in (0., 900., 1600., 4200., 1000., 500., 900.):
+            device._cdp.evaluate_blob.return_value = page_frame(late=late)
+            device.screenshot_method()
+        assert device.log == [
+            ('warning', 'CloudWeb picture 1.6s late'),
+            ('info', 'CloudWeb picture in time again after 0s, 4.2s late at most')]
+        assert device.picture_late == pytest.approx(.9)
+
+    def test_not_told_by_the_browser(self, device):
+        device._cdp.evaluate_blob.return_value = page_frame()
+        device.screenshot_method()
+        assert device.picture_late == 0 and len(device.log) == 1
+
+
 class TestBlob:
     @pytest.fixture
     def cdp(self):
