@@ -7,6 +7,7 @@ import pytest
 
 from tasks.explore.minigames import race, race_finish
 from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.solver_versions import solver_version
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.record import RouteRecord
@@ -394,6 +395,107 @@ def test_only_a_race_without_a_new_star_drops_the_claim_at_once(monkeypatch, sec
     monkeypatch.setattr(race_finish, 'wait_finish', lambda *a: True)
     assert race.mount_race(ui, spec) == FAILED
     assert race_finish.pending_finish(ui, spec) == kept
+
+
+def _won(ui, *stars, status=DONE):
+    """Races with a finish on a platform, won earlier"""
+    targets = [minigame_spec(pl).to_route_target() for pl in PLATFORMS[:len(stars)]]
+    for target, n in zip(targets, stars):
+        # Its solver has done what it can
+        ui._active_route_record.entries[target.key] = {
+            'status': status, 'time': 1, 'until': None, 'fails': 0, 'stars': n, 'tries': 3, 'solver': solver_version(2)}
+    return targets
+
+
+PLATFORMS = 12081, 10077, 10107, 12061, 20017, 20042, 20134, 10117
+
+
+@pytest.mark.usefixtures('slow_looks')
+@pytest.mark.parametrize('stars', [3, 2])
+@pytest.mark.parametrize('closed', [(), ('chest_2',), race_finish.TIERS])
+def test_a_race_won_earlier_gets_one_look_at_its_finish(monkeypatch, stars, closed):
+    finish = Finish(monkeypatch, minigame_spec(PLATFORMS[0]), closed=closed)
+    ui, record = finish.ui, finish.ui._active_route_record
+    ui._mg_stars_before = None
+    started = MagicMock(return_value=False)
+    monkeypatch.setattr(race, '_start', started)
+    target, = _won(ui, stars)
+    assert not record.filter([target])
+    race_finish.choose_finish_look(record, [target])
+    assert record.filter([target]) == [target]
+    stop = race_finish.finish_stop(record, target)
+    assert stop.position == tuple(finish.high[:2]) and stop.height == finish.high[2]
+    assert race.mount_race(ui, minigame_spec(target.ref)) == (DONE if stars == 3 else FAILED)
+    started.assert_not_called()
+    assert not finish.closed and ui.chest_count == len(closed)
+    assert (ui._mg_stars, ui._mg_stars_before) == (3 if stars == 3 else None, stars)
+    assert not record.finish_look_due(target) and not record.to_claim(target)
+    # Neither today nor later
+    for day in range(3):
+        monkeypatch.setattr('tasks.map.route.record.time.time', lambda now=2e9 + day * 86400: now)
+        race_finish.choose_finish_look(record, [target])
+        assert not record.finish_look_due(target)
+
+
+@pytest.mark.usefixtures('slow_looks')
+def test_chests_found_by_the_look_but_not_opened_are_claimed_like_others(monkeypatch):
+    finish = Finish(monkeypatch, minigame_spec(PLATFORMS[0]), stuck=('chest_0',))
+    ui, record = finish.ui, finish.ui._active_route_record
+    target, = _won(ui, 3)
+    race_finish.choose_finish_look(record, [target])
+    assert race.mount_race(ui, minigame_spec(target.ref)) == FAILED
+    assert record.to_claim(target) and race_finish.pending_finish(ui, minigame_spec(target.ref)) == 'gold'
+
+
+def test_one_finish_a_day_and_one_not_reached_comes_after_the_others(monkeypatch):
+    ui = Finish(monkeypatch, minigame_spec(12081)).ui
+    record, now = ui._active_route_record, [2e9]
+    monkeypatch.setattr('tasks.map.route.record.time.time', lambda: now[0])
+    targets = _won(ui, 3, 1, 0, 3)
+    record.entries[targets[3].key]['rewards'] = {'race': 'gold'}
+    seen = []
+    for _ in range(5):
+        race_finish.choose_finish_look(record, targets)
+        race_finish.choose_finish_look(record, targets)
+        due = [t for t in targets if record.finish_look_due(t)]
+        seen.append([t.ref for t in due])
+        for target in due:
+            if len(seen) == 1:
+                # No way to it today
+                record.failed(target)
+                assert not record.finish_look_due(target) and record.entries[target.key]['status'] == DONE
+            else:
+                record.finish_looked(target)
+        now[0] += 86400.
+    first, second, third, *rest = seen
+    assert len(first) == len(second) == 1 and first != second and third == first and rest == [[], []]
+    # Neither the one without a star nor the one with an open claim
+    assert {*first, *second} == {12081, 10077}
+
+
+def test_the_look_goes_to_the_finish_nearest_to_another_stop(monkeypatch):
+    ui = Finish(monkeypatch, minigame_spec(12081)).ui
+    record = ui._active_route_record
+    targets = [t for t in _won(ui, *[3] * len(PLATFORMS)) if t.plane == minigame_spec(20042).plane]
+    finish = minigame_spec(20042).object_world_pos(minigame_spec(20042).objects_by_tag('chest_2')[0])
+    other = SimpleNamespace(key='other', kind='minigame', spawner=12, ref=0, plane=targets[0].plane,
+                            position=(finish[0] + 30., finish[1]), reborn='')
+    race_finish.choose_finish_look(record, [*targets, other])
+    assert [t.ref for t in targets if record.finish_look_due(t)] == [20042]
+
+
+def test_a_finish_on_open_ground_or_one_claimed_by_now_needs_no_look(monkeypatch):
+    spec = minigame_spec(20116)
+    ui = Finish(monkeypatch, spec).ui
+    record, target = ui._active_route_record, spec.to_route_target()
+    record.entries[target.key] = {'status': DONE, 'stars': 3}
+    race_finish.choose_finish_look(record, [target])
+    assert not record.finish_look_due(target)
+    spec, (target,) = minigame_spec(PLATFORMS[0]), _won(ui, 2, status=FAILED)
+    race_finish.remember_finish(ui, spec, 'cleared')
+    race_finish.forget_finish(ui, spec)
+    race_finish.choose_finish_look(record, [target])
+    assert not record.finish_look_due(target)
 
 
 def test_done_entry_or_no_record_has_nothing_pending(monkeypatch):
