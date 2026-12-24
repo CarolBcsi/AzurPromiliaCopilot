@@ -385,52 +385,51 @@ class TestTalks:
 class TestHouses:
     """奇波小屋 is turned a house at a time, up to 80 of them"""
 
-    @pytest.mark.parametrize('start, to', [(1, 20), (20, 1)])
-    def test_growth(self, clock, monkeypatch, start, to):
-        from tasks.kibo_grow import grow as module
-        main = make(module.KiboGrow, clock, 'KiboGrow')
-        state = {'house': start}
-        main.device.on_click = lambda button: state.update(
-            house=state['house'] + (1 if button.name == str(module.BOX_NEXT) else -1))
-        monkeypatch.setattr(main, 'box_index', lambda: state['house'])
-        main.box_goto(to)
-        assert state['house'] == to and len(main.device.clicks) == 19
-
-    def test_growth_number_misread(self, clock, monkeypatch):
-        # The first look reads 12 for 1: one step of the record, not the way to house 15
-        from tasks.kibo_grow import grow as module
-        main = make(module.KiboGrow, clock, 'KiboGrow')
-        state = {'house': 1}
-        main.device.on_click = lambda button: state.update(
-            house=state['house'] + (1 if button.name == str(module.BOX_NEXT) else -1))
-        looks = [12]
-        monkeypatch.setattr(main, 'box_index', lambda: looks.pop() if looks else state['house'])
-        main.box_goto(15)
-        assert state['house'] == 15
-
-    def test_growth_arrow_dead(self, clock, monkeypatch):
-        from tasks.kibo_grow import grow as module
-        main = make(module.KiboGrow, clock, 'KiboGrow')
-        monkeypatch.setattr(main, 'box_index', lambda: 3)
-        with pytest.raises(GameTooManyClickError):
-            main.box_goto(20)
-
-    def test_queue(self, clock, monkeypatch):
+    @pytest.fixture
+    def grow(self, clock, monkeypatch):
+        """On house 1. `lag`: seconds a turn takes to show, the arrow is dead at `last`"""
         from tasks.grow.grow import Grow
-        from tasks.kibo_grow import grow as module
+        from tasks.kibo.box_inspector import KiboBoxInspector
         main = make(Grow, clock, 'Grow')
-        state = {'house': 1}
+        main.house, main.lag, main.last, turns = 1, 0., 80, []
 
         def click(button):
-            if button.name == str(module.BOX_NEXT):
-                state['house'] += 1
+            if button.name in ('KIBO_BOX_NEXT', 'KIBO_BOX_PREV'):
+                turns.append((clock.now + main.lag, 1 if button.name == 'KIBO_BOX_NEXT' else -1))
+
+        def index(_):
+            while turns and turns[0][0] <= clock.now:
+                main.house = min(main.house + turns.pop(0)[1], main.last)
+            return main.house
 
         main.device.on_click = click
+        monkeypatch.setattr(KiboBoxInspector, 'box_index', index)
+        monkeypatch.setattr(KiboBoxInspector, 'box_slots_still', lambda self: [])
         monkeypatch.setattr(main, 'ui_ensure', lambda page: None)
-        monkeypatch.setattr(module.OCR_BOX_INDEX, 'ocr_single_line', lambda image: str(state['house']))
+        return main
+
+    @pytest.mark.parametrize('lag', [0., 2.5, 4.])
+    @pytest.mark.parametrize('start, to', [(1, 20), (20, 1)])
+    def test_growth(self, grow, clock, start, to, lag):
+        from tasks.kibo.box_inspector import KiboBoxInspector
+        grow.house, grow.lag = start, lag
+        assert grow.kibo_house_goto(to) and len(grow.device.clicks) == 19
+        # No turn is on its way any more
+        clock.tick(60)
+        assert KiboBoxInspector.box_index(grow) == to
+
+    def test_growth_arrow_dead(self, grow):
+        grow.last = 3
+        assert not grow.kibo_house_goto(20)
+        assert len(grow.device.clicks) == 4
+
+    @pytest.mark.parametrize('lag', [0., 2.5])
+    def test_queue(self, grow, monkeypatch, lag):
+        from tasks.kibo_grow import grow as module
+        grow.lag = lag
         monkeypatch.setattr(module.OCR_BOX_NAME, 'ocr_single_line', lambda image: '')
-        assert not main.kibo_queue_enter({'kibo': '乐乐蛙', 'house': 18, 'row': 0, 'col': 0})
-        assert state['house'] == 18
+        assert not grow.kibo_queue_enter({'kibo': '乐乐蛙', 'house': 18, 'row': 0, 'col': 0})
+        assert grow.house == 18 and names(grow)[17:] == ['BOX_QUEUE_乐乐蛙'] * len(names(grow)[17:])
 
     def test_lock(self, clock, monkeypatch):
         from tasks.kibo import box_inspector as module

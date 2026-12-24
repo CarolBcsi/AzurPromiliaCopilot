@@ -73,10 +73,7 @@ OCR_TIP_NAME = Ocr((524, 212, 760, 246), name='OCR_TIP_NAME')
 TIP_CLOSE = ClickButton((1138, 186, 1174, 222), name='TIP_CLOSE')
 # 编队 of a kibo: its box, "05奇波小屋5号"
 OCR_TEAM_BOX = Ocr((190, 520, 340, 552), name='OCR_TEAM_BOX')
-# 奇波小屋: the box (05奇波小屋), its arrows, the selected kibo's name and 因子突变 charges (x2)
-OCR_BOX_INDEX = Ocr((62, 652, 190, 686), name='OCR_BOX_INDEX')
-BOX_PREV = ClickButton((22, 340, 62, 384), name='BOX_PREV')
-BOX_NEXT = ClickButton((708, 340, 748, 384), name='BOX_NEXT')
+# 奇波小屋: the selected kibo's name and 因子突变 charges (x2)
 OCR_BOX_NAME = Ocr((840, 102, 1010, 128), name='OCR_BOX_NAME')
 OCR_MUTATION_CHARGES = Digit((898, 657, 930, 680), name='OCR_MUTATION_CHARGES')
 # Box grid 6 x 5, the score under each kibo
@@ -504,31 +501,6 @@ class KiboGrow(GrowKibo):
     因子突变 on 奇波小屋
     """
 
-    def box_index(self):
-        return leading_number(OCR_BOX_INDEX.ocr_single_line(self.device.image))
-
-    def box_goto(self, box):
-        """
-        Pages:
-            in: page_kibo
-            out: page_kibo, box `box` on show
-        """
-        # up to 80 boxes (1.1), 2 s a turn
-        last = None
-        for _ in self.loop(timeout=200):
-            now = self.box_index()
-            if now == box:
-                break
-            if not now:
-                continue
-            if last is not None and abs(now - box) < abs(last - box):
-                # A box nearer is a turn that took: box 13 from box 1 is twelve clicks of one arrow
-                self.device.click_record_remove(BOX_NEXT)
-                self.device.click_record_remove(BOX_PREV)
-            last = now
-            self.click_interval(BOX_NEXT if now < box else BOX_PREV, interval=2)
-        self.screen_settle()
-
     def box_select(self, species, score):
         """
         Select the kibo of `score` (its score under the sprite) in the box on show and check its name.
@@ -768,8 +740,7 @@ class KiboGrow(GrowKibo):
         if self.config.KiboGrow.Mutation and box and factors is not None:
             _, _, score = self.feed_kibo_read()
             self.ui_ensure(page_kibo)
-            self.box_goto(box)
-            if self.box_select(species, score):
+            if self.kibo_house_goto(box) and self.box_select(species, score):
                 self.mutate(target, species, factors, log)
         for line in log.actions:
             logger.info(f'[{log.kibo}] {line}')

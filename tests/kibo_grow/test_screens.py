@@ -8,9 +8,10 @@ from assets.kibo_grow.asset import (
     MUTATION_KEEP, MUTATION_REPLACE, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL, VEIN_STAGE, VEIN_TAB_ON)
 from module.config.config import Config
 from tasks.kibo_grow import grow
+from tasks.kibo.box_inspector import KiboBoxInspector
 from tasks.kibo_grow.grow import (
-    OCR_BOX_INDEX, OCR_BOX_NAME, OCR_MUTATION_CHARGES, OCR_MUTATION_FACTOR, OCR_MUTATION_NEW, OCR_MUTATION_OLD,
-    OCR_POPUP_TEXT, OCR_TIP_COUNT, OCR_TIP_NAME, KiboGrow, cjk, leading_number)
+    OCR_BOX_NAME, OCR_MUTATION_CHARGES, OCR_MUTATION_FACTOR, OCR_MUTATION_NEW, OCR_MUTATION_OLD,
+    OCR_POPUP_TEXT, OCR_TIP_COUNT, OCR_TIP_NAME, KiboGrow, cjk)
 from tasks.kibo_grow.plan import MutationStop, dna_by_name, species_by_name
 from tests.sim import SimDevice, shows
 
@@ -127,7 +128,7 @@ class TestMutation:
     @image('kibo_grow/box_mutation.webp')
     def test_box(self, main: KiboGrow):
         image = main.device.image
-        assert leading_number(OCR_BOX_INDEX.ocr_single_line(image)) == 5
+        assert KiboBoxInspector(main.config, device=main.device).box_index() == 5
         assert species_by_name(cjk(OCR_BOX_NAME.ocr_single_line(image))).cn == '小夜蝠'
         assert main.appear(MUTATION_BUTTON)
         assert OCR_MUTATION_CHARGES.ocr_single_line(image) == 2
