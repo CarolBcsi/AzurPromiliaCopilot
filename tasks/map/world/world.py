@@ -1184,8 +1184,10 @@ class World(SpecialWatch, MapControl, BigmapScan):
                 if close_by:
                     result = 'arrive'
                 # Out of time is stuck too: she circled or ran at a wall somewhere on the way. The next stop from there
-                # fails the same way (12-22 13:01: two stops lost in 60 s from one spot, then the rest of the leg)
-                trapped = result in ('stuck', 'timeout')
+                # fails the same way (12-22 13:01: two stops lost in 60 s from one spot, then the rest of the leg). A
+                # walk that ended for her HP leaves by a landing as well: on foot past the same enemy they fell from
+                # 31% to 5% in 5 s (12-24 07:38)
+                trapped = result in ('stuck', 'timeout', 'combat')
                 self.route_walk_log(stop, result, start, started)
                 if result == 'arrive':
                     outcome = handler(stop)
