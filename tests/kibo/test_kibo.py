@@ -1,15 +1,21 @@
+import math
 from datetime import datetime
 
 import numpy as np
+import pytest
 from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.config.config import Config
 from module.config.config_file import ConfigFile
+from tasks.kibo import kibo as kibo_module
 from tasks.kibo.kibo import KiboCatch
-from tasks.kibo.target import KiboSpotLog
+from tasks.kibo.plate import KiboPlate
+from tasks.kibo.target import LEVEL_MARGIN, KiboSpotLog, kibo_camps, spot_prior
 from tasks.map.keywords import Teleport
 from module.base.server_day import SERVER_TZ
+from tasks.map.route.planner import RouteStop
 from tasks.map.route.record import RouteRecord
+from tasks.map.route.target import RouteTarget
 
 WOLF_NODE = '狼嚎平原·星脉节点'
 
@@ -136,12 +142,13 @@ class TestKiboMissing:
 class TestKiboPlans:
     def test_plans(self, tmp_path):
         main = StubKibo()
-        plans = main.kibo_plans(record_at(tmp_path), need=1)
-        assert plans
-        # 新芽山谷 first, then the legs with the most likely kibo per second (no visit log yet: placements' spots alike)
-        assert [plan.plane for plan in plans] == [100000, 200000, 101000]
+        plans = list(main.kibo_plans(record_at(tmp_path), need=1))
+        # 新芽山谷 first, then 弗利斯城邦; 夏露露村 has no kibo to catch (issue #74). The legs with the most likely kibo
+        # per second first (no visit log yet: by the camps of their spots)
+        assert [plan.plane for plan in plans] == [100000, 101000]
         for plan in plans:
-            values = [len(leg.targets) / (leg.length / 6 + 20 + len(leg.targets) * 60) for leg in plan.legs]
+            values = [sum(spot_prior(t) for t in leg.targets) / (leg.length / 6 + 20 + len(leg.targets) * 60)
+                      for leg in plan.legs]
             assert values == sorted(values, reverse=True)
             assert all(leg.teleport.arrival_plane_id == plan.plane for leg in plan.legs)
 
@@ -149,8 +156,8 @@ class TestKiboPlans:
         main = StubKibo()
         wolf = Teleport.find(WOLF_NODE)
         main.teleport_locked = {wolf}
-        plans = main.kibo_plans(record_at(tmp_path), need=1)
-        assert all(leg.teleport != wolf for plan in plans for leg in plan.legs)
+        plans = list(main.kibo_plans(record_at(tmp_path), need=1))
+        assert plans and all(leg.teleport != wolf for plan in plans for leg in plan.legs)
 
 
 class TestKiboHunt:
@@ -196,7 +203,8 @@ class TestKiboHunt:
         main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert main.kibo_hunt(need=1, record=RouteRecord(file)) == 1
         caught = next(key for key, entry in RouteRecord(file).entries.items() if entry['status'] == 'done')
-        plans = main.kibo_plans(RouteRecord(file), need=1)
+        plans = list(main.kibo_plans(RouteRecord(file), need=1))
+        assert plans
         assert caught not in {t.key for plan in plans for leg in plan.legs for t in leg.targets}
 
     def test_no_card(self, tmp_path):
@@ -267,7 +275,7 @@ class TestKiboHunt:
         # The teleports of the first map are not activated: the hunt goes on with the next map
         main = StubKibo(results=['caught'] * 2)
         main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
-        first = main.kibo_plans(record_at(tmp_path), need=1)[0]
+        first = next(main.kibo_plans(record_at(tmp_path), need=1))
         main.locked = {t for t in Teleport.instances.values() if t.arrival_plane_id == first.plane}
         assert main.kibo_hunt(need=1, record=record_at(tmp_path)) == 1
         assert main.teleported[0] in main.locked
@@ -281,8 +289,8 @@ class TestKiboCodexOrder:
         from tasks.codex import record as codex_record
         main = StubKibo()
         # The codex was never read: no species counts as missing, the plans as before
-        assert main.kibo_plans(record_at(tmp_path), need=4)
-        plans = main.kibo_plans(record_at(tmp_path), need=4)
+        plans = list(main.kibo_plans(record_at(tmp_path), need=4))
+        assert plans
         keep = [t for leg in plans[0].legs for t in leg.targets][-1].ref
         from tasks.kibo.keywords import KiboSpecies
         everything = set(KiboSpecies.instances)
@@ -291,7 +299,7 @@ class TestKiboCodexOrder:
             json.dumps({'collected': sorted(everything - {keep}), 'time': 1}), encoding='utf-8')
         file = ConfigFile('apc', 'codex', folder=str(tmp_path))
         monkeypatch.setattr(codex_record.CodexRecord, 'for_config', classmethod(lambda cls, config: cls(file)))
-        plans = main.kibo_plans(record_at(tmp_path), need=4)
+        plans = list(main.kibo_plans(record_at(tmp_path), need=4))
         assert plans[0].legs[0].targets[0].ref == keep
         # The codex has it as well, but it was hatched: never star-linked, its spots still lead
         (tmp_path / 'apc.codex.json').write_text(
@@ -301,7 +309,7 @@ class TestKiboCodexOrder:
         assert main.kibo_codex_missing() == set()
         main.kibo_catch_record().set(keep, 0)
         assert main.kibo_codex_missing() == {keep}
-        plans = main.kibo_plans(record_at(tmp_path), need=4)
+        plans = list(main.kibo_plans(record_at(tmp_path), need=4))
         assert plans[0].legs[0].targets[0].ref == keep
 
     def test_plateless_and_aggroed_kibo_stop_and_approach_camera_align(self, tmp_path):
@@ -477,3 +485,124 @@ class TestKiboOnWay:
         main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         main.kibo_hunt(need=0, record=record_at(tmp_path))
         assert main.kibo_on_way == ''
+
+
+def plate_at(x, y):
+    return KiboPlate(icon=(x, y), similarity=1.)
+
+
+class TestKiboLevels:
+    """
+    A camp too strong for the team is no target, and the level on the plate has the last word before a throw
+    """
+    @staticmethod
+    def camp(**where):
+        # A camp of one level span with nothing of another level around
+        for camp in kibo_camps(100000):
+            near = [c for c in kibo_camps(100000) if math.dist(c.target.position, camp.target.position) <= 45]
+            if len({c.levels for c in near}) == 1 and camp.levels[0] in range(20, 40):
+                return camp
+
+    def test_plate_decides(self, monkeypatch):
+        main = StubKibo()
+        camp = self.camp()
+        level = camp.level(1)
+        read = []
+        monkeypatch.setattr(kibo_module, 'plate_level', lambda image, plate: read.pop(0))
+        main.kibo_map_levels = {100000: 1}
+        plate = plate_at(640, 300)
+
+        def beatable(team, *levels):
+            main.kibo_team = team
+            read[:] = levels
+            return main.kibo_beatable(camp.target, plate if levels else None)
+        # By the tables, no plate in sight
+        assert beatable(level) and beatable(level - LEVEL_MARGIN) and not beatable(level - LEVEL_MARGIN - 1)
+        # The map is one level higher than assumed: the plate says so, whatever the tables have
+        assert not beatable(level, camp.level(2))
+        # The tables are a little too high: the plate says it can be done
+        assert beatable(level - LEVEL_MARGIN - 1, level - 2)
+        # A level no camp there has at any map level was misread (lost digit), the tables decide
+        assert not beatable(level - LEVEL_MARGIN - 1, 2) and beatable(level, 99 if level < 90 else 9)
+        # Not readable
+        assert beatable(level, 0) and not beatable(level - LEVEL_MARGIN - 1, 0)
+        # The team was never read: as before, nothing is ruled out
+        assert beatable(None, camp.level(3))
+
+    def test_too_strong_spot_left_without_star_link(self, tmp_path):
+        main = StubKibo(results=['caught'] * 3)
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        main.kibo_need, main.kibo_record = 1, record_at(tmp_path)
+        camp = self.camp()
+        main.kibo_team, main.kibo_map_levels = camp.level(1) - LEVEL_MARGIN - 1, {100000: 1}
+        stop = RouteStop(position=camp.target.position, kind='kibo',
+                         target=RouteTarget(position=camp.target.position, kind='kibo', object_id=1, spawner=0,
+                                            plane=100000, ref=500024))
+        assert main.kibo_stop(stop) == 'failed'
+        assert main.catches == 0 and main.approached == []
+        main.kibo_team = camp.level(1)
+        with pytest.raises(kibo_module.KiboHuntOver):
+            main.kibo_stop(stop)
+        assert main.catches == 1
+
+    def test_map_level_read_only_where_it_decides(self, tmp_path, monkeypatch):
+        main = StubKibo()
+        read = []
+        monkeypatch.setattr(main, 'map_level_get', lambda plane: read.append(plane) or 2)
+        team = [None]
+        monkeypatch.setattr(kibo_module, 'team_level', lambda config: team[0])
+        # Not known, or strong enough for every camp of 新芽山谷 at map level III: not read
+        list(main.kibo_plans(record_at(tmp_path), need=1))
+        assert read == [] and main.kibo_map_levels == {100000: 0, 101000: 0}
+        team[0] = 76
+        plans = main.kibo_plans(record_at(tmp_path), need=1)
+        assert next(plans).plane == 100000 and read == []
+        # A weak one: each map is read when its turn comes, and its camps are within reach
+        team[0] = 40
+        plans = main.kibo_plans(record_at(tmp_path), need=1)
+        first = next(plans)
+        assert first.plane == 100000 and read == [100000]
+        levels = {c.target.key: c.level(2) for c in kibo_camps(100000)}
+        keys = [t.key for leg in first.legs for t in leg.targets]
+        assert keys and all(levels[k] <= 40 + LEVEL_MARGIN + 5 for k in keys)
+
+    def test_no_place_said(self, monkeypatch):
+        main = StubKibo()
+        said = []
+        monkeypatch.setattr(kibo_module.logger, 'warning', said.append)
+        main.config.KiboCatch.Species = 'KiboSpecies_500069'
+        assert [s.cn for s in main.kibo_species()] == ['导电螳']
+        assert len(said) == 1 and '导电螳' in said[0] and '奇波种类' in said[0]
+        # Its boss is the only place of 森彩灵蝶
+        main.config.KiboCatch.Species = 'KiboSpecies_500185'
+        main.kibo_species()
+        assert len(said) == 2 and '定点刷种' in said[1]
+
+
+class TestKiboComingAtHer:
+    def test_no_fight_at_the_target_camp(self, monkeypatch):
+        # FieldWorldGuard fights what attacks her on a walk; at the camp of the route the attacker is the kibo to catch
+        main = StubKibo()
+        fought = []
+        monkeypatch.setattr(kibo_module.FieldCombat, 'handle_world_combat', lambda self: fought.append(1) or True)
+        spot = RouteTarget(position=(100., 50.), kind='kibo', object_id=1, spawner=0, plane=100000)
+        stop = RouteStop(position=spot.position, kind='kibo', target=spot)
+        main.minimap.plane, main.minimap.position = 100000, (100., 65.)
+        main.on_route_stop_begin(stop)
+        assert not main.handle_world_combat() and fought == [] and main._farm_boss_engaged
+        # Far from it an enemy on the way is fought
+        main.minimap.position = (100., 90.)
+        assert main.handle_world_combat() and fought == [1]
+        # The walk ends there: arrived at the camp, not a stop given up (its kibo is the one to catch). A fight
+        # farther off that ended the walk is none
+        monkeypatch.setattr(kibo_module.World, 'route_walk',
+                            lambda self, *args, **kwargs: 'arrive' if self.handle_world_combat() else 'combat')
+        monkeypatch.setattr(kibo_module.FieldCombat, 'handle_world_combat', lambda self: False)
+        main.minimap.position = (100., 65.)
+        assert KiboCatch.route_walk(main, [], stop) == 'arrive'
+        main.minimap.position = (100., 90.)
+        assert KiboCatch.route_walk(main, [], stop) == 'combat'
+        # A stop of another kind is none
+        main.minimap.position = (100., 65.)
+        main.on_route_stop_begin(RouteStop(position=spot.position, kind='kibo'))
+        assert main._farm_target_spot is None

@@ -33,7 +33,7 @@ from module.base.words import has_word
 from module.ocr.ocr import Ocr
 from tasks.abyss.abyss import gold_pixels
 from tasks.base.page import page_main, page_main_quest
-from tasks.combat.squad_record import squad_levels
+from tasks.combat.squad_record import team_level
 from tasks.combat.stamina import OCR_CHEST_COST
 from tasks.combat.team import CombatTeam
 from tasks.combat.tiers import TierMemory
@@ -130,11 +130,7 @@ class MainQuestClear(MainQuest, CombatTeam):
         Returns:
             int | None: Level of the team: the weakest member read on 角色 by Grow, else the squad record
         """
-        self.config.GrowTeamLevel.update()
-        if self.config.GrowTeamLevel.Value:
-            return int(self.config.GrowTeamLevel.Value)
-        levels = squad_levels(self.config)
-        return min(levels) if levels else None
+        return team_level(self.config)
 
     def main_quest_setup_stars(self):
         """

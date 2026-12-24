@@ -9,6 +9,8 @@ from alasio.ext.env import set_project_root
 from alasio.logger import logger
 
 LANGS = ('zh-CN', 'en-US')
+# Behind the name of a kibo that is an option but has neither a camp nor a boss in the open world
+NO_CAMP_I18N = {'zh-CN': '（野外抓不到）', 'en-US': ' (not in the wild)'}
 ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
 # Groups of the shops with the class filter of tasks/shop/planner.py, and the names of the classes
 SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'ShopEvent', 'SpecialExchange',
@@ -278,15 +280,16 @@ class Generator(IndexGenerator):
 
     @i18n_json_postprocess('kibo')
     def kibo_i18n(cls, data):
-        from tasks.kibo.farm import farm_species_options
+        from tasks.kibo.farm import farm_species_options, is_farmable
         from tasks.kibo.target import species_options
         for lang in LANGS:
             for species in species_options():
                 data = deep_set(data, keys=['KiboCatch', 'Species', lang, 'option_i18n', species.name],
-                                value=species.text(lang))
+                                value=species.text(lang) + (
+                                    '' if is_farmable(species, include_family=False) else NO_CAMP_I18N[lang]))
             for species in farm_species_options():
                 data = deep_set(data, keys=['KiboCatch', 'FarmSpecies', lang, 'option_i18n', species.name],
-                                value=species.text(lang))
+                                value=species.text(lang) + ('' if is_farmable(species) else NO_CAMP_I18N[lang]))
         return data
 
     @args_yaml_postprocess('tool')
@@ -297,11 +300,11 @@ class Generator(IndexGenerator):
 
     @i18n_json_postprocess('tool')
     def tool_i18n(cls, data):
-        from tasks.kibo.farm import farm_species_options
+        from tasks.kibo.farm import farm_species_options, is_farmable
         for lang in LANGS:
             for species in farm_species_options():
                 data = deep_set(data, keys=['PresetApply', 'FarmSpecies', lang, 'option_i18n', species.name],
-                                value=species.text(lang))
+                                value=species.text(lang) + ('' if is_farmable(species) else NO_CAMP_I18N[lang]))
         return data
 
 

@@ -1,13 +1,13 @@
 """
-KiboCatch: the daily 星结1只奇波 and the weekly 星结10只 / battle pass 星结20只, by catching wild kibo in the open
+KiboCatch: the daily 星结1只奇波 and the weekly 星结10只 / battle pass 星结20只, by catching kibo in the open
 world.
 
-Where: the game data has no spawn table for wild kibo (the scene placements carry no respawn rule or condition, the
-server decides what stands where), and most placements are empty on most days (production 12-07..16: a kibo in
-sight at 21 % of 348 spot visits; 夏露露村, the densest data, 4 of 49). So the spots are the data's placements grouped
-within 200 m of the landings (tasks/kibo/target.py), ranked by APC's own visit log: the share of visits that found
-a kibo, a day off after a catch there (KiboSpotLog.value). The route planner orders them in legs, the navigator runs
-them; a kibo plate seen on the way while on foot stops the walk and is caught there (is_kibo_on_way).
+Where: the camps of kibo within 200 m of the landings (tasks/kibo/target.py), ranked by APC's own visit log: the share
+of visits that found a kibo, a day off after a catch there (KiboSpotLog.value), and by their time. A camp far above the
+team (LEVEL_MARGIN) is left out by the level the tables have for it at the level of the map, one a little above comes
+last, and the level on the plate decides before a kibo is walked to (kibo_beatable). The route planner orders the spots
+in legs, the navigator runs them; a kibo plate seen on the way while on foot stops the walk and is caught there
+(is_kibo_on_way).
 
 When: the week's target is spread over the days left (week_days_left), a run lasts at most TimeLimit minutes and
 comes back 4 hours later when the day's share is not caught yet.
@@ -26,30 +26,31 @@ from tasks.codex.record import CodexRecord
 from tasks.combat.boss_catch import BossCatchMixin
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON, FieldCombat, FieldWorldGuard
+from tasks.combat.squad_record import team_level
 from tasks.daily.calls import quests_call
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.catch import CROSSHAIR, KNOCK_OUTS, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
 from tasks.kibo.farm import (
-    KiboFarmMixin, PLATELESS_SPECIES, farm_rotation, load_planner_catch_queue, planner_queue_caught)
-from tasks.kibo.plate import has_label, kibo_plates_fast
-from tasks.kibo.hunt import missing_species
+    KiboFarmMixin, farm_rotation, is_farmable, load_planner_catch_queue, planner_queue_caught)
+from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.plate import has_label, kibo_plates_fast, plate_level
 from tasks.kibo.stock import CardStockRecord
-from tasks.kibo.target import KIBO_PLANES, SPOT_PRIOR, KiboSpotLog, kibo_spots, target_species
+from tasks.kibo.target import (
+    KIBO_PLANES, LEVEL_MARGIN, PLATELESS_SPECIES, SPOT_SECONDS, KiboSpotLog, has_camp, kibo_camps, kibo_spots,
+    near_camps, spot_prior, spot_seconds, target_species)
+from tasks.map.keywords import Teleport
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import angle_diff
 from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import RouteTarget
 from tasks.map.world.world import DONE, FAILED, World
-from tasks.trial.level import MapLevel, map_level_species
+from tasks.trial.level import MAP_LEVEL_BUTTON, MapLevel, map_level_species
 
 # A leg walks at most this far from its landing point
 LEG_LENGTH = 300.
-# Seconds of a teleport and of the look around at a spot, to rank the legs by kibo per minute
-TELEPORT_SECONDS = 20.
-SPOT_SECONDS = 60.
 # Kibo caught at one spot before going on, a spot rarely has more in reach
 SPOT_CATCHES = 3
 # Kibo tried at one spot, caught or not
@@ -70,10 +71,16 @@ KIBO_FACE_SECONDS = 0.15
 KIBO_FAR_Y = 250
 # Focal length of the camera in px: screen x -> bearing
 FOCAL_PX = CAMERA_FOCAL
+# A plate level this near one the tables have for a camp there was read right (76 plates of 12-20/21: those read right
+# were within 2 of a camp there, four lost a digit or had a wrong one)
+LEVEL_NEAR = 2
 # Hours before the next try when the run's time is up or the kibo near the teleports ran out
 RETRY_HOURS = 4
 # FarmSpecies as it comes, see module/config/kibo/kibo.args.yaml
 FARM_SPECIES_DEFAULT = 'KiboSpecies_500185'
+# Metres from a landing to the camps of a species the codex lacks or the player chose: 12 of the 143 species with a camp
+# have none within kibo_radius, 利牙虎 the farthest (411)
+FAR_RADIUS = 420.
 # A spot of a species the codex lacks weighs this many kibo in the order of the legs
 MISSING_WEIGHT = 2
 # Seconds between two looks for kibo plates on the frames of a walk (the navigator screenshots every ~0.3 s)
@@ -124,6 +131,9 @@ class KiboCatch(
     # If the follower kibo was out before the hunt put it away, None before the first spot
     kibo_follower_was_out = None
     kibo_log: KiboSpotLog = None
+    # Level of the weakest character, None if not known, and the levels of the maps as read for this hunt
+    kibo_team = None
+    kibo_map_levels = None
     # The plate kibo_look() turned to, None if none
     kibo_sighted_plate = None
     _kibo_card_min_by_plane = None
@@ -161,7 +171,12 @@ class KiboCatch(
         species = self.config.KiboCatch.Species
         if species == 'any':
             return None
-        return [KiboSpecies.find(species)]
+        species = [KiboSpecies.find(species)]
+        if not has_camp(species):
+            logger.warning(f'{species[0].cn} has no camp in the open world, there is nothing to catch in this mode. '
+                           + ('It has a boss: choose 定点刷种 and 刷种目标奇波' if is_farmable(species[0], False)
+                              else 'Please choose another 奇波种类'))
+        return species
 
     def kibo_codex_missing(self):
         """
@@ -170,45 +185,75 @@ class KiboCatch(
         """
         return {s.id for s in missing_species(CodexRecord.for_config(self.config), self.kibo_catch_record())}
 
+    def kibo_map_level(self, plane):
+        """
+        The level of a map, read only where it decides: not for a team that is strong enough for every camp at the
+        highest level APC can read, nor without a known team.
+
+        Returns:
+            int: 0 if not read. Its camps then count with the lowest level they have
+
+        Pages:
+            in: Any
+            out: page_bigmap if it was read
+        """
+        camps = kibo_camps(plane)
+        if not self.kibo_team or not camps:
+            return 0
+        if all(camp.level(max(MAP_LEVEL_BUTTON)) <= self.kibo_team + LEVEL_MARGIN for camp in camps):
+            return 0
+        return self.map_level_get(plane)
+
+    def kibo_plan_spots(self, plane, species=None, map_level=0, missing=()):
+        """
+        Returns:
+            list[RouteTarget]: Spots of a map for the team, out of the fog, see kibo_spots()
+        """
+        locked = self.collect_locked()
+        teleports = [t for t in self.world_teleports(plane) if t.id not in locked]
+        return kibo_spots(plane, teleports, species=species, radius=FAR_RADIUS if species else self.kibo_radius,
+                          far=FAR_RADIUS, log=self.kibo_log, missing=missing, team=self.kibo_team,
+                          map_level=map_level, fog=fogged_regions(Teleport.instances.values(), locked))
+
     def kibo_plans(self, record, need):
         """
+        One plan per map in the order of KIBO_PLANES, the legs with the most kibo per minute first. A map is looked at
+        when its turn comes: its level may have to be read.
+
         Args:
             record (RouteRecord):
             need (int): Kibo to catch, the plan takes a few spots more than that per map
 
-        Returns:
-            list[RoutePlan]: One per map in the order of KIBO_PLANES, the legs with the most kibo per minute first
+        Yields:
+            RoutePlan:
         """
         species = self.kibo_species()
         log = self.kibo_log
         # Any species counts for the quests; one the codex lacks or that was never star-linked also
         # moves the codex, 探索度 and 奇波侦查队, its spots first
-        missing = set()
-        if species is None:
-            missing = self.kibo_codex_missing()
+        missing = self.kibo_codex_missing() if species is None else set()
+        self.kibo_team = team_level(self.config)
+        self.kibo_map_levels = {}
 
         def value(leg):
-            kibo = sum((log.value(t) if log is not None else SPOT_PRIOR) * (MISSING_WEIGHT if t.ref in missing else 1)
-                       for t in leg.targets)
-            seconds = leg.length / 6 + TELEPORT_SECONDS + len(leg.targets) * SPOT_SECONDS
-            return kibo / seconds
+            chance = log.value if log is not None else spot_prior
+            kibo = sum(chance(t) * (MISSING_WEIGHT if t.ref in missing else 1) for t in leg.targets)
+            return kibo / (spot_seconds(leg.length) + (len(leg.targets) - 1) * SPOT_SECONDS)
 
-        plans = []
         for plane in KIBO_PLANES:
-            teleports = self.world_teleports(plane)
-            spots = kibo_spots(plane, teleports, species=species, radius=self.kibo_radius, log=log)
-            if missing:
-                spots.sort(key=lambda t: t.ref not in missing)
+            level = self.kibo_map_levels[plane] = self.kibo_map_level(plane)
+            spots = self.kibo_plan_spots(plane, species=species, map_level=level, missing=missing)
             spots = record.filter(spots)
+            logger.info(f'Kibo camps of {plane}: {len(spots)} spots, team {self.kibo_team or "?"}, '
+                        f'map level {level or "?"}')
             spots = spots[:max(need * 2, 8)]
             if not spots:
                 continue
-            plan = plan_route(spots, teleports, plane=plane, max_leg_length=LEG_LENGTH)
+            plan = plan_route(spots, self.world_teleports(plane), plane=plane, max_leg_length=LEG_LENGTH)
             plan.legs.sort(key=value, reverse=True)
             if plan.legs:
-                plans.append(plan)
-        logger.info(f'Kibo plans: {[(p.plane, p.legs[:3]) for p in plans]}')
-        return plans
+                logger.info(f'Kibo plan of {plane}: {plan.legs[:3]}')
+                yield plan
 
     @contextmanager
     def kibo_codex_level(self):
@@ -225,10 +270,13 @@ class KiboCatch(
             yield
             return
         plane, level = CODEX_HUNT_LEVEL
-        missing = self.kibo_codex_missing()
-        wanted = missing & map_level_species(plane, level)
+        missing = self.kibo_codex_missing() & map_level_species(plane, level)
+        self.kibo_team = team_level(self.config)
+        # With a camp the team can take at that level. 7 of the 12 species have no camp at any
+        spots = self.kibo_plan_spots(plane, species=missing, map_level=level, missing=missing) if missing else []
+        wanted = missing & {spot.ref for spot in spots}
         if not wanted:
-            logger.info('CodexHunt: the codex has every species of the higher map level')
+            logger.info('CodexHunt: no species of the higher map level is left to catch')
             yield
             return
         logger.info(f'CodexHunt: {sorted(KiboSpecies.find(s).cn for s in wanted)} live from map level II on')
@@ -273,6 +321,23 @@ class KiboCatch(
         if self.kibo_on_way:
             interrupts = interrupts + [(self.is_kibo_on_way, self.handle_kibo_on_way)]
         return interrupts
+
+    def on_route_stop_begin(self, stop, record=None, plane=None):
+        # A kibo that comes at her near its camp is caught, FieldWorldGuard would fight it (_farm_engaged_target_boss)
+        target = getattr(stop, 'target', None)
+        self._farm_target_spot = target if target is not None and target.kind == 'kibo' else None
+        return super().on_route_stop_begin(stop, record=record, plane=plane)
+
+    def route_walk(self, via, stop, threshold=None, height=None):
+        """
+        A walk to a camp whose kibo came at her has arrived: what is to be caught is here
+        """
+        # Not for the walks of the farm, farm_goto_spot() sees to them
+        if stop.target is None or stop.target is not self._farm_target_spot:
+            return super().route_walk(via, stop, threshold=threshold, height=height)
+        self._farm_boss_engaged = False
+        result = super().route_walk(via, stop, threshold=threshold, height=height)
+        return 'arrive' if result == 'combat' and self._farm_boss_engaged else result
 
     @property
     def _kibo_way_state(self):
@@ -511,6 +576,7 @@ class KiboCatch(
             out: page_main
         """
         spot = stop.target
+        self._farm_target_spot = None
         kibo = target_species(spot) if spot is not None else None
         logger.hr(f'Kibo spot {kibo.cn if kibo else stop}', level=2)
         caught = self.kibo_try_here(spot)
@@ -526,6 +592,36 @@ class KiboCatch(
             return None
         return RouteTarget(position=(round(here[0], 1), round(here[1], 1)), kind='kibo', object_id=0, spawner=0,
                            plane=plane)
+
+    def kibo_beatable(self, spot, plate=None):
+        """
+        If a kibo is not too strong for the team: by the level on its plate, else by the level the tables have for the
+        camps around. A level no camp there has at any map level is a misread one and does not decide.
+
+        Args:
+            spot (RouteTarget | None): Where she stands
+            plate (KiboPlate | None): On the last screenshot, None if none is in sight
+
+        Returns:
+            bool: True also when the team's level is not known
+        """
+        camps = near_camps(spot) if spot is not None else []
+        known = {level for camp in camps for level in camp.levels if level}
+        level = plate_level(self.device.image, plate) if plate is not None else 0
+        read = level if level and (not known or min(abs(level - k) for k in known) <= LEVEL_NEAR) else 0
+        map_level = (self.kibo_map_levels or {}).get(getattr(spot, 'plane', 0), 0)
+        table = max((camp.level(map_level) for camp in camps), default=0)
+        # Both of them at every camp, to see how good the tables are
+        levels = sorted({camp.levels[:3] for camp in camps})
+        logger.attr('KiboLevel', f'plate {level or "?"}, camps {levels} at map level {map_level or "?"}, '
+                                 f'team {self.kibo_team or "?"}')
+        if not self.kibo_team:
+            return True
+        found = read or table
+        if found > self.kibo_team + LEVEL_MARGIN:
+            logger.warning(f'Kibo of level {found} here, too strong for a team of level {self.kibo_team}, leaving it')
+            return False
+        return True
 
     def kibo_try_here(self, spot):
         """
@@ -570,6 +666,8 @@ class KiboCatch(
             aggro_swept = False
             for attempt in range(SPOT_TRIES):
                 bearing = self.kibo_look() if not plateless else None
+                if not self.kibo_beatable(spot, self.kibo_sighted_plate if bearing is not None else None):
+                    break
                 sighted = sighted or bearing is not None
                 if bearing is None:
                     has_aggro = not plateless and not aggro_swept and self._kibo_spot_has_aggro_bar()
@@ -674,6 +772,7 @@ class KiboCatch(
                 logger.warning(f'Kibo left to catch: {need - self.kibo_caught}, try again later')
         finally:
             self.kibo_on_way = on_way
+            self._farm_target_spot = None
         if self.kibo_follower_was_out:
             # The follower as the player had it
             self.ui_goto_main()
