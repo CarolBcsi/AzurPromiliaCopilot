@@ -8,10 +8,13 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.grow.gear.asset import (
-    STAR_ONE_KEY, STAR_RANK_UP, STAR_RANK_UP_CANCEL, STAR_RANK_UP_CHECK, STAR_RESULT, STAR_REWARD_READY)
+    STAR_CANCEL, STAR_CONFIRM, STAR_CONFIRM_CHECK, STAR_FILL_CHECK, STAR_ONE_KEY, STAR_RANK_UP, STAR_RANK_UP_CANCEL,
+    STAR_RANK_UP_CHECK, STAR_RESULT, STAR_REWARD_READY)
+from module.base.words import has_word
 from module.config.config import Config
 from tasks.grow import star
-from tasks.grow.gear import OCR_RANK_UP_RANK
+from tasks.grow.gear import OCR_RANK_UP_RANK, OCR_STAR_BUTTON, OCR_STAR_RUNES
+from tasks.grow.keywords import TalentRune
 from tasks.base.page import page_star_rank_up, page_star_result
 from tasks.grow.grow import Grow
 from tasks.grow.star import kept_text, rank_blocked, rank_kept, rank_materials, rank_uni
@@ -377,6 +380,7 @@ class TestState:
 
 GIVE, ASK, GIVEN = 'grow/star_tab.webp', 'grow/star_confirm.webp', 'grow/star_result.webp'
 DARK = 'the confirm, its button not known'
+FILL = 'grow/star_confirm_fill.webp'
 
 
 def info_lines(monkeypatch):
@@ -420,6 +424,43 @@ class TestOneKey:
         assert [b.name for b in main.device.clicks] == ['STAR_ONE_KEY', 'STAR_CANCEL']
         assert kept == [('bug', 'star_confirm')] and clock.now - begin < 20
         assert len(lines) == 1 and look in lines[0] and 'Cost 2000 尤尼, owned 879618' in lines[0]
+
+    @pytest.mark.parametrize('template', [True, False])
+    def test_rune_not_in_the_bag(self, clock, monkeypatch, template):
+        # 12-25, 星临者: 补齐材料 where 一键赐予 is. Not pressed, the rune is named. JP has no template: by its text
+        main, kept, warned = self.asked(clock, monkeypatch, [GIVE, FILL, FULL], 0)
+        monkeypatch.setitem(StarSim.LEAVE, FILL, 'STAR_CANCEL')
+        if not template:
+            appear = main.appear
+            monkeypatch.setattr(main, 'appear', lambda button, *args, **kwargs: (
+                button is not STAR_FILL_CHECK and appear(button, *args, **kwargs)))
+        lines, begin = info_lines(monkeypatch), clock.now
+        assert main.star_one_key(1, 100000) == 0 and main.spending.uni == 0
+        assert [b.name for b in main.device.clicks] == ['STAR_ONE_KEY', 'STAR_CANCEL']
+        assert '一键赐予 of character 1 asks for 补齐材料, cancel. Not in the bag: 铁鬃统御·辉' in lines
+        assert not kept and not warned and clock.now - begin < (8 if template else 20)
+
+    def test_rune_in_the_bag_again(self, clock, monkeypatch):
+        # Once it is decided to leave, the button that comes up after 补齐材料 is not pressed
+        main, _, _ = self.asked(clock, monkeypatch, [GIVE, (FILL, 3), ASK, FULL], 0)
+        monkeypatch.setitem(StarSim.LEAVE, ASK, 'STAR_CANCEL')
+        assert main.star_one_key(1, 100000) == 0
+        assert {b.name for b in main.device.clicks} == {'STAR_ONE_KEY', 'STAR_CANCEL'}
+
+    @pytest.mark.parametrize('name, confirm, fill', [(ASK, True, False), (FILL, False, True)])
+    def test_the_two_buttons(self, clock, name, confirm, fill):
+        main = Grow(Config('template'), device=StarSim(clock, [name]))
+        main.device.screenshot()
+        assert main.appear(STAR_CONFIRM_CHECK) and main.appear(STAR_CANCEL)
+        assert (main.appear(STAR_CONFIRM), main.appear(STAR_FILL_CHECK)) == (confirm, fill)
+
+    def test_runes_on_the_page(self):
+        # JP, five fit side by side, here are four
+        found = OCR_STAR_RUNES.matched_ocr(frame('planner/jp_star_confirm.webp'), TalentRune)
+        assert sorted(result.matched_keyword.cn for result in found) == [
+            '狼神之影·烁', '花之冠冕·烁', '花之冠冕·烁', '金穂满盈·烁']
+        assert has_word('素材補充', '补齐材料')
+        assert not has_word(OCR_STAR_BUTTON.ocr_single_line(frame('planner/jp_star_confirm.webp')), '补齐材料')
 
     def test_button_late(self, clock, monkeypatch):
         main, kept, _ = self.asked(clock, monkeypatch, [GIVE, (DARK, 4), ASK, GIVEN, FULL], 0.5)

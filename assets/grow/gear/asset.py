@@ -123,6 +123,16 @@ STAR_CONFIRM_CHECK = Asset(
         ),
     )
 )
+# The confirm of 一键赐予 without one of its runes: 补齐材料 where its button 一键赐予 is
+STAR_FILL_CHECK = Asset(
+    path=_path_, name='STAR_FILL_CHECK',
+    template=lambda: (
+        Template(
+            area=(1030, 609, 1092, 629), color=(98, 100, 99)
+            # source='~1225_star_fill.webp'
+        ),
+    )
+)
 # Characters, tab 星赐: the text 一键赐予 on the yellow button (gives every rune that can be given)
 STAR_ONE_KEY = Asset(
     path=_path_, name='STAR_ONE_KEY',
