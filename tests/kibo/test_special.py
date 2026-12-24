@@ -360,6 +360,20 @@ class TestPlateInAFight:
         world._special_time = 0
         assert world.special_look_now().position == pytest.approx((100., 110.))
 
+    def test_the_whole_screen_beside_a_bar(self, world, monkeypatch):
+        """The bar of the special kibo is not recognized, that of another enemy is"""
+        world.shown, looks = [], []
+        monkeypatch.setattr(special, 'special_plates', lambda image: looks.append(1) or [SpecialPlate((640, 300), 36)])
+        monkeypatch.setattr(special, 'special_fight_plates', lambda image, bars: [])
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: ['bar'])
+        world.special_look(interval=0., fight=True)
+        assert world._special_hits == 1 and len(looks) == 1
+        # Then not on every look, unless there is something to confirm
+        world._special_hits = 0
+        assert world._special_plate_look() == [] and len(looks) == 1
+        world._special_plate_time -= special.PLATE_INTERVAL
+        assert world._special_plate_look() and len(looks) == 2
+
 
 class Fighter(FieldWorldGuard, FieldCombat, World):
     def field_attack(self, taps=3):
