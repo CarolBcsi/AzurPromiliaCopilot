@@ -350,33 +350,35 @@ class StagePosition:
         Returns:
             float: Share of the spots with a drop within so many metres that way, EDGE_OFF degrees to both sides
         """
-        return float(self._falls(bearing, metres, EDGE_OFF, now).mean())
+        falls = self._falls([bearing - EDGE_OFF, bearing, bearing + EDGE_OFF], metres, now)
+        return float(np.isfinite(falls).any(axis=0).mean())
 
-    def _falls(self, bearing, metres, off, now=None):
+    def _falls(self, bearings, metres, now=None):
         """
         Returns:
-            np.ndarray: If a straight line leads each spot down an edge, `off` degrees to both sides too
+            np.ndarray: (bearings, spots) metres after which a straight line that way leads each spot down an edge, inf
+                if it does not up to `metres`
         """
-        found = np.zeros(SPOTS, bool)
+        out = np.full((len(bearings), SPOTS), np.inf)
         if self.route.fall is None:
-            return found
+            return out
         x, z, view = self.x, self.z, self._view(math.inf)
         if now is not None:
             x, z, _ = self._moved(np.maximum(self.until, now))
         i, j, _ = self._cell(x, z)
         # On the side of the ground already: not the side again, but what comes after it
-        side, height = self.route.fall[i, j].astype(bool), self.height[i, j]
-        for degrees in (-off, 0, off):
-            way = np.radians(view + bearing + degrees)
-            last, stopped = height, np.zeros(SPOTS, bool)
-            for far in np.arange(self.route.cell, metres, self.route.cell):
-                i, j, _ = self._cell(x + np.sin(way) * far, z + np.cos(way) * far)
-                ground, fall = np.isfinite(self.dist[i, j]), self.route.fall[i, j].astype(bool)
-                # The side of a ground over her is a wall
-                stopped |= fall & ground & (self.height[i, j] > last + LEDGE)
-                found |= fall & ~stopped & ~(side & ground)
-                last = np.where(ground & ~fall, self.height[i, j], last)
-        return found
+        side, last = self.route.fall[i, j].astype(bool), self.height[i, j]
+        way = np.radians(view + np.asarray(bearings)[:, None])
+        across, along = np.sin(way), np.cos(way)
+        stopped = np.zeros(out.shape, bool)
+        for far in np.arange(self.route.cell, metres, self.route.cell):
+            i, j, _ = self._cell(x + across * far, z + along * far)
+            ground, fall, height = np.isfinite(self.dist[i, j]), self.route.fall[i, j].astype(bool), self.height[i, j]
+            # The side of a ground over her is a wall
+            stopped |= fall & ground & (height > last + LEDGE)
+            out[fall & ~stopped & ~(side & ground) & np.isinf(out)] = far
+            last = np.where(ground & ~fall, height, last)
+        return out
 
     def risk(self, bearing, metres):
         """
@@ -387,8 +389,18 @@ class StagePosition:
         Returns:
             float: Share of the spots a step that way and that far leads off an edge
         """
+        return float(self._risks([bearing], [metres])[0, 0])
+
+    def _risks(self, bearings, lengths):
+        """
+        Returns:
+            np.ndarray: (lengths, bearings) as risk()
+        """
+        off = [bearing + side for bearing in bearings for side in (-STEP_OFF, 0, STEP_OFF)]
         # Not those that were just put somewhere
-        return float(self._falls(bearing, metres + self.route.cell, STEP_OFF)[SCATTER:].mean())
+        falls = self._falls(off, max(lengths) + self.route.cell)[:, SCATTER:]
+        falls = falls.reshape(len(bearings), 3, -1).min(axis=1)
+        return np.array([(falls < metres + self.route.cell).mean(axis=1) for metres in lengths])
 
     def step(self, bearing, steps):
         """
@@ -400,18 +412,19 @@ class StagePosition:
             tuple[float, float]: Degrees and seconds of the step that takes the least time for each metre on the way, a
                 fall is AFTER_FALL seconds
         """
-        least = None
-        for seconds in steps:
-            metres = seconds * MotionModel.RUN_SPEED + MotionModel.COAST_RUN
-            for off in AROUND:
-                risk = self.risk(bearing + off, metres)
-                # What is in the way of a short step shows on the next look
-                free = 1 if seconds == steps[-1] else self.free(bearing + off, metres)
-                on = max(metres * math.cos(math.radians(off)) * free, 0.1)
-                cost = (AFTER_STEP + seconds + risk * AFTER_FALL) / on
-                if least is None or cost < least[0]:
-                    least = cost, bearing + off, seconds
-        return least[1:]
+        lengths = [seconds * MotionModel.RUN_SPEED + MotionModel.COAST_RUN for seconds in steps]
+        bearings = bearing + np.array(AROUND)
+        # All ways at once, she waits for it
+        risks, way = self._risks(bearings, lengths), np.radians(self._view(math.inf) + bearings[:, None])
+        costs = []
+        for seconds, metres, risk in zip(steps, lengths, risks, strict=True):
+            # What is in the way of a short step shows on the next look
+            free = 1 if seconds == steps[-1] else self._clear(
+                self.x, self.z, self.x + np.sin(way) * metres, self.z + np.cos(way) * metres).mean(axis=1)
+            on = np.maximum(metres * np.cos(np.radians(AROUND)) * free, 0.1)
+            costs.append((AFTER_STEP + seconds + risk * AFTER_FALL) / on)
+        length, off = np.unravel_index(np.argmin(costs), (len(steps), len(AROUND)))
+        return float(bearings[off]), steps[length]
 
     def stood(self):
         """
@@ -438,7 +451,7 @@ class StagePosition:
             np.ndarray: If the straight line from each spot leads over ground, not up a ledge
         """
         steps = max(math.ceil(float(np.max(np.hypot(to_x - x, to_z - z))) / self.route.cell * 2), 1)
-        out = np.ones(len(x), bool)
+        out = np.ones(np.shape(to_x), bool)
         i, j, _ = self._cell(x, z)
         height = self.height[i, j]
         for step in range(1, steps + 1):

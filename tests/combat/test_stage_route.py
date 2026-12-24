@@ -326,6 +326,16 @@ class TestEdges:
         main._approach_steps = 0
         main._approach_step(target, 10., now[0] + 1, False, straight=True)
         assert pushed[-1] == (10., 1.2)
+        # The choice takes a moment on a busy host, she stands meanwhile
+
+        def slow(self, bearing, steps):
+            now[0] += 0.5
+            return bearing, steps[-1]
+
+        monkeypatch.setattr(StagePosition, 'step', slow)
+        begin = now[0] + 0.5
+        main._approach_step(target, 10., now[0] + 1, False)
+        assert position.steers[-2][0] == begin and now[0] == pytest.approx(begin + 0.4)
 
     @pytest.mark.parametrize('z', [68, 72, 75])
     def test_steep_side_of_the_root_is_a_drop(self, z):

@@ -732,7 +732,6 @@ class ApproachWalk:
         if frame < self._approach_stepped + ROUTE_STEP_SEEN:
             return
         joystick.camera = 0.
-        begin = time.time()
         off = ROUTE_ROUND[self._approach_steps % len(ROUTE_ROUND)]
         if off is None:
             # Over what stops her, but not off an edge: a jump goes that far with its run-out
@@ -741,13 +740,16 @@ class ApproachWalk:
         elif off and position.free(bearing + off, ROUTE_SIDE) > 0.8:
             bearing, jump = bearing + off, False
         self._approach_step_from = None if turned else (target.point, target.distance)
+        # She stands until the step is chosen, that takes a moment
         if jump:
+            begin = time.time()
             joystick.steer(bearing, run=True)
             joystick.jump()
             position.jump(bearing)
             seconds = ROUTE_STEP_JUMP
         else:
             bearing, seconds = position.step(bearing, ROUTE_STEPS if straight else ROUTE_STEPS[-1:])
+            begin = time.time()
         joystick.push(bearing, seconds, run=True)
         self._approach_stepped = time.time()
         position.steer(begin, bearing, MotionModel.RUN_SPEED)
