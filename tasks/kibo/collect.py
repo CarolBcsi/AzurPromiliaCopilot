@@ -23,8 +23,7 @@ from module.config.config_file import ConfigFile
 from module.turns import time_up
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.kibo.farm import (
-    FarmSpot, FarmState, REFILL_SECONDS, _camp_height, _camp_heights, _region_id, log_plan,
-    select_next_farm_spot)
+    FarmSpot, FarmState, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.progress import LIMIT
@@ -297,7 +296,10 @@ class KiboCollectMixin:
         wanted = first | more
         ready = [s for s in stops if wanted & set(s.wants) and state.ready.get(s.key, 0.) <= now
                  and s.key not in unreachable and s.key not in done
-                 and state.missed.get(s.key, 0) < MISSED_VISITS]
+                 and state.missed.get(s.key, 0) < MISSED_VISITS
+                 # A camp that came back shows its kibo only after a teleport
+                 and not (self._farm_synced_at and state.resync.get(s.key)
+                          and state.ready.get(s.key, 0.) > self._farm_synced_at)]
         ready = [s for s in ready if first & set(s.wants)] or ready
         plane = min((planes.index(s.plane) for s in ready), default=0)
         return [s for s in ready if s.plane == planes[plane]]
@@ -413,11 +415,13 @@ class KiboCollectMixin:
             result = self.collect_visit(stop, card=card, reserve=reserve, goal=goal)
             near_only = self.farm_near_only and result == 'none'
             if not near_only:
-                state.learn(stop, result != 'none', refill=REFILL_SECONDS)
+                state.learn(stop, result != 'none', refill=stop.reborn_seconds)
             missed = state.missed[stop.key] = state.missed.get(stop.key, 0) + 1 if result == 'missed' else 0
             now = time.time()
-            state.ready[stop.key] = max(now + REFILL_SECONDS, stop.back(now)) if result == 'caught' else now + (
-                MISSED_RETRY if missed == 1 else EMPTY_RETRY)
+            if result == 'caught':
+                state.wait_respawn(stop, stop.back(now))
+            else:
+                state.wait_kibo(stop, now + (MISSED_RETRY if missed == 1 else EMPTY_RETRY))
             if near_only:
                 state.walk_given_up(stop)
             if missed >= MISSED_VISITS:

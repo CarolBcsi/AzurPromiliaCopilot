@@ -3,11 +3,11 @@ KiboCatch: the daily 星结1只奇波 and the weekly 星结10只 / battle pass �
 world.
 
 Where: the camps of kibo within 200 m of the landings (tasks/kibo/target.py), ranked by APC's own visit log: the share
-of visits that found a kibo, a day off after a catch there (KiboSpotLog.value), and by their time. A camp far above the
-team (LEVEL_MARGIN) is left out by the level the tables have for it at the level of the map, one a little above comes
-last, and the level on the plate decides before a kibo is walked to (kibo_beatable). The route planner orders the spots
-in legs, the navigator runs them; a kibo plate seen on the way while on foot stops the walk and is caught there
-(is_kibo_on_way).
+of visits that found a kibo, later after a catch there until the camp is back (KiboSpotLog.value), and by their time.
+A camp far above the team (LEVEL_MARGIN) is left out by the level the tables have for it at the level of the map, one a
+little above comes last, and the level on the plate decides before a kibo is walked to (kibo_beatable). The route
+planner orders the spots in legs, the navigator runs them; a kibo plate seen on the way while on foot stops the walk and
+is caught there (is_kibo_on_way).
 
 When: the week's target is spread over the days left (week_days_left), a run lasts at most TimeLimit minutes and
 comes back 4 hours later when the day's share is not caught yet.
