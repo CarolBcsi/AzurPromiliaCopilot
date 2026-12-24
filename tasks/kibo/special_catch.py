@@ -36,7 +36,6 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON
 from tasks.explore.minigames.camp_labels import read_labels
 from tasks.kibo.catch import AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, KNOCK_OUTS, AimStopped, wild_fly_sweep
-from tasks.kibo.farm import SHINY_THROWS
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.kibo import KiboCatch
@@ -1755,7 +1754,7 @@ class SpecialKiboCatch(KiboCatch):
             '' if limit is None else f'{limit.current_time():.0f} s of {limit.limit:.0f}']))
         self.special_frame('star')
 
-    def special_throw(self, throws=SHINY_THROWS, min_rate=0.):
+    def special_throw(self, throws, min_rate=0.):
         """
         Star-link at what is in the middle of the screen. Its own auto battle and kibo do not hit it.
 
@@ -2453,7 +2452,7 @@ class SpecialKiboCatch(KiboCatch):
             if marker is None:
                 zh, en = self.special_place or ('', '')
                 if gone is not False:
-                    action = '标记出现过，走过去没有找到', 'its marker showed, not found there'
+                    action = '看到过它，走过去没有找到', 'it was seen, not found there'
                 else:
                     action = (f'它还在，在{zh}，走不过去，没有抓到' if zh else '它还在附近，走不过去，没有抓到',
                               f'it is still there, {en}, no way to it, not caught' if en

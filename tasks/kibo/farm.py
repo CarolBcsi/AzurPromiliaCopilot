@@ -23,7 +23,7 @@ from tasks.combat.boss_catch import boss_card_choice, is_boss_catchable
 from tasks.kibo.catch import KNOCK_OUTS
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
-from tasks.kibo.special import LEFT_SECONDS
+from tasks.kibo.special import LEFT_SECONDS, is_special_left
 from tasks.kibo.target import (
     FIGHT_REBORN_SECONDS, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights, camp_reborn,
     figure_species, near_world_boss, only_found)
@@ -108,8 +108,6 @@ KILL_ATTACK_INTERVAL = 0.35
 FARM_EMPTY_PAUSE = 1200
 # A kibo that got away from the throws at a spot: the spot again after this many seconds
 MISSED_RETRY_SECONDS = 45
-# Throws at a special kibo (异色 / 闪光 / 星彩): until caught or no card is left
-SHINY_THROWS = 30
 # Prefer waiting out a short boss respawn (<= 65 s) rather than thrashing away to camps mid-boss-cap
 BOSS_WAIT_PREFER_SECONDS = 65.0
 # Merge co-located `fight` camps across evolution stages within this radius (m) into one stop
@@ -984,7 +982,6 @@ class KiboFarmMixin(WalkLimitMixin):
     kibo_farm_next = None
     # The run in progress, and the special kibo name of the target being caught ('' for a plain one)
     _farm_stats = None
-    farm_target_shiny = ''
     # time.time() of the last teleport, which makes the client show every respawn around the landing
     _farm_synced_at = 0.
     # time.time() of the last look at the big map for special kibo markers (shiny hunt)
@@ -1183,9 +1180,8 @@ class KiboFarmMixin(WalkLimitMixin):
 
     def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5, goal=None):
         """
-        Catch one kibo at a camp. Every kibo here is caught by star-link, nothing is attacked:
-        a special one among them is caught like the others, with the throws kept up until it is caught or no card
-        is left (SHINY_THROWS).
+        Catch one kibo at a camp. Every kibo here is caught by star-link, nothing is attacked. One whose plate names a
+        special kibo gets no card of the farm, see farm_special_spot().
 
         The kibo is found by its plate (the butterflies of the 雾叶密林 camps carry the plate icon like the walking
         kibo, live 12-20), approached and aimed at under its plate. Without a plate in sight, an aggroed kibo shows
@@ -1194,11 +1190,11 @@ class KiboFarmMixin(WalkLimitMixin):
 
         Args:
             goal (int): Star-link catches wanted of a species: kibo whose plate names one that has them are passed
-                over, and no card goes on one whose lock panel shows them; a special kibo is caught all the same.
-                None to catch any
+                over, and no card goes on one whose lock panel shows them. None to catch any
 
         Returns:
-            str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused', 'full' (see goal)
+            str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused', 'full' (see goal),
+                'special' if a special kibo was left here
 
         Pages:
             in: page_main, at the spot
@@ -1217,7 +1213,6 @@ class KiboFarmMixin(WalkLimitMixin):
         if card == 'cheapest' and card_min > 0:
             extra['card_min_index'] = card_min
 
-        self.farm_target_shiny = ''
         throws = max_throws
         throw_card = card
         look = {}
@@ -1231,11 +1226,7 @@ class KiboFarmMixin(WalkLimitMixin):
             if name:
                 logger.attr('KiboPlateName', name)
             if is_shiny_name(name):
-                self.farm_target_shiny = name
-                throws = SHINY_THROWS
-                extra.pop('goal', None)
-                logger.warning(f'Special kibo on the plate: {name}, star-link only until caught')
-                self.farm_shiny_found('seen', name)
+                return self.farm_special_spot(name, bearing)
             plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
             seen = KiboSpecies.find_ocr(name) if name and goal is not None else None
             species = seen or spot.species
@@ -1287,9 +1278,44 @@ class KiboFarmMixin(WalkLimitMixin):
             self._farm_card_min[kind] = max(card_min, self.last_card_min_index)
         if res == 'caught':
             name = getattr(self, 'caught_name', '') or ''
-            if is_shiny_name(name) or self.farm_target_shiny:
-                self.farm_shiny_found('caught', name or self.farm_target_shiny)
+            if is_shiny_name(name):
+                self.farm_shiny_found('caught', name)
         return res
+
+    def farm_special_spot(self, name, bearing):
+        """
+        A plate at a spot of the farm names a special kibo. What happens is up to the player's SpecialKibo settings, as
+        on every walk: the choice for its kind, the cards, how many and how many stay, and an aim that throws at
+        nothing beside it. Up to 0.4.25 the farm threw up to 30 of its own cheapest cards, whatever the choice was.
+
+        Args:
+            name (str): As read off the plate
+            bearing (float): World bearing of the plate
+
+        Returns:
+            str: 'missed' if it is caught or gone, another kibo may stand here; 'special' if it was left
+
+        Pages:
+            in: page_main
+            out: page_main, on foot
+        """
+        if is_special_left(self.minimap.plane, self.minimap.position):
+            # Its marker need not show for the second visit: CatchCards is for one kibo, not for each visit
+            logger.info(f'Special kibo on the plate: {name}, left a while ago')
+            return 'special'
+        logger.warning(f'Special kibo on the plate: {name}, SpecialKibo decides')
+        if self._farm_stats is not None:
+            self._farm_stats.shiny('seen', name)
+        # The look round turned on while the plate was read
+        self.joystick.camera_rest()
+        self.camera_set(bearing, threshold=10)
+        self.device.screenshot()
+        self.special_look_now()
+        self.control_release()
+        if self.special_sight is None:
+            # The plate was the second sign: it is searched for, and rests here if it is not found
+            self.special_once = None
+        return 'missed' if self.handle_special_marker() else 'special'
 
     def farm_plain_names(self, spot):
         """
@@ -1804,6 +1830,11 @@ class KiboFarmMixin(WalkLimitMixin):
                     # Not empty: she was hit before a card flew
                     res = 'missed'
                 near_only = self.farm_near_only and res == 'none'
+                if res == 'special':
+                    # Left as the player set it: no fight and no other throw around it for a while
+                    state.ready[spot.key] = now_fn() + LEFT_SECONDS
+                    state.save()
+                    continue
                 if res in ('none', 'caught', 'missed', 'killed') and not near_only:
                     state.learn(spot, res != 'none')
                 now_ts = now_fn()
