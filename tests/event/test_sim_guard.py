@@ -46,19 +46,25 @@ def watch(main, monkeypatch):
 
 
 class Clock:
-    """Every look at a timer is a second later"""
+    """Every look at a timer is half a second later, with less a page that stays is looked at for minutes"""
 
     def __init__(self):
         self.now = 1000.
 
     def __call__(self):
-        self.now += 0.05
+        self.now += 0.5
         return self.now
 
 
 @pytest.fixture
 def fast(monkeypatch):
     monkeypatch.setattr('alasio.base.timer.time.perf_counter', Clock())
+
+
+@pytest.fixture
+def still(monkeypatch):
+    """The page of the test stays as it is"""
+    monkeypatch.setattr(ScreenshotDevice, 'screenshot', lambda self: self.image)
 
 
 class TestEarly:
@@ -406,7 +412,8 @@ class TestEnter:
                             if main.sim.id == 60001 else done.append(('play', 60002)) or False)
         proof, counts = [], []
         monkeypatch.setattr(main, 'sim_claim', lambda: setattr(main, 'sim_claimed', not proof or proof.pop()) or [])
-        monkeypatch.setattr(main, 'sim_read_endings', lambda: counts.pop() if counts else 5)
+        monkeypatch.setattr(main, 'sim_count_endings', lambda: counts.pop() if counts else 5)
+        monkeypatch.setattr(main, 'sim_read_endings', lambda: 5)
         monkeypatch.setattr(main, 'sim_read_memories', lambda count: set(main.sim.ends))
         monkeypatch.setattr(main, 'sim_endless', lambda missions: False)
         monkeypatch.setattr(main, 'appear', lambda *_, **__: False)
@@ -429,6 +436,28 @@ class TestEnter:
         main.config.EventSim.Goal = 'rewards'
         monkeypatch.setattr(sim, 'server_day', lambda: '2030-01-01')
         assert not main.sim_done_today(60001)
+
+    @image('event/sim/sim_hub_day_60002.webp')
+    def test_endings_are_read_twice(self, main: EventSim, monkeypatch, fast, still):
+        """CN 刃鸣 2026-12-24 17:55:45: 1/5 while the page came in, it was 4/5"""
+        main.sim_load(60002)
+        for reads, count in (([1, 4, 4], 4), ([None, 7, 7, 5, 5], 5), ([0, 0], 0)):
+            reads = iter(reads)
+            monkeypatch.setattr(main, 'sim_read_endings', lambda reads=reads: next(reads))
+            assert main.sim_count_endings() == count
+        # Without it an ending that is reached would be played again
+        monkeypatch.setattr(main, 'sim_read_endings', lambda: None)
+        with pytest.raises(GameStuckError, match='number of endings'):
+            main.sim_count_endings()
+
+    @image('event/sim/sim_hub_day_60002.webp')
+    def test_memories_come_in_one_by_one(self, main: EventSim, monkeypatch, still):
+        main.sim_load(60002)
+        shown = iter([set(), {201, 202}, {201, 202, 203}, {201, 202, 203}])
+        monkeypatch.setattr(main, 'sim_hub_open', lambda button: None)
+        monkeypatch.setattr(main, 'sim_hub_back', lambda: None)
+        monkeypatch.setattr(main, 'sim_memories_shown', lambda: next(shown))
+        assert main.sim_read_memories(2) == {201, 202, 203}
 
 
 class TestClaim:
@@ -796,7 +825,7 @@ class TestFirstRun:
 
     @pytest.mark.parametrize('late', [False, True])
     @image('event/sim/sim_first_60002.webp')
-    def test_play(self, main: EventSim, monkeypatch, fast, late):
+    def test_play(self, main: EventSim, monkeypatch, fast, still, late):
         """Straight to the first direction, also when the time is up: there is no other way off the page"""
         clicks = watch(main, monkeypatch)
         for name in ('sim_claim', 'sim_endless', 'sim_hub_open', 'sim_grow'):
@@ -867,7 +896,7 @@ class TestInterrupted:
         monkeypatch.setattr(main, 'sim_run_over', lambda: True)
         monkeypatch.setattr(main, 'sim_hub_guides', lambda: None)
         monkeypatch.setattr(main, 'sim_locked', lambda: False)
-        monkeypatch.setattr(main, 'sim_read_endings', lambda: 5)
+        monkeypatch.setattr(main, 'sim_count_endings', lambda: 5)
         monkeypatch.setattr(main, 'sim_read_memories', lambda count: set(main.sim.ends))
         monkeypatch.setattr(main, 'sim_claim', lambda: order.append('claim') or [])
         monkeypatch.setattr(main, 'sim_endless', lambda missions: order.append('endless'))

@@ -565,7 +565,7 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         while True:
             record = self.sim_record()
             running = self.appear(SIM_HUB_RUNNING)
-            count = None if running else self.sim_read_endings()
+            count = None if running else self.sim_count_endings()
             # For every goal and also when the time is up: it spends nothing and leaves nothing to choose.
             # Before the first ending the other pages are locked and have nothing to give
             missions = [] if running or count == 0 else self.sim_claim()
