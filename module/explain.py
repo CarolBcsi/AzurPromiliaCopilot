@@ -321,12 +321,12 @@ EXPLAIN = _table({
          'To change the order or keep the points, use Shops > Event Shop today'),
     ),
     'shop_off': (
-        ('自动买东西现在默认关闭，已经停了', 'Buying is off by default now and has stopped'),
-        ('花掉的货币拿不回来，所以要不要自动买由你决定；每周、每月限购的东西这段时间不会买',
-         'What is spent cannot be got back, so it is your choice; goods with a weekly or monthly limit are not bought '
-         'meanwhile'),
-        ('想继续自动买，先看一遍「商店」页里的购买类别，再打开下面这些开关',
-         'To go on buying, look at the classes on the page Shops, then turn on the switches named below'),
+        ('自动买东西现在默认关闭', 'Buying is off by default now'),
+        ('花掉的货币拿不回来，所以要不要自动买由你决定。下面这些现在是关着的，每周、每月限购的东西也不会自动买',
+         'What is spent cannot be got back, so it is your choice. What is named below is off, goods with a weekly or '
+         'monthly limit are not bought either'),
+        ('想自动买的话，先看一遍「商店」页里的购买类别，再打开下面这些开关',
+         'To have APC buy, look at the classes on the page Shops, then turn on the switches named below'),
     ),
     'event_shop_closing': (
         ('活动商店快关了，APC 不会替你买', 'An event shop closes soon and APC does not buy there'),

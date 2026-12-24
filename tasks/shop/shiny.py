@@ -70,16 +70,19 @@ class ShinyShop(ShopClerk):
         What other tasks (gifts, totems) leave to 闪亮奇珍. Its settings and its counter are groups of the task Shop.
 
         Returns:
-            int: Coins 闪亮奇珍 keeps for itself: its reserve and what is left of its weekly budget
+            int: Coins 闪亮奇珍 keeps for itself: its reserve and, while APC buys there, the rest of its weekly
+                budget
         """
-        reserve = self.config.cross_get('Shop', 'ShopShiny', 'CoinReserve', default=20000)
+        reserve = int(self.config.cross_get('Shop', 'ShopShiny', 'CoinReserve', default=20000))
+        if not all(self.config.cross_get('Shop', group, 'Enable') for group in ('Scheduler', 'ShopShiny')):
+            return reserve
         weekly = self.config.cross_get('Shop', 'ShopShiny', 'WeeklySpend', default=50000)
         spent_week = self.config.cross_get('Shop', 'ShopShinySpent', 'Value', default=0)
         # Shop resets its counter when it runs, Home comes before it on Monday: last week's spending is over
         time = self.config.cross_get('Shop', 'ShopShinySpent', 'Time', default=None)
         if time is not None and time < self.config.servertime.get_last_update('weekday1-04:00'):
             spent_week = 0
-        return int(reserve) + max(int(weekly) - int(spent_week), 0)
+        return reserve + max(int(weekly) - int(spent_week), 0)
 
     def shiny_goto(self):
         """

@@ -6277,11 +6277,11 @@
     "CoinReserve": {
       "zh-CN": {
         "name": "保留硬币",
-        "help": "买礼物后至少保留的闪亮的硬币，另外还保留闪亮奇珍自己的保留量和本周剩余预算。"
+        "help": "买礼物后至少保留的闪亮的硬币，另外还留下闪亮奇珍的硬币储备；自动在闪亮奇珍购物时，也留下它本周剩余的预算。"
       },
       "en-US": {
         "name": "Coin reserve",
-        "help": "Shiny Coins kept after buying gifts, on top of what Shiny Treasures keeps (its reserve and the rest of its weekly budget)."
+        "help": "Shiny Coins kept after buying gifts, on top of the reserve of Shiny Treasures and, while APC buys there, the rest of its weekly budget."
       }
     }
   },

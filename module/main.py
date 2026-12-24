@@ -546,7 +546,8 @@ class Scheduler(TaskEntryGenerated):
 
     def _tell_event_shop_closing(self):
         """
-        Say once that the shop of an event closes within days while APC does not buy there: its currency ends with it
+        Say once that the shop of an event closes within days while APC does not buy there: its currency ends with it.
+        `shop_closing` in the record: 'logged' until a message was sent as well
         """
         if all(self.config.cross_get('Shop', group, 'Enable') for group in ('Scheduler', 'ShopEvent')):
             return
@@ -555,20 +556,27 @@ class Scheduler(TaskEntryGenerated):
         for ident, record in event_records(self.config).items():
             event = GameEvent.find_or_none(int(ident))
             # `tab`: the event is there for this account, its stages were played for the points
-            if event is None or not event.points or not record.get('tab') or record.get('shop_closing'):
+            if event is None or not event.points or not record.get('tab'):
+                continue
+            told = record.get('shop_closing')
+            if told == 'sent':
                 continue
             _, end = event_window(self.config, event.id)
             if end is None or not timedelta() < end - getnow() < EVENT_SHOP_CLOSING:
                 continue
+            reason, until = explain('event_shop_closing'), f'{end.astimezone():%m-%d %H:%M}'
+            if told is None:
+                logger.warning(f'{event.cn}: {reason.title()}。{reason.cause()}。{reason.step()}。活动结束：{until}')
             lang = notify.notify_lang(self.config)
-            until = notify.text(lang, '活动结束：', 'The event ends: ') + f'{end.astimezone():%m-%d %H:%M}'
-            if self._send_explained('need_you', explain('event_shop_closing'), title=f'{event.text(lang)}: ',
-                                    extra=(until,)):
-                event_record_set(self.config, event.id, shop_closing=True)
+            now = 'sent' if self._send_explained(
+                'need_you', reason, title=f'{event.text(lang)}: ',
+                extra=(notify.text(lang, '活动结束：', 'The event ends: ') + until,)) else 'logged'
+            if now != told:
+                event_record_set(self.config, event.id, shop_closing=now)
 
     def _tell_shop_off(self):
         """
-        Whoever had the tasks of BUYING running is told that they stopped to buy, at the first start after the update:
+        Whoever had the tasks of BUYING running is told which of them do not buy, at the first start after the update:
         later a switch that is off is the player's own doing
         """
         file = ConfigFile(self.config, 'shop_off')

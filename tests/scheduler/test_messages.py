@@ -255,11 +255,16 @@ class TestHistory:
         scheduler._history_done('Dungeon', True, None)
         assert sent == []
         switches.update(Scheduler=False)
+        # Without a way to send it the log has it, once, and it is tried again
+        with monkeypatch.context() as m:
+            m.setattr('module.notify.send', lambda *args: False)
+            scheduler._history_done('Dungeon', True, None)
+        assert records['10001']['shop_closing'] == 'logged'
         for _ in range(2):
             scheduler._history_done('Dungeon', True, None)
         (event, title, lines), = sent
         assert event == 'need_you' and title.startswith('祖灵战歌: ') and lines[-1].startswith('活动结束：')
-        assert records['10001']['shop_closing'] is True
+        assert records['10001']['shop_closing'] == 'sent'
 
     def test_buying_that_went_off_with_the_update_is_told_once(self, monkeypatch, scheduler, sent):
         ran = getnow() - timedelta(hours=8)
