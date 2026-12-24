@@ -331,7 +331,7 @@ def test_pl10219_night_arc_after_attempt_seven_is_visible_before_the_downstroke(
 def test_standing_tower_opens_its_chest_and_never_demolishes(monkeypatch, rows, checked, opened):
     import numpy as np
 
-    from tasks.explore.minigames import rewards, totem_demolish
+    from tasks.explore.minigames import totem_demolish
     from tasks.explore.minigames.runner import OCR_MG_INTERACT, WorldMinigames
 
     spec = minigame_spec(10224)
@@ -345,9 +345,10 @@ def test_standing_tower_opens_its_chest_and_never_demolishes(monkeypatch, rows, 
     monkeypatch.setattr(totem_demolish, 'chests_checked', lambda *a: checked)
     marked = MagicMock()
     monkeypatch.setattr(totem_demolish, 'mark_chests_checked', marked)
-    monkeypatch.setattr(totem_demolish, 'may_demolish', lambda *a: False)
+    monkeypatch.setattr(totem_demolish, 'closed_chests', lambda *a: [])
+    monkeypatch.setattr(totem_demolish, 'three_stars', lambda *a: None)
     collect = MagicMock(return_value=FAILED)
-    monkeypatch.setattr(rewards, 'collect_result', collect)
+    monkeypatch.setattr(totem_demolish, 'collect_result', collect)
     assert WorldMinigames.solve_t16_zuzanka_stack(ui, spec) == FAILED
     if opened:
         collect.assert_called_once_with(ui, spec, gold=False)
