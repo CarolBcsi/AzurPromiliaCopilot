@@ -419,6 +419,7 @@ class SimRun(SimShop, EventPage):
         best = max(worth, key=worth.get)
         rest = self.policy.rest_worth(state)
         state.gain = state.gain * 0.8 + sum(self.sim_views[best].gains.values()) * 0.2
+        logger.attr('SimFail', {i + 1: view.fail for i, view in sorted(self.sim_views.items())})
         logger.attr('SimWorth', {**{i + 1: round(v, 1) for i, v in sorted(worth.items())}, 'rest': round(rest, 1)})
         return 'rest' if rest > worth[best] else best
 
