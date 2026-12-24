@@ -13,8 +13,8 @@ from alasio.ext.path import PathStr
 
 from module import pause
 from module.exception import (
-    BrowserInUseError, GameMaintenanceError, GameNotRunningError, GameStuckError, RequestHumanTakeover, ScriptError,
-    GameUpdateError, TaskStop, session_terminated)
+    BrowserInUseError, CloudChannelError, GameMaintenanceError, GameNotRunningError, GameStuckError, GameUpdateError,
+    RequestHumanTakeover, ScriptError, TaskStop, session_terminated)
 from module.main import IDLE_RETRY, Scheduler, _RestartCalled
 from module.pause import PauseRecord
 
@@ -288,6 +288,15 @@ class TestRestart:
         assert scheduler.paused == [('RestartGame', 'game_not_running')]
         scheduler._run_task('RestartGame')
         assert 'Freebies' not in scheduler.config.called
+
+    def test_no_cloud_machine_logs_in(self, scheduler):
+        """25 machines in a row, a quarter of an hour: told at once, and longer waits than for a game that crashed"""
+        scheduler.errors['RestartGame'] = [CloudChannelError('None of 25 Bilibili cloud machines could log in')] * 4
+        for _ in range(4):
+            scheduler._run_task('RestartGame')
+        assert scheduler.waits == [10, 30, 60, 60]
+        assert scheduler.paused == [('RestartGame', 'cloud_channel')]
+        assert scheduler._run_task('RestartGame') is True
 
     def test_browser_in_use(self, scheduler):
         """Another APC plays: wait for it however long it takes, then go on"""

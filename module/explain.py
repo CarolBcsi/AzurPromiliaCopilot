@@ -229,6 +229,15 @@ EXPLAIN = _table({
         ('同一个配置开了两个 APC', 'Two APC run with the same config'),
         ('关掉另一个 APC；这一个会自己继续', 'Close the other APC; this one goes on by itself'),
     ),
+    'cloud_channel': (
+        ('B 站云游戏暂时登录不了', 'Bilibili cloud gaming can not log in for now'),
+        ('连续换了很多台云端机器，每一台都没有回应登录；这种机器在 B 站云游戏里很常见，多半不是你的设置有问题',
+         'Many cloud machines were tried and none of them answered the login; such machines are common in Bilibili '
+         'cloud gaming, it is most likely not a matter of your settings'),
+        ('不用处理，APC 过一会儿自己再试。几个小时都不行的话，用手机哔哩哔哩 App 打开云游戏看能不能进。' + FEEDBACK[0],
+         'Nothing to do, APC tries again later. If it does not work for hours, see if the cloud game opens in the '
+         'Bilibili app on your phone. ' + FEEDBACK[1]),
+    ),
     # A task
     'stuck': (
         ('卡在一个画面不动了', 'Stuck on one screen'),

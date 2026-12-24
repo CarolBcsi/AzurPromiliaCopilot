@@ -68,6 +68,13 @@ class BrowserInUseError(GameNotRunningError):
     pass
 
 
+class CloudChannelError(GameNotRunningError):
+    """
+    Every cloud machine of a start came without a working login channel: a matter of the platform, tried again later
+    """
+    pass
+
+
 class NeedPlayerError(RequestHumanTakeover):
     """
     Only the player can go on from here. `key` names the case, module/explain.py says what happened and what to do
@@ -182,6 +189,7 @@ def session_terminated(prefix, message):
 __all__ = [
     'SCHEDULER_ERRORS',
     'BrowserInUseError',
+    'CloudChannelError',
     'EmulatorNotRunningError',
     'FieldCombatBlockedError',
     'GameBugError',

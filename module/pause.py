@@ -26,8 +26,9 @@ from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
 from module.exception import (
-    BrowserInUseError, EmulatorNotRunningError, GameBugError, GameMaintenanceError, GameNotRunningError,
-    GamePageUnknownError, GameStuckError, GameTooManyClickError, GameUpdateError, GuideWaitsError, OtherDeviceError)
+    BrowserInUseError, CloudChannelError, EmulatorNotRunningError, GameBugError, GameMaintenanceError,
+    GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError, GameUpdateError,
+    GuideWaitsError, OtherDeviceError)
 
 # Failures in a row that are retried at once
 RETRY = 1
@@ -44,10 +45,11 @@ RESTART_MINUTES = (0, 1, 5, 10, 20, 30)
 # The maintenance of 12-17 took 5 h. To look if another APC still uses the cloud browser launches nothing. An update of
 # the client is there after a restart, unless the player has to install a new version. The player on another device has
 # the minutes of ErrorHandling.OtherDeviceMinutes. A guide over the main screen takes the player a minute: the game is
-# looked at after these minutes and only restarted if the guide is gone, see Scheduler._guide_wait_over()
+# looked at after these minutes and only restarted if the guide is gone, see Scheduler._guide_wait_over(). A start of
+# the Bilibili cloud game without one working machine took a quarter of an hour and cloud time: longer waits
 WAIT_MINUTES = {
     'maintenance': (5, 10, 20, 30), 'browser_in_use': (1, 2, 5), 'game_update': (0, 5, 10, 30), 'other_device': (30,),
-    'guide_waits': (10, 30, 60)}
+    'guide_waits': (10, 30, 60), 'cloud_channel': (10, 30, 60)}
 # Hours of other failed restarts in a row that end the scheduler
 RESTART_GIVE_UP = 12
 # Restarts in a row that end at a guide of the game, the next one ends the scheduler
@@ -62,6 +64,7 @@ STOP_TASKS = 3
 REASONS = (
     (GameMaintenanceError, 'maintenance'),
     (BrowserInUseError, 'browser_in_use'),
+    (CloudChannelError, 'cloud_channel'),
     (GameUpdateError, 'game_update'),
     (OtherDeviceError, 'other_device'),
     (GameNotRunningError, 'game_not_running'),

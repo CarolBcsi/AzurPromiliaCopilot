@@ -50,7 +50,8 @@ from module.device.cloud_patch import mask_uid
 from module.device.control import TouchBuilder, drag_wait, ensure_int, ensure_time, insert_swipe, point2str
 from module.device.device import StuckAndClickMixin
 from module.device.screenshot import SCREEN_SIZE, limit_in
-from module.exception import GameNotRunningError, NeedPlayerError, RequestHumanTakeover, session_terminated
+from module.exception import (
+    CloudChannelError, GameNotRunningError, NeedPlayerError, RequestHumanTakeover, session_terminated)
 
 # ---------------------------------------------------------------------------
 # Protocol constants (from Bilibili Android client & Haima HMCP SaaS SDK)
@@ -122,11 +123,26 @@ HAIMA_KEY_BACK = 158  # Android KEYCODE_BACK (4) -> 0x9e
 MIN_CLOUD_VIDEO_SIZE = (320, 180)
 QUEUE_WAIT_TIMEOUT = 900.0
 STREAM_WARMUP_TIMEOUT = 25.0
+# The login channel of a cloud machine. Measured by the author of PR #45 on 40 machines: a healthy one binds twice, 386
+# to 418 ms apart, asks for the login and confirms it 64 to 140 ms after our token; three of four bind once and never
+# confirm. The next machine takes 30 to 40 s, a healthy one given up costs several of them: seconds are saved only
+# where a slow connection can not look like a dead machine
 CLOUD_SSO_MAX_ATTEMPTS = 25
+# After a single bind: no second one and no init
+CLOUD_SSO_SINGLE_BIND_TIMEOUT = 1.5
+# After a single bind: our token is not confirmed
+CLOUD_SSO_TOKEN_TIMEOUT = 1.0
+# After a single bind: init, but no initLogin that the token could answer
 CLOUD_SSO_INIT_TIMEOUT = 2.0
-CLOUD_SSO_SINGLE_BIND_TIMEOUT = 3.0
+# After init on a machine that did bind twice: all of these were healthy, a slow answer is waited for
+CLOUD_SSO_HEALTHY_TIMEOUT = 5.0
+# No measurement says how late the first bind of a healthy machine may come (12-24: 14 s after the picture on a dead
+# one, the game has to start first)
 CLOUD_SSO_NO_BIND_TIMEOUT = 35.0
 CLOUD_SSO_TOTAL_TIMEOUT = 45.0
+# Between two machines. The platform still saves the last session then, code 2007 of a start that comes too early costs
+# HAIMA_ARCHIVE_RETRY_INTERVAL
+CLOUD_SSO_NEXT_PAUSE = 2.0
 HAIMA_ARCHIVE_RETRY_INTERVAL = 3.0
 HAIMA_ARCHIVE_MAX_RETRIES = 10
 
@@ -1128,6 +1144,8 @@ class _HaimaWS:
         if parsed.query:
             target += '?' + parsed.query
         raw_sock = socket.create_connection((host, port), timeout=timeout)
+        # The address behind the host name, one name may stand for several servers
+        self.peer = str(raw_sock.getpeername()[0])
         if parsed.scheme == 'wss':
             ctx = ssl.create_default_context()
             self._sock = ctx.wrap_socket(raw_sock, server_hostname=host)
@@ -1728,9 +1746,16 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         self._pending_cloud_login = False
         self._cloud_sdk_bind_count = 0
         self._cloud_sdk_first_bind_ts = 0.0
+        self._cloud_sdk_second_bind_ts = 0.0
         self._cloud_sdk_first_init_ts = 0.0
+        self._cloud_login_ts = 0.0
+        self._cloud_confirm_ts = 0.0
         self._stream_live_ts = 0.0
         self._cloud_sso_confirmed = False
+        # For the log only, see _cloud_sso_facts()
+        self._access_server = ''
+        self._rsa_ack_from = ''
+        self._archive_waits = 0
 
     def _sleep_interruptible(self, seconds: float) -> None:
         deadline = time.monotonic() + max(0.0, seconds)
@@ -1742,6 +1767,64 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 return
             time.sleep(min(0.25, rem))
 
+    def _cloud_sso_dead(self, now: float, start_ts: float) -> str:
+        """
+        Args:
+            now: time.monotonic()
+            start_ts: When the picture came
+
+        Returns:
+            str: Why this cloud machine will not log in any more, '' while it still may
+        """
+        bind, init, token = self._cloud_sdk_first_bind_ts, self._cloud_sdk_first_init_ts, self._cloud_login_ts
+        if self._cloud_sdk_bind_count >= 2:
+            if init and now - init >= CLOUD_SSO_HEALTHY_TIMEOUT:
+                return f'bound_twice_unanswered_{now - init:.1f}s'
+        elif init:
+            # A healthy machine has bound twice before its init
+            matured = not bind or now - bind >= CLOUD_SSO_SINGLE_BIND_TIMEOUT
+            if token and matured and now - token >= CLOUD_SSO_TOKEN_TIMEOUT:
+                return f'token_unanswered_{now - token:.1f}s'
+            if now - init >= CLOUD_SSO_INIT_TIMEOUT:
+                return f'init_unanswered_{now - init:.1f}s'
+        elif bind:
+            if now - bind >= CLOUD_SSO_SINGLE_BIND_TIMEOUT:
+                return f'single_bind_no_init_{now - bind:.1f}s'
+        elif now - start_ts >= CLOUD_SSO_NO_BIND_TIMEOUT:
+            return f'no_sdk_bind_{now - start_ts:.1f}s'
+        if now - start_ts >= CLOUD_SSO_TOTAL_TIMEOUT:
+            return f'sso_timeout_{now - start_ts:.1f}s'
+        return ''
+
+    def _cloud_sso_facts(self) -> str:
+        """
+        What tells a dead cloud machine from a healthy one, for the log: which server, who answered, how long each step
+        took. No id, token or key in it.
+        """
+        def took(start: float, end: float) -> str:
+            return f'{end - start:.2f}s' if start and end else '-'
+
+        return ', '.join((
+            f'server={self._access_server or "-"}',
+            f'binds={self._cloud_sdk_bind_count}',
+            f'picture>bind={took(self._stream_live_ts, self._cloud_sdk_first_bind_ts)}',
+            f'bind>bind2={took(self._cloud_sdk_first_bind_ts, self._cloud_sdk_second_bind_ts)}',
+            f'bind>init={took(self._cloud_sdk_first_bind_ts, self._cloud_sdk_first_init_ts)}',
+            f'init>token={took(self._cloud_sdk_first_init_ts, self._cloud_login_ts)}',
+            f'token>answer={took(self._cloud_login_ts, self._cloud_confirm_ts)}',
+            f'rsa_key ack from={self._rsa_ack_from or "-"}',
+            f'code 2007={self._archive_waits}',
+        ))
+
+    def _side_of(self, address: object) -> str:
+        """Which end of the login channel an address of a message is, without the session id in it"""
+        address = str(address or '')
+        if self._cid and address == self._cid:
+            return 'apc'
+        if self._cid and address == f'm_{self._cid}':
+            return 'game'
+        return 'other' if address else 'nobody'
+
     def _wait_for_cloud_sso(self) -> tuple[bool, str]:
         """Wait for Bilibili Cloud SDK SSO confirmation, failing fast on unhealthy Haima sessions."""
         start_ts = self._stream_live_ts or time.monotonic()
@@ -1752,21 +1835,10 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 return False, f'terminated: {self._terminated_reason}'
             if self._is_task_switched():
                 raise GameNotRunningError('Bilibili Cloud start cancelled by task switch')
-            now = time.monotonic()
-            if self._cloud_sdk_first_init_ts and (now - self._cloud_sdk_first_init_ts >= CLOUD_SSO_INIT_TIMEOUT):
-                return False, f'init_unanswered_{now - self._cloud_sdk_first_init_ts:.1f}s'
-            if (
-                self._cloud_sdk_first_bind_ts
-                and self._cloud_sdk_bind_count == 1
-                and not self._cloud_sdk_first_init_ts
-                and (now - self._cloud_sdk_first_bind_ts >= CLOUD_SSO_SINGLE_BIND_TIMEOUT)
-            ):
-                return False, f'single_bind_no_init_{now - self._cloud_sdk_first_bind_ts:.1f}s'
-            if not self._cloud_sdk_first_bind_ts and (now - start_ts >= CLOUD_SSO_NO_BIND_TIMEOUT):
-                return False, f'no_sdk_bind_{now - start_ts:.1f}s'
-            if now - start_ts >= CLOUD_SSO_TOTAL_TIMEOUT:
-                return False, f'sso_timeout_{now - start_ts:.1f}s'
-            time.sleep(0.25)
+            reason = self._cloud_sso_dead(time.monotonic(), start_ts)
+            if reason:
+                return False, reason
+            time.sleep(0.1)
 
     def app_start(self, verify_sso: bool = True) -> None:
         logger.hr('Bilibili Cloud start', level=2)
@@ -1787,6 +1859,9 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
 
         max_attempts = CLOUD_SSO_MAX_ATTEMPTS if verify_sso else 1
         last_reason = ''
+        if verify_sso:
+            logger.info('正在找一台能登录的云端机器。B 站云游戏里很多机器登录不了，通常要换几台，每台大约半分钟，'
+                        'APC 会自己换，不用停止')
         for attempt in range(1, max_attempts + 1):
             self._app_start_once(api, tok, bal, priority)
             if not verify_sso:
@@ -1795,19 +1870,22 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             if ok:
                 self.stuck_record_clear()
                 self.click_record_clear()
-                logger.info(f'Bilibili Cloud SSO verified on cid={self._cid} (attempt {attempt}/{max_attempts})')
+                logger.info(f'第 {attempt} 台云端机器可以登录，进入游戏')
+                logger.info(f'Cloud machine {attempt}/{max_attempts} logs in: {self._cloud_sso_facts()}')
                 return
             last_reason = reason
-            logger.warning(
-                f'Bilibili Cloud SDK SSO channel unhealthy on cid={self._cid} '
-                f'(bind_count={self._cloud_sdk_bind_count}, init_seen={bool(self._cloud_sdk_first_init_ts)}, '
-                f'reason={reason}); cycling to a fresh cloud instance ({attempt}/{max_attempts})'
-            )
+            going_on = attempt < max_attempts
+            # Nothing is wrong on this side: no warning, players took it for an error and stopped APC (issue #71)
+            if going_on:
+                logger.info(f'第 {attempt} 台云端机器登录不了，正在换下一台（最多试 {max_attempts} 台）。'
+                            f'这在 B 站云游戏里很常见，不是出错，APC 会自己继续，不用停止')
+            logger.info(f'Cloud machine {attempt}/{max_attempts} can not log in, this is common'
+                        f'{", trying the next one" if going_on else ""}: {self._cloud_sso_facts()}, reason={reason}')
             self._close_session(reason='SSO_CHANNEL_UNHEALTHY')
-            if attempt < max_attempts:
-                self._sleep_interruptible(2.0)
+            if going_on:
+                self._sleep_interruptible(CLOUD_SSO_NEXT_PAUSE)
 
-        raise GameNotRunningError(f'Bilibili Cloud SDK SSO failed after {max_attempts} attempts ({last_reason})')
+        raise CloudChannelError(f'None of {max_attempts} Bilibili cloud machines could log in (last: {last_reason})')
 
     def _app_start_once(self, api: BiliCloudApiClient, tok: dict, bal: dict, priority: int) -> None:
         self._close_session(reason='RESTART')
@@ -1889,6 +1967,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     break
                 except RuntimeError as e:
                     if 'code=2007' in str(e) and archive_try < HAIMA_ARCHIVE_MAX_RETRIES:
+                        self._archive_waits += 1
                         logger.info(
                             f'Haima previous cloud session archive still finalizing (code=2007), '
                             f'retrying in {HAIMA_ARCHIVE_RETRY_INTERVAL:.0f}s '
@@ -1925,6 +2004,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 raise RuntimeError(f'Failed to connect Haima Access WS: {last_ws_err}')
 
             self._access_ws = access_ws
+            self._access_server = access_ws.peer
             self._running = True
             self._access_thread = threading.Thread(target=self._access_ws_loop, name='BiliAccessWS', daemon=True)
             self._access_thread.start()
@@ -2065,6 +2145,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         last_ping = time.monotonic()
         last_log_q = -1
         seen_app_mids: set[tuple[str, str]] = set()
+        seen_status: set[str] = set()
         while not self._stop_event.is_set() and ws.is_open:
             now = time.monotonic()
             if now - last_ping >= 10.0:
@@ -2095,8 +2176,16 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     self._cloud_sdk_bind_count += 1
                     if not self._cloud_sdk_first_bind_ts:
                         self._cloud_sdk_first_bind_ts = time.monotonic()
-                    logger.info(f'Bilibili Cloud SDK channel bound (#{self._cloud_sdk_bind_count})')
+                    elif not self._cloud_sdk_second_bind_ts:
+                        self._cloud_sdk_second_bind_ts = time.monotonic()
+                    logger.info(f'Bilibili Cloud SDK channel bound (#{self._cloud_sdk_bind_count}), '
+                                f'from {self._side_of(env.get("from"))} to {self._side_of(env.get("to"))}, '
+                                f'fields {" ".join(sorted(map(str, env)))}')
                     continue
+                if env.get('status') and env['status'] not in seen_status:
+                    # Never answered by APC: the name says if the platform wants something
+                    seen_status.add(env['status'])
+                    logger.info(f'Bilibili Cloud access status {str(env["status"])[:60]}')
                 payload_raw = env.get('payload')
                 if not payload_raw:
                     continue
@@ -2119,6 +2208,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     elif ack_val == 1:
                         if self._rsa_key_mid and env.get('mid') == self._rsa_key_mid:
                             self._rsa_key_acked = True
+                            self._rsa_ack_from = self._rsa_ack_from or self._side_of(env.get('from'))
                             if self._pending_cloud_login:
                                 self._pending_cloud_login = False
                                 self._send_cloud_login_token()
@@ -2209,6 +2299,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         )
         if not self._cloud_login_sent:
             self._cloud_login_sent = True
+            self._cloud_login_ts = time.monotonic()
             logger.info('Bilibili Cloud SDK initLogin -> SSO login token sent')
 
     def _handle_cloud_app_message(self, payload: dict, wait_rsa_ack: bool = False) -> None:
@@ -2239,6 +2330,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             else:
                 self._send_cloud_login_token()
         elif mtype == 'login':
+            self._cloud_confirm_ts = time.monotonic()
             self._cloud_sso_confirmed = True
             self._pending_cloud_login = False
             logger.info('Bilibili Cloud SDK confirmed SSO login')
