@@ -1,10 +1,16 @@
+import os
+
+import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from module.base.button import get_button
+from module.config.config import Config
 from tasks.base.page import page_main, page_menu
-from tasks.base.ui import UI
+from tasks.base.ui import CLOSE_AGAIN, UI
 from tasks.login.login import Login
+from tests.sim import SimDevice
 
 
 class TestPage:
@@ -143,3 +149,35 @@ class TestClickRecordCheck:
         for i in range(18):
             device.click_record_add(f'SHOP_{i}')
             device.click_record_check()
+
+
+class Closing(SimDevice):
+    """The menu over the world: its X takes `seconds`, 角色 opens where the X was. The first `lost` taps do nothing"""
+
+    def __init__(self, clock, seconds, lost=0):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        self.menu, self.world = (image_load(os.path.join(root, 'collection', 'base', name))
+                                 for name in ('menu.webp', 'world_day.webp'))
+        self.seconds, self.lost, self.tapped = seconds, lost, 0.
+        super().__init__(clock)
+
+    def render(self):
+        return self.world if self.tapped and self.clock.now - self.tapped >= self.seconds else self.menu
+
+    def on_click(self, button):
+        self.lost -= 1
+        if self.lost < 0:
+            self.tapped = self.tapped or self.clock.now
+
+
+class TestClose:
+    @pytest.mark.parametrize('seconds, lost, taps', [(.9, 0, 1), (5.6, 0, 1), (.9, 1, 2)])
+    def test_no_second_tap_on_a_late_picture(self, clock, seconds, lost, taps):
+        """Live 12-24: the world came 5.6 s after the tap, the second one after 4.8 s opened 角色"""
+        device = Closing(clock, seconds, lost)
+        start = clock.now
+        main = UI(Config('template'), device=device)
+        main.ui_goto(page_main)
+        assert [button.name for button in device.clicks] == ['MENU_CLOSE'] * taps
+        # An upper limit, no wait: on as soon as the world shows
+        assert clock.now - start < seconds + 2 + lost * (CLOSE_AGAIN + 1)

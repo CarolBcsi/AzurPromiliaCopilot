@@ -12,6 +12,12 @@ from module.ocr.ocr import Ocr
 from tasks.base.page import Page, page_commission, page_home, page_main, page_menu, page_team
 from tasks.base.rescue import RescueHandler
 
+# Seconds before the X or the return arrow of a page over the world is tapped again, if that page still shows: the loop
+# goes on as soon as the world does, 0.9 s after the tap and 5.6 s at most (1,167 of December, 13 needed a second tap).
+# A tap when it is there already hits the icon 角色 under it: live 12-24 the first one took 5.6 s, the second one after
+# 4.8 s opened that page
+CLOSE_AGAIN = 8
+
 
 class UI(RescueHandler):
     ui_current: Page
@@ -174,6 +180,16 @@ class UI(RescueHandler):
         logger.warning('Supported page: Any page with an X or a return arrow at the upper-right')
         raise GameStuckError('Unknown ui page')
 
+    @staticmethod
+    def _switch_interval(page):
+        """
+        Returns:
+            int: Seconds before the button of a page to its parent is tapped again
+        """
+        if page.parent is page_main and page.links.get(page.parent) in (MENU_CLOSE, MENU_BACK):
+            return CLOSE_AGAIN
+        return 4
+
     def ui_goto(self, destination, skip_first_screenshot=True):
         """
         Args:
@@ -199,7 +215,7 @@ class UI(RescueHandler):
             for page in Page.iter_pages():
                 if page.parent is None or page.check_button is None:
                     continue
-                if self.ui_page_appear(page, interval=4):
+                if self.ui_page_appear(page, interval=self._switch_interval(page)):
                     if page is page_menu and page.parent in (page_home, page_commission, page_team):
                         menu_attempts += 1
                         # Field combat can block these entries while the menu itself still opens.
@@ -228,12 +244,10 @@ class UI(RescueHandler):
                     # one would be closed again while the panel fades out, closing what is under it;
                     # conversely, while `page.parent` slides in from `page`, hold off sibling panels whose
                     # parent is `page` (e.g. `page_home_produce` matching `PRODUCE_CHECK` 0.2s before `COOK_CHECK`).
-                    self.interval_reset([
-                        p.check_button for p in Page.iter_pages()
+                    for p in Page.iter_pages():
                         if p.check_button is not None and (
-                            self.ui_page_appear(p) or (p is not page.parent and p.parent is page)
-                        )
-                    ], interval=4)
+                                self.ui_page_appear(p) or (p is not page.parent and p.parent is page)):
+                            self.interval_reset(p.check_button, interval=self._switch_interval(p))
                     clicked = True
                     break
             if clicked:
@@ -519,7 +533,7 @@ class UI(RescueHandler):
             return False
         if self.handle_duel_leftover():
             return True
-        if self.handle_duel_region():
+        if self.handle_duel_panel():
             return True
         if self.handle_world_revive():
             return True

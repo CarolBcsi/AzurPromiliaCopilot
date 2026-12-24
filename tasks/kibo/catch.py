@@ -439,6 +439,8 @@ class KiboCatchUI(UI):
     caught_kibo: 'KiboSpecies | None' = None
     # The name the showcase or the notice of the last catch read, '' if none (a special kibo: 异色.../星彩...)
     caught_name = ''
+    # If it was the notice: that has the species only, 黑白无安 for a 星彩 one (live 12-25)
+    caught_notice = False
     # If the last catch() locked on a kibo, caught or not
     kibo_seen = False
     # The plate icon and the offset of the last plate aim, None if the throw was not aimed by a plate
@@ -1373,7 +1375,7 @@ class KiboCatchUI(UI):
             dx, dy = bx1 - 55, by1 - 444
             area = (max(0, 110 + dx), max(0, 382 + dy), min(1280, 350 + dx), min(720, 410 + dy))
             name = Ocr(area, name='OCR_CATCH_NOTICE_NAME').ocr_single_line(self.device.image)
-            self.caught_name = name
+            self.caught_name, self.caught_notice = name, bool(name)
             self.caught_kibo = KiboSpecies.find_ocr(name)
             if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
@@ -1447,6 +1449,7 @@ class KiboCatchUI(UI):
         logger.hr('Kibo catch', level=2)
         self.caught_kibo = None
         self.caught_name = ''
+        self.caught_notice = False
         self.kibo_seen = False
         self.throws_log = []
         result = None
@@ -1489,16 +1492,23 @@ class KiboCatchUI(UI):
         # A last throw that hit can end on the StarLink banner and the catch notice after the card column read
         # "not caught" (live 12-20: 浮蝶 counted missed, its notice on the HUD 3 s later)
         late_timer = Timer(4, count=8)
+        # The notice is drawn line by line, its name first, a moment after the HUD is back (live 12-25). 6 of 12 catches
+        # of 12-22 to 12-24 ended without a name and were not counted for their species
+        name_timer = Timer(3, count=5)
         opened = False
         for _ in self.loop(skip_first=skip_first_screenshot):
             if result is not None and self.is_in_main():
-                if result == 'caught' and self.caught_kibo is None:
-                    self.handle_catch_notice()
+                if result == 'caught' and self.caught_kibo is None and not self.handle_catch_notice():
+                    name_timer.start()
+                    if not name_timer.reached():
+                        continue
                 if result == 'missed' and thrown:
                     if self.handle_catch_notice() or self.appear(STARLINK_SUCCESS):
                         # The StarLink banner of the world HUD too (live 12-21: 14 of 18 catches read as missed)
                         logger.info('Star-link catch notice after the throws ended')
                         result = 'caught'
+                        if self.caught_kibo is None:
+                            continue
                         break
                     late_timer.start()
                     if not late_timer.reached():
