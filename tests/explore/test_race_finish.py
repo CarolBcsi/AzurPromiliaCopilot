@@ -1,4 +1,5 @@
 """T02 finish: the world after the last pickup, the CLEARED screen, and finish chests left for a later visit."""
+import itertools
 import math
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -99,8 +100,11 @@ class Finish:
         ui.is_in_main.return_value = True
         ui.is_field_combat.return_value = ui.is_flying.return_value = ui.appear.return_value = False
         ui.loop.side_effect = lambda **kw: iter(range(8))
+        # Two looks from one place are some 10 cm apart
+        self.shift = itertools.cycle([(0., 0.), (.15, -.1), (-.1, .2), (.05, .1)])
         ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
-            position=self.here, camera=self.camera, local=True, similarity=.95, inlier=.8)
+            position=tuple(a + b for a, b in zip(self.here, next(self.shift))),
+            camera=self.camera, local=True, similarity=.95, inlier=.8)
         ui._mg_move_to.side_effect = self.walk
         ui._goto_fly.side_effect = self.fly
         ui._mg_face_nearby.side_effect = self.face
