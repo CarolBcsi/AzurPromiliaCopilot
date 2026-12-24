@@ -43,7 +43,8 @@ DAMAGE_WEIGHT = {
     'overcrit': 3.0, 'break': 1.0,
     'energy': 1.5, 'def': 0.3, 'heal': 0.3, 'shield': 0.3, 'taunt': 0.0,
 }
-# A direct-damage dealer does not use 超限强度, an overload dealer's overload hits do not crit
+# A direct-damage dealer does not use 超限强度, an overload dealer's overload hits do not crit. They have a crit rate of
+# their own, 超限会心率: no text says what it is worth, its weight and usual size are those of 暴击率
 OVERLOAD_ONLY = {'overload', 'overdmg', 'overcrit'}
 CRIT_ONLY = {'crit', 'critdmg'}
 # What sustain is worth to the squad, once (a second healer adds little)
@@ -352,7 +353,7 @@ def _benefit(effect: Effect, member: Member, carrier: Member) -> float:
     weight = DAMAGE_WEIGHT.get(effect.stat, 0.0) * effect.size
     if effect.stat == 'overdmg':
         # overload damage has the element of the mark it spends (该印记对应属性的超限伤害): 涂山小玉 is wind and spends
-        # wind and light, light overload damage raises half of hers
+        # wind and light. How her overload damage splits between the two is not known, an equal share is assumed
         if ELEMENT_MARK.get(effect.element) not in member.spends:
             return 0.0
         weight /= len(member.spends)
