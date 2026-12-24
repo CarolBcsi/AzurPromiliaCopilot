@@ -133,6 +133,18 @@ def test_plan_updates():
     assert plan.shortfall() == {rune(1532011): 1}
 
 
+def test_want_without_boxes():
+    # It ranks after someone who was not read: the bag and runes made of others, no box
+    want = Want(rune(1532001), 2, 'A star', boxes=False)
+    stock = {rune(1532001): 1, rune(1531001): 13}
+    assert serve([want], stock, {HIGH: 5}) == ([], {rune(1532001): 1}, {})
+    assert serve([want], {rune(1532001): 1}, {HIGH: 5}) == ([], {}, {rune(1532001): 1})
+    # The smaller ones it needs itself are not used up for one before it
+    before, after = Want(rune(1532001), 2, 'A star'), Want(rune(1531001), 13, 'B star', boxes=False)
+    choices, crafts, rest = serve([before, after], stock, {HIGH: 5})
+    assert [(c.item, c.count) for c in choices] == [(rune(1532001), 1)] and not crafts and not rest
+
+
 def test_no_craft_takes_boxes():
     stock = {rune(1532001): 1, rune(1531001): 13}
     choices, crafts, rest = serve([Want(rune(1532001), 2, 'A star')], stock, {HIGH: 5}, craft=False)

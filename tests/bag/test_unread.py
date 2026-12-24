@@ -107,6 +107,9 @@ class TestUnread:
         assert not main.lines and not main.held
 
     def test_star_of_a_member(self, main):
+        # 兰香子 lacks runes of the box, 莉莉 may as well
+        main.members['兰香子'] = member('兰香子', star=StarState(rank=5, slotted=(False,) * 5))
+        assert self.opened(main.select_plan(self.plan(), self.BOXES)[0])[HIGH] == {'末音', '兰香子'}
         main.members['莉莉'] = member('莉莉', star=None)
         opened = self.opened(main.select_plan(self.plan(), self.BOXES)[0])
         assert opened[HIGH] == {'末音'}
@@ -115,29 +118,38 @@ class TestUnread:
         assert main.held == [('莉莉', '星赐')]
 
     def test_not_read_for_three_days(self, main, monkeypatch):
-        # The 武器 of 源千代 is one the game data does not have, the 星赐 of 莉莉 does not come up: what ranks after
-        # them waits, but not for good
+        # The 武器 of 源千代 is one the game data does not have, the 星赐 of 莉莉 does not come up. A box cannot be
+        # closed again: what ranks after them waits for them, however long that takes. Runes wait for three days
         weapon = (GearState(slot=1, gear=0),)
         main.members.update(莉莉=member('莉莉', star=None), 源千代=member('源千代', gear=weapon),
                             兰香子=member('兰香子', star=StarState(rank=5, slotted=(False,) * 5)))
-        plan, opened = self.plan(), []
-        for day in DAYS:
+        # 末音 needs a 铁鬃统御·辉 more, it can be made of the smaller ones nobody needs
+        plan = self.plan(stock={BOAR: 1, SMALL: 6})
+        plan.needs.append(Need(item=BOAR, amount=2, owner='末音', part='star'))
+        main.bag = {SMALL[1]: 6}
+        held = [('莉莉', '星赐'), ('源千代', '武器')]
+        for number, day in enumerate([*DAYS, '2026-12-26'], start=1):
             monkeypatch.setattr(B, 'server_day', lambda: day)
             for _ in range(2):
                 # Again on the same day: still one look
                 main.held.clear()
-                opened.append(self.opened(main.select_plan(plan, self.BOXES)[0]))
-        assert opened[0] == {HIGH: {'末音'}, ESSENCE: {'莉莉'}} and opened[:4] == opened[:1] * 4
-        # The third day: all the others get theirs, and it stays like that
-        assert opened[4][ESSENCE] == {'莉莉', '兰香子'} and '兰香子' in opened[4][HIGH] and opened[4] == opened[5]
-        assert opened[4][ECHO] == {'kibo'} and not main.held and plan.missed == {'莉莉': DAYS, '源千代': DAYS}
+                main.lines.clear()
+                choices, crafts = main.select_plan(plan, self.BOXES)
+                assert self.opened(choices) == {HIGH: {'末音'}, ESSENCE: {'莉莉'}}
+                assert crafts == ({BOAR: 1} if number >= 3 else {})
+                # Said on every day, and on the dashboard
+                assert main.held_boxes == ({'莉莉', '源千代'} if number >= 3 else set())
+                assert main.held == held and all(any(who in line for line in main.lines) for who, _ in held)
+        assert plan.missed == {'莉莉': DAYS, '源千代': DAYS}
+        # The member after them is read all the same: its smaller runes are not used up, no box is opened for them
+        wants = [want for want in main.next_team_wants(plan)[0] if want.owner.startswith('兰香子')]
+        assert {want.owner.split()[1] for want in wants} == {'star', 'gear'} and not any(want.boxes for want in wants)
         # Read once: it counts again from the first day
         main.members['莉莉'] = member('莉莉')
         main.select_plan(plan, self.BOXES)
-        assert plan.missed == {'源千代': DAYS} and not main.held
+        assert plan.missed == {'源千代': DAYS}
         main.members['莉莉'] = member('莉莉', star=None)
-        main.select_plan(plan, self.BOXES)
-        assert plan.missed['莉莉'] == DAYS[-1:] and main.held == [('莉莉', '星赐')]
+        assert not main.select_plan(plan, self.BOXES)[1] and plan.missed['莉莉'] == ['2026-12-26']
         # Not in the next team any more
         del main.members['源千代']
         main.select_plan(plan, self.BOXES)
@@ -150,9 +162,11 @@ class TestUnread:
         for day in DAYS:
             monkeypatch.setattr(B, 'server_day', lambda: day)
             main.held.clear()
-            opened = self.opened(main.select_plan(plan, self.BOXES)[0])
-        assert opened[ESSENCE] == {'源千代', '兰香子'} and opened[ECHO] == {'kibo'} and not main.held
-        assert not main.absent
+            assert self.opened(main.select_plan(plan, self.BOXES)[0]) == {HIGH: {'末音'}}
+            assert main.held == [('莉莉', '')] and not main.absent
+            wants, boxes, spare = main.next_team_wants(plan)
+            assert not boxes and spare == (day == DAYS[-1]) and not any(want.boxes for want in wants)
+            assert {want.owner.split()[0] for want in wants} == ({'源千代', '兰香子'} if spare else set())
 
     # Gear of the plan before counts as not read: how old it is, nobody knows
     @pytest.mark.parametrize('plan, line, share', [
@@ -218,7 +232,7 @@ class TestUnread:
         def next_team_wants(plan):
             asked.append(plan)
             main.held.extend([unread] if unread else [])
-            return [Want(SMALL, n, '莉莉 star (next team)') for n in wants], not unread or bool(unread[1])
+            return [Want(SMALL, n, '莉莉 star (next team)') for n in wants], not unread or bool(unread[1]), not unread
         asked = []
         monkeypatch.setattr(main, 'next_team_wants', next_team_wants)
         main.config.BagBox.NextTeam = team
@@ -232,7 +246,7 @@ class TestUnread:
         # The 星赐 of 莉莉 was not read: no rune is made, the 回响 of the kibo plan is taken from its box all the same
         def next_team_wants(plan):
             main.held.append(('莉莉', '星赐'))
-            return [], True
+            return [], True, False
         monkeypatch.setattr(main, 'next_team_wants', next_team_wants)
         plan = Plan(player_level=60, characters=[member('末音')], targets=[Targets()], stock={BOAR: 1, SMALL: 6},
                     needs=[Need(item=BOAR, amount=2, owner='末音', part='star')])
@@ -322,12 +336,19 @@ class TestRun:
 
     @staticmethod
     def needs_it(main):
-        return [Want(SMALL, 1, '莉莉 star (next team)')], True
+        return [Want(SMALL, 1, '莉莉 star (next team)')], True, True
 
     @staticmethod
     def not_read(main):
         main.held.append(('莉莉', '星赐'))
-        return [], True
+        return [], True, False
+
+    @staticmethod
+    def not_read_needs_it(main):
+        # Three days: only boxes wait for 莉莉
+        main.held.append(('莉莉', '星赐'))
+        main.held_boxes.add('莉莉')
+        return [Want(SMALL, 1, '源千代 star (next team)', boxes=False)], True, True
 
     @pytest.mark.parametrize('kwargs, plan, why, line', [
         (dict(select='never'), {}, 'see its setting Select', ''),
@@ -337,6 +358,7 @@ class TestRun:
         (dict(team=needs_it), {}, 'by this team or the next one', '-'),
         # The line of the dashboard says it, no box or not
         (dict(team=not_read), {}, 'not read: 莉莉 星赐', '莉莉 星赐'),
+        (dict(team=not_read_needs_it), {}, 'by this team or the next one', '莉莉 星赐'),
         ({}, dict(unread={'末音': '武器'}), 'not read: 末音 武器', '末音 武器'),
         # The rune shows, the page of 星赐合成 does not open
         ({}, {}, 'It did not work, see above', '-')])

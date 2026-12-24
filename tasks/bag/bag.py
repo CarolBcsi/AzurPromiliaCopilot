@@ -313,6 +313,14 @@ class BagBox(Planner):
         """
         return []
 
+    @cached_property
+    def held_boxes(self):
+        """
+        Returns:
+            set[str]: Who of `held` keeps only boxes closed, runes are made all the same, see member_waits()
+        """
+        return set()
+
     def select_dashboard(self):
         """
         SelectBoxHeld: what keeps select boxes closed, its progress is the share that was read
@@ -332,9 +340,9 @@ class BagBox(Planner):
         state is read from 角色 like the Planner does, their bill is the 星赐 ranks and gear their level allows.
 
         Returns:
-            tuple[list[Want], bool]: In their order, and if they are all: False if a member was not read, see
-                member_waits(). What it needs ranks before what comes after it, so the wants end there and nothing
-                ranked lower may be served
+            tuple[list[Want], bool, bool]: In their order; if a box may be opened for what ranks after them, False
+                after a member that was not read: what it needs comes first and is not known; if runes may be made, see
+                member_waits()
 
         Pages:
             out: page_character, or untouched if there is no one to read
@@ -348,43 +356,49 @@ class BagBox(Planner):
                     names.append(name)
         plan.missed = {name: days for name, days in plan.missed.items() if name in names}
         if not names:
-            return [], True
+            return [], True, True
         logger.hr('Next team', level=2)
         logger.attr('NextTeam', [n for n in names if n != AVATAR])
         self.character_enter()
         rows = {}
         scrolled = False
         wants = []
-        star = True
+        boxes = star = spare = True
         for name in names:
             self.to_read += 1
             state, scrolled = self.planner_find_character(name, rows, reset_scroll=scrolled)
             if state is None:
-                if not self.is_absent(name) and self.member_waits(plan, name, ''):
-                    return wants, False
+                if self.is_absent(name):
+                    continue
+                if self.member_waits(plan, name, ''):
+                    return wants, False, False
+                boxes = False
                 continue
-            no_gear = state.gear_unread and self.member_waits(plan, name, unread_pieces(state.gear))
-            no_star = state.star is None and not no_gear and self.member_waits(plan, name, '星赐')
-            if state.star is not None and not state.gear_unread:
-                plan.missed.pop(name, None)
-            # What they can take now: the ranks and gear of their own level, not the account's cap. The 星赐 comes after
-            # the gear, and after the 星赐 of those before
-            star = star and not no_gear
-            targets = Targets(level=max(state.level, 1), soul=False, kibo=False, next_cap=False, star=star)
+            # The 星赐 comes after the gear, and after the 星赐 of those before
+            star = star and not state.gear_unread
+            # What they can take now: the ranks and gear of their own level, not the account's cap
+            targets = Targets(level=max(state.level, 1), soul=False, kibo=False, next_cap=False)
             bill = character_bill(state, targets, plan.player_level)
             for part, items in bill.items():
                 for item, amount in items:
-                    wants.append(Want(item=item, amount=amount, owner=f'{state.name} {part} (next team)'))
-            if no_gear:
-                return wants, False
-            star = star and not no_star
-        return wants, True
+                    wants.append(Want(item=item, amount=amount, owner=f'{state.name} {part} (next team)',
+                                      boxes=boxes and (star or part != 'star')))
+            if state.gear_unread:
+                if self.member_waits(plan, name, unread_pieces(state.gear)):
+                    return wants, False, False
+                boxes = False
+            elif state.star is None:
+                spare = not self.member_waits(plan, name, '星赐') and spare
+                star = False
+            else:
+                plan.missed.pop(name, None)
+        return wants, boxes, spare
 
     def member_waits(self, plan, name, words):
         """
-        A member of the next team was not read, or not all of it. What ranks after it waits for the next days, but not
-        for good: after ABSENT_DAYS of them the plan goes on with what was read. That may be a piece of gear the game
-        data does not have.
+        A member of the next team was not read, or not all of it. No box is opened for what ranks after it until it is.
+        Runes are made again after ABSENT_DAYS days, without what is not known of it: they can be farmed again, and what
+        is not read may be a piece of gear the game data does not have.
 
         Args:
             plan (Plan): Its `missed` gets the day
@@ -392,20 +406,20 @@ class BagBox(Planner):
             words (str): What was not read, as in Plan.unread
 
         Returns:
-            bool: If what ranks after it waits
+            bool: If the runes wait as well
         """
+        self.held.append((name, words))
         # One a day, however often it is looked for: a bad evening is not three looks
         days = plan.missed.setdefault(name, [])
         if len(days) < ABSENT_DAYS and server_day() not in days:
             days.append(server_day())
-        text = f'{name} {words}'.strip()
-        if len(days) >= ABSENT_DAYS:
-            logger.info(f'{text} not read on {days}, nothing of the next team waits for it any more')
-            return False
-        self.held.append((name, words))
-        logger.warning(f'{text} of the next team was not read, what ranks after it stays in the bag. Day {len(days)} '
-                       f'of {ABSENT_DAYS}')
-        return True
+        waits = len(days) < ABSENT_DAYS
+        if not waits:
+            self.held_boxes.add(name)
+        logger.warning(f'{name} {words}'.strip() + ' of the next team was not read, no select box is opened for what '
+                       'ranks after it. ' + (f'No rune is made either, day {len(days)} of {ABSENT_DAYS}' if waits else
+                                             f'Not read on {days}, runes are made all the same'))
+        return waits
 
     def left_why(self, plan, failed, item, ways):
         """
@@ -428,8 +442,9 @@ class BagBox(Planner):
                 return 'BagBox does not make it, see its setting RuneCraft'
             if not plan.stock.get(item, 0):
                 return 'Only a rune the bag shows can be made'
-        if self.held:
-            return f'They wait for what was not read: {held_text(self.held)}'
+        waits = [(who, what) for who, what in self.held if who not in self.held_boxes]
+        if waits:
+            return f'They wait for what was not read: {held_text(waits)}'
         return 'They are needed as they are, by this team or the next one'
 
     def select_plan(self, plan, select):
@@ -476,9 +491,7 @@ class BagBox(Planner):
         more, known, spare = [], True, True
         if conf.NextTeam and (crafts or any(
                 n > sum(c.count for c in picked if c.box == b) for b, n in select.items())):
-            held = len(self.held)
-            more, known = self.next_team_wants(plan)
-            spare = len(self.held) == held
+            more, known, spare = self.next_team_wants(plan)
         if known:
             kibo_plan = kibo_plan_load(self.config)
             if time.time() - kibo_plan.time <= PLAN_MAX_AGE:

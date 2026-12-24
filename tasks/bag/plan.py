@@ -15,8 +15,9 @@ want from it: the choice is final. So here:
   anything of stays closed: 旅伴邀约 (a character), the gear 自选箱, the 特别记忆礼盒 of BattlePass, and the rune
   boxes beyond the plans keep their value for later characters.
 - "Not read" is not "needs nothing" and not "has none", a box cannot be closed again. All select boxes wait while the
-  Planner lacks the gear of a character or the end of the bag, the rune boxes while it lacks a 星赐. Behind a member of
-  the next team that was not read nothing is opened, for ABSENT_DAYS server days at most, and what the Planner did not
+  Planner lacks the gear of a character or the end of the bag, the rune boxes while it lacks a 星赐. No box is opened
+  for what ranks after a member of the next team that was not read, however long that takes. Runes can be farmed again:
+  for ABSENT_DAYS server days none is made, then it goes on without what that member needs. What the Planner did not
   look for in the bag is looked for before a box is opened for it.
 - The Planner counts a rune as there once it is, not when a box or smaller runes could give it: what is opened or made
   here is counted into its plan, all else stays short and is farmed.
@@ -53,6 +54,8 @@ class Want:
     amount: int
     # Who wants it, for the log: '兰香子 star', 'kibo 拱拱'
     owner: str
+    # False: served from the bag and by making runes only, no box is opened for it
+    boxes: bool = True
 
 
 @dataclass
@@ -214,7 +217,7 @@ def serve(wants, stock, boxes, craft=True):
         if short[index] > 0:
             short[index] -= ledger.take(want.item, short[index], want.owner, boxes=False, craft=craft)
     for index, want in enumerate(wants):
-        if short[index] > 0:
+        if short[index] > 0 and want.boxes:
             short[index] -= ledger.take(want.item, short[index], want.owner, boxes=True, craft=craft)
     rest = {}
     for want, left in zip(wants, short):
