@@ -34,10 +34,14 @@ class _Column(_StubCatchUI):
         super().__init__()
         self.frames = list(frames)
         self.reads = 0
+        self.looks = 0
         self._stock.known = True
         self._stock.update_slots = Mock(return_value={})
         self.device = Mock()
         self.interval_reset = Mock()
+
+    def starlink_look(self):
+        self.looks += 1
 
     def starlink_cards(self):
         self.reads += 1
@@ -63,6 +67,8 @@ def test_one_partial_read_then_fifteen_empty_frames_never_calls_a_fallback(step_
     ui = _Column([column] + [[]] * 15)
     assert ui.catch(card='cheapest', reserve=5, card_min_index=step_up) == 'card_unreadable'
     assert ui.reads == 16 and ui.exit_calls == 1
+    # The bar of a boss is looked at on each of them
+    assert ui.looks >= 16
     assert not ui.throws_log and not ui.aim_offsets and not ui._stock.saved
     ui.device.click.assert_not_called()
     ui._stock.update_slots.assert_not_called()

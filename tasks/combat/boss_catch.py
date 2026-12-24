@@ -52,6 +52,9 @@ BOSS_NAME_FIT = 0.5
 STAGE2_MARGIN = 0.30
 # Seconds the top HP bar is waited for after star-link closed without a catch
 HP_BAR_WAIT = 4
+# A bar this empty that goes out is the end of its boss. In the recordings of 12-20 and 12-21 the 8 bars that went out
+# at 2.2 % or less were deaths; a boss that lived was at 6 % or more then, one stood at 3.9 % for 15 s
+BOSS_DEAD_HP = 0.03
 # Max realign/re-entry retries for flying bosses (e.g. 森彩灵蝶) on crosshair loss or knockback
 MAX_BOSS_REALIGNS = 3
 
@@ -450,6 +453,46 @@ class BossCatchMixin:
     """
     Mixin shared by `WorldFight` and `KiboCatch` (requires `FieldCombat`, `KiboCatchUI`).
     """
+    # From the end of a fight with a boss on: fill of its bar when it was read last. Off once the team is beaten
+    _boss_watched = False
+    _boss_last_hp = None
+
+    def boss_watch(self):
+        """
+        A fight with a boss is over, watch its bar from this frame on.
+        """
+        self._boss_watched, self._boss_last_hp = True, None
+        self.starlink_look()
+
+    def starlink_look(self):
+        """
+        Burning and the like go on while the cards are out, a boss can die there
+        """
+        if self._boss_watched:
+            hp = boss_hp_ratio(self.device.image)
+            if hp is not None:
+                self._boss_last_hp = hp
+
+    def handle_world_revive(self, interval=3):
+        if super().handle_world_revive(interval=interval):
+            # The boss is not gone, the team is
+            self._boss_watched, self._boss_last_hp = False, None
+            return True
+        return False
+
+    def boss_ran_out(self, boss):
+        """
+        Args:
+            boss (WorldBoss):
+
+        Returns:
+            bool: If a boss that is not there any more died in star-link: its bar was all but empty when it went out.
+                One that is gone with HP left is not beaten: the team was, or it went back
+        """
+        if self._boss_last_hp is None or self._boss_last_hp > BOSS_DEAD_HP:
+            return False
+        logger.info(f'Boss {boss.cn} died in star-link, its HP bar went out at {self._boss_last_hp:.1%}')
+        return True
 
     def boss_lock_camera(self):
         """
@@ -464,6 +507,7 @@ class BossCatchMixin:
         timer = Timer(1.2, count=3).start()
         tapped = False
         for _ in self.loop(timeout=4):
+            self.starlink_look()
             if self.is_field_locked_on():
                 if timer.reached():
                     break
@@ -538,6 +582,7 @@ class BossCatchMixin:
             # The follower fights on its own and finishes a boss near its catch threshold
             self.kibo_follower_away()
         attempts = 0
+        self._boss_watched, self._boss_last_hp = False, None
         try:
             while throws_spent < max_throws:
                 attempts += 1
@@ -563,6 +608,9 @@ class BossCatchMixin:
                         # A small kibo near its spot (live 12-21: 怯影之翼 not there, the loot was that of a camp)
                         logger.info(f'A fight was won, but not with {boss.cn}: its HP bar was not shown')
                         fight_res = 'none'
+                    if fight_res == 'none' and self.boss_ran_out(boss):
+                        fight_res = 'win'
+                    self.boss_watch()
                     if fight_res == 'shiny':
                         return BossCatchOutcome(
                             status='shiny',
@@ -718,7 +766,7 @@ class BossCatchMixin:
                             screenshot=shiny_info['screenshot'],
                             throw_results=throw_results,
                         )
-                    if catch_res == 'missed':
+                    if catch_res == 'missed' and not self.boss_ran_out(boss):
                         logger.info(f'Boss {boss.cn} HP bar gone after missed Star-link -> missed')
                         return BossCatchOutcome(
                             status='missed',
@@ -735,6 +783,7 @@ class BossCatchMixin:
                         cards_spent=throws_spent,
                         throw_results=throw_results,
                     )
+                self.starlink_look()
                 name = boss_name_ocr(self.device.image)
                 if boss_name_is_special(name, boss=boss):
                     self.control_release()
@@ -763,6 +812,7 @@ class BossCatchMixin:
                     continue
                 skip_next_weaken = True
         finally:
+            self._boss_watched = False
             self.combat_enemies = ()
             if throws_spent:
                 hp = 'unread' if first_card_hp is None else f'{first_card_hp:.1%}'
