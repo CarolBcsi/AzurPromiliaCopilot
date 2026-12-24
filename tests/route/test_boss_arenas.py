@@ -11,7 +11,7 @@ import pytest
 from tasks.map.route import extra
 from tasks.map.route.planner import route_points
 from tasks.map.route.roads import RoadRoute
-from tasks.map.route.walk import ARENA_MARGIN, LAND, OBSTACLE, WalkGrid, load_walk
+from tasks.map.route.walk import ARENA_MARGIN, LAND, OBSTACLE, WATER, WalkGrid, load_walk
 
 BOSS, REACH = (551.7, 115.1), 30.
 CHEST = (504.0, 105.7)
@@ -96,3 +96,24 @@ def test_a_road_through_the_fight_is_not_taken(meadow):
         found = route_points(meadow, SimpleNamespace(route=lambda *_a, way=road: way), a, b)
         assert (found is road) == taken and found.points[-1] == b
         assert nearest(found.points, a, (80., 80.)) > 20.
+
+
+def test_a_road_through_the_fight_is_better_than_no_way_round(meadow):
+    meadow.classes = meadow.classes.copy()
+    meadow.classes[:30] = OBSTACLE
+    meadow.classes[50:] = OBSTACLE
+    meadow._cost = None
+    a, b = (20., 80.), (140., 80.)
+    road = RoadRoute(points=[(80., 80.), b], cost=1., road=1., ends=(0., 0.))
+    assert route_points(meadow, SimpleNamespace(route=lambda *_a: road), a, b) is road
+
+
+def test_no_swim_to_get_round(meadow):
+    # Land up to 10 m north of the way, water beyond it, a wall south of it
+    meadow.classes = meadow.classes.copy()
+    meadow.classes[:35] = WATER
+    meadow.classes[45:] = OBSTACLE
+    meadow._cost = None
+    a, b = (20., 80.), (140., 80.)
+    assert meadow._without([(80., 80., 25.)]).way(a, b).ok
+    assert meadow.plan(a, b) == meadow.way(a, b)

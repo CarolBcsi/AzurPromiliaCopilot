@@ -66,10 +66,12 @@ GRID_OVER_DETOUR = 0.6
 # The ground of an open-world boss's fight (WorldBoss.battle_radius). Who walks into it can start the fight, and an
 # unseen wall then stands on its edge: 14 of the 21 stuck spots within 3 m of an edge were at most 0.6 m off it (12-09
 # to 12-24), and 炎鬃霸主 Lv.70 took a chest's walk from 31% to 5% HP. Walks go round it this many metres off, unless
-# that is more than ARENA_DETOUR times the way plus ARENA_DETOUR_M
+# that is more than ARENA_DETOUR times the way plus ARENA_DETOUR_M, or takes another jump or a swim
 ARENA_MARGIN = 5.
 ARENA_DETOUR = 2.
 ARENA_DETOUR_M = 60.
+# The way round has at most this much more water, metres: 12 m more for the chest beside 炎鬃霸主
+ARENA_SWIM_M = 15.
 # An end this deep in it is a way to the boss itself
 ARENA_MIN_M = 8.
 # Via points closer than this to the one before are left out where the line past them is not blocked and costs at
@@ -341,13 +343,28 @@ class WalkGrid:
         arenas = self.arenas_on(a, found.points)
         if not arenas:
             return found
-        around = self._without(arenas).way(a, b, radius=radius, heights=heights)
-        # Not a way the mesh does not confirm for one it does
-        if not around.ok or (around.status == 'grid' and found.status == 'mesh'):
+        grid = self._without(arenas)
+        if found.status == 'grid' or self.mesh is None:
+            around = grid.way(a, b, radius=radius, heights=heights)
+        else:
+            # Not a way of the grid that the mesh does not confirm: the mesh is asked alone
+            around = WalkPath(*grid.mesh_route(a, b, radius=radius, heights=heights))
+        if not around.ok or self.arenas_on(a, around.points):
             return found
         if self.length(a, around.points) > self.length(a, found.points) * ARENA_DETOUR + ARENA_DETOUR_M:
             return found
-        return found if self.arenas_on(a, around.points) else around
+        # Nor one with a jump or a swim more
+        links, water = zip(*(self._links_and_water(a, way.points) for way in (found, around)))
+        return found if links[1] > links[0] or water[1] > water[0] + ARENA_SWIM_M else around
+
+    def _links_and_water(self, a, points):
+        links, water, here = 0, 0., a
+        for point in points:
+            if getattr(here, 'kind', None) is None:
+                water += self.line(here, point).water
+            links += getattr(point, 'kind', None) is not None
+            here = point
+        return links, water
 
     def arenas_on(self, a, points, margin=ARENA_MARGIN):
         """
