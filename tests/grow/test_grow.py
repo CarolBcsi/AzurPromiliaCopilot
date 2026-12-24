@@ -490,7 +490,11 @@ def test_kibo_badge_level():
 
 
 class ReplacePage(GuardDevice):
-    """装备强化 over 装备替换 over page_character, each left by the same arrow. A tap shows `stall` seconds after it"""
+    """
+    装备强化 over 装备替换 over page_character, each left by the same arrow. A tap shows `stall` seconds after it, the
+    next page comes FADE seconds later, until then the arrow stands alone
+    """
+    FADE = 0.5
     PAGES = {
         'enhance': {'GEAR_ENHANCE_CHECK', 'SOUL_REPLACE_BACK'},
         'replace': {'SOUL_REPLACE_CHECK', 'SOUL_REPLACE_BACK'},
@@ -502,16 +506,17 @@ class ReplacePage(GuardDevice):
         self.pages = list(self.PAGES)[list(self.PAGES).index(page):]
         self.stall, self.lost = stall, lost
         self.screen = set(self.PAGES[page])
-        self.turns = []
+        self.turns, self.turned = [], 0.
         super().__init__(clock)
 
     def screenshot(self):
         super().screenshot()
         while self.turns and self.clock.now >= self.turns[0]:
-            self.turns.pop(0)
+            self.turned = self.turns.pop(0)
             self.pages.pop(0)
-            self.screen.clear()
-            self.screen.update(self.PAGES[self.pages[0]])
+        self.screen.clear()
+        self.screen.update(self.PAGES[self.pages[0]] if self.clock.now >= self.turned + self.FADE else {
+            'SOUL_REPLACE_BACK'})
         return self.image
 
     def on_click(self, button):
@@ -537,11 +542,13 @@ class TestReplaceLeave:
         device = self.leave(clock, name, 'replace', stall)
         assert (device.pages[0], len(device.clicks)) == ('character', 1)
 
-    @pytest.mark.parametrize('stall', [0.3, 1.2, 1.8])
-    def test_gear(self, clock, stall):
-        device = self.leave(clock, 'gear_leave', 'enhance', stall)
+    @pytest.mark.parametrize('name', ['gear_leave', 'soul_leave'])
+    @pytest.mark.parametrize('stall', [0.3, 1.2, 1.8, 2.1, 2.5, 3., 4.])
+    def test_two_pages(self, clock, name, stall):
+        device = self.leave(clock, name, 'enhance', stall)
         assert (device.pages[0], len(device.clicks)) == ('character', 2)
 
-    def test_lost_tap(self, clock):
-        device = self.leave(clock, 'gear_leave', 'replace', 1.2, lost={1})
-        assert (device.pages[0], len(device.clicks)) == ('character', 2)
+    @pytest.mark.parametrize('page, lost, taps', [('replace', {1}, 2), ('enhance', {1}, 3), ('enhance', {2}, 3)])
+    def test_lost_tap(self, clock, page, lost, taps):
+        device = self.leave(clock, 'gear_leave', page, 1.2, lost=lost)
+        assert (device.pages[0], len(device.clicks)) == ('character', taps)

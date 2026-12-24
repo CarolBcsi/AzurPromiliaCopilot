@@ -2,6 +2,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.grow.character.asset import CHARACTER_CHECK, EQUIP_TAB_ON
+from assets.grow.gear.asset import GEAR_ENHANCE_CHECK
 from assets.grow.soul.asset import (
     SOUL_ADD, SOUL_CHECK, SOUL_CLOSE, SOUL_CONFIRM, SOUL_ENHANCE, SOUL_MINUS, SOUL_PICKER_CHECK,
     SOUL_REPLACE_BACK, SOUL_REPLACE_CHECK)
@@ -42,6 +43,9 @@ def parse_level_cap(text):
 
 
 class GrowSoul(GrowCharacter):
+    # Title of the page handle_replace_back() tapped last
+    replace_tapped = None
+
     def soul_replace_enter(self, row, fast=False):
         """
         Open 装备替换 of a character, its 灵子 selected.
@@ -255,22 +259,23 @@ class GrowSoul(GrowCharacter):
 
     def handle_replace_back(self, left):
         """
-        Back from 装备强化 or 装备替换. The tap on 装备替换 is the last one, a second one goes through to the character
-        page and leaves that for the menu: it is made only after REPLACE_LEFT seconds without the character page.
+        Back from 装备强化 or 装备替换, one tap each. A second one on a page that is about to close goes through to the
+        page behind it, in the end the character page is left for the menu: it is made only if the page still stands
+        after REPLACE_LEFT seconds. A frame between two pages, with the arrow and no title, counts as the page tapped.
 
         Args:
-            left (Timer): Of the loop that calls, started with the tap on 装备替换
+            left (Timer): Of the loop that calls, started with each tap
 
         Returns:
             bool: If tapped
         """
-        if not left.reached():
+        page = next((check for check in (GEAR_ENHANCE_CHECK, SOUL_REPLACE_CHECK) if self.appear(check)), None)
+        if page in (None, self.replace_tapped) and not left.reached():
             return False
-        last = self.appear(SOUL_REPLACE_CHECK)
         if not self.appear_then_click(SOUL_REPLACE_BACK, interval=2):
             return False
-        if last:
-            left.reset()
+        self.replace_tapped = page
+        left.reset()
         return True
 
     def soul_leave(self):
