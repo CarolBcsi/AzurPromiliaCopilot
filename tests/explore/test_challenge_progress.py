@@ -342,7 +342,8 @@ def test_pl20275_requires_both_medals_and_start_button_before_entering(monkeypat
     ui.appear = lambda a: a in matches
     clicked = []
     ui.appear_then_click = lambda a, **kw: clicked.append(a) or True
-    monkeypatch.setattr(runner.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda _: '奖国条件')
+    # A header that is not read at all: 奖国条件 of the drawer counts as read since PR #73
+    monkeypatch.setattr(runner.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda _: '奖')
     monkeypatch.setattr(runner.OCR_MINIGAME_START, 'ocr_single_line', lambda _: '开始')
     assert not ui._mg_try_start_intro_drawer()
     matches.add(runner.MG_DRAWER_SILVER)
