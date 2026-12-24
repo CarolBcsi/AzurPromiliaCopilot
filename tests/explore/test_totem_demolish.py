@@ -1,4 +1,4 @@
-"""Phase 2 of a standing tower: take it down only below gold, with its chests opened and the panel counted."""
+"""T16: the tower of an earlier round comes down when three stars are open and none of its chests is left."""
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -7,6 +7,7 @@ import pytest
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from module.config.config_file import ConfigFile
+from tasks.explore.minigames import marker
 from tasks.explore.minigames import totem_demolish as dem
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.runner import OCR_MG_DIALOG, OCR_MG_INTERACT
@@ -22,53 +23,83 @@ def _record(tmp_path, pid, status='done', **rewards):
     return record
 
 
-def _panel(tmp_path, plane, region, count):
-    ConfigFile('t', 'explore_panel', folder=str(tmp_path)).save({'version': 1, 'planes': {str(plane): {
-        'regions': {str(region): {'challenge': [count, 25]}}}}})
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    """10224 with a tower of an earlier round and the place round it"""
+    spec = minigame_spec(10224)
+    ui = MagicMock()
+    ui._active_route_record, ui.folder = _record(tmp_path, 10224, status='failed'), tmp_path
+    ui._mg_ticked = None
+    # What stands there, what the tent shows and how often the chests were opened
+    ui.tower, ui.closed, ui.tick, ui.collected = True, [], False, 0
+
+    def collect(*args, **kwargs):
+        ui.collected += 1
+        ui.closed = ui.closed and [c for c in ui.closed if c == 'stuck']
+
+    def demolish(*args):
+        ui.tower = False
+        return True
+
+    ui._t16_start.side_effect = lambda *a: not ui.tower
+    monkeypatch.setattr(dem, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(dem, 'standing_tower', lambda _: (ui.tower, False))
+    monkeypatch.setattr(dem, 'closed_chests', lambda *a: ui.closed)
+    monkeypatch.setattr(dem, 'collect_result', collect)
+    monkeypatch.setattr(dem, 'demolish', demolish)
+    monkeypatch.setattr(marker, 'log_marker_tick', lambda *a, **k: ui.tick)
+    return ui, spec
 
 
-@pytest.mark.parametrize('case', [
-    'ok', 'unfinished', 'no_chest', 'route_chest', 'panel_dropped', 'panel_up', 'no_panel', 'gold_flag',
-    'gold_round', 'checked_10220', 'jp', 'pillow', 'unknown_best',
-])
-def test_only_a_finished_below_gold_tower_with_its_chests_may_come_down(tmp_path, monkeypatch, case):
-    """Coordinator 12-15: (a) best below gold, (b) round played to its end with chests opened, (c') the
-    region's panel count did not drop since that round ended."""
-    pid = {'checked_10220': 10220, 'pillow': 20100, 'unknown_best': 10222}.get(case, 10224)
-    monkeypatch.setattr(dem, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
-    spec = minigame_spec(pid)
-    record = _record(tmp_path, pid, status='failed',
-                     **({'gold': True} if case == 'gold_flag' else {'opened': 1} if case == 'route_chest' else {}))
-    ui = SimpleNamespace(_active_route_record=record)
-    if case != 'no_panel':
-        _panel(tmp_path, spec.plane, spec.region, 21)
-    if case not in ('unfinished', 'unknown_best'):
-        dem.remember_stack(ui, spec, 11 if case == 'gold_round' else 6,
-                           opened=0 if case in ('no_chest', 'route_chest') else 2)
-    if case in ('panel_dropped', 'panel_up'):
-        _panel(tmp_path, spec.plane, spec.region, 20 if case == 'panel_dropped' else 22)
-    assert dem.may_demolish(ui, spec) is (case in ('ok', 'route_chest', 'panel_up'))
+def clear(ui, spec):
+    return dem.clear_tower(ui, spec, (0., 0., 0.))
 
 
-def test_chest_mark_is_cleared_by_a_new_round(tmp_path):
+def test_a_tower_that_stands_does_not_close_the_challenge_for_good(site):
+    # 10224 and 10219, every visit from 12-15 to 12-25: "tower stays, no finished round with opened chests on record".
+    # A player who built it by hand has no record at all
+    ui, spec = site
+    assert clear(ui, spec) and not ui.tower
+    # Its chests are walked to once, their row does not show from everywhere (10223, 4 m off)
+    assert ui.collected == 1
+    ui.tower = True
+    assert clear(ui, spec) and ui.collected == 1
+
+
+def test_closed_chests_are_opened_before_the_tower_goes(site):
+    ui, spec = site
+    dem.mark_chests_checked(ui, spec)
+    ui.closed = ['chest']
+    assert clear(ui, spec) and ui.collected == 1
+
+
+@pytest.mark.parametrize('case', ['stuck', 'no_look', 'ticked', 'no_tick', 'gold', 'gold_round', 'jp'])
+def test_a_tower_stays(site, monkeypatch, case):
+    ui, spec = site
+    if case in ('stuck', 'no_look'):
+        # A chest that did not open, and no steady look at the place
+        ui.closed = ['stuck'] if case == 'stuck' else None
+    elif case in ('ticked', 'no_tick'):
+        ui.tick = True if case == 'ticked' else None
+    elif case == 'gold':
+        ui._active_route_record = _record(ui.folder, 10224, gold=True)
+    elif case == 'gold_round':
+        dem.remember_stack(ui, spec, 11, opened=3)
+    else:
+        monkeypatch.setattr(dem, 'game_lang', lambda: 'jp')
+    assert not clear(ui, spec) and ui.tower
+
+
+def test_a_new_round_has_new_chests(tmp_path):
     ui = SimpleNamespace(_active_route_record=_record(tmp_path, 10224))
     spec = minigame_spec(10224)
-    assert not dem.chests_checked(ui, spec)
     dem.mark_chests_checked(ui, spec)
-    assert dem.chests_checked(ui, spec)
     dem.remember_stack(ui, spec, 8)
-    assert not dem.chests_checked(ui, spec) and dem.recorded_best(ui, spec) == 8
-
-
-def test_stacked_best_is_kept_beside_the_route_record(tmp_path):
-    ui = SimpleNamespace(_active_route_record=_record(tmp_path, 10222))
-    spec = minigame_spec(10222)
-    assert dem.recorded_best(ui, spec) is None
-    dem.remember_stack(ui, spec, 9)
-    dem.remember_stack(ui, spec, 7)
-    assert dem.recorded_best(ui, spec) == 9
-    # The logged 6/14 of 10224 stands until a better round replaces it.
-    assert dem.recorded_best(ui, minigame_spec(10224)) == 6
+    assert not dem.chests_checked(ui, spec)
+    # Opened when it ended
+    dem.remember_stack(ui, spec, 7, opened=1)
+    assert dem.chests_checked(ui, spec)
+    assert dem._stack_file(ui._active_route_record).load()['best'] == {'10224': 8}
 
 
 def _row(text, y=364):
@@ -107,21 +138,16 @@ def test_demolish_taps_the_sole_row_twice_read_and_needs_the_build_row_back(monk
         ui.appear_then_click.assert_called_once_with(POPUP_CONFIRM, interval=2.)
 
 
-@pytest.mark.parametrize('gate', [True, False])
-def test_stack_solver_rebuilds_only_after_a_gated_demolish(monkeypatch, gate):
+@pytest.mark.parametrize('cleared', [True, False])
+def test_stack_solver_starts_only_at_a_free_pedestal(monkeypatch, cleared):
     from tasks.explore.minigames import totem
     from tasks.explore.minigames.runner import WorldMinigames
     from tasks.map.world.world import FAILED
 
-    spec = minigame_spec(10224)
     ui = MagicMock()
-    ui._t16_start.side_effect = [False, True]
-    monkeypatch.setattr(totem, 'standing_tower', lambda _: (True, False))
-    monkeypatch.setattr(dem, 'chests_checked', lambda *a: True)
-    monkeypatch.setattr(dem, 'may_demolish', lambda *a: gate)
-    knock = MagicMock(return_value=True)
-    monkeypatch.setattr(dem, 'demolish', knock)
-    monkeypatch.setattr(totem, 'inspect_totem', lambda _: None)
-    assert WorldMinigames.solve_t16_zuzanka_stack(ui, spec) == FAILED
-    assert knock.call_count == int(gate)
-    assert ui._t16_start.call_count == (2 if gate else 1)
+    ui._t16_start.return_value = False
+    monkeypatch.setattr(dem, 'clear_tower', lambda *a: cleared)
+    look = MagicMock(return_value=None)
+    monkeypatch.setattr(totem, 'inspect_totem', look)
+    assert WorldMinigames.solve_t16_zuzanka_stack(ui, minigame_spec(10224)) == FAILED
+    assert look.called == cleared
