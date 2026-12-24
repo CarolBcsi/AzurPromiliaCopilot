@@ -9,7 +9,7 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from assets.grow.character.asset import CHARACTER_CHECK, EQUIP_TAB_ON
+from assets.grow.character.asset import CHARACTER_CHECK
 from assets.grow.gear.asset import (
     STAR_RANK_1,
     STAR_RANK_2,
@@ -42,10 +42,9 @@ from tasks.combat.keywords import CharacterKit
 from tasks.grow.character import OCR_CHAR_EXP, OCR_CHAR_LEVEL, ROSTER_VISIBLE, ROSTER_X, roster_selected
 from tasks.grow.gear import STAR_TAB, GrowGear
 from tasks.grow.keywords import Gear, GearQuality, TalentRune
-from tasks.grow.soul import EQUIP_TAB, SOUL_SLOT
 from tasks.item.icon import ItemIcon
 from tasks.item.keywords import Item
-from tasks.planner.model import AVATAR, CharacterState, GearState, SoulState, StarState
+from tasks.planner.model import AVATAR, CharacterState, GearState, SoulState, StarState, plan_load
 
 
 # Characters of the name font OCR reads as others: 芃芃 reads '梵凡' / '梵芃' (12-18 live, cloud_web); no other name
@@ -268,7 +267,9 @@ class PlannerScan(GrowGear):
         sidebar tabs, and leave back to page_character once.
 
         Returns:
-            tuple[SoulState | None, tuple[GearState, ...]]:
+            tuple[SoulState | None, tuple[GearState, ...] | None]: The gear is None where the page did not open: then
+                nothing is known, not that nothing is worn. A piece that is worn or whose tab did not open, but was not
+                read, has gear 0
 
         Pages:
             in: page_character (the target character already selected)
@@ -276,16 +277,8 @@ class PlannerScan(GrowGear):
         """
         # Of this character only, also where the page does not open
         self.soul_worn = None
-        if not self._character_tab(EQUIP_TAB_ON, EQUIP_TAB):
-            return None, ()
-        for _ in self.loop(timeout=10):
-            if self.appear(SOUL_REPLACE_CHECK):
-                break
-            if self.appear(EQUIP_TAB_ON) and self.get_interval_timer(SOUL_SLOT, interval=2).reached():
-                self.device.click(SOUL_SLOT)
-                self.interval_reset(SOUL_SLOT, interval=2)
-        else:
-            return None, ()
+        if not self.soul_replace_open():
+            return None, None
 
         # Tab 0: 灵子; check bottom-right 卸下 button to avoid attributing an unequipped preview 灵子
         last, now = None, None
@@ -318,6 +311,8 @@ class PlannerScan(GrowGear):
                     self.device.click(tab_btn)
                     self.interval_reset(tab_btn, interval=1.5)
             else:
+                logger.warning(f'Tab {label} did not open, its piece is not known')
+                gear_list.append(GearState(slot=slot, gear=0))
                 continue
             last_g, now_g = None, None
             stable_g = Timer(0.4, count=2).start()
@@ -332,9 +327,8 @@ class PlannerScan(GrowGear):
             if now_g and now_g[2]:
                 (gname, glv), quality, _ = now_g
                 gkw = resolve_gear(gname)
-                if gkw is not None:
-                    gear_list.append(GearState(slot=slot, gear=gkw.id, level=glv,
-                                               quality=quality.id if quality is not None else 0))
+                gear_list.append(GearState(slot=slot, gear=gkw.id if gkw is not None else 0, level=glv,
+                                           quality=quality.id if quality is not None else 0))
 
         self.gear_leave()
         return soul, tuple(gear_list)
@@ -343,10 +337,40 @@ class PlannerScan(GrowGear):
         """Read 星赐, 灵子 and 装备 on the currently selected character and build its CharacterState."""
         star = self.star_peek()
         soul, gear = self.equip_peek()
+        if gear is None:
+            soul, gear = self.planner_unread(name)
         state = CharacterState(name=name, level=level, exp=exp, kibo=kibo, soul=soul, star=star, gear=gear,
                                hp=hp, row=row)
         logger.attr('PlannerCharacter', state)
         return state
+
+    def planner_unread(self, name):
+        """
+        装备替换 of a character did not open. Without gear and 灵子 the plan would ask for nothing for them: they are
+        taken from the plan before, and the Planner runs again soon.
+
+        Args:
+            name (str): CharacterKit cn, AVATAR for the avatar
+
+        Returns:
+            tuple[SoulState | None, tuple[GearState, ...]]:
+        """
+        self.unread.add(name)
+        old = plan_load(self.config)
+        for state in old.characters if old is not None else ():
+            if state.name == name:
+                logger.warning(f'Gear and 灵子 of {name} not read, planned as in the plan before')
+                return state.soul, state.gear
+        logger.warning(f'Gear and 灵子 of {name} not read, planned without them')
+        return None, ()
+
+    @cached_property
+    def unread(self):
+        """
+        Returns:
+            set[str]: Names of the characters whose gear and 灵子 were not read in this run
+        """
+        return set()
 
     def planner_character(self, row):
         """

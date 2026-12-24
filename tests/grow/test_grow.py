@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from alasio.base.image.imfile import image_load
 from alasio.ext import env
@@ -10,12 +12,14 @@ from module.config.config import Config
 from tasks.base.page import (
     Page, page_character, page_kibo, page_level, page_menu, page_soul, page_soul_picker, page_soul_replace)
 from tasks.grow.character import (
-    OCR_CHAR_EXP, OCR_CHAR_LEVEL, OCR_PLAYER_LEVEL, POPUP_BLANK, Stats, leading_number, roster_selected)
+    DETAIL_TAB, OCR_CHAR_EXP, OCR_CHAR_LEVEL, OCR_PLAYER_LEVEL, POPUP_BLANK, Stats, leading_number, roster_button,
+    roster_selected)
 from tasks.grow.content import stage_of, unlock_player_level
 from tasks.grow.grow import Grow
-from tasks.grow.keywords import ExpItem, GrowLine
+from tasks.grow.keywords import ExpItem, Gear, GrowLine
 from tasks.grow.soul import parse_level_cap
 from tasks.dungeon.keywords import DailyDungeon
+from tasks.planner.model import GearState
 from tests.sim import GuardDevice, shows
 
 CRYSTAL = {i.exp: i for i in ExpItem.of('hero_soul')}
@@ -552,3 +556,90 @@ class TestReplaceLeave:
     def test_lost_tap(self, clock, page, lost, taps):
         device = self.leave(clock, 'gear_leave', page, 1.2, lost=lost)
         assert (device.pages[0], len(device.clicks)) == ('character', taps)
+
+
+class SlotPage(GuardDevice):
+    """page_character, tab 装备: a tap on a slot opens 装备替换 `load` seconds after the first one it takes"""
+
+    def __init__(self, clock, load, lost=()):
+        self.load, self.lost = load, lost
+        self.screen = {'CHARACTER_CHECK', 'EQUIP_TAB_ON'}
+        self.open_at = None
+        super().__init__(clock)
+
+    def screenshot(self):
+        super().screenshot()
+        if self.open_at is not None and self.clock.now >= self.open_at:
+            self.screen.clear()
+            self.screen.update({'SOUL_REPLACE_CHECK', 'SOUL_REPLACE_BACK'})
+        return self.image
+
+    def on_click(self, button):
+        if str(button) == 'EQUIP_TAB':
+            self.screen.add('EQUIP_TAB_ON')
+        elif str(button) == 'SOUL_SLOT' and len(self.clicks) not in self.lost and self.open_at is None:
+            self.open_at = self.clock.now + self.load
+
+
+class TestSlotOpen:
+    @staticmethod
+    def main(clock, *args, **kwargs):
+        main = Grow(Config('template'), device=SlotPage(clock, *args, **kwargs))
+        shows(main, main.device.screen)
+        return main
+
+    @pytest.mark.parametrize('load, lost, taps', [
+        # JP 12-25: 3 to 12 s on a busy host. Tapped every 2 s and given up after 10 s, the gear was not read
+        (1.1, (), 1), (6., (), 1), (8., (), 1), (12., (), 2), (25., (), 3), (1.1, {1}, 2),
+    ])
+    def test_opens(self, clock, load, lost, taps):
+        main = self.main(clock, load, lost)
+        assert main.soul_replace_open()
+        assert [str(click) for click in main.device.clicks] == ['SOUL_SLOT'] * taps
+
+    def test_next_character_at_once(self, clock):
+        main = self.main(clock, 1.)
+        assert main.soul_replace_open()
+        main.device.screen.clear()
+        main.device.screen.update({'CHARACTER_CHECK', 'EQUIP_TAB_ON'})
+        main.device.open_at, start = None, clock.now
+        assert main.soul_replace_open() and clock.now - start < 3
+
+    def test_never_opens(self, clock):
+        # Not "wears nothing": that is an empty tuple
+        main = self.main(clock, 999.)
+        assert main.equip_peek() == (None, None)
+        assert len(main.device.clicks) <= 5
+
+    def test_never_opens_for_the_team(self, clock, monkeypatch):
+        # Read by grow_team_gear() and once more by grow_gear_read(): no restart of the game by the click guard
+        main = self.main(clock, 999.)
+
+        def show(row):
+            for button in (DETAIL_TAB, roster_button(row)):
+                main.device.click(button)
+            main.device.screen.discard('EQUIP_TAB_ON')
+        monkeypatch.setattr(main, 'character_show', show)
+        for row in (0, 1, 2, 3) * 2:
+            main.gear_worn_read(row)
+        assert not main.gear_worn
+
+    def test_soul_page_that_never_opens(self, clock, monkeypatch):
+        main = self.main(clock, 999.)
+        monkeypatch.setattr(main, 'character_show', lambda row: None)
+        assert not main.soul_open(0, None)
+
+    def test_not_read_is_not_no_gear(self, clock, monkeypatch):
+        main = self.main(clock, 1.)
+        worn = GearState(slot=1, gear=next(iter(Gear.instances)), level=0, quality=1)
+        reads = {0: None, 1: (worn,), 2: ()}
+        monkeypatch.setattr(main, 'character_show', lambda row: setattr(main, 'shown', row))
+        monkeypatch.setattr(main, 'equip_peek', lambda: (None, reads[main.shown]))
+        monkeypatch.setattr(main, 'member', lambda row: SimpleNamespace(
+            name=('末音', '源千代', '莉莉')[row], soul=None))
+        lines = []
+        monkeypatch.setattr('tasks.grow.grow.logger.warning', lines.append)
+        order = main.grow_gear_plan([0, 1, 2], 60)
+        assert main.gear_worn == {1: (worn,), 2: ()}
+        assert order and {row for row, _, _ in order} == {1}
+        assert len(lines) == 1 and '末音' in lines[0]

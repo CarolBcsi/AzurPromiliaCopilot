@@ -2,6 +2,7 @@ import os
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
@@ -12,7 +13,7 @@ from tasks.grow.keywords import ExpItem, TalentRune
 from tasks.item.icon import ItemIcon, SCALE_BAG
 from tasks.item.keywords import Item
 from tasks.planner import planner as planner_task
-from tasks.planner.model import AVATAR, UNI, CharacterState, Plan, StarState, Targets
+from tasks.planner.model import AVATAR, UNI, CharacterState, GearState, Plan, SoulState, StarState, Targets
 from tasks.planner.planner import PARTIAL_RETRY, Planner
 from tasks.planner.scan import (
     OCR_CHAR_NAME, find_roster_ys, parse_gear_title, parse_star_state, star_key)
@@ -407,8 +408,9 @@ class TestPartialBag:
     """A bag not read to its end is never the stock of the plan"""
     RUNE, FRUIT = ('common_item', 1533002), ('common_item', 1500001)
 
-    def run(self, monkeypatch, old, full):
+    def run(self, monkeypatch, old, full, unread=()):
         main = Planner(Config('template'), device=SimDevice())
+        main.unread.update(unread)
         saved, delays = [], []
         read = {UNI: 500, self.FRUIT: 3}
         monkeypatch.setattr(main, 'player_level_get', lambda: 60)
@@ -438,6 +440,13 @@ class TestPartialBag:
         plan, delay = self.run(monkeypatch, plan, False)
         assert plan.stock[self.RUNE] == 4 and plan.partial and delay == {'server_update': True}
 
+    def test_unread_character(self, monkeypatch):
+        # Its gear is the one of the plan before: read again soon, once
+        plan, delay = self.run(monkeypatch, Plan(stock={}), True, unread=['末音'])
+        assert plan.partial and delay == {'minute': PARTIAL_RETRY, 'server_update': True}
+        plan, delay = self.run(monkeypatch, plan, True, unread=['末音'])
+        assert plan.partial and delay == {'server_update': True}
+
     def test_partial_without_an_earlier_one(self, monkeypatch):
         plan, _ = self.run(monkeypatch, None, False)
         assert plan.stock[self.FRUIT] == 3 and plan.partial
@@ -453,3 +462,28 @@ class TestPartialBag:
         for title, full in (('', False), ('别的箱子', True)):
             monkeypatch.setattr(OCR_BAG_DETAIL_TITLE, 'ocr_single_line', lambda image: title)
             assert main.bag_scan_boxes() == ({}, full)
+
+
+class TestNotRead:
+    """装备替换 of 末音 does not open"""
+
+    @pytest.fixture
+    def main(self, monkeypatch):
+        main = Planner(Config('template'), device=SimDevice())
+        monkeypatch.setattr(main, 'star_peek', lambda: None)
+        monkeypatch.setattr(main, 'equip_peek', lambda: (None, None))
+        return main
+
+    def test_as_in_the_plan_before(self, main, monkeypatch):
+        gear, soul = (GearState(slot=1, gear=1469011, level=12),), SoulState(soul=1, level=50, exp=0, cap=60)
+        old = [CharacterState(name=name, level=60, exp=0, gear=g, soul=s) for name, g, s in (
+            ('源千代', (), None), ('末音', gear, soul))]
+        monkeypatch.setattr('tasks.planner.scan.plan_load', lambda config: SimpleNamespace(characters=old))
+        state = main.planner_current(70, 0, '末音', 4000, 60)
+        assert (state.level, state.gear, state.soul) == (70, gear, soul)
+        assert main.unread == {'末音'}
+
+    def test_no_plan_before(self, main):
+        state = main.planner_current(70, 0, '末音', 4000, 60)
+        assert (state.gear, state.soul) == ((), None)
+        assert main.unread == {'末音'}
