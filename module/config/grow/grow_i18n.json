@@ -368,15 +368,15 @@
     "NextTeam": {
       "zh-CN": {
         "name": "也算下一队",
-        "help": "编队设置规划的其他小队里、养成规划没有培养的角色，排在当前编队之后（会读取他们的星赐和装备）"
+        "help": "编队设置规划的其他小队里、养成规划没有培养的角色，排在当前编队之后（会读取他们的星赐和装备）。谁没读全，排在后面的自选礼盒就一直留着；星赐合成最多等 3 天"
       },
       "en-US": {
         "name": "Include the Next Team",
-        "help": "The members of the other squads planned by Team Setup that the growth plan does not raise come after the current team (their 星赐 and gear are read)"
+        "help": "The members of the other squads planned by Team Setup that the growth plan does not raise come after the current team (their 星赐 and gear are read). When one of them could not be read in full, no select box is opened for what ranks after it until it is; making runes waits 3 days at most"
       },
       "ja-JP": {
         "name": "次のチームの分も含める",
-        "help": "チーム編成ツールが計画したほかのチームのうち、育成プランで育てていないキャラを、現在の編成の後に加えます（そのキャラの星祝と装備も読み取ります）。"
+        "help": "チーム編成ツールが計画したほかのチームのうち、育成プランで育てていないキャラを、現在の編成の後に加えます（そのキャラの星祝と装備も読み取ります）。読み取りきれないキャラがいると、その後の順番の分の選択ボックスは読み取れるまで開けません。星祝の合成が待つのは最長3日間です。"
       }
     },
     "RuneCraft": {
