@@ -36,7 +36,7 @@ from alasio.logger import logger
 
 from assets.combat.objective.asset import FIGHT_JOINT
 from module.base.button import get_button
-from module.device.control import TouchBuilder
+from module.device.control import TouchBuilder, is_touch_down
 from module.ocr.ocr import Digit, Ocr
 from tasks.combat.identity import TeamLearner, skill_icons
 from tasks.combat.profile import CharacterProfile, character_profile
@@ -361,9 +361,10 @@ def parse_wave(text):
     return int(res.group(1)), int(res.group(2))
 
 
-# The capture reconnects by itself and gives a frame or raises its own error: five tries of adb take up to a minute, the
-# stream of the cloud game half of one. The fight waits for that, with 5 s it ended on every hanging screencap (#80)
-GRAB_LIMIT = 90.
+# The capture reconnects by itself and gives a frame or raises its own error. Five hanging tries of adb take up to 85 s,
+# closing the stream of each and the new connections included, the stream of the cloud game half a minute. The fight
+# waits for that, with 5 s it ended on every hanging screencap (#80)
+GRAB_LIMIT = 120.
 # Seconds the end of the fight waits for a capture under way, two at a time would both reconnect
 GRAB_STOP = 15.
 
@@ -1089,7 +1090,7 @@ class CombatController:
         """
         Keep a finger on the attack button
         """
-        if self._control_held:
+        if self._control_held and is_touch_down(self.device, CONTACT_ATTACK):
             return
         from tasks.combat.field import FIGHT_ATTACK
         x, y = FIGHT_ATTACK

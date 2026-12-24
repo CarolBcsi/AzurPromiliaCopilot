@@ -20,6 +20,10 @@ SCREEN_SIZE = (1280, 720)
 SCREENCAP_TIMEOUT = 10.
 SCREENCAP_FIRST = 3.
 SCREENCAP_SLOW = 10
+# Seconds without a picture until a character that walks is stopped, the same way: this many times the slowest one of
+# late, SCREENCAP_BLIND at least
+SCREENCAP_BLIND = 1.5
+SCREENCAP_BLIND_SLOW = 3
 
 
 class ScreenshotFormatError(Exception):
@@ -88,6 +92,8 @@ class Screenshot(Connection):
 
     # Seconds of the slowest screencap of late, it fades by a fiftieth with every quicker one. 0 before the first one
     _screencap_cost = 0.
+    # The raw pixels of this device cannot be read, its png can
+    _screencap_png = False
 
     @retry
     def _screencap_try(self, cmd, limits):
@@ -100,7 +106,8 @@ class Screenshot(Connection):
             bytes:
         """
         start = time.perf_counter()
-        data = self.adb_exec_out_once(cmd, timeout=next(limits))
+        blind = max(self._screencap_cost * SCREENCAP_BLIND_SLOW, SCREENCAP_BLIND)
+        data = self.adb_exec_out_once(cmd, timeout=next(limits), patience=blind)
         self._screencap_cost = max(time.perf_counter() - start, self._screencap_cost * 0.98)
         return data
 
@@ -118,12 +125,15 @@ class Screenshot(Connection):
         return self._screencap_try(cmd, itertools.chain([first], itertools.repeat(SCREENCAP_TIMEOUT)))
 
     def screenshot_adb(self):
+        # Not by another screenshot_method: during a fight that is the thread's, which calls this one
+        if self._screencap_png:
+            return self.screenshot_adb_png()
         data = self.screencap('screencap')
         try:
             return decode_screencap_raw(data)
         except ScreenshotFormatError as e:
             logger.warning(f'{e}, fallback to png')
-            self.screenshot_method = self.screenshot_adb_png
+            self._screencap_png = True
             return self.screenshot_adb_png()
 
     def screenshot_adb_png(self):

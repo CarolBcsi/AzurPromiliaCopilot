@@ -7,6 +7,7 @@ from alasio.adb.protocol.const import AdbStreamTimeout
 from module.device import connection, screenshot
 from module.device.screenshot import SCREENCAP_FIRST, SCREENCAP_TIMEOUT, Screenshot
 from module.exception import EmulatorNotRunningError
+from tasks.combat.controller import FrameGrabber
 
 PICTURE = struct.pack('<III', 2, 1, 1) + bytes([10, 20, 30, 255, 40, 50, 60, 255])
 
@@ -19,7 +20,7 @@ def device(monkeypatch):
     main = Screenshot.__new__(Screenshot)
     main.costs, main.limits, main.reconnects, main.now = [], [], 0, 0.
 
-    def once(cmd, timeout):
+    def once(cmd, timeout, patience):
         main.limits.append(timeout)
         cost = main.costs.pop(0) if main.costs else 0.2
         main.now += min(cost, timeout)
@@ -78,3 +79,19 @@ def test_dead_device(device):
     with pytest.raises(EmulatorNotRunningError):
         device.screenshot_adb()
     assert device.reconnects == connection.RETRY_TRIES - 1
+
+
+def test_png_does_not_replace_the_thread(device):
+    # A device whose raw pixels cannot be read, noticed during a fight: its screenshots still come from the thread
+    commands = []
+
+    def screencap(cmd):
+        commands.append(cmd)
+        return b'?'
+    device.screencap = screencap
+    device.screenshot_adb_png = lambda: screencap('png')
+    grabber = FrameGrabber(device.screenshot_adb)
+    device.screenshot_method = grabber.next
+    assert device.screenshot_adb() == b'?' and device.screenshot_adb() == b'?'
+    assert device.screenshot_method == grabber.next
+    assert commands == ['screencap', 'png', 'png']
