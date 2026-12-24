@@ -406,7 +406,8 @@ class TestGettingOff:
         nav._tap_mount_button_quick = tap
         nav.joystick = type('Stick', (), {
             'camera': 0., 'steer': lambda self, *_a, **_kw: None, 'release': lambda self, after=0.: None,
-            'rest': lambda self: ended.append(clock[0]) if rest_ends else None, 'fly_vertical_release': lambda self: None, 'fly_down': fly_down,
+            'rest': lambda self: ended.append(clock[0]) if rest_ends else None,
+            'fly_vertical_release': lambda self: None, 'fly_down': fly_down,
             'fly_down_hold': lambda self, *_a: touched.append('look by look')})()
         nav.fly_land(quick=True, drop_height=30., target_pos=(0., 0.))
         assert not nav._mounted

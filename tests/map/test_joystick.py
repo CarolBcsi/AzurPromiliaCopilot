@@ -1,7 +1,10 @@
 """
 Joystick commands on a fake device that records what MaaTouch would receive.
 """
+import importlib
 import re
+
+import pytest
 
 from tasks.map.control.joystick import (
     CONTACT_CAMERA,
@@ -140,3 +143,18 @@ def test_jump_and_camera_use_another_contact():
     # The joystick finger was never lifted by the taps
     assert joystick.is_down
     assert not any(re.search(rf'^u {CONTACT_JOYSTICK}$', s, re.M) for s in device.sent)
+
+
+@pytest.mark.parametrize('path', ['tasks.chest.chest.Chest', 'tasks.map.control.control.MapControl',
+                                  'tasks.explore.collectibles.WorldCollectibles'])
+def test_the_stick_of_a_task_knows_the_mount(path):
+    # Chest and WorldExplore have the stick of CombatState: the first lap with the limit flew without it (12-24)
+    module, name = path.rsplit('.', 1)
+    task = getattr(importlib.import_module(module), name)
+    ui = task.__new__(task)
+    ui.device = FakeDevice()
+    assert not ui.joystick.mounted()
+    ui.nav_flying = True
+    assert ui.joystick.mounted()
+    ui.nav_flying, ui.nav_riding = False, True
+    assert ui.joystick.mounted()

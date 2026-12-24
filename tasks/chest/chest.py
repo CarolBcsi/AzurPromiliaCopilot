@@ -1626,7 +1626,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                 elif returned < 2:
                     logger.info(f'Daily chest {target.key}: she stands '
                                 f'{math.dist(fix.position, target.position):.1f} m off, back')
-                    self.goto_no_chest_detour(Waypoint(target.position, height=target.height, threshold=1.,
+                    self.goto_no_chest_detour(Waypoint(target.position, height=target.height, threshold=1.4,
                                                        speed='walk', timeout=6.))
                     beyond = None
                     returned += 1
