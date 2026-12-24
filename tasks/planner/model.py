@@ -636,8 +636,10 @@ def _consume_item(left, item, amount, box_index, stack=()):
 
 def allocate(needs, stock):
     """
-    Give the bag (including selectable RuneBox and upward RuneRecipe crafting) to the needs in their order: what is
-    left of each need is `short`.
+    Give the bag to the needs in their order: what is left of each need is `short`. A select box or smaller runes in the
+    bag cover nothing: what becomes of them is up to BagBox, which counts it into the plan once it is there. On 12-25
+    the 铁鬃统御·辉 of two characters counted as covered by 6 boxes and 6 smaller runes, BagBox opened and made nothing,
+    and no stage was farmed for it.
 
     Args:
         needs (list[Need]):
@@ -647,11 +649,43 @@ def allocate(needs, stock):
         list[Need]: The same needs
     """
     left = dict(stock)
-    box_index = _rune_box_index()
     for need in needs:
-        used = _consume_item(left, need.item, need.amount, box_index)
+        used = min(left.get(need.item, 0), need.amount)
         need.short = need.amount - used
+        if used:
+            left[need.item] -= used
     return needs
+
+
+def held_covers(needs, stock):
+    """
+    What the bag has for runes still short: the select boxes and the smaller runes that would give them. Counted for all
+    needs in their order, a box two characters want is not promised to both.
+
+    Args:
+        needs (list[Need]): After allocate()
+        stock (dict[tuple, int]): The stock it had
+
+    Returns:
+        dict[tuple, tuple[int, list[tuple[tuple, int, int]]]]: Item -> how many of the short ones the bag covers, and
+            the ways: (box or smaller rune, how many of it give one, owned)
+    """
+    left = dict(stock)
+    box_index = _rune_box_index()
+    out = {}
+    for need in needs:
+        got = _consume_item(left, need.item, need.amount, box_index) - (need.amount - need.short)
+        if got <= 0:
+            continue
+        ways = [(('common_item', box.id), 1, stock[('common_item', box.id)])
+                for box, _ in box_index.get(need.item, ()) if stock.get(('common_item', box.id), 0) > 0]
+        recipe = RuneRecipe.find_or_none(need.item[1])
+        made = [((t, ident), n, stock.get((t, ident), 0)) for t, ident, n in recipe.materials if n] if recipe else []
+        if not ways or all(owned >= n for _, n, owned in made):
+            # Else some of the smaller runes would have to come from boxes themselves
+            ways += made
+        out[need.item] = out.get(need.item, (0,))[0] + got, ways
+    return out
 
 
 @dataclass
@@ -692,6 +726,9 @@ class Plan:
     # Name -> server days with a look through the whole roster that did not find them, none since that did. See
     # scan.ABSENT_DAYS
     absent: Dict[str, List[str]] = field(default_factory=dict)
+    # Name of a member of the next team -> server days BagBox could not read all of them, none since it did. See
+    # scan.ABSENT_DAYS
+    missed: Dict[str, List[str]] = field(default_factory=dict)
 
     def rows(self):
         """
@@ -730,6 +767,7 @@ class Plan:
             'stock_full': self.stock_full,
             'unread': dict(self.unread),
             'absent': dict(self.absent),
+            'missed': dict(self.missed),
         }
 
     @classmethod
@@ -764,7 +802,8 @@ class Plan:
                    # A list of the names in 0.4.23
                    unread=dict(unread) if isinstance(unread, dict) else dict.fromkeys(unread, ''),
                    # Only days count: a number does not say when the looks were
-                   absent={name: days for name, days in data.get('absent', {}).items() if isinstance(days, list)})
+                   absent={name: days for name, days in data.get('absent', {}).items() if isinstance(days, list)},
+                   missed=dict(data.get('missed', {})))
 
     def target_level(self, index):
         """
@@ -774,13 +813,16 @@ class Plan:
         targets = self.targets[index] if index < len(self.targets) else Targets()
         return targets.level or level_cap(self.player_level)
 
-    def take(self, item, amount):
+    def close(self, item, amount):
         """
-        Count drops against the needs in their order, e.g. the claims of a stage since the read.
+        Count what came in since the read against the needs in their order.
 
         Args:
             item (tuple): Plan item
             amount (int):
+
+        Returns:
+            int: What no need was short of
         """
         for need in self.needs:
             if amount <= 0:
@@ -789,7 +831,17 @@ class Plan:
                 used = min(need.short, amount)
                 need.short -= used
                 amount -= used
-        self.stock[item] = self.stock.get(item, 0) + amount
+        return amount
+
+    def take(self, item, amount):
+        """
+        Count drops against the needs in their order, e.g. the claims of a stage since the read.
+
+        Args:
+            item (tuple): Plan item
+            amount (int):
+        """
+        self.stock[item] = self.stock.get(item, 0) + self.close(item, amount)
 
 
 def plan_needs(states, targets, player_level, mode, stock, order='all'):

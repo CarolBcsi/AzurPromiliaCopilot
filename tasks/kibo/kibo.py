@@ -38,7 +38,7 @@ from tasks.kibo.farm import (
 from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import guard_plates, has_label, kibo_plates_fast, plate_level
-from tasks.kibo.shiny import catch_plates, is_shiny_name
+from tasks.kibo.shiny import catch_plates, is_shiny_name, plate_name
 from tasks.kibo.special import RARE_SPECIES
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import (
@@ -149,7 +149,10 @@ class KiboCatch(
     kibo_map_levels = None
     # The plate kibo_look() turned to, None if none
     kibo_sighted_plate = None
-    _kibo_card_min_by_plane = None
+    # Level of the kibo in front by its plate and the tables, 0 if not known, see kibo_beatable()
+    kibo_level = 0
+    # {(plane, species id): the slot a catch of it ended with}, 'cheapest' starts there the next time
+    _kibo_card_min = None
     # Kibo met on the way: 'catch' stops the walk and catches, 'observe' only writes them in the log, '' off.
     # kibo_hunt() turns it to 'catch' while it runs, the farm modes walk to their own targets
     kibo_on_way = ''
@@ -302,11 +305,11 @@ class KiboCatch(
             self.ui_goto_main()
             yield
 
-    def kibo_caught_add(self, spot):
-        self.kibo_caught += 1
+    def kibo_caught_add(self, spot, times=1):
+        self.kibo_caught += times
         with self.config.batch_set():
-            self.config.KiboCaughtToday.add()
-            self.config.KiboCaughtWeek.add()
+            self.config.KiboCaughtToday.add(times)
+            self.config.KiboCaughtWeek.add(times)
         if self.kibo_log is not None and spot is not None:
             self.kibo_log.add(spot)
             self.kibo_log.save()
@@ -599,9 +602,29 @@ class KiboCatch(
             self.joystick.hold(bearing, KIBO_FACE_SECONDS, run=False)
         return steps
 
-    def _kibo_spot_has_aggro_bar(self) -> bool:
+    def _kibo_spot_bars(self) -> list:
         img = getattr(getattr(self, 'device', None), 'image', None)
-        return img is not None and bool(enemy_bars(img))
+        return enemy_bars(img) if img is not None else []
+
+    def _kibo_spot_has_aggro_bar(self) -> bool:
+        return bool(self._kibo_spot_bars())
+
+    def kibo_defend(self):
+        """
+        Fight back what fights her at a spot: star-link mode stays shut until that is over, and leaving takes the fight
+        along. Live 12-25 05:24, a kibo and an elite after a catch: 9 s of a star-link button that did nothing, then a
+        flight under attack that lost its way for over a minute. A special kibo is never hit (field_fight).
+
+        Returns:
+            bool: If the fight is over and no special kibo is near: the kibo here can be looked for again
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        logger.info('In a fight at the spot, fought back first')
+        # Quiet also after a fight that was left for a special kibo: no card of the hunt beside that one
+        return self.field_leave_combat(fight=True) and not self.is_special_here()
 
     def _kibo_catch_plateless(self, min_idx: int = 0) -> str:
         """
@@ -718,21 +741,24 @@ class KiboCatch(
         logger.attr('KiboLevel', f'plate {level or "?"}, tables {table or "?"} of '
                                  f'{sorted({camp.levels[:3] for camp in camps})} at map level {map_level or "?"}, '
                                  f'team {self.kibo_team or "?"}')
-        if not self.kibo_team:
-            return True
+
+        def believed(number):
+            return number if number and number >= table - LEVEL_UNSURE else table
 
         def fits(number):
             return any(abs(number - k) <= LEVEL_NEAR for k in known)
+        self.kibo_level = believed(level)
+        if not self.kibo_team:
+            return True
         limit = self.kibo_team + LEVEL_MARGIN
         if level > limit >= table and not fits(level):
             again = self.kibo_level_again(self.kibo_sighted['bearing'], plate, level, sure=fits)
             logger.warning(f'A plate of level {level} where the tables have {table or "nothing"}, read again: '
                            f'{again or "not the same"}')
-            level = again
-        found = level if level and level >= table - LEVEL_UNSURE else table
-        if found > limit:
-            logger.warning(f'Kibo of level {found} here (tables {table or "?"}), too strong for a team of level '
-                           f'{self.kibo_team}, leaving it')
+            self.kibo_level = believed(again)
+        if self.kibo_level > limit:
+            logger.warning(f'Kibo of level {self.kibo_level} here (tables {table or "?"}), too strong for a team of '
+                           f'level {self.kibo_team}, leaving it')
             return False
         return True
 
@@ -763,32 +789,54 @@ class KiboCatch(
         caught = 0
         self.kibo_seen = False
         plateless = kibo is not None and kibo.id in PLATELESS_SPECIES
-        min_by_plane = self._kibo_card_min_by_plane if isinstance(self._kibo_card_min_by_plane, dict) else {}
-        min_idx = min_by_plane.get(plane, 0) if (plane == 101000 and self.config.KiboCatch.Card == 'cheapest') else 0
+        cheapest = self.config.KiboCatch.Card == 'cheapest'
+        # One met on the way may be any species: remembered for this spot only
+        kind = (plane, kibo.id) if kibo is not None else None
+        min_idx = (self._kibo_card_min or {}).get(kind, 0) if cheapest else 0
 
-        def _remember_plane_card():
+        def _remember_card():
             nonlocal min_idx
-            if plane == 101000 and self.config.KiboCatch.Card == 'cheapest':
-                min_idx = max(min_idx, int(getattr(self, 'last_card_min_index', 0) or 0))
-                if isinstance(self._kibo_card_min_by_plane, dict):
-                    self._kibo_card_min_by_plane[plane] = min_idx
+            if cheapest:
+                min_idx = max(min_idx, self.last_card_min_index)
+                if kind is not None and self._kibo_card_min is not None:
+                    self._kibo_card_min[kind] = min_idx
 
         sighted = refused = False
         self.knocked_out = 0
         try:
             aggro_swept = False
+            # One fight a spot, none with strict protection and none where a special kibo was seen: once it fights her
+            # its name is gone
+            defended = self.field_strict()
             for attempt in range(SPOT_TRIES):
                 bearing = self.kibo_look() if not plateless else None
-                if not self.kibo_beatable(spot, self.kibo_sighted_plate if bearing is not None else None):
+                plate = self.kibo_sighted_plate if bearing is not None else None
+                name = plate_name(self.device.image, plate) if plate is not None else ''
+                if name:
+                    logger.attr('KiboPlateName', name)
+                if is_shiny_name(name):
+                    # Not the cards of the hunt: its own settings
+                    sighted = defended = True
+                    if self.farm_special_spot(name, bearing) == 'special':
+                        break
+                    continue
+                if not self.kibo_beatable(spot, plate):
                     break
                 sighted = sighted or bearing is not None
+                if bearing is None and not defended and len(self._kibo_spot_bars()) > 1:
+                    # One of them may be the kibo to catch, not with the other one at her back
+                    defended = True
+                    if self.kibo_defend():
+                        continue
+                    refused = True
+                    break
                 if bearing is None:
                     has_aggro = not plateless and not aggro_swept and self._kibo_spot_has_aggro_bar()
                     if (attempt == 0 and plateless) or has_aggro:
                         if has_aggro:
                             aggro_swept = True
                         result = self._kibo_catch_plateless(min_idx=min_idx)
-                        _remember_plane_card()
+                        _remember_card()
                     else:
                         break
                 else:
@@ -801,13 +849,12 @@ class KiboCatch(
                             self.field_tap(FIGHT_LOCKON)
                         extra['sweep'] = wild_fly_sweep
                         extra['use_plates'] = False
-                    result = self.catch(
-                        card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve, **extra
-                    )
-                    _remember_plane_card()
+                    result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve,
+                                        level=self.kibo_level, **extra)
+                    _remember_card()
                 if result == 'caught':
-                    caught += 1
-                    self.kibo_caught_add(spot)
+                    caught += self.caught_times
+                    self.kibo_caught_add(spot, self.caught_times)
                     if self.kibo_caught >= self.kibo_need:
                         # The route stops here, the stop is not counted by route_run
                         if not on_way and spot is not None:
@@ -830,6 +877,10 @@ class KiboCatch(
                     self.kibo_seen_add(spot)
                 if result == 'refused':
                     # Star-link does not open here, e.g. in a fight
+                    if not defended and self._kibo_spot_has_aggro_bar():
+                        defended = True
+                        if self.kibo_defend():
+                            continue
                     refused = True
                     break
                 if self.knocked_out >= KNOCK_OUTS:
@@ -868,7 +919,7 @@ class KiboCatch(
         self.kibo_box_full = False
         self.kibo_record = record
         self.kibo_follower_was_out = None
-        self._kibo_card_min_by_plane = {}
+        self._kibo_card_min = {}
         on_way = self.kibo_on_way
         self.kibo_on_way = on_way or 'catch'
         try:

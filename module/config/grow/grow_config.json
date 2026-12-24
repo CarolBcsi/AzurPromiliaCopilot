@@ -759,6 +759,13 @@
         "value": "never",
         "option": ["plan", "never"]
       },
+      "SelectEgg": {
+        "task": "BagBox",
+        "group": "BagBox",
+        "arg": "SelectEgg",
+        "dt": "checkbox",
+        "value": true
+      },
       "NextTeam": {
         "task": "BagBox",
         "group": "BagBox",

@@ -62,6 +62,9 @@ BagBox:
     Select:
       value: never
       option: [ plan, never ]
+    # 恒光之蛋·自选 of the select boxes: false keeps it closed for the player, an egg picked cannot be exchanged. On by
+    # default, it was opened by the plan before there was this switch
+    SelectEgg: true
     # Also read the squads TeamSet planned that the Planner does not raise, they come after the current team
     NextTeam: true
     # 星赐合成: make the runes the plans lack from runes nobody needs, before any box is opened for them

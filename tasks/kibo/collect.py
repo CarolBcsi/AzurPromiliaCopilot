@@ -268,9 +268,9 @@ class KiboCollectMixin:
             logger.info(f'[KiboCollect] {stop.detail}: {result} {self.caught_kibo if result == "caught" else ""} '
                         f'{time.time() - before:.0f}s')
             if result == 'caught':
-                caught += 1
+                caught += self.caught_times
                 full = 0
-                self.kibo_caught_add(stop.target)
+                self.kibo_caught_add(stop.target, self.caught_times)
                 if caught >= STOP_CATCHES:
                     break
                 continue
@@ -386,7 +386,7 @@ class KiboCollectMixin:
         self.kibo_no_card = self.kibo_card_unreadable = self.kibo_box_full = False
         # On the way too, only what is proven ordinary is fought
         self.farm_cards_only = True
-        self._farm_card_min_by_plane = {}
+        self._farm_card_min = {}
         state = self.kibo_collect_state()
         caught = 0
         unreached = 0

@@ -151,6 +151,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Cultivate fields** (off by default)
 - Expands the homestead, cultivates fields, and places finished buildings and totems.
 - Uses free ground only. It never moves or puts away what you placed. It looks for about 5 minutes at most, and goes on the next day if it found none.
+- Fields, buildings and decorations share one limit of the game. Once it is reached, APC says so in the log and looks again after 3 days. Take some decorations back to make room.
 
 **Food table, Kibo labour**
 - Refills the table by what the working kibo eat, only with the "Foods to use".
@@ -251,6 +252,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Species marked "(not in the wild)" in the options come only from eggs, evolution or events.
 - "Targeted Species / Boss Farm" keeps catching one species and its evolution line (e.g. 森彩灵蝶). Wild ones are only caught with cards, never attacked. Bosses have to be weakened first.
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
+- With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - "Card Reserve" of each card is kept. Catching stops when cards run short or the kibo box is full.
 - From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
 
@@ -294,7 +296,9 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Open Boxes**
 - Opens all random and fixed boxes.
 - Select boxes stay closed by default, because the choice is final. Set to "By plan", they are opened for what you lack. Boxes that offer a character or gear are never opened.
-- When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Boxes: not read" on the Overview and on the page of the task names who and which piece.
+- 恒光之蛋·自选 is opened by the kibo plan as well. To pick those eggs yourself, turn off "Open 恒光之蛋·自选 by Plan Too".
+- A 星赐 that no box was opened for and that was not made still counts as missing in the growth plan and is farmed. The log names the box, or the smaller 星赐, that would give it, and why that was not done.
+- When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Boxes: not read" on the Overview and on the page of the task names who and which piece. For what ranks after a member of the next team that was not read they wait as long as that takes; making runes waits 3 days at most.
 
 **Growth** (off by default, spends experience items and 尤尼)
 - Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team that lag behind.

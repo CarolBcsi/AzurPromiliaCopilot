@@ -13,10 +13,10 @@ from tasks.planner.farm import (
     need_reason, prices, source_of)
 from tasks.planner.model import (
     AVATAR, EXP, FRUIT, UNI, CharacterState, GearState, Need, Plan, SoulState, StarState, Targets, allocate,
-    auto_order, bill_gear, bill_level, bill_star, character_bill, character_steps, item_amount, item_key,
+    auto_order, bill_gear, bill_level, bill_star, character_bill, character_steps, held_covers, item_amount, item_key,
     level_cap, next_level_cap,
     order_needs, plan_needs, soul_target)
-from tasks.planner.report import dashboard_values
+from tasks.planner.report import dashboard_values, held_lines
 from tasks.planner.stock import stock_scan_items
 from tasks.weekly.keywords import WeeklyBoss
 
@@ -124,7 +124,7 @@ class TestBill:
         assert ('common_item', 1505002) in at_80       # Lv80 enters rank 7 via 6->7 breakthrough cost
         assert ('common_item', ranks[7].rune_keywords[0].item) in at_80
 
-        # Allocate satisfies rune needs via direct stock, selectable RuneBox, and RuneRecipe upward craft
+        # What the bag has for a rune: selectable RuneBox and RuneRecipe upward craft
         wolf_mid = TalentRune.find('狼神之影·烁')
         wolf_low = TalentRune.find('狼神之影·荧')
         assert RuneRecipe.find(wolf_mid.item).materials == (('common_item', wolf_low.item, 5),)
@@ -132,10 +132,10 @@ class TestBill:
         assert ('common_item', wolf_low.item, 1) in box.contents
 
         needs = [Need(item=('common_item', wolf_mid.item), amount=2, owner='末音', part='star')]
-        # Direct 1x 狼神之影·烁 + craft 1x from (3x 荧 + 2x 初级礼盒) -> both covered!
+        # Direct 1x 狼神之影·烁 + craft 1x from (3x 荧 + 2x 初级礼盒)
         stock = {('common_item', wolf_mid.item): 1, ('common_item', wolf_low.item): 3, ('common_item', box.id): 2}
         allocate(needs, stock)
-        assert needs[0].short == 0
+        assert needs[0].short == 1 and held_covers(needs, stock)[needs[0].item][0] == 1
 
         # Incomplete craft materials leave stock untouched for downstream needs
         needs2 = [
@@ -145,6 +145,51 @@ class TestBill:
         allocate(needs2, {('common_item', wolf_low.item): 4})
         assert needs2[0].short == 1
         assert needs2[1].short == 0
+        assert held_covers(needs2, {('common_item', wolf_low.item): 4}) == {}
+
+    # 12-25: 铁鬃统御·辉 for two characters, 6 高级首领星赐秘礼 and 6 铁鬃统御·烁 in the bag. What becomes of them is up
+    # to BagBox, only the rune itself counts
+    @pytest.mark.parametrize('owned, short', [({}, [1, 1]), ({'铁鬃统御·辉': 1}, [0, 1]), ({'铁鬃统御·辉': 2}, [0, 0])])
+    def test_cover_only_what_is_there(self, owned, short):
+        needs, stock = self.boar(owned)
+        allocate(needs, stock)
+        assert [n.short for n in needs] == short
+
+    def boar(self, owned):
+        stock = {('common_item', TalentRune.find('铁鬃统御·烁').item): 6,
+                 ('common_item', RuneBox.find('高级首领星赐秘礼').id): 6}
+        stock.update({('common_item', TalentRune.find(name).item): n for name, n in owned.items()})
+        item = ('common_item', TalentRune.find('铁鬃统御·辉').item)
+        return [Need(item=item, amount=1, owner=owner, part='star') for owner in ('兰香子', AVATAR)], stock
+
+    def test_held_lines(self):
+        needs, stock = self.boar({})
+        allocate(needs, stock)
+        asked = []
+
+        def why(item, ways):
+            asked.append((item, [way for way, _, _ in ways]))
+            return 'Kept'
+        assert held_lines(Plan(needs=needs, stock=stock), why) == [
+            '铁鬃统御·辉: 2 could come from the bag, 高级首领星赐秘礼 (1 for one, 6 owned) or 铁鬃统御·烁 '
+            '(6 for one, 6 owned). Kept']
+        box = 'common_item', RuneBox.find('高级首领星赐秘礼').id
+        small = 'common_item', TalentRune.find('铁鬃统御·烁').item
+        assert asked == [(needs[0].item, [box, small])]
+        # One box and too few smaller runes: promised to one character only
+        stock.update({box: 1, small: 5})
+        allocate(needs, stock)
+        assert held_lines(Plan(needs=needs, stock=stock), why) == [
+            '铁鬃统御·辉: 1 could come from the bag, 高级首领星赐秘礼 (1 for one, 1 owned). Kept']
+        # Smaller ones only
+        stock.update({box: 0, small: 6})
+        assert held_lines(Plan(needs=needs, stock=stock), why) == [
+            '铁鬃统御·辉: 1 could come from the bag, 铁鬃统御·烁 (6 for one, 6 owned). Kept']
+        # Nothing of it there, or nothing short
+        assert held_lines(Plan(needs=needs, stock={}), why) == []
+        needs, stock = self.boar({'铁鬃统御·辉': 2})
+        allocate(needs, stock)
+        assert held_lines(Plan(needs=needs, stock=stock), why) == []
 
     def test_items(self):
         assert item_key(('common_item', 400002, 4)) == EXP

@@ -1,16 +1,24 @@
+import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.home.farm.asset import SEED_STAR
 from assets.home.food.asset import FOOD_STAR
+from module.base.button import ClickButton
+from module.config.config import Config
 from module.ocr.ocr import Digit
+from tasks.home import farm as farm_mod
 from tasks.home.farm import (
-    OCR_SEED_LAST, SEED_CARD_PLUS, SEED_CARD_QUANTITY, SEED_STAR_BAND, seed_icons, seed_item, seed_options)
+    OCR_SEED_LAST, SEED_CARD_PLUS, SEED_CARD_QUANTITY, SEED_STAR_BAND, SEED_STRIP, seed_icons, seed_item, seed_options)
 from tasks.home.feed import (
     FOOD_STAR_BAND, OCR_FOOD_LAST, food_icons, food_options, food_stars, satiety_boosts, satiety_fits)
 from tasks.home.home import Home
 from tasks.home.keywords import HomeFood, HomeSeed
+from tasks.home.strip import stack_center
+from tasks.item.icon import SCALE_HOME_STRIP, item_find_strip
 from tasks.item.keywords import Item
+from tests.sim import SimDevice
 
 WHEAT = HomeSeed.find('普通金麦种子')
 WHEAT_2 = HomeSeed.find('优质金麦种子')
@@ -81,14 +89,14 @@ class TestOptions:
 class TestSeed:
     @image('home/seed_empty.webp')
     def test_seed_empty(self, main: Home):
-        button = main.find_seed(WHEAT)
+        button = main.seed_stack(WHEAT)
         x, y = center(button)
         assert abs(x - 123) < 6 and abs(y - 614) < 8
         assert main.strip_stars(SEED_STAR, button, SEED_STAR_BAND) == 1
         assert main.get_seed_stock(button) == 448
         # the same picture, but one star
-        assert main.find_seed(WHEAT_2) is None
-        assert main.find_seed(RADISH) is None
+        assert main.seed_stack(WHEAT_2) is None
+        assert main.seed_stack(RADISH) is None
         assert main.get_seed_card() is None
 
     @image('home/seed_seven.webp')
@@ -97,7 +105,7 @@ class TestSeed:
         for seed in seed_options():
             if seed.star > 1:
                 continue
-            button = main.find_seed(seed)
+            button = main.seed_stack(seed)
             if button is not None:
                 stacks.append((center(button)[0] // 130, seed.cn, main.get_seed_stock(button)))
         # the two blue seeds at the end are no seed of the farm
@@ -105,11 +113,26 @@ class TestSeed:
             (0, '普通金麦种子', 352), (1, '普通丰盈玉米种子', 100), (2, '普通脆心红萝种子', 100),
             (3, '普通新月薯种子', 100), (4, '普通狼椒种子', 100)]
 
+    @pytest.mark.parametrize('frame', ['seed_seven', 'jp_seed_queue'])
+    def test_one_search_for_all(self, frame):
+        # the strip searched once for all icons shows what a search for each of them does
+        main = Home.__new__(Home)
+        main.device = SimDevice()
+        main.device.set_image(image_load(f'collection/home/{frame}.webp'))
+        icons = list(seed_icons().values())
+        each = sorted((stack_center(button), icon.name) for icon in icons
+                      for button in main.strip_stacks(icon, icons, SEED_STRIP))
+        once = [(stack_center(button), icon.name) for icon, button in item_find_strip(
+            main.device.image, icons, SEED_STRIP, SCALE_HOME_STRIP)]
+        assert len(once) == len(each) >= 5
+        for (x, name), (x_each, name_each) in zip(once, each):
+            assert name == name_each and abs(x - x_each) < 4
+
     @image('home/seed_quantity.webp')
     def test_seed_quantity(self, main: Home):
         assert main.get_seed_card() == WHEAT
         # the gold frame of the selected stack does not hide it
-        assert main.find_seed(WHEAT) is not None
+        assert main.seed_stack(WHEAT) is not None
 
     @image('item/seed_warehouse.webp')
     def test_stars(self, main: Home):
@@ -180,6 +203,123 @@ class TestCard:
         assert abs(x - 705) < 6 and abs(y - 465) < 6
         assert Digit(main.seed_card_area(SEED_CARD_QUANTITY)).ocr_single_line(main.device.image) == 1
         assert abs(center(main.seed_stack(PEPPER))[0] - 643) < 6
+
+
+class SeedStrip(SimDevice):
+    """
+    The warehouse of an account with 15 stacks of 130.5 px, as in the log of 12-25: seven kinds for the queue, the
+    qualities and kinds that stay. The strip takes a moment to come to rest after a drag, dragged beyond its end it
+    gives way and comes back. `lost`: the drags that never reach it, by number.
+    """
+    PLANTED = [f'普通{crop}种子' for crop in ('红茄', '派派', '新月薯', '金麦', '狼椒', '丰盈玉米', '糖心包菜')]
+    STACKS = ['普通金麦种子', '优质金麦种子', '卓越金麦种子', '普通丰盈玉米种子', '普通脆心红萝种子',
+              '优质脆心红萝种子', '普通新月薯种子', '普通狼椒种子', '普通红茄种子', '月麻种子', '云棉种子',
+              '普通糖心包菜种子', '普通水灵瓜种子', '普通金沙南瓜种子', '普通派派种子']
+    PITCH = 130.5
+    offset = came_from = 0.
+    pulled = False
+    moved_at = -9
+
+    def __init__(self, clock, lost=()):
+        self.lost = set(lost)
+        self.frame = image_load('collection/home/seed_queue_empty.webp')
+        self.seeds = [HomeSeed.find(cn) for cn in self.STACKS]
+        noise = np.random.default_rng(1).integers(0, 255, (len(self.seeds) + 9, 13, 13, 3), np.uint8)
+        self.cells = [np.kron(cell, np.ones((10, 10, 1), np.uint8)) for cell in noise]
+        super().__init__(clock)
+
+    def shown(self):
+        """Where the strip is right now"""
+        rest = min((self.clock.now - self.moved_at) / 0.7, 1)
+        pull = 60 * (1 - rest) * (1 if self.offset else -1) if self.pulled else 0
+        return self.came_from + (self.offset - self.came_from) * rest + pull
+
+    def view(self):
+        """Home.seed_view() of this strip, the stacks that are whole"""
+        x1, y1, x2, _ = SEED_STRIP
+        out = {}
+        for place, seed in enumerate(self.seeds):
+            x = round(x1 + 65 + place * self.PITCH - self.shown())
+            if x1 <= x - 44 and x + 44 <= x2:
+                out[seed] = ClickButton((x - 44, y1 + 20, x + 44, y1 + 88), name=seed.cn)
+        return out
+
+    def render(self):
+        x1, y1, x2, y2 = SEED_STRIP
+        image = self.frame.copy()
+        shown = round(self.shown())
+        place = max(shown // 130, 0)
+        strip = np.concatenate(self.cells[place:place + 10], axis=1)
+        cut = max(shown, 0) - place * 130
+        image[y1:y2, x1:x2] = strip[:, cut:cut + x2 - x1]
+        return image
+
+    def on_drag(self, p1, p2):
+        if len(self.drags) in self.lost:
+            return
+        end = max(len(self.seeds) * self.PITCH - (SEED_STRIP[2] - SEED_STRIP[0]), 0.)
+        self.came_from = min(self.offset, end)
+        self.offset = min(max(self.offset + p1[0] - p2[0], 0.), end)
+        self.pulled = self.came_from == self.offset
+        self.moved_at = self.clock.now
+
+
+class TestSeedStrip:
+    """家园币攻略模式 puts every kind of the plan into the queue, wherever its stack is in the strip"""
+
+    @staticmethod
+    def plant(clock, monkeypatch, lost=(), used_up=False):
+        """
+        Returns:
+            tuple[list[str], int, float]: Kinds in the order they were put into the queue, drags and seconds it took
+        """
+        main = Home.__new__(Home)
+        main.config = Config('template', task='Home')
+        main.device = device = SeedStrip(clock, lost)
+        monkeypatch.setattr(farm_mod, 'home_coin_guide', lambda config: True)
+        monkeypatch.setattr(farm_mod, 'known_player_level', lambda config, default=0: 60)
+        monkeypatch.setattr(type(OCR_SEED_LAST), 'ocr_single_line', lambda ocr, image, **kwargs: 110)
+        main.farm_restock_daily = lambda level: None
+        main.farm_enable_seed_option = lambda *args: None
+        main.get_seed_card = lambda: None
+        main.seed_queue = lambda: ([], 12)
+        main.seed_view = device.view
+        main.seed_stocks = lambda: {seed: 5 if seed.star > 1 else 110 for seed in device.view()}
+        planted = []
+
+        def goto(page):
+            # the page opens with the strip at its start
+            device.offset = device.came_from = 0.
+
+        def card(seed, stack):
+            assert abs(stack_center(device.view()[seed]) - stack_center(stack)) < 4, 'the stack moved on'
+            return True
+
+        def deposit(seed, amount):
+            planted.append(seed.cn)
+            if used_up:
+                device.seeds.remove(seed)
+            return amount
+
+        main.ui_goto, main.seed_card_open, main.seed_type_quantity = goto, card, deposit
+        assert main.farm_plant() == 100 * len(planted)
+        return planted, len(device.drags), clock.now
+
+    def test_few_drags(self, clock, monkeypatch):
+        planted, drags, _ = self.plant(clock, monkeypatch)
+        assert planted == SeedStrip.PLANTED
+        # 3 to read the strip to its end, 3 more to the stacks: production took 19 on 12-25, and missed two kinds
+        assert drags <= 7
+
+    def test_used_up(self, clock, monkeypatch):
+        planted, drags, _ = self.plant(clock, monkeypatch, used_up=True)
+        assert planted == SeedStrip.PLANTED and drags <= 7
+
+    @pytest.mark.parametrize('lost', [{1}, {2, 3}, {4}, {5, 6}, {4, 5, 6}])
+    def test_lost_drags(self, clock, monkeypatch, lost):
+        # 16 of 81 drags that moved nothing had not reached the strip: 金麦 and 派派 were not planted on 12-25
+        planted, _, _ = self.plant(clock, monkeypatch, lost)
+        assert planted == SeedStrip.PLANTED
 
 
 class TestScroll:

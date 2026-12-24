@@ -258,8 +258,8 @@ class StubFarmKibo(KiboCatch):
         self.wild_calls.append(spot.key)
         return self.wild_results.pop(0) if self.wild_results else 'none'
 
-    def kibo_caught_add(self, spot):
-        self.kibo_caught += 1
+    def kibo_caught_add(self, spot, times=1):
+        self.kibo_caught += times
         self.caught_log.append(spot.key)
 
 

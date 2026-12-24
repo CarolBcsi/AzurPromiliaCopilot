@@ -110,6 +110,13 @@ def cook_recipes():
 
 
 class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
+    # 一键收取 was pressed in this run
+    cook_collected = False
+    # The bag holds enough biscuits, or too little wheat for one: no other building can do more
+    cook_settled = False
+    # The gold dish whose turn it is, a row each in turn
+    cook_gold_turn = 0
+
     def cook_buildings(self):
         """Return placed-candidate cooking buildings in priority order (`烹饪锅`, then `料理铺`)."""
         out = []
@@ -201,7 +208,10 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         if building_id is not None and self.cook_is_absent(building_id):
             return False
         self.building_list_open()
-        self.building_collect()
+        if not self.cook_collected:
+            # Once a run: the goods of all buildings, a bubble of them hides the name of its building
+            self.building_collect()
+            self.cook_collected = True
         tile = self.cook_find_tile() if building_id is None else self.cook_find_tile(building_id)
         if tile is None:
             return False
@@ -312,7 +322,10 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         if not high:
             batch = min(batch, target - stock)
             self.config.HomeWheat.set(materials[0][0])
-        if batch <= 0 or not self.panel_set_quantity(batch):
+        if batch <= 0:
+            self.cook_settled |= not high
+            return 0
+        if not self.panel_set_quantity(batch):
             return 0
         logger.info(f'Guide cooking: {batch} x {recipe.cn}, quality {quality}')
         return batch if self.panel_start(retry=False) else None
@@ -332,63 +345,99 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
                 queued += total
         return queued
 
+    def cook_guide_biscuits(self, missing):
+        """
+        Start the missing biscuits in the open building.
+
+        Returns:
+            int | None: Biscuits started, None if a start was not confirmed
+        """
+        if missing <= 0 or not self.panel_idle_rows():
+            return 0
+        return self.cook_guide_batch(HomeCooking.find(GUIDE_BISCUIT), target=missing)
+
+    def cook_guide_gold(self, spare=0):
+        """
+        Fill the queue of the kitchen with the dishes of the gold, a row of each in turn.
+
+        Args:
+            spare (int): Rows to leave free, for biscuits the pot may not take
+
+        Returns:
+            tuple[int, bool]: Dishes started, False if a start was not confirmed
+
+        Pages:
+            in: page_home_cook of the kitchen
+        """
+        started = failed = 0
+        for _ in range(PANEL_ROWS * len(GUIDE_GOLD_DISHES)):
+            if failed >= len(GUIDE_GOLD_DISHES) or self.panel_idle_rows() <= spare:
+                break
+            batch = self.cook_guide_batch(HomeCooking.find(GUIDE_GOLD_DISHES[self.cook_gold_turn]))
+            if batch is None:
+                return started, False
+            started += batch
+            failed = 0 if batch else failed + 1
+            self.cook_gold_turn = (self.cook_gold_turn + 1) % len(GUIDE_GOLD_DISHES)
+        return started, True
+
     def cook_guide(self):
-        """Prefer the pot for feeding, using the kitchen for any fallback and the gold dishes."""
+        """
+        The biscuits for feeding, in the pot if there is one, and the gold dishes in the kitchen. The kitchen comes
+        first, its queue may hold biscuits already, and gets its dishes in the same visit: the way back to it takes
+        16 s. One row waits for the pot, the kitchen is opened again only if that row is of use.
+
+        Returns:
+            tuple[int, list[int]]: Food started, seconds the working rows need
+        """
         started = 0
         pot_finish, kitchen_finish = [], []
         current, capacity = self.hub_satiety
         target = guide_biscuit_target(self.feed_target(), current, capacity, self.config.HomeCook.TargetStock)
         feed = home_arg(self.config, 'HomeFeed', 'Enable', True) and target > 0
-        kitchen_available = not feed or self.cook_open(KITCHEN_ID)
-        in_kitchen = feed and kitchen_available
-        kitchen_queued = pot_queued = 0
-        if in_kitchen:
+        gold = known_player_level(self.config, default=0) >= GUIDE_GOLD_LEVEL
+        missing = target if feed else 0
+        held = False
+        self.cook_settled, self.cook_gold_turn = False, 0
+
+        kitchen = (feed or gold) and self.cook_open(KITCHEN_ID)
+        # Without a pot the kitchen cooks everything
+        pot = feed and not self.cook_is_absent(COOKING_POT_ID)
+        if kitchen:
             self.panel_collect()
-            kitchen_queued = self.cook_guide_queued_biscuits()
+            if feed:
+                missing -= self.cook_guide_queued_biscuits()
+            pot = pot and missing > 0
+            if not pot:
+                batch = self.cook_guide_biscuits(missing)
+                if batch is None:
+                    return started, self.panel_finish_times()
+                started += batch
+            if gold:
+                batch, confirmed = self.cook_guide_gold(spare=1 if pot else 0)
+                started += batch
+                if not confirmed:
+                    return started, self.panel_finish_times()
+                held = pot and self.panel_idle_rows() == 1
             kitchen_finish = self.panel_finish_times()
-        # Without a pot the kitchen stays open
-        if feed and target > kitchen_queued and not self.cook_is_absent(COOKING_POT_ID):
-            in_kitchen = False
+
+        if pot:
+            batch = 0
             if self.cook_open(COOKING_POT_ID):
                 self.panel_collect()
-                pot_queued = self.cook_guide_queued_biscuits()
-                missing = target - pot_queued - kitchen_queued
-                if missing > 0 and self.panel_idle_rows():
-                    batch = self.cook_guide_batch(HomeCooking.find(GUIDE_BISCUIT), target=missing)
-                    if batch is None:
-                        return started, self.panel_finish_times() + kitchen_finish
-                    started += batch
+                missing -= self.cook_guide_queued_biscuits()
+                batch = self.cook_guide_biscuits(missing)
                 pot_finish = self.panel_finish_times()
-
-        feed = feed and not started and target > pot_queued + kitchen_queued
-        gold = known_player_level(self.config, default=0) >= GUIDE_GOLD_LEVEL
-        if (feed or gold) and kitchen_available and (in_kitchen or self.cook_open(KITCHEN_ID)):
-            if not in_kitchen:
-                self.panel_collect()
-                if feed:
-                    kitchen_queued = self.cook_guide_queued_biscuits()
-            missing = target - pot_queued - kitchen_queued
-            if feed and missing > 0 and self.panel_idle_rows():
-                batch = self.cook_guide_batch(HomeCooking.find(GUIDE_BISCUIT), target=missing)
                 if batch is None:
-                    return started, pot_finish + self.panel_finish_times()
+                    return started, pot_finish + kitchen_finish
                 started += batch
-            recipes = [HomeCooking.find(ident) for ident in GUIDE_GOLD_DISHES] if gold else []
-            rows_left = min(PANEL_ROWS, self.panel_idle_rows())
-            while rows_left > 0:
-                progress = 0
-                for recipe in recipes:
-                    if not rows_left or not self.panel_idle_rows():
-                        break
-                    batch = self.cook_guide_batch(recipe)
-                    if batch is None:
-                        return started + progress, pot_finish + self.panel_finish_times()
-                    progress += batch
-                    rows_left -= bool(batch)
-                started += progress
-                if not progress:
-                    break
-            kitchen_finish = self.panel_finish_times()
+            missing = 0 if batch or self.cook_settled else missing
+            if kitchen and (missing > 0 or held) and self.cook_open(KITCHEN_ID):
+                batch = self.cook_guide_biscuits(missing)
+                started += batch or 0
+                if gold and batch is not None:
+                    started += self.cook_guide_gold()[0]
+                kitchen_finish = self.panel_finish_times()
         needs_save(self.config, 'cook', {})
         return started, pot_finish + kitchen_finish
 
