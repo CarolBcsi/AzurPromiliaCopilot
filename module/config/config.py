@@ -1,6 +1,7 @@
 from alasio.backend.worker.bridge import BackendBridge
 from alasio.backend.worker.event import ConfigEvent
 from alasio.base.servertime import ServerTime
+from alasio.config.alasio.group_proxy import GroupProxy
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
@@ -26,11 +27,19 @@ class Config(ConfigGenerated):
         if not self._config_cached and self.config_name not in Config._redirected:
             Config._redirected.add(self.config_name)
             config_redirect(self)
-        # The scheduler caches every (task, 'Scheduler') group while it picks the next task,
-        # and init_task() skips cached keys, so a task that starts without waiting would get
-        # an unbound default `config.Scheduler`. Drop the cache to bind it properly.
-        with self._lock:
-            self._dict_group.pop((task or self.task, 'Scheduler'), None)
+        # Upstream init_task() skips keys already cached in _dict_group without binding a GroupProxy on self.
+        # get_task_schedule() caches every (task, 'Scheduler') and sort_turns()/main.py call cross_get() on task
+        # groups such as KiboCatch before init_task() runs; bind any already-cached groups of this task now.
+        target = task or self.task
+        if target and not self.is_template_config and (task is None or task == self.task):
+            with self._lock:
+                for group, group_ref in self.mod.iter_task_groups(target):
+                    key = (group_ref.task, group)
+                    obj = self._dict_group.get(key)
+                    if obj is not None and type(self.__dict__.get(group)) is not GroupProxy:
+                        if type(obj) is GroupProxy:
+                            obj = obj._obj
+                        setattr(self, group, GroupProxy(_obj=obj, _config=self, _task=group_ref.task, _group=group))
         super().init_task(task)
 
     def get_task_schedule(self):

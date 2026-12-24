@@ -52,6 +52,26 @@ class TestDrag:
             assert 250 <= min(y1, y2) and max(y1, y2) <= 590
             assert 0.5 * 440 - 1 <= y1 - y2 <= 0.6 * 440 + 1
 
+    def test_far(self, clock, monkeypatch):
+        # Short drags to read what passes, long ones without a warning on the way to a place
+        lines = []
+        monkeypatch.setattr('module.ui.draggable_list.logger.warning', lines.append)
+        device = SimList(clock, view=VIEW, rows=60)
+        main = module(device)
+        rows = DragList('LIST', area=VIEW, drag_vector=(0.5, 0.55), far_vector=(0.92, 0.94))
+        rows.insight(main, find=lambda: device.offset > 900 or None)
+        assert max(p1[1] - p2[1] for p1, p2 in device.drags) <= 0.55 * 440 + 1
+        assert not lines
+        device.drags.clear()
+        rows.drag_to_start(main)
+        assert device.offset == 0
+        assert device.drags[0][1][1] - device.drags[0][0][1] >= 0.92 * 440 - 1
+        assert rows.unseen and not lines
+        # The same drag of a scan warns
+        rows = DragList('LIST', area=VIEW, drag_vector=(0.92, 0.94))
+        rows.drag(main)
+        assert rows.unseen == 1 and len(lines) == 1
+
     def test_horizontal(self):
         rows = DragList('STRIP', area=(100, 500, 1100, 600), direction='right')
         (x1, y1), (x2, y2) = rows.drag_points(forward=True)

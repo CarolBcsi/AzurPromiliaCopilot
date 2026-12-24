@@ -104,7 +104,7 @@ class DragList:
     # takes 0.5 s more a drag, a missed one costs 1.8 s: worth it only while the host is busy
     slow = Timer(1800)
 
-    def __init__(self, name, area, direction='down', drag_vector=None, drag_area=None):
+    def __init__(self, name, area, direction='down', drag_vector=None, drag_area=None, far_vector=None):
         """
         Args:
             name (str):
@@ -116,6 +116,8 @@ class DragList:
                 default `DragList.drag_vector`. Shorter to keep the rows of one view in the next
             drag_area (tuple): Where the finger goes, for lists that do not move from anywhere: e.g. between two
                 columns of cards, where a drag that starts on a card does not move the list
+            far_vector (tuple[float, float]): Length of a drag that only goes somewhere, move() and drag_to_start(),
+                default `drag_vector`. Nothing is read on the way, so no row has to stay in view
         """
         if isinstance(area, (tuple, list)):
             area = tuple(int(v) for v in area)
@@ -129,6 +131,7 @@ class DragList:
         self.direction = direction
         if drag_vector is not None:
             self.drag_vector = drag_vector
+        self.far_vector = far_vector or self.drag_vector
         self.drag_area = tuple(drag_area) if drag_area is not None else area
         # Where the view is, in px from where the caller set it to 0 (the start of the list, when its page opens): every
         # drag is measured from then on. None if it is not known, a list whose place nobody asks for is not measured
@@ -151,15 +154,16 @@ class DragList:
     def __hash__(self):
         return hash(self.name)
 
-    def drag_points(self, forward=True):
+    def drag_points(self, forward=True, far=False):
         """
         Args:
             forward (bool): True to show what comes after the view, False what comes before it
+            far (bool): See drag()
 
         Returns:
             tuple[tuple[int, int], tuple[int, int]]: Start and end of a drag
         """
-        vector = np.random.uniform(*self.drag_vector)
+        vector = np.random.uniform(*(self.far_vector if far else self.drag_vector))
         width, height = self.area[2] - self.area[0], self.area[3] - self.area[1]
         if self.offset is not None:
             # A long drag and what the list creeps on after it would leave too little of the view to measure by
@@ -176,7 +180,7 @@ class DragList:
             vector = (vector * width, 0)
         return random_rectangle_vector(vector, self.drag_area)
 
-    def drag(self, main, forward=True):
+    def drag(self, main, forward=True, far=False):
         """
         Drag the list once and wait until it stands still (SRC draggable_list.py:114 drag_page).
 
@@ -191,11 +195,12 @@ class DragList:
         Args:
             main (ModuleBase):
             forward (bool): True to show what comes after the view, False what comes before it
+            far (bool): Nothing is read on the way, see `far_vector`. A view passed unseen is no loss then
 
         Returns:
             bool: If the list moved, False at its end
         """
-        return self._drag_or_slow(main, lambda: self.drag_points(forward)) is not None
+        return self._drag_or_slow(main, lambda: self.drag_points(forward, far=far), far=far) is not None
 
     @staticmethod
     def is_slow():
@@ -211,18 +216,19 @@ class DragList:
             return False
         return True
 
-    def _drag_or_slow(self, main, points):
+    def _drag_or_slow(self, main, points, far=False):
         """
         Args:
             main (ModuleBase):
             points (callable): () -> start and end of a drag. The slow one starts somewhere else, what is under the
                 finger may have taken the first one
+            far (bool): See drag()
 
         Returns:
             int | None: As _drag()
         """
         slow = self.is_slow()
-        moved = self._drag(main, *points(), slow=slow)
+        moved = self._drag(main, *points(), slow=slow, far=far)
         # Slow drags get lost too where normal ones do, 1 in 44: one more there
         for _ in range(2 if slow else 1):
             if moved is not None:
@@ -230,7 +236,7 @@ class DragList:
             # One end of the list is one click in the record
             main.device.click_record_pop(f'{self.name}_DRAG')
             unseen = self.unseen
-            moved = self._drag(main, *points(), slow=True)
+            moved = self._drag(main, *points(), slow=True, far=far)
             # A picture that only changed is no move, it tells nothing of the device
             if moved is not None and self.unseen == unseen:
                 if not slow:
@@ -238,7 +244,7 @@ class DragList:
                 DragList.slow.reset()
         return moved
 
-    def _drag(self, main, p1, p2, slow=False):
+    def _drag(self, main, p1, p2, slow=False, far=False):
         """
         Returns:
             int | None: px the list went on, negative if back; 0 if it moved and its place is not known, None if it did
@@ -265,7 +271,8 @@ class DragList:
         if shift is None:
             # No proof the other way round: cards of one height look alike, 闪亮奇珍 a row further still has a distance
             self.unseen += 1
-            logger.warning(f'{self} moved, but the views share nothing: what is between them was not seen')
+            if not far:
+                logger.warning(f'{self} moved, but the views share nothing: what is between them was not seen')
         if self.offset is None:
             logger.attr(self.name, 'moved')
             return 0
@@ -296,14 +303,14 @@ class DragList:
         """
         length = self.area[3] - self.area[1] if self.vertical else self.area[2] - self.area[0]
         # Enough of the view stays in view to measure by
-        reach = min(int(length * self.drag_vector[1]), length - 2 * VIEW_SHIFT_OVERLAP)
+        reach = min(int(length * self.far_vector[1]), length - 2 * VIEW_SHIFT_OVERLAP)
         target = max(self.offset + distance, 0)
         while self.offset is not None and abs(target - self.offset) >= max(near, MOVE_MIN):
             step = int(np.clip(target - self.offset, -reach, reach))
             # The finger goes the other way than the view
             finger = -step if self.direction in ('down', 'right') else step
             vector = (0, finger) if self.vertical else (finger, 0)
-            if self._drag_or_slow(main, lambda: random_rectangle_vector(vector, self.drag_area)) is None:
+            if self._drag_or_slow(main, lambda: random_rectangle_vector(vector, self.drag_area), far=True) is None:
                 # Its end
                 break
         return self.offset is not None
@@ -349,7 +356,7 @@ class DragList:
             # No list of the script moves that long by itself: a defect to look into, not a wait to live with
             logger.warning(f'{self} did not come to rest')
 
-    def insight(self, main, find, forward=True, skip_first_screenshot=True):
+    def insight(self, main, find, forward=True, skip_first_screenshot=True, far=False):
         """
         Drag the list on until `find()` returns something (SRC draggable_list.py:157 insight_row): look, drag,
         wait until it stands still, look again; the list ended once drag() does not move it.
@@ -359,6 +366,7 @@ class DragList:
             find (callable): Reads the current screenshot, returns what it looks for, or None
             forward (bool): True to go on towards the end of the list, False back towards its start
             skip_first_screenshot (bool):
+            far (bool): See drag()
 
         Returns:
             What find() returned, None if the list ended without it. The list stays where it was found.
@@ -368,7 +376,7 @@ class DragList:
             found = find()
             if found is not None:
                 return found
-            if not self.drag(main, forward=forward):
+            if not self.drag(main, forward=forward, far=far):
                 logger.info(f'{self} ended without a find')
                 return None
 
@@ -381,5 +389,5 @@ class DragList:
             skip_first_screenshot (bool):
         """
         logger.info(f'{self} drag to start')
-        self.insight(main, find=lambda: None, forward=False, skip_first_screenshot=skip_first_screenshot)
+        self.insight(main, find=lambda: None, forward=False, skip_first_screenshot=skip_first_screenshot, far=True)
         self.offset = 0
