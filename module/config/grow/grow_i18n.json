@@ -328,7 +328,7 @@
     "Select": {
       "zh-CN": {
         "name": "自选礼盒",
-        "help": "按规划：每缺一件就开一个，选缺的那件；不打开：全部留着",
+        "help": "按规划：每缺一件就开一个，选缺的那件；不打开：全部留着，礼盒里有的星赐在养成规划里仍算缺，会去刷",
         "option_i18n": {
           "plan": "按规划",
           "never": "不打开"
@@ -336,7 +336,7 @@
       },
       "en-US": {
         "name": "Select Boxes",
-        "help": "By plan: one box per item the plans lack, that item is picked. Never: keep them all",
+        "help": "By plan: one box per item the plans lack, that item is picked. Never: keep them all. The growth plan then still counts 星赐 the boxes could give as missing and farms them",
         "option_i18n": {
           "plan": "By plan",
           "never": "Never"
@@ -344,7 +344,7 @@
       },
       "ja-JP": {
         "name": "選択ボックスの開封方針",
-        "help": "プラン準拠：足りないもの1つにつき1個開け、それを選びます。開封しない：すべて残します。",
+        "help": "プラン準拠：足りないもの1つにつき1個開け、それを選びます。開封しない：すべて残します。ボックスで選べる星祝も育成プランナーでは不足のままとなり、周回の対象になります。",
         "option_i18n": {
           "plan": "プラン準拠で開封",
           "never": "開封しない"

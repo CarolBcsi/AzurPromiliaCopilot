@@ -294,6 +294,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Open Boxes**
 - Opens all random and fixed boxes.
 - Select boxes stay closed by default, because the choice is final. Set to "By plan", they are opened for what you lack. Boxes that offer a character or gear are never opened.
+- While they stay closed, the growth plan counts 星赐 the boxes could give as missing and farms them. The log names the box, or the smaller 星赐, that would give them.
 - When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Boxes: not read" on the Overview and on the page of the task names who and which piece.
 
 **Growth** (off by default, spends experience items and 尤尼)
