@@ -8,16 +8,61 @@ from types import SimpleNamespace
 import pytest
 
 from module.base.server_day import SERVER_TZ, server_day
+from tasks.home.keywords import HomeProduct
+from tasks.home.loop.catalog import CRAFT_SATIETY
 from tasks.home.loop.daily import HomeDaily, game_days
+from tasks.home.loop.economy import BASE_SATIETY
 from tasks.home.loop.plan import (
     HomeParams, Ledger, LoopPlan, Outlook, farm_until, food_need, horizon_hours, loop_plan, next_visit, station_cause,
     station_recipes)
-from tasks.home.loop.state import Count, HomeState, fits
+from tasks.home.loop.state import Count, HomeState, Station, fits
 
 HOUR = 3600
 T = int(datetime(2026, 12, 22, 12, tzinfo=SERVER_TZ).timestamp())
 IRON_ORE, IRON = 'common_item:303007', 'common_item:353005'
 SMELTER = 2020
+# Seconds a piece took over the ones of the game data, 12-23..25
+PACE = {SMELTER: 0.41, 2021: 0.56, 2023: 0.575}
+
+
+def batches(smelter, tannery, workshop):
+    """[(building, product, amount)] of a visit: ingots and bricks, leather, goods"""
+    return [(building, product, amount) for building, row in ((SMELTER, smelter), (2021, tannery), (2023, workshop))
+            for product, amount in row.items()]
+
+
+# ((hour, on the table), (hour, on the table)), {hour: batches of the visit}; 9102001 are the biscuits of the pot
+LOGGED_FOOD = [
+    (((0, 10356), (10.36, 3261)), {
+        0: [(2027, 9102001, 100), (2027, 9101001, 2)],
+        1.24: batches({301002: 200, 304005: 28, 304003: 38, 304006: 23}, {308002: 22, 308001: 44},
+                      {302002: 200, 800017: 16, 800028: 4, 800027: 100}),
+        3.67: batches({301002: 82, 304005: 53, 304003: 29, 304006: 136}, {308002: 37, 308001: 56},
+                      {302002: 39, 800017: 7, 800028: 4, 800027: 100}),
+        5.74: batches({301002: 200, 304005: 36, 304003: 49, 304006: 4}, {308002: 24, 308001: 40},
+                      {800017: 11, 800027: 100, 800024: 12, 800016: 100}),
+    }),
+    (((0, 11181), (6.89, 4856)), {
+        -0.07: batches({301002: 200, 304005: 84, 304003: 4, 306002: 155}, {308002: 55, 308001: 95},
+                       {800017: 5, 800028: 57, 800027: 100, 800024: 8}),
+        0.21: [(2027, 9102001, 100)],
+        3.61: batches({301002: 74, 304005: 65, 304003: 161, 306002: 115}, {308002: 41, 308001: 65},
+                      {800017: 19, 800028: 5, 800027: 100, 800024: 5}),
+        5.93: batches({301002: 200, 304005: 2, 304003: 33, 304006: 47}, {308002: 2, 308001: 5},
+                      {800017: 14, 800028: 100, 800027: 100, 800016: 100}),
+    }),
+    (((0, 10576), (7.66, 3591)), {
+        -0.52: batches({301002: 83, 304005: 32, 304003: 44, 304006: 141}, {308002: 20, 308001: 37},
+                       {302002: 57, 800017: 9, 800027: 100, 800024: 10}),
+        0.08: [(2027, 9102001, 83)],
+        1.66: batches({301002: 200, 304005: 17, 304003: 21, 304006: 51}, {308002: 10, 308001: 17},
+                      {800017: 6, 800028: 5, 800027: 100, 800024: 6}),
+        3.74: batches({301002: 82, 304005: 57, 304003: 70, 304006: 91}, {308002: 36, 308001: 64},
+                      {800017: 4, 800028: 1, 800027: 100, 800016: 100}),
+        6.26: batches({301002: 200, 304005: 53, 304003: 38, 306002: 200}, {308002: 33, 308001: 58},
+                      {302002: 200, 800017: 13, 800028: 6, 800027: 100}),
+    }),
+]
 
 
 @pytest.fixture
@@ -172,7 +217,40 @@ class TestRules:
         assert food_need(state, T, 10) == 1000
         product = station_recipes()[SMELTER][0]
         state.note_started(SMELTER, product.id, 200, 60, now=T)
-        assert food_need(state, T, 10) == 1000 + 200 * product.satiety
+        # a queue costs what is made of it until then
+        assert food_need(state, T, 10) == 1000 + int(220 * product.satiety)
+        assert food_need(state, T, 1) == 100 + int(66 * product.satiety)
+        assert state.crafted(T + HOUR, T + 2 * HOUR) == 60 * product.satiety
+
+    def test_food_of_later_visits(self, state):
+        # 灵角摆饰, 8 satiety each: a visit every 4 h starts 100
+        for visit in range(8):
+            state.note_visit(T + visit * 4 * HOUR)
+            if visit < 3:
+                # half a day is not known yet, the queue alone counts
+                assert state.crafts_pace(T + visit * 4 * HOUR) is None
+            state.note_started(2023, 800027, 100, 40, now=T + visit * 4 * HOUR)
+        now = T + 28 * HOUR
+        assert state.crafts_pace(now) == 200
+        assert food_need(state, now, 8) == 800 + 1760
+        # what the queue holds until then counts if it is more
+        state.note_started(2023, 800027, 900, 40, now=now)
+        assert food_need(state, now, 4) == 400 + int(1.1 * 4 * 720)
+        assert len(state.crafts) == 7 + 1
+        # nothing started for a day
+        assert food_need(state, now + 40 * HOUR, 8) == 800
+
+    @pytest.mark.parametrize('reads, batches', LOGGED_FOOD)
+    def test_logged_table(self, state, reads, batches):
+        # what the table lost between two reads, 7 to 10 h of 12-23..25, with the batches started since
+        for hours, rows in batches.items():
+            for building, product, amount in rows:
+                state.stations.setdefault(building, Station(speed=PACE.get(building, 1.)))
+                state.note_started(building, product, amount, HomeProduct.find(product).time, now=T + hours * HOUR)
+        (start, before), (end, after) = reads
+        hours = end - start
+        used = BASE_SATIETY * hours + CRAFT_SATIETY * state.crafted(T + start * HOUR, T + end * HOUR)
+        assert used == pytest.approx(before - after, rel=0.1)
 
     def test_next_visit(self):
         def plan(*hours):
@@ -288,6 +366,10 @@ class Chores:
         return SimpleNamespace(table_food_max=27700)
 
 
+def main_days(tmp_path):
+    return HomeDaily('test', folder=str(tmp_path)).days.values()
+
+
 def task(mode, tmp_path, monkeypatch):
     from tasks.home.loop import notes
 
@@ -362,6 +444,32 @@ class TestNotes:
         assert main.order_submit_one(SimpleNamespace(area=(601, 456, 700, 480)))
         assert main.sale_one(SimpleNamespace(proceeds=49950), 0)
         assert main.loop_income == 0
+
+    def test_eaten(self, tmp_path, monkeypatch):
+        # what the table lost since the last read beside what the plan expects, a day
+        main = task('dry_run', tmp_path, monkeypatch)
+        self.visit(main)
+        state = HomeState('test', folder=str(tmp_path))
+        state.counts['satiety'].time -= 2 * HOUR
+        state.save()
+        self.visit(main)
+        # the batches before the first visit were not noted: nothing to judge by
+        assert main.loop_eaten == (0., 0, 0)
+        state = HomeState('test', folder=str(tmp_path))
+        state.counts['satiety'].time -= 2 * HOUR
+        state.crafts_since -= 4 * HOUR
+        state.crafts = [(time.time() - 3 * HOUR, time.time() + HOUR, 4000)]
+        state.save()
+        main.satiety = (600, 30700)
+        self.visit(main)
+        hours, eaten, expected = next(iter(main_days(tmp_path)))['eaten']
+        assert (hours, eaten) == (pytest.approx(2, abs=0.05), 1200)
+        assert expected == pytest.approx(200 + 1.1 * 2000, rel=0.02)
+        # food came on the table, or none is left: neither tells what was eaten
+        for satiety in (9000, 0):
+            main.satiety = (satiety, 30700)
+            self.visit(main)
+            assert main.loop_eaten == (0., 0, 0)
 
     def test_capacity_misread(self, tmp_path, monkeypatch):
         main = task('dry_run', tmp_path, monkeypatch)
