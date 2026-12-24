@@ -38,6 +38,9 @@ from module.ocr.ocr import Ocr
 
 # Sign-in page 来自星海的礼赠: x centres of the day tiles 01..07
 SIGNIN_TILE_X = (347, 444, 541, 639, 736, 833, 931)
+# Rewards claimed in one loop at most. claims_forget() empties the click record, it no longer ends a loop without a
+# timeout where the page of a reward comes each time and the claim stays
+CLAIMS_MAX = 40
 # The X of 星愿家私
 PREMIUM_SHOP_CLOSE = ClickButton((1220, 20, 1255, 55), name='PREMIUM_SHOP_CLOSE')
 # 剧情梗概, the synopsis card of a chapter: where its button 跳过剧情 is looked for, and its label
@@ -90,8 +93,6 @@ def is_minigame_reward_header(text: str) -> bool:
         return False
     if any(tok in clean for tok in _MINIGAME_HEADER_TOKENS):  # cn-only: holds 報酬条件
         return True
-    if _MINIGAME_REWARD_OCR_RE.search(clean):  # cn-only: JP drawer uses 報酬条件 / MG_DRAWER_HEADER_JP
-        return True
     # 奖动条30s内收: the CN header read together with the line below it, the JP one has an area of its own
     return ('s内' in clean.lower() or '秒内' in clean) and any(ch.isdigit() for ch in clean)  # cn-only: see above
 
@@ -130,6 +131,26 @@ class PopupHandler(ModuleBase):
         if self.appear_then_click(GET_REWARD, interval=interval):
             return True
         return self.handle_appearance(interval=interval)
+
+    def claims_forget(self, button, pages=(GET_REWARD,)):
+        """
+        Six rewards claimed one after the other are no clicks repeated on a stuck screen, the click record would take
+        them for two buttons in turn. To be called before the next claim: a page of a reward that was closed after the
+        last one proves that one. A claim that brings nothing stays in the record, and so does a page that does not
+        close. The loop needs an end of its own, a timeout or CLAIMS_MAX.
+
+        Args:
+            button (Asset | ClickButton): What is claimed with
+            pages (tuple[Asset | ClickButton]): What the pages of a reward are closed with
+        """
+        record = [str(name) for name in getattr(self.device, 'click_record', ())]
+        claim, closed = str(get_button(button)), [str(get_button(page)) for page in pages]
+        if claim not in record or not any(name in closed for name in record[record.index(claim):]):
+            return
+        if any(self.appear(page) for page in pages if hasattr(page, 'templates')):
+            return
+        for name in (claim, *closed):
+            self.device.click_record_remove(name)
 
     def handle_duel_level_up(self, interval=2):
         """
@@ -348,6 +369,9 @@ class PopupHandler(ModuleBase):
                     return False
             if self.appear_then_click(POPUP_CONFIRM, interval=interval):
                 logger.info('Story skip: confirm')
+                # The question proves that SKIP took: six talks in a row are not two buttons in turn. A question that
+                # stays is still counted
+                self.device.click_record_remove(STORY_SKIP)
                 return True
             return False
         if self.appear(STORY_SKIP) and (self.appear(STORY_AUTO) or self.appear(STORY_HIDE)):
@@ -392,6 +416,8 @@ class PopupHandler(ModuleBase):
             return False
         if self.appear_then_click(GUIDE_CARD_CLOSE, interval=interval):
             logger.info('Guide card: close')
+            # Its last page is reached, the next card starts over
+            self.device.click_record_remove(GUIDE_CARD_NEXT)
             return True
         if self.click_interval(GUIDE_CARD_NEXT, interval=interval):
             logger.info('Guide card: next page')
@@ -495,7 +521,13 @@ class PopupHandler(ModuleBase):
         # Suppressed while WorldMinigames is actively clicking MINIGAME_START_BUTTON to enter a challenge.
         if can_check_mg and not getattr(self, '_mg_entering_challenge', False):
             reward_hdr = read_minigame_reward_header(img)
-            if is_minigame_reward_header(reward_hdr):
+            # Closing an accidental drawer via X is safe even when OCR misreads 励 as 团/国
+            # (keep is_minigame_reward_header strict for challenge entry in runner.py).
+            header_ok = is_minigame_reward_header(reward_hdr) or (
+                bool(_MINIGAME_REWARD_OCR_RE.search(reward_hdr))  # cn-only: JP uses 報酬条件 / MG_DRAWER_HEADER_JP
+                and not any(bad in reward_hdr for bad in _MINIGAME_FORBIDDEN_TOKENS)
+            )
+            if header_ok:
                 start_lbl = OCR_MINIGAME_START.ocr_single_line(img).replace(' ', '')
                 if is_minigame_start_label(start_lbl) or ('s内' in reward_hdr.lower() and not start_lbl):
                     if self.click_interval(MINIGAME_INTRO_CLOSE, interval=interval):

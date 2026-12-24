@@ -1744,6 +1744,7 @@ class AbyssUI(Combat):
                     continue
                 for result in Ocr(OCR_ABYSS_REWARD_STATES, name='AbyssRewardStates').detect_and_ocr(self.device.image):
                     if result.ocr_text.replace(' ', '') == '领取':
+                        self.claims_forget(result.button)
                         self.device.click(result.button)
                         claimed += 1
                         click_timer.reset()

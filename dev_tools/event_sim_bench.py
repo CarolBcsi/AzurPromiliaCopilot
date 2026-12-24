@@ -6,7 +6,7 @@ Plays whole runs of a training sim from its tables, to compare policies (tasks/e
     python -m dev_tools.event_sim_bench 60001 --end 103 --runs 200 --greedy      # the largest gain, rest below 40
 
 The rules are those of the tables. What they do not say is read off a run on JP on 2026-12-22: supporters add up,
-a training of a bond is a very good one (x1.2), the odds of failing (policy.FAIL_FROM), three stars at each trial.
+a training of a bond is a very good one (x1.2), the odds of failing (policy.FAIL_ODDS), three stars at each trial.
 """
 import argparse
 import copy

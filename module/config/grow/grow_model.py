@@ -301,7 +301,7 @@ class KiboPlannerSlot5(a.GroupBase):
 
 
 class Affinity(a.GroupBase):
-    Buy: bool = True
+    Buy: bool = False
     WeeklySpend: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 80000
     CoinReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 100000
 

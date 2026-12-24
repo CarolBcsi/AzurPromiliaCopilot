@@ -14,9 +14,10 @@ import re
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
+from assets.kibo.box.asset import RELEASE_MODE_CHECK
 from tasks.base.page import page_kibo
 from tasks.kibo.box_inspector import (
-    PET_BOX_LIMIT, KiboBoxInspector, box_occupied_slots,
+    KIBO_RELEASE_BUTTON, PET_BOX_LIMIT, KiboBoxInspector, box_occupied_slots,
     kibo_slot_has_crown, kibo_slot_is_locked, kibo_slot_score)
 from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
@@ -192,6 +193,9 @@ class KiboBox(KiboBoxInspector):
         pills = self.box_pills()
         if pills is None:
             return False
+        # The mode opened, told what it knows and closed; the kibo of a plan are of many houses
+        self.device.click_record_remove(KIBO_RELEASE_BUTTON)
+        self.device.click_record_remove(RELEASE_MODE_CHECK)
         read = []
         for old in kibo:
             pill = pills.get((old.row, old.col), '')

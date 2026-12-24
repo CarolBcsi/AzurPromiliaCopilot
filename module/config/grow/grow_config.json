@@ -1357,7 +1357,7 @@
         "group": "Affinity",
         "arg": "Buy",
         "dt": "checkbox",
-        "value": true
+        "value": false
       },
       "WeeklySpend": {
         "task": "Affinity",

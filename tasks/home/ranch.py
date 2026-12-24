@@ -626,6 +626,8 @@ class HomeRanch(HomeUI):
             if self.ranch_box() != before:
                 # a look through the 20 boxes taps it 20 times on purpose, see DragList.drag()
                 self.device.click_record_remove('RANCH_BOX_NEXT')
+                # Nor are the drags of boxes too short to scroll, two in each of them
+                self.device.click_record_remove(f'{RANCH_GRID_DRAG.name}_DRAG')
                 break
             self.click_interval(RANCH_BOX_NEXT, interval=2)
         self.wait_until_stable(ClickButton(LABOUR_GRID, name='RANCH_GRID'))
@@ -778,6 +780,8 @@ class HomeRanch(HomeUI):
                 # A tap that changed the count is no click repeated on a stuck screen: a ranch filled with 13 kibo
                 # left 13 RANCH_IN in the record and the next click of the task raised GameTooManyClickError (12-21)
                 self.device.click_record_remove(button)
+                # The box goes back to its top after every kibo, one drag that does not move it each time
+                self.device.click_record_remove(f'{RANCH_GRID_DRAG.name}_DRAG')
                 return True
             # a kibo that is somewhere else asks first: never confirmed
             if self.appear(POPUP_CONFIRM):

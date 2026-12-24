@@ -168,6 +168,9 @@ class TestPanel:
         assert main.appear(COOK_FINISHED)
         assert main.panel_idle_rows() == 3
         assert main.appear(COOK_START)
+        # 制作完成! shows no time, it read as a row that waits: 60 s
+        assert main.panel_finish_times() == [0]
+        assert main.panel_busy_seconds() == 0
 
     @image('home/produce_brick_working.webp')
     def test_working(self, main: Home):

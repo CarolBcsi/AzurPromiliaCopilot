@@ -805,6 +805,23 @@ class TestReaction:
         # Nor is anything hit back on its walks
         assert main.field_must_leave() and not main._special_only
 
+    def test_refused_again_and_again(self, config, clock):
+        """Every star-link refused: from another place until its time is over, a restart of the game would lose it"""
+        from assets.kibo.catch.asset import STARLINK_ENTER
+        from tests.sim import GuardDevice
+        main = Catcher(config, '星彩小浮蝶', ['refused'] * 200)
+        main.device = GuardDevice(clock)
+        throw = main.special_throw
+
+        def refused(**kwargs):
+            clock.tick(5)
+            main.device.click(STARLINK_ENTER)
+            return throw(**kwargs)
+
+        main.special_throw = refused
+        assert main.special_run(None) == 'left'
+        assert len(main.device.clicks) > 12 and main.log.count('back') == len(main.device.clicks)
+
     def test_kind_from_the_showcase(self, config):
         # It fought, no name on its plate (live 12-22)
         main = Catcher(config, '', ['missed', 'caught'])

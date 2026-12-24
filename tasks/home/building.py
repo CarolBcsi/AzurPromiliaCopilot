@@ -22,13 +22,18 @@ from tasks.base.page import page_home_building
 from tasks.home.base import HomeUI
 from tasks.home.keywords import HomeBuilding
 
-# Tiles of 建筑管理, tab 生产建筑: 3 columns, dragged ~1.5-1.8 rows per swipe without skipping a row
+# Tiles of 建筑管理, tab 生产建筑: 3 columns
 BUILDING_LIST = (60, 85, 1040, 660)
 OCR_BUILDING_LIST = Ocr(BUILDING_LIST, name='OCR_BUILDING_LIST')
 # The finger stays off the 一键收取 chest at the bottom left (x 22-160): it swallows a drag, and two of them were
 # taken for the end of the list (12-16 to 12-22: 23 of 44 drags from the left edge moved nothing, one in ten from the
 # middle)
-BUILDING_LIST_DRAG = DragList('BUILDING_LIST', BUILDING_LIST, drag_vector=(0.65, 0.78), drag_area=(175, 85, 950, 660))
+# A tile is 178 px high, NO.x to ribbon: it is whole in one of two views in a row only if the list moves less than the
+# other 397 px of the view. The list goes up to 24 px further than the finger, mostly 40 px less (351 drags, live
+# 2026-12-23 and 24; JP 12-25: 66 px once, NO.x and name are whole even then). On the way to a known place nothing
+# is read: longer drags, fewer of them
+BUILDING_LIST_DRAG = DragList('BUILDING_LIST', BUILDING_LIST, drag_vector=(0.58, 0.62), drag_area=(175, 85, 950, 660),
+                              far_vector=(0.65, 0.78))
 # The ribbon under a tile, 空闲中 or 工作中, from the top left corner of the name: right, down
 TILE_STATE = (60, 105, 125, 150)
 TILE_IDLE = '空闲中'
@@ -196,9 +201,14 @@ class BuildingLayoutRecord:
         return sorted(no for no, bid in self.slots.items() if bid == building_id)
 
     def update_slots(self, mapping, now=None):
-        """Merge newly observed `{slot_no: building_id}` entries."""
+        """
+        Merge newly observed `{slot_no: building_id}` entries. A NO.x never seen is a new building: what the homestead
+        lacked may stand now.
+        """
         if not mapping:
             return
+        if any(int(no) not in self.slots for no in mapping):
+            self.absent.clear()
         for no, bid in mapping.items():
             bid_int = int(bid)
             self.slots[int(no)] = bid_int
@@ -257,12 +267,29 @@ class BuildingLayoutRecord:
             self.scan_time = ts
         self.time = ts
 
+    def is_complete(self):
+        """
+        Returns:
+            bool: If the name of every building up to the last one known was read. One that was not may be the building
+                a sweep did not find
+        """
+        return bool(self.slots) and len(self.slots) == max(self.slots)
+
+    def marked_absent(self, building_id, now=None, ttl=LAYOUT_RESCAN_TTL):
+        """
+        Returns:
+            bool: If a sweep that looked for `building_id` ended without it less than `ttl` seconds ago
+        """
+        ts = time.time() if now is None else now
+        bid = int(building_id)
+        absent_at = self.absent.get(bid, 0)
+        return bool(absent_at) and ts - absent_at < ttl and not self.slots_of(bid)
+
     def known_absent(self, building_id, now=None, ttl=LAYOUT_RESCAN_TTL):
         """True if a recent full sweep proved `building_id` is not placed on the homestead."""
         ts = time.time() if now is None else now
         bid = int(building_id)
-        absent_at = self.absent.get(bid, 0)
-        if absent_at and (ts - absent_at) < ttl and not self.slots_of(bid):
+        if self.marked_absent(bid, now=ts, ttl=ttl):
             return True
         if not self.scan_time or not self.slots:
             return False
@@ -893,5 +920,7 @@ class HomeBuildingList(HomeUI):
             tile = sweep(True)
         layout.save()
         if tile is None:
+            # The end of the list was seen twice, which is no stuck screen for the next building that is not there
+            self.device.click_record_remove(f'{BUILDING_LIST_DRAG.name}_DRAG')
             logger.info(f'No tile of {building.cn} in the building list')
         return tile

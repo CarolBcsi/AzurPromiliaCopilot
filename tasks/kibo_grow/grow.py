@@ -479,6 +479,9 @@ class KiboGrow(GrowKibo):
             self.screen_settle(1.5)
             budget.pay(cost)
             done += 1
+            # Taken: a whole 源脉 is fifteen 注能 and five 源脉蜕变
+            self.device.click_record_remove(VEIN_INFUSE)
+            self.device.click_record_remove(VEIN_BREAK)
             log.add(f'源脉 阶段{stage} {what} (尤尼至多 {cost})')
             stage, button, atk = self.vein_stable()
         return done
@@ -497,12 +500,18 @@ class KiboGrow(GrowKibo):
             out: page_kibo, box `box` on show
         """
         # up to 80 boxes (1.1), 2 s a turn
+        last = None
         for _ in self.loop(timeout=200):
             now = self.box_index()
             if now == box:
                 break
             if not now:
                 continue
+            if last is not None and abs(now - box) < abs(last - box):
+                # A box nearer is a turn that took: box 13 from box 1 is twelve clicks of one arrow
+                self.device.click_record_remove(BOX_NEXT)
+                self.device.click_record_remove(BOX_PREV)
+            last = now
             self.click_interval(BOX_NEXT if now < box else BOX_PREV, interval=2)
         self.screen_settle()
 
@@ -603,6 +612,8 @@ class KiboGrow(GrowKibo):
                 break
             gone, come = rolled
             stop.used += 1
+            self.device.click_record_remove(MUTATION_BUTTON)
+            self.device.click_record_remove(POPUP_BLANK)
             if gone is None:
                 log.add(f'因子突变 新增 {come.cn if come else "?"} (突变次数 {charges} -> {charges - 1})')
             elif come is None:

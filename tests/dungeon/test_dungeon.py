@@ -5,7 +5,7 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from module.config.config import Config
-from tasks.dungeon.dungeon import DUNGEON_TAB, Dungeon
+from tasks.dungeon.dungeon import DUNGEON_CARD_LIST, DUNGEON_TAB, Dungeon
 from tasks.dungeon.keywords import DailyDungeon
 from tests.sim import SimDevice
 
@@ -65,6 +65,37 @@ class TestDungeon:
         assert main.difficulty_selected(bar) == 0
         assert main.difficulty_unlocked(bar) == 1
         assert main.dungeon_get_cost(dungeon, 1) == 40
+
+
+class TestStageSet:
+    def test_cards_slide_in(self, clock, monkeypatch):
+        # Live 2026-12-24 12:46: the first look after the tab opened saw one card of three, a drag on and one back
+        frame = image_load(os.path.join(ROOT, 'collection', 'dungeon/catalog_boss.webp'))
+        empty = frame.copy()
+        empty[160:560, 240:710] = frame[160:560, 230:231]
+
+        class Sliding(StillDevice):
+            looks = 0
+
+            def screenshot(self):
+                self.looks += 1
+                return super().screenshot()
+
+            def render(self):
+                return empty if self.looks < 1 else frame
+
+        device = Sliding(clock, 'dungeon/catalog_boss.webp')
+        main = Dungeon(Config('template'), device=device)
+        monkeypatch.setattr(DUNGEON_TAB, 'set', lambda *_, **__: True)
+        assert {d.cn for d in main.dungeon_cards(DailyDungeon.find('DailyDungeon_201'))} == {'无惧之战砧'}
+        with pytest.raises(Clicked, match='林间幻梦'):
+            main.dungeon_stage_set(DailyDungeon.find('DailyDungeon_205'))
+        assert not device.drags
+
+    def test_every_card_whole(self):
+        # 134 px wide in a list of 670 px, that goes up to 24 px further than the finger
+        ways = [p1[0] - p2[0] for p1, p2 in (DUNGEON_CARD_LIST.drag_points() for _ in range(300))]
+        assert max(ways) + 24 <= 670 - 134
 
 
 class TestFallback:

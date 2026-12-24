@@ -32,7 +32,8 @@ SHOP_FILTER_I18N = {
     'books': ('书籍', 'Books'),
     'currency': ('尤尼', 'Uni'),
     'home': ('家园材料（只买家园缺的：建材、月麻、食材）', 'Homestead materials (only what the homestead lacks)'),
-    'training': ('潜能训练补给（APC 不做潜能训练，自己训练才需要）', 'Potential training supplies (APC never trains)'),
+    'training': ('潜能训练补给（危机讨伐每周限购，留给你自己做潜能训练）',
+                 'Potential training supplies (weekly at 危机讨伐, for the trainings you do yourself)'),
 }
 
 
@@ -66,6 +67,16 @@ def event_shop_goods():
             if item.limit > 0 and goods_class(item) != 'never':
                 goods.setdefault(item.cn, item)
     return list(goods.values())
+
+
+def star_return_goods():
+    """
+    Returns:
+        list[ShopGoods]: What 星辉重聚 sells with a limit
+    """
+    from tasks.shop.keywords import Shop_401
+    from tasks.shop.planner import goods_class
+    return [g for g in Shop_401.goods if g.limit > 0 and goods_class(g) != 'never']
 
 
 class Generator(IndexGenerator):
@@ -203,14 +214,16 @@ class Generator(IndexGenerator):
     @args_yaml_postprocess('shop')
     def shop_options(cls, data):
         from tasks.shop.planner import (
-            EVENT_FILTER_DEFAULT, FILTER_DEFAULT, FILTER_OPTIONS, SHINY_FILTER_DEFAULT, WORLD_FILTER_DEFAULT)
-        defaults = {'ShopShiny': SHINY_FILTER_DEFAULT, 'WorldShop': WORLD_FILTER_DEFAULT,
-                    'ShopEvent': EVENT_FILTER_DEFAULT}
+            CRISIS_FILTER_DEFAULT, EVENT_FILTER_DEFAULT, FILTER_DEFAULT, FILTER_OPTIONS, SHINY_FILTER_DEFAULT,
+            WORLD_FILTER_DEFAULT)
+        defaults = {'ShopCrisis': CRISIS_FILTER_DEFAULT, 'ShopShiny': SHINY_FILTER_DEFAULT,
+                    'WorldShop': WORLD_FILTER_DEFAULT, 'ShopEvent': EVENT_FILTER_DEFAULT}
         for group in SHOP_FILTER_GROUPS:
             default = defaults.get(group, FILTER_DEFAULT)
             data = deep_set(data, keys=f'{group}.args.Filter.option', value=list(FILTER_OPTIONS))
             data = deep_set(data, keys=f'{group}.args.Filter.value', value=default)
         data = deep_set(data, keys='ShopEvent.args.First.option', value=[g.cn for g in event_shop_goods()])
+        data = deep_set(data, keys='ShopStarTrack.args.ReturnGoods.option', value=[g.cn for g in star_return_goods()])
         return data
 
     @i18n_json_postprocess('shop')
@@ -223,6 +236,12 @@ class Generator(IndexGenerator):
             for lang in LANGS:
                 data = deep_set(data, keys=['ShopEvent', 'First', lang, 'option_i18n', goods.cn],
                                 value=f'{goods.text(lang)} ({goods.price})')
+        for goods in star_return_goods():
+            for lang in LANGS:
+                text = f'（{goods.price}，每月 {goods.limit} 个）' if lang == 'zh-CN' \
+                    else f' ({goods.price} each, {goods.limit} a month)'
+                data = deep_set(data, keys=['ShopStarTrack', 'ReturnGoods', lang, 'option_i18n', goods.cn],
+                                value=f'{goods.text(lang)}{text}')
         return data
 
     @args_yaml_postprocess('grow')

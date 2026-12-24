@@ -24,7 +24,7 @@ APC starts the game, restarts it after the 04:00 reset to claim the monthly card
 
 - **Daily rewards**: sign-in, mail, monthly card, daily / weekly activity, the battle pass, 星之旅录, event tasks, free shop packs and achievement rewards are claimed for you.
 - **Stamina potions**: potions about to expire are used first, the rest only when stamina runs short, keeping the amount you set.
-- **Shops**: gacha tickets first, then the purchase-limited goods of each shop, every day; never spends premium currency, not on stamina either (the weekly 原初水滴 of Shiny Treasures is bought with homestead coins by default). Open-world shops and redeem codes are off by default.
+- **Shops** (off by default): once on, gacha tickets first, then the purchase-limited goods of each shop, every day; never spends premium currency, not on stamina either (the weekly 原初水滴 of Shiny Treasures is bought with homestead coins). Redeem codes are off by default too.
 
 **Commissions & challenges**
 

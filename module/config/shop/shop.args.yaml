@@ -1,8 +1,19 @@
 # Info card of the Shop task
 Shop:
 
+# The switch of a task that buys: off until the player has looked at what it buys (issue #72), the text at the switch says
+# so
+SchedulerShop:
+  parent: SchedulerU04
+  args:
+    Enable:
+      dt: enable
+      value: false
+
 # Filter: the classes of goods a shop buys, in order (tasks/shop/planner.py); gacha tickets come first whatever the
 # order, goods of a class not in the list are not bought. Its value and options are set by module/config/gen.py
+# KeepNext: what the next refresh sells before the first of 灵粹, experience, cards and 尤尼 in the filter is paid for in the
+# purse before one of those is bought (tasks/shop/planner.py NextStock)
 ShopCrisis:
   args:
     Enable: true
@@ -10,6 +21,7 @@ ShopCrisis:
       dt: filter-order
       value: gacha
       option: [ gacha ]
+    KeepNext: true
 
 ShopDusk:
   args:
@@ -18,14 +30,23 @@ ShopDusk:
       dt: filter-order
       value: gacha
       option: [ gacha ]
+    KeepNext: true
 
 ShopStarTrack:
   args:
     Enable: true
+    # Names of the goods of 星辉重聚 to buy, the options are written by module/config/gen.py. None: 回归的星轨 are kept, the
+    # tickets there cost 10 each without a limit and only the player knows which kind
+    ReturnGoods:
+      dt: filter-order
+      value: []
+      option: [ 永耀之星辰·煌 ]
+    # 星轨回归, for 游离的星轨
     Filter:
       dt: filter-order
       value: gacha
       option: [ gacha ]
+    KeepNext: true
 
 ShopShiny:
   args:
@@ -75,8 +96,11 @@ ShopShinySpent:
 
 # Weekly, Monday 04:00 server time: the reset of the weekly limits of 特殊兑换
 SchedulerSpecialExchange:
-  parent: SchedulerEnable
+  parent: Scheduler
   args:
+    Enable:
+      dt: enable
+      value: false
     ServerUpdate:
       dt: static-hide
       value: "weekday1-04:00"
@@ -87,6 +111,7 @@ SpecialExchange:
       dt: filter-order
       value: gacha
       option: [ gacha ]
+    KeepNext: true
     ShellReserve:
       value: 0
       range: 0~99999

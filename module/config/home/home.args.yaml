@@ -121,7 +121,8 @@ HomeTech:
 
 HomeTotem:
   args:
-    Buy: true
+    # Off: spends 闪亮的硬币 that cannot be got back (issue #72)
+    Buy: false
     Upgrade: false
     CoinReserve:
       value: 300000

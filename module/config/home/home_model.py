@@ -157,7 +157,7 @@ class HomeTech(a.GroupBase):
 
 
 class HomeTotem(a.GroupBase):
-    Buy: bool = True
+    Buy: bool = False
     Upgrade: bool = False
     CoinReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 300000
     MaxCost: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 200000

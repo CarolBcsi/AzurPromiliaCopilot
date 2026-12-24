@@ -7,7 +7,8 @@ import msgspec
 import pytest
 
 from module.config.portable import (
-    _LATE_CARDS, _LOCAL_ARGS, _LOCAL_GROUPS, _declarations, _scheduled, _schema, export_document, import_document)
+    _LATE_CARDS, _LOCAL_ARGS, _LOCAL_GROUPS, _SINCE_OFF, BUYING, _declarations, _scheduled, _schema, export_document,
+    import_document)
 
 
 def _document(settings):
@@ -266,6 +267,7 @@ def test_no_card_of_a_scheduled_task_is_forgotten():
     assert _LOCAL_GROUPS <= {group for _, group, _ in declarations}
     assert _LOCAL_ARGS <= {key[1:] for key in declarations}
     assert {(task, group) for task, groups in _LATE_CARDS.items() for group in groups} <= {k[:2] for k in _schema()}
+    assert {*BUYING, _SINCE_OFF} <= set(_schema())
 
 
 def test_limits_travel_with_the_switch_of_their_task():
@@ -280,7 +282,7 @@ def test_limits_travel_with_the_switch_of_their_task():
     rows, skipped = import_document(export_document(source))
     assert skipped == 0
     assert rows['Affinity', 'Scheduler'] == {'Enable': True}
-    assert rows['Affinity', 'Affinity'] == {'Buy': True, 'CoinReserve': 5000000, 'WeeklySpend': 0}
+    assert rows['Affinity', 'Affinity'] == {'Buy': False, 'CoinReserve': 5000000, 'WeeklySpend': 0}
     assert rows['KiboGrow', 'KiboGrow']['UniReserve'] == 999
     assert rows['Home', 'HomeTotem']['CoinReserve'] == 777 and rows['Home', 'HomeTotem']['Buy'] is False
     assert rows['Home', 'HomeRanch']['Protected'] == '森彩灵蝶 x2'
@@ -304,6 +306,23 @@ def test_an_old_export_never_switches_on_a_task_without_its_limits():
     assert rows['DataUpdate', 'Scheduler'] == {'Enable': True}
     doc['settings']['Affinity']['Scheduler']['Enable'] = False
     assert import_document(doc)[0]['Affinity', 'Scheduler'] == {'Enable': False}
+
+
+def test_an_old_export_never_switches_the_buying_on():
+    # Up to v0.4.19 it was on by default and every file said so
+    doc = export_document({(task, group): {arg: True} for task, group, arg in BUYING})
+    rows, skipped = import_document(doc)
+    assert skipped == 0 and all(rows[task, group][arg] is True for task, group, arg in BUYING)
+    task, group, arg = _SINCE_OFF
+    del doc['settings'][task][group][arg]
+    rows, skipped = import_document(doc)
+    assert skipped == len(BUYING)
+    assert not any(arg in rows.get((task, group), {}) for task, group, arg in BUYING)
+    # What is bought is taken over, and the switches of the rest of these tasks
+    assert rows['Shop', 'ShopCrisis']['Enable'] is True and rows['Affinity', 'Scheduler'] == {'Enable': True}
+    assert rows['Affinity', 'Affinity']['WeeklySpend'] == 80000
+    doc['settings']['Shop']['Scheduler']['Enable'] = False
+    assert import_document(doc)[0]['Shop', 'Scheduler'] == {'Enable': False}
 
 
 def test_no_file_switches_the_home_loop_on():

@@ -162,7 +162,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Insights, Totems, Forge**
 - Spends insight points every day.
-- Buys the 10 totems at 5000 闪亮的硬币 each. "Upgrade totems" is off by default and also needs "Cultivate fields".
+- "Buy totems" is off by default. On, it buys the 10 totems at 5000 闪亮的硬币 each. "Upgrade totems" is off by default too and also needs "Cultivate fields".
 - Forges 5 pieces of gear a week for the battle pass.
 
 **Order board, Make order goods**
@@ -306,18 +306,22 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Character Affinity**
 - Claims affinity rewards and gives gifts to the characters who like them.
-- Buys missing gifts with 闪亮的硬币, at most 80,000 a week and keeping 100,000. Switch "Buy gifts" off to spend nothing.
+- "Buy gifts" is off by default. On, it buys missing gifts with 闪亮的硬币, at most 80,000 a week and keeping 100,000.
 
 ## Shops
 
-**Shops**
+What is spent cannot be got back, so buying is off by default: look at the classes to buy, then turn it on.
+
+**Shops** (off by default)
 - Visits 危机讨伐, 日渡尘影, 星轨兑换 and 闪亮奇珍 every day, each with its own switch and classes to buy.
-- Gacha tickets first, then goods with a purchase limit in the order you set.
+- Gacha tickets first, then goods with a purchase limit in the order you set. The weekly 潜能训练补给 of 危机讨伐 come before the monthly 灵粹.
+- 回归的星轨 are not spent by default, they stay for the tickets you choose. Name other goods under "Goods to buy at 星辉重聚" to have APC buy them.
+- Before common goods (灵粹, experience, star bond cards) are bought, enough for the better goods of the next refresh stays: 1,650 游离的星轨, 660 晦影星沙, 92 钥晶片, 320 shells. Each shop has a switch for it.
 - 闪亮奇珍 spends at most 50,000 闪亮的硬币 a week by default (tickets not counted) and keeps 20,000. The weekly 原初水滴 is bought here with coins.
 - The event shop (星光商店) spends the event's 流光棱片 in the order you set, and you can name goods it should buy before all others. On the first day it only lists what it will buy, so you can still change the order. It saves for the next goods it cannot pay yet, except in the last two days. If it cannot read how many of some goods are left, it buys nothing that comes after them that day. It does not wait for locked goods, unless you put them first: then it keeps the 流光棱片 and tells you once what unlocks them.
 - Never buys goods without a limit, vehicles or the 幻彩 star-link card.
 
-**Special Exchange**
+**Special Exchange** (off by default)
 - Trades 精致的贝壳 (shells) for limited goods every week. "Shells to keep" sets a reserve.
 
 **World Shops** (off by default)
@@ -345,7 +349,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 Press Start and they run once.
 
-- **One-Click Presets**: Casual Dailies, Full-Auto Farming and Overnight Shiny Hunter. "Preview Only" lists what would change. Accounts, notifications and spending settings are never touched, and Growth is not switched on.
+- **One-Click Presets**: Casual Dailies, Full-Auto Farming and Overnight Shiny Hunter. "Preview Only" lists what would change. Accounts, notifications and spending settings are never touched, and neither Growth nor the shops are switched on.
 - **Team Setup**: builds the two strongest squads at your characters' present levels and picks a kibo for each member. Squad 1 fights by default ("Active squad"). If raising someone would make a better squad, the log only tells you whom. You can enter your own lineup, change the kibo only, preview, or restore the last kibo. Kibo at work in the homestead are left there by default.
 - **Game Settings Calibration**: sets graphics, minimap and so on the way APC needs them. Runs by itself at the first login on a new device.
 - **Device check**: checks connection, resolution and screenshot speed, and tells you what to change.

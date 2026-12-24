@@ -6,17 +6,17 @@
         "task": "Shop",
         "group": "Scheduler",
         "arg": "Enable",
-        "cls": "SchedulerEnableU04",
-        "i18ngroup": "SchedulerEnable",
+        "cls": "SchedulerShop",
+        "i18ngroup": "SchedulerShop",
         "dt": "enable",
-        "value": true,
+        "value": false,
         "option": ["true", "false"]
       },
       "NextRun": {
         "task": "Shop",
         "group": "Scheduler",
         "arg": "NextRun",
-        "cls": "SchedulerEnableU04",
+        "cls": "SchedulerShop",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
@@ -57,9 +57,16 @@
         "group": "ShopCrisis",
         "arg": "Filter",
         "dt": "filter-order",
-        "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
+        "value": ["gacha", "training", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
         "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency", "home", "training"],
         "layout": "vert"
+      },
+      "KeepNext": {
+        "task": "Shop",
+        "group": "ShopCrisis",
+        "arg": "KeepNext",
+        "dt": "checkbox",
+        "value": true
       }
     }
   },
@@ -81,6 +88,13 @@
         "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
         "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency", "home", "training"],
         "layout": "vert"
+      },
+      "KeepNext": {
+        "task": "Shop",
+        "group": "ShopDusk",
+        "arg": "KeepNext",
+        "dt": "checkbox",
+        "value": true
       }
     }
   },
@@ -94,6 +108,15 @@
         "dt": "checkbox",
         "value": true
       },
+      "ReturnGoods": {
+        "task": "Shop",
+        "group": "ShopStarTrack",
+        "arg": "ReturnGoods",
+        "dt": "filter-order",
+        "value": [],
+        "option": ["厨房的秘密", "羽夜的思念", "充能时间", "碧空之下", "唤灵", "一梦千约", "月下秘仪", "新生", "修行中", "彻底清理！", "永耀之星辰·煌", "织造图谱"],
+        "layout": "vert"
+      },
       "Filter": {
         "task": "Shop",
         "group": "ShopStarTrack",
@@ -102,6 +125,13 @@
         "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
         "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency", "home", "training"],
         "layout": "vert"
+      },
+      "KeepNext": {
+        "task": "Shop",
+        "group": "ShopStarTrack",
+        "arg": "KeepNext",
+        "dt": "checkbox",
+        "value": true
       }
     }
   },
@@ -206,6 +236,13 @@
         "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency", "home", "training"],
         "layout": "vert"
       },
+      "KeepNext": {
+        "task": "SpecialExchange",
+        "group": "SpecialExchange",
+        "arg": "KeepNext",
+        "dt": "checkbox",
+        "value": true
+      },
       "ShellReserve": {
         "task": "SpecialExchange",
         "group": "SpecialExchange",
@@ -222,9 +259,9 @@
         "group": "Scheduler",
         "arg": "Enable",
         "cls": "SchedulerSpecialExchange",
-        "i18ngroup": "SchedulerEnable",
+        "i18ngroup": "SchedulerSpecialExchange",
         "dt": "enable",
-        "value": true,
+        "value": false,
         "option": ["true", "false"]
       },
       "NextRun": {
@@ -264,7 +301,8 @@
         "task": "WorldShop",
         "group": "Scheduler",
         "arg": "Enable",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerShop",
+        "i18ngroup": "SchedulerShop",
         "dt": "enable",
         "value": false,
         "option": ["true", "false"]
@@ -273,7 +311,7 @@
         "task": "WorldShop",
         "group": "Scheduler",
         "arg": "NextRun",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerShop",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
