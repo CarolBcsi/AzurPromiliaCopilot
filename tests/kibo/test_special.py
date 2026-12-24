@@ -385,6 +385,7 @@ class TestPlateInAFight:
         beside.found.set()
         beside._special_search.thread.join(5)
         # The hit of the thread is confirmed on the next picture, by a look of its own
+        beside._special_time = 0
         assert beside.special_look_now().position == pytest.approx((100., 110.))
         assert beside.searched == ['PlateSearch', threading.current_thread().name]
 
