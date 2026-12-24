@@ -483,6 +483,7 @@ def finish_bowling(ui, spec, total, knocked):
         if knocked >= spec.scores[0]:
             from tasks.explore.minigames.rewards import collect_result
 
+            ui._mg_stars = sum(knocked >= score for score in spec.scores)
             # A lower tier opens its own chests and counts them across visits, never gold
             return collect_result(ui, spec, gold=knocked >= spec.target_3star_score)
         if knocked < spec.scores[0] and not markers:

@@ -91,7 +91,7 @@ def test_pillow_preview_requires_its_own_title_conditions_and_start(pillow_ui, m
         assert pillow.inspect_pillow(ui, minigame_spec(10220) if bad == 'other_board' else spec) is None
         ui.loop.assert_not_called()
         return
-    ui._t16_start.return_value = True
+    ui._t16_start.return_value, ui._mg_stars_before = True, None
     ui.appear_then_click.return_value = bad != 'missing_start'
     ui._mg_exit_unresolved = False
     ui.device.key_back.side_effect = lambda: setattr(ui.is_in_main, 'return_value', True)

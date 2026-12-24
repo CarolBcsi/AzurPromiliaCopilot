@@ -393,10 +393,10 @@ def test_partial_challenge_panel_never_clears_the_retry_delay(tmp_path):
     stats = RegionExploreStats(100000, 100001, '倚风林地', challenge=(1, 22))
     assert not reconcile_route_record(rec, [stats])
     assert rec.entries == before
-    # In a genuine contradiction, only stale completions can account for the difference.
+    # In a genuine contradiction, only stale completions can account for the difference: their tents get a look
     contradicted = RegionExploreStats(100000, 100001, '倚风林地', challenge=(0, 22))
-    assert reconcile_route_record(rec, [contradicted]) == {'minigame': 1}
-    assert rec.available(targets[0])
+    assert not reconcile_route_record(rec, [contradicted])
+    assert rec.available(targets[0]) and rec.entries[targets[0].key]['status'] == 'done'
     assert not rec.available(targets[1]) and not rec.available(targets[2])
 
 
@@ -502,9 +502,11 @@ def test_misty_forest_one_discrepancy_keeps_confirmed_music_and_other_clears(tmp
     stats = RegionExploreStats(101000, 101003, '迷迹森林', challenge=(10, 33))
     assert not reconcile_route_record(rec, [stats], panel_updated_at={101000: 1002})
     assert len(rec.entries) == 11
-    assert reconcile_route_record(rec, [stats], panel_updated_at={101000: 1050}) == {'minigame': 1}
-    assert [t.ref for t in targets if rec.available(t)] == [20259]
+    # A look at three tents a day, the strongholds first: an older version could count an egg there
+    assert not reconcile_route_record(rec, [stats], panel_updated_at={101000: 1050})
+    assert [t.ref for t in targets if rec.available(t)] == [20220, 20259, 20320] and len(rec.entries) == 11
     assert not reconcile_route_record(rec, [stats])
+    assert [t.ref for t in targets if rec.available(t)] == [20220, 20259, 20320]
 
 
 def test_pl20275_claim_modal_cannot_hide_the_final_row(monkeypatch):
@@ -743,8 +745,9 @@ def test_three_star_result_survives_reload_without_replaying_or_inventing_a_ches
     assert not has_pending_gold(ui, spec)
 
 
-def test_t14_stale_gold_flag_without_the_finish_mark_is_dropped_and_replayed(tmp_path):
+def test_t14_stale_gold_flag_without_the_finish_mark_is_dropped_and_replayed(tmp_path, monkeypatch):
     """12-16 12:09 PL12062: an older order wrote gold before the parent's 获取; the challenge was abandoned."""
+    monkeypatch.setattr('tasks.explore.minigames.marker.log_marker_tick', lambda *a, **k: None)
     from tasks.explore.minigames.rewards import collect_result, has_pending_gold
     from tasks.map.route.planner import RouteStop
 
@@ -778,6 +781,7 @@ def test_a_round_kept_as_three_stars_without_a_chest_at_the_site_is_played_again
     from tasks.explore.minigames.rewards import has_pending_gold, remember_gold
     from tasks.map.route.planner import RouteStop
 
+    monkeypatch.setattr('tasks.explore.minigames.marker.log_marker_tick', lambda *a, **k: None)
     spec = minigame_spec(20202)
     target = spec.to_route_target()
     ui = scored_board(spec)

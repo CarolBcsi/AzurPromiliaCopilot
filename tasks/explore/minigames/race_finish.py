@@ -24,8 +24,11 @@ from tasks.map.world.world import DONE, FAILED
 
 # The finish chests, one of each star. They stand 1.6 to 2.6 m apart
 TIERS = ('chest_2', 'chest_1', 'chest_0')
-# From one of them the others are nearer than this, metres
-CHESTS_NEAR = 8
+# An indicator is at most this far off its chest, metres: up to 1.7 on the finishes of 12-24, 2.3 for one just behind
+# her. Another challenge has some 4.3 m from those of 20039
+CHEST_OFF = 2.5
+# So close to one its indicator shows 0 m, as an unreadable one does
+UNDERFOOT = 1.2
 # Tries before what is left waits for another visit
 CHEST_TRIES = 7
 
@@ -77,9 +80,18 @@ def _entry(ui, spec, create=False):
     return record, record.entries.get(key)
 
 
-def remember_finish(ui, spec, gold):
-    """Every seed counted: the finish chests stand until opened, a later visit can claim them without a race."""
-    mark_finish(ui, spec, 'gold' if gold else 'cleared')
+def remember_finish(ui, spec, state):
+    """
+    Every seed counted: the finish chests stand until opened, a later visit can claim them without a race.
+
+    Args:
+        state: One of RACE_FINISHES. Where the clock is too close to tell, the chests do
+    """
+    _, entry = _entry(ui, spec, create=True)
+    if entry is None or entry.get('status') == DONE:
+        return
+    entry.setdefault('rewards', {})['race'] = state
+    ui._active_route_record.save()
 
 
 def forget_finish(ui, spec):
@@ -93,13 +105,12 @@ def forget_finish(ui, spec):
 def pending_finish(ui, spec):
     """
     Returns:
-        str | None: 'gold' or 'cleared' while a finished race still has its chests to claim
+        str | None: What remember_finish() kept, while a finished race still has its chests to claim
     """
-    _, entry = _entry(ui, spec)
+    record, entry = _entry(ui, spec)
     if entry is None or entry.get('status') == DONE:
         return None
-    state = entry.get('rewards', {}).get('race')
-    return state if state in ('gold', 'cleared') else None
+    return record.race_finish(spec.to_route_target())
 
 
 def finish_stop(record, target):
@@ -109,7 +120,7 @@ def finish_stop(record, target):
     Returns:
         RouteTarget: With the key of the sign, `target` itself without anything to claim
     """
-    if target.spawner != 2 or not record.entries.get(target.key, {}).get('rewards', {}).get('race'):
+    if target.spawner != 2 or not record.race_finish(target):
         return target
     spec = minigame_spec(target.ref)
     chests = spec.objects_by_tag('chest_2')
@@ -136,24 +147,38 @@ def land_at_finish(ui, spec, height):
     logger.info(f'T02 pl={spec.id}: flight to the finish chests at {(x, z, y)}: {result}')
 
 
-def _closed_chests(ui):
+def _closed_chests(ui, places):
     """
     The HUD shows every closed chest nearby: 1 to 3 at each finish of 12-24 until they were opened, none after
 
+    Args:
+        places: Where the finish chests stand
+
     Returns:
-        list[ChestIndicator] | None: Those at the finish, None without a steady look at the world
+        list[tuple] | None: World (x, z) of those at the finish, nearest first. None without a steady look at the world
     """
     seen, steady = None, Timer(.8, count=2)
     for _ in ui.loop(skip_first=False, timeout=Timer(5., count=8)):
-        if not ui.is_in_main():
+        fix = ui.minimap.update(ui.device.image, rotation=False) if ui.is_in_main() else None
+        if not fix or fix.position is None or fix.camera is None:
             seen = None
             continue
-        chests = [c for c in chest_indicators(ui) if c.distance <= CHESTS_NEAR]
-        if seen is None or len(chests) != seen:
-            seen = len(chests)
+        here = tuple(fix.position[:2])
+        chests = chest_indicators(ui)
+        if any(not c.distance and (c.held or min(math.dist(here, o[:2]) for o in places) > UNDERFOOT) for c in chests):
+            # Not readable, that one can be anywhere
+            seen = None
+            continue
+        points = []
+        for chest in chests:
+            angle = math.radians(fix.camera + GotoController.CONE_OFFSET + chest.bearing)
+            points.append((here[0] + chest.distance * math.sin(angle), here[1] + chest.distance * math.cos(angle)))
+        points = [p for p in points if min(math.dist(p, o[:2]) for o in places) <= CHEST_OFF]
+        if seen is None or len(points) != seen:
+            seen = len(points)
             steady.reset()
-        elif chests or steady.reached():
-            return chests
+        elif points or steady.reached():
+            return points
     return None
 
 
@@ -180,33 +205,29 @@ def open_finish_chests(ui, spec):
         tuple[int, bool]: How many were opened, and if none is left
     """
     places = [spec.object_world_pos(o) for o in spec.objects_by_tag(*TIERS)]
-    closed, opened, walks = _closed_chests(ui), 0, [0] * len(places)
+    closed, opened, walks = _closed_chests(ui, places), 0, [0] * len(places)
     stays = False
     for _ in range(CHEST_TRIES):
         if not closed or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             break
         if stays or ui.interact_row(CHEST_INTERACTIONS) is None:
-            fix = ui.minimap.update(ui.device.image, rotation=False)
-            if fix.position is None or fix.camera is None:
-                break
-            chest = min(closed, key=lambda c: c.distance)
-            angle = math.radians(fix.camera + GotoController.CONE_OFFSET + chest.bearing)
-            shown = (fix.position[0] + chest.distance * math.sin(angle),
-                     fix.position[1] + chest.distance * math.cos(angle))
-            i = min(range(len(places)), key=lambda k: math.dist(shown, places[k][:2]) + 2. * walks[k])
+            i = min(range(len(places)), key=lambda k: math.dist(closed[0], places[k][:2]) + 2. * walks[k])
             _walk_to_chest(ui, spec, places, i, walks[i])
             walks[i] += 1
         stays = not ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., taps=4, retap=1.2, settle=.6)
         if not stays:
-            left = _closed_chests(ui)
+            left = _closed_chests(ui, places)
             opened += 1 if left is None else max(0, len(closed) - len(left))
             closed = left
     return opened, closed == []
 
 
-def claim_finish(ui, spec, gold):
+def claim_finish(ui, spec, state):
     """
-    Open the finish chests. Three stars with the gold time, or with a chest of each star.
+    Open the finish chests, one for each star that was not won before.
+
+    Args:
+        state: See remember_finish()
 
     Returns:
         str: DONE, or FAILED below three stars, without a chest opened or with one left for another visit
@@ -227,12 +248,9 @@ def claim_finish(ui, spec, gold):
         return FAILED
     # Opened chests do not come back. A lower tier can still be raced again for gold.
     forget_finish(ui, spec)
-    return DONE if opened and (gold or opened == len(TIERS)) else FAILED
-
-
-def mark_finish(ui, spec, state):
-    record, entry = _entry(ui, spec, create=True)
-    if entry is None or entry.get('status') == DONE:
-        return
-    entry.setdefault('rewards', {})['race'] = state
-    record.save()
+    if not opened:
+        return FAILED
+    # Chests of earlier stars can stand there too: three stars only where the clock allows them
+    by_chests = min(2 if state == 'cleared' else 3, (ui._mg_stars_before or 0) + opened)
+    ui._mg_stars = 3 if state == 'gold' else max(ui._mg_stars or 0, by_chests)
+    return DONE if ui._mg_stars == 3 else FAILED

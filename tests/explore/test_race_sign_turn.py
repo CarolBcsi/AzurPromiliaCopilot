@@ -136,6 +136,7 @@ def test_10077_exact_turn_still_requires_the_existing_drawer_and_two_score_reads
     ui.is_in_main.side_effect = lambda: ui.device.click.call_count != 1
     ui._mg_is_challenge_hud.side_effect = lambda: ui.device.click.call_count == 2
     ui.handle_guide_card.return_value = False
+    ui.match_multi.return_value, ui._mg_stars_before = [], None
     monkeypatch.setattr(race, '_drawer', lambda *args: ui.device.click.call_count == 1)
     score = Mock(return_value=0)
     monkeypatch.setattr(race, '_score', score)

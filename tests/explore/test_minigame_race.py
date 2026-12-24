@@ -86,7 +86,8 @@ def _ui():
     ui.is_flying.return_value = True
     ui.is_fly_up_locked.return_value = False
     ui.flight_stamina.return_value = None
-    ui.chest_count = 0
+    ui.chest_count = ui._mg_stars_before = 0
+    ui.match_multi.return_value = []
     return ui
 
 
@@ -196,8 +197,8 @@ def test_t02_timeout_cannot_open_rewards(clock):
 
 
 @pytest.mark.usefixtures('slow_looks')
-@pytest.mark.parametrize('seconds, gold', [(28., True), (29.5, False), (36., False)])
-def test_t02_only_a_time_well_under_the_limit_is_gold(monkeypatch, clock, seconds, gold):
+@pytest.mark.parametrize('seconds, state', [(28., 'gold'), (29.5, 'close'), (30.8, 'close'), (36., 'cleared')])
+def test_t02_only_a_time_well_under_the_limit_is_gold(monkeypatch, clock, seconds, state):
     from tasks.explore.minigames import race_finish
 
     ui, claim = _ui(), MagicMock(return_value=FAILED)
@@ -205,7 +206,7 @@ def test_t02_only_a_time_well_under_the_limit_is_gold(monkeypatch, clock, second
     monkeypatch.setattr(race, '_race', lambda *args: clock.tick(seconds) or True)
     monkeypatch.setattr(race_finish, 'claim_finish', claim)
     assert race.mount_race(ui, minigame_spec(10053)) == FAILED
-    claim.assert_called_once_with(ui, minigame_spec(10053), gold)
+    claim.assert_called_once_with(ui, minigame_spec(10053), state)
 
 
 @pytest.mark.parametrize('safe, dashes', [(False, 0), (True, 1)])

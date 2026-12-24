@@ -1743,6 +1743,7 @@ def test_t26_stars_of_a_won_round_reach_the_record_for_the_three_star_phase(monk
     record.done(target, stars=3)
     assert not record.below_three_stars(target)
     # A done entry from before stars were kept meant the gold chest (3★)
+    del record.entries[target.key]
     record.done(target)
     assert 'stars' not in record.entries[target.key] and not record.below_three_stars(target)
 

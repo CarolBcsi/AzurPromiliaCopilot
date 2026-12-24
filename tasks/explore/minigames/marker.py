@@ -70,8 +70,8 @@ def _classify(crop, *, below=False):
 def completed_marker(image, fix, spec, *, scored=False):
     """True for a checked tent, False for a clear unmarked tent, None without positive evidence.
 
-    Scored (starred) challenges are left out unless `scored`: what their tick means for the
-    stars is not established; log_marker_tick reads it for diagnosis only.
+    Scored (starred) challenges are left out unless `scored`: their tick means all three stars, while the panel counts
+    them from one star on. 10104 and 20113 had none after one star, 20113 none after two, 20114 had it with three.
     """
     if (game_lang() != 'cn' or (spec.is_three_star and not scored) or spec.plane not in (100000, 101000)
             or getattr(image, 'shape', ()) != (720, 1280, 3)
@@ -179,4 +179,6 @@ def log_marker_tick(ui, spec, when, *, back=False, walk=True):
                 # Guagua approach (0.4 m) refused. Walk back onto the spot the tick was taken from.
                 ui._mg_move_to(spec.plane, (*here, None), threshold=.35, allow_fly=False, speed='walk', timeout=15.)
     logger.info(f'T{spec.type:02d} pl={spec.id}: marker done {when}: {value}')
+    if value is not None:
+        ui._mg_ticked = value
     return value

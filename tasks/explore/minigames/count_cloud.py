@@ -46,6 +46,7 @@ from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import Ocr
+from tasks.explore.minigames.drawer import note_stars
 from tasks.map.world.world import FAILED
 
 # The speaker name moves above or below the choice area as the dialogue advances.
@@ -936,6 +937,8 @@ def start_cloud_challenge(ui, spec):
             retry_seen = _cloud_retry_drawer(ui)
             if not (retry_seen and last_retry):
                 continue
+        if ui.appear(MG_DRAWER_START):
+            note_stars(ui)
         if ui.appear_then_click(MG_DRAWER_START, interval=2.):
             logger.info(f'T41 pl={spec.id}: started from the medal drawer')
             return True
@@ -1315,6 +1318,7 @@ def _finish(ui, spec, score, taps, bronze, gold):
             # permits a gold claim, and the chest collector must still confirm it.
             if taps < bronze or score < bronze:
                 return FAILED
+            ui._mg_stars = sum(min(taps, score) >= int(spec.parsed_params()[t]) for t in ('tier1', 'tier2', 'tier3'))
             if exited and lower is not None and score < gold and spec.id in (20403, 20406) and game_lang() == 'cn':
                 from tasks.explore.minigames.cloud_rewards import collect_lower_rewards
 

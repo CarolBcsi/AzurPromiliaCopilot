@@ -13,6 +13,7 @@ from assets.explore.asset import (
     MG_LINK_RESULT_EXIT, MG_LINK_RESULT_HEADER, MG_LINK_RESULT_THREE,
 )
 from module.base.button import ClickButton
+from tasks.explore.minigames.drawer import note_stars
 from tasks.map.world.world import FAILED
 
 
@@ -36,7 +37,10 @@ def start_link_retry(ui):
     if not _link_retry_drawer(ui):
         return False
     for _ in ui.loop(skip_first=False, timeout=2.):
-        return _link_retry_drawer(ui) and ui.appear_then_click(MG_DRAWER_START, interval=2.)
+        if not _link_retry_drawer(ui):
+            return False
+        note_stars(ui)
+        return ui.appear_then_click(MG_DRAWER_START, interval=2.)
     return False
 
 
@@ -227,6 +231,9 @@ def _finish(ui, spec, elapsed, gold_limit, *, three=False):
         logger.info(f'T{spec.type:02d} pl={spec.id}: three stars={three}')
     from tasks.explore.minigames.rewards import collect_result
 
+    if gold_limit:
+        params = spec.parsed_params()
+        ui._mg_stars = sum(elapsed <= float(params[t]) for t in ('tier1', 'tier2', 'tier3'))
     return collect_result(ui, spec, gold=three and elapsed <= gold_limit)
 
 

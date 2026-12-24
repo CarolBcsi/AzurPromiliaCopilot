@@ -31,6 +31,7 @@ from tasks.base.popup import (
     read_minigame_reward_header,
 )
 from tasks.explore.minigames.data import MinigameSpec
+from tasks.explore.minigames.drawer import note_stars
 from tasks.map.control.control import MountMotion
 from tasks.map.control.waypoint import FlyMotion, GotoController, Waypoint
 from tasks.map.resource.resource import angle_diff, bearing
@@ -695,6 +696,7 @@ def _start(ui, spec, course):
         if on_map or ui.handle_guide_card(interval=1.0) or started:
             continue
         if _drawer(ui, course):
+            note_stars(ui)
             ui.device.click(MG_DRAWER_START)
             started = True
             continue
@@ -703,6 +705,7 @@ def _start(ui, spec, course):
             continue
         label = OCR_MINIGAME_START.ocr_single_line(ui.device.image).replace(' ', '')
         if is_minigame_start_label(label):
+            note_stars(ui)
             ui.device.click(MINIGAME_START_BUTTON)
             started = True
     logger.warning(f'T02 pl={spec.id}: race HUD missing after the entrance')
@@ -1065,7 +1068,7 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     pending = pending_finish(ui, spec)
     if pending:
         logger.info(f'T02 pl={spec.id}: race finished earlier ({pending}), claiming the finish chests')
-        return claim_finish(ui, spec, gold=pending == 'gold')
+        return claim_finish(ui, spec, pending)
     ui._mg_sign_climbed = None
     started = _start(ui, spec, course)
     if not started and _sign_fight(ui, spec):
@@ -1100,8 +1103,11 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     # Exiting an unfinished race and walking to a random nearby chest is never a completion.
     if not wait_finish(ui, spec):
         return FAILED
-    gold = finish_time <= course.gold - CLOCK_OFF
+    state = ('gold' if finish_time <= course.gold - CLOCK_OFF
+             else 'close' if finish_time <= course.gold + CLOCK_OFF else 'cleared')
     logger.info(f'T02 pl={spec.id}: finished in {finish_time:.1f}s, gold {course.gold}s')
-    remember_finish(ui, spec, gold)
+    remember_finish(ui, spec, state)
+    params = spec.parsed_params()
+    ui._mg_stars = sum(finish_time <= float(params[t]) - CLOCK_OFF for t in ('tier1', 'tier2', 'tier3'))
     land_at_finish(ui, spec, course.seeds[-1][2])
-    return claim_finish(ui, spec, gold)
+    return claim_finish(ui, spec, state)

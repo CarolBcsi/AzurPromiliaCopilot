@@ -5575,6 +5575,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             if mg is None:
                 mg = WorldMinigames(config=self.config, device=self.device)
                 self._minigame_runner = mg
+            mg._active_route_record = self._active_route_record
             result = mg.collect_minigame(stop)
             if result == DONE:
                 self.collected_counts['minigame'] = self.collected_counts.get('minigame', 0) + 1

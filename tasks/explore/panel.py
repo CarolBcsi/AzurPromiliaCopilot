@@ -23,6 +23,7 @@ from alasio.logger import logger
 from assets.explore.asset import EXPLORE_PANEL_CHECK
 from assets.map.bigmap.asset import BIGMAP_EXPLORE
 from module.base.button import ClickButton
+from module.base.lang import game_lang
 from module.base.words import has_any_word
 from module.ocr.ocr import Ocr
 from tasks.base.popup import EXPLORE_SECRET_CLOSE, OCR_CLICK_BLANK
@@ -337,6 +338,27 @@ def _reconcile_bosses(record, targets, official_done, missing, snap_ts=None, don
     return reopened
 
 
+def _look_for_missing(record, targets, region, missing):
+    """
+    The panel misses more challenges than the record has open: one recorded done is not. The tick on its tent tells
+    which one, where it has no stars; that of a challenge with stars only shows three of them.
+
+    Args:
+        record (RouteRecord):
+        targets (list[RouteTarget]): Challenges of the region
+        region (str): Its name
+        missing (int): How many more
+    """
+    # Older stronghold runs could count an egg instead of the treasure, and older versions were wrong more often
+    chosen = record.look_at(sorted(targets, key=lambda t: (
+        t.spawner != 29, record.entries.get(t.key, {}).get('time', 0))))
+    waiting = [t.ref for t in targets if record.look_due(t)]
+    scored = [t.ref for t in targets if record.counted(t) and minigame_spec(t.ref).is_three_star]
+    logger.info(f'ExplorePanel: {region} misses {missing} more challenges than the record has open, '
+                f'{len(chosen)} more tents to look at, today {waiting}'
+                + ('' if any(record.unconfirmed(t) for t in targets) else f'. Only ones with stars are left: {scored}'))
+
+
 def reconcile_route_record(
     record,
     stats_list: Iterable[RegionExploreStats],
@@ -419,10 +441,9 @@ def reconcile_route_record(
                 # A failed or skipped challenge is outstanding even during its cooldown.
                 # Comparing only *available* targets cleared all cooldowns and made whole
                 # regions replay old failures on every panel refresh.
-                unfinished = sum(record.entries.get(t.key, {}).get('status') != 'done' for t in targets)
-                if unfinished >= missing_in_game:
-                    continue
-            already_open = _open_explore_group_count(targets, record, cat)
+                already_open = sum(not record.counted(t) for t in targets)
+            else:
+                already_open = _open_explore_group_count(targets, record, cat)
             if already_open >= missing_in_game:
                 continue
             snap_ts = panel_updated_at.get(int(st.plane)) if panel_updated_at else None
@@ -434,6 +455,9 @@ def reconcile_route_record(
             if post_snap_done > 0 and (already_open + post_snap_done) >= missing_in_game:
                 # Items were newly collected after this cached panel snapshot was captured; do not wipe
                 # fresh `done` records from an older snapshot — `plane_needs_live_calibration` will re-audit live.
+                continue
+            if cat == 'minigame' and game_lang() == 'cn':
+                _look_for_missing(record, targets, st.region_cn, missing_in_game - already_open)
                 continue
             cleared = 0
             cooling_failed = 0

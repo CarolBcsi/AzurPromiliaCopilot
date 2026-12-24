@@ -25,6 +25,7 @@ from alasio.logger import logger
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.data import MinigameObject, MinigameSpec, load_minigames
+from tasks.explore.minigames.drawer import note_stars
 from tasks.map.world.world import FAILED, SKIP
 
 # Interior of the board frame, excluding the clock and the reset control. Card centres are measured.
@@ -419,6 +420,7 @@ class ExtraMinigameSolversMixin:
             # A partial tower can offer a paid reset or demolition.
             self.device.key_back()
             return FAILED
+        note_stars(self)
         if not self.appear_then_click(MG_DRAWER_START):
             return FAILED
         if not pillow:
@@ -501,6 +503,8 @@ class ExtraMinigameSolversMixin:
                 # from near the gold slot override the actual result (PL20357 B).
                 required = spec.target_3star_score
                 gold = completion is not None and required is not None and completion >= required / 100
+                if completion is not None:
+                    self._mg_stars = sum(completion >= score / 100 for score in spec.scores)
                 return collect_result(self, spec, gold=gold, verified=completion is not None and completion > 0)
             if self.appear(POPUP_CONFIRM):
                 return FAILED

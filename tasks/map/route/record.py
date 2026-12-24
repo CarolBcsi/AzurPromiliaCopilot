@@ -11,7 +11,10 @@ every day, a spot reached without one is empty today: for them only the walks th
 target taken before counts more (weight()), so a time-limited run starts with the nodes known to work.
 
 An exploration challenge lost SOLVER_TRIES times by its solver waits for another version of the solver, or a higher
-星识等级 where it is a fight (tasks/explore/solver_versions.py): waits_for_solver().
+星识等级 where it is a fight (tasks/explore/solver_versions.py): waits_for_solver(). One won with 1 or 2 stars waits for
+that at once, while the panel counts it already: won(), counted(). One without stars is done, but not confirmed until
+the tick on its tent was seen (confirm()): where the panel misses more than the record has open, those get a look
+(look_due()).
 
     record = RouteRecord.for_config(self.config.config_name)
     targets = record.filter(select_targets(100000, items=[copper]))
@@ -51,6 +54,12 @@ SKIPPED_RETRY = 3600
 MAX_FAILS = 3
 # Tries of one solver version at a challenge before the spot waits for another one
 SOLVER_TRIES = 3
+# Tents a day to look at because the panel misses a challenge, and looks without a tick until one is open again
+LOOKS_A_DAY = 3
+LOOKS_WITHOUT_TICK = 2
+# What is kept of a race whose finish chests still stand: three stars, a time too close to tell, fewer stars. 0.3.71 to
+# 0.3.90 wrote 'checked' for a finish without chests, that is nothing to claim
+RACE_FINISHES = ('gold', 'close', 'cleared')
 # Failed on this many server days without being taken in between: unreachable for UNREACHABLE_SECONDS
 UNREACHABLE_DAYS = 2
 UNREACHABLE_SECONDS = 14 * 86400
@@ -129,7 +138,8 @@ class RouteRecord:
         """
         self.file = file
         # target key -> {'status': 'done' | 'failed' | 'unreachable', 'time': unix time, 'until': unix time or None,
-        # 'stars': stars of a scored challenge won below 3 (done),
+        # 'stars': most stars of a scored challenge, 'counted': day the tent of one without stars had its tick,
+        # 'look': server day its tent is looked at, 'looked': day of the last look, 'unticked': looks without a tick,
         # 'fails': failures in a row, 'taken': times taken, 'days': server days it failed on since it was last taken,
         # 'data': objects.json data version an unreachable one was marked with,
         # 'empty': server days a node had nothing there since it was last taken,
@@ -161,10 +171,44 @@ class RouteRecord:
         until = respawn_time(target.reborn, now, target.kind)
         taken = self.entries.get(target.key, {}).get('taken', 0) + 1
         seen = self._spot_days(target, now, 1)
+        kept = {k: v for k, v in self.entries.get(target.key, {}).items() if k in ('stars', 'counted')}
         self.entries[target.key] = {'status': 'done', 'time': int(now), 'until': None if until == NEVER else int(until),
-                                    'fails': 0, 'taken': taken, **seen}
+                                    'fails': 0, 'taken': taken, **seen, **kept}
         if stars is not None:
-            self.entries[target.key]['stars'] = int(stars)
+            self.won(target, stars)
+
+    def won(self, target, stars, before=False):
+        """
+        Stars of a scored challenge: the best of all rounds counts, in the game too. Won with fewer than three it waits
+        for another version of its solver, or a higher 星识等级 for a fight. Not with its chests still to be claimed.
+
+        Args:
+            before (bool): Only what the sign showed of earlier rounds, the one of now was lost
+        """
+        entry = self.entries.setdefault(target.key, {'status': 'skipped', 'time': int(time.time()), 'until': 0})
+        entry['stars'] = max(int(stars), entry.get('stars', 0))
+        if entry['stars'] < 3 and not before and not self.to_claim(target):
+            entry.update({**self._solver_tries(target, entry, True), 'tries': SOLVER_TRIES})
+
+    def race_finish(self, target):
+        """
+        Returns:
+            str | None: One of RACE_FINISHES while the finish chests of a race stand there to be claimed
+        """
+        state = self.entries.get(target.key, {}).get('rewards', {}).get('race')
+        return state if state in RACE_FINISHES else None
+
+    def to_claim(self, target):
+        """If a won round has chests left that a visit without another round can claim"""
+        return bool(self.entries.get(target.key, {}).get('rewards', {}).get('gold') or self.race_finish(target))
+
+    def counted(self, target):
+        """
+        Returns:
+            bool: If the panel counts a challenge: done, or won with one star or more
+        """
+        entry = self.entries.get(target.key, {})
+        return entry.get('status') == 'done' or entry.get('stars', 0) > 0
 
     def _spot_days(self, target, now=0., found=None):
         """
@@ -193,6 +237,69 @@ class RouteRecord:
         entry = self.entries.get(target.key, {})
         return entry.get('status') == 'done' and entry.get('stars', 3) < 3
 
+    def unconfirmed(self, target):
+        """
+        Returns:
+            bool: True for a challenge without stars that is recorded done, while nobody saw the tick on its tent
+        """
+        entry = self.entries.get(target.key, {})
+        return (target.kind == 'minigame' and entry.get('status') == 'done'
+                and not entry.get('stars') and not entry.get('counted'))
+
+    def look_due(self, target, now=None):
+        """If the tent of a done challenge is to be looked at today, see look_at()"""
+        now = time.time() if now is None else now
+        return self.unconfirmed(target) and self.entries[target.key].get('look') == server_day(now)
+
+    def look_at(self, targets, now=None):
+        """
+        The panel misses a challenge that the record calls done: choose the tents to look at today, LOOKS_A_DAY of all
+        maps. One that had no tick before comes first, then those not looked at for the longest time.
+
+        Args:
+            targets: Those of the region, the likeliest first
+
+        Returns:
+            list: The chosen ones
+        """
+        today = server_day(time.time() if now is None else now)
+        left = LOOKS_A_DAY - sum(today in (e.get('look'), e.get('looked'), e.get('counted'))
+                                 for e in self.entries.values())
+        waiting = [t for t in targets if self.unconfirmed(t)
+                   and today not in (self.entries[t.key].get('look'), self.entries[t.key].get('looked'))]
+        # A stop without a way to it keeps the day it was chosen for
+        waiting.sort(key=lambda t: (-self.entries[t.key].get('unticked', 0),
+                                    max(self.entries[t.key].get(k, 0) for k in ('looked', 'look'))))
+        chosen = waiting[:max(0, left)]
+        for target in chosen:
+            self.entries[target.key]['look'] = today
+        return chosen
+
+    def confirm(self, target, ticked, now=None):
+        """
+        The tent of a challenge was seen
+
+        Args:
+            ticked (bool | None): With the tick of a finished one, None if not readable
+        """
+        if not self.unconfirmed(target):
+            return
+        entry = self.entries[target.key]
+        entry.pop('look', None)
+        today = server_day(time.time() if now is None else now)
+        if ticked:
+            entry['counted'] = today
+            entry.pop('looked', None)
+            entry.pop('unticked', None)
+            return
+        entry['looked'] = today
+        if ticked is False:
+            entry['unticked'] = entry.get('unticked', 0) + 1
+            if entry['unticked'] >= LOOKS_WITHOUT_TICK:
+                logger.warning(f'Route target {target.key}: recorded done, but {entry["unticked"]} looks at its tent '
+                               f'found no tick, it is open again')
+                del self.entries[target.key]
+
     def failed(self, target, now=None, reached=False, tried=False):
         """
         The target could not be reached, or was not there or could not be used on arrival (reached=True)
@@ -202,6 +309,10 @@ class RouteRecord:
         """
         now = time.time() if now is None else now
         entry = self.entries.get(target.key, {})
+        if self._stays_done(target):
+            if self.below_three_stars(target):
+                entry.update(self._solver_tries(target, entry, tried), until=int(now + FAILED_RETRY_LONG))
+            return
         fails = entry.get('fails', 0) + 1
         days = set(entry.get('days', []))
         daily_chest = target.kind == 'chest' and target.reborn == '2'
@@ -214,8 +325,7 @@ class RouteRecord:
         days = sorted(days)
         out = {'status': 'failed', 'time': int(now), 'fails': fails}
         if target.kind == 'minigame':
-            if 'rewards' in entry:
-                out['rewards'] = entry['rewards']
+            out.update({k: entry[k] for k in ('rewards', 'stars') if k in entry})
             out.update(self._solver_tries(target, entry, tried))
         if days:
             out['days'] = days
@@ -236,6 +346,14 @@ class RouteRecord:
         if daily_chest and out['status'] != 'unreachable':
             out['until'] = min(out['until'], int(next_daily_reset(now)))
         self.entries[target.key] = out
+
+    def _stays_done(self, target):
+        """A won challenge that was visited once more, for its tent or for more stars: that takes nothing away"""
+        entry = self.entries.get(target.key, {})
+        if 'look' in entry:
+            # Not reached or not played today: the other tents have their turn first
+            entry['looked'] = entry.pop('look')
+        return target.kind == 'minigame' and entry.get('status') == 'done'
 
     def _solver_tries(self, target, entry, tried):
         """
@@ -260,9 +378,21 @@ class RouteRecord:
             bool: If the solver of a challenge lost it SOLVER_TRIES times and nothing changed since
         """
         entry = self.entries.get(target.key, {})
-        return (target.kind == 'minigame' and entry.get('status') != 'done'
-                and entry.get('tries', 0) >= SOLVER_TRIES and entry.get('solver') == solver_version(target.spawner)
+        return target.kind == 'minigame' and entry.get('status') != 'done' and self._tried_out(target, entry)
+
+    def _tried_out(self, target, entry):
+        return (entry.get('tries', 0) >= SOLVER_TRIES and entry.get('solver') == solver_version(target.spawner)
                 and not self._stronger(target, entry))
+
+    def more_stars(self, target, now=None):
+        """
+        Returns:
+            bool: If a challenge won with 1 or 2 stars is worth another round: its solver has changed since
+        """
+        # Entries of older versions do not say which solver won them: the first one
+        entry = {'solver': 1, 'tries': SOLVER_TRIES, **self.entries.get(target.key, {})}
+        return (self.below_three_stars(target) and not self._tried_out(target, entry)
+                and (time.time() if now is None else now) >= (entry.get('until') or 0))
 
     def skipped(self, target, now=None, cooldown=None, seen=True):
         """
@@ -276,6 +406,8 @@ class RouteRecord:
             seen (bool): False if nobody looked at a daily chest spot, its group was finished
         """
         now = time.time() if now is None else now
+        if self._stays_done(target):
+            return
         empty = set(self.entries.get(target.key, {}).get('empty', []))
         if cooldown is None:
             if getattr(target, 'kind', '') == 'chest' and getattr(target, 'reborn', '') == '2':
@@ -299,7 +431,7 @@ class RouteRecord:
         entry = self.entries.get(target.key, {})
         out = {'status': 'skipped', 'time': int(now), 'until': until}
         if getattr(target, 'kind', '') == 'minigame':
-            out.update({k: entry[k] for k in ('rewards', 'tries', 'solver', 'level') if k in entry})
+            out.update({k: entry[k] for k in ('rewards', 'stars', 'tries', 'solver', 'level') if k in entry})
         if entry.get('days'):
             out['days'] = list(entry['days'])
         if entry.get('taken'):
@@ -321,6 +453,8 @@ class RouteRecord:
             return True
         if self.waits_for_solver(target):
             return False
+        if entry.get('status') == 'done' and target.kind == 'minigame':
+            return self.more_stars(target, now) or self.look_due(target, now)
         if entry.get('status') == 'unreachable':
             if entry.get('data', '') != plane_data(target.plane):
                 return True

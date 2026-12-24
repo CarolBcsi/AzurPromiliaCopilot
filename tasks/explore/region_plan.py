@@ -1080,12 +1080,15 @@ def compute_all_region_summaries(
             mgs = _in_reg(exploration_challenge_targets(pid))
             mg_open = sum(1 for t in mgs if record is None or record.available(t))
             mg_waiting = sum(1 for t in mgs if record is not None and record.waits_for_solver(t))
+            # One won with 1 or 2 stars can be open for the third, the panel counts it
+            mg_left = sum(1 for t in mgs if record is not None and not record.counted(t)
+                          and (record.available(t) or record.waits_for_solver(t)))
             open_remaining += mg_open
             off_mg = _off_pair('challenge')
             if off_mg is not None:
                 cats['minigame'] = off_mg
                 if off_mg[0] < off_mg[1] and record is not None \
-                        and mg_open + mg_waiting < (off_mg[1] - off_mg[0]):
+                        and mg_left < (off_mg[1] - off_mg[0]):
                     mismatches.append('minigame')
             elif mgs:
                 cats['minigame'] = (record.summary(mgs)['known'] if record is not None else 0, len(mgs))

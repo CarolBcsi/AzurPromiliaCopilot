@@ -63,6 +63,7 @@ from tasks.explore.minigames.data import (
     solve_t09_pillar_toggles,
     solve_t13_monument_square,
 )
+from tasks.explore.minigames.drawer import note_stars
 from tasks.explore.minigames.solvers_extra import ExtraMinigameSolversMixin
 from tasks.explore.minigames.stats import MinigameStats
 from tasks.explore.solver_versions import FIGHT_TYPES
@@ -686,6 +687,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         # The heading above the medal column reads 奖国条件 or 奖防条件 on PL20275.
         # Recognise the actual gold/silver pair and the start button as a single drawer.
         if self.appear(MG_DRAWER_GOLD) and self.appear(MG_DRAWER_SILVER) and self.appear(MG_DRAWER_START):
+            note_stars(self)
             return self.appear_then_click(MG_DRAWER_START, interval=2.0)
         reward_hdr = read_minigame_reward_header(img)
         start_lbl = OCR_MINIGAME_START.ocr_single_line(img).replace(' ', '')
@@ -696,6 +698,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 or start_lbl not in ('开始', '开启挑战', '开始挑战', '挑戦開始', '開始')):  # cn-only: holds the JP ones
             return False
         logger.info('Minigame challenge drawer: confirmed condition and start button')
+        note_stars(self)
         self.device.click(MINIGAME_START_BUTTON)
         return True
 
@@ -2600,12 +2603,72 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
 
     def on_route_stop_done(self, stop, record=None):
-        """A challenge won below 3 stars keeps them in the record: the 3 star phase picks it again."""
-        stars = getattr(self, '_mg_stars', None)
-        if record is not None and stars is not None and stop.target.key in record.entries:
-            record.entries[stop.target.key]['stars'] = int(stars)
-        self._mg_stars = None
+        """What is known of a won challenge besides that: its stars, or that its tent has the tick now"""
+        if record is not None and stop.target.key in record.entries:
+            if self._mg_stars is not None:
+                record.won(stop.target, self._mg_stars)
+            elif self._mg_ticked:
+                record.confirm(stop.target, True)
+        self._mg_stars = self._mg_ticked = None
         super().on_route_stop_done(stop, record=record)
+
+    # Stars of the round just played, None if its solver does not know them, and those the start drawer showed before,
+    # None if it did not open
+    _mg_stars = None
+    _mg_stars_before = None
+    # The tick on the tent, None if it was not read
+    _mg_ticked = None
+    # A solver could not get out of its challenge
+    _mg_exit_unresolved = False
+
+    def _mg_count_stars(self, stop, spec, res):
+        """
+        Most solvers only call three stars done. The panel counts a challenge from one star on, so what was won now, or
+        shown at the sign as won before, goes to the record.
+
+        Returns:
+            str: `res`, or DONE for a challenge that is finished and offers nothing any more
+        """
+        if res == DONE:
+            self._mg_stars = 3 if self._mg_stars is None else self._mg_stars
+            return res
+        record = getattr(self, '_active_route_record', None)
+        now, before = self._mg_stars or 0, self._mg_stars_before or 0
+        self._mg_stars = None
+        if res != FAILED or record is None:
+            return res
+        if now or before:
+            logger.info(f'Minigame T{spec.type:02d} pl={spec.id}: {now} stars, {before} before')
+            record.won(stop.target, max(now, before), before=not now)
+        if record.to_claim(stop.target):
+            return res
+        here = self.minimap.position
+        if (self._mg_stars_before is None and self._mg_ticked is None and not now and self.is_in_main()
+                and not self._mg_exit_unresolved and here is not None and math.dist(here, spec.pos[:2]) <= 40.):
+            # The sign offers nothing once three stars are won (10048, 20114), also those won by hand
+            from tasks.explore.minigames.marker import log_marker_tick
+
+            log_marker_tick(self, spec, 'without a start')
+        if before == 3 or self._mg_ticked and not now:
+            self._mg_stars = 3
+            return DONE
+        return res
+
+    def _mg_look(self, stop, spec):
+        """
+        The panel misses a challenge that the record calls done, and this is one it can be (RouteRecord.look_at)
+
+        Returns:
+            bool: If it is to be played: no tick on its tent
+        """
+        record = getattr(self, '_active_route_record', None)
+        if record is None or not record.look_due(stop.target):
+            return True
+        from tasks.explore.minigames.marker import log_marker_tick
+
+        ticked = log_marker_tick(self, spec, 'look', back=True)
+        record.confirm(stop.target, ticked)
+        return ticked is False
 
     def solver_for_type(self, ptype: int) -> Optional[Callable[[MinigameSpec], str]]:
         return {
@@ -2703,6 +2766,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             logger.info(f'WorldMinigames: type T{spec.type:02d} (pl={spec.id}) solver not yet registered, SKIP')
             return SKIP
         logger.hr(f'Minigame T{spec.type:02d} pl={spec.id} (3★={spec.target_3star_score})', level=2)
+        if not self._mg_look(stop, spec):
+            return SKIP
         before_chests = self.chest_count
         self._mg_active_race = None
         self._mg_checked_totem = None
@@ -2712,8 +2777,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_checked_wind = None
         self._mg_wumi_found = False
         res = FAILED
-        # A solver that knows the stars of a won round sets them (on_route_stop_done records them)
-        self._mg_stars = None
+        # A solver that knows the stars of a round sets them
+        self._mg_stars = self._mg_stars_before = self._mg_ticked = None
         try:
             from tasks.explore.minigames.rewards import collect_result, has_pending_gold
             from tasks.explore.minigames.photo_marker import FIRE_LOOKOUTS, PHOTO_LOOKOUTS, observe_photo_marker
@@ -2796,7 +2861,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 if here is not None and math.dist(here, stop.position) > 25.0:
                     self._mg_move_to(spec.plane, spec.pos, threshold=11.5, allow_fly=not spec.forbid_fly, timeout=18.0)
                     self._mg_dismount()
-                cleared = self._verify_minimap_icon_cleared(stop)
+                cleared = self._mg_ticked = self._verify_minimap_icon_cleared(stop)
                 if cleared is not True:
                     logger.warning(f'Minigame T{spec.type:02d} pl={spec.id}: no chest, icon cleared={cleared}')
                     res = FAILED
@@ -2847,6 +2912,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     if hasattr(self.device, 'click_record_clear'):
                         self.device.click_record_clear()
                     self._mg_exit_unresolved = True
+        self._mg_stats_record(spec, res)
+        if spec.is_three_star:
+            res = self._mg_count_stars(stop, spec, res)
         # A lower-tier reward can advance the regional total without
         # completing our separate three-star objective.
         changed = getattr(self, '_mg_changed_planes', None)
@@ -2855,7 +2923,6 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             changed.add(spec.plane)
         if spec.type == 29 and res != DONE:
             self._mg_unfinished_stronghold = spec
-        self._mg_stats_record(spec, res)
         self._mg_tried = stop.target.key
         return res
 
