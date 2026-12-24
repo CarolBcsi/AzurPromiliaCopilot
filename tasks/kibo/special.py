@@ -654,7 +654,7 @@ class SpecialWatch:
         row = SpecialPlaces.for_config(self.config).due()
         if row is None:
             return
-        logger.warning(f'还有一只特殊奇波没抓到，先回去找它 / A special kibo is not caught yet, back to it first: {row}')
+        logger.warning(f'还有一只特殊奇波没抓到，先回去找它 / A special kibo is not caught yet, back to it: {row}')
         self._special_react(lambda catcher: catcher.special_back(row))
 
     def _special_react(self, run):

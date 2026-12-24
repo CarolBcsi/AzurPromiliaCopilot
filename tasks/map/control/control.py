@@ -116,8 +116,8 @@ class MapControl(MountSnackMixin, NavState):
     # The touch sinks as short as it says, the looks took longer and hid a height estimated too low. Hovering, a second
     # more costs no distance
     FLY_SINK_MORE = 1.
-    # Metres a flight may rise beyond one and a half times what its way needs, over obstacles nobody knows. With three or
-    # four climbs 9 of 30 flights of December arrived, none with the fourth. A climb of less than FLY_OVER_LEAST is none
+    # Metres a flight may rise beyond one and a half times what its way needs, over obstacles nobody knows. With three
+    # or four climbs 9 of 30 flights of December arrived, none with the fourth. Less than FLY_OVER_LEAST is no climb
     FLY_OVER_MAX = 50.
     FLY_OVER_LEAST = 5.
     # From higher than this she sinks on the mount before she gets off, where a flight ends without its target

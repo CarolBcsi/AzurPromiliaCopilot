@@ -78,8 +78,8 @@ STEEP_TURNS = 2
 # the map (way_left), and metres of height from which it stands on another level
 WAY_METRES = 5.
 HEIGHT_METRES = 6.
-# As a share of the way on the map: from this height on a kibo at the lower edge is below her. Behind her and higher up by
-# that much its marker is at the upper edge
+# As a share of the way on the map: from this height on a kibo at the lower edge is below her. Behind her and higher up
+# by that much its marker is at the upper edge
 BELOW_SHARE = 0.75
 # Above or below the picture the marker tells no direction to walk in: degrees from the camera's and metres of the
 # walks for looks from three places, and how many looks before the last one count

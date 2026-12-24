@@ -12,9 +12,10 @@ from module.ocr.ocr import Ocr
 from tasks.base.page import Page, page_commission, page_home, page_main, page_menu, page_team
 from tasks.base.rescue import RescueHandler
 
-# Seconds before the X or the return arrow of a page over the world is tapped again. The world shows 0.9 s after the tap,
-# 5.6 s at most (1,167 of December); a second tap when it is there already hits the icon 角色 under it: live 12-24 the
-# first one took 5.6 s, the second one after 4.8 s opened that page. 13 in 1,180 needed a second tap
+# Seconds before the X or the return arrow of a page over the world is tapped again, if that page still shows: the loop
+# goes on as soon as the world does, 0.9 s after the tap and 5.6 s at most (1,167 of December, 13 needed a second tap).
+# A tap when it is there already hits the icon 角色 under it: live 12-24 the first one took 5.6 s, the second one after
+# 4.8 s opened that page
 CLOSE_AGAIN = 8
 
 

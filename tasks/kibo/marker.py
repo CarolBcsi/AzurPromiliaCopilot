@@ -56,7 +56,9 @@ MARKER_SIMILARITY = 0.74
 # then, "seen on one look only" was the full one that went small as she got on the mount
 FAR_FIRST_SCALE = 0.40
 FAR_SCALES = (0.38, 0.39, 0.40, 0.41)
-# Metres that have to stand below a small one
+# A doubtful one is not dropped, it is looked at twice like every one (LOOK_CONFIRM, special_once): so much less similar
+# with this many metres read below it, or similar enough and its metres unread
+FAR_DOUBT = 0.06
 FAR_METRES = 30
 # Centre and half axes of the ellipse that holds the markers, px. Measured on the recordings to 1 px
 ORBIT_CENTRE = (640, 360)
@@ -237,12 +239,12 @@ def _markers(image, icon, first, similarity):
                 continue
             score, (x, y) = _best(area, corner, scales, margin=6, icon=icon)
             point = (x1 + x, y1 + y)
-            if score < similarity or any(math.dist(point, other.point) < 20 for other in found):
+            if score < similarity - far * FAR_DOUBT or any(math.dist(point, other.point) < 20 for other in found):
                 continue
             dx1, dy1, dx2, dy2 = DISTANCE_AREA
             text = (int(point[0] + dx1), int(point[1] + dy1), int(point[0] + dx2), int(point[1] + dy2))
             distance = Digit(text, name='OCR_SPECIAL_DISTANCE').ocr_single_line(image)
-            if far and distance < FAR_METRES:
+            if score < similarity and distance < FAR_METRES:
                 continue
             found.append(SpecialMarker(point=point, distance=distance, side=marker_side(point),
                                        similarity=score))

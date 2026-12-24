@@ -41,7 +41,9 @@ class Place(SpecialKiboCatch):
         if hidden:
             self.minimap.position = None
         self.__dict__['joystick'] = SimpleNamespace(camera_turn=self.turn, camera_rest=lambda: None)
-        self.walks, self.reports = [], []
+        self.walks, self.reports, self.turns, self.sunk = [], [], [], []
+        # Metres the marker shows, and if she is in the air
+        self.reach, self.flying = 35, False
 
     def cone(self, image, **kwargs):
         self.cones += 1
@@ -50,13 +52,14 @@ class Place(SpecialKiboCatch):
                                camera=(self.view + 180 * (self.cones in self.flipped)) % 360)
 
     def turn(self, degree):
+        self.turns.append(degree)
         self.view = (self.view + degree) % 360
 
     def metres(self):
         return math.hypot(distance(self.at, self.kibo[:2]), self.kibo[2] - self.up)
 
     def special_marker(self, seconds=1.2):
-        if not self.there or self.metres() > 35:
+        if not self.there or self.metres() > self.reach:
             return None
         off = angle_diff(bearing(self.at, self.kibo[:2]), self.view)
         flat = max(distance(self.at, self.kibo[:2]), .1)
@@ -95,6 +98,13 @@ class Place(SpecialKiboCatch):
     def mount_set(self, ride):
         self.riding = ride
         return True
+
+    def is_flying(self):
+        return self.flying
+
+    def fly_land(self, dismount=False, quick=False, drop_height=None):
+        self.sunk.append(round(drop_height))
+        self.up, self.flying = self.up - drop_height, False
 
     def camera_set(self, target, threshold=15, trials=5):
         self.view = self.map_camera = target
@@ -219,6 +229,38 @@ def test_on_another_level(on_the_minimap, degrees, height, icon):
     main = on_the_minimap.place = Place(around(degrees, 24, height), icon=icon)
     assert main.special_approach() is not None
     assert main.metres() <= CATCH_METRES + 1
+
+
+@pytest.mark.parametrize('metres, side, icon, riding, below', [
+    (142, 'down', 15, True, 141), (142, 'down', None, True, 101), (142, 'down', None, False, 138),
+    # Behind her, on about her level
+    (30, 'down', 30, False, 0), (30, 'down', None, False, 0), (81, 'down', None, True, 0), (40, 'down', 30, False, 26),
+    (142, 'right', 15, True, 0), (142, 'up', 15, True, 0), (0, 'down', 15, True, 0)])
+def test_below_or_behind(on_the_minimap, monkeypatch, metres, side, icon, riding, below):
+    """Live 12-24: 142 m at the lower edge, straight below her, and she turned round"""
+    main = on_the_minimap.place = Place(around(0, icon or 0), icon='always' if icon is not None else '')
+    monkeypatch.setattr(special_catch, 'is_riding', lambda image: riding)
+    assert main.special_below(SpecialMarker((640, 592), metres, side)) == pytest.approx(below, abs=1)
+
+
+@pytest.mark.parametrize('icon', ['always', ''])
+def test_from_the_air_down_to_it(on_the_minimap, icon):
+    main = on_the_minimap.place = Place(around(20, 10), camera=30., icon=icon)
+    main.reach, main.flying, main.up = 200, True, 120.
+    assert main.special_approach() is not None
+    assert main.metres() <= CATCH_METRES + 1
+    # Down first, and never turned round for it
+    assert main.sunk and not any(abs(turn) > 90 for turn in main.turns)
+
+
+def test_a_page_over_the_world_is_left(on_the_minimap):
+    main = on_the_minimap.place = Place(around(30, 14), camera=30.)
+    pages = [False] * 3
+    left = []
+    main.is_in_main = lambda: not pages
+    main.loop = lambda **kwargs: range(5)
+    main.nav_uncover = lambda: left.append(pages.pop()) or not pages
+    assert main.special_approach() is not None and len(left) == 3
 
 
 def test_no_way_up_is_told(on_the_minimap, clock):

@@ -4,6 +4,8 @@ hour, and the client's texture put on other real frames the way the game draws i
 
 Measured offline 12-22 on 326 recorded markers and 2500 frames of all tasks: see MARKER_SIMILARITY.
 """
+import math
+
 import cv2
 import numpy as np
 import pytest
@@ -85,6 +87,44 @@ class TestRecorded:
 
     def test_not_on_minimap(self):
         assert minimap_special(load_screenshot('kibo/marker_up_left.webp')) is None
+
+
+class TestRiding:
+    """From the mount one shows up to 100 m, at 0.80 of its size: not one was recognised until 12-24"""
+    FAR = [('kibo/marker_ride_far.webp', (933, 307), 81), ('kibo/marker_ride_85m.webp', (786, 448), 85)]
+
+    @pytest.mark.parametrize('scene, point, distance', FAR)
+    def test_recorded(self, monkeypatch, scene, point, distance):
+        monkeypatch.undo()
+        image = load_screenshot(scene)
+        found = special_markers(image)
+        assert len(found) == 1, found
+        assert abs(found[0].point[0] - point[0]) <= 3 and abs(found[0].point[1] - point[1]) <= 3
+        assert (found[0].distance, found[0].side) == (distance, '') and found[0].similarity > .85
+        assert minimap_special(image) is not None
+
+    @pytest.mark.parametrize('scale', [.385, .405])
+    @pytest.mark.parametrize('scene', SCENES)
+    def test_drawn_small_marker(self, monkeypatch, scene, scale):
+        image = draw(load_screenshot(scene), (840, 400), scale=scale, text='81m', opacity=.9)
+        # On foot none is that small: not looked for
+        assert special_markers(image) == []
+        monkeypatch.setattr(marker_module, 'is_riding', lambda image: True)
+        assert special_markers(load_screenshot(scene)) == []
+        found = special_markers(image)
+        assert len(found) == 1 and math.dist(found[0].point, (840, 400)) <= 3
+
+    def test_a_full_one_counts_once(self, monkeypatch):
+        monkeypatch.setattr(marker_module, 'is_riding', lambda image: True)
+        assert len(special_markers(draw(load_screenshot('base/world_day.webp'), (600, 300)))) == 1
+
+    @pytest.mark.parametrize('similarity, metres, seen', [
+        (.74, 81, True), (.74, 0, True), (.92, 81, True), (.92, 0, False), (.92, 8, False), (.95, 81, False)])
+    def test_a_doubtful_one_is_not_dropped(self, monkeypatch, similarity, metres, seen):
+        """0.88 here. Less similar than it should be, the metres below it have to tell the same"""
+        monkeypatch.setattr(marker_module, 'MARKER_SIMILARITY', similarity)
+        monkeypatch.setattr(marker_module.Digit, 'ocr_single_line', lambda self, image: metres)
+        assert bool(special_markers(load_screenshot('kibo/marker_ride_far.webp'))) == seen
 
 
 class TestSide:
