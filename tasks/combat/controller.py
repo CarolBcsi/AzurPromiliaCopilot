@@ -361,6 +361,13 @@ def parse_wave(text):
     return int(res.group(1)), int(res.group(2))
 
 
+# The capture reconnects by itself and gives a frame or raises its own error: five tries of adb take up to a minute, the
+# stream of the cloud game half of one. The fight waits for that, with 5 s it ended on every hanging screencap (#80)
+GRAB_LIMIT = 90.
+# Seconds the end of the fight waits for a capture under way, two at a time would both reconnect
+GRAB_STOP = 15.
+
+
 class FrameGrabber:
     """
     The screenshots of the fight by hand, taken in a thread: the next one is taken while the last one is looked at and
@@ -413,8 +420,11 @@ class FrameGrabber:
                 if rest > 0:
                     time.sleep(rest)
 
-    def next(self, timeout=5.):
+    def next(self, timeout=GRAB_LIMIT):
         """
+        Args:
+            timeout (float): The last resort, for a capture that neither returns nor raises
+
         Returns:
             np.ndarray: The newest frame not handed out yet, waiting for it
 
@@ -436,7 +446,9 @@ class FrameGrabber:
     def stop(self):
         self.running = False
         if self.thread is not None:
-            self.thread.join(timeout=2.)
+            self.thread.join(timeout=GRAB_STOP)
+            if self.thread.is_alive():
+                logger.warning(f'The capture of the fight is still under way after {GRAB_STOP:.0f}s')
             self.thread = None
 
 

@@ -244,10 +244,9 @@ class Connection(DeviceBase):
         result = self.adb.shell(cmd, timeout=timeout)
         return result.stdout.decode('utf-8', errors='replace')
 
-    @retry
-    def adb_exec_out(self, cmd, timeout=20):
+    def adb_exec_out_once(self, cmd, timeout=20):
         """
-        Run a command and get its raw output, the bytes are never touched by a pty
+        Run a command and get its raw output, the bytes are never touched by a pty. One try
 
         Args:
             cmd (str):
@@ -263,6 +262,13 @@ class Connection(DeviceBase):
             # exec service is missing on very old devices
             with self.adb.open_stream(f'shell:{cmd}') as stream:
                 return stream.recv_until_close(timeout=timeout)
+
+    @retry
+    def adb_exec_out(self, cmd, timeout=20):
+        """
+        adb_exec_out_once() that reconnects and tries again
+        """
+        return self.adb_exec_out_once(cmd, timeout=timeout)
 
     def adb_shell_stream(self, cmd):
         """
