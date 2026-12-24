@@ -83,7 +83,7 @@ def test_steer_down_move_release():
 
 
 def test_a_mount_is_never_pushed_to_the_run_radius():
-    # Held there for 3 s it goes on by itself after the finger is up (12-24, 12 of 12), at the walk radius never, as fast
+    # Held there for 3 s it goes on by itself after the finger is up (12-24, 12 of 12), at the walk radius never
     device, state = FakeDevice(), {'mounted': False}
     joystick = Joystick(device, mounted=lambda: state['mounted'])
     joystick.steer(0., run=True)
