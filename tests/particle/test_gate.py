@@ -483,6 +483,25 @@ def test_a_plate_that_was_given_up_is_read_once_more(monkeypatch, why, name, sto
     assert _fight(monkeypatch, [((0, '', why), 1.)], name=name)[1] == [stops]
 
 
+def test_a_special_name_of_the_second_reading_ends_the_calm(monkeypatch):
+    lines = []
+    monkeypatch.setattr(farm.logger, 'attr', lambda name, text: lines.append((name, text)))
+    ui, results = _fight(monkeypatch, [(BAR, 1.), ((0, '', 'icon'), 1.), (BAR, 1.), (BAR, 1.)], name='星彩松')
+    assert results == [False, True, True, True] and ui._particle_second == 1 and ui._particle_pauses == 3
+    assert [text for name, text in lines if name == 'ParticleCalm'] == ['over: the name of a special kibo']
+
+
+def test_the_second_reading_stops_at_the_first_name(monkeypatch):
+    ui, _ = _fight(monkeypatch, [])
+    read = []
+    monkeypatch.setattr(challenge_plates, 'plate_reading', lambda image, plate, names: (0, '', 'size'))
+    monkeypatch.setattr(farm, 'plate_name', lambda image, plate: read.append(plate) or '小白')
+    monkeypatch.setattr(ui, 'particle_calm_over', lambda: '')
+    plates = [KiboPlate(place, 1., level=True) for place in ((300, 200), (500, 200), (700, 200))]
+    with ui.particle_gate(CAMP):
+        assert ui.particle_fight_plates(plates) == plates[:1] == read
+
+
 def test_a_kibo_of_the_camp_read_in_the_fight_counts(monkeypatch):
     _, results = _fight(monkeypatch, [(BAR, 1.), ((OWN_ID, '火花雀', ''), 1.), (BAR, 1.)], own=False)
     assert results == [True, False, False]
@@ -721,7 +740,7 @@ def test_a_line_of_every_visit(monkeypatch):
     line = camp.lines['ParticleVisit']
     assert ', none, ' in line and line.endswith(
         "s, 3 attacks to start it, 0 turns, nothing special near: False (0 from the mount), "
-        "0 pauses in the fight, 0 passed, looks {'its own': 4}")
+        "0 pauses in the fight, 0 of them by a second reading, 0 passed, looks {'its own': 4}")
 
 
 def test_a_star_without_a_plate_is_not_waited_for(monkeypatch):
