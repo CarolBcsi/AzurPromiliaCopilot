@@ -13,7 +13,9 @@ from assets.grow.gear.asset import (
     STAR_RANK_UP_CHECK, STAR_RANK_UP_CONFIRM, STAR_RESULT, STAR_REWARD_READY, STAR_TAB_ON)
 from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_REPLACE_CHECK
 from assets.planner.asset import REPLACE_EQUIP, REPLACE_UNEQUIP
+from module.base.base import get_button
 from module.base.button import ClickButton
+from module.base.frames import save_frame
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_character
 from tasks.grow.character import OCR_UNI, POPUP_BLANK
@@ -708,6 +710,26 @@ class GrowGear(GrowSoul):
             return True
         return self.handle_level_up_popup() or self.handle_reward()
 
+    def star_confirm_unknown(self, row):
+        """
+        The confirm of 一键赐予 stays and is not pressed: say what of it is not known and keep the picture.
+
+        12-25: 40 s twice, title, 取消, cost and 尤尼 read on every screenshot, its button never seen. If it was dark or
+        had another text is not known, similarity and color of the button tell the two apart.
+
+        Args:
+            row (int): Roster row of the character
+        """
+        owned, cost = self.star_confirm_read or (0, 0)
+        match = get_button(STAR_CONFIRM).match(self.device.image)
+        look = f'similarity {match.similarity:.2f}'
+        if match.colordiff < 255:
+            # Only compared where the text is found
+            look += f', color off by {match.colordiff:.0f}'
+        file = save_frame(self.device.image, 'bug', 'star_confirm')
+        logger.warning(f'The confirm of 一键赐予 of character {row} stays, cancel. Cost {cost} 尤尼, owned {owned}, '
+                       f'its button {"seen" if match else "not seen"} ({look}): {file}')
+
     def star_one_key(self, row, uni_reserve):
         """
         一键赐予 of the tab 星赐: every rune of the current rank the character can be given (each a skill level or
@@ -725,14 +747,27 @@ class GrowGear(GrowSoul):
             return 0
         self.device.click(STAR_ONE_KEY)
         cost = 0
-        refused = given = False
+        refused = given = unknown = False
         settle = Timer(3, count=6).start()
+        # The confirm is read and pressed within a second, a press that was lost is repeated after three
+        stays = Timer(8, count=12).start()
         for _ in self.loop(timeout=40):
+            if not self.appear(STAR_CONFIRM_CHECK):
+                stays.reset()
+            elif unknown or stays.reached():
+                if not unknown:
+                    self.star_confirm_unknown(row)
+                    unknown = True
+                # Decided to leave, whatever the page shows now
+                self.appear_then_click(STAR_CANCEL, interval=3)
+                settle.reset()
+                continue
             paid = self.handle_star_confirm(uni_reserve)
             if paid is not None:
                 cost = paid or cost
                 refused |= not paid
                 settle.reset()
+                stays.reset()
                 continue
             if self.handle_popup_confirm():
                 settle.reset()
@@ -747,7 +782,7 @@ class GrowGear(GrowSoul):
             if settle.reached():
                 break
         else:
-            logger.warning('一键赐予 did not end, leave it')
+            logger.warning(f"一键赐予 did not end, leave it: {save_frame(self.device.image, 'bug', 'star_one_key')}")
             self.appear_then_click(STAR_CANCEL)
         if cost and given:
             self.spending.add(f'星赐 one-key character row {row}', 0, 0, {}, cost)
