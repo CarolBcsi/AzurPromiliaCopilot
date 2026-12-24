@@ -344,10 +344,14 @@ class TestPlanFile:
     def test_take(self):
         needs = [Need(item=EXP, amount=6000, owner='a', part='level', short=6000),
                  Need(item=EXP, amount=6000, owner='b', part='level', short=6000)]
-        plan = Plan(needs=needs)
+        plan = Plan(needs=needs, stock={EXP: 500})
         plan.take(EXP, 10400)
         assert [n.short for n in plan.needs] == [0, 1600]
         assert plan.shortfall() == {EXP: 1600}
+        # All of it is in the bag, also what closed a need
+        assert plan.stock == {EXP: 10900}
+        plan.take(EXP, 2000)
+        assert plan.shortfall() == {} and plan.stock == {EXP: 12900}
         rows = plan.rows()
         assert rows[EXP].need == 12000
 

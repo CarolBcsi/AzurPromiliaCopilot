@@ -4,7 +4,7 @@ import pytest
 
 from tasks.bag.keywords import GiftBox
 from tasks.bag.plan import (
-    Want, kibo_wants, open_all, plan_crafted, plan_opened, plan_stock, serve, stock_boxes)
+    Want, kibo_wants, open_all, plan_crafted, plan_opened, plan_stock, plan_wants, serve, stock_boxes)
 from tasks.grow.keywords import RuneRecipe
 from tasks.kibo_planner.model import KiboBillRow, KiboGoal, KiboPlan
 from tasks.planner.model import Need, Plan, allocate
@@ -136,6 +136,16 @@ def test_plan_updates():
     assert stock[rune(1531004)] == 1 and stock[rune(1532004)] == 6
     # What is there now is no longer short
     assert plan.shortfall() == {rune(1532011): 1}
+
+
+def test_no_box_for_what_was_farmed():
+    # BagBox again on the same plan, after claims of Dungeon: 2 of 3 runes were farmed
+    plan = Plan(needs=allocate([Need(item=rune(1532011), amount=3, owner='A', part='star')], {}))
+    plan.take(rune(1532011), 2)
+    choices, _, _ = serve(plan_wants(plan), plan_stock(plan.stock), {HIGH: 25})
+    assert [(c.item, c.count) for c in choices] == [(rune(1532011), 1)]
+    plan.take(rune(1532011), 2)
+    assert serve(plan_wants(plan), plan_stock(plan.stock), {HIGH: 25}) == ([], {}, {})
 
 
 def test_want_without_boxes():

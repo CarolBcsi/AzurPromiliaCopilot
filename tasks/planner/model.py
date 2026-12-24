@@ -813,17 +813,16 @@ class Plan:
         targets = self.targets[index] if index < len(self.targets) else Targets()
         return targets.level or level_cap(self.player_level)
 
-    def close(self, item, amount):
+    def take(self, item, amount):
         """
-        Count what came in since the read against the needs in their order.
+        Count what came in since the read: the claims of a stage, what BagBox opened and made. All of it is in the bag,
+        and the needs are closed in their order.
 
         Args:
             item (tuple): Plan item
             amount (int):
-
-        Returns:
-            int: What no need was short of
         """
+        self.stock[item] = self.stock.get(item, 0) + amount
         for need in self.needs:
             if amount <= 0:
                 break
@@ -831,17 +830,6 @@ class Plan:
                 used = min(need.short, amount)
                 need.short -= used
                 amount -= used
-        return amount
-
-    def take(self, item, amount):
-        """
-        Count drops against the needs in their order, e.g. the claims of a stage since the read.
-
-        Args:
-            item (tuple): Plan item
-            amount (int):
-        """
-        self.stock[item] = self.stock.get(item, 0) + self.close(item, amount)
 
 
 def plan_needs(states, targets, player_level, mode, stock, order='all'):
