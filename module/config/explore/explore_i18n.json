@@ -496,13 +496,13 @@
       }
     },
     "Value": {
-      "zh-CN": {"name": "ExploreCurrentScan.Value", "help": ""},
-      "en-US": {"name": "ExploreCurrentScan.Value", "help": ""},
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""},
       "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
-      "zh-CN": {"name": "ExploreCurrentScan.Total", "help": ""},
-      "en-US": {"name": "ExploreCurrentScan.Total", "help": ""},
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""},
       "ja-JP": {"name": "合計", "help": ""}
     }
   },
@@ -538,13 +538,13 @@
       }
     },
     "Value": {
-      "zh-CN": {"name": "ExploreRegion100001.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion100001.Value", "help": ""},
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""},
       "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
-      "zh-CN": {"name": "ExploreRegion100001.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion100001.Total", "help": ""},
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""},
       "ja-JP": {"name": "合計", "help": ""}
     }
   },
@@ -564,13 +564,13 @@
       }
     },
     "Value": {
-      "zh-CN": {"name": "ExploreRegion100002.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion100002.Value", "help": ""},
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""},
       "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
-      "zh-CN": {"name": "ExploreRegion100002.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion100002.Total", "help": ""},
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""},
       "ja-JP": {"name": "合計", "help": ""}
     }
   },
@@ -590,13 +590,13 @@
       }
     },
     "Value": {
-      "zh-CN": {"name": "ExploreRegion100003.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion100003.Value", "help": ""},
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""},
       "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
-      "zh-CN": {"name": "ExploreRegion100003.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion100003.Total", "help": ""},
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""},
       "ja-JP": {"name": "合計", "help": ""}
     }
   },
@@ -616,13 +616,13 @@
       }
     },
     "Value": {
-      "zh-CN": {"name": "ExploreRegion100004.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion100004.Value", "help": ""},
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""},
       "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
-      "zh-CN": {"name": "ExploreRegion100004.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion100004.Total", "help": ""},
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""},
       "ja-JP": {"name": "合計", "help": ""}
     }
   },
@@ -642,13 +642,13 @@
       }
     },
     "Value": {
-      "zh-CN": {"name": "ExploreRegion100005.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion100005.Value", "help": ""},
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""},
       "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
-      "zh-CN": {"name": "ExploreRegion100005.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion100005.Total", "help": ""},
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""},
       "ja-JP": {"name": "合計", "help": ""}
     }
   },
@@ -668,13 +668,13 @@
       }
     },
     "Value": {
-      "zh-CN": {"name": "ExploreRegion101001.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion101001.Value", "help": ""},
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""},
       "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
-      "zh-CN": {"name": "ExploreRegion101001.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion101001.Total", "help": ""},
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""},
       "ja-JP": {"name": "合計", "help": ""}
     }
   },
@@ -694,13 +694,13 @@
       }
     },
     "Value": {
-      "zh-CN": {"name": "ExploreRegion101002.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion101002.Value", "help": ""},
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""},
       "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
-      "zh-CN": {"name": "ExploreRegion101002.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion101002.Total", "help": ""},
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""},
       "ja-JP": {"name": "合計", "help": ""}
     }
   },
@@ -720,13 +720,13 @@
       }
     },
     "Value": {
-      "zh-CN": {"name": "ExploreRegion101003.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion101003.Value", "help": ""},
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""},
       "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
-      "zh-CN": {"name": "ExploreRegion101003.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion101003.Total", "help": ""},
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""},
       "ja-JP": {"name": "合計", "help": ""}
     }
   },
@@ -746,13 +746,13 @@
       }
     },
     "Value": {
-      "zh-CN": {"name": "ExploreRegion101004.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion101004.Value", "help": ""},
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""},
       "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
-      "zh-CN": {"name": "ExploreRegion101004.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion101004.Total", "help": ""},
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""},
       "ja-JP": {"name": "合計", "help": ""}
     }
   },
@@ -772,13 +772,13 @@
       }
     },
     "Value": {
-      "zh-CN": {"name": "ExploreRegion200000.Value", "help": ""},
-      "en-US": {"name": "ExploreRegion200000.Value", "help": ""},
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""},
       "ja-JP": {"name": "完了", "help": ""}
     },
     "Total": {
-      "zh-CN": {"name": "ExploreRegion200000.Total", "help": ""},
-      "en-US": {"name": "ExploreRegion200000.Total", "help": ""},
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""},
       "ja-JP": {"name": "合計", "help": ""}
     }
   },
