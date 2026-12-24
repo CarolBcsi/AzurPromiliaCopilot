@@ -36,7 +36,7 @@ from alasio.logger import logger
 
 from assets.combat.objective.asset import FIGHT_JOINT
 from module.base.button import get_button
-from module.device.control import TouchBuilder
+from module.device.control import TouchBuilder, is_touch_down
 from module.ocr.ocr import Digit, Ocr
 from tasks.combat.identity import TeamLearner, skill_icons
 from tasks.combat.profile import CharacterProfile, character_profile
@@ -1090,7 +1090,7 @@ class CombatController:
         """
         Keep a finger on the attack button
         """
-        if self._control_held:
+        if self._control_held and is_touch_down(self.device, CONTACT_ATTACK):
             return
         from tasks.combat.field import FIGHT_ATTACK
         x, y = FIGHT_ATTACK

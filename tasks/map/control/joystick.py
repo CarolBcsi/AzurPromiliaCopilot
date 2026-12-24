@@ -20,7 +20,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.device.control import TouchBuilder
+from module.device.control import TouchBuilder, is_touch_down
 from tasks.map.control.camera_drag import TURN_SECONDS, CameraDrag
 
 # Idle knob of the joystick, bottom left of the world HUD
@@ -97,8 +97,8 @@ class Joystick:
         self.camera_drag = CameraDrag.shared(getattr(device, 'config', None), way)
         # Bearing the camera looks at, `screen angle = bearing - camera`
         self.camera = 0.
-        self.point = None
-        self.action_point = None
+        self._point = None
+        self._action_point = None
         self.run = False
         self.down_time = 0.
 
@@ -108,6 +108,25 @@ class Joystick:
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.fly_vertical_release()
         self.release()
+
+    # Where the two fingers are, None for one that is up. The device lifts them by itself with a new connection:
+    # the loop that wants one down puts it down again
+
+    @property
+    def point(self):
+        return self._point if is_touch_down(self.device, CONTACT_JOYSTICK) else None
+
+    @point.setter
+    def point(self, value):
+        self._point = value
+
+    @property
+    def action_point(self):
+        return self._action_point if is_touch_down(self.device, CONTACT_ACTION) else None
+
+    @action_point.setter
+    def action_point(self, value):
+        self._action_point = value
 
     @property
     def is_down(self):
@@ -134,16 +153,17 @@ class Joystick:
         # The view follows a walk
         self.camera_drag.moved()
         builder = self._builder(CONTACT_JOYSTICK)
-        if self.point is None:
+        held = self.point
+        if held is None:
             x, y = JOYSTICK_CENTER
             builder.down(x, y).commit().wait(30)
             # Move out in steps, a jump to the edge is not always taken as a drag
             for step in (0.35, 0.7, 1.0):
                 builder.move(int(x + (point[0] - x) * step), int(y + (point[1] - y) * step)).commit().wait(15)
             self.down_time = time.time()
-        elif point != self.point:
+        elif point != held:
             # Slide along the rim, a straight line through the centre would stop the character
-            prev = np.subtract(self.point, JOYSTICK_CENTER)
+            prev = np.subtract(held, JOYSTICK_CENTER)
             new = np.subtract(point, JOYSTICK_CENTER)
             a0 = math.degrees(math.atan2(prev[0], -prev[1]))
             a1 = math.degrees(math.atan2(new[0], -new[1]))
@@ -168,6 +188,8 @@ class Joystick:
             after (float): Seconds it stays down before, part of the touch: finer than a frame
         """
         if self.point is None:
+            # Never down, or lifted by the device: not wanted any more either way
+            self._point = None
             return
         self.camera_drag.moved()
         builder = self._builder(CONTACT_JOYSTICK)
@@ -225,6 +247,8 @@ class Joystick:
         timer = Timer(max(seconds, 0)).start()
         while not timer.reached():
             self.device.screenshot()
+            if not self.is_down and not timer.reached():
+                self.steer(bearing, run=run)
         self.release()
 
     def tap(self, point, contact=CONTACT_CAMERA, wait_ms=40, delay_ms=0):
@@ -294,9 +318,14 @@ class Joystick:
         """
         Refresh held `CONTACT_ACTION` (`FLY_UP` / `FLY_DOWN`) with a 1-px `pointermove` every
         `interval` seconds so CloudWeb / Welink WebRTC / Android touch watchdogs never auto-release
-        sustained 15-50s vertical sky-arch climbs.
+        sustained 15-50s vertical sky-arch climbs. One the device lifted by itself is pressed again at once: the loops
+        press the button once and then only call this, without it she gets off the mount high in the air.
         """
+        held = self._action_point
+        if held is None:
+            return
         if self.action_point is None:
+            self.action_down(held)
             return
         now = time.time()
         if now - getattr(self, '_action_keepalive_time', 0.0) < interval:
@@ -304,7 +333,7 @@ class Joystick:
         tick = getattr(self, '_action_keepalive_tick', 0) + 1
         self._action_keepalive_tick = tick
         self._action_keepalive_time = now
-        px, py = self.action_point
+        px, py = held
         builder = self._builder(CONTACT_ACTION)
         builder.move(int(px) + (1 if (tick & 1) else 0), int(py)).commit()
         builder.send()
@@ -313,6 +342,7 @@ class Joystick:
     def action_up(self):
         """Release the held secondary HUD button on `CONTACT_ACTION`."""
         if self.action_point is None:
+            self._action_point = None
             return
         builder = self._builder(CONTACT_ACTION)
         builder.up().commit()

@@ -1,11 +1,13 @@
 import os
+import threading
 import time
 
 import numpy as np
 
+from alasio.adb.protocol.const import AdbStreamClosed
 from alasio.base.op.rng import random_rectangle_point
 from alasio.base.timer import Timer
-from alasio.ext.cache import cached_property
+from alasio.ext.cache import cached_property, cached_property_threadsafe
 from alasio.logger import logger
 
 from module.base.button import get_button
@@ -14,6 +16,8 @@ from module.exception import NeedPlayerError
 
 MAATOUCH_LOCAL = 'bin/MaaTouch/maatouch'
 MAATOUCH_REMOTE = '/data/local/tmp/maatouch'
+# Where a finger the touch program has lost is put down once more to lift it. No button is there
+TOUCH_LIFT_POINT = (640, 2)
 # Android key codes
 KEYCODE_BACK = 4
 KEYCODE_ENTER = 66
@@ -190,14 +194,68 @@ class TouchBuilder:
         return self.device.maatouch_send(builder=self)
 
 
+def is_touch_down(device, contact):
+    """
+    Args:
+        device: Any device
+        contact (int):
+
+    Returns:
+        bool: If a finger put down and not lifted since is still down: a reconnect lifts it. True on a device that does
+            not lose fingers
+    """
+    contacts = getattr(device, 'touch_contacts', None)
+    return contact in contacts if isinstance(contacts, dict) else True
+
+
 class Control(Connection):
     _maatouch_stream = None
+    # time.time() until the last batch has run on the device, and the contacts it puts down or lifts
+    _touch_batch = (0., ())
 
     """
     MaaTouch
     https://github.com/MaaAssistantArknights/MaaTouch
     A tiny java program that injects touch events, with multi touch and held contacts.
     """
+
+    @cached_property_threadsafe
+    def touch_lock(self):
+        """
+        The thread that takes the screenshots of a fight reconnects while the main thread touches. Whoever holds this
+        has the connection and the touch program for itself
+
+        Returns:
+            threading.RLock:
+        """
+        return threading.RLock()
+
+    @cached_property_threadsafe
+    def touch_contacts(self):
+        """
+        Returns:
+            dict[int, tuple[int, int]]: The fingers that are down in the game, contact to where it went down
+        """
+        return {}
+
+    def _touch_track(self, commands):
+        """
+        Args:
+            commands (list[str]): Sent to the touch program
+        """
+        used = set()
+        delay = 0
+        for command in commands:
+            op, *args = command.split()
+            if op == 'd':
+                self.touch_contacts[int(args[0])] = (int(args[1]), int(args[2]))
+                used.add(int(args[0]))
+            elif op == 'u':
+                self.touch_contacts.pop(int(args[0]), None)
+                used.add(int(args[0]))
+            elif op == 'w':
+                delay += int(args[0])
+        self._touch_batch = (time.time() + delay / 1000, tuple(used))
 
     def maatouch_install(self):
         from alasio.ext import env
@@ -208,11 +266,17 @@ class Control(Connection):
 
     def maatouch_init(self):
         logger.hr('MaaTouch init')
-        self.maatouch_release()
         output = self.adb_shell(f'ls {MAATOUCH_REMOTE}')
         if 'No such file' in output or MAATOUCH_REMOTE not in output:
             self.maatouch_install()
+        self.maatouch_start()
 
+    def maatouch_start(self):
+        """
+        Start the touch program. One that ended leaves the fingers down that were, its successor does not know them and
+        ignores their moves and lifts: they are put down once more and lifted
+        """
+        self.maatouch_release()
         # CLASSPATH=/data/local/tmp/maatouch app_process / com.shxyke.MaaTouch.App
         stream = self.adb_shell_stream(
             f'CLASSPATH={MAATOUCH_REMOTE} app_process / com.shxyke.MaaTouch.App')
@@ -235,14 +299,51 @@ class Control(Connection):
         for line in text.splitlines():
             if line.startswith('^'):
                 logger.info(f'MaaTouch: {line}')
+        lost = self._touch_lost()
+        if lost:
+            x, y = TOUCH_LIFT_POINT
+            self.adb.sendto_stream(
+                stream, ''.join(f'd {c} {x} {y} 100\nc\nw 20\nu {c}\nc\n' for c in lost).encode())
+            self.touch_contacts.clear()
+            self._touch_batch = (0., ())
+            logger.info(f'Lifted the fingers of the connection before: {lost}')
         self._maatouch_stream = stream
         logger.info('MaaTouch ready')
+
+    def _touch_lost(self):
+        """
+        Returns:
+            list[int]: The contacts that are down in the game when the touch program ends now, the ones of a batch that
+                is still running as well: its lift is never carried out
+        """
+        end, used = self._touch_batch
+        return sorted({*self.touch_contacts, *(used if time.time() < end else ())})
+
+    def adb_reconnect(self):
+        """
+        The connection ends the touch program. The fingers that were down are lifted at once, she would run on until the
+        next touch: whoever wants one down sees that it is not (is_touch_down) and puts it down again
+        """
+        with self.touch_lock:
+            lost = self._touch_lost()
+            super().adb_reconnect()
+            if not lost:
+                return
+            self.touch_contacts.update((c, TOUCH_LIFT_POINT) for c in lost if c not in self.touch_contacts)
+            try:
+                self.maatouch_start()
+            except ADB_RETRY_ERRORS + (AdbStreamClosed, OSError) as e:
+                # The next touch tries again
+                logger.warning(f'Fingers {lost} may still be down: {type(e).__name__}: {e}')
 
     def maatouch_release(self):
         stream = self._maatouch_stream
         self._maatouch_stream = None
         if stream is not None:
             try:
+                if self.touch_contacts and stream.state == 'opened':
+                    self.adb.sendto_stream(stream, ''.join(f'u {c}\nc\n' for c in self.touch_contacts).encode())
+                    self.touch_contacts.clear()
                 stream.close()
             except Exception as e:
                 logger.warning(f'Failed to close MaaTouch stream: {e}')
@@ -259,21 +360,28 @@ class Control(Connection):
         self.swipe_adb(p1, p2, duration)
 
     def maatouch_send(self, builder: TouchBuilder):
-        content = ''.join(builder.commands).encode()
+        commands = builder.commands
+        content = ''.join(commands).encode()
         delay = builder.delay
         builder.clear()
-        for trial in range(3):
-            try:
-                if self._maatouch_stream is None or self._maatouch_stream.state != 'opened':
-                    self.maatouch_init()
-                self.adb.sendto_stream(self._maatouch_stream, content)
-                break
-            except ADB_RETRY_ERRORS + (OSError,) as e:
-                logger.warning(f'MaaTouch send failed: {type(e).__name__}: {e}')
-                self._maatouch_stream = None
-                self.adb_reconnect()
-        else:
-            raise NeedPlayerError('no_touch', 'MaaTouch is not available on this device')
+        with self.touch_lock:
+            for trial in range(3):
+                try:
+                    if self._maatouch_stream is None or self._maatouch_stream.state != 'opened':
+                        self.maatouch_init()
+                    self.adb.sendto_stream(self._maatouch_stream, content)
+                    self._touch_track(commands)
+                    break
+                except AdbStreamClosed as e:
+                    # The touch program ended, the connection did not
+                    logger.warning(f'MaaTouch send failed: {type(e).__name__}: {e}')
+                    self._maatouch_stream = None
+                except ADB_RETRY_ERRORS + (OSError,) as e:
+                    logger.warning(f'MaaTouch send failed: {type(e).__name__}: {e}')
+                    self._maatouch_stream = None
+                    self.adb_reconnect()
+            else:
+                raise NeedPlayerError('no_touch', 'MaaTouch is not available on this device')
         # MaaTouch executes the waits on the device, sleep the same time here
         time.sleep(delay / 1000 + 0.01)
 
