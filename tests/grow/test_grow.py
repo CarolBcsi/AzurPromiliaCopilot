@@ -624,6 +624,21 @@ class TestSlotOpen:
             main.gear_worn_read(row)
         assert not main.gear_worn
 
+    @pytest.mark.parametrize('opens, tries', [
+        # Two in a row failed: one try each. One that opens in between: a second one for the others
+        ((), [0, 1, 2, 3]), ((3,), [0, 1, 2, 3, 0, 1, 2]), ((0, 1, 3), [0, 1, 2, 3, 2]), ((0, 1), [0, 1, 2, 3])])
+    def test_second_try(self, clock, monkeypatch, opens, tries):
+        main = self.main(clock, 1.)
+        shown = []
+        monkeypatch.setattr(main, 'character_show', shown.append)
+        monkeypatch.setattr(main, 'equip_peek', lambda: (None, () if shown[-1] in opens else None))
+        monkeypatch.setattr(main, 'member', lambda row: SimpleNamespace(name=f'{row}', soul=None))
+        for row in range(4):
+            main.gear_worn_read(row)
+        read = main.grow_gear_read(range(4))
+        assert shown == tries
+        assert {row for row, (_, gear) in read.items() if gear is None} == set(range(4)) - set(opens)
+
     def test_soul_page_that_never_opens(self, clock, monkeypatch):
         main = self.main(clock, 999.)
         monkeypatch.setattr(main, 'character_show', lambda row: None)
