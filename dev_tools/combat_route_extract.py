@@ -60,6 +60,8 @@ NARROW = [3., 2.4, 1.9, 1.5, 1.2]
 # beside it on. A cell of it costs less than WALL_FURTHER of tasks/combat/stage_route.py
 EDGE = [4., 4., 3.7, 3.4, 3.1, 2.8, 2.5, 2.2, 2., 1.8, 1.6, 1.4, 1.3, 1.2]
 DROP = 4.
+# Metres down from a cell to the next on a side she does not stand on
+SIDE = 0.4
 # Colliders: degrees from which a face is a wall, metres above the ground the body takes, the headroom
 STEEP = 52
 BODY = (0.75, 1.75)
@@ -248,33 +250,47 @@ def drops(reached, walls, covers, origin, shape):
         reached (iterable): (row, column, height) of the ground she gets to
 
     Returns:
-        np.ndarray: Cells up to 2 m beside that ground she falls from
+        np.ndarray: Cells up to 2 m beside that ground she falls from, and the steep sides she slides down to them.
+            12-24, 620: a root 3 m high ends in a side of 1 m, then nothing. She stood on that side and fell
     """
-    fall, landed = np.zeros(shape, bool), np.zeros(shape, bool)
+    fall, landed, side = np.zeros(shape, bool), np.zeros(shape, bool), np.zeros(shape, bool)
     seen = {(i, j) for i, j, _ in reached}
-    edge = [(i, j, h, 0) for i, j, h in reached]
+    # Cells without ground so far, cells down a side
+    edge = [(i, j, h, 0, 0) for i, j, h in reached]
     near = set()
-    for i, j, h, steps in edge:
+    for i, j, h, steps, slid in edge:
         for k, m in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
             if (k, m) in seen or (k, m, round(h)) in near or steps == 4 \
                     or not (0 <= k < shape[0] and 0 <= m < shape[1]):
                 continue
             near.add((k, m, round(h)))
             low, heights = int((h + BODY[0] - origin[1]) / 0.25), covers.get((k, m), ())
-            if any(-DROP <= other - h < HEADROOM[1] for other in heights):
-                # An edge of the ground above it is not one of the ground that goes on there
-                landed[k, m] = True
+            lands = [other for other in heights if -DROP <= other - h < HEADROOM[1]]
+            if lands:
+                if not steps and slid < 4 and h - max(lands) >= SIDE:
+                    side[k, m] = True
+                    edge.append((k, m, max(lands), 0, slid + 1))
+                else:
+                    # An edge of the ground above it is not one of the ground that goes on there
+                    landed[k, m] = True
                 continue
             if any((m, y, k) in walls for y in range(low, low + 4)):
                 continue
             fall[k, m] = True
-            edge.append((k, m, h, steps + 1))
+            edge.append((k, m, h, steps + 1, slid))
     fall &= ~landed
     # Not a crack she steps over: only where a square of a metre is free
     wide = fall[:-1, :-1] & fall[1:, :-1] & fall[:-1, 1:] & fall[1:, 1:]
     fall[:] = False
     for di, dj in ((0, 0), (1, 0), (0, 1), (1, 1)):
         fall[di:shape[0] - 1 + di, dj:shape[1] - 1 + dj] |= wide
+    for _ in range(4):
+        grown = fall.copy()
+        grown[1:] |= fall[:-1]
+        grown[:-1] |= fall[1:]
+        grown[:, 1:] |= fall[:, :-1]
+        grown[:, :-1] |= fall[:, 1:]
+        fall |= grown & side
     return fall
 
 

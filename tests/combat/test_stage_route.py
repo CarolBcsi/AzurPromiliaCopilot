@@ -10,6 +10,7 @@ import time
 import numpy as np
 import pytest
 
+from dev_tools.combat_route_extract import drops
 from tasks.chest.indicator import ChestIndicator
 from tasks.combat import marker_walk, stage_route
 from tasks.combat.indicator_walk import frame_age
@@ -310,6 +311,25 @@ class TestEdges:
         main._approach_steps = 0
         main._approach_step(target, 10., now[0] + 1, False, straight=True)
         assert pushed[-1] == (10., 1.2)
+
+    @pytest.mark.parametrize('z', [68, 72, 75])
+    def test_steep_side_of_the_root_is_a_drop(self, z):
+        """12-24: she stood on the side west of the root, 2 to 3 m under its top, and fell. No run that way"""
+        position = on_ground(StagePosition(StageRoute.of(3003), 2), 288.5, z)
+        assert position.drop(-90) == 1
+
+    @pytest.mark.parametrize('down, below, falls', [
+        # A side of a metre and nothing after it, ground after it, a step she stands on and nothing after it
+        (1., None, True), (1., -2., False), (0.3, None, False)])
+    def test_side_that_ends_in_nothing(self, down, below, falls):
+        reached = [(i, j, 0.) for i in range(10) for j in range(10)]
+        covers = {(i, j): [0.] for i, j, _ in reached}
+        for i in range(10):
+            covers[i, 10], covers[i, 11] = [-down], [-2 * down]
+            if below is not None:
+                covers.update({(i, j): [below] for j in range(12, 20)})
+        fall = drops(reached, set(), covers, np.zeros(3), (10, 20))
+        assert fall[:, 10:12].all() == falls and fall.any() == falls
 
     def test_drop_ahead(self):
         position = StagePosition(StageRoute.of(3003), 2)
