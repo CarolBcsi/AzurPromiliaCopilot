@@ -22,6 +22,7 @@ How it goes on the Android client (CN 1.0.1, 1280x720, found live on 2026-12-02)
 import re
 import time
 from dataclasses import dataclass
+from functools import wraps
 
 import cv2
 import numpy as np
@@ -434,6 +435,21 @@ class _CardSelectionUnconfirmed(Exception):
     """The column disappeared or the selected card could not be verified."""
 
 
+def while_catching(catch):
+    """
+    Star-link mode is meant to be open while this method of KiboCatchUI runs, see KiboCatchUI.ui_additional()
+    """
+    @wraps(catch)
+    def wrapper(self, *args, **kwargs):
+        self._catching = True
+        try:
+            return catch(self, *args, **kwargs)
+        finally:
+            self._catching = False
+
+    return wrapper
+
+
 class KiboCatchUI(UI):
     # Species of the last kibo caught, None if unknown
     caught_kibo: 'KiboSpecies | None' = None
@@ -443,6 +459,8 @@ class KiboCatchUI(UI):
     caught_notice = False
     # If the last catch() locked on a kibo, caught or not
     kibo_seen = False
+    # If catch() runs: only then star-link mode is meant to be open
+    _catching = False
     # The plate icon and the offset of the last plate aim, None if the throw was not aimed by a plate
     aim_last = None
     # px from the crosshair to the aimed point at the last look, the way the finger moves at the release
@@ -504,6 +522,14 @@ class KiboCatchUI(UI):
     """
     Star-link mode
     """
+
+    def ui_additional(self):
+        # On pictures that come late star-link mode opens after catch() has given up on it, and no walk goes on in it.
+        # Live 12-25 she stood in it for two minutes among four enemies, down to 4 % HP, and the task ended as stuck
+        if not self._catching and self.is_starlink_open() and self.handle_starlink_exit(interval=4):
+            logger.info('Star-link mode is open late, closed')
+            return True
+        return super().ui_additional()
 
     def is_in_starlink(self, interval=0):
         """
@@ -1398,6 +1424,7 @@ class KiboCatchUI(UI):
             return True
         return False
 
+    @while_catching
     def catch(
         self,
         card='cheapest',

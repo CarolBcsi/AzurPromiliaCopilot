@@ -19,7 +19,9 @@ PLACE_METRES = 60.
 
 class SpecialPlaces:
     """
-    config/<config>.kibo_special.json: {'places': [{'plane', 'x', 'z', 'seen', 'tries', 'tried'}]}
+    config/<config>.kibo_special.json: {'places': [{'plane', 'x', 'z', 'y', 'seen', 'tries', 'tried'}]}
+
+    y: Height of the ground it stands on, None if that was not told
 
     seen, tried: Unix time it was seen last, and of the last try
     tries: Counted before each one, a try that ends in an error is one too
@@ -43,9 +45,15 @@ class SpecialPlaces:
         return [row for row in self.places
                 if row['plane'] == plane and math.dist((row['x'], row['z']), position) <= metres]
 
-    def add(self, plane, position, now=None):
+    def add(self, plane, position, now=None, y=None):
         """
         One is seen here, now.
+
+        Args:
+            plane (int):
+            position (tuple[float, float] | None): World (x, z)
+            now (float): Unix time
+            y (float | None): Height of the ground there, that of an earlier sighting stays if it is not known now
 
         Returns:
             dict | None: Its row, a new one has no try yet
@@ -55,6 +63,7 @@ class SpecialPlaces:
         now = time.time() if now is None else now
         rows = [row for row in self.near(int(plane), position) if now - row['seen'] < PLACE_SECONDS]
         row = {'plane': int(plane), 'x': round(float(position[0]), 1), 'z': round(float(position[1]), 1),
+               'y': next((r['y'] for r in rows if r.get('y') is not None), None) if y is None else round(float(y), 1),
                'seen': int(now), 'tries': max((r['tries'] for r in rows), default=0),
                'tried': max((r['tried'] for r in rows), default=0)}
         self.remove(row['plane'], position)
@@ -66,6 +75,11 @@ class SpecialPlaces:
         """A try begins"""
         row['tries'] += 1
         row['tried'] = int(time.time() if now is None else now)
+
+    @staticmethod
+    def last_try(row):
+        """Out of reach, one more try is left at most: it may have come down"""
+        row['tries'] = max(row['tries'], PLACE_TRIES - 1)
 
     def remove(self, plane, position):
         """It is caught or gone, or the player's settings end it"""

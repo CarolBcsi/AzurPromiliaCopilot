@@ -2,6 +2,8 @@
 The place of a special kibo that was seen and not caught. Live 12-24: seen 23:08, the walk ended as stuck at 23:14, the
 game was started again at 23:19, and nothing knew of it. It still stood there at 23:42.
 """
+import time
+
 import pytest
 
 from module.config.config import Config
@@ -81,6 +83,25 @@ class TestPlaces:
         assert places.add(VALLEY, (SPOT[0] + 200, SPOT[1]), now=1500.)['tries'] == 0 and len(places.places) == 2
         # The day after it is another one
         assert places.add(VALLEY, (SPOT[0] + 40, SPOT[1]), now=1500. + PLACE_SECONDS)['tries'] == 0
+
+    def test_its_height_stays(self, file):
+        places = SpecialPlaces(file)
+        assert places.add(VALLEY, SPOT)['y'] is None
+        assert places.add(VALLEY, SPOT, y=304.86)['y'] == 304.9
+        assert places.add(VALLEY, SPOT)['y'] == 304.9
+        places.save()
+        assert SpecialPlaces(file).places[0]['y'] == 304.9
+
+    def test_out_of_reach_one_more_try(self, file):
+        places = SpecialPlaces(file)
+        row = places.add(VALLEY, SPOT)
+        places.count(row, now=time.time() - PLACE_WAIT)
+        places.last_try(row)
+        assert places.due() is row
+        places.count(row, now=time.time() - PLACE_WAIT)
+        assert places.due() is None
+        places.last_try(row)
+        assert row['tries'] == PLACE_TRIES
 
     def test_place_unknown(self, file):
         assert SpecialPlaces(file).add(VALLEY, None) is None and SpecialPlaces(file).add(0, SPOT) is None
@@ -212,6 +233,21 @@ class TestRun:
         row, = SpecialPlaces(file).places
         # Where it was found to be, not where she was
         assert (row['x'], row['z'], row['tries']) == (130., 120., 1)
+
+    @pytest.mark.parametrize('floats, tries', [(True, 2), (False, 1)])
+    def test_its_layer_is_kept(self, file, config, floats, tries):
+        main = self.run(file, config)
+        main.special_catch = lambda marker, kind: 'knocked'
+        way = main.special_approach
+
+        def layer(position=None, around=False):
+            main._special_y, main._special_floats = 304.9, floats
+            return way(position, around)
+
+        main.special_approach = layer
+        assert main.special_run() == 'left'
+        row, = SpecialPlaces(file).places
+        assert (row['y'], row['tries']) == (304.9, tries)
 
     def test_no_card_is_no_better_the_next_time(self, file, config):
         assert self.run(file, config, results=['no_card']).special_run() == 'left'
