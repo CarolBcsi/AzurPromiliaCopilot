@@ -735,8 +735,32 @@ class TestInterrupted:
         saved = self.play(main, monkeypatch, {'end': 203}, lambda: True, lambda: next(results))
         monkeypatch.setattr(main, 'sim_resume', lambda: None)
         monkeypatch.setattr(main, 'sim_leave', lambda: None)
+        claims = []
+        monkeypatch.setattr(main, 'sim_claim', lambda: claims.append(1) or [])
         assert main.sim_play(SimpleNamespace(reached=lambda: False)) is False
-        assert saved == [] and next(results, None) is None
+        # One ending is reached: what the days so far have earned is claimed, the run stays
+        assert saved == [] and next(results, None) is None and claims == [1]
+
+    @image('event/sim/jp_sim_hub_60002.webp')
+    @pytest.mark.parametrize('goal', ['rewards', 'endings', 'ending_2'])
+    @pytest.mark.parametrize('late', [False, True])
+    def test_claims_for_every_goal(self, main: EventSim, monkeypatch, goal, late):
+        """A run ends, with the time up or not. The goal only decides what is played"""
+        watch(main, monkeypatch)
+        order = []
+        running, times = iter([True, False]), iter([False, late])
+        self.play(main, monkeypatch, {'end': 202}, lambda: next(running), lambda: 'hub')
+        main.config.EventSim.Goal = goal
+        monkeypatch.setattr(main, 'sim_resume', lambda: None)
+        monkeypatch.setattr(main, 'sim_run_over', lambda: True)
+        monkeypatch.setattr(main, 'sim_hub_guides', lambda: None)
+        monkeypatch.setattr(main, 'sim_locked', lambda: False)
+        monkeypatch.setattr(main, 'sim_read_endings', lambda: 5)
+        monkeypatch.setattr(main, 'sim_read_memories', lambda count: set(main.sim.ends))
+        monkeypatch.setattr(main, 'sim_claim', lambda: order.append('claim') or [])
+        monkeypatch.setattr(main, 'sim_endless', lambda missions: order.append('endless'))
+        assert main.sim_play(SimpleNamespace(reached=lambda: next(times))) is not late
+        assert order == (['claim', 'endless'] if goal == 'rewards' and not late else ['claim'])
 
     @image('event/sim/jp_sim_hub_60002.webp')
     def test_does_not_stay(self, main: EventSim, monkeypatch):
