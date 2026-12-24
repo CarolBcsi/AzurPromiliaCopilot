@@ -21,7 +21,7 @@ puts her back near the start of the stage then, so every way has the ground from
 Run (needs the client's resources, the decoded tables, and for the colliders UnityPy, see docs/DATA.md; the environment
 of AzurPromiliaData with PYTHONPATH=<site-packages of APC> has all):
     python -m dev_tools.combat_route_extract --data /path/AzurPromiliaData --tables <tables> \
-        --index <index.sqlite3> --res <.res> [--apk base.apk] [--check]
+        --index <index.sqlite3> --res <.res> [--apk base.apk] [--scene 620] [--check]
 """
 import argparse
 import heapq
@@ -253,8 +253,12 @@ def drops(reached, walls, covers, origin, shape):
         np.ndarray: Cells up to 2 m beside that ground she falls from, and the steep sides she slides down to them.
             12-24, 620: a root 3 m high ends in a side of 1 m, then nothing. She stood on that side and fell
     """
-    fall, landed, side = np.zeros(shape, bool), np.zeros(shape, bool), np.zeros(shape, bool)
-    seen = {(i, j) for i, j, _ in reached}
+    fall, landed = np.zeros(shape, bool), np.zeros(shape, bool)
+    # Heights of the sides
+    side = {}
+    seen = defaultdict(list)
+    for i, j, h in reached:
+        seen[i, j].append(h)
     # Cells without ground so far, cells down a side
     edge = [(i, j, h, 0, 0) for i, j, h in reached]
     near = set()
@@ -268,7 +272,7 @@ def drops(reached, walls, covers, origin, shape):
             lands = [other for other in heights if -DROP <= other - h < HEADROOM[1]]
             if lands:
                 if not steps and slid < 4 and h - max(lands) >= SIDE:
-                    side[k, m] = True
+                    side.setdefault((k, m), max(lands))
                     edge.append((k, m, max(lands), 0, slid + 1))
                 else:
                     # An edge of the ground above it is not one of the ground that goes on there
@@ -284,13 +288,13 @@ def drops(reached, walls, covers, origin, shape):
     fall[:] = False
     for di, dj in ((0, 0), (1, 0), (0, 1), (1, 1)):
         fall[di:shape[0] - 1 + di, dj:shape[1] - 1 + dj] |= wide
-    for _ in range(4):
-        grown = fall.copy()
-        grown[1:] |= fall[:-1]
-        grown[:-1] |= fall[1:]
-        grown[:, 1:] |= fall[:, :-1]
-        grown[:, :-1] |= fall[:, 1:]
-        fall |= grown & side
+    # From the lowest up: a side goes on to what is beside it further down, ground if there is any
+    for (i, j), h in sorted(side.items(), key=lambda cell: cell[1]):
+        beside = [(k, m) for k, m in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1))
+                  if 0 <= k < shape[0] and 0 <= m < shape[1]]
+        ground = any((landed[cell] and cell not in side) or any(-DROP <= other - h < 0 for other in seen.get(cell, ()))
+                     for cell in beside)
+        fall[i, j] = not ground and any(fall[cell] and side.get(cell, -math.inf) < h for cell in beside)
     return fall
 
 
@@ -499,6 +503,7 @@ def main():
     parser.add_argument('--index', required=True)
     parser.add_argument('--res', required=True)
     parser.add_argument('--apk')
+    parser.add_argument('--scene', type=int, action='append', help='only this scene, the files of the others stay')
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     tables = Tables(args.tables)
@@ -511,7 +516,7 @@ def main():
             # One place: she stands in it when the fight begins
             continue
         index[str(dungeon)] = scene
-        if scene not in files:
+        if scene not in files and (not args.scene or scene in args.scene):
             print(f'{scene} {art[scene]}, {len(places)} places')
             colliders = partial(load_colliders, args, art[scene])
             files[scene] = npz(scene_route(places, *load_mesh(args, art[scene]), colliders))

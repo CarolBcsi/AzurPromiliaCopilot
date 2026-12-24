@@ -166,10 +166,10 @@ class TestEdges:
         assert math.hypot(np.median(position.x) - x, np.median(position.z) - z) < 12
 
     def drop(self, position):
-        """A spot of the ground with a drop 3 m to its east and none within 8 m to its west"""
+        """A spot of the ground with a drop 3 m to its east, ground 8 m to its west and no drop within 10 m there"""
         fall, (rows, columns) = position.route.fall, np.nonzero(np.isfinite(position.dist))
         for i, j in zip(rows.tolist(), columns.tolist()):
-            if (fall[i, j + 4:j + 7].any() and not fall[i, j - 16:j + 1].any()
+            if (fall[i, j + 4:j + 7].any() and j >= 20 and not fall[max(i - 10, 0):i + 11, j - 20:j + 1].any()
                     and np.isfinite(position.dist[i, j - 16:j + 1]).all()):
                 origin = position.route.origin
                 return origin[0] + (j + 0.5) * 0.5, origin[2] + (i + 0.5) * 0.5
@@ -320,7 +320,7 @@ class TestEdges:
 
     @pytest.mark.parametrize('down, below, falls', [
         # A side of a metre and nothing after it, ground after it, a step she stands on and nothing after it
-        (1., None, True), (1., -2., False), (0.3, None, False)])
+        (1., None, True), (1., -3., False), (0.3, None, False)])
     def test_side_that_ends_in_nothing(self, down, below, falls):
         reached = [(i, j, 0.) for i in range(10) for j in range(10)]
         covers = {(i, j): [0.] for i, j, _ in reached}
@@ -329,7 +329,16 @@ class TestEdges:
             if below is not None:
                 covers.update({(i, j): [below] for j in range(12, 20)})
         fall = drops(reached, set(), covers, np.zeros(3), (10, 20))
-        assert fall[:, 10:12].all() == falls and fall.any() == falls
+        assert fall[:, 10:12].all() == falls and fall[:, 10:12].any() == falls
+
+    def test_side_down_to_the_ground_beside_a_drop(self):
+        # 637, a rock of 2 m: its side ends on the ground she walks on, further along in nothing
+        reached = [(i, j, 0.) for i in range(10) for j in range(10)]
+        reached += [(i, j, -2.) for i in range(5) for j in range(11, 20)]
+        covers = {(i, j): [h] for i, j, h in reached}
+        covers.update({(i, 10): [-1.] for i in range(10)})
+        fall = drops(reached, set(), covers, np.zeros(3), (10, 20))
+        assert not fall[:5].any() and fall[5:, 10].all() and fall[5:, 11:13].all()
 
     def test_drop_ahead(self):
         position = StagePosition(StageRoute.of(3003), 2)
