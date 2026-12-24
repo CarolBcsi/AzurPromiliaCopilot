@@ -70,6 +70,8 @@ class MinimapResult:
     inlier: float = 0.
     # True if found near the prior position, False if found by a global search
     local: bool = False
+    # True if it was only found by the `near` of update()
+    near: bool = False
 
     def __str__(self):
         if self.position is None:
@@ -664,12 +666,16 @@ class MinimapTracker:
     Public
     """
 
-    def update(self, image, now=None, rotation=True):
+    def update(self, image, now=None, rotation=True, near=None):
         """
         Args:
             image: Screenshot, RGB 1280x720
             now: Time of the screenshot, default time.time()
             rotation: False to skip the arrow (about 25 ms)
+            near: ((x, z), metres) where she has to be by her inputs. Over ground that looks the same all round, the best
+                place in there is taken if nothing else is found: 12061, 12-25 06:37:54, over a roof each picture fitted
+                within .5 m of the right place, and .01 to .03 better than a place 5 m further along the roof. She held
+                still for 10 s until a search of the whole map agreed twice
 
         Returns:
             MinimapResult: Never raises on a bad frame, `position` is None when unknown
@@ -713,6 +719,16 @@ class MinimapTracker:
             else:
                 logger.info('Minimap lost track for too long, search the whole plane')
                 self.lost()
+
+        if fix is None and near is not None:
+            fix = self._locate(crop, mask, *near)
+            if fix is None or fix.border or fix.similarity < self.SIMILARITY_GLOBAL or fix.inlier < self.INLIER_GLOBAL:
+                fix = None
+            else:
+                self._accept(fix.position, now)
+                self.misses = 0
+                self.pending = None
+                result.local = result.near = True
 
         if fix is None and self.pending is not None:
             # Confirm the candidate of the previous global search. When flying (`speed_max` raised -> 17m window),

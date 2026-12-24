@@ -49,7 +49,7 @@ class Mount:
 
     def __init__(self, clock, pl, *, seed=0, look=.28, think=.17, slow=.05, delay=.29, ease=1., pickup=3.2, upright=1.6,
                  noise=.3, rings=2.2, misread=.02, lasting=.5, floor=3., trunk=False, skip=(), wall=None, roof=None,
-                 blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0., plain=None):
+                 blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0., plain=None, stray=0.):
         self.clock, self.framed = clock, clock.now
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.random = random.Random(seed)
@@ -71,6 +71,8 @@ class Mount:
         self.hide = hide
         # Where the minimap finds her only by a search of the whole map, every fourth look, unconfirmed: x, z, radius
         self.plain = plain
+        # Of a look: the minimap takes a place 50 m on that looks the same for hers, until it is told otherwise
+        self.stray, self.strayed = stray, None
         # The cone reads up to this far off the view and drifts, and the other way round on some frames, from to
         self.cone, self.cone_error, self.flip = cone, 0., flip
         # A stick held from the countdown on does nothing until it is pressed again (20134)
@@ -99,7 +101,7 @@ class Mount:
         self.frame = 0
         self.ui = SimpleNamespace(
             device=SimpleNamespace(image=None, stuck_record_clear=lambda: None),
-            minimap=SimpleNamespace(update=self.fix, pending=None),
+            minimap=SimpleNamespace(update=self.fix, pending=None, reckon=self.reckon),
             is_in_main=lambda: True, is_field_combat=lambda: False, appear=lambda *a, **k: False,
             match_white=lambda *a, **k: False, is_flying=lambda: True,
             _mg_is_challenge_hud=lambda: self.count < len(self.course.seeds),
@@ -291,13 +293,20 @@ class Mount:
             return wrong
         return None
 
-    def fix(self, image, rotation=False):
+    def reckon(self, place, radius):
+        self.strayed = None
+
+    def fix(self, image, rotation=False, near=None):
         self.clock.tick(self.think * self.random.uniform(.8, 1.2))
         if self.blind and self.misreads('place', lambda: True, self.blind):
             return SimpleNamespace(position=None, plane=100000, camera=None, local=False, similarity=.3, inlier=.1)
         noise = self.random.uniform(-self.noise, self.noise), self.random.uniform(-self.noise, self.noise)
         self.ui.minimap.pending = None
-        if self.plain is not None and math.dist(self.pos[:2], self.plain[:2]) < self.plain[2]:
+        plain = self.plain is not None and math.dist(self.pos[:2], self.plain[:2]) < self.plain[2]
+        if plain and near is not None and math.dist(self.pos[:2], near[0]) < near[1]:
+            # The best place of those near is hers, or some metres along the roof
+            noise = 5. * noise[0], 5. * noise[1]
+        elif plain:
             if self.frame % 4 == 0:
                 self.ui.minimap.pending = self.pos[0] + noise[0], self.pos[1] + noise[1]
             return SimpleNamespace(position=None, plane=100000, camera=None, local=False, similarity=0., inlier=0.)
@@ -309,8 +318,13 @@ class Mount:
         off = self.misreads('cone', lambda: self.random.choice((-1, 1)) * self.random.uniform(60, 110))
         if off is not None:
             camera = (camera + off) % 360
+        if self.strayed is None and self.random.random() < self.stray * self.look:
+            angle = self.random.uniform(0., 2. * math.pi)
+            self.strayed = 50. * math.sin(angle), 50. * math.cos(angle)
+        if self.strayed is not None:
+            noise = self.strayed
         return SimpleNamespace(position=(self.pos[0] + noise[0], self.pos[1] + noise[1]), plane=100000,
-                               camera=camera, local=True, similarity=.95, inlier=.8)
+                               camera=camera, local=True, similarity=.95, inlier=.8, near=plain)
 
     def markers(self, image, ranged=True):
         """The flight camera 6 m behind the rider at its height, 7.5 degrees down, along the camera yaw."""
