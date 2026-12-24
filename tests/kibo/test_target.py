@@ -5,10 +5,10 @@ import pytest
 from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.target import (
-    BOSS_EXCLUSION_METRES, KIBO_PLANES, KIBO_RADIUS, LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_LINK,
-    SPOT_PRIOR, KiboSpotLog, camp_fights, figure_species, group_spots, has_camp, kibo_camps, kibo_spots,
-    landing_distance, landing_teleports, near_camps, near_world_boss, species_options, spot_prior, spot_target,
-    target_species)
+    BOSS_EXCLUSION_METRES, KIBO_PLANES, KIBO_RADIUS, LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, REBORN_DAY,
+    SPOT_LINK, SPOT_PRIOR, KiboSpotLog, camp_fights, figure_species, group_spots, has_camp, kibo_camps, kibo_spots,
+    landing_distance, landing_teleports, near_camps, near_world_boss, reborn_seconds, species_options, spot_prior,
+    spot_target, target_species)
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import plan_route
 from tasks.map.route.target import RouteTarget, select_targets
@@ -52,6 +52,17 @@ class TestCamps:
         x, z = boar.position[:2]
         assert near_world_boss(boar.plane_id, (x + BOSS_EXCLUSION_METRES - 1, z))
         assert not near_world_boss(boar.plane_id, (x + 200, z)) and not near_world_boss(101000, (9999., 9999.))
+
+    def test_rare_kibo_only_by_name(self):
+        # 珍迹 stand at one of many places, KiboRare looks there
+        for plane, rare in ((100000, 500220), (101000, 500313)):
+            assert not any(rare in camp.species for camp in kibo_camps(plane))
+            assert len(kibo_camps(plane, species=[rare])) == 1
+
+    @pytest.mark.parametrize('rule, seconds', [
+        ('6|600', 600), ('1|900', 900), ('5|1|4', REBORN_DAY), ('2', REBORN_DAY), ('', REBORN_DAY)])
+    def test_reborn_seconds(self, rule, seconds):
+        assert reborn_seconds(rule) == seconds
 
     def test_random_events_only_for_a_named_species(self):
         for plane in KIBO_PLANES:

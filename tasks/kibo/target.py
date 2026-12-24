@@ -19,6 +19,7 @@ from functools import lru_cache
 
 from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboSource, KiboSpecies
+from tasks.kibo.special import RARE_SPECIES
 from tasks.map.keywords import Teleport
 from tasks.map.route.target import RouteTarget, select_targets
 from tasks.world.keywords import WorldBoss
@@ -43,6 +44,11 @@ WAY_SPEED = 6.
 # Hours before a kibo stands again where one was caught. Production 12-07..16: after a catch the 菜鸡 / 加杜 spots of
 # 缘岩山地 stayed empty through the next 04:00 and were full again 24-32 h later
 RESPAWN_HOURS = 24
+# Seconds until a camp is back (`spawnerReborn` 6|600), and one with another rule: 5|1|4 comes back at 04:00, one
+# without a rule (加杜 4500136, the only one) most likely not on the same day
+FIGHT_REBORN_SECONDS = 600
+REBORN_DAY = 86400
+REBORN_DAILY = '5|1|4'
 # Chance of a kibo at a camp never visited (production 12-02..24: one in sight on 72 of 188 visits within 15 m of a
 # camp), and at a spot with a catch or only a lock in the old log that has no visits written
 SPOT_PRIOR = 0.38
@@ -172,15 +178,38 @@ def kibo_camps(plane, species=None):
     Args:
         plane (int): MapPlane id
         species: KiboSpecies keywords or ids to keep, None for every catchable one: then without the camps of the
-            random events (enemy_random), which stand there on some days only
+            random events (enemy_random), which stand there on some days only, and those of the 珍迹 kibo, which stand
+            at one of many places and belong to KiboRare
 
     Returns:
         list[KiboCamp]:
     """
     if species is None:
-        return [camp for camp in _camps(plane) if camp.target.kind == 'enemy_fixed']
+        return [camp for camp in _camps(plane)
+                if camp.target.kind == 'enemy_fixed' and not RARE_SPECIES.issuperset(camp.species)]
     wanted = {getattr(s, 'id', s) for s in species}
     return [camp for camp in _camps(plane) if wanted & set(camp.species)]
+
+
+def reborn_seconds(rule):
+    """
+    Args:
+        rule (str): spawnerReborn of a camp
+
+    Returns:
+        int: Seconds until it is back, REBORN_DAY for one that takes until 04:00
+    """
+    kind, _, seconds = str(rule or '').partition('|')
+    return int(seconds) if kind in ('1', '6') and seconds.isdigit() else REBORN_DAY
+
+
+def camp_reborn(plane, position):
+    """
+    Returns:
+        int: Seconds until the first of the camps within SPOT_LINK of a place is back
+    """
+    return min((reborn_seconds(camp.target.reborn) for camp in _camps(plane)
+                if math.dist(camp.target.position, position) <= SPOT_LINK), default=FIGHT_REBORN_SECONDS)
 
 
 def near_camps(spot, metres=NEAR_CAMPS):
@@ -239,7 +268,8 @@ def spot_target(group, species=(), first_of=()):
     z = sum(t.position[1] for t in group) / len(group)
     return RouteTarget(position=(round(x, 1), round(z, 1)), kind='kibo', object_id=first.object_id,
                        spawner=first.spawner, plane=first.plane, height=first.height, region=first.region,
-                       item_id=len(group), ref=ref, reborn=first.reborn, appear=first.appear)
+                       item_id=len(group), ref=ref, appear=first.appear,
+                       reborn=min((t.reborn for t in group), key=reborn_seconds))
 
 
 def spot_seconds(metres):

@@ -24,9 +24,12 @@ from tasks.kibo.catch import KNOCK_OUTS
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.special import LEFT_SECONDS
-from tasks.kibo.target import PLATELESS_SPECIES, SPOT_LINK, camp_fights, figure_species, near_world_boss
+from tasks.kibo.target import (
+    FIGHT_REBORN_SECONDS, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights, camp_reborn,
+    figure_species, near_world_boss)
 from tasks.kibo.walk_limit import DETOUR, ON_FOOT, TELEPORT_SECONDS, WalkLimitMixin
 from tasks.map.keywords import MapPlane, MapRegion, Teleport
+from tasks.map.route.record import next_daily_reset
 from tasks.map.route.target import RouteTarget, select_targets
 from tasks.world.keywords import WorldBoss
 
@@ -61,8 +64,6 @@ def farm_rotation(spec):
             out += [r for r in route if not set(family_ids(r)) & family]
     return out
 
-# Seconds until a camp is back (`spawnerReborn='6|600'`)
-FIGHT_REBORN_SECONDS = 600
 # Maximum seconds to wait in-place for a boss respawn before ending the session
 MAX_RESPAWN_WAIT = 120.0
 # Distance within which we are already standing at a boss spot (skip teleport/long walk)
@@ -297,6 +298,16 @@ class FarmSpot:
     metres: float = 0.
     detail: str = ''
 
+    def back(self, taken):
+        """
+        Args:
+            taken (float): time.time() when it was emptied
+
+        Returns:
+            float: time.time() when it is full again
+        """
+        return next_daily_reset(taken) if self.reborn_seconds >= REBORN_DAY else taken + self.reborn_seconds
+
     def way(self, plane=0, here=None, pace=ON_FOOT):
         """
         The way to the spot from where the character is, on foot or by a teleport to the landing.
@@ -474,6 +485,7 @@ def resolve_farm_spots(
                         tp, metres = _nearest_landing(plane, pos, landings, walker)
                         if tp is None or not math.isfinite(metres):
                             continue
+                        back = camp_reborn(plane, pos)
                         target = RouteTarget(
                             position=pos,
                             kind='fight',
@@ -483,7 +495,7 @@ def resolve_farm_spots(
                             region=_region_id(plane, *pos),
                             item_id=cnt,
                             ref=sp.id,
-                            reborn=f'6|{FIGHT_REBORN_SECONDS}',
+                            reborn=f'6|{back}' if back < REBORN_DAY else REBORN_DAILY,
                             height=_camp_height(heights, plane, pos),
                         )
                         found.append(FarmSpot(
@@ -492,7 +504,7 @@ def resolve_farm_spots(
                             species=sp,
                             plane=plane,
                             position=pos,
-                            reborn_seconds=FIGHT_REBORN_SECONDS,
+                            reborn_seconds=back,
                             target=target,
                             teleport=tp,
                             metres=round(metres, 1),
@@ -523,6 +535,7 @@ def resolve_farm_spots(
             merged.append(bucket[0])
             continue
         rep = bucket[0]
+        rep.reborn_seconds = min(b.reborn_seconds for b in bucket)
         total_cnt = sum(max(int(getattr(b.target, 'item_id', 1) or 1), 1) for b in bucket)
         names = '/'.join(dict.fromkeys(b.species.cn for b in bucket if b.species is not None))
         rep.target = RouteTarget(
@@ -534,7 +547,7 @@ def resolve_farm_spots(
             region=rep.target.region if rep.target else 0,
             item_id=total_cnt,
             ref=rep.species.id if rep.species else 0,
-            reborn=f'6|{FIGHT_REBORN_SECONDS}',
+            reborn=f'6|{rep.reborn_seconds}' if rep.reborn_seconds < REBORN_DAY else REBORN_DAILY,
             height=rep.target.height if rep.target else 0.,
         )
         rep.detail = f'Fight {names} ({total_cnt})'
@@ -893,6 +906,18 @@ class FarmState:
     def boss_cleared(self, spot, now):
         self.wait_respawn(spot, now + (spot.reborn_seconds or 60))
         self.absent.pop(spot.key, None)
+
+    def camp_absent(self, spot, now):
+        """
+        A camp found empty, and not by us. One that is back only at 04:00 is looked at a second time before that: the
+        kibo may have stood behind something.
+        """
+        ready = spot.back(now)
+        if spot.reborn_seconds >= REBORN_DAY:
+            self.absent[spot.key] = self.absent.get(spot.key, 0) + 1
+            if self.absent[spot.key] < 2:
+                ready = min(ready, now + FIGHT_REBORN_SECONDS)
+        self.wait_respawn(spot, ready)
 
     def boss_absent(self, spot, now):
         """
@@ -1782,14 +1807,14 @@ class KiboFarmMixin(WalkLimitMixin):
                     state.walk_given_up(spot, now_ts)
                     blocked |= state.unreachable
                 elif res == 'none':
-                    if spot.key in state.cleared and now_ts - state.cleared[spot.key] < spot.reborn_seconds:
+                    if spot.key in state.cleared and spot.back(state.cleared[spot.key]) > now_ts:
                         # Emptied by the farm itself: back when it respawns
-                        state.wait_respawn(spot, state.cleared.pop(spot.key) + spot.reborn_seconds)
+                        state.wait_respawn(spot, spot.back(state.cleared.pop(spot.key)))
                     else:
                         # Emptied by someone else at an unknown time, or not up today
                         state.cleared.pop(spot.key, None)
                         # (live 12-20: back after half the clock, 21 of 26 visits found the same camps empty)
-                        state.wait_respawn(spot, now_ts + spot.reborn_seconds)
+                        state.camp_absent(spot, now_ts)
                         wild_failures += 1
                 elif res == 'missed':
                     # A kibo is there and got away from the throws: again soon
@@ -1797,7 +1822,7 @@ class KiboFarmMixin(WalkLimitMixin):
                     if knocks[spot.key] >= KNOCK_OUTS:
                         logger.warning(f'Knocked out {knocks[spot.key]} times in a row at {spot.detail}, '
                                        f'left until it respawns')
-                        state.wait_respawn(spot, now_ts + spot.reborn_seconds)
+                        state.wait_respawn(spot, spot.back(now_ts))
                         knocks[spot.key] = 0
                 elif res == 'no_card':
                     self.kibo_no_card = True

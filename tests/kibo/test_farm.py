@@ -831,6 +831,37 @@ class TestFarmClocksAndShiny:
         fresh = FarmState(file, now=tomorrow)
         assert fresh.ready == {} and fresh.caught_today == 0
 
+    def test_camp_that_is_back_at_four(self, tmp_path):
+        from tasks.kibo.farm import FarmState
+        from tasks.kibo.target import REBORN_DAY
+        rare, plain = (FarmSpot(key=k, kind='fight', species=None, plane=100000, position=(0., 0.), reborn_seconds=s)
+                       for k, s in (('fight:rare', REBORN_DAY), ('fight:plain', 600)))
+        now = datetime(2026, 12, 5, 12, 0, 0, tzinfo=SERVER_TZ).timestamp()
+        four = datetime(2026, 12, 6, 4, 0, 0, tzinfo=SERVER_TZ).timestamp()
+        assert rare.back(now) == four and plain.back(now) == now + 600
+        # Caught at 3:55, it is back five minutes later
+        assert rare.back(four - 300) == four
+        state = FarmState(ConfigFile('apc', 'kibo_farm', folder=str(tmp_path)), now=now)
+        # Empty: looked at once more before 04:00, not every ten minutes
+        state.camp_absent(rare, now)
+        assert state.ready[rare.key] == now + 600
+        state.camp_absent(rare, now + 700)
+        assert state.ready[rare.key] == four
+        for t in (now, now + 700):
+            state.camp_absent(plain, t)
+            assert state.ready[plain.key] == t + 600
+
+    def test_reborn_of_the_spots(self):
+        from tasks.kibo.target import REBORN_DAY
+        spots = {name: resolve_farm_spots(KiboSpecies.find(name)) for name in ('星云伊欧', '绒心布里尼', '加杜')}
+        # 珍迹: 5|1|4, back at 04:00
+        for name in ('星云伊欧', '绒心布里尼'):
+            assert [s.reborn_seconds for s in spots[name]] == [REBORN_DAY]
+            assert spots[name][0].target.reborn == '5|1|4'
+        # One of its camps has no rule, the others 6|600
+        assert sorted({s.reborn_seconds for s in spots['加杜']}) == [600, REBORN_DAY]
+        assert sum(s.reborn_seconds == REBORN_DAY for s in spots['加杜']) == 1
+
     def test_shiny_names_cn_jp(self):
         from tasks.kibo.shiny import is_shiny_name
         assert is_shiny_name('异色小浮蝶')

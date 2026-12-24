@@ -39,6 +39,7 @@ from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import guard_plates, has_label, kibo_plates_fast, plate_level
 from tasks.kibo.shiny import catch_plates
+from tasks.kibo.special import RARE_SPECIES
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import (
     KIBO_PLANES, LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_SECONDS, KiboSpotLog, has_camp, kibo_camps,
@@ -101,10 +102,12 @@ WAY_SKIP_METRES = 30.
 WAY_FORGET = 900
 # CodexHunt: the map and the level that adds species to it
 CODEX_HUNT_LEVEL = (100000, 2)
-# Farm mode: seconds a run waits for a respawn before it hands the device back, minutes between runs at the most,
-# minutes before a run after the cards ran out (HomeProduce makes more)
+# Farm mode: seconds a run waits for a respawn before it hands the device back, minutes between runs at the most, but
+# to the respawn itself if that is over so many minutes away (a camp that is back at 04:00), minutes before a run after
+# the cards ran out (HomeProduce makes more)
 FARM_MAX_WAIT = 150.
 FARM_RUN_GAP = 10
+FARM_LONG_WAIT = 120
 FARM_NO_CARD_MINUTES = 60
 
 
@@ -193,7 +196,9 @@ class KiboCatch(
         Returns:
             set[int]: KiboSpecies ids the codex lacks, or known to be never star-linked
         """
-        return {s.id for s in missing_species(CodexRecord.for_config(self.config), self.kibo_catch_record())}
+        missing = {s.id for s in missing_species(CodexRecord.for_config(self.config), self.kibo_catch_record())}
+        # 珍迹 kibo stand at one of many places, KiboRare looks for them
+        return missing - RARE_SPECIES
 
     def kibo_map_level(self, plane):
         """
@@ -954,7 +959,8 @@ class KiboCatch(
             self.config.task_delay(server_update=True)
         elif self.kibo_no_card:
             self.config.task_delay(minute=FARM_NO_CARD_MINUTES)
-        elif self.kibo_farm_next is not None and self.kibo_farm_next - time.time() < FARM_RUN_GAP * 60:
+        elif self.kibo_farm_next is not None and not (
+                FARM_RUN_GAP * 60 <= self.kibo_farm_next - time.time() < FARM_LONG_WAIT * 60):
             self.config.task_delay(target=datetime.fromtimestamp(max(self.kibo_farm_next, time.time() + 30)))
         else:
             self.config.task_delay(minute=FARM_RUN_GAP)
