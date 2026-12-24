@@ -4,157 +4,228 @@ The rules are the client's behaviour trees bevtree_puzzle_herd_dulu and .._escap
 Dulu picks a point 3-5 m away every 0.3 s, inside a cone straight away from him (`dulu_pens`: 30 to 90 degrees), and
 runs there at 5 m/s. Out of his reach it stops at once and strolls round its first place again after 5 s.
 It is faster than he is: it can't be caught, only sent. Where it goes depends on where he stands.
+
+How long it takes from every place of the Dulu and of the player to have it in is worked out beforehand, minutes for a
+pen (`dev_tools/dulu_values.py`), and comes as assets/explore/dulu/<id>.npz. In the round she looks one step ahead with
+the same rules and takes the direction after which least is left.
 """
+import hashlib
 import math
+import os
 
 import numpy as np
+
+from alasio.ext import env
+from alasio.logger import logger
 
 from tasks.explore.minigames.dulu_field import CELL, HALF, SHIFTS
 
 FLEE = 8.
 SPEED = 5.
 RUN_SPEED = 4.25
-# Seconds a plan looks ahead, the first part with one heading, then straight at the Dulu
-AHEAD = 1.6
-FIRST = .8
 STEP = .1
-# Directions tried around the one at the Dulu, degrees
-HEADINGS = np.arange(-80, 81, 10)
-# The values: directions the player may stand in from the Dulu, how far off, metres of one push
-SIDES = 24
-STAND = 8.4
-PUSH = 2.
-# Straight at the Dulu or aslant, to get to another side of it meanwhile
-ASLANT = 0., -math.pi / 4, math.pi / 4
-# A Dulu held up by a wall lets him come closer: the second distance, there he drives it round a corner
-CLOSE = 4.5
-# Solving: metres of way taken together, how often all of them at most
-BAND, SWEEPS = 1.5, 25
-# Walking round by one side, and where a wall stands in between: another way round has to be found
-ROUND = 2 * math.pi * STAND / SIDES / RUN_SPEED
-DETOUR = 30.
+# The values: directions the player may stand in from the Dulu and how far off (at the last one it stands), and seconds
+# of one step
+SIDES = 36
+LAYERS = (3., 4.7, 6.4, 8.1, 9.8)
+ONE = .5
+# How far beside its way a Dulu runs over one step, share of its cone: a new direction every 0.3 s, they even out in
+# part
+SPREAD = .4
+# Metres from the pen up to which a Dulu may be driven, and what it costs to have it further off: it is let go home
+REACH, LOST = 34., 40.
 NEVER = 300.
+# In the files: every second cell each way, half seconds, 255 for never. All cells and quarters of a second are 7 MB for
+# the pens instead of 2 and won no more rounds (simulated, 220 each)
+GRID, UNKNOWN = 2, 255
+FOLDER = os.path.join(str(env.PROJECT_ROOT), 'assets', 'explore', 'dulu')
+# Metres from a Dulu within which she runs by the values, a metre more once she does. Further off she walks to its best
+# side, a ring STAND metres from it
+NEAR = 9.5
+STAND = 8.4
 # Seconds another side has to be better than the one she walks to
 KEEP = 3.
-# Metres from the best side that count as there: she runs 2 m between two looks
-ARRIVED = 1.3
-# Seconds another side has to be better to stop a push
-GIVE_UP = 2.5
-# A push that does not move the Dulu for some seconds: it stands in a corner, only its own way home leads out of there
-HELD_SECONDS, HELD_METRES = 4., 1.
-# Metres beside the best side she may really stand at, and what is lost at most by it
-BESIDE, SPOILT = 1., 15.
+# She does not go that near to where a Dulu is: it is faster, one she can get to is held by a wall, goes anywhere next.
+# Seconds that every metre nearer costs. Simulated, 400 rounds each: 381 won without it, 387 with it
+CLOSEST, CLOSER = 2.2, 4.
+# It does not move although she is near: it stands in a corner, only its own way home leads out of there
+HELD_SECONDS, HELD_METRES, HELD_NEAR = 4., 1.5, 7.
+
+
+def key(centre, cone, radius, rails, mesh):
+    """
+    Of everything the values of a pen are worked out from. With another game version or other rules the file does not
+    fit any more.
+
+    Args:
+        centre: (x, z, height) of the pen
+        cone: Degrees of the cone a Dulu flees in
+        radius: Radius of the pen
+        rails: What stands there, as Ground takes it
+        mesh: NavMesh
+
+    Returns:
+        str:
+    """
+    rules = FLEE, SPEED, RUN_SPEED, STEP, SIDES, LAYERS, ONE, SPREAD, REACH, LOST, CELL, HALF, cone, radius
+    rails = np.round(np.array([centre, *(r[:3] for r in rails), *((*r[3:], 0) for r in rails)], float) * 100)
+    corners = np.concatenate([mesh.vertices[mesh.triangles] - centre[:2], mesh.vertex_y[mesh.triangles][..., None]], 2)
+    corners = corners[(np.abs(corners[..., :2]) < HALF).all(2).any(1)]
+    parts = repr(rules).encode(), rails.astype(np.int64).tobytes(), np.round(corners * 100).astype(np.int64).tobytes()
+    return hashlib.sha256(b'|'.join(parts)).hexdigest()[:16]
+
+
+def save(plid, key_, value, folder=FOLDER):
+    """
+    Args:
+        plid: Id of the challenge
+        key_: key()
+        value: (layers, sides, n, n) seconds
+    """
+    value = value[:, :, ::GRID, ::GRID]
+    cells = np.flatnonzero((value < NEVER).any((0, 1)))
+    value = value.reshape(*value.shape[:2], -1)[..., cells]
+    value = np.where(value < NEVER, np.minimum(np.round(value * 2), UNKNOWN - 1), UNKNOWN).astype(np.uint8)
+    os.makedirs(folder, exist_ok=True)
+    # Neighbours differ little: the difference packs to half the size
+    np.savez_compressed(os.path.join(folder, f'{plid}.npz'), key=np.array(key_), cells=cells.astype(np.uint16),
+                        value=np.diff(value, axis=1, prepend=np.uint8(0)))
+
+
+def planned(plid):
+    """
+    Returns:
+        bool: Whether this pen is played. 20112 is not: 7 of 20 simulated rounds won, the third Dulu ends in a corner of
+            the terrace that only its own way home leads out of
+    """
+    return os.path.exists(os.path.join(FOLDER, f'{plid}.npz'))
+
+
+def load(plid, key_, folder=FOLDER):
+    """
+    Args:
+        plid: Id of the challenge
+        key_: key(), None to take the file as it is
+
+    Returns:
+        Values: None without a file for this pen as it is now
+    """
+    file = os.path.join(folder, f'{plid}.npz')
+    if not os.path.exists(file):
+        logger.warning(f'T26 pl={plid}: no plan for this pen')
+        return None
+    with np.load(file) as data:
+        if key_ is not None and str(data['key']) != key_:
+            logger.warning(f'T26 pl={plid}: the plan was made for a pen with other data, it is not used '
+                           f'(dev_tools.dulu_values makes it again)')
+            return None
+        value = np.cumsum(data['value'], axis=1, dtype=np.uint8)
+        return Values(data['cells'].astype(int), np.where(value == UNKNOWN, NEVER, value / 2.).astype(np.float32))
+
+
+class Values:
+    """
+    Seconds by layer and side of her and place of the Dulu.
+
+    Args:
+        cells: (m,) places of the grid of the files that have values
+        value: (layers, sides, m) seconds
+    """
+
+    def __init__(self, cells, value):
+        n = self.n = round(2 * HALF / CELL) // GRID
+        self.value = np.concatenate([value, np.full((*value.shape[:2], 1), NEVER, np.float32)], 2)
+        number = np.full(n * n, -1)
+        number[cells] = np.arange(len(cells))
+        self.own = number >= 0
+        # A fence and what is next to it have the values of the nearest ground: a read may put a Dulu there
+        number = number.reshape(n, n)
+        for _ in range(2):
+            for shift in sorted(SHIFTS, key=lambda s: abs(s[0]) + abs(s[1])):
+                number = np.where(number < 0, np.roll(number, shift, (0, 1)), number)
+        self.number = np.where(number < 0, len(cells), number).ravel()
+
+    def at(self, layer, side, dulu):
+        """
+        Args:
+            layer: (4, n) numbers
+            side: (4, n) numbers
+            dulu: (n, 2) metres from the pen
+
+        Returns:
+            tuple: (4, 4, n) seconds at the four places of the grid round each Dulu, and how much each of them counts
+        """
+        x, z = ((dulu + HALF) / CELL - .5).clip(0, GRID * (self.n - 1) - 1e-6).T / GRID
+        i, j = x.astype(int), z.astype(int)
+        x, z = x - i, z - j
+        seconds, weight = [], []
+        for dj, di, share in ((0, 0, (1 - x) * (1 - z)), (0, 1, x * (1 - z)), (1, 0, (1 - x) * z), (1, 1, x * z)):
+            place = (j + dj) * self.n + i + di
+            seconds.append(self.value[layer, side, self.number[place]])
+            weight.append((seconds[-1] < NEVER) * share * np.where(self.own[place], 1., .02))
+        return np.stack(seconds), np.stack(weight)
 
 
 class Drive:
     """
-    The seconds it takes to bring a Dulu in, for every place of the Dulu and every side the player stands on. The
-    player is `STAND` metres from the one he drives, or `CLOSE` once a wall held it up, so these are the whole
-    game: he pushes, or walks round to another side. Solved once per round by value iteration.
+    The seconds it takes to bring a Dulu in, for every place of the Dulu and of the player round it.
 
     Args:
         ground: Ground round the pen
         radius: Radius of the pen
         cone: Degrees of the cone a Dulu flees in
-        far: Metres of way to the pen the values reach
+        values: Values
     """
 
-    def __init__(self, ground, radius, cone, far=60.):
-        self.ground, self.radius, self.far = ground, radius, far
-        # A new direction every 0.3 s: over one push they even out in part
-        spread = math.radians(cone) * .28
+    def __init__(self, ground, radius, cone, values=None):
+        self.ground, self.radius, self.values = ground, radius, values
+        spread = math.radians(cone) * SPREAD
         self.cone = (0., -spread, spread)
-        self.solve()
+        self.way = ground.to_pen(radius)
 
-    def solve(self):
-        ground = self.ground
-        self.way = ground.to_pen(self.radius)
-        cells = np.flatnonzero(ground.free & (self.way < self.far))
-        # From the pen outwards, a push leads to a place nearer to it
-        cells = cells[np.argsort(self.way.ravel()[cells], kind='stable')]
-        dulu = np.stack([ground.x.ravel()[cells], ground.z.ravel()[cells]], 1) + ground.centre
-        index = np.full(ground.free.size, -1)
-        index[cells] = np.arange(len(cells))
-        inside = np.hypot(*(dulu - ground.centre).T) <= self.radius
-        angle = np.arange(SIDES) * 2 * math.pi / SIDES
-        n, states = len(cells), SIDES * len(cells)
-        # Where a push leads for (distance, way to run, side, cone, Dulu): the four states round it and their shares
-        shape = 2, len(ASLANT), SIDES, len(self.cone), n
-        to, share = np.zeros((4, *shape), np.int32), np.zeros((4, *shape), np.float32)
-        there = np.zeros((2, len(ASLANT), SIDES, n), bool)
-        # The way from each side to the next one, and back from close by
-        passed, back = np.ones((SIDES, n), bool), np.zeros((SIDES, n), bool)
-        own = np.arange(n)
-        for k, a in enumerate(angle):
-            u = np.array([math.sin(a), math.cos(a)])
-            for part in (.25, .5, .75):
-                b = a + part * 2 * math.pi / SIDES
-                passed[k] &= ground.is_free(dulu + STAND * np.array([math.sin(b), math.cos(b)]))
-            back[k] = np.all([ground.is_free(dulu + d * u) for d in (CLOSE, 5.5, 6.5, 7.5, STAND)], axis=0)
-            for w, aslant in enumerate(ASLANT):
-                run = np.array([math.sin(a + aslant), math.cos(a + aslant)])
-                for near, stand in enumerate((STAND, CLOSE)):
-                    after = dulu + stand * u - PUSH * run
-                    there[near, w, k] = np.all([ground.is_free(dulu + stand * u - d * run)
-                                                for d in (0., .4, .8, 1.2, 1.6, PUSH)], axis=0)
-                    # Seen from half way
-                    turned = math.atan2(PUSH / 2 * math.sin(aslant), stand - PUSH / 2 * math.cos(aslant))
-                    for i, c in enumerate(self.cone):
-                        moved = self._run(dulu, -math.sin(a - turned + c), -math.cos(a - turned + c))
-                        rel = after - moved
-                        side = np.arctan2(rel[:, 0], rel[:, 1]) / (2 * math.pi) * SIDES
-                        low = np.floor(side).astype(int)
-                        j, i2 = ground.cell(moved)
-                        cell = index[j * ground.n + i2]
-                        cell = np.where(cell < 0, own, cell)
-                        far = self._far(np.hypot(rel[:, 0], rel[:, 1]))
-                        for m, (layer, step) in enumerate(((0, 0), (0, 1), (1, 0), (1, 1))):
-                            to[m, near, w, k, i] = layer * states + (low + step) % SIDES * n + cell
-                            share[m, near, w, k, i] = ((1 - far if layer else far)
-                                                       * (side - low if step else 1 - side + low))
-        stands = there[0, 0]
-        value = np.full((2, SIDES, n), NEVER, np.float32)
-        value[..., inside] = 0.
-        up = np.where(passed & stands & np.roll(stands, -1, 0), ROUND, DETOUR * ROUND).astype(np.float32)
-        down = np.roll(up, 1, 0)
-        away = np.where(back, 2 * (STAND - CLOSE) / RUN_SPEED, NEVER).astype(np.float32)
-        there &= ~inside
-        way = self.way.ravel()[cells]
-        bands = np.unique(np.searchsorted(way, np.arange(0., self.far + BAND, BAND)))
-        flat = value.ravel()
-        for _ in range(SWEEPS):
-            change = 0.
-            for low, high in zip(bands, [*bands[1:], n]):
-                part = np.s_[..., low:high]
-                before = value[part].copy()
-                for _ in range(2):
-                    pushed = (flat[to[part]] * share[part]).sum(0).mean(-2) + PUSH / RUN_SPEED
-                    new = np.minimum(value[part], np.where(there[part], pushed, NEVER).min(1))
-                    for _ in range(2):
-                        new[0] = np.minimum(new[0], np.minimum(np.roll(new[0], 1, 0) + down[part],
-                                                               np.roll(new[0], -1, 0) + up[part]))
-                    value[part] = np.minimum(new, np.stack([new[0], new[0] + away[part]]))
-                change = max(change, float((before - value[part]).max(initial=0.)))
-            if change < .2:
-                break
-        self.value = np.full((2, SIDES, ground.free.size), NEVER, np.float32)
-        self.value[..., cells] = value
-        self.value = self.value.reshape(2, SIDES, *ground.free.shape)
-        for _ in range(3):
-            grown = np.min([np.roll(self.value, shift, (2, 3)) for shift in SHIFTS], axis=0) + .5
-            self.value = np.where(self.value >= NEVER, np.minimum(grown, NEVER), self.value)
+    def _round(self, rel):
+        """
+        Args:
+            rel: (n, 2) metres from the Dulu to her
 
-    @staticmethod
-    def _far(apart):
-        """Share of the far one of the two distances."""
-        return np.clip((apart - CLOSE) / (STAND - CLOSE), 0., 1.)
+        Returns:
+            tuple: (4, n) layer * SIDES + side of the four values round her, (4, n) their shares
+        """
+        side = np.arctan2(rel[:, 0], rel[:, 1]) / (2 * math.pi) * SIDES
+        low = np.floor(side).astype(int)
+        apart = np.interp(np.hypot(rel[:, 0], rel[:, 1]), LAYERS, np.arange(len(LAYERS)))
+        layer = np.minimum(apart.astype(int), len(LAYERS) - 2)
+        share, far = side - low, apart - layer
+        at = np.stack([(layer + i) * SIDES + (low + k) % SIDES for i in (0, 1) for k in (0, 1)])
+        return at, np.stack([(far if i else 1 - far) * (share if k else 1 - share) for i in (0, 1) for k in (0, 1)])
 
-    def _run(self, dulu, dx, dz):
-        """Where the Dulu run to while the player does one push."""
-        length = PUSH * SPEED / RUN_SPEED / 4
-        for _ in range(4):
-            dulu = self._slide(dulu, dx * length, dz * length)
-        return dulu
+    def _reached(self, players, dulu, states):
+        """
+        Returns:
+            np.ndarray: (4, n) whether she gets to the places of _round in a straight line. Without that the values went
+                through a fence: she stood inside the pen of 20112 for 100 s, the Dulu 8 m off behind the fence
+        """
+        layer, side = np.divmod(states, SIDES)
+        a = side * 2 * math.pi / SIDES
+        to = dulu + np.array(LAYERS)[layer][..., None] * np.stack([np.sin(a), np.cos(a)], -1)
+        return np.all([self.ground.is_free(players + part * (to - players)) for part in (.25, .5, .75, 1.)], axis=0)
+
+    def _step(self, players, run, dulu, aside):
+        """She runs in one direction for ONE, the Dulu flee from her."""
+        c, s = np.cos(aside), np.sin(aside)
+        inside = np.full(len(players), np.inf)
+        steps = round(ONE / STEP)
+        for i in range(steps):
+            moved = players + run * RUN_SPEED * STEP
+            players = np.where(self.ground.is_free(moved)[:, None], moved, players)
+            away = dulu - players
+            apart = np.maximum(np.hypot(away[:, 0], away[:, 1]), 1e-6)
+            dx, dz = (away / apart[:, None] * SPEED * STEP).T
+            moved = self._slide(dulu, dx * c + dz * s, dz * c - dx * s)
+            dulu = np.where((apart < FLEE)[:, None], moved, dulu)
+            there = np.hypot(*(dulu - self.ground.centre).T) <= self.radius
+            inside = np.where(there & np.isinf(inside), (i + 1) * STEP, inside)
+        return players, dulu, inside
 
     def _slide(self, points, dx, dz):
         """Move points, along a wall if one is in the way."""
@@ -177,37 +248,13 @@ class Drive:
     def left(self, players, dulu):
         """Seconds still needed, for (n, 2) players and Dulu."""
         rel = players - dulu
-        apart = np.hypot(rel[:, 0], rel[:, 1])
-        side = np.arctan2(rel[:, 0], rel[:, 1]) / (2 * math.pi) * SIDES
-        low = np.floor(side).astype(int)
-        j, i = self.ground.cell(dulu)
-        share, far = side - low, self._far(apart)
-        close = self.value[:, low % SIDES, j, i] * (1 - share) + self.value[:, (low + 1) % SIDES, j, i] * share
-        return close[0] * far + close[1] * (1 - far) + np.maximum(apart - STAND, 0.) / RUN_SPEED
-
-    def play(self, here, headings, dulu, seconds=AHEAD, first=FIRST):
-        """
-        Run with each heading, then straight at the Dulu.
-
-        Returns:
-            tuple: (n, 2) players, (n, 2) Dulu, (n,) seconds until it is in the pen, inf if it is not
-        """
-        n = len(headings)
-        players = np.repeat(np.asarray(here, float)[None], n, 0)
-        dulu = np.repeat(np.asarray(dulu, float)[None], n, 0)
-        run = np.stack([np.sin(np.radians(headings)), np.cos(np.radians(headings))], 1)
-        inside = np.full(n, np.inf)
-        for i in range(round(seconds / STEP)):
-            away = dulu - players
-            r = np.maximum(np.hypot(away[:, 0], away[:, 1]), 1e-6)
-            if i * STEP >= first:
-                run = away / r[:, None]
-            players = self._slide(players, *(run * RUN_SPEED * STEP).T)
-            moved = self._slide(dulu, *(away / r[:, None] * SPEED * STEP).T)
-            dulu = np.where((r < FLEE)[:, None], moved, dulu)
-            there = np.hypot(*(dulu - self.ground.centre).T) <= self.radius
-            inside = np.where(there & np.isinf(inside), (i + 1) * STEP, inside)
-        return players, dulu, inside
+        states, weight = self._round(rel)
+        layer, side = np.divmod(states, SIDES)
+        seconds, share = self.values.at(layer, side, dulu - self.ground.centre)
+        weight = share * weight * self._reached(players, dulu, states)
+        total = weight.sum((0, 1))
+        late = np.maximum(np.hypot(rel[:, 0], rel[:, 1]) - LAYERS[-1], 0.) / RUN_SPEED
+        return np.where(total > .0005, (seconds * weight).sum((0, 1)) / np.maximum(total, .0005) + late, NEVER)
 
     def flee(self, last, here, dulu, seconds):
         """Where a Dulu is after the player went from one place to another."""
@@ -221,19 +268,34 @@ class Drive:
                 dulu = self._slide(dulu, *(away / r * SPEED * seconds / steps).T)
         return tuple(map(float, dulu[0]))
 
-    def heading(self, here, dulu):
+    def push(self, here, headings, dulu):
         """
-        The best direction to run while pushing.
+        Args:
+            here: (x, z) or (n, 2)
+            headings: (n,) degrees she runs in for one step
+            dulu: (x, z)
 
         Returns:
-            tuple: (degrees, seconds until the Dulu is in)
+            np.ndarray: (n,) seconds until the Dulu is in, on average over the directions it may flee in
+        """
+        n = len(headings)
+        players = np.tile(np.broadcast_to(np.asarray(here, float), (n, 2)), (3, 1))
+        run = np.stack([np.sin(np.radians(headings)), np.cos(np.radians(headings))], 1)
+        players, after, inside = self._step(players, np.tile(run, (3, 1)), np.tile(np.asarray(dulu, float), (3 * n, 1)),
+                                            np.repeat(self.cone, n))
+        near = CLOSER * np.maximum(CLOSEST - np.hypot(*(players - dulu).T), 0.)
+        return np.where(np.isfinite(inside), inside, ONE + self.left(players, after) + near).reshape(3, n).mean(0)
+
+    def heading(self, here, dulu):
+        """
+        Returns:
+            float: Degrees to run in next, None if no way of hers brings it in
         """
         straight = math.degrees(math.atan2(dulu[0] - here[0], dulu[1] - here[1]))
-        headings = straight + HEADINGS
-        players, after, inside = self.play(here, headings, dulu)
-        cost = np.where(np.isfinite(inside), inside, AHEAD + self.left(players, after)) + np.abs(HEADINGS) / 400.
+        turns = np.arange(-180., 180., 10.)
+        cost = self.push(here, straight + turns, dulu) + np.abs(turns) / 400.
         best = int(np.argmin(cost))
-        return float(headings[best] % 360), float(cost[best])
+        return float((straight + turns[best]) % 360) if cost[best] < NEVER / 2 else None
 
     def stand(self, here, dulu, others=(), keep=None):
         """
@@ -272,43 +334,12 @@ class Drive:
         return ground.spread(start, weight)
 
     def sure(self, places, dulu):
-        """
-        Seconds needed from places round a Dulu, reached to a metre: a side that only works from one spot is none.
-        """
+        """Seconds needed from places round a Dulu, reached to a metre: a side that only works from one spot is none."""
         away = places - dulu
-        aside = np.stack([away[:, 1], -away[:, 0]], 1) / np.maximum(np.hypot(*away.T), 1e-6)[:, None] * BESIDE
-        n = len(places)
-        cost = self.pushing(np.concatenate([places, places + aside, places - aside]),
-                            np.repeat(np.asarray(dulu, float)[None], 3 * n, 0)).reshape(3, n)
-        return np.where(cost[0] < NEVER, (2 * cost[0] + np.minimum(cost[1:], cost[0] + SPOILT).sum(0)) / 4, NEVER)
-
-    def pushing(self, players, dulu):
-        """Seconds needed if the player runs straight at the Dulu from there."""
-        away = dulu - players
-        u = away / np.maximum(np.hypot(away[:, 0], away[:, 1]), 1e-6)[:, None]
-        total = 0.
-        for a in self.cone:
-            c, s = math.cos(a), math.sin(a)
-            moved = self._run(dulu, u[:, 0] * c + u[:, 1] * s, u[:, 1] * c - u[:, 0] * s)
-            total = total + self.left(players + PUSH * u, moved)
-        free = np.all([self.ground.is_free(players + d * u) for d in (.4, .8, 1.2, 1.6, PUSH)], axis=0)
-        return np.where(free, total / len(self.cone) + PUSH / RUN_SPEED, NEVER)
-
-    def ready(self, field, here, dulu, cost, place, pushing=False):
-        """
-        Whether to push from here: once the best side is reached, then until another one is clearly better.
-
-        Args:
-            cost: Seconds with the best heading from here, heading()
-            place: Best side of the Dulu, None if there is none yet
-        """
-        apart = math.dist(here, dulu)
-        if apart > 11.:
-            return False
-        if not pushing and place is not None and math.dist(here, place) < ARRIVED:
-            return True
-        return cost <= float(self.ground.at(field, [self.ground.nearest(here)])[0]) / RUN_SPEED + (
-            GIVE_UP if pushing else .25)
+        aside = np.stack([away[:, 1], -away[:, 0]], 1) / np.maximum(np.hypot(*away.T), 1e-6)[:, None]
+        cost = np.stack([self.left(p, np.broadcast_to(np.asarray(dulu, float), p.shape))
+                         for p in (places, places + aside, places - aside)])
+        return np.where(cost[0] < NEVER, (2 * cost[0] + np.minimum(cost[1:], cost[0] + 15.).sum(0)) / 4, NEVER)
 
 
 class Driver:
@@ -322,13 +353,12 @@ class Driver:
         self.drive, self.ground = drive, drive.ground
         self.pushing = False
         self.keep = self.field = self.target = None
-        # (time, Dulu) a push started or last moved it
-        self.held = None
+        # (Dulu, seconds she was near without moving it), time of the last look
+        self.held, self.last = None, None
 
     def new(self):
         """Another Dulu, or another side of the same one."""
         self.pushing = False
-        self.held = None
         self.keep = self.field = self.target = None
 
     def cost(self, here, dulu):
@@ -338,16 +368,23 @@ class Driver:
     def decide(self, here, dulu, others, now, push=True):
         """
         Args:
-            push: Whether to push once she stands right, or only go there
+            push: Whether to push once she is near, or only go there
 
         Returns:
             tuple: (degrees to run in or None to stand, whether that pushes the Dulu, place she is on the way to)
         """
-        if (not self.pushing or self.held is None or math.dist(here, dulu) > FLEE
-                or math.dist(self.held[1], dulu) > HELD_METRES):
-            self.held = now, dulu
+        if self.held is None or math.dist(self.held[0], dulu) > HELD_METRES:
+            self.held = dulu, 0.
+        elif math.dist(here, dulu) < HELD_NEAR:
+            self.held = self.held[0], self.held[1] + min(now - self.last, 1.)
+        self.last = now
         heading, place = self._decide(here, dulu, others, push)
         return heading, self.pushing, place
+
+    def cornered(self, dulu):
+        """Whether it does not move any more although she is near."""
+        return (self.held is not None and self.held[1] > HELD_SECONDS
+                and math.dist(self.held[0], dulu) <= HELD_METRES)
 
     def block(self, point, radius):
         """Something stands there that is not in the data. Never the way into the pen"""
@@ -364,27 +401,21 @@ class Driver:
         j, i = np.unravel_index(int(np.argmin(gap)), gap.shape)
         return float(x[j, i]), float(z[j, i])
 
-    def cornered(self, dulu, now):
-        """Whether pushing does not move the Dulu any more."""
-        return (self.held is not None and now - self.held[0] > HELD_SECONDS
-                and math.dist(self.held[1], dulu) <= HELD_METRES)
-
     def _decide(self, here, dulu, others, push):
+        heading = None
+        if push and math.dist(here, dulu) < NEAR + self.pushing:
+            heading = self.drive.heading(here, dulu)
+        self.pushing = heading is not None
+        if self.pushing:
+            self.keep = self.field = None
+            return heading, dulu
         if (self.field is None or math.dist(self.target, dulu) > 1.2
                 or not np.isfinite(self.ground.at(self.field, [self.ground.nearest(here)])[0])):
-            self.field = self.drive.stand(here, dulu, others, None if self.pushing else self.keep)
-            self.target = dulu
+            self.field, self.target = self.drive.stand(here, dulu, others, self.keep), dulu
         way_out = self._way_out(here)
         if way_out is not None:
-            self.pushing = False
             return math.degrees(math.atan2(way_out[0] - here[0], way_out[1] - here[1])) % 360, way_out
-        to, place = self.ground.down(self.field, here)
-        heading, cost = self.drive.heading(here, dulu)
-        self.pushing = push and self.drive.ready(self.field, here, dulu, cost, self.keep and place, self.pushing)
-        if self.pushing:
-            self.keep = None
-            return heading, dulu
-        self.keep = place
+        to, self.keep = self.ground.down(self.field, here)
         if math.dist(to, here) <= .3:
             return None, self.keep
         return math.degrees(math.atan2(to[0] - here[0], to[1] - here[1])) % 360, self.keep

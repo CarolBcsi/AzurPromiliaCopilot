@@ -2,12 +2,14 @@
 model of the game (dulu_game)."""
 import copy
 import math
+import random
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from tasks.explore.minigames import dulu, dulu_herd, escort
+from dev_tools import dulu_values
+from tasks.explore.minigames import dulu, dulu_herd, dulu_plan, escort
 from tasks.explore.minigames.camera_track import CameraTrack
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.dulu_field import Ground
@@ -20,11 +22,13 @@ from tasks.explore.minigames.dulu_herd import (
     follow,
     landmark_camera,
     posts,
+    prepare,
     towards,
     walk_to,
 )
 from tasks.explore.minigames.dulu_pens import PENS
-from tasks.explore.minigames.dulu_plan import Driver
+from tasks.explore.minigames.dulu_plan import Drive, Driver
+from tasks.map.resource.resource import bearing
 from tasks.map.route.walk import load_walk
 from tasks.map.world.world import FAILED
 from tests.explore.dulu_game import Errors, Game, parts
@@ -184,14 +188,91 @@ def test_the_same_ground_blocked_twice_keeps_its_first_walls():
     assert (ground.free == before).all()
 
 
+def pen_parts(plid):
+    spec = minigame_spec(plid)
+    pen, animals = parts(spec)
+    cone, radius, rails = PENS[plid]
+    return spec, pen, animals, cone, radius, [*rails, *posts(spec, pen)], load_walk(spec.plane).mesh
+
+
+@pytest.mark.parametrize('plid', [plid for plid in sorted(PENS) if plid != 20112])
+def test_the_plan_of_a_pen_was_made_from_its_data(plid):
+    # If this fails the game data or the rules changed: dev_tools.dulu_values makes the plans again
+    spec, pen, animals, cone, radius, rails, mesh = pen_parts(plid)
+    values = dulu_plan.load(plid, dulu_plan.key(pen, cone, radius, rails, mesh))
+    assert values is not None
+    drive = Drive(Ground(pen, rails, mesh), radius, cone, values)
+    sides = np.arange(0, 360, 10)
+    for x, z, _ in animals:
+        # From some side of its first place every Dulu can be brought in, and it takes longer from others
+        seconds = drive.left(np.array([towards((x, z), a, 8.) for a in sides]), np.full((len(sides), 2), (x, z)))
+        assert 2. < seconds.min() < 30. and seconds[seconds < 100.].max() > seconds.min() + 2.
+
+
+@pytest.mark.parametrize('change', ['cone', 'fence', 'post', 'ground', 'rules'])
+def test_a_plan_made_from_other_data_is_not_used(monkeypatch, change):
+    _, pen, _, cone, radius, rails, mesh = pen_parts(20113)
+    key = dulu_plan.key(pen, cone, radius, rails, mesh)
+    assert key == dulu_plan.key(pen, cone, radius, list(rails), mesh)
+    if change == 'cone':
+        cone += 15
+    elif change == 'fence':
+        rails = [(rails[0][0] + .1, *rails[0][1:]), *rails[1:]]
+    elif change == 'post':
+        rails = rails[:-1]
+    elif change == 'ground':
+        mesh = copy.copy(mesh)
+        mesh.vertex_y = mesh.vertex_y + .2
+    else:
+        monkeypatch.setattr(dulu_plan, 'SPEED', 5.5)
+    other = dulu_plan.key(pen, cone, radius, rails, mesh)
+    assert other != key
+    said = []
+    monkeypatch.setattr(dulu_plan.logger, 'warning', said.append)
+    assert dulu_plan.load(20113, other) is None
+    assert len(said) == 1 and '20113' in said[0]
+
+
+def test_a_plan_solved_kept_and_read_again(monkeypatch, tmp_path):
+    # An open pen on flat ground: behind the Dulu she only has to run at it, before it she has to get round first
+    ground = Ground((0., 0., 0.), (), None)
+    value, sweeps = dulu_values.solve(ground, 2., 30, 5.)
+    assert sweeps < dulu_values.SWEEPS
+    dulu_plan.save(1, 'key', value, tmp_path)
+    drive = Drive(ground, 2., 30, dulu_plan.load(1, 'key', tmp_path))
+    dulu = np.array([[0., 5.]] * 2)
+    behind, before = drive.left(np.array([[0., 11.], [0., -1.]]), dulu)
+    assert behind < 1.5 and before > behind + 2.
+    assert abs((drive.heading((0., 11.), (0., 5.)) + 180.) % 360. - 0.) < 30.
+    # Between two places of the grid it changes little
+    near = drive.left(np.array([[0., 11.]] * 5), np.array([[x, 5.] for x in (0., .1, .2, .3, .4)]))
+    assert np.abs(np.diff(near)).max() < .15
+
+
+def test_a_dulu_she_is_near_without_moving_it_stands_in_a_corner(driver):
+    herder = again(driver)
+    dulu = parts(minigame_spec(12040))[1][0][:2]
+    near, far = towards(dulu, 0., 6.), towards(dulu, 0., 12.)
+    now = 0.
+    # She goes to and fro, out of its reach it may stand as long as it likes
+    for here, seconds in ((far, 9.), (near, 2.5), (far, 9.), (near, 1.)):
+        for _ in range(round(seconds / .5)):
+            herder.decide(here, dulu, (), now)
+            now += .5
+            assert not herder.cornered(dulu)
+    for _ in range(4):
+        herder.decide(near, dulu, (), now)
+        now += .5
+    assert herder.cornered(dulu)
+    herder.decide(near, towards(dulu, 180., 2.), (), now)
+    assert not herder.cornered(dulu)
+
+
 @pytest.fixture(scope='module')
 def driver():
-    """12040's plan on a flat ground, some seconds of work"""
-    patch = pytest.MonkeyPatch()
+    """12040's plan"""
     spec = minigame_spec(12040)
-    game = Game(spec, 0, patch)
-    patch.undo()
-    return game.driver
+    return prepare(spec, *parts(spec))
 
 
 def again(driver):
@@ -292,37 +373,127 @@ def test_a_round_whose_hud_left_is_won_only_with_time_and_the_last_dulu_at_the_p
 
 
 # ---- what is in her way ----
-def test_she_jumps_where_she_is_held_up_and_goes_round_what_stays():
+def test_she_jumps_where_she_is_held_up_then_goes_round_it_then_back():
     jumps, blocked = [], []
     feet = Feet(SimpleNamespace(joystick=SimpleNamespace(jump=lambda: jumps.append(1))),
                 lambda point, radius: blocked.append((point, radius)))
     # She gets on
     for k in range(10):
-        feet.run((0., k * 1.2), 0., k * .4)
+        here = 0., k * 1.2
+        assert feet.way_back(here, k * .4) is None
+        feet.run(here, 0., k * .4)
     assert not jumps and not blocked
-    at = 0., 9 * 1.2
-    for k in range(10, 32):
-        feet.run(at, 0., k * .4)
-    # Once a step, then an obstacle ahead, larger as long as she stays there
+    # Held up there: once a jump, then an obstacle ahead, larger each time, then back the way she came
+    k, back = 10, None
+    while back is None and k < 40:
+        back = feet.way_back(here, k * .4)
+        if back is None:
+            feet.run(here, 0., k * .4)
+        k += 1
     assert len(jumps) == 1
-    sizes = [r for _, r in blocked]
-    assert sizes[:3] == [.6, 1.2, 2.4] and max(sizes) == 2.4
-    assert all(p[1] > at[1] for p, _ in blocked)
+    assert [radius for _, radius in blocked] == [.6, 1.2, 2.4]
+    assert all(point[1] > here[1] for point, _ in blocked)
+    assert back == pytest.approx(180.)
+    # Until she is there, or for BACK_SECONDS
+    place, until = feet.back
+    assert dulu_herd.BACK < math.dist(place, here) < dulu_herd.BACK + 1.3
+    assert feet.way_back((place[0], place[1] + .5), k * .4) is None
+    feet.back = place, until
+    assert feet.way_back(here, until + .1) is None
     # Standing on purpose is no hold-up
     feet.stood()
-    feet.run(at, 0., 99.)
+    feet.run(here, 0., 99.)
     assert len(jumps) == 1
 
 
-def test_no_obstacle_closes_the_way_into_the_pen(driver):
+@pytest.fixture
+def standing(monkeypatch, driver):
+    """She stands 14 m from a Dulu that stands at a fence of 12040, on its outer side"""
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver), errors=Errors(posts=0, steps=0))
+    pen, animals = parts(game.spec)
+    herd = HerdRound(game, game.spec, pen, animals, game.duration, game.driver)
+    ground = game.driver.ground
+    x, z, along, half, _ = PENS[12040][2][0]
+    out = max((towards((pen[0] + x, pen[1] + z), along + side, .8) for side in (90., 270.)),
+              key=lambda p: math.dist(p, pen[:2]))
+    out = ground.nearest(out)
+    middle = pen[0] + x, pen[1] + z
+    herd.here = towards(out, bearing(middle, out), 14.)
+    herd.herd = [Dulu(out, home=out)]
+    herd.target = herd.herd[0]
+    return herd, ground, out, towards(middle, bearing(out, middle), .7)
+
+
+def test_a_dulu_at_a_fence_stays_on_its_side_of_it(standing):
+    herd, ground, out, inside = standing
+    assert not ground.line(out, inside)
+    camera = bearing(herd.here, out) + 4.
+    rng = random.Random(3)
+    places = []
+    for _ in range(40):
+        # Read .7 m to and fro, across the fence and back
+        read = out[0] + rng.uniform(-.7, .7), out[1] + rng.uniform(-.7, .7)
+        far, rel = math.dist(herd.here, read), math.radians(bearing(herd.here, read) - camera + 4.)
+        x = 640 + 600 * far * math.sin(rel) / (far * math.cos(rel) + 5.25)
+        herd.assign([Marker(x, 360, int(far))], herd.here, camera, .4)
+        places.append(herd.herd[0].position)
+    assert all(ground.is_free([p])[0] and ground.line(out, p) for p in places)
+    # And she does not turn round for it
+    assert max(math.dist(a, b) for a, b in zip(places, places[1:])) < .6
+
+
+@pytest.mark.parametrize('side', [0., -60., 60., 120., 180.])
+def test_she_does_not_run_up_to_a_dulu_a_wall_holds(standing, side):
+    # 20002, simulated: up to 1 m, past it, and it fled the way it came
+    herd, ground, out, inside = standing
+    here, nearest = towards(out, bearing(inside, out) + side, 9.), 99.
+    for k in range(24):
+        heading, push, _ = herd.driver.decide(here, out, (), k * .5)
+        for _ in range(5 if heading is not None else 0):
+            on = towards(here, heading, .425)
+            here = on if ground.is_free([on])[0] else here
+        nearest = min(nearest, math.dist(here, out))
+    assert 2. < nearest < 8.
+
+
+def test_a_dulu_read_far_behind_a_fence_did_go_round_it(standing):
+    herd, ground, out, inside = standing
+    beyond = ground.nearest(towards(out, bearing(out, inside), 3.5))
+    assert math.dist(herd.same_side(out, beyond), beyond) < .5
+
+
+@pytest.mark.parametrize('degrees', range(0, 360, 45))
+def test_an_obstacle_beside_the_pen_leaves_a_way_in(driver, degrees):
+    # The largest one, as near as it can be
     herder = again(driver)
     pen, radius = herder.ground.centre, herder.drive.radius
-    animals = [a[:2] for a in parts(minigame_spec(12040))[1]]
-    for degrees in range(0, 360, 10):
-        herder.block(towards(pen, degrees, radius + 2.4), 2.4)
+    herder.block(towards(pen, degrees, radius + 1.), 2.4)
     assert herder.ground.is_free([towards(pen, d, radius) for d in range(0, 360, 10)]).any()
-    ground = driver.ground
-    assert max(ground.at(ground.to_pen(radius), animals)) < 60.
+    animals = [a[:2] for a in parts(minigame_spec(12040))[1]]
+    assert max(herder.ground.at(herder.ground.to_pen(radius), animals)) < 60.
+
+
+@pytest.mark.parametrize('degrees', [-120., -60., 60., 120.])
+def test_she_stays_on_her_way_while_the_view_turns(monkeypatch, driver, degrees):
+    # 20111, 12-24 15:36:55: 125 degrees to turn, two seconds later she stood 5 m beside the way
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver),
+                errors=Errors(posts=0, steps=0, slow=0., flip=0., turn_weak=0., turn_spread=0.))
+    game.free = lambda place: True
+    herd = HerdRound(game, game.spec, game.pen, parts(game.spec)[1], game.duration, game.driver)
+    monkeypatch.setattr(herd.driver, 'decide', lambda here, dulu, others, now, push=True: (90., False, (999., 0.)))
+    game.turning = 0., 0., -9.
+    turns = [degrees]
+    monkeypatch.setattr(herd, 'turn_to', lambda *args: turns.pop() if turns and game.now > 5. else 0.)
+    start = None
+    for _ in game.loop():
+        if turns:
+            start, since = game.here, game.now
+        elif game.now > since + 3.:
+            break
+        if herd.look():
+            herd.step()
+    assert game.here[0] - start[0] > 8.
+    assert abs(game.here[1] - start[1]) < 2.
 
 
 def test_a_step_is_jumped_up(monkeypatch, driver):
@@ -368,18 +539,44 @@ def test_the_way_from_the_tent_to_guagua(monkeypatch, plid, mesh):
         x, z = ground.x + pen[0] - npc[0], ground.z + pen[1] - npc[1]
         way = ground.spread(np.where(np.hypot(x, z) < 1.9, 0., np.inf))
         assert not np.isfinite(ground.at(way, [spec.pos[:2]])[0])
-    game = Game(spec, 3, monkeypatch, driver=Driver(SimpleNamespace(ground=ground, radius=radius)))
+    game = Game(spec, 3, monkeypatch, flat=True, driver=Driver(SimpleNamespace(ground=ground, radius=radius)))
     game.here = game.ground.nearest(spec.pos[:2])
     assert walk_to(game, spec, game.driver, npc)
     assert math.dist(game.here, npc[:2]) < 3.5 and game.now < 20.
     assert game.orders[-1][1] is None
 
 
+def test_the_last_metres_at_a_walk_are_no_hold_up(monkeypatch):
+    spec = minigame_spec(12040)
+    pen, _ = parts(spec)
+    npc = spec.object_world_pos(spec.objects_by_tag('npc')[0])
+    ground = Ground(pen, PENS[12040][2], None)
+    for seed in range(5):
+        game = Game(spec, seed, monkeypatch, flat=True, driver=Driver(SimpleNamespace(ground=ground, radius=2.)),
+                    errors=Errors(posts=0, steps=0))
+        monkeypatch.setattr(game.joystick, 'jump', lambda: pytest.fail('jumped'))
+        monkeypatch.setattr(game.driver, 'block', lambda *args: pytest.fail('taken for an obstacle'))
+        game.here = game.ground.nearest(towards(npc, 72. * seed, 7.))
+        assert walk_to(game, spec, game.driver, npc)
+
+
+def test_a_cliff_is_no_way_where_the_mesh_has_holes():
+    ground = Ground((0., 0., 0.), (), None)
+    ground.height = np.where(ground.x < 0., 0., -4.)
+    ground.height[(np.abs(ground.x) < 2.) & (ground.z > 20.)] = np.nan
+    ground.free = ground.open & ~np.isnan(ground.height)
+    ground._link()
+    start = np.where(np.hypot(ground.x - 10., ground.z) < 1., 0., np.inf)
+    assert not np.isfinite(ground.at(ground.spread(start), [(-10., 0.)])[0])
+    # Round by the hole, not over the edge
+    assert ground.at(ground.off_mesh().spread(start), [(-10., 0.)])[0] > 40.
+
+
 def test_no_way_to_guagua_ends_with_the_stick_up(monkeypatch):
     spec = minigame_spec(12040)
     pen, _ = parts(spec)
     ground = Ground(pen, PENS[12040][2], None)
-    game = Game(spec, 0, monkeypatch, driver=Driver(SimpleNamespace(ground=ground, radius=2.)))
+    game = Game(spec, 0, monkeypatch, flat=True, driver=Driver(SimpleNamespace(ground=ground, radius=2.)))
     game.here = spec.pos[:2]
     # Nothing moves her
     monkeypatch.setattr(game, 'move', lambda place, heading, metres: place)

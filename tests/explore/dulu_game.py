@@ -17,6 +17,7 @@ from tasks.explore.minigames.dulu_field import Ground
 from tasks.explore.minigames.dulu_herd import HerdRound, Marker, posts, prepare
 from tasks.explore.minigames.dulu_pens import PENS
 from tasks.map.control.waypoint import GotoController
+from tasks.map.route.walk import load_walk
 
 TICK = .05
 
@@ -113,12 +114,11 @@ class Bird:
 class Game:
     """What HerdRound needs of the UI, over a model of the round."""
 
-    def __init__(self, spec, seed, monkeypatch, errors=None, mesh=None, driver=None):
+    def __init__(self, spec, seed, monkeypatch, errors=None, flat=False, driver=None):
         self.spec, self.rng, self.errors = spec, random.Random(seed), errors or Errors()
         self.pen, animals = parts(spec)
         self.cone, self.radius, rails = PENS[spec.id]
-        self.mesh = mesh
-        self.ground = Ground(self.pen, [*rails, *posts(spec, self.pen)], mesh)
+        self.ground = Ground(self.pen, [*rails, *posts(spec, self.pen)], None if flat else load_walk(spec.plane).mesh)
         self.birds = [Bird(tuple(a[:2])) for a in animals]
         for bird in self.birds:
             x, z = self.ground.x + self.pen[0] - bird.home[0], self.ground.z + self.pen[1] - bird.home[1]
@@ -128,10 +128,10 @@ class Game:
         self.now, self.duration = 0., float(spec.parsed_params()['gameDuration'])
         self.pitch, self.jumped, self.edges = self.rng.uniform(.26, .34), -9., []
         self.clutter()
-        self.driver = driver or prepare(self, spec, self.pen, animals)
+        self.driver = driver or prepare(spec, self.pen, animals)
         # (from, degrees, start) of the last turn of the camera
         self.turning = self.rng.uniform(0, 360), 0., -9.
-        self.stick, self.orders, self.facing = None, [], None
+        self.stick, self.speed, self.orders, self.facing = None, 0., [], None
         self.map_camera = None
         self.trace = []
         self.device = SimpleNamespace(image=None)
@@ -215,12 +215,12 @@ class Game:
         for _ in range(round(seconds / TICK)):
             self.now += TICK
             while self.orders and self.orders[0][0] <= self.now:
-                self.stick = self.orders.pop(0)[1]
+                _, self.stick, self.speed = self.orders.pop(0)
             if self.stick is not None:
                 # Seen from the camera: she turns with it
                 heading = (self.stick + self.view + GotoController.CONE_OFFSET) % 360
                 self.facing = heading
-                to = self.move(self.here, math.radians(heading), 4.25 * TICK)
+                to = self.move(self.here, math.radians(heading), self.speed * TICK)
                 if not self.up(self.here, to) or 0. <= self.now - self.jumped < .7:
                     self.here = to
             for bird in self.birds:
@@ -229,10 +229,10 @@ class Game:
 
     # ---- hands ----
     def steer(self, heading, run=False):
-        self.order(heading - self.joystick.camera)
+        self.order(heading - self.joystick.camera, 4.25 if run else 1.3)
 
-    def order(self, stick):
-        self.orders.append((self.now + max(.1, self.rng.gauss(self.errors.hand, .06)), stick))
+    def order(self, stick, speed=0.):
+        self.orders.append((self.now + max(.1, self.rng.gauss(self.errors.hand, .06)), stick, speed))
 
     def camera_turn(self, degrees):
         e, rng = self.errors, self.rng
@@ -256,12 +256,6 @@ class Game:
 
     def is_in_main(self):
         return True
-
-    def _has_nav_context(self):
-        return self.mesh is not None
-
-    def nav_walk(self, plane):
-        return SimpleNamespace(mesh=self.mesh)
 
     def fix(self, *args, **kwargs):
         e, rng = self.errors, self.rng
@@ -287,8 +281,10 @@ class Game:
             if shown:
                 read.append(Marker(640 + side / ahead * 600 + rng.gauss(0, 6), 360, metres))
             else:
-                # On the ellipse, where the direction puts it
-                ring = math.atan2(side, self.pitch * (ahead - 5.25)) + math.radians(rng.gauss(0, e.rim))
+                # On the ellipse, where the direction and the height over hers put it
+                up = float(np.subtract(*self.ground.at(self.ground.height, [bird.place, self.here])))
+                up = self.pitch * (ahead - 5.25) + dulu_herd.RIM_UP * (0. if math.isnan(up) else up)
+                ring = math.atan2(side, up) + math.radians(rng.gauss(0, e.rim))
                 read.append(Marker(638 + 416 * math.sin(ring), 364 - 234 * math.cos(ring), metres,
                                    'right' if side > 0 else 'left'))
         if rng.random() < e.ghost:

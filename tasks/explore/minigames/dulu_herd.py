@@ -21,10 +21,11 @@ from tasks.chest.indicator import HELD_AXES, HELD_CENTRE, arrow_side
 from tasks.explore.minigames.camera_track import CameraTrack
 from tasks.explore.minigames.dulu_field import HALF, LAYER, Ground
 from tasks.explore.minigames.dulu_pens import PENS
-from tasks.explore.minigames.dulu_plan import FLEE, RUN_SPEED, Drive, Driver
+from tasks.explore.minigames.dulu_plan import FLEE, RUN_SPEED, Drive, Driver, key, load
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.objects import load_objects
+from tasks.map.route.walk import load_walk
 
 # The countdown over the score panel, minutes and seconds; an activity icon covers the hundredths
 OCR_HERD_CLOCK = Ocr((542, 40, 652, 70), name='OCR_T26_CLOCK')
@@ -41,12 +42,20 @@ HUD_LOST = 1.5
 # Seconds from an order to the character's answer in the picture. With .28 of the look that is 0.6 from what is seen to
 # what is done about it, she runs 2.5 m on meanwhile (20111, 12-24)
 HAND = .32
+# Seconds between two orders
+ORDERS = .5
 # Seconds without its marker after which a Dulu is not pushed any more, and more of them for every turn of the search
 UNSEEN, SEARCH = 1.6, 1.3
 # Metres a marker may be off its Dulu's expected place before a second look has to confirm it, for one at the rim and
 # one on screen (2 of 1800 distances were misread, but a Dulu held up by a wall is quickly far from where it should be),
 # and metres between the two looks, it runs on meanwhile
 DOUBT, DOUBT_SHOWN, AGREE = 3.5, 9., 7.
+# How much a new reading of its place counts, for one she moves and for one out of her reach: that one stands, and the
+# readings go .5 m to and fro. Beside a fence they fell on either side of it, and she turned round on every look for a
+# minute (simulated, 20111). One STROLLS metres off counts as moved, it walks home
+READ, READ_STILL, STROLLS = .6, .2, 1.5
+# Metres from what was read to a place on the side of the fence it was on up to which it is taken to be there still
+SAME_SIDE = 1.2
 # Degrees of one turn of the view, a single drag, and when it turns: from .2 s after its start, for 1.1 s (39 drags of
 # 12-22). How far a drag turns is measured by the walks (CameraDrag): here the stick is held, nothing is measured
 TURN_MOST = 126.
@@ -60,8 +69,10 @@ ASIDE, ASIDE_MOST = .3, 25.
 NO_MARKER = 12.
 # She runs for this long and does not get on, metres: a step she can only jump up (the pier of 20111), or something that
 # is not in the data. The jump first, then a way round it: how much of the ground is taken for it, more every time
-STUCK_SECONDS, STUCK_METRES = 1.1, 1.
-IN_THE_WAY = .6
+STUCK_SECONDS, STUCK_METRES, STUCK_TURN = 1.1, 1., 60.
+IN_THE_WAY, MOST_IN_THE_WAY = .6, 2.4
+# Held up there once more: metres back the way she came, for at most so many seconds, and round it from there
+BACK, BACK_SECONDS = 3.5, 2.
 # Half the width of what stands in the open, metres
 POSTS = {'ore': .9, 'stone': .5, 'tree': .4, 'npc': .25}
 # Metres from the pen beyond which a Dulu is left to walk home (more if its home is further), and for how many seconds.
@@ -249,25 +260,44 @@ def posts(spec, pen):
 
 
 class Feet:
-    """She runs and stays where she is: jump, and if that does not help take it for an obstacle"""
+    """
+    She runs and stays where she is: jump, and if that does not help take it for an obstacle, a larger one each time.
+    If that does not help either she stands in a corner of it: back the way she came
+    """
 
     def __init__(self, ui, block):
         self.ui, self.block = ui, block
-        # (time, place) since when she does not get on, and if she jumped there
+        # (time, place, heading) since when she does not get on, and if she jumped there
         self.held, self.jumped = None, False
         # (place, radius) of what was last taken for an obstacle
         self.blocked = None
+        # Where she was, a place every half metre, and (place, until when) she goes back to
+        self.trail, self.back = [], None
 
     def stood(self):
         self.held, self.jumped = None, False
 
+    def way_back(self, here, now):
+        """
+        Returns:
+            float: Degrees to run in while she goes back, None else
+        """
+        if not self.trail or math.dist(self.trail[-1], here) > .5:
+            self.trail = [*self.trail[-30:], here]
+        if self.back is None or now > self.back[1] or math.dist(here, self.back[0]) < 1.:
+            self.back = None
+            return None
+        return bearing(here, self.back[0])
+
     def run(self, here, heading, now):
-        if self.held is None or math.dist(self.held[1], here) > STUCK_METRES:
-            self.held, self.jumped = (now, here), False
+        if (self.held is None or math.dist(self.held[1], here) > STUCK_METRES
+                or abs(angle_diff(heading, self.held[2])) > STUCK_TURN):
+            # Turned round she is at the same place for a second as well
+            self.held, self.jumped = (now, here, heading), False
             return
         if now - self.held[0] < STUCK_SECONDS:
             return
-        self.held = now, here
+        self.held = now, here, heading
         if not self.jumped:
             logger.info(f'T26: held up at ({here[0]:.1f}, {here[1]:.1f}), jump')
             self.jumped = True
@@ -275,7 +305,13 @@ class Feet:
             return
         radius = IN_THE_WAY
         if self.blocked is not None and math.dist(self.blocked[0], here) < 3.:
-            radius = min(2 * self.blocked[1], 2.4)
+            if self.blocked[1] >= MOST_IN_THE_WAY:
+                place_ = next((p for p in reversed(self.trail) if math.dist(p, here) > BACK), None)
+                if place_ is not None:
+                    logger.info(f'T26: still held up, back to ({place_[0]:.1f}, {place_[1]:.1f})')
+                    self.back, self.blocked = (place_, now + BACK_SECONDS), None
+                    return
+            radius = min(2 * self.blocked[1], MOST_IN_THE_WAY)
         self.blocked = here, radius
         logger.info(f'T26: something of {radius} m in the way at {heading:.0f}°')
         self.block(towards(here, heading, radius + .2), radius)
@@ -314,6 +350,7 @@ def walk_to(ui, spec, driver, to, metres=1.9, timeout=40.):
             if fix.position is None or track.read() is None:
                 if seen.reached():
                     ui.joystick.release()
+                    feet.stood()
                 continue
             seen.reset()
             here = tuple(fix.position[:2])
@@ -324,32 +361,38 @@ def walk_to(ui, spec, driver, to, metres=1.9, timeout=40.):
             if not np.isfinite(ground.at(field, [ground.nearest(here)])[0]):
                 logger.warning(f'T26 pl={spec.id}: no way round the fences from {here}')
                 return False
-            heading = bearing(here, ground.down(field, here)[0])
-            feet.run(here, heading, now)
+            heading, run = feet.way_back(here, now), math.dist(here, to[:2]) > 4.
+            if heading is None:
+                heading = bearing(here, ground.down(field, here)[0])
+                if run:
+                    feet.run(here, heading, now)
+                else:
+                    # The last metres at 1.3 m/s: slower than what counts as held up
+                    feet.stood()
             ui.joystick.camera = (track.read() + GotoController.CONE_OFFSET) % 360
-            ui.joystick.steer(heading, run=math.dist(here, to[:2]) > 4.)
+            ui.joystick.steer(heading, run=run)
         logger.warning(f'T26 pl={spec.id}: not at Guagua after {timeout:.0f} s')
         return False
     finally:
         ui.joystick.release()
 
 
-def prepare(ui, spec, pen, animals):
+def prepare(spec, pen, animals):
     """
-    Everything about a pen that does not change: its ground and the values of every place. Takes some seconds, so it
-    is done before the round is started.
+    Everything about a pen that does not change: its ground and the values of every place, read from a file.
 
     Returns:
-        Driver:
+        Driver: None without a plan for this pen
     """
     cone, radius, rails = PENS[spec.id]
-    walk = ui.nav_walk(spec.plane) if ui._has_nav_context() else None
-    started = time.monotonic()
-    ground = Ground(pen, [*rails, *posts(spec, pen)], walk.mesh if walk is not None else None)
-    way = ground.at(ground.to_pen(radius), [a[:2] for a in animals])
-    drive = Drive(ground, radius, cone, far=float(max(way)) + 12.)
-    logger.info(f'T26 pl={spec.id}: way into the pen {[round(float(w)) for w in way]} m, '
-                f'planned in {time.monotonic() - started:.1f}s')
+    mesh = load_walk(spec.plane).mesh
+    ground = Ground(pen, [*rails, *posts(spec, pen)], mesh)
+    values = load(spec.id, key(pen, cone, radius, ground.rails, mesh))
+    if values is None:
+        return None
+    drive = Drive(ground, radius, cone, values)
+    logger.info(f'T26 pl={spec.id}: way into the pen '
+                f'{[round(float(w)) for w in ground.at(drive.way, [a[:2] for a in animals])]} m')
     return Driver(drive)
 
 
@@ -379,6 +422,8 @@ class HerdRound:
         self.now = self.seen = time.monotonic()
         # (bearing seen from the camera, time) of the run going on
         self.run = None
+        # (time, bearing seen from the camera or None to stand) of the last orders
+        self.sent = []
         # (camera before, degrees, start) of the last turn
         self.turned = None
         self.sweeps = 0
@@ -444,7 +489,6 @@ class HerdRound:
                 d.spawn = None
         if self.turning():
             # What is on the screen moves, the camera is where the drag takes it
-            ui.map_camera = (self.camera(self.lag()) + GotoController.CONE_OFFSET) % 360
             camera = self.camera()
             if fix.camera is not None and abs(angle_diff(fix.camera, camera)) <= ASIDE_MOST:
                 camera = fix.camera
@@ -462,7 +506,6 @@ class HerdRound:
         camera = self.camera()
         if camera is None:
             return False
-        ui.map_camera = (camera + GotoController.CONE_OFFSET) % 360
         self.measure_pitch(markers, here, camera)
         self.assign(markers, here, camera, self.now - before)
         return True
@@ -502,6 +545,7 @@ class HerdRound:
     def assign(self, markers, here, camera, seconds, turning=False):
         """Markers to their Dulu. One far from where it should be counts once a second look agrees."""
         expected = [(d, d.position, d.missed) for d in self.herd]
+        reach = {id(d) for d in self.herd if math.dist(here, d.position) < FLEE + 1.5}
         shown = {id(d) for d in follow(self.herd, markers, here, camera, seconds, up=lambda d: self.up(d.position),
                                        pitch=self.pitch, turning=turning)}
         for d, place_, missed in expected:
@@ -512,8 +556,11 @@ class HerdRound:
                 # The rim tells the distance only
                 gap = abs(math.dist(here, place_) - math.dist(here, d.position))
             if gap <= DOUBT:
-                if id(d) in shown:
-                    d.position = tuple(.4 * p + .6 * q for p, q in zip(place_, d.position))
+                still = id(d) not in reach and gap < STROLLS
+                if still or id(d) in shown:
+                    share = READ_STILL if still else READ
+                    d.position = self.same_side(
+                        place_, tuple((1 - share) * p + share * q for p, q in zip(place_, d.position)))
                 d.doubt = None
             elif gap <= DOUBT_SHOWN and id(d) in shown:
                 d.doubt = None
@@ -521,6 +568,20 @@ class HerdRound:
                 d.doubt, d.position, d.missed = d.position, place_, missed + seconds
             else:
                 d.doubt = None
+
+    def same_side(self, last, place_):
+        """A Dulu does not go through a fence: the free place nearest to the one read, on the side it was on if near"""
+        ground = self.driver.ground
+        last = ground.nearest(last)
+        if ground.is_free([place_])[0] and ground.line(last, place_):
+            return place_
+        turns = np.arange(16) * math.pi / 8
+        for metres in np.arange(.3, SAME_SIDE + .01, .3):
+            near = np.stack([place_[0] + metres * np.sin(turns), place_[1] + metres * np.cos(turns)], 1)
+            for p in near[ground.is_free(near)]:
+                if ground.line(last, p):
+                    return tuple(map(float, p))
+        return ground.nearest(place_)
 
     def _delivered(self, count):
         for _ in range(count - self.count):
@@ -535,6 +596,10 @@ class HerdRound:
     def stand(self):
         self.ui.joystick.release()
         self.run = None
+        self.order(None)
+
+    def order(self, stick):
+        self.sent = [*self.sent[-9:], (time.monotonic(), stick)]
 
     def turning(self):
         return self.turned is not None and self.now - self.turned[2] < DRAG_START + DRAG_SECONDS
@@ -546,27 +611,89 @@ class HerdRound:
         start, degrees, since = self.turned
         return start + degrees * min(1., max(0., (self.now + ahead - since - DRAG_START) / DRAG_SECONDS))
 
-    def turn(self, off):
-        """Turn the view by some degrees, she runs on meanwhile."""
+    def turn(self, off, heading=None):
+        """
+        Turn the view by some degrees.
+
+        Args:
+            heading: Degrees on the map to run in meanwhile, None to stand
+        """
         camera = self.track.read()
         off = max(-TURN_MOST, min(TURN_MOST, off))
-        logger.info(f'T26 pl={self.spec.id}: turn the view by {off:.0f}°')
         self.turned = camera, off, time.monotonic()
+        if heading is not None:
+            self.steer(heading)
+        logger.info(f'T26 pl={self.spec.id}: turn the view by {off:.0f}°')
         self.ui.joystick.camera_turn(off)
         self.track.turned((camera + off) % 360)
         if self.run:
             self.run = self.run[0], self.turned[2] + DRAG_START + DRAG_SECONDS
 
+    def steer(self, heading):
+        """
+        Run in a direction of the map. The stick holds one of the screen and she turns with the view: what counts is
+        where that is half way to the next order (20111, 12-24 15:36:55: 5 m beside the way after a turn by 125
+        degrees, and 52 turns in that round).
+
+        Returns:
+            bool: Whether this is another direction on the screen than before
+        """
+        ui = self.ui
+        ui.map_camera = (self.camera(self.lag() + ORDERS / 2) + GotoController.CONE_OFFSET) % 360
+        ui.joystick.camera = ui.map_camera
+        ui.joystick.steer(heading, run=True)
+        stick = (heading - ui.map_camera) % 360
+        self.order(stick)
+        if self.run is not None and abs(angle_diff(stick, self.run[0])) <= 8.:
+            return False
+        self.run = stick, self.now
+        return True
+
+    def runs_on(self, seconds):
+        """
+        Where she will be some seconds after the picture. The last order counts only from HAND after it on, until then
+        the one before: with the last one alone she was taken to be 1.3 m further on whenever she had just turned
+        round, and turned round again.
+        """
+        at, end = self.here, self.now + seconds
+        for (since, stick), (until, _) in zip(self.sent, [*self.sent[1:], (math.inf, None)]):
+            start, stop = max(self.now, since + HAND), min(end, until + HAND)
+            if stop <= start or stick is None:
+                continue
+            to = towards(at, stick + self.camera((start + stop) / 2 - self.now) + GotoController.CONE_OFFSET,
+                         RUN_SPEED * (stop - start))
+            if not self.driver.ground.line(at, to):
+                break
+            at = to
+        return at
+
+    def turn_to(self, push, heading, place_):
+        """
+        Returns:
+            float: Degrees to turn the view by now, 0 to leave it
+        """
+        if self.turning():
+            return 0.
+        view, dulu = self.camera() - 4., self.target.position
+        if push or heading is None:
+            off = angle_diff(bearing(self.here, dulu), view)
+        elif math.dist(self.here, place_) > 5. and (self.turned is None or self.now - self.turned[2] > 5.):
+            # Look early to where the Dulu will be once she arrives, one turn instead of three
+            off = angle_diff(bearing(place_, dulu), view)
+        else:
+            return 0.
+        return off if abs(off) > VIEW else 0.
+
     def choose(self):
         """The Dulu that takes the least time, once chosen it stays until it is in or can't be found."""
         if self.target in self.herd and self.target.rests <= self.now:
             off = math.dist(self.target.position, self.pen[:2])
-            if off > self.far or self.driver.cornered(self.target.position, self.now):
+            if off > self.far or self.driver.cornered(self.target.position):
                 # Nothing but its own way home brings it back from there
                 logger.info(f'T26 pl={self.spec.id}: the Dulu {off:.0f} m from the pen '
                             f'{"stands in a corner" if off <= self.far else "is too far"}, let it go home')
                 self.target.rests = self.now + REST
-                self.target = None
+                self.target = self.driver.held = None
         if self.target not in self.herd:
             self.target = min(self.herd, key=lambda d: self.driver.cost(self.here, d.position) + 6. * min(d.missed, 3.3)
                               + 40. * (d.rests > self.now))
@@ -578,17 +705,10 @@ class HerdRound:
 
     def step(self):
         """What to do after one look: run on, stand, or turn the view."""
-        ui = self.ui
         target = self.choose()
         view = self.camera() - 4.
-        ahead, lag = self.here, self.lag()
-        if self.run:
-            # Where she will be when the new direction counts
-            a = math.radians(self.run[0] + ui.map_camera)
-            on = RUN_SPEED * lag
-            reached = self.here[0] + on * math.sin(a), self.here[1] + on * math.cos(a)
-            if self.driver.ground.line(self.here, reached):
-                ahead = reached
+        lag = self.lag()
+        ahead = self.runs_on(lag)
         there = self.driver.drive.flee(self.here, ahead, target.position, lag)
         others = [d.position for d in self.herd if d is not target]
         if target.rests > self.now:
@@ -596,39 +716,32 @@ class HerdRound:
             heading, push, place_ = self.driver.decide(ahead, target.home, others, self.now, push=False)
         else:
             heading, push, place_ = self.driver.decide(ahead, there, others, self.now)
-        off = angle_diff(bearing(self.here, target.position), view)
+        back = self.feet.way_back(self.here, self.now)
+        if back is not None:
+            heading, push = back, False
+            self.driver.new()
         if push and target.missed > UNSEEN:
             # Never blind: stand, look where it should be, then all round
-            self.search(off)
+            self.search(angle_diff(bearing(self.here, target.position), view))
             return
         if push:
             self.sweeps = 0
         if heading is None:
             self.stand()
-        else:
-            if self.run is None:
-                self.feet.stood()
-            elif not self.turning():
-                self.feet.run(self.here, heading, self.now)
-            ui.joystick.camera = ui.map_camera
-            ui.joystick.steer(heading, run=True)
-            stick = (heading - ui.map_camera) % 360
-            if self.run is None or abs(angle_diff(stick, self.run[0])) > 8.:
-                logger.info(f'T26 pl={self.spec.id}: {"push" if push else "walk"} {heading:.0f}° from '
-                            f'({self.here[0]:.1f}, {self.here[1]:.1f}), Dulu ({target.position[0]:.1f}, '
-                            f'{target.position[1]:.1f}){f" unseen {target.missed:.1f}s" if target.missed else ""}, '
-                            f'view {view % 360:.0f}°')
-                self.run = stick, self.now
-        if self.turning():
-            return
-        if push or heading is None:
-            if abs(off) > VIEW:
-                self.turn(off)
-        elif math.dist(self.here, place_) > 5.:
-            # Look early to where the Dulu will be once she arrives, one turn instead of three
-            later = angle_diff(bearing(place_, target.position), view)
-            if abs(later) > VIEW and (self.turned is None or self.now - self.turned[2] > 5.):
-                self.turn(later)
+        elif self.run is None:
+            self.feet.stood()
+        elif not self.turning() and back is None:
+            self.feet.run(self.here, heading, self.now)
+        off, before = self.turn_to(push, heading, place_), self.run
+        if off:
+            self.turn(off, heading)
+        elif heading is not None:
+            self.steer(heading)
+        if self.run != before:
+            logger.info(f'T26 pl={self.spec.id}: {"push" if push else "walk"} {heading:.0f}° from '
+                        f'({self.here[0]:.1f}, {self.here[1]:.1f}), Dulu ({target.position[0]:.1f}, '
+                        f'{target.position[1]:.1f}){f" unseen {target.missed:.1f}s" if target.missed else ""}, '
+                        f'view {view % 360:.0f}°')
 
     def search(self, off):
         """The marker of the target is not read: look where it should be, then all round, then take another one."""

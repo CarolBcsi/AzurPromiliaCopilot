@@ -6,10 +6,12 @@ Up to 12-22 the Dulu were pushed at the centre of the pen in a straight line. Ev
 import copy
 import math
 
+import cv2
 import numpy as np
 
-# Metres of a cell, half the side of the square
+# Metres of a cell, how many times finer the edge of the free ground is known, half the side of the square
 CELL = .5
+FINE = 4
 HALF = 40.
 # A step higher than this between two cells is a wall
 STEP = .6
@@ -68,7 +70,7 @@ class Ground:
     """
 
     def __init__(self, centre, rails=(), mesh=None):
-        self.centre = np.asarray(centre[:2], float)
+        self.centre, self.rails = np.asarray(centre[:2], float), rails
         self.height = raster(mesh, centre)
         self.n = n = len(self.height)
         axis = (np.arange(n) + .5) * CELL - HALF
@@ -80,27 +82,33 @@ class Ground:
             long, wide = np.maximum(np.abs(dx * s + dz * c) - a, 0), np.maximum(np.abs(dx * c - dz * s) - b, 0)
             self.open &= np.hypot(long, wide) > CLEAR
         self.free = self.open & ~np.isnan(self.height)
+        # Metres of the step to a place without ground
+        self.hole = 99.
         self._link()
 
     def off_mesh(self):
         """
-        The same fences, but the holes of the mesh can be walked: a pier or a ledge she jumps down from.
+        The same fences and steps, but the holes of the mesh can be walked: a pier or a ledge she jumps down from.
 
         Returns:
             Ground:
         """
         ground = copy.copy(self)
-        ground.free, ground.height = self.open, np.zeros_like(self.height)
+        ground.free, ground.hole = self.open, 0.
         ground._link()
         return ground
 
     def _link(self):
+        # A wall across the cells is a stair of them, who runs along it was held up at each step of it. Between the
+        # middles of the cells it is straight again
+        self.fine = cv2.resize(self.free.astype(np.float32), None, fx=FINE, fy=FINE,
+                               interpolation=cv2.INTER_LINEAR) > .45
         # Free cells next to a wall
         self.edge = self.free & ~np.min([np.roll(self.free, shift, (0, 1)) for shift in SHIFTS], axis=0)
         self.edges = []
         for dj, di in SHIFTS:
             there = np.roll(self.free, (dj, di), (0, 1)) & self.free
-            step = np.abs(np.nan_to_num(np.roll(self.height, (dj, di), (0, 1)) - self.height, nan=99.))
+            step = np.abs(np.nan_to_num(np.roll(self.height, (dj, di), (0, 1)) - self.height, nan=self.hole))
             there &= step <= STEP * math.hypot(dj, di)
             if dj and di:
                 # Not between two corners
@@ -123,7 +131,8 @@ class Ground:
         return at[..., 1], at[..., 0]
 
     def is_free(self, points):
-        return self.free[self.cell(points)]
+        at = ((np.asarray(points, float) - self.centre + HALF) / CELL * FINE).astype(int).clip(0, FINE * self.n - 1)
+        return self.fine[at[..., 1], at[..., 0]]
 
     def spread(self, start, weight=None, part=None):
         """
@@ -167,6 +176,19 @@ class Ground:
             field = np.where(np.isinf(field), grown, field)
         return field
 
+    def grown(self, index):
+        """
+        Args:
+            index: (n * n,) number of a cell, -1 for none
+
+        Returns:
+            np.ndarray: The same, a cell without one has that of its neighbour: who runs along a wall is half in it
+        """
+        index = index.reshape(self.free.shape)
+        for shift in sorted(SHIFTS, key=lambda s: abs(s[0]) + abs(s[1])):
+            index = np.where(index < 0, np.roll(index, shift, (0, 1)), index)
+        return index.ravel()
+
     def at(self, field, points):
         """Field at (n, 2) world points."""
         return field[self.cell(points)]
@@ -179,7 +201,7 @@ class Ground:
 
     def nearest(self, point):
         """The free place nearest to one that is in a fence by a misread."""
-        if self.is_free([point])[0]:
+        if self.free[self.cell([point])][0]:
             return tuple(point)
         gap = np.where(self.free, np.hypot(self.x + self.centre[0] - point[0], self.z + self.centre[1] - point[1]), 99.)
         j, i = np.unravel_index(int(np.argmin(gap)), gap.shape)

@@ -1261,8 +1261,9 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if HERD_PLAN:
         from tasks.explore.minigames.dulu_herd import prepare, walk_to
 
-        # Some seconds of planning, before the clock runs
-        driver = prepare(ui, spec, points['trigger'], animals)
+        driver = prepare(spec, points['trigger'], animals)
+        if driver is None:
+            return SKIP
         ui._mg_dismount()
         if walk_to(ui, spec, driver, points['npc']):
             entered = _talk_round(ui, spec, points['npc']) or None
