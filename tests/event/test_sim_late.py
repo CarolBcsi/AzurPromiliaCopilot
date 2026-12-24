@@ -14,7 +14,8 @@ from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.config.config import Config
 from module.exception import GameStuckError, GameTooManyClickError, GuideWaitsError
-from tasks.event.sim import run, sim
+from tasks.event.sim import data, run, sim
+from tasks.event.sim.data import SimData
 from tasks.event.sim.page import SIM_OPTIONS_AREA
 from tasks.event.sim.shop import picture_same
 from tasks.event.sim.sim import EventSim
@@ -227,6 +228,23 @@ class TestLate:
         main.sim_option_timer.clear()
         main.sim_on_text()
         assert clicks == ['SIM_OPTION_0', 'SIM_TEXT_NEXT']
+
+
+    @pytest.mark.parametrize('ident', SimData.all_ids())
+    def test_no_option_goes_beyond_the_run(self, ident):
+        """
+        Why the last option may be taken unread: whatever the options do, they do it to the run. Its coins are all that
+        one of them can cost. New data with another kind of effect has to be looked at.
+        """
+        known = {
+            data.STAMINA_ADD, data.STAMINA_CUT, data.ATTR_ADD, data.ATTR_CUT, data.MOOD_ADD, data.MOOD_CUT, data.STATUS,
+            data.BOND, data.HERO, data.EVENT, data.MONEY_ADD, data.MONEY_CUT, data.GOODS, data.WANTED, data.MARK,
+            data.ONE_OF}
+        sim = SimData.load(ident)
+        assert sim.options
+        for row in sim.options.values():
+            if row['name']['cn']:
+                assert {sim.effects[i][0] for i in (*row['effects'], *row['fail'])} <= known, row['name']['cn']
 
 
 class TestStop:

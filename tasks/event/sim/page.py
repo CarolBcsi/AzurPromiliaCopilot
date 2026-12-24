@@ -609,7 +609,8 @@ class SimPage:
     def sim_last_option(self):
         """
         Returns:
-            list[SimOption]: The last one by its place alone, for a text whose options are not readable
+            list[SimOption]: The last one by its place alone, for a text whose options are not readable. No option
+                goes beyond the run or ends it, at most it costs coins of the run
         """
         rows = self.sim_blue_rows()
         return [SimOption(0, '', SIM_OPTIONS_AREA[0] + 100, int(rows[-1]) - 8)] if len(rows) else []
