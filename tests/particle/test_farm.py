@@ -175,8 +175,11 @@ class TestNeighbours:
         stub.camera_set = lambda bearing, threshold: stub.turned.append(bearing) or True
         stub.field_kibo_plates = lambda: stub.plates
         monkeypatch.setattr(stub.device, 'screenshot', lambda: stub.device.image)
+        # A device that does not know when its picture is from
+        monkeypatch.setattr(stub.device, 'frame_time', None, raising=False)
         monkeypatch.setattr(farm, 'NEIGHBOUR_SECONDS', 0)
         monkeypatch.setattr(farm, 'PLACE_SECONDS', 0)
+        monkeypatch.setattr(farm, 'PLACE_APART', 0)
         monkeypatch.setattr(farm, 'NEIGHBOUR_SKIP', True)
         return stub, won, other
 
@@ -218,6 +221,26 @@ class TestNeighbours:
         assert stub.particle_height((1., 2.)) == height
         stub.nav_walk = lambda: None
         assert stub.particle_height((1., 2.)) is None
+
+    @pytest.mark.parametrize('apart,looks', [(0.06, 10), (0.3, 3), (0.5, 2)])
+    def test_two_readings_of_one_moment_prove_no_place(self, pair, monkeypatch, apart, looks):
+        """A picture every 60 ms: the reading beside the first one, 14 m off, is of the same moment"""
+        stub, won, _ = pair
+        monkeypatch.setattr(farm, 'PLACE_APART', 0.5)
+        monkeypatch.setattr(farm, 'PLACE_SECONDS', 60)
+        times = []
+        monkeypatch.setattr(type(stub.device), 'frame_time', property(lambda _: 1000. + len(times) * apart),
+                            raising=False)
+        wrong = (won.position[0] + 14, won.position[1])
+
+        def update(image):
+            times.append(0)
+            return SimpleNamespace(position=wrong if len(times) == 1 else won.position)
+
+        stub.minimap.update = update
+        assert stub.particle_place() == won.position
+        # The wrong one is dropped when it is 0.5 s old, and the next one needs a second as old
+        assert len(times) >= looks + 1
 
     def test_she_is_elsewhere_after_the_turn(self, pair):
         stub, won, other = pair

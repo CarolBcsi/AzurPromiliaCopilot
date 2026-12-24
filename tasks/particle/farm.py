@@ -83,6 +83,8 @@ NEIGHBOUR_SECONDS = 1.5
 # Her place right after a fight: two readings this close to each other, within so many seconds
 PLACE_METRES = 2.
 PLACE_SECONDS = 2
+# Seconds between the pictures of the two readings: the next one may show the very same moment
+PLACE_APART = 0.5
 # False: the look is only compared with what the visit finds (ParticleNeighbourCheck), the route goes there all the
 # same. How far a plate is seen for sure is not known, True once no "nothing there" was followed by a fight or a plate:
 # a visit also ends in 'none' beside kibo whose plates could not be read
@@ -896,9 +898,15 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         last = None
         for _ in self.loop(skip_first=False):
             here = self.minimap.update(self.device.image).position
-            if here is not None and last is not None and math.dist(here, last) <= PLACE_METRES:
-                return here
-            last = here
+            now = self.device.frame_time or time.time()
+            if here is None:
+                last = None
+            elif last is None:
+                last = now, here
+            elif now - last[0] >= PLACE_APART:
+                if math.dist(here, last[1]) <= PLACE_METRES:
+                    return here
+                last = now, here
             if timer.reached():
                 return None
 
