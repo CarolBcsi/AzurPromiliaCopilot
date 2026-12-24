@@ -169,6 +169,48 @@ class TestFrameGrabber:
         finally:
             grabber.stop()
 
+    def test_waits_for_the_recovery(self):
+        # A capture that hangs, reconnects and goes on is no error of the fight (#80): it takes the time of a hanging
+        # screencap and of the whole second try, or that of the stream of the cloud game coming back
+        import inspect
+        import time as _time
+        from module.device.connection import RETRY_TRIES
+        from module.device.screenshot import SCREENCAP_TIMEOUT
+        from tasks.combat.controller import GRAB_LIMIT, GRAB_STOP, FrameGrabber
+        assert inspect.signature(FrameGrabber.next).parameters['timeout'].default == GRAB_LIMIT
+        assert GRAB_LIMIT > SCREENCAP_TIMEOUT * RETRY_TRIES + 20
+        assert GRAB_STOP > SCREENCAP_TIMEOUT
+        calls = []
+
+        def capture():
+            calls.append(1)
+            _time.sleep(0.3 if len(calls) == 2 else 0.01)
+            return len(calls)
+
+        grabber = FrameGrabber(capture)
+        grabber.start()
+        try:
+            assert [grabber.next(), grabber.next()] == [1, 2]
+        finally:
+            grabber.stop()
+
+    def test_stop_waits_for_the_capture(self):
+        # The capture under way ends before the next one of the main thread, two would both reconnect
+        import time as _time
+        from tasks.combat.controller import FrameGrabber
+        done = []
+
+        def capture():
+            _time.sleep(0.2)
+            done.append(1)
+            return 0
+
+        grabber = FrameGrabber(capture)
+        grabber.start()
+        thread = grabber.thread
+        grabber.stop()
+        assert done and not thread.is_alive()
+
     @image('combat/hud_xiaoyu.webp')
     def test_cloud_web_grabber_paced(self, main: Combat):
         # On CloudWeb, FrameGrabber paces captures by CONTROL_INTERVAL instead of spinning PNG encodes
