@@ -10,6 +10,8 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kiboduel.asset import (
     DUEL_AUTO_LOCKED, DUEL_CHECK, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_GIVE_UP, DUEL_EDITOR_SAVE, DUEL_EXIT,
     DUEL_FIRST, DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT)
+from module.base.button import ClickButton, get_button
+from module.device.control import TouchBuilder
 from module.exception import GameStuckError
 from tasks.base.page import page_duel_editor, page_duel_prep, page_duel_result, page_main
 from tasks.kiboduel.keywords import DuelStage
@@ -196,34 +198,48 @@ class Editor(KiboDuel):
 
 class Filling(KiboDuel):
     """
-    The deck editor with `empty` places under the real loops, a look every `look` seconds. A drag fills one, or none
-    if the game takes no kibo. The box shows 16 cards
+    The deck editor with `empty` places under the real loops, drags and stuck timer, a look every `look` seconds. A
+    drag fills one, or none if the game takes no kibo. The box shows 16 cards, tap number `saves` saves the deck
     """
-    def __init__(self, empty, look, takes=True):
-        self.empty, self.look, self.takes = empty, look, takes
-        self.device = SimpleNamespace(image=None, screenshot=self.screenshot)
-        self.now, self.looks, self.drags, self.saved = 1000., 0, 0, False
+    def __init__(self, empty, look, takes=True, saves=1):
+        self.empty, self.look, self.takes, self.saves = empty, look, takes, saves
+        self.interval_timer = {}
+        # As in Device
+        self.stuck = Timer(60, count=60).start()
+        self.device = SimpleNamespace(
+            image=None, screenshot=self.screenshot, click=self.click, touch_send=self.dropped,
+            stuck_record_clear=self.stuck.reset)
+        self.device.touch = TouchBuilder(self.device)
+        self.now, self.drags, self.taps = 1000., 0, 0
 
     def screenshot(self):
         self.now += self.look
-        self.looks += 1
+        if self.stuck.reached():
+            raise GameStuckError
 
-    def appear(self, button, **kwargs):
-        return button is (DUEL_EDIT if self.saved else DUEL_EDITOR_SAVE)
+    def appear(self, button, interval=0, **kwargs):
+        if interval and not self.get_interval_timer(button, interval=interval, renew=True).reached():
+            return False
+        # An asset or its button, as in ModuleBase
+        shown = get_button(button) == get_button(DUEL_EDITOR_SAVE if self.taps < self.saves else DUEL_EDIT)
+        if shown and interval:
+            self.get_interval_timer(button, interval=interval).reset()
+        return shown
 
-    def appear_then_click(self, button, **kwargs):
-        assert button is DUEL_EDITOR_SAVE and not self.empty
-        self.saved = True
-        return True
+    def click(self, button):
+        assert get_button(button) == get_button(DUEL_EDITOR_SAVE) and self.taps < self.saves and not self.empty
+        self.stuck.reset()
+        self.taps += 1
 
     def match_multi(self, button, **kwargs):
         assert button is DUEL_SLOT_EMPTY
-        return ['slot'] * self.empty
+        return [ClickButton((600, 600, 640, 640), name='slot')] * self.empty
 
     def duel_box_candidates(self):
-        return [(80 - i, SimpleNamespace(name=f'card {i}')) for i in range(16)]
+        return [(80 - i, ClickButton((60, 200, 100, 240), name=f'card {i}')) for i in range(16)]
 
-    def duel_drag(self, source, target):
+    def dropped(self, builder):
+        builder.clear()
         self.drags += 1
         self.empty -= self.takes
 
@@ -282,16 +298,25 @@ class TestEditorLeft:
         # The limit is 90 s and 180 looks, both: a slow device fills all eight places
         main = Filling(empty=8, look=15.)
         self.mains.append(main)
-        assert main.duel_team_fill() and main.saved
+        assert main.duel_team_fill() and main.taps == 1
         assert main.drags == 8 and main.now > 1090
 
-    @pytest.mark.parametrize('look', [0.3, 10.])
+    @pytest.mark.parametrize('look', [0.3, 1., 10.])
     def test_fill_ends(self, look):
-        # No kibo is taken: every card is tried once, nothing is saved
+        # No kibo is taken: every card is tried once, nothing is saved, and the game does not count as stuck
         main = Filling(empty=2, look=look, takes=False)
         self.mains.append(main)
-        assert not main.duel_team_fill() and not main.saved
+        assert not main.duel_team_fill() and not main.taps
         assert main.drags == 16
+
+    @pytest.mark.parametrize('look', [0.3, 1., 10.])
+    @pytest.mark.parametrize('saves, taps', [(1, 1), (4, 4), (99, 4)])
+    def test_save_taps(self, look, saves, taps):
+        # A save the game refuses is not tapped to the click limit (12), duel_start() leaves the editor
+        main = Filling(empty=1, look=look, saves=saves)
+        self.mains.append(main)
+        assert main.duel_team_fill() and main.taps == taps
+        assert main.appear(DUEL_EDITOR_SAVE) == (saves > taps)
 
     def test_box_empty(self):
         main = self.editor('prep', short=3, box=1)

@@ -49,6 +49,8 @@ QUESTION_UNKNOWN = 2
 # Seconds the prep page may still say that kibo are missing after the deck was saved. In production 开始对决 was tapped
 # 1.2-1.6 s after the save
 DECK_STILL_SHORT = 5
+# Taps on 保存修改, 3 s apart, before the deck counts as refused. In production the first one was enough
+SAVE_TAPS = 4
 
 
 def box_cell(x, y):
@@ -422,6 +424,8 @@ class KiboDuelUI(WorldInteract):
         builder.move(*p2).commit().wait(300)
         builder.up().commit()
         builder.send()
+        # An action like a tap, but a touch does not reset the stuck check: card after card refused would reach it
+        self.device.stuck_record_clear()
 
     def duel_team_fill(self):
         """
@@ -429,11 +433,11 @@ class KiboDuelUI(WorldInteract):
         then save. Only the duel team changes.
 
         Returns:
-            bool: If the team is full
+            bool: If the team is full in the editor
 
         Pages:
             in: the duel team editor
-            out: the duel prep page
+            out: the duel prep page, still the editor if the game did not take the save
         """
         logger.hr('Duel team', level=2)
         tried = set()
@@ -465,10 +469,16 @@ class KiboDuelUI(WorldInteract):
         else:
             logger.warning('The duel team was not filled in time')
             return False
+        taps = 0
         for _ in self.loop(timeout=30):
             if self.appear(DUEL_EDIT):
                 break
-            if self.appear_then_click(DUEL_EDITOR_SAVE, interval=3):
+            if self.appear(DUEL_EDITOR_SAVE, interval=3):
+                if taps >= SAVE_TAPS:
+                    logger.warning(f'The duel team was not saved after {taps} taps')
+                    break
+                self.device.click(DUEL_EDITOR_SAVE)
+                taps += 1
                 continue
         return True
 
