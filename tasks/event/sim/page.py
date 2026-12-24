@@ -67,7 +67,7 @@ SIM_TRAIN_Y = 588
 SIM_TRAIN_CHOSEN_Y = 552
 # The name of the chosen one has left the row of the others
 SIM_TRAIN_NAME_Y = (653, 663)
-# LV.1 of the chosen one, which stands higher still when it is sure to fail
+# LV.1 of the chosen one, which stands higher still when it fails more often than not
 SIM_LEVEL_Y = (630, 653)
 SIM_LEVEL_LOST_Y = (598, 622)
 # The bubbles +25 at the four gauges, in the order of the attributes. One that gains nothing has none
@@ -79,6 +79,10 @@ OCR_SIM_GAINS = {
 }
 # 修行失败率 33%, the number from the middle of the chosen training
 SIM_FAIL_AREA = {60001: (8, 500, 80, 520), 60002: (42, 490, 114, 510)}
+# The bubble is dark with a white number in 花会, white with a red one in 刃鸣
+SIM_FAIL_DARK = {60001: True, 60002: False}
+# From 50 % on it is a red bubble further up, with the number in its second line, and the level moves up as well
+SIM_FAIL_HIGH = {60001: (15, 466, 80, 494), 60002: (50, 455, 120, 482)}
 SIM_SUPPORTS_AREA = (62, 92, 98, 120)
 # 618/800 below the gauges
 OCR_SIM_GAUGES = {
@@ -469,12 +473,21 @@ class SimPage:
             return None
         return chosen[0]
 
-    def sim_read_level(self, x, rows):
+    def sim_read_level(self, x, rows, sure=False):
+        """
+        Args:
+            x (int): Center of the training
+            rows (tuple[int, int]): Top and bottom of the line
+            sure (bool): Try OCR as well when the shapes show no LV
+
+        Returns:
+            int | None:
+        """
         area = (x - 35, rows[0], x + 35, rows[1])
         text = SIM_DIGITS.read(self.device.image, area).replace('|', '')
         m = re.search(r'LV(\d)', text)
-        if not m and 'LV' in text:
-            # Its digit is none of the glyphs
+        if not m and (sure or 'LV' in text):
+            # Its digit is none of the glyphs, or something bright behind it runs into them
             m = re.search(r'LV\D{0,2}(\d)', Ocr(area, name='OCR_SIM_LEVEL').ocr_single_line(self.device.image))
         return int(m[1]) if m else None
 
@@ -493,12 +506,27 @@ class SimPage:
         """
         left, up, right, low = self.sim_layout(SIM_FAIL_AREA)
         ocr = Ocr((x + left, up, x + right, low), name='OCR_SIM_FAIL')
-        if (self.device.image[up:low, x + left:x + right].min(axis=2) > 190).mean() < 0.3:
+        bubble, dark = self.device.image[up:low, x + left:x + right], self.sim_layout(SIM_FAIL_DARK)
+        if (bubble.max(axis=2) < 90).mean() < 0.4 if dark else (bubble.min(axis=2) > 190).mean() < 0.3:
             return 0.
-        text = SIM_DIGITS.read(self.device.image, ocr.area, light=False, height=(10, 18))
+        text = SIM_DIGITS.read(self.device.image, ocr.area, light=dark, height=(10, 18))
         m = re.match(r'\|? ?(\d{1,3})(?![\d?])', text) \
             or re.search(r'(\d{1,3})\s*%', ocr.ocr_single_line(self.device.image))
         return min(int(m[1]) / 100, 1.) if m else 0.
+
+    def sim_read_fail_high(self, x):
+        """
+        Returns:
+            float: From the red bubble, 0 without one
+        """
+        left, up, right, low = self.sim_layout(SIM_FAIL_HIGH)
+        ocr = Ocr((x + left, up, x + right, low), name='OCR_SIM_FAIL')
+        bubble = self.device.image[up:low, x + left:x + right].astype(np.int16)
+        if (bubble[..., 0] - bubble[..., 1] > 50).mean() < 0.5:
+            return 0.
+        m = re.search(r'(?<![\d?])(\d{2,3})%', SIM_DIGITS.read(self.device.image, ocr.area, height=(10, 18))) \
+            or re.search(r'(\d{2,3})\s*%', ocr.ocr_single_line(self.device.image))
+        return min(int(m[1]) / 100, 1.) if m else 1.
 
     def sim_read_training(self, late=False):
         """
@@ -514,11 +542,15 @@ class SimPage:
         x, fail = SIM_TRAIN_X[index], 0.0
         level = self.sim_read_level(x, SIM_LEVEL_Y)
         if level is None:
-            level, fail = self.sim_read_level(x, SIM_LEVEL_LOST_Y), 1.0
+            fail = self.sim_read_fail_high(x)
+            level = self.sim_read_level(x, SIM_LEVEL_LOST_Y, sure=True)
             if level is None and not late:
                 return None
             if level is None:
-                level, fail = self.sim_levels.get(index, 1), 0.0
+                level = self.sim_levels.get(index, 1)
+            elif not fail:
+                # It is up there from 50 % on only, so a bubble that is not seen is not a rate of 0
+                fail = 1.0
         gains = {attr: self.sim_read_gain(ocr) for attr, ocr in zip(self.sim.attrs, self.sim_layout(OCR_SIM_GAINS))}
         if not any(gains.values()) and not late:
             return None

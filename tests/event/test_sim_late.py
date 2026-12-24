@@ -102,6 +102,9 @@ class TestDays:
         main.sim_day_next = 11
         assert main.sim_find_day(3, 1) is None
         assert main.sim_find_day(6, 1) == 11
+        # Another day on every look
+        main.sim_day_other, main.sim_late = None, Timer(0)
+        assert main.sim_find_day(3, 1) == 11
 
     @image('event/sim/sim_run_60001.webp')
     @pytest.mark.parametrize('text, rank', [
@@ -171,7 +174,7 @@ class TestLate:
     @image('event/sim/sim_train_60002.webp')
     def test_level(self, main: EventSim, monkeypatch):
         main.sim_load(60002)
-        monkeypatch.setattr(main, 'sim_read_level', lambda *_: None)
+        monkeypatch.setattr(main, 'sim_read_level', lambda *_, **__: None)
         index = main.sim_training_chosen()
         assert main.sim_read_training() is None
         assert main.sim_read_training(late=True).level == 1

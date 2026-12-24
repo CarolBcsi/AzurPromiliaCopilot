@@ -93,6 +93,13 @@ class TestPanelGuide:
         assert main.sim_lit_button() is None
 
 
+@image('event/sim/sim_result_60001.webp')
+def test_result(main: EventSim):
+    # The heading stands 160 px further right than in 刃鸣, the run waited for two minutes and stopped (12-24)
+    main.sim_load(60001)
+    assert main.sim_page() == 'result'
+
+
 @image('event/sim/sim_guide_tab_60002.webp')
 def test_guide_in_the_shop(main: EventSim, monkeypatch):
     # Its star has 0.935

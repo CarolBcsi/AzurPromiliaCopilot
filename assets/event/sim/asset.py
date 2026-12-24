@@ -274,6 +274,7 @@ SIM_PRICE_COIN = Asset(
 # BATTLE RESULTS of a trial of the run
 SIM_RESULT_CHECK = Asset(
     path=_path_, name='SIM_RESULT_CHECK',
+    search=(585, 62, 1116, 126),
     match=Template.match_template_luma,
     template=lambda: (
         Template(
