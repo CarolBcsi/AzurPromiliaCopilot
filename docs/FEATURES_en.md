@@ -293,6 +293,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Open Boxes**
 - Opens all random and fixed boxes.
 - Select boxes stay closed by default, because the choice is final. Set to "By plan", they are opened for what you lack. Boxes that offer a character or gear are never opened.
+- When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Select boxes" on the Overview names who and which piece.
 
 **Growth** (off by default, spends experience items and 尤尼)
 - Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team that lag behind.

@@ -1426,6 +1426,35 @@
         "ge": 0
       }
     },
+    "SelectBoxHeld": {
+      "_info": {"group": "SelectBoxHeld", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#d9a066"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "SelectBoxHeld",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "SelectBoxHeld",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "SelectBoxHeld",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      }
+    },
     "ParticleOverall": {
       "_info": {"group": "ParticleOverall", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#7bc96f"},
       "Time": {

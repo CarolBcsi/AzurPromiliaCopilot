@@ -385,4 +385,5 @@ class ConfigGenerated(AlasioConfigBase):
     KiboPlanGoal3: "dashboard.KiboPlanGoal3"
     KiboPlanCards: "dashboard.KiboPlanCards"
     KiboPlanAction: "dashboard.KiboPlanAction"
+    SelectBoxHeld: "dashboard.SelectBoxHeld"
     ParticleOverall: "dashboard.ParticleOverall"

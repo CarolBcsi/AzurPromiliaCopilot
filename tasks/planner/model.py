@@ -33,6 +33,8 @@ STEPS_LAST = ('gear',)
 SOUL_FIRST = 60
 # The avatar's name on 详情 is the player's: it is never read into the plan, the avatar is this
 AVATAR = '星临者'
+# In Plan.unread a member of the team whose name was not read either, its row on the roster behind it
+TEAM_ROW = 'team row '
 # The groups of the characters of the custom plan, the first one is served first
 PLANNER_SLOTS = ('PlannerCharacter1', 'PlannerCharacter2', 'PlannerCharacter3', 'PlannerCharacter4')
 # Options of their Character besides the characters by name: nobody, the members of the current team, the avatar
@@ -684,8 +686,11 @@ class Plan:
     # particles, and an item that is not in it may be in the bag
     stock_full: bool = True
     # Who was not read in this run: gear and 灵子 of the plan before, or not in the plan at all. Good enough to farm by,
-    # not for what cannot be undone: how old they are is not known
-    unread: List[str] = field(default_factory=list)
+    # not for what cannot be undone: how old they are is not known. Name -> the words of what it is, '武器 手饰', '' for
+    # all of them
+    unread: Dict[str, str] = field(default_factory=dict)
+    # Name -> looks in a row through the whole roster that did not find them, see scan.ABSENT_LOOKS
+    absent: Dict[str, int] = field(default_factory=dict)
 
     def rows(self):
         """
@@ -722,7 +727,8 @@ class Plan:
             'stock': {key_text(item): amount for item, amount in self.stock.items()},
             'partial': self.partial,
             'stock_full': self.stock_full,
-            'unread': list(self.unread),
+            'unread': dict(self.unread),
+            'absent': dict(self.absent),
         }
 
     @classmethod
@@ -748,12 +754,15 @@ class Plan:
         targets = [Targets(**dict(t, squad=tuple(t.get('squad', ())))) for t in data.get('targets', [])]
         needs = [Need(**dict(n, item=key_item(n['item']))) for n in data.get('needs', [])]
         stock = {key_item(k): v for k, v in data.get('stock', {}).items()}
+        unread = data.get('unread', {})
         return cls(time=data.get('time', 0), player_level=data.get('player_level', 0), mode=data.get('mode', 'auto'),
                    characters=characters, targets=targets, needs=needs, stock=stock,
                    partial=data.get('partial', False),
                    # A plan of before 0.4.23 does not say why it is partial
                    stock_full=data.get('stock_full', not data.get('partial', False)),
-                   unread=list(data.get('unread', ())))
+                   # A list of the names in 0.4.23
+                   unread=dict(unread) if isinstance(unread, dict) else dict.fromkeys(unread, ''),
+                   absent=dict(data.get('absent', {})))
 
     def target_level(self, index):
         """
