@@ -71,12 +71,13 @@ MAX_RESPAWN_WAIT = 120.0
 AT_SPOT_METRES = 18.0
 # Tighter arrival tolerance for wild/fight kibo spots so nearby spots (9-15m) are still walked to
 AT_WILD_SPOT_METRES = 6.0
-# Clears of a WorldBoss a day: its 04:00 spawn and BOSS_RESPAWN_LIMIT = 5 respawns (`tables/game.json`), reset at
-# 04:00 UTC+8
-BOSS_DAILY_LIMIT = 6
-# A boss not there: looked for again after this many seconds, left for the day after BOSS_ABSENT_TRIES such visits
-BOSS_ABSENT_RETRY = 180
-BOSS_ABSENT_TRIES = 3
+# Clears of a WorldBoss a day, each boss and elite on its own, reset at 04:00 UTC+8: BOSS_RESPAWN_LIMIT of
+# `tables/game.json`, 「本日剩余挑战次数」 on the big map. The 04:00 spawn is one of them (live 12-20 and 12-21:
+# 森彩灵蝶 gone after the fifth)
+BOSS_DAILY_LIMIT = 5
+# A boss with clears left that is not seen: seconds until the next look, longer from look to look. The look may have
+# missed it (live 12-21: nobody at 07:55, there at 08:00), the player may have beaten it, or the story is not there yet
+BOSS_ABSENT_RETRY = (180, 600, 1800, 5400, 14400)
 # Chance of a kibo at a spot on its first visit after the 04:00 refresh (everything is up then, the odds of a special
 # one are 5x: petDailyRefreshProb), and at a boss with clears left
 FIRST_SWEEP_CHANCE = {'fight': 0.9, 'wild': 0.4}
@@ -153,7 +154,8 @@ class BossDailyRecord:
         self.counts = {}
         for k, v in (data.get('counts') or {}).items():
             try:
-                self.counts[int(k)] = max(int(v), 0)
+                # Up to 0.4.20 the limit was 6
+                self.counts[int(k)] = min(max(int(v), 0), BOSS_DAILY_LIMIT)
             except (TypeError, ValueError):
                 continue
         self._sync_day(now=now)
@@ -183,12 +185,6 @@ class BossDailyRecord:
         self._sync_day(now=now)
         bid = int(boss_id)
         self.counts[bid] = self.counts.get(bid, 0) + max(int(delta), 0)
-        return self.counts[bid]
-
-    def mark_exhausted(self, boss_id, limit=BOSS_DAILY_LIMIT, now=None):
-        self._sync_day(now=now)
-        bid = int(boss_id)
-        self.counts[bid] = max(self.counts.get(bid, 0), int(limit))
         return self.counts[bid]
 
     def save(self):
@@ -975,11 +971,12 @@ class FarmState:
     def boss_absent(self, spot, now):
         """
         Returns:
-            int: Visits in a row that found no boss
+            int: Seconds until the next look, longer from visit to visit in a row that found no boss
         """
-        self.absent[spot.key] = self.absent.get(spot.key, 0) + 1
-        self.wait_respawn(spot, now + BOSS_ABSENT_RETRY)
-        return self.absent[spot.key]
+        visits = self.absent[spot.key] = self.absent.get(spot.key, 0) + 1
+        wait = BOSS_ABSENT_RETRY[min(visits, len(BOSS_ABSENT_RETRY)) - 1]
+        self.wait_respawn(spot, now + wait)
+        return wait
 
     def save(self):
         if self.file is None:
@@ -1797,16 +1794,11 @@ class KiboFarmMixin(WalkLimitMixin):
                     logger.warning('Team HP low at the boss, boss spots left out')
                     block_bosses('Team HP low at the boss')
                 elif status == 'none':
-                    absent = state.boss_absent(spot, now_ts)
-                    if absent >= BOSS_ABSENT_TRIES:
-                        logger.info(f'{spot.detail} absent {absent} times in a row, left out until 04:00')
-                        if spot.boss is not None:
-                            boss_daily.mark_exhausted(spot.boss.id, now=now_ts)
-                            boss_daily.save()
-                        blocked.add(spot.key)
-                    else:
-                        logger.info(f'{spot.detail} absent ({absent}/{BOSS_ABSENT_TRIES}), '
-                                    f'back in {BOSS_ABSENT_RETRY}s')
+                    # Not seen is not used up: only its clears of today end its day
+                    retry = state.boss_absent(spot, now_ts)
+                    cleared = boss_daily.count(spot.boss.id, now=now_ts) if spot.boss is not None else 0
+                    logger.info(f'{spot.detail} not seen, {cleared} of {BOSS_DAILY_LIMIT} clears today, the next look '
+                                f'in {retry // 60} min')
                 else:
                     # Escaped, missed, refused, timeout: the boss may still be up and aggroed
                     if hasattr(self, 'field_retreat'):

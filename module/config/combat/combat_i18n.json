@@ -1237,11 +1237,11 @@
     "Elites": {
       "zh-CN": {
         "name": "也打头目",
-        "help": "野外头目每只每天最多打 6 次，一次掉的微粒约等于六个普通营地。和刷奇波、每日击败头目共用每天的次数；刷奇波正在刷的头目不打。头目的名牌显示异色或星彩时立刻离开，但闪光头目的名牌和普通的一样，目前认不出来，所以默认关闭"
+        "help": "野外头目每只每天最多打 5 次，一次掉的微粒约等于六个普通营地。和刷奇波、每日击败头目共用每天的次数；刷奇波正在刷的头目不打。头目的名牌显示异色或星彩时立刻离开，但闪光头目的名牌和普通的一样，目前认不出来，所以默认关闭"
       },
       "en-US": {
         "name": "Elites as well",
-        "help": "An elite of the open world can be beaten six times a day and drops about as many particles as six camps. The kills of the day are shared with kibo farming and the daily elite quests; elites that kibo farming is set to catch are left out. An elite whose plate says 异色 or 星彩 is left at once, but a 闪光 one has the plate of an ordinary one and cannot be told yet, so this is off by default"
+        "help": "An elite of the open world can be beaten five times a day and drops about as many particles as six camps. The kills of the day are shared with kibo farming and the daily elite quests; elites that kibo farming is set to catch are left out. An elite whose plate says 异色 or 星彩 is left at once, but a 闪光 one has the plate of an ordinary one and cannot be told yet, so this is off by default"
       }
     },
     "CombatSquad": {

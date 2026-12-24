@@ -825,6 +825,48 @@ class TestMultiBarBossCatch:
         _, steps, _ = fight([BossBar(None)], catch_hp=0., timeout=5)
         assert len(steps) > 3
 
+    @pytest.mark.parametrize('bars, names, met', [
+        ([BossBar(0.9)] * 8 + [None], '森彩灵蝶', True),
+        # The name is hidden, but no other boss stands there
+        ([BossBar(0.9)] * 8 + [None], '', True),
+        # Another elite came along
+        ([BossBar(0.9)] * 8 + [None], '钻山蜥', False),
+        # Small enemies only
+        ([None], '森彩灵蝶', False),
+        # What looks like a bar on one look
+        ([BossBar(0.9), None], '', False),
+    ])
+    def test_which_boss_was_fought(self, clock, monkeypatch, bars, names, met):
+        import tasks.combat.field as field_module
+        from tasks.world.keywords import WorldBoss
+        boss = WorldBoss.find('森彩灵蝶')
+        looks = iter(bars)
+        state = {'bar': bars[0]}
+        shown = iter([True] * 10)
+
+        def next_frame():
+            state['bar'] = next(looks, state['bar'])
+            return frame('combat/field_elite')
+
+        monkeypatch.setattr(field_module, 'boss_bar', lambda _: state['bar'])
+        monkeypatch.setattr(field_module, 'boss_name_ocr', lambda _: names)
+        # An enemy fights for some looks, then nothing is left
+        monkeypatch.setattr(field_module, 'enemy_bars', lambda _: [object()] if next(shown, False) else [])
+        main = field(clock, next_frame)
+        main.is_combo = lambda: False
+        main.is_auto_fighting = lambda: False
+        main.is_field_locked_on = lambda: False
+        main.control_step = lambda *_, **__: 'attack'
+        assert not main.field_boss_met(boss)
+        assert main.field_fight(timeout=60, boss=boss) == 'win'
+        assert main.field_boss_met(boss) is met
+        # The next fight starts anew
+        state['bar'] = None
+        looks = iter(())
+        shown = iter([True] * 10)
+        assert main.field_fight(timeout=60, boss=boss) == 'win'
+        assert not main.field_boss_met(boss)
+
     def test_field_fight_disables_hp_lock_burst_holding(self, clock, monkeypatch):
         """
         Open-world WorldBosses (`炎鬃霸主`) have no invulnerability HP-lock phases; `field_fight`

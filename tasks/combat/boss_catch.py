@@ -11,6 +11,7 @@ Verified against 3325092 client tables (`world_bosses.json`, `pet.json`, `cellBa
   is uncatchable (`pet=0, catch_hp=0`).
 """
 from dataclasses import dataclass, field
+import difflib
 import os
 import re
 import time
@@ -45,6 +46,8 @@ BOSS_HIT_WIDTH = 60
 BOSS_LIFE_DOTS = ((828, 29), (845, 29))
 # Name above the top boss HP bar (element icon sits to the left of the name)
 OCR_BOSS_NAME = (480, 14, 800, 44)
+# How much of a name read off the bar has to be the one of the boss (difflib): 噜噜 for 菇噜噜 is 0.8, 星解 for 星鳐 0.5
+BOSS_NAME_FIT = 0.5
 # Stage 2 throttling window: tap gently while `catch_hp < hp <= catch_hp + STAGE2_MARGIN`
 STAGE2_MARGIN = 0.30
 # Seconds the top HP bar is waited for after star-link closed without a catch
@@ -228,6 +231,37 @@ def boss_name_says_special(text):
     return has_any_word(text or '', *SPECIAL_BOSS_KEYWORDS) or is_shiny_name(text)
 
 
+def _boss_names(boss):
+    """
+    Returns:
+        set[str]: Names of `boss` (`WorldBoss`) and of its kibo, CN and JP, letters only
+    """
+    names = set()
+    for keyword in (boss, getattr(boss, 'pet_keyword', None)):
+        for lang in ('cn', 'jp'):
+            names.add(_cjk_only(getattr(keyword, lang, '')))
+    names.discard('')
+    return names
+
+
+def boss_name_fits(text, boss):
+    """
+    Args:
+        text (str): Name read off the boss HP bar
+        boss (WorldBoss):
+
+    Returns:
+        bool | None: If the bar is the one of `boss`, None if the text says nothing
+    """
+    text = _cjk_only(text)
+    if not text:
+        return None
+    if any(difflib.SequenceMatcher(None, text, name).ratio() >= BOSS_NAME_FIT for name in _boss_names(boss)):
+        return True
+    # One letter may be left of any name
+    return None if len(text) < 2 else False
+
+
 def boss_name_is_special(text, boss=None):
     """
     Check whether a boss/elite OCR name indicates a special / shiny variant (`异色`, `星彩`, `珍迹`, `闪光`).
@@ -256,11 +290,7 @@ def boss_name_is_special(text, boss=None):
         return False
 
     if boss is not None:
-        normal_names = set()
-        for keyword in (boss, getattr(boss, 'pet_keyword', None)):
-            for lang in ('cn', 'jp'):
-                normal_names.add(_cjk_only(getattr(keyword, lang, '')))
-        normal_names.discard('')
+        normal_names = _boss_names(boss)
         if clean_text in normal_names:
             return False
         for base in normal_names:
@@ -492,6 +522,8 @@ class BossCatchMixin:
         first_card_hp = None
         shiny_starlink = False
         skip_next_weaken = False
+        # If one of the fights of this visit was with the boss
+        met = False
         realigns = 0
         shiny_info = {'name': '', 'screenshot': ''}
 
@@ -526,6 +558,11 @@ class BossCatchMixin:
                         shiny_action=shiny_action,
                         on_shiny=_on_shiny,
                     )
+                    met = met or self.field_boss_met(boss)
+                    if fight_res == 'win' and not met:
+                        # A small kibo near its spot (live 12-21: 怯影之翼 not there, the loot was that of a camp)
+                        logger.info(f'A fight was won, but not with {boss.cn}: its HP bar was not shown')
+                        fight_res = 'none'
                     if fight_res == 'shiny':
                         return BossCatchOutcome(
                             status='shiny',

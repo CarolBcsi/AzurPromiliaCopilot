@@ -17,6 +17,7 @@ from tasks.combat.boss_catch import (
     boss_hp_ratio,
     boss_name_is_special,
     boss_name_says_special,
+    boss_name_fits,
     boss_name_ocr,
     is_boss_catchable,
     mask_and_save_boss_screenshot,
@@ -129,6 +130,29 @@ class TestShinyNameGuard:
         loaded = image_load(saved)
         # UID bar at bottom-left must be blacked out
         assert int(loaded[695:715, 90:270].max()) <= 5
+
+
+class TestBossNameFits:
+    @pytest.mark.parametrize('text, boss, fits', [
+        ('怯影之翼', '怯影之翼', True),
+        ('STARLiN怯影之翼', '怯影之翼', True),
+        ('炎繁霸主', '炎鬃霸主', True),
+        ('噜噜', '菇噜噜', True),
+        ('星解', '星鳐', True),
+        ('面悍狼', '羊面悍狼', True),
+        ('阿玛尔蒂亚', '幻域兽·阿玛尔蒂亚', True),
+        ('ナイトフォール', '怯影之翼', True),
+        ('ナイトフオール', '怯影之翼', True),
+        ('钻山蜥', '怯影之翼', False),
+        ('キングラーガ', '怯影之翼', False),
+        ('菜鸡', '怯影之翼', False),
+        # Nothing to tell from
+        ('', '怯影之翼', None),
+        ('STAR', '怯影之翼', None),
+        ('蜥', '怯影之翼', None),
+    ])
+    def test_names_read_live(self, text, boss, fits):
+        assert boss_name_fits(text, WorldBoss.find(boss)) is fits
 
 
 class TestBossRulesAndCards:
@@ -427,6 +451,11 @@ class StubBossCatch(BossCatchMixin):
         self.caught_kibo = None
         self.released = 0
         self.retreated = 0
+        # If the bar of the boss was shown, by fight
+        self.met = []
+
+    def field_boss_met(self, boss):
+        return self.met.pop(0) if self.met else True
 
     def kibo_card_stock(self):
         return self.stock
@@ -518,6 +547,17 @@ class TestBossWeakenAndCatch:
         stub = StubBossCatch(tmp_path, fight_results=['win'], catch_runs=[])
         assert stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶')).status == 'died'
         assert 'BossCatchCost' not in attrs
+
+    def test_win_over_something_else(self, tmp_path):
+        # Live 12-21: 怯影之翼 was not there, a small kibo of the camp was beaten and counted as it
+        boss = WorldBoss.find('怯影之翼')
+        stub = StubBossCatch(tmp_path, fight_results=['win'], catch_runs=[])
+        stub.met = [False]
+        assert stub.boss_weaken_and_catch(boss).status == 'none'
+        # Its bar was shown in the first fight, star-link lost sight of it, then it died
+        stub = StubBossCatch(tmp_path, fight_results=['catch_ready', 'win'], catch_runs=[('none', [], None, None)])
+        stub.met = [True, False]
+        assert stub.boss_weaken_and_catch(boss).status == 'died'
 
     def test_escape_while_hp_below_catch_hp_skips_reweaken(self, tmp_path, monkeypatch):
         from tasks.combat import boss_catch as bc

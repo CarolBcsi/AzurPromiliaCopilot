@@ -8,7 +8,7 @@ from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.combat.boss_catch import BossCatchOutcome
 from tasks.kibo.farm import (
-    BOSS_ABSENT_TRIES,
+    BOSS_ABSENT_RETRY,
     BOSS_DAILY_LIMIT,
     BOSS_EXCLUSION_METRES,
     BossDailyRecord,
@@ -356,6 +356,16 @@ class TestKiboFarmLoop:
         assert not reloaded.is_exhausted(1001004, now=at_reset)
         assert reloaded.remaining(1001004, now=at_reset) == BOSS_DAILY_LIMIT
 
+    def test_boss_record_of_the_old_limit(self, tmp_path):
+        # 0.4.20 and before counted up to 6
+        now = datetime(2026, 12, 25, 12, tzinfo=SERVER_TZ).timestamp()
+        ConfigFile('old', 'boss_daily', folder=str(tmp_path)).save(
+            {'date': '2026-12-25', 'counts': {'1001004': 6, '1001005': 2}})
+        record = BossDailyRecord.for_config('old', folder=str(tmp_path), now=now)
+        assert BOSS_DAILY_LIMIT == 5
+        assert record.count(1001004, now=now) == 5 and record.is_exhausted(1001004, now=now)
+        assert record.remaining(1001005, now=now) == 3
+
     def test_boss_daily_limit_switches_seamlessly_to_wild_spots(self, tmp_path):
         main = StubFarmKibo(
             tmp_path,
@@ -372,7 +382,7 @@ class TestKiboFarmLoop:
             sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s),
         )
         assert caught == BOSS_DAILY_LIMIT + 3
-        # The boss up to its daily clears (04:00 spawn + 5 respawns), the camps while it respawns and after
+        # The boss up to its daily clears, the camps while it respawns and after
         assert len(main.boss_calls) == BOSS_DAILY_LIMIT
         assert len(main.wild_calls) >= 3
         assert main.boss_daily.is_exhausted(1001004, now=main.now[0])
@@ -395,8 +405,8 @@ class TestKiboFarmLoop:
         assert main.boss_calls == []
         assert len(main.wild_calls) == 1
 
-    def test_boss_reload_after_clear_absent_retry_and_exhaust(self, tmp_path):
-        # A: caught -> out and back -> none -> 180 s later, out and back -> caught
+    def test_boss_reload_after_clear_and_absent(self, tmp_path):
+        # Caught -> out and back -> none -> 180 s later, out and back -> caught
         main = StubFarmKibo(
             tmp_path,
             outcomes=[
@@ -417,23 +427,32 @@ class TestKiboFarmLoop:
         assert main.reloads == ['boss:1001004', 'boss:1001004']
         assert len(main.boss_calls) == 3
 
-        # B: absent BOSS_ABSENT_TRIES times in a row -> left out for the day
-        main2 = StubFarmKibo(
-            tmp_path / 'b',
-            outcomes=[BossCatchOutcome(status='caught', throws=1, cards_spent=1)]
-            + [BossCatchOutcome(status='none')] * BOSS_ABSENT_TRIES,
+    def test_boss_not_seen_is_looked_for_again(self, tmp_path):
+        # Not there many times in a row: longer and longer pauses, but its clears are not used up. Then it is there
+        start = datetime(2026, 12, 25, 5, tzinfo=SERVER_TZ).timestamp()
+        looks = len(BOSS_ABSENT_RETRY) + 1
+        main = StubFarmKibo(
+            tmp_path, clock_now=start,
+            outcomes=[BossCatchOutcome(status='none')] * looks
+            + [BossCatchOutcome(status='caught', throws=1, cards_spent=1)],
         )
-        caught2 = main2.kibo_farm(
+        times = []
+        catch = main.boss_weaken_and_catch
+        main.boss_weaken_and_catch = lambda *args, **kwargs: times.append(main.now[0]) or catch(*args, **kwargs)
+        caught = main.kibo_farm(
             '森彩灵蝶',
-            count=3,
+            count=1,
             method='boss_only',
-            max_wait=600.,
-            now_fn=lambda: main2.now[0],
-            sleep_fn=lambda s: main2.now.__setitem__(0, main2.now[0] + s),
+            max_wait=86400.,
+            now_fn=lambda: main.now[0],
+            sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s),
         )
-        assert caught2 == 1
-        assert len(main2.boss_calls) == 1 + BOSS_ABSENT_TRIES
-        assert main2.boss_daily.is_exhausted(1001004, now=main2.now[0])
+        assert caught == 1
+        pauses = [b - a for a, b in zip(times, times[1:])]
+        assert pauses == pytest.approx(list(BOSS_ABSENT_RETRY) + [BOSS_ABSENT_RETRY[-1]], abs=60)
+        assert main.boss_daily.count(1001004, now=main.now[0]) == 1
+        # Each of these looks comes after a teleport, a respawn does not show without one
+        assert len(main.reloads) == looks
 
     def test_separate_boss_and_wild_failure_counters(self, tmp_path):
         # Boss fails BOSS_FAILURES_IN_ROW (4) times -> only boss is blocked; wild farming continues and succeeds
