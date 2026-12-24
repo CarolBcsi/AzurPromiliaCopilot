@@ -99,6 +99,20 @@ def test_assignment_prefers_fitting_kibo_of_high_level_and_never_one_twice():
     assert got['源千代'].name == '怯影之翼'
 
 
+def test_buffs_for_two_elements_any_damage_and_the_enemy_hit():
+    # 阿玛尔蒂亚: both elements of the allies, and damage of any element
+    assert stats('自身每次造成伤害，使水与光属性友方造成的伤害提高0.7%，至多提高7%，持续5秒。') == [
+        ('dmg', 'team', 6), ('dmg', 'team', 8)]
+    # 洛伊莱: the enemy is named before the comma
+    assert stats('被自身奇波特技命中的敌方，受到的光属性伤害提高1.4%，至多可叠加10层，持续24秒。') == [
+        ('vuln', 'enemy', 8)]
+    # 驮驮龙: overload damage of one element, of use to an overload dealer of that element only
+    assert stats('友方全体造成的光超限伤害提高22%。') == [('overload', 'team', 8)]
+    # crit damage is no damage buff, and what helps the kibo itself stays with it
+    assert stats('友方全体造成的暴击伤害提高22%。') == [('critdmg', 'team', 0)]
+    assert stats('自身对暗属性敌方造成的伤害提高14%。') == [('dmg', 'self', 0)]
+
+
 def test_what_a_trait_takes_away_or_scales_with_is_no_buff():
     def effects(text):
         return [(e.stat, e.scope, e.element, e.size) for e in parse_effects(text)]

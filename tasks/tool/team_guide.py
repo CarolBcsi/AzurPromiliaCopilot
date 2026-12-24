@@ -115,24 +115,29 @@ SCALING_RE = re.compile(r'(本奇波|自身|赋予者)每有\d+点基础[^，。
 NO_BUFF_RE = re.compile(r'[\d.]+%(自身|本奇波)?攻击力的|(?:^|(?<=[，。；\n]))[^，。；\n]*降低[\d.]+%(?=[，。；\n]|$)')
 
 
-def _clause_scope(clause: str, last: str) -> Tuple[str, int]:
-    gate = re.search(rf'([{ELEMENTS}])属性(搭档|友方)', clause)
-    element = CHAR_ELEMENT[gate.group(1)] if gate else 0
-    if re.search(r'(敌方|持有者|目标)[^，。]{0,8}受到', clause):
-        return 'enemy', element
+def _clause_scope(clause: str, last: str) -> Tuple[str, Tuple[int, ...]]:
+    """Whom a clause is about, and the elements it is limited to (水与光属性友方), (0,) for any"""
+    gate = re.search(rf'(?:([{ELEMENTS}])与)?([{ELEMENTS}])属性(?:搭档|友方)', clause)
+    elements = tuple(CHAR_ELEMENT[ch] for ch in gate.groups() if ch) if gate else (0,)
+    if re.search(r'(敌方|持有者|目标)[^，。]{0,8}受到|命中的敌方，受到', clause):
+        return 'enemy', elements
     if '搭档' in clause:
-        return 'partner', element
+        return 'partner', elements
     if re.search(r'友方|全体|队伍|全队|领域内|范围内', clause):
-        return 'team', element
+        return 'team', elements
     if '自身' in clause:
-        return 'self', element
-    return last, element
+        return 'self', elements
+    return last, elements
 
 
 def _magnitude(stat: str, clause: str, keyword: str) -> float:
     """
     How big a buff is against a usual one: the first percentage after its keyword in the clause, 1.0 when the text
     gives none; a buff of a few seconds (after each 奇波特技) counts less than one that lasts.
+
+    A buff that stacks (1.7%, 至多可叠加6层) counts one layer. A kibo casts its 奇波特技 about every 48 s in a fight of
+    three members (44 fights, 12-20 to 12-24: it costs energy besides its cooldown of 24 s, and is only cast while its
+    carrier is on the field), the layers of nearly all of them last 15 to 30 s.
     """
     size = 1.0
     at = clause.find(keyword) if keyword else -1
@@ -166,17 +171,18 @@ def parse_effects(text: str, values: Sequence[str] = ()) -> List[Effect]:
     for clause in re.split(r'[。；\n]|，(?=并|随后|同时|之后|且)', plain):
         if not clause.strip():
             continue
-        scope, gate = _clause_scope(clause, scope)
+        scope, gates = _clause_scope(clause, scope)
 
         def add(stat, sc=None, element=None, keyword='', mark=''):
             sc = scope if sc is None else sc
-            element = gate if element is None else element
-            out.append(Effect(stat, sc, element, mark, _magnitude(stat, clause, keyword)))
+            for el in gates if element is None else (element,):
+                out.append(Effect(stat, sc, el, mark, _magnitude(stat, clause, keyword)))
 
         for mark in re.findall(r'获得\d+枚\{([a-z]+)\}', clause):
             add('mark', 'team' if scope in ('self', 'enemy') else scope, 0, mark=mark)
         if '提高' in clause or '增加' in clause:
-            dmg = re.search(rf'造成的([{ELEMENTS}])?(?:与([{ELEMENTS}]))?属性?伤害', clause)
+            # 造成的暗属性伤害, or of any element: 造成的伤害
+            dmg = re.search(rf'造成的(?:([{ELEMENTS}])(?:与([{ELEMENTS}]))?属性?)?伤害', clause)
             vuln = re.search(rf'受到的([{ELEMENTS}])(?:与([{ELEMENTS}]))?属性伤害', clause)
             if vuln and scope == 'enemy':
                 for ch in filter(None, vuln.groups()):
@@ -185,6 +191,9 @@ def parse_effects(text: str, values: Sequence[str] = ()) -> List[Effect]:
                 add('vuln', 'enemy', 0, '受到')
             if '超限强度' in clause:
                 add('overload', keyword='超限强度')
+            hit = re.search(rf'造成的([{ELEMENTS}])超限伤害', clause)
+            if hit and scope != 'enemy':
+                add('overload', element=CHAR_ELEMENT[hit.group(1)], keyword='超限伤害')
             if '暴击伤害' in clause:
                 add('critdmg', keyword='暴击伤害')
             if '暴击率' in clause:
@@ -194,7 +203,7 @@ def parse_effects(text: str, values: Sequence[str] = ()) -> List[Effect]:
                 add('atk', keyword=atk.group(0))
             if dmg and scope != 'enemy':
                 elements = [CHAR_ELEMENT[ch] for ch in dmg.groups() if ch]
-                for element in elements or [gate]:
+                for element in elements or gates:
                     add('dmg', element=element, keyword='造成的')
             if '架势' in clause and '效率' in clause and scope != 'enemy':
                 add('break')
