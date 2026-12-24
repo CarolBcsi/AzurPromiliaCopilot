@@ -8,6 +8,7 @@ from typing import NamedTuple
 
 import cv2
 import numpy as np
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
@@ -47,6 +48,7 @@ from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.drawer import note_stars
+from tasks.explore.minigames.look_time import EXIT_AGAIN
 from tasks.map.world.world import FAILED
 
 # The speaker name moves above or below the choice area as the dialogue advances.
@@ -1075,7 +1077,7 @@ def _count(ui, spec, total, gold, tolerance):
             return None
         if ui.appear(MG_CLOUD_PAUSED) and ui.appear(MG_CLOUD_RESUME):
             paused += 1
-            if last_seen is not None and paused == 2:
+            if last_seen is not None and paused >= 2:
                 ui.click_interval(MG_CLOUD_RESUME, interval=2.)
             _interrupt(tracker, flock)
             wave_digits.clear()
@@ -1307,6 +1309,7 @@ def _finish(ui, spec, score, taps, bronze, gold):
     lower = None
     stars = world = 0
     exited = False
+    again = Timer(EXIT_AGAIN)
     for _ in ui.loop(skip_first=False, timeout=17.):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD):
             return FAILED
@@ -1330,6 +1333,9 @@ def _finish(ui, spec, score, taps, bronze, gold):
             return collect_result(ui, spec, gold=taps >= gold and score >= gold, verified=score <= taps)
         world = 0
         if exited:
+            if again.reached() and (result := _result_panel(ui.device.image)):
+                ui.device.click(ClickButton(result[0], name='T41_RESULT_EXIT'))
+                again.reset()
             continue
         result = _result_panel(ui.device.image)
         if not result:
@@ -1356,6 +1362,7 @@ def _finish(ui, spec, score, taps, bronze, gold):
             logger.info(f'T41 pl={spec.id}: settlement {count}, third star={stars >= 2}')
             ui.device.click(ClickButton(button, name='T41_RESULT_EXIT'))
             exited = True
+            again.reset()
     ui._mg_diag(spec, 'cloud_result')
     return FAILED
 
