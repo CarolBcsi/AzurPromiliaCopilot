@@ -54,7 +54,7 @@ WAY_SPEED = 6.
 FIGHT_REBORN_SECONDS = 600
 REBORN_DAY = 86400
 REBORN_DAILY = '5|1|4'
-# Version of the look for plates. Until 0.4.20 (1) a kibo often stood in sight and was not seen: at 12 of 16 camps
+# Version of the look for plates. Until 0.4.20 (1) a kibo often stood in sight and was not seen: at 11 of 16 camps
 # booked empty on 12-21 one of its own kibo is on the frames. The empty looks of an older version do not count
 LOOK = 2
 # Chance of a kibo at a camp never visited (production 12-02..24, with the look of version 1: one in sight on 72 of 188
