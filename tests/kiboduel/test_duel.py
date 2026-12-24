@@ -10,7 +10,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kiboduel.asset import (
     DUEL_AUTO_LOCKED, DUEL_CHECK, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_GIVE_UP, DUEL_EDITOR_SAVE, DUEL_EXIT,
     DUEL_FIRST, DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT)
-from module.base.button import ClickButton
+from module.base.button import ClickButton, get_button
 from module.device.control import TouchBuilder
 from module.exception import GameStuckError
 from tasks.base.page import page_duel_editor, page_duel_prep, page_duel_result, page_main
@@ -220,13 +220,14 @@ class Filling(KiboDuel):
     def appear(self, button, interval=0, **kwargs):
         if interval and not self.get_interval_timer(button, interval=interval, renew=True).reached():
             return False
-        shown = button is (DUEL_EDITOR_SAVE if self.taps < self.saves else DUEL_EDIT)
+        # An asset or its button, as in ModuleBase
+        shown = get_button(button) == get_button(DUEL_EDITOR_SAVE if self.taps < self.saves else DUEL_EDIT)
         if shown and interval:
             self.get_interval_timer(button, interval=interval).reset()
         return shown
 
     def click(self, button):
-        assert button is DUEL_EDITOR_SAVE and self.taps < self.saves and not self.empty
+        assert get_button(button) == get_button(DUEL_EDITOR_SAVE) and self.taps < self.saves and not self.empty
         self.stuck.reset()
         self.taps += 1
 
