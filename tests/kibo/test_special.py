@@ -399,6 +399,17 @@ class TestPlateInAFight:
         beside._special_search.thread.join(5)
         assert beside._special_plate_look() == [] and beside._special_search.thread is None
 
+    def test_the_bar_is_gone_when_the_word_is_found(self, beside, monkeypatch):
+        """The picture kept is the one that shows it"""
+        shown = beside.device.image
+        assert beside._special_plate_look() == []
+        beside.found.set()
+        beside._special_search.thread.join(5)
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: [])
+        beside.device = SimpleNamespace(image=np.ones_like(shown), frame_time=None)
+        assert beside.special_look(interval=0., fight=True) is None and beside._special_hits == 1
+        assert np.array_equal(beside._special_first[1], shown) and beside.searched == ['PlateSearch']
+
     def test_a_search_that_fails(self, beside, monkeypatch):
         monkeypatch.setattr(special_plate, 'special_plates', lambda image: 1 / 0)
         beside._special_plate_look()

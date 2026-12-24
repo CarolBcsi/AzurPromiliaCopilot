@@ -38,9 +38,9 @@ LOOK_CONFIRM = 2
 PLATE_INTERVAL = 3.
 # With one too, in a thread (PlateSearch): above the bars alone it was read on 47 of 63 pictures of a fight that show
 # it, the bar of a special kibo is missed as often as any other (12-23). Seconds between two searches, and how old the
-# picture of a result may be
+# picture of a result may be: on a loaded host a search took up to 5 s (12-25), and a new picture has to confirm it
 SEARCH_INTERVAL = 2.
-SEARCH_OLD = 6.
+SEARCH_OLD = 12.
 # A special kibo that was left (the player's setting, no card, out of reach): its marker is not followed again within
 # this many metres for this many seconds
 LEFT_METRES = 50.
@@ -315,8 +315,9 @@ class SpecialWatch:
     _special_last = None
     _special_time = 0.
     _special_plate_time = 0.
-    # The PlateSearch of a fight
+    # The PlateSearch of a fight, and the picture it found the word on
     _special_search = None
+    _special_plate_image = None
     # The first of these hits, (SpecialSight, screenshot)
     _special_first = None
     # The SpecialSight that was confirmed
@@ -449,41 +450,44 @@ class SpecialWatch:
                 of a fight they come from a picture up to SEARCH_OLD s ago, a look at this one has to confirm them
         """
         from tasks.combat.enemy import enemy_bars
-        image = self.device.image
+        image, self._special_plate_image = self.device.image, None
         bars = enemy_bars(image)
         plates = special_fight_plates(image, bars) if bars else []
         if plates:
             return plates
-        now, since = time.time(), self._special_plate_time
+        now = time.time()
         if self._special_hits:
             self._special_plate_time = now
             return special_plates(image)
+        found = self._special_plate_found(now)
+        if found:
+            return found
         if bars:
-            return self._special_plate_search(now)
-        if now - since < PLATE_INTERVAL:
+            if now - self._special_plate_time >= SEARCH_INTERVAL and self._special_search.start(image, now):
+                self._special_plate_time = now
+            return []
+        if now - self._special_plate_time < PLATE_INTERVAL:
             return []
         self._special_plate_time = now
         return special_plates(image)
 
-    def _special_plate_search(self, now):
+    def _special_plate_found(self, now):
         """
-        The whole screen beside the bars of a fight. The fight goes on while it is searched
+        What the search beside the bars found, asked without a bar in sight too: it may be gone by then
 
         Args:
             now (float): time.time()
 
         Returns:
-            list[SpecialPlate]: Of the last search, none of a picture from before the end of the last fight
+            list[SpecialPlate]: None of a picture from before the end of the last fight
         """
         if self._special_search is None:
             self._special_search = PlateSearch()
-        plates, shown = self._special_search.take()
+        plates, shown, image = self._special_search.take()
         if plates and (now - shown > SEARCH_OLD or shown <= self._special_fight_at):
             logger.info(f'SPECIAL was read on a picture {now - shown:.1f} s old, not of this fight: {plates}')
-            plates = []
-        if not plates and now - self._special_plate_time >= SEARCH_INTERVAL \
-                and self._special_search.start(self.device.image, now):
-            self._special_plate_time = now
+            return []
+        self._special_plate_image = image if plates else None
         return plates
 
     def special_look(self, interval=LOOK_INTERVAL, fight=False):
@@ -527,7 +531,9 @@ class SpecialWatch:
         self._special_hits = self._special_hits + 1 if same else 1
         self._special_last = marker
         if self._special_first is None:
-            self._special_first = self.special_sight_of(marker, on_minimap=small is not None), self.device.image
+            image = self._special_plate_image if isinstance(marker, SpecialPlate) else None
+            self._special_first = (self.special_sight_of(marker, on_minimap=small is not None),
+                                   self.device.image if image is None else image)
         if self._special_hits < LOOK_CONFIRM:
             return None
         self._special_hits, self._special_last, self._special_first = 0, None, None
@@ -564,31 +570,42 @@ class SpecialWatch:
 
     def is_special_seen_clear(self):
         """
+        Returns:
+            bool: If the looks of the way here prove that nothing special is near (special_seen_since)
+        """
+        return bool(self.special_seen_since())
+
+    def special_seen_since(self):
+        """
         If the looks of the way here prove that no 异色 / 闪光 / 星彩 kibo is within COVER_METRES: none of them saw a
         sign, and each place was far enough and near enough for the marker on several. After a sign there is no proof
         for CLEAR_SECONDS. None for a boss either, nor for what comes later: is_special_here() is asked on a new picture
         before anything is attacked.
 
         Returns:
-            bool:
+            float: When the oldest look the proof needs was taken, time.time(). 0. if there is no proof
         """
         plane, here, now = self.minimap.plane, self.minimap.position, time.time()
         if (not self.SPECIAL_WATCH or game_lang() not in LOOK_CLIENTS or self._special_hits or not plane or here is None
                 or now - max(self._special_hidden_at, self._special_fight_at) < FIGHT_HIDES
                 or now - self._special_sign_at < CLEAR_SECONDS):
-            return False
+            return 0.
         looks = [look for look in self._special_looks if look[1] == plane and now - look[0] <= CLEAR_SECONDS]
         if len(looks) < COVER_LOOKS:
-            return False
+            return 0.
         rare = RARE_SPOTS.get(plane)
         if rare is not None and any(math.dist((x, z), here) <= RARE_AROUND for x, _, z in rare[3]):
-            return False
+            return 0.
+        since = now
         for spot in circle_places(here, COVER_METRES):
-            seen = [at for at, _, place, off in looks
-                    if LOOK_BLIND + off < math.dist(place, spot) < LOOK_REACH - off]
-            if len(seen) < COVER_LOOKS or max(seen) - min(seen) < COVER_SECONDS:
-                return False
-        return True
+            seen = sorted((at for at, _, place, off in looks
+                           if LOOK_BLIND + off < math.dist(place, spot) < LOOK_REACH - off), reverse=True)
+            # The newest looks that are enough for this place
+            enough = next((at for at in seen[COVER_LOOKS - 1:] if seen[0] - at >= COVER_SECONDS), None)
+            if enough is None:
+                return 0.
+            since = min(since, enough)
+        return since
 
     def special_sight_of(self, marker, on_minimap=False):
         """
