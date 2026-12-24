@@ -18,10 +18,11 @@ from module.exception import GameNotRunningError, GameStuckError, GuideWaitsErro
 from tasks.base.page import Page, page_event_sim
 from tasks.event.keywords import GameEvent
 from tasks.event.page import EVENT_TABS
-from tasks.event.sim import endless, run, sim
+from tasks.event.sim import endless, reward, run, sim
 from tasks.event.sim.data import SimData
 from tasks.event.sim.fight import SIM_GONE_FRAMES, SimFight
 from tasks.event.sim.page import SIM_FAILED_BACK
+from tasks.event.sim.reward import SIM_HUB_QUEST, SIM_HUB_REWARD
 from tasks.event.sim.sim import SIM_EVENT_GO, EventSim, SimOtherPageError, SimQuestError
 from tests.event.test_sim_page import load_image
 from tests.jp_util import jp
@@ -394,6 +395,115 @@ class TestEnter:
         assert ('enter', wrong) in done
 
 
+    @image('event/sim/jp_sim_hub_60001.webp')
+    def test_nothing_left_is_not_opened_again(self, main: EventSim, monkeypatch):
+        """CN 2026-12-24: each turn read the rewards of 花会 again for a minute before it went on with 刃鸣"""
+        play = main.sim_play
+        watch(main, monkeypatch)
+        main.sim_lost = False
+        done, records = self.play(main, monkeypatch, [60001, 60002], 0)
+        monkeypatch.setattr(main, 'sim_play', lambda limit, extra: play(limit, extra)
+                            if main.sim.id == 60001 else done.append(('play', 60002)) or False)
+        proof, counts = [], []
+        monkeypatch.setattr(main, 'sim_claim', lambda: setattr(main, 'sim_claimed', not proof or proof.pop()) or [])
+        monkeypatch.setattr(main, 'sim_read_endings', lambda: counts.pop() if counts else 5)
+        monkeypatch.setattr(main, 'sim_read_memories', lambda count: set(main.sim.ends))
+        monkeypatch.setattr(main, 'sim_endless', lambda missions: False)
+        monkeypatch.setattr(main, 'appear', lambda *_, **__: False)
+        main.config.EventSim.Goal = 'rewards'
+        # Not without proof: something was not read as claimed, or the endings were another number the first time
+        for sure, first in ((False, 5), (True, 4)):
+            proof[:], counts[:] = [sure], [first]
+            done.clear()
+            main.run()
+            assert ('enter', 60001) in done and 'done' not in records.get('60001', {}).get('sim', {})
+        done.clear()
+        main.run()
+        assert ('enter', 60001) in done and records['60001']['sim']['done'] == [sim.server_day(), 'rewards']
+        done.clear()
+        main.run()
+        assert ('enter', 60001) not in done and ('play', 60002) in done
+        # Another goal, another day
+        main.config.EventSim.Goal = 'endings'
+        assert not main.sim_done_today(60001)
+        main.config.EventSim.Goal = 'rewards'
+        monkeypatch.setattr(sim, 'server_day', lambda: '2030-01-01')
+        assert not main.sim_done_today(60001)
+
+
+class TestClaim:
+    """CN 花会 2026-12-24: the state of the reward for all endings read 出, its 灵子 was not claimed, without a word"""
+    @pytest.mark.parametrize('name, ending, quest', [
+        ('jp_sim_hub_60001', False, False), ('sim_hub_60001', False, False), ('sim_hub_day_60002', False, False),
+        ('jp_sim_hub_60002', False, True), ('sim_first_hub', True, True)])
+    def test_marks(self, name, ending, quest):
+        main = EventSim(Config('template', task='EventSim'),
+                        device=ScreenshotDevice(image_load(f'collection/event/sim/{name}.webp')))
+        assert (main.sim_marked(SIM_HUB_REWARD), main.sim_marked(SIM_HUB_QUEST)) == (ending, quest)
+
+    @pytest.mark.parametrize('hidden, taps', [((), []), ((978,), [978]), ((766, 978), [766, 978])])
+    @image('event/sim/jp_sim_rewards_60002.webp')
+    def test_places(self, main: EventSim, monkeypatch, fast, hidden, taps):
+        clicks = []
+        frame = main.device.image.copy()
+        for x in hidden:
+            frame[490:525, x - 40:x + 40] = 235
+        main.device.set_image(frame)
+        monkeypatch.setattr(reward, 'save_frame', lambda *_, **__: '')
+        monkeypatch.setattr(main.device, 'click', lambda button, **_: clicks.append(button))
+        monkeypatch.setattr(main, 'handle_sim_reward', lambda: False)
+        monkeypatch.setattr(main, 'loop', lambda **_: iter(range(200)))
+        main.sim_claim_places()
+        # The one for the first ending says 受け取る here, that is none that is known to be over
+        assert [(b.area[0] + b.area[2]) // 2 for b in clicks] == [*taps, 610]
+
+    @pytest.mark.parametrize('hub, texts, taps', [
+        # CN 花会 at 5/5
+        (False, ['出', '已完成', '已完成'], 1), (False, [], 0), (False, ['出', 'D'], 0),
+        # The page of the sim, or covered by something: 缘起 is at one of the places
+        (True, ['已完成', '已完成'], 0)])
+    @image('event/sim/jp_sim_hub_60001.webp')
+    def test_only_on_the_panel(self, main: EventSim, monkeypatch, fast, hub, texts, taps):
+        clicks = []
+        monkeypatch.setattr(reward, 'save_frame', lambda *_, **__: '')
+        monkeypatch.setattr(reward, 'OCR_SIM_REWARD_STATE', SimpleNamespace(detect_and_ocr=lambda image: [
+            SimpleNamespace(ocr_text=text, center=(x, 507)) for text, x in zip(texts, (978, 872, 766))]))
+        monkeypatch.setattr(main, 'appear', lambda *_, **__: hub)
+        monkeypatch.setattr(main, 'handle_sim_reward', lambda: False)
+        monkeypatch.setattr(main, 'loop', lambda **_: iter(range(200)))
+        monkeypatch.setattr(main.device, 'click', lambda button, **_: clicks.append(button))
+        main.sim_claim_places()
+        assert len(clicks) == taps and all(b.area[0] == 964 for b in clicks)
+
+    @pytest.mark.parametrize('goal, tabs, selected, marks, sure', [
+        ('rewards', [['已领取'] * 5, ['已领取'] * 5], True, (), True),
+        ('rewards', [['已领取'] * 5, ['進行中', '受取済み']], True, (), False),
+        ('endings', [['已领取'] * 5, ['進行中', '受取済み']], True, (), True),
+        # Not read, not one of the known words, still to be claimed, the first tab twice, a red mark
+        ('rewards', [['已领取'] * 5, []], True, (), False),
+        ('endings', [['已领取'] * 5, ['Q', '已领取']], True, (), False),
+        ('endings', [['领取', '已领取'], ['已领取']], True, (), False),
+        ('rewards', [['已领取'] * 5, ['已领取'] * 5], False, (), False),
+        ('rewards', [['已领取'] * 5, ['已领取'] * 5], True, ('SIM_HUB_REWARD',), False)])
+    @image('event/sim/jp_sim_hub_60001.webp')
+    def test_sure(self, main: EventSim, monkeypatch, fast, goal, tabs, selected, marks, sure):
+        states = iter(tabs)
+        placed = []
+        for name in ('sim_hub_open', 'sim_hub_back', 'sim_claim_rows', 'wait_until_stable', 'click_interval'):
+            monkeypatch.setattr(main, name, lambda *_, **__: None)
+        monkeypatch.setattr(main, 'loop', lambda **_: iter(range(200)))
+        monkeypatch.setattr(main, 'sim_claim_places', lambda: placed.append(1))
+        monkeypatch.setattr(main, 'sim_tab_selected', lambda tab: selected)
+        monkeypatch.setattr(main, 'sim_mark_stays', lambda button: button.name in marks)
+        monkeypatch.setattr(reward, 'save_frame', lambda *_, **__: '')
+        monkeypatch.setattr(reward, 'OCR_SIM_QUEST_STATE', SimpleNamespace(detect_and_ocr=lambda image: [
+            SimpleNamespace(ocr_text=text, center=(1185, 150 + 100 * i)) for i, text in enumerate(next(states))]))
+        monkeypatch.setattr(reward, 'OCR_SIM_QUEST', SimpleNamespace(detect_and_ocr=lambda image: []))
+        main.config.EventSim.Goal = goal
+        main.sim_claimed = not sure
+        assert main.sim_claim() == [] and main.sim_claimed is sure and bool(placed) is bool(marks)
+
+
 @pytest.mark.parametrize('ident, x, y, radius', [(60001, 948, 574, 16), (60002, 946, 604, 18)])
 def test_enter_tap_is_off_the_give_up_button(ident, x, y, radius):
     left, up, right, low = SIM_EVENT_GO.area
@@ -728,8 +838,9 @@ class TestInterrupted:
         # The ending stays noted
         assert saved == []
 
+    @pytest.mark.parametrize('marked', [False, True])
     @image('event/sim/jp_sim_hub_60002.webp')
-    def test_page_in_between(self, main: EventSim, monkeypatch):
+    def test_page_in_between(self, main: EventSim, monkeypatch, marked):
         watch(main, monkeypatch)
         results = iter(['hub', 'time'])
         saved = self.play(main, monkeypatch, {'end': 203}, lambda: True, lambda: next(results))
@@ -737,9 +848,10 @@ class TestInterrupted:
         monkeypatch.setattr(main, 'sim_leave', lambda: None)
         claims = []
         monkeypatch.setattr(main, 'sim_claim', lambda: claims.append(1) or [])
+        monkeypatch.setattr(main, 'sim_mark_stays', lambda button: marked and button is SIM_HUB_QUEST)
         assert main.sim_play(SimpleNamespace(reached=lambda: False)) is False
-        # One ending is reached: what the days so far have earned is claimed, the run stays
-        assert saved == [] and next(results, None) is None and claims == [1]
+        # One ending is reached: what the days so far have earned is claimed if there is a red mark, the run stays
+        assert saved == [] and next(results, None) is None and claims == [1] * marked
 
     @image('event/sim/jp_sim_hub_60002.webp')
     @pytest.mark.parametrize('goal', ['rewards', 'endings', 'ending_2'])
