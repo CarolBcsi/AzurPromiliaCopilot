@@ -17,6 +17,7 @@ from tasks.combat.boss_catch import (
     boss_hp_ratio,
     boss_name_is_special,
     boss_name_says_special,
+    boss_name_fits,
     boss_name_ocr,
     is_boss_catchable,
     mask_and_save_boss_screenshot,
@@ -129,6 +130,29 @@ class TestShinyNameGuard:
         loaded = image_load(saved)
         # UID bar at bottom-left must be blacked out
         assert int(loaded[695:715, 90:270].max()) <= 5
+
+
+class TestBossNameFits:
+    @pytest.mark.parametrize('text, boss, fits', [
+        ('怯影之翼', '怯影之翼', True),
+        ('STARLiN怯影之翼', '怯影之翼', True),
+        ('炎繁霸主', '炎鬃霸主', True),
+        ('噜噜', '菇噜噜', True),
+        ('星解', '星鳐', True),
+        ('面悍狼', '羊面悍狼', True),
+        ('阿玛尔蒂亚', '幻域兽·阿玛尔蒂亚', True),
+        ('ナイトフォール', '怯影之翼', True),
+        ('ナイトフオール', '怯影之翼', True),
+        ('钻山蜥', '怯影之翼', False),
+        ('キングラーガ', '怯影之翼', False),
+        ('菜鸡', '怯影之翼', False),
+        # Nothing to tell from
+        ('', '怯影之翼', None),
+        ('STAR', '怯影之翼', None),
+        ('蜥', '怯影之翼', None),
+    ])
+    def test_names_read_live(self, text, boss, fits):
+        assert boss_name_fits(text, WorldBoss.find(boss)) is fits
 
 
 class TestBossRulesAndCards:
@@ -427,6 +451,11 @@ class StubBossCatch(BossCatchMixin):
         self.caught_kibo = None
         self.released = 0
         self.retreated = 0
+        # If the bar of the boss was shown, by fight
+        self.met = []
+
+    def field_boss_met(self, boss):
+        return self.met.pop(0) if self.met else True
 
     def kibo_card_stock(self):
         return self.stock
@@ -447,8 +476,11 @@ class StubBossCatch(BossCatchMixin):
         res, log, kibo, post_img = self.catch_runs.pop(0)
         self.throws_log = list(log)
         self.caught_kibo = kibo
-        if post_img is not None:
-            self.device.image = post_img
+        # Several: what star-link showed, frame by frame
+        for image in post_img if isinstance(post_img, list) else [post_img]:
+            if image is not None:
+                self.device.image = image
+                self.starlink_look()
         return res
 
     def control_release(self):
@@ -518,6 +550,72 @@ class TestBossWeakenAndCatch:
         stub = StubBossCatch(tmp_path, fight_results=['win'], catch_runs=[])
         assert stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶')).status == 'died'
         assert 'BossCatchCost' not in attrs
+
+    def test_win_over_something_else(self, tmp_path):
+        # Live 12-21: 怯影之翼 was not there, a small kibo of the camp was beaten and counted as it
+        boss = WorldBoss.find('怯影之翼')
+        stub = StubBossCatch(tmp_path, fight_results=['win'], catch_runs=[])
+        stub.met = [False]
+        assert stub.boss_weaken_and_catch(boss).status == 'none'
+        # Its bar was shown in the first fight, star-link lost sight of it, then it died
+        stub = StubBossCatch(tmp_path, fight_results=['catch_ready', 'win'], catch_runs=[('none', [], None, None)])
+        stub.met = [True, False]
+        assert stub.boss_weaken_and_catch(boss).status == 'died'
+
+    @pytest.mark.parametrize('ratios, status', [
+        # Live 12-21 10:12, 12-20 06:31: burnt down while the cards were out, then there was nothing to fight
+        ((0.061, 0.022, 0.027, 0.), 'died'),
+        ((0.041, 0.027, 0.017), 'died'),
+        # Gone with HP left: it went back to its spot, or flew out of sight
+        ((0.124, 0.124), 'none'),
+        ((0.041, 0.039), 'none'),
+        # Full again
+        ((0.02, 1.), 'none'),
+        # Its bar was never seen in star-link, the fight before ended at 14 %
+        ((), 'none'),
+    ])
+    def test_died_in_star_link(self, tmp_path, ratios, status):
+        gone = np.zeros((720, 1280, 3), np.uint8)
+        stub = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready', 'none'],
+            catch_runs=[('none', [], None, [make_boss_hp_frame(ratio) for ratio in ratios] + [gone] * 3)],
+        )
+        out = stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶'))
+        assert out.status == status and out.cards_spent == 0
+        assert stub.fight_calls == 2 and not stub._boss_watched
+
+    def test_died_before_star_link_opened(self, tmp_path):
+        # Live 12-20 06:39: the fight ended at 7.3 %, the bar went out within two seconds
+        gone = np.zeros((720, 1280, 3), np.uint8)
+        stub = StubBossCatch(tmp_path, ['catch_ready', 'none'], [('none', [], None, gone)])
+        stub.device.image = make_boss_hp_frame(0.02)
+        assert stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶')).status == 'died'
+
+    @pytest.mark.parametrize('ratio, status', [(0.124, 'missed'), (0.06, 'missed'), (0.01, 'died')])
+    def test_gone_after_a_miss(self, tmp_path, ratio, status):
+        # Live 12-21 06:23 and 08:01 it lived, its bar was out of sight for a moment
+        stub = StubBossCatch(tmp_path, ['catch_ready'], [
+            ('missed', [{'result': 'unknown'}], None, [make_boss_hp_frame(ratio), np.zeros((720, 1280, 3), np.uint8)])])
+        assert stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶')).status == status
+
+    def test_a_beaten_team_is_no_win(self, tmp_path):
+        # Live 12-12 13:51: the team fell in star-link, she stood up elsewhere and saw nothing to fight, the boss lived
+        class Team:
+            def handle_world_revive(self, interval=3):
+                return True
+
+        class Beaten(StubBossCatch, Team):
+            def catch(self, **kwargs):
+                result = super().catch(**kwargs)
+                assert self._boss_last_hp < 0.03
+                assert self.handle_world_revive()
+                # The bar shows for one more frame
+                self.starlink_look()
+                return result
+
+        stub = Beaten(tmp_path, ['catch_ready', 'none'], [('none', [], None, make_boss_hp_frame(0.02))])
+        assert stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶')).status == 'none'
 
     def test_escape_while_hp_below_catch_hp_skips_reweaken(self, tmp_path, monkeypatch):
         from tasks.combat import boss_catch as bc
@@ -701,3 +799,39 @@ class TestBossWeakenAndCatch:
             wf.world_fight_stop(stop)
         assert wf.world_fight_no_cards
         assert calls == ['HomeProduce']
+
+
+class TestBarInStarlink:
+    """The bar of a boss is looked at on every frame of the real star-link loops"""
+
+    @pytest.mark.parametrize('watched', [True, False])
+    def test_catch(self, watched):
+        from tasks.kibo.kibo import KiboCatch
+        from tests.kibo.test_knocked_out import Hud, Screen
+
+        bars = [make_boss_hp_frame(0.07), make_boss_hp_frame(0.05), make_boss_hp_frame(0.02)]
+
+        class Burning(Screen):
+            def screenshot(self):
+                super().screenshot()
+                if self.left:
+                    self.image = bars.pop(0) if bars else np.zeros((720, 1280, 3), np.uint8)
+                return self.image
+
+        class Player(Hud, KiboCatch):
+            def __init__(self):
+                self.hud_init(8)
+                self.device = Burning(8)
+
+        main = Player()
+        main._boss_watched = watched
+        assert main.catch(card='blue', boss=True) == 'none'
+        assert main._boss_last_hp == (pytest.approx(0.02, abs=0.005) if watched else None)
+
+    @pytest.mark.parametrize('name', ['WorldFight', 'WorldCollectibles', 'KiboCatch'])
+    def test_every_task_that_catches_bosses(self, name):
+        from tasks.explore.collectibles import WorldCollectibles
+        from tasks.kibo.kibo import KiboCatch
+        cls = {'WorldFight': WorldFight, 'WorldCollectibles': WorldCollectibles, 'KiboCatch': KiboCatch}[name]
+        assert cls.starlink_look is BossCatchMixin.starlink_look
+        assert cls.handle_world_revive is BossCatchMixin.handle_world_revive
