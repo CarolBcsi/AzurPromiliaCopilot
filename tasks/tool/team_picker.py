@@ -34,6 +34,8 @@ SLOT_LEVEL = ((505, 209, 545, 229), (707, 186, 750, 206), (910, 211, 950, 231))
 # A sprite match this good is the species, when the next species is this far behind
 SPRITE_SURE = 0.68
 SPRITE_MARGIN = 0.06
+# Most right ones match at 0.75-0.95: below it the log line of the house shows the match
+SPRITE_NOTE = 0.75
 # A lit (own) cell matching one of the squad's own kibo this well, this far ahead of the others, is that kibo
 # (12-21: 0.37-0.58 for the right one, 0.09-0.29 for the others and for cells of other kibo)
 OWN_SURE = 0.33
@@ -226,6 +228,33 @@ def identify_own(window: np.ndarray, level: int, own: Sequence[Tuple[str, int]],
     if _same_name_lead(scores, names) < OWN_MARGIN and len({names.get(i) for _, i in scores}) > 1:
         return 0
     return scores[0][1]
+
+
+def house_line(cells: Dict[Tuple[int, int], Tuple[str, int, bool, float]]) -> str:
+    """
+    One house for the log, its three rows from left to right: the species and level of each place, `-` for an empty
+    one, `?` for a kibo that was not told, 家 for one at work in the homestead. A kibo being ridden has level 0, no
+    level is read of it. A poor match is added, a wrong species would be there.
+
+    Args:
+        cells: (row, col) -> name, level, at work in the homestead, match of the sprite (0 if it was not looked at)
+
+    >>> house_line({(0, 0): ('蓬尾狐', 80, False, 0.83), (0, 2): ('', 31, False, 0.54), (1, 0): ('', 0, True, 0.0)})
+    '蓬尾狐80 - ?31~0.54 | 家 | -'
+    """
+    rows = []
+    for row in range(3):
+        last = max((c for r, c in cells if r == row), default=0)
+        places = []
+        for col in range(last + 1):
+            if (row, col) not in cells:
+                places.append('-')
+                continue
+            name, level, home, match = cells[(row, col)]
+            place = f'家{name}' if home else f'{name or "?"}{level}'
+            places.append(f'{place}~{match:.2f}' if 0 < match < SPRITE_NOTE else place)
+        rows.append(' '.join(places))
+    return ' | '.join(rows)
 
 
 def cell_occupied(image: np.ndarray, row: int, col: int) -> bool:

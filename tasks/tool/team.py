@@ -906,17 +906,22 @@ class TeamSet(World):
             self.team_toggle_names(True)
         names = team_picker.fighters()
         out = []
+        matches = {}
         for r, c in cells:
             busy = team_picker.label_busy(texts[(r, c)])
             if busy == 'home' and not identify_home:
                 out.append(Owned(house, r, c, '', 0, home=True))
                 continue
-            species, _ = team_picker.identify(windows[(r, c)], texts[(r, c)], names)
+            species, matches[(r, c)] = team_picker.identify(windows[(r, c)], texts[(r, c)], names)
             if not species and own:
                 # The squad's own kibo are lit and dimmed in its list: told by the slots it fills, at their level
                 species = team_picker.identify_own(windows[(r, c)], levels.get((r, c), 0), own, names,
                                                    texts[(r, c)])
             out.append(Owned(house, r, c, names.get(species, ''), levels.get((r, c), 0), home=busy == 'home'))
+        if out:
+            line = team_picker.house_line({
+                (k.row, k.col): (k.name, k.level, k.home, matches.get((k.row, k.col), 0.0)) for k in out})
+            logger.info(f'[KiboHouse {house}] {line}')
         return out
 
     def team_kibo_scan(self, identify_home: bool = False, own: Sequence[Tuple[str, int]] = ()) -> List[Owned]:
