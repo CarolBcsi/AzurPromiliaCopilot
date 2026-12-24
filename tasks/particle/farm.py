@@ -677,7 +677,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             self._particle_second += bool(named)
         if calm:
             self._particle_passed += bool(unsure and not named)
-            unsure = named
+            # With a name on one of them she keeps away from all that are not read, not only from that one
+            unsure = (unsure or named) if named else []
         self._particle_pauses += bool(unsure)
         if not named and not gate.sure:
             self.particle_fight_shot('paused' if unsure else 'passed', seen)
