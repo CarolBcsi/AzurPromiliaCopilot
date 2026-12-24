@@ -11,7 +11,7 @@ from tasks.bag import bag as B
 from tasks.bag import plan as plan_module
 from tasks.bag.bag import BagBox
 from tasks.bag.keywords import GiftBox
-from tasks.bag.plan import HELD_BAG, held_text
+from tasks.bag.plan import HELD_BAG, Choice, Want, held_text, picks_without_crafts
 from tasks.item.keywords import Item
 from tasks.kibo_planner import model as kibo_model
 from tasks.kibo_planner.model import KiboBillRow, KiboGoal, KiboPlan
@@ -23,6 +23,7 @@ ESSENCE = GiftBox.find(1520013)  # 清光灵粹礼盒: 灵粹, what gear is rais
 ECHO = GiftBox.find(2300000)  # 曦光回响礼盒
 EGGS = GiftBox.find(1600050)  # 恒光之蛋·自选
 RUNE = 'common_item', 1532011
+BOAR, SMALL = ('common_item', 1532020), ('common_item', 1531015)  # 铁鬃统御·辉, made from 6 铁鬃统御·烁
 KIBO_ITEM = tuple(ECHO.contents[0][:2])
 GEAR = (GearState(slot=1, gear=1372111, level=0),)
 UNREAD = tuple(GearState(slot=slot, gear=0) for slot in range(1, 6))
@@ -163,6 +164,58 @@ class TestUnread:
         # All else is opened as it was
         assert set(self.opened(choices)) - {EGGS} == set(self.BOXES)
 
+    # 末音 needs two 铁鬃统御·辉, one is there and one can be made of the 6 smaller ones
+    @pytest.mark.parametrize('boxes', [{}, {EGGS: 1}, {HIGH: 1}])
+    @pytest.mark.parametrize('wants, unread, team, made', [
+        ([], None, True, 1),
+        # The next team needs the smaller ones itself
+        ([6], None, True, 0), ([1], None, True, 0),
+        # One of it was not read, or only its 星赐 was not: what it needs is not known
+        ([], ('莉莉', ''), True, 0), ([], ('莉莉', '星赐'), True, 0),
+        # It is not to be asked
+        ([6], None, False, 1)])
+    def test_runes_of_the_next_team(self, main, monkeypatch, boxes, wants, unread, team, made):
+        def next_team_wants(plan):
+            asked.append(plan)
+            main.held.extend([unread] if unread else [])
+            return [Want(SMALL, n, '莉莉 star (next team)') for n in wants], not unread or bool(unread[1])
+        asked = []
+        monkeypatch.setattr(main, 'next_team_wants', next_team_wants)
+        main.config.BagBox.NextTeam = team
+        main.bag = {SMALL[1]: 6}
+        plan = Plan(player_level=60, characters=[member('末音')], targets=[Targets()], stock={BOAR: 1, SMALL: 6},
+                    needs=[Need(item=BOAR, amount=2, owner='末音', part='star')])
+        assert main.select_plan(plan, boxes)[1] == ({BOAR: made} if made else {})
+        assert len(asked) == team
+
+    def test_other_boxes_when_no_rune_is_made(self, main, monkeypatch):
+        # The 星赐 of 莉莉 was not read: no rune is made, the 回响 of the kibo plan is taken from its box all the same
+        def next_team_wants(plan):
+            main.held.append(('莉莉', '星赐'))
+            return [], True
+        monkeypatch.setattr(main, 'next_team_wants', next_team_wants)
+        plan = Plan(player_level=60, characters=[member('末音')], targets=[Targets()], stock={BOAR: 1, SMALL: 6},
+                    needs=[Need(item=BOAR, amount=2, owner='末音', part='star')])
+        choices, crafts = main.select_plan(plan, {ECHO: 5})
+        assert self.opened(choices) == {ECHO: {'kibo'}} and not crafts
+
+    def test_no_rune_from_a_bag_not_read(self, main):
+        # The look for the wants of the next team ends early: the boxes of the current team stay, no rune is made
+        main.bag_full = False
+        plan = self.plan(stock={BOAR: 1, SMALL: 6})
+        plan.needs.append(Need(item=BOAR, amount=2, owner='末音', part='star'))
+        choices, crafts = main.select_plan(plan, self.BOXES)
+        assert self.opened(choices) == {HIGH: {'末音'}} and not crafts and main.held == [(HELD_BAG, '')]
+
+    def test_box_for_a_rune_not_made(self):
+        # One box gives the rune, the other the smaller one it is made of: only the first is opened without making one
+        direct = Choice(box=HIGH, count=2, item=RUNE, amount=2, owners=['末音'])
+        material = Choice(box=ECHO, count=1, item=SMALL, amount=1, owners=['末音'])
+        instead = Choice(box=ESSENCE, count=1, item=BOAR, amount=1, owners=['末音'])
+        fewer = Choice(box=HIGH, count=1, item=RUNE, amount=1, owners=['末音'])
+        assert picks_without_crafts([direct, material], [direct, instead]) == [direct]
+        assert picks_without_crafts([direct], [fewer]) == picks_without_crafts([fewer], [direct]) == [fewer]
+
     def test_no_look_without_a_box(self, main):
         main.select_plan(self.plan(), {HIGH: 1})
         assert main.looked == []
@@ -171,11 +224,12 @@ class TestUnread:
 class TestRun:
     """The line of the dashboard after a run"""
 
-    def run(self, monkeypatch, plan, select='plan', boxes=((HIGH, 1),), line=''):
+    def run(self, monkeypatch, plan, select='plan', boxes=((HIGH, 1),), line='', craft=True):
         main, saved = BagBox(Config('template'), device=SimDevice()), []
         main.config.SelectBoxHeld.Eta = line
         main.config.BagBox.Select = select
         main.config.BagBox.NextTeam = False
+        main.config.BagBox.RuneCraft = craft
         monkeypatch.setattr(main, 'box_scan', lambda: dict(boxes))
         monkeypatch.setattr(main, 'box_open', lambda choice: 0)
         monkeypatch.setattr(main, 'ui_goto_main', lambda: None)
@@ -200,6 +254,27 @@ class TestRun:
     def test_no_plan(self, monkeypatch):
         held, saved = self.run(monkeypatch, None)
         assert (held.Eta, held.Progress) == ('今天的规划', 0) and not saved
+
+    @pytest.mark.parametrize('craft, boxes, made', [
+        (True, (), [(BOAR, 1)]), (True, ((HIGH, 1),), [(BOAR, 1)]), (False, (), []), (False, ((HIGH, 1),), [])])
+    def test_runes_without_a_box(self, monkeypatch, craft, boxes, made):
+        # The Planner counts a rune that can be made as covered: it is made with no select box in the bag as well
+        plan = Plan(time=int(time.time()), player_level=60, characters=[member('末音')], targets=[Targets()],
+                    needs=[Need(item=BOAR, amount=2, owner='末音', part='star')], stock={BOAR: 1, SMALL: 6})
+        calls = []
+        monkeypatch.setattr(BagBox, 'rune_craft', lambda self, item, count: calls.append((item, count)) or count)
+        self.run(monkeypatch, plan, boxes=boxes, craft=craft)
+        assert calls == made
+        assert (plan.stock[BOAR], plan.stock[SMALL]) == ((2, 0) if made else (1, 6))
+
+    def test_no_line_without_a_box(self, monkeypatch):
+        # Nothing is made from a plan that was not read, and no box is kept closed by that
+        plan = Plan(time=int(time.time()), player_level=60, characters=[member('末音')], targets=[Targets()],
+                    needs=[Need(item=BOAR, amount=2, owner='末音', part='star')], stock={BOAR: 1, SMALL: 6},
+                    unread={'末音': '武器'})
+        monkeypatch.setattr(BagBox, 'rune_craft', lambda self, item, count: pytest.fail('made'))
+        held, _ = self.run(monkeypatch, plan, boxes=())
+        assert (held.Eta, held.Progress, held.Value, held.Total) == ('-', 100, 1, 1)
 
     def test_nothing_to_say(self, monkeypatch):
         assert self.run(monkeypatch, None, boxes=())[0].Eta == '-'

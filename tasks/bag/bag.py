@@ -28,8 +28,8 @@ from tasks.grow.keywords import RuneRecipe
 from tasks.item.icon import SCALE_BAG, ItemIcon
 from tasks.bag.keywords import GiftBox
 from tasks.bag.plan import (
-    HELD_BAG, HELD_PLAN, Want, describe, egg_boxes_left, held_text, kibo_wants, open_all, plan_crafted, plan_opened,
-    plan_stock, plan_wants, serve, star_boxes_left)
+    HELD_BAG, HELD_PLAN, Want, describe, egg_boxes_left, held_text, kibo_wants, open_all, picks_without_crafts,
+    plan_crafted, plan_opened, plan_stock, plan_wants, serve, star_boxes_left)
 from tasks.base.page import page_bag
 from tasks.item.keywords import Item
 from tasks.planner.model import AVATAR, Targets, character_bill, item_text, plan_load, plan_save
@@ -420,9 +420,13 @@ class BagBox(Planner):
         stock = plan_stock(plan.stock)
         team = plan_wants(plan)
         served = picked, crafts, _ = serve(team, stock, select, craft=craft)
-        more, known = [], True
-        if conf.NextTeam and any(n > sum(c.count for c in picked if c.box == b) for b, n in select.items()):
+        # A rune is made only of runes nobody needs: the next team is asked first, what one not read needs is not known
+        more, known, spare = [], True, True
+        if conf.NextTeam and (crafts or any(
+                n > sum(c.count for c in picked if c.box == b) for b, n in select.items())):
+            held = len(self.held)
             more, known = self.next_team_wants(plan)
+            spare = len(self.held) == held
         if known:
             kibo_plan = kibo_plan_load(self.config)
             if time.time() - kibo_plan.time <= PLAN_MAX_AGE:
@@ -438,6 +442,11 @@ class BagBox(Planner):
                     self.held.append((HELD_BAG, ''))
                     logger.warning('The bag was not read to its end, select boxes are opened for the current team only')
                     served = picked, crafts, {}
+                    spare = False
+        if served[1] and not spare:
+            logger.warning('No rune is made: not all of the next team or the bag was read, and it may need the smaller '
+                           'ones')
+            return picks_without_crafts(served[0], serve(team + more, stock, select, craft=False)[0]), {}
         return served[:2]
 
     def stock_look(self, stock, team, more):
@@ -887,9 +896,11 @@ class BagBox(Planner):
         crafts = {}
         plan = plan_load(self.config)
         select = {b: n for b, n in boxes.items() if b.kind == 'select'}
-        if conf.Select == 'plan' and select:
+        # 星赐合成 needs no box: the Planner counts on it without one as well
+        if conf.Select == 'plan' and (select or conf.RuneCraft):
             if plan is None or time.time() - plan.time > PLAN_MAX_AGE:
-                logger.warning('No growth plan of today, select boxes are kept until the Planner has run')
+                logger.warning('No growth plan of today, no select box is opened and no rune made until the Planner '
+                               'has run')
                 self.held.append((HELD_PLAN, ''))
                 plan = None
             else:
@@ -898,6 +909,10 @@ class BagBox(Planner):
                 # Who of the next team was not on the roster
                 plan.absent = self.absent
                 plan_save(self.config, plan)
+            if not select:
+                # The line of the dashboard is about boxes, there are none: as if nothing was looked at for them
+                self.held.clear()
+                self.to_read = type(self).to_read
         # Also once they are not opened by the plan any more: the line of the last time would stay
         if conf.Select == 'plan' or self.config.SelectBoxHeld.Eta:
             self.select_dashboard()

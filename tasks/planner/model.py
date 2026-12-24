@@ -634,7 +634,7 @@ def _consume_item(left, item, amount, box_index, makes=None, stack=()):
     return used
 
 
-def allocate(needs, stock, boxes=True, craft=True):
+def allocate(needs, stock, boxes, craft):
     """
     Give the bag to the needs in their order: what is left of each need is `short`. Select boxes and 星赐合成 cover a
     need only as far as BagBox uses them: on 12-25 the 铁鬃统御·辉 of two characters counted as covered by 6 boxes and 6
@@ -659,7 +659,7 @@ def allocate(needs, stock, boxes=True, craft=True):
     return needs
 
 
-def held_covers(needs, stock, boxes=True):
+def held_covers(needs, stock, boxes):
     """
     What the bag has for runes still short: the select boxes and the smaller runes that would give them. Counted for all
     needs in their order, a box two characters want is not promised to both.
@@ -830,7 +830,7 @@ class Plan:
         self.stock[item] = self.stock.get(item, 0) + amount
 
 
-def plan_needs(states, targets, player_level, mode, stock, order='all', boxes=True, craft=True):
+def plan_needs(states, targets, player_level, mode, stock, order='all', *, boxes, craft):
     """
     Args:
         states (list[CharacterState]): Planned characters in the order they are served
