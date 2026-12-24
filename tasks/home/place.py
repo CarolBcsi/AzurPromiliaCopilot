@@ -14,11 +14,16 @@ nearest to the spawn first, each tried with the ghost of the game; the spots fou
   there, skipped by later runs for that footprint and larger ones. It is forgotten when ground may have come free (a
   field removed by hand, an expansion). A run looks for some minutes only, the next one goes on with the spots not
   tried yet.
+- A full home: the game counts fields, buildings and decorations together, the count stands on no page APC opens. Once
+  the game says that the limit is reached, nothing is tried for HOME_FULL_DAYS.
 """
+from datetime import timedelta
+
 import numpy as np
 
 from alasio.logger import logger
 
+from module.base.server_day import server_date, server_day
 from module.config.config_file import ConfigFile
 from tasks.home.keywords import HomeBlock, HomeBuilding, HomeLevel
 from tasks.map.route.planner import walk_costs
@@ -52,6 +57,8 @@ PLACE_PITCH = 8
 # Full spots in a row in one area after which its search goes on from its far side, then in the next area: the ground
 # by the spawn and the paths is built on first, the free ground is further on (measured in tests/home/test_place.py)
 PLACE_RUN = 4
+# Game days after which a full home is tried again, with one tap on the hoe: what the player takes back shows nowhere
+HOME_FULL_DAYS = 3
 
 
 def footprint(size):
@@ -237,11 +244,13 @@ class PlaceMemory:
          "fields": [fields the home level allows, 家园扩建等级, fields made],
          "full": {"-59.8,-9.9": [[2, 2]], ...},     # spot -> footprints (short, long) that did not fit there
          "red": [[-15.5, 17.2]],                   # left out for red ground without a tap, see set_aside()
+         "home_full": "2026-12-28",                 # the game day to look again at a full home, see is_home_full()
          "told": "2026-12-23",                      # the game day the player was told that no ground is free
          "searched": ["2026-12-23", 94, 2, 92, 0], # the game day a search ended without a find: that day, `fields`
                                                     # and `waiting` of then
          "placed": [[-26.1, 19.6, 3], ...],         # what APC put down: x, z, the short side of its footprint
-         "last": [-26.1, 19.6],                     # the spot that took the last one, the next search starts there
+         "last": [-26.1, 19.6],                     # the spot that took the last one or where the hoe was lit in a
+                                                    # full home, the next search starts there
          "waiting": 2,                              # buildings crafted at the 工作台 still to place
          "crafted": [8001, 13010],                  # HomeBuilding ids of them, for their footprints
          "ready": 1764756000,                       # when the 工作台 is done with them, epoch seconds
@@ -265,6 +274,7 @@ class PlaceMemory:
             self.key = [level.plots, expansion, level.plots - plots] if level is not None else None
         self.full = {k: [tuple(f) for f in v] for k, v in data.get('full', {}).items()}
         self.red = [tuple(s) for s in data.get('red', [])]
+        self.home_full = data.get('home_full')
         self.told = data.get('told')
         self.searched = data.get('searched')
         self.placed = [tuple(p) for p in data.get('placed', [])]
@@ -286,6 +296,9 @@ class PlaceMemory:
         key = list(key)
         if self.key == key:
             return
+        if self.home_full:
+            # the limit may have risen with the home level, or room come free with a field
+            self.home_full = server_day()
         if self.key and key[1] == self.key[1] and key[2] >= self.key[2]:
             self.key = key
             return
@@ -296,6 +309,25 @@ class PlaceMemory:
         # what APC put down is kept (a player may move it, then a spot is skipped that is free): the totems are found
         # and upgraded from these spots (12-21: the spots of the 12-17 totems were lost with a new home level)
         self.key = key
+
+    def is_home_full(self):
+        """
+        Returns:
+            bool: If the game said that nothing more can be put down in the home, and the day to try again is to come
+        """
+        return bool(self.home_full) and server_day() < self.home_full
+
+    def full_home(self):
+        self.home_full = (server_date() + timedelta(days=HOME_FULL_DAYS)).isoformat()
+
+    def room(self):
+        """
+        Something was put down in a home that was full: the player took something back, its ground is free.
+        """
+        logger.info(f'The home has room again, forget {len(self.full)} full spots')
+        self.home_full = None
+        self.full = {}
+        self.red = []
 
     def is_full(self, spot, size):
         """
@@ -369,6 +401,7 @@ class PlaceMemory:
             'fields': self.key,
             'full': {k: [list(f) for f in v] for k, v in self.full.items()},
             'red': [list(s) for s in self.red],
+            'home_full': self.home_full,
             'told': self.told,
             'searched': self.searched,
             'placed': [list(p) for p in self.placed],

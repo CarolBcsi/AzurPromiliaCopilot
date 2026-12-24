@@ -269,15 +269,15 @@
     "_info": {
       "zh-CN": {
         "name": "开垦田地",
-        "help": "家园中枢显示未开垦或工作台做好了建筑时，进入家园，在游戏数据的可建造区域里从出生点由近到远逐处试放：建筑放在虚影亮起 ✓ 的地方，旱田和良田按家园等级允许的数量开垦（不消耗材料），一块挨一块排列。放不下的位置记下来，下次跳过；家园中枢的数字变了（手动拆了田、家园升级、扩建）再重新试。只用空地，不移动、不收纳家园里已有的任何东西。（默认关闭：等这个版本在实机上整轮跑过再默认开启。）"
+        "help": "家园中枢显示未开垦或工作台做好了建筑时，进入家园，在游戏数据的可建造区域里从出生点由近到远逐处试放：建筑放在虚影亮起 ✓ 的地方，旱田和良田按家园等级允许的数量开垦（不消耗材料），一块挨一块排列。放不下的位置记下来，下次跳过；家园中枢的数字变了（手动拆了田、家园升级、扩建）再重新试。田、建筑和装饰共用一个摆放总数，满了游戏就不让再放：APC 在日志里写明并停下，3 天后或家园中枢的数字变了再看一次；收回一些装饰就能腾出位置。只用空地，不移动、不收纳家园里已有的任何东西。（默认关闭：等这个版本在实机上整轮跑过再默认开启。）"
       },
       "en-US": {
         "name": "Cultivate fields",
-        "help": "When the hub shows 未开垦 or the 工作台 has crafted buildings, go into the homestead and try spot by spot over the building areas of the game data, nearest to the spawn first: a building goes where its ghost lights ✓, the 旱田 and 良田 the home level allows are cultivated (it costs nothing), next to each other. Spots found full are remembered and skipped, and tried again when the counts of the hub change (a field removed by hand, a new home level, an expansion). Only free ground is used, nothing in the homestead is moved or stored. (Off by default until this version has run a full round live.)"
+        "help": "When the hub shows 未开垦 or the 工作台 has crafted buildings, go into the homestead and try spot by spot over the building areas of the game data, nearest to the spawn first: a building goes where its ghost lights ✓, the 旱田 and 良田 the home level allows are cultivated (it costs nothing), next to each other. Spots found full are remembered and skipped, and tried again when the counts of the hub change (a field removed by hand, a new home level, an expansion). Fields, buildings and decorations share one limit of the game: once it is reached APC says so in the log and stops, and looks again after 3 days or when the counts of the hub change; take some decorations back to make room. Only free ground is used, nothing in the homestead is moved or stored. (Off by default until this version has run a full round live.)"
       },
       "ja-JP": {
         "name": "畑の開墾・建築配置",
-        "help": "農園本部に未開墾の畑が表示されているとき、または作業台で建築が完成しているとき、農園に入り、ゲームデータの建設可能な範囲を入口から近い順に1か所ずつ試します：建築は ✓ が出た場所に置き、畑と沃土は農園レベルで許可された数まで隙間なく並べて開墾します（素材は消費しません）。置けなかった場所は記録して次回は飛ばし、農園本部の数が変わったとき（手動で畑を撤去した、農園レベルが上がった、拡張した）にもう一度試します。空き地だけを使い、農園にあるものは一切移動も収納もしません。（既定では OFF：このバージョンが実機で最後まで動くことを確認できたら、既定を ON にします。）"
+        "help": "農園本部に未開墾の畑が表示されているとき、または作業台で建築が完成しているとき、農園に入り、ゲームデータの建設可能な範囲を入口から近い順に1か所ずつ試します：建築は ✓ が出た場所に置き、畑と沃土は農園レベルで許可された数まで隙間なく並べて開墾します（素材は消費しません）。置けなかった場所は記録して次回は飛ばし、農園本部の数が変わったとき（手動で畑を撤去した、農園レベルが上がった、拡張した）にもう一度試します。畑・建築・装飾は設置数の上限が共通で、上限に達するとそれ以上は置けません：その場合はログに書いて中断し、3日後、または農園本部の数が変わったときにもう一度確かめます。装飾などを回収すれば空きができます。空き地だけを使い、農園にあるものは一切移動も収納もしません。（既定では OFF：このバージョンが実機で最後まで動くことを確認できたら、既定を ON にします。）"
       }
     },
     "Enable": {

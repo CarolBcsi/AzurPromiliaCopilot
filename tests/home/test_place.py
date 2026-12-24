@@ -5,11 +5,13 @@ HUD in a building area (快捷栏) or outside it, 建造模式 with ✓ lit or �
 """
 import os
 import time
+from datetime import date
 
 import numpy as np
 import pytest
 from alasio.base.image.imfile import image_load
 
+from module.base.words import has_word
 from module.config.config import Config
 from tasks.home.base import OCR_HOME_LEVEL
 from tasks.home.home import Home
@@ -17,7 +19,7 @@ from tasks.home.place import (
     FIELD_SIZE, PLACE_RUN, PlaceMemory, area_holds, building_size, footprint, footprint_high, footprint_low,
     home_areas, place_areas, place_cells, place_order, place_search, place_spots, spot_area, spot_key)
 from tasks.home.construct import CONSTRUCT_ORDER
-from tasks.home import scene
+from tasks.home import place, scene
 from tasks.home.scene import SCENE_SPAWN
 from tests.sim import SimDevice
 
@@ -57,7 +59,7 @@ class SimHome(SimDevice):
     """
 
     def __init__(self, clock, expansion, taken=(), bar=None, unreachable=(), caps=(44, 20), idle=0,
-                 missed_cards=0, red=False):
+                 missed_cards=0, red=False, room=None):
         self.areas = place_areas(expansion)
         self.position = SCENE_SPAWN
         self.taken = [tuple(r) for r in taken]
@@ -73,6 +75,9 @@ class SimHome(SimDevice):
         self.missed_cards = missed_cards
         # the hoe is lit where something stands too, on a red ghost; None: the ghost is red everywhere
         self.red = red
+        # what the home still holds, None without a limit; the ghost is red once it is full
+        self.room = room
+        self.refused = -9
         self.hoes = 0
         self.card = 0
         self.placed = []
@@ -107,8 +112,13 @@ class SimHome(SimDevice):
             if not self.snap:
                 return FRAMES[f'scene_farm_mode{good}']
             fits = self.fields[self.card] < self.caps[self.card] and self.fits(self.field_rect())
-            if self.red is None or self.red and not fits:
-                return FRAMES[f'farm_lit{good}_red']
+            if fits and self.room == 0 or self.red is None or self.red and not fits:
+                image = FRAMES[f'farm_lit{good}_red']
+                if 0.6 < self.clock.now - self.refused < 2.5:
+                    # the message of the game, see message_ocr()
+                    image = image.copy()
+                    image[MESSAGE_MARK] = 255
+                return image
             return FRAMES[('farm_lit' if fits else 'scene_farm_mode_snap') + good]
         return FRAMES['scene_area' if self.in_building_area() else 'scene_spawn']
 
@@ -146,6 +156,11 @@ class SimHome(SimDevice):
                 if self.idle:
                     self.idle -= 1
                     return
+                if self.room == 0:
+                    self.refused = self.clock.now
+                    return
+                if self.room:
+                    self.room -= 1
                 self.taken.append(self.field_rect())
                 self.fields[self.card] += 1
 
@@ -162,6 +177,18 @@ class SimHome(SimDevice):
         # walking out of the area ends the farm mode
         if self.mode == 'farm' and not self.in_building_area():
             self.mode = 'scene'
+
+
+MESSAGE_MARK = np.s_[110:138, 480:800]
+
+
+def message_ocr(image):
+    return '当前摆放数量已达上限,请收回部分建筑后再试' if (image[MESSAGE_MARK] == 255).all() else ''
+
+
+@pytest.fixture(autouse=True)
+def field_message(monkeypatch):
+    monkeypatch.setattr(scene.OCR_FIELD_MESSAGE, 'ocr_single_line', message_ocr)
 
 
 def home(device, memory, level=38, expanded=True, plots=0):
@@ -484,10 +511,57 @@ class TestPlaceFields:
         main.build_buildings = lambda: 0
         assert main.build() == 0
         assert device.idle == 97
-        assert main.captures == ['field_idle_1_before', 'field_idle_2_tapped', 'field_idle_3_after'] * 2
+        assert main.captures == ['field_idle_1_before', 'field_idle_2_after'] * 2
         assert not main.place_memory.is_full(device.walks[-1], FIELD_SIZE)
         device.walks = []
         assert main.build() == 0 and not device.walks
+
+    def test_home_full(self, clock, tmp_path, layout, monkeypatch):
+        # live 12-23 to 12-25: 良田 42 of 44, the hoe lit, the ghost red, 当前摆放数量已达上限. One tap tells for 3 days
+        device = SimHome(clock, layout['expansion'], taken=layout['taken'], room=0)
+        device.fields = [44, 18]
+        today = [date(2026, 12, 25)]
+        monkeypatch.setattr(scene, 'server_day', lambda: today[0].isoformat())
+        monkeypatch.setattr(place, 'server_day', lambda: today[0].isoformat())
+        monkeypatch.setattr(place, 'server_date', lambda: today[0])
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+        warnings = []
+        monkeypatch.setattr(scene.logger, 'warning', warnings.append)
+        main = home(device, None, expanded=layout['expansion'] == 2, plots=2)
+        looks = []
+        main.build_buildings = lambda: looks.append(main) or 0
+
+        def run():
+            device.walks, device.hoes = [], 0
+            return main.build(), device.hoes
+
+        assert run() == (0, 1)
+        # no picture, and no spot is to blame
+        assert not main.captures and len(warnings) == 1 and '2 more fields are allowed' in warnings[0]
+        assert device.walks and not main.place_memory.is_full(device.walks[-1], FIELD_SIZE)
+        full = len(main.place_memory.full)
+        for day in (25, 26, 27):
+            today[0] = date(2026, 12, day)
+            assert run() == (0, 0) and not device.walks
+        # one tap at the same spot tells again, a building that waits is not tried
+        today[0] = date(2026, 12, 28)
+        memory = PlaceMemory('alas', folder=str(tmp_path))
+        assert memory.home_full == '2026-12-28'
+        memory.waiting, memory.crafted = 1, [2004]
+        memory.save()
+        assert run() == (0, 1) and len(device.walks) == 1 and len(looks) == 1
+        assert PlaceMemory('alas', folder=str(tmp_path)).home_full == '2026-12-31'
+        # a new home level: looked at on that day; the player took something back, one field goes on its ground
+        main.config.HomeLevel.Value, main.hub_chips['plots'], device.room = 40, 4, 1
+        key = main.place_key(4)
+        assert key != main.place_memory.key
+        assert run() == (1, 2) and device.fields == [44, 19]
+        memory = main.place_memory
+        assert memory.home_full == '2026-12-31' and len(memory.full) < full + 2
+        # room for everything
+        today[0], device.room = date(2027, 1, 1), None
+        main.hub_chips['plots'] = 1
+        assert run() == (1, 1) and main.place_memory.home_full is None
 
     def test_red_ground(self, clock, tmp_path, layout, monkeypatch):
         # live 12-23: the hoe is lit on red ground and makes nothing: a tap at two spots tells, the search goes on
@@ -595,6 +669,11 @@ class TestPlaceFields:
         main.record_home_level()
         assert (main.config.HomePlots.Value, main.config.HomePlots.Total) == (92, 94)
         assert not main.home_level_up
+
+
+def test_home_full_in_japan():
+    text = '配置可能な設備数の上限に達しています。一部の設備を回収してから再度お試しください。'
+    assert has_word(text, scene.HOME_FULL)
 
 
 def test_capture_shows_the_ground_only():
