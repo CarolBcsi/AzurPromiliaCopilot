@@ -2061,7 +2061,7 @@
     "Card": {
       "zh-CN": {
         "name": "用什么星结卡",
-        "help": "最好的 = 先用金卡，再紫卡，再蓝卡。永远不会用幻彩的星结卡",
+        "help": "最好的 = 除幻彩的星结卡外，从最高级开始依次向下用（金 → 紫 → 蓝 → 绿 → 白）。永远不会用幻彩的星结卡",
         "option_i18n": {
           "best": "最好的",
           "purple": "最好到紫卡",
@@ -2070,7 +2070,7 @@
       },
       "en-US": {
         "name": "Star-link cards to use",
-        "help": "Best = gold first, then purple, then blue. The 幻彩 card is never used",
+        "help": "Best = strongest non-chromatic card first, stepping down as each runs out (gold -> purple -> blue -> green -> white). The 幻彩 card is never used",
         "option_i18n": {
           "best": "Best",
           "purple": "Purple at most",
@@ -2079,9 +2079,9 @@
       },
       "ja-JP": {
         "name": "使用するステラカード",
-        "help": "最上位優先＝金 → 紫 → 青の順で使用します。幻彩のステラカードは絶対に使用しません。",
+        "help": "最上位優先＝幻彩以外の最上位カードから順に下位へ切り替えて使用します（金 → 紫 → 青 → 緑 → 白）。幻彩のステラカードは絶対に使用しません。",
         "option_i18n": {
-          "best": "最上位優先（金 → 紫 → 青）",
+          "best": "最上位優先（金 → 白）",
           "purple": "紫カードまで使用",
           "blue": "青カードまで使用"
         }
@@ -2104,29 +2104,29 @@
     "CatchCards": {
       "zh-CN": {
         "name": "每只最多用几张星结卡",
-        "help": "每扔一张，下一张的成功率都会更高，先飞远再回来也还算数。到这个数量还没抓到就不再扔，只提醒"
+        "help": "每扔一张，下一张的成功率都会更高，先飞远再回来也还算数。到这个数量还没抓到就不再扔，只提醒；填 0 不设上限"
       },
       "en-US": {
         "name": "Most cards for one kibo",
-        "help": "Every card raises the rate of the next one, also after flying away and coming back. At this number APC stops throwing and only notifies"
+        "help": "Every card raises the rate of the next one, also after flying away and coming back. At this number APC stops throwing and only notifies; enter 0 for no limit"
       },
       "ja-JP": {
         "name": "1体に使うステラカードの上限",
-        "help": "1枚投げるごとに次の1枚の捕獲率が上がり、一度遠くへ離れて戻っても引き継がれます。この枚数で捕獲できなければ投げるのをやめ、通知だけを送ります。"
+        "help": "1枚投げるごとに次の1枚の捕獲率が上がり、一度遠くへ離れて戻っても引き継がれます。この枚数で捕獲できなければ投げるのをやめ、通知だけを送ります。0 を指定すると上限なしになります。"
       }
     },
     "CatchMinutes": {
       "zh-CN": {
         "name": "每只最多抓几分钟",
-        "help": "它打起来的时候 APC 会先飞远，等平静了再回来扔下一张，所以比较花时间。到时间还没抓到就继续原来的任务，并告诉你它还在哪里"
+        "help": "它打起来的时候 APC 会先飞远，等平静了再回来扔下一张，所以比较花时间。到时间还没抓到就继续原来的任务，并告诉你它还在哪里；填 0 不设上限"
       },
       "en-US": {
         "name": "Most minutes for one kibo",
-        "help": "When it fights, APC flies away and comes back for the next card once it is calm, which takes time. After this many minutes the task goes on, and you are told where the kibo still is"
+        "help": "When it fights, APC flies away and comes back for the next card once it is calm, which takes time. After this many minutes the task goes on, and you are told where the kibo still is; enter 0 for no limit"
       },
       "ja-JP": {
         "name": "1体の捕獲にかける最大時間（分）",
-        "help": "キボが襲ってくると APC は一度遠くへ離れ、落ち着いてから戻って次のカードを投げるため、時間がかかります。この時間で捕獲できなければ元のタスクを続け、そのキボがまだどこにいるかを通知します。"
+        "help": "キボが襲ってくると APC は一度遠くへ離れ、落ち着いてから戻って次のカードを投げるため、時間がかかります。この時間で捕獲できなければ元のタスクを続け、そのキボがまだどこにいるかを通知します。0 を指定すると上限なしになります。"
       }
     },
     "Unproven": {

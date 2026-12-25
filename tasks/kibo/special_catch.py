@@ -164,9 +164,9 @@ HEALED_HP = 0.9
 GONE_SECONDS = 2.5
 # That it is gone is told from this far off its place, metres: close by the marker is out by itself
 GONE_METRES = 22.
-# Card colours thrown, best first, by SpecialKibo.Card
+# Card colours thrown, best first, by SpecialKibo.Card (never 1000091 幻彩的星结卡, which is not in FAMILIES)
 CARD_ORDER = {
-    'best': ('gold', 'purple', 'blue'),
+    'best': ('gold', 'purple', 'blue', 'green', 'white'),
     'purple': ('purple', 'blue'),
     'blue': ('blue', 'green'),
 }
@@ -1272,7 +1272,8 @@ class SpecialKiboCatch(KiboCatch):
                 # It was thought to be here, its marker tells it is not: on to it
                 logger.info(f'Special kibo: not here, {marker.distance} m off')
             if marker is None:
-                if not gone_to and (position is not None or self.special_metres() > CATCH_REACH):
+                if not gone_to and self._special_at is not None and (
+                        position is not None or self.special_metres() > CATCH_REACH):
                     # Back to where it stood, after a fight 40 m away or from a node
                     if self.special_metres() > WITHDRAW_METRES * 2 and not travelled:
                         # The way may teleport or end in a revive: the own kibo is put away before the last metres
@@ -1747,13 +1748,16 @@ class SpecialKiboCatch(KiboCatch):
         the card are in KiboThrows.
         """
         here, limit = self.minimap.position, self._special_limit
-        logger.attr('SpecialThrow', ', '.join([
+        parts = [
             'fight' if self.is_special_hidden() else 'calm',
             f'HP {self.hp_ratio():.0%}' if self.is_hp_bar() else 'HP unread',
             f'own kibo {self.follower_state() or "unread"}',
             f'{self.special_metres():.0f} m, height {self._special_height:+.0f}',
             f'she {"unknown" if here is None else f"({here[0]:.0f}, {here[1]:.0f})"}',
-            '' if limit is None else f'{limit.current_time():.0f} s of {limit.limit:.0f}']))
+        ]
+        if limit is not None:
+            parts.append(f'{limit.current_time():.0f} s of {limit.limit:.0f}')
+        logger.attr('SpecialThrow', ', '.join(parts))
         self.special_frame('star')
 
     def special_throw(self, throws, min_rate=0.):
@@ -1968,13 +1972,14 @@ class SpecialKiboCatch(KiboCatch):
             self._special_only = False
 
     def _special_catch(self):
-        limit = self._special_limit or Timer(RARE_SECONDS).start()
+        limit = (self._special_limit or Timer(RARE_SECONDS).start()) if self._rare else self._special_limit
+        max_cards = self.config.SpecialKibo.CatchCards
         cards = 0
         escapes = lost = unlocked = unreadable = 0
         rested = False
         rounds = RARE_ROUNDS if self._rare else 1
         self.knocked_out = 0
-        while not limit.reached():
+        while limit is None or not limit.reached():
             if self._rare and self.special_near():
                 logger.warning('A special kibo is here: cards only')
                 return 'special'
@@ -2038,7 +2043,7 @@ class SpecialKiboCatch(KiboCatch):
                     if unreadable >= 3:
                         return 'no_card'
                     logger.warning(f'Special kibo: card_unreadable ({unreadable}/3), retrying')
-                elif not self._rare and cards >= self.config.SpecialKibo.CatchCards:
+                elif not self._rare and max_cards > 0 and cards >= max_cards:
                     logger.warning(f'Special kibo: {cards} cards thrown, the most the player set')
                     return 'limit'
                 elif result == 'box_full':
@@ -2422,14 +2427,15 @@ class SpecialKiboCatch(KiboCatch):
         if self._special_again:
             self.special_place_keep(plane, place, counted=counted)
         try:
-            self._special_limit = Timer(self.config.SpecialKibo.CatchMinutes * 60).start()
+            minutes = self.config.SpecialKibo.CatchMinutes
+            self._special_limit = Timer(minutes * 60).start() if minutes > 0 else None
             self._special_guess = sight is not None and sight.on_rim
             self.special_follower_away()
             marker = self.special_approach(sight.position if sight is not None else None)
             gone = rested = False
             fights = unsure = 0
             while marker is None:
-                if self._special_limit.reached():
+                if self._special_limit is not None and self._special_limit.reached():
                     break
                 if self.is_special_hidden():
                     # A fight hides it

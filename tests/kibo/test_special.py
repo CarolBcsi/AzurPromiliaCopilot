@@ -818,6 +818,21 @@ class TestReaction:
         assert main.special_run(None) == 'left' and len(main.results) == 5
         assert main.reports[-1] == ('left', STAR_COLOR)
 
+    def test_zero_limits_keep_catching_until_caught(self, config, clock):
+        config.SpecialKibo.CatchCards = 0
+        config.SpecialKibo.CatchMinutes = 0
+        main = Catcher(config, '星彩小浮蝶', ['missed'] * 25 + ['caught'])
+        throw = main.special_throw
+
+        def slow(**kwargs):
+            clock.tick(120)
+            return throw(**kwargs)
+
+        main.special_throw = slow
+        assert main.special_run(None) == 'caught'
+        assert main.log.count('throw0') == 26
+        assert main.reports[-1] == ('caught', STAR_COLOR)
+
     def test_what_counts_as_a_card(self, config):
         # One that missed comes back; knocked out after a card flew is no closed way
         config.SpecialKibo.CatchCards = 3
@@ -1061,3 +1076,4 @@ def test_position():
 def test_card_order():
     from tasks.kibo.card import FAMILIES
     assert all(set(order) <= set(FAMILIES) for order in special_catch.CARD_ORDER.values())
+    assert special_catch.CARD_ORDER['best'] == tuple(reversed(FAMILIES))
