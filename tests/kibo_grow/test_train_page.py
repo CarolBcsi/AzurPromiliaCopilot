@@ -251,6 +251,7 @@ class TestTraining:
     def main(self, clock, monkeypatch, folder):
         """Everything but the way through the box, with the crit rate as the only stat worth a training"""
         monkeypatch.setattr(train, 'train_stats', lambda species: ['crit'])
+        monkeypatch.setattr(train_page, 'TRAIN_LANGS', ('jp',))
         main = KiboGrow(Config('template'), device=Training(clock))
         monkeypatch.setattr(main, 'ui_ensure', lambda page: setattr(main.device, 'page', 'box'))
         monkeypatch.setattr(main, 'train_return', lambda *args: setattr(main.device, 'page', 'feed') or True)
@@ -343,6 +344,14 @@ class TestTraining:
         assert main.device.names.count('RELEASE_PAGE_OK') == 1 and 'RELEASE_PAGE_CANCEL' in main.device.names
         record = BoxRecord.for_config(main.config)
         assert record.times[3] == 0 and not record.gone
+
+    def test_not_open(self, main, monkeypatch):
+        """However the page with 确认 was reached, it is not tapped where 潜能训练 is not open"""
+        monkeypatch.setattr(train_page, 'TRAIN_LANGS', ())
+        self.box(main, bug())
+        self.run(main)
+        names = main.device.names
+        assert 'TRAIN_START' in names and 'RELEASE_PAGE_OK' not in names and 'RELEASE_PAGE_CANCEL' in names
 
     def test_kept(self, main):
         """The page tells kibo by their score: of two with the same one none is used. Nor one with a fifth factor"""

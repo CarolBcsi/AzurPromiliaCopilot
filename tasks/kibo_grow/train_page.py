@@ -9,7 +9,7 @@ A partner is gone for good, so it is told three times, and any difference ends t
 3. That page has to show one kibo of this score, and nothing that comes back but the one 星语果 a kibo gives on a day.
    Its 确认 is tapped once. A question of the game is always answered with 取消.
 
-Off by default, and on it still trains only where training_open() says so.
+Off by default, and on it still trains only where training_open() says so, asked once more right before 确认.
 """
 import time
 from collections import Counter
@@ -423,6 +423,9 @@ class KiboTrain(KiboFeed):
         logger.info(f'陪练 {partner.full_text()}')
         card = self.train_card(pick.stat, partner)
         if card is None or not self.train_partner_set(card, partner, trained, rules) or not self.train_start(partner):
+            return False
+        if not training_open(self.config):
+            logger.warning('潜能训练：确认页核对无误，但这一项还没有开放，取消')
             return False
         # Whatever happens from here on, its house is looked through again unless the training ended as planned
         times = record.look_again([partner.house])
