@@ -401,11 +401,14 @@ def test_foreign_changes(tmp_path, world, changes):
 def test_damaged_zip(tmp_path, world):
     files, other = dict(world.new.files), world.old.files
     data = next(name for name in files if '/data/' in name)
+    # One bit: a fixed byte is the right one now and then, the checksum is another one in every run
+    index = bytearray(files['packrepo/index.pack'])
+    index[-1] ^= 1
     for wrong in ({name: files[name] for name in files if name != 'packrepo/latest.pack'},
                   {name: files[name] for name in files if name != 'packrepo/index.pack'},
                   {**files, 'packrepo/latest.pack': other['packrepo/latest.pack']},
                   {**files, 'packrepo/latest.pack': b'short'},
-                  {**files, 'packrepo/index.pack': files['packrepo/index.pack'][:-1] + b'x'},
+                  {**files, 'packrepo/index.pack': bytes(index)},
                   [*files.items(), (data, files[data])]):
         zip_bytes(tmp_path, wrong)
         with pytest.raises(MirrorZipError):
