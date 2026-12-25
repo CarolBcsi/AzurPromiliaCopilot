@@ -73,6 +73,14 @@ def test_what_fights_her_after_a_catch_is_left(main, special, result, log):
     main.catch.assert_not_called()
 
 
+def test_what_comes_at_her_beside_a_special_one_is_not_swept(main):
+    main._kibo_spot_has_aggro_bar = main.is_special_here = lambda: True
+    main.farm_special_spot = Mock(return_value='special')
+    assert main.farm_wild_spot(camp()) == 'special'
+    main.farm_special_spot.assert_called_once_with('SPECIAL', 10.)
+    main.catch.assert_not_called()
+
+
 def test_one_that_was_left_gets_no_second_round_of_cards(main, monkeypatch):
     # Seen by code-b 12-25: three visits with no marker in sight, CatchCards for each
     runs = []

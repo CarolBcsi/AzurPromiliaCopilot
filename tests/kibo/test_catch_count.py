@@ -124,14 +124,14 @@ def test_only_a_number_that_was_read_completes_a_species(panel, before, after):
     assert ui.run()[0] == 'caught' and ui._record.count(PULONG) == after
 
 
-@pytest.mark.parametrize('locks, noted, results, count, sure', [
+@pytest.mark.parametrize('locks, noted, results, count', [
     # The number of the notice is the one after the first catch, whatever the lock before it said
-    ([(None, 61.5)], 5, ['caught'], 5, True), ([(5, 61.5)], 2, ['caught'], 2, False),
-    ([(3, 61.5), (4, 61.5)], 4, ['caught', 'likely'], 4, False),
+    ([(None, 61.5)], 5, ['caught'], 5), ([(5, 61.5)], 2, ['caught'], 2),
+    ([(3, 61.5), (4, 61.5)], 4, ['caught', 'likely'], 4),
     # The next one of the pack is proven by the lock after it, the notice was that of the one before
-    ([(3, 57.), (4, 57.), (5, 40.)], 4, ['caught', 'caught', 'hit_failed'], 5, False),
+    ([(3, 57.), (4, 57.), (5, 40.)], 4, ['caught', 'caught', 'hit_failed'], 5),
 ])
-def test_the_number_on_the_notice_comes_first(locks, noted, results, count, sure):
+def test_the_number_on_the_notice_comes_first(locks, noted, results, count):
     ui = PackStub(locks)
     ui._record.counts[PULONG.id] = 4
     notice = ui.handle_catch_notice
@@ -145,7 +145,8 @@ def test_the_number_on_the_notice_comes_first(locks, noted, results, count, sure
     ui.handle_catch_notice = read
     result, _, seen = ui.run()
     assert (result, seen) == ('caught', results) and ui._record.count(PULONG) == count
-    assert (PULONG.id in ui._record.sure) == sure
+    # A 5 is read once more on its codex page
+    assert not ui._record.sure and ui._record.unsure() == ({PULONG.id} if count == 5 else set())
 
 
 def test_a_notice_without_the_progress_names_the_kibo():

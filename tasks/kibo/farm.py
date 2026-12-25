@@ -1260,6 +1260,9 @@ class KiboFarmMixin(WalkLimitMixin):
                     return 'none'
                 self.kibo_approach(bearing, far=False)
             if self._kibo_spot_has_aggro_bar():
+                if self.is_special_here():
+                    # The sweep takes what is under the crosshair, and a bar has no name
+                    return self.farm_special_spot('SPECIAL', bearing)
                 # It came at the character: its plate gave way to an HP bar
                 self.field_tap(FIGHT_LOCKON)
                 extra.update(sweep=wild_fly_sweep, use_plates=False)

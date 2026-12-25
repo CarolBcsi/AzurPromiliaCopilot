@@ -1702,7 +1702,8 @@ class KiboCatchUI(UI):
             for row in self._throws_with('caught'):
                 # Another number is another species, its own is set right at its next lock
                 count += int(row['panel'] == count)
-            record.set(self.caught_kibo, count, sure=count == noted)
+            # A 5 stays open for its codex page: that was one look at a notice
+            record.set(self.caught_kibo, count, sure=count == noted and count < LIMIT)
         record.save()
         self.kibo_codex_add(self.caught_kibo)
         logger.attr('KiboProgress', f'{self.caught_kibo} {record.count(self.caught_kibo)}/{LIMIT}')
