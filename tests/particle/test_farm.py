@@ -1,4 +1,5 @@
 import time
+from collections import Counter
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -425,6 +426,77 @@ class TestRun:
         # Only the maps of the legs run were looked at, around the landing and the stops
         assert [plane for plane, _ in stub.scans] == legs[:len(stub.scans)]
         assert stub.scans and all(count >= 2 for _, count in stub.scans)
+
+    @pytest.mark.parametrize('results, order', [
+        # Two of a leg and one of the next: the rest is left, and the legs beside them come last
+        (['none'] * 3, [1, 1, 2, 4, 3, 2]), (['none', 'none', 'win', 'none', 'none'], [1, 1, 2, 2, 2, 3, 2, 4])])
+    def test_camps_without_a_fight(self, stub, monkeypatch, results, order):
+        near, far = SimpleNamespace(cn='近', landing=(0, 0)), SimpleNamespace(cn='远', landing=(900, 900))
+
+        def target(ref, x):
+            return SimpleNamespace(kind='enemy_fixed', ref=ref, plane=100000, position=(x, 0))
+
+        def leg(teleport, *targets):
+            return SimpleNamespace(teleport=teleport, targets=targets, stops=targets)
+
+        first, second = leg(near, target(1, 0), target(1, 20)), leg(near, target(2, 60), target(2, 80), target(2, 90))
+        beside, same, other = leg(near, target(3, 120)), leg(far, target(2, 900)), leg(far, target(4, 950))
+        plane, left, visits = MapPlane.find(100000), iter(results), []
+
+        def route_run(plan, handler, record=None, deadline=None, enough=None):
+            run = RouteRun()
+            for stop in plan.legs[0].stops:
+                visits.append(stop.ref)
+                result = next(left, 'win')
+                stub.particle_empty = (*stub.particle_empty, stop) if result == 'none' else ()
+                run.done += result == 'win'
+                if enough():
+                    run.aborted = 'enough'
+                    break
+            return run
+
+        for name, value in (('route_run', route_run), ('particle_enough', lambda: False),
+                            ('particle_legs', lambda: [(plane, row) for row in (first, second, beside, same, other)]),
+                            ('ui_goto_main', lambda: None)):
+            monkeypatch.setattr(stub, name, value)
+        monkeypatch.setattr(farm, 'target_camp', lambda target: SimpleNamespace(cn=f'营地{target.ref}'))
+        monkeypatch.setattr(farm, 'particle_leg_elites', lambda leg: [])
+        assert stub.particle_sweep(Timer(600)) == 'camps' and not stub.particle_empty
+        assert visits == order
+
+    def test_a_place_where_the_camp_is_not(self, stub, tmp_path, monkeypatch):
+        stops = stops_of(stub, tmp_path)
+        counts = Counter(stop.target.ref for stop in stops)
+        ref = next(ref for ref, count in counts.items() if count >= 3)
+        first, second, *others = [stop.target for stop in stops if stop.target.ref == ref]
+        monkeypatch.setattr(stub, 'is_particle_elsewhere', lambda: True)
+        stub.particle_gain, stub.results = ParticleGain(), ['none', 'none']
+        stub.particle_stop(SimpleNamespace(target=first))
+        assert not stub.particle_record.available(first) and stub.particle_record.available(second)
+        stub.particle_stop(SimpleNamespace(target=second))
+        assert not any(stub.particle_record.available(target) for target in (second, *others))
+        # The route writes the short rest over it, the sweep puts it back. Not for the day
+        stub.particle_record.skipped(second)
+        stub.particle_wrong_rest()
+        assert not stub.particle_record.available(second, now=time.time() + farm.WRONG_REST - 60)
+        assert stub.particle_record.available(second, now=time.time() + farm.WRONG_REST + 60)
+
+    def test_the_rest_after_the_route(self, stub, tmp_path, monkeypatch):
+        target = stops_of(stub, tmp_path)[0].target
+        leg = SimpleNamespace(teleport=SimpleNamespace(cn='近', landing=(0, 0)), targets=(target,), stops=(target,))
+
+        def route_run(plan, handler, record=None, deadline=None, enough=None):
+            stub.particle_wrong_place(target)
+            record.skipped(target)
+            return RouteRun()
+
+        legs = [(MapPlane.find(target.plane), leg)]
+        for name, value in (('route_run', route_run), ('particle_enough', lambda: False),
+                            ('ui_goto_main', lambda: None), ('particle_legs', lambda: legs)):
+            monkeypatch.setattr(stub, name, value)
+        monkeypatch.setattr(farm, 'particle_leg_elites', lambda leg: [])
+        assert stub.particle_sweep(Timer(600)) == 'camps' and not stub.particle_resting
+        assert not stub.particle_record.available(target, now=time.time() + farm.WRONG_REST - 60)
 
     def test_scan_fresh(self, stub):
         fris, valley = MapPlane.find(101000), MapPlane.find(100000)
