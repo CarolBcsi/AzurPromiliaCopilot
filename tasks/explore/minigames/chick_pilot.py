@@ -31,6 +31,8 @@ HELD = 1.
 ASIDE, AGAIN = .25, .3
 # Seconds the counter may be late, and metres to a seed that will count
 LATE, NEAR = 1.2, .9
+# Seconds of a round, and seeds counted at once that are believed without a second reading
+ROUND, ONCE = 150., 3
 # Metres her feet may be over or under the way, how likely they have to be there, and for how many seconds, until she is
 # taken to be on another floor
 BESIDE, SURE, STAYS = .9, .8, .7
@@ -166,6 +168,9 @@ class Pilot:
         self.tries = [0] * len(planner.seeds)
         # Where and when something was in her way
         self.held = []
+        # The counter as read last
+        self.read = None
+        self.begun = 0.
         self.looks = 0
         self.gone = 0
         self.frames = None
@@ -190,8 +195,7 @@ class Pilot:
                 raise Over('a question on the screen')
             self.gone = 0 if ui.appear(CHICK_FLIGHT) else self.gone + 1
             if self.gone >= 3:
-                if all(q in self.near and self.near[q][0] < 1.5 for q in range(self.total) if self.left >> q & 1):
-                    # The last seed ends the round before the counter shows it
+                if self._had_all(now):
                     self.left, self.count = 0, self.total
                 raise Over('the round is over')
         fix = ui.minimap.update(image, rotation=False)
@@ -209,6 +213,14 @@ class Pilot:
         fresh = [q for q, (gap, when) in self.near.items() if gap < 1.8 and now - when < 2.]
         if fresh or self.looks % 5 == 0:
             self._counted(self.read_score())
+
+    def _had_all(self, now):
+        """If the round ended with the last seed: it does before the counter shows it. Not by its clock"""
+        # The button was missed on three looks
+        late = LATE + DELAY + 4 * self.took
+        return now - self.begun < ROUND - 5 and all(
+            q in self.near and self.near[q][0] < REACH + .3 and now - self.near[q][1] < late
+            for q in range(self.total) if self.left >> q & 1)
 
     def _climbed(self, before):
         """How high she is now, by the way since the picture before."""
@@ -248,7 +260,8 @@ class Pilot:
                 self.near[q] = min(gap, self.near.get(q, (99., 0.))[0]), now
 
     def _counted(self, count):
-        if count is None or not self.count < count <= self.total:
+        last, self.read = self.read, count
+        if count is None or not self.count < count <= self.total or count > self.count + ONCE and count != last:
             return
         now = self.clock()
         for _ in range(count - self.count):
@@ -281,6 +294,10 @@ class Pilot:
         self.motion.push(self.clock(), angle, GLIDE if self.flying else RUN)
 
     def tap(self):
+        # In the world an attack lies where this button is: never without it
+        while self.ui.appear(POPUP_CONFIRM) or not self.ui.appear(CHICK_FLIGHT):
+            self.gone = max(self.gone, 1)
+            self.look()
         logger.info(f'T05 pl={self.spec.id}: flight button at {self.motion.place}, feet {self.height:.1f}')
         self.ui.device.click(CHICK_FLIGHT)
         self.ui.device.click_record_remove(CHICK_FLIGHT)
@@ -460,6 +477,7 @@ class Pilot:
             int: Seeds counted
         """
         self.frames, way = iter(frames), None
+        self.begun = self.clock()
         try:
             while self.motion.place is None:
                 self.look()

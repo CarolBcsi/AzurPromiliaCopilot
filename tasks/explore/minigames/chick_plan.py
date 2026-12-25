@@ -274,10 +274,9 @@ class Ways:
         """Least metres from a node, or several with metres gone before, to all, and the node each is reached from."""
         dist = np.full(len(tables[0]), np.inf)
         parent = np.full(len(tables[0]), -1)
-        front = np.atleast_1d(start)
+        front, marks = np.atleast_1d(start), np.zeros(len(tables[0]), bool)
         dist[front] = begin
         while len(front):
-            changed = []
             for table, cost in zip(tables, self.costs):
                 to = table[front]
                 ok = to >= 0
@@ -286,11 +285,14 @@ class Ways:
                 better = far < dist[to] - 1e-6
                 to, via, far = to[better], via[better], far[better]
                 # The last write of a node stays: the nearest one
-                order = np.argsort(-far, kind='stable')
-                dist[to[order]] = far[order]
-                parent[to[order]] = via[order]
-                changed.append(to)
-            front = np.unique(np.concatenate(changed)) if changed else front[:0]
+                if tables is self.next:
+                    # Two floors of a cell may lead to the same one beside it
+                    order = np.argsort(-far, kind='stable')
+                    to, via, far = to[order], via[order], far[order]
+                dist[to], parent[to] = far, via
+                marks[to] = True
+            front = np.flatnonzero(marks)
+            marks[front] = False
         return dist.astype(np.float32), parent.astype(np.int32)
 
     def node(self, point, height):
@@ -406,6 +408,9 @@ LEAVE = 6.
 TIGHT = 1.5
 # Every how many cells she may take off
 COARSE = 3
+# What the kept hops were made with, and the mark for no way
+MOVED = RUN, GLIDE, LIFT, LIFT_TIME, DROP, LAND, REACH, CLOSE, PIT, TIGHT
+NEVER = 65535
 
 
 class Planner:
@@ -428,7 +433,8 @@ class Planner:
         self.groups = self._groups()
         self.far = {}
         # From how far each seed is planned to be taken
-        self.reach = [REACH - .05] * len(seeds)
+        self.planned = [REACH - .05] * len(seeds)
+        self.reach = list(self.planned)
         f = field
         # Where she can take off, and at which level she flies then
         cells = np.zeros((f.rows, f.columns), bool)
@@ -448,6 +454,8 @@ class Planner:
         self.by_level = {k: np.array(v) for k, v in by.items()}
         # Seconds more for a take-off beside a wall
         self.tight = {k: (self.ways.weight[v] > 1) * TIGHT for k, v in self.by_level.items()}
+        if field.hops:
+            self.far = self._kept(field.hops)
 
     def _groups(self):
         """The seeds that are taken together, as bits: rows and stacks"""
@@ -661,8 +669,8 @@ class Planner:
         The way to a group of seeds with one flight more than it takes, that ends on a floor nearer to it.
 
         Returns:
-            dict: By level, for its take-off places, the seconds from the tap until she has the first seed of the group,
-                the cell each of them lands on, and what leads there
+            np.ndarray, np.ndarray: For each take-off place the seconds from the tap until she has the first seed of the
+                group, and the cell she lands on
         """
         ways, f = self.ways, self.field
         if g in self.far:
@@ -680,23 +688,46 @@ class Planner:
                     if goal is not None:
                         begin[nodes] = np.minimum(begin[nodes], (back + LIFT_TIME) * RUN)
         near = ways.toward(begin) / RUN
-        out = {}
+        out, lands = np.full(len(ways.cells), np.inf), np.zeros(len(ways.cells), int)
         for level, nodes in self.by_level.items():
             y = level * LEVEL
             under = f.under(y).ravel()
-            lands = ways.nodes.reshape(-1, self.layers)[np.arange(ways.size), np.maximum(under, 0)]
-            ok = ways.free(y).ravel() & (under >= 0) & (lands >= 0)
-            seconds = np.where(ok, near[lands] + (y - ways.floors[lands]) / DROP + LAND, np.inf)
+            floors = ways.nodes.reshape(-1, self.layers)[np.arange(ways.size), np.maximum(under, 0)]
+            ok = ways.free(y).ravel() & (under >= 0) & (floors >= 0)
+            seconds = np.where(ok, near[floors] + (y - ways.floors[floors]) / DROP + LAND, np.inf)
             cells = np.flatnonzero(np.isfinite(seconds))
             if not len(cells):
                 continue
             dist, parent = ways._spread(cells, *ways.table(y), begin=seconds[cells] * GLIDE)
-            far = dist[ways.cells[nodes]] / GLIDE
-            if np.isfinite(far).any():
-                out[level] = far + LIFT_TIME + self.tight[level], parent
+            out[nodes] = dist[ways.cells[nodes]] / GLIDE + LIFT_TIME + self.tight[level]
+            goal = ways.cells[nodes]
+            while (parent[goal] >= 0).any():
+                goal = np.where(parent[goal] >= 0, parent[goal], goal)
+            lands[nodes] = goal
         # Kept when something blocks a way: that changes little
-        self.far[g] = out
-        return out
+        self.far[g] = out[self.takeoffs], lands[self.takeoffs]
+        return self.far[g]
+
+    def hops(self):
+        """
+        Returns:
+            dict: `_far` of all groups as whole numbers, to be kept with the floors: it takes longer than all else
+        """
+        found = [self._far(g) for g in range(len(self.groups))]
+        seconds = np.array([s for s, _ in found])
+        seconds = np.where(np.isfinite(seconds), np.round(np.minimum(seconds, 600) * 100), NEVER)
+        return {'groups': np.array(self.groups, np.int64), 'takeoffs': self.takeoffs.astype(np.int32),
+                'moves': np.array(MOVED), 'lands': np.array([c for _, c in found], np.int32),
+                'seconds': seconds.astype(np.uint16)}
+
+    def _kept(self, hops):
+        """`hops` that were made for this very course"""
+        same = (hops['groups'].tolist() == self.groups and hops['moves'].tolist() == list(MOVED)
+                and np.array_equal(hops['takeoffs'], self.takeoffs))
+        if not same:
+            return {}
+        seconds = np.where(hops['seconds'] == NEVER, np.inf, hops['seconds'] / 100.)
+        return dict(enumerate(zip(seconds, hops['lands'])))
 
     def _hop(self, at, g):
         """
@@ -704,19 +735,13 @@ class Planner:
             Move | None: To a floor from which a group of seeds can be reached, without a seed
         """
         dist = self.ways.ground(at)[0]
-        best = None
-        for level, (far, parent) in self._far(g).items():
-            nodes = self.by_level[level]
-            total = dist[nodes] / RUN + far
-            n = int(np.argmin(total))
-            if np.isfinite(total[n]) and (best is None or total[n] < best[0]):
-                best = total[n], level, int(nodes[n]), parent
-        if best is None:
+        far, lands = self._far(g)
+        total = dist[self.takeoffs] / RUN + far
+        n = int(np.argmin(total)) if len(total) else -1
+        if n < 0 or not np.isfinite(total[n]):
             return None
-        _, level, node, parent = best
-        y, goal = level * LEVEL, self.cell(node)
-        while parent[goal] >= 0:
-            goal = int(parent[goal])
+        node, goal = int(self.takeoffs[n]), int(lands[n])
+        y = self.rises[node] * LEVEL
         down = self._fold(goal, y)
         if down is None:
             return None
@@ -764,12 +789,14 @@ class Planner:
         """
         # Of an earlier round
         self.ways.unblock()
+        if self.reach != self.planned:
+            self.reach = list(self.planned)
+            self.ways.forget_moves()
         node = self.start(point, .5)
         if node is None:
             return None
         # Later there is no time for it
-        for g in range(len(self.groups)):
-            self._far(g)
+        self.hops()
         way = self.search(node, beam=10)
         self.ways.keep()
         return way
@@ -909,8 +936,10 @@ def planner(spec):
         Planner | None: None for a course without data
     """
     course = field(spec)
-    if course is None:
-        return None
+    return None if course is None else course_planner(spec, course)
+
+
+def course_planner(spec, course):
     seeds, people = ([(x, z, y - spec.pos[2]) for x, z, y in map(spec.object_world_pos, spec.objects_by_tag(*tags))]
                      for tags in (('zz',), ('npc', 'qb')))
     return Planner(course, seeds, people, home=spec.pos[:2])

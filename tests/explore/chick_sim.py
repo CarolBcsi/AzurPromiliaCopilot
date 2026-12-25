@@ -167,13 +167,13 @@ class Screen:
         return button.name == 'CHICK_FLIGHT'
 
 
-def play(plan, spec, plan_time=0., **kwargs):
+def play(plan, spec, plan_time=0., screen=Screen, **kwargs):
     """
     Returns:
         tuple[int, float, Chick]: Seeds, seconds, the round
     """
     chick = Chick(plan, spec.pos[:2], **kwargs)
-    ui = Screen(chick)
+    ui = screen(chick)
     ui.plane = spec.plane
 
     def clock():

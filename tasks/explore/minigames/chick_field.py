@@ -7,6 +7,8 @@ from pathlib import Path
 import numpy as np
 
 FOLDER = Path(__file__).resolve().parents[3] / 'assets' / 'explore' / 'chick'
+# What Planner.hops keeps with the floors
+HOPS = 'groups', 'takeoffs', 'moves', 'lands', 'seconds'
 # Metres of a cell, no floor
 CELL = .25
 NONE = -32768
@@ -23,12 +25,14 @@ class Field:
     Heights are metres over the challenge, places world (x, z).
     """
 
-    def __init__(self, floors, ceilings, origin, base):
+    def __init__(self, floors, ceilings, origin, base, hops=None):
         self.none = floors == NONE
         self.floors = np.where(self.none, -99., floors / 100.)
         self.ceilings = np.where(self.none, -99., ceilings / 100.)
         self.origin, self.base = (float(origin[0]), float(origin[1])), base
         self.rows, self.columns, self.layers = floors.shape
+        # Of Planner.hops
+        self.hops = hops
         self.body, self.clear = self._disc(WIDE), self._disc(WIDE + CLEAR)
 
     @staticmethod
@@ -101,4 +105,5 @@ def field(spec):
     if not os.path.exists(path):
         return None
     with np.load(path) as data:
-        return Field(data['floors'], data['ceilings'], data['origin'], spec.pos[2])
+        hops = {k: data[k] for k in HOPS} if set(HOPS) <= set(data.files) else None
+        return Field(data['floors'], data['ceilings'], data['origin'], spec.pos[2], hops)

@@ -8,6 +8,8 @@ meshes of the scene (AzurPromiliaData, colliders.json) and the mesh, on a grid o
     ceilings int16 the same: the next surface above that floor
     origin   world x of the first column, world z of the first row (rows go to the south)
 
+and what takes the planner longest, see Planner.hops: when its constants change, the files are to be made again.
+
     python -m dev_tools.chick_extract --data ../AzurPromiliaData/apc [challenge ...]
 """
 import argparse
@@ -20,7 +22,7 @@ from dev_tools.colliders import Colliders
 from dev_tools.keyword_extract import Data
 from dev_tools.route_extract import nav_raster
 from tasks.explore.minigames.chick_field import CELL, FOLDER, NONE, STEP, Field
-from tasks.explore.minigames.chick_plan import Planner
+from tasks.explore.minigames.chick_plan import Planner, course_planner
 from tasks.explore.minigames.data import minigame_specs
 from tasks.map.keywords import MapPlane
 
@@ -156,7 +158,9 @@ def extract(spec, data, meshes, colliders):
     surfaces = [np.concatenate([p[k] for p in parts]) for k in range(4)]
     a, b = floors(top, bottom, surfaces, width, height, spec.pos[2])
     # Twice: where two gaps meet, the first pass leaves single cells
-    return prune(*closed(*closed(a, b)), np.float64(origin), spec)
+    out = prune(*closed(*closed(a, b)), np.float64(origin), spec)
+    course = Field(out['floors'], out['ceilings'], out['origin'], spec.pos[2])
+    return {**out, **course_planner(spec, course).hops()}
 
 
 def prune(low, high, origin, spec):

@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tests.explore.chick_sim import play
+from tests.explore.chick_sim import Screen, play
 from tasks.explore.minigames import chick, chick_field
 from tasks.explore.minigames.chick_feet import Feet
 from tasks.explore.minigames.chick_field import CELL, NONE, Field
-from tasks.explore.minigames.chick_pilot import Compass, Motion
+from tasks.explore.minigames.chick_pilot import LATE, ROUND, Compass, Motion, Pilot
 from tasks.explore.minigames.chick_plan import Planner
 from tasks.explore.minigames.data import minigame_specs
 
@@ -117,6 +117,113 @@ def test_a_game_a_little_other_than_measured(plan, world):
     assert got == len(SEEDS), chick.left
 
 
+@pytest.mark.parametrize('popup', (False, True))
+def test_no_tap_without_the_flight_button(plan, popup):
+    # In the world an attack lies where the button is. The round may end anywhere: on the way, while a seed that does
+    # not count is waited for, before a lift
+    for tenths in range(15, 200, 13):
+        taps = []
+
+        class Ending(Screen):
+            def appear(self, button, **kwargs):
+                over = self.chick.now > tenths / 10
+                if button.name == 'POPUP_CONFIRM':
+                    return over and popup
+                return popup or not over
+
+            def score(self):
+                # Nothing counts after the second seed
+                return min(super().score(), 2)
+
+            def click(self, button):
+                taps.append(self.chick.now)
+                super().click(button)
+
+        play(plan, SPEC, screen=Ending)
+        assert not taps or max(taps) <= tenths / 10
+
+
+def _pilot(plan, clock):
+    return Pilot(SimpleNamespace(), SPEC, plan, None, None, clock=lambda: clock[0])
+
+
+def test_a_round_that_ends_by_its_clock_is_not_all_seeds(plan):
+    clock = [100.]
+    pilot = _pilot(plan, clock)
+    pilot.begun, pilot.left = 40., 1 << 3
+    assert not pilot._had_all(100.)
+    # Passed a moment ago, the counter had no time to show it
+    pilot.near[3] = .8, 99.
+    assert pilot._had_all(100.)
+    assert not pilot._had_all(100. + 2 * LATE + 1.5)
+    pilot.near[3] = 1.7, 99.
+    assert not pilot._had_all(100.)
+    pilot.near[3], pilot.begun = (.8, 99.), 101. - ROUND
+    assert not pilot._had_all(100.)
+
+
+def test_a_counter_that_jumps_is_read_twice(plan):
+    pilot = _pilot(plan, [5.])
+    pilot.motion.place = 0., 0.
+    pilot._counted(1)
+    assert pilot.count == 1
+    pilot._counted(7)
+    pilot._counted(2)
+    assert pilot.count == 2 and pilot.left.bit_count() == len(SEEDS) - 2
+    pilot._counted(7)
+    pilot._counted(7)
+    assert pilot.count == 7 and not pilot.left
+
+
+def test_a_seed_that_did_not_count_is_passed_nearer_in_this_round_only():
+    plan = Planner(course(), SEEDS)
+    plan.first((0., 0.))
+    before = list(plan.reach)
+    plan.closer(4)
+    assert plan.reach[4] < before[4]
+    assert not plan.search(plan.start((0., 0.), 0.)).left
+    plan.first((0., 0.))
+    assert plan.reach == before
+
+
+def test_ways_that_lead_elsewhere_stay_known_when_something_blocks_one():
+    plan = Planner(course(), SEEDS)
+    way = plan.first((0., 0.))
+    ways, start = plan.ways, plan.start((0., 0.), 0.)[1]
+    assert ways._grounds and ways._skies
+    kept = set(ways._grounds), set(ways._skies)
+    x, z = plan.steps(way)[0][0].points[0][:2]
+    # In the corner behind everything
+    ways.block((-17., -17.), 0.)
+    assert start not in ways._grounds and set(ways._skies) == kept[1]
+    ways.block((x / 2, z / 2), 0., radius=1.)
+    new = plan.search(('ground', start), beam=10)
+    fresh = Planner(course(), SEEDS)
+    fresh.ways.block((-17., -17.), 0.)
+    fresh.ways.block((x / 2, z / 2), 0., radius=1.)
+    assert new.time == pytest.approx(fresh.search(('ground', start), beam=10).time) and new.time > way.time
+    ways.unblock()
+    assert set(ways._grounds) == kept[0] and plan.search(('ground', start), beam=10).time == pytest.approx(way.time)
+
+
+def test_hops_are_the_same_when_they_were_kept():
+    field = course()
+    seeds = [(2., 0., .6), (15., 12., 12.6)]
+    rows, columns = np.indices((field.rows, field.columns))
+    x, z = field.place((rows, columns))
+    field.floors[(abs(x - 15) < 2) & (abs(z - 12) < 2), 0] = 12.
+    one = Planner(field, seeds)
+    field.hops = one.hops()
+    two = Planner(field, seeds)
+    assert len(two.far) == len(two.groups)
+    for a, b in zip(one.far.values(), two.far.values()):
+        assert np.allclose(a[0], b[0], atol=.006) and np.array_equal(a[1][np.isfinite(a[0])], b[1][np.isfinite(a[0])])
+    assert not two.first((0., 0.)).left
+    # Of another course, or made before a constant was changed
+    field.hops['moves'] = field.hops['moves'] * 1.1
+    assert not Planner(field, seeds).far
+
+
 def test_the_motion_counts_a_push_from_when_it_shows():
     motion = Motion()
     motion.fix((0., 0.), 10.)
@@ -212,12 +319,15 @@ COURSES = {s.id: s for s in minigame_specs(types=[5]) if len(s.objects_by_tag('z
 def test_the_floors_of_every_course(pl):
     path = chick_field.FOLDER / f'{pl}.npz'
     with np.load(path, allow_pickle=False) as data:
-        assert sorted(data.files) == ['ceilings', 'floors', 'origin']
+        assert sorted(data.files) == sorted(('ceilings', 'floors', 'origin', *chick_field.HOPS))
+        assert all(data[k].dtype.kind in 'iuf' for k in data.files)
         floors, ceilings, origin = data['floors'], data['ceilings'], data['origin']
     assert floors.dtype == ceilings.dtype == np.int16 and floors.shape == ceilings.shape
     assert origin.dtype == np.float64 and origin.shape == (2,)
     spec = COURSES[pl]
     here = chick_field.field(spec)
+    # Made with the constants of today: else each round begins with a long wait
+    assert len(chick.planner(spec).far) == len(here.hops['groups'])
     # She starts on a floor, and there is one under all seeds
     assert abs(here.floor(spec.pos[:2], .5)) < .5
     for seed in spec.objects_by_tag('zz'):
