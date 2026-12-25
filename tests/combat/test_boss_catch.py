@@ -619,12 +619,12 @@ class TestBossWeakenAndCatch:
         ((0.061, 0.022, 0.027, 0.), 'died'),
         ((0.041, 0.027, 0.017), 'died'),
         # Gone with HP left: it went back to its spot, or flew out of sight
-        ((0.124, 0.124), 'none'),
-        ((0.041, 0.039), 'none'),
+        ((0.124, 0.124), 'missed'),
+        ((0.041, 0.039), 'missed'),
         # Full again
-        ((0.02, 1.), 'none'),
+        ((0.02, 1.), 'missed'),
         # Its bar was never seen in star-link, the fight before ended at 14 %
-        ((), 'none'),
+        ((), 'missed'),
     ])
     def test_died_in_star_link(self, tmp_path, ratios, status):
         gone = np.zeros((720, 1280, 3), np.uint8)
@@ -667,7 +667,7 @@ class TestBossWeakenAndCatch:
                 return result
 
         stub = Beaten(tmp_path, ['catch_ready', 'none'], [('none', [], None, make_boss_hp_frame(0.02))])
-        assert stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶')).status == 'none'
+        assert stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶')).status == 'missed'
 
     def test_escape_while_hp_below_catch_hp_skips_reweaken(self, tmp_path, monkeypatch):
         from tasks.combat import boss_catch as bc
@@ -793,15 +793,24 @@ class TestBossWeakenAndCatch:
         assert out.status == 'caught'
         assert stub.fight_calls == 4 and stub.catch_calls == 4
 
-        # 4th 'none' exceeds MAX_BOSS_REALIGNS=3 and returns 'none'
+        # 4th 'none' exceeds MAX_BOSS_REALIGNS=3. It was there (live 12-25 15:46 环影猴 at 27.2 %, noted as not seen)
         stub_fail = StubBossCatch(
             tmp_path,
             fight_results=['catch_ready'] * 5,
             catch_runs=[('none', [], None, None)] * 5,
         )
         out_fail = stub_fail.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
-        assert out_fail.status == 'none'
+        assert out_fail.status == 'missed' and out_fail.cards_spent == 0
         assert stub_fail.fight_calls == 4 and stub_fail.catch_calls == 4
+
+        # Its bar was never seen, neither in the fights nor in star-link: something else was fought
+        stub_fail = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready'] * 5,
+            catch_runs=[('none', [], None, None)] * 5,
+        )
+        stub_fail.met = [False] * 5
+        assert stub_fail.boss_weaken_and_catch(butterfly, card='boss', max_throws=5).status == 'none'
 
     def test_box_full_aborts_boss_catch_cleanly(self, tmp_path):
         butterfly = WorldBoss.find('WorldBoss_1001004')

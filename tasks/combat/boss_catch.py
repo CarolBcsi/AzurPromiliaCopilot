@@ -628,6 +628,10 @@ class BossCatchMixin:
                         fight_res = 'none'
                     if fight_res == 'none' and self.boss_ran_out(boss):
                         fight_res = 'win'
+                    if fight_res == 'none' and met:
+                        # It was there, and out of sight or back at its spot now: no card, but no empty place either
+                        logger.info(f'Boss {boss.cn} was met and is gone with HP left')
+                        fight_res = 'missed'
                     self.boss_watch()
                     if fight_res == 'shiny':
                         return BossCatchOutcome(
@@ -647,7 +651,7 @@ class BossCatchMixin:
                             cards_spent=throws_spent,
                             throw_results=throw_results,
                         )
-                    elif fight_res in ('none', 'retreat', 'avoid', 'timeout', 'unproven'):
+                    elif fight_res in ('none', 'missed', 'retreat', 'avoid', 'timeout', 'unproven'):
                         return BossCatchOutcome(
                             status=fight_res,
                             throws=len(throw_results),
@@ -731,6 +735,11 @@ class BossCatchMixin:
                         f'({realigns}/{MAX_BOSS_REALIGNS})'
                     )
                 elif catch_res in ('refused', 'none', 'missed', 'card_unreadable'):
+                    if catch_res == 'none' and (met or shiny_starlink):
+                        # Live 12-25 15:46: 环影猴 at 27 % and four star-links without a card were "not seen": no way
+                        # back, no failed try, and the next look later from time to time
+                        logger.warning(f'Boss {boss.cn} was met, no star-link brought a card to it')
+                        catch_res = 'missed'
                     return BossCatchOutcome(
                         status=catch_res,
                         throws=len(throw_results),
