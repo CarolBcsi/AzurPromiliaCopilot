@@ -180,7 +180,9 @@ class Meadow:
         return tuple(v + self.rng.gauss(0., .15) for v in self.place), np.array(looks)
 
     def charged_roll(self, ui, charge=None, fits=None):
-        if fits is not None and self.rng.random() > .05 and not fits(self.faces - self.yaw + self.rng.gauss(0., 1.5)):
+        # Now and then the line on the ground is not seen
+        line = None if self.rng.random() < .05 else self.faces - self.yaw + self.rng.gauss(0., 1.5)
+        if fits is not None and not fits(line):
             return False
         self.left -= 1
         start = self.origin[0] + self.place[0], self.origin[1] + self.place[1]
