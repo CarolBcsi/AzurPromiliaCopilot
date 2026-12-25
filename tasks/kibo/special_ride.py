@@ -6,9 +6,12 @@ search is decides if a ride that shows nothing proves anything, and the recordin
 start near a known one is written down with what showed when, and one near a kibo that was noticed only later is told as
 missed, with the minimap of these seconds. Nothing is decided by it.
 
-    SpecialRide     38 m to the north, on the left, of a known one: on the screen, left, 41 m, after 0.4 s
-    SpecialRide     12 m to the east of a known one: NOTHING in 4.0 s, 14 looks
-    SpecialRide     MISSED: began 9 m from it, 35 s ago, nothing in 4.0 s, 14 looks
+    SpecialRide     mount, 38 m to the north, on the left, of a known one: on the screen, left, 41 m, after 0.4 s
+    SpecialRide     mount, 12 m to the east, of a known one: NOTHING in 4.0 s, 14 looks
+    SpecialRide     MISSED: mount 9 m from it, 35 s ago, NOTHING in 4.0 s, 14 looks
+
+Only `mount` measures the search. A `takeoff` is counted seconds after she got on: its times are too short, and what
+showed before that is not seen here. A look is a picture, the screen is searched for the marker once a second.
 """
 import math
 import time
@@ -46,6 +49,8 @@ class RideStart:
     plane: int
     # Where she got on, world (x, z), None if unknown
     here: tuple
+    # 'mount' or 'takeoff'
+    how: str = 'mount'
     looks: int = 0
     looked: float = 0.
     # What showed first, '' if nothing did, and how many seconds after the start
@@ -126,15 +131,15 @@ class SpecialRideLog:
     def _nav_count(self, key):
         super()._nav_count(key)
         if key == 'mount' or key == 'fly_takeoff' and not self._special_saddle:
-            self.special_ride_begins()
+            self.special_ride_begins('mount' if key == 'mount' else 'takeoff')
 
-    def special_ride_begins(self):
+    def special_ride_begins(self, how):
         """She got on the mount, or took off from the ground"""
         minimap, now = self.__dict__.get('minimap'), time.time()
         if minimap is None or _RIDES and now - _RIDES[-1].time < RIDE_SAME:
             return
         self.special_ride_end()
-        _RIDES.append(RideStart(now, minimap.plane, minimap.position))
+        _RIDES.append(RideStart(now, minimap.plane, minimap.position, how))
 
     def special_ride_look(self, markers=None, icon=None):
         """
@@ -179,11 +184,11 @@ class SpecialRideLog:
         known = self.special_ride_known(ride)
         if known is None:
             if ride.sign:
-                logger.attr('SpecialRide', f'one not known before: {ride.told}')
+                logger.attr('SpecialRide', f'{ride.how}, one not known before: {ride.told}')
             return
         metres, place, age = known
         camera = getattr(getattr(self.minimap, 'result', None), 'camera', None)
-        logger.attr('SpecialRide', f'{metres:.0f} m {side_told(ride.here, place, camera)}, of a known one'
+        logger.attr('SpecialRide', f'{ride.how}, {metres:.0f} m {side_told(ride.here, place, camera)}, of a known one'
                     + (f' ({age / 60:.0f} min ago)' if age >= 60 else '') + f': {ride.told}')
         if not ride.sign and ride.looks and metres <= RIDE_MISS and age < MISS_SECONDS:
             self.special_ride_picture(ride)
@@ -223,8 +228,8 @@ class SpecialRideLog:
         metres, ride = min(rides, key=lambda row: row[0])
         for _, row in rides:
             row.missed = True
-        logger.attr('SpecialRide', f'MISSED: began {metres:.0f} m from it, {now - ride.time:.0f} s ago, {ride.told}'
-                    + (f', and {len(rides) - 1} more' if len(rides) > 1 else ''))
+        logger.attr('SpecialRide', f'MISSED: {ride.how} {metres:.0f} m from it, {now - ride.time:.0f} s ago, '
+                    + ride.told + (f', and {len(rides) - 1} more' if len(rides) > 1 else ''))
         self.special_ride_picture(ride)
 
     @staticmethod
