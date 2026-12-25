@@ -25,7 +25,7 @@ from tasks.shop.clerk import ShopClerk, ShopDialog, plan_text, plan_unlocked, sh
 from tasks.shop.keywords import Shop
 from tasks.grow.feed import grow_wanted, item_kinds
 from tasks.planner.model import item_text, plan_load, plan_save
-from tasks.shop.planner import GROWTH, ShopFilter, plan_purchase
+from tasks.shop.planner import GACHA, GROWTH, ShopFilter, plan_purchase
 from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr, shop_offers
 
 # Nothing is saved for later goods this long before the end
@@ -181,19 +181,37 @@ class EventShop(ShopClerk, EventPage):
     def event_shop_needs(self, goods, conf):
         """
         Returns:
-            list[tuple[tuple, int]]: What the growth plan is short of and this shop sells, in the order of the plan,
-                for plan_purchase(). Items only: 尤尼 and experience come in all day and have classes of their own
+            list[tuple[tuple, int]] | None: What the growth plan is short of and this shop sells, in the order of the
+                plan, for plan_purchase(). Items only: 尤尼 and experience come in all day and have classes of their
+                own. None if it is not known: no plan yet, or a bag that was not read to its end
         """
         if GROWTH not in conf.First:
             return []
         plan = plan_load(self.config)
-        if plan is None:
-            logger.warning('No growth plan yet (task Planner), what it is short of is not known')
-            return []
+        if plan is None or not plan.stock_full:
+            return None
         sold = {tuple(g.item[:2]) for g in goods if g.item[0] == 'common_item'}
         needs = [(need.item, need.short) for need in plan.needs if need.short > 0 and need.item in sold]
         logger.attr('ShopGrowth', ', '.join(f'{item_text(item)} {short}' for item, short in needs) or 'nothing')
         return needs
+
+    def event_shop_wants(self, goods, conf, save):
+        """
+        Args:
+            goods (list[ShopGoods]): Of the shop
+            conf: The config group ShopEvent
+            save (bool): If points are saved for later goods
+
+        Returns:
+            dict: `filter_text` and `needs` of plan_purchase()
+        """
+        order, needs = self.event_shop_order(conf), self.event_shop_needs(goods, conf)
+        if needs is None:
+            logger.warning('What the growth plan is short of is not known: ' + (
+                'only what comes before it and tickets are bought' if save else 'it is left out'))
+            if save:
+                order = (*conf.First[:conf.First.index(GROWTH)], GACHA)
+        return dict(filter_text=order, needs=needs or [])
 
     def event_shop_fed(self, bought, needs):
         """
@@ -245,8 +263,8 @@ class EventShop(ShopClerk, EventPage):
         if not offers:
             logger.warning('No goods of the event shop read, look again the next day')
             return
-        plan_kwargs = dict(filter_text=self.event_shop_order(conf), record=self.shop_codex, labour=self.shop_labour,
-                           kibo_wants=wants, egg_priority=eggs, needs=self.event_shop_needs(goods, conf))
+        plan_kwargs = dict(self.event_shop_wants(goods, conf, save=True), record=self.shop_codex,
+                           labour=self.shop_labour, kibo_wants=wants, egg_priority=eggs)
         self.event_shop_locked(event, held)
         plan = plan_unlocked(plan_purchase(offers, balance, save=True, **plan_kwargs), cards)
         everything = plan_purchase(offers, sum(o.goods.price * max(o.left, 0) for o in offers), **plan_kwargs)
@@ -294,14 +312,12 @@ class EventShop(ShopClerk, EventPage):
             return []
         # In the last days nothing is kept, not for locked goods either
         named = self.event_shop_named(goods, conf) if save else []
-        needs = self.event_shop_needs(goods, conf)
+        order = self.event_shop_wants(goods, conf, save)
         bought = self.shop_trade(EVENT_SHOP_GRID, EVENT_SHOP_DIALOG, goods, balance,
-                                 filter_text=self.event_shop_order(conf),
-                                 record=self.shop_codex, labour=self.shop_labour, save=save, hold=named,
-                                 needs=needs)
+                                 record=self.shop_codex, labour=self.shop_labour, save=save, hold=named, **order)
         self.event_shop_locked(event, self.shop_held)
         if bought:
             after = self.shop_balance(self.event_points)
             logger.attr('Balance', f'{balance} -> {after}, spent {spent(bought)}')
-            self.event_shop_fed(bought, needs)
+            self.event_shop_fed(bought, order['needs'])
         return bought

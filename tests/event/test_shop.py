@@ -14,7 +14,7 @@ from module.config.config import Config
 from tasks.base.page import page_event_shop, page_shop
 from tasks.event.keywords import GameEvent
 from tasks.planner.model import UNI, Need, Plan
-from tasks.shop.clerk import limit_read, shop_hold
+from tasks.shop.clerk import limit_read, shop_hold, unseen_before
 from tasks.shop.planner import (
     EVENT_FILTER_DEFAULT, Offer, filter_wanted, goods_class, growth_shares, parse_filter, plan_purchase)
 from tasks.shop.shop import Shop
@@ -311,11 +311,55 @@ class TestGrowth:
                         needs=[(essence('萦光的灵粹'), 3)])
         assert made['bought'] == [(1001610, 3)]
 
-    def test_needs(self, monkeypatch, caplog):
+    def test_missed_twin(self, monkeypatch):
+        # 幻彩的灵粹 is sold twice and its class is not in the filter: the one not seen would take the whole need, the
+        # one that was seen has no place in the order then
+        twins = [g for g in GOODS if g.cn == '幻彩的灵粹']
+        monkeypatch.setitem(globals(), 'SOLD', {g.id: 0 for g in GOODS if g not in twins})
+        order, needs = (ECHO, 'growth', 'runes'), [(essence('幻彩的灵粹'), 3)]
+        cards = {g: ShopCard(goods=g, button=None, left=SOLD.get(g.id, g.limit), price=g.price)
+                 for g in GOODS if g != twins[0]}
+        assert unseen_before(cards, GOODS, 360, filter_text=order, save=True, needs=needs) == twins[0]
+        for seen, bought in (([1001609, 1001609], []), ([1001609, None], [(1001609, 3)])):
+            main, made = TestFirst.trade(monkeypatch, seen)
+            main.shop_trade(mod.EVENT_SHOP_GRID, None, GOODS, 360, filter_text=order, save=True, needs=needs)
+            assert made == {'scans': 2, 'bought': bought}
+
+    def test_two_missed_cards_keep_their_points(self, monkeypatch):
+        names = '萦光的灵粹', '波力果', '命灯笼'
+        monkeypatch.setitem(globals(), 'SOLD', {g.id: 0 for g in GOODS if g.cn not in names})
+
+        def bad():
+            return {1001601: (-1, ()), 1001602: (-1, ())}
+        main, made = TestFirst.trade(monkeypatch, [None, None], [bad(), bad()])
+        # 60 for the need, 300 for each of the two: 40 are over, not 340
+        main.shop_trade(mod.EVENT_SHOP_GRID, None, GOODS, 700, filter_text=GROWTH_ORDER, save=True,
+                        needs=[(essence('萦光的灵粹'), 3)])
+        assert made['bought'] == [(1001610, 5)]
+
+    @pytest.mark.parametrize('days, bought', [(13, ('青华幼狐的回响', '纯粹忆痕')), (1, None)])
+    def test_not_known(self, monkeypatch, days, bought):
+        # The points stay for it: only what stands before it and the tickets are bought, until the last days
+        main, records = shop(monkeypatch, days, True)
+        records['10001'] = {'shop_seen': '2026-12-01'}
+        monkeypatch.setattr(mod, 'plan_load', lambda config: None)
+        asked = {}
+        monkeypatch.setattr(Game, 'shop_trade', lambda self, *args, **kwargs: asked.update(kwargs) or [])
+        conf = SimpleNamespace(First=(ECHO, 'growth', '源金果'), Filter=Config('template').ShopEvent.Filter)
+        main.event_shop_trade(conf)
+        plan = plan_purchase([Offer(g, g.limit) for g in GOODS], 10 ** 6, filter_text=asked['filter_text'],
+                             save=asked['save'], needs=asked['needs'])
+        names = {g.cn for g, _ in plan}
+        assert names == set(bought) if bought else '源金果' in names and '普通的灵粹' in names
+
+    def test_needs(self, monkeypatch):
         main, _ = shop(monkeypatch, 13, True)
         conf = SimpleNamespace(First=(ECHO, 'growth'))
         monkeypatch.setattr(mod, 'plan_load', lambda config: None)
-        assert main.event_shop_needs(GOODS, conf) == []
+        assert main.event_shop_needs(GOODS, conf) is None
+        # Items in the part of the bag that was not read count as short
+        monkeypatch.setattr(mod, 'plan_load', lambda config: replace(growth_plan(), stock_full=False))
+        assert main.event_shop_needs(GOODS, conf) is None
         monkeypatch.setattr(mod, 'plan_load', lambda config: growth_plan())
         # In the order of the plan; not what is there, not what the shop does not sell, no 尤尼
         assert main.event_shop_needs(GOODS, conf) == [(essence('普通的灵粹'), 10), (essence('涌动的灵粹'), 15)]
