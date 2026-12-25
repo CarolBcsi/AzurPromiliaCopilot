@@ -30,6 +30,7 @@ from tasks.explore.minigames.race_digits import SeedCount
 from tasks.explore.minigames.race_look import (
     CAMERA_BACK, FEET, FOCAL, Scene, marker_error, marker_place, read_button, read_markers, read_speed)
 from tasks.explore.minigames.race_motion import CRUISE, DELAY, UPRIGHT, Motion, best_inputs, wrap
+from tasks.explore.minigames.race_place import place_by_marker
 from tasks.map.control.joystick import CONTACT_ACTION, FLY_DOWN_BUTTON, FLY_UP_BUTTON
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
@@ -96,6 +97,10 @@ class Altitude:
             heights = self.heights + rungs * self.STEP
             self.chance = np.interp(heights, self.heights, self.chance, left=self.chance[0], right=self.chance[-1])
             self.heights = heights
+
+    def likely(self, heights):
+        """How likely she is at each of these heights, 1 at the most likely one"""
+        return np.interp(heights, self.heights, self.chance, left=self.REST, right=self.REST) / self.chance.max()
 
     def move(self, change, seconds, still=False):
         """What the model says for the time since the last picture, or something held her where she was"""
@@ -250,13 +255,23 @@ class Pilot:
     LEVEL = .8
     # Seconds without planar motion while steering before pressing the stick again, then climbing
     STALL = .9
-    # Seconds without a place on the minimap flown by the model, then she stands still, and until that is reported
+    # Seconds flown by the model with neither the minimap nor the marker, then she stands still, and until she backs off
     BLIND = 1.2
     LOST = 3.
+    # That far off the model is for every metre flown by it (12061, 12-25 11:02:26: 11 m on 17, the view turned
+    # meanwhile), and for every second. So wide the minimap looks for her at most, metres, a wider search takes longer
+    ASTRAY, DRIFT = .6, .3
+    WIDEST = 25.
+    # A place by the marker costs no more than this, or it is a misread or the marker of another seed
+    UNLIKELY = 16.
+    # A seed counts from this near, metres, and the counter shows it a little later
+    TOOK = 3.
+    # Neither of the two: she goes back and up for BACK_OFF of every BACK_TIME seconds
+    BACK_TIME, BACK_OFF = 2.5, 1.
     # Metres from her last place a place the minimap finds twice but does not confirm may be
     FOUND_NEAR = 12.
-    # Seconds the model may tell the minimap where to look, without a place that stands out on the map in between, and
-    # how far off the model a place can be, metres, and that many more for every second since the last one
+    # Seconds the best place near the model is hers on a roof that looks the same all round, without one in between that
+    # stands out, and how far off the model a place can be, metres, and that many more for every second since the last
     NEAR_TIME = 12.
     STRAY, FASTEST = 8., 14.
     # Read the counter, and the marker's range, on every frame this close to the seed, planar metres
@@ -314,8 +329,11 @@ class Pilot:
         self.pending = None
         # (place, when) the minimap found her last without confirming it
         self.found = None
-        # When her place was known last, and when the minimap knew it without the model
-        self.seen = self.sure = -math.inf
+        # When the minimap knew her place last, when it did without the model, and when that or the marker did
+        self.seen = self.sure = self.known = -math.inf
+        # How far off the model may be, metres, and until when she backs off
+        self.off = 1.
+        self.backing = None
         self.pending_since = self.lower_since = 0.
         # (seed, when, metres moved in height) she went through by the estimate, the counter does not show it yet
         self.passed = None
@@ -953,26 +971,86 @@ class Pilot:
         Returns:
             tuple: Her place on this picture, None if it is not known, and what the minimap says
         """
-        ui, there, blind = self.ui, None, now - self.seen
+        ui, there, near, blind = self.ui, None, None, now - self.seen
         if self.motion.place is not None:
-            there = self.motion.ahead(self.altitude.height, now - self.motion.time)[:2]
-        # Over a plain roof the model is what tells one place from the next, but not for long
-        near = None if there is None or now - self.sure > self.NEAR_TIME else (there, min(8., 3. + 2. * blind))
+            seconds = now - self.motion.time
+            there = self.motion.ahead(self.altitude.height, seconds)[:2]
+            self.off += self.ASTRAY * self.motion.speed * seconds + self.DRIFT * seconds
+            radius = min(self.WIDEST, 3. + 1.5 * self.off)
+            # Over a plain roof the model is what tells one place from the next, but not for long. A place that stands
+            # out is hers however long ago the last one was: 12061, 12-25 11:02:27 to the end of the round 42 s at a
+            # standstill 16 m off the model, and nobody looked there
+            near = there, radius, radius <= self.STRAY and now - self.sure <= self.NEAR_TIME
+            if 1. < blind and now - self.known <= self.LOST:
+                # She is known otherwise. The minimap would look further round her last place on every look, then on the
+                # whole map, .9 s each time
+                ui.minimap.reckon(there, radius)
         fix = ui.minimap.update(ui.device.image, rotation=False, near=near)
-        if fix.position is None or not fix.near and (not fix.local or fix.similarity < .68 or fix.inlier < .42):
+        place = None if fix.position is None else tuple(fix.position[:2])
+        off = math.inf if place is None or there is None else math.dist(place, there)
+        if place is None or not fix.near and (not fix.local or (fix.similarity < .68 or fix.inlier < .42)
+                                              and (off > self.STRAY or fix.inlier < .7)):
             place = self._found_again(now)
-        else:
-            place = tuple(fix.position[:2])
-            if there is not None and blind <= self.LOST and math.dist(place, there) > self.STRAY + self.FASTEST * blind:
-                # 12061, 12-25 06:38:32: 52 m on within .8 s, for 3.5 s, on a roof that looks the same
-                logger.info(f'T02: no place {place}, she is near {there}')
-                ui.minimap.reckon(there, min(8., 3. + 2. * blind))
-                place = None
-            elif not fix.near:
-                self.sure = now
+        elif there is not None and blind <= self.LOST and off > self.STRAY + self.FASTEST * blind:
+            # 12061, 12-25 06:38:32: 52 m on within .8 s, for 3.5 s, on a roof that looks the same
+            logger.info(f'T02: no place {place}, she is near {there}')
+            ui.minimap.reckon(there, radius)
+            place = None
+        elif not fix.near or fix.margin is not None:
+            self.sure = now
         if place is not None:
-            self.seen = now
+            self.seen = self.known = now
+            self.off = 1.
         return place, fix
+
+    def _by_marker(self, markers, now):
+        """
+        Returns:
+            tuple | None: Where the marker shows that she is while the minimap does not, near where the model has her
+        """
+        if self.motion.place is None or not self.left:
+            return None
+        x, z, height, *_ = self.motion.ahead(self.altitude.height, now - self.motion.time)
+        rise = height - self.altitude.height
+        camera = self.motion.view_at(now) - GotoController.CONE_OFFSET
+        best = None
+        for marker in markers:
+            if marker.metres is None:
+                continue
+            first, *after = (place_by_marker(marker, self.seeds[i], camera, (x, z), self.off,
+                                             lambda heights: self.altitude.likely(heights - rise))
+                             for i in self.left[:2])
+            # With a seed just taken the marker is at the next one before the counter shows it
+            if (first.cost <= self.UNLIKELY and not (after and after[0].cost < first.cost)
+                    and (best is None or first.cost < best.cost)):
+                best = first
+        if best is None:
+            return None
+        self.known, self.off = now, best.off
+        return best.place
+
+    def _back_off(self, now):
+        """
+        Neither the minimap nor the marker shows where she is, and holding still both stay as they are: up to 12-25 she
+        waited for the minimap to the end of the round. Back the way she came and up, and the view aside: the marker
+        can be behind her.
+        """
+        lost = now - self.known - self.LOST
+        if lost < 0 or self.motion.time is None or lost % self.BACK_TIME > self.BACK_OFF or not self.ui.is_flying():
+            self._release()
+            return
+        turn = int(lost // self.BACK_TIME)
+        if turn == self.backing:
+            return
+        self.backing = turn
+        logger.warning(f'T02: lost the position at {self.count}/{self.total}, back and up')
+        here = self.motion.ahead(self.altitude.height, now - self.motion.time)[:2]
+        back = next((p for p in reversed(self.trail) if math.dist(p, here) >= self.OUT), None)
+        self._push(bearing(here, back) if back else self.motion.yaw + 180.)
+        self._set_vertical(1)
+        if turn % 2:
+            self.motion.turn_view(self.timer.current_time(), 90.)
+            self.stick.camera_turn(90.)
 
     def _found_again(self, now):
         """
@@ -1002,7 +1080,6 @@ class Pilot:
 
     def _run(self):
         ui, total = self.ui, self.total
-        lost = Timer(self.LOST)
         grounded = Timer(1.5, count=2)
         # Looks in a row, and seconds: a HUD that is hard to read over bright water is so for more than one quick look
         inactive = Timer(1., count=1)
@@ -1057,17 +1134,23 @@ class Pilot:
                     logger.warning('T02: no take-off, staying in the round')
                 continue
             place, fix = self._find(now)
-            valid = place is not None
-            planar = math.dist(place, self.seeds[self.index][:2]) if valid else None
+            valid, markers = place is not None, None
+            if not valid:
+                markers = read_markers(ui.device.image)
+                place = self._by_marker(markers, now)
+            planar = math.dist(place, self.seeds[self.index][:2]) if place else None
             if self._read_count(planar, now):
                 logger.info(f'T02: HUD {self.count}/{total} in {now:.1f}s, height {self.altitude.height:.1f}m')
                 if self.count >= total:
                     return True
+                if not valid and self.motion.place is not None and self.off > self.TOOK:
+                    # Nothing shows better where she is
+                    place, self.known, self.off = self.seeds[self.taken[-1]][:2], now, self.TOOK
             camera = None
             if valid:
                 camera = self.camera.update(fix.camera, now)
-            elif self.previous is not None and now - self.previous[0] <= self.BLIND:
-                # The model knows where she is for a while
+            elif now - self.known <= self.BLIND:
+                # The marker or the model knows where she is
                 camera = self.camera.camera
             swinging = self.motion.swinging(now)
             if swinging and camera is not None:
@@ -1076,28 +1159,26 @@ class Pilot:
                 if valid and fix.camera is not None and abs(angle_diff(fix.camera, camera)) <= 25.:
                     camera = fix.camera
             if camera is None:
-                self._release()
+                self._back_off(now)
                 self.previous = None
-                if lost.start().reached():
-                    # Hold still until the minimap reads again, the round runs on regardless
-                    logger.warning(f'T02: lost the position at {self.count}/{total}')
-                    lost.clear()
                 continue
-            lost.clear()
+            self.backing = None
             ui.device.stuck_record_clear()
             self.pulsed = None
             before = None if self.motion.place is None else (*self.motion.place, self.altitude.height)
             span = 0. if self.motion.time is None else now - self.motion.time
             still = self.scene.still(ui.device.image, now)
             self._check_button(now)
-            change = self.motion.fix(place, now, (camera + GotoController.CONE_OFFSET) % 360)
+            change = self.motion.fix(place if valid else None, now, (camera + GotoController.CONE_OFFSET) % 360)
+            if place and not valid:
+                self.motion.place = place
             self.altitude.move(change, span, still)
             if still:
                 self.motion.stand()
             self._against(still, span, now)
             here = self.motion.place
             self._read_speed(here, now)
-            self.previous = now if valid else self.previous[0], here
+            self.previous = now, here
             seed = self.seeds[self.index]
             if before is not None:
                 self._pass(before, here, now)
@@ -1106,14 +1187,14 @@ class Pilot:
             if planar <= 45.:
                 # Far off the range adds little to the row, read it on every other frame only
                 ranged = planar <= self.RANGE_NEAR or self.unread % 2 == 0
-                markers = read_markers(ui.device.image, ranged=ranged)
-                if self._other_seed(markers, here, camera, now):
+                markers = read_markers(ui.device.image, ranged=ranged) if markers is None else markers
+                if valid and self._other_seed(markers, here, camera, now):
                     if self.seeds[self.index] != seed:
                         continue
                     markers = []
                 marker = self._pick(markers, here, seed, camera)
                 seen = None if marker is None else self._marker_camera(here, seed, marker, camera)
-                if seen is not None and not swinging:
+                if seen is not None and valid and not swinging:
                     # Steer by the marker: the view's yaw it shows beats the cone's
                     camera = self.camera.camera = seen
                     self.motion.view = (camera + GotoController.CONE_OFFSET) % 360
@@ -1134,7 +1215,8 @@ class Pilot:
                 self._turn_view(camera, turn, now)
                 mode += '+view'
             rise = seed[2] - self.altitude.height
-            logger.info(f'T02 pilot {self.count}/{total} dt={dt:.2f} P={here} h={planar:.1f}m '
+            logger.info(f'T02 pilot {self.count}/{total} dt={dt:.2f} P=({here[0]:.1f}, {here[1]:.1f}) '
+                        f'by={"map" if valid else "marker" if place else "model"} off={self.off:.0f} h={planar:.1f}m '
                         f'y={self.altitude.height:.1f} rise={rise:+.1f} '
                         f'M={None if marker is None else (marker.x, marker.y, marker.metres)} C={camera:.0f} {mode} '
                         f'v={self.vertical} pulse={self.pulsed} shown={self.button} '
