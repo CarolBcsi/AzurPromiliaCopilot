@@ -7,8 +7,8 @@
       "alas/alas_i18n.json"
     ],
     "config": {
-      "task": ["Alas", "Notify", "DailyReport", "RestartGame", "DataUpdate"],
-      "group": [["Device", "Emulator"], ["Device", "Error"], ["Device", "Optimization"]]
+      "task": ["Alas", "Device", "Notify", "DailyReport", "RestartGame", "DataUpdate"],
+      "group": []
     }
   },
   "combat": {

@@ -14,6 +14,7 @@ from alasio.ext.starapi.router import APIRouter
 from alasio.logger import logger
 
 from module.device.cloud_login import CLOUD_LOGIN_MANAGER
+from module.gui.settings_view import settings_view  # noqa: F401, a hook of the backend like get_routers()
 
 router = APIRouter('/cloud')
 

@@ -23,9 +23,10 @@ from module.config.portable import BUYING
 from module.config.texts import setting_name, task_name
 from module.error_zip import ErrorZip, error_header
 from module.exception import (
-    BrowserInUseError, ChestKeptError, CloudChannelError, EmulatorNotRunningError, FieldCombatBlockedError,
-    GameBugError, GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError, GuideWaitsError,
-    NeedPlayerError, OtherDeviceError, RequestHumanTakeover, ScriptError, TaskStop)
+    BrowserInUseError, ChestKeptError, CloudChannelError, EmulatorNotRunningError, EmulatorStartError,
+    FieldCombatBlockedError, GameBugError, GameNotRunningError, GamePageUnknownError, GameStuckError,
+    GameTooManyClickError, GuideWaitsError, NeedPlayerError, OtherDeviceError, RequestHumanTakeover, ScriptError,
+    TaskStop)
 from module.explain import LANGS, explain
 from module.history import DayHistory
 from module.pause import (
@@ -66,6 +67,35 @@ class Scheduler(TaskEntryGenerated):
         from module.device.device import create_device
         return create_device(DeviceConfig.from_config(self.config))
 
+    @cached_property
+    def device(self):
+        try:
+            return self.create_device()
+        except TaskStop as e:
+            # The player stops APC while the emulator opens. Nothing has run yet, there is nothing to finish
+            logger.info(e)
+            raise SystemExit(0) from None
+        except RequestHumanTakeover as e:
+            logger.critical(e)
+            self._device_missing(e)
+            raise SchedulerError from e
+        except EmulatorNotRunningError as e:
+            logger.error(e)
+            if not isinstance(e, EmulatorStartError):
+                # What is said about a device that is lost later on promises another try
+                e = NeedPlayerError('device_no_answer', str(e))
+            self._device_missing(e)
+            raise SchedulerError from e
+        except Exception as e:
+            logger.exception(e)
+            raise SchedulerError from e
+
+    def _device_missing(self, error):
+        """A tool ends without notify_error(), its log is all the player sees"""
+        if getattr(self.config, 'single_task', False):
+            reason = explain(error)
+            logger.warning(f'{reason.title()}。{reason.cause()}。{reason.step()}')
+
     # Tools that never touch the game device and must work even before an emulator
     # or CloudWeb session is connected.
     NO_DEVICE_TASKS = frozenset({'CloudLogin', 'PresetApply', 'Notify', 'DailyReport', 'FeedbackPack'})
@@ -103,7 +133,12 @@ class Scheduler(TaskEntryGenerated):
         """The loop of the scheduler, the log folder is tidied up before it"""
         from module.base.frames import tidy
         tidy()
-        super().run()
+        try:
+            super().run()
+        except SchedulerError as e:
+            # Before the first task: there is no device. A stop later on ends in _task_loop()
+            self.notify_error(e.__cause__ or e.__context__)
+            raise SystemExit(1) from None
 
     def _is_no_device_run(self, task=None):
         target = task if task is not None else (self.config.task if getattr(self.config, 'single_task', False) else '')

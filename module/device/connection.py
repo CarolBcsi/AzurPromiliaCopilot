@@ -17,10 +17,12 @@ from alasio.adb.protocol.const import (
 )
 from alasio.adb.protocol.tcp import AdbTCP
 from alasio.device.base import DeviceBase
+from alasio.ext import env
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from module.exception import EmulatorNotRunningError, NeedPlayerError, RequestHumanTakeover
+from module.device.emulator import EmulatorStarter, find_emulator, is_local
+from module.exception import EmulatorNotRunningError, EmulatorStartError, NeedPlayerError, RequestHumanTakeover
 
 RETRY_TRIES = 5
 # Errors that a reconnect may fix
@@ -28,6 +30,8 @@ ADB_RETRY_ERRORS = (
     AdbConnectionClosed, AdbConnectionTimeout, AdbConnectionFailed,
     AdbStreamTimeout, AdbMessageInvalid, ConnectionError, socket.timeout, TimeoutError,
 )
+# The device does not know this computer
+ADB_AUTH_ERRORS = (AdbAuthRejected, AdbAuthKeyMissing, AdbAuthKeyInvalid)
 # Local adbd ports of the common emulators, in the order they are probed when Serial is "auto"
 KNOWN_PORTS = (
     # MuMu Player 12, 16384 + 32 * n
@@ -130,7 +134,13 @@ class Connection(DeviceBase):
         super().__init__(config)
         self.serial = self.resolve_serial(self.config.Emulator_Serial)
         logger.attr('Serial', self.serial)
-        self.adb_connect()
+        # Nobody listens at an address of this computer: more tries change nothing, an emulator has to be opened
+        closed = self.emulator_may_start and is_local(self.serial) and not port_open(*self.host_port)
+        try:
+            self.adb_connect(tries=1 if closed else 3)
+        except EmulatorNotRunningError:
+            if not self.emulator_start():
+                raise
 
     """
     Serial
@@ -152,6 +162,9 @@ class Connection(DeviceBase):
                                   f'please use "host:port", e.g. "127.0.0.1:16384"')
             return serial
 
+        if env.WINDOWS and (self.emulator_setting('EmulatorInfo_Name') or self.emulator_setting('EmulatorInfo_Path')):
+            # The player says which one, others may be open
+            return self.emulator_find(serial).serial
         logger.info('Serial is "auto", searching local devices')
         candidates = []
         # Emulators installed on this computer, found by Alasio (Windows only)
@@ -174,6 +187,9 @@ class Connection(DeviceBase):
             self.config.Emulator_Serial = serial
             return serial
         if not found:
+            if self.emulator_may_start:
+                # It does not answer, so it is opened next
+                return self.emulator_find(serial).serial
             raise NeedPlayerError('no_device', 'No device found, please start your emulator and set Emulator.Serial')
         raise NeedPlayerError(
             'several_devices', f'Multiple devices found: {found}, please set Emulator.Serial to one of them')
@@ -184,6 +200,101 @@ class Connection(DeviceBase):
         return host, int(port)
 
     """
+    Emulator, module/device/emulator.py
+    """
+
+    def emulator_setting(self, key):
+        """
+        Args:
+            key (str): Group_Arg
+
+        Returns:
+            As the player has it now, the device keeps the settings of the start
+        """
+        group, _, arg = key.partition('_')
+        group = getattr(getattr(self.config, 'config', None), group, None)
+        return getattr(group, arg, getattr(self.config, key, None))
+
+    @property
+    def emulator_may_start(self):
+        return bool(env.WINDOWS and self.emulator_setting('EmulatorStart_AutoStart'))
+
+    def emulator_find(self, serial):
+        """
+        Returns:
+            Emulator: The installed emulator with this address, or the one the player chose
+
+        Raises:
+            EmulatorStartError: If none fits, or more than one
+        """
+        emulator = None
+        try:
+            emulator = find_emulator(serial, *(
+                self.emulator_setting(f'EmulatorInfo_{arg}') for arg in ('Emulator', 'Name', 'Path')))
+        except EmulatorStartError:
+            raise
+        except Exception as e:
+            # A registry or a folder that can not be read
+            logger.warning(f'Emulator search failed: {type(e).__name__}: {e}')
+        if emulator is None:
+            raise EmulatorStartError('emulator_unknown', f'No installed emulator fits, address {serial}')
+        return emulator
+
+    @cached_property
+    def emulator_starter(self):
+        return EmulatorStarter(self.emulator_answers, config_name=getattr(self.config, 'config_name', ''))
+
+    @staticmethod
+    def emulator_answers(serial):
+        """
+        Returns:
+            bool: If Android at this address is up
+        """
+        host, _, port = serial.rpartition(':')
+        if not port_open(host, int(port)):
+            return False
+        adb = AdbTCP(host=host, port=int(port))
+        try:
+            adb.connect()
+            return adb.shell('getprop sys.boot_completed', timeout=5).stdout.strip() == b'1'
+        except ADB_AUTH_ERRORS:
+            raise NeedPlayerError(
+                'adb_rejected', f'Device {serial} rejected the adb key, '
+                                f'please allow USB debugging of this computer on the device') from None
+        except ADB_RETRY_ERRORS + (AdbStreamClosed, OSError):
+            return False
+        finally:
+            try:
+                adb.disconnect()
+            except Exception as e:
+                logger.warning(f'Failed to disconnect {serial}: {type(e).__name__}: {e}')
+
+    def emulator_start(self):
+        """
+        Open the emulator of the config, or open it again if it hangs, and connect to it
+
+        Returns:
+            bool: False if this device is no emulator APC may open: a phone, another computer, switched off
+
+        Raises:
+            EmulatorStartError: If it can not be done
+        """
+        if not self.emulator_may_start or not is_local(self.serial):
+            return False
+        emulator = self.emulator_find(self.serial)
+        self.adb_disconnect()
+        serial = self.emulator_starter.open(
+            emulator, serial=self.serial, minutes=self.emulator_setting('EmulatorStart_WaitMinutes'),
+            restart_opened=self.emulator_setting('EmulatorStart_RestartOpened'))
+        if serial != self.serial or revise_serial(self.config.Emulator_Serial) != serial:
+            logger.info(f'Serial is {serial} now')
+            self.config.Emulator_Serial = self.serial = serial
+        for key in ('host_port', 'adb'):
+            self.__dict__.pop(key, None)
+        self.adb_connect()
+        return True
+
+    """
     Connection
     """
 
@@ -192,17 +303,21 @@ class Connection(DeviceBase):
         host, port = self.host_port
         return AdbTCP(host=host, port=port)
 
-    def adb_connect(self):
+    def adb_connect(self, tries=3):
         """
+        Args:
+            tries (int):
+
         Raises:
             EmulatorNotRunningError: If the device does not answer
             RequestHumanTakeover: If the device refused the adb key
         """
-        for trial in range(3):
+        for trial in range(tries):
             try:
                 self.adb.connect()
+                self.emulator_starter.is_up()
                 return True
-            except (AdbAuthRejected, AdbAuthKeyMissing, AdbAuthKeyInvalid) as e:
+            except ADB_AUTH_ERRORS as e:
                 logger.error(e)
                 raise NeedPlayerError(
                     'adb_rejected', f'Device {self.serial} rejected the adb key, '
@@ -222,6 +337,20 @@ class Connection(DeviceBase):
         logger.info(f'Reconnect {self.serial}')
         self.adb_disconnect()
         self.adb_connect()
+
+    def adb_check(self):
+        """
+        A frozen emulator may still take the connection and give no answer after it
+
+        Raises:
+            EmulatorNotRunningError:
+        """
+        try:
+            self.adb.shell('getprop sys.boot_completed', timeout=10)
+            self.adb_exec_out_once('screencap', timeout=20)
+        except ADB_RETRY_ERRORS + (AdbStreamClosed, OSError) as e:
+            raise EmulatorNotRunningError(
+                f'Device {self.serial} takes the connection but does not answer: {type(e).__name__}: {e}') from e
 
     """
     Commands

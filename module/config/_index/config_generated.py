@@ -33,6 +33,7 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Alas -----
     Game: "alas.Game"
     CloudGame: "alas.CloudGame"
+    EmulatorStart: "alas.EmulatorStart"
     ErrorHandling: "alas.ErrorHandling"
     TaskTurns: "alas.TaskTurns"
 

@@ -12,12 +12,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def need_player_keys():
-    """Every key a NeedPlayerError is raised with"""
+    """Every key a NeedPlayerError or an EmulatorStartError is raised with"""
     keys = {}
     for folder in ('module', 'tasks'):
         for path in (ROOT / folder).rglob('*.py'):
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
-                if isinstance(node, ast.Call) and getattr(node.func, 'id', '') == 'NeedPlayerError':
+                if isinstance(node, ast.Call) and getattr(node.func, 'id', '') in (
+                        'NeedPlayerError', 'EmulatorStartError'):
                     keys.setdefault(ast.literal_eval(node.args[0]), path.name)
     return keys
 

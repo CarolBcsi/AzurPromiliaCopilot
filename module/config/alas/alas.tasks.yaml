@@ -3,12 +3,14 @@ Alas:
   groups:
     Game:
     CloudGame:
+    EmulatorStart:
     ErrorHandling:
     TaskTurns:
   displays:
     - Game
     - CloudGame
-    - [{ task: Device, group: Emulator }]
+    # Without the last two where no emulator can be opened, module/gui/settings_view.py
+    - [{ task: Device, group: Emulator }, EmulatorStart, { task: Device, group: EmulatorInfo }]
     - [{ info: ErrorHandling }, { task: Device, group: Error }, ErrorHandling]
     - [{ task: Device, group: Optimization }]
     - TaskTurns

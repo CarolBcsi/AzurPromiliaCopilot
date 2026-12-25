@@ -252,6 +252,55 @@
       }
     }
   },
+  "EmulatorStart": {
+    "_info": {
+      "zh-CN": {"name": "自动启动模拟器", "help": ""},
+      "en-US": {"name": "Opening the Emulator", "help": ""},
+      "ja-JP": {"name": "エミュレーターの自動起動", "help": ""}
+    },
+    "AutoStart": {
+      "zh-CN": {
+        "name": "自动启动模拟器",
+        "help": "模拟器没开时，APC 替你打开它，等安卓启动好再继续；半夜闪退或卡住了也会重新打开。上面的地址连得上时什么都不做。电脑上装了好几个、对不上是哪一个时，APC 不会乱开，会停下来请你在下面选。支持 MuMu 12、雷电 9 / 14、蓝叠 5、夜神、逍遥，模拟器里要先打开 ADB 调试"
+      },
+      "en-US": {
+        "name": "Open the Emulator Automatically",
+        "help": "APC opens the emulator if it is not running and goes on once Android is up; also when it crashed or hangs at night. It does nothing while the address above answers. With several emulators on this computer and none that clearly fits, APC opens nothing, it stops and asks you to choose below. Works with MuMu 12, LDPlayer 9 / 14, BlueStacks 5, NoxPlayer and MEmu; ADB has to be on in the settings of the emulator"
+      },
+      "ja-JP": {
+        "name": "エミュレーターを自動で起動",
+        "help": "エミュレーターが起動していないときは APC が起動し、Android が立ち上がってから続けます。夜中に落ちたり固まったりしたときも開き直します。上のアドレスにつながる間は何もしません。複数のエミュレーターがあってどれか決められないときは、勝手に起動せずに停止し、下の項目で選ぶようお願いします。MuMu 12、LDPlayer 9 / 14、BlueStacks 5、NoxPlayer、MEmu に対応しています。エミュレーターの設定で ADB を有効にしておいてください"
+      }
+    },
+    "WaitMinutes": {
+      "zh-CN": {
+        "name": "最多等几分钟",
+        "help": "从打开模拟器到安卓启动好的时间。电脑慢、开机要很久时调大"
+      },
+      "en-US": {
+        "name": "Longest Wait (minutes)",
+        "help": "From opening the emulator until Android is up. Raise it if yours takes long"
+      },
+      "ja-JP": {
+        "name": "待ち時間の上限（分）",
+        "help": "エミュレーターを起動してから Android が立ち上がるまでの時間です。起動に時間がかかるパソコンでは長くしてください"
+      }
+    },
+    "RestartOpened": {
+      "zh-CN": {
+        "name": "我自己打开的模拟器卡住了也重启",
+        "help": "关闭时，APC 只重启它自己打开的模拟器；你打开的卡住了，APC 只告诉你，不去关它。同一台电脑上的其他模拟器和多开的其他窗口，APC 都不会动"
+      },
+      "en-US": {
+        "name": "Also Restart an Emulator I Opened",
+        "help": "Off: only an emulator APC opened itself is closed and opened again when it hangs; about one you opened you are only told. APC never touches other emulators or other instances on this computer"
+      },
+      "ja-JP": {
+        "name": "自分で開いたエミュレーターも再起動",
+        "help": "OFF のときは、固まった場合に再起動するのは APC が自分で起動したエミュレーターだけです。あなたが開いたものは、お知らせするだけで閉じません。同じパソコンのほかのエミュレーターやほかのインスタンスには触れません"
+      }
+    }
+  },
   "TaskTurns": {
     "_info": {
       "zh-CN": {

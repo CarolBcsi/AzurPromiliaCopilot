@@ -20,6 +20,8 @@ LANGS = ('zh-CN', 'en-US')
 GENERAL = 'exception'
 FEEDBACK = ('还会发生的话，在「实用工具 → 生成反馈包」里打包日志，发到 GitHub issue',
             'If it happens again, pack the logs with Tools > Feedback Pack and post them in a GitHub issue')
+# At a start APC stops with what is wrong with the emulator, later on it tries again: true for both
+AGAIN = ('APC 已经停了的话，再启动一次', 'If APC stopped, start it again')
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,67 @@ EXPLAIN = _table({
         ('模拟器关掉了、卡住了，或者 ADB 断开了', 'It was closed, it hangs, or ADB lost the connection'),
         ('看一眼模拟器，卡住就重启它；APC 会自己再试',
          'Have a look at the emulator and restart it if it hangs; APC tries again'),
+    ),
+    'device_no_answer': (
+        ('连不上设备', 'The device does not answer'),
+        ('设置里的地址没有回应：模拟器没有启动、ADB 没有打开，或者地址不对',
+         'Nothing answers at the address in the settings: the emulator is not running, its ADB is off, or the address '
+         'is wrong'),
+        ('打开模拟器（手机要先连好 ADB），在「APC 设置 → 模拟器设置」核对地址，然后重新启动 APC',
+         'Start the emulator (on a phone turn on ADB first), check the address under APC Settings > Emulator Settings, '
+         'then start APC again'),
+    ),
+    # An emulator APC opens by itself, module/device/emulator.py
+    'emulator_unknown': (
+        ('没找到可以打开的模拟器', 'No emulator to open was found'),
+        ('这台电脑上没找到装好的模拟器，或者没有一个对得上设置里的地址',
+         'No emulator is installed on this computer, or none fits the address in the settings'),
+        ('自己把模拟器打开就行。想让 APC 来开，就在「APC 设置 → 模拟器设置」填写「模拟器装在哪里」，'
+         '多开的再填「多开时打开哪一个」。' + AGAIN[0],
+         'Open the emulator yourself. To have APC open it, enter "Folder of the Emulator" under APC Settings > '
+         'Emulator Settings, and with several instances "Instance to Open". ' + AGAIN[1]),
+    ),
+    'several_emulators': (
+        ('装了好几个模拟器，请选一个', 'Several emulators, choose one'),
+        ('对得上设置的模拟器不止一个，APC 不会乱开', 'More than one emulator fits the settings, APC does not guess'),
+        ('在「APC 设置 → 模拟器设置」选「打开哪种模拟器」，多开的再填「多开时打开哪一个」；'
+         '找到了哪些写在日志里。' + AGAIN[0],
+         'Choose "Emulator to Open" under APC Settings > Emulator Settings, and with several instances "Instance to '
+         'Open"; the log lists the ones that were found. ' + AGAIN[1]),
+    ),
+    'emulator_fails': (
+        ('模拟器打不开', 'The emulator does not come up'),
+        ('APC 打开了模拟器，但它一直没有启动好，或者它的命令行工具没有回应',
+         'APC opened the emulator but it did not come up, or its command line tool gives no answer'),
+        ('自己打开一次模拟器，看它报什么错：虚拟化没开、磁盘满了、要更新都很常见。只是启动慢的话，'
+         '在「APC 设置 → 模拟器设置」调大「最多等几分钟」。' + AGAIN[0],
+         'Open the emulator yourself and see what it says: virtualization off, a full disk or an update are common. If '
+         'it is only slow, raise "Longest Wait" under APC Settings > Emulator Settings. ' + AGAIN[1]),
+    ),
+    'emulator_admin': (
+        ('模拟器要用管理员身份打开', 'The emulator needs administrator rights'),
+        ('这个模拟器设成了以管理员身份运行，APC 没有这个权限，打不开它',
+         'This emulator is set to run as administrator, APC has no such rights and can not open it'),
+        ('用管理员身份运行 APC，或者取消模拟器的「以管理员身份运行」；也可以自己先打开模拟器。' + AGAIN[0],
+         'Run APC as administrator, or turn that off for the emulator; or open the emulator yourself. ' + AGAIN[1]),
+    ),
+    'emulator_no_adb': (
+        ('模拟器开着，但 ADB 连不上', 'The emulator is open, its ADB is not'),
+        ('模拟器里的 ADB 调试没有打开，设置里的地址不对，或者模拟器卡住了',
+         'ADB is off in the settings of the emulator, the address in the settings is wrong, or the emulator hangs'),
+        ('在模拟器的设置里打开 ADB 调试（雷电和蓝叠默认是关的），核对「APC 设置 → 模拟器设置」里的地址；'
+         '都没问题就重启一次模拟器。' + AGAIN[0],
+         'Turn on ADB debugging in the settings of the emulator (off by default in LDPlayer and BlueStacks) and check '
+         'the address under APC Settings > Emulator Settings; if both are right, restart the emulator. ' + AGAIN[1]),
+    ),
+    'emulator_hung': (
+        ('模拟器卡住了，请重启它', 'The emulator hangs, please restart it'),
+        ('它开着但没有回应。它是你自己打开的，APC 不去关它；或者 APC 关了，但没关掉',
+         'It is open but does not answer. You opened it, so APC does not close it; or APC tried and could not'),
+        ('重启这个模拟器。以后想让 APC 来做，就在「APC 设置 → 模拟器设置」'
+         '打开「我自己打开的模拟器卡住了也重启」。' + AGAIN[0],
+         'Restart this emulator. To have APC do it, turn on "Also Restart an Emulator I Opened" under APC Settings > '
+         'Emulator Settings. ' + AGAIN[1]),
     ),
     'resolution': (
         ('分辨率不对', 'Wrong resolution'),
