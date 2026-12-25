@@ -16,7 +16,7 @@ from alasio.logger import logger
 
 from module.base.base import match_image
 from tasks.home.base import HomeUI
-from tasks.item.icon import SCALE_HOME_STRIP, ItemIcon, item_find
+from tasks.item.icon import SCALE_HOME_STRIP, ItemIcon, item_find, item_find_strip
 
 
 def icon_family(items):
@@ -70,6 +70,28 @@ class HomeStrip(HomeUI):
             if icon in item_find(image, family, cell, SCALE_HOME_STRIP):
                 stacks.append(button)
         return stacks
+
+    def strip_view(self, icons, family, strip):
+        """
+        strip_stacks() of a few kinds in one search.
+
+        Args:
+            icons (list[ItemIcon]): Icons of `family`
+            family (list[ItemIcon]): Every kind the strip can show
+            strip (tuple): (x1, y1, x2, y2) of the strip
+
+        Returns:
+            dict[ItemIcon, list[ClickButton]]: The stacks of each kind in view, from left to right
+        """
+        image = self.device.image
+        view = {}
+        for icon, button in item_find_strip(image, icons, strip, SCALE_HOME_STRIP):
+            x = stack_center(button)
+            cell = (max(x - 50, strip[0]), strip[1], min(x + 50, strip[2]), strip[3])
+            # the look-alikes: all of the family at half size, the best two of them closely
+            if any(found is icon for found, _ in item_find_strip(image, family, cell, SCALE_HOME_STRIP)):
+                view.setdefault(icon, []).append(button)
+        return view
 
     def strip_stars(self, star, button, band, pitch=0):
         """
