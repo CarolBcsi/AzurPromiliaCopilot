@@ -277,8 +277,8 @@ jobs:
 
   # The update ZIP for Mirror酱 (deploy/build_mirror_zip.py): built, checked and measured, uploaded nowhere, the sizes
   # are in the summary of the run. It comes after everything else and cannot fail the run. No artifact: a second
-  # attempt of the job release takes every file called AzurPromiliaCopilot-*. Once Mirror酱 has given APC a resource id
-  # and an upload token, the upload goes behind it, and only for a published release
+  # attempt of the job release takes every file called AzurPromiliaCopilot-*. After publication, mirrorchyan_release.yml
+  # rebuilds the same ZIP from the matching packs branch and release wheel for upload
   mirror-zip:
     name: Update ZIP for Mirror酱 (not uploaded)
     needs: [alasio, package, publish-packs, release]
