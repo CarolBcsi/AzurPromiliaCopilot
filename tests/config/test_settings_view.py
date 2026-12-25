@@ -64,7 +64,7 @@ def test_a_filter_that_fails_changes_nothing(config, monkeypatch):
 
 
 def test_the_backend_takes_all_of_the_mod(monkeypatch):
-    """0.4.44: a name that was not imported ended it after the routes, nothing but a warning in the log told"""
+    """0.4.42 to 0.4.45: a missing import ended it after the routes, nothing but a warning in the log told"""
     from alasio.backend.app import app as backend
 
     warnings, routes, hooks = [], [], []

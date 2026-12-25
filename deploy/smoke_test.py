@@ -250,7 +250,7 @@ def check_backend(root, python, port):
         log(f'GET /api/auth/renew with the cookie -> {status}')
         if status != 200:
             fail(f'authenticated request rejected: {status} {body[:200]!r}')
-        # module/gui/api.py: the backend starts without it and only leaves a warning, that way 0.4.44 went out
+        # module/gui/api.py: the backend starts without it and only leaves a warning, that way 0.4.42 to 0.4.45 went out
         status, _, body = request(port, 'GET', '/api/mod/apc/mirror/settings', headers={'Cookie': token})
         log(f'GET /api/mod/apc/mirror/settings with the cookie -> {status}')
         if status != 200:
