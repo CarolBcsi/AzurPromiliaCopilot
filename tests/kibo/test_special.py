@@ -202,6 +202,7 @@ class TestSeenOnce:
         monkeypatch.setattr(special, 'special_markers', lambda image: list(shown))
         monkeypatch.setattr(SpecialKiboCatch, 'special_check', lambda self, sight: None)
         monkeypatch.setattr(SpecialKiboCatch, 'special_run', lambda self, sight: 'caught')
+        monkeypatch.setattr(SpecialKiboCatch, 'special_others', lambda self: [])
         main._special_armed = True
         assert not main.is_special_marker()
         shown.clear()
@@ -809,6 +810,10 @@ class Catcher(SpecialKiboCatch):
 
     def special_end(self):
         pass
+
+    def special_others(self):
+        # Nothing else shows from the mount
+        return []
 
     def field_tap(self, button):
         pass

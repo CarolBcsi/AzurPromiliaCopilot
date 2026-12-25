@@ -9,7 +9,7 @@ from tasks.kibo.farm import FarmSpot
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.plate import KiboPlate
-from tasks.kibo.special import LEFT_SECONDS
+from tasks.kibo.special import LEFT_SECONDS, special_left_add
 from tests.kibo.test_farm import StubFarmKibo, _FakeDev
 
 
@@ -42,7 +42,7 @@ def test_the_special_path_takes_over(main, monkeypatch, name, ended, result):
     runs = []
 
     class Catcher:
-        def special_run(self, sight):
+        def special_all(self, sight):
             runs.append(sight)
             return ended
 
@@ -100,8 +100,9 @@ def test_one_that_was_left_gets_no_second_round_of_cards(main, monkeypatch):
     runs = []
 
     class Catcher:
-        def special_run(self, sight):
+        def special_all(self, sight):
             runs.append(sight)
+            special_left_add(100000, main.minimap.position)
             return 'left'
 
     monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '异色普隆')
@@ -132,7 +133,7 @@ def test_a_sign_seen_once_beside_the_plate_is_searched_for(main, monkeypatch):
     ran = []
 
     class Catcher:
-        def special_run(self, sight):
+        def special_all(self, sight):
             ran.append(('run', sight))
             return 'left'
 
@@ -151,7 +152,7 @@ def test_a_sight_of_the_walk_is_not_the_one_of_the_plate(main, monkeypatch):
     ran = []
 
     class Catcher:
-        def special_run(self, sight):
+        def special_all(self, sight):
             ran.append(sight)
             return 'caught'
 

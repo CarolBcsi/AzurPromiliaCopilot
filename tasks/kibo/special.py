@@ -23,6 +23,8 @@ from alasio.logger import logger
 
 from module.base.lang import game_lang
 from module.base.words import has_any_word
+from module.exception import SCHEDULER_ERRORS
+from module.turns import turn_stopped
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, marker_bearing,
@@ -107,6 +109,15 @@ RARE_AROUND = 50.
 RARE_METRES = 80.
 RARE_AGE = 2 * 86400
 RARE_INTERVAL = 5.
+
+# The way back to all special kibo that were left, before the first teleport of a task: after so many seconds no other
+# place is begun, the next task goes on with them. A place took 178 to 300 s with a catch, 35 to 164 s where nothing
+# stood any more and 319 s where no way led to it (12-25 and 12-26, eleven places): about four a task
+BACK_SECONDS = 600
+# Errors on the way that end it, not one place only
+BACK_ERRORS = 2
+# Ends of a try after which no other one is caught either: no card left, a stop or the reset, a team that nothing heals
+ENDS_ALL = ('box_full', 'no_card', 'stopped', 'weak')
 
 # Seconds without a sign of a fight or a special kibo before the follower kibo comes out
 FOLLOWER_QUIET = 1.
@@ -297,10 +308,11 @@ def special_left_add(plane, position, now=None, rows=None, stood=()):
                      tuple(stood)))
 
 
-def is_special_left(plane, position, now=None, rows=None):
+def is_special_left(plane, position, now=None, rows=None, metres=LEFT_METRES):
     """
     Args:
         rows (list): _LEFT or _ONCE
+        metres (float): How near
 
     Returns:
         bool: If a special kibo near this position was left (or seen once) a while ago
@@ -309,7 +321,7 @@ def is_special_left(plane, position, now=None, rows=None):
     rows = _LEFT if rows is None else rows
     rows[:] = [row for row in rows if now - row[3] < LEFT_SECONDS]
     return position is not None and any(
-        row[0] == plane and math.dist(row[1:3], position) <= LEFT_METRES for row in rows)
+        row[0] == plane and math.dist(row[1:3], position) <= metres for row in rows)
 
 
 def special_left_again(plane, position, now=None):
@@ -375,10 +387,10 @@ class SpecialWatch(SpecialRideLog):
     _special_once_at = 0.
     # (time, plane, position) of the last mount scan without a marker
     _special_clear = None
-    # Looked for a place to go back to, once per task object
+    # Looked for places to go back to, once per task object
     _special_went_back = False
-    # SpecialKiboCatch.special_stands() and special_found() of the last reaction
-    _special_tried = (), None
+    # How the last try of the last reaction ended, SpecialKiboCatch._special_end
+    _special_ended = ''
     # When the last fight ended, time.time(): the marker is hidden for FIGHT_HIDES more
     _special_fight_at = 0.
     # When a look saw a sign, when one from the mount saw a fight, and those without any sign: (time of the picture,
@@ -869,9 +881,9 @@ class SpecialWatch(SpecialRideLog):
 
     def special_go_back(self):
         """
-        Before the first teleport of a task, whatever it does in the world: back to a special kibo that a run before
-        saw and did not get, if the player wants it caught (SpecialPlaces). A failed task and a restart of the game do
-        not end that, a few tries do.
+        Before the first teleport of a task, whatever it does in the world: back to the special kibo that a run before
+        saw and did not get, one after the other, if the player wants them caught (SpecialPlaces). A failed task and a
+        restart of the game do not end that, a few tries do. What is not reached in BACK_SECONDS is for the next task.
 
         Pages:
             in: Any
@@ -880,15 +892,40 @@ class SpecialWatch(SpecialRideLog):
         if self._special_went_back or not self.SPECIAL_WATCH:
             return
         self._special_went_back = True
-        if 'catch' not in {special_reaction(self.config, kind) for kind in (OFF_COLOR, FLASH, STAR_COLOR)}:
-            return
         from tasks.kibo.box_full import kibo_box_room
         from tasks.kibo.special_record import SpecialPlaces
-        row = SpecialPlaces.for_config(self.config).due()
-        if row is None or not kibo_box_room(self):
-            return
-        logger.warning(f'还有一只特殊奇波没抓到，先回去找它 / A special kibo is not caught yet, back to it: {row}')
-        self._special_react(lambda catcher: catcher.special_back(row))
+        limit, done, errors = Timer(BACK_SECONDS).start(), [], 0
+        while True:
+            # For every place: the player may have changed it, and each catch takes a place in the house
+            kinds = {kind for kind in (OFF_COLOR, FLASH, STAR_COLOR) if special_reaction(self.config, kind) == 'catch'}
+            row = SpecialPlaces.for_config(self.config).due(
+                plane=self.minimap.plane, position=self.minimap.position, kinds=kinds, done=done)
+            if row is None:
+                return
+            if done and (limit.reached() or turn_stopped(self.config)):
+                logger.info(f'{len(done)} 个地方去过了，剩下的特殊奇波留给下一个任务 / '
+                            f'{len(done)} places done, the special kibo that are left are for the next task')
+                return
+            if not kibo_box_room(self):
+                return
+            done.append(SpecialPlaces.key(row))
+            logger.warning(f'还有一只特殊奇波没抓到，先回去找它 / A special kibo is not caught yet, back to it: {row}')
+            try:
+                self._special_react(lambda catcher: catcher.special_back(row))
+            except SCHEDULER_ERRORS:
+                # The try is counted, the other places are due for the next task
+                raise
+            except Exception as e:
+                from tasks.combat.boss_catch import mask_and_save_boss_screenshot
+                logger.exception(e)
+                mask_and_save_boss_screenshot(self.device.image, prefix='special_error')
+                errors += 1
+                if errors >= BACK_ERRORS:
+                    return
+                self.ui_goto_main()
+                continue
+            if self._special_ended in ENDS_ALL:
+                return
 
     def _special_react(self, run):
         """
@@ -904,20 +941,22 @@ class SpecialWatch(SpecialRideLog):
         for name in ('minimap', 'joystick'):
             catcher.__dict__[name] = getattr(self, name)
         catcher.map_camera = self.map_camera
-        result = run(catcher)
-        self._special_tried = catcher.special_stands(), catcher.special_found()
-        self.nav_riding = self.nav_flying = False
-        self.map_camera = None
+        try:
+            result = run(catcher)
+        finally:
+            self.nav_riding = self.nav_flying = False
+            self.map_camera = None
+        self._special_ended = catcher._special_end
         self.device.screenshot()
         return result
 
     def handle_special_marker(self):
         """
-        React to the special kibo special_look() saw, as the player set it. Nothing is attacked. One seen for one look
-        only is looked for again first (SpecialKiboCatch.special_check).
+        React to the special kibo special_look() saw, as the player set it, and to the others near it. Nothing is
+        attacked. One seen for one look only is looked for again first (SpecialKiboCatch.special_check).
 
         Returns:
-            bool: If it is gone: caught, or no longer here. False if it was left where it is
+            bool: If it is gone: caught, or no longer here. False if one was left where it is
 
         Pages:
             in: page_main
@@ -938,17 +977,7 @@ class SpecialWatch(SpecialRideLog):
         again = special_left_again(sight.plane, sight.position) if sight is not None else 0.
         if again:
             logger.info(f'Special kibo: tried before, but {again:.0f} m off where it shows now, once more')
-        result = self._special_react(lambda catcher: catcher.special_run(sight))
-        if result in ('caught', 'gone'):
-            return True
-        (stood, found), now = self._special_tried, time.time()
-        plane, place = (sight.plane, sight.position) if sight is not None else (self.minimap.plane, None)
-        if self.minimap.plane == plane:
-            # Not after a revive on another map
-            place = place or self.minimap.position
-        for known in (place, found):
-            special_left_add(plane, known, now=now, stood=stood)
-        return False
+        return self._special_react(lambda catcher: catcher.special_all(sight)) in ('caught', 'gone')
 
     def special_clear_scan(self):
         """
