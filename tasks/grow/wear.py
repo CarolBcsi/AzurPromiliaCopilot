@@ -44,7 +44,11 @@ GEAR_ICONS = 'assets/grow/icons'
 SCALE_REPLACE = (0.326, 0.333, 0.34)
 PICTURE = (1, -12)
 PICTURE_SHIFT = 7
-# Of the 156 cells of 13 frames (CN and JP) the best picture was 0.71 to 0.97 alike, the next one 0.53 at most. It also
+# What covers the corners of the picture, from the center of the cell: the element, the 品阶 (アンコモン is the widest)
+# and the portrait of who wears it. Not compared: 精良 lies over the flower that is most of 暗华缭乱, it was like 凌空
+# 0.62 and like itself 0.55 (12-25), 0.90 without the corner
+CELL_BADGES = ((-48, -55, -16, -22), (-20, -55, 48, -33), (16, 22, 48, 54))
+# Of the 129 cells of 11 frames (CN and JP) the right picture was 0.72 alike or more, the next one 0.64 at most. It also
 # has to be the best of its rarity, see cell_is_gear()
 GEAR_SIMILARITY = 0.6
 # The list between its header and the button bar
@@ -99,6 +103,17 @@ class GearIcon(ItemIcon):
     @property
     def source_size(self):
         return tuple(self.index()[str(self.item.id)]['source_size'])
+
+    def template(self, scale):
+        """As ItemIcon.template(), the mask without what the badges of a cell cover"""
+        known = scale in self._templates
+        rgb, mask = super().template(scale)
+        if not known:
+            height, width = rgb.shape[:2]
+            left, top = PICTURE[0] - width // 2, PICTURE[1] - height // 2
+            for x1, y1, x2, y2 in CELL_BADGES:
+                mask[max(y1 - top, 0):max(y2 - top, 0), max(x1 - left, 0):max(x2 - left, 0)] = 0
+        return rgb, mask
 
 
 @lru_cache(maxsize=8)
