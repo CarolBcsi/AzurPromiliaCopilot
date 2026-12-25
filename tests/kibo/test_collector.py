@@ -12,6 +12,7 @@ from alasio.ext import env
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from module.main import Scheduler
+from module.turns import Turn
 from tasks.explore.panel import RegionExploreStats
 from tasks.kibo import collector
 from tasks.kibo.catch_record import KiboCatchRecord
@@ -354,8 +355,9 @@ class TestNests:
                       key=lambda n: math.dist(n.position, first.position))
         task.minimap.position = first.position
         task.nests = {first.object_id: 'done'}
+        task.config.turn = Turn('KiboCollect')
         task.collect_stop_left(SimpleNamespace(plane=CITY))
-        assert task.visited == tuple(n.position for n in near) and task.nest_eggs == 1
+        assert task.visited == tuple(n.position for n in near) and task.nest_eggs == task.config.turn.found == 1
         # Looked at once until they are filled anew
         task.collect_stop_left(SimpleNamespace(plane=CITY))
         assert len(task.visited) == len(near)
@@ -433,7 +435,10 @@ class TestNests:
 class TestSchedule:
     def test_done_stays_home(self):
         task = _Task()
+        task.config.turn = Turn('KiboCollect')
         task.run()
+        # Says that it tells of its finds
+        assert task.config.turn.found == 0
         assert task.runs == [] and task.delays == [{'server_update': 'weekday1-04:00'}]
 
     def test_only_blocked_left(self):

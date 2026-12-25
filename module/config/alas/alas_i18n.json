@@ -269,16 +269,16 @@
     },
     "ExploreShare": {
       "zh-CN": {
-        "name": "大世界探索的份额",
-        "help": "大世界探索得到的时间是其他每个任务的几倍。只启用其中一个任务时没有影响"
+        "name": "探索任务的份额",
+        "help": "大世界探索得到的时间是其他每个任务的几倍；奇波收集在每种奇波都星结过一次之前也一样。当天连续 30 分钟没有收获的，先按普通份额运行，有新收获后恢复。只启用其中一个任务时没有影响"
       },
       "en-US": {
-        "name": "Share of World Exploration",
-        "help": "How many times the time of each other task goes to world exploration. No effect if only one of these tasks is enabled"
+        "name": "Share of Exploration",
+        "help": "How many times the time of each other task goes to world exploration, and to kibo collection until every kibo was star-linked once. One that found nothing for 30 minutes gets the normal share for the rest of the day or until it finds something. No effect if only one of these tasks is enabled"
       },
       "ja-JP": {
-        "name": "フィールド探索の時間配分倍率",
-        "help": "フィールド探索が使える時間を、ほかの各タスクの何倍にするかです。これらのタスクを1つしか有効にしていないときは影響しません。"
+        "name": "探索タスクの時間配分倍率",
+        "help": "フィールド探索が使える時間を、ほかの各タスクの何倍にするかです。キボ収集も、すべての種類のキボと1回ずつスターリンクするまでは同じです。30分間成果がないタスクは、その日は通常の配分になり、新しい成果があると元に戻ります。これらのタスクを1つしか有効にしていないときは影響しません。"
       }
     }
   },

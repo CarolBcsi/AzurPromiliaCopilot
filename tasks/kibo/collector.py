@@ -23,7 +23,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
-from module.turns import TurnLimit, time_up, turn_delay
+from module.turns import TurnLimit, time_up, turn_delay, turn_found
 from tasks.codex.detail import KiboCodexDetailUI
 from tasks.codex.record import CodexRecord
 from tasks.combat.squad_record import team_level
@@ -498,6 +498,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         record = RouteRecord.for_config(self.config.config_name)
         if result == 'done':
             self.nest_eggs += 1
+            turn_found(self.config, 1)
             record.done(nest)
         elif result == 'failed':
             record.failed(nest, reached=True)
@@ -542,6 +543,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             out: page_main
         """
         config = self.config.KiboCollect
+        turn_found(self.config, 0)
         if not getattr(self.config, 'is_template_config', False):
             ConfigFile(self.config, 'kibo_collect_settings').save({key: getattr(config, key) for key in self.SETTINGS})
         species = collect_species(config.Scope)
