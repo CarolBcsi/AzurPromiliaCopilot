@@ -15,7 +15,10 @@ move for is fought as any fight.
 """
 import re
 import time
+from collections import Counter
 from dataclasses import dataclass
+from difflib import SequenceMatcher
+from os.path import commonprefix
 
 from alasio.logger import logger
 
@@ -37,6 +40,12 @@ OBJECTIVE_READ_REACT = 6.0
 # The first characters of a line that name its step
 STEP_CHARS = 10
 PROGRESS = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
+# A counter whose / is lost or read as a 1, at the end of a line: 0/1 as 01, 011, 0/ and 0, 0/2 as 012 (live 12-25)
+PROGRESS_SPOILT = re.compile(r'(\d[\d\s/／]*)\W*$')
+# What the label of an enemy behind the end of a line adds to its words at most, Lv. of Lv.20 (live 12-17)
+STEP_NOISE = 4
+# Two readings this much alike are one step, if one of them is no row of the table
+STEP_ALIKE = 0.8
 # The number fields of a words row, {1}/{2} or {3}
 FIELDS = re.compile(r'\{\d+\}\s*[/／]\s*\{\d+\}|\{\d+\}')
 # Holds and taps of the moves of 角色训练 (live 12-18): a guard held past its 3 s, a held attack released at its flash,
@@ -76,17 +85,24 @@ class Objective:
     done: int = 0
     total: int = 0
     keyword: DungeonObjective = None
+    # The counter as read, '' for a line without one
+    count: str = ''
+
+    @property
+    def flat(self):
+        """
+        Returns:
+            str: The words alone, as they stand in the table if they are in it
+        """
+        return row_words(self.keyword) if self.keyword is not None else normalize(self.text)
 
     @property
     def step(self):
         """
         Returns:
-            str: What tells one step from another: its words row, else its first words (a long line is read with the
-                label of an enemy behind it now and then, 闪避,触Lv.20, live 12-17)
+            str: What tells one step from another: the words of its row, else its first words
         """
-        if self.keyword is not None:
-            return self.keyword.key
-        return normalize(self.text)[:STEP_CHARS]
+        return self.flat if self.keyword is not None else self.flat[:STEP_CHARS]
 
     @property
     def words(self):
@@ -99,9 +115,22 @@ class Objective:
             return FIELDS.sub('', self.keyword.cn).strip()
         return self.text
 
+    def same_step(self, other):
+        """
+        Returns:
+            bool: If both are readings of one step, whatever their counters
+        """
+        if other is None:
+            return False
+        if self.step == other.step:
+            return True
+        if self.keyword is not None and other.keyword is not None:
+            return False
+        return SequenceMatcher(None, self.flat, other.flat).ratio() >= STEP_ALIKE
+
     def same(self, other):
         # The count of the total is not compared: an enemy's Lv.20 read into it gives 0/120 (live 12-18)
-        return other is not None and self.step == other.step and self.done == other.done
+        return self.same_step(other) and self.done == other.done
 
     def __str__(self):
         key = self.keyword.key if self.keyword is not None else '-'
@@ -124,6 +153,14 @@ class ObjectiveAction:
     gap: int = 0
 
 
+def row_words(keyword):
+    """
+    Returns:
+        str: The words of a row without its counter, normalized
+    """
+    return normalize(FIELDS.sub('', keyword.text(game_lang())))
+
+
 def match_objective(text):
     """
     Returns:
@@ -142,10 +179,66 @@ def match_objective(text):
     return max(found, key=lambda k: len(k.text(lang)), default=None)
 
 
+def match_objective_cut(words):
+    """
+    A line whose end is lost: the second line of it not read, or the label of an enemy behind it (闪避，触Lv.20)
+
+    Args:
+        words (str): The line without its counter
+
+    Returns:
+        DungeonObjective | None: The one row that begins like it
+    """
+    flat = normalize(words)
+    best, length = [], STEP_CHARS - 1
+    for keyword in DungeonObjective.instances.values():
+        same = len(commonprefix([flat, row_words(keyword)]))
+        if same > length:
+            best, length = [keyword], same
+        elif same == length:
+            best.append(keyword)
+    if len(flat) - length > STEP_NOISE or len({row_words(keyword) for keyword in best}) != 1:
+        return None
+    return best[0]
+
+
+def split_count(text):
+    """
+    Returns:
+        tuple[str, str]: The words of a goal line and its counter as read, '' for a line without one
+    """
+    found = PROGRESS.search(text)
+    if found:
+        return PROGRESS.sub('', text).strip(), found.group(0)
+    found = PROGRESS_SPOILT.search(text)
+    if found:
+        return text[:found.start()].strip(), found.group(1).strip()
+    return text, ''
+
+
+def count_done(count, total):
+    """
+    Args:
+        count (str): A counter as read
+        total (int): Total of the step, 0 if it was never read
+
+    Returns:
+        int | None: How often the step is done, None if the counter can not be read as one of that total
+    """
+    found = PROGRESS.search(count)
+    if found:
+        done = int(found.group(1))
+        return done if done <= (total or int(found.group(2))) else None
+    digits = re.sub(r'\D', '', count)
+    fits = [done for done in range(total + 1) if total and digits in (f'{done}{total}', f'{done}1{total}')]
+    return fits[0] if len(fits) == 1 else None
+
+
 def read_objective(image):
     """
     Returns:
-        Objective | None: The goal line, None if the HUD shows no 挑战目标
+        Objective | None: The goal line, None if the HUD shows no 挑战目标. ObjectiveFight.objective_follow() puts its
+            counter right
     """
     text = OCR_OBJECTIVE.ocr_single_line(image).strip()
     if not text:
@@ -155,10 +248,21 @@ def read_objective(image):
         more = OCR_OBJECTIVE_NEXT.ocr_single_line(image).strip()
         if more and not has_word(more, '重新观看'):
             text = text + more
-    progress = PROGRESS.search(text)
+    bare, count = split_count(text)
+    if not normalize(bare):
+        # The counter alone tells no step
+        return None
+    # Without a / the counter is no counter for the pattern of a row
+    keyword = match_objective(text) or match_objective(f'{bare} 0/1')
+    if keyword is None:
+        keyword = match_objective_cut(bare)
+        if keyword is not None:
+            bare = FIELDS.sub('', keyword.text(game_lang())).strip()
+    progress = PROGRESS.search(count)
     done, total = (int(progress.group(1)), int(progress.group(2))) if progress else (0, 0)
-    bare = PROGRESS.sub('', text).strip()
-    return Objective(text=bare, done=done, total=total, keyword=match_objective(text))
+    if done > total:
+        done = total = 0
+    return Objective(text=bare, done=done, total=total, keyword=keyword, count=count)
 
 
 CN_DIGITS = {'一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6}
@@ -264,13 +368,71 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
     _objective_read_at = 0.
     _objective_moves = None
     _objective_walking = False
+    # Totals read off the counter of the step on screen
+    _objective_totals = None
+    # Steps seen: the highest count, and how many steps were known when it was last on screen
+    _objective_seen = None
 
     def objective_reset(self):
         self.objective = None
         self._objective_read_at = 0.
         self._objective_moves = {}
         self._objective_walking = False
+        self._objective_totals = Counter()
+        self._objective_seen = {}
         self.marker_walk_reset()
+
+    def objective_follow(self, objective):
+        """
+        A line just read, with what is known of the step on screen: a counter that is misread (0/1 as 01, 011, 0) is no
+        new count, and a line that is spoilt no new step.
+
+        Args:
+            objective (Objective): As read
+
+        Returns:
+            Objective:
+        """
+        before = self.objective
+        if not objective.same_step(before):
+            self._objective_totals = Counter()
+            before = None
+        elif objective.keyword is None:
+            objective.text, objective.keyword = before.text, before.keyword
+        if objective.total:
+            self._objective_totals[objective.total] += 1
+        # The total read most often, the lower one of two (0/120 with an enemy's Lv.20 behind it)
+        total = max(self._objective_totals.items(), key=lambda item: (item[1], -item[0]), default=(0, 0))[0]
+        done = count_done(objective.count, total)
+        if done is None:
+            done = before.done if before is not None else 0
+        objective.done, objective.total = done, total
+        return objective
+
+    def objective_is_progress(self, objective):
+        """
+        Args:
+            objective (Objective): The step now, self.objective is the one of the last look
+
+        Returns:
+            bool: If the stage got on: a step never seen, a count never reached, or a step that comes again after a new
+                one (使用传送阵，继续前进). Two steps in turn are none: 施放星鸣技，获得火印记 and what uses it up came
+                70 times in a lesson that was not finished (live 12-18)
+        """
+        seen = self._objective_seen
+        known = len(seen)
+        best, then = seen.get(objective.step, (-1, known))
+        again = then < known and not objective.same_step(self.objective)
+        progress = again or objective.done > best
+        seen.setdefault(objective.step, None)
+        seen[objective.step] = (objective.done if again else max(best, objective.done), len(seen))
+        return progress
+
+    def objective_advanced(self):
+        """
+        A step done is progress, damage or not: a walk or a switch deals none
+        """
+        self.combat_progress_reset()
 
     def objective_update(self):
         """
@@ -292,11 +454,19 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         if not self.match_white(OBJECTIVE_CHECK):
             return self.objective
         objective = read_objective(self.device.image)
-        if objective is not None and not objective.same(self.objective):
+        if objective is None:
+            return self.objective
+        if self._objective_seen is None:
+            self.objective_reset()
+            self._objective_read_at = now
+        objective = self.objective_follow(objective)
+        if not objective.same(self.objective):
             logger.attr('Objective', objective)
             self._objective_moves = {}
-        if objective is not None:
-            self.objective = objective
+        progress = self.objective_is_progress(objective)
+        self.objective = objective
+        if progress:
+            self.objective_advanced()
         return self.objective
 
     def _objective_due(self, move):

@@ -29,13 +29,15 @@ def stock_partial(stock, old):
         old (Plan | None): The plan before
 
     Returns:
-        dict[tuple, int]: The stock of the last full read with the 尤尼 of now, `stock` if there is none
+        dict[tuple, int]: The stock of the last full read without what Grow used up since, with the 尤尼 of now;
+            `stock` if there is none
     """
     if old is None or not old.stock:
         logger.warning('Only a part of the bag was read, and there is no earlier one: items may be missing')
         return stock
     logger.warning('Only a part of the bag was read, the plan goes on with the items of the last full read')
-    return old.stock | {UNI: stock.get(UNI, 0)}
+    left = {item: max(amount - old.spent.get(item, 0), 0) for item, amount in old.stock.items()}
+    return left | {UNI: stock.get(UNI, 0)}
 
 
 def plan_sources(config, player_level):

@@ -18,10 +18,11 @@ class FakeConfig:
     single_task = False
     turn = None
 
-    def __init__(self, share=2, mode='codex'):
+    def __init__(self, share=2, mode='codex', clears=1):
         self.task = ''
         self.share = share
         self.mode = mode
+        self.clears = clears
         self.servertime = ServerTime(8)
         self.due = []
         self.delayed = []
@@ -29,7 +30,7 @@ class FakeConfig:
     def cross_get(self, task, group, arg, default=None):
         if arg == 'NextRun':
             return getnow() - timedelta(seconds=1)
-        return {'ExploreShare': self.share, 'Mode': self.mode}.get(arg, default)
+        return {'ExploreShare': self.share, 'Mode': self.mode, 'ClearsPerBoss': self.clears}.get(arg, default)
 
     def get_task_schedule(self):
         return sort_turns(self, items(*self.due), turn=self.turn), []
@@ -110,6 +111,21 @@ class TestSort:
         assert order == (['KiboCatch', 'DailyQuest', 'WorldExplore'] if first else
                          ['DailyQuest', 'WorldExplore', 'KiboCatch'])
 
+    @pytest.mark.parametrize('clears, used, first', [
+        # Single round a day: ordinary task
+        (1, 900, True),
+        # Multi-round: round 1 runs as an ordinary task, round 2+ shares turns
+        (5, 0, True),
+        (5, 900, False),
+    ])
+    def test_boss_daily(self, clears, used, first):
+        config = FakeConfig(clears=clears)
+        if used:
+            TurnRecord(config).add('BossDaily', used)
+        order = names(sort_turns(config, items('BossDaily', 'DailyQuest', 'WorldExplore')))
+        assert order == (['BossDaily', 'DailyQuest', 'WorldExplore'] if first else
+                         ['DailyQuest', 'WorldExplore', 'BossDaily'])
+
     def test_running_task_keeps_its_slice(self, clock):
         """Stroll asks task_switched() after each leg"""
         config = FakeConfig()
@@ -147,7 +163,7 @@ def test_a_day_of_four_tasks(share):
 def test_a_day_with_every_open_ended_task():
     """养成活动 plays 60 min a slice, 支线 30: nobody waits for the whole day"""
     minutes = dict.fromkeys(OPEN_ENDED, 30) | {'WorldExplore': 36, 'Chest': 38, 'EventSim': 60}
-    config = FakeConfig(mode='farm')
+    config = FakeConfig(mode='farm', clears=5)
     record = TurnRecord(config)
     total = dict.fromkeys(minutes, 0)
     first = {}
@@ -160,7 +176,7 @@ def test_a_day_with_every_open_ended_task():
         record.add(task, minutes[task] * 60)
     # The main story waits for all others by design
     assert set(first) == set(OPEN_ENDED) - {'StoryQuest'}
-    assert max(first.values()) <= 330
+    assert max(first.values()) <= 360
     shares = [total[task] for task in first if task != 'WorldExplore']
     assert max(shares) <= 2 * min(shares)
 

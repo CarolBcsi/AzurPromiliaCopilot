@@ -14,7 +14,8 @@ import pytest
 
 from tasks.grow.gear import GEAR_SLOT_IDS
 from tasks.grow.grow import Seen
-from tasks.grow.keywords import Gear
+from tasks.grow.keywords import ExpItem, Gear
+from tasks.planner.model import EXP, FRUIT, Plan, item_amount, item_key
 from tests.grow.account_sim import grow_on, grow_run, morning, random_account
 
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spent.json')
@@ -80,6 +81,38 @@ def test_same_on_a_bad_screen(clock, monkeypatch, expected, name, screen):
     result, _ = spent_of(clock, monkeypatch, accounts()[name](), **screen)
     for key, value in expected[name].items():
         assert result[key] == value, key
+
+
+@pytest.mark.parametrize('name', SOME)
+def test_booked_into_the_plan(clock, monkeypatch, name):
+    # What is not in the bag any more afterwards, in the units of the plan. Its stock and needs are left alone
+    account, plan = accounts()[name](), Plan(stock={('common_item', 1720002): 161})
+
+    def owned():
+        exp = {('common_item', ExpItem.find(ident).item): n for ident, n in account.exp_items.items()}
+        return account.bag | exp
+
+    before = owned()
+    taken = []
+    monkeypatch.setattr('tasks.grow.character.plan_load', lambda config: plan)
+    monkeypatch.setattr('tasks.grow.character.particle_take', lambda config, refs: taken.extend(refs))
+    spent_of(clock, monkeypatch, account)
+    after, used = owned(), {}
+    for key, n in before.items():
+        if n > after[key]:
+            item = item_key(key)
+            used[item] = used.get(item, 0) + item_amount((*key, n - after[key]))
+    if account.settings.get('GearOrder') == 'all':
+        # The pieces are not read there, what their levels took is not known
+        used = {item: n for item, n in used.items() if item in (EXP, FRUIT)}
+    assert plan.spent == used and plan.stock == {('common_item', 1720002): 161}
+    # The particles saved are lowered by the same, gear takes them too
+    lowered = Plan()
+    lowered.spend(taken)
+    assert lowered.spent == used
+    if name == 'morning':
+        assert {EXP, FRUIT} < set(used) and any(table == 'currency' for table, _ in used)
+    assert Plan.from_json(plan.to_json()).spent == used
 
 
 def test_faster(clock, monkeypatch):

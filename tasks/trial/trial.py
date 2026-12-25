@@ -93,14 +93,6 @@ class TrialFight(ObjectiveFight, Combat):
         super().combat_manual_reset()
         self.objective_reset()
 
-    def objective_update(self):
-        before = self.objective
-        objective = super().objective_update()
-        if objective is not None and not objective.same(before):
-            # A step done is progress, damage or not: the walks deal none
-            self.combat_progress_reset()
-        return objective
-
     def combat_execute_end(self):
         """
         Returns:

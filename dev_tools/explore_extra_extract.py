@@ -6,6 +6,8 @@ Extract extra open-world exploration & respawning gather placements from AzurPro
 - `facilities`: 35 World Exploration Facilities (`建造增效设施`, explore.json exploreType=2)
 - `bosses`: 27 World Exploration Bosses & Elites (`强敌挑战`, exploreType=3 & 8, 3D heights from boss_first_chest_drop)
 - `puzzle_spawners`: element attribute & blueprint metadata for kibo_puzzle / spirit_puzzle / creature_puzzle
+- `regional_kibos`, `regional_eggs`: the species 星结奇波 of the 探索度 panel counts in each region, and the eggs that
+  hatch them with the chance of each
 - `node_rows`: what the 采集 row of a node says where that is none of its items (派派树 for 普通派派), CN then JP
 
 Run, with the table folders of the CN and the JP client:
@@ -63,6 +65,52 @@ def extract_node_rows(tables_dir: Path, tables_jp: Path) -> dict:
                 name_match(row[0], [i.cn for i in items]) and name_match(row[1], [i.jp for i in items])):
             out[str(spawner)] = row
     return out
+
+
+def _weights(raw) -> dict:
+    """
+    Args:
+        raw (str): '500083#985|500138#985'
+
+    Returns:
+        dict[int, float]: Species -> share of 1
+    """
+    pairs = [part.split('#') for part in str(raw or '').split('|') if '#' in part]
+    total = sum(int(weight) for _, weight in pairs)
+    return {int(species): int(weight) / total for species, weight in pairs} if total else {}
+
+
+def extract_egg_chances(tables_dir: Path, species) -> dict:
+    """
+    The chance of each egg to hatch a species. An egg rolls its rarity first (egg_prob_list: 神兽 SSR, 准神 SR,
+    凡骨 5 to 1), then a species of the pool of that rarity (egg_poolitem.kipopool1 to 4 -> egg_pooltype). The pity
+    counts and the kibo that is UP (guaranteegroup4 / 5) are left out: they are 神兽 and 准神 the pools have too.
+
+    Returns:
+        dict[str, list]: KiboSpecies id -> [KiboEgg id, chance 0..1], the best chance first
+    """
+    def rows(name):
+        return json.loads((tables_dir / f'{name}.json').read_text(encoding='utf-8'))['rows']
+
+    pools = {int(r['id']): _weights(r['poolTypeProb']) for r in rows('egg_pooltype')}
+    rarity = {int(r['probList']): r for r in rows('egg_prob_list')}
+    items = {int(r['id']): r for r in rows('egg_poolitem')}
+    # Column of egg_poolitem -> columns of egg_prob_list
+    kinds = {'kipopool1': ('SSR',), 'kipopool2': ('SR',), 'kipopool3': ('R4', 'R5'), 'kipopool4': ('R1', 'R2', 'R3')}
+    out: dict[str, list] = {}
+    for egg in rows('pet_egg'):
+        item, chances = items.get(int(egg['id'])), rarity.get(int(egg.get('probList') or 0))
+        if item is None or chances is None:
+            continue
+        found: dict[int, float] = {}
+        for pool, names in kinds.items():
+            share = sum(int(chances.get(f'probability_{name}') or 0) for name in names) / 10000
+            for ident, weight in pools.get(int(item.get(pool) or 0), {}).items():
+                found[ident] = found.get(ident, 0.) + share * weight
+        for ident, chance in found.items():
+            if ident in species and chance > 0:
+                out.setdefault(str(ident), []).append([int(egg['id']), round(chance, 4)])
+    return {k: sorted(v, key=lambda x: (-x[1], x[0])) for k, v in sorted(out.items())}
 
 
 def extract(tables_dir: Path, tables_jp: Path) -> dict:
@@ -296,6 +344,7 @@ def extract(tables_dir: Path, tables_jp: Path) -> dict:
         'facility_signs': facility_signs,
         'bosses': bosses,
         'regional_kibos': regional_kibos,
+        'regional_eggs': extract_egg_chances(tables_dir, {s for ids in regional_kibos.values() for s in ids}),
         'puzzle_spawners': puzzle_spawners,
         'story_objects': story_objects,
         'node_rows': extract_node_rows(tables_dir, tables_jp),

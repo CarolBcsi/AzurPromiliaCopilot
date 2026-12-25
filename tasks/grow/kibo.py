@@ -311,7 +311,7 @@ class GrowKibo(GrowCharacter):
             last = panel
             panel, _ = self.kibo_read()
             after = panel.level
-            self.spending.add(what, last.level, after, given)
+            self.spending_add(what, last.level, after, given)
             if (panel.level, panel.exp) != (last.level, last.exp):
                 # Fed: several kibo in a row are the same two buttons, the fruits are out of the record already
                 self.device.click_record_remove(FEED_BUTTON)

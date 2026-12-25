@@ -197,6 +197,33 @@ class WorldFight(a.GroupBase):
     ShinyBossAction: LITERAL_WorldFight_ShinyBossAction = 'abort'
 
 
+LITERAL_BossDaily_Bosses = t.Literal[
+    'WorldBoss_1001001', 'WorldBoss_1001002', 'WorldBoss_1001003', 'WorldBoss_1001004', 'WorldBoss_1001005',
+    'WorldBoss_1011001', 'WorldBoss_1011004',
+]
+LITERAL_BossDaily_Action = t.Literal['kill', 'catch_then_kill', 'look_only']
+LITERAL_BossDaily_CatchCard = t.Literal['boss', 'purple', 'gold']
+
+
+class BossDaily(a.GroupBase):
+    Bosses: t.Tuple[LITERAL_BossDaily_Bosses, ...] = (
+        'WorldBoss_1001001', 'WorldBoss_1001002', 'WorldBoss_1001003', 'WorldBoss_1001004', 'WorldBoss_1001005',
+        'WorldBoss_1011001', 'WorldBoss_1011004',
+    )
+    ClearsPerBoss: e.Annotated[int, m.Meta(ge=1, le=5)] = 1
+    Action: LITERAL_BossDaily_Action = 'kill'
+    CatchGoal: e.Annotated[int, m.Meta(ge=1, le=5)] = 5
+    CatchCard: LITERAL_BossDaily_CatchCard = 'boss'
+    CardReserve: e.Annotated[int, m.Meta(ge=0, le=999)] = 5
+    MaxThrows: e.Annotated[int, m.Meta(ge=1, le=20)] = 5
+    MaxLosses: e.Annotated[int, m.Meta(ge=1, le=10)] = 2
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 30
+
+
+class BossDailyToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
+
+
 class WorldFightToday(a.DashboardAmount):
     ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 

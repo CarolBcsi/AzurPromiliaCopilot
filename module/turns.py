@@ -31,8 +31,8 @@ from alasio.logger import logger
 from module.config.config_file import ConfigFile
 
 # The short ones first: what is left of them after a slice is little
-OPEN_ENDED = ('Chest', 'Gather', 'WorldExplore', 'KiboRare', 'ParticleFarm', 'Stroll', 'KiboCatch', 'KiboCollect',
-              'EventSim', 'SideQuest', 'StoryQuest')
+OPEN_ENDED = ('Chest', 'Gather', 'WorldExplore', 'KiboRare', 'ParticleFarm', 'Stroll', 'BossDaily', 'KiboCatch',
+              'KiboCollect', 'EventSim', 'SideQuest', 'StoryQuest')
 # Of these, the one that waits for all others
 LAST = 'StoryQuest'
 RESET = '04:00'
@@ -164,6 +164,8 @@ def open_ended_tasks(config, used):
             the target of the day, and in farm mode the first round after 04:00 has better odds for 异色
     """
     out = list(OPEN_ENDED)
+    if config.cross_get('BossDaily', 'BossDaily', 'ClearsPerBoss', default=1) <= 1 or not used.get('BossDaily'):
+        out.remove('BossDaily')
     if config.cross_get('KiboCatch', 'KiboCatch', 'Mode', default='codex') != 'farm' or not used.get('KiboCatch'):
         out.remove('KiboCatch')
     return out

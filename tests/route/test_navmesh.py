@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from tasks.map.route.navmesh import CLEARANCE, LinkPoint, NavMesh, funnel, load_navmesh
+from tasks.map.route.navmesh import BUCKET_M, CLEARANCE, LinkPoint, NavMesh, _load_navmesh, funnel, load_navmesh
 from tasks.map.route.walk import load_walk
 
 
@@ -79,6 +79,33 @@ def test_mesh_on_the_real_plane():
             assert mesh.locate(point, metres=1.) >= 0
     # The walk grid takes it
     assert walk.path(a, b) == via
+
+
+def test_tables_piece_by_piece():
+    # 夏露露村: the raster drawn where it is asked for is the one drawn whole
+    mesh = _load_navmesh.__wrapped__(200000)
+    _, _, width, height = mesh._bounds
+    pieces = mesh._pixels(0, width, 0, height).copy()
+    corner = mesh._pixels(130, 141, 60, 71).copy()
+    assert mesh._raster is None
+    whole = mesh._locator()[0]
+    assert np.array_equal(pieces, whole) and np.array_equal(corner, whole[60:71, 130:141])
+    # The triangles near a box are those a look at every one of them finds
+    corners = mesh.vertices[mesh.triangles]
+    first, last = (np.floor(f(axis=1) / BUCKET_M) for f in (corners.min, corners.max))
+    rng = np.random.default_rng(3)
+    for t in rng.integers(0, len(mesh.triangles), 40):
+        low = mesh.centres[t] + rng.uniform(-6., 6., 2)
+        high = low + rng.uniform(0., 20., 2)
+        near = (first <= np.floor(high / BUCKET_M)).all(axis=1) & (last >= np.floor(low / BUCKET_M)).all(axis=1)
+        assert mesh._near(low, high).tolist() == np.nonzero(near)[0].tolist()
+    assert not len(mesh._near((9000., 9000.), (9001., 9001.)))
+
+
+def test_parts():
+    mesh = square_mesh([(0, 0), (2, 0), (10, 0), (12, 0), (14, 0), (30, 0)])
+    assert mesh.parts.tolist() == [0] * 4 + [4] * 6 + [10] * 2
+    assert mesh.sizes[[0, 4, 10]].tolist() == [4, 6, 2]
 
 
 def mesh_with_heights(squares):

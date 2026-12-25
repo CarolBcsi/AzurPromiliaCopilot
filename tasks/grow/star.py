@@ -174,7 +174,7 @@ class GrowStar(PlannerScan):
     @cached_property
     def star_given(self):
         """
-        Counter[tuple]: Runes and particles this run gave, the stocks the plan and the 元素石炉 saved are older
+        Counter[tuple]: Runes and particles this run gave, the stock of the plan is older
         """
         return Counter()
 
@@ -184,26 +184,52 @@ class GrowStar(PlannerScan):
             dict[tuple, int]: What the Planner and the 元素石炉 read last, without what this run spent since
         """
         stock = dict(plan.stock) if plan is not None else {}
-        for currency, amount in (particle_amounts(self.config) or {}).items():
-            stock['currency', currency] = amount
         for item, amount in [*self.star_given.items(), (UNI, self.spending.uni)]:
             if item in stock:
                 stock[item] = max(stock[item] - amount, 0)
+        # spending_book() lowered these already
+        for currency, amount in (particle_amounts(self.config) or {}).items():
+            stock['currency', currency] = amount
         return stock
 
-    def star_take(self, name, before, after, cost):
+    def star_book(self, runes, plan):
+        """
+        Args:
+            runes (Iterable[TalentRune]): Given, one that was given twice is in it twice
+            plan (Plan | None): As spending_book()
+        """
+        refs = [ref for rune in runes for ref in (('common_item', rune.item, 1), *rune.cost)]
+        for ref in refs:
+            self.star_given[item_key(ref)] += ref[2]
+        self.spending_book(refs, plan)
+
+    def star_confirm_take(self, cost, plan=None):
+        """
+        star_take() where the runes before or after are not known: what the confirm named.
+
+        Args:
+            cost (int | None): 尤尼 spent, as star_one_key() returns it
+            plan (Plan | None): As spending_book()
+        """
+        if not cost:
+            return
+        uni = sum(rune.uni for rune in self.star_confirm_runes)
+        logger.attr('StarGiven', f'{", ".join(rune.cn for rune in self.star_confirm_runes) or "nothing"}: {uni} 尤尼')
+        if uni != cost:
+            logger.warning(f'The runes read on the confirm cost {uni} 尤尼 by the game data, {cost} on the page')
+        self.star_book(self.star_confirm_runes, plan)
+
+    def star_take(self, name, before, after, cost, plan):
         """
         Args:
             name (str): CharacterKit cn
             before (StarState): The runes before 一键赐予
             after (StarState): and after it
             cost (int): 尤尼 its confirm said
+            plan (Plan | None): As spending_book()
         """
         given = runes_open(name, before) - runes_open(name, after)
-        for rune, n in given.items():
-            self.star_given['common_item', rune.item] += n
-            for ref in rune.cost:
-                self.star_given[item_key(ref)] += ref[2] * n
+        self.star_book(given.elements(), plan)
         uni = sum(rune.uni * n for rune, n in given.items())
         logger.attr('StarGiven', f'{", ".join(rune.cn for rune in given.elements()) or "nothing"}: {uni} 尤尼')
         if uni != cost:
@@ -321,14 +347,14 @@ class GrowStar(PlannerScan):
         self.star_tab_enter(row)
         self.star_reward_claim()
         if not name:
-            self.star_one_key(row, uni_reserve)
+            self.star_confirm_take(self.star_one_key(row, uni_reserve))
             return 0
         gained = 0
         state = self.star_state(name)
         while gained < ranks:
             if state is None:
                 logger.warning(f'星赐 of {name} not read, only its runes are given')
-                self.star_one_key(row, uni_reserve)
+                self.star_confirm_take(self.star_one_key(row, uni_reserve), plan)
                 break
             self.star_plan_sync(plan, name, state.rank)
             self.star_rank_cost(name, state, level, plan, uni_reserve)
@@ -339,8 +365,9 @@ class GrowStar(PlannerScan):
                 after = StarState(rank=state.rank, slotted=(True,) * 5) if ready else self.star_state(name)
                 if after is None or after.rank != state.rank:
                     logger.warning(f'星赐 of {name} not read after 一键赐予')
+                    self.star_confirm_take(spent, plan)
                     break
-                self.star_take(name, state, after, spent)
+                self.star_take(name, state, after, spent, plan)
                 state = after
             if not ready:
                 short = rank_short(name, state, level, self.star_stock(plan))
