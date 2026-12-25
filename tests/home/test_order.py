@@ -7,7 +7,7 @@ from module.base.button import ClickButton
 from module.config.config import Config
 from tasks.home.home import Home
 from tasks.home.ocr import NeedCounter
-from tasks.home.order import OCR_ORDER_COIN, OCR_ORDER_COUNT
+from tasks.home.order import OCR_ORDER_COIN, OCR_ORDER_COUNT, OrderCounter
 from tests.sim import SimDevice
 
 
@@ -71,6 +71,20 @@ class TestNeedCounter:
         assert read('6771', [2, 1, 1]) == (67, 1)
         assert read('6437/3', [3, 1]) == (6437, 3)
         assert read('6771', []) == (0, 0)
+
+    def test_end_of_the_ring(self):
+        # JP, 12-25: the counter of 7 of 13 orders on the board
+        def read(text, needs):
+            have, _, need = OrderCounter((0, 0, 10, 10), needs=needs, name='TEST').format_result(text)
+            return have, need
+
+        assert read('0/231', [23]) == (0, 23) and read('0/381', [38]) == (0, 38)
+        assert read('2/1081', [108]) == (2, 108) and read('4/601', [60]) == (4, 60)
+        # the slash is lost as well
+        assert read('07231', [23]) == (0, 23)
+        # a need that ends with 1 is what it says
+        assert read('5/21', [2, 21]) == (5, 21) and read('5/21', [21]) == (5, 21)
+        assert read('0/232', [23])[1] != 23
 
     def test_slash_read_as_a_letter(self):
         def read(text, needs):
@@ -149,6 +163,22 @@ class TestOrderCardsJP:
             set_game_lang('cn')
         assert [(card[2].cn, card[3], card[4]) for card in cards] == [('闪锡海量收购', 167, 167)]
         assert submits == 4
+
+    @image('home/jp_order_ready.webp')
+    def test_the_whole_title(self, main: Home, monkeypatch):
+        # 閃錫の超大量買取 is short, 青銅のインゴットの超大量供給 ends 114 px right of the label
+        from module.base.lang import set_game_lang
+        from tasks.home import order as home_order
+        areas = []
+        read = home_order.OrderTitleOcr.ocr_single_line
+        monkeypatch.setattr(home_order.OrderTitleOcr, 'ocr_single_line',
+                            lambda self, img: areas.append(self.area) or read(self, img))
+        set_game_lang('jp')
+        try:
+            main.order_cards()
+        finally:
+            set_game_lang('cn')
+        assert areas and all(area[2] - area[0] >= 40 + 114 for area in areas)
 
     @image('home/jp_order_ready.webp')
     def test_tier(self, main: Home, monkeypatch):
