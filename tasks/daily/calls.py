@@ -1,7 +1,11 @@
 """
 When 日常委托 activity (DailyQuest) and 游记 (BattlePass) are claimed. Both run before the other tasks once they are due
-(scheduler_priority), so when they are due decides: after what earned points while the 100 points of the day are open,
-and always once before the server update, whatever else waits.
+(scheduler_priority), so when they are due decides. Few visits, none missed:
+
+- after a task that may have finished a daily quest that is still open, at once: quests_call()
+- after any other task that can have raised activity or 游记 points at the latest before APC waits, when nothing else is
+  due: quests_ran() keeps the claims owed, the scheduler asks quests_claim()
+- once after 02:30 whatever else waits: quests_delay(). What ends between then and the server update is claimed at once
 """
 from alasio.logger import logger
 
@@ -15,8 +19,15 @@ FIRST = '06:00'
 # Minutes to the next look while points are missing: in the day, and after the deadline
 RETRY = 120
 RETRY_LATE = 30
+CLAIMS = ('DailyQuest', 'BattlePass')
+# Tasks after which there is nothing new to claim: they do nothing in the game but look. A task missing here costs a
+# visit, one too many a claim that comes hours later. RestartGame is none of them, the login of the day counts
+NO_POINTS = ('CloudLogin', 'PresetApply', 'Notify', 'DailyReport', 'FeedbackPack', 'RestartDevice', 'StopGame',
+             'StopDevice', 'GotoMain', 'DataUpdate', 'Planner', 'KiboPlanner')
 # {server day: the daily quests DailyQuest saw not done}, only for this process: a new one looks once more
 _open = {}
+# The claims that did not follow yet on what tasks did. A new process does not know what the last one left
+_owed = set(CLAIMS)
 
 
 def quests_seen(rows):
@@ -41,22 +52,63 @@ def activity_open(config):
 
 def quests_call(config, *quests):
     """
-    A task did something the daily quests and 游记 count: claim it now while points are missing, else the last claim of
-    the day takes it. Does nothing for a disabled task.
+    A task did something the daily quests and 游记 count: claim it now while points are missing, else before APC waits,
+    see quests_ran(). Does nothing for a disabled task.
 
     Args:
         config:
-        *quests (ActivityQuest): Daily quests it may have finished, none for any. A claim takes 1.5 min: not for one
-            that is done already, or not one of today
+        *quests (ActivityQuest): Daily quests it may have finished, none for any. A claim takes 1.5 min: not now for
+            one that is done already, or not one of today
     """
     if not activity_open(config):
         return
     left = _open.get(server_day())
     if quests and left is not None and not left.intersection(quests):
-        logger.info('No daily quest left for this, claimed with the next one')
+        logger.info('No daily quest left for this, claimed before APC waits')
         return
-    config.task_call('DailyQuest', force_call=False)
-    config.task_call('BattlePass', force_call=False)
+    for task in CLAIMS:
+        config.task_call(task, force_call=False)
+
+
+def quests_ran(config, task):
+    """
+    The scheduler tells every task that ran, failed ones too: they may have come far.
+
+    Args:
+        config:
+        task (str):
+    """
+    if task in CLAIMS:
+        _owed.discard(task)
+        if task == 'DailyQuest':
+            # 游记 counts the activity
+            _owed.add('BattlePass')
+    elif task not in NO_POINTS:
+        _owed.update(CLAIMS)
+    if is_late(config):
+        quests_claim(config)
+
+
+def quests_claim(config):
+    """
+    Call the claims that are owed. The scheduler does before it waits for a task that is not due yet.
+
+    Returns:
+        bool: If one is due now. False if none is owed, or they are disabled or paused
+    """
+    owed = [task for task in CLAIMS if task in _owed]
+    # Called once: one that fails has the retries of the scheduler
+    _owed.clear()
+    called = [task for task in owed if config.task_call(task, force_call=False)]
+    return bool(called)
+
+
+def is_late(config):
+    """
+    Returns:
+        bool: If the last claim of the day is over and the server update is next
+    """
+    return config.servertime.get_next_update('04:00') < config.servertime.get_next_update(DEADLINE)
 
 
 def quests_delay(config, retry=False):
@@ -70,5 +122,4 @@ def quests_delay(config, retry=False):
     if not retry:
         config.task_delay(server_update=[DEADLINE, FIRST])
         return
-    late = config.servertime.get_next_update('04:00') < config.servertime.get_next_update(DEADLINE)
-    config.task_delay(minute=RETRY_LATE if late else RETRY, server_update=[DEADLINE, FIRST])
+    config.task_delay(minute=RETRY_LATE if is_late(config) else RETRY, server_update=[DEADLINE, FIRST])

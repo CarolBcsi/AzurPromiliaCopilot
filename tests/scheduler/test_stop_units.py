@@ -356,6 +356,7 @@ def test_every_task_is_here():
 
 
 @pytest.mark.parametrize('name, build', TASKS, ids=[build.__name__ for _, build in TASKS])
+@pytest.mark.usefixtures('activity_unread')
 class TestUnits:
     def test_stop(self, name, build, stopping, logs, monkeypatch):
         work = Work(stopping)

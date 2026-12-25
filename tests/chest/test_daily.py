@@ -90,6 +90,7 @@ def test_daily_only_skips_guarded_pass_even_on_full_sweep(main: Chest, record):
     main.chest_plane_guarded.assert_not_called()
 
 
+@pytest.mark.usefixtures('activity_unread')
 @image('base/world_day.webp')
 def test_daily_only_run_resumes_despite_weekly_and_panel_progress(main: Chest, record, monkeypatch):
     cfg = main.config.Chest
