@@ -13,8 +13,9 @@ NONE = -32768
 # What rises more than this from a cell to the next is a wall, and the room the chick needs over her feet
 STEP = .36
 BODY = 1.2
-# Half her width
+# Half her width, and what she keeps from walls and edges where there is room
 WIDE = .35
+CLEAR = .4
 
 
 class Field:
@@ -28,9 +29,13 @@ class Field:
         self.ceilings = np.where(self.none, -99., ceilings / 100.)
         self.origin, self.base = (float(origin[0]), float(origin[1])), base
         self.rows, self.columns, self.layers = floors.shape
-        reach = math.ceil(WIDE / CELL)
-        self.body = [(j, i) for j in range(-reach, reach + 1) for i in range(-reach, reach + 1)
-                     if math.hypot(j, i) * CELL <= WIDE + 1e-6]
+        self.body, self.clear = self._disc(WIDE), self._disc(WIDE + CLEAR)
+
+    @staticmethod
+    def _disc(radius):
+        reach = math.ceil(radius / CELL)
+        return [(j, i) for j in range(-reach, reach + 1) for i in range(-reach, reach + 1)
+                if math.hypot(j, i) * CELL <= radius + 1e-6]
 
     def cell(self, point):
         return (min(max(int((self.origin[1] - point[1]) / CELL), 0), self.rows - 1),
@@ -73,16 +78,17 @@ class Field:
         layer = self.under(height)
         return (layer >= 0) & (self._take(self.ceilings, layer) >= np.asarray(height) + BODY)
 
-    def wide(self, free):
+    def wide(self, free, body=None):
         """The cells with room for all of her."""
         out = free.copy()
-        for dj, di in self.body:
+        for dj, di in body or self.body:
             out &= np.roll(free, (dj, di), (0, 1))
         return out
 
     def air(self, height):
         """bool (rows, columns): where she can fly with her feet at a height"""
-        return self.wide(self.room(height))
+        # She is never exactly at a height
+        return self.wide(self.room(height - .3) & self.room(height + .3))
 
 
 @lru_cache(maxsize=2)

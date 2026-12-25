@@ -10,6 +10,12 @@ from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 
+@pytest.fixture(autouse=True)
+def _no_search(monkeypatch):
+    """The way through the seeds has its own tests."""
+    monkeypatch.setattr(chick, 'planner', lambda spec: MagicMock())
+
+
 def _ui():
     ui = MagicMock()
     ui.loop.side_effect = lambda **kwargs: range(5)
@@ -31,7 +37,6 @@ def test_t05_all_layouts_use_seed_tags_and_tiers(monkeypatch):
     layouts = minigame_specs(types=[5])
     assert len(layouts) == 7
     seen = []
-    monkeypatch.setattr(chick, 'planner', lambda spec: MagicMock())
     monkeypatch.setattr(chick, '_start', lambda ui, total: True)
     monkeypatch.setattr(chick, '_collect', lambda ui, spec, seeds: seen.append(seeds) or FAILED)
     for spec in layouts:

@@ -12,7 +12,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.chick.asset import CHICK_FLIGHT
-from tasks.explore.minigames.chick_plan import DROP, FLIGHT, GLIDE, LAND, LEVEL, LIFT_TIME, MIDDLE, REACH, RUN
+from tasks.explore.minigames.chick_plan import DROP, FLIGHT, GLIDE, LAND, LIFT_TIME, MIDDLE, REACH, RUN
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 
@@ -317,15 +317,6 @@ class Pilot:
         ahead = x + (towards[0] - x) * .7 / gap, z + (towards[1] - z) * .7 / gap
         self.planner.ways.block(ahead, self.height)
 
-    def node(self):
-        """Where the plan starts from, for the planner"""
-        ways = self.planner.ways
-        if self.flying:
-            j, i = self.planner.field.cell(self.motion.place)
-            return 'air', j * self.planner.field.columns + i, round(self.height / LEVEL)
-        node = ways.node(self.motion.place, self.height)
-        return None if node is None else ('ground', node)
-
     def do(self, step):
         """
         Returns:
@@ -400,7 +391,7 @@ class Pilot:
         begun = self.clock()
         if self.flying and begun - self.up > FLIGHT + 6:
             self._landed()
-        node = self.node()
+        node = self.planner.start(self.motion.place, self.height, self.flying)
         for q, (gap, when) in list(self.near.items()):
             if begun - when > LATE:
                 self.tries[q] += gap < REACH
