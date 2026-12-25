@@ -306,8 +306,11 @@ class TestIncubate:
         # The looks have an end, what was not read is not started
         started, device = self.cut_labels(clock, monkeypatch, eggs, gains)
         assert started == 0 and len(device.taps) == 3
-        started, device = self.cut_labels(clock, monkeypatch, eggs[:1], gains, misread={'a水': ''})
-        assert started == 0
+        # A title that was not read does not count as wanted, in the next row of the queue neither
+        monkeypatch.setattr('tasks.home.hatch.TITLE_TAPS', 12)
+        eggs = [('dark', 'free', 'a水'), ('dark', 'free', 'b冰'), ('dark', 'free', 'c冰')]
+        started, device = self.cut_labels(clock, monkeypatch, eggs, gains, misread={'a水': ''})
+        assert started == 2 and device.started == ['b冰', 'c冰'] and device.taps.count('a水') == 1
 
     def test_title_read_wrong(self, clock, monkeypatch):
         # It is still a free egg: started as every other one

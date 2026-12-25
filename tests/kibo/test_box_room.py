@@ -7,6 +7,7 @@ import pytest
 
 from module.config.config import Config
 from module.main import Scheduler
+from tasks.codex.keywords import EggHatch
 from tasks.combat.boss_catch import BossCatchOutcome
 from tasks.combat.boss_daily import BossDaily
 from tasks.home import hatch, home as home_module
@@ -380,6 +381,11 @@ class TestHatch:
         monkeypatch.setattr(hatch, 'egg_gains', lambda gains: {new: .2})
         home._hatch_egg_priority = {plan: 1.}
         assert home.hatch_wanted() == {new, plan} and other not in home.hatch_wanted()
+        # An egg of one species has no part in the gains of the random ones
+        wolf = KiboEgg.find_all('小雪狼蛋')[0].id
+        species = EggHatch.instances[wolf].species
+        monkeypatch.setattr(hatch, 'first_catches', lambda config, all_species: set(species))
+        assert wolf in home.hatch_wanted() and other not in home.hatch_wanted()
         monkeypatch.setattr(hatch, 'kibo_room_kept', lambda config, least=0: False)
         assert home.hatch_wanted() is None
 
