@@ -41,12 +41,16 @@ QUEST_TAB.add_state('event', QUEST_TAB_EVENT)
 OCR_JOURNAL_NAME = Ocr((86, 108, 820, 142), name='OCR_JOURNAL_NAME')
 # Its targets, one line each after a circle
 OCR_JOURNAL_TARGETS = Ocr((115, 236, 820, 420), name='OCR_JOURNAL_TARGETS')
-# 暂无该类型的任务, an empty tab
+# 暂无该类型的任务, an empty tab; 敬请期待, all released main quests are done
 OCR_JOURNAL_EMPTY = Ocr((400, 330, 880, 370), name='OCR_JOURNAL_EMPTY')
-JOURNAL_EMPTY = ('暂无该类型的任务', '敬请期待')
+JOURNAL_COMPLETE = ('敬请期待',)
+JOURNAL_EMPTY = ('暂无该类型的任务', *JOURNAL_COMPLETE)
 
 
 class QuestJournal(UI):
+    # True after journal_main() confirmed the tab shows the end-of-story notice (敬请期待)
+    journal_main_completed = False
+
     def journal_main_read(self):
         """
         Returns:
@@ -81,6 +85,7 @@ class QuestJournal(UI):
             out: page_quest, tab main
         """
         logger.hr('Quest journal', level=3)
+        self.journal_main_completed = False
         self.ui_ensure(page_quest)
         QUEST_TAB.set('main', main=self)
         last = None
@@ -96,7 +101,8 @@ class QuestJournal(UI):
                 text = OCR_JOURNAL_EMPTY.ocr_single_line(self.device.image)
                 if has_any_word(text, *JOURNAL_EMPTY):
                     if empty.start().reached():
-                        logger.info('No main quest now')
+                        self.journal_main_completed = has_any_word(text, *JOURNAL_COMPLETE)
+                        logger.info('Main story completed' if self.journal_main_completed else 'No main quest now')
                         return None
                 else:
                     empty.clear()
