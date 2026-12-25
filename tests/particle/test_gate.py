@@ -253,21 +253,28 @@ def test_a_sheet_of_the_plates_before_the_fight(monkeypatch):
 STAR = (640, 400)
 
 
-def _start(monkeypatch, looks, clock=0., **kw):
-    """field_kibo_plates() before a fight is started, on looks of (species by place of the plate, star of lock-on)"""
+def _start(monkeypatch, looks, clock=0., sign=None, **kw):
+    """
+    field_kibo_plates() before a fight is started, on looks of (species by place of the plate, star of lock-on). On look
+    `sign` a sign of a special kibo shows, and is gone on the next picture
+    """
     species = {}
     ui = _ui(monkeypatch, species=species, **kw)
     monkeypatch.setattr(challenge_plates, 'plate_reading',
                         lambda image, plate, names: species.get(plate.icon, (0, '', 'text')))
     now = [100.]
     monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: now[0], strftime=lambda form: ''))
+    monkeypatch.setattr(field, 'time', farm.time)
+    ui.control_release = lambda: None
     ui._field_starting = True
     results = []
     with ui.particle_gate(CAMP):
         # As field_fight() does on a look with a plate that was not read
         ui._field_kibo_at = clock
-        for seen, at, seconds in looks:
+        for number, (seen, at, seconds) in enumerate(looks):
             now[0] += seconds
+            if number == sign:
+                ui.special_seen_first()
             species.clear()
             species.update({icon: (kibo, 'name', '') if kibo else (0, '', 'text') for icon, kibo in seen.items()})
             ui.raw = [KiboPlate(icon, 1., level=True) for icon in seen]
@@ -454,6 +461,17 @@ def test_only_the_quiet_of_the_plate_is_lifted(monkeypatch, special, before, clo
     monkeypatch.setattr(ParticleFarm, '_field_special_at', special)
     ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.)] + [({OVER: OWN_ID}, STAR, 1.)] * 2, clock=100., corridor=False)
     assert ui._field_kibo_at == clock
+
+
+@pytest.mark.parametrize('clear', [False, True])
+@pytest.mark.parametrize('sign', [0, 1, 2])
+def test_a_sign_of_a_special_kibo_on_one_look_holds_the_fight_back(monkeypatch, sign, clear):
+    """Its marker shows on one look and the second misses it: the plates that are read after that are not its own"""
+    looks = [({OVER: 0}, STAR, 1.)] + [({OVER: OWN_ID}, STAR, 1.)] * 3
+    ui, _ = _start(monkeypatch, looks, clock=1., corridor=False, clear=clear, sign=sign)
+    assert ui._field_kibo_at == 101. + sign
+    ui, _ = _start(monkeypatch, looks, clock=1., corridor=False, clear=clear)
+    assert ui._field_kibo_at == 0.
 
 
 def test_a_name_with_a_special_word_ends_the_camp(monkeypatch):

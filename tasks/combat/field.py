@@ -1329,9 +1329,10 @@ class FieldWorldGuard:
         return self.handle_special_marker()
 
     def special_seen_first(self):
-        # The second look may miss it, nothing is hit until it is over and no fight is started for a while
+        # The second look may miss it, nothing is hit until it is over and no fight is started for a while. No plate
+        # that is read ends that wait (ParticleFarm)
         self.control_release()
-        self._field_kibo_at = time.time()
+        self._field_kibo_at = self._field_special_at = time.time()
 
     def field_special_now(self):
         self.device.screenshot()

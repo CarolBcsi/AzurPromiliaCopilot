@@ -570,6 +570,7 @@ class TestFight:
         before = time.time()
         assert main.field_special_kibo() is None
         assert done == ['look', 'release', 'look'] and main._field_kibo_at >= before
+        assert main._field_special_at == main._field_kibo_at
 
     @pytest.mark.parametrize('gone, result', [(False, 'avoid'), (True, 'win')])
     def test_no_attack(self, config, monkeypatch, gone, result):
