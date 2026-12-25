@@ -77,6 +77,19 @@ class TestEvent:
         assert [button.name for button in main.event_claim_buttons()] == ['EVENT_CLAIM_900_200', 'EVENT_CLAIM_900_250']
 
     @image('freebies/event_task_claimed.webp')
+    def test_a_page_is_read_once(self, main: Freebies, monkeypatch):
+        import tasks.freebies.event as event
+        reads, read = [], event.OCR_EVENT_CLAIM.detect_and_ocr
+        monkeypatch.setattr(event.OCR_EVENT_CLAIM, 'detect_and_ocr', lambda image: reads.append(1) or read(image))
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
+        assert main.event_claim_visible() == 0
+        assert len(reads) == 1
+        # A button more, the smallest is 60x20
+        main.device.image = main.device.image.copy()
+        main.device.image[300:320, 900:960] = (250, 200, 80)
+        assert main.event_claim_buttons() == [] and len(reads) == 2
+
+    @image('freebies/event_task_claimed.webp')
     def test_task_claimed(self, main: Freebies):
         # 已完成 / 进行中 / 前往
         assert main.event_claim_buttons() == []
