@@ -8,6 +8,7 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.config.config import Config
+from tasks.home import mill
 from tasks.home.cook import cook_recipes
 from tasks.home.keywords import HomeCooking
 from tasks.home.panel import OCR_PANEL_NAME, OCR_PANEL_STOCK
@@ -178,3 +179,116 @@ class TestCard:
         # plain crops are for 红茄酱 and 派派粉 only
         assert main.mill_card(PEPE, guide=True) is not None
         assert main.mill_card(CORN, guide=True) is None
+
+
+class GuideMill:
+    """
+    The mill of the guide over a stock: star -> crops of each flour. The card shows the best or the lowest star that
+    makes one, a started row takes its crops.
+    """
+
+    def __init__(self, monkeypatch, crops, flours=None, satiety=3500, needs=()):
+        # plain flour in stock
+        self.flours = flours or {}
+        self.crops = {recipe: dict(stars) for recipe, stars in crops.items()}
+        self.ground = []
+        self.cards = []
+        self.selected = None
+        self.amount = 0
+        self.main = main = HomeMill(Config('template'), device=ScreenshotDevice(frame('mill_card_corn')))
+        main.hub_satiety = (satiety, 10000)
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
+        monkeypatch.setattr(mill, 'home_coin_guide', lambda config: True)
+        monkeypatch.setattr(mill, 'known_player_level', lambda config, default=0: 60)
+        monkeypatch.setattr(mill, 'other_needs', lambda config: set(needs))
+        for name, value in {
+            'mill_open': lambda: True, 'panel_finish_times': lambda: [], 'panel_idle_rows': lambda: 4,
+            'feed_target': lambda: 0, 'mill_card': self.card, 'panel_quantity_min': lambda: True,
+            'panel_set_quantity': self.quantity, 'panel_start': self.start}.items():
+            monkeypatch.setattr(main, name, value)
+
+    def card(self, recipe, guide=False, high=True):
+        stars = [star for star, owned in self.crops.get(recipe, {}).items() if owned >= 3]
+        if not stars:
+            return None
+        star = max(stars) if high else min(stars)
+        self.cards.append((recipe.cn, star))
+        if star == 1 and recipe.outputs[0] not in mill.GUIDE_PLAIN_FLOURS:
+            return None
+        self.selected = recipe, star
+        stock = self.flours.get(recipe, 0) if star == 1 else 0
+        return MillCard(recipe, star, stock, self.crops[recipe][star], high=high)
+
+    def quantity(self, n):
+        self.amount = n
+        return True
+
+    def start(self, retry=True):
+        recipe, star = self.selected
+        self.crops[recipe][star] -= 3 * self.amount
+        if star == 1:
+            self.flours[recipe] = self.flours.get(recipe, 0) + self.amount
+        self.ground.append((recipe.cn, star, self.amount))
+        return True
+
+
+class TestGuideStars:
+    # the stock of 12-23 19:42: ★5 at the reserve of 100 each star keeps, thousands of plain crops behind it
+    STOCK = {WHEAT: {5: 116, 1: 6385}, POTATO: {5: 8, 1: 2000}, PEPPER: {4: 49, 1: 900}, TOMATO: {4: 78, 1: 1769},
+             CORN: {5: 112, 1: 1858}, PEPE: {5: 31, 1: 3128}}
+
+    def test_plain_crops_behind_a_kept_star(self, monkeypatch):
+        sim = GuideMill(monkeypatch, self.STOCK, flours={TOMATO: 111})
+        sim.main.mill()
+        # ★5 above its reserve first, then the plain flour there is less of; the others stay at their best star
+        first = [('金麦面粉', 5, 5), ('玉米粉', 5, 4)]
+        assert sim.ground == first + [('派派粉', 1, 100)] * 2
+        assert sim.crops[PEPE] == {5: 31, 1: 2528}
+        # the backlog waits for the next visit of Home
+        assert sim.main.mill_more is False
+        sim.main.mill()
+        assert sim.ground[4:] == [('红茄酱', 1, 100)] * 4
+        assert sim.crops[TOMATO] == {4: 78, 1: 569}
+        assert sim.crops[WHEAT] == {5: 101, 1: 6385}
+
+    def test_every_star_keeps_the_reserve(self, monkeypatch):
+        sim = GuideMill(monkeypatch, {TOMATO: {4: 78, 1: 250}, PEPE: {5: 100, 1: 101}})
+        sim.main.mill()
+        assert sim.ground == [('红茄酱', 1, 50)]
+        assert sim.crops == {TOMATO: {4: 78, 1: 100}, PEPE: {5: 100, 1: 101}}
+
+    def test_best_star_with_some_to_spare_goes_first(self, monkeypatch):
+        sim = GuideMill(monkeypatch, {PEPE: {5: 142, 1: 3128}})
+        sim.main.mill()
+        assert sim.ground == [('派派粉', 5, 14)]
+        # one look more a flour only when it is needed
+        assert sim.cards == [('派派粉', 5)] * 2
+
+    def test_plain_crops_of_the_other_flours_stay(self, monkeypatch):
+        sim = GuideMill(monkeypatch, {WHEAT: {5: 100, 1: 6385}, CORN: {5: 85, 1: 1858}, POTATO: {1: 2000}})
+        sim.main.mill()
+        assert sim.ground == []
+        assert ('金麦面粉', 1) not in sim.cards
+
+    def test_crop_something_is_short_of(self, monkeypatch):
+        # 401001: plain 派派, 400504: 红茄 of ★4
+        sim = GuideMill(monkeypatch, {TOMATO: {4: 400, 1: 400}, PEPE: {5: 31, 1: 3128}}, needs=(401001, 400504))
+        sim.main.mill()
+        assert sim.ground == [('红茄酱', 1, 100)]
+        assert sim.crops[PEPE] == {5: 31, 1: 3128}
+
+    def test_satiety_is_the_limit(self, monkeypatch):
+        sim = GuideMill(monkeypatch, self.STOCK, satiety=120)
+        sim.main.mill()
+        assert sum(n for _, _, n in sim.ground) == 120
+
+    def test_ground_at_the_star_planned(self, monkeypatch):
+        # the row is opened with the preference its card was read with, not with the best star again
+        sim = GuideMill(monkeypatch, {PEPE: {5: 31, 1: 3128}})
+        asked = []
+        card = sim.card
+        monkeypatch.setattr(sim.main, 'mill_card', lambda recipe, guide=False, high=True: (
+            asked.append((recipe, high)) or card(recipe, guide=guide, high=high)))
+        sim.main.mill()
+        assert [high for recipe, high in asked if recipe is PEPE] == [True, False] + [False] * 4
+        assert sim.ground == [('派派粉', 1, 100)] * 4

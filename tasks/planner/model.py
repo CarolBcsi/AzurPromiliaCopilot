@@ -729,6 +729,9 @@ class Plan:
     # Name of a member of the next team -> server days BagBox could not read all of them, none since it did. See
     # scan.ABSENT_DAYS
     missed: Dict[str, List[str]] = field(default_factory=dict)
+    # What Grow used up since the read: `stock` holds it still, as the needs it was for do. Only a stock that is carried
+    # on goes without it, see planner.stock_partial()
+    spent: Dict[tuple, int] = field(default_factory=dict)
 
     def rows(self):
         """
@@ -768,6 +771,7 @@ class Plan:
             'unread': dict(self.unread),
             'absent': dict(self.absent),
             'missed': dict(self.missed),
+            'spent': {key_text(item): amount for item, amount in self.spent.items()},
         }
 
     @classmethod
@@ -803,7 +807,8 @@ class Plan:
                    unread=dict(unread) if isinstance(unread, dict) else dict.fromkeys(unread, ''),
                    # Only days count: a number does not say when the looks were
                    absent={name: days for name, days in data.get('absent', {}).items() if isinstance(days, list)},
-                   missed=dict(data.get('missed', {})))
+                   missed=dict(data.get('missed', {})),
+                   spent={key_item(k): v for k, v in data.get('spent', {}).items()})
 
     def target_level(self, index):
         """
@@ -830,6 +835,17 @@ class Plan:
                 used = min(need.short, amount)
                 need.short -= used
                 amount -= used
+
+    def spend(self, refs):
+        """
+        Args:
+            refs (Iterable[tuple]): (table, id, amount) Grow used up. Not the 尤尼, which are read every time, and not
+                the boss material of a 临阶, which leaves `stock` at once. The materials of gear are missing with
+                Grow.GearOrder = all, which does not read the pieces it raises
+        """
+        for ref in refs:
+            item = item_key(ref)
+            self.spent[item] = self.spent.get(item, 0) + item_amount(ref)
 
 
 def plan_needs(states, targets, player_level, mode, stock, order='all'):

@@ -127,6 +127,8 @@ def star_cost_uni(image):
 class GrowGear(GrowSoul):
     # What a confirm of the tab 星赐 showed on the frame before, pressed once two frames agree
     star_confirm_read = None
+    # The runes on the confirm of 一键赐予 that was pressed last
+    star_confirm_runes = ()
 
     def gear_tab_enter(self, row, fast=False):
         """
@@ -509,7 +511,7 @@ class GrowGear(GrowSoul):
             return 0
         self.device.screenshot()
         start = level = OCR_GEAR_LEVEL.ocr_single_line(self.device.image)
-        spent = 0
+        spent, used = 0, []
         # Owned of the items of this piece, as read and less what its levels took
         stock = {}
         uni = 0
@@ -542,6 +544,7 @@ class GrowGear(GrowSoul):
                 break
             level += 1
             spent += cost
+            used += [(*item, amount) for item, amount in step]
             for item, amount in step:
                 if item in stock:
                     stock[item] -= amount
@@ -558,7 +561,7 @@ class GrowGear(GrowSoul):
             # The pill shows 1,000,000 and more as '1m': how much is left of it is not known, read it again
             uni = uni - cost if uni < UNI_ABBREVIATED else OCR_UNI.ocr_single_line(self.device.image)
         if level > start:
-            self.spending.add(f'gear character row {row} slot {slot + 1}', start, level, {}, spent)
+            self.spending_add(f'gear character row {row} slot {slot + 1}', start, level, {}, spent, refs=used)
         self.gear_leave()
         return level - start
 
@@ -729,6 +732,9 @@ class GrowGear(GrowSoul):
             in: page_star_confirm
         """
         self.wait_until_stable(STAR_RUNES_AREA)
+        if not self.appear(STAR_CONFIRM_CHECK):
+            logger.info(f'The confirm of 一键赐予 of character {row} is gone')
+            return
         text = ''
         if not self.appear(STAR_FILL_CHECK):
             # No template of it for JP yet
@@ -797,6 +803,10 @@ class GrowGear(GrowSoul):
             paid = self.handle_star_confirm(uni_reserve)
             if paid is not None:
                 cost = paid or cost
+                if paid:
+                    # Each one by its name, one that is given twice stands there twice
+                    self.star_confirm_runes = [result.matched_keyword for result in
+                                               OCR_STAR_RUNES.matched_ocr(self.device.image, TalentRune)]
                 refused |= not paid
                 settle.reset()
                 stays.reset()

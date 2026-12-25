@@ -1803,15 +1803,15 @@
     "MaxLosses": {
       "zh-CN": {
         "name": "单只每日失败上限",
-        "help": "同一只首领一天内撤退或超时达到此次数则当天跳过；连续两天达到上限将自动停打一周"
+        "help": "同一只首领一天内撤退、超时或没星结到达到此次数则当天跳过；连续两天因打不过达到上限将自动停打一周"
       },
       "en-US": {
         "name": "Max Losses Per Boss",
-        "help": "Skip a boss for the rest of today after this many retreats/timeouts; hitting this limit on two consecutive days pauses that boss for 7 days"
+        "help": "Skip a boss for the rest of today after this many retreats, timeouts or star-links that caught nothing; losing the fight up to this limit on two consecutive days pauses that boss for 7 days"
       },
       "ja-JP": {
         "name": "1体あたり日次敗北上限",
-        "help": "同じボスで1日にこの回数撤退・タイムアウトすると当日はスキップします。2日連続で上限に達すると1週間停止します。"
+        "help": "同じボスで1日にこの回数、撤退・タイムアウト・捕獲失敗のいずれかになると当日はスキップします。2日連続で倒せずに上限に達すると1週間停止します。"
       }
     },
     "TimeLimit": {
