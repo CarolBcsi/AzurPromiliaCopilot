@@ -17,7 +17,8 @@ that can win a spot it lost before; shared code (approach, start row, squad) rai
 # 12-25: every roll from where the wall around the launch lets her get to, those after three stars are aimed too (19)
 # 12-25: the flight is planned for the whole course and steered by where she is on the way (5)
 # 12-25: a pilot that looks while it runs (24)
-SOLVER_VERSION = {2: 5, 5: 2, 14: 2, 16: 3, 19: 3, 23: 2, 24: 3, 26: 3, 35: 2}
+# 12-25: half as long between two looks, the order before the counter is read (26)
+SOLVER_VERSION = {2: 5, 5: 2, 14: 2, 16: 3, 19: 3, 23: 2, 24: 3, 26: 4, 35: 2}
 # Types with a fight: a higher 星识等级 is worth another try
 FIGHT_TYPES = (3, 12, 13, 23, 28, 29)
 

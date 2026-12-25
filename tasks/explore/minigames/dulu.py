@@ -14,6 +14,7 @@ from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, Ocr
 from tasks.chest.indicator import ChestIndicator, arrow_side
+from tasks.explore.minigames.race_digits import drawn_range
 from tasks.map.control.joystick import (
     CONTACT_CAMERA, CONTACT_JOYSTICK, JOYSTICK_CENTER, JUMP_BUTTON, RADIUS_RUN, angle_to_point, walk_pulse,
 )
@@ -47,7 +48,28 @@ def marker_centres(image):
 _LOOKALIKE = str.maketrans({'B': '8', 'O': '0', 'o': '0', 'S': '5', 'l': '1', 'I': '1'})
 
 
+# The text under the marker of a Dulu is that of a seed of a race (race_digits) one px further right and 7 or 8 lower.
+# 928 of them in recorded rounds of 12-21 to 12-24: 900 fit by .85. 893 are what OCR read, the other 7 have a second
+# label or something else behind them, OCR put the two together there (522, 947). It takes 3 ms, OCR took 70, a third
+# of a look
+RANGE_AT, RANGE_TOPS, RANGE_FITS = (1, 7), (7, 12), .85
+
+
+def _drawn(image, x, y):
+    """
+    Returns:
+        int | None: The distance under a marker by the strokes of its digits, None if they are not clear
+    """
+    number, fit = drawn_range(image, x + RANGE_AT[0], y + RANGE_AT[1], RANGE_TOPS) or (None, 0.)
+    return number if fit >= RANGE_FITS else None
+
+
 def _range(image, x, y):
+    drawn = _drawn(image, x, y)
+    return _ocr_range(image, x, y) if drawn is None else drawn
+
+
+def _ocr_range(image, x, y):
     return Digit((x - 18, y + 16, x + 18, y + 36), name='OCR_T26_RANGE').ocr_single_line(image)
 
 
@@ -58,8 +80,11 @@ def _ranges(image, centres):
     20111 11:05:51 read its 9 m label merged with the 47 m one below as 947,
     20112 11:07:27 read the 8 m one half covered by the 24 m disc as 0 ('Bm').
     """
-    ranges = [_range(image, x, y) for x, y in centres]
+    drawn = [_drawn(image, x, y) for x, y in centres]
+    ranges = [_ocr_range(image, *c) if d is None else d for c, d in zip(centres, drawn)]
     for i, (x, y) in enumerate(centres):
+        if drawn[i] is not None:
+            continue
         others = [ranges[j] for j, (u, v) in enumerate(centres)
                   if j != i and abs(u - x) < 45 and abs(v - y) < 45 and ranges[j] >= 2]
         if not others:
