@@ -557,7 +557,8 @@ def test_the_own_kibo_is_put_away_before_the_walk_to_a_boss(monkeypatch, kind, i
     monkeypatch.setattr(runner, 'kibo_follower_away', lambda: calls.append('away'))
     monkeypatch.setattr(runner, 'kibo_goto', lambda *args, **kwargs: calls.append('walk') or True)
     boss = WorldBoss.instances[1001004]
-    spot = SimpleNamespace(kind=kind, boss=boss, plane=boss.plane_id, position=boss.position[:2], detail='')
+    spot = SimpleNamespace(kind=kind, boss=boss, plane=boss.plane_id, position=boss.position[:2], detail='',
+                           target=None)
     assert runner.farm_goto_spot(spot) is True
     assert calls == looks
     # The kibo farm walks the same way

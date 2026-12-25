@@ -74,6 +74,10 @@ LOCK_SECONDS = 1.2
 KIBO_QUIET_FIGHT = 5.
 # A run away from a kibo, seconds; after this many runs the fight is left to it ('avoid')
 KIBO_AWAY_RUN = 2.5
+# The same for star-link mode that does not open: out of the reach of what hits her, not out of sight of the kibo
+SHUT_STEP_RUN = 0.8
+# On the screen, 0 is ahead
+SHUT_STEP_TURNS = (180, 135, 225, 90, 270)
 KIBO_AWAY_TRIES = 3
 # A special kibo the big-map scans saw (tasks/stroll/census.py) is near within this many metres, and still counts this
 # long after it was last seen: 异色 sightings last a day (their letters go after 86400 s), a 珍迹 kibo stays until the
@@ -437,6 +441,28 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             return False
         # A boss is not covered by the scan
         return boss is not None or not self.field_clear()
+
+    def starlink_shut_step(self):
+        """
+        Back from what is in front of her. The first tap right after a run opened star-link mode in 102 of 111 cases of
+        December, one more tap where the last went unheard in 24 of 77.
+        Straight back, else the way next to it that has no water, cliff or rock.
+
+        Returns:
+            bool: If she moved, False if there is no such way
+        """
+        from tasks.kibo.stand import is_step_free
+        minimap = getattr(self, 'minimap', None)
+        here = minimap.position if minimap is not None else None
+        walk = self.nav_walk() if here is not None and hasattr(self, 'nav_walk') else None
+        for turn in SHUT_STEP_TURNS:
+            if walk is None or is_step_free(walk, here, (self.joystick.camera + turn) % 360):
+                angle = math.radians(turn)
+                self.joystick_hold(dx=JOYSTICK_RADIUS * math.sin(angle), dy=-JOYSTICK_RADIUS * math.cos(angle),
+                                   duration=SHUT_STEP_RUN)
+                return True
+        logger.info('No free ground for a step back')
+        return False
 
     def field_kibo_away(self, plates=()):
         """
