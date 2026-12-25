@@ -9,7 +9,7 @@ Known from the owner (「就和宝箱、蛋之类的一样」, picture confirmed
 
 - Range: 35 m on the map (world_area_unit_define 100, a circle of 35 m), however high. In the recordings it went out at
   50-51 m, 36 of them height
-- On the mount farther, up to 100 m [players' guides], smaller beyond the 35, but only as the game searches: when she
+- On the mount farther [100 m, players' guides], smaller beyond the 35, but only as the game searches: when she
   gets on, and by our logs about every 15 s of the ride [not proven]. All 32 starts of a ride with one within 96 m on
   the map showed it within 3 s, 20 of them beyond the 35 m (5 kibo, 12-23 to 12-25), none of 5 from 116 to 184 m.
   Found once, it was followed up to 193 m
@@ -92,10 +92,13 @@ MINIMAP_RIM = 53.
 MINIMAP_NEAR_SIMILARITY = 0.64
 MINIMAP_NEAR = 20
 # So it is compared without the pixels of her arrow, too: with at least this share of it to be seen, its middle within
-# so many px of her, and as much blue and violet round her as it has, the ground of some places is violet all over.
-# Of 58 pictures of 12-23 and 12-25 with it there 28 are over this similarity, the ring hides it every second. Of 819
-# others one is, on foot
-MINIMAP_ARROW_SIMILARITY = 0.6
+# so many px of her, and as much blue and violet round her as it has, the ground of some places is violet all over. Of
+# 58 pictures of 12-23 and 12-25 with it there 19 are over the similarity and 28 over the doubt, the ring hides it every
+# second. Of 736 ridden ones without it none is over the similarity, but only 10 of them have that violet. The 110
+# other icons of the big map drawn below her arrow come to 0.70 at most, the violet star of a quest and the dragon of a
+# boss
+MINIMAP_ARROW_SIMILARITY = 0.72
+MINIMAP_ARROW_DOUBT = 0.6
 MINIMAP_ARROW = 14
 ARROW_SHARE = 0.4
 VIOLET_PIXELS = 12, 120
@@ -362,6 +365,42 @@ class MinimapSpecial:
         return math.hypot(*self.offset) >= MINIMAP_RIM
 
 
+def _best_shown(window, shown):
+    """
+    As TM_CCOEFF_NORMED, but over the pixels that both the figure has and `shown` leaves.
+
+    Args:
+        window (np.ndarray): RGB, she stands in the middle
+        shown (np.ndarray): 1. for the pixels that count, else 0.
+
+    Returns:
+        tuple[float, tuple[float, float]]: Similarity, best of the scales, and pixels from her to its middle
+    """
+    def total(picture, weights):
+        return cv2.matchTemplate(picture, weights, cv2.TM_CCORR)
+
+    best, r = (0., (0., 0.)), window.shape[0] // 2
+    for scale in MINIMAP_SCALES:
+        template, mask = _colour_template(scale)
+        number = np.maximum(total(shown, mask), 1.)
+        both = own = other = 0.
+        for n in range(3):
+            colour, seen = template[..., n].astype(np.float32), window[..., n].astype(np.float32)
+            colours, seens = total(shown, colour * mask), total(seen * shown, mask)
+            both = both + total(seen * shown, colour * mask) - colours * seens / number
+            own = own + total(shown, colour ** 2 * mask) - colours ** 2 / number
+            other = other + total(seen ** 2 * shown, mask) - seens ** 2 / number
+        result = both / np.sqrt(np.maximum(own * other, 1.))
+        h, w = mask.shape
+        y, x = np.mgrid[:result.shape[0], :result.shape[1]]
+        dx, dy = x + w / 2 - r - .5, y + h / 2 - r - .5
+        result[(number < ARROW_SHARE * mask.sum()) | (np.maximum(abs(dx), abs(dy)) > MINIMAP_ARROW)] = 0.
+        y, x = np.unravel_index(result.argmax(), result.shape)
+        if best[0] < result[y, x] <= 1.01:
+            best = float(result[y, x]), (float(dx[y, x]), float(dy[y, x]))
+    return best
+
+
 def _on_arrow(image):
     """
     The figure on the minimap where her arrow is drawn over it: she is right below or above the kibo, and its marker is
@@ -387,31 +426,8 @@ def _on_arrow(image):
     shown = shown.astype(np.float32)
     # Blurred within what is left, nothing of the arrow comes in
     window = _blur(window * shown[..., None]) / np.maximum(_blur(shown), 1e-3)[..., None]
-
-    def total(picture, weights):
-        return cv2.matchTemplate(picture, weights, cv2.TM_CCORR)
-
-    best = 0., (0., 0.)
-    for scale in MINIMAP_SCALES:
-        # As TM_CCOEFF_NORMED, but over the pixels that both the mask and the arrow leave
-        template, mask = _colour_template(scale)
-        number = np.maximum(total(shown, mask), 1.)
-        both = own = other = 0.
-        for n in range(3):
-            colour, seen = template[..., n].astype(np.float32), window[..., n].astype(np.float32)
-            colours, seens = total(shown, colour * mask), total(seen * shown, mask)
-            both = both + total(seen * shown, colour * mask) - colours * seens / number
-            own = own + total(shown, colour ** 2 * mask) - colours ** 2 / number
-            other = other + total(seen ** 2 * shown, mask) - seens ** 2 / number
-        result = both / np.sqrt(np.maximum(own * other, 1.))
-        h, w = mask.shape
-        y, x = np.mgrid[:result.shape[0], :result.shape[1]]
-        dx, dy = x + w / 2 - r - .5, y + h / 2 - r - .5
-        result[(number < ARROW_SHARE * mask.sum()) | (np.maximum(abs(dx), abs(dy)) > MINIMAP_ARROW)] = 0.
-        y, x = np.unravel_index(result.argmax(), result.shape)
-        if best[0] < result[y, x] <= 1.01:
-            best = float(result[y, x]), (float(x0 + dx[y, x] + .5), float(y0 + dy[y, x] + .5))
-    return best
+    score, (dx, dy) = _best_shown(window, shown)
+    return score, (x0 + dx + .5, y0 + dy + .5)
 
 
 def minimap_special(image, near=False):
@@ -421,7 +437,7 @@ def minimap_special(image, near=False):
 
     Args:
         image (np.ndarray): World HUD, RGB 1280x720
-        near (bool): One is known to be about: a doubtful one on her arrow counts too
+        near (bool): A doubtful one on her arrow counts too: one is known to be about, or it is asked before an attack
 
     Returns:
         MinimapSpecial | None:
@@ -437,7 +453,7 @@ def minimap_special(image, near=False):
             return None
         score, (x, y) = _on_arrow(image)
         x, y = x - x0, y - y0
-        if score < MINIMAP_ARROW_SIMILARITY:
+        if score < (MINIMAP_ARROW_DOUBT if near else MINIMAP_ARROW_SIMILARITY):
             if not near:
                 return None
             h, w = _colour_template(MINIMAP_SCALES[-1])[0].shape[:2]
@@ -457,11 +473,13 @@ def is_minimap_plain(image):
         image (np.ndarray): World HUD, on the mount, RGB 1280x720
 
     Returns:
-        bool: If nothing on the minimap looks like the figure, not even under the ring that runs over it
+        bool: If nothing on the minimap looks like the figure, not even under the ring that runs over it or below her
+            arrow
     """
     (cx, cy), r = MINIMAP_CENTER, MINIMAP_RADIUS + 6
     window = _blur(image[max(cy - r, 0):cy + r, max(cx - r, 0):cx + r])
-    return all(float(_match(window, *_colour_template(scale)).max()) < MINIMAP_DOUBT for scale in MINIMAP_SCALES)
+    return _on_arrow(image)[0] < MINIMAP_ARROW_DOUBT and all(
+        float(_match(window, *_colour_template(scale)).max()) < MINIMAP_DOUBT for scale in MINIMAP_SCALES)
 
 
 # Above the picture and this many px from its middle a kibo is ahead, about 15 degrees: one at (633, 127), 23 m off and

@@ -183,7 +183,7 @@ WITHDRAW_METRES = 40.
 WITHDRAW_TURNS = (0, 90, -90)
 # A long way back ends so far from it, out of reach of the own kibo
 TRAVEL_METRES = 30.
-# One seen for one look only: nothing from this close to its place on the mount, where the marker shows beyond 100 m,
+# One seen for one look only: nothing from this close to its place on the mount, where the marker showed within 96 m,
 # and it is not there
 CHECK_METRES = 50.
 # From the mount: turns until its marker is in the picture, seconds for its figure on the minimap, which a yellow ring
@@ -575,12 +575,23 @@ class SpecialKiboCatch(KiboCatch):
     Signs
     """
 
+    def special_look(self, *args, **kwargs):
+        if not self.SPECIAL_WATCH:
+            # Its own walks stop for none, but what a ride shows is written down
+            self.special_ride_look()
+        return super().special_look(*args, **kwargs)
+
     def sign_markers(self):
         """
         Returns:
             list[SpecialMarker]: Markers on this screenshot of what is caught
         """
-        return rare_markers(self.device.image) if self._rare else special_markers(self.device.image)
+        if self._rare:
+            return rare_markers(self.device.image)
+        image = self.device.image
+        markers = special_markers(image)
+        self.special_ride_look(markers, minimap_special(image) if not markers and is_riding(image) else None)
+        return markers
 
     def signs(self):
         """
@@ -746,7 +757,7 @@ class SpecialKiboCatch(KiboCatch):
 
     def special_search(self, ride=False):
         """
-        The marker is not in view: look around, then get on the mount, which makes the game search up to 100 m around.
+        The marker is not in view: look around, then get on the mount, which makes the game search farther (marker.py).
 
         Args:
             ride (bool): On the mount first, its direction is known and it is too far for the marker (12-24: 16 s of

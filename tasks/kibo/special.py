@@ -28,6 +28,7 @@ from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, marker_bearing,
     marker_turn, minimap_special, special_markers)
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
+from tasks.kibo.special_ride import SpecialRideLog
 from tasks.map.control.state import is_riding
 
 # Seconds between two looks on the frames of a walk or a fight (~50 ms each); a hit is looked at again on the next
@@ -65,7 +66,7 @@ ONCE_CHECKS = 3
 # A fight hides the marker, it comes back about 5 s after it (recordings of 12-20): seconds without a sign of a fight
 # before its absence tells anything
 FIGHT_HIDES = 6.
-# The look for a special kibo before a fight (special_clear_scan): the game searches up to 100 m around when the
+# The look for a special kibo before a fight (special_clear_scan): the game searches farther than on foot when the
 # character gets on a mount (marker.py). Seconds watched after it, and how long and how far from there the result
 # counts. Less than the 35 m of the marker on foot
 CLEAR_WATCH = 4.
@@ -350,7 +351,7 @@ def circle_places(middle, radius, step=5.):
         for ring in rings for turn in range(0, 360, 30)]
 
 
-class SpecialWatch:
+class SpecialWatch(SpecialRideLog):
     """
     Mixin of World: the look for the marker, and the reaction.
     """
@@ -462,9 +463,9 @@ class SpecialWatch:
         from tasks.combat.field import SPECIAL_KIBO_AGE, SPECIAL_KIBO_METRES
         from tasks.stroll.census import special_kibo_near
         image = self.device.image
-        if special_markers(image) or minimap_special(image) is not None or special_plates(image):
+        if special_markers(image) or minimap_special(image, near=True) is not None or special_plates(image):
             return True
-        if self.is_special_once():
+        if self._special_hits and time.time() - self._special_sign_at < RING_SECONDS or self.is_special_once():
             return True
         plane, here = self.minimap.plane, self.minimap.position
         if not plane or here is None:
@@ -546,7 +547,8 @@ class SpecialWatch:
 
     def special_look(self, interval=LOOK_INTERVAL, fight=False):
         """
-        Look for the marker on this screenshot, at most every `interval` seconds.
+        Look for the marker on this screenshot, at most every `interval` seconds. On the mount its figure on the
+        minimap is looked for on every one: right over it nothing else shows, and that is over in two seconds.
 
         Args:
             interval (float):
@@ -562,12 +564,18 @@ class SpecialWatch:
             return None
         now = time.time()
         if not self._special_hits and now - self._special_time < interval:
-            return None
-        self._special_time = now
-        markers = special_markers(self.device.image)
-        if not markers and fight:
-            markers = self._special_plate_look()
-        small = None if markers else minimap_special(self.device.image)
+            # 6 ms, not the 50 of a whole look
+            small, markers = minimap_special(self.device.image) if is_riding(self.device.image) else None, []
+            if small is None:
+                self.special_ride_look([])
+                return None
+        else:
+            self._special_time = now
+            markers = special_markers(self.device.image)
+            if not markers and fight:
+                markers = self._special_plate_look()
+            small = None if markers else minimap_special(self.device.image)
+        self.special_ride_look(markers, small)
         if small is not None:
             markers = [small]
         if (not markers and isinstance(self._special_last, MinimapSpecial)
@@ -600,6 +608,7 @@ class SpecialWatch:
         _ONCE_EMPTY.clear()
         self.special_sight = sight = self.special_sight_of(marker, on_minimap=small is not None, before=first)
         logger.warning(f'附近有特殊奇波 / Special kibo near: {marker} on {sight.plane} from {sight.here}')
+        self.special_ride_missed(sight.plane, sight.about or sight.here)
         return sight
 
     def _special_look_keep(self, now):
@@ -944,7 +953,7 @@ class SpecialWatch:
 
     def special_clear_scan(self):
         """
-        Look whether a special kibo is near: get on the mount, which makes the game search up to 100 m around
+        Look whether a special kibo is near: get on the mount, which makes the game search farther than on foot
         (marker.py), and watch for the marker. False in a fight, which hides it, and where the mount does
         not come.
 
@@ -973,11 +982,12 @@ class SpecialWatch:
                 if self.is_special_hidden():
                     break
                 frames += 1
-                seen = seen or self.special_look(interval=0., fight=True) or self.is_special_once()
-            if seen or quiet.reached() and frames >= CLEAR_FRAMES:
+                seen = (seen or self.special_look(interval=0., fight=True) or self.is_special_once()
+                        or minimap_special(self.device.image, near=True))
+            if seen or quiet.reached() and frames >= CLEAR_FRAMES and not self._special_hits:
                 break
         self.ensure_on_foot()
-        if seen or not quiet.reached() or frames < CLEAR_FRAMES:
+        if seen or self._special_hits or not quiet.reached() or frames < CLEAR_FRAMES:
             return False
         self._special_clear = (time.time(), self.minimap.plane, self.minimap.position)
         logger.info('No special kibo within reach of the mount scan')
