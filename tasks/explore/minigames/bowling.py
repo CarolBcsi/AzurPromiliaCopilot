@@ -541,7 +541,7 @@ def play_bowling(ui, spec):
             logger.warning(f'T19 pl={spec.id}: the round could not be left, no further challenge now')
 
 
-def _aimed_roll(ui, spec, rolls, yaw, knocked, weak):
+def _aimed_roll(ui, spec, rolls, yaw, knocked, weak, place=(0., 0.)):
     """
     Turn her onto the best lane from where she stands and roll. The push for the turn moves her, so the place is read
     from the barrels after it, and the line on the ground tells if the roll from there is a good one.
@@ -549,6 +549,10 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak):
     Args:
         yaw (float): Bearing of the view
         weak (bool): Roll no further than a few metres
+        place: Metres east and north of the launch where she stands
+
+    Returns:
+        tuple[float, float] | None: Where she rolled from, None if there was no roll: the launch was gone
     """
     from tasks.explore.minigames.bowling_plan import (ENOUGH, PUSH, PUSH_GOES, SAFE_CHARGE, SAME_LANE, charged_roll,
                                                       turn_to)
@@ -556,8 +560,7 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak):
 
     if weak:
         charged_roll(ui, charge=SAFE_CHARGE)
-        return
-    place = 0., 0.
+        return place
     lane = None
     for enough in ENOUGH:
         before = lane
@@ -566,6 +569,9 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak):
                     f'{after:.1f} down after it, {stays:.0%} inside')
         turn_to(ui, lane, yaw, PUSH)
         ui._mg_settle(.5)
+        if not _launch_shown(ui):
+            logger.warning(f'T19 pl={spec.id}: the launch is gone, no roll')
+            return None
         angle = math.radians(lane)
         place = place[0] + PUSH_GOES * math.sin(angle), place[1] + PUSH_GOES * math.cos(angle)
         seen = barrel_place(ui.device.image, spec, yaw, place, knocked)
@@ -592,6 +598,7 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak):
             logger.warning(f'T19 pl={spec.id}: the cancelled roll went')
             break
     rolls.rolled(place, way)
+    return place
 
 
 def _planned_turns(ui, spec, total, rolls):
@@ -606,6 +613,7 @@ def _planned_turns(ui, spec, total, rolls):
     # Without a clear minimap at the tap: the view was turned to the barrels before it
     yaw = view_bearing(spec) if ui._bowling_yaw is None else ui._bowling_yaw
     reference = released = None
+    place = 0., 0.
     knocked, left = 0, 3
     # With three stars down a roll can only lose them: a weak one, unless the game turns out not to take such rolls
     weak, taken = False, True
@@ -621,6 +629,8 @@ def _planned_turns(ui, spec, total, rolls):
             weak = taken and knocked >= spec.target_3star_score
             logger.info(f'T19 pl={spec.id}: roll {4 - left} from the current view to finish the round')
             charged_roll(ui, charge=SAFE_CHARGE if weak else None)
+            if not weak:
+                rolls.rolled((0., 0.))
             reference = None
         else:
             ours = left
@@ -631,10 +641,15 @@ def _planned_turns(ui, spec, total, rolls):
                 logger.warning(f'T19 pl={spec.id}: the game did not take the last roll{", a weak one" if weak else ""}')
                 taken = taken and not weak
             weak = taken and knocked >= spec.target_3star_score
-            seen = barrel_place(ui.device.image, spec, yaw, (0., 0.), knocked)
-            rolls.start(knocked, None if seen is None else seen[1], went=left <= ours)
+            # After a roll she is back on the launch
+            place = place if left > ours else (0., 0.)
+            seen = barrel_place(ui.device.image, spec, yaw, place, knocked)
+            place, looks = (place, None) if seen is None else seen
+            rolls.start(knocked, looks, went=left <= ours)
             logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {4 - left}{", a weak one" if weak else ""}')
-            _aimed_roll(ui, spec, rolls, yaw, knocked, weak)
+            place = _aimed_roll(ui, spec, rolls, yaw, knocked, weak, place)
+            if place is None:
+                break
         released = Timer(NOT_TAKEN).start()
         left -= 1
         if not left:

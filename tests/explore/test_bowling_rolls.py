@@ -232,6 +232,16 @@ def test_the_barrels_that_are_gone_count_not_only_how_many():
     assert (chooser.down == mask).mean() > .9
 
 
+def test_a_count_no_simulated_round_has_gets_barrels_that_fit():
+    chooser = rolls.spec_rolls(minigame_spec(12036))
+    # The first roll was not seen: nobody thinks that none is down
+    chooser.start(5)
+    assert (chooser.counts[chooser.down] == 5).all() and len(np.unique(chooser.down)) > 5
+    chooser.rolled((0., 0.))
+    chooser.start(7)
+    assert (chooser.counts[chooser.down] == 7).all()
+
+
 def test_with_three_stars_down_the_roll_stays_inside():
     for pid in BOARDS:
         chooser = rolls.spec_rolls(minigame_spec(pid))
