@@ -1,8 +1,11 @@
 import os
+from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from alasio.base.image.imfile import crop, image_load
+from alasio.base.timer import getnow
 from alasio.testing.screenshot import image
 
 from assets.freebies.asset import (
@@ -59,13 +62,14 @@ class TestEvent:
         assert len(buttons) == 2
         assert all(860 <= b.area[0] + 30 <= 900 for b in buttons)
         assert [(b.area[1] + b.area[3]) // 2 for b in buttons] == [342, 443]
+        # 第1天 .. 第5天 and 30/30 are no countdown: this event stays
+        assert main.event_tab_end is None
         # The selected tab is not listed again
         assert [title for title, _ in main.event_tabs()] == ['花会缘结之约']
 
     @image('freebies/event.webp')
     def test_claim_texts(self, main: Freebies, monkeypatch):
         # The JP client says 受け取る; the claimed and the open states of both languages stay untouched
-        from types import SimpleNamespace
         import tasks.freebies.event as event
         texts = ['领取', '受け取る', '已领取', '受取済み', '进行中', '前往']
         rows = [SimpleNamespace(ocr_text=text, center=(900, 200 + 50 * i)) for i, text in enumerate(texts)]
@@ -82,6 +86,8 @@ class TestEvent:
         # Login calendar 星临旅记: day 05 领取, days 01-04 已领取
         buttons = main.event_claim_buttons()
         assert len(buttons) == 1
+        # Its countdown says 34日04时
+        assert timedelta(days=34, hours=4) < main.event_tab_end - getnow() <= timedelta(days=34, hours=5)
         assert (buttons[0].area[1] + buttons[0].area[3]) // 2 == 646
         assert [title for title, _ in main.event_tabs()] == ['飘浮的美梦', '星之旅录·启程', '官方社媒资讯']
 
@@ -91,6 +97,17 @@ class TestEvent:
         # The red selected banner is not a dot.
         assert main.event_claim_buttons() == []
         assert [title for title, _ in main.event_tabs()] == ['星临旅记']
+
+    @pytest.mark.parametrize('frame, waits', [
+        # The dot of the opened tab, 花会缘结之约 and others below have one as well
+        ('freebies/event_task_claimed.webp', True), ('event/jp_event_hub_stage_tab.webp', True),
+        ('freebies/event.webp', False), ('freebies/event_social.webp', False)])
+    def test_tab_keeps_its_dot(self, frame, waits):
+        picture = image_load(os.path.join(os.path.dirname(FRAMES), frame))
+        ui = Freebies.__new__(Freebies)
+        ui.device = SimpleNamespace(image=picture)
+        ui.loop = lambda timeout: iter(range(2))
+        assert ui.event_tab_waits() is waits
 
     def test_event_claim_all_seven_tabs_do_not_trip_click_guard(self, monkeypatch):
         import collections
@@ -126,10 +143,16 @@ class TestEvent:
 
         monkeypatch.setattr(ui, 'event_tab_open', open_tab)
         monkeypatch.setattr(ui, 'event_claim_tab', claim_tab)
+        kept = []
+        ui.config = None
+        monkeypatch.setattr(event_mod, 'event_tabs_seen', lambda config, seen: kept.extend(seen))
+        monkeypatch.setattr(ui, 'event_tab_waits', lambda: idx['i'] > 4)
 
         assert ui.event_claim_all() == 0
         assert idx['i'] == 7
         assert list(guard.click_record) == []
+        # Only those that keep their dot
+        assert kept == [(f'活动{i}', None) for i in (4, 5, 6)]
 
 
 class TestJourney:

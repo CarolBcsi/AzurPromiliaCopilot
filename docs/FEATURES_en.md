@@ -50,12 +50,12 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Notifications** (nothing is sent until you choose a Channel)
 - Bark, ServerChan, PushPlus, WeCom, DingTalk, Lark, Telegram, Discord and ntfy. Start sends a test message.
-- Five kinds of messages, each with its own switch: APC Stopped, Task Paused / Maintenance, Needs You (the kibo box is full, a mine at home has no kibo; at most once a day), Special Kibo and Daily Report.
+- Five kinds of messages, each with its own switch: APC Stopped, Task Paused / Maintenance, Needs You (the kibo box is full, a mine at home has no kibo; at most once a day; an event with rewards left that APC does not play for: once 3 days and once 1 day before it ends), Special Kibo and Daily Report.
 - The key stays on your computer.
 
 **Daily Report**
 - At the "Hour" you set (22 by default), the log gets the day's activity, runs, income and spending, and what was not done and why. It can be sent to your phone too. Start shows it at any time.
-- It also names what waits for you: a full kibo box, duelists APC cannot beat, steps of side quests you have to do, events that are not open yet and locked goods the event shop saves for.
+- It also names what waits for you: a full kibo box, duelists APC cannot beat, steps of side quests you have to do, events that are not open yet, locked goods the event shop saves for, and events with rewards left and the days they still run (noted when Freebies looks at the events page each day).
 
 ## Daily & Rewards
 

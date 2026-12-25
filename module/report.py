@@ -169,6 +169,7 @@ def undone(config, row, lang, current=True, folder=None, now=None):
     out += _ready_kibo(_side_file(config, 'grow', folder), _side_file(config, 'team', folder), row['day'], lang)
     out += _side_quests(_side_file(config, 'side_story', folder), row['day'], lang)
     out += _events(config, _side_file(config, 'events', folder).get('events') or {}, row['day'], lang, now)
+    out += _event_waits(config, _side_file(config, 'event_waits', folder).get('tabs') or {}, row['day'], lang, now)
     unproven = (_side_file(config, 'tiers', folder).get('unproven') or {}).get('crisis') or {}
     if unproven.get('day') == row['day'] and unproven.get('stages'):
         names = '、'.join(f'「{name}」' for name in unproven['stages'])
@@ -359,6 +360,46 @@ def _events(config, records, day, lang, now):
             out.append(text(lang, f'活动商店在为还没解锁的商品留着货币：{goods}',
                             f'The event shop keeps its currency for locked goods: {goods}'))
     return out
+
+
+def event_wait_text(wait, lang, now=None):
+    """
+    Args:
+        wait (EventWait):
+        lang (str):
+        now (datetime): Default now
+
+    Returns:
+        str: 栗栗花的大计划：还剩 3 天（01-05 03:59 结束）
+    """
+    days, until = wait.days_left(now), _clock(wait.end)
+    out = text(lang, f'{wait.name(lang)}：还剩 {days} 天（{until} 结束）',
+               f'{wait.name(lang)}: {days} {"day" if days == 1 else "days"} left (ends {until})')
+    if wait.task:
+        name = task_name(wait.task, lang)
+        out += text(lang, f'，打开「{name}」后 APC 也会做', f', APC plays it with {name} on')
+    return out
+
+
+def _event_waits(config, tabs, day, lang, now):
+    """
+    Args:
+        config (Config):
+        tabs (dict): config/<config>.event_waits.json, of the claim sweep of Freebies
+        day (str): Of the report
+        lang (str):
+        now (datetime):
+
+    Returns:
+        list[str]:
+    """
+    from tasks.event.waiting import event_waits
+    waits = event_waits(config, tabs, day, now)
+    if not waits:
+        return []
+    listed = text(lang, '；', '; ').join(event_wait_text(wait, lang, now) for wait in waits)
+    return [text(lang, f'限时活动还有奖励没拿到，要你自己去做：{listed}',
+                 f'Events with rewards left that wait for you: {listed}')]
 
 
 def _due(config, task, now):

@@ -398,6 +398,14 @@ EXPLAIN = _table({
         ('进游戏看看还剩多少，自己换掉；或者在「商店」页打开「商店」和「活动商店」',
          'Look in the game what is left and trade it, or turn on Shops and the event shop on the page Shops'),
     ),
+    'event_reward_left': (
+        ('限时活动还有奖励没拿到，要你自己去做', 'An event has rewards left that wait for you'),
+        ('活动页上还有红点，但没有能直接领取的奖励：要先完成活动里的内容。活动一结束就拿不到了',
+         'Its tab on the events page has a red dot and nothing to claim: something in the event has to be done first. '
+         'After the event the rewards are gone'),
+        ('在结束前进游戏打开活动页看一看，做完下面的活动',
+         'Open the events page in the game before the end and finish the events named below'),
+    ),
     'event_shop_locked': (
         ('活动商店里你点名先买的商品还没解锁', 'Goods you want first from the event shop are locked'),
         ('APC 为它留着活动货币，解锁后自动购买；活动只剩两天时不再留',
