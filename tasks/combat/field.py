@@ -845,7 +845,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     result = 'retreat'
                     break
 
+                asked = time.time()
                 special = self.field_special_kibo()
+                pauses.search += time.time() - asked
                 if special is not None:
                     self._field_kibo_at = self._field_special_at = time.time()
                     pauses.why = 'special'

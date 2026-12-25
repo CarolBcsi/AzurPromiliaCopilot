@@ -15,6 +15,8 @@ class FightPauses:
         self.seconds = Counter()
         # The same seconds by the reason of the first look of each pause: a plate seen once may stop her for long
         self.begun = Counter()
+        # Seconds the looks for a special kibo took, whether she hit after them or not
+        self.search = 0.
         self._first = ''
         self._start = self._at = time.time()
 
@@ -32,7 +34,8 @@ class FightPauses:
     def log(self):
         """At the end of the fight."""
         self.look()
-        if self.seconds:
+        if self.seconds or self.search >= 1.:
             by, begun = ({why: round(value, 1) for why, value in part.most_common()}
                          for part in (self.seconds, self.begun))
-            logger.attr('FightPauses', f'{by}, begun by {begun}, of {self._at - self._start:.1f} s')
+            logger.attr('FightPauses', f'{by}, begun by {begun}, looks for a special kibo {self.search:.1f}, '
+                                       f'of {self._at - self._start:.1f} s')

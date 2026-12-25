@@ -28,8 +28,10 @@ def test_seconds_by_reason_and_by_what_began_it(monkeypatch, lines):
         record.look()
         record.why = why
         now[0] += seconds
+    record.search = 2.25
     record.log()
-    assert lines == [('FightPauses', "{'quiet': 8.0, 'plate': 0.5}, begun by {'plate': 5.5, 'quiet': 3.0}, of 12.5 s")]
+    assert lines == [('FightPauses', "{'quiet': 8.0, 'plate': 0.5}, begun by {'plate': 5.5, 'quiet': 3.0}, "
+                                     "looks for a special kibo 2.2, of 12.5 s")]
 
 
 def test_a_fight_without_a_pause_says_nothing(lines):
