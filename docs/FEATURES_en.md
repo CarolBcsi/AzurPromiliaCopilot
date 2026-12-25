@@ -122,7 +122,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - The game raises the map level afterwards. By default APC sets it back.
 
 **World Bosses** (off by default)
-- Fights the 7 bosses of the open world every day, once each by default and up to 5 times ("Clears Per Boss"). The count is shared with Kibo Star-Link.
+- Fights the 7 bosses of the open world every day, once each by default and up to 5 times ("Clears Per Boss"). The count is shared with Kibo Star-Link, and your own kills count too.
 - Defeats them, or weakens and star-links them until it has enough of a kind, or only looks for special ones.
 - A special one is never attacked: APC leaves and sends a screenshot.
 - A boss that beats the team is left for the day, after two such days for a week. Bosses the story still closes off are skipped.
@@ -261,6 +261,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
 - With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - "Card Reserve" of each card is kept. Catching stops when cards run short or the kibo box is full.
+- Before going to a boss, APC reads on the big map how many fights are left today, so your own kills count too. A boss with none left is skipped for the day. The particle sweep and Field Elites do the same.
 - From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
 
 **Kibo Collection** (off by default)
