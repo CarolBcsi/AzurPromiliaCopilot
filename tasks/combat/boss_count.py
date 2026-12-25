@@ -56,7 +56,7 @@ class BossCountMixin:
     _boss_count_last = None
     # Those whose panel could not be read in this run, or cannot be trusted: they are not looked at again
     _boss_count_unread = frozenset()
-    # (bosses, record, now_fn) of boss_count_on_way(), None once looked, or once the walk began
+    # (bosses, record, now_fn, enough) of boss_count_on_way(), None once looked, or once the walk began
     _boss_count_way = None
 
     """
@@ -232,7 +232,7 @@ class BossCountMixin:
         return self._boss_count_take(boss, self.boss_count_read(boss), record, now)
 
     @contextmanager
-    def boss_count_on_way(self, bosses, record, now_fn=time.time):
+    def boss_count_on_way(self, bosses, record, now_fn=time.time, enough=BOSS_DAILY_LIMIT):
         """
         The way to bosses. Its teleport opens the big map: those not looked at yet are looked at in the same opening,
         for a tap and a read each. A way that begins on foot has no look.
@@ -241,11 +241,12 @@ class BossCountMixin:
             bosses (list[WorldBoss]):
             record (callable): record() -> BossDailyRecord, the own count
             now_fn (callable):
+            enough (int): Fights of today the caller wants of each, those by hand among them
 
         Raises:
-            BossUsedUp: If one of them has no fight left today, on page_main, before the teleport
+            BossUsedUp: If one of them had `enough` fights today, on page_main, before the teleport
         """
-        self._boss_count_way = (tuple(bosses), record, now_fn)
+        self._boss_count_way = (tuple(bosses), record, now_fn, enough)
         try:
             yield
         finally:
@@ -261,7 +262,7 @@ class BossCountMixin:
         view = super().bigmap_on_teleport(teleport)
         if way is None:
             return view
-        bosses, record, now_fn = way
+        bosses, record, now_fn, enough = way
         used_up = False
         opened = True
         for boss in bosses:
@@ -278,7 +279,7 @@ class BossCountMixin:
                 self._map_clicks_forget(BIGMAP_PANEL_CLOSE)
                 # The map centres what is selected and stays there
                 view = self.bigmap_view_at(teleport.plane, boss.position)
-            used_up |= not self._boss_count_take(boss, read, record(), now)
+            used_up |= self._boss_count_take(boss, read, record(), now) <= BOSS_DAILY_LIMIT - enough
             if not opened:
                 break
         if used_up:

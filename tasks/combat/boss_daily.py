@@ -32,6 +32,7 @@ from tasks.combat.boss_catch import (
     is_boss_catchable,
     mask_and_save_boss_screenshot,
 )
+from tasks.combat.boss_count import BossCountMixin, BossUsedUp
 from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.daily.calls import quests_call
 from tasks.kibo.catch import KiboCatchUI
@@ -290,7 +291,7 @@ def resolve_world_boss_spots(
     return found
 
 
-class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, World, KiboCatchUI):
+class BossDaily(BossCatchMixin, KiboFarmMixin, BossCountMixin, FieldWorldGuard, FieldCombat, World, KiboCatchUI):
     STOP_THRESHOLD = 5.
     boss_daily_next = None
     boss_daily_no_cards = False
@@ -633,11 +634,18 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 self.boss_daily_team_low = True
                 break
 
-            if state.needs_reload(spot):
-                if self.farm_reload_spot(spot):
-                    state.synced = max(now_fn(), self._farm_synced_at)
-
-            arrived = self.farm_goto_spot(spot)
+            try:
+                # The clears of today by the game, those by hand among them, in the map opening of the teleport
+                with self.boss_count_on_way([spot.boss], lambda: boss_daily, now_fn=now_fn, enough=slice_cap):
+                    if state.needs_reload(spot):
+                        if self.farm_reload_spot(spot):
+                            state.synced = max(now_fn(), self._farm_synced_at)
+                    arrived = self.farm_goto_spot(spot)
+            except BossUsedUp:
+                blocked.add(spot.key)
+                if boss_daily.count(spot.boss.id, now=now_fn()) >= limit:
+                    done_day.add(spot.key)
+                continue
             if not arrived:
                 fails = unreachable_counts.get(spot.key, 0) + 1
                 unreachable_counts[spot.key] = fails
@@ -720,6 +728,8 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 boss_state.mark_skip(spot.boss.id, 'looked', now=now_ts)
                 boss_state.save()
             elif status == 'none':
+                # The game is asked again on the way of the next visit
+                self.boss_count_forget(spot.boss)
                 retry = state.boss_absent(spot, now_ts)
                 state.save()
                 cleared = boss_daily.count(spot.boss.id, now=now_ts)

@@ -2,6 +2,8 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+import pytest
+
 from module.config.config_file import ConfigFile
 from tasks.combat.boss_catch import BossCatchOutcome
 from tasks.combat.boss_daily import (
@@ -303,3 +305,54 @@ def test_look_only_skips_spiketail_and_never_attacks_shiny(tmp_path, monkeypatch
     assert bstate.skip_reason(1001002, now=clock[0]) == 'looked'
     assert bstate.skip_reason(1001003, now=clock[0]) == 'shiny'
     assert daily.count(1001002, now=clock[0]) == 0
+
+
+def _panel_reads(runner, monkeypatch, *reads):
+    """The way to a boss opens the big map, its panel there shows these numbers"""
+    reads = list(reads)
+    monkeypatch.setattr(runner, 'boss_count_look', lambda boss, prior=None: reads.pop(0))
+    monkeypatch.setattr(runner, 'bigmap_reopen', lambda plane: True)
+    for name in ('ui_goto_main', 'bigmap_detail_close', '_map_clicks_forget', 'bigmap_view_at'):
+        monkeypatch.setattr(runner, name, lambda *args: None)
+    monkeypatch.setattr(runner, 'farm_goto_spot', lambda spot: runner.bigmap_on_teleport(spot.teleport) is not False)
+    return reads
+
+
+def _sweep_one(runner, clock, clears, **kwargs):
+    return runner.boss_daily_sweep(
+        boss_names=('WorldBoss_1001001',), clears_per_boss=clears, now_fn=lambda: clock[0],
+        sleep_fn=lambda sec: clock.__setitem__(0, clock[0] + sec), **kwargs)
+
+
+@pytest.mark.parametrize('read, clears, fights', [
+    (5, 1, 1), (None, 1, 1),
+    # Beaten by hand before: those clears are among the ones the player wants
+    (4, 1, 0), (4, 2, 1), (2, 5, 2), (0, 5, 0),
+])
+def test_clears_by_hand_count_by_the_panel(tmp_path, monkeypatch, read, clears, fights):
+    clock = [_ts(2026, 12, 25)]
+    runner, _, daily, _, _, visits = _make_runner(tmp_path, monkeypatch, {}, clock)
+    reads = _panel_reads(runner, monkeypatch, read)
+    assert _sweep_one(runner, clock, clears) == fights
+    assert len(visits) == fights and not reads
+    assert runner.boss_daily_all_done is True
+    assert daily.count(1001001, now=clock[0]) == max(clears, BOSS_DAILY_LIMIT - (5 if read is None else read))
+
+
+def test_round_one_leaves_a_boss_beaten_by_hand_for_the_next_rounds(tmp_path, monkeypatch):
+    clock = [_ts(2026, 12, 25)]
+    runner, _, daily, _, _, visits = _make_runner(tmp_path, monkeypatch, {}, clock)
+    _panel_reads(runner, monkeypatch, 4)
+    assert _sweep_one(runner, clock, 3, round_one_only=True) == 0
+    assert not visits and runner.boss_daily_all_done is False
+    assert daily.count(1001001, now=clock[0]) == 1
+
+
+def test_the_game_is_asked_again_after_nobody_was_there(tmp_path, monkeypatch):
+    clock = [_ts(2026, 12, 25)]
+    runner, _, _, _, _, visits = _make_runner(
+        tmp_path, monkeypatch, {1001001: [BossCatchOutcome(status='none')]}, clock)
+    reads = _panel_reads(runner, monkeypatch, 5, 0)
+    assert _sweep_one(runner, clock, 1, max_wait=86400) == 0
+    assert len(visits) == 1 and not reads
+    assert runner.boss_daily_all_done is True

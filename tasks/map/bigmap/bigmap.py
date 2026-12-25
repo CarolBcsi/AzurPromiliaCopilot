@@ -1236,11 +1236,11 @@ class BigMap(UI):
 
         Returns:
             bool: True if arrived on the world HUD at the landing point,
-                False if the teleport is locked: not activated, or not on the map yet
+                False if the teleport is locked: not activated, or not on the map yet, or if it cannot be told
 
         Pages:
             in: Any
-            out: page_main if True, page_bigmap if False
+            out: page_main if True, page_bigmap if False, any page if the big map did not open again
         """
         teleport = Teleport.find(teleport)
         logger.hr(f'Teleport {teleport.cn}', level=2)
