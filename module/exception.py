@@ -55,8 +55,8 @@ class FieldCombatBlockedError(GameStuckError):
 
 class ChestKeptError(GameStuckError):
     """
-    The game asks to give up the chest of what may be a first clear: the way out of its popup is that question again,
-    only a restart of the game leaves it
+    The game asks to give up the chest of what may be a first clear. Only 不领取结算 leaves its popup and the rescue
+    never presses that, so the game is restarted
     """
     pass
 
