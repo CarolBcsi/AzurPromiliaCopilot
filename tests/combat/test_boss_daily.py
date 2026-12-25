@@ -1,8 +1,12 @@
 """Unit tests for BossDaily standalone daily WorldBoss sweep."""
 from datetime import datetime, timezone
+import time
 from types import SimpleNamespace
 
+import pytest
+
 from module.config.config_file import ConfigFile
+from tasks.combat import boss_daily
 from tasks.combat.boss_catch import BossCatchOutcome
 from tasks.combat.boss_daily import (
     BossDaily,
@@ -13,6 +17,7 @@ from tasks.combat.boss_daily import (
 from tasks.combat.field import FieldWorldGuard
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, FarmState
+from tasks.map.keywords import Teleport
 from tasks.world.keywords import WorldBoss
 
 
@@ -454,3 +459,51 @@ def test_not_healed_as_long_as_the_hp_bar_is_away(monkeypatch):
     assert now[0] == .9
     looks[:] = [None] * 5
     assert runner.boss_daily_heal_at_star_node(100000) is False
+
+
+def _run_task(runner, monkeypatch, clock, bosses, **settings):
+    """run() of the task on the clock of the test"""
+    runner.config.BossDaily = SimpleNamespace(**{
+        'Bosses': bosses, 'ClearsPerBoss': 1, 'Action': 'kill', 'CatchGoal': 5, 'CatchCard': 'boss', 'CardReserve': 5,
+        'MaxThrows': 5, 'MaxLosses': 2, 'TimeLimit': 30, **settings})
+    if 'boss_daily_sweep' not in vars(runner):
+        sweep = runner.boss_daily_sweep
+        monkeypatch.setattr(runner, 'ui_goto_main', lambda: None)
+        monkeypatch.setattr(boss_daily, 'quests_call', lambda config: None)
+        monkeypatch.setattr(runner, 'boss_daily_sweep', lambda **kwargs: sweep(
+            now_fn=lambda: clock[0], sleep_fn=lambda sec: clock.__setitem__(0, clock[0] + sec), **kwargs))
+    runner.config.delays.clear()
+    runner.run()
+    # {'target': now}: due again at once, {'server_update': True}: done for today
+    return runner.config.delays[-1]
+
+
+@pytest.mark.parametrize('settings, status, before, runs', [
+    # The first clear, then the turn goes to the other tasks, then the four others
+    ({'ClearsPerBoss': 5}, 'died', 0, [1, 4]),
+    ({'ClearsPerBoss': 5}, 'died', 1, [4]),
+    ({'ClearsPerBoss': 5, 'Action': 'look_only'}, 'looked', 0, [1]),
+    ({'ClearsPerBoss': 5, 'Action': 'look_only'}, 'looked', 1, [1]),
+])
+def test_a_locked_boss_does_not_end_the_others(tmp_path, monkeypatch, settings, status, before, runs):
+    # 森彩灵蝶 behind a region that is not open: run() counts it, without a clear for ever, the sweep has no way to it
+    clock = [time.time()]
+    runner, _, daily, _, _, visits = _make_runner(
+        tmp_path, monkeypatch, {1001002: [BossCatchOutcome(status=status) for _ in range(9)]}, clock)
+    region = WorldBoss.instances[1001004].region_id
+    locked = {t.id for t in Teleport.instances.values() if t.region_id == region}
+    monkeypatch.setattr(runner, 'boss_daily_locked_teleports', lambda: locked)
+    daily.add(1001002, delta=before, now=clock[0])
+    for i, count in enumerate(runs):
+        visits.clear()
+        delay = _run_task(runner, monkeypatch, clock, ('WorldBoss_1001004', 'WorldBoss_1001002'), **settings)
+        assert [v[0] for v in visits] == [1001002] * count
+        assert list(delay) == (['target'] if i < len(runs) - 1 else ['server_update'])
+
+
+def test_a_run_that_went_nowhere_is_not_due_at_once(tmp_path, monkeypatch):
+    clock = [time.time()]
+    runner, _, _, _, _, visits = _make_runner(tmp_path, monkeypatch, {}, clock)
+    monkeypatch.setattr(runner, '_farm_select', lambda *args: (None, 0.))
+    assert _run_task(runner, monkeypatch, clock, ('WorldBoss_1001002',)) == {'minute': 30, 'server_update': True}
+    assert not visits

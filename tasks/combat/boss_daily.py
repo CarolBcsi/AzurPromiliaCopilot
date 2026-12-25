@@ -61,6 +61,8 @@ from tasks.world.keywords import WorldBoss
 
 # Retry pause when card reading fails or boss cards run out
 CARD_RETRY_MINUTES = 60
+# Next try after a run that went to no boss at all, though not all are done: due at once it would do the same all day
+IDLE_RETRY_MINUTES = 30
 # Fight timeout per boss encounter (seconds)
 BOSS_FIGHT_TIMEOUT = 300
 # Team HP restored at a star node up to this ratio (max wait seconds)
@@ -325,6 +327,8 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
     boss_daily_box_full = False
     boss_daily_all_done = False
     boss_daily_team_low = False
+    # If the last sweep went to no boss at all
+    boss_daily_idle = False
     kibo_follower_was_out = None
 
     def kibo_follower_away(self):
@@ -568,6 +572,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self.boss_daily_box_full = False
         self.boss_daily_all_done = False
         self.boss_daily_team_low = False
+        self.boss_daily_idle = True
 
         locked = self.boss_daily_locked_teleports()
         spots_list = resolve_world_boss_spots(boss_names, locked=locked)
@@ -623,9 +628,6 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             logger.info(f'BossDaily: all {len(spots_list)} selected boss(es) finished or skipped today')
             self.boss_daily_all_done = True
             return 0
-        if len(blocked) >= len(spots_list):
-            logger.info('BossDaily: round 1 already complete, handing off to turn rotation')
-            return 0
 
         sweep_day = server_day(init_ts)
         order_rank = {spot.key: idx for idx, spot in enumerate(spots_list)}
@@ -641,7 +643,9 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         while True:
             if len(blocked) >= len(spots_list):
                 if round_one_only and cleared_this_run == 0 and len(done_day) < len(spots_list):
-                    # Round-1 candidates were all skipped (e.g. story gate); proceed directly into round 2+
+                    # Nothing to do in round 1: its candidates were all skipped (e.g. story gate), or the first clear
+                    # that is missing is one of a boss without a way (region or teleport not open), which run() counts
+                    # and spots_list does not have. Proceed directly into round 2+
                     round_one_only = False
                     slice_cap = limit
                     blocked = set(done_day)
@@ -657,6 +661,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             if server_day(now_ts) != sweep_day:
                 logger.info('BossDaily: server day rolled over during sweep, ending slice for fresh day')
                 rolled_over = True
+                self.boss_daily_idle = False
                 break
             spot, wait = self._farm_select(state, spots_list, now_ts, blocked, last_plane, last_pos, spot_value)
             if spot is None:
@@ -684,6 +689,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 self.boss_daily_team_low = True
                 break
 
+            self.boss_daily_idle = False
             if state.needs_reload(spot):
                 if self.farm_reload_spot(spot):
                     state.synced = max(now_fn(), self._farm_synced_at)
@@ -889,5 +895,8 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         elif self.boss_daily_next is not None:
             target = datetime.fromtimestamp(max(self.boss_daily_next, time.time() + 30))
             self.config.task_delay(target=target, server_update=True)
+        elif self.boss_daily_idle:
+            logger.warning(f'BossDaily: went to no boss in this run, again in {IDLE_RETRY_MINUTES} min')
+            self.config.task_delay(minute=IDLE_RETRY_MINUTES, server_update=True)
         else:
             turn_delay(self.config, more=True)
