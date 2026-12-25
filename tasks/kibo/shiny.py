@@ -123,8 +123,9 @@ WORD_ROOM = (6, 5)
 # The word is read this far around its middle
 WORD_REACH = (55, 22)
 # It comes a moment after its plate: twice a 星彩 one had none, and .5 and .7 s later it had (12-23 17:31 and 17:32).
-# Every plate is looked at that long before the first hit
-WORD_SECONDS = 1.
+# The picture before those shows no plate yet, so it took 1.2 and 1.4 s at most. Every plate is looked at that long
+# before the first hit
+WORD_SECONDS = 1.5
 # Buttons and pictures of the world HUD, what stands behind them is not seen: map, scan, menu, team, card, fight
 WORD_HUD = ((0, 0, 245, 205), (275, 22, 332, 78), (680, 22, 1255, 78), (1090, 120, 1255, 312), (1170, 350, 1240, 412),
             (800, 350, 1240, 690))

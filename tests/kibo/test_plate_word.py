@@ -198,6 +198,8 @@ def held(monkeypatch, before, after, passed=0., special=False):
 @pytest.mark.parametrize('passed, wait', [(0., WORD_SECONDS), (.4, WORD_SECONDS - .4), (3., 0.)])
 def test_the_word_comes_after_the_plate(sheet, monkeypatch, passed, wait):
     before, after = screen(sheet, LATE_BEFORE)[0], screen(sheet, LATE)[0]
+    # No plate at 17:32:14.2, the first of these at 14.9, the second at 15.6
+    assert WORD_SECONDS > 15.6 - 14.2
     assert guard_plates(before, area=(0, 20, 1280, 680)) and not plate_word(*screen(sheet, LATE_BEFORE))
     why, waited, *_ = held(monkeypatch, before, after, passed)
     assert why == 'word' and waited == pytest.approx(wait)
