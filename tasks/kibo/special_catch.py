@@ -29,9 +29,11 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.kibo.catch.asset import STARLINK_ENTER
+from module.base.server_day import RESET_HOUR, server_now
 from module.device.control import TouchBuilder
 from module.exception import RequestHumanTakeover
 from module.ocr.ocr import Ocr
+from module.turns import turn_stopped
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON
 from tasks.explore.minigames.camp_labels import read_labels
@@ -68,6 +70,10 @@ AROUND_TURNS = (60, -60, 120, -120, 180)
 # Seconds for a 珍迹 kibo (SpecialKibo.CatchMinutes for the others), walks between looks, throws between two looks at
 # the HP, looks without a sign of it in a fight before it is left
 RARE_SECONDS = 420
+# Without a time limit (CatchMinutes 0) it is left after so many rounds in a row without a card used up, and so many
+# minutes before the daily reset
+IDLE_ROUNDS = 12
+RESET_MINUTES = 10
 APPROACH_STEPS = 8
 # Turns towards a marker off screen before it is taken as it is
 APPROACH_TURNS = 6
@@ -1962,8 +1968,8 @@ class SpecialKiboCatch(KiboCatch):
         that.
 
         Returns:
-            str: 'caught', 'gone', 'no_card', 'box_full', 'knocked', 'limit', 'weak', 'left'; 'special' if another
-                special kibo is next to a 珍迹
+            str: 'caught', 'gone', 'no_card', 'box_full', 'knocked', 'limit', 'weak', 'left', 'stopped' (see
+                special_unlimited_end); 'special' if another special kibo is next to a 珍迹
         """
         self._special_only = True
         try:
@@ -1971,15 +1977,40 @@ class SpecialKiboCatch(KiboCatch):
         finally:
             self._special_only = False
 
+    def special_unlimited_end(self, idle):
+        """
+        What ends a try without a time limit (CatchMinutes 0). With one only that is asked.
+
+        Args:
+            idle (int): Rounds in a row without a card used up
+
+        Returns:
+            str: '' to go on, 'left' after too many of them, 'stopped' for a stop of the scheduler or the daily reset
+        """
+        if self._special_limit is not None:
+            return ''
+        now = server_now()
+        if turn_stopped(self.config) or 0 < (RESET_HOUR * 60 - now.hour * 60 - now.minute) % 1440 <= RESET_MINUTES:
+            logger.info('Special kibo: left for a stop or the daily reset')
+            return 'stopped'
+        if idle >= IDLE_ROUNDS:
+            logger.warning(f'Special kibo: {idle} rounds in a row without a card used up')
+            return 'left'
+        return ''
+
     def _special_catch(self):
         limit = (self._special_limit or Timer(RARE_SECONDS).start()) if self._rare else self._special_limit
         max_cards = self.config.SpecialKibo.CatchCards
-        cards = 0
+        cards = idle = 0
         escapes = lost = unlocked = unreadable = 0
         rested = False
         rounds = RARE_ROUNDS if self._rare else 1
         self.knocked_out = 0
         while limit is None or not limit.reached():
+            end = '' if self._rare else self.special_unlimited_end(idle)
+            if end:
+                return end
+            idle += 1
             if self._rare and self.special_near():
                 logger.warning('A special kibo is here: cards only')
                 return 'special'
@@ -2015,7 +2046,10 @@ class SpecialKiboCatch(KiboCatch):
                 self.special_step(f'star-link {result}')
                 self.special_name_thrown()
                 # One that missed comes back
-                cards += sum(row.get('result') != 'miss_refunded' for row in self.throws_log)
+                used = sum(row.get('result') != 'miss_refunded' for row in self.throws_log)
+                cards += used
+                if used:
+                    idle = 0
                 if not self._rare and self.throws_log:
                     # A card flew: knocked out after it is no way that is closed
                     self.knocked_out = 0
@@ -2433,10 +2467,16 @@ class SpecialKiboCatch(KiboCatch):
             self.special_follower_away()
             marker = self.special_approach(sight.position if sight is not None else None)
             gone = rested = False
-            fights = unsure = 0
+            fights = unsure = rounds = 0
             while marker is None:
                 if self._special_limit is not None and self._special_limit.reached():
                     break
+                end = self.special_unlimited_end(rounds)
+                if end == 'stopped':
+                    return self.special_result(end, '')
+                if end:
+                    break
+                rounds += 1
                 if self.is_special_hidden():
                     # A fight hides it
                     fights += 1
@@ -2588,6 +2628,8 @@ class SpecialKiboCatch(KiboCatch):
             'limit': ('用掉的星结卡到设置的上限了，没有抓到，它可能还在原地',
                       'as many cards thrown as you set, not caught, it may still be there'),
             'left': ('试了很多次没有抓到，它可能还在原地', 'many tries, not caught, it may still be there'),
+            'stopped': ('收到停止请求或快到每日重置，先离开了它，它可能还在原地',
+                        'left for a stop or the daily reset, it may still be there'),
         }
         if result not in ('caught', 'gone') and self.special_place:
             (zh, en), place = actions[result], self.special_place

@@ -40,8 +40,9 @@ from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
 from tasks.combat.enemy import enemy_bars
-from tasks.kibo.card import FAMILIES, family_cards
-from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.card import CARDS, FAMILIES, family_cards
+from tasks.kibo.card_picture import card_kind
+from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
 from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, lock_progress
 
@@ -391,6 +392,8 @@ class CardSlot:
     count: int
     selected: bool
     button: ClickButton
+    # By its picture, None if that is not known: the colour is only by its hue then
+    kind: StarlinkCardKind = None
 
     def __str__(self):
         mark = '*' if self.selected else ''
@@ -535,6 +538,8 @@ class KiboCatchUI(UI):
     _card_counts = None
     # list[CardSlot] of the last card selected
     _card_slots = None
+    # If the last card of the column was no known picture at the last look: it may be 幻彩的星结卡
+    _card_unread = False
     # Minimum slot index reached by automatic cheapest-mode card step-up on the last catch()
     last_card_min_index = 0
 
@@ -699,6 +704,9 @@ class KiboCatchUI(UI):
         110 s of a 15 min hunt (live 12-25). Those of the cards that are not selected do not change: as long as the
         column shows the same colours as `_card_counts`, one that two looks read the same is not read again.
 
+        幻彩的星结卡 is always the last card of the column. So the last one is only taken for an ordinary card by its
+        picture: a colour alone does not tell, see tasks/kibo/card_picture.py.
+
         Returns:
             list[CardSlot]:
 
@@ -722,6 +730,7 @@ class KiboCatchUI(UI):
         marks += [(button, True) for button in big_btns]
         marks.sort(key=lambda m: m[0].area[1])
         cards = []
+        self._card_unread = False
         max_fam_idx = -1
         fam_counts = {}
         for button, selected in marks:
@@ -730,28 +739,36 @@ class KiboCatchUI(UI):
                 card = (x1 - 11, y1 - 27, x2 + 10, y2 + 22)
             else:
                 card = (x1 - 9, y1 - 17, x2 + 8, y2 + 12)
-            fam = card_family(image, card)
+            kind = card_kind(image, (x1, y1), selected)
+            if kind is not None:
+                fam = 'chromatic' if kind.fixed else kind.colour
+            elif button is marks[-1][0]:
+                fam = 'chromatic'
+                self._card_unread = True
+            else:
+                fam = card_family(image, card)
             if fam in FAMILIES:
                 idx = FAMILIES.index(fam)
-                if idx < max_fam_idx or fam_counts.get(fam, 0) >= _FAMILY_SLOT_CAP.get(fam, 2):
+                if kind is None and (
+                        idx < max_fam_idx or fam_counts.get(fam, 0) >= _FAMILY_SLOT_CAP.get(fam, 2)):
                     # Normal cards are strictly ordered weakest-first and capped at 1-2 per colour;
                     # an out-of-order / overflow slot at the bottom is 1000091 幻彩的星结卡
                     fam = 'chromatic'
                 else:
-                    max_fam_idx = idx
+                    max_fam_idx = max(max_fam_idx, idx)
                     fam_counts[fam] = fam_counts.get(fam, 0) + 1
-            cards.append((card, fam))
+            cards.append((card, fam, kind))
         known = self._card_counts or []
-        if [row[0] for row in known] != [fam for _, fam in cards]:
+        if [row[0] for row in known] != [fam for _, fam, _ in cards]:
             known = []
         slots = []
-        for index, ((button, selected), (card, fam)) in enumerate(zip(marks, cards)):
+        for index, ((button, selected), (card, fam, kind)) in enumerate(zip(marks, cards)):
             if known and known[index][2] and not selected:
                 number = known[index][1]
             else:
                 number = self._starlink_card_number(image, index, button.area, selected)
             slots.append(CardSlot(index=index, family=fam, count=number, selected=selected,
-                                  button=ClickButton(card, name=f'CARD_SLOT_{index}')))
+                                  button=ClickButton(card, name=f'CARD_SLOT_{index}'), kind=kind))
         logger.attr('StarlinkCards', slots)
         return slots
 
@@ -893,6 +910,7 @@ class KiboCatchUI(UI):
         scrolls = 0
         scroll_ups = 0
         reached_bottom = False
+        at_top = False
         fallback_seen = False
         last_sig = None
         stable_sig = None
@@ -907,24 +925,34 @@ class KiboCatchUI(UI):
         stock = self.kibo_card_stock()
         had_stock = stock.known
 
-        def _stock_count(cur_stock, card_kind):
+        def _stock_count(cur_stock, kind):
             count_fn = getattr(cur_stock, 'count', None)
             if callable(count_fn):
-                return count_fn(card_kind)
-            return (getattr(cur_stock, 'counts', None) or {}).get(card_kind.item, 0)
+                return count_fn(kind)
+            return (getattr(cur_stock, 'counts', None) or {}).get(kind.item, 0)
+
+        def _has_cheaper_in_stock(cur_slots):
+            # Re-entering star-link mode can open pre-scrolled at a previously selected high card (e.g. 3 slots
+            # starting at purple/gold): cheaper cards the record counts may be above the first one that shows
+            first = cur_slots[0]
+            if first.kind is not None:
+                cheaper = [c for c in CARDS if c.rarity_order < first.kind.rarity_order]
+            else:
+                top_fam_idx = FAMILIES.index(first.family) if first.family in FAMILIES else 0
+                cheaper = [c for fam in FAMILIES[:top_fam_idx] for c in family_cards(fam)]
+            return any(_stock_count(self.kibo_card_stock(), c) > 0 for c in cheaper)
 
         def _sync_stock(cur_slots, cur_sig):
             nonlocal stock
             stock = self.kibo_card_stock()
-            top_fam_idx = FAMILIES.index(cur_slots[0].family) if cur_slots[0].family in FAMILIES else 0
-            # Re-entering star-link mode can open pre-scrolled at a previously selected high card (e.g. 3 slots
-            # starting at purple/gold): do not zero cheaper tiers that stock already knows are above 0.
-            has_cheaper_in_stock = any(
-                _stock_count(stock, c) > 0
-                for fam in FAMILIES[:top_fam_idx]
-                for c in family_cards(fam)
-            )
-            if len(cur_slots) < 5 and scrolls == 0 and not has_cheaper_in_stock:
+            if self._card_unread:
+                # Which card the last one is was not told: nothing that does not show is 0 for sure
+                self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=False)
+            elif at_top:
+                # An unchanged upward scroll: what the record had above the first one is used up
+                self._last_slot_cards = stock.update_slots(
+                    cur_slots, known_zero_before=True, known_zero_after=len(cur_slots) < 5)
+            elif len(cur_slots) < 5 and scrolls == 0 and not _has_cheaper_in_stock(cur_slots):
                 # Entire column fits in the 5-slot viewport without scrolling: safe to zero unseen tiers
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=True)
             elif scrolls > 0 and cur_sig == last_sig and scroll_ups == 0:
@@ -974,11 +1002,11 @@ class KiboCatchUI(UI):
                 raise _CardSelectionUnconfirmed
             slots = self.starlink_cards()
             # A hidden column or a missing selected ring is not a stock reading.
-            # After scrolling down, the previously selected cheaper card can scroll off the top (0 selected visible);
-            # allow 0 selected once scrolled so we can click a stronger card, and ignore chromatic's count OCR noise
+            # After scrolling, the previously selected card can be off the top or the bottom (0 selected visible);
+            # allow 0 selected once scrolled so we can click another card, and ignore chromatic's count OCR noise
             # since chromatic (1000091) is never thrown.
             selected_n = sum(s.selected for s in slots)
-            selected_ok = selected_n == 1 or (scrolls > 0 and selected_n == 0 and len(slots) >= 2)
+            selected_ok = selected_n == 1 or (scrolls + scroll_ups > 0 and selected_n == 0 and len(slots) >= 2)
             if (not selected_ok
                     or any((s.family not in FAMILIES and s.family != 'chromatic')
                            or (s.family != 'chromatic' and s.count <= 0) for s in slots)):
@@ -1001,6 +1029,21 @@ class KiboCatchUI(UI):
             # a spurious colour. Require 2 identical frames before trusting a partial/anomalous or scrolled-off column.
             if (len(slots) < 5 or selected_n == 0 or any(s.family == 'chromatic' for s in slots)) and stable_count < 2:
                 continue
+            if card == 'cheapest' and clicked_want is None and not at_top and scroll_ups < 3 \
+                    and _has_cheaper_in_stock(slots):
+                # Opened scrolled down at the card selected last: the cheapest one that shows is not the cheapest.
+                # Once for a count that is out of date, it is 0 after that
+                if scroll_ups and sig == last_sig:
+                    if stable_count < 2:
+                        continue
+                    at_top = True
+                else:
+                    self._card_counts = None
+                    last_sig, stable_sig, stable_count = sig, None, 0
+                    scroll_ups += 1
+                    timeout.reset()
+                    _scroll_column(slots, down=False)
+                    continue
             known = self._card_counts
             self._card_counts_keep(slots)
             want = self.card_choose(slots, card=card, reserve=reserve, min_index=min_index, level=level)
@@ -1058,7 +1101,8 @@ class KiboCatchUI(UI):
                     empty_confirm.clear()
                     _scroll_column(slots, down=False)
                     continue
-                if not empty_confirm.start().reached():
+                if self._card_unread or not empty_confirm.start().reached():
+                    # A last card without a known picture is no shortage
                     continue
                 _sync_stock(slots, sig)
                 stock.save()

@@ -4,6 +4,7 @@ choice per kind, and that nothing but a plain 珍迹 kibo is ever hit.
 """
 import threading
 import time
+from datetime import datetime
 from types import SimpleNamespace
 
 import numpy as np
@@ -16,7 +17,7 @@ from tasks.kibo import special, special_catch, special_plate
 from tasks.kibo.marker import SpecialMarker
 from tasks.kibo.special import (
     FLASH, OFF_COLOR, RARE, STAR_COLOR, SpecialSight, special_kind, special_reaction, species_cut)
-from tasks.kibo.special_catch import SpecialKiboCatch
+from tasks.kibo.special_catch import IDLE_ROUNDS, SpecialKiboCatch
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate
 from tasks.map.keywords import Teleport
 from tasks.map.world.world import World
@@ -41,6 +42,8 @@ def clean(monkeypatch):
     monkeypatch.setattr(special, '_FOLLOWER_DUE', [])
     monkeypatch.setattr(special, '_ONCE', [])
     monkeypatch.setattr(special, '_ONCE_EMPTY', [])
+    # Not shortly before the daily reset
+    monkeypatch.setattr(special_catch, 'server_now', lambda: datetime(2026, 12, 25, 12, 0))
     monkeypatch.setattr('tasks.combat.boss_catch.mask_and_save_boss_screenshot',
                         lambda image, prefix='': PICTURES.append(prefix))
     PICTURES.clear()
@@ -840,6 +843,42 @@ class TestReaction:
         assert main.special_run(None) == 'caught'
         assert main.log.count('throw0') == 26
         assert main.reports[-1] == ('caught', STAR_COLOR)
+
+    @pytest.mark.parametrize('result', ['none', 'refused', 'miss_refunded'])
+    def test_no_limit_ends_without_a_card_used_up(self, config, result):
+        config.SpecialKibo.CatchCards = config.SpecialKibo.CatchMinutes = 0
+        main = Catcher(config, '星彩小浮蝶', [result] * 5 + ['missed'] + [result] * 40)
+        assert main.special_run(None) == 'left' and main.log.count('throw0') == 6 + IDLE_ROUNDS
+        assert main.reports[-1] == ('left', STAR_COLOR) and main._special_again
+
+    def test_no_limit_and_no_way_to_it(self, config):
+        # Its marker shows, that is no "gone"
+        config.SpecialKibo.CatchMinutes = 0
+        main = Catcher(config, '星彩小浮蝶')
+        looks = []
+        main.special_approach = lambda *args, **kwargs: None
+        main.special_gone = lambda: looks.append(1) and None or False
+        assert main.special_run(None) == 'left' and len(looks) == IDLE_ROUNDS
+        assert main.reports == [('left', '')] and main._special_again
+
+    @pytest.mark.parametrize('way', [True, False])
+    @pytest.mark.parametrize('why', ['stop', 'reset'])
+    def test_no_limit_ends_for_a_stop_and_the_reset(self, config, monkeypatch, why, way):
+        config.SpecialKibo.CatchMinutes = 0
+        main = Catcher(config, '星彩小浮蝶', ['missed'] * 9)
+        if not way:
+            main.special_approach = lambda *args, **kwargs: None
+            main.special_gone = lambda: False
+        if why == 'stop':
+            monkeypatch.setattr(special_catch, 'turn_stopped', lambda config: True)
+        else:
+            monkeypatch.setattr(special_catch, 'server_now', lambda: datetime(2026, 12, 25, 3, 50))
+        assert main.special_run(None) == 'left' and main.log == [] and main._special_again
+        assert main.reports[-1][0] == 'left'
+        # With a time limit only that ends it
+        config.SpecialKibo.CatchMinutes = 15
+        main = Catcher(config, '星彩小浮蝶', ['missed', 'caught'])
+        assert main.special_run(None) == 'caught'
 
     def test_what_counts_as_a_card(self, config):
         # One that missed comes back; knocked out after a card flew is no closed way
