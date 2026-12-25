@@ -44,8 +44,8 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.marker import (
-    MARKER_RANGE, MARKER_RANGE_RIDE, MINIMAP_SIMILARITY, SpecialMarker, marker_bearing, marker_over_crosshair,
-    marker_turn, minimap_special, rare_markers, special_markers)
+    MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MINIMAP_SIMILARITY, SpecialMarker, marker_bearing,
+    marker_over_crosshair, marker_turn, minimap_special, rare_markers, special_markers)
 from tasks.kibo.name_votes import ASIDE, NameVotes
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, plate_scale
 from tasks.kibo.rare_record import RareRecord
@@ -54,7 +54,8 @@ from tasks.kibo.special import (
     FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, special_kind, special_left_add,
     special_left_forget, special_reaction, special_where, species_cut)
 from tasks.kibo.special_plate import (
-    WORD_REACH, read_special, special_fight_plates, special_plate_read, special_plates, track_special)
+    STAR_AREA, STAR_HUD_AREAS, WORD_REACH, read_special, special_fight_plates, special_plate_read, special_plates,
+    track_special)
 from tasks.kibo.special_record import SpecialPlaces
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.state import is_riding
@@ -67,8 +68,11 @@ CATCH_METRES = 10.
 CATCH_REACH = 25.
 # The marker goes out within about 12 m. This close to where it was seen last, its plate is looked for
 CLOSE_METRES = 16.
-# After an aim that found nothing she stands this far from it: its marker shows from 10 m on, in star-link mode too
-STAND_METRES = 12.
+# After an aim that found nothing she stands this far from it, and as far off as STAND_REACH is near enough then: its
+# marker shows from 10 m on, in star-link mode too. The 星彩浮云 of 12-25 walked after her: nothing in 26 looks from 10
+# and 5 m, thrown on the third look from 17
+STAND_METRES = 17.
+STAND_REACH = 20.
 # From another side, when something is between: metres from it, and the sides, degrees from where it was tried first
 AROUND_METRES = 8.
 AROUND_TURNS = (60, -60, 120, -120, 180)
@@ -147,9 +151,9 @@ AIM_ASIDE = (95, 190, -95, -190)
 # A 珍迹 one is large and stays where it is
 AIM_ASIDE_RARE = (-40, 40)
 # Locked without its word: at arm's length that is above the picture (4 of those 6 had the rate in every look). Finger
-# px up for a look, and how many of them
-AIM_ABOVE = -45
-AIM_ABOVES = 4
+# px up for a look, half of the picture, and how many of them: after 180 px its head was in the picture, not its word
+AIM_ABOVE = -90
+AIM_ABOVES = 3
 # Degrees off the middle on the world HUD from which the first look goes there at once, and seconds that counts
 AIM_FROM = 10
 AIM_FROM_SECONDS = 10.
@@ -196,11 +200,10 @@ RIDE_SHORT = 20.
 SAME_METRES = 10.
 SAME_LOOKS = 3
 # A distance on its marker fits the one before within what she moved and so many metres, and two looks from one place
-# tell the same within so many. Looks for one that does, and more than any marker tells: 142 from the air (12-24)
+# tell the same within so many. Looks for one that does
 READ_METRES = 12.
 READ_SAME = 3.
 READ_LOOKS = 4
-READ_FAR = 300.
 # Walks at most, each after the first only if the one before brought her this much nearer
 CHECK_WAYS = 3
 CHECK_NEARER = 10.
@@ -1444,7 +1447,7 @@ class SpecialKiboCatch(KiboCatch):
                     # Not seen or not read, that does not confirm the one before
                     continue
                 sign, again = new, True
-            if sign.distance <= READ_FAR and abs(sign.distance - metres) <= slack and (looks or again):
+            if sign.distance <= MARKER_FAR and abs(sign.distance - metres) <= slack and (looks or again):
                 self._special_read = here, sign.distance, looks + 1
                 return sign
             if not looks:
@@ -1452,9 +1455,9 @@ class SpecialKiboCatch(KiboCatch):
         logger.info(f'Special kibo: {first.distance} m on its marker, {metres} m from {way:.0f} m off before')
         if way <= READ_METRES and (looks > 1 or looks and not again):
             # The next ones may be right, against so many before
-            self._special_read = at, metres, min(looks, READ_LOOKS) - (first.distance <= READ_FAR)
+            self._special_read = at, metres, min(looks, READ_LOOKS) - (first.distance <= MARKER_FAR)
             return replace(first, distance=metres)
-        far = sign.distance > READ_FAR
+        far = sign.distance > MARKER_FAR
         self._special_read = (here, sign.distance, 1) if again and not far else None
         return replace(sign, distance=0) if far else sign
 
@@ -1649,8 +1652,8 @@ class SpecialKiboCatch(KiboCatch):
                 self._special_from = math.atan2(here[0] - self._special_at[0], here[1] - self._special_at[1])
             angle = self._special_from + math.radians(AROUND_TURNS[self._special_side])
             self._special_side += 1
-            spot = (self._special_at[0] + AROUND_METRES * math.sin(angle),
-                    self._special_at[1] + AROUND_METRES * math.cos(angle))
+            metres = STAND_METRES if self._special_off else AROUND_METRES
+            spot = self._special_at[0] + metres * math.sin(angle), self._special_at[1] + metres * math.cos(angle)
             logger.info(f'Special kibo, from another side: ({spot[0]:.0f}, {spot[1]:.0f})')
             self.world_goto(self.minimap.plane, spot, threshold=3., allow_teleport=False)
             self.ensure_on_foot()
@@ -1709,7 +1712,7 @@ class SpecialKiboCatch(KiboCatch):
                 self._special_stood = (*self._special_stood, tuple(self.minimap.position))
             ridden = None
             marker = self.special_sign()
-            if marker is None and self.special_metres() <= CLOSE_METRES:
+            if marker is None and self.special_metres() <= (STAND_REACH if self._special_off else CLOSE_METRES):
                 # So close the marker is gone, its plate is off screen or behind something
                 self.special_turn()
                 marker = self.special_sign()
@@ -1813,7 +1816,7 @@ class SpecialKiboCatch(KiboCatch):
                 self.special_look_aside(30)
                 continue
             self.special_there(marker.distance, bearing, marker.side == 'up')
-            near = CLOSE_METRES if self._special_off else CATCH_METRES
+            near = STAND_REACH if self._special_off else CATCH_METRES
             if metres <= near or (blocked and metres <= CATCH_REACH):
                 self.special_step(f'there, {metres:.0f} m')
                 if metres <= near:
@@ -2004,7 +2007,7 @@ class SpecialKiboCatch(KiboCatch):
             return self.rare_target()
         plate = read_special(image, AIM_WORD, reach=AIM_WORD_REACH)
         if plate is None:
-            plates = special_plates(image)
+            plates = special_plates(image, STAR_AREA, STAR_HUD_AREAS)
             plate = min(plates, key=lambda p: math.dist(p.body, CROSSHAIR)) if plates else None
         if plate is None:
             return None
@@ -3003,7 +3006,7 @@ class SpecialKiboCatch(KiboCatch):
         marker = getattr(sight, 'marker', None)
         self._special_far_off = getattr(marker, 'distance', 0) > MARKER_RANGE
         here = getattr(sight, 'here', None)
-        if isinstance(marker, SpecialMarker) and marker.distance and here is not None:
+        if isinstance(marker, SpecialMarker) and 0 < marker.distance <= MARKER_FAR and here is not None:
             # Seen on two looks
             self._special_read = tuple(here), marker.distance, 1
         self.special_name = ''

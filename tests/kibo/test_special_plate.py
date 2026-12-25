@@ -21,8 +21,8 @@ from tasks.kibo.plate import KiboPlate
 from tasks.kibo.special import special_kind
 from tasks.kibo.special_catch import AIM_ABOVE, AIM_ABOVES, AIM_ASIDE, AIM_LOOK, SpecialKiboCatch
 from tasks.kibo.special_plate import (
-    SpecialPlate, glow_candidates, is_special_word, name_row, read_special, special_fight_plates, special_plate_read,
-    special_plates)
+    STAR_AREA, STAR_HUD_AREAS, SpecialPlate, glow_candidates, is_special_word, name_row, read_special,
+    special_fight_plates, special_plate_read, special_plates, track_special)
 
 
 def load(name):
@@ -76,6 +76,22 @@ class TestPlate:
         image = np.zeros((720, 1280, 3), np.uint8)
         self.glow(image, *point)
         assert glow_candidates(image)[0] == pytest.approx(point, abs=8)
+
+    @pytest.mark.parametrize('point', [(149, 101), (1149, 202), (1220, 60), (900, 400), (930, 556)])
+    def test_in_star_link_mode(self, point):
+        """12-25: the word of one at arm's length at 149 and 1149 px across, neither was looked at"""
+        image = np.zeros((720, 1280, 3), np.uint8)
+        self.glow(image, *point)
+        assert glow_candidates(image, STAR_AREA, hud=STAR_HUD_AREAS)[0] == pytest.approx(point, abs=8)
+        followed = track_special(image, SpecialPlate((point[0] - 20, point[1] + 15), 67))
+        assert followed is not None and followed.point == pytest.approx(point, abs=8)
+
+    def test_an_aim_looks_there(self, monkeypatch):
+        areas, plate = [], SpecialPlate((149, 101), 57)
+        monkeypatch.setattr(special_catch, 'special_plates', lambda image, *area: areas.append(area) or [plate])
+        main = Aimer([(None, False)])
+        assert SpecialKiboCatch.special_target(main) == (plate.body, 'plate')
+        assert areas == [(STAR_AREA, STAR_HUD_AREAS)]
 
     def test_distance(self):
         assert SpecialPlate((640, 300), 36).distance == 10
@@ -391,19 +407,28 @@ class TestApproach:
         assert len(main.walks) == len(special_catch.AROUND_TURNS)
 
     def test_off_after_an_empty_aim(self):
-        # 12-25: 2 to 8 m from the 星彩浮云, six aims without a sign. Its marker shows from 10 m on
-        main = Walker([SpecialMarker((640, 300), 13)])
+        # 12-25: eight aims at the 星彩浮云 from 2 to 10 m without a throw, then one from 17 m
+        main = Walker([SpecialMarker((640, 300), 18)])
         gone = []
         main._special_at, main.sign_markers = (100., 108.), lambda: []
         main.special_walk_off = gone.append
-        assert main.special_stand_off() and gone == [pytest.approx(6.)] and main.turns
+        assert main.special_stand_off() and gone == [pytest.approx(11.)] and main.turns
         # And she does not go back to it
-        assert main.special_approach().distance == 13 and not main.walks
+        assert main.special_approach().distance == 18 and not main.walks
         # Its marker shows already, or it is not that close
         main.sign_markers = lambda: [SpecialMarker((640, 300), 11)]
         assert not main.special_stand_off()
         main.sign_markers, main._special_at = (lambda: []), None
         assert not main.special_stand_off() and len(gone) == 1
+
+    def test_the_other_sides_from_as_far(self):
+        # It stands behind something, seen from none of the sides: she does not come near it again
+        main = Walker([None])
+        main._special_off = True
+        assert main.special_approach(position=(100., 118.)) is None
+        assert len(main.walks) == len(special_catch.AROUND_TURNS)
+        for spot in main.walks:
+            assert np.hypot(spot[0] - 100, spot[1] - 118) == pytest.approx(special_catch.STAND_METRES)
 
 
 class TestName:

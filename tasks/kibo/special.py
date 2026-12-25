@@ -25,8 +25,8 @@ from module.base.lang import game_lang
 from module.base.words import has_any_word
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.marker import (
-    MARKER_RANGE, MARKER_RANGE_RIDE, SpecialMarker, is_minimap_plain, marker_bearing, marker_turn, minimap_special,
-    special_markers)
+    MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, SpecialMarker, is_minimap_plain, marker_bearing, marker_turn,
+    minimap_special, special_markers)
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.map.control.state import is_riding
 
@@ -138,6 +138,16 @@ class SpecialSight:
     on_rim: bool = False
 
     @property
+    def metres(self):
+        """
+        Returns:
+            int: Of its marker or plate, 0 if none was read or if it is none a marker tells: one with 549 m read for 54
+                was kept as another kibo 530 m off, and gone back to (12-25)
+        """
+        metres = self.marker.distance if self.marker is not None else 0
+        return metres if metres <= MARKER_FAR else 0
+
+    @property
     def position(self):
         """
         Returns:
@@ -149,14 +159,14 @@ class SpecialSight:
             return self.on_minimap
         if self.on_minimap is not None and self.here is not None:
             # On the rim its direction, how far the marker tells
-            farther = max(self.marker.distance / max(math.dist(self.here, self.on_minimap), 1.), 1.)
+            farther = max(self.metres / max(math.dist(self.here, self.on_minimap), 1.), 1.)
             return (self.here[0] + (self.on_minimap[0] - self.here[0]) * farther,
                     self.here[1] + (self.on_minimap[1] - self.here[1]) * farther)
-        if self.here is None or self.camera is None or not self.marker.distance or self.marker.side:
+        if self.here is None or self.camera is None or not self.metres or self.marker.side:
             return None
         bearing = math.radians(marker_bearing(self.marker, self.camera))
-        return (self.here[0] + self.marker.distance * math.sin(bearing),
-                self.here[1] + self.marker.distance * math.cos(bearing))
+        return (self.here[0] + self.metres * math.sin(bearing),
+                self.here[1] + self.metres * math.cos(bearing))
 
     @property
     def about(self):
@@ -164,12 +174,11 @@ class SpecialSight:
         Returns:
             tuple[float, float] | None: `position`, for a marker at the edge of the screen its distance to that side
         """
-        if self.position is not None or self.marker is None or not self.marker.distance \
-                or self.here is None or self.camera is None:
+        if self.position is not None or not self.metres or self.here is None or self.camera is None:
             return self.position
         bearing = math.radians(self.camera + marker_turn(self.marker))
-        return (self.here[0] + self.marker.distance * math.sin(bearing),
-                self.here[1] + self.marker.distance * math.cos(bearing))
+        return (self.here[0] + self.metres * math.sin(bearing),
+                self.here[1] + self.metres * math.cos(bearing))
 
 
 COMPASS = ('北', '东北', '东', '东南', '南', '西南', '西', '西北')

@@ -54,6 +54,10 @@ WORD_REACH = (60, 16)
 TRACK_REACH = (170, 110)
 # Skill buttons glow in the same colours, also left of them
 HUD_AREAS = ((880, 340, 1280, 720), (750, 500, 880, 720))
+# The same in star-link mode: nothing at the top and the right edge, only the throw button and what is around it. A kibo
+# at arm's length has its plate there (12-25: the word at 148 and 1147 px across, neither was looked at)
+STAR_AREA = (110, 10, 1270, 600)
+STAR_HUD_AREAS = ((950, 430, 1280, 720),)
 # Around the HP bar of an enemy: the word is above its level, px left and right of the bar's middle, above its top
 BAR_SIDES = 95
 BAR_ABOVE = 62
@@ -117,8 +121,14 @@ def is_special_word(text):
     return same >= 4 and 2 * same / (len(text) + len(WORD)) >= 0.6
 
 
-def glow_candidates(image, area=PLATE_AREA, share=GLOW_SHARE):
+def glow_candidates(image, area=PLATE_AREA, share=GLOW_SHARE, hud=HUD_AREAS):
     """
+    Args:
+        image: Screenshot, RGB
+        area (tuple): Where to look
+        share (float): Of both ends that has to be coloured
+        hud (tuple[tuple]): Areas in it that are left out
+
     Returns:
         list[tuple[int, int]]: Points with teal to the left and purple to the right, best first
     """
@@ -135,7 +145,7 @@ def glow_candidates(image, area=PLATE_AREA, share=GLOW_SHARE):
         left, right = cv2.boxFilter(teal, -1, size), cv2.boxFilter(purple, -1, size)
         part = best[:, reach:-reach]
         np.maximum(part, np.minimum(left[:, :-2 * reach], right[:, 2 * reach:]), out=part)
-    for hx1, hy1, hx2, hy2 in HUD_AREAS:
+    for hx1, hy1, hx2, hy2 in hud:
         best[max(hy1 - y1, 0):max(hy2 - y1, 0), max(hx1 - x1, 0):max(hx2 - x1, 0)] = 0
     points = []
     while len(points) < GLOW_CANDIDATES:
@@ -238,8 +248,8 @@ def special_plate_read(image, plate):
 
 def track_special(image, plate):
     """
-    The glow of a word that was read a moment ago, ~3 ms where a reading takes half a second. It is no proof, before a
-    card flies the word is read again.
+    The glow of a word that was read a moment ago in star-link mode, ~3 ms where a reading takes half a second. It is no
+    proof, before a card flies the word is read again.
 
     Args:
         image: Screenshot, RGB
@@ -249,25 +259,26 @@ def track_special(image, plate):
         SpecialPlate | None:
     """
     (x, y), (dx, dy) = plate.point, TRACK_REACH
-    area = (max(x - dx, PLATE_AREA[0]), max(y - dy, PLATE_AREA[1]),
-            min(x + dx, PLATE_AREA[2]), min(y + dy, PLATE_AREA[3]))
+    area = (max(x - dx, STAR_AREA[0]), max(y - dy, STAR_AREA[1]),
+            min(x + dx, STAR_AREA[2]), min(y + dy, STAR_AREA[3]))
     if area[2] - area[0] < 120 or area[3] - area[1] < 60:
         return None
-    points = glow_candidates(image, area)
+    points = glow_candidates(image, area, hud=STAR_HUD_AREAS)
     return replace(plate, point=min(points, key=lambda p: math.dist(p, plate.point))) if points else None
 
 
-def special_plates(image, area=PLATE_AREA):
+def special_plates(image, area=PLATE_AREA, hud=HUD_AREAS):
     """
     Args:
         image: Screenshot, RGB
-        area (tuple): Where to look
+        area (tuple): Where to look, STAR_AREA in star-link mode
+        hud (tuple[tuple]): Areas in it that are left out, STAR_HUD_AREAS there
 
     Returns:
         list[SpecialPlate]:
     """
     plates = []
-    for point in glow_candidates(image, area):
+    for point in glow_candidates(image, area, hud=hud):
         plate = read_special(image, point)
         # Two glows can belong to one word
         if plate is not None and all(math.dist(plate.point, other.point) > plate.width for other in plates):
