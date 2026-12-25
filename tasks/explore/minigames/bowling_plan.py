@@ -240,9 +240,11 @@ STILL_VIEW = 6.
 BACK_AFTER = 8.
 # Mean difference up to which that is possible: 19.9 at 3.4° beside it, 28 from the plaza where the armadillo lay
 OTHER_VIEW = 24.
+# Seconds after a release until the game is believed that it did not take the roll: the counter still has it
+NOT_TAKEN = 10.
 
 
-def rear_view(ui, yaw, total, remaining, floor, reference=None, spec=None):
+def rear_view(ui, yaw, total, remaining, floor, reference=None, spec=None, released=None):
     """
     Wait for the view from the launch and read which way it looks.
 
@@ -251,6 +253,7 @@ def rear_view(ui, yaw, total, remaining, floor, reference=None, spec=None):
         remaining (int): Rolls left at most
         reference: Scene of the view the previous roll left from: the view must come back to it first
         spec: The board, None to go by the yaw alone
+        released (Timer): NOT_TAKEN, started at the last release. One roll more than `remaining` counts after it
 
     Returns:
         tuple[int, int, float, object] | None: (knocked, rolls left, the yaw, its scene), None without that view
@@ -268,7 +271,8 @@ def rear_view(ui, yaw, total, remaining, floor, reference=None, spec=None):
             previous = None
             continue
         state = read_rolls(image, total)
-        if state is None or not 0 < state[1] <= remaining or state[0] < floor:
+        most = remaining + bool(released is not None and released.reached())
+        if state is None or not 0 < state[1] <= most or state[0] < floor:
             previous = None
             continue
         if state[0] == total:

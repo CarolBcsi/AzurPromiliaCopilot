@@ -847,45 +847,67 @@ def _planned_turns(ui, spec, total, rolls):
     Three rolls along the lanes of bowling_rolls. All three are always taken: the challenge only ends after the last
     one, and only a round played to its end counts for the region.
     """
-    from tasks.explore.minigames.bowling_plan import PUSH, PUSHES, SAFE_CHARGE, charged_roll, rear_view, turn_to
+    from tasks.explore.minigames.bowling_plan import (NOT_TAKEN, PUSH, PUSHES, SAFE_CHARGE, charged_roll, rear_view,
+                                                      turn_to)
 
     yaw = ui._bowling_yaw
-    reference = None
+    reference = released = None
     knocked, left = 0, 3
     needed = 1
-    while left:
-        view = rear_view(ui, yaw, total, left, knocked, reference, spec)
+    # With three stars down a roll can only lose them: a weak one, unless the game turns out not to take such rolls
+    weak, taken = False, True
+    # Rolls the game does not take come again, but not for ever
+    for _ in range(5):
+        view = rear_view(ui, yaw, total, left, knocked, reference, spec, released)
         if view is None:
             logger.warning(f'T19 pl={spec.id}: no settled rear view for roll {4 - left}')
             if ui.is_in_main():
-                return finish_bowling(ui, spec, total, knocked)
-            if not (ui.appear(MG_BOWLING_ROLL) and ui._mg_is_challenge_hud()):
+                break
+            if not _launch_shown(ui):
                 return FAILED
+            weak = taken and knocked >= spec.target_3star_score
             logger.info(f'T19 pl={spec.id}: roll {4 - left} from the current view to finish the round')
-            charged_roll(ui)
+            charged_roll(ui, charge=SAFE_CHARGE if weak else None)
             reference = None
         else:
+            ours = left
             knocked, left, yaw, reference = view
             if knocked == total:
                 return finish_bowling(ui, spec, total, knocked)
+            if left > ours:
+                logger.warning(f'T19 pl={spec.id}: the game did not take the last roll{", a weak one" if weak else ""}')
+                taken = taken and not weak
             lane, after, stays = rolls.next(3 - left, knocked)
-            safe = knocked >= spec.target_3star_score
+            weak = taken and knocked >= spec.target_3star_score
             logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {4 - left} along {lane:.1f}°, view {yaw:.1f}°, '
-                        f'{after:.1f} down after it, {stays:.0%} inside{", a weak one" if safe else ""}')
+                        f'{after:.1f} down after it, {stays:.0%} inside{", a weak one" if weak else ""}')
             for push in range(needed, PUSHES + 1):
                 # The line on the ground was only seen at the first roll: the others are pushed as long as that one
                 needed = push
                 turn_to(ui, lane, yaw, PUSH * push)
                 ui._mg_settle(.5)
                 # The last one goes, whatever the line on the ground says
-                if charged_roll(ui, charge=SAFE_CHARGE if safe else None,
+                if charged_roll(ui, charge=SAFE_CHARGE if weak else None,
                                 wanted=None if push == PUSHES else angle_diff(lane, yaw)):
                     break
                 ui._mg_settle(.5)
+                if not _launch_shown(ui):
+                    logger.warning(f'T19 pl={spec.id}: the cancelled roll went')
+                    break
+        released = Timer(NOT_TAKEN).start()
         left -= 1
-        if left:
-            ui._mg_settle(3.)
-    return finish_bowling(ui, spec, total, knocked, Timer(ROUND_ENDS).start())
+        if not left:
+            break
+        ui._mg_settle(3.)
+    # A weak roll does not leave the area, whenever the world is back
+    ends = Timer(ROUND_ENDS)
+    if not weak:
+        ends = ends.start() if not left else None
+    return finish_bowling(ui, spec, total, knocked, ends)
+
+
+def _launch_shown(ui):
+    return ui.appear(MG_BOWLING_ROLL) and ui._mg_is_challenge_hud()
 
 
 def _play_turns(ui, spec, lanes, rolls=None):
