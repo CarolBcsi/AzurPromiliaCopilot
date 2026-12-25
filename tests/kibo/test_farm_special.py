@@ -178,6 +178,36 @@ def test_no_plate_and_a_special_one_near(main, species, bar):
     assert main.farm_wild_spot(spot, goal=5) == 'missed' and main.catch.called
 
 
+@pytest.mark.parametrize('special', [False, True])
+def test_a_bar_of_an_earlier_view_is_a_kibo_there(main, special):
+    # Live 12-25: two camps of bats attacked at the landing. The last view of the look had no bar, booked as empty
+    order = []
+
+    def look(**kwargs):
+        main.kibo_bar_bearing = 20.
+        return None
+
+    main.kibo_look, main.field_tap = look, Mock()
+    main.camera_set = lambda bearing, threshold: order.append(bearing)
+    main.is_special_here = lambda census: order.append(('special', census)) or special
+    main.farm_special_spot = Mock(return_value='special')
+    assert main.farm_wild_spot(camp(), goal=5) == ('special' if special else 'missed')
+    assert order == [20., ('special', True)] and main.kibo_spot_sighted
+    if special:
+        main.farm_special_spot.assert_called_once_with('SPECIAL', 20.)
+        main.catch.assert_not_called()
+    else:
+        # Star-link and nothing else
+        assert main.catch.call_args.kwargs['use_plates'] is False and main.catch.call_args.kwargs['goal'] == 5
+        main.field_tap.assert_not_called()
+
+
+def test_a_bar_of_an_earlier_view_is_nothing_to_the_farm(main):
+    main.kibo_look = lambda **look: setattr(main, 'kibo_bar_bearing', 20.)
+    assert main.farm_wild_spot(camp()) == 'none'
+    main.catch.assert_not_called()
+
+
 def test_a_plain_one_is_the_farm_s(main, monkeypatch):
     monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '普隆')
     monkeypatch.setattr(main, '_special_react', Mock(side_effect=AssertionError('No special kibo here')))

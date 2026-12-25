@@ -1205,7 +1205,8 @@ class KiboFarmMixin(WalkLimitMixin):
             goal (int): Star-link catches wanted of a species: kibo whose plate names one that has them are passed
                 over, and no card goes on one whose lock panel shows them. None to catch any
             pack (bool): If one was caught here just now: a short look, see kibo_look(). One that fights her is left,
-                star-link mode stays shut for it
+                star-link mode mostly stays shut for it. The first look of the collection does try it, with star-link
+                only: the way here was longer than the 10 s of a button that does nothing
 
         Returns:
             str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused', 'full' (see goal),
@@ -1291,12 +1292,23 @@ class KiboFarmMixin(WalkLimitMixin):
         elif pack and self.kibo_bar_bearing is not None:
             # A bar has no name: a special kibo is up to its own settings
             return self.farm_special_spot('SPECIAL', self.kibo_bar_bearing) if self.is_special_here() else 'none'
-        elif (bar := self._kibo_spot_has_aggro_bar()) or (
+        elif (bar := self._kibo_spot_has_aggro_bar() or goal is not None and self.kibo_bar_bearing is not None) or (
                 spot.species is not None and spot.species.id in PLATELESS_SPECIES):
             self.kibo_sighted = None
+            at = None
+            if goal is not None and bar:
+                # It attacked before she looked: a camp that is there. Live 12-25 10:44 and 10:54, bats at both of
+                # their stops, their bars in the second view, and the camps were booked as empty
+                self.kibo_spot_sighted = True
+                at = self.kibo_bar_bearing
+            if at is not None:
+                # Turned to before the look for a special one: that shows on the screen it stands on
+                self.joystick.camera_rest()
+                self.camera_set(at, threshold=10)
+                self.device.screenshot()
             if self.is_special_here(census=bar):
                 # What comes at her has no name, and the sweep takes what is under the crosshair
-                return self.farm_special_spot('SPECIAL', None)
+                return self.farm_special_spot('SPECIAL', at)
             if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target):
                 return 'strong'
             if self._kibo_spot_has_aggro_bar():

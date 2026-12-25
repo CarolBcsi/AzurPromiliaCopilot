@@ -498,7 +498,8 @@ class KiboCatch(
             wanted (callable): plate -> bool, plates it refuses are passed over; None to take any
             pack (bool): After a catch. The others of a camp (1 to 3 kibo) stand near and mostly fight her, with an HP
                 bar instead of the plate: the look ends at the first bar, `kibo_bar_bearing`. In 6 of 6 looks round
-                after a catch (12-25) nothing had a plate, 13 to 15 s each, and a kibo with a bar hit her in 5
+                after a catch (12-25) nothing had a plate, 13 to 15 s each, and a kibo with a bar hit her in 5.
+                Without it a plate in a later view comes first, `kibo_bar_bearing` is the first bar if there is none
 
         Returns:
             float | None: World bearing of the kibo nearest to the middle of the screen, None if none in sight
@@ -529,11 +530,13 @@ class KiboCatch(
             plates = catch_plates(self.device.image)
             if wanted is not None:
                 plates = [p for p in plates if wanted(p)]
-            if pack and not plates and camera is not None and (bars := self._kibo_spot_bars()):
+            if not plates and camera is not None and self.kibo_bar_bearing is None and (bars := self._kibo_spot_bars()):
                 bar = bars[0]
                 self.kibo_bar_bearing = self._kibo_bearing(camera, bar.x + bar.w / 2)
-                logger.info(f'In a fight after the catch, no more looks: {bars}')
-                break
+                if pack:
+                    logger.info(f'In a fight after the catch, no more looks: {bars}')
+                    break
+                logger.info(f'HP bar at bearing {self.kibo_bar_bearing:.0f}: {bars}')
             if not plates or camera is None:
                 if not more:
                     break
@@ -544,6 +547,7 @@ class KiboCatch(
                         + (f', {plate.name} by its name' if plate.level else ''))
             self.kibo_sighted = {'plate_y': plate.icon[1], 'bearing': round(bearing)}
             self.kibo_sighted_plate = plate
+            self.kibo_bar_bearing = None
             return bearing
         logger.info('No kibo in sight')
         self.kibo_sighted_plate = None
@@ -626,7 +630,7 @@ class KiboCatch(
 
     def _kibo_spot_bars(self) -> list:
         img = getattr(getattr(self, 'device', None), 'image', None)
-        return enemy_bars(img) if img is not None else []
+        return enemy_bars(img, near=True) if img is not None else []
 
     def _kibo_spot_has_aggro_bar(self) -> bool:
         return bool(self._kibo_spot_bars())
