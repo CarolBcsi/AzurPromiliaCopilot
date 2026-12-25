@@ -3,6 +3,7 @@ import pytest
 from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.config.config import Config
+from tasks.combat import boss_count
 from tasks.combat.field import FieldCombat
 from tasks.combat.world_fight import WorldFight, WorldFightOver, elite_boss, elite_options
 from tasks.daily.activity import QuestRow
@@ -144,6 +145,7 @@ class TestWorldFightRoute:
 
     def test_elites_without_fights_left(self, stub, tmp_path, monkeypatch):
         # Asked at the teleport of each leg: an elite with 0 left is not walked to, its neighbour still is
+        monkeypatch.setattr(boss_count, 'RESET_QUIET', 0)  # Not asked in the minutes after 04:00
         record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         legs = [[elite_boss(t).id for t in leg.targets] for leg in stub.world_fight_plans(record)[0].legs]
         pair = next(leg for leg in legs if len(leg) == 2)
