@@ -202,7 +202,7 @@ def test_t06_no_unconfirmed_start_or_second_throw(monkeypatch, reason):
         ui.device.click.assert_not_called()
 
 
-@pytest.mark.parametrize('tick, expected', [(True, DONE), (False, SKIP), (None, SKIP)])
+@pytest.mark.parametrize('tick, expected', [(True, DONE), (None, SKIP)])
 def test_t06_pl10113_without_a_sprite_reads_the_radar_tick_and_never_throws(monkeypatch, tick, expected):
     from tasks.explore.minigames import wind_contact
 
@@ -213,6 +213,21 @@ def test_t06_pl10113_without_a_sprite_reads_the_radar_tick_and_never_throws(monk
     assert ui._mg_move_to.call_args.args[1] == (293.54, -338.08, 144.73)
     ui.device.click.assert_not_called()
     ui.follower_set.assert_not_called()
+
+
+def test_t06_pl10113_an_open_tent_is_played_as_every_other_board(monkeypatch):
+    from tasks.explore.minigames import wind_contact
+
+    ui, spec, starter = _entry(10113)
+    monkeypatch.setattr(runner, 'find_safe_interact_row',
+                        lambda *a, **k: ('调查', 'sign') if ui.device.click.called else None)
+    monkeypatch.setattr(wind_contact, 'read_lower_tick', lambda ui_: False)
+    assert wind.start_trail(ui, spec, starter) is True
+    # 22.4 m back: a walk of 1.3 m/s would run out of time 7 m before the sign
+    back = ui._mg_move_to.call_args
+    assert back.args[1] == spec.object_world_pos(starter)
+    assert back.kwargs.get('speed') != 'walk' and back.kwargs['timeout'] >= 12.
+    assert [a.args[0] for a in ui.device.click.call_args_list] == [wind.FIGHT_KIBO, 'sign']
 
 
 def test_t06_pl10191_the_nest_header_does_not_block_the_sign(monkeypatch):
