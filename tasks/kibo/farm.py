@@ -1274,6 +1274,9 @@ class KiboFarmMixin(WalkLimitMixin):
         """
         self.farm_near_only = False
         if not self.world_held and self.farm_is_at_spot(spot):
+            if self.kibo_stand is not None and math.dist(self.kibo_stand.camp, spot.position) > SAME_CAMP:
+                # Of the camp before, a look here must not lead into that one
+                self.kibo_stand = None
             return True
         stand = self.kibo_stand_plan(spot.plane, spot.position, spot.target) if spot.kind != 'boss' else None
         if spot.kind == 'boss' and self.is_in_main():

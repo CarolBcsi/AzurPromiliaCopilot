@@ -1,5 +1,6 @@
 """Standing outside of the alarm of kibo that attack by themselves"""
 import math
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -182,7 +183,8 @@ class TestLook:
         main = There()
         plates[:] = [main]
         main.is_special_here = lambda census=True: True
-        assert main.kibo_look() is None and main.log == ['to 0']
+        # A look round for it, and not a step nearer
+        assert main.kibo_look() is None and main.log[0] == 'to 0' and set(main.log[1:]) == {'turn'}
 
     def test_the_wanted_one_first(self, plates):
         main = There(['kibo'])
@@ -233,6 +235,9 @@ class TestWay:
         assert main.farm_goto_spot(spot) and len(main.log) == 1
         main.minimap.position = (30., 0.)
         assert main.kibo_stand_here() is None and not main.farm_is_at_spot(spot)
+        # At another camp near by without a walk
+        assert main.farm_goto_spot(replace(spot, key='other', position=(28., 0.))) and len(main.log) == 1
+        assert main.kibo_stand is None
 
     def test_not_reached(self, main, spot):
         main.reached[STAND.position] = False

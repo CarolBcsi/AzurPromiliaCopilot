@@ -181,7 +181,6 @@ class KiboCatch(
     kibo_level = 0
     # {(plane, species id): the slot a catch of it ended with}, 'cheapest' starts there the next time
     _kibo_card_min = None
-    # The Stand the walk to a stop of the route leads to
     # Kibo met on the way: 'catch' stops the walk and catches, 'observe' only writes them in the log, '' off.
     # kibo_hunt() turns it to 'catch' while it runs, the farm modes walk to their own targets
     kibo_on_way = ''
@@ -587,9 +586,11 @@ class KiboCatch(
         stand = self.kibo_stand_here()
         if stand is not None:
             bearing = self._kibo_look_stand(stand, wanted)
-            # Behind something, or nobody there: only from the middle an empty camp is one
-            if bearing is not None or pack or self.kibo_bar_bearing is not None or not self.kibo_stand_into():
+            if bearing is not None or pack or self.kibo_bar_bearing is not None:
                 return bearing
+            # Behind something, or nobody there: only from the middle an empty camp is one. With a special kibo here she
+            # stays and looks round for it
+            self.kibo_stand_into()
         # The first step is not measured yet, a bit less
         turned, last, ask = 0, None, KIBO_LOOK_STEP - 4
         for k in range(KIBO_LOOKS):
