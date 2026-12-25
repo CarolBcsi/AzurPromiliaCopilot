@@ -11,6 +11,7 @@ import typing_extensions as e
 class Home(a.GroupBase):
     RunInterval: e.Annotated[int, m.Meta(ge=1, le=24)] = 4
     CoinGuide: bool = False
+    PlainDishes: bool = False
     SellBoosted: bool = False
     SellSurplus: bool = False
 
@@ -204,7 +205,7 @@ class HomeOrder(a.GroupBase):
     Refresh: bool = True
 
 
-LITERAL_HomeLoop_Mode = t.Literal['off', 'dry_run']
+LITERAL_HomeLoop_Mode = t.Literal['off', 'dry_run', 'run']
 
 
 class HomeLoop(a.GroupBase):

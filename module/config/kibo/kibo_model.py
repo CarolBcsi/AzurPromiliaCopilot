@@ -115,6 +115,7 @@ class KiboCollect(a.GroupBase):
     Area: LITERAL_KiboCollect_Area = 'all'
     MapOrder: LITERAL_KiboCollect_MapOrder = 'lowest'
     Card: LITERAL_KiboCatch_Card = 'cheapest'
+    WildEggs: bool = True
     CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 20
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 30
 

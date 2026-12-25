@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import numpy as np
 from alasio.base.timer import Timer
 
-from tasks.explore.minigames import race, race_pilot
+from tasks.explore.minigames import race, race_look, race_pilot
 from tasks.explore.minigames.data import minigame_spec
-from tasks.explore.minigames.race_pilot import Marker
+from tasks.explore.minigames.race_look import Marker
 
 # 10041, between seeds 6 and 7: a trunk across the way, from x to x at z, its half width by height. Out of the places of
 # five recorded rounds (12-18 to 12-24). Pushed against it the mount stands still, or goes along it at SLIDE m/s with
@@ -22,6 +22,10 @@ FEET = 2.75
 CRATE = 563.6, 473., 5., 210.
 # The canopy south-east of it, x, z, radius and height: with the button held for 6 s the mount stayed under it
 ROOF = (-51.5, -375.5, 2., 107.6)
+# 12061, 12-25 07:25:08-26:10: the ornament of stone under seed 4. She got under what juts out of it, 7 m under the seed
+# and 5.5 m aside, was held up there and pushed against its foot, to the end of the round. How far the foot and what
+# juts out reach from the seed, and their height under it, metres
+STATUE = 5., 9., 7., 3.
 
 
 def trunk_width(height):
@@ -49,13 +53,14 @@ class Mount:
 
     def __init__(self, clock, pl, *, seed=0, look=.28, think=.17, slow=.05, delay=.29, ease=1., pickup=3.2, upright=1.6,
                  noise=.3, rings=2.2, misread=.02, lasting=.5, floor=3., trunk=False, skip=(), wall=None, roof=None,
-                 blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0.):
+                 blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0., plain=None, stray=0.,
+                 wings=0., statue=None, begun=0, place=None, dead=0., kept=0., frozen=False):
         self.clock, self.framed = clock, clock.now
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.random = random.Random(seed)
         # Seconds from frame to frame, `slow` of them take twice as long, and until the pilot acts on it
         self.look, self.think, self.slow = look, think, slow
-        self.pace, self.tilt = pace, pitch or race_pilot.CAMERA_PITCH
+        self.pace, self.tilt = pace, pitch or race_look.CAMERA_PITCH
         self.delay, self.ease, self.noise = delay, self.EASE * ease, noise
         # How near a seed counts, metres aside, and above or below
         self.pickup, self.upright = pickup, upright
@@ -69,12 +74,27 @@ class Mount:
         self.wall = wall or (CRATE if pl == 20039 else None)
         # Of the looks with the marker on the lower edge: the stars of a chest cover it
         self.hide = hide
+        # Of the looks near the seed: her wings are behind the marker or over it (12-24 and 12-25: 26 to 44 of 100 looks
+        # within 8 m had no marker with its range)
+        self.wings = wings
+        # The seed that stands over a STATUE, counted from 1
+        self.statue = statue
+        # Of the presses of a flight button that are held, and of the releases: the game never sees it (12061, 12-25
+        # 05:39:32 and 06:57:46)
+        self.dead, self.kept = dead, kept
+        # The speed on the HUD is read once and taken for every later one
+        self.frozen = frozen
+        # Where the minimap finds her only by a search of the whole map, every fourth look, unconfirmed: x, z, radius
+        self.plain = plain
+        # Of a look: the minimap takes a place 50 m on that looks the same for hers, until it is told otherwise
+        self.stray, self.strayed = stray, None
         # The cone reads up to this far off the view and drifts, and the other way round on some frames, from to
         self.cone, self.cone_error, self.flip = cone, 0., flip
         # A stick held from the countdown on does nothing until it is pressed again (20134)
         self.held = held
         # She starts this much higher than believed
-        self.pos = list(self.course.start)
+        self.pos = list(place or self.course.start)
+        self.believed = self.pos[2] if place else None
         self.pos[2] += lift
         # Direction she flies or looks, up or down, and speed along it
         self.yaw, self.pitch, self.speed = self.random.uniform(0, 360), 0., 0.
@@ -88,16 +108,17 @@ class Mount:
         # The view, and the turns of it under way: (from when, degrees)
         self.yawed, self.turns = self.random.uniform(0, 360), []
         self.camera = self.view - 3.
-        self.speeds = []
+        self.speeds, self.stood = [], None
         # Any seed at any time: the counter shows how many, the marker the first one left. Those of `skip`, counted
         # from 1, are passed too far aside once
-        self.got = []
+        self.got = list(range(begun))
+        self.begun = begun
         self.skip = {i - 1 for i in skip}
         self.inside = set()
         self.frame = 0
         self.ui = SimpleNamespace(
             device=SimpleNamespace(image=None, stuck_record_clear=lambda: None),
-            minimap=SimpleNamespace(update=self.fix),
+            minimap=SimpleNamespace(update=self.fix, pending=None, reckon=self.reckon),
             is_in_main=lambda: True, is_field_combat=lambda: False, appear=lambda *a, **k: False,
             match_white=lambda *a, **k: False, is_flying=lambda: True,
             _mg_is_challenge_hud=lambda: self.count < len(self.course.seeds),
@@ -113,8 +134,14 @@ class Mount:
         monkeypatch.setattr(race_pilot, 'read_speed', self.hud_speed)
         monkeypatch.setattr(race_pilot, 'read_markers', self.markers)
         monkeypatch.setattr(race_pilot, 'fly_pulse', self.pulse)
+        if hasattr(race_pilot, 'read_button'):
+            monkeypatch.setattr(race_pilot, 'read_button', self.held_button)
+            monkeypatch.setattr(race_pilot, 'fly_wait', lambda device, seconds: self.clock.tick(seconds))
+        if hasattr(race_pilot, 'Scene'):
+            monkeypatch.setattr(race_pilot.Scene, 'still', self.still)
         timer = Timer(self.course.limit).start()
-        return race_pilot.Pilot(self.ui, self.course, timer, self).run(), timer.current_time()
+        pilot = race_pilot.Pilot(self.ui, self.course, timer, self, index=self.begun, height=self.believed)
+        return pilot.run(), timer.current_time()
 
     @property
     def count(self):
@@ -151,17 +178,22 @@ class Mount:
         self.held = False
 
     def fly_up_hold(self):
-        self.lift = 1
+        self.lift = 0 if self.random.random() < self.dead else 1
         self._send()
 
     def fly_down_hold(self):
-        self.lift = -1
+        self.lift = 0 if self.random.random() < self.dead else -1
         self._send()
 
     def fly_vertical_release(self):
-        if self.lift:
+        if self.lift and self.random.random() >= self.kept:
             self.lift = 0
             self._send()
+
+    def held_button(self, image):
+        """The flight button held down in the game as the picture shows it, .1 to .2 s until that is clear"""
+        states = {[i for i in self.inputs if i[0] <= self.time - ago][-1][2] for ago in (0., .15)}
+        return states.pop() if len(states) == 1 else None
 
     def action_keepalive(self):
         pass
@@ -215,6 +247,8 @@ class Mount:
                     self.pos[2] = min(self.pos[2], self.roof[3])
             if self.trunk:
                 self._beside_trunk(before, dt)
+            if self.statue:
+                self._beside_statue(before)
             if self.floor is not None:
                 self.pos[2] = max(self.pos[2], self._ground() - self.floor)
             self._collect()
@@ -263,6 +297,29 @@ class Mount:
         self.pos = [before[0] + along * dt, middle + math.copysign(max(off, trunk_width(y)), before[1] - middle), y]
         self.velocity = [0., 0.]
 
+    def _beside_statue(self, before):
+        """Something round that is wider at its top: nobody gets through it, nor up through what juts out"""
+        seed = self.course.seeds[self.statue - 1]
+        foot, wide, low, top = STATUE
+        off, was = math.dist(self.pos[:2], seed[:2]), math.dist(before[:2], seed[:2])
+        low, top = seed[2] - low, seed[2] - top
+        if off >= wide or self.pos[2] >= top or off >= foot and self.pos[2] <= low:
+            return
+        if before[2] >= top:
+            self.pos[2] = top
+        elif was >= wide or was >= foot and off < foot:
+            # Against it
+            self.pos[:2] = before[:2]
+            self.velocity = [0., 0.]
+            off = was
+        if foot <= off < wide and before[2] <= low:
+            self.pos[2] = min(self.pos[2], low)
+
+    def still(self, image, now):
+        """If the picture is the one of the last look, but for her wings"""
+        last, self.stood = self.stood, (*self.pos, self.view)
+        return last is not None and math.dist(last[:3], self.pos) < .1 and abs(turn(last[3] - self.view)) < .5
+
     def loop(self, **kwargs):
         self.framed = self.clock.now
         while self.frame < 6000:
@@ -289,11 +346,23 @@ class Mount:
             return wrong
         return None
 
-    def fix(self, image, rotation=False):
+    def reckon(self, place, radius):
+        self.strayed = None
+
+    def fix(self, image, rotation=False, near=None):
         self.clock.tick(self.think * self.random.uniform(.8, 1.2))
         if self.blind and self.misreads('place', lambda: True, self.blind):
             return SimpleNamespace(position=None, plane=100000, camera=None, local=False, similarity=.3, inlier=.1)
         noise = self.random.uniform(-self.noise, self.noise), self.random.uniform(-self.noise, self.noise)
+        self.ui.minimap.pending = None
+        plain = self.plain is not None and math.dist(self.pos[:2], self.plain[:2]) < self.plain[2]
+        if plain and near is not None and math.dist(self.pos[:2], near[0]) < near[1]:
+            # The best place of those near is hers, or some metres along the roof
+            noise = 5. * noise[0], 5. * noise[1]
+        elif plain:
+            if self.frame % 4 == 0:
+                self.ui.minimap.pending = self.pos[0] + noise[0], self.pos[1] + noise[1]
+            return SimpleNamespace(position=None, plane=100000, camera=None, local=False, similarity=0., inlier=0.)
         if self.cone:
             self.cone_error = max(-self.cone, min(self.cone, self.cone_error + self.random.uniform(-8., 8.)))
         camera = (self.view + self.random.uniform(-4., 4.) + self.cone_error) % 360
@@ -302,8 +371,13 @@ class Mount:
         off = self.misreads('cone', lambda: self.random.choice((-1, 1)) * self.random.uniform(60, 110))
         if off is not None:
             camera = (camera + off) % 360
+        if self.strayed is None and self.random.random() < self.stray * self.look:
+            angle = self.random.uniform(0., 2. * math.pi)
+            self.strayed = 50. * math.sin(angle), 50. * math.cos(angle)
+        if self.strayed is not None:
+            noise = self.strayed
         return SimpleNamespace(position=(self.pos[0] + noise[0], self.pos[1] + noise[1]), plane=100000,
-                               camera=camera, local=True, similarity=.95, inlier=.8)
+                               camera=camera, local=True, similarity=.95, inlier=.8, near=plain)
 
     def markers(self, image, ranged=True):
         """The flight camera 6 m behind the rider at its height, 7.5 degrees down, along the camera yaw."""
@@ -325,11 +399,14 @@ class Mount:
         y = 360 - 623.5 * up / abs(depth) + self.random.uniform(-15, 15)
         # Out of the view: on the edge ellipse towards the seed, behind the camera on its true side (157 degrees to the
         # left of the view it was drawn at (235, 418), 10041 12-24 15:45:47-46:22)
-        cx, cy, a, b = race_pilot.MARKER_EDGE
+        cx, cy, a, b = race_look.MARKER_EDGE
         radius = math.hypot((x - cx) / a, (y - cy) / b)
         if radius > 1. or depth < 0:
             x, y = cx + (x - cx) / radius, cy + (y - cy) / radius
         if y > cy + .6 * b and (radius > 1. or depth < 0) and self.misreads('hidden', lambda: True, self.hide):
+            return []
+        near = math.dist(self.pos[:2], seed[:2])
+        if near < 25. and self.misreads('wings', lambda: True, self.wings * (1. if near < 8. else .5)):
             return []
         x, y = int(x), int(y)
         # From her feet, cut to whole metres
@@ -345,6 +422,8 @@ class Mount:
             return wrong
         return self.count, total - self.count, total
 
-    def hud_speed(self, image):
+    def hud_speed(self, image, now=None):
         """In m/s, .3 s behind her place"""
+        if self.frozen:
+            return 8.05
         return round(next((v for t, v in reversed(self.speeds) if t <= self.time - .3), 0.), 2)

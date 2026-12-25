@@ -13,14 +13,16 @@ from module.base.server_day import RESET_HOUR, server_day, server_now
 from module.base.words import has_word
 from module.config.config_file import ConfigFile
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
+from tasks.home.building import idle_stations
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeLaborType
-from tasks.home.loop.catalog import item_products, recipe_key
+from tasks.home.loop.catalog import CRAFT_SATIETY, item_products, recipe_key
 from tasks.home.loop.daily import HomeDaily, game_days
 from tasks.home.loop.day import MINED, item_name, loop_day
+from tasks.home.loop.economy import BASE_SATIETY
 from tasks.home.loop.gather import gathering_placed, labour_gaps, main_good, ranch_worth
-from tasks.home.loop.plan import horizon_hours, loop_plan, station_recipes
+from tasks.home.loop.plan import horizon_hours, loop_plan, raw_goods, station_goods, station_recipes
 from tasks.home.loop.state import HomeState, key_of
-from tasks.home.order import ORDER_SUBMIT_DY
+from tasks.home.order import ORDER_RANKS, ORDER_SUBMIT_DY
 
 # The tasks whose Enable of the scheduler decides about a station: the player's switches stay in force
 STATION_TASKS = {2014: 'HomeMill', 10001: 'HomeCook', 2027: 'HomeCook'}
@@ -33,7 +35,7 @@ HOME_COIN = 103
 def loop_mode(config):
     """
     Returns:
-        str: HomeLoop.Mode, 'off', 'dry_run' or 'run'
+        str: HomeLoop.Mode, 'off', 'dry_run' or 'run' (home_loop_leads())
     """
     return home_arg(config, 'HomeLoop', 'Mode', 'off')
 
@@ -67,8 +69,10 @@ class HomeLoopNotes:
     loop_hatching = False
     # Satiety on the table when this visit came, None if not read
     loop_came = None
-    # key -> amount the orders, the forge, the buildings and the cards still take
-    loop_keep = {}
+    # Of the reads of this visit: hours since the last one, satiety gone from the table, and what was expected
+    loop_eaten = (0., 0, 0)
+    # key -> amount of the goods of the stations the characters need, see loop_records()
+    loop_needs = {}
     # [(recipe key, amount)] started on this visit
     loop_begun = ()
 
@@ -83,8 +87,9 @@ class HomeLoopNotes:
         self.loop_income = 0
         self.loop_week = None
         self.loop_came = None
+        self.loop_eaten = (0., 0, 0)
         self.loop_begun = []
-        self.loop_keep = {}
+        self.loop_needs = {}
         self.loop_hatching = False
         if getattr(self.config, 'is_template_config', False) or loop_mode(self.config) == 'off':
             return
@@ -125,6 +130,7 @@ class HomeLoopNotes:
         state.note_cost(f'task:{task}', seconds)
         state.note_visit(now)
         self.loop_mines()
+        self.loop_records()
         plots = self.loop_plots()
         plan = loop_plan(
             state, now, buildings=self.loop_buildings(), plots=plots,
@@ -153,6 +159,38 @@ class HomeLoopNotes:
                 self.loop_state.note_empty(building, 'worker', main_good(building))
             else:
                 self.loop_state.note_empty(building)
+
+    def loop_records(self):
+        """
+        What other records know of the raw goods no card of the chores shows: the bag as Planner read it, and the
+        counts of the order board. What was read later stays. The gear of the characters takes some of them, e.g.
+        密文轮盘, that is kept.
+        """
+        from tasks.home.order_plan import OrderRecord
+        from tasks.home.produce import item_recipe
+        from tasks.planner.model import plan_load
+        read = {key_of(key): seen for key, seen in OrderRecord(self.config).stock.items() if item_recipe(key) is None}
+        plan = plan_load(self.config)
+        if plan is not None:
+            for item, amount in plan.stock.items():
+                key = key_of(item)
+                # a bag not read to its end keeps the counts of an older day
+                if key in raw_goods() and plan.stock_full and plan.time > read.get(key, (0, 0))[1]:
+                    # what Grow used up since is still in the stock of the plan
+                    read[key] = max(amount - plan.spent.get(item, 0), 0), plan.time
+            self.loop_needs = {key_of(item): row.need for item, row in plan.rows().items()
+                              if key_of(item) in station_goods()}
+        for key, (amount, seen) in read.items():
+            last = self.loop_state.counts.get(key)
+            if last is None or last.time < seen:
+                self.loop_state.note_count(key, amount, now=seen, comes=True)
+
+    def loop_kept(self):
+        """
+        Returns:
+            dict[str, int]: Key -> amount the plan leaves alone
+        """
+        return dict(self.loop_needs)
 
     def loop_slots(self):
         """
@@ -200,6 +238,16 @@ class HomeLoopNotes:
             names = [name.strip() for name in names.split('>')]
         return [food.id for name in names if (food := HomeFood.find_or_none(name)) is not None]
 
+    def loop_ranks(self):
+        """
+        Returns:
+            list[int]: Levels of the orders the player has goods made for (HomeProduce.Orders)
+        """
+        names = self.config.cross_get('HomeProduce', 'HomeProduce', 'Orders', default=list(ORDER_RANKS))
+        if isinstance(names, str):
+            names = [name.strip() for name in names.split('>')]
+        return [ORDER_RANKS[name] for name in names if name in ORDER_RANKS]
+
     def loop_today(self, now=None):
         """
         Returns:
@@ -209,8 +257,8 @@ class HomeLoopNotes:
         now = int(time.time()) if now is None else now
         return loop_day(state, now, placed=self.loop_placed(), plots=self.loop_plots(),
                         player_level=known_player_level(self.config, default=0),
-                        hours=horizon_hours(state.gaps()), began=self.loop_begun, keep=self.loop_keep,
-                        foods=self.loop_foods())
+                        hours=horizon_hours(state.gaps()), began=self.loop_begun, keep=self.loop_kept(),
+                        foods=self.loop_foods(), ranks=self.loop_ranks())
 
     def loop_group_on(self, task, group):
         """If the task and the group of a chore are on"""
@@ -245,7 +293,7 @@ class HomeLoopNotes:
                 before[outlook.building] = (outlook.name, int(last['until']), last.get('cause', 'not_visited'),
                                             last.get('stops_by', ''))
         daily.count(now, before, table_empty=daily.satiety == 0 and self.loop_came == 0, income=self.loop_income,
-                    planned=planned)
+                    planned=planned, eaten=self.loop_eaten)
         daily.satiety = state.count('satiety')
         daily.save(plan)
         self.loop_empty = daily.day(game_days(now, now + 1)[0][0])['table_empty_h']
@@ -263,6 +311,9 @@ class HomeLoopNotes:
             state = 'stands still since' if o.stopped(plan.now) else 'until'
             logger.info(f'[Loop] {o.name} {state} {until}, {o.cause} {o.stops_by}'.rstrip())
         logger.attr('LoopFood', f'{plan.food_have} on the table, {plan.food_need} used in {plan.horizon:.1f} h')
+        hours, eaten, expected = self.loop_eaten
+        if hours >= 0.1:
+            logger.attr('LoopEaten', f'{eaten} in {hours:.1f} h, {expected:.0f} expected')
         logger.attr('LoopTable', f'at 0 for {self.loop_empty:.1f} h of the game day')
         # what the mines brought since the counts before, an ore no card showed on this visit is not in it
         logger.attr('LoopMines', {item_name(k): f'+{n} in {hours:.1f} h' for k, (n, hours) in
@@ -312,9 +363,25 @@ class HomeLoopNotes:
         # food is put on it by hand and by us: any amount within the capacity fits
         if self.loop_came is None:
             self.loop_came = current
+        self.loop_count_eaten(current)
         self.loop_state.table_max = total
         self.loop_state.counts.pop('satiety', None)
         self.loop_state.note_count('satiety', current)
+
+    def loop_count_eaten(self, current):
+        """
+        What the table lost since its last read beside what the plan expects of these hours, to judge its numbers by.
+        More on it than before is food, and an empty one does not tell how much was missing.
+        """
+        state = self.loop_state
+        last = state.counts.get('satiety')
+        if last is None or not 0 < current <= last.value or not 0 < state.crafts_since <= last.time:
+            return
+        now = time.time()
+        hours = (now - last.time) / 3600
+        expected = BASE_SATIETY * hours + CRAFT_SATIETY * state.crafted(last.time, now)
+        self.loop_eaten = tuple(
+            a + b for a, b in zip(self.loop_eaten, (hours, last.value - current, expected)))
 
     def get_order_coin(self, *args, **kwargs):
         coin = super().get_order_coin(*args, **kwargs)
@@ -413,6 +480,22 @@ class HomeLoopNotes:
         key = recipe_key(product)
         self.loop_state.credit[key] = self.loop_state.credit.get(key, 0) - amount
         self.loop_begun.append((key, amount))
+
+    def building_list_seen(self, ocr_results):
+        if self.loop_state is not None:
+            layout = self.building_layout()
+            for building, idle in idle_stations(ocr_results, layout.slots).items():
+                self.loop_state.note_ribbon(building, idle, HomeBuilding.find(building).queues)
+        return super().building_list_seen(ocr_results)
+
+    def cook_card_seen(self, recipe, materials):
+        super().cook_card_seen(recipe, materials)
+        if self.loop_state is None or len(materials) != len(recipe.materials):
+            return
+        for material, (owned, _) in zip(recipe.materials, materials):
+            # the card picks the star of a crop or flour by itself and does not say which
+            if len(material.items) == 1:
+                self.loop_state.note_count(f'common_item:{material.items[0]}', owned, comes=True)
 
     def cook_guide_batch(self, recipe, *args, **kwargs):
         batch = super().cook_guide_batch(recipe, *args, **kwargs)

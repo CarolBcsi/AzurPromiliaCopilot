@@ -8,13 +8,19 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.grow.gear.asset import (
-    STAR_ONE_KEY, STAR_RANK_UP, STAR_RANK_UP_CANCEL, STAR_RANK_UP_CHECK, STAR_RESULT, STAR_REWARD_READY)
+    STAR_CANCEL, STAR_CONFIRM, STAR_CONFIRM_CHECK, STAR_FILL_CHECK, STAR_ONE_KEY, STAR_RANK_UP, STAR_RANK_UP_CANCEL,
+    STAR_RANK_UP_CHECK, STAR_RESULT, STAR_REWARD_READY)
+from module.base.words import has_word
 from module.config.config import Config
+from tasks.combat.keywords import CharacterKit
+from tasks.dungeon.keywords import DailyDungeon
 from tasks.grow import star
-from tasks.grow.gear import OCR_RANK_UP_RANK
+from tasks.grow.gear import OCR_RANK_UP_RANK, OCR_STAR_BUTTON, OCR_STAR_RUNES
+from tasks.grow.keywords import TalentRune
 from tasks.base.page import page_star_rank_up, page_star_result
 from tasks.grow.grow import Grow
 from tasks.grow.star import kept_text, rank_blocked, rank_kept, rank_materials, rank_uni
+from tasks.planner.farm import source_of
 from tasks.planner.model import AVATAR, UNI, CharacterState, Plan, StarState, Targets
 from tasks.planner.scan import OCR_CHAR_NAME
 from tests.sim import SimDevice
@@ -225,6 +231,22 @@ class TestRaise:
     def test_rank_line(self, text, rank):
         assert OCR_RANK_UP_RANK.format_result(text) == rank
 
+    @image('grow/star_rank_preview.webp')
+    def test_rank_moved(self, main: Grow):
+        """
+        A 临阶 that takes a boss material shows it below the stats and centres the page: no frame of that yet, so this
+        one with its text 48 px higher and the rule of a second block below
+        """
+        frame = main.device.image.copy()
+        frame[252:352, 320:960] = frame[300:400, 320:960].copy()
+        frame[352:400, 320:960] = frame[420:468, 320:960]
+        frame[400, 342:938] = 169
+        assert OCR_RANK_UP_RANK.ocr_single_line(frame) == 1
+        assert OCR_RANK_UP_RANK.ocr_single_line(main.device.image) == 1
+        # Neither line nor rule: not read, and so never pressed
+        frame[230:460, 320:960] = 235
+        assert OCR_RANK_UP_RANK.ocr_single_line(frame) == 0
+
     def test_not_readable(self, clock, monkeypatch):
         # The preview cannot be read: left, not pressed and not left open
         monkeypatch.setattr(OCR_RANK_UP_RANK, 'ocr_single_line', lambda image: 0)
@@ -376,6 +398,8 @@ class TestState:
 
 
 GIVE, ASK, GIVEN = 'grow/star_tab.webp', 'grow/star_confirm.webp', 'grow/star_result.webp'
+DARK = 'the confirm, its button not known'
+FILL = 'grow/star_confirm_fill.webp'
 
 
 def info_lines(monkeypatch):
@@ -410,6 +434,78 @@ class TestOneKey:
         main.device.screenshot()
         assert main.star_one_key(1, 879000) is None and main.spending.uni == 0
 
+    @pytest.mark.parametrize('dim, look', [(0.5, 'similarity 1.00, color off by'), (0, 'similarity 0.')])
+    def test_button_unknown(self, clock, monkeypatch, dim, look):
+        # 12-25: the confirm of 15000 尤尼 stood 40 s without its button, nothing was pressed and no picture kept
+        main, kept, lines = self.asked(clock, monkeypatch, [GIVE, DARK, FULL], dim)
+        begin = clock.now
+        assert main.star_one_key(1, 100000) == 0 and main.spending.uni == 0
+        assert [b.name for b in main.device.clicks] == ['STAR_ONE_KEY', 'STAR_CANCEL']
+        assert kept == [('bug', 'star_confirm')] and clock.now - begin < 20
+        assert len(lines) == 1 and look in lines[0] and 'Cost 2000 尤尼, owned 879618' in lines[0]
+
+    @pytest.mark.parametrize('template', [True, False])
+    def test_rune_not_in_the_bag(self, clock, monkeypatch, template):
+        # 12-25, 星临者: 补齐材料 where 一键赐予 is. Not pressed, the rune is named. JP has no template: by its text
+        main, kept, warned = self.asked(clock, monkeypatch, [GIVE, FILL, FULL], 0)
+        monkeypatch.setitem(StarSim.LEAVE, FILL, 'STAR_CANCEL')
+        if not template:
+            appear = main.appear
+            monkeypatch.setattr(main, 'appear', lambda button, *args, **kwargs: (
+                button is not STAR_FILL_CHECK and appear(button, *args, **kwargs)))
+        lines, begin = info_lines(monkeypatch), clock.now
+        assert main.star_one_key(1, 100000) == 0 and main.spending.uni == 0
+        assert [b.name for b in main.device.clicks] == ['STAR_ONE_KEY', 'STAR_CANCEL']
+        assert '一键赐予 of character 1 asks for 补齐材料, cancel. Not in the bag: 铁鬃统御·辉' in lines
+        assert not kept and not warned and clock.now - begin < (8 if template else 20)
+
+    def test_rune_in_the_bag_again(self, clock, monkeypatch):
+        # Once it is decided to leave, the button that comes up after 补齐材料 is not pressed
+        main, _, _ = self.asked(clock, monkeypatch, [GIVE, (FILL, 3), ASK, FULL], 0)
+        monkeypatch.setitem(StarSim.LEAVE, ASK, 'STAR_CANCEL')
+        assert main.star_one_key(1, 100000) == 0
+        assert {b.name for b in main.device.clicks} == {'STAR_ONE_KEY', 'STAR_CANCEL'}
+
+    @pytest.mark.parametrize('name, confirm, fill', [(ASK, True, False), (FILL, False, True)])
+    def test_the_two_buttons(self, clock, name, confirm, fill):
+        main = Grow(Config('template'), device=StarSim(clock, [name]))
+        main.device.screenshot()
+        assert main.appear(STAR_CONFIRM_CHECK) and main.appear(STAR_CANCEL)
+        assert (main.appear(STAR_CONFIRM), main.appear(STAR_FILL_CHECK)) == (confirm, fill)
+
+    def test_runes_on_the_page(self):
+        # JP, five fit side by side, here are four
+        found = OCR_STAR_RUNES.matched_ocr(frame('planner/jp_star_confirm.webp'), TalentRune)
+        assert sorted(result.matched_keyword.cn for result in found) == [
+            '狼神之影·烁', '花之冠冕·烁', '花之冠冕·烁', '金穂满盈·烁']
+        assert has_word('素材補充', '补齐材料')
+        assert not has_word(OCR_STAR_BUTTON.ocr_single_line(frame('planner/jp_star_confirm.webp')), '补齐材料')
+
+    def test_button_late(self, clock, monkeypatch):
+        main, kept, _ = self.asked(clock, monkeypatch, [GIVE, (DARK, 4), ASK, GIVEN, FULL], 0.5)
+        assert main.star_one_key(1, 100000) == 2000 and not kept
+
+    def test_button_after_cancel(self, clock, monkeypatch):
+        # Once it is decided to leave, a button that comes up is not pressed
+        main, kept, _ = self.asked(clock, monkeypatch, [GIVE, (DARK, 10), ASK, FULL], 0.5)
+        monkeypatch.setitem(StarSim.LEAVE, ASK, 'STAR_CANCEL')
+        monkeypatch.delitem(StarSim.LEAVE, DARK)
+        assert main.star_one_key(1, 100000) == 0 and len(kept) == 1
+        assert [b.name for b in main.device.clicks][1:] == ['STAR_CANCEL'] * (len(main.device.clicks) - 1)
+
+    def asked(self, clock, monkeypatch, names, dim):
+        main = Grow(Config('template'), device=StarSim(clock, names))
+        # The confirm with its button darker, or without a text on it
+        dark = frame(ASK).copy()
+        dark[598:640, 955:1168] = dark[598:640, 955:1168] * dim
+        main.device.frames[DARK] = dark
+        monkeypatch.setitem(StarSim.LEAVE, DARK, 'STAR_CANCEL')
+        kept, lines = [], []
+        monkeypatch.setattr('tasks.grow.gear.save_frame', lambda image, *args: kept.append(args) or 'kept.png')
+        monkeypatch.setattr(star.logger, 'warning', lines.append)
+        main.device.screenshot()
+        return main, kept, lines
+
     def test_rune_named(self, clock, monkeypatch):
         # 兰香子 at III with 轰鸣雷霆·烁 not owned: the four others are given, one of them twice, then it is named
         lines = info_lines(monkeypatch)
@@ -420,6 +516,61 @@ class TestOneKey:
         assert lines[-1] == '兰香子 stays at 临阶度 3, short of: 轰鸣雷霆·烁 (not in the bag the Planner read)'
         assert sorted(main.star_given.values()) == [1, 1, 2, 40, 40, 80]
         assert main.star_stock(plan)[UNI] == 898000 and plan.stock[UNI] == 900000
+        assert plan.spent == main.star_given
+
+    @pytest.mark.parametrize('on, states', [
+        # Without TeamRankUp nobody asks who it is
+        (False, []),
+        # The runes on the tab not read, before or after
+        (True, [None]), (True, [StarState(rank=3, slotted=(False,) * 5), None])])
+    def test_runes_by_the_confirm(self, clock, monkeypatch, on, states):
+        warned, plan = [], planned({UNI: 900000}, (LAN, 3))
+        monkeypatch.setattr(star.logger, 'warning', lambda line: warned.append(line))
+        monkeypatch.setattr(Grow, 'star_state', lambda self, name: states.pop(0))
+        # With it the plan at hand is the one saved after a 临阶, another copy of it would be lost
+        monkeypatch.setattr('tasks.grow.character.plan_load', lambda config: None if on else plan)
+        _, main, _ = raised(clock, monkeypatch, [GIVE, ASK, GIVEN, FULL], plan=plan, on=on, state=False)
+        rune = TalentRune.find('披荆斩棘·烁')
+        assert plan.spent == {('common_item', rune.item): 1, ('currency', 703): 40} == main.star_given
+        assert not states and not [line for line in warned if 'on the page' in line]
+
+    def test_particles_given_once(self, clock, monkeypatch):
+        # The saved counts are lowered when the rune is given: taken off the stock once, not again by star_given
+        main = Grow(Config('template'), device=StarSim(clock, [GIVE]))
+        plan, rune = planned({UNI: 900000}), TalentRune.find('披荆斩棘·烁')
+        plan.stock.update({('common_item', rune.item): 3, ('currency', 703): 500, ('currency', 704): 7})
+        amounts = {703: 90}
+        monkeypatch.setattr(star, 'particle_amounts', lambda config: amounts)
+        monkeypatch.setattr('tasks.grow.character.particle_take', lambda config, refs: [
+            amounts.__setitem__(ident, amounts[ident] - n) for table, ident, n in refs if table == 'currency'])
+        main.star_book([rune], plan)
+        assert main.star_stock(plan) == {
+            UNI: 900000, ('common_item', rune.item): 2, ('currency', 703): 50, ('currency', 704): 7}
+        # No read of the last day: those of the plan, without what was given
+        monkeypatch.setattr(star, 'particle_amounts', lambda config: None)
+        assert main.star_stock(plan)['currency', 703] == 460
+
+    def test_runes_of_another_cost(self, clock, monkeypatch):
+        # Names that do not add up to the 尤尼 on the page: said, what was read is booked
+        main, _, warned = self.asked(clock, monkeypatch, [GIVE], 0)
+        plan = planned({})
+        main.star_confirm_runes = [TalentRune.find('披荆斩棘·烁')]
+        main.star_confirm_take(5000, plan)
+        assert warned == ['The runes read on the confirm cost 2000 尤尼 by the game data, 5000 on the page']
+        assert len(plan.spent) == 2
+        # Refused for the reserve, nothing to give: no runes of the confirm before
+        for cost in (0, None):
+            main.star_confirm_take(cost, plan)
+        assert sum(plan.spent.values()) == 41
+
+    def test_confirm_gone(self, clock, monkeypatch):
+        # A press the game took late: nothing on the page is unknown
+        main, kept, warned = self.asked(clock, monkeypatch, [GIVE, DARK, FULL], 0)
+        main.device.names.pop(0)
+        monkeypatch.setattr(main, 'wait_until_stable', lambda area: (
+            main.device.names.pop(0), main.device.screenshot()))
+        main.star_confirm_left(1)
+        assert not kept and not warned
 
     def test_uni_named(self, clock, monkeypatch):
         monkeypatch.setitem(StarSim.LEAVE, ASK, 'STAR_CANCEL')
@@ -444,6 +595,11 @@ class TestOneKey:
 class TestMaterial:
     def test_costs(self):
         assert rank_uni(LAN, 1) == 4000 and rank_materials(LAN, 1) == {}
+        # What a 临阶 takes is not counted from claims of Dungeon, which nobody read in the bag: no 日常委托 gives it
+        taken = {item for kit in CharacterKit.all() for rank in range(1, 13) for item in rank_materials(kit.cn, rank)}
+        farmed = {item for stage in DailyDungeon.all() for difficulty in stage.difficulties
+                  for item, _ in source_of(stage, difficulty).drops}
+        assert len(taken) == 3 and len(farmed) > 30 and not taken & farmed
         assert rank_materials(LAN, 6) == {ECHO: 1} and rank_materials(LAN, 7) == {ECHO: 2}
         assert ECHO != DREAM and rank_materials('nobody', 6) == {}
 

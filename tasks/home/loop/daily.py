@@ -4,12 +4,16 @@ daily report.
 
     {"days": {"2026-12-23": {"stations": {"2020": {"name": "熔炼铺", "stopped_h": 3.5, "causes": {"material": 3.5},
                                           "lacks": {"common_item:303007": 3.5}}},
-                             "table_empty_h": 0.0, "income": 326000, "planned": 1430000, "hours": 24.0}},
+                             "table_empty_h": 0.0, "eaten": [9.5, 8100, 7900],
+                             "income": 326000, "planned": 1430000, "hours": 24.0}},
      "now": {"2020": {"name": "熔炼铺", "until": 1797984000, "stops_by": "common_item:303007"}}}
 
 The key of a day is the game day, from 04:00 to 04:00. `income` is what the
 orders and sales of the home paid, not the balance. `planned` is what the day plan
-would have brought in the `hours` of the day that were counted.
+would have brought in the `hours` of the day that were counted. `eaten` is what the
+table lost in how many hours, and what the food forecast says of them: the hours
+between two reads without food put on it. `eaten_worst` is the visit the forecast
+missed by most.
 """
 from datetime import timedelta
 
@@ -56,7 +60,7 @@ class HomeDaily:
     def day(self, name):
         return self.days.setdefault(name, {'stations': {}, 'table_empty_h': 0., 'income': 0, 'planned': 0, 'hours': 0.})
 
-    def count(self, now, before, table_empty=False, income=0, planned=0):
+    def count(self, now, before, table_empty=False, income=0, planned=0, eaten=(0., 0, 0)):
         """
         Add the hours since the last count.
 
@@ -69,6 +73,7 @@ class HomeDaily:
                 the hours are the least they can be
             income (int): Home coins of the orders and sales of this visit
             planned (float): Coins a day of the day plan
+            eaten (tuple[float, int, float]): Hours, satiety gone from the table, satiety expected
         """
         if self.time and self.time < now:
             for day, hours in game_days(self.time, now):
@@ -90,6 +95,13 @@ class HomeDaily:
                     entry['table_empty_h'] = round(entry['table_empty_h'] + hours, 3)
         if income > 0:
             self.day(game_days(now, now + 1)[0][0])['income'] += income
+        if eaten[0]:
+            entry = self.day(game_days(now, now + 1)[0][0])
+            entry['eaten'] = [round(a + b, 2) for a, b in zip(entry.get('eaten') or (0., 0, 0), eaten)]
+            # the sum of a day may be right with every part of it wrong
+            _, gone, expected = entry.get('eaten_worst') or (0., 0, 0)
+            if abs(eaten[1] - eaten[2]) > abs(gone - expected):
+                entry['eaten_worst'] = [round(n, 2) for n in eaten]
         self.time = int(now)
 
     def save(self, plan):

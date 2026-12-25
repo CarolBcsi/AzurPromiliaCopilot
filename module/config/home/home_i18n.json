@@ -11,7 +11,7 @@
       },
       "ja-JP": {
         "name": "農園",
-        "help": "農園本部へ1回移動し、回収・耕作・調理・給餌・オーダー提出を順番に行います。各作業は個別に ON/OFF できます。"
+        "help": "農園本部を1回開き、受け取り・畑作業・調理・給餌・オーダー提出を順番に行います。各作業は個別に ON/OFF できます。"
       }
     },
     "RunInterval": {
@@ -25,7 +25,7 @@
       },
       "ja-JP": {
         "name": "実行間隔（時間）",
-        "help": "農園を訪れる間隔（時間）。毎日 04:00 リセット後にも1回実行されます。種1つの育成時間は 15 分です。"
+        "help": "農園を訪れる間隔（時間）。毎日 05:00 リセット後にも1回実行されます。種1つの育成時間は 15 分です。"
       }
     },
     "CoinGuide": {
@@ -39,21 +39,35 @@
       },
       "ja-JP": {
         "name": "農園コイン金策モード",
-        "help": "金品質料理の需要に合わせて栽培・製粉・調理を計画します。毎日の種購入は保留コイン数と購入上限の範囲内で行われます。"
+        "help": "金品質の料理に必要な量に合わせて、栽培・製粉・生産を計画します。毎日の種の購入は、輝くコインの残高と購入上限の範囲内で行います。"
+      }
+    },
+    "PlainDishes": {
+      "zh-CN": {
+        "name": "一星金料理也做",
+        "help": "攻略模式平时只做二星以上的金料理。打开后，高星材料不够时也用普通作物磨粉，做一星的金麦腿扒千层和暖洋洋炖菜。按作物产量估算，每天大约多 18 万家园币（还没有实测）；会用掉「作物保留」以外的普通作物。料理涨价时由「出售涨价成品」卖出，那个开关也要打开。"
+      },
+      "en-US": {
+        "name": "One-star gold dishes too",
+        "help": "The coin guide normally cooks its gold dishes from two stars on. With this on it also grinds plain crops and cooks 金麦腿扒千层 and 暖洋洋炖菜 at one star when better ingredients run out. Estimated from the harvests, not measured yet: about 180,000 homestead coins more a day. It uses the plain crops above Crops kept. The dishes are sold while their price is up by Sell boosted finished goods, which has to be on as well."
+      },
+      "ja-JP": {
+        "name": "★1の金品質料理も作る",
+        "help": "金策モードは通常、金品質の料理を★2以上でしか作りません。オンにすると、高品質の食材が足りないときは普通の作物も製粉し、★1の「金麦とハムのサンド」と「ポカポカポトフ」も作ります。収穫量からの見積もりでは、1日あたり約18万農園コインの増収です（実測はまだです）。「作物の最低保留数」を超える普通の作物を使います。料理は値上がり中に「高騰中の完成品を売却」で売るため、そちらもオンにしてください。"
       }
     },
     "SellBoosted": {
       "zh-CN": {
         "name": "出售涨价成品",
-        "help": "家园币攻略模式下，出售可核对单价、数量和本周额度的涨价金料理与手工艺成品。"
+        "help": "家园币攻略模式下，出售可核对单价、数量和本周额度的涨价金料理与手工艺成品。家园循环模式选「运行」时，手工艺品改为按它的计划出售。"
       },
       "en-US": {
         "name": "Sell boosted finished goods",
-        "help": "In the coin guide, sell boosted gold dishes and handicrafts once their price, quantity and weekly allowance are verified."
+        "help": "In the coin guide, sell boosted gold dishes and handicrafts once their price, quantity and weekly allowance are verified. With the homestead loop mode on \"Run\", handicrafts are sold by its plan instead."
       },
       "ja-JP": {
         "name": "高騰中の完成品を売却",
-        "help": "農園コイン金策モード時、単価・数量・週間売却枠を確認できた価格高騰中の金料理および工芸完成品を売却します。"
+        "help": "農園コイン金策モードのとき、単価・数量・今週の売却枠を確認できた、値上がり中の金品質の料理と工芸品を売却します。農園ループモードが「実行」のときは、工芸品はその計画に従って売却します。"
       }
     },
     "SellSurplus": {
@@ -66,8 +80,8 @@
         "help": "Sell the 耀目 crops (耀目的金麦, 耀目的红茄...) at 货品出售: the game says they cannot be eaten and sell high, no recipe, order or quest takes them. Sold at the boosted price when there is one, without the coin guide; name, quantity, unit price and the weekly allowance are checked before confirming."
       },
       "ja-JP": {
-        "name": "換金専用アイテムを売却",
-        "help": "物品売却で「輝く金麦」「輝く潤いトマト」などの変異作物（食用不可・高価換金専用で料理・オーダー・任務では不使用）を売却します。高騰時は高騰価格で売り、品名・数量・単価・週間枠を確認してから確定します（金策モードOFFでも利用可）。"
+        "name": "売るしか使い道のないアイテムを売却",
+        "help": "「商品の売却」で「輝く金麦」「輝く潤いトマト」などの変異した作物を売ります（ゲーム内の説明では「食用不可だが高く売れる」もので、料理・オーダー・クエストのどれにも使いません）。値上がり中はその単価で売ります。農園コイン金策モードでなくても使えます。品名・数量・単価・今週の売却枠を確認してから確定します。"
       }
     }
   },
@@ -82,8 +96,8 @@
         "help": "Tap the collect baskets of the hub to take the output of buildings, ranch and gathering."
       },
       "ja-JP": {
-        "name": "一括回収",
-        "help": "農園本部の回収バスケットをタップし、生産施設・牧場・農園採集の産出物を受け取ります。"
+        "name": "一括受け取り",
+        "help": "農園本部の受け取り用のかごをタップし、生産施設・牧場・農園採集の産出物を受け取ります。"
       }
     },
     "Enable": {
@@ -104,7 +118,7 @@
       },
       "ja-JP": {
         "name": "畑小屋",
-        "help": "収穫ボックスを回収し、オーダーに必要な作物および次回実行まで畑を空けない分の種をキューへ補充します。"
+        "help": "収穫物を受け取り、オーダーの必要量と、次の実行までに植えられる畑の数に合わせて、種の予約の空きに種を入れ、畑で常に作物が育つようにします。"
       }
     },
     "Enable": {
@@ -135,7 +149,7 @@
       },
       "ja-JP": {
         "name": "補充する作物",
-        "help": "オーダーに必要な作物以外で空き畑を埋める優先順位を選択します。「収益優先」は金麦（★5高収益＋ポポクッキー循環）→ クモノワタ／月光麻（加工・ステラカード・オーダー用）→ 短時間作物の順に植えます。",
+        "help": "オーダーに必要な作物のほかに、どの種で畑を埋めるかを選びます。「収益優先」は金麦（★5の高収益＋ポポクッキーの循環）、クモノワタ／月光麻（布地の収益が高く、鍛造・ステラカード・オーダーにも使用）、早く育つ作物の順に植えます。",
         "option_i18n": {
           "economy": "収益優先（金麦 → クモノワタ／月光麻 → 短時間）",
           "slow": "長時間作物を優先",
@@ -155,7 +169,7 @@
       },
       "ja-JP": {
         "name": "種の最低保留数",
-        "help": "各種の種は最低この数量を残し、それ以下では植えません。"
+        "help": "各種の種を最低この数だけ残し、植えません。"
       }
     },
     "BuySeeds": {
@@ -168,8 +182,8 @@
         "help": "When the seeds in stock cannot fill the plots, buy them at 栗栗花小铺 in the homestead with 闪亮的硬币: only what the plan plants, within the daily limits, after checking the price is in 闪亮的硬币"
       },
       "ja-JP": {
-        "name": "種の自動購入",
-        "help": "手持ちの種で畑を埋めきれない場合、農園内のリリカの購買店で輝くコインを使って不足分を購入します（日次上限内・通貨確認後のみ）。"
+        "name": "種を購入する",
+        "help": "種が足りず畑を埋められないとき、農園のリリカの購買店で、輝くコインを使って種を購入します。植える予定の種だけを1日の購入制限の範囲内で、価格が輝くコインであることを確認してから購入します。"
       }
     },
     "CoinReserve": {
@@ -183,7 +197,7 @@
       },
       "ja-JP": {
         "name": "保留コイン数",
-        "help": "種を購入する際、輝くコインがこの数量を下回らないように残します。"
+        "help": "種を購入した後も、輝くコインを最低この数だけ残します。"
       }
     },
     "DailySpend": {
@@ -197,7 +211,7 @@
       },
       "ja-JP": {
         "name": "1日の種購入上限",
-        "help": "1日（04:00 リセット）に種の購入へ使う輝くコインの上限です。"
+        "help": "1日（05:00 リセット）に種の購入へ使う輝くコインの上限です。"
       }
     },
     "BuyDailyPacks": {
@@ -210,8 +224,8 @@
         "help": "The daily seed packs of 栗栗花小铺 are purchase-limited and a pack not bought by 04:00 is lost. On: every day buy every pack the player level unlocks to its limit (about 8300 闪亮的硬币 with all unlocked), above the daily seed spending, still keeping the coin reserve."
       },
       "ja-JP": {
-        "name": "日替わり種パックを上限まで購入",
-        "help": "リリカの購買店の日替わり限定種パック（04:00でリセット）を、星識レベルで解放済みの分すべて上限まで購入します（全解放で約8300輝くコイン。1日の種購入上限とは別枠ですが、保留コイン数は厳守します）。"
+        "name": "日替わりの種パックをすべて購入",
+        "help": "リリカの購買店の日替わりの種パックは購入数に制限があり、05:00 を過ぎると買わなかった分はなくなります。ON にすると、星識レベルで解放済みの種パックを毎日すべて上限まで購入します（全解放で約8300の輝くコイン）。この分は「1日の種購入上限」に含まれませんが、輝くコインの保留数は守ります。"
       }
     }
   },
@@ -227,7 +241,7 @@
       },
       "ja-JP": {
         "name": "果樹",
-        "help": "リリカの購買店で1回限定の果樹の種（源脈・星満・因子果樹、永久限定各1）を購入して沃土（良田）に植え、畑小屋のキボが水やり・収穫します。解放レベル到達・購入後も畑の保留コイン＋1日分の種代を維持・配置可能な沃土がある時のみ、安価かつ希少な順（源脈 ＞ 因子 ＞ 星満）で購入します（星満・源脈は1枠、因子は2×2の4枠を使用）。"
+        "help": "リリカの購買店で1回だけ買える果樹の種（源脈・星満・因子の果樹、各1個限り）を購入して沃土に植え、畑小屋のキボが水やりと収穫をします。レベルが足りていて、購入後も「畑小屋」のコイン保留数と1日分の種代が残り、沃土に置ける場合だけ購入します。安いものから買い、同じ価格なら実の希少な順（源脈の実 ＞ 因子の実 ＞ 星満の果実）です。星満と源脈の果樹は沃土1枠ずつ、因子の果樹は2×2の4枠を使います。"
       }
     },
     "Enable": {
@@ -256,11 +270,11 @@
       },
       "ja-JP": {
         "name": "沃土に空きがない時の作物撤去",
-        "help": "果樹はまず空いている沃土に植えます。空きがない場合：「撤去しない」は空き待ち、「成熟済みの作物」は沃土上の成熟済み通常作物を撤去（既定）、「育成中の作物も含める」は成熟済みがない時に残り時間が最も長い（植えた直後で損失が最小の）通常作物を撤去します（果樹や判別不明な作物は絶対に撤去しません）。",
+        "help": "果樹はまず空いている沃土に植えます。空きがないとき：「撤去しない」は空くのを待つだけです。「成熟済みの作物」は沃土にある成熟済みの普通の作物を取り除きます（既定）。「育成中の作物も含める」は、成熟済みの作物がないとき、残り時間が最も長い（植えたばかりで損失が最も小さい）普通の作物を取り除きます。取り除いた作物と種は戻りません。果樹1本につき取り除くのは最大1枠です。果樹と、名前や時間を読み取れない作物は絶対に取り除きません。",
         "option_i18n": {
           "never": "撤去しない",
-          "ripe": "成熟済みの通常作物のみ撤去",
-          "growing": "育成中の通常作物も撤去する"
+          "ripe": "成熟済みの作物",
+          "growing": "育成中の作物も含める"
         }
       }
     }
@@ -269,15 +283,15 @@
     "_info": {
       "zh-CN": {
         "name": "开垦田地",
-        "help": "家园中枢显示未开垦或工作台做好了建筑时，进入家园，在游戏数据的可建造区域里从出生点由近到远逐处试放：建筑放在虚影亮起 ✓ 的地方，旱田和良田按家园等级允许的数量开垦（不消耗材料），一块挨一块排列。放不下的位置记下来，下次跳过；家园中枢的数字变了（手动拆了田、家园升级、扩建）再重新试。只用空地，不移动、不收纳家园里已有的任何东西。（默认关闭：等这个版本在实机上整轮跑过再默认开启。）"
+        "help": "家园中枢显示未开垦或工作台做好了建筑时，进入家园，在游戏数据的可建造区域里从出生点由近到远逐处试放：建筑放在虚影亮起 ✓ 的地方，旱田和良田按家园等级允许的数量开垦（不消耗材料），一块挨一块排列。放不下的位置记下来，下次跳过；家园中枢的数字变了（手动拆了田、家园升级、扩建）再重新试。田、建筑和装饰共用一个摆放总数，满了游戏就不让再放：APC 在日志里写明并停下，3 天后或家园中枢的数字变了再看一次；收回一些装饰就能腾出位置。只用空地，不移动、不收纳家园里已有的任何东西。（默认关闭：等这个版本在实机上整轮跑过再默认开启。）"
       },
       "en-US": {
         "name": "Cultivate fields",
-        "help": "When the hub shows 未开垦 or the 工作台 has crafted buildings, go into the homestead and try spot by spot over the building areas of the game data, nearest to the spawn first: a building goes where its ghost lights ✓, the 旱田 and 良田 the home level allows are cultivated (it costs nothing), next to each other. Spots found full are remembered and skipped, and tried again when the counts of the hub change (a field removed by hand, a new home level, an expansion). Only free ground is used, nothing in the homestead is moved or stored. (Off by default until this version has run a full round live.)"
+        "help": "When the hub shows 未开垦 or the 工作台 has crafted buildings, go into the homestead and try spot by spot over the building areas of the game data, nearest to the spawn first: a building goes where its ghost lights ✓, the 旱田 and 良田 the home level allows are cultivated (it costs nothing), next to each other. Spots found full are remembered and skipped, and tried again when the counts of the hub change (a field removed by hand, a new home level, an expansion). Fields, buildings and decorations share one limit of the game: once it is reached APC says so in the log and stops, and looks again after 3 days or when the counts of the hub change; take some decorations back to make room. Only free ground is used, nothing in the homestead is moved or stored. (Off by default until this version has run a full round live.)"
       },
       "ja-JP": {
         "name": "畑の開墾・建築配置",
-        "help": "農園本部に未開墾の畑・沃土や作業台で完成した建築がある場合、空き地へ順番に配置・開墾します（既存配置は移動・収納しません）。"
+        "help": "農園本部に未開墾の畑が表示されているとき、または作業台で建築が完成しているとき、農園に入り、ゲームデータの建設可能な範囲を入口から近い順に1か所ずつ試します：建築は ✓ が出た場所に置き、畑と沃土は農園レベルで許可された数まで隙間なく並べて開墾します（素材は消費しません）。置けなかった場所は記録して次回は飛ばし、農園本部の数が変わったとき（手動で畑を撤去した、農園レベルが上がった、拡張した）にもう一度試します。畑・建築・装飾は設置数の上限が共通で、上限に達するとそれ以上は置けません：その場合はログに書いて中断し、3日後、または農園本部の数が変わったときにもう一度確かめます。装飾などを回収すれば空きができます。空き地だけを使い、農園にあるものは一切移動も収納もしません。（既定では OFF：このバージョンが実機で最後まで動くことを確認できたら、既定を ON にします。）"
       }
     },
     "Enable": {
@@ -298,7 +312,7 @@
       },
       "ja-JP": {
         "name": "調理鍋",
-        "help": "完成した料理を受け取り、在庫が目標未満なら手持ち素材で新しく調理します。"
+        "help": "完成した料理を受け取り、在庫が目標より少なければ素材を使って新しく調理します。"
       }
     },
     "Recipe": {
@@ -464,7 +478,7 @@
       },
       "ja-JP": {
         "name": "最低在庫数",
-        "help": "少なくともこの個数になるまで料理します。次回実行までの給餌でさらに必要な場合は必要数を作成します。"
+        "help": "料理を最低この数まで作ります。次の実行までの給餌にそれ以上必要なときは、必要な分だけ調理します。"
       }
     },
     "MaterialReserve": {
@@ -478,7 +492,7 @@
       },
       "ja-JP": {
         "name": "素材の最低保留数",
-        "help": "オーダー用などに各素材を最低この個数残します。"
+        "help": "素材がこの数より少なくならないようにします（オーダーなどに使う分）。"
       }
     }
   },
@@ -494,7 +508,7 @@
       },
       "ja-JP": {
         "name": "キボの食堂",
-        "help": "満腹度が目標を下回っている場合、許可した料理をまとめてキボの食堂へ補充します。"
+        "help": "満腹度が目標より低いとき、使用を許可した食べ物をまとめてキボの食堂に置きます。"
       }
     },
     "Enable": {
@@ -513,7 +527,7 @@
       },
       "ja-JP": {
         "name": "最低満腹度",
-        "help": "キボの食堂の満腹度を最低この値まで補充します。農園で働くキボの消費量が多い場合は次回実行分まで多めに補充します。"
+        "help": "キボの食堂の満腹度を最低この値まで補充します。作業中のキボが次の実行までにそれ以上食べるときは、必要な分だけ補充します。"
       }
     },
     "Foods": {
@@ -1037,7 +1051,7 @@
       },
       "ja-JP": {
         "name": "使用する料理・食材",
-        "help": "選択した順に使用します。品質別に選択可能で、未選択のアイテムは食堂に出しません（生鮮食材はオーダーで使う場合があるため、デフォルトは普通のポポクッキー（小）のみ）。",
+        "help": "選んだ順に使い、毎回まとめて置きます。同じ名前でも品質ごとに分けて選べます。選んでいない食べ物は食堂に置きません。生の食材はオーダーでも必要になることがあるため、既定ではポポクッキー（小）（すべての品質）だけを使います。",
         "option_i18n": {
           "HomeFood_306000": "エイプル (+1)",
           "HomeFood_306001": "ムーンベリー (+1)",
@@ -1322,7 +1336,7 @@
       },
       "ja-JP": {
         "name": "新しいタマゴをセット",
-        "help": "1基あたり1個ずつ孵化（約3時間20分）し、残り4枠へ予約補充します。図鑑未所持 → 農園労働適性の高いキボ → ランダムタマゴの順に優先し、白・緑・青のうち最も安価なステラカードを使用します。"
+        "help": "孵化ポストは一度に1個ずつ孵化し（約3時間20分）、残りは4つの孵化枠で順番を待ちます。農園の実行のたびに孵化枠を埋めます。図鑑にないキボのタマゴ、農園の職種評価が高いキボのタマゴ、ランダムなタマゴの順に孵化します。タマゴ1個につき、白・緑・青のうち最も安いステラカードを1枚使います（カードの種類は生まれるキボに影響しません）。ゲーム内の既定のステラカードは変更しません。"
       }
     },
     "CardReserve": {
@@ -1336,7 +1350,7 @@
       },
       "ja-JP": {
         "name": "ステラカードの最低保留数",
-        "help": "孵化後に各ステラカードを最低この枚数残します（スターリンク捕獲用）。"
+        "help": "孵化の後、各ステラカードを最低この枚数残します（「キボ捕獲」で使う分）。"
       }
     }
   },
@@ -1352,7 +1366,7 @@
       },
       "ja-JP": {
         "name": "労働管理",
-        "help": "労働枠に空きがある場合、施設で不足している作業適性のスコアが最も高い待機キボを配置します。騎乗・戦闘編成・放牧中のキボは対象外です。"
+        "help": "労働管理に空きがあるとき、施設に足りない職種の評価が最も高い待機中のキボを加えます。キボは自分で対応する施設へ向かいます。騎乗チーム・戦闘チーム・放牧中のキボは選びません。すでに作業中のキボを外すこともありません。"
       }
     },
     "Enable": {
@@ -1370,8 +1384,8 @@
         "help": "With the pool full while a work type has fewer kibo than places (空铁矿场 without a worker), the last kibo of a type with more than its places makes way for a free one of the type that is short. A kibo needed for another of its types stays; riding and battle squads and the ranch are never touched."
       },
       "ja-JP": {
-        "name": "作業職種のバランス調整",
-        "help": "労働枠が満員でも特定職種のキボが施設枠より不足している場合（例：空鉄鉱山に労働キボがいない等）、余剰職種の末尾キボを不足職種の待機キボと入れ替えます（他職種で必要なキボや騎乗・戦闘・放牧中のキボは動かしません）。"
+        "name": "職種のバランス調整",
+        "help": "作業枠が満員でも、ある職種のキボが持ち場の数より少ないとき（例：空鉄採鉱場にキボがいない）、余っている職種の最後のキボを、足りない職種の待機中のキボと入れ替えます。外す予定のキボがほかの職種で必要な場合は残します。騎乗チーム・戦闘チーム・放牧中のキボは選びません。"
       }
     },
     "Swap": {
@@ -1384,8 +1398,8 @@
         "help": "With the pool full, once a day put a free kibo in for a weaker one of its work type. Still being checked: the filtered list is not always sorted by the score of the type and kibo with several types were swapped back and forth, off by default"
       },
       "ja-JP": {
-        "name": "高適性キボへ入替（試験機能）",
-        "help": "労働枠が満員のとき、1日1回スコアの高い待機キボへ入れ替えます（検証中のためデフォルト OFF）。"
+        "name": "より評価の高いキボへ入れ替え（試験機能）",
+        "help": "作業枠が満員のとき、1日1回、同じ職種の後ろのほうのキボを、より評価の高い待機中のキボと入れ替えます。まだ検証中です：絞り込みリストが必ずしもその職種の評価順に並ばず、複数の職種を持つキボが何度も入れ替わることがあるため、既定では OFF です。"
       }
     }
   },
@@ -1401,7 +1415,7 @@
       },
       "ja-JP": {
         "name": "キボ牧場",
-        "help": "牧場に空き枠がある場合、オーダー・育成計画・農園で不足している牧場産出物（摩耗部品・元素凝質・星質原液など）を産出する待機キボを配置します（労働中・編成中のキボは対象外）。満員時の入替可否は下の設定に従い、「保護するキボ」はどの設定でも外されません。"
+        "help": "牧場に空きがあるとき、オーダー・育成プラン・農園で不足している牧場の産出物（摩耗したパーツ、元素の塊、星の霊液など）を産出する待機中のキボを入れます。派遣中と編成中のキボは選びません。満員のときに今いるキボを外してよいかは「牧場のキボの入れ替え」で決まります。「保護するキボ」のキボは、どの設定でも外しません。"
       }
     },
     "Enable": {
@@ -1431,13 +1445,13 @@
         }
       },
       "ja-JP": {
-        "name": "牧場キボの入れ替え方針",
-        "help": "牧場が満員のとき、産出物が不要になったキボを必要素材のキボへ入れ替える範囲を選択します。「自動」では通常時は APC が配置したキボのみ入れ替え、コイン金策モード時は空き枠のみ使用します。",
+        "name": "牧場のキボの入れ替え",
+        "help": "牧場が満員のとき、産出物がもう必要ないキボのうち、どれを必要なキボに入れ替えてよいかを選びます。自動：通常は APC が入れたキボだけを入れ替え、農園コイン金策モードでは空き枠だけを使い、どのキボも外しません（これまでと同じ）。",
         "option_i18n": {
-          "auto": "自動（通常はAPC配置分のみ入替、金策モードは空き枠のみ）",
-          "empty_only": "空き枠のみ配置（既存キボは外さない）",
-          "mine_only": "APCが配置したキボのみ入れ替える",
-          "any": "牧場内の全キボを入れ替え可（保護キボを除く）"
+          "auto": "自動（通常は APC が入れたキボのみ、金策モードは空き枠のみ）",
+          "empty_only": "空き枠のみ使用し、どのキボも外さない",
+          "mine_only": "APC が入れたキボのみ入れ替える",
+          "any": "牧場のどのキボも入れ替えてよい（保護するキボを除く）"
         }
       }
     },
@@ -1451,8 +1465,8 @@
         "help": "When ticked, the next run writes the kibo on the ranch now (how many of each species) into Kept kibo, never taken off under any setting afterwards, then unticks itself. It only reads the ranch."
       },
       "ja-JP": {
-        "name": "現在の牧場キボを保護登録（1回実行）",
-        "help": "ON にすると次回実行時に現在牧場にいるキボ（種別ごとの匹数）を下の「保護するキボ」へ自動記録し、以後は外さないよう保護した上で自動的にチェックを外します（読み取りのみ）。"
+        "name": "今の牧場のキボを保護する（1回のみ）",
+        "help": "ON にすると、次の実行で今牧場にいるキボ（種類ごとの数）を「保護するキボ」に記録し、以後はどの設定でも外さないようにします。記録が終わると自動で OFF に戻ります。読み取るだけで、牧場は変更しません。"
       }
     },
     "Protected": {
@@ -1466,7 +1480,7 @@
       },
       "ja-JP": {
         "name": "保護するキボ",
-        "help": "ここに記したキボはどの設定でも牧場から外されません。1行に1種（「ガドリ」で全ガドリ、「ガドリ x2」で2匹を保護。空欄にすると保護解除）。"
+        "help": "ここに書いたキボは、どの設定でも牧場から外しません。1行に1種類です。「ガドリ」は牧場のすべてのガドリを、「ガドリ x2」は2体を残します（APC は同じ種類の中でどの個体かを見分けられないため、数で指定します）。手で書くことも、上の1回のみの設定で自動的に記録することもできます。空にすると保護を解除します。"
       }
     }
   },
@@ -1502,8 +1516,8 @@
         "help": "With \"Buy totems\" on, buys the 10 totems at Shiny Treasures (5000 coins each, the whole team gets their stat at once). Homestead build places the ones you own. Upgrading spends coins, turn on Upgrade: only the totems of the elements of the team Planner raises and the HP one, the best stat per coin first, keeping a coin reserve."
       },
       "ja-JP": {
-        "name": "トーテムポール",
-        "help": "「トーテムポールを購入」をONにすると、煌めく珍品で10基のトーテムポールを購入します（各5000輝くコイン・購入時点で編成全体に効果発動）。すでに所持している分は農園建築で配置します。強化には「トーテムを強化」をONにしてください：育成プランの編成属性とHPのトーテムのみ、コインあたりの属性効率順に、コイン保留数を守って強化します。"
+        "name": "トーテム",
+        "help": "「トーテムを購入」を ON にすると、煌めく珍品でトーテムを10基購入します（1基5000の輝くコイン。購入した時点で全員に効果があります）。所持しているトーテムは「畑の開墾・建築配置」が農園に置きます。強化するには「トーテムを強化」を ON にしてください：現在育成中のチームの属性のトーテムと生命のトーテムだけを、コイン1枚あたりの効果が高い順に、コインの保留数を守って強化します。"
       }
     },
     "Buy": {
@@ -1516,8 +1530,8 @@
         "help": "Off by default, Shiny Coins that are spent cannot be got back. 5000 each, 50000 for the ten, bought once. The coin reserve of Shiny Treasures stays and, while APC buys there, the rest of its weekly budget"
       },
       "ja-JP": {
-        "name": "トーテムポールを購入",
-        "help": "既定OFF。消費した輝くコインは戻りません。1基5000、10基で計5万、購入は一度きりです。購入後は煌めく珍品のコイン保留数を最低限残し、APCが煌めく珍品で自動購入するときはその週の残り予算も残します。"
+        "name": "トーテムを購入",
+        "help": "既定では OFF です。使った輝くコインは戻りません。1基5000、10基で5万で、購入は一度きりです。購入後も最低限、煌めく珍品のコイン保留数を残し、煌めく珍品での自動購入が有効なときは、その週の残り予算も残します。"
       }
     },
     "Upgrade": {
@@ -1531,7 +1545,7 @@
       },
       "ja-JP": {
         "name": "トーテムを強化",
-        "help": "農園への配置後に強化可能です（農園建築配置の有効化が必要、既定OFF）。"
+        "help": "「畑の開墾・建築配置」を有効にする必要があります（トーテムは農園に置いてからでないと強化できません）。"
       }
     },
     "CoinReserve": {
@@ -1545,7 +1559,7 @@
       },
       "ja-JP": {
         "name": "強化後の保留コイン数",
-        "help": "強化後に最低残す輝くコイン数です。煌めく珍品のコイン保留分に上乗せし、APCが煌めく珍品で自動購入するときはその週の残り予算も残します。"
+        "help": "強化後に最低残す輝くコインの数です。これに煌めく珍品のコイン保留数を加え、煌めく珍品での自動購入が有効なときは、さらにその週の残り予算を加えます。"
       }
     },
     "MaxCost": {
@@ -1559,7 +1573,7 @@
       },
       "ja-JP": {
         "name": "1段階あたりの最大強化費用",
-        "help": "このコイン数を超える高コスト段階は強化しません（Lv.3〜8は16万〜20万、Lv.9以降は140万以上）。"
+        "help": "この金額を超える段階には強化しません（Lv.3〜8 は16万〜20万、Lv.9 以降は140万以上）。"
       }
     }
   },
@@ -1575,7 +1589,7 @@
       },
       "ja-JP": {
         "name": "武器工房",
-        "help": "プロミリア漫遊記（バトルパス）週次ミッション用に、在庫素材で装備を毎週鍛造します（最低品質のみ、キボ配置なし）。不足する中間素材は「オーダー素材の生産」が有効なら作成します。"
+        "help": "毎週、武器工房で装備を作り、漫遊記の週間クエスト「農園で装備を5個製作する」を達成します。在庫の素材を使い、足りない青銅のインゴットや月光麻の布地などは「オーダー素材の生産」（有効にする必要があります）が、鉱石などの原料は採集が補います。キボは派遣せず、最も低い品質の装備だけを作ります。"
       }
     },
     "Enable": {
@@ -1594,7 +1608,7 @@
       },
       "ja-JP": {
         "name": "週間鍛造数",
-        "help": "毎週（月曜 04:00 リセット）に鍛造する個数です。"
+        "help": "毎週（月曜 05:00 リセット）この数の装備を作ります。"
       }
     }
   },
@@ -1610,7 +1624,7 @@
       },
       "ja-JP": {
         "name": "製粉所",
-        "help": "挽きたての粉を回収し、作物を料理用の粉と粉末（金麦粉、狼椒粉、赤茄子ペースト、トウモロコシ粉、三日月芋ペースト、パイパイ粉）に挽き、塵石を塩に挽く。キュー完了時に再訪問"
+        "help": "できあがった粉を受け取り、作物を料理用の粉や調味料（金麦粉、レッチルフの粉、潤いトマトソース、コーンミール、イモペースト、ペペパウダー）にし、片塵石から塩を作ります。製粉の予約が終わる頃にまた来ます。"
       }
     },
     "TargetStock": {
@@ -1623,8 +1637,8 @@
         "help": "Grind every flour (each quality) and 盐 up to this many; more when the dish of the cooking pot needs it"
       },
       "ja-JP": {
-        "name": "各種粉の目標在庫数",
-        "help": "各品質の粉類および塩を最低この数まで製粉します（調理鍋のレシピでそれ以上必要な場合は必要数まで製粉）。"
+        "name": "粉ごとの目標在庫数",
+        "help": "各種の粉（品質ごと）と塩を最低この数まで作ります。調理鍋で選んだ料理に粉や塩が必要なときは、必要な分だけ作ります。"
       }
     },
     "CropReserve": {
@@ -1638,7 +1652,7 @@
       },
       "ja-JP": {
         "name": "作物の最低保留数",
-        "help": "各作物（品質ごと）を最低この数だけ残して製粉しません（畑や他タスクで不足している作物は一切挽きません）。"
+        "help": "各作物（品質ごと）を最低この数だけ残します。畑やほかのタスクで足りない作物は一切使いません。"
       }
     },
     "Filler": {
@@ -1651,8 +1665,8 @@
         "help": "Once the stock is reached, grind the crops above the reserve too (a flour sells for 1.5 times its crops), so the mill never idles"
       },
       "ja-JP": {
-        "name": "余剰作物も製粉する",
-        "help": "目標在庫に達した後、保留数を超えて余っている作物も粉に挽いて製粉所を稼働させ続けます（粉の売却額は作物の1.5倍）。"
+        "name": "余った作物も粉にする",
+        "help": "在庫が目標に達した後、保留数を超えて余っている作物も粉にして（粉の売却額は作物の1.5倍）、製粉所を休ませません。"
       }
     }
   },
@@ -1668,7 +1682,7 @@
       },
       "ja-JP": {
         "name": "オーダー素材の生産",
-        "help": "オーダーボードで不足している素材を在庫原料から農園の生産施設で作成します（購入はしません）。建築強化用の加工品（片塵石のブロック・軟らかい木板など）も消費されるため、温存したい場合は OFF にしてください。"
+        "help": "オーダーボードで足りない素材を読み取り、建築管理の生産施設で在庫の素材から作ります。できあがった素材は、その後の実行で受け取ってオーダーを提出します。足りない原料は必要なものとして記録し、畑・フィールドのショップ・採集で補います。牧場の産出物（摩耗したパーツなど）は牧場に頼ります。在庫の加工品（片塵石のブロック、軟らかい木板など）もオーダーに使うため、建築の強化用に残したいときは有効にしないでください。"
       }
     },
     "Orders": {
@@ -1692,7 +1706,7 @@
       },
       "ja-JP": {
         "name": "生産対象のオーダーランク",
-        "help": "選択した順にオーダー用素材を生産します。上級オーダーほど報酬が多くなります。",
+        "help": "ここで選んだランクのオーダーの素材だけを作ります。最も早く提出できるオーダーから作り（週ごとの取引所のクエストは件数で数えるため）、早さが同じならここの順番に従います。上級オーダーほど報酬が多くなります。",
         "option_i18n": {
           "high": "上級オーダー",
           "middle": "中級オーダー",
@@ -1711,7 +1725,7 @@
       },
       "ja-JP": {
         "name": "原料の最低保留数",
-        "help": "鉱石・木材・元素の微粒子などの原料を最低この数だけ残します（木炭・片塵石のブロックなどの加工品は対象外）。"
+        "help": "鉱石・木材・元素の微粒子などの原料を各種最低この数だけ残し、オーダーには使いません。木炭や片塵石のブロックなどの加工品は残しません。"
       }
     },
     "CraftSaddles": {
@@ -1725,7 +1739,7 @@
       },
       "ja-JP": {
         "name": "マウント用サドルの自動製作",
-        "help": "オーダー・鍛造・建築の保留分以外に余剰素材がある場合、作業台／工作工房で未所持のマウント用サドルを自動製作します（所持済み飛行キボを優先）。"
+        "help": "オーダーと毎週の鍛造に使う分を除いて素材が余っているとき、まだ持っていないマウント用サドルを作業台／工作工房で自動で作ります（所持しているキボの飛行マウントを優先し、次にほかの飛行・水上・陸上のマウント）。作成済みのものと未解放のレシピは自動で記録します。"
       }
     },
     "CraftCards": {
@@ -1738,8 +1752,8 @@
         "help": "After fulfilling orders, forging, and building reservations, craft missing star bond cards at 共鸣石台 and expand upstream intermediates (细碎的星结之辉, 月麻布, 青铜锭 ...)."
       },
       "ja-JP": {
-        "name": "ステラカードの自動製作",
-        "help": "オーダー・鍛造・建築の保留分以外に余剰素材がある場合、共鳴の石台で不足分のステラカードと上流中間素材（砕けた星輝鉱・月光麻の布地・青銅のインゴット等）を自動生産します。"
+        "name": "ステラカードを必要に応じて製作",
+        "help": "オーダーと毎週の鍛造に使う分を除いて素材が余っているとき、共鳴の石台で各ランクのステラカードを補充し、必要な中間素材（砕けた星輝鉱、月光麻の布地、青銅のインゴットなど）も自動で生産します。オーダー・鍛造・建築用に残した素材は絶対に使いません。"
       }
     },
     "BasicCard": {
@@ -1767,7 +1781,7 @@
       },
       "ja-JP": {
         "name": "白／緑ステラカード（孵化・通常捕獲）",
-        "help": "孵化や低レベルキボ捕獲用の白／緑ステラカードレシピ。自動モードでは解放済みの最上位を選択します。",
+        "help": "孵化とランクの低いキボの捕獲に使う白／緑のステラカードのレシピです。自動では、解放済みで最もランクの高い白／緑のカードを選びます。",
         "option_i18n": {
           "auto": "自動（コスパ推奨）",
           "HomeProduct_501001": "普通のステラカード",
@@ -1788,7 +1802,7 @@
       },
       "ja-JP": {
         "name": "白/緑カード目標在庫",
-        "help": "維持したい最低在庫数。0 で製作無効。"
+        "help": "このランクのカードを最低この枚数に保ちます。目標より少なくなると製作します。0 で補充しません。"
       }
     },
     "BlueCard": {
@@ -1814,7 +1828,7 @@
       },
       "ja-JP": {
         "name": "青ステラカード（日常捕獲）",
-        "help": "中級キボ捕獲・孵化用の青ステラカードレシピ（オーダー・鍛造の保留素材は消費しません）。",
+        "help": "中級のキボの捕獲と孵化に使う青いステラカードのレシピです。砕けた星輝鉱・月光麻の布地・青銅のインゴットを消費します（鍛造とオーダー用に残した分は使いません）。",
         "option_i18n": {
           "auto": "自動（コスパ推奨）",
           "HomeProduct_501004": "希少なステラカード",
@@ -1834,7 +1848,7 @@
       },
       "ja-JP": {
         "name": "青カード目標在庫",
-        "help": "維持したい最低在庫数。0 で製作無効。"
+        "help": "青いステラカードを最低この枚数に保ちます。0 で補充しません。"
       }
     },
     "BossCard": {
@@ -1864,7 +1878,7 @@
       },
       "ja-JP": {
         "name": "紫／金ステラカード（ボス捕獲）",
-        "help": "フィールドボス・レアキボ捕獲用の紫／金ステラカードレシピ。未解放時は自動スキップします。",
+        "help": "フィールドボスや希少なキボの捕獲に使う紫／金のステラカードのレシピです。必要な心得や、上級の紡績・溶解の施設が未解放のときは自動でスキップします。",
         "option_i18n": {
           "auto": "自動（コスパ推奨）",
           "HomeProduct_501006": "閃耀のステラカード",
@@ -1886,7 +1900,7 @@
       },
       "ja-JP": {
         "name": "紫/金カード目標在庫",
-        "help": "維持したい最低在庫数。0 で製作無効。"
+        "help": "紫／金のステラカードを最低この枚数に保ちます。0 で補充しません。"
       }
     }
   },
@@ -1902,7 +1916,7 @@
       },
       "ja-JP": {
         "name": "オーダーボード",
-        "help": "手持ち素材で満たせるオーダーのみ提出します。不足素材の購入は行いません。"
+        "help": "素材がそろっているオーダーを、ボードの上から下まで見て提出します。取引所の週ごとのクエストには5件（ウィークリー活躍度）と8件（漫遊記）が必要です：「オーダー素材の生産」が最も早く提出できるオーダーの素材から作り、1週間以内に終わらないオーダーは無料の更新回数で入れ替えます。秘虹晶は使いません。"
       }
     },
     "Enable": {
@@ -1921,7 +1935,7 @@
       },
       "ja-JP": {
         "name": "1回あたりの最大提出数",
-        "help": "1回の実行で提出するオーダーの上限数（0 でスキップ）。"
+        "help": "1回に提出するオーダーの最大数です。0 で提出しません。"
       }
     },
     "Refresh": {
@@ -1934,8 +1948,8 @@
         "help": "Spend the free refreshes of the board (总刷新次数) on the orders that can not be done within a week (ranch goods nobody makes, a building the homestead can not have), the worst first; no premium currency. A full board of 15 gets no new orders"
       },
       "ja-JP": {
-        "name": "達成不能オーダーの無料更新",
-        "help": "ボードの無料更新回数を使い、1週間以内に達成できないオーダー（未配置牧場素材や未解放施設が必要など）を難しいものから入れ替えます（秘虹晶消費なし。15件満杯だと新規注文が来ません）。"
+        "name": "終わらないオーダーを入れ替える",
+        "help": "ボードの無料の更新回数（合計更新回数）を使い、1週間以内に終わらないオーダー（牧場の産出物が足りない、まだ建てられない施設が必要など）を難しいものから入れ替えます。秘虹晶は使いません。ボードが15件で埋まっていると、新しいオーダーは来ません。"
       }
     }
   },
@@ -1943,40 +1957,55 @@
     "_info": {
       "zh-CN": {
         "name": "家园循环模式（开发中）",
-        "help": "让家园自己持续运转的新模式：每次先盘点食物、种子、奇波、生产队列和订单，算出每座建筑能运转到几点、会先缺什么，再按轻重安排。目前只能试算，还不会替你操作。"
+        "help": "让家园自己持续运转的新模式：每次先盘点食物、种子、奇波、生产队列和订单，算出每座建筑能运转到几点、会先缺什么，再按轻重安排。「试算」只写日志；「运行」目前接管生产建筑和手工艺品的出售，做饭、磨粉、种植、喂食仍按现有模式。"
       },
       "en-US": {
         "name": "Homestead loop mode (in development)",
-        "help": "A new mode that keeps the homestead running by itself: it takes stock of food, seeds, kibo, queues and orders first, works out how long each building runs and what it will lack, and plans from that. For now it only calculates and does nothing for you."
+        "help": "A new mode that keeps the homestead running by itself: it takes stock of food, seeds, kibo, queues and orders first, works out how long each building runs and what it will lack, and plans from that. \"Dry run\" only writes the log. \"Run\" so far takes over the production buildings and the sale of handicrafts; cooking, milling, farming and feeding stay with the mode you use now."
       },
       "ja-JP": {
         "name": "農園ループモード（開発中）",
-        "help": "料理・種・労働キボ・生産キュー・オーダーを棚卸しし、各施設が何時まで稼働できるかと最初に不足する素材を試算する新モードです（現在は試算ログ出力のみで操作は行いません）。"
+        "help": "農園が自分で動き続けることを目指す新しいモードです：毎回まず食べ物・種・キボ・生産の予約・オーダーを確認し、各施設が何時まで動くか、何が最初に足りなくなるかを計算して、重要なものから手配します。「試算」はログに書くだけです。「実行」は今のところ生産施設と工芸品の売却だけを受け持ち、料理・製粉・栽培・食事は今のモードのままです。"
       }
     },
     "Mode": {
       "zh-CN": {
         "name": "模式",
-        "help": "试算：每次家园任务结束时，在日志里写出各建筑能运转到几点、会先缺什么，并统计每天的停工小时数。不点击、不花费，也不改变现有的家园任务和家园币攻略模式。",
+        "help": [
+          "试算：每次家园任务结束时，在日志里写出各建筑能运转到几点、会先缺什么，并统计每天的停工小时数。不点击、不花费，也不改变现有的家园任务和家园币攻略模式。",
+          "运行（试验中，尚未实机验证）：需要开启「生产订单材料」任务。订单、星结卡和鞍具排完后，空着的生产栏按当天计划补满。家园币攻略模式会换掉的空铁锭、空铁工艺订单不再换掉，照常制作和提交。",
+          "再打开「出售涨价成品」，手工艺品就按计划出售，等不到涨价日的按原价卖。游戏里一次卖掉整堆，其中想留到涨价日的一小部分也会一起卖掉，卖出后不能撤回。"
+        ],
         "option_i18n": {
           "off": "关闭",
-          "dry_run": "试算"
+          "dry_run": "试算",
+          "run": "运行（试验中）"
         }
       },
       "en-US": {
         "name": "Mode",
-        "help": "Dry run: at the end of each homestead task the log says how long each building runs and what it will lack first, and the hours each one stood still are counted per day. It clicks nothing, spends nothing, and changes neither the homestead tasks nor the coin guide.",
+        "help": [
+          "Dry run: at the end of each homestead task the log says how long each building runs and what it will lack first, and the hours each one stood still are counted per day. It clicks nothing, spends nothing, and changes neither the homestead tasks nor the coin guide.",
+          "Run (experimental, not yet tested in the game): needs the task \"Make order goods\". Rows left free by the orders, the star bond cards and the saddles are filled by the plan of the day. The 空铁 orders the coin guide swaps out are no longer swapped, they are made and handed in like the others.",
+          "With \"Sell boosted finished goods\" on, handicrafts are sold by the plan, at the base price if no boosted day comes in time. The game sells a stack as a whole: a smaller part that was to wait for a boosted day goes with it, and a sale cannot be undone."
+        ],
         "option_i18n": {
           "off": "Off",
-          "dry_run": "Dry run"
+          "dry_run": "Dry run",
+          "run": "Run (experimental)"
         }
       },
       "ja-JP": {
         "name": "動作モード",
-        "help": "試算のみ：農園タスク終了時に各施設の稼働終了予測時刻・不足素材・1日の停止時間集計をログ出力します（クリックや消費は一切行わず、既存の農園タスクや金策モードも変更しません）。",
+        "help": [
+          "試算：農園タスクが終わるたびに、各施設が何時まで動くか、何が最初に足りなくなるかをログに書き、1日の停止時間を集計します。タップも消費もせず、今の農園タスクと農園コイン金策モードも変更しません。",
+          "実行（試験中、実機では未確認）：「オーダー素材の生産」タスクが必要です。オーダー・ステラカード・サドルの予約が済んだあと、空いている生産枠をその日の計画で埋めます。農園コイン金策モードでは入れ替える空鉄インゴット・空鉄細工のオーダーも、入れ替えずに作って提出します。",
+          "「高騰中の完成品を売却」も有効にすると工芸品を計画どおりに売り、値上がりの日を待てないものは通常価格で売ります。ゲームでは1スタックをまとめて売るため、値上がりを待つはずだった少量も一緒に売れます。売却は取り消せません。"
+        ],
         "option_i18n": {
           "off": "オフ",
-          "dry_run": "試算のみ（ログ出力）"
+          "dry_run": "試算のみ（ログ出力）",
+          "run": "実行（試験中）"
         }
       }
     }

@@ -11,7 +11,9 @@ from dataclasses import dataclass, field
 from functools import cache
 
 from tasks.home.keywords import HomeBuilding, HomeProduct, HomeSeed
-from tasks.home.loop.state import key_of
+from tasks.home.loop.catalog import CRAFT_SATIETY
+from tasks.home.loop.economy import BASE_SATIETY
+from tasks.home.loop.state import key_of, output_key
 
 # 耕作小屋, the station of the plots
 FARM = 2017
@@ -20,8 +22,8 @@ FARM = 2017
 @dataclass(frozen=True)
 class HomeParams:
     """Open numbers, provisional: the home model replaces them"""
-    # Satiety an hour the stations use beside the crafts (68-98 measured over intervals without crafts, 12-15..22)
-    drain: float = 100
+    # Satiety an hour the kibo eat beside the crafts
+    drain: float = BASE_SATIETY
     # Bounds of the horizon in hours, and the one used while too few visits are known
     horizon: tuple = (8, 24)
     horizon_unknown: float = 12
@@ -74,7 +76,7 @@ class Outlook:
     name: str
     # Unix seconds, None if it was never read
     until: 'int | None'
-    # food, seed, worker, material, row, order, egg, card, not_visited
+    # food, seed, worker, material, row, order, egg, card; there was work for it: not_visited, not_started, not_used
     cause: str = 'not_visited'
     # Key of what is missing, 'common_item:303007'
     stops_by: str = ''
@@ -129,6 +131,26 @@ def station_recipes():
     return out
 
 
+@cache
+def raw_goods():
+    """
+    Returns:
+        frozenset[str]: Keys of what the stations use and none of them makes: ores, wood, goods of the ranch, fruit
+    """
+    recipes = {recipe for recipes in station_recipes().values() for recipe in recipes}
+    used = {key_of(ref) for recipe in recipes for ref in recipe.materials}
+    return frozenset(used - {output_key(recipe.id) for recipe in recipes})
+
+
+@cache
+def station_goods():
+    """
+    Returns:
+        frozenset[str]: Keys of all the stations use or make
+    """
+    return raw_goods() | {output_key(recipe.id) for recipes in station_recipes().values() for recipe in recipes}
+
+
 def recipe_missing(recipe, ledger):
     """
     Returns:
@@ -174,6 +196,21 @@ def station_cause(recipes, ledger, state, free, player_level=0):
     return 'material', max(sorted(missing), key=missing.get)
 
 
+def idle_cause(station, now):
+    """
+    Args:
+        station (Station): It could have made something
+        now (int): Unix seconds
+
+    Returns:
+        str: 'not_used' if no chore opens it, 'not_started' if one opened it after its queue was done and began
+            nothing (料理铺 on 12-24: five visits, no batch), else 'not_visited'
+    """
+    if not station.time:
+        return 'not_used'
+    return 'not_started' if station.until <= now and station.time >= station.until else 'not_visited'
+
+
 def farm_until(queue, plots, read, params=HomeParams()):
     """
     Args:
@@ -198,19 +235,11 @@ def farm_until(queue, plots, read, params=HomeParams()):
 def food_need(state, now, hours, params=HomeParams()):
     """
     Returns:
-        int: Satiety used in the next hours: the stations, and the crafts in the queues
+        int: Satiety used in the next hours: beside the crafts, and by them. The visits until then start more than the
+            queues hold now, as much as the visits of the last day did
     """
-    crafts = 0
-    for station in state.stations.values():
-        if station.until <= now:
-            continue
-        crafts += sum(_satiety(product) * amount for product, amount in station.queue)
-    return int(params.drain * hours + crafts)
-
-
-def _satiety(product):
-    recipe = HomeProduct.find_or_none(product)
-    return recipe.satiety if recipe is not None else 0
+    crafts = max(state.crafted(now, now + hours * 3600), (state.crafts_pace(now) or 0) * hours)
+    return int(params.drain * hours + CRAFT_SATIETY * crafts)
 
 
 def loop_plan(state, now, buildings=(), plots=0, player_level=0, reset=None, keep=None, params=HomeParams()):
@@ -244,6 +273,8 @@ def loop_plan(state, now, buildings=(), plots=0, player_level=0, reset=None, kee
         cause, key = 'not_visited', ''
         if building in recipes:
             cause, key = station_cause(recipes[building], ledger, state, station.free, player_level)
+            if cause == 'not_visited':
+                cause = idle_cause(station, now)
         elif station.free == 0:
             cause = 'row'
         plan.outlooks.append(Outlook(building, name, station.until, cause, key))
@@ -287,7 +318,8 @@ def unread(state, now, buildings, plots, params=HomeParams()):
         times['seeds'] = state.seed_time
     for building in buildings:
         if building != FARM:
-            times[f'station:{building}'] = getattr(state.stations.get(building), 'time', 0)
+            station = state.stations.get(building)
+            times[f'station:{building}'] = max(station.time, station.seen) if station is not None else 0
     out = {}
     for name, read in times.items():
         if read and (now - read) / 3600 <= params.young:

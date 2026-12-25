@@ -445,6 +445,33 @@ def test_world_start_prefers_nearby_flight_over_cross_continent_detour(monkeypat
     assert ch4.kind == 'unresolved'
 
 
+def test_a_sure_flight_is_the_start_without_a_plan(monkeypatch):
+    import tasks.map.world.world as world_mod
+    from tasks.map.route.select import StartChoice
+    from tasks.map.route.walk import WalkPath
+    from tasks.map.world.world import World
+
+    planned = []
+
+    def choose(_walk, standing, position, *_a, **_kw):
+        planned.append(standing)
+        return StartChoice('walk', None, WalkPath([position], 'mesh', 'found'), 41.)
+
+    world = World.__new__(World)
+    world.device, world.config, world.minimap = _DummyDevice(), None, MinimapTracker()
+    world.nav_stats, world.teleport_locked, world.teleports_activated = {}, set(), set()
+    world.nav_condition = lambda _condition: None
+    world.nav_gates_closed = lambda _plane: []
+    world.nav_fly_has_stamina, world.nav_fly_speed = False, 8.9
+    monkeypatch.setattr(world_mod, 'choose_start', choose)
+    # 12-25: 20 s of standing still for a plan of 41 s nobody walked, the flight took 28 s
+    choice = world.world_start(101000, (72.8, 796.1), standing=(227.9, 816.5), height=246.394)
+    assert (choice.kind, choice.path.reason) == ('walk', 'fly_fallback') and choice.seconds < 30. and not planned
+    # 40 m: the way on the ground can be the sooner one
+    choice = world.world_start(101000, (72.8, 796.1), standing=(112.8, 796.1), height=246.394)
+    assert planned == [(112.8, 796.1)]
+
+
 def test_flight_near_water_keeps_real_cliffs_but_not_extrapolated_drops():
     from tasks.map.control.control import _surface_height
     from tasks.map.route.walk import load_walk
@@ -1512,6 +1539,27 @@ def test_a_planned_flight_to_a_stop_is_flown():
     # From where she stood: not on a mount first, and off the flyer before the last metres
     assert flown == [(MISSED_STOP, True)]
     assert walked == [(MISSED_STOP, False)] and ('mount_set', True) not in nav.events
+
+
+def test_a_sure_flight_waits_for_no_plan():
+    # 137 m on a flyer that stays up: sooner than the straight line on the ground, so than any way on it
+    planned = []
+
+    def plan(self, *_a, **_kw):
+        planned.append(self.minimap.position)
+
+    nav, flown, _ = flyer_at(MISSED_FROM)
+    nav.nav_plan = plan.__get__(nav)
+    assert nav._goto_around(Waypoint(MISSED_STOP, height=MISSED_HEIGHT), end=True) == ['arrive']
+    assert flown == [(MISSED_STOP, True)] and not planned
+    # What a plan can change is planned: a short leg, a glider that sinks, a flyer hardly faster than the ground mount
+    short = (MISSED_STOP[0] + 30., MISSED_STOP[1])
+    assert not nav._flies_whatever_the_way(short, MISSED_STOP, height=MISSED_HEIGHT)
+    assert nav._flies_whatever_the_way(MISSED_FROM, MISSED_STOP, height=MISSED_HEIGHT)
+    nav.nav_fly_speed = 5.
+    assert not nav._flies_whatever_the_way(MISSED_FROM, MISSED_STOP, height=MISSED_HEIGHT)
+    nav.nav_fly_has_stamina, nav.nav_fly_speed = True, 8.9
+    assert not nav._flies_whatever_the_way(MISSED_FROM, MISSED_STOP, height=MISSED_HEIGHT)
 
 
 def test_a_via_point_of_a_ground_route_starts_no_flight():

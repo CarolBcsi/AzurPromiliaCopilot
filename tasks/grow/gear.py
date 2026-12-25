@@ -1,6 +1,7 @@
 import re
 
 import numpy as np
+from alasio.base.image.imfile import crop
 from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
@@ -9,20 +10,45 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.grow.character.asset import CHARACTER_CHECK, EQUIP_TAB_ON
 from assets.grow.gear.asset import (
     GEAR_ENHANCE_CHECK, GEAR_ENHANCE_CONFIRM, GEAR_ONE_KEY, GEAR_QUICK_ON,
-    STAR_CANCEL, STAR_CONFIRM, STAR_CONFIRM_CHECK, STAR_ONE_KEY, STAR_RANK_UP, STAR_RANK_UP_CANCEL,
-    STAR_RANK_UP_CHECK, STAR_RANK_UP_CONFIRM, STAR_RESULT, STAR_REWARD_READY, STAR_TAB_ON)
+    STAR_CANCEL, STAR_CONFIRM, STAR_CONFIRM_CHECK, STAR_FILL_CHECK, STAR_ONE_KEY, STAR_RANK_UP,
+    STAR_RANK_UP_CANCEL, STAR_RANK_UP_CHECK, STAR_RANK_UP_CONFIRM, STAR_RESULT, STAR_REWARD_READY, STAR_TAB_ON)
 from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_REPLACE_CHECK
 from assets.planner.asset import REPLACE_EQUIP, REPLACE_UNEQUIP
+from module.base.base import get_button
 from module.base.button import ClickButton
+from module.base.frames import save_frame
+from module.base.words import has_word
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_character
 from tasks.grow.character import OCR_UNI, POPUP_BLANK
+from tasks.grow.keywords import TalentRune
 from tasks.grow.soul import EQUIP_TAB, REPLACE_LEFT, REPLACE_LIMIT, REPLACE_OPEN, GrowSoul
 from tasks.planner.model import UNI, item_text
 from tasks.planner.stock import OcrBagUni
 
 
+# 临阶预览: the rule below the rank, a row of one grey (168 to 170) from x 342 to 938 on the light page (225 and more).
+# In this area neither the title above it nor the stats below it fill a row
+RANK_UP_RULE = (470, 250, 780, 460)
+RANK_UP_RULE_GREY = 200
+# From the top of OCR_RANK_UP_RANK to the rule
+RANK_UP_RULE_BELOW = 25
+
+
 class OcrRankUp(Ocr):
+    def ocr_single_line(self, image, direct_ocr=False):
+        """
+        The area is that of a 临阶 for 尤尼 alone, the page centres its text: from VI on it also takes a boss material,
+        the block 资源消耗 comes below the stats and by the layout in the client the rank moves some 48 px up (not seen
+        yet, 12-25). So the line above the first rule is read.
+        """
+        if direct_ocr:
+            return super().ocr_single_line(image, direct_ocr=True)
+        rows = np.flatnonzero(crop(image, RANK_UP_RULE, copy=False).max(axis=(1, 2)) < RANK_UP_RULE_GREY)
+        x1, y1, x2, y2 = self.area
+        move = RANK_UP_RULE[1] + int(rows[0]) - RANK_UP_RULE_BELOW - y1 if rows.size else 0
+        return super().ocr_single_line(crop(image, (x1, y1 + move, x2, y2 + move), copy=False), direct_ocr=True)
+
     def format_result(self, result):
         """
         Returns:
@@ -65,6 +91,10 @@ STAR_COST_LINE = (270, 508, 1000, 533)
 # An icon stands between two numbers of the line, some 40 px, the digits of one are 3 px apart at most
 STAR_COST_GAP = 15
 OCR_STAR_OWNED = OcrBagUni((1160, 24, 1252, 52), name='OCR_STAR_OWNED')
+# The names of its runes, five at most side by side, and the text of its button
+OCR_STAR_RUNES = Ocr((250, 272, 1030, 305), name='OCR_STAR_RUNES')
+STAR_RUNES_AREA = ClickButton((250, 272, 1030, 305), name='STAR_RUNES_AREA')
+OCR_STAR_BUTTON = Ocr((1015, 605, 1130, 633), name='OCR_STAR_BUTTON')
 # From here on the pill of the 尤尼 owned is abbreviated and says only how many there are at least: '1m' for 1,254,560
 UNI_ABBREVIATED = 1_000_000
 # Taps on 强化 for one level: the second one only after a page that says the first did nothing, see gear_level_buy()
@@ -119,6 +149,8 @@ def star_cost_uni(image):
 class GrowGear(GrowSoul):
     # What a confirm of the tab 星赐 showed on the frame before, pressed once two frames agree
     star_confirm_read = None
+    # The runes on the confirm of 一键赐予 that was pressed last
+    star_confirm_runes = ()
 
     def gear_tab_enter(self, row, fast=False):
         """
@@ -211,7 +243,8 @@ class GrowGear(GrowSoul):
     def gear_equip(self, row):
         """
         Setting GearEquip. 一键装备 picks by the numbers of each piece alone: it takes sets apart and puts on weapons
-        of a foreign element, so by default only a member with an empty slot gets it.
+        of a foreign element, so by default only a member with an empty slot gets it, and with `plan` too: the pieces
+        of its gear plan come after that, see GrowWear.
 
         Returns:
             bool: If it was pressed: pieces have moved
@@ -223,7 +256,7 @@ class GrowGear(GrowSoul):
         mode = self.config.Grow.GearEquip
         if mode == 'keep':
             return False
-        if mode == 'empty' and not self.gear_has_empty_slot(row):
+        if mode in ('empty', 'plan') and not self.gear_has_empty_slot(row):
             logger.info(f'Character {row} has no empty slot to fill, its gear stays')
             return False
         self.gear_one_key(row)
@@ -501,7 +534,7 @@ class GrowGear(GrowSoul):
             return 0
         self.device.screenshot()
         start = level = OCR_GEAR_LEVEL.ocr_single_line(self.device.image)
-        spent = 0
+        spent, used = 0, []
         # Owned of the items of this piece, as read and less what its levels took
         stock = {}
         uni = 0
@@ -534,6 +567,7 @@ class GrowGear(GrowSoul):
                 break
             level += 1
             spent += cost
+            used += [(*item, amount) for item, amount in step]
             for item, amount in step:
                 if item in stock:
                     stock[item] -= amount
@@ -550,7 +584,7 @@ class GrowGear(GrowSoul):
             # The pill shows 1,000,000 and more as '1m': how much is left of it is not known, read it again
             uni = uni - cost if uni < UNI_ABBREVIATED else OCR_UNI.ocr_single_line(self.device.image)
         if level > start:
-            self.spending.add(f'gear character row {row} slot {slot + 1}', start, level, {}, spent)
+            self.spending_add(f'gear character row {row} slot {slot + 1}', start, level, {}, spent, refs=used)
         self.gear_leave()
         return level - start
 
@@ -708,6 +742,55 @@ class GrowGear(GrowSoul):
             return True
         return self.handle_level_up_popup() or self.handle_reward()
 
+    def star_confirm_left(self, row):
+        """
+        The confirm of 一键赐予 that is not pressed, say why. With a rune on it that is not in the bag its button is
+        补齐材料 (12-25: 兰香子 and 星临者, 铁鬃统御·辉). That one is never pressed: what it would use up is not known,
+        and BagBox makes and takes out of boxes what the plan wants. With the rune in the bag it is 一键赐予 again.
+
+        Args:
+            row (int): Roster row of the character
+
+        Pages:
+            in: page_star_confirm
+        """
+        self.wait_until_stable(STAR_RUNES_AREA)
+        if not self.appear(STAR_CONFIRM_CHECK):
+            logger.info(f'The confirm of 一键赐予 of character {row} is gone')
+            return
+        text = ''
+        if not self.appear(STAR_FILL_CHECK):
+            # No template of it for JP yet
+            text = OCR_STAR_BUTTON.ocr_single_line(self.device.image)
+            if not has_word(text, '补齐材料'):
+                self.star_confirm_unknown(row, text)
+                return
+        runes = dict.fromkeys(item_text(('common_item', result.matched_keyword.item))
+                              for result in OCR_STAR_RUNES.matched_ocr(self.device.image, TalentRune))
+        logger.info(f'一键赐予 of character {row} asks for 补齐材料, cancel. Not in the bag: '
+                    + ('one of ' if len(runes) > 1 else '') + (', '.join(runes) or 'a rune, its name was not read'))
+
+    def star_confirm_unknown(self, row, text):
+        """
+        The confirm of 一键赐予 stays and is not pressed: say what of it is not known and keep the picture.
+
+        12-25: 40 s twice, title, 取消, cost and 尤尼 read on every screenshot, its button never seen. If it was dark or
+        had another text is not known, similarity and color of the button tell the two apart.
+
+        Args:
+            row (int): Roster row of the character
+            text (str): What its button says
+        """
+        owned, cost = self.star_confirm_read or (0, 0)
+        match = get_button(STAR_CONFIRM).match(self.device.image)
+        look = f'similarity {match.similarity:.2f}'
+        if match.colordiff < 255:
+            # Only compared where the text is found
+            look += f', color off by {match.colordiff:.0f}'
+        file = save_frame(self.device.image, 'bug', 'star_confirm')
+        logger.warning(f'The confirm of 一键赐予 of character {row} stays, cancel. Cost {cost} 尤尼, owned {owned}, '
+                       f'its button {"seen" if match else "not seen"} ({look}), says {text!r}: {file}')
+
     def star_one_key(self, row, uni_reserve):
         """
         一键赐予 of the tab 星赐: every rune of the current rank the character can be given (each a skill level or
@@ -725,14 +808,31 @@ class GrowGear(GrowSoul):
             return 0
         self.device.click(STAR_ONE_KEY)
         cost = 0
-        refused = given = False
+        refused = given = leave = False
         settle = Timer(3, count=6).start()
+        # The confirm is read and pressed within a second, a press that was lost is repeated after three
+        stays = Timer(8, count=12).start()
         for _ in self.loop(timeout=40):
+            if not self.appear(STAR_CONFIRM_CHECK):
+                stays.reset()
+            elif leave or self.appear(STAR_FILL_CHECK) or stays.reached():
+                if not leave:
+                    self.star_confirm_left(row)
+                    leave = True
+                # Decided to leave, whatever the page shows now
+                self.appear_then_click(STAR_CANCEL, interval=3)
+                settle.reset()
+                continue
             paid = self.handle_star_confirm(uni_reserve)
             if paid is not None:
                 cost = paid or cost
+                if paid:
+                    # Each one by its name, one that is given twice stands there twice
+                    self.star_confirm_runes = [result.matched_keyword for result in
+                                               OCR_STAR_RUNES.matched_ocr(self.device.image, TalentRune)]
                 refused |= not paid
                 settle.reset()
+                stays.reset()
                 continue
             if self.handle_popup_confirm():
                 settle.reset()
@@ -747,7 +847,7 @@ class GrowGear(GrowSoul):
             if settle.reached():
                 break
         else:
-            logger.warning('一键赐予 did not end, leave it')
+            logger.warning(f"一键赐予 did not end, leave it: {save_frame(self.device.image, 'bug', 'star_one_key')}")
             self.appear_then_click(STAR_CANCEL)
         if cost and given:
             self.spending.add(f'星赐 one-key character row {row}', 0, 0, {}, cost)
@@ -835,10 +935,12 @@ class GrowGear(GrowSoul):
                 paid = self.handle_star_rank_up(uni_reserve, rank, expected)
                 if paid:
                     cost = paid
+                    # What was agreed to, it is not undone
+                    save_frame(self.device.image, 'grow', f'rank_up_{rank}')
                 elif paid == 0 or stays.reached():
                     if paid is None:
                         logger.warning(f'临阶 of character {row} was not {"accepted" if cost else "readable"}, '
-                                       f'leave 临阶预览')
+                                       f"leave 临阶预览: {save_frame(self.device.image, 'grow', 'rank_up')}")
                     self.star_rank_up_close()
                     refused = True
                 settle.reset()

@@ -2,8 +2,10 @@ import pytest
 from alasio.testing.screenshot import image
 
 from module.base.lang import set_game_lang
+from module.config.config_file import ConfigFile
 from tasks.codex.detail import KiboCodexDetailUI, parse_star_bar
 from tasks.codex.keywords import CodexEntry
+from tasks.kibo.catch_record import KiboCatchRecord
 
 
 def order(label):
@@ -69,3 +71,54 @@ def test_codex_detail_open_without_cached_screenshot(monkeypatch):
 
     assert ui.codex_detail_open(CodexEntry.find_label('NO.1')) is False
     assert ensured == [page_codex]
+
+
+@pytest.fixture
+def codex(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from tasks.codex import detail
+    file = ConfigFile('t', 'kibo_catch', folder=str(tmp_path))
+    monkeypatch.setattr(detail.KiboCatchRecord, 'for_config', lambda config: KiboCatchRecord(file))
+    ui = KiboCodexDetailUI.__new__(KiboCodexDetailUI)
+    ui.config = SimpleNamespace(config_name='t')
+    # Label -> catches its page shows, those without one do not open
+    ui.pages, ui.asked = {}, []
+
+    def show(entry):
+        ui.asked.append(entry.label)
+        ui.shown = ui.pages.get(entry.label)
+        return ui.shown is not None
+    monkeypatch.setattr(ui, 'codex_detail_open', show)
+    monkeypatch.setattr(ui, 'codex_strip_goto', show)
+    monkeypatch.setattr(ui, '_codex_star_count_stable', lambda: ui.shown)
+    monkeypatch.setattr(ui, 'codex_detail_close', lambda: True)
+    return ui
+
+
+def species(*labels):
+    return [CodexEntry.find_label(label).species for label in labels]
+
+
+def test_the_page_counts_more_than_the_record(codex):
+    one, two, three = species('NO.1', 'NO.2', 'NO.3')
+    record = detail_record(codex)
+    for ident in (one, two):
+        record.set(ident, 5)
+    record.save()
+    codex.pages = {'NO.1': 5, 'NO.2': 1, 'NO.3': 3}
+    assert codex.codex_stars_read([one, two, three]) == 3
+    record = detail_record(codex)
+    assert [record.count(s) for s in (one, two, three)] == [5, 1, 3] and record.unsure() == set()
+
+
+def test_a_codex_that_cannot_be_read_ends_it(codex):
+    labels = ['NO.1', 'NO.2', 'NO.3', 'NO.4', 'NO.5', 'NO.6']
+    codex.pages = {'NO.2': 5}
+    assert codex.codex_stars_read(species(*labels)) == 1
+    assert codex.asked == labels[:4]
+
+
+def detail_record(codex):
+    from tasks.codex import detail
+    return detail.KiboCatchRecord.for_config(codex.config)

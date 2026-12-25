@@ -45,7 +45,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 **Taking Turns**
 - Exploration, gathering, field chests, particles, the map stroll, kibo farming and the side quests have no fixed end. They take turns once everything else is done. "Share of World Exploration" sets how much more time exploration gets.
 - The main story comes last.
-- When you press stop, these tasks and the main story finish only the step they are at (one spot, one fight) instead of the rest of their time, and go on after the next start. Other tasks run to their end first.
+- When you press stop, these tasks and the main story finish only the step they are at (one spot, one fight) instead of the rest of their time, and go on after the next start. So do the longer daily tasks (kibo duels, commissions, crisis hunts, the abyss, training, growth, affinity, shops, home): they stop after the fight, character or shop they are at. Other tasks run to their end first.
 
 **Notifications** (nothing is sent until you choose a Channel)
 - Bark, ServerChan, PushPlus, WeCom, DingTalk, Lark, Telegram, Discord and ntfy. Start sends a test message.
@@ -75,7 +75,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **How it fights**
 - Cleared commissions use the game's own auto battle. Where there is none, APC fights by hand with your characters' skills.
-- By default it plays the highest difficulty your team wins. After a loss it goes one lower and remembers that, until the team is stronger or 14 days have passed.
+- By default it plays the highest difficulty your team wins. After a loss it goes one lower and remembers that, until the team is stronger or 14 days have passed. Where the daily commission is picked automatically, the growth plan is asked first: the lower difficulty is only played for something you lack, else another stage is.
 
 **Daily Commissions**
 - "Stage" is automatic by default: it farms what your growth plan lacks most. You can also fix one stage.
@@ -104,7 +104,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Normal potions (原初水滴) are not used by default. You can allow them when stamina is short and set how many to keep.
 
 **Weekly Remnant, Crisis**
-- Weekly Remnant claims its 3 rewards a week, with the boss chosen by the growth plan.
+- Weekly Remnant claims its 3 rewards a week, with the boss chosen by the growth plan. If a character was waiting for that boss material, its rank rises the same day (with both rank-up settings on).
 - Crisis plays the highest tier the team wins, stages not cleared yet first. In 12 stages the way between the waves is not proven yet (such as 外围清扫): auto leaves them out and the daily report says so, choose one by hand to try it. Turn on "First Clears of Lower Tiers" to do those of the lower tiers too.
 - Crisis uses up its keys within the week by default. To save keys, set "Use of the Keys" to fixed runs.
 
@@ -121,6 +121,12 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Plays each trial once your level allows it, which unlocks higher map levels. Costs no stamina.
 - The game raises the map level afterwards. By default APC sets it back.
 
+**World Bosses** (off by default)
+- Fights the 7 bosses of the open world every day, once each by default and up to 5 times ("Clears Per Boss"). The count is shared with Kibo Star-Link, and your own kills count too.
+- Defeats them, or weakens and star-links them until it has enough of a kind, or only looks for special ones.
+- A special one is never attacked: APC leaves and sends a screenshot.
+- A boss that beats the team is left for the day, after two such days for a week. Bosses the story still closes off are skipped.
+
 **Field Elites** (off by default)
 - Fights as many as the daily, weekly and battle pass quests need. "Extra Elites a Day" adds more.
 - "Weaken and Catch Boss" is off by default. When on, catchable bosses are weakened and caught.
@@ -131,6 +137,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Turn on "Elites as well" to fight elites too (off by default): up to five times a day each, one gives about as much as six camps.
 - Leaves camps alone where the big map marks a special kibo nearby. If the icon of one shows on the way, the settings under [Special Kibo](#special-kibo) decide.
 - If the icon of a special kibo never showed on the way to a camp, the fight starts as soon as one kibo of the camp is recognised, even if other name plates there cannot be read. If the way showed too little (a short walk, or right after a fight), it only attacks kibo whose plate reads as an ordinary one.
+- In a fight started that way, the levels above the enemies and the lights of skills no longer make her stop. Only a plate with a name that cannot be read does. Once the icon, the word SPECIAL or the name of a special kibo is seen, the stricter rules hold for the rest of that camp.
 - Moves on after 15 seconds at a camp without progress. On a slow computer it looks at a minimum number of pictures first.
 - By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
 
@@ -150,6 +157,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Cultivate fields** (off by default)
 - Expands the homestead, cultivates fields, and places finished buildings and totems.
 - Uses free ground only. It never moves or puts away what you placed. It looks for about 5 minutes at most, and goes on the next day if it found none.
+- Fields, buildings and decorations share one limit of the game. Once it is reached, APC says so in the log and looks again after 3 days. Take some decorations back to make room.
 
 **Food table, Kibo labour**
 - Refills the table by what the working kibo eat, only with the "Foods to use".
@@ -175,16 +183,19 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Cooking pot, Mill, Hatchery**
 - The pot cooks the chosen recipe up to the target stock. The mill makes the flour and salt cooking needs, then grinds spare crops, keeping "Crops kept" of each.
-- The hatchery starts with species your codex lacks, then those best at homestead work. Each egg takes the cheapest white, green or blue card, and at least 20 of each kind are kept.
+- The hatchery starts with species your codex lacks, then those best at homestead work; of otherwise equal eggs, the one more likely to hatch a kibo the exploration panel still lacks. Each egg takes the cheapest white, green or blue card, and at least 20 of each kind are kept.
 
 **Homestead coin guide** (off by default)
 - Plants, mills and produces to earn homestead coins with gold dishes instead.
+- It cooks them from two stars on. "One-star gold dishes too" is off by default: it grinds plain crops as well and sells one-star dishes, an estimated 180,000 coins more a day.
 - "Sell boosted finished goods" is a switch of its own, off by default, and only works in this mode.
 
 **Homestead loop mode** (in development, off by default)
-- Only a "Dry run" for now: after each homestead task the log says how long each building runs and what it will lack first. It also counts the hours buildings stood still each day, and what orders and sales paid.
+- "Dry run": after each homestead task the log says how long each building runs and what it will lack first. It also counts the hours buildings stood still each day, and what orders and sales paid.
 - It also names a mine without a kibo and what that costs a day. The daily report shows the real income beside the planned one.
-- It clicks and spends nothing. The homestead tasks and the coin guide run as before.
+- A dry run clicks and spends nothing. The homestead tasks and the coin guide run as before.
+- "Run" (experimental, not yet tested in the game): rows left free by orders, star bond cards and saddles are filled by the plan of the day. With "Sell boosted finished goods" on, handicrafts are sold by it too.
+- Cooking, milling, farming and feeding stay with the mode you use now.
 
 **Sell the goods only for sale** (off by default)
 - Sells mutated crops that cannot be eaten. Does not need the coin guide.
@@ -250,14 +261,18 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Species marked "(not in the wild)" in the options come only from eggs, evolution or events.
 - "Targeted Species / Boss Farm" keeps catching one species and its evolution line (e.g. 森彩灵蝶). Wild ones are only caught with cards, never attacked. Bosses have to be weakened first.
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
+- With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - "Card Reserve" of each card is kept. Catching stops when cards run short or the kibo box is full.
+- Before going to a boss, APC reads on the big map how many fights are left today, so your own kills count too. A boss with none left is skipped for the day. The particle sweep and Field Elites do the same.
 - From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
 
 **Kibo Collection** (off by default)
 - Star-links every species once, then up to five of each (the first five pay 星识经验). For the exploration panel alone, set Catches per Species to 1.
-- Hatched or evolved kibo do not count as star-linked. The first run reads the count of each species from the codex, about 10 seconds each.
-- Goes first where the most species never star-linked are for the least travel. On the way it only hits back at enemies it can confirm as ordinary.
+- A hatched kibo counts as one star-link of its species; whether an evolved one does is not known yet. The first run reads the count of each species from the codex, about 10 seconds each.
+- Goes first where the most species never star-linked are for the least travel, those that raise 探索度 most before others. On the way it only hits back at enemies it can confirm as ordinary.
+- While wild kibo eggs can still hatch a species never star-linked, it picks up those close to a stop, and the others in the time left ("Pick Up Wild Kibo Eggs", can be turned off).
 - Keeps 20 cards of each kind by default. Once done it stays home; what is left and why is in the log.
+- Kibo far too strong for your team are left until it has grown or the map level is lower.
 - Leaves out species that are only a world boss, and 珍迹 kibo.
 
 **Rare Kibo (珍迹)**
@@ -293,11 +308,15 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Open Boxes**
 - Opens all random and fixed boxes.
 - Select boxes stay closed by default, because the choice is final. Set to "By plan", they are opened for what you lack. Boxes that offer a character or gear are never opened.
+- 恒光之蛋·自选 is opened by the kibo plan as well. To pick those eggs yourself, turn off "Open 恒光之蛋·自选 by Plan Too".
+- A 星赐 that no box was opened for and that was not made still counts as missing in the growth plan and is farmed. The log names the box, or the smaller 星赐, that would give it, and why that was not done.
+- When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Boxes: not read" on the Overview and on the page of the task names who and which piece. For what ranks after a member of the next team that was not read they wait as long as that takes; making runes waits 3 days at most.
 
 **Growth** (off by default, spends experience items and 尤尼)
-- Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team that lag behind.
-- Gear, 灵子 and 星赐 have their own switches, all off by default. 星赐 gives the runes of the current rank only. With "Team 临阶" also on, a character with all five runes rises to the next rank, its reward is claimed and the next runes follow. This cannot be undone and spends 尤尼 and boss materials. Ranks after VI also take boss materials, spent only with "临阶 with Boss Materials" on.
+- Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team to the target level, the lowest first. Automatic aims for the recommended level of your stages (default) or for the current level cap.
+- Gear, 灵子 and 星赐 have their own switches, all off by default. 星赐 gives the runes of the current rank only. While one of them is not in the bag it gives none and never presses the game's button 补齐材料; the log names the rune. With "Team 临阶" also on, a character with all five runes rises to the next rank, its reward is claimed and the next runes follow. This cannot be undone and spends 尤尼 and boss materials. Ranks after VI also take boss materials, spent only with "临阶 with Boss Materials" on.
 - Gear is raised in the order guides advise: weapon, earring and ring of the damage dealer and the rings of the others first, the rest later. Pieces the recommended set will replace are not raised all the way. The growth plan gathers materials in the same order.
+- With 一键装备 set to "Wear the plan", team members put on recommended pieces from the bag when, by calculation, the squad is no weaker for it. A set taken off goes to the member who can use it. This costs nothing, never takes a piece somebody wears and never smelts. By default nothing is changed; the daily report names the pieces left in the bag, roughly what they would bring and which materials are missing.
 - Always keeps the amounts you set.
 
 **Kibo Plan**

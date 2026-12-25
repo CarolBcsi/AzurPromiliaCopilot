@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from functools import cache
 
 from module.config.config_file import ConfigFile
-from tasks.home.keywords import HomeProduct
+from tasks.home.keywords import HomeOrder, HomeProduct
 
 # A count may differ from the last one by this much, whatever came in (small stocks are used up at once)
 SLACK = 50
@@ -30,6 +30,8 @@ FLOW_WINDOW = 2 * 86400
 FLOW_MIN = 6 * 3600
 # A technology adds a tenth to a batch
 EXTRA_MOST = 1.1
+# The pace of the crafts is of the batches of the last day, once they were noted this long
+CRAFTS_WINDOW, CRAFTS_MIN = 86400, 12 * 3600
 # Visits kept, for the gaps between them
 VISITS = 60
 # Two reads this close belong to one visit
@@ -51,8 +53,10 @@ class Station:
     until: int = 0
     # Rows free when it was left, None if not read
     free: 'int | None' = None
-    # When it was read
+    # When its panel was read, 0 if no chore opens it
     time: int = 0
+    # When its ribbon in the building list said 空闲中
+    seen: int = 0
     # Seconds a piece takes over the seconds of the game data, the work of its kibo
     speed: float = 1.
     # Started and not known to be done: (HomeProduct id, amount)
@@ -122,6 +126,9 @@ class HomeState:
         # HomeBuilding id -> [unix seconds since, cause, key of what lacks], places without a queue that stand still:
         # the gathering buildings without a kibo, the hatcheries without an egg or a card
         self.empty = data.get('empty') or {}
+        # Batches started in the last day: (unix seconds it begins, ends, satiety its pieces cost), noted since
+        self.crafts = [tuple(v) for v in data.get('crafts') or []]
+        self.crafts_since = int(data.get('crafts_since') or 0)
         # Unix seconds of the last visits, each at its last note
         self.visits = deque(data.get('visits') or [], maxlen=VISITS)
         # key -> (amount that came in by itself, hours since the read before), of the reads of this visit, not kept
@@ -142,6 +149,7 @@ class HomeState:
             'day_plan': self.day_plan, 'credit': self.credit, 'credit_time': self.credit_time,
             'locked': self.locked, 'seeds_day': self.seeds_day, 'table_max': self.table_max,
             'empty': self.empty, 'visits': list(self.visits),
+            'crafts': [list(v) for v in self.crafts], 'crafts_since': self.crafts_since,
             'costs': {k: list(v) for k, v in sorted(self.costs.items())},
         })
 
@@ -156,6 +164,63 @@ class HomeState:
         """
         count = self.counts.get(key)
         return None if count is None or count.doubt is not None else count.value
+
+    def expected(self, key, now):
+        """
+        Returns:
+            int | None: The amount there should be now: as read, less what was used and with what came in since: the
+                batches that are done and the goods that come by themselves. None if never read or in doubt
+        """
+        value = self.count(key)
+        if value is None:
+            return None
+        made = self.pending.get(key, 0) - sum(amount for building in self.stations for product, amount in
+                                              self.rows_left(building, now) if output_key(product) == key)
+        return int(value + max(made, 0) + (self.flow(key) or 0) * max(now - self.counts[key].time, 0) / 86400)
+
+    def rows_left(self, building, now):
+        """
+        Returns:
+            list[tuple[int, int]]: (HomeProduct id, amount) of the batches not done yet, the last ones of the queue
+        """
+        station = self.stations[building]
+        left = station.until - now
+        out = []
+        for product, amount in reversed(station.queue):
+            recipe = HomeProduct.find_or_none(product)
+            if left <= 0 or recipe is None:
+                break
+            out.append((product, amount))
+            left -= recipe.time * amount * station.speed
+        return out[::-1]
+
+    def rows_free(self, building, rows, now):
+        """
+        Args:
+            building (int):
+            rows (int): Rows of the building
+            now (float):
+
+        Returns:
+            int: Rows free by now once the finished goods are taken
+        """
+        station = self.stations[building]
+        if station.until <= now:
+            return rows
+        # a queue that was not started here is known by its free rows only
+        return max(rows - len(self.rows_left(building, now)), 0) if station.queue else station.free or 0
+
+    def board_needs(self):
+        """
+        Returns:
+            dict[str, int]: Key -> amount, of the orders on the board
+        """
+        out = {}
+        for ident, _, _ in self.board:
+            order = HomeOrder.find_or_none(ident)
+            for ref in order.needs if order is not None else ():
+                out[key_of(ref)] = out.get(key_of(ref), 0) + ref[2]
+        return out
 
     def flow(self, key):
         """
@@ -193,12 +258,38 @@ class HomeState:
         visits = list(self.visits)
         return [(b - a) / 3600 for a, b in zip(visits, visits[1:])]
 
+    def crafted(self, start, end):
+        """
+        A kibo pays the satiety of a craft piece by piece: a batch costs as much of it as was made.
+
+        Args:
+            start (float): Unix seconds
+            end (float):
+
+        Returns:
+            float: Satiety of the pieces made between the two, of the batches noted here
+        """
+        return sum(cost * max(min(done, end) - max(begin, start), 0) / max(done - begin, 1)
+                   for begin, done, cost in self.crafts)
+
+    def crafts_pace(self, now):
+        """
+        Returns:
+            float | None: Satiety an hour of the batches begun in the last day, None if not noted long enough
+        """
+        watched = now - self.crafts_since if self.crafts_since else 0
+        if watched < CRAFTS_MIN:
+            return None
+        watched = min(watched, CRAFTS_WINDOW)
+        return sum(cost for begin, _, cost in self.crafts if begin > now - watched) * 3600 / watched
+
     """
     Notes
     """
 
     def note_visit(self, now=None):
         now = _now(now)
+        self.crafts_since = self.crafts_since or now
         if self.visits and now - self.visits[-1] < VISIT_GAP:
             self.visits[-1] = now
         else:
@@ -272,7 +363,12 @@ class HomeState:
         station = self.stations.setdefault(building, Station())
         if station.until <= now:
             station.queue.clear()
-        station.until = max(station.until, now) + int(amount * seconds * station.speed)
+        begin = max(station.until, now)
+        station.until = begin + int(amount * seconds * station.speed)
+        recipe = HomeProduct.find_or_none(product)
+        self.crafts = [craft for craft in self.crafts if craft[1] > now - CRAFTS_WINDOW]
+        if recipe is not None and recipe.satiety:
+            self.crafts.append((begin, station.until, amount * recipe.satiety))
         station.queue.append((product, amount))
         station.time = now
         key = output_key(product)
@@ -308,6 +404,30 @@ class HomeState:
             station.until = max(station.until, now + max(seconds))
         station.free = max(rows - len(seconds), 0)
         station.time = now
+
+    def note_ribbon(self, building, idle, rows, now=None):
+        """
+        The ribbon of a building in the list, read in passing. It says if the queue is empty, not for how long a
+        working one lasts: of a station known to work its panel said more.
+
+        Args:
+            building (int):
+            idle (bool): 空闲中, else 工作中
+            rows (int): Rows of the building
+            now (float):
+        """
+        now = _now(now)
+        station = self.stations.get(building)
+        if station is not None and station.until > now:
+            return
+        if idle:
+            station = self.stations.setdefault(building, Station())
+            station.until = station.until or now
+            station.free, station.seen = rows, now
+            station.queue.clear()
+        elif station is not None:
+            # something the player began
+            station.until = now
 
     def note_empty(self, building, cause='', key='', now=None):
         """

@@ -36,7 +36,7 @@ from alasio.logger import logger
 
 from assets.combat.objective.asset import FIGHT_JOINT
 from module.base.button import get_button
-from module.device.control import TouchBuilder
+from module.device.control import TouchBuilder, is_touch_down
 from module.ocr.ocr import Digit, Ocr
 from tasks.combat.identity import TeamLearner, skill_icons
 from tasks.combat.profile import CharacterProfile, character_profile
@@ -361,6 +361,14 @@ def parse_wave(text):
     return int(res.group(1)), int(res.group(2))
 
 
+# The capture reconnects by itself and gives a frame or raises its own error. Five hanging tries of adb take up to 85 s,
+# closing the stream of each and the new connections included, the stream of the cloud game half a minute. The fight
+# waits for that, with 5 s it ended on every hanging screencap (#80)
+GRAB_LIMIT = 120.
+# Seconds the end of the fight waits for a capture under way, two at a time would both reconnect
+GRAB_STOP = 15.
+
+
 class FrameGrabber:
     """
     The screenshots of the fight by hand, taken in a thread: the next one is taken while the last one is looked at and
@@ -413,8 +421,11 @@ class FrameGrabber:
                 if rest > 0:
                     time.sleep(rest)
 
-    def next(self, timeout=5.):
+    def next(self, timeout=GRAB_LIMIT):
         """
+        Args:
+            timeout (float): The last resort, for a capture that neither returns nor raises
+
         Returns:
             np.ndarray: The newest frame not handed out yet, waiting for it
 
@@ -436,7 +447,9 @@ class FrameGrabber:
     def stop(self):
         self.running = False
         if self.thread is not None:
-            self.thread.join(timeout=2.)
+            self.thread.join(timeout=GRAB_STOP)
+            if self.thread.is_alive():
+                logger.warning(f'The capture of the fight is still under way after {GRAB_STOP:.0f}s')
             self.thread = None
 
 
@@ -562,7 +575,7 @@ class CombatController:
     control_record_ocr = False
     # Optional declarative YAML/JSON rotation profile (None keeps the default kit/generic controller 100% unchanged)
     control_rotation = None
-    # True to dodge an enemy's attack at its wind-up ring / cross (technique.wind_up, a 完美闪避 when sent at once,
+    # True to dodge an enemy's attack at its wind-up ring / cross (wind_up.py, a 完美闪避 when sent at once,
     # live 12-17) and to tap 星结合击 when the kibo's joint button shows (the stance gauge at a joint point). Off by
     # default, a task whose fights are timed turns them on (日渡尘影)
     control_wind_up = False
@@ -1056,12 +1069,13 @@ class CombatController:
     Inputs
     """
 
-    def control_tap(self, button):
+    def control_tap(self, button, wait_ms=0):
         """
         One short tap in the middle of a button, the finger of taps: 40 ms down, no wait after it
 
         Args:
             button (ClickButton | tuple[int, int]): A button, or a point
+            wait_ms (int): Milliseconds before the tap, on the device
         """
         if isinstance(button, tuple):
             x, y = button
@@ -1069,6 +1083,8 @@ class CombatController:
             x1, y1, x2, y2 = button.button
             x, y = (x1 + x2) // 2, (y1 + y2) // 2
         builder = TouchBuilder(self.device, contact=0)
+        if wait_ms:
+            builder.wait(wait_ms)
         builder.down(x, y).commit().wait(TAP_DOWN_MS)
         builder.up().commit()
         builder.send()
@@ -1077,7 +1093,7 @@ class CombatController:
         """
         Keep a finger on the attack button
         """
-        if self._control_held:
+        if self._control_held and is_touch_down(self.device, CONTACT_ATTACK):
             return
         from tasks.combat.field import FIGHT_ATTACK
         x, y = FIGHT_ATTACK
@@ -1677,25 +1693,26 @@ class CombatController:
 
     def _control_wind_up(self, now):
         """
-        An enemy's attack to dodge by its wind-up: its red ring small on the enemy or its cross flashing, the dodge at
-        once (tasks/combat/technique.py wind_up). One dodge a wind-up.
+        An enemy's attack to dodge by its wind-up, a red ring or a cross (tasks/combat/wind_up.py): at once, for a large
+        ring when it will be small. One dodge a wind-up.
 
         Returns:
             bool: If the dodge was sent
         """
-        from tasks.combat.technique import RING_REST, wind_up
+        from tasks.combat.technique import RING_REST
+        from tasks.combat.wind_up import wind_up
         if now - self._control_wind_up_at < RING_REST:
             return False
-        stage = wind_up(self.device.image, color='red')
-        if stage not in ('cross', 'ring'):
+        found = wind_up(self.device.image, color='red')
+        if not found.stage:
             return False
         from tasks.combat.field import FIGHT_EVADE
         self._control_wind_up_at = now
         self._control_evade_until = now + TELEGRAPH_EVADE_COOLDOWN
         self._control_last_evade_at = now
-        logger.info(f'Wind-up {stage}: dodge')
+        logger.info(f'Wind-up {found.stage} {found.radius}: dodge in {found.lead_ms} ms')
         self.control_release()
-        self.control_tap(FIGHT_EVADE)
+        self.control_tap(FIGHT_EVADE, wait_ms=found.lead_ms)
         return True
 
     def control_step(self, bars, approach=False, throttle=False, no_burst=False):

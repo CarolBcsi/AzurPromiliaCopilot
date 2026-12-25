@@ -463,6 +463,22 @@ class TestLivePopups:
         assert len(fed_rows) == 3
 
     @image('base/world_day.webp')
+    def test_target_auto(self, main: Grow, monkeypatch):
+        # 星识 60: the cap goes from 80 to 90, the stages are recommended for Lv80
+        monkeypatch.setattr('tasks.grow.grow.content_level', lambda config, player_level: 80)
+        assert main.team_target([80, 80, 70], 90, 60) == 80
+        monkeypatch.setattr(main.config.Grow, 'TargetAuto', 'cap')
+        assert main.team_target([80, 80, 80], 80, 59) == 80
+        assert main.team_target([80, 80, 80], 90, 60) == 90
+        # 星识等级 not read: 100 is the end of the table and not what the game allows
+        assert main.team_target([80, 80, 70], 100, 0) == 80
+        # The player's number stays, also below the team, and never goes over the cap
+        monkeypatch.setattr(main.config.Grow, 'TargetLevel', 40)
+        assert main.team_target([31, 48, 50], 60, 38) == 40
+        monkeypatch.setattr(main.config.Grow, 'TargetLevel', 100)
+        assert main.team_target([31, 48, 50], 60, 38) == 60
+
+    @image('base/world_day.webp')
     def test_ocr_star_owned_parses_1m_and_gear_affordable_detects_count_shortfall(self, main: Grow, monkeypatch):
         from tasks.grow import gear as gear_mod
         from tasks.planner.stock import OcrBagUni

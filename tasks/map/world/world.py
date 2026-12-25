@@ -582,6 +582,78 @@ class World(SpecialWatch, MapControl, BigmapScan):
                 return lip_pt, lip_y, list(inner.points)
         return None
 
+    def _ground_start(self, walk, plane_id, position, standing, landings, radius, heights):
+        """The start whose way on the ground gets there soonest, see world_start()"""
+        choice = choose_start(walk, standing, position, landings, radius=radius, heights=heights)
+        height = heights[1] if heights is not None else None
+        if choice.kind == 'unresolved' and height is not None:
+            # Only fall back to height-agnostic NavMesh start when the target floats in open air off every
+            # NavMesh layer (>3 m vertical gap); never drop `heights` on covered under-roof targets (e.g.
+            # un-meshed cave grotto `丰饶谷地 wumi 2500154` at `(-60.8, 947.6, y=259.6)` under a `y=295.7 m`
+            # mountain roof), which would route onto the mountain roof instead of `world_open_air_lip`.
+            mesh = getattr(walk, 'mesh', None)
+            cands = mesh.candidates(position) if mesh is not None else ()
+            min_dy = min((abs(float(mesh.height(t, position)) - height) for t in cands), default=math.inf)
+            if min_dy > 3.0 and not self.nav_has_roof_above(plane_id, position, height):
+                choice = choose_start(walk, standing, position, landings, radius=radius, heights=None)
+        return choice
+
+    def _world_flight(self, plane_id, position, standing, landings, height):
+        """
+        The soonest open-air direct flight (standing or usable landing within the longest flight, clear of closed world
+        gates): rescues 'unresolved' open-air targets and avoids extreme cross-map detours when a nearby start can fly
+        straight there far sooner.
+
+        Returns:
+            tuple | None: (seconds, 'walk' | 'teleport', Teleport | None)
+        """
+        max_fly = self._fly_max_dist()
+        v_fly = max(self._nav_effective_fly_speed(), 1.5)
+        climb_rate = 6.0 if self.nav_fly_has_stamina is False else 3.0
+        refused = self.nav_fly_refused
+        candidates = []
+        if standing is not None:
+            cur_y = self.nav_height_here(standing)
+            under_roof = cur_y is not None and self.nav_has_roof_above(plane_id, standing, cur_y)
+            standing_clear = (not under_roof
+                              and (refused is None or self.nav_fly_has_stamina is not None
+                                   or math.dist(standing, refused) >= self.FLY_REFUSED_DISTANCE))
+            d = math.dist(standing, position)
+            if standing_clear and d <= max_fly and self.nav_flight_clear_of_gates(plane_id, standing, position):
+                climb_s = (max(0., float(height) - float(cur_y)) / climb_rate
+                           if height is not None and cur_y is not None else 0.)
+                candidates.append((max(d / v_fly, climb_s) + self.FLY_TAKEOFF_OVERHEAD_S, 'walk', None))
+        for tp in self.world_open_sky_teleports(plane_id, landings):
+            d = math.dist(tp.landing, position)
+            if d <= max_fly and self.nav_flight_clear_of_gates(plane_id, tp.landing, position):
+                climb_s = (max(0., float(height) - float(tp.landing_height)) / climb_rate
+                           if height is not None and tp.landing_height else 0.)
+                candidates.append((max(d / v_fly, climb_s) + TELEPORT_S + self.FLY_TAKEOFF_OVERHEAD_S, 'teleport', tp))
+        return min(candidates, key=lambda c: c[0], default=None)
+
+    def _flight_before(self, flight, choice):
+        """Whether a flight of _world_flight() is taken instead of a choice on the ground"""
+        if choice.kind == 'unresolved':
+            return True
+        tp_s = TELEPORT_S if choice.kind == 'teleport' else 0.
+        ground_m = max(0., choice.seconds - tp_s) * WALK_M_PER_S
+        return self._flight_beats(flight, ground_m / max(self._nav_effective_ground_speed(), 1.5) + tp_s)
+
+    def _flight_beats(self, flight, ground_seconds):
+        seconds, kind, _ = flight
+        if self.nav_fly_has_stamina is False:
+            return ground_seconds > seconds + (5.0 if kind == 'walk' else 10.0)
+        return ground_seconds > max(seconds * 2.0, seconds + 35.0)
+
+    def _flight_first(self, flight, position, starts):
+        """
+        Whether the flight beats the straight line on the ground from every start (its point or None, seconds to get to
+        it). No way on the ground is shorter: it needs no plan then, 1 s and more for the three nearest landings.
+        """
+        speed = max(self._nav_effective_ground_speed(), 1.5)
+        return all(self._flight_beats(flight, math.dist(point, position) / speed + seconds)
+                   for point, seconds in starts if point is not None)
+
     def world_start(self, plane, position, standing=None, radius=None, landing=False, height=None,
                     allow_teleport=True):
         """
@@ -624,72 +696,24 @@ class World(SpecialWatch, MapControl, BigmapScan):
         while 1:
             landings = [t for t in self.world_teleports(plane) if t not in tried] if allow_teleport else []
             heights = (self.nav_height_here(standing), height) if height is not None else None
-            choice = choose_start(walk, None if landing else standing, position, landings, radius=radius,
-                                  heights=heights)
             plane_id = MapPlane.find(plane).id
-            if choice.kind == 'unresolved' and heights is not None and height is not None:
-                # Only fall back to height-agnostic NavMesh start when the target floats in open air off every
-                # NavMesh layer (>3 m vertical gap); never drop `heights` on covered under-roof targets (e.g.
-                # un-meshed cave grotto `丰饶谷地 wumi 2500154` at `(-60.8, 947.6, y=259.6)` under a `y=295.7 m`
-                # mountain roof), which would route onto the mountain roof instead of `world_open_air_lip`.
-                mesh = getattr(walk, 'mesh', None)
-                cands = mesh.candidates(position) if mesh is not None else ()
-                min_dy = min((abs(float(mesh.height(t, position)) - height) for t in cands), default=math.inf)
-                if min_dy > 3.0 and not self.nav_has_roof_above(plane_id, position, height):
-                    choice = choose_start(walk, None if landing else standing, position, landings, radius=radius,
-                                          heights=None)
-            max_fly = self._fly_max_dist() if hasattr(self, '_fly_max_dist') else self.FLY_MAX_DIST
             # The same question as the walk asks before it takes off (_should_fly_shortcut): with only the narrower one
             # here, the chest (313.0, 662.2) under the edge of a roof got a flight as its plan that was never flown,
             # and "no way to its layer" (12-24)
             roofed = height is not None and self._nav_target_has_roof(plane_id, position, height=height)
+            flight = None
             if self.nav_fly_plane_allowed(plane=plane_id) and not roofed:
-                # Evaluate open-air direct flight starts (standing or usable landing within max_fly, clear of
-                # closed world gates): rescues 'unresolved' open-air targets and avoids extreme cross-map detours
-                # when a nearby start can fly straight there far sooner.
+                flight = self._world_flight(plane_id, position, None if was_trapped else standing, landings, height)
+            starts = [(None if landing else standing, 0.)] + [(t.landing, TELEPORT_S) for t in landings]
+            choice = None
+            if flight is None or not self._flight_first(flight, position, starts):
+                choice = self._ground_start(walk, plane_id, position, None if landing else standing, landings, radius,
+                                            heights)
+            if flight is not None and (choice is None or self._flight_before(flight, choice)):
                 from tasks.map.route.walk import WalkPath
-                v_fly = max(self._nav_effective_fly_speed(), 1.5)
-                candidates = []
-                refused = self.nav_fly_refused
-                aerial_landings = self.world_open_sky_teleports(plane_id, landings)
-                if standing is not None and not was_trapped:
-                    cur_y = self.nav_height_here(standing)
-                    under_roof = cur_y is not None and self.nav_has_roof_above(plane_id, standing, cur_y)
-                    standing_clear = (not under_roof
-                                      and (refused is None or self.nav_fly_has_stamina is not None
-                                           or math.dist(standing, refused) >= self.FLY_REFUSED_DISTANCE))
-                    d = math.dist(standing, position)
-                    if standing_clear and d <= max_fly \
-                            and self.nav_flight_clear_of_gates(plane_id, standing, position):
-                        climb_rate = 6.0 if self.nav_fly_has_stamina is False else 3.0
-                        climb_s = (max(0., float(height) - float(cur_y)) / climb_rate
-                                   if height is not None and cur_y is not None else 0.)
-                        fly_s = max(d / v_fly, climb_s) + self.FLY_TAKEOFF_OVERHEAD_S
-                        candidates.append((fly_s, 'walk', None, standing))
-                for tp in aerial_landings:
-                    d = math.dist(tp.landing, position)
-                    if d <= max_fly and self.nav_flight_clear_of_gates(plane_id, tp.landing, position):
-                        climb_rate = 6.0 if self.nav_fly_has_stamina is False else 3.0
-                        climb_s = (max(0., float(height) - float(tp.landing_height)) / climb_rate
-                                   if height is not None and tp.landing_height else 0.)
-                        fly_s = max(d / v_fly, climb_s) + TELEPORT_S + self.FLY_TAKEOFF_OVERHEAD_S
-                        candidates.append((fly_s, 'teleport', tp, tp.landing))
-                if candidates:
-                    secs, ckind, ctp, _ = min(candidates, key=lambda c: c[0])
-                    use_fly = choice.kind == 'unresolved'
-                    if not use_fly:
-                        tp_s = TELEPORT_S if choice.kind == 'teleport' else 0.
-                        ground_m = max(0., choice.seconds - tp_s) * WALK_M_PER_S
-                        real_ground_eta = ground_m / max(self._nav_effective_ground_speed(), 1.5) + tp_s
-                        if self.nav_fly_has_stamina is False:
-                            margin = 5.0 if ckind == 'walk' else 10.0
-                            use_fly = real_ground_eta > secs + margin
-                        else:
-                            use_fly = real_ground_eta > max(secs * 2.0, secs + 35.0)
-                    if use_fly:
-                        choice = StartChoice(ckind, ctp, WalkPath([position], 'grid', 'fly_fallback'), secs)
-                        self._nav_count('world_fly_fallback')
-            elif (
+                choice = StartChoice(flight[1], flight[2], WalkPath([position], 'grid', 'fly_fallback'), flight[0])
+                self._nav_count('world_fly_fallback')
+            if (
                 choice.kind == 'unresolved'
                 and height is not None
                 and self.nav_fly_plane_allowed(plane=plane_id)
@@ -698,6 +722,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
             ):
                 # Isolated cliff balcony / cave-mouth shelf under a roof: fly onto the nearest open-air
                 # lip of the same connected NavMesh shelf, then walk inside to the under-roof target.
+                max_fly = self._fly_max_dist()
                 lip = self.world_open_air_lip(plane_id, position, height, radius=radius)
                 if lip is not None:
                     from tasks.map.route.walk import WalkPath

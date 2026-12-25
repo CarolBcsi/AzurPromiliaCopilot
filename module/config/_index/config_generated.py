@@ -111,6 +111,11 @@ class ConfigGenerated(AlasioConfigBase):
     AbyssRetriesToday: "combat.AbyssRetriesToday"
     AbyssLossesToday: "combat.AbyssLossesToday"
 
+    # ----- BossDaily -----
+    # Scheduler: "alasio.SchedulerU04"
+    BossDaily: "combat.BossDaily"
+    BossDailyToday: "combat.BossDailyToday"
+
     # ----- WorldFight -----
     # Scheduler: "alasio.SchedulerU04"
     WorldFight: "combat.WorldFight"
@@ -385,4 +390,5 @@ class ConfigGenerated(AlasioConfigBase):
     KiboPlanGoal3: "dashboard.KiboPlanGoal3"
     KiboPlanCards: "dashboard.KiboPlanCards"
     KiboPlanAction: "dashboard.KiboPlanAction"
+    SelectBoxHeld: "dashboard.SelectBoxHeld"
     ParticleOverall: "dashboard.ParticleOverall"

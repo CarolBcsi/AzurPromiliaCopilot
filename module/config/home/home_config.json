@@ -18,6 +18,13 @@
         "dt": "checkbox",
         "value": false
       },
+      "PlainDishes": {
+        "task": "Home",
+        "group": "Home",
+        "arg": "PlainDishes",
+        "dt": "checkbox",
+        "value": false
+      },
       "SellBoosted": {
         "task": "Home",
         "group": "Home",
@@ -357,7 +364,7 @@
         "arg": "Mode",
         "dt": "select",
         "value": "off",
-        "option": ["off", "dry_run"]
+        "option": ["off", "dry_run", "run"]
       }
     }
   },

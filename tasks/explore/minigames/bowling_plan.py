@@ -22,11 +22,13 @@ Seen on the first planned rolls (wave cl, 12-15 07:18-07:22):
 import math
 
 import numpy as np
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_BOWLING_ROLL
 from module.device.control import TouchBuilder
+from tasks.explore.minigames.look_time import older_by
 from tasks.map.control.joystick import CONTACT_ACTION
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff
@@ -86,7 +88,7 @@ TRAVEL = 24.
 SMALLEST_TURN = 1.8
 # Lanes are searched at this step, degrees
 STEP = .25
-# Expected aiming error of a roll, degrees: the minimap cone and the rear-view drag
+# Expected aiming error of a roll, degrees: the direction read from the barrels and the rear-view drag
 AIM_ERROR = 1.5
 
 
@@ -177,6 +179,19 @@ def spec_rails(spec, origin=None):
     return rails
 
 
+def _middle(best, good, reach=20):
+    """
+    The middle of the run of good bearings round the best one. 20202 12-24 14:25: the first lane had 1.5° to spare
+    beside the front fence and 2° on the other side, the roll 3° beside it met the fence end and left the challenge.
+    """
+    low = high = best
+    while best - low < reach and good(low - 1):
+        low -= 1
+    while high - best < reach and good(high + 1):
+        high += 1
+    return (low + high) // 2
+
+
 def plan_lanes(origin, barrels, rails, shots=3):
     """
     Greedy straight rolls, each at the bearing with the most standing barrels expected under the aiming error.
@@ -197,10 +212,12 @@ def plan_lanes(origin, barrels, rails, shots=3):
         expected = [sum(scores[(i + k) % count] for k in range(-reach, reach + 1)) / (2 * reach + 1)
                     for i in range(count)]
         best = max(range(count), key=lambda i: (expected[i], scores[i]))
-        angle = angles[best]
-        hits = standing.intersection(_ray(origin, angle, barrels, rails))
+        hits = standing.intersection(_ray(origin, angles[best], barrels, rails))
         if not hits:
             break
+        best = _middle(best, lambda i: hits.issubset(_ray(origin, angles[i % count], barrels, rails))) % count
+        angle = angles[best]
+        hits = standing.intersection(_ray(origin, angle, barrels, rails))
         standing -= hits
         far = max(_along(origin, angle, barrels[i])[0] for i in hits)
         lanes.append((angle, len(hits), round(expected[best], 2), far))
@@ -303,28 +320,66 @@ def gauge_fill(image):
     return (GAUGE_BOTTOM - top) / (GAUGE_BOTTOM - GAUGE_TOP)
 
 
+# How the gauge fills near the release, parts per second: 0.37 -> 0.72 in 0.65 s and 0.16 -> 0.37 in 0.56 s
+# (20202 12-24 01:16), 0.44 -> 0.58 between two looks of 0.3 s on 12-21
+GAUGE_RATE = .47
+# The reading at the release of the rounds played to their end, above the charge asked: CHARGE .45 was released at 0.58
+# (all ten rolls of 12-21), the first look at or over it
+OVER_CHARGE = .13
+
+
+def _release_in(device, fill, charge):
+    """
+    Returns:
+        float: Seconds from now until the gauge is where the release belongs, below 0 when it is past it
+    """
+    return (charge + OVER_CHARGE - fill) / GAUGE_RATE + older_by(device)
+
+
 def charged_roll(ui, timeout=6., charge=None):
-    """Hold the roll button until the gauge is nearly full, or turns back down, then release."""
+    """
+    Hold the roll button until the gauge is where the charge belongs, or turns back down, then release.
+
+    The release is timed from the last look before it. 20202 12-24 01:16: with a look every 0.65 s the gauge read 0.37,
+    then 0.72, the roll came back off the barrels and left the challenge after the first of three.
+    """
     builder = TouchBuilder(ui.device, contact=CONTACT_ACTION)
     builder.down(*ROLL_BUTTON).commit()
     builder.send()
+    target = CHARGE if charge is None else charge
     peak = 0.
     fill = None
+    wait = 0.
+    clock = Timer(timeout).start()
+    last = None
+    look = 0.
     try:
         for _ in ui.loop(skip_first=False, timeout=timeout):
+            now = clock.current_time()
+            look = 0. if last is None else now - last
+            last = now
             fill = gauge_fill(ui.device.image)
             if fill is None:
                 continue
-            target = CHARGE if charge is None else charge
-            if fill >= target or (peak >= target - .1 and fill < peak - .1):
+            if peak >= target - .1 and fill < peak - .1:
                 break
             peak = max(peak, fill)
+            if not fill:
+                continue
+            left = _release_in(ui.device, fill, target)
+            # The next look would come too late, a little slower than the last one counts too
+            if left <= 1.3 * look:
+                wait = max(0., left)
+                break
     finally:
         builder = TouchBuilder(ui.device, contact=CONTACT_ACTION)
+        if wait:
+            builder.wait(int(wait * 1000))
         builder.up().commit()
         builder.send()
         ui.device.stuck_record_clear()
-    logger.info(f'T19: released the roll at gauge {fill if fill is None else round(fill, 2)}, peak {peak:.2f}')
+    logger.info(f'T19: released the roll {wait:.2f}s after gauge {fill if fill is None else round(fill, 2)}, '
+                f'peak {peak:.2f}, a look every {look:.2f}s')
     return fill
 
 
@@ -342,23 +397,58 @@ def _difference(a, b):
 SAME_VIEW = 12.
 # Mean difference of consecutive frames of a still view (1.6-4.4 on 20095), the follow camera moves 8-33
 STILL_VIEW = 6.
+# Seconds one still view has to stay without a clear reading of the barrels until it counts as the one of the previous
+# roll. 20202 12-24 14:25:12: the view that came back was .8° beside it, 16.9 by _difference, and was waited for to
+# the end
+BACK_AFTER = 8.
+# Mean difference up to which that is possible: 19.9 at 3.4° beside it, 28 from the plaza where the armadillo lay
+OTHER_VIEW = 24.
+# Degrees off the lane a roll may start with where the barrels show the direction, and turns until it starts anyway
+AIMED = .8
+TURNS = 4
+# A turn below SMALLEST_TURN is no drag: turn this far past the lane, the next turn comes back onto it
+PAST = 6.
 
 
-def aim_planned(ui, yaw, lane, total, remaining, floor, reference=None):
+def _next_turn(delta, measured, left):
+    """
+    Args:
+        delta (float): Degrees from the view to the lane
+        measured (bool): If the barrels showed the view, else it is the kept yaw
+        left (int): Turns left for this roll
+
+    Returns:
+        float | None: Degrees to turn, None to roll as it is
+    """
+    if not left or abs(delta) < (AIMED if measured else SMALLEST_TURN):
+        return None
+    if abs(delta) >= SMALLEST_TURN:
+        return delta
+    # Past the lane only if the turn back still fits: 6° beside it is worse than what was to be corrected
+    return delta + math.copysign(PAST, delta) if left >= 2 else None
+
+
+def aim_planned(ui, yaw, lane, total, remaining, floor, reference=None, spec=None):
     """
     Turn the rear view from the yaw it came back to onto the next planned lane.
+
+    The barrels on screen tell the direction (bowling_view), before and after each turn. Where they do not, the yaw kept
+    since the transformation counts and one turn is made from it.
 
     Args:
         yaw (float): The yaw of the view now, or of the previous roll
         lane (float): Bearing to roll along
         reference: Scene of the view the previous roll left from: the view must come back to it first
+        spec: The board, None to go by the yaw alone
 
     Returns:
         tuple[int, float, object] | None: (knocked, the yaw aimed, its scene), None if the view never came back
     """
     from tasks.explore.minigames.bowling import _rear_view, read_rolls
+    from tasks.explore.minigames.bowling_view import barrel_yaw
 
-    turned = False
+    turns = 0
+    unread = Timer(BACK_AFTER)
     previous = None
     for _ in ui.loop(skip_first=False, timeout=(25., 2)):
         if ui.appear(POPUP_CONFIRM) or ui.is_in_main():
@@ -378,20 +468,29 @@ def aim_planned(ui, yaw, lane, total, remaining, floor, reference=None):
         still = previous is not None and previous[0] == state and _difference(scene, previous[1]) < STILL_VIEW
         previous = state, scene
         if not still:
+            unread.clear()
             continue
-        if turned:
-            return state[0], lane, scene
-        if reference is not None and _difference(scene, reference) >= SAME_VIEW:
-            continue
-        delta = angle_diff(lane, yaw)
-        if abs(delta) < SMALLEST_TURN:
-            # Below the smallest drag
+        # A clear reading needs no look at the old scene: the barrels are only at these places seen from the launch
+        seen = None if spec is None else barrel_yaw(image, spec, yaw)
+        if seen is not None:
+            yaw = seen
+        elif not turns and reference is not None and _difference(scene, reference) >= SAME_VIEW:
+            if spec is None or _difference(scene, reference) >= OTHER_VIEW:
+                continue
+            if not unread.started():
+                unread.start()
+            if not unread.reached():
+                continue
+            logger.info(f'T19: no clear barrels for {BACK_AFTER:.0f}s, the view counts as the one of the last roll')
+        turn = _next_turn(angle_diff(lane, yaw), seen is not None, TURNS - turns)
+        if turn is None:
             return state[0], yaw, scene
-        logger.info(f'T19: view {yaw:.1f}°, lane {lane:.1f}°, turning {delta:+.1f}°')
-        if ui.joystick.camera_turn(delta) is False:
+        logger.info(f'T19: view {yaw:.1f}°, lane {lane:.1f}°, turning {turn:+.1f}°')
+        if ui.joystick.camera_turn(turn) is False:
             return state[0], yaw, scene
         ui._mg_settle(.65)
-        turned = True
+        yaw = (yaw + turn) % 360.
+        turns += 1
         previous = None
     logger.warning(f'T19: the rear view did not settle for the roll along {lane:.1f}°')
     return None

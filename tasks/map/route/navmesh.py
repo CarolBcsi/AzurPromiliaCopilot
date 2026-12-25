@@ -15,8 +15,7 @@ import heapq
 import math
 import os
 from array import array
-from collections import defaultdict
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from typing import NamedTuple
 
 import cv2
@@ -40,6 +39,8 @@ SEARCH_LIMIT = 60000
 SEARCH_MARGIN = 120.
 # Metres a pixel of the raster that finds the triangle under a point
 LOCATE_RES = 1.
+# Pixels of a side of the pieces it is drawn in, each when a point in it is asked for
+TILE = 64
 # Links of the player between parts of the mesh (dev_tools/route_extract.py player_links): their kinds and the
 # metres a link costs on top of its length (the time of a jump, the risk of a missed one)
 # A search that hit SEARCH_LIMIT or the box while the mesh's graph reaches the goal is tried once more this many times
@@ -69,6 +70,13 @@ class LinkPoint(tuple):
 
     def __reduce__(self):
         return LinkPoint, (self[0], self[1], self.kind, self.height)
+
+
+def _flat(values):
+    """A numpy array as an array.array, whose elements the search loop reads faster"""
+    out = array('d' if values.dtype.kind == 'f' else 'q')
+    out.frombytes(values.astype(np.float64 if out.typecode == 'd' else np.int64).tobytes())
+    return out
 
 
 def _cross(a, b, c):
@@ -253,50 +261,45 @@ class NavMesh:
         walk_to = np.concatenate([mid, self.link_points[:, [0, 1]]])[ident]
         enter = np.concatenate([mid, self.link_points[:, [3, 4]]])[ident]
         # Flat arrays for the search loop
-        self._edge = array('l', ident.tolist())
-        self._starts = array('l', np.searchsorted(edge_src[order], np.arange(len(self.triangles) + 1)).tolist())
-        self._links = array('l', np.concatenate([targets, link_dst])[ident].tolist())
-        self._mx = array('d', walk_to[:, 0].tolist())
-        self._mz = array('d', walk_to[:, 1].tolist())
-        self._ex = array('d', enter[:, 0].tolist())
-        self._ez = array('d', enter[:, 1].tolist())
-        self._extra = array('d', np.concatenate([np.zeros(self._normal), costs])[ident].tolist())
-        self._factor = array('d', factor.tolist())
+        self._edge = _flat(ident)
+        self._starts = _flat(np.searchsorted(edge_src[order], np.arange(len(self.triangles) + 1)))
+        self._links = _flat(np.concatenate([targets, link_dst])[ident])
+        self._mx = _flat(walk_to[:, 0])
+        self._mz = _flat(walk_to[:, 1])
+        self._ex = _flat(enter[:, 0])
+        self._ez = _flat(enter[:, 1])
+        self._extra = _flat(np.concatenate([np.zeros(self._normal), costs])[ident])
+        self._factor = _flat(factor)
         self._raster = None
-        # Connected parts of the triangles, triangles of each part
-        self.parts = self._parts()
-        self.sizes = np.bincount(self.parts, minlength=len(self.triangles))
+        self._tiles = {}
 
-    def _parts(self):
+    @cached_property
+    def parts(self):
         """
         Returns:
             np.ndarray: Connected part of each triangle (the lowest triangle of the part)
         """
-        starts, links = self._starts, self._links
-        # A one-way drop joins the parts too; A* finds the way it goes
-        back = {}
-        for t in range(len(self.triangles)):
-            for k in range(starts[t], starts[t + 1]):
-                if self._edge[k] >= self._normal:
-                    back.setdefault(links[k], []).append(t)
-        part = array('l', [-1]) * len(self.triangles)
-        for first in range(len(self.triangles)):
-            if part[first] >= 0:
-                continue
-            part[first] = first
-            stack = [first]
-            while stack:
-                t = stack.pop()
-                for k in range(starts[t], starts[t + 1]):
-                    u = links[k]
-                    if part[u] < 0:
-                        part[u] = first
-                        stack.append(u)
-                for u in back.get(t, ()):
-                    if part[u] < 0:
-                        part[u] = first
-                        stack.append(u)
-        return np.asarray(part, np.int64)
+        # A one-way drop joins the parts too; A* finds the way it goes. Every triangle takes the lowest label of its
+        # neighbours, and the label of that one, until nothing changes
+        part = np.arange(len(self.triangles))
+        src = np.repeat(part, np.diff(np.asarray(self._starts)))
+        dst = np.asarray(self._links)
+        while len(src):
+            a, b = part[src], part[dst]
+            open_ = a != b
+            src, dst, a, b = src[open_], dst[open_], a[open_], b[open_]
+            np.minimum.at(part, np.maximum(a, b), np.minimum(a, b))
+            while (part[part] != part).any():
+                part = part[part]
+        return part
+
+    @cached_property
+    def sizes(self):
+        """
+        Returns:
+            np.ndarray: Triangles of each part
+        """
+        return np.bincount(self.parts, minlength=len(self.triangles))
 
     @classmethod
     def from_file(cls, file, plane=0):
@@ -315,19 +318,68 @@ class NavMesh:
     Where a point is
     """
 
+    @cached_property
+    def _bounds(self):
+        """The raster's corner of low x, z and the one of high x, z, its width and height"""
+        lo = self.vertices.min(axis=0) - LOCATE_RES
+        hi = self.vertices.max(axis=0) + LOCATE_RES
+        width, height = (int(math.ceil(v)) for v in (hi - lo) / LOCATE_RES)
+        return lo, hi, width, height
+
+    def _painted(self, triangles, i0, j0, width, height):
+        """The raster from column i0, row j0 on with these triangles, a later one over an earlier one, -1 for none"""
+        lo, hi, _, _ = self._bounds
+        raster = np.full((height, width), -1, np.int32)
+        corners = self.vertices[self.triangles[triangles]]
+        px = np.stack([(corners[:, :, 0] - lo[0]) / LOCATE_RES, (hi[1] - corners[:, :, 1]) / LOCATE_RES], -1)
+        points = np.round(px * 16).astype(np.int32) - np.array([i0 * 16, j0 * 16], np.int32)
+        for k, t in enumerate(triangles.tolist()):
+            cv2.fillConvexPoly(raster, points[k], t, lineType=cv2.LINE_8, shift=4)
+        return raster
+
     def _locator(self):
+        """The whole raster, a second and more for a big plane: a look at a point takes _tile()"""
         if self._raster is None:
-            lo = self.vertices.min(axis=0) - LOCATE_RES
-            hi = self.vertices.max(axis=0) + LOCATE_RES
-            width, height = (int(math.ceil(v)) for v in (hi - lo) / LOCATE_RES)
-            raster = np.full((height, width), -1, np.int32)
-            corners = self.vertices[self.triangles]
-            px = np.stack([(corners[:, :, 0] - lo[0]) / LOCATE_RES, (hi[1] - corners[:, :, 1]) / LOCATE_RES], -1)
-            points = np.round(px * 16).astype(np.int32)
-            for k in range(len(points)):
-                cv2.fillConvexPoly(raster, points[k], k, lineType=cv2.LINE_8, shift=4)
-            self._raster = (raster, lo, hi)
+            lo, hi, width, height = self._bounds
+            self._raster = (self._painted(np.arange(len(self.triangles)), 0, 0, width, height), lo, hi)
         return self._raster
+
+    def _tile(self, column, row):
+        """A piece of the raster, TILE pixels wide and high"""
+        tile = self._tiles.get((column, row))
+        if tile is None:
+            lo, hi, _, _ = self._bounds
+            i, j = column * TILE, row * TILE
+            # What is drawn into it, a pixel round it for the lines
+            low = lo[0] + (i - 1) * LOCATE_RES, hi[1] - (j + TILE + 1) * LOCATE_RES
+            high = lo[0] + (i + TILE + 1) * LOCATE_RES, hi[1] - (j - 1) * LOCATE_RES
+            near = self._near(low, high)
+            tile = np.full((TILE, TILE), -1, np.int32)
+            if len(near):
+                # Drawn whole: cut off at an edge, a line can take another pixel
+                corners = self.vertices[self.triangles[near]]
+                (x0, z0), (x1, z1) = corners.min(axis=(0, 1)), corners.max(axis=(0, 1))
+                i0 = min(i, int((x0 - lo[0]) / LOCATE_RES) - 1)
+                j0 = min(j, int((hi[1] - z1) / LOCATE_RES) - 1)
+                i1 = max(i + TILE, int((x1 - lo[0]) / LOCATE_RES) + 2)
+                j1 = max(j + TILE, int((hi[1] - z0) / LOCATE_RES) + 2)
+                tile = self._painted(near, i0, j0, i1 - i0, j1 - j0)[j - j0:j - j0 + TILE, i - i0:i - i0 + TILE].copy()
+            self._tiles[(column, row)] = tile
+        return tile
+
+    def _pixels(self, i0, i1, j0, j1):
+        """The raster in columns i0 to i1 and rows j0 to j1, the last ones not in it"""
+        _, _, width, height = self._bounds
+        i0, i1, j0, j1 = max(i0, 0), min(i1, width), max(j0, 0), min(j1, height)
+        if i0 >= i1 or j0 >= j1:
+            return np.empty((0, 0), np.int32)
+        if self._raster is not None:
+            return self._raster[0][j0:j1, i0:i1]
+        left, top = i0 // TILE, j0 // TILE
+        tiles = np.vstack([np.hstack([self._tile(column, row) for column in range(left, (i1 - 1) // TILE + 1)])
+                           for row in range(top, (j1 - 1) // TILE + 1)])
+        left, top = left * TILE, top * TILE
+        return tiles[j0 - top:j1 - top, i0 - left:i1 - left]
 
     def contains(self, triangle, point, tolerance=1e-6):
         a, b, c = self.vertices[self.triangles[triangle]]
@@ -360,15 +412,15 @@ class NavMesh:
         Returns:
             int: The triangle under (x, z), or the nearest one within `metres`; -1 if none
         """
-        raster, lo, hi = self._locator()
+        lo, hi, width, height = self._bounds
         i = int((point[0] - lo[0]) / LOCATE_RES)
         j = int((hi[1] - point[1]) / LOCATE_RES)
-        if part is None and 0 <= i < raster.shape[1] and 0 <= j < raster.shape[0]:
-            t = int(raster[j, i])
+        if part is None and 0 <= i < width and 0 <= j < height:
+            t = int(self._pixels(i, i + 1, j, j + 1)[0, 0])
             if t >= 0 and self.contains(t, point):
                 return t
         r = int(math.ceil(max(metres, LOCATE_RES) / LOCATE_RES))
-        window = raster[max(0, j - r):max(0, j + r + 1), max(0, i - r):max(0, i + r + 1)]
+        window = self._pixels(i - r, i + r + 1, j - r, j + r + 1)
         candidates = [int(t) for t in np.unique(window) if t >= 0 and (part is None or self.parts[t] == part)]
         if not candidates:
             return -1
@@ -438,23 +490,39 @@ class NavMesh:
         return hops
 
     def _index(self):
+        """
+        Returns:
+            tuple: The triangles of all cells of BUCKET_M one after the other, each cell's in their order; the start of
+                each cell in them (CSR, all of a column of x together), the first cell and the number of cells
+        """
         if self._buckets is None:
-            corners = self.vertices[self.triangles]
-            lo, hi = corners.min(axis=1), corners.max(axis=1)
-            i0 = np.floor(lo[:, 0] / BUCKET_M).astype(np.int64).tolist()
-            i1 = np.floor(hi[:, 0] / BUCKET_M).astype(np.int64).tolist()
-            j0 = np.floor(lo[:, 1] / BUCKET_M).astype(np.int64).tolist()
-            j1 = np.floor(hi[:, 1] / BUCKET_M).astype(np.int64).tolist()
-            buckets = defaultdict(list)
-            for t, (a0, a1, b0, b1) in enumerate(zip(i0, i1, j0, j1)):
-                if a0 == a1 and b0 == b1:
-                    buckets[(a0, b0)].append(t)
-                else:
-                    for i in range(a0, a1 + 1):
-                        for j in range(b0, b1 + 1):
-                            buckets[(i, j)].append(t)
-            self._buckets = dict(buckets)
+            corners = np.floor(self.vertices[self.triangles] / BUCKET_M).astype(np.int64)
+            low, high = corners.min(axis=1), corners.max(axis=1)
+            first = low.min(axis=0) if len(low) else np.zeros(2, np.int64)
+            size = high.max(axis=0) - first + 1 if len(low) else np.zeros(2, np.int64)
+            low -= first
+            span = high - first - low + 1
+            count = span[:, 0] * span[:, 1]
+            triangle = np.repeat(np.arange(len(count)), count)
+            nth = np.arange(len(triangle)) - np.repeat(np.cumsum(count) - count, count)
+            deep = span[triangle, 1]
+            cell = (low[triangle, 0] + nth // deep) * size[1] + low[triangle, 1] + nth % deep
+            starts = np.concatenate([[0], np.cumsum(np.bincount(cell, minlength=int(size[0] * size[1])))])
+            self._buckets = triangle[np.argsort(cell, kind='stable')], starts, first.tolist(), size.tolist()
         return self._buckets
+
+    def _near(self, low, high):
+        """
+        Returns:
+            np.ndarray: The triangles whose box shares a cell with the one from low (x, z) to high, in their order
+        """
+        triangles, starts, first, size = self._index()
+        i0, j0 = (max(int(math.floor(low[k] / BUCKET_M)) - first[k], 0) for k in (0, 1))
+        i1, j1 = (min(int(math.floor(high[k] / BUCKET_M)) - first[k], size[k] - 1) for k in (0, 1))
+        if i0 > i1 or j0 > j1:
+            return triangles[:0]
+        runs = [triangles[starts[i * size[1] + j0]:starts[i * size[1] + j1 + 1]] for i in range(i0, i1 + 1)]
+        return runs[0] if i0 == i1 and j0 == j1 else np.unique(np.concatenate(runs))
 
     def height(self, triangle, point):
         """Height of the triangle's plane at (x, z), None without vertex heights"""
@@ -470,13 +538,7 @@ class NavMesh:
         return float(u * ya + v * yb + (1 - u - v) * yc)
 
     def _bucket_candidates(self, point, reach):
-        index = self._index()
-        i0, i1 = int(math.floor((point[0] - reach) / BUCKET_M)), int(math.floor((point[0] + reach) / BUCKET_M))
-        j0, j1 = int(math.floor((point[1] - reach) / BUCKET_M)), int(math.floor((point[1] + reach) / BUCKET_M))
-        if reach == 0. and i0 == i1 and j0 == j1:
-            near = index.get((i0, j0))
-        else:
-            near = sorted({t for i in range(i0, i1 + 1) for j in range(j0, j1 + 1) for t in index.get((i, j), ())})
+        near = self._near((point[0] - reach, point[1] - reach), (point[0] + reach, point[1] + reach)).tolist()
         if not near:
             return []
         if reach == 0.:

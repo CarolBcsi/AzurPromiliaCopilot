@@ -162,6 +162,8 @@ class TestBuildSkip:
         home.scene_enter = lambda: (_ for _ in ()).throw(AssertionError('scene entered'))
         memory = PlaceMemory(home.config)
         memory.key = home.place_key(14)
+        # The home was asked before and had room, the marks are the spots' own
+        memory.home_full = ''
         home.place_memory = memory
         for spot in home.build_spots(FIELD_SIZE):
             memory.mark(spot, FIELD_SIZE)

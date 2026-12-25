@@ -10,6 +10,7 @@ from assets.dungeon.page.asset import (
 )
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
+from module.turns import turn_delay, turn_stopped
 from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
 from tasks.base.page import page_dungeon_daily, page_main, page_main_quest
@@ -70,8 +71,8 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
     dungeon_double_drop_used = 0
     # False once a run gave what the data does not list (a main quest stage)
     dungeon_drops_known = True
-    # The catalog showed the difficulty the growth plan wants locked
-    _dungeon_locked = False
+    # The difficulty the growth plan wants is locked on the catalog, or was lost: the plan is asked again
+    _dungeon_ask_again = False
     # The commission selected last and its difficulty (1 is I), for combat_reopen()
     _dungeon_selected = None
     # Stamina of the claim of an event stage the next visit is for, 0 for none
@@ -336,15 +337,16 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
     def dungeon_select(self, dungeon):
         """
         Select the stage and the difficulty to fight: the configured ones, a lower difficulty where the team lost
-        (dungeon_tier_cap), the fallback stage once every difficulty was lost.
+        (dungeon_tier_cap), the fallback stage once every difficulty was lost. A difficulty the growth plan wants is
+        not replaced by a lower one.
 
         Args:
             dungeon (DailyDungeon): The configured stage
 
         Returns:
             tuple[DailyDungeon, int] | None: Stage and difficulty (1 is I) selected,
-                None if nothing is left to try today, or the difficulty the growth plan wants is locked
-                (_dungeon_locked)
+                None if nothing is left to try today, or the difficulty the growth plan wants is locked or was lost
+                (_dungeon_ask_again)
 
         Pages:
             in: page_dungeon_daily
@@ -354,21 +356,27 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
         for stage in (dungeon, self.dungeon_fallback_stage(dungeon)):
             if stage is None:
                 break
+            # The growth plan may ask for a lower difficulty than the highest one, for what only that drops
+            planned = getattr(self, '_dungeon_target_difficulty', None) if stage == dungeon else None
+            cap = self.dungeon_tier_cap(stage)
+            if planned and cap is not None and DIFFICULTY_NAMES.index(planned) + 1 > cap:
+                # The plan knows if it lacks what a lower one gives: 深巢梦魇 III has the 猩红魅影·耀 of IV, 吞噬之渊 I
+                # no 铁鬃统御·辉, a claim there is 30 stamina for nothing
+                logger.info(f'{stage.cn} {planned} was lost and the team is not stronger yet: ask the plan again')
+                self._dungeon_ask_again = True
+                return None
             if not self.dungeon_stage_set(stage):
                 logger.error(f'Stage {stage.cn} is not available, please choose another one')
                 return None
             if stage != dungeon:
                 logger.warning(f'{dungeon.cn} was lost on every difficulty, use {stage.cn}')
-            # The growth plan may ask for a lower difficulty than the highest one, for what only that drops
-            planned = getattr(self, '_dungeon_target_difficulty', None) if stage == dungeon else None
             bar, index = self.dungeon_difficulty_top(stage, planned or conf.Difficulty)
             if planned and stage.difficulties[index] < DIFFICULTY_NAMES.index(planned) + 1:
                 # What the plan wants drops only there (12-23: 凋零的挽歌 IV asked, I open, a claim went to I)
                 logger.info(f'{stage.cn} {planned} is locked, {DIFFICULTY_NAMES[stage.difficulties[index] - 1]} is '
                             f'the highest open one: ask the plan again')
-                self._dungeon_locked = True
+                self._dungeon_ask_again = True
                 return None
-            cap = self.dungeon_tier_cap(stage)
             if cap is not None and stage.difficulties[index] > cap:
                 logger.info(f'{stage.cn} {DIFFICULTY_NAMES[cap]} was lost and the team is not stronger yet')
                 index = len([d for d in stage.difficulties if d <= cap]) - 1
@@ -493,6 +501,8 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
         self.potion_run(need=cost + reserve)
         wanted, claimed = stage, 0
         while self.dungeon_tiers.fights_left('dungeon'):
+            if turn_stopped(self.config):
+                return claimed, False
             prepared = self.dungeon_prepare(wanted, reserve)
             if prepared is None:
                 break
@@ -625,6 +635,8 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
             if not enough or left is not None and self.dungeon_runs_left() <= 0:
                 return False
         for stage, need in self.dungeon_weekly_plan(dungeon):
+            if turn_stopped(self.config):
+                return False
             left = self.dungeon_runs_left()
             claimed, enough = self.dungeon_weekly_run(stage, need if left is None else min(need, left), reserve)
             if not enough or left is not None and self.dungeon_runs_left() <= 0:
@@ -644,7 +656,8 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
         Returns:
             str: 'stamina' when the stamina ran out, 'max' at the max runs of the day,
                 'lost' when nothing is left to try today, 'limit' when the claims of `limit` are made,
-                'locked' when the difficulty the growth plan wants is not open
+                'again' when the difficulty the growth plan wants is not open or was lost: ask the plan again,
+                'stop' when the scheduler is to stop
 
         Pages:
             in: Any
@@ -657,6 +670,8 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
         while 1:
             if not self.dungeon_tiers.fights_left('dungeon'):
                 return 'lost'
+            if turn_stopped(self.config):
+                return 'stop'
             if potion:
                 self.potion_run(need=cost + reserve)
             left = self.dungeon_runs_left()
@@ -666,7 +681,7 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
                 left = limit - claimed if left is None else min(left, limit - claimed)
             prepared = self.dungeon_prepare(dungeon, reserve)
             if prepared is None:
-                return 'locked' if self._dungeon_locked else 'lost'
+                return 'again' if self._dungeon_ask_again else 'lost'
             stage, difficulty, cost = prepared
             name = f'{stage.cn} {DIFFICULTY_NAMES[difficulty - 1]}'
             self.combat_chest_multiplier = self.dungeon_chest_multiplier()
@@ -695,26 +710,26 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
     def dungeon_auto_run(self, reserve):
         """
         Dungeon.Stage = auto: the stage the growth plan lacks most, for the claims it stays that, then the next one,
-        while the stamina lasts.
+        while the stamina lasts. After a loss the plan is asked at once, without the difficulties lost.
 
         Returns:
             str: As dungeon_run()
         """
         stage, runs = self.dungeon_auto_next()
-        locked = set()
+        left_out = set()
         while 1:
             self._dungeon_target_difficulty = getattr(self, 'dungeon_auto_difficulty', None)
             try:
                 result = self.dungeon_run(stage, reserve, limit=runs)
             finally:
                 target, self._dungeon_target_difficulty = self._dungeon_target_difficulty, None
-                self._dungeon_locked = False
-            if result == 'locked':
-                # The page is known now, the plan does not ask for that difficulty again
-                if (stage, target) in locked:
-                    logger.warning(f'{stage.cn} {target} is asked again but locked, left out in this run')
+                self._dungeon_ask_again = False
+            if result == 'again':
+                # The page or the loss is known now, the plan does not ask for that difficulty again
+                if (stage, target) in left_out:
+                    logger.warning(f'{stage.cn} {target} is asked again but locked or lost, left out in this run')
                     self.dungeon_auto_skip.add((stage, DIFFICULTY_NAMES.index(target) + 1))
-                locked.add((stage, target))
+                left_out.add((stage, target))
                 stage, runs = self.dungeon_auto_next()
                 continue
             if result != 'limit':
@@ -818,6 +833,9 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
         need = cost + reserve - stamina
         if need > 0:
             need = batch + reserve - stamina
+        if need <= 0 and turn_stopped(self.config):
+            turn_delay(self.config, more=True)
+            return
         if need <= 0:
             # Enough stamina but no run, the counter or the chest was misread, retry soon
             logger.warning(f'Stamina {stamina} is enough for a run but none was done, retry later')
@@ -870,7 +888,7 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
         result = 'stamina'
         # The bonus claims of an event end with the day, the weekly runs have the whole week
         self.dungeon_event_cost = self.event_stage_run(reserve)
-        if not self.dungeon_event_cost:
+        if not self.dungeon_event_cost and not turn_stopped(self.config):
             self.dungeon_weekly_sync(dungeon)
             if self.dungeon_weekly(dungeon, reserve):
                 result = self.dungeon_stage_run(dungeon, reserve)

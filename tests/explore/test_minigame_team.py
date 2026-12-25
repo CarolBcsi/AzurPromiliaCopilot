@@ -6,7 +6,7 @@ from alasio.base.exception import GameStuckError, GameTooManyClickError
 
 from module.config.config_file import ConfigFile
 from tasks.explore import region_plan
-from tasks.explore.minigames import scarecrow
+from tasks.explore.minigames import escort, scarecrow
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.runner import MINIGAME_FIGHT_TYPES, WorldMinigames, minigame_has_fight
 from tasks.explore.minigames.stats import MinigameStats
@@ -291,3 +291,12 @@ def test_a_scarecrow_never_won_is_left_out_for_that_reason_only(runner, monkeypa
                         lambda pid, targets, **kw: plans.extend(minigame_spec(t.ref).type for t in targets) or [])
     runner.sweep_minigame_types([3, 23, 24], record=runner.rec)
     assert set(plans) == {3, 24} and not runner.rec.entries
+
+
+def test_a_pen_without_a_plan_is_left_out(runner, monkeypatch):
+    monkeypatch.setattr(escort, 'HERD_PLAN', True)
+    plans = []
+    monkeypatch.setattr(region_plan, 'build_region_plan',
+                        lambda pid, targets, **kw: plans.extend(t.ref for t in targets) or [])
+    runner.sweep_minigame_types([26], record=runner.rec)
+    assert 20111 in plans and 20112 not in plans and not runner.rec.entries

@@ -37,6 +37,7 @@ from assets.planner.asset import (
     REPLACE_UNEQUIP,
 )
 from module.base.button import ClickButton, get_button
+from module.base.server_day import server_day
 from module.ocr.ocr import Ocr, to_halfwidth
 from module.ui.draggable_list import DragList
 from tasks.combat.keywords import CharacterKit
@@ -45,7 +46,7 @@ from tasks.grow.gear import STAR_TAB, GrowGear
 from tasks.grow.keywords import Gear, GearQuality, TalentRune
 from tasks.item.icon import ItemIcon
 from tasks.item.keywords import Item
-from tasks.planner.model import AVATAR, CharacterState, GearState, SoulState, StarState, plan_load
+from tasks.planner.model import AVATAR, TEAM_ROW, CharacterState, GearState, SoulState, StarState, plan_load
 
 
 # Characters of the name font OCR reads as others: 芃芃 reads '梵凡' / '梵芃' (12-18 live, cloud_web); no other name
@@ -53,6 +54,9 @@ from tasks.planner.model import AVATAR, CharacterState, GearState, SoulState, St
 OCR_NAME_REPLACE = (('梵', '芃'), ('凡', '芃'))
 # Characters in a row whose 装备替换 does not open, until it is not tried any more in this run
 UNREAD_STOP = 3
+# Server days with a look through the whole roster without a character, until the account is taken not to have it. It
+# stays in the plan until then, and select boxes stay closed for it: opened for those after it they cannot be closed
+ABSENT_DAYS = 3
 
 
 def match_non_avatar_kit(text: str):
@@ -143,6 +147,8 @@ def find_roster_ys(image):
 class PlannerScan(GrowGear):
     # The 灵子 equip_peek() read last, ((level, cap, exp, exp to the next level), Soul)
     soul_worn = None
+    # Gear.slot -> screenshot of the list of that slot in the same read
+    replace_pages = {}
     # Characters in a row whose 装备替换 did not open
     unread_row = 0
 
@@ -160,7 +166,18 @@ class PlannerScan(GrowGear):
                 continue
             if stable.reached():
                 break
+        if now[0] == AVATAR:
+            self.avatars.add((level, exp) + now)
         return (level, exp) + now
+
+    @cached_property
+    def avatars(self):
+        """
+        Returns:
+            set[tuple]: What 详情 showed of everyone taken for the avatar, a name of nobody is the avatar's. More than
+                one: the name of another character was not read. None: the avatar was taken for another character
+        """
+        return set()
 
     def character_name(self):
         """
@@ -282,6 +299,7 @@ class PlannerScan(GrowGear):
         """
         # Of this character only, also where the page does not open
         self.soul_worn = None
+        self.replace_pages = {}
         if not self.soul_replace_open():
             return None, None
 
@@ -307,16 +325,8 @@ class PlannerScan(GrowGear):
             soul = SoulState(soul=keyword.id if keyword is not None else 0, level=soul_level, exp=soul_exp, cap=cap)
 
         gear_list = []
-        for slot, label in REPLACE_TAB_LABELS[1:]:
-            tab_btn = replace_tab_button(slot)
-            for _ in self.loop(timeout=6):
-                if self.replace_tab_read() == label:
-                    break
-                if self.appear(SOUL_REPLACE_CHECK) and self.get_interval_timer(tab_btn, interval=1.5).reached():
-                    self.device.click(tab_btn)
-                    self.interval_reset(tab_btn, interval=1.5)
-            else:
-                logger.warning(f'Tab {label} did not open, its piece is not known')
+        for slot, _ in REPLACE_TAB_LABELS[1:]:
+            if not self.replace_tab_open(slot):
                 gear_list.append(GearState(slot=slot, gear=0))
                 continue
             last_g, now_g = None, None
@@ -329,6 +339,7 @@ class PlannerScan(GrowGear):
                     continue
                 if stable_g.reached():
                     break
+            self.replace_pages[slot] = self.device.image
             if now_g and now_g[2]:
                 (gname, glv), quality, _ = now_g
                 gkw = resolve_gear(gname)
@@ -338,12 +349,36 @@ class PlannerScan(GrowGear):
         self.gear_leave()
         return soul, tuple(gear_list)
 
+    def replace_tab_open(self, slot):
+        """
+        Args:
+            slot (int): Of REPLACE_TAB_LABELS, a Gear.slot or 0 for the 灵子
+
+        Returns:
+            bool: If its tab is open
+
+        Pages:
+            in: 装备替换
+            out: 装备替换
+        """
+        label = dict(REPLACE_TAB_LABELS)[slot]
+        button = replace_tab_button(slot)
+        for _ in self.loop(timeout=6):
+            if self.replace_tab_read() == label:
+                return True
+            if self.appear(SOUL_REPLACE_CHECK) and self.get_interval_timer(button, interval=1.5).reached():
+                self.device.click(button)
+                self.interval_reset(button, interval=1.5)
+        logger.warning(f'Tab {label} did not open, its piece is not known')
+        return False
+
     def planner_current(self, level, exp, name, hp, kibo, row=-1):
         """
         Read 星赐, 灵子 and 装备 on the currently selected character and build its CharacterState. Where 装备替换 does
         not open they are taken from the plan before: without gear and 灵子 it would ask for nothing for them. What the
         plan before does not have either is in the list as not known, see CharacterState.gear_unread.
         """
+        self.absent.pop(name, None)
         star = self.star_peek()
         soul = gear = None
         if not self.unread_stop:
@@ -352,7 +387,7 @@ class PlannerScan(GrowGear):
             if self.unread_stop:
                 logger.warning(f'装备替换 did not open {UNREAD_STOP} times in a row, not tried again in this run')
         if gear is None:
-            self.unread.add(name)
+            self.unread[name] = '装备'
             old = self.planner_before(name)
             if old is None or (not old.gear and old.soul is None):
                 # Plans of before 0.4.23 have a character that was not read like that too
@@ -363,7 +398,7 @@ class PlannerScan(GrowGear):
                 logger.warning(f'Gear and 灵子 of {name} not read, planned as in the plan before')
                 star, soul, gear = star or old.star, old.soul, old.gear
         elif any(not piece.gear for piece in gear):
-            self.unsure.add(name)
+            self.unsure[name] = unread_pieces(gear)
             old = self.planner_before(name)
             known = {piece.slot: piece for piece in old.gear} if old is not None else {}
             gear = tuple(piece if piece.gear else known.get(piece.slot, piece) for piece in gear)
@@ -399,19 +434,35 @@ class PlannerScan(GrowGear):
     def unread(self):
         """
         Returns:
-            set[str]: Names of the characters whose gear and 灵子 were not read in this run, the Planner runs again
-                soon for them
+            dict[str, str]: Names of the characters whose gear and 灵子 were not read in this run, the Planner runs
+                again soon for them. With what it was as in Plan.unread
         """
-        return set()
+        return {}
 
     @cached_property
     def unsure(self):
         """
         Returns:
-            set[str]: Names of the characters with a piece of gear that was not read. That may be one the game data does
-                not have, so the Planner does not run again for them
+            dict[str, str]: Names of the characters with a piece of gear that was not read, and which. That may be one
+                the game data does not have, so the Planner does not run again for them
         """
-        return set()
+        return {}
+
+    @cached_property
+    def absent(self):
+        """
+        Returns:
+            dict[str, list[str]]: Plan.absent, with the looks of this run
+        """
+        old = plan_load(self.config)
+        return dict(old.absent) if old is not None else {}
+
+    def is_absent(self, name):
+        """
+        Returns:
+            bool: If the account does not have this character, after looks on ABSENT_DAYS days
+        """
+        return len(self.absent.get(name, ())) >= ABSENT_DAYS
 
     def planner_character(self, row):
         """
@@ -464,7 +515,7 @@ class PlannerScan(GrowGear):
         state = self.planner_character(row)
         if state is None:
             logger.warning(f'The member of the team in row {row + 1} was not read, it is not in the plan')
-            self.unread.add(f'team row {row + 1}')
+            self.unread[f'{TEAM_ROW}{row + 1}'] = ''
         return state
 
     @cached_property
@@ -601,19 +652,32 @@ class PlannerScan(GrowGear):
         Find a character anywhere on the roster (scrolling beyond row 7 if needed) and read all of its state while
         it is selected. After unread_stop it is not looked for if the plan before has it.
 
+        A character that is not found is taken from the plan before, but not for good: that plan may be one of another
+        account. After looks through the whole roster on ABSENT_DAYS server days without it, it is out.
+
         Returns:
-            tuple[CharacterState | None, bool]: (state, roster_was_scrolled)
+            tuple[CharacterState | None, bool]: (state, roster_was_scrolled), the state None if the account does not
+                have it, see is_absent(), or it is not known: it is in `unread` then, or not looked for often enough
         """
         if self.unread_stop:
             state = self.planner_not_read(name)
             if state is not None:
                 return state, reset_scroll
         state, scrolled, sure = self.planner_look_for(name, names, reset_scroll)
-        if state is None:
-            logger.warning(f'{name} not found on the roster' + ('' if sure else ', not every character was read'))
-            state = self.planner_not_read(name)
-            if state is None and not sure:
-                self.unread.add(name)
+        if state is not None:
+            return state, scrolled
+        logger.warning(f'{name} not found on the roster' + ('' if sure else ', not every character was read'))
+        if sure and not self.is_absent(name):
+            # One a day, however often it is looked for: a bad evening is not three looks
+            days = self.absent.setdefault(name, [])
+            if server_day() not in days:
+                days.append(server_day())
+        if self.is_absent(name):
+            logger.info(f'{name} not on the roster on {self.absent[name]}, the account does not have them')
+            return None, scrolled
+        state = self.planner_not_read(name)
+        if state is None and not sure:
+            self.unread[name] = ''
         return state, scrolled
 
     def planner_not_read(self, name):
@@ -625,7 +689,7 @@ class PlannerScan(GrowGear):
         if old is None:
             return None
         logger.warning(f'{name} not read, planned as in the plan before')
-        self.unread.add(name)
+        self.unread[name] = ''
         # Its row may be another one today
         return replace(old, row=-1)
 
@@ -634,7 +698,7 @@ class PlannerScan(GrowGear):
         Returns:
             tuple[CharacterState | None, bool, bool]: (state, roster_was_scrolled) of planner_find_character(), the
                 state None if it was not found, and if that means that the account does not have it: every character
-                was read
+                was read, exactly one of them as the avatar
         """
         if name in names.values():
             if reset_scroll:
@@ -653,7 +717,8 @@ class PlannerScan(GrowGear):
             level, exp, known, hp, kibo = self.character_detail(row)
             if not level:
                 # The end of the roster if another one still has the ring, else a character that was not read
-                return None, False, roster_selected(self.device.image) not in (None, row)
+                end = roster_selected(self.device.image) not in (None, row)
+                return None, False, end and len(self.avatars) == 1
             names[row] = known
             if known == name:
                 return self.planner_current(level, exp, known, hp, kibo, row=row), False, True
@@ -663,6 +728,7 @@ class PlannerScan(GrowGear):
         for _ in self.loop(timeout=45):
             if not ROSTER_LIST.drag(self):
                 break
+            shown = set()
             for y in find_roster_ys(self.device.image):
                 level, exp, known, hp, kibo = self.character_detail_at(y)
                 if not level:
@@ -670,9 +736,12 @@ class PlannerScan(GrowGear):
                     continue
                 if known == name:
                     return self.planner_current(level, exp, known, hp, kibo, row=-1), True, True
+                # Twice in one view: a tap was not taken, that was the character before
+                sure = sure and known not in shown
+                shown.add(known)
         else:
             sure = False
-        return None, True, sure
+        return None, True, sure and len(self.avatars) == 1
 
 
 """
@@ -719,6 +788,19 @@ STAR_TABLE_ORDER = (0, 2, 1, 4, 3)
 def replace_tab_button(index):
     y = REPLACE_TAB_Y + REPLACE_TAB_PITCH * index
     return ClickButton((32, int(y - 28), 72, int(y + 28)), name=f'REPLACE_TAB_{index}')
+
+
+def unread_pieces(gear):
+    """
+    Args:
+        gear (tuple[GearState]):
+
+    Returns:
+        str: The words of the slots that were not read, '武器 手饰', '装备' for all of them
+    """
+    slots = {piece.slot for piece in gear if not piece.gear}
+    labels = [label for slot, label in REPLACE_TAB_LABELS[1:] if slot in slots]
+    return '装备' if len(labels) == len(REPLACE_TAB_LABELS) - 1 else ' '.join(labels)
 
 
 def resolve_gear(name):

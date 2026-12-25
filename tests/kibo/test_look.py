@@ -16,6 +16,12 @@ class Look(Walker):
     kibo_lock_off = kibo.KiboCatch.kibo_lock_off
     kibo_plates_new = kibo.KiboCatch.kibo_plates_new
     kibo_is_new = kibo.KiboCatch.kibo_is_new
+    _kibo_bearing = staticmethod(kibo.KiboCatch._kibo_bearing)
+    bars = {}
+
+    def _kibo_spot_bars(self):
+        # View -> screen x of the HP bars there
+        return [SimpleNamespace(x=x - 20, w=40) for x in self.bars.get(len(self.device.shots), ())]
 
     def is_field_locked_on(self, image=None):
         return False
@@ -31,7 +37,7 @@ class Look(Walker):
 
 @pytest.fixture
 def look(monkeypatch):
-    def run(at, seed=0, bearing=30., held=False, per_px=.35):
+    def run(at, seed=0, bearing=30., held=False, per_px=.35, bars=None, **kwargs):
         view = View(monkeypatch, bearing=bearing, seed=seed, noise=1., held=held, per_px=per_px)
         view.joystick.camera_drag = known()
         view.shots = []
@@ -56,8 +62,11 @@ def look(monkeypatch):
         view.screenshot = screenshot
         monkeypatch.setattr(kibo, 'catch_plates', plates)
         start = view.now
-        found = Look(view).kibo_look()
-        return found, view.now - start, view.shots
+        ui = Look(view)
+        ui.bars = bars or {}
+        found = ui.kibo_look(**kwargs)
+        view.bar = ui.kibo_bar_bearing
+        return (found, view.now - start, view.shots) if bars is None else (found, view.bar, view.shots)
     return run
 
 
@@ -80,6 +89,28 @@ def test_seconds(look):
     assert statistics.median(views) == 5 and max(views) <= 6
     # 21 to 28 s live on 12-23 before that
     assert statistics.median(seconds) < 10
+
+
+def test_after_a_catch_ahead_and_one_view_to_each_side(look):
+    for seed in range(20):
+        found, seconds, shots = look(None, seed=seed, pack=True)
+        assert found is None and seconds < 7
+        for shot, view in zip(shots, (30, 102, -42), strict=True):
+            assert abs(angle_diff(shot, view)) < 25
+    for at in (0, 30, 60, 102, 318):
+        found, _, _ = look(at, pack=True)
+        assert abs(angle_diff(found, at)) < 6
+
+
+def test_the_look_after_a_catch_ends_at_an_hp_bar(look):
+    # Live 12-25 07:34: another 普隆 fights her, its bar in the second view. The look went on for 11 s
+    found, bar, shots = look(None, pack=True, bars={2: [640], 3: [640]})
+    assert found is None and len(shots) == 2 and abs(angle_diff(bar, 102)) < 12
+    # A plate comes first, and on the way to a camp a bar says nothing about the kibo there
+    found, bar, shots = look(30, pack=True, bars={1: [640]})
+    assert abs(angle_diff(found, 30)) < 6 and bar is None
+    found, bar, shots = look(250, bars={1: [640], 2: [640]})
+    assert abs(angle_diff(found, 250)) < 6 and bar is None
 
 
 def test_view_that_does_not_turn(look):

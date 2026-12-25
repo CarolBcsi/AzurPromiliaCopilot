@@ -1,5 +1,7 @@
 import math
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from alasio.testing.screenshot import image
 
@@ -34,6 +36,17 @@ class TestIndicator:
     @image('map/bigmap/arrival.webp')
     def test_not_on_map(self, main: ModuleBase):
         assert chest_indicators(main) == []
+
+
+    @pytest.mark.parametrize('read, metres', [(223, 22), (2223, 22), (24, 24), (99, 99), (0, 0)])
+    def test_numbers_of_two_chests_on_top_of_each_other(self, monkeypatch, read, metres):
+        # 20042, 12-25 06:29:40: chests 22 and 23 m over her, taken for one 223 m away
+        main = SimpleNamespace(match_multi=lambda *a, **k: [SimpleNamespace(area=(624, 107, 664, 147))],
+                               device=SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8)))
+        monkeypatch.setattr('tasks.chest.indicator.Digit', lambda *a, **k: SimpleNamespace(
+            ocr_single_line=lambda _: read))
+        found, = chest_indicators(main)
+        assert found.distance == metres and found.held
 
 
 class TestIndicatorPosition:

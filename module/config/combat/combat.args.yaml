@@ -66,7 +66,8 @@ MainQuestClear:
 # 入门训练 lessons (tasks/training/training.py): trial teams, nothing spent
 Training:
   args:
-    # State, not shown: lessons left without their steps done and the day, "204:2026-12-17"; tried again a week later
+    # State, not shown: lessons left without their steps done, the day and how many tries, "204:2026-12-17:2"; tried again
+    # after 7, 14, 30, 60 days, one of them a day
     Fails:
       dt: input
       hide: true
@@ -300,6 +301,53 @@ WorldFight:
     ShinyBossAction:
       value: abort
       option: [ abort, starlink_only ]
+
+# 每日野外首领（tasks/combat/boss_daily.py）：7 只 kind=='boss' 野外首领，每只每天最多 5 次
+BossDaily:
+  args:
+    # 可勾选、可排序；选项和默认值由 module/config/gen.py 从 WorldBoss 自动生成
+    Bosses:
+      dt: filter-order
+      value: [ WorldBoss_1001001, WorldBoss_1001002, WorldBoss_1001003, WorldBoss_1001004, WorldBoss_1001005, WorldBoss_1011001, WorldBoss_1011004 ]
+      option: [ WorldBoss_1001001, WorldBoss_1001002, WorldBoss_1001003, WorldBoss_1001004, WorldBoss_1001005, WorldBoss_1011001, WorldBoss_1011004 ]
+    # 每只每天打几次（游戏上限 5 次，默认 1 次只打首轮；与星结奇波共用次数记录）
+    ClearsPerBoss:
+      value: 1
+      range: 1~5
+    # 普通个体处理方式：直接击败 / 先星结满 CatchGoal 次后改为击败 / 只看不打
+    Action:
+      value: kill
+      option: [ kill, catch_then_kill, look_only ]
+    # 先星结模式下，每种奇波星结满几次后改为直接击败（前 5 次有星识经验）
+    CatchGoal:
+      value: 5
+      range: 1~5
+    # boss: 先紫后金；purple / gold: 仅使用一种
+    CatchCard:
+      value: boss
+      option: [ boss, purple, gold ]
+    CardReserve:
+      value: 5
+      range: 0~999
+    MaxThrows:
+      value: 5
+      range: 1~20
+    # 同一只首领一天内撤退/超时达到此次数则当天跳过；连续两天达到上限则停一周
+    MaxLosses:
+      value: 2
+      range: 1~10
+    # 第 2 轮起每次与其他长线任务轮流的时长上限（分钟）
+    TimeLimit:
+      value: 30
+      range: 5~120
+
+BossDailyToday:
+  parent: DashboardAmount
+  dashboard_color: "#d9822b"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
 
 WorldFightToday:
   parent: DashboardAmount

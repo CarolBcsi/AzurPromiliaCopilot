@@ -5,6 +5,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from module.turns import turn_stopped
 from tasks.daily.activity import ActivityUI
 from tasks.daily.keywords import ActivityQuest_3, ActivityQuest_4, ActivityQuest_5
 from tasks.grow.character import ROSTER_VISIBLE, UNI_PER_EXP, Stats
@@ -16,7 +17,8 @@ from tasks.grow.kibo import FEED_LIST_Y, GrowKibo
 from tasks.grow.plan import Member, exp_plan, level_targets, plan_exp, spendable, stock_exp, team_target
 from tasks.grow.soul import GrowSoul
 from tasks.grow.star import GrowStar
-from tasks.planner.gear import KEY_CARRY, gear_goals, gear_plan, is_carry
+from tasks.grow.wear import GrowWear
+from tasks.planner.gear import gear_goals, gear_order, gear_plan, is_carry
 from tasks.planner.model import UNI, item_text
 
 # The activity quests of a level-up: 提升1次角色等级, 提升1次灵子等级, 提升1次奇波等级
@@ -39,7 +41,7 @@ class Seen:
     soul: Optional[Tuple[Tuple[int, int, int, int], Soul]] = None
 
 
-class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
+class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
     """
     Each part of a team member is read once a run (seen) and again only after the run changed it. On 12-23 a run of 16
     minutes read the level of three members at Lv80 fifteen times each.
@@ -49,6 +51,11 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
     def seen(self) -> Dict[int, Seen]:
         """Roster row -> what is known of the team member there"""
         return {}
+
+    # Gear of the plans that lies in the bag and what it would do, see grow_gear_wear()
+    gear_loose = None
+    # (roster row, slot, items) of the piece in the bag that goes on next, None for none, see gear_left()
+    gear_wait = None
 
     @cached_property
     def raised(self):
@@ -233,10 +240,25 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
     Team strength
     """
 
+    def team_target(self, levels, cap, player_level):
+        """
+        Args:
+            levels (list[int]): Levels of the team members, or of their kibo
+            cap (int): Highest level they can have
+            player_level (int): 星识等级, 0 if it was not read: `cap` is the end of the game's table then, no target
+
+        Returns:
+            int: Level to raise them to, settings TargetLevel and TargetAuto
+        """
+        if self.config.Grow.TargetAuto == 'cap' and player_level:
+            recommended = cap
+        else:
+            recommended = content_level(self.config, player_level)
+        return min(team_target(levels, recommended=recommended, target=self.config.Grow.TargetLevel), cap)
+
     def grow_team(self, player_level):
         """
-        Raise the characters of the team, the lowest first, towards the highest one and the recommended level of the
-        stages the config runs.
+        Raise the characters of the team, the lowest first, towards the target level.
 
         Returns:
             bool: If a level went up
@@ -251,9 +273,7 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         if not members:
             logger.warning('No team found on 角色')
             return False
-        target = team_target([m.level for m in members], recommended=content_level(self.config, player_level),
-                             target=self.config.Grow.TargetLevel)
-        target = min(target, max(m.cap for m in members))
+        target = self.team_target([m.level for m in members], max(m.cap for m in members), player_level)
         logger.attr('TeamTarget', f'{[m.level for m in members]} -> {target}')
         leveled = False
         for member in sorted(members, key=lambda m: (m.level, m.index)):
@@ -279,7 +299,7 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
 
     def grow_team_kibo(self, player_level):
         """
-        Raise the kibo of the team, the lowest first, towards the highest one.
+        Raise the kibo of the team, the lowest first, towards the target level.
 
         Returns:
             bool: If a level went up
@@ -295,17 +315,14 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         if not kibo:
             return False
         cap = line.level_limit(player_level) if player_level else line.max_level
-        target = team_target(
-            list(kibo.values()),
-            recommended=content_level(self.config, player_level),
-            target=self.config.Grow.TargetLevel,
-        )
-        target = min(target, cap)
+        target = self.team_target(list(kibo.values()), cap, player_level)
         logger.attr('TeamKibo', f'{kibo} -> {target}')
         leveled = False
         for row, level in sorted(kibo.items(), key=lambda x: (x[1], x[0])):
             if level >= target:
                 continue
+            if turn_stopped(self.config):
+                break
             self.kibo_team_enter(row)
             self.member(row).kibo = None
             before, after = self.kibo_feed(self.plan_fn(line, target, self.config.Grow.FruitReserve,
@@ -414,6 +431,8 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
             target = min(int(row.get('current_level') or 0), cap)
             if int(row.get('level') or 0) >= target:
                 continue
+            if turn_stopped(self.config):
+                break
             if not self.kibo_queue_enter(row):
                 continue
             before, after = self.kibo_feed(self.plan_fn(line, target, self.config.Grow.FruitReserve,
@@ -519,6 +538,7 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
             return
         self.gear_failed.clear()
         self.gear_worn[row] = gear
+        self.gear_pages = {**self.gear_pages, row: self.replace_pages}
         self.member(row).soul = self.soul_worn
 
     def grow_gear_read(self, rows):
@@ -552,8 +572,8 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
             player_level (int): 星识等级
 
         Returns:
-            list[tuple[int, GearState, int]]: (roster row, piece, level to raise it to) in their order, a piece once per
-                step it has a part in
+            list[tuple[int, GearState | None, int]]: (roster row, piece, level to raise it to) in their order, a piece
+                once per step it has a part in. None where it is the turn of the piece gear_wait keeps materials for
 
         Pages:
             in: Any
@@ -562,13 +582,14 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         members = self.grow_gear_read(rows)
         squad = [name for name, _ in members.values()]
         carries = [row for row, (name, _) in members.items() if is_carry(name, squad)]
-        order = []
+        known = {}
         for row, (name, gear) in members.items():
             if gear is None:
                 logger.warning(f'Gear of {name} not read, it stays as it is in this run')
                 continue
             plan = gear_plan(name, squad, player_level)
             goals = gear_goals(gear, plan, row in carries)
+            known[row] = gear, plan, row in carries
             missing = [piece.cn for piece in plan.missing(gear)] if plan is not None else []
             logger.attr('GearPlan', f'{name}{" (damage)" if row in carries else ""}: '
                                     f'{plan.text() if plan is not None else "none"}, not worn: {missing}')
@@ -580,10 +601,14 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
                     continue
                 steps = [own[piece.slot] for own in goals if own.get(piece.slot, 0) > piece.level]
                 logger.attr('GearGoal', f'{name} {keyword.cn} +{piece.level} -> {steps or "stays"}')
-                order += [((step, row not in carries, piece.slot not in KEY_CARRY, rows.index(row), piece.slot),
-                           (row, piece, own[piece.slot]))
-                          for step, own in enumerate(goals) if own.get(piece.slot, 0) > piece.level]
-        return [entry for _, entry in sorted(order, key=lambda o: o[0])]
+        # In the order of the roster
+        rows = sorted(known, key=rows.index)
+        pieces = {(row, piece.slot): piece for row in rows for piece in known[row][0]}
+        wait = None
+        if self.gear_wait is not None and self.gear_wait[0] in rows:
+            wait = rows.index(self.gear_wait[0]), self.gear_wait[1]
+        return [(rows[who], pieces[rows[who], slot] if goal else None, goal)
+                for _, who, slot, goal in gear_order([known[row] for row in rows], wait=wait)]
 
     def gear_same(self, row, piece, level, levels):
         """
@@ -615,6 +640,12 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         # Pieces that stopped below a goal: what they lack does not come back within the run
         stopped = set()
         for row, piece, goal in self.grow_gear_plan(rows, player_level):
+            if piece is None:
+                # From here on nobody takes what the piece in the bag needs, see gear_left()
+                self.gear_items_short.update(self.gear_wait[2])
+                if UNI in self.gear_items_short:
+                    return
+                continue
             key = row, piece.slot
             level = levels.get(key, piece.level)
             if level >= goal or key in stopped:
@@ -639,8 +670,9 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
 
     def grow_team_gear(self, player_level):
         """
-        一键装备 where the setting GearEquip allows it (free), then the pieces raised with their materials and 尤尼 in
-        the order of the setting GearOrder; all: every piece of a member as far as it goes, then the next member.
+        一键装备 where the setting GearEquip allows it, then the pieces of the gear plans the bag has (both free), then
+        the pieces raised with their materials and 尤尼 in the order of the setting GearOrder; all: every piece of a
+        member as far as it goes, then the next member.
 
         Args:
             player_level (int): 星识等级
@@ -649,6 +681,9 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         self.character_enter()
         rows = self.roster_team_rows()
         guide = self.config.Grow.GearOrder == 'guide'
+        # one_key would take the pieces of the plans off again in the next run, with keep the player chooses them, and
+        # empty only looks where the gear is read anyway
+        plan = self.config.Grow.GearEquip == 'plan' or guide and self.config.Grow.GearEquip == 'empty'
         for row in rows:
             if self.gear_equip(row):
                 # What the others wear may have moved too
@@ -656,8 +691,10 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
                 for seen in self.seen.values():
                     seen.soul = None
                 self.raised.add(row)
-            if guide:
+            if guide or plan:
                 self.gear_worn_read(row)
+        if plan:
+            self.gear_loose = self.grow_gear_wear(rows, player_level)
         if guide:
             self.grow_gear_guide(rows, player_level)
             return
@@ -744,21 +781,24 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         leveled = set()
         if self.config.Grow.TeamLevel and self.grow_team(player_level):
             leveled.add('hero')
-        if self.config.Grow.TeamGear:
+        if self.config.Grow.TeamGear and not turn_stopped(self.config):
             self.grow_team_gear(player_level)
-        if self.config.Grow.TeamSoul and self.grow_team_soul({row: stats.hp for row, stats in before.items()}):
+        if self.config.Grow.TeamSoul and not turn_stopped(self.config) \
+                and self.grow_team_soul({row: stats.hp for row, stats in before.items()}):
             leveled.add('soul')
-        if self.config.Grow.TeamStar:
+        if self.config.Grow.TeamStar and not turn_stopped(self.config):
             self.grow_team_star()
-        if self.config.Grow.TeamKibo and self.grow_team_kibo(player_level):
+        if self.config.Grow.TeamKibo and not turn_stopped(self.config) and self.grow_team_kibo(player_level):
             leveled.add('kibo')
-        if self.config.Grow.QueueKibo and self.grow_queue_kibo(player_level):
+        if self.config.Grow.QueueKibo and not turn_stopped(self.config) and self.grow_queue_kibo(player_level):
             leveled.add('kibo')
         if strength:
             for row, stats in before.items():
                 after = self.character_stats(row) if row in self.raised else 'as before'
                 logger.attr(f'Team row {row}', f'{stats} -> {after}')
-        if self.config.Grow.DailyQuest:
+        # What it ran short of is only known at the end
+        stopped = turn_stopped(self.config)
+        if self.config.Grow.DailyQuest and not stopped:
             if not done.get('hero') and 'hero' not in leveled:
                 self.grow_daily_hero(player_level)
             if not done.get('soul') and 'soul' not in leveled:
@@ -766,7 +806,8 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
             if not done.get('kibo') and 'kibo' not in leveled:
                 self.grow_daily_kibo(player_level)
         self.spending.log()
-        grow_record(self.config, self.grow_short)
+        if not stopped:
+            grow_record(self.config, self.grow_short, loose=self.gear_loose)
         self.ui_goto_main()
         self.config.task_call('DailyQuest')
         self.config.task_call('BattlePass')

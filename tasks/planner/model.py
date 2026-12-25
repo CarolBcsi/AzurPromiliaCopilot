@@ -33,6 +33,8 @@ STEPS_LAST = ('gear',)
 SOUL_FIRST = 60
 # The avatar's name on 详情 is the player's: it is never read into the plan, the avatar is this
 AVATAR = '星临者'
+# In Plan.unread a member of the team whose name was not read either, its row on the roster behind it
+TEAM_ROW = 'team row '
 # The groups of the characters of the custom plan, the first one is served first
 PLANNER_SLOTS = ('PlannerCharacter1', 'PlannerCharacter2', 'PlannerCharacter3', 'PlannerCharacter4')
 # Options of their Character besides the characters by name: nobody, the members of the current team, the avatar
@@ -156,6 +158,9 @@ class CharacterState:
     soul: Optional[SoulState] = None
     star: Optional[StarState] = None
     gear: Tuple[GearState, ...] = ()
+    # Pieces of its gear plan in the bag it puts on once they can be raised that far: (piece, level). Of the last Grow
+    # run, see planner_gear_waits()
+    waits: Tuple[Tuple[GearState, int], ...] = ()
     # HP with gear and 灵子 (详情), the weakest of the team is raised first
     hp: int = 0
     # Roster row where it was read, -1 if not in sight
@@ -345,6 +350,31 @@ def bill_gear(state, goals=None):
     return list(totals.items())
 
 
+def bill_waits(state):
+    """
+    Returns:
+        list[tuple[tuple, int]]: (material / 尤尼, amount) for the pieces the character waits to put on
+    """
+    totals = {}
+    for piece, level in state.waits:
+        for ref, amount in Gear.find(piece.gear).cost(piece.level, level).items():
+            item = item_key(ref)
+            totals[item] = totals.get(item, 0) + amount
+    return list(totals.items())
+
+
+def bill_sum(*bills):
+    """
+    Returns:
+        list[tuple[tuple, int]]: Bills in one, each item once
+    """
+    totals = {}
+    for bill in bills:
+        for item, amount in bill:
+            totals[item] = totals.get(item, 0) + amount
+    return list(totals.items())
+
+
 def bill_star(state, target_level, one_rank=False):
     """
     Costs of unslotted 星赐 runes and 临阶 breakthroughs from `state.star.rank` up to the highest rank whose
@@ -434,7 +464,7 @@ def character_bill(state, targets, player_level):
     if targets.soul:
         bill['soul'] = bill_soul(state, player_level)
     if targets.gear:
-        bill['gear'] = bill_gear(state)
+        bill['gear'] = bill_sum(bill_gear(state), bill_waits(state))
     if targets.star:
         bill['star'] = bill_star(state, level)
     if targets.kibo:
@@ -485,8 +515,9 @@ def character_steps(state, targets, player_level):
     if 'gear' in bill:
         first, carry, rest = gear_goals(state.gear, gear_plan(state.name, targets.squad, player_level),
                                         is_carry(state.name, targets.squad))
-        first, carry = bill_gear(state, first), bill_gear(state, dict(first, **carry))
-        steps['gear_first'] = 'gear', first
+        first, carry = bill_gear(state, first), bill_gear(state, {**first, **carry})
+        # The piece that is put on next comes with the first ones: Grow keeps its materials from all other gear
+        steps['gear_first'] = 'gear', bill_sum(first, bill_waits(state))
         steps['gear_carry'] = 'gear', bill_rest(carry, first)
         steps['gear'] = 'gear', bill_rest(bill_gear(state, rest), carry)
     return {step: (part, items) for step, (part, items) in steps.items() if items}
@@ -634,8 +665,10 @@ def _consume_item(left, item, amount, box_index, stack=()):
 
 def allocate(needs, stock):
     """
-    Give the bag (including selectable RuneBox and upward RuneRecipe crafting) to the needs in their order: what is
-    left of each need is `short`.
+    Give the bag to the needs in their order: what is left of each need is `short`. A select box or smaller runes in the
+    bag cover nothing: what becomes of them is up to BagBox, which counts it into the plan once it is there. On 12-25
+    the 铁鬃统御·辉 of two characters counted as covered by 6 boxes and 6 smaller runes, BagBox opened and made nothing,
+    and no stage was farmed for it.
 
     Args:
         needs (list[Need]):
@@ -645,11 +678,43 @@ def allocate(needs, stock):
         list[Need]: The same needs
     """
     left = dict(stock)
-    box_index = _rune_box_index()
     for need in needs:
-        used = _consume_item(left, need.item, need.amount, box_index)
+        used = min(left.get(need.item, 0), need.amount)
         need.short = need.amount - used
+        if used:
+            left[need.item] -= used
     return needs
+
+
+def held_covers(needs, stock):
+    """
+    What the bag has for runes still short: the select boxes and the smaller runes that would give them. Counted for all
+    needs in their order, a box two characters want is not promised to both.
+
+    Args:
+        needs (list[Need]): After allocate()
+        stock (dict[tuple, int]): The stock it had
+
+    Returns:
+        dict[tuple, tuple[int, list[tuple[tuple, int, int]]]]: Item -> how many of the short ones the bag covers, and
+            the ways: (box or smaller rune, how many of it give one, owned)
+    """
+    left = dict(stock)
+    box_index = _rune_box_index()
+    out = {}
+    for need in needs:
+        got = _consume_item(left, need.item, need.amount, box_index) - (need.amount - need.short)
+        if got <= 0:
+            continue
+        ways = [(('common_item', box.id), 1, stock[('common_item', box.id)])
+                for box, _ in box_index.get(need.item, ()) if stock.get(('common_item', box.id), 0) > 0]
+        recipe = RuneRecipe.find_or_none(need.item[1])
+        made = [((t, ident), n, stock.get((t, ident), 0)) for t, ident, n in recipe.materials if n] if recipe else []
+        if not ways or all(owned >= n for _, n, owned in made):
+            # Else some of the smaller runes would have to come from boxes themselves
+            ways += made
+        out[need.item] = out.get(need.item, (0,))[0] + got, ways
+    return out
 
 
 @dataclass
@@ -684,8 +749,18 @@ class Plan:
     # particles, and an item that is not in it may be in the bag
     stock_full: bool = True
     # Who was not read in this run: gear and 灵子 of the plan before, or not in the plan at all. Good enough to farm by,
-    # not for what cannot be undone: how old they are is not known
-    unread: List[str] = field(default_factory=list)
+    # not for what cannot be undone: how old they are is not known. Name -> the words of what it is, '武器 手饰', '' for
+    # all of them
+    unread: Dict[str, str] = field(default_factory=dict)
+    # Name -> server days with a look through the whole roster that did not find them, none since that did. See
+    # scan.ABSENT_DAYS
+    absent: Dict[str, List[str]] = field(default_factory=dict)
+    # Name of a member of the next team -> server days BagBox could not read all of them, none since it did. See
+    # scan.ABSENT_DAYS
+    missed: Dict[str, List[str]] = field(default_factory=dict)
+    # What Grow used up since the read: `stock` holds it still, as the needs it was for do. Only a stock that is carried
+    # on goes without it, see planner.stock_partial()
+    spent: Dict[tuple, int] = field(default_factory=dict)
 
     def rows(self):
         """
@@ -722,7 +797,10 @@ class Plan:
             'stock': {key_text(item): amount for item, amount in self.stock.items()},
             'partial': self.partial,
             'stock_full': self.stock_full,
-            'unread': list(self.unread),
+            'unread': dict(self.unread),
+            'absent': dict(self.absent),
+            'missed': dict(self.missed),
+            'spent': {key_text(item): amount for item, amount in self.spent.items()},
         }
 
     @classmethod
@@ -744,16 +822,23 @@ class Plan:
                 soul=SoulState(**soul) if soul else None,
                 star=StarState(rank=star['rank'], slotted=tuple(star.get('slotted', ()))) if star else None,
                 gear=tuple(GearState(**g) for g in gear),
+                waits=tuple((GearState(**g), level) for g, level in c.get('waits') or ()),
             )))
         targets = [Targets(**dict(t, squad=tuple(t.get('squad', ())))) for t in data.get('targets', [])]
         needs = [Need(**dict(n, item=key_item(n['item']))) for n in data.get('needs', [])]
         stock = {key_item(k): v for k, v in data.get('stock', {}).items()}
+        unread = data.get('unread', {})
         return cls(time=data.get('time', 0), player_level=data.get('player_level', 0), mode=data.get('mode', 'auto'),
                    characters=characters, targets=targets, needs=needs, stock=stock,
                    partial=data.get('partial', False),
                    # A plan of before 0.4.23 does not say why it is partial
                    stock_full=data.get('stock_full', not data.get('partial', False)),
-                   unread=list(data.get('unread', ())))
+                   # A list of the names in 0.4.23
+                   unread=dict(unread) if isinstance(unread, dict) else dict.fromkeys(unread, ''),
+                   # Only days count: a number does not say when the looks were
+                   absent={name: days for name, days in data.get('absent', {}).items() if isinstance(days, list)},
+                   missed=dict(data.get('missed', {})),
+                   spent={key_item(k): v for k, v in data.get('spent', {}).items()})
 
     def target_level(self, index):
         """
@@ -765,12 +850,14 @@ class Plan:
 
     def take(self, item, amount):
         """
-        Count drops against the needs in their order, e.g. the claims of a stage since the read.
+        Count what came in since the read: the claims of a stage, what BagBox opened and made. All of it is in the bag,
+        and the needs are closed in their order.
 
         Args:
             item (tuple): Plan item
             amount (int):
         """
+        self.stock[item] = self.stock.get(item, 0) + amount
         for need in self.needs:
             if amount <= 0:
                 break
@@ -778,7 +865,17 @@ class Plan:
                 used = min(need.short, amount)
                 need.short -= used
                 amount -= used
-        self.stock[item] = self.stock.get(item, 0) + amount
+
+    def spend(self, refs):
+        """
+        Args:
+            refs (Iterable[tuple]): (table, id, amount) Grow used up. Not the 尤尼, which are read every time, and not
+                the boss material of a 临阶, which leaves `stock` at once. The materials of gear are missing with
+                Grow.GearOrder = all, which does not read the pieces it raises
+        """
+        for ref in refs:
+            item = item_key(ref)
+            self.spent[item] = self.spent.get(item, 0) + item_amount(ref)
 
 
 def plan_needs(states, targets, player_level, mode, stock, order='all'):

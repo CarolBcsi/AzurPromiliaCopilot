@@ -75,6 +75,9 @@ KiboCollect:
     Card:
       value: cheapest
       option: [ cheapest, white, green, blue, purple, gold ]
+    # The wild nests of the chosen maps, close to a stop and in the time left after the last one, as long as their eggs
+    # can hatch a species that was never star-linked
+    WildEggs: true
     # Cards of a kind left for KiboCatch and the player, apart from the reserve of KiboCatch
     CardReserve:
       value: 20

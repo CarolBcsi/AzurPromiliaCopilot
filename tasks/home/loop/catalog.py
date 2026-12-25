@@ -13,6 +13,9 @@ from tasks.home.keywords import (
     HomeShopGoods, HomeTechnology)
 from tasks.home.loop.state import key_of
 
+# What the table loses for a satiety a recipe costs: 1.10 and 1.11 fitted over 65 h of table reads (12-21..25), with
+# 高能量饮食法 (food +10 %) learned. Taken for every home, the table of one without it was not measured
+CRAFT_SATIETY = 1.1
 # Labour score taken while the pace of a station was not measured
 SCORE_UNKNOWN = 40
 # Odds that a harvest gives the same seed back: 0.25 +- 0.03 over the harvests of 12-18..22, the table says 0.20
@@ -338,7 +341,7 @@ def home_catalog(player_level, buildings, speeds=None, wild_satiety=5, foods=Non
         building = min(places, key=lambda b: (pace[b] / out.buildings[b], b))
         out.recipes[key] = Recipe(
             key=key, product=product, output=output, amount=amount, materials=materials, building=building,
-            seconds=max(seconds * pace[building], 0.2), satiety=satiety, limit=limit or 100,
+            seconds=max(seconds * pace[building], 0.2), satiety=satiety * CRAFT_SATIETY, limit=limit or 100,
             extra=station_extra(building, player_level))
     out.crops = seed_crops(player_level)
     for price in HomeSellPrice.all():

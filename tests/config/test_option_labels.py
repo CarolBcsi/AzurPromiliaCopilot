@@ -7,7 +7,7 @@ import pytest
 
 CONFIG = Path(__file__).resolve().parents[2] / 'module/config'
 FILES = sorted(CONFIG.glob('*/*_i18n.json'))
-LANGS = ('zh-CN', 'en-US')
+LANGS = ('zh-CN', 'en-US', 'ja-JP')
 # The same in every language: numbers, codes with a number (1-10), roman numerals of the difficulties
 SAME_IN_ALL = re.compile(r'[\d\-.:]+|[IVX]+')
 
@@ -24,13 +24,23 @@ def test_no_raw_option_labels(file):
     assert raw == [], f'write a label in {file.name}'
 
 
+def code_name(name, group, arg, lang):
+    """
+    Returns:
+        bool: If `name` is the one of the code: Dungeon.MaxRuns, MaxRuns, Dungeon. One English word may be both
+    """
+    if not name.strip() or name == f'{group}.{arg}':
+        return True
+    return name in (group, arg) and (lang != 'en-US' or len(re.findall('[A-Z]', name)) > 1)
+
+
 @pytest.mark.parametrize('file', FILES, ids=lambda f: f.parent.name)
 def test_every_setting_has_a_name(file):
     missing = []
     for group, args in json.loads(file.read_text(encoding='utf-8')).items():
         for arg, texts in args.items():
-            if arg != '_info' and texts.get('zh-CN', {}).get('name', '') in ('', arg):
-                missing.append(f'{group}.{arg}')
+            missing += [f'{group}.{arg} {lang}' for lang in LANGS
+                        if code_name(texts.get(lang, {}).get('name', ''), group, arg, lang)]
     assert missing == []
 
 

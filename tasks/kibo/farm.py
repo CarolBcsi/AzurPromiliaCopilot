@@ -20,10 +20,11 @@ from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_stopped
 
 from tasks.combat.boss_catch import boss_card_choice, is_boss_catchable
+from tasks.combat.boss_count import BOSS_DAILY_LIMIT, BOSS_LOOK_SECONDS, BossUsedUp
 from tasks.kibo.catch import KNOCK_OUTS
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
-from tasks.kibo.special import LEFT_SECONDS
+from tasks.kibo.special import LEFT_SECONDS, is_special_left
 from tasks.kibo.target import (
     FIGHT_REBORN_SECONDS, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights, camp_reborn,
     figure_species, near_world_boss, only_found)
@@ -70,10 +71,6 @@ MAX_RESPAWN_WAIT = 120.0
 AT_SPOT_METRES = 18.0
 # Tighter arrival tolerance for camps so nearby spots (9-15m) are still walked to
 AT_WILD_SPOT_METRES = 6.0
-# Clears of a WorldBoss a day, each boss and elite on its own, reset at 04:00 UTC+8: BOSS_RESPAWN_LIMIT of
-# `tables/game.json`, 「本日剩余挑战次数」 on the big map. The 04:00 spawn is one of them (live 12-20 and 12-21:
-# 森彩灵蝶 gone after the fifth)
-BOSS_DAILY_LIMIT = 5
 # A boss with clears left that is not seen: seconds until the next look, longer from look to look. The look may have
 # missed it (live 12-21: nobody at 07:55, there at 08:00), the player may have beaten it, or the story is not there yet.
 # One or two looks that missed it do not end the run of a farm for this boss alone (kibo.py FARM_MAX_WAIT)
@@ -108,8 +105,6 @@ KILL_ATTACK_INTERVAL = 0.35
 FARM_EMPTY_PAUSE = 1200
 # A kibo that got away from the throws at a spot: the spot again after this many seconds
 MISSED_RETRY_SECONDS = 45
-# Throws at a special kibo (异色 / 闪光 / 星彩): until caught or no card is left
-SHINY_THROWS = 30
 # Prefer waiting out a short boss respawn (<= 65 s) rather than thrashing away to camps mid-boss-cap
 BOSS_WAIT_PREFER_SECONDS = 65.0
 # Merge co-located `fight` camps across evolution stages within this radius (m) into one stop
@@ -168,6 +163,13 @@ class BossDailyRecord:
         bid = int(boss_id)
         self.counts[bid] = self.counts.get(bid, 0) + max(int(delta), 0)
         return self.counts[bid]
+
+    def set_left(self, boss_id, left, now=None):
+        """
+        The number of the game: `left` of BOSS_DAILY_LIMIT fights are left today
+        """
+        self._sync_day(now=now)
+        self.counts[int(boss_id)] = max(BOSS_DAILY_LIMIT - int(left), 0)
 
     def save(self):
         if self.readonly:
@@ -976,14 +978,16 @@ class KiboFarmMixin(WalkLimitMixin):
     # The last walk was given up near its spot: nothing found there says little about the spot
     farm_near_only = False
     _boss_daily = None
-    _farm_card_min_by_plane = None
+    # {(plane, species id): the slot a catch of it ended with}, 'cheapest' starts there the next time
+    _farm_card_min = None
     # TurnLimit, the farm starts no new spot once it is reached, None for no limit
     kibo_farm_deadline = None
     # time.time() when the next spot of the last run is ready, None if the run did not end for a respawn
     kibo_farm_next = None
     # The run in progress, and the special kibo name of the target being caught ('' for a plain one)
     _farm_stats = None
-    farm_target_shiny = ''
+    # KiboSpecies ids whose plate was in sight where a lock showed all catches done, passed over for this run
+    _farm_full = frozenset()
     # time.time() of the last teleport, which makes the client show every respawn around the landing
     _farm_synced_at = 0.
     # time.time() of the last look at the big map for special kibo markers (shiny hunt)
@@ -1116,6 +1120,9 @@ class KiboFarmMixin(WalkLimitMixin):
         self.farm_near_only = False
         if self.farm_is_at_spot(spot):
             return True
+        if spot.kind == 'boss' and self.is_in_main():
+            # Out on the walk up to it, the own kibo attacks before she has read what stands there
+            self.kibo_follower_away()
         threshold = 10.0 if spot.kind == 'boss' else self.STOP_THRESHOLD
         height = (
             (getattr(spot.boss, 'height', None) or None)
@@ -1180,11 +1187,10 @@ class KiboFarmMixin(WalkLimitMixin):
         elif status in ('seen', 'left'):
             self.config.KiboShinySeen.add()
 
-    def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5, goal=None):
+    def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5, goal=None, pack=False):
         """
-        Catch one kibo at a camp. Every kibo here is caught by star-link, nothing is attacked:
-        a special one among them is caught like the others, with the throws kept up until it is caught or no card
-        is left (SHINY_THROWS).
+        Catch one kibo at a camp. Every kibo here is caught by star-link, nothing is attacked. One whose plate names a
+        special kibo gets no card of the farm, see farm_special_spot().
 
         The kibo is found by its plate (the butterflies of the 雾叶密林 camps carry the plate icon like the walking
         kibo, live 12-20), approached and aimed at under its plate. Without a plate in sight, an aggroed kibo shows
@@ -1193,11 +1199,13 @@ class KiboFarmMixin(WalkLimitMixin):
 
         Args:
             goal (int): Star-link catches wanted of a species: kibo whose plate names one that has them are passed
-                over, and no card goes on one whose lock panel shows them; a special kibo is caught all the same.
-                None to catch any
+                over, and no card goes on one whose lock panel shows them. None to catch any
+            pack (bool): If one was caught here just now: a short look, see kibo_look(). One that fights her is left,
+                star-link mode stays shut for it
 
         Returns:
-            str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused', 'full' (see goal)
+            str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused', 'full' (see goal),
+                'special' if a special kibo was left here, 'strong' if it is too strong for the team (the collection)
 
         Pages:
             in: page_main, at the spot
@@ -1206,22 +1214,24 @@ class KiboFarmMixin(WalkLimitMixin):
         from tasks.combat.field import FIGHT_LOCKON
         from tasks.kibo.catch import wild_fly_sweep
         from tasks.kibo.kibo import KIBO_FAR_Y
-        from tasks.kibo.plate import guard_plates, has_label
+        from tasks.kibo.plate import guard_plates, has_label, plate_level
         from tasks.kibo.shiny import is_shiny_name, plate_name
 
         self.kibo_follower_away()
-        min_by_plane = self._farm_card_min_by_plane if isinstance(self._farm_card_min_by_plane, dict) else {}
+        kind = (spot.plane, spot.species.id if spot.species is not None else 0)
+        card_min = (self._farm_card_min or {}).get(kind, 0)
         extra = {}
-        if card == 'cheapest' and min_by_plane.get(spot.plane, 0) > 0:
-            extra['card_min_index'] = min_by_plane[spot.plane]
+        if card == 'cheapest' and card_min > 0:
+            extra['card_min_index'] = card_min
 
-        self.farm_target_shiny = ''
         throws = max_throws
         throw_card = card
         look = {}
         if goal is not None:
             extra['goal'] = goal
             look['wanted'] = lambda p: self.collect_plate_wanted(p, goal)
+        if pack:
+            look['pack'] = True
         bearing = self.kibo_look(**look)
         if bearing is not None:
             plate = self.kibo_sighted_plate
@@ -1229,11 +1239,9 @@ class KiboFarmMixin(WalkLimitMixin):
             if name:
                 logger.attr('KiboPlateName', name)
             if is_shiny_name(name):
-                self.farm_target_shiny = name
-                throws = SHINY_THROWS
-                extra.pop('goal', None)
-                logger.warning(f'Special kibo on the plate: {name}, star-link only until caught')
-                self.farm_shiny_found('seen', name)
+                return self.farm_special_spot(name, bearing)
+            if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target, plate):
+                return 'strong'
             plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
             seen = KiboSpecies.find_ocr(name) if name and goal is not None else None
             species = seen or spot.species
@@ -1248,6 +1256,8 @@ class KiboFarmMixin(WalkLimitMixin):
                     # A white / green card locks a camp butterfly at 29-41 %, two hits of 37 / 41 % broke free (live
                     # 12-20); a blue one at 97-100 %
                     throw_card = FLYING_CARD
+            elif card == 'cheapest' and not card_min and plate is not None:
+                extra['level'] = plate_level(self.device.image, plate)
             far = plate_y < KIBO_FAR_Y and not flying
             steps = self.kibo_approach(bearing, far=far, plate_y=plate_y)
             if self.kibo_sighted is not None:
@@ -1259,6 +1269,9 @@ class KiboFarmMixin(WalkLimitMixin):
                     return 'none'
                 self.kibo_approach(bearing, far=False)
             if self._kibo_spot_has_aggro_bar():
+                if self.is_special_here():
+                    # The sweep takes what is under the crosshair, and a bar has no name
+                    return self.farm_special_spot('SPECIAL', bearing)
                 # It came at the character: its plate gave way to an HP bar
                 self.field_tap(FIGHT_LOCKON)
                 extra.update(sweep=wild_fly_sweep, use_plates=False)
@@ -1266,27 +1279,67 @@ class KiboFarmMixin(WalkLimitMixin):
             if res == 'no_card' and throw_card != card:
                 logger.info(f'No {throw_card} card above the reserve, the {card} one')
                 res = self.catch(card=card, reserve=reserve, throws=throws, **extra)
-            if res == 'full' and seen is not None and self.aim_progress is not None:
-                # The next look passes it over
-                record = self.kibo_catch_record()
-                if record.set(seen, self.aim_progress):
-                    record.save()
+            if res == 'full' and seen is not None:
+                # The next look passes it over. Not written down: the lock may have been on the kibo beside it
+                self._farm_full |= {seen.id}
+        elif pack and self.kibo_bar_bearing is not None:
+            # A bar has no name: a special kibo is up to its own settings
+            return self.farm_special_spot('SPECIAL', self.kibo_bar_bearing) if self.is_special_here() else 'none'
         elif self._kibo_spot_has_aggro_bar() or (spot.species is not None and spot.species.id in PLATELESS_SPECIES):
             self.kibo_sighted = None
+            if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target):
+                return 'strong'
             if self._kibo_spot_has_aggro_bar():
                 self.field_tap(FIGHT_LOCKON)
             res = self.catch(card=card, reserve=reserve, throws=throws, sweep=wild_fly_sweep, use_plates=False,
                              **extra)
         else:
             return 'none'
-        if card == 'cheapest' and isinstance(self._farm_card_min_by_plane, dict):
-            self._farm_card_min_by_plane[spot.plane] = max(
-                min_by_plane.get(spot.plane, 0), int(getattr(self, 'last_card_min_index', 0) or 0))
+        if card == 'cheapest' and self._farm_card_min is not None:
+            self._farm_card_min[kind] = max(card_min, self.last_card_min_index)
         if res == 'caught':
             name = getattr(self, 'caught_name', '') or ''
-            if is_shiny_name(name) or self.farm_target_shiny:
-                self.farm_shiny_found('caught', name or self.farm_target_shiny)
+            if is_shiny_name(name):
+                self.farm_shiny_found('caught', name)
         return res
+
+    def farm_special_spot(self, name, bearing):
+        """
+        A plate at a spot of the farm or the hunt names a special kibo. What happens is up to the player's SpecialKibo
+        settings, as on every walk: the choice for its kind, the cards, how many and how many stay, and an aim that
+        throws at nothing beside it. Up to 0.4.25 the farm threw up to 30 of its own cheapest cards, whatever the choice
+        was, and the hunt those of its own up to 0.4.28.
+
+        Args:
+            name (str): As read off the plate
+            bearing (float): World bearing of the plate
+
+        Returns:
+            str: 'missed' if it is caught or gone, another kibo may stand here; 'special' if it was left
+
+        Pages:
+            in: page_main
+            out: page_main, on foot
+        """
+        if is_special_left(self.minimap.plane, self.minimap.position):
+            # Its marker need not show for the second visit: CatchCards is for one kibo, not for each visit
+            logger.info(f'Special kibo on the plate: {name}, left a while ago')
+            return 'special'
+        logger.warning(f'Special kibo on the plate: {name}, SpecialKibo decides')
+        if self._farm_stats is not None:
+            self._farm_stats.shiny('seen', name)
+        # The look round turned on while the plate was read
+        self.joystick.camera_rest()
+        self.camera_set(bearing, threshold=10)
+        self.device.screenshot()
+        # One left on the way here is another one, and nobody took it
+        self.special_sight = None
+        self.special_look_now()
+        self.control_release()
+        if self.special_sight is None:
+            # The plate was the second sign: it is searched for, and rests here if it is not found
+            self.special_once = None
+        return 'missed' if self.handle_special_marker() else 'special'
 
     def farm_plain_names(self, spot):
         """
@@ -1582,7 +1635,7 @@ class KiboFarmMixin(WalkLimitMixin):
         self.kibo_no_card = False
         self.kibo_boss_no_card = False
         self.kibo_box_full = False
-        self._farm_card_min_by_plane = {}
+        self._farm_card_min = {}
         state = self.kibo_farm_state()
         stats = self._farm_stats = FarmStats(start=now_fn())
 
@@ -1671,6 +1724,15 @@ class KiboFarmMixin(WalkLimitMixin):
             if spot is None:
                 logger.warning('No farm spot left today (boss limit, special kibo, no cards)')
                 break
+            # The bosses whose number of the game is wanted on the way, see BossCountMixin
+            bosses = [spot.boss] if spot.kind == 'boss' and spot.boss is not None else []
+            if bosses and (BOSS_LOOK_SECONDS <= wait <= max_wait
+                           or boss_daily.is_exhausted(spot.boss.id, now=now_ts)):
+                # She waits here anyway, or our own kills say it is used up: the game has the last word
+                if not self.boss_left_today(spot.boss, boss_daily, now=now_ts):
+                    blocked.add(spot.key)
+                    logger.info(f'{spot.detail} has no fight left today, left out until 04:00')
+                    continue
             if wait > max_wait:
                 self.kibo_farm_next = now_ts + wait
                 logger.info(f'Next spot {spot.detail} is ready in {wait:.0f}s, the run ends here')
@@ -1688,17 +1750,21 @@ class KiboFarmMixin(WalkLimitMixin):
                 if turn_stopped(self.config):
                     break
 
-            if state.needs_reload(spot):
-                due = sum(1 for s in spots_list if s.key not in blocked and state.needs_reload(s)
-                          and state.ready.get(s.key, 0.) <= now_fn())
-                logger.info(f'{due} spots respawned since the last teleport, out and back first')
-                t0 = now_fn()
-                if self.farm_reload_spot(spot):
-                    state.synced = max(now_fn(), self._farm_synced_at)
-                stats.travel_s += now_fn() - t0
             t0 = now_fn()
-            arrived = self.farm_goto_spot(spot)
-            stats.travel_s += now_fn() - t0
+            try:
+                with self.boss_count_on_way(bosses, lambda: boss_daily, now_fn=now_fn):
+                    if state.needs_reload(spot):
+                        due = sum(1 for s in spots_list if s.key not in blocked and state.needs_reload(s)
+                                  and state.ready.get(s.key, 0.) <= now_fn())
+                        logger.info(f'{due} spots respawned since the last teleport, out and back first')
+                        if self.farm_reload_spot(spot):
+                            state.synced = max(now_fn(), self._farm_synced_at)
+                    arrived = self.farm_goto_spot(spot)
+            except BossUsedUp:
+                blocked.add(spot.key)
+                continue
+            finally:
+                stats.travel_s += now_fn() - t0
             if not arrived:
                 state.ready[spot.key] = now_fn() + 300.0
                 if self.walk_given_up:
@@ -1743,8 +1809,9 @@ class KiboFarmMixin(WalkLimitMixin):
                         cleared = boss_daily.add(spot.boss.id, now=now_ts)
                         boss_daily.save()
                         if cleared >= BOSS_DAILY_LIMIT:
-                            blocked.add(spot.key)
-                            logger.info(f'{spot.detail} cleared {cleared} times today, left out until 04:00')
+                            # Asked once more before the next visit
+                            self.boss_count_forget(spot.boss)
+                            logger.info(f'{spot.detail} cleared {cleared} times today')
                     if status == 'caught':
                         stats.caught += 1
                         stats.boss_caught += 1
@@ -1773,7 +1840,9 @@ class KiboFarmMixin(WalkLimitMixin):
                     logger.warning('Team HP low at the boss, boss spots left out')
                     block_bosses('Team HP low at the boss')
                 elif status == 'none':
-                    # Not seen is not used up: only its clears of today end its day
+                    # Not seen is not used up: the game is asked before the next visit, or its clears of today tell
+                    if spot.boss is not None:
+                        self.boss_count_forget(spot.boss)
                     retry = state.boss_absent(spot, now_ts)
                     cleared = boss_daily.count(spot.boss.id, now=now_ts) if spot.boss is not None else 0
                     logger.info(f'{spot.detail} not seen, {cleared} of {BOSS_DAILY_LIMIT} clears today, the next look '
@@ -1801,6 +1870,11 @@ class KiboFarmMixin(WalkLimitMixin):
                     # Not empty: she was hit before a card flew
                     res = 'missed'
                 near_only = self.farm_near_only and res == 'none'
+                if res == 'special':
+                    # Left as the player set it: no fight and no other throw around it for a while
+                    state.ready[spot.key] = now_fn() + LEFT_SECONDS
+                    state.save()
+                    continue
                 if res in ('none', 'caught', 'missed', 'killed') and not near_only:
                     state.learn(spot, res != 'none')
                 now_ts = now_fn()
@@ -1811,9 +1885,9 @@ class KiboFarmMixin(WalkLimitMixin):
                     state.wait_kibo(spot, now_ts)
                     state.cleared[spot.key] = now_ts
                 elif res == 'caught':
-                    stats.caught += 1
+                    stats.caught += self.caught_times
                     wild_failures = 0
-                    self.kibo_caught_add(spot.target)
+                    self.kibo_caught_add(spot.target, self.caught_times)
                     # A camp of several kibo: stay for the next one, the visit after the last finds it empty
                     state.wait_kibo(spot, now_ts)
                     state.cleared[spot.key] = now_ts

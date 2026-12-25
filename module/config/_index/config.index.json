@@ -21,7 +21,7 @@
       "explore/explore_i18n.json"
     ],
     "config": {
-      "task": ["MainQuestClear", "WorldTrial", "Weekly", "Crisis", "WorldFight", "ParticleFarm"],
+      "task": ["MainQuestClear", "WorldTrial", "Weekly", "Crisis", "BossDaily", "WorldFight", "ParticleFarm"],
       "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"], ["Training", "Scheduler"], ["Abyss", "Abyss"], ["Abyss", "AbyssStars"], ["Abyss", "Scheduler"], ["WorldExplore", "MountFeed"], ["Dashboard", "ParticleOverall"]]
     }
   },
@@ -53,11 +53,12 @@
     "i18n": [
       "alasio/alasio_i18n.json",
       "alasio/store_i18n.json",
+      "dashboard/dashboard_i18n.json",
       "grow/grow_i18n.json"
     ],
     "config": {
       "task": ["Grow", "Planner", "BagBox", "KiboGrow", "KiboPlanner", "Affinity"],
-      "group": []
+      "group": [["Dashboard", "SelectBoxHeld"]]
     }
   },
   "home": {

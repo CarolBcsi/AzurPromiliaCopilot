@@ -6,18 +6,21 @@ from alasio.logger import logger
 
 from tasks.combat.keywords import CharacterKit
 from tasks.combat.tiers import TierMemory
+from tasks.grow.keywords import Gear
 from tasks.planner.farm import daily_sources, farm_days, source_of, stage_opened
 from tasks.planner.model import (
-    AVATAR, PLANNER_SLOTS, UNI, Plan, Targets, auto_order, character_bill, item_text, level_text, plan_load, plan_needs,
-    plan_save, stock_text)
+    AVATAR, PLANNER_SLOTS, UNI, GearState, Plan, Targets, auto_order, character_bill, item_text, level_text, plan_load,
+    plan_needs, plan_save, stock_text)
 from tasks.planner.particle import particle_amounts
-from tasks.planner.report import dashboard_values, locked_lines, plan_lines, unfarmable
+from tasks.planner.report import dashboard_values, held_lines, locked_lines, plan_lines, unfarmable
 from tasks.planner.scan import ROSTER_LIST, PlannerScan
 from tasks.planner.stock import PlannerStock, kibo_scan_items, stock_needs_boxes, stock_scan_items
 from tasks.weekly.boss import boss_planned
 
 # Characters of a squad: a custom plan of more is no squad, each of them is then planned alone
 SQUAD_SIZE = 3
+# Days a Grow run tells which gear its members wait to put on
+WAITS_DAYS = 3
 # Minutes until a bag that was not read to its end is read again, once: the next time is the next day
 PARTIAL_RETRY = 30
 
@@ -29,13 +32,15 @@ def stock_partial(stock, old):
         old (Plan | None): The plan before
 
     Returns:
-        dict[tuple, int]: The stock of the last full read with the 尤尼 of now, `stock` if there is none
+        dict[tuple, int]: The stock of the last full read without what Grow used up since, with the 尤尼 of now;
+            `stock` if there is none
     """
     if old is None or not old.stock:
         logger.warning('Only a part of the bag was read, and there is no earlier one: items may be missing')
         return stock
     logger.warning('Only a part of the bag was read, the plan goes on with the items of the last full read')
-    return old.stock | {UNI: stock.get(UNI, 0)}
+    left = {item: max(amount - old.spent.get(item, 0), 0) for item, amount in old.stock.items()}
+    return left | {UNI: stock.get(UNI, 0)}
 
 
 def plan_sources(config, player_level):
@@ -180,6 +185,27 @@ class Planner(PlannerStock, PlannerScan):
         from tasks.tool.team import abyss_second_team
         self.planner_add(abyss_second_team(self.config.config_name), states, targets, '汐变圜影 open, its second team')
 
+    def planner_gear_waits(self, states):
+        """
+        Setting Grow.GearEquip `plan`: the pieces in the bag that Grow puts on once they can be raised, with what that
+        takes. Without them nothing would be farmed for the next step of the gear plan, and its materials not be read.
+        """
+        from tasks.grow.feed import grow_file
+        if self.config.cross_get('Grow', 'Grow', 'GearEquip', '') != 'plan' \
+                or not self.config.cross_get('Grow', 'Grow', 'TeamGear', False):
+            return
+        record = grow_file(self.config).load() or {}
+        if time.time() - int(record.get('time') or 0) > WAITS_DAYS * 86400:
+            return
+        waits = ((record.get('loose') or {}).get('next') or {}).get('waits') or {}
+        for state in states:
+            worn = {piece.gear for piece in state.gear}
+            state.waits = tuple((GearState(**piece), level) for piece, level in waits.get(state.name, ())
+                                if piece['gear'] not in worn and Gear.find_or_none(piece['gear']) is not None)
+            if state.waits:
+                logger.attr('GearWaits', f'{state.name}: '
+                                         f'{[f"{Gear.find(piece.gear).cn} +{level}" for piece, level in state.waits]}')
+
     def planner_dashboard(self, values):
         """
         Args:
@@ -188,15 +214,31 @@ class Planner(PlannerStock, PlannerScan):
         now = getnow()
         with self.config.batch_set():
             for group, fields in values.items():
-                record = getattr(self.config, group)
-                for key, value in fields.items():
-                    setattr(record, key, value)
-                record.Time = now
+                for key, value in {**fields, 'Time': now}.items():
+                    # BagBox is another task, there the groups are not its own
+                    self.config.cross_set('Planner', group, key, value)
+
+    def planner_farm(self, plan):
+        """
+        What the plan takes to farm, with the dashboard by it.
+
+        Args:
+            plan (Plan):
+
+        Returns:
+            tuple[list[Source], list[float]]: The stages, and farm.farm_days() of plan.needs
+        """
+        daily, weekly, stamina = plan_sources(self.config, plan.player_level)
+        days = farm_days(daily, plan.needs, stamina_day=stamina, weekly=weekly)
+        sources = daily + [source for source, _ in weekly]
+        self.planner_dashboard(dashboard_values(plan, sources, days))
+        return sources, days
 
     @alasio_task('Planner')
     def run(self):
         player_level = self.player_level_get()
         states, targets = self.planner_characters()
+        self.planner_gear_waits(states)
         bills = [character_bill(state, target, player_level) for state, target in zip(states, targets)]
         stock, full = self.planner_stock(stock_scan_items(bills) + kibo_scan_items(self.config),
                                          boxes=stock_needs_boxes(bills))
@@ -213,23 +255,26 @@ class Planner(PlannerStock, PlannerScan):
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
                     characters=states, targets=targets, needs=needs, stock=stock,
                     partial=not full or bool(self.unread), stock_full=full,
-                    unread=sorted(self.unread | self.unsure))
+                    unread={**self.unsure, **self.unread}, absent=self.absent,
+                    missed=old.missed if old is not None else {})
         plan_save(self.config, plan)
 
-        daily, weekly, stamina = plan_sources(self.config, player_level)
-        days = farm_days(daily, plan.needs, stamina_day=stamina, weekly=weekly)
-        self.planner_dashboard(dashboard_values(plan, daily + [s for s, _ in weekly], days))
+        sources, days = self.planner_farm(plan)
         logger.hr('Growth plan', level=2)
         for state, target in zip(states, targets):
             logger.info(level_text(state, target, player_level))
         logger.attr('PlanStock', stock_text(stock))
         for line in plan_lines(plan, days):
             logger.info(line)
-        missing = unfarmable(plan, daily + [s for s, _ in weekly])
+        missing = unfarmable(plan, sources)
         if missing:
             logger.info(f'No stage of the stamina gives: {missing}')
-        for line in locked_lines(plan, daily + [s for s, _ in weekly]):
+        for line in locked_lines(plan, sources):
             logger.info(line)
+        # Else it says itself what it left in the bag, and why
+        if not self.config.cross_get('BagBox', 'Scheduler', 'Enable', False):
+            for line in held_lines(plan, lambda item, ways: 'BagBox leaves them, the task is off'):
+                logger.info(line)
         logger.attr('PlanShort', {item_text(item): n for item, n in plan.shortfall().items()})
 
         self.ui_goto_main()

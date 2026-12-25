@@ -61,6 +61,15 @@ Abyss:
   displays:
     - [ Abyss, Scheduler, AbyssStars ]
 
+BossDaily:
+  groups:
+    Scheduler: SchedulerU04
+    BossDaily:
+    BossDailyToday:
+  displays:
+    - [ BossDaily, Scheduler, BossDailyToday ]
+    - [{ task: WorldExplore, group: MountFeed }]
+
 WorldFight:
   groups:
     Scheduler: SchedulerU04

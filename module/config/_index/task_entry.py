@@ -49,6 +49,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.battle_pass.battle_pass import BattlePass
         BattlePass(config=self.config, device=self.device).run()
 
+    def BossDaily(self):
+        from tasks.combat.boss_daily import BossDaily
+        BossDaily(config=self.config, device=self.device).run()
+
     def Chest(self):
         from tasks.chest.chest import Chest
         Chest(config=self.config, device=self.device).run()
