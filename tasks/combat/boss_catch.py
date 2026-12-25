@@ -26,7 +26,7 @@ from assets.kibo.catch.asset import STARLINK_SUCCESS
 from module.base.private import privacy_mask
 from module.base.words import has_any_word
 from module.ocr.ocr import Ocr
-from tasks.kibo.box_full import kibo_box_is_full
+from tasks.kibo.box_full import KiboBoxFull, kibo_box_is_full
 from tasks.kibo.card import CARDS, FAMILIES
 from tasks.kibo.shiny import is_shiny_name
 from tasks.kibo.stock import CardStockRecord
@@ -679,6 +679,7 @@ class BossCatchMixin:
                     throws=remaining,
                     boss=True,
                     stop_on_escape=True,
+                    keep_room=not shiny_starlink,
                 )
                 for entry in self.throws_log:
                     res_tag = entry.get('result', 'unknown')
@@ -707,7 +708,7 @@ class BossCatchMixin:
                         throw_results=throw_results,
                     )
                 if catch_res == 'box_full':
-                    logger.warning('奇波小屋已满，停止星结（不会自动放生）')
+                    logger.warning('奇波小屋没有空位可用，停止星结（不会自动放生）')
                     return BossCatchOutcome(
                         status='box_full',
                         throws=len(throw_results),
@@ -754,6 +755,7 @@ class BossCatchMixin:
                                 hasattr(self, 'appear') and self.appear(STARLINK_SUCCESS)):
                             logger.info(f'Boss {boss.cn} catch notice seen on HUD after Star-link exit -> caught')
                             self.boss_catch_record(boss)
+                            KiboBoxFull.for_config(self.config).came_in()
                             return BossCatchOutcome(
                                 status='caught',
                                 throws=len(throw_results),
@@ -779,6 +781,7 @@ class BossCatchMixin:
                             f'Boss {boss.cn} vanished after {last_entry.get("rate")}% card hit -> caught'
                         )
                         self.boss_catch_record(boss)
+                        KiboBoxFull.for_config(self.config).came_in()
                         return BossCatchOutcome(
                             status='caught',
                             throws=len(throw_results),

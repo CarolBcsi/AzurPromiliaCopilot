@@ -31,8 +31,8 @@ from tasks.combat.squad_record import team_level
 from tasks.explore.region_plan import ExplorePanelStore
 from tasks.gather.gather import EGG_THRESHOLD, Gather
 from tasks.home.cards import needs_card_crafting
-from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_room
-from tasks.kibo.catch_record import KiboCatchRecord
+from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_room, kibo_room_kept
+from tasks.kibo.catch_record import first_catches
 from tasks.kibo.collect import collect_blockers, collect_stops, stops_for_team
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
@@ -154,12 +154,8 @@ def open_gains(config):
         dict[int, float]: species_gains() of the species never star-linked: by their number, or because the codex does
             not have them. One whose number was never read is left out
     """
-    record, codex = KiboCatchRecord.for_config(config), CodexRecord.for_config(config)
-
-    def is_open(species):
-        count = record.count(species)
-        return count == 0 or count is None and codex.known and not codex.has(species)
-    return {s: gain for s, gain in species_gains(ExplorePanelStore.for_config(config)).items() if is_open(s)}
+    gains = species_gains(ExplorePanelStore.for_config(config))
+    return {s: gains[s] for s in first_catches(config, gains)}
 
 
 @dataclass(frozen=True)
@@ -636,6 +632,19 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         turn_found(self.config, eggs)
         self.world_teleports_save(teleports)
 
+    def collect_goal(self):
+        """
+        Returns:
+            int: Star-link catches wanted of each species: KiboCollect.Goal, 1 while the last places of the house are
+                kept for special kibo and first catches
+        """
+        goal = self.config.KiboCollect.Goal
+        if goal > 1 and kibo_room_kept(self.config):
+            logger.info('[KiboCollect] 奇波小屋剩下的空位留给特殊奇波，只抓没星结过的种类 / '
+                        'the last places are kept for special kibo, only first catches')
+            return 1
+        return goal
+
     @alasio_task('KiboCollect')
     def run(self):
         """
@@ -649,16 +658,23 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             ConfigFile(self.config, 'kibo_collect_settings').save({key: getattr(config, key) for key in self.SETTINGS})
         species = collect_species(config.Scope)
         self.collect_counts_read(species)
-        first, more = self.kibo_collect_wanted(species, config.Goal)
-        blocked = self.collect_report(species, config.Goal)
+        # While the last places are kept it is asked before the plan: all houses are counted then
+        room = config.Goal > 1 and kibo_room_kept(self.config) and kibo_box_room(self, kept=True)
+        goal = self.collect_goal()
+        first, more = self.kibo_collect_wanted(species, goal)
+        blocked = self.collect_report(species, goal)
         if not (first | more) - set(blocked) and self.collect_rest_read(species):
-            first, more = self.kibo_collect_wanted(species, config.Goal)
-            blocked = self.collect_report(species, config.Goal)
+            first, more = self.kibo_collect_wanted(species, goal)
+            blocked = self.collect_report(species, goal)
         catchable = (first | more) - set(blocked)
         nests = self.nest_planes(first)
         bosses = self.collect_bosses(first, blocked)
         if not catchable and not any(map(self.collect_boss_open, bosses)) and not self.nests_open(nests):
             logger.info('Kibo collect: nothing left that can be caught now')
+            if goal < config.Goal:
+                # But for the places that are kept: the player may make room any time
+                self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
+                return
             # New species, newly opened regions, a grown team and nests filled anew: looked up in the records, without
             # the game
             soon = nests or bosses or {'locked', 'level'} & set(blocked.values())
@@ -666,7 +682,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             return
 
         # Without room no camp is worth the way. The nests are: eggs have a bag of their own
-        full = bool(catchable or bosses) and not kibo_box_room(self)
+        full = bool(catchable or bosses) and not (room or kibo_box_room(self))
         if full:
             logger.warning('[KiboCollect] 奇波小屋满了，不去营地，只看蛋窝 / no room for kibo, only the nests')
             catchable, bosses = set(), []
@@ -684,7 +700,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
                 break
             self.collect_boss(boss)
         self.kibo_collect(
-            catchable, goal=config.Goal, card=config.Card, reserve=config.CardReserve,
+            catchable, goal=goal, card=config.Card, reserve=config.CardReserve,
             planes=collect_planes(config.MapOrder, self.kibo_catch_record().count, config.Area))
         self.kibo_box_full |= full
         if self._farm_full:
@@ -693,15 +709,19 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             self.codex_stars_read({s for s in self._farm_full if codex.has(s)}, limit=Timer(120).start())
             self._farm_full = frozenset()
             self._catch_record = None
-        first = self.kibo_collect_wanted(species, config.Goal)[0]
+        goal = self.collect_goal()
+        first = self.kibo_collect_wanted(species, goal)[0]
         self.collect_nests(first)
         nests_left = bool(self.nests_open(self.nest_planes(first)))
         # Of the maps not chosen: only the progress on the dashboard needs them
         self.collect_pages_read(self.collect_unread(species), Timer(CODEX_CHECK_SECONDS).start())
-        blocked = self.collect_report(species, config.Goal)
-        first, more = self.kibo_collect_wanted(species, config.Goal)
+        blocked = self.collect_report(species, goal)
+        first, more = self.kibo_collect_wanted(species, goal)
         self.ui_goto_main()
-        self.collect_schedule(rest=self.collect_closed or not (first | more) - set(blocked), nests_left=nests_left)
+        rest = not (first | more) - set(blocked)
+        # What is left waits for room only
+        self.kibo_box_full |= rest and goal < config.Goal
+        self.collect_schedule(rest=self.collect_closed or rest, nests_left=nests_left)
 
     def collect_schedule(self, rest=False, nests_left=False):
         """

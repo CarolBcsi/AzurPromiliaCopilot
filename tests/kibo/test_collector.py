@@ -130,7 +130,7 @@ def test_open_gains(tmp_path, monkeypatch):
     record = KiboCatchRecord(ConfigFile('t', 'kibo_catch', folder=str(tmp_path)))
     record.set(zero, 0)
     record.set(done, 2)
-    monkeypatch.setattr(collector.KiboCatchRecord, 'for_config', lambda config: record)
+    monkeypatch.setattr(KiboCatchRecord, 'for_config', lambda config: record)
     monkeypatch.setattr(collector.ExplorePanelStore, 'for_config', lambda config: None)
     codex = SimpleNamespace(known=True, has=lambda s: s != unseen)
     monkeypatch.setattr(collector.CodexRecord, 'for_config', lambda config: codex)
@@ -404,7 +404,7 @@ class TestNests:
 
     def test_no_camps_without_room(self, task, monkeypatch):
         asked, room = [], []
-        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: asked.append(ui) or bool(room))
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui, **kwargs: asked.append(ui) or bool(room))
         task.wanted = ({3, 500214}, set())
         # The run begins with a clean state
         task.kibo_collect = lambda species, **kwargs: (task.runs.append(species), setattr(task, 'kibo_box_full', False))

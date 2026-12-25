@@ -78,6 +78,15 @@
         "ge": 0,
         "le": 60
       },
+      "KeepRoom": {
+        "task": "SpecialKibo",
+        "group": "SpecialKibo",
+        "arg": "KeepRoom",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 0,
+        "le": 60
+      },
       "Unproven": {
         "task": "SpecialKibo",
         "group": "SpecialKibo",
