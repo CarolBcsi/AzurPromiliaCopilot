@@ -18,6 +18,7 @@ from tasks.kibo.collector import (
     CITY, KiboCollect, VALLEY, area_species, collect_planes, collect_species, hatch_text, panel_differences,
     species_gains)
 from tasks.kibo.hunt import HUNT_PLANES
+from tasks.kibo.keywords import KiboSpecies
 from tasks.map.route.extra import regional_explore_kibos
 
 
@@ -41,6 +42,8 @@ class TestPlan:
         # Living on both maps, on the list of one
         assert (city & valley) - set(regional_explore_kibos(plane=CITY)) and valley - city
         assert collect_species('explore') <= area_species('all')
+        # 500047 has no placement of its own there, it is met in a camp
+        assert 500047 in city and not any(plane == CITY for plane, _ in KiboSpecies.instances[500047].wild)
 
     def test_hatch_text(self):
         # 燃喵, its next stage is in no egg
@@ -234,6 +237,16 @@ class TestCounts:
         monkeypatch.setattr(collector, 'ConfigFile', lambda config, name: ConfigFile('t', name, folder=str(tmp_path)))
         store = _Store({LAKE: (1, len(species))})
         monkeypatch.setattr(collector.ExplorePanelStore, 'for_config', lambda config: store)
+
+        # Of a map not chosen: not before the hunt
+        task.config.KiboCollect.Area = 'valley'
+        task.collect_panel_check(SimpleNamespace(reached=lambda: False))
+        assert task.ran == []
+        task.config.KiboCollect.Area = 'city'
+        # Pages that could not be read explain nothing: the next run looks again
+        task.codex_stars_read = lambda wanted, limit=None: 0
+        task.collect_panel_check(SimpleNamespace(reached=lambda: False))
+        task.codex_stars_read = read
 
         def check():
             task.ran.clear()
