@@ -247,15 +247,40 @@ class WorldLaunch(Launch):
         return super().render()
 
 
+class SlowLaunch(WorldLaunch):
+    """The loading screen of the world stands for a while before it, as on a slow device"""
+
+    def __init__(self, clock, file, seconds, dialog=False):
+        super().__init__(clock, 'base/world_day.webp')
+        self.frames['loading'] = image_load(os.path.join(ROOT, 'collection', file))
+        if dialog:
+            # Its card alone, the emblem below it stays sharp
+            shown = image_load(os.path.join(ROOT, 'collection/base/popup_confirm.webp'))
+            self.frames['loading'] = self.frames['loading'].copy()
+            self.frames['loading'][235:485, 235:1050] = shown[235:485, 235:1050]
+        self.loading = seconds
+        self.loading_since = None
+
+    def on_click(self, button):
+        super().on_click(button)
+        if self.screen == 'world':
+            self.screen, self.loading_since = 'loading', self.clock.now
+
+    def render(self):
+        if self.screen == 'loading' and self.clock.now - self.loading_since >= self.loading:
+            self.screen = 'world'
+        return super().render()
+
+
 class TestWorldReached:
     """12-23: the world HUD was there, 6 confirmations took 27 s, each with a text read of the login window"""
 
     @pytest.fixture
     def login(self, clock, monkeypatch):
-        def run(file, letter=0.):
-            device = WorldLaunch(clock, file, letter=letter)
+        def run(file, letter=0., loading=0, dialog=False):
+            device = SlowLaunch(clock, file, loading, dialog) if loading else WorldLaunch(clock, file, letter=letter)
             login = Login(Config('template'), device=device)
-            reads = []
+            reads, popups = [], []
 
             def sdk(rows=None):
                 # A text read under load
@@ -274,13 +299,25 @@ class TestWorldReached:
             monkeypatch.setattr(login, 'handle_channel_sdk_login', sdk)
             monkeypatch.setattr(login, 'update_progress', progress)
             monkeypatch.setattr(login, 'dialog_text', lambda: '')
-            for name in ('ui_additional', 'handle_dorm'):
-                monkeypatch.setattr(login, name, lambda *args, **kwargs: False)
+            monkeypatch.setattr(login, 'handle_dorm', lambda: False)
+            monkeypatch.setattr(login, 'ui_additional', lambda: popups.append(device.screen) and False)
             monkeypatch.setattr(
                 'tasks.tool.game_settings.ensure_game_settings_calibrated_once', lambda *args, **kwargs: None)
             login.handle_app_login()
+            assert ('loading' in popups) is dialog
             return clock.now - device.world_since, reads
         return run
+
+    @pytest.mark.parametrize('file', ['base/loading_world.webp', 'base/jp_loading_world.webp'])
+    def test_nothing_is_read_while_the_world_loads(self, login, file):
+        # JP 12-25: 2 min of OCR in one login, on a tip that changes, and up to 5 s late on the world
+        seconds, reads = login(file, loading=90)
+        assert 'title' in reads and 'loading' not in reads and 'world' not in reads
+        assert 3 <= seconds < 5
+
+    def test_a_dialog_over_the_loading_screen_is_handled(self, login):
+        # Another device logged in, the connection is lost: not only after the 300 s of a login that hangs
+        login('base/jp_loading_world.webp', loading=20, dialog=True)
 
     @pytest.mark.parametrize('file, lang', [
         ('base/world_day.webp', 'cn'),

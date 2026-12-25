@@ -93,7 +93,11 @@ class TestStep:
         assert clicks == ['BACK'] * RESCUE_BACK_LIMIT
 
     @image('base/world_day.webp')
-    @pytest.mark.parametrize('file', ['base/jp_loading_sky.webp', 'kibo/jp_loading_kibo.webp'])
+    @pytest.mark.parametrize('file', [
+        'base/jp_loading_sky.webp', 'kibo/jp_loading_kibo.webp',
+        # The emblem bright, and at its dimmest
+        'base/loading_world.webp', 'base/jp_loading_world.webp',
+    ])
     def test_a_loading_screen_is_waited_for(self, main: UI, monkeypatch, file):
         clicks = record(main, monkeypatch)
         main.device.image = image_load(collection(file))
