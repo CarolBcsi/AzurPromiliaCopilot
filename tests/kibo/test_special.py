@@ -271,6 +271,25 @@ class TestSeenOnce:
             special.special_left_add(100000, (-140., 640.), stood=stood)
             assert not seen_again()
 
+    def test_one_try_with_two_places(self, world, monkeypatch):
+        """Where its marker was seen, and where it was found to be: both are left alone, and it is one try"""
+        def run(self, sight):
+            self._special_at, self._special_again = (190., 100.), again
+            self._special_stood = (100., 100.),
+            return 'left'
+        monkeypatch.setattr(SpecialKiboCatch, 'special_run', run)
+        world.minimap.position = 100., 100.
+        for again in (False, True):
+            special._LEFT.clear()
+            world.special_sight = SpecialSight(marker=None, plane=100000, here=(100., 100.), camera=None,
+                                               on_minimap=(100., 150.))
+            assert not world.handle_special_marker()
+            assert [row[1:3] for row in special._LEFT] == [(100., 150.), (190., 100.)]
+            assert special.is_special_left(world.minimap.plane, (200., 100.))
+            assert bool(special.special_left_again(world.minimap.plane, (190., 100.))) == again
+        special.special_left_add(world.minimap.plane, (190., 100.), stood=[(100., 100.)])
+        assert special.special_left_again(world.minimap.plane, (190., 100.))
+
     def test_the_figure_of_the_look_before(self, world, monkeypatch):
         """Live 12-25 11:50:22: a ring ran over it on the second look, the marker at the edge told the side only"""
         icons = [MinimapSpecial((77.5, 120.), .89), None]

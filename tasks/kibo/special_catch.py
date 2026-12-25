@@ -177,7 +177,7 @@ SAME_LOOKS = 3
 READ_METRES = 12.
 READ_SAME = 3.
 READ_LOOKS = 4
-READ_FAR = 200.
+READ_FAR = 300.
 # Walks at most, each after the first only if the one before brought her this much nearer
 CHECK_WAYS = 3
 CHECK_NEARER = 10.
@@ -699,6 +699,11 @@ class SpecialKiboCatch(KiboCatch):
         self._special_swung, self._special_pitch = (self.map_camera, self.minimap.position), VIEW_PITCH
         return done
 
+    def map_init(self, *args, **kwargs):
+        # A teleport or a revive: neither how the view looks up is known then, nor a distance from there
+        self._special_pitch = self._special_read = None
+        return super().map_init(*args, **kwargs)
+
     def special_view(self, arrow=True):
         """
         The game turns the view back behind her when she gets on the mount, gets off it and lands. What was known before
@@ -835,8 +840,11 @@ class SpecialKiboCatch(KiboCatch):
         if steep == 'down':
             # Below her, not behind her
             marker = replace(marker, side='')
+        # An old place is no fix, this look has to tell one
+        known, self._special_at = self._special_at, None
         bearing, metres, camera = self.special_locate(marker, steep=steep)
         if camera is None or self._special_at is None and not steep and marker.side:
+            self._special_at = known
             logger.info(f'Special kibo: {marker} does not come into the picture')
             return None
         return RideFix(steep, bearing, metres, camera)
@@ -865,6 +873,13 @@ class SpecialKiboCatch(KiboCatch):
             tuple: Where she stood on the way to it, () if it was left for what the player set
         """
         return self._special_stood if self._special_again else ()
+
+    def special_found(self):
+        """
+        Returns:
+            tuple[float, float] | None: Where it stood last, None if only its direction is known
+        """
+        return None if self._special_guess else self._special_at
 
     def special_check(self, sight):
         """
@@ -971,8 +986,9 @@ class SpecialKiboCatch(KiboCatch):
         result = self.special_run(sight, counted=True)
         if result not in ('caught', 'gone'):
             # The walks of this task leave it alone now, as one they saw first: the player's limits are for one try
-            for known in (place, None if self._special_guess else self._special_at):
-                special_left_add(plane, known, stood=self.special_stands())
+            now = time.time()
+            for known in (place, self.special_found()):
+                special_left_add(plane, known, now=now, stood=self.special_stands())
         return result
 
     def special_check_look(self):
@@ -1310,29 +1326,34 @@ class SpecialKiboCatch(KiboCatch):
 
         Returns:
             SpecialMarker | SpecialPlate: With the distance that fits the one before within some looks, with that one if
-                none does. The first one of all counts from the second look on
+                none does. The first one of all counts from the second look on. 0 if it is none a marker tells
         """
         if here is None or not isinstance(sign, SpecialMarker) or not sign.distance:
             return sign
         at, metres, looks = self._special_read or (here, sign.distance, 0)
-        way, first = distance(here, at), sign
+        way, first, again = distance(here, at), sign, False
         slack = way + READ_METRES if looks else READ_SAME
         for look in range(READ_LOOKS):
             if look:
                 self.device.screenshot()
-                sign = self.special_marker() or sign
-            if sign.distance <= READ_FAR and abs(sign.distance - metres) <= slack and (looks or look):
+                new = self.special_marker()
+                if new is None or not new.distance:
+                    # Not seen or not read, that does not confirm the one before
+                    continue
+                sign, again = new, True
+            if sign.distance <= READ_FAR and abs(sign.distance - metres) <= slack and (looks or again):
                 self._special_read = here, sign.distance, looks + 1
                 return sign
             if not looks:
                 metres = sign.distance
         logger.info(f'Special kibo: {first.distance} m on its marker, {metres} m from {way:.0f} m off before')
-        if looks > 1 and way <= READ_METRES:
+        if way <= READ_METRES and (looks > 1 or looks and not again):
             # The next ones may be right, against so many before
             self._special_read = at, metres, min(looks, READ_LOOKS) - (first.distance <= READ_FAR)
             return replace(first, distance=metres)
-        self._special_read = None if sign.distance > READ_FAR else (here, sign.distance, 1)
-        return sign
+        far = sign.distance > READ_FAR
+        self._special_read = (here, sign.distance, 1) if again and not far else None
+        return replace(sign, distance=0) if far else sign
 
     def special_out_of_reach(self, here, floats):
         """
@@ -1599,9 +1620,9 @@ class SpecialKiboCatch(KiboCatch):
             if ridden is False:
                 # Only its side is known, and on foot it is out of sight
                 here, (looked, looks) = self.minimap.position, self._special_looked
-                if None in (here, looked) or distance(here, looked) > SAME_METRES:
+                if None not in (here, looked) and distance(here, looked) > SAME_METRES:
                     looked, looks = here, 0
-                self._special_looked = looked, looks + 1
+                self._special_looked = looked or here, looks + 1
                 if looks + 1 >= SAME_LOOKS:
                     logger.warning(f'Special kibo: {SAME_LOOKS} looks around from here brought her no nearer')
                     return None
@@ -1660,7 +1681,7 @@ class SpecialKiboCatch(KiboCatch):
                 logger.warning(f'No way closer to the special kibo than {metres:.0f} m')
                 sign = self.special_around()
                 return None if sign is not None and self.special_far(sign) else sign
-            if not placed and metres > PLACE_METRES and steep and self._special_at is None:
+            if not placed and not ridden and metres > PLACE_METRES and steep and self._special_at is None:
                 # High above her or far below: its figure on the minimap of the mount tells where on the map
                 placed = True
                 if self.special_ride_ready():
@@ -2765,9 +2786,10 @@ class SpecialKiboCatch(KiboCatch):
         self._special_read = None
         marker = getattr(sight, 'marker', None)
         self._special_far_off = getattr(marker, 'distance', 0) > MARKER_RANGE
-        if isinstance(marker, SpecialMarker) and marker.distance and sight.here is not None:
+        here = getattr(sight, 'here', None)
+        if isinstance(marker, SpecialMarker) and marker.distance and here is not None:
             # Seen on two looks
-            self._special_read = tuple(sight.here), marker.distance, 1
+            self._special_read = tuple(here), marker.distance, 1
         self.special_name = ''
         self.special_place = None
         self.special_shot = self.special_frame('marker')

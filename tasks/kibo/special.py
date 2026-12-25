@@ -272,6 +272,7 @@ def special_reaction(config, kind):
 def special_left_add(plane, position, now=None, rows=None, stood=()):
     """
     Args:
+        now (float): Time of the try, one for all places of it
         stood (iterable[tuple[float, float]]): Where she stood on the way to it, () if no try is to follow
     """
     if plane and position is not None:
@@ -311,8 +312,9 @@ def special_left_again(plane, position, now=None):
     if any(not row[4] and math.dist(row[1:3], position) <= LEFT_METRES for row in rows):
         # For what the player set
         return 0.
-    tries = [min(math.dist(place, position) for place in row[4]) for row in rows if row[4]]
-    tries = [metres for metres in tries if metres <= MARKER_RANGE_RIDE]
+    # By its time: one try may have told two places
+    tries = {row[3]: min(math.dist(place, position) for place in row[4]) for row in rows if row[4]}
+    tries = [metres for metres in tries.values() if metres <= MARKER_RANGE_RIDE]
     return min(tries) if tries and len(tries) < LEFT_TRIES and min(tries) > MARKER_RANGE else 0.
 
 
@@ -359,8 +361,8 @@ class SpecialWatch:
     _special_clear = None
     # Looked for a place to go back to, once per task object
     _special_went_back = False
-    # SpecialKiboCatch.special_stands() of the last reaction
-    _special_tried = ()
+    # SpecialKiboCatch.special_stands() and special_found() of the last reaction
+    _special_tried = (), None
     # When the last fight ended, time.time(): the marker is hidden for FIGHT_HIDES more
     _special_fight_at = 0.
     # When a look saw a sign, when one from the mount saw a fight, and those without any sign: (time of the picture,
@@ -874,7 +876,7 @@ class SpecialWatch:
             catcher.__dict__[name] = getattr(self, name)
         catcher.map_camera = self.map_camera
         result = run(catcher)
-        self._special_tried = catcher.special_stands()
+        self._special_tried = catcher.special_stands(), catcher.special_found()
         self.nav_riding = self.nav_flying = False
         self.map_camera = None
         self.device.screenshot()
@@ -910,8 +912,9 @@ class SpecialWatch:
         result = self._special_react(lambda catcher: catcher.special_run(sight))
         if result in ('caught', 'gone'):
             return True
-        special_left_add(self.minimap.plane, (sight.position if sight is not None else None) or self.minimap.position,
-                         stood=self._special_tried)
+        (stood, found), now = self._special_tried, time.time()
+        for known in ((sight.position if sight is not None else None) or self.minimap.position, found):
+            special_left_add(self.minimap.plane, known, now=now, stood=stood)
         return False
 
     def special_clear_scan(self):

@@ -350,11 +350,17 @@ def test_up_on_the_bridge(on_the_minimap):
     # On one look only: the next one tells
     (81, [9, 82, 8, 83], [82, 83]), (10, [801, 801, 11], [11]),
     # The first of all counts from the second look on
-    (None, [9, 82, 82], [82]), (None, [801, 10, 10], [10])])
+    (None, [9, 82, 82], [82]), (None, [801, 10, 10], [10]),
+    # The marker not seen or not read confirms nothing, and no marker tells that much
+    (None, [9, None, 0, None, 85, 85], [9, 85]), (81, [9, None, None, None, 82, 82], [81, 82]), (None, [850] * 4, [0])])
 def test_a_misread_distance(before, read, told):
     main = Place(around(0, 80))
     rest = iter(read)
-    main.special_marker = lambda seconds=1.2: SpecialMarker((640, 300), next(rest))
+
+    def marker(seconds=1.2):
+        metres = next(rest)
+        return SpecialMarker((640, 300), metres) if metres is not None else None
+    main.special_marker = marker
     main._special_read = (main.at, before, 1) if before else None
     for metres in told:
         assert main.special_distance(main.special_marker(), main.at).distance == metres
@@ -366,6 +372,23 @@ def test_a_distance_after_a_walk():
     main._special_read = main.at, 80, 1
     main.special_marker = lambda seconds=1.2: None
     assert main.special_distance(SpecialMarker((640, 300), 30), (100., 145.)).distance == 30
+
+
+def test_an_old_place_is_no_fix():
+    """Its marker stays at the edge, without its figure: she does not go to where it was thought to be before"""
+    main = Place(around(100, 60), camera=10.)
+    main.mount_set(True)
+    main._special_at = 50., 50.
+    marker = main.special_marker()
+    assert marker.side == 'right' and main.special_ride_fix(marker) is None and main._special_at == (50., 50.)
+
+
+def test_the_view_after_a_teleport(monkeypatch):
+    main = Place(around(0, 30))
+    monkeypatch.setattr(MapControl, 'map_init', lambda self, plane, position=None: None)
+    main._special_pitch, main._special_read = VIEW_PITCH + LIFT_DEGREES, (main.at, 30, 2)
+    main.map_init(101000, main.at)
+    assert main._special_pitch is None and main._special_read is None
 
 
 def test_a_walk_after_the_ride_tells_the_view():
@@ -451,6 +474,21 @@ def test_the_view_does_not_turn(on_the_minimap, icon):
         assert distance(main.walks[0], main.kibo[:2]) < 35
     else:
         assert not main.walks and main.rides <= special_catch.SAME_LOOKS
+
+
+def test_her_place_is_not_known_and_the_view_does_not_turn(on_the_minimap):
+    main = on_the_minimap.place = Place(around(275, 74), camera=208., hidden=1000)
+    main.joystick.camera_turn = main.turns.append
+    main.special_approach()
+    assert not main.walks and main.rides <= special_catch.SAME_LOOKS
+
+
+def test_high_above_one_ride_tells_all(on_the_minimap):
+    """No figure on the minimap: a second ride from there tells no more"""
+    main = on_the_minimap.place = Place(around(208, 10, 60), camera=208.)
+    main._special_far_off, main.goto = True, lambda *args: main.walks.append(main.rides)
+    main.special_approach()
+    assert main.walks[0] == 1
 
 
 @pytest.mark.parametrize('degrees', range(0, 360, 30))
