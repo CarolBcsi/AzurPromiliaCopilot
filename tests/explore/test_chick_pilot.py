@@ -122,6 +122,21 @@ def test_a_seed_that_was_crossed_out_for_another(wrong):
         assert seconds < 60
 
 
+def test_a_swap_is_flown_to_before_the_next_one():
+    # Both had their tries: a plan made anew on the way swapped them back, and she turned round
+    pilot = _pilot(Planner(course(), [(4., 0., .6), (7., 2., .6)]), [5.])
+    pilot.motion.place, pilot.motion.time = (6., 1.), 5.
+    pilot.booked, pilot.left = [[0, .5, [(5.5, 1.)]]], 1 << 1
+    pilot.tries = [2, 2]
+    pilot._mixed_up()
+    assert pilot.left == 1 << 0
+    pilot._mixed_up()
+    assert pilot.left == 1 << 0
+    pilot.tries[0] += 1
+    pilot._mixed_up()
+    assert pilot.left == 1 << 1
+
+
 def test_she_waits_for_the_end_when_no_way_leads_to_the_last_one():
     plan = Planner(course(), [*SEEDS[:2], (3., -6., 30.)])
     assert plan.first((0., 0.)).left == plan.never == 1 << 2

@@ -315,6 +315,8 @@ class Pilot:
         logger.info(f'T05 pl={self.spec.id}: seed {q} is not here any more, seed {other} may still be there')
         self._took(q)
         self.left |= 1 << other
+        # It is flown to once before the next swap
+        self.tries[other] = min(self.tries[other], TRIES - 1)
 
     def wait(self, seconds):
         until = self.clock() + seconds
@@ -572,6 +574,9 @@ class Pilot:
                 self.stop()
                 self.wait(1.)
                 return None
+            # No way counts as a try: else one she cannot get to keeps the others from being swapped
+            for q in range(self.total):
+                self.tries[q] += self.left & ~self.planner.never & 1 << q > 0
             # What was blocked may have been a mistake, and so may the floor she is thought to be on
             if self.planner.ways.changed:
                 self.planner.ways.unblock()
