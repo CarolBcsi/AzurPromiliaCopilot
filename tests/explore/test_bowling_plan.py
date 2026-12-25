@@ -240,6 +240,14 @@ def test_view_yaw_uses_the_cone_offset_and_rejects_a_weak_fix():
     assert plan.view_yaw(None) is None
 
 
+def test_the_view_that_was_asked_for_counts_when_the_minimap_cannot_tell_it():
+    ui = SimpleNamespace()
+    plan.remember_yaw(ui, None, 57.)
+    assert ui._bowling_yaw == 57.
+    plan.remember_yaw(ui, SimpleNamespace(camera=30., similarity=.9, inlier=.8, position=(1., 2.), local=True), 57.)
+    assert ui._bowling_yaw == pytest.approx(30. + plan.GotoController.CONE_OFFSET)
+
+
 def _frame(value):
     return np.full((720, 1280, 3), value, np.uint8)
 
@@ -299,6 +307,11 @@ def test_a_moving_view_or_another_turn_is_not_taken(monkeypatch):
     # The last roll is still counted
     ui = _rear(monkeypatch, [_frame(50)] * 4, [(0, 3)] * 4)
     assert plan.rear_view(ui, 10., 6, 2, 0) is None
+    # Until the game has had the time to take it: then the roll is still there
+    ui = _rear(monkeypatch, [_frame(50)] * 4, [(0, 3)] * 4)
+    looks = iter((False, False, True, True))
+    released = SimpleNamespace(reached=lambda: next(looks))
+    assert plan.rear_view(ui, 10., 6, 2, 0, released=released)[:2] == (0, 3)
     # And a roll that went although it was cancelled is not waited for
     ui = _rear(monkeypatch, [_frame(50)] * 4, [(0, 2)] * 4)
     assert plan.rear_view(ui, 10., 6, 3, 0)[:3] == (0, 2, 10.)
@@ -356,7 +369,8 @@ class Round:
         self.ui.appear.return_value = True
         self.ui._mg_is_challenge_hud.return_value = True
 
-        def rear_view(ui, yaw, total, left, knocked, reference, spec):
+        def rear_view(ui, yaw, total, left, knocked, reference, spec, released):
+            assert (released is None) == (left == 3)
             self.calls.append(('view', yaw, left, knocked, reference))
             return next(views)
 
@@ -371,7 +385,8 @@ class Round:
         monkeypatch.setattr(plan, 'turn_to', lambda ui, lane, yaw, seconds: self.calls.append(
             ('turn', lane, yaw, round(seconds, 2))))
         monkeypatch.setattr(bowling, 'finish_bowling',
-                            lambda ui, spec, total, knocked, third=None: ('finish', knocked, third is not None))
+                            lambda ui, spec, total, knocked, third=None: (
+                                'finish', knocked, None if third is None else third.started()))
 
     def play(self):
         return bowling._planned_turns(self.ui, minigame_spec(12036), 10, self.rolls)
@@ -382,7 +397,8 @@ class Round:
 
 def test_every_roll_is_turned_to_its_lane_first(monkeypatch):
     game = Round(monkeypatch, [(0, 3, 27., 'a'), (5, 2, 27.5, 'b'), (8, 1, 27.2, 'c')], [True] * 3)
-    assert game.play() == ('finish', 8, True)
+    # A weak roll cannot leave the area: the end of the round has no time to keep
+    assert game.play() == ('finish', 8, False)
     assert game.of('view') == [(28., 3, 0, None), (27., 2, 0, 'a'), (27.5, 1, 5, 'b')]
     assert game.of('next') == [(0, 0), (1, 5), (2, 8)]
     assert game.of('turn') == [(57.5, 27., .3), (23., 27.5, .3), (12.5, 27.2, .3)]
@@ -401,13 +417,41 @@ def test_she_is_pushed_longer_until_the_line_is_on_the_lane(monkeypatch):
 
 def test_all_down_ends_the_round(monkeypatch):
     game = Round(monkeypatch, [(0, 3, 27., 'a'), (10, 2, 27., None)], [True])
-    assert game.play() == ('finish', 10, False)
+    assert game.play() == ('finish', 10, None)
 
 
 def test_a_roll_that_went_by_itself_is_not_taken_again(monkeypatch):
     game = Round(monkeypatch, [(0, 3, 27., 'a'), (0, 1, 27., 'b')], [True] * 2)
     assert game.play() == ('finish', 0, True)
     assert game.of('next') == [(0, 0), (2, 0)]
+
+
+def test_a_roll_the_game_did_not_take_is_taken_again(monkeypatch):
+    # The counter still has it after a while. A weak one is not tried a second time
+    game = Round(monkeypatch, [(0, 3, 27., 'a'), (7, 2, 27., 'b'), (7, 2, 27., 'c'), (8, 1, 27., 'd')],
+                 [True] * 4, lanes=[57.5] * 4)
+    assert game.play() == ('finish', 8, True)
+    assert game.of('next') == [(0, 0), (1, 7), (1, 7), (2, 8)]
+    assert [charge for charge, _ in game.of('roll')] == [None, plan.SAFE_CHARGE, None, None]
+    # But not for ever
+    game = Round(monkeypatch, [(0, 3, 27., 'a')] * 9, [True] * 9, lanes=[57.5] * 9)
+    assert game.play() == ('finish', 0, None)
+    assert len(game.of('roll')) == 5
+
+
+def test_without_a_view_three_stars_are_kept_by_a_weak_roll(monkeypatch):
+    game = Round(monkeypatch, [(0, 3, 27., 'a'), (7, 2, 27., 'b'), None], [True] * 3)
+    assert game.play() == ('finish', 7, False)
+    assert [charge for charge, _ in game.of('roll')] == [None, plan.SAFE_CHARGE, plan.SAFE_CHARGE]
+
+
+def test_no_push_and_no_charge_once_the_launch_is_gone(monkeypatch):
+    # The cross did not cancel the roll
+    game = Round(monkeypatch, [(0, 3, 27., 'a'), (4, 2, 27., 'b'), (5, 1, 27., 'c')], [False, True, True])
+    shown = iter((False, True, True, True))
+    game.ui._mg_is_challenge_hud.side_effect = lambda: next(shown)
+    assert game.play() == ('finish', 5, True)
+    assert len(game.of('roll')) == 3
 
 
 def test_the_round_is_finished_when_a_view_never_settles(monkeypatch):
@@ -418,7 +462,7 @@ def test_the_round_is_finished_when_a_view_never_settles(monkeypatch):
     # But not where the round is gone
     game = Round(monkeypatch, [(0, 3, 27., 'a'), None], [True])
     game.ui.is_in_main.return_value = True
-    assert game.play() == ('finish', 0, False)
+    assert game.play() == ('finish', 0, None)
     game = Round(monkeypatch, [None], [])
     game.ui.appear.return_value = False
     assert game.play() == bowling.FAILED

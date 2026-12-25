@@ -219,6 +219,18 @@ def test_t19_unreadable_counters_do_not_leave_generic_recovery_in_an_active_chal
     ui._mg_claim_all_rewards.assert_not_called()
 
 
+def test_t19_only_a_round_that_was_started_and_not_ended_stops_the_others(monkeypatch):
+    # A question before the entry, or the reward page of a round that is done: the usual way out closes them
+    ui = _exit_ui(monkeypatch, [_ACTIVE])
+    ui._mg_exit_unresolved = False
+    monkeypatch.setattr(bowling, '_enter', lambda *args: False)
+    assert bowling.play_bowling(ui, minigame_spec(20203)) == FAILED
+    monkeypatch.setattr(bowling, '_enter', lambda *args: True)
+    monkeypatch.setattr(bowling, '_play_turns', lambda *args: bowling.DONE)
+    assert bowling.play_bowling(ui, minigame_spec(20203)) == bowling.DONE
+    assert ui._mg_exit_unresolved is False
+
+
 def test_t19_20009_walks_around_the_sign_after_stalling_on_its_back():
     import math
 
