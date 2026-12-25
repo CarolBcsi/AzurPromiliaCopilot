@@ -26,6 +26,10 @@ class TestWindUp:
         ('windup_ring_abyss', 'ring'), ('windup_ring_abyss_boss', 'far'), ('windup_cross_abyss', 'cross'),
         # 危机讨伐 10402 (12-24), the hit came; a boss of the field above red tiles (12-21)
         ('windup_cross_10402', 'cross'), ('windup_ring_field', 'ring'),
+        # 10402 (12-25): a cross that leans with the view, half a ring behind the buttons on the right, then smaller
+        ('windup_cross_lean', 'cross'), ('windup_far_right', 'far'), ('windup_ring_right', 'ring'),
+        # A cross that fades, a large ring cut off above
+        ('combo_dungeon', 'cross'), ('windup_far', 'far'),
     ])
     def test_red(self, name, stage):
         found = wind_up(frame(name))
@@ -42,8 +46,10 @@ class TestWindUp:
         assert not wind_up(frame(name)).stage
 
     @pytest.mark.parametrize('name', [
-        # 炎鬃霸主's orange fur, fire skills, a golden circle of 星结合击 in fire, the mark 闹脾气 over a boss
-        'windup_fire_fur', 'windup_fire_fur2', 'windup_fire_burst', 'windup_none_fire', 'windup_none_mark',
+        # 炎鬃霸主's orange fur, fire skills, a golden circle of 星结合击 in fire and by itself, the marks over a boss
+        # (闹脾气, its skill 陨冰领域)
+        'windup_fire_fur', 'windup_fire_fur2', 'windup_fire_burst', 'windup_none_fire', 'windup_none_joint',
+        'windup_none_mark', 'windup_none_sign',
         'lunge_before', 'lunge', 'boss_bars', 'enemy_mobs', 'field_elite', 'field_aura', 'manual_wave',
         'manual_weapon_combo', 'abyss_v_ready', 'abyss_v_cooling', 'abyss_v_wave2', 'hp_blue',
     ])
