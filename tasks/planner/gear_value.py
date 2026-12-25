@@ -142,7 +142,8 @@ class Outlook:
 
     @property
     def better(self):
-        return self.damage >= 1 and self.worth >= 1
+        """The damage is no less then either: `worth` is that at most"""
+        return self.worth >= 1
 
 
 @dataclass

@@ -1,4 +1,5 @@
 import os
+from dataclasses import asdict
 
 import numpy as np
 import pytest
@@ -188,8 +189,32 @@ class TestWear:
         monkeypatch.setattr(main, 'gear_stock', lambda: {small: 4})
         left = main.grow_gear_wear([0], 60)
         assert left['whole']['damage'] == 0.9 and 'better' not in left
-        assert left['next']['pieces'] == ['截岳力 +3'] and left['next']['missing']['普通的灵粹'] == 10
-        assert main.opened == [] and clicks(main) == [] and small in main.gear_items_short
+        assert left['next']['pieces'] == ['截岳力 +3'] and left['next']['missing'] == {'普通的灵粹': 10}
+        # What was never in a bill of the Planner is not known to be missing. Once Grow has told, it is in one
+        assert left['next']['unread'] and left['next']['waits'] == {'源千代': [(asdict(RING), 3)]}
+        assert 'gear' in main.grow_short
+        assert main.opened == [] and clicks(main) == []
+        row, slot, kept = main.gear_wait
+        assert (row, slot) == (0, 4) and small in kept
+
+    def test_its_turn(self, main, monkeypatch):
+        # Only what comes behind the waiting piece leaves its materials alone
+        small, raised = ('common_item', 1600031), []
+        plan = GearPlan(pieces={1: named('暗华缭乱'), 4: named('彼岸之影')}, set=9, weapons=(named('暗华缭乱').id,))
+        monkeypatch.setattr('tasks.grow.grow.gear_plan', lambda name, squad, level: plan)
+        monkeypatch.setattr(main, 'grow_gear_read', lambda rows: {
+            0: ('源千代', (piece('暗华缭乱'), piece('激流'))), 1: ('兰香子', (piece('汹潮'),))})
+        monkeypatch.setattr(main, 'gear_enhance', lambda row, slot, *a, **k: raised.append((row, slot)) or 0)
+        main.gear_wait = 0, 4, {small}
+        order = [(row, own and own.slot, goal) for row, own, goal in main.grow_gear_plan([0, 1], 60)]
+        assert order[:4] == [(0, 1, 8), (0, None, 0), (0, 4, 8), (1, 5, 8)]
+        main.grow_gear_guide([0, 1], 60)
+        assert raised == [(0, GEAR_SLOT_IDS.index(1))]
+        # Without one as before
+        main.gear_wait, main.gear_items_short = None, set()
+        raised.clear()
+        main.grow_gear_guide([0, 1], 60)
+        assert raised == [(row, GEAR_SLOT_IDS.index(slot)) for row, slot in ((0, 1), (0, 4), (1, 5))]
 
     def test_member_not_read(self, main, monkeypatch):
         monkeypatch.setattr(main, 'grow_gear_read', lambda rows: {0: ('源千代', (WORN,)), 1: ('末音', None)})

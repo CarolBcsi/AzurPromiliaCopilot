@@ -54,6 +54,8 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
 
     # Gear of the plans that lies in the bag and what it would do, see grow_gear_wear()
     gear_loose = None
+    # (roster row, slot, items) of the piece in the bag that goes on next, None for none, see gear_left()
+    gear_wait = None
 
     @cached_property
     def raised(self):
@@ -570,8 +572,8 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
             player_level (int): 星识等级
 
         Returns:
-            list[tuple[int, GearState, int]]: (roster row, piece, level to raise it to) in their order, a piece once per
-                step it has a part in
+            list[tuple[int, GearState | None, int]]: (roster row, piece, level to raise it to) in their order, a piece
+                once per step it has a part in. None where it is the turn of the piece gear_wait keeps materials for
 
         Pages:
             in: Any
@@ -602,8 +604,11 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
         # In the order of the roster
         rows = sorted(known, key=rows.index)
         pieces = {(row, piece.slot): piece for row in rows for piece in known[row][0]}
-        return [(rows[who], pieces[rows[who], slot], goal)
-                for _, who, slot, goal in gear_order([known[row] for row in rows])]
+        wait = None
+        if self.gear_wait is not None and self.gear_wait[0] in rows:
+            wait = rows.index(self.gear_wait[0]), self.gear_wait[1]
+        return [(rows[who], pieces[rows[who], slot] if goal else None, goal)
+                for _, who, slot, goal in gear_order([known[row] for row in rows], wait=wait)]
 
     def gear_same(self, row, piece, level, levels):
         """
@@ -635,6 +640,10 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
         # Pieces that stopped below a goal: what they lack does not come back within the run
         stopped = set()
         for row, piece, goal in self.grow_gear_plan(rows, player_level):
+            if piece is None:
+                # From here on nobody takes what the piece in the bag needs, see gear_left()
+                self.gear_items_short.update(self.gear_wait[2])
+                continue
             key = row, piece.slot
             level = levels.get(key, piece.level)
             if level >= goal or key in stopped:

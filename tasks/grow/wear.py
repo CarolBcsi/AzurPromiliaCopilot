@@ -12,7 +12,7 @@ back; a piece with a portrait is never taken, and nothing is ever smelted.
 """
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from functools import lru_cache
 
 import cv2
@@ -324,13 +324,14 @@ class GrowWear(PlannerScan):
         stock = self.gear_stock()
         choices = gear_choices(wearers, loose, stock, guide=guide)
         self.gear_choices_log(wearers, choices)
-        if wear and choices and choices[0].outlook.better:
-            if not self.gear_wear_choice(wearers, choices[0]):
-                return self.gear_left(wearers, loose, stock, choices)
+        if not wear or not choices or not choices[0].outlook.better:
+            return self.gear_left(wearers, loose, stock, choices, keep=wear and guide)
+        if self.gear_wear_choice(wearers, choices[0]):
             gears, loose = gear_moved([wearer.gear for wearer in wearers], loose, choices[0].moves)
             wearers = [wearer_changed(wearer, gear) for wearer, gear in zip(wearers, gears)]
             choices = gear_choices(wearers, loose, stock, guide=guide)
-        return self.gear_left(wearers, loose, stock, choices, keep=wear and guide)
+        # The materials of this run go into what was put on
+        return self.gear_left(wearers, loose, stock, choices)
 
     def gear_left(self, wearers, loose, stock, choices, keep=False):
         """
@@ -341,7 +342,7 @@ class GrowWear(PlannerScan):
             loose (list[GearState]):
             stock (dict[tuple, int]):
             choices (list[Choice]): gear_choices() as things are now
-            keep (bool): Keep the materials the next change lacks from the other gear in this run
+            keep (bool): Keep the materials of the next change from the gear behind it in the order of the guide
 
         Returns:
             dict: As grow_gear_wear()
@@ -373,12 +374,25 @@ class GrowWear(PlannerScan):
             after = next_choice(wearers, loose)
             if after is not None:
                 pieces = [f'{Gear.find(move.piece.gear).cn} +{level}' for move, level in zip(after.moves, after.levels)]
-                out['next'] = {**note(after), 'pieces': pieces, 'missing': {
-                    item_text(item): amount for item, amount in gear_missing(after, stock).items()}}
+                missing = gear_missing(after, stock)
+                waits = {}
+                for move, level in zip(after.moves, after.levels):
+                    if level > move.piece.level:
+                        waits.setdefault(wearers[move.who].name, []).append((asdict(move.piece), level))
+                # The Planner reads what is in a bill: an item of none before is not known, it may be in the bag
+                out['next'] = {
+                    **note(after), 'pieces': pieces, 'waits': waits,
+                    'missing': {item_text(item): amount for item, amount in missing.items() if item in stock},
+                    'unread': [item_text(item) for item in missing if item not in stock]}
                 if keep:
                     kept = gear_kept(wearers, after, stock)
                     logger.info(f'Kept for {pieces}: {[item_text(item) for item in kept]}')
-                    self.gear_items_short.update(kept)
+                    # The order of the guide: the damage dealer, then by slot
+                    first = min(after.moves, key=lambda move: (move.who, move.piece.slot))
+                    self.gear_wait = wearers[first.who].row, first.piece.slot, kept
+                    if missing:
+                        # Drops of a commission call Grow again
+                        self.grow_short.add('gear')
         logger.attr('GearLeft', out)
         return out
 

@@ -222,7 +222,9 @@ def _loose_gear(config, data, day, lang):
     if after:
         out += text(lang, f'下一步是{listed(after["pieces"])}：{does(after)}',
                     f'Next would be {listed(after["pieces"])}: {does(after)}')
-        missing = listed(f'{name} {amount}' for name, amount in after['missing'].items())
+        missing = listed([f'{name} {amount}' for name, amount in after['missing'].items()]
+                         + [text(lang, f'{name}（库存还没读到）', f'{name} (stock not read yet)')
+                            for name in after['unread']])
         if missing:
             out += text(lang, f'，还缺{missing}。手动熔炼不用的装备会全额返还它的强化材料',
                         f'; still missing: {missing}. Smelting gear you no longer use, by hand, gives back all of its '

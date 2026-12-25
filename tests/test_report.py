@@ -224,7 +224,7 @@ class TestReport:
         loose = {'pieces': {'源千代': ['暗华缭乱', '散月之华']},
                  'whole': {'damage': 1.02, 'who': '源千代', 'hp': 0.61, 'pieces': ['暗华缭乱', '散月之华']},
                  'next': {'damage': 1.08, 'who': '源千代', 'hp': 1.0, 'pieces': ['暗华缭乱 +8'],
-                          'missing': {'普通的灵粹': 10}}}
+                          'missing': {'普通的灵粹': 10}, 'unread': ['移形软壳']}}
 
         def report(data, hours=0):
             when = int((NOON + timedelta(hours=hours)).timestamp())
@@ -234,7 +234,8 @@ class TestReport:
         content = report(loose)
         assert '背包里有规划的装备没穿（源千代：暗华缭乱、散月之华）' in content
         assert '全队伤害约 ×1.02，源千代生命 ×0.61' in content
-        assert '下一步是暗华缭乱 +8：全队伤害约 ×1.08，还缺普通的灵粹 10' in content and '全额返还' in content
+        assert '下一步是暗华缭乱 +8：全队伤害约 ×1.08，还缺普通的灵粹 10、移形软壳（库存还没读到）' in content
+        assert '全额返还' in content
         better = {'pieces': loose['pieces'], 'better': loose['next']}
         assert '可以手动换上' in report(better) and '按规划穿戴' in report(better)
         account.config.cross_set('Grow', 'Grow', 'GearEquip', 'plan')

@@ -1,12 +1,20 @@
+import json
+import time
+from dataclasses import asdict
+from types import SimpleNamespace
+
 import pytest
 
+from module.config.config import Config
 from tasks.grow.character import Stats
 from tasks.grow.keywords import Gear, GearMain
 from tasks.planner.gear import GearPlan, gear_order, gear_plan
 from tasks.planner.gear_value import (
     ELEMENT_DAMAGE, SETS, Choice, Move, Outlook, Wearer, choice_cost, gear_choices, gear_kept, gear_missing,
     gear_moved, gear_raised, gear_stats, gear_ways, next_choice, piece_stats, squad_stats, wearer_changed, wearers_of)
-from tasks.planner.model import UNI, GearState
+from tasks.planner.model import UNI, CharacterState, GearState, Plan, Targets, character_bill, character_steps
+from tasks.planner.planner import Planner
+from tests.sim import SimDevice
 
 SQUAD = ['源千代', '兰香子', '星临者']
 # 普通的灵粹, what the first three levels of every piece take
@@ -185,3 +193,43 @@ class TestOutlook:
         names = ['源千代', '米砂', '卡塔露']
         out = wearers_of([(row, name, (), GearPlan(), Stats(9000, 1300, 300)) for row, name in enumerate(names)], names)
         assert [(w.heals, w.defends) for w in out] == [(False, False), (True, False), (False, True)]
+
+
+class TestPlanner:
+    """The weapon in the bag belongs to the first step of 源千代, its materials are in the bill: read and farmed"""
+
+    def test_bill(self):
+        state = CharacterState('源千代', 80, 0, gear=GEAR['源千代'])
+        targets = Targets(soul=False, star=False, kibo=False, next_cap=False, squad=tuple(SQUAD))
+        before, steps = dict(character_bill(state, targets, 59)['gear']), character_steps(state, targets, 59)
+        assert SMALL not in before and 'gear_first' not in steps
+        state.waits = (piece('暗华缭乱'), 8),
+        after = dict(character_bill(state, targets, 59)['gear'])
+        assert after[SMALL] == 14 and after[UNI] == before[UNI] + 23_000
+        part, first = character_steps(state, targets, 59)['gear_first']
+        assert part == 'gear' and dict(first)[SMALL] == 14
+        plan = Plan(characters=[state], targets=[targets])
+        assert Plan.from_json(json.loads(json.dumps(plan.to_json()))).characters == [state]
+
+    def test_of_the_last_grow_run(self, monkeypatch):
+        main = Planner(Config('template'), device=SimDevice())
+        waits = {'源千代': [[asdict(piece('暗华缭乱')), 8], [asdict(piece('激流', 9)), 12]], '末音': []}
+        record = {'time': int(time.time()), 'loose': {'next': {'waits': waits}}}
+        monkeypatch.setattr('tasks.grow.feed.grow_file', lambda config: SimpleNamespace(load=lambda: record))
+        settings = {'GearEquip': 'plan', 'TeamGear': True}
+        monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default=None: settings[arg])
+
+        def look():
+            states = [CharacterState(name, 80, 0, gear=GEAR[name]) for name in SQUAD]
+            main.planner_gear_waits(states)
+            return [state.waits for state in states]
+
+        # 激流 she wears by now
+        assert look() == [((piece('暗华缭乱'), 8),), (), ()]
+        settings['GearEquip'] = 'empty'
+        assert look() == [(), (), ()]
+        settings['GearEquip'] = 'plan'
+        record['time'] -= 4 * 86400
+        assert look() == [(), (), ()]
+        record.clear()
+        assert look() == [(), (), ()]
