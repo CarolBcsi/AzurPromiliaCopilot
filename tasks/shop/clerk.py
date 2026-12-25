@@ -332,7 +332,8 @@ class ShopClerk(ShopUI):
         filter_text = plan_kwargs.get('filter_text', FILTER_DEFAULT)
         if buyable is None:
             buyable = candidates
-        wanted = filter_wanted(buyable, filter_text, kibo_wants=plan_kwargs.get('kibo_wants'))
+        wanted = filter_wanted(buyable, filter_text, kibo_wants=plan_kwargs.get('kibo_wants'),
+                               needs=plan_kwargs.get('needs', ()))
         reserve = plan_kwargs.get('reserve', 0)
         budget = plan_kwargs.get('budget', None)
         spendable = max(balance - reserve, 0)
@@ -385,6 +386,7 @@ class ShopClerk(ShopUI):
         if save and first is not None:
             logger.warning(f'Buy nothing that comes after {first.cn}({first.id}) today')
             order = purchase_order(cards, looked, buyable=buyable, **plan_kwargs)
+            plan = plan_purchase(offers_with(cards, first, buyable), balance, **plan_kwargs)
             plan = [(g, n) for g, n in plan if order.index(g) < order.index(first)]
         plan = plan_unlocked(plan, cards)
         logger.attr('ShopPlan', plan_text(plan))
@@ -520,6 +522,21 @@ def purchase_order(cards, wanted, buyable=None, **plan_kwargs):
     return [goods for goods, _ in plan_purchase(offers, price, **plan_kwargs)]
 
 
+def offers_with(cards, missed, buyable=None):
+    """
+    Args:
+        cards (dict[ShopGoods, ShopCard]): shop_scan()
+        missed (ShopGoods): Goods without a card or without a limit read
+        buyable (list[ShopGoods] | None): shop_trade()
+
+    Returns:
+        list[Offer]: shop_offers() with the whole limit of `missed` on sale. Goods can have two places in the order
+            (`needs` of plan_purchase(), eggs): what the missed goods cost is kept from the later one this way
+    """
+    return [offer for offer in shop_offers(cards, buyable) if offer.goods != missed] + [
+        Offer(goods=missed, left=missed.limit)]
+
+
 def unseen_before(cards, wanted, balance, buyable=None, **plan_kwargs):
     """
     For a shop that is saved for (`save` of plan_purchase()): its sold out goods stay on the page, so goods without a
@@ -541,7 +558,9 @@ def unseen_before(cards, wanted, balance, buyable=None, **plan_kwargs):
     if missed is None:
         return None
     plan = plan_purchase(shop_offers(cards, buyable), balance, **plan_kwargs)
-    return order[missed] if any(order.index(goods) > missed for goods, _ in plan) else None
+    whole = dict(plan_purchase(offers_with(cards, order[missed], buyable), balance, **plan_kwargs))
+    return order[missed] if any(
+        order.index(goods) > missed or count > whole.get(goods, 0) for goods, count in plan) else None
 
 
 def spent(bought):

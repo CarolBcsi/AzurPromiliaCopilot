@@ -4,6 +4,8 @@ a row. It closes with the event, and a player gets about half of what all of it 
 (tasks/shop/planner.py) buys the goods of ShopEvent.First, then goes down the classes of ShopEvent.Filter, gacha tickets
 first, and saves for the next goods it cannot pay yet. In the last days it spends what is left on what it can pay.
 Goods that are locked (青华幼狐的回响: 花会缘结之约4种结局) are not saved for, unless ShopEvent.First names them.
+With `growth` in ShopEvent.First, what the growth plan is short of has its place there: a point buys more of the 灵粹
+than the stamina it costs brings in 千锤百炼 (12-25: 5 萦光的灵粹 for the 105 points of a claim, a commission gives 2).
 """
 import re
 from datetime import timedelta
@@ -21,7 +23,9 @@ from tasks.event.page import EventPage
 from tasks.event.record import event_record_set, event_records, event_window
 from tasks.shop.clerk import ShopClerk, ShopDialog, plan_text, plan_unlocked, shop_hold, spent
 from tasks.shop.keywords import Shop
-from tasks.shop.planner import ShopFilter, plan_purchase
+from tasks.grow.feed import grow_wanted, item_kinds
+from tasks.planner.model import item_text, plan_load, plan_save
+from tasks.shop.planner import GROWTH, ShopFilter, plan_purchase
 from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr, shop_offers
 
 # Nothing is saved for later goods this long before the end
@@ -174,6 +178,44 @@ class EventShop(ShopClerk, EventPage):
         named = ShopFilter(conf.First)
         return [g for g in goods if conf.First and named.matches(g)]
 
+    def event_shop_needs(self, goods, conf):
+        """
+        Returns:
+            list[tuple[tuple, int]]: What the growth plan is short of and this shop sells, in the order of the plan,
+                for plan_purchase(). Items only: 尤尼 and experience come in all day and have classes of their own
+        """
+        if GROWTH not in conf.First:
+            return []
+        plan = plan_load(self.config)
+        if plan is None:
+            logger.warning('No growth plan yet (task Planner), what it is short of is not known')
+            return []
+        sold = {tuple(g.item[:2]) for g in goods if g.item[0] == 'common_item'}
+        needs = [(need.item, need.short) for need in plan.needs if need.short > 0 and need.item in sold]
+        logger.attr('ShopGrowth', ', '.join(f'{item_text(item)} {short}' for item, short in needs) or 'nothing')
+        return needs
+
+    def event_shop_fed(self, bought, needs):
+        """
+        Count what was bought for the growth plan into it, so that Dungeon does not farm it today, and call Grow if it
+        waits for this.
+
+        Args:
+            bought (list[tuple[ShopGoods, int]]):
+            needs (list[tuple[tuple, int]]): event_shop_needs()
+        """
+        short = {item for item, _ in needs}
+        fed = [(tuple(g.item[:2]), n * g.item[2]) for g, n in bought if tuple(g.item[:2]) in short]
+        if not fed:
+            return
+        plan = plan_load(self.config)
+        for item, amount in fed:
+            plan.take(item, amount)
+        plan_save(self.config, plan)
+        logger.attr('ShopGrowthBought', ', '.join(f'{item_text(item)} {amount}' for item, amount in fed))
+        if grow_wanted(self.config, item_kinds(item for item, _ in fed)):
+            self.config.task_call('Grow', force_call=False)
+
     def event_shop_locked(self, event, held):
         """
         Say what unlocks the goods the points are kept for, and leave it in the record for the message (module/main.py)
@@ -204,7 +246,7 @@ class EventShop(ShopClerk, EventPage):
             logger.warning('No goods of the event shop read, look again the next day')
             return
         plan_kwargs = dict(filter_text=self.event_shop_order(conf), record=self.shop_codex, labour=self.shop_labour,
-                           kibo_wants=wants, egg_priority=eggs)
+                           kibo_wants=wants, egg_priority=eggs, needs=self.event_shop_needs(goods, conf))
         self.event_shop_locked(event, held)
         plan = plan_unlocked(plan_purchase(offers, balance, save=True, **plan_kwargs), cards)
         everything = plan_purchase(offers, sum(o.goods.price * max(o.left, 0) for o in offers), **plan_kwargs)
@@ -252,11 +294,14 @@ class EventShop(ShopClerk, EventPage):
             return []
         # In the last days nothing is kept, not for locked goods either
         named = self.event_shop_named(goods, conf) if save else []
+        needs = self.event_shop_needs(goods, conf)
         bought = self.shop_trade(EVENT_SHOP_GRID, EVENT_SHOP_DIALOG, goods, balance,
                                  filter_text=self.event_shop_order(conf),
-                                 record=self.shop_codex, labour=self.shop_labour, save=save, hold=named)
+                                 record=self.shop_codex, labour=self.shop_labour, save=save, hold=named,
+                                 needs=needs)
         self.event_shop_locked(event, self.shop_held)
         if bought:
             after = self.shop_balance(self.event_points)
             logger.attr('Balance', f'{balance} -> {after}, spent {spent(bought)}')
+            self.event_shop_fed(bought, needs)
         return bought

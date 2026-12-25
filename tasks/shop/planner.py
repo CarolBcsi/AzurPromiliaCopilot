@@ -11,6 +11,8 @@ What to buy in the shops that sell for a soft currency, using ALAS-style filter 
 3. Eggs: species the codex lacks, then species with a strong labour score, random eggs last (tasks/codex/plan.py).
 4. 灵粹, experience, cards and 尤尼 only fill up (FILLER_CLASSES): with `keep`, what the next stock of the goods ranked
    before them costs stays in the purse, e.g. 1650 游离的星轨 for the tickets and 煌 of the next month (NextStock).
+5. The token `growth` (GROWTH, an option of ShopEvent.First): what the growth plan is short of comes in its place, in
+   the order of the plan and no more than is short; what is left of these goods waits for the turn of its class.
 Never: a price in 秘虹晶, stamina (原初水滴) outside 闪亮奇珍's free home-coin offer, goods without a limit (currency
 waits for the next limited goods), vehicles, 幻彩的星结卡 (APC never throws it), quest items (家园扩建许可: HomeBuild).
 Not in the default filter: kibo evolution items, affection gifts, home buildings, lore books, 尤尼, and 潜能训练补给
@@ -20,6 +22,7 @@ Homestead materials of the world NPC shops (building materials, 月麻, cooking 
 Within one item the cheapest tier first; a recurring periodic tier at twice the price of the item's cheapest tier or
 more is left unless the shop allows expensive tiers (one-time permanent discount tiers and gacha tickets are kept).
 """
+import math
 import re
 from dataclasses import dataclass
 
@@ -34,6 +37,8 @@ from tasks.shop.keywords import ShopGoods
 # Value classes of goods, the filter tokens of the config
 GACHA = 'gacha'
 STAMINA = 'stamina'
+# Filter token of what the growth plan is short of, no class: plan_purchase() gets it in `needs`
+GROWTH = 'growth'
 CLASS_OPTIONS = ('gacha', 'stamina', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution',
                  'gifts', 'buildings', 'books', 'currency', 'home', 'training')
 FILTER_DEFAULT = 'gacha > runes > gear > kibo > materials > exp > cards > eggs'
@@ -152,7 +157,7 @@ def _normalize_token(raw, names, ids):
     if not token:
         return None
     low = token.lower()
-    if low in CLASS_OPTIONS or low in PERIOD_TOKENS:
+    if low in CLASS_OPTIONS or low in PERIOD_TOKENS or low == GROWTH:
         return low
     dash = _RE_DASH.sub('-', token)
     if '-' in dash:
@@ -183,6 +188,7 @@ def parse_filter(value):
     - Value classes: ``gacha``, ``runes``, ``gear``, ``kibo``, ``materials``, ``exp``, ``cards``, ``eggs``,
       ``evolution``, ``gifts``, ``buildings``, ``books``, ``currency``
     - Periods: ``permanent``, ``daily``, ``weekly``, ``monthly``, ``periodic``
+    - ``growth``: what the growth plan is short of, see growth_shares()
     - Compound class/name + period: ``runes-permanent``, ``eggs-permanent``, ``kibo-monthly``, ``斗士之果-permanent``
     - Specific goods name or ID: ``斗士之果``, ``星彩的恩赞奇波蛋``, ``2040307``
 
@@ -228,6 +234,8 @@ class ShopFilter:
                     explicit_classes.append(token)
             elif token in PERIOD_TOKENS:
                 self.rules.append(('period', token, None))
+            elif token == GROWTH:
+                self.rules.append(('growth', token, None))
             elif '-' in token:
                 left, period = token.rsplit('-', 1)
                 if left in CLASS_OPTIONS:
@@ -241,8 +249,12 @@ class ShopFilter:
             else:
                 self.rules.append(('name', token, None))
 
-        # Goods named in front of every class are the player's own choice: before the tickets too
+        # Goods named in front of every class are the player's own choice: before the tickets too. `growth` is no name
+        # of goods, it comes after the tickets
         self.front = next((i for i, (kind, _, _) in enumerate(self.rules) if kind not in NAMED_RULES), len(self.rules))
+        # Place of `growth` in the filter, None without it. match_slot() does not know it: only a part of the goods has
+        # this place
+        self.growth = next((i for i, (kind, _, _) in enumerate(self.rules) if kind == 'growth'), None)
         # Bare period tokens like 'permanent' scope to explicitly enabled classes when any non-gacha class is listed
         self.allowed_classes = set(explicit_classes) if explicit_classes else None
         class_order = []
@@ -312,18 +324,21 @@ def _want_weight(goods, kibo_wants):
     return max(0, int(kibo_wants.get(goods.item[1], 0)))
 
 
-def filter_wanted(candidates, filter_text=FILTER_DEFAULT, kibo_wants=None):
+def filter_wanted(candidates, filter_text=FILTER_DEFAULT, kibo_wants=None, needs=()):
     """
     Goods of a shop that the purchase plan may buy (always includes limited gacha tickets, excludes 'never' and
-    unlimited goods). When `kibo_wants` (`{item_id: weight}`) is given, needed non-banned items are also included.
+    unlimited goods). When `kibo_wants` (`{item_id: weight}`) is given, needed non-banned items are also included, and
+    so is what the growth plan is short of (`needs` of plan_purchase()).
     """
     sf = ShopFilter(filter_text)
+    growth = {item for item, _ in needs} if sf.growth is not None else ()
     out = []
     for goods in candidates:
         cls = goods_class(goods)
         if goods.limit < 0 or cls == 'never':
             continue
-        if cls == GACHA or sf.matches(goods, cls) or _want_weight(goods, kibo_wants) > 0:
+        if (cls == GACHA or sf.matches(goods, cls) or _want_weight(goods, kibo_wants) > 0
+                or tuple(goods.item[:2]) in growth):
             out.append(goods)
     return out
 
@@ -351,6 +366,32 @@ def is_expensive(goods, cheapest):
     """
     return (goods.period != 'permanent' and goods_class(goods) != GACHA
             and goods.price >= EXPENSIVE_TIER * cheapest[tuple(goods.item[:2])] > 0)
+
+
+def growth_shares(offers, needs):
+    """
+    What of the offers closes the needs of the growth plan. The first need takes first, from the cheapest goods of its
+    item, so that points for a part of it only close what the plan does next.
+
+    Args:
+        offers (list[Offer]):
+        needs (list[tuple[tuple, int]]): plan_purchase()
+
+    Returns:
+        dict[ShopGoods, list[tuple[int, int]]]: Goods -> (place of the need, how many to buy for it)
+    """
+    left = {offer.goods: offer.left for offer in offers}
+    out = {}
+    for index, (item, amount) in enumerate(needs):
+        same = [goods for goods in left if tuple(goods.item[:2]) == item]
+        for goods in sorted(same, key=lambda g: (g.price / max(g.item[2], 1), g.id)):
+            size = max(goods.item[2], 1)
+            count = min(left[goods], math.ceil(amount / size))
+            if count > 0:
+                out.setdefault(goods, []).append((index, count))
+                left[goods] -= count
+                amount -= count * size
+    return out
 
 
 class NextStock:
@@ -399,7 +440,7 @@ class Offer:
 
 def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, level=999, reserve=0, budget=None,
                   expensive=False, record=None, labour=LABOUR_PRIORITY, kibo_wants=None, egg_priority=None,
-                  caps=None, worth=None, save=False, keep=None):
+                  caps=None, worth=None, save=False, keep=None, needs=()):
     """
     Args:
         offers (list[Offer]): Goods in the shop and the purchases left
@@ -424,6 +465,8 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
             rest on what comes later: for a currency that ends before everything can be bought
         keep (list[ShopGoods] | None): Every goods of the shop the account can buy: the first filler and what comes
             after it leave the price of their NextStock in the purse. None to spend all of it
+        needs (list[tuple[tuple, int]]): (table, id) of an item and how many the growth plan is short of, in the order
+            of the plan. Only used with `growth` in the filter
 
     Returns:
         list[tuple[ShopGoods, int]]: (goods, how many) in the order to buy
@@ -440,11 +483,24 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         (i for i, (kind, arg1, _) in enumerate(sf.rules) if kind in ('class', 'class_period') and arg1 == 'kibo'),
         None,
     )
+
+    def for_growth(goods):
+        # Not what the player named in front, that is bought whole already, and not the tickets
+        cls = goods_class(goods)
+        slot = sf.match_slot(goods, cls)
+        return (goods.limit > 0 and goods.player_level <= level and cls not in ('never', GACHA)
+                and (slot is None or slot >= sf.front) and (expensive or not is_expensive(goods, cheapest)))
+
+    shares = {} if sf.growth is None else growth_shares([o for o in offers if for_growth(o.goods)], needs)
     # (sort key, goods, purchases at most)
     candidates = []
     for offer in offers:
         goods = offer.goods
         cls = goods_class(goods)
+        if shares and goods in shares:
+            candidates += [((1, sf.growth, index, goods.price / max(goods.item[2], 1), goods.id), goods, count)
+                           for index, count in shares[goods]]
+            offer = Offer(goods=goods, left=offer.left - sum(count for _, count in shares[goods]))
         if offer.left <= 0 or goods.limit < 0 or goods.player_level > level or cls == 'never':
             continue
         if cls == 'home' and (caps is None or tuple(goods.item[:2]) not in caps) and (

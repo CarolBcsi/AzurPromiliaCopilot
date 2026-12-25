@@ -1,3 +1,4 @@
+from collections import namedtuple
 from dataclasses import replace
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -12,8 +13,10 @@ from module.base.server_day import SERVER_TZ
 from module.config.config import Config
 from tasks.base.page import page_event_shop, page_shop
 from tasks.event.keywords import GameEvent
+from tasks.planner.model import UNI, Need, Plan
 from tasks.shop.clerk import limit_read, shop_hold
-from tasks.shop.planner import EVENT_FILTER_DEFAULT, Offer, goods_class, parse_filter, plan_purchase
+from tasks.shop.planner import (
+    EVENT_FILTER_DEFAULT, Offer, filter_wanted, goods_class, growth_shares, parse_filter, plan_purchase)
 from tasks.shop.shop import Shop
 from tasks.shop.ui import SOLD_TEXT, LimitOcr, ShopCard, lock_read, shop_cn, shop_offers
 from tests.jp_util import jp
@@ -230,6 +233,128 @@ class TestFirst:
         monkeypatch.setattr(Game, 'shop_find', lambda self, grid, goods, candidates, forward=False: ShopCard(
             goods=goods, button=None, left=SOLD.get(goods.id, goods.limit), price=goods.price))
         return main, made
+
+
+def essence(name):
+    return next(tuple(g.item[:2]) for g in GOODS if g.cn == name)
+
+
+# 暗华缭乱 +8 first, then the gear of the next character (the owner's plan on 2026-12-25)
+NEEDS = [(essence(name), short) for name, short in (
+    ('普通的灵粹', 10), ('普通的灵粹', 28), ('涌动的灵粹', 15), ('萦光的灵粹', 24))]
+GROWTH_ORDER = mod.EventShop.event_shop_order(
+    SimpleNamespace(First=(ECHO, 'growth'), Filter=Config('template').ShopEvent.Filter))
+# Before the 灵粹: the tickets and the 回响 are bought
+BOUGHT = SOLD | {1001513: 0}
+
+
+class TestGrowth:
+    """`growth` in ShopEvent.First: what the growth plan is short of"""
+
+    @staticmethod
+    def grown(balance, needs=NEEDS, order=GROWTH_ORDER, sold=BOUGHT, save=True):
+        return first_plan(balance, sold=sold, order=order, save=save, needs=needs)
+
+    def test_order_of_the_plan(self):
+        assert self.grown(5) == [('普通的灵粹', 5)]
+        # 30 are sold, 38 are short: all of them, then the points are saved for the next need
+        assert self.grown(39) == [('普通的灵粹', 30)]
+        assert self.grown(227) == [('普通的灵粹', 30), ('涌动的灵粹', 15), ('萦光的灵粹', 2)]
+        assert self.grown(480) == [('普通的灵粹', 30), ('涌动的灵粹', 15), ('萦光的灵粹', 15)]
+        # Then the classes go on
+        assert self.grown(600)[3:] == [('永耀之星辰·煌', 1)]
+
+    def test_the_rest_waits_for_its_class(self):
+        few = [(essence('萦光的灵粹'), 3)]
+        assert self.grown(100, few) == [('萦光的灵粹', 3)]
+        # Every point spent: the other twelve come with the 灵粹 of the filter
+        assert dict(self.grown(10 ** 6, few))['萦光的灵粹'] == 15
+
+    def test_after_the_tickets(self):
+        assert self.grown(500, sold=SOLD | {1001501: 5, 1001513: 0}) == [('纯粹忆痕', 4)]
+        # What stands in front of it goes before the tickets as ever
+        assert self.grown(850, sold={1001501: 5, 1001512: 0}) == [(ECHO, 2)]
+
+    def test_named_goods_are_no_shares(self):
+        order = mod.EventShop.event_shop_order(
+            SimpleNamespace(First=('普通的灵粹', 'growth'), Filter=Config('template').ShopEvent.Filter))
+        assert self.grown(30, order=order) == [('普通的灵粹', 30)]
+        assert self.grown(45, order=order) == [('普通的灵粹', 30), ('涌动的灵粹', 1)]
+
+    def test_nothing_without_the_option(self):
+        for balance in (39, 227, 1850, 9400):
+            assert self.grown(balance, order=ORDER) == self.grown(balance, needs=(), order=ORDER)
+            # Nothing short: the option changes nothing
+            assert self.grown(balance, needs=()) == self.grown(balance, order=ORDER)
+
+    def test_class_not_in_the_filter(self, monkeypatch):
+        order = (ECHO, 'growth', 'runes')
+        assert self.grown(39, order=order) == [('普通的灵粹', 30)]
+        wanted = {g.cn for g in filter_wanted(GOODS, order, needs=NEEDS)}
+        assert '普通的灵粹' in wanted and '凝聚的灵粹' not in wanted
+
+    def test_same_item_twice(self):
+        # Two goods of one item: the cheap one first, together no more than is short
+        item, goods = essence('幻彩的灵粹'), namedtuple('Goods', 'id, item, price')
+        dear, cheap = goods(1, (*item, 1), 50), goods(2, (*item, 1), 40)
+        shares = growth_shares([Offer(dear, 5), Offer(cheap, 5)], [(item, 7)])
+        assert shares == {cheap: [(0, 5)], dear: [(0, 2)]}
+        # One of these goods holds five
+        pack = goods(3, (*item, 5), 100)
+        assert growth_shares([Offer(pack, 5)], [(item, 7)]) == {pack: [(0, 2)]}
+
+    def test_missed_card_keeps_its_points(self, monkeypatch):
+        # 波力果 was not seen: 3 萦光的灵粹 come before it, the other 12 after it
+        monkeypatch.setitem(globals(), 'SOLD', {g.id: 0 for g in GOODS if g.cn not in ('萦光的灵粹', '波力果')})
+        main, made = TestFirst.trade(monkeypatch, [1001601, 1001601])
+        main.shop_trade(mod.EVENT_SHOP_GRID, None, GOODS, 360, filter_text=GROWTH_ORDER, save=True,
+                        needs=[(essence('萦光的灵粹'), 3)])
+        assert made['bought'] == [(1001610, 3)]
+
+    def test_needs(self, monkeypatch, caplog):
+        main, _ = shop(monkeypatch, 13, True)
+        conf = SimpleNamespace(First=(ECHO, 'growth'))
+        monkeypatch.setattr(mod, 'plan_load', lambda config: None)
+        assert main.event_shop_needs(GOODS, conf) == []
+        monkeypatch.setattr(mod, 'plan_load', lambda config: growth_plan())
+        # In the order of the plan; not what is there, not what the shop does not sell, no 尤尼
+        assert main.event_shop_needs(GOODS, conf) == [(essence('普通的灵粹'), 10), (essence('涌动的灵粹'), 15)]
+        assert main.event_shop_needs(GOODS, SimpleNamespace(First=(ECHO,))) == []
+
+    @pytest.mark.parametrize('waits, calls', [(True, ['Grow']), (False, [])])
+    def test_fed(self, monkeypatch, waits, calls):
+        main, records = shop(monkeypatch, 13, True)
+        records['10001'] = {'shop_seen': '2026-12-01'}
+        plan, saved, called, kinds = growth_plan(), [], [], []
+        common, chest = (next(g for g in GOODS if g.cn == name) for name in ('普通的灵粹', '特级星赐启辉礼盒'))
+
+        def trade(self, grid, dialog, candidates, balance, needs=(), **kwargs):
+            assert needs == [(essence('普通的灵粹'), 10), (essence('涌动的灵粹'), 15)]
+            return [(common, 12), (chest, 2)]
+        monkeypatch.setattr(Game, 'shop_trade', trade)
+        monkeypatch.setattr(mod, 'plan_load', lambda config: plan)
+        monkeypatch.setattr(mod, 'plan_save', lambda config, plan: saved.append(plan))
+        monkeypatch.setattr(mod, 'grow_wanted', lambda config, drops: kinds.append(drops) or waits)
+        monkeypatch.setattr(main.config, 'task_call', lambda task, force_call=True: called.append(task))
+        main.event_shop_trade(SimpleNamespace(First=(ECHO, 'growth'), Filter=Config('template').ShopEvent.Filter))
+        # Dungeon does not farm it again, Grow is asked for the kind it waits for
+        assert saved == [plan] and plan.needs[0].short == 0 and plan.stock == {essence('普通的灵粹'): 12}
+        assert kinds == [{'gear'}] and called == calls
+
+    def test_first_visit(self, monkeypatch):
+        main, records = shop(monkeypatch, 13, True)
+        monkeypatch.setattr(mod, 'plan_load', lambda config: growth_plan())
+        monkeypatch.setattr(Game, 'shop_scan', lambda self, *args, **kwargs: {
+            g: ShopCard(goods=g, button=None, left=BOUGHT.get(g.id, g.limit), price=g.price) for g in GOODS})
+        main.event_shop_trade(SimpleNamespace(First=(ECHO, 'growth'), Filter=Config('template').ShopEvent.Filter))
+        assert records['10001']['shop_plan'][:2] == [[1001617, 10], [1001615, 15]]
+
+
+def growth_plan():
+    names = [(essence('普通的灵粹'), 14, 10), (UNI, 900000, 900000), (('common_item', 1), 3, 3),
+             (essence('萦光的灵粹'), 5, 0), (essence('涌动的灵粹'), 15, 15)]
+    return Plan(needs=[Need(item=item, amount=amount, owner='', part='gear', short=short)
+                       for item, amount, short in names])
 
 
 @pytest.mark.parametrize('text', ['已领取', '受取済み'])
