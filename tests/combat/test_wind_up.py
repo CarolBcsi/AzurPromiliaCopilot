@@ -45,6 +45,7 @@ class TestWindUp:
         # 炎鬃霸主's orange fur, fire skills, a golden circle of 星结合击 in fire, the mark 闹脾气 over a boss
         'windup_fire_fur', 'windup_fire_fur2', 'windup_fire_burst', 'windup_none_fire', 'windup_none_mark',
         'lunge_before', 'lunge', 'boss_bars', 'enemy_mobs', 'field_elite', 'field_aura', 'manual_wave',
+        'manual_weapon_combo', 'abyss_v_ready', 'abyss_v_cooling', 'abyss_v_wave2', 'hp_blue',
     ])
     def test_none(self, name):
         assert wind_up(frame(name)) == WindUp()
@@ -115,23 +116,26 @@ class TestDodge:
         touches = Touches(monkeypatch, technique)
         tech = CombatTechnique()
         tech.device, tech.control_release = SimpleNamespace(image=frame(name)), lambda: None
-        assert tech.tech_ring_due(mode) == ('evade' if button is FIGHT_EVADE else 'counter')
+        assert tech.tech_react(mode) == ('evade' if button is FIGHT_EVADE else 'counter')
         # one wind-up, one move
-        assert tech.tech_ring_due(mode) == ''
+        assert tech.tech_react(mode) == ''
         (ms, point), = touches.sent
         assert point == middle(button) and abs(ms - wait) <= 15
         # the other colour asks for the other move
         tech._tech_ring_at = None
-        assert tech.tech_ring_due('parry' if mode == 'dodge' else 'dodge') == ''
+        assert tech.tech_react('parry' if mode == 'dodge' else 'dodge') == ''
 
     def test_fight_by_hand(self, monkeypatch):
         touches = Touches(monkeypatch, controller)
         fight = controller.CombatController.__new__(controller.CombatController)
         fight.device = SimpleNamespace(image=frame('windup_cross_10402'))
-        assert fight._control_wind_up(100.) and not fight._control_wind_up(101.)
-        fight.device.image = frame('windup_ring_abyss_boss')
-        assert fight._control_wind_up(110.)
-        fight.device.image = frame('windup_none_mark')
-        assert not fight._control_wind_up(120.)
+        for name, now, stage in (
+                ('windup_cross_10402', 100., 'cross'), ('windup_cross_10402', 100.5, ''),
+                ('windup_ring_abyss_boss', 110., 'far'), ('windup_none_mark', 120., '')):
+            fight.device.image = frame(name)
+            attack = fight._control_wind_up(now)
+            assert attack.stage == stage
+            if stage:
+                assert fight._control_dodge(now, attack) == 'evade'
         assert [point for _, point in touches.sent] == [middle(FIGHT_EVADE)] * 2
         assert touches.sent[0][0] == 0 and 75 <= touches.sent[1][0] <= 105

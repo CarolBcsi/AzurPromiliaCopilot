@@ -35,6 +35,9 @@ RING_SEARCH = (108, 150)
 # Up to this radius it is time to dodge, a larger one shrinks to it at about this speed (296 to 104 px in 0.24 s)
 RING_SMALL = 176
 RING_SPEED = 800
+# One wind-up, one dodge or parry: it shows for ~0.6 s from the large ring to the end of its cross. An enemy of 触发连续
+# 完美招架 strikes twice in a row, 2.06 s apart (live 12-18)
+WIND_UP_REST = 1.
 _ANGLES = np.linspace(0, 2 * np.pi, 90, endpoint=False)
 
 
@@ -54,6 +57,9 @@ class WindUp(NamedTuple):
             int: Milliseconds until the ring is small, 0 for now
         """
         return max(0, round((self.radius - RING_SMALL) / RING_SPEED * 1000)) if self.stage == 'far' else 0
+
+
+NO_WIND_UP = WindUp()
 
 
 def _thin(value):
@@ -171,7 +177,7 @@ def wind_up(image, color='red'):
     """
     lines = wind_up_lines(image, color)
     if lines is None:
-        return WindUp()
+        return NO_WIND_UP
     upright, level = lines
     lengths = [cv2.reduce(mask, axis, cv2.REDUCE_SUM, dtype=cv2.CV_32S).max() // 255
                for axis, mask in enumerate((upright, level))]
@@ -179,8 +185,8 @@ def wind_up(image, color='red'):
         return WindUp('cross')
     both = cv2.bitwise_or(upright, level)
     if cv2.countNonZero(both) < LINE_PIXELS:
-        return WindUp()
+        return NO_WIND_UP
     share, radius = wind_up_ring(both)
     if share < RING_SHARE:
-        return WindUp()
+        return NO_WIND_UP
     return WindUp('ring' if radius <= RING_SMALL else 'far', radius)

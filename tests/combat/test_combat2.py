@@ -1,5 +1,4 @@
 import json
-import time
 
 import cv2
 import numpy as np
@@ -10,11 +9,8 @@ from alasio.testing.screenshot import image
 from tasks.combat.combat import Combat
 from tasks.combat.controller import (
     HP_LOCK_SECONDS,
-    TELEGRAPH_COUNTER_COOLDOWN,
-    TELEGRAPH_EVADE_COOLDOWN,
     boss_break_ratio,
     count_elemental_marks,
-    detect_attack_telegraph,
     detect_boss_broken,
     detect_elemental_mark,
 )
@@ -28,124 +24,51 @@ from tasks.combat.rotation import (
     load_rotation_yaml,
     validate_rotation,
 )
+from tasks.combat.wind_up import WIND_UP_REST
 from tests.combat.test_controller import TRIO, FakeGame, Inputs
 
 
-def _blank_arena():
-    """Create a neutral dark 1280x720 RGB synthetic combat arena frame."""
-    frame = np.full((720, 1280, 3), 48, dtype=np.uint8)
-    # Subtle arena floor variation
-    frame[360:, :, 0] = 58
-    frame[360:, :, 1] = 62
-    frame[360:, :, 2] = 74
-    return frame
-
-
-def _draw_red_telegraph(frame, center=(640, 320), radius=24, white_core=True):
+def _draw_cross(frame, colour=(255, 60, 45)):
+    """The cross of an enemy's attack over the arena, red to dodge"""
     img = frame.copy()
-    cv2.circle(img, center, radius, (250, 35, 30), -1)
-    if white_core:
-        cv2.circle(img, center, max(5, radius // 3), (255, 240, 240), -1)
+    cv2.line(img, (300, 300), (960, 300), colour, 4)
+    cv2.line(img, (640, 130), (640, 560), colour, 4)
     return img
 
 
-def _draw_gold_telegraph(frame, center=(640, 320), radius=24, white_core=True):
-    img = frame.copy()
-    cv2.circle(img, center, radius, (255, 212, 32), -1)
-    if white_core:
-        cv2.circle(img, center, max(5, radius // 3), (255, 250, 225), -1)
-    return img
-
-
-class TestTelegraphDetector:
-    def test_synthetic_none_red_gold(self):
-        base = _blank_arena()
-        assert detect_attack_telegraph(base) == 'none'
-        assert detect_attack_telegraph(_draw_red_telegraph(base)) == 'red'
-        assert detect_attack_telegraph(_draw_red_telegraph(base, white_core=False)) == 'red'
-        assert detect_attack_telegraph(_draw_gold_telegraph(base)) == 'gold'
-        assert detect_attack_telegraph(_draw_gold_telegraph(base, white_core=False)) == 'gold'
-        assert detect_attack_telegraph(None) == 'none'
-        assert detect_attack_telegraph(np.zeros((100, 100, 3), dtype=np.uint8)) == 'none'
-
-    def test_ignores_hud_edges_bars_and_sparks(self):
-        base = _blank_arena()
-        # Flashes outside central ROI (top HUD, left objectives, side portraits, bottom-right skills)
-        hud = base.copy()
-        cv2.circle(hud, (640, 60), 28, (255, 30, 30), -1)      # top boss/timer area
-        cv2.circle(hud, (120, 300), 28, (255, 210, 30), -1)    # left quest/objective area
-        cv2.circle(hud, (1120, 250), 28, (255, 30, 30), -1)    # right side portraits
-        cv2.circle(hud, (1050, 600), 28, (255, 210, 30), -1)   # bottom-right skill cluster
-        assert detect_attack_telegraph(hud) == 'none'
-
-        # Thin horizontal enemy HP bar inside central ROI must NOT trigger red telegraph
-        hp_bar = base.copy()
-        cv2.rectangle(hp_bar, (500, 260), (680, 267), (250, 40, 40), -1)
-        assert detect_attack_telegraph(hp_bar) == 'none'
-
-        # Tiny spark / lock-on reticle below minimum cluster area must NOT trigger
-        spark = base.copy()
-        cv2.circle(spark, (640, 320), 6, (255, 40, 35), -1)
-        cv2.circle(spark, (540, 300), 6, (255, 210, 30), -1)
-        assert detect_attack_telegraph(spark) == 'none'
-
-    @pytest.mark.parametrize('filename', [
-        'abyss_v_ready.webp',
-        'abyss_v_cooling.webp',
-        'abyss_v_wave2.webp',
-        'field_elite.webp',
-        'hp_blue.webp',
-        'manual_wave.webp',
-        'manual_weapon_combo.webp',
-    ])
-    def test_zero_false_positives_on_real_frames(self, filename):
-        img = np.array(Image.open(f'collection/combat/{filename}').convert('RGB'))
-        assert detect_attack_telegraph(img) == 'none'
-
-    def test_fast_latency_under_5ms(self):
-        frame = _draw_gold_telegraph(_blank_arena())
-        # Warm-up
-        assert detect_attack_telegraph(frame) == 'gold'
-        # CPU time of this thread, the median: a busy host does not change it
-        spent = []
-        for _ in range(40):
-            t0 = time.thread_time()
-            detect_attack_telegraph(frame)
-            spent.append((time.thread_time() - t0) * 1000.0)
-        cpu_ms = sorted(spent)[len(spent) // 2]
-        assert cpu_ms < 5.0, f'detect_attack_telegraph took {cpu_ms:.2f} ms of CPU (budget < 5 ms)'
-
+class TestDodge:
     @image('combat/hud_xiaoyu.webp')
-    def test_controller_red_evade_and_gold_counter_with_cooldown(self, main: Combat, clock, monkeypatch):
+    def test_one_dodge_a_wind_up(self, main: Combat, clock, monkeypatch):
         game = FakeGame(main, clock, monkeypatch, {1: 101010})
         base = main.device.image.copy()
-
-        # Red flash -> triggers 'evade' once, then respects TELEGRAPH_EVADE_COOLDOWN
-        main.device.image = _draw_red_telegraph(base)
+        main.device.image = _draw_cross(base)
         clock.tick(0.25)
         assert main.control_step([]) == 'evade'
         assert game.taps[-1] == 'FIGHT_EVADE'
 
-        # Still flashing 0.25 s later -> cooldown blocks duplicate dodge spam
+        # The same cross 0.25 s later, then the next attack
         clock.tick(0.25)
         assert main.control_step([]) != 'evade'
-
-        # After cooldown expires -> red flash triggers evade again
-        clock.tick(TELEGRAPH_EVADE_COOLDOWN)
+        clock.tick(WIND_UP_REST)
         assert main.control_step([]) == 'evade'
 
-        # Gold flash -> triggers 'counter' tapping FIGHT_COUNTER, with cooldown
-        main.device.image = _draw_gold_telegraph(base)
-        clock.tick(0.25)
-        assert main.control_step([]) == 'counter'
-        assert game.taps[-1] == 'FIGHT_COUNTER'
+        # Not while a boss is weakened for its catch, not on the way to a fight
+        clock.tick(WIND_UP_REST + 0.1)
+        assert main.control_step([], throttle=True) != 'evade'
+        monkeypatch.setattr(main, 'joystick_hold', lambda **kwargs: None)
+        assert main.control_step([], approach=True) == 'approach'
 
-        clock.tick(0.25)
-        assert main.control_step([]) != 'counter'
-
-        # During throttle (WorldBoss Stage 2 catch weakening), gold counter must be suppressed
-        clock.tick(TELEGRAPH_COUNTER_COOLDOWN + 0.1)
-        assert main.control_step([], throttle=True) != 'counter'
+    @image('combat/hud_xiaoyu.webp')
+    def test_no_dodge_of_colour(self, main: Combat, clock, monkeypatch):
+        # Red and gold spots of our own skills made her dodge and counter (54 and 9 of 8,385 frames of films, none of
+        # them an attack)
+        FakeGame(main, clock, monkeypatch, {1: 101010})
+        base = main.device.image.copy()
+        for colour in ((250, 35, 30), (255, 212, 32)):
+            main.device.image = base.copy()
+            cv2.circle(main.device.image, (640, 320), 24, colour, -1)
+            clock.tick(2)
+            assert main.control_step([]) not in ('evade', 'counter')
 
 
 class TestBossHpLock:
@@ -450,13 +373,13 @@ steps:
         main.set_rotation('safe_counter')
         assert main.control_summary()['rotation'] == 'safe_counter'
 
-        # Gold telegraph -> counter via rotation
+        # Wind-up of an attack -> dodge via rotation
         base = main.device.image.copy()
-        main.device.image = _draw_gold_telegraph(base)
+        main.device.image = _draw_cross(base)
         clock.tick(0.25)
-        assert main.control_step([]) == 'counter'
+        assert main.control_step([]) == 'evade'
 
-        # Clear telegraph -> ultimate via rotation
+        # No attack -> ultimate via rotation
         main.device.image = base
         clock.tick(0.25)
         assert main.control_step([]) == 'ultimate'

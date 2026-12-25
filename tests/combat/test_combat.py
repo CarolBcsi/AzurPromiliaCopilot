@@ -685,7 +685,7 @@ def manual_inputs(main):
     from tasks.combat.field import FIGHT_ATTACK
     inputs = ManualInputs()
 
-    def tap(button):
+    def tap(button, wait_ms=0):
         inputs.taps.append('FIGHT_ATTACK' if button == FIGHT_ATTACK else str(button))
 
     main.control_tap = tap
