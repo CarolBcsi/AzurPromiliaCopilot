@@ -294,7 +294,7 @@ class Pilot:
         Along a way without a stop between.
 
         Args:
-            points: (x, z, feet) of its corners
+            points: Of the step, see there
 
         Returns:
             bool: False if something is in the way or she is not in the air, or on the ground, as she should be
@@ -324,14 +324,16 @@ class Pilot:
             elif self.clock() - since > HELD + DELAY:
                 tried += 1
                 logger.info(f'T05 pl={self.spec.id}: held at {self.motion.place} on the way to {points[n]}, {tried}')
-                if tried <= 2:
-                    self.go((bearing(self.motion.place, points[n][:2]) + (80, -80)[tried - 1]) % 360)
+                ahead = bearing(self.motion.place, points[n][:2])
+                sides = [a for a in ((ahead + 80) % 360, (ahead - 80) % 360) if self._safe(a)]
+                if sides and tried <= 2:
+                    self.go(sides[(tried - 1) % len(sides)])
                     self.wait(ASIDE * tried)
                     since, best = self.clock() + AGAIN, math.inf
                     continue
                 self.stop()
                 self._block(points[n])
-                self._loose(bearing(self.motion.place, points[n][:2]))
+                self._loose(ahead)
                 return False
             real = self.motion.speed()
             if real is not None and (real > FLYING + .4 and self.flying):
@@ -339,19 +341,20 @@ class Pilot:
                 logger.info(f'T05 pl={self.spec.id}: {real:.1f} m/s, she is not in the air')
                 self._landed()
                 return False
-            if self._elsewhere([y for _, _, y in points[max(n - 2, 0):n + 1]]):
+            near = points[max(n - 1, 0):n + 2]
+            if self._elsewhere(min(p[3] for p in near), max(p[4] for p in near)):
                 self.stop()
                 return False
 
-    def _elsewhere(self, heights):
+    def _elsewhere(self, low, high):
         """If her feet are over or under these heights for a while."""
-        if self.sure < SURE or min(heights) - BESIDE < self.height < max(heights) + BESIDE:
+        if self.sure < SURE or low - BESIDE < self.height < high + BESIDE:
             self.beside = None
             return False
         self.beside = self.beside or self.clock()
         if self.clock() - self.beside < STAYS:
             return False
-        logger.info(f'T05 pl={self.spec.id}: feet {self.height:.1f} at {self.motion.place}, not {heights[-1]:.1f}')
+        logger.info(f'T05 pl={self.spec.id}: feet {self.height:.1f} at {self.motion.place}, not {low:.1f}..{high:.1f}')
         return True
 
     @staticmethod
@@ -363,24 +366,38 @@ class Pilot:
         dx, dz = b[0] - a[0], b[1] - a[1]
         return (here[0] - b[0]) * dx + (here[1] - b[1]) * dz > 0 and math.dist(here, b) < 1.5
 
+    def _safe(self, angle, metres=1.5):
+        """If she does not fall when she goes some way to a side. In the air she never does"""
+        if self.flying:
+            return True
+        turn, field = math.radians(angle), self.planner.field
+        for far in (metres / 2, metres):
+            x, z = self.motion.place[0] + far * math.sin(turn), self.motion.place[1] + far * math.cos(turn)
+            floor = field.floor((x, z), self.height)
+            if floor is None or floor < self.height - 1.:
+                return False
+        return True
+
     def _loose(self, angle, up=False):
         """
-        Held again at the same place: away from there first, another side each time, then up.
+        Held again at the same place: away from there, another side each time, and up in between.
 
         Args:
             angle: Where she was pushed
-            up: If no way leads out on foot: up the second time already
+            up: If no way leads out on foot: up at once
         """
         now, place = self.clock(), self.motion.place
-        self.held = [*(h for h in self.held if now - h[1] < 25 and math.dist(h[0], place) < 1.5), (place, now)]
+        self.held = [*(h for h in self.held if now - h[1] < 60 and math.dist(h[0], place) < 1.5), (place, now)]
         again = len(self.held) - 1
         if not again:
             return
-        if again % 4 == 0 or up and again % 2:
+        if up or again % 2 == 0:
             self.tap()
             self.wait(LIFT_TIME)
             return
-        self.go((angle + (130, -130, 180)[again % 4 - 1]) % 360)
+        sides = [(angle + turn) % 360 for turn in (130, -130, 180)]
+        sides = [a for a in sides if self._safe(a)] or sides
+        self.go(sides[again // 2 % len(sides)])
         self.wait(.7)
         self.stop()
         self.wait(DELAY)

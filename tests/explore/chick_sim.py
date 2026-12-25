@@ -84,8 +84,12 @@ class Chick:
                 self.taken.append((self.now, q))
 
     def move(self, x, z):
-        if any(math.dist((x, z), t[:2]) < t[2] and (len(t) < 4 or -1. < self.y - t[3] < 2.5) for t in self.things):
-            return False
+        for thing in self.things:
+            gap = math.dist((x, z), thing[:2])
+            # Where she came down on it she gets off
+            if (gap < thing[2] and gap < math.dist((self.x, self.z), thing[:2])
+                    and (len(thing) < 4 or -1. < self.y - thing[3] < 2.5)):
+                return False
         old, new = self.field.cell((self.x, self.z)), self.field.cell((x, z))
         if old != new:
             if self.level is not None:
@@ -218,7 +222,7 @@ def main():
         spots = [p for step, _ in plan.steps(way) if step.how == 'run' for p in step.points[:-1]]
         for n in range(args.rounds):
             picked = random.Random(n).sample(spots, min(args.things, len(spots)))
-            things = [(x, z, .5, y) for x, z, y in picked if math.dist((x, z), spec.pos[:2]) > 2]
+            things = [(x, z, .5, y) for x, z, y, *_ in picked if math.dist((x, z), spec.pos[:2]) > 2]
             world = {k: getattr(args, k) for k in ('look', 'late', 'noise', 'run', 'glide', 'lift', 'reach')}
             got, seconds, chick = play(plan, spec, plan_time=args.slow, things=things, seed=n, **world)
             print(f'{pl} round {n}: {got}/{total} at {seconds:.1f}s, left {sorted(chick.left)}', flush=True)

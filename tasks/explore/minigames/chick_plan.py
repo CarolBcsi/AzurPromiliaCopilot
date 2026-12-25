@@ -39,7 +39,10 @@ MOVES = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
 
 @dataclass(frozen=True)
 class Step:
-    """`how`: run, lift, glide, fold. `points`: (x, z, feet) of the corners. `height`: of her feet at its end"""
+    """
+    `how`: run, lift, glide, fold. `points`: (x, z, feet, lowest, highest) of the corners, the last two of the floor
+    since the corner before. `height`: of her feet at its end
+    """
     how: str
     points: tuple
     height: float
@@ -367,7 +370,7 @@ class Ways:
         The way from the start to a node with as few turns as there can be.
 
         Returns:
-            list: Nodes after the start
+            list[tuple]: Nodes after the start, each with all nodes since the one before
         """
         nodes = []
         while node >= 0:
@@ -386,7 +389,7 @@ class Ways:
                     to, jump = far, jump * 2
                 else:
                     jump //= 2
-            out.append(nodes[to])
+            out.append((nodes[to], nodes[at:to + 1]))
             at = to
         return out
 
@@ -838,15 +841,17 @@ class Planner:
             points = ()
             if how == 'run' and at == to and not out:
                 # She is there, but not exactly
-                points = (*place(self.cell(at)), height),
+                points = (*place(self.cell(at)), height, height, height),
             elif how == 'run' and at != to:
                 nodes = self.ways.corners(self.ways.ground(at)[1], to, self.ways.next, self.ways.weight,
                                           self.ways.cells)
-                points = tuple((*place(self.cell(n)), self.height(n)) for n in nodes)
+                floors = self.ways.floors
+                points = tuple((*place(self.cell(n)), float(floors[n]), float(floors[via].min()),
+                                float(floors[via].max())) for n, via in nodes)
             elif how == 'glide' and at != to:
                 cells = self.ways.corners(self.ways.sky(at, height)[1], to, *self.ways.table(height),
                                           range(self.ways.size))
-                points = tuple((*place(c), height) for c in cells)
+                points = tuple((*place(c), height, height, height) for c, _ in cells)
             if not points and how in ('run', 'glide'):
                 if out:
                     out[-1] = out[-1][0], out[-1][1] | took

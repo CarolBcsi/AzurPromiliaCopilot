@@ -6,10 +6,12 @@ import numpy as np
 import pytest
 
 from tests.explore.chick_sim import play
+from tasks.explore.minigames import chick, chick_field
 from tasks.explore.minigames.chick_feet import Feet
 from tasks.explore.minigames.chick_field import CELL, NONE, Field
 from tasks.explore.minigames.chick_pilot import Compass, Motion
 from tasks.explore.minigames.chick_plan import Planner
+from tasks.explore.minigames.data import minigame_specs
 
 SPEC = SimpleNamespace(id=1, plane=100000, pos=(0., 0., 50.))
 # On the ground, three above each other beside the house, on its roof (6 m)
@@ -82,7 +84,7 @@ def test_the_way_keeps_off_a_hole_she_does_not_come_out_of_on_foot():
     field.floors[(abs(x - 4) < 1) & (z > .2) & (z < 4), 0] = -3.
     plan = Planner(field, [(8., 0., .6)])
     points = [p for s, _ in plan.steps(plan.first((0., 0.))) for p in s.points]
-    assert min(z for x, z, _ in points if 2 < x < 6) < -.4
+    assert min(z for x, z, *_ in points if 2 < x < 6) < -.4
     # Out of it she flies
     way = plan.search(plan.start((4., 2.), -3.))
     assert not way.left and [s.how for s, _ in plan.steps(way)].count('lift') == 1
@@ -201,3 +203,34 @@ def test_the_flight_button_lifts_her_and_a_roof_stops_her():
     feet.begin((0., 0.), 0.)
     feet.tap(True)
     assert _went(feet, [(0., 0.)] * 9)[0] == pytest.approx(3.8)
+
+
+COURSES = {s.id: s for s in minigame_specs(types=[5]) if len(s.objects_by_tag('zz')) > 1}
+
+
+@pytest.mark.parametrize('pl', sorted(COURSES))
+def test_the_floors_of_every_course(pl):
+    path = chick_field.FOLDER / f'{pl}.npz'
+    with np.load(path, allow_pickle=False) as data:
+        assert sorted(data.files) == ['ceilings', 'floors', 'origin']
+        floors, ceilings, origin = data['floors'], data['ceilings'], data['origin']
+    assert floors.dtype == ceilings.dtype == np.int16 and floors.shape == ceilings.shape
+    assert origin.dtype == np.float64 and origin.shape == (2,)
+    spec = COURSES[pl]
+    here = chick_field.field(spec)
+    # She starts on a floor, and there is one under all seeds
+    assert abs(here.floor(spec.pos[:2], .5)) < .5
+    for seed in spec.objects_by_tag('zz'):
+        x, z, y = spec.object_world_pos(seed)
+        assert here.floor((x, z), y - spec.pos[2]) is not None
+
+
+def test_a_course_without_its_floors_is_not_played(monkeypatch, tmp_path):
+    monkeypatch.setattr(chick_field, 'FOLDER', tmp_path)
+    chick_field.field.cache_clear()
+    chick.planner.cache_clear()
+    said = []
+    monkeypatch.setattr(chick.logger, 'warning', said.append)
+    ui = SimpleNamespace()
+    assert chick.chick_seeds(ui, COURSES[10104]) == chick.SKIP
+    assert 'not in the data' in said[0]

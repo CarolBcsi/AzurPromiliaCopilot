@@ -26,11 +26,11 @@ from tasks.map.keywords import MapPlane
 
 # Metres round the seeds, and how far below and above the challenge it matters
 MARGIN = 10.
-BELOW, ABOVE = 8., 26.
+BELOW, ABOVE = 20., 26.
 # Surfaces less than this apart are one floor, the highest of them
 SAME = .45
 # Floors of a cell looked at, only those she can come to are kept
-LAYERS = 9
+LAYERS = 12
 # Two samples a cell and way: a thin wall between two samples is not seen
 FINE = 2
 
