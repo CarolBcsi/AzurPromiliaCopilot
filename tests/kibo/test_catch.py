@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from alasio.testing.screenshot import image
 import numpy as np
 import pytest
@@ -9,6 +11,7 @@ from module.device.device import StuckAndClickMixin
 from module.exception import GameTooManyClickError
 from tasks.base.page import page_get_pet, page_main, page_starlink
 from tasks.kibo.catch import CardSlot, KiboCatchUI, boss_aim_sweep, card_family
+from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.keywords import KiboSpecies
 
 # The cards of the account the screenshots were taken on, weakest first:
@@ -283,8 +286,8 @@ class TestSweep:
             def aim_lock_still(self, h):
                 return True
 
-            def starlink_rate(self):
-                return 0.0
+            def starlink_rate_shown(self):
+                return None
 
             def appear(self, button, *args, **kwargs):
                 return False
@@ -292,6 +295,33 @@ class TestSweep:
         glare = _GlareStub()
         assert glare.starlink_aim() is False
         assert hold.cancelled is True and hold.released is False
+
+
+@pytest.mark.parametrize('shown, bonus, min_rate, result', [
+    # Live 12-25 07:38: the number fades for a frame, 61.5 % stood there
+    ([None, 61.5], True, 60., (True, 61.5, False)),
+    # Never read: that is no low rate, no better card for it
+    ([None] * 4, True, 60., (True, 0., False)),
+    # A white card on a kibo of level 53: 0.0 % on the screen
+    ([0.], True, 60., (False, 0., True)),
+    ([0.], True, 0., (True, 0., False)),
+    ([21.], True, 60., (False, 21., True)),
+    # The lock is gone while it is read again
+    ([None, None], False, 60., (False, 0., False)),
+])
+def test_an_unread_rate_never_chooses_the_card(shown, bonus, min_rate, result):
+    ui = KiboCatchUI.__new__(KiboCatchUI)
+    left = list(shown)
+    done = []
+    ui.device = SimpleNamespace(image=None)
+    ui.aim_hold = lambda: SimpleNamespace(offset=(0, 0), release=lambda: done.append('thrown'))
+    ui.aim_cancel = lambda hold: done.append('cancelled')
+    ui.aim_lock_still, ui.aim_screenshot = lambda hold: True, lambda: None
+    ui.starlink_rate_shown, ui.starlink_progress = lambda: left.pop(0), lambda: None
+    ui.appear = lambda button, **kwargs: bonus
+    assert (ui.starlink_aim(min_rate=min_rate), ui.aim_rate, ui.aim_low_rate) == result
+    assert done == ['thrown' if result[0] else 'cancelled']
+    assert len(left) == (len(shown) - 1 if not bonus else 0)
 
 
 class _StubTimer:
@@ -344,27 +374,10 @@ class _StubStock:
         self.saved += 1
 
 
-class _StubRecord:
-    def __init__(self):
-        self.counts = {}
-
-    def count(self, species):
-        return self.counts.get(species.id)
-
-    def set(self, species, count):
-        self.counts[species.id] = count
-
-    def caught(self, species):
-        self.counts[species.id] = self.counts.get(species.id, 0) + 1
-
-    def save(self):
-        pass
-
-
 class _StubCatchUI(KiboCatchUI):
     def __init__(self, *, aim_rate=100.0, card_counts=(25, 24), locked_seq=(), notice_species=None, progress=None):
         self.progress = progress
-        self._record = _StubRecord()
+        self._record = KiboCatchRecord(SimpleNamespace(load=dict, save=lambda data: None))
         self.in_starlink = True
         self.aim_rate_val = aim_rate
         self.card_counts = list(card_counts)
@@ -556,7 +569,7 @@ class TestCatchCardConsumption:
         assert ui.catch(card='blue', reserve=5, throws=3, goal=5) == 'full'
         assert ui.throws_log == [] and ui._stock.counts[1000083] == 25
 
-    @pytest.mark.parametrize('progress, goal, count', [(0, 1, 1), (3, 5, 4), (5, None, 6), (None, 5, 1)])
+    @pytest.mark.parametrize('progress, goal, count', [(0, 1, 1), (3, 5, 4), (5, None, 5), (None, 5, 1)])
     def test_catch_counts(self, monkeypatch, progress, goal, count):
         import tasks.kibo.catch as catch_mod
         monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)
@@ -622,7 +635,7 @@ class TestCatchCardConsumption:
                 h.offset = pt
                 return True
 
-            def starlink_rate(self):
+            def starlink_rate_shown(self):
                 return 100.0
 
             def starlink_progress(self):
@@ -713,7 +726,7 @@ class TestCatchCardConsumption:
                 h.move((102, 24))
                 return True
 
-            def starlink_rate(self):
+            def starlink_rate_shown(self):
                 return 100.0
 
             def starlink_progress(self):

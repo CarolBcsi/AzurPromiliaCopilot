@@ -30,6 +30,8 @@ STRIP_LABEL_MAX_X = 940
 STRIP_CARD_Y = (625, 665)
 # A drag of five cards, one of the six on the strip stays
 STRIP_DRAG = ((900, 645), (900 - 5 * STRIP_PITCH, 645))
+# Pages in a row that cannot be read, then the codex is not as it is known here. A page takes up to a minute to fail
+CODEX_FAILS = 2
 
 
 def parse_star_bar(text):
@@ -211,21 +213,26 @@ class KiboCodexDetailUI(KiboCodexUI):
         wanted = {int(s) for s in species}
         entries = [e for e in CodexEntry.ordered() if e.species in wanted]
         logger.hr(f'Codex star-link counts of {len(entries)} species', level=2)
-        done = 0
+        done = failed = 0
         on_detail = False
         for entry in entries:
             if limit is not None and limit.reached():
                 logger.info('Codex star-link counts: time is up')
                 break
+            if failed >= CODEX_FAILS:
+                logger.warning(f'Codex star-link counts: {failed} pages in a row not read, left for another run')
+                break
             on_detail = self.codex_strip_goto(entry) if on_detail else self.codex_detail_open(entry)
-            if not on_detail:
-                continue
-            count = self._codex_star_count_stable()
+            count = self._codex_star_count_stable() if on_detail else None
             if count is None:
                 logger.warning(f'{entry.label} {entry.cn}: star-link count not read')
+                failed += 1
                 continue
-            logger.attr('CodexStar', f'{entry.label} {entry.cn} {count}/{LIMIT}')
-            record.set(entry.species, count)
+            failed = 0
+            before = record.count(entry.species)
+            logger.attr('CodexStar', f'{entry.label} {entry.cn} {count}/{LIMIT}'
+                                     + (f', {before} written down' if before not in (None, count) else ''))
+            record.set(entry.species, count, sure=True)
             done += 1
             if done % 20 == 0:
                 record.save()

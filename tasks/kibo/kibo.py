@@ -65,6 +65,8 @@ SPOT_TRIES = 4
 KIBO_VIEW = 82
 KIBO_LOOK_STEP = 72
 KIBO_LOOKS = 7
+# The turns of the look after a catch: ahead, then one view to each side
+PACK_TURNS = (KIBO_LOOK_STEP, -2 * KIBO_LOOK_STEP)
 # Taps on the lock button until the view is free, and seconds each has to show
 LOCK_OFF_TAPS = 3
 LOCK_OFF_SECONDS = 2
@@ -149,6 +151,8 @@ class KiboCatch(
     # Level of the weakest character, None if not known, and the levels of the maps as read for this hunt
     kibo_team = None
     kibo_map_levels = None
+    # World bearing of the HP bar that ended a look after a catch, None if none
+    kibo_bar_bearing = None
     # The plate kibo_look() turned to, None if none
     kibo_sighted_plate = None
     # Level of the kibo in front by its plate and the tables, 0 if not known, see kibo_beatable()
@@ -484,12 +488,15 @@ class KiboCatch(
         return bool(plate.name) and any(
             plate.name == getattr(KiboSpecies.instances[k], game_lang()) for k in self.kibo_codex_missing())
 
-    def kibo_look(self, wanted=None):
+    def kibo_look(self, wanted=None, pack=False):
         """
         Turn the camera round in steps until the name plate of a kibo shows on the world HUD.
 
         Args:
             wanted (callable): plate -> bool, plates it refuses are passed over; None to take any
+            pack (bool): After a catch. The others of a camp (1 to 3 kibo) stand near and mostly fight her, with an HP
+                bar instead of the plate: the look ends at the first bar, `kibo_bar_bearing`. In 6 of 6 looks round
+                after a catch (12-25) nothing had a plate, 13 to 15 s each, and a kibo with a bar hit her in 5
 
         Returns:
             float | None: World bearing of the kibo nearest to the middle of the screen, None if none in sight
@@ -498,6 +505,7 @@ class KiboCatch(
             in: page_main
         """
         self.kibo_lock_off()
+        self.kibo_bar_bearing = None
         # The first step is not measured yet, a bit less
         turned, last, ask = 0, None, KIBO_LOOK_STEP - 4
         for k in range(KIBO_LOOKS):
@@ -510,21 +518,26 @@ class KiboCatch(
                 turned += step
                 ask = min(max(ask * KIBO_LOOK_STEP / max(step, 1), 55), 90)
             last = camera
-            more = turned < 360 - KIBO_VIEW and k < KIBO_LOOKS - 1
+            more = k < len(PACK_TURNS) if pack else turned < 360 - KIBO_VIEW and k < KIBO_LOOKS - 1
             if more:
                 # The search takes half a second, the view turns on meanwhile. What it finds is on this frame, and
                 # kibo_approach() faces the kibo anyway
-                self.joystick.camera_turn(ask)
+                self.joystick.camera_turn(PACK_TURNS[k] if pack else ask)
             # Without the 「Lv.N」 box a match is a leaf edge or a glow (live 12-20: 0.74 on a dark leaf at a camp)
             plates = catch_plates(self.device.image)
             if wanted is not None:
                 plates = [p for p in plates if wanted(p)]
+            if pack and not plates and camera is not None and (bars := self._kibo_spot_bars()):
+                bar = bars[0]
+                self.kibo_bar_bearing = self._kibo_bearing(camera, bar.x + bar.w / 2)
+                logger.info(f'In a fight after the catch, no more looks: {bars}')
+                break
             if not plates or camera is None:
                 if not more:
                     break
                 continue
             plate = min(self.kibo_plates_new(plates), key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
-            bearing = (camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
+            bearing = self._kibo_bearing(camera, plate.body[0])
             logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}'
                         + (f', {plate.name} by its name' if plate.level else ''))
             self.kibo_sighted = {'plate_y': plate.icon[1], 'bearing': round(bearing)}
@@ -533,6 +546,11 @@ class KiboCatch(
         logger.info('No kibo in sight')
         self.kibo_sighted_plate = None
         return None
+
+    @staticmethod
+    def _kibo_bearing(camera, x):
+        """World bearing of what stands at screen x"""
+        return (camera + math.degrees(math.atan((x - CROSSHAIR[0]) / FOCAL_PX))) % 360
 
     @staticmethod
     def _kibo_approach_cap(plate_y):
@@ -811,7 +829,7 @@ class KiboCatch(
             # its name is gone
             defended = self.field_strict()
             for attempt in range(SPOT_TRIES):
-                bearing = self.kibo_look() if not plateless else None
+                bearing = self.kibo_look(pack=caught > 0) if not plateless else None
                 plate = self.kibo_sighted_plate if bearing is not None else None
                 name = plate_name(self.device.image, plate) if plate is not None else ''
                 if name:
@@ -825,12 +843,23 @@ class KiboCatch(
                 if not self.kibo_beatable(spot, plate):
                     break
                 sighted = sighted or bearing is not None
+                attacked = bearing is None and caught > 0 and self.kibo_bar_bearing is not None
+                if attacked and self.is_special_here():
+                    # A bar has no name: one of them may be a special kibo, that is up to its own settings
+                    defended = True
+                    if self.farm_special_spot('SPECIAL', self.kibo_bar_bearing) == 'special':
+                        break
+                    continue
                 if bearing is None and not defended and len(self._kibo_spot_bars()) > 1:
                     # One of them may be the kibo to catch, not with the other one at her back
                     defended = True
                     if self.kibo_defend():
                         continue
                     refused = True
+                    break
+                if attacked:
+                    # A single one: star-link mode stays shut in a fight, 3 of 32 tries at an HP bar were a catch. The
+                    # next camp takes less time
                     break
                 if bearing is None:
                     has_aggro = not plateless and not aggro_swept and self._kibo_spot_has_aggro_bar()

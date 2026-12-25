@@ -26,7 +26,7 @@ class Attacked(KiboCatch):
         self.looks, self.results = list(looks), list(results)
         self.over, self.strict, self.special, self.near = over, strict, special, near
         self.bars = 0
-        self.log = []
+        self.log, self.results_seen = [], []
 
     def field_special_kibo(self):
         return None
@@ -42,10 +42,13 @@ class Attacked(KiboCatch):
             self.kibo_sighted_plate.name = look
             return 10.
         self.kibo_sighted_plate, self.bars = None, look
+        # The look after a catch ends at a bar
+        assert kwargs['pack'] == ('caught' in self.results_seen)
+        self.kibo_bar_bearing = 20. if look and kwargs['pack'] else None
         return None
 
     def farm_special_spot(self, name, bearing):
-        assert (name, bearing) == ('异色普隆', 10.)
+        assert (name, bearing) in (('异色普隆', 10.), ('SPECIAL', 20.))
         self.log.append('special')
         return self.special
 
@@ -69,7 +72,8 @@ class Attacked(KiboCatch):
 
     def catch(self, **kwargs):
         self.log.append('catch')
-        return self.results.pop(0) if self.results else 'none'
+        self.results_seen.append(self.results.pop(0) if self.results else 'none')
+        return self.results_seen[-1]
 
     def field_strict(self, boss=None):
         return self.strict
@@ -91,6 +95,8 @@ class Attacked(KiboCatch):
     # One bar alone may be the kibo to catch: star-link first, and the fight when that does not open
     ([1, 'kibo'], ['refused', 'caught'], ['look', 'catch', 'fight', 'look', 'catch', 'look']),
     ([1], ['caught'], ['look', 'catch', 'look']),
+    # One bar after a catch: another one of the camp, star-link stays shut while it fights her
+    (['kibo', 1, 'kibo'], ['caught'], ['look', 'catch', 'look']),
     # Nobody attacks
     ([0], [], ['look']),
 ])
@@ -136,6 +142,20 @@ def test_no_card_beside_a_special_one_after_the_fight():
 def test_a_special_name_is_for_its_own_settings(special, looks, log):
     main = Attacked(looks, ['missed', 'refused'], special=special)
     assert main.kibo_try_here(None) == 0
+    assert main.log == log
+
+
+@pytest.mark.parametrize('bars', [1, 2])
+@pytest.mark.parametrize('special, log', [
+    ('special', ['look', 'catch', 'look', 'special']),
+    ('missed', ['look', 'catch', 'look', 'special', 'look', 'catch', 'look']),
+])
+def test_a_bar_beside_the_special_sign_is_for_its_own_settings(bars, special, log):
+    # A bar has no name. Not fought, and not left behind either
+    main = Attacked(['kibo', bars, 'kibo'], ['caught', 'caught'], special=special, near=True)
+    main.farm_special_spot = lambda name, bearing: setattr(main, 'near', False) or (
+        Attacked.farm_special_spot(main, name, bearing))
+    assert main.kibo_try_here(None) == log.count('catch')
     assert main.log == log
 
 

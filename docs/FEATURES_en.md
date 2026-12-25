@@ -75,7 +75,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **How it fights**
 - Cleared commissions use the game's own auto battle. Where there is none, APC fights by hand with your characters' skills.
-- By default it plays the highest difficulty your team wins. After a loss it goes one lower and remembers that, until the team is stronger or 14 days have passed.
+- By default it plays the highest difficulty your team wins. After a loss it goes one lower and remembers that, until the team is stronger or 14 days have passed. Where the daily commission is picked automatically, the growth plan is asked first: the lower difficulty is only played for something you lack, else another stage is.
 
 **Daily Commissions**
 - "Stage" is automatic by default: it farms what your growth plan lacks most. You can also fix one stage.
@@ -187,6 +187,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Homestead coin guide** (off by default)
 - Plants, mills and produces to earn homestead coins with gold dishes instead.
+- It cooks them from two stars on. "One-star gold dishes too" is off by default: it grinds plain crops as well and sells one-star dishes, an estimated 180,000 coins more a day.
 - "Sell boosted finished goods" is a switch of its own, off by default, and only works in this mode.
 
 **Homestead loop mode** (in development, off by default)

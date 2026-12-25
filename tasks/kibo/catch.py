@@ -70,6 +70,8 @@ RATE_AREA = (580, 300, 660, 345)
 # bright sky/clouds flood RATE_AREA (3600 px) with >1400 white pixels and must not register as a lock
 RATE_WHITE = 200
 RATE_WHITE_MAX = 1400
+# Frames for a rate that does not show while a kibo is locked
+RATE_LOOKS = 4
 
 
 class OcrRate(Ocr):
@@ -81,13 +83,13 @@ class OcrRate(Ocr):
     def format_result(self, result):
         """
         Returns:
-            float: Success rate in percent, 0 if unreadable. 「100%」, 「48.3%」
+            float | None: Success rate in percent, None if unreadable. 「100%」, 「48.3%」, also 「0.0%」
         """
         res = re.search(r'(\d{1,3}(?:\.\d)?)', result.replace(',', '.'))
         if res is None:
-            return 0.
+            return None
         rate = float(res.group(1))
-        return rate if rate <= 100 else 0.
+        return rate if rate <= 100 else None
 
 
 OCR_RATE = OcrRate((560, 296, 670, 348), name='OCR_STARLINK_RATE')
@@ -586,8 +588,16 @@ class KiboCatchUI(UI):
         Returns:
             float: Success rate of the target under the crosshair in percent, 0 if none
         """
+        return self.starlink_rate_shown() or 0.
+
+    def starlink_rate_shown(self):
+        """
+        Returns:
+            float | None: The same, None if no rate shows or it could not be read. A weak card on a strong kibo has a
+                rate of 0.0
+        """
         if not self.is_target_locked():
-            return 0.
+            return None
         return OCR_RATE.ocr_single_line(self.device.image)
 
     def starlink_progress(self):
@@ -1364,8 +1374,9 @@ class KiboCatchUI(UI):
             use_plates (bool): False for plate-less targets (WorldBoss / elites / behaviorType=2 kibos)
             move_wait (int): ms pause per sweep step (e.g. 40 for aerial sweeps)
             adsorb (bool): Give the aim assist ~1 s of small finger moves on the lock and release moving
-            min_rate (float): If > 0 and locked rate is `0 < rate < min_rate`, cancel without throwing and set
-                `self.aim_low_rate = True` so the caller can step up to a stronger non-boss card
+            min_rate (float): If > 0 and the rate is lower, cancel without throwing and set `self.aim_low_rate = True`
+                so the caller can step up to a stronger non-boss card. A rate that could not be read is no low one,
+                the card in hand is thrown
             goal (int): If the lock panel shows this many star-link catches of the species or more, cancel without
                 throwing and set `self.aim_full = True`; None to throw at any species
             quick (bool): No sweep, unless an HP bar is in sight. After a hit: a kibo that broke free fights her, and
@@ -1423,7 +1434,8 @@ class KiboCatchUI(UI):
                 hold.jitter()
                 self.aim_screenshot()
             if self.aim_how:
-                self.aim_rate = self.starlink_rate()
+                rate = self.aim_rate_read()
+                self.aim_rate = rate or 0.
                 has_bonus = bool(hasattr(self, 'device') and self.appear(LOCK_BONUS))
                 # Reject bright-sky / glare false positives where neither OCR rate nor LOCK_BONUS confirms a target
                 if self.aim_rate > 0 or has_bonus:
@@ -1431,7 +1443,7 @@ class KiboCatchUI(UI):
                     if goal is not None and self.aim_progress is not None and self.aim_progress >= goal:
                         logger.info(f'Star-link catches {self.aim_progress}/{LIMIT}, goal {goal} reached, card kept')
                         self.aim_full = True
-                    elif min_rate > 0 and (0 < self.aim_rate < min_rate or (self.aim_rate <= 0 and has_bonus)):
+                    elif rate is not None and rate < min_rate:
                         logger.info(
                             f'Star-link rate {self.aim_rate:.1f}% < {min_rate:.0f}% on current card, '
                             f'cancelling to step up card tier'
@@ -1462,6 +1474,26 @@ class KiboCatchUI(UI):
             logger.info(f'Star-link throw ({self.aim_how}) at {hold.offset[0]:+d},{hold.offset[1]:+d}, '
                         f'rate {self.aim_rate}%')
         return thrown
+
+    def aim_rate_read(self):
+        """
+        The rate of the kibo that is locked, read again while its number does not show: it fades and comes back within
+        the lock (live 12-25 07:38, noted as 0.0 for a kibo at 61.5 %).
+
+        Returns:
+            float | None: In percent, None if it was not read or the lock is gone
+
+        Pages:
+            in: star-link mode, the throw button held
+        """
+        for look in range(RATE_LOOKS):
+            if look:
+                self.aim_screenshot()
+            rate = self.starlink_rate_shown()
+            if rate is not None or not self.appear(LOCK_BONUS):
+                return rate
+        logger.info(f'Star-link rate not read on {RATE_LOOKS} frames')
+        return None
 
     def _level_camera_pitch(self):
         """
@@ -1623,8 +1655,7 @@ class KiboCatchUI(UI):
         sure = panel and rows and rows[0]['result'] == 'caught' and self._is_one_species()
         count = rows[0]['panel'] if sure else None
         if count is None:
-            if (record.count(self.caught_kibo) or 0) + 1 < LIMIT:
-                record.caught(self.caught_kibo)
+            record.caught(self.caught_kibo)
         else:
             for row in self._throws_with('caught'):
                 # Another number is another species, its own is set right at its next lock

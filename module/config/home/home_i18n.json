@@ -42,6 +42,20 @@
         "help": "金品質の料理に必要な量に合わせて、栽培・製粉・生産を計画します。毎日の種の購入は、輝くコインの残高と購入上限の範囲内で行います。"
       }
     },
+    "PlainDishes": {
+      "zh-CN": {
+        "name": "一星金料理也做",
+        "help": "攻略模式平时只做二星以上的金料理。打开后，高星材料不够时也用普通作物磨粉，做一星的金麦腿扒千层和暖洋洋炖菜。按作物产量估算，每天大约多 18 万家园币（还没有实测）；会用掉「作物保留」以外的普通作物。料理涨价时由「出售涨价成品」卖出，那个开关也要打开。"
+      },
+      "en-US": {
+        "name": "One-star gold dishes too",
+        "help": "The coin guide normally cooks its gold dishes from two stars on. With this on it also grinds plain crops and cooks 金麦腿扒千层 and 暖洋洋炖菜 at one star when better ingredients run out. Estimated from the harvests, not measured yet: about 180,000 homestead coins more a day. It uses the plain crops above Crops kept. The dishes are sold while their price is up by Sell boosted finished goods, which has to be on as well."
+      },
+      "ja-JP": {
+        "name": "★1の金品質料理も作る",
+        "help": "金策モードは通常、金品質の料理を★2以上でしか作りません。オンにすると、高品質の食材が足りないときは普通の作物も製粉し、★1の「金麦とハムのサンド」と「ポカポカポトフ」も作ります。収穫量からの見積もりでは、1日あたり約18万コインの増収です（実測はまだです）。「作物の最低保留数」を超える普通の作物を使います。料理は値上がり中に「高騰中の完成品を売却」で売るため、そちらもオンにしてください。"
+      }
+    },
     "SellBoosted": {
       "zh-CN": {
         "name": "出售涨价成品",

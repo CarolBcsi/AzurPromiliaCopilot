@@ -111,6 +111,20 @@ class TestRun:
         # What attacks on the way and is not proven ordinary is not fought
         assert run.field_strict()
 
+    def test_one_a_lock_showed_as_done_is_out_of_the_plan(self, tmp_path, stops):
+        run = _Run(tmp_path, {})
+        catch = run.farm_wild_spot
+
+        def full(spot, goal=None, **kwargs):
+            run._farm_full |= {SMALL}
+            return catch(spot, goal=goal, **kwargs)
+        run.farm_wild_spot = full
+        assert run.kibo_collect({SMALL}, goal=1) == 0 and run.visited == ['near']
+        # The stop with the other one is still walked to, for that one
+        assert run.kibo_collect({SMALL, HEAVY}, goal=1) == 0 and run.visited == ['near', 'far']
+        run._farm_full = {HEAVY}
+        assert run.collect_species(stops[1], 1).id == SMALL
+
     def test_more_on_the_way(self, tmp_path, stops):
         run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY, SMALL]})
         assert run.kibo_collect({SMALL, HEAVY}, goal=5) == 2

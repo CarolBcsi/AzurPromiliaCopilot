@@ -230,15 +230,15 @@
     "Fallback": {
       "zh-CN": {
         "name": "失败后降低难度",
-        "help": "同一难度失败达到下面的次数后，改用低一级的已解锁难度；最低难度也失败这么多次就换下面的关卡，都失败就等到明天"
+        "help": "同一难度失败达到下面的次数后，改用低一级的已解锁难度；最低难度也失败这么多次就换下面的关卡，都失败就等到明天。「关卡」为自动时由养成规划重新选：低一级也有缺的材料才打"
       },
       "en-US": {
         "name": "Lower the Difficulty After Losses",
-        "help": "After this many lost fights on one difficulty, use the next lower unlocked one; when the lowest one fails as often, switch to the stage below, and wait for tomorrow when that fails too"
+        "help": "After this many lost fights on one difficulty, use the next lower unlocked one; when the lowest one fails as often, switch to the stage below, and wait for tomorrow when that fails too. With an automatic stage the growth plan picks again: the lower difficulty only for something you lack"
       },
       "ja-JP": {
         "name": "敗北時に難易度を下げる",
-        "help": "同じ難易度で下の回数だけ敗北すると、1段階下の解放済み難易度へ切り替えます。最低難易度でも同じ回数敗北したら下の代替ステージへ切り替え、それも敗北したら翌日まで待機します。"
+        "help": "同じ難易度で下の回数だけ敗北すると、1段階下の解放済み難易度へ切り替えます。最低難易度でも同じ回数敗北したら下の代替ステージへ切り替え、それも敗北したら翌日まで待機します。ステージが「自動」のときは育成計画が選び直し、不足している素材が出る場合だけ下の難易度へ挑戦します。"
       }
     },
     "FallbackLosses": {

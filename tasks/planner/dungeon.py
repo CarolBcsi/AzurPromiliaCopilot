@@ -25,7 +25,8 @@ class DungeonPlanner:
     def dungeon_auto_skip(self):
         """
         Returns:
-            set[tuple[DailyDungeon, int]]: Difficulties to fight that the page never opened in this run
+            set[tuple[DailyDungeon, int]]: Difficulties to fight that the plan asked for twice in this run and could
+                not get
         """
         return set()
 

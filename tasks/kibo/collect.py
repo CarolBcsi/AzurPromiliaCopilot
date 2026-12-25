@@ -242,7 +242,7 @@ class KiboCollectMixin:
             KiboSpecies: The species to look for at the stop: below its goal, never caught before others, one without
                 a plate before others (only a sweep finds it)
         """
-        first, more = self.kibo_collect_wanted(stop.wants, goal)
+        first, more = (s - self._farm_full for s in self.kibo_collect_wanted(stop.wants, goal))
         ident = max(stop.wants, key=lambda s: (s in first, s in more, s in PLATELESS_SPECIES, stop.wants[s]))
         return KiboSpecies.instances[ident]
 
@@ -396,7 +396,9 @@ class KiboCollectMixin:
             if time_up(self.kibo_collect_deadline):
                 logger.info('Kibo collect: time is up')
                 break
-            stop = self.collect_pick(stops, planes, state, first, more, self.minimap.plane, self.minimap.position)
+            # Not for those a lock showed as done: their codex page is read after the run
+            stop = self.collect_pick(stops, planes, state, first - self._farm_full, more - self._farm_full,
+                                     self.minimap.plane, self.minimap.position)
             if stop is None:
                 logger.info('Kibo collect: no stop ready')
                 break

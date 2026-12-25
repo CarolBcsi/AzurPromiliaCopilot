@@ -11,6 +11,7 @@ import typing_extensions as e
 class Home(a.GroupBase):
     RunInterval: e.Annotated[int, m.Meta(ge=1, le=24)] = 4
     CoinGuide: bool = False
+    PlainDishes: bool = False
     SellBoosted: bool = False
     SellSurplus: bool = False
 
