@@ -337,6 +337,7 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Dashboard -----
     Stamina: "dashboard.Stamina"
     DailyActivity: "dashboard.DailyActivity"
+    DailyLeft: "dashboard.DailyLeft"
     WeeklyActivity: "dashboard.WeeklyActivity"
     WeeklyRemnant: "dashboard.WeeklyRemnant"
     BattlePassLevel: "dashboard.BattlePassLevel"

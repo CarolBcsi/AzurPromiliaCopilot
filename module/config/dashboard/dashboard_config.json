@@ -40,6 +40,35 @@
         "le": 100
       }
     },
+    "DailyLeft": {
+      "_info": {"group": "DailyLeft", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#f2c14e"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "DailyLeft",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "DailyLeft",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "DailyLeft",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      }
+    },
     "WeeklyActivity": {
       "_info": {"group": "WeeklyActivity", "arg": "_info", "dashboard": "Total", "dashboard_color": "#e9743f"},
       "Time": {

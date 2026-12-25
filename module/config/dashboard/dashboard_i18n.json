@@ -23,6 +23,22 @@
       "ja-JP": {"name": "デイリー活躍度", "help": ""}
     }
   },
+  "DailyLeft": {
+    "_info": {
+      "zh-CN": {
+        "name": "日活跃还差",
+        "help": "还没完成的日常由哪些没开启的任务来做，以及开着的任务最多能做到几点。只提示，不会自动开启"
+      },
+      "en-US": {
+        "name": "Daily Activity Left",
+        "help": "The tasks that are off and would do the daily quests still open, and how many points the tasks that are on can reach. Only a hint, nothing is switched on"
+      },
+      "ja-JP": {
+        "name": "デイリー活躍度の残り",
+        "help": "未達成のデイリークエストを担当するオフのタスクと、オンのタスクだけで届く点数。表示するだけで、自動ではオンにしません。"
+      }
+    }
+  },
   "WeeklyActivity": {
     "_info": {
       "zh-CN": {"name": "周活跃", "help": ""},

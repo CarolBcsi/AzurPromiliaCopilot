@@ -15,6 +15,7 @@ from alasio.base.timer import getnow
 from alasio.logger import logger
 
 from module.base.server_day import server_day
+from tasks.daily.keywords import ActivityQuest
 
 ACTIVITY_FULL = 100
 # The last claim of the day, 90 minutes before the server update: the task running then ends first
@@ -39,14 +40,22 @@ _owed = set(CLAIMS)
 _ran = {}
 
 
+def daily_quests():
+    """
+    Returns:
+        list[ActivityQuest]:
+    """
+    return [quest for quest in ActivityQuest.all() if quest.tab == 'daily']
+
+
 def quests_seen(rows):
     """
     Args:
-        rows (list[QuestRow]): All daily quests after the claim. One that was not recognised could be any: nothing is
-            known then
+        rows (list[QuestRow]): All daily quests after the claim. One that was not recognised, or is not in the list,
+            could be open: nothing is known then
     """
     _open.clear()
-    if rows and all(row.quest is not None for row in rows):
+    if {row.quest for row in rows} == set(daily_quests()):
         _open[server_day()] = {row.quest for row in rows if row.state not in ('claimable', 'claimed')}
 
 

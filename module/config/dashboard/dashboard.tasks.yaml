@@ -3,6 +3,7 @@ Dashboard:
   groups:
     Stamina:
     DailyActivity:
+    DailyLeft:
     WeeklyActivity:
     WeeklyRemnant:
     BattlePassLevel:

@@ -20,6 +20,10 @@ class DailyActivity(a.DashboardTotal):
     ServerUpdate: LITERAL_DailyActivity_ServerUpdate = '04:00'
 
 
+class DailyLeft(a.DashboardPlanner):
+    pass
+
+
 LITERAL_WeeklyActivity_ServerUpdate = t.Literal['weekday1-04:00']
 
 

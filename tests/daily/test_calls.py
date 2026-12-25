@@ -8,7 +8,7 @@ from tasks.daily import calls
 from tasks.daily.activity import QuestRow
 from tasks.daily.calls import quests_call, quests_delay, quests_seen
 from tasks.daily.keywords import (
-    ActivityQuest_1, ActivityQuest_6, ActivityQuest_7, ActivityQuest_9, ActivityQuest_10, ActivityQuest_11)
+    ActivityQuest_6, ActivityQuest_7, ActivityQuest_9, ActivityQuest_10, ActivityQuest_11)
 
 
 class ServerTime:
@@ -105,6 +105,11 @@ def row(quest, state):
     return QuestRow('', 0, 1, state, button=None, quest=quest)
 
 
+def rows(*left):
+    """The whole list of a day, `left` not done"""
+    return [row(quest, 'goto' if quest in left else 'claimed') for quest in calls.daily_quests()]
+
+
 @pytest.fixture
 def seen(monkeypatch):
     monkeypatch.setattr(calls, '_open', {})
@@ -112,7 +117,7 @@ def seen(monkeypatch):
 
 
 def test_call_for_open_quests(seen, monkeypatch):
-    """12-25, the first day of a config: five claims after the tasks of the homestead, its quest was not one of today"""
+    """12-25, the first day of a config: five claims after the tasks of the homestead, one can have finished a quest"""
     def called(*quests):
         c = config(20)
         quests_call(c, *quests)
@@ -120,9 +125,8 @@ def test_call_for_open_quests(seen, monkeypatch):
 
     # Nothing read yet
     assert called(ActivityQuest_10) and called()
-    quests_seen([row(ActivityQuest_1, 'claimed'), row(ActivityQuest_6, 'in_progress'), row(ActivityQuest_7, 'goto'),
-                 row(ActivityQuest_9, 'claimed')])
-    # Not one of today, and one that is done
+    quests_seen(rows(ActivityQuest_6, ActivityQuest_7))
+    # Those are done
     assert not called(ActivityQuest_10) and not called(ActivityQuest_9)
     assert called(ActivityQuest_6) and called(ActivityQuest_11, ActivityQuest_7) and called()
     # Of yesterday
@@ -132,10 +136,15 @@ def test_call_for_open_quests(seen, monkeypatch):
 
 
 def test_a_quest_not_recognised(seen):
-    quests_seen([row(ActivityQuest_1, 'claimed')])
+    quests_seen(rows())
     assert seen
-    quests_seen([row(ActivityQuest_1, 'claimed'), row(None, 'in_progress')])
+    quests_seen([*rows(), row(None, 'in_progress')])
     assert not seen
+    # JP 12-25: the two rows with the blue 向かう were not seen, 農園製作／料理 of the homestead tasks among them
+    quests_seen(rows())
+    quests_seen([r for r in rows(ActivityQuest_10) if r.quest is not ActivityQuest_10])
+    assert not seen
+    quests_seen(rows())
     quests_seen([])
     assert not seen
 

@@ -2,7 +2,8 @@ DailyQuest:
   groups:
     Scheduler: SchedulerEnableU04
   displays:
-    - [ { info: DailyQuest }, Scheduler ]
+    # A card of the Overview cuts the line off, here is more room
+    - [ { info: DailyQuest }, Scheduler, { task: Dashboard, group: DailyLeft } ]
 
 BattlePass:
   groups:

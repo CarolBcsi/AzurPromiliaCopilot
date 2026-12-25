@@ -6,6 +6,8 @@ import functools
 import json
 from pathlib import Path
 
+from module.base.lang import game_lang
+
 ROOT = Path(__file__).resolve().parent
 
 
@@ -32,6 +34,26 @@ def task_name(task, lang='zh-CN'):
 
 def setting_name(group, arg, lang='zh-CN'):
     return _group_texts().get(group, {}).get(arg, {}).get(lang, {}).get('name') or arg
+
+
+def words(lang, zh, en, ja):
+    """
+    Returns:
+        str: The one of `lang`
+    """
+    return {'en-US': en, 'ja-JP': ja}.get(lang, zh)
+
+
+def player_lang(config):
+    """
+    The language of a line that is for the player. The GUI does not tell its own to a task.
+
+    Returns:
+        str: 'en-US' if the messages (通知) are set to English, else the language of the game: 'ja-JP' or 'zh-CN'
+    """
+    if config.cross_get('Notify', 'Notify', 'Language', default='') == 'en-US':
+        return 'en-US'
+    return 'ja-JP' if game_lang() == 'jp' else 'zh-CN'
 
 
 def option_name(group, arg, value, lang='zh-CN'):
