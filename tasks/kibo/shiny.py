@@ -6,9 +6,10 @@ Variants of a species in the client data (numbers of pet.petDailyRefreshProb, te
 1 异色, 2 闪光, 3 闪光异色, 4 星彩, 5 闪光星彩. Names: pet.nameSp「异色小浮蝶」for 异色, pet.petColorName「星彩小浮蝶」
 for 星彩; JP「異彩のハルウ」/「星彩のハルウ」. A name with one of SHINY_WORDS (JP: words_jp.json) is a special kibo.
 
-The other way round is NOT true: of the 196 species that can be 闪光 only the four of FLASH_NAMED have a name for it
-(it says 异色). 库库尔 and 萤萤, seen as 闪光 on 12-25, had their plain name on the plate without any word, only SPECIAL
-above it (plate_word()). A 珍迹 kibo has the plain name of its species too, and that species is what tells it.
+The other way round is NOT true: of the 196 species that can be 闪光 only the four of FLASH_NAMED have a name for it (it
+says 异色). 库库尔, 萤萤, 木灵苞 and 岩甲蜥, seen as 闪光 from 12-22 to 12-25, had their plain name on the plate and no
+word before it, only SPECIAL above it (plate_word()). A 珍迹 kibo has the plain name of its species too, and that
+species is what tells it.
 
 So a plain name is no proof, and neither is a big map without a marker (the markers 9901-9905 look like those of the
 呱呱 letters, not of every special kibo). What proves an ordinary enemy is its group: world_enemy_group.groupType 1 says
@@ -105,8 +106,9 @@ NAME_BEHIND = {
     '电锯螳': 7, '椒鸡': 7, '薇薇安的狮鹫': 7, '三角蜥': 6, '覆甲犰': 6, '竖耳蝠': 6, '烈豹': 6, '蓬尾狐': 6,
     '阿兹莱霆': 6, '角斗蜥': 5, '小芽狐': 5,
 }
-# A 闪光 kibo says its plain name in the middle of its plate, no tag (12-25: 库库尔, 萤萤): only the word SPECIAL above
-# tells. Where that is, px of a plate of normal size: half its width from the middle of the plate, rows from the icon
+# A 闪光 kibo says its plain name in the middle of its plate, no tag (库库尔, 萤萤, 木灵苞, 岩甲蜥): only the word
+# SPECIAL above tells. Where that is, px of a plate of normal size: half its width from the middle of the plate, rows
+# from the icon
 WORD_HALF = 22
 WORD_ROWS = (-19, -8)
 # Something is written there from this share of px on that are light in every channel and lighter than what is around

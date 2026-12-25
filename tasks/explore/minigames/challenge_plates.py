@@ -107,8 +107,9 @@ class PlateGate:
         self.bystanders = False
         # (screenshot, {area, None for the whole field: named tags there}) of the last reading
         self._last = (None, {})
-        # (screenshot, {icon of a plate: plate_reading()}) of the last reading
+        # (screenshot, {icon of a plate: plate_reading()}) of the last reading, and plate_word() of those not read
         self._readings = (None, {})
+        self._words = (None, {})
 
     def hud(self, seen):
         """
@@ -158,6 +159,7 @@ class PlateGate:
     def _is_word_shown(self, image):
         if self._readings[0] is not image:
             self._readings = (image, None if special_plates(image) else {})
+            self._words = (image, {})
         return self._readings[1] is None
 
     def _is_word_near(self, image, plate, named):
@@ -170,10 +172,12 @@ class PlateGate:
         Returns:
             bool: If the word SPECIAL is above the plate, or could be above a name
         """
-        why = self.reading(image, plate)[2]
-        if why not in ('special', 'word'):
-            why = plate_word(image, plate)
-        return why == 'special' or bool(why) and named
+        word = self.reading(image, plate)[2]
+        if word not in ('special', 'word'):
+            if plate.icon not in self._words[1]:
+                self._words[1][plate.icon] = plate_word(image, plate)
+            word = self._words[1][plate.icon]
+        return word == 'special' or bool(word) and named
 
     def is_own(self, image, plate):
         return self.species(image, plate) in self.names.values()
