@@ -29,7 +29,7 @@ from tasks.home.sale import HomeSale
 from tasks.home.scene import HomeExpand
 from tasks.home.tech import HomeTech
 from tasks.home.totem import HomeTotem
-from tasks.kibo.box_full import kibo_box_room, kibo_room_kept
+from tasks.kibo.box_full import NUMBER_ROOM, kibo_box_room, kibo_room_kept, kibo_room_unknown
 
 # With an empty table the first batch is collected early, at most this many times in the pace of the Home task
 HUNGRY_RUNS = 4
@@ -247,9 +247,9 @@ class HomeHatchTask(HomeLoopRun, HomeHatch):
         Take the kibo of the hatcheries and start new eggs.
         """
         self.loop_begin()
-        if kibo_room_kept(self.config):
-            # Hatched eggs wait for room: the player may have made some
-            kibo_box_room(self, kept=True)
+        if kibo_room_kept(self.config, NUMBER_ROOM) or kibo_room_unknown(self.config):
+            # Eggs wait for room: the player may have made some
+            kibo_box_room(self, kept=True, least=NUMBER_ROOM)
         self.hatch()
         if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
             from tasks.home.cards import needs_card_crafting

@@ -2618,8 +2618,36 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     _mg_stars_before = None
     # The tick on the tent, None if it was not read
     _mg_ticked = None
+    # If the game showed that the round was won: the page of its result, or its counter with all there is. A solver that
+    # only takes it for won, as the HUD went at the right moment, leaves it False
+    _mg_proven = False
     # A solver could not get out of its challenge
     _mg_exit_unresolved = False
+
+    def _mg_seen_won(self, spec, before_chests):
+        """
+        The stars of a round are recorded only if the game showed them: 12036 on 12-25 left the area with its second
+        roll, no page and no chest, and was recorded with three stars.
+
+        Returns:
+            bool: By the result (_mg_proven), a chest that stood there after it, or the tick on the tent. False if
+                nobody knows: the challenge stays open, its sign or its tent tells the next visit
+        """
+        if self._mg_proven or self.chest_count > before_chests or self._mg_ticked:
+            return True
+        here = self.minimap.position
+        if (self._mg_ticked is None and self.is_in_main() and not self._mg_exit_unresolved and here is not None
+                and math.dist(here, spec.pos[:2]) <= 40.):
+            from tasks.explore.minigames.marker import log_marker_tick
+
+            if log_marker_tick(self, spec, 'after an end without a result'):
+                # It means all three
+                self._mg_stars = 3
+                return True
+        logger.warning(f'小游戏 {spec.id}：没有看到结算页、宝箱或完成标记，这局不算赢，下次再看 / '
+                       f'Minigame T{spec.type:02d} pl={spec.id}: {self._mg_stars} stars by our own count, but no page '
+                       f'of the result, no chest and no tick: not known, it stays open')
+        return False
 
     def _mg_count_stars(self, stop, spec, res):
         """
@@ -2779,6 +2807,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         res = FAILED
         # A solver that knows the stars of a round sets them
         self._mg_stars = self._mg_stars_before = self._mg_ticked = None
+        self._mg_proven = False
         try:
             from tasks.explore.minigames.rewards import collect_result, has_pending_gold
             from tasks.explore.minigames.photo_marker import FIRE_LOOKOUTS, PHOTO_LOOKOUTS, observe_photo_marker
@@ -2826,7 +2855,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             elif has_pending_gold(self, spec):
                 logger.info(f'T{spec.type:02d} pl={spec.id}: resuming earned three-star rewards')
                 self._mg_dismount()
-                res = collect_result(self, spec, gold=True)
+                res = collect_result(self, spec, gold=True, verified=True)
                 if spec.type == 14 and res != DONE:
                     # 13:36 (mg-altar7) PL12062: a flag set before the parent's 获取 (the challenge was then
                     # abandoned) found no chest. Only such a stale flag is dropped and replayed; one recorded after
@@ -2914,6 +2943,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     self._mg_exit_unresolved = True
         self._mg_stats_record(spec, res)
         if spec.is_three_star:
+            if (self._mg_stars or 0) > (self._mg_stars_before or 0) and not self._mg_seen_won(spec, before_chests):
+                self._mg_stars, res = None, FAILED
             res = self._mg_count_stars(stop, spec, res)
         # A lower-tier reward can advance the regional total without
         # completing our separate three-star objective.
@@ -2929,9 +2960,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def _mg_playable(self, targets) -> list:
         """
         The targets without the scarecrow, as long as its defence has not been won once (scarecrow.PLAYED), and without
-        the pens of 嘟噜回巢 there is no plan for. Nothing is recorded.
+        the pens of 嘟噜回巢 there is no plan for, and the moles with wild kibo beside them. Nothing is recorded.
         """
-        from tasks.explore.minigames import dulu_plan, escort, scarecrow
+        from tasks.explore.minigames import dulu_plan, escort, mole, scarecrow
+
+        beside = [t.ref for t in targets if t.ref in mole.KIBO_BESIDE]
+        if beside:
+            mole.held_back_log(beside)
+            targets = [t for t in targets if t.ref not in beside]
 
         if escort.HERD_PLAN:
             unplanned = [t.ref for t in targets if minigame_spec(t.ref).type == 26 and not dulu_plan.planned(t.ref)]

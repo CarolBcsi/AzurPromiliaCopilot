@@ -104,6 +104,166 @@ class TestRecord:
         assert main.nav_condition('12045#106019#4') is True
         assert storm not in main.nav_gates_closed(100000)
 
+    def test_completed_story_opens_released_gates_only(self, tmp_path, monkeypatch):
+        from module.config import config_file
+        from tasks.story.progress import story_completed, story_condition, story_load, story_save, story_save_completed
+        real = config_file.ConfigFile
+
+        def config_file_tmp(config, name, version=1, folder=None):
+            return real(config, name, version=version, folder=str(tmp_path))
+
+        monkeypatch.setattr(config_file, 'ConfigFile', config_file_tmp)
+        story_save_completed('test')
+        assert story_completed('test') == len(main_chain())
+        assert story_load('test') is None
+
+        done = story_condition('test')
+        assert done('12045#106019#4') is True
+        assert done('12045#106020#11') is True
+        assert done('12045#102035#24') is True
+        assert done('12045#110209#12') is None, 'unreleased quest stays unknown'
+
+        # All quest-cleared New Sprout Valley gates open; permanent wall and post-102035 airship wall remain closed
+        closed_100 = {g.id for g in closed_gates(100000, done)}
+        assert 200943 not in closed_100
+        assert 1800010 not in closed_100
+        assert 1800017 not in closed_100
+        assert 1001409 in closed_100
+        closed_101 = {g.id for g in closed_gates(101000, done)}
+        assert 1400034 in closed_101
+
+        # A future story quest clears completed
+        story_save('test', state(102035, 10203501))
+        assert story_completed('test') == 0
+
+    def test_completed_story_ends_where_the_version_ended(self, tmp_path, monkeypatch):
+        # A later game version makes the chain longer: its new quests are not done because the old last one was
+        from module.config import config_file
+        from tasks.story import progress
+        real = config_file.ConfigFile
+
+        def config_file_tmp(config, name, version=1, folder=None):
+            return real(config, name, version=version, folder=str(tmp_path))
+
+        monkeypatch.setattr(config_file, 'ConfigFile', config_file_tmp)
+        chain = main_chain()
+        monkeypatch.setattr(progress, 'main_chain', lambda: chain[:-2])
+        progress.story_save_completed('test')
+        monkeypatch.setattr(progress, 'main_chain', lambda: chain)
+        done = progress.story_condition('test')
+        assert done(f'2007#{chain[-3]}') is True
+        assert done(f'2007#{chain[-2]}') is None
+        assert done(f'2007#{chain[-1]}') is None
+
+    @image('base/world_day.webp')
+    def test_story_state_saves_completed_only_on_coming_soon(self, main: StoryQuest, tmp_path, monkeypatch):
+        from module.config import config_file
+        from tasks.story.progress import story_completed
+        real = config_file.ConfigFile
+
+        def config_file_tmp(config, name, version=1, folder=None):
+            return real(config, name, version=version, folder=str(tmp_path))
+
+        monkeypatch.setattr(config_file, 'ConfigFile', config_file_tmp)
+        main.story_tracker = lambda: None
+        main.ui_goto_main = lambda: None
+        storm = WorldGate.instances[200943]
+
+        # Mid-story level lock ("暂无该类型的任务") must NOT mark the story completed
+        def fake_empty():
+            main.journal_main_completed = False
+            return None
+
+        main.journal_main = fake_empty
+        assert main.story_state() is None
+        assert story_completed(main.config) == 0
+        assert storm in main.nav_gates_closed(100000)
+
+        # End-of-story notice ("敬请期待") saves completed and refreshes nav_story
+        def fake_completed():
+            main.journal_main_completed = True
+            return None
+
+        main.journal_main = fake_completed
+        assert main.story_state() is None
+        assert story_completed(main.config) == len(main_chain())
+        assert storm not in main.nav_gates_closed(100000)
+        assert WorldGate.instances[1800017] not in main.nav_gates_closed(100000)
+
+    def test_teleport_floor_opens_gates_without_story_file(self, tmp_path, monkeypatch):
+        from module.config import config_file
+        from tasks.story.progress import story_condition, story_save
+        real = config_file.ConfigFile
+
+        def config_file_tmp(config, name, version=1, folder=None):
+            return real(config, name, version=version, folder=str(tmp_path))
+
+        monkeypatch.setattr(config_file, 'ConfigFile', config_file_tmp)
+
+        # Early New Sprout Valley node alone must NOT open Jiying Canyon gates
+        config_file_tmp('test', 'teleports').save({'locked': {}, 'activated': [1000002]})
+        done = story_condition('test')
+        assert {g.id for g in closed_gates(100000, done)} >= {200943, 1800010, 1800017}
+
+        # Activated node inside Jiying air wall opens storm wall (200943), keeps later poison zones (1800010/1800017) up
+        config_file_tmp('test', 'teleports').save({'locked': {}, 'activated': [1000005]})
+        done = story_condition('test')
+        closed_100 = {g.id for g in closed_gates(100000, done)}
+        assert 200943 not in closed_100
+        assert {1800010, 1800017} <= closed_100
+
+        # Any activated Fris (101000) teleport proves all of New Sprout Valley is done,
+        # while keeping the Fris airship wall (1400034) up
+        config_file_tmp('test', 'teleports').save({'locked': {}, 'activated': [1010003]})
+        done = story_condition('test')
+        closed_100 = {g.id for g in closed_gates(100000, done)}
+        assert not ({200943, 1800010, 1800017} & closed_100)
+        assert 1001409 in closed_100
+        assert done('12045#102035#24') is None
+        assert 1400034 in {g.id for g in closed_gates(101000, done)}
+
+        # Stale story.json lagging behind Fris teleports must neither re-lock 100000 nor assert False on 102035
+        story_save('test', state(106016, 1620))
+        done = story_condition('test')
+        assert not ({200943, 1800010, 1800017} & {g.id for g in closed_gates(100000, done)})
+        assert done('12045#102035#24') is None
+        assert 1400034 in {g.id for g in closed_gates(101000, done)}
+
+    @image('base/world_day.webp')
+    def test_world_teleports_save_refreshes_nav_story(self, main: StoryQuest, tmp_path, monkeypatch):
+        from module.config import config_file
+        from tasks.map.world.teleports import TeleportRecord
+        real = config_file.ConfigFile
+
+        def config_file_tmp(config, name, version=1, folder=None):
+            return real(config, name, version=version, folder=str(tmp_path))
+
+        monkeypatch.setattr(config_file, 'ConfigFile', config_file_tmp)
+        storm = WorldGate.instances[200943]
+        assert storm in main.nav_gates_closed(100000)
+
+        record = TeleportRecord(config_file_tmp(main.config, 'teleports'))
+        main.teleports_activated = {Teleport.find(1010003)}
+        main.world_teleports_save(record)
+        assert storm not in main.nav_gates_closed(100000)
+        assert WorldGate.instances[1800017] not in main.nav_gates_closed(100000)
+
+    @image('story/journal_side.webp')
+    def test_journal_main_completed_flag(self, main: StoryQuest, monkeypatch):
+        from tasks.story import journal as journal_mod
+        main.ui_ensure = lambda page: None
+        monkeypatch.setattr(journal_mod.QUEST_TAB, 'set', lambda state, main: True)
+        main.journal_main_read = lambda: None
+        main.device.screenshot = lambda: main.device.image
+
+        monkeypatch.setattr(journal_mod.OCR_JOURNAL_EMPTY, 'ocr_single_line', lambda img: '暂无该类型的任务')
+        assert main.journal_main(skip_first_screenshot=False) is None
+        assert main.journal_main_completed is False
+
+        monkeypatch.setattr(journal_mod.OCR_JOURNAL_EMPTY, 'ocr_single_line', lambda img: '敬请期待')
+        assert main.journal_main(skip_first_screenshot=False) is None
+        assert main.journal_main_completed is True
+
 
 class TestResolve:
     @image('base/world_day.webp')

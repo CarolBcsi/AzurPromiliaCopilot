@@ -34,9 +34,10 @@ from tasks.daily.keywords import ActivityQuest_6, ActivityQuest_7, ActivityQuest
 from tasks.explore.region_plan import ExplorePanelStore
 from tasks.gather.gather import EGG_THRESHOLD, Gather
 from tasks.home.cards import needs_card_crafting
-from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_room, kibo_room_kept
+from tasks.kibo.box_full import (
+    BOX_FULL_DELAY, kibo_box_room, kibo_room_kept, kibo_room_special, kibo_room_unknown)
 from tasks.kibo.catch_record import first_catches
-from tasks.kibo.collect import collect_blockers, collect_stops, stops_for_team
+from tasks.kibo.collect import SPECIAL_ROOM_TEXT, collect_blockers, collect_stops, stops_for_team
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
 from tasks.kibo.kibo import KiboCatch
@@ -47,7 +48,6 @@ from tasks.map.route.extra import (
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.record import RouteRecord
 from tasks.kibo.target import LEVEL_MARGIN
-from tasks.trial.level import level_name
 from tasks.world.keywords import WorldBoss
 
 VALLEY, VILLAGE, CITY = 100000, 200000, 101000
@@ -67,9 +67,13 @@ EGG_PLANES = {301: VALLEY, 302: CITY}
 EGGS_SHOWN = 2
 # Metres from a stop to a nest that is looked at before going on: ten seconds by air
 NEST_NEAR_M = 60.
-# Share of the eggs of a map that hatch a species never star-linked, with less its nests are left alone: 燃喵 is in one
-# egg of 2000 of 新芽山谷
-NEST_CHANCE = 0.01
+# Measured on 12-25: seconds a nest takes on the round over a map and beside a stop, and the share of them with an egg
+# (11 of 24, the others were picked or empty)
+NEST_SECONDS, NEST_SIDE_SECONDS = 47, 39
+NEST_FILLED = 0.45
+# New species a minute the eggs of a map have to bring, one in twenty minutes: with less the round ends early. A camp
+# brought 0.25 that evening, the 16 minutes at the nests after it 0.03. Gather picks eggs up too
+NEST_FLOOR = 0.05
 # One try at a world boss for its species: seconds after which no new visit is started, and tries a day
 BOSS_SECONDS = 600
 BOSS_TRIES = 2
@@ -255,7 +259,7 @@ def collect_settings_changed(config):
 def collect_planes(order, counts, area='all'):
     """
     Args:
-        order (str): 'lowest', 'valley' or 'city'
+        order (str): 'lowest', 'valley' or 'city'; 'fastest' as 'lowest', see KiboCollectMixin.collect_fastest()
         counts (callable): KiboSpecies id -> star-link catches or None
         area (str): Key of AREAS
 
@@ -535,18 +539,32 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         logger.info(f'[KiboCollect] {boss.cn}: {"caught" if caught else "not caught"}')
         return bool(caught)
 
+    def nest_chances(self, plane, first):
+        """
+        Returns:
+            dict[int, float]: Species of `first` -> chance that an egg of the map hatches it
+        """
+        chances = nest_hatch_chances(plane, (self.kibo_map_levels or {}).get(plane) or 0)
+        return {s: chance for s, chance in chances.items() if s in first}
+
+    def nest_pace(self, plane, first, seconds=NEST_SECONDS):
+        """
+        Returns:
+            float: New species a minute the nests of the map bring, at so many seconds for each
+        """
+        return sum(self.nest_chances(plane, first).values()) * NEST_FILLED * 60 / seconds
+
     def nest_planes(self, first):
         """
         Args:
             first (set[int]): Species never star-linked
 
         Returns:
-            list[int]: Chosen maps whose eggs hatch one of them often enough (NEST_CHANCE)
+            list[int]: Chosen maps whose eggs hatch them fast enough (NEST_FLOOR)
         """
         if not self.config.KiboCollect.WildEggs:
             return []
-        return [plane for plane in AREAS[self.config.KiboCollect.Area]
-                if sum(chance for s, chance in nest_hatch_chances(plane).items() if s in first) >= NEST_CHANCE]
+        return [plane for plane in AREAS[self.config.KiboCollect.Area] if self.nest_pace(plane, first) >= NEST_FLOOR]
 
     def nests_open(self, planes):
         """
@@ -558,12 +576,14 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
 
     def collect_stop_left(self, stop):
         """
-        The nests a few seconds from the stop.
+        The nests a few seconds from the stop, if they bring as many new species a minute as the stops do.
         """
+        if not self.config.KiboCollect.WildEggs or stop.plane not in AREAS[self.config.KiboCollect.Area]:
+            return
         if self.world_held or self.minimap.plane != stop.plane or self.minimap.position is None:
             return
         first = self.kibo_collect_wanted(collect_species(self.config.KiboCollect.Scope), 1)[0]
-        if stop.plane not in self.nest_planes(first):
+        if self.nest_pace(stop.plane, first, NEST_SIDE_SECONDS) < max(NEST_FLOOR, self.collect_pace):
             return
         here = self.minimap.position
         near = [nest for nest in self.nests_open([stop.plane])
@@ -620,18 +640,25 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             in: page_main
             out: page_main
         """
-        planes = self.nest_planes(first)
-        planes = [plane for plane in planes if self.nests_open([plane])]
-        if not planes or time_up(self.kibo_collect_deadline):
+        if not self.config.KiboCollect.WildEggs or time_up(self.kibo_collect_deadline):
             return
-        teleports = self.world_teleports_load()
-        for plane in planes:
-            level = (self.kibo_map_levels or {}).get(plane) or self.map_level_get(plane)
-            chances = {s: chance for s, chance in nest_hatch_chances(plane, level).items() if s in first}
+        worth = self.nest_planes(first)
+        planes = []
+        for plane in AREAS[self.config.KiboCollect.Area]:
+            chances, nests = self.nest_chances(plane, first), self.nests_open([plane])
+            if not chances or not nests:
+                continue
             names = ', '.join(f'{KiboSpecies.instances[s].cn} {chance:.1%}'
                               for s, chance in sorted(chances.items(), key=lambda pair: -pair[1]))
-            logger.info(f'[KiboCollect] {MapPlane.find(plane).cn} {level_name(level)}: {len(self.nests_open([plane]))} '
-                        f'nests to look at, {sum(chances.values()):.0%} of their eggs hatch a new species: {names}')
+            logger.info(f'[KiboCollect] {MapPlane.find(plane).cn}: {len(nests)} nests, {sum(chances.values()):.0%} of '
+                        f'their eggs hatch a new species, {self.nest_pace(plane, first):.2f} a minute: {names}')
+            if plane in worth:
+                planes.append(plane)
+            else:
+                logger.info(f'[KiboCollect] 太慢，不去捡蛋 / left alone, less than {NEST_FLOOR} a minute')
+        if not planes:
+            return
+        teleports = self.world_teleports_load()
         eggs = self.gather_eggs(planes, RouteRecord.for_config(self.config.config_name), self.kibo_collect_deadline)
         self.nest_eggs += eggs
         turn_found(self.config, eggs)
@@ -663,8 +690,10 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             ConfigFile(self.config, 'kibo_collect_settings').save({key: getattr(config, key) for key in self.SETTINGS})
         species = collect_species(config.Scope)
         self.collect_counts_read(species)
-        # While the last places are kept it is asked before the plan: all houses are counted then
-        room = config.Goal > 1 and kibo_room_kept(self.config) and kibo_box_room(self, kept=True)
+        # While the last places are kept, or it is not known how many are left, it is asked before the plan: all houses
+        # are counted then
+        unknown = kibo_room_unknown(self.config)
+        room = config.Goal > 1 and (unknown or kibo_room_kept(self.config)) and kibo_box_room(self, kept=True)
         goal = self.collect_goal()
         first, more = self.kibo_collect_wanted(species, goal)
         blocked = self.collect_report(species, goal)
@@ -686,28 +715,37 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             self.config.task_delay(server_update=True if soon else 'weekday1-04:00')
             return
 
-        # Without room no camp is worth the way. The nests are: eggs have a bag of their own
-        full = bool(catchable or bosses) and not (room or kibo_box_room(self))
+        # Without room nothing is worth the way: a hatched kibo needs its place like a caught one
+        full = not (room or kibo_box_room(self, kept=unknown or kibo_room_special(self.config)))
         if full:
-            logger.warning('[KiboCollect] 奇波小屋满了，不去营地，只看蛋窝 / no room for kibo, only the nests')
-            catchable, bosses = set(), []
+            logger.warning('[KiboCollect] 奇波小屋满了，等有空位再抓 / no room for kibo, nothing to do until there is')
+        elif kibo_room_special(self.config):
+            logger.info(SPECIAL_ROOM_TEXT)
+            full = True
         self.map_level_restore()
         self.ui_goto_main()
+        if full:
+            self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
+            return
         self.kibo_caught = 0
         self.nest_eggs, self.nests_missed = 0, frozenset()
-        self.kibo_boss_no_card = False
+        self.kibo_boss_no_card = self.kibo_box_full = False
         self.kibo_follower_was_out = None
         self.collect_gains = species_gains(ExplorePanelStore.for_config(self.config))
         self.kibo_collect_deadline = TurnLimit(self.config, config.TimeLimit * 60).start()
         # Before the camps, their results are those the schedule goes by
         for boss in filter(self.collect_boss_open, bosses):
-            if time_up(self.kibo_collect_deadline):
+            if self.kibo_box_full or time_up(self.kibo_collect_deadline):
                 break
             self.collect_boss(boss)
-        self.kibo_collect(
-            catchable, goal=goal, card=config.Card, reserve=config.CardReserve,
-            planes=collect_planes(config.MapOrder, self.kibo_catch_record().count, config.Area))
-        self.kibo_box_full |= full
+            if not self.kibo_box_full and kibo_room_special(self.config):
+                logger.info(SPECIAL_ROOM_TEXT)
+                self.kibo_box_full = True
+        if not self.kibo_box_full:
+            self.kibo_collect(
+                catchable, goal=goal, card=config.Card, reserve=config.CardReserve,
+                planes=collect_planes(config.MapOrder, self.kibo_catch_record().count, config.Area),
+                fastest=config.MapOrder == 'fastest')
         if self._farm_full:
             # Their own number, from their codex pages. One the codex does not have was never caught, that was another
             codex = CodexRecord.for_config(self.config)
@@ -716,8 +754,10 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             self._catch_record = None
         goal = self.collect_goal()
         first = self.kibo_collect_wanted(species, goal)[0]
-        self.collect_nests(first)
-        nests_left = bool(self.nests_open(self.nest_planes(first)))
+        nests_left = False
+        if not self.kibo_box_full:
+            self.collect_nests(first)
+            nests_left = bool(self.nests_open(self.nest_planes(first)))
         # Of the maps not chosen: only the progress on the dashboard needs them
         self.collect_pages_read(self.collect_unread(species), Timer(CODEX_CHECK_SECONDS).start())
         blocked = self.collect_report(species, goal)
@@ -732,7 +772,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         """
         Args:
             rest (bool): If nothing is left that can be caught today
-            nests_left (bool): If there are nests this run did not get to, they need no card and no room
+            nests_left (bool): If there are nests this run did not get to, they need no card
         """
         if self.nest_eggs:
             logger.attr('NestEggs', self.nest_eggs)

@@ -34,7 +34,7 @@ from tasks.combat.squad_record import team_level
 from tasks.daily.calls import quests_call
 from tasks.daily.keywords import ActivityQuest_6, ActivityQuest_7, ActivityQuest_11
 from tasks.home.cards import needs_card_crafting
-from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_room, kibo_room_kept
+from tasks.kibo.box_full import BOX_FULL_DELAY, NUMBER_ROOM, kibo_box_room, kibo_room_kept
 from tasks.kibo.catch_record import first_catches
 from tasks.kibo.catch import CROSSHAIR, KNOCK_OUTS, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
@@ -275,7 +275,8 @@ class KiboCatch(
         Returns:
             bool: False if the last places of the house are kept and nothing of this run would be a first catch
         """
-        if not kibo_room_kept(self.config) or first_catches(self.config, self.kibo_run_species(mode)):
+        least = NUMBER_ROOM if mode == 'codex' else 0
+        if not kibo_room_kept(self.config, least) or first_catches(self.config, self.kibo_run_species(mode)):
             return True
         logger.warning('奇波小屋剩下的空位留给特殊奇波，要抓的都星结过了，等你腾出位置 / '
                        'The last places are kept for special kibo, and what is wanted was caught before')
@@ -1199,7 +1200,7 @@ class KiboCatch(
         self.kibo_record = record
         self.kibo_follower_was_out = None
         self._kibo_card_min = {}
-        self.kibo_first_only = kibo_room_kept(self.config)
+        self.kibo_first_only = kibo_room_kept(self.config, NUMBER_ROOM)
         on_way = self.kibo_on_way
         self.kibo_on_way = on_way or 'catch'
         try:
@@ -1323,7 +1324,8 @@ class KiboCatch(
                            'all over the map. Choose 定点刷种 to farm one species')
 
         if not (mode == 'farm' and self.config.KiboCatch.FarmAction == 'hunt') and not (
-                kibo_box_room(self, kept=True) and self.kibo_room_for(mode)):
+                kibo_box_room(self, kept=True, least=NUMBER_ROOM if mode == 'codex' else 0)
+                and self.kibo_room_for(mode)):
             self.ui_goto_main()
             self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
             return

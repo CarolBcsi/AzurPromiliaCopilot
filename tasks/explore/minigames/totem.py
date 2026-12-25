@@ -289,6 +289,7 @@ def _finish_stack(ui, spec, total):
                 return FAILED
             from tasks.explore.minigames.totem_demolish import remember_stack
 
+            ui._mg_proven = True
             ui._mg_stars = 3 if gold else min(2, sum(score_seen >= score for score in spec.scores))
             before = getattr(ui, 'chest_count', 0)
             result = collect_result(ui, spec, gold=gold)

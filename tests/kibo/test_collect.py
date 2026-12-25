@@ -361,6 +361,45 @@ class TestRun:
         run.nav_fly_has_stamina = False
         assert run.collect_pick(*value) is there
 
+    def test_fastest_map_first(self, tmp_path):
+        run, state, valley = _Run(tmp_path, {}), FarmState(), 100000
+        # One far stop for a new species, against five of one other species and two of a third on the other map
+        far = [stop('far', {HEAVY: 1.}, metres=900.)]
+        near = [stop(f'near{k}', {SMALL: 1.}, (30. * k, 0.), plane=valley) for k in range(5)]
+        near += [stop(f'float{k}', {500518: 1.}, (30. * k, 40.), plane=valley) for k in range(2)]
+
+        def order(stops, first, more=frozenset()):
+            return run.collect_fastest(stops, (FRIS, valley), state, set(first), set(more))
+        wanted = {HEAVY, SMALL, 500518}
+        assert order(far + near, wanted) == (valley, FRIS)
+        # A species is new once: five stops of one bring less than one stop each of five
+        five = [500516, 500517, 500518, SMALL, HEAVY]
+        each = [stop(f'near{k}', {s: 1.}, (30. * k, 0.), plane=valley) for k, s in enumerate(five)]
+        assert 0 < run.collect_rate(near[:5], state, {SMALL}, set()) < run.collect_rate(each, state, set(five), set())
+        assert run.collect_rate([], state, wanted, set()) == 0
+        # Nothing new on the other map: it waits, whatever second catches it has
+        assert order(far + near, {HEAVY}, {SMALL, 500518}) == (FRIS, valley)
+        # Nothing new on either: by the second catches
+        assert order(far + near, (), wanted) == (valley, FRIS)
+        # Nothing at all: as the maps came
+        assert order(far + near, ()) == (FRIS, valley)
+
+    def test_run_starts_with_the_fastest_map(self, tmp_path, monkeypatch):
+        import tasks.kibo.collect as collect
+        stops = [stop('far', {HEAVY: 1.}, metres=900.), stop('near', {SMALL: 1.}, (10., 0.), plane=100000)]
+        monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(), planes=(), trial=None: list(stops))
+        for fastest, visited in ((False, ['far', 'near']), (True, ['near', 'far'])):
+            run = _Run(tmp_path / str(fastest), {'near': [SMALL], 'far': [HEAVY]})
+            run.kibo_collect({SMALL, HEAVY}, goal=1, planes=(FRIS, 100000), fastest=fastest)
+            assert run.visited == visited
+
+    def test_stops_with_the_last_places(self, tmp_path, stops, monkeypatch):
+        import tasks.kibo.collect as collect
+        run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY]})
+        monkeypatch.setattr(collect, 'kibo_room_special', lambda config: run.cards > 0)
+        assert run.kibo_collect({SMALL, HEAVY}, goal=1) == 1
+        assert run.visited == ['near'] and run.kibo_box_full
+
     def test_plan_in_the_log(self, tmp_path, stops, monkeypatch):
         lines = []
         monkeypatch.setattr('tasks.kibo.farm.logger.info', lines.append)

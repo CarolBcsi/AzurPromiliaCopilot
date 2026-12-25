@@ -298,9 +298,12 @@ class TestCounts:
 
 
 class TestNests:
+    # 摩空球 and 椒鸡, in one egg of six of 弗利斯城邦 together, in none of 新芽山谷. 燃喵 is in one of 70, and of 1100
+    BIRDS, CAT = {500371, 500817}, 500214
+
     @pytest.fixture
     def task(self, monkeypatch, tmp_path):
-        """燃喵 was never star-linked, an egg of 弗利斯城邦 can hatch it"""
+        """The two birds were never star-linked"""
         monkeypatch.setattr(collector.RouteRecord, 'for_config', lambda config: RouteRecord(
             ConfigFile('t', 'route', folder=str(tmp_path))))
 
@@ -324,29 +327,49 @@ class TestNests:
             def world_teleports_save(self, record):
                 pass
 
-            def map_level_get(self, plane):
-                return 2
-
             def gather_eggs(self, planes, record, deadline, guide=False):
                 self.gathered = planes
                 for nest in record.filter(reborn_egg_targets(planes[0])):
                     record.done(nest)
                 record.save()
                 return 7
-        task = Task(wanted=({500214}, set()))
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui, **kwargs: True)
+        task = Task(wanted=(self.BIRDS, set()))
         task.minimap = SimpleNamespace(plane=CITY, position=None)
         task.config.KiboCollect.WildEggs = True
         task.config.KiboCollect.Area = 'city'
         return task
 
     def test_maps(self, task):
-        assert task.nest_planes({500214}) == [CITY]
-        # 炎豹 is in no egg. 燃喵 is in a rare one of 新芽山谷, that is no reason to go there
-        assert task.nest_planes({500215}) == [] and 0 < nest_hatch_chances(VALLEY)[500214] < collector.NEST_CHANCE
+        assert task.nest_planes(self.BIRDS) == [CITY] and task.nest_planes(self.BIRDS | {self.CAT}) == [CITY]
+        # 炎豹 is in no egg. For 燃喵 alone she would look at nests for more than two hours
+        assert task.nest_planes({500215}) == task.nest_planes({self.CAT}) == []
+        assert 0 < task.nest_pace(VALLEY, {self.CAT}) < task.nest_pace(CITY, {self.CAT}) < collector.NEST_FLOOR / 5
+        # The evening of 12-25: 6% of the eggs, and 47 seconds a nest
+        assert 0.02 < task.nest_pace(CITY, {500713, self.CAT}) < 0.04
         task.config.KiboCollect.Area = 'valley'
-        assert task.nest_planes({500214}) == []
+        assert task.nest_planes(self.BIRDS) == []
         task.config.KiboCollect.Area, task.config.KiboCollect.WildEggs = 'city', False
-        assert task.nest_planes({500214}) == []
+        assert task.nest_planes(self.BIRDS) == []
+
+    def test_a_better_camp_comes_first(self, task):
+        """The nests beside a stop bring 0.11 new species a minute"""
+        task.minimap.position = reborn_egg_targets(CITY)[0].position
+        task.collect_pace = 0.25
+        task.collect_stop_left(SimpleNamespace(plane=CITY))
+        assert task.visited == ()
+        task.collect_pace = 0.08
+        task.collect_stop_left(SimpleNamespace(plane=CITY))
+        assert task.visited
+
+    def test_few_new_ones_left(self, task):
+        """The round ends early: 燃喵 has camps, the nests bring it too rarely"""
+        task.wanted = ({self.CAT}, set())
+        task.gathered, task.minimap.position = None, reborn_egg_targets(CITY)[0].position
+        task.run()
+        task.collect_stop_left(SimpleNamespace(plane=CITY))
+        assert task.runs and task.gathered is None and task.visited == ()
+        assert task.delays == [{'minute': collector.NEXT_RUN, 'server_update': True}]
 
     def test_close_to_a_stop(self, task):
         nests = reborn_egg_targets(CITY)
@@ -396,8 +419,8 @@ class TestNests:
         assert task.delays == [{'minute': collector.NEXT_RUN, 'server_update': True}]
 
     def test_only_nests_left(self, task):
-        """燃喵 can not be caught now: the nests are looked at, then the next day looks again"""
-        task.blocked = {500214: 'boss'}
+        """The birds can not be caught now: the nests are looked at, then the next day looks again"""
+        task.blocked = dict.fromkeys(self.BIRDS, 'boss')
         task.run()
         assert task.runs[0][0] == set() and task.gathered == [CITY] and task.delays == [{'server_update': True}]
         task.gathered = None
@@ -405,43 +428,34 @@ class TestNests:
         assert len(task.runs) == 1 and task.gathered is None and task.delays == [{'server_update': True}] * 2
 
     def test_box_full(self, task):
-        # Eggs have a bag of their own
+        # A hatched kibo needs its place too: the round ends at once, with nests open that are worth it
         task.kibo_collect = lambda species, **kwargs: setattr(task, 'kibo_box_full', True)
+        task.gathered = None
         task.run()
-        assert task.gathered == [CITY] and task.delays == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
+        assert task.gathered is None and task.nests_open(task.nest_planes(self.BIRDS))
+        assert task.delays == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
 
-    def test_no_camps_without_room(self, task, monkeypatch):
-        asked, room = [], []
-        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui, **kwargs: asked.append(ui) or bool(room))
-        task.wanted = ({3, 500214}, set())
-        # The run begins with a clean state
-        task.kibo_collect = lambda species, **kwargs: (task.runs.append(species), setattr(task, 'kibo_box_full', False))
-        for _ in range(2):
-            # The nests are done by the second one
-            task.run()
-        retry = {'minute': collector.BOX_FULL_DELAY, 'server_update': True}
-        assert task.runs == [set()] * 2 and task.gathered == [CITY] and task.delays == [retry] * 2
-        assert len(asked) == 2
+    def test_nothing_without_room(self, task, monkeypatch):
+        room, retry = [], {'minute': collector.BOX_FULL_DELAY, 'server_update': True}
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui, **kwargs: bool(room))
+        task.gathered = None
+        task.run()
+        # Only nests are left, no room for what hatches either
+        task.blocked = dict.fromkeys(self.BIRDS, 'boss')
+        task.run()
+        assert task.runs == [] and task.gathered is None and task.delays == [retry] * 2
         room.append(1)
+        task.blocked = {}
         task.run()
-        assert task.runs[-1] == {3, 500214} and task.delays[-1] == {'minute': collector.NEXT_RUN, 'server_update': True}
-        # Nothing to catch: no look at the houses
-        task.blocked = {3: 'boss', 500214: 'boss'}
-        task.run()
-        assert len(asked) == 3
+        assert task.runs[0][0] == self.BIRDS and task.gathered == [CITY] and task.delays[2:] == [
+            {'minute': collector.NEXT_RUN, 'server_update': True}]
 
-    def test_no_room_and_nests_left(self, task, monkeypatch):
-        """The time is up at the nests: the next slice goes on with them, still without a camp"""
-        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: False)
+    def test_time_up_at_the_nests(self, task, monkeypatch):
+        """The next slice goes on with them"""
         monkeypatch.setattr(collector, 'turn_delay', lambda config, more: config.task_delay(more=more))
-        task.kibo_collect = lambda species, **kwargs: (task.runs.append(species), setattr(task, 'kibo_box_full', False))
-        nests, task.collect_nests = task.collect_nests, lambda first: setattr(task.kibo_collect_deadline, 'limit', 0)
+        task.collect_nests = lambda first: setattr(task.kibo_collect_deadline, 'limit', 0)
         task.run()
-        assert task.runs == [set()] and task.delays == [{'more': True}]
-        task.collect_nests = nests
-        task.run()
-        assert task.runs == [set()] * 2 and task.gathered == [CITY]
-        assert task.delays[1:] == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
+        assert task.delays == [{'more': True}]
 
 
 class TestBosses:
@@ -465,7 +479,7 @@ class TestBosses:
                 self.runs.append(('boss', species, kwargs))
                 assert self.farm_cards_only and self.kibo_farm_deadline.limit == collector.BOSS_SECONDS
                 # Written before the fight
-                assert self.state.missed == {'boss:1011012': collector.BOSS_TRIES}
+                assert self.state.missed[f'boss:{kwargs["boss_id"]}'] == collector.BOSS_TRIES
                 result = self.results.pop(0)
                 if result == 'error':
                     raise GameStuckError
@@ -482,7 +496,7 @@ class TestBosses:
                 self.runs.append(('camps', species))
 
         monkeypatch.setattr(collector, 'team_level', lambda config: 80)
-        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: True)
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui, **kwargs: True)
         task = Task(blocked={self.MONKEY: 'boss'}, wanted=({self.MONKEY, 3}, set()))
         task.state, task.levels_read = FarmState(), 0
         task.config.KiboCollect.Bosses = True
@@ -561,9 +575,35 @@ class TestBosses:
         assert task.levels_read == reads and [run[0] for run in task.runs].count('boss') == fights
 
     def test_no_room(self, task, monkeypatch):
-        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: False)
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui, **kwargs: False)
         task.run()
-        assert task.runs == [('camps', set())]
+        assert task.runs == []
+
+    def two_bosses(self, task):
+        both = {self.MONKEY, self.NIGHT}
+        task.blocked, task.wanted, task.results = dict.fromkeys(both, 'boss'), (both | {3}, set()), ['caught'] * 2
+
+    def test_a_boss_after_the_other(self, task):
+        self.two_bosses(task)
+        task.run()
+        assert [run[0] for run in task.runs] == ['boss', 'boss', 'camps']
+
+    def test_the_last_place_went_to_a_boss(self, task):
+        """No camp and no second boss after it"""
+        boss = task.collect_boss
+        task.collect_boss = lambda b: (boss(b), setattr(task, 'kibo_box_full', True))
+        self.two_bosses(task)
+        task.run()
+        assert [run[0] for run in task.runs] == ['boss']
+        assert task.delays == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
+
+    def test_a_boss_took_the_third_last_place(self, task, monkeypatch):
+        """The last two are for special kibo: none for the second boss"""
+        monkeypatch.setattr(collector, 'kibo_room_special', lambda config: bool(task.runs))
+        self.two_bosses(task)
+        task.run()
+        assert [run[0] for run in task.runs] == ['boss']
+        assert task.delays == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
 
 
 class TestSchedule:
