@@ -32,6 +32,8 @@ MIDDLE = .6
 REACH = 1.2
 # What a metre beside a wall or an edge counts
 CLOSE = 2.
+# So much down to the next cell she slides, whatever is uphill of her
+SLIDE = .15
 MOVES = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
 
 
@@ -124,8 +126,8 @@ class Ways:
                 def take(values, at=at):
                     return np.take_along_axis(values, at, 2)[..., 0]
 
-                # Down an edge her middle has to have room, on the same floor all of her
-                falls = take(floors) < y[..., 0] - STEP
+                # Down an edge or a steep bank her middle has to have room, on the same floor all of her
+                falls = take(floors) < y[..., 0] - SLIDE
                 ok = (layer >= 0) & ~f.none[:, :, k] & (take(roof) >= y[..., 0] + BODY) & (falls | take(free))
                 to[:, :, k] = np.where(ok, take(there), -1)
             if dj:
@@ -474,7 +476,8 @@ class Planner:
             y, cell = level * LEVEL, self.cell(at)
             took = self.taken(*self._spot(cell), self.height(at), self.height(at) + self.lift)
             for move in self._glides(cell, level):
-                yield Move(LIFT_TIME + move.seconds, move.node, took | move.seeds, (('lift', at, at, y), *move.steps), 0.)
+                steps = ('lift', at, at, y), *move.steps
+                yield Move(LIFT_TIME + move.seconds, move.node, took | move.seeds, steps, 0.)
         for level, nodes in self.by_level.items():
             far = dist[nodes]
             if not np.isfinite(far).any():
