@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
 from tasks.combat import boss_daily
 from tasks.combat.boss_catch import BossCatchOutcome
@@ -565,6 +566,12 @@ def test_the_own_kibo_is_put_away_before_the_walk_to_a_boss(monkeypatch, kind, i
     assert BossDaily.farm_goto_spot is KiboCatch.farm_goto_spot
 
 
+def _away_from_the_reset():
+    """The present, but not just before 04:00: the clock of a test runs on, a new game day has all bosses again"""
+    now = time.time()
+    return now if server_day(now) == server_day(now + 4 * 3600) else now - 4 * 3600
+
+
 def _run_task(runner, monkeypatch, clock, bosses, **settings):
     """run() of the task on the clock of the test"""
     runner.config.BossDaily = SimpleNamespace(**{
@@ -592,7 +599,7 @@ def _run_task(runner, monkeypatch, clock, bosses, **settings):
 ])
 def test_a_locked_boss_does_not_end_the_others(tmp_path, monkeypatch, settings, status, before, runs):
     # 森彩灵蝶 behind a region that is not open: run() counts it, without a clear for ever, the sweep has no way to it
-    clock = [time.time()]
+    clock = [_away_from_the_reset()]
     runner, _, daily, _, _, visits = _make_runner(
         tmp_path, monkeypatch, {1001002: [BossCatchOutcome(status=status) for _ in range(9)]}, clock)
     region = WorldBoss.instances[1001004].region_id
@@ -607,7 +614,7 @@ def test_a_locked_boss_does_not_end_the_others(tmp_path, monkeypatch, settings, 
 
 
 def test_a_run_that_went_nowhere_is_not_due_at_once(tmp_path, monkeypatch):
-    clock = [time.time()]
+    clock = [_away_from_the_reset()]
     runner, _, _, _, _, visits = _make_runner(tmp_path, monkeypatch, {}, clock)
     monkeypatch.setattr(runner, '_farm_select', lambda *args: (None, 0.))
     assert _run_task(runner, monkeypatch, clock, ('WorldBoss_1001002',)) == {'minute': 30, 'server_update': True}
@@ -620,7 +627,7 @@ def test_a_run_that_went_nowhere_is_not_due_at_once(tmp_path, monkeypatch):
     ('look_only', 'looked', 1, 1), ('look_only', 'looked', BOSS_DAILY_LIMIT, 0),
 ])
 def test_look_only_goes_to_a_boss_beaten_by_hand(tmp_path, monkeypatch, action, status, by_hand, visited):
-    clock = [time.time()]
+    clock = [_away_from_the_reset()]
     runner, _, daily, _, _, visits = _make_runner(
         tmp_path, monkeypatch, {1001002: [BossCatchOutcome(status=status)]}, clock)
     daily.add(1001002, delta=by_hand, now=clock[0])
