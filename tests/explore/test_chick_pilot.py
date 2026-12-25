@@ -10,7 +10,7 @@ from tasks.explore.minigames import chick, chick_field
 from tasks.explore.minigames.chick_feet import Feet
 from tasks.explore.minigames.chick_field import CELL, NONE, Field
 from tasks.explore.minigames.chick_pilot import LATE, ROUND, Compass, Motion, Pilot
-from tasks.explore.minigames.chick_plan import Planner
+from tasks.explore.minigames.chick_plan import EDGE, Planner
 from tasks.explore.minigames.data import minigame_specs
 
 SPEC = SimpleNamespace(id=1, plane=100000, pos=(0., 0., 50.))
@@ -318,6 +318,155 @@ def test_the_motion_counts_a_push_from_when_it_shows():
     assert motion.at(12.) == pytest.approx((2.5, 0.))
 
 
+@pytest.mark.parametrize('late', (.15, .3, .5))
+def test_the_motion_learns_how_late_a_push_shows(late):
+    # Another emulator or a phone: with .15 s too much she turned a metre before every corner
+    motion, way = Motion(), [(0., 90.), (1., 0.), (2.1, 90.), (3., None), (3.6, 180.), (4.5, 270.), (5.7, 0.)]
+    place, now = (0., 0.), 0.
+    motion.fix(place, now)
+    while now < 6.5:
+        # What she does shows after `late`, and a reading is some centimetres off
+        for begun, angle in way:
+            if now - .1 < begun <= now + 1e-9:
+                motion.push(begun, angle, 5.7)
+        now = round(now + .1, 2)
+        angle = [None, *(a for begun, a in way if begun + late < now - .01)][-1]
+        if angle is not None:
+            turn = math.radians(angle)
+            place = place[0] + .57 * math.sin(turn), place[1] + .57 * math.cos(turn)
+        if round(now * 10) % 3 == 0:
+            motion.fix((place[0] + (-.05, .05)[round(now * 10) % 2], place[1]), now)
+    assert motion.delay == pytest.approx(late, abs=.051)
+
+
+def test_a_wall_tells_nothing_about_the_delay():
+    motion = Motion()
+    motion.push(-1., 90., 5.7)
+    motion.fix((0., 0.), 0.)
+    for n in range(1, 30):
+        motion.push(n * .3 - .1, 90. + n * 20, 5.7)
+        motion.fix((0., 0.), n * .3)
+    assert motion.delay == .3
+
+
+def test_the_first_step_waits_for_a_view_two_readings_agree_on():
+    # 10106: a cone read wrong at the start sent her into the rocks behind her
+    compass = Compass()
+    assert compass.best is None
+    compass.read(153.)
+    assert compass.best is None
+    compass.read(33.)
+    assert compass.best is None
+    compass.read(35.)
+    assert compass.best == pytest.approx(30., abs=3.)
+    compass.read(210.)
+    assert compass.view is None and compass.best == pytest.approx(30., abs=3.)
+
+
+class Track:
+    """The stick and the clock of a pilot that is sent round corners"""
+
+    def __init__(self, took=.3):
+        self.now, self.camera, self.log, self.took = 0., 0., [], took
+
+    def steer(self, angle, radius=40, after=0.):
+        self.now += max(after, 0.)
+        self.log.append((round(self.now, 2), round(angle) % 360))
+
+    def release(self, after=0.):
+        self.now += max(after, 0.)
+        self.log.append((round(self.now, 2), None))
+
+
+def test_corners_before_the_next_picture_are_timed_by_the_touch(plan):
+    track = Track()
+    pilot = Pilot(SimpleNamespace(joystick=track), SPEC, plan, None, None, clock=lambda: track.now)
+    pilot.motion.place, pilot.motion.time = (0., 0.), 0.
+    pilot.look = lambda: None
+    # A metre north, one east, half of one south: .44 s of run, and a look takes .3
+    pilot.took = .4
+    points = [(x, z, 0., 0., 0.) for x, z in ((0., 1.), (1., 1.), (1., .5))]
+    assert pilot.follow(points)
+    assert track.log == [(0., 0), (.18, 90), (.35, 180), (.44, None)]
+    # What was sent on its way is where she is taken to be, not later by the time the touch took
+    assert pilot.motion.at(5.) == pytest.approx((1., .5), abs=.02)
+
+
+def test_a_seed_at_a_corner_is_passed_between_two_pictures(plan):
+    # On the straight line between them she was 1.9 m from it, and the next seed was crossed out for it
+    pilot = _pilot(plan, [1.])
+    motion = pilot.motion
+    motion.push(-1., 180., 6.)
+    motion.fix((3., -4.5), 1.)
+    motion.push(1. - motion.delay + .25, 0., 6.)
+    old, before = motion.place, motion.time
+    motion.fix((3.1, -4.5), 1.5)
+    way = motion.path(old, before)
+    assert way == [(3., -4.5), pytest.approx((3.05, -6.)), (3.1, -4.5)]
+    for a, b in zip(way, way[1:]):
+        pilot._pass(a, b)
+    assert pilot.near[6][0] < .1
+
+
+def test_two_seeds_before_the_counter_shows_the_first(plan):
+    pilot = _pilot(plan, [5.])
+    pilot.motion.place = 8., 3.
+    pilot.near, pilot.inside = {0: (.7, 4.), 1: (.2, 5.)}, {0: 3.8, 1: 4.9}
+    assert pilot._which(5.) == (.7, 0)
+    # One she was not that near to may not have counted
+    pilot.near[0] = 1.1, 4.
+    assert pilot._which(5.) == (.2, 1)
+
+
+def test_a_corner_she_was_sent_round_is_behind_her(plan):
+    points = [(x, z, 0., 0., 0.) for x, z in ((4., 0.), (4., 4.), (0., 4.))]
+    assert Pilot._beside((4.1, 2.), points, 1) == pytest.approx(.1)
+    assert Pilot._beside((1., 4.3), points, 2) == pytest.approx(.3)
+    assert Pilot._beside((4., 6.), points, 1) == pytest.approx(2.)
+
+
+def test_a_seed_over_no_floor_is_taken_on_the_way_down():
+    # 20010: one over the top of a wall that is no floor, too high for the ground and with nothing to stand on
+    field = course(wall=lambda x, z: (abs(x + 6) < .3) & (abs(z) < 3))
+    columns = field.place(np.indices((field.rows, field.columns)))[0]
+    rows = field.place(np.indices((field.rows, field.columns)))[1]
+    field.none[(abs(columns + 6) < .3) & (abs(rows) < 3)] = True
+    seeds = [(14., 3., 6.6), (-6., 0., 9.5)]
+    plan = Planner(field, seeds)
+    assert plan.low[1] is None and plan.past[1] is not None
+    assert not plan.first((0., 0.)).left
+    got, _, chick = play(plan, SPEC, seed=2)
+    assert got == 2, chick.left
+
+
+def test_where_she_missed_a_landing_is_not_tried_twice(plan):
+    way = plan.first((0., 0.))
+    folds = [s for s, _ in plan.steps(way) if s.how == 'fold']
+    at = plan.ways.nodes[plan.field.cell((14., 3.))][0]
+    assert plan._fold(plan.cell(at), 13.) is not None
+    plan.missed((14., 3.))
+    assert plan._fold(plan.cell(at), 13.) is None and plan._fold(plan.cell(at) + 4, 13.) is not None
+    # In this round only
+    again = plan.first((0., 0.))
+    assert plan._fold(plan.cell(at), 13.) is not None
+    assert [s for s, _ in plan.steps(again) if s.how == 'fold'] == folds
+
+
+def test_a_landing_beside_an_edge_counts_more(plan):
+    middle, edge = (plan.cell(plan.ways.nodes[plan.field.cell(p)][0]) for p in ((15., 3.), (17.9, 3.)))
+    assert plan._fold(edge, 13.)[1] - plan._fold(middle, 13.)[1] == pytest.approx(EDGE)
+
+
+def test_the_way_keeps_off_who_stands_there():
+    seeds = [(6., 0., .6)]
+    plan = Planner(course(), seeds, things=[(3., 0., 0.)])
+    way = plan.first((0., 0.))
+    points = [(0., 0.)] + [p[:2] for s, _ in plan.steps(way) for p in s.points]
+    near = min(math.dist((a[0] + (b[0] - a[0]) * t / 20, a[1] + (b[1] - a[1]) * t / 20), (3., 0.))
+               for a, b in zip(points, points[1:]) for t in range(21))
+    assert near > .9
+
+
 def test_the_cone_is_not_believed_when_it_jumps():
     compass = Compass()
     for _ in range(4):
@@ -413,9 +562,9 @@ def test_the_floors_of_every_course(pl):
     # Made with the constants of today: else each round begins with a long wait
     course = chick.planner(spec)
     assert len(course.far) == len(here.hops['groups'])
-    # She starts on a floor, and there is a way to all seeds in the time of a round. One of 20010 is out of reach so far
+    # She starts on a floor, and there is a way to all seeds in the time of a round
     assert abs(here.floor(spec.pos[:2], .5)) < 1.
-    assert course.first(spec.pos[:2]).left == {20010: 1 << 24}.get(pl, 0)
+    assert not course.first(spec.pos[:2]).left
 
 
 def test_a_course_without_its_floors_is_not_played(monkeypatch, tmp_path):

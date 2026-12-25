@@ -170,7 +170,7 @@ class Joystick:
         if held is None:
             x, y = JOYSTICK_CENTER
             # What is left of the rest after the last lift
-            rest = TOUCH_LIFT_REST - max(time.time() - self._lift_time, 0.) * 1000
+            rest = TOUCH_LIFT_REST - max(time.time() + max(after, 0.) - self._lift_time, 0.) * 1000
             if rest > 0:
                 builder.wait(int(rest))
             builder.down(x, y).commit().wait(30)

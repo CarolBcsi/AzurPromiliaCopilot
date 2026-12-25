@@ -22,8 +22,9 @@ from tasks.map.resource.resource import angle_diff, bearing
 # emulator, or a phone over the network
 DELAY = .3
 DELAYS = tuple(n / 100 for n in range(10, 65, 5))
-# How much a reading of the place that is far off can count against a delay, metres, and what is kept of the older ones
-OFF, OLD = .8, .97
+# How much a reading of the place that is far off can count against a delay, metres, from which on no delay explains it,
+# and what is kept of the older ones
+OFF, HOLDS, OLD = .8, .5, .97
 # Metres to a corner of the way at which she turns, on the ground and in the air, and to the end of it at which she is
 # there
 CORNER, TURN, THERE = .5, .25, .45
@@ -78,10 +79,13 @@ class Motion:
         self.track = [*self.track[-12:], (taken, *place)]
 
     def _learn(self, place, taken):
-        """The delay by which the pushes tell best how far she went between two pictures. Where none changed all do"""
+        """
+        The delay by which the pushes tell best how far she went between two pictures. Where none changed all do, and
+        none does where something holds her
+        """
         gone = place[0] - self.place[0], place[1] - self.place[1]
         off = {late: min(math.dist(gone, self.way(self.time, taken, late)), OFF) ** 2 for late in DELAYS}
-        if max(off.values()) - min(off.values()) < .02:
+        if max(off.values()) - min(off.values()) < .02 or min(off.values()) > HOLDS ** 2:
             return
         self.errors = {late: OLD * error + off[late] for late, error in self.errors.items()}
         best = min(DELAYS, key=lambda late: (self.errors[late], abs(late - DELAY)))
@@ -105,6 +109,23 @@ class Motion:
             seconds = max(0., min(end, until) - max(begun, begin))
             x, z = x + vx * seconds, z + vz * seconds
         return x, z
+
+    def path(self, place, begin):
+        """
+        Her way from a place at a time to where she is now: round the corners she was sent round in between, for on the
+        straight line she misses the seed that stands at one.
+        """
+        end, here = self.time, self.place
+        if end - begin < .01:
+            return [place, here]
+        x, z = self.way(begin, end)
+        off = here[0] - place[0] - x, here[1] - place[1] - z
+        out = [place]
+        for turn in sorted(t for t, *_ in self.legs() if begin < t < end):
+            x, z = self.way(begin, turn)
+            part = (turn - begin) / (end - begin)
+            out.append((place[0] + x + part * off[0], place[1] + z + part * off[1]))
+        return [*out, here]
 
     def pushed(self, since):
         """If the stick was held without a break in the time of the pictures since then."""
@@ -255,7 +276,9 @@ class Pilot:
                 view = self.compass.last
             if view is not None:
                 ui.joystick.camera = view
-            self._pass(old or fix.position, fix.position)
+            way = [fix.position] * 2 if old is None else self.motion.path(old, before)
+            for a, b in zip(way, way[1:]):
+                self._pass(a, b)
         fresh = [q for q, (gap, when) in self.near.items() if gap < 1.8 and now - when < 2.]
         if fresh or self.looks % 5 == 0:
             self._counted(self.read_score())
@@ -322,10 +345,16 @@ class Pilot:
         logger.info(f'T05 pl={self.spec.id}: {count}/{self.total} at {self.motion.place}, feet {self.height:.1f}')
 
     def _which(self, now):
-        """The seed that counts now, and metres to it: the nearest she passed lately, else the nearest to her now"""
+        """
+        The seed that counts now, and metres to it: the first of those she surely took lately, for the counter is late
+        and shows them in turn. Else the nearest she passed, else the nearest to her now
+        """
         left = [q for q in range(self.total) if self.left >> q & 1]
         late = LATE + self.motion.delay
         near = [(self.near[q][0], q) for q in left if q in self.near and now - self.near[q][1] < late]
+        sure = [(self.inside[q], gap, q) for gap, q in near if gap < NEAR and q in self.inside]
+        if sure:
+            return min(sure)[1:]
         here = (*self.motion.place, self.height + MIDDLE)
         return min(near) if near else min((math.dist(here, self.planner.seeds[q]), q) for q in left)
 
@@ -367,8 +396,8 @@ class Pilot:
             self.look()
 
     def stop(self, after=0.):
-        # The touch is on its way for as long as it takes
-        then = self.clock() + after
+        # Who sends a touch waits as long as it takes
+        then = self.clock() + max(after, 0.)
         self.ui.joystick.release(after=after)
         self.motion.push(then)
         self.sent = [*self.sent[-20:], (then, None)]
@@ -379,7 +408,7 @@ class Pilot:
             angle: Bearing
             after: Seconds she goes on before as she does now, finer than a picture
         """
-        joystick, then = self.ui.joystick, self.clock() + after
+        joystick, then = self.ui.joystick, self.clock() + max(after, 0.)
         joystick.steer(angle, radius=40, after=after)
         self.sent = [*self.sent[-20:], (then, (angle - joystick.camera) % 360.)]
         self.motion.push(then, angle, GLIDE if self.flying else RUN)
@@ -426,13 +455,13 @@ class Pilot:
                 return True
             self.go(bearing(here, points[n][:2]))
             # Before the next picture she may be round some corners or at the end
-            m, before, left = n, gap / speed, 1.3 * self.took
-            while m < len(points) - 1 and before < left:
+            m, there, picture = n, now + gap / speed, now + 1.3 * self.took
+            while m < len(points) - 1 and there < picture:
                 a, b = points[m][:2], points[m + 1][:2]
-                self.go(bearing(a, b), after=before)
-                m, before, left = m + 1, math.dist(a, b) / speed, left - before
-            if m == len(points) - 1 and before < left:
-                self.stop(after=before)
+                self.go(bearing(a, b), after=there - self.clock())
+                m, there = m + 1, there + math.dist(a, b) / speed
+            if m == len(points) - 1 and there < picture:
+                self.stop(after=there - self.clock())
                 self.look()
                 return True
             self.look()

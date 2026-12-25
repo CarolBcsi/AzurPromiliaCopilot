@@ -90,6 +90,16 @@ def test_steer_down_move_release():
     assert device.stuck_cleared >= 3
 
 
+def test_a_turn_later_than_now_is_timed_by_the_device():
+    device = FakeDevice()
+    joystick = Joystick(device)
+    joystick.steer(0.)
+    joystick.steer(90., after=.18)
+    first = device.sent[-1].splitlines()[0]
+    assert first == 'w 180' and commands(device.sent[-1])[-1][0] == 'm'
+    assert joystick.point == angle_to_point(90., RADIUS_WALK)
+
+
 def test_a_mount_is_never_pushed_to_the_run_radius():
     # Held there for 3 s it goes on by itself after the finger is up (12-24, 12 of 12), at the walk radius never
     device, state = FakeDevice(), {'mounted': False}
