@@ -12,7 +12,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.chick.asset import CHICK_FLIGHT
-from tasks.explore.minigames.chick_plan import DROP, FLIGHT, GLIDE, LAND, LIFT_TIME, MIDDLE, REACH, RUN
+from tasks.explore.minigames.chick_plan import DROP, FLIGHT, GLIDE, LAND, LIFT, LIFT_TIME, MIDDLE, REACH, RUN
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 
@@ -143,6 +143,8 @@ class Pilot:
         self.near = {}
         # How often she was at a seed that did not count
         self.tries = [0] * len(planner.seeds)
+        # Where and when something was in her way
+        self.held = []
         self.looks = 0
         self.gone = 0
         self.frames = None
@@ -288,6 +290,7 @@ class Pilot:
                 self.stop()
                 logger.info(f'T05 pl={self.spec.id}: held at {self.motion.place} on the way to {points[n]}')
                 self._block(points[n])
+                self._loose(bearing(self.motion.place, points[n][:2]))
                 return False
             real = self.motion.speed()
             if real is not None and (real > FLYING + .4 and self.flying):
@@ -304,6 +307,31 @@ class Pilot:
         a, b = points[n - 1][:2], points[n][:2]
         dx, dz = b[0] - a[0], b[1] - a[1]
         return (here[0] - b[0]) * dx + (here[1] - b[1]) * dz > 0 and math.dist(here, b) < 1.5
+
+    def _loose(self, angle):
+        """
+        Held again at the same place: away from there first, another side each time, then up.
+
+        Args:
+            angle: Where she was pushed
+        """
+        now, place = self.clock(), self.motion.place
+        self.held = [*(h for h in self.held if now - h[1] < 25 and math.dist(h[0], place) < 1.5), (place, now)]
+        again = len(self.held) - 1
+        if not again:
+            return
+        if again % 4 == 0:
+            self.tap()
+            self.flying, self.up = not self.flying, self.clock()
+            self.height += LIFT if self.flying else 0
+            self.wait(LIFT_TIME)
+            if not self.flying:
+                self._landed()
+            return
+        self.go((angle + (130, -130, 180)[again % 4 - 1]) % 360)
+        self.wait(.7)
+        self.stop()
+        self.wait(DELAY)
 
     def _landed(self):
         """Her leaves are folded without a tap."""
@@ -370,7 +398,7 @@ class Pilot:
                 if way is None:
                     way = self.plan()
                     if way is None:
-                        self.wait(.5)
+                        self.wait(.3)
                         continue
                 self.look()
                 steps, way = self.planner.steps(way), None
@@ -403,8 +431,13 @@ class Pilot:
         way = None if node is None else self.planner.search(node, left, beam=2, aloft=begun - self.up)
         if way is None or not way.steps:
             logger.warning(f'T05 pl={self.spec.id}: no way from {self.motion.place}, feet {self.height:.1f}')
-            # What was blocked may have been a mistake
+            # What was blocked may have been a mistake, and so may the floor she is thought to be on
             self.planner.ways.unblock()
+            if not self.flying:
+                floors = self.planner.field.floors[self.planner.field.cell(self.motion.place)]
+                others = [float(y) for y in floors if y > -90 and abs(y - self.height) > .5]
+                self.height = min(others, key=lambda y: abs(y - self.height), default=self.height)
+            self._loose(0.)
             return None
         logger.info(f'T05 pl={self.spec.id}: a new way from {self.motion.place}, feet {self.height:.1f}: '
                     f'{way.time:.0f}s for {(left & ~way.left).bit_count()} seeds, '

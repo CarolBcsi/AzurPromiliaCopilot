@@ -307,6 +307,8 @@ class Ways:
 LEVEL = .5
 # Seconds it takes to come back to a group of seeds
 BACK = 5.
+# Seconds a take-off beside a wall counts more
+TIGHT = 1.5
 # Every how many cells she may take off
 COARSE = 3
 
@@ -334,15 +336,15 @@ class Planner:
         self.rises = {}
         for cell in sorted(spots):
             for node in self.ways.nodes.reshape(-1, self.layers)[cell]:
-                if node < 0 or self.ways.weight[node] > 1 and node not in self.low:
-                    continue
-                level = self._rise(cell, self.height(node))
+                level = None if node < 0 else self._rise(cell, self.height(node))
                 if level is not None:
                     self.rises[int(node)] = level
         by = {}
         for node, level in self.rises.items():
             by.setdefault(level, []).append(node)
         self.by_level = {k: np.array(v) for k, v in by.items()}
+        # Seconds more for a take-off beside a wall
+        self.tight = {k: (self.ways.weight[v] > 1) * TIGHT for k, v in self.by_level.items()}
 
     def _groups(self):
         """The seeds that are taken together, as bits: rows and stacks"""
@@ -429,7 +431,7 @@ class Planner:
         end = self.height(node)
         return node, (y - end) / DROP + LAND, self.taken(*self._spot(cell), end, y)
 
-    def _air(self, at, level):
+    def _glides(self, at, level):
         y = level * LEVEL
         dist, _ = self.ways.sky(at, y)
         for q in range(len(self.seeds)):
@@ -443,6 +445,10 @@ class Planner:
                 if down is not None and down[2]:
                     yield Move(dist[cell] / GLIDE + down[1], ('ground', down[0]), down[2],
                                (('glide', at, cell, y), ('fold', cell, cell, self.height(down[0]))))
+
+    def _air(self, at, level):
+        yield from self._glides(at, level)
+        y = level * LEVEL
         down = self._fold(at, y)
         if down is None:
             return
@@ -462,6 +468,13 @@ class Planner:
                 yield Move(dist[node] / RUN + STOP, ('ground', node), 1 << q, (('run', at, node, self.height(node)),))
         lows = [n for n in self.low if n is not None]
         flights = {}
+        # From where she stands, whatever that place is
+        level = self._rise(self.cell(at), self.height(at))
+        if level is not None and at not in self.rises:
+            y, cell = level * LEVEL, self.cell(at)
+            took = self.taken(*self._spot(cell), self.height(at), self.height(at) + self.lift)
+            for move in self._glides(cell, level):
+                yield Move(LIFT_TIME + move.seconds, move.node, took | move.seeds, (('lift', at, at, y), *move.steps), 0.)
         for level, nodes in self.by_level.items():
             far = dist[nodes]
             if not np.isfinite(far).any():
@@ -481,7 +494,7 @@ class Planner:
                 goal, back = self._back(self._seed_cell(q) if fly else self.cell(low), level)
                 if goal is None:
                     continue
-                total = far / RUN + back
+                total = far / RUN + back + self.tight[level]
                 n = int(np.argmin(total))
                 if np.isfinite(total[n]):
                     flights.setdefault(q, []).append((total[n], level, fly, goal, int(nodes[n]), far[n] / RUN + STOP))
