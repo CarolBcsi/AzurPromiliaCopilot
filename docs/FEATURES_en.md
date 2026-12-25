@@ -45,7 +45,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 **Taking Turns**
 - Exploration, gathering, field chests, particles, the map stroll, kibo farming and the side quests have no fixed end. They take turns once everything else is done. "Share of World Exploration" sets how much more time exploration gets.
 - The main story comes last.
-- When you press stop, these tasks and the main story finish only the step they are at (one spot, one fight) instead of the rest of their time, and go on after the next start. Other tasks run to their end first.
+- When you press stop, these tasks and the main story finish only the step they are at (one spot, one fight) instead of the rest of their time, and go on after the next start. So do the longer daily tasks (kibo duels, commissions, crisis hunts, the abyss, training, growth, affinity, shops, home): they stop after the fight, character or shop they are at. Other tasks run to their end first.
 
 **Notifications** (nothing is sent until you choose a Channel)
 - Bark, ServerChan, PushPlus, WeCom, DingTalk, Lark, Telegram, Discord and ntfy. Start sends a test message.
@@ -104,7 +104,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Normal potions (原初水滴) are not used by default. You can allow them when stamina is short and set how many to keep.
 
 **Weekly Remnant, Crisis**
-- Weekly Remnant claims its 3 rewards a week, with the boss chosen by the growth plan.
+- Weekly Remnant claims its 3 rewards a week, with the boss chosen by the growth plan. If a character was waiting for that boss material, its rank rises the same day (with both rank-up settings on).
 - Crisis plays the highest tier the team wins, stages not cleared yet first. In 12 stages the way between the waves is not proven yet (such as 外围清扫): auto leaves them out and the daily report says so, choose one by hand to try it. Turn on "First Clears of Lower Tiers" to do those of the lower tiers too.
 - Crisis uses up its keys within the week by default. To save keys, set "Use of the Keys" to fixed runs.
 
@@ -122,7 +122,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - The game raises the map level afterwards. By default APC sets it back.
 
 **World Bosses** (off by default)
-- Fights the 7 bosses of the open world every day, once each by default and up to 5 times ("Clears Per Boss"). The count is shared with Kibo Star-Link.
+- Fights the 7 bosses of the open world every day, once each by default and up to 5 times ("Clears Per Boss"). The count is shared with Kibo Star-Link, and your own kills count too.
 - Defeats them, or weakens and star-links them until it has enough of a kind, or only looks for special ones.
 - A special one is never attacked: APC leaves and sends a screenshot.
 - A boss that beats the team is left for the day, after two such days for a week. Bosses the story still closes off are skipped.
@@ -263,6 +263,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
 - With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - "Card Reserve" of each card is kept. Catching stops when cards run short or the kibo box is full.
+- Before going to a boss, APC reads on the big map how many fights are left today, so your own kills count too. A boss with none left is skipped for the day. The particle sweep and Field Elites do the same.
 - From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
 
 **Kibo Collection** (off by default)
@@ -312,9 +313,10 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Boxes: not read" on the Overview and on the page of the task names who and which piece. For what ranks after a member of the next team that was not read they wait as long as that takes; making runes waits 3 days at most.
 
 **Growth** (off by default, spends experience items and 尤尼)
-- Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team that lag behind.
+- Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team to the target level, the lowest first. Automatic aims for the recommended level of your stages (default) or for the current level cap.
 - Gear, 灵子 and 星赐 have their own switches, all off by default. 星赐 gives the runes of the current rank only. While one of them is not in the bag it gives none and never presses the game's button 补齐材料; the log names the rune. With "Team 临阶" also on, a character with all five runes rises to the next rank, its reward is claimed and the next runes follow. This cannot be undone and spends 尤尼 and boss materials. Ranks after VI also take boss materials, spent only with "临阶 with Boss Materials" on.
 - Gear is raised in the order guides advise: weapon, earring and ring of the damage dealer and the rings of the others first, the rest later. Pieces the recommended set will replace are not raised all the way. The growth plan gathers materials in the same order.
+- With 一键装备 set to "Wear the plan", team members put on recommended pieces from the bag when, by calculation, the squad is no weaker for it. A set taken off goes to the member who can use it. This costs nothing, never takes a piece somebody wears and never smelts. By default nothing is changed; the daily report names the pieces left in the bag, roughly what they would bring and which materials are missing.
 - Always keeps the amounts you set.
 
 **Kibo Plan**

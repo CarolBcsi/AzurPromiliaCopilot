@@ -218,6 +218,33 @@ class TestReport:
             content = self._report(account)[1]
             assert ('危机讨伐：自动选关跳过了「外围清扫」、「机会难得」' in content) is told
 
+    def test_planned_gear_in_the_bag(self, account):
+        account.config.get_all_tasks = lambda: []
+        account.done(NOON)
+        loose = {'pieces': {'源千代': ['暗华缭乱', '散月之华']},
+                 'whole': {'damage': 1.02, 'who': '源千代', 'hp': 0.61, 'pieces': ['暗华缭乱', '散月之华']},
+                 'next': {'damage': 1.08, 'who': '源千代', 'hp': 1.0, 'pieces': ['暗华缭乱 +8'],
+                          'missing': {'普通的灵粹': 10}, 'unread': ['移形软壳']}}
+
+        def report(data, hours=0):
+            when = int((NOON + timedelta(hours=hours)).timestamp())
+            self._file(account, 'grow', {'time': when, 'short': [], 'loose': data})
+            return self._report(account)[1]
+
+        content = report(loose)
+        assert '背包里有规划的装备没穿（源千代：暗华缭乱、散月之华）' in content
+        assert '全队伤害约 ×1.02，源千代生命 ×0.61' in content
+        assert '下一步是暗华缭乱 +8：全队伤害约 ×1.08，还缺普通的灵粹 10、移形软壳（库存还没读到）' in content
+        assert '全额返还' in content
+        better = {'pieces': loose['pieces'], 'better': loose['next']}
+        assert '可以手动换上' in report(better) and '按规划穿戴' in report(better)
+        account.config.cross_set('Grow', 'Grow', 'GearEquip', 'plan')
+        assert '这次没换上' in report(better)
+        # Nothing known but that they are there
+        assert report({'pieces': loose['pieces']}).count('背包里有规划的装备没穿') == 1
+        # A run of days ago, and one that found nothing
+        assert '规划的装备' not in report(loose, hours=-48) and '规划的装备' not in report({})
+
     def test_stations_of_the_homestead(self, account):
         account.config.get_all_tasks = lambda: []
         account.done(NOON)

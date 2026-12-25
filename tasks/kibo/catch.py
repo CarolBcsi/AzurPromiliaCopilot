@@ -1680,7 +1680,7 @@ class KiboCatchUI(UI):
         panels = [row['panel'] for row in self.throws_log if row['result'] != 'miss_refunded']
         return None not in panels and all(b - a in (0, 1) for a, b in zip(panels, panels[1:]))
 
-    def _catch_record_add(self):
+    def _catch_record_add(self, panel=True):
         """
         Write the sure catches of the last catch() down for the species of the first one, the only name that is read.
         One too few is set right by the lock panel of the next one, for one too many nobody goes there again.
@@ -1689,12 +1689,16 @@ class KiboCatchUI(UI):
         more than before, and never the last one: that needs a number that was read. Live 12-25 07:41, a first 磐甲兽
         was written down as 5 of 5, the number of the 普隆 beside it. The notice has the name and the number after the
         first catch in one place: where it was read, it is the number to go by.
+
+        Args:
+            panel (bool): False if no name was read and `caught_kibo` is only the most likely one: the number of a lock
+                may be the one of another kibo
         """
         record = self.kibo_catch_record()
         rows = self._throws_with('caught', 'likely')
         noted = self.caught_count
         count = noted
-        if count is None and rows and rows[0]['result'] == 'caught' and self._is_one_species():
+        if count is None and panel and rows and rows[0]['result'] == 'caught' and self._is_one_species():
             count = rows[0]['panel']
         if count is None:
             record.caught(self.caught_kibo)
