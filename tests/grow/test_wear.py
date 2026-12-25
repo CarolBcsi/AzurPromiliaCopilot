@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from dataclasses import asdict
 from types import SimpleNamespace
 
@@ -19,7 +20,7 @@ from tasks.grow.wear import (
     gear_outside, gear_same, gear_text, gear_wanted, replace_cells, replace_page)
 from tasks.planner.gear import GearPlan
 from tasks.planner.gear_value import Choice, Move, Outlook
-from tasks.planner.model import UNI, GearState
+from tasks.planner.model import UNI, GearState, Plan
 from tests.jp_util import jp  # noqa: F401
 from tests.sim import GuardDevice
 
@@ -232,7 +233,8 @@ def main(clock, monkeypatch):
     monkeypatch.setattr(main, 'soul_replace_open', lambda: True)
     monkeypatch.setattr(main, 'gear_leave', lambda: main.opened.append('left'))
     main.gear_pages = {0: {4: main.device.list}}
-    main.record = {}
+    main.record, read = {}, Plan(time=int(time.time()))
+    monkeypatch.setattr(wear, 'plan_load', lambda config: read)
     monkeypatch.setattr(wear, 'grow_file', lambda config: SimpleNamespace(load=lambda: main.record))
     monkeypatch.setattr(wear, 'apc_version', lambda: '1.0')
     return main
@@ -369,6 +371,22 @@ class TestWear:
         main.device.stays = False
         wait, tapped = next_run(main)
         assert wait is None and 'REPLACE_SWAP' in tapped and main.gear_refused == []
+
+    @pytest.mark.parametrize('plan', [None, Plan(time=int(time.time()) - 4 * 86400)])
+    def test_nothing_kept_without_a_stock(self, main, monkeypatch, plan):
+        # All of it would seem to be missing, and the gear behind it never be raised
+        monkeypatch.setattr(wear, 'plan_load', lambda config: plan)
+        main.device.stays = True
+        assert main.grow_gear_wear([0], 60)['better'] and main.gear_wait is None
+        monkeypatch.setattr(wear, 'gear_choices', choices(better=False))
+        monkeypatch.setattr(wear, 'next_choice', lambda wearers, loose: Choice(
+            moves=(Move(0, loose[0]),), levels=(3,), outlook=Outlook(1.1, {'源千代': 1.0})))
+        assert main.grow_gear_wear([0], 60)['next'] and main.gear_wait is None
+
+    def test_page_not_opened(self, main, monkeypatch):
+        # That says nothing about the piece
+        monkeypatch.setattr(main, 'soul_replace_open', lambda: False)
+        assert main.grow_gear_wear([0], 60)['better'] and main.gear_refused == [] and main.gear_wait
 
     def test_not_in_a_row(self, main):
         main.device.stays = True

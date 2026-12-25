@@ -188,7 +188,9 @@ class TestSaves:
         # Raised as far as the materials reach, and the first in turn from then on
         assert not gear_saves(after, now(weapon, 1.01))
         other = Move(2, piece('未尽的荒路'))
-        assert gear_saves(after, now(other, 1.01)) and not gear_saves(after, now(other, 1.06))
+        assert gear_saves(after, now(other, 1.01))
+        # 3 % now does not wait for 7.5 % some day
+        assert not gear_saves(after, now(other, 1.03)) and not gear_saves(after, now(other, 1.06))
         assert not gear_saves(None, now(other, 1.01))
 
 

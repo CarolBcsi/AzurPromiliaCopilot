@@ -44,6 +44,8 @@ from tasks.planner.gear_value import (
 from tasks.planner.model import UNI, GearState, item_text, plan_load
 from tasks.planner.scan import PlannerScan
 
+# A stock older than that says little about the bag
+STOCK_DAYS = 3
 GEAR_ICONS = 'assets/grow/icons'
 # Screen pixels per source pixel of a picture in the list, a pixel of its size changes a lot. Then where its center is
 # in the cell: 6 px more or less, the game does not center all of them
@@ -399,7 +401,7 @@ class GrowWear(PlannerScan):
         start = time.perf_counter()
         choices = gear_choices(wearers, loose, stock, guide=guide)
         self.gear_choices_log(wearers, choices, time.perf_counter() - start)
-        keep = wear and guide
+        keep = wear and guide and self.gear_stock_known
         if keep and choices and choices[0].outlook.better:
             after = next_choice(wearers, loose)
             keep = gear_saves(after, choices[0])
@@ -532,8 +534,11 @@ class GrowWear(PlannerScan):
     def gear_keep(self, wearers, choice, stock):
         """
         A change that is not on in this run: the gear behind it in the order of GearOrder leaves its materials alone,
-        see grow_team_gear(). With two of them the first turn counts for both.
+        see grow_team_gear(). With two of them the first turn counts for both. Nothing is kept without a stock: all of
+        it would seem to be missing then, in every run.
         """
+        if not self.gear_stock_known:
+            return
         kept = gear_kept(wearers, choice, stock)
         pieces = [f'{Gear.find(move.piece.gear).cn} +{level}' for move, level in zip(choice.moves, choice.levels)]
         logger.info(f'Kept for {pieces}: {[item_text(item) for item in kept]}')
@@ -565,6 +570,15 @@ class GrowWear(PlannerScan):
         # The 尤尼 and the particles are without it already
         return {item: max(amount - (spent.get(item, 0) if item[0] == 'common_item' else 0), 0)
                 for item, amount in self.star_stock(plan).items()}
+
+    @cached_property
+    def gear_stock_known(self):
+        """
+        Returns:
+            bool: If a run of the Planner has read the bag in the last days
+        """
+        plan = plan_load(self.config)
+        return plan is not None and time.time() - plan.time < STOCK_DAYS * 86400
 
     def gear_page_stats(self, row):
         """
@@ -725,19 +739,21 @@ class GrowWear(PlannerScan):
             out: page_character
         """
         shown = None
+        opened = True
         done = []
         # With what comes off for them: the one who lost his piece may have got it in exchange
         outside = list(outside)
         team = {wearer.row: dict(wearer.gear) for wearer in wearers}
 
         def put_on(wearer, piece, old):
-            nonlocal shown
+            nonlocal shown, opened
             if shown != wearer.row:
                 if shown is not None:
                     self.gear_leave()
                 shown = wearer.row
                 self.character_show(wearer.row)
-                if not self.soul_replace_open():
+                opened = self.soul_replace_open()
+                if not opened:
                     return False
             # Never one that may be on the team by now
             worn = piece in outside and not any(
@@ -767,7 +783,9 @@ class GrowWear(PlannerScan):
         for wearer, piece, _ in done:
             self.gear_tried(wearer.name, piece, on=True)
         if not whole:
-            self.gear_tried(moves[len(done)][0].name, moves[len(done)][1], on=False)
+            if opened:
+                # A page that did not come in time says nothing about the piece
+                self.gear_tried(moves[len(done)][0].name, moves[len(done)][1], on=False)
             logger.warning(f'{gear_text(moves[len(done)][1])} not put on, back to the gear before')
             for wearer, piece, old in reversed(done):
                 # There is nothing to put on again over a slot that was empty
