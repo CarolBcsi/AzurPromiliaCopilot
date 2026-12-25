@@ -59,7 +59,13 @@ class Ways:
         f = field
         self.size = f.rows * f.columns
         layers = self.layers = f.layers
-        nodes = np.arange(self.size * layers).reshape(f.rows, f.columns, layers)
+        used = np.flatnonzero(~f.none.ravel())
+        # Of each node its cell, and the nodes of a cell by layer
+        self.cells = (used // layers).astype(np.int32)
+        self.floors = f.floors.ravel()[used]
+        nodes = np.full(self.size * layers, -1)
+        nodes[used] = np.arange(len(used))
+        nodes = self.nodes = nodes.reshape(f.rows, f.columns, layers)
         # Where all of her has room at the height of a floor
         fits = np.stack([self._fits(f.floors[:, :, k]) for k in range(layers)], 2) & ~f.none
         self.next = []
@@ -88,7 +94,7 @@ class Ways:
                 to[-1 if dj > 0 else 0] = -1
             if di:
                 to[:, -1 if di > 0 else 0] = -1
-            self.next.append(to.ravel())
+            self.next.append(to.ravel()[used])
         self.costs = [CELL * math.hypot(*m) for m in MOVES]
         self.data = [t.copy() for t in self.next]
         self.blocked = np.zeros(self.size, bool)
@@ -103,7 +109,7 @@ class Ways:
         rows, columns = np.indices((f.rows, f.columns))
         x, z = f.place((rows, columns))
         cells = np.hypot(x - point[0], z - point[1]) <= radius
-        nodes = np.flatnonzero((cells[..., None] & (np.abs(f.floors - height) < 1.5)).ravel())
+        nodes = np.flatnonzero(cells.ravel()[self.cells] & (np.abs(self.floors - height) < 1.5))
         for table in self.next:
             table[np.isin(table, nodes)] = -1
         self.blocked |= cells.ravel()
@@ -146,17 +152,17 @@ class Ways:
                 parent[to[order]] = via[order]
                 changed.append(to)
             front = np.unique(np.concatenate(changed)) if changed else front[:0]
-        return dist, parent
+        return dist.astype(np.float32), parent.astype(np.int32)
 
     def node(self, point, height):
         """The node of the floor under a place, None without one."""
         f = self.field
         j, i = f.cell(point)
         can = np.flatnonzero(~f.none[j, i] & (f.floors[j, i] <= height + STEP))
-        return None if not len(can) else int((j * f.columns + i) * self.layers + can[-1])
+        return None if not len(can) else int(self.nodes[j, i, can[-1]])
 
     def height(self, node):
-        return float(self.field.floors.ravel()[node])
+        return float(self.floors[node])
 
     def ground(self, start):
         if start not in self._grounds:
@@ -185,7 +191,7 @@ class Ways:
             self._skies[cell, height] = self._spread(cell, self.table(height))
         return self._skies[cell, height]
 
-    def straight(self, node, point, tables, layers):
+    def straight(self, node, point, tables, cells):
         """
         Straight from a node to a place.
 
@@ -193,9 +199,9 @@ class Ways:
             int: The node she ends on, None if something is in the way
         """
         f = self.field
-        begin = f.place(divmod(node // layers, f.columns))
+        at = divmod(int(cells[node]), f.columns)
+        begin = f.place(at)
         steps = max(1, math.ceil(math.dist(begin, point) / CELL * 3))
-        at = divmod(node // layers, f.columns)
         for n in range(1, steps + 1):
             cell = f.cell((begin[0] + (point[0] - begin[0]) * n / steps, begin[1] + (point[1] - begin[1]) * n / steps))
             if cell == at:
@@ -206,7 +212,7 @@ class Ways:
             at = cell
         return node
 
-    def corners(self, parent, node, tables, layers):
+    def corners(self, parent, node, tables, cells):
         """
         The way from the start to a node with as few turns as there can be.
 
@@ -225,8 +231,8 @@ class Ways:
             jump = 4
             while jump:
                 far = min(to + jump, len(nodes) - 1)
-                place = self.field.place(divmod(nodes[far] // layers, self.field.columns))
-                if far > to and self.straight(nodes[at], place, tables, layers) == nodes[far]:
+                place = self.field.place(divmod(int(cells[nodes[far]]), self.field.columns))
+                if far > to and self.straight(nodes[at], place, tables, cells) == nodes[far]:
                     to, jump = far, jump * 2
                 else:
                     jump //= 2
@@ -255,18 +261,16 @@ class Planner:
         self.low = [self._beside(s) for s in seeds]
         f = field
         # Where she can take off, and at which level she flies then
-        floors = f.floors.reshape(-1, self.layers)
         cells = np.zeros((f.rows, f.columns), bool)
         cells[::COARSE, ::COARSE] = True
         spots = set(np.flatnonzero(cells.ravel()).tolist())
-        spots |= {n // self.layers for n in self.low if n is not None}
+        spots |= {self.cell(n) for n in self.low if n is not None}
         self.rises = {}
         for cell in sorted(spots):
-            for k in range(self.layers):
-                if not f.none.reshape(-1, self.layers)[cell, k]:
-                    level = self._rise(cell, floors[cell, k])
-                    if level is not None:
-                        self.rises[cell * self.layers + k] = level
+            for node in self.ways.nodes.reshape(-1, self.layers)[cell]:
+                level = None if node < 0 else self._rise(cell, self.height(node))
+                if level is not None:
+                    self.rises[int(node)] = level
         by = {}
         for node, level in self.rises.items():
             by.setdefault(level, []).append(node)
@@ -285,7 +289,7 @@ class Planner:
                         continue
                     if self.field.ceilings[j, i, k] < y + BODY:
                         continue
-                    node = (j * self.field.columns + i) * self.layers + k
+                    node = int(self.ways.nodes[j, i, k])
                     if not any(t[node] >= 0 for t in self.ways.next):
                         continue
                     gap = math.dist((*self.field.place((j, i)), y + MIDDLE), seed)
@@ -333,7 +337,7 @@ class Planner:
                         yield self._go(way, dist[cell] / GLIDE, ('air', cell, level), 1 << q,
                                        ('glide', at, cell, y))
                 elif self.low[q] is not None and self.height(self.low[q]) < y:
-                    cell = self.low[q] // self.layers
+                    cell = self.cell(self.low[q])
                     if np.isfinite(dist[cell]):
                         node = w.node(f.place(divmod(cell, f.columns)), y)
                         if node is not None:
@@ -363,14 +367,14 @@ class Planner:
             if not np.isfinite(far).any():
                 continue
             y = level * LEVEL
-            cells = nodes // self.layers
+            cells = self.ways.cells[nodes]
             # The stacks first: what the take-off itself takes
             for n in np.flatnonzero(np.isfinite(far) & np.isin(nodes, [v for v in self.low if v is not None])):
                 node = int(nodes[n])
-                x, z = f.place(divmod(node // self.layers, f.columns))
+                x, z = f.place(divmod(self.cell(node), f.columns))
                 took = self.taken(way.left, x, z, self.height(node), self.height(node) + self.lift)
                 if took:
-                    yield self._go(way, far[n] / RUN + STOP + LIFT_TIME, ('air', node // self.layers, level), took,
+                    yield self._go(way, far[n] / RUN + STOP + LIFT_TIME, ('air', self.cell(node), level), took,
                                    ('run', at, node, self.height(node)), ('lift', node, node, y))
             for q in left:
                 if not way.left >> q & 1:
@@ -379,7 +383,7 @@ class Planner:
                 fly = self.flown(q, level)
                 if not fly and (self.low[q] is None or self.height(self.low[q]) >= y or np.isfinite(dist[self.low[q]])):
                     continue
-                goal = self._near_free(cell if fly else self.low[q] // self.layers, y)
+                goal = self._near_free(cell if fly else self.cell(self.low[q]), y)
                 if goal is None:
                     continue
                 back, _ = w.sky(goal, y)
@@ -388,10 +392,10 @@ class Planner:
                 if not np.isfinite(total[n]):
                     continue
                 node = int(nodes[n])
-                x, z = f.place(divmod(node // self.layers, f.columns))
+                x, z = f.place(divmod(self.cell(node), f.columns))
                 took = self.taken(way.left, x, z, self.height(node), self.height(node) + self.lift)
                 steps = [('run', at, node, self.height(node)), ('lift', node, node, y),
-                         ('glide', node // self.layers, goal, y)]
+                         ('glide', self.cell(node), goal, y)]
                 if fly:
                     yield self._go(way, total[n] + STOP + LIFT_TIME, ('air', goal, level), took | 1 << q, *steps)
                     continue
@@ -407,6 +411,9 @@ class Planner:
     def height(self, node):
         return self.ways.height(node)
 
+    def cell(self, node):
+        return int(self.ways.cells[node])
+
     def reached(self, point):
         """
         Returns:
@@ -414,20 +421,20 @@ class Planner:
         """
         ways, f = self.ways, self.field
         start = np.array([ways.node(point, 1.)])
-        seen, flown = np.zeros(ways.size * self.layers, bool), {}
+        seen, flown = np.zeros(len(ways.cells), bool), {}
         while len(start):
             seen |= np.isfinite(ways._spread(start, ways.next)[0])
             new = np.zeros(seen.shape, bool)
             for level, nodes in self.by_level.items():
                 y = level * LEVEL
                 sky = flown.setdefault(level, np.zeros(ways.size, bool))
-                cells = np.unique(nodes[seen[nodes]] // self.layers)
+                cells = np.unique(ways.cells[nodes[seen[nodes]]])
                 cells = cells[~sky[cells]]
                 if len(cells):
                     sky |= np.isfinite(ways._spread(cells, ways.table(y))[0])
                 under = f.under(y).ravel()
                 over = np.flatnonzero(sky & (under >= 0))
-                new[over * self.layers + under[over]] = True
+                new[ways.nodes.reshape(-1, self.layers)[over, under[over]]] = True
             start = np.flatnonzero(new & ~seen)
         return seen
 
@@ -459,10 +466,11 @@ class Planner:
         for how, at, to, height, took in way.steps:
             points = ()
             if how == 'run' and at != to:
-                nodes = self.ways.corners(self.ways.ground(at)[1], to, self.ways.next, self.layers)
-                points = tuple((*place(n // self.layers), self.height(n)) for n in nodes)
+                nodes = self.ways.corners(self.ways.ground(at)[1], to, self.ways.next, self.ways.cells)
+                points = tuple((*place(self.cell(n)), self.height(n)) for n in nodes)
             elif how == 'glide' and at != to:
-                cells = self.ways.corners(self.ways.sky(at, height)[1], to, self.ways.table(height), 1)
+                cells = self.ways.corners(self.ways.sky(at, height)[1], to, self.ways.table(height),
+                                          range(self.ways.size))
                 points = tuple((*place(c), height) for c in cells)
             if not points and how in ('run', 'glide'):
                 if out:

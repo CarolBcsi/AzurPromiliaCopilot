@@ -109,7 +109,8 @@ def prune(low, high, origin, spec):
     """Only the floors she can come to from the start, walking, falling and flying."""
     field = Field(low, high, origin, spec.pos[2])
     seeds = [(x, z, y - spec.pos[2]) for x, z, y in map(spec.object_world_pos, spec.objects_by_tag('zz'))]
-    seen = Planner(field, seeds).reached(spec.pos[:2]).reshape(low.shape)
+    seen = low != NONE
+    seen[seen] = Planner(field, seeds).reached(spec.pos[:2])
     low, high = np.where(seen, low, NONE), np.where(seen, high, NONE)
     # What is left of a cell moves down
     order = np.argsort(low == NONE, 2, kind='stable')[:, :, :int(seen.sum(2).max())]

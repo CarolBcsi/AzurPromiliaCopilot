@@ -218,8 +218,8 @@ def main():
         for n in range(args.rounds):
             picked = random.Random(n).sample(spots, min(args.things, len(spots)))
             things = [(x, z, .5) for x, z, _ in picked if math.dist((x, z), spec.pos[:2]) > 2]
-            got, seconds, chick = play(plan, spec, way, plan_time=args.slow, look=args.look, things=things, seed=n,
-                                       **{k: getattr(args, k) for k in ('late', 'noise', 'run', 'glide', 'lift', 'reach')})
+            world = {k: getattr(args, k) for k in ('look', 'late', 'noise', 'run', 'glide', 'lift', 'reach')}
+            got, seconds, chick = play(plan, spec, way, plan_time=args.slow, things=things, seed=n, **world)
             print(f'{pl} round {n}: {got}/{total} at {seconds:.1f}s, left {sorted(chick.left)}', flush=True)
 
 

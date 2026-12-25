@@ -330,6 +330,7 @@ class Pilot:
             # What was blocked may have been a mistake
             self.planner.ways.unblock()
             return None
-        logger.info(f'T05 pl={self.spec.id}: a new way from {self.motion.place}, feet {self.height:.1f}: {way.time:.0f}s '
-                    f'for {(self.left & ~way.left).bit_count()} seeds, found in {self.clock() - begun:.1f}s')
+        logger.info(f'T05 pl={self.spec.id}: a new way from {self.motion.place}, feet {self.height:.1f}: '
+                    f'{way.time:.0f}s for {(self.left & ~way.left).bit_count()} seeds, '
+                    f'found in {self.clock() - begun:.1f}s')
         return way
