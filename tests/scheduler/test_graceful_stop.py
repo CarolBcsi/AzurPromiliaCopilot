@@ -430,7 +430,7 @@ class TestScheduler:
             assert config.turn is None and not turn_stopped(config)
             config.task_delay(server_update=True)
 
-        assert self.run('Dungeon', run, monkeypatch) > 60
+        assert self.run('Freebies', run, monkeypatch) > 60
 
     def test_done_before_the_stop_was_seen(self, stopping, monkeypatch):
         """The stop came with the last chest: the task is done, not one more run"""

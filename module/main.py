@@ -31,7 +31,7 @@ from module.history import DayHistory
 from module.pause import (
     OUTAGE_GAP_MINUTES, RESET, RESTART_TASKS, SPENDING_TASKS, STOP_FAILURES, WAIT_MINUTES, FailureStreak, PauseRecord,
     apc_version)
-from module.turns import OPEN_ENDED, SHORT_SLICE_DELAY, SHORT_SLICE_SECONDS, Turn, TurnRecord, turn_keep_due
+from module.turns import BY_UNITS, OPEN_ENDED, SHORT_SLICE_DELAY, SHORT_SLICE_SECONDS, Turn, TurnRecord, turn_keep_due
 
 # Restarts of the game before one wait because the WhenTaskQueueEmpty task failed
 IDLE_RETRY = 2
@@ -219,7 +219,7 @@ class Scheduler(TaskEntryGenerated):
             self._pause_ended_by_player(task)
         self._task_error = None
         start = time.perf_counter()
-        turn = self.config.turn = Turn(task) if task in OPEN_ENDED else None
+        turn = self.config.turn = Turn(task) if task in OPEN_ENDED + BY_UNITS else None
         try:
             success = self._run_task_once(task)
         finally:
