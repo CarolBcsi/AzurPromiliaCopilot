@@ -182,7 +182,7 @@ def test_likely_without_a_notice_is_no_catch():
     assert ui.run() == ('missed', 1, ['likely', 'hit_failed'])
 
 
-@pytest.mark.parametrize('named', [6, None])
+@pytest.mark.parametrize('named', [4, None])
 def test_a_name_is_looked_for_while_the_notice_is_up(named):
     # Live 12-25 10:55: read as 'e' twice while it glowed, 水岩灵 with 3 of 5 was not written down. One that never
     # becomes the name of a kibo ends with the time for it
@@ -194,15 +194,15 @@ def test_a_name_is_looked_for_while_the_notice_is_up(named):
             return False
         looks.append(1)
         if len(looks) == named:
-            ui.caught_kibo, ui.caught_count = PULONG, 3
+            ui.caught_kibo, ui.caught_count = PULONG, 4
         return True
 
     ui.handle_catch_notice = notice
     assert ui.run()[0] == 'caught'
     if named:
-        assert len(looks) == named and ui._record.counts == {PULONG.id: 3}
+        assert len(looks) == named and ui._record.counts == {PULONG.id: 4}
     else:
-        assert 6 < len(looks) < 60 and ui._record.counts == {}
+        assert 4 < len(looks) < 60 and ui._record.counts == {}
 
 
 @pytest.mark.parametrize('end', [{'goal': 4}, {'throws': 2}])
