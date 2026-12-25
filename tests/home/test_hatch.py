@@ -7,7 +7,8 @@ from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import POPUP_CANCEL
 from assets.home.hatch.asset import (
-    HATCH_CANCEL, HATCH_CARD_SHORT, HATCH_COLLECT, HATCH_EGG, HATCH_START, HATCH_TILE, SHOWCASE_CLOSE)
+    HATCH_CANCEL, HATCH_CARD_SHORT, HATCH_CARDS_CHECK, HATCH_COLLECT, HATCH_EGG, HATCH_START, HATCH_TILE,
+    SHOWCASE_CLOSE)
 from module.base.button import get_button
 from module.config.config import Config
 from tasks.base.page import page_home_building, page_home_cook, page_home_hatch
@@ -486,3 +487,42 @@ class TestViews:
         assert self.views([11, 18, 20], complete=False)[0] == whole
         # something else stands at NO.11 now
         assert self.views([11, 18, 20], standing=(18, 20))[0] == [11, 18, 32, *whole]
+
+
+class TestStart:
+    """hatch_start() with the default card used up: the dialog, the chooser, the dialog of the cost"""
+
+    def test_no_wait_after_the_card(self, clock, monkeypatch):
+        main = HomeHatchTask.__new__(HomeHatchTask)
+        main.config = Config('template', task='HomeHatch')
+        main.interval_timer = {}
+        main.device = SimDevice(clock)
+        state = ['page']
+        clicks = []
+
+        def popup():
+            if state[0] not in ('short', 'cost'):
+                return False
+            state[0] = {'short': 'cards', 'cost': 'started'}[state[0]]
+            return True
+
+        def choose():
+            state[0] = 'chosen'
+            return True
+
+        def start(button, interval=0):
+            if button is not HATCH_START or state[0] not in ('page', 'chosen'):
+                return False
+            clicks.append(clock.now)
+            state[0] = {'page': 'short', 'chosen': 'cost'}[state[0]]
+            return True
+
+        main.handle_hatch_popup = popup
+        main.hatch_card_choose = choose
+        main.appear = lambda button, **kwargs: button is HATCH_CARDS_CHECK and state[0] == 'cards'
+        main.appear_then_click = start
+        main.on_page = lambda page: True
+        main.hatch_idle_rows = lambda: 3 if state[0] == 'started' else 4
+        main.hatch_selected = lambda: (None, [])
+        assert main.hatch_start()
+        assert len(clicks) == 2 and clicks[1] - clicks[0] < 2
