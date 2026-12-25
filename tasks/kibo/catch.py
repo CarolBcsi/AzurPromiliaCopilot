@@ -43,6 +43,7 @@ from tasks.combat.enemy import enemy_bars
 from tasks.kibo.card import CARDS, FAMILIES, family_cards
 from tasks.kibo.card_picture import card_kind, card_similarities, is_card_above, is_ordinary_card
 from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
+from tasks.kibo.name_votes import split_tag
 from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, lock_progress
 
@@ -95,7 +96,8 @@ class OcrRate(Ocr):
 
 OCR_RATE = OcrRate((560, 296, 670, 348), name='OCR_STARLINK_RATE')
 # Name of the kibo on its showcase, e.g. 嘟噜
-OCR_GET_PET_NAME = Ocr((125, 64, 265, 98), name='OCR_GET_PET_NAME')
+# Nothing stands behind it: 异色蓝羽西格尼 ends at 297, with a box up to 265 it lost its last letter (live 12-25)
+OCR_GET_PET_NAME = Ocr((125, 64, 480, 98), name='OCR_GET_PET_NAME')
 # Level and name on the notice of a catch, e.g. Lv.9 嘟噜
 OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
 # Star-link catches of that species, on the line 奇波星结进度 4/5 under it. The line is there for the catches that pay
@@ -1709,7 +1711,7 @@ class KiboCatchUI(UI):
             name = OCR_GET_PET_NAME.ocr_single_line(self.device.image)
             # The badge of a new species stands behind it
             self.caught_name = name.strip().removesuffix('NEW').strip()
-            self.caught_kibo = KiboSpecies.find_ocr(name)
+            self.caught_kibo = KiboSpecies.find_ocr(split_tag(self.caught_name)[1])
             if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
             logger.attr('KiboCaught', self.caught_kibo)

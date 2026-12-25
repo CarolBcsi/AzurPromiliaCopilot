@@ -25,6 +25,7 @@ from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
     OFF, PREVIEW, ReleasePolicy, needed_families, release_due, release_plan)
+from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo.value import judge
 
 # A house is looked through once in this many days
@@ -257,14 +258,15 @@ class KiboBox(KiboBoxInspector):
         if families is None:
             logger.warning('自动放生：没有奇波规划，不知道哪些种类还要用，请先运行奇波规划')
             return 0
+        specials = ShinyRecord.for_config(self.config).got()
         checked = set()
-        first = release_plan(record.kibo, policy, families, reads=1)
+        first = release_plan(record.kibo, policy, families, reads=1, specials=specials)
         for house in sorted({k.house for k in first.go}):
             if self.box_confirm_reads(house, [k for k in first.go if k.house == house], record):
                 checked |= {k.slot for k in first.go if k.house == house}
         record.judge(keep=policy.keep_count)
         record.save()
-        plan = release_plan(record.kibo, policy, families, only=checked)
+        plan = release_plan(record.kibo, policy, families, only=checked, specials=specials)
 
         logger.hr('自动放生预览' if preview else '自动放生', level=2)
         logger.attr('KiboReleaseStay', plan.stay_counts())

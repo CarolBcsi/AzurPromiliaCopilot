@@ -20,7 +20,7 @@ from tasks.kibo.plate import KiboPlate
 from tasks.kibo.special import special_kind
 from tasks.kibo.special_catch import AIM_LOOK, SpecialKiboCatch
 from tasks.kibo.special_plate import (
-    SpecialPlate, glow_candidates, is_special_word, name_below, read_special, special_fight_plates, special_plate_name,
+    SpecialPlate, glow_candidates, is_special_word, name_row, read_special, special_fight_plates, special_plate_read,
     special_plates)
 
 
@@ -380,7 +380,7 @@ class TestName:
     def test_close_by(self):
         # Larger than what is read around the word
         plates = special_plates(image := load('kibo/jp_lock_plate'))
-        assert plates[0].name == '' and special_plate_name(image, plates[0]).startswith('星彩')
+        assert plates[0].name == '' and special_plate_read(image, plates[0]).name.startswith('星彩')
 
     @pytest.mark.parametrize('rows, name', [
         ([((640, 212), 30, 'Lv.58'), ((641, 223), 30, '辣鸡')], '辣鸡'),
@@ -388,7 +388,8 @@ class TestName:
         ([((610, 223), 40, '摩空球')], ''), ([((642, 270), 40, '摩空球')], ''), ([((640, 180), 40, '摩空球')], ''),
         ([((640, 223), 30, '54.5%')], '')])
     def test_place(self, rows, name):
-        assert name_below((640, 200), 44, rows) == name
+        row = name_row((640, 200), 44, [(*row, 11) for row in rows])
+        assert (row[2] if row else '') == name
 
 
 class TestFollowed:
