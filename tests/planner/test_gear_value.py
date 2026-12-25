@@ -11,7 +11,8 @@ from tasks.grow.keywords import Gear, GearMain
 from tasks.planner.gear import GearPlan, gear_order, gear_plan
 from tasks.planner.gear_value import (
     ELEMENT_DAMAGE, SETS, Choice, Move, Outlook, Wearer, choice_cost, gear_choices, gear_kept, gear_missing,
-    gear_moved, gear_raised, gear_stats, gear_ways, next_choice, piece_stats, squad_stats, wearer_changed, wearers_of)
+    gear_moved, gear_raised, gear_saves, gear_stats, gear_ways, next_choice, piece_stats, squad_stats, wearer_changed,
+    wearers_of)
 from tasks.planner.model import UNI, CharacterState, GearState, Plan, Targets, character_bill, character_steps
 from tasks.planner.planner import Planner
 from tests.sim import SimDevice
@@ -154,6 +155,43 @@ class TestChoices:
         assert gear_choices([], NEW, {}) == []
         # A piece of nobody's plan
         assert gear_choices(squad, [piece('历战勇士之戒', 12)], {}) == []
+
+
+class TestSaves:
+    def test_after_the_commissions(self):
+        """
+        12-26 as computed the evening before: 星临者 has got the materials of the weapon that was refused, three claims
+        of 千锤百炼 V come in. Alone they go into 未竟的征途 and 朝雾蒸, for 0.2 percent
+        """
+        gear = {**GEAR, '星临者': (piece('逐风惊岚', 8), piece('未竟的征途', 8), piece('夜幕终曲', 2),
+                                piece('朝雾蒸', 11), piece('汹潮', 12))}
+        wearers = wearers_of([(row, name, gear[name], gear_plan(name, SQUAD, 59), STATS[name])
+                              for row, name in enumerate(SQUAD)], SQUAD)
+        loose = [*NEW, piece('未尽的荒路', 0, 4), piece('激流', 0, 4)]
+        stock = {**materials(4), **{('common_item', 1600032 + i): amount for i, amount in enumerate((112, 9, 8))}}
+        now, after = gear_choices(wearers, loose, stock)[0], next_choice(wearers, loose)
+        assert now.outlook.better and now.outlook.worth < 1.01
+        assert ('源千代', '暗华缭乱') in moves(wearers, after) and gear_saves(after, now)
+        kept = gear_kept(wearers, after, stock)
+        assert kept == {SMALL, ('common_item', 1600033)}
+        raised = gear_raised(wearers, [wearer.gear for wearer in wearers],
+                             {item: amount for item, amount in stock.items() if item not in kept})
+        assert raised[2][2].level == 8 < gear_raised(wearers, [wearer.gear for wearer in wearers], stock)[2][2].level
+
+    def test_goes_on_now(self):
+        weapon, outlook = Move(0, piece('暗华缭乱')), Outlook(1.075, {'源千代': 1.0})
+        after = Choice(moves=(weapon, Move(2, piece('激流'))), levels=(8, 0), outlook=outlook)
+
+        def now(move, worth):
+            return Choice(moves=(move,), levels=(3,), outlook=Outlook(worth, {'源千代': 1.0}))
+
+        # Raised as far as the materials reach, and the first in turn from then on
+        assert not gear_saves(after, now(weapon, 1.01))
+        other = Move(2, piece('未尽的荒路'))
+        assert gear_saves(after, now(other, 1.01))
+        # 3 % now does not wait for 7.5 % some day
+        assert not gear_saves(after, now(other, 1.03)) and not gear_saves(after, now(other, 1.06))
+        assert not gear_saves(None, now(other, 1.01))
 
 
 class TestWays:

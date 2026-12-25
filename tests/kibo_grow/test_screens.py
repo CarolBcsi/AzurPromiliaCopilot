@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import pytest
 from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -12,7 +13,7 @@ from tasks.kibo.box_inspector import KiboBoxInspector
 from tasks.kibo_grow.grow import (
     OCR_BOX_NAME, OCR_MUTATION_CHARGES, OCR_MUTATION_FACTOR, OCR_MUTATION_NEW, OCR_MUTATION_OLD,
     OCR_POPUP_TEXT, OCR_TIP_COUNT, OCR_TIP_NAME, KiboGrow, cjk)
-from tasks.kibo_grow.plan import MutationStop, dna_by_name, species_by_name
+from tasks.kibo_grow.plan import GrowLog, GrowTarget, MutationStop, dna_by_name, species_by_name, vein_track
 from tests.sim import SimDevice, shows
 
 
@@ -109,6 +110,29 @@ class TestVein:
         assert (stage, button) == (3, 'level')
         assert not main.appear(VEIN_BREAK)
         assert main.appear(VEIN_LEVEL)
+
+    @pytest.mark.parametrize('start, reserve, presses', [
+        # Stages 1 to 3 are 2 + 3 + 4 nodes. The stage after them is not begun, nor is one lowered that is further
+        (0, 200000, 9), (6, 200000, 3), (9, 200000, 0), (12, 200000, 0),
+        # 尤尼 first: a dry run that only reads the stage, and one that stops on the way
+        (0, 99999999, 0), (0, 780000, 2)])
+    def test_highest_stage(self, clock, monkeypatch, start, reserve, presses):
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        monkeypatch.setattr(main.config.KiboGrow, 'VeinStage', 3)
+        monkeypatch.setattr(main.config.KiboGrow, 'UniReserve', reserve)
+        kibo = species_by_name('星云伊欧')
+        nodes = [node for node in vein_track(kibo).nodes if node.type in (1, 2)]
+
+        def state():
+            node = nodes[start + len(main.device.clicks)]
+            return node.group, 'infuse' if node.type == 1 else 'break', 0
+
+        for name, value in (('tab_set', None), ('uni_read', 800000), ('screen_settle', None)):
+            monkeypatch.setattr(main, name, lambda *args, value=value, **kwargs: value)
+        monkeypatch.setattr(main, 'vein_stable', state)
+        monkeypatch.setattr(main, 'vein_panel', lambda: len(main.device.clicks))
+        monkeypatch.setattr(grow, 'panel_changed', lambda before, after: before != after)
+        assert main.vein_grow(GrowTarget(goal=None, species=kibo, final=kibo), kibo, GrowLog(kibo='')) == presses
 
     @image('kibo_grow/tip_uni.webp')
     def test_tip(self, main: KiboGrow):

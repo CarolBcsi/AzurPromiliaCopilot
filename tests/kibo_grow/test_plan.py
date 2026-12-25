@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboDna, KiboSpecies, KiboStarSoul
@@ -35,6 +37,16 @@ class TestTargets:
         # The kibo read on the device after an evolution is still the plan's
         assert target_of(targets, KiboSpecies.instances[500574]) is targets[0]
         assert target_of(targets, HANNYA) is None
+
+    def test_only_of_the_damage_dealer(self):
+        final = KiboSpecies.instances[500360]
+        goals = [replace(goal(species, final), goal_id=ident, owner=owner) for species, ident, owner in (
+            (HANNYA, 'pillar1:500321', '兰香子'), (BAT, 'pillar1:500360', '源千代'),
+            (KiboSpecies.instances[500816], 'pillar1:500816', '星临者'),
+            # Waits in the queue of TeamSet, she has another one with her
+            (KiboSpecies.instances[500557], 'pillar1:queue:500557', '源千代'))]
+        assert len(grow_targets(KiboPlan(goals=goals))) == 4
+        assert [t.species.id for t in grow_targets(KiboPlan(goals=goals), carry=True)] == [500573]
 
     def test_species_by_name(self):
         assert species_by_name('小夜蝠') is BAT
@@ -87,6 +99,9 @@ class TestVein:
         assert vein_target(track, 5) == (2, True)
         assert vein_target(track, 4) == (2, False)
         assert vein_target(track, 0) == (0, False)
+        # VeinStage: nothing beyond it, and it is finished
+        assert vein_target(track, 21, highest=3) == (3, True)
+        assert vein_target(track, 4, highest=2) == (2, False) and vein_target(track, 5, highest=3) == (2, True)
 
     def test_cost_and_budget(self):
         track = KiboStarSoul.instances[1000]

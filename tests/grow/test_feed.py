@@ -69,6 +69,11 @@ class TestWanted:
         grow_record(config, set(), now=T0)
         assert not grow_wanted(config, {'crystal', 'gear', 'uni'}, now=T0 + 24 * HOUR)
 
+    def test_refused_gear(self, config):
+        rows = [{'who': '源千代', 'gear': 1, 'level': 0, 'runs': 1}]
+        grow_record(config, set(), now=T0, refused=rows)
+        assert feed.grow_file(config).load()['refused'] == rows
+
     def test_interval_zero(self, config):
         # Dungeon runs, which has no group Grow: config.Grow is the default there
         config.cross_set('Grow', 'Grow', 'DungeonInterval', 0)

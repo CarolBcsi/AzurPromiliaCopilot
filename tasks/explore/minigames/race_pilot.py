@@ -531,7 +531,10 @@ class Pilot:
                             key=lambda k: (k != first, math.dist(place, self.seeds[k][:2])))
         later = later[:count - i]
         booked, self.taken = self.taken, [*range(i), *later]
-        new = [k for k in self.taken if k not in booked]
+        # Her height was set at the last one booked, and is right as long as that one was taken
+        new = [k for k in later if k not in booked]
+        if not new and booked and booked[-1] not in self.taken:
+            new = [k for k in range(i) if k not in booked]
         if new:
             self.altitude.correct(self.seeds[new[-1]][2])
         logger.info(f'T02: the marker shows seed {i + 1}, not {first + 1}, taken instead: '
