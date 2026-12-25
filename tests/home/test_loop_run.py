@@ -312,6 +312,18 @@ class TestKitchen:
         recipe = SimpleNamespace(product=product, output='common_item:9001401', limit=50)
         assert main.loop_rows([(recipe, 50), (recipe, 20), (recipe, 5)], main.loop_dish) == 45
         assert [row[1:] for row in main.started] == [(5, 10), (3, 10), (1, 20), (1, 5)]
+        # the last one cannot start: its row goes to what is left of the first
+        main.idle, main.started = 3, []
+        main.bag.update(self.BEST)
+        locked = SimpleNamespace(product=0, output='', limit=50)
+        assert main.loop_rows([(recipe, 40), (recipe, 5), (locked, 5)], main.loop_dish) == 45
+        assert [row[1:] for row in main.started] == [(5, 10), (3, 5), (1, 30)]
+        # the food of the table does not wait for the others
+        biscuit = SimpleNamespace(product=HomeCooking.find(GUIDE_BISCUIT).variants[0][1], output='common_item:9002901')
+        main.idle, main.started, main.loop_doing.plan.feed = 2, [], {biscuit.output: 1}
+        main.bag.update({400101: 40, 400102: 400})
+        assert main.loop_rows([(biscuit, 100), (recipe, 5)], main.loop_dish) == 100
+        assert main.started == [('小份波波饼', 1, 10), ('小份波波饼', 2, 90)]
 
     def test_food_of_the_lowest_star(self, cook):
         biscuit = HomeCooking.find(GUIDE_BISCUIT)
@@ -340,7 +352,7 @@ class TestKitchen:
         crops = {f'common_item:{first}': 3000}
         assert cook({first: 2968, best: 32}, tomato, amount=400, stock=crops, idle=1).started == [('红茄酱', 1, 400)]
         # a few of the best get the last row if the 红茄酱 there is lasts until the next visit
-        there = {**crops, 'common_item:1400401': 250}
+        there = {**crops, 'common_item:1400401': 500}
         assert cook({first: 2968, best: 32}, tomato, amount=400, stock=there, idle=1).started == [('红茄酱', 5, 10)]
         assert cook({first: 2968, best: 32}, tomato, amount=400, stock=there, idle=1, rate=1001).started == [
             ('红茄酱', 1, 400)]

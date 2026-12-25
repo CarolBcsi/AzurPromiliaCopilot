@@ -194,20 +194,28 @@ class HomeLoopRun(HomeLoopNotes):
             int: Pieces started
         """
         started = 0
-        for at, (recipe, amount) in enumerate(batches):
-            # a row holds one star of each ingredient; every batch gets one before any gets a second
-            rest, rows = len(batches) - at - 1, 0
-            while amount > 0 and (idle := self.panel_idle_rows()) > (rest if rows else 0):
-                self.loop_room = idle > rest + 1
-                made = start(recipe, amount)
-                if made is None:
-                    # no second tap on a start that may have gone through
-                    return started
-                if not made:
-                    break
-                started += made
-                amount -= made
-                rows += 1
+        while batches:
+            more = []
+            for at, (recipe, amount) in enumerate(batches):
+                # a row holds one star of each ingredient; every batch gets one before any but the food gets a second
+                rest, rows = len(batches) - at - 1, 0
+                kept = 0 if recipe.output in self.loop_doing.plan.feed else rest
+                while amount > 0 and (idle := self.panel_idle_rows()) > (kept if rows else 0):
+                    self.loop_room = idle > rest + 1
+                    made = start(recipe, amount)
+                    if made is None:
+                        # no second tap on a start that may have gone through
+                        return started
+                    if not made:
+                        break
+                    started += made
+                    amount -= made
+                    rows += 1
+                else:
+                    if rows and amount > 0:
+                        # the batches after it may leave their rows
+                        more.append((recipe, amount))
+            batches = more
         return started
 
     def loop_spare(self, item, owned, reserve):
@@ -279,7 +287,9 @@ class HomeLoopRun(HomeLoopNotes):
                 # with these numbers the plan may cook them now
                 batches = self.loop_batches('HomeCook') or batches
             started += self.loop_rows(batches.get(ident, ()), self.loop_dish)
-            finish += self.panel_finish_times()
+            # when the whole queue is done: the next visit is no matter of the first small rows
+            self.panel_finish_times()
+            finish += self.loop_left(ident)
         needs_save(self.config, 'cook', {}, crops=self.loop_crops())
         return started, finish
 
@@ -378,9 +388,10 @@ class HomeLoopRun(HomeLoopNotes):
         if flour is None:
             return 0
         best, most, day = None, 0, self.loop_doing
-        # the flour in the bag lasts until the next visit: the better crops first, a few of them are a row
-        small = self.loop_room or (day.stock.get(recipe.output, 0) * 24
-                                   >= day.plan.rate.get(recipe.key, 0) * recipe.amount * day.hours)
+        # the flour in the bag lasts for two visits, a row of the next one is only there on the one after: the better
+        # crops first, a few of them are a row
+        used = day.plan.rate.get(recipe.key, 0) * recipe.amount
+        small = self.loop_room or 0 < used * day.hours * 2 <= day.stock.get(recipe.output, 0) * 24
         for high in (True, False):
             card = self.mill_card(flour, guide=True, high=high, plain=True)
             if card is None:
