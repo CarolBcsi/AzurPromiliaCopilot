@@ -300,8 +300,8 @@ class KiboCollectMixin:
         Catch the wanted kibo at a stop, one after the other.
 
         Returns:
-            str: 'caught' | 'none' | 'missed' | 'strong' (too strong for the team by its plate), or a result that ends
-                the run: 'no_card' | 'card_unreadable' | 'box_full'
+            str: 'caught' | 'none' (no wanted kibo in sight) | 'missed' | 'strong' (too strong for the team by its
+                plate), or a result that ends the run: 'no_card' | 'card_unreadable' | 'box_full'
 
         Pages:
             in: page_main, at the stop
@@ -309,6 +309,7 @@ class KiboCollectMixin:
         """
         caught = 0
         full = 0
+        sighted = False
         result = 'none'
         for _ in range(STOP_CATCHES * 2):
             before = time.time()
@@ -331,6 +332,11 @@ class KiboCollectMixin:
                 if full >= FULL_IN_ROW:
                     break
                 continue
+            if result == 'none' and self.kibo_spot_sighted and not sighted and not self.knocked_out:
+                # A plate, and nothing came under the crosshair: it is here. A second aim is 40 s, the next stop minutes
+                logger.info('[KiboCollect] in sight and not selected, once more')
+                sighted = True
+                continue
             break
         if result in ('no_card', 'card_unreadable', 'box_full'):
             return result
@@ -338,6 +344,9 @@ class KiboCollectMixin:
             return 'caught'
         if result == 'strong':
             return 'strong'
+        if result == 'none' and (sighted or self.kibo_spot_sighted):
+            # Not an empty camp (live 12-25: 蓝角刺, 25 s of aiming, and it was booked as empty)
+            return 'missed'
         # Knocked out before a card flew: a kibo is there, MISSED_VISITS counts it
         return 'none' if result in ('none', 'full') and not self.knocked_out else 'missed'
 

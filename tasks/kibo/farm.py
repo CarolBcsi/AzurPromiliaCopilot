@@ -1233,6 +1233,7 @@ class KiboFarmMixin(WalkLimitMixin):
         if pack:
             look['pack'] = True
         bearing = self.kibo_look(**look)
+        self.kibo_spot_sighted = bearing is not None
         if bearing is not None:
             plate = self.kibo_sighted_plate
             name = plate_name(self.device.image, plate) if plate is not None else ''

@@ -321,6 +321,28 @@ class TestRun:
         assert run.kibo_collect({SMALL, HEAVY}) == 0
         assert run.visited == []
 
+    def test_in_sight_and_not_selected(self, tmp_path, stops):
+        run, looks = _Run(tmp_path, {}), []
+
+        def visit(*answers):
+            looks[:] = answers
+
+            def spot(*args, **kwargs):
+                result, run.kibo_spot_sighted, run.knocked_out = looks.pop(0)
+                run.caught_times, run.caught_kibo = 1, KiboSpecies.instances[SMALL]
+                return result
+            run.farm_wild_spot = spot
+            return run.collect_visit(stops[0], card='cheapest', reserve=0, goal=1)
+        # A second aim at once, and not an empty camp after it either
+        assert visit(('none', True, 0), ('none', True, 0)) == 'missed' and not looks
+        assert visit(('none', True, 0), ('none', False, 0)) == 'missed' and not looks
+        run.collect_left = lambda stop, goal: (set(), set())
+        assert visit(('none', True, 0), ('caught', True, 0)) == 'caught' and not looks
+        # The one in sight had them all
+        assert visit(('none', True, 0), ('full', True, 0), ('full', True, 0)) == 'none' and not looks
+        # Nobody there, or she is down: one look
+        assert visit(('none', False, 0)) == 'none' and visit(('none', True, 1)) == 'missed'
+
     def test_too_strong_by_its_plate(self, tmp_path, stops):
         run, state = _Run(tmp_path, {}), FarmState()
         run.kibo_collect_state = lambda: state
