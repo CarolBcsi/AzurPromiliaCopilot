@@ -87,13 +87,19 @@ class KiboBoxFull:
             self.file.save({name: getattr(self, name) for name in ('full', 'told', 'signs', 'waiting', 'called')})
 
 
-def kibo_box_is_full(config) -> bool:
+def kibo_box_is_full(config, old=False) -> bool:
     """
+    No look at the game, for the middle of a run.
+
+    Args:
+        old (bool): If a sign counts too that is not recent, or that a throw is to prove, see kibo_box_room(). For a
+            珍迹: it is hit before the first card, so there must be room for sure
+
     Returns:
-        bool: If the house is known to be full and that is recent. No look at the game, for the middle of a run
+        bool: If the house is known to be full
     """
     record = KiboBoxFull.for_config(config)
-    return record.full and record.is_recent()
+    return record.full and (old or record.is_recent())
 
 
 def kibo_box_room(ui) -> bool:

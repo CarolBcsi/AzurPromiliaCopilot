@@ -333,7 +333,7 @@ class KiboRare(SpecialKiboCatch):
         with self.special_watch_off():
             result = self.rare_run(tuple(at), counted=True)
         logger.attr('KiboRare', result)
-        if kibo_box_is_full(self.config):
+        if kibo_box_is_full(self.config, old=True):
             # Nothing is done with it: another time, when there is room
             self._rare_room = False
             return True
@@ -360,7 +360,8 @@ class KiboRare(SpecialKiboCatch):
         limit = TurnLimit(self.config, config.TimeLimit * 60).start()
         started = time.time()
         more = False
-        self._rare_room = config.Search != 'search' or kibo_box_room(self)
+        self._rare_room = config.Search != 'search' or (
+            kibo_box_room(self) and not kibo_box_is_full(self.config, old=True))
         self.ui_goto_main()
         for plane in RARE_SPOTS:
             if more and time_up(limit):

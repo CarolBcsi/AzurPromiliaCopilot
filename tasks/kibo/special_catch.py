@@ -2609,7 +2609,7 @@ class SpecialKiboCatch(KiboCatch):
         if plane in RARE_SPOTS:
             self.special_name = KiboSpecies.instances[RARE_SPOTS[plane][0]].cn
         reaction = special_reaction(self.config, RARE)
-        if reaction == 'weaken' and kibo_box_is_full(self.config):
+        if reaction == 'weaken' and kibo_box_is_full(self.config, old=True):
             return self.special_result('box_full', RARE)
         if reaction != 'notify' and not counted:
             self.rare_count(plane)

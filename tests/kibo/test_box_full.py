@@ -247,13 +247,25 @@ class TestTasks:
             assert len(ran) == expected
             KiboBoxFull(full).room()
 
-    def test_kibo_rare(self, monkeypatch, full):
+    @pytest.mark.parametrize('signs, looks', [
+        # Just told, the third look, one that could not be made: a 珍迹 is hit first, it is not for proving anything
+        (0, None), (2, False), (1, None),
+    ])
+    def test_kibo_rare(self, monkeypatch, full, signs, looks):
+        if signs:
+            record = KiboBoxFull(full)
+            record.signs, record.told = signs, 0.
+            record.save()
+        monkeypatch.setattr(KiboBoxInspector, '__init__', lambda self, config, device=None: None)
+        monkeypatch.setattr(KiboBoxInspector, 'box_free_look', lambda self: looks)
         main = Search()
+        main.ui_ensure = lambda page: None
         delays = []
         main.ui_goto_main = lambda: None
         monkeypatch.setattr(main.config, 'task_delay', lambda **kwargs: delays.append(kwargs))
         main.run()
         assert main.went == [] and main.ran == []
+        assert KiboBoxFull(full).full and kibo_box_is_full(None) == (not signs)
         assert delays == [{'minute': BOX_FULL_DELAY, 'server_update': True}]
 
     @pytest.mark.parametrize('mode, action, hunts', [

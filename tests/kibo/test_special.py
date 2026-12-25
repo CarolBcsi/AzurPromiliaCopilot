@@ -14,6 +14,7 @@ from module.config.config import Config
 from module.exception import RequestHumanTakeover
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.kibo import special, special_catch, special_plate
+from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.marker import SpecialMarker
 from tasks.kibo.special import (
     FLASH, OFF_COLOR, RARE, STAR_COLOR, SpecialSight, special_kind, special_reaction, species_cut)
@@ -1042,6 +1043,13 @@ class TestRare:
 
     def test_too_strong(self, config):
         main, result = self.run(config, [], rare_beatable=lambda: False)
+        assert result == 'left' and main.log == []
+
+    @pytest.mark.parametrize('told', [0., None])
+    def test_not_hit_without_room_for_sure(self, config, kibo_box_file, told):
+        """Also with a sign so old that a throw is to prove it: here a hit would come before the throw"""
+        KiboBoxFull(kibo_box_file).add(now=told)
+        main, result = self.run(config, ['low_rate', 'caught'])
         assert result == 'left' and main.log == []
 
     def test_a_special_one_comes_first(self, config):
