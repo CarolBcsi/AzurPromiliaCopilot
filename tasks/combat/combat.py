@@ -298,6 +298,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
             if self.combat_manual:
                 self.control_end()
                 self.approach_walk_end()
+                self.joystick.release()
         self.device.screenshot_interval_set()
         if self.combat_result is None:
             self.combat_result = 'won' if win else 'lost'
@@ -812,6 +813,8 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
             out: loading out of the dungeon, see combat_defeat_exit()
         """
         logger.hr('Combat leave', level=2)
+        # A walk may end here: its finger was down for 4.5 min on all that came after it (live 12-26)
+        self.joystick.release()
         confirmed = False
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End

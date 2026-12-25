@@ -4,10 +4,9 @@ under it: 使用传送阵，继续前进 in 入门训练, live 12-17 "19m" at (2
 a chevron when the place is out of view, as the gold star of 星之旅谣 (tasks/story/marker.py).
 
     marker = dungeon_marker(self.device.image)      # QuestMarker((773, 361), 10m) or None
-    self.marker_walk_step()                         # one look of the walk: steer at it
+    self.marker_walk_step()                         # one look of the walk to it
 
-The walk is closed-loop like StoryQuest's story_walk_marker: a look, a steer at the marker's bearing, the joystick
-kept down between looks; the steps of a fight by hand call it once per look.
+Both walks to it are the one of tasks/combat/indicator_walk.py: the view turns until the place is in it, then she runs.
 """
 import math
 import time
@@ -20,12 +19,12 @@ from alasio.logger import logger
 
 from assets.combat.objective.asset import INTERACT_DUNGEON_ROW
 from tasks.combat.indicator_walk import (
-    WALK_NEAR, WALK_TURN_MIN, WALK_TURN_SECONDS, IndicatorWalk, frame_age, view_bearing)
+    WALK_NEAR, WALK_TURN_MIN, WALK_TURN_SECONDS, WALK_TURNED, IndicatorWalk, frame_age, view_bearing)
 from tasks.combat.skyline import sky_view
 from tasks.combat.stage_route import StagePosition, StageRoute
 from tasks.map.control.waypoint import MotionModel
 from tasks.story.marker import (
-    HELD_AXES, HELD_CENTRE, HELD_TOP, MARKER_EXCLUDE, MarkerIcon, QuestMarker, marker_distance)
+    MARKER_EXCLUDE, MarkerIcon, QuestMarker, marker_distance)
 
 # The marker's icon: QuestType 2 (长路余音), the blue trefoil
 DUNGEON_MARKER_TYPE = 2
@@ -42,11 +41,6 @@ SKY_VIEW = (82, 90, 1100, 650)
 SKY_PLACES = 12
 # 12-23, 501 frames: 0.53-0.86 on every marker, 0.45 at most without one
 DUNGEON_MARKER_SIMILARITY = 0.5
-# Arrived: the place's own effect hides the marker within ~2 m (a 传送阵 at 1 m)
-MARKER_ARRIVE = 2
-# A marker held below this is behind her: the dungeon draws it at the bottom edge with a chevron down (live 12-17:
-# "38m" at (578, 590)), below the ellipse of tasks/story/marker.py
-BEHIND_Y = 545
 # 前往调查: the interaction row is tapped this near to the place only
 APPROACH_ROW_METRES = 4
 # Seconds the goal may be unread on the way, and one look whatever it takes: before a white wall its line is missed now
@@ -109,32 +103,10 @@ ABOVE_AWAY = 4
 # Seconds between two looks from which the walks of the simulation miss places: logged, so that a slow host can be told
 # from a wrong way
 WALK_GAP_SLOW = 2.
-# Within this many metres the walk goes in short steps of this many seconds
-NEAR = 5
-NEAR_STEP = 0.3
-NEAR_SECONDS_PER_METRE = 0.45
-# Near and further to the side than this: the view turns to it first
-NEAR_AIM = 8
-# Held round the view: the band of the ellipse, wider than the story's
-HELD_BAND_WIDE = (0.9, 1.3)
-
-
-def marker_bearing(marker):
-    """
-    Returns:
-        float: Degrees from the view to the marker's place, positive to the right: its angle on the screen ahead, or
-            where it is held round the view (the ellipse of tasks/story/marker.py, wider here: 1.07 at (247, 438) on
-            12-17), a marker at the bottom edge behind her
-    """
-    x, y = marker.point
-    (cx, cy), (a, b) = HELD_CENTRE, HELD_AXES
-    right, up = (x - cx) / a, (cy - y) / b
-    if y >= BEHIND_Y:
-        side = 1. if x >= cx else -1.
-        return side * (180. - min(abs(right), 1.) * 90.)
-    if y >= HELD_TOP and HELD_BAND_WIDE[0] <= math.hypot(right, up) <= HELD_BAND_WIDE[1]:
-        return math.degrees(math.atan2(right, up))
-    return marker.bearing
+# The ellipse its icon is held on is 3 px higher than the one of a chest: 0.989-1.006 on 13 frames, 0.993-1.005 on the
+# 200 held ones of the lessons of 12-18 and 12-26
+BLUE_CENTRE = (638, 361)
+BLUE_BAND = 0.015
 
 
 def blue_blobs(image):
@@ -335,9 +307,7 @@ class ApproachWalk:
     @cached_property
     def _approach_walk(self):
         walk = IndicatorWalk(self, 'place to investigate')
-        # Its icon is drawn 3 px higher than the one of a chest: 0.989-1.006 on 13 frames
-        walk.centre = (638, 361)
-        walk.band = 0.015
+        walk.centre, walk.band = BLUE_CENTRE, BLUE_BAND
         walk.on_turn = self._approach_view_turned
         return walk
 
@@ -793,51 +763,88 @@ class ApproachWalk:
 
 
 class MarkerWalk:
-    """Mixin of a fight (CombatState: self.joystick)"""
-    _marker_last = None
+    """
+    Mixin of a fight (CombatState: self.joystick): the walk to the marker of a step of 入门训练 and 角色试用
+    (使用传送阵，继续前进 / 进入指定位置)
+
+    12-26, a lesson with 1 to 2 s between two looks: a stick steered at a marker held at the left or right edge turns
+    the view with it, so the marker was at the other edge on the next look, for 40 s. Then she ran against a rock for
+    100 s. In the lesson after it she ran 10 m past the place and needed 67 s to come back
+    """
+    _marker_reader = None
+    # The metres read last, when the marker was last on screen, the side it was on
+    _marker_metres = 0
+    _marker_seen = 0.
+    _marker_side = 1
+    # Degrees the view turned to look for it since then
+    _marker_turned = 0
+
+    @cached_property
+    def _marker_walk(self):
+        walk = IndicatorWalk(self, 'blue marker')
+        walk.centre, walk.band = BLUE_CENTRE, BLUE_BAND
+        return walk
 
     def marker_walk_reset(self):
-        self._marker_last = None
-
-    def marker_walk_step(self, arrive=MARKER_ARRIVE):
         """
-        One look of the walk to the blue marker: steer at it, run while it is far.
+        At the start of a walk
+        """
+        self._marker_reader = DistanceReader()
+        self._marker_metres = 0
+        self._marker_seen = 0.
+        self._marker_side = 1
+        self._marker_turned = 0
+        self._marker_walk.reset()
+
+    def marker_walk_step(self):
+        """
+        One look of the walk to the blue marker
 
         Returns:
-            str: 'walk' if steering at a marker, 'near' / 'arrive' stepping at it within NEAR / `arrive`, 'interact' if
-                its interaction row was tapped, 'lost' if none is on screen (a step ahead where it was last)
+            str: 'walk' with a marker on screen, 'interact' if its interaction row was tapped, 'lost' if no marker is
+                on screen
         """
-        joystick = self.joystick
+        joystick, walk = self.joystick, self._marker_walk
+        if self._marker_reader is None:
+            self.marker_walk_reset()
+        walk.look()
         if self.appear(INTERACT_DUNGEON_ROW):
             # In range of the place: its row takes her on, 下一阶段 at a 传送阵, 结束教程 at the end of a lesson
             # (live 12-17: standing in it does nothing)
             joystick.release()
             if self.appear_then_click(INTERACT_DUNGEON_ROW, interval=2):
                 logger.info('Dungeon marker: its interaction row')
+            # On to the next place from here
+            self.marker_walk_reset()
             return 'interact'
-        if joystick.turning:
-            return 'near'
+        now = time.time()
         marker = dungeon_marker(self.device.image)
         if marker is None:
-            joystick.camera = 0.
-            last = self._marker_last
-            joystick.hold(last.bearing if last is not None else 0., 0.6, run=False)
-            return 'lost'
-        self._marker_last = marker
+            return self._marker_lost(now)
         logger.attr('DungeonMarker', marker)
-        bearing = marker_bearing(marker)
-        joystick.camera = 0.
-        if marker.distance and marker.distance <= NEAR:
-            # Near: aim the view at it, then a straight walk of its distance (a steer held turns the view round the
-            # place and circles it, live 12-17: round a 传送阵 at 1-4 m for minutes). Its middle is what takes her
-            joystick.release()
-            if abs(bearing) > NEAR_AIM:
-                joystick.camera_turn(bearing)
-                return 'near'
-            joystick.hold(0., max(marker.distance * NEAR_SECONDS_PER_METRE, NEAR_STEP), run=False)
-            return 'arrive' if marker.distance <= arrive else 'near'
-        joystick.steer(bearing, run=marker.distance > 8 or not marker.distance)
+        self._marker_seen = now
+        self._marker_side = 1 if marker.point[0] >= walk.centre[0] else -1
+        self._marker_turned = 0
+        # In the light of a 传送阵 the metres are often not read: those of the look before then, without any she runs
+        distance = self._marker_metres = self._marker_reader.read(marker.distance) or self._marker_metres
+        walk.step(MarkerPoint(marker.point, distance))
         return 'walk'
+
+    def _marker_lost(self, now):
+        joystick, walk = self.joystick, self._marker_walk
+        if not self._marker_seen or self._marker_turned >= WALK_TURNED:
+            # None seen yet, or none all round: it comes into view further on
+            joystick.camera = 0.
+            joystick.hold(0., 0.6, run=False)
+            self._marker_turned = 0
+        elif joystick.point is not None:
+            # Behind an effect or a button
+            walk.stand()
+        elif now - self._marker_seen > APPROACH_SEEK:
+            walk.turn_view(60 * self._marker_side)
+            self._marker_seen = now
+            self._marker_turned += 60
+        return 'lost'
 
     def marker_walk_release(self):
         self.joystick.release()

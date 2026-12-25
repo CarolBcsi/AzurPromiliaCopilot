@@ -31,6 +31,8 @@ class World:
     late = 0.3
     # Metres to the chest the row 宝箱 shows in
     row = 2.
+    # Degrees the view turns after a character that runs across it, in 0.05 s
+    follow = 2.
 
     def __init__(self, seed, distance, reading, arrows=0.33, rock=0., pitch=12, below=1.5):
         self.rng = random.Random(seed)
@@ -79,7 +81,7 @@ class World:
                         x, y = (self.x, self.y) if into > 0.85 else (sx + nx * size, sy + ny * size)
                 self.x, self.y = x, y
                 # The view follows a character that runs across it
-                self.yaw += 2 * math.sin(math.radians(bearing))
+                self.yaw += self.follow * math.sin(math.radians(bearing))
             self.farthest = max(self.farthest, self.distance)
             self.past.append((self.now, self.x, self.y, self.yaw))
 
@@ -215,6 +217,43 @@ def approach(monkeypatch, world, seconds=100):
     return None
 
 
+def lesson(monkeypatch, world, seconds=100, shown=lambda now: True):
+    """
+    The walk to the 传送阵 of a lesson in the same world
+
+    Args:
+        shown: By the second, if the marker is on screen
+
+    Returns:
+        float: Seconds until its interaction row was tapped, None if it never was
+    """
+    from tasks.combat import marker_walk
+    monkeypatch.setattr('time.perf_counter', lambda: world.now)
+    monkeypatch.setattr('time.time', lambda: world.now)
+    monkeypatch.setattr(marker_walk, 'dungeon_marker', lambda image: next(
+        ChestIndicator((c.point[0], c.point[1] - 3), c.distance) for c in world.indicators())
+        if shown(world.now - start) else None)
+
+    class Main(marker_walk.MarkerWalk):
+        device = type('Device', (), {'image': None})
+
+        def appear(self, asset, **kwargs):
+            return world.distance <= world.row
+
+        appear_then_click = appear
+
+    main = Main()
+    main.joystick = WorldStick(world)
+    main.marker_walk_reset()
+    start = world.now
+    while world.now - start < seconds:
+        world.run(world.look)
+        if main.marker_walk_step() == 'interact':
+            assert main.joystick.point is None
+            return world.now - start
+    return None
+
+
 class TestApproach:
     @pytest.mark.parametrize('reading', READINGS)
     @pytest.mark.parametrize('distance', [14, 19, 42])
@@ -223,6 +262,37 @@ class TestApproach:
             world = World(seed, distance, reading)
             assert approach(monkeypatch, world), seed
             assert world.farthest <= distance + 4, seed
+
+
+class TestLesson:
+    @pytest.mark.parametrize('look', [0.45, 1.5])
+    @pytest.mark.parametrize('reading', READINGS)
+    @pytest.mark.parametrize('distance, rock', [(3, 0), (8, 0), (19, 0), (35, 0), (19, 1.5), (35, 1.5)])
+    def test_arrives(self, monkeypatch, look, reading, distance, rock):
+        # 12-26, 1 to 2 s between two looks: the view turned past the marker each time, 40 s in circles, then 100 s
+        # against a rock. A stick steered at the marker took 75 s for the 35 m in this world, 177 s at most
+        for seed in range(8):
+            world = World(seed, distance, reading, rock=rock)
+            world.look, world.row, world.follow = look, 1.6, 7.
+            seconds = lesson(monkeypatch, world)
+            assert seconds and seconds < 45, seed
+            assert world.farthest <= distance + 5, seed
+
+    def test_hidden(self, monkeypatch):
+        # The light of the ultimate over it, for the first seconds and on the way
+        for seed in range(8):
+            world = World(seed, 19, 'projection')
+            world.row = 1.6
+            assert lesson(monkeypatch, world, shown=lambda now: 3 < now < 6 or now > 11), seed
+            assert world.farthest <= 19 + 8, seed
+
+    def test_out_of_sight(self, monkeypatch):
+        # It is looked for all round, then further on
+        world = World(1, 19, 'projection')
+        turns, turn = [], WorldStick.camera_turn
+        monkeypatch.setattr(WorldStick, 'camera_turn', lambda self, degree: turns.append(degree) or turn(self, degree))
+        assert lesson(monkeypatch, world, seconds=60, shown=lambda now: now < 1) is None
+        assert len(turns) >= 6 and len(set(turns[-6:])) == 1
 
 
 class TestWorld:
