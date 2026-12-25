@@ -69,7 +69,7 @@ from tasks.story.marker import TRACKER_AREA, minimap_stars, quest_marker, star_w
 from tasks.story.objective import form_name, next_goal, objective_goal, step_door, step_objectives, xz
 from tasks.story.parking import (DUNGEON_TRIES, REASONS_AT_ONCE, STEP_REVISION, STEP_TRIES, ParkedStep, parked_reason,
                                  parked_text, place_text, step_key)
-from tasks.story.progress import parked_load, parked_save, story_load, story_save
+from tasks.story.progress import parked_load, parked_save, story_load, story_save, story_save_completed
 from tasks.story.side_quests import SIDE_QUEST_TYPE, classify_step, plan_side_quests
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_entries
 
@@ -821,6 +821,9 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             self.ui_goto_main()
             if journal is not None and (state is None or journal.target is not None):
                 state = journal
+            elif state is None and self.journal_main_completed:
+                story_save_completed(self.config)
+                cached_property.pop(self, 'nav_story')
         if state is not None and state.target is not None:
             story_save(self.config, state)
             # the world gates of the walks answer from the new step

@@ -28,7 +28,7 @@ from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.keywords.classes import KiboTrainCost
 from tasks.kibo.release import READS, protected, worth
 from tasks.kibo.target import camp_fights
-from tasks.kibo.value import FACTOR_PURPLE, STAT_ATTR, found_factors, grade_rank, judge
+from tasks.kibo.value import FACTOR_PURPLE, STAT_ATTR, grade_rank, judge
 from tasks.kibo_planner.catalog import family_chain
 
 ATTACK, HP = 1, 5
@@ -160,15 +160,15 @@ def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules, exp: Optio
         return '形态不同'
     # What makes it a partner is no reason to keep it here, everything else that makes it more than ordinary is
     value = judge(kibo.kibo_record())
-    genes = found_factors(kibo.species_id, kibo.genes)
+    found = kibo.found()
     level = 1 if as_caught(kibo) and (exp or {}).get(kibo.slot) == 0 else kibo.level
     reason = protected(
-        replace(kibo, verdict=value.verdict, reasons=list(value.reasons), genes=genes, level=level), reads=rules.reads)
+        replace(found, verdict=value.verdict, reasons=list(value.reasons), level=level), reads=rules.reads)
     if reason:
         return reason
     if max((grade_rank(kibo.stats.get(stat, '')) for stat in STAT_ATTR), default=0) > grade_rank(rules.grade_ceiling):
         return f'有高于 {rules.grade_ceiling} 的评级'
-    if any(gene.rarity >= FACTOR_PURPLE for gene in parse_kibo_genes(genes)):
+    if any(gene.rarity >= FACTOR_PURPLE for gene in parse_kibo_genes(found.genes)):
         return '有紫色因子'
     return ''
 

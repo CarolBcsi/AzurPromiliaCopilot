@@ -491,6 +491,7 @@ class ExtraMinigameSolversMixin:
                 required = spec.target_3star_score
                 gold = completion is not None and required is not None and completion >= required / 100
                 if completion is not None:
+                    self._mg_proven = True
                     self._mg_stars = sum(completion >= score / 100 for score in spec.scores)
                 return collect_result(self, spec, gold=gold, verified=completion is not None and completion > 0)
             if self.appear(POPUP_CONFIRM):

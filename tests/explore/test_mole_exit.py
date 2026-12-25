@@ -11,7 +11,7 @@ from assets.explore.mole.asset import MG_MOLE_GOAL, MG_MOLE_TIMER
 from tasks.explore.minigames import mole, runner
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.world.world import DONE, FAILED
-from tests.explore.test_minigame_mole import _playback, _session
+from tests.explore.test_minigame_mole import POST, _playback, _session
 
 
 def _mole_exit(monkeypatch, frames, readings):
@@ -100,12 +100,11 @@ def test_20267_timer_without_a_goal_cannot_trigger_input_or_count_as_the_end(mon
     ui.appear = lambda a: a in (MG_MOLE_TIMER, MG_SUBMAP_CHALLENGE_CHECK)
     ui.minimap.update = Mock(side_effect=AssertionError)
     monkeypatch.setattr(mole, '_failure_exit', Mock(side_effect=AssertionError))
-    assert mole._play(ui, minigame_spec(20267), holes) == FAILED
+    assert mole._play(ui, minigame_spec(20267), holes, POST) == FAILED
     ui.field_attack.assert_not_called()
     ui.device.click.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
-    mole.run_and_strike.assert_not_called()
-    mole.run_pulse.assert_not_called()
+    ui.pilot.act.assert_not_called()
 
 
 @pytest.mark.parametrize('bad', ['global', 'other_plane', None])

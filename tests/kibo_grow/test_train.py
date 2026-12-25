@@ -86,6 +86,11 @@ class TestPartner:
             assert protected(partner) and evaluate_kibo(partner.kibo_record()).lock
             context = ValueContext(counts={bug: 9})
             assert worth_locking(partner, context) and not worth_locking(partner, context, training=True)
+        # By the colour of the chips: one is the factor of the species, a second gold one was found and misread
+        partner = kibo(1, 'ACCCCC', species=bug, genes=['锐不可当', '骁勇·普通'], gold=1)
+        assert not partner_stays(partner, trained, RULES) and not worth_locking(partner, context, training=True)
+        partner = replace(partner, gold=2)
+        assert partner_stays(partner, trained, RULES) and worth_locking(partner, context, training=True)
         for genes in (['锐不可当', '好战·卓越'], ['锐不可当', '开朗·优良'], []):
             assert partner_stays(kibo(1, 'ACCCCC', species=bug, genes=genes), trained, RULES)
         for gene, stays in (('开心果·普通', False), ('开心果·优良', True), ('开心果·卓越', True)):

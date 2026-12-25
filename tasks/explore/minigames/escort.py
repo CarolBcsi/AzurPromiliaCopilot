@@ -1231,6 +1231,7 @@ def _herd_advanced(ui, goal, total):
             if count < goal:
                 return False
             if count == previous:
+                ui._mg_proven = count == goal == total
                 return count == goal
         # A fading header just after arriving behind an animal is not the
         # final transition. Only proceed to the separate gold chest check

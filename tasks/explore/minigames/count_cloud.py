@@ -1320,6 +1320,7 @@ def _finish(ui, spec, score, taps, bronze, gold):
             # permits a gold claim, and the chest collector must still confirm it.
             if taps < bronze or score < bronze:
                 return FAILED
+            ui._mg_proven = exited
             ui._mg_stars = sum(min(taps, score) >= int(spec.parsed_params()[t]) for t in ('tier1', 'tier2', 'tier3'))
             if exited and lower is not None and score < gold and spec.id in (20403, 20406) and game_lang() == 'cn':
                 from tasks.explore.minigames.cloud_rewards import collect_lower_rewards
@@ -1329,7 +1330,7 @@ def _finish(ui, spec, score, taps, bronze, gold):
                     return FAILED
             from tasks.explore.minigames.rewards import collect_result
 
-            return collect_result(ui, spec, gold=taps >= gold and score >= gold, verified=score <= taps)
+            return collect_result(ui, spec, gold=taps >= gold and score >= gold, verified=exited and score <= taps)
         world = 0
         if exited:
             if again.reached() and (result := _result_panel(ui.device.image)):

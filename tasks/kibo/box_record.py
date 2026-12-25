@@ -10,14 +10,15 @@ What the 奇波盘点 read of 奇波小屋: config/<config name>.kibo_box.json, 
 """
 import time
 from collections import Counter
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from typing import Dict, Iterable, List, Sequence, Tuple
 
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
-from tasks.kibo.box_rules import KiboRecord
+from tasks.kibo.box_rules import KiboRecord, parse_kibo_genes
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.value import (
-    ATTR_NAME, COMBAT, PARTNER, SPECIAL, STAT_ATTR, UNKNOWN, ValueContext, grade_rank, judge)
+    ATTR_NAME, COMBAT, FACTOR_GOLD, PARTNER, SPECIAL, STAT_ATTR, UNKNOWN, ValueContext, grade_rank, judge)
 
 # Verdicts of the report, in its order
 REPORT_VERDICTS = (SPECIAL, COMBAT, PARTNER)
@@ -48,6 +49,8 @@ class BoxKibo:
     crown: bool = False
     # A crown of any colour. False in records before 12-25: a kibo is read again before a release
     any_crown: bool = False
+    # Factors on a gold chip, whatever name was read on them. 0 in records before 12-26, as above
+    gold: int = 0
     locked: bool = False
     # Carried by a character, or on duty in the homestead
     used: bool = False
@@ -65,7 +68,7 @@ class BoxKibo:
             house=house, row=row, col=col, score=score, species_id=record.species_id, name=record.species_name,
             level=record.level, stats=dict(record.stats), genes=list(record.genes), shiny=record.is_shiny,
             starlight=record.is_starlight, rare=record.is_rare, crown=record.has_crown, any_crown=record.any_crown,
-            locked=record.is_locked,
+            gold=record.has_gold_factor, locked=record.is_locked,
             used=record.is_in_team, working=record.is_working, unread=list(record.unread), reads=1)
 
     @property
@@ -77,13 +80,25 @@ class BoxKibo:
             species_id=self.species_id, species_name=self.name, is_shiny=self.shiny, is_starlight=self.starlight,
             is_rare=self.rare, has_crown=self.crown, any_crown=self.any_crown, is_locked=self.locked,
             is_in_team=self.used, is_working=self.working, stats=dict(self.stats), genes=list(self.genes),
-            level=self.level, unread=tuple(self.unread))
+            has_gold_factor=self.gold, level=self.level, unread=tuple(self.unread))
+
+    def found(self) -> 'BoxKibo':
+        """
+        The kibo without the factor every one of its species has: 锐不可当 of 小浮蝶 is gold and tells nothing. Of
+        several innate factors a species gets one at random, there a gold one was found.
+        """
+        species = KiboSpecies.instances.get(self.species_id)
+        own = species.innate_dna if species is not None and len(species.innate_dna) == 1 else ()
+        genes = [(text, gene) for text in self.genes for gene in parse_kibo_genes(text)]
+        gold = sum(gene.dna_id in own and gene.rarity >= FACTOR_GOLD for _, gene in genes)
+        return replace(self, genes=[text for text, gene in genes if gene.dna_id not in own],
+                       gold=max(self.gold - gold, 0))
 
     def same_read(self, other: 'BoxKibo') -> bool:
         """If two reads tell the same kibo: everything a decision rests on"""
         return all(getattr(self, name) == getattr(other, name) for name in (
             'score', 'species_id', 'name', 'level', 'stats', 'genes', 'shiny', 'starlight', 'rare', 'crown',
-            'any_crown', 'unread'))
+            'any_crown', 'gold', 'unread'))
 
     def text(self) -> str:
         return (f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level}: '

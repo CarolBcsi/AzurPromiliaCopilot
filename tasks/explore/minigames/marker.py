@@ -154,6 +154,10 @@ def log_marker_tick(ui, spec, when, *, back=False, walk=True):
     from alasio.base.timer import Timer
     from alasio.logger import logger
 
+    if game_lang() != 'cn':
+        # completed_marker() knows the CN tent only, no walk for nothing
+        return None
+
     def read():
         confirm = MarkerConfirmation(spec)
         for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=5)):

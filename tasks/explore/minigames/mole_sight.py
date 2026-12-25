@@ -48,27 +48,30 @@ Y_NEAR = 40.
 X_FAR, X_NEAR, NEAR_METRES = 90., 120., 5.5
 # Holes the reading looks at
 VIEW_METRES = (1.2, 10.)
-VIEW_ANGLE = 34.
+# and the columns of the screen a mark can show in. Until 12-25 only holes up to 34 degrees off the view were read: of
+# 328 frames of 12-16, all 32 further out were live moles, up to 56 degrees
+VIEW_X = (30, 1250)
 # The character stands here on the screen: a question mark behind it cannot be seen, golden ink on it is hers.
 # 05:16 frames 119-128: a mole half hidden by her hair still showed its whole question mark above it.
 PLAYER_BOX = (585, 290, 700, 570)
 # Two holes read the same question mark when their matches are this close
 STILL = 15.
-# After the run, before the tap. The glyph scale of 46 readings from 1.3 to 9.6 m was about 7.6 / (d + 4).
-# Over 20 recordings, 160 px either side of where a hole projects: the 129 readings matched .80-.98, holes without
-# a reading half the time below .67. A run may blur the frame, so below .7 the question has gone.
+# The glyph scale of 46 readings from 1.3 to 9.6 m was about 7.6 / (d + 4)
 GLYPH_AT = 7.6
 # Sizes tried around that: the 129 readings matched at .74-1.5 times it (12056 07:02 1.70 at 2.7 m, 20505 07:24
 # .65 at 4.6 m). A frame read about half as many glyphs.
 SIZE_RANGE = (.7, 1.55)
-RECHECK_MIN = .7
-RECHECK_X = 160.
 
 
 def project_x(dist, angle, focal=FOCAL):
     """Screen column of a point `dist` metres away, `angle` degrees right of the camera."""
     a = math.radians(angle)
     return 640 + focal * dist * math.sin(a) / (dist * math.cos(a) + 4)
+
+
+def on_screen(dist, angle):
+    """If a point stands before the camera and between the sides of the screen"""
+    return dist * math.cos(math.radians(angle)) + 4. > 1. and VIEW_X[0] <= project_x(dist, angle) <= VIEW_X[1]
 
 
 def mound_y(dist, rise=0.):
@@ -174,7 +177,7 @@ def visible_moles(image, here, camera, holes, floor=None):
     for hole in holes:
         dist = math.dist(here, hole[:2])
         angle = angle_diff(bearing(here, hole), camera)
-        if not (VIEW_METRES[0] <= dist <= VIEW_METRES[1] and abs(angle) < VIEW_ANGLE):
+        if not (VIEW_METRES[0] <= dist <= VIEW_METRES[1] and on_screen(dist, angle)):
             continue
         x0 = project_x(dist, angle)
         y0 = mound_y(dist, 0. if floor is None else hole[2] - floor)
@@ -196,43 +199,6 @@ def visible_moles(image, here, camera, holes, floor=None):
         if all(residual * 2. <= r for r in rivals):
             out.append((dist, hole, question, mx))
     return sorted(out)
-
-
-def question_left(image, here, camera, hole, floor=None):
-    """
-    Whether the hole a run went for still shows its question mark, read on the frame after the run.
-
-    Args:
-        image: RGB screenshot
-        here: (x, z) of the character
-        camera: Camera bearing, degrees
-        hole: (x, z, y) of the hole
-        floor: Ground height under the character, None for the level of the hole
-
-    Returns:
-        bool | None: True on a question mark there, False on none where one would show clear of the character,
-            None when it cannot tell: no frame, the hole off the view, or its question behind the character
-    """
-    if getattr(image, 'shape', None) != (720, 1280, 3):
-        return None
-    dist = max(math.dist(here, hole[:2]), .5)
-    angle = angle_diff(bearing(here, hole), camera)
-    if dist > VIEW_METRES[1] or abs(angle) > 60.:
-        return None
-    x0 = project_x(dist, angle)
-    y0 = mound_y(dist, 0. if floor is None else hole[2] - floor)
-    question = _question_near(image, x0, y0, RECHECK_X, dist)
-    if question is not None and question[0] >= RECHECK_MIN:
-        return True
-    scale = GLYPH_AT / (dist + 4.)
-    qx, qy = x0 - MOUND_FROM_QUESTION[0] * scale, y0 - MOUND_FROM_QUESTION[1] * scale
-    if not (0 <= qx < 1280 and 0 <= qy < 720):
-        return None
-    left, top, right, bottom = PLAYER_BOX
-    reach = 40. * scale + 20.
-    if left - reach <= qx <= right + reach and top - reach <= qy <= bottom + reach:
-        return None
-    return False
 
 
 def screen_angle(x, dist):

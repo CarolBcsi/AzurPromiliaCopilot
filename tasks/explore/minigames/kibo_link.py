@@ -253,6 +253,8 @@ def _result(ui, spec, elapsed, gold_limit):
         if ui.appear(POPUP_CONFIRM):
             return FAILED
         if ui.is_in_main():
+            # The page tells that the round was won, else nothing does
+            ui._mg_proven = exited
             return _finish(ui, spec, elapsed, gold_limit, three=seen >= 2)
         if exited:
             if again.reached() and ui.appear(MG_LINK_RESULT_HEADER) and ui.appear(MG_LINK_RESULT_EXIT):

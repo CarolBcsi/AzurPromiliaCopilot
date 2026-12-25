@@ -61,26 +61,8 @@ def open_node(quest, step):
     return None
 
 
-def story_done(state):
-    """
-    Args:
-        state (QuestState): Where the main story stands: a main quest (type 1) or a part of a story dungeon, and its
-            open step
-
-    Returns:
-        callable: condition str -> True (met), False (not met), None (cannot tell: another kind of condition, a quest
-            outside the main chain, a node the graph does not order), as WorldGate.is_up takes it
-    """
+def _story_done_at(current, order=None, node=None):
     chain = main_chain()
-    quest, step = state.quest, state.step
-    if quest.id not in chain and quest.parent:
-        # Inside a story dungeon: the parent quest stands at the step that clears it
-        quest, step = Quest.instances.get(quest.parent), QuestStep.instances.get(quest.parent_step)
-    if quest is None or quest.id not in chain:
-        return lambda condition: None
-    current = chain.index(quest.id)
-    order = node_order(quest)
-    node = open_node(quest, step)
 
     def done(condition):
         parts = (condition or '').split('#')
@@ -92,9 +74,152 @@ def story_done(state):
         if parts[0] == '12045' and len(parts) >= 3 and parts[2].isdigit():
             if index != current:
                 return index < current
-            if node is None or int(parts[2]) not in order:
+            if node is None or not order or int(parts[2]) not in order:
                 return None
             return order[int(parts[2])] < order[node]
+        return None
+
+    return done
+
+
+def _state_quest_step(state):
+    chain = main_chain()
+    quest, step = state.quest, state.step
+    if quest.id not in chain and quest.parent:
+        # Inside a story dungeon: the parent quest stands at the step that clears it
+        quest, step = Quest.instances.get(quest.parent), QuestStep.instances.get(quest.parent_step)
+    if quest is None or quest.id not in chain:
+        return None, None
+    return quest, step
+
+
+def story_done(state):
+    """
+    Args:
+        state (QuestState): Where the main story stands: a main quest (type 1) or a part of a story dungeon, and its
+            open step
+
+    Returns:
+        callable: condition str -> True (met), False (not met), None (cannot tell: another kind of condition, a quest
+            outside the main chain, a node the graph does not order), as WorldGate.is_up takes it
+    """
+    quest, step = _state_quest_step(state)
+    if quest is None:
+        return lambda condition: None
+    current = main_chain().index(quest.id)
+    return _story_done_at(current, order=node_order(quest), node=open_node(quest, step))
+
+
+@lru_cache(maxsize=None)
+def _plane_first_index():
+    """
+    Returns:
+        dict[int, int]: MapPlane id -> earliest index in main_chain() whose objectives reach that plane
+    """
+    first = {}
+    for index, quest_id in enumerate(main_chain()):
+        graph = Quest.instances[quest_id].graph
+        if graph is None:
+            continue
+        for graph_node in graph.nodes:
+            for obj in graph_node.objectives:
+                for plane in (obj.plane, obj.landing_plane, obj.scene_plane, obj.npc_plane):
+                    if plane and plane not in first:
+                        first[plane] = index
+    return first
+
+
+@lru_cache(maxsize=None)
+def _air_wall_teleport_proofs():
+    """
+    Returns:
+        dict[int, tuple[tuple[str, tuple], ...]]: Non-gate Teleport id -> ((gate.disappear, gate.opens_at), ...) for
+            blocking air walls (not buff zones) that start up and cover that teleport. An activated teleport inside
+            such a wall proves that the wall's disappear condition has already been met.
+    """
+    from tasks.map.keywords import Teleport, WorldGate
+    proofs = {}
+    for gate in WorldGate.instances.values():
+        if gate.kind != 'air_wall' or not gate.closes_ground or gate.appear or not gate.disappear:
+            continue
+        for tp in Teleport.instances.values():
+            if tp.plane_id == gate.plane_id and not tp.is_gate and tp.position and gate.covers(*tp.position):
+                proofs.setdefault(tp.id, []).append((gate.disappear, gate.opens_at))
+    return {tid: tuple(items) for tid, items in proofs.items()}
+
+
+def _teleport_story_bounds(config):
+    """
+    Infer a monotone lower bound on main-story progress from permanently activated teleports in
+    config/<config name>.teleports.json.
+
+    An activated teleport on a later world plane (e.g. 弗利斯城邦 101000) proves every main quest strictly before the
+    first quest on that plane is done; an activated teleport inside an air wall proves that wall is already down.
+
+    Returns:
+        tuple[int, set[str], dict[int, set[int]]]: (floor_index, proved_conditions, proved_steps)
+    """
+    from module.config.config_file import ConfigFile
+    file = ConfigFile(config, 'teleports')
+    if not file.exists():
+        return 0, set(), {}
+    activated_raw = file.load().get('activated', ())
+    if not activated_raw:
+        return 0, set(), {}
+
+    from tasks.map.keywords import Teleport
+    chain = main_chain()
+    plane_first = _plane_first_index()
+    wall_proofs = _air_wall_teleport_proofs()
+
+    floor_index = 0
+    proved_conditions = set()
+    proved_steps = {}
+    for raw_id in activated_raw:
+        try:
+            tid = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        tp = Teleport.instances.get(tid)
+        if tp is None or tp.is_gate:
+            continue
+        floor_index = max(floor_index, plane_first.get(tp.plane_id, 0))
+        for disappear, opens_at in wall_proofs.get(tid, ()):
+            proved_conditions.add(disappear)
+            if opens_at and opens_at[0] in chain:
+                qid, step_node = opens_at
+                floor_index = max(floor_index, chain.index(qid))
+                if step_node:
+                    proved_steps.setdefault(qid, set()).add(step_node)
+    return floor_index, proved_conditions, proved_steps
+
+
+def _floor_done(floor_index, proved_conditions, proved_steps):
+    """
+    Monotone lower-bound condition evaluator: returns True when provably met, None otherwise (never False).
+    """
+    chain = main_chain()
+
+    def done(condition):
+        if condition in proved_conditions:
+            return True
+        parts = (condition or '').split('#')
+        if len(parts) < 2 or not parts[1].isdigit() or int(parts[1]) not in chain:
+            return None
+        qid = int(parts[1])
+        index = chain.index(qid)
+        if parts[0] == '2007':
+            return True if index < floor_index else None
+        if parts[0] == '12045' and len(parts) >= 3 and parts[2].isdigit():
+            if index < floor_index:
+                return True
+            if qid in proved_steps:
+                order = node_order(Quest.instances[qid])
+                target_node = int(parts[2])
+                if target_node in order:
+                    max_proved = max((order[n] for n in proved_steps[qid] if n in order), default=-1)
+                    if order[target_node] <= max_proved:
+                        return True
         return None
 
     return done
@@ -116,11 +241,44 @@ def story_save(config, state):
     from module.config.config_file import ConfigFile
     file = ConfigFile(config, STORY_FILE)
     data = file.load() if file.exists() else {}
+    data.pop('completed', None)
     data.update({
         'quest': state.quest.id,
         'target': state.target.id if state.target is not None else 0,
     })
     file.save(data)
+
+
+def story_save_completed(config):
+    """
+    Record that all released main story quests are completed (星之旅谣 shows 敬请期待): the last quest of the chain as
+    it is today, because the next game version makes the chain longer and its new quests are not done.
+
+    Args:
+        config (Config | str):
+    """
+    from module.config.config_file import ConfigFile
+    file = ConfigFile(config, STORY_FILE)
+    data = file.load() if file.exists() else {}
+    data.pop('quest', None)
+    data.pop('target', None)
+    data['completed'] = main_chain()[-1]
+    file.save(data)
+
+
+def story_completed(config):
+    """
+    Returns:
+        int: How many quests of main_chain() are done because the story was finished when StoryQuest read it, 0 if it
+            was not
+    """
+    from module.config.config_file import ConfigFile
+    file = ConfigFile(config, STORY_FILE)
+    if not file.exists():
+        return 0
+    last = file.load().get('completed')
+    chain = main_chain()
+    return chain.index(last) + 1 if last in chain else 0
 
 
 def parked_load(config):
@@ -178,13 +336,38 @@ def story_load(config):
 
 def story_condition(config):
     """
-    The conditions of the game as the saved story answers them, built once: one call per plan, the callable for all
-    the conditions of it (MapControl.nav_condition, WorldGate.is_up).
+    The conditions of the game as the saved story and activated teleports answer them, built once: one call per plan,
+    the callable for all the conditions of it (MapControl.nav_condition, WorldGate.is_up).
 
     Returns:
-        callable: condition str -> True / False / None; always None if StoryQuest never read the story
+        callable: condition str -> True / False / None; always None if neither StoryQuest nor activated teleports prove
+            any progress
     """
     state = story_load(config)
-    if state is None:
+    floor_index, proved_conditions, proved_steps = _teleport_story_bounds(config)
+    floor_index = max(floor_index, story_completed(config))
+    has_floor = bool(floor_index or proved_conditions or proved_steps)
+    floor = _floor_done(floor_index, proved_conditions, proved_steps) if has_floor else None
+
+    explicit = None
+    if state is not None:
+        quest, _ = _state_quest_step(state)
+        current = main_chain().index(quest.id) if quest is not None else None
+        # Ignore a stale saved quest that lags behind the account's activated teleports so it cannot assert False for
+        # later appear-conditions
+        if current is None or current >= floor_index:
+            explicit = story_done(state)
+
+    if explicit is None and floor is None:
         return lambda condition: None
-    return story_done(state)
+    if floor is None:
+        return explicit
+    if explicit is None:
+        return floor
+
+    def done(condition):
+        if floor(condition) is True:
+            return True
+        return explicit(condition)
+
+    return done

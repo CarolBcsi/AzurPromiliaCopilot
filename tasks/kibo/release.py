@@ -102,7 +102,7 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS) -
         return '特殊奇波'
     if kibo.crown or kibo.any_crown:
         return '带皇冠'
-    if any(g.rarity >= FACTOR_GOLD for g in parse_kibo_genes(kibo.genes)):
+    if kibo.gold or any(g.rarity >= FACTOR_GOLD for g in parse_kibo_genes(kibo.genes)):
         return '有金色因子'
     if kibo.used:
         return '角色携带或编队中'

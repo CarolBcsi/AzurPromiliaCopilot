@@ -228,7 +228,7 @@ def kibo_camps(plane, species=None, trial=None):
     """
     if species is None:
         return [camp for camp in _camps(plane, trial)
-                if camp.share == 1. and not RARE_SPECIES.issuperset(camp.species)]
+                if camp.share > 0.99 and not RARE_SPECIES.issuperset(camp.species)]
     wanted = {getattr(s, 'id', s) for s in species}
     return [camp for camp in _camps(plane, trial) if wanted & set(camp.species)]
 

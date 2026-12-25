@@ -785,6 +785,8 @@ class HerdRound:
     def result(self, why):
         # The last one in ends the round at once, 3/3 is seen on few rounds. A round over with time on its clock and the
         # last Dulu sent into the pen is won; one over at 00:00 is not (20113, 12-21 22:20: 2/3, logged as won).
+        # Else the round only ended as a won one does
+        self.ui._mg_proven = why == 'won'
         won = why == 'won' or (why == 'hud' and self.left > 6.
                                and all(math.dist(d.position, self.pen[:2]) <= FLEE + 2. for d in self.herd))
         logger.info(f'T26 pl={self.spec.id}: round over ({why}), {self.count}/{self.total}, {self.left:.0f}s left, '

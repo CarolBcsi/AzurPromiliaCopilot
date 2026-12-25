@@ -7,9 +7,10 @@ that still show the score they had are not read again, so only the first round t
 
 自动放生 is off by default, and releases nothing as long as RELEASE_LANGS (tasks/kibo/box_inspector.py) is empty: then a
 run stops at the page 放生确认 and leaves by 取消. What may go is decided by tasks/kibo/release.py on the record of the
-whole 奇波小屋; here every kibo of the plan is read a second time, the status pills of the 放生 mode are looked at, and
-the first run with new settings only lists what would go. The game gives a reward for about 30 released kibo a day: the
-rest of a plan waits for the next day (ReleaseRewardLimit).
+whole 奇波小屋; here every house is looked through by scores and status pills (box_marks), every kibo of the plan is
+read a second time, and the first run with new settings only lists what would go. The game gives a reward for about 30
+released kibo a day: the rest of a plan waits for the next day (ReleaseRewardLimit). Anything unknown, a question of the
+game about one of them first of all, ends the release and turns it into 'preview' until the player has looked.
 """
 import re
 import time
@@ -18,6 +19,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from assets.kibo.box.asset import RELEASE_MODE_CHECK
+from module import notify
 from module.base.lang import game_lang
 from tasks.base.page import page_kibo
 from tasks.kibo.box_full import KiboBoxFull
@@ -28,12 +30,15 @@ from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
-    OFF, PAGE_MOST, PREVIEW, ReleasePolicy, needed_families, release_due, release_page, release_plan)
+    OFF, PAGE_MOST, PREVIEW, ReleasePlan, ReleasePolicy, needed_families, protected, release_due, release_page,
+    release_plan)
 from tasks.kibo.shiny import ShinyRecord
-from tasks.kibo.value import PARTNER, found_factors, judge
+from tasks.kibo.value import PARTNER, judge
 
 # A house is looked through once in this many days
 INVENTORY_DAYS = 7
+# Times the plan of a release is made anew because kibo of it did not hold up on the second look
+PLAN_ROUNDS = 3
 # Kibo named in the report
 REPORT_COUNT = 20
 # Part of the slots taken, %, from which the player is told
@@ -73,24 +78,29 @@ def release_open() -> bool:
 
 def worth_locking(kibo: BoxKibo, context, training: bool = False) -> tuple:
     """
-    Why a kibo is locked, () if it is not worth it. With `training` KiboGrow uses the training partners up, and never
-    one with a lock: they stay open, also those whose only gold factor is the one of their species. A release passes
-    them by their verdict or that factor
+    Why a kibo is locked, () if it is not worth it. Who carries it is no reason, that changes.
+
+    With `training` KiboGrow uses the training partners up, and never one with a lock: they stay open, also those whose
+    only gold factor is the one of their species. A release passes them by their verdict or that factor
     """
+    if training:
+        kibo = kibo.found()
     record = kibo.kibo_record()
+    record.is_in_team = record.is_working = False
     value = judge(record, context)
     if value.lock and not (training and value.verdict == PARTNER):
         return value.reasons
-    if training:
-        record.genes = found_factors(kibo.species_id, record.genes)
     decision = evaluate_kibo(record, BoxReleasePolicy())
     return decision.reasons if decision.lock else ()
 
 
-def pill_set(kibo: BoxKibo, pill: str):
-    """Who has a kibo, by the pill the 放生 mode shows under its slot"""
-    kibo.used = pill in ('出战中', '编队中', '骑乘中')
-    kibo.working = bool(pill) and not kibo.used
+def pills_set(kibo, pills: dict):
+    """Who has the kibo of a house, by the pills the 放生 mode shows under their slots"""
+    for k in kibo:
+        pill = pills.get((k.row, k.col), '')
+        k.used = pill in ('出战中', '编队中', '骑乘中')
+        k.working = bool(pill) and not k.used
+        k.rare = k.rare or pill == '特殊'
 
 
 class KiboBox(KiboBoxInspector):
@@ -130,12 +140,14 @@ class KiboBox(KiboBoxInspector):
                 if 'panel' in kibo.unread and not self.box_is(house):
                     return False
             else:
-                # Who carries it is asked again before a release
-                kibo.locked, kibo.used, kibo.working = locked, False, False
+                # Who carries it and who works is not to be seen here: that stays as box_marks() saw it last
+                kibo.locked = locked
             if auto_lock and not kibo.locked and worth_locking(kibo, context, training):
                 if not shown:
                     # Known from an earlier run: the lock is of the kibo on the panel, so it is read first
+                    marks = kibo.used, kibo.working
                     kibo = self.box_read(house, row, col)
+                    kibo.used, kibo.working = marks
                 reasons = worth_locking(kibo, context, training)
                 if reasons and not kibo.locked and 'panel' not in kibo.unread:
                     kibo.locked = self.box_lock_current()
@@ -213,9 +225,10 @@ class KiboBox(KiboBoxInspector):
         record.save()
         return capacity - occupied
 
-    def box_inventory(self, record: BoxRecord, fill: dict, houses: int, auto_lock: bool, days=INVENTORY_DAYS) -> set:
+    def box_inventory(self, record: BoxRecord, fill: dict, houses: int, auto_lock: bool) -> set:
         """
-        Look through the houses not seen for `days`, at most `houses` of them, the longest ago first.
+        Look through the houses with another number of kibo than recorded, and through at most `houses` of those not
+        seen for INVENTORY_DAYS, the longest ago first.
 
         Returns:
             set[int]: The houses looked through
@@ -225,7 +238,9 @@ class KiboBox(KiboBoxInspector):
             out: page_kibo
         """
         seen = set()
-        for house in sorted(record.due(list(fill), days)[:houses]):
+        changed = [h for h, count in sorted(fill.items()) if h in record.houses and len(record.houses[h]) != count]
+        due = record.due([h for h in fill if h not in changed], INVENTORY_DAYS)[:houses]
+        for house in self.box_tour([*changed, *due]):
             if not fill[house]:
                 record.house_set(house, [])
                 seen.add(house)
@@ -237,21 +252,75 @@ class KiboBox(KiboBoxInspector):
         record.save()
         return seen
 
-    def box_look_through(self, record: BoxRecord, fill: dict) -> bool:
+    def box_marks(self, houses, record: BoxRecord) -> tuple[dict[int, dict], set[int]]:
         """
-        Look at every house right before a release. Kibo that are known are not read again, their slot has to show the
-        score they had: about ten seconds a house.
+        Who is carried and who works in these houses: the pills under the slots, which only the 放生 mode shows. It is
+        opened once for all of them and nothing is selected. A pill lies over the score of its slot, the kibo of
+        the other slots are known by it.
 
         Returns:
-            bool: If every house was seen and holds as many kibo as were counted
+            dict[int, dict[tuple[int, int], str]]: House -> (row, col) -> pill, without the houses not reached
+            set[int]: Those of them that do not hold the recorded kibo and no others
 
         Pages:
             in: page_kibo
             out: page_kibo
         """
-        seen = self.box_inventory(
-            record, fill, houses=len(fill), auto_lock=self.config.KiboBox.AutoLockPrecious, days=0)
-        return seen == set(fill) and all(len(record.houses[house]) == count for house, count in fill.items())
+        marks, changed = {}, set()
+        try:
+            if not self.box_release_open():
+                return marks, changed
+            for house in self.box_tour(houses):
+                if not self.box_goto(house) or not self.appear(RELEASE_MODE_CHECK):
+                    continue
+                pills = self.box_pills_read()
+                slots = self.box_slots_still()
+                image = self.device.image
+                known = [kibo for slot in slots if (kibo := record.at(house, *slot)) is not None and (
+                    slot in pills or kibo.score == kibo_slot_score(image, *slot))]
+                locked = [slot for slot in slots if kibo_slot_is_locked(image, *slot)]
+                if not self.box_is(house):
+                    continue
+                marks[house] = pills
+                pills_set(known, pills)
+                for kibo in known:
+                    kibo.locked = (kibo.row, kibo.col) in locked
+                if not len(known) == len(slots) == len(record.houses.get(house, ())) \
+                        or any(kibo.unread for kibo in known):
+                    changed.add(house)
+        finally:
+            self.box_release_close()
+        # The mode opened, told what it knows and closed
+        self.device.click_record_remove(KIBO_RELEASE_BUTTON)
+        self.device.click_record_remove(RELEASE_MODE_CHECK)
+        return marks, changed
+
+    def box_look_through(self, record: BoxRecord, fill: dict) -> bool:
+        """
+        Look at every house right before a release. A house with the kibo that are recorded is known by their scores and
+        marks, see box_marks(), about eight seconds each; what is new in another one is read.
+
+        Returns:
+            bool: If the marks of every house were seen, and it holds as many kibo as were counted
+
+        Pages:
+            in: page_kibo
+            out: page_kibo
+        """
+        for house, count in fill.items():
+            if not count:
+                record.house_set(house, [])
+        there = {house for house, count in fill.items() if count}
+        marks, changed = self.box_marks(there, record)
+        seen = set(marks) == there
+        for house in self.box_tour(changed) if seen else ():
+            if self.box_goto(house) and self.box_house_look(house, record, self.config.KiboBox.AutoLockPrecious):
+                pills_set(record.houses[house], marks[house])
+            else:
+                seen = False
+        record.judge(keep=self.config.KiboBox.ReservePerSpecies)
+        record.save()
+        return seen and all(len(record.houses[house]) == count for house, count in fill.items())
 
     def box_report(self, record: BoxRecord, fill: dict):
         left = len(record.due(list(fill), INVENTORY_DAYS))
@@ -263,30 +332,12 @@ class KiboBox(KiboBoxInspector):
             logger.info(kibo.text())
         self.config.KiboBoxValuable.set(record.valuable())
 
-    def box_pills(self) -> dict | None:
-        """
-        The status pills of the box on screen, only the 放生 mode shows them; nothing is selected.
-
-        Returns:
-            dict[tuple[int, int], str] | None: (row, col) -> pill for the slots with one, None if the mode did not open
-
-        Pages:
-            in: page_kibo
-            out: page_kibo
-        """
-        try:
-            if not self.box_release_open():
-                return None
-            return self.box_pills_read()
-        finally:
-            self.box_release_close()
-
     def box_confirm_reads(self, house: int, kibo: list, record: BoxRecord) -> bool:
         """
-        Look at the kibo of a plan again: the pills of their whole house, and the panel of each of them.
+        Read the kibo of a plan again on their panels. Who has them was seen by box_marks() just before.
 
         Returns:
-            bool: If the house was reached and its pills were seen
+            bool: If the house was reached and it was the one on screen all the time
 
         Pages:
             in: page_kibo
@@ -294,30 +345,47 @@ class KiboBox(KiboBoxInspector):
         """
         if not self.box_goto(house):
             return False
-        pills = self.box_pills()
-        if pills is None:
-            return False
-        # The mode opened, told what it knows and closed; the kibo of a plan are of many houses
-        self.device.click_record_remove(KIBO_RELEASE_BUTTON)
-        self.device.click_record_remove(RELEASE_MODE_CHECK)
         read = []
         for old in kibo:
-            pill = pills.get((old.row, old.col), '')
             new = self.box_read(house, old.row, old.col)
             new.locked = new.locked or kibo_slot_is_locked(self.device.image, old.row, old.col)
             new.crown = new.crown or kibo_slot_has_crown(self.device.image, old.row, old.col)
-            new.rare = new.rare or pill == '特殊'
-            pill_set(new, pill)
+            new.rare = new.rare or old.rare
+            new.used, new.working = old.used, old.working
             new.reads = old.reads + 1 if old.same_read(new) else 1
             read.append(new)
         if not self.box_is(house):
             return False
-        # A kibo of low level that a character carries counts as raised, its training partners stay
-        for other in record.houses.get(house, ()):
-            pill_set(other, pills.get((other.row, other.col), ''))
         for new in read:
             record.replace(new)
         return True
+
+    def box_read_plan(self, record: BoxRecord, policy: ReleasePolicy, families, specials) -> ReleasePlan:
+        """
+        The kibo that go: the plan by what is recorded, with each of them read a second time. For one that does not
+        hold up the next one is read.
+
+        Pages:
+            in: page_kibo
+            out: page_kibo
+        """
+        checked, out = set(), set()
+        for _ in range(PLAN_ROUNDS):
+            first = release_plan(record.kibo, policy, families, reads=1, specials=specials,
+                                 only={k.slot for k in record.kibo} - out)
+            rest = [k for k in first.go if k.slot not in checked]
+            if not rest:
+                break
+            for house in self.box_tour({k.house for k in rest}):
+                slots = {k.slot for k in rest if k.house == house}
+                if self.box_confirm_reads(house, [k for k in rest if k.house == house], record):
+                    checked |= slots
+                else:
+                    out |= slots
+            record.judge(keep=policy.keep_count)
+            record.save()
+            out |= {k.slot for k in record.kibo if k.slot in checked and protected(k, families)}
+        return release_plan(record.kibo, policy, families, only=checked, specials=specials)
 
     def box_strategy(self, record: BoxRecord, fill: dict) -> int:
         """
@@ -365,20 +433,15 @@ class KiboBox(KiboBoxInspector):
             logger.warning('自动放生：没有奇波规划，不知道哪些种类还要用，请先运行奇波规划')
             return 0
         specials = ShinyRecord.for_config(self.config).got()
-        checked = set()
-        first = release_plan(record.kibo, policy, families, reads=1, specials=specials)
-        if first.go and not preview:
+        plan = release_plan(record.kibo, policy, families, reads=1, specials=specials)
+        if plan.go:
+            if preview:
+                self.box_marks({k.house for k in plan.go}, record)
             # The better ones of a species that stay are taken from the record, which may be a week old
-            if not self.box_look_through(record, fill):
+            elif not self.box_look_through(record, fill):
                 logger.info('自动放生：有小屋这次没看到，不放生')
                 return 0
-            first = release_plan(record.kibo, policy, families, reads=1, specials=specials)
-        for house in sorted({k.house for k in first.go}):
-            if self.box_confirm_reads(house, [k for k in first.go if k.house == house], record):
-                checked |= {k.slot for k in first.go if k.house == house}
-        record.judge(keep=policy.keep_count)
-        record.save()
-        plan = release_plan(record.kibo, policy, families, only=checked, specials=specials)
+            plan = self.box_read_plan(record, policy, families, specials)
 
         logger.hr('自动放生预览' if preview else '自动放生', level=2)
         logger.attr('KiboReleaseStay', plan.stay_counts())
@@ -414,7 +477,7 @@ class KiboBox(KiboBoxInspector):
             rows = {house: [(k.row, k.col, k.kibo_record(), k.score) for k in page if k.house == house]
                     for house in sorted({k.house for k in page})}
             times = record.look_again(rows)
-            gone = self.box_safe_release(rows, policy=rules, dry_run=False, respect=respect)
+            gone = self.box_safe_release(rows, policy=rules, dry_run=False, respect=respect, again=False)
             for house, slots in gone.items():
                 them = [k for k in record.houses.get(house, ()) if (k.row, k.col) in slots]
                 for k in them:
@@ -429,9 +492,24 @@ class KiboBox(KiboBoxInspector):
             if self.release_state == 'rewards':
                 record.rewards_over()
             record.save()
-            if self.release_state in ('rewards', 'wrong'):
+            if self.release_state in ('asked', 'wrong'):
+                self.box_release_stop()
+            if self.release_state in ('rewards', 'asked', 'wrong'):
                 break
         return total
+
+    def box_release_stop(self):
+        """Something came that is not known: 自动放生 only lists from now on, until the player has seen it"""
+        self.config.KiboBox.ReleaseMode = PREVIEW
+        why = (f'游戏问：{self.release_question}', f'the game asked: {self.release_question}') \
+            if self.release_state == 'asked' else (
+                '放生之后小屋和预期不一样', 'the house is not as expected after a release')
+        logger.error(f'自动放生：{why[0]}。已改成「只预览」，请看一下奇波小屋，再自己改回来')
+        lang = notify.notify_lang(self.config)
+        notify.send(self.config, 'need_you', notify.text(lang, '自动放生停下了', 'Auto Release has stopped'), [
+            notify.text(lang, *why), notify.text(
+                lang, '已改成「只预览」，请看一下奇波小屋，再自己改回来',
+                'It only lists from now on. Have a look at the kibo house, then switch it on again')])
 
     @alasio_task('KiboBox')
     def run(self):

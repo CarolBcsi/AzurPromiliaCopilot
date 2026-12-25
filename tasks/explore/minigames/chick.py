@@ -465,6 +465,8 @@ def _wait_for_end(ui):
         if not _seed_label(ui) and not covered:
             if not ui.appear(CHICK_FLIGHT) and ui.is_in_main() and not ui._mg_is_challenge_hud():
                 if clear.start().reached():
+                    # Back in the world before the clock ran out she had left the course
+                    ui._mg_proven = previous is not None and previous <= 10
                     return True
             else:
                 clear.clear()
@@ -520,9 +522,10 @@ def _collect(ui, spec, seeds):
     total = len(seeds)
     pilot = Pilot(ui, spec, planner(spec), lambda: _score(ui, total), _steady)
     # The clock of a round shows 2:30
-    ui._mg_chick_best = pilot.fly(ui.loop(skip_first=False, timeout=Timer(155)))
+    ui._mg_chick_best = best = pilot.fly(ui.loop(skip_first=False, timeout=Timer(155)))
     if pilot.left:
         return FAILED
+    ui._mg_proven = best >= total
     returned = Timer(1., count=1)
     for _ in ui.loop(skip_first=False, timeout=Timer(8)):
         if ui.is_in_main() and not ui._mg_is_challenge_hud():

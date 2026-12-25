@@ -317,6 +317,7 @@ def test_hatch_and_kibo_trigger_home_produce(tmp_path):
     def make_config(craft_cards=True):
         cfg = MagicMock()
         cfg.is_template_config = True
+        cfg.SpecialKibo.KeepRoom = 5
 
         def cross_get(task, group, arg, default=None):
             mapping = {
