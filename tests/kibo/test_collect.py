@@ -71,6 +71,7 @@ class _Run(KiboCatch):
         self.there = there
         self.cards = 0
         self.visited = []
+        self.looks = []
 
     def kibo_collect_state(self):
         return FarmState()
@@ -83,7 +84,8 @@ class _Run(KiboCatch):
     def kibo_caught_add(self, spot, times=1):
         pass
 
-    def farm_wild_spot(self, spot, goal=None, **kwargs):
+    def farm_wild_spot(self, spot, goal=None, pack=False, **kwargs):
+        self.looks.append(pack)
         here = self.there.get(spot.key, [])
         for ident in list(here):
             if (self._catch_record.count(ident) or 0) < goal:
@@ -108,6 +110,8 @@ class TestRun:
         assert run.kibo_collect({SMALL, HEAVY}, goal=1) == 2
         # 小岩蹄 had its catch at the first stop, no second card on it
         assert run.visited == ['near', 'far'] and run.cards == 2
+        # Nothing left to look for at either, no look round after the catch
+        assert run.looks == [False, False]
         # What attacks on the way and is not proven ordinary is not fought
         assert run.field_strict()
 
@@ -129,6 +133,8 @@ class TestRun:
         run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY, SMALL]})
         assert run.kibo_collect({SMALL, HEAVY}, goal=5) == 2
         assert run.cards == 3 and run._catch_record.count(SMALL) == 2
+        # The short look after a catch
+        assert run.looks == [False, True, False, True, True]
 
     def test_map_after_map(self, tmp_path, monkeypatch):
         import tasks.kibo.collect as collect

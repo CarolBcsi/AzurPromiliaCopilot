@@ -265,7 +265,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Kibo Collection** (off by default)
 - Star-links every species once, then up to five of each (the first five pay 星识经验). For the exploration panel alone, set Catches per Species to 1.
-- Hatched or evolved kibo do not count as star-linked. The first run reads the count of each species from the codex, about 10 seconds each.
+- A hatched kibo counts as one star-link of its species, an evolved one does not. The first run reads the count of each species from the codex, about 10 seconds each.
 - Goes first where the most species never star-linked are for the least travel. On the way it only hits back at enemies it can confirm as ordinary.
 - Keeps 20 cards of each kind by default. Once done it stays home; what is left and why is in the log.
 - Leaves out species that are only a world boss, and 珍迹 kibo.

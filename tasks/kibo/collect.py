@@ -236,13 +236,21 @@ class KiboCollectMixin:
         counts = {s: record.count(s) or 0 for s in species}
         return {s for s, n in counts.items() if n == 0}, {s for s, n in counts.items() if 0 < n < goal}
 
+    def collect_left(self, stop, goal):
+        """
+        Returns:
+            tuple[set[int], set[int]]: Of kibo_collect_wanted() what may stand at the stop and no lock showed as done
+        """
+        first, more = self.kibo_collect_wanted(stop.wants, goal)
+        return first - self._farm_full, more - self._farm_full
+
     def collect_species(self, stop, goal):
         """
         Returns:
             KiboSpecies: The species to look for at the stop: below its goal, never caught before others, one without
                 a plate before others (only a sweep finds it)
         """
-        first, more = (s - self._farm_full for s in self.kibo_collect_wanted(stop.wants, goal))
+        first, more = self.collect_left(stop, goal)
         ident = max(stop.wants, key=lambda s: (s in first, s in more, s in PLATELESS_SPECIES, stop.wants[s]))
         return KiboSpecies.instances[ident]
 
@@ -264,14 +272,16 @@ class KiboCollectMixin:
             before = time.time()
             self.knocked_out = 0
             stop.species = self.collect_species(stop, goal)
-            result = self.farm_wild_spot(stop, card=card, reserve=reserve, max_throws=max_throws, goal=goal)
+            result = self.farm_wild_spot(stop, card=card, reserve=reserve, max_throws=max_throws, goal=goal,
+                                         pack=caught > 0)
             logger.info(f'[KiboCollect] {stop.detail}: {result} {self.caught_kibo if result == "caught" else ""} '
                         f'{time.time() - before:.0f}s')
             if result == 'caught':
                 caught += self.caught_times
                 full = 0
                 self.kibo_caught_add(stop.target, self.caught_times)
-                if caught >= STOP_CATCHES:
+                if caught >= STOP_CATCHES or not any(self.collect_left(stop, goal)):
+                    # Nothing to look for: a look round is 13 to 15 s, and others of the camp may fight her
                     break
                 continue
             if result == 'full':

@@ -55,6 +55,24 @@ def test_the_special_path_takes_over(main, monkeypatch, name, ended, result):
     main.kibo_approach.assert_not_called()
 
 
+@pytest.mark.parametrize('special, result, log', [(False, 'none', []), (True, 'special', [('SPECIAL', 20.)])])
+def test_what_fights_her_after_a_catch_is_left(main, special, result, log):
+    # Star-link mode stays shut in a fight. A bar has no name, so the sign of a special kibo comes first
+    looks, asked = [], []
+
+    def look(**kwargs):
+        looks.append(kwargs)
+        main.kibo_bar_bearing = 20.
+        return None
+
+    main.kibo_look, main._kibo_spot_has_aggro_bar = look, lambda: True
+    main.is_special_here = lambda: special
+    main.farm_special_spot = lambda name, bearing: asked.append((name, bearing)) or 'special'
+    assert main.farm_wild_spot(camp(), pack=True) == result and asked == log
+    assert looks == [{'pack': True}]
+    main.catch.assert_not_called()
+
+
 def test_one_that_was_left_gets_no_second_round_of_cards(main, monkeypatch):
     # Seen by code-b 12-25: three visits with no marker in sight, CatchCards for each
     runs = []

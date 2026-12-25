@@ -1180,7 +1180,7 @@ class KiboFarmMixin(WalkLimitMixin):
         elif status in ('seen', 'left'):
             self.config.KiboShinySeen.add()
 
-    def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5, goal=None):
+    def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5, goal=None, pack=False):
         """
         Catch one kibo at a camp. Every kibo here is caught by star-link, nothing is attacked. One whose plate names a
         special kibo gets no card of the farm, see farm_special_spot().
@@ -1193,6 +1193,8 @@ class KiboFarmMixin(WalkLimitMixin):
         Args:
             goal (int): Star-link catches wanted of a species: kibo whose plate names one that has them are passed
                 over, and no card goes on one whose lock panel shows them. None to catch any
+            pack (bool): If one was caught here just now: a short look, see kibo_look(). One that fights her is left,
+                star-link mode stays shut for it
 
         Returns:
             str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused', 'full' (see goal),
@@ -1221,6 +1223,8 @@ class KiboFarmMixin(WalkLimitMixin):
         if goal is not None:
             extra['goal'] = goal
             look['wanted'] = lambda p: self.collect_plate_wanted(p, goal)
+        if pack:
+            look['pack'] = True
         bearing = self.kibo_look(**look)
         if bearing is not None:
             plate = self.kibo_sighted_plate
@@ -1266,6 +1270,9 @@ class KiboFarmMixin(WalkLimitMixin):
             if res == 'full' and seen is not None:
                 # The next look passes it over. Not written down: the lock may have been on the kibo beside it
                 self._farm_full |= {seen.id}
+        elif pack and self.kibo_bar_bearing is not None:
+            # A bar has no name: a special kibo is up to its own settings
+            return self.farm_special_spot('SPECIAL', self.kibo_bar_bearing) if self.is_special_here() else 'none'
         elif self._kibo_spot_has_aggro_bar() or (spot.species is not None and spot.species.id in PLATELESS_SPECIES):
             self.kibo_sighted = None
             if self._kibo_spot_has_aggro_bar():

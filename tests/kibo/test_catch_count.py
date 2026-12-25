@@ -124,6 +124,43 @@ def test_only_a_number_that_was_read_completes_a_species(panel, before, after):
     assert ui.run()[0] == 'caught' and ui._record.count(PULONG) == after
 
 
+@pytest.mark.parametrize('locks, noted, results, count, sure', [
+    # The number of the notice is the one after the first catch, whatever the lock before it said
+    ([(None, 61.5)], 5, ['caught'], 5, True), ([(5, 61.5)], 2, ['caught'], 2, False),
+    ([(3, 61.5), (4, 61.5)], 4, ['caught', 'likely'], 4, False),
+    # The next one of the pack is proven by the lock after it, the notice was that of the one before
+    ([(3, 57.), (4, 57.), (5, 40.)], 4, ['caught', 'caught', 'hit_failed'], 5, False),
+])
+def test_the_number_on_the_notice_comes_first(locks, noted, results, count, sure):
+    ui = PackStub(locks)
+    ui._record.counts[PULONG.id] = 4
+    notice = ui.handle_catch_notice
+
+    def read():
+        if notice():
+            ui.caught_count = noted
+            return True
+        return False
+
+    ui.handle_catch_notice = read
+    result, _, seen = ui.run()
+    assert (result, seen) == ('caught', results) and ui._record.count(PULONG) == count
+    assert (PULONG.id in ui._record.sure) == sure
+
+
+def test_a_notice_without_the_progress_names_the_kibo():
+    ui = PackStub([(5, 61.5)])
+    banner = [True]
+    ui.handle_catch_notice = lambda: not ui.in_starlink and bool(banner) and banner.pop()
+
+    def name():
+        ui.caught_kibo = PULONG
+        return True
+
+    ui.catch_notice_name = name
+    assert ui.run()[0] == 'caught' and ui._record.count(PULONG) == 5
+
+
 def test_nothing_caught_stays_nothing():
     ui = PackStub([(3, 57.), (3, 63.9)], notice=None)
     assert ui.run() == ('missed', 1, ['hit_failed', 'hit_failed'])
@@ -201,8 +238,10 @@ def test_an_empty_name_is_read_again(monkeypatch):
     ui = SimpleNamespace(appear=lambda button: True, caught_kibo=None, caught_name='', caught_notice=False,
                          device=SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8)))
     monkeypatch.setattr(catch.Ocr, 'ocr_single_line', lambda self, image: names.pop(0))
+    monkeypatch.setattr(catch.DigitCounter, 'ocr_single_line', lambda self, image: (0, 0, 0))
     assert KiboCatchUI.handle_catch_notice(ui) and ui.caught_kibo is None and not ui.caught_notice
     assert KiboCatchUI.handle_catch_notice(ui) and ui.caught_kibo == PULONG and ui.caught_notice
+    assert ui.caught_count is None
     assert KiboCatchUI.handle_catch_notice(ui) and not names
 
 

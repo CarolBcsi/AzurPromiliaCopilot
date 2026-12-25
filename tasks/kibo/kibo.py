@@ -806,6 +806,7 @@ class KiboCatch(
         self.kibo_follower_away()
         caught = 0
         self.kibo_seen = False
+        self.kibo_bar_bearing = None
         plateless = kibo is not None and kibo.id in PLATELESS_SPECIES
         cheapest = self.config.KiboCatch.Card == 'cheapest'
         # One met on the way may be any species: remembered for this spot only
@@ -842,10 +843,11 @@ class KiboCatch(
                     break
                 sighted = sighted or bearing is not None
                 attacked = bearing is None and caught > 0 and self.kibo_bar_bearing is not None
-                if attacked and self.is_special_here():
+                at = self.kibo_bar_bearing if attacked else bearing
+                if caught > 0 and at is not None and self._kibo_spot_bars() and self.is_special_here():
                     # A bar has no name: one of them may be a special kibo, that is up to its own settings
                     defended = True
-                    if self.farm_special_spot('SPECIAL', self.kibo_bar_bearing) == 'special':
+                    if self.farm_special_spot('SPECIAL', at) == 'special':
                         break
                     continue
                 if bearing is None and not defended and len(self._kibo_spot_bars()) > 1:

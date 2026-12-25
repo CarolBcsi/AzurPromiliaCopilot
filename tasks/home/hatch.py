@@ -19,6 +19,7 @@ from tasks.codex.record import CodexRecord
 from tasks.home.building import BUILDING_LIST, HomeBuildingList
 from tasks.home.keywords import HomeBuilding
 from tasks.kibo.card import CARDS
+from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
 from tasks.kibo.shiny import ShinyRecord, is_shiny_name
 from tasks.kibo.stock import CardStockRecord
@@ -169,8 +170,9 @@ class HomeHatch(HomeBuildingList):
     def hatch_showcase_note(self):
         """
         The showcase of a hatched kibo: put its species into the codex record, the codex shows it now
-        (a new one says 该奇波图鉴已解锁). A special one (异色 / 闪光 / 星彩, about one egg in 130) is recorded and
-        announced.
+        (a new one says 该奇波图鉴已解锁), and count it: a hatch is one of the five star-link catches that pay
+        (codex pages against the hatches of 12-22). A special one (异色 / 闪光 / 星彩, about one egg in 130) is recorded
+        and announced.
 
         Returns:
             KiboSpecies | None:
@@ -186,6 +188,10 @@ class HomeHatch(HomeBuildingList):
             logger.info(f'New in the codex: {species.cn}')
             record.save()
             self.config.KiboCodex.set(len(record.collected), len(CodexEntry.instances))
+        catches = KiboCatchRecord.for_config(self.config)
+        # A number that was never read stays that way, its codex page says it all
+        if catches.count(species) is not None and catches.caught(species):
+            catches.save()
         return species
 
     def hatch_special(self, name):
