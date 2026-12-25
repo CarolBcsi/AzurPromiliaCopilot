@@ -216,3 +216,21 @@ def test_panel_start_confirms_via_material_drop_on_large_queue_building():
     assert p.panel_start() is True
     # Must stop immediately after 1 click when owned wheat dropped 1320 -> 920 (no double/triple queueing!)
     assert len(clicks) == 1
+
+
+def test_panel_start_with_a_row_missed_at_first():
+    # JP mill, 12-25: two rows were free, one was seen. The batch was taken, but one free row is not less than one, and
+    # "3K727" for 3K/27 told nothing either: started again after 6 s
+    from types import SimpleNamespace
+
+    p = object.__new__(ProductionPanel)
+    clicks = []
+    seen = iter([1, 2])
+    p.panel_idle_rows = lambda: 1 if clicks else next(seen)
+    p.panel_finished_rows = lambda: []
+    p.ui_additional = lambda: False
+    p.device = SimpleNamespace(image=None)
+    p.appear_then_click = lambda asset, interval=3: clicks.append(asset) or True
+    p.loop = lambda skip_first=False, timeout=10: iter(range(4))
+    assert p.panel_start() is True
+    assert len(clicks) == 1

@@ -102,8 +102,9 @@ def parse_material(text, needs=()):
     """
     Args:
         text (str): "2850/3", "2.1万/1", "0/2"
-        needs (Iterable[int]): The amounts the recipe may need of one material. With them the slash behind a unit may be
-            read as a digit: "6万/3" came as "6万13" in every read, live 12-23
+        needs (Iterable[int] | None): The amounts the recipe may need of one material. With them the slash behind a unit
+            may be read as a digit: "6万/3" came as "6万13" in every read, live 12-23. None if only the owned amount
+            matters
 
     Returns:
         tuple[int, int] | None: (owned, needed of one product), owned rounded down as shown
@@ -113,7 +114,7 @@ def parse_material(text, needs=()):
     if result is None:
         # Nothing but the slash can follow the unit
         result = REGEX_MATERIAL_SLASH_LOST.fullmatch(text)
-        if result is None or int(result.group(3)) not in needs:
+        if result is None or needs is not None and int(result.group(3)) not in needs:
             return None
     owned = float(result.group(1)) * scale(result.group(2))
     return int(owned), int(result.group(3))
@@ -782,14 +783,15 @@ class ProductionPanel(HomeUI):
     def panel_materials(self, needs=()):
         """
         Args:
-            needs (list[int]): The amounts the recipe may need of one material, to read counters missing their slash
+            needs (list[int] | None): The amounts the recipe may need of one material, to read counters missing their
+                slash. None if only the owned amounts matter
 
         Returns:
             list[tuple[int, int]]: (owned, needed) of each material of the card, along its path
         """
         out = []
         results = sorted(OCR_PANEL_MATERIALS.detect_and_ocr(self.device.image), key=lambda r: r.box[0])
-        if len(needs) >= 4:
+        if needs and len(needs) >= 4:
             results += OCR_PANEL_MATERIAL_FOURTH.detect_and_ocr(self.device.image)
         for result in results:
             text = result.ocr_text
@@ -801,7 +803,7 @@ class ProductionPanel(HomeUI):
             else:
                 # the loose read may take the slash for a digit ("67/1" -> "6771"), the ink is read again tightly
                 x1, y1, x2, y2 = result.box
-                ocr = NeedCounter((x1, y1 - 1, x2, y2 + 1), needs=needs, name='OCR_PANEL_MATERIAL')
+                ocr = NeedCounter((x1, y1 - 1, x2, y2 + 1), needs=needs or (), name='OCR_PANEL_MATERIAL')
                 owned, _, need = ocr.ocr_single_line(self.device.image)
                 counter = (owned, need) if need else None
             if counter is not None:
@@ -864,7 +866,7 @@ class ProductionPanel(HomeUI):
         if img is None:
             return []
         try:
-            return [owned for owned, _ in self.panel_materials()]
+            return [owned for owned, _ in self.panel_materials(needs=None)]
         except Exception:
             return []
 
@@ -888,7 +890,11 @@ class ProductionPanel(HomeUI):
         clicked = False
         for _ in self.loop(skip_first=False, timeout=10):
             # the materials are taken at once, the row shows the batch a moment later
-            if clicked:
+            if not clicked:
+                # A row missed in the one frame above made a batch that was taken look refused, it was started twice
+                # (JP mill, 12-25)
+                idle = max(idle, self.panel_idle_rows())
+            else:
                 if self.panel_idle_rows() < idle or len(self.panel_finished_rows()) > finished_before:
                     return True
                 if materials_before:
