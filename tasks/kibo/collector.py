@@ -5,7 +5,14 @@ regions, which needs no device. Repeated farming is KiboCatch (tasks/kibo/kibo.p
 
 What a species has is known from KiboCatchRecord: read once from its codex page, kept by every catch afterwards, and
 read there once more when it is done. A species the codex does not show was never star-linked.
+
+星结奇波 of a region is the number of species on its list (regional_explore_kibos) with one star-link or more, the place
+does not matter, and a hatched kibo counts like a caught one. So the record and the panel must agree: where they do not,
+the codex pages of that region are read again (panel_differences).
 """
+import os
+from dataclasses import dataclass
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -14,13 +21,15 @@ from module.config.config_file import ConfigFile
 from module.turns import TurnLimit, time_up, turn_delay
 from tasks.codex.detail import KiboCodexDetailUI
 from tasks.codex.record import CodexRecord
+from tasks.explore.region_plan import ExplorePanelStore
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.collect import collect_blockers, collect_stops
 from tasks.kibo.hunt import HUNT_PLANES
-from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.keywords import KiboEgg, KiboSpecies
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.stock import CardStockRecord
-from tasks.map.route.extra import regional_explore_kibos
+from tasks.map.keywords import MapPlane, MapRegion
+from tasks.map.route.extra import load_explore_extra, regional_egg_chances, regional_explore_kibos
 
 VALLEY, VILLAGE, CITY = 100000, 200000, 101000
 # KiboCollect.Area
@@ -31,6 +40,10 @@ NEXT_RUN = 45
 # Seconds a run spends on the codex pages of species that are done, until each was read once. Measured 12-22: 13 s to
 # the first page, 3 s a page, 1.4 s for each five cards between two of them
 CODEX_CHECK_SECONDS = 60
+# Eggs of one name are of two maps, the kibo in them too: KiboEgg.id // 100000 -> map
+EGG_PLANES = {301: VALLEY, 302: CITY}
+# Eggs named in the log for a species, the best chance first
+EGGS_SHOWN = 2
 # Why a species is not to be had now, for the log
 BLOCKERS = {
     'boss': '只有世界首领 / world boss only',
@@ -54,6 +67,119 @@ def collect_species(scope):
     if scope == 'explore':
         return explore
     return explore | {s.id for s in KiboSpecies.instances.values() if s.catchable}
+
+
+def area_species(area):
+    """
+    Args:
+        area (str): Key of AREAS
+
+    Returns:
+        set[int]: Species counted in the regions of these maps or with a stop there
+    """
+    planes = AREAS[area]
+    listed = {s for plane in planes for s in regional_explore_kibos(plane=plane)}
+    return listed | {s for stop in collect_stops(set(KiboSpecies.instances), planes=planes) for s in stop.wants}
+
+
+def explore_regions():
+    """
+    Returns:
+        dict[int, tuple[int, list[int]]]: MapRegion id -> (plane id, KiboSpecies ids its 星结奇波 counts)
+    """
+    out = {}
+    for ident in sorted(int(i) for i in load_explore_extra().get('regional_kibos', {})):
+        region = MapRegion.instances.get(ident)
+        if region is not None:
+            out[ident] = (region.plane_id, regional_explore_kibos(region_id=ident))
+    return out
+
+
+def species_gains(store):
+    """
+    Args:
+        store (ExplorePanelStore | None): What the panel 探索度 showed last
+
+    Returns:
+        dict[int, float]: Species of 星结奇波 -> what its first star-link brings in points of 探索度, all its regions
+            together, 1 for the average of a region. A region whose panel was not read counts as average
+    """
+    regions = explore_regions()
+    points = {}
+    for ident, (plane, _) in regions.items():
+        stats = store.region_stats(plane, ident) if store is not None else None
+        points[ident] = stats.percent_of_one('kibo_catch') if stats is not None else None
+    read = [p for p in points.values() if p]
+    average = sum(read) / len(read) if read else 1.
+    out = {}
+    for ident, (_, species) in regions.items():
+        for s in species:
+            out[s] = out.get(s, 0.) + (points[ident] or average) / average
+    return out
+
+
+@dataclass(frozen=True)
+class PanelDifference:
+    """A region whose 星结奇波 on the panel is not what the record says"""
+    region: MapRegion
+    # Species star-linked, by the panel and by the record
+    panel: int
+    written: int
+    # Species whose codex page can settle it
+    species: tuple
+
+
+def panel_differences(store, record, written_at, planes=HUNT_PLANES):
+    """
+    Args:
+        store (ExplorePanelStore): What the panel 探索度 showed last
+        record (KiboCatchRecord):
+        written_at (float): Unix time the record was written last
+        planes (tuple[int]): Maps whose regions are compared
+
+    Returns:
+        list[PanelDifference]:
+    """
+    out = []
+    for ident, (plane, species) in explore_regions().items():
+        if plane not in planes:
+            continue
+        stats = store.region_stats(plane, ident)
+        # Another total: a list of another game version or server, nothing to compare
+        if stats is None or stats.kibo_catch is None or stats.kibo_catch[1] != len(species):
+            continue
+        panel = stats.kibo_catch[0]
+        caught = [s for s in species if record.count(s)]
+        if panel > len(caught):
+            # The numbers only grow: true whenever the panel was read
+            suspects = [s for s in species if not record.count(s)]
+        elif panel < len(caught) and (store.plane_updated_at(plane) or 0.) > written_at:
+            suspects = [s for s in caught if s not in record.sure]
+        else:
+            continue
+        out.append(PanelDifference(MapRegion.instances[ident], panel, len(caught), tuple(suspects)))
+    return out
+
+
+def hatch_text(species):
+    """
+    Args:
+        species (int): KiboSpecies id
+
+    Returns:
+        str: E.g. '燃喵 (普通奇波蛋·火 [弗利斯城邦] 23%, 灼华之蛋 11%)', '' if it is in no egg
+    """
+    eggs = {}
+    for ident, chance in regional_egg_chances(species):
+        egg, plane = KiboEgg.instances.get(ident), EGG_PLANES.get(ident // 100000)
+        if egg is None:
+            continue
+        # Several eggs of one name and the same content
+        eggs.setdefault(egg.cn + (f' [{MapPlane.find(plane).cn}]' if plane else ''), chance)
+    if not eggs:
+        return ''
+    text = ', '.join(f'{name} {chance:.0%}' for name, chance in list(eggs.items())[:EGGS_SHOWN])
+    return f'{KiboSpecies.instances[species].cn} ({text})'
 
 
 def collect_settings_changed(config):
@@ -110,28 +236,125 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
 
     def collect_counts_read(self, species):
         """
-        Read the codex pages of the species whose catches were never read, and once those of the species that are done:
-        a wrong 5 keeps everybody away from a species for good.
+        Read the codex pages that decide where to go: species of the chosen maps whose catches were never read, those
+        of regions whose panel shows another number, and once those of the species that are done: a wrong 5 keeps
+        everybody away from a species for good.
 
         Pages:
             in: any
             out: any
         """
+        if not CodexRecord.for_config(self.config).known:
+            self.codex_read()
+        limit = TurnLimit(self.config, self.config.KiboCollect.TimeLimit * 60).start()
+        area = self.config.KiboCollect.Area
+        self.collect_pages_read(self.collect_unread(species if area == 'all' else species & area_species(area)), limit)
+        self.collect_panel_check(limit)
+        # Those the time does not reach have their turn in the next run
+        self.collect_pages_read(self.kibo_catch_record().unsure() & species, Timer(CODEX_CHECK_SECONDS).start())
+
+    def collect_unread(self, species):
+        """
+        Returns:
+            set[int]: Species whose catches were never read
+        """
+        record = self.kibo_catch_record()
+        return {s for s in species if record.count(s) is None}
+
+    def collect_pages_read(self, species, limit):
+        """
+        Args:
+            species (set[int]): KiboSpecies ids, those the codex has no kibo of are left out: they have no page
+            limit (Timer):
+
+        Returns:
+            int: Pages read
+
+        Pages:
+            in: any
+            out: page_codex, or as it was if there is nothing to read
+        """
         codex = CodexRecord.for_config(self.config)
-        if not codex.known:
+        species = {s for s in species if codex.has(s)}
+        if not species or limit.reached():
+            return 0
+        done = self.codex_stars_read(species, limit=limit)
+        self._catch_record = None
+        return done
+
+    def collect_panel_check(self, limit):
+        """
+        Where the panel 探索度 of a chosen map counts another number of star-linked species than the record, a catch or
+        a hatched kibo was not written down, or one was that is another: the codex pages say which. A difference that
+        stays with all its pages read is remembered and not looked at again before one of the two numbers changes.
+
+        Pages:
+            in: any
+            out: any
+        """
+        store = ExplorePanelStore.for_config(self.config)
+        if store is None:
+            return
+        file = ConfigFile(self.config, 'kibo_collect_panel')
+        known = file.load().get('regions', {}) if file.exists() else {}
+
+        record = self.kibo_catch_record()
+        written_at = os.path.getmtime(record.file.file) if record.file.exists() else 0.
+        planes = AREAS[self.config.KiboCollect.Area]
+        found = {d.region.id: d for d in panel_differences(store, record, written_at, planes)
+                 if known.get(str(d.region.id)) != [d.panel, d.written]}
+        if not found:
+            return
+        for d in found.values():
+            logger.info(f'[KiboCollect] {d.region.cn} 星结奇波: panel {d.panel}, record {d.written}, '
+                        f'read {len(d.species)} codex pages again')
+        codex = CodexRecord.for_config(self.config)
+        pages = {s for d in found.values() for s in d.species if codex.has(s)}
+        unread = len(pages) - self.collect_pages_read(pages, limit)
+
+        def left():
+            # The pages just read made the record newer than the panel, that explains nothing
+            return {d.region.id: d for d in panel_differences(store, self.kibo_catch_record(), 0., planes)
+                    if d.region.id in found}
+        # New since the last read of the codex: no page is known for it yet
+        missing = {s for d in left().values() for s in d.species if d.panel > d.written and not codex.has(s)
+                   and codex.time < (store.plane_updated_at(d.region.plane_id) or 0.)}
+        if missing and not unread:
+            if limit.reached():
+                return
             self.codex_read()
             codex = CodexRecord.for_config(self.config)
-        record = self.kibo_catch_record()
-        unread = {s for s in species if record.count(s) is None and codex.has(s)}
+            missing = {s for s in missing if codex.has(s)}
+            unread += len(missing) - self.collect_pages_read(missing, limit)
         if unread:
-            limit = Timer(self.config.KiboCollect.TimeLimit * 60).start()
-            self.codex_stars_read(unread, limit=limit)
-            self._catch_record = None
-        unsure = self.kibo_catch_record().unsure() & set(species)
-        if unsure:
-            # Those the time does not reach have their turn in the next run
-            self.codex_stars_read(unsure, limit=Timer(CODEX_CHECK_SECONDS).start())
-            self._catch_record = None
+            logger.info(f'[KiboCollect] 星结奇波: {unread} codex pages not read, compared again in the next run')
+            return
+        after = left()
+        for ident, d in found.items():
+            now = after.get(ident)
+            if now is None:
+                logger.info(f'[KiboCollect] {d.region.cn} 星结奇波: record and panel agree now')
+                known.pop(str(ident), None)
+            else:
+                logger.warning(f'[KiboCollect] {d.region.cn} 星结奇波: panel {now.panel}, record {now.written}, '
+                               f'the codex pages do not explain it')
+                known[str(ident)] = [now.panel, now.written]
+        file.save({'regions': known})
+
+    def collect_rest_read(self, species):
+        """
+        Nothing is left to catch: before that is believed for days, the numbers it rests on are read, however many.
+
+        Returns:
+            bool: If a page was read, the numbers may be others now
+
+        Pages:
+            in: any
+            out: any
+        """
+        open_pages = self.collect_unread(species) | self.kibo_catch_record().unsure() & species
+        limit = TurnLimit(self.config, self.config.KiboCollect.TimeLimit * 60).start()
+        return self.collect_pages_read(open_pages, limit) > 0
 
     def collect_report(self, species, goal):
         """
@@ -156,6 +379,9 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
         names = [KiboSpecies.instances[s].cn for s in sorted(first - set(blocked))]
         if names:
             logger.info(f'[KiboCollect] 还没碰到 / not met yet: {" ".join(names)}')
+        names = [text for text in map(hatch_text, sorted(first)) if text]
+        if names:
+            logger.info(f'[KiboCollect] 孵化也算，能孵出 / hatching counts too, can be hatched: {"; ".join(names)}')
         return blocked
 
     @alasio_task('KiboCollect')
@@ -172,6 +398,9 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
         self.collect_counts_read(species)
         first, more = self.kibo_collect_wanted(species, config.Goal)
         blocked = self.collect_report(species, config.Goal)
+        if not (first | more) - set(blocked) and self.collect_rest_read(species):
+            first, more = self.kibo_collect_wanted(species, config.Goal)
+            blocked = self.collect_report(species, config.Goal)
         if not (first | more) - set(blocked):
             logger.info('Kibo collect: nothing left that can be caught now')
             # New species and newly opened regions: looked up in the records, without the game
@@ -182,6 +411,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
         self.ui_goto_main()
         self.kibo_caught = 0
         self.kibo_follower_was_out = None
+        self.collect_gains = species_gains(ExplorePanelStore.for_config(self.config))
         self.kibo_collect_deadline = TurnLimit(self.config, config.TimeLimit * 60).start()
         self.kibo_collect(
             (first | more) - set(blocked), goal=config.Goal, card=config.Card, reserve=config.CardReserve,
@@ -192,6 +422,8 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
             self.codex_stars_read({s for s in self._farm_full if codex.has(s)}, limit=Timer(120).start())
             self._farm_full = frozenset()
             self._catch_record = None
+        # Of the maps not chosen: only the progress on the dashboard needs them
+        self.collect_pages_read(self.collect_unread(species), Timer(CODEX_CHECK_SECONDS).start())
         self.collect_report(species, config.Goal)
         self.ui_goto_main()
         self.collect_schedule()
