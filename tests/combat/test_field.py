@@ -278,7 +278,9 @@ class TestKiboFight:
 
     @pytest.mark.parametrize('names', [
         # As read at the first look, an effect over the name, one letter of the word lost, the JP client
-        ['星彩蓝羽西格尼'], ['异色蓝羽西格尼'], ['', '', '星彩蓝羽西格尼'], ['彩蓝羽西格尼'], ['異彩のブルーシィグナ']])
+        ['星彩蓝羽西格尼'], ['异色蓝羽西格尼'], ['', '', '星彩蓝羽西格尼'], ['彩蓝羽西格尼'], ['異彩のブルーシィグナ'],
+        # A level for the name, one look that says special and then a plain one, and then nothing more
+        ['Lv.58ELITE', '星彩蓝羽西格尼'], ['彩蓝羽西格尼', '蓝羽西格尼', '彩蓝羽西格尼'], ['彩蓝羽西格尼', '']])
     @pytest.mark.parametrize('known', [True, False])
     @pytest.mark.parametrize('provoke', [True, False])
     def test_elite_in_its_special_form(self, clock, tmp_path, monkeypatch, names, known, provoke):
@@ -294,6 +296,39 @@ class TestKiboFight:
         assert main.field_fight(timeout=60, provoke=provoke, boss=boss) == 'shiny'
         # Away from it
         assert [kind for kind, *_ in main.inputs] == ['hold'] and main.inputs[0][2] > 0
+
+    def test_the_bar_is_hidden_for_a_look(self, clock, monkeypatch):
+        # Nor is it locked on to between two looks at the bar
+        from tasks.combat import field as combat_field
+        elite, calm, looks = frame('combat/field_elite'), frame('combat/field_fight_off_screen'), []
+        reads = ['', '', '蓝羽西格尼']
+
+        def next_frame():
+            looks.append(1)
+            return elite if len(looks) % 2 else calm
+
+        def name(image):
+            if reads[0]:
+                assert main.inputs == []
+            return reads.pop(0) if len(reads) > 1 else reads[0]
+
+        monkeypatch.setattr(combat_field, 'boss_name_ocr', name)
+        main = field(clock, next_frame)
+        main.field_fight(timeout=10, provoke=True)
+        assert len(reads) == 1 and ('tap', 'FIGHT_LOCKON') in main.inputs
+
+    def test_two_plain_names_after_a_doubt(self, clock, monkeypatch):
+        from tasks.combat import field as combat_field
+        reads, before = ['彩蓝羽西格尼', '蓝羽西格尼'], []
+
+        def name(image):
+            before.append(len(main.inputs))
+            return reads.pop(0) if len(reads) > 1 else reads[0]
+
+        monkeypatch.setattr(combat_field, 'boss_name_ocr', name)
+        main = field(clock, frame('combat/field_elite'))
+        assert main.field_fight(timeout=10) != 'shiny'
+        assert before == [0, 0, 0] and len(main.inputs) > 1
 
     def test_a_name_that_is_never_read(self, clock, monkeypatch):
         # It is fought after a moment, not left standing

@@ -12,6 +12,7 @@ from tasks.combat.boss_catch import (
     boss_name_is_special,
     boss_name_says_special,
     boss_name_ocr,
+    is_boss_name,
     mask_and_save_boss_screenshot,
 )
 from tasks.combat.controller import CombatController
@@ -834,6 +835,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         boss_since = 0.
         boss_confirmed_normal = 0
         boss_shiny_hits = 0
+        # The first name that may be a special one, and when it was read
+        boss_doubt = None
         boss_name_checked_at = 0.
         boss_first = 0.
         # Turns of the view after the last sign of the fight
@@ -923,8 +926,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 # Its HP on its last bar: 1.0 while there is one more below the bar shown
                 bar = boss_bar(self.device.image)
                 boss_hp = bar.last if bar is not None else None
+                now, boss_special = time.time(), ''
                 if bar is not None:
-                    now = time.time()
                     if not boss_seen:
                         boss_since = now
                     boss_seen += 1
@@ -940,32 +943,47 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         boss_name_checked_at = now
                         boss_name = boss_name_ocr(self.device.image)
                         if boss_name_is_special(boss_name, boss=boss):
-                            self.control_release()
                             boss_shiny_hits += 1
-                            explicit_kw = boss_name_says_special(boss_name)
-                            if explicit_kw or boss_shiny_hits >= 2:
-                                logger.warning(f'发现异色/特殊头目 {boss_name}')
-                                shot = mask_and_save_boss_screenshot(self.device.image, prefix='shiny_boss')
-                                self._notify_shiny_boss(boss_name, shot=shot, shiny_action=shiny_action)
-                                if on_shiny is not None:
-                                    on_shiny(boss_name, shot)
-                                if shiny_action == 'starlink_only':
-                                    result = 'shiny_starlink'
-                                    break
-                                self.field_retreat()
-                                result = 'shiny'
-                                break
-                            continue
-                        elif boss_name:
+                            boss_confirmed_normal = 0
+                            boss_doubt = boss_doubt or (boss_name, now)
+                            if boss_name_says_special(boss_name) or boss_shiny_hits >= 2:
+                                boss_special = boss_name
+                        elif is_boss_name(boss_name):
                             self._field_boss_names.append(boss_name)
-                            boss_shiny_hits = 0
                             boss_confirmed_normal += 1
-                    if boss_unnamed and not self._field_boss_names:
-                        # Not a hit before its name: that of a special one ends the fight above
-                        self.control_release()
-                        if self.is_auto_fighting():
-                            self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
-                        continue
+                            if boss_confirmed_normal >= 2:
+                                boss_shiny_hits, boss_doubt = 0, None
+                        elif boss_name and not boss_unnamed and not boss_doubt:
+                            # 「Lv.63 ELITE」: no name stands there, not looked for on and on
+                            boss_confirmed_normal += 1
+                boss_active = bar is not None and boss_seen >= 2 and now - boss_since >= FIELD_CONFIRM
+                self._field_boss_shown = self._field_boss_shown or boss_active
+                if boss_doubt and now - boss_doubt[1] >= BOSS_NAME_SECONDS:
+                    # Nothing since then says that it is a plain one
+                    boss_special = boss_special or boss_doubt[0]
+                if boss_special:
+                    self.control_release()
+                    logger.warning(f'发现异色/特殊头目 {boss_special}')
+                    shot = mask_and_save_boss_screenshot(self.device.image, prefix='shiny_boss')
+                    self._notify_shiny_boss(boss_special, shot=shot, shiny_action=shiny_action)
+                    if on_shiny is not None:
+                        on_shiny(boss_special, shot)
+                    if shiny_action == 'starlink_only':
+                        result = 'shiny_starlink'
+                        break
+                    self.field_retreat()
+                    result = 'shiny'
+                    break
+                if boss_doubt or boss_first and not self._field_boss_names and now - boss_first < BOSS_NAME_SECONDS:
+                    # Not a hit before its name, also while its bar is hidden for a look: that of a special one ends the
+                    # fight above
+                    self.control_release()
+                    if self.is_auto_fighting():
+                        self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
+                    if bar is None:
+                        boss_seen = boss_name_reads = 0
+                    continue
+                if bar is not None:
                     if catch_hp > 0 and boss_hp is not None and 0.0 < boss_hp <= catch_hp:
                         self.control_release()
                         if not catch_shown.start().reached():
@@ -1007,8 +1025,6 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 last_plates = plates
                 if combo:
                     combo_ever_seen = True
-                boss_active = bar is not None and boss_seen >= 2 and now - boss_since >= FIELD_CONFIRM
-                self._field_boss_shown = self._field_boss_shown or boss_active
                 eff_final_hp = boss_hp
                 boss_unknown = catch_hp > 0 and boss_hp is None and (bar is not None or boss_was_read)
                 if catch_hp > 0 and eff_final_hp:

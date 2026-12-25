@@ -227,6 +227,14 @@ def _cjk_only(text):
     return _CJK_RE.sub('', text or '')
 
 
+def is_boss_name(text):
+    """
+    Returns:
+        bool: If a text read off the screen has letters of a name in it, and is not a level alone
+    """
+    return bool(_cjk_only(text))
+
+
 def boss_name_says_special(text):
     """
     Args:
