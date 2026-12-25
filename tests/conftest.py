@@ -57,6 +57,37 @@ def drag_list_speed(monkeypatch):
     monkeypatch.setattr(DragList, 'slow', Timer(1800))
 
 
+class MemoryFile:
+    """A ConfigFile that is no file"""
+
+    def __init__(self):
+        self.data = {}
+
+    def exists(self):
+        return bool(self.data)
+
+    def load(self):
+        return dict(self.data)
+
+    def save(self, data):
+        self.data = dict(data)
+
+
+@pytest.fixture(autouse=True)
+def kibo_box_file(monkeypatch):
+    """
+    What is known of a full 奇波小屋 (KiboBoxFull) stays in the test, whatever config it has. There is room unless the
+    test says otherwise
+
+    Returns:
+        MemoryFile:
+    """
+    from tasks.kibo.box_full import KiboBoxFull
+    file = MemoryFile()
+    monkeypatch.setattr(KiboBoxFull, 'for_config', classmethod(lambda cls, config: cls(file)))
+    return file
+
+
 class PlannerClock:
     """The clock of tasks/map/route/planner.py: stands still, or moves on by `step` with every look at it"""
 

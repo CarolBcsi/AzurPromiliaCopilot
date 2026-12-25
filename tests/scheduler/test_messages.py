@@ -214,6 +214,22 @@ class TestHistory:
             scheduler._run_task('Gather')
         assert [event for event, _, _ in sent] == ['need_you']
 
+    def test_a_full_box_told_by_a_throw(self, monkeypatch, scheduler, sent, kibo_box_file):
+        # 奇波盘点 is off, or counted long ago
+        from tasks.kibo.box_full import KiboBoxFull
+        monkeypatch.setattr(scheduler.history, 'task_done', lambda *args: {'level': {'box': [365, 600]}})
+        scheduler._history_done('KiboCatch', True, None)
+        assert sent == []
+        KiboBoxFull(kibo_box_file).add()
+        for _ in range(2):
+            scheduler._history_done('KiboCatch', True, None)
+        assert [event for event, _, _ in sent] == ['need_you']
+        # A special kibo waits for it: once more
+        KiboBoxFull(kibo_box_file).wait('闪光奇波 库库尔')
+        for _ in range(2):
+            scheduler._history_done('Chest', True, None)
+        assert len(sent) == 2 and '闪光奇波 库库尔' in sent[1][2][-1]
+
     def test_the_first_list_of_an_event_shop_is_told(self, monkeypatch, scheduler, sent):
         from module.base.server_day import server_day
         records = {'10001': {'shop_seen': server_day(), 'shop_plan': [[1001515, 10], [1001514, 4]]}}

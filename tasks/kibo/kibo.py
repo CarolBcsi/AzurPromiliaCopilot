@@ -32,6 +32,7 @@ from tasks.combat.field import FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.combat.squad_record import team_level
 from tasks.daily.calls import quests_call
 from tasks.home.cards import needs_card_crafting
+from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_room
 from tasks.kibo.catch import CROSSHAIR, KNOCK_OUTS, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
 from tasks.kibo.farm import (
@@ -1068,7 +1069,9 @@ class KiboCatch(
             # Count the boxes for the dashboard and lock the precious kibo before the player makes room; KiboBox
             # releases nothing unless the player switched AutoRelease on
             self.config.task_call('KiboBox', force_call=False)
-        if caught >= need or self.kibo_no_card or self.kibo_box_full:
+        if self.kibo_box_full:
+            self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
+        elif caught >= need or self.kibo_no_card:
             self.config.task_delay(server_update=True)
         else:
             # The kibo near the teleports ran out or got away, try again later
@@ -1127,7 +1130,7 @@ class KiboCatch(
         if self.kibo_box_full:
             # Count the boxes and lock the precious kibo before the player makes room; nothing is released
             self.config.task_call('KiboBox', force_call=False)
-            self.config.task_delay(server_update=True)
+            self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
         elif state.caught_today >= self.config.KiboCatch.FarmCount:
             logger.info(f'Kibo farm: {state.caught_today} caught today, FarmCount reached')
             self.config.task_delay(server_update=True)
@@ -1150,6 +1153,11 @@ class KiboCatch(
             # A player chose 小黑小白 and wondered why it teleported all over the map (12-23)
             logger.warning('刷种目标奇波 is set, but 运行模式 is 图鉴补漏: it catches what the codex lacks, '
                            'all over the map. Choose 定点刷种 to farm one species')
+
+        if not (mode == 'farm' and self.config.KiboCatch.FarmAction == 'hunt') and not kibo_box_room(self):
+            self.ui_goto_main()
+            self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
+            return
 
         if mode == 'planner':
             queue = load_planner_catch_queue(self.config)

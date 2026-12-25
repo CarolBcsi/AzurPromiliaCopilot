@@ -26,6 +26,7 @@ from assets.kibo.catch.asset import STARLINK_SUCCESS
 from module.base.private import privacy_mask
 from module.base.words import has_any_word
 from module.ocr.ocr import Ocr
+from tasks.kibo.box_full import kibo_box_is_full
 from tasks.kibo.card import CARDS, FAMILIES
 from tasks.kibo.shiny import is_shiny_name
 from tasks.kibo.stock import CardStockRecord
@@ -566,6 +567,11 @@ class BossCatchMixin:
             # A boss is caught below its catch HP only, there is no star-link without hitting it first
             self.field_unproven_log(f'头目 {boss.cn}', f'Boss {boss.cn}')
             return BossCatchOutcome(status='avoid')
+
+        if kibo_box_is_full(self.config):
+            # Before it is weakened: nothing can be caught
+            logger.warning(f'奇波小屋满了，不抓 {boss.cn} / The kibo house is full, {boss.cn} is not caught')
+            return BossCatchOutcome(status='box_full')
 
         stock = self.kibo_card_stock() if hasattr(self, 'kibo_card_stock') else CardStockRecord.for_config(self.config)
         if not boss_card_choice(stock_record=stock, reserve=reserve, card=card)[0]:

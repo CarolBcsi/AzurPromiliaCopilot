@@ -16,6 +16,7 @@ from alasio.logger import logger
 
 from assets.kibo.box.asset import RELEASE_MODE_CHECK
 from tasks.base.page import page_kibo
+from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.box_inspector import (
     KIBO_RELEASE_BUTTON, PET_BOX_LIMIT, KiboBoxInspector, box_occupied_slots,
     kibo_slot_has_crown, kibo_slot_is_locked, kibo_slot_score)
@@ -319,6 +320,11 @@ class KiboBox(KiboBoxInspector):
         occupied, capacity = sum(fill.values()), len(fill) * PET_BOX_LIMIT
         self.config.KiboBoxFill.set(occupied, capacity)
         full = capacity > 0 and occupied >= capacity
+        known = KiboBoxFull.for_config(self.config)
+        if not full:
+            known.room()
+        elif not known.full:
+            known.add()
         if full:
             logger.warning(f'奇波小屋已满 ({occupied}/{capacity})：星结与孵化会停下，请整理')
         elif capacity > 0 and occupied * 100 >= NEARLY_FULL * capacity:

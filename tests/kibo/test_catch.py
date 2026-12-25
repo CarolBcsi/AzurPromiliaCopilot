@@ -411,6 +411,8 @@ class _StubCatchUI(KiboCatchUI):
         self._stock = _StubStock({1000083: self.card_counts[0]})
         self.aim_offsets = []
         self.device = StuckAndClickMixin()
+        # No bar of a toast on it
+        self.device.image = np.full((720, 1280, 3), 128, np.uint8)
         self.device.click_record_clear()
 
     def loop(self, skip_first=True):

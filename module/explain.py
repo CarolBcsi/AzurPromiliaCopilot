@@ -352,9 +352,9 @@ EXPLAIN = _table({
     ),
     'kibo_box_full': (
         ('奇波小屋满了', 'The kibo box is full'),
-        ('没有空位，星结和孵化都停了', 'There is no room, catching and hatching have stopped'),
-        ('腾出一些位置；APC 只清点和加锁，不会自己放生',
-         'Make room; APC only counts and locks, it releases nothing by itself'),
+        ('没有空位了：抓不了奇波，也孵不了蛋', 'There is no room: no kibo can be caught and no egg hatched'),
+        ('请在「奇波小屋」里腾出一些位置，之后 APC 会自己继续；APC 不会自己放生',
+         'Make some room in 奇波小屋, APC then goes on by itself; it releases nothing by itself'),
     ),
 })
 

@@ -45,6 +45,7 @@ from tasks.combat.boss_catch import BossCatchMixin, boss_bar, is_boss_catchable
 from tasks.combat.field import FIELD_REFUSED, FieldCombat, FieldWorldGuard
 from tasks.combat.team import SIDE_PORTRAITS
 from tasks.home.base import known_player_level
+from tasks.kibo.box_full import kibo_box_is_full
 from tasks.kibo.catch import KiboCatchUI
 from tasks.map.keywords import (
     MapPlane,
@@ -5108,6 +5109,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if want_catch and getattr(self, '_boss_card_unreadable', False):
             return SKIP
         if getattr(self, '_boss_cards_below_reserve', False) or getattr(self, '_kibo_box_full', False):
+            want_catch = False
+        if want_catch and kibo_box_is_full(self.config):
             want_catch = False
         logger.info(f'Collect world boss: {label} (catch={want_catch}, reserve={card_reserve})')
 

@@ -815,9 +815,10 @@ class SpecialWatch:
         self._special_went_back = True
         if 'catch' not in {special_reaction(self.config, kind) for kind in (OFF_COLOR, FLASH, STAR_COLOR)}:
             return
+        from tasks.kibo.box_full import kibo_box_room
         from tasks.kibo.special_record import SpecialPlaces
         row = SpecialPlaces.for_config(self.config).due()
-        if row is None:
+        if row is None or not kibo_box_room(self):
             return
         logger.warning(f'还有一只特殊奇波没抓到，先回去找它 / A special kibo is not caught yet, back to it: {row}')
         self._special_react(lambda catcher: catcher.special_back(row))

@@ -110,6 +110,19 @@ ENTER_SECONDS = 3.
 # Top-center system flyTip / toast band (covers standard flyTip y=100..145 and stacked notices down to y=260)
 OCR_STARLINK_TOAST_AREA = (320, 95, 960, 260)
 BOX_FULL_KEYWORDS = ('奇波小屋已满', '整理奇波小屋', '小屋已满', '奇波小屋容量已满')
+# The same toast for a kibo that is kept by mail, 所有奇波小屋已满，该奇波将通过邮件暂存: that one was got
+BOX_MAIL_KEYWORDS = ('邮件',)
+# The dark bar of a toast at its usual place, columns beside the middle and the rows of the bar, above and below it.
+# Live 12-25 the bar had 0.59 of the brightness around it, 24 frames without one 0.93 and more. Around less than
+# TOAST_DARK the text is read without it. The toast was gone 3 s after the release
+TOAST_COLUMNS = ((420, 500), (500, 580), (700, 780), (780, 860))
+TOAST_ROWS = ((110, 134), (94, 102), (143, 151))
+TOAST_BAR = 0.8
+TOAST_DARK = 40
+TOAST_SECONDS = 4.
+# Cards in a row that came back while the kibo stayed locked on every look: the house is full, the toast was missed. Of
+# 82 throws filmed 12-20 and 12-21 (with room) 3 looked like that, never two in a row
+BOX_FULL_THROWS = 2
 
 
 # ms of still camera before the selection is read: the rate shows a few hundred ms after the crosshair came near
@@ -531,6 +544,8 @@ class KiboCatchUI(UI):
     # The throws of the last catch(): dict(how, plate, offset, rate, panel: catches of the species before it, result
     # 'caught' / 'likely': used its card up and nothing told more / 'hit_failed' / 'miss_refunded' / 'unknown')
     throws_log = []
+    # Throws in a row that looked like a full house, over all catch() of a run, see BOX_FULL_THROWS
+    _box_held = 0
     _card_stock = None
     _catch_record = None
     _last_slot_cards = None
@@ -1870,9 +1885,28 @@ class KiboCatchUI(UI):
         self.kibo_codex_add(self.caught_kibo)
         logger.attr('KiboProgress', f'{self.caught_kibo} {record.count(self.caught_kibo)}/{LIMIT}')
 
+    def is_toast_bar(self):
+        """
+        Returns:
+            bool: If the bar of a toast may be there, a look at the text costs 0.1 to 1 s
+        """
+        bar, *around = (np.array([self.device.image[y1:y2, x1:x2].mean() for x1, x2 in TOAST_COLUMNS])
+                        for y1, y2 in TOAST_ROWS)
+        around = np.mean(around, axis=0)
+        return float(np.median(around)) < TOAST_DARK or float(np.median(bar / np.maximum(around, 1))) < TOAST_BAR
+
+    def kibo_box_full_record(self):
+        """
+        Returns:
+            KiboBoxFull: If the house is full, as far as is known
+        """
+        from tasks.kibo.box_full import KiboBoxFull
+        return KiboBoxFull.for_config(self.config)
+
     def is_kibo_box_full_toast(self):
         """
-        Check the top-center toast band for "奇波小屋已满" / "整理奇波小屋" when Star-link does not open.
+        Check the top-center toast band for "奇波小屋已满" / "整理奇波小屋": star-link does not open, or a card was
+        let go.
 
         Returns:
             bool: True if a kibo box full toast is visible
@@ -1882,7 +1916,7 @@ class KiboCatchUI(UI):
             return False
         results = Ocr(OCR_STARLINK_TOAST_AREA, name='OCR_STARLINK_TOAST').detect_and_ocr(image)
         text = ''.join(r.ocr_text.replace(' ', '') for r in results)
-        if has_any_word(text, *BOX_FULL_KEYWORDS):
+        if has_any_word(text, *BOX_FULL_KEYWORDS) and not has_any_word(text, *BOX_MAIL_KEYWORDS):
             logger.warning(f'奇波小屋已满，停止星结（不会自动放生）: {text}')
             return True
         return False
@@ -1935,7 +1969,9 @@ class KiboCatchUI(UI):
                 'full' if the species already has `goal` catches, no card thrown at it;
                 'no_card' if no card is left above the reserve;
                 'card_unreadable' if the selected card could not be verified;
-                'box_full' if 奇波小屋已满 prevented entering Star-link;
+                'box_full' if the 奇波小屋 is full. Told by the toast 奇波小屋已满 after a release or instead of
+                    star-link mode, no card is used and that throw is not in `throws_log`; at once and without
+                    star-link mode while the house is known to be full, see KiboBoxFull;
                 'refused' if star-link mode does not open, e.g. in a fight
 
         Pages:
@@ -1950,6 +1986,10 @@ class KiboCatchUI(UI):
         self.kibo_seen = False
         self.throws_log = []
         self.caught_times = 1
+        box = self.kibo_box_full_record()
+        if box.full and box.is_recent():
+            logger.warning('奇波小屋满了，不星结 / The kibo house is full, no star-link')
+            return 'box_full'
         result = None
         knocked = False
         thrown = 0
@@ -1986,6 +2026,9 @@ class KiboCatchUI(UI):
         # an in-flight miss waiting to refund (long-arc misses take ~4-5 s to return; captures take ~6 s).
         # count=0 because miss_timer / throw_timer already enforce frame counts while this timer elapses.
         settle_timer = Timer(7, count=0)
+        release_timer = Timer(TOAST_SECONDS, count=0)
+        # If the kibo was locked on every look since the release
+        held = False
         # Back on the world HUD after a throw, the notice of the catch follows the StarLink banner
         notice_timer = Timer(6, count=12)
         # Bound waiting on an interrupted transition when exiting with a known result (e.g. boss knockback)
@@ -2095,7 +2138,14 @@ class KiboCatchUI(UI):
                 self.handle_starlink_exit()
                 continue
             if thrown:
+                if not release_timer.reached() and self.is_toast_bar() and self.is_kibo_box_full_toast():
+                    # The card never left her hand
+                    self.throws_log.pop()
+                    thrown -= 1
+                    result = 'box_full'
+                    continue
                 locked = self.is_target_locked()
+                held = held and locked
                 if wait_settle and not settle_timer.reached():
                     continue
                 if not wait_settle:
@@ -2154,6 +2204,13 @@ class KiboCatchUI(UI):
                         # Do not throw into the reserve on the next attempt; re-select (e.g. purple -> gold) or stop
                         card_checked = False
                 miss_timer.clear()
+                back = held and bool(self.throws_log) and self.throws_log[-1]['result'] == 'miss_refunded'
+                self._box_held = self._box_held + 1 if back else 0
+                if self._box_held >= BOX_FULL_THROWS:
+                    logger.warning(f'奇波小屋可能满了：{self._box_held} 张卡都回到手里，奇波一直被锁定 / '
+                                   f'The kibo house seems to be full: the cards came back with the kibo locked')
+                    result = 'box_full'
+                    continue
                 if stop_on_escape and self.throws_log and self.throws_log[-1].get('result') == 'hit_failed':
                     logger.info('Boss escaped Star-link hit, exiting Star-link to re-check HP')
                     result = 'escaped'
@@ -2262,6 +2319,8 @@ class KiboCatchUI(UI):
             self.kibo_seen = True
             throw_timer.reset()
             settle_timer.reset()
+            release_timer.reset()
+            held = True
             wait_settle = stock_synced = False
             plate = self.aim_last[0] if self.aim_last else None
             self.throws_log.append({'how': self.aim_how, 'rate': self.aim_rate, 'plate': plate,
@@ -2281,6 +2340,11 @@ class KiboCatchUI(UI):
             self._level_camera_pitch()
         if self._throws_with('caught'):
             result = 'caught'
+        if result == 'box_full':
+            self._box_held = 0
+            box.add()
+        elif result == 'caught':
+            box.room(caught=True)
         if result == 'caught' and self.throws_log:
             if self.throws_log[-1]['result'] == 'unknown' and not knocked:
                 # Star-link mode closed by itself

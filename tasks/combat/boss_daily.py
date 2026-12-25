@@ -36,6 +36,7 @@ from tasks.combat.boss_catch import (
 from tasks.combat.boss_count import BossCountMixin, BossUsedUp
 from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.daily.calls import quests_call
+from tasks.kibo.box_full import kibo_box_is_full
 from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo.farm import (
     BOSS_DAILY_LIMIT,
@@ -506,9 +507,13 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, BossCountMixin, FieldWorldGuard, 
         if action == 'look_only':
             return self.boss_daily_look_spot(spot)
 
-        if self.boss_daily_should_catch(boss, action, catch_goal, catch_record):
+        if self.boss_daily_should_catch(boss, action, catch_goal, catch_record) \
+                and not kibo_box_is_full(self.config):
             # catch() writes the catch into the record itself
-            return self.farm_boss_spot(spot, card, reserve, max_throws, 'abort')
+            outcome = self.farm_boss_spot(spot, card, reserve, max_throws, 'abort')
+            if outcome.status != 'box_full' or outcome.shiny_name:
+                return outcome
+            logger.info(f'BossDaily: no room for {boss.cn}, beaten for its drops')
 
         shiny_info = {'name': '', 'screenshot': ''}
 

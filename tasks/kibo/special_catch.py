@@ -37,6 +37,7 @@ from module.turns import turn_stopped
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON
 from tasks.explore.minigames.camp_labels import read_labels
+from tasks.kibo.box_full import kibo_box_is_full
 from tasks.kibo.catch import AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, KNOCK_OUTS, AimStopped, wild_fly_sweep
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
@@ -432,6 +433,8 @@ class SpecialKiboCatch(KiboCatch):
     _special_not_there = False
     # Another task is to try it again if this one does not get it
     _special_again = True
+    # If the last try ended because the kibo house is full: its place is kept, but for a run with room
+    _special_no_room = False
     kibo_on_way = ''
 
     special_name = ''
@@ -2433,9 +2436,12 @@ class SpecialKiboCatch(KiboCatch):
             if known is not None:
                 rows += places.near(plane, known)
                 places.remove(plane, known)
-        if rows and not self._special_over and self._special_again:
+        if rows and not self._special_over and (self._special_again or self._special_no_room):
             row = places.add(plane, found or place, y=self._special_y)
             row.update({name: max(old[name] for old in rows) for name in ('tries', 'tried')})
+            if self._special_no_room:
+                # That was no try
+                row['tries'] = max(row['tries'] - 1, 0)
             if row['y'] is None:
                 row['y'] = next((old['y'] for old in rows if old.get('y') is not None), None)
             if self._special_floats:
@@ -2490,6 +2496,15 @@ class SpecialKiboCatch(KiboCatch):
         self._special_over, self._special_again = False, 'catch' in every
         plane = self.minimap.plane
         place = (sight.about if sight is not None else None) or self.minimap.position
+        self._special_no_room = False
+        if self._special_again and kibo_box_is_full(self.config):
+            # Nothing can be caught: it stays where it is, its place is kept for when there is room
+            self.special_place_keep(plane, place, counted=True)
+            self._special_again = False
+            self.special_face()
+            result = self.special_result('box_full', '')
+            self.special_end()
+            return result
         if self._special_again:
             self.special_place_keep(plane, place, counted=counted)
         try:
@@ -2567,6 +2582,7 @@ class SpecialKiboCatch(KiboCatch):
             result = self.special_catch(marker, kind)
             # What the player set ended it, that is the same at the next try
             self._special_again = result not in ('limit', 'no_card', 'box_full')
+            self._special_no_room = result == 'box_full'
             return self.special_result(result, kind or special_kind(self.special_name))
         finally:
             self.special_place_end(plane, place)
@@ -2593,6 +2609,8 @@ class SpecialKiboCatch(KiboCatch):
         if plane in RARE_SPOTS:
             self.special_name = KiboSpecies.instances[RARE_SPOTS[plane][0]].cn
         reaction = special_reaction(self.config, RARE)
+        if reaction == 'weaken' and kibo_box_is_full(self.config):
+            return self.special_result('box_full', RARE)
         if reaction != 'notify' and not counted:
             self.rare_count(plane)
         if reaction == 'wait':
@@ -2632,6 +2650,11 @@ class SpecialKiboCatch(KiboCatch):
             if result == 'special':
                 self._rare = False
                 return self.special_run()
+            if result == 'box_full' and plane in RARE_SPOTS:
+                # That was no try
+                row = self.rare_record.row(plane)
+                row['tries'] = max(row.get('tries', 0) - 1, 0)
+                self.rare_record.save()
             if result == 'caught' and self.caught_kibo is None and plane in RARE_SPOTS:
                 # Its notice was not read (12-22). The number of the last lock may be of a kibo beside it
                 record = self.kibo_catch_record()
@@ -2651,8 +2674,9 @@ class SpecialKiboCatch(KiboCatch):
             'gone': ('它不见了，没有抓到', 'it is gone, not caught'),
             'no_card': ('星结卡用到保留数量了，没有抓到，它可能还在原地',
                         'down to the cards kept back, not caught, it may still be there'),
-            'box_full': ('奇波小屋满了，没有抓到，它可能还在原地',
-                         'the kibo box is full, not caught, it may still be there'),
+            'box_full': ('奇波小屋满了，抓不了，它可能还在原地；腾出位置后 APC 会回来抓它',
+                         'the kibo house is full, nothing can be caught, it may still be there; make room and APC '
+                         'comes back for it'),
             'knocked': ('它每次都把星结打断，没有抓到，它可能还在原地',
                         'it broke off every star-link, not caught, it may still be there'),
             'weak': ('队伍血量太低，没能恢复，没有抓到，它可能还在原地',
@@ -2677,6 +2701,8 @@ class SpecialKiboCatch(KiboCatch):
                 kind = special_kind(self.caught_name)
         elif result == 'caught' and not self.special_name:
             actions[result] = '已用星结卡抓到，名字看不清', 'caught with a star-link card, its name could not be read'
+        if result == 'box_full':
+            self.kibo_box_full_record().wait(f'{KIND_CN[kind]}奇波 {self.special_name}'.strip())
         self.special_report('caught' if result == 'caught' else 'left', kind, actions[result])
         self._special_over = result in ('caught', 'gone')
         return result if result in ('caught', 'gone') else 'left'

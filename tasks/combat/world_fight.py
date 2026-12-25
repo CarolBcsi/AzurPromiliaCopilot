@@ -21,6 +21,7 @@ from tasks.combat.boss_count import BossCountMixin, BossUsedUp
 from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
 from tasks.daily.calls import quests_call
+from tasks.kibo.box_full import kibo_box_is_full
 from tasks.kibo.catch import KiboCatchUI
 from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
@@ -267,7 +268,7 @@ class WorldFight(BossCatchMixin, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if not self.world_fight_team_ok():
             raise WorldFightOver('team low')
         boss = elite_boss(elite)
-        if self.config.WorldFight.CatchBoss and is_boss_catchable(boss):
+        if self.config.WorldFight.CatchBoss and is_boss_catchable(boss) and not kibo_box_is_full(self.config):
             self._world_fight_follower_away()
             outcome = self.boss_weaken_and_catch(
                 boss,
@@ -291,13 +292,12 @@ class WorldFight(BossCatchMixin, BossCountMixin, FieldWorldGuard, FieldCombat, W
                 raise WorldFightOver('no_boss_cards')
             if outcome.status == 'card_unreadable':
                 raise WorldFightOver('card_unreadable')
-            if outcome.status == 'box_full':
-                logger.warning('奇波小屋已满，停止星结（不会自动放生）')
-                raise WorldFightOver('box_full')
             if outcome.status == 'retreat':
                 self.world_fight_record.failed(elite, reached=True)
                 raise WorldFightOver('retreat')
-            return FAILED
+            if outcome.status != 'box_full' or outcome.shiny_name:
+                return FAILED
+            logger.warning(f'奇波小屋已满，{boss.cn} 只打败不抓（不会自动放生）')
 
         # The elite stands at its spot: provoked if it does not come, never with a kibo plate in sight
         self.combat_enemies = elite_elements(elite)

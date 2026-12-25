@@ -874,6 +874,7 @@ class TestBarInStarlink:
             def __init__(self):
                 self.hud_init(8)
                 self.device = Burning(8)
+                self.config = None
 
         main = Player()
         main._boss_watched = watched

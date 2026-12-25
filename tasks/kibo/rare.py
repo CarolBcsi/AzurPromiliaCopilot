@@ -26,6 +26,7 @@ from alasio.logger import logger
 from assets.map.bigmap.asset import BIGMAP_RARE_CARD
 from module.base.imread import imread
 from module.turns import TurnLimit, time_up, turn_delay
+from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_is_full, kibo_box_room
 from tasks.kibo.farm import WALK_TRIES
 from tasks.kibo.hunt import usable_landings
 from tasks.kibo.keywords import KiboSpecies
@@ -118,6 +119,8 @@ def rare_order(points, landings):
 class KiboRare(SpecialKiboCatch):
     # Its search sees a 异色 / 闪光 / 星彩 kibo on the way as any other task does. rare_run() does not look
     SPECIAL_WATCH = True
+    # If there is room in the kibo house, see run()
+    _rare_room = True
 
     def is_rare_kibo(self):
         # The walks of the other tasks go by the census, this one searches itself
@@ -300,7 +303,7 @@ class KiboRare(SpecialKiboCatch):
                 # It was here: caught by the player, or defeated. The next one comes with the refresh
                 self.rare_done(row)
             return False
-        search = self.config.KiboRare.Search == 'search'
+        search = self.config.KiboRare.Search == 'search' and self._rare_room
         if search and self.rare_week_done(plane):
             search = False
         # Nothing of the kibo of the map before; one of an earlier run is counted already (KiboShinySeen)
@@ -330,6 +333,10 @@ class KiboRare(SpecialKiboCatch):
         with self.special_watch_off():
             result = self.rare_run(tuple(at), counted=True)
         logger.attr('KiboRare', result)
+        if kibo_box_is_full(self.config):
+            # Nothing is done with it: another time, when there is room
+            self._rare_room = False
+            return True
         # Without the notice it is caught or defeated. With it the kibo is still there, whatever the throws said
         if self.rare_card(plane) is False or special_reaction(self.config, RARE) != 'weaken':
             self.rare_done(row)
@@ -353,6 +360,7 @@ class KiboRare(SpecialKiboCatch):
         limit = TurnLimit(self.config, config.TimeLimit * 60).start()
         started = time.time()
         more = False
+        self._rare_room = config.Search != 'search' or kibo_box_room(self)
         self.ui_goto_main()
         for plane in RARE_SPOTS:
             if more and time_up(limit):
@@ -360,7 +368,9 @@ class KiboRare(SpecialKiboCatch):
             more |= self.rare_visit(plane, limit)
         self.ui_goto_main()
         logger.info(f'[KiboRare] {time.time() - started:.0f} s')
-        if more:
+        if not self._rare_room:
+            self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
+        elif more:
             turn_delay(self.config, more=True)
         else:
             self.config.task_delay(server_update=True)

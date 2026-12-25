@@ -1054,6 +1054,41 @@ class KiboBoxInspector(UI):
         logger.warning(f'KiboBox: box {index} not reached, box {now} is on screen')
         return False
 
+    def box_free_look(self) -> bool | None:
+        """
+        If any box has a free slot: from the one on screen backwards, the boxes go round and the last one fills last.
+
+        Returns:
+            bool | None: None if the boxes could not be looked through
+
+        Pages:
+            in: page_kibo
+            out: page_kibo, any box
+        """
+        index = self.box_index_still()
+        button = KIBO_BOX_PREV
+        seen = set()
+        for _ in range(PET_BOX_MAX):
+            if index is None:
+                return None
+            if index not in seen:
+                seen.add(index)
+                if len(self.box_slots_still()) < PET_BOX_LIMIT:
+                    logger.info(f'KiboBox: room in box {index}')
+                    return True
+            turned = self.box_turn(button, index)
+            if turned is None and button is KIBO_BOX_PREV:
+                # It stops at the first one: on from there the other way
+                button = KIBO_BOX_NEXT
+                continue
+            if turned is None or (button is KIBO_BOX_PREV and turned in seen):
+                break
+            index = turned
+        # One that was turned over may be the one with room
+        full = seen == set(range(1, max(seen) + 1))
+        logger.info(f'KiboBox: boxes {sorted(seen)} are full')
+        return False if full else None
+
     def box_fill_scan(self) -> dict[int, int]:
         """
         Count the kibo of every box: one look at a box, the arrow to the next one, until the boxes go round to
