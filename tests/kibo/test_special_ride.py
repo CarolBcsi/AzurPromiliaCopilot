@@ -74,7 +74,7 @@ def test_nothing_near_a_known_one(ride):
     special.special_left_add(PLANE, (80., 100.), now=ride.now - 100)
     ride._nav_count('mount')
     looks(ride, 5)
-    assert ride.told == ['20 m to the west, on the left, of a known one (2 min ago): NOTHING in 4.0 s, 16 looks']
+    assert ride.told == ['mount, 20 m to the west, on the left, of a known one (2 min ago): NOTHING in 4.0 s, 16 looks']
     # The minimaps of these seconds
     (image, prefix), = ride.saved
     assert prefix == 'special_ride' and image.shape == (720, 1280, 3)
@@ -89,7 +89,7 @@ def test_it_shows(ride, sign, told):
     looks(ride, 1)
     ride.shown, ride.icon = ([sign], None) if isinstance(sign, SpecialMarker) else ([], sign)
     looks(ride, 2)
-    assert len(ride.told) == 1 and ride.told[0].startswith(f'one not known before: {told}, after ')
+    assert len(ride.told) == 1 and ride.told[0].startswith(f'mount, one not known before: {told}, after ')
     assert not ride.saved
 
 
@@ -107,7 +107,7 @@ def test_missed(ride):
     assert looks(ride, 2) is not None
     # It stands at (100, 155): the nearer one of the two, once
     line, = ride.told
-    assert line.startswith('MISSED: began 5 m from it, ') and line.endswith('NOTHING in 4.0 s, 16 looks, and 1 more')
+    assert line.startswith('MISSED: mount 5 m from it, ') and line.endswith('NOTHING in 4.0 s, 16 looks, and 1 more')
     assert len(ride.saved) == 1
     ride.told.clear()
     assert looks(ride, 2) is not None and not ride.told
@@ -145,7 +145,8 @@ def test_one_start(ride):
     ride.fly_takeoff()
     ride.now += 1
     ride._nav_count('mount')
-    assert len(special_ride._RIDES) == 2 and ride.counted == ['mount', 'fly_takeoff', 'fly_takeoff', 'mount']
+    assert [row.how for row in special_ride._RIDES] == ['mount', 'takeoff']
+    assert ride.counted == ['mount', 'fly_takeoff', 'fly_takeoff', 'mount']
 
 
 def test_the_catcher_tells_its_own_rides(ride, monkeypatch):
@@ -163,4 +164,4 @@ def test_the_catcher_tells_its_own_rides(ride, monkeypatch):
         assert main.special_look() is None
     ride.shown = [SpecialMarker((640, 590), 31, 'down')]
     assert main.sign_markers() == ride.shown
-    assert ride.told == ['30 m to the south, behind her, of a known one: on the screen, down, 31 m, after 2.0 s']
+    assert ride.told == ['mount, 30 m to the south, behind her, of a known one: on the screen, down, 31 m, after 2.0 s']
