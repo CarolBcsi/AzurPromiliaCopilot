@@ -263,12 +263,13 @@ class Pilot:
     # meanwhile), and for every second. So wide the minimap looks for her at most, metres, a wider search takes longer
     ASTRAY, DRIFT = .6, .3
     WIDEST = 25.
-    # A place by the marker costs no more than this, or it is a misread or the marker of another seed
-    # And one of another seed than the one flown to costs so much more
+    # A place by the marker costs no more than this, or its range is misread. If it is another seed's than the one flown
+    # to that costs so much more
     UNLIKELY, OTHER = 16., 4.
     # Any height is this likely at least then, to 1 of the best: a flight button that hung had her 5 m higher than
     # believed, and 11 m aside (12061, 12-25 11:02:27)
     ANY_HEIGHT = .02
+    # A marker on the edge of the view leaves her place this uncertain, metres
     LINE = 10.
     # A seed counts from this near, metres, and the counter shows it a little later
     TOOK = 3.
@@ -337,7 +338,7 @@ class Pilot:
         self.found = None
         # When the minimap knew her place last, when it did without the model, and when that or the marker did
         self.seen = self.sure = self.known = -math.inf
-        # How far off the model may be, metres, and until when she backs off
+        # How far off the model may be, metres, and how many times she has backed off
         self.off = 1.
         self.backing = None
         # When and where the counter was read last, and the place of a seed just taken if that is known better than hers
@@ -1082,6 +1083,10 @@ class Pilot:
         waited for the minimap to the end of the round. By turns back the way she came, and up with the view aside: the
         marker can be behind her.
         """
+        if self.motion.time is not None:
+            # The model goes on with what is sent
+            span = now - self.motion.time
+            self.altitude.move(self.motion.fix(None, now, self.motion.view_at(now)), span)
         lost = now - self.known - self.LOST
         if lost < 0 or self.motion.time is None or lost % self.BACK_TIME > self.BACK_OFF or not self.ui.is_flying():
             self._release()
@@ -1092,9 +1097,11 @@ class Pilot:
         self.backing = turn
         logger.warning(f'T02: lost the position at {self.count}/{self.total}, {"up" if turn % 2 else "back"}')
         if not turn % 2:
-            here = self.motion.ahead(self.altitude.height, now - self.motion.time)[:2]
-            back = next((p for p in reversed(self.trail) if math.dist(p, here) >= self.OUT), None)
-            self._push(bearing(here, back) if back else self.motion.yaw + 180.)
+            here, yaw = self.motion.place, self.motion.yaw
+            while self.trail and math.dist(self.trail[-1], here) < self.OUT:
+                self.trail.pop()
+            # What is left of it next time is still behind her
+            self._push(bearing(here, self.trail[-1]) if self.trail else yaw + 180.)
         else:
             self._set_vertical(1)
             self.motion.turn_view(self.timer.current_time(), 90.)

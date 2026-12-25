@@ -132,10 +132,13 @@ def test_with_neither_the_minimap_nor_the_marker_she_goes_back_then_up(clock):
     for now in (1.5, 3.1, 3.5, 4.3, 5.7, 6.4, 7., 8.2):
         clock.now = now
         pilot._back_off(now)
-        done.append((None if mount.command is None else round(pilot.pushed), mount.lift, len(mount.turns)))
-    away = 119
-    assert done == [(None, 0, 0), (away, 0, 0), (away, 0, 0), (None, 0, 0), (None, 1, 1), (None, 1, 1), (None, 0, 1),
-                    (away, 0, 1)]
+        # Back is towards 119 degrees
+        back = mount.command is not None and abs(wrap(pilot.pushed - 119.)) < 25.
+        done.append(('back' if back else mount.command, mount.lift, len(mount.turns)))
+    assert done == [(None, 0, 0), ('back', 0, 0), ('back', 0, 0), (None, 0, 0), (None, 1, 1), (None, 1, 1),
+                    (None, 0, 1), ('back', 0, 1)]
+    # The model goes along: 1 s back and 1 s up
+    assert 5. < math.dist(pilot.motion.place, (-480.7, 450.9)) < 12. and pilot.off < 12.
     assert pilot.camera.camera == (328. + 90.) % 360.
 
 
