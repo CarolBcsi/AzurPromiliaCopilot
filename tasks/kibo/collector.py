@@ -658,6 +658,8 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             ConfigFile(self.config, 'kibo_collect_settings').save({key: getattr(config, key) for key in self.SETTINGS})
         species = collect_species(config.Scope)
         self.collect_counts_read(species)
+        # While the last places are kept it is asked before the plan: all houses are counted then
+        room = config.Goal > 1 and kibo_room_kept(self.config) and kibo_box_room(self, kept=True)
         goal = self.collect_goal()
         first, more = self.kibo_collect_wanted(species, goal)
         blocked = self.collect_report(species, goal)
@@ -680,7 +682,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             return
 
         # Without room no camp is worth the way. The nests are: eggs have a bag of their own
-        full = bool(catchable or bosses) and not kibo_box_room(self)
+        full = bool(catchable or bosses) and not (room or kibo_box_room(self))
         if full:
             logger.warning('[KiboCollect] 奇波小屋满了，不去营地，只看蛋窝 / no room for kibo, only the nests')
             catchable, bosses = set(), []

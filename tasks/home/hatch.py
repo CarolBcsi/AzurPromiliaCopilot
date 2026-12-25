@@ -438,7 +438,7 @@ class HomeHatch(HomeBuildingList):
                         self.device.click_record_remove(HATCH_READY)
                         break
                     self.device.click(rows.pop(0))
-                    self.interval_reset(HATCH_COLLECT, interval=3)
+                    self.interval_reset([HATCH_COLLECT, HATCH_READY], interval=3)
                     continue
                 if self.appear_then_click(HATCH_COLLECT, interval=3):
                     attempts += 1

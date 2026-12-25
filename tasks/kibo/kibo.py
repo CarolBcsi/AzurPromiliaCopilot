@@ -231,6 +231,18 @@ class KiboCatch(
         # 珍迹 kibo stand at one of many places, KiboRare looks for them
         return missing - RARE_SPECIES
 
+    @staticmethod
+    def kibo_queue_species(entry):
+        """
+        Args:
+            entry (dict): Of load_planner_catch_queue()
+
+        Returns:
+            set[int]: KiboSpecies ids it may catch
+        """
+        bosses = {boss.id: boss.pet for boss in WorldBoss.instances.values()}
+        return {s.id for s in species_family(entry['species'] or bosses.get(entry['boss_id']), entry['family'])}
+
     def kibo_run_species(self, mode):
         """
         Args:
@@ -240,9 +252,7 @@ class KiboCatch(
             set[int]: KiboSpecies ids this run may catch
         """
         if mode == 'planner' and (queue := load_planner_catch_queue(self.config)):
-            bosses = {boss.id: boss.pet for boss in WorldBoss.instances.values()}
-            return {s.id for entry in queue
-                    for s in species_family(entry['species'] or bosses.get(entry['boss_id']), entry['family'])}
+            return set().union(*map(self.kibo_queue_species, queue))
         if mode == 'farm':
             species = self.config.KiboCatch.FarmSpecies
             species = farm_rotation(species) if self.config.KiboCatch.FarmRotation else [species]
@@ -250,15 +260,15 @@ class KiboCatch(
         missing, species = self.kibo_codex_missing(), self.kibo_species()
         return missing if species is None else missing & {s.id for s in species}
 
-    def kibo_room_for(self, species):
+    def kibo_room_for(self, mode):
         """
         Args:
-            species (iterable[int]): KiboSpecies ids to be caught
+            mode (str): KiboCatch.Mode
 
         Returns:
-            bool: False if the last places of the house are kept and none of them would be a first catch
+            bool: False if the last places of the house are kept and nothing of this run would be a first catch
         """
-        if not kibo_room_kept(self.config) or first_catches(self.config, species):
+        if not kibo_room_kept(self.config) or first_catches(self.config, self.kibo_run_species(mode)):
             return True
         logger.warning('奇波小屋剩下的空位留给特殊奇波，要抓的都星结过了，等你腾出位置 / '
                        'The last places are kept for special kibo, and what is wanted was caught before')
@@ -1198,13 +1208,15 @@ class KiboCatch(
                            'all over the map. Choose 定点刷种 to farm one species')
 
         if not (mode == 'farm' and self.config.KiboCatch.FarmAction == 'hunt') and not (
-                kibo_box_room(self) and self.kibo_room_for(self.kibo_run_species(mode))):
+                kibo_box_room(self, kept=True) and self.kibo_room_for(mode)):
             self.ui_goto_main()
             self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
             return
 
         if mode == 'planner':
             queue = load_planner_catch_queue(self.config)
+            if queue and kibo_room_kept(self.config):
+                queue = [entry for entry in queue if first_catches(self.config, self.kibo_queue_species(entry))]
             if queue:
                 logger.info(f'KiboCatch planner mode: {len(queue)} queued target(s)')
                 self.kibo_caught = 0

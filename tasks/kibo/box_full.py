@@ -25,7 +25,8 @@ STARTED = time.time()
 
 class KiboBoxFull:
     """
-    config/<config>.kibo_box_full.json: {'full', 'told', 'signs', 'waiting', 'called', 'came', 'kept'}
+    config/<config>.kibo_box_full.json: {'full', 'told', 'signs', 'waiting', 'called', 'came', 'kept',
+    'looked'}
 
     full: If it is full, as far as is known
     told: Unix time of the last sign
@@ -34,6 +35,7 @@ class KiboBoxFull:
     called: If 奇波盘点 had its call for it, see Scheduler._kibo_box_full()
     came: Unix times of the kibo that came in, caught or hatched, for as long as a count of the houses is used
     kept: If the player was told that the last places are kept, see kibo_room_kept()
+    looked: Unix time the houses were last counted for that, see kibo_box_room(), also of a count that failed
     """
 
     def __init__(self, file, readonly=False):
@@ -47,6 +49,7 @@ class KiboBoxFull:
         self.called = bool(data.get('called'))
         self.came = [int(at) for at in data.get('came') or ()]
         self.kept = bool(data.get('kept'))
+        self.looked = int(data.get('looked') or 0)
 
     @classmethod
     def for_config(cls, config):
@@ -101,7 +104,7 @@ class KiboBoxFull:
     def save(self):
         if not self.readonly:
             self.file.save({name: getattr(self, name) for name in (
-                'full', 'told', 'signs', 'waiting', 'called', 'came', 'kept')})
+                'full', 'told', 'signs', 'waiting', 'called', 'came', 'kept', 'looked')})
 
 
 def kibo_box_is_full(config, old=False) -> bool:
@@ -119,19 +122,29 @@ def kibo_box_is_full(config, old=False) -> bool:
     return record.full and (old or record.is_recent())
 
 
+def kibo_box_fill(config) -> dict:
+    """
+    Returns:
+        dict[str, int]: The last count of all houses, BoxRecord.fill
+    """
+    file = ConfigFile(config, 'kibo_box')
+    return file.exists() and file.load().get('fill') or {}
+
+
 def kibo_box_free(config, now=None):
     """
     No look at the game.
 
     Returns:
-        int | None: Places left in all houses: by the last count of 奇波盘点, less the kibo that came in since. None if
-            there is no count of the last FILL_HOURS
+        int | None: Places left in all houses: by the last count of them, less the kibo that came in since. None if
+            there is no count of the last FILL_HOURS, or if the next throw is to tell, see kibo_box_room()
     """
     record = KiboBoxFull.for_config(config)
+    if record.full and not record.told:
+        return None
     if record.full and record.is_recent(now):
         return 0
-    file = ConfigFile(config, 'kibo_box')
-    fill = file.load().get('fill') if file.exists() else None
+    fill = kibo_box_fill(config)
     now = time.time() if now is None else now
     if not fill or not 0 <= now - fill['time'] < FILL_HOURS * 3600:
         return None
@@ -154,12 +167,14 @@ def kibo_room_kept(config) -> bool:
     return free is not None and free <= keep
 
 
-def kibo_box_room(ui) -> bool:
+def kibo_box_room(ui, kept=False) -> bool:
     """
     Before a run that wants to catch. Costs nothing unless the house is known to be full.
 
     Args:
         ui (UI):
+        kept (bool): For a run that leaves the last places to special kibo, see kibo_room_kept(). While they are kept
+            all houses are counted anew every BOX_FULL_DELAY minutes: the player may have made room
 
     Returns:
         bool: False if the house is full. True also if the houses could not be looked at, and at every BOX_FULL_TRY-th
@@ -170,16 +185,25 @@ def kibo_box_room(ui) -> bool:
         out: Any, page_main after a look
     """
     record = KiboBoxFull.for_config(ui.config)
-    if not record.full:
-        return True
-    if record.is_recent():
+    if record.full and record.is_recent():
         logger.warning('奇波小屋满了，不去抓奇波，等你腾出位置 / '
                        'The kibo house is full, nothing is caught until there is room')
         return False
+    kept = kept and kibo_room_kept(ui.config)
+    if not record.full:
+        counted = max(kibo_box_fill(ui.config).get('time', 0), record.looked) if kept else 0
+        if not kept or time.time() - counted < BOX_FULL_DELAY * 60:
+            return True
     from tasks.base.page import page_kibo
-    from tasks.kibo.box_inspector import KiboBoxInspector
+    from tasks.kibo.box import KiboBox
+    box = KiboBox(ui.config, device=ui.device)
     ui.ui_ensure(page_kibo)
-    free = KiboBoxInspector(ui.config, device=ui.device).box_free_look()
+    if kept:
+        record.looked = int(time.time())
+        record.save()
+        free = box.box_count()
+    else:
+        free = box.box_free_look()
     ui.ui_goto_main()
     if free is None:
         logger.warning('KiboBox: the houses could not be looked through, the next throw tells if there is room')

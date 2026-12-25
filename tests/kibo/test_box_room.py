@@ -9,10 +9,12 @@ from module.config.config import Config
 from module.main import Scheduler
 from tasks.combat.boss_catch import BossCatchOutcome
 from tasks.combat.boss_daily import BossDaily
-from tasks.home import hatch
+from tasks.home import hatch, home as home_module
 from tasks.home.home import HomeHatchTask
-from tasks.kibo import box_full, catch, collect, collector, kibo
-from tasks.kibo.box_full import BOX_FULL_DELAY, FILL_HOURS, KiboBoxFull, kibo_box_free, kibo_room_kept
+from tasks.kibo import box_full, catch, collect, collector, farm, kibo
+from tasks.kibo.box import KiboBox
+from tasks.kibo.box_full import (
+    BOX_FULL_DELAY, FILL_HOURS, KiboBoxFull, kibo_box_free, kibo_box_room, kibo_room_kept)
 from tasks.kibo.catch_record import KiboCatchRecord, first_catches
 from tasks.kibo.farm import species_family
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
@@ -43,7 +45,7 @@ def config():
 
 @pytest.fixture
 def kept(monkeypatch):
-    for module in (box_full, catch, collect, collector, hatch, kibo):
+    for module in (box_full, catch, collect, collector, farm, hatch, kibo):
         monkeypatch.setattr(module, 'kibo_room_kept', lambda config: True)
 
 
@@ -98,6 +100,92 @@ class TestCount:
         assert first_catches(None, {1, 2, 3, 4}) == {1}
 
 
+class TestCountedAnew:
+    """The player may have made room since the count of 奇波盘点"""
+
+    @pytest.fixture
+    def look(self, monkeypatch, houses, config):
+        ui = SimpleNamespace(config=config, device=None, pages=[], free=20, ui_ensure=lambda page: None)
+        ui.ui_goto_main = lambda: ui.pages.append('main')
+
+        def count(box):
+            if ui.free is not None:
+                houses.save({'fill': {'time': int(time.time()), 'occupied': 600 - ui.free, 'capacity': 600}})
+            return ui.free
+
+        monkeypatch.setattr(KiboBox, '__init__', lambda self, config, device=None: None)
+        monkeypatch.setattr(KiboBox, 'box_count', count)
+        monkeypatch.setattr(KiboBox, 'box_free_look', lambda self: ui.free > 0)
+        self.filled(houses, hours=3, free=4)
+        return ui
+
+    @staticmethod
+    def filled(houses, hours, free):
+        houses.save({'fill': {'time': int(time.time() - hours * 3600), 'occupied': 600 - free, 'capacity': 600}})
+
+    def test_room_was_made(self, look, config):
+        assert kibo_room_kept(config)
+        # A run that may use the last places does not look
+        assert kibo_box_room(look) and not look.pages
+        assert kibo_box_room(look, kept=True) and look.pages == ['main']
+        assert kibo_box_free(config) == 20 and not kibo_room_kept(config)
+        assert kibo_box_room(look, kept=True) and len(look.pages) == 1
+
+    def test_a_fresh_count(self, look, houses, config):
+        self.filled(houses, hours=1, free=4)
+        assert kibo_box_room(look, kept=True) and not look.pages and kibo_room_kept(config)
+
+    def test_a_count_that_fails(self, look, config, kibo_box_file):
+        look.free = None
+        for _ in range(3):
+            assert kibo_box_room(look, kept=True) and kibo_box_free(config) == 4
+        assert len(look.pages) == 1
+        record = KiboBoxFull(kibo_box_file)
+        record.looked -= BOX_FULL_DELAY * 60
+        record.save()
+        assert kibo_box_room(look, kept=True) and len(look.pages) == 2
+
+    def test_a_full_one(self, look, config, kibo_box_file):
+        look.free = 0
+        assert not kibo_box_room(look, kept=True) and KiboBoxFull(kibo_box_file).full
+        assert not kibo_box_room(look, kept=True) and len(look.pages) == 1
+
+    def test_a_full_one_with_room_again(self, look, houses, config, kibo_box_file):
+        """Known by a toast, the count is of an hour ago: the look writes a new one"""
+        self.filled(houses, hours=1, free=0)
+        record = KiboBoxFull(kibo_box_file)
+        record.add(now=time.time() - 3600)
+        assert kibo_room_kept(config)
+        assert kibo_box_room(look, kept=True) and look.pages == ['main']
+        assert not KiboBoxFull(kibo_box_file).full and not kibo_room_kept(config)
+
+    def test_a_throw_is_to_prove_it(self, look, config, kibo_box_file):
+        """The count may be wrong each time: then nothing is kept for one throw"""
+        look.free = 0
+        rooms = []
+        for _ in range(3):
+            record = KiboBoxFull(kibo_box_file)
+            record.told -= BOX_FULL_DELAY * 60
+            record.save()
+            assert kibo_room_kept(config)
+            rooms.append(kibo_box_room(look, kept=True))
+        assert rooms == [False, False, True] and not kibo_room_kept(config)
+
+    @pytest.mark.parametrize('kept_now, full, looks', [(True, False, 1), (True, True, 0), (False, False, 0)])
+    def test_before_the_hatcheries(self, monkeypatch, config, kibo_box_file, kept_now, full, looks):
+        asked = []
+        monkeypatch.setattr(home_module, 'kibo_room_kept', lambda config: kept_now)
+        monkeypatch.setattr(home_module, 'kibo_box_room', lambda ui, kept: asked.append(kept))
+        monkeypatch.setattr(home_module, 'chore_delay', lambda *args: None)
+        if full:
+            KiboBoxFull(kibo_box_file).add()
+        home = HomeHatchTask.__new__(HomeHatchTask)
+        home.config, home.hatch, home.hatch_cards_out = config, lambda: 0, False
+        home.loop_begin, home.loop_end = lambda: None, lambda task: None
+        home.run()
+        assert asked == [True] * looks
+
+
 class TestCatch:
     @pytest.fixture(autouse=True)
     def timers(self, monkeypatch):
@@ -136,6 +224,7 @@ class TestTasks:
         main.delays, main.ran = [], []
         for name in ('map_level_restore', 'ui_goto_main'):
             monkeypatch.setattr(main, name, lambda: None)
+        monkeypatch.setattr(kibo, 'kibo_box_room', lambda ui, kept: kept)
         monkeypatch.setattr(main, 'kibo_farm_run', lambda: main.ran.append('farm'))
         monkeypatch.setattr(main, 'kibo_hunt', lambda need: main.ran.append('hunt') or 0)
         monkeypatch.setattr(main, '_kibo_post_run', lambda *args: None)
@@ -166,6 +255,40 @@ class TestTasks:
         monkeypatch.setattr(kibo, 'load_planner_catch_queue', lambda config: [
             {'species': None, 'family': False, 'boss_id': boss.id}])
         assert main.kibo_run_species('planner') == {boss.pet}
+
+    def test_a_queue_goes_on_with_what_is_new(self, monkeypatch, main):
+        old, new = KiboSpecies.find('库库尔'), BUTTERFLY
+        entry = {'method': 'auto', 'family': False, 'boss_id': 0, 'count': 2}
+        monkeypatch.setattr(kibo, 'load_planner_catch_queue', lambda config: [
+            {'species': s.id, **entry} for s in (old, new)])
+        monkeypatch.setattr(kibo, 'first_catches', lambda config, species: set(species) & {new.id})
+        monkeypatch.setattr(main, 'kibo_farm', lambda species, **kwargs: main.ran.append(species) or 0)
+        main.config.override(KiboCatch_Mode='planner')
+        main.run()
+        assert main.ran == [new.id]
+
+    @pytest.mark.parametrize('action, new, spots', [
+        ('catch', True, 1), ('catch', False, 0), ('hunt', False, 2)])
+    def test_a_family_with_one_that_is_new(self, monkeypatch, main, action, new, spots):
+        family = species_family(BUTTERFLY)[:2]
+        monkeypatch.setattr(farm, 'resolve_farm_spots', lambda *args, **kwargs: [
+            farm.FarmSpot(key=f'camp:{s.id}', kind='wild', species=s, plane=100000, position=(0., 0.)) for s in family])
+        monkeypatch.setattr(farm, 'first_catches', lambda config, species: {family[0].id} if new else set())
+        planned = []
+
+        def over(plan, *args):
+            planned.append(1)
+            raise InterruptedError
+
+        monkeypatch.setattr(farm, 'log_plan', over)
+        first_sweep = farm.FarmState.first_sweep
+        monkeypatch.setattr(farm.FarmState, 'first_sweep', lambda self, spots_list, blocked: planned.extend(
+            spots_list) or first_sweep(self, spots_list, blocked))
+        try:
+            assert main.kibo_farm(BUTTERFLY.id, action=action) == 0
+        except InterruptedError:
+            planned.pop()
+        assert len(planned) == spots and main.kibo_box_full == (not spots)
 
     def test_a_hunt_plans_for_first_catches(self, monkeypatch, main):
         asked = []

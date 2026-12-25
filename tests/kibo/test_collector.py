@@ -404,7 +404,7 @@ class TestNests:
 
     def test_no_camps_without_room(self, task, monkeypatch):
         asked, room = [], []
-        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: asked.append(ui) or bool(room))
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui, **kwargs: asked.append(ui) or bool(room))
         task.wanted = ({3, 500214}, set())
         # The run begins with a clean state
         task.kibo_collect = lambda species, **kwargs: (task.runs.append(species), setattr(task, 'kibo_box_full', False))

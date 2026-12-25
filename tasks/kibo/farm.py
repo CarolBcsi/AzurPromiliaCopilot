@@ -21,7 +21,9 @@ from module.turns import time_up, turn_stopped
 
 from tasks.combat.boss_catch import boss_card_choice, is_boss_catchable
 from tasks.combat.boss_count import BOSS_DAILY_LIMIT, BOSS_LOOK_SECONDS, BossUsedUp
+from tasks.kibo.box_full import kibo_room_kept
 from tasks.kibo.catch import KNOCK_OUTS
+from tasks.kibo.catch_record import first_catches
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.special import LEFT_SECONDS, is_special_left
@@ -1662,6 +1664,13 @@ class KiboFarmMixin(WalkLimitMixin):
         self.kibo_no_card = False
         self.kibo_boss_no_card = False
         self.kibo_box_full = False
+        if action == 'catch' and kibo_room_kept(self.config):
+            # The others of the family would only end the run
+            first = first_catches(self.config, {s.species.id for s in spots_list})
+            spots_list = [s for s in spots_list if s.species.id in first]
+            if not spots_list:
+                self.kibo_box_full = True
+                return 0
         self._farm_card_min = {}
         state = self.kibo_farm_state()
         stats = self._farm_stats = FarmStats(start=now_fn())

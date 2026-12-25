@@ -171,6 +171,41 @@ class KiboBox(KiboBoxInspector):
             logger.info(f'KiboBox: box {house} counted again, {count} and now {fill[house]} kibo')
         return steady
 
+    @staticmethod
+    def box_uncounted(record: BoxRecord, fill: dict) -> set:
+        """
+        The count may end early or leave a house out: the game has no fewer houses than it had, and the next count may
+        be short as well.
+
+        Returns:
+            set[int]: Houses that are not in `fill`
+        """
+        return (set(record.houses) | set(range(1, max(fill) + 1))) - set(fill)
+
+    def box_count(self):
+        """
+        Only count the kibo of every house, for kibo_box_room(), and write it down.
+
+        Returns:
+            int | None: Free places, None if a house was left out or its kibo did not stand still
+
+        Pages:
+            in: page_kibo
+            out: page_kibo
+        """
+        start = time.time()
+        fill = self.box_fill_scan()
+        if not fill:
+            return None
+        record = BoxRecord.for_config(self.config)
+        if not self.box_recount(record, fill) or self.box_uncounted(record, fill):
+            return None
+        occupied, capacity = sum(fill.values()), len(fill) * PET_BOX_LIMIT
+        self.config.KiboBoxFill.set(occupied, capacity)
+        record.filled(fill, capacity, start)
+        record.save()
+        return capacity - occupied
+
     def box_inventory(self, record: BoxRecord, fill: dict, houses: int, auto_lock: bool, days=INVENTORY_DAYS) -> set:
         """
         Look through the houses not seen for `days`, at most `houses` of them, the longest ago first.
@@ -422,9 +457,8 @@ class KiboBox(KiboBoxInspector):
         elif capacity > 0 and occupied * 100 >= NEARLY_FULL * capacity:
             logger.warning(f'奇波小屋快满了 ({occupied}/{capacity})')
 
-        # The count may end early or leave a house out. What is recorded of it stays: the game has no fewer houses than
-        # it had, and the next count may be short as well
-        uncounted = (set(record.houses) | set(range(1, max(fill) + 1))) - set(fill)
+        # What is recorded of a house that was left out stays
+        uncounted = self.box_uncounted(record, fill)
         if steady and not uncounted:
             record.filled(fill, capacity, start)
             record.save()
