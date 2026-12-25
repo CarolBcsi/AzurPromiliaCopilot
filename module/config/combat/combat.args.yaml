@@ -262,6 +262,11 @@ Abyss:
       dt: input
       hide: true
       value: ""
+    # State, not shown: "stage:days:level:day" of each stage whose progress was given up, it waits that many days
+    GivenUp:
+      dt: input
+      hide: true
+      value: ""
 
 # Stars of 塑流圜影
 AbyssStars:

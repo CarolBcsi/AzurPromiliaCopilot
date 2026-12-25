@@ -162,7 +162,7 @@ def make_projection(folder):
     tables = os.path.join(os.path.dirname(folder), 'CN', 'tables')
     os.makedirs(tables, exist_ok=True)
     with open(os.path.join(tables, 'enemy.json'), 'w', encoding='utf-8') as f:
-        json.dump({'rows': [{'id': 400062, 'hpIndex': '4|7'}]}, f)
+        json.dump({'rows': [{'id': 400062, 'hpIndex': '4|7'}, {'id': 310086, 'hpIndex': '2|3'}]}, f)
 
 
 def grow_projection():
@@ -512,7 +512,7 @@ def test_generation_idempotent(tmp_path):
     assert 'enemy_elements=(4,)' in files['tasks/dungeon/keywords/main_quest.py']
     assert 'enemy_elements=(9, 2)' in files['tasks/crisis/keywords/crisis.py']
     assert 'enemy_elements=(1,)' in files['tasks/weekly/keywords/weekly.py']
-    assert 'enemy_elements=(5, 3)' in stage and 'boss=310086' in stage
+    assert 'enemy_elements=(5, 3)' in stage and 'boss=310086' in stage and 'hp_bars=(2, 3)' in stage
     # Stage drops per difficulty, the gear a claim gives one of; 星赐临阶, runes, gear and their costs
     dungeon = files['tasks/dungeon/keywords/dungeon.py']
     assert "rewards=(('currency', 3, 1),)" in dungeon and 'gear=(1250211,)' in dungeon

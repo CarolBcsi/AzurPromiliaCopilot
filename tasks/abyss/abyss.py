@@ -365,10 +365,11 @@ def parse_saved_stage(text, now=None):
         text (str): OCR of OCR_ABYSS_SAVED_STAGE, e.g. '当前进度：恒溯圜影VII·第2间'
 
     Returns:
-        tuple[AbyssStage | None, int]: The stage with its progress saved, None if not readable, and its room (from 0)
+        tuple[AbyssStage | None, int | None]: The stage with its progress saved and its room (from 0), None if not
+            readable
     """
     text = re.sub(r'^.*?[:：]', '', text.replace(' ', ''))
-    room = parse_abyss_room_index(text) or 0
+    room = parse_abyss_room_index(text)
     label = re.split(r'[·・.，,、]?第', text)[0]
     for mode_id in ABYSS_MODE_IDS:
         mode = AbyssMode.find(mode_id)
@@ -809,7 +810,7 @@ class AbyssUI(Combat):
                 raise AbyssOverToday
             text = OCR_ABYSS_SAVED_STAGE.ocr_single_line(self.device.image)
             stage, room = parse_saved_stage(text, now=self._abyss_now)
-            logger.attr('AbyssSaved', f'{stage.cn if stage else text!r} room {room + 1}')
+            logger.attr('AbyssSaved', f'{stage.cn if stage else text!r} room {"?" if room is None else room + 1}')
             save = AbyssSave.load(self.config.Abyss.SaveRecord)
             stuck = stage is not None and save is not None and save.is_of(stage.id, room) and save.stuck
             if stage is None:
@@ -857,12 +858,18 @@ class AbyssUI(Combat):
         Pages:
             in: the question of the stage in progress
         """
-        if self._abyss_give_up_clicks >= GIVE_UP_CLICKS:
-            logger.warning(f'放弃挑战 was clicked {GIVE_UP_CLICKS} times and the question is still there')
+        earlier = self._abyss_giving_up is None and save.state == 'giving'
+        if earlier or self._abyss_give_up_clicks >= GIVE_UP_CLICKS:
+            logger.warning('放弃挑战 was clicked in an earlier run and the progress is still there' if earlier else
+                           f'放弃挑战 was clicked {GIVE_UP_CLICKS} times and the question is still there')
+            self._abyss_giving_up = save
             self.device.click(ABYSS_DIALOG_CLOSE)
             self.abyss_give_up_failed()
         logger.warning(f'{stage.cn} room {save.room + 1} was lost {save.lost} times in a row out of this save, '
                        f'give its progress up')
+        # Kept before the click: if the run gets stuck behind it, the next one does not do the same again
+        save.state = 'giving'
+        self.config.Abyss.SaveRecord = save.dump()
         self._abyss_giving_up = save
         self._abyss_give_up_clicks += 1
         self._abyss_give_up_unknown = Timer(5, count=2)
@@ -917,22 +924,34 @@ class AbyssUI(Combat):
 
     def abyss_gave_up(self):
         """
-        Past the question after 放弃挑战: the save is gone, its stage waits for the team (abyss_stage_waits)
+        On the mode page, past the question: a save that was being given up is gone, its stage waits for the team
+        (abyss_stage_waits)
         """
-        save = self._abyss_giving_up
-        if save is None:
-            return
         self._abyss_giving_up = None
         self._abyss_give_up_clicks = 0
-        save.state = 'dropped'
-        self.config.Abyss.SaveRecord = save.dump()
-        # The days it waits begin now
-        misses = misses_load(self.config.Abyss.Misses)
-        misses[save.stage] = (misses.get(save.stage, (save.lost,))[0], save.level, server_day())
-        self.config.Abyss.Misses = misses_dump(misses)
+        save = AbyssSave.load(self.config.Abyss.SaveRecord)
+        if save is None or save.state != 'giving':
+            return
         stage = AbyssStage.find(save.stage)
+        self.abyss_save_reset(stage)
+        given = misses_load(self.config.Abyss.GivenUp)
+        given[stage.id] = (GIVEN_UP_DAYS, save.level, server_day())
+        self.config.Abyss.GivenUp = misses_dump(given)
         logger.warning(f'{stage.cn}: its progress was given up, it starts again at its first room')
         self.abyss_tell(dropped_message, stage, save, GIVEN_UP_DAYS)
+
+    def abyss_save_reset(self, stage):
+        """
+        The game keeps no progress: a stage starts from its first room (the question would stand in front of it), was
+        won, or was given up. The record is empty then, but it is one: the next loss is the first of its save.
+
+        Args:
+            stage (AbyssStage):
+        """
+        self.config.Abyss.SaveRecord = AbyssSave(stage=stage.id, room=0).dump()
+        given = misses_load(self.config.Abyss.GivenUp)
+        if given.pop(stage.id, None) is not None:
+            self.config.Abyss.GivenUp = misses_dump(given)
 
     def abyss_save_record(self, stage, times, resumed):
         """
@@ -955,8 +974,8 @@ class AbyssUI(Combat):
         if resumed and old is not None and old.is_of(stage.id, room):
             save.lost, save.state = old.lost + 1, old.state
             save.clock = old.clock + 1 if on_clock else 0
-        elif resumed:
-            # Lost before this record was kept
+        elif resumed and old is None:
+            # Lost before records were kept: all that is known are the fights of the stage without a gain
             save.lost = times
         if save.stuck:
             give_up = self.config.Abyss.GiveUpSave and save.state != 'failed'
@@ -966,17 +985,6 @@ class AbyssUI(Combat):
                 self.abyss_tell(stuck_message, stage, save, give_up)
                 save.state = 'told'
         self.config.Abyss.SaveRecord = save.dump()
-
-    def abyss_save_forget(self, stage):
-        """
-        The stage was won, the record of its progress is over
-
-        Args:
-            stage (AbyssStage | None):
-        """
-        save = AbyssSave.load(self.config.Abyss.SaveRecord)
-        if stage is not None and save is not None and save.stage == stage.id:
-            self.config.Abyss.SaveRecord = ''
 
     def abyss_team_grew(self, level):
         """
@@ -1017,7 +1025,7 @@ class AbyssUI(Combat):
         return True
 
     abyss_resumed = False
-    # (AbyssStage | None, room from 0) of the progress resumed
+    # (AbyssStage | None, room from 0 | None) of the progress resumed
     _abyss_saved = (None, 0)
 
     def abyss_lost_today(self):
@@ -1075,8 +1083,10 @@ class AbyssUI(Combat):
             out: page_abyss_stages
         """
         self.abyss_resumed = False
-        self._abyss_stage, self._abyss_room_index = self._abyss_saved
-        self._abyss_room_check_needed = False
+        self._abyss_stage, room = self._abyss_saved
+        self._abyss_room_index = room or 0
+        # Not readable on the question: the HUD names it
+        self._abyss_room_check_needed = room is None
         if self._abyss_stage is not None and self._abyss_room_index < len(self._abyss_stage.rooms):
             self.combat_enemies = self._abyss_stage.rooms[self._abyss_room_index].enemy_elements
         self.abyss_meter_reset()
@@ -1116,7 +1126,8 @@ class AbyssUI(Combat):
             end = self.combat_execute() is True
         if end:
             self.combat_finish()
-            self.abyss_save_forget(self._abyss_stage)
+            if self._abyss_stage is not None:
+                self.abyss_save_reset(self._abyss_stage)
         else:
             # A fight lost counts like any other of the day, and its stage is known when it was resumed
             self.combat_defeat_exit()
@@ -2032,11 +2043,13 @@ class Abyss(AbyssUI):
         if day == server_day():
             logger.info(f'{stage.cn} gained nothing today, its next try is tomorrow')
             return True
+        given_up = misses_load(self.config.Abyss.GivenUp).get(stage.id)
+        if given_up is not None:
+            rest, level, day = given_up
+            return self.abyss_rests(stage, times, level, day, rest=rest)
         if times < MISS_TIMES:
             return False
-        save = AbyssSave.load(self.config.Abyss.SaveRecord)
-        given_up = save is not None and save.stage == stage.id and save.state == 'dropped'
-        return self.abyss_rests(stage, times, level, day, rest=GIVEN_UP_DAYS if given_up else MISS_DAYS)
+        return self.abyss_rests(stage, times, level, day)
 
     def abyss_stage_run(self, mode, stage):
         """
@@ -2057,9 +2070,9 @@ class Abyss(AbyssUI):
         for room_idx, room in enumerate(stage.rooms):
             if room.buff_choices:
                 self.abyss_buff_choose(stage, room_index=room_idx, click=False)
+        self.abyss_save_reset(stage)
         won = self.abyss_fight()
         if won:
-            self.abyss_save_forget(stage)
             self.abyss_boxes_claim(mode, skip_first_screenshot=False)
         else:
             self.abyss_stage_record(stage, gained=False, lost=True)
@@ -2215,7 +2228,6 @@ class Abyss(AbyssUI):
                     break
         except AbyssOverToday:
             logger.info('A stage is in progress and is not gone on with today, nothing else can be fought')
-        self.abyss_gave_up()
         # A run started indoors ends indoors: out, where the big map opens, for the World tasks after this one
         self.abyss_end_outdoors()
         self.config.task_delay(server_update=True)

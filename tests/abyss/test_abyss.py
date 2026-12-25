@@ -298,7 +298,8 @@ def test_a_lost_stage_goes_on_the_next_day(main: Abyss, clock, monkeypatch):
     ('当前进度:恒溯圆影Ⅶ.第2间', 20007, 1),
     ('当前进度：塑流圜影V·第1间', 10005, 0),
     ('現在の進行度：悠久の円環Ⅰ·第2室', 20001, 1),
-    ('当前进度：', None, 0),
+    ('当前进度：恒溯圜影VII·第间', 20007, None),
+    ('当前进度：', None, None),
 ])
 def test_saved_stage(text, stage, room):
     from tasks.abyss.abyss import parse_saved_stage

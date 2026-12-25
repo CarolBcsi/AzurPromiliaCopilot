@@ -172,6 +172,7 @@ class Abyss(a.GroupBase):
     Misses: str = ''
     GiveUpSave: bool = False
     SaveRecord: str = ''
+    GivenUp: str = ''
 
 
 class AbyssStars(a.DashboardTotal):

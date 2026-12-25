@@ -107,7 +107,8 @@ class RoomMeter:
 @dataclass
 class AbyssSave:
     """
-    Abyss.SaveRecord, "stage:room:lost:clock:missing:level:day:state"
+    Abyss.SaveRecord, "stage:room:lost:clock:missing:level:day:state": the save the game keeps, there is one at most.
+    Without a loss (`lost` 0) once a stage started anew
     """
     # AbyssStage id and its room, from 0
     stage: int
@@ -120,7 +121,7 @@ class AbyssSave:
     # Weakest level of the team (GrowTeamLevel) and game day of the last loss
     level: int = 0
     day: str = ''
-    # 'told': the player knows that it is stuck; 'dropped': it was given up; 'failed': that did not work
+    # 'told': the player knows that it is stuck; 'giving': 放弃挑战 was clicked; 'failed': that did not work
     state: str = ''
 
     @classmethod
@@ -148,12 +149,12 @@ class AbyssSave:
         """
         Args:
             stage (int): AbyssStage id
-            room (int): From 0
+            room (int | None): From 0, None if not readable: no record is of it then
 
         Returns:
             bool: If this is the record of the save of that room
         """
-        return (self.stage, self.room) == (stage, room) and self.state != 'dropped'
+        return (self.stage, self.room) == (stage, room)
 
     @property
     def stuck(self):

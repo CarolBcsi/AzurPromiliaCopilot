@@ -10,7 +10,9 @@ import pytest
 
 from module.base.server_day import server_day
 from module.config.config import Config
-from tasks.abyss.abyss import ABYSS_SAVE_EXIT, GIVEN_UP_DAYS, OCR_ABYSS_CONFIRM_BODY, Abyss, AbyssOverToday
+from tasks.abyss.abyss import (
+    ABYSS_SAVE_EXIT, GIVEN_UP_DAYS, OCR_ABYSS_CONFIRM_BODY, OCR_ABYSS_SAVED_STAGE, Abyss, AbyssOverToday,
+)
 from tasks.abyss.keywords import AbyssMode, AbyssStage
 from tasks.abyss.save import AbyssSave, RoomMeter, stuck_message
 from tasks.base.page import page_abyss
@@ -167,11 +169,11 @@ class Meter:
         self.on_clock, self.missing = on_clock, missing
 
 
-def lose(main, resumed=True, room=1, on_clock=True, missing=28):
+def lose(main, resumed=True, room=1, on_clock=True, missing=28, stage=VII):
     main._abyss_room_index = room
     main._abyss_meter = Meter(on_clock, missing)
     main.abyss_progress_kept = True
-    main.abyss_stage_record(VII, gained=False, lost=True, resumed=resumed)
+    main.abyss_stage_record(stage, gained=False, lost=True, resumed=resumed)
     return AbyssSave.load(main.config.Abyss.SaveRecord)
 
 
@@ -197,9 +199,19 @@ class TestLosses:
         for _ in range(3):
             lose(main)
         assert lose(main, resumed=False).lost == 1
-        main.config.Abyss.Misses = ''
-        lose(main, room=0)
+        assert lose(main, room=0).lost == 1
         assert lose(main, room=0).lost == 2
+        # Room 1 won out of the save, room 2 lost: Misses counts seven fights of the stage without a gain by now
+        save = lose(main)
+        assert main.config.Abyss.Misses.startswith('20007:7:') and (save.lost, save.stuck) == (1, False)
+
+    def test_a_run_cut_off_is_no_loss(self, task):
+        """The stage started anew after a save that was stuck, was cut off in the same room and gone on with"""
+        main = task()
+        for _ in range(4):
+            lose(main)
+        main.abyss_save_reset(VII)
+        assert lose(main).lost == 1
 
     def test_losses_of_before_the_record_count(self, task, sent):
         """Five losses since 12-19: the next one says it"""
@@ -214,14 +226,34 @@ class TestLosses:
         main.abyss_stage_record(VII, gained=False, lost=True)
         assert main.config.Abyss.SaveRecord == ''
 
-    def test_a_win_ends_it(self, task):
+    @pytest.mark.parametrize('kept', (True, False))
+    def test_a_stage_that_starts_ends_the_old_record(self, task, monkeypatch, kept):
+        """Given up or won by hand, the record of the save is still there"""
         main = task()
-        lose(main)
-        main.abyss_save_forget(AbyssStage.find(10007))
-        main.abyss_save_forget(None)
-        assert main.config.Abyss.SaveRecord
-        main.abyss_save_forget(VII)
-        assert main.config.Abyss.SaveRecord == ''
+        stuck(main)
+        main.config.Abyss.GivenUp = f'10007:7:70:{day()};20007:7:70:{day()}'
+        records = []
+        monkeypatch.setattr(main, 'abyss_stage_open', lambda mode, index: True)
+        monkeypatch.setattr(main, 'abyss_teams_fill', lambda stage: kept)
+        monkeypatch.setattr(main, 'abyss_buff_choose', lambda *args, **kwargs: None)
+        monkeypatch.setattr(main, 'abyss_boxes_claim', lambda *args, **kwargs: None)
+        monkeypatch.setattr(main, 'abyss_fight', lambda: records.append(main.config.Abyss.SaveRecord) or True)
+        main.abyss_stage_run(AbyssMode.find(2), VII)
+        if kept:
+            save = AbyssSave.load(records[0])
+            assert (save.stage, save.lost, save.stuck, save.state) == (20007, 0, False, '')
+            assert main.config.Abyss.GivenUp == f'10007:7:70:{day()}'
+        else:
+            # Not started: no team
+            assert not records and AbyssSave.load(main.config.Abyss.SaveRecord).stuck
+
+    def test_a_room_won_out_of_the_save(self, task, monkeypatch):
+        main = task()
+        stuck(main)
+        main._abyss_stage = VII
+        monkeypatch.setattr(main, 'combat_execute_end', lambda: True)
+        monkeypatch.setattr(main, 'combat_finish', lambda: None)
+        assert main.combat_leftover() and AbyssSave.load(main.config.Abyss.SaveRecord).lost == 0
 
 
 def stuck(main, back=1, state='told', level=70, lost=3, room=1):
@@ -266,12 +298,23 @@ class TestQuestion:
 
     @pytest.mark.parametrize('kwargs, click', (
         (dict(level=60), 'ABYSS_SAVE_EXIT'), (dict(lost=2), 'ABYSS_SAVE_EXIT'),
-        (dict(state='failed', back=2), 'ABYSS_SAVE_EXIT')))
+        (dict(state='failed', back=2), 'ABYSS_SAVE_EXIT'), (dict(room=0), 'ABYSS_SAVE_EXIT')))
     def test_not_given_up(self, task, kwargs, click):
         main = task()
         main.config.Abyss.GiveUpSave = True
         stuck(main, **kwargs)
         assert self.clicked(main) == [click]
+
+    def test_a_room_not_readable_is_not_given_up(self, task, monkeypatch):
+        main = task()
+        main.config.Abyss.GiveUpSave = True
+        stuck(main, room=0)
+        monkeypatch.setattr(OCR_ABYSS_SAVED_STAGE, 'ocr_single_line', lambda image: '当前进度：恒溯圜影VII·第间')
+        assert self.clicked(main) == ['ABYSS_SAVE_EXIT']
+        # The HUD tells the room then
+        monkeypatch.setattr(main, 'is_combat_executing', lambda: True)
+        monkeypatch.setattr(main, 'combat_leftover', lambda skip_first_screenshot: True)
+        assert main.abyss_resume_fight() and main._abyss_room_check_needed
 
     def test_no_try_left(self, task, monkeypatch):
         main = task()
@@ -293,8 +336,10 @@ class TestGiveUp:
         main = self.build(task, clock, {'modes': 'abyss/modes'}, {('question', 'ABYSS_GIVE_UP'): 'modes'})
         main.ui_ensure(page_abyss)
         assert main.device.names == ['ABYSS_GIVE_UP']
+        assert AbyssSave.load(main.config.Abyss.SaveRecord).state == 'giving'
         main.abyss_gave_up()
-        assert AbyssSave.load(main.config.Abyss.SaveRecord).state == 'dropped'
+        save = AbyssSave.load(main.config.Abyss.SaveRecord)
+        assert (save.lost, save.state) == (0, '') and main.config.Abyss.GivenUp == f'20007:7:70:{day()}'
         assert sent == [('need_you', '已放弃恒溯圜影Ⅶ的进度')]
         # Once
         main.abyss_gave_up()
@@ -305,7 +350,22 @@ class TestGiveUp:
         assert main.handle_abyss_resume()
         main.device.screenshot()
         assert main.abyss_mode_enter(AbyssMode.find(1))
-        assert AbyssSave.load(main.config.Abyss.SaveRecord).state == 'dropped'
+        assert main.config.Abyss.GivenUp == f'20007:7:70:{day()}'
+
+    @pytest.mark.parametrize('gone', (True, False))
+    def test_a_run_stuck_behind_the_click(self, task, clock, sent, gone):
+        """The next run finds the mode page, or the question again: it does not click a second time"""
+        main = self.build(task, clock)
+        stuck(main, state='giving')
+        if gone:
+            main.abyss_gave_up()
+            assert main.config.Abyss.GivenUp and sent == [('need_you', '已放弃恒溯圜影Ⅶ的进度')]
+            return
+        with pytest.raises(AbyssOverToday):
+            main.handle_abyss_resume()
+        assert main.device.names == ['ABYSS_DIALOG_CLOSE']
+        assert AbyssSave.load(main.config.Abyss.SaveRecord).state == 'failed'
+        assert sent == [('need_you', '恒溯圜影Ⅶ：请手动放弃挑战')]
 
     def test_the_question_stays(self, task, clock, sent):
         """The click does nothing: three times, then the player is asked, and not again for this save"""
@@ -373,8 +433,12 @@ class TestGiveUp:
         main = task()
         for back, level, waits in ((1, 70, True), (GIVEN_UP_DAYS - 1, 70, True), (GIVEN_UP_DAYS, 70, False),
                                    (1, 60, False)):
-            stuck(main, back=back, level=level, state='dropped')
+            stuck(main, back=back, level=level)
+            main.config.Abyss.GivenUp = f'20007:{GIVEN_UP_DAYS}:{level}:{day(back)}'
+            # Another stage of two teams was lost since, the record is of its save
+            lose(main, stage=AbyssStage.find(20003))
             assert main.abyss_stage_waits(VII) is waits
         # One not given up: two days
+        main.config.Abyss.GivenUp = ''
         stuck(main, back=2)
         assert main.abyss_stage_waits(VII) is False
