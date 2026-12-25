@@ -548,6 +548,9 @@ class _StubCatchUI(KiboCatchUI):
         self.device.image = np.full((720, 1280, 3), 128, np.uint8)
         self.device.click_record_clear()
 
+    def aim_frames_save(self, result, boss=False):
+        """No files from here"""
+
     def loop(self, skip_first=True):
         for i in range(60):
             yield i
