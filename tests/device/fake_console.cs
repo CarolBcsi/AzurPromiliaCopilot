@@ -21,6 +21,7 @@ class FakeConsole
             byte[] data = File.ReadAllBytes(key + ".out");
             using (Stream stdout = Console.OpenStandardOutput()) stdout.Write(data, 0, data.Length);
         }
+        if (File.Exists(key + ".slow")) Thread.Sleep(3000);
         if (File.Exists(key + ".do"))
             foreach (string row in File.ReadAllLines(key + ".do", Encoding.UTF8))
             {

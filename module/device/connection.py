@@ -32,6 +32,8 @@ ADB_RETRY_ERRORS = (
 )
 # The device does not know this computer
 ADB_AUTH_ERRORS = (AdbAuthRejected, AdbAuthKeyMissing, AdbAuthKeyInvalid)
+# Writes 1 if Android is up. A frozen one takes the connection, and then often everything but the screenshot
+ALIVE = 'screencap >/dev/null 2>&1; getprop sys.boot_completed'
 # Local adbd ports of the common emulators, in the order they are probed when Serial is "auto"
 KNOWN_PORTS = (
     # MuMu Player 12, 16384 + 32 * n
@@ -162,8 +164,8 @@ class Connection(DeviceBase):
                                   f'please use "host:port", e.g. "127.0.0.1:16384"')
             return serial
 
-        if env.WINDOWS and (self.emulator_setting('EmulatorInfo_Name') or self.emulator_setting('EmulatorInfo_Path')):
-            # The player says which one, others may be open
+        if self.emulator_chosen:
+            # Others may be open
             return self.emulator_find(serial).serial
         logger.info('Serial is "auto", searching local devices')
         candidates = []
@@ -219,8 +221,19 @@ class Connection(DeviceBase):
     def emulator_may_start(self):
         return bool(env.WINDOWS and self.emulator_setting('EmulatorStart_AutoStart'))
 
+    @property
+    def emulator_chosen(self):
+        """
+        The player says which instance it is
+        """
+        return bool(env.WINDOWS and (
+            self.emulator_setting('EmulatorInfo_Name') or self.emulator_setting('EmulatorInfo_Path')))
+
     def emulator_find(self, serial):
         """
+        Args:
+            serial (str): As in the settings, host:port or 'auto'
+
         Returns:
             Emulator: The installed emulator with this address, or the one the player chose
 
@@ -230,7 +243,8 @@ class Connection(DeviceBase):
         emulator = None
         try:
             emulator = find_emulator(serial, *(
-                self.emulator_setting(f'EmulatorInfo_{arg}') for arg in ('Emulator', 'Name', 'Path')))
+                self.emulator_setting(f'EmulatorInfo_{arg}') for arg in ('Emulator', 'Name', 'Path')),
+                last=self.emulator_starter.opened.last(serial))
         except EmulatorStartError:
             raise
         except Exception as e:
@@ -256,7 +270,7 @@ class Connection(DeviceBase):
         adb = AdbTCP(host=host, port=int(port))
         try:
             adb.connect()
-            return adb.shell('getprop sys.boot_completed', timeout=5).stdout.strip() == b'1'
+            return adb.shell(ALIVE, timeout=10).stdout.strip() == b'1'
         except ADB_AUTH_ERRORS:
             raise NeedPlayerError(
                 'adb_rejected', f'Device {serial} rejected the adb key, '
@@ -281,14 +295,17 @@ class Connection(DeviceBase):
         """
         if not self.emulator_may_start or not is_local(self.serial):
             return False
-        emulator = self.emulator_find(self.serial)
+        wanted = revise_serial(self.config.Emulator_Serial) or 'auto'
+        emulator = self.emulator_find(wanted)
         self.adb_disconnect()
-        serial = self.emulator_starter.open(
-            emulator, serial=self.serial, minutes=self.emulator_setting('EmulatorStart_WaitMinutes'),
+        self.serial = self.emulator_starter.open(
+            emulator, serial=wanted, minutes=self.emulator_setting('EmulatorStart_WaitMinutes'),
             restart_opened=self.emulator_setting('EmulatorStart_RestartOpened'))
-        if serial != self.serial or revise_serial(self.config.Emulator_Serial) != serial:
-            logger.info(f'Serial is {serial} now')
-            self.config.Emulator_Serial = self.serial = serial
+        if self.serial != wanted:
+            logger.info(f'Serial is {self.serial} now')
+            if wanted == 'auto' and not self.emulator_chosen:
+                # Like the one that was found running. An address of the player stays: the port may move back
+                self.config.Emulator_Serial = self.serial
         for key in ('host_port', 'adb'):
             self.__dict__.pop(key, None)
         self.adb_connect()
@@ -346,8 +363,7 @@ class Connection(DeviceBase):
             EmulatorNotRunningError:
         """
         try:
-            self.adb.shell('getprop sys.boot_completed', timeout=10)
-            self.adb_exec_out_once('screencap', timeout=20)
+            self.adb.shell(ALIVE, timeout=20)
         except ADB_RETRY_ERRORS + (AdbStreamClosed, OSError) as e:
             raise EmulatorNotRunningError(
                 f'Device {self.serial} takes the connection but does not answer: {type(e).__name__}: {e}') from e

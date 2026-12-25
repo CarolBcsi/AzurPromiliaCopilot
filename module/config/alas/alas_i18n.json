@@ -261,15 +261,15 @@
     "AutoStart": {
       "zh-CN": {
         "name": "自动启动模拟器",
-        "help": "模拟器没开时，APC 替你打开它，等安卓启动好再继续；半夜闪退或卡住了也会重新打开。上面的地址连得上时什么都不做。电脑上装了好几个、对不上是哪一个时，APC 不会乱开，会停下来请你在下面选。支持 MuMu 12、雷电 9 / 14、蓝叠 5、夜神、逍遥，模拟器里要先打开 ADB 调试"
+        "help": "模拟器没开时，APC 替你打开它，等安卓启动好再继续；半夜闪退或卡住了也会重新打开。上面的地址连得上时什么都不做。APC 运行时你关掉模拟器，它也会再打开，不想要就先停止 APC。电脑上装了好几个、对不上是哪一个时，APC 不会乱开，会停下来请你在下面选。支持 MuMu 12、雷电 9 / 14、蓝叠 5、夜神、逍遥，模拟器里要先打开 ADB 调试"
       },
       "en-US": {
         "name": "Open the Emulator Automatically",
-        "help": "APC opens the emulator if it is not running and goes on once Android is up; also when it crashed or hangs at night. It does nothing while the address above answers. With several emulators on this computer and none that clearly fits, APC opens nothing, it stops and asks you to choose below. Works with MuMu 12, LDPlayer 9 / 14, BlueStacks 5, NoxPlayer and MEmu; ADB has to be on in the settings of the emulator"
+        "help": "APC opens the emulator if it is not running and goes on once Android is up; also when it crashed or hangs at night. It does nothing while the address above answers. An emulator you close while APC runs is opened again too, so stop APC first. With several emulators on this computer and none that clearly fits, APC opens nothing, it stops and asks you to choose below. Works with MuMu 12, LDPlayer 9 / 14, BlueStacks 5, NoxPlayer and MEmu; ADB has to be on in the settings of the emulator"
       },
       "ja-JP": {
         "name": "エミュレーターを自動で起動",
-        "help": "エミュレーターが起動していないときは APC が起動し、Android が立ち上がってから続けます。夜中に落ちたり固まったりしたときも開き直します。上のアドレスにつながる間は何もしません。複数のエミュレーターがあってどれか決められないときは、勝手に起動せずに停止し、下の項目で選ぶようお願いします。MuMu 12、LDPlayer 9 / 14、BlueStacks 5、NoxPlayer、MEmu に対応しています。エミュレーターの設定で ADB を有効にしておいてください"
+        "help": "エミュレーターが起動していないときは APC が起動し、Android が立ち上がってから続けます。夜中に落ちたり固まったりしたときも開き直します。上のアドレスにつながる間は何もしません。APC の実行中にエミュレーターを閉じても開き直すので、閉じる前に APC を停止してください。複数のエミュレーターがあってどれか決められないときは、勝手に起動せずに停止し、下の項目で選ぶようお願いします。MuMu 12、LDPlayer 9 / 14、BlueStacks 5、NoxPlayer、MEmu に対応しています。エミュレーターの設定で ADB を有効にしておいてください"
       }
     },
     "WaitMinutes": {

@@ -40,6 +40,8 @@ with open(exe.parent / 'calls.txt', 'a') as f:
 if Path(key + '.out').exists():
     sys.stdout.buffer.write(Path(key + '.out').read_bytes())
     sys.stdout.flush()
+if Path(key + '.slow').exists():
+    time.sleep(3)
 if Path(key + '.do').exists():
     for row in Path(key + '.do').read_text().splitlines():
         shutil.copy(*(exe.parent / name for name in row.split('>')))
@@ -288,6 +290,17 @@ class TestConsoles:
             ld.look()
         assert e.value.key == 'emulator_fails'
 
+    def test_a_command_that_takes_long(self, ld, folder, monkeypatch):
+        """Whether the emulator comes up is seen later, the console may finish what it does"""
+        monkeypatch.setattr(emulator, 'CONSOLE_TIMEOUT', 1)
+        folder.file('ldconsole.exe', 'launch --index 1', 'slow')
+        folder.file('ldconsole.exe', 'launch --index 1', 'do', 'calls.txt>done.txt\n')
+        ld.open()
+        done = folder.path / 'done.txt'
+        assert not done.exists()
+        assert wait_for(done.exists)
+        assert folder.calls == ['ldconsole.exe launch --index 1']
+
     @pytest.mark.parametrize('winerror, key', [(740, 'emulator_admin'), (5, 'emulator_fails')])
     def test_administrator(self, ld, monkeypatch, winerror, key):
         def refuse(*args, **kwargs):
@@ -310,6 +323,7 @@ MUMU = 'C:/Program Files/Netease/MuMu/nx_main/MuMuNxMain.exe'
 MUMU0, MUMU1 = instance(16384, 'MuMuPlayer-12.0-0', MUMU), instance(16416, 'MuMuPlayer-12.0-1', MUMU)
 LD0, LD1 = (instance(5555 + 2 * i, f'leidian{i}', 'D:/LDPlayer9/dnplayer.exe') for i in (0, 1))
 BLUE = instance(5555, 'Pie64', 'C:/Program Files/BlueStacks_nxt/HD-Player.exe')
+BLUE4 = instance(5555, 'Android', 'C:/Program Files/BlueStacks/Bluestacks.exe')
 OLD = instance(7555, '', 'E:/MuMu/emulator/nemu/EmulatorShell/NemuPlayer.exe')
 
 
@@ -332,10 +346,13 @@ class TestFind:
         assert self.find('127.0.0.1:7555') is None
 
     def test_the_only_one(self):
-        self.found = [MUMU0, OLD, instance(1, 'MuMuPlayer-12.0-base', MUMU)]
+        self.found = [MUMU0, instance(1, 'MuMuPlayer-12.0-base', MUMU)]
         assert self.find('auto') == 'MuMuPlayer-12.0-0'
 
-    @pytest.mark.parametrize('serial, found', [('auto', [MUMU0, MUMU1]), ('127.0.0.1:5555', [LD0, BLUE, LD1])])
+    # Also one that APC can not open: it may be the one in use
+    @pytest.mark.parametrize('serial, found', [
+        ('auto', [MUMU0, MUMU1]), ('127.0.0.1:5555', [LD0, BLUE, LD1]),
+        ('auto', [MUMU0, OLD]), ('127.0.0.1:5555', [LD0, BLUE4, MUMU0])])
     def test_several_fit(self, serial, found):
         self.found = found
         with pytest.raises(EmulatorStartError) as e:
@@ -354,6 +371,8 @@ class TestFind:
         with pytest.raises(EmulatorStartError):
             self.find('auto', name='1')
         assert self.find('127.0.0.1:5557', name='1') == 'leidian1'
+        self.found.append(BLUE4)
+        assert self.find('127.0.0.1:5555', kind='LDPlayer9') == 'leidian0'
         # Its port has moved since the address was saved
         assert self.find('127.0.0.1:59999', name='Pie64') == 'Pie64'
         assert self.find('auto', name='Pie6') is None
@@ -361,6 +380,27 @@ class TestFind:
     def test_one_instance_of_two_programs(self):
         self.found = [BLUE, instance(5555, 'Pie64', 'C:/Program Files/BlueStacks_nxt/Bluestacks.exe')]
         assert self.find('auto') == 'Pie64'
+
+    def test_two_versions_of_one_emulator(self, tmp_path):
+        """An update may leave the program of the version before. The one with a console is used"""
+        root = tmp_path / 'MuMuPlayer-12.0'
+        programs = [root / 'shell' / 'MuMuPlayer.exe', root / 'nx_main' / 'MuMuNxMain.exe']
+        for program in programs:
+            program.parent.mkdir(parents=True)
+        self.found = [instance(16384, 'MuMuPlayer-12.0-0', str(program)) for program in programs]
+        assert Path(find_emulator('auto').path) == programs[1]
+        (root / 'shell' / 'MuMuManager.exe').touch()
+        assert Path(find_emulator('auto').path) == programs[0]
+        (root / 'nx_main' / 'MuMuManager.exe').touch()
+        assert Path(find_emulator('auto').path) == programs[1]
+
+    def test_the_one_opened_for_the_address_before(self):
+        """Its port has moved in its files too, and the player says nothing about it"""
+        self.found = [MUMU1, LD0]
+        key = find_emulator('127.0.0.1:16416').key
+        assert self.find('127.0.0.1:16384', last=key) == MUMU1.name
+        assert self.find('127.0.0.1:5555', last=key) == LD0.name
+        assert self.find('127.0.0.1:16384', last=('MuMuPlayer12', 'other', 'c:/')) is None
 
     def test_not_this_computer(self, monkeypatch):
         monkeypatch.setattr(emulator, 'installed', None)
@@ -381,7 +421,14 @@ def test_folder_of_the_player(folder, tmp_path):
     exe.touch()
     for text in (folder.path, main, exe, main / 'MuMuManager.exe', f' "{folder.path}" '):
         assert [Path(file) for file in list_programs(str(text))] == [exe]
-    assert list_programs(str(tmp_path)) == []
+    # The folder of the vendor, with two of its emulators
+    vendor = tmp_path / 'leidian'
+    programs = [vendor / name / 'dnplayer.exe' for name in ('LDPlayer4', 'LDPlayer9')]
+    for program in programs:
+        program.parent.mkdir(parents=True)
+        program.touch()
+    assert [Path(file) for file in list_programs(str(vendor))] == programs
+    assert list_programs(str(tmp_path / 'config')) == list_programs(str(tmp_path / 'nothing')) == []
 
 
 def test_no_name_of_the_user_in_the_log(monkeypatch):
@@ -426,10 +473,14 @@ class FakeEmulator(Emulator):
         self.started = None if state == STOPPED else clock.now - 1000
         self.stuck = False
         self.moves_to = ''
+        # Its console does not know about Android
+        self.only_open = False
 
     def look(self):
         if self.started is None:
             return Look(STOPPED)
+        if self.only_open:
+            return Look(OPEN, self.pid)
         up = self.boot is not None and self.clock.now - self.started >= self.boot
         return Look(RUNNING if up else BOOTING, self.pid, self.moves_to)
 
@@ -443,7 +494,7 @@ class FakeEmulator(Emulator):
 
     def answers(self, serial):
         return self.adb is not None and not self.stuck and serial == (self.moves_to or self.serial) \
-            and self.look().state == RUNNING and self.clock.now - self.started >= self.boot + self.adb
+            and None not in (self.started, self.boot) and self.clock.now - self.started >= self.boot + self.adb
 
 
 @pytest.fixture
@@ -455,7 +506,10 @@ def clock(monkeypatch):
         if clock.stop_at is not None and clock.now >= clock.stop_at:
             raise TaskStop
 
-    monkeypatch.setattr(emulator, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(emulator, 'time', SimpleNamespace(monotonic=lambda: clock.now, time=lambda: clock.now))
+    # Of the processes: old ones, or as a test says
+    clock.created = {}
+    monkeypatch.setattr(emulator, 'created', lambda pid: clock.created.get(pid, 100.) if pid else 0.)
     monkeypatch.setattr(EmulatorStarter, 'pause', staticmethod(pause))
     # Its files, only an installed one has some
     monkeypatch.setattr(emulator, 'serial_in_files', lambda e: '')
@@ -497,6 +551,77 @@ class TestStarter:
         fake = FakeEmulator(clock, state=BOOTING, boot=1100)
         assert self.starter(fake).open(fake)
         assert fake.calls == [] and clock.now < 5110
+
+    @pytest.mark.parametrize('allowed', [False, True])
+    @pytest.mark.parametrize('only_open', [False, True])
+    def test_one_the_player_restarts(self, clock, allowed, only_open):
+        """It worked a minute ago and boots now, that is no hanging one"""
+        fake = FakeEmulator(clock, state=BOOTING, boot=1200, pid=7)
+        fake.only_open, clock.created[7] = only_open, clock.now - 20
+        starter = self.starter(fake)
+        starter.is_up()
+        assert starter.open(fake, restart_opened=allowed)
+        assert fake.calls == [] and 200 <= clock.now - 5000 < 210
+
+    @pytest.mark.parametrize('only_open', [False, True])
+    def test_a_moment_without_adb(self, clock, only_open):
+        fake = FakeEmulator(clock, pid=7)
+        assert self.starter(fake).open(fake)
+        fake.calls.clear()
+        fake.only_open = only_open
+        since = clock.now
+        starter = EmulatorStarter(lambda serial: clock.now - since > 40 and fake.answers(serial), config_name='apc')
+        starter.is_up()
+        assert starter.open(fake)
+        assert fake.calls == []
+        # A minute is no moment. How long it is open tells whether it may be booting
+        fake.stuck, since = True, clock.now
+        assert starter.open(fake)
+        assert fake.calls == ['close', 'open'] and clock.now - since < 120
+
+    def test_the_player_is_faster(self, clock):
+        """While APC still waits for the one it opened, he opens it anew"""
+        fake = FakeEmulator(clock, pid=7)
+        starter = self.starter(fake)
+        assert starter.open(fake)
+        starter.is_up()
+        fake.stuck, fake.calls, since = True, [], clock.now
+        look = fake.look
+        fake.look = lambda: (setattr(fake, 'pid', 8 if clock.now - since > 30 else 7), look())[1]
+        fails('emulator_hung', starter.open, fake)
+        assert fake.calls == []
+
+    def test_the_keys_come_late(self, clock):
+        """Android refuses the key while it boots"""
+        fake = FakeEmulator(clock, pid=7)
+
+        def answers(serial):
+            if fake.look().state == BOOTING or fake.stuck:
+                raise NeedPlayerError('adb_rejected')
+            return fake.answers(serial)
+
+        starter = EmulatorStarter(answers, config_name='apc')
+        assert starter.open(fake)
+        # Or for good, then only the player can help. It is still the one APC opened
+        for state, calls in ((RUNNING, []), (STOPPED, ['open'])):
+            fake = FakeEmulator(clock, state=state, pid=8)
+            open_it = fake.open
+            fake.open = lambda: (open_it(), setattr(fake, 'stuck', True))  # noqa: B023
+            fake.stuck = True
+            with pytest.raises(NeedPlayerError) as e:
+                EmulatorStarter(answers, config_name='apc').open(fake)
+            assert e.value.key == 'adb_rejected' and fake.calls == calls
+        assert starter.opened.find(fake, fake.look())
+
+    def test_which_address_it_was_opened_for(self, clock):
+        fake = FakeEmulator(clock, pid=7)
+        fake.moves_to = '127.0.0.1:58526'
+        starter = self.starter(fake)
+        assert starter.opened.last('127.0.0.1:5555') is None
+        starter.open(fake, '127.0.0.1:5555')
+        opened = self.starter(fake).opened
+        assert opened.last('127.0.0.1:5555') == opened.last('127.0.0.1:58526') == fake.key
+        assert opened.last('127.0.0.1:16384') is None
 
     def test_without_adb_nothing_is_closed(self, clock):
         for state, calls in ((RUNNING, []), (STOPPED, ['open'])):
@@ -584,8 +709,16 @@ class TestStarter:
 
         fake.open = go
         answers = lambda serial: look().state == RUNNING  # noqa: E731
-        assert EmulatorStarter(answers).open(fake)
+        starter = EmulatorStarter(answers)
+        assert starter.open(fake)
         assert fake.calls == ['open']
+        # The same while it is closed
+        starter.is_up()
+        fake.look, starter.answers = look, lambda serial: False
+        close = fake.close
+        fake.close = lambda force=False: (close(force), setattr(fake, 'look', silent))
+        fails('emulator_hung', starter.open, fake, restart_opened=True)
+        assert fake.calls == ['open', 'close', 'force']
 
     def test_one_that_can_not_be_closed(self, clock):
         fake = FakeEmulator(clock, state=RUNNING)
@@ -598,9 +731,12 @@ class TestStarter:
 
     def test_the_player_stops_apc(self, clock):
         fake = FakeEmulator(clock)
-        clock.stop_at = 5010
+        fake.pid, clock.stop_at = 7, 5010
+        starter = self.starter(fake)
         with pytest.raises(TaskStop):
-            self.starter(fake).open(fake)
+            starter.open(fake)
+        # It is known who opened it all the same
+        assert starter.opened.find(fake, fake.look())
 
     def test_the_stop_of_the_scheduler(self):
         from alasio.backend.worker.bridge import BackendBridge
@@ -623,12 +759,16 @@ def test_from_the_console_to_the_address(folder, windows, project, monkeypatch):
     folder.file('MuMuManager.exe', 'control -v 0 shutdown', 'do', 'closed>MuMuManager.exe.info_v_0.out\n')
     monkeypatch.setattr(emulator, 'LOOK_ADB', 0.01)
     monkeypatch.setattr(emulator, 'LOOK_CONSOLE', 0.01)
+    monkeypatch.setattr(emulator, 'ADB_TIMEOUT', 0.1)
     monkeypatch.setattr(emulator, 'serial_in_files', lambda e: '')
     mumu = MuMuPlayer12('127.0.0.1:16384', 'MuMuPlayer-12.0-0', folder.path / 'MuMuNxMain.exe')
-    starter = EmulatorStarter(lambda serial: mumu.look().state == RUNNING, config_name='apc')
+    hangs = []
+    starter = EmulatorStarter(lambda serial: folder.calls.count(launch) > len(hangs), config_name='apc')
+    launch = 'MuMuManager.exe control -v 0 launch'
     assert starter.open(mumu, '127.0.0.1:16384') == '127.0.0.1:16384'
     starter.is_up()
     # It hangs now: APC opened it, so it is opened again
+    hangs.append(1)
     assert starter.open(mumu, '127.0.0.1:16384') == '127.0.0.1:16384'
     commands = [call.split(' ', 1)[1] for call in folder.calls if 'control' in call]
     assert commands == ['control -v 0 launch', 'control -v 0 shutdown', 'control -v 0 launch']
@@ -661,7 +801,7 @@ class TestConnection:
     def computer(self, windows, project, clock, monkeypatch):
         self.clock = clock
         self.adb = FakeAdb(set())
-        self.fake = FakeEmulator(clock)
+        self.fake = FakeEmulator(clock, pid=7)
         open_it = self.fake.open
 
         def go():
@@ -673,8 +813,8 @@ class TestConnection:
         self.found = [self.fake]
         self.asked = []
 
-        def find(*args):
-            self.asked.append(args)
+        def find(*args, last=None):
+            self.asked.append((*args, last))
             if len(self.found) > 1:
                 raise EmulatorStartError('several_emulators')
             return self.found[0] if self.found else None
@@ -712,13 +852,27 @@ class TestConnection:
         self.connect(serial)
         assert self.asked == [] and self.fake.calls == []
 
-    def test_its_port_moved(self):
-        self.fake.moves_to = '127.0.0.1:58526'
-        self.adb.up.add(58526)
-        self.fake.adb = None
-        device = self.connect('127.0.0.1:5555')
-        assert device.serial == device.config.Emulator_Serial == '127.0.0.1:58526'
-        assert device.host_port == ('127.0.0.1', 58526)
+    @pytest.mark.parametrize('serial, saved', [('auto', '127.0.0.1:58526'), ('127.0.0.1:5555', '127.0.0.1:5555')])
+    def test_its_port_moved(self, serial, saved):
+        open_it = self.fake.open
+
+        def go():
+            open_it()
+            self.adb.up = {58526}
+
+        self.fake.open, self.fake.moves_to = go, '127.0.0.1:58526'
+        device = self.connect(serial)
+        assert device.serial == '127.0.0.1:58526' and device.host_port == ('127.0.0.1', 58526)
+        # The port may move back, what the player wrote stays
+        assert device.config.Emulator_Serial == saved
+        # Asked for by the address in the settings, with what is known about it, and nothing is opened twice
+        device = self.connect(saved)
+        assert device.serial == '127.0.0.1:58526' and self.fake.calls == ['open']
+        if serial != 'auto':
+            assert self.asked[-1] == ('127.0.0.1:5555', *self.asked[0][1:4], self.fake.key)
+        self.adb.up = {5555}
+        self.fake.moves_to = ''
+        assert self.connect('127.0.0.1:5555').serial == '127.0.0.1:5555'
 
     def test_switched_off(self):
         with pytest.raises(NeedPlayerError) as e:
@@ -755,6 +909,8 @@ class TestConnection:
         device = self.connect('auto', EmulatorInfo_Name='0', EmulatorInfo_Emulator='LDPlayer9')
         assert device.serial == '127.0.0.1:5555' and self.fake.calls == ['open']
         assert self.asked[0][:3] == ('auto', 'LDPlayer9', '0')
+        # Not the address: without his choice the other one may answer there one day
+        assert device.config.Emulator_Serial == 'auto'
 
     def test_settings_as_they_are_now(self):
         device = self.connect('127.0.0.1:5555')
@@ -771,8 +927,7 @@ class TestConnection:
         assert not Connection.emulator_answers('127.0.0.1:5557')
 
     @pytest.fixture
-    def device(self, monkeypatch):
-        monkeypatch.setattr(Device, 'adb_exec_out_once', lambda self, cmd, timeout: self.adb.shell(cmd))
+    def device(self):
         device = self.connect('127.0.0.1:5555', cls=Device)
         self.fake.calls.clear()
         return device
@@ -790,8 +945,9 @@ class TestConnection:
         assert not device.touch_contacts
 
     def test_it_is_frozen(self, device):
-        """It takes the connection and does not answer"""
+        """It takes the connection and does not answer. The player closed the one of APC and opened it himself"""
         self.adb.frozen = self.fake.stuck = True
+        self.fake.pid = 8
         fails('emulator_hung', device.reconnect)
         assert self.fake.calls == []
         device.config.EmulatorStart_RestartOpened = True

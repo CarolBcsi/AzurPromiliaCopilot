@@ -95,8 +95,8 @@ EXPLAIN = _table({
     # An emulator APC opens by itself, module/device/emulator.py
     'emulator_unknown': (
         ('没找到可以打开的模拟器', 'No emulator to open was found'),
-        ('这台电脑上没找到装好的模拟器，或者没有一个对得上设置里的地址',
-         'No emulator is installed on this computer, or none fits the address in the settings'),
+        ('这台电脑上没找到 APC 能打开的模拟器，或者没有一个对得上设置里的地址',
+         'APC found no emulator it can open on this computer, or none fits the address in the settings'),
         ('自己把模拟器打开就行。想让 APC 来开，就在「APC 设置 → 模拟器设置」填写「模拟器装在哪里」，'
          '多开的再填「多开时打开哪一个」。' + AGAIN[0],
          'Open the emulator yourself. To have APC open it, enter "Folder of the Emulator" under APC Settings > '

@@ -32,7 +32,7 @@ from alasio.ext import env
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
-from module.exception import EmulatorStartError, TaskStop
+from module.exception import EmulatorStartError, NeedPlayerError, TaskStop
 
 # What the console says. RUNNING: Android is up. OPEN: the emulator is open, the console does not know about Android
 STOPPED, BOOTING, RUNNING, OPEN = 'stopped', 'booting', 'running', 'open'
@@ -91,9 +91,16 @@ def decode(data):
         return data.decode(locale.getpreferredencoding(False), errors='replace')
 
 
+class ConsoleTimeout(EmulatorStartError):
+    """A console has no answer in time, what it was told to do may still happen"""
+
+    def __init__(self, detail):
+        super().__init__('emulator_fails', detail)
+
+
 class Emulator:
     """
-    One instance of an installed emulator
+    One instance of an installed emulator. Of this class itself: one APC can not open, it counts as installed
     """
     # Option of EmulatorInfo.Emulator
     TYPE = ''
@@ -123,8 +130,16 @@ class Emulator:
 
     @property
     def key(self):
-        """The same instance found by two .exe of one folder is one"""
+        """The same instance found by two .exe of one emulator is one"""
         return self.TYPE, self.name, self.folder.lower()
+
+    @property
+    def console(self):
+        """
+        Returns:
+            str | None: Its file name
+        """
+        return next((file for file in self.CONSOLES if os.path.isfile(os.path.join(self.folder, file))), None)
 
     @property
     def index(self):
@@ -135,17 +150,22 @@ class Emulator:
         found = re.search(r'(\d+)$', self.name)
         return int(found.group(1)) if found else self.FIRST
 
-    def run(self, *args):
+    def run(self, *args, kill=True):
         """
         Run a command of the console
+
+        Args:
+            *args (str):
+            kill (bool): End a console that takes too long
 
         Returns:
             str: What it wrote
 
         Raises:
+            ConsoleTimeout:
             EmulatorStartError:
         """
-        console = next((file for file in self.CONSOLES if os.path.isfile(os.path.join(self.folder, file))), None)
+        console = self.console
         if console is None:
             raise EmulatorStartError('emulator_fails', f'No {self.CONSOLES[0]} in {shown(self.folder)}')
         cmd = [os.path.normpath(os.path.join(self.folder, console)), *args]
@@ -160,8 +180,9 @@ class Emulator:
             try:
                 process.wait(timeout=CONSOLE_TIMEOUT)
             except subprocess.TimeoutExpired:
-                process.kill()
-                raise EmulatorStartError('emulator_fails', f'{console} {" ".join(args)} does not end') from None
+                if kill:
+                    process.kill()
+                raise ConsoleTimeout(f'{console} {" ".join(args)} does not end') from None
             out.seek(0)
             return decode(out.read())
 
@@ -187,9 +208,14 @@ class Emulator:
 
     def control(self, *args):
         """
-        A command that changes something, what the console says about it is worth reading in the log
+        A command that changes something, what the console says about it is worth reading in the log. Whether it was
+        done is seen later on: on a slow computer it may take longer than anybody waits for the console
         """
-        answer = ' '.join(self.run(*args).split())
+        try:
+            answer = ' '.join(self.run(*args, kill=False).split())
+        except ConsoleTimeout as e:
+            logger.warning(f'{e}, go on without its answer')
+            return
         if answer:
             logger.info(f'{self.CONSOLES[0]}: {answer[:200]}')
 
@@ -230,6 +256,11 @@ class MuMuPlayer12(Emulator):
     TYPE = 'MuMuPlayer12'
     ALASIO_TYPES = ('MuMuPlayer12',)
     CONSOLES = ('MuMuManager.exe',)
+
+    @property
+    def key(self):
+        """shell/MuMuPlayer.exe of version 4 and nx_main/MuMuNxMain.exe of version 5 have the same instances"""
+        return self.TYPE, self.name, os.path.dirname(self.folder).lower()
 
     def look(self):
         index = str(self.index)
@@ -368,9 +399,8 @@ class BlueStacks5(Emulator):
 
 
 TYPES = (MuMuPlayer12, LDPlayer, BlueStacks5, NoxPlayer, MEmuPlayer)
-# The main program of each, and where it is below the folder of the installation
+# The main program of each
 PROGRAMS = ('MuMuNxMain.exe', 'MuMuPlayer.exe', 'dnplayer.exe', 'HD-Player.exe', 'Nox.exe', 'MEmu.exe')
-FOLDERS = ('', 'nx_main', 'shell', 'bin', 'MEmu')
 
 
 def list_programs(path):
@@ -379,13 +409,19 @@ def list_programs(path):
         path (str): What the player entered: the main program, another program next to it, or a folder
 
     Returns:
-        list[str]: Main programs of emulators
+        list[str]: Main programs of emulators, in this folder or in the ones in it: nx_main, bin, LDPlayer9, ...
     """
     path = path.strip().strip('"').strip()
     if path.lower().endswith('.exe'):
         path = os.path.dirname(path.replace('\\', '/'))
-    for folder in FOLDERS:
-        found = [file for file in (os.path.join(path, folder, exe) for exe in PROGRAMS) if os.path.isfile(file)]
+    try:
+        folders = sorted(entry.path for entry in os.scandir(path) if entry.is_dir())
+    except OSError as e:
+        logger.warning(f'Folder of the emulator: {type(e).__name__}')
+        return []
+    for group in ([path], folders):
+        found = [file for file in (os.path.join(folder, exe) for folder in group for exe in PROGRAMS)
+                 if os.path.isfile(file)]
         if found:
             return found
     return []
@@ -410,17 +446,23 @@ def installed(path=''):
 def list_emulators(path=''):
     """
     Returns:
-        list[Emulator]: The ones APC can open
+        list[Emulator]: Also the ones APC can not open, they may be the ones in use
     """
-    out = {}
+    emulators = []
     for instance in installed(path):
-        cls = next((cls for cls in TYPES if instance.emutype in cls.ALASIO_TYPES), None)
-        if cls is None:
-            continue
+        cls = next((cls for cls in TYPES if instance.emutype in cls.ALASIO_TYPES), Emulator)
         emulator = cls(instance.serial, instance.name, instance.path)
+        if cls is Emulator:
+            emulator.TYPE = instance.emutype
         # The folder MuMuPlayer-12.0-base is what new instances are copied from
-        if cls is BlueStacks5 or emulator.index is not None:
-            out.setdefault(emulator.key, emulator)
+        elif cls is not BlueStacks5 and emulator.index is None:
+            continue
+        emulators.append(emulator)
+    # Of two programs with the same instances the one with a console, and the newer one
+    emulators.sort(key=lambda e: (e.console is None, os.path.basename(e.path).lower()))
+    out = {}
+    for emulator in emulators:
+        out.setdefault(emulator.key, emulator)
     return list(out.values())
 
 
@@ -432,16 +474,17 @@ def port_of(serial):
     return serial.rpartition(':')[2]
 
 
-def find_emulator(serial, kind='auto', name='', path=''):
+def find_emulator(serial, kind='auto', name='', path='', last=None):
     """
     Args:
         serial (str): host:port, or 'auto'
         kind (str): EmulatorInfo.Emulator
         name (str): EmulatorInfo.Name, the name of the instance or its number
         path (str): EmulatorInfo.Path
+        last (tuple[str, str, str] | None): Emulator.key of the one APC opened for this address before
 
     Returns:
-        Emulator | None: None if nothing fits
+        Emulator | None: None if nothing fits, or only one APC can not open
 
     Raises:
         EmulatorStartError: If more than one fits, the player has to choose
@@ -459,12 +502,12 @@ def find_emulator(serial, kind='auto', name='', path=''):
         fits = chosen
     else:
         fits = [e for e in chosen if port_of(e.serial) == port_of(serial)]
-        if not fits and (kind != 'auto' or name or path):
-            # The player says which one it is: its port may have moved
-            fits = chosen
+        if not fits:
+            # Its port may have moved: the player says which one it is, or it was opened for this address before
+            fits = chosen if kind != 'auto' or name or path else [e for e in chosen if e.key == last]
     if len(fits) > 1:
         raise EmulatorStartError('several_emulators', f'{serial} fits {len(fits)} emulators: {fits}')
-    return fits[0] if fits else None
+    return fits[0] if fits and isinstance(fits[0], TYPES) else None
 
 
 def created(pid):
@@ -482,23 +525,32 @@ class OpenedByApc:
     """
     Which emulator APC opened, config/<config name>.emulator.json. One the player opened is not closed without his
     word. A process of the instance tells them apart: after a player closed the one of APC and opened it himself, it is
-    another one.
+    another one. Also which address it was opened for, the port of an instance may move.
     """
 
     def __init__(self, config_name):
         self.file = ConfigFile(config_name, 'emulator') if config_name else None
 
-    def save(self, emulator, look, up):
+    def save(self, emulator, look, up, serials=()):
         """
         Args:
             emulator (Emulator):
             look (Look):
             up (bool): If ADB answered
+            serials (Iterable[str]): The address in the settings, and the one it has
         """
         started = created(look.pid)
         if self.file is not None and started:
             self.file.save({'name': emulator.name, 'folder': emulator.folder, 'pid': look.pid, 'created': started,
-                            'up': up})
+                            'up': up, 'key': emulator.key, 'serials': sorted(set(serials))})
+
+    def last(self, serial):
+        """
+        Returns:
+            tuple[str, str, str] | None: Emulator.key of the one that was opened for this address
+        """
+        data = self.file.load() if self.file is not None and self.file.exists() else {}
+        return tuple(data.get('key', ())) if serial in data.get('serials', ()) else None
 
     def find(self, emulator, look):
         """
@@ -560,6 +612,7 @@ class EmulatorStarter:
 
         Raises:
             EmulatorStartError: If it does not come up, or APC may not close it
+            NeedPlayerError: If Android does not know this computer
             TaskStop: If the player stops APC meanwhile
         """
         self.is_down()
@@ -567,14 +620,20 @@ class EmulatorStarter:
         logger.info(f'{emulator} does not answer, its console says: {look.state}')
         opened = self.opened.find(emulator, look)
         worked = self.worked or opened.get('up', False)
-        if look.state != STOPPED and not worked:
-            # Opened a moment ago, or never to answer
-            address = self.wait(emulator, serial, minutes)
+        if look.state != STOPPED:
+            # Opened a moment ago, also by the player who restarts it, busy for a moment, or never to answer
+            seconds = minutes * 60
+            if look.state == OPEN and worked and 0 < created(look.pid) < time.time() - seconds:
+                # Its console does not know if it boots, its age does
+                seconds = ADB_TIMEOUT
+            address = self.wait(emulator, serial, seconds)
             if address:
                 return address
             look = emulator.look()
-            if look.state in (RUNNING, OPEN):
+            if look.state in (RUNNING, OPEN) and not worked:
                 raise EmulatorStartError('emulator_no_adb', f'{emulator} is open, ADB does not answer')
+            # The player may have opened it anew meanwhile
+            opened = self.opened.find(emulator, look)
         may_close = restart_opened or bool(opened)
         while 1:
             if self.starts >= MAX_STARTS:
@@ -588,10 +647,10 @@ class EmulatorStarter:
             logger.info(f'Open {emulator}, {self.starts} of at most {MAX_STARTS} times')
             emulator.open()
             may_close = True
-            address = self.wait(emulator, serial, minutes, opened=True)
+            address = self.wait(emulator, serial, minutes * 60, opened=True)
             look = self.look(emulator)
-            self.opened.save(emulator, look, up=bool(address))
             if address:
+                self.opened.save(emulator, look, up=True, serials=(serial, address))
                 logger.info(f'The emulator is up at {address}')
                 return address
             if look.state in (RUNNING, OPEN) and not worked:
@@ -601,7 +660,7 @@ class EmulatorStarter:
     def close(self, emulator):
         start, force = time.monotonic(), False
         emulator.close()
-        while emulator.look().state != STOPPED:
+        while self.look(emulator).state != STOPPED:
             seconds = time.monotonic() - start
             if seconds > CLOSE_TIMEOUT:
                 raise EmulatorStartError('emulator_hung', f'{emulator} can not be closed')
@@ -621,7 +680,7 @@ class EmulatorStarter:
     def look(emulator):
         """
         Returns:
-            Look: After APC opened it. A console that has no answer just now is no reason to give up
+            Look: After APC gave it a command. A console that has no answer just now is no reason to give up
         """
         try:
             return emulator.look()
@@ -629,20 +688,24 @@ class EmulatorStarter:
             logger.warning(e)
             return Look(OPEN)
 
-    def wait(self, emulator, serial, minutes, opened=False):
+    def wait(self, emulator, serial, seconds, opened=False):
         """
         Args:
             emulator (Emulator):
             serial (str): The address in the settings
-            minutes (int): At most
+            seconds (int): At most
             opened (bool): If APC opened it just now
 
         Returns:
             str: The address it answers at, '' if it does not
+
+        Raises:
+            NeedPlayerError: If Android does not know this computer, also after the wait
         """
         start = told = look_at = time.monotonic()
         # When the console saw it open first, and Android up
         open_at = android_at = None
+        pid, refused = 0, None
         while 1:
             now = time.monotonic()
             if now >= look_at:
@@ -657,10 +720,20 @@ class EmulatorStarter:
                     android_at = android_at or now
                 # The port of an instance may be another one after a start
                 emulator.serial = look.serial or serial_in_files(emulator) or emulator.serial
+                if opened and look.pid != pid:
+                    # At once: whatever happens next, this one is not the player's
+                    pid = look.pid
+                    self.opened.save(emulator, look, up=False, serials=(serial, emulator.serial))
             for address in dict.fromkeys(s for s in (emulator.serial, serial) if s and s != 'auto'):
-                if self.answers(address):
-                    return address
-            if now - start > minutes * 60 or android_at and now - android_at > ADB_TIMEOUT:
+                try:
+                    if self.answers(address):
+                        return address
+                except NeedPlayerError as e:
+                    # It may only be too early for the keys
+                    refused = e
+            if now - start > seconds or android_at and now - android_at > ADB_TIMEOUT:
+                if refused:
+                    raise refused
                 return ''
             if now - told >= 30:
                 told = now
