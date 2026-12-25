@@ -1133,6 +1133,7 @@ class SpecialKiboCatch(KiboCatch):
         Turn the camera, and remember where it looks now.
         """
         known = self.special_view()
+        self._special_aside = self._special_aside[0] - turn, self._special_aside[1]
         self.joystick.camera_turn(turn)
         self.joystick.camera_rest()
         if known is not None:
@@ -1593,6 +1594,7 @@ class SpecialKiboCatch(KiboCatch):
         if self._special_at is not None and here is not None and distance(here, self._special_at) > 1:
             self.camera_set(math.degrees(math.atan2(self._special_at[0] - here[0], self._special_at[1] - here[1])),
                             threshold=10)
+            self._special_aside = 0., 0.
 
     def special_far(self, sign):
         """
@@ -1811,12 +1813,14 @@ class SpecialKiboCatch(KiboCatch):
                 self.special_look_aside(30)
                 continue
             self.special_there(marker.distance, bearing, marker.side == 'up')
-            if metres <= (CLOSE_METRES if self._special_off else CATCH_METRES) or (blocked and metres <= CATCH_REACH):
+            near = CLOSE_METRES if self._special_off else CATCH_METRES
+            if metres <= near or (blocked and metres <= CATCH_REACH):
                 self.special_step(f'there, {metres:.0f} m')
-                if metres <= CATCH_METRES:
+                if metres <= near:
                     # The way up led to it, it may again after a rest at a node
                     self._special_ways = 0
                 self.camera_set(bearing, threshold=8)
+                self._special_aside = 0., 0.
                 return self.special_front() or marker
             if blocked >= 2 or here is None:
                 logger.warning(f'No way closer to the special kibo than {metres:.0f} m')
@@ -2147,6 +2151,7 @@ class SpecialKiboCatch(KiboCatch):
                         continue
                     if not self._rare and above < AIM_ABOVES and (above or self.is_target_locked()):
                         above += 1
+                        self._special_lifted = True
                         self.special_step('aim above')
                         hold.move((hold.offset[0], hold.offset[1] + AIM_ABOVE), wait=300)
                         continue

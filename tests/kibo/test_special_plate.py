@@ -291,6 +291,16 @@ class TestAim:
         main._special_aside = -24., time.time() - 60
         assert not main.starlink_aim() and main.hold.log[0] == AIM_LOOK[0]
 
+    def test_where_its_sign_was_after_a_turn(self):
+        main = Walker([PLATE])
+        main._special_aside = 30., 1000.
+        main.special_look_aside(55)
+        assert main._special_aside == (-25., 1000.)
+        # Turned to it by its bearing: ahead
+        main._special_at = 100., 130.
+        main.special_turn()
+        assert main._special_aside == (0., 0.)
+
     def test_frame(self, monkeypatch):
         main = Aimer([(None, True)])
         main.__dict__['minimap'] = SimpleNamespace(position=None)
