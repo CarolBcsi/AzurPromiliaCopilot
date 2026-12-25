@@ -112,6 +112,10 @@ class KiboBox(KiboBoxInspector):
         score = kibo_slot_score(self.device.image, row, col)
         return BoxKibo.of_record(self.box_inspect_slot(row, col), house=house, row=row, col=col, score=score)
 
+    def box_for_training(self) -> bool:
+        """If KiboGrow uses kibo of the box up as training partners"""
+        return self.config.cross_get('KiboGrow', 'KiboGrow', 'Training', False) and training_open(self.config)
+
     def box_house_look(self, house: int, record: BoxRecord, auto_lock: bool):
         """
         Look through the box on screen: kibo that were read before are known by the score of their slot.
@@ -126,7 +130,7 @@ class KiboBox(KiboBoxInspector):
         image = self.device.image
         out, read = [], 0
         context = record.context()
-        training = self.config.cross_get('KiboGrow', 'KiboGrow', 'Training', False) and training_open(self.config)
+        training = self.box_for_training()
         for row, col in slots:
             score = kibo_slot_score(image, row, col)
             locked = kibo_slot_is_locked(image, row, col)
@@ -586,3 +590,6 @@ class KiboBox(KiboBoxInspector):
             known.room()
         self.ui_goto_main()
         self.config.task_delay(server_update=True)
+        if self.box_for_training():
+            # It waits for the look of today at who carries a kibo and who works
+            self.config.task_call('KiboGrow', force_call=False)

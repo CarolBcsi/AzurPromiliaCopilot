@@ -138,6 +138,17 @@ class TestInventory:
         main.run()
         assert len(main.device.reads) == reads, 'no house is due'
 
+    @pytest.mark.parametrize('wanted, is_open', [(True, True), (True, False), (False, True)])
+    def test_training_comes_after_the_look(self, make, monkeypatch, wanted, is_open):
+        """KiboGrow waited for the look of today, only while 潜能训练 is on and open"""
+        main, called = make({1: row(2)}), []
+        monkeypatch.setattr(box_module, 'training_open', lambda config: is_open)
+        monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default=None: (
+            wanted if arg == 'Training' else default))
+        monkeypatch.setattr(main.config, 'task_call', lambda task, force_call: called.append((task, force_call)))
+        main.run()
+        assert called == [('KiboGrow', False)] * (wanted and is_open)
+
     def test_a_known_score_is_not_read_again(self, make):
         main = make({1: row(3)})
         main.run()

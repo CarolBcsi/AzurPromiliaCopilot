@@ -777,6 +777,16 @@ class KiboGrow(KiboTrain, PlannerScan):
         logger.warning('潜能训练还没有开放：设置已经打开，但这个版本还不会用掉任何奇波')
         return False
 
+    def train_waits(self) -> bool:
+        """
+        If KiboBox is still to run: a partner needs its look of today at who carries a kibo and who works, and the
+        shorter ago that was, the less the player can have changed by hand. KiboBox calls this task when it is done
+        """
+        if self.config.single_task:
+            return False
+        pending, _ = self.config.get_task_schedule()
+        return any(task.TaskName == 'KiboBox' for task in pending)
+
     def train_queue(self):
         """
         潜能训练 of the kibo TeamSet has in its leveling queue, after those that are carried already.
@@ -811,11 +821,15 @@ class KiboGrow(KiboTrain, PlannerScan):
 
     @alasio_task('KiboGrow')
     def run(self):
+        self.training = self.training_on()
+        if self.training and self.train_waits():
+            logger.info('潜能训练：先等今天的奇波小屋整理看过谁带着、谁在工作，它跑完再养成')
+            self.config.task_delay(minute=60, server_update=True)
+            return
         plan = self.plan = kibo_plan_load(self.config)
         targets = grow_targets(plan, carry=self.config.KiboGrow.Members == 'carry')
         logger.attr('GrowTargets', [f'{t.goal.owner}:{t.name}->{t.final.cn}' for t in targets])
         logs = []
-        self.training = self.training_on()
         if targets:
             self.character_enter()
             rows = self.roster_team_rows()

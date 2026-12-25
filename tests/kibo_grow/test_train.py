@@ -10,8 +10,7 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import protected
 from tasks.kibo.value import ValueContext
 from tasks.kibo_grow.train import (
-    MARKS_AGE, TrainRules, partner_stays, train_cost, train_next, train_odds, train_series, train_stats,
-    wanted_families)
+    TrainRules, partner_stays, train_cost, train_next, train_odds, train_series, train_stats, wanted_families)
 from tasks.kibo_planner.model import KiboGoal, KiboPlan
 
 IO = KiboSpecies.find('星云伊欧').id
@@ -72,7 +71,7 @@ class TestPartner:
         dict(locked=True), dict(shiny=True), dict(starlight=True), dict(rare=True), dict(crown=True),
         dict(any_crown=True), dict(used=True), dict(working=True), dict(level=20), dict(reads=1),
         dict(unread=['factors']), dict(genes=[]), dict(genes=['开朗·优良']), dict(genes=['好战·卓越']),
-        dict(genes=['全能']), dict(marked=0), dict(marked=int(time.time()) - MARKS_AGE - 60), dict(score=4000),
+        dict(genes=['全能']), dict(marked=0), dict(marked=int(time.time()) - 86400), dict(score=4000),
         dict(species=KiboSpecies.find('小黑小白').id)])
     def test_never(self, change):
         assert partner_stays(kibo(1, 'ACCCCC'), main(), RULES) == ''

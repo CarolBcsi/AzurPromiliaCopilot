@@ -3,6 +3,7 @@ import re
 import time
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from alasio.base.image.imfile import image_load
@@ -220,6 +221,24 @@ class TestRun:
         assert len(self.trained) == opened and main.record.load()['trained'] == ['before']
 
 
+    @pytest.mark.parametrize('wanted, opened, due, single, waits', [
+        (True, True, True, False, True), (True, True, False, False, False), (True, True, True, True, False),
+        (True, False, True, False, False), (False, True, True, False, False)])
+    def test_after_the_box(self, main, monkeypatch, wanted, opened, due, single, waits):
+        """With the training on the look of KiboBox comes first, without it nothing about the order changes"""
+        delays = []
+        monkeypatch.setattr(main.config, 'task_delay', lambda **kwargs: delays.append(kwargs))
+        monkeypatch.setattr(main.config, 'single_task', single)
+        monkeypatch.setattr(main.config, 'get_task_schedule', lambda: (
+            [SimpleNamespace(TaskName=name) for name in ['KiboGrow'] + ['KiboBox'] * due], []))
+        monkeypatch.setattr(grow, 'grow_targets', lambda plan, carry: [])
+        monkeypatch.setattr(train, 'TRAIN_LANGS', ('jp',) * opened)
+        main.config.KiboGrow.Training = wanted
+        main.run()
+        assert delays == [dict(minute=60, server_update=True) if waits else dict(server_update=True)]
+        assert len(self.trained) == (wanted and opened and not waits)
+
+
 class Training(SimDevice):
     """
     The pages of one training from the frames: the crit rate of a kibo from D, 4864 is the partner. What differs from
@@ -418,6 +437,10 @@ class TestTraining:
         monkeypatch.setattr(ShinyRecord, 'got', lambda self: {KiboSpecies.find(species).id: 1})
         self.box(main, bug(), *[bug(score=5555, col=2, shiny=True)] * seen)
         assert len(self.run(main)) == main.device.names.count('RELEASE_PAGE_OK') == used
+
+    def test_looked_at_yesterday(self, main):
+        self.box(main, bug(marked=int(time.time()) - 86400))
+        assert self.run(main) == [] and main.device.names == []
 
     def test_place_given(self, main):
         """A task of APC put a kibo of the species somewhere after the look"""
