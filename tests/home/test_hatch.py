@@ -14,7 +14,7 @@ from module.config.config import Config
 from tasks.base.page import page_home_building, page_home_cook, page_home_hatch
 from tasks.home.building import BUILDING_LIST_DRAG, LIST_LABEL
 from tasks.home.hatch import (
-    BADGE_COLORS, HATCHERY, NEST_COLUMNS, NEST_ORIGIN, NEST_PITCH, OCR_EGG_TITLE, OCR_HATCH_NAME,
+    BADGE_COLORS, HATCHERY, NEST_COLUMNS, NEST_ORIGIN, NEST_PITCH, OCR_EGG_TITLE, OCR_HATCH_NAME, UNKNOWN_EGG,
     egg_candidates, nest_place)
 from tasks.home.home import HomeHatchTask
 from tasks.kibo.keywords import KiboEgg
@@ -306,10 +306,15 @@ class TestIncubate:
         # The looks have an end, what was not read is not started
         started, device = self.cut_labels(clock, monkeypatch, eggs, gains)
         assert started == 0 and len(device.taps) == 3
-        # A title that was not read does not count as wanted, in the next row of the queue neither
-        monkeypatch.setattr('tasks.home.hatch.TITLE_TAPS', 12)
+
+    def test_few_places_left_and_a_title_not_read(self, clock, monkeypatch):
+        # It does not count as wanted, in the next row of the queue neither
+        gains, read = self.gains(冰=.5), HomeHatchTask.hatch_selected
+        monkeypatch.setattr(HomeHatchTask, 'hatch_wanted', lambda main: set(gains))
+        monkeypatch.setattr(HomeHatchTask, 'hatch_selected', lambda main: (
+            read(main) if main.device.taps[-1] != 'a水' else (UNKNOWN_EGG, [])))
         eggs = [('dark', 'free', 'a水'), ('dark', 'free', 'b冰'), ('dark', 'free', 'c冰')]
-        started, device = self.cut_labels(clock, monkeypatch, eggs, gains, misread={'a水': ''})
+        started, device = self.cut_labels(clock, monkeypatch, eggs, gains)
         assert started == 2 and device.started == ['b冰', 'c冰'] and device.taps.count('a水') == 1
 
     def test_title_read_wrong(self, clock, monkeypatch):
