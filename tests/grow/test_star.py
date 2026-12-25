@@ -518,6 +518,22 @@ class TestOneKey:
         assert plan.spent == {('common_item', rune.item): 1, ('currency', 703): 40} == main.star_given
         assert not states and not [line for line in warned if 'on the page' in line]
 
+    def test_particles_given_once(self, clock, monkeypatch):
+        # The saved counts are lowered when the rune is given: taken off the stock once, not again by star_given
+        main = Grow(Config('template'), device=StarSim(clock, [GIVE]))
+        plan, rune = planned({UNI: 900000}), TalentRune.find('披荆斩棘·烁')
+        plan.stock.update({('common_item', rune.item): 3, ('currency', 703): 500, ('currency', 704): 7})
+        amounts = {703: 90}
+        monkeypatch.setattr(star, 'particle_amounts', lambda config: amounts)
+        monkeypatch.setattr(star, 'particle_take', lambda config, refs: [
+            amounts.__setitem__(ident, amounts[ident] - n) for table, ident, n in refs if table == 'currency'])
+        main.star_book([rune], plan)
+        assert main.star_stock(plan) == {
+            UNI: 900000, ('common_item', rune.item): 2, ('currency', 703): 50, ('currency', 704): 7}
+        # No read of the last day: those of the plan, without what was given
+        monkeypatch.setattr(star, 'particle_amounts', lambda config: None)
+        assert main.star_stock(plan)['currency', 703] == 460
+
     def test_runes_of_another_cost(self, clock, monkeypatch):
         # Names that do not add up to the 尤尼 on the page: said, what was read is booked
         main, _, warned = self.asked(clock, monkeypatch, [GIVE], 0)
