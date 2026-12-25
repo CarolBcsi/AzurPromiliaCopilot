@@ -38,7 +38,7 @@ from tasks.kibo.farm import (
     KiboFarmMixin, farm_nowhere, farm_rotation, is_farmable, load_planner_catch_queue, planner_queue_caught)
 from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.plate import guard_plates, has_label, kibo_plates_fast, plate_level, plate_scale
+from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, kibo_plates_fast, plate_level, plate_scale
 from tasks.kibo.shiny import catch_plates, is_shiny_name, plate_name
 from tasks.kibo.special import RARE_SPECIES
 from tasks.kibo.stock import CardStockRecord
@@ -558,7 +558,8 @@ class KiboCatch(
                         + (f', {metres:.0f} m away' if metres is not None else '')
                         + (f', {plate.name} by its name' if plate.level else ''))
             self.kibo_sighted = {'plate_y': plate.icon[1], 'bearing': round(bearing),
-                                 'metres': None if metres is None else round(metres, 1)}
+                                 'metres': None if metres is None else round(metres, 1),
+                                 'screen': round(self._kibo_bearing(camera, plate.body[0]))}
             self.kibo_sighted_plate = plate
             self.kibo_bar_bearing = None
             return bearing
@@ -581,10 +582,11 @@ class KiboCatch(
             tuple[float, float | None]: World bearing of the kibo from her, and metres to it, None for one whose plate
                 has the size of a far one
         """
-        bearing = self._kibo_bearing(camera, plate.body[0])
         scale = plate_scale(self.device.image, plate) or plate.scale
         if scale < KIBO_NEAR_SCALE:
-            return bearing, None
+            return self._kibo_bearing(camera, plate.body[0]), None
+        # The size of one found by its icon is only known now
+        bearing = self._kibo_bearing(camera, plate.icon[0] + PLATE_BODY[0] * scale)
         view, sight = math.radians(camera), math.radians(bearing)
         x = PLATE_METRES / scale * math.sin(sight) - CAMERA_BOOM * math.sin(view)
         z = PLATE_METRES / scale * math.cos(sight) - CAMERA_BOOM * math.cos(view)
@@ -638,7 +640,9 @@ class KiboCatch(
         # The look round turns on while it searches
         self.joystick.camera_rest()
         steps = 0
-        far = far and (self.kibo_sighted or {}).get('metres') is None
+        sighted = self.kibo_sighted or {}
+        near = sighted.get('metres') is not None
+        far = far and not near
         max_steps = self._kibo_approach_cap(plate_y) if far else 0
         last_y = plate_y
         for _ in range(max_steps):
@@ -667,6 +671,12 @@ class KiboCatch(
         self.camera_set(bearing, threshold=10)
         logger.info(f'Kibo approach: {steps} runs, then a turn to {bearing:.0f}')
         result = self.minimap.update(self.device.screenshot())
+        if near and not guard_plates(self.device.image) and not self._kibo_spot_has_aggro_bar():
+            # A wall behind her pushes the camera closer than CAMERA_BOOM, then kibo_place() is wrong
+            bearing = sighted['screen']
+            logger.info(f'Kibo approach: not there, a turn to {bearing} where the screen had it')
+            self.camera_set(bearing, threshold=10)
+            result = self.minimap.update(self.device.screenshot())
         self.joystick.camera = result.camera if result.camera is not None else bearing
         with self.joystick:
             self.joystick.hold(bearing, KIBO_FACE_SECONDS, run=False)

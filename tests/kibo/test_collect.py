@@ -10,10 +10,11 @@ from tasks.kibo.collect import (
     EMPTY_RETRY, LOOK_SECONDS, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops,
     collect_value, stops_for_team)
 from tasks.kibo.farm import WALK_RETRY, FarmState
-from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.keywords import KiboSource, KiboSpecies
+from tasks.kibo.keywords.pack import PACKS
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.special import LEFT_SECONDS
-from tasks.kibo.target import FIGHT_REBORN_SECONDS, LEVEL_MARGIN, LEVEL_UNSURE, near_camps
+from tasks.kibo.target import FIGHT_REBORN_SECONDS, LEVEL_MARGIN, LEVEL_UNSURE, camp_fights, near_camps
 
 FRIS = 101000
 # 丰饶谷地: 小岩蹄 / 重岩蹄 share camps; 环影猴 is a world boss only
@@ -41,6 +42,11 @@ class TestStops:
         # Nothing never caught any more: both 嘻哈蝠 count, one 笑面蝠
         both, one = (collect_value(stop_, set(), {s}, 0.3) for s in (500180, 500181))
         assert both == pytest.approx(2 * one)
+
+    def test_every_camp_has_its_members(self):
+        # Data of one client without the other: python -m dev_tools.pack_extract
+        camps = {(source.id, fight[4]) for source in KiboSource.instances.values() for fight in camp_fights(source)}
+        assert camps and all(species in {m[0] for m in PACKS.get(group, ())} for species, group in camps)
 
     def test_boss_only(self):
         stops = collect_stops({SMALL, BOSS_ONLY}, planes=(FRIS,))

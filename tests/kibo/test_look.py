@@ -143,22 +143,27 @@ def test_a_large_plate_is_near(monkeypatch, her, camera, x, scale, at):
     # What the screen has is far off that
     seen = main._kibo_bearing(camera, plate.body[0])
     assert abs(angle_diff(bearing, seen)) > 60
-    assert main._kibo_sight(camera, bearing, metres) == pytest.approx(seen)
+    assert main._kibo_sight(camera, bearing, metres) == pytest.approx(seen, abs=.1)
     # Turned to, it is in the middle
     assert main._kibo_sight(bearing, bearing, metres) == pytest.approx(bearing)
     monkeypatch.setattr(kibo, 'plate_scale', lambda image, plate: .98)
     assert main.kibo_place(ui, camera, plate) == (seen, None) and main._kibo_sight(camera, seen, None) == seen
 
 
-def test_no_runs_past_one_that_is_near():
+def test_no_runs_past_one_that_is_near(monkeypatch):
     # Its plate high on the screen, as that of a far one
     caps = []
 
     class Near(MagicMock):
         _kibo_approach_cap = staticmethod(lambda y: caps.append(y) or 0)
 
-    for metres in (None, 2.4):
-        kibo.KiboCatch.kibo_approach(Near(kibo_sighted={'plate_y': 133, 'metres': metres}), 11., far=True, plate_y=133)
+    for metres, plates, turns in ((None, [], [11.]), (2.4, ['plate'], [11.]), (2.4, [], [11., 89])):
+        monkeypatch.setattr(kibo, 'guard_plates', lambda image, plates=plates: plates)
+        ui = Near(kibo_sighted={'plate_y': 133, 'metres': metres, 'screen': 89})
+        ui._kibo_spot_has_aggro_bar.return_value = False
+        kibo.KiboCatch.kibo_approach(ui, 11., far=True, plate_y=133)
+        # Not in the view there: once where the screen had it
+        assert [call.args[0] for call in ui.camera_set.call_args_list] == turns
     assert caps == [133]
 
 
