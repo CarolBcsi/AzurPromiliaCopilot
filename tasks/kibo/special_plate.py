@@ -2,7 +2,8 @@
 The plate of a special kibo close by: the word SPECIAL in white letters on a glow from teal to purple, above its level
 and name while it is calm and above its HP bar while it fights. It takes the place of the marker (tasks/kibo/marker.py)
 within about 12 m, also in a fight, where no marker shows. Leaves and rocks in front of it hide parts of it, the marker
-is back then (live 12-22, 岩甲蜥).
+is back then (live 12-22, 岩甲蜥). It comes a moment after its plate, .5 and .7 s on two looks at a 星彩松野鹿 (12-23).
+If it is above one certain plate, also where the search below does not look: shiny.plate_word().
 
 The same letters in the CN and JP client, they are no text of the language. The glow says where to look, the letters
 are read there: 7 px high at 10 m, a template of them is not told apart from grass.

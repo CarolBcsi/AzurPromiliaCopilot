@@ -15,6 +15,12 @@ from tasks.kibo.shiny import NAME_BEHIND, OcrPlateSpecies, plate_reading, plate_
 NAMES = PlateGate(None, species=[], label='test').known
 
 
+@pytest.fixture(autouse=True)
+def nothing_above(monkeypatch):
+    """The names alone. What is above a plate: test_plate_word.py"""
+    monkeypatch.setattr('tasks.kibo.shiny.plate_word', lambda image, plate: '')
+
+
 @pytest.fixture(scope='module')
 def image():
     path = Path(__file__).parents[2] / 'collection' / 'kibo' / 'plate_names.webp'

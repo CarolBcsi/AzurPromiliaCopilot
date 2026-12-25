@@ -298,8 +298,9 @@ def test_read_guards_needs_a_tag_for_every_plate_and_two_empty_views(monkeypatch
                          is_field_combat=lambda: False, is_combo=lambda: False, is_auto_fighting=lambda: False,
                          loop=lambda **kw: range(6))
     monkeypatch.setattr(camp_catch, 'enemy_bars', lambda image: [])
-    plates = []
+    plates, word = [], ['']
     ui.field_kibo_plates = lambda: plates
+    monkeypatch.setattr(camp_catch, 'plate_word', lambda image, plate: word[0])
 
     class Reader:
         def __init__(self, *readings):
@@ -317,6 +318,10 @@ def test_read_guards_needs_a_tag_for_every_plate_and_two_empty_views(monkeypatch
     # PL10311: the icon of the Lv.22 plate right of its tag. A plate elsewhere has no tag: not a known guard.
     plates[:] = [KiboPlate((930, 176), .8)]
     assert camp_catch.read_guards(ui, Reader(pending, RAMS)) == RAMS
+    # The name of a guard, and SPECIAL above it or something that may be it: a 闪光 one has the plain name
+    for word[0] in ('special', 'word'):
+        assert camp_catch.read_guards(ui, Reader(*[RAMS] * 6)).status == UNKNOWN
+    word[0] = ''
     plates.append(KiboPlate((300, 500), .8))
     assert camp_catch.read_guards(ui, Reader(*[RAMS] * 6)).status == UNKNOWN
 

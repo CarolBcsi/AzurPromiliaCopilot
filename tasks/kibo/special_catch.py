@@ -47,9 +47,9 @@ from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MINIMAP_SIMILARITY, SpecialMarker, marker_bearing,
     marker_over_crosshair, marker_turn, minimap_special, rare_markers, special_markers)
 from tasks.kibo.name_votes import ASIDE, NameVotes
-from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, plate_scale
+from tasks.kibo.plate import PLATE_BODY, KiboPlate, guard_plates, has_label, plate_scale
 from tasks.kibo.rare_record import RareRecord
-from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, is_shiny_name, plate_name, plate_width
+from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, is_shiny_name, plate_name, plate_width, plate_word
 from tasks.kibo.special import (
     FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, special_kind, special_left_add,
     special_left_forget, special_reaction, special_where, species_cut)
@@ -2834,6 +2834,8 @@ class SpecialKiboCatch(KiboCatch):
                 return False
             plates = rare_plates(image)
             if not all(sign.is_plain for sign in plates):
+                return False
+            if any(plate_word(image, KiboPlate(sign.point, 1., sign.scale)) for sign in plates):
                 return False
             plain += bool(plates)
             signs = self.sign_markers() or plates
