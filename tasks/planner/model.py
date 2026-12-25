@@ -903,8 +903,8 @@ def plan_needs(states, targets, player_level, mode, stock, order='all'):
 
 def uni_ahead(plan):
     """
-    The 尤尼 the plan still takes, what comes after it is for the rest: every part of its characters, and their 灵子 up
-    to the next cap once that is near. The levels up to it are in the needs, with Planner.NextCap.
+    The 尤尼 the plan still takes: every part of its characters, and with Planner.NextCap their 灵子 up to the next cap
+    once that is near, the levels up to it are in the needs. See also plan_unsure().
 
     Args:
         plan (Plan):
@@ -918,9 +918,27 @@ def uni_ahead(plan):
     if not step or step - level > NEXT_NEAR:
         return total
     for state, targets in zip(plan.characters, plan.targets):
-        if targets.soul:
+        if targets.soul and targets.next_cap and not targets.level:
             total += dict(bill_soul(state, step)).get(UNI, 0) - dict(bill_soul(state, level)).get(UNI, 0)
     return total
+
+
+def plan_unsure(plan):
+    """
+    Args:
+        plan (Plan):
+
+    Returns:
+        list[str]: Who takes more than uni_ahead() knows: not read and so not in the plan, or without a bill for a piece
+            of gear, the 星赐 or the 灵子, which was not read
+    """
+    known = {state.name for state in plan.characters}
+    out = [name for name in plan.unread if name not in known]
+    for state, targets in zip(plan.characters, plan.targets):
+        soul = state.soul is not None and not state.soul.soul
+        if targets.gear and state.gear_unread or targets.star and state.star is None or targets.soul and soul:
+            out.append(state.name)
+    return out
 
 
 def auto_order(states):

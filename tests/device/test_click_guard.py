@@ -486,7 +486,9 @@ class TestGrowth:
         monkeypatch.setattr(main, 'uni_read', lambda: 10 ** 9)
         monkeypatch.setattr(main, 'screen_settle', lambda *_: None)
         log = SimpleNamespace(add=lambda text: None)
-        assert main.vein_grow(SimpleNamespace(starsoul=0), None, log) == 20
+        monkeypatch.setattr(main, 'vein_replaced', lambda owner, species: '')
+        target = SimpleNamespace(starsoul=0, goal=SimpleNamespace(owner=''))
+        assert main.vein_grow(target, None, log) == 20
 
     def test_mutation(self, clock, monkeypatch):
         from tasks.kibo_grow import grow as module

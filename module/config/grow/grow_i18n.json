@@ -1604,9 +1604,18 @@
       }
     },
     "PlanFirst": {
-      "zh-CN": {"name": "先满足养成规划", "help": "开启后，养成规划里的角色还要用的尤尼（等级、灵子、装备、星赐）也留着，源脉只用多出来的部分。关闭后只看「保留尤尼」。没有三天内的养成规划时也只看「保留尤尼」。"},
-      "en-US": {"name": "Growth plan first", "help": "On: the 尤尼 the characters of the growth plan still need (levels, 灵子, gear, 星赐) are kept as well, 源脉 only uses what is left over. Off, or without a growth plan of the last three days: only \"尤尼 kept\" counts."},
-      "ja-JP": {"name": "育成計画を優先", "help": "オンにすると、育成計画のキャラクターがまだ必要とするユニ（レベル、アニマ、装備、星祝）も残し、源脈には余った分だけを使います。オフの場合、または3日以内の育成計画がない場合は「ユニの最低保留数」だけを守ります。"}
+      "zh-CN": {
+        "name": "先满足养成规划",
+        "help": "开启后，养成规划里的角色还要用的尤尼（等级、灵子、装备、星赐）也留着，源脉只用多出来的部分。关闭后只看「保留尤尼」。没有三天内的养成规划时也只看「保留尤尼」。规划里有没读到的内容时，这次不做源脉。"
+      },
+      "en-US": {
+        "name": "Growth plan first",
+        "help": "On: the 尤尼 the characters of the growth plan still need (levels, 灵子, gear, 星赐) are kept as well, 源脉 only uses what is left over. Off, or without a growth plan of the last three days: only \"尤尼 kept\" counts. If a part of the plan could not be read, 源脉 waits for the next run."
+      },
+      "ja-JP": {
+        "name": "育成計画を優先",
+        "help": "オンにすると、育成計画のキャラクターがまだ必要とするユニ（レベル、アニマ、装備、星祝）も残し、源脈には余った分だけを使います。オフの場合、または3日以内の育成計画がない場合は「ユニの最低保留数」だけを守ります。計画に読み取れなかった項目があるときは、その回の源脈を見送ります。"
+      }
     },
     "UniReserve": {
       "zh-CN": {

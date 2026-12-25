@@ -3,6 +3,7 @@ The growth plan from fixtures of the account (the team of 2026-12-04: 涂山小�
 星识等级 30) and of the stages, without a device.
 """
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -15,7 +16,7 @@ from tasks.planner.model import (
     AVATAR, EXP, FRUIT, UNI, CharacterState, GearState, Need, Plan, SoulState, StarState, Targets, allocate,
     auto_order, bill_gear, bill_level, bill_star, character_bill, character_steps, held_covers, item_amount, item_key,
     level_cap, next_level_cap,
-    order_needs, plan_needs, soul_target, uni_ahead)
+    order_needs, plan_needs, plan_unsure, soul_target, uni_ahead)
 from tasks.planner.report import dashboard_values, held_lines
 from tasks.planner.stock import stock_scan_items
 from tasks.weekly.keywords import WeeklyBoss
@@ -52,8 +53,25 @@ class TestAhead:
                  Need(item=UNI, amount=9000, owner=AVATAR, part='gear', short=0)]
         plan = Plan(player_level=level, characters=states, targets=[Targets()], needs=needs)
         assert uni_ahead(plan) == 50000 + 57800 * soul
-        plan.targets = [Targets(soul=False)]
-        assert uni_ahead(plan) == 50000
+        for targets in (Targets(soul=False), Targets(next_cap=False), Targets(level=80)):
+            plan.targets = [targets]
+            assert uni_ahead(plan) == 50000
+
+    @pytest.mark.parametrize('change, targets, unread, unsure', [
+        ({}, {}, {}, []),
+        # Read as in the plan before: known. Not in the plan at all: it is not known what they take
+        ({}, {}, {'末音': '武器'}, []), ({}, {}, {'兰香子': '', 'team row 2': ''}, ['兰香子', 'team row 2']),
+        ({'star': None}, {}, {}, ['末音']), ({'star': None}, {'star': False}, {}, []),
+        ({'gear': (GearState(slot=1, gear=0),)}, {}, {}, ['末音']),
+        ({'soul': SoulState(soul=0, level=40, exp=0, cap=50)}, {}, {}, ['末音']),
+        # No 灵子 with her
+        ({'soul': None}, {}, {}, [])])
+    def test_unsure(self, change, targets, unread, unsure):
+        state = replace(team()[1], star=StarState(rank=3), **{k: v for k, v in change.items() if k != 'star'})
+        if 'star' in change:
+            state.star = None
+        plan = Plan(characters=[state], targets=[Targets(**targets)], unread=unread)
+        assert plan_unsure(plan) == unsure
 
     def test_highest_cap(self):
         assert uni_ahead(Plan(player_level=80, characters=team(), targets=[Targets()] * 3)) == 0

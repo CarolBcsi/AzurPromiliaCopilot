@@ -38,7 +38,7 @@ from tasks.base.page import page_kibo
 from tasks.grow.character import POPUP_BLANK
 from tasks.grow.kibo import KIBO_SPRITE, OCR_FEED_LEVEL, GrowKibo
 from tasks.kibo_planner.model import kibo_plan_load
-from tasks.planner.model import UNI, plan_load, uni_ahead
+from tasks.planner.model import UNI, plan_load, plan_unsure, uni_ahead
 from tasks.planner.scan import PlannerScan
 
 from .plan import (
@@ -68,6 +68,10 @@ OCR_VEIN_STAGE = TotalCounter((1022, 79, 1052, 96), totals=(STAGES,), name='OCR_
 OCR_VEIN_ATK = Digit((1000, 414, 1080, 440), name='OCR_VEIN_ATK')
 VEIN_MATERIALS = tuple(ClickButton((x - 30, 552, x + 30, 592), name=f'VEIN_MATERIAL_{i}')
                        for i, x in enumerate((1012, 1045, 979, 1078, 946)))
+# 源脉: a point in each petal near its tip, clockwise. That of a finished stage is white (230 to 236, 249 to 252, 254),
+# half filled grey (187, 193, 192), empty (138, 146, 160), and blue (184, 215, 240) for a moment after a press
+VEIN_PETALS = ((1040, 157), (1096, 241), (1048, 329), (953, 303), (948, 196))
+VEIN_PETAL_DONE = 230
 # 源脉: the panel of what the next press gives (stats of a 注能, skills of a 源脉蜕变)
 VEIN_PANEL = (790, 405, 1240, 545)
 # Item tip: 拥有数量 and its title (尤尼)
@@ -415,10 +419,19 @@ class KiboGrow(GrowKibo, PlannerScan):
         x1, y1, x2, y2 = VEIN_PANEL
         return self.device.image[y1:y2, x1:x2].copy()
 
+    def vein_petals(self):
+        """
+        Returns:
+            int: Petals of the finished stages, 0 to 5
+        """
+        image = self.device.image
+        return sum(image[y - 3:y + 4, x - 3:x + 4, 1].mean() > VEIN_PETAL_DONE for x, y in VEIN_PETALS)
+
     def vein_state(self):
         """
         Returns:
-            tuple[int, str, int]: stage, 0 if it is not read, button ('infuse', 'break', 'level', '' none), attack shown
+            tuple[int, str, int]: stage, 0 if it is not read or not the one after the petals that are done, button
+                ('infuse', 'break', 'level', '' none), attack shown
         """
         image = self.device.image
         stage, _, total = OCR_VEIN_STAGE.ocr_single_line(image)
@@ -432,6 +445,8 @@ class KiboGrow(GrowKibo, PlannerScan):
             button = 'level'
         else:
             button = ''
+        if button and stage != self.vein_petals() + 1:
+            stage = 0
         return stage, button, OCR_VEIN_ATK.ocr_single_line(image)
 
     def vein_stable(self, stage=0):
@@ -454,23 +469,36 @@ class KiboGrow(GrowKibo, PlannerScan):
                 break
         return state
 
-    def vein_reserve(self):
+    def vein_replaced(self, owner, species):
         """
         Returns:
-            int: 尤尼 that 源脉 leaves: UniReserve, and with PlanFirst what the characters of the growth plan still
-                take. By the game data (12-25, three characters at Lv80) 10,000 尤尼 in a better piece of gear or in
-                levels give the squad 0.5 % to 3 %, in the 源脉 stages II to V 0.3 %, if a kibo does 5 % of the damage
+            str: The kibo that is being raised to take the place of this one, '' if none is or the queue of TeamSet is
+                not raised (Grow.QueueKibo)
         """
-        reserve = self.config.KiboGrow.UniReserve
+        if not self.config.cross_get('Grow', 'Grow', 'QueueKibo', True):
+            return ''
+        return kibo_replaced(ConfigFile(self.config, 'team').load().get('kibo_targets') or [], owner, species)
+
+    def vein_ahead(self):
+        """
+        Returns:
+            int | None: With PlanFirst the 尤尼 the characters of the growth plan still take, which 源脉 leaves beside
+                UniReserve. None if the plan does not know all of it
+
+        By the game data (12-25, three characters at Lv80) 10,000 尤尼 in a better piece of gear or in levels give the
+        squad 0.5 % to 3 %, in the 源脉 stages II to V 0.3 %, if a kibo does 5 % of the damage.
+        """
         if not self.config.KiboGrow.PlanFirst:
-            return reserve
+            return 0
         plan = plan_load(self.config)
         if plan is None or time.time() - plan.time > PLAN_DAYS * 86400:
             logger.info(f'No growth plan of the last {PLAN_DAYS} days, only UniReserve is kept')
-            return reserve
-        ahead = uni_ahead(plan)
-        logger.attr('VeinReserve', f'{reserve} + {ahead} for the growth plan')
-        return reserve + ahead
+            return 0
+        unsure = plan_unsure(plan)
+        if unsure:
+            logger.info(f'The growth plan does not know all that these take: {unsure}')
+            return None
+        return uni_ahead(plan)
 
     def vein_grow(self, target: GrowTarget, species, log: GrowLog):
         """
@@ -487,9 +515,13 @@ class KiboGrow(GrowKibo, PlannerScan):
         stop_stage, stop_break = vein_target(track, target.starsoul, self.config.KiboGrow.VeinStage)
         if not stop_stage:
             return 0
-        replaced = kibo_replaced(self.plan, target.goal.owner) if self.plan is not None else ''
+        replaced = self.vein_replaced(target.goal.owner, species)
         if replaced:
-            log.add(f'源脉 不注能: 等级够了会换成 {replaced}')
+            log.add(f'源脉 不注能: {replaced} 等级够了会换上来')
+            return 0
+        ahead = self.vein_ahead()
+        if ahead is None:
+            log.add('源脉 这次不注能: 养成规划有没读到的内容，不知道角色还要用多少尤尼')
             return 0
         self.tab_set(vein=True)
         stage, button, atk = self.vein_stable()
@@ -501,7 +533,7 @@ class KiboGrow(GrowKibo, PlannerScan):
         # 尤尼 from the tip of the material on a 注能 node. The skills of a 源脉蜕变 cover the materials: one that comes
         # first goes by the stock Planner read last, Grow may have spent of that since
         budget = None
-        reserve = self.vein_reserve()
+        reserve = self.config.KiboGrow.UniReserve + ahead
         done = 0
         # Never more than there are up to the last stage, whatever the screen says
         for _ in range(max(vein_presses(track, stage, stop_stage), 1)):
@@ -528,7 +560,8 @@ class KiboGrow(GrowKibo, PlannerScan):
                 logger.attr('Uni', f'{uni} (planner stock)')
                 budget = VeinBudget(uni=uni, reserve=reserve)
             if not budget.allows(cost):
-                log.add(f'源脉 停在阶段{stage}: 尤尼 {budget.uni - budget.spent} 留 {budget.reserve}')
+                log.add(f'源脉 停在阶段{stage}: 尤尼 {budget.uni - budget.spent} 留 {budget.reserve}'
+                        + (f'（角色养成还要 {ahead}）' if ahead else ''))
                 break
             what = '注能' if button == 'infuse' else '源脉蜕变'
             before = self.vein_panel()

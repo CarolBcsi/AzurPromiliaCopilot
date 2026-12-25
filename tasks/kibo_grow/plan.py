@@ -84,12 +84,13 @@ def grow_targets(plan: KiboPlan, carry: bool = False) -> List[GrowTarget]:
     return out
 
 
-def kibo_replaced(plan: KiboPlan, owner: str) -> str:
+def kibo_replaced(queue: Sequence[dict], owner: str, species: KiboSpecies) -> str:
     """
     The kibo TeamSet puts in the place of the one `owner` carries as soon as it has the level, '' if none does: what
-    goes into the 源脉 of the one it carries does not come back.
+    goes into the 源脉 of the one it carries does not come back. `queue`: team.json kibo_targets.
     """
-    return next((goal.species_name for goal in plan.goals if ':queue:' in goal.goal_id and goal.owner == owner), '')
+    return next((line.get('kibo', '') for line in queue
+                 if line.get('member') == owner and line.get('current') == species.cn), '')
 
 
 def target_of(targets: Sequence[GrowTarget], species: Optional[KiboSpecies]) -> Optional[GrowTarget]:

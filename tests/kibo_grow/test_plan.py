@@ -49,12 +49,11 @@ class TestTargets:
         assert [t.species.id for t in grow_targets(KiboPlan(goals=goals), carry=True)] == [500573]
 
     def test_replaced(self):
-        final = KiboSpecies.instances[500360]
-        queued = replace(goal(KiboSpecies.instances[500557], KiboSpecies.instances[500557]),
-                         goal_id='pillar1:queue:500557', owner='源千代')
-        plan = KiboPlan(goals=[replace(goal(BAT, final), goal_id='pillar1:500360', owner='源千代'), queued])
-        assert kibo_replaced(plan, '源千代') == queued.species_name
-        assert kibo_replaced(plan, '兰香子') == ''
+        queue = [{'member': '末音', 'kibo': '雷灵朵', 'level': 23, 'current': '小夜蝠', 'current_level': 80}]
+        assert kibo_replaced(queue, '末音', BAT) == '雷灵朵'
+        # Another one carries it, and she has another one with her by now
+        assert kibo_replaced(queue, '兰香子', BAT) == '' and kibo_replaced(queue, '末音', HANNYA) == ''
+        assert kibo_replaced([], '末音', BAT) == ''
 
     def test_species_by_name(self):
         assert species_by_name('小夜蝠') is BAT
