@@ -398,7 +398,7 @@ index 3f07627..630abe4 100644
    )}
    onclick={handleClick}
 diff --git a/frontend/src/lib/components/dashboard/DashboardCard.svelte b/frontend/src/lib/components/dashboard/DashboardCard.svelte
-index ea502db..c4e8311 100644
+index ea502db..83492ce 100644
 --- a/frontend/src/lib/components/dashboard/DashboardCard.svelte
 +++ b/frontend/src/lib/components/dashboard/DashboardCard.svelte
 @@ -1,7 +1,13 @@
@@ -416,7 +416,7 @@ index ea502db..c4e8311 100644
  
    let {
      items,
-@@ -9,62 +15,131 @@
+@@ -9,62 +15,133 @@
      class: className,
    }: {
      items: Record<string, Record<string, ArgData>>;
@@ -455,7 +455,8 @@ index ea502db..c4e8311 100644
 -  and losing its time tail.
 +  const filteredItems = $derived.by(() => {
 +    return itemList.filter(([key, data]) => {
-+      if (filterMode.value === "updated" && isMetricNoData(data)) return false;
++      // APC: a search looks through all of them
++      if (!normalizedQuery && filterMode.value === "updated" && isMetricNoData(data)) return false;
 +      if (normalizedQuery) {
 +        const info = (data._info ?? {}) as ArgData;
 +        const name = i18nTextToOneLine(getArgName(info)).toLowerCase();
@@ -491,9 +492,10 @@ index ea502db..c4e8311 100644
 -  The track minimum stays at the width the tracks had before the items began
 -  carrying their own padding (see below): padding an item must cost the item,
 -  never a column, so a given dashboard width keeps the column count it had.
-+      <div class="flex items-center gap-1.5 @max-[260px]/dash:hidden">
++      <!-- APC: only the search goes on a narrow card, "All" is the way to the metrics that are left out -->
++      <div class="flex items-center gap-1.5">
 +        {#if showSearch}
-+          <div class="relative flex items-center">
++          <div class="relative flex items-center @max-[260px]/dash:hidden">
 +            <Search class="pointer-events-none absolute left-2 h-3 w-3 text-muted-foreground" />
 +            <input
 +              type="text"
@@ -519,7 +521,7 @@ index ea502db..c4e8311 100644
 +            onclick={() => (showSearch = true)}
 +            title={t.Dashboard.SearchMetrics()}
 +            aria-label={t.Dashboard.SearchMetrics()}
-+            class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
++            class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground @max-[260px]/dash:hidden"
 +          >
 +            <Search class="h-3.5 w-3.5" />
 +          </button>
@@ -3471,7 +3473,7 @@ index d14e0a5..acc97ec 100644
    </div>
  </div>
 diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts
-index d2127f4..af2f565 100644
+index d2127f4..3b82004 100644
 --- a/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts
 +++ b/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts
 @@ -1,21 +1,9 @@
@@ -3589,8 +3591,12 @@ index d2127f4..af2f565 100644
    websocketClient.disconnect();
    vi.useRealTimers();
  });
-@@ -151,16 +123,13 @@ describe("TestDashboardConfigSwitch", () => {
-     deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
+@@ -148,35 +120,31 @@ describe("TestDashboardConfigSwitch", () => {
+   it("does not flash the items for the view of another config", async () => {
+     const target = await mountDashboard();
+ 
+-    deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
++    deliverFull(makeView(1234, 42, "2026-12-04T08:00:00Z"));
      await flushEffects();
      expect(items(target)).toHaveLength(2);
 -    expect(items(target)[0].textContent).toContain("1234");
@@ -3600,7 +3606,8 @@ index d2127f4..af2f565 100644
 -    // The user switches to another config: the whole view is replaced by the
 -    // one of the new config. None of these values was updated under the items
 -    // (they are the values the other config has), so nothing may light up.
-     deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
+-    deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
++    deliverFull(makeView(8000, 900, "2026-12-05T08:00:00Z"));
      await flushEffects();
      expect(items(target)).toHaveLength(2);
 -    expect(items(target)[0].textContent).toContain("8000");
@@ -3608,7 +3615,13 @@ index d2127f4..af2f565 100644
      expect(flashing(target)).toHaveLength(0);
    });
  
-@@ -173,10 +142,9 @@ describe("TestDashboardConfigSwitch", () => {
+   it("flashes the item whose value is updated in the displayed config", async () => {
+     const target = await mountDashboard();
+-    deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
++    deliverFull(makeView(1234, 42, "2026-12-04T08:00:00Z"));
+     await flushEffects();
+ 
+     deliverValue("Oil", "Value", 1235);
      await flushEffects();
  
      expect(flashing(target)).toHaveLength(1);
@@ -3620,7 +3633,16 @@ index d2127f4..af2f565 100644
      vi.advanceTimersByTime(1000);
      await flushEffects();
      expect(flashing(target)).toHaveLength(0);
-@@ -191,12 +159,10 @@ describe("TestDashboardConfigSwitch", () => {
+@@ -184,41 +152,114 @@ describe("TestDashboardConfigSwitch", () => {
+ 
+   it("keeps flashing for updates that arrive after the config switch", async () => {
+     const target = await mountDashboard();
+-    deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
++    deliverFull(makeView(1234, 42, "2026-12-04T08:00:00Z"));
+     await flushEffects();
+ 
+-    deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
++    deliverFull(makeView(8000, 900, "2026-12-05T08:00:00Z"));
      await flushEffects();
      expect(flashing(target)).toHaveLength(0);
  
@@ -3634,8 +3656,9 @@ index d2127f4..af2f565 100644
    });
  
    it("ends the flash of the item with the view it belongs to", async () => {
-@@ -204,21 +170,70 @@ describe("TestDashboardConfigSwitch", () => {
-     deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
+     const target = await mountDashboard();
+-    deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
++    deliverFull(makeView(1234, 42, "2026-12-04T08:00:00Z"));
      await flushEffects();
  
 -    // An update of the displayed config lights the item up ...
@@ -3646,7 +3669,8 @@ index d2127f4..af2f565 100644
  
 -    // ... and the switch to another config takes the highlight with it: it is
 -    // about values that just left the screen, not about the ones that arrived.
-     deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
+-    deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
++    deliverFull(makeView(8000, 900, "2026-12-05T08:00:00Z"));
      await flushEffects();
      expect(flashing(target)).toHaveLength(0);
  
@@ -3675,6 +3699,32 @@ index d2127f4..af2f565 100644
 +    deliverValue("Gems", "Time", "2026-12-04T09:00:00Z");
 +    await flushEffects();
 +    expect(items(target)).toHaveLength(2);
++  });
++
++  it("finds a metric without a value by a search (APC)", async () => {
++    const target = await mountDashboard();
++    const view = makeView(1234, 42, "2026-12-04T08:00:00Z");
++    view[CARD].Gems.Time.value = DEFAULT_TIME;
++    deliverFull(view);
++    await flushEffects();
++    target.querySelector<HTMLButtonElement>('[data-slot="dashboard-header"] button')!.click();
++    await flushEffects();
++    const input = target.querySelector<HTMLInputElement>('[data-slot="dashboard-header"] input')!;
++    input.value = "gem";
++    input.dispatchEvent(new Event("input", { bubbles: true }));
++    await flushEffects();
++    expect(items(target)).toHaveLength(1);
++    expect(items(target)[0].textContent).toContain("Gems");
++  });
++
++  it("keeps All within reach on a narrow card (APC)", async () => {
++    const target = await mountDashboard();
++    deliverFull(makeView(0, 0, DEFAULT_TIME));
++    await flushEffects();
++    // The search goes there, by a class of its own
++    const hidden = [...target.querySelectorAll('[class*="/dash:hidden"]')];
++    expect(hidden).toHaveLength(1);
++    expect(hidden[0].contains(filterButton(target, "all"))).toBe(false);
 +  });
 +
 +  it("remembers All across a reload (APC)", async () => {

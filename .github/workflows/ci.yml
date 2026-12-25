@@ -144,6 +144,71 @@ jobs:
           wc -l files.txt
           python -m pytest -q -n 4 --durations=10 $(cat files.txt)
 
+  # What the web UI is built from: the patches, the branding and the pinned commit. The other jobs build no frontend
+  changes:
+    name: Changed parts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      frontend: ${{ steps.diff.outputs.frontend }}
+    steps:
+      # Every commit without its files: enough to list what changed
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: deploy
+
+      # A branch is compared with where it left main, so a push of something else does not skip a red frontend.
+      # main itself is compared with what it was before the push
+      - name: Changes of the frontend
+        id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base="$(git merge-base origin/main HEAD)"
+          if [ "$GITHUB_REF" = refs/heads/main ]; then base="$BEFORE"; fi
+          files="$(git diff --name-only "$base" HEAD -- deploy/patches deploy/branding deploy/alasio.lock \
+            deploy/build_alasio.py)" || files="unknown base $base"
+          echo "$files"
+          echo "frontend=$([ -n "$files" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  frontend:
+    name: Frontend tests
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Alasio source with patches and branding
+        run: python deploy/build_alasio.py --source --work "$RUNNER_TEMP/alasio"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+        working-directory: ${{ runner.temp }}/alasio/frontend
+
+      - name: Vitest
+        run: pnpm test
+        working-directory: ${{ runner.temp }}/alasio/frontend
+
+      - name: Type check (svelte-check)
+        run: pnpm run check
+        working-directory: ${{ runner.temp }}/alasio/frontend
+
   windows-cloud-smoke:
     name: Windows Cloud Game browser smoke
     runs-on: windows-2022
