@@ -9,6 +9,7 @@ import math
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import cv2
 import numpy as np
 import pytest
 from alasio.base.timer import Timer
@@ -541,15 +542,114 @@ def test_a_camera_reading_far_off_needs_a_second():
     assert camera.update(90., 2.3) == 90.
 
 
-def test_a_roof_over_the_rider_is_left_the_way_it_came(clock):
+def hang_under(pl, seed, angle):
+    """A round that goes on where she hangs under something, 7 m under a seed counted from 1 and 5.5 m aside"""
+    x, z, height = race.Course.from_spec(minigame_spec(pl)).seeds[seed - 1]
+    return dict(statue=seed, begun=seed - 1, floor=40.,
+                place=(x + 5.5 * math.sin(angle), z + 5.5 * math.cos(angle), height - 7.2))
+
+
+@pytest.mark.parametrize('angle', [0., 2., 4.])
+@pytest.mark.parametrize('pl', [10041, 10117, 12061, 20017, 20042, 20134])
+def test_held_up_under_something_she_gets_out_from_under_it(fly, pl, angle):
+    # 12061, 12-25 07:25:08-26:10: 45 s under the ornament below orb 4, believed on her way up, to the end of the round.
+    # The pilot of that round lost 80 of 152 here
+    assert fly(pl, look=.4, think=.37, **hang_under(pl, 4, angle))[1]
+
+
+@pytest.mark.parametrize('pl', [10041, 10117, 12061, 20017, 20042, 20134])
+def test_a_flight_button_the_game_did_not_get_is_pressed_again(fly, pl):
+    # 12061, 12-25 05:39:32 and 06:57:46: down for 2 to 4 s by what was sent, and dark on the picture
+    mount, won, seconds = fly(pl, look=.4, think=.37, dead=.25, kept=.1)
+    assert won and seconds <= mount.course.gold + 10.
+
+
+def test_out_from_under_something_the_way_she_came_then_beside_it(clock):
     # 20017, 12-22 18:37:03: under the arch, the climb held, the seed 29 m off for a minute
     pilot = pilot_of(20017, height=150.)
-    for i in range(12):
-        pilot._ceiling((346.7, 684.5 + 2. * (11 - i)), None, i * .5)
-    pilot.vertical = 1
-    for i in range(6):
-        pilot._ceiling((346.7, 684.5), Marker(645, 132, 29 - i), 10. + i)
-    assert not pilot.detour
-    for i in range(6):
-        pilot._ceiling((346.7, 684.5), Marker(645, 132, 24), 16. + i)
-    assert pilot.detour == [(346.7, 696.5, pytest.approx(150.))]
+    here, seed = (346.7, 684.5), pilot.seeds[0]
+    pilot.trail = [(346.7, 684.5 + 2. * (11 - i)) for i in range(12)]
+    pilot._get_out(here, seed)
+    out = 346.7, pytest.approx(692.5)
+    assert pilot.detour == [(*out, 150., math.inf), (*out, seed[2] + 1., 1.5)] and pilot.leaving
+    # There, but not up yet: still on her way out, the view stays as it is
+    pilot._waypoint((346.7, 692.), seed)
+    assert len(pilot.detour) == 1 and pilot._view_due((346.7, 692.), seed, 180., 5.) is None
+    pilot.altitude = Altitude(seed[2])
+    assert pilot._waypoint((346.7, 692.), seed) == seed[:2] and not pilot.leaving
+    # Under it again: another way, until all of them were tried
+    ways = []
+    for _ in range(4):
+        pilot._get_out(here, seed)
+        ways.append(math.degrees(math.atan2(pilot.detour[0][0] - here[0], pilot.detour[0][1] - here[1])))
+    assert all(abs(wrap(a)) > 40. for a in ways)
+
+
+def picture(seed=0, **kwargs):
+    """Something with edges all over, and the flight buttons on it"""
+    noise = np.random.default_rng(seed).integers(30, 220, (36, 64, 3), np.uint8)
+    image = cv2.resize(noise, (1280, 720), interpolation=cv2.INTER_NEAREST)
+    return with_buttons(image, **kwargs)
+
+
+def with_buttons(image, up=0., down=0.):
+    """The two sectors, darker than what is behind them, blue on top if held"""
+    image = image.astype(np.float32)
+    for held, area in ((up, ((1019.8, 552.5), 117.6, 1018, 1100, 380, 470)),
+                       (down, ((988.3, 532.1), 126.9, 1095, 1170, 463, 531))):
+        (cx, cy), radius, x1, x2, y1, y2 = area
+        ys, xs = np.mgrid[y1:y2, x1:x2]
+        part = image[y1:y2, x1:x2]
+        inside = np.hypot(xs - cx, ys - cy) >= radius
+        part[inside] = part[inside] * race_look.BUTTON_DARK + np.array((0., 20., held))
+    return np.clip(image, 0, 255).astype(np.uint8)
+
+
+@pytest.mark.parametrize('level', [20, 90, 200])
+def test_the_picture_shows_which_flight_button_is_held(level):
+    ground = np.full((720, 1280, 3), level, np.uint8)
+    assert race_look.read_button(with_buttons(ground)) == 0
+    assert race_look.read_button(with_buttons(ground, up=45.)) == 1
+    assert race_look.read_button(with_buttons(ground, down=45.)) == -1
+    # On its way, or both of them: not clear
+    assert race_look.read_button(with_buttons(ground, up=20.)) is None
+    assert race_look.read_button(with_buttons(ground, up=45., down=45.)) is None
+    assert race_look.read_button(None) is None
+
+
+def test_the_model_takes_the_button_shown_not_the_one_sent():
+    motion = Motion()
+    motion.fix((0., 0.), 0., 0.)
+    motion.send(0., stick=0., button=1)
+    # It takes effect at .29 and is shown some tenths of a second later
+    assert not motion.showed(.5, 0) and not motion.showed(1., 1)
+    assert motion.showed(1., 0) and motion.fix((0., 5.), 1., 0.) == 0.
+    # And one that stayed down
+    motion.send(1., button=0)
+    assert motion.acting(2.)[1] == 0
+    motion.send(2., button=-1)
+    motion.send(3., button=0)
+    assert not motion.showed(3.5, -1)
+    assert motion.showed(3.9, -1) and motion.acting(3.9) == (0., -1)
+
+
+def test_a_picture_that_stands_still():
+    scene, image = race_look.Scene(), picture()
+    assert not scene.still(image, 0.) and scene.still(image, .3)
+    # Too soon after the last one to tell
+    assert not scene.still(image, .35)
+    assert not scene.still(np.roll(image, 9, axis=1), .8)
+    assert scene.still(np.roll(image, 9, axis=1), 1.2)
+    # Nothing to see on a plain wall, or in the clouds
+    plain = np.full_like(image, 90)
+    assert not scene.still(plain, 2.) and not scene.still(plain, 2.4)
+    assert not scene.still(None, 3.)
+
+
+def test_a_picture_that_stands_still_ends_the_belief_in_a_climb():
+    altitude = Altitude(100.)
+    for _ in range(20):
+        altitude.move(3.2, .4, still=True)
+    assert abs(altitude.height - 100.) < 1.
+    altitude.move(3.2, .4)
+    assert altitude.height > 102.

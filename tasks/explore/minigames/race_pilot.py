@@ -340,6 +340,8 @@ class Pilot:
         self.scene = Scene()
         # Since when the picture stands still while she is steered, and while the button up is in effect
         self.held = self.under = None
+        # The flight button the picture shows, None if it is not clear, and the last pulse of one, for the log
+        self.button = self.pulsed = None
         # (from where, world direction) of the ways out from under something, and if she is on one
         self.tried = []
         self.leaving = False
@@ -515,7 +517,7 @@ class Pilot:
         The picture shows which flight button is held down. 12061, 12-25 05:39:32 and 06:57:46: the button up was down
         for 2 to 4 s by what was sent, and not in the game. She flew on level under the seed, believed on her way up.
         """
-        shown = read_button(self.ui.device.image)
+        self.button = shown = read_button(self.ui.device.image)
         if shown is None or not self.motion.showed(now, shown):
             return
         logger.info(f'T02: the flight button held down is {shown}, not {self.vertical}')
@@ -535,7 +537,7 @@ class Pilot:
     def _pulse(self, button, seconds):
         """A flight button pressed for a time shorter than a look: the touch itself measures it"""
         self._set_vertical(0)
-        now = self.timer.current_time()
+        now, self.pulsed = self.timer.current_time(), button * round(seconds, 2)
         fly_pulse(self.ui.device, button, seconds)
         self.motion.send(now, button=button)
         self.motion.send(now + seconds, button=0)
@@ -1061,6 +1063,7 @@ class Pilot:
                 continue
             lost.clear()
             ui.device.stuck_record_clear()
+            self.pulsed = None
             before = None if self.motion.place is None else (*self.motion.place, self.altitude.height)
             span = 0. if self.motion.time is None else now - self.motion.time
             still = self.scene.still(ui.device.image, now)
@@ -1112,7 +1115,8 @@ class Pilot:
             logger.info(f'T02 pilot {self.count}/{total} dt={dt:.2f} P={here} h={planar:.1f}m '
                         f'y={self.altitude.height:.1f} rise={rise:+.1f} '
                         f'M={None if marker is None else (marker.x, marker.y, marker.metres)} C={camera:.0f} {mode} '
-                        f'v={self.vertical} push={self.pushed and round(self.pushed)}')
+                        f'v={self.vertical} pulse={self.pulsed} shown={self.button} '
+                        f'push={self.pushed and round(self.pushed)}')
         return False
 
     def _pass(self, before, here, now):
