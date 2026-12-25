@@ -27,6 +27,7 @@ from tasks.combat.boss_catch import (
     BossCatchMixin,
     BossCatchOutcome,
     boss_bar,
+    boss_name_fits,
     boss_name_is_special,
     boss_name_ocr,
     is_boss_catchable,
@@ -35,7 +36,6 @@ from tasks.combat.boss_catch import (
 from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.daily.calls import quests_call
 from tasks.kibo.catch import KiboCatchUI
-from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.farm import (
     BOSS_DAILY_LIMIT,
     BOSS_WAIT_PREFER_SECONDS,
@@ -66,6 +66,8 @@ BOSS_FIGHT_TIMEOUT = 300
 # Team HP restored at a star node up to this ratio (max wait seconds)
 HEAL_HP_TARGET = 0.85
 HEAL_WAIT_SECONDS = 8.0
+# The name over its bar is looked for this long in `look_only`, two looks have to read it as the plain boss (seconds)
+LOOK_NAME_SECONDS = 3.
 # Days a boss is paused after hitting MaxLosses on two consecutive server days
 WEEK_PAUSE_DAYS = 7
 
@@ -192,9 +194,13 @@ class BossDailyState:
         self.last_max_loss_day.pop(bid, None)
         self.paused_until.pop(bid, None)
 
-    def record_loss(self, boss_id, max_losses=2, now=None):
+    def record_loss(self, boss_id, max_losses=2, now=None, beaten=True):
         """
-        Record one loss (`retreat` / `timeout`) for `boss_id`.
+        Record one loss for `boss_id`.
+
+        Args:
+            beaten (bool): The boss was too strong (`retreat` / `timeout`). A star-link that came to nothing ends its
+                tries of the day too, but two such days do not pause the boss for a week
 
         Returns:
             tuple[int, bool, str]: `(losses_today, skipped_today, paused_until_str)`
@@ -206,6 +212,8 @@ class BossDailyState:
         self.losses[bid] = count
         if count < cap:
             return count, False, ''
+        if not beaten:
+            return count, True, ''
 
         today = self.date
         today_d = _parse_day(today)
@@ -407,11 +415,14 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self.map_init(node.arrival_plane, node.landing)
         self.goto(Waypoint(tuple(node.position), threshold=3.2, timeout=15))
         self.ensure_on_foot()
+        active = None
         for _ in self.loop(timeout=HEAL_WAIT_SECONDS):
-            if not self.is_hp_bar() or self.hp_ratio() >= HEAL_HP_TARGET:
-                return True
-        active = self.hp_ratio() if self.is_hp_bar() else 1.0
-        return active >= FIELD_RETREAT_HP + 0.1
+            # The bar comes back a moment after the walk, without it nothing is known
+            if self.is_hp_bar():
+                active = self.hp_ratio()
+                if active >= HEAL_HP_TARGET:
+                    return True
+        return active is not None and active >= FIELD_RETREAT_HP + 0.1
 
     @staticmethod
     def boss_daily_should_catch(boss, action, catch_goal, catch_record):
@@ -447,15 +458,26 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                     break
         if bar is None:
             return BossCatchOutcome(status='none')
-        name = boss_name_ocr(self.device.image)
-        if boss_name_is_special(name, boss=boss):
-            self.control_release()
-            shot = mask_and_save_boss_screenshot(self.device.image)
-            self.farm_shiny_found('left', name, screenshot=shot)
-            self.field_retreat()
-            return BossCatchOutcome(status='shiny', shiny_name=name, screenshot=shot)
-        logger.info(f'BossDaily look-only: plain {boss.cn} ({name or "bar"}), leaving untouched')
+        plain = 0
+        wait = Timer(LOOK_NAME_SECONDS, count=4).start()
+        while 1:
+            name = boss_name_ocr(self.device.image)
+            if boss_name_is_special(name, boss=boss):
+                self.control_release()
+                shot = mask_and_save_boss_screenshot(self.device.image)
+                self.farm_shiny_found('left', name, screenshot=shot)
+                self.field_retreat()
+                return BossCatchOutcome(status='shiny', shiny_name=name, screenshot=shot)
+            plain += bool(boss_name_fits(name, boss))
+            if plain >= 2 or wait.reached():
+                break
+            self.device.screenshot()
         self.field_retreat()
+        if plain < 2:
+            # A special one may stand there: looked at again later, not done for the day
+            logger.warning(f'BossDaily look-only: name of {boss.cn} not read ({name!r}), looked at again later')
+            return BossCatchOutcome(status='none')
+        logger.info(f'BossDaily look-only: plain {boss.cn}, leaving untouched')
         return BossCatchOutcome(status='looked')
 
     def boss_daily_fight_spot(self, spot, action, catch_goal, catch_record, card, reserve, max_throws):
@@ -471,15 +493,14 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             BossCatchOutcome:
         """
         boss = spot.boss
+        # It fights on its own: against a special boss she only looks at or leaves as well
+        self.kibo_follower_away()
         if action == 'look_only':
             return self.boss_daily_look_spot(spot)
 
         if self.boss_daily_should_catch(boss, action, catch_goal, catch_record):
-            outcome = self.farm_boss_spot(spot, card, reserve, max_throws, 'abort')
-            if outcome.status == 'caught' and catch_record is not None and boss.pet:
-                catch_record.caught(boss.pet)
-                catch_record.save()
-            return outcome
+            # catch() writes the catch into the record itself
+            return self.farm_boss_spot(spot, card, reserve, max_throws, 'abort')
 
         shiny_info = {'name': '', 'screenshot': ''}
 
@@ -559,7 +580,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         init_ts = now_fn()
         boss_daily = BossDailyRecord.for_config(self.config, now=init_ts)
         boss_state = BossDailyState.for_config(self.config, now=init_ts)
-        catch_record = KiboCatchRecord.for_config(self.config) if action == 'catch_then_kill' else None
+        catch_record = self.kibo_catch_record() if action == 'catch_then_kill' else None
         farmed_by_kibo = self.boss_daily_kibo_farm_species()
 
         if sleep_fn is None:
@@ -728,27 +749,6 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                     logger.info(f'BossDaily: {spot.detail} reached {total}/{limit} today')
                 elif total >= slice_cap:
                     blocked.add(spot.key)
-            elif status in ('retreat', 'timeout'):
-                losses, skipped_today, paused_until = boss_state.record_loss(
-                    spot.boss.id, max_losses=max_losses, now=now_ts)
-                boss_state.save()
-                if paused_until:
-                    logger.warning(f'BossDaily: {spot.detail} lost {losses}/{max_losses} on two consecutive days, '
-                                   f'pausing until {paused_until}')
-                    done_day.add(spot.key)
-                    blocked.add(spot.key)
-                elif skipped_today:
-                    logger.warning(f'BossDaily: {spot.detail} lost {losses}/{max_losses} today ({status}), '
-                                   f'skipping for today')
-                    done_day.add(spot.key)
-                    blocked.add(spot.key)
-                else:
-                    logger.warning(f'BossDaily: {spot.detail} ended with {status} ({losses}/{max_losses} today)')
-                    state.ready[spot.key] = now_ts + WALK_RETRY
-                    state.resync[spot.key] = True
-                    state.save()
-                if status == 'retreat':
-                    self.boss_daily_team_ok(spot.plane)
             elif status in ('unproven', 'avoid'):
                 logger.warning(f'BossDaily: {spot.detail} left alone ({status}), skipping for today')
                 done_day.add(spot.key)
@@ -785,10 +785,31 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 logger.warning('奇波小屋已满，停止星结（不会自动放生）')
                 break
             else:
-                if hasattr(self, 'field_retreat'):
+                # Beaten back, out of time, or a star-link that came to nothing (missed, refused, escaped): each one
+                # counts, MaxLosses ends them for today
+                beaten = status in ('retreat', 'timeout')
+                if not beaten:
                     self.field_retreat()
-                state.ready[spot.key] = now_ts + WALK_RETRY
-                state.resync[spot.key] = True
+                losses, skipped_today, paused_until = boss_state.record_loss(
+                    spot.boss.id, max_losses=max_losses, now=now_ts, beaten=beaten)
+                boss_state.save()
+                if paused_until:
+                    logger.warning(f'BossDaily: {spot.detail} lost {losses}/{max_losses} on two consecutive days, '
+                                   f'pausing until {paused_until}')
+                    done_day.add(spot.key)
+                    blocked.add(spot.key)
+                elif skipped_today:
+                    logger.warning(f'BossDaily: {spot.detail} lost {losses}/{max_losses} today ({status}), '
+                                   f'skipping for today')
+                    done_day.add(spot.key)
+                    blocked.add(spot.key)
+                else:
+                    logger.warning(f'BossDaily: {spot.detail} ended with {status} ({losses}/{max_losses} today)')
+                    state.ready[spot.key] = now_ts + WALK_RETRY
+                    state.resync[spot.key] = True
+                    state.save()
+                if status == 'retreat':
+                    self.boss_daily_team_ok(spot.plane)
 
         state.save()
         boss_daily.save()

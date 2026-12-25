@@ -99,6 +99,7 @@ def _make_runner(tmp_path, monkeypatch, outcomes_by_boss, clock, strict=False, k
     monkeypatch.setattr(runner, 'special_after_fight', lambda: None)
     monkeypatch.setattr(runner, 'farm_marker', lambda sight: True)
     monkeypatch.setattr(runner, 'farm_shiny_found', lambda status, name, screenshot='': None)
+    monkeypatch.setattr(runner, 'field_retreat', lambda: None)
 
     visits = []
 
@@ -245,10 +246,15 @@ def test_catch_then_kill_switches_to_kill_at_catch_goal_and_always_kills_spiketa
     rec = KiboCatchRecord(ConfigFile(runner.config, 'kibo_catch', folder=str(tmp_path)))
 
     calls = []
-    monkeypatch.setattr(
-        runner, 'farm_boss_spot',
-        lambda spot, *a, **kw: calls.append(('catch', spot.boss.id)) or BossCatchOutcome(status='caught'),
-    )
+
+    def farm_boss_spot(spot, *a, **kw):
+        # catch() is what writes the record
+        calls.append(('catch', spot.boss.id))
+        rec.caught(spot.boss.pet)
+        return BossCatchOutcome(status='caught')
+
+    monkeypatch.setattr(runner, 'kibo_follower_away', lambda: calls.append('away'))
+    monkeypatch.setattr(runner, 'farm_boss_spot', farm_boss_spot)
     monkeypatch.setattr(
         runner, 'field_fight',
         lambda **kw: calls.append(('kill', kw['boss'].id)) or 'win',
@@ -258,7 +264,7 @@ def test_catch_then_kill_switches_to_kill_at_catch_goal_and_always_kills_spiketa
     butterfly = SimpleNamespace(boss=WorldBoss.instances[1001004], detail='WorldBoss 森彩灵蝶 (1001004)')
     spiketail = SimpleNamespace(boss=WorldBoss.instances[1001001], detail='WorldBoss 巨刺凶鸟 (1001001)')
 
-    # Before CatchGoal (goal=2): weakens & catches butterfly, incrementing KiboCatchRecord
+    # Before CatchGoal (goal=2): weakens & catches butterfly
     assert runner.boss_daily_fight_spot(butterfly, 'catch_then_kill', 2, rec, 'boss', 5, 5).status == 'caught'
     assert rec.count(500185) == 1
     assert runner.boss_daily_fight_spot(butterfly, 'catch_then_kill', 2, rec, 'boss', 5, 5).status == 'caught'
@@ -267,13 +273,16 @@ def test_catch_then_kill_switches_to_kill_at_catch_goal_and_always_kills_spiketa
     assert runner.boss_daily_fight_spot(butterfly, 'catch_then_kill', 2, rec, 'boss', 5, 5).status == 'died'
     # Uncatchable 巨刺凶鸟 always kills directly even in catch_then_kill
     assert runner.boss_daily_fight_spot(spiketail, 'catch_then_kill', 2, rec, 'boss', 5, 5).status == 'died'
-    assert calls == [('catch', 1001004), ('catch', 1001004), ('kill', 1001004), ('kill', 1001001)]
+    # The own kibo is put away before every one of them, it fights on its own
+    assert calls == ['away', ('catch', 1001004), 'away', ('catch', 1001004), 'away', ('kill', 1001004),
+                     'away', ('kill', 1001001)]
 
 
 def test_kill_mode_rejects_nearby_mob_win_without_boss_hp_bar(monkeypatch):
     runner = BossDaily.__new__(BossDaily)
     runner.config = _DummyConfig()
     runner.device = _DummyDevice()
+    monkeypatch.setattr(runner, 'kibo_follower_away', lambda: None)
     monkeypatch.setattr(runner, 'field_fight', lambda **kw: 'win')
     # Simulate field_boss_result rejecting a win where the boss HP bar never appeared
     monkeypatch.setattr(runner, 'field_boss_result', lambda res, boss: 'none')
@@ -353,3 +362,95 @@ def test_unresolved_world_gate_skips_immediately_and_continues_round_two(tmp_pat
     assert cleared == 1
     assert bstate.skip_reason(1001001, now=clock[0]) == 'world_gate:1800017'
     assert [v[0] for v in visits] == [1001002]
+
+
+def _sweep(runner, clock, bosses, **kwargs):
+    kwargs = {'clears_per_boss': 1, 'action': 'kill', **kwargs}
+    return runner.boss_daily_sweep(
+        boss_names=bosses,
+        now_fn=lambda: clock[0],
+        sleep_fn=lambda sec: clock.__setitem__(0, clock[0] + sec),
+        **kwargs)
+
+
+def test_star_links_that_catch_nothing_end_for_the_day_without_a_week_of_pause(tmp_path, monkeypatch):
+    clock = [_ts(2026, 12, 25)]
+    outcomes = {1001004: [BossCatchOutcome(status='missed') for _ in range(9)]}
+    runner, state, _, bstate, _, visits = _make_runner(tmp_path, monkeypatch, outcomes, clock)
+    # The day before ended the same way
+    bstate.last_max_loss_day[1001004] = '2026-12-24'
+    for _ in range(6):
+        _sweep(runner, clock, ('WorldBoss_1001004',), action='catch_then_kill', max_losses=2)
+        clock[0] += 400
+    assert len(visits) == 2
+    assert runner.boss_daily_all_done is True
+    assert bstate.skip_reason(1001004, max_losses=2, now=clock[0]) == 'losses 2/2 today'
+    assert not bstate.paused_until
+
+
+def test_a_way_that_fails_is_counted_over_the_runs_of_the_day(tmp_path, monkeypatch):
+    clock = [_ts(2026, 12, 25)]
+    runner, state, _, _, _, visits = _make_runner(tmp_path, monkeypatch, {}, clock)
+    walks = []
+    monkeypatch.setattr(runner, 'farm_goto_spot', lambda spot: walks.append(spot.boss.id) and False)
+    monkeypatch.setattr(runner, 'nav_gate_at', lambda plane, position: None)
+    for _ in range(6):
+        # One boss left: the run ends before the second try, which is due only after WALK_RETRY
+        _sweep(runner, clock, ('WorldBoss_1001002',))
+        clock[0] += 400
+    assert walks == [1001002, 1001002]
+    assert runner.boss_daily_all_done is True
+    assert visits == []
+
+
+def _look_runner(monkeypatch, names):
+    from tasks.combat import boss_daily
+    runner = BossDaily.__new__(BossDaily)
+    runner.config = _DummyConfig()
+    runner.device = _DummyDevice()
+    done = []
+    reads = iter(names)
+    monkeypatch.setattr(boss_daily, 'boss_bar', lambda image: 1.)
+    monkeypatch.setattr(boss_daily, 'boss_name_ocr', lambda image: next(reads, names[-1]))
+    monkeypatch.setattr(boss_daily, 'LOOK_NAME_SECONDS', 0.)
+    monkeypatch.setattr(boss_daily, 'mask_and_save_boss_screenshot', lambda image: '')
+    monkeypatch.setattr(runner, 'kibo_follower_away', lambda: done.append('away'))
+    monkeypatch.setattr(runner, 'control_release', lambda: None)
+    monkeypatch.setattr(runner, 'field_retreat', lambda: done.append('retreat'))
+    monkeypatch.setattr(runner, 'farm_shiny_found', lambda status, name, screenshot='': done.append(name))
+    spot = SimpleNamespace(boss=WorldBoss.instances[1001004], detail='WorldBoss 森彩灵蝶 (1001004)')
+    return runner.boss_daily_fight_spot(spot, 'look_only', 5, None, 'boss', 5, 5).status, done
+
+
+def test_look_only_is_done_for_the_day_only_with_the_name_read(monkeypatch):
+    assert _look_runner(monkeypatch, ['', '森彩灵蝶', '森彩灵蝶']) == ('looked', ['away', 'retreat'])
+    # Not read, or read once: a special one may stand there
+    assert _look_runner(monkeypatch, ['']) == ('none', ['away', 'retreat'])
+    assert _look_runner(monkeypatch, ['森彩灵蝶', '']) == ('none', ['away', 'retreat'])
+    # Special on the second look
+    assert _look_runner(monkeypatch, ['', '异色森彩灵蝶']) == ('shiny', ['away', '异色森彩灵蝶', 'retreat'])
+
+
+def test_not_healed_as_long_as_the_hp_bar_is_away(monkeypatch):
+    runner = BossDaily.__new__(BossDaily)
+    runner.device = _DummyDevice()
+    node = SimpleNamespace(kind='star_node', position=(0., 0.), landing=(0., 0.), cn='星脉节点', arrival_plane=100000)
+    monkeypatch.setattr(runner, 'world_teleports', lambda plane: [node])
+    monkeypatch.setattr(runner, 'teleport', lambda node: True)
+    monkeypatch.setattr(runner, 'map_init', lambda plane, position: None)
+    monkeypatch.setattr(runner, 'goto', lambda waypoint: None)
+    monkeypatch.setattr(runner, 'ensure_on_foot', lambda: None)
+    monkeypatch.setattr(runner, 'loop', lambda timeout: iter(range(5)))
+    looks, now = [], [None]
+
+    def is_hp_bar():
+        now[0] = looks.pop(0)
+        return now[0] is not None
+
+    monkeypatch.setattr(runner, 'is_hp_bar', is_hp_bar)
+    monkeypatch.setattr(runner, 'hp_ratio', lambda: now[0])
+    looks[:] = [None, None, .3, .5, .9]
+    assert runner.boss_daily_heal_at_star_node(100000) is True
+    assert now[0] == .9
+    looks[:] = [None] * 5
+    assert runner.boss_daily_heal_at_star_node(100000) is False
