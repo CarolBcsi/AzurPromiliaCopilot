@@ -137,6 +137,50 @@ def test_a_swap_is_flown_to_before_the_next_one():
     assert pilot.left == 1 << 1
 
 
+def _without_ways(seeds, never=0):
+    """A pilot at the start of the course, and what was searched for. No way is found until ways[0] is True"""
+    pilot = _pilot(Planner(course(), seeds), [5.])
+    pilot.motion.place, pilot.motion.time = (0., 0.), 5.
+    pilot.planner.never = never
+    ways, asked, search = [False], [], pilot.planner.search
+
+    def searched(node, left, **kwargs):
+        asked.append(left)
+        return search(node, left, **kwargs) if ways[0] else None
+
+    pilot.planner.search = searched
+    pilot.wait = lambda seconds: None
+    pilot._loose = lambda *args, **kwargs: None
+    pilot.feet.search = lambda place: None
+    return pilot, ways, asked
+
+
+def test_plans_without_a_way_give_no_seed_up():
+    # The last one is a seed without a way from the start (20010), and plans fail at three places
+    seeds = [(3. + n, (-1) ** n * 2., .6) for n in range(5)] + [(3., -6., 30.)]
+    pilot, ways, asked = _without_ways(seeds, never=1 << 5)
+    for _ in range(4):
+        assert pilot.plan() is None
+    ways[0] = True
+    way = pilot.plan()
+    assert asked == [0b111111] * 5
+    assert way.left == 1 << 5
+
+
+def test_a_seed_she_was_never_at_is_not_swapped_for_a_taken_one():
+    seeds = [(4., 0., .6), (6., 1., .6), (7., 2., .6)]
+    pilot, _, _ = _without_ways(seeds)
+    # The first is taken, the way there led past the others
+    pilot.booked, pilot.left = [[0, .5, [(5.5, 1.)]]], 0b110
+    for _ in range(4):
+        assert pilot.plan() is None
+    assert pilot.left == 0b110
+    # She was at the second one and it does not count: that one is it, though there is no way to the third
+    pilot.tries[1] = 2
+    pilot.plan()
+    assert pilot.left == 0b101
+
+
 def test_she_waits_for_the_end_when_no_way_leads_to_the_last_one():
     plan = Planner(course(), [*SEEDS[:2], (3., -6., 30.)])
     assert plan.first((0., 0.)).left == plan.never == 1 << 2

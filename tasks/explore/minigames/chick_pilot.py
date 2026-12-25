@@ -173,6 +173,8 @@ class Pilot:
         self.booked = []
         # How often she was at a seed that did not count
         self.tries = [0] * len(planner.seeds)
+        # Plans without a way to anything while a seed was left
+        self.blocked = [0] * len(planner.seeds)
         # Where and when something was in her way
         self.held = []
         # The counter as read last
@@ -295,15 +297,17 @@ class Pilot:
 
     def _mixed_up(self):
         """
-        She was at every seed that is left and none counts: one of them she took before, and another one was crossed out
-        for it. 10104 12-25: she took one on the way down through a roof, one on the roof was crossed out, and she
-        stood 68 s where nothing was any more. The most likely of them is there again.
+        She was at every seed that is left, or finds no way there, and none counts: one of them she took before, and
+        another one was crossed out for it. 10104 12-25: she took one on the way down through a roof, one on the roof
+        was crossed out, and she stood 68 s where nothing was any more. The most likely of them is there again.
         """
         left = [q for q in range(self.total) if self.left & ~self.planner.never & 1 << q]
-        if min((self.tries[q] for q in left), default=0) < TRIES:
+        if min((self.tries[q] + self.blocked[q] for q in left), default=0) < TRIES:
             return
         swaps = []
         for q in left:
+            if self.tries[q] < TRIES:
+                continue
             for n, (other, gap, way) in enumerate(self.booked):
                 beside = min(math.dist(p, self.planner.seeds[q][:2]) for p in way)
                 if beside < ASTRAY:
@@ -563,8 +567,8 @@ class Pilot:
                 self.inside.pop(q, None)
         self._mixed_up()
         left = [q for q in range(self.total) if self.left >> q & 1]
-        # What does not count again and again comes last
-        few = min(self.tries[q] for q in left) + 2
+        # What does not count again and again comes last. She never gets to one without a way from the start
+        few = min((self.tries[q] for q in left if not self.planner.never >> q & 1), default=0) + 2
         left = sum(1 << q for q in left if self.tries[q] <= few)
         way = None if node is None else self.planner.search(node, left, beam=2, aloft=begun - self.up)
         if way is None or not way.steps:
@@ -574,9 +578,9 @@ class Pilot:
                 self.stop()
                 self.wait(1.)
                 return None
-            # No way counts as a try: else one she cannot get to keeps the others from being swapped
+            # Else one she cannot get to keeps the others from being swapped
             for q in range(self.total):
-                self.tries[q] += self.left & ~self.planner.never & 1 << q > 0
+                self.blocked[q] += self.left >> q & 1
             # What was blocked may have been a mistake, and so may the floor she is thought to be on
             if self.planner.ways.changed:
                 self.planner.ways.unblock()
