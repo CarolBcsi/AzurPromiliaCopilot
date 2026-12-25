@@ -1430,8 +1430,9 @@
     "MapOrder": {
       "zh-CN": {
         "name": "地图顺序",
-        "help": "先抓哪张大地图。完成度最低 = 新芽山谷和弗利斯城邦里，「星结奇波」完成比例低的那张先抓",
+        "help": "先抓哪张大地图。最快 = 按营地、路程和已经星结过的种类估算，每分钟能抓到更多新种类的那张先抓。完成度最低 = 新芽山谷和弗利斯城邦里，「星结奇波」完成比例低的那张先抓",
         "option_i18n": {
+          "fastest": "新种类抓得最快的先抓",
           "lowest": "完成度最低的先抓",
           "valley": "先新芽山谷",
           "city": "先弗利斯城邦"
@@ -1439,8 +1440,9 @@
       },
       "en-US": {
         "name": "Map Order",
-        "help": "Which map comes first. Lowest = the one of 新芽山谷 and 弗利斯城邦 with the smaller share of 星结奇波 done",
+        "help": "Which map comes first. Fastest = the one with more new species a minute, estimated from the camps, the way and what you have star-linked. Lowest = the one of 新芽山谷 and 弗利斯城邦 with the smaller share of 星结奇波 done",
         "option_i18n": {
+          "fastest": "Fastest for new species first",
           "lowest": "Lowest progress first",
           "valley": "新芽山谷 first",
           "city": "弗利斯城邦 first"
@@ -1448,8 +1450,9 @@
       },
       "ja-JP": {
         "name": "マップ優先順",
-        "help": "先に回るマップです。「達成率が低いマップを優先」は、芽吹の谷と都市国家フリスのうち「キボとスターリンク」の達成率が低いほうから回ります。",
+        "help": "先に回るマップです。「新しい種類を早く捕まえられるマップを優先」は、群れの場所・移動距離・スターリンク済みの種類から、1分あたりに捕獲できる新しいキボが多いほうを先に回ります。「達成率が低いマップを優先」は、芽吹の谷と都市国家フリスのうち「キボとスターリンク」の達成率が低いほうから回ります。",
         "option_i18n": {
+          "fastest": "新しい種類を早く捕まえられるマップを優先",
           "lowest": "達成率が低いマップを優先",
           "valley": "芽吹の谷を優先",
           "city": "都市国家フリスを優先"

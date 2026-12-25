@@ -108,14 +108,14 @@ class KiboCatch(a.GroupBase):
 
 LITERAL_KiboCollect_Scope = t.Literal['all', 'explore']
 LITERAL_KiboCollect_Area = t.Literal['all', 'valley', 'village', 'city']
-LITERAL_KiboCollect_MapOrder = t.Literal['lowest', 'valley', 'city']
+LITERAL_KiboCollect_MapOrder = t.Literal['fastest', 'lowest', 'valley', 'city']
 
 
 class KiboCollect(a.GroupBase):
     Scope: LITERAL_KiboCollect_Scope = 'all'
     Goal: e.Annotated[int, m.Meta(ge=1, le=5)] = 5
     Area: LITERAL_KiboCollect_Area = 'all'
-    MapOrder: LITERAL_KiboCollect_MapOrder = 'lowest'
+    MapOrder: LITERAL_KiboCollect_MapOrder = 'fastest'
     Card: LITERAL_KiboCatch_Card = 'cheapest'
     WildEggs: bool = True
     Bosses: bool = False

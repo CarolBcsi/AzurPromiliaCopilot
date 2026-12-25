@@ -278,6 +278,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Star-links every species once, then up to five of each (the first five pay 星识经验). For the exploration panel alone, set Catches per Species to 1.
 - A hatched kibo counts as one star-link of its species; whether an evolved one does is not known yet. The first run reads the count of each species from the codex, about 10 seconds each.
 - Goes first where the most species never star-linked are for the least travel, those that raise 探索度 most before others. On the way it only hits back at enemies it can confirm as ordinary.
+- With several maps it starts with the one that brings more new species a minute ("Map Order").
 - While wild kibo eggs can still hatch a species never star-linked, it picks up those close to a stop, and the others in the time left ("Pick Up Wild Kibo Eggs", can be turned off).
 - 环影猴, 铁鬃霸主 and a few others exist in the wild only as a world elite or boss. With "Catch Kibo Only World Bosses Have" on, one never star-linked is fought down to the HP it can be caught at and then caught: once per species, two tries a day at most (off by default).
 - The kibo of some camps change: by day and by night, and once 群星的试炼·一 is done evolved ones such as 炎灼角羊 and 霜灵偶 appear there. Until then the log says so.

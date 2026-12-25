@@ -255,7 +255,7 @@ def collect_settings_changed(config):
 def collect_planes(order, counts, area='all'):
     """
     Args:
-        order (str): 'lowest', 'valley' or 'city'
+        order (str): 'lowest', 'valley' or 'city'; 'fastest' as 'lowest', see KiboCollectMixin.collect_fastest()
         counts (callable): KiboSpecies id -> star-link catches or None
         area (str): Key of AREAS
 
@@ -706,7 +706,8 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             self.collect_boss(boss)
         self.kibo_collect(
             catchable, goal=goal, card=config.Card, reserve=config.CardReserve,
-            planes=collect_planes(config.MapOrder, self.kibo_catch_record().count, config.Area))
+            planes=collect_planes(config.MapOrder, self.kibo_catch_record().count, config.Area),
+            fastest=config.MapOrder == 'fastest')
         self.kibo_box_full |= full
         if self._farm_full:
             # Their own number, from their codex pages. One the codex does not have was never caught, that was another
