@@ -6,8 +6,9 @@ from types import SimpleNamespace
 import pytest
 
 from tasks.combat import objective as module
-from tasks.combat.objective import (AFTER_VARY, CHAIN_SHOTS, FULL_WAIT, HOLD_KEEP, MOVE_EVERY, Objective,
-                                    ObjectiveFight, match_objective, match_objective_cut)
+from tasks.combat.objective import (AFTER_VARY, CHAIN_FULL, CHAIN_SHOTS, FULL_WAIT, HOLD_KEEP, MOVE_EVERY,
+                                    OBJECTIVE_READ_REACT, Objective, ObjectiveFight, match_objective,
+                                    match_objective_cut)
 
 AMMO = '施放星鸣技造成超限伤害后，可填充弹药'
 SHOTS = '连按或长按攻击键，施放整套强化普攻连段'
@@ -90,8 +91,31 @@ class TestFull:
         assert set(moves) == {'wait'} and not touches
         # An attack chain now and then, never the move itself again
         moves, touches = lesson.play(60)
-        assert set(touches) == {('chain', CHAIN_SHOTS)}
+        assert set(touches) == {('chain', CHAIN_FULL)}
         assert len(touches) == 60 / MOVE_EVERY['full']
+
+    @pytest.mark.parametrize('done, every', [(0, OBJECTIVE_READ_REACT), (1, 1)])
+    def test_read_again(self, monkeypatch, done, every):
+        # A dodge step is read seldom while it waits for a wind-up, a full one each second: 闪避反制's three full steps
+        # were on screen for the 6 s between two reads (logs of 12-17 to 12-25)
+        now, reads = [0.], []
+        monkeypatch.setattr(module, 'time', SimpleNamespace(time=lambda: 1000. + now[0]))
+        text = '敌人攻击时，在恰当的时机进行闪避，触发完美闪避'
+
+        def read(image):
+            reads.append(now[0])
+            return Objective(text, done, 1, match_objective(f'{text} 0/1'), f'{done}/1')
+
+        monkeypatch.setattr(module, 'read_objective', read)
+        fight = ObjectiveFight()
+        fight.device = SimpleNamespace(image=None)
+        monkeypatch.setattr(fight, 'match_white', lambda asset: True, raising=False)
+        monkeypatch.setattr(fight, 'objective_advanced', lambda: None)
+        fight.objective_reset()
+        while now[0] < 13:
+            fight.objective_update()
+            now[0] += 1
+        assert reads == list(range(0, 13, int(every)))
 
     def test_not_full(self, lesson):
         lesson.show(AMMO, 1, 2)

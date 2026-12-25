@@ -65,9 +65,10 @@ FOLLOWUP_GAP = 550
 CHAIN_SHOTS = 14
 # A move after some attacks that is not counted: one attack more, one less, among the tries of the number in the words
 AFTER_VARY = (0, 0, 0, 1, -1)
-# A step whose count is full waits for the game to go on, seconds without a touch. Most went on after 1 to 13 s, 1/1 of
-# 施放星鸣技造成超限伤害后 (红宝石) never did in four lessons while the skill was pressed on and on (live 12-18, 12-25)
-FULL_WAIT = 4.
+# A step whose count is full waits for the game to go on, seconds without a touch. 20 of 21 in the logs went on by
+# themselves after 1.6 to 8.9 s, 红宝石's first one after 13.8 s; her 1/1 of 施放星鸣技造成超限伤害后 never did in four
+# lessons while the skill was pressed on and on (live 12-18, 12-25)
+FULL_WAIT = 15.
 # The second line of a goal that wraps (the link 重新观看引导 below it at y ~163)
 OCR_OBJECTIVE_NEXT = Ocr((24, 133, 640, 155), name='OCR_OBJECTIVE_NEXT')
 # Seconds between two tries of a move that the game may not take at once (a switch has a cooldown, 切换角色冷却中)
@@ -116,6 +117,14 @@ class Objective:
             str: What tells one step from another: the words of its row, else its first words
         """
         return self.flat if self.keyword is not None else self.flat[:STEP_CHARS]
+
+    @property
+    def full(self):
+        """
+        Returns:
+            bool: If the step is done as often as it asks for
+        """
+        return 0 < self.total <= self.done
 
     @property
     def words(self):
@@ -477,7 +486,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         every = OBJECTIVE_READ_EVERY
         if self.objective is not None:
             action = objective_action(self.objective.words)
-            if action is not None and action.move == 'react':
+            if action is not None and action.move == 'react' and not self.objective.full:
                 # Waiting for a wind-up: a read of the line takes 0.3-1 s, the ring shows for ~0.5 s
                 every = OBJECTIVE_READ_REACT
         if now - self._objective_read_at < every:
@@ -527,7 +536,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             self.control_release()
         if now - self._objective_full_at < FULL_WAIT or not self._objective_due('full'):
             return 'wait'
-        self.tech_chain(taps=CHAIN_SHOTS)
+        self.tech_chain(taps=CHAIN_FULL)
         logger.info('Objective move: chain, its step is full')
         return 'chain'
 
@@ -550,7 +559,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         if move == 'walk':
             self._objective_walking = True
             return f'walk:{self.marker_walk_step()}'
-        if 0 < objective.total <= objective.done:
+        if objective.full:
             return self._objective_full()
         if move == 'take_hit':
             # Close to the enemy, no move of her own but a hit now and then to keep it at her
