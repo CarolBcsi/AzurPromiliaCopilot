@@ -125,7 +125,7 @@ MAINTENANCE_NOW = (
 UPDATE_WORDS = (
     '重启游戏完成更新', '请手动重启游戏',
     'アップデートを完了するには', '再起動し更新を完了', '手動でゲームを再起動')
-DISCONNECT_WORDS = ('断开连接', '重新登录', '接続が切断', '再度ログイン')
+DISCONNECT_WORDS = ('断开连接', '重新登录', '接続が切断', '再度ログイン', '通信がタイムアウト')
 # The reason of a lost connection, errorCode table: 该账号已在其它设备上登录, 重复登录; words table: 你被挤掉了 (the JP
 # client says only 接続が切断されました there)
 OTHER_DEVICE_WORDS = (
