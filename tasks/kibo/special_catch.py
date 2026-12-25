@@ -820,7 +820,7 @@ class SpecialKiboCatch(KiboCatch):
             in: page_main
         """
         for _ in self.loop(timeout=FIGURE_SECONDS, skip_first=False):
-            icon = minimap_special(self.device.image)
+            icon = minimap_special(self.device.image, near=True)
             if icon is not None or not is_riding(self.device.image):
                 return icon
         return None
@@ -968,10 +968,13 @@ class SpecialKiboCatch(KiboCatch):
         self.SPECIAL_WATCH = self._special_checking = True
         try:
             near, teleport = self.special_layer_start(plane, place, row.get('y'), CHECK_METRES)
+            # Over deep ground its marker shows from the air already: she would get off there, below it
+            self.SPECIAL_WATCH = self._special_checking = near >= CHECK_METRES
             arrived = self.kibo_goto(plane, place, threshold=near, height=row.get('y'), allow_teleport=teleport)
             here = self.minimap.position if self.minimap.plane == plane else None
             if not arrived and row.get('y') is not None and (here is None or distance(here, place) > CHECK_METRES):
                 # No way to that layer: from another one of this map it may show
+                self.SPECIAL_WATCH = self._special_checking = True
                 self.kibo_goto(plane, place, threshold=CHECK_METRES)
         except SpecialSeen as e:
             sight = e.args[0]
@@ -1011,7 +1014,8 @@ class SpecialKiboCatch(KiboCatch):
         marker = self.special_marker(seconds=FIGHT_HIDES)
         self.special_here()
         if marker is None:
-            icon = minimap_special(self.device.image)
+            # Close to it only the minimap shows it (live 12-25: 8 m from it and 22 m below it, "gone")
+            icon = self.special_figure()
             return None if icon is None else self.special_sight_of(icon, on_minimap=True)
         sight = self.special_sight_of(marker)
         if sight.on_minimap is not None and not sight.on_rim:
@@ -1109,7 +1113,7 @@ class SpecialKiboCatch(KiboCatch):
         Returns:
             MinimapSpecial | None: _special_at is set if she is on the map
         """
-        icon = None if self._rare else minimap_special(self.device.image)
+        icon = None if self._rare else minimap_special(self.device.image, near=True)
         if icon is None:
             return None
         here = self.minimap.position
@@ -1389,9 +1393,43 @@ class SpecialKiboCatch(KiboCatch):
         known = self.nav_height_here(here)
         layer, hers, floats = kibo_layer(
             layers(here, LAYER_RADIUS / 2), layers(place, radius), layers(place, REACH_RADIUS), up, known=known)
-        if hers is not None and abs(up) > TRAVEL_METRES and (known is None or abs(hers - known) > LAYER_FIT):
+        if hers is not None and abs(up) >= HEIGHT_METRES and (known is None or abs(hers - known) > LAYER_FIT):
             self.nav_height_set(hers, here)
         return layer, floats
+
+    def special_up(self, here, metres, steep):
+        """
+        Its height, where its marker told the metres and only its figure on the minimap the place (_special_at).
+
+        Args:
+            here (tuple[float, float]): Where she stands
+            metres (float): By its marker
+            steep (str): 'up' or 'down'
+        """
+        height = math.sqrt(max(metres ** 2 - distance(here, self._special_at) ** 2, 0.))
+        self._special_height = 0. if height < HEIGHT_METRES else height if steep == 'up' else -height
+        self._special_y, floats = self.special_layer(here, self._special_at, self._special_height)
+        self.special_out_of_reach(here, floats)
+
+    def special_below_it(self, plane, here, place, height):
+        """
+        Args:
+            plane (int): The map
+            here (tuple[float, float]): Where she stands
+            place (tuple[float, float]): Where the kibo is
+            height (float): Of the ground there
+
+        Returns:
+            bool: If she may stand under or beside that ground: a short flight ends at the stone below it or on a ledge
+                (live 12-25: 12 m below the deck of a bridge, "arrived")
+        """
+        mesh = getattr(self.nav_walk(plane), 'mesh', None)
+        if mesh is None or distance(here, place) > TRAVEL_METRES:
+            return False
+        known = self.nav_height_here(here)
+        lowest = [known] if known is not None else [
+            float(mesh.height(t, here)) for t in mesh.candidates(here, radius=LAYER_RADIUS)]
+        return bool(lowest) and min(lowest) < height - HEIGHT_METRES
 
     def special_layer_start(self, plane, place, height, metres, teleport=True):
         """
@@ -1414,8 +1452,10 @@ class SpecialKiboCatch(KiboCatch):
             return near, teleport
         logger.info(f'Special kibo: deep ground round its place, the way ends within {near:.0f} m')
         here = self.world_position(toward=(plane, place))
-        start = self.world_start(plane, place, here[1] if here is not None and here[0].id == plane else None,
-                                 radius=near, height=height)
+        here = here[1] if here is not None and here[0].id == plane else None
+        # From a landing it is flown to from above
+        start = self.world_start(plane, place, here, radius=near, height=height,
+                                 landing=here is not None and self.special_below_it(plane, here, place, height))
         if start is not None and start.kind == 'teleport':
             self.special_follower_away()
         return near, start is None
@@ -1556,7 +1596,7 @@ class SpecialKiboCatch(KiboCatch):
         last = 0.
         behind = False
         sides = set()
-        placed = False
+        placed = risen = False
         gone_to = self._special_at is None
         travelled = layered = False
         steep = ''
@@ -1692,6 +1732,9 @@ class SpecialKiboCatch(KiboCatch):
                     self.special_step('placed from the mount')
                     self.special_ride()
                     ridden = self._special_ridden or None
+                    if self._special_ridden is None and self._special_at is not None and self.minimap.position:
+                        # So close to it only its figure shows from the mount
+                        self.special_up(self.minimap.position, metres, steep)
                     if ridden:
                         steep = ridden.steep
                         bearing, metres, camera = self.special_ride_from_here(ridden)
@@ -1711,8 +1754,12 @@ class SpecialKiboCatch(KiboCatch):
                             f'{self._special_height:+.0f} m'
                             + (f', on the ground at {self._special_y:.0f} m' if self._special_y is not None else '')
                             + (', out of reach' if self._special_floats else ''))
-                if self._special_y is not None and abs(self._special_height) > TRAVEL_METRES and not layered:
-                    # On another layer of the map: flown to once, or by a teleport, which brings out the own kibo
+                if self._special_y is not None and not layered and (
+                        abs(self._special_height) > TRAVEL_METRES or self._special_height > 0 and (
+                            risen or self.nav_has_roof_above(self.minimap.plane, here,
+                                                             self._special_y - self._special_height))):
+                    # On another layer of the map: flown to once, or by a teleport, which brings out the own kibo. So is
+                    # one above a roof, or where the short way up did not lead to it
                     layered = True
                     self.special_step(f'to its layer {self._special_height:+.0f} m')
                     near, teleport = self.special_layer_start(
@@ -1723,6 +1770,7 @@ class SpecialKiboCatch(KiboCatch):
                     self.ensure_on_foot()
                     self.special_follower_away()
                     continue
+                risen = risen or self._special_height > 0
                 if not self.world_goto(self.minimap.plane, self._special_at, threshold=CATCH_METRES / 2,
                                        height=self._special_y if self._special_y is not None else height,
                                        allow_teleport=False):

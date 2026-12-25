@@ -355,7 +355,7 @@ class TestCheck:
         monkeypatch.setattr(main, 'special_marker', lambda seconds=1.2: looks.pop(0) if looks else None)
         monkeypatch.setattr(main, 'special_here', lambda: None)
         monkeypatch.setattr(main, 'ensure_on_foot', lambda: True)
-        monkeypatch.setattr(special_catch, 'minimap_special', lambda image: None)
+        monkeypatch.setattr(special_catch, 'minimap_special', lambda image, near=False: None)
 
         def world_goto(plane, position, **kwargs):
             assert main.SPECIAL_WATCH and not kwargs['allow_teleport']

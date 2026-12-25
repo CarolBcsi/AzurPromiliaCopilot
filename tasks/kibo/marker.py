@@ -81,6 +81,11 @@ MINIMAP_DOUBT = 0.6
 # Pixels from the player: a kibo farther than the minimap shows stands here. 54.9 to the west to 59.3 to the east on the
 # 27 pictures of 12-22 to 12-25, the farthest one in between was at 38.2
 MINIMAP_RIM = 53.
+# Next to her its figure lies on her arrow, and the ring runs over it: 0.55 to 0.78 within 12 px of her on the pictures
+# of 12-25 13:34, a sign of the map there 0.58 at most. So near it is looked for only by who knows that one is about:
+# from this similarity on, so many px round her
+MINIMAP_NEAR_SIMILARITY = 0.64
+MINIMAP_NEAR = 20
 MINIMAP_FIRST_SCALES = (0.29,)
 MINIMAP_FIRST_CANDIDATES = 4
 # The marker above the crosshair while a kibo is locked: the ring and the rate of the lock cover its lower part, the
@@ -342,12 +347,13 @@ class MinimapSpecial:
         return math.hypot(*self.offset) >= MINIMAP_RIM
 
 
-def minimap_special(image):
+def minimap_special(image, near=False):
     """
     The figure on the minimap, for a kibo whose marker on the screen is hidden or missed.
 
     Args:
         image (np.ndarray): World HUD, RGB 1280x720
+        near (bool): One is known to be about: on the mount it is also looked for on her arrow
 
     Returns:
         MinimapSpecial | None:
@@ -359,7 +365,14 @@ def minimap_special(image):
              for corner in _candidates(window, MINIMAP_FIRST_SCALES, 1, MINIMAP_FIRST_CANDIDATES, FIRST_SIMILARITY)]
     score, (x, y) = max(found, default=(0., (0., 0.)))
     if score < MINIMAP_SIMILARITY:
-        return None
+        if not near or not is_riding(image):
+            return None
+        h, w = _colour_template(MINIMAP_SCALES[-1])[0].shape[:2]
+        dx, dy = MINIMAP_CENTER_OFFSET
+        corner = round(cx + dx - w / 2) - x0, round(cy + dy - h / 2) - y0
+        score, (x, y) = _best(window, corner, MINIMAP_SCALES, margin=MINIMAP_NEAR)
+        if score < MINIMAP_NEAR_SIMILARITY:
+            return None
     best = MinimapSpecial((x0 + x, y0 + y), score)
     logger.info(f'Special kibo on the minimap: {best}')
     return best
