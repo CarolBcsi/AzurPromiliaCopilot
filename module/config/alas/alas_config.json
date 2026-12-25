@@ -102,6 +102,56 @@
         "value": "MaaTouch",
         "option": ["ADB", "MaaTouch"]
       }
+    },
+    "EmulatorStart": {
+      "AutoStart": {
+        "task": "Alas",
+        "group": "EmulatorStart",
+        "arg": "AutoStart",
+        "dt": "checkbox",
+        "value": true
+      },
+      "WaitMinutes": {
+        "task": "Alas",
+        "group": "EmulatorStart",
+        "arg": "WaitMinutes",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 1,
+        "le": 30
+      },
+      "RestartOpened": {
+        "task": "Alas",
+        "group": "EmulatorStart",
+        "arg": "RestartOpened",
+        "dt": "checkbox",
+        "value": false
+      }
+    },
+    "EmulatorInfo": {
+      "Emulator": {
+        "task": "Device",
+        "group": "EmulatorInfo",
+        "arg": "Emulator",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "MuMuPlayer12", "LDPlayer9", "BlueStacks5", "NoxPlayer", "MEmuPlayer"]
+      },
+      "Name": {
+        "task": "Device",
+        "group": "EmulatorInfo",
+        "arg": "Name",
+        "dt": "input",
+        "value": ""
+      },
+      "Path": {
+        "task": "Device",
+        "group": "EmulatorInfo",
+        "arg": "Path",
+        "dt": "input-line",
+        "value": "",
+        "layout": "vert"
+      }
     }
   },
   "card-Alas-ErrorHandling": {

@@ -26,9 +26,9 @@ from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
 from module.exception import (
-    BrowserInUseError, CloudChannelError, EmulatorNotRunningError, GameBugError, GameMaintenanceError,
-    GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError, GameUpdateError,
-    GuideWaitsError, OtherDeviceError)
+    BrowserInUseError, CloudChannelError, EmulatorNotRunningError, EmulatorStartError, GameBugError,
+    GameMaintenanceError, GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError,
+    GameUpdateError, GuideWaitsError, OtherDeviceError)
 
 # Failures in a row that are retried at once
 RETRY = 1
@@ -88,6 +88,8 @@ def reason_of(error):
     Returns:
         str:
     """
+    if isinstance(error, EmulatorStartError):
+        return error.key
     for cls, reason in REASONS:
         if isinstance(error, cls):
             return reason

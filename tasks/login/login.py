@@ -683,10 +683,9 @@ class Login(UI):
     @alasio_task('RestartDevice')
     def restart_device(self):
         logger.info('Reconnect device')
-        if hasattr(self.device, 'reconnect'):
-            self.device.reconnect()
-        else:
-            self.device.adb_reconnect()
+        if self.device.reconnect():
+            # The emulator was opened for it
+            self.config.task_call('RestartGame')
         self.config.task_delay(server_update='04:00')
 
     @alasio_task('StopGame')
@@ -695,7 +694,7 @@ class Login(UI):
 
     @alasio_task('StopDevice')
     def stop_device(self):
-        # APC does not manage the emulator process, stopping the game is what it can do
+        # The emulator stays open: whether APC or the player opened it, others may use it
         self.app_stop()
 
     @alasio_task('GotoMain')

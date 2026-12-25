@@ -11,7 +11,7 @@ from module.base.button import get_button
 from module.device.app_control import AppControl
 from module.device.control import Control
 from module.device.screenshot import Screenshot
-from module.exception import GameNotRunningError, GameStuckError, GameTooManyClickError
+from module.exception import EmulatorNotRunningError, GameNotRunningError, GameStuckError, GameTooManyClickError
 
 
 def show_function_call():
@@ -289,7 +289,29 @@ class Device(StuckAndClickMixin, Screenshot, Control, AppControl):
         super().on_idle()
 
     def reconnect(self):
-        self.adb_reconnect()
+        """
+        Returns:
+            bool: If its emulator had to be opened for it, the game does not run then
+        """
+        try:
+            self.adb_reconnect()
+            self.adb_check()
+            return False
+        except EmulatorNotRunningError as e:
+            logger.warning(e)
+            if not self.emulator_start():
+                raise
+        return True
+
+    def emulator_start(self):
+        started = super().emulator_start()
+        if started:
+            # Nothing of the machine before is left in this one
+            self._maatouch_stream = None
+            self.touch_contacts.clear()
+            self.stuck_record_clear()
+            self.click_record_clear()
+        return started
 
     def app_start(self):
         super().app_start()

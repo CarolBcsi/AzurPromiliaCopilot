@@ -20,5 +20,8 @@ class DeviceConfig(AlasioDeviceConfig):
         object.__setattr__(self, 'CloudGame_Quality', 'raw')
         object.__setattr__(self, 'CloudGame_Fps', '30')
         object.__setattr__(self, 'CloudGame_IdleExit', True)
+        object.__setattr__(self, 'EmulatorStart_AutoStart', True)
+        object.__setattr__(self, 'EmulatorStart_WaitMinutes', 5)
+        object.__setattr__(self, 'EmulatorStart_RestartOpened', False)
         super().__init__()
         self.__dict__.pop('_device_bind_keys', None)

@@ -83,6 +83,22 @@ class CloudChannelError(GameNotRunningError):
     pass
 
 
+class EmulatorStartError(EmulatorNotRunningError):
+    """
+    APC can not open the emulator of the config: tried again later like any device that does not answer, the player may
+    open it himself meanwhile. `key` names the case, module/explain.py says what to do
+    """
+
+    def __init__(self, key, detail=''):
+        """
+        Args:
+            key (str): Key of module.explain.EXPLAIN
+            detail (str): For the log
+        """
+        super().__init__(detail or key)
+        self.key = key
+
+
 class NeedPlayerError(RequestHumanTakeover):
     """
     Only the player can go on from here. `key` names the case, module/explain.py says what happened and what to do
@@ -200,6 +216,7 @@ __all__ = [
     'ChestKeptError',
     'CloudChannelError',
     'EmulatorNotRunningError',
+    'EmulatorStartError',
     'FieldCombatBlockedError',
     'GameBugError',
     'GameMaintenanceError',

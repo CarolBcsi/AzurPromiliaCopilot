@@ -36,6 +36,12 @@ class CloudGame(a.GroupBase):
     IdleExit: bool = True
 
 
+class EmulatorStart(a.GroupBase):
+    AutoStart: bool = True
+    WaitMinutes: e.Annotated[int, m.Meta(ge=1, le=30)] = 5
+    RestartOpened: bool = False
+
+
 class TaskTurns(a.GroupBase):
     ExploreShare: e.Annotated[int, m.Meta(ge=1, le=4)] = 2
 

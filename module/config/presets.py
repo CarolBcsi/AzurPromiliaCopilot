@@ -85,6 +85,7 @@ FORBIDDEN_TASKS = frozenset({
 FORBIDDEN_GROUPS = frozenset({
     'Emulator',
     'EmulatorInfo',
+    'EmulatorStart',
     'Error',
     'Optimization',
     'Game',

@@ -1,0 +1,309 @@
+Find the default instance of MuMu 12, and what the player may say about his emulator
+
+- MuMu 12 since 4.0.4 writes no forwarding record for its default instance. The
+  fallback takes the port from the number in the name, but `if id:` left out
+  number 0, which is the default instance: the emulator of most players was not
+  found while it was closed. The names of the TapTap edition are known as well.
+- The group EmulatorInfo is shown by APC now (module/device/emulator.py opens
+  the emulator of a config): its options are the emulators APC can open, its
+  texts say when to fill it in.
+
+The first point is for upstream, the second is APC's own. Applied by
+deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/config/alasio/device.args.yaml b/alasio/config/alasio/device.args.yaml
+index dc52ad3..04f3329 100644
+--- a/alasio/config/alasio/device.args.yaml
++++ b/alasio/config/alasio/device.args.yaml
+@@ -35,18 +35,10 @@ EmulatorInfo:
+       value: auto
+       option: [
+         auto,
+-        NoxPlayer,
+-        NoxPlayer64,
+-        BlueStacks4,
+-        BlueStacks5,
+-        BlueStacks4HyperV,
+-        BlueStacks5HyperV,
+-        LDPlayer3,
+-        LDPlayer4,
+-        LDPlayer9,
+-        MuMuPlayer,
+-        MuMuPlayerX,
+         MuMuPlayer12,
++        LDPlayer9,
++        BlueStacks5,
++        NoxPlayer,
+         MEmuPlayer,
+       ]
+     Name:
+diff --git a/alasio/config/alasio/device_i18n.json b/alasio/config/alasio/device_i18n.json
+index 956525d..44cf3e8 100644
+--- a/alasio/config/alasio/device_i18n.json
++++ b/alasio/config/alasio/device_i18n.json
+@@ -177,119 +177,109 @@
+     },
+     "Emulator": {
+       "zh-CN": {
+-        "name": "模拟器类型",
+-        "help": "",
++        "name": "打开哪种模拟器",
++        "help": "一般不用改。电脑上装了几种模拟器、APC 说不知道开哪一个时再选",
+         "option_i18n": {
+-          "auto": "自动检测",
++          "auto": "自动",
++          "MuMuPlayer12": "MuMu 模拟器 12（含国际版）",
++          "LDPlayer9": "雷电模拟器 9 / 14",
++          "BlueStacks5": "蓝叠模拟器 5",
+           "NoxPlayer": "夜神模拟器",
+-          "NoxPlayer64": "夜神模拟器64位",
+-          "BlueStacks4": "蓝叠模拟器4",
+-          "BlueStacks5": "蓝叠模拟器5",
+-          "BlueStacks4HyperV": "蓝叠模拟器4 Hyper-V",
+-          "BlueStacks5HyperV": "蓝叠模拟器5 Hyper-V",
+-          "LDPlayer3": "雷电模拟器3",
+-          "LDPlayer4": "雷电模拟器4",
+-          "LDPlayer9": "雷电模拟器9",
+-          "MuMuPlayer": "MuMu模拟器",
+-          "MuMuPlayerX": "MuMu模拟器X",
+-          "MuMuPlayer12": "MuMu模拟器12",
+           "MEmuPlayer": "逍遥模拟器"
+         }
+       },
+       "en-US": {
+-        "name": "Emulator Type",
+-        "help": "",
++        "name": "Emulator to Open",
++        "help": "Usually left alone. For a computer with several emulators, when APC says it does not know which to open",
+         "option_i18n": {
+-          "auto": "Auto-detect",
+-          "NoxPlayer": "Nox Player",
+-          "NoxPlayer64": "Nox Player 64bit",
+-          "BlueStacks4": "BlueStacks 4",
++          "auto": "Automatic",
++          "MuMuPlayer12": "MuMu Player 12 (also global)",
++          "LDPlayer9": "LDPlayer 9 / 14",
+           "BlueStacks5": "BlueStacks 5",
+-          "BlueStacks4HyperV": "BlueStacks 4 Hyper-V",
+-          "BlueStacks5HyperV": "BlueStacks 5 Hyper-V",
+-          "LDPlayer3": "LD Player 3",
+-          "LDPlayer4": "LD Player 4",
+-          "LDPlayer9": "LD Player 9",
+-          "MuMuPlayer": "MuMu Player",
+-          "MuMuPlayerX": "MuMu Player X",
+-          "MuMuPlayer12": "MuMu Player 12",
++          "NoxPlayer": "NoxPlayer",
+           "MEmuPlayer": "MEmu Player"
+         }
+       },
+       "ja-JP": {
+-        "name": "エミュレーターの種類",
+-        "help": "",
++        "name": "起動するエミュレーターの種類",
++        "help": "通常はそのままで大丈夫です。複数のエミュレーターがあり、どれを起動するか分からないと APC が表示したときに選んでください",
+         "option_i18n": {
+-          "auto": "自動検出",
+-          "NoxPlayer": "NoxPlayer",
+-          "NoxPlayer64": "NoxPlayer 64bit",
+-          "BlueStacks4": "BlueStacks 4",
++          "auto": "自動",
++          "MuMuPlayer12": "MuMuPlayer 12（グローバル版を含む）",
++          "LDPlayer9": "LDPlayer 9 / 14",
+           "BlueStacks5": "BlueStacks 5",
+-          "BlueStacks4HyperV": "BlueStacks 4 Hyper-V",
+-          "BlueStacks5HyperV": "BlueStacks 5 Hyper-V",
+-          "LDPlayer3": "LDPlayer 3",
+-          "LDPlayer4": "LDPlayer 4",
+-          "LDPlayer9": "LDPlayer 9",
+-          "MuMuPlayer": "MuMuPlayer",
+-          "MuMuPlayerX": "MuMuPlayer X",
+-          "MuMuPlayer12": "MuMuPlayer 12",
++          "NoxPlayer": "NoxPlayer",
+           "MEmuPlayer": "MEmuPlayer"
+         }
+       },
+       "zh-TW": {
+-        "name": "模擬器類型",
+-        "help": "",
++        "name": "開啟哪種模擬器",
++        "help": "一般不用改。電腦上裝了幾種模擬器、APC 說不知道開哪一個時再選",
+         "option_i18n": {
+-          "auto": "自動檢測",
++          "auto": "自動",
++          "MuMuPlayer12": "MuMu 模擬器 12（含國際版）",
++          "LDPlayer9": "雷電模擬器 9 / 14",
++          "BlueStacks5": "藍疊模擬器 5",
+           "NoxPlayer": "夜神模擬器",
+-          "NoxPlayer64": "夜神模擬器64位",
+-          "BlueStacks4": "藍疊模擬器4",
+-          "BlueStacks5": "藍疊模擬器5",
+-          "BlueStacks4HyperV": "藍疊模擬器4 Hyper-V",
+-          "BlueStacks5HyperV": "藍疊模擬器5 Hyper-V",
+-          "LDPlayer3": "雷電模擬器3",
+-          "LDPlayer4": "雷電模擬器4",
+-          "LDPlayer9": "雷電模擬器9",
+-          "MuMuPlayer": "MuMu模擬器",
+-          "MuMuPlayerX": "MuMu模擬器X",
+-          "MuMuPlayer12": "MuMu模擬器12",
+           "MEmuPlayer": "逍遙模擬器"
+         }
+       },
+       "es-ES": {
+-        "name": "Tipo de emulador",
+-        "help": "",
++        "name": "Emulador que se abre",
++        "help": "Normalmente no hace falta. Para un equipo con varios emuladores, si APC dice que no sabe cuál abrir",
+         "option_i18n": {
+-          "auto": "Detectar automáticamente",
+-          "NoxPlayer": "Nox Player",
+-          "NoxPlayer64": "Nox Player 64bit",
+-          "BlueStacks4": "BlueStacks 4",
++          "auto": "Automático",
++          "MuMuPlayer12": "MuMu Player 12 (también global)",
++          "LDPlayer9": "LDPlayer 9 / 14",
+           "BlueStacks5": "BlueStacks 5",
+-          "BlueStacks4HyperV": "BlueStacks 4 Hyper-V",
+-          "BlueStacks5HyperV": "BlueStacks 5 Hyper-V",
+-          "LDPlayer3": "LD Player 3",
+-          "LDPlayer4": "LD Player 4",
+-          "LDPlayer9": "LD Player 9",
+-          "MuMuPlayer": "MuMu Player",
+-          "MuMuPlayerX": "MuMu Player X",
+-          "MuMuPlayer12": "MuMu Player 12",
++          "NoxPlayer": "NoxPlayer",
+           "MEmuPlayer": "MEmu Player"
+         }
+       }
+     },
+     "Name": {
+-      "zh-CN": {"name": "模拟器实例名称", "help": ""},
+-      "en-US": {"name": "Emulator Instance Name", "help": ""},
+-      "ja-JP": {"name": "エミュレーターのインスタンス名", "help": ""},
+-      "zh-TW": {"name": "模擬器實例名稱", "help": ""},
+-      "es-ES": {"name": "Nombre de la instancia del emulador", "help": ""}
++      "zh-CN": {
++        "name": "多开时打开哪一个",
++        "help": "一般不用填。多开时填多开器里的编号，例如 0 或 1；也可以填实例名，例如 MuMuPlayer-12.0-1，蓝叠只能填实例名，例如 Pie64"
++      },
++      "en-US": {
++        "name": "Instance to Open",
++        "help": "Usually left empty. With several instances enter the number the multi-instance manager shows, e.g. 0 or 1, or the name of the instance, e.g. MuMuPlayer-12.0-1. BlueStacks only takes the name, e.g. Pie64"
++      },
++      "ja-JP": {
++        "name": "起動するインスタンス",
++        "help": "通常は空欄で大丈夫です。複数のインスタンスがある場合は、マルチ起動の管理画面にある番号（0、1 など）か、インスタンス名（MuMuPlayer-12.0-1 など）を入力してください。BlueStacks は名前（Pie64 など）だけに対応しています"
++      },
++      "zh-TW": {
++        "name": "多開時開啟哪一個",
++        "help": "一般不用填。多開時填多開器裡的編號，例如 0 或 1；也可以填實例名，例如 MuMuPlayer-12.0-1，藍疊只能填實例名，例如 Pie64"
++      },
++      "es-ES": {
++        "name": "Instancia que se abre",
++        "help": "Normalmente vacío. Con varias instancias, el número del gestor de instancias, p. ej. 0 o 1, o su nombre, p. ej. MuMuPlayer-12.0-1. BlueStacks solo admite el nombre, p. ej. Pie64"
++      }
+     },
+     "Path": {
+-      "zh-CN": {"name": "模拟器安装路径", "help": ""},
+-      "en-US": {"name": "Emulator Installation Path", "help": ""},
+-      "ja-JP": {"name": "エミュレーターのインストール先", "help": ""},
+-      "zh-TW": {"name": "模擬器安裝路徑", "help": ""},
+-      "es-ES": {"name": "Ruta de instalación del emulador", "help": ""}
++      "zh-CN": {
++        "name": "模拟器装在哪里",
++        "help": "一般不用填。APC 说找不到模拟器时，填它的安装文件夹，例如 D:\\Program Files\\Netease\\MuMu"
++      },
++      "en-US": {
++        "name": "Folder of the Emulator",
++        "help": "Usually left empty. If APC says it does not find the emulator, enter the folder it is installed in, e.g. D:\\Program Files\\Netease\\MuMu"
++      },
++      "ja-JP": {
++        "name": "エミュレーターのフォルダー",
++        "help": "通常は空欄で大丈夫です。エミュレーターが見つからないと APC が表示したときに、インストール先のフォルダーを入力してください（例：D:\\Program Files\\Netease\\MuMu）"
++      },
++      "zh-TW": {
++        "name": "模擬器裝在哪裡",
++        "help": "一般不用填。APC 說找不到模擬器時，填它的安裝資料夾，例如 D:\\Program Files\\Netease\\MuMu"
++      },
++      "es-ES": {
++        "name": "Carpeta del emulador",
++        "help": "Normalmente vacío. Si APC dice que no encuentra el emulador, la carpeta donde está instalado, p. ej. D:\\Program Files\\Netease\\MuMu"
++      }
+     }
+   },
+   "Error": {
+diff --git a/alasio/config/alasio/device_model.py b/alasio/config/alasio/device_model.py
+index 4abea4f..97f6b02 100644
+--- a/alasio/config/alasio/device_model.py
++++ b/alasio/config/alasio/device_model.py
+@@ -23,10 +23,7 @@ class Emulator(a.GroupBase):
+     AdbRestart: bool = False
+ 
+ 
+-LITERAL_EmulatorInfo_Emulator = t.Literal[
+-    'auto', 'NoxPlayer', 'NoxPlayer64', 'BlueStacks4', 'BlueStacks5', 'BlueStacks4HyperV', 'BlueStacks5HyperV',
+-    'LDPlayer3', 'LDPlayer4', 'LDPlayer9', 'MuMuPlayer', 'MuMuPlayerX', 'MuMuPlayer12', 'MEmuPlayer',
+-]
++LITERAL_EmulatorInfo_Emulator = t.Literal['auto', 'MuMuPlayer12', 'LDPlayer9', 'BlueStacks5', 'NoxPlayer', 'MEmuPlayer']
+ 
+ 
+ class EmulatorInfo(a.GroupBase):
+diff --git a/alasio/device/search/base.py b/alasio/device/search/base.py
+index 72891f9..5848160 100644
+--- a/alasio/device/search/base.py
++++ b/alasio/device/search/base.py
+@@ -254,17 +254,12 @@ def MuMuPlayer12_id(self):
+             MuMuPlayerGlobal-12.0-0
+             MuMuPlayer-15.0-0
+             YXArkNights-12.0-1
++            EGTapTap-12.0-1
+ 
+         Returns:
+             int: Instance ID, or None if this is not a MuMu 12 instance
+         """
+-        res = re.search(r'MuMuPlayer(?:Global)?-12.0-(\d+)', self.name)
+-        if res:
+-            return int(res.group(1))
+-        res = re.search(r'MuMuPlayer(?:Global)?-15.0-(\d+)', self.name)
+-        if res:
+-            return int(res.group(1))
+-        res = re.search(r'YXArkNights-12.0-(\d+)', self.name)
++        res = re.search(r'(?:MuMuPlayer(?:Global)?|YXArkNights|EGTapTap)-(?:12\.0|15\.0)-(\d+)', self.name)
+         if res:
+             return int(res.group(1))
+ 
+diff --git a/alasio/device/search/windows.py b/alasio/device/search/windows.py
+index a9fbd20..55f5dfe 100644
+--- a/alasio/device/search/windows.py
++++ b/alasio/device/search/windows.py
+@@ -124,7 +124,8 @@ def iter_instances(emu: EmuStr):
+                         name=folder.name,
+                         path=emu,
+                     )
+-                    if instance.MuMuPlayer12_id:
++                    # 0 is the default instance, the one this fix is about
++                    if instance.MuMuPlayer12_id is not None:
+                         instance.serial = f'127.0.0.1:{16384 + 32 * instance.MuMuPlayer12_id}'
+                         yield instance
+     elif emutype == EmuType.MEmuPlayer:
+diff --git a/tests/device/search/test_windows.py b/tests/device/search/test_windows.py
+index c448bfb..9aa2192 100644
+--- a/tests/device/search/test_windows.py
++++ b/tests/device/search/test_windows.py
+@@ -168,6 +168,17 @@ def test_mumu_player_12_falls_back_to_the_instance_number(self, fs):
+             ('127.0.0.1:16448', 'MuMuPlayer-12.0-2'),
+         ]
+ 
++    def test_the_default_instance_of_mumu_player_12(self, fs):
++        """Its number is 0, and it is the one without a forwarding record"""
++        fs.create_dir('E:/MuMuPlayer-12.0/vms/MuMuPlayer-12.0-0')
++        fs.create_file(
++            'E:/MuMuPlayer-12.0/vms/MuMuPlayer-12.0-0/MuMuPlayer-12.0-0.nemu',
++            contents='<VirtualBox></VirtualBox>',
++        )
++        assert [(i.serial, i.name) for i in windows.iter_instances(_mumu_12_emu())] == [
++            ('127.0.0.1:16384', 'MuMuPlayer-12.0-0'),
++        ]
++
+     def test_mumu_player_12_without_a_nemu_file_yields_nothing(self, fs):
+         fs.create_dir('E:/MuMuPlayer-12.0/vms/MuMuPlayer-12.0-2')
+         assert list(windows.iter_instances(_mumu_12_emu())) == []
