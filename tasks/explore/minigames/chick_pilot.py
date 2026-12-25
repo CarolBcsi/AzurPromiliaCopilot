@@ -32,6 +32,8 @@ CORNER, TURN, THERE = .5, .25, .45
 FLYING = 4.
 # Seconds the pushes are kept: longer than a picture and the delay
 KEPT = 4.
+# Ways that are kept at each step of the search when the best two do not lead to all seeds
+WIDE = 10
 # Looks until a view is taken that no two readings agree on
 PATIENT = 8
 # Seconds without a metre before something is in the way
@@ -684,6 +686,10 @@ class Pilot:
         few = min((self.tries[q] for q in left if not self.planner.never >> q & 1), default=0) + 2
         left = sum(1 << q for q in left if self.tries[q] <= few)
         way = None if node is None else self.planner.search(node, left, beam=2, aloft=begun - self.up)
+        if way is not None and way.left & ~self.planner.never:
+            # The two best of each step end where she does not come out any more (20010, the last but one)
+            way = min(way, self.planner.search(node, left, beam=WIDE, aloft=begun - self.up),
+                      key=lambda w: (w.left.bit_count(), w.time))
         if way is None or not way.steps:
             logger.warning(f'T05 pl={self.spec.id}: no way from {self.motion.place}, feet {self.height:.1f}')
             if not self.left & ~self.planner.never:
