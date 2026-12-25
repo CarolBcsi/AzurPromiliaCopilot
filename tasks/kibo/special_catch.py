@@ -38,7 +38,7 @@ from module.turns import turn_stopped
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON
 from tasks.explore.minigames.camp_labels import read_labels
-from tasks.kibo.box_full import kibo_box_is_full
+from tasks.kibo.box_full import kibo_box_free, kibo_box_is_full
 from tasks.kibo.catch import AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, KNOCK_OUTS, AimStopped, wild_fly_sweep
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
@@ -143,6 +143,10 @@ AIM_HIDDEN_SECONDS = 8.
 OWN_LEVEL = ((0.2, 1.2), (0.12, 0.45))
 FRONT_BODY = (45, 15, 180)
 FRONT_AREA = (440, 60, 840, 345)
+# Another one that stands before it from every side gets the card, that clears the way: with room for both in the kibo
+# house. With less it is left after so many more looks
+OTHER_ROOM = 2
+OTHER_LOOKS = 3
 AIM_LOOK = ((0, 0), (0, -25), (0, 25))
 # Then to the side it was seen on last and to the other, across only: it walked past her (12-25: 6 aims at one 2-8 m off
 # looked 15 degrees to each side and found nothing)
@@ -579,6 +583,8 @@ class SpecialKiboCatch(KiboCatch):
     _special_tracked = False
     # If the last aim ended on a lock that could not be told to be its own
     _special_covered = False
+    # If it ended so because of another kibo at the crosshair
+    _special_other = False
     # On the way out of a fight; the Timer of the whole catch, None for a 珍迹 kibo
     _special_flees = False
     _special_limit = None
@@ -1709,6 +1715,13 @@ class SpecialKiboCatch(KiboCatch):
             return math.inf
         return distance(here, self._special_at)
 
+    def special_near_enough(self):
+        """
+        Returns:
+            float: Metres she walks up to where it was seen last, without a sign of it. Not close to one she stands off
+        """
+        return STAND_METRES if self._special_off else CATCH_METRES
+
     def special_around(self):
         """
         A rock or a bush is between: the kibo is locked from another side of it. The sides are gone through over the
@@ -1821,7 +1834,7 @@ class SpecialKiboCatch(KiboCatch):
                         self.special_follower_away()
                     else:
                         gone_to = True
-                        self.goto(Waypoint(self._special_at, threshold=CATCH_METRES, timeout=40))
+                        self.goto(Waypoint(self._special_at, threshold=self.special_near_enough(), timeout=40))
                     continue
                 self._special_icon = self._special_ridden = None
                 marker, ride = self.special_search(ride=ride), False
@@ -1830,7 +1843,7 @@ class SpecialKiboCatch(KiboCatch):
                     here = self.minimap.position
                     if blocked >= 2:
                         return None
-                    self.goto(Waypoint(self._special_icon, threshold=CATCH_METRES, timeout=40))
+                    self.goto(Waypoint(self._special_icon, threshold=self.special_near_enough(), timeout=40))
                     if None in (here, self.minimap.position) or distance(here, self.minimap.position) < WAY_METRES:
                         blocked += 1
                     continue
@@ -2117,18 +2130,35 @@ class SpecialKiboCatch(KiboCatch):
         x, y = plate.body
         return abs(x - CROSSHAIR[0]) <= AIM_NEAR[0] and abs(y - CROSSHAIR[1]) <= AIM_NEAR[1]
 
-    def special_other_ahead(self):
+    @staticmethod
+    def is_own_level(plate, word):
         """
+        Args:
+            plate (KiboPlate): Of any kibo
+            word (SpecialPlate): SPECIAL
+
+        Returns:
+            bool: If both are of one plate
+        """
+        right, down = ((plate.icon[i] - word.point[i]) / word.width for i in (0, 1))
+        return OWN_LEVEL[0][0] <= right <= OWN_LEVEL[0][1] and OWN_LEVEL[1][0] <= down <= OWN_LEVEL[1][1]
+
+    def special_other_ahead(self, marker=False):
+        """
+        Args:
+            marker (bool): If its marker is what the aim goes by, no word was read then
+
         Returns:
             bool: If the plate of another kibo tells that this one stands at the crosshair, before it or behind it: the
                 lock may be on that one
         """
-        image, word = self.device.image, self._special_word
-        for plate in guard_plates(image, area=FRONT_AREA):
-            if not has_label(image, plate):
-                continue
-            right, down = ((plate.icon[i] - word.point[i]) / word.width for i in (0, 1))
-            if OWN_LEVEL[0][0] <= right <= OWN_LEVEL[0][1] and OWN_LEVEL[1][0] <= down <= OWN_LEVEL[1][1]:
+        image = self.device.image
+        plates = [plate for plate in guard_plates(image, area=FRONT_AREA) if has_label(image, plate)]
+        if not plates:
+            return False
+        words = special_plates(image) if marker else [self._special_word]
+        for plate in plates:
+            if any(self.is_own_level(plate, word) for word in words):
                 continue
             scale = plate_scale(image, plate) or plate.scale
             aside = abs((CROSSHAIR[0] - plate.icon[0]) / scale - PLATE_BODY[0])
@@ -2136,6 +2166,14 @@ class SpecialKiboCatch(KiboCatch):
                 logger.info(f'Special kibo: {plate} is at the crosshair too, no throw')
                 return True
         return False
+
+    def special_other_taken(self):
+        """
+        Returns:
+            bool: If the card may go to the other one: it stood before it from every side, and the house has room
+        """
+        free = kibo_box_free(self.config)
+        return self._special_side >= len(AROUND_TURNS) and (free is None or free >= OTHER_ROOM)
 
     def special_aim_covered(self, timer):
         """
@@ -2176,7 +2214,7 @@ class SpecialKiboCatch(KiboCatch):
         self.aim_progress = None
         self.aim_offset = (0, 0)
         self._special_word = None
-        self._special_covered = False
+        self._special_covered = self._special_other = False
         thrown = False
         stopped = None
         blind = turns = rises = looks = above = 0
@@ -2263,10 +2301,22 @@ class SpecialKiboCatch(KiboCatch):
                             if self._special_word is None:
                                 # Looked for from here, not from where the finger went down
                                 base, lost = hold.offset, None
-                            if self._special_word is None or word and self.special_other_ahead():
+                            other = word and self._special_word is not None and self.special_other_ahead()
+                            if self._special_word is None or other and not self.special_other_taken():
                                 if self.special_aim_covered(covered):
+                                    self._special_other = other
                                     break
                                 continue
+                        elif sign == 'marker' and not self._rare and self.special_other_ahead(marker=True) \
+                                and not self.special_other_taken():
+                            # Live 12-26: its marker 17 m off, an ordinary one nearer to her 50 px below it got the card
+                            if self.special_aim_covered(covered):
+                                self._special_other = True
+                                break
+                            if max(abs(ex), abs(ey)) <= AIM_ON:
+                                continue
+                            # The lock goes to what is nearest to the crosshair: onto its own body
+                            word = False
                         if word:
                             self.aim_how = f'special {sign}'
                             self.aim_rate = self.starlink_rate()
@@ -2276,9 +2326,12 @@ class SpecialKiboCatch(KiboCatch):
                             self.aim_low_rate = 0 < self.aim_rate < min_rate
                             thrown = not self.aim_low_rate
                             break
-                        # It walked on, or the middle of its glow is ahead and that of the word is not: after the word
-                        body = self._special_word.body
-                        ex, ey, own = body[0] - CROSSHAIR[0], body[1] - CROSSHAIR[1], False
+                        if sign == 'plate':
+                            # It walked on, or the middle of its glow is ahead and that of the word is not: after the
+                            # word
+                            body = self._special_word.body
+                            ex, ey = body[0] - CROSSHAIR[0], body[1] - CROSSHAIR[1]
+                        own = False
                     else:
                         if not unlocked.started():
                             unlocked.start()
@@ -2377,7 +2430,7 @@ class SpecialKiboCatch(KiboCatch):
         """
         self.special_follower_away()
         self.special_throw_log()
-        self._special_covered = False
+        self._special_covered = self._special_other = False
         extra = {}
         if self._special_only:
             # Its own aim. Not locked on to: that would take whatever stands nearest
@@ -2594,8 +2647,9 @@ class SpecialKiboCatch(KiboCatch):
         that.
 
         Returns:
-            str: 'caught', 'gone', 'no_card', 'box_full', 'knocked', 'limit', 'weak', 'left', 'stopped' (see
-                special_unlimited_end); 'special' if another special kibo is next to a 珍迹
+            str: 'caught', 'gone', 'no_card', 'box_full', 'knocked', 'limit', 'weak', 'crowded' (another one before it
+                from every side and no room for both), 'left', 'stopped' (see special_unlimited_end); 'special' if
+                another special kibo is next to a 珍迹
         """
         self._special_only = True
         try:
@@ -2628,7 +2682,7 @@ class SpecialKiboCatch(KiboCatch):
         limit = (self._special_limit or Timer(RARE_SECONDS).start()) if self._rare else self._special_limit
         max_cards = self.config.SpecialKibo.CatchCards
         cards = idle = 0
-        escapes = lost = unlocked = unreadable = 0
+        escapes = lost = unlocked = unreadable = crowded = 0
         rested = False
         rounds = RARE_ROUNDS if self._rare else 1
         self.knocked_out = 0
@@ -2718,6 +2772,10 @@ class SpecialKiboCatch(KiboCatch):
                 # Nothing locked twice in a row: something is between. Knocked out says nothing about that
                 unlocked = unlocked + 1 if result == 'none' and not self.knocked_out else 0
                 around = unlocked >= 2 or result == 'none' and self._special_covered
+                if result == 'none' and self._special_other and self._special_side >= len(AROUND_TURNS):
+                    crowded += 1
+                    if crowded >= OTHER_LOOKS:
+                        return 'crowded'
                 if around:
                     unlocked = 0
                 elif unlocked:
@@ -3513,6 +3571,9 @@ class SpecialKiboCatch(KiboCatch):
                      'the team is too low and could not be healed, not caught, it may still be there'),
             'limit': ('用掉的星结卡到设置的上限了，没有抓到，它可能还在原地',
                       'as many cards thrown as you set, not caught, it may still be there'),
+            'crowded': ('别的奇波一直挡着它，小屋又放不下两只，没有扔卡，它可能还在原地；腾出位置更容易抓到它',
+                        'another kibo stands before it from every side and the kibo house has no room for two, '
+                        'no card thrown, it may still be there; make room, that makes it easier to catch'),
             'left': ('试了很多次没有抓到，它可能还在原地', 'many tries, not caught, it may still be there'),
             'stopped': ('收到停止请求或快到每日重置，先离开了它，它可能还在原地',
                         'left for a stop or the daily reset, it may still be there'),

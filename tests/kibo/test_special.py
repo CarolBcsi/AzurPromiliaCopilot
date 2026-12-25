@@ -13,7 +13,7 @@ import pytest
 from module.config.config import Config
 from module.exception import RequestHumanTakeover
 from tasks.combat.field import FieldCombat, FieldWorldGuard
-from tasks.kibo import special, special_catch, special_plate
+from tasks.kibo import special, special_catch, special_plate, special_record
 from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.marker import MinimapSpecial, SpecialMarker
 from tasks.kibo.special import (
@@ -58,6 +58,17 @@ def config():
 
 def tracker(position=(100., 100.)):
     return SimpleNamespace(plane=100000, position=position, result=SimpleNamespace(camera=0.))
+
+
+def tmp_places(monkeypatch):
+    """
+    Returns:
+        SimpleNamespace: The file of SpecialPlaces, in memory
+    """
+    file = SimpleNamespace(data={})
+    file.load, file.save, file.exists = lambda: dict(file.data), file.data.update, lambda: bool(file.data)
+    monkeypatch.setattr(special_record.SpecialPlaces, 'for_config', classmethod(lambda cls, config: cls(file)))
+    return file
 
 
 @pytest.fixture
@@ -1044,6 +1055,29 @@ class TestReaction:
         main.hp_ratio = lambda: ratios.pop(0) if ratios else 1.
         assert main.special_run(None) == 'caught'
         assert main.log == ['throw0', 'away', 'throw0', 'throw0']
+
+    @pytest.mark.parametrize('side', [4, 5])
+    def test_another_one_always_before_it(self, config, monkeypatch, side):
+        # No room for both in the house: it is left after a few looks, its place is kept and the player told why
+        main = Catcher(config, '闪光小浮蝶', ['none'] * 9 + ['caught'])
+        throw = main.special_throw
+
+        def covered(**kwargs):
+            main._special_covered = main._special_other = True
+            main._special_side = side
+            return throw(**kwargs)
+
+        main.special_throw = covered
+        file = tmp_places(monkeypatch)
+        told = []
+        main.special_report = lambda status, kind, action, plane=None: told.append((status, *action))
+        if side < len(special_catch.AROUND_TURNS):
+            assert main.special_run(None) == 'caught' and all(main.around[1:10])
+            return
+        assert main.special_run(None) == 'left' and main._special_end == 'crowded' and main._special_again
+        assert main.log.count('throw0') == special_catch.OTHER_LOOKS
+        assert told[-1][0] == 'left' and '腾出位置' in told[-1][1] and 'make room' in told[-1][2]
+        assert [row['tries'] for row in special_record.SpecialPlaces(file).places] == [1]
 
     def test_never_hit_whatever_happens(self, config, clock):
         main = Catcher(config, '星彩小浮蝶', ['none', 'none', 'refused', 'missed'] * 50)

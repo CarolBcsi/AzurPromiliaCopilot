@@ -111,8 +111,8 @@ RARE_AGE = 2 * 86400
 RARE_INTERVAL = 5.
 
 # The way back to all special kibo that were left, before the first teleport of a task: after so many seconds no other
-# place is begun, the next task goes on with them. A place took 178 to 300 s with a catch, 35 to 164 s where nothing
-# stood any more and 319 s where no way led to it (12-25 and 12-26, eleven places): about four a task
+# place is begun, the next task goes on with them. A place took 35 to 570 s, half of them up to 185 s (12-25 and 12-26,
+# twelve places): about three a task
 BACK_SECONDS = 600
 # Errors on the way that end it, not one place only
 BACK_ERRORS = 2
