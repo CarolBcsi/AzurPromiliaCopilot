@@ -72,7 +72,7 @@ class StubKibo(KiboCatch):
         self.approached.append(bearing)
         return self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
 
-    def kibo_look(self):
+    def kibo_look(self, **kwargs):
         bearing = self.sights.pop(0) if self.sights else self.sight_default
         self.kibo_sighted = {'plate_y': 300, 'bearing': bearing}
         return bearing
@@ -332,7 +332,7 @@ class TestKiboCodexOrder:
         look_calls = []
         turns = []
         catch_calls = []
-        main.kibo_look = lambda: (look_calls.append(1) or None)
+        main.kibo_look = lambda **kwargs: (look_calls.append(1) or None)
         main.joystick = SimpleNamespace(camera=0, camera_turn=lambda deg: turns.append(deg),
                                         camera_rest=lambda: None)
         catch_results = ['none', 'caught']
@@ -414,7 +414,7 @@ class TestKiboCodexOrder:
         aggro.kibo_need = 5
         aggro.kibo_follower_away = lambda: None
         aggro.kibo_sighted = {'plate_y': 260, 'bearing': 120}
-        aggro.kibo_look = lambda: 120.0
+        aggro.kibo_look = lambda **kwargs: 120.0
         aggro.kibo_approach = lambda brg, far=True, plate_y=None: 0
         aggro._kibo_spot_has_aggro_bar = lambda: True
         aggro.field_tap = lambda btn: aggro_taps.append(btn.name)

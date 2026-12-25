@@ -191,7 +191,7 @@ def test_farm_spot_hands_on_the_level_and_remembers_the_card(level, monkeypatch)
     kibo.kibo_follower_away = lambda: None
     kibo._kibo_spot_has_aggro_bar = lambda: False
     kibo.kibo_approach = lambda bearing, far=True, plate_y=None: 0
-    kibo.kibo_look = lambda: 10.
+    kibo.kibo_look = lambda **kwargs: 10.
     kibo.kibo_sighted = {'plate_y': 300, 'bearing': 10}
     kibo.kibo_sighted_plate = KiboPlate((640, 300), 0.8)
     kibo._farm_card_min = {}

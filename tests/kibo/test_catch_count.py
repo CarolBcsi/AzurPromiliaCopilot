@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from alasio.testing.screenshot import image
 
 from tasks.kibo import catch
 from tasks.kibo.catch import KiboCatchUI
@@ -72,14 +73,14 @@ class PackStub(_StubCatchUI):
     # The same number: it broke free and is thrown at again
     ([(3, 57.), (3, 63.9), (3, 68.)], 1, ['hit_failed', 'hit_failed', 'caught'], 4),
     # All five were done before: by the rate, which rises for one that broke free
-    ([(5, 85.5), (5, 85.5)], 2, ['caught', 'likely'], 6),
-    ([(5, 76.), (5, 91.2)], 1, ['hit_failed', 'caught'], 6),
+    ([(5, 85.5), (5, 85.5)], 2, ['caught', 'likely'], 5),
+    ([(5, 76.), (5, 91.2)], 1, ['hit_failed', 'caught'], 5),
     # No number on the panel: the first catch of a species gives it one, so the same picture again is no catch
     ([(None, 40.), (None, 40.)], 1, ['hit_failed', 'caught'], 1),
     ([(None, 30.), (None, 30.), (1, 20.)], 1, ['hit_failed', 'hit_failed', 'caught'], 1),
     ([(None, 40.), (None, 43.)], 1, ['hit_failed', 'caught'], 1),
     # A low rate that stays: no proof (code-b 12-25: 4 catches booked for five throws at 20 %)
-    ([(5, 20.), (5, 20.), (5, 20.)], 1, ['hit_failed', 'hit_failed', 'caught'], 6),
+    ([(5, 20.), (5, 20.), (5, 20.)], 1, ['hit_failed', 'hit_failed', 'caught'], 5),
     ([(None, 3.3), (None, 3.3)], 1, ['hit_failed', 'caught'], 1),
     # The number tells at any rate
     ([(1, 20.), (2, 20.)], 1, ['caught', 'hit_failed'], 2),
@@ -100,6 +101,16 @@ def test_the_next_lock_tells_what_became_of_a_hit(locks, times, results, count):
     ui = PackStub(locks)
     assert ui.run() == ('caught', times, results)
     assert ui.caught_kibo == PULONG and ui._record.count(PULONG) == count
+
+
+@image('kibo/starlink_full_beside.webp')
+def test_a_species_with_all_five(main: KiboCatchUI):
+    assert main.starlink_progress() == 5
+
+
+@image('kibo/starlink_never_caught.webp')
+def test_a_species_never_caught_has_no_number(main: KiboCatchUI):
+    assert main.is_target_locked() and main.starlink_progress() is None
 
 
 @pytest.mark.parametrize('panel, before, after', [
