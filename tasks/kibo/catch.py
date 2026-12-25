@@ -40,7 +40,7 @@ from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
 from tasks.combat.enemy import enemy_bars
-from tasks.kibo.card import FAMILIES
+from tasks.kibo.card import FAMILIES, family_cards
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, lock_progress
@@ -440,6 +440,16 @@ def card_family(image, area):
     return ''
 
 
+def _is_strongest_first(card):
+    """True when `card` is a descending preference sequence (strongest family first, e.g. SpecialKibo)."""
+    return (
+        isinstance(card, (tuple, list))
+        and len(card) >= 2
+        and all(f in FAMILIES for f in card)
+        and FAMILIES.index(card[0]) > FAMILIES.index(card[-1])
+    )
+
+
 # Maximum slots any single colour family can occupy in the star-link column (white=1, green/blue/purple/gold=2)
 _FAMILY_SLOT_CAP = {'white': 1, 'green': 2, 'blue': 2, 'purple': 2, 'gold': 2}
 
@@ -810,8 +820,10 @@ class KiboCatchUI(UI):
             families = tuple(card)
             if not families or any(f not in FAMILIES for f in families):
                 raise ValueError(f'Unknown card choice: {card}')
+            # Strongest-first sequences (e.g. gold -> purple -> blue) also prefer the stronger card inside a colour
+            ordered = tuple(reversed(slots)) if _is_strongest_first(families) else slots
             for fam in families:
-                for slot in slots:
+                for slot in ordered:
                     if slot.family == fam and slot.count > reserve:
                         return slot
             return None
@@ -879,30 +891,95 @@ class KiboCatchUI(UI):
         logger.info(f'Star-link card: {card}, reserve {reserve}')
         timeout = Timer(9, count=16).start()
         scrolls = 0
+        scroll_ups = 0
+        reached_bottom = False
+        fallback_seen = False
         last_sig = None
         stable_sig = None
         stable_count = 0
         empty_confirm = Timer(1., count=1)
         clicked_want = None
         read_again = False
+        best_first = _is_strongest_first(card)
         want_high = card == 'boss' or card in ('purple', 'gold') or (
             isinstance(card, (tuple, list)) and any(f in ('purple', 'gold') for f in card)
         )
         stock = self.kibo_card_stock()
         had_stock = stock.known
 
+        def _stock_count(cur_stock, card_kind):
+            count_fn = getattr(cur_stock, 'count', None)
+            if callable(count_fn):
+                return count_fn(card_kind)
+            return (getattr(cur_stock, 'counts', None) or {}).get(card_kind.item, 0)
+
         def _sync_stock(cur_slots, cur_sig):
             nonlocal stock
             stock = self.kibo_card_stock()
-            if len(cur_slots) < 5:
-                # Entire column fits in the 5-slot viewport (confirmed stable): safe to zero unseen tiers
+            top_fam_idx = FAMILIES.index(cur_slots[0].family) if cur_slots[0].family in FAMILIES else 0
+            # Re-entering star-link mode can open pre-scrolled at a previously selected high card (e.g. 3 slots
+            # starting at purple/gold): do not zero cheaper tiers that stock already knows are above 0.
+            has_cheaper_in_stock = any(
+                _stock_count(stock, c) > 0
+                for fam in FAMILIES[:top_fam_idx]
+                for c in family_cards(fam)
+            )
+            if len(cur_slots) < 5 and scrolls == 0 and not has_cheaper_in_stock:
+                # Entire column fits in the 5-slot viewport without scrolling: safe to zero unseen tiers
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=True)
-            elif scrolls > 0 and cur_sig == last_sig:
-                # Scrolled to the bottom and column did not move: preserve cards scrolled off top, zero unseen below
+            elif (scrolls > 0 and cur_sig == last_sig) or cur_slots[-1].family == 'chromatic':
+                # At the bottom of the column: preserve cards scrolled off top, zero unseen below
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=False, known_zero_after=True)
             else:
-                # 5-slot viewport may be truncated (hiding purple/gold below): do NOT zero unseen tiers
+                # Viewport may be truncated or pre-scrolled: do NOT zero unseen tiers above/below
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=False)
+
+        def _scroll_column(cur_slots, down=True):
+            cx = int(round(0.5 * (cur_slots[0].button.area[0] + cur_slots[0].button.area[2])))
+            cx = max(48, min(cx, 84))
+            y_start, y_end = (520, 180) if down else (180, 520)
+            builder = TouchBuilder(self.device, contact=0)
+            builder.down(cx, y_start).commit().wait(45)
+            for step_i in range(1, 11):
+                y_pos = int(round(y_start + (y_end - y_start) * step_i / 10.0))
+                builder.move(cx, y_pos).commit().wait(20)
+            builder.wait(80).up().commit().wait(240)
+            builder.send()
+
+        def _card_may_have_stock(card_kind):
+            if not had_stock:
+                return True
+            if _stock_count(stock, card_kind) > reserve:
+                return True
+            has_fn = getattr(stock, 'has', None)
+            known_card = (
+                has_fn(card_kind) if callable(has_fn)
+                else card_kind.item in (getattr(stock, 'counts', None) or {})
+            )
+            return not known_card and getattr(stock, 'bag_time', 0) <= 0
+
+        def _may_have_stronger_below(cur_slots, cur_want):
+            if not best_first or reached_bottom or len(cur_slots) < 5 or scrolls >= 3:
+                return False
+            bottom_fam = cur_slots[-1].family
+            if bottom_fam == 'chromatic' or bottom_fam not in FAMILIES:
+                return False
+            bottom_idx = FAMILIES.index(bottom_fam)
+            want_pos = card.index(cur_want.family)
+            for fam in card[:want_pos]:
+                fam_idx = FAMILIES.index(fam)
+                if fam_idx < bottom_idx:
+                    continue
+                if fam_idx == bottom_idx and sum(s.family == fam for s in cur_slots) >= _FAMILY_SLOT_CAP.get(fam, 2):
+                    continue
+                if any(_card_may_have_stock(c) for c in family_cards(fam)):
+                    return True
+            if cur_want.index == len(cur_slots) - 1:
+                fam_cards = family_cards(cur_want.family)
+                if len(fam_cards) > 1 and sum(s.family == cur_want.family for s in cur_slots) < len(fam_cards):
+                    if _card_may_have_stock(fam_cards[-1]):
+                        return True
+            return False
 
         for _ in self.loop(skip_first=skip_first_screenshot):
             self.starlink_look()
@@ -911,9 +988,14 @@ class KiboCatchUI(UI):
                 raise _CardSelectionUnconfirmed
             slots = self.starlink_cards()
             # A hidden column or a missing selected ring is not a stock reading.
-            # A card disappearing from the small slots does not confirm selection.
-            if (sum(s.selected for s in slots) != 1
-                    or any((s.family not in FAMILIES and s.family != 'chromatic') or s.count <= 0 for s in slots)):
+            # After scrolling down, the previously selected cheaper card can scroll off the top (0 selected visible);
+            # allow 0 selected once scrolled so we can click a stronger card, and ignore chromatic's count OCR noise
+            # since chromatic (1000091) is never thrown.
+            selected_n = sum(s.selected for s in slots)
+            selected_ok = selected_n == 1 or (scrolls > 0 and selected_n == 0 and len(slots) >= 2)
+            if (not selected_ok
+                    or any((s.family not in FAMILIES and s.family != 'chromatic')
+                           or (s.family != 'chromatic' and s.count <= 0) for s in slots)):
                 if self.is_in_main():
                     logger.warning('Star-link mode closed while the cards were read')
                     raise _CardSelectionUnconfirmed
@@ -921,8 +1003,8 @@ class KiboCatchUI(UI):
                 stable_count = 0
                 empty_confirm.clear()
                 continue
-            sig = tuple((s.family, s.count) for s in slots)
-            full_sig = tuple((s.family, s.count, s.selected) for s in slots)
+            sig = tuple((s.family, 1 if s.family == 'chromatic' else s.count) for s in slots)
+            full_sig = tuple((s.family, 1 if s.family == 'chromatic' else s.count, s.selected) for s in slots)
             if full_sig == stable_sig:
                 stable_count += 1
             else:
@@ -930,8 +1012,8 @@ class KiboCatchUI(UI):
                 stable_count = 1
                 empty_confirm.clear()
             # During Star-link fade-in or click/throw animations, 1-2 slots can briefly vanish (len < 5) or flash
-            # a spurious colour. Require 2 identical frames before trusting a partial/anomalous column.
-            if (len(slots) < 5 or any(s.family == 'chromatic' for s in slots)) and stable_count < 2:
+            # a spurious colour. Require 2 identical frames before trusting a partial/anomalous or scrolled-off column.
+            if (len(slots) < 5 or selected_n == 0 or any(s.family == 'chromatic' for s in slots)) and stable_count < 2:
                 continue
             known = self._card_counts
             self._card_counts_keep(slots)
@@ -941,13 +1023,30 @@ class KiboCatchUI(UI):
                 # The cheap ones are used up by one reading only: a lost digit (24 read as 2) costs no purple card
                 continue
             if clicked_want is not None and (
-                want is None or (want.index, want.family) != clicked_want
+                want is None
+                or (
+                    (want.index, want.family) != clicked_want
+                    and not (want.selected and want.family == clicked_want[1])
+                )
             ):
+                continue
+            if (scrolls > 0 and sig == last_sig and scroll_ups == 0) or slots[-1].family == 'chromatic':
+                reached_bottom = True
+            if want is not None and clicked_want is None and _may_have_stronger_below(slots, want):
+                # Stronger cards (e.g. gold/purple or the ornate stronger card of the same colour) can sit below the
+                # 5-slot viewport; do not settle for a weaker fallback before checking below
+                fallback_seen = True
+                self._card_counts = None
+                _sync_stock(slots, sig)
+                last_sig = sig
+                scrolls += 1
+                empty_confirm.clear()
+                _scroll_column(slots, down=True)
                 continue
             if want is None:
                 # No shortage by one reading, and another part of the column after a scroll
                 self._card_counts = None
-                if want_high and len(slots) >= 5 and scrolls < 3 and sig != last_sig:
+                if want_high and not reached_bottom and len(slots) >= 5 and scrolls < 3 and sig != last_sig:
                     # Cheaper cards can push purple/gold below the 5-slot viewport; do not let the truncated
                     # viewport we just read suppress scrolling down to check higher tiers
                     from tasks.combat.boss_catch import boss_card_families
@@ -962,16 +1061,17 @@ class KiboCatchUI(UI):
                         last_sig = sig
                         scrolls += 1
                         empty_confirm.clear()
-                        cx = int(round(0.5 * (slots[0].button.area[0] + slots[0].button.area[2])))
-                        cx = max(48, min(cx, 84))
-                        builder = TouchBuilder(self.device, contact=0)
-                        builder.down(cx, 520).commit().wait(45)
-                        for step_i in range(1, 11):
-                            y_pos = int(round(520 - (340 * step_i / 10.0)))
-                            builder.move(cx, y_pos).commit().wait(20)
-                        builder.wait(80).up().commit().wait(240)
-                        builder.send()
+                        _scroll_column(slots, down=True)
                         continue
+                if fallback_seen and scroll_ups < scrolls:
+                    # Probed down and found only cards at/below reserve; scroll back up to the weaker fallback above
+                    reached_bottom = True
+                    _sync_stock(slots, sig)
+                    last_sig = sig
+                    scroll_ups += 1
+                    empty_confirm.clear()
+                    _scroll_column(slots, down=False)
+                    continue
                 if not empty_confirm.start().reached():
                     continue
                 _sync_stock(slots, sig)

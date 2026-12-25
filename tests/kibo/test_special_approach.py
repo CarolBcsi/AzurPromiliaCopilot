@@ -803,3 +803,36 @@ def test_on_the_mount_first_where_only_its_direction_is_known(on_the_minimap):
     main.mount_set = lambda ride: log.append('ride') or mount(ride)
     main.special_look_aside = lambda turn: log.append('turn') or aside(turn)
     assert main.special_approach(around(0, 40)[:2]) is not None and log[0] == 'ride'
+
+
+def test_special_approach_does_not_call_world_goto_when_special_at_cleared():
+    """Live 12-25 10:25: steep 'up' locate cleared _special_at while gone_to stayed False, crashing world_goto(None)."""
+    main = Place(around(0, 41, 30), there=True)
+    main._special_at = (120., 120.)
+    signs = iter([
+        SpecialMarker((714, 130), 41, 'up'),
+        SpecialMarker((714, 130), 41, 'up'),
+        SpecialMarker((714, 130), 41, 'up'),
+        None,
+    ])
+    main.special_sign = lambda seconds=1.2: next(signs, None)
+    main.special_lift_view = lambda: None
+
+    def clear_locate(marker, steep=''):
+        main._special_at = None
+        return 0., 41., 0.
+
+    main.special_locate = clear_locate
+    main.special_there = lambda *args, **kwargs: None
+    main.special_search = lambda ride=False: None
+    goto_positions = []
+    orig_world_goto = main.world_goto
+
+    def checked_world_goto(plane, position, *args, **kwargs):
+        goto_positions.append(position)
+        assert position is not None
+        return orig_world_goto(plane, position, *args, **kwargs)
+
+    main.world_goto = checked_world_goto
+    assert main.special_approach() is None
+    assert goto_positions == []
