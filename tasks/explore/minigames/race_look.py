@@ -228,12 +228,15 @@ class Scene:
     def still(self, image, now):
         """
         Returns:
-            bool: If nothing moved since the last look. False too without one or where there is nothing to see
+            bool: If nothing moved since the last look. False too without one or where there is nothing to see. The same
+                picture once more is no new look: the game or the stream hangs
         """
         if getattr(image, 'shape', None) != (720, 1280, 3):
             return False
         gray = cv2.resize(cv2.cvtColor(image, cv2.COLOR_RGB2GRAY), self.SIZE, interpolation=cv2.INTER_AREA)
         gray = gray.astype(np.int16)
+        if self.last is not None and np.array_equal(gray, self.last[0]):
+            return False
         last, self.last = self.last, (gray, now)
         if last is None or now - last[1] < .1:
             return False

@@ -92,13 +92,14 @@ class Motion:
     def clock(self, speed, now):
         """
         The speed on the HUD, m/s. It is behind by some tenths of a second and shows every speed on the way while she
-        starts or stops: only one read twice counts.
+        starts or stops: only one read twice counts, and only one she can fly at.
         """
         last, self.shown = self.shown, speed
         since = now - self.ringed
-        if speed < 3. or abs(speed - last) > .02 * speed or since < 1. or RING_TIME - .2 < since < RING_TIME + 1.:
+        if (not .85 * CRUISE < speed < 1.3 * RING * CRUISE or abs(speed - last) > .02 * speed
+                or since < 1. or RING_TIME - .2 < since < RING_TIME + 1.):
             return
-        fast = speed > (1. + RING) / 2 * self.pace
+        fast = speed > (1. + RING) / 2 * max(self.pace, CRUISE)
         if fast and since > RING_TIME:
             # Through a ring the model had her pass by
             self.ringed = now - 1.
@@ -170,7 +171,8 @@ class Motion:
 
     def acting(self, time):
         """The inputs in effect then: the angle of the stick on the screen or None, and the flight button"""
-        return next((stick, button) for begun, stick, button in reversed(self.inputs) if begun <= time)
+        return next(((stick, button) for begun, stick, button in reversed(self.inputs) if begun <= time),
+                    self.inputs[0][1:])
 
     def showed(self, now, button):
         """
@@ -179,7 +181,7 @@ class Motion:
         Returns:
             bool: If another one is, long after the one sent has taken effect. The model goes on with the one shown
         """
-        k = max(i for i, (begun, _, _) in enumerate(self.inputs) if begun <= now)
+        k = max((i for i, (begun, _, _) in enumerate(self.inputs) if begun <= now), default=0)
         sent = self.inputs[k][2]
         changes = [i for i in range(k + 1) if i and self.inputs[i - 1][2] != sent and self.inputs[i][2] == sent]
         if sent == button or changes and now - self.inputs[changes[-1]][0] < SHOWN_LATE:

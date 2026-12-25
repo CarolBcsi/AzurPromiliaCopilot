@@ -184,6 +184,14 @@ def test_a_ring_the_model_missed_shows_in_the_speed():
     for now in (20., 20.5):
         motion.clock(13.28, now)
     assert motion.pace == pytest.approx(8.853, abs=.01) and motion.cruise == pytest.approx(13.28)
+    # A number that is no speed of hers, read twice, changes nothing (3.26 for 9.26 made the right one after it a ring)
+    for speed in (3.26, 80.5):
+        for now in (30., 30.5):
+            motion.clock(speed, now)
+    motion.time = 31.5
+    for now in (31., 31.5):
+        motion.clock(9.26, now)
+    assert motion.pace == motion.cruise == 9.26
     # And one she was not through after all
     motion.ringed = motion.time = 40.
     for now in (41.2, 41.7):
@@ -629,15 +637,22 @@ def test_the_model_takes_the_button_shown_not_the_one_sent():
     motion.send(3., button=0)
     assert not motion.showed(3.5, -1)
     assert motion.showed(3.9, -1) and motion.acting(3.9) == (0., -1)
+    # A time before all that is kept
+    assert motion.acting(-9.) == motion.inputs[0][1:] and not motion.showed(-9., motion.inputs[0][2])
 
 
 def test_a_picture_that_stands_still():
     scene, image = race_look.Scene(), picture()
-    assert not scene.still(image, 0.) and scene.still(image, .3)
+    # The same scene in the next pictures, a little lighter each time
+    again = [np.minimum(image, 249) + np.uint8(i) for i in range(1, 4)]
+    assert not scene.still(image, 0.) and scene.still(again[0], .3)
     # Too soon after the last one to tell
-    assert not scene.still(image, .35)
+    assert not scene.still(again[1], .35)
     assert not scene.still(np.roll(image, 9, axis=1), .8)
-    assert scene.still(np.roll(image, 9, axis=1), 1.2)
+    assert scene.still(np.roll(again[1], 9, axis=1), 1.2)
+    # The very same picture: nothing new came, she may well fly
+    assert not scene.still(np.roll(again[1], 9, axis=1), 1.6)
+    assert scene.still(np.roll(again[2], 9, axis=1), 1.9)
     # Nothing to see on a plain wall, or in the clouds
     plain = np.full_like(image, 90)
     assert not scene.still(plain, 2.) and not scene.still(plain, 2.4)
