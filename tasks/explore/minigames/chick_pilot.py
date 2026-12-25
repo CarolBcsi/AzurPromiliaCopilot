@@ -12,6 +12,8 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.chick.asset import CHICK_FLIGHT
+from tasks.explore.minigames.chick_feet import Feet
+from tasks.explore.minigames.chick_field import STEP
 from tasks.explore.minigames.chick_plan import DROP, FLIGHT, GLIDE, LAND, LIFT, LIFT_TIME, MIDDLE, REACH, RUN
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
@@ -24,8 +26,13 @@ CORNER, THERE = .5, .45
 FLYING = 4.
 # Seconds without a metre before something is in the way
 HELD = 1.
+# Seconds aside and forward again where something is in the way: around most things without a new plan
+ASIDE, AGAIN = .25, .3
 # Seconds the counter may be late
 LATE = 1.2
+# Metres her feet may be over or under the way, how likely they have to be there, and for how many seconds, until she is
+# taken to be on another floor
+BESIDE, SURE, STAYS = .9, .8, .7
 
 
 class Motion:
@@ -55,6 +62,14 @@ class Motion:
             seconds = min(end, when) - max(begun, self.time)
             if seconds > 0:
                 x, z = x + vx * seconds, z + vz * seconds
+        return x, z
+
+    def way(self, begin, end):
+        """Metres the stick pushed her between two times of pictures, (x, z)"""
+        x = z = 0.
+        for (begun, vx, vz), until in zip(self.pushes, [p[0] for p in self.pushes[1:]] + [math.inf]):
+            seconds = max(0., min(end, until) - max(begun, begin))
+            x, z = x + vx * seconds, z + vz * seconds
         return x, z
 
     def pushed(self, since):
@@ -137,8 +152,13 @@ class Pilot:
         self.flying = False
         # When she took off
         self.up = 0.
-        # Of her feet over the challenge
-        self.height = 0.
+        # Of her feet over the challenge, and how likely it is
+        self.height, self.sure = 0., 1.
+        self.feet = Feet(planner.ways, LIFT)
+        # When her leaves are seen spread or folded: (time, spread)
+        self.leaves = []
+        # Since when she is over or under the way
+        self.beside = None
         # How near she was to each seed, and when
         self.near = {}
         # How often she was at a seed that did not count
@@ -180,6 +200,7 @@ class Pilot:
             self.motion.fix(fix.position, taken if isinstance(taken, float) else now - .1)
             self.compass.read(fix.camera)
             self._went(old, before)
+            self._climbed(before)
             view = self.compass.view if self.compass.view is not None else self.compass.last
             if view is not None:
                 ui.joystick.camera = view
@@ -187,6 +208,17 @@ class Pilot:
         fresh = [q for q, (gap, when) in self.near.items() if gap < 1.8 and now - when < 2.]
         if fresh or self.looks % 5 == 0:
             self._counted(self.read_score())
+
+    def _climbed(self, before):
+        """How high she is now, by the way since the picture before."""
+        now, place = self.motion.time, self.motion.place
+        if before is None:
+            self.feet.begin(place, STEP)
+        elif now > before:
+            while self.leaves and self.leaves[0][0] <= now:
+                self.feet.tap(self.leaves.pop(0)[1])
+            self.feet.fix(place, self.motion.way(before, now), now - before)
+        self.height, self.sure = self.feet.height()
 
     def _went(self, old, before):
         """Checks the view by the way since the picture before."""
@@ -251,6 +283,10 @@ class Pilot:
         logger.info(f'T05 pl={self.spec.id}: flight button at {self.motion.place}, feet {self.height:.1f}')
         self.ui.device.click(CHICK_FLIGHT)
         self.ui.device.click_record_remove(CHICK_FLIGHT)
+        self.flying = not self.flying
+        self.leaves.append((self.clock() + DELAY, self.flying))
+        if self.flying:
+            self.up = self.clock()
 
     def follow(self, points):
         """
@@ -264,31 +300,35 @@ class Pilot:
         """
         speed = GLIDE if self.flying else RUN
         since, furthest, best = self.clock(), 0, math.inf
-        n = 0
+        n = tried = 0
+        self.beside = None
         while True:
             now = self.clock()
             here = self.motion.at(now + DELAY)
             while n < len(points) - 1 and (math.dist(here, points[n][:2]) < CORNER or self._behind(here, points, n)):
-                self.height = points[n][2]
                 n += 1
             gap = math.dist(here, points[n][:2])
             last = n == len(points) - 1
             if last and (gap < THERE or self._behind(here, points, n)):
                 self.stop()
-                self.height = points[n][2]
                 return True
             self.go(bearing(here, points[n][:2]))
             if last and gap / speed < 1.3 * self.took:
                 self.stop(after=gap / speed)
-                self.height = points[n][2]
                 self.look()
                 return True
             self.look()
             if n > furthest or gap < best - .5:
                 since, furthest, best = self.clock(), n, gap
             elif self.clock() - since > HELD + DELAY:
+                tried += 1
+                logger.info(f'T05 pl={self.spec.id}: held at {self.motion.place} on the way to {points[n]}, {tried}')
+                if tried <= 2:
+                    self.go((bearing(self.motion.place, points[n][:2]) + (80, -80)[tried - 1]) % 360)
+                    self.wait(ASIDE * tried)
+                    since, best = self.clock() + AGAIN, math.inf
+                    continue
                 self.stop()
-                logger.info(f'T05 pl={self.spec.id}: held at {self.motion.place} on the way to {points[n]}')
                 self._block(points[n])
                 self._loose(bearing(self.motion.place, points[n][:2]))
                 return False
@@ -298,6 +338,20 @@ class Pilot:
                 logger.info(f'T05 pl={self.spec.id}: {real:.1f} m/s, she is not in the air')
                 self._landed()
                 return False
+            if self._elsewhere([y for _, _, y in points[max(n - 2, 0):n + 1]]):
+                self.stop()
+                return False
+
+    def _elsewhere(self, heights):
+        """If her feet are over or under these heights for a while."""
+        if self.sure < SURE or min(heights) - BESIDE < self.height < max(heights) + BESIDE:
+            self.beside = None
+            return False
+        self.beside = self.beside or self.clock()
+        if self.clock() - self.beside < STAYS:
+            return False
+        logger.info(f'T05 pl={self.spec.id}: feet {self.height:.1f} at {self.motion.place}, not {heights[-1]:.1f}')
+        return True
 
     @staticmethod
     def _behind(here, points, n):
@@ -322,11 +376,7 @@ class Pilot:
             return
         if again % 4 == 0:
             self.tap()
-            self.flying, self.up = not self.flying, self.clock()
-            self.height += LIFT if self.flying else 0
             self.wait(LIFT_TIME)
-            if not self.flying:
-                self._landed()
             return
         self.go((angle + (130, -130, 180)[again % 4 - 1]) % 360)
         self.wait(.7)
@@ -336,7 +386,8 @@ class Pilot:
     def _landed(self):
         """Her leaves are folded without a tap."""
         self.flying = False
-        self.height = self.planner.field.floor(self.motion.place, self.height) or 0.
+        self.leaves = []
+        self.feet.tap(False)
 
     def _block(self, towards):
         """Something stands there that is not in the data."""
@@ -354,25 +405,20 @@ class Pilot:
             return self.follow(step.points)
         if step.how == 'lift':
             self.wait(.15)
-            self.tap()
-            begun, floor = self.clock(), self.height
-            self.flying, self.up = True, begun
-            while self.clock() - begun < LIFT_TIME:
-                self.look()
-                share = min(1., max(0., self.clock() - begun - .6) / (LIFT_TIME - .6))
-                self.height = floor + (step.height - floor) * share
-                self._pass(self.motion.place, self.motion.place)
-            self.height = step.height
-            return True
+            seconds = LIFT_TIME
+        else:
+            seconds = max(0., self.height - step.height) / DROP + LAND
         self.tap()
-        fall = (self.height - step.height) / DROP + LAND
-        begun, high = self.clock(), self.height
-        self.flying = False
-        while self.clock() - begun < fall:
+        begun = self.clock()
+        while self.clock() - begun < seconds:
             self.look()
-            self.height = max(step.height, high - DROP * max(0., self.clock() - begun - .2))
             self._pass(self.motion.place, self.motion.place)
-        self.height = step.height
+        if self.sure > SURE and abs(self.height - step.height) > BESIDE:
+            # The picture may be late
+            self.wait(DELAY)
+        if self.sure > SURE and abs(self.height - step.height) > BESIDE:
+            logger.info(f'T05 pl={self.spec.id}: feet {self.height:.1f} after the {step.how}, not {step.height:.1f}')
+            return False
         return True
 
     def missed(self, expected):
@@ -433,10 +479,7 @@ class Pilot:
             logger.warning(f'T05 pl={self.spec.id}: no way from {self.motion.place}, feet {self.height:.1f}')
             # What was blocked may have been a mistake, and so may the floor she is thought to be on
             self.planner.ways.unblock()
-            if not self.flying:
-                floors = self.planner.field.floors[self.planner.field.cell(self.motion.place)]
-                others = [float(y) for y in floors if y > -90 and abs(y - self.height) > .5]
-                self.height = min(others, key=lambda y: abs(y - self.height), default=self.height)
+            self.feet.search(self.motion.place)
             self._loose(0.)
             return None
         logger.info(f'T05 pl={self.spec.id}: a new way from {self.motion.place}, feet {self.height:.1f}: '

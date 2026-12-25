@@ -70,7 +70,8 @@ class Chick:
                 if (a or b) and self.move(self.x + a, self.z + b):
                     break
         if self.level is not None:
-            self.y = min(self.level, self.y + 3.5 * TICK)
+            roof = self.field.ceiling((self.x, self.z), self.y)
+            self.y = max(self.y, min(self.level, self.y + 3.5 * TICK, math.inf if roof is None else roof - BODY))
         else:
             floor = self.field.floor((self.x, self.z), self.y)
             if floor is not None:

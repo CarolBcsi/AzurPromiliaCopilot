@@ -341,6 +341,7 @@ class Planner:
                 level = None if node < 0 else self._rise(cell, self.height(node))
                 if level is not None:
                     self.rises[int(node)] = level
+        self.takeoffs = np.array(sorted(self.rises), int)
         by = {}
         for node, level in self.rises.items():
             by.setdefault(level, []).append(node)
@@ -527,15 +528,23 @@ class Planner:
         cells = [(math.hypot(j - j0, i - i0), j, i) for j in range(max(j0 - 6, 0), min(j0 + 7, f.rows))
                  for i in range(max(i0 - 6, 0), min(i0 + 7, f.columns))]
         level = round(height / LEVEL)
+        closed, nearest = np.zeros(len(ways.cells), bool), None
         for _, j, i in sorted(cells):
             if flying:
                 if ways.free(level * LEVEL)[j, i]:
                     return 'air', j * f.columns + i, level
                 continue
             node = ways.node(f.place((j, i)), height)
-            if node is not None and self.height(node) > height - 1.5 and sum(t[node] >= 0 for t in ways.next) > 2:
+            if node is None or self.height(node) < height - 1.5 or closed[node]:
+                continue
+            nearest = node if nearest is None else nearest
+            # A crack in the ground beside her is no way out
+            reached = np.isfinite(ways.ground(node)[0])
+            if (self._rise(self.cell(node), self.height(node)) is not None or reached[self.takeoffs].any()
+                    or any(n is not None and reached[n] for n in self.low)):
                 return 'ground', node
-        return None
+            closed |= reached
+        return None if nearest is None else ('ground', nearest)
 
     def first(self, point):
         """
