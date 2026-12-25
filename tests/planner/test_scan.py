@@ -447,6 +447,17 @@ class TestPartialBag:
         plan, delay = self.run(monkeypatch, plan, False)
         assert plan.stock[self.RUNE] == 4 and plan.partial and delay == {'server_update': True}
 
+    def test_partial_without_what_grow_used_up(self, monkeypatch):
+        # Else a rune given to one character covers the need of the next one
+        old = Plan(stock={self.RUNE: 4, self.FRUIT: 1, UNI: 900})
+        old.spend([(*self.RUNE, 1), (*self.RUNE, 2), (*self.FRUIT, 3), ('common_item', 1531015, 6)])
+        plan, _ = self.run(monkeypatch, old, False)
+        assert plan.stock == {self.RUNE: 1, self.FRUIT: 0, UNI: 500, ('currency', 705): 9}
+        # Taken off once, and not from a stock that was read
+        assert plan.spent == {} and self.run(monkeypatch, plan, False)[0].stock[self.RUNE] == 1
+        plan, _ = self.run(monkeypatch, old, True)
+        assert plan.stock[self.FRUIT] == 3 and plan.spent == {}
+
     def test_unread_character(self, monkeypatch):
         # Its gear is the one of the plan before: read again soon, once
         plan, delay = self.run(monkeypatch, Plan(stock={}), True, unread=['末音'])
