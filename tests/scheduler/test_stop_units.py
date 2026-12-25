@@ -180,8 +180,8 @@ def dungeon_event(work, monkeypatch):
 
 
 def tiers():
-    return SimpleNamespace(cap=lambda key: None, fights_left=lambda key: True, mark=lambda *args: None,
-                           result=lambda *args: None)
+    return SimpleNamespace(cap=lambda key: None, climb_left=lambda *args: True, fights_left=lambda key: True,
+                           mark=lambda *args: None, result=lambda *args: None)
 
 
 def crisis(work, monkeypatch):
