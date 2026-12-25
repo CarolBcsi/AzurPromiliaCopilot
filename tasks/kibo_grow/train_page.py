@@ -14,7 +14,7 @@ Off by default, and on it still trains only where training_open() says so.
 import time
 from collections import Counter
 from dataclasses import replace
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -73,9 +73,10 @@ CARD_COLUMNS = (102, 235, 368)
 CARD_ROWS = (185, 590)
 CARDS_SHOWN = 9
 CARD_PAGES = 5
-# 潜能训练补给 below the stats, a tap opens its tip. 训练, yellow with a partner and grey without
+# 潜能训练补给 below the stats, a tap opens its tip. 训练, yellow with a partner and grey without: its lower part, 确认
+# of the page it opens ends at y 659 and a late tap must not meet it
 TRAIN_SUPPLY = ClickButton((1016, 564, 1044, 592), name='TRAIN_SUPPLY')
-TRAIN_START = ClickButton((960, 656, 1100, 680), name='TRAIN_START')
+TRAIN_START = ClickButton((960, 666, 1100, 684), name='TRAIN_START')
 # The page with 确认: what comes back stands from here to the right, one item takes 130 px
 REFUND_ONE = (650, 310, 830, 425)
 REFUND_MORE = (830, 310, 1240, 425)
@@ -185,6 +186,8 @@ class KiboTrain(KiboFeed):
             in: any page of 潜能训练
             out: 奇波喂食, tab 果实
         """
+        # Between two pages nothing shows for a moment
+        dark = Timer(1.5, count=3)
         for _ in self.loop(timeout=(60, 30)):
             if self.appear(FEED_CHECK) and self.appear(FEED_BUTTON):
                 break
@@ -201,7 +204,9 @@ class KiboTrain(KiboFeed):
                 self.appear_then_click(MENU_BACK, interval=2)
                 continue
             # The show of a training and what comes back, closed by a tap
-            self.click_interval(POPUP_BLANK, interval=3)
+            dark.start()
+            if dark.reached():
+                self.click_interval(POPUP_BLANK, interval=3)
 
     def train_read(self) -> Dict[str, str]:
         """
@@ -373,44 +378,33 @@ class KiboTrain(KiboFeed):
     One kibo
     """
 
-    def train_partner_read(self, box: KiboBox, kibo: BoxKibo, record: BoxRecord) -> Optional[BoxKibo]:
-        """
-        Read a partner again in its house.
-
-        Returns:
-            BoxKibo | None: None if it is not the kibo of the record any more
-
-        Pages:
-            in: page_kibo
-        """
-        if box.box_goto(kibo.house):
-            now = box.box_read(*kibo.slot)
-            if now.same_read(kibo):
-                # Who carries it and who works is not to be seen here
-                return replace(now, used=kibo.used, working=kibo.working, reads=kibo.reads + 1)
-            logger.warning(f'潜能训练: read {now.full_text()}, recorded {kibo.full_text()}')
-        record.look_again([kibo.house])
-        return None
-
-    def train_partners(self, trained: BoxKibo, record: BoxRecord, rules: TrainRules, supplies: int) -> List[BoxKibo]:
+    def train_partners(
+            self, trained: BoxKibo, record: BoxRecord, rules: TrainRules, supplies: int) -> Optional[List[BoxKibo]]:
         """
         Returns:
-            list[BoxKibo]: The partners for the trainings to come, each read again in its house just now
+            list[BoxKibo] | None: The partners for the trainings to come, each read again in its house just now. None
+                if the record has none, no house was opened then
 
         Pages:
             in: Any
-            out: page_kibo, or as before if there are none
+            out: page_kibo, or as before if None
         """
-        pool, read = list(record.kibo), set()
+        read, out, opened = set(), self.train_kept(record.kibo), False
+        # One that was read once has its second time here
+        first = replace(rules, reads=1)
         box = KiboBox(self.config, device=self.device)
-        while todo := [k for k in train_series(trained, pool, rules, supplies) if k.slot not in read]:
-            if not read:
+        while todo := [k for k in train_series(trained, [k for k in record.kibo if k.slot not in out], first, supplies)
+                       if k.slot not in read]:
+            if not opened:
                 self.ui_ensure(page_kibo)
-            for kibo in sorted(todo, key=lambda k: k.slot):
-                now = self.train_partner_read(box, kibo, record)
-                read.add(kibo.slot)
-                pool = [k for k in pool if k.slot != kibo.slot] + ([now] if now is not None else [])
-        return [k for k in pool if k.slot in read]
+                opened = True
+            for house in sorted({k.house for k in todo}):
+                rows = [k for k in todo if k.house == house]
+                done = read if box.box_confirm_reads(house, rows, record) else out
+                done.update(k.slot for k in rows)
+            record.save()
+            out |= {k.slot for k in record.kibo if k.slot in read and partner_stays(k, trained, rules)}
+        return [k for k in record.kibo if k.slot in read - out] if opened else None
 
     def train_once(self, pick: TrainPick, trained: BoxKibo, record: BoxRecord, rules: TrainRules,
                    log: GrowLog) -> bool:
@@ -479,20 +473,20 @@ class KiboTrain(KiboFeed):
         if self.train_stopped or not score or not self.train_marked():
             return True
         record, rules = BoxRecord.for_config(self.config), self.train_rules()
-        if not house or not self.train_spares(species.id, score, record.kibo, rules):
-            logger.info(f'潜能训练 {species.cn}: house {house or "not read"}, no partner by the rules')
+        if not house:
+            log.add('潜能训练：没读到它在几号小屋，不训练')
+            return True
+        if not self.train_spares(species, score, record.kibo):
             return True
         trained = BoxKibo(house=house, row=-1, col=-1, score=score, species_id=species.id, name=species.cn)
-        partners = []
+        supplies = 0
         if self.train_enter():
             trained.stats = self.train_read()
             supplies = self.tip_count(TRAIN_SUPPLY, SUPPLY_NAME) if trained.stats else 0
-            logger.info(f'潜能训练 {species.cn}: {trained.stats}, supplies {supplies}')
-            self.train_leave()
-            partners = self.train_partners(trained, record, rules, supplies)
-        else:
-            self.train_leave()
-        if self.appear(FEED_CHECK):
+        logger.info(f'潜能训练 {species.cn}: {trained.stats}, supplies {supplies}')
+        self.train_leave()
+        partners = self.train_partners(trained, record, rules, supplies)
+        if partners is None:
             return True
         if not self.train_return(species, score, house):
             log.add('潜能训练：没有回到要训练的奇波，不训练')
@@ -516,11 +510,28 @@ class KiboTrain(KiboFeed):
     def train_rules(self) -> TrainRules:
         return TrainRules(grade_ceiling=self.config.KiboGrow.TrainingGrade)
 
-    @staticmethod
-    def train_spares(species_id: int, score: int, box: Sequence[BoxKibo], rules: TrainRules) -> List[BoxKibo]:
-        """The kibo of the box that may be used up for one of this species, whatever its grades are"""
-        trained = BoxKibo(house=0, row=0, col=0, score=score, species_id=species_id)
-        return [kibo for kibo in box if not partner_stays(kibo, trained, rules)]
+    def train_kept(self, box: Sequence[BoxKibo]) -> Set[Tuple[int, int, int]]:
+        """
+        Returns:
+            set[tuple]: The slots that are no partner whoever is trained: the leveling queue of TeamSet (ten a row
+                there, six a row in the box), and what 选择陪练奇波 cannot tell: two of a species with the same score,
+                and more factors than the panel has room for
+        """
+        scores = Counter((kibo.species_id, kibo.score) for kibo in box)
+        room = len(PARTNER_FACTOR_X) * len(PARTNER_FACTOR_Y)
+        return {(int(row.get('house') or 0), *divmod(int(row.get('row') or 0) * 10 + int(row.get('col') or 0), 6))
+                for row in ConfigFile(self.config, 'team').load().get('kibo_targets') or []} | {
+            kibo.slot for kibo in box if scores[kibo.species_id, kibo.score] > 1 or len(kibo.genes) > room}
+
+    def train_spares(self, species, score: int, box: Sequence[BoxKibo]) -> bool:
+        """If a kibo of the box may be used up for one of this species, whatever its grades are"""
+        trained = BoxKibo(house=0, row=0, col=0, score=score, species_id=species.id)
+        rules, kept = replace(self.train_rules(), reads=1), self.train_kept(box)
+        stay = Counter(partner_stays(kibo, trained, rules) for kibo in box
+                       if kibo.species_id == species.id and kibo.slot not in kept)
+        spare = stay.pop('', 0)
+        logger.info(f'潜能训练 {species.cn}：可当陪练 {spare} 只，留下 {dict(stay)}')
+        return spare > 0
 
     def train_return(self, species, score: int, house: int) -> bool:
         """

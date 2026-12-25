@@ -793,7 +793,7 @@ class KiboGrow(KiboTrain, PlannerScan):
             species = species_by_name(row.get('kibo') or '')
             if self.train_stopped:
                 break
-            if species is None or not self.train_spares(species.id, 0, box, self.train_rules()) \
+            if species is None or not self.train_spares(species, 0, box) \
                     or not self.kibo_queue_enter(row):
                 continue
             _, level, score = self.feed_kibo_read()

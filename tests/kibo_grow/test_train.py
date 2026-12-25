@@ -1,8 +1,8 @@
+import time
 from dataclasses import replace
 
 import pytest
 
-from tasks.grow.keywords import GrowLine
 from tasks.kibo.box import worth_locking
 from tasks.kibo.box_record import BoxKibo
 from tasks.kibo.box_rules import STAT_GRADE_RANK, evaluate_kibo
@@ -10,7 +10,7 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import protected
 from tasks.kibo.value import ValueContext
 from tasks.kibo_grow.train import (
-    TrainRules, caught_levels, partner_stays, train_cost, train_look, train_next, train_odds, train_stats)
+    MARKS_AGE, TrainRules, partner_stays, train_cost, train_next, train_odds, train_series, train_stats)
 
 IO = KiboSpecies.find('星云伊欧').id
 RULES = TrainRules()
@@ -20,7 +20,8 @@ PLENTY = 100000
 def kibo(col, grades='CCCCCC', species=IO, **kwargs):
     """`grades` of 攻击, 暴击率, 超限强度, 生命, 防御, 破韧值"""
     stats = dict(zip(('atk', 'crit', 'spd', 'hp', 'def', 'mdef'), grades))
-    data = dict(score=4000 + col, level=5, reads=2, genes=['胆识·普通'], name=KiboSpecies.instances[species].cn)
+    data = dict(score=4000 + col, level=5, reads=2, marked=int(time.time()), genes=['胆识·普通'],
+                name=KiboSpecies.instances[species].cn)
     data.update(kwargs)
     return BoxKibo(house=1, row=0, col=col, species_id=species, stats=stats, **data)
 
@@ -54,7 +55,8 @@ class TestPartner:
         dict(locked=True), dict(shiny=True), dict(starlight=True), dict(rare=True), dict(crown=True),
         dict(any_crown=True), dict(used=True), dict(working=True), dict(level=20), dict(reads=1),
         dict(unread=['factors']), dict(genes=[]), dict(genes=['开朗·优良']), dict(genes=['好战·卓越']),
-        dict(genes=['全能']), dict(species=KiboSpecies.find('小黑小白').id)])
+        dict(genes=['全能']), dict(marked=0), dict(marked=int(time.time()) - MARKS_AGE - 60), dict(score=4000),
+        dict(species=KiboSpecies.find('小黑小白').id)])
     def test_never(self, change):
         assert partner_stays(kibo(1, 'ACCCCC'), main(), RULES) == ''
         assert partner_stays(kibo(1, 'ACCCCC', **change), main(), RULES)
@@ -97,25 +99,6 @@ class TestPartner:
             partner = kibo(1, 'ACCCCC', species=spark, genes=[gene])
             assert bool(partner_stays(partner, main(species=spark), RULES)) == stays
 
-    def test_caught_high(self):
-        """From level 20 on a kibo counts as raised, unless it is at the level of a camp and has no exp"""
-        bug = KiboSpecies.find('小浮蝶').id
-        level = min(level for level in caught_levels(bug) if level >= 20)
-        partner = kibo(1, 'ACCCCC', species=bug, genes=['锐不可当'], level=level)
-        trained = main(species=bug)
-        assert partner_stays(partner, trained, RULES)
-        assert partner_stays(partner, trained, RULES, {partner.slot: 1})
-        assert partner_stays(partner, trained, RULES, {partner.slot: 0}) == ''
-        assert partner_stays(partner, trained, RULES, {(9, 0, 0): 0})
-        other = replace(partner, level=next(n for n in range(21, 99) if n % 10 and n not in caught_levels(bug)))
-        assert partner_stays(other, trained, RULES, {partner.slot: 0})
-        # 0 exp is also what a kibo has that waits for the next 星识
-        levels = {level for species in KiboSpecies.instances for level in caught_levels(species)}
-        assert levels and not levels & {30, 50, 60, 70, 80}
-        # A 清甜星语果 takes a Lv.23 to 27 without a rest: 27 is a level of its camps too and tells nothing
-        assert GrowLine.kibo().exp_to(23, 0, 27) == 2000
-        assert 23 in caught_levels(bug) and 27 not in caught_levels(bug)
-
     def test_itself(self):
         assert partner_stays(main(), main(), RULES)
 
@@ -155,28 +138,12 @@ class TestNext:
         assert self.pick(main('CCCCCC'), kibo(1, 'ABCCCC')) is None
         assert self.pick(main('CBCCCC'), kibo(1, 'ABCCCC'))
 
-    def test_look(self):
-        """The exp is asked for only of the one that would be used, and until one without exp is found"""
-        bug = KiboSpecies.find('小浮蝶').id
-        level = min(level for level in caught_levels(bug) if level >= 20)
-        trained = main(species=bug)
-
-        def one(col, grades, **kwargs):
-            return kibo(col, grades, species=bug, genes=['锐不可当'], **{'level': level, **kwargs})
-
-        box = [trained, one(1, 'ADDDDD'), one(2, 'ADDDDC'), one(3, 'DCDDDD')]
-        exp = {}
-        assert train_next(trained, box, RULES, PLENTY, exp) is None
-        assert train_look(trained, box, RULES, PLENTY, exp).col == 1
-        exp[box[1].slot] = 300
-        assert train_look(trained, box, RULES, PLENTY, exp).col == 2
-        exp[box[2].slot] = 0
-        assert train_look(trained, box, RULES, PLENTY, exp) is None
-        assert [k.col for k in train_next(trained, box, RULES, PLENTY, exp).partners] == [2]
-        # One that was never raised for sure goes first
-        box.append(one(4, 'ADDDDA', level=5))
-        assert train_look(trained, box, RULES, PLENTY, {}) is None
-        assert [k.col for k in train_next(trained, box, RULES, PLENTY).partners] == [4]
+    def test_series(self):
+        """The partners to look at before the first training: as if each training gave the least"""
+        few = [kibo(1, 'ACCCCC'), kibo(2, 'BCCCCC'), kibo(3, 'CACCCC'), kibo(4, 'DDDDDD')]
+        assert [k.col for k in train_series(main(), few, RULES, PLENTY)] == [2, 1, 3]
+        assert [k.col for k in train_series(main(), few, RULES, 1280)] == [2, 1]
+        assert train_series(main(), few, RULES, 0) == [] == train_series(main('??????'), few, RULES, PLENTY)
 
     def test_unread(self):
         assert self.pick(main('?BADBC'), kibo(1, 'ACCCCC')) is None

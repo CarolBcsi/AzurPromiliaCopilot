@@ -97,6 +97,7 @@ def pills_set(kibo, pills: dict):
         k.used = pill in ('出战中', '编队中', '骑乘中')
         k.working = bool(pill) and not k.used
         k.rare = k.rare or pill == '特殊'
+        k.marked = int(time.time())
 
 
 class KiboBox(KiboBoxInspector):
@@ -141,9 +142,9 @@ class KiboBox(KiboBoxInspector):
             if auto_lock and not kibo.locked and worth_locking(kibo, context, training):
                 if not shown:
                     # Known from an earlier run: the lock is of the kibo on the panel, so it is read first
-                    marks = kibo.used, kibo.working
+                    marks = kibo.used, kibo.working, kibo.marked
                     kibo = self.box_read(house, row, col)
-                    kibo.used, kibo.working = marks
+                    kibo.used, kibo.working, kibo.marked = marks
                 reasons = worth_locking(kibo, context, training)
                 if reasons and not kibo.locked and 'panel' not in kibo.unread:
                     kibo.locked = self.box_lock_current()
@@ -347,7 +348,7 @@ class KiboBox(KiboBoxInspector):
             new.locked = new.locked or kibo_slot_is_locked(self.device.image, old.row, old.col)
             new.crown = new.crown or kibo_slot_has_crown(self.device.image, old.row, old.col)
             new.rare = new.rare or old.rare
-            new.used, new.working = old.used, old.working
+            new.used, new.working, new.marked = old.used, old.working, old.marked
             new.reads = old.reads + 1 if old.same_read(new) else 1
             read.append(new)
         if not self.box_is(house):

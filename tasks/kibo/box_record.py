@@ -55,6 +55,8 @@ class BoxKibo:
     # Carried by a character, or on duty in the homestead
     used: bool = False
     working: bool = False
+    # Unix time of the look that told these two, 0 if there was none: only the 放生 mode shows them
+    marked: int = 0
     # Parts of the panel that were not read (KiboRecord.unread)
     unread: List[str] = field(default_factory=list)
     # Times it was read with the same result

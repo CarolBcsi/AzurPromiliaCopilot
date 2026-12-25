@@ -16,6 +16,7 @@ too, they are what a training is for. See partner_stays().
 
 The pages are in tasks/kibo_grow/train_page.py.
 """
+import time
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -31,6 +32,8 @@ ATTACK, HP = 1, 5
 ATTR_STAT = {attr: key for key, attr in STAT_ATTR.items()}
 GRADES = {rank: grade for grade, rank in STAT_GRADE_RANK.items()}
 SUPPLY = ('common_item', 1760000)
+# Seconds for which KiboBox's look at who carries a kibo and who works holds, a day and a half
+MARKS_AGE = 129600
 
 
 @dataclass(frozen=True)
@@ -119,7 +122,8 @@ def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
     """
     Why a kibo of the box is no partner for `trained`, '' if it may be used up. As for a release: ordinary, read
     completely and twice, without a lock, a crown or a purple factor, with nobody and not at work, below the level of a
-    raised one. Only the gold factor every kibo of the species has does not count here.
+    raised one. Only the gold factor every kibo of the species has does not count here, and who has it must have been
+    looked at lately.
     """
     # The trained one is known by its score where nobody knows its slot. Of two with the same score both stay
     if kibo.slot == trained.slot or kibo.score == trained.score:
@@ -136,6 +140,8 @@ def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
         return f'有高于 {rules.grade_ceiling} 的评级'
     if any(gene.rarity >= FACTOR_PURPLE for gene in parse_kibo_genes(found.genes)):
         return '有紫色因子'
+    if time.time() - kibo.marked > MARKS_AGE:
+        return '最近没看过它有没有人带着、是否在工作'
     return ''
 
 
