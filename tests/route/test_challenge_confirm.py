@@ -11,7 +11,7 @@ from tasks.explore.minigames.data import exploration_challenge_targets, minigame
 from tasks.explore.minigames.drawer import LEFT, ROW, stars_before
 from tasks.explore.minigames.runner import WorldMinigames
 from tasks.explore.panel import RegionExploreStats, reconcile_route_record
-from tasks.map.route.record import LOOKS_A_DAY, SOLVER_TRIES, RouteRecord
+from tasks.map.route.record import LOOKS_A_DAY, LOOKS_UNREAD, SOLVER_TRIES, RouteRecord
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 DAY = 86400
@@ -163,7 +163,7 @@ def test_ticks_of_the_start_drawer(rows, stars):
     assert ROW == 32 and stars_before(ui) == stars
 
 
-def runner(monkeypatch, record, target, result, *, now=None, before=0, ticked=None):
+def runner(monkeypatch, record, target, result, *, now=None, before=0, ticked=None, proven=True, chests=0):
     ui = WorldMinigames.__new__(WorldMinigames)
     ui._active_route_record = record
     ui.mg_rest_enabled = False
@@ -178,6 +178,7 @@ def runner(monkeypatch, record, target, result, *, now=None, before=0, ticked=No
     def solve(spec):
         played.append(spec.id)
         ui._mg_stars, ui._mg_stars_before, ui._mg_ticked = now, before, ticked
+        ui._mg_proven, ui.chest_count = proven, chests
         return result
 
     ui.solver_for_type = lambda _: solve
@@ -205,6 +206,51 @@ def test_stars_of_a_lost_round_reach_the_record(record, monkeypatch, now, before
         record.done(target)
         ui.on_route_stop_done(stop, record=record)
     assert record.entries.get(target.key, {}).get('stars') == stars
+
+
+@pytest.mark.parametrize('proven, chests, tick, near, stars', [
+    # The page of the result, or a chest that stood there after the round
+    (True, 0, None, True, 2), (False, 1, None, True, 2),
+    # The tick on the tent means all three
+    (False, 0, True, True, 3),
+    # 12036 12-25 21:09: 7 of 10 down, then the roll left the area. No page, no chest, and it was recorded as won
+    (False, 0, False, True, None), (False, 0, None, True, None), (False, 0, True, False, None),
+])
+def test_a_win_nobody_saw_is_not_recorded(record, monkeypatch, proven, chests, tick, near, stars):
+    from tasks.explore.minigames import marker
+
+    target = next(t for t in exploration_challenge_targets(100000) if t.spawner == 19)
+    ui, stop, played = runner(monkeypatch, record, target, FAILED, now=2, proven=proven, chests=chests)
+    x, z = minigame_spec(target.ref).pos[:2]
+    ui.minimap.position = (x + 3. if near else x + 300., z)
+
+    def look(ui, *args, **kwargs):
+        ui._mg_ticked = tick
+        return tick
+
+    monkeypatch.setattr(marker, 'log_marker_tick', look)
+    for n in range(SOLVER_TRIES):
+        assert record.available(target, now=NOON + n * DAY)
+        assert ui.collect_minigame(stop) == FAILED
+        record.failed(target, now=NOON + n * DAY, reached=True, tried=ui.route_stop_tried(stop))
+        assert record.entries[target.key].get('stars') == stars
+        if stars:
+            break
+    # Where nobody can tell the result it is not played again and again: only with a newer solver
+    assert len(played) == (1 if stars else SOLVER_TRIES)
+    assert record.available(target, now=NOON + 60 * DAY) == (stars == 3)
+    newer(monkeypatch, target)
+    assert record.available(target, now=NOON + 60 * DAY)
+
+
+def test_a_tent_that_cannot_be_read_is_not_looked_at_for_ever(record):
+    target = targets(False)[0]
+    record.done(target, now=NOON)
+    for n in range(LOOKS_UNREAD):
+        assert record.look_at([target], now=NOON + n * DAY) == [target]
+        record.confirm(target, None, now=NOON + n * DAY)
+    assert record.look_at([target], now=NOON + 30 * DAY) == []
+    assert record.entries[target.key]['status'] == 'done'
 
 
 @pytest.mark.parametrize('ticked, near, rewards, result', [

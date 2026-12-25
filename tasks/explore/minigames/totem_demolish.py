@@ -103,7 +103,7 @@ def clear_tower(ui, spec, base):
         return False
     if chest or not chests_checked(ui, spec) or closed_chests(ui, places):
         logger.info(f'T16 pl={spec.id}: a standing tower left its chests, opening them')
-        collect_result(ui, spec, gold=False)
+        collect_result(ui, spec, gold=False, verified=True)
         mark_chests_checked(ui, spec)
     if not tower or closed_chests(ui, places) != []:
         return False

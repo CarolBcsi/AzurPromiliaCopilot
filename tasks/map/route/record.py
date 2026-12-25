@@ -57,6 +57,8 @@ SOLVER_TRIES = 3
 # Tents a day to look at because the panel misses a challenge, and looks without a tick until one is open again
 LOOKS_A_DAY = 3
 LOOKS_WITHOUT_TICK = 2
+# Looks that could not read the tent before it is not looked at any more
+LOOKS_UNREAD = 3
 # What is kept of a race whose finish chests still stand: three stars, a time too close to tell, fewer stars. 0.3.71 to
 # 0.3.90 wrote 'checked' for a finish without chests, that is nothing to claim
 RACE_FINISHES = ('gold', 'close', 'cleared')
@@ -140,6 +142,7 @@ class RouteRecord:
         # target key -> {'status': 'done' | 'failed' | 'unreachable', 'time': unix time, 'until': unix time or None,
         # 'stars': most stars of a scored challenge, 'counted': day the tent of one without stars had its tick,
         # 'look': server day its tent is looked at, 'looked': day of the last look, 'unticked': looks without a tick,
+        # 'unread': looks that could not tell,
         # 'fails': failures in a row, 'taken': times taken, 'days': server days it failed on since it was last taken,
         # 'data': objects.json data version an unreachable one was marked with,
         # 'empty': server days a node had nothing there since it was last taken,
@@ -266,7 +269,8 @@ class RouteRecord:
         left = LOOKS_A_DAY - sum(today in (e.get('look'), e.get('looked'), e.get('counted'))
                                  for e in self.entries.values())
         waiting = [t for t in targets if self.unconfirmed(t)
-                   and today not in (self.entries[t.key].get('look'), self.entries[t.key].get('looked'))]
+                   and today not in (self.entries[t.key].get('look'), self.entries[t.key].get('looked'))
+                   and self.entries[t.key].get('unread', 0) < LOOKS_UNREAD]
         # A stop without a way to it keeps the day it was chosen for
         waiting.sort(key=lambda t: (-self.entries[t.key].get('unticked', 0),
                                     max(self.entries[t.key].get(k, 0) for k in ('looked', 'look'))))
@@ -328,9 +332,12 @@ class RouteRecord:
             entry['counted'] = today
             entry.pop('looked', None)
             entry.pop('unticked', None)
+            entry.pop('unread', None)
             return
         entry['looked'] = today
-        if ticked is False:
+        if ticked is None:
+            entry['unread'] = entry.get('unread', 0) + 1
+        else:
             entry['unticked'] = entry.get('unticked', 0) + 1
             if entry['unticked'] >= LOOKS_WITHOUT_TICK:
                 logger.warning(f'Route target {target.key}: recorded done, but {entry["unticked"]} looks at its tent '

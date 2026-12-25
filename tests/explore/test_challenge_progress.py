@@ -720,6 +720,7 @@ def test_three_star_result_survives_reload_without_replaying_or_inventing_a_ches
         # A T14 altar records gold only once the parent's 获取 finished the challenge (altar() passes finished=True);
         # a flag without that mark is from before the finish and may be dropped (test_t14_stale_gold_flag_*).
         remember_gold(ui, spec, finished=True)
+    ui._mg_proven = True
     assert collect_result(ui, spec, gold=True) == FAILED
     assert has_pending_gold(ui, spec)
     assert not has_pending_gold(ui, minigame_spec(12038))
@@ -757,6 +758,7 @@ def test_t14_stale_gold_flag_without_the_finish_mark_is_dropped_and_replayed(tmp
     ui = scored_board(spec)
     ui._active_route_record = rec = record(tmp_path)
     ui._mg_claim_all_rewards = lambda *a, **k: FAILED
+    ui._mg_proven = True
     assert collect_result(ui, spec, gold=True) == FAILED
     assert has_pending_gold(ui, spec)
     rec.failed(target, reached=True)
@@ -844,10 +846,29 @@ def test_one_bronze_then_two_remaining_rows_need_a_verified_high_score(tmp_path)
     assert collect_result(ui, spec, gold=False) == FAILED
     assert not has_pending_gold(ui, spec)
     rec.failed(spec.to_route_target(), reached=True)
+    ui._mg_proven = True
     assert collect_result(ui, spec, gold=True) == FAILED
     assert has_pending_gold(ui, spec)
     assert collect_result(ui, spec, gold=True) == DONE
     assert ui.chest_count == 3
+
+
+def test_three_stars_nobody_saw_leave_no_flag_but_their_chest_proves_them(tmp_path):
+    # 12036 12-25 21:09: 7 of 10 down, then a roll left the area. The kept flag would have sent her to an empty place
+    from tasks.explore.minigames.rewards import collect_result, has_pending_gold
+
+    spec = minigame_spec(20202)
+    ui = scored_board(spec)
+    ui._active_route_record = record(tmp_path)
+    ui._mg_claim_all_rewards = lambda *a, **k: FAILED
+    assert collect_result(ui, spec, gold=True) == FAILED and not has_pending_gold(ui, spec)
+
+    def open_gold(spec, require_chest):
+        ui.chest_count += 1
+        return DONE
+
+    ui._mg_claim_all_rewards = open_gold
+    assert collect_result(ui, spec, gold=True) == DONE
 
 
 def test_unreadable_score_does_not_create_pending_rewards(tmp_path):

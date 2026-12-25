@@ -1177,7 +1177,7 @@ def altar(ui, spec: MinigameSpec):
         logger.info(f'T14 pl={spec.id}: challenge finished after 获取')
         remember_gold(ui, spec, finished=True)
     remember_gold(ui, spec)
-    result = collect_result(ui, spec, gold=True)
+    result = collect_result(ui, spec, gold=True, verified=True)
     if result != DONE and _chests_gone(ui, spec):
         return DONE
     return result
