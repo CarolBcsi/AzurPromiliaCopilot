@@ -29,7 +29,7 @@ from assets.story.quest.asset import QUEST_TAB_SIDE_TRACKED, QUEST_TRACK_TARGET,
 from module.base.button import ClickButton
 from module.base.words import has_any_word
 from module.config.config_file import ConfigFile
-from module.exception import SCHEDULER_ERRORS
+from module.exception import GameTooManyClickError, SCHEDULER_ERRORS
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
@@ -673,6 +673,11 @@ class SideJournal(UI):
                 # Done by the player meanwhile, or a row not seen: two runs have to say so
                 note.miss()
             self.ui_goto_main()
+        except GameTooManyClickError as e:
+            # A failed page transition while restoring the player's quest must not turn a completed task into a
+            # scheduler restart. Keep the note so the next run can restore it after the input stream recovers.
+            self.device.click_record_clear()
+            logger.warning(f'Side quest tracked before: {name}, restore deferred after repeated click: {e!r}')
         except SCHEDULER_ERRORS:
             raise
         except Exception as e:

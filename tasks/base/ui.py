@@ -9,7 +9,7 @@ from assets.map.control.asset import MOUNT_ROULETTE_CHECK
 from module.base.button import get_button
 from module.exception import FieldCombatBlockedError, GameNotRunningError, GameStuckError
 from module.ocr.ocr import Ocr
-from tasks.base.page import Page, page_commission, page_home, page_main, page_menu, page_team
+from tasks.base.page import Page, page_commission, page_home, page_main, page_menu, page_quest, page_team
 from tasks.base.rescue import RescueHandler
 
 # Seconds before the X or the return arrow of a page over the world is tapped again, if that page still shows: the loop
@@ -203,6 +203,8 @@ class UI(RescueHandler):
         logger.hr(f'UI goto {destination}')
         opening_menu = False
         menu_attempts = 0
+        cloud_quest_attempts = 0
+        cloud_quest_recovered = False
         self.rescue_reset()
         for _ in self.loop(skip_first=skip_first_screenshot):
             # Destination page
@@ -238,6 +240,21 @@ class UI(RescueHandler):
                     logger.info(f'Page switch: {page} -> {page.parent}')
                     opening_menu = page is page_main and page.parent is page_menu
                     button = page.links[page.parent]
+                    if (
+                            not cloud_quest_recovered
+                            and destination is page_quest
+                            and page is page_main
+                            and str(button) == 'MAIN_GOTO_QUEST'
+                            and getattr(self.device, 'is_cloud_web', False)):
+                        cloud_quest_attempts += 1
+                        if cloud_quest_attempts >= 3:
+                            logger.warning('CloudWeb quest entry did not open after repeated taps, recovering input stream')
+                            self.device.click_record_clear()
+                            recovery = self.device.recover_input_stream()
+                            logger.info(f'CloudWeb quest entry input recovery: {recovery}')
+                            cloud_quest_recovered = True
+                            clicked = True
+                            break
                     self.device.click(button)
                     self.interval_reset(button)
                     # A screen can be two pages, e.g. the cooking pot is a production panel too. The other
