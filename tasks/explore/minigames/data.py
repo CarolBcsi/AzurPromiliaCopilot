@@ -291,62 +291,6 @@ def solve_tile_hamiltonian_path(
     return None
 
 
-def best_bowling_angles(
-    origin_xz: tuple[float, float],
-    targets_xz: Iterable[tuple[float, float]],
-    cone_deg: float = 11.0,
-    shots: int = 3,
-) -> list[tuple[float, float, int]]:
-    """
-    Greedy maximum-coverage angular solver for Armadillo barrel bowling (`T19` / `T26`).
-
-    Given launch pad `origin_xz` and barrel coordinates `targets_xz`, iteratively picks up to
-    `shots` world bearings `(bearing_deg, mean_dist_m, hit_count)` where `0° = +z` (North) and
-    `90° = +x` (East), maximizing barrels swept within `±cone_deg` on each roll.
-    """
-    rem = []
-    ox, oz = origin_xz
-    for tx, tz in targets_xz:
-        dist = math.hypot(tx - ox, tz - oz)
-        if dist <= 0.25:
-            continue
-        bearing = math.degrees(math.atan2(tx - ox, tz - oz)) % 360.0
-        rem.append((bearing, dist))
-
-    plan: list[tuple[float, float, int]] = []
-    for _ in range(max(int(shots), 0)):
-        if not rem:
-            break
-        # Candidate angles: each remaining barrel's bearing + pairwise midpoints
-        cand_angles = [b for b, _ in rem]
-        for i in range(len(rem)):
-            for j in range(i + 1, len(rem)):
-                diff = ((rem[j][0] - rem[i][0] + 180.0) % 360.0) - 180.0
-                if abs(diff) <= cone_deg * 2.0:
-                    cand_angles.append((rem[i][0] + diff * 0.5) % 360.0)
-
-        best_hits: list[int] = []
-        best_angle = cand_angles[0]
-        best_mean_d = rem[0][1]
-        for ang in cand_angles:
-            hits = [
-                idx for idx, (b, _d) in enumerate(rem)
-                if abs(((b - ang + 180.0) % 360.0) - 180.0) <= cone_deg
-            ]
-            if not hits:
-                continue
-            mean_d = sum(rem[idx][1] for idx in hits) / len(hits)
-            if len(hits) > len(best_hits) or (len(hits) == len(best_hits) and mean_d < best_mean_d):
-                best_hits = hits
-                best_angle = ang
-                best_mean_d = mean_d
-
-        plan.append((round(best_angle, 2), round(best_mean_d, 2), len(best_hits)))
-        hit_set = set(best_hits)
-        rem = [item for idx, item in enumerate(rem) if idx not in hit_set]
-    return plan
-
-
 def music_chart(track_name: str) -> Optional[dict]:
     """Return `{bpm, duration, notes: [[time_s, note_type, hold_s], ...]}` for `T18 花灵演奏`."""
     charts = load_minigames().get('music', {})

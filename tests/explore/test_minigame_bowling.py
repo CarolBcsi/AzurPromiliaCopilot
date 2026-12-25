@@ -5,8 +5,9 @@ from unittest.mock import Mock
 import pytest
 
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
-from assets.explore.asset import MG_BOWLING_LEAVE, MG_BOWLING_LEAVE_CHECK, MG_BOWLING_ROLL, MG_EXIT
-from tasks.explore.minigames import bowling
+from assets.explore.asset import MG_BOWLING_LEAVE, MG_BOWLING_LEAVE_CHECK, MG_BOWLING_ROLL, MG_CHALLENGE_CHECK, MG_EXIT
+from tasks.explore.minigames import bowling, bowling_plan
+from tasks.explore.minigames.bowling_rolls import spec_rolls
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.world.world import FAILED
 
@@ -15,15 +16,11 @@ def test_pl12036_uses_ten_barrels_instead_of_eleven_rails():
     spec = minigame_spec(12036)
     assert len(spec.objects_by_tag('Rebound0')) == 11
     assert len(spec.objects_by_tag('blq')) == 10
-    lanes = bowling.bowling_lanes(spec)
-    assert lanes[0][0] == pytest.approx(22.35, abs=0.1)
-    assert lanes[0][2] == 4
-    no_rails = tuple(o for o in spec.objects if o.tag != 'Rebound0')
-    assert bowling.bowling_lanes(replace(spec, objects=no_rails)) == lanes
-    assert not bowling.bowling_lanes(replace(spec, objects=tuple(o for o in spec.objects if o.tag != 'blq')))
+    assert len(bowling._barrels(spec)) == 10
 
 
-@pytest.mark.parametrize('text, rolls', [('313', 3), ('2/3', 2), ('3/8', None), ('13', None), ('4/3', None)])
+@pytest.mark.parametrize('text, rolls', [
+    ('313', 3), ('373', 3), ('173', 1), ('2/3', 2), ('773', None), ('3/8', None), ('13', None), ('4/3', None)])
 def test_bowling_validates_both_hud_counters(monkeypatch, text, rolls):
     monkeypatch.setattr(bowling.OCR_BARRELS, 'ocr_single_line', lambda _: (0, 10, 10))
     monkeypatch.setattr(bowling.OCR_ROLLS, 'ocr_single_line', lambda _: text)
@@ -77,17 +74,10 @@ def test_missing_transformation_never_sends_touch():
     ui._mg_claim_all_rewards.assert_not_called()
 
 
-def _camera_frame(x=None, *, side=1.0, overhead=False):
-    import cv2
+def _camera_frame(*, overhead=False):
     import numpy as np
-    from pathlib import Path
 
     img = np.full((720, 1280, 3), (37, 73, 99), dtype=np.uint8)
-    if x is not None:
-        path = Path(__file__).resolve().parents[2] / 'assets' / 'explore' / 'MG_BOWLING_BARREL.webp'
-        face = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
-        h, w = round(60 * side), round(68 * side)
-        img[390:390 + h, x - w // 2:x - w // 2 + w] = cv2.resize(face, (w, h))
     if overhead:
         img[552:590, 530:722] = (246, 93, 56)  # MISS
     else:
@@ -108,148 +98,6 @@ def _lane_ui(frames):
 
     ui.loop = loop
     return ui
-
-
-@pytest.mark.parametrize('position,scale', [(1056, 1.0), (645, 0.8), (877, 0.5)])
-def test_t19_barrel_shape_at_different_scales(position, scale):
-    lane = bowling._visible_lane(_camera_frame(position, side=scale))
-    assert lane is not None and abs(lane[0] - position) <= 3
-    assert bowling._visible_lane(_camera_frame(position, side=scale, overhead=True)) is None
-    assert bowling._visible_lane(_camera_frame()) is None
-
-
-@pytest.mark.parametrize('asset,x,y,offset', [('FENCED_RIM', 604, 328, 23), ('RIM', 876, 365, 30)])
-def test_t19_accepts_a_verified_rim_above_a_fence_or_in_night_light(asset, x, y, offset):
-    from pathlib import Path
-
-    import cv2
-
-    path = Path(__file__).resolve().parents[2] / 'assets' / 'explore' / f'MG_BOWLING_{asset}.webp'
-    crop = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
-    height, width = crop.shape[:2]
-    frame = _camera_frame()
-    frame[y + height:y + height + 30, x:x + width] = (85, 86, 78) if asset == 'FENCED_RIM' else (64, 95, 97)
-    frame[y:y + height, x:x + width] = crop
-    result = bowling._visible_lane(frame)
-    assert result is not None
-    assert result[:2] == pytest.approx((x + width / 2, y + offset), abs=3)
-    frame[y + height:y + height + 30, x:x + width] = (250, 18, 30)
-    assert bowling._visible_lane(frame) is None
-
-
-@pytest.mark.parametrize('name,x,y,total', [('DUSK_RIM', 634, 316, 10), ('GRASS_RIM', 422, 318, 6)])
-def test_t19_v_fenced_and_grassy_rear_views_must_stabilize_before_input(monkeypatch, name, x, y, total):
-    import cv2
-    from pathlib import Path
-
-    path = Path(__file__).resolve().parents[2] / 'assets' / 'explore' / f'MG_BOWLING_{name}.webp'
-    crop = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
-    frame = _camera_frame()
-    h, w = crop.shape[:2]
-    frame[y+h:y+h+28, x:x+w] = (76, 80, 78)
-    frame[y:y+h, x:x+w] = crop
-    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
-    ui = _lane_ui([frame])
-    assert bowling.aim_roll(ui, total, 3, 0) is None
-    ui.joystick.camera_turn.assert_not_called()
-    ui = _lane_ui([frame, frame.copy()])
-    aimed = bowling.aim_roll(ui, total, 3, 0)
-    if name == 'DUSK_RIM':
-        assert aimed and aimed[1] == pytest.approx(657, abs=2)
-        ui.joystick.camera_turn.assert_not_called()
-    else:
-        assert aimed is None
-        ui.joystick.camera_turn.assert_called_once_with(pytest.approx(-19.6, abs=.7))
-    ui.device.touch.down.assert_not_called()
-    frame[y+h:y+h+28, x:x+w] = (206, 12, 21)
-    assert bowling._visible_lane(frame) is None
-
-
-def _night_frame(board, centres, *, overhead=False, blue_band=True):
-    from pathlib import Path
-
-    import cv2
-    import numpy as np
-
-    frame = _camera_frame(overhead=overhead)
-    name = 'FENCED_RIM' if board == 20095 else 'GRASS_RIM'
-    path = Path(__file__).resolve().parents[2] / 'assets' / 'explore' / f'MG_BOWLING_{name}.webp'
-    face = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE).astype(float)
-    if board == 20095:
-        light = .65 * face[5:17, 5:41][:, ::-1] + 8
-    else:
-        light = face[5:14, 5:39]
-    crop = np.stack((light - 17, light, light + (15 if blue_band else -12)), axis=2)
-    h, w = crop.shape[:2]
-    for x, y in centres:
-        frame[y - h // 2:y - h // 2 + h, x - w // 2:x - w // 2 + w] = np.clip(crop, 0, 255)
-    return frame
-
-
-@pytest.mark.parametrize('pl,centres,shift,total', [
-    (20095, [(610, 339), (689, 339)], 23, 10), (20203, [(665, 322), (540, 328)], 0, 6),
-])
-def test_t19_night_two_lanes_reacquire_after_turn(monkeypatch, pl, centres, shift, total):
-    frame = _night_frame(pl, centres)
-    assert bowling._visible_lane(frame) is None
-    assert bowling._visible_lane(frame, pl)[0] == pytest.approx(centres[0][0], abs=1.)
-    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
-    ui = _lane_ui([frame])
-    assert bowling.aim_roll(ui, total, 3, 0, board=pl) is None
-    ui.joystick.camera_turn.assert_not_called()
-    centred = _night_frame(pl, [(x + shift, y) for x, y in centres])
-    ui = _lane_ui([frame, frame.copy(), centred, centred.copy()])
-    aim = bowling.aim_roll(ui, total, 3, 0, board=pl)
-    assert aim and aim[1] == pytest.approx(centres[0][0] + shift, abs=1.)
-    if shift:
-        ui.joystick.camera_turn.assert_called_once()
-        assert -6. < ui.joystick.camera_turn.call_args.args[0] < -1.4
-    else:
-        ui.joystick.camera_turn.assert_not_called()
-    ui.device.touch.down.assert_not_called()
-
-
-@pytest.mark.parametrize('pl,centres', [
-    (20095, [(610, 339), (689, 339)]), (20203, [(665, 322), (540, 328)]),
-])
-def test_t19_night_reject_unpaired_or_unrelated_rims(monkeypatch, pl, centres):
-    x, y = centres[0]
-    for other in ([], [(x + 35, y)], [(centres[1][0], y + 22)]):
-        assert bowling._visible_lane(_night_frame(pl, [(x, y), *other]), pl) is None
-    assert bowling._visible_lane(_night_frame(pl, centres, overhead=True), pl) is None
-    assert bowling._visible_lane(_night_frame(pl, centres, blue_band=False), pl) is None
-    frame = _night_frame(pl, centres)
-    assert bowling._visible_lane(frame, 12036) is None
-    monkeypatch.setattr(bowling, 'game_lang', lambda: 'jp')
-    assert bowling._visible_lane(frame, pl) is None
-
-
-def test_t19_rechecks_camera_before_each_roll(monkeypatch):
-    # PL12036 opening barrel at x=1056, target is far to the right of the roll.
-    # A single transient near-centre frame after a pan must not authorize a roll.
-    frames = [_camera_frame(x) for x in (1056, 1056, 630, 801, 801, 645, 645)]
-    ui = _lane_ui(frames)
-    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
-    knocked, x, _ = bowling.aim_roll(ui, 10, 3, 0)
-    assert knocked == 0 and abs(x - 645) <= 3
-    angles = [call.args[0] for call in ui.joystick.camera_turn.call_args_list]
-    assert len(angles) == 2 and angles[0] > angles[1] > 0
-    # Nearly all of the first, then .68 of the rest over what the first one did
-    first, rest = (bowling._lane_angle(x, bowling._visible_lane(_camera_frame(x), 12036)[2]) for x in (1056, 801))
-    assert angles[0] == pytest.approx(min(45., .95 * first), rel=.02)
-    assert angles[1] == pytest.approx(.68 * rest / ((first - rest) / angles[0]), rel=.05)
-
-
-def test_t19_never_launches_at_a_wall_or_if_camera_ignores_the_turn(monkeypatch):
-    monkeypatch.setattr(bowling, '_enter', lambda *args: True)
-    monkeypatch.setattr(bowling, 'wait_for_roll', lambda *args: (0, 3))
-    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
-    for frame in (_camera_frame(), _camera_frame(1056), _camera_frame(646, overhead=True)):
-        ui = _lane_ui([frame] * 14)
-        ui._mg_trigger_prompt.return_value = '奇波变身'
-        assert bowling.play_bowling(ui, minigame_spec(12036)) == FAILED
-        ui.device.touch.down.assert_not_called()
-        ui._mg_claim_all_rewards.assert_not_called()
 
 
 @pytest.mark.parametrize('counts, rewarded', [([0, 0], False), ([6, 5], False), ([6, 6], True)])
@@ -302,6 +150,8 @@ def _exit_ui(monkeypatch, frames, texts=_DIALOG):
     ui = _lane_ui(frames)
     ui.appear.side_effect = lambda button: button in ui.device.image
     ui.is_in_main.side_effect = lambda: ui.device.image == ('main',)
+    ui.match_white.return_value = False
+    monkeypatch.setattr(bowling, '_rear_view', lambda image: 'above' not in image)
     return ui
 
 
@@ -312,6 +162,22 @@ def test_t19_failure_exits_once_after_two_matching_hud_and_dialog_frames(monkeyp
     assert [call.args[0] for call in ui.device.click.call_args_list] == [MG_EXIT, MG_BOWLING_LEAVE]
     ui.device.key_back.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t19_the_exit_in_the_shade_of_a_tree_is_found(monkeypatch):
+    # 20009 12-24 07:28: neither the exit nor the heading passes in luma
+    dark = (MG_BOWLING_ROLL,)
+    ui = _exit_ui(monkeypatch, [dark, dark, _LEAVE, _LEAVE, ('main',)])
+    ui.appear.side_effect = lambda button, similarity=None: (
+        button in ui.device.image or button == MG_CHALLENGE_CHECK and similarity == .80 and ui.device.image == dark)
+    ui._mg_is_challenge_hud.return_value = False
+    ui.match_white.side_effect = lambda button, **kw: button == MG_EXIT and ui.device.image == dark
+    assert bowling._leave_bowling(ui)
+    assert [call.args[0] for call in ui.device.click.call_args_list] == [MG_EXIT, MG_BOWLING_LEAVE]
+    # The replay from above has the same buttons
+    ui = _exit_ui(monkeypatch, [_ACTIVE + ('above',)] * 3)
+    assert not bowling._leave_bowling(ui)
+    ui.device.click.assert_not_called()
 
 
 @pytest.mark.parametrize('text', [
@@ -344,6 +210,12 @@ def test_t19_unreadable_counters_do_not_leave_generic_recovery_in_an_active_chal
     assert bowling.play_bowling(ui, minigame_spec(20203)) == FAILED
     assert ui.is_in_main()
     ui.device.touch.down.assert_not_called()
+    # Not left: the way out of other challenges would close the page that ends this one
+    ui = _exit_ui(monkeypatch, [_ACTIVE, _ACTIVE, _ACTIVE])
+    ui.device.image = _ACTIVE
+    ui._mg_exit_unresolved = False
+    assert bowling.play_bowling(ui, minigame_spec(20203)) == FAILED
+    assert ui._mg_exit_unresolved is True
     ui._mg_claim_all_rewards.assert_not_called()
 
 
@@ -508,47 +380,6 @@ def test_t19_pl20095_remote_sign_proceeds_to_the_normal_approach_without_early_t
     ui.device.touch.down.assert_not_called()
 
 
-def test_t19_rear_view_rejects_miss_text_even_when_low_in_the_frame():
-    frame = _camera_frame(655, overhead=True)
-    frame[596:613, 584:675] = (246, 93, 56)
-    assert not bowling._rear_view(frame)
-    assert bowling._visible_lane(frame) is None
-
-
-def test_t19_fitted_camera_accounts_for_distance_to_the_avatar():
-    # PL12036 02:35:12 and 02:35:36, same front barrel of the four-barrel column.
-    assert bowling._lane_angle(1056, 1.) == pytest.approx(45., abs=1.)
-    assert bowling._lane_angle(873, .8) == pytest.approx(26., abs=1.)
-    assert bowling._lane_angle(407, .8) == -bowling._lane_angle(873, .8)
-    assert bowling._lane_angle(640, 1.) == 0.
-
-
-def test_t19_scan_only_from_a_ready_rear_view_and_reacquire_before_rolling(monkeypatch):
-    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (3, 2))
-    frames = [_camera_frame(650, overhead=True)] * 3 + [_camera_frame()] * 2
-    frames += [_camera_frame(1056)] * 2 + [_camera_frame(645)] * 2
-    ui = _lane_ui(frames)
-    assert bowling.aim_roll(ui, 10, 2, 2)[:2] == pytest.approx((3, 645), abs=3)
-    turns = [call.args[0] for call in ui.joystick.camera_turn.call_args_list]
-    assert len(turns) == 2 and turns[0] == bowling.SWEEP and 0 < turns[1] <= 45.
-    ui.device.touch.down.assert_not_called()
-
-
-def test_t19_a_stale_roll_counter_cannot_authorize_even_a_pan(monkeypatch):
-    ui = _lane_ui([_camera_frame()] * 6)
-    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (3, 3))
-    assert bowling.aim_roll(ui, 10, 2, 2) is None
-    ui.joystick.camera_turn.assert_not_called()
-
-
-def test_t19_all_barrels_down_no_longer_requires_a_visible_barrel(monkeypatch):
-    ui = _lane_ui([_camera_frame()] * 2)
-    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (6, 1))
-    assert bowling.aim_roll(ui, 6, 1, 4) == (6, None, None)
-    ui.joystick.camera_turn.assert_not_called()
-    ui.device.touch.down.assert_not_called()
-
-
 @pytest.mark.parametrize('pl,total,gold', [
     (12035, 10, 6), (12036, 10, 6), (20009, 6, 4), (20095, 10, 6), (20202, 10, 6), (20203, 6, 4),
 ])
@@ -560,28 +391,10 @@ def test_t19_real_boards_count_only_the_scoring_barrels(pl, total, gold):
     if pl == 20202:
         assert spec.parsed_params() == {'waveCount': '3', 'waveTagList': 'blq:blq0:blq1'}
         assert not spec.objects_by_tag('blq0', 'blq1')
-        assert not bowling.bowling_lanes(replace(spec, int_param='waveCount#2'))
+        assert not bowling._barrels(replace(spec, int_param='waveCount#2'))
     rail = spec.objects_by_tag('Rebound0')[0]
     with_extra = replace(spec, objects=(*spec.objects, replace(rail, tag='blq')))
     assert len(bowling._barrels(with_extra)) == total
-
-
-def test_t19_near_and_far_views_change_hold_without_cycling_static_lane_order():
-    spec = minigame_spec(12036)
-    lanes = bowling.bowling_lanes(spec)
-    # 02:35:12 the 1.0x front face was at x=1056. After a sweep at
-    # 12:09:03 the remaining 0.66x rim was from the far row at x=470.
-    for order in (lanes, lanes[::-1]):
-        assert bowling._roll_hold(spec, order, 1.) == 1145
-        assert bowling._roll_hold(spec, order, .66) == 1438
-
-
-def test_t19_changing_size_in_the_same_column_is_not_a_stable_view(monkeypatch):
-    ui = _lane_ui([_camera_frame(642, side=1.), _camera_frame(642, side=.7)])
-    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
-    assert bowling.aim_roll(ui, 10, 3, 0) is None
-    ui.joystick.camera_turn.assert_not_called()
-    ui.device.touch.down.assert_not_called()
 
 
 @pytest.mark.parametrize('bad', ['none', 'same_roll', 'score_regressed', 'wrong_total', 'late_gold', 'one_gold'])
@@ -600,7 +413,7 @@ def test_t19_20202_three_declared_waves_cannot_create_extra_rolls_or_gold(monkey
     frames += [(6 if bad in ('late_gold', 'one_gold') else 5, 0, 10)] * (1 if bad == 'one_gold' else 2)
     frames += [None] * 4
     shots = iter(frames)
-    image = _camera_frame(640)
+    image = _camera_frame()
     ui = _lane_ui([])
     ui._mg_is_challenge_hud.side_effect = lambda: ui.state is not None
     ui.is_in_main.side_effect = lambda: ui.state is None
@@ -611,9 +424,9 @@ def test_t19_20202_three_declared_waves_cannot_create_extra_rolls_or_gold(monkey
             yield None
 
     ui.loop = loop
-    touch = ui.device.touch
-    touch.down.return_value = touch.commit.return_value = touch.up.return_value = touch.wait.return_value = touch
-    touch.send.side_effect = lambda: attempts.append(ui.state)
+    ui._bowling_yaw = 313.
+    monkeypatch.setattr(bowling_plan, 'turn_to', lambda *args: None)
+    monkeypatch.setattr(bowling_plan, 'charged_roll', lambda ui, **kw: attempts.append(ui.state) or True)
     monkeypatch.setattr(bowling.OCR_BARRELS, 'ocr_single_line',
                         lambda _: (ui.state[0], ui.state[2] - ui.state[0], ui.state[2]))
     monkeypatch.setattr(bowling.OCR_ROLLS, 'ocr_single_line', lambda _: f'{ui.state[1]}/3')
@@ -623,7 +436,7 @@ def test_t19_20202_three_declared_waves_cannot_create_extra_rolls_or_gold(monkey
     monkeypatch.setattr(rewards, 'collect_result', collect)
     # The frames follow each other at once, a real round shows its end for 12 s
     monkeypatch.setattr(bowling, 'ROUND_ENDS', 0.)
-    assert bowling._play_turns(ui, spec, bowling.bowling_lanes(spec)) == ('done' if bad == 'late_gold' else FAILED)
+    assert bowling._play_turns(ui, spec, spec_rolls(spec)) == ('done' if bad == 'late_gold' else FAILED)
     assert len(attempts) == {'same_roll': 1, 'score_regressed': 2, 'wrong_total': 0}.get(bad, 3)
     assert [remaining for _, remaining, _ in attempts] == [3, 2, 1][:len(attempts)]
     if bad == 'late_gold':
@@ -634,51 +447,3 @@ def test_t19_20202_three_declared_waves_cannot_create_extra_rolls_or_gold(monkey
     else:
         # score_regressed: the world came back before the third roll, that round is lost
         collect.assert_not_called()
-
-
-@pytest.mark.parametrize('pl, yaw, gain, grouped', [
-    (12035, 136.8, .95, 2),
-    (12036, -22.65, 1.25, 4), (12036, 52.35, .8, 4), (20009, -40.89, 1.25, 4),
-    (20095, 219.74, 1.2, 4), (20202, 310.76, 1.2, 4), (20203, 202.82, 1.2, 3),
-])
-def test_t19_camera_loop_reacquires_a_real_group_after_variable_pan(monkeypatch, pl, yaw, gain, grouped):
-    """Project actual layouts onto a moving rear camera, independent of in-game collision scoring."""
-    import math
-    import cv2
-    from pathlib import Path
-
-    spec = minigame_spec(pl)
-    origin = spec.object_world_pos(spec.objects_by_tag('start')[0])[:2]
-    points = []
-    for obj in spec.objects_by_tag('blq'):
-        x, z = spec.object_world_pos(obj)[:2]
-        heading = math.degrees(math.atan2(x - origin[0], z - origin[1]))
-        points.append((math.dist(origin, (x, z)), heading))
-    path = Path(__file__).resolve().parents[2] / 'assets' / 'explore' / 'MG_BOWLING_BARREL.webp'
-    face = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
-
-    def frames():
-        for _ in range(16):
-            image = _camera_frame()
-            for distance, heading in sorted(points, reverse=True):
-                angle = math.radians(heading - yaw)
-                depth = distance * math.cos(angle) + 3.
-                if depth < 5:
-                    continue
-                x = round(640 + 640 * distance * math.sin(angle) / depth)
-                y = round(202 + 1960 / depth)
-                if 115 <= x <= 1195 and y < 451:
-                    w, h = round(680 / depth), round(600 / depth)
-                    image[y - h // 2:y - h // 2 + h, x - w // 2:x - w // 2 + w] = cv2.resize(face, (w, h))
-            yield image
-
-    def steer(delta):
-        nonlocal yaw
-        yaw += gain * delta
-
-    ui = _lane_ui(frames())
-    ui.joystick.camera_turn.side_effect = steer
-    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
-    aimed = bowling.aim_roll(ui, len(points), 3, 0)
-    assert aimed and abs(aimed[1] - 640) <= 28
-    assert sum(abs((heading - yaw + 180.) % 360. - 180.) <= 5. for _, heading in points) >= grouped
