@@ -906,6 +906,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             return False
         return True
 
+    def on_route_stop_done(self, stop, record=None):
+        super().on_route_stop_done(stop, record=record)
+        # A nest or a daily chest is filled again: not what a bigger share of the time is for
+        if stop.target is not None and not stop.target.reborn:
+            turn_found(getattr(self, 'config', None), 1)
+
     def collectible_targets(
         self,
         plane,

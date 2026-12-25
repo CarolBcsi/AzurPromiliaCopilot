@@ -531,8 +531,9 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
                               for s, chance in sorted(chances.items(), key=lambda pair: -pair[1]))
             logger.info(f'[KiboCollect] {MapPlane.find(plane).cn} {level_name(level)}: {len(self.nests_open([plane]))} '
                         f'nests to look at, {sum(chances.values()):.0%} of their eggs hatch a new species: {names}')
-        self.nest_eggs += self.gather_eggs(
-            planes, RouteRecord.for_config(self.config.config_name), self.kibo_collect_deadline)
+        eggs = self.gather_eggs(planes, RouteRecord.for_config(self.config.config_name), self.kibo_collect_deadline)
+        self.nest_eggs += eggs
+        turn_found(self.config, eggs)
         self.world_teleports_save(teleports)
 
     @alasio_task('KiboCollect')

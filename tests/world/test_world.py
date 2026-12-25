@@ -11,7 +11,6 @@ import pytest
 from alasio.testing.screenshot import image
 
 from module.config.config_file import ConfigFile
-from module.turns import Turn
 
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.navmesh import WATER_TAG
@@ -103,10 +102,8 @@ class TestRouteRun:
         ], unreachable=[])
         record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         handled = []
-        main.config.turn = Turn('WorldExplore')
         run = main.route_run(plan, lambda stop: handled.append(stop.object_id) or DONE, record=record)
         assert (run.done, run.failed, run.skipped, run.legs, run.aborted) == (3, 0, 0, 2, '')
-        assert main.config.turn.found == 3
         assert handled == [1, 2, 3]
         # The via point of the first target is walked with it
         assert ('goto', [(5., 5.), (10., 10.)]) in script.calls

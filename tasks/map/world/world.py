@@ -35,7 +35,6 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.turns import turn_found
 from tasks.kibo.special import SpecialWatch
 from tasks.map.bigmap.bigmap import nearest_teleport
 from tasks.map.bigmap.scan import BigmapScan
@@ -1236,7 +1235,6 @@ class World(SpecialWatch, MapControl, BigmapScan):
                 logger.info(f'Stop {stop}: {outcome}')
                 if outcome == DONE:
                     run.done += 1
-                    turn_found(self.config, 1)
                     failures = 0
                     run.consecutive_failures = 0
                     run.empty.clear()

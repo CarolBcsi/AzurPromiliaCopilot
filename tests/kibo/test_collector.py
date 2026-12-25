@@ -379,7 +379,9 @@ class TestNests:
         assert collector.RouteRecord.for_config('t').entries[nest.key]['status'] == 'failed'
 
     def test_after_the_last_stop(self, task):
+        task.config.turn = Turn('KiboCollect')
         task.run()
+        assert task.config.turn.found == task.nest_eggs == 7
         assert task.runs and task.gathered == [CITY] and task.calls[0] == 'Home'
         assert task.delays == [{'minute': collector.NEXT_RUN, 'server_update': True}]
 

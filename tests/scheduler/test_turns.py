@@ -145,7 +145,7 @@ class TestSort:
 
 
 class TestExploring:
-    """CN 12-22..12-25: WorldExplore ran 354 min with eight challenges won, KiboCollect waited for its first turn"""
+    """CN 12-22..12-25: WorldExplore ran 354 min for eight places, KiboCollect waited for its first turn"""
     DUE = ('Chest', 'Gather', 'WorldExplore', 'KiboCollect')
 
     def test_new_species_first(self):
@@ -198,9 +198,13 @@ class TestExploring:
         record.add('WorldExplore', 60, found=0)
         assert record.load() == {'Chest': 60, 'WorldExplore': 60} and record.fruitless() == {'WorldExplore': 60}
 
-    def test_real_dashboard(self):
+    @pytest.mark.parametrize('value, total, bigger', [
+        (0, 0, True), (90, 151, True), (151, 151, False)])
+    def test_real_dashboard(self, value, total, bigger):
         config = Config('template')
-        assert turns.exploring(config, {}) == {'WorldExplore', 'KiboCollect'}
+        config.cross_set('Dashboard', 'KiboCollected', 'Value', value)
+        config.cross_set('Dashboard', 'KiboCollected', 'Total', total)
+        assert turns.exploring(config, {}) == ({'WorldExplore', 'KiboCollect'} if bigger else {'WorldExplore'})
         assert turns.exploring(config, {'KiboCollect': FRUITLESS_SECONDS}) == {'WorldExplore'}
 
 

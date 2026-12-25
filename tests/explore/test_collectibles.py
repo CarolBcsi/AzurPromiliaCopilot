@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -9,6 +10,7 @@ from alasio.testing.screenshot import image
 from module.base.button import ClickButton
 from module.config.config import Config
 from module.config.config_file import ConfigFile
+from module.turns import Turn
 from tasks.explore.collectibles import (
     ASTRAXIOM_INTERACTIONS,
     ASTRAXIOM_THRESHOLD,
@@ -37,6 +39,7 @@ from tasks.explore.collectibles import (
 )
 from tasks.map.interact import interact_ocr
 from tasks.map.keywords import Teleport
+from tasks.map.route.extra import reborn_chest_targets, reborn_egg_targets
 from tasks.map.route.planner import RouteLeg, RouteStop, plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import RouteTarget, select_targets
@@ -82,6 +85,19 @@ class OverlaySimDevice(SimDevice):
     def on_key_back(self):
         if self.state in self.close_on_back:
             self._advance()
+
+
+def test_finds_of_a_turn():
+    """What is there once counts for the share of the time, a nest or a daily chest does not (CN 12-25)"""
+    ui = object.__new__(WorldCollectibles)
+    ui.config = SimpleNamespace(turn=Turn('WorldExplore'))
+    nest, chest, wumi = (reborn_egg_targets(101000)[0], reborn_chest_targets(101000)[0],
+                         select_targets(101000, categories=['wumi'])[0])
+    for target in (nest, chest, None):
+        ui.on_route_stop_done(SimpleNamespace(target=target))
+    assert not ui.config.turn.found
+    ui.on_route_stop_done(SimpleNamespace(target=wumi))
+    assert ui.config.turn.found == 1
 
 
 def make_collectibles(device):
