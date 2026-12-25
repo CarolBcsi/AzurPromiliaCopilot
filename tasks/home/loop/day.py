@@ -4,6 +4,7 @@ run it is only logged.
 """
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from functools import cache
 
 from alasio.logger import logger
 
@@ -144,7 +145,8 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
         return LoopDay(DayPlan(), dry=dry)
     speeds = {b: s.speed for b, s in state.stations.items() if s.speed != 1}
     locked = [key for key, seen in state.locked.items() if now - seen < LOCKED_DAYS * 86400]
-    catalog = home_catalog(player_level, placed, speeds, foods=foods, locked=locked, ingredients=False)
+    catalog = home_catalog(player_level, placed, speeds, foods=foods, locked=locked, ingredients=False,
+                           sells=sold_goods())
     home = home_stock(state, now, placed, plots, ranks=ranks)
     materials = {item for recipe in catalog.recipes.values() for item, _ in recipe.materials}
     known = len(materials & set(home.stock))
@@ -184,6 +186,17 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     out.names = {k: item_name(r.output) for k, r in catalog.recipes.items()}
     out.names.update({k: item_name(k) for k in materials | made | set(home.stock) | set(catalog.crops)})
     return out
+
+
+@cache
+def sold_goods():
+    """
+    Returns:
+        frozenset[str]: Keys of what the loop sells: the handicrafts and the gold dishes of the guide. Counted with the
+            raw goods, the flours and the other dishes a day looked a tenth better than it was
+    """
+    from tasks.home.sale import guide_sale_prices
+    return frozenset(base_key(key_of(price.item)) for price in guide_sale_prices().values())
 
 
 def item_name(key):

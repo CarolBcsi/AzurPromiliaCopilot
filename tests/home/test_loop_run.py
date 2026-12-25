@@ -3,16 +3,20 @@
 on
 """
 import time
+from collections import Counter
 from types import SimpleNamespace
 
 import pytest
 
 from tasks.home.base import home_guide_leads
-from tasks.home.keywords import HomeProduct
+from tasks.home.cook import GUIDE_BISCUIT, KITCHEN_ID, HomeCook
+from tasks.home.keywords import HomeCooking, HomeProduct
 from tasks.home.loop import notes, run
 from tasks.home.loop.day import home_stock
 from tasks.home.loop.run import HomeLoopRun
 from tasks.home.loop.state import HomeState
+from tasks.home.mill import MILL_ID, HomeMill
+from tasks.home.panel import DISH_QUALITIES, OCR_PANEL_NAME
 from tasks.home.sale import sale_name
 
 HOUR = 3600
@@ -87,16 +91,15 @@ def make(tmp_path, monkeypatch):
     monkeypatch.setattr(HomeLoopRun, 'loop_plots', lambda self: 80)
     monkeypatch.setattr(HomeLoopRun, 'loop_foods', lambda self: None)
 
-    class Task(HomeLoopRun, Hands):
-        pass
-
-    def make(mode='run', guide=False, **switches):
+    def make(mode='run', guide=False, hands=Hands, **switches):
         values = {('Home', 'HomeLoop', 'Mode'): mode, ('Home', 'Home', 'CoinGuide'): guide,
                   ('HomeProduce', 'Scheduler', 'Enable'): True}
         values.update({('HomeProduce', 'HomeProduce', key): value for key, value in switches.items()})
-        main = Task()
+        main = type('Task', (HomeLoopRun, hands), {})()
         main.config = SimpleNamespace(
             is_template_config=False, config_name='test', task='HomeProduce',
+            HomeCook=SimpleNamespace(MaterialReserve=0), HomeMill=SimpleNamespace(CropReserve=100),
+            HomeWheat=SimpleNamespace(set=lambda _: None),
             cross_get=lambda task, group, arg, default=None: values.get((task, group, arg), default))
         main.loop_begin()
         return main
@@ -175,20 +178,160 @@ class TestSale:
 
     def test_handicrafts(self, make):
         main = make()
-        stock(main, {1200008: 100, 1200028: 400, 9002601: 80, 353005: 900})
+        stock(main, {1200008: 100, 1200028: 400, 353005: 900})
         sold = self.names(main)
-        # food of the player and materials stay
+        # materials stay
         assert set(sold) == {'铁艺花园雕塑', '新芽塔香'}
         assert all(name == sale_name(name) for name in main.loop_sale_goods())
         # of an order on the board
         main.loop_state.note_board([(STATUES, [100], [38])])
         assert set(self.names(main)) == {'新芽塔香'}
 
-    def test_dishes_of_the_guide(self, make):
-        # cooked for the sale by the guide mode only, at the marked-up price
-        sold = self.names(make(guide=True))
-        assert sold and not any(sold.values())
-        assert self.names(make()) == {}
+    def test_dishes(self, make):
+        # the gold dishes of every star, with the guide mode or without; the food of the player stays
+        main = make()
+        stock(main, {9001401: 10, 9001405: 3, 9000401: 500})
+        dishes = {'普通暖洋洋炖菜', '优质暖洋洋炖菜', '卓越暖洋洋炖菜', '完美暖洋洋炖菜', '臻品暖洋洋炖菜'}
+        assert set(self.names(main)) == dishes
+
+
+class Stove(HomeCook, HomeMill):
+    """The panels of the kitchen and the mill: what the bag has of each star, and what is started"""
+    sure = True
+
+    def __init__(self):
+        self.bag, self.idle, self.high = Counter(), 4, False
+        self.started, self.cards = [], 0
+        self.device = SimpleNamespace(image=self, screenshot=lambda: None)
+
+    def panel_select(self, name, **kwargs):
+        self.dish = next(dish for dish in HomeCooking.all() if dish.cn == name)
+        return True
+
+    cook_select = panel_select
+
+    def panel_is_locked(self):
+        return False
+
+    def panel_idle_rows(self):
+        return self.idle
+
+    def panel_finish_times(self):
+        return [60] * (4 - self.idle)
+
+    def panel_quality_preference(self, high):
+        self.high = high
+        return True
+
+    def ingredients(self):
+        """The best star there is of each, or the lowest"""
+        return [([item for item in m.items if self.bag[item]] or m.items[:1])[-1 if self.high else 0]
+                for m in self.dish.materials]
+
+    def quality(self):
+        stars = [m.items.index(item) for m, item in zip(self.dish.materials, self.ingredients()) if len(m.items) > 1]
+        return min(stars) + 1
+
+    def panel_card(self, needs, quantity=True):
+        self.cards += 1
+        return 0, [(self.bag[item], need) for item, need in zip(self.ingredients(), needs)]
+
+    def panel_set_quantity(self, quantity):
+        self.amount = quantity
+        return True
+
+    def panel_start(self, retry=True):
+        assert not retry
+        self.started.append((self.dish.cn, self.quality(), self.amount))
+        if not self.sure:
+            return False
+        for item, material in zip(self.ingredients(), self.dish.materials):
+            self.bag[item] -= material.amount * self.amount
+        self.idle -= 1
+        return True
+
+
+class TestKitchen:
+    STEW = HomeCooking.find(1010)
+    # 普通玉米粉, 普通红茄酱, 普通狼椒粉, 普通糖心包菜 of the first star
+    PLAIN = {m.items[0]: 400 for m in STEW.materials}
+    BEST = {m.items[4]: 40 for m in STEW.materials}
+
+    @pytest.fixture
+    def cook(self, make, monkeypatch):
+        monkeypatch.setattr(OCR_PANEL_NAME, 'ocr_single_line',
+                            lambda panel: DISH_QUALITIES[panel.quality() - 1] + panel.dish.cn)
+
+        def cook(bag, dish=self.STEW, amount=50, feed=(), kept=None, stock=None):
+            main = make(hands=Stove)
+            main.bag.update(bag)
+            main.loop_station, main.mill_started = KITCHEN_ID, []
+            main.loop_reserves = kept or {}
+            main.loop_doing = SimpleNamespace(plan=SimpleNamespace(feed=feed), orders=[], stock=stock or {}, blind=[])
+            product = dish.variants[0][1]
+            recipe = SimpleNamespace(product=product, output=f'common_item:{dish.variants[0][2]}', limit=500)
+            main.sum = main.loop_rows([(recipe, amount)], main.loop_flour if dish.id >= 1028 and dish.id < 1034 else
+                                      main.loop_dish)
+            return main
+        return cook
+
+    def test_best_star_first(self, cook):
+        # 40 红茄酱 of ★5 make 10, a fifth of the batch is no row, a third is one
+        assert cook({**self.PLAIN, **self.BEST}, amount=50).started == [('暖洋洋炖菜', 1, 50)]
+        assert cook({**self.PLAIN, **self.BEST}, amount=30).started == [('暖洋洋炖菜', 5, 10), ('暖洋洋炖菜', 1, 20)]
+        # nothing but the best, even for a small row
+        main = cook(self.BEST, amount=50)
+        assert main.started == [('暖洋洋炖菜', 5, 10)] and main.sum == 10
+
+    def test_food_of_the_lowest_star(self, cook):
+        biscuit = HomeCooking.find(GUIDE_BISCUIT)
+        main = cook({400101: 200, 400105: 4000}, biscuit, amount=70, feed={'common_item:9002901': 1})
+        assert main.started == [('小份波波饼', 1, 50), ('小份波波饼', 5, 20)]
+        # what each star has is in the record
+        assert main.loop_state.rows_left(KITCHEN_ID, time.time()) == [(biscuit.variants[0][1], 50),
+                                                                      (biscuit.variants[0][1], 20)]
+
+    def test_unconfirmed_start(self, cook, monkeypatch):
+        monkeypatch.setattr(Stove, 'sure', False)
+        assert len(cook(self.PLAIN, amount=100).started) == 1
+
+    def test_what_is_kept(self, cook):
+        cabbage = self.STEW.materials[3].items
+        kept = {f'common_item:{cabbage[0]}': 380}
+        assert cook(self.PLAIN, kept=kept).started == [('暖洋洋炖菜', 1, 10)]
+        # enough of another star is kept
+        assert cook(self.PLAIN, kept=kept, stock={f'common_item:{cabbage[0]}': 780}).started == [('暖洋洋炖菜', 1, 50)]
+
+    def test_flour(self, cook):
+        tomato = HomeCooking.find(1031)
+        first, best = tomato.materials[0].items[0], tomato.materials[0].items[4]
+        # CropReserve is of all stars together
+        crops = {f'common_item:{first}': 3000}
+        assert cook({first: 2968, best: 32}, tomato, amount=400, stock=crops).started == [('红茄酱', 1, 400)]
+        assert cook({first: 2700, best: 300}, tomato, amount=400, stock=crops).started == [
+            ('红茄酱', 5, 100), ('红茄酱', 1, 300)]
+        assert cook({best: 130}, tomato, amount=400).started == [('红茄酱', 5, 10)]
+        assert cook({first: 100}, tomato, amount=400).started == []
+
+    @pytest.mark.parametrize('mode', ['off', 'dry_run'])
+    def test_not_on(self, make, mode):
+        assert make(mode, hands=Stove).loop_batches('HomeCook') is None
+
+    def test_fault_of_the_plan(self, make, monkeypatch):
+        # the mode the player has on cooks
+        monkeypatch.setattr(notes, 'loop_day', lambda *args, **kwargs: {}['x'])
+        assert make(hands=Stove).loop_batches('HomeCook') is None
+
+    def test_batches(self, make, monkeypatch):
+        monkeypatch.setattr(HomeLoopRun, 'loop_placed', lambda self: {MILL_ID: 1, KITCHEN_ID: 1})
+        main = make(hands=Stove)
+        crops = {HomeCooking.find(flour).materials[0].items[0]: 3000 for flour in (1030, 1031, 1032)}
+        stock(main, {item: 40 for item in self.PLAIN} | crops)
+        for building in (MILL_ID, KITCHEN_ID):
+            main.loop_state.note_rows(building, [], 4)
+        cook, mill = main.loop_batches('HomeCook'), main.loop_batches('HomeMill')
+        assert set(cook) == {KITCHEN_ID} and set(mill) == {MILL_ID}
+        assert self.STEW.variants[0][1] in {recipe.product for recipe, _ in cook[KITCHEN_ID]}
 
 
 class TestState:

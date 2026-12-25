@@ -488,14 +488,20 @@ class HomeLoopNotes:
                 self.loop_state.note_ribbon(building, idle, HomeBuilding.find(building).queues)
         return super().building_list_seen(ocr_results)
 
-    def cook_card_seen(self, recipe, materials):
-        super().cook_card_seen(recipe, materials)
+    def cook_card_seen(self, recipe, materials, quality):
+        super().cook_card_seen(recipe, materials, quality)
         if self.loop_state is None or len(materials) != len(recipe.materials):
             return
         for material, (owned, _) in zip(recipe.materials, materials):
-            # the card picks the star of a crop or flour by itself and does not say which
+            # the card picks the star of a crop or flour by itself and does not say which: the dish of a single
+            # ingredient has its star, 普通小份波波饼 is of 普通金麦
             if len(material.items) == 1:
-                self.loop_state.note_count(f'common_item:{material.items[0]}', owned, comes=True)
+                item = material.items[0]
+            elif len(materials) == 1 and 0 < quality <= len(material.items):
+                item = material.items[quality - 1]
+            else:
+                continue
+            self.loop_state.note_count(f'common_item:{item}', owned, comes=True)
 
     def cook_guide_batch(self, recipe, *args, **kwargs):
         batch = super().cook_guide_batch(recipe, *args, **kwargs)

@@ -2,31 +2,41 @@
 家园循环模式 at work (HomeLoop.Mode run). The plan is the one of the dry run, the hands are those of the chores: the
 same lists, cards and drags as the other modes, nothing here reads a picture of its own.
 
-So far the production buildings (HomeProduce) and the sale (Home) go by it, and no order is left out as too much work.
-Cooking, milling, farming and feeding stay with the mode the player has on.
+The production buildings (HomeProduce), the kitchen (HomeCook), the mill (HomeMill) and the sale (Home) go by it, and no
+order is left out as too much work. Farming and feeding stay with the mode the player has on.
 """
+import math
 import time
+from collections import Counter
 
 from alasio.logger import logger
 
-from tasks.home.base import home_coin_guide, home_loop_leads
-from tasks.home.keywords import HomeBuilding, HomeProduct
+from tasks.home.base import home_loop_leads
+from tasks.home.cook import GUIDE_GOLD_DISHES
+from tasks.home.keywords import HomeBuilding, HomeCooking, HomeProduct
 from tasks.home.loop.catalog import base_key
 from tasks.home.loop.day import item_name
-from tasks.home.loop.notes import STATION_TASKS, HomeLoopNotes
+from tasks.home.loop.notes import MILL, STATION_TASKS, HomeLoopNotes
 from tasks.home.loop.plan import raw_goods
 from tasks.home.loop.state import key_of
+from tasks.home.mill import mill_recipes
+from tasks.home.needs import needs_load, needs_save
 from tasks.home.produce import material_keys
-from tasks.home.sale import guide_dishes, sale_goods
+from tasks.home.sale import sale_goods
 
 
 # A stack an open order wants some of goes only if it is worth this many of the order
 ORDERS_WORTH = 4
+# The best star of a crop or flour gets a row of its own if it fills this part of the batch, else the lowest is asked
+ROW_PART = 4
 
 
 class HomeLoopRun(HomeLoopNotes):
     # Raw goods HomeProduce keeps (MaterialReserve) and what the orders, the forge and the cards take, of this visit
     loop_reserves = {}
+    # LoopDay of the batches of this visit, and what they took so far: key -> amount
+    loop_doing = None
+    loop_spent = {}
 
     def loop_leads(self):
         """
@@ -38,6 +48,8 @@ class HomeLoopRun(HomeLoopNotes):
     def loop_begin(self):
         super().loop_begin()
         self.loop_reserves = {}
+        self.loop_doing = None
+        self.loop_spent = Counter()
 
     def loop_kept(self):
         kept = super().loop_kept()
@@ -140,6 +152,231 @@ class HomeLoopRun(HomeLoopNotes):
         return finish
 
     """
+    Kitchen, pot and mill
+    """
+
+    def loop_batches(self, task):
+        """
+        Args:
+            task (str): Of its stations, STATION_TASKS
+
+        Returns:
+            dict[int, list[tuple[Recipe, int]]] | None: HomeBuilding id -> what to start there, the most wanted first.
+                None if the loop does not lead or its plan failed: the mode the player has on does the work
+        """
+        if not self.loop_leads():
+            return None
+        # what the forge and the buildings to place take
+        self.loop_reserves = {key_of(ref): amount for ref, amount in needs_load(self.config, 'reserve').items()}
+        self.loop_doing = day = self.loop_work()
+        if day is None:
+            return None
+        out = {}
+        for key, amount in day.start:
+            recipe = day.catalog.recipes[key]
+            if STATION_TASKS.get(recipe.building) == task:
+                out.setdefault(recipe.building, []).append((recipe, amount))
+        logger.attr('LoopBatches', {HomeBuilding.find(b).cn: [(day.names[r.key], n) for r, n in rows]
+                                    for b, rows in out.items()})
+        return out
+
+    def loop_rows(self, batches, start):
+        """
+        Args:
+            batches (list[tuple[Recipe, int]]): For the station whose panel is open
+            start (callable): (recipe, amount) -> pieces started, None if the start is not confirmed
+
+        Returns:
+            int: Pieces started
+        """
+        started = 0
+        for recipe, amount in batches:
+            # a row holds one star
+            while amount > 0 and self.panel_idle_rows():
+                made = start(recipe, amount)
+                if made is None:
+                    # no second tap on a start that may have gone through
+                    return started
+                if not made:
+                    break
+                started += made
+                amount -= made
+        return started
+
+    def loop_spare(self, item, owned, reserve):
+        """
+        Args:
+            item (int): Of any star
+            owned (int): Of the star the card shows
+            reserve (int): The player's
+
+        Returns:
+            int: What a batch may take of this star. The other stars count for what is kept
+        """
+        key = base_key(f'common_item:{item}')
+        kept = reserve + self.loop_kept().get(key, 0) + sum(needs.get(key, 0) for _, needs, _ in self.loop_doing.orders)
+        others = max(self.loop_doing.stock.get(key, 0) - self.loop_spent[key] - owned, 0)
+        return owned - max(kept - others, 0)
+
+    def loop_took(self, name, amount, materials):
+        """
+        Args:
+            name (str): Of the product, with its star
+            amount (int): Started
+            materials (list[tuple[int, int, int]]): (item, owned, needed of one piece)
+        """
+        for item, _, need in materials:
+            self.loop_spent[base_key(f'common_item:{item}')] += need * amount
+        logger.attr('LoopBatch', f'{amount} {name}: ' + ', '.join(
+            f'{item_name(f"common_item:{item}")} {owned} - {need * amount}' for item, owned, need in materials))
+
+    def loop_left(self, building):
+        """
+        Returns:
+            list[int]: Seconds until the queue of a station is done as the record has it, [] if it is
+        """
+        station = self.loop_state.stations.get(building)
+        left = int(station.until - time.time()) if station is not None else 0
+        return [left] if left > 0 else []
+
+    def cook_spare(self, material, owned):
+        if self.loop_doing is None:
+            return super().cook_spare(material, owned)
+        return self.loop_spare(material.items[0], owned, self.config.HomeCook.MaterialReserve)
+
+    def cook_card_seen(self, recipe, materials, quality):
+        super().cook_card_seen(recipe, materials, quality)
+        self.loop_seen = [(material.items[0], *counter) for material, counter in zip(recipe.materials, materials)]
+
+    def loop_cook(self, batches):
+        """
+        Cook what the plan wants: the food of the table, and dishes for the sale.
+
+        Args:
+            batches (dict): loop_batches()
+
+        Returns:
+            tuple[int, list[int]]: Food started, seconds the working rows need
+        """
+        logger.hr('Loop cooking', level=1)
+        started, finish = 0, []
+        for ident in (building for building, task in STATION_TASKS.items() if task == 'HomeCook'):
+            station = self.loop_state.stations.get(ident)
+            # an empty queue may have left food there
+            done = station is not None and station.queue and not self.loop_left(ident)
+            if not (done or ident in batches) or not self.cook_open(ident):
+                finish += self.loop_left(ident)
+                continue
+            self.panel_collect()
+            started += self.loop_rows(batches.get(ident, ()), self.loop_dish)
+            self.loop_look()
+            finish += self.panel_finish_times()
+        needs_save(self.config, 'cook', {})
+        return started, finish
+
+    def loop_dish(self, recipe, amount):
+        """
+        A row of a dish: food of the lowest star, 100 satiety is the most a piece gives, for the sale of the best.
+
+        Returns:
+            int | None: Dishes started, None if the start is not confirmed
+
+        Pages:
+            in: page_home_cook of the station
+        """
+        dish = next((d for d in HomeCooking.all() if d.variants and d.variants[0][1] == recipe.product), None)
+        if dish is None or not self.cook_select(dish.cn) or self.panel_is_locked():
+            return 0
+        if recipe.output in self.loop_doing.plan.feed:
+            tries = ((False, 1),)
+        else:
+            tries = ((True, math.ceil(amount / ROW_PART)), (False, 1), (True, 1))
+        for high, least in tries:
+            made = self.cook_guide_card(dish, high=high, amount=amount, least=least)
+            if made is None:
+                return None
+            if made:
+                self.loop_batch(self.loop_station, recipe.product, made, dish.time)
+                self.loop_took(dish.cn, made, self.loop_seen)
+                return made
+        return 0
+
+    def loop_look(self):
+        """
+        Look once at the card of a gold dish with an ingredient nobody read: 新鲜的兽肉 is in no other card, and
+        without its number the plan never cooks 金麦腿扒千层.
+
+        Pages:
+            in: page_home_cook of the station
+        """
+        for dish in map(HomeCooking.find, GUIDE_GOLD_DISHES):
+            single = {f'common_item:{m.items[0]}' for m in dish.materials if len(m.items) == 1}
+            if not single & set(self.loop_doing.blind):
+                continue
+            if self.cook_select(dish.cn) and (card := self.panel_card([m.amount for m in dish.materials])):
+                self.cook_card_seen(dish, card[1], 0)
+
+    def loop_mill(self, batches):
+        """
+        Grind what the plan wants.
+
+        Args:
+            batches (dict): loop_batches()
+
+        Returns:
+            list[int] | None: Seconds until the queue is done, None if the homestead has no mill
+        """
+        logger.hr('Loop milling', level=1)
+        self.mill_started, self.mill_more = [], False
+        needs_save(self.config, 'mill', {})
+        if MILL in batches:
+            if not self.mill_open():
+                return None
+            self.loop_rows(batches[MILL], self.loop_flour)
+            self.device.screenshot()
+            self.panel_finish_times()
+        return self.loop_left(MILL)
+
+    def loop_flour(self, recipe, amount):
+        """
+        A row of a flour, of the best star that fills its part of the row.
+
+        Returns:
+            int | None: Flours started, None if the start is not confirmed
+
+        Pages:
+            in: page_home_produce of the mill
+        """
+        flour = next((r for r in mill_recipes() if f'common_item:{r.outputs[0]}' == recipe.output), None)
+        if flour is None:
+            return 0
+        best, most = None, 0
+        for high in (True, False):
+            card = self.mill_card(flour, guide=True, high=high, plain=True)
+            if card is None:
+                continue
+            can = min(amount, recipe.limit,
+                      self.loop_spare(card.crop, card.owned, self.config.HomeMill.CropReserve) // card.need)
+            if can > most:
+                best, most = card, can
+            if card.quality == 1 or can * ROW_PART >= amount:
+                break
+        if best is None:
+            return 0
+        if best is not card:
+            live = self.mill_card(flour, guide=True, high=best.high, plain=True)
+            if live is None or (live.quality, live.owned) != (best.quality, best.owned):
+                return 0
+        if not self.panel_set_quantity(most):
+            return 0
+        if not self.panel_start(retry=False):
+            return None
+        self.mill_started.append((best, most))
+        self.loop_batch(MILL, recipe.product, most, flour.time)
+        self.loop_took(f'Q{best.quality} {flour.cn}', most, [(best.crop, best.owned, best.need)])
+        return most
+
+    """
     Sale
     """
 
@@ -148,7 +385,7 @@ class HomeLoopRun(HomeLoopNotes):
         Returns:
             dict[str, tuple[HomeSellPrice, bool]]: See tasks/home/sale.py sale_goods(): the handicrafts the day plan
                 lets go, at the base price too if they will not see their day before the week ends or lie there for
-                more than a week. The food is cooked by the mode the player has on: only the gold dishes of the guide
+                more than a week. Of the food only the gold dishes of the guide
         """
         day = self.loop_work()
         if day is None:
@@ -156,11 +393,6 @@ class HomeLoopRun(HomeLoopNotes):
         now, wanted = time.time(), self.loop_state.board_needs()
         out, shown = {}, {}
         for name, (price, _) in sale_goods(guide=True).items():
-            if price.item in guide_dishes():
-                if home_coin_guide(self.config):
-                    out[name] = price, False
-                    shown[price.cn] = 'marked up'
-                continue
             key = base_key(key_of(price.item))
             rule = day.sales.get(key)
             # a stack goes as a whole, with what the orders on the board want of it
