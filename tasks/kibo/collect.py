@@ -426,6 +426,15 @@ class KiboCollectMixin:
             self.minimap.plane, self.minimap.position, self.kibo_pace())
         state.save()
 
+    def collect_stop_left(self, stop):
+        """
+        A stop is looked at and she still stands there: what else is close by. Nothing here.
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+
     def kibo_collect(self, species, goal=LIMIT, card='cheapest', reserve=5, limit=None, planes=HUNT_PLANES):
         """
         Collect star-link catches of `species` until all have `goal`, nothing is ready, or the time is up.
@@ -518,6 +527,7 @@ class KiboCollectMixin:
             caught += int(result == 'caught')
             if limit is not None and caught >= limit:
                 break
+            self.collect_stop_left(stop)
         if self.kibo_follower_was_out:
             self.ui_goto_main()
             self.follower_set(True)
