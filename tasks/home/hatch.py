@@ -809,7 +809,7 @@ class HomeHatch(HomeBuildingList):
         not at all.
 
         Returns:
-            bool: If it was not where it was measured
+            bool: If it was far enough from where it was measured to look for a row again
         """
         labels = self.hatch_sure_labels()
         if not labels:
@@ -817,10 +817,10 @@ class HomeHatch(HomeBuildingList):
         number, (_, y) = labels[0]
         place = LIST_LABEL[1] + LIST_ROW_PITCH * ((number - 1) // LIST_COLUMNS) - y
         measured = BUILDING_LIST_DRAG.offset
-        if measured is not None and abs(place - measured) < LIST_ROW_PITCH // 2:
+        BUILDING_LIST_DRAG.offset = place
+        if measured is not None and abs(place - measured) < MOVE_MIN:
             return False
         logger.info(f'The building list stands at {place}, not at {measured}')
-        BUILDING_LIST_DRAG.offset = place
         return True
 
     def hatch_views(self, seen):
@@ -867,8 +867,12 @@ class HomeHatch(HomeBuildingList):
             yield
             if slots and layout.is_complete() and seen.issuperset(slots):
                 # Only a new one at the end is left to find
-                yield from self.hatch_rows([max(layout.slots) + 1], seen)
-                break
+                last = max(layout.slots)
+                shown = yield from self.hatch_rows([last + 1], seen)
+                if not shown or self.hatch_list_end() <= last + 1:
+                    break
+                # Several were placed, read on
+                slots = []
             if not self.building_scroll(down=True):
                 break
 

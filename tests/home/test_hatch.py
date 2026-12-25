@@ -383,6 +383,19 @@ class TestViews:
     def test_whole_list_ends_with_the_last_known(self):
         # the place got lost: the hatcheries are found on the way down, then only the end is looked at
         assert self.views([11, 18, 20], lost=11, downs=9) == (['top'] + ['down'] * 5 + [32], {11, 18, 20})
+        # several buildings were placed after it, one of them a hatchery
+        went, seen = self.views([11, 18, 20], standing=(11, 18, 20, 38), end=39, lost=11, downs=9)
+        assert went[6:8] == [32, 'down'] and seen == {11, 18, 20, 38}
+
+    def test_measured_a_little_off(self, monkeypatch):
+        # less than half a row: the place is corrected, and the row is gone to again only if it was not in view
+        main = HomeHatchTask.__new__(HomeHatchTask)
+        main.hatch_list_labels = [(16, (171, 100)), (17, (460, 100))]
+        place = LIST_LABEL[1] + 256 * 5 - 100
+        for measured, moved in ((place + 4, False), (place + 100, True), (None, True)):
+            monkeypatch.setattr(BUILDING_LIST_DRAG, 'offset', measured)
+            assert main.hatch_list_moved() == moved
+            assert BUILDING_LIST_DRAG.offset == place
 
     def test_whole_list(self):
         whole = ['top', 'down', 'down', 'down']
