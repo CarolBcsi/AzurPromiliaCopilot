@@ -24,6 +24,7 @@ from tasks.planner.model import Need, Plan, plan_save
 HOUR = 3600
 T = int(datetime(2026, 12, 22, 12, tzinfo=SERVER_TZ).timestamp())
 IRON_ORE, IRON = 'common_item:303007', 'common_item:353005'
+STATUE = 'common_item:1200008'
 SMELTER = 2020
 # Seconds a piece took over the ones of the game data, 12-23..25
 PACE = {SMELTER: 0.41, 2021: 0.56, 2023: 0.575}
@@ -400,6 +401,27 @@ class TestDaily:
         assert again.days == daily.days
         assert again.now['2020']['stops_by'] == IRON_ORE
 
+    def test_measured(self, tmp_path):
+        daily = HomeDaily('test', folder=str(tmp_path))
+        # before the loop led nothing is measured, and the hours up to its first visit are not its own
+        daily.count(T, {}, begun=[('304003', 900)])
+        daily.count(T + 6 * HOUR, {}, ran=True, begun=[('304003', 100), ('800018', 5)])
+        assert daily.measured(T + 6 * HOUR) == ({'304003': 100, '800018': 5}, {}, 0.)
+        daily.save(LoopPlan(now=T, horizon=12))
+        daily = HomeDaily('test', folder=str(tmp_path))
+        for day in range(1, 3):
+            daily.count(T + (6 + 24 * day) * HOUR, {}, ran=True, begun=[('304003', 100)], handed={STATUE: 38})
+        begun, handed, days = daily.measured(T + 54 * HOUR)
+        assert (begun['304003'], handed, round(days, 3)) == (300, {STATUE: 76}, 2)
+        # a visit that goes on: what it started and the hours since the last one count too
+        begun, handed, days = daily.measured(T + 66 * HOUR, [('304003', 50), ('304003', 7)], {STATUE: 1})
+        assert (begun['304003'], handed[STATUE], round(days, 3)) == (357, 77, 2.5)
+        # the loop off for a day: no hours of it, and the oldest day of a week ago drops out
+        daily.count(T + 78 * HOUR, {})
+        assert round(daily.measured(T + 90 * HOUR, [])[2], 3) == 2
+        assert daily.measured(T + 7 * 24 * HOUR)[0]['304003'] == 200
+        assert daily.measured(T + 30 * 24 * HOUR) == ({}, {}, 0.)
+
     def test_kept(self, tmp_path):
         daily = HomeDaily('test', folder=str(tmp_path))
         for i in range(1, 32):
@@ -436,7 +458,9 @@ class Chores:
     done = True
 
     def order_cards(self):
-        pays = [SimpleNamespace(reward=(('currency', 103, n), ('common_item', 5, 9))) for n in (40000, 260000)]
+        pays = [SimpleNamespace(reward=(('currency', 103, n), ('common_item', 5, 9)),
+                                needs=(('common_item', 1200008, 38), ('common_item', 400103, 2)))
+                for n in (40000, 260000)]
         return [(600, 200, pays[0], 1, 1), (600, 340, pays[1], 1, 1)]
 
     def order_submit_one(self, button):
@@ -563,9 +587,11 @@ class TestNotes:
         assert main.loop_income == 260000 + 49950
         # the stack is gone from the record, no card has to be read for that
         assert main.loop_state.count('common_item:1200008') == 15
+        # what the order took, the stars of a crop as one
+        assert main.loop_handed == {'common_item:1200008': 38, 'common_item:400101': 2}
         main.done = False
         assert not main.order_submit_one(button) and not main.sale_one(offer, 0)
-        assert main.loop_income == 260000 + 49950
+        assert main.loop_income == 260000 + 49950 and main.loop_handed['common_item:1200008'] == 38
         main.done = True
         assert main.order_submit_one(SimpleNamespace(area=(100, 100, 200, 120)))
         assert main.loop_income == 260000 + 49950

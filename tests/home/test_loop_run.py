@@ -232,6 +232,9 @@ class TestSale:
         # days without a 行情 for them: at the base price too
         main.loop_state.waits = {'common_item:9001401': int(time.time()) - 4 * 86400}
         assert all(self.names(main).values())
+        # the log says why
+        rule = main.loop_today().sales['common_item:9001401']
+        assert rule.why.startswith('waited 4.0 of 2.7') and rule.usual == 13
         # sold: the next ones wait again
         offer = SaleOffer('普通暖洋洋炖菜', 10, 2240, None, ('common_item', 9001401))
         main.sale_one(offer, 0)
@@ -262,6 +265,21 @@ class TestSale:
         main = make('off')
         main.cook_stock_seen(stew, 2, 30)
         main.sale_seen([])
+
+    def test_the_next_week_is_measured(self, make, monkeypatch):
+        # the end of a week with a stock above the limit: early only by what was really made
+        reads = {'days': 2.}
+        monkeypatch.setattr(notes, 'HomeDaily', lambda config: SimpleNamespace(
+            measured=lambda now, begun, handed: ({'800008': 10 ** 5}, {}, reads['days'])))
+        monkeypatch.setattr('tasks.home.loop.day.week_start', lambda now: now - 160 * HOUR)
+        main = make()
+        stock(main, {1200008: 3000})
+        assert self.names(main)['铁艺花园雕塑'] is False
+        assert main.loop_today().week.made is None
+        reads['days'] = 4.
+        assert self.names(main)['铁艺花园雕塑'] is True
+        day = main.loop_today()
+        assert day.week.over > 0 and day.sales[STATUE].why.startswith('no room in the next week')
 
     def test_waiting_since(self, make):
         state = make().loop_state
