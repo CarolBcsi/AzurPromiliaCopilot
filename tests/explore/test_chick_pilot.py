@@ -203,7 +203,10 @@ def test_ways_that_lead_elsewhere_stay_known_when_something_blocks_one():
     fresh = Planner(course(), SEEDS)
     fresh.ways.block((-17., -17.), 0.)
     fresh.ways.block((x / 2, z / 2), 0., radius=1.)
-    assert new.time == pytest.approx(fresh.search(('ground', start), beam=10).time) and new.time > way.time
+    assert new.time == pytest.approx(fresh.search(('ground', start), beam=10).time)
+    points = [(0., 0.)] + [p[:2] for s, _ in plan.steps(new)[:1] for p in s.points]
+    assert all(math.dist((x / 2, z / 2), [u + (v - u) * n / 20 for u, v in zip(a, b)]) > .9
+               for a, b in zip(points, points[1:]) for n in range(21))
     ways.unblock()
     assert (set(ways._grounds), set(ways._skies)) == kept
     assert plan.search(('ground', start), beam=10).time == pytest.approx(way.time)
