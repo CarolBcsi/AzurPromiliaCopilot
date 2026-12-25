@@ -268,7 +268,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - A hatched kibo counts as one star-link of its species, an evolved one does not. The first run reads the count of each species from the codex, about 10 seconds each.
 - Goes first where the most species never star-linked are for the least travel. On the way it only hits back at enemies it can confirm as ordinary.
 - Keeps 20 cards of each kind by default. Once done it stays home; what is left and why is in the log.
-- Kibo far too strong for your team are left until it has grown.
+- Kibo far too strong for your team are left until it has grown or the map level is lower.
 - Leaves out species that are only a world boss, and 珍迹 kibo.
 
 **Rare Kibo (珍迹)**

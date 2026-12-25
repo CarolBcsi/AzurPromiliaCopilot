@@ -51,7 +51,7 @@ BLOCKERS = {
     'evolution': '野外没有，只能进化或孵化 / not in the wild, evolve or hatch',
     'rare': '珍迹奇波，按「特殊奇波」的设置处理 / 珍迹 kibo, see the settings of Special Kibo',
     'locked': '地区未解锁 / region not open yet',
-    'level': '比队伍强太多，队伍升级后再去 / too strong for the team, once it has grown',
+    'level': '比队伍强太多，升级队伍或调低地图等级后再去 / too strong: level up the team or lower the map level',
     'area': '不在所选地图 / not on the chosen map',
     'uncatchable': '不能星结 / can not be star-linked',
 }
@@ -434,12 +434,12 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
         blocked = self.collect_report(species, config.Goal)
         first, more = self.kibo_collect_wanted(species, config.Goal)
         self.ui_goto_main()
-        self.collect_schedule(rest=not (first | more) - set(blocked))
+        self.collect_schedule(rest=self.collect_closed or not (first | more) - set(blocked))
 
     def collect_schedule(self, rest=False):
         """
         Args:
-            rest (bool): If nothing is left that can be caught now
+            rest (bool): If nothing is left that can be caught today
         """
         if self.kibo_caught:
             self.config.task_call('DailyQuest', force_call=False)

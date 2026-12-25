@@ -286,6 +286,12 @@ class TestSchedule:
         task.run()
         assert task.delays == [{'server_update': True}]
 
+    def test_every_stop_closed_for_the_day(self):
+        task = _Task(wanted=({3}, set()))
+        task.kibo_collect = lambda species, **kwargs: setattr(task, 'collect_closed', True)
+        task.run()
+        assert task.delays == [{'server_update': True}]
+
     def test_run(self):
         task = _Task(blocked={1: 'boss'}, wanted=({1, 3}, {4}))
         task.run()

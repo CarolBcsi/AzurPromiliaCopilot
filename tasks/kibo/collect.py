@@ -247,6 +247,8 @@ class KiboCollectMixin:
     """
     # Timer or time.time() after which no new stop is started, None for no limit
     kibo_collect_deadline = None
+    # If every stop that is left is closed for the day, after kibo_collect()
+    collect_closed = False
     # KiboSpecies id -> what its first catch is worth, see collect_value()
     collect_gains = None
 
@@ -358,6 +360,17 @@ class KiboCollectMixin:
         return [s for s in ready if s.plane == planes[plane]]
 
     @staticmethod
+    def collect_all_closed(stops, state, wanted):
+        """
+        Returns:
+            bool: If there are stops with a wanted species, and none of them opens again before tomorrow: left after
+                MISSED_VISITS, too strong by the plate there, given up on the way, or without a way
+        """
+        left = [s for s in stops if wanted & set(s.wants)]
+        return bool(left) and all(state.missed.get(s.key, 0) >= MISSED_VISITS or s.key in state.unreachable
+                                  or math.isinf(s.metres) for s in left)
+
+    @staticmethod
     def collect_chance(stop, state):
         """
         Returns:
@@ -439,7 +452,7 @@ class KiboCollectMixin:
         start = len(first)
         logger.hr(f'Kibo collect: {len(species) - start} / {len(species)} caught once, {len(more)} below {goal}, '
                   f'{len(stops)} stops', level=2)
-        self.kibo_no_card = self.kibo_card_unreadable = self.kibo_box_full = False
+        self.kibo_no_card = self.kibo_card_unreadable = self.kibo_box_full = self.collect_closed = False
         # On the way too, only what is proven ordinary is fought
         self.farm_cards_only = True
         self._farm_card_min = {}
@@ -456,7 +469,8 @@ class KiboCollectMixin:
             stop = self.collect_pick(stops, planes, state, first - self._farm_full, more - self._farm_full,
                                      self.minimap.plane, self.minimap.position)
             if stop is None:
-                logger.info('Kibo collect: no stop ready')
+                self.collect_closed = self.collect_all_closed(stops, state, (first | more) - self._farm_full)
+                logger.info(f'Kibo collect: no stop ready{", none before tomorrow" if self.collect_closed else ""}')
                 break
             logger.hr(f'Kibo stop {stop.detail} {stop.position}', level=2)
             if not self.farm_goto_spot(stop):
@@ -486,7 +500,9 @@ class KiboCollectMixin:
                 state.wait_kibo(stop, now + (MISSED_RETRY if missed == 1 else EMPTY_RETRY))
             if near_only:
                 state.walk_given_up(stop)
-            if missed >= MISSED_VISITS:
+            if result == 'strong':
+                logger.info('[KiboCollect] too strong for the team, no more today')
+            elif missed >= MISSED_VISITS:
                 logger.info(f'[KiboCollect] {missed} visits without a catch, no more today')
             state.save()
             before = first

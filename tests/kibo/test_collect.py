@@ -330,7 +330,21 @@ class TestRun:
         assert run.visited == ['near', 'far'] and state.missed == {'near': MISSED_VISITS, 'far': MISSED_VISITS}
         state.ready.clear()
         run.kibo_collect({SMALL, HEAVY})
-        assert run.visited == ['near', 'far']
+        assert run.visited == ['near', 'far'] and run.collect_closed
+
+    def test_closed_for_the_day(self, tmp_path, stops):
+        run, state = _Run(tmp_path, {}), FarmState()
+        run.kibo_collect_state = lambda: state
+        state.missed['near'] = MISSED_VISITS
+        # The other one was only empty, it is looked at again
+        run.kibo_collect({SMALL, HEAVY})
+        assert run.visited == ['far'] and not run.collect_closed
+        # No way there on foot, or given up on it
+        stops[1].metres = math.inf
+        assert run.collect_all_closed(stops, state, {SMALL})
+        stops[1].metres = 60.
+        state.given_up['far'] = 2
+        assert run.collect_all_closed(stops, state, {SMALL}) and not run.collect_all_closed(stops, state, {BOSS_ONLY})
 
     def test_a_little_too_strong_after_the_others(self, tmp_path, stops):
         run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY, SMALL]})
