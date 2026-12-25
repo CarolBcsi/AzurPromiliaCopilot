@@ -139,6 +139,17 @@ class TestInventory:
         main.run()
         assert len(main.device.reads) == reads, 'no house is due'
 
+    @pytest.mark.parametrize('wanted, is_open', [(True, True), (True, False), (False, True)])
+    def test_training_comes_after_the_look(self, make, monkeypatch, wanted, is_open):
+        """KiboGrow waited for the look of today, only while 潜能训练 is on and open"""
+        main, called = make({1: row(2)}), []
+        monkeypatch.setattr(box_module, 'training_open', lambda config: is_open)
+        monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default=None: (
+            wanted if arg == 'Training' else default))
+        monkeypatch.setattr(main.config, 'task_call', lambda task, force_call: called.append((task, force_call)))
+        main.run()
+        assert called == [('KiboGrow', False)] * (wanted and is_open)
+
     def test_a_known_score_is_not_read_again(self, make):
         main = make({1: row(3)})
         main.run()
@@ -798,6 +809,21 @@ def test_another_house_on_screen_is_not_recorded(clock, monkeypatch, tmp_path):
     record = BoxRecord(ConfigFile('apc', 'kibo_box', folder=str(tmp_path)))
     assert main.box_house_look(1, record, False) and len(record.houses[1]) == 1
     assert not main.box_house_look(2, record, False) and 2 not in record.houses
+
+
+@pytest.mark.parametrize('wanted, is_open, training', [
+    (False, True, False), (True, False, False), (True, True, True)])
+def test_partners_stay_unlocked_only_for_a_training(clock, monkeypatch, tmp_path, wanted, is_open, training):
+    """As long as 潜能训练 is not open its setting changes nothing: training partners get their lock"""
+    asked = []
+    monkeypatch.setattr('tasks.kibo.box.worth_locking', lambda kibo, context, on: asked.append(on) or ())
+    monkeypatch.setattr('tasks.kibo.box.training_open', lambda config: is_open)
+    main = Box(config=Config('template'), device=HouseSim(clock, {1: {(0, 0): [plain()]}}, monkeypatch))
+    monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default: (
+        wanted if arg == 'Training' else default))
+    main.device.screenshot()
+    record = BoxRecord(ConfigFile('apc', 'kibo_box', folder=str(tmp_path)))
+    assert main.box_house_look(1, record, True) and asked == [training]
 
 
 @pytest.mark.parametrize('boxes', [20, 80])

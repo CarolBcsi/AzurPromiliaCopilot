@@ -425,7 +425,7 @@ class TestHouses:
 
     @pytest.mark.parametrize('lag', [0., 2.5])
     def test_queue(self, grow, monkeypatch, lag):
-        from tasks.kibo_grow import grow as module
+        from tasks.kibo_grow import feed as module
         grow.lag = lag
         monkeypatch.setattr(module.OCR_BOX_NAME, 'ocr_single_line', lambda image: '')
         assert not grow.kibo_queue_enter({'kibo': '乐乐蛙', 'house': 18, 'row': 0, 'col': 0})
