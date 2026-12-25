@@ -607,7 +607,6 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             ):
                 self.config.task_call('HomeProduce', force_call=False)
         if self.kibo_box_full:
-            # Not for a player who has it off: a forced call switches it on, and it locks kibo
             self.config.task_call('KiboBox', force_call=False)
         nests_left = nests_left and time_up(self.kibo_collect_deadline)
         if (self.kibo_box_full or self.kibo_no_card or rest) and not nests_left:
