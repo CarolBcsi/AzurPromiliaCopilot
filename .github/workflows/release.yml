@@ -237,7 +237,7 @@ jobs:
 
   release:
     name: Draft release
-    needs: [alasio, package]
+    needs: [alasio, package, mirror-zip]
     if: github.ref_type == 'tag' || inputs.draft_release
     runs-on: ubuntu-24.04
     permissions:
@@ -275,13 +275,10 @@ jobs:
             --title "AzurPromiliaCopilot $VERSION" \
             --notes "Desktop packages of AzurPromiliaCopilot $VERSION (commit $GITHUB_SHA), built on Alasio (LmeSzinc) at $(jq -r .commit release/alasio-build-info.json) + APC patches. Install guide: docs/INSTALL.md. Verify downloads with SHA256SUMS. Installed copies of an earlier release update themselves (更新 page, docs/INSTALL.md section 5)."
 
-  # The update ZIP for Mirror酱 (deploy/build_mirror_zip.py): built, checked and measured, uploaded nowhere, the sizes
-  # are in the summary of the run. It comes after everything else and cannot fail the run. No artifact: a second
-  # attempt of the job release takes every file called AzurPromiliaCopilot-*. After publication, mirrorchyan_release.yml
-  # rebuilds the same ZIP from the matching packs branch and release wheel for upload
+  # Build alongside the desktop packages. Collect includes this ZIP in the draft and SHA256SUMS.
   mirror-zip:
-    name: Update ZIP for Mirror酱 (not uploaded)
-    needs: [alasio, package, publish-packs, release]
+    name: Update ZIP for Mirror 酱
+    needs: alasio
     if: ${{ !cancelled() && needs.alasio.result == 'success' }}
     continue-on-error: true
     runs-on: ubuntu-24.04
@@ -321,6 +318,15 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/pack" "alasio[pack,backend] @ file://$wheel" -c requirements.txt
           { echo '```'; "$RUNNER_TEMP/pack/bin/python" deploy/build_mirror_zip.py --site "$RUNNER_TEMP/site" \
               --channel "$RUNNER_TEMP/release-tree/channel.json" --out mirror; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: mirror-zip
+          path: mirror/AzurPromiliaCopilot-update-*.zip
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
 
   cleanup-artifacts:
     name: Clean up workflow artifacts
