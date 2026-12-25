@@ -14,7 +14,7 @@ from tasks.home.home import HomeHatchTask
 from tasks.kibo import box_full, catch, collect, collector, farm, kibo
 from tasks.kibo.box import KiboBox
 from tasks.kibo.box_full import (
-    BOX_FULL_DELAY, FILL_HOURS, KiboBoxFull, kibo_box_free, kibo_box_room, kibo_room_kept,
+    BOX_FULL_DELAY, FILL_HOURS, NUMBER_ROOM, KiboBoxFull, kibo_box_free, kibo_box_room, kibo_room_kept,
     kibo_room_special)
 from tasks.kibo.catch_record import KiboCatchRecord, first_catches
 from tasks.kibo.farm import species_family
@@ -47,7 +47,7 @@ def config():
 @pytest.fixture
 def kept(monkeypatch):
     for module in (box_full, catch, collect, collector, farm, hatch, kibo):
-        monkeypatch.setattr(module, 'kibo_room_kept', lambda config: True)
+        monkeypatch.setattr(module, 'kibo_room_kept', lambda config, least=0: True)
 
 
 class TestCount:
@@ -82,6 +82,13 @@ class TestCount:
         houses.save({'fill': {'time': int(time.time()) - 60, 'occupied': 600, 'capacity': 600}})
         config.override(SpecialKibo_KeepRoom=0)
         assert not kibo_room_kept(config)
+
+    @pytest.mark.parametrize('keep, free, numbers, others', [
+        (5, 21, False, False), (5, 20, True, False), (5, 5, True, True), (30, 28, True, True), (0, 3, False, False)])
+    def test_the_numbers_end_before(self, houses, config, keep, free, numbers, others):
+        config.override(SpecialKibo_KeepRoom=keep)
+        houses.save({'fill': {'time': int(time.time()) - 3600, 'occupied': 600 - free, 'capacity': 600}})
+        assert (kibo_room_kept(config, NUMBER_ROOM), kibo_room_kept(config)) == (numbers, others)
 
     def test_the_times_do_not_pile_up(self, kibo_box_file):
         now = time.time()
@@ -175,8 +182,8 @@ class TestCountedAnew:
     @pytest.mark.parametrize('kept_now, full, looks', [(True, False, 1), (True, True, 1), (False, False, 0)])
     def test_before_the_hatcheries(self, monkeypatch, config, kibo_box_file, kept_now, full, looks):
         asked = []
-        monkeypatch.setattr(home_module, 'kibo_room_kept', lambda config: kept_now)
-        monkeypatch.setattr(home_module, 'kibo_box_room', lambda ui, kept: asked.append(kept))
+        monkeypatch.setattr(home_module, 'kibo_room_kept', lambda config, least: kept_now)
+        monkeypatch.setattr(home_module, 'kibo_box_room', lambda ui, kept, least: asked.append(kept))
         monkeypatch.setattr(home_module, 'chore_delay', lambda *args: None)
         if full:
             KiboBoxFull(kibo_box_file).add()
@@ -225,7 +232,7 @@ class TestTasks:
         main.delays, main.ran = [], []
         for name in ('map_level_restore', 'ui_goto_main'):
             monkeypatch.setattr(main, name, lambda: None)
-        monkeypatch.setattr(kibo, 'kibo_box_room', lambda ui, kept: kept)
+        monkeypatch.setattr(kibo, 'kibo_box_room', lambda ui, kept, least: kept)
         monkeypatch.setattr(main, 'kibo_farm_run', lambda: main.ran.append('farm'))
         monkeypatch.setattr(main, 'kibo_hunt', lambda need: main.ran.append('hunt') or 0)
         monkeypatch.setattr(main, '_kibo_post_run', lambda *args: None)
@@ -246,6 +253,17 @@ class TestTasks:
         main.run()
         assert main.ran == ran
         assert main.delays == ([] if ran else [{'minute': BOX_FULL_DELAY, 'server_update': True}])
+
+    @pytest.mark.parametrize('mode, ran', [('codex', []), ('farm', ['farm'])])
+    def test_only_the_numbers_end(self, monkeypatch, main, mode, ran):
+        # 20 places left: a species the player farms goes on until the last ones
+        main.config.override(KiboCatch_Mode=mode, KiboCatch_FarmAction='catch', KiboCatch_Species='any',
+                             KiboCatch_FarmSpecies=f'KiboSpecies_{BUTTERFLY.id}', KiboCatch_CodexHunt=False)
+        monkeypatch.setattr(kibo, 'kibo_room_kept', lambda config, least=0: least >= 20)
+        monkeypatch.setattr(kibo, 'first_catches', lambda config, species: set())
+        monkeypatch.setattr(main, 'kibo_codex_missing', set)
+        main.run()
+        assert main.ran == ran
 
     def test_the_species_of_a_run(self, monkeypatch, main):
         main.config.override(KiboCatch_FarmSpecies=f'KiboSpecies_{BUTTERFLY.id}', KiboCatch_FarmFamily=True,
@@ -375,8 +393,17 @@ class TestHatch:
         assert home.hatch_room_for_egg()
 
     def test_with_room(self, monkeypatch, home):
-        monkeypatch.setattr(hatch, 'kibo_room_kept', lambda config: False)
+        monkeypatch.setattr(hatch, 'kibo_room_kept', lambda config, least=0: False)
         assert home.hatch_room_for_egg()
+
+    def test_which_eggs_are_wanted(self, monkeypatch, home):
+        new, plan, other = KiboEgg.find_all('普通奇波蛋·火')[0].id, KiboEgg.find_all('普通奇波蛋·冰')[0].id, 1
+        monkeypatch.setattr(hatch, 'first_catches', lambda config, species: set())
+        monkeypatch.setattr(hatch, 'egg_gains', lambda gains: {new: .2})
+        home._hatch_egg_priority = {plan: 1.}
+        assert home.hatch_wanted() == {new, plan} and other not in home.hatch_wanted()
+        monkeypatch.setattr(hatch, 'kibo_room_kept', lambda config, least=0: False)
+        assert home.hatch_wanted() is None
 
     def test_a_hatched_one_is_counted(self, monkeypatch, home, kibo_box_file):
         monkeypatch.setattr(hatch, 'OCR_SHOWCASE_NAME', SimpleNamespace(ocr_single_line=lambda image: ''))

@@ -667,12 +667,6 @@ class SideJournal(UI):
         self.device.click_record_clear()
         try:
             done = self.track_restore(note, later)
-            if done:
-                note.clear()
-            elif done is None and (later or self.track_done):
-                # Done by the player meanwhile, or a row not seen: two runs have to say so
-                note.miss()
-            self.ui_goto_main()
         except GameTooManyClickError as e:
             # A failed page transition while restoring the player's quest must not turn a completed task into a
             # scheduler restart. Keep the note so the next run can restore it after the input stream recovers.
@@ -682,6 +676,19 @@ class SideJournal(UI):
             raise
         except Exception as e:
             logger.warning(f'Side quest tracked before: {e!r}')
+        else:
+            try:
+                self.ui_goto_main()
+            except SCHEDULER_ERRORS:
+                raise
+            except Exception as e:
+                logger.warning(f'Side quest tracked before: {e!r}')
+            else:
+                if done:
+                    note.clear()
+                elif done is None and (later or self.track_done):
+                    # Done by the player meanwhile, or a row not seen: two runs have to say so
+                    note.miss()
         if note.name is None:
             logger.info(f'Side quest tracked before: {name}, settled')
         else:

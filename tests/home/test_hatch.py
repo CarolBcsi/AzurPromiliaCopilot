@@ -287,6 +287,28 @@ class TestIncubate:
         assert self.cut_labels(clock, monkeypatch, eggs[:1], self.gains(冰=.5))[1].taps == ['a水']
         assert self.cut_labels(clock, monkeypatch, eggs, self.gains(水=.5))[1].taps == ['a水', 'b冰']
 
+    def test_few_places_left(self, clock, monkeypatch):
+        # Only the eggs that can hatch a first star-link, by their title: the last one of the grid too
+        gains = self.gains(冰=.5)
+        monkeypatch.setattr(HomeHatchTask, 'hatch_wanted', lambda main: set(gains))
+        eggs = [('dark', 'busy', 'a冰'), ('dark', 'free', 'b水'), ('dark', 'free', 'c冰'), ('dark', 'free', 'd火'),
+                ('dark', 'free', 'e雷')]
+        started, device = self.cut_labels(clock, monkeypatch, eggs, gains)
+        assert started == 1 and device.started == ['c冰']
+        # Each title is read once
+        assert sorted(tap for tap in device.taps if tap != 'c冰') == ['a冰', 'b水', 'd火', 'e雷']
+
+    def test_few_places_left_and_no_title(self, clock, monkeypatch):
+        gains = self.gains(冰=.5)
+        monkeypatch.setattr(HomeHatchTask, 'hatch_wanted', lambda main: set(gains))
+        monkeypatch.setattr('tasks.home.hatch.TITLE_TAPS', 3)
+        eggs = [('dark', 'free', f'{name}水') for name in 'abcdef'] + [('dark', 'free', 'g冰')]
+        # The looks have an end, what was not read is not started
+        started, device = self.cut_labels(clock, monkeypatch, eggs, gains)
+        assert started == 0 and len(device.taps) == 3
+        started, device = self.cut_labels(clock, monkeypatch, eggs[:1], gains, misread={'a水': ''})
+        assert started == 0
+
     def test_title_read_wrong(self, clock, monkeypatch):
         # It is still a free egg: started as every other one
         eggs = [('dark', 'free', 'a水'), ('dark', 'free', 'b冰'), ('dark', 'free', 'c雷')]

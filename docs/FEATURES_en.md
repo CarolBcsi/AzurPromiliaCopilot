@@ -136,10 +136,10 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Element Particle Sweep** (off by default)
 - Defeats camps of wild kibo for element particles, the scarcest element first. It can also farm only what the growth plan still lacks, or the elements and target amount you choose.
+- After three camps in a row without a fight it goes somewhere else. A camp where other kibo stand is left at once, and the log says so.
 - Turn on "Elites as well" to fight elites too (off by default): up to five times a day each, one gives about as much as six camps.
 - Leaves camps alone where the big map marks a special kibo nearby. If the icon of one shows on the way, the settings under [Special Kibo](#special-kibo) decide.
-- If the icon of a special kibo never showed on the way to a camp, the fight starts as soon as one kibo of the camp is recognised, even if other name plates there cannot be read. If the way showed too little (a short walk, or right after a fight), it only attacks kibo whose plate reads as an ordinary one.
-- In a fight started that way, the levels above the enemies and the lights of skills no longer make her stop. Only a plate with a name that cannot be read does. Once the icon, the word SPECIAL or the name of a special kibo is seen, the stricter rules hold for the rest of that camp.
+- A fight only starts when every name plate in view was read and is an ordinary kibo. A plate that cannot be read stops the attacks in a fight as well.
 - Moves on after 15 seconds at a camp without progress. On a slow computer it looks at a minimum number of pictures first.
 - By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
 
@@ -271,6 +271,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - "Card Reserve" of each card is kept. Catching stops when cards run short.
 - With a full kibo box nothing can be caught and no egg hatched: no task throws cards any more, bosses are only beaten, the round of the collecting task ends at once, a special kibo is left where it is, and a message asks you to make room. APC looks again every two hours and goes on once there is room.
+- When the kibo box is nearly full, the last slots are kept for special kibo ("Special Kibo > Free slots kept for special kibo", 5 by default, 0 keeps none): only special kibo, 珍迹 and the first catch of a species go in. From 20 free slots on, what only fills a number stops first: the daily and weekly catch targets, and eggs that cannot hatch a new species. This needs Kibo Box Organizer, which counts the slots.
 - Before going to a boss, APC reads on the big map how many fights are left today, so your own kills count too. A boss with none left is skipped for the day. The particle sweep and Field Elites do the same.
 - From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
 

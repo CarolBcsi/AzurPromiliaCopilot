@@ -9,7 +9,8 @@ import pytest
 
 from tasks.explore.minigames.challenge_plates import PlateGate
 from tasks.kibo.plate import KiboPlate, guard_plates
-from tasks.kibo.shiny import plate_species
+from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.shiny import NAME_BEHIND, OcrPlateSpecies, plate_reading, plate_species
 
 NAMES = PlateGate(None, species=[], label='test').known
 
@@ -102,6 +103,24 @@ def test_a_name_of_another_colour(image):
     gold = image.copy()
     gold[125:145, 150:250, 2] = gold[125:145, 150:250, 2] // 2
     assert plate_species(gold, found, NAMES) == 0
+
+
+@pytest.mark.parametrize('text, name, behind, before, sure', [
+    # 12-25 19:34 and 19:46. The best fit and well before any other, but behind what the model makes of 啵
+    ('酸贼丁', '啵啵丁', 13.3, 13.9, True), ('小喜婴', '小暮鸮', 11., 9., True),
+    ('版味丁', '啵啵丁', 17.4, 13.9, True), ('版丁', '啵啵丁', 23.9, 13.9, False),
+    ('酸贼丁', '啵啵丁', 13.3, 1.4, False),
+    # A name the model reads well is not that far behind
+    ('森林浮', '森浮浮', 13.3, 13.9, False)])
+def test_a_name_the_model_hardly_knows(image, monkeypatch, text, name, behind, before, sure):
+    found = plate(image, 230, 120)
+    monkeypatch.setattr(OcrPlateSpecies, 'ocr_among', lambda self, image, names: (text, name, -behind, behind, before))
+    kibo, read, why = plate_reading(image, found, NAMES)
+    assert (kibo, why) == ((KiboSpecies.find(name).id, '') if sure else (0, 'text')), read
+
+
+def test_the_names_the_model_hardly_knows():
+    assert all(name in NAMES and 5 <= behind <= 13 for name, behind in NAME_BEHIND.items())
 
 
 def test_the_word_special_on_screen(image, monkeypatch):

@@ -206,9 +206,21 @@ class DeafCloud(GuardDevice):
 
 
 class TestDeafCloud:
-    @pytest.mark.parametrize('cloud, recovered, taps', [(True, 1, 3), (False, 0, 4)])
+    @pytest.mark.parametrize('cloud, recovered, taps', [(True, 1, 4), (False, 0, 4)])
     def test_input_is_recovered_once(self, clock, cloud, recovered, taps):
         device = DeafCloud(clock, is_cloud_web=cloud)
         UI(Config('template'), device=device).ui_goto(page_quest)
         assert device.recovered == recovered
         assert [button.name for button in device.clicks] == ['MAIN_GOTO_QUEST'] * taps
+
+    def test_a_failed_recovery_is_tried_once_more(self, clock):
+        device = DeafCloud(clock)
+        results = ['error', 'reconnected']
+
+        def recover():
+            result = results.pop(0)
+            device.recovered += result == 'reconnected'
+            return result
+        device.recover_input_stream = recover
+        UI(Config('template'), device=device).ui_goto(page_quest)
+        assert not results and len(device.clicks) == 7

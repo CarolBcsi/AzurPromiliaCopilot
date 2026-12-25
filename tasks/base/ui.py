@@ -240,23 +240,24 @@ class UI(RescueHandler):
                     logger.info(f'Page switch: {page} -> {page.parent}')
                     opening_menu = page is page_main and page.parent is page_menu
                     button = page.links[page.parent]
-                    if (
-                            not cloud_quest_recovered
-                            and destination is page_quest
-                            and page is page_main
-                            and str(button) == 'MAIN_GOTO_QUEST'
-                            and getattr(self.device, 'is_cloud_web', False)):
+                    cloud_quest_entry = (
+                        not cloud_quest_recovered
+                        and destination is page_quest
+                        and page is page_main
+                        and str(button) == 'MAIN_GOTO_QUEST'
+                        and getattr(self.device, 'is_cloud_web', False)
+                        and callable(getattr(self.device, 'recover_input_stream', None)))
+                    if cloud_quest_entry:
                         cloud_quest_attempts += 1
-                        if cloud_quest_attempts >= 3:
-                            logger.warning('CloudWeb quest entry did not open after repeated taps, recover the input')
-                            self.device.click_record_clear()
-                            recovery = self.device.recover_input_stream()
-                            logger.info(f'CloudWeb quest entry input recovery: {recovery}')
-                            cloud_quest_recovered = True
-                            clicked = True
-                            break
                     self.device.click(button)
                     self.interval_reset(button)
+                    if cloud_quest_entry and cloud_quest_attempts in (3, 6):
+                        logger.warning(
+                            'CloudWeb quest entry did not open after repeated taps, recovering input stream')
+                        self.device.click_record_clear()
+                        recovery = self.device.recover_input_stream()
+                        cloud_quest_recovered = recovery == 'reconnected'
+                        logger.info(f'CloudWeb quest entry input recovery: {recovery}')
                     # A screen can be two pages, e.g. the cooking pot is a production panel too. The other
                     # one would be closed again while the panel fades out, closing what is under it;
                     # conversely, while `page.parent` slides in from `page`, hold off sibling panels whose

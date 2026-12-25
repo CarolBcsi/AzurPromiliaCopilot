@@ -93,6 +93,17 @@ NAME_FIT_CATCH = -16.
 # 271 plates of 12-19 to 12-24 with their own species left out, the name most like it was 10 and more behind the text.
 # Of the right names 17 are farther off
 NAME_OFF_TEXT = 9.
+# So much more for names with a glyph the model hardly knows (啵 啪 鳐 蜥 鹫 鸮 ...): how far each was behind the text
+# when it was drawn as on a far plate, the middle of six drawings, all of them the best fit. 8 of 26 plates of 啵啵丁
+# were given up as 「酸酸丁」 and the like (12-19 to 12-25). With its own name left out of the list, no drawing of one
+# of the 248 species passes because of this. One glyph of a tag before one of them may pass (色小暮鸮, 彩烈豹): only
+# NAME_WIDE and NAME_OFF refuse it then. From 11 on NAME_FIT is the limit
+NAME_BEHIND = {
+    '飞鳐': 13, '兔耳鳐': 12, '噼啪丁': 11, '穿甲蜥': 10, '啵啵丁': 10, '小狮鹫': 9, '焰翎龙': 8, '星鳐': 8,
+    '小暮鸮': 8, '夜猫鸮': 8, '晶晶萤': 8, '幽幽稻草人': 8, '岩甲蜥': 7, '钻山蜥': 7, '风翼狮鹫': 7, '导电螳': 7,
+    '电锯螳': 7, '椒鸡': 7, '薇薇安的狮鹫': 7, '三角蜥': 6, '覆甲犰': 6, '竖耳蝠': 6, '烈豹': 6, '蓬尾狐': 6,
+    '阿兹莱霆': 6, '角斗蜥': 5, '小芽狐': 5,
+}
 # KiboSpecies ids whose 闪光 variant has a name of its own (pet.nameSp, second entry): 小浮蝶 浮蝶 幻蝶 森彩灵蝶. Only
 # for these a plain name means a plain kibo
 FLASH_NAMED = frozenset({500043, 500044, 500045, 500185})
@@ -286,7 +297,7 @@ def plate_reading(image, plate, names):
         return 0, text, 'text'
     if name not in names:
         return 0, name, 'special'
-    if behind > NAME_OFF_TEXT:
+    if behind > NAME_OFF_TEXT + NAME_BEHIND.get(name, 0):
         return 0, text, 'text'
     jp = game_lang() == 'jp'
     if jp and (not sure or name_of(text, names, names) != names[name]):
