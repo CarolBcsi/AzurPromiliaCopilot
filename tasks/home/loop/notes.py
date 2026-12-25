@@ -382,11 +382,9 @@ class HomeLoopNotes:
     def food_out(self, foods):
         super().food_out(foods)
         if self.loop_state is not None:
+            # not known until the next read: Home feeds before it takes what the pot has done
             for food in foods:
-                key = f'common_item:{food.id}'
-                # seen with our own eyes: not to be doubted for the number before
-                self.loop_state.counts.pop(key, None)
-                self.loop_state.note_count(key, 0)
+                self.loop_state.counts.pop(f'common_item:{food.id}', None)
 
     def loop_count_eaten(self, current):
         """

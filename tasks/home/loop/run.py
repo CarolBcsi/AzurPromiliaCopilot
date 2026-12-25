@@ -370,6 +370,13 @@ class HomeLoopRun(HomeLoopNotes):
         logger.attr('LoopFeedTarget', target)
         return target
 
+    def food_out(self, foods):
+        super().food_out(foods)
+        if self.loop_doing is not None:
+            # this visit emptied the pot before it fed
+            for food in foods:
+                self.loop_state.note_count(f'common_item:{food.id}', 0)
+
     def table_hours(self):
         if self.loop_doing is None or self.loop_planned is None:
             return super().table_hours()
@@ -377,7 +384,7 @@ class HomeLoopRun(HomeLoopNotes):
 
     def food_ready(self):
         day = self.loop_planned
-        if self.loop_doing is None or day is None or day.coming * day.hours < day.use * FOOD_VISIT:
+        if self.loop_doing is None or day is None or day.coming * day.hours <= day.use * FOOD_VISIT:
             return super().food_ready()
         return day.ready
 

@@ -35,6 +35,8 @@ CRAFTS_WINDOW, CRAFTS_MIN = 86400, 12 * 3600
 # The pace of a station is measured so many seconds after an idle one was filled at most: later its kibo may have been
 # without food for a while. A batch of a few seconds measures the taps
 PACE_WITHIN, PACE_LEAST = 120, 60
+# What panel_finish_times() gives for the row at work if its time is not read
+ROW_UNREAD = 60
 # Visits kept, for the gaps between them
 VISITS = 60
 # Two reads this close belong to one visit
@@ -409,6 +411,8 @@ class HomeState:
             station.queue.clear()
         elif not (active := [left for left in seconds if left]):
             station.until = now
+        elif active[0] == ROW_UNREAD:
+            station.until = max(station.until, now + max(active))
         elif work := self.queue_work(station, len(active)):
             begun = now - station.begin
             if begun <= PACE_WITHIN and begun + active[0] >= PACE_LEAST:

@@ -544,6 +544,7 @@ class TestTable:
         assert main.loop_state.count(self.KEY) == 29
         # seen to be gone, whatever the record says
         main.loop_state.note_count(self.KEY, 900, due=900)
+        main.loop_doing = SimpleNamespace()
         main.food_out([main.BISCUIT])
         assert main.loop_state.count(self.KEY) == 0
         off = make('off', hands=Table)
@@ -568,6 +569,17 @@ class TestTable:
         main.loop_begun = []
         assert main.loop_food_left()
         assert make('dry_run', hands=Table).loop_food_left()
+
+    def test_food_done_while_home_feeds(self, make):
+        # Home looks for food first, takes the biscuits out of the pot after that and calls HomeCook
+        main = make(hands=Table)
+        product = HomeCooking.find(GUIDE_BISCUIT).variants[0][1]
+        main.loop_state.note_count(self.KEY, 0)
+        main.loop_state.note_started(10001, product, 100, 10, now=int(time.time()) - 2 * HOUR)
+        main.food_out([main.BISCUIT])
+        assert main.loop_state.count(self.KEY) is None
+        main.loop_doing = SimpleNamespace(catalog=SimpleNamespace(recipes={}))
+        assert main.loop_food_left()
 
     def test_next_visit_by_the_plan(self, make):
         main = make(hands=Table)

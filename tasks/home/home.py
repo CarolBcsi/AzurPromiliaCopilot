@@ -75,7 +75,9 @@ def chore_delay(config, finish, *, food_hours=None, food_ready=None):
     hours = home_hours(config)
     wait = chore_wait(finish, hours)
     if food_hours is not None and finish:
-        soonest = max(min(finish), int(hours * 3600) // HUNGRY_RUNS) if food_ready is None else food_ready
+        soonest = max(min(finish), int(hours * 3600) // HUNGRY_RUNS)
+        if food_ready is not None:
+            soonest = min(soonest, food_ready)
         wait = min(wait, max(soonest, int((food_hours - FOOD_MARGIN) * 3600)))
     target = getnow() + timedelta(seconds=wait) + CHORE_MARGIN
     logger.info(f'Next run: {target.astimezone()} ({len(finish)} rows working)')

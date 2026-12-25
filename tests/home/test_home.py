@@ -349,6 +349,8 @@ class TestChoreDelay:
         # with food for a while they wait like the others
         assert self.minutes(monkeypatch, [380, 2460], food=5, ready=380) == 122
         assert self.minutes(monkeypatch, [380, 2460], food=3, ready=380) == 62
+        # never later than without it
+        assert self.minutes(monkeypatch, [380, 2460], food=0.2, ready=7200) == 62
 
     def test_nothing_cooks(self, monkeypatch):
         assert self.minutes(monkeypatch, [], food=0) == 242

@@ -208,6 +208,13 @@ class TestStations:
         assert station.speed == pytest.approx(pace, abs=.006)
         assert station.until - T == pytest.approx(end, rel=.02)
 
+    def test_row_not_read(self, state):
+        # 60 stands for a time nobody read: it is no pace, and the end counted stays
+        piece = HomeProduct.find(305001).time
+        state.note_started(SMELTER, 305001, 500, piece, now=T)
+        state.note_rows(SMELTER, [60], 4, now=T + 5)
+        assert state.stations[SMELTER].speed == 1 and state.stations[SMELTER].until == T + 500 * piece
+
     def test_no_pace_of_a_hungry_kibo(self, state):
         piece = HomeProduct.find(305001).time
         state.note_started(SMELTER, 305001, 1000, piece, now=T)
