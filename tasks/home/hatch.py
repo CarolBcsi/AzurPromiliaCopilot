@@ -21,8 +21,9 @@ from tasks.home.building import (
     BUILDING_LIST, BUILDING_LIST_DRAG, LABEL_NUMBER, LIST_COLUMN_DX, LIST_COLUMNS, LIST_LABEL, LIST_ROW_DY,
     LIST_ROW_PITCH, TILE_LABEL_NEAR, HomeBuildingList)
 from tasks.home.keywords import HomeBuilding
+from tasks.kibo.box_full import KiboBoxFull, kibo_room_kept
 from tasks.kibo.card import CARDS
-from tasks.kibo.catch_record import KiboCatchRecord
+from tasks.kibo.catch_record import KiboCatchRecord, first_catches
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
 from tasks.kibo.shiny import ShinyRecord, is_shiny_name
 from tasks.kibo.stock import CardStockRecord
@@ -220,6 +221,7 @@ class HomeHatch(HomeBuildingList):
         Returns:
             KiboSpecies | None:
         """
+        KiboBoxFull.for_config(self.config).came_in()
         name = OCR_SHOWCASE_NAME.ocr_single_line(self.device.image)
         if is_shiny_name(name):
             self.hatch_special(name)
@@ -376,9 +378,12 @@ class HomeHatch(HomeBuildingList):
         attempts = 0
         # no 孵化完成! row on a few settled frames, the rows fade in after the showcase
         empty = Timer(1.5, count=3)
+        # The hatched eggs still to be looked at while the last places of the house are kept, None before the first
+        rows = None
         for _ in self.loop(skip_first=False):
             if self.appear(SHOWCASE_CLOSE):
                 if not showcase:
+                    rows = None
                     self.hatch_showcase_note()
                 # the new kibo; a click on the blank bottom, away from 一键放生
                 showcase = True
@@ -424,6 +429,17 @@ class HomeHatch(HomeBuildingList):
             empty.clear()
             if self.appear(HATCH_COLLECT):
                 # waits out its interval while the hatching starts
+                if not self.interval_is_reached(HATCH_COLLECT, interval=3):
+                    continue
+                if not self.hatch_room_for_egg():
+                    # Another one of the queue may hatch a species that is new
+                    rows = self.match_multi(HATCH_READY, search=None) if rows is None else rows
+                    if not rows:
+                        self.device.click_record_remove(HATCH_READY)
+                        break
+                    self.device.click(rows.pop(0))
+                    self.interval_reset(HATCH_COLLECT, interval=3)
+                    continue
                 if self.appear_then_click(HATCH_COLLECT, interval=3):
                     attempts += 1
                 continue
@@ -435,6 +451,26 @@ class HomeHatch(HomeBuildingList):
                 self.device.click(row)
                 timer.reset()
         return taken
+
+    def hatch_room_for_egg(self):
+        """
+        Returns:
+            bool: False if the last places of the house are kept (kibo_room_kept()) and the egg on the card cannot
+                hatch a species that was never star-linked. It stays where it is
+
+        Pages:
+            in: page_home_hatch, a hatched egg selected
+        """
+        if not kibo_room_kept(self.config):
+            return True
+        title = OCR_EGG_TITLE.ocr_single_line(self.device.image)
+        first = egg_gains(dict.fromkeys(first_catches(self.config, KiboSpecies.instances), 1.))
+        eggs = egg_candidates(title)
+        if not eggs or any(egg.id in first for egg in eggs):
+            return True
+        logger.warning(f'奇波小屋剩下的空位留给特殊奇波，{title} 孵出的奇波先不领 / '
+                       f'The last places are kept for special kibo, the kibo of this egg is not taken yet')
+        return False
 
     def handle_hatch_popup(self):
         """

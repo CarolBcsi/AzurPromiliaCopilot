@@ -55,7 +55,7 @@ MAP_CLEAR = (200, 120, 1080, 600)
 COMBAT = 'combat'
 # Results of KiboCatchUI.catch() that end the catch path for the run
 STOPS = {'no_card': 'no 星结卡 above KiboCatch.CardReserve', 'card_unreadable': 'star-link card not confirmed',
-         'box_full': '奇波小屋已满'}
+         'box_full': '奇波小屋没有空位可用'}
 
 
 class ChestState:

@@ -16,19 +16,24 @@ BOX_FULL_MINUTES = (30, 60, 120)
 BOX_FULL_TRY = 3
 # Minutes until a task that wants to catch asks again
 BOX_FULL_DELAY = 120
+# Hours the count of all houses by 奇波盘点 tells how many places are free, with what came in since. It counts once a
+# day, and what the player or a gift of the game put in is not known
+FILL_HOURS = 30
 # The player may have been in the game before APC was started
 STARTED = time.time()
 
 
 class KiboBoxFull:
     """
-    config/<config>.kibo_box_full.json: {'full', 'told', 'signs', 'waiting', 'called'}
+    config/<config>.kibo_box_full.json: {'full', 'told', 'signs', 'waiting', 'called', 'came', 'kept'}
 
     full: If it is full, as far as is known
     told: Unix time of the last sign
     signs: How many there were without a catch in between, a wrong look at the houses included
     waiting: The special kibo that could not be caught for it, for the message to the player, '' if none
     called: If 奇波盘点 had its call for it, see Scheduler._kibo_box_full()
+    came: Unix times of the kibo that came in, caught or hatched, for as long as a count of the houses is used
+    kept: If the player was told that the last places are kept, see kibo_room_kept()
     """
 
     def __init__(self, file, readonly=False):
@@ -40,6 +45,8 @@ class KiboBoxFull:
         self.signs = int(data.get('signs') or 0)
         self.waiting = str(data.get('waiting') or '')
         self.called = bool(data.get('called'))
+        self.came = [int(at) for at in data.get('came') or ()]
+        self.kept = bool(data.get('kept'))
 
     @classmethod
     def for_config(cls, config):
@@ -73,6 +80,15 @@ class KiboBoxFull:
             self.signs = 0
         self.save()
 
+    def came_in(self, count=1, now=None):
+        """
+        Args:
+            count (int): Kibo that were caught or hatched just now
+        """
+        now = int(time.time() if now is None else now)
+        self.came = [at for at in self.came if now - at < FILL_HOURS * 3600] + [now] * count
+        self.save()
+
     def wait(self, label):
         """
         Args:
@@ -84,7 +100,8 @@ class KiboBoxFull:
 
     def save(self):
         if not self.readonly:
-            self.file.save({name: getattr(self, name) for name in ('full', 'told', 'signs', 'waiting', 'called')})
+            self.file.save({name: getattr(self, name) for name in (
+                'full', 'told', 'signs', 'waiting', 'called', 'came', 'kept')})
 
 
 def kibo_box_is_full(config, old=False) -> bool:
@@ -100,6 +117,41 @@ def kibo_box_is_full(config, old=False) -> bool:
     """
     record = KiboBoxFull.for_config(config)
     return record.full and (old or record.is_recent())
+
+
+def kibo_box_free(config, now=None):
+    """
+    No look at the game.
+
+    Returns:
+        int | None: Places left in all houses: by the last count of 奇波盘点, less the kibo that came in since. None if
+            there is no count of the last FILL_HOURS
+    """
+    record = KiboBoxFull.for_config(config)
+    if record.full and record.is_recent(now):
+        return 0
+    file = ConfigFile(config, 'kibo_box')
+    fill = file.load().get('fill') if file.exists() else None
+    now = time.time() if now is None else now
+    if not fill or not 0 <= now - fill['time'] < FILL_HOURS * 3600:
+        return None
+    came = sum(at >= fill['time'] for at in record.came)
+    return max(fill['capacity'] - fill['occupied'] - came, 0)
+
+
+def kibo_room_kept(config) -> bool:
+    """
+    SpecialKibo.KeepRoom: the last places of the house are for special kibo, 珍迹 and the first catch of a species. On
+    12-25 a full house cost two hours for a 闪光.
+
+    Returns:
+        bool: If no more than those are left. False if it is not known how many are
+    """
+    keep = getattr(getattr(config, 'SpecialKibo', None), 'KeepRoom', 0)
+    if not keep:
+        return False
+    free = kibo_box_free(config)
+    return free is not None and free <= keep
 
 
 def kibo_box_room(ui) -> bool:

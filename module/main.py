@@ -506,9 +506,15 @@ class Scheduler(TaskEntryGenerated):
             task (str): The task that ended
             count (list[int] | None): Kibo and places as 奇波盘点 counted them last
         """
-        from tasks.kibo.box_full import KiboBoxFull
+        from tasks.kibo.box_full import KiboBoxFull, kibo_room_kept
         box = KiboBoxFull.for_config(self.config)
         if not box.full and not (count and len(count) == 2 and count[0] >= count[1]):
+            kept = kibo_room_kept(self.config)
+            # Once, until there was room again
+            if kept != box.kept and (not kept or self.history.tell(
+                    'kibo_room_kept', lambda: self._send_explained('need_you', explain('kibo_room_kept')))):
+                box.kept = kept
+                box.save()
             return
         if box.full and not box.called:
             # Whichever task was told so: 奇波盘点 counts the houses and locks the precious kibo before the player makes

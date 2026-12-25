@@ -130,7 +130,7 @@ def test_open_gains(tmp_path, monkeypatch):
     record = KiboCatchRecord(ConfigFile('t', 'kibo_catch', folder=str(tmp_path)))
     record.set(zero, 0)
     record.set(done, 2)
-    monkeypatch.setattr(collector.KiboCatchRecord, 'for_config', lambda config: record)
+    monkeypatch.setattr(KiboCatchRecord, 'for_config', lambda config: record)
     monkeypatch.setattr(collector.ExplorePanelStore, 'for_config', lambda config: None)
     codex = SimpleNamespace(known=True, has=lambda s: s != unseen)
     monkeypatch.setattr(collector.CodexRecord, 'for_config', lambda config: codex)

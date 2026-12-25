@@ -36,7 +36,7 @@ from tasks.combat.boss_catch import (
 from tasks.combat.boss_count import BossCountMixin, BossUsedUp
 from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.daily.calls import quests_call
-from tasks.kibo.box_full import kibo_box_is_full
+from tasks.kibo.box_full import kibo_box_is_full, kibo_room_kept
 from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo.farm import (
     BOSS_DAILY_LIMIT,
@@ -507,6 +507,8 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, BossCountMixin, FieldWorldGuard, 
         if action == 'look_only':
             return self.boss_daily_look_spot(spot)
 
+        if kibo_room_kept(self.config):
+            catch_goal = 1
         if self.boss_daily_should_catch(boss, action, catch_goal, catch_record) \
                 and not kibo_box_is_full(self.config):
             # catch() writes the catch into the record itself
@@ -811,7 +813,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, BossCountMixin, FieldWorldGuard, 
                 break
             elif status == 'box_full':
                 self.boss_daily_box_full = True
-                logger.warning('奇波小屋已满，停止星结（不会自动放生）')
+                logger.warning('奇波小屋没有空位可用，停止星结（不会自动放生）')
                 break
             else:
                 # Beaten back, out of time, or a star-link that came to nothing (missed, refused, escaped): each one

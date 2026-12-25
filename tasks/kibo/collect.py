@@ -24,6 +24,7 @@ from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_found
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.combat.squad_record import team_level
+from tasks.kibo.box_full import kibo_room_kept
 from tasks.kibo.farm import (
     FarmSpot, FarmState, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
@@ -551,6 +552,10 @@ class KiboCollectMixin:
                 logger.info(f'[KiboCollect] {missed} visits without a catch, no more today')
             state.save()
             before = first
+            if goal > 1 and kibo_room_kept(self.config):
+                logger.info('[KiboCollect] 奇波小屋剩下的空位留给特殊奇波，接下来只抓没星结过的种类 / '
+                            'the last places are kept for special kibo, only first catches from here')
+                goal = 1
             first, more = self.kibo_collect_wanted(species, goal)
             # One whose name was not read may be a first catch as well
             unnamed = result == 'caught' and self.caught_kibo is None and before & set(stop.wants)

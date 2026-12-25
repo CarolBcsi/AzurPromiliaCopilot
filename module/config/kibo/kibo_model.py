@@ -189,4 +189,5 @@ class SpecialKibo(a.GroupBase):
     CardReserve: e.Annotated[int, m.Meta(ge=0, le=999)] = 5
     CatchCards: e.Annotated[int, m.Meta(ge=0, le=200)] = 15
     CatchMinutes: e.Annotated[int, m.Meta(ge=0, le=60)] = 15
+    KeepRoom: e.Annotated[int, m.Meta(ge=0, le=60)] = 5
     Unproven: LITERAL_SpecialKibo_Unproven = 'usual'

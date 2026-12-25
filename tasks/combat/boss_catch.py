@@ -679,6 +679,7 @@ class BossCatchMixin:
                     throws=remaining,
                     boss=True,
                     stop_on_escape=True,
+                    keep_room=not shiny_starlink,
                 )
                 for entry in self.throws_log:
                     res_tag = entry.get('result', 'unknown')
@@ -707,7 +708,7 @@ class BossCatchMixin:
                         throw_results=throw_results,
                     )
                 if catch_res == 'box_full':
-                    logger.warning('奇波小屋已满，停止星结（不会自动放生）')
+                    logger.warning('奇波小屋没有空位可用，停止星结（不会自动放生）')
                     return BossCatchOutcome(
                         status='box_full',
                         throws=len(throw_results),

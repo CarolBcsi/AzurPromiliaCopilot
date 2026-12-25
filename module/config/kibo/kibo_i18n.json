@@ -2171,6 +2171,20 @@
         "help": "キボが襲ってくると APC は一度遠くへ離れ、落ち着いてから戻って次のカードを投げるため、時間がかかります。この時間で捕獲できなければ元のタスクを続け、そのキボがまだどこにいるかを通知します。0 を指定すると上限なしになりますが、カードを1枚も消費しない状態が何度も続いたとき、停止を指示したとき、毎日のリセット直前には一度離れます。"
       }
     },
+    "KeepRoom": {
+      "zh-CN": {
+        "name": "给特殊奇波留的空位",
+        "help": "奇波小屋只剩这么多空位时，不再抓星结过的普通奇波，它们的蛋孵好了也先不领。特殊奇波、珍迹和第一次抓的种类照常。要开启「奇波小屋整理」，APC 才知道还剩几个空位。填 0 不留"
+      },
+      "en-US": {
+        "name": "Free slots kept for special kibo",
+        "help": "With this many slots left in the kibo boxes, ordinary kibo you have star-linked before are no longer caught, and their hatched eggs are not taken yet. Special kibo, 珍迹 and the first catch of a species go on. APC only knows how many slots are left while Kibo Box Organizer is on. 0 keeps none"
+      },
+      "ja-JP": {
+        "name": "特殊キボのために空けておく枠",
+        "help": "キボ小屋の空きがこの数まで減ると、捕獲したことのある普通のキボは捕獲せず、孵化したタマゴも受け取りません。特殊キボ・珍種と、初めて捕獲する種類は続けます。空きの数は「キボ小屋整理」をオンにしているときだけ分かります。0 にすると空けておきません。"
+      }
+    },
     "Unproven": {
       "zh-CN": {
         "name": "认不准的敌人",

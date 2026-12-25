@@ -1858,7 +1858,7 @@ class KiboFarmMixin(WalkLimitMixin):
                     break
                 elif status == 'box_full':
                     self.kibo_box_full = True
-                    logger.warning('奇波小屋已满，停止星结（不会自动放生）')
+                    logger.warning('奇波小屋没有空位可用，停止星结（不会自动放生）')
                     break
                 elif status == 'shiny':
                     # Left alone, never attacked; it stays until the 04:00 reset or the player catches it
@@ -1949,7 +1949,7 @@ class KiboFarmMixin(WalkLimitMixin):
                     break
                 elif res == 'box_full':
                     self.kibo_box_full = True
-                    logger.warning('奇波小屋已满，停止星结（不会自动放生）')
+                    logger.warning('奇波小屋没有空位可用，停止星结（不会自动放生）')
                     break
                 else:
                     state.wait_kibo(spot, now_ts + MISSED_RETRY_SECONDS)
