@@ -252,6 +252,21 @@ Abyss:
       dt: input
       hide: true
       value: ""
+    # The game keeps the progress of a lost stage, and no other stage opens before that room is won or given up. On:
+    # a save that can not be won is given up (放弃挑战): 3 losses in a row on the clock with more than 10 % of damage
+    # missing, or 5 of any kind (tasks/abyss/save.py). Off: the player is told. The click was not seen live yet (12-25)
+    GiveUpSave:
+      value: false
+    # State, not shown: "stage:room:lost:clock:missing:level:day:state" of the progress kept, see AbyssSave
+    SaveRecord:
+      dt: input
+      hide: true
+      value: ""
+    # State, not shown: "stage:days:level:day" of each stage whose progress was given up, it waits that many days
+    GivenUp:
+      dt: input
+      hide: true
+      value: ""
 
 # Stars of 塑流圜影
 AbyssStars:

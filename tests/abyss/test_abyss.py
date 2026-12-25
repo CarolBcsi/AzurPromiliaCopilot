@@ -279,23 +279,7 @@ def test_resume_prompt_after_a_loss_ends_the_day(main: Abyss, clock, monkeypatch
 
 
 @image('abyss/resume_prompt_lost_today.webp')
-def test_resume_prompt_of_a_lost_stage_is_given_up(main: Abyss, clock, monkeypatch):
-    """恒溯 VII was resumed in its lost room on 12-21 and 12-22, with the team and the rest of the clock of 12-19"""
-    monkeypatch.setattr(Abyss, 'abyss_tries_left', lambda self: 3)
-    main.config.Abyss.Misses = '10007:4:76:2026-12-19;20007:1:76:2026-12-19'
-    monkeypatch.setattr(Abyss, 'abyss_give_up', True)
-    assert main.handle_abyss_resume() is True
-    assert [str(b) for b in main.device.clicks] == ['ABYSS_GIVE_UP']
-    assert main.abyss_resumed is False
-    # Another stage was lost, not this one
-    main.config.Abyss.Misses = '10007:4:76:2026-12-19'
-    main.interval_clear(ABYSS_SAVE_EXIT)
-    assert main.handle_abyss_resume() is True
-    assert str(main.device.clicks[-1]) == 'ABYSS_SAVE_EXIT'
-
-
-@image('abyss/resume_prompt_lost_today.webp')
-def test_give_up_is_off_until_seen_live(main: Abyss, clock, monkeypatch):
+def test_a_lost_stage_goes_on_the_next_day(main: Abyss, clock, monkeypatch):
     """放弃挑战 is not clicked: a stage lost on an earlier day goes on, one lost today waits for tomorrow"""
     from module.base.server_day import server_day
     monkeypatch.setattr(Abyss, 'abyss_tries_left', lambda self: 3)
@@ -314,7 +298,8 @@ def test_give_up_is_off_until_seen_live(main: Abyss, clock, monkeypatch):
     ('当前进度:恒溯圆影Ⅶ.第2间', 20007, 1),
     ('当前进度：塑流圜影V·第1间', 10005, 0),
     ('現在の進行度：悠久の円環Ⅰ·第2室', 20001, 1),
-    ('当前进度：', None, 0),
+    ('当前进度：恒溯圜影VII·第间', 20007, None),
+    ('当前进度：', None, None),
 ])
 def test_saved_stage(text, stage, room):
     from tasks.abyss.abyss import parse_saved_stage

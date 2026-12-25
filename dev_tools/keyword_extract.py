@@ -114,6 +114,12 @@ def _refs(entries, tables=('common_item', 'currency')):
     return tuple(_ref(e) for e in entries or () if e.get('parsed', True) and e.get('table') in tables)
 
 
+def _hp_bars(enemy):
+    """enemy.hpIndex '2|3' -> (2, 3), the shares of its HP bars, () for one bar"""
+    bars = tuple(_int(share) for share in enemy['hpIndex'].split('|') if share)
+    return bars if len(bars) > 1 else ()
+
+
 def _xz(position):
     """[x, y, z] or [x, z] -> (x, z) metres, () if absent"""
     if not position:
@@ -484,6 +490,7 @@ class Generator:
             mode_module.add('AbyssMode', kwargs['name'], comment=kwargs['cn'], **kwargs)
 
         stage_module = self.module('abyss', 'stage', ['AbyssRoom', 'AbyssStage', 'AbyssStarTask'])
+        enemies = self.data.table('enemy')
         for row in stages:
             rooms = []
             for room in row['rooms']:
@@ -496,6 +503,9 @@ class Generator:
                     args['enemy_elements'] = tuple(room['enemy_elements'])
                 if room.get('boss'):
                     args['boss'] = _int(room['boss'])
+                    bars = _hp_bars(enemies[_int(room['boss'])])
+                    if bars:
+                        args['hp_bars'] = bars
                 rooms.append(_Call('AbyssRoom', args))
             kwargs = self.kw(row, 'AbyssStage', _int(row['id']))
             kwargs.update(mode=row['mode'], index=row['index'] or 0, rotation=_int(row['rotation']),
@@ -1189,7 +1199,6 @@ class Generator:
             ident = _int(row['id'])
             kwargs = self.kw(row, 'WorldBoss', ident)
             chest = row['first_chest']
-            bars = tuple(_int(share) for share in enemies[_int(row['enemy'])]['hpIndex'].split('|') if share)
             kwargs.update(
                 kind=row['kind'], plane_id=row['plane'], region_id=row['region'] or 0, zone_id=row['zone'] or 0,
                 position=_xz(row['position']), landing=_xz(row['landing']['position']) if row['landing'] else (),
@@ -1200,7 +1209,7 @@ class Generator:
                 reborn=row['reborn'] or '', icon=row['icon'] or '',
                 icon_file=self.map_icon(row['icon'], f'WorldBoss_{ident}'),
                 levels=tuple(tuple(lv) for lv in row.get('levels') or ()), catch_hp=row.get('catch_hp') or 0,
-                hp_bars=bars if len(bars) > 1 else (),
+                hp_bars=_hp_bars(enemies[_int(row['enemy'])]),
                 group_type=row.get('group_type') or 0, battle_radius=row.get('battle_radius') or 0)
             module.add('WorldBoss', kwargs['name'], comment=f'{kwargs["cn"]} / {row["kind"]}', **kwargs)
         self.finish('world', [module])

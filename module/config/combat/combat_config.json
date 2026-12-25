@@ -563,6 +563,13 @@
         "value": 3,
         "ge": 1,
         "le": 10
+      },
+      "GiveUpSave": {
+        "task": "Abyss",
+        "group": "Abyss",
+        "arg": "GiveUpSave",
+        "dt": "checkbox",
+        "value": false
       }
     },
     "Scheduler": {
