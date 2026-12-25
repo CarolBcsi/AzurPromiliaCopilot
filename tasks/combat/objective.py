@@ -29,14 +29,26 @@ from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.combat.keywords import DungeonObjective
 from tasks.combat.marker_walk import MarkerWalk
-from tasks.combat.technique import CombatTechnique
+from tasks.combat.technique import REACT_WINDOW, CombatTechnique
+from tasks.combat.wind_up import RING_SCORE_LESSON
 
 # The first goal line under 挑战目标 (live 12-17: y 114-129, up to x ~600 for the longest texts)
 OCR_OBJECTIVE = Ocr((24, 108, 640, 134), name='OCR_OBJECTIVE')
 # A look reads the line at most this often, the steps last seconds
 OBJECTIVE_READ_EVERY = 1.0
-# ... and while a dodge / parry step waits for the enemy's wind-up
-OBJECTIVE_READ_REACT = 6.0
+# ... and while a dodge / parry step waits for the enemy's wind-up: it comes every 7-9 s, a read takes up to 2 s and may
+# miss it, and nothing is counted without a move
+OBJECTIVE_READ_REACT = 12.0
+# Seconds after a dodge / parry its count is read: the second strike of 触发连续完美招架 (2.06 s later) is over, the
+# next attack not there yet
+REACT_COUNTED = 3.0
+# 触发完美招架反弹攻击: what flies at her lands later the farther away its enemy is. Milliseconds the parry waits, the
+# next ones after a parry that was not counted. Without a wait 2 were counted, then none of nine (live 12-18)
+REFLECT_WAITS = (0, 200, 400, 600)
+# Windows of a dodge / parry step without a wind-up until she fights for some seconds, that brings the two together
+# (195 s without one at 触发完美招架反弹攻击 2/3, live 12-18)
+REACT_LOST = 3
+REACT_MEET = 4.0
 # ... and while the second goal of a step is done: all its lines take 1-2 s
 OBJECTIVE_READ_GOALS = 3.0
 # Reads in a row without the second goal until it is given up
@@ -472,6 +484,10 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
     _objective_missed = 0
     # Steps seen: the highest count, and how many steps were known when it was last on screen
     _objective_seen = None
+    # A dodge / parry step: index in REFLECT_WAITS, windows without a wind-up, and until when she fights after them
+    _objective_reflect = 0
+    _objective_calm = 0
+    _objective_meet = 0.
 
     def objective_reset(self):
         self.objective = None
@@ -484,6 +500,9 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         self._objective_top = None
         self._objective_missed = 0
         self._objective_seen = {}
+        self._objective_reflect = 0
+        self._objective_calm = 0
+        self._objective_meet = 0.
         self.marker_walk_reset()
 
     def objective_follow(self, objective):
@@ -520,6 +539,8 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
                 if nothing is read
         """
         image, top = self.device.image, self._objective_top
+        # The second goal, if that is the one being done
+        second = self.objective if top is not None and not top.same_step(self.objective) else None
         if top is None:
             objective = read_objective(image)
             if objective is None:
@@ -531,8 +552,6 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             if not objective.full or objective_action(objective.words) is None:
                 return objective
             top = self._objective_top = objective
-        # The second goal, if that is the one being done
-        second = self.objective if self.objective is not None and not self.objective.same_step(top) else None
         goals = read_goals(image)
         if not goals:
             # A line without a counter that is no row of the table: a step misread or of a newer client
@@ -583,6 +602,30 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         """
         self.combat_progress_reset()
 
+    def _objective_counting(self):
+        """
+        Returns:
+            float | None: When the last dodge or parry was sent, None if the goal was read since
+        """
+        sent = self._tech_ring_at
+        return sent if sent is not None and self._objective_read_at < sent else None
+
+    def _objective_read_due(self, now):
+        """
+        Returns:
+            bool: If it is time to read the goal line
+        """
+        since = now - self._objective_read_at
+        if self.objective is None or self.objective.full:
+            return since >= OBJECTIVE_READ_EVERY
+        action = objective_action(self.objective.words)
+        if action is not None and action.move == 'react':
+            sent = self._objective_counting()
+            if sent is not None and since < 2 * OBJECTIVE_READ_REACT:
+                return now - sent >= REACT_COUNTED
+            return since >= OBJECTIVE_READ_REACT
+        return since >= (OBJECTIVE_READ_EVERY if self._objective_top is None else OBJECTIVE_READ_GOALS)
+
     def objective_update(self):
         """
         Read the goal line on this frame if it is time
@@ -591,19 +634,9 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             Objective | None: The step now
         """
         now = time.time()
-        every = OBJECTIVE_READ_EVERY
-        if self.objective is not None and not self.objective.full:
-            if self._objective_top is not None:
-                every = OBJECTIVE_READ_GOALS
-            action = objective_action(self.objective.words)
-            if action is not None and action.move == 'react':
-                # Waiting for a wind-up: a read of the line takes 0.3-1 s, the ring shows for ~0.5 s
-                every = OBJECTIVE_READ_REACT
-        if now - self._objective_read_at < every:
+        if not self._objective_read_due(now) or not self.match_white(OBJECTIVE_CHECK):
             return self.objective
         self._objective_read_at = now
-        if not self.match_white(OBJECTIVE_CHECK):
-            return self.objective
         objective = self.objective_read()
         if objective is None:
             return self.objective
@@ -612,6 +645,8 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             self._objective_moves = {}
             self._objective_tries = 0
             self._objective_full_at = None
+            if objective.same_step(self.objective) and objective.done > self.objective.done:
+                self._objective_reflect = max(self._objective_reflect - 1, 0)
         progress = self.objective_is_progress(objective)
         self.objective = objective
         if progress:
@@ -659,6 +694,34 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             self.tech_chain(taps=3)
         return done
 
+    def _objective_react(self, mode, watch=False):
+        """
+        A dodge or a parry, if the enemy winds up
+
+        Args:
+            mode (str): 'dodge' / 'parry'
+            watch (bool): Wait for it, else this frame only
+
+        Returns:
+            str: The move done, '' if there was no wind-up
+        """
+        reflect = '反弹' in self.objective.words
+        after = REFLECT_WAITS[self._objective_reflect % len(REFLECT_WAITS)] if reflect else 0
+        if watch:
+            sent, seconds = self._objective_counting(), REACT_WINDOW
+            if sent is not None:
+                # Until the last one is counted
+                seconds = min(max(REACT_COUNTED - (time.time() - sent), 1.), REACT_WINDOW)
+            done = self.tech_react_window(mode, seconds, after=after, least=RING_SCORE_LESSON)
+            self._objective_calm = 0 if done or sent is not None else self._objective_calm + 1
+        else:
+            done = self.tech_react(mode, after=after, least=RING_SCORE_LESSON)
+        if not done:
+            return ''
+        if reflect:
+            self._objective_reflect += 1
+        return self._objective_reacted(done)
+
     def objective_step(self):
         """
         One look of a fight by hand driven by the goal line.
@@ -671,9 +734,9 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         if self.objective is not None and not self.objective.full:
             action = objective_action(self.objective.words)
             if action is not None and action.move == 'react' and action.arg in ('dodge', 'parry'):
-                done = self.tech_react(action.arg)
+                done = self._objective_react(action.arg)
                 if done:
-                    return self._objective_reacted(done)
+                    return done
         objective = self.objective_update()
         action = objective_action(objective.words) if objective is not None else None
         if action is None or action.move != 'walk':
@@ -696,20 +759,27 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             return 'wait'
         if move == 'react':
             if action.arg in ('dodge', 'parry'):
-                done = self.tech_react_window(action.arg)
-            else:
-                done = self.tech_react(action.arg)
-            if done:
-                return self._objective_reacted(done)
-            if action.arg in ('dodge', 'parry'):
+                if time.time() < self._objective_meet:
+                    return ''
+                done = self._objective_react(action.arg, watch=True)
+                if done:
+                    return done
+                if self._objective_calm >= REACT_LOST:
+                    self._objective_calm = 0
+                    self._objective_meet = time.time() + REACT_MEET
+                    logger.info('Objective move: fight, no attack to dodge or parry comes')
+                    return ''
                 # Wait for the enemy's swing without keeping on hitting it: an enemy that is hit does not wind up
                 # (live 12-17, 闪避反制's wolf lunged every 7 s at a character standing still, once in 4 min at one
                 # attacking), one that was never hit does not come (once in 3 min): a hit now and then to keep it
                 # coming
-                if self._objective_due('engage'):
+                if self._objective_calm and self._objective_due('engage'):
                     self.tech_chain(taps=1)
                     return 'engage'
                 return 'wait'
+            done = self.tech_react(action.arg)
+            if done:
+                return self._objective_reacted(done)
         if move == 'kibo':
             # Attacks fill the stance gauge to the joint point, then the joint button shows
             if self._objective_due('kibo') and self.tech_joint():
