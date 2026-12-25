@@ -416,6 +416,19 @@ class TestNests:
         task.run()
         assert len(asked) == 3
 
+    def test_no_room_and_nests_left(self, task, monkeypatch):
+        """The time is up at the nests: the next slice goes on with them, still without a camp"""
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: False)
+        monkeypatch.setattr(collector, 'turn_delay', lambda config, more: config.task_delay(more=more))
+        task.kibo_collect = lambda species, **kwargs: (task.runs.append(species), setattr(task, 'kibo_box_full', False))
+        nests, task.collect_nests = task.collect_nests, lambda first: setattr(task.kibo_collect_deadline, 'limit', 0)
+        task.run()
+        assert task.runs == [set()] and task.delays == [{'more': True}] and 'KiboBox' not in task.calls
+        task.collect_nests = nests
+        task.run()
+        assert task.runs == [set()] * 2 and task.gathered == [CITY] and 'KiboBox' not in task.calls
+        assert task.delays[1:] == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
+
 
 class TestSchedule:
     def test_done_stays_home(self):
