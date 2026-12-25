@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from functools import cache
 
 from module.config.config_file import ConfigFile
-from tasks.home.keywords import HomeProduct
+from tasks.home.keywords import HomeOrder, HomeProduct
 
 # A count may differ from the last one by this much, whatever came in (small stocks are used up at once)
 SLACK = 50
@@ -164,6 +164,63 @@ class HomeState:
         """
         count = self.counts.get(key)
         return None if count is None or count.doubt is not None else count.value
+
+    def expected(self, key, now):
+        """
+        Returns:
+            int | None: The amount there should be now: as read, less what was used and with what came in since: the
+                batches that are done and the goods that come by themselves. None if never read or in doubt
+        """
+        value = self.count(key)
+        if value is None:
+            return None
+        made = self.pending.get(key, 0) - sum(amount for building in self.stations for product, amount in
+                                              self.rows_left(building, now) if output_key(product) == key)
+        return int(value + max(made, 0) + (self.flow(key) or 0) * max(now - self.counts[key].time, 0) / 86400)
+
+    def rows_left(self, building, now):
+        """
+        Returns:
+            list[tuple[int, int]]: (HomeProduct id, amount) of the batches not done yet, the last ones of the queue
+        """
+        station = self.stations[building]
+        left = station.until - now
+        out = []
+        for product, amount in reversed(station.queue):
+            recipe = HomeProduct.find_or_none(product)
+            if left <= 0 or recipe is None:
+                break
+            out.append((product, amount))
+            left -= recipe.time * amount * station.speed
+        return out[::-1]
+
+    def rows_free(self, building, rows, now):
+        """
+        Args:
+            building (int):
+            rows (int): Rows of the building
+            now (float):
+
+        Returns:
+            int: Rows free by now once the finished goods are taken
+        """
+        station = self.stations[building]
+        if station.until <= now:
+            return rows
+        # a queue that was not started here is known by its free rows only
+        return max(rows - len(self.rows_left(building, now)), 0) if station.queue else station.free or 0
+
+    def board_needs(self):
+        """
+        Returns:
+            dict[str, int]: Key -> amount, of the orders on the board
+        """
+        out = {}
+        for ident, _, _ in self.board:
+            order = HomeOrder.find_or_none(ident)
+            for ref in order.needs if order is not None else ():
+                out[key_of(ref)] = out.get(key_of(ref), 0) + ref[2]
+        return out
 
     def flow(self, key):
         """

@@ -9,14 +9,16 @@ import math
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import cv2
 import numpy as np
 import pytest
 from alasio.base.timer import Timer
 
-from tasks.explore.minigames import race, race_motion, race_pilot
+from tasks.explore.minigames import race, race_look, race_motion, race_pilot
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.race_motion import Motion, best_inputs, wrap
-from tasks.explore.minigames.race_pilot import Altitude, Marker, Pilot
+from tasks.explore.minigames.race_look import Marker
+from tasks.explore.minigames.race_pilot import Altitude, Pilot
 from tests.explore.race_sim import Mount
 
 ALL_COURSES = [10053, 12081, 10048, 10077, 10039, 10041, 10107, 10117, 12061, 20017, 20018, 20039, 20040,
@@ -64,6 +66,20 @@ VARIANTS = {
 @pytest.mark.parametrize('pl', [10041, 10117, 20118, 20134])
 def test_another_host_mount_or_camera_is_flown_as_well(fly, pl, variant):
     assert fly(pl, **VARIANTS[variant])[1]
+
+
+@pytest.mark.parametrize('pl', [10041, 10117, 12061, 20017, 20042, 20134])
+def test_over_a_roof_that_looks_the_same_all_round_the_model_tells_where_she_is(fly, pl):
+    # 12061 12-25: 45 s at a standstill 12 m over orb 6 at 06:58, 10 s at 06:37. Up to then 18 of 152 rounds were won
+    # here with 25 m of such a roof
+    seeds = race.Course.from_spec(minigame_spec(pl)).seeds
+    assert fly(pl, plain=(*seeds[len(seeds) // 2][:2], 20.), look=.37, think=.34)[1]
+
+
+@pytest.mark.parametrize('pl', [10041, 10117, 12061, 20017, 20042, 20134])
+def test_a_place_no_mount_can_have_reached_is_not_hers(fly, pl):
+    # 12061 12-25 06:38:32: 52 m on within .8 s, for 3.5 s
+    assert fly(pl, stray=.03, look=.37, think=.34)[1]
 
 
 @pytest.mark.parametrize('blink', [False, True])
@@ -162,19 +178,25 @@ def test_the_speed_of_the_mount_is_read_twice():
     assert motion.pace == pytest.approx(8.853, abs=.01)
 
 
-def test_the_speed_is_read_once_for_every_picture_of_it(monkeypatch):
-    image = np.zeros((720, 1280, 3), np.uint8)
-    read = MagicMock(return_value=926)
-    monkeypatch.setattr(race_pilot.OCR_SPEED, 'ocr_single_line', read)
-    monkeypatch.setattr(race_pilot, '_SPEEDS', {})
-    assert [race_pilot.read_speed(image) for _ in range(3)] == [9.26] * 3 and read.call_count == 1
-    # The ground moving on behind the white digits is no other picture
-    image[514:540, 538:600] = 200
-    race_pilot.read_speed(image)
-    assert read.call_count == 1
-    image[520:530, 550:560] = 255
-    race_pilot.read_speed(image)
-    assert read.call_count == 2
+def test_a_ring_the_model_missed_shows_in_the_speed():
+    motion = Motion()
+    motion.time = 20.
+    for now in (20., 20.5):
+        motion.clock(13.28, now)
+    assert motion.pace == pytest.approx(8.853, abs=.01) and motion.cruise == pytest.approx(13.28)
+    # A number that is no speed of hers, read twice, changes nothing (3.26 for 9.26 made the right one after it a ring)
+    for speed in (3.26, 80.5):
+        for now in (30., 30.5):
+            motion.clock(speed, now)
+    motion.time = 31.5
+    for now in (31., 31.5):
+        motion.clock(9.26, now)
+    assert motion.pace == motion.cruise == 9.26
+    # And one she was not through after all
+    motion.ringed = motion.time = 40.
+    for now in (41.2, 41.7):
+        motion.clock(9.26, now)
+    assert motion.pace == motion.cruise == 9.26
 
 
 def test_a_wait_is_not_put_off_again_and_again():
@@ -347,8 +369,8 @@ def test_marker_on_the_bottom_edge_puts_the_seed_under_the_rider():
     (11.8, -.3, 277), (24.9, 0., 299),
 ])
 def test_the_row_of_the_marker_shows_the_height_of_the_seed(planar, rise, row):
-    _, v = race_pilot.marker_place((0., 0.), (0., planar), rise, 0.)
-    assert race_pilot.MARKER_EDGE[1] + v * race_pilot.MARKER_EDGE[3] == pytest.approx(row, abs=26.)
+    _, v = race_look.marker_place((0., 0.), (0., planar), rise, 0.)
+    assert race_look.MARKER_EDGE[1] + v * race_look.MARKER_EDGE[3] == pytest.approx(row, abs=26.)
 
 
 def test_range_corrects_an_underestimated_climb():
@@ -372,6 +394,19 @@ def test_pressed_against_a_wall_she_does_not_rise():
     assert abs(altitude.height - height) < 4.
 
 
+def test_held_under_a_canopy_for_long_her_height_can_still_be_found():
+    # Simulated, 10041: pressed up again and again, the marker held her where she was, but the ladder went up with the
+    # model. After 60 m her height was not on it any more
+    seed, here, camera = (0., 0., 101.6), (0., -13.6), 0.
+    altitude = Altitude(105.)
+    u, v = race_look.marker_place(here, seed, seed[2] - 105., camera)
+    cx, cy, a, b = race_look.MARKER_EDGE
+    for n in range(100):
+        altitude.move(.9, .3)
+        altitude.measure(Marker(int(cx + a * u), int(cy + b * v), 13), here, seed, camera, .3 * n)
+    assert altitude.height == pytest.approx(105., abs=1.5)
+
+
 def test_one_wrong_look_does_not_move_the_rider():
     # PL20134 23:24:44-25:26: readings put the rider 197 <-> 245 m around orb 3 at 224.6 m, frame to frame
     seed = (0., 0., 224.6)
@@ -393,8 +428,8 @@ def test_a_seed_out_of_the_view_corrects_the_height_although_it_still_moves():
     altitude, height = Altitude(232.7), 260.
     for n in range(7):
         # Behind the camera on the left, drawn on the lower edge
-        u, v = race_pilot.marker_place(here, seed, seed[2] - height, camera)
-        cx, cy, a, b = race_pilot.MARKER_EDGE
+        u, v = race_look.marker_place(here, seed, seed[2] - height, camera)
+        cx, cy, a, b = race_look.MARKER_EDGE
         marker = Marker(int(cx + a * u), int(cy + b * v), int(math.hypot(6.4, height - 2.75 - seed[2])))
         assert marker.bottom and marker.x < 600
         altitude.measure(marker, here, seed, camera, .2 * n)
@@ -405,7 +440,7 @@ def test_a_seed_out_of_the_view_corrects_the_height_although_it_still_moves():
 
 def test_a_seed_passed_without_a_count_was_higher_or_lower():
     altitude = Altitude(150.)
-    altitude.missed(altitude.heights, 150.)
+    altitude.missed(altitude.moved, 150.)
     assert abs(altitude.height - 150.) > 1.4
     # Against something 160 m high she is under its edge
     altitude = Altitude(161.)
@@ -434,7 +469,7 @@ def test_pilot_stays_in_the_round_until_the_clock_ends(clock, monkeypatch, failu
     ui = mount.ui
     ui.fly_takeoff = MagicMock(return_value=False)
     place = SimpleNamespace(position=None if failure == 'lost' else (1, 2), camera=3, local=False, similarity=.9,
-                            inlier=.8)
+                            inlier=.8, near=False)
     if failure == 'landed':
         ui.is_flying = lambda: mount.frame < 3
         # On the ground the stick moves nothing
@@ -513,15 +548,121 @@ def test_a_camera_reading_far_off_needs_a_second():
     assert camera.update(90., 2.3) == 90.
 
 
-def test_a_roof_over_the_rider_is_left_the_way_it_came(clock):
+def hang_under(pl, seed, angle):
+    """A round that goes on where she hangs under something, 7 m under a seed counted from 1 and 5.5 m aside"""
+    x, z, height = race.Course.from_spec(minigame_spec(pl)).seeds[seed - 1]
+    return dict(statue=seed, begun=seed - 1, floor=40.,
+                place=(x + 5.5 * math.sin(angle), z + 5.5 * math.cos(angle), height - 7.2))
+
+
+@pytest.mark.parametrize('angle', [0., 2., 4.])
+@pytest.mark.parametrize('pl', [10041, 10117, 12061, 20017, 20042, 20134])
+def test_held_up_under_something_she_gets_out_from_under_it(fly, pl, angle):
+    # 12061, 12-25 07:25:08-26:10: 45 s under the ornament below orb 4, believed on her way up, to the end of the round.
+    # The pilot of that round lost 80 of 152 here
+    assert fly(pl, look=.4, think=.37, **hang_under(pl, 4, angle))[1]
+
+
+@pytest.mark.parametrize('pl', [10041, 10117, 12061, 20017, 20042, 20134])
+def test_a_flight_button_the_game_did_not_get_is_pressed_again(fly, pl):
+    # 12061, 12-25 05:39:32 and 06:57:46: down for 2 to 4 s by what was sent, and dark on the picture
+    mount, won, seconds = fly(pl, look=.4, think=.37, dead=.25, kept=.1)
+    assert won and seconds <= mount.course.gold + 20.
+
+
+def test_out_from_under_something_the_way_she_came_then_beside_it(clock):
     # 20017, 12-22 18:37:03: under the arch, the climb held, the seed 29 m off for a minute
     pilot = pilot_of(20017, height=150.)
-    for i in range(12):
-        pilot._ceiling((346.7, 684.5 + 2. * (11 - i)), None, i * .5)
-    pilot.vertical = 1
-    for i in range(6):
-        pilot._ceiling((346.7, 684.5), Marker(645, 132, 29 - i), 10. + i)
-    assert not pilot.detour
-    for i in range(6):
-        pilot._ceiling((346.7, 684.5), Marker(645, 132, 24), 16. + i)
-    assert pilot.detour == [(346.7, 696.5, pytest.approx(150.))]
+    here, seed = (346.7, 684.5), pilot.seeds[0]
+    pilot.trail = [(346.7, 684.5 + 2. * (11 - i)) for i in range(12)]
+    pilot._get_out(here, seed)
+    out = 346.7, pytest.approx(692.5)
+    assert pilot.detour == [(*out, pytest.approx(150.), math.inf), (*out, seed[2] + 1., 1.5)] and pilot.leaving
+    # There, but not up yet: still on her way out, the view stays as it is
+    pilot._waypoint((346.7, 692.), seed)
+    assert len(pilot.detour) == 1 and pilot._view_due((346.7, 692.), seed, 180., 5.) is None
+    pilot.altitude = Altitude(seed[2])
+    assert pilot._waypoint((346.7, 692.), seed) == seed[:2] and not pilot.leaving
+    # Under it again: another way, until all of them were tried
+    ways = []
+    for _ in range(4):
+        pilot._get_out(here, seed)
+        ways.append(math.degrees(math.atan2(pilot.detour[0][0] - here[0], pilot.detour[0][1] - here[1])))
+    assert all(abs(wrap(a)) > 40. for a in ways)
+
+
+def picture(seed=0, **kwargs):
+    """Something with edges all over, and the flight buttons on it"""
+    noise = np.random.default_rng(seed).integers(30, 220, (36, 64, 3), np.uint8)
+    image = cv2.resize(noise, (1280, 720), interpolation=cv2.INTER_NEAREST)
+    return with_buttons(image, **kwargs)
+
+
+def with_buttons(image, up=0., down=0.):
+    """The two sectors, darker than what is behind them, blue on top if held"""
+    image = image.astype(np.float32)
+    for held, area in ((up, ((1019.8, 552.5), 117.6, 1018, 1100, 380, 470)),
+                       (down, ((988.3, 532.1), 126.9, 1095, 1170, 463, 531))):
+        (cx, cy), radius, x1, x2, y1, y2 = area
+        ys, xs = np.mgrid[y1:y2, x1:x2]
+        part = image[y1:y2, x1:x2]
+        inside = np.hypot(xs - cx, ys - cy) >= radius
+        part[inside] = part[inside] * race_look.BUTTON_DARK + np.array((0., 20., held))
+    return np.clip(image, 0, 255).astype(np.uint8)
+
+
+@pytest.mark.parametrize('level', [20, 90, 200])
+def test_the_picture_shows_which_flight_button_is_held(level):
+    ground = np.full((720, 1280, 3), level, np.uint8)
+    assert race_look.read_button(with_buttons(ground)) == 0
+    assert race_look.read_button(with_buttons(ground, up=45.)) == 1
+    assert race_look.read_button(with_buttons(ground, down=45.)) == -1
+    # On its way, or both of them: not clear
+    assert race_look.read_button(with_buttons(ground, up=20.)) is None
+    assert race_look.read_button(with_buttons(ground, up=45., down=45.)) is None
+    assert race_look.read_button(None) is None
+
+
+def test_the_model_takes_the_button_shown_not_the_one_sent():
+    motion = Motion()
+    motion.fix((0., 0.), 0., 0.)
+    motion.send(0., stick=0., button=1)
+    # It takes effect at .29 and is shown some tenths of a second later
+    assert not motion.showed(.5, 0) and not motion.showed(1., 1)
+    assert motion.showed(1., 0) and motion.fix((0., 5.), 1., 0.) == 0.
+    # And one that stayed down
+    motion.send(1., button=0)
+    assert motion.acting(2.)[1] == 0
+    motion.send(2., button=-1)
+    motion.send(3., button=0)
+    assert not motion.showed(3.5, -1)
+    assert motion.showed(3.9, -1) and motion.acting(3.9) == (0., -1)
+    # A time before all that is kept
+    assert motion.acting(-9.) == motion.inputs[0][1:] and not motion.showed(-9., motion.inputs[0][2])
+
+
+def test_a_picture_that_stands_still():
+    scene, image = race_look.Scene(), picture()
+    # The same scene in the next pictures, a little lighter each time
+    again = [np.minimum(image, 249) + np.uint8(i) for i in range(1, 4)]
+    assert not scene.still(image, 0.) and scene.still(again[0], .3)
+    # Too soon after the last one to tell
+    assert not scene.still(again[1], .35)
+    assert not scene.still(np.roll(image, 9, axis=1), .8)
+    assert scene.still(np.roll(again[1], 9, axis=1), 1.2)
+    # The very same picture: nothing new came, she may well fly
+    assert not scene.still(np.roll(again[1], 9, axis=1), 1.6)
+    assert scene.still(np.roll(again[2], 9, axis=1), 1.9)
+    # Nothing to see on a plain wall, or in the clouds
+    plain = np.full_like(image, 90)
+    assert not scene.still(plain, 2.) and not scene.still(plain, 2.4)
+    assert not scene.still(None, 3.)
+
+
+def test_a_picture_that_stands_still_ends_the_belief_in_a_climb():
+    altitude = Altitude(100.)
+    for _ in range(20):
+        altitude.move(3.2, .4, still=True)
+    assert abs(altitude.height - 100.) < 1.
+    altitude.move(3.2, .4)
+    assert altitude.height > 102.

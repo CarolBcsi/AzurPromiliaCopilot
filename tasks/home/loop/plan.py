@@ -142,6 +142,15 @@ def raw_goods():
     return frozenset(used - {output_key(recipe.id) for recipe in recipes})
 
 
+@cache
+def station_goods():
+    """
+    Returns:
+        frozenset[str]: Keys of all the stations use or make
+    """
+    return raw_goods() | {output_key(recipe.id) for recipes in station_recipes().values() for recipe in recipes}
+
+
 def recipe_missing(recipe, ledger):
     """
     Returns:

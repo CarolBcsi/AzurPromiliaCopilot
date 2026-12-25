@@ -13,8 +13,10 @@ from module.config.config import Config
 from tasks.base.page import page_home_building, page_home_cook, page_home_hatch
 from tasks.home.building import BUILDING_LIST_DRAG, LIST_LABEL
 from tasks.home.hatch import (
-    BADGE_COLORS, HATCHERY, NEST_COLUMNS, NEST_ORIGIN, NEST_PITCH, OCR_EGG_TITLE, OCR_HATCH_NAME, nest_place)
+    BADGE_COLORS, HATCHERY, NEST_COLUMNS, NEST_ORIGIN, NEST_PITCH, OCR_EGG_TITLE, OCR_HATCH_NAME,
+    egg_candidates, nest_place)
 from tasks.home.home import HomeHatchTask
+from tasks.kibo.keywords import KiboEgg
 from tests.sim import SimDevice
 
 
@@ -154,6 +156,7 @@ class EggGrid(SimDevice):
     BUTTON = (860, 590, 1150, 630)
     # What a started egg is from then on: 'busy' if its pill is not seen
     mark = 'own'
+    LAG = 2
     TITLES = {'pale': '普通的恩赞奇波蛋', 'dark': '曦光之蛋'}
 
     def __init__(self, clock, eggs):
@@ -195,6 +198,9 @@ class EggGrid(SimDevice):
         self.selected = round((x - 402) / NEST_PITCH[0]) + NEST_COLUMNS * round((y - 166) / NEST_PITCH[1])
         self.taps.append(self.eggs[self.selected][2])
 
+    def title(self):
+        return self.TITLES[self.eggs[self.selected][0]]
+
     def start(self):
         """hatch_start() of the selected egg"""
         kind, state, name = self.eggs.pop(self.selected)
@@ -214,12 +220,12 @@ class TestIncubate:
         main.device = device = EggGrid(clock, eggs)
         main.hatch_idle_rows = lambda: 4 - len(device.started)
         main.hatch_start = device.start
-        # the title of the card follows the tap two looks later
+        # the title of the card follows the tap LAG looks later
         shown = []
 
         def title(image):
-            shown.append(device.TITLES[device.eggs[device.selected][0]])
-            return shown[-3] if len(shown) > 2 else shown[0]
+            shown.append(device.title())
+            return shown[max(len(shown) - 1 - device.LAG, 0)]
 
         monkeypatch.setattr(OCR_EGG_TITLE, 'ocr_single_line', title)
         return main.hatch_incubate(), device
@@ -231,6 +237,83 @@ class TestIncubate:
         started, device = self.incubate(clock, monkeypatch, eggs)
         assert started == 3 and device.started == ['free0', 'free1', 'free2']
         assert sorted(tap for tap in device.taps if 'busy' in tap) == [f'busy{i}' for i in range(5)]
+
+    def cut_labels(self, clock, monkeypatch, eggs, gains, misread=None):
+        """
+        Eggs of the label 普通奇波蛋..., the last part of each is its element. The first look at the title of
+        `misread` gives another one.
+        """
+        names = {egg[2]: f'普通奇波蛋·{egg[2][-1]}' for egg in eggs}
+        misread = dict(misread or {})
+        monkeypatch.setattr(HomeHatchTask, '_hatch_egg_gains', gains)
+        monkeypatch.setattr('tasks.home.hatch.Ocr', lambda *args, **kwargs: SimpleNamespace(
+            ocr_single_line=lambda image: '普通奇波蛋...'))
+        tap = EggGrid.on_click
+
+        def on_click(grid, button):
+            # Production 12-25 08:47: the title was the old one 0.4 s after the tap, the new one after 0.6 s
+            grid.before, grid.tapped = names[grid.eggs[grid.selected][2]], clock.now
+            tap(grid, button)
+
+        def title(grid):
+            if clock.now - getattr(grid, 'tapped', -1) < 0.6:
+                return grid.before
+            name = grid.eggs[grid.selected][2]
+            return misread.get(name) if name in misread and grid.taps.count(name) < 2 else names[name]
+        monkeypatch.setattr(EggGrid, 'on_click', on_click)
+        monkeypatch.setattr(EggGrid, 'title', title)
+        monkeypatch.setattr(EggGrid, 'LAG', 0)
+        return self.incubate(clock, monkeypatch, eggs)
+
+    @staticmethod
+    def gains(**elements):
+        eggs = {element: KiboEgg.find_all(f'普通奇波蛋·{element}') for element in elements}
+        assert all(len(found) == 2 for found in eggs.values())
+        return {egg.id: elements[element] for element, found in eggs.items() for egg in found}
+
+    def test_the_element_the_exploration_wants_first(self, clock, monkeypatch):
+        eggs = [('dark', 'busy', 'a水'), ('dark', 'free', 'b水'), ('dark', 'free', 'c冰'), ('dark', 'free', 'd火'),
+                ('dark', 'free', 'e雷')]
+        started, device = self.cut_labels(clock, monkeypatch, eggs, self.gains(冰=.5, 火=.1))
+        assert started == 4 and device.started[:2] == ['c冰', 'd火'] and set(device.started[2:]) == {'b水', 'e雷'}
+        # c冰 is started at once, the ones behind it are not looked at before the next row
+        assert device.taps[:4] == ['a水', 'b水', 'c冰', 'd火'] and len(device.taps) <= 8
+
+    def test_first_tap_is_the_start_without_a_choice(self, clock, monkeypatch):
+        eggs = [('dark', 'free', 'a水'), ('dark', 'free', 'b冰')]
+        # No species is open, one egg only, and the best one is the first
+        assert self.cut_labels(clock, monkeypatch, eggs, {})[1].taps == ['a水', 'b冰']
+        assert self.cut_labels(clock, monkeypatch, eggs[:1], self.gains(冰=.5))[1].taps == ['a水']
+        assert self.cut_labels(clock, monkeypatch, eggs, self.gains(水=.5))[1].taps == ['a水', 'b冰']
+
+    def test_title_read_wrong(self, clock, monkeypatch):
+        # It is still a free egg: started as every other one
+        eggs = [('dark', 'free', 'a水'), ('dark', 'free', 'b冰'), ('dark', 'free', 'c雷')]
+        for wrong in ('普通奇波蛋·火', '普通奇波蛋', ''):
+            started, device = self.cut_labels(clock, monkeypatch, eggs, self.gains(冰=.5), misread={'a水': wrong})
+            assert started == 3 and set(device.started) == {'a水', 'b冰', 'c雷'}
+
+    def test_taps_for_titles_have_an_end(self, clock, monkeypatch):
+        monkeypatch.setattr('tasks.home.hatch.TITLE_TAPS', 3)
+        eggs = [('dark', 'free', f'{name}水') for name in 'abcdefghij']
+        started, device = self.cut_labels(clock, monkeypatch, eggs, self.gains(冰=.5))
+        # The fourth one is started whatever it is
+        assert started == 4 and device.taps[:4] == ['a水', 'b水', 'c水', 'd水'] and len(device.taps) <= 8
+
+    def test_next_label_not_read(self, clock, monkeypatch):
+        """Any egg that was read is better than one that was not: no tap on that one"""
+        main = HomeHatchTask.__new__(HomeHatchTask)
+        main.config, main.interval_timer, main.device = Config('template', task='HomeHatch'), {}, SimDevice(clock)
+        monkeypatch.setattr(HomeHatchTask, '_hatch_egg_gains', self.gains(冰=.5))
+        tapped = []
+        main.hatch_select = lambda option: tapped.append(option) or True
+        main.hatch_selected = lambda: (main.hatch_rank(water), water)
+        water = KiboEgg.find_all('普通奇波蛋·水')
+        first, second = (SimpleNamespace(nest=(round(NEST_ORIGIN[0] + NEST_PITCH[0] * place), NEST_ORIGIN[1]))
+                         for place in range(2))
+        label = egg_candidates('普通奇波蛋...')
+        options = [(main.hatch_rank(label), first, label), (main.hatch_rank([]), second, [])]
+        assert main.hatch_pick(options, set(), {}) == options[0] and tapped == options[:1]
 
     def test_started_egg_without_its_pill(self, clock, monkeypatch):
         # production 12-25 08:46: the hatching egg looked free, it was tapped after the first start and again after the
