@@ -30,7 +30,7 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
     OFF, PAGE_MOST, PREVIEW, ReleasePolicy, needed_families, release_due, release_page, release_plan)
 from tasks.kibo.shiny import ShinyRecord
-from tasks.kibo.value import judge
+from tasks.kibo.value import PARTNER, judge
 
 # A house is looked through once in this many days
 INVENTORY_DAYS = 7
@@ -71,11 +71,14 @@ def release_open() -> bool:
     return game_lang() in box_inspector.RELEASE_LANGS
 
 
-def worth_locking(kibo: BoxKibo, context) -> tuple:
-    """Why a kibo is locked, () if it is not worth it"""
+def worth_locking(kibo: BoxKibo, context, training: bool = False) -> tuple:
+    """
+    Why a kibo is locked, () if it is not worth it. With `training` KiboGrow uses the training partners up, and never
+    one with a lock: they stay open. A release passes them by their verdict
+    """
     record = kibo.kibo_record()
     value = judge(record, context)
-    if value.lock:
+    if value.lock and not (training and value.verdict == PARTNER):
         return value.reasons
     decision = evaluate_kibo(record, BoxReleasePolicy())
     return decision.reasons if decision.lock else ()
@@ -112,6 +115,7 @@ class KiboBox(KiboBoxInspector):
         image = self.device.image
         out, read = [], 0
         context = record.context()
+        training = self.config.cross_get('KiboGrow', 'KiboGrow', 'Training', False)
         for row, col in slots:
             score = kibo_slot_score(image, row, col)
             locked = kibo_slot_is_locked(image, row, col)
@@ -125,11 +129,11 @@ class KiboBox(KiboBoxInspector):
             else:
                 # Who carries it is asked again before a release
                 kibo.locked, kibo.used, kibo.working = locked, False, False
-            if auto_lock and not kibo.locked and worth_locking(kibo, context):
+            if auto_lock and not kibo.locked and worth_locking(kibo, context, training):
                 if not shown:
                     # Known from an earlier run: the lock is of the kibo on the panel, so it is read first
                     kibo = self.box_read(house, row, col)
-                reasons = worth_locking(kibo, context)
+                reasons = worth_locking(kibo, context, training)
                 if reasons and not kibo.locked and 'panel' not in kibo.unread:
                     kibo.locked = self.box_lock_current()
                     logger.info(f'KiboBox: lock {kibo.name} at {row + 1}-{col + 1}: {kibo.locked}, {reasons}')
