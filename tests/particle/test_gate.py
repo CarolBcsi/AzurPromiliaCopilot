@@ -674,7 +674,7 @@ def test_a_lock_on_what_is_not_attacked_is_let_go(monkeypatch):
 class _Camp:
     """Looks of field_fight() at a camp with the star of lock-on on it from the camp before"""
 
-    def __init__(self, monkeypatch, seen, star, reading=None, unproven='usual', clear=False):
+    def __init__(self, monkeypatch, seen, star, reading=None, unproven='usual', clear=False, closer=False):
         self.lines, self.done = {}, []
         self.ui = ui = _ui(monkeypatch, plates=[KiboPlate(icon, 1., level=True) for icon in seen], unproven=unproven,
                            clear=clear)
@@ -687,6 +687,8 @@ class _Camp:
         ui.particle_turn = lambda degree: self.done.append(f'turn {degree:.0f}')
         ui.joystick_hold = lambda dx, dy, duration: self.done.append(f'walk {duration}')
         ui.is_field_locked_on, ui.field_special_now, ui.loop = lambda: True, lambda: False, lambda timeout: ()
+        if not closer:
+            ui.particle_closer = lambda: False
 
     def looks(self, count=4, locked=False):
         self.ui._field_starting = True
@@ -852,6 +854,39 @@ def test_closer_after_attacks_that_started_nothing(monkeypatch):
         camp.looks(4)
         assert camp.ui._particle_missed is not None
     assert [step for step in camp.done if step != 'lock'] == ['attack', 'attack', 'walk 0.8', 'attack', 'walk 0.8']
+
+
+@pytest.mark.parametrize('size, star, walks', [(.8, STAR, ['walk 1.4']), (2., STAR, ['walk 0.8']), (2.5, STAR, []),
+                                               (.8, None, [])])
+def test_closer_once_before_the_first_attack(monkeypatch, size, star, walks):
+    camp = _Camp(monkeypatch, {OVER: READ_OWN}, star, closer=True)
+    ui = camp.ui
+    with ui.particle_gate(CAMP):
+        ui._field_starting, ui._particle_target = True, (farm.time.time(), OVER[0], size)
+        for _ in range(2):
+            ui.field_attack()
+    # Not one attack on the look she walked from
+    assert camp.done == [*walks, *['attack'] * (1 if walks else 2), *(['walk 0.8'] if star and not walks else [])]
+
+
+def test_no_kibo_of_the_camp_is_here(monkeypatch):
+    """12-25 19:46, camps 4002 and 4001: 秋日守望者 and 跳跳稻草人, read on 6 looks"""
+    camp = _Camp(monkeypatch, {OVER: READ_OTHER}, STAR)
+    with camp.ui.particle_gate(CAMP):
+        camp.looks(1)
+        assert not camp.ui.is_particle_elsewhere()
+        camp.looks(1)
+        assert camp.ui.is_particle_elsewhere()
+        # No walk to one of them, only a look behind her
+        camp.done.clear()
+        assert camp.ui.field_look_on() and any(step.startswith('turn') for step in camp.done)
+        assert not any(step.startswith('walk') for step in camp.done)
+    # One that is not read may be of the camp, and one of it was here
+    for seen in ({OVER: (0, '火花省', 'text')}, {OVER: READ_OWN, BESIDE: READ_OTHER}):
+        camp = _Camp(monkeypatch, seen, STAR)
+        with camp.ui.particle_gate(CAMP):
+            camp.looks(3)
+            assert not camp.ui.is_particle_elsewhere()
 
 
 # With nothing special here (is_special_seen_clear) one kibo of the camp that is read is enough
