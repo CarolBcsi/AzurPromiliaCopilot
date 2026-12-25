@@ -8,9 +8,10 @@ One look costs 12-16 s when it opens the big map for itself (live 12-25), so the
 opening of the big map for the teleport to the boss, or while its respawn is waited for. From the number read the own
 kills count down. It is read once more when they say that nothing is left, or when nobody stood there.
 
-Seen on CN only (12-25: 森彩灵蝶, 菇噜噜, 巨刺凶鸟, all 5/5). The place of the row is told by the round ? at its right
-end, no words of a client, so JP is read the same way. A panel that looks different is unreadable, and the own count
-goes on.
+Seen on CN only (12-25: 森彩灵蝶, 菇噜噜, 巨刺凶鸟, all 5/5; 星鳐 4/5, 8 s after its one kill of the day). The place of
+the row is told by the round ? at its right end, no words of a client, so JP is read the same way. While a boss is away
+until its respawn, a row 「距离刷新还有 00:48」 under its name pushes the rest of the panel down by 28 px. A panel that
+looks different is unreadable, and the own count goes on.
 """
 from contextlib import contextmanager
 import time
@@ -37,6 +38,9 @@ COUNT_BOX = (-66, 0, -4, 26)
 PANEL_WAIT = 6
 # Seconds a wait has to last for a look in it, about what the look takes (12-16 s live)
 BOSS_LOOK_SECONDS = 15
+# Drags of the map to a boss, as for a simple node: 8 ended 400 m short of one 1,400 m away (live 12-25), and the
+# teleport after the look has to go there anyway
+LOOK_DRAGS = 16
 # Seconds after 04:00 in which the panel is not asked: with a clock that is a little ahead, the 0 of yesterday would
 # take the boss away for the whole new day
 RESET_QUIET = 600
@@ -56,6 +60,9 @@ class BossCountMixin:
     _boss_count_last = None
     # Those whose panel could not be read in this run, or cannot be trusted: they are not looked at again
     _boss_count_unread = frozenset()
+    # If the panel read last had the seconds until the respawn on it: BIGMAP_DETAIL_CHECK is not where it was then, and
+    # page_bigmap_detail not known by it
+    _boss_count_away = False
     # (bosses, record, now_fn, enough) of boss_count_on_way(), None once looked, or once the walk began
     _boss_count_way = None
 
@@ -100,7 +107,8 @@ class BossCountMixin:
             if self.appear(BIGMAP_MARK_CHECK):
                 logger.info(f'{boss.cn} is not drawn on the map')
                 return None
-            if not self.appear(BIGMAP_DETAIL_CHECK):
+            if not self.appear(BIGMAP_DETAIL_CHECK) and not self.appear(BIGMAP_BOSS_COUNT):
+                # The first one is not where it was while the panel shows the seconds until the respawn
                 continue
             panel = True
             left = self.boss_count_number()
@@ -109,6 +117,7 @@ class BossCountMixin:
                 continue
             title = OCR_BOSS_TITLE.ocr_single_line(self.device.image)
             if boss_name_fits(title, boss):
+                self._boss_count_away = not self.appear(BIGMAP_DETAIL_CHECK)
                 return left
             logger.info(f'The panel says {title!r}, not {boss.cn}')
             break
@@ -134,7 +143,7 @@ class BossCountMixin:
             out: page_bigmap_detail if read
         """
         # At a smaller zoom the icons go, and the teleport after this look would have to set it back
-        point = self.bigmap_goto(boss.position, prior=prior, allow_zoom_out=False)
+        point = self.bigmap_goto(boss.position, drags=LOOK_DRAGS, prior=prior, allow_zoom_out=False)
         if point is None:
             return None
         x, y = (int(round(v)) for v in point)
@@ -187,8 +196,8 @@ class BossCountMixin:
         seen = self._boss_count_last or {}
         last = seen.get(boss.id, BOSS_DAILY_LIMIT)
         if left < last <= read:
-            # Taken over, it would undo the own count, and with it the end after the last fight. That it goes down
-            # with a kill was never seen (12-25)
+            # Taken over, it would undo the own count, and with it the end after the last fight. The game counts at
+            # once (live 12-25: 8 s after the kill), so what was counted here was no kill, or the read is wrong
             logger.warning(f'{boss.cn}: beaten since the panel said {last}, now it says {read}: it does not count our '
                            f'kills, {left} left by our own count')
             self._boss_count_unread = self._boss_count_unread | {boss.id}
@@ -270,8 +279,9 @@ class BossCountMixin:
             if boss.plane_id != teleport.plane.id or not self._boss_count_due(boss, now):
                 continue
             read = self.boss_count_look(boss, prior=view)
-            if read is None:
-                # The map may look anywhere, or at a list of markers: opened anew for the teleport
+            if read is None or self._boss_count_away:
+                # The map may look anywhere, or at a list of markers, or the panel is one that no page is known by:
+                # opened anew for the teleport
                 opened = self.bigmap_reopen(teleport.plane)
                 view = None
             else:

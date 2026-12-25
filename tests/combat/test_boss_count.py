@@ -6,6 +6,7 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.ext import env
 
+from assets.map.bigmap.asset import BIGMAP_DETAIL_CHECK
 from module.base.server_day import SERVER_TZ
 from module.config.config import Config
 from module.config.config_file import ConfigFile
@@ -45,6 +46,14 @@ def one_row():
     return image
 
 
+def away(image):
+    """A boss until its respawn: the seconds have a row under its name, the rest stands 28 px lower"""
+    image = image.copy()
+    image[108:658, 870:1280] = image[80:630, 870:1280].copy()
+    image[80:108, 870:1280] = image[79, 870:1280]
+    return image
+
+
 class MapDevice(SimDevice):
     """The big map, `panel` opens with the tap on the icon"""
 
@@ -80,7 +89,8 @@ class Map(BossCountMixin, Travel):
         return self.plane_set.pop(0) if isinstance(self.plane_set, list) else self.plane_set
 
     def bigmap_goto(self, position, prior=None, allow_zoom_out=True, **kwargs):
-        assert not allow_zoom_out
+        # As far as the teleport to a simple node goes
+        assert not allow_zoom_out and kwargs == {'drags': 16}
         self.calls.append(('goto', position, prior and prior.centre))
         return self.point
 
@@ -124,6 +134,7 @@ def asked(*reads):
 class TestPanel:
     @pytest.mark.parametrize('image, left', [
         (frame('boss_panel'), 5), (one_row(), 5), (counted('0/5'), 0), (counted('3/5'), 3),
+        (away(frame('boss_panel')), 5), (away(counted('4/5')), 4),
         # Not a number of this counter: another limit, more left than there are
         (counted('4/8'), None), (counted('7/5'), None), (counted(''), None),
     ])
@@ -155,6 +166,14 @@ class TestLook:
         assert [str(b) for b in main.device.clicks] == ['BIGMAP_BOSS']
         assert 'BIGMAP_BOSS' in main.device.records_removed
         assert not kept
+
+    def test_a_boss_that_is_away(self, kept):
+        # The first look after a kill, live 12-25: the panel was open, and not taken for one
+        main = Map(away(counted('4/5')))
+        main.device.set_image(main.device.panel)
+        assert not main.appear(BIGMAP_DETAIL_CHECK)
+        assert main.boss_count_read(BIRD) == 4
+        assert main.calls[-1] == ('main',) and not kept
 
     @pytest.mark.parametrize('name, frames', [('mark', 0), ('open', 0), ('detail', 1)])
     def test_no_panel_of_the_boss(self, kept, name, frames):
@@ -263,6 +282,19 @@ class TestOnTheWay:
         with self.way(main, record, BIRD):
             main._teleport_state(self.NODE)
         assert main.calls[3:] == [('plane', BIRD.plane_id)] and nodes[1] is None
+
+    def test_a_boss_that_is_away(self, record):
+        # Its panel is no page the way back to the map knows: opened anew, with the number kept
+        main = Map(away(counted('4/5')))
+        with self.way(main, record, BIRD):
+            assert main.bigmap_on_teleport(self.NODE) is None
+        assert main.calls == [('goto', BIRD.position, None), ('main',), ('plane', BIRD.plane_id)]
+        assert record.remaining(BIRD.id, now=NOON) == 4
+        # None left
+        main = Map(away(counted('0/5')))
+        with pytest.raises(BossUsedUp), self.way(main, record, BIRD):
+            main.bigmap_on_teleport(self.NODE)
+        assert main.calls[-1] == ('main',) and record.remaining(BIRD.id, now=NOON) == 0
 
     def test_nothing_left_ends_the_way(self, record):
         main = asked(0)
