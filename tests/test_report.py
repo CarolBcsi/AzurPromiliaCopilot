@@ -11,6 +11,7 @@ from module.history import DayHistory, day_start, week_start
 from module.pause import PauseRecord
 from module.report import report, report_of
 from tasks.daily.daily_quest import DailyQuest
+from tasks.kibo.keywords import KiboSpecies
 from tasks.shop.keywords import ShopGoods
 
 CN = timezone(timedelta(hours=8))
@@ -324,6 +325,20 @@ class TestReport:
         content = self._report(account)[1]
         assert '家园收入：980,000 硬币，循环模式试算 1,400,000（70%，统计 24 小时）' in content
         assert '空铁矿场停工 24.0 小时：缺人手' in content and '工作室停工 6.2 小时：缺材料（空铁矿）' in content
+
+    def test_released_kibo(self, account):
+        account.config.get_all_tasks = lambda: []
+        wolf, fox = (KiboSpecies.find(name).id for name in ('迅狼', '小芽狐'))
+        hours = {-48: [wolf], -1: [fox, wolf], 0: [wolf]}
+        self._file(account, 'kibo_box', {'released': [
+            {'time': int((NOON + timedelta(hours=h)).timestamp()), 'species_id': i} for h in hours for i in hours[h]]})
+        account.set(NOON, KiboBoxFill=(555, 600))
+        account.done(NOON)
+        assert '放生奇波 3 只：迅狼 ×2、小芽狐。奇波小屋还空 45 格' in self._report(account)[1]
+        assert '3 kibo released: 迅狼 ×2, 小芽狐. 45 places free' in self._report(account, lang='en-US')[1]
+        # A day without one
+        self._file(account, 'kibo_box', {'released': [], 'houses': {}})
+        assert '放生' not in self._report(account)[1]
 
     def test_english_has_no_chinese_of_its_own(self, account):
         account.config.get_all_tasks = lambda: ['Dungeon']

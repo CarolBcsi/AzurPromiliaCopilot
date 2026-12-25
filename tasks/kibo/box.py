@@ -5,8 +5,8 @@ A run counts the kibo of every house, looks through the houses that were not loo
 a run, all of them on a full 奇波小屋), locks what is worth keeping and reports the best kibo with house and slot. Slots
 that still show the score they had are not read again, so only the first round takes time.
 
-自动放生 is off by default, and releases nothing as long as RELEASE_LANGS (tasks/kibo/box_inspector.py) is empty: then a
-run stops at the page 放生确认 and leaves by 取消. What may go is decided by tasks/kibo/release.py on the record of the
+自动放生 is off by default, and releases nothing as long as release_open() (tasks/kibo/box_inspector.py) is False: a run
+then stops at the page 放生确认 and leaves by 取消. What may go is decided by tasks/kibo/release.py on the record of the
 whole 奇波小屋; here every house is looked through by scores and status pills (box_marks), every kibo of the plan is
 read a second time, and the first run with new settings only lists what would go. The game gives a reward for about 30
 released kibo a day: the rest of a plan waits for the next day (ReleaseRewardLimit). Anything unknown, a question of the
@@ -20,12 +20,11 @@ from alasio.logger import logger
 
 from assets.kibo.box.asset import RELEASE_MODE_CHECK
 from module import notify
-from module.base.lang import game_lang
 from tasks.base.page import page_kibo
 from tasks.kibo.box_full import KiboBoxFull
-from tasks.kibo import box_inspector
 from tasks.kibo.box_inspector import (
-    KIBO_RELEASE_BUTTON, PET_BOX_LIMIT, KiboBoxInspector, kibo_slot_has_crown, kibo_slot_is_locked, kibo_slot_score)
+    KIBO_RELEASE_BUTTON, PET_BOX_LIMIT, KiboBoxInspector, kibo_slot_has_crown, kibo_slot_is_locked, kibo_slot_score,
+    release_open, release_open_alone)
 from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
@@ -69,11 +68,6 @@ def policy_of(config) -> ReleasePolicy:
         mode=cfg.ReleaseMode, threshold=cfg.ReleaseThreshold, grade_ceiling=cfg.ReleaseGrade,
         keep_species=species_named(cfg.ReleaseKeepSpecies)[0], keep_count=cfg.ReservePerSpecies,
         per_run=cfg.ReleasePerRun, keep_purple=cfg.KeepPurpleGenes, reward_limit=cfg.ReleaseRewardLimit)
-
-
-def release_open() -> bool:
-    """If 自动放生 lets kibo go in this game language, else a run stops at 放生确认"""
-    return game_lang() in box_inspector.RELEASE_LANGS
 
 
 def worth_locking(kibo: BoxKibo, context) -> tuple:
@@ -405,7 +399,8 @@ class KiboBox(KiboBoxInspector):
                 cfg.ReleasePreviewed = ''
             return 0
         # The day 放生 is opened counts as new settings: what goes was listed before
-        key = policy.key() + ('/open' if release_open() else '')
+        is_open = release_open(self.config)
+        key = policy.key() + ('/open' if is_open else '')
         preview = policy.mode == PREVIEW or cfg.ReleasePreviewed != key
         occupied, capacity = sum(fill.values()), len(fill) * PET_BOX_LIMIT
         if not preview and not release_due(policy, occupied, capacity):
@@ -442,7 +437,7 @@ class KiboBox(KiboBoxInspector):
         logger.info(f'共 {len(plan.go)} 只')
         if preview:
             if policy.mode != PREVIEW:
-                after = '下一次运行就会放生' if release_open() else '之后的运行核对放生确认页再取消，放生功能还没有开放'
+                after = '下一次运行就会放生' if is_open else '之后的运行核对放生确认页再取消，放生功能还没有开放'
                 logger.warning(f'放生设置改动后的第一次运行只列出名单；{after}')
                 cfg.ReleasePreviewed = key
             return 0
@@ -506,6 +501,8 @@ class KiboBox(KiboBoxInspector):
     @alasio_task('KiboBox')
     def run(self):
         cfg = self.config.KiboBox
+        if release_open_alone(self.config):
+            logger.info('自动放生：只为这个配置单独开放（config 文件夹里的 release_open 文件）')
         self.ui_ensure(page_kibo)
         start = time.time()
         fill = self.box_fill_scan()

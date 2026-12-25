@@ -42,6 +42,10 @@ def pack(tmp_path, monkeypatch):
         error.writestr('log.txt', 'of another config')
     (tmp_path / 'log/2026-12-22_template.txt').write_text(f'today UID:{NUMBER} {PUSH_KEY}\n', encoding='utf-8')
 
+    # What opens 自动放生 for one config stays with it
+    (tmp_path / 'config').mkdir()
+    (tmp_path / 'config/template.release_open.json').write_text('{"config": "template"}', encoding='utf-8')
+
     buffer = io.BytesIO()
     tool = FeedbackPack(config)
     names = tool.write(buffer, tmp_path)
@@ -66,7 +70,7 @@ def test_nothing_private(pack):
     assert 'UID:***' in content
     for private in (NUMBER, PUSH_KEY, '192.168.77.5'):
         assert private not in content
-    assert not any('evil' in n for n in names)
+    assert not any('evil' in n or 'release_open' in n for n in names) and 'release_open' not in content
 
 
 def test_issue_form(pack):
