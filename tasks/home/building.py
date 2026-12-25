@@ -10,6 +10,7 @@ from alasio.base.timer import Timer
 from alasio.ext import env
 from alasio.logger import logger
 
+from assets.home.hub.asset import HARVEST_CHECK
 from assets.home.produce.asset import BUILDING_COLLECT
 from module.base.server_day import server_day
 from module.base.button import ClickButton
@@ -640,11 +641,18 @@ class HomeBuildingList(HomeUI):
         # none comes, once in 245 visits (CN)
         clicked = False
         collected = False
+        received = False
         receipt = Timer(12, count=6)
         confirm = Timer(1.5, count=3)
         for _ in self.loop(skip_first=False):
+            shown = self.appear(HARVEST_CHECK)
             if self.handle_home_popup():
                 collected = True
+                if shown:
+                    received = True
+                elif not received:
+                    # 上限已满 comes first, the receipt follows its 确认 (JP 12-26: 3 s later, over the list)
+                    receipt.reset()
                 confirm.clear()
                 continue
             if not self.ui_page_appear(page_home_building):
@@ -656,7 +664,7 @@ class HomeBuildingList(HomeUI):
                 clicked = True
                 receipt.start()
                 continue
-            if not collected and not receipt.reached():
+            if not received and not receipt.reached():
                 continue
             if not confirm.started():
                 confirm.start()
@@ -975,6 +983,8 @@ class HomeBuildingList(HomeUI):
         if tile is None and not self.ui_page_appear(page_home_building):
             # Whatever covers it was dragged on: a receipt that came late, a level up
             logger.info(f'The building list is covered, look for {building.cn} again')
+            # The drags to the start ended on the cover, the list below may stand anywhere
+            BUILDING_LIST_DRAG.offset = None
             self.building_list_enter()
             tile = sweep(False)
         if tile is None:

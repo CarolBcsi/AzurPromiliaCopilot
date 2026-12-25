@@ -900,6 +900,8 @@ class TestHome:
         monkeypatch.setattr(home, 'building_layout', lambda: SimpleNamespace(save=lambda: None))
         monkeypatch.setattr(home, 'building_view_scan', lambda **_: ([], []))
         monkeypatch.setattr(module.BUILDING_LIST_DRAG, 'offset', None)
+        # Nothing covers the list
+        home.screen.add('BUILDING_CHECK')
         for _ in range(MANY):
             assert home.building_find(SimpleNamespace(cn='烹饪锅')) is None
 
