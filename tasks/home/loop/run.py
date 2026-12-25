@@ -426,8 +426,8 @@ class HomeLoopRun(HomeLoopNotes):
         """
         Returns:
             dict[str, tuple[HomeSellPrice, bool]]: See tasks/home/sale.py sale_goods(): the handicrafts the day plan
-                lets go, at the base price too if they will not see their day before the week ends or lie there for
-                more than a week. Of the food only the gold dishes of the guide
+                lets go, at the base price too if no 行情 marks them up or the next week has no room for them. Of the
+                food only the gold dishes of the guide
         """
         day = self.loop_work()
         if day is None:
