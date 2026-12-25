@@ -23,7 +23,7 @@ from tasks.home.sale import (OCR_SALE_DIALOG, sale_dialog_known,
     OCR_SALE_INCOME, OCR_SALE_STOCK, order_goods, sale_boosted_price, sale_choice, sale_goods, sale_name, sale_offers,
     sale_order, sale_place, sale_stock, sale_week)
 from tests.jp_util import jp_only
-from tests.sim import SimDevice
+from tests.sim import GuardDevice, SimDevice
 
 
 def collection(name):
@@ -272,7 +272,7 @@ def test_no_goods_ends_after_the_view_cap(monkeypatch):
     main = sale.HomeSale.__new__(sale.HomeSale)
     drags = []
     main.device = SimpleNamespace(image=None, drag=lambda *a, **kw: drags.append(kw.get('name')),
-                                  screenshot=lambda: None)
+                                  screenshot=lambda: None, click_record_remove=lambda name: 1)
     monkeypatch.setattr(sale.HomeSale, 'sale_open', lambda self: True)
     monkeypatch.setattr(sale.HomeSale, 'sale_used', lambda self, skip_first=True, expected=None: 0)
     monkeypatch.setattr(sale.HomeSale, 'is_in_sale', lambda self: True)
@@ -360,7 +360,8 @@ def test_a_sale_from_start_to_end(monkeypatch, level):
 
     main = sale.HomeSale.__new__(sale.HomeSale)
     main.config = SimpleNamespace()
-    main.device = SimpleNamespace(image=None, drag=lambda *a, **kw: None, screenshot=lambda: None)
+    main.device = SimpleNamespace(image=None, drag=lambda *a, **kw: None, screenshot=lambda: None,
+                                  click_record_remove=lambda name: 1)
     monkeypatch.setattr(sale, 'known_player_level', lambda config, default=999: level)
     monkeypatch.setattr(sale.HomeSale, 'sale_open', lambda self: True)
     monkeypatch.setattr(sale.HomeSale, 'sale_used', lambda self, skip_first=True, expected=None: 0)
@@ -490,16 +491,19 @@ def test_order_of_the_list():
     assert {sale_name(name) for name in ('苗鸡木雕', '森镜木鼓', '古力炉', '旋转小马音乐盒')} <= set(sale_goods())
 
 
-class SalePage:
-    """The stock list, two cards a view, and what is sold of it"""
+class SalePage(GuardDevice):
+    """The stock list, two cards a view, and what is sold of it. Its click record is the one of a real device"""
 
-    def __init__(self, monkeypatch, cards, sorted_=False):
+    def __init__(self, monkeypatch, cards, sorted_=False, cut=False):
         import tasks.home.sale as sale
+        super().__init__()
+        # The price of the lower card is below the edge
+        self.cut = cut
         self.cards = [(HomeSellPrice.find(name), up) for name, up in cards]
         self.top, self.used, self.sold, self.seen = 0, 0, [], []
         self.sorted = sorted_
         self.main = main = sale.HomeSale.__new__(sale.HomeSale)
-        main.device = SimpleNamespace(image=None, drag=self.drag, screenshot=lambda: None)
+        main.device = self
         main.sale_seen = lambda stock: self.seen.extend(o.name for o in stock)
         monkeypatch.setattr(sale, 'known_player_level', lambda config, default=999: 0)
         for name, value in (('sale_open', True), ('is_in_sale', True), ('wait_until_stable', None),
@@ -514,7 +518,7 @@ class SalePage:
         monkeypatch.setattr(sale.OCR_SALE_INCOME, 'ocr_single_line', lambda image: 0)
         monkeypatch.setattr(sale.OCR_SALE_STOCK, 'detect_and_ocr', self.rows)
 
-    def drag(self, *args, **kwargs):
+    def on_drag(self, p1, p2):
         self.top += 1
 
     def sort(self):
@@ -533,7 +537,8 @@ class SalePage:
         for y, (price, up) in zip((180, 280), self.cards[self.top:]):
             out.append(SimpleNamespace(box=(440, y, 600, y + 20), ocr_text=f'{price.cn}数量700'))
             text = str(sale_boosted_price(price.price) if up else price.price)
-            out.append(SimpleNamespace(box=(440, y + 30, 500, y + 48), ocr_text=text))
+            if y == 180 or not self.cut:
+                out.append(SimpleNamespace(box=(440, y + 30, 500, y + 48), ocr_text=text))
         return out
 
 
@@ -593,6 +598,22 @@ class TestWalk:
         assert not page.main.sale_list_read
 
     def test_views_run_out(self, monkeypatch):
+        # 15 drags of one name in a row: the click guard raises at the 12th if they stay in the record
         page = SalePage(monkeypatch, [('普通暖洋洋炖菜', False)] * 99)
         assert page.main.sell_guide_goods(guide=False, goods=goods_of(古力炉=True)) == 0
         assert page.main.sale_list_read and page.top == 15
+
+    def test_card_at_the_edge(self, monkeypatch):
+        # 森镜木鼓 is in the lower row without its price, beside it 古力炉 of a later place: the next view reads it
+        page = SalePage(monkeypatch, self.LIST, cut=True)
+        view = page.rows
+
+        def beside(image):
+            out = view(image)
+            if page.top == 1:
+                out.append(SimpleNamespace(box=(660, 280, 720, 300), ocr_text='古力炉数量7'))
+            return out
+
+        monkeypatch.setattr('tasks.home.sale.OCR_SALE_STOCK.detect_and_ocr', beside)
+        page.main.sell_guide_goods(guide=False, goods=goods_of(森镜木鼓=True))
+        assert page.sold == [('森镜木鼓', 200)] and page.top == 2

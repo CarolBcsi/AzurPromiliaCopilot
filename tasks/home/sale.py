@@ -283,6 +283,14 @@ def sale_offers(rows, remaining, goods=None, keep=None):
     return sale_choice(sale_stock(rows, goods), remaining, goods, keep)
 
 
+def sale_names(rows):
+    """
+    Returns:
+        list[str]: sale_name() of every text in view, the ones that name a good are among them
+    """
+    return [sale_name(sale_text(row.ocr_text).partition('数量')[0]) for row in rows]
+
+
 def sale_place(rows, by_boost):
     """
     Args:
@@ -299,8 +307,7 @@ def sale_place(rows, by_boost):
         places = [(card.unit_price == goods[sale_name(card.name)][0].price, order[sale_name(card.name)])
                   for card in sale_stock(rows, goods)]
     else:
-        names = [sale_name(sale_text(row.ocr_text).partition('数量')[0]) for row in rows]
-        places = [(False, order[name]) for name in names if name in order]
+        places = [(False, order[name]) for name in sale_names(rows) if name in order]
     return max(places, default=(False, 0))
 
 
@@ -483,8 +490,10 @@ class HomeSale(HomeUI):
             self.sale_seen(stock)
             by_boost = not self.appear(SALE_SORT_OFF)
             place, read = sale_place(rows, by_boost), {offer.name for offer in stock}
+            # in view but not read: its price is below the edge, the next view shows it
+            cut = {goods[name][0].cn for name in sale_names(rows) if name in goods}
             unread = {name: (base_ok, last) for name, (base_ok, last) in unread.items()
-                      if name not in read and place <= (by_boost and base_ok, last)}
+                      if name not in read and (name in cut or place <= (by_boost and base_ok, last))}
             offers = sale_choice(stock, WEEKLY_SALE_CAP - used, goods, keep)
             if offers:
                 if not self.sale_one(offers[0], used):
@@ -504,6 +513,8 @@ class HomeSale(HomeUI):
             x = (SALE_STOCK.area[0] + SALE_STOCK.area[2]) // 2
             self.device.drag((x, 520), (x, 300), name='HOME_SALE_DRAG')
             self.wait_until_stable(SALE_STOCK)
+            # the views are counted, more of them than the click guard lets pass
+            self.device.click_record_remove('HOME_SALE_DRAG')
             view += 1
         for _ in self.loop(skip_first=False, timeout=5):
             if self.ui_page_appear(page_home):
