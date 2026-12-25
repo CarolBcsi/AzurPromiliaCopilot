@@ -528,6 +528,10 @@ class SpecialKiboCatch(KiboCatch):
     _special_goal_tried = False
     # In special_all(): the follower kibo stays away until the last one is done
     _special_all_on = False
+    # Rows of those that special_all() tried and left, with their _special_who: the next one is none of them, unless
+    # nothing else shows
+    _special_tried = {}
+    _special_alone = False
     kibo_on_way = ''
 
     special_name = ''
@@ -3086,7 +3090,7 @@ class SpecialKiboCatch(KiboCatch):
         """
         places = SpecialPlaces.for_config(self.config)
         before = {id(row): dict(row) for row in places.places}
-        row = places.add(plane, place)
+        row = places.add(plane, place, apart=self._special_tried)
         if row is None:
             return
         self._special_before = before.get(id(row))
@@ -3096,6 +3100,29 @@ class SpecialKiboCatch(KiboCatch):
             places.count(row)
         self._special_row = places.key(row)
         places.save()
+
+    def is_special_walked(self):
+        """
+        Returns:
+            bool: If this is the one that special_all() left a moment ago, somewhere else now: nothing else shows, and
+                it has the same name. The player's cards are for one try
+        """
+        left = [key for key, who in self._special_tried.items() if who == self._special_who]
+        if not left or not self._special_alone or not all(self._special_who):
+            return False
+        logger.info(f'Special kibo: {self.special_name} again, it walked. No second try')
+        places = SpecialPlaces.for_config(self.config)
+        # One row, moved here, or none if the last try ended it
+        self._special_again = any(places.find(key) is not None for key in left)
+        self._special_tried = {key: who for key, who in self._special_tried.items() if key not in left}
+        return True
+
+    def special_place_no_try(self):
+        places = SpecialPlaces.for_config(self.config)
+        row = places.find(self._special_row)
+        if row is not None:
+            places.no_try(row)
+            places.save()
 
     def special_place_named(self):
         """
@@ -3151,14 +3178,14 @@ class SpecialKiboCatch(KiboCatch):
             self._special_row = places.key(row)
         places.save()
 
-    @staticmethod
-    def special_place_same(places, row):
+    def special_place_same(self, places, row):
         """
         Returns:
             list[dict]: The other rows that may be the same kibo
         """
         return [other for other in places.near(
-            row['plane'], (row['x'], row['z']), species=row['species'], kind=row['kind']) if other is not row]
+            row['plane'], (row['x'], row['z']), species=row['species'], kind=row['kind'])
+            if other is not row and places.key(other) not in self._special_tried]
 
     def special_place_alone(self, plane, place):
         """
@@ -3173,7 +3200,8 @@ class SpecialKiboCatch(KiboCatch):
         places = SpecialPlaces.for_config(self.config)
         species, kind = self._special_who
         for row in places.near(plane, place, species=species, kind=kind):
-            places.remove(row)
+            if places.key(row) not in self._special_tried:
+                places.remove(row)
         places.save()
 
     def special_places_here(self):
@@ -3193,7 +3221,7 @@ class SpecialKiboCatch(KiboCatch):
             own = min(sights, key=lambda sight: distance(sight.position, (row['x'], row['z'])))
             places.move(row, own.position)
             found = own.position
-        keys = [places.key(row)] if row is not None else []
+        keys = [*self._special_tried, *([places.key(row)] if row is not None else [])]
         for sight in sights:
             if found is not None and distance(sight.position, found) <= APART_METRES:
                 continue
@@ -3293,12 +3321,14 @@ class SpecialKiboCatch(KiboCatch):
             in: page_main
             out: page_main, on foot
         """
-        results, self._special_all_on = [], True
+        results, self._special_all_on, self._special_tried, self._special_alone = [], True, {}, False
         while len(results) < ALL_TRIES:
             result = self.special_run(sight)
             results.append(result)
             if result not in ('caught', 'gone'):
                 self.special_leave(sight)
+                if self._special_row is not None:
+                    self._special_tried = {**self._special_tried, self._special_row: self._special_who}
             if self._special_end == 'box_full':
                 self.special_places_here()
                 break
@@ -3311,10 +3341,10 @@ class SpecialKiboCatch(KiboCatch):
                 if others is not None and result == 'caught':
                     self.special_place_alone(plane, place)
                 break
-            sight = others[0]
+            sight, self._special_alone = others[0], self._special_most < 2
             logger.warning(f'这里还有一只特殊奇波 / Another special kibo is here: {sight.marker or "on the minimap"}, '
                            f'at {sight.position}')
-        self._special_all_on = False
+        self._special_all_on, self._special_tried, self._special_alone = False, {}, False
         if self._special_over and self.kibo_follower_was_out and self.is_in_main():
             self.follower_set(True)
         return 'left' if 'left' in results else results[-1]
@@ -3382,6 +3412,9 @@ class SpecialKiboCatch(KiboCatch):
         if self._special_again and kibo_box_is_full(self.config):
             # Nothing can be caught: it stays where it is, its place is kept for when there is room
             self.special_place_keep(plane, place, tried=False)
+            if self._special_goal_tried:
+                # special_back() counted it before the way
+                self.special_place_no_try()
             self._special_again = False
             self.special_face()
             result = self.special_result('box_full', '')
@@ -3446,6 +3479,8 @@ class SpecialKiboCatch(KiboCatch):
             self.special_shot = self.special_frame(kind.lower() or 'unread') or self.special_shot
             logger.attr('SpecialKibo', f'{kind or "?"} {self.special_name!r}')
             self._special_who = species_told(self.special_name), kind
+            if self.is_special_walked():
+                return 'left'
             self.special_place_named()
             reaction = special_reaction(self.config, kind)
             if reaction == 'wait':

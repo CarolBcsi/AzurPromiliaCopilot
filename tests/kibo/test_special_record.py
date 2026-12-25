@@ -599,6 +599,40 @@ class TestThree:
         assert (row['x'], row['z'], row['tries']) == (*THREE[BIRD], 1) and row['species'] == species_told(BIRD)
         assert special.is_special_left(VALLEY, THREE[BIRD]) and not main.sets
 
+    @pytest.mark.parametrize('unread', [(HEN,), (PIG,), (HEN, PIG)])
+    @pytest.mark.parametrize('second', ['knocked', 'caught'])
+    def test_the_next_one_does_not_take_its_place(self, file, herd, unread, second):
+        """56 m from the one that was left, and the plate of one of them is not read"""
+        main = herd(names=(HEN, PIG), ends={HEN: 'knocked', PIG: second})
+        main.special_name_here = lambda sign=None: '' if main.name in unread else main.name
+        first = SpecialSight(None, VALLEY, main.at, None, on_minimap=THREE[HEN])
+        assert main.special_all(first) == 'left' and main.tried == [HEN, PIG]
+        rows = {(row['x'], row['z']): row for row in SpecialPlaces(file).places}
+        assert set(rows) == {THREE[name] for name in ((HEN,) if second == 'caught' else (HEN, PIG))}
+        for name in (HEN, PIG):
+            row = rows.get(THREE[name])
+            assert row is None or row['tries'] == 1 and row['species'] == (0 if name in unread else species_told(name))
+
+    @pytest.mark.parametrize('end, rows', [('limit', 0), ('knocked', 1)])
+    def test_one_that_walks_gets_no_second_try(self, file, herd, end, rows):
+        """The other one is gone, and the one that was left stands 45 m on: the cards of the player are for one try"""
+        main = herd(names=(HEN, PIG), ends={HEN: end})
+        before = main.special_others
+        throw = main.special_catch
+
+        def walks(marker, kind):
+            end = throw(marker, kind)
+            main.herd = {HEN: (THREE[HEN][0], THREE[HEN][1] - 45)}
+            return end
+
+        main.special_catch = walks
+        main.special_others = lambda: looks.append(1) or before()
+        looks = []
+        assert main.special_all(SpecialSight(None, VALLEY, main.at, None, on_minimap=THREE[HEN])) == 'left'
+        assert main.tried == [HEN] and len(looks) == 1
+        assert [(row['x'], row['z'], row['tries']) for row in SpecialPlaces(file).places] == [
+            (THREE[HEN][0], THREE[HEN][1] - 45, 1)] * rows
+
     def test_the_wrong_one_at_its_place(self, file, herd):
         """Taken for the one that was left until its plate is read: that row is as it was"""
         before = dict(write(file, position=HEN_ROW, name=HEN, tries=1, now=time.time() - 900))
@@ -635,6 +669,14 @@ class TestFullHouse:
             # Nor does the walk stop for each of them again
             assert special.is_special_left(VALLEY, place)
         assert not main.sets
+
+    def test_full_since_she_left(self, file, herd, monkeypatch):
+        """The way back was counted as a try before it began"""
+        monkeypatch.setattr(special_catch, 'kibo_box_is_full', lambda config, old=False: True)
+        main = herd(names=(HEN,))
+        assert main.special_back(write(file, position=HEN_ROW, name=HEN, tries=1)) == 'left' and main.tried == []
+        row, = SpecialPlaces(file).places
+        assert row['tries'] == 1 and row['tried']
 
     def test_the_same_places_the_next_time(self, file, herd, monkeypatch):
         monkeypatch.setattr(special_catch, 'kibo_box_is_full', lambda config, old=False: True)
