@@ -16,6 +16,8 @@ from typing import NamedTuple
 import cv2
 import numpy as np
 
+from alasio.logger import logger
+
 # The view between the clock, the page buttons on the left, her HP bar and the edge on the right. The buttons of a fight
 # are in it: a ring of an enemy on the right lies half behind them
 WIND_UP_AREA = (60, 64, 1190, 640)
@@ -36,6 +38,8 @@ LEANS = np.arange(-8, 9) / 100
 # the ground at times, and then there is little else. Rings 0.227 to 0.84, faint and large ones below it; fur, fire,
 # skills and marks up to 0.216
 RING_SCORE = 0.222
+# A circle from this score on goes to the log: the films had none between 0.216 and 0.227, live fights tell more
+RING_SCORE_LOG = 0.19
 # Radii looked for, in steps of 8 px, and the size the search is done at (rows, columns of the view / 8, and a circle)
 RING_RADII = (11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 40, 44)
 RING_SEARCH = (128, 192)
@@ -44,6 +48,11 @@ RING_LEAST = 84
 # Up to this radius it is time to dodge, a larger one shrinks to it at about this speed (296 to 104 px in 0.24 s)
 RING_SMALL = 176
 RING_SPEED = 800
+# A ring shrinks (324 to 160 px in 0.17 s). A circle with the same radius (+- RING_SAME px) for this many seconds is a
+# sign or the edge of a place, until it was away for as long. The fastest enemy seen strikes again after 2.06 s: two of
+# its attacks caught at the same radius are two
+RING_STAYS = 2.
+RING_SAME = 8
 # The golden ring of 星结合击 is round its words KINS ATTACK, here
 JOINT_RING = (880, 384)
 # One wind-up, one dodge or parry: it shows for ~0.6 s from the large ring to the end of its cross. An enemy of 触发连续
@@ -57,9 +66,11 @@ class WindUp(NamedTuple):
     stage: 'cross' (the attack comes in ~0.3 s), 'ring' (its ring is small, the cross ~0.2 s away), 'far' (a large
         ring), '' for none
     radius: Of the ring in pixels, 0 without one
+    score: Of the ring, see RING_SCORE, 0 without one
     """
     stage: str = ''
     radius: int = 0
+    score: float = 0.
 
     @property
     def lead_ms(self):
@@ -71,6 +82,48 @@ class WindUp(NamedTuple):
 
 
 NO_WIND_UP = WindUp()
+
+
+class Ring(NamedTuple):
+    """
+    The ring seen last
+
+    radius: In pixels
+    since: Time of the first look with a ring of this radius
+    last: Time of the last one
+    """
+    radius: int = 0
+    since: float = 0.
+    last: float = 0.
+
+    @property
+    def stays(self):
+        """
+        Returns:
+            bool: If it does not shrink, no wind-up then
+        """
+        return self.last - self.since >= RING_STAYS
+
+
+def shrinking(found, ring, now):
+    """
+    Args:
+        found (WindUp): On this look
+        ring (Ring): Seen last
+        now (float):
+
+    Returns:
+        tuple[WindUp, Ring]: The wind-up, none for a circle that stays on the screen, and the ring for the next look
+    """
+    if not found.radius:
+        return found, ring
+    same = abs(found.radius - ring.radius) <= RING_SAME and now - ring.last < RING_STAYS
+    after = Ring(found.radius, ring.since if same else now, now)
+    if not after.stays:
+        return found, after
+    if not (same and ring.stays):
+        logger.info(f'A circle {found.radius} ({found.score:.3f}) stays, no wind-up')
+    return NO_WIND_UP, after
 
 
 def _thin(value):
@@ -227,5 +280,7 @@ def wind_up(image, color='red'):
         return NO_WIND_UP
     score, radius = wind_up_ring(both)
     if score < RING_SCORE:
+        if score >= RING_SCORE_LOG:
+            logger.debug(f'No wind-up {color}, a circle {radius} of score {score:.3f}')
         return NO_WIND_UP
-    return WindUp('ring' if radius <= RING_SMALL else 'far', radius)
+    return WindUp('ring' if radius <= RING_SMALL else 'far', radius, score)

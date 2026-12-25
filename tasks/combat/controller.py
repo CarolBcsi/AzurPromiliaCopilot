@@ -47,7 +47,7 @@ from tasks.combat.rotation import (
     get_builtin_rotation,
     load_rotation_yaml,
 )
-from tasks.combat.wind_up import NO_WIND_UP, WIND_UP_REST, wind_up
+from tasks.combat.wind_up import NO_WIND_UP, WIND_UP_REST, Ring, shrinking, wind_up
 
 # Seconds between two looks, the screenshot of this device takes ~0.2 s
 CONTROL_INTERVAL = 0.2
@@ -480,6 +480,7 @@ class CombatController:
     # task whose fights are timed turns it on (日渡尘影)
     control_joint = False
     _control_wind_up_at = 0.
+    _control_ring = Ring()
     _control_rotation_runner = None
     _control_pending = None
     _control_rest = None
@@ -1585,11 +1586,12 @@ class CombatController:
         """
         Returns:
             WindUp: Of an enemy's attack to dodge on this look (tasks/combat/wind_up.py), none for the one that was
-                dodged a moment ago
+                dodged a moment ago and for a circle that stays
         """
         if not self.control_wind_up or now - self._control_wind_up_at < WIND_UP_REST:
             return NO_WIND_UP
-        return wind_up(self.device.image)
+        found, self._control_ring = shrinking(wind_up(self.device.image), self._control_ring, now)
+        return found
 
     def _control_dodge(self, now, attack=NO_WIND_UP):
         """
@@ -1604,7 +1606,7 @@ class CombatController:
         from tasks.combat.field import FIGHT_EVADE
         if attack.stage:
             self._control_wind_up_at = now
-            logger.info(f'Wind-up {attack.stage} {attack.radius}: dodge in {attack.lead_ms} ms')
+            logger.info(f'Wind-up {attack.stage} {attack.radius} ({attack.score:.3f}): dodge in {attack.lead_ms} ms')
         self._control_evade_until = now + EVADE_COOLDOWN
         self._control_last_evade_at = now
         self.control_release()

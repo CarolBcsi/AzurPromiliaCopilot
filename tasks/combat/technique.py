@@ -22,7 +22,7 @@ from module.base.button import get_button
 
 from tasks.combat.controller import CONTACT_ATTACK, TAP_DOWN_MS
 from tasks.combat.field import FIGHT_ATTACK, FIGHT_COUNTER, FIGHT_EVADE, FIGHT_KIBO, FIGHT_SKILL, FIGHT_ULTIMATE
-from tasks.combat.wind_up import WIND_UP_REST, wind_up
+from tasks.combat.wind_up import WIND_UP_REST, Ring, shrinking, wind_up
 from module.device.control import TouchBuilder
 
 # Between two taps of an attack chain: the next hit is taken once the swing before it lands
@@ -175,6 +175,7 @@ class CombatTechnique:
         return False
 
     _tech_ring_at = None
+    _tech_ring = Ring()
 
     def tech_react(self, mode='dodge'):
         """
@@ -193,12 +194,12 @@ class CombatTechnique:
         for color, button, done in (('red', FIGHT_EVADE, 'evade'), ('gold', FIGHT_COUNTER, 'counter')):
             if (mode == 'dodge' and color == 'gold') or (mode == 'parry' and color == 'red'):
                 continue
-            found = wind_up(self.device.image, color=color)
+            found, self._tech_ring = shrinking(wind_up(self.device.image, color=color), self._tech_ring, now)
             if not found.stage:
                 continue
             self._tech_ring_at = now
             lead = found.lead_ms + (PARRY_AFTER_MS if color == 'gold' and found.stage != 'cross' else 0)
-            logger.info(f'Wind-up {color} {found.stage} {found.radius}: {done} in {lead} ms')
+            logger.info(f'Wind-up {color} {found.stage} {found.radius} ({found.score:.3f}): {done} in {lead} ms')
             self.control_release()
             x1, y1, x2, y2 = button.button
             x, y = (x1 + x2) // 2, (y1 + y2) // 2

@@ -11,7 +11,7 @@ import pytest
 from tasks.combat import controller, technique
 from tasks.combat.field import FIGHT_COUNTER, FIGHT_EVADE
 from tasks.combat.technique import PARRY_AFTER_MS, CombatTechnique
-from tasks.combat.wind_up import RING_SMALL, WindUp, wind_up
+from tasks.combat.wind_up import NO_WIND_UP, RING_SMALL, Ring, WindUp, shrinking, wind_up
 
 
 def frame(name):
@@ -71,11 +71,32 @@ class TestWindUp:
         assert not draw(lambda x: cv2.rectangle(x, (400, 140), (800, 150), red, -1)).stage
         lines = ((200, 300), (900, 310)), ((500, 100), (500, 600))
         cross = draw(lambda x: [cv2.line(x, *line, red, 4) for line in lines])
-        assert cross == ('cross', 0) and cross.lead_ms == 0
+        assert cross == WindUp('cross') and cross.lead_ms == 0
 
     def test_lead(self):
         assert WindUp('ring', RING_SMALL).lead_ms == WindUp('cross').lead_ms == WindUp().lead_ms == 0
         assert WindUp('far', RING_SMALL + 80).lead_ms == 100
+
+    @pytest.mark.parametrize('looks, answered', [
+        # a sign on the screen: two dodges for nothing, then none until it was away for 2 s
+        ([(0, 100), (1, 104), (2.1, 100), (3, 96), (3.2, 0), (4.5, 100), (6.6, 100)], [0, 1, 6.6]),
+        # attacks caught at the same radius, 2.06 s apart
+        ([(0, 100), (2.06, 100), (4.12, 104), (6.18, 100)], [0, 2.06, 4.12, 6.18]),
+        # rings of other sizes
+        ([(0, 100), (1, 300), (2, 140), (3, 100)], [0, 1, 2, 3]),
+        # a real one while the sign is there
+        ([(0, 100), (1, 100), (2, 100), (2.5, 200)], [0, 1, 2.5]),
+    ])
+    def test_circle_that_stays(self, looks, answered):
+        ring, sent = Ring(), []
+        for at, radius in looks:
+            found = WindUp('far' if radius > RING_SMALL else 'ring', radius, .3) if radius else NO_WIND_UP
+            found, ring = shrinking(found, ring, 1000. + at)
+            if found.stage:
+                sent.append(at)
+        assert sent == answered
+        # a cross has no radius, it is always one
+        assert shrinking(WindUp('cross'), ring, 1000. + at) == (WindUp('cross'), ring)
 
 
 class Touches:
@@ -145,3 +166,17 @@ class TestDodge:
                 assert fight._control_dodge(now, attack) == 'evade'
         assert [point for _, point in touches.sent] == [middle(FIGHT_EVADE)] * 2
         assert touches.sent[0][0] == 0 and 75 <= touches.sent[1][0] <= 105
+
+    def test_circle_that_stays(self, monkeypatch):
+        touches = Touches(monkeypatch, controller, technique)
+        fight = controller.CombatController.__new__(controller.CombatController)
+        tech = CombatTechnique()
+        fight.device = tech.device = SimpleNamespace(image=frame('windup_ring'))
+        tech.control_release = lambda: None
+        for now in (100., 101.1, 102.2, 103.3):
+            attack = fight._control_wind_up(now)
+            if attack.stage:
+                fight._control_dodge(now, attack)
+            monkeypatch.setattr(technique.time, 'time', lambda now=now: now)
+            assert tech.tech_react() == ('evade' if attack.stage else '')
+        assert len(touches.sent) == 4 and attack == NO_WIND_UP
