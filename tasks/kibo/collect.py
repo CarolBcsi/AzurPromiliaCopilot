@@ -59,7 +59,7 @@ STOP_CATCHES = 6
 EMPTY_RETRY = 2700
 MISSED_RETRY = 300
 # Visits in a row without a catch of the kibo there: the second one waits as long as an empty stop, after the last one
-# the stop is left for the day. Each visit costs up to five cards
+# the stop is left for the day. Each visit costs up to five cards, eight at a good rate
 MISSED_VISITS = 3
 
 

@@ -160,6 +160,22 @@ def test_a_sight_of_the_walk_is_not_the_one_of_the_plate(main, monkeypatch):
     assert main.farm_wild_spot(camp()) == 'missed' and ran == [None]
 
 
+@pytest.mark.parametrize('species, bar', [('普隆', True), ('小夜蝠', False)])
+def test_no_plate_and_a_special_one_near(main, species, bar):
+    # Its name was not read, or it stands beside one without a plate: SpecialKibo decides, no card of the farm
+    main.kibo_look, main._kibo_spot_has_aggro_bar = lambda **look: None, lambda: bar
+    main.is_special_here, main.field_tap = lambda: True, Mock()
+    main.farm_special_spot = Mock(return_value='special')
+    spot = camp()
+    spot.species = KiboSpecies.find(species)
+    assert main.farm_wild_spot(spot, goal=5) == 'special'
+    main.farm_special_spot.assert_called_once_with('SPECIAL', None)
+    main.catch.assert_not_called()
+    main.field_tap.assert_not_called()
+    main.is_special_here = lambda: False
+    assert main.farm_wild_spot(spot, goal=5) == 'missed' and main.catch.called
+
+
 def test_a_plain_one_is_the_farm_s(main, monkeypatch):
     monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '普隆')
     monkeypatch.setattr(main, '_special_react', Mock(side_effect=AssertionError('No special kibo here')))
