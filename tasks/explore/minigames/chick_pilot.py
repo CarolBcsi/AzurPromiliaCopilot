@@ -31,8 +31,8 @@ HELD = 1.
 ASIDE, AGAIN = .25, .3
 # Seconds the counter may be late, and metres to a seed that will count
 LATE, NEAR = 1.2, .9
-# Times she was at a seed that did not count until another one may have been crossed out for it, metres beside her way at
-# which she may have taken it then, and what one more try of a seed is worth against a metre
+# Times she was at a seed that did not count until another one may have been crossed out for it, metres beside her way
+# at which she may have taken it then, and what one more try of a seed is worth against a metre
 TRIES, ASTRAY, AGAINST = 2, 2.5, 1.
 # Seconds of a round, and seeds counted at once that are believed without a second reading
 ROUND, ONCE = 150., 3

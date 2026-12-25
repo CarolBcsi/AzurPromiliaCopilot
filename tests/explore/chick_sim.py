@@ -232,7 +232,7 @@ def main():
     parser.add_argument('--rounds', type=int, default=5)
     parser.add_argument('--look', type=float, default=.3)
     parser.add_argument('--things', type=int, default=0, help='things on the way the data does not know')
-    parser.add_argument('--wrong', type=int, nargs='*', default=[], help='seeds that cross out another one, 1 the first')
+    parser.add_argument('--wrong', type=int, nargs='*', default=[], help='seeds that cross out another, 1 the first')
     parser.add_argument('--slow', type=float, default=1., help='seconds a search takes for each it takes here')
     parser.add_argument('--log', action='store_true')
     for name, value in (('late', .3), ('noise', .12), ('run', 5.7), ('glide', 2.5), ('lift', 7.), ('reach', 1.2)):

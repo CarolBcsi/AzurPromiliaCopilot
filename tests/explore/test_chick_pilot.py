@@ -110,13 +110,16 @@ def test_things_in_the_way_that_are_not_in_the_data(plan):
         assert got == len(SEEDS), (seed, chick.left)
 
 
-def test_a_seed_that_was_crossed_out_for_another(plan):
+@pytest.mark.parametrize('wrong', ((3,), (2, 3)))
+def test_a_seed_that_was_crossed_out_for_another(wrong):
     # 10104 12-25: she stood 68 s where the last one had been, until the round ended by its clock
+    seeds = [(4., 0., .6), (15., 3., 6.6), (3., -6., .6), (-8., 4., .6)]
+    plan = Planner(course(), seeds)
+    plan.first((0., 0.))
     for seed in range(3):
-        for wrong in ((2,), (4,), (6,), (3, 6)):
-            got, seconds, chick = play(plan, SPEC, seed=seed, wrong=wrong)
-            assert got == len(SEEDS), (seed, wrong, chick.left)
-            assert seconds < 80
+        got, seconds, chick = play(plan, SPEC, seed=seed, wrong=wrong)
+        assert got == len(seeds), (seed, chick.left)
+        assert seconds < 60
 
 
 def test_she_waits_for_the_end_when_no_way_leads_to_the_last_one():
