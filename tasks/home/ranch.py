@@ -548,11 +548,16 @@ class RanchRecord:
                 self.mine.remove(ident)
                 return
 
-    def save(self, wants):
+    def save(self, wants=None):
+        """
+        Args:
+            wants (dict[tuple[str, int], int] | None): Of the plan that is done for today, None in the middle of it
+        """
         if self.readonly:
             return
-        self.wants = self.signature(wants)
-        self.day = server_day()
+        if wants is not None:
+            self.wants = self.signature(wants)
+            self.day = server_day()
         self.file.save({'mine': self.mine, 'wants': self.wants, 'day': self.day})
 
 
@@ -826,14 +831,17 @@ class HomeRanch(HomeUI):
         off = self.ranch_tap(kibo, -1)
         if off:
             record.forget(kibo.species)
+            # at once: if the visit breaks off, one of the player's of that species would count as APC's
+            record.save()
         RANCH_GRID_DRAG.drag_to_start(self)
         return box, off
 
-    def ranch_put_on(self, kibo, box, fits):
+    def ranch_put_on(self, kibo, box, record, fits):
         """
         Args:
             kibo (RanchKibo): Idle; its species is the one of the card afterwards
             box (int): Box in view
+            record (RanchRecord):
             fits (callable): KiboSpecies of the card, None if not read -> if the kibo stays on the ranch
 
         Returns:
@@ -850,6 +858,8 @@ class HomeRanch(HomeUI):
                 if species is not None:
                     kibo.species = species.id
                 logger.info(f'On the ranch: {kibo.name}')
+                record.mine.append(kibo.species)
+                record.save()
             else:
                 logger.warning(f'The card says {species.cn if species else None}, not {kibo.name}: take it off')
                 on = False if self.ranch_tap(kibo, -1) else None
@@ -879,13 +889,11 @@ class HomeRanch(HomeUI):
             off += gone
         start = box
         for kibo in sorted(comes[:off], key=lambda k: (k.box - start) % self.ranch_boxes):
-            box, there = self.ranch_put_on(kibo, box, fits)
+            box, there = self.ranch_put_on(kibo, box, record, fits)
             if there is None:
                 logger.error(f'New ranch placement at {kibo.tile} remains unconfirmed')
                 break
-            if there:
-                added += 1
-                record.mine.append(kibo.species)
+            added += there
         return added
 
     def ranch_policy(self):
@@ -985,18 +993,19 @@ class HomeRanch(HomeUI):
             kibo = plan.add[0]
             candidates.remove(kibo)
             if guide:
-                box, on = self.ranch_put_on(kibo, box, lambda s: s is not None and s.id in GUIDE_RANCH_SPECIES)
+                box, on = self.ranch_put_on(
+                    kibo, box, record, lambda s: s is not None and s.id in GUIDE_RANCH_SPECIES)
                 if on is None:
                     logger.error(f'New ranch placement at {kibo.tile} remains unconfirmed')
                     break
             else:
                 # one the sprite did not say stays if something is wanted of it
                 box, on = self.ranch_put_on(
-                    kibo, box, lambda s, said=kibo.species: s is None or s.id == said or kibo_value(s.id, wants) > 0)
+                    kibo, box, record,
+                    lambda s, said=kibo.species: s is None or s.id == said or kibo_value(s.id, wants) > 0)
             if on:
                 added += 1
                 ranch.append(kibo)
-                record.mine.append(kibo.species)
         record.save(wants)
         logger.attr('RanchAdded', added)
         return added

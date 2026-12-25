@@ -613,6 +613,8 @@ class HomeLoopRun(HomeLoopNotes):
         if day is None or day.home is None:
             return 0
         self.loop_state.ranch_time = int(time.time())
+        # at once: a visit that gets stuck here would come back to it each time, and never reach the farm and the orders
+        self.loop_state.save()
         # what the characters, the homestead and the open orders lack
         wanted = {f'{table}:{item}' for table, item in self.ranch_wants(orders=False)}
         wanted |= {key for key, amount in self.loop_state.board_needs().items() if amount > day.stock.get(key, 0)}

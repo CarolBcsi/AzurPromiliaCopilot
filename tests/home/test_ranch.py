@@ -1,3 +1,4 @@
+import os
 import time
 from types import SimpleNamespace
 
@@ -6,6 +7,7 @@ from alasio.testing.screenshot import image
 
 from tasks.home.home import Home
 from tasks.home.labour import tile_center
+from tasks.home.loop.state import HomeState
 from tasks.home.ranch import (
     GUIDE_RANCH_SPECIES, HomeRanch, RanchKibo, RanchRecord, kibo_value, mine_on_ranch, order_sizes, plan_guide,
     plan_ranch, protect_snapshot, protect_text, ranch_goods, ranch_policy, ranch_protected, ranch_removable,
@@ -76,6 +78,17 @@ class TestPlan:
     def test_value(self):
         assert kibo_value(species('秋日守望者'), {PARTS: 50}) == 50
         assert kibo_value(species('加多利'), {PARTS: 50}) == 0
+
+    def test_record_in_the_middle(self, tmp_path):
+        record = RanchRecord.__new__(RanchRecord)
+        kept = {}
+        record.file, record.readonly = SimpleNamespace(save=kept.update), False
+        record.mine, record.wants, record.day = [1], {'a:1': 2}, '2026-12-01'
+        # the plan is not done: the day and its goods stay, so the next visit goes on with it
+        record.save()
+        assert kept == {'mine': [1], 'wants': {'a:1': 2}, 'day': '2026-12-01'}
+        record.save({('b', 2): 3})
+        assert kept['wants'] == {'b:2': 3} and kept['day'] != '2026-12-01'
 
     def test_record_due(self, tmp_path):
         from module.config.config import Config
@@ -284,11 +297,10 @@ class TestExchange:
         from tasks.home.loop.catalog import home_catalog
         from tasks.home.loop.day import sold_goods
         from tasks.home.loop.economy import HomeStock
-        from tasks.home.loop.state import HomeState
         monkeypatch.setattr(module.RANCH_GRID_DRAG, 'drag_to_start', lambda main: None)
         monkeypatch.setattr(run, 'home_arg', lambda config, group, arg, default=None: 'exchange')
         saved = {}
-        monkeypatch.setattr(RanchRecord, 'save', lambda self, wants: saved.update(mine=self.mine))
+        monkeypatch.setattr(RanchRecord, 'save', lambda self, wants=None: saved.update(mine=list(self.mine)))
         catalog = home_catalog(59, dict.fromkeys(
             (1000, 2004, 2007, 2008, 2009, 2014, 2020, 2021, 2022, 2023, 2027, 10001), 1), sells=sold_goods())
         # plenty of everything the ranch does not make
@@ -347,6 +359,23 @@ class TestExchange:
         home.ranch_card = lambda: KiboSpecies.find(self.LIZARD)
         assert home.loop_ranch() == 0
         assert [c for _, c in home.taps] == [-1, 1, -1] and home.saved['mine'] == []
+
+    def test_breaks_off(self, loop):
+        # two of APC's are gone, one of the player's of that species stays: it must not count as APC's
+        home = loop([self.LIZARD] * 3, [self.GOLEM, self.HEN], mine=[self.LIZARD] * 2)
+        tap = home.ranch_tap
+
+        def stuck(kibo, change):
+            if change > 0:
+                raise TimeoutError
+            return tap(kibo, change)
+
+        home.ranch_tap = stuck
+        with pytest.raises(TimeoutError):
+            home.loop_ranch()
+        assert home.saved['mine'] == []
+        # the next look is a week away, not on the next visit
+        assert HomeState('test', folder=os.path.dirname(home.loop_state.file.file)).ranch_time
 
     def test_when(self, loop, monkeypatch):
         home = loop([self.LIZARD], [self.GOLEM], mine=[self.LIZARD])
