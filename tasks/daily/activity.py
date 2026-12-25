@@ -201,6 +201,15 @@ class ActivityUI(UI):
             self.wait_until_stable(LIST_AREA)
         return True
 
+    def activity_list_last(self):
+        """
+        One more drag at the end of the list. Its bar counts as at the bottom from 0.95 on, and at 0.96 the last row was
+        still under the view (CN 12-25 04:28).
+        """
+        position = ACTIVITY_SCROLL.cal_position(self)
+        ACTIVITY_SCROLL.drag(self, position, 1., random_range=ACTIVITY_SCROLL.edge_add)
+        self.wait_until_stable(LIST_AREA)
+
     def activity_claim_row(self, row):
         """
         Click 领取 of a row until it is gone. The claimed row moves to the bottom of the list.
@@ -243,8 +252,10 @@ class ActivityUI(UI):
         """
         logger.hr(f'Activity sweep {tab}', level=3)
         self.activity_list_top()
+        every = {quest.name for quest in ActivityQuest.all() if quest.tab == tab}
         quests = {}
         claims = 0
+        last = False
         for _ in self.loop():
             rows = self.activity_rows(tab=tab)
             claimable = [row for row in rows if row.state == 'claimable']
@@ -254,11 +265,16 @@ class ActivityUI(UI):
                 # The list re-sorts after a claim, read it again from the top
                 self.activity_list_top()
                 quests = {}
+                last = False
                 continue
             for row in rows:
                 quests.setdefault(row.quest.name if row.quest is not None else row.title, row)
             if self.is_list_bottom():
-                break
+                if last or every <= set(quests):
+                    break
+                last = True
+                self.activity_list_last()
+                continue
             if not self.activity_list_scroll('down'):
                 logger.warning('Activity list did not reach the bottom')
                 break
