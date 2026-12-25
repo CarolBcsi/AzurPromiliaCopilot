@@ -220,6 +220,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Part of the exploration: played from easy to hard for three stars once the other collectibles are done. To leave them out, set "Exploration Challenge & Minigame Mode" to Disabled.
 - Still being improved, some games and spots cannot be won yet. A spot lost 3 times in a row, or won with one or two stars, waits for a better solution in an APC update. Those with fights are also tried again when your 星识等级 goes up.
 - When the game counts fewer of them as done than APC has recorded, APC looks at up to 3 tents a day and plays the ones without the tick of a finished challenge again (CN server only).
+- A round only counts as won when APC has seen its result page, a reward chest or the tick on the tent. If not, it is tried again later, 3 times at most until APC has a new method.
 - For challenges with fights, the three highest-level characters step in and your squad is put back afterwards.
 - 守护稻草人 (scarecrow) is left out for now: the current way to play it has never won.
 - Four of the 阻止捣乱的地息灵 (mole) fields have wild kibo right beside the holes. They are left out for now, so that no special kibo is hit.

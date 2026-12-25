@@ -935,6 +935,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     if stable:
                         pickups.confirmed(score)
                     if stable and score == len(course.seeds):
+                        ui._mg_proven = True
                         return True
                     waited = elapsed - final
                     if waited <= 3.5 and (not stable or waited < 1.3):

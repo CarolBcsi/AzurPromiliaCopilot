@@ -396,19 +396,31 @@ def forget_gold(ui, spec):
     # A flag with chests already opened (12-16 17:15 PL12062: 2/3, gold chest still to find) was finished too.
     if rewards.get('finished') or rewards.get('opened', 0) or rewards.pop('gold', None) is None:
         return False
+    # Those of the same round
+    if record.entries[spec.to_route_target().key].get('stars') == 3:
+        del record.entries[spec.to_route_target().key]['stars']
     logger.info(f'T{spec.type:02d} pl={spec.id}: no reward at the site, the round recorded as three stars was none')
     record.save()
     return True
 
 
-def collect_result(ui, spec, *, gold, verified=True):
-    """Keep the earned tier separate from the count of actual chest openings across visits."""
-    record = getattr(ui, '_active_route_record', None)
-    if not isinstance(record, RouteRecord) or not verified:
-        reward = ui._mg_claim_all_rewards(spec, require_chest=True)
-        return reward if verified and gold else FAILED
+def collect_result(ui, spec, *, gold, verified=None):
+    """
+    Keep the earned tier separate from the count of actual chest openings across visits.
 
-    if gold:
+    Args:
+        verified (bool): If the game showed the result of the round. None: by what the solver saw of it (_mg_proven),
+            or by the chests, that only stand there after one
+    """
+    by_chests = verified is None
+    if by_chests:
+        verified = ui._mg_proven
+    record = getattr(ui, '_active_route_record', None)
+    if not isinstance(record, RouteRecord):
+        reward = ui._mg_claim_all_rewards(spec, require_chest=True)
+        return reward if gold and (verified or by_chests) else FAILED
+
+    if gold and verified:
         remember_gold(ui, spec)
     before = ui.chest_count
     ui._mg_nothing_there = None
@@ -426,7 +438,7 @@ def collect_result(ui, spec, *, gold, verified=True):
     # even if a generic 宝箱 prompt was in reach near the gold position.
     total = progress.get('opened', 0) + opened
     if opened <= total <= 3:
-        if gold and (reward == DONE or total == 3):
+        if gold and (verified or by_chests) and (reward == DONE or total == 3):
             return DONE
         if total < 3:
             progress['opened'] = total

@@ -72,6 +72,7 @@ def wait_finish(ui, spec):
             cleared += 1
             if cleared >= 2 and (not clicked.started() or clicked.reached()):
                 logger.info(f'T02 pl={spec.id}: challenge cleared, leaving the result')
+                ui._mg_proven = True
                 ui.device.click(MG_RACE_RESULT_EXIT)
                 clicked.reset()
             continue

@@ -260,7 +260,8 @@ def _after_complete(ui, spec, stars):
     """Back in the world, open the chests of the earned tiers. Only three stars are gold."""
     from tasks.explore.minigames.rewards import collect_result
 
-    ui._mg_stars = stars
+    # Two stars or three stood on the page of the result
+    ui._mg_stars, ui._mg_proven = stars, True
     frames = Timer(1., count=1)
     again = SinceTouch(ui.device, EXIT_AGAIN).start()
     for _ in ui.loop(skip_first=False, timeout=10.):

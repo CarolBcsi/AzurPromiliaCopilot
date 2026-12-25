@@ -351,7 +351,7 @@ def test_standing_tower_opens_its_chest_and_never_demolishes(monkeypatch, rows, 
     monkeypatch.setattr(totem_demolish, 'collect_result', collect)
     assert WorldMinigames.solve_t16_zuzanka_stack(ui, spec) == FAILED
     if opened:
-        collect.assert_called_once_with(ui, spec, gold=False)
+        collect.assert_called_once_with(ui, spec, gold=False, verified=True)
         marked.assert_called_once_with(ui, spec)
     else:
         collect.assert_not_called()

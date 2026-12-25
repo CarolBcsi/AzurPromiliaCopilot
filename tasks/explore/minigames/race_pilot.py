@@ -1220,6 +1220,7 @@ class Pilot:
             if self._read_count(place or self._here(now), now):
                 logger.info(f'T02: HUD {self.count}/{total} in {now:.1f}s, height {self.altitude.height:.1f}m')
                 if self.count >= total:
+                    ui._mg_proven = True
                     return True
             if not valid:
                 # After the counter: with a seed taken the marker is at the next one
