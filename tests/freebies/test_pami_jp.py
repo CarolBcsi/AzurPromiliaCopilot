@@ -48,3 +48,26 @@ def test_no_alert(monkeypatch, title, body, kind):
 
 def test_other_letters_stay():
     assert classify_pami_letter('メルトレイク畔の誘い', 'また遊びに来てね！').kind == 'chat'
+
+
+@pytest.mark.parametrize('text, box, left, right', [
+    # The label and the one beside it are one text (12-25), the post stands from 421 to 530
+    ('・パミー郵便局・・欲しいものリスト・', (407, 380, 726, 402), 415, 535),
+    ('・パミー郵便局・', (407, 380, 545, 402), 415, 535),
+    ('·帕米邮局·', (430, 380, 520, 402), 435, 515),
+])
+def test_drawer_entry(monkeypatch, text, box, left, right):
+    from types import SimpleNamespace
+    drawer = [SimpleNamespace(ocr_text='• CS •', box=(775, 380, 830, 402)), SimpleNamespace(ocr_text=text, box=box)]
+    monkeypatch.setattr(pami, 'Ocr', lambda *args, **kwargs: SimpleNamespace(detect_and_ocr=lambda image: drawer))
+    post = object.__new__(pami.PamiLetterReward)
+    clicks = []
+    post.device = SimpleNamespace(image=None)
+    post.ui_ensure = lambda page: None
+    post.ui_page_appear = lambda page: False
+    post.is_in_pami_post = lambda: bool(clicks)
+    post.click_interval = lambda button, interval: clicks.append(button.area) or True
+    post.loop = lambda timeout=None: iter(range(3))
+    assert post.pami_post_open()
+    (x1, y1, x2, y2), = clicks
+    assert left <= x1 < x2 <= right and (y1, y2) == (340, 402)

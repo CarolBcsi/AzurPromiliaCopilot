@@ -205,8 +205,6 @@ def rare(work, monkeypatch, request):
 
 
 def story(work, monkeypatch, request):
-    # quests_call() reads it
-    request.getfixturevalue('activity_unread')
     from tasks.story import story
     from tasks.story.keywords import Quest
     from tasks.story.tracker import QuestState

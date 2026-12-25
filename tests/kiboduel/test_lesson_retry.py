@@ -84,7 +84,7 @@ def duel(monkeypatch):
     main.config = Config('template', task='KiboDuel')
     main.calls = []
     monkeypatch.setattr(type(main.config), 'task_delay', lambda self, **kw: main.calls.append('delay'), raising=False)
-    monkeypatch.setattr('tasks.kiboduel.kiboduel.quests_call', lambda config: main.calls.append('quests'))
+    monkeypatch.setattr('tasks.kiboduel.kiboduel.quests_call', lambda config, *quests: main.calls.append('quests'))
     main.record = DuelRecord(FakeFile())
     monkeypatch.setattr(DuelRecord, 'for_config', classmethod(lambda cls, config: main.record))
     main.duel_leftover = lambda: False

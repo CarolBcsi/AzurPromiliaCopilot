@@ -31,6 +31,7 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.combat.squad_record import team_level
 from tasks.daily.calls import quests_call
+from tasks.daily.keywords import ActivityQuest_6, ActivityQuest_7, ActivityQuest_11
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_room, kibo_room_kept
 from tasks.kibo.catch_record import first_catches
@@ -1196,7 +1197,7 @@ class KiboCatch(
     def _kibo_post_run(self, caught, need, card_reserve_check=False):
         self.ui_goto_main()
         if caught:
-            quests_call(self.config)
+            quests_call(self.config, ActivityQuest_6, ActivityQuest_7, ActivityQuest_11)
         if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
             # A confirmed shortage on an earlier boss still counts if the
             # subsequent wild-card selection was interrupted.
@@ -1259,7 +1260,7 @@ class KiboCatch(
         state.save()
         self.ui_goto_main()
         if caught:
-            quests_call(self.config)
+            quests_call(self.config, ActivityQuest_6, ActivityQuest_7, ActivityQuest_11)
         if self.kibo_no_card and self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
             # Cards are made at home, the farm goes on with them
             self.config.task_call('HomeProduce', force_call=False)

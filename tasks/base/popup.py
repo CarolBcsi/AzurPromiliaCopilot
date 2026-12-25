@@ -133,14 +133,16 @@ class PopupHandler(ModuleBase):
 
     def handle_reward(self, interval=2):
         """
-        The "获得" popup that lists obtained items, closed by clicking the blank area below
+        The "获得" popup that lists obtained items, closed by clicking the blank area below. The second tap on one that
+        is slow to go may reach an icon behind it: its info card is closed as well (12-25, the chests of 星之旅录, the
+        game was restarted for it)
 
         Returns:
             bool: If clicked
         """
         if self.appear_then_click(GET_REWARD, interval=interval):
             return True
-        return self.handle_appearance(interval=interval)
+        return self.handle_appearance(interval=interval) or self.handle_item_detail(interval=interval)
 
     def claims_forget(self, button, pages=(GET_REWARD,)):
         """

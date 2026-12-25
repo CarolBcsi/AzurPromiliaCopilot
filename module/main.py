@@ -34,6 +34,7 @@ from module.pause import (
     apc_version)
 from module.report import event_wait_text
 from module.turns import BY_UNITS, OPEN_ENDED, SHORT_SLICE_DELAY, SHORT_SLICE_SECONDS, Turn, TurnRecord, turn_keep_due
+from tasks.daily.calls import quests_claim, quests_ran
 
 # Restarts of the game before one wait because the WhenTaskQueueEmpty task failed
 IDLE_RETRY = 2
@@ -232,7 +233,12 @@ class Scheduler(TaskEntryGenerated):
         that finds the game stuck or not running it calls a restart, but upstream starts watching the
         config only after it, so the restart waited for the next task, hours later. Stop the wait
         instead: the scheduler then picks the restart.
+
+        Before that comes what is still to claim, see tasks/daily/calls.py: the queue is empty, it costs nobody time.
         """
+        if future > getnow() and quests_claim(self.config):
+            logger.info('Nothing else is due, claim the daily quests and the pass first')
+            return False
         self._waiting = True
         # The game may be closed for the wait: that it is gone afterwards is not the fault of the next task (12-25)
         self._restarted = False
@@ -280,6 +286,7 @@ class Scheduler(TaskEntryGenerated):
             seconds = time.perf_counter() - start
             self._history_done(task, success, self._task_error, seconds)
             self._task_result(task, success, seconds=seconds)
+            quests_ran(self.config, task)
         return success
 
     def _camera_turns_save(self):

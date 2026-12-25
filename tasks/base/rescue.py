@@ -6,7 +6,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import LOADING_HOUSE, LOADING_KIBO, LOADING_SKY, MENU_BACK, MENU_CLOSE
-from assets.base.popup.asset import POPUP_CANCEL, POPUP_CLOSE, POPUP_CONFIRM
+from assets.base.popup.asset import ITEM_DETAIL_CLOSE, POPUP_CANCEL, POPUP_CLOSE, POPUP_CONFIRM
 from assets.kibo.card.asset import CARD_BIG
 from assets.kibo.catch.asset import GET_PET_CHECK, STARLINK_CHECK
 from module.base.button import get_button
@@ -219,6 +219,8 @@ class RescueHandler(GuideHandler):
         # A message or a question: its X answers nothing
         if self.appear_then_click(POPUP_CLOSE, interval=0):
             return 'X of the dialog'
+        if self.appear_then_click(ITEM_DETAIL_CLOSE, interval=0):
+            return 'X of the info card'
         # The label has to be 取消: 继续挑战 of the abyss has 放弃挑战 at this place
         if self.appear_then_click(POPUP_CANCEL, interval=0):
             return 'cancel'

@@ -138,8 +138,8 @@ SOUL_CHOICE_CHECK = Asset(
             # source='~soul_choice.webp'
         ),
         Template(
-            lang='jp', area=(39, 22, 254, 56), color=(153, 175, 200)
-            # source='~jp_ac_5a3d628f.webp'
+            lang='jp', area=(37, 22, 67, 50), color=(119, 120, 120)
+            # source='~soul_choice.webp'
         ),
     )
 )
@@ -153,8 +153,8 @@ SOUL_CHOICE_CLOSE = Asset(
             # source='~soul_choice.webp'
         ),
         Template(
-            lang='jp', area=(39, 22, 254, 56), color=(153, 175, 200)
-            # source='~jp_ac_5a3d628f.webp'
+            lang='jp', area=(37, 22, 67, 50), color=(119, 120, 120)
+            # source='~soul_choice.webp'
         ),
     )
 )

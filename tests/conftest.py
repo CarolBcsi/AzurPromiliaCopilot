@@ -34,7 +34,7 @@ def slow_looks(monkeypatch):
     monkeypatch.setattr(Timer, 'reached', look)
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def activity_unread(monkeypatch):
     """quests_call() on a template config: DailyActivity is not read today, its expiry needs the servertime of a task"""
     from module.config.dashboard.dashboard_model import DailyActivity

@@ -792,6 +792,8 @@ class HomeHatch(HomeBuildingList):
             if self.appear(HATCH_CARDS_CHECK):
                 if not self.hatch_card_choose():
                     return False
+                # Nothing was started before it
+                settle.clear()
                 continue
             if not self.on_page(page_home_hatch):
                 continue

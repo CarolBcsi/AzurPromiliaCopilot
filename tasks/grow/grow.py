@@ -8,6 +8,7 @@ from alasio.logger import logger
 from module.config.config_file import ConfigFile
 from module.turns import turn_stopped
 from tasks.daily.activity import ActivityUI
+from tasks.daily.calls import quests_call
 from tasks.daily.keywords import ActivityQuest_3, ActivityQuest_4, ActivityQuest_5
 from tasks.grow.character import ROSTER_VISIBLE, UNI_PER_EXP, Stats
 from tasks.grow.content import content_level
@@ -902,8 +903,7 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
             grow_record(self.config, self.grow_short, loose=self.gear_loose, kibo=self.kibo_ready(),
                         refused=self.gear_refused)
         self.ui_goto_main()
-        self.config.task_call('DailyQuest', force_call=False)
-        self.config.task_call('BattlePass', force_call=False)
+        quests_call(self.config, ActivityQuest_3, ActivityQuest_4, ActivityQuest_5)
         self.config.task_delay(server_update=True)
 
 

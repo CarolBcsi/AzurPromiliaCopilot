@@ -1,3 +1,4 @@
+import cv2
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -29,9 +30,19 @@ EVENT_CONTENT = DragList('EVENT_CONTENT', area=(330, 200, 1250, 640), drag_vecto
                          drag_area=(790, 280, 810, 580))
 
 
+def same_picture(image, before, pixels=100):
+    """
+    Returns:
+        bool: If fewer than `pixels` are another colour, a button has more
+    """
+    return image.shape == before.shape and (cv2.absdiff(image, before).max(axis=2) > 30).sum() < pixels
+
+
 class EventReward(SurveyReward):
     # When the event of the opened tab ends, None if the tab shows no countdown
     event_tab_end = None
+    # The content of the tab when it had no 领取
+    event_nothing = None
 
     def event_claim_buttons(self):
         """
@@ -40,6 +51,10 @@ class EventReward(SurveyReward):
         Returns:
             list[ClickButton]: The 领取 buttons on screen, from top to bottom
         """
+        content = self.image_crop(OCR_EVENT_CLAIM.area)
+        # A whole page is read, 2 to 5 s: once while it stays the same
+        if self.event_nothing is not None and same_picture(content, self.event_nothing):
+            return []
         results = OCR_EVENT_CLAIM.detect_and_ocr(self.device.image)
         buttons = []
         for result in results:
@@ -49,6 +64,7 @@ class EventReward(SurveyReward):
             if result.ocr_text in EVENT_CLAIM_TEXTS:
                 x, y = result.center
                 buttons.append(ClickButton((x - 30, y - 15, x + 30, y + 15), name=f'EVENT_CLAIM_{x}_{y}'))
+        self.event_nothing = None if buttons else content
         return buttons
 
     def event_tabs(self):
@@ -109,7 +125,7 @@ class EventReward(SurveyReward):
             in: page_event
             out: page_event
         """
-        self.event_tab_end = None
+        self.event_tab_end = self.event_nothing = None
         claimed = self.event_claim_visible()
         for _ in range(2):
             if not EVENT_CONTENT.drag(self):

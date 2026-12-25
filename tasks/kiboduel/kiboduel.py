@@ -12,6 +12,7 @@ from module.exception import SCHEDULER_ERRORS
 from module.turns import turn_stopped
 from tasks.base.page import page_duel_editor, page_duel_prep
 from tasks.daily.calls import quests_call
+from tasks.daily.keywords import ActivityQuest_9
 from tasks.kiboduel.duel import CHASE_WAIT, MAP_AREAS, ROW_OPEN
 from tasks.kiboduel.keywords import DuelArea, DuelStage, DuelStage_1001
 from tasks.kiboduel.master import MASTER_AFTER_DUEL, MASTER_ROWS, DuelMaster, master_of, quest_names
@@ -902,7 +903,7 @@ class KiboDuel(DuelMaster):
         logger.attr('KiboDuelDone', done)
         self.ui_goto_main()
         if done:
-            quests_call(self.config)
+            quests_call(self.config, ActivityQuest_9)
         if forfeits >= need:
             self.config.task_delay(server_update=True)
         else:

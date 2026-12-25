@@ -28,6 +28,8 @@ from module.turns import TurnLimit, turn_delay
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
+from tasks.daily.calls import quests_call
+from tasks.daily.keywords import ActivityQuest_7, ActivityQuest_11
 from tasks.explore.minigames.data import GUARDED_CHEST_CHALLENGE_TYPES
 from tasks.map.control.waypoint import GotoController, Waypoint
 from tasks.map.interact import WorldInteract
@@ -2273,8 +2275,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         if not open_all:
             current, total = self.chest_weekly_progress()
         self.ui_goto_main()
-        self.config.task_call('DailyQuest', force_call=False)
-        self.config.task_call('BattlePass', force_call=False)
+        quests_call(self.config, ActivityQuest_7, ActivityQuest_11)
         if open_all:
             if daily:
                 # Empty locations checked before 04:00 may have respawned during this sweep.

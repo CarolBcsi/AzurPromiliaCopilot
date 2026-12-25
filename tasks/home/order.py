@@ -54,6 +54,22 @@ class OrderTitleOcr(Ocr):
     ]}
 
 
+class OrderCounter(NeedCounter):
+    """
+    The counter in the ring under the icon of a card. On JP the end of the ring stands in the area and is read as a
+    digit: "0/23" -> "0/231" (12-25)
+    """
+
+    def format_result(self, result):
+        found = super().format_result(result)
+        text = result.replace(' ', '')
+        if found[2] not in self.totals and text.endswith('1'):
+            cut = super().format_result(text[:-1])
+            if cut[2] in self.totals:
+                return cut
+        return found
+
+
 def near(button, other, distance=40):
     """
     Returns:
@@ -203,8 +219,8 @@ class HomeOrder(HomeUI):
             all_needs = sorted({o.needs[0][2] for o in candidates if o.needs})
             # the JP counter is wider (167/167)
             right = 95 if game_lang() == 'jp' else 70
-            have, _, need = NeedCounter((x - 15, y + 60, x + right, y + 84), needs=all_needs,
-                                        name='OCR_ORDER_COUNTER').ocr_single_line(image)
+            have, _, need = OrderCounter((x - 15, y + 60, x + right, y + 84), needs=all_needs,
+                                         name='OCR_ORDER_COUNTER').ocr_single_line(image)
             return [(have, need)] if need in all_needs else []
         hits = sorted(
             Ocr((x - 55, y + 58, x + 115, y + 86), name='OCR_ORDER_COUNTERS').detect_and_ocr(image),
@@ -238,7 +254,9 @@ class HomeOrder(HomeUI):
             x, y = label.area[:2]
             if y - 38 < ORDER_VIEW[1] or y + 84 > ORDER_VIEW[3]:
                 continue
-            title = OrderTitleOcr((x - 40, y - 38, x + 95, y - 14), name='OCR_ORDER_TITLE').ocr_single_line(image)
+            # The titles are wider on JP: 青銅のインゴットの超大量供給
+            right = 125 if game_lang() == 'jp' else 95
+            title = OrderTitleOcr((x - 40, y - 38, x + right, y - 14), name='OCR_ORDER_TITLE').ocr_single_line(image)
             candidates = order_candidates(title)
             if not candidates:
                 logger.warning(f'Unknown order card at {(x, y)}: {title}')

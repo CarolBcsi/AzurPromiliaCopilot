@@ -31,8 +31,6 @@ from tasks.map.keywords import Teleport
 from module.base.server_day import SERVER_TZ, server_day
 from tasks.world.keywords import WorldBoss
 
-pytestmark = pytest.mark.usefixtures('activity_unread')
-
 
 class TestSpeciesResolution:
     def test_parse_reborn_seconds(self):

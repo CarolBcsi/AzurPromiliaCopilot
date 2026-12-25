@@ -28,6 +28,8 @@ from tasks.codex.detail import KiboCodexDetailUI
 from tasks.codex.record import CodexRecord
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.combat.squad_record import team_level
+from tasks.daily.calls import quests_call
+from tasks.daily.keywords import ActivityQuest_6, ActivityQuest_7, ActivityQuest_11
 from tasks.explore.region_plan import ExplorePanelStore
 from tasks.gather.gather import EGG_THRESHOLD, Gather
 from tasks.home.cards import needs_card_crafting
@@ -734,8 +736,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             # New eggs for the hatchery (HomeHatch)
             self.config.task_call('Home', force_call=False)
         if self.kibo_caught:
-            self.config.task_call('DailyQuest', force_call=False)
-            self.config.task_call('BattlePass', force_call=False)
+            quests_call(self.config, ActivityQuest_6, ActivityQuest_7, ActivityQuest_11)
         if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
             if self.kibo_no_card or self.kibo_boss_no_card or (
                 self.kibo_caught and not self.kibo_card_unreadable

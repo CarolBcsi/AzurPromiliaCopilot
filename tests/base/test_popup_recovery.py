@@ -407,6 +407,12 @@ class TestMenuBlocked:
         assert main.handle_item_detail()
         assert main.device.clicks[-1].name == 'ITEM_DETAIL_CLOSE'
 
+    @image('kibo_grow/tip_uni.webp')
+    def test_item_detail_after_a_reward(self, main: UI):
+        # The second tap on 获得 reached a chest behind it: every loop that takes rewards gets out by itself
+        assert main.handle_reward()
+        assert [b.name for b in main.device.clicks] == ['ITEM_DETAIL_CLOSE']
+
     @image('combat/potion_use.webp')
     def test_item_detail_is_not_the_use_dialog(self, main: UI):
         # The same X in the dialog of a potion, 0.95 alike

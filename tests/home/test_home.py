@@ -368,7 +368,7 @@ class TestHomeCookFeeds:
         done = []
         monkeypatch.setattr(home, 'home_coin_guide', lambda config: True)
         monkeypatch.setattr(home, 'home_arg', lambda config, group, arg, default: enable)
-        monkeypatch.setattr(home, 'quests_call', lambda config: done.append('quests'))
+        monkeypatch.setattr(home, 'quests_call', lambda config, *quests: done.append('quests'))
         monkeypatch.setattr(home, 'chore_delay', lambda config, finish, food_hours, food_ready:
                             done.append(food_hours))
         main = home.HomeCookTask.__new__(home.HomeCookTask)
@@ -468,7 +468,7 @@ class TestHomeOrder:
             task_call=lambda name, force_call: done.append(name), task_delay=lambda **kwargs: done.append('delay'))
         monkeypatch.setattr(home, 'home_coin_guide', lambda _: False)
         monkeypatch.setattr(home, 'home_guide_leads', lambda _: False)
-        monkeypatch.setattr(home, 'quests_call', lambda _: done.append('quests'))
+        monkeypatch.setattr(home, 'quests_call', lambda *_: done.append('quests'))
         main = home.Home.__new__(home.Home)
         main.config = config
         main.hub_chips = {'workers': 1}

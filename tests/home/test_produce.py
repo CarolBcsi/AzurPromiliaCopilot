@@ -107,6 +107,8 @@ class TestPanel:
         assert parse_material('2.1万/1', [1, 3]) == (21000, 1)
         # only an amount the recipe takes, and only behind a unit
         assert parse_material('6万13') is None and parse_material('6万13', [5]) is None
+        # Only the owned amount matters
+        assert parse_material('3K727', None) == (3000, 27) and parse_material('拥有数量', None) is None
         assert parse_material('613', [3]) is None
 
     @image('home/produce_bench_goods.webp')

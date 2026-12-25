@@ -9,6 +9,7 @@ from module.base.server_day import server_day
 from module.turns import turn_stopped
 from tasks.base.page import page_home, page_home_cook, page_home_produce
 from tasks.daily.calls import quests_call
+from tasks.daily.keywords import ActivityQuest_10
 from tasks.home.base import home_arg, home_coin_guide, home_guide_leads, home_hours
 from tasks.home.collect import HomeCollect
 from tasks.home.construct import HomeConstruct
@@ -152,7 +153,7 @@ class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour,
         if guide_sale or goods or surplus:
             self.sell_guide_goods(guide=guide_sale, surplus=surplus, goods=goods)
         if quest:
-            quests_call(self.config)
+            quests_call(self.config, ActivityQuest_10)
         # last what walks about the homestead for minutes (12-23: a search for ground kept the table without food)
         self.home_walks(today)
         self.loop_end('Home')
@@ -208,7 +209,7 @@ class HomeCookTask(HomeLoopRun, HomeCook):
         fed = self.feed() if feeding and self.table_low() and self.loop_food_left() else 0
         if started > 0 or fed > 0:
             # a cooking and a feeding count for the daily quests
-            quests_call(self.config)
+            quests_call(self.config, ActivityQuest_10)
         self.loop_end('HomeCook')
         chore_delay(self.config, finish, food_hours=self.table_hours() if feeding else None,
                     food_ready=self.food_ready())
@@ -228,7 +229,7 @@ class HomeMillTask(HomeLoopRun, HomeMill):
         finish = self.mill() if batches is None else self.loop_mill(batches)
         if self.mill_started:
             # a production counts for the daily quests
-            quests_call(self.config)
+            quests_call(self.config, ActivityQuest_10)
         self.loop_end('HomeMill')
         idle = timedelta(hours=home_hours(self.config))
         if finish and self.mill_more:
@@ -278,6 +279,6 @@ class HomeProduceTask(HomeLoopRun, HomeProduce):
         self.home_needs_save('orders')
         if self.produce_made or submitted:
             # a production counts for the daily quests
-            quests_call(self.config)
+            quests_call(self.config, ActivityQuest_10)
         self.loop_end('HomeProduce')
         chore_delay(self.config, finish)

@@ -33,8 +33,12 @@ class FakeConfig:
     def task_delay(self, server_update=None, target=None, task=None):
         self.delayed.append(task)
 
-    def task_call(self, task):
+    def task_call(self, task, force_call=True):
+        if not force_call:
+            # Not one of these tasks is switched on
+            return False
         self.next_run[task] = getnow() - timedelta(seconds=1)
+        return True
 
     def cross_get(self, task, group, arg, default=None):
         if group == 'Scheduler' and arg == 'NextRun':
