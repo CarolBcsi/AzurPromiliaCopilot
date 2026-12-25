@@ -109,6 +109,14 @@
     },
     "config": {"task": ["Abyss"], "group": []}
   },
+  "BossDaily": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "BossDaily"},
+      "BossDaily": {"file": "combat/combat_model.py", "cls": "BossDaily", "task": "BossDaily"},
+      "BossDailyToday": {"file": "combat/combat_model.py", "cls": "BossDailyToday", "task": "BossDaily"}
+    },
+    "config": {"task": ["BossDaily"], "group": []}
+  },
   "WorldFight": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldFight"},

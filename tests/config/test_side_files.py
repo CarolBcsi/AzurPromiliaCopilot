@@ -12,6 +12,7 @@ from alasio.ext.path import PathStr
 
 from module.base.server_day import server_day
 from module.turns import TurnRecord
+from tasks.combat.boss_daily import BossDailyState
 from tasks.combat.tiers import TierMemory
 from tasks.event.record import event_keep, event_record_set, event_records, event_window
 from tasks.home.building import BuildingLayoutRecord
@@ -60,6 +61,13 @@ def turns(config):
     TurnRecord(config).add('SideQuest', 3)
 
 
+def boss_daily_state(config):
+    state = BossDailyState.for_config(config)
+    state.record_loss(1001002, max_losses=2)
+    state.mark_skip(1001003, 'shiny')
+    state.save()
+
+
 LOST = {'losses': 2, 'lost_day': '2026-12-22', 'strength': 5, 'by': 'squad', 'day': '2026-12-22', 'today': 2}
 FILES = {
     'duel': (duel, {
@@ -74,6 +82,10 @@ FILES = {
         'gather_idle': {'3': True}}),
     'recipes': (recipes, {'lists': {'cn:1:0': {'cells': [['a', 'b', [1, 2, 3, 4], 1, 1, 1, 1]], 'whole': ''}}}),
     'turns': (turns, {'day': '', 'used': {'Chest': 3}}),
+    'boss_daily_state': (boss_daily_state, {
+        'date': server_day(), 'losses': {'1001002': 1}, 'skipped': {'1001003': 'shiny'},
+        'unreachable': {'1001001': 1},
+        'last_max_loss_day': {'1001004': '2026-12-24'}, 'paused_until': {'1011001': '2027-01-01'}}),
 }
 
 

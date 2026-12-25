@@ -1630,6 +1630,221 @@
       }
     }
   },
+  "BossDaily": {
+    "_info": {
+      "zh-CN": {
+        "name": "野外首领",
+        "help": "每日自动轮刷大世界 7 只野外首领（每只每天上限 5 次，04:00 重置），排在野外头目前面，顺带完成每日/每周首领目标。第一轮作为普通任务优先打完，第 2 轮起与其他长线任务轮流；次数与「星结奇波」共用，正在定点刷的那只留给「星结奇波」。遇到特殊/异色首领一律零攻击离开并推送截图，当天不再碰它"
+      },
+      "en-US": {
+        "name": "World Bosses",
+        "help": "Daily sweep of the 7 open-world bosses (up to 5 clears per boss a day, resetting at 04:00), scheduled ahead of Field Elites so daily/weekly boss quests finish along the way. Round 1 runs as an ordinary task; round 2+ shares turns with open-ended tasks. Shares daily counts with KiboCatch and leaves its active farm boss alone. Special/shiny bosses are never attacked: immediate retreat, masked screenshot notification, and skipped for the day"
+      },
+      "ja-JP": {
+        "name": "フィールド大ボス",
+        "help": "フィールドの7体の大ボスを毎日巡回します（1体あたり1日最大5回、05:00リセット）。フィールドボスより先に実行され、デイリー／ウィークリー目標もまとめて達成します。1周目は通常タスクとして優先実行し、2周目以降は他の長期タスクと順番に実行します。討伐回数は「キボ捕獲」と共有し、周回中の対象ボスはそちらに譲ります。特殊な個体には一切攻撃せず撤退・通知し、その日はスキップします。"
+      }
+    },
+    "Bosses": {
+      "zh-CN": {
+        "name": "目标首领（可勾选排序）",
+        "help": "勾选要打的野外首领，拖动可调整优先顺序；同地图顺路优先，不同地图按所选顺序推进",
+        "option_i18n": {
+          "WorldBoss_1001001": "新芽山谷 - 巨刺凶鸟",
+          "WorldBoss_1001002": "新芽山谷 - 铁鬃霸主",
+          "WorldBoss_1001003": "新芽山谷 - 角斗蜥",
+          "WorldBoss_1001004": "新芽山谷 - 森彩灵蝶",
+          "WorldBoss_1001005": "新芽山谷 - 怯影之翼",
+          "WorldBoss_1011001": "弗利斯城邦 - 雷冠牦",
+          "WorldBoss_1011004": "弗利斯城邦 - 炎鬃霸主"
+        }
+      },
+      "en-US": {
+        "name": "Target Bosses",
+        "help": "Select and order which open-world bosses to sweep; nearby bosses on the same map run together",
+        "option_i18n": {
+          "WorldBoss_1001001": "新芽山谷 - 巨刺凶鸟",
+          "WorldBoss_1001002": "新芽山谷 - 铁鬃霸主",
+          "WorldBoss_1001003": "新芽山谷 - 角斗蜥",
+          "WorldBoss_1001004": "新芽山谷 - 森彩灵蝶",
+          "WorldBoss_1001005": "新芽山谷 - 怯影之翼",
+          "WorldBoss_1011001": "弗利斯城邦 - 雷冠牦",
+          "WorldBoss_1011004": "弗利斯城邦 - 炎鬃霸主"
+        }
+      },
+      "ja-JP": {
+        "name": "対象ボス（選択・並び替え）",
+        "help": "巡回する大ボスを選択・並び替えます。同じマップ上の近いボスからまとめて回ります。",
+        "option_i18n": {
+          "WorldBoss_1001001": "芽吹の谷 - スパイトホーン",
+          "WorldBoss_1001002": "芽吹の谷 - キングラーガ",
+          "WorldBoss_1001003": "芽吹の谷 - ギガンシャウラ",
+          "WorldBoss_1001004": "芽吹の谷 - モルフォーレ",
+          "WorldBoss_1001005": "芽吹の谷 - ナイトフォール",
+          "WorldBoss_1011001": "都市国家フリス - ライカウモ",
+          "WorldBoss_1011004": "都市国家フリス - フレイムラーガ"
+        }
+      }
+    },
+    "ClearsPerBoss": {
+      "zh-CN": {
+        "name": "每只每天次数",
+        "help": "每只野外首领每天打几次（1～5，游戏上限 5 次；默认 1 次只打首轮高出率，想打满微粒和素材可调到 5）"
+      },
+      "en-US": {
+        "name": "Clears Per Boss",
+        "help": "Daily clears per boss (1-5, game cap is 5; default 1 covers the high-odds first round, set 5 for full particle and material drops)"
+      },
+      "ja-JP": {
+        "name": "1体あたりの日次回数",
+        "help": "各ボスを1日に何回倒すか（1〜5、上限5回。初期値1は1周目の高確率枠向け、素材や微粒子を集め切る場合は5に設定）。"
+      }
+    },
+    "Action": {
+      "zh-CN": {
+        "name": "普通个体处理",
+        "help": "击败：直接击败省星结卡；先星结后击败：未满星识经验次数前先削弱星结，满次数后改为直接击败（巨刺凶鸟不可星结，始终击败）；只看不打：只去检查是否刷出特殊个体，普通个体不攻击",
+        "option_i18n": {
+          "kill": "击败",
+          "catch_then_kill": "先星结，满次数后击败",
+          "look_only": "只看不打"
+        }
+      },
+      "en-US": {
+        "name": "Normal Boss Action",
+        "help": "Defeat: kill directly without spending cards; Catch then defeat: weaken and star-link until the species reaches Catch Goal, then defeat directly (uncatchable Spiketail is always defeated); Look only: check for special spawns without attacking plain bosses",
+        "option_i18n": {
+          "kill": "Defeat",
+          "catch_then_kill": "Catch until goal, then defeat",
+          "look_only": "Look only"
+        }
+      },
+      "ja-JP": {
+        "name": "通常個体への対応",
+        "help": "討伐：カードを使わず直接倒す。規定回数まで捕獲後に討伐：目標回数に達するまでHPを削ってスターリンクし、達成後は討伐（捕獲不可のスパイトホーンは常に討伐）。確認のみ：特殊個体だけ確認して通常個体は攻撃しない。",
+        "option_i18n": {
+          "kill": "討伐",
+          "catch_then_kill": "規定回数まで捕獲後に討伐",
+          "look_only": "確認のみ（攻撃しない）"
+        }
+      }
+    },
+    "CatchGoal": {
+      "zh-CN": {
+        "name": "先星结目标次数",
+        "help": "「先星结，满次数后击败」模式下，每种奇波星结满几次后改为直接击败（前 5 次有星识经验）"
+      },
+      "en-US": {
+        "name": "Catch Goal",
+        "help": "In Catch-then-defeat mode, switch to defeating once a species reaches this many star-link catches (first 5 award exp)"
+      },
+      "ja-JP": {
+        "name": "捕獲目標回数",
+        "help": "「規定回数まで捕獲後に討伐」モードで、各種キボがこの回数に達したら討伐に切り替えます（最初の5回は経験値獲得）。"
+      }
+    },
+    "CatchCard": {
+      "zh-CN": {
+        "name": "星结卡选择",
+        "help": "削弱星结时使用的星结卡：先紫后金会优先用紫卡，不足时再换金卡；也可限定只用紫卡或金卡",
+        "option_i18n": {
+          "boss": "先紫后金",
+          "purple": "仅紫卡",
+          "gold": "仅金卡"
+        }
+      },
+      "en-US": {
+        "name": "Star-link Card",
+        "help": "Card used when catching a weakened boss: purple first then gold, or restrict to one tier",
+        "option_i18n": {
+          "boss": "Purple then gold",
+          "purple": "Purple only",
+          "gold": "Gold only"
+        }
+      },
+      "ja-JP": {
+        "name": "使用ステラカード",
+        "help": "弱らせたボスを捕獲する際のカード選択：紫優先（不足時は金）、または紫のみ／金のみ。",
+        "option_i18n": {
+          "boss": "紫優先（不足時は金）",
+          "purple": "紫のみ",
+          "gold": "金のみ"
+        }
+      }
+    },
+    "CardReserve": {
+      "zh-CN": {
+        "name": "星结卡保留数量",
+        "help": "每种星结卡至少保留的张数，低于此数量时不再投卡"
+      },
+      "en-US": {
+        "name": "Card Reserve",
+        "help": "Minimum cards of each kind to keep in reserve before stopping throws"
+      },
+      "ja-JP": {
+        "name": "カード温存枚数",
+        "help": "各種カードで最低限残しておく枚数。これを下回ると投げません。"
+      }
+    },
+    "MaxThrows": {
+      "zh-CN": {
+        "name": "单次最多投卡数",
+        "help": "单只首领最多投掷的星结卡次数"
+      },
+      "en-US": {
+        "name": "Max Throws Per Boss",
+        "help": "Maximum star-link card throws per boss encounter"
+      },
+      "ja-JP": {
+        "name": "1体あたり最大投擲回数",
+        "help": "1体のボスに対して投げるステラカードの最大回数。"
+      }
+    },
+    "MaxLosses": {
+      "zh-CN": {
+        "name": "单只每日失败上限",
+        "help": "同一只首领一天内撤退或超时达到此次数则当天跳过；连续两天达到上限将自动停打一周"
+      },
+      "en-US": {
+        "name": "Max Losses Per Boss",
+        "help": "Skip a boss for the rest of today after this many retreats/timeouts; hitting this limit on two consecutive days pauses that boss for 7 days"
+      },
+      "ja-JP": {
+        "name": "1体あたり日次敗北上限",
+        "help": "同じボスで1日にこの回数撤退・タイムアウトすると当日はスキップします。2日連続で上限に達すると1週間停止します。"
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "单次时长（分钟）",
+        "help": "第 2 轮起每次最多打这么久，超时后交给其他长线任务轮流继续"
+      },
+      "en-US": {
+        "name": "Time Per Run (minutes)",
+        "help": "Maximum minutes per slice from round 2 onward before yielding to other open-ended tasks"
+      },
+      "ja-JP": {
+        "name": "1回の制限時間（分）",
+        "help": "2周目以降の1回あたりの上限時間。超過後は他の長期タスクに順番を譲ります。"
+      }
+    }
+  },
+  "BossDailyToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日野外首领",
+        "help": "今天在野外击败或星结的大世界首领次数，04:00 重置"
+      },
+      "en-US": {
+        "name": "World Bosses Today",
+        "help": "Open-world bosses cleared today, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日の大ボス討伐数",
+        "help": "本日討伐・捕獲したフィールド大ボスの回数（05:00 リセット）。"
+      }
+    }
+  },
   "WorldFightToday": {
     "_info": {
       "zh-CN": {

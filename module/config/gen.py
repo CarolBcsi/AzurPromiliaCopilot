@@ -138,6 +138,10 @@ class Generator(IndexGenerator):
         for stage in _crisis_stages():
             groups.setdefault(f'CrisisTier{stage.difficulty}', []).append(stage.name)
         data = deep_set(data, keys='Crisis.args.Stage.option_dict', value=groups)
+        from tasks.combat.boss_daily import world_boss_options
+        wb_names = [b.name for b in world_boss_options()]
+        data = deep_set(data, keys='BossDaily.args.Bosses.option', value=wb_names)
+        data = deep_set(data, keys='BossDaily.args.Bosses.value', value=wb_names)
         return data
 
     @i18n_json_postprocess('combat')
@@ -182,6 +186,13 @@ class Generator(IndexGenerator):
                 data = deep_set(data, keys=['Crisis', 'Stage', lang, 'option_i18n', stage.name], value=label)
                 data = deep_set(data, keys=['Crisis', 'Stage', lang, 'option_i18n', f'CrisisTier{stage.difficulty}'],
                                 value=f'{tier}{ROMAN[stage.difficulty]}')
+            from tasks.combat.boss_daily import world_boss_options
+            from tasks.map.keywords import MapPlane
+            for wb in world_boss_options():
+                plane_kw = MapPlane.instances.get(wb.plane_id)
+                prefix = f'{plane_kw.text(lang)} - ' if plane_kw is not None else ''
+                data = deep_set(data, keys=['BossDaily', 'Bosses', lang, 'option_i18n', wb.name],
+                                value=f'{prefix}{wb.text(lang)}')
         return data
 
     @args_yaml_postprocess('home')

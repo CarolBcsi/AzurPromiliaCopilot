@@ -59,6 +59,11 @@
     "en-US": "Sunset Echoes (日渡尘影)",
     "ja-JP": "天道の余塵"
   },
+  "BossDaily": {
+    "zh-CN": "野外首领",
+    "en-US": "World Bosses",
+    "ja-JP": "フィールド大ボス"
+  },
   "WorldFight": {
     "zh-CN": "野外头目",
     "en-US": "Field Elites",

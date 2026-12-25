@@ -201,6 +201,21 @@
         "ja-JP": "天道の余塵"
       }
     },
+    "card-BossDaily-BossDaily": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "野外首领",
+        "en-US": "World Bosses",
+        "ja-JP": "フィールド大ボス"
+      }
+    },
+    "card-BossDaily-MountFeed": {
+      "i18n": {
+        "zh-CN": "坐骑自动补粮（零食袋）",
+        "en-US": "Mount Auto-Feed (Snack Bag)",
+        "ja-JP": "マウントの自動給餌（おやつ袋）"
+      }
+    },
     "card-WorldFight-WorldFight": {
       "scheduler": true,
       "i18n": {
