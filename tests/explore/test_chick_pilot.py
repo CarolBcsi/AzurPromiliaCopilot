@@ -62,6 +62,32 @@ def test_the_way_keeps_off_the_walls():
             assert free[field.cell(spot)]
 
 
+def test_what_is_too_high_for_one_flight_takes_two():
+    # On the roof of a tower beside the house: 13 m, one flight reaches 7
+    field = course()
+    n = field.rows
+    rows, columns = np.indices((n, n))
+    x, z = field.place((rows, columns))
+    field.floors[(abs(x - 15) < 2) & (abs(z - 12) < 2), 0] = 12.
+    plan = Planner(field, [(2., 0., .6), (15., 12., 12.6)])
+    way = plan.first((0., 0.))
+    assert not way.left
+    assert [s.how for s, _ in plan.steps(way)].count('lift') == 2
+
+
+def test_the_way_keeps_off_a_hole_she_does_not_come_out_of_on_foot():
+    field = course()
+    rows, columns = np.indices((field.rows, field.columns))
+    x, z = field.place((rows, columns))
+    field.floors[(abs(x - 4) < 1) & (z > .2) & (z < 4), 0] = -3.
+    plan = Planner(field, [(8., 0., .6)])
+    points = [p for s, _ in plan.steps(plan.first((0., 0.))) for p in s.points]
+    assert min(z for x, z, _ in points if 2 < x < 6) < -.4
+    # Out of it she flies
+    way = plan.search(plan.start((4., 2.), -3.))
+    assert not way.left and [s.how for s, _ in plan.steps(way)].count('lift') == 1
+
+
 def test_no_take_off_under_a_roof():
     field = course()
     field.ceilings[:, :, 0] = 5.

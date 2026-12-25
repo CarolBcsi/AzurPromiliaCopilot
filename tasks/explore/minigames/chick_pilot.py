@@ -394,7 +394,7 @@ class Pilot:
         x, z = self.motion.place
         gap = max(math.dist((x, z), towards[:2]), .1)
         ahead = x + (towards[0] - x) * .7 / gap, z + (towards[1] - z) * .7 / gap
-        self.planner.ways.block(ahead, self.height)
+        self.planner.ways.block(ahead, self.height, radius=.6)
 
     def do(self, step):
         """
