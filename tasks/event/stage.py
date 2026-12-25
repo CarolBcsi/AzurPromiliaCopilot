@@ -555,14 +555,14 @@ class EventStageRun(EventStageCombat, CombatTeam):
             bonus = self.event_read_bonus()
             if bonus is None:
                 return 0
-            if bonus or every:
-                self.event_stage_record(event, bonus=bonus)
+            self.event_stage_record(event, bonus=bonus)
             self.event_road_claim()
             if not bonus and not every:
                 self.event_clears_run(event)
-                # Noted without a bonus the event is not opened again today: not while wins are left out
-                if not turn_stopped(self.config):
-                    self.event_stage_record(event, bonus=bonus)
+                if turn_stopped(self.config):
+                    # Wins are left out: the event is opened again in the next turn. After an error it is not, the
+                    # commissions have to get their turn
+                    event_record_set(self.config, event.id, day='')
                 return 0
             picked = self.event_stage_pick(event)
             if picked is None:

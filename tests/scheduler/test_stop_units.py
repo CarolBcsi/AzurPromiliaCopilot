@@ -9,6 +9,7 @@ import pytest
 from alasio.base.timer import getnow
 
 from module.config.config import Config
+from module.exception import GameStuckError
 from module.turns import BY_UNITS, OPEN_ENDED, Turn
 from tests.scheduler.test_graceful_stop import Work, project, schedule  # noqa: F401
 from tests.sim import SimDevice
@@ -429,14 +430,32 @@ def test_kibo_of_grow(stopping, monkeypatch, tmp_path, queue):
     assert len(fed) == 1
 
 
-@pytest.mark.parametrize('stop', [False, True])
-def test_event_wins_left_out(stopping, monkeypatch, stop):
-    """Noted without a bonus the event is not opened again today: only once its wins of the day are made"""
+@pytest.mark.parametrize('end, opened', [('done', False), ('stop', True), ('error', False)])
+def test_event_wins_left_out(stopping, monkeypatch, end, opened):
+    """
+    The wins of the day after the bonus claims. The event is opened again today only after a stop: an error there
+    would come back in every run before the commissions
+    """
+    from tasks.dungeon.dungeon import Dungeon
+    from tasks.event import stage
     main = dungeon_event(Work(stopping, stop_at=None), monkeypatch)
     main.config.turn = Turn('Dungeon')
-    noted = []
+    noted = {}
+    monkeypatch.setattr(stage, 'event_record_set', lambda config, event, **values: noted.update(values))
+    monkeypatch.setattr(stage, 'event_records', lambda config: {'1': noted})
+    monkeypatch.setattr(stage, 'event_window', lambda config, event: (None, None))
+    main.event_stage_record = lambda event, bonus: Dungeon.event_stage_record(main, event, bonus)
+    main.event_stage_events = lambda: [SimpleNamespace(cn='', id=1)]
     main.event_read_bonus = lambda: 0
-    main.event_stage_record = lambda event, bonus: noted.append(bonus)
-    main.event_clears_run = lambda event: stopping.set() if stop else None
-    main.event_stage_run(0)
-    assert noted == ([] if stop else [0])
+
+    def wins(event):
+        if end == 'stop':
+            stopping.set()
+        if end == 'error':
+            raise GameStuckError('stuck')
+
+    main.event_clears_run = wins
+    with pytest.raises(GameStuckError) if end == 'error' else nullcontext():
+        main.event_stage_run(0)
+    assert noted['bonus'] == 0
+    assert (Dungeon.event_stage_open(main) is not None) == opened
