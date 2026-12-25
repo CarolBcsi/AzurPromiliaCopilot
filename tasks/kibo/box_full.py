@@ -231,13 +231,12 @@ def kibo_box_room(ui, kept=False, least=0) -> bool:
     from tasks.base.page import page_kibo
     from tasks.kibo.box import KiboBox
     box = KiboBox(ui.config, device=ui.device)
-    ui.ui_ensure(page_kibo)
     if kept:
+        # Before the way: a page that does not open is not tried again by the next run either, no catch needs it
         record.looked = int(time.time())
         record.save()
-        free = box.box_count()
-    else:
-        free = box.box_free_look()
+    ui.ui_ensure(page_kibo)
+    free = box.box_count() if kept else box.box_free_look()
     ui.ui_goto_main()
     if free is None:
         logger.warning('KiboBox: the houses could not be looked through, the next throw tells if there is room')

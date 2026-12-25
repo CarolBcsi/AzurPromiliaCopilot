@@ -169,6 +169,18 @@ class TestCountedAnew:
         # Not at every task
         assert len(look.pages) == 1
 
+    def test_a_page_that_does_not_open(self, look, houses, config):
+        """One run ends in that error, not each of them"""
+        houses.save({})
+
+        def ensure(page):
+            raise RuntimeError(page)
+
+        look.ui_ensure = ensure
+        with pytest.raises(RuntimeError):
+            kibo_box_room(look, kept=True)
+        assert kibo_box_room(look, kept=True)
+
     def test_a_fresh_count(self, look, houses, config):
         self.filled(houses, hours=1, free=4)
         assert kibo_box_room(look, kept=True) and not look.pages and kibo_room_kept(config)
