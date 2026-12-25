@@ -29,6 +29,8 @@ EVENT_TABS = DragList('EVENT_TABS', area=(20, 100, 300, 600), drag_vector=(0.55,
 EVENT_TAB_SELECTED_X = 105
 # 剩余：13日18时
 OCR_EVENT_LEFT = Ocr((398, 34, 525, 60), name='OCR_EVENT_LEFT')
+# A text of the events page that is a countdown and nothing else, 34日04时 / 13日15時間: 累计登录7天 is none
+RE_COUNTDOWN = re.compile(r'(剩余|残り)?[:：]?(\d+[日天]\d+小?[时時]間?|\d+小?[时時]間?\d+分)')
 
 
 def time_left(text):
@@ -44,6 +46,17 @@ def time_left(text):
         return None
     days, hours, minutes = [int(m[1]) if m else 0 for m in found]
     return timedelta(days=days, hours=hours, minutes=minutes)
+
+
+def countdown_left(text):
+    """
+    Args:
+        text (str): Any text of the page of an event
+
+    Returns:
+        timedelta | None: If it is its countdown
+    """
+    return time_left(text) if RE_COUNTDOWN.fullmatch(''.join(text.split())) else None
 
 
 def event_end(left, now=None):

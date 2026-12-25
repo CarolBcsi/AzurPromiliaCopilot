@@ -8,6 +8,7 @@ from alasio.base.scheduler.scheduler import AlasioScheduler, SchedulerError
 from alasio.base.scheduler.task_record import TaskRecordError
 from alasio.base.timer import getnow
 
+from module.base.server_day import server_day
 from module.exception import GameMaintenanceError, GameNotRunningError, GameStuckError, GuideWaitsError, NeedPlayerError
 from module.explain import LANGS, explain
 from module.config.portable import BUYING
@@ -291,6 +292,38 @@ class TestHistory:
         (event, title, lines), = sent
         assert event == 'need_you' and title.startswith('祖灵战歌: ') and lines[-1].startswith('活动结束：')
         assert records['10001']['shop_closing'] == 'sent'
+
+    def test_rewards_left_in_an_event_are_told_twice_at_most(self, monkeypatch, scheduler, sent):
+        now = getnow()
+        yesterday, today = server_day(now - timedelta(days=1)), server_day(now)
+        tab = {'since': yesterday, 'day': today, 'end': int((now + timedelta(days=5)).timestamp())}
+        tabs = {'栗栗花的大计划': tab}
+        monkeypatch.setattr('tasks.event.waiting.event_tabs', lambda config: tabs)
+        monkeypatch.setattr('tasks.event.waiting.event_tab_told',
+                            lambda config, wait, days: tabs[wait.key].update(told=days))
+        monkeypatch.setattr(scheduler.history, 'task_done', lambda *args: {'level': {}})
+        monkeypatch.setattr(scheduler, '_tell_event_shop_closing', lambda: None)
+
+        def told():
+            sent.clear()
+            for task in ('Freebies', 'Dungeon', 'Freebies'):
+                scheduler._history_done(task, True, None)
+            return [lines[-1] for event, _, lines in sent if event == 'need_you']
+
+        assert told() == []
+        tab['end'] = int((now + timedelta(days=2, hours=23)).timestamp())
+        # Not sent: said again after the next sweep
+        with monkeypatch.context() as m:
+            m.setattr('module.notify.send', lambda *args: False)
+            scheduler._history_done('Freebies', True, None)
+        assert 'told' not in tab
+        line, = told()
+        assert line.startswith('栗栗花的大计划：还剩 3 天（')
+        assert told() == []
+        tab['end'] = int((now + timedelta(hours=23)).timestamp())
+        line, = told()
+        assert line.startswith('栗栗花的大计划：还剩 1 天（')
+        assert told() == []
 
     def test_buying_that_went_off_with_the_update_is_told_once(self, monkeypatch, scheduler, sent):
         ran = getnow() - timedelta(hours=8)

@@ -8,6 +8,8 @@ from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_event
 from tasks.base.popup import CLAIMS_MAX
+from tasks.event.page import countdown_left, event_end
+from tasks.event.waiting import event_tabs_seen
 from tasks.freebies.notice import red_dots
 from tasks.freebies.survey import SurveyReward
 
@@ -27,14 +29,22 @@ EVENT_CONTENT = DragList('EVENT_CONTENT', area=(330, 200, 1250, 640), drag_vecto
 
 
 class EventReward(SurveyReward):
+    # When the event of the opened tab ends, None if the tab shows no countdown
+    event_tab_end = None
+
     def event_claim_buttons(self):
         """
+        Reads the countdown of the event as well, event_tab_end
+
         Returns:
             list[ClickButton]: The 领取 buttons on screen, from top to bottom
         """
         results = OCR_EVENT_CLAIM.detect_and_ocr(self.device.image)
         buttons = []
         for result in results:
+            left = countdown_left(result.ocr_text)
+            if left is not None:
+                self.event_tab_end = event_end(left)
             if result.ocr_text in EVENT_CLAIM_TEXTS:
                 x, y = result.center
                 buttons.append(ClickButton((x - 30, y - 15, x + 30, y + 15), name=f'EVENT_CLAIM_{x}_{y}'))
@@ -98,6 +108,7 @@ class EventReward(SurveyReward):
             in: page_event
             out: page_event
         """
+        self.event_tab_end = None
         claimed = self.event_claim_visible()
         for _ in range(2):
             if not EVENT_CONTENT.drag(self):
@@ -146,7 +157,8 @@ class EventReward(SurveyReward):
         """
         Open every event tab with a red dot and claim every 领取 in it.
         Tabs come and go with game versions, they are found by their dot, not by name.
-        前往 / 前往查看 lead into the gameplay and are never clicked.
+        前往 / 前往查看 lead into the gameplay and are never clicked. A tab that keeps its dot with nothing to claim has
+        something to be done: tasks/event/waiting.py keeps it, and the player is told before the event ends.
 
         Returns:
             int: Rewards claimed
@@ -162,6 +174,7 @@ class EventReward(SurveyReward):
 
         claimed = 0
         visited = set()
+        seen = []
         for _ in range(30):
             # Down the tab list to the next tab with a red dot, None at its end
             tab = EVENT_TAB_LIST.insight(self, find=lambda: self.event_tab_unvisited(visited))
@@ -171,14 +184,17 @@ class EventReward(SurveyReward):
             logger.info(f'Event tab with a red dot: {title}')
             visited.add(title)
             self.event_tab_open(title, button)
-            claimed += self.event_claim_tab()
+            here = self.event_claim_tab()
             # Events whose rewards are not 领取 buttons
             if has_word(title, '侦查'):
-                claimed += self.survey_claim()
+                here += self.survey_claim()
+            claimed += here
+            seen.append((title, here, self.event_tab_end))
             # Each distinct event tab opens with EVENT_TAB and drags EVENT_CONTENT_DRAG;
             # 6+ active tabs would otherwise trip the 2-button alternating click guard.
             if hasattr(self.device, 'click_record_remove'):
                 self.device.click_record_remove('EVENT_TAB')
                 self.device.click_record_remove(f'{EVENT_CONTENT.name}_DRAG')
+        event_tabs_seen(self.config, seen)
         logger.attr('EventClaimed', claimed)
         return claimed

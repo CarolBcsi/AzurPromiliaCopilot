@@ -32,6 +32,7 @@ from module.history import DayHistory
 from module.pause import (
     OUTAGE_GAP_MINUTES, RESET, RESTART_TASKS, SPENDING_TASKS, STOP_FAILURES, WAIT_MINUTES, FailureStreak, PauseRecord,
     apc_version)
+from module.report import event_wait_text
 from module.turns import BY_UNITS, OPEN_ENDED, SHORT_SLICE_DELAY, SHORT_SLICE_SECONDS, Turn, TurnRecord, turn_keep_due
 
 # Restarts of the game before one wait because the WhenTaskQueueEmpty task failed
@@ -579,6 +580,8 @@ class Scheduler(TaskEntryGenerated):
             if task == 'Shop':
                 self._tell_event_shop_locked()
             self._tell_event_shop_closing()
+            if task == 'Freebies':
+                self._tell_event_waits()
             if task == 'Home' and (names := self._unstaffed()):
                 self.history.tell('mine_unstaffed', lambda: self._send_explained(
                     'need_you', explain('mine_unstaffed'), extra=('、'.join(names),)))
@@ -609,6 +612,21 @@ class Scheduler(TaskEntryGenerated):
             if goods and self._send_explained('need_you', explain('event_shop_locked'), extra=tuple(
                     f'{g.cn}: {g.unlock_text}' for g in goods)):
                 event_record_set(self.config, event, shop_told=[*told, *(g.id for g in goods)])
+
+    def _tell_event_waits(self):
+        """
+        Say three days and one day before the end that an event has rewards left which APC does not play for
+        """
+        from tasks.event.waiting import event_tab_told, event_tabs, event_waits, event_waits_due
+        due = event_waits_due(event_waits(self.config, event_tabs(self.config), server_day()))
+        if not due:
+            return
+        reason = explain('event_reward_left')
+        logger.warning(f'{reason.title()}: {"、".join(wait.key for wait, _ in due)}')
+        lang = notify.notify_lang(self.config)
+        if self._send_explained('need_you', reason, extra=tuple(event_wait_text(wait, lang) for wait, _ in due)):
+            for wait, days in due:
+                event_tab_told(self.config, wait, days)
 
     def _tell_event_shop_closing(self):
         """

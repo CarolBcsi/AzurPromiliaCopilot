@@ -1,8 +1,10 @@
 import os
+from datetime import timedelta
 
 import pytest
 
 from alasio.base.image.imfile import crop, image_load
+from alasio.base.timer import getnow
 from alasio.testing.screenshot import image
 
 from assets.freebies.asset import (
@@ -59,6 +61,8 @@ class TestEvent:
         assert len(buttons) == 2
         assert all(860 <= b.area[0] + 30 <= 900 for b in buttons)
         assert [(b.area[1] + b.area[3]) // 2 for b in buttons] == [342, 443]
+        # 第1天 .. 第5天 and 30/30 are no countdown: this event stays
+        assert main.event_tab_end is None
         # The selected tab is not listed again
         assert [title for title, _ in main.event_tabs()] == ['花会缘结之约']
 
@@ -82,6 +86,8 @@ class TestEvent:
         # Login calendar 星临旅记: day 05 领取, days 01-04 已领取
         buttons = main.event_claim_buttons()
         assert len(buttons) == 1
+        # Its countdown says 34日04时
+        assert timedelta(days=34, hours=4) < main.event_tab_end - getnow() <= timedelta(days=34, hours=5)
         assert (buttons[0].area[1] + buttons[0].area[3]) // 2 == 646
         assert [title for title, _ in main.event_tabs()] == ['飘浮的美梦', '星之旅录·启程', '官方社媒资讯']
 
@@ -126,10 +132,14 @@ class TestEvent:
 
         monkeypatch.setattr(ui, 'event_tab_open', open_tab)
         monkeypatch.setattr(ui, 'event_claim_tab', claim_tab)
+        kept = []
+        ui.config = None
+        monkeypatch.setattr(event_mod, 'event_tabs_seen', lambda config, seen: kept.extend(seen))
 
         assert ui.event_claim_all() == 0
         assert idx['i'] == 7
         assert list(guard.click_record) == []
+        assert kept == [(f'活动{i}', 0, None) for i in range(7)]
 
 
 class TestJourney:

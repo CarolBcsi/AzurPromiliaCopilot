@@ -3,10 +3,12 @@ The side files of a config (config/<name>.<what>.json) after an update: not ther
 written before a key was added. Each reader starts over and never keeps its task from running.
 """
 import json
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 from alasio.base.servertime import ServerTime
+from alasio.base.timer import getnow
 from alasio.ext import env
 from alasio.ext.path import PathStr
 
@@ -15,6 +17,7 @@ from module.turns import TurnRecord
 from tasks.combat.boss_daily import BossDailyState
 from tasks.combat.tiers import TierMemory
 from tasks.event.record import event_keep, event_record_set, event_records, event_window
+from tasks.event.waiting import event_tabs, event_tabs_seen, event_waits
 from tasks.home.building import BuildingLayoutRecord
 from tasks.home.recipe_record import RecipeRecord
 from tasks.kiboduel.record import DuelRecord
@@ -31,6 +34,12 @@ def events(config):
     event_window(config, 10001, 'cn'), event_keep(config)
     event_record_set(config, 10001, seen=1)
     assert event_records(config)['10001']['seen'] == 1
+
+
+def event_tabs_kept(config):
+    event_waits(config, event_tabs(config), server_day())
+    event_tabs_seen(config, [('栗栗花的大计划', 0, getnow() + timedelta(days=2))])
+    assert event_tabs(config)['栗栗花的大计划']['day'] == server_day()
 
 
 def tiers(config):
@@ -75,6 +84,8 @@ FILES = {
         'blocked': [], 'quests': [], 'power': 1, 'lessons': True, 'lesson_tries': {'LESSON': 1},
         'lesson_times': {'LESSON': [1, 1]}}),
     'events': (events, {'events': {'10001': {'end': 1799092740, 'seen': 1, 'delivered': [101]}}}),
+    'event_waits': (event_tabs_kept, {'tabs': {'栗栗花的大计划': {
+        'end': 1799092740, 'since': '2026-12-24', 'day': '2026-12-25', 'told': 3}}}),
     'tiers': (tiers, {'tiers': {'crisis': {'won': 4, 'lost': {'5': LOST}}}, 'fights': {}, 'unproven': {}}),
     'side_story': (side_story, {'day': server_day(), 'skipped': {'203004': {}}, 'tries': {'203004': 1}}),
     'buildings': (buildings, {
