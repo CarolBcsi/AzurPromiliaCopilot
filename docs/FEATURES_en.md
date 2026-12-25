@@ -122,7 +122,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - The game raises the map level afterwards. By default APC sets it back.
 
 **World Bosses** (off by default)
-- Fights the 7 bosses of the open world every day, once each by default and up to 5 times ("Clears Per Boss"). The count is shared with Kibo Star-Link.
+- Fights the 7 bosses of the open world every day, once each by default and up to 5 times ("Clears Per Boss"). The count is shared with Kibo Star-Link, and your own kills count too.
 - Defeats them, or weakens and star-links them until it has enough of a kind, or only looks for special ones.
 - A special one is never attacked: APC leaves and sends a screenshot.
 - A boss that beats the team is left for the day, after two such days for a week. Bosses the story still closes off are skipped.

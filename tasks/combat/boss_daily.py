@@ -91,9 +91,9 @@ def _parse_day(text):
 class BossDailyState:
     """
     Persistent per-config state for `BossDaily` (`config/<name>.boss_daily_state.json`):
-    - Daily losses per boss (`losses`, resets at 04:00 UTC+8 / 05:00 JST)
+    - Daily losses per boss (`losses`, and `beaten` of them by the boss, resets at 04:00 UTC+8 / 05:00 JST)
     - Daily skips per boss (`skipped`: `'shiny'`, `'unreachable'`, `'looked'`, resets at 04:00)
-    - Multi-day failure tracking (`last_max_loss_day`, `paused_until`): hitting `max_losses` on two consecutive
+    - Multi-day failure tracking (`last_max_loss_day`, `paused_until`): `max_losses` lost fights on two consecutive
       server days pauses that boss for 7 days; any win clears the streak.
     """
 
@@ -104,12 +104,13 @@ class BossDailyState:
         if not isinstance(data, dict):
             data = {}
         self.date = str(data.get('date') or '')
-        self.losses = {}
-        for k, v in (data.get('losses') or {}).items():
-            try:
-                self.losses[int(k)] = max(int(v), 0)
-            except (TypeError, ValueError):
-                continue
+        self.losses, self.beaten = {}, {}
+        for name, counts in (('losses', self.losses), ('beaten', self.beaten)):
+            for k, v in (data.get(name) or {}).items():
+                try:
+                    counts[int(k)] = max(int(v), 0)
+                except (TypeError, ValueError):
+                    continue
         self.skipped = {}
         for k, v in (data.get('skipped') or {}).items():
             try:
@@ -147,7 +148,7 @@ class BossDailyState:
         today = server_day(now)
         if self.date != today:
             self.date = today
-            self.losses = {}
+            self.losses, self.beaten = {}, {}
             self.skipped = {}
             self.unreachable = {}
         today_d = _parse_day(today)
@@ -200,8 +201,8 @@ class BossDailyState:
         Record one loss for `boss_id`.
 
         Args:
-            beaten (bool): The boss was too strong (`retreat` / `timeout`). A star-link that came to nothing ends its
-                tries of the day too, but two such days do not pause the boss for a week
+            beaten (bool): The boss was too strong (`retreat` / `timeout`). A star-link that came to nothing is one of
+                the tries of the day too, but only `max_losses` fights lost to it on two days pause it for a week
 
         Returns:
             tuple[int, bool, str]: `(losses_today, skipped_today, paused_until_str)`
@@ -211,9 +212,10 @@ class BossDailyState:
         cap = max(int(max_losses), 1)
         count = self.losses.get(bid, 0) + 1
         self.losses[bid] = count
+        self.beaten[bid] = self.beaten.get(bid, 0) + bool(beaten)
         if count < cap:
             return count, False, ''
-        if not beaten:
+        if self.beaten[bid] < cap:
             return count, True, ''
 
         today = self.date
@@ -235,6 +237,7 @@ class BossDailyState:
             'version': 1,
             'date': self.date,
             'losses': {str(k): v for k, v in sorted(self.losses.items())},
+            'beaten': {str(k): v for k, v in sorted(self.beaten.items())},
             'skipped': {str(k): v for k, v in sorted(self.skipped.items())},
             'unreachable': {str(k): v for k, v in sorted(self.unreachable.items())},
             'last_max_loss_day': {str(k): v for k, v in sorted(self.last_max_loss_day.items())},

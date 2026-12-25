@@ -1120,6 +1120,9 @@ class KiboFarmMixin(WalkLimitMixin):
         self.farm_near_only = False
         if self.farm_is_at_spot(spot):
             return True
+        if spot.kind == 'boss':
+            # Out on the walk up to it, the own kibo attacks before she has read what stands there
+            self.kibo_follower_away()
         threshold = 10.0 if spot.kind == 'boss' else self.STOP_THRESHOLD
         height = (
             (getattr(spot.boss, 'height', None) or None)

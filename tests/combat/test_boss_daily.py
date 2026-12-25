@@ -15,6 +15,7 @@ from tasks.combat.boss_daily import (
 from tasks.combat.field import FieldWorldGuard
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, FarmState
+from tasks.kibo.kibo import KiboCatch
 from tasks.world.keywords import WorldBoss
 
 
@@ -467,12 +468,6 @@ def _panel_reads(runner, monkeypatch, reads):
     monkeypatch.setattr(runner, 'farm_goto_spot', lambda spot: runner.bigmap_on_teleport(spot.teleport) is not False)
 
 
-def _sweep(runner, clock, bosses, clears, **kwargs):
-    return runner.boss_daily_sweep(
-        boss_names=[f'WorldBoss_{b}' for b in bosses], clears_per_boss=clears, now_fn=lambda: clock[0],
-        sleep_fn=lambda sec: clock.__setitem__(0, clock[0] + sec), **kwargs)
-
-
 @pytest.mark.parametrize('round_one_only', [False, True])
 @pytest.mark.parametrize('read, clears, fights', [
     (5, 1, 1), (None, 1, 1),
@@ -484,7 +479,8 @@ def test_clears_by_hand_count_by_the_panel(tmp_path, monkeypatch, read, clears, 
     runner, _, daily, _, _, visits = _make_runner(tmp_path, monkeypatch, {}, clock)
     reads = {1001001: [read]}
     _panel_reads(runner, monkeypatch, reads)
-    assert _sweep(runner, clock, [1001001], clears, round_one_only=round_one_only) == fights
+    assert _sweep(runner, clock, ('WorldBoss_1001001',), clears_per_boss=clears,
+                  round_one_only=round_one_only) == fights
     assert len(visits) == fights and not reads[1001001]
     assert runner.boss_daily_all_done is True
     assert daily.count(1001001, now=clock[0]) == max(clears, BOSS_DAILY_LIMIT - (5 if read is None else read))
@@ -494,7 +490,8 @@ def test_round_one_is_over_for_a_boss_beaten_by_hand(tmp_path, monkeypatch):
     clock = [_ts(2026, 12, 25)]
     runner, _, daily, _, _, visits = _make_runner(tmp_path, monkeypatch, {}, clock)
     _panel_reads(runner, monkeypatch, {1001001: [4], 1001002: [5]})
-    assert _sweep(runner, clock, [1001001, 1001002], 3, round_one_only=True) == 1
+    bosses = ('WorldBoss_1001001', 'WorldBoss_1001002')
+    assert _sweep(runner, clock, bosses, clears_per_boss=3, round_one_only=True) == 1
     assert [v[0] for v in visits] == [1001002] and runner.boss_daily_all_done is False
     assert daily.count(1001001, now=clock[0]) == daily.count(1001002, now=clock[0]) == 1
 
@@ -505,7 +502,7 @@ def test_the_game_is_asked_again_after_nobody_was_there(tmp_path, monkeypatch):
         tmp_path, monkeypatch, {1001001: [BossCatchOutcome(status='none')]}, clock)
     reads = {1001001: [5, 0]}
     _panel_reads(runner, monkeypatch, reads)
-    assert _sweep(runner, clock, [1001001], 1) == 0
+    assert _sweep(runner, clock, ('WorldBoss_1001001',)) == 0
     assert len(visits) == 1 and not reads[1001001]
     assert runner.boss_daily_all_done is True
 
@@ -514,14 +511,46 @@ def test_an_absent_boss_does_not_hold_up_round_two(tmp_path, monkeypatch):
     clock = [_ts(2026, 12, 25)]
     absent = [BossCatchOutcome(status='none') for _ in range(9)]
     runner, state, daily, _, _, visits = _make_runner(tmp_path, monkeypatch, {1001001: absent}, clock)
-    bosses = [1001001, 1001002]
+    bosses = ('WorldBoss_1001001', 'WorldBoss_1001002')
     # Round 1: looked for twice, then the turn goes on to the other tasks, not to sleep until its next look
-    assert _sweep(runner, clock, bosses, 2, round_one_only=True) == 1
+    assert _sweep(runner, clock, bosses, clears_per_boss=2, round_one_only=True) == 1
     assert [v[0] for v in visits].count(1001001) == 2
     assert runner.boss_daily_next is None and runner.boss_daily_all_done is False
     # The next turn: still no clear of it, and the other one gets its second
-    assert _sweep(runner, clock, bosses, 2, round_one_only=True) == 1
+    assert _sweep(runner, clock, bosses, clears_per_boss=2, round_one_only=True) == 1
     assert daily.count(1001002, now=clock[0]) == 2
     # Now it is the only one left, and waited for
     assert runner.boss_daily_next == pytest.approx(state.ready['boss:1001001'], abs=1)
     assert [v[0] for v in visits].count(1001001) == 2
+
+
+@pytest.mark.parametrize('second, paused', [(True, '2027-01-01'), (False, '')])
+def test_only_lost_fights_pause_for_a_week(tmp_path, second, paused):
+    cfg = _DummyConfig()
+    file = ConfigFile(cfg, 'boss_daily_state', folder=str(tmp_path))
+    for now, expected in ((_ts(2026, 12, 24), ''), (_ts(2026, 12, 25), paused)):
+        assert BossDailyState(file, now=now).record_loss(1001004, now=now) == (1, False, '')
+        state = BossDailyState(file, now=now)
+        state.record_loss(1001004, now=now)
+        # The count is kept between two runs of a day
+        state.save()
+        state = BossDailyState(file, now=now)
+        # A retreat and a missed star-link end the day as two retreats do
+        assert state.record_loss(1001004, now=now, beaten=second) == (2, True, expected)
+        assert state.skip_reason(1001004, now=now)
+        state.save()
+
+
+@pytest.mark.parametrize('kind, looks', [('boss', ['away', 'walk']), ('fight', ['walk'])])
+def test_the_own_kibo_is_put_away_before_the_walk_to_a_boss(monkeypatch, kind, looks):
+    runner = BossDaily.__new__(BossDaily)
+    calls = []
+    monkeypatch.setattr(runner, 'farm_is_at_spot', lambda spot: False)
+    monkeypatch.setattr(runner, 'kibo_follower_away', lambda: calls.append('away'))
+    monkeypatch.setattr(runner, 'kibo_goto', lambda *args, **kwargs: calls.append('walk') or True)
+    boss = WorldBoss.instances[1001004]
+    spot = SimpleNamespace(kind=kind, boss=boss, plane=boss.plane_id, position=boss.position[:2], detail='')
+    assert runner.farm_goto_spot(spot) is True
+    assert calls == looks
+    # The kibo farm walks the same way
+    assert BossDaily.farm_goto_spot is KiboCatch.farm_goto_spot
