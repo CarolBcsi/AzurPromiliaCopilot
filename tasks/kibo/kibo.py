@@ -157,6 +157,8 @@ class KiboCatch(
     kibo_sighted_plate = None
     # If the look round at the last spot of the farm or the collection found one
     kibo_spot_sighted = False
+    # If the last look of the collection found an HP bar instead: a kibo of the camp, or an enemy beside an empty one
+    kibo_spot_bar = False
     # Level of the kibo in front by its plate and the tables, 0 if not known, see kibo_beatable()
     kibo_level = 0
     # {(plane, species id): the slot a catch of it ended with}, 'cheapest' starts there the next time

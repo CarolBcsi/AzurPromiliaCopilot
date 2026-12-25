@@ -344,6 +344,23 @@ class TestRun:
         # Nobody there, or she is down: one look
         assert visit(('none', False, 0)) == 'none' and visit(('none', True, 1)) == 'missed'
 
+    @pytest.mark.parametrize('result', ['none', 'refused'])
+    def test_a_bar_that_star_link_does_not_select(self, tmp_path, stops, result):
+        # It may be an enemy beside an empty camp: one try, and neither a missed visit nor an empty camp
+        run, state, tries = _Run(tmp_path, {}), FarmState(), []
+        run.kibo_collect_state = lambda: state
+        run.kibo_spot_bar, run.kibo_seen, run.knocked_out = True, False, 0
+        run.farm_wild_spot = lambda *args, **kwargs: tries.append(1) or result
+        state.missed['near'] = 1
+        before = time.time()
+        run.kibo_collect({SMALL, HEAVY})
+        assert len(tries) == 2 and state.missed == {'near': 1, 'far': 0} and not state.learned
+        assert all(before + EMPTY_RETRY <= ready <= time.time() + EMPTY_RETRY for ready in state.ready.values())
+        # A card flew before the mode shut again: that was a kibo
+        run.kibo_seen = True
+        if result == 'refused':
+            assert run.collect_visit(stops[0], card='cheapest', reserve=0, goal=1) == 'missed'
+
     def test_a_special_kibo_left_beside_the_stop(self, tmp_path, stops):
         run, state = _Run(tmp_path, {}), FarmState()
         run.kibo_collect_state = lambda: state

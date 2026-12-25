@@ -301,8 +301,8 @@ class KiboCollectMixin:
 
         Returns:
             str: 'caught' | 'none' (no wanted kibo in sight) | 'missed' | 'strong' (too strong for the team by its
-                plate) | 'special' (a special kibo was left here), or a result that ends the run: 'no_card' |
-                'card_unreadable' | 'box_full'
+                plate) | 'special' (a special kibo was left here) | 'bar' (something with an HP bar fights her and
+                star-link did not select it), or a result that ends the run: 'no_card' | 'card_unreadable' | 'box_full'
 
         Pages:
             in: page_main, at the stop
@@ -333,6 +333,10 @@ class KiboCollectMixin:
                 if full >= FULL_IN_ROW:
                     break
                 continue
+            if self.kibo_spot_bar and result in ('none', 'refused') and not self.kibo_seen and not self.knocked_out:
+                # A bar has no name, and a fight mostly keeps star-link mode shut: one try, 3 of 32 were a catch
+                result = 'bar'
+                break
             if result == 'none' and self.kibo_spot_sighted and not sighted and not self.knocked_out:
                 # A plate, and nothing came under the crosshair: it is here. A second aim is 40 s, the next stop minutes
                 logger.info('[KiboCollect] in sight and not selected, once more')
@@ -343,7 +347,7 @@ class KiboCollectMixin:
             return result
         if caught:
             return 'caught'
-        if result in ('strong', 'special'):
+        if result in ('strong', 'special', 'bar'):
             return result
         if result == 'none' and (sighted or self.kibo_spot_sighted):
             # Not an empty camp (live 12-25: 蓝角刺, 25 s of aiming, and it was booked as empty)
@@ -505,10 +509,12 @@ class KiboCollectMixin:
             unreached = 0
             result = self.collect_visit(stop, card=card, reserve=reserve, goal=goal)
             near_only = self.farm_near_only and result == 'none'
-            if not near_only and result != 'special':
+            # Beside a special kibo, and with a bar that may be an enemy's, nothing is known of the kibo of the stop
+            unknown = result in ('special', 'bar')
+            if not near_only and not unknown:
                 state.learn(stop, result != 'none', refill=stop.reborn_seconds)
             missed = state.missed.get(stop.key, 0)
-            if result != 'special':
+            if not unknown:
                 missed = missed + 1 if result == 'missed' else 0
             if result == 'strong':
                 # The team may have grown by tomorrow
@@ -518,8 +524,10 @@ class KiboCollectMixin:
             if result == 'caught':
                 state.wait_respawn(stop, stop.back(now))
             elif result == 'special':
-                # Nothing is thrown beside it for so long, and it says nothing about the kibo of the stop
+                # Nothing is thrown beside it for so long
                 state.wait_kibo(stop, now + LEFT_SECONDS)
+            elif result == 'bar':
+                state.wait_kibo(stop, now + EMPTY_RETRY)
             else:
                 state.wait_kibo(stop, now + (MISSED_RETRY if missed == 1 else EMPTY_RETRY))
             if near_only:
