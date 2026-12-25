@@ -12,7 +12,7 @@ from tasks.home.loop.catalog import (
 from tasks.home.loop.day import loop_day, week_start
 from tasks.home.loop.economy import (
     WEEK_SALES, DayPlan, HomeStock, SaleRule, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start,
-    sale_rules, simplex, table_hours, table_use, wait_days)
+    goods_made, next_week, sale_rules, sell_early, simplex, table_hours, table_use, wait_days)
 from tasks.home.loop.state import HomeState
 
 HOUR = 3600
@@ -190,18 +190,47 @@ class TestVisit:
         assert sale_rules(home, small, PLAN, held={TOY: 500}) == {}
 
     def test_sale_before_the_week_ends(self, small):
-        # what waits and a week of the plan fill the next week to the last coin: 100 more than that
-        price, week = small.best_price(TOY), 7 * 120
-        fits = int(WEEK_SALES / price) - week
-        home = HomeStock(stock={TOY: 60 + fits + 100}, week_hour=149)
-        assert sale_rules(home, small, PLAN) == {TOY: SaleRule(fits + 100, 0)}
+        # what waits and what was really made in a week fill the next one to the last coin: 100 more than that
+        price = small.best_price(TOY)
+        rules = {TOY: SaleRule(int(WEEK_SALES / price) - 7 * 120 + 100, 0)}
+        home, count = HomeStock(week_hour=149), rules[TOY].marked_up
+        week = next_week(rules, home, small, {'t': 4 * 120}, {}, 4)
+        assert week.made == 120 * price and 99 * price < week.over <= 100 * price
+        assert sell_early(rules, home, small, week) == rules
         home.week_hour = 151
-        assert sale_rules(home, small, PLAN) == {TOY: SaleRule(fits + 100, pytest.approx(100, abs=1))}
+        assert sell_early(rules, home, small, week) == {TOY: SaleRule(count, pytest.approx(100, abs=1))}
+        assert 'too much' in str(week)
         # as far as this week has room
         home.sold = WEEK_SALES - 10 * small.price[TOY]
-        assert sale_rules(home, small, PLAN) == {TOY: SaleRule(fits + 100, 10)}
+        assert sell_early(rules, home, small, week) == {TOY: SaleRule(count, 10)}
         home.sold = WEEK_SALES
-        assert sale_rules(home, small, PLAN) == {TOY: SaleRule(fits + 100, 0)}
+        assert sell_early(rules, home, small, week) == rules
+
+    def test_the_plan_does_not_decide_the_week(self, small):
+        # live 12-25: the plan promised 1.37 million a day, by Friday the week had sold 1.5 million. A plan above the
+        # limit sold the whole stock at the base price, at a measured 400,000 a day it has room
+        rules = {TOY: SaleRule(8000, 0)}
+        home = HomeStock(week_hour=160, sold=1_520_129)
+        week = next_week(rules, home, small, {'t': 3000 * 3}, {}, 3)
+        assert round(week.made) == 405000 and week.over == 0
+        assert sell_early(rules, home, small, week) == rules and 'it fits' in str(week)
+        # not measured for long enough: nothing goes early, however much waits
+        rules = {TOY: SaleRule(10 ** 6, 0)}
+        week = next_week(rules, home, small, {'t': 10 ** 6}, {}, 2.9)
+        assert week.made is None and sell_early(rules, home, small, week) == rules
+        assert '2.9 of 3 days' in str(week)
+
+    def test_goods_made(self, small):
+        price = small.best_price(TOY)
+        # still in the rows, the ingots are no good for sale, a recipe that is gone, and what the orders took
+        home = HomeStock(rows={WORKSHOP: [('t', 40), ('t', 10)], FURNACE: [('i', 99)]})
+        begun = {'t': 250, 'i': 500, 'x': 9}
+        assert goods_made(home.rows, small, begun, {TOY: 60}) == pytest.approx(140 * price)
+        assert goods_made(home.rows, small, {'t': 30}, {}) == 0
+        assert goods_made(home.rows, small, {'t': 100}, {TOY: 500}) == 0
+        # a whole week: the rows were full at its start as well
+        assert next_week({}, home, small, begun, {TOY: 60}, 5).made == pytest.approx(140 * price / 5)
+        assert next_week({}, home, small, begun, {TOY: 60}, 6.5).made == pytest.approx(190 * price / 6.5)
 
     def test_furthest_behind_first(self, small):
         home = HomeStock(stock={WHEAT: 400, ORE: 1000, INGOT: 40}, free={POT: 4, FURNACE: 4, WORKSHOP: 4})

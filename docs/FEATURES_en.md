@@ -197,7 +197,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - It also names a mine without a kibo and what that costs a day. The daily report shows the real income beside the planned one.
 - A dry run clicks and spends nothing. The homestead tasks and the coin guide run as before.
 - "Run" (experimental; production, cooking, milling and the sale of marked-up goods have all run in the game): rows left free by orders, star bond cards and saddles are filled by the plan of the day; cooking and milling follow it as well. With "Sell boosted finished goods" on, handicrafts and gold dishes are sold by it too: what is marked up today goes, the rest waits for its day.
-- What waited for days without a mark-up goes at the base price. So does what next week has no room for, if this week's allowance would be left over. The dish picked for cooking and the foods allowed on the table are not sold.
+- What waited for days without a mark-up goes at the base price. So does, before the week ends, what next week's allowance has no room for, judged by what was really made in the last days. The dish picked for cooking and the foods allowed on the table are not sold.
 - The food table is kept fuller than in the other modes, with one full table of food in reserve. If the table would run empty before the next visit, it comes back as soon as the food is cooked.
 - Farming stays with the mode you use now.
 

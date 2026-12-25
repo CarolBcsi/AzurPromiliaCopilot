@@ -5,6 +5,7 @@ with the mode off nothing is written.
 The first base of a home task: each method reads through the chore it wraps and passes its result on unchanged.
 """
 import time
+from collections import Counter
 from datetime import timedelta
 
 from alasio.logger import logger
@@ -15,7 +16,7 @@ from module.config.config_file import ConfigFile
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
 from tasks.home.building import idle_stations
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeLaborType
-from tasks.home.loop.catalog import CRAFT_SATIETY, base_key, food_boost, item_products, recipe_key
+from tasks.home.loop.catalog import CRAFT_SATIETY, base_key, by_base, food_boost, item_products, recipe_key
 from tasks.home.loop.daily import HomeDaily, game_days
 from tasks.home.loop.day import MINED, item_name, loop_day
 from tasks.home.loop.economy import BASE_SATIETY
@@ -61,6 +62,8 @@ class HomeLoopNotes:
     loop_began = 0.
     # Home coins of the sales and orders of this visit
     loop_income = 0
+    # Item key -> pieces the orders of this visit took
+    loop_handed = {}
     # The week's sales counter: as the last visit left it, None if never read, and now
     loop_week = None
     # Hours of the game day the table was at 0
@@ -89,6 +92,7 @@ class HomeLoopNotes:
         self.loop_state = None
         self.loop_station = 0
         self.loop_income = 0
+        self.loop_handed = Counter()
         self.loop_week = None
         self.loop_came = None
         self.loop_planned = None
@@ -274,7 +278,8 @@ class HomeLoopNotes:
         return loop_day(state, now, placed=self.loop_placed(), plots=self.loop_plots(),
                         player_level=known_player_level(self.config, default=0),
                         hours=horizon_hours(state.gaps()), began=self.loop_begun, keep=self.loop_kept(),
-                        foods=self.loop_foods(), ranks=self.loop_ranks(), own=self.loop_own_food())
+                        foods=self.loop_foods(), ranks=self.loop_ranks(), own=self.loop_own_food(),
+                        measured=HomeDaily(self.config).measured(now, self.loop_begun, self.loop_handed))
 
     def loop_group_on(self, task, group):
         """If the task and the group of a chore are on"""
@@ -309,7 +314,8 @@ class HomeLoopNotes:
                 before[outlook.building] = (outlook.name, int(last['until']), last.get('cause', 'not_visited'),
                                             last.get('stops_by', ''))
         daily.count(now, before, table_empty=daily.satiety == 0 and self.loop_came == 0, income=self.loop_income,
-                    planned=planned, eaten=self.loop_eaten)
+                    planned=planned, eaten=self.loop_eaten, ran=loop_mode(self.config) == 'run',
+                    begun=self.loop_begun, handed=self.loop_handed)
         daily.satiety = state.count('satiety')
         daily.save(plan)
         self.loop_empty = daily.day(game_days(now, now + 1)[0][0])['table_empty_h']
@@ -421,22 +427,23 @@ class HomeLoopNotes:
     def order_submit_one(self, button):
         # the income is summed from what the pages say of each order and sale: from a million on the balance shows 1m,
         # so it tells no rise
-        coins = 0 if self.loop_state is None else self.loop_order_coins(button)
+        order = None if self.loop_state is None else self.loop_order(button)
         done = super().order_submit_one(button)
-        if done:
-            self.loop_income += coins
+        if done and order is not None:
+            self.loop_income += sum(amount for _, item, amount in order.reward if item == HOME_COIN)
+            self.loop_handed.update(by_base({key_of(ref): ref[2] for ref in order.needs}))
         return done
 
-    def loop_order_coins(self, button):
+    def loop_order(self, button):
         """
         Returns:
-            int: Home coins the order of a 提交订单 button pays, 0 if its card is not read
+            HomeOrder | None: The order of a 提交订单 button, None if its card is not read
         """
         for x, y, order, _, _ in self.order_cards():
             if abs(button.area[0] - x) <= 12 and abs(button.area[1] - y - ORDER_SUBMIT_DY) <= 12:
-                return sum(amount for _, item, amount in order.reward if item == HOME_COIN)
-        logger.warning('The order handed in is not read, its coins are missing in the income')
-        return 0
+                return order
+        logger.warning('The order handed in is not read, its coins and pieces are missing in the record')
+        return None
 
     def sale_one(self, offer, used):
         sold = super().sale_one(offer, used)

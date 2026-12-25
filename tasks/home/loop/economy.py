@@ -33,6 +33,10 @@ WEEK_END = 18
 WEEK_HOURS = 168
 # A good waits for a marked-up day until one had this chance to come
 WAIT_SURE = 0.9
+# Days of measured production without which nobody knows if the next week has room
+MEASURED_LEAST = 3
+# From so many on the measured days are a whole week, HomeDaily.measured() has six of them and today
+MEASURED_WHOLE = 6
 # Open orders whose chains are started first
 ORDERS_FIRST = 4
 
@@ -300,9 +304,37 @@ def food_to_lay(home, catalog, plan, hours):
 
 @dataclass(frozen=True)
 class SaleRule:
-    """What may go of a good: on a marked-up day, and on another"""
+    """What may go of a good: on a marked-up day, and on another with the reason, for the log"""
     marked_up: int
     usual: int
+    why: str = field(default='', compare=False)
+
+
+@dataclass
+class NextWeek:
+    """What the sales of the next week have to take. The measured production decides: the plan of 12-25 said 1.37
+    million coins a day and the whole week had sold 1.5 million by Friday"""
+    # Coins of the goods that wait for their marked-up day
+    waiting: float = 0.
+    # Coins a day of the goods that are really made, None if measured for less than MEASURED_LEAST days
+    made: 'float | None' = None
+    # Days measured
+    days: float = 0.
+
+    @property
+    def over(self):
+        """float: Coins the limit has no room for, 0 while the production is not known"""
+        return 0. if self.made is None else max(self.waiting + 7 * self.made - WEEK_SALES, 0.)
+
+    def __str__(self):
+        text = f'{self.waiting:.0f} coins of goods wait'
+        if self.made is None:
+            return f'{text}, production measured for {self.days:.1f} of {MEASURED_LEAST} days: nothing goes early'
+        text += (f' + 7 x {self.made:.0f} made a day (measured, {self.days:.1f} days) = '
+                 f'{self.waiting + 7 * self.made:.0f} of {WEEK_SALES}: ')
+        if not self.over:
+            return text + 'it fits, nothing goes early'
+        return text + f'{self.over:.0f} too much, that goes at the base price in the last {WEEK_END} h of this week'
 
 
 def wait_days(chance):
@@ -319,9 +351,8 @@ def wait_days(chance):
 def sale_rules(home, catalog, plan, held=None):
     """
     A marked-up good goes at once, another waits for its day: a stock costs nothing, 1 to 4 of the 7 行情 mark it up and
-    that is worth a third. It goes at the base price once it waited wait_days(), so no stock grows for ever, and in the
-    last hours of the week if what waits and a week of the plan do not fit in the next one, as far as this one has
-    room. What recipes and the table use is not sold: a rate of theirs takes it.
+    that is worth a third. It goes at the base price once it waited wait_days(), so no stock grows for ever. What
+    recipes and the table use is not sold: a rate of theirs takes it. The end of the week is up to sell_early().
 
     Args:
         home (HomeStock):
@@ -334,10 +365,6 @@ def sale_rules(home, catalog, plan, held=None):
     """
     held = held or {}
     used = {item for recipe in catalog.recipes.values() for item, _ in recipe.materials}
-    made = defaultdict(float)
-    for key, amount in plan.rate.items():
-        recipe = catalog.recipes[key]
-        made[recipe.output] += amount * recipe.yields
     outputs = {recipe.output for recipe in catalog.recipes.values()}
     out = {}
     for item, stock in home.stock.items():
@@ -346,20 +373,82 @@ def sale_rules(home, catalog, plan, held=None):
         free = int(stock - max(held.get(item, 0), catalog.demand.get(item, 0)))
         if free <= 0:
             continue
-        waits = home.waited.get(item, 0) < wait_days(catalog.chance.get(item, 0))
-        out[item] = SaleRule(free, 0 if waits else free)
+        waited, limit = home.waited.get(item, 0), wait_days(catalog.chance.get(item, 0))
+        if waited < limit:
+            out[item] = SaleRule(free, 0)
+        else:
+            out[item] = SaleRule(free, free, f'waited {waited:.1f} of {limit:.1f} days' if limit else 'never marked up')
+    return out
+
+
+def goods_made(rows, catalog, begun, handed):
+    """
+    Args:
+        rows (dict[int, list[tuple[str, int]]]): HomeStock.rows
+        catalog (Catalog):
+        begun (dict[str, int]): Recipe key -> pieces started
+        handed (dict[str, int]): Item key -> pieces the orders took
+
+    Returns:
+        float: Coins of the goods that came into the stock for the sale: what was started, less what the rows still
+            make and what the orders took
+    """
+    made = defaultdict(float)
+    for queue in rows.values():
+        for key, amount in queue:
+            made[key] -= amount
+    goods = defaultdict(float)
+    for key, amount in begun.items():
+        recipe = catalog.recipes.get(key)
+        if recipe is not None and catalog.sold(recipe.output):
+            goods[recipe.output] += max(made[key] + amount, 0) * recipe.yields
+    return sum(max(amount - handed.get(item, 0), 0) * catalog.best_price(item) for item, amount in goods.items())
+
+
+def next_week(rules, home, catalog, begun, handed, days):
+    """
+    Args:
+        rules (dict[str, SaleRule]): sale_rules()
+        home (HomeStock):
+        catalog (Catalog):
+        begun (dict[str, int]): As goods_made() takes them, of these `days`
+        handed (dict[str, int]):
+        days (float): Measured
+
+    Returns:
+        NextWeek:
+    """
+    waiting = sum(rule.marked_up * catalog.best_price(item) for item, rule in rules.items() if not rule.usual)
+    if days < MEASURED_LEAST:
+        return NextWeek(waiting, None, days)
+    # over a whole week the rows were as full when it began: what they made then stands for what they still make now
+    rows = home.rows if days < MEASURED_WHOLE else {}
+    return NextWeek(waiting, goods_made(rows, catalog, begun, handed) / days, days)
+
+
+def sell_early(rules, home, catalog, week):
+    """
+    In the last hours of the week, as far as it has room, what the next one has none for goes at the base price.
+
+    Args:
+        rules (dict[str, SaleRule]): sale_rules()
+        home (HomeStock):
+        catalog (Catalog):
+        week (NextWeek):
+
+    Returns:
+        dict[str, SaleRule]:
+    """
+    out, over = dict(rules), week.over
     if home.week_hour < WEEK_HOURS - WEEK_END:
         return out
-    waiting = [item for item, rule in out.items() if not rule.usual]
-    over = sum(out[item].marked_up * catalog.best_price(item) for item in waiting) - WEEK_SALES
-    over += 7 * sum(amount * catalog.best_price(item) for item, amount in made.items() if catalog.sold(item))
     room = WEEK_SALES - home.sold
     # the ones that wait the longest first
-    for item in sorted(waiting, key=catalog.chance.get):
+    for item in sorted((item for item, rule in rules.items() if not rule.usual), key=catalog.chance.get):
         price = catalog.price[item]
         pieces = min(math.ceil(over / catalog.best_price(item)), int(room // price), out[item].marked_up)
         if pieces > 0:
-            out[item] = SaleRule(out[item].marked_up, pieces)
+            out[item] = SaleRule(out[item].marked_up, pieces, 'no room in the next week, see LoopNextWeek')
             over -= pieces * catalog.best_price(item)
             room -= pieces * price
     return out

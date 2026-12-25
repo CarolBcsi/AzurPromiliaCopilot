@@ -13,8 +13,8 @@ from tasks.home.keywords import HomeBuilding, HomeOrder, HomeSeed
 from tasks.home.loop.catalog import Catalog, base_key, by_base, home_catalog, recipe_key
 from tasks.home.loop.daily import game_days
 from tasks.home.loop.economy import (
-    DayPlan, HomeStock, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start, sale_rules, table_hours,
-    table_use)
+    DayPlan, HomeStock, NextWeek, day_plan, food_to_lay, food_to_make, next_week, owe, pick_orders, rows_to_start,
+    sale_rules, sell_early, table_hours, table_use)
 from tasks.home.loop.gather import coins_lost
 from tasks.home.loop.state import key_of
 from tasks.item.keywords import Item
@@ -42,6 +42,8 @@ class LoopDay:
     start: list = field(default_factory=list)
     began: list = field(default_factory=list)
     sales: dict = field(default_factory=dict)
+    # If the next week has room for what waits
+    week: NextWeek = field(default_factory=NextWeek)
     # Materials of the planned recipes that were never read
     blind: list = field(default_factory=list)
     # Ores of a mine that brought nothing for a day
@@ -80,6 +82,7 @@ class LoopDay:
         logger.attr('LoopBegan', [(name(k), n) for k, n in self.began])
         logger.attr('LoopSell', {name(k): f'{r.marked_up} marked up, else {r.usual}'
                                  for k, r in list(self.sales.items())[:SHOWN]})
+        logger.attr('LoopNextWeek', self.week)
         logger.attr('LoopBlind', f'{len(self.blind)}: {[name(k) for k in self.blind[:SHOWN]]}')
 
 
@@ -151,7 +154,7 @@ def food_coming(state, now, home, catalog, plan):
 
 
 def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None, foods=None,
-             ranks=None, own=frozenset()):
+             ranks=None, own=frozenset(), measured=({}, {}, 0.)):
     """
     Args:
         state (HomeState): Its day plan and credit are updated
@@ -165,6 +168,7 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
         foods (Iterable[int] | None): HomeFood ids the player allows on the table, any if None
         ranks (Container[int] | None): Levels of the orders goods are made for, all if None
         own (set[str]): Keys of the food the player keeps, it is not sold
+        measured (tuple[dict, dict, float]): HomeDaily.measured()
 
     Returns:
         LoopDay:
@@ -206,7 +210,9 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     for item, amount in (keep or {}).items():
         held[item] = held.get(item, 0) + amount
     out.feed = food_to_lay(home, catalog, plan, hours)
-    out.sales = sale_rules(home, catalog, plan, held)
+    rules = sale_rules(home, catalog, plan, held)
+    out.week = next_week(rules, home, catalog, *measured)
+    out.sales = sell_early(rules, home, catalog, out.week)
     out.catalog, out.stock, out.hours = catalog, home.stock, hours
     spare = {item: max(amount - (keep or {}).get(item, 0), 0) for item, amount in home.stock.items()}
     out.start = rows_to_start(replace(home, stock=spare), catalog, plan, state.credit, LEAD_HOURS,
