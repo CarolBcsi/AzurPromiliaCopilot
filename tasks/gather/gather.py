@@ -26,7 +26,7 @@ from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.gather.needs import load_needs
 from tasks.home.base import home_coin_guide
 from tasks.map.keywords import MapMarkerType, MapPlane
-from tasks.map.route.extra import reborn_egg_targets, reborn_fill, snap_egg_height
+from tasks.map.route.extra import nest_hatch_chances, reborn_egg_targets, reborn_fill, snap_egg_height
 from tasks.map.route.planner import plan_route
 from tasks.map.route.roads import OFFROAD
 from tasks.map.route.record import RouteRecord
@@ -46,6 +46,9 @@ OPTION_NEEDS = 'GatherNeeds'
 EGG_DYNAMIC_MERGE = 8.
 # Minimum bigmap icon similarity for dynamic egg markers: filters featureless-oval false positives (0.72-0.84)
 EGG_MARKER_SIMILARITY = 0.88
+# What any egg is worth, in first star-links of an average species. With 22 species missing (12-25) 7 of 100 eggs of
+# 弗利斯城邦 hatch one of them and 0.4 of 新芽山谷, where the whole egg time went
+EGG_VALUE = 0.01
 # Metres from an egg that count as arrived, its row shows within 1 m
 EGG_THRESHOLD = 0.8
 # Metres from it to stand at for another look: the row of an egg shows within 1 m and 112 degrees of where she
@@ -122,6 +125,22 @@ def egg_worth(target, record=None):
     """
     weight = min(record.weight(target), 1.) if record is not None else 1.
     return reborn_fill().get(target.region, 1.) * weight if target.reborn else weight
+
+
+def nest_values(planes, gains):
+    """
+    Args:
+        planes (iterable[int]):
+        gains (dict[int, float]): Species never star-linked -> what the first star-link is worth, open_gains()
+
+    Returns:
+        dict[int, float]: Map -> what an egg of its nests is worth, 1 for one that hatches nothing new
+    """
+    out = {}
+    for plane in planes:
+        new = sum(chance * gains.get(species, 0.) for species, chance in nest_hatch_chances(plane).items())
+        out[plane] = 1 + new / EGG_VALUE
+    return out
 
 
 def leg_value(leg, record=None, worth=None):
@@ -280,10 +299,20 @@ class Gather(World, GatherInteract):
             return None
         return self.route_run(plan, self.gather_stop, record=record, deadline=deadline, enough=enough)
 
+    def gather_egg_gains(self):
+        """
+        Returns:
+            dict[int, float]: Species never star-linked -> what the first star-link is worth, {} once there is none or
+                as long as nobody read the codex
+        """
+        from tasks.kibo.collector import open_gains
+        return open_gains(self.config)
+
     def gather_eggs(self, planes, record, deadline, guide=False):
         """
         The wild eggs of the chosen maps in one order, the legs with the most eggs to expect per minute first
-        whatever map they are on: map by map, the first one used up the whole time.
+        whatever map they are on: map by map, the first one used up the whole time. An egg that can hatch a species
+        never star-linked counts more (nest_values), hatched ones count for the 探索度 too.
 
         Args:
             guide (bool): 家园币攻略模式 goes map by map in the order of Gather.Planes, as its guide has it
@@ -301,14 +330,20 @@ class Gather(World, GatherInteract):
                 run = self.gather_targets(plane, targets, record, deadline, label='eggs')
                 eggs += run.done if run is not None else 0
             return eggs
+        values = nest_values(planes, self.gather_egg_gains())
+        if max(values.values(), default=1) > 1:
+            logger.attr('GatherEggValues', {MapPlane.find(plane).cn: round(v, 1) for plane, v in values.items()})
+
+        def worth(target, record=None):
+            return egg_worth(target, record) * (values[target.plane] if target.region in reborn_fill() else 1)
         legs = []
         for plane in planes:
             # Known planes already have all 98 3D reborn nests; skip multi-minute bigmap scan there
             targets = self.gather_egg_targets(plane, scan_bigmap=not reborn_egg_targets(plane))
-            plan = self.gather_plan(plane, targets, record, label='eggs', worth=egg_worth)
+            plan = self.gather_plan(plane, targets, record, label='eggs', worth=worth)
             if plan is not None:
                 legs += [(plan, leg) for leg in plan.legs]
-        legs.sort(key=lambda pair: leg_value(pair[1], record, egg_worth), reverse=True)
+        legs.sort(key=lambda pair: leg_value(pair[1], record, worth), reverse=True)
         logger.attr('GatherEggLegs', [f'{MapPlane.find(plan.plane).cn} {leg.teleport.cn} x{len(leg.targets)}'
                                       for plan, leg in legs[:5]])
         eggs = 0
