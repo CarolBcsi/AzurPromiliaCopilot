@@ -3,7 +3,7 @@
  "scene": 701,
  "data": "client 1.0.1, resources 2868078.35614636.35614636.35614636.35614636; ja-JP texts from client jp-android-1.0.0, resources 3538220.35381905.3538220.35381905",
  "columns": ["x", "z", "y", "id", "spawner", "region", "ref"],
- "ref": {"enemy_fixed": "world_enemy_group id", "enemy_random": "world_enemy_group id", "boss": "world_enemy_group id", "kibo": "KiboSpecies id", "kibo_egg": "KiboEgg id, 0 where the egg model is shared by several eggs", "other categories": "world_filter_mark id of the object (Teleport, CollectionBuilding marker ...), 0 if none"},
+ "ref": {"enemy_fixed": "world_enemy_group id", "boss": "world_enemy_group id", "enemy_random": "world_enemy_group_random id, the camp draws its group from the lists of the row", "kibo": "KiboSpecies id", "kibo_egg": "KiboEgg id, 0 where the egg model is shared by several eggs", "other categories": "world_filter_mark id of the object (Teleport, CollectionBuilding marker ...), 0 if none"},
  "counts": {"bush": 7, "fruit": 11, "kibo": 7, "npc": 38, "ore": 41, "other": 11, "portal": 1, "quest": 27, "stone": 27, "tree": 14},
  "reborn_rules": {"1|<s>": "back <s> seconds after it was taken (WORT_FINISH)", "2": "back at the daily reset, 04:00 server time (WORT_DAILY)", "5|1|<h>": "back at the daily reset after it was taken (WORT_FINISH_DAILY)", "6|<s>": "monsters: back <s> seconds after they were defeated"},
  "reborn": {"10566": "1|86400", "10567": "1|86400", "10568": "1|86400", "10658": "1|86400", "10659": "1|86400", "10666": "1|86400", "10667": "1|86400", "10668": "1|86400", "10669": "1|86400", "11004": "1|86400", "11091": "1|86400", "11191": "2", "11220": "2"},

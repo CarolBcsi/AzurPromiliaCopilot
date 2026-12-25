@@ -14,8 +14,8 @@ KiboCatch:
     TimeLimit:
       value: 20
       range: 5~120
-    # Codex mode: while the codex lacks a species that 新芽山谷 only has from map level II on, the hunt puts the map at
-    # II and back afterwards (stronger wild enemies there, Lv.35-70). Needs 群星的试炼·一 done
+    # Codex mode: 新芽山谷 at map level II for the hunt, and back afterwards (wild enemies Lv.35-70 there), while the codex
+    # lacks a species with a camp at II and none at I. By the tables of 1.0.1 there is none once 群星的试炼·一 is done
     CodexHunt: false
     Species:
       value: any
@@ -78,7 +78,7 @@ KiboCollect:
     # The wild nests of the chosen maps, close to a stop and in the time left after the last one, as long as their eggs
     # can hatch a species that was never star-linked
     WildEggs: true
-    # The species only a world boss gives (环影猴, 暗夜守望者): weaken and star-link it, until each was linked once
+    # The species only a world boss gives (环影猴, 铁鬃霸主): weaken and star-link it, until each was linked once
     Bosses: false
     # Cards of a kind left for KiboCatch and the player, apart from the reserve of KiboCatch
     CardReserve:

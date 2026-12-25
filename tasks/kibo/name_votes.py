@@ -65,11 +65,14 @@ def species_near(plane, position, level=0):
         level (int): As read, 0 if unknown
 
     Returns:
-        set[int]: KiboSpecies ids with a fight there, at that level on one of the map levels
+        set[int]: KiboSpecies ids with a fight there, at that level on one of the map levels; of a camp with changing
+            kibo those of every list
     """
     if position is None:
         return set()
-    return {source.id for source in KiboSource.instances.values() for there, x, z, _, _, levels in source.fights
+    return {source.id for source in KiboSource.instances.values()
+            for (there, x, z), levels in [*((f[:3], f[5]) for f in source.fights),
+                                          *((f[:3], f[4]) for f in source.random_fights)]
             if there == plane and math.dist((x, z), position) <= NEAR_METRES
             and (not level or any(abs(level - known) <= NEAR_LEVELS for known in levels))}
 

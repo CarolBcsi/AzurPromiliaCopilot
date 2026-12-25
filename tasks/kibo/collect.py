@@ -40,10 +40,8 @@ from tasks.map.keywords import Teleport
 from tasks.map.route.target import RouteTarget
 from tasks.world.keywords import WorldBoss
 
-# Share of the camps with a kibo when the player comes by (live 12-17..12-21): 2 of 7 camps nobody had touched; the
-# random events of enemy_random were not counted, taken as the rarest
-OCCUPANCY = {'enemy_fixed': 0.3}
-OCCUPANCY_OTHER = 0.1
+# Share of the camps with a kibo when the player comes by (live 12-17..12-21): 2 of 7 camps nobody had touched
+OCCUPANCY = 0.3
 # Seconds of a look round
 LOOK_SECONDS = 10.
 # Seconds of the sweep for a kibo without a plate (PLATELESS_SPECIES), an empty stop takes them too
@@ -69,10 +67,11 @@ MISSED_VISITS = 3
 @dataclass
 class CollectStop(FarmSpot):
     """A stop of the collection; `species` is the one looked for first, `wants` all that may stand here"""
-    # KiboSpecies id -> camps here with that species, and -> kibo of it in them: all of a camp stand there at once
+    # KiboSpecies id -> camps here with that species, one that has it by day only is half a camp; and -> kibo of it in
+    # them: all of a camp stand there at once
     wants: dict = field(default_factory=dict)
     members: dict = field(default_factory=dict)
-    occupancy: float = 0.3
+    occupancy: float = OCCUPANCY
     # The landings nearest to it, the first one is `teleport`
     landings: tuple = ()
     # If the tables have it a little too strong for the team: after all others, the plate there decides
@@ -94,29 +93,31 @@ class CollectStop(FarmSpot):
         return -1.
 
 
-def _placements(species, planes):
+def _placements(species, planes, trial=None):
     """
     Returns:
-        dict: (plane, x, z) -> (kind, dict of all species standing there -> how many of it), of the placements of the
-            wanted species
+        dict: (plane, x, z) -> dict of all species standing there -> [CampFight.share, how many of it], of the
+            placements of the wanted species
     """
     out = {}
     for src in KiboSource.instances.values():
-        for plane, x, z, kind, group in (f[:5] for f in camp_fights(src)):
-            if plane in planes:
-                there = sum(m[1] for m in PACKS.get(group, ()) if m[0] == src.id) or 1
-                here = out.setdefault((plane, x, z), (kind, {}))[1]
-                here[src.id] = max(here.get(src.id, 0), there)
-    return {k: v for k, v in out.items() if species & set(v[1])}
+        for fight in camp_fights(src, trial):
+            if fight.plane in planes:
+                there = sum(m[1] for m in PACKS.get(fight.group, ()) if m[0] == src.id) or 1
+                here = out.setdefault(fight[:3], {}).setdefault(src.id, [0., 0.])
+                here[0] += fight.share
+                here[1] += fight.share * there
+    return {k: v for k, v in out.items() if species & set(v)}
 
 
-def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None):
+def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None, trial=None):
     """
     Args:
         species (iterable[int]): KiboSpecies ids with catches left to do
         locked (iterable[Teleport | int]): Teleports found locked
         planes (tuple[int]):
         teleports (iterable[Teleport]): All of the keywords if None
+        trial (bool | None): If 群星的试炼·一 is done, see camp_fights()
 
     Returns:
         list[CollectStop]: Where they stand, out of the fog, on a map with a usable landing
@@ -129,16 +130,16 @@ def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None):
     fog = fogged_regions(teleports, locked)
     heights = _camp_heights([p for p in planes if p in landings])
     groups = []
-    for (plane, x, z), (kind, there) in sorted(_placements(species, landings).items()):
+    for (plane, x, z), there in sorted(_placements(species, landings, trial).items()):
         for g in groups:
-            if g['plane'] == plane and g['kind'] == kind and math.dist(g['points'][0], (x, z)) <= SPOT_LINK:
+            if g['plane'] == plane and math.dist(g['points'][0], (x, z)) <= SPOT_LINK:
                 break
         else:
-            g = {'plane': plane, 'kind': kind, 'points': [], 'wants': {}, 'members': {}}
+            g = {'plane': plane, 'points': [], 'wants': {}, 'members': {}}
             groups.append(g)
         g['points'].append((x, z))
-        for s, count in there.items():
-            g['wants'][s] = g['wants'].get(s, 0) + 1
+        for s, (camps, count) in there.items():
+            g['wants'][s] = g['wants'].get(s, 0) + camps
             g['members'][s] = g['members'].get(s, 0) + count
     out = []
     for g in groups:
@@ -167,13 +168,12 @@ def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None):
             detail='/'.join(KiboSpecies.instances[s].cn for s in sorted(g['wants'])) + f' ({len(points)})',
             wants=g['wants'],
             members=g['members'],
-            occupancy=OCCUPANCY.get(g['kind'], OCCUPANCY_OTHER),
             landings=tuple(near),
         ))
     return out
 
 
-def stops_for_team(stops, team, map_levels):
+def stops_for_team(stops, team, map_levels, trial=None):
     """
     What the team can go to, by the tables and with the limits of KiboCatch (kibo_spots() in target.py).
 
@@ -181,6 +181,7 @@ def stops_for_team(stops, team, map_levels):
         stops (list[CollectStop]):
         team (int | None): Level of the weakest character, None if not known: then every stop stays
         map_levels (dict[int, int]): Map -> its level, a map that is not in it counts with the lowest it has
+        trial (bool | None): The one of collect_stops()
 
     Returns:
         list[CollectStop]: Without the species far above the team, and those without a plate above it at all
@@ -190,7 +191,7 @@ def stops_for_team(stops, team, map_levels):
     out = []
     for stop in stops:
         levels = {}
-        for camp in near_camps(stop.target):
+        for camp in near_camps(stop.target, trial=trial):
             level = camp.level(map_levels.get(stop.plane, 0))
             for s in camp.species:
                 levels[s] = min(level, levels.get(s, level))
@@ -224,14 +225,20 @@ def collect_value(stop, first, more, occupancy, travel=0., gains=None):
     return found / (travel + LOOK_SECONDS)
 
 
-def collect_blockers(species, stops):
+def collect_blockers(species, stops, trial=None):
     """
     Why a wanted species has no stop, for the report.
+
+    Args:
+        species (iterable[int]):
+        stops (list[CollectStop]):
+        trial (bool | None): The one of collect_stops()
 
     Returns:
         dict[int, str]: KiboSpecies id -> 'uncatchable' (not caught in the wild) | 'rare' (珍迹, see SpecialKibo.Rare) |
             'boss' (a world boss only) |
-            'locked' (its map or region is not open yet) | 'evolution' (nowhere in the world)
+            'locked' (its map or region is not open yet) | 'trial' (only after 群星的试炼·一) |
+            'evolution' (nowhere in the world)
     """
     served = {s for stop in stops for s in stop.wants}
     out = {}
@@ -244,8 +251,10 @@ def collect_blockers(species, stops):
             out[ident] = 'rare'
         elif any(is_boss_catchable(b) and b.pet == ident for b in WorldBoss.all()):
             out[ident] = 'boss'
-        elif src is not None and any(f[0] in HUNT_PLANES for f in src.fights):
+        elif src is not None and any(f[0] in HUNT_PLANES for f in (*src.fights, *camp_fights(src, trial))):
             out[ident] = 'locked'
+        elif trial is False and camp_fights(src, True):
+            out[ident] = 'trial'
         else:
             out[ident] = 'evolution'
     return out
@@ -479,10 +488,11 @@ class KiboCollectMixin:
         """
         species = set(species)
         first, more = self.kibo_collect_wanted(species, goal)
-        stops = collect_stops(first | more, locked=self.collect_locked(), planes=planes)
+        self.kibo_trial = self.kibo_trial_done() if first or more else None
+        stops = collect_stops(first | more, locked=self.collect_locked(), planes=planes, trial=self.kibo_trial)
         self.kibo_team = team_level(self.config)
         self.kibo_map_levels = {plane: self.kibo_map_level(plane) for plane in sorted({s.plane for s in stops})}
-        stops = stops_for_team(stops, self.kibo_team, self.kibo_map_levels)
+        stops = stops_for_team(stops, self.kibo_team, self.kibo_map_levels, trial=self.kibo_trial)
         start = len(first)
         logger.hr(f'Kibo collect: {len(species) - start} / {len(species)} caught once, {len(more)} below {goal}, '
                   f'{len(stops)} stops', level=2)

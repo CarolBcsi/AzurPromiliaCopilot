@@ -9,9 +9,10 @@ from assets.trial.asset import GUIDE_MAP_LEVEL, LEVEL_CURRENT, LEVEL_ENABLE
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from module.exception import GameStuckError
+from tasks.base import account
 from tasks.map.keywords import MapPlane
 from tasks.story import side_journal
-from tasks.trial.level import MAP_LEVELS, MapLevelRecord, level_name, map_level_species
+from tasks.trial.level import MAP_LEVELS, MapLevel, MapLevelRecord, level_name
 from tasks.trial.trial import WorldTrial, trial_goal, trial_quests
 
 
@@ -38,13 +39,6 @@ class TestData:
         assert min(MAP_LEVELS[101000]) == 2
         assert level_name(3) == 'III' and level_name(0) == '0'
 
-    def test_species(self):
-        assert map_level_species(100000, 1) == set()
-        species = map_level_species(100000, 2)
-        assert len(species) == 12 and 500004 in species
-        assert map_level_species(100000, 3) == species
-        assert map_level_species(101000, 3) == set()
-
 
 class TestRecord:
     def test_roundtrip(self, tmp_path):
@@ -56,6 +50,43 @@ class TestRecord:
         assert record.pending() == {100000: 1, 101000: 2}
         record.clear(100000)
         assert record.pending() == {101000: 2}
+
+
+class TestFirstTrial:
+    @pytest.fixture
+    def config(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(account, 'ConfigFile', lambda config, name: ConfigFile('t', name, folder=str(tmp_path)))
+        return SimpleNamespace(cross_get=lambda task, group, arg, default=None: default)
+
+    def test_by_the_account_level(self, config):
+        assert account.first_trial_load(config) is None
+        account.player_level_save(config, 24)
+        assert account.first_trial_load(config) is False
+        # It opens at 25: played or not
+        account.player_level_save(config, 25)
+        assert account.first_trial_load(config) is None
+        config.cross_get = lambda task, group, arg, default=None: 1
+        assert account.first_trial_load(config) is True
+
+    def test_a_map_level_read_says_done(self, config, monkeypatch):
+        main = MapLevel.__new__(MapLevel)
+        main.config = config
+        main.bigmap_plane_set = lambda plane: True
+        main.loop = lambda **kwargs: range(2)
+        # Not on the big map before the trial
+        main.map_level_button = lambda: 0
+        assert main.map_level_get(100000) == 0
+        account.player_level_save(config, 24)
+        assert account.first_trial_load(config) is False
+        main.map_level_button = lambda: 1
+        assert main.map_level_get(100000) == 1
+        # The 星识 written is the older of the two
+        assert account.first_trial_load(config) is True
+
+    def test_template_config(self, config):
+        config.is_template_config = True
+        account.first_trial_save(config)
+        assert account.first_trial_load(config) is None
 
 
 class TestMapLevel:

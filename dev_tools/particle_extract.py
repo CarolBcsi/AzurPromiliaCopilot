@@ -8,6 +8,10 @@ objects.json enemy_fixed / enemy_random / boss row (ref = world_enemy_group id) 
 The drops 240<a><b> hold the particles of the two elements of the kibo (one row each, single-element kibo twice),
 which is enemy.petId -> pet.element through the element -> particle pairs below (checked on every pack).
 
+The ref of an enemy_random row is a row of world_enemy_group_random: the camp draws its group from the lists there, by
+the hour and by whether 群星的试炼·一 is done. Its ParticleCamp has the kibo of all of them and what every one of them
+gives; without such a particle, or with hours without a group, there is none.
+
 Reads the raw tables of AzurPromiliaData (CN/tables) and the placements of assets/map/<plane>/objects.json; the data
 repo is not a runtime dependency, the generated module is committed (docs/DATA.md).
 
@@ -39,9 +43,26 @@ def split_ints(text, sep='|'):
     return [int(x) for x in str(text or '').split(sep) if x.strip().lstrip('-').isdigit()]
 
 
+def random_list(text):
+    """
+    Args:
+        text (str): Of world_enemy_group_random, '1#5116,50,5149,50|2#5200,100': hours#group,weight,.. with the hours
+            0 for always, 1 day, 2 night
+
+    Returns:
+        dict[int, list[int]]: Hours -> world_enemy_group ids
+    """
+    out = {}
+    for part in str(text or '').split('|') if text else ():
+        hours, _, pairs = part.partition('#')
+        out.setdefault(int(hours), []).extend(split_ints(pairs, sep=',')[::2])
+    return out
+
+
 class Tables:
     def __init__(self, folder):
         self.groups = {r['id']: r for r in load_rows(folder, 'world_enemy_group')}
+        self.random = {r['id']: r for r in load_rows(folder, 'world_enemy_group_random')}
         self.packs = {r['id']: r for r in load_rows(folder, 'enemy_pack')}
         self.enemies = {r['id']: r for r in load_rows(folder, 'enemy')}
         self.pets = {r['id']: r for r in load_rows(folder, 'pet')}
@@ -96,6 +117,35 @@ class Tables:
                 out[item][i] += value * int(step[2])
         return {k: tuple(v) for k, v in out.items() if any(v)}
 
+    def camp_groups(self, kind, ref):
+        """
+        Returns:
+            list[int]: world_enemy_group ids that may stand at a camp, [] if it is empty by day or by night
+        """
+        if kind != 'enemy_random':
+            return [ref] if ref in self.groups else []
+        out = []
+        for column in ('enemyGroupRandom', 'conditionCompleteEnemyGroup'):
+            lists = random_list(self.random[ref][column])
+            for hours in (1, 2) if lists else ():
+                groups = lists.get(0, []) + lists.get(hours, [])
+                if not groups:
+                    return []
+                out += groups
+        return list(dict.fromkeys(out))
+
+    def group_particles(self, group_id):
+        """
+        Returns:
+            dict[int, list[float]]: currency id -> particles a clear of the group gives, per level step
+        """
+        total = defaultdict(lambda: [0.] * len(self.level_steps))
+        for pack_id in split_ints(self.groups[group_id]['enemyList']):
+            for item, steps in self.pack_particles(pack_id).items():
+                for i, value in enumerate(steps[:len(self.level_steps)]):
+                    total[item][i] += value
+        return total
+
     def pack_pet(self, pack_id):
         pack = self.packs.get(pack_id)
         enemy = self.enemies.get(pack['enemyId']) if pack else None
@@ -103,7 +153,10 @@ class Tables:
 
 
 def placed_groups():
-    """world_enemy_group ids placed as camps on the maps: id -> (category, number of placements)"""
+    """
+    Returns:
+        dict[int, tuple[str, int]]: ref of the camps on the maps, see Tables.camp_groups() -> category, placements
+    """
     out = {}
     for plane in PLANES:
         path = os.path.join(ROOT, 'assets', 'map', str(plane), 'objects.json')
@@ -113,6 +166,8 @@ def placed_groups():
             for row in objects.get(category, ()):
                 if row[6]:
                     kind, count = out.get(row[6], (category, 0))
+                    if (kind == 'enemy_random') != (category == 'enemy_random'):
+                        raise ValueError(f'{row[6]} is an enemy group and a row of world_enemy_group_random')
                     out[row[6]] = (kind, count + 1)
     return out
 
@@ -150,34 +205,31 @@ def generate(folder):
     module = Module(OUTPUT, ['ParticleCamp'], tables.version)
     count = 0
     for group_id in sorted(placed):
-        group = tables.groups.get(group_id)
-        if group is None:
-            continue
-        members = split_ints(group['enemyList'])
-        species = []
-        total = defaultdict(lambda: [0.] * len(tables.level_steps))
-        for pack_id in members:
-            pet = tables.pack_pet(pack_id)
-            if pet and pet in tables.pets and pet not in species:
-                species.append(pet)
-            for item, steps in tables.pack_particles(pack_id).items():
-                for i, value in enumerate(steps[:len(tables.level_steps)]):
-                    total[item][i] += value
+        kind, placements = placed[group_id]
+        groups = tables.camp_groups(kind, group_id)
+        species, drops = [], []
+        for group in groups:
+            total = tables.group_particles(group)
+            pets = [pet for pack_id in split_ints(tables.groups[group]['enemyList'])
+                    if (pet := tables.pack_pet(pack_id)) in tables.pets]
+            # Members that are kibo of these elements: the elements drop what the data says
+            for pet in pets if total else ():
+                for element in split_ints(tables.pets[pet]['element']):
+                    if element in pairs and pairs[element] not in total:
+                        raise ValueError(f'Group {group}: {pet} of element {element} without its particle')
+            species += [pet for pet in dict.fromkeys(pets) if pet not in species]
+            drops.append(total)
+        total = {item: [min(values) for values in zip(*(d[item] for d in drops))]
+                 for item in set(drops[0]).intersection(*drops)} if drops else {}
         if not total:
             continue
-        # Members that are kibo of these elements: the elements drop what the data says
-        for pet in species:
-            for element in split_ints(tables.pets[pet]['element']):
-                if element in pairs and pairs[element] not in total:
-                    raise ValueError(f'Group {group_id}: {pet} of element {element} without its particle')
         cn = '/'.join(dict.fromkeys(KiboSpecies.instances[p].cn for p in species if p in KiboSpecies.instances))
         jp = '/'.join(dict.fromkeys(KiboSpecies.instances[p].jp for p in species if p in KiboSpecies.instances))
-        kind, placements = placed[group_id]
         module.add('ParticleCamp', f'ParticleCamp_{group_id}', comment=cn, **dict(
             id=group_id, name=f'ParticleCamp_{group_id}', cn=cn or str(group_id), en='', jp=jp,
             kind=kind,
             species=tuple(species),
-            members=len(members),
+            members=min(len(split_ints(tables.groups[group]['enemyList'])) for group in groups),
             particles=tuple((item, tuple(round(v, 2) for v in total[item])) for item in sorted(total)),
             placements=placements,
         ))

@@ -146,6 +146,223 @@ ParticleCamp_115 = ParticleCamp(
     ),
     placements=1,
 )
+# 水灵仔/水灵偶/汐灵偶
+ParticleCamp_3000 = ParticleCamp(
+    id=3000,
+    name='ParticleCamp_3000',
+    cn='水灵仔/水灵偶/汐灵偶',
+    en='',
+    jp='レイニィ/レインエル/タイダレスト',
+    kind='enemy_random',
+    species=(500002, 500003, 500004),
+    members=3,
+    particles=((701, (12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 15.0, 15.0, 18.0, 18.0, 18.0)),),
+    placements=3,
+)
+# 冰灵仔/冰灵偶/霜灵偶
+ParticleCamp_3001 = ParticleCamp(
+    id=3001,
+    name='ParticleCamp_3001',
+    cn='冰灵仔/冰灵偶/霜灵偶',
+    en='',
+    jp='アイシィ/アイシエル/フローゼスト',
+    kind='enemy_random',
+    species=(500114, 500115, 500116),
+    members=3,
+    particles=((704, (12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 15.0, 15.0, 18.0, 18.0, 18.0)),),
+    placements=4,
+)
+# 木灵苞/木灵朵/蔓音花
+ParticleCamp_3002 = ParticleCamp(
+    id=3002,
+    name='ParticleCamp_3002',
+    cn='木灵苞/木灵朵/蔓音花',
+    en='',
+    jp='ツーモ/ツリィフ/ツルネフィ',
+    kind='enemy_random',
+    species=(500046, 500047, 500048),
+    members=3,
+    particles=((706, (12.0, 12.0, 12.0, 12.0, 12.0, 15.0, 15.0, 18.0, 18.0, 21.0, 21.0)),),
+    placements=4,
+)
+# 风灵偶/风灵仔/岚灵偶
+ParticleCamp_3004 = ParticleCamp(
+    id=3004,
+    name='ParticleCamp_3004',
+    cn='风灵偶/风灵仔/岚灵偶',
+    en='',
+    jp='ウィンデル/ウィンディ/テンペスト',
+    kind='enemy_random',
+    species=(500127, 500126, 500128),
+    members=3,
+    particles=((703, (12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 15.0, 15.0, 18.0, 18.0, 18.0)),),
+    placements=2,
+)
+# 木灵偶/木灵仔/蔓灵偶
+ParticleCamp_3005 = ParticleCamp(
+    id=3005,
+    name='ParticleCamp_3005',
+    cn='木灵偶/木灵仔/蔓灵偶',
+    en='',
+    jp='ウッデル/ウッディ/バインデスト',
+    kind='enemy_random',
+    species=(500148, 500147, 500149),
+    members=3,
+    particles=((706, (12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 15.0, 15.0, 18.0, 18.0, 18.0)),),
+    placements=7,
+)
+# 焰羊羊/尾火羊/炎灼角羊
+ParticleCamp_3006 = ParticleCamp(
+    id=3006,
+    name='ParticleCamp_3006',
+    cn='焰羊羊/尾火羊/炎灼角羊',
+    en='',
+    jp='フラーメ/イグニープ/ブレイオス',
+    kind='enemy_random',
+    species=(500037, 500038, 500039),
+    members=3,
+    particles=((702, (15.0, 15.0, 15.0, 15.0, 15.0, 18.0, 18.0, 21.0, 21.0, 24.0, 24.0)),),
+    placements=4,
+)
+# 滚地犰/覆甲犰/熔岩犰
+ParticleCamp_3007 = ParticleCamp(
+    id=3007,
+    name='ParticleCamp_3007',
+    cn='滚地犰/覆甲犰/熔岩犰',
+    en='',
+    jp='グラゴ/アルマロ/マグマロス',
+    kind='enemy_random',
+    species=(500083, 500084, 500085),
+    members=3,
+    particles=(
+        (700, (7.5, 7.5, 7.5, 7.5, 7.5, 9.0, 9.0, 10.5, 10.5, 12.0, 12.0)),
+        (702, (7.5, 7.5, 7.5, 7.5, 7.5, 9.0, 9.0, 10.5, 10.5, 12.0, 12.0)),
+    ),
+    placements=1,
+)
+# 萤萤/闪闪萤/晶晶萤
+ParticleCamp_3008 = ParticleCamp(
+    id=3008,
+    name='ParticleCamp_3008',
+    cn='萤萤/闪闪萤/晶晶萤',
+    en='',
+    jp='ピカリン/フィアール/スピークル',
+    kind='enemy_random',
+    species=(500365, 500366, 500367),
+    members=3,
+    particles=((707, (7.5, 7.5, 7.5, 7.5, 7.5, 7.5, 9.0, 9.0, 10.5, 10.5, 10.5)),),
+    placements=5,
+)
+# 小音浮/乐乐蛙/音霸蛙
+ParticleCamp_3009 = ParticleCamp(
+    id=3009,
+    name='ParticleCamp_3009',
+    cn='小音浮/乐乐蛙/音霸蛙',
+    en='',
+    jp='ピアッド/フログーレ/フログレーミ',
+    kind='enemy_random',
+    species=(500368, 500369, 500370),
+    members=3,
+    particles=(
+        (703, (7.5, 7.5, 7.5, 7.5, 7.5, 9.0, 9.0, 10.5, 10.5, 12.0, 12.0)),
+        (705, (7.5, 7.5, 7.5, 7.5, 7.5, 9.0, 9.0, 10.5, 10.5, 12.0, 12.0)),
+    ),
+    placements=6,
+)
+# 棕木鹿/松野鹿/森境鹿
+ParticleCamp_3010 = ParticleCamp(
+    id=3010,
+    name='ParticleCamp_3010',
+    cn='棕木鹿/松野鹿/森境鹿',
+    en='',
+    jp='キノカ/ブラウディ/ファウンディ',
+    kind='enemy_random',
+    species=(500207, 500208, 500209),
+    members=3,
+    particles=((706, (18.0, 18.0, 18.0, 18.0, 18.0, 20.0, 21.0, 23.0, 24.0, 26.0, 26.0)),),
+    placements=4,
+)
+# 飞鳐/星鳐
+ParticleCamp_3031 = ParticleCamp(
+    id=3031,
+    name='ParticleCamp_3031',
+    cn='飞鳐/星鳐',
+    en='',
+    jp='フライリー/メテオール',
+    kind='enemy_random',
+    species=(500067, 500068),
+    members=1,
+    particles=((701, (5.0, 5.0, 5.0, 5.0, 5.0, 6.0, 6.0, 7.0, 7.0, 8.0, 8.0)),),
+    placements=1,
+)
+# 尾火羊/炎灼角羊
+ParticleCamp_3033 = ParticleCamp(
+    id=3033,
+    name='ParticleCamp_3033',
+    cn='尾火羊/炎灼角羊',
+    en='',
+    jp='イグニープ/ブレイオス',
+    kind='enemy_random',
+    species=(500038, 500039),
+    members=1,
+    particles=((702, (5.0, 5.0, 5.0, 5.0, 5.0, 6.0, 6.0, 7.0, 7.0, 8.0, 8.0)),),
+    placements=4,
+)
+# 风灵偶/岚灵偶
+ParticleCamp_3035 = ParticleCamp(
+    id=3035,
+    name='ParticleCamp_3035',
+    cn='风灵偶/岚灵偶',
+    en='',
+    jp='ウィンデル/テンペスト',
+    kind='enemy_random',
+    species=(500127, 500128),
+    members=1,
+    particles=((703, (4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 6.0, 6.0, 6.0)),),
+    placements=2,
+)
+# 风灵朵/岚音花
+ParticleCamp_3036 = ParticleCamp(
+    id=3036,
+    name='ParticleCamp_3036',
+    cn='风灵朵/岚音花',
+    en='',
+    jp='フリィフ/フルネフィ',
+    kind='enemy_random',
+    species=(500124, 500125),
+    members=1,
+    particles=((703, (4.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 6.0, 6.0, 7.0, 7.0)),),
+    placements=3,
+)
+# 覆甲犰/熔岩犰
+ParticleCamp_3037 = ParticleCamp(
+    id=3037,
+    name='ParticleCamp_3037',
+    cn='覆甲犰/熔岩犰',
+    en='',
+    jp='アルマロ/マグマロス',
+    kind='enemy_random',
+    species=(500084, 500085),
+    members=1,
+    particles=(
+        (700, (2.5, 2.5, 2.5, 2.5, 2.5, 3.0, 3.0, 3.5, 3.5, 4.0, 4.0)),
+        (702, (2.5, 2.5, 2.5, 2.5, 2.5, 3.0, 3.0, 3.5, 3.5, 4.0, 4.0)),
+    ),
+    placements=1,
+)
+# 水灵偶/汐灵偶
+ParticleCamp_3038 = ParticleCamp(
+    id=3038,
+    name='ParticleCamp_3038',
+    cn='水灵偶/汐灵偶',
+    en='',
+    jp='レインエル/タイダレスト',
+    kind='enemy_random',
+    species=(500003, 500004),
+    members=1,
+    particles=((701, (4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 6.0, 6.0, 6.0)),),
+    placements=1,
+)
 # 星云伊欧
 ParticleCamp_3230 = ParticleCamp(
     id=3230,
@@ -194,31 +411,70 @@ ParticleCamp_3630 = ParticleCamp(
     ),
     placements=1,
 )
-# 小芽狐/木灵朵
+# 跳跳稻草人/幽幽稻草人
+ParticleCamp_4000 = ParticleCamp(
+    id=4000,
+    name='ParticleCamp_4000',
+    cn='跳跳稻草人/幽幽稻草人',
+    en='',
+    jp='スキャーク/フィアーク',
+    kind='enemy_random',
+    species=(500469, 500815),
+    members=1,
+    particles=((700, (2.5, 2.5, 2.5, 2.5, 2.5, 3.0, 3.0, 3.5, 3.5, 4.0, 4.0)),),
+    placements=1,
+)
+# 秋日守望者/暗夜守望者
 ParticleCamp_4001 = ParticleCamp(
     id=4001,
     name='ParticleCamp_4001',
-    cn='小芽狐/木灵朵',
+    cn='秋日守望者/暗夜守望者',
     en='',
-    jp='リーフォ/ツリィフ',
+    jp='オータミット/ニートミット',
     kind='enemy_random',
-    species=(500258, 500047),
-    members=3,
-    particles=((706, (14.0, 14.0, 14.0, 14.0, 14.0, 16.0, 17.0, 19.0, 20.0, 22.0, 22.0)),),
+    species=(500470, 500816),
+    members=1,
+    particles=((700, (4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.5, 4.5, 5.0, 5.0, 5.0)),),
     placements=8,
 )
-# 木灵朵/菜鸡/苗鸡
+# 跳跳稻草人/幽幽稻草人
 ParticleCamp_4002 = ParticleCamp(
     id=4002,
     name='ParticleCamp_4002',
-    cn='木灵朵/菜鸡/苗鸡',
+    cn='跳跳稻草人/幽幽稻草人',
     en='',
-    jp='ツリィフ/キャバード/キャベッコ',
+    jp='スキャーク/フィアーク',
     kind='enemy_random',
-    species=(500047, 500024, 500023),
-    members=3,
-    particles=((706, (14.0, 14.0, 14.0, 14.0, 14.0, 15.0, 17.0, 18.0, 20.0, 21.0, 21.0)),),
+    species=(500469, 500815),
+    members=2,
+    particles=((700, (5.0, 5.0, 5.0, 5.0, 5.0, 6.0, 6.0, 7.0, 7.0, 8.0, 8.0)),),
     placements=7,
+)
+# 跳跳稻草人/幽幽稻草人
+ParticleCamp_4003 = ParticleCamp(
+    id=4003,
+    name='ParticleCamp_4003',
+    cn='跳跳稻草人/幽幽稻草人',
+    en='',
+    jp='スキャーク/フィアーク',
+    kind='enemy_random',
+    species=(500469, 500815),
+    members=3,
+    particles=((700, (7.5, 7.5, 7.5, 7.5, 7.5, 9.0, 9.0, 10.5, 10.5, 12.0, 12.0)),),
+    placements=1,
+)
+# 秋日守望者/跳跳稻草人/暗夜守望者/幽幽稻草人
+ParticleCamp_4005 = ParticleCamp(
+    id=4005,
+    name='ParticleCamp_4005',
+    cn='秋日守望者/跳跳稻草人/暗夜守望者/幽幽稻草人',
+    en='',
+    jp='オータミット/スキャーク/ニートミット/フィアーク',
+    kind='enemy_random',
+    species=(500470, 500469, 500816, 500815),
+    members=3,
+    particles=((700, (9.0, 9.0, 9.0, 9.0, 9.0, 10.0, 10.5, 11.5, 12.0, 13.0, 13.0)),),
+    placements=2,
 )
 # 黄羽阿尔比
 ParticleCamp_4994 = ParticleCamp(

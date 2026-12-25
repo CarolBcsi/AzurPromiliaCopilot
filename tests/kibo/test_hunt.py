@@ -15,7 +15,8 @@ def teleport(ident, x, z, kind='simple_node', region=1, plane=100000):
 
 def source(ident, name, fights=(), bosses=(), egg_shops=(), egg_wild=(), hint_region=0, catchable=True,
            rarity=5):
-    return SimpleNamespace(id=ident, cn=name, rarity=rarity, fights=tuple(fights), bosses=tuple(bosses),
+    return SimpleNamespace(id=ident, cn=name, rarity=rarity, fights=tuple(fights), random_fights=(),
+                           bosses=tuple(bosses),
                            egg_shops=tuple(egg_shops), egg_wild=tuple(egg_wild), catchable=catchable,
                            hint_region=hint_region, hint_plane=100000 if hint_region else 0, hint=f'hint {name}')
 

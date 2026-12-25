@@ -38,10 +38,14 @@ TELEPORT_KINDS = {2: 'star_node', 44: 'simple_node', 201: 'tower', 16: 'gate'}
 # Columns of assets/map/<plane>/objects.json, `ref` depends on the category, see OBJECT_REFS
 OBJECT_COLUMNS = ('x', 'z', 'y', 'id', 'spawner', 'region', 'ref')
 OBJECT_REFS = {
-    'enemy_fixed': 'world_enemy_group id', 'enemy_random': 'world_enemy_group id', 'boss': 'world_enemy_group id',
+    'enemy_fixed': 'world_enemy_group id', 'boss': 'world_enemy_group id',
+    'enemy_random': 'world_enemy_group_random id, the camp draws its group from the lists of the row',
     'kibo': 'KiboSpecies id', 'kibo_egg': 'KiboEgg id, 0 where the egg model is shared by several eggs',
     'other categories': 'world_filter_mark id of the object (Teleport, CollectionBuilding marker ...), 0 if none',
 }
+# Condition of a list of world_enemy_group_random, and if it is met -> KiboSource.random_fights: the quest 400201 is
+# 群星的试炼·一. Another condition has to be looked at first, it raises
+RANDOM_TRIAL = {('', None): '', ('2007#400201', False): 'before', ('2007#400201', True): 'after'}
 # spawnerReborn: '<type>|<params>', types of the client enum WorldObjRefreshType; no rule = does not come back
 REBORN_RULES = {
     '1|<s>': 'back <s> seconds after it was taken (WORT_FINISH)',
@@ -1334,7 +1338,12 @@ class Generator:
                 # placements of the projection are left out, figures of the scene without an enemy group
                 fights=tuple((f['plane'], _round(f['position'][0]), _round(f['position'][1]), f['kind'], f['group'],
                               tuple(dict(f['levels']).get(d, 0) for d in range(1, 8)))
-                             for f in row['fights'] if not f['off']),
+                             for f in row['fights'] if not f['off'] and f['kind'] != 'enemy_random'),
+                random_fights=tuple(
+                    (f['plane'], _round(f['position'][0]), _round(f['position'][1]), f['group'],
+                     tuple(dict(f['levels']).get(d, 0) for d in range(1, 8)), RANDOM_TRIAL[f['condition'], f['met']],
+                     f['hours'], f['weight'])
+                    for f in row['fights'] if not f['off'] and f['kind'] == 'enemy_random'),
                 bosses=tuple(row['bosses']), eggs=tuple(e['egg'] for e in row['eggs'] if e['egg'] in eggs),
                 egg_shops=tuple((e['egg'], s['good'], s['shop']) for e in row['eggs'] for s in e['shops']),
                 egg_wild=tuple((e['egg'], w['plane'], _round(w['position'][0]), _round(w['position'][1]))

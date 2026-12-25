@@ -67,8 +67,8 @@ class TestSpeciesResolution:
         # The figures of a species are no place to farm it, but the options of before stay (issue #74)
         assert KiboSpecies.find('河狸仔') in options and not is_farmable('河狸仔')
         assert is_farmable('森彩灵蝶', include_family=False) and is_farmable('菜鸡')
-        # Its own kind has no camp, its family has
-        assert is_farmable('汐灵偶') and not is_farmable('汐灵偶', include_family=False)
+        # In random camps only
+        assert is_farmable('汐灵偶', include_family=False)
         # Generated config default is the keyword name and resolves to 500185
         cfg = Config('template', task='KiboCatch')
         assert cfg.KiboCatch.FarmSpecies == 'KiboSpecies_500185'
@@ -932,14 +932,24 @@ class TestFarmClocksAndShiny:
         fresh = FarmState(file, now=tomorrow)
         assert fresh.ready == {} and fresh.caught_today == 0
 
+    def test_random_camps(self):
+        # 炎灼角羊 is in random camps only, once 群星的试炼·一 is done
+        def spots(species, trial=None):
+            return resolve_farm_spots(species, include_family=False, method='wild_only', trial=trial,
+                                      walker=lambda plane, a, b: math.dist(a, b))
+        assert spots('炎灼角羊', False) == []
+        assert [s.key for s in spots('炎灼角羊', True)] == [s.key for s in spots('炎灼角羊')] != []
+        # A camp is on the lists of both states: one place
+        sheep = [s for s in spots('尾火羊') if s.position == (37.8, -393.8)]
+        assert [s.target.item_id for s in sheep] == [1]
+
     def test_species_without_a_place(self, monkeypatch):
         from tasks.kibo.farm import farm_nowhere
         from tasks.kibo_planner.catalog import origin_log, species_origin
         wolf, fast = KiboSpecies.find('小雪狼'), KiboSpecies.find('冰速狼')
         assert farm_nowhere(wolf) and farm_nowhere([wolf, fast])
-        # 汐灵偶 itself stands nowhere, those it evolves from do
-        spirit = KiboSpecies.find('汐灵偶')
-        assert farm_nowhere(spirit, include_family=False) and not farm_nowhere(spirit)
+        # 汐灵偶 is in random camps only
+        assert not farm_nowhere(KiboSpecies.find('汐灵偶'), include_family=False)
         assert not farm_nowhere([wolf, '小浮蝶'])
         # What the player is told
         assert species_origin(wolf) == ('egg', None, ('特殊兑换',))

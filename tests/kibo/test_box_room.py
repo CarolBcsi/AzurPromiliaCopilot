@@ -294,6 +294,7 @@ class TestTasks:
         asked = []
         monkeypatch.setattr(main, 'kibo_codex_missing', lambda: {BUTTERFLY.id})
         monkeypatch.setattr(main, 'kibo_species', lambda: None)
+        monkeypatch.setattr(main, 'kibo_trial_done', lambda: True)
         monkeypatch.setattr(main, 'kibo_map_level', lambda plane: 0)
         monkeypatch.setattr(main, 'kibo_plan_spots', lambda plane, species=None, **kwargs: asked.append(species) or [])
         record = SimpleNamespace(filter=lambda spots: spots)

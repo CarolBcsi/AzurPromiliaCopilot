@@ -196,9 +196,10 @@ class HuntPlanner:
             list[HuntTarget]: the best target of each kind of source of a species
         """
         out = []
-        if species.catchable and species.fights:
-            kinds = sorted({f[3] for f in species.fights})
-            found = self.nearest(species, 'fight', [f[:3] for f in species.fights], '/'.join(kinds))
+        fights = [f[:3] for f in (*species.fights, *species.random_fights)]
+        if species.catchable and fights:
+            kinds = sorted({f[3] for f in species.fights} | ({'enemy_random'} if species.random_fights else set()))
+            found = self.nearest(species, 'fight', list(dict.fromkeys(fights)), '/'.join(kinds))
             if found:
                 out.append(found)
         for ident in species.bosses:
@@ -226,7 +227,7 @@ class HuntPlanner:
             else:
                 out.append(HuntTarget(species.id, species.cn, 'egg', detail='eggs ' + ', '.join(map(str, eggs[:4]))))
         if not any(t.kind in WALK_KINDS for t in out):
-            places = [f[:3] for f in species.fights] + [w[1:] for w in species.egg_wild]
+            places = fights + [w[1:] for w in species.egg_wild]
             for ident in species.bosses:
                 boss = self.bosses.get(ident)
                 if boss is not None:

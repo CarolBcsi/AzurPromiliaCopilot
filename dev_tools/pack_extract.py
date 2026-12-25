@@ -1,5 +1,5 @@
 """
-Generate tasks/kibo/keywords/pack.py: who stands together at the camps of KiboSource.fights.
+Generate tasks/kibo/keywords/pack.py: who stands together at the camps of KiboSource (fights, random_fights).
 
 world_enemy_group.enemyList (enemy_pack -> enemy.petId) names the members of a camp, and all of them are there at once:
 displayCount is their number. worldPropertyList has the row of world_obj_property of each. One whose
@@ -72,7 +72,8 @@ def main():
     args = parser.parse_args()
     groups, *tables = [{r['id']: r for r in load_rows(args.data, name)}
                        for name in ('world_enemy_group', 'enemy_pack', 'enemy', 'world_obj_property')]
-    used = sorted({f[4] for source in KiboSource.instances.values() for f in source.fights if f[3] != 'boss'})
+    used = sorted({group for source in KiboSource.instances.values() for group in (
+        *(f[4] for f in source.fights if f[3] != 'boss'), *(f[3] for f in source.random_fights))})
     camps = [(group, pack_members(groups[group], *tables)) for group in used if group in groups]
     text = render([(group, members) for group, members in camps if members])
     path = os.path.join(ROOT, OUTPUT)

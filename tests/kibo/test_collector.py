@@ -22,7 +22,6 @@ from tasks.kibo.collector import (
     species_gains)
 from tasks.kibo.farm import FarmState, FarmStats
 from tasks.kibo.hunt import HUNT_PLANES
-from tasks.kibo.keywords import KiboSpecies
 from tasks.map.route.extra import nest_hatch_chances, reborn_egg_targets, regional_explore_kibos
 from tasks.map.route.record import RouteRecord
 
@@ -47,8 +46,8 @@ class TestPlan:
         # Living on both maps, on the list of one
         assert (city & valley) - set(regional_explore_kibos(plane=CITY)) and valley - city
         assert collect_species('explore') <= area_species('all')
-        # 500047 has no placement of its own there, it is met in a camp
-        assert 500047 in city and not any(plane == CITY for plane, _ in KiboSpecies.instances[500047].wild)
+        # 小芽狐 is in no camp: rows of the random camps were taken for enemy groups of the same number
+        assert 500258 not in city | valley
 
     def test_hatch_text(self):
         # 燃喵, its next stage is in no egg
