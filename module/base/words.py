@@ -64,6 +64,28 @@ def has_word(text, cn):
     return any(new_kanji(word) in text for word in variants(cn))
 
 
+def word_area(result, cn):
+    """
+    Captions side by side may be read as one text, a tap on its box can meet the neighbour: "・パミー郵便局・・欲しい
+    ものリスト・" in the drawer of the menu (12-25).
+
+    Args:
+        result (BoxedResult): A line read off the screen
+        cn (str): The word, as the CN client shows it
+
+    Returns:
+        tuple[int, int, int, int] | None: The part of the box where the word stands, None if it does not hold it
+    """
+    text = new_kanji(result.ocr_text)
+    x1, y1, x2, y2 = result.box
+    for word in map(new_kanji, variants(cn)):
+        start = text.find(word)
+        if start >= 0:
+            width = (x2 - x1) / len(text)
+            return int(x1 + start * width), y1, int(x1 + (start + len(word)) * width), y2
+    return None
+
+
 def has_any_word(text, *cns):
     return any(has_word(text, cn) for cn in cns)
 

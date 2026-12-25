@@ -31,7 +31,7 @@ from alasio.logger import logger
 import module.notify as apc_notify
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from module.base.button import ClickButton
-from module.base.words import has_word
+from module.base.words import has_word, word_area
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_menu
 from tasks.base.ui import UI
@@ -546,10 +546,11 @@ class PamiLetterReward(UI):
                 continue
             # Inside the MORE radial drawer, tap 帕米邮局
             drawer = Ocr(OCR_MORE_DRAWER, name='OCR_MORE_DRAWER').detect_and_ocr(self.device.image)
-            pami_hit = next((r for r in drawer if has_word(r.ocr_text, '帕米') or has_word(r.ocr_text, '邮局')), None)
-            if pami_hit is not None:
+            areas = (word_area(r, word) for r in drawer for word in ('帕米', '邮局'))
+            area = next((area for area in areas if area is not None), None)
+            if area is not None:
                 # The icon above the label moves as entries are added to the drawer on either server.
-                x1, y1, x2, y2 = pami_hit.box
+                x1, y1, x2, y2 = area
                 entry = ClickButton((x1, y1 - 40, x2, y2), name='MORE_PAMI_POST')
                 if post_taps < PAMI_OPEN_TRIES and self.click_interval(entry, interval=2.5):
                     post_taps += 1
