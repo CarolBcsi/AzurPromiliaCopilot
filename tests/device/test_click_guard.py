@@ -476,7 +476,7 @@ class TestGrowth:
 
         main.device.on_click = lambda button: pressed.__setitem__(0, pressed[0] + 1)
         monkeypatch.setattr(module, 'vein_track', lambda species: None)
-        monkeypatch.setattr(module, 'vein_target', lambda track, starsoul: (6, True))
+        monkeypatch.setattr(module, 'vein_target', lambda track, starsoul, highest: (6, True))
         monkeypatch.setattr(module, 'vein_cost', lambda track, stage: 1)
         monkeypatch.setattr(module, 'panel_changed', lambda before, after: before != after)
         monkeypatch.setattr(main, 'vein_panel', lambda: pressed[0])

@@ -866,6 +866,14 @@
   "card-KiboGrow-KiboGrow": {
     "_info": {"group": "KiboGrow", "arg": "_info", "card": "card-KiboGrow-KiboGrow"},
     "KiboGrow": {
+      "Members": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "Members",
+        "dt": "select",
+        "value": "team",
+        "option": ["team", "carry"]
+      },
       "Evolve": {
         "task": "KiboGrow",
         "group": "KiboGrow",
@@ -879,6 +887,15 @@
         "arg": "Vein",
         "dt": "checkbox",
         "value": true
+      },
+      "VeinStage": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "VeinStage",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 1,
+        "le": 5
       },
       "FactorFruit": {
         "task": "KiboGrow",
