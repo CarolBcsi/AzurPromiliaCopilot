@@ -188,11 +188,21 @@ class TestSale:
         assert set(self.names(main)) == {'新芽塔香'}
 
     def test_surplus_once_a_day(self, make, monkeypatch):
-        monkeypatch.setattr(Hands, 'sell_guide_goods', lambda self, **kwargs: 0, raising=False)
+        def sell(self, **kwargs):
+            self.sale_list_read = self.whole
+            return 0
+
+        monkeypatch.setattr(Hands, 'sell_guide_goods', sell, raising=False)
+        monkeypatch.setattr(Hands, 'whole', True, raising=False)
         assert make('off').loop_surplus_due()
         main = make()
         main.sell_guide_goods(guide=False, surplus=False, goods={})
         assert main.loop_surplus_due()
+        # the page did not open, or the visit ended before the list did: the next one tries again
+        main.whole = False
+        main.sell_guide_goods(guide=False, surplus=True)
+        assert main.loop_surplus_due()
+        main.whole = True
         main.sell_guide_goods(guide=False, surplus=True)
         assert not main.loop_surplus_due()
         main.loop_state.save()

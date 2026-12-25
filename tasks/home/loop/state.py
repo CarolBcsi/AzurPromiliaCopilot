@@ -346,10 +346,16 @@ class HomeState:
         return True
 
     def note_used(self, key, amount):
-        """An amount this run put to use: the next read is compared with what is left"""
+        """
+        An amount this run put to use: the next read is compared with what is left. More than was read came out of the
+        batches done since
+        """
         count = self.counts.get(key)
         if count is not None:
-            count.value = max(count.value - int(amount), 0)
+            left = count.value - int(amount)
+            count.value = max(left, 0)
+            if left < 0 and key in self.pending:
+                self.pending[key] = max(self.pending[key] + left, 0)
 
     def note_started(self, building, product, amount, seconds, now=None):
         """

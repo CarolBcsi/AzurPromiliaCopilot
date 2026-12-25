@@ -481,3 +481,13 @@ def test_known_goods_end_the_list(monkeypatch, there, views):
     monkeypatch.setattr(sale.OCR_SALE_STOCK, 'detect_and_ocr', rows)
     assert main.sell_guide_goods(guide=False, goods=goods) == 0
     assert len(drags) == views - 1
+    assert main.sale_list_read
+    # the week is full: nothing left to look for either. An unread count is no end
+    for used, read in ((None, False), (sale.WEEKLY_SALE_CAP, True)):
+        monkeypatch.setattr(sale.HomeSale, 'sale_used', lambda self, used=used, **kw: used)
+        assert main.sell_guide_goods(guide=False, goods=goods) == 0
+        assert main.sale_list_read is read
+    # the page did not open
+    monkeypatch.setattr(sale.HomeSale, 'sale_open', lambda self: False)
+    assert main.sell_guide_goods(guide=False, surplus=True) == 0
+    assert not main.sale_list_read

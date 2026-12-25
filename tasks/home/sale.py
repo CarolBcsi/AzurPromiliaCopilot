@@ -228,6 +228,8 @@ def sale_offers(rows, remaining, goods=None, keep=None):
 
 
 class HomeSale(HomeUI):
+    sale_list_read = False
+
     def is_in_sale(self):
         return self.appear(SALE_CHECK) and self.appear(SALE_TITLE)
 
@@ -355,8 +357,10 @@ class HomeSale(HomeUI):
                 the list ends once each was read, sold or not
 
         Returns:
-            int: Coins of the verified sales
+            int: Coins of the verified sales. `sale_list_read` tells if nothing is left to look for: the list was read
+                to its end, or the week is full
         """
+        self.sale_list_read = False
         if not self.sale_open():
             return 0
         unread = None if guide or surplus else {price.cn for price, _ in (goods or {}).values()}
@@ -373,7 +377,10 @@ class HomeSale(HomeUI):
         for _ in range(GUIDE_SALE_VIEWS + GUIDE_SALE_STACKS):
             used = self.sale_used(skip_first=False, expected=used)
             image = self.device.image
-            if not self.is_in_sale() or used is None or used >= WEEKLY_SALE_CAP:
+            if not self.is_in_sale() or used is None:
+                break
+            if used >= WEEKLY_SALE_CAP:
+                self.sale_list_read = True
                 break
             if OCR_SALE_INCOME.ocr_single_line(image) != 0 or not self.appear(SALE_MAX_MODE):
                 logger.info('Guide sale needs an empty cart in 最大模式')
@@ -398,9 +405,11 @@ class HomeSale(HomeUI):
                 continue
             if view >= GUIDE_SALE_VIEWS:
                 logger.info('No guide goods to sell in the stock list')
+                self.sale_list_read = True
                 break
             if unread is not None and not unread:
                 logger.info('Every good that may go was read')
+                self.sale_list_read = True
                 break
             x = (SALE_STOCK.area[0] + SALE_STOCK.area[2]) // 2
             self.device.drag((x, 520), (x, 300), name='HOME_SALE_DRAG')
