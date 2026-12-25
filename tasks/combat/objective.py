@@ -46,6 +46,10 @@ PROGRESS_SPOILT = re.compile(r'(\d[\d\s/／]*)\W*$')
 STEP_NOISE = 4
 # Two readings this much alike are one step, if one of them is no row of the table
 STEP_ALIKE = 0.8
+# Digits that tell two steps apart (第1波 / 第2波, 普攻第二段 / 普攻第三段)
+STEP_DIGITS = frozenset('0123456789一二三四五六七八九十')
+# A character of the words of a line, what an enemy's label (Lv.20) has none of
+STEP_WORD = re.compile(r'[぀-ヿ一-鿿]')
 # The number fields of a words row, {1}/{2} or {3}
 FIELDS = re.compile(r'\{\d+\}\s*[/／]\s*\{\d+\}|\{\d+\}')
 # Holds and taps of the moves of 角色训练 (live 12-18): a guard held past its 3 s, a held attack released at its flash,
@@ -57,6 +61,13 @@ HOLD_THROW = 1800
 CHAIN_FULL = 9
 FOLLOWUP_TAPS = 5
 FOLLOWUP_GAP = 550
+# Shots of 红宝石's whole 强化普攻 chain, her 12 rounds and two taps that may be lost
+CHAIN_SHOTS = 14
+# A move after some attacks that is not counted: one attack more, one less, among the tries of the number in the words
+AFTER_VARY = (0, 0, 0, 1, -1)
+# A step whose count is full waits for the game to go on, seconds without a touch. Most went on after 1 to 13 s, 1/1 of
+# 施放星鸣技造成超限伤害后 (红宝石) never did in four lessons while the skill was pressed on and on (live 12-18, 12-25)
+FULL_WAIT = 4.
 # The second line of a goal that wraps (the link 重新观看引导 below it at y ~163)
 OCR_OBJECTIVE_NEXT = Ocr((24, 133, 640, 155), name='OCR_OBJECTIVE_NEXT')
 # Seconds between two tries of a move that the game may not take at once (a switch has a cooldown, 切换角色冷却中)
@@ -75,6 +86,8 @@ MOVE_EVERY = {
     'react_parry': 1.0,
     # A hit to draw an enemy that does not come at her, while she waits for its swing to dodge
     'engage': 8.0,
+    # Attacks after a step that is full, between two waits for the game to go on
+    'full': 10.0,
 }
 
 
@@ -122,11 +135,14 @@ class Objective:
         """
         if other is None:
             return False
-        if self.step == other.step:
-            return True
         if self.keyword is not None and other.keyword is not None:
-            return False
-        return SequenceMatcher(None, self.flat, other.flat).ratio() >= STEP_ALIKE
+            return self.step == other.step
+        alike = SequenceMatcher(None, self.flat, other.flat, autojunk=False)
+        for change, a1, a2, b1, b2 in alike.get_opcodes():
+            # Another digit in its place is another step, one more is noise (an enemy's 32 read into the line)
+            if change == 'replace' and STEP_DIGITS.issuperset(self.flat[a1:a2] + other.flat[b1:b2]):
+                return False
+        return self.step == other.step or alike.ratio() >= STEP_ALIKE
 
     def same(self, other):
         # The count of the total is not compared: an enemy's Lv.20 read into it gives 0/120 (live 12-18)
@@ -149,6 +165,8 @@ class ObjectiveAction:
     skill_first: bool = False
     # The skill after it (施放派生重击后，施放强化星鸣技)
     skill_after: bool = False
+    # chain: from the second try on a heavy attack and the skill first, they fill 红宝石's rounds
+    refill: bool = False
     # chain: ms between taps, 0 for the move's own (a follow-up in its timing: 看准时机点按攻击键)
     gap: int = 0
 
@@ -181,7 +199,8 @@ def match_objective(text):
 
 def match_objective_cut(words):
     """
-    A line whose end is lost: the second line of it not read, or the label of an enemy behind it (闪避，触Lv.20)
+    A line whose end is lost: the second line of it not read, or the label of an enemy behind it (闪避，触Lv.20). A line
+    that ends in other words than a row is a row the table does not have
 
     Args:
         words (str): The line without its counter
@@ -197,7 +216,8 @@ def match_objective_cut(words):
             best, length = [keyword], same
         elif same == length:
             best.append(keyword)
-    if len(flat) - length > STEP_NOISE or len({row_words(keyword) for keyword in best}) != 1:
+    rest = flat[length:]
+    if len(rest) > STEP_NOISE or STEP_WORD.search(rest) or len({row_words(keyword) for keyword in best}) != 1:
         return None
     return best[0]
 
@@ -331,9 +351,16 @@ def objective_action(text):
     if has_word(text, '闪光后松开'):
         # 长按攻击键至闪光后松开 (佩佩): the release at the flash of a held attack
         return ObjectiveAction('charge', 0, hold=HOLD_FLASH, skill_first=skill_first)
+    if has_word(text, '填充弹药') and has_word(text, '星鸣技') and has_word(text, '超限'):
+        # 施放星鸣技造成超限伤害后，可填充弹药 (红宝石): the skill uses up the mark a heavy attack gives
+        return ObjectiveAction('heavy', 0, skill_after=True)
+    if has_word(text, '整套强化普攻'):
+        # 连按或长按攻击键，施放整套强化普攻连段 (红宝石), no heavy attack
+        return ObjectiveAction('chain', hold=CHAIN_SHOTS, refill=True)
     if has_word(text, '普攻第三段时') and has_word(text, '长按'):
-        # 施放普攻第三段时，长按攻击键并保持 (艾妮丝): the third attack held
-        return ObjectiveAction('heavy', 2, hold=HOLD_KEEP, skill_first=skill_first)
+        # 施放普攻第三段时，长按攻击键并保持 (艾妮丝): held after the third attack, as her skill says (施放普攻第三段后
+        # 长按攻击键并保持); after the second it was never counted (live 12-18)
+        return ObjectiveAction('heavy', 3, hold=HOLD_KEEP, skill_first=skill_first)
     if has_word(text, '投枪'):
         # 已获得「勇毅」效果时，长按攻击键触发1次投枪攻击 (夏儿): a long hold
         return ObjectiveAction('heavy', 0, hold=HOLD_THROW)
@@ -367,6 +394,9 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
     objective = None
     _objective_read_at = 0.
     _objective_moves = None
+    # Tries of the move of the step on screen since its count rose, and when it was first seen full
+    _objective_tries = 0
+    _objective_full_at = None
     _objective_walking = False
     # Totals read off the counter of the step on screen
     _objective_totals = None
@@ -377,6 +407,8 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         self.objective = None
         self._objective_read_at = 0.
         self._objective_moves = {}
+        self._objective_tries = 0
+        self._objective_full_at = None
         self._objective_walking = False
         self._objective_totals = Counter()
         self._objective_seen = {}
@@ -463,6 +495,8 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         if not objective.same(self.objective):
             logger.attr('Objective', objective)
             self._objective_moves = {}
+            self._objective_tries = 0
+            self._objective_full_at = None
         progress = self.objective_is_progress(objective)
         self.objective = objective
         if progress:
@@ -478,6 +512,24 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             return False
         self._objective_moves[move] = now
         return True
+
+    def _objective_full(self):
+        """
+        The step on screen is done and still there: no touch for a while, then an attack chain now and then, for a game
+        that waits for one
+
+        Returns:
+            str: The move done
+        """
+        now = time.time()
+        if self._objective_full_at is None:
+            self._objective_full_at = now
+            self.control_release()
+        if now - self._objective_full_at < FULL_WAIT or not self._objective_due('full'):
+            return 'wait'
+        self.tech_chain(taps=CHAIN_SHOTS)
+        logger.info('Objective move: chain, its step is full')
+        return 'chain'
 
     def objective_step(self):
         """
@@ -498,6 +550,8 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         if move == 'walk':
             self._objective_walking = True
             return f'walk:{self.marker_walk_step()}'
+        if 0 < objective.total <= objective.done:
+            return self._objective_full()
         if move == 'take_hit':
             # Close to the enemy, no move of her own but a hit now and then to keep it at her
             if self._objective_due('engage'):
@@ -510,8 +564,9 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             else:
                 done = self.tech_react(action.arg)
             if done and '反击' in objective.words:
-                # 触发完美闪避后，按攻击键进行极限反击 / 触发完美招架后，按攻击键进行反击: the attack right after
-                self.tech_chain(taps=2)
+                # 触发完美闪避后，按攻击键进行极限反击 / 触发完美招架后，按攻击键进行反击: the attack right after, for
+                # a second, the first taps can fall into the dodge
+                self.tech_chain(taps=3)
             if action.arg in ('dodge', 'parry'):
                 # Wait for the enemy's swing without keeping on hitting it: an enemy that is hit does not wind up
                 # (live 12-17, 闪避反制's wolf lunged every 7 s at a character standing still, once in 4 min at one
@@ -530,6 +585,13 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             return ''
         if not self._objective_due(move):
             return ''
+        after = action.arg if move in ('heavy', 'charge') else 0
+        if after:
+            after = max(after + AFTER_VARY[self._objective_tries % len(AFTER_VARY)], 1)
+        if action.refill and self._objective_tries:
+            self.tech_heavy()
+            self.tech_skill()
+        self._objective_tries += 1
         if action.skill_first:
             self.tech_skill()
         if move == 'switch':
@@ -540,23 +602,23 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             self.tech_ultimate()
         elif move == 'heavy':
             if action.hold:
-                self.tech_heavy(after=action.arg or 0, hold_ms=action.hold)
+                self.tech_heavy(after=after or 0, hold_ms=action.hold)
             else:
-                self.tech_heavy(after=action.arg or 0)
+                self.tech_heavy(after=after or 0)
             if action.skill_after:
                 self.tech_skill()
         elif move == 'special':
             self.tech_kibo()
         elif move == 'charge':
             if action.hold:
-                self.tech_charge(after=action.arg or 0, hold_ms=action.hold)
+                self.tech_charge(after=after or 0, hold_ms=action.hold)
             else:
-                self.tech_charge(after=action.arg or 0)
+                self.tech_charge(after=after or 0)
         elif move == 'chain':
             self.tech_chain(taps=action.hold or 6, gap_ms=action.gap or None)
         elif move == 'move_chain':
             self.tech_move_chain(taps=action.hold or 6)
-        logger.info(f'Objective move: {move}{"" if action.arg is None else f" {action.arg}"}')
+        logger.info(f'Objective move: {move}{"" if action.arg is None else f" {after or action.arg}"}')
         return move
 
     def combat_manual_step(self):
