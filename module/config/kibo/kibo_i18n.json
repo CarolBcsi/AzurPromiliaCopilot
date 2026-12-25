@@ -1317,15 +1317,15 @@
     "_info": {
       "zh-CN": {
         "name": "奇波收集",
-        "help": "把每种奇波都星结一遍（探索度的「星结奇波」），再补到每种最多五只（前五只有星识经验）。已经拥有的奇波也算没星结过，只看星结次数。先去没星结过的种类最多、路最近的点；同一个点位顺手把没满的也抓了。满了的奇波不扔卡，异色 / 星彩等特殊奇波只用星结卡收服、绝不攻击。珍迹奇波不在内，按「特殊奇波」的设置处理。这是一次性任务：抓完就不再出门，只定期看看有没有新奇波或新开放的地区，剩下哪些、为什么抓不到写在日志里。反复刷同一种请用「星结奇波」。不购买星结卡，不放生奇波"
+        "help": "把每种奇波都星结一遍（探索度的「星结奇波」），再补到每种最多五只（前五只有星识经验）。只看图鉴里的星结次数（孵化出来的也算），光是拥有不算。先去没星结过的种类多、加探索度多、路又近的点；同一个点位顺手把没满的也抓了。满了的奇波不扔卡，异色 / 星彩等特殊奇波只用星结卡收服、绝不攻击。珍迹奇波不在内，按「特殊奇波」的设置处理。这是一次性任务：抓完就不再出门，只定期看看有没有新奇波或新开放的地区，剩下哪些、为什么抓不到写在日志里。反复刷同一种请用「星结奇波」。不购买星结卡，不放生奇波"
       },
       "en-US": {
         "name": "Kibo Collection",
-        "help": "Star-links every species once (星结奇波 of the exploration panel), then up to five of each (the first five pay 星识经验). Owning a kibo does not count, only star-link catches do. Goes to the stops with the most species never caught for the least travel, and catches the unfinished ones standing there too. No card is thrown at a species that is done; special kibo (shiny, starcolor) are caught with cards only and never attacked. 珍迹 kibo are left to the settings of Special Kibo. A job with an end: once done it stays home and only looks now and then for new species and newly opened regions; what is left and why is in the log. To farm one species over and over use Kibo Catching. Never buys cards or releases kibo"
+        "help": "Star-links every species once (星结奇波 of the exploration panel), then up to five of each (the first five pay 星识经验). Only the star-link count of the codex matters (a hatched kibo raises it too), owning one does not. Goes to the stops with the most species never caught, those that add more 探索度 first, for the least travel, and catches the unfinished ones standing there too. No card is thrown at a species that is done; special kibo (shiny, starcolor) are caught with cards only and never attacked. 珍迹 kibo are left to the settings of Special Kibo. A job with an end: once done it stays home and only looks now and then for new species and newly opened regions; what is left and why is in the log. To farm one species over and over use Kibo Catching. Never buys cards or releases kibo"
       },
       "ja-JP": {
         "name": "キボ収集",
-        "help": "すべての種類のキボと1回ずつスターリンクし（探索度の「キボとスターリンク」）、その後、1種につき最大5体まで続けます（星啓経験値がもらえるのは5体目まで）。所持していてもスターリンクしたことのないキボは未達成として数え、スターリンクの回数だけを見ます。未達成の種類が最も多く、最も近い地点から回り、同じ地点にいるまだ上限に達していないキボもついでに捕獲します。上限に達したキボにはカードを投げません。異彩・星彩などの特殊なキボはステラカードだけで捕獲し、絶対に攻撃しません。珍種のキボは対象外で、「特殊キボ」の設定に従います。これは一度きりのタスクです：終わったら出かけず、新しいキボや新しく開放されたエリアがないかを定期的に確認するだけです。残っているキボと捕獲できない理由はログに書きます。同じキボを繰り返し捕獲したいときは「キボ捕獲」を使ってください。ステラカードの購入もキボのお別れも行いません。"
+        "help": "すべての種類のキボと1回ずつスターリンクし（探索度の「キボとスターリンク」）、その後、1種につき最大5体まで続けます（星啓経験値がもらえるのは5体目まで）。図鑑のスターリンク回数だけを見ます（孵化したキボも1回と数えます）。所持しているだけでは達成になりません。未達成の種類が多く、探索度が多く上がり、しかも近い地点から回り、同じ地点にいるまだ上限に達していないキボもついでに捕獲します。上限に達したキボにはカードを投げません。異彩・星彩などの特殊なキボはステラカードだけで捕獲し、絶対に攻撃しません。珍種のキボは対象外で、「特殊キボ」の設定に従います。これは一度きりのタスクです：終わったら出かけず、新しいキボや新しく開放されたエリアがないかを定期的に確認するだけです。残っているキボと捕獲できない理由はログに書きます。同じキボを繰り返し捕獲したいときは「キボ捕獲」を使ってください。ステラカードの購入もキボのお別れも行いません。"
       }
     },
     "Scope": {

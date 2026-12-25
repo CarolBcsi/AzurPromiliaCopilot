@@ -6,7 +6,8 @@ What is wanted is a number of star-link catches per species (KiboCatchRecord), o
 camps of all wanted species are put together into stops: evolution lines share their camps, so one
 stop may serve several species. The next stop is the one with the most wanted species per second of travel and look:
 
-- species never caught first; as long as one of them has a stop, only they decide the way;
+- species never caught first; as long as one of them has a stop, only they decide the way, and the more points of 探索度
+  a species brings its region the farther she goes for it;
 - at a stop every kibo below its goal is caught, that is where the catches two to five come from without a detour;
 - a kibo whose lock panel shows the goal reached gets no card (KiboCatchUI.catch(goal=...)).
 
@@ -44,6 +45,8 @@ LOOK_SECONDS = 10.
 SWEEP_SECONDS = 45.
 # A catch two to five of a species against its first one, when no first one is left to go for
 MORE_WORTH = 0.2
+# First catch of a species no region counts, against the average one of 探索度 (species_gains() in collector.py)
+UNCOUNTED_WORTH = 0.5
 # Kibo with the goal reached met in a row at a stop whose plates could not be read
 FULL_IN_ROW = 2
 # Routes planned at most for one choice of the next stop
@@ -157,7 +160,7 @@ def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None):
     return out
 
 
-def collect_value(stop, first, more, occupancy, travel=0.):
+def collect_value(stop, first, more, occupancy, travel=0., gains=None):
     """
     Args:
         stop (CollectStop):
@@ -165,13 +168,15 @@ def collect_value(stop, first, more, occupancy, travel=0.):
         more (set[int]): Species caught, below the goal; only looked at when no stop serves `first`
         occupancy (float): Chance that a placement of the stop has its kibo
         travel (float): Seconds to the stop
+        gains (dict[int, float]): Species -> what its first catch is worth, 1 for the average; None if all are alike
 
     Returns:
         float: Wanted species met per second. The seconds of a catch are not counted, they are what the way is for
     """
-    def met(species):
-        return sum(1 - (1 - occupancy) ** stop.wants[s] for s in stop.wants if s in species)
-    found = met(first) + MORE_WORTH * met(more)
+    def met(species, worth=None):
+        return sum((1 - (1 - occupancy) ** stop.wants[s]) * (worth.get(s, UNCOUNTED_WORTH) if worth else 1.)
+                   for s in stop.wants if s in species)
+    found = met(first, gains) + MORE_WORTH * met(more)
     if (first | more) & PLATELESS_SPECIES & set(stop.wants):
         travel += SWEEP_SECONDS
     return found / (travel + LOOK_SECONDS)
@@ -210,6 +215,8 @@ class KiboCollectMixin:
     """
     # Timer or time.time() after which no new stop is started, None for no limit
     kibo_collect_deadline = None
+    # KiboSpecies id -> what its first catch is worth, see collect_value()
+    collect_gains = None
 
     def kibo_collect_state(self):
         if getattr(self.config, 'is_template_config', False):
@@ -331,7 +338,7 @@ class KiboCollectMixin:
         def value(stop, travel):
             serves = bool(first & set(stop.wants))
             return collect_value(stop, first if serves else set(), set() if serves else more,
-                                 self.collect_chance(stop, state), travel)
+                                 self.collect_chance(stop, state), travel, gains=self.collect_gains)
         return value
 
     def collect_pick(self, stops, planes, state, first, more, plane, here, done=()):

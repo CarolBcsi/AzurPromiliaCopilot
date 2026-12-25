@@ -47,6 +47,17 @@ class TestValue:
         assert collect_value(far, {HEAVY}, {SMALL}, 0.3, 60) > collect_value(near, {HEAVY}, {SMALL}, 0.3, 20)
         assert collect_value(near, {HEAVY}, set(), 0.3) == 0
 
+    def test_the_region_that_gains_more(self):
+        near, far = stop('a', {SMALL: 1.}), stop('b', {HEAVY: 1.})
+        first = {SMALL, HEAVY}
+        gains = {SMALL: 0.5, HEAVY: 1.6}
+        assert collect_value(far, first, set(), 0.3, 60, gains) > collect_value(near, first, set(), 0.3, 20, gains)
+        # One no region counts comes behind the average
+        assert collect_value(near, first, set(), 0.3, 20, {HEAVY: 1.}) < collect_value(far, first, set(), 0.3, 20,
+                                                                                       {HEAVY: 1.})
+        # Catches two to five bring nothing there
+        assert collect_value(near, set(), {SMALL}, 0.3, 20, gains) == collect_value(near, set(), {SMALL}, 0.3, 20)
+
     def test_travel(self):
         s = stop('a', {SMALL: 1.}, position=(12., 0.))
         assert s.way(FRIS, (0., 0.)) == pytest.approx((2.6, 2.6))
