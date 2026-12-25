@@ -113,6 +113,13 @@ def test_the_look_after_a_catch_ends_at_an_hp_bar(look):
     assert abs(angle_diff(found, 250)) < 6 and bar is None
 
 
+def test_a_bar_of_the_first_look_is_kept(look):
+    # Live 12-25: the bats attacked at the landing, their bars in one of the first views only
+    found, bar, shots = look(None, bars={2: [640], 4: [640]})
+    assert found is None and len(shots) >= 5 and abs(angle_diff(bar, 102)) < 12
+    assert look(None, bars={})[:2] == (None, None)
+
+
 def test_view_that_does_not_turn(look):
     found, _, shots = look(None, held=True)
     assert found is None and len(shots) == kibo.KIBO_LOOKS
