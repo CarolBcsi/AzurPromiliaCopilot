@@ -270,7 +270,7 @@ class TestSale:
         # the end of a week with a stock above the limit: early only by what was really made
         reads = {'days': 2.}
         monkeypatch.setattr(notes, 'HomeDaily', lambda config: SimpleNamespace(
-            measured=lambda now, begun, handed: ({'800008': 10 ** 5}, {}, reads['days'])))
+            measured=lambda now, begun, handed: ({'800008': 10 ** 5}, {}, reads['days']), eats=lambda now: 1.))
         monkeypatch.setattr('tasks.home.loop.day.week_start', lambda now: now - 160 * HOUR)
         main = make()
         stock(main, {1200008: 3000})

@@ -422,6 +422,18 @@ class TestDaily:
         assert daily.measured(T + 7 * 24 * HOUR)[0]['304003'] == 200
         assert daily.measured(T + 30 * 24 * HOUR) == ({}, {}, 0.)
 
+    def test_eats(self, tmp_path):
+        # satiety gone over satiety expected; a few hours tell nothing, and one wild day is none to plan by
+        daily = HomeDaily('test', folder=str(tmp_path))
+        daily.count(T, {}, eaten=(9., 17930, 15422.))
+        assert daily.eats(T) == 1.
+        daily.count(T + 24 * HOUR, {}, eaten=(6., 5000, 4578.))
+        assert daily.eats(T + 24 * HOUR) == pytest.approx(22930 / 20000)
+        daily.count(T + 24 * HOUR, {}, eaten=(6., 90000, 4000.))
+        assert daily.eats(T + 24 * HOUR) == 1.5
+        # two weeks later it is not known any more
+        assert daily.eats(T + 14 * 24 * HOUR) == 1.
+
     def test_mode_off_for_days(self, tmp_path):
         # nothing is written with the mode off, the record still says the loop led: the days between are not its own
         daily = HomeDaily('test', folder=str(tmp_path))

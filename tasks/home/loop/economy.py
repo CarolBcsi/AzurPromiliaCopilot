@@ -37,6 +37,9 @@ WAIT_SURE = 0.9
 MEASURED_LEAST = 3
 # From so many on the measured days are a whole week, HomeDaily.measured() has six of them and today
 MEASURED_WHOLE = 6
+# Weeks of sales that may lie ready. What a week cannot sell is sold in one with less: a plan that stops at the 10
+# million of the week itself brought 7 to 18 % less in four simulated weeks
+WEEKS_READY = 2
 # Open orders whose chains are started first
 ORDERS_FIRST = 4
 
@@ -58,6 +61,10 @@ class DayPlan:
     worth: dict = field(default_factory=dict)
     # HomeBuilding id -> coins a day lost without a kibo in it, see gather.coins_lost()
     lost: dict = field(default_factory=dict)
+    # Coins a day of what comes in alone: `coins` uses up the stock of today and is no income to count on
+    lasting: 'float | None' = None
+    # Coins a day of new goods that can still be sold, see WEEKS_READY
+    room: float = 0.
 
 
 @dataclass
@@ -190,15 +197,17 @@ def day_plan(home, catalog, keep=None, hold=HOLD_DAYS):
         DayPlan:
     """
     keep = keep or {}
-    # Without the weekly limit of the sale: a home does less than its plan, one that stops at 10 million a week brought
-    # a sixth less in six simulated weeks
     program = Program()
     program.limit('plots', home.plots * 24 * PLOT_USE - home.queue_hours / 2)
     program.limit('satiety', 0)
-    program.limit('base', BASE_SATIETY * 24)
+    program.limit('base', BASE_SATIETY * 24 * catalog.eats)
     have = defaultdict(float, home.inflow)
     for key, amount in home.stock.items():
         have[key] += max(amount - max(catalog.demand.get(key, 0), keep.get(key, 0)), 0) / hold
+    ready = sum(max(n - catalog.demand.get(k, 0), 0) * catalog.best_price(k) for k, n in home.stock.items()
+                if catalog.sold(k))
+    room = max(WEEKS_READY * WEEK_SALES - ready, 0) / 7
+    program.limit('week', room)
     for building, count in catalog.buildings.items():
         rows = home_rows(building)
         program.limit(('time', building), 86400 * count * STATION_USE)
@@ -215,6 +224,8 @@ def day_plan(home, catalog, keep=None, hold=HOLD_DAYS):
         for item, amount in recipe.materials:
             uses['item', item] += amount
             have[item] += 0
+        if catalog.sold(recipe.output):
+            uses['week'] += recipe.yields * catalog.best_price(recipe.output)
         program.column(('rate', key), 0., uses)
     for item, coins in catalog.shop.items():
         if item in have:
@@ -228,7 +239,7 @@ def day_plan(home, catalog, keep=None, hold=HOLD_DAYS):
     program.column(('base', ''), SATIETY_WORTH, {'satiety': 1., 'base': 1.})
     units = program.solve()
 
-    plan = DayPlan()
+    plan = DayPlan(room=room)
     coins = {name: c for name, c, _ in program.columns}
     plan.coins = sum(units[name] * coins[name] for name in units if name[0] != 'base')
     parts = {'rate': {}, 'seeds': {}, 'feed': {}, 'buy': {}, 'sell': {}, 'base': {}}
@@ -242,7 +253,7 @@ def day_plan(home, catalog, keep=None, hold=HOLD_DAYS):
         lack = SENIOR_READY * amount - home.stock.get(item, 0)
         if maker is not None and lack > 0:
             plan.rate[maker.key] = max(plan.rate.get(maker.key, 0.), lack)
-    plan.satiety = BASE_SATIETY * 24 + sum(catalog.recipes[k].satiety * v for k, v in plan.rate.items())
+    plan.satiety = BASE_SATIETY * 24 * catalog.eats + sum(catalog.recipes[k].satiety * v for k, v in plan.rate.items())
     plan.seeds = {k: math.ceil(v - 0.1) for k, v in sorted(
         parts['seeds'].items(), key=lambda kv: -kv[1] * catalog.crops[kv[0]].hours)}
     for item, amount in parts['buy'].items():
@@ -469,7 +480,7 @@ def table_use(catalog, plan, rows, hours):
     Returns:
         float:
     """
-    used = BASE_SATIETY * hours
+    used = BASE_SATIETY * hours * catalog.eats
     for queue in rows.values():
         left = hours * 3600
         for key, amount in queue:
