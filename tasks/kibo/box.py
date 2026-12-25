@@ -79,6 +79,12 @@ def worth_locking(kibo: BoxKibo, context) -> tuple:
     return decision.reasons if decision.lock else ()
 
 
+def pill_set(kibo: BoxKibo, pill: str):
+    """Who has a kibo, by the pill the 放生 mode shows under its slot"""
+    kibo.used = pill in ('出战中', '编队中', '骑乘中')
+    kibo.working = bool(pill) and not kibo.used
+
+
 class KiboBox(KiboBoxInspector):
     def box_read(self, house: int, row: int, col: int) -> BoxKibo:
         """
@@ -210,7 +216,7 @@ class KiboBox(KiboBoxInspector):
 
     def box_confirm_reads(self, house: int, kibo: list, record: BoxRecord) -> bool:
         """
-        Look at the kibo of a plan again: the pills of their house, and the panel of the ones read once.
+        Look at the kibo of a plan again: the pills of their whole house, and the panel of each of them.
 
         Returns:
             bool: If the house was reached and its pills were seen
@@ -234,12 +240,14 @@ class KiboBox(KiboBoxInspector):
             new.locked = new.locked or kibo_slot_is_locked(self.device.image, old.row, old.col)
             new.crown = new.crown or kibo_slot_has_crown(self.device.image, old.row, old.col)
             new.rare = new.rare or pill == '特殊'
-            new.used = pill in ('出战中', '编队中', '骑乘中')
-            new.working = bool(pill) and not new.used
+            pill_set(new, pill)
             new.reads = old.reads + 1 if old.same_read(new) else 1
             read.append(new)
         if not self.box_is(house):
             return False
+        # A kibo of low level that a character carries counts as raised, its training partners stay
+        for other in record.houses.get(house, ()):
+            pill_set(other, pills.get((other.row, other.col), ''))
         for new in read:
             record.replace(new)
         return True
@@ -382,9 +390,13 @@ class KiboBox(KiboBoxInspector):
             logger.warning(f'奇波小屋快满了 ({occupied}/{capacity})')
 
         record = BoxRecord.for_config(self.config)
+        # The count may end early or leave a house out. What stands there is not known then
+        uncounted = (set(record.houses) | set(range(1, max(fill) + 1))) - set(fill)
         self.box_inventory(record, fill, houses=len(fill) if full else cfg.BoxPages, auto_lock=cfg.AutoLockPrecious)
         self.box_report(record, fill)
-        released = self.box_strategy(record, fill)
+        if uncounted:
+            logger.warning(f'KiboBox: boxes {sorted(uncounted)} were not counted, no 自动放生 in this run')
+        released = 0 if uncounted else self.box_strategy(record, fill)
         if released:
             self.config.KiboBoxFill.set(occupied - released, capacity)
             known.room()

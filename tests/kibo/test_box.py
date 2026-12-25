@@ -321,6 +321,25 @@ class TestStrategy:
         # Known by their scores, nothing was read again
         assert len(main.device.reads) == reads
 
+    def test_a_house_that_was_not_counted(self, make):
+        """The count ended early, or left one out in the middle"""
+        for out in (3, 2):
+            main = make({1: row(3), 2: row(3), 3: row(3)}, ReleaseMode='always', ReservePerSpecies=1)
+            main.releases = True
+            main.run()
+            scan = main.box_fill_scan
+            main.box_fill_scan = lambda: {n: c for n, c in scan().items() if n != out}
+            main.run()
+            assert count(main) == 9 and not main.device.confirm_taps
+
+    def test_pills_of_the_whole_house(self, make):
+        main = make({1: row(4)}, ReleaseMode='always', ReleasePerRun=1)
+        main.device.pills = {(0, 3): '编队中', (0, 2): '家园中'}
+        main.run()
+        record = BoxRecord.for_config(main.config)
+        assert [(k.used, k.working) for k in record.kibo] == [
+            (False, False), (False, False), (False, True), (True, False)]
+
     def test_a_house_that_is_not_reached_before_a_release(self, make):
         main = make({1: row(2), 2: row(2)}, ReleaseMode='always')
         main.releases = True
