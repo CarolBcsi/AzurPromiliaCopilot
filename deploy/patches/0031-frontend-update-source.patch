@@ -1,0 +1,568 @@
+Choose the update source and enter the CDK of MirrorChyan on the update page
+
+A card between the mods and the community links: automatic / GitHub /
+MirrorChyan, the CDK, and the last answer of MirrorChyan in words. The mod owns
+all of it at /api/mod/apc/mirror/settings (module/gui/mirror_api.py of APC) and
+keeps the CDK: the field is masked, the key is only ever in the body of the
+POST, and the page learns no more than that one is saved.
+
+The card is hidden while the mod answers {"enabled": false}, which it does until
+it has a resource id, and for a mod without that route.
+
+The link to mirrorchyan.com is one more fixed destination of the desktop shell,
+see 0026.
+
+diff --git a/frontend/src/i18n/Update.json b/frontend/src/i18n/Update.json
+index db196a4..ffee8ea 100644
+--- a/frontend/src/i18n/Update.json
++++ b/frontend/src/i18n/Update.json
+@@ -1,4 +1,123 @@
+ {
++  "SourceAuto": {
++    "en-US": "Automatic",
++    "zh-CN": "自动",
++    "ja-JP": "自動",
++    "zh-TW": "自動",
++    "es-ES": "Automático"
++  },
++  "SourceAutoHelp": {
++    "en-US": "With a CDK MirrorChyan first, then GitHub. Without one GitHub; MirrorChyan is only asked for the version number if GitHub does not answer.",
++    "zh-CN": "填了 CDK 就先用 Mirror酱，不行再用 GitHub。没填就用 GitHub，GitHub 连不上时才向 Mirror酱 查一下版本号。",
++    "ja-JP": "CDK があれば MirrorChyan を優先し、失敗したら GitHub を使います。CDK がなければ GitHub を使い、接続できないときだけ MirrorChyan にバージョン番号を確認します。",
++    "zh-TW": "填了 CDK 就先用 Mirror醬，不行再用 GitHub。沒填就用 GitHub，GitHub 連不上時才向 Mirror醬 查一下版本號。",
++    "es-ES": "Con CDK primero MirrorChyan y después GitHub. Sin CDK GitHub; a MirrorChyan solo se le pregunta la versión si GitHub no responde."
++  },
++  "SourceGithub": {
++    "en-US": "GitHub",
++    "zh-CN": "GitHub",
++    "ja-JP": "GitHub",
++    "zh-TW": "GitHub",
++    "es-ES": "GitHub"
++  },
++  "SourceGithubHelp": {
++    "en-US": "GitHub only, MirrorChyan is never contacted.",
++    "zh-CN": "只用 GitHub，不会联系 Mirror酱。",
++    "ja-JP": "GitHub のみを使い、MirrorChyan には接続しません。",
++    "zh-TW": "只用 GitHub，不會聯絡 Mirror醬。",
++    "es-ES": "Solo GitHub, nunca se contacta con MirrorChyan."
++  },
++  "SourceMirror": {
++    "en-US": "MirrorChyan",
++    "zh-CN": "Mirror酱",
++    "ja-JP": "MirrorChyan",
++    "zh-TW": "Mirror醬",
++    "es-ES": "MirrorChyan"
++  },
++  "SourceMirrorHelp": {
++    "en-US": "MirrorChyan first. If that fails, or without a CDK, GitHub.",
++    "zh-CN": "先用 Mirror酱。不行或没填 CDK 时用 GitHub。",
++    "ja-JP": "MirrorChyan を優先します。失敗したとき、または CDK がないときは GitHub を使います。",
++    "zh-TW": "先用 Mirror醬。不行或沒填 CDK 時用 GitHub。",
++    "es-ES": "Primero MirrorChyan. Si falla o no hay CDK, GitHub."
++  },
++  "CdkInvalid": {
++    "en-US": "A CDK has only letters, digits and signs, without spaces.",
++    "zh-CN": "CDK 只有字母、数字和符号，中间没有空格。",
++    "ja-JP": "CDK は英数字と記号のみで、空白は含まれません。",
++    "zh-TW": "CDK 只有字母、數字和符號，中間沒有空格。",
++    "es-ES": "Un CDK solo tiene letras, cifras y signos, sin espacios."
++  },
++  "MirrorFailed": {
++    "en-US": "Not saved, please try again.",
++    "zh-CN": "没有保存成功，请再试一次。",
++    "ja-JP": "保存できませんでした。もう一度お試しください。",
++    "zh-TW": "沒有儲存成功，請再試一次。",
++    "es-ES": "No se guardó, inténtalo de nuevo."
++  },
++  "MirrorTitle": {
++    "en-US": "Update source",
++    "zh-CN": "更新来源",
++    "ja-JP": "更新元",
++    "zh-TW": "更新來源",
++    "es-ES": "Origen de las actualizaciones"
++  },
++  "MirrorHelp": {
++    "en-US": "MirrorChyan is a paid service of others for downloads in mainland China. It helps where GitHub is slow or cannot be reached. Without a CDK everything works as before, from GitHub.",
++    "zh-CN": "Mirror酱 是第三方的付费下载服务，适合国内连 GitHub 慢或连不上的情况。不填 CDK 也能照常从 GitHub 更新。",
++    "ja-JP": "MirrorChyan は中国本土向けの第三者による有料ダウンロードサービスです。GitHub が遅い、または接続できない場合に使います。CDK がなくても、これまでどおり GitHub から更新できます。",
++    "zh-TW": "Mirror醬 是第三方的付費下載服務，適合中國大陸連 GitHub 慢或連不上的情況。不填 CDK 也能照常從 GitHub 更新。",
++    "es-ES": "MirrorChyan es un servicio de descarga de pago de terceros para China continental. Sirve si GitHub va lento o no responde. Sin CDK todo sigue igual, desde GitHub."
++  },
++  "Cdk": {
++    "en-US": "MirrorChyan CDK",
++    "zh-CN": "Mirror酱 CDK",
++    "ja-JP": "MirrorChyan の CDK",
++    "zh-TW": "Mirror醬 CDK",
++    "es-ES": "CDK de MirrorChyan"
++  },
++  "CdkSaved": {
++    "en-US": "Saved, not shown",
++    "zh-CN": "已保存，不显示",
++    "ja-JP": "保存済み（非表示）",
++    "zh-TW": "已儲存，不顯示",
++    "es-ES": "Guardado, oculto"
++  },
++  "CdkEnter": {
++    "en-US": "Enter the CDK",
++    "zh-CN": "填写 CDK",
++    "ja-JP": "CDK を入力",
++    "zh-TW": "填寫 CDK",
++    "es-ES": "Introduce el CDK"
++  },
++  "CdkSave": {
++    "en-US": "Save",
++    "zh-CN": "保存",
++    "ja-JP": "保存",
++    "zh-TW": "儲存",
++    "es-ES": "Guardar"
++  },
++  "CdkDelete": {
++    "en-US": "Delete",
++    "zh-CN": "删除",
++    "ja-JP": "削除",
++    "zh-TW": "刪除",
++    "es-ES": "Borrar"
++  },
++  "CdkExpires": {
++    "en-US": "Valid until {date}",
++    "zh-CN": "有效期至 {date}",
++    "ja-JP": "有効期限：{date}",
++    "zh-TW": "有效期至 {date}",
++    "es-ES": "Válido hasta {date}"
++  },
++  "CdkGet": {
++    "en-US": "Get a CDK at mirrorchyan.com",
++    "zh-CN": "去 mirrorchyan.com 获取 CDK",
++    "ja-JP": "mirrorchyan.com で CDK を入手",
++    "zh-TW": "去 mirrorchyan.com 取得 CDK",
++    "es-ES": "Obtener un CDK en mirrorchyan.com"
++  },
+   "StateNoSupervisor": {
+     "en-US": "No supervisor",
+     "zh-CN": "无 supervisor",
+diff --git a/frontend/src/lib/components/community/links.ts b/frontend/src/lib/components/community/links.ts
+index 9b3d975..01eeb60 100644
+--- a/frontend/src/lib/components/community/links.ts
++++ b/frontend/src/lib/components/community/links.ts
+@@ -1,5 +1,6 @@
+ export const APC_GITHUB_REPO_URL = "https://github.com/X-Zero-L/AzurPromiliaCopilot";
+ export const APC_WEBSITE_URL = "https://apc.moe";
++export const MIRROR_URL = "https://mirrorchyan.com/?source=apc_update_page";
+ 
+ // The desktop shell opens only the links listed in webapp/shared/communityLink.ts.
+ // Add a new link there as well; webapp/shared/communityLink.test.ts fails otherwise.
+@@ -12,6 +13,7 @@ export type CommunityUrls = {
+   roadmap: string;
+   releases: string;
+   website: string;
++  mirror: string;
+ };
+ 
+ export function isChineseLocale(lang: string | null | undefined): boolean {
+@@ -29,5 +31,6 @@ export function getCommunityUrls(lang: string | null | undefined): CommunityUrls
+     roadmap: `${APC_GITHUB_REPO_URL}/blob/main/docs/PLAN.md`,
+     releases: `${APC_GITHUB_REPO_URL}/releases`,
+     website: APC_WEBSITE_URL,
++    mirror: MIRROR_URL,
+   };
+ }
+diff --git a/frontend/src/lib/components/update/MirrorCard.svelte b/frontend/src/lib/components/update/MirrorCard.svelte
+new file mode 100644
+index 0000000..6f92a11
+--- /dev/null
++++ b/frontend/src/lib/components/update/MirrorCard.svelte
+@@ -0,0 +1,148 @@
++<script lang="ts">
++  import ExternalLink from "@lucide/svelte/icons/external-link";
++  import ArgGroupCard from "$lib/components/arg/ArgGroupCard.svelte";
++  import type { UpdateTopicLike } from "$lib/components/aside/types";
++  import { MIRROR_URL } from "$lib/components/community/links";
++  import { Button } from "$lib/components/ui/button";
++  import { Input } from "$lib/components/ui/input";
++  import { i18nState, t } from "$lib/i18n";
++  import { useTopic } from "$lib/ws";
++  import { type MirrorSettings, loadMirror, saveMirror } from "./mirrorSource";
++
++  // Where the updates of APC come from, and the CDK of MirrorChyan. The
++  // backend keeps the CDK, the page only learns whether there is one. The card
++  // does not exist while the mod has no resource id of MirrorChyan.
++  type $props = { class?: string };
++  let { class: className }: $props = $props();
++
++  // Milliseconds between two looks at a running download
++  const LOOK = 1000;
++
++  const sources = [
++    { value: "auto", label: () => t.Update.SourceAuto(), help: () => t.Update.SourceAutoHelp() },
++    { value: "github", label: () => t.Update.SourceGithub(), help: () => t.Update.SourceGithubHelp() },
++    { value: "mirror", label: () => t.Update.SourceMirror(), help: () => t.Update.SourceMirrorHelp() },
++  ];
++
++  const updateTopic = useTopic<UpdateTopicLike>("Update");
++  let settings = $state<MirrorSettings | null>(null);
++  let cdk = $state("");
++  let saving = $state(false);
++  let error = $state("");
++  // Counts the looks, so that a busy backend is asked again
++  let look = $state(0);
++  let closing = new AbortController();
++  $effect(() => () => closing.abort());
++
++  const expires = $derived(settings?.expires ? new Date(settings.expires * 1000).toLocaleDateString(i18nState.l) : "");
++
++  // Every change of an update state may come with another answer of MirrorChyan
++  $effect(() => {
++    const lang = i18nState.l;
++    void updateTopic.data;
++    void look;
++    const request = new AbortController();
++    let timer = 0;
++    loadMirror(lang, request.signal)
++      .then((data) => {
++        settings = data;
++        if (data?.busy) timer = window.setTimeout(() => (look += 1), LOOK);
++      })
++      .catch(() => {
++        // Without an answer the card stays as it is
++      });
++    return () => {
++      request.abort();
++      window.clearTimeout(timer);
++    };
++  });
++
++  async function save(change: { source?: string; cdk?: string }) {
++    if (saving) return;
++    saving = true;
++    error = "";
++    try {
++      settings = await saveMirror(i18nState.l, change, closing.signal);
++      if (change.cdk !== undefined) cdk = "";
++    } catch (e) {
++      error = e instanceof Error && e.message === "INVALID_CDK" ? t.Update.CdkInvalid() : t.Update.MirrorFailed();
++    } finally {
++      saving = false;
++    }
++  }
++
++  function submit(event: SubmitEvent) {
++    event.preventDefault();
++    if (cdk.trim()) void save({ cdk: cdk.trim() });
++  }
++</script>
++
++{#if settings}
++  <ArgGroupCard title={t.Update.MirrorTitle()} help={t.Update.MirrorHelp()} class={className}>
++    <div class="flex flex-col gap-3 pt-1 text-sm">
++      <div class="flex flex-col gap-1.5">
++        <div class="flex flex-wrap gap-2" role="group" aria-label={t.Update.MirrorTitle()}>
++          {#each sources as source (source.value)}
++            <Button
++              size="sm"
++              variant={settings.source === source.value ? "default" : "outline"}
++              aria-pressed={settings.source === source.value}
++              disabled={saving}
++              onclick={() => save({ source: source.value })}
++            >
++              {source.label()}
++            </Button>
++          {/each}
++        </div>
++        <p class="text-xs text-muted-foreground">
++          {sources.find((source) => source.value === settings?.source)?.help()}
++        </p>
++      </div>
++
++      {#if settings.source !== "github"}
++        <form class="flex flex-col gap-1.5" onsubmit={submit}>
++          <label for="mirror-cdk" class="font-medium">{t.Update.Cdk()}</label>
++          <div class="flex flex-wrap items-center gap-2">
++            <Input
++              id="mirror-cdk"
++              type="password"
++              class="h-8 min-w-40 flex-1"
++              autocomplete="off"
++              spellcheck={false}
++              maxlength={200}
++              placeholder={settings.has_cdk ? t.Update.CdkSaved() : t.Update.CdkEnter()}
++              bind:value={cdk}
++            />
++            <Button type="submit" size="sm" disabled={saving || !cdk.trim()}>{t.Update.CdkSave()}</Button>
++            {#if settings.has_cdk}
++              <Button size="sm" variant="outline" disabled={saving} onclick={() => save({ cdk: "" })}>
++                {t.Update.CdkDelete()}
++              </Button>
++            {/if}
++          </div>
++          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
++            {#if expires}
++              <span>{t.Update.CdkExpires({ date: expires })}</span>
++            {/if}
++            <a
++              href={MIRROR_URL}
++              target="_blank"
++              rel="noopener noreferrer"
++              class="inline-flex items-center gap-1 text-primary hover:underline"
++            >
++              {t.Update.CdkGet()}
++              <ExternalLink class="h-3 w-3" />
++            </a>
++          </div>
++        </form>
++      {/if}
++
++      {#if error}
++        <p class="text-destructive" role="alert">{error}</p>
++      {/if}
++      {#if settings.message && settings.source !== "github"}
++        <p class="rounded-md bg-muted/40 px-3 py-2" role="status">{settings.message}</p>
++      {/if}
++    </div>
++  </ArgGroupCard>
++{/if}
+diff --git a/frontend/src/lib/components/update/MirrorCard.svelte.test.ts b/frontend/src/lib/components/update/MirrorCard.svelte.test.ts
+new file mode 100644
+index 0000000..3ed36a3
+--- /dev/null
++++ b/frontend/src/lib/components/update/MirrorCard.svelte.test.ts
+@@ -0,0 +1,123 @@
++import { mount, unmount } from "svelte";
++import { afterEach, beforeEach, expect, it, vi } from "vitest";
++import { MIRROR_URL } from "$lib/components/community/links";
++import { setLang } from "$lib/i18n";
++import { flushEffects } from "$lib/test-utils/flush-effects";
++import MirrorCard from "./MirrorCard.svelte";
++
++const view = { enabled: true, source: "auto", has_cdk: false, expires: 0, busy: false, message: "" };
++const request = vi.fn();
++let answer: unknown;
++let status = 200;
++let instance: ReturnType<typeof mount>;
++
++async function settle() {
++  for (let i = 0; i < 5; i++) await flushEffects();
++}
++
++async function open(data: unknown) {
++  answer = data;
++  instance = mount(MirrorCard, { target: document.body });
++  await settle();
++}
++
++function button(text: string) {
++  return [...document.querySelectorAll("button")].find((item) => item.textContent?.trim() === text)!;
++}
++
++function posted() {
++  return request.mock.calls.filter(([, init]) => init.method === "POST").map(([, init]) => JSON.parse(init.body));
++}
++
++async function enter(text: string) {
++  const input = document.querySelector<HTMLInputElement>("#mirror-cdk")!;
++  input.value = text;
++  input.dispatchEvent(new Event("input", { bubbles: true }));
++  await settle();
++  document.querySelector("form")!.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
++  await settle();
++}
++
++beforeEach(() => {
++  setLang("en-US");
++  status = 200;
++  request.mockReset();
++  request.mockImplementation(async () => ({ ok: status === 200, status, json: async () => answer }));
++  vi.stubGlobal("fetch", request);
++});
++
++afterEach(async () => {
++  await unmount(instance);
++  document.body.innerHTML = "";
++  vi.useRealTimers();
++  vi.unstubAllGlobals();
++});
++
++it("does not exist while the mod has no resource id", async () => {
++  await open({ enabled: false });
++  expect(document.body.textContent?.trim()).toBe("");
++});
++
++it("does not exist for a mod without the route", async () => {
++  status = 404;
++  await open({ detail: "Not Found" });
++  expect(document.body.textContent?.trim()).toBe("");
++});
++
++it("saves a CDK that is masked and gone from the page afterwards", async () => {
++  await open(view);
++  const input = document.querySelector<HTMLInputElement>("#mirror-cdk")!;
++  expect(input.type).toBe("password");
++  expect(button("Delete")).toBeUndefined();
++  answer = { ...view, has_cdk: true, expires: 1800000000 };
++  await enter("  secret-cdk ");
++  expect(posted()).toEqual([{ cdk: "secret-cdk" }]);
++  // The key is in the body alone, never in an address
++  expect(request.mock.calls.every(([url]) => !String(url).includes("secret"))).toBe(true);
++  expect(input.value).toBe("");
++  expect(input.placeholder).toBe("Saved, not shown");
++  expect(document.body.textContent).toContain("Valid until 1/15/2027");
++  answer = view;
++  button("Delete").click();
++  await settle();
++  expect(posted()[1]).toEqual({ cdk: "" });
++});
++
++it("changes the source and hides what GitHub alone does not need", async () => {
++  await open({ ...view, message: "MirrorChyan cannot be reached" });
++  expect(button("Automatic").getAttribute("aria-pressed")).toBe("true");
++  expect(document.querySelector('[role="status"]')?.textContent).toContain("cannot be reached");
++  expect(document.querySelector("a")?.getAttribute("href")).toBe(MIRROR_URL);
++  answer = { ...view, source: "github" };
++  button("GitHub").click();
++  await settle();
++  expect(posted()).toEqual([{ source: "github" }]);
++  expect(button("GitHub").getAttribute("aria-pressed")).toBe("true");
++  expect(document.querySelector("form")).toBeNull();
++  expect(document.querySelector('[role="status"]')).toBeNull();
++});
++
++it("says what was wrong and keeps what was entered", async () => {
++  await open(view);
++  status = 400;
++  answer = { err: "INVALID_CDK" };
++  await enter("a b");
++  expect(document.querySelector('[role="alert"]')?.textContent).toContain("only letters");
++  expect(document.querySelector<HTMLInputElement>("#mirror-cdk")!.value).toBe("a b");
++  status = 500;
++  answer = null;
++  await enter("ab");
++  expect(document.querySelector('[role="alert"]')?.textContent).toContain("try again");
++});
++
++it("looks again while a download runs", async () => {
++  vi.useFakeTimers();
++  await open({ ...view, busy: true, message: "10%" });
++  answer = { ...view, message: "ready" };
++  await vi.advanceTimersByTimeAsync(1000);
++  await settle();
++  expect(document.querySelector('[role="status"]')?.textContent).toBe("ready");
++  const count = request.mock.calls.length;
++  await vi.advanceTimersByTimeAsync(5000);
++  expect(request.mock.calls.length).toBe(count);
++});
+diff --git a/frontend/src/lib/components/update/mirrorSource.ts b/frontend/src/lib/components/update/mirrorSource.ts
+new file mode 100644
+index 0000000..4c085ae
+--- /dev/null
++++ b/frontend/src/lib/components/update/mirrorSource.ts
+@@ -0,0 +1,57 @@
++export type MirrorSettings = {
++  enabled: boolean;
++  source: string;
++  has_cdk: boolean;
++  /** End of the CDK in seconds since 1970, 0 if unknown */
++  expires: number;
++  /** If the backend asks or downloads at the moment */
++  busy: boolean;
++  /** The last answer in words, "" without one */
++  message: string;
++};
++
++const URL = "/api/mod/apc/mirror/settings";
++
++function isSettings(value: unknown): value is MirrorSettings {
++  if (typeof value !== "object" || !value) return false;
++  const data = value as Record<string, unknown>;
++  return (
++    data.enabled === true &&
++    typeof data.source === "string" &&
++    typeof data.has_cdk === "boolean" &&
++    typeof data.expires === "number" &&
++    typeof data.busy === "boolean" &&
++    typeof data.message === "string"
++  );
++}
++
++/** The settings, null while the mod has no such source: the card stays hidden */
++export async function loadMirror(lang: string, signal: AbortSignal): Promise<MirrorSettings | null> {
++  const response = await fetch(`${URL}?lang=${encodeURIComponent(lang)}`, {
++    credentials: "same-origin",
++    headers: { Accept: "application/json" },
++    cache: "no-store",
++    signal,
++  });
++  const data: unknown = response.ok ? await response.json().catch(() => null) : null;
++  return isSettings(data) ? data : null;
++}
++
++/** Throws INVALID_CDK, or another error that is not for the page */
++export async function saveMirror(
++  lang: string,
++  change: { source?: string; cdk?: string },
++  signal: AbortSignal,
++): Promise<MirrorSettings> {
++  const response = await fetch(`${URL}?lang=${encodeURIComponent(lang)}`, {
++    method: "POST",
++    credentials: "same-origin",
++    headers: { Accept: "application/json", "Content-Type": "application/json" },
++    body: JSON.stringify(change),
++    cache: "no-store",
++    signal,
++  });
++  const data: unknown = await response.json().catch(() => null);
++  if (response.ok && isSettings(data)) return data;
++  throw new Error((data as { err?: unknown } | null)?.err === "INVALID_CDK" ? "INVALID_CDK" : "NOT_SAVED");
++}
+diff --git a/frontend/src/routes/(private)/dev/updater/+page.svelte b/frontend/src/routes/(private)/dev/updater/+page.svelte
+index bfb1024..3664265 100644
+--- a/frontend/src/routes/(private)/dev/updater/+page.svelte
++++ b/frontend/src/routes/(private)/dev/updater/+page.svelte
+@@ -1,7 +1,9 @@
+ <script lang="ts">
+   import CommunityLinksCard from "$lib/components/community/CommunityLinksCard.svelte";
++  import MirrorCard from "$lib/components/update/MirrorCard.svelte";
+   import { cardWidth } from "$lib/use/cardWidth.svelte";
+   import { elementSize } from "$lib/use/size.svelte";
++  import { cn } from "$lib/utils";
+   import ModManager from "./ModManager.svelte";
+ 
+   let containerSize = $state({ width: 0, height: 0 });
+@@ -10,5 +12,6 @@
+ 
+ <div class="container mx-auto flex w-full flex-col gap-4 p-4 pb-20" use:elementSize={containerSize}>
+   <ModManager />
+-  <CommunityLinksCard class={cardClass} />
++  <MirrorCard class={cn("w-full", cardClass)} />
++  <CommunityLinksCard class={cn("w-full", cardClass)} />
+ </div>
+diff --git a/webapp/shared/communityLink.test.ts b/webapp/shared/communityLink.test.ts
+index 928fcbe..e5835c3 100644
+--- a/webapp/shared/communityLink.test.ts
++++ b/webapp/shared/communityLink.test.ts
+@@ -9,6 +9,7 @@ const repo = "https://github.com/X-Zero-L/AzurPromiliaCopilot";
+ describe("APC community targets", () => {
+   it.each([
+     "https://apc.moe/",
++    "https://mirrorchyan.com/?source=apc_update_page",
+     repo,
+     repo + "/pulls",
+     repo + "/releases",
+@@ -27,6 +28,7 @@ describe("APC community targets", () => {
+     "javascript:void(0)",
+     "https://example.org/",
+     "https://apc.moe.example.org/",
++    "https://mirrorchyan.com/",
+     repo + "/unknown",
+     repo + "/pulls?other",
+   ])("rejects %s", (url) => expect(isCommunityLink(url)).toBe(false));
+diff --git a/webapp/shared/communityLink.ts b/webapp/shared/communityLink.ts
+index 2ead41d..5e9809e 100644
+--- a/webapp/shared/communityLink.ts
++++ b/webapp/shared/communityLink.ts
+@@ -4,6 +4,7 @@
+ const repo = "https://github.com/X-Zero-L/AzurPromiliaCopilot";
+ const destinations = new Set([
+   "https://apc.moe/",
++  "https://mirrorchyan.com/?source=apc_update_page",
+   repo,
+   repo + "/pulls",
+   repo + "/releases",
