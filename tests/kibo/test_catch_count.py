@@ -168,6 +168,17 @@ def test_nothing_caught_stays_nothing():
     assert ui._record.counts == {}
 
 
+@pytest.mark.parametrize('rate, thrown', [(44.6, 8), (30., 8), (29.9, 5), (0.7, 5)])
+def test_a_good_rate_is_worth_more_throws(rate, thrown):
+    # Live 12-25 10:46: 落星猫 left after five throws, two of them came back, at 44.6 % and rising
+    ui = PackStub([(None, rate)] * 12, notice=None, refunded=(0, 1))
+    ui.loop = lambda skip_first=True: range(400)
+    assert ui.run(throws_more=3)[0] == 'missed' and len(ui.throws_log) == thrown
+    ui = PackStub([(None, rate)] * 12, notice=None)
+    ui.loop = lambda skip_first=True: range(400)
+    assert ui.run()[0] == 'missed' and len(ui.throws_log) == 5
+
+
 def test_a_kibo_that_stands_alone_is_never_judged_by_the_next_lock():
     # A 珍迹 kibo at the same rate again: it broke free
     ui = PackStub([(0, 97.), (0, 97.), (0, 97.)], notice=None)
@@ -182,7 +193,10 @@ def test_likely_without_a_notice_is_no_catch():
     assert ui.run() == ('missed', 1, ['likely', 'hit_failed'])
 
 
-def test_an_unknown_name_is_waited_for_no_longer_than_twice():
+@pytest.mark.parametrize('named', [4, None])
+def test_a_name_is_looked_for_while_the_notice_is_up(named):
+    # Live 12-25 10:55: read as 'e' twice while it glowed, 水岩灵 with 3 of 5 was not written down. One that never
+    # becomes the name of a kibo ends with the time for it
     ui = PackStub([(3, 61.5)])
     looks = []
 
@@ -190,11 +204,16 @@ def test_an_unknown_name_is_waited_for_no_longer_than_twice():
         if ui.in_starlink:
             return False
         looks.append(1)
-        ui.caught_name = '异色某某'
+        if len(looks) == named:
+            ui.caught_kibo, ui.caught_count = PULONG, 4
         return True
 
     ui.handle_catch_notice = notice
-    assert ui.run()[0] == 'caught' and len(looks) == 2 and ui._record.counts == {}
+    assert ui.run()[0] == 'caught'
+    if named:
+        assert len(looks) == named and ui._record.counts == {PULONG.id: 4}
+    else:
+        assert 4 < len(looks) < 60 and ui._record.counts == {}
 
 
 @pytest.mark.parametrize('end', [{'goal': 4}, {'throws': 2}])
@@ -234,13 +253,15 @@ def test_the_name_is_drawn_after_the_notice():
     assert ui.run()[0] == 'caught' and ui._record.count(PULONG) == 4
 
 
-def test_an_empty_name_is_read_again(monkeypatch):
-    names = ['', '普隆']
+def test_what_is_no_name_is_read_again(monkeypatch):
+    names = ['', 'e', 'e', '普隆']
     ui = SimpleNamespace(appear=lambda button: True, caught_kibo=None, caught_name='', caught_notice=False,
                          device=SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8)))
     monkeypatch.setattr(catch.Ocr, 'ocr_single_line', lambda self, image: names.pop(0))
     monkeypatch.setattr(catch.DigitCounter, 'ocr_single_line', lambda self, image: (0, 0, 0))
-    assert KiboCatchUI.handle_catch_notice(ui) and ui.caught_kibo is None and not ui.caught_notice
+    for _ in range(3):
+        assert KiboCatchUI.handle_catch_notice(ui) and ui.caught_kibo is None and not ui.caught_notice
+        assert ui.caught_name == ''
     assert KiboCatchUI.handle_catch_notice(ui) and ui.caught_kibo == PULONG and ui.caught_notice
     assert ui.caught_count is None
     assert KiboCatchUI.handle_catch_notice(ui) and not names

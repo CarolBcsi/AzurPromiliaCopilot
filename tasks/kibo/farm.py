@@ -115,6 +115,10 @@ FLYING_SPECIES = PLATELESS_SPECIES | frozenset({500043, 500044, 500045})
 # Card a flying kibo gets when the card setting is 'cheapest': it is not stepped up on a low rate (the lock would be
 # lost), so it starts with one that catches
 FLYING_CARD = 'blue'
+# The collection: throws on top of the five while the rate is good, see catch(throws_more=). A stronger blue card at
+# Lv.63 starts at 34 % and rises 1.14 times with each that breaks free: 78 % caught with three hits, 95 % with five,
+# 2.5 cards for a catch either way, and 12 s for a throw against minutes for the next stop
+COLLECT_THROWS_MORE = 3
 
 
 class BossDailyRecord:
@@ -1229,10 +1233,12 @@ class KiboFarmMixin(WalkLimitMixin):
         look = {}
         if goal is not None:
             extra['goal'] = goal
+            extra['throws_more'] = COLLECT_THROWS_MORE
             look['wanted'] = lambda p: self.collect_plate_wanted(p, goal)
         if pack:
             look['pack'] = True
         bearing = self.kibo_look(**look)
+        self.kibo_spot_sighted = bearing is not None
         if bearing is not None:
             plate = self.kibo_sighted_plate
             name = plate_name(self.device.image, plate) if plate is not None else ''
