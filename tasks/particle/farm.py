@@ -32,6 +32,7 @@ import math
 import time
 from collections import Counter
 from contextlib import contextmanager
+from dataclasses import dataclass
 
 from alasio.base.exception import GameTooManyClickError
 from alasio.base.scheduler.task_entry import alasio_task
@@ -116,11 +117,17 @@ OWN_SECONDS = 5
 OWN_LOOKS = 2
 OWN_MOST = 12
 OWN_STAR_PX = 250
-# A plate that was not read is read after all: px to a side its next one is off at most, looks that have to read it, and
-# seconds from the first to the last of them: two quick pictures show the same moment
+# A plate that was not read is read after all: px its next one is off at most, looks that have to read it, and seconds
+# from the first to the last of them: two quick pictures show the same moment
 UNSURE_PX = 100
 UNSURE_LOOKS = 2
 UNSURE_APART = .5
+# With one plate less this many px to its sides it may stand behind another one, which came to its place. While she
+# stands still 99 of 100 plates move less than 308 px to a side from one look to the next (202 of 12-24 and 12-25)
+CROWD_PX = 300
+# Times she looks again from the same place before she moves, two looks each: in 19 of the 37 waits of 12-25 19:23 she
+# moved before a second look, the next look read 9 of the 18 others
+UNSURE_STAYS = 1
 # What was seen this many seconds ago is turned and walked to
 SEEN_SECONDS = 8
 # Degrees off the middle of the picture from which on the view is turned
@@ -229,6 +236,29 @@ def walk_seconds(size):
     return next((seconds for far, seconds in WALK_FAR if size <= far), 0.)
 
 
+@dataclass
+class UnsurePlate:
+    """
+    A plate that was not read and holds the fight back
+    """
+    # Where it was on the screen last. None if she moved since and it may be anywhere, only y if she walked up to it
+    x: int | None
+    y: int | None
+    # Plates that were within CROWD_PX of it, with itself
+    crowd: int
+    # time.time() of the last look that did not read it, looks in a row that did since, and when the first of these was
+    at: float
+    reads: int = 0
+    read_at: float = 0.
+
+    def is_at(self, icon):
+        return (self.x is not None and abs(icon[0] - self.x) <= UNSURE_PX
+                and (self.y is None or abs(icon[1] - self.y) <= UNSURE_PX))
+
+    def crowd_of(self, icons):
+        return [icon for icon in icons if self.x is not None and abs(icon[0] - self.x) <= CROWD_PX]
+
+
 class ParticleFarmOver(Exception):
     pass
 
@@ -280,11 +310,9 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     _particle_locked = None
     # (time, star) of the last look that read the plate of the locked kibo as one of the camp
     _particle_own = None
-    # x of all plates of the last look with one that was not read, the most plates of such a look, and the looks since
-    # that read them all
-    _particle_unsure = ()
-    _particle_unsure_most = 0
-    _particle_cleared = 0
+    # The plates that were not read and hold the fight back, and how often she looked again from this place
+    _particle_unsure: tuple[UnsurePlate, ...] = ()
+    _particle_stays = 0
     # _field_kibo_at when the camp began
     _particle_quiet_before = 0.
     # (time, x, size of the plate) of what is to be turned to, and the turns without anything
@@ -318,7 +346,6 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     _particle_closer = False
     _particle_same = 0
     _particle_same_at = 0.
-    _particle_cleared_at = 0.
     _particle_star_walks = 0
     _particle_faces = 0
     # The look after bursts of attacks that did not start a fight, written when the camp is over
@@ -576,15 +603,15 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self._particle_aim = self._particle_unread = None
         self._particle_same = self._particle_star_walks = self._particle_faces = 0
         self._particle_others, self._particle_closer = (), False
-        self._particle_same_at = self._particle_cleared_at = 0.
+        self._particle_same_at = 0.
         self._particle_own = self._particle_target = self._particle_target_star = None
-        self._particle_unsure, self._particle_unsure_most = (), 0
+        self._particle_unsure, self._particle_stays = (), 0
         self._particle_quiet_before = self._field_kibo_at
         self._particle_clear_at, self._particle_clear_place, self._particle_named = 0., None, False
         self._particle_pauses = self._particle_passed = self._particle_second = 0
         self._particle_calm = False
         self._particle_shot_at, self._particle_shots = 0., []
-        self._particle_cleared = self._particle_turns = self._particle_attacks = 0
+        self._particle_turns = self._particle_attacks = 0
         self._particle_why = Counter()
         camp = target_camp(target) if target is not None else None
         if camp is None:
@@ -690,7 +717,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         if self._particle_clear:
             self._particle_clear_at, self._particle_clear_place = since, self.minimap.position
             # A plate that is not read keeps nothing back then
-            unsure, self._particle_unsure, self._particle_unsure_most = [], (), 0
+            unsure, self._particle_unsure = [], ()
             self._field_kibo_at = self._field_special_at
         if any(gate.is_own(self.device.image, plate) for plate in seen):
             self._particle_own_read = self._particle_step = now, self._particle_looks
@@ -1027,34 +1054,67 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     def particle_unsure_look(self, seen, unsure):
         """
         No fight is started for KIBO_QUIET s after a plate that was not read, the kibo may stand beside the picture. If
-        looks after it read as many plates at the same places, it was one of these. With one plate less, that one may
-        be hidden behind another.
+        looks after it read a plate at its place, it was that one. Not with one plate less around it: it may be hidden
+        behind another. What leaves the picture elsewhere does not matter.
         """
-        if unsure:
-            self._particle_unsure, self._particle_cleared = tuple(plate.icon[0] for plate in seen), 0
-            self._particle_unsure_most = max(self._particle_unsure_most, len(seen))
-            return
-        if not self._particle_unsure or not seen:
-            return
-        read = [plate.icon[0] for plate in seen] if self._particle_gate.sure else []
-        if len(read) < self._particle_unsure_most:
-            self._particle_cleared = 0
-            return
-        for x in sorted(self._particle_unsure):
-            near = min(read, key=lambda other: abs(other - x), default=None)
-            if near is None or abs(near - x) > UNSURE_PX:
-                self._particle_cleared = 0
-                return
-            read.remove(near)
-        shown = self.particle_shown_at()
-        self._particle_cleared += 1
-        if self._particle_cleared == 1:
-            self._particle_cleared_at = shown
-        if self._particle_cleared >= UNSURE_LOOKS and shown - self._particle_cleared_at >= UNSURE_APART:
+        gate, image, now = self._particle_gate, self.device.image, time.time()
+        read = [plate.icon for plate in seen if gate.species(image, plate)
+                and (gate.bystanders or gate.is_own(image, plate))]
+        doubt = [plate.icon for plate in seen if plate.icon not in read]
+        waited = [plate for plate in self._particle_unsure if now - plate.at <= KIBO_QUIET]
+        left = [plate for plate in waited if not any(plate.is_at(icon) for icon in doubt)
+                and not (seen and self.is_particle_read(plate, read, doubt))]
+        for x, y in doubt:
+            before = [plate for plate in waited if plate.is_at((x, y))]
+            if unsure or before:
+                plate = UnsurePlate(x, y, 0, now if unsure else max(plate.at for plate in before))
+                plate.crowd = max([len(plate.crowd_of(read + doubt)), *(other.crowd for other in before)])
+                left.append(plate)
+        self._particle_unsure = tuple(left)
+        if waited and not left:
             logger.info('The plates that were not read are read now')
-            self._particle_unsure, self._particle_unsure_most, self._particle_cleared = (), 0, 0
             # Not that of a special kibo, nor one from before this camp
             self._field_kibo_at = max(self._field_special_at, self._particle_quiet_before)
+
+    def is_particle_read(self, plate, read, doubt):
+        """
+        Args:
+            plate (UnsurePlate):
+            read (list[tuple[int, int]]): Places of the plates of this look that surely name an ordinary kibo
+            doubt (list[tuple[int, int]]): Those of the others
+
+        Returns:
+            bool: If the looks up to this one tell that it was a plate of an ordinary kibo
+        """
+        if (not any(plate.is_at(icon) for icon in read) or plate.crowd_of(doubt)
+                or len(plate.crowd_of(read)) < plate.crowd):
+            plate.reads = 0
+            return False
+        shown = self.particle_shown_at()
+        plate.reads += 1
+        if plate.reads == 1:
+            plate.read_at = shown
+        # It may walk a little
+        plate.x, plate.y = min((icon for icon in read if plate.is_at(icon)), key=lambda icon: abs(icon[0] - plate.x))
+        return plate.reads >= UNSURE_LOOKS and shown - plate.read_at >= UNSURE_APART
+
+    def is_particle_stay(self):
+        """
+        Returns:
+            bool: If she looks again from here, for a plate that was not read. A walk or a turn loses its place
+        """
+        if self._particle_stays >= UNSURE_STAYS or all(plate.x is None for plate in self._particle_unsure):
+            return False
+        self._particle_stays += 1
+        return True
+
+    def particle_moved(self):
+        """
+        She turned or walked: where the plates that were not read are is not known any more
+        """
+        self._particle_stays = 0
+        for plate in self._particle_unsure:
+            plate.x, plate.y, plate.reads = None, None, 0
 
     def particle_target_look(self, seen, star):
         """
@@ -1085,6 +1145,9 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             logger.info(f'Camp: {time.time() - self._particle_since:.0f} s without a fight')
             return False
         self._particle_same = 0
+        if self.is_particle_stay():
+            logger.info('Camp: a plate is not read, another look from here')
+            return True
         if self._field_own:
             if not self.particle_face():
                 logger.info('Its own kibo is next to her or locked on, attack on')
@@ -1159,20 +1222,27 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         degree = math.degrees(math.atan((x - SCREEN_CENTRE_X) / FOCAL_PX))
         seconds = max(walk_seconds(size), least)
         logger.info(f'Camp: to the plate at {x}, {degree:.0f} degrees, size {size:.1f}, {seconds}s')
+        places = [(plate, plate.x, plate.y, plate.reads) for plate in self._particle_unsure if plate.x is not None]
+        turned = 0
         if abs(degree) >= FACE_DEGREES:
             self.particle_turn(degree)
-            self._particle_unsure = tuple(int(SCREEN_CENTRE_X + other - x) for other in self._particle_unsure)
-            degree = 0.
+            degree, turned = 0., x - SCREEN_CENTRE_X
         self.particle_walk(degree, seconds)
+        for plate, before, y, reads in places:
+            # Straight ahead of her all the way, the others go apart
+            if not seconds or abs(before - x) <= 1:
+                plate.x, plate.y, plate.reads = int(before - turned), None if seconds else y, reads
 
     def particle_walk(self, degree, seconds):
         if seconds:
             push = math.radians(degree)
             self.joystick_hold(dx=math.sin(push) * JOYSTICK_RADIUS, dy=-math.cos(push) * JOYSTICK_RADIUS,
                                duration=seconds)
+            self.particle_moved()
 
     def particle_turn(self, degree):
         self.joystick.camera_turn(degree)
+        self.particle_moved()
         # Where it points is read anew by the walk
         self.map_camera = None
         for _ in self.loop(timeout=Timer(TURN_SECONDS)):
