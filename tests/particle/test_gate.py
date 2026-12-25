@@ -367,6 +367,86 @@ def test_a_plate_that_went_behind_another_one(monkeypatch):
     assert ui._field_kibo_at == 0.
 
 
+# Farther off than a plate moves from one look to the next
+FAR = OVER[0] + farm.CROWD_PX + 10, OVER[1]
+
+
+@pytest.mark.parametrize('looks, lifted', [
+    # The other one left the picture (12-25 19:45: 蒜绒, and one 430 px beside it)
+    ([{OVER: 0, FAR: OWN_ID}, {OVER: OWN_ID}, {OVER: OWN_ID}], True),
+    ([{OVER: 0, FAR: OWN_ID}, {OVER: OWN_ID, FAR: OWN_ID}, {OVER: OTHER_ID}], True),
+    # One that could have come to its place did
+    ([{OVER: 0, BESIDE: OWN_ID}, {OVER: OWN_ID}, {OVER: OWN_ID}], False),
+    # A plate far off is not that one, however often it is read
+    ([{OVER: 0, FAR: OWN_ID}, {FAR: OWN_ID}, {FAR: OWN_ID}, {FAR: OWN_ID}], False),
+    # Each of two has to be read
+    ([{OVER: 0, FAR: 0}, {OVER: OWN_ID}, {OVER: OWN_ID}], False),
+    ([{OVER: 0, FAR: 0}, {OVER: OWN_ID, FAR: OWN_ID}, {OVER: OWN_ID, FAR: OWN_ID}], True),
+    ([{OVER: 0}, {FAR: 0}, {FAR: OWN_ID}, {FAR: OWN_ID}], False),
+    # The one beside it is not read now
+    ([{OVER: 0}, {OVER: OWN_ID, BESIDE: 0}, {OVER: OWN_ID, BESIDE: 0}], False),
+    # A little farther on each look, and too far at once
+    ([{OVER: 0}, {(740, 290): OWN_ID}, {(830, 290): OWN_ID}], True),
+    ([{OVER: 0}, {(653, 400): OWN_ID}, {(653, 400): OWN_ID}], False)])
+def test_what_else_is_in_the_picture_when_a_plate_is_read(monkeypatch, looks, lifted):
+    ui, _ = _start(monkeypatch, [(look, STAR, 1.) for look in looks], clock=1., corridor=False)
+    assert (ui._field_kibo_at == 0.) == lifted
+
+
+def _unsure(ui):
+    return [(plate.x, plate.y) for plate in ui._particle_unsure]
+
+
+def test_another_look_from_the_same_place_before_she_moves(monkeypatch):
+    ui, done = _look_on(monkeypatch)
+    ui._particle_unsure, ui._particle_target = (farm.UnsurePlate(640, 300, 1, 100.),), (100., 640, 1.)
+    assert [ui.field_look_on() for _ in range(2)] == [True, True] and done == [('walk', 0, 1.4)]
+    # And one from the next place, while she knows where it is
+    ui._particle_target = 100., 640, 1.
+    assert _unsure(ui) == [(640, None)] and ui.field_look_on() and len(done) == 1
+    ui.particle_moved()
+    assert _unsure(ui) == [(None, None)] and ui.field_look_on() and len(done) == 2
+    # With nothing to wait for as before
+    ui, done = _look_on(monkeypatch)
+    ui._particle_target = 100., 640, 1.
+    assert ui.field_look_on() and done == [('walk', 0, 1.4)]
+
+
+def test_where_a_plate_that_was_not_read_is_after_a_turn_or_a_walk(monkeypatch):
+    def after(x, size):
+        ui, done = _look_on(monkeypatch)
+        ui._particle_unsure = tuple(farm.UnsurePlate(place, 300, 1, 100., reads=1) for place in (640, 1043))
+        ui.particle_go(x, size)
+        assert all(plate.reads == (plate.x is not None) for plate in ui._particle_unsure)
+        return _unsure(ui), done
+    # Turned to it from here, the others are as much farther to the left
+    assert after(1043, 3.) == ([(237, 300), (640, 300)], [('turn', 33)])
+    # Up to it: that one is ahead of her, at a height that is not known. What was read of it before counts (12-24 20:15)
+    assert after(1043, 1.) == ([(None, None), (640, None)], [('turn', 33), ('walk', 0, 1.4)])
+    assert after(640, 1.)[0] == [(640, None), (None, None)]
+    assert after(700, 1.)[0] == [(None, None)] * 2
+    ui, _ = _look_on(monkeypatch)
+    ui._particle_unsure = farm.UnsurePlate(640, 300, 1, 100., reads=1),
+    monkeypatch.setattr(ParticleFarm, 'joystick', SimpleNamespace(camera_turn=lambda degree: None))
+    ParticleFarm.particle_turn(ui, farm.TURN_AROUND)
+    assert _unsure(ui) == [(None, None)] and not ui._particle_unsure[0].reads and not ui.is_particle_stay()
+
+
+def test_a_plate_whose_place_is_lost_holds_the_fight_back_for_its_time(monkeypatch):
+    """12-24 21:08: a turn of 120 degrees, and another 菇噜噜 where the one that was not read had been on the screen"""
+    ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.)], clock=1., corridor=False)
+    ui.particle_moved()
+    gate = SimpleNamespace(species=lambda image, plate: OWN_ID, bystanders=True)
+    ui._particle_gate, plate = gate, KiboPlate(OVER, 1., level=True)
+    for _ in range(4):
+        ui.particle_unsure_look([plate], [])
+    assert ui._particle_unsure and ui._field_kibo_at == 1.
+    now = farm.time.time()
+    monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: now + farm.KIBO_QUIET + 1))
+    ui.particle_unsure_look([plate], [])
+    assert not ui._particle_unsure and ui._field_kibo_at == 1.
+
+
 @pytest.mark.parametrize('special, before, clock', [(0., 0., 0.), (99., 0., 99.), (0., 98., 98.)])
 def test_only_the_quiet_of_the_plate_is_lifted(monkeypatch, special, before, clock):
     """A special kibo seen for one look is behind a rock on the next, nothing that is read later tells it is gone"""
