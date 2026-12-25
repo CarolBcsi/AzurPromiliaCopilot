@@ -1,0 +1,107 @@
+name: mirrorchyan_release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (e.g. v0.4.44)
+        required: true
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+
+jobs:
+  release:
+    if: ${{ github.repository_owner == 'X-Zero-L' && !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+$ ]]
+          # A draft may be published while its desktop packages are still uploading.
+          for attempt in {1..12}; do
+            release="$(gh release view "$TAG" -R X-Zero-L/AzurPromiliaCopilot --json isDraft,isPrerelease,assets)"
+            jq -e '(.isDraft or .isPrerelease) | not' <<< "$release"
+            if jq -e 'all(.assets[]; .state == "uploaded")' <<< "$release"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Release assets for $TAG are still uploading"
+          exit 1
+
+  desktop:
+    needs: release
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: win, arch: x64, filename: 'AzurPromiliaCopilot-*-win-x64.zip' }
+          - { os: macos, arch: arm64, filename: 'AzurPromiliaCopilot-*-mac-arm64.zip' }
+          - { os: linux, arch: x64, filename: 'AzurPromiliaCopilot-*-linux-x64.tar.gz' }
+          - { os: linux, arch: arm64, filename: 'AzurPromiliaCopilot-*-linux-arm64.tar.gz' }
+    steps:
+      - uses: MirrorChyan/uploading-action@v1
+        with:
+          filetype: latest-release
+          filename: ${{ matrix.filename }}
+          mirrorchyan_rid: AzurPromiliaCopilot
+          tag: ${{ env.TAG }}
+          os: ${{ matrix.os }}
+          arch: ${{ matrix.arch }}
+          owner: X-Zero-L
+          repo: AzurPromiliaCopilot
+          github_token: ${{ github.token }}
+          upload_token: ${{ secrets.MirrorChyanUploadToken }}
+
+  update:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: X-Zero-L/AzurPromiliaCopilot
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: X-Zero-L/AzurPromiliaCopilot
+          ref: packs
+          path: site
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Rebuild the universal update ZIP for this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          label="$(jq -r .label site/manifest.json)"
+          if [[ "$label" != "$TAG" ]]; then
+            echo "::error::The packs branch contains $label, expected $TAG"
+            exit 1
+          fi
+          gh release download "$TAG" -R X-Zero-L/AzurPromiliaCopilot -p 'alasio-*.whl' -D wheelhouse
+          uv venv "$RUNNER_TEMP/pack" --python 3.13
+          wheel="$(ls "$PWD"/wheelhouse/alasio-*.whl)"
+          uv pip install --python "$RUNNER_TEMP/pack" "alasio[pack,backend] @ file://$wheel" -c requirements.txt
+          "$RUNNER_TEMP/pack/bin/python" deploy/build_mirror_zip.py --site site --out mirror
+
+      - uses: MirrorChyan/uploading-action@v1
+        with:
+          filetype: local
+          filename: mirror/AzurPromiliaCopilot-update-${{ env.TAG }}.zip
+          mirrorchyan_rid: AzurPromiliaCopilot
+          version_name: ${{ env.TAG }}
+          channel: stable
+          upload_token: ${{ secrets.MirrorChyanUploadToken }}
