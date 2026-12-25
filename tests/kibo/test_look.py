@@ -23,10 +23,9 @@ class Look(Walker):
     _kibo_plates_wanted = kibo.KiboCatch._kibo_plates_wanted
     _kibo_sight_set = kibo.KiboCatch._kibo_sight_set
     bars = {}
-
-    def kibo_stand_here(self):
-        # In the middle of the camp, see test_stand.py
-        return None
+    # In the middle of the camp, see test_stand.py
+    kibo_stand = None
+    kibo_stand_here = staticmethod(lambda: None)
 
     def _kibo_spot_bars(self):
         # View -> screen x of the HP bars there

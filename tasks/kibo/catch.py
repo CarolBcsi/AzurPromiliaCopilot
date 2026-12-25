@@ -2139,8 +2139,8 @@ class KiboCatchUI(UI):
         wait_settle = False
         stock_synced = False
         # The star-link button tapped this long without star-link mode opening: refused, e.g. in a fight. The
-        # button is tapped every 3 s, so four times
-        refuse_timer = Timer(11, count=4)
+        # button is tapped every 3 s, so three times at a boss, and once more where she steps back in between
+        refuse_timer = Timer(8, count=3) if boss else Timer(11, count=4)
         ignored_timer = Timer(IGNORED_SECONDS, count=2)
         shut = StarlinkShut()
         toast_timer = Timer(1, count=1)

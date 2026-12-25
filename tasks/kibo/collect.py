@@ -345,10 +345,8 @@ class KiboCollectMixin:
                     break
                 continue
             if self.kibo_spot_bar and result in ('none', 'refused') and not self.kibo_seen and not self.knocked_out:
-                # A bar has no name, and a fight mostly keeps star-link mode shut: one try, 3 of 32 were a catch. Where
-                # some attack by themselves they are the ones: back once in this round, their alarm is over by then. To
-                # beat them took 44 to 118 s at the camp of 笑面蝠 (six fights), and that is the one to catch
-                result = 'missed' if attackers_near(stop.plane, stop.position) else 'bar'
+                # A bar has no name, and a fight mostly keeps star-link mode shut: one try, 3 of 32 were a catch
+                result = 'bar'
                 break
             if result == 'none' and self.kibo_spot_sighted and not sighted and not self.knocked_out:
                 # A plate, and nothing came under the crosshair: it is here. A second aim is 40 s, the next stop minutes
@@ -494,6 +492,8 @@ class KiboCollectMixin:
         self._farm_card_min = {}
         state = self.kibo_collect_state()
         caught = 0
+        # Stops left in a fight in this round
+        barred = set()
         unreached = 0
         if first or more:
             self.collect_plan(stops, planes, state, first, more)
@@ -546,7 +546,11 @@ class KiboCollectMixin:
                 # Nothing is thrown beside it for so long
                 state.wait_kibo(stop, now + LEFT_SECONDS)
             elif result == 'bar':
-                state.wait_kibo(stop, now + EMPTY_RETRY)
+                # Where some attack by themselves they are the ones: back once in this round, their alarm is over by
+                # then. To beat them took 44 to 118 s at the camp of 笑面蝠 (six fights), and that is the one to catch
+                soon = stop.key not in barred and attackers_near(stop.plane, stop.position)
+                barred.add(stop.key)
+                state.wait_kibo(stop, now + (MISSED_RETRY if soon else EMPTY_RETRY))
             else:
                 state.wait_kibo(stop, now + (MISSED_RETRY if missed == 1 else EMPTY_RETRY))
             if near_only:

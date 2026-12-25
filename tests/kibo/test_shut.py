@@ -212,7 +212,7 @@ def test_refused_after_four_taps(monkeypatch, kept):
 
 def test_a_weakened_boss_is_not_left(monkeypatch, kept):
     result, did = tapped(monkeypatch, 9, boss=True)
-    assert result == 'refused' and set(did) == {'tap'} and did.count('tap') == 4
+    assert result == 'refused' and did == ['tap'] * 3
 
 
 def test_no_step_on_a_mount(monkeypatch, kept):
@@ -223,5 +223,6 @@ def test_no_step_on_a_mount(monkeypatch, kept):
 
 def test_the_step_is_back_from_the_kibo(main):
     holds = []
-    main.joystick_hold = lambda dx, dy, duration: holds.append((dx, dy > 0, duration))
+    main.joystick_hold = lambda dx, dy, duration: holds.append((round(dx), dy > 0, duration))
+    # Where she stands is not known: straight back
     assert main.starlink_shut_step() and holds == [(0, True, SHUT_STEP_RUN)]

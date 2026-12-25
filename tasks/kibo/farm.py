@@ -81,6 +81,12 @@ AT_WILD_SPOT_METRES = 6.0
 STAND_FROM_HERE = 150.
 STAND_SLACK = 3.
 STAND_BACK_SECONDS = 8
+STAND_INTO_SECONDS = 10
+# Metres further out than the stand from which she still goes into the camp: a walk that ends short of it, STOP_BLOCKED,
+# or steps back from a fight. Farther off she looks for something else
+STAND_GONE = 12.
+# Metres further out than the stand in which those that come at her are the ones of the camp
+STAND_ENGAGED = 6.
 # A boss with clears left that is not seen: seconds until the next look, longer from look to look. The look may have
 # missed it (live 12-21: nobody at 07:55, there at 08:00), the player may have beaten it, or the story is not there yet.
 # One or two looks that missed it do not end the run of a farm for this boss alone (kibo.py FARM_MAX_WAIT)
@@ -1004,8 +1010,12 @@ class KiboFarmMixin(WalkLimitMixin):
     _farm_full = frozenset()
     # time.time() of the last teleport, which makes the client show every respawn around the landing
     _farm_synced_at = 0.
-    # The Stand outside of the alarm of a camp she went to, see kibo_stand_here()
+    # The Stand outside of the alarm of the camp she goes to, None for any other camp; and the one of the camp she is
+    # at, None again once she went into it
+    kibo_stand_next = None
     kibo_stand = None
+    # On a short walk between the two
+    _kibo_stand_walks = False
     # time.time() of the last look at the big map for special kibo markers (shiny hunt)
     _farm_special_at = 0.
     # The farm mode uses cards only: what is not proven ordinary is never attacked, whatever SpecialKibo.Unproven says.
@@ -1081,9 +1091,12 @@ class KiboFarmMixin(WalkLimitMixin):
         return False
 
     def _farm_target_name(self):
-        return getattr(self._farm_target_spot, 'detail', '') or f'camp {self._farm_target_spot.key}'
+        spot = self._farm_target_spot
+        return getattr(spot, 'detail', '') or f'camp {spot.key if spot is not None else ""}'
 
     def _farm_engaged_target_boss(self):
+        if self._kibo_stand_walks:
+            return True
         spot = self._farm_target_spot
         if spot is None:
             return False
@@ -1096,8 +1109,12 @@ class KiboFarmMixin(WalkLimitMixin):
             return plane == spot.plane and here is not None and math.dist(here, spot.position) <= 45.0
         # A camp, of the farm (`fight`) or of the route of KiboCatch (`kibo`): FieldWorldGuard must not kill the kibo
         # that come at her there
-        if spot.kind in ('fight', 'kibo'):
-            return plane == spot.plane and here is not None and math.dist(here, spot.position) <= 22.0
+        if spot.kind in ('fight', 'kibo') and plane == spot.plane and here is not None:
+            if math.dist(here, spot.position) <= 22.0:
+                return True
+            # To the place outside of their alarm she comes no nearer, and they walk about
+            stand = self.kibo_stand_next
+            return stand is not None and math.dist(here, stand.camp) <= stand.metres + STAND_ENGAGED
         return False
 
     def handle_world_combat(self):
@@ -1168,7 +1185,7 @@ class KiboFarmMixin(WalkLimitMixin):
         Returns:
             Stand | None: Where she stands for it, None for a camp where nobody attacks by itself
         """
-        self.kibo_stand = None
+        self.kibo_stand = self.kibo_stand_next = None
         if not attackers_near(plane, position):
             return None
         here = self.minimap.position if self.minimap.plane == plane and not self.world_held else None
@@ -1183,7 +1200,19 @@ class KiboFarmMixin(WalkLimitMixin):
         else:
             logger.info(f'Kibo that attack by themselves at {position}: from {stand.position}, '
                         f'{stand.metres:.0f} m off')
+        self.kibo_stand_next = stand
         return stand
+
+    def _kibo_stand_goto(self, position, **kwargs):
+        """
+        A few metres at a camp whose kibo attack by themselves. What comes at her there is to be caught: the walk ends,
+        it is not fought.
+        """
+        self._kibo_stand_walks = True
+        try:
+            self.goto(Waypoint(position, **kwargs))
+        finally:
+            self._kibo_stand_walks = False
 
     def kibo_stand_at(self, stand):
         """
@@ -1193,20 +1222,34 @@ class KiboFarmMixin(WalkLimitMixin):
         here = self.minimap.position
         if here is not None and math.dist(here, stand.camp) < stand.metres - STAND_SLACK:
             logger.info(f'{math.dist(here, stand.camp):.0f} m from the camp, back to {stand.position}')
-            self.goto(Waypoint(stand.position, threshold=2., timeout=STAND_BACK_SECONDS))
+            self._kibo_stand_goto(stand.position, threshold=2., timeout=STAND_BACK_SECONDS)
+
+    def kibo_stand_into(self):
+        """
+        From the place outside of their alarm into the camp, where she looks round. Once for each way there.
+
+        Returns:
+            bool: If she went
+        """
+        stand, here = self.kibo_stand, self.minimap.position
+        self.kibo_stand = None
+        if stand is None or here is None or math.dist(here, stand.camp) > stand.metres + STAND_GONE \
+                or self.is_special_here(census=False):
+            return False
+        logger.info(f'No kibo in sight from {math.dist(here, stand.camp):.0f} m, into the camp')
+        self._kibo_stand_goto(stand.camp, threshold=self.STOP_THRESHOLD, timeout=STAND_INTO_SECONDS)
+        return True
 
     def kibo_stand_here(self):
         """
         Returns:
-            Stand | None: The one she stands at, None if she has left it
+            Stand | None: The one she stands at, None if she is not there
         """
         stand = self.kibo_stand
-        if stand is None:
-            return None
-        here = self.minimap.position
+        here = self.minimap.position if stand is not None else None
         if here is None or math.dist(here, stand.position) > AT_WILD_SPOT_METRES:
-            self.kibo_stand = None
-        return self.kibo_stand
+            return None
+        return stand
 
     def kibo_stand_log(self, result):
         """
@@ -1248,6 +1291,10 @@ class KiboFarmMixin(WalkLimitMixin):
             if stand is not None:
                 if self.kibo_goto(spot.plane, stand.position, threshold=threshold, height=stand.height):
                     self.kibo_stand_at(stand)
+                    return True
+                if self._farm_boss_engaged:
+                    # They came at her on the way
+                    self.kibo_stand = stand
                     return True
                 logger.info('Not at the place outside of their alarm')
             # A way that was given up to the one is no better to the other, 16 m on

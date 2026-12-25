@@ -49,7 +49,6 @@ from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import (
     KIBO_PLANES, LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_SECONDS, KiboSpotLog, has_camp, kibo_camps,
     kibo_spots, near_camps, spot_prior, spot_seconds, target_species)
-from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import Teleport
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import angle_diff
@@ -83,7 +82,6 @@ KIBO_APPROACH_SECONDS = 0.6
 KIBO_FACE_SECONDS = 0.15
 # At a Stand: frames looked at, and seconds for the walk into the camp when nothing is seen from there
 STAND_LOOKS = 3
-STAND_INTO_SECONDS = 10
 # A plate whose icon is above this screen y belongs to a kibo still >~9 m away; approach closer before star-link.
 # Note: floating plates of ~1.3-1.8 m tall wild kibos (`猪古力`, `红宝虫`, `迅狼`, `霜刃狼`) project at y=250..310
 # even at 5-8 m (ideal Star-link throw range); setting this to 320 caused 4 blind runs (~13.5 m) past every kibo.
@@ -184,7 +182,6 @@ class KiboCatch(
     # {(plane, species id): the slot a catch of it ended with}, 'cheapest' starts there the next time
     _kibo_card_min = None
     # The Stand the walk to a stop of the route leads to
-    _kibo_stand_next = None
     # Kibo met on the way: 'catch' stops the walk and catches, 'observe' only writes them in the log, '' off.
     # kibo_hunt() turns it to 'catch' while it runs, the farm modes walk to their own targets
     kibo_on_way = ''
@@ -426,10 +423,10 @@ class KiboCatch(
         # A kibo that comes at her near its camp is caught, FieldWorldGuard would fight it (_farm_engaged_target_boss)
         target = getattr(stop, 'target', None)
         self._farm_target_spot = target if target is not None and target.kind == 'kibo' else None
-        self._kibo_stand_next = None
+        self.kibo_stand = self.kibo_stand_next = None
         if self._farm_target_spot is not None:
             # Outside of the alarm of kibo that attack by themselves, the target stays what it is
-            stand = self._kibo_stand_next = self.kibo_stand_plan(target.plane or plane, target.position, target)
+            stand = self.kibo_stand_plan(target.plane or plane, target.position, target)
             if stand is not None:
                 stop.position = stand.position
         return super().on_route_stop_begin(stop, record=record, plane=plane)
@@ -590,12 +587,9 @@ class KiboCatch(
         stand = self.kibo_stand_here()
         if stand is not None:
             bearing = self._kibo_look_stand(stand, wanted)
-            if bearing is not None or pack or self.kibo_bar_bearing is not None:
-                return bearing
             # Behind something, or nobody there: only from the middle an empty camp is one
-            logger.info(f'No kibo in sight from {stand.metres:.0f} m, into the camp')
-            self.kibo_stand = None
-            self.goto(Waypoint(stand.camp, threshold=self.STOP_THRESHOLD, timeout=STAND_INTO_SECONDS))
+            if bearing is not None or pack or self.kibo_bar_bearing is not None or not self.kibo_stand_into():
+                return bearing
         # The first step is not measured yet, a bit less
         turned, last, ask = 0, None, KIBO_LOOK_STEP - 4
         for k in range(KIBO_LOOKS):
@@ -629,6 +623,9 @@ class KiboCatch(
             return self._kibo_sight_set(camera, plates)
         logger.info('No kibo in sight')
         self.kibo_sighted_plate = None
+        if self.kibo_stand is not None and not pack and self.kibo_bar_bearing is None and self.kibo_stand_into():
+            # Stopped short of the place outside of their alarm, or gone from it
+            return self.kibo_look(wanted)
         return None
 
     def _kibo_plates_wanted(self, wanted=None):
@@ -892,8 +889,8 @@ class KiboCatch(
         self._farm_target_spot = None
         kibo = target_species(spot) if spot is not None else None
         logger.hr(f'Kibo spot {kibo.cn if kibo else stop}', level=2)
-        if self._kibo_stand_next is not None:
-            self.kibo_stand_at(self._kibo_stand_next)
+        if self.kibo_stand_next is not None:
+            self.kibo_stand_at(self.kibo_stand_next)
         caught = self.kibo_try_here(spot)
         return DONE if caught else FAILED
 

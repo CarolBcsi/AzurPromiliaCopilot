@@ -12,7 +12,7 @@ from typing import NamedTuple
 from tasks.kibo.keywords import KiboSource
 from tasks.kibo.keywords.pack import PACKS
 from tasks.kibo.target import camp_fights
-from tasks.map.route.walk import WATER
+from tasks.map.route.walk import STEEP, WATER
 
 # Star-link locks and hits from this far as well as from close by (logs of December: 11 of 15 tries at 12 to 16 m had a
 # lock, 15 hits and 4 misses), and further out it is known to reach 25 m
@@ -28,6 +28,8 @@ STAND_HEIGHT = 5.
 EYES = 1.5
 KIBO_BODY = 1.
 SIGHT_STEP = 2.
+# Metres of a step back from a fight, 0.8 s at a run
+STEP_METRES = 5.
 
 
 class Attackers(NamedTuple):
@@ -95,6 +97,19 @@ def is_dry(walk, point):
     """
     i, j = walk.cell_of(*point)
     return walk.contains(i, j) and walk.classes[j, i] != WATER and not math.isinf(walk.cost[j, i])
+
+
+def is_step_free(walk, here, bearing):
+    """
+    Returns:
+        bool: If the STEP_METRES from `here` towards a world bearing are ground to stand on, without a cliff
+    """
+    for metres in (STEP_METRES / 3, STEP_METRES * 2 / 3, STEP_METRES):
+        point = (here[0] + metres * math.sin(math.radians(bearing)), here[1] + metres * math.cos(math.radians(bearing)))
+        i, j = walk.cell_of(*point)
+        if not is_dry(walk, point) or walk.classes[j, i] == STEEP:
+            return False
+    return True
 
 
 def ground_heights(walk, point):

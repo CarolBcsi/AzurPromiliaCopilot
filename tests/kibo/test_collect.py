@@ -405,6 +405,28 @@ class TestRun:
         if result == 'refused':
             assert run.collect_visit(stops[0], card='cheapest', reserve=0, goal=1) == 'missed'
 
+    def test_back_once_to_those_that_attack(self, tmp_path, stops, monkeypatch):
+        # Their alarm is over 5 minutes later. The stop stays open for the day
+        monkeypatch.setattr('tasks.kibo.collect.attackers_near', lambda plane, position: [1])
+        run, state, waits = _Run(tmp_path, {}), FarmState(), []
+        run.kibo_collect_state = lambda: state
+        stops.pop()
+        done = []
+
+        def visit(stop, **kwargs):
+            done.append(state.ready.pop('near', None))
+            return 'bar'
+        run.collect_visit = visit
+        wait_kibo = state.wait_kibo
+
+        def wait(stop, until):
+            waits.append(until - time.time())
+            wait_kibo(stop, time.time() - 1 if len(waits) < 3 else until)
+        state.wait_kibo = wait
+        run.kibo_collect({SMALL})
+        assert waits == pytest.approx([MISSED_RETRY, EMPTY_RETRY, EMPTY_RETRY], abs=30)
+        assert not state.missed.get('near') and not run.collect_closed
+
     def test_a_special_kibo_left_beside_the_stop(self, tmp_path, stops):
         run, state = _Run(tmp_path, {}), FarmState()
         run.kibo_collect_state = lambda: state

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from tasks.combat.field import SHUT_STEP_TURNS, FieldCombat
 from tasks.kibo import kibo as kibo_module
 from tasks.kibo import stand as stand_module
 from tasks.kibo.farm import FarmSpot
@@ -12,10 +13,11 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import CROSSHAIR, KiboCatch
 from tasks.kibo.plate import KiboPlate
 from tasks.kibo.stand import (
-    STAND_HEIGHT, Stand, attackers, attackers_near, camp_stand, ground_heights, is_dry, is_sight_free, outside_metres)
+    STAND_HEIGHT, STEP_METRES, Stand, attackers, attackers_near, camp_stand, ground_heights, is_dry, is_sight_free,
+    is_step_free, outside_metres)
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.target import RouteTarget
-from tasks.map.route.walk import load_walk
+from tasks.map.route.walk import LAND, OBSTACLE, STEEP, WATER, load_walk
 
 CITY = 101000
 # Two 嘻哈蝠 and an elite 笑面蝠, the only camp of that one
@@ -69,6 +71,15 @@ class TestPlace:
         monkeypatch.setattr(stand_module, 'ground_heights', lambda walk, point: ground(point[0]))
         assert is_sight_free(walk, (0., 0.), (16., 0.), ground(0)[0], ground(16)[0]) == free
 
+    @pytest.mark.parametrize('ground, free', [(LAND, True), (WATER, False), (STEEP, False), (OBSTACLE, False)])
+    def test_a_step(self, ground, free):
+        # One cell a metre, land but for the row 3 m north of her
+        classes = np.full((21, 21), LAND)
+        classes[13] = ground
+        walk = SimpleNamespace(classes=classes, cost=np.where(classes == OBSTACLE, np.inf, 1.),
+                               contains=lambda i, j: True, cell_of=lambda x, z: (round(x) + 10, round(z) + 10))
+        assert is_step_free(walk, (0., 0.), 0.) == free and is_step_free(walk, (0., 0.), 180.) and STEP_METRES < 7
+
     def test_a_rock_between(self):
         walk = SimpleNamespace(line=lambda a, b: SimpleNamespace(is_blocked=True))
         assert not is_sight_free(walk, (0., 0.), (16., 0.), None, None)
@@ -87,6 +98,7 @@ class There(KiboCatch):
         self.views, self.view = list(views), ''
         self.kibo_stand = STAND
         self.log = []
+        self.hit = False
 
     def shot(self):
         self.view = self.views.pop(0) if self.views else ''
@@ -102,8 +114,15 @@ class There(KiboCatch):
     def _kibo_spot_bars(self):
         return [SimpleNamespace(x=620, w=40)] if self.view == 'bar' else []
 
+    def is_special_here(self, census=True):
+        return False
+
     def goto(self, *waypoints):
         self.log.append(waypoints[0].position)
+        if self.hit:
+            # As a walk does: is what hits her left to the catch?
+            self.log.append('fight' if self.handle_walk_combat() else 'left')
+            return ['combat']
         self.minimap.position = waypoints[0].position
         return ['arrive']
 
@@ -148,6 +167,23 @@ class TestLook:
         main, bearing = self.look(plates, [], pack=True)
         assert bearing is None and main.log == ['to 0'] and main.kibo_stand is STAND
 
+    def test_short_of_the_stand(self, plates):
+        # A blocked walk, or steps back from a fight: a look round there, then into the camp all the same
+        main = There(at=(0., -26.))
+        plates[:] = [main]
+        assert main.kibo_look() is None and main.log.count((0., 0.)) == 1 and main.kibo_stand is None
+        assert main.log[0] == 'turn' and main.log[-1] == 'turn'
+        # Somewhere else by now
+        main = There(at=(0., -60.))
+        plates[:] = [main]
+        assert main.kibo_look() is None and (0., 0.) not in main.log
+
+    def test_a_special_kibo_near(self, plates):
+        main = There()
+        plates[:] = [main]
+        main.is_special_here = lambda census=True: True
+        assert main.kibo_look() is None and main.log == ['to 0']
+
     def test_the_wanted_one_first(self, plates):
         main = There(['kibo'])
         plates[:] = [main]
@@ -170,7 +206,11 @@ class TestWay:
         main = There(at=(0., -100.))
         main.reached = {STAND.position: True, STAND.camp: True}
         main.walk_given_up = ''
-        monkeypatch.setattr(main, 'kibo_stand_plan', lambda plane, position, target=None: STAND)
+
+        def kibo_stand_plan(plane, position, target=None):
+            main.kibo_stand_next = STAND
+            return STAND
+        monkeypatch.setattr(main, 'kibo_stand_plan', kibo_stand_plan)
 
         def kibo_goto(plane, position, **kwargs):
             main.log.append(('goto', position, kwargs['height']))
@@ -255,14 +295,55 @@ class TestWay:
         main.kibo_held('none')
         assert len(lines) == 2
 
-    @pytest.mark.parametrize('camp, result', [(BATS, 'missed'), ((0., 0.), 'bar')])
-    def test_back_once_after_a_fight(self, main, camp, result):
-        # 'missed' is looked at again in the same round, 'bar' after 45 minutes
-        main.kibo_seen, main.knocked_out, main.kibo_spot_bar, main.kibo_spot_sighted = False, 0, True, False
-        main.collect_species = lambda stop, goal: None
-        main.farm_wild_spot = lambda spot, **kwargs: 'refused'
-        stop = SimpleNamespace(plane=CITY, position=camp, detail='', species=None)
-        assert main.collect_visit(stop, card='blue', reserve=5, goal=1) == result
+    @pytest.mark.parametrize('walk', ['into', 'back'])
+    def test_hit_on_a_short_walk(self, plates, main, monkeypatch, walk):
+        # In the hunt nobody else says that these are to be caught: _farm_target_spot is None at a stop
+        monkeypatch.setattr(FieldCombat, 'handle_walk_combat', lambda self: True)
+        plates[:] = [main]
+        main.hit, main._farm_target_spot = True, None
+        if walk == 'into':
+            main.minimap.position, main.kibo_stand = STAND.position, STAND
+            main.kibo_look()
+            assert main.log[1:3] == [STAND.camp, 'left']
+        else:
+            main.minimap.position = (0., -6.)
+            main.kibo_stand_at(STAND)
+            assert main.log == [STAND.position, 'left']
+        # Anywhere else she hits back
+        assert main.handle_walk_combat()
+
+    @pytest.mark.parametrize('here, left', [
+        # 16 m to the stand and 6 more, on the side away from the camp's spot 10 m off; a road beyond that
+        ((0., -21.), True), ((0., -23.), False)])
+    def test_hit_on_the_way_there(self, main, here, left):
+        main._farm_target_spot = RouteTarget(position=(0., 10.), kind='kibo', object_id=0, spawner=0, plane=CITY)
+        main.minimap.position, main.kibo_stand_next = here, STAND
+        assert main._farm_engaged_target_boss() == left
+        main.kibo_stand_next = None
+        assert not main._farm_engaged_target_boss()
+
+    def test_they_came_at_her_on_the_way(self, main, spot):
+        # To the catch from there, not on into the camp
+        def attacked(plane, position, **kwargs):
+            main.log.append(position)
+            main._farm_boss_engaged = True
+            return False
+        main.kibo_goto = attacked
+        assert main.farm_goto_spot(spot) and main.log == [STAND.position]
+
+    @pytest.mark.parametrize('turn', [180, 135, 270, None])
+    def test_the_step_goes_to_free_ground(self, main, monkeypatch, turn):
+        free = SHUT_STEP_TURNS[SHUT_STEP_TURNS.index(turn):] if turn is not None else ()
+        monkeypatch.setattr('tasks.kibo.stand.is_step_free', lambda walk, here, bearing: round(bearing) % 360 in free)
+        holds = []
+        main.nav_walk = lambda: 'walk'
+        main.joystick = SimpleNamespace(camera=0.)
+        main.joystick_hold = lambda dx, dy, duration: holds.append(round(math.degrees(math.atan2(dx, -dy))) % 360)
+        assert main.starlink_shut_step() == (turn is not None) and holds == ([turn] if turn is not None else [])
+        # No walk grid, no choice
+        main.nav_walk = lambda: None
+        holds.clear()
+        assert main.starlink_shut_step() and holds == [180]
 
     def test_a_stop_of_the_hunt(self, main, monkeypatch):
         target = RouteTarget(position=(0., 0.), kind='kibo', object_id=0, spawner=0, plane=CITY)
