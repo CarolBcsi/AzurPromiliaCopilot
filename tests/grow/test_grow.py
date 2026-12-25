@@ -515,6 +515,16 @@ class TestLivePopups:
         assert [(row['kibo'], row['level']) for row in main.kibo_ready()] == [('小黑小白', 90)]
 
     @image('base/world_day.webp')
+    def test_queued_kibo_not_found_in_its_place(self, main: Grow, monkeypatch):
+        self._kibo_team(main, monkeypatch)
+        monkeypatch.setattr(main, 'kibo_queue_enter', lambda row: False)
+        assert main.grow_team_kibo(60) and not main.grow_queue_kibo(60)
+        # the fruits are not kept for it, and it is not said to be ready
+        main.kibo_queue[0]['level'] = 85
+        assert main.grow_replaced_kibo() and main.fed[2:] == [(0, 90)]
+        assert main.kibo_ready() == []
+
+    @image('base/world_day.webp')
     def test_no_fruit_for_the_kibo_to_be_replaced(self, main: Grow, monkeypatch):
         self._kibo_team(main, monkeypatch)
         main.badges[1:] = ['90蓬尾狐', '90暗夜守望者']

@@ -391,6 +391,9 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
                                    keep_small=self.daily_keep)
             before, after = self.kibo_feed(plan_fn, what=f'team kibo of character row {row}')
             self.kibo_leave()
+            if row in self.kibo_replaced:
+                # the level the queued one has to have, kibo_ready()
+                self.kibo_replaced[row]['current_level'] = max(level, after)
             leveled |= after > before
             if after < self.kibo_target:
                 break

@@ -166,7 +166,7 @@ def undone(config, row, lang, current=True, folder=None, now=None):
                         f'Kibo duel: the next region level opens with the side quest {names}'
                         f'{f" ({why[1]})" if why else ""}'))
     out += _loose_gear(config, _side_file(config, 'grow', folder), row['day'], lang)
-    out += _ready_kibo(_side_file(config, 'grow', folder), row['day'], lang)
+    out += _ready_kibo(_side_file(config, 'grow', folder), _side_file(config, 'team', folder), row['day'], lang)
     out += _side_quests(_side_file(config, 'side_story', folder), row['day'], lang)
     out += _events(config, _side_file(config, 'events', folder).get('events') or {}, row['day'], lang, now)
     unproven = (_side_file(config, 'tiers', folder).get('unproven') or {}).get('crisis') or {}
@@ -179,13 +179,14 @@ def undone(config, row, lang, current=True, folder=None, now=None):
     return out
 
 
-def _ready_kibo(data, day, lang):
+def _ready_kibo(data, team, day, lang):
     """
     Kibo of TeamSet's leveling queue that have reached the level of the kibo a team member carries: only a run of
     TeamSet, a tool the player starts, swaps them
 
     Args:
         data (dict): config/<config>.grow.json, of the last Grow run. `kibo` is of Grow.kibo_ready()
+        team (dict): config/<config>.team.json, `kibo_targets` is the queue now, without those swapped since
         day (str): Of the report
 
     Returns:
@@ -193,11 +194,12 @@ def _ready_kibo(data, day, lang):
     """
     if server_day(int(data.get('time') or 0)) < day:
         return []
+    queue = {(row.get('member'), row.get('kibo')) for row in team.get('kibo_targets') or []}
     return [text(lang, f'给{row["member"]}准备的{row["kibo"]}已经升到 Lv{row["level"]}，可以换下{row["current"]}了：'
                        f'在工具「编队配置」里选「只换奇波」运行一次',
                  f'{row["kibo"]} for {row["member"]} is Lv{row["level"]} now and can replace {row["current"]}: '
                  f'run Team Setup once with "Kibo only"')
-            for row in data.get('kibo') or []]
+            for row in data.get('kibo') or [] if (row['member'], row['kibo']) in queue]
 
 
 def _loose_gear(config, data, day, lang):
