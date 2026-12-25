@@ -26,7 +26,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.grow.soul.asset import SOUL_REPLACE_CHECK
-from assets.planner.asset import REPLACE_EQUIP
+from assets.planner.asset import REPLACE_EQUIP, REPLACE_SWAP
 from module.base.button import ClickButton
 from module.base.frames import save_frame
 from module.base.words import has_word
@@ -76,11 +76,12 @@ EDGE_COLORS = np.array([(228, 230, 230), (220, 236, 229), (221, 233, 238), (230,
 EDGE_NEAR = 6
 # The highest Gear.rarity
 RARITY = 4
-# From the center of a cell, (x1, y1, x2, y2). The portrait stands on the right end of the bar
+# From the center of a cell, (x1, y1, x2, y2). The portrait stands on the right end of the bar: a tenth of
+# the pixels there are 223 or brighter. Without it 82, 104 on the selected cell, where the shine of its frame reaches in
 CELL_LEVEL = (-32, 33, 27, 53)
 CELL_QUALITY = (-4, -54, 46, -31)
 CELL_WEARER = (29, 36, 41, 48)
-WEARER_BRIGHT = 120
+WEARER_BRIGHT = 160
 # Taps on the cell of one piece, and presses on 替换 for it
 CELL_TAPS = 3
 # 此装备已被其他角色穿戴，是否替换？ after 替换, and how long another text of the dialog may be one that still slides in
@@ -217,7 +218,7 @@ def cell_worn(image, cell):
         bool: If the cell has the portrait of somebody who wears the piece
     """
     x1, y1, x2, y2 = cell_area(cell, CELL_WEARER)
-    return int(rgb2gray(image[y1:y2, x1:x2]).max()) > WEARER_BRIGHT
+    return float(np.percentile(rgb2gray(image[y1:y2, x1:x2]), 90)) > WEARER_BRIGHT
 
 
 def cell_rarity(image, cell):
@@ -708,8 +709,8 @@ class GrowWear(PlannerScan):
 
     def gear_put_on(self, piece, old, worn=False):
         """
-        Put a piece on. 替换 is pressed only with its name on the right and no portrait on its cell, and no question is
-        agreed to: the one known, 此装备已被其他角色穿戴，是否替换, would take it from somebody.
+        Put a piece on. 替换 or 装备 is pressed only with its name on the right and no portrait on its cell, and no
+        question is agreed to: the one known, 此装备已被其他角色穿戴，是否替换, would take it from somebody.
 
         Args:
             piece (GearState):
@@ -765,8 +766,10 @@ class GrowWear(PlannerScan):
                         return True
                     # The name comes before the button: that is the 卸下 of the piece before
                     continue
+                # It says 装备 for an empty slot, 替换 for one with a piece
                 if presses < WEAR_PRESSES and (worn or not cell_worn(self.device.image, offer.cell)) \
-                        and self.appear_then_click(REPLACE_EQUIP, interval=4):
+                        and (self.appear_then_click(REPLACE_SWAP, interval=4)
+                             or self.appear_then_click(REPLACE_EQUIP, interval=4)):
                     presses += 1
                 continue
             if not presses and tap.reached_and_reset():
