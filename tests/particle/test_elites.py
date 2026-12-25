@@ -13,6 +13,7 @@ from tasks.map.world.world import DONE, SKIP, RouteRun
 from tasks.particle import farm
 from tasks.particle.keywords import ParticleCamp
 from tasks.particle.plan import ParticleGain, elite_targets, is_elite
+from tasks.planner import model
 from tests.particle.test_farm import full, stub  # noqa: F401
 from tests.sim import FakeClock
 
@@ -221,3 +222,29 @@ def test_what_the_growth_plan_needs(main, monkeypatch, need, delay, swept):
         assert not main.particle_enough()
         main.particle_gain.particles = {701: 200.}
         assert main.particle_enough()
+
+
+@pytest.mark.parametrize('mode, need, swept, line', [
+    # The coin guide farms for the attackers of the plan only (700 here). What the plan is short of comes before it
+    ('plan', {704: 364}, {704}, None),
+    ('plan', {}, None, 'the growth plan is short of no particle'),
+    # The need is not known: as `auto`
+    ('plan', None, None, 'reached the target, chosen by Home.CoinGuide, the others are not farmed'),
+    ('auto', {704: 364}, None, 'reached the target, chosen by Home.CoinGuide, the others are not farmed')])
+def test_growth_plan_before_the_coin_guide(main, monkeypatch, mode, need, swept, line):
+    main.config.ParticleFarm.ElementMode = mode
+    monkeypatch.setattr(farm, 'particle_need', lambda config, amounts=None: need)
+    monkeypatch.setattr(farm, 'home_coin_guide', lambda config: True)
+    monkeypatch.setattr(model, 'plan_load', lambda config: SimpleNamespace(characters=[]))
+    monkeypatch.setattr(farm, 'guide_particle_choices', lambda characters: ('earth',))
+    lines, seen = [], []
+    monkeypatch.setattr(farm.logger, 'info', lines.append)
+    amounts = {**full(1000), 700: 6000}
+    main.reads = [(amounts, {}), (amounts, {})]
+    main.particle_sweep = lambda deadline: seen.append({c for c, w in main.particle_weights.items() if w}) or 'time'
+    main.run()
+    assert seen == ([swept] if swept else [])
+    said = [text for text in lines if text.startswith('Nothing to farm because')]
+    assert len(said) == bool(line) and all(line in text for text in said)
+    if mode == 'auto':
+        assert '地 6000/6000' in said[0]
