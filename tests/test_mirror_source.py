@@ -566,7 +566,8 @@ def test_changed_file_without_github(small, tmp_path):
     assert small.version() == '0.4.40' and len(small.server.fetched) == 2
 
 
-def test_changed_file_and_github_too_slow(small, monkeypatch):
+@pytest.mark.parametrize('disk_full', [False, True])
+def test_changed_file_and_github_too_slow(small, monkeypatch, disk_full):
     # A start gives up while it waits for the one file. The next start must not wait for it again
     edit(small)
     serve, gate = small.server.serve, threading.Event()
@@ -582,6 +583,14 @@ def test_changed_file_and_github_too_slow(small, monkeypatch):
             await step.update_mods(['apc'])
         assert scope.cancelled_caught
         gate.set()
+    if disk_full:
+        write = mirror_source.write_json
+
+        def full(file, data):
+            if 'full' in data:
+                raise OSError('disk full')
+            write(file, data)
+        monkeypatch.setattr(mirror_source, 'write_json', full)
     small.run(give_up)
     assert small.version() != '0.4.40' and MIRROR.result[0] == 'lacks' and MIRROR.package is None
 

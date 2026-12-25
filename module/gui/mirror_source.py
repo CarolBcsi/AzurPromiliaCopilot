@@ -638,8 +638,12 @@ class MirrorSource:
         if self.missed and self.fresh():
             version = self.version
             self.drop()
-            self.remember(full=own_version(), version='', sha256='')
             self.say('lacks', version)
+            try:
+                self.remember(full=own_version(), version='', sha256='')
+            except OSError as e:
+                # The flow has a result or was given up, that must come through
+                logger.warning(f'[Mirror] The state was not saved: {type(e).__name__}')
 
     # Answering for the update server
 
