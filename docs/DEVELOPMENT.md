@@ -219,6 +219,15 @@ CI 静态门禁（`ruff check .` + `python dev_tools/check_apc.py` + `tests/base
 CI 的 `Unknown fields` 任务用固定版本的 pyright 找出对关键字、dataclass、NamedTuple 和配置组读写不存在字段的代码（v0.4.11 因此在第一次售卖时停止），见 `dev_tools/check_fields.py`。
 全部扫描在本机较慢，可以只看改动的文件（需要 Node）：`python -m dev_tools.check_fields tasks/home/sale.py`。新的关键字类不要再写 `instances`，否则类型会丢失，检查会报错。
 
+## 前端测试
+
+改了 `deploy/patches`、`deploy/branding`、`deploy/alasio.lock` 或 `deploy/build_alasio.py` 时，CI 的 `Frontend tests` 在固定提交上打好补丁，跑 Alasio 前端的全部测试和类型检查（不构建 wheel）。在本机跑同样的检查：
+
+```bash
+python deploy/build_alasio.py --source --work <目录>
+cd <目录>/frontend && pnpm install --frozen-lockfile && pnpm test && pnpm run check
+```
+
 ## 效率
 
 能跑通不算写完。实机跑过之后看一遍日志，时间花在哪一步，先改最慢的那一步。

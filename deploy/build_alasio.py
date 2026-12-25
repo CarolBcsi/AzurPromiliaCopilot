@@ -188,10 +188,18 @@ def main():
     parser.add_argument('--skip-js', action='store_true', help='reuse frontend/build and webapp/dist (dev only)')
     parser.add_argument('--no-static', action='store_true',
                         help='python-only wheel without frontend / webapp (CI lint and tests), not for packaging')
+    parser.add_argument('--source', action='store_true',
+                        help='only the patched and branded source in --work, nothing is built (CI frontend tests)')
     args = parser.parse_args()
 
     work = os.path.abspath(args.work)
     out = os.path.abspath(args.out)
+    if args.source:
+        checkout(args.repo, args.commit, work)
+        apply_patches(work, args.commit)
+        run([sys.executable, os.path.join(HERE, 'branding', 'apply_branding.py'), work])
+        print(f'[build_alasio] source: {work}')
+        return
     if args.no_static:
         checkout(args.repo, args.commit, work)
         apply_patches(work, args.commit)
