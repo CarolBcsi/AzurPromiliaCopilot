@@ -164,7 +164,7 @@ def test_a_sight_of_the_walk_is_not_the_one_of_the_plate(main, monkeypatch):
 def test_no_plate_and_a_special_one_near(main, species, bar):
     # Its name was not read, or it stands beside one without a plate: SpecialKibo decides, no card of the farm
     main.kibo_look, main._kibo_spot_has_aggro_bar = lambda **look: None, lambda: bar
-    main.is_special_here, main.field_tap = lambda: True, Mock()
+    main.is_special_here, main.field_tap = Mock(return_value=True), Mock()
     main.farm_special_spot = Mock(return_value='special')
     spot = camp()
     spot.species = KiboSpecies.find(species)
@@ -172,7 +172,9 @@ def test_no_plate_and_a_special_one_near(main, species, bar):
     main.farm_special_spot.assert_called_once_with('SPECIAL', None)
     main.catch.assert_not_called()
     main.field_tap.assert_not_called()
-    main.is_special_here = lambda: False
+    # What the big map showed a day ago counts in a fight only, the marker shows by itself without one
+    main.is_special_here.assert_called_once_with(census=bar)
+    main.is_special_here = lambda census: False
     assert main.farm_wild_spot(spot, goal=5) == 'missed' and main.catch.called
 
 

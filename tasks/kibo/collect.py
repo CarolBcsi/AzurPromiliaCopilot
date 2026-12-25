@@ -29,7 +29,7 @@ from tasks.kibo.farm import (
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.progress import LIMIT
-from tasks.kibo.special import RARE_SPECIES
+from tasks.kibo.special import LEFT_SECONDS, RARE_SPECIES
 from tasks.kibo.target import (
     LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_LINK, camp_fights, camp_reborn, near_camps)
 from tasks.kibo.walk_limit import DETOUR
@@ -301,7 +301,8 @@ class KiboCollectMixin:
 
         Returns:
             str: 'caught' | 'none' (no wanted kibo in sight) | 'missed' | 'strong' (too strong for the team by its
-                plate), or a result that ends the run: 'no_card' | 'card_unreadable' | 'box_full'
+                plate) | 'special' (a special kibo was left here), or a result that ends the run: 'no_card' |
+                'card_unreadable' | 'box_full'
 
         Pages:
             in: page_main, at the stop
@@ -342,8 +343,8 @@ class KiboCollectMixin:
             return result
         if caught:
             return 'caught'
-        if result == 'strong':
-            return 'strong'
+        if result in ('strong', 'special'):
+            return result
         if result == 'none' and (sighted or self.kibo_spot_sighted):
             # Not an empty camp (live 12-25: 蓝角刺, 25 s of aiming, and it was booked as empty)
             return 'missed'
@@ -504,9 +505,11 @@ class KiboCollectMixin:
             unreached = 0
             result = self.collect_visit(stop, card=card, reserve=reserve, goal=goal)
             near_only = self.farm_near_only and result == 'none'
-            if not near_only:
+            if not near_only and result != 'special':
                 state.learn(stop, result != 'none', refill=stop.reborn_seconds)
-            missed = state.missed.get(stop.key, 0) + 1 if result == 'missed' else 0
+            missed = state.missed.get(stop.key, 0)
+            if result != 'special':
+                missed = missed + 1 if result == 'missed' else 0
             if result == 'strong':
                 # The team may have grown by tomorrow
                 missed = MISSED_VISITS
@@ -514,6 +517,9 @@ class KiboCollectMixin:
             now = time.time()
             if result == 'caught':
                 state.wait_respawn(stop, stop.back(now))
+            elif result == 'special':
+                # Nothing is thrown beside it for so long, and it says nothing about the kibo of the stop
+                state.wait_kibo(stop, now + LEFT_SECONDS)
             else:
                 state.wait_kibo(stop, now + (MISSED_RETRY if missed == 1 else EMPTY_RETRY))
             if near_only:

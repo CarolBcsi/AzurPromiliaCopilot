@@ -1291,9 +1291,10 @@ class KiboFarmMixin(WalkLimitMixin):
         elif pack and self.kibo_bar_bearing is not None:
             # A bar has no name: a special kibo is up to its own settings
             return self.farm_special_spot('SPECIAL', self.kibo_bar_bearing) if self.is_special_here() else 'none'
-        elif self._kibo_spot_has_aggro_bar() or (spot.species is not None and spot.species.id in PLATELESS_SPECIES):
+        elif (bar := self._kibo_spot_has_aggro_bar()) or (
+                spot.species is not None and spot.species.id in PLATELESS_SPECIES):
             self.kibo_sighted = None
-            if self.is_special_here():
+            if self.is_special_here(census=bar):
                 # What comes at her has no name, and the sweep takes what is under the crosshair
                 return self.farm_special_spot('SPECIAL', None)
             if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target):
