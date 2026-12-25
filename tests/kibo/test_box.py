@@ -306,6 +306,30 @@ class TestStrategy:
         main.run()
         assert len(BoxRecord.for_config(main.config).kibo) == 1 and main.device.ok_taps == 1
 
+    def test_every_house_is_looked_through_before_a_release(self, make):
+        """The best one was given away since the last look: what stays in its place does not go"""
+        good = {(0, 0): [plain(stats={k: 'B' for k in ('hp', 'atk', 'def', 'mdef', 'crit', 'spd')})]}
+        main = make({1: good, 2: row(1), 3: row(3)}, ReleaseMode='always', ReservePerSpecies=4)
+        main.releases = True
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2, 3) for c in range(3)}
+        main.run()
+        assert main.config.KiboBox.ReleasePreviewed
+        main.device.houses[1].clear()
+        reads = len(main.device.reads)
+        main.run()
+        assert count(main) == 4 and not main.device.confirm_taps
+        # Known by their scores, nothing was read again
+        assert len(main.device.reads) == reads
+
+    def test_a_house_that_is_not_reached_before_a_release(self, make):
+        main = make({1: row(2), 2: row(2)}, ReleaseMode='always')
+        main.releases = True
+        main.run()
+        goto = main.box_goto
+        main.box_goto = lambda house: house != 2 and goto(house)
+        main.run()
+        assert count(main) == 4 and not main.device.confirm_taps
+
     def test_another_limit_lists_again(self, make):
         main = make({1: row(3)}, ReleaseMode='always')
         main.releases = True

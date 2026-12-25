@@ -139,24 +139,46 @@ class KiboBox(KiboBoxInspector):
             logger.warning(f'KiboBox: box {now} is on screen, not {house}, what was read of it is not kept')
         return now == house
 
-    def box_inventory(self, record: BoxRecord, fill: dict, houses: int, auto_lock: bool):
+    def box_inventory(self, record: BoxRecord, fill: dict, houses: int, auto_lock: bool, days=INVENTORY_DAYS) -> set:
         """
-        Look through the houses that are due, at most `houses` of them, the longest ago first.
+        Look through the houses not seen for `days`, at most `houses` of them, the longest ago first.
+
+        Returns:
+            set[int]: The houses looked through
 
         Pages:
             in: page_kibo
             out: page_kibo
         """
         record.keep_houses(fill)
-        for house in sorted(record.due(list(fill), INVENTORY_DAYS)[:houses]):
+        seen = set()
+        for house in sorted(record.due(list(fill), days)[:houses]):
             if not fill[house]:
                 record.house_set(house, [])
-            elif self.box_goto(house):
-                self.box_house_look(house, record, auto_lock)
+                seen.add(house)
+            elif self.box_goto(house) and self.box_house_look(house, record, auto_lock):
+                seen.add(house)
             # A run that is cut short continues with the next house
             record.save()
         record.judge(keep=self.config.KiboBox.ReservePerSpecies)
         record.save()
+        return seen
+
+    def box_look_through(self, record: BoxRecord, fill: dict) -> bool:
+        """
+        Look at every house right before a release. Kibo that are known are not read again, their slot has to show the
+        score they had: about ten seconds a house.
+
+        Returns:
+            bool: If every house was seen and holds as many kibo as were counted
+
+        Pages:
+            in: page_kibo
+            out: page_kibo
+        """
+        seen = self.box_inventory(
+            record, fill, houses=len(fill), auto_lock=self.config.KiboBox.AutoLockPrecious, days=0)
+        return seen == set(fill) and all(len(record.houses[house]) == count for house, count in fill.items())
 
     def box_report(self, record: BoxRecord, fill: dict):
         left = len(record.due(list(fill), INVENTORY_DAYS))
@@ -269,6 +291,12 @@ class KiboBox(KiboBoxInspector):
             return 0
         checked = set()
         first = release_plan(record.kibo, policy, families, reads=1)
+        if first.go and not preview:
+            # The better ones of a species that stay are taken from the record, which may be a week old
+            if not self.box_look_through(record, fill):
+                logger.info('自动放生：有小屋这次没看到，不放生')
+                return 0
+            first = release_plan(record.kibo, policy, families, reads=1)
         for house in sorted({k.house for k in first.go}):
             if self.box_confirm_reads(house, [k for k in first.go if k.house == house], record):
                 checked |= {k.slot for k in first.go if k.house == house}
