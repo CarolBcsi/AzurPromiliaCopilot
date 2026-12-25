@@ -195,7 +195,8 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - It also names a mine without a kibo and what that costs a day. The daily report shows the real income beside the planned one.
 - A dry run clicks and spends nothing. The homestead tasks and the coin guide run as before.
 - "Run" (experimental; production, cooking and milling went through one round in the game, the sale has not yet): rows left free by orders, star bond cards and saddles are filled by the plan of the day; cooking and milling follow it as well. With "Sell boosted finished goods" on, handicrafts and gold dishes are sold by it too: what is marked up today goes, the rest waits for its day.
-- Farming and feeding stay with the mode you use now.
+- The food table is kept fuller than in the other modes, with one full table of food in reserve. If the table would run empty before the next visit, it comes back as soon as the food is cooked.
+- Farming stays with the mode you use now.
 
 **Sell the goods only for sale** (off by default)
 - Sells mutated crops that cannot be eaten. Does not need the coin guide.

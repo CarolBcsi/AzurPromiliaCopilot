@@ -331,6 +331,14 @@ def order_demand(player_level, tier=1):
     return out
 
 
+def food_boost(player_level):
+    """
+    Returns:
+        float: What 高能量饮食法 makes of the satiety of a food
+    """
+    return 1.1 if tech_known(TECH_FOOD, player_level) else 1.
+
+
 def home_catalog(player_level, buildings, speeds=None, wild_satiety=5, foods=None, locked=(), ingredients=True,
                  sells=None):
     """
@@ -371,7 +379,7 @@ def home_catalog(player_level, buildings, speeds=None, wild_satiety=5, foods=Non
                 out.price[key] = price.price
     out.sells = sells
     out.chance = {k: v for k, v in marked_up_chance(player_level).items() if v > 0}
-    more = 1.1 if tech_known(TECH_FOOD, player_level) else 1.
+    more = food_boost(player_level)
     allowed = None if foods is None else {base_key(f'common_item:{food}') for food in foods}
     for food in HomeFood.instances.values():
         key = f'common_item:{food.id}'

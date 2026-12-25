@@ -13,7 +13,8 @@ from tasks.home.keywords import HomeBuilding, HomeOrder, HomeSeed
 from tasks.home.loop.catalog import Catalog, base_key, by_base, home_catalog, recipe_key
 from tasks.home.loop.daily import game_days
 from tasks.home.loop.economy import (
-    DayPlan, HomeStock, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start, sale_rules)
+    DayPlan, HomeStock, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start, sale_rules, table_hours,
+    table_use)
 from tasks.home.loop.gather import coins_lost
 from tasks.home.loop.state import key_of
 from tasks.item.keywords import Item
@@ -49,6 +50,12 @@ class LoopDay:
     # What was read, and the hours the table has to last
     stock: dict = field(default_factory=dict)
     hours: float = 0.
+    # Hours the food on the table lasts with the rows of this visit, and satiety they use in `hours`
+    lasts: float = 0.
+    use: float = 0.
+    # Satiety of the food in the queues, seconds until the last of it is done
+    coming: float = 0.
+    ready: int = 0
 
     def log(self):
         if self.dry:
@@ -67,6 +74,8 @@ class LoopDay:
         logger.attr('LoopRates', {name(k): round(n) for k, n in rates})
         logger.attr('LoopOrders', [(o, coins) for o, _, coins in self.orders])
         logger.attr('LoopFeed', {name(k): n for k, n in self.feed.items()})
+        logger.attr('LoopLasts', f'{self.lasts:.1f} h, {self.use:.0f} satiety used in {self.hours:.1f} h with the rows '
+                                 f'of LoopStart, {self.coming:.0f} cooking')
         logger.attr('LoopStart', [(name(k), n) for k, n in self.start])
         logger.attr('LoopBegan', [(name(k), n) for k, n in self.began])
         logger.attr('LoopSell', {name(k): f'{r.marked_up} marked up, else {r.usual}'
@@ -119,6 +128,25 @@ def home_stock(state, now, placed, plots, ranks=None):
     sold = state.counts.get('sold')
     out.sold = sold.value if sold is not None and sold.time >= week else 0
     return out
+
+
+def food_coming(state, now, home, catalog, plan):
+    """
+    Returns:
+        tuple[float, int]: Satiety of the food in the queues, seconds until the last of it is done
+    """
+    satiety, ready = 0., 0
+    for building, queue in home.rows.items():
+        left = state.stations[building].until - now
+        for key, amount in reversed(queue):
+            recipe = catalog.recipes.get(key)
+            if recipe is None:
+                continue
+            if recipe.output in plan.feed:
+                satiety += amount * recipe.yields * catalog.foods.get(recipe.output, 0)
+                ready = max(ready, int(left))
+            left -= amount * recipe.seconds
+    return satiety, ready
 
 
 def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None, foods=None,
@@ -180,6 +208,11 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     spare = {item: max(amount - (keep or {}).get(item, 0), 0) for item, amount in home.stock.items()}
     out.start = rows_to_start(replace(home, stock=spare), catalog, plan, state.credit, LEAD_HOURS,
                               first=food_to_make(home, catalog, plan, hours))
+    rows = {building: list(queue) for building, queue in home.rows.items()}
+    for key, amount in out.start:
+        rows.setdefault(catalog.recipes[key].building, []).append((key, amount))
+    out.lasts, out.use = table_hours(home, catalog, plan, rows), table_use(catalog, plan, rows, hours)
+    out.coming, out.ready = food_coming(state, now, home, catalog, plan)
     made = {recipe.output for recipe in catalog.recipes.values()}
     wanted = {item for k in plan.rate for item, _ in catalog.recipes[k].materials}
     out.blind = sorted(i for i in wanted | (materials - made) if i not in home.stock and i.startswith('common_item:'))
