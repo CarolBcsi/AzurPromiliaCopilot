@@ -15,7 +15,7 @@ from module.config.config_file import ConfigFile
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
 from tasks.home.building import idle_stations
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeLaborType
-from tasks.home.loop.catalog import CRAFT_SATIETY, food_boost, item_products, recipe_key
+from tasks.home.loop.catalog import CRAFT_SATIETY, base_key, food_boost, item_products, recipe_key
 from tasks.home.loop.daily import HomeDaily, game_days
 from tasks.home.loop.day import MINED, item_name, loop_day
 from tasks.home.loop.economy import BASE_SATIETY
@@ -143,6 +143,7 @@ class HomeLoopNotes:
             reset=next_reset(now),
         )
         day = self.loop_planned = self.loop_today(now)
+        state.note_waiting(day.sales, day.stock, now)
         self.loop_count(state, plan, now, day.plan.coins)
         state.save()
         self.loop_log(plan, task, seconds)
@@ -243,6 +244,16 @@ class HomeLoopNotes:
             names = [name.strip() for name in names.split('>')]
         return [food.id for name in names if (food := HomeFood.find_or_none(name)) is not None]
 
+    def loop_own_food(self):
+        """
+        Returns:
+            set[str]: Keys (first star) of the food that is the player's and not for sale: the dish picked by name
+                (HomeCook.Recipe) and the foods of the table (HomeFeed.Foods)
+        """
+        recipe = HomeCooking.find_or_none(self.config.cross_get('HomeCook', 'HomeCook', 'Recipe', default='') or '')
+        items = [item for _, _, item in recipe.variants] if recipe is not None else []
+        return {base_key(f'common_item:{item}') for item in [*items, *(self.loop_foods() or ())]}
+
     def loop_ranks(self):
         """
         Returns:
@@ -263,7 +274,7 @@ class HomeLoopNotes:
         return loop_day(state, now, placed=self.loop_placed(), plots=self.loop_plots(),
                         player_level=known_player_level(self.config, default=0),
                         hours=horizon_hours(state.gaps()), began=self.loop_begun, keep=self.loop_kept(),
-                        foods=self.loop_foods(), ranks=self.loop_ranks())
+                        foods=self.loop_foods(), ranks=self.loop_ranks(), own=self.loop_own_food())
 
     def loop_group_on(self, task, group):
         """If the task and the group of a chore are on"""
@@ -432,6 +443,7 @@ class HomeLoopNotes:
         if sold and self.loop_state is not None:
             self.loop_income += offer.proceeds
             self.loop_state.note_used(key_of(offer.item), offer.count)
+            self.loop_state.waits.pop(base_key(key_of(offer.item)), None)
         return sold
 
     def order_demands(self):
@@ -545,6 +557,19 @@ class HomeLoopNotes:
                 self.loop_state.note_used(f'common_item:{card.crop}', card.need * amount)
             self.loop_batch(MILL, item_products().get(card.flour), amount, card.recipe.time)
         return finish
+
+    def cook_stock_seen(self, recipe, quality, stock):
+        super().cook_stock_seen(recipe, quality, stock)
+        if self.loop_state is not None:
+            for star, _, item in recipe.variants:
+                if star == quality:
+                    self.loop_state.note_count(f'common_item:{item}', stock, due=stock)
+
+    def sale_seen(self, stock):
+        super().sale_seen(stock)
+        if self.loop_state is not None:
+            for good in stock:
+                self.loop_state.note_count(key_of(good.item), good.count, due=good.count)
 
     def sale_used(self, *args, **kwargs):
         used = super().sale_used(*args, **kwargs)

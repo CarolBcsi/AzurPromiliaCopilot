@@ -12,7 +12,7 @@ from tasks.home.loop.catalog import (
 from tasks.home.loop.day import loop_day, week_start
 from tasks.home.loop.economy import (
     WEEK_SALES, DayPlan, HomeStock, SaleRule, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start,
-    sale_rules, simplex, table_hours, table_use)
+    sale_rules, simplex, table_hours, table_use, wait_days)
 from tasks.home.loop.state import HomeState
 
 HOUR = 3600
@@ -177,6 +177,17 @@ class TestVisit:
     def test_sale_of_what_no_day_marks_up(self, small):
         small.chance = {}
         assert sale_rules(HomeStock(stock={TOY: 500}), small, PLAN) == {TOY: SaleRule(440, 440)}
+
+    def test_sale_of_what_waited_long_enough(self, small):
+        # its marked-up day should have come: at the base price, a stock must not grow for ever
+        assert [round(wait_days(n / 7)) for n in range(6)] == [0, 15, 7, 4, 3, 2]
+        small.chance = {TOY: 4 / 7}
+        home = HomeStock(stock={TOY: 500}, waited={TOY: 2.5})
+        assert sale_rules(home, small, PLAN) == {TOY: SaleRule(440, 0)}
+        home.waited[TOY] = 3
+        assert sale_rules(home, small, PLAN) == {TOY: SaleRule(440, 440)}
+        # the orders and the player's reserves stay either way
+        assert sale_rules(home, small, PLAN, held={TOY: 500}) == {}
 
     def test_sale_before_the_week_ends(self, small):
         # what waits and a week of the plan fill the next week to the last coin: 100 more than that

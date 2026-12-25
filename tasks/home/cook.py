@@ -339,6 +339,7 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         stock, materials = card
         quality = card_quality(OCR_PANEL_NAME.ocr_single_line(self.device.image), default=0)
         self.cook_card_seen(recipe, materials, self.panel_material_stars(len(materials)))
+        self.cook_stock_seen(recipe, quality, stock)
         # a dish that shows one star may still have a chance of two, the loop takes it
         if quality < (2 if high and amount is None else 1) or (target is not None and quality != 1):
             logger.info(f'Skip guide cooking: {recipe.cn} at quality {quality}')
@@ -367,6 +368,16 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             recipe (HomeCooking):
             materials (list[tuple[int, int]]): (owned, needed) of each ingredient
             stars (list[int]): Of each, 0 if it has none or they are not read
+        """
+
+    def cook_stock_seen(self, recipe, quality, stock):
+        """
+        The card of a dish was read, for those who keep count.
+
+        Args:
+            recipe (HomeCooking):
+            quality (int): Star the card shows, 0 if not read
+            stock (int): Dishes of that star in the bag
         """
 
     def cook_spare(self, material, owned):

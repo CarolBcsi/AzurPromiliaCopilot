@@ -1,5 +1,4 @@
 """Sell the guide's boosted finished goods through 货品出售 (JP 商品の売却)."""
-import math
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -17,6 +16,7 @@ from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home
+from tasks.home.advanced_planner import load_advanced_data
 from tasks.home.base import HomeUI, known_player_level
 from tasks.home.cook import GUIDE_GOLD_DISHES
 from tasks.home.keywords import HomeCooking, HomeOrder, HomeProduct, HomeSellPrice
@@ -32,8 +32,13 @@ SALE_STOCK = ClickButton((437, 165, 870, 585), name='HOME_SALE_STOCK')
 # Distance between the two card columns
 SALE_CARD_PITCH = 220
 WEEKLY_SALE_CAP = 10_000_000
+# The label 数量N of a card, from the top left of its name
+SALE_COUNT = (140, -9, 210, 11)
 GUIDE_SALE_VIEWS = 8
 GUIDE_SALE_STACKS = 4
+# With goods given: every good of theirs may be in stock and go at its base price before the week ends
+LOOP_SALE_VIEWS = 16
+LOOP_SALE_STACKS = 12
 REGEX_QUANTITY = re.compile(r'数量[:：]?(\d+)')
 # The dialog after 出售, the game's notice_exchange_sell_immediately: 是否确认出售选中的货品？ /
 # 選択した商品を売却しますか？ Any other dialog is cancelled, notice_exchange_sell_base_material too:
@@ -69,8 +74,10 @@ def guide_dishes():
 def guide_sale_prices():
     """Prices by the item name in every language of the game (CN and JP names never meet on one screen)"""
     dishes = guide_dishes()
-    boards = {HomeProduct.find(ident).output[:2] for ident in (302001, 302002)}
-    crafts = {r.output[:2] for r in HomeProduct.all() if r.tab == '1008' and r.output[0] == 'common_item'} - boards
+    # 硬木, 坚岩 and the boards are made at the same bench. They are materials: the game asks another question for them,
+    # which is cancelled, and nothing else would be sold on that visit
+    materials = {(table, item) for r in HomeProduct.all() for table, item, _ in r.materials}
+    crafts = {r.output[:2] for r in HomeProduct.all() if r.tab == '1008' and r.output[0] == 'common_item'} - materials
     return {name: price for price in HomeSellPrice.all()
             if price.item in dishes or price.item in crafts
             for name in map(sale_name, price.normalized.values())}
@@ -93,6 +100,20 @@ def sell_only_prices():
             for name in map(sale_name, price.normalized.values()):
                 out[name] = price
     return out
+
+
+@cache
+def sale_order():
+    """
+    Returns:
+        dict[str, int]: Name -> its place in the stock list, where the goods go by home_exchange_item.sortord: foods,
+            dishes, flours, handicrafts, then the raw goods. With 按涨幅进行排序 the marked-up ones come first and the
+            rest after them, both in this order (every visit of 12-24 and 12-25)
+    """
+    order = {('common_item', item['item_id']): item['sort'] for item in load_advanced_data()['exchange_items']
+             if item['item_type'] == 3}
+    return {name: order[price.item[:2]] for price in HomeSellPrice.all() if price.item and price.item[:2] in order
+            for name in map(sale_name, price.normalized.values())}
 
 
 def sale_goods(guide=True, surplus=False):
@@ -182,25 +203,23 @@ def sale_week(image, expected=None):
     return None
 
 
-def sale_offers(rows, remaining, goods=None, keep=None):
+def sale_stock(rows, goods, image=None):
     """
-    Read a card only when its exact name, quantity and unit price agree: the marked-up price, or for the goods
-    only for sale, the base price as well.
+    Read a card only when its exact name, quantity and unit price agree: the marked-up price or the base price.
 
     Args:
         rows (list[BoxedResult]):
-        remaining (int): Coins the weekly cap still takes
-        goods (dict): sale_goods(), the guide's goods if None
-        keep (dict): order_goods(), a stack under SALE_ORDER_KEEP orders' worth stays
+        goods (dict): sale_goods()
+        image: To read the 数量 of a card on its own if it is not in the rows, None to leave the card out
+
+    Returns:
+        list[SaleOffer]: The cards of these goods
     """
-    keep = keep or {}
-    if goods is None:
-        goods = {name: (price, False) for name, price in guide_sale_prices().items()}
-    offers = []
+    stock = []
     for row in rows:
         x1, y1, x2, y2 = row.box
         name, _, quantity = sale_text(row.ocr_text).partition('数量')
-        price, base_ok = goods.get(sale_name(name), (None, False))
+        price, _ = goods.get(sale_name(name), (None, False))
         if price is None or price.price <= 0:
             continue
         height = max(y2 - y1, 12)
@@ -208,6 +227,11 @@ def sale_offers(rows, remaining, goods=None, keep=None):
             counts = [match[1] for cell in rows if x2 <= cell.box[0] < x1 + SALE_CARD_PITCH
                       and abs(cell.box[1] - y1) <= height
                       and (match := REGEX_QUANTITY.fullmatch(sale_text(cell.ocr_text)))]
+            if len(counts) != 1 and image is not None:
+                # the detector passes over a short one, 数量2
+                area = tuple(int(v + d) for v, d in zip((x1, y1, x1, y1), SALE_COUNT))
+                text = sale_text(Ocr(area, name='OCR_HOME_SALE_COUNT').ocr_single_line(image))
+                counts = [match[1] for match in [REGEX_QUANTITY.fullmatch(text)] if match]
             if len(counts) != 1:
                 continue
             quantity = counts[0]
@@ -215,16 +239,69 @@ def sale_offers(rows, remaining, goods=None, keep=None):
         if not quantity.isdecimal() or len(quantity) > 6:
             continue
         count = int(quantity)
-        if count < SALE_ORDER_KEEP * keep.get(tuple(price.item[:2]), 0):
-            continue
         shown = {sale_text(cell.ocr_text) for cell in rows
                  if x1 - 14 <= cell.box[0] < x1 + SALE_CARD_PITCH / 2 and y2 < cell.box[1] <= y2 + 4 * height}
-        units = [sale_boosted_price(price.price)] + ([price.price] if base_ok else [])
+        units = sale_boosted_price(price.price), price.price
         unit_price = next((unit for unit in units if str(unit) in shown), 0)
-        if unit_price and 0 < count * unit_price <= remaining:
-            offers.append(SaleOffer(price.cn, count, unit_price, ClickButton(row.box, name='HOME_SALE_ITEM'),
-                                    tuple(price.item[:2])))
+        if unit_price and count:
+            stock.append(SaleOffer(price.cn, count, unit_price, ClickButton(row.box, name='HOME_SALE_ITEM'),
+                                   tuple(price.item[:2])))
+    return stock
+
+
+def sale_choice(stock, remaining, goods, keep=None):
+    """
+    Args:
+        stock (list[SaleOffer]): sale_stock()
+        remaining (int): Coins the weekly cap still takes
+        goods (dict): sale_goods()
+        keep (dict): order_goods(), a stack under SALE_ORDER_KEEP orders' worth stays
+
+    Returns:
+        list[SaleOffer]: The stacks to sell, the one worth the most first: at the marked-up price, or for the goods
+            that go at any, the base price as well
+    """
+    keep = keep or {}
+    rules = {price.cn: (price.price, base_ok) for price, base_ok in goods.values()}
+    offers = []
+    for offer in stock:
+        base, base_ok = rules.get(offer.name, (offer.unit_price, False))
+        if offer.unit_price == base and not base_ok or offer.count < SALE_ORDER_KEEP * keep.get(offer.item, 0):
+            continue
+        if offer.proceeds <= remaining:
+            offers.append(offer)
     return sorted(offers, key=lambda offer: -offer.proceeds)
+
+
+def sale_offers(rows, remaining, goods=None, keep=None):
+    """
+    Returns:
+        list[SaleOffer]: sale_choice() of the cards in view, of the guide's goods if none are given
+    """
+    if goods is None:
+        goods = {name: (price, False) for name, price in guide_sale_prices().items()}
+    return sale_choice(sale_stock(rows, goods), remaining, goods, keep)
+
+
+def sale_place(rows, by_boost):
+    """
+    Args:
+        rows (list[BoxedResult]):
+        by_boost (bool): With 按涨幅进行排序 on
+
+    Returns:
+        tuple[bool, int]: How far the stock list was read: (past the marked-up goods, place in sale_order())
+    """
+    order = sale_order()
+    if by_boost:
+        goods = {name: (price, True) for price in HomeSellPrice.all() if price.item
+                 for name in map(sale_name, price.normalized.values()) if name in order}
+        places = [(card.unit_price == goods[sale_name(card.name)][0].price, order[sale_name(card.name)])
+                  for card in sale_stock(rows, goods)]
+    else:
+        names = [sale_name(sale_text(row.ocr_text).partition('数量')[0]) for row in rows]
+        places = [(False, order[name]) for name in names if name in order]
+    return max(places, default=(False, 0))
 
 
 class HomeSale(HomeUI):
@@ -348,13 +425,23 @@ class HomeSale(HomeUI):
         self.wait_until_stable(SALE_STOCK)
         return True
 
+    def sale_seen(self, stock):
+        """
+        The goods in view of the stock list, for those who keep count.
+
+        Args:
+            stock (list[SaleOffer]): sale_stock()
+        """
+
     def sell_guide_goods(self, guide=True, surplus=False, goods=None):
         """
+        The list is read until each good that may go was seen or its place is passed.
+
         Args:
             guide (bool): Sell the guide's boosted gold dishes and handicrafts
             surplus (bool): Sell the goods only for sale (耀目 crops), Home.SellSurplus
-            goods (dict | None): More of them, as sale_goods() gives them. Alone they are goods known to be in stock:
-                the list ends once each was read, sold or not
+            goods (dict | None): More of them, as sale_goods() gives them. The list is not sorted by mark-up for them:
+                marked up or not, they come before the raw goods
 
         Returns:
             int: Coins of the verified sales. `sale_list_read` tells if nothing is left to look for: the list was read
@@ -363,18 +450,20 @@ class HomeSale(HomeUI):
         self.sale_list_read = False
         if not self.sale_open():
             return 0
-        unread = None if guide or surplus else {price.cn for price, _ in (goods or {}).values()}
+        sorted_by_boost = bool(goods)
+        views, stacks = (LOOP_SALE_VIEWS, LOOP_SALE_STACKS) if goods else (GUIDE_SALE_VIEWS, GUIDE_SALE_STACKS)
         goods = {**sale_goods(guide=guide, surplus=surplus), **(goods or {})}
-        any_price = {name: (price, True) for name, (price, _) in goods.items()}
+        order = sale_order()
+        # name -> (at the base price too, its place): the last place it may stand at
+        unread = {price.cn: (base_ok, order.get(sale_name(price.cn), 999)) for price, base_ok in goods.values()}
         keep = order_goods(known_player_level(getattr(self, 'config', None), default=0))
         sold = 0
         total = 0
-        sorted_by_boost = False
         used = None
         # Views of the stock list read, the first one is on screen; sold stacks are counted apart, so a list with
-        # nothing to sell ends after GUIDE_SALE_VIEWS views instead of dragging until the repeated-click guard
+        # nothing to sell ends after so many views instead of dragging until the repeated-click guard
         view = 1
-        for _ in range(GUIDE_SALE_VIEWS + GUIDE_SALE_STACKS):
+        for _ in range(views + stacks):
             used = self.sale_used(skip_first=False, expected=used)
             image = self.device.image
             if not self.is_in_sale() or used is None:
@@ -390,25 +479,26 @@ class HomeSale(HomeUI):
                 if self.sale_sort_by_boost():
                     continue
             rows = OCR_SALE_STOCK.detect_and_ocr(image)
-            if unread is not None:
-                unread -= {offer.name for offer in sale_offers(rows, math.inf, any_price)}
-            offers = sale_offers(rows, WEEKLY_SALE_CAP - used, goods, keep)
+            stock = sale_stock(rows, {**sale_goods(), **goods}, image)
+            self.sale_seen(stock)
+            by_boost = not self.appear(SALE_SORT_OFF)
+            place, read = sale_place(rows, by_boost), {offer.name for offer in stock}
+            unread = {name: (base_ok, last) for name, (base_ok, last) in unread.items()
+                      if name not in read and place <= (by_boost and base_ok, last)}
+            offers = sale_choice(stock, WEEKLY_SALE_CAP - used, goods, keep)
             if offers:
                 if not self.sale_one(offers[0], used):
                     break
                 sold += 1
                 total += offers[0].proceeds
                 used += offers[0].proceeds
-                if sold >= GUIDE_SALE_STACKS:
+                if sold >= stacks:
                     break
                 self.device.screenshot()
                 continue
-            if view >= GUIDE_SALE_VIEWS:
-                logger.info('No guide goods to sell in the stock list')
-                self.sale_list_read = True
-                break
-            if unread is not None and not unread:
-                logger.info('Every good that may go was read')
+            if not unread or view >= views:
+                logger.info('Every good that may go was read or passed' if not unread
+                            else 'No guide goods to sell in the stock list')
                 self.sale_list_read = True
                 break
             x = (SALE_STOCK.area[0] + SALE_STOCK.area[2]) // 2
