@@ -13,7 +13,7 @@ from tasks.kibo.box_record import BoxKibo
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.name_votes import NameVotes, known_names, line_fits, species_near, split_tag
 from tasks.kibo.release import ReleasePolicy, release_plan, specials_unseen
-from tasks.kibo.shiny import ShinyRecord
+from tasks.kibo.shiny import SHINY_RECORD_LIMIT, ShinyRecord
 from tasks.kibo.special_catch import SpecialKiboCatch
 from tasks.kibo.special_plate import SpecialPlate, level_below, special_plate_read, special_plates
 
@@ -99,6 +99,24 @@ class TestVotes:
                     assert species is None or species.cn == split_tag(name)[1]
                     assert species is None or tag in (split_tag(name)[0], None)
 
+    @pytest.mark.parametrize('name', NAMES)
+    def test_the_same_look_again_and_again(self, once, name):
+        """A kibo that stands still behind a plant: a doubtful look is not surer for being repeated"""
+        place, level, lines = looks(name)
+        for line in lines:
+            assert votes([line] * 8, level).told(0, None) == votes([line], level).told(0, None)
+
+    def test_one_look_has_to_be_sure(self, monkeypatch):
+        monkeypatch.setattr(name_votes, 'line_fits', lambda line, lang: line)
+        doubtful, clear = fits_of(库库=(-1, -30, -30), 库库尔=(-6, -30, -30)), fits_of(库库尔=(-1, -30, -30))
+        assert votes([doubtful] * 8).told() == (None, None)
+        assert votes([clear, clear, doubtful]).name() == '库库尔'
+        # A clear one against many: neither is told
+        assert votes([clear] + [doubtful] * 4).told() == (None, None)
+        # The same for the word before it
+        deer = fits_of(棕木鹿=(-1, -4, -30))
+        assert votes([deer] * 8).told()[1] is None and votes([deer, fits_of(棕木鹿=(-9, -1, -30))]).told()[1] == '异色'
+
     def test_one_look_at_letters_never_read_right(self, once):
         place, level, lines = looks('萤萤')
         assert [votes([line], level).name(*place) for line in lines] == ['萤萤'] * 4
@@ -174,14 +192,15 @@ class TestCaught:
         main = SpecialKiboCatch.__new__(SpecialKiboCatch)
         main.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
         main.__dict__['minimap'] = SimpleNamespace(plane=FIREFLY[0], position=FIREFLY[1])
-        main._special_at, main.special_name, main.caught_kibo = None, '', None
+        main._special_at, main.special_name, main.caught_name, main.caught_kibo = None, '', '', None
         main.added = []
         main._catch_record_add = lambda panel=True: main.added.append((main.caught_kibo.cn, panel))
         return main
 
     @staticmethod
     def hear(main):
-        main.special_heard([plate(line, 12, name='莹萤') for line in looks('萤萤')[2]])
+        for line in looks('萤萤')[2]:
+            main.special_heard([plate(line, 12, name='莹萤')])
 
     def test_no_notice_and_no_showcase(self, main):
         """12-25 14:16: caught, and neither its name nor its species were written down"""
@@ -192,6 +211,26 @@ class TestCaught:
     def test_nothing_told(self, main):
         main.special_caught_voted()
         assert main.added == [] and main.caught_kibo is None and main.special_name == ''
+
+    def test_a_showcase_read_as_rubbish(self, main):
+        self.hear(main)
+        main.caught_name = '蓝萤壶'
+        main.special_caught_voted()
+        assert main.caught_name == '' and main.special_name == '萤萤'
+
+    def test_two_special_ones_in_the_picture(self, main):
+        line = looks('萤萤')[2][0]
+        plates = [plate(line, 12), plate(line, 12)]
+        assert main.special_heard(plates) == plates and not main.special_votes.lines
+        main.special_heard(plates[:1])
+        assert len(main.special_votes.lines) == 1
+
+    @pytest.mark.parametrize('name, aside, told', [
+        ('库库尔', .05, '库库尔'), ('异色库库尔', .05, '异色库库尔'), ('异色库库尔', .2, '异色库库尔'),
+        # Something before it is hidden, that is no 闪光 for sure
+        ('库库尔', .2, ''), ('库甲外', 0., '')])
+    def test_told_by_one_look(self, name, aside, told):
+        assert SpecialKiboCatch.special_told(plate(name=name, aside=aside)) == told
 
     def test_the_name_before_the_first_card(self, main, monkeypatch):
         main.special_sign = lambda: None
@@ -222,6 +261,21 @@ class TestRelease:
                     dict(status='seen', name='闪光奇波 库库尔')):
             record.add(**row)
         assert record.got() == {KiboSpecies.find('火花雀').id: 1, firefly: 1, KiboSpecies.find('蓝羽西格尼').id: 1}
+
+    def test_the_record_keeps_what_the_player_got(self):
+        record = ShinyRecord(None, readonly=True)
+        record.add('caught', '闪光奇波 库库尔')
+        for _ in range(SHINY_RECORD_LIMIT + 5):
+            record.add('seen', '特殊奇波')
+        record.add('hatched', '异色火花雀')
+        assert len(record.rows) == SHINY_RECORD_LIMIT + 2 and sum(record.got().values()) == 2
+
+    def test_one_that_was_evolved(self):
+        """It is there under another species of its line"""
+        base = next(s for s in KiboSpecies.instances.values() if s.evo_next and s.catchable)
+        kibo = [BoxKibo(house=1, row=0, col=0, species_id=base.evo_next, shiny=True)]
+        assert not specials_unseen(kibo, {base.id: 1})
+        assert specials_unseen(kibo, {base.id: 2}) >= {base.id, base.evo_next}
 
     @pytest.mark.parametrize('marked, got, go', [
         (0, {}, True), (0, {500365: 1}, False), (1, {500365: 1}, True), (1, {500365: 2}, False),

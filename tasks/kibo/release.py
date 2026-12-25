@@ -130,11 +130,13 @@ def specials_unseen(kibo: Sequence[BoxKibo], got: Dict[int, int]) -> FrozenSet[i
         got: {species id: how many}, ShinyRecord.got()
 
     Returns:
-        frozenset[int]: Species with fewer marked in the box than there are by the record: one was overlooked, evolved
-            or is gone. None of that species goes then
+        frozenset[int]: Species whose line has fewer marked in the box than there are by the record: one was overlooked
+            or is gone. None of that line goes then
     """
     marked = Counter(k.species_id for k in kibo if k.shiny or k.starlight or k.rare or k.verdict == SPECIAL)
-    return frozenset(ident for ident, count in got.items() if marked[ident] < count)
+    lines = {frozenset(s.id for s in family_chain(ident)) | {ident} for ident in got}
+    return frozenset(s for line in lines if sum(marked[s] for s in line) < sum(got.get(s, 0) for s in line)
+                     for s in line)
 
 
 def worth(kibo: BoxKibo) -> tuple:

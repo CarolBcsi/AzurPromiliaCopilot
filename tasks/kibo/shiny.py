@@ -100,7 +100,7 @@ FLASH_NAMED = frozenset({500043, 500044, 500045, 500185})
 PROOF_ORDINARY = 'ordinary'
 PROOF_SPECIAL = 'special'
 PROOF_UNPROVEN = 'unproven'
-# Rows kept in the record
+# Rows kept in the record of those that were only seen or left
 SHINY_RECORD_LIMIT = 200
 
 
@@ -423,7 +423,10 @@ class ShinyRecord:
         if unread:
             row['unread'] = True
         self.rows.append(row)
-        self.rows = self.rows[-SHINY_RECORD_LIMIT:]
+        # Those the player got stay, got() counts them
+        passed = [row for row in self.rows if row.get('status') not in ('caught', 'hatched')]
+        for old in passed[:-SHINY_RECORD_LIMIT]:
+            self.rows.remove(old)
         logger.warning(f'[KiboShiny] {status}: {name} at {plane} {row["position"]}')
         return row
 
