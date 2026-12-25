@@ -6,10 +6,10 @@ import numpy as np
 
 from assets.explore.marker.asset import MG_MARKER_COMPLETE, MG_MARKER_PENDING
 from module.base.button import get_button
-from tasks.explore.minigames.data import minigame_specs
 from tasks.map.minimap.radar import MIN_RADAR_RADIUS_PX, RADAR_SPECS
 from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
 from tasks.map.resource.resource import load_map
+from tasks.map.route.objects import load_objects
 
 
 # Rows and columns of the tent (21, 17) with a tick over its right leg, by 817 of them (12-26): the stroke of the tick,
@@ -39,12 +39,25 @@ def _tent():
     return white, gaps
 
 
+def _clearness(area):
+    """
+    How clearly a tent stands at every place of `area` (RGB): its white parts against its gaps.
+
+    The tent is white on any ground, so it is told by its shape. Compared as a picture it was not known on ground of
+    another colour than that of the picture: 57 of 115 looks up to 12-26 gave nothing.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: The least of the three colours (high for white only) of the (21, 17) window at
+            every place, and the clearness there
+    """
+    white, gaps = _tent()
+    least = np.lib.stride_tricks.sliding_window_view(area.min(axis=2), (21, 17))
+    return least, np.percentile(least[..., white], 20, axis=-1) - np.percentile(least[..., gaps], 80, axis=-1)
+
+
 def _classify(crop, *, hidden=False):
     """
     Allow two pixels of minimap rounding, never search the rest of the map.
-
-    The tent is white on any ground, so it is told by its white parts against its gaps. Compared as a picture it was not
-    known on ground of another colour than that of the picture: 57 of 115 looks up to 12-26 gave nothing.
 
     Args:
         hidden (bool): Another tent may cover the leg of this one
@@ -55,9 +68,7 @@ def _classify(crop, *, hidden=False):
     if crop.shape != (25, 21, 3) or (crop.max(axis=2) < 45).mean() > .20:
         return None
     white, gaps = _tent()
-    # The least of the three colours: high for white only
-    least = np.lib.stride_tricks.sliding_window_view(crop.min(axis=2), (21, 17))
-    clear = np.percentile(least[..., white], 20, axis=-1) - np.percentile(least[..., gaps], 80, axis=-1)
+    least, clear = _clearness(crop)
     y, x = np.unravel_index(clear.argmax(), clear.shape)
     if clear[y, x] < CLEAR:
         return None
@@ -85,7 +96,9 @@ def _neighbours(spec):
     """
     mp = load_map(spec.plane)
     u, v = mp.world_to_image(*spec.pos[:2])
-    beside = [mp.world_to_image(*other.pos[:2]) for other in minigame_specs(spec.plane) if other.id != spec.id]
+    # With the tents of challenges that are not in the catalogue. Two rows of 101000 lie at a round (400, 300, 200)
+    beside = [mp.world_to_image(x, z) for x, z, y, ident, *_ in load_objects(spec.plane).rows('challenge')
+              if ident != spec.wm_id and (x % 100 or z % 100 or y % 100)]
     beside = [(a - u, b - v) for a, b in beside]
     return (any(-9. < a < 16. and -9. < b < 18. for a, b in beside),
             any(max(abs(a), abs(b)) < 4. for a, b in beside))

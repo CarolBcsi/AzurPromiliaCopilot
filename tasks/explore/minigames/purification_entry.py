@@ -10,14 +10,12 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
-from assets.explore.marker.asset import MG_MARKER_COMPLETE, MG_MARKER_PENDING
-from module.base.button import get_button
 from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
-from tasks.explore.minigames.marker import completed_marker
+from tasks.explore.minigames.marker import CLEAR, _clearness, completed_marker
 from tasks.map.minimap.radar import MIN_RADAR_RADIUS_PX, RADAR_SPECS
 from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
 from tasks.map.resource.resource import load_map
@@ -110,14 +108,9 @@ def _other_tent(image, fix, spec):
     original = mp.world_to_image(*spec.pos[:2])
     player = mp.world_to_image(*fix.position)
     x, y = [round(a + b + c - d) for a, b, c, d in zip(MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, original, player)]
-    area = cv2.cvtColor(image[y-30:y+31, x-28:x+29], cv2.COLOR_RGB2GRAY)
-    for asset in (MG_MARKER_COMPLETE, MG_MARKER_PENDING):
-        for template in get_button(asset).templates:
-            response = cv2.matchTemplate(area, template.image_luma, cv2.TM_CCOEFF_NORMED)
-            ys, xs = np.where(response >= .79)
-            if np.any((xs-20)**2 + (ys-20)**2 > 4**2):
-                return True
-    return False
+    clear = _clearness(image[y-30:y+31, x-28:x+29])[1]
+    ys, xs = np.where(clear >= CLEAR)
+    return bool(np.any((xs-20)**2 + (ys-20)**2 > 4**2))
 
 
 def _quiet(ui):

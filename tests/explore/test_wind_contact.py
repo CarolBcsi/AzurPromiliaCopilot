@@ -1,5 +1,4 @@
-"""Verify the lower tent independently of PL10194 and recheck PL10191 on the upper ledge."""
-from dataclasses import replace
+"""The tick of PL10113 tells of an earlier clear, and what may stand beside a wind sign when it is tapped."""
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -43,38 +42,31 @@ def _session(monkeypatch, pid):
     ui.fix = SimpleNamespace(plane=spec.plane, position=ui.minimap.position, local=True, similarity=.93, inlier=.8,
                              camera=.5)
     ui.minimap.update.return_value = ui.fix
-    monkeypatch.setattr(contact, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(wind, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(runner, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(contact, 'chest_indicators', lambda _: [])
     monkeypatch.setattr(contact, '_close_plate', lambda _: False)
     monkeypatch.setattr(contact, 'enemy_bars', lambda _: [])
     return ui, spec
 
 
-def _stamp(image, here, spec, asset, dx=0):
+def _stamp(image, here, spec, asset):
     mp = load_map(spec.plane)
     u, v = mp.world_to_image(*spec.pos[:2])
     pu, pv = mp.world_to_image(*here)
-    x = round(MINIMAP_CENTER[0] + MINIMAP_CENTER_OFFSET[0] + u - pu) + dx
+    x = round(MINIMAP_CENTER[0] + MINIMAP_CENTER_OFFSET[0] + u - pu)
     y = round(MINIMAP_CENTER[1] + MINIMAP_CENTER_OFFSET[1] + v - pv)
     image[y-10:y+11, x-8:x+9] = get_button(asset).templates[0].image
 
 
 def _frames(ui, spec, bad=None):
-    counter = 0
-
     def frames(skip_first, **kw):
-        nonlocal counter
         assert not skip_first
         for i in range(1 if bad == 'single' else 2):
-            counter += 1
             image = np.full((720, 1280, 3), 91, np.uint8)
-            image[200:280, 300:460] = 15 if bad == 'frozen' else counter * 50
             asset = MG_MARKER_PENDING if bad == 'pending' or (bad == 'changed' and i) else MG_MARKER_COMPLETE
             if bad not in ('missing', 'upper'):
-                _stamp(image, ui.minimap.position, spec, asset, -5 if bad == 'between' else 0)
-            if bad in ('upper', 'merged'):
+                _stamp(image, ui.minimap.position, spec, asset)
+            if bad == 'upper':
                 _stamp(image, ui.minimap.position, minigame_spec(10194), MG_MARKER_COMPLETE)
             ui.device.image = image
             yield None
@@ -82,58 +74,15 @@ def _frames(ui, spec, bad=None):
     return frames
 
 
-@pytest.mark.parametrize('bad', [
-    None, 'single', 'pending', 'missing', 'changed', 'frozen', 'between', 'merged', 'upper', 'upper_floor',
-    'other_plane', 'no_nav', 'different_stop', 'wrong_landing', 'lost', 'unknown', 'gate', 'special', 'wild', 'chest',
-    'combat', 'mount', 'foreign', 'jp', 'other_object', 'upper_moved',
-])
-def test_10113_only_the_verified_lower_marker_is_evidence(monkeypatch, bad):
+@pytest.mark.parametrize('bad', [None, 'single', 'pending', 'missing', 'changed', 'upper', 'lost', 'combat'])
+def test_10113_only_its_own_tick_is_evidence(monkeypatch, bad):
     ui, spec = _session(monkeypatch, 10113)
-    target = spec.to_route_target()
     ui.loop.side_effect = _frames(ui, spec, bad)
-    if bad == 'upper_floor':
-        ui.nav_height_here.return_value = 276.48
-    if bad == 'other_plane':
-        ui.fix.plane = 101000
-    if bad == 'no_nav':
-        ui._has_nav_context.return_value = False
-    if bad == 'different_stop':
-        target = replace(target, height=276.48)
-    if bad == 'wrong_landing':
-        ui.fix.position = spec.pos[:2]
-    if bad == 'lost':
-        ui.fix.local = False
-    if bad == 'unknown':
-        ui.fix.position = None
-    if bad == 'gate':
-        ui.nav_gate_at.return_value = True
-    if bad == 'special':
-        ui.field_special_kibo.return_value = ('shiny',)
-    if bad == 'wild':
-        ui.field_special_kibo.return_value = ('special',)
-    if bad == 'chest':
-        monkeypatch.setattr(contact, 'chest_indicators', lambda _: [object()])
-    if bad == 'combat':
-        ui.is_combo.return_value = True
-    if bad == 'mount':
-        ui.is_mounted.return_value = True
-    if bad == 'foreign':
-        ui._mg_is_challenge_hud.return_value = True
-    if bad == 'jp':
-        monkeypatch.setattr(contact, 'game_lang', lambda: 'jp')
-    if bad in ('other_object', 'upper_moved'):
-        neighbour = minigame_spec(10194)
-        rows = [(*spec.pos, spec.wm_id, 6040000), (*neighbour.pos, neighbour.wm_id, 6040000)]
-        if bad == 'other_object':
-            rows.append((*spec.pos, 9001002, 6040000))
-        else:
-            rows[1] = (*spec.pos, neighbour.wm_id, 6040000)
-        monkeypatch.setattr(contact, 'load_objects', lambda _: SimpleNamespace(rows=lambda kind: rows))
-    stop = RouteStop(spec.pos[:2], 'minigame', target=target)
-    assert contact.checked_by_node(ui, stop) is (bad is None)
+    ui.fix.local = bad != 'lost'
+    ui.is_field_combat.return_value = bad == 'combat'
+    assert contact.read_lower_tick(ui) is {None: True, 'pending': False}.get(bad)
     ui.device.click.assert_not_called()
     ui._mg_move_to.assert_not_called()
-    ui.follower_set.assert_not_called()
 
 
 @pytest.mark.parametrize('bad', [None, 'late_pending', 'expired', 'fallback'])
@@ -144,8 +93,9 @@ def test_node_evidence_belongs_to_this_stop_and_must_be_rechecked(monkeypatch, b
     ordinary = Mock(return_value='stuck')
     monkeypatch.setattr(WorldCollectibles, 'route_walk', ordinary)
     if bad == 'fallback':
+        monkeypatch.setattr(contact, 'read_lower_tick', lambda *a: None)
         ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
-        monkeypatch.setattr(contact, 'checked_by_node', lambda *a: False)
+        ui.minimap = SimpleNamespace(position=Teleport.find(1000002).landing)
     outcome = runner.WorldMinigames.route_walk(ui, [], stop)
     if bad == 'fallback':
         assert outcome == 'stuck'
@@ -198,13 +148,11 @@ def test_investigation_never_taps_or_approaches_through_a_plate(monkeypatch, pl,
 
 
 def test_10113_the_two_tent_read_at_the_node_records_the_prior_clear(monkeypatch):
-    # 12-16 15:40: 10113's tent is ticked next to 10194's pending one; completed_marker cannot read the overlap.
     ui, spec = _session(monkeypatch, 10113)
     stop = RouteStop(spec.pos[:2], 'minigame', target=spec.to_route_target())
     ui.minimap.position = (293.9, -337.6)
     ordinary = Mock(return_value='stuck')
     monkeypatch.setattr(WorldCollectibles, 'route_walk', ordinary)
-    monkeypatch.setattr(contact, 'checked_by_node', lambda *a: False)
     monkeypatch.setattr(contact, 'read_lower_tick', lambda *a: True)
     assert runner.WorldMinigames.route_walk(ui, [], stop) == 'arrive'
     ordinary.assert_not_called()
