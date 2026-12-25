@@ -1,7 +1,7 @@
 """
 The rule of the claims (tasks/daily/calls.py) in the real scheduler: whatever a task may have earned for 日常委托 or
 游记 is claimed in the same run of the scheduler, at the latest when nothing else is due, and always before the server
-update at 04:00. The owner found both unclaimed for days in 12-2026.
+update at 04:00. The owner found both unclaimed for days in 12-2026. With the 100 points of the day the rest can wait.
 """
 import random
 from contextlib import contextmanager
@@ -40,6 +40,7 @@ class Day:
         self.next_run = {name: self.now + timedelta(minutes=self.random.randrange(90)) for name in self.enabled}
         self.log = []
         self.unclaimed = dict.fromkeys(calls.CLAIMS, 0)
+        self.ran = {}
         self.points = 0
         self.waits = 0
         # The config
@@ -91,7 +92,10 @@ class Day:
             self.points = 0
         if name in calls.CLAIMS:
             self.unclaimed[name] = 0
+            self.ran[name] = self.now
             if name == 'DailyQuest':
+                # 游记 counts the activity
+                self.unclaimed['BattlePass'] += 1
                 self.points = min(100, self.points + 20)
                 calls.quests_seen([QuestRow('', 0, 1, self.random.choice(('claimed', 'goto')), button=None, quest=q)
                                    for q in (ActivityQuest_6, ActivityQuest_9, ActivityQuest_10)])
@@ -106,24 +110,37 @@ class Day:
                 calls.quests_call(self, quest)
         self.log.append((start, self.now, name))
 
+    def missed(self):
+        """
+        Returns:
+            list[str]: Claims that have to come before a wait
+        """
+        full = self.points >= 100
+        pause = self.now - self.ran.get('BattlePass', datetime.min.replace(tzinfo=CST)) < timedelta(hours=4)
+        can_wait = {'DailyQuest': full, 'BattlePass': full and pause}
+        return [claim for claim, count in self.unclaimed.items()
+                if claim in self.enabled and count and not can_wait[claim]]
+
 
 @pytest.fixture
 def play(tmp_path, monkeypatch):
     monkeypatch.setattr(env, 'PROJECT_ROOT', PathStr.new(str(tmp_path)))
     monkeypatch.setattr(calls, '_open', {})
     monkeypatch.setattr(calls, '_owed', set(calls.CLAIMS))
+    monkeypatch.setattr(calls, '_ran', {})
     monkeypatch.setattr(upstream, 'TaskRecord', lambda: SimpleNamespace(mark_task_result=lambda task, success: None))
     monkeypatch.setattr(upstream, 'BackendBridge', lambda: SimpleNamespace(
         scheduler_stopping=SimpleNamespace(is_set=lambda: False), send_worker_state=lambda state: None))
 
     def play(day, until):
         monkeypatch.setattr(module.main, 'getnow', lambda: day.now)
+        monkeypatch.setattr(calls, 'getnow', lambda: day.now)
         monkeypatch.setattr(calls, 'server_day', lambda: (day.now - timedelta(hours=4)).date())
 
         def wait(self, task, future):
             if future > day.now:
                 # Nothing is due: nothing may be left
-                assert not any(count for claim, count in day.unclaimed.items() if claim in day.enabled), day.log[-6:]
+                assert not day.missed(), day.log[-6:]
                 day.waits += 1
                 day.now = future
             return True
@@ -163,6 +180,13 @@ def test_nothing_is_missed(play, seed, busy):
         for claim in calls.CLAIMS:
             # One between 02:30 and 04:00, whatever else is due
             assert any(reset - timedelta(minutes=90) <= start < reset for start, _, name in day.log if name == claim)
+            # None that could wait: the 100 points are there after five visits here
+            rest = [start for start, _, name in day.log
+                    if name == claim and reset - timedelta(hours=22) <= start < reset - timedelta(minutes=90)]
+            if claim == 'DailyQuest':
+                assert len(rest) <= 5
+            else:
+                assert all(b - a >= timedelta(hours=4) for a, b in zip(rest[5:], rest[6:]))
         # What ended in that time is claimed next
         for i, (_, end, name) in enumerate(day.log):
             if name not in calls.CLAIMS and reset - timedelta(minutes=88) < end < reset:

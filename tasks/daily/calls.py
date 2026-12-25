@@ -5,8 +5,13 @@ When 日常委托 activity (DailyQuest) and 游记 (BattlePass) are claimed. Bot
 - after a task that may have finished a daily quest that is still open, at once: quests_call()
 - after any other task that can have raised activity or 游记 points at the latest before APC waits, when nothing else is
   due: quests_ran() keeps the claims owed, the scheduler asks quests_claim()
+- once the day has its 100 points nothing of it can be lost before the server update: DailyQuest rests until 02:30, 游记
+  is claimed every 4 hours at most
 - once after 02:30 whatever else waits: quests_delay(). What ends between then and the server update is claimed at once
 """
+from datetime import timedelta
+
+from alasio.base.timer import getnow
 from alasio.logger import logger
 
 from module.base.server_day import server_day
@@ -19,6 +24,8 @@ FIRST = '06:00'
 # Minutes to the next look while points are missing: in the day, and after the deadline
 RETRY = 120
 RETRY_LATE = 30
+# Between two claims of 游记 on a day that has its 100 points
+PASS_PAUSE = timedelta(hours=4)
 CLAIMS = ('DailyQuest', 'BattlePass')
 # Tasks after which there is nothing new to claim: they do nothing in the game but look. A task missing here costs a
 # visit, one too many a claim that comes hours later. RestartGame is none of them, the login of the day counts
@@ -28,6 +35,8 @@ NO_POINTS = ('CloudLogin', 'PresetApply', 'Notify', 'DailyReport', 'FeedbackPack
 _open = {}
 # The claims that did not follow yet on what tasks did. A new process does not know what the last one left
 _owed = set(CLAIMS)
+# {claim: when it ran last}, only for this process
+_ran = {}
 
 
 def quests_seen(rows):
@@ -57,8 +66,8 @@ def quests_call(config, *quests):
 
     Args:
         config:
-        *quests (ActivityQuest): Daily quests it may have finished, none for any. A claim takes 1.5 min: not now for
-            one that is done already, or not one of today
+        *quests (ActivityQuest): Daily quests it may have finished, none for any. Both claims take 0.5 to 1.5 min: not
+            now for one that is done already, or not one of today
     """
     if not activity_open(config):
         return
@@ -80,6 +89,7 @@ def quests_ran(config, task):
     """
     if task in CLAIMS:
         _owed.discard(task)
+        _ran[task] = getnow()
         if task == 'DailyQuest':
             # 游记 counts the activity
             _owed.add('BattlePass')
@@ -94,13 +104,27 @@ def quests_claim(config):
     Call the claims that are owed. The scheduler does before it waits for a task that is not due yet.
 
     Returns:
-        bool: If one is due now. False if none is owed, or they are disabled or paused
+        bool: If one is due now. False if none is owed or can wait, or they are disabled or paused
     """
-    owed = [task for task in CLAIMS if task in _owed]
+    owed = [task for task in CLAIMS if task in _owed and not can_wait(config, task)]
     # Called once: one that fails has the retries of the scheduler
-    _owed.clear()
+    _owed.difference_update(owed)
     called = [task for task in owed if config.task_call(task, force_call=False)]
     return bool(called)
+
+
+def can_wait(config, task):
+    """
+    Args:
+        config:
+        task (str): One of CLAIMS
+
+    Returns:
+        bool: If the day has its 100 points and a later claim gets the same. The points of the week and 游记 stay
+    """
+    if is_late(config) or activity_open(config):
+        return False
+    return task == 'DailyQuest' or task in _ran and getnow() - _ran[task] < PASS_PAUSE
 
 
 def is_late(config):

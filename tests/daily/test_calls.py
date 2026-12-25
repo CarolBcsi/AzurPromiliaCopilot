@@ -40,13 +40,14 @@ def test_call(points, called):
 @pytest.fixture(autouse=True)
 def owed(monkeypatch):
     monkeypatch.setattr(calls, '_owed', set())
+    monkeypatch.setattr(calls, '_ran', {})
     return calls._owed
 
 
 @pytest.mark.parametrize('task, both', [
     ('Dungeon', True), ('Home', True), ('RestartGame', True), ('Planner', False), ('GotoMain', False)])
 def test_claims_owed(owed, task, both):
-    c = config(100)
+    c = config(80)
     calls.quests_ran(c, task)
     assert owed == (set(calls.CLAIMS) if both else set()) and not c.calls
     # Called once, before the wait
@@ -64,8 +65,28 @@ def test_the_activity_counts_for_the_pass(owed):
     assert not owed
 
 
-def test_disabled_claims_do_not_keep_apc_awake(owed):
+def test_a_day_with_its_points(owed, monkeypatch):
     c = config(100)
+    now = [datetime(2026, 12, 22, 12, 0)]
+    monkeypatch.setattr(calls, 'getnow', lambda: now[0])
+    c.task_call = lambda name, force_call: c.calls.append(name) or True
+    # The first one of this process, then every 4 hours at most
+    for hour, called in ((12, True), (13, False), (15, False), (16, True)):
+        now[0] = now[0].replace(hour=hour)
+        c.calls.clear()
+        calls.quests_ran(c, 'Dungeon')
+        assert calls.quests_claim(c) is called and c.calls == ['BattlePass'] * called
+        if called:
+            calls.quests_ran(c, 'BattlePass')
+    assert owed == {'DailyQuest'}
+    # The new day has none
+    c.DailyActivity.Value = 0
+    calls.quests_ran(c, 'Dungeon')
+    assert calls.quests_claim(c) and c.calls[-2:] == ['DailyQuest', 'BattlePass']
+
+
+def test_disabled_claims_do_not_keep_apc_awake(owed):
+    c = config(80)
     c.task_call = lambda name, force_call: False
     calls.quests_ran(c, 'Dungeon')
     assert not calls.quests_claim(c) and not owed
