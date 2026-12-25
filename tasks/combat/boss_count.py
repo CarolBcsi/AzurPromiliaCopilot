@@ -8,10 +8,10 @@ One look costs 12-16 s when it opens the big map for itself (live 12-25), so the
 opening of the big map for the teleport to the boss, or while its respawn is waited for. From the number read the own
 kills count down. It is read once more when they say that nothing is left, or when nobody stood there.
 
-Seen on CN only (12-25: 森彩灵蝶, 菇噜噜, 巨刺凶鸟, all 5/5; 星鳐 4/5, 8 s after its one kill of the day). The place of
-the row is told by the round ? at its right end, no words of a client, so JP is read the same way. While a boss is away
-until its respawn, a row 「距离刷新还有 00:48」 under its name pushes the rest of the panel down by 28 px. A panel that
-looks different is unreadable, and the own count goes on.
+The place of the row is told by the round ? at its right end, no words of a client: read on CN and on JP (12-25, six
+bosses there, all 5/5). It goes down with a kill at once (CN: 星鳐 4/5, 8 s after its one kill of the day). While a boss
+is away until its respawn, a row 「距离刷新还有 00:48」 under its name pushes the rest of the panel down by 28 px, seen
+on CN only. A panel that looks different is unreadable, and the own count goes on.
 """
 from contextlib import contextmanager
 import time
