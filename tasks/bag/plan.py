@@ -287,7 +287,7 @@ EGG_UNREAD = 'its card in the codex was not read'
 
 def egg_wants(codex, opened, kplan=None):
     """
-    The eggs worth a box of 恒光之蛋·自选, two a season and never exchanged: a species never owned that the world does
+    The eggs worth a box of 恒光之蛋·自选, two a month and never exchanged: a species never owned that the world does
     not give, the highest rarity first. One that other eggs hatch too, those of a shop included (冰鳞之蛋: 玉鳞玄龙
     within six hatches), only if the player set it as a goal for fighting or labour in a KiboPlanner slot, after the
     others: not for the codex alone, and not for a goal the automatic plan thought of.

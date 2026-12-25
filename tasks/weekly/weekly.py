@@ -9,7 +9,7 @@ from module.base.button import ClickButton
 from module.base.lang import game_lang
 from module.exception import ChestKeptError, GameStuckError
 from module.ocr.keyword import names_of, normalize
-from module.ocr.ocr import Digit, DigitCounter, Ocr
+from module.ocr.ocr import Digit, Ocr, TotalCounter
 from module.turns import turn_delay, turn_stopped
 from tasks.base.page import page_weekly_remnant
 from tasks.combat.combat import Combat
@@ -55,7 +55,7 @@ def boss_named(title, boss):
         difflib.SequenceMatcher(None, text, name).ratio() >= 0.8 for name in names[1:])
 
 
-class WeeklyRemainCounter(DigitCounter):
+class WeeklyRemainCounter(TotalCounter):
     def after_process(self, result):
         result = super().after_process(result)
         # 本周剩余次数：2/3, keep the counter only
@@ -85,7 +85,7 @@ class Weekly(Combat, CombatDifficulty):
             int | None: Claims left this week
         """
         area = OCR_WEEKLY_REMAIN_CHEST if chest else OCR_WEEKLY_REMAIN
-        ocr = WeeklyRemainCounter(area, name='WeeklyRemain')
+        ocr = WeeklyRemainCounter(area, totals=[WEEKLY_TOTAL], name='WeeklyRemain')
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=2):
             current, _, total = ocr.ocr_single_line(self.device.image)
             if total == WEEKLY_TOTAL and current <= total:

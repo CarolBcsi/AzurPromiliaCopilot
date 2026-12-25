@@ -33,7 +33,7 @@ from module.base.button import ClickButton
 from module.base.server_day import server_day, server_week
 from module.config.config_file import ConfigFile
 from module.base.words import has_word
-from module.ocr.ocr import Digit, DigitCounter, Ocr
+from module.ocr.ocr import Digit, DigitCounter, Ocr, TotalCounter
 from module.turns import turn_stopped
 from tasks.affinity.keywords import GIFTS_PER_CHARACTER, AffinityGift, AffinityHero
 from tasks.affinity.plan import HeroState, badge_exp, level_of, plan_buy, plan_gifts
@@ -54,7 +54,7 @@ AFFINITY_BADGE_GIFT = ClickButton((135, 425, 210, 490), name='AFFINITY_BADGE_GIF
 # 赠礼: the affinity under the badge and where the next level starts, "12862/16500"
 OCR_AFFINITY_EXP = DigitCounter((118, 488, 228, 507), name='OCR_AFFINITY_EXP')
 # Gift panel: 今日可赠送礼物次数: 7/10
-OCR_GIFTS_LEFT = DigitCounter((1163, 42, 1228, 64), name='OCR_GIFTS_LEFT')
+OCR_GIFTS_LEFT = TotalCounter((1163, 42, 1228, 64), totals=[GIFTS_PER_CHARACTER], name='OCR_GIFTS_LEFT')
 # 角色: the toast of a badge tapped in combat, 战斗中无法赠送礼物 / 戦闘中はプレゼントを贈れません。(12-18 JP live)
 OCR_COMBAT_TOAST = Ocr((300, 108, 980, 140), name='OCR_COMBAT_TOAST')
 # Gift panel: the cards, centred in a row, 120 px apart; the icon of the gift is the centre of its card

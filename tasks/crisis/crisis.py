@@ -10,7 +10,7 @@ from alasio.logger import logger
 from assets.crisis.page.asset import CRISIS_TIER_SELECTED
 from module.base.button import ClickButton, get_button
 from module.base.server_day import server_date
-from module.ocr.ocr import BoxedResult, DigitCounter, Ocr
+from module.ocr.ocr import BoxedResult, Ocr, TotalCounter
 from module.turns import turn_stopped
 from tasks.base.page import page_crisis
 from tasks.combat.combat import Combat
@@ -267,7 +267,8 @@ class Crisis(Combat):
         area = OCR_TICKET[where].get(currency)
         if area is None:
             return None
-        current, _, total = DigitCounter(area, name=f'Key{currency}').ocr_single_line(self.device.image)
+        counter = TotalCounter(area, totals=[TICKET_TOTAL[currency]], name=f'Key{currency}')
+        current, _, total = counter.ocr_single_line(self.device.image)
         if total != TICKET_TOTAL[currency]:
             return None
         return current

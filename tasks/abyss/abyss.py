@@ -27,7 +27,7 @@ from module.base.button import ClickButton
 from module.base.frames import save_frame
 from module.base.lang import game_lang
 from module.base.server_day import server_day
-from module.ocr.ocr import Digit, DigitCounter, Ocr
+from module.ocr.ocr import Digit, Ocr, TotalCounter
 from module.turns import turn_stopped
 from module.ui.draggable_list import DragList
 from tasks.abyss.keywords import AbyssBuff, AbyssMode, AbyssStage, AbyssText
@@ -1306,8 +1306,9 @@ class AbyssUI(Combat):
         Pages:
             in: page_abyss_stages
         """
-        current, _, total = DigitCounter(OCR_ABYSS_STARS, name='AbyssStars').ocr_single_line(self.device.image)
         expected = self._abyss_expected_stars or 21
+        counter = TotalCounter(OCR_ABYSS_STARS, totals=[expected], name='AbyssStars')
+        current, _, total = counter.ocr_single_line(self.device.image)
         if total != expected or current > total:
             return None
         return current
