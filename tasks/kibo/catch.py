@@ -82,11 +82,11 @@ RATE_LOOKS = 4
 # and out, and a lock that has just begun or ended says 0.0. One frame dropped 15 of 114 aims on 12-25, 环影猴's among
 # them, and two of those at camps read 39.7 and 30.7 % at the same place right after
 RATE_UNSURE = 4
-# Frames kept of a star-link at a boss, by what they show: the first one, locks that begin and end, the looks at a lock
-# without a rate, the end
-AIM_FRAMES = {'open': 1, 'lock': 2, 'lost': 2, 'unsure': 4, 'end': 1}
-# Their folder below log/ and the files in it, about 0.3 MB each: ten star-links or more
-AIM_FRAMES_FOLDER = 'boss_starlink'
+# Frames kept of a star-link at a boss or at a kibo whose plate was seen, by what they show: the first one, locks that
+# begin and end, the looks for the plate, those at a lock without a rate, the end
+AIM_FRAMES = {'open': 1, 'plate': 5, 'lock': 2, 'lost': 2, 'unsure': 4, 'end': 1}
+# Their folders below log/ and the files in them, about 0.3 MB each: ten star-links or more
+AIM_FRAMES_FOLDER = {True: 'boss_starlink', False: 'camp_starlink'}
 AIM_FRAMES_KEEP = 100
 
 
@@ -1339,14 +1339,16 @@ class KiboCatchUI(UI):
         if frames is not None and sum(row[0] == what for row in frames) < AIM_FRAMES[what]:
             frames.append((what, time.time(), self.device.image.copy()))
 
-    def aim_frames_save(self, result):
+    def aim_frames_save(self, result, boss=False):
         """
-        Write the frames of a star-link at a boss that ended without a card, for the question why: on 12-25 four in a
-        row left nothing but their log lines. None of one that threw, or where no card was to be thrown (enough of the
+        Write the frames of a star-link that ended without a card, for the question why: on 12-25 four in a row at a
+        boss left nothing but their log lines, and so did 焰灵偶 on 12-26, its plate read from 4 m and gone or never
+        under the crosshair in star-link mode. None of one that threw, or where no card was to be thrown (enough of the
         species, the house full, no card left).
 
         Args:
             result (str): Of catch()
+            boss (bool): As for catch()
         """
         frames, self.aim_frames = self.aim_frames, None
         if frames is None or self.throws_log or result not in ('none', 'refused', 'card_unreadable'):
@@ -1355,12 +1357,13 @@ class KiboCatchUI(UI):
             # The mode did not open or closed before the aim
             frames = [('end', time.time(), self.device.image)]
         start = frames[0][1]
+        folder = AIM_FRAMES_FOLDER[boss]
         files = [
-            save_frame(image, AIM_FRAMES_FOLDER, f'{number}_{what}_{(shot - start) * 1000:.0f}ms',
+            save_frame(image, folder, f'{number}_{what}_{(shot - start) * 1000:.0f}ms',
                        keep=AIM_FRAMES_KEEP, quick=True)
             for number, (what, shot, image) in enumerate(frames)
         ]
-        logger.info(f'No card at the boss, {sum(map(bool, files))} frames of the star-link in log/{AIM_FRAMES_FOLDER}')
+        logger.info(f'No card thrown, {sum(map(bool, files))} frames of the star-link in log/{folder}')
 
     def aim_check(self):
         """
@@ -1556,20 +1559,24 @@ class KiboCatchUI(UI):
         expect = start if start is not None else CROSSHAIR
         tracking = False
         on = 0
+        # How far off the crosshair each look had it, and the finger
+        looks = []
         for _ in range(steps):
             self.aim_screenshot()
+            self.aim_frame('plate')
             # With the icon or, of a species never caught, without. No enemy with an HP bar
             plates = guard_plates(self.device.image)
             if not plates:
-                logger.info('No kibo plate')
+                logger.info(f'No kibo plate, looks before: {looks}, finger {hold.offset}')
                 return False
             plate = min(plates, key=lambda p: p.distance(expect))
             if tracking and plate.distance(expect) > AIM_SAME:
-                logger.info(f'Kibo plate lost, nearest {plate} to {expect}')
+                logger.info(f'Kibo plate lost, nearest {plate} to {expect}, looks before: {looks}')
                 return False
             tracking = True
             body = plate.body
             ex, ey = body[0] + offset[0] - CROSSHAIR[0], body[1] + offset[1] - CROSSHAIR[1]
+            looks.append(((ex, ey), hold.offset))
             if abs(ex) <= AIM_ON and abs(ey) <= AIM_ON:
                 # Two fresh looks in a row on the kibo, the second one after the camera settled
                 on += 1
@@ -1586,7 +1593,7 @@ class KiboCatchUI(UI):
             move = (int(round(ex / AIM_GAIN * 0.9)), int(round(ey / AIM_GAIN_Y * 0.9)))
             hold.move((x + move[0], y + move[1]), wait=400)
             expect = (body[0] - move[0] * AIM_GAIN, body[1] - move[1] * AIM_GAIN_Y)
-        logger.info('Crosshair not on the kibo within the looks')
+        logger.info(f'Crosshair not on the kibo within the looks: {looks}')
         return False
 
     def aim_nudge(self, hold):
@@ -2110,7 +2117,7 @@ class KiboCatchUI(UI):
         self.caught_count = None
         self.kibo_seen = False
         self.throws_log = []
-        self.aim_frames = [] if boss else None
+        self.aim_frames = [] if boss or self.kibo_sighted else None
         self.caught_times = 1
         box = self.kibo_box_full_record()
         if box.full and box.is_recent():
@@ -2494,7 +2501,7 @@ class KiboCatchUI(UI):
             stock.save()
         if result == 'caught' and self.caught_kibo is not None:
             self._catch_record_add()
-        self.aim_frames_save(result)
+        self.aim_frames_save(result, boss=bool(boss))
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')
         return result
