@@ -74,6 +74,25 @@ def plan_guide_seeds(stock, queued, free_slots, level, reserve):
     return [(seed, stock[seed] - reserve) for seed in seeds[:slots]]
 
 
+def plan_extra_seeds(stock, extra, reserve):
+    """
+    Args:
+        stock (dict[HomeSeed, int]):
+        extra (dict[int, int]): Crop id -> seeds wanted, see farm_extra_crops()
+        reserve (int):
+
+    Returns:
+        list[tuple[HomeSeed, int]]: Of the lowest star that has some to spare
+    """
+    out = []
+    for crop, amount in extra.items():
+        spare = sorted((seed for seed, count in stock.items() if seed.crop_id == crop and count > reserve
+                        and is_field_seed(seed)), key=lambda seed: seed.star)
+        if spare:
+            out.append((spare[0], min(stock[spare[0]] - reserve, amount)))
+    return out
+
+
 def seed_hours(seed):
     """
     Returns:
@@ -462,16 +481,19 @@ class HomeFarm(HomeStrip, HomeSeedShop):
                     stock[seed] = max(stock.get(seed, 0), count)
         return stock
 
-    def seed_queue_room(self):
+    def seed_queue_room(self, slots=GUIDE_SEED_SLOTS):
         """
+        Args:
+            slots (int): That may be filled
+
         Returns:
-            bool: If the queue takes one more kind of the guide
+            bool: If the queue takes one more kind
 
         Pages:
             in: page_home_seed, a quantity card may be fading out over the queue
         """
         for _ in self.loop(timeout=2):
-            if len(self.match_multi(SEED_SLOT_EMPTY, search=SEED_QUEUE)) > len(SEED_SLOTS) - GUIDE_SEED_SLOTS:
+            if len(self.match_multi(SEED_SLOT_EMPTY, search=SEED_QUEUE)) > len(SEED_SLOTS) - slots:
                 return True
         return False
 
@@ -655,6 +677,31 @@ class HomeFarm(HomeStrip, HomeSeedShop):
                     and all(goods.id in final_record.exhausted for goods, _ in wanted)):
                 conf.SeedShopDay = record.day
 
+    def farm_extra_crops(self):
+        """
+        Returns:
+            dict[int, int]: Crop id -> seeds to sow beside the crops of the guide, 0 for a crop that only has a slot of
+                its own if it waits in the queue. Empty without 家园循环模式
+        """
+        return {}
+
+    def farm_seedless(self, crops):
+        """
+        For the record of the home loop: the warehouse has no seeds of them.
+
+        Args:
+            crops (Iterable[int]): Crop ids of farm_extra_crops()
+        """
+
+    def farm_sown(self, seed, amount):
+        """
+        For the record of the home loop: so many seeds went into the queue.
+
+        Args:
+            seed (HomeSeed):
+            amount (int):
+        """
+
     def farm_plant(self):
         """
         Fill the free slots of the seed queue, so no plot stands empty until the next run:
@@ -683,12 +730,21 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         if guide:
             self.farm_enable_seed_option(HIGH_STAR_SEED, HIGH_STAR_SEED_ON, page_home_seed)
         queued, free = self.seed_queue()
-        if not free or (guide and len(queued) >= GUIDE_SEED_SLOTS):
+        extra = self.farm_extra_crops() if guide else {}
+        theirs = [row for row in queued if row[0] is None or row[0].crop_id not in extra]
+        waiting = {seed.crop_id for seed, _ in queued if seed is not None}
+        extra = {crop: amount for crop, amount in extra.items() if amount > 0 and crop not in waiting}
+        # they have slots of their own, and one is left for the seeds of a harvest
+        slots = min(GUIDE_SEED_SLOTS + len(extra) + len(queued) - len(theirs), len(SEED_SLOTS) - 1)
+        if not free or (guide and len(queued) >= slots):
             logger.info('Seed queue is full')
             return 0
         stock = self.seed_scan() if guide else self.seed_stocks()
         if guide:
-            plan = plan_guide_seeds(stock, queued, free, level, conf.SeedReserve)
+            plan = plan_guide_seeds(stock, theirs, free, level, conf.SeedReserve)
+            beside = plan_extra_seeds(stock, extra, conf.SeedReserve)
+            self.farm_seedless(set(extra) - {seed.crop_id for seed, _ in beside})
+            plan += beside[:max(slots - len(queued) - len(plan), 0)]
         else:
             plots = self.farm_plots()
             hours = self.config.Home.RunInterval
@@ -705,14 +761,16 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             if deposited:
                 # a stack that is used up leaves the strip, the ones after it move
                 self.wait_until_stable(ClickButton(SEED_STRIP, name='SEED_STRIP'))
-            if guide and not self.seed_queue_room():
+            if guide and not self.seed_queue_room(slots):
                 logger.info('Seed queue is full')
                 break
             stack = self.find_seed(seed, list(stock)) if guide else self.seed_stack(seed)
             if stack is None or not self.seed_card_open(seed, stack):
                 missed.append(seed.cn)
                 continue
-            deposited += self.seed_type_quantity(seed, amount)
+            put = self.seed_type_quantity(seed, amount)
+            self.farm_sown(seed, put)
+            deposited += put
         if missed:
             logger.warning(f'Not found in the warehouse: {missed}')
         logger.attr('SeedDeposited', deposited)

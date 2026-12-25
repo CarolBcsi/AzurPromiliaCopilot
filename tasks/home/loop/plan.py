@@ -24,6 +24,8 @@ class HomeParams:
     """Open numbers, provisional: the home model replaces them"""
     # Satiety an hour the kibo eat beside the crafts
     drain: float = BASE_SATIETY
+    # Satiety they really eat for one that is counted, see HomeDaily.eats()
+    eats: float = 1.
     # Bounds of the horizon in hours, and the one used while too few visits are known
     horizon: tuple = (8, 24)
     horizon_unknown: float = 12
@@ -239,7 +241,7 @@ def food_need(state, now, hours, params=HomeParams()):
             queues hold now, as much as the visits of the last day did
     """
     crafts = max(state.crafted(now, now + hours * 3600), (state.crafts_pace(now) or 0) * hours)
-    return int(params.drain * hours + CRAFT_SATIETY * crafts)
+    return int((params.drain * hours + CRAFT_SATIETY * crafts) * params.eats)
 
 
 def loop_plan(state, now, buildings=(), plots=0, player_level=0, reset=None, keep=None, params=HomeParams()):

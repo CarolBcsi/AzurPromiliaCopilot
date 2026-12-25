@@ -125,6 +125,12 @@ class HomeState:
         self.credit_time = int(data.get('credit_time') or 0)
         # Recipe key -> unix seconds the game showed it locked
         self.locked = data.get('locked') or {}
+        # HomeCooking id -> unix seconds its card was opened to read the ingredients
+        self.looks = data.get('looks') or {}
+        # Game day -> crop id -> seeds put into the queue beside the ones of the guide, of the last day only
+        self.sown = data.get('sown') or {}
+        # Game day -> ids of the crops the warehouse had no seeds of, of the last day only
+        self.seedless = data.get('seedless') or {}
         # Game day the seeds of the plan were bought
         self.seeds_day = data.get('seeds_day') or ''
         # Game day the stock list was read to its end for the goods only for sale
@@ -157,7 +163,9 @@ class HomeState:
             'seed_queue': self.seed_queue, 'seed_free': self.seed_free, 'seed_time': self.seed_time,
             'board': self.board, 'board_time': self.board_time,
             'day_plan': self.day_plan, 'credit': self.credit, 'credit_time': self.credit_time,
-            'locked': self.locked, 'seeds_day': self.seeds_day, 'table_max': self.table_max,
+            'locked': self.locked, 'looks': self.looks, 'sown': self.sown,
+            'seedless': self.seedless,
+            'seeds_day': self.seeds_day, 'table_max': self.table_max,
             'surplus_day': self.surplus_day, 'waits': self.waits,
             'empty': self.empty, 'visits': list(self.visits),
             'crafts': [list(v) for v in self.crafts], 'crafts_since': self.crafts_since,

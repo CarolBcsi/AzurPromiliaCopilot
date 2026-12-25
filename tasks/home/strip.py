@@ -73,7 +73,8 @@ class HomeStrip(HomeUI):
 
     def strip_view(self, icons, family, strip):
         """
-        strip_stacks() of a few kinds in one search.
+        strip_stacks() of a few kinds in one search. For pictures wider than the 40 px item_find_strip() takes for one
+        place: a narrow one could stand beside a stack of another kind.
 
         Args:
             icons (list[ItemIcon]): Icons of `family`

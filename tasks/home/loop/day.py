@@ -70,7 +70,7 @@ class LoopDay:
         name = self.names.get
         logger.info(f'[LoopDay] {self.plan.coins:.0f} coins a day while the stock goes over {HOLD_DAYS} days, '
                     f'{self.plan.lasting or 0:.0f} from what comes in alone, and {self.plan.satiety:.0f} satiety a day')
-        logger.attr('LoopLimit', f'{self.plan.room:.0f} coins a day of new goods can still be sold')
+        logger.attr('LoopLimit', f'new goods for {self.plan.room:.0f} coins a day find a week to be sold in')
         logger.attr('LoopSeeds', {name(k): n for k, n in self.plan.seeds.items()})
         if self.plan.lost:
             logger.warning('[LoopLost] Without a kibo: ' + ', '.join(

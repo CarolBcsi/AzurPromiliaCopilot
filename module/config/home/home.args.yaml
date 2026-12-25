@@ -199,3 +199,8 @@ HomeLoop:
     Mode:
       value: "off"
       option: [ "off", dry_run, run ]
+    # The food the plan cooks and lays on the table. allowed: HomeFeed.Foods. auto: what makes the most coins, and
+    # the farm sows the crops it takes, see tasks/home/loop/run.py
+    Foods:
+      value: allowed
+      option: [ allowed, auto ]

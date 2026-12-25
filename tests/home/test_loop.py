@@ -296,6 +296,7 @@ class TestRules:
 
     def test_food(self, state):
         assert food_need(state, T, 10) == 1000
+        assert food_need(state, T, 10, HomeParams(eats=1.2)) == 1200
         product = station_recipes()[SMELTER][0]
         state.note_started(SMELTER, product.id, 200, 60, now=T)
         # a queue costs what is made of it until then

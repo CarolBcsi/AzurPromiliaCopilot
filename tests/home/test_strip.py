@@ -280,8 +280,12 @@ class TestSeedStrip:
     """家园币攻略模式 puts every kind of the plan into the queue, wherever its stack is in the strip"""
 
     @staticmethod
-    def plant(clock, monkeypatch, lost=(), used_up=False):
+    def plant(clock, monkeypatch, lost=(), used_up=False, extra=None, queued=()):
         """
+        Args:
+            extra (dict[int, int] | None): Crop id -> seeds, of 家园循环模式
+            queued (Iterable[str]): Kinds in the queue
+
         Returns:
             tuple[list[str], int, float]: Kinds in the order they were put into the queue, drags and seconds it took
         """
@@ -294,10 +298,13 @@ class TestSeedStrip:
         main.farm_restock_daily = lambda level: None
         main.farm_enable_seed_option = lambda *args: None
         main.get_seed_card = lambda: None
-        main.seed_queue = lambda: ([], 12)
+        main.seed_queue = lambda: ([(HomeSeed.find(cn), 9) for cn in queued], 12 - len(queued))
+        if extra is not None:
+            main.farm_extra_crops = lambda: extra
         main.seed_view = device.view
         main.seed_stocks = lambda: {seed: 5 if seed.star > 1 else 110 for seed in device.view()}
-        planted = []
+        planted, amounts = [], {}
+        main.farm_sown = amounts.__setitem__
 
         def goto(page):
             # the page opens with the strip at its start
@@ -314,7 +321,12 @@ class TestSeedStrip:
             return amount
 
         main.ui_goto, main.seed_card_open, main.seed_type_quantity = goto, card, deposit
-        assert main.farm_plant() == 100 * len(planted)
+        assert main.farm_plant() == sum(amounts.values())
+        assert [seed.cn for seed in amounts] == planted
+        if extra is None:
+            assert set(amounts.values()) <= {100}
+        else:
+            return amounts
         return planted, len(device.drags), clock.now
 
     def test_few_drags(self, clock, monkeypatch):
@@ -332,6 +344,57 @@ class TestSeedStrip:
         # 16 of 81 drags that moved nothing had not reached the strip: 金麦 and 派派 were not planted on 12-25
         planted, _, _ = self.plant(clock, monkeypatch, lost)
         assert planted == SeedStrip.PLANTED
+
+
+class TestExtraCrops:
+    """家园循环模式 sows what its food takes beside the seven crops of the guide"""
+    PUMPKIN, MELON, CARROT = 10, 9, 3
+
+    def test_after_the_guide(self, clock, monkeypatch):
+        amounts = TestSeedStrip.plant(clock, monkeypatch, extra={self.PUMPKIN: 32, self.CARROT: 400})
+        assert [seed.cn for seed in amounts] == [*SeedStrip.PLANTED, '普通金沙南瓜种子', '普通脆心红萝种子']
+        # not all 500 of the warehouse, the kibo sow one slot after the other; SeedReserve is kept
+        assert [amounts[HomeSeed.find(cn)] for cn in ('普通金沙南瓜种子', '普通脆心红萝种子')] == [32, 100]
+
+    def test_queue(self, clock, monkeypatch):
+        extra = {self.PUMPKIN: 32, self.CARROT: 40}
+        # the eight of the guide are there: before, the queue was full with them
+        eight = [*SeedStrip.PLANTED, '优质金麦种子']
+        assert [seed.cn for seed in TestSeedStrip.plant(clock, monkeypatch, extra=extra, queued=eight)] == [
+            '普通金沙南瓜种子', '普通脆心红萝种子']
+        # no second slot of a crop that waits, and it takes none of the guide's
+        waiting = ['普通金沙南瓜种子', *SeedStrip.PLANTED[1:]]
+        assert [seed.cn for seed in TestSeedStrip.plant(clock, monkeypatch, extra=extra, queued=waiting)] == [
+            '普通红茄种子', '普通派派种子', '普通脆心红萝种子']
+
+    def test_a_slot_is_left(self, clock, monkeypatch):
+        # for the seeds of a harvest
+        extra = {self.PUMPKIN: 32, self.CARROT: 40, self.MELON: 5, 12: 7}
+        eight = [*SeedStrip.PLANTED, '优质金麦种子']
+        assert len(TestSeedStrip.plant(clock, monkeypatch, extra=extra, queued=eight)) == 3
+
+    def test_sown_ones_wait_beside(self, clock, monkeypatch):
+        # all the 金沙南瓜 of the day are in the queue: still not one of the guide's eight slots
+        waiting = ['普通金沙南瓜种子', *SeedStrip.PLANTED[1:]]
+        extra = {self.PUMPKIN: 0, self.CARROT: 40}
+        assert [seed.cn for seed in TestSeedStrip.plant(clock, monkeypatch, extra=extra, queued=waiting)] == [
+            '普通红茄种子', '普通派派种子', '普通脆心红萝种子']
+
+    def test_no_seeds(self, clock, monkeypatch):
+        # the strip is read once for a crop the warehouse has none of, not on every visit of the day
+        none = []
+        monkeypatch.setattr(Home, 'farm_seedless', lambda main, crops: none.append(set(crops)))
+        eight = [*SeedStrip.PLANTED, '优质金麦种子']
+        assert TestSeedStrip.plant(clock, monkeypatch, extra={self.PUMPKIN: 3, 99: 7}, queued=eight) and none == [{99}]
+        monkeypatch.setattr(Home, 'seed_scan', lambda main: pytest.fail('the queue is full'))
+        assert TestSeedStrip.plant(clock, monkeypatch, extra={self.PUMPKIN: 0, 99: 0}, queued=eight) == {}
+        # nor for one that waits in the queue already, and takes no second slot
+        nine = [*eight, '普通金沙南瓜种子']
+        assert TestSeedStrip.plant(clock, monkeypatch, extra={self.PUMPKIN: 9, 99: 0}, queued=nine) == {}
+
+    def test_without_the_loop(self, clock, monkeypatch):
+        eight = [*SeedStrip.PLANTED, '优质金麦种子']
+        assert TestSeedStrip.plant(clock, monkeypatch, extra={}, queued=eight) == {}
 
 
 class TestScroll:
