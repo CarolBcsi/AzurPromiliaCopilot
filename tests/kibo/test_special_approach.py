@@ -444,11 +444,12 @@ def test_straight_above_her(on_the_minimap):
     assert main.special_approach() is not None and main.up == 22
 
 
-def test_its_metres_are_not_read(on_the_minimap):
-    """Above the picture and no distance: that is no height"""
+@pytest.mark.parametrize('metres', [0, 850])
+def test_its_metres_are_not_read(on_the_minimap, metres):
+    """Above the picture and no distance, or one that is none: that is no height"""
     main = on_the_minimap.place = Place(around(300, 2, 22), camera=60., icon='riding')
     main.special_marker = main.special_sign = lambda seconds=1.2: None if main.riding else SpecialMarker(
-        (640, 128), 0, 'up')
+        (640, 128), metres, 'up')
     heights = []
     main.special_up = lambda *args: heights.append(args)
     main.special_approach()
@@ -466,6 +467,19 @@ def test_ways_from_above(on_the_minimap, up, ways):
         main.at = main.minimap.position = 100., 100.
         main.special_approach()
     assert len(starts) == ways
+
+
+def test_ways_that_led_to_it_do_not_count(on_the_minimap):
+    """A rest at a node each time, and up to it again"""
+    main = on_the_minimap.place = Place(around(300, 18, 22), camera=300.)
+    main.ground, starts = Ground(0., 22.), []
+    main.nav_has_roof_above = lambda plane, position, height: height < 22
+    main.special_layer_start = lambda *args, **kwargs: starts.append(args) or (2.5, False)
+    for _ in range(4):
+        main.at, main.up = (100., 100.), 0.
+        main.minimap.position, main.nav_height_here = main.at, lambda position: main.up
+        assert main.special_approach() is not None and main.up == 22
+    assert len(starts) == 4
 
 
 @pytest.mark.parametrize('looks, found', [

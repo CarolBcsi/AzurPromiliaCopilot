@@ -513,7 +513,7 @@ class SpecialKiboCatch(KiboCatch):
     _special_read = None
     # Where she looked around last, and how often there
     _special_looked = None, 0
-    # Ways to its layer in this catch, and if its figure was found on her arrow last (special_figure)
+    # Ways to its layer in this catch that did not lead to it, and if its figure was found on her arrow last
     _special_ways = 0
     _special_on_arrow = False
     # Star-link throws at the sign of a special kibo only (special_aim)
@@ -1737,6 +1737,9 @@ class SpecialKiboCatch(KiboCatch):
             self.special_there(marker.distance, bearing, marker.side == 'up')
             if metres <= CATCH_METRES or (blocked and metres <= CATCH_REACH):
                 self.special_step(f'there, {metres:.0f} m')
+                if metres <= CATCH_METRES:
+                    # The way up led to it, it may again after a rest at a node
+                    self._special_ways = 0
                 self.camera_set(bearing, threshold=8)
                 return self.special_front() or marker
             if blocked >= 2 or here is None:
@@ -1750,10 +1753,10 @@ class SpecialKiboCatch(KiboCatch):
                     self.special_step('placed from the mount')
                     self.special_ride()
                     ridden = self._special_ridden or None
-                    if self._special_ridden is None and marker.distance and None not in (
-                            self._special_at, self.minimap.position):
-                        # So close to it only its figure shows from the mount
-                        self.special_up(self.minimap.position, metres, steep)
+                    if self._special_ridden is None and None not in (
+                            self._special_read, self._special_at, self.minimap.position):
+                        # So close to it only its figure shows from the mount. Its metres are those that were believed
+                        self.special_up(self.minimap.position, self._special_read[1], steep)
                     if ridden:
                         steep = ridden.steep
                         bearing, metres, camera = self.special_ride_from_here(ridden)
@@ -2980,7 +2983,7 @@ class SpecialKiboCatch(KiboCatch):
         self._special_plate = self._special_thrown = None
         self._special_at = self._special_y = self._special_floats_from = None
         self._special_floats = self._special_guess = False
-        self._special_side = 0
+        self._special_side = self._special_ways = 0
         plane = self.minimap.plane
         if plane in RARE_SPOTS:
             self.special_name = KiboSpecies.instances[RARE_SPOTS[plane][0]].cn
