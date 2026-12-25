@@ -140,6 +140,11 @@ def home_coin_guide(config):
     return home_arg(config, 'Home', 'CoinGuide', False)
 
 
+def home_plain_dishes(config):
+    """If 家园币攻略模式 also cooks its gold dishes at one star, for which it grinds plain crops of every kind"""
+    return home_coin_guide(config) and home_arg(config, 'Home', 'PlainDishes', False)
+
+
 def known_player_level(config, default=999):
     """
     Last known account 星识等级: of the menu as Grow, Planner or Trial read it last (player_level_save), else of the

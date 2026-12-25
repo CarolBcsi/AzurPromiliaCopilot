@@ -2,6 +2,7 @@
 The mill (tasks/home/mill.py): the recipes from the game data, what to grind row by row, the card of a mill recipe read
 on the live panel (普通玉米粉 selected, 9055 普通丰盈玉米, the four rows idle).
 """
+import math
 import os
 
 from alasio.base.image.imfile import image_load
@@ -9,8 +10,8 @@ from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.config.config import Config
 from tasks.home import mill
-from tasks.home.cook import cook_recipes
-from tasks.home.keywords import HomeCooking
+from tasks.home.cook import GUIDE_BISCUIT, cook_recipes
+from tasks.home.keywords import HomeCooking, HomeFood
 from tasks.home.panel import OCR_PANEL_NAME, OCR_PANEL_STOCK
 from tasks.home.mill import (
     CROPS, MILL_BATCH, HomeMill, MillCard, card_quality, mill_crop_short, mill_multi_quality, mill_plan,
@@ -187,7 +188,7 @@ class GuideMill:
     makes one, a started row takes its crops.
     """
 
-    def __init__(self, monkeypatch, crops, flours=None, satiety=3500, needs=()):
+    def __init__(self, monkeypatch, crops, flours=None, satiety=3500, needs=(), plain=False):
         # plain flour in stock
         self.flours = flours or {}
         self.crops = {recipe: dict(stars) for recipe, stars in crops.items()}
@@ -199,6 +200,7 @@ class GuideMill:
         main.hub_satiety = (satiety, 10000)
         monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
         monkeypatch.setattr(mill, 'home_coin_guide', lambda config: True)
+        monkeypatch.setattr(mill, 'home_plain_dishes', lambda config: plain)
         monkeypatch.setattr(mill, 'known_player_level', lambda config, default=0: 60)
         monkeypatch.setattr(mill, 'other_needs', lambda config: set(needs))
         for name, value in {
@@ -213,7 +215,7 @@ class GuideMill:
             return None
         star = max(stars) if high else min(stars)
         self.cards.append((recipe.cn, star))
-        if star == 1 and recipe.outputs[0] not in mill.GUIDE_PLAIN_FLOURS:
+        if star == 1 and recipe.outputs[0] not in self.main.mill_plain_flours():
             return None
         self.selected = recipe, star
         stock = self.flours.get(recipe, 0) if star == 1 else 0
@@ -276,6 +278,28 @@ class TestGuideStars:
         sim.main.mill()
         assert sim.ground == [('红茄酱', 1, 100)]
         assert sim.crops[PEPE] == {5: 31, 1: 3128}
+
+    def test_plain_dishes(self, monkeypatch):
+        # the setting: every plain crop, the flour for the fewest dishes first, 玉米粉 and 金麦面粉 are there already
+        flours = {CORN: 3554, WHEAT: 1251, POTATO: 147, PEPPER: 120, TOMATO: 119}
+        sim = GuideMill(monkeypatch, {**self.STOCK, WHEAT: {5: 100, 1: 6385}, CORN: {5: 100, 1: 1858}},
+                        flours=dict(flours), plain=True)
+        for _ in range(4):
+            sim.main.mill()
+        assert [row[0] for row in sim.ground[:4]] == ['派派粉'] * 4
+        assert {star for _, star, _ in sim.ground} == {1}
+        assert sim.flours[CORN] == flours[CORN] and sim.flours[WHEAT] == flours[WHEAT]
+        # no more than 100 of each dish take
+        assert sim.flours[PEPE] == sim.flours[TOMATO] == sim.flours[POTATO] == 400
+        assert sim.flours[PEPPER] == 200
+
+    def test_plain_wheat_is_kept_for_the_biscuits(self, monkeypatch):
+        sim = GuideMill(monkeypatch, {WHEAT: {1: 700}}, plain=True)
+        monkeypatch.setattr(sim.main, 'feed_target', lambda: 2750)
+        food = HomeFood.find(HomeCooking.find(GUIDE_BISCUIT).variants[0][2]).pet_satiety
+        biscuits = max(20, math.ceil(2 * 2750 / food))
+        sim.main.mill()
+        assert sim.crops[WHEAT][1] == 700 - (700 - 100 - 4 * biscuits) // 3 * 3
 
     def test_satiety_is_the_limit(self, monkeypatch):
         sim = GuideMill(monkeypatch, self.STOCK, satiety=120)

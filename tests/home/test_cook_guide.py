@@ -5,7 +5,8 @@ import pytest
 from tasks.home import cook as cook_mod
 from tasks.home.cook import COOKING_POT_ID as POT, GUIDE_BISCUIT, GUIDE_GOLD_DISHES, KITCHEN_ID as KITCHEN
 from tasks.home.home import HomeCook
-from tasks.home.panel import PANEL_ROWS
+from tasks.home.keywords import HomeCooking
+from tasks.home.panel import DISH_QUALITIES, PANEL_ROWS
 
 
 class Kitchen(HomeCook):
@@ -119,3 +120,59 @@ class TestCookGuide:
         main.cook_guide()
         assert main.opened == [KITCHEN]
         assert [name for _, name, _ in main.batches] == ['biscuit', *GUIDE_GOLD_DISHES]
+
+
+class Card(HomeCook):
+    """One dish: what the bag has of its ingredients at the best stars and at the lowest, the star each makes"""
+
+    def __init__(self, best, lowest):
+        self.config = SimpleNamespace(HomeCook=SimpleNamespace(MaterialReserve=0))
+        self.cards = {True: best, False: lowest}
+        self.high = False
+        self.amount = 0
+        self.started = []
+        self.device = SimpleNamespace(image=self)
+
+    def cook_select(self, name):
+        return True
+
+    def panel_is_locked(self):
+        return False
+
+    def panel_quality_preference(self, high):
+        self.high = high
+        return True
+
+    def panel_card(self, needs, quantity=True):
+        return 0, [(owned, need) for owned, need in zip(self.cards[self.high][1], needs)]
+
+    def panel_set_quantity(self, n):
+        self.amount = n
+        return True
+
+    def panel_start(self, retry=True):
+        self.started.append((self.cards[self.high][0], self.amount))
+        return True
+
+
+class TestPlainDishes:
+    # 金麦腿扒千层: 4 派派粉, 6 金麦面粉, 4 新月薯泥, 1 新鲜的兽肉
+    @pytest.mark.parametrize('best, lowest, plain, started', [
+        # the author's rule: two stars at least
+        ((1, (100, 1251, 147, 5452)), (1, (100, 1251, 147, 5452)), False, []),
+        ((1, (100, 1251, 147, 5452)), (1, (100, 1251, 147, 5452)), True, [(1, 25)]),
+        # the better dish goes first, whatever the setting
+        ((2, (100, 22, 147, 5452)), (1, (100, 1251, 147, 5452)), False, [(2, 3)]),
+        ((2, (100, 22, 147, 5452)), (1, (100, 1251, 147, 5452)), True, [(2, 3)]),
+        # its 金麦面粉 is used up
+        ((2, (100, 4, 147, 5452)), (1, (100, 1251, 147, 5452)), False, []),
+        ((2, (100, 4, 147, 5452)), (1, (100, 1251, 147, 5452)), True, [(1, 25)]),
+        ((1, (3, 1251, 147, 5452)), (1, (3, 1251, 147, 5452)), True, []),
+    ])
+    def test_dish(self, monkeypatch, best, lowest, plain, started):
+        main = Card(best, lowest)
+        monkeypatch.setattr(cook_mod, 'home_plain_dishes', lambda config: plain)
+        monkeypatch.setattr(cook_mod.OCR_PANEL_NAME, 'ocr_single_line',
+                            lambda card: DISH_QUALITIES[card.cards[card.high][0] - 1] + '金麦腿扒千层')
+        assert main.cook_guide_batch(HomeCooking.find(GUIDE_GOLD_DISHES[0])) == sum(n for _, n in started)
+        assert main.started == started
