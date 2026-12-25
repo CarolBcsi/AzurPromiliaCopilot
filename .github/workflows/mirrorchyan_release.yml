@@ -4,14 +4,21 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        default: ''
-        required: false
+        description: Published release tag (e.g. v0.4.45)
+        required: true
+        type: string
   release:
     types: [published]
 
+# The actions of Mirror酱 follow a branch of theirs: they get a token that can only read
+permissions:
+  contents: read
+
 jobs:
   mirrorchyan:
-    if: ${{ github.repository_owner == 'X-Zero-L' }}
+    # A test release would go out on the channel `stable`: no channel is given, and only alpha / beta / rc in the tag
+    # makes it another one
+    if: ${{ github.repository_owner == 'X-Zero-L' && !github.event.release.prerelease && startsWith(inputs.tag || github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -39,11 +46,27 @@ jobs:
           filetype: latest-release
           filename: ${{ matrix.filename }}
           mirrorchyan_rid: AzurPromiliaCopilot
-          tag: ${{ inputs.tag }}
+          # Without a tag the action takes the first release of the list, whichever that is
+          tag: ${{ inputs.tag || github.event.release.tag_name }}
 
           os: ${{ matrix.os }}
           arch: ${{ matrix.arch }}
 
+          owner: X-Zero-L
+          repo: AzurPromiliaCopilot
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          upload_token: ${{ secrets.MirrorChyanUploadToken }}
+
+  # After the uploads, there is no version to describe before them. Later edits: mirrorchyan_release_note.yml
+  note:
+    needs: mirrorchyan
+    if: ${{ !cancelled() && needs.mirrorchyan.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: MirrorChyan/release-note-action@v1
+        with:
+          mirrorchyan_rid: AzurPromiliaCopilot
+          version_name: ${{ inputs.tag || github.event.release.tag_name }}
           owner: X-Zero-L
           repo: AzurPromiliaCopilot
           github_token: ${{ secrets.GITHUB_TOKEN }}

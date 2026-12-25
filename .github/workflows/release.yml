@@ -283,7 +283,7 @@ jobs:
     continue-on-error: true
     runs-on: ubuntu-24.04
     # Each step has a limit: a step that takes too long is a failure, a job that does is a cancelled one
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 2
@@ -321,6 +321,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: github.ref_type == 'tag'
+        timeout-minutes: 3
         with:
           name: mirror-zip
           path: mirror/AzurPromiliaCopilot-update-*.zip

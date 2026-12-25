@@ -330,8 +330,8 @@ git push -f https://github.com/X-Zero-L/AzurPromiliaCopilot.git packs
 请求不带 `os` 和 `arch`。这个 ZIP 只能由更新器读取，不能直接运行。
 
 仓库需配置 Actions Secret `MirrorChyanUploadToken`。打标签时，`release.yml` 把更新 ZIP 和四个首装包一起放进草稿。
-发布后，`mirrorchyan_release.yml` 上传这五个附件；编辑发布说明时，`mirrorchyan_release_note.yml` 同步更新日志。
-两个工作流都可以手动运行，`tag` 留空时取最新的非草稿版本。
+发布后，`mirrorchyan_release.yml` 上传这五个附件和更新日志；之后再编辑发布说明时，`mirrorchyan_release_note.yml` 同步更新日志。
+两个工作流都可以手动运行，要填标签；测试版（prerelease）不上传。同一个版本不能传第二次，会返回 409。
 
 `tests/test_mirror_source.py` 使用本地模拟服务。发版后还需在客户端验证未填 CDK、有效 CDK 增量更新和无效 CDK 回退。
 

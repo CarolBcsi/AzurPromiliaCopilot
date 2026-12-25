@@ -3,15 +3,19 @@ name: mirrorchyan_release_note
 on:
   workflow_dispatch:
     inputs:
-        tag:
-            default: ''
-            required: false
+      tag:
+        description: Published release tag (e.g. v0.4.45)
+        required: true
+        type: string
   release:
     types: [edited]
 
+permissions:
+  contents: read
+
 jobs:
   mirrorchyan:
-    if: ${{ github.repository_owner == 'X-Zero-L' }}
+    if: ${{ github.repository_owner == 'X-Zero-L' && !github.event.release.draft && !github.event.release.prerelease && startsWith(inputs.tag || github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -19,7 +23,7 @@ jobs:
         uses: MirrorChyan/release-note-action@v1
         with:
           mirrorchyan_rid: AzurPromiliaCopilot
-          version_name: ${{ inputs.tag }}
+          version_name: ${{ inputs.tag || github.event.release.tag_name }}
 
           owner: X-Zero-L
           repo: AzurPromiliaCopilot

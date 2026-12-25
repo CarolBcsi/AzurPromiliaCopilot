@@ -11,7 +11,7 @@
 | Linux arm64（RK3588 等开发板） | `AzurPromiliaCopilot-<版本>-linux-arm64.tar.gz` |
 | macOS 13+ Apple 芯片 | `AzurPromiliaCopilot-<版本>-mac-arm64.zip` |
 
-压缩包里有 APC、Python 运行环境和界面程序，不需要另外安装 Python 和 ADB。同一页的 `SHA256SUMS` 可以校验下载是否完整。
+压缩包里有 APC、Python 运行环境和界面程序，不需要另外安装 Python 和 ADB。同一页的 `SHA256SUMS` 可以校验下载是否完整。`AzurPromiliaCopilot-update-*.zip` 是软件内更新用的，不能直接运行，不用下载。
 
 ## 运行
 
