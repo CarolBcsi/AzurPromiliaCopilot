@@ -429,6 +429,10 @@ class TestApproach:
         assert len(main.walks) == len(special_catch.AROUND_TURNS)
         for spot in main.walks:
             assert np.hypot(spot[0] - 100, spot[1] - 118) == pytest.approx(special_catch.STAND_METRES)
+        # Close to it again after that, and not off a second time
+        assert main._special_off is None
+        main.sign_markers, main._special_at = (lambda: []), (100., 108.)
+        assert not main.special_stand_off() and main._special_off is None
 
 
 class TestName:

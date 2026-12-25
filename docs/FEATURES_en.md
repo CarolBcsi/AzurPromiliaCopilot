@@ -219,7 +219,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Exploration challenges and minigames**
 - Part of the exploration: played from easy to hard for three stars once the other collectibles are done. To leave them out, set "Exploration Challenge & Minigame Mode" to Disabled.
 - Still being improved, some games and spots cannot be won yet. A spot lost 3 times in a row, or won with one or two stars, waits for a better solution in an APC update. Those with fights are also tried again when your 星识等级 goes up.
-- When the game counts fewer of them as done than APC has recorded, APC looks at up to 3 tents a day and plays the ones without the tick of a finished challenge again (CN server only).
+- When the game counts fewer of them as done than APC has recorded, APC looks at up to 3 tents a day and plays the ones without the tick of a finished challenge again.
 - A round only counts as won when APC has seen its result page, a reward chest or the tick on the tent. If not, it is tried again later, 3 times at most until APC has a new method.
 - For challenges with fights, the three highest-level characters step in and your squad is put back afterwards.
 - 守护稻草人 (scarecrow) is left out for now: the current way to play it has never won.
@@ -249,7 +249,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 ### Special Kibo
 
-- When an off-color, flash or star-color kibo is within 35 m (100 m on the mount, with a smaller icon), the game shows a coloured kibo icon with its distance. Every open-world task watches for it while walking and fighting, and stops attacking when it shows.
+- When an off-color, flash or star-color kibo is within 35 m (farther at the moment you get on the mount: seen up to 96 m, with a smaller icon), the game shows a coloured kibo icon with its distance. Every open-world task watches for it while walking and fighting, and stops attacking when it shows.
 - For each of the three you choose "Catch it" (default), "Only notify" or "Stop and wait for me". "Catch it" walks there, throws star-link cards only, never attacks, then goes on with the task.
 - One farther off is turned to on the mount, and its place and height are told from there before she gets off or flies to it. If the search was at the wrong place and it shows again, it is looked for once more at once, up to 3 times in half an hour.
 - Close by and in a fight the icon gives way to the word SPECIAL above the kibo. APC knows both, and throws only while it sees one of them above the crosshair, so that no good card goes to an ordinary kibo next to it. It keeps trying while the kibo is there, by default for up to 15 minutes and 15 cards (both can be changed, 0 is no limit), or down to the cards you keep. Without a time limit it also leaves after 12 rounds in a row without a card used up, for a stop, and 10 minutes before the daily reset.

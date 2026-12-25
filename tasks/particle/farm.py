@@ -815,7 +815,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         """
         The camp's kibo stand among others, behind trees and buttons, and one plate of four that is not read kept every
         second visit without a fight (12-24, 12-25). What has to be sure is that nothing special is here, and the marker
-        tells that better than the plates: it shows through everything, up to 100 m. Not under the strict setting.
+        tells that better than the plates: it shows through everything. Not under the strict setting.
 
         Args:
             names (list[tuple[str, str]]): Name and reason of the plates of this look

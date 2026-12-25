@@ -23,7 +23,6 @@ from alasio.logger import logger
 from assets.explore.asset import EXPLORE_PANEL_CHECK
 from assets.map.bigmap.asset import BIGMAP_EXPLORE
 from module.base.button import ClickButton
-from module.base.lang import game_lang
 from module.base.words import has_any_word
 from module.ocr.ocr import Ocr
 from tasks.base.popup import EXPLORE_SECRET_CLOSE, OCR_CLICK_BLANK
@@ -476,7 +475,7 @@ def reconcile_route_record(
                 # Items were newly collected after this cached panel snapshot was captured; do not wipe
                 # fresh `done` records from an older snapshot — `plane_needs_live_calibration` will re-audit live.
                 continue
-            if cat == 'minigame' and game_lang() == 'cn':
+            if cat == 'minigame':
                 _look_for_missing(record, targets, st.region_cn, missing_in_game - already_open)
                 continue
             cleared = 0
@@ -486,9 +485,6 @@ def reconcile_route_record(
             for t in targets:
                 entry = record.entries.get(t.key)
                 if entry and entry.get('status') in ('failed', 'skipped', 'unreachable'):
-                    if cat == 'minigame':
-                        cooling_failed += int(not record.available(t))
-                        continue
                     ent_age = now_ts - float(entry.get('time', 0.0) or 0.0)
                     if reopen_failed_min_age > 0.0 and ent_age < reopen_failed_min_age:
                         cooling_failed += 1
@@ -504,22 +500,8 @@ def reconcile_route_record(
                 eff_min_age = (
                     0.0 if (reopen_when_zero_open and already_open + cooling_failed == 0) else reopen_done_min_age
                 )
-                if cat == 'minigame':
-                    # PL101003: 11 local vs 10 in-game. Reopen just the discrepancy.
-                    # Older stronghold runs could count an egg instead of the treasure.
-                    # Check scored challenges last, only if no other entry can explain the gap.
-                    targets = sorted(targets, key=lambda t: (
-                        minigame_spec(t.ref).is_three_star,
-                        t.spawner != 29,
-                        record.entries.get(t.key, {}).get('time', 0),
-                    ))
                 for t in targets:
                     entry = record.entries.get(t.key)
-                    if cat == 'minigame':
-                        if already_open + cooling_failed + cleared >= missing_in_game:
-                            break
-                        if not entry or entry.get('status') != 'done':
-                            continue
                     if entry and (entry.get('status') == 'done' or entry.get('taken')):
                         ent_age = now_ts - float(entry.get('time', 0.0) or 0.0)
                         if eff_min_age > 0.0 and ent_age < eff_min_age:

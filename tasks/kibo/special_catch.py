@@ -183,7 +183,7 @@ WITHDRAW_METRES = 40.
 WITHDRAW_TURNS = (0, 90, -90)
 # A long way back ends so far from it, out of reach of the own kibo
 TRAVEL_METRES = 30.
-# One seen for one look only: nothing from this close to its place on the mount, where the marker shows beyond 100 m,
+# One seen for one look only: nothing from this close to its place on the mount, where the marker showed within 96 m,
 # and it is not there
 CHECK_METRES = 50.
 # From the mount: turns until its marker is in the picture, seconds for its figure on the minimap, which a yellow ring
@@ -218,6 +218,8 @@ HEALED_HP = 0.9
 GONE_SECONDS = 2.5
 # That it is gone is told from this far off its place, metres: close by the marker is out by itself
 GONE_METRES = 22.
+# Metres she goes for that look at least: where it was is only known to a few
+GONE_STEP = 4.
 # Card colours thrown, best first, by SpecialKibo.Card (never 1000091 幻彩的星结卡, which is not in FAMILIES)
 CARD_ORDER = {
     'best': ('gold', 'purple', 'blue', 'green', 'white'),
@@ -546,7 +548,7 @@ class SpecialKiboCatch(KiboCatch):
     _special_lifted = False
     # Degrees off the middle of the picture its sign was seen last, and when
     _special_aside = 0., 0.
-    # It walked past her at arm's length: she stays STAND_METRES off
+    # It walked past her at arm's length: she stays STAND_METRES off. None once that was no use from any side either
     _special_off = False
     _special_word = None
     # If only its glow was followed on the last look
@@ -573,12 +575,23 @@ class SpecialKiboCatch(KiboCatch):
     Signs
     """
 
+    def special_look(self, *args, **kwargs):
+        if not self.SPECIAL_WATCH:
+            # Its own walks stop for none, but what a ride shows is written down
+            self.special_ride_look()
+        return super().special_look(*args, **kwargs)
+
     def sign_markers(self):
         """
         Returns:
             list[SpecialMarker]: Markers on this screenshot of what is caught
         """
-        return rare_markers(self.device.image) if self._rare else special_markers(self.device.image)
+        if self._rare:
+            return rare_markers(self.device.image)
+        image = self.device.image
+        markers = special_markers(image)
+        self.special_ride_look(markers, minimap_special(image) if not markers and is_riding(image) else None)
+        return markers
 
     def signs(self):
         """
@@ -744,7 +757,7 @@ class SpecialKiboCatch(KiboCatch):
 
     def special_search(self, ride=False):
         """
-        The marker is not in view: look around, then get on the mount, which makes the game search 100 m around.
+        The marker is not in view: look around, then get on the mount, which makes the game search farther (marker.py).
 
         Args:
             ride (bool): On the mount first, its direction is known and it is too far for the marker (12-24: 16 s of
@@ -1661,6 +1674,9 @@ class SpecialKiboCatch(KiboCatch):
             if sign is not None:
                 self.special_locate(sign)
                 return sign
+        if self._special_off and self._special_side >= len(AROUND_TURNS):
+            # Not from any side of the far places: close to it again, and not off a second time
+            self._special_off = None
         return None
 
     def special_approach(self, position=None, around=False):
@@ -1882,18 +1898,21 @@ class SpecialKiboCatch(KiboCatch):
                     self.special_follower_away()
                     continue
                 risen = risen or above
-                if not self.world_goto(self.minimap.plane, self._special_at, threshold=CATCH_METRES / 2,
+                if not self.world_goto(self.minimap.plane, self._special_at,
+                                       threshold=STAND_METRES if self._special_off else CATCH_METRES / 2,
                                        height=self._special_y if self._special_y is not None else height,
                                        allow_teleport=False):
                     # Straight up the slope (live 12-23: 12 m were left)
-                    self.goto(Waypoint(self._special_at, threshold=3., blocked_threshold=6., timeout=30))
+                    self.goto(Waypoint(self._special_at, threshold=STAND_METRES if self._special_off else 3.,
+                                       blocked_threshold=6., timeout=30))
                 # Its height above her is another one now, and so is its distance
                 self._special_seen, self._special_read = [], None
                 self.ensure_on_foot()
             else:
                 # A distance in the air or down a cliff is longer than the way on the map: at most what is left of it
                 step = min(metres, self.special_metres()) if ridden and ridden.told else metres
-                step -= RIDE_SHORT if ridden and metres > MARKER_RANGE else CATCH_METRES * 0.7
+                step -= RIDE_SHORT if ridden and metres > MARKER_RANGE else (
+                    STAND_METRES - 2 if self._special_off else CATCH_METRES * 0.7)
                 target = (here[0] + step * math.sin(math.radians(bearing)),
                           here[1] + step * math.cos(math.radians(bearing)))
                 self.goto(Waypoint(target, threshold=3., blocked_threshold=6., timeout=30))
@@ -2343,7 +2362,13 @@ class SpecialKiboCatch(KiboCatch):
             out: page_main, on foot
         """
         for turn in WITHDRAW_TURNS:
-            self.special_walk_off(GONE_METRES, turn)
+            metres = self.special_metres()
+            if metres < GONE_METRES:
+                # So far that way that GONE_METRES are between them
+                along, across = metres * math.cos(math.radians(turn)), metres * math.sin(math.radians(turn))
+                self.special_walk_off(max(math.sqrt(GONE_METRES ** 2 - across ** 2) - along, GONE_STEP), turn)
+            else:
+                self.special_walk_off(GONE_STEP, turn)
             # Unknown where she is: that is no way off
             if CLOSE_METRES <= self.special_metres() < math.inf:
                 break
@@ -2384,7 +2409,7 @@ class SpecialKiboCatch(KiboCatch):
             bool: If she went
         """
         metres = self.special_metres()
-        if self._rare or metres >= STAND_METRES or self.sign_markers():
+        if self._rare or self._special_off is None or metres >= STAND_METRES or self.sign_markers():
             return False
         logger.info(f'Special kibo: too close to aim, {STAND_METRES:.0f} m off')
         self.special_step('stand off')
@@ -3137,6 +3162,7 @@ class SpecialKiboCatch(KiboCatch):
         self._special_at = self._special_y = self._special_floats_from = None
         self._special_floats = self._special_guess = False
         self._special_side = self._special_ways = 0
+        self._special_off = False
         plane = self.minimap.plane
         if plane in RARE_SPOTS:
             self.special_name = KiboSpecies.instances[RARE_SPOTS[plane][0]].cn

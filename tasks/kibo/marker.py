@@ -8,7 +8,12 @@ Known from the owner (「就和宝箱、蛋之类的一样」, picture confirmed
 06:38-07:59, where one flew 36 m above the 森彩灵蝶 boss and nobody noticed: 306 frames over nine visits.
 
 - Range: 35 m on the map (world_area_unit_define 100, a circle of 35 m), however high. In the recordings it went out at
-  50-51 m, 36 of them height. On the mount 100 m [players' guides; 81 and 85 m seen], smaller beyond the 35
+  50-51 m, 36 of them height
+- On the mount farther [100 m, players' guides], smaller beyond the 35, but only as the game searches: when she
+  gets on, and by our logs about every 15 s of the ride [not proven]. All 32 starts of a ride with one within 96 m on
+  the map showed it within 3 s, 20 of them beyond the 35 m (5 kibo, 12-23 to 12-25), none of 5 from 116 to 184 m.
+  Found once, it was followed up to 193 m
+- Closer than about 12 m it is out. On the mount its figure stays on the minimap then, below her arrow (_on_arrow)
 - In a fight with a boss it is hidden, and back about 5 s after the fight: nothing is proven by its absence then
 - It stays for hours and over a restart of the game
 
@@ -51,9 +56,9 @@ MIDDLE_SIMILARITY = 0.60
 # 0.712 at most on 2480 recorded frames of all tasks without a marker; with one 0.815 at least on the 326 recorded,
 # 0.788 on 2500 drawn. Nearer to the plain side: a false alarm costs a look (two in a row count), a miss the kibo
 MARKER_SIMILARITY = 0.74
-# Riding, she sees the kibo beyond MARKER_RANGE too, up to 100 m, and the figure of such a one is drawn at 0.80 of its
-# size: all 16 of 12-23 and 12-24 (36-188 m, on the ellipse or not), none of 100 on foot. Not one was recognised until
-# then, "seen on one look only" was the full one that went small as she got on the mount
+# Riding, she sees the kibo beyond MARKER_RANGE too, and the figure of such a one is drawn at 0.80 of its size: all 16
+# of 12-23 and 12-24 (36-188 m, on the ellipse or not), none of 100 on foot. Not one was recognised until then, "seen
+# on one look only" was the full one that went small as she got on the mount
 FAR_FIRST_SCALE = 0.40
 FAR_SCALES = (0.38, 0.39, 0.40, 0.41)
 # A doubtful one is not dropped, it is looked at twice like every one (LOOK_CONFIRM, special_once). The metres below it
@@ -86,6 +91,17 @@ MINIMAP_RIM = 53.
 # from this similarity on, so many px round her
 MINIMAP_NEAR_SIMILARITY = 0.64
 MINIMAP_NEAR = 20
+# So it is compared without the pixels of her arrow, too: with at least this share of it to be seen, its middle within
+# so many px of her, and as much blue and violet round her as it has, the ground of some places is violet all over. Of
+# 58 pictures of 12-23 and 12-25 with it there 19 are over the similarity and 28 over the doubt, the ring hides it every
+# second. Of 736 ridden ones without it none is over the similarity, but only 10 of them have that violet. The 110
+# other icons of the big map drawn below her arrow come to 0.70 at most, the violet star of a quest and the dragon of a
+# boss
+MINIMAP_ARROW_SIMILARITY = 0.72
+MINIMAP_ARROW_DOUBT = 0.6
+MINIMAP_ARROW = 14
+ARROW_SHARE = 0.4
+VIOLET_PIXELS = 12, 120
 MINIMAP_FIRST_SCALES = (0.29,)
 MINIMAP_FIRST_CANDIDATES = 4
 # The marker above the crosshair while a kibo is locked: the ring and the rate of the lock cover its lower part, the
@@ -349,13 +365,79 @@ class MinimapSpecial:
         return math.hypot(*self.offset) >= MINIMAP_RIM
 
 
-def minimap_special(image, near=False):
+def _best_shown(window, shown):
     """
-    The figure on the minimap, for a kibo whose marker on the screen is hidden or missed.
+    As TM_CCOEFF_NORMED, but over the pixels that both the figure has and `shown` leaves.
+
+    Args:
+        window (np.ndarray): RGB, she stands in the middle
+        shown (np.ndarray): 1. for the pixels that count, else 0.
+
+    Returns:
+        tuple[float, tuple[float, float]]: Similarity, best of the scales, and pixels from her to its middle
+    """
+    def total(picture, weights):
+        return cv2.matchTemplate(picture, weights, cv2.TM_CCORR)
+
+    best, r = (0., (0., 0.)), window.shape[0] // 2
+    for scale in MINIMAP_SCALES:
+        template, mask = _colour_template(scale)
+        number = np.maximum(total(shown, mask), 1.)
+        both = own = other = 0.
+        for n in range(3):
+            colour, seen = template[..., n].astype(np.float32), window[..., n].astype(np.float32)
+            colours, seens = total(shown, colour * mask), total(seen * shown, mask)
+            both = both + total(seen * shown, colour * mask) - colours * seens / number
+            own = own + total(shown, colour ** 2 * mask) - colours ** 2 / number
+            other = other + total(seen ** 2 * shown, mask) - seens ** 2 / number
+        result = both / np.sqrt(np.maximum(own * other, 1.))
+        h, w = mask.shape
+        y, x = np.mgrid[:result.shape[0], :result.shape[1]]
+        dx, dy = x + w / 2 - r - .5, y + h / 2 - r - .5
+        result[(number < ARROW_SHARE * mask.sum()) | (np.maximum(abs(dx), abs(dy)) > MINIMAP_ARROW)] = 0.
+        y, x = np.unravel_index(result.argmax(), result.shape)
+        if best[0] < result[y, x] <= 1.01:
+            best = float(result[y, x]), (float(dx[y, x]), float(dy[y, x]))
+    return best
+
+
+def _on_arrow(image):
+    """
+    The figure on the minimap where her arrow is drawn over it: she is right below or above the kibo, and its marker is
+    out on the screen.
 
     Args:
         image (np.ndarray): World HUD, RGB 1280x720
-        near (bool): One is known to be about: on the mount it is also looked for on her arrow
+
+    Returns:
+        tuple[float, tuple[float, float]]: Similarity of the part the arrow leaves, and its middle on the screen
+    """
+    (cx, cy), (ox, oy) = MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
+    x0, y0, r = round(cx + ox), round(cy + oy), MINIMAP_ARROW + 20
+    window = image[y0 - r:y0 + r + 1, x0 - r:x0 + r + 1]
+    y, x = np.mgrid[-r:r + 1, -r:r + 1]
+    away = np.hypot(x, y)
+    violet = np.count_nonzero((_contrast(window) > 15) & (away <= MINIMAP_ARROW + 1))
+    if not VIOLET_PIXELS[0] <= violet <= VIOLET_PIXELS[1]:
+        return 0., (0., 0.)
+    red, green, blue = (window[..., n].astype(np.int16) for n in range(3))
+    arrow = (red > 185) & (red - blue > 60) & (green > 110) & (away <= 11)
+    shown = 1 - cv2.dilate(arrow.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    shown = shown.astype(np.float32)
+    # Blurred within what is left, nothing of the arrow comes in
+    window = _blur(window * shown[..., None]) / np.maximum(_blur(shown), 1e-3)[..., None]
+    score, (dx, dy) = _best_shown(window, shown)
+    return score, (x0 + dx + .5, y0 + dy + .5)
+
+
+def minimap_special(image, near=False):
+    """
+    The figure on the minimap, for a kibo whose marker on the screen is hidden or missed. On the mount it is looked for
+    on her arrow as well.
+
+    Args:
+        image (np.ndarray): World HUD, RGB 1280x720
+        near (bool): A doubtful one on her arrow counts too: one is known to be about, or it is asked before an attack
 
     Returns:
         MinimapSpecial | None:
@@ -367,14 +449,19 @@ def minimap_special(image, near=False):
              for corner in _candidates(window, MINIMAP_FIRST_SCALES, 1, MINIMAP_FIRST_CANDIDATES, FIRST_SIMILARITY)]
     score, (x, y) = max(found, default=(0., (0., 0.)))
     if score < MINIMAP_SIMILARITY:
-        if not near or not is_riding(image):
+        if not is_riding(image):
             return None
-        h, w = _colour_template(MINIMAP_SCALES[-1])[0].shape[:2]
-        dx, dy = MINIMAP_CENTER_OFFSET
-        corner = round(cx + dx - w / 2) - x0, round(cy + dy - h / 2) - y0
-        score, (x, y) = _best(window, corner, MINIMAP_SCALES, margin=MINIMAP_NEAR)
-        if score < MINIMAP_NEAR_SIMILARITY:
-            return None
+        score, (x, y) = _on_arrow(image)
+        x, y = x - x0, y - y0
+        if score < (MINIMAP_ARROW_DOUBT if near else MINIMAP_ARROW_SIMILARITY):
+            if not near:
+                return None
+            h, w = _colour_template(MINIMAP_SCALES[-1])[0].shape[:2]
+            dx, dy = MINIMAP_CENTER_OFFSET
+            corner = round(cx + dx - w / 2) - x0, round(cy + dy - h / 2) - y0
+            score, (x, y) = _best(window, corner, MINIMAP_SCALES, margin=MINIMAP_NEAR)
+            if score < MINIMAP_NEAR_SIMILARITY:
+                return None
     best = MinimapSpecial((x0 + x, y0 + y), score)
     logger.info(f'Special kibo on the minimap: {best}')
     return best
@@ -386,11 +473,13 @@ def is_minimap_plain(image):
         image (np.ndarray): World HUD, on the mount, RGB 1280x720
 
     Returns:
-        bool: If nothing on the minimap looks like the figure, not even under the ring that runs over it
+        bool: If nothing on the minimap looks like the figure, not even under the ring that runs over it or below her
+            arrow
     """
     (cx, cy), r = MINIMAP_CENTER, MINIMAP_RADIUS + 6
     window = _blur(image[max(cy - r, 0):cy + r, max(cx - r, 0):cx + r])
-    return all(float(_match(window, *_colour_template(scale)).max()) < MINIMAP_DOUBT for scale in MINIMAP_SCALES)
+    return _on_arrow(image)[0] < MINIMAP_ARROW_DOUBT and all(
+        float(_match(window, *_colour_template(scale)).max()) < MINIMAP_DOUBT for scale in MINIMAP_SCALES)
 
 
 # Above the picture and this many px from its middle a kibo is ahead, about 15 degrees: one at (633, 127), 23 m off and

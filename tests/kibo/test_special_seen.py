@@ -23,7 +23,7 @@ class _Walk(SpecialWatch):
         monkeypatch.setattr(special.time, 'time', lambda: self.now)
         monkeypatch.setattr(special, 'is_riding', lambda image: self.riding)
         monkeypatch.setattr(special, 'special_markers', lambda image: self.markers)
-        monkeypatch.setattr(special, 'minimap_special', lambda image: None)
+        monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: None)
         self.plain = True
         monkeypatch.setattr(special, 'is_minimap_plain', lambda image: self.plain)
         monkeypatch.setattr(special, 'game_lang', lambda: 'cn')

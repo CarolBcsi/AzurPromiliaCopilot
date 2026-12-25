@@ -152,7 +152,8 @@ class TestSeenOnce:
         return world
 
     def test_kept(self, seen):
-        assert not seen.is_special_here()
+        # The second look is still to come: nothing is started on one sign
+        assert seen.is_special_here()
         assert seen.is_special_marker() and PICTURES == ['special_once']
         assert seen.special_once.position == pytest.approx((100., 215.))
         # No fight is started near it until then
@@ -260,7 +261,7 @@ class TestSeenOnce:
             self._special_stood = stood
             return 'left'
         monkeypatch.setattr(SpecialKiboCatch, 'special_run', run)
-        monkeypatch.setattr(special, 'minimap_special', lambda image: MinimapSpecial((79.5, 102.), .82))
+        monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: MinimapSpecial((79.5, 102.), .82))
         world.__dict__['minimap'] = SimpleNamespace(
             plane=100000, position=(-102.7, 634.3), result=SimpleNamespace(camera=309.), map=MapImage(100000))
         world.shown = [SpecialMarker((392, 188), 78)]
@@ -317,12 +318,28 @@ class TestSeenOnce:
     def test_the_figure_of_the_look_before(self, world, monkeypatch):
         """Live 12-25 11:50:22: a ring ran over it on the second look, the marker at the edge told the side only"""
         icons = [MinimapSpecial((77.5, 120.), .89), None]
-        monkeypatch.setattr(special, 'minimap_special', lambda image: icons.pop(0))
+        monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: icons.pop(0))
         world.__dict__['minimap'] = SimpleNamespace(
             plane=100000, position=(-106.1, 659.1), result=SimpleNamespace(camera=206.), map=MapImage(100000))
         world.shown = [SpecialMarker((1020, 460), 78, 'right')]
         assert world.special_look() is None
         assert world.special_look().position == pytest.approx((-184, 650), abs=2)
+
+    def test_a_ring_between_two_looks(self, world, monkeypatch):
+        """12-23 17:35: right over her, the ring on every other picture. After more than a ring it was one look only"""
+        icon, now, once = MinimapSpecial((139.5, 109.5), .69), [1000.], []
+        monkeypatch.setattr(special.time, 'time', lambda: now[0])
+        monkeypatch.setattr(world, '_special_seen_once', lambda: once.append(now[0]))
+        world.shown, world.minimap.map = [], None
+        for gap, sights in ((.5, 1), (1.5, 0)):
+            icons, world._special_time = [icon, None, icon], 0
+            monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: icons.pop(0))
+            found = []
+            for _ in range(3):
+                found.append(world.special_look())
+                now[0] += gap
+            assert sum(sight is not None for sight in found) == sights and len(once) == 1 - sights
+            world._special_hits, world._special_last, world._special_first = 0, None, None
 
     def test_confirmed_on_the_way(self, seen):
         assert seen.is_special_marker()
@@ -546,7 +563,7 @@ class TestFight:
         main.__dict__['minimap'] = tracker()
         shown = [[MARKER], []]
         monkeypatch.setattr(special, 'special_markers', lambda image: done.append('look') or shown.pop(0))
-        monkeypatch.setattr(special, 'minimap_special', lambda image: None)
+        monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: None)
         monkeypatch.setattr(main, '_special_plate_look', lambda: [])
         monkeypatch.setattr(main, 'control_release', lambda: done.append('release'))
         monkeypatch.setattr('tasks.combat.field.special_kibo_near', lambda *args, **kwargs: None)
@@ -599,6 +616,19 @@ class TestScan:
         world.shown = []
         return world
 
+    @pytest.mark.parametrize('second', [5, 6, 7])
+    def test_one_sign_at_the_end(self, main, clock, monkeypatch, second):
+        """The scan ends after 6 s: a sign on its last picture waits for the second look, nobody says clear"""
+        start = clock.perf_counter()
+        monkeypatch.setattr(special, 'special_markers',
+                            lambda image: [MARKER] if round(clock.perf_counter() - start) == second else [])
+        assert not main.special_clear_scan() and not main.is_special_clear()
+
+    def test_a_doubtful_figure_is_not_clear(self, main, monkeypatch):
+        monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: MinimapSpecial(
+            (139.5, 109.5), .65) if near else None)
+        assert not main.special_clear_scan() and main.special_look() is None
+
     def test_clear(self, main):
         assert main.special_clear_scan() and main.special_clear_scan()
         assert main.mounts == [True]
@@ -634,7 +664,7 @@ class TestFollower:
         world.is_in_main = lambda: True
         world.is_special_hidden = lambda: world.looks.append(1) or bool(world.hidden and world.hidden.pop(0))
         world.loop = lambda **kwargs: (clock.tick(0.5) for _ in range(int(kwargs['timeout'] * 2)))
-        monkeypatch.setattr(special, 'minimap_special', lambda image: None)
+        monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: None)
         monkeypatch.setattr(special, 'special_plates', lambda image: [])
         monkeypatch.setattr(NavState, 'follower_set', lambda self, out: self.sets.append(out) or True)
         monkeypatch.setattr(BigMap, 'teleport', lambda self, teleport: True)
@@ -661,7 +691,7 @@ class TestFollower:
         elif sign == 'marker':
             main.shown = [MARKER]
         elif sign == 'icon':
-            monkeypatch.setattr(special, 'minimap_special', lambda image: MARKER)
+            monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: MARKER)
         elif sign == 'plate':
             monkeypatch.setattr(special, 'special_plates', lambda image: [MARKER])
         elif sign == 'left':

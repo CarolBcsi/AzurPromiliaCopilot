@@ -1,70 +1,94 @@
 """Verify the completion tick on a specific, unscored exploration tent."""
 import math
+from functools import lru_cache
 
-import cv2
 import numpy as np
 
 from assets.explore.marker.asset import MG_MARKER_COMPLETE, MG_MARKER_PENDING
 from module.base.button import get_button
-from module.base.lang import game_lang
+from tasks.explore.minigames.data import minigame_specs
 from tasks.map.minimap.radar import MIN_RADAR_RADIUS_PX, RADAR_SPECS
 from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
 from tasks.map.resource.resource import load_map
 
 
-def _tick(face):
-    """The lower-right corner changes from a white tent leg to a green tick in a dark disc."""
-    red, green, blue = np.moveaxis(face[12:21, 9:17].astype(np.int16), 2, 0)
-    dark = max(green[1:4, 3:7].mean(), green[7:9, 4:7].mean())
-    bright = ((green > 145) & (green - red > 18) & (green - blue > 3) & (green > dark + 25))
-    # Both arms of the tick must be lighter than the disc. PL10179 before and
-    # after opening: the white leg occupies 70% and 0% of the upper patch.
-    white = np.mean(green[1:5, 1:7] > 205)
-    if (dark <= 142 and white < .21 and bright[4:7, 2:8].sum() >= 4
-            and bright[4:6, 5:8].any() and bright[5:7, 2:5].any()
-            and green[4:6, 5:8].max() >= dark + 40 and green[5:7, 2:5].max() >= dark + 40):
+# Rows and columns of the tent (21, 17) with a tick over its right leg, by 817 of them (12-26): the stroke of the tick,
+# the dark disc around it, and the leg that is white without one
+STROKE = [16, 17, 17, 18, 18], [15, 12, 14, 13, 14]
+DISC = [14, 14, 15, 15, 15, 16, 19, 19], [12, 13, 12, 13, 14, 13, 14, 15]
+LEG = [14, 14, 14, 14, 15, 15, 15, 16, 16, 16], [10, 11, 12, 13, 11, 12, 13, 11, 12, 13]
+# How much brighter the tent is than the ground in its gaps: 27 at least in 99 % of 1393 looks on every kind of ground
+CLEAR = 25.
+
+
+@lru_cache(maxsize=1)
+def _tent():
+    """
+    Returns:
+        tuple[np.ndarray, np.ndarray]: Pixels of a tent that are white, and gaps that show the ground, with a tick or
+            without. The flag gives way to an arrow where the tent stands higher than she does, the lower edge where it
+            stands lower, and the right leg to the tick
+    """
+    faces = np.stack([t.image.min(axis=2) for asset in (MG_MARKER_COMPLETE, MG_MARKER_PENDING)
+                      for t in get_button(asset).templates])
+    white, gaps = faces.min(axis=0) >= 175, faces.max(axis=0) <= 165
+    for part in white, gaps:
+        part[:5] = part[17:] = False
+    white[12:, 9:] = gaps[12:, 8:] = False
+    gaps[:, [0, 16]] = False
+    return white, gaps
+
+
+def _classify(crop, *, hidden=False):
+    """
+    Allow two pixels of minimap rounding, never search the rest of the map.
+
+    The tent is white on any ground, so it is told by its white parts against its gaps. Compared as a picture it was not
+    known on ground of another colour than that of the picture: 57 of 115 looks up to 12-26 gave nothing.
+
+    Args:
+        hidden (bool): Another tent may cover the leg of this one
+
+    Returns:
+        bool | None: If the tent has a tick, None: not clear
+    """
+    if crop.shape != (25, 21, 3) or (crop.max(axis=2) < 45).mean() > .20:
+        return None
+    white, gaps = _tent()
+    # The least of the three colours: high for white only
+    least = np.lib.stride_tricks.sliding_window_view(crop.min(axis=2), (21, 17))
+    clear = np.percentile(least[..., white], 20, axis=-1) - np.percentile(least[..., gaps], 80, axis=-1)
+    y, x = np.unravel_index(clear.argmax(), clear.shape)
+    if clear[y, x] < CLEAR:
+        return None
+    ground, tent = np.median(least[y, x][gaps]), np.median(least[y, x][white])
+    leg = np.median((least[y, x][LEG[0], LEG[1]] - ground) / (tent - ground))
+    if leg >= .8:
+        # Neither her arrow nor another icon is over it
+        area = np.s_[12:18, 8:16]
+        pending = get_button(MG_MARKER_PENDING).templates[0].image.min(axis=2)
+        alike = np.corrcoef(least[y, x][area].ravel(), pending[area].ravel())[0, 1]
+        return False if alike >= .6 and not hidden else None
+    red, green = np.moveaxis(crop[y:y + 21, x:x + 17, :2].astype(int), 2, 0)
+    stroke, disc = green[STROKE[0], STROKE[1]], np.median(green[DISC[0], DISC[1]])
+    if (leg < .5 and disc <= 150 and np.median(stroke) >= disc + 35 and np.sort(stroke)[1] >= disc + 10
+            and (green - red)[STROKE[0], STROKE[1]].mean() >= 6):
         return True
-    if white >= .42 and green[1:4, 3:7].mean() > 166:
-        return False
     return None
 
 
-def _classify(crop, *, below=False):
-    """Allow two pixels of minimap rounding, never search the rest of the map."""
-    if (crop.shape != (25, 21, 3) or (crop.max(axis=2) < 45).mean() > .20):
-        return None
-    gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
-    best = []
-    for asset in (MG_MARKER_COMPLETE, MG_MARKER_PENDING):
-        scores = [cv2.matchTemplate(gray, t.image_luma, cv2.TM_CCOEFF_NORMED)
-                  for t in get_button(asset).templates]
-        _, score, _, (x, y) = cv2.minMaxLoc(np.maximum.reduce(scores))
-        best.append((score, x, y))
-    checked, pending = best
-    if below and checked[0] < .79:
-        # PL10164: from the eastern cliff, a white downward arrow
-        # replaces the tent's lower edge. Keep the two-pixel search
-        # and verify the tick separately from the changed silhouette.
-        from assets.explore.marker_lower.asset import MG_MARKER_LOWER_TICK
-
-        stamp = get_button(MG_MARKER_LOWER_TICK).templates[0].image_luma
-        _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(gray, stamp, cv2.TM_CCOEFF_NORMED))
-        if score >= .91 and score - pending[0] >= .12:
-            checked = score, x, y
-    if max(checked[0], pending[0]) < .79 or abs(checked[0] - pending[0]) < .06:
-        return None
-    expected = checked[0] > pending[0]
-    _, x, y = checked if expected else pending
-    face = crop[y:y + 21, x:x + 17]
-    if _tick(face) != expected:
-        return None
-    # Verify the tick pattern independently of the much larger white tent.
-    area = np.s_[12:21, 9:17]
-    patch = gray[y:y + 21, x:x + 17][area]
-    asset = MG_MARKER_COMPLETE if expected else MG_MARKER_PENDING
-    score = max(cv2.matchTemplate(patch, t.image_luma[area], cv2.TM_CCOEFF_NORMED)[0, 0]
-                for t in get_button(asset).templates)
-    return expected if score >= .62 else None
+@lru_cache(maxsize=8)
+def _neighbours(spec):
+    """
+    Returns:
+        tuple[bool, bool]: If another tent may cover the leg of this one, and if one stands at the same place
+    """
+    mp = load_map(spec.plane)
+    u, v = mp.world_to_image(*spec.pos[:2])
+    beside = [mp.world_to_image(*other.pos[:2]) for other in minigame_specs(spec.plane) if other.id != spec.id]
+    beside = [(a - u, b - v) for a, b in beside]
+    return (any(-9. < a < 16. and -9. < b < 18. for a, b in beside),
+            any(max(abs(a), abs(b)) < 4. for a, b in beside))
 
 
 def completed_marker(image, fix, spec, *, scored=False):
@@ -73,7 +97,7 @@ def completed_marker(image, fix, spec, *, scored=False):
     Scored (starred) challenges are left out unless `scored`: their tick means all three stars, while the panel counts
     them from one star on. 10104 and 20113 had none after one star, 20113 none after two, 20114 had it with three.
     """
-    if (game_lang() != 'cn' or (spec.is_three_star and not scored) or spec.plane not in (100000, 101000)
+    if ((spec.is_three_star and not scored) or spec.plane not in (100000, 101000)
             or getattr(image, 'shape', ()) != (720, 1280, 3)
             or fix is None or fix.plane != spec.plane or not fix.local or fix.position is None
             or not (fix.similarity >= .68 and fix.inlier >= .42)):
@@ -86,9 +110,8 @@ def completed_marker(image, fix, spec, *, scored=False):
         return None
     x = round(MINIMAP_CENTER[0] + MINIMAP_CENTER_OFFSET[0] + dx)
     y = round(MINIMAP_CENTER[1] + MINIMAP_CENTER_OFFSET[1] + dy)
-    below = (spec.id == 10164 and spec.type == 9 and spec.plane == 100000
-             and math.dist(fix.position, (384., -323.)) <= 3.)
-    return _classify(image[y - 12:y + 13, x - 10:x + 11], below=below)
+    hidden, same = _neighbours(spec)
+    return None if same else _classify(image[y - 12:y + 13, x - 10:x + 11], hidden=hidden)
 
 
 class MarkerConfirmation:
@@ -153,10 +176,6 @@ def log_marker_tick(ui, spec, when, *, back=False, walk=True):
     """
     from alasio.base.timer import Timer
     from alasio.logger import logger
-
-    if game_lang() != 'cn':
-        # completed_marker() knows the CN tent only, no walk for nothing
-        return None
 
     def read():
         confirm = MarkerConfirmation(spec)

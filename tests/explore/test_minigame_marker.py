@@ -1,6 +1,7 @@
 """Use only masked minimap icons from a verified transition and a second terrain."""
 from dataclasses import replace
 
+import cv2
 import numpy as np
 import pytest
 
@@ -99,6 +100,56 @@ def test_absent_or_damaged_tent_never_establishes_a_verdict(issue):
     assert marker.completed_marker(image, _fix(), minigame_spec(10179)) is None
 
 
-def test_non_cn_unverified_layout_remains_unknown(monkeypatch):
-    monkeypatch.setattr(marker, 'game_lang', lambda: 'jp')
-    assert marker.completed_marker(_image(), _fix(), minigame_spec(10179)) is None
+def _on(ground, checked, version=0):
+    """The tent on another ground: only its white pixels and, with a tick, the disc are kept"""
+    image = _image(checked, version=version)
+    face = image[81:102, 121:138].copy()
+    keep = face.min(axis=2) > 150
+    if checked:
+        keep[12:, 9:] = True
+    image[:] = ground
+    tent = image[81:102, 121:138]
+    tent[keep] = face[keep]
+    return image
+
+
+@pytest.mark.parametrize('lang', ['cn', 'jp'])
+@pytest.mark.parametrize('ground', [
+    (66, 128, 122), (200, 160, 80), (117, 85, 28), (30, 70, 60), (90, 110, 170), (125, 120, 118),
+])
+def test_the_ground_does_not_matter(monkeypatch, ground, lang):
+    # 12036 stands on teal, 20113 on brown ground, and no look gave anything there. The tents of the Japanese client
+    # are the same ones
+    monkeypatch.setattr('module.base.lang.game_lang', lambda: lang)
+    for version in range(3):
+        assert marker.completed_marker(_on(ground, True, version), _fix(), minigame_spec(10179)) is True
+    assert marker.completed_marker(_on(ground, False), _fix(), minigame_spec(10179)) is False
+
+
+@pytest.mark.parametrize('checked', [True, False])
+def test_the_arrow_of_a_tent_on_another_height_covers_no_tick(checked):
+    image = _image(checked)
+    # Above in place of the flag, below in place of the lower edge
+    image[81:86, 121:138] = (82, 124, 98)
+    image[79:84, 126:133] = (240, 240, 230)
+    image[98:102, 121:130] = (82, 124, 98)
+    assert marker.completed_marker(image, _fix(), minigame_spec(10179)) is checked
+
+
+def test_a_tent_behind_another_one_shows_no_open_leg():
+    # 10194 stands 9.7 pixels west of 10113, whose tent may cover its right leg
+    spec = minigame_spec(10194)
+    assert marker._neighbours(spec) == (True, False)
+    assert marker._neighbours(minigame_spec(10113)) == (False, False)
+    crop = _image(False)[79:104, 119:140]
+    assert marker._classify(crop) is False and marker._classify(crop, hidden=True) is None
+    assert marker._classify(_image()[79:104, 119:140], hidden=True) is True
+    # Two challenges at the same place: nobody knows whose tick it is
+    assert marker._neighbours(minigame_spec(20102))[1] and marker._neighbours(minigame_spec(20133))[1]
+
+
+def test_her_own_arrow_over_the_leg_gives_nothing():
+    for checked in True, False:
+        image = _image(checked)
+        cv2.fillConvexPoly(image, np.array([(128, 91), (146, 98), (131, 106)]), (250, 200, 90))
+        assert marker.completed_marker(image, _fix(), minigame_spec(10179)) is None
