@@ -95,12 +95,14 @@ class TestEvent:
         assert main.event_claim_buttons() == []
 
     @image('freebies/event_calendar_claimable.webp')
-    def test_calendar_claimable(self, main: Freebies):
+    def test_calendar_claimable(self, main: Freebies, monkeypatch):
+        now = getnow().replace(minute=30)
+        monkeypatch.setattr('tasks.event.page.getnow', lambda: now)
         # Login calendar 星临旅记: day 05 领取, days 01-04 已领取
         buttons = main.event_claim_buttons()
         assert len(buttons) == 1
         # Its countdown says 34日04时
-        assert timedelta(days=34, hours=4) < main.event_tab_end - getnow() <= timedelta(days=34, hours=5)
+        assert timedelta(days=34, hours=4) < main.event_tab_end - now <= timedelta(days=34, hours=5)
         assert (buttons[0].area[1] + buttons[0].area[3]) // 2 == 646
         assert [title for title, _ in main.event_tabs()] == ['飘浮的美梦', '星之旅录·启程', '官方社媒资讯']
 

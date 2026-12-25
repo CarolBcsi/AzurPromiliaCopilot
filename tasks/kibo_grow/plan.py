@@ -187,6 +187,8 @@ class VeinBudget:
     uni: int
     reserve: int
     spent: int = 0
+    # From the screen, not from the stock of an earlier read
+    read: bool = False
 
     def allows(self, cost: int) -> bool:
         return self.uni - self.spent - cost >= self.reserve

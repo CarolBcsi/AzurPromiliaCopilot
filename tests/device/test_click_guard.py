@@ -470,7 +470,7 @@ class TestGrowth:
         nodes = (['infuse'] * 3 + ['break']) * 5
         pressed = [0]
 
-        def state():
+        def state(stage=0):
             i = pressed[0]
             return i // 4 + 1, nodes[i] if i < len(nodes) else '', i
 
