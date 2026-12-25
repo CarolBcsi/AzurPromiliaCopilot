@@ -66,6 +66,7 @@ STATION_TEXT = {
     'material': ('缺材料', 'no material'), 'row': ('没有空位', 'no free row'), 'order': ('没有订单', 'no order'),
     'egg': ('缺奇波蛋', 'no eggs'), 'card': ('缺奇波卡', 'no kibo cards'),
     'not_visited': ('没来得及去收', 'not visited in time'),
+    'not_started': ('去过但没有开工', 'visited, nothing was started'),
 }
 STATIONS = 3
 
@@ -309,6 +310,9 @@ def _stations(data, day, lang):
             name = name.get(lang) or name.get('zh-CN') or ''
         causes = station.get('causes') or {}
         cause = max(causes, key=causes.get) if causes else ''
+        if cause == 'not_used':
+            # no task opens it on any day: nothing to tell every day
+            continue
         why = text(lang, *STATION_TEXT.get(cause, (cause, cause)))
         lacks = station.get('lacks') or {}
         if cause == 'material' and lacks:

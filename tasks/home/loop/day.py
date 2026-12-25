@@ -70,7 +70,7 @@ class LoopDay:
         logger.attr('LoopBegan', [(name(k), n) for k, n in self.began])
         logger.attr('LoopSell', {name(k): f'{r.marked_up} marked up, else {r.usual}'
                                  for k, r in list(self.sales.items())[:SHOWN]})
-        logger.attr('LoopBlind', [name(k) for k in self.blind[:SHOWN]])
+        logger.attr('LoopBlind', f'{len(self.blind)}: {[name(k) for k in self.blind[:SHOWN]]}')
 
 
 def week_start(now):

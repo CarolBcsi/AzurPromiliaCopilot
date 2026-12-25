@@ -13,13 +13,14 @@ from module.base.server_day import RESET_HOUR, server_day, server_now
 from module.base.words import has_word
 from module.config.config_file import ConfigFile
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
+from tasks.home.building import idle_stations
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeLaborType
 from tasks.home.loop.catalog import CRAFT_SATIETY, item_products, recipe_key
 from tasks.home.loop.daily import HomeDaily, game_days
 from tasks.home.loop.day import MINED, item_name, loop_day
 from tasks.home.loop.economy import BASE_SATIETY
 from tasks.home.loop.gather import gathering_placed, labour_gaps, main_good, ranch_worth
-from tasks.home.loop.plan import horizon_hours, loop_plan, station_recipes
+from tasks.home.loop.plan import horizon_hours, loop_plan, raw_goods, station_recipes
 from tasks.home.loop.state import HomeState, key_of
 from tasks.home.order import ORDER_SUBMIT_DY
 
@@ -129,6 +130,7 @@ class HomeLoopNotes:
         state.note_cost(f'task:{task}', seconds)
         state.note_visit(now)
         self.loop_mines()
+        self.loop_records()
         plots = self.loop_plots()
         plan = loop_plan(
             state, now, buildings=self.loop_buildings(), plots=plots,
@@ -157,6 +159,30 @@ class HomeLoopNotes:
                 self.loop_state.note_empty(building, 'worker', main_good(building))
             else:
                 self.loop_state.note_empty(building)
+
+    def loop_records(self):
+        """
+        What other records know of the raw goods no card of the chores shows: the bag as Planner read it, and the
+        counts of the order board. What was read later stays. The gear of the characters takes some of them, e.g.
+        密文轮盘, that is kept.
+        """
+        from tasks.home.order_plan import OrderRecord
+        from tasks.home.produce import item_recipe
+        from tasks.planner.model import plan_load
+        read = {key_of(key): seen for key, seen in OrderRecord(self.config).stock.items() if item_recipe(key) is None}
+        plan = plan_load(self.config)
+        if plan is not None:
+            for item, amount in plan.stock.items():
+                key = key_of(item)
+                # a bag not read to its end keeps the counts of an older day
+                if key in raw_goods() and plan.stock_full and plan.time > read.get(key, (0, 0))[1]:
+                    read[key] = amount, plan.time
+            self.loop_keep = {key_of(item): row.need for item, row in plan.rows().items()
+                              if key_of(item) in raw_goods()}
+        for key, (amount, seen) in read.items():
+            last = self.loop_state.counts.get(key)
+            if last is None or last.time < seen:
+                self.loop_state.note_count(key, amount, now=seen, comes=True)
 
     def loop_slots(self):
         """
@@ -436,6 +462,22 @@ class HomeLoopNotes:
         key = recipe_key(product)
         self.loop_state.credit[key] = self.loop_state.credit.get(key, 0) - amount
         self.loop_begun.append((key, amount))
+
+    def building_list_seen(self, ocr_results):
+        if self.loop_state is not None:
+            layout = self.building_layout()
+            for building, idle in idle_stations(ocr_results, layout.slots).items():
+                self.loop_state.note_ribbon(building, idle, HomeBuilding.find(building).queues)
+        return super().building_list_seen(ocr_results)
+
+    def cook_card_seen(self, recipe, materials):
+        super().cook_card_seen(recipe, materials)
+        if self.loop_state is None or len(materials) != len(recipe.materials):
+            return
+        for material, (owned, _) in zip(recipe.materials, materials):
+            # the card picks the star of a crop or flour by itself and does not say which
+            if len(material.items) == 1:
+                self.loop_state.note_count(f'common_item:{material.items[0]}', owned, comes=True)
 
     def cook_guide_batch(self, recipe, *args, **kwargs):
         batch = super().cook_guide_batch(recipe, *args, **kwargs)

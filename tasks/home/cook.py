@@ -335,6 +335,7 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         if card is None:
             return 0
         stock, materials = card
+        self.cook_card_seen(recipe, materials)
         quality = card_quality(OCR_PANEL_NAME.ocr_single_line(self.device.image), default=0)
         if quality < (2 if high else 1) or (target is not None and quality != 1):
             logger.info(f'Skip guide cooking: {recipe.cn} at quality {quality}')
@@ -349,8 +350,17 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             return 0
         if not self.panel_set_quantity(batch):
             return 0
-        logger.info(f'Guide cooking: {batch} x {recipe.cn}, quality {quality}')
+        logger.info(f'Guide cooking: {batch} x {recipe.cn}, quality {quality}, of {materials}')
         return batch if self.panel_start(retry=False) else None
+
+    def cook_card_seen(self, recipe, materials):
+        """
+        The card of a dish was read, for those who keep count.
+
+        Args:
+            recipe (HomeCooking):
+            materials (list[tuple[int, int]]): (owned, needed) of each ingredient
+        """
 
     def cook_guide_queued_biscuits(self):
         """Count verified biscuit batches in this building. Other dishes do not cover feed demand."""

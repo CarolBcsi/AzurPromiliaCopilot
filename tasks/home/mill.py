@@ -413,10 +413,13 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         keep = {c.crop: self.config.HomeMill.CropReserve for c in cards}
         if home_plain_dishes(self.config):
             biscuits = self.mill_biscuit_need()
+            # the pot leaves that much of an ingredient alone
+            pot = self.config.cross_get('HomeCook', 'HomeCook', 'MaterialReserve', default=0)
             for card in cards:
                 if card.quality == 1:
                     target[card.flour] = PLAIN_DISHES * plain_flour_use()[card.flour]
-                    keep[card.crop] += biscuits.get(card.crop, 0)
+                    if card.crop in biscuits:
+                        keep[card.crop] = max(keep[card.crop], pot) + biscuits[card.crop]
         return target, keep
 
     def mill_guide_cards(self, recipes, blocked=()):
